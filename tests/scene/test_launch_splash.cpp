@@ -41,6 +41,15 @@ static void press_space() {
 	Stage::get_singleton()->get_root()->push_input(key);
 }
 
+static void click(MouseButton p_button, int p_device) {
+	Ref<InputEventMouseButton> button;
+	button.instantiate();
+	button->set_button_index(p_button);
+	button->set_device(p_device);
+	button->set_pressed(true);
+	Stage::get_singleton()->get_root()->push_input(button);
+}
+
 static LaunchSplash *show_screens(Entity *p_main_scene, const PackedStringArray &p_entries) {
 	LaunchSplash *splash = memnew(LaunchSplash(p_main_scene, p_entries));
 	Stage::get_singleton()->get_root()->add_child(splash);
@@ -92,6 +101,23 @@ TEST_CASE("[Stage][LaunchSplash] A key skips an author's screen, not the Orblit 
 
 	splash->advance(ONE_SCREEN);
 	press_space();
+	CHECK(main_scene->is_inside_stage());
+
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] A scroll or a made-up click skips nothing") {
+	const Ref<Texture2D> picture = make_picture();
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, { picture->get_path() });
+	splash->advance(ONE_SCREEN);
+
+	click(MouseButton::WHEEL_DOWN, 0);
+	// The engine makes this one up from a tap, which arrives as well.
+	click(MouseButton::LEFT, InputEvent::DEVICE_ID_EMULATION);
+	CHECK_FALSE(main_scene->is_inside_stage());
+
+	click(MouseButton::LEFT, 0);
 	CHECK(main_scene->is_inside_stage());
 
 	memdelete(main_scene);

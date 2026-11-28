@@ -33,7 +33,16 @@ const Color ENTRY_BACKGROUND(0, 0, 0);
 
 bool is_button_press(const Ref<InputEvent> &p_event) {
 	const InputEvent *event = p_event.ptr();
-	const bool button = Object::cast_to<InputEventKey>(event) || Object::cast_to<InputEventMouseButton>(event) ||
+	// A tap also arrives as a made-up mouse click, which would skip a second screen.
+	if (event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+	// A scroll arrives as a run of button presses.
+	const InputEventMouseButton *mouse = Object::cast_to<InputEventMouseButton>(event);
+	if (mouse && mouse->get_button_index() >= MouseButton::WHEEL_UP && mouse->get_button_index() <= MouseButton::WHEEL_RIGHT) {
+		return false;
+	}
+	const bool button = mouse || Object::cast_to<InputEventKey>(event) ||
 			Object::cast_to<InputEventScreenTouch>(event) || Object::cast_to<InputEventJoypadButton>(event);
 	return button && event->is_pressed() && !event->is_echo();
 }
