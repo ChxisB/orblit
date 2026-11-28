@@ -1073,6 +1073,7 @@ internal sealed class WindowedChecks : IChecks
 
         Assert.Equal(part, _editor.Pick(camera, marker));
         Assert.Equal([part], _editor.PickAll(camera, marker));
+        Assert.Equal(_host.Entity3DGetGlobalPosition(_host.EntityGetChild(part, 0, false)), _editor.PointAt(camera, marker));
         _editor.SetLocked(part, true);
         Assert.Equal(0, _editor.Pick(camera, marker));
     }

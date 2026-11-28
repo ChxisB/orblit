@@ -357,9 +357,11 @@ public sealed class EditorSession
     public IReadOnlyList<nint> PickAll(EditorCamera camera, Vector2 framePoint) =>
         Selected(entities => camera.PickAll(entities, framePoint), IsEntity3D);
 
-    /// <summary>The point a click measures from: the pivot it would pick, else where it meets the ground, else null.</summary>
+    /// <summary>The point a click measures from: the pivot under it, even a placed scene's part, else where it meets the ground, else null.</summary>
     public Vector3? PointAt(EditorCamera camera, Vector2 framePoint) =>
-        Pick(camera, framePoint) is var picked && picked != 0 && IsEntity3D(picked) ? _host.Entity3DGetGlobalPosition(picked) : camera.GroundAt(framePoint);
+        Whole() is { } whole && StandIn(whole, camera.Pick(Flatten(whole).Where(node => !node.Locked).Select(node => node.Handle).Where(IsEntity3D), framePoint)) is not 0 and var picked
+            ? _host.Entity3DGetGlobalPosition(picked)
+            : camera.GroundAt(framePoint);
 
     /// <summary>Whether any entity of the open scene is of the class or a class that extends it.</summary>
     public bool Holds(string className) => Whole() is { } root && Flatten(root).Any(node => _host.ObjectIsClass(node.Handle, className));
