@@ -115,4 +115,13 @@ public sealed class ProjectSettingsTests : IDisposable
         Assert.Equal("[application]\n\nconfig/name=\"The \\\"Big\\\" C:\\\\Crate\"\nrun/main_scene=\"res://main.oscn\"\n", Text());
         Assert.Equal("The \"Big\" C:\\Crate", ProjectSettings.NameOf(_folder));
     }
+
+    [Fact]
+    public void A_list_reads_back_its_quotes_and_backslashes()
+    {
+        Write("[application]\n\n");
+        ProjectSettings.SetValue(_folder, "application", $"config/tags=PackedStringArray({ProjectSettings.Quote("say \"hi\"")}, {ProjectSettings.Quote("a\\b")})");
+
+        Assert.Equal(["say \"hi\"", "a\\b"], ProjectSettings.TagsOf(_folder));
+    }
 }

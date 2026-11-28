@@ -15,11 +15,17 @@ internal static partial class ProjectSettings
 
     /// <summary>Writes the project's name under [application], quoted, with its quotes and backslashes escaped.</summary>
     public static void SetName(string project, string name) =>
-        SetValue(project, "application", $"{NameKey}\"{name.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"");
+        SetValue(project, "application", NameKey + Quote(name));
 
-    /// <summary>The quoted values of config/tags, which the file writes as a PackedStringArray, or none.</summary>
-    public static IReadOnlyList<string> TagsOf(string project) =>
-        ValueOf(project, TagsKey) is { } value ? [.. Quoted().Matches(value).Select(match => match.Groups[1].Value)] : [];
+    /// <summary>The values of config/tags, or none.</summary>
+    public static IReadOnlyList<string> TagsOf(string project) => ListOf(project, TagsKey);
+
+    /// <summary>The values of a key the file writes as a PackedStringArray, with their escapes read, or none.</summary>
+    public static IReadOnlyList<string> ListOf(string project, string key) =>
+        ValueOf(project, key) is { } value ? [.. Quoted().Matches(value).Select(match => Escaped().Replace(match.Groups[1].Value, "$1"))] : [];
+
+    /// <summary>Text as the file writes it: in quotes, with its quotes and backslashes escaped.</summary>
+    public static string Quote(string text) => $"\"{text.Replace("\\", "\\\\").Replace("\"", "\\\"")}\"";
 
     /// <summary>The scene the project runs first, or main.oscn when the file or the key is missing.</summary>
     public static string MainSceneOf(string project) => ValueOf(project, MainSceneKey)?.Trim('"') ?? "res://main.oscn";
@@ -66,7 +72,7 @@ internal static partial class ProjectSettings
         return line?[key.Length..].Trim();
     }
 
-    [GeneratedRegex("\"([^\"]*)\"")]
+    [GeneratedRegex(@"""((?:\\.|[^""\\])*)""")]
     private static partial Regex Quoted();
 
     // A backslash and the character it escapes.

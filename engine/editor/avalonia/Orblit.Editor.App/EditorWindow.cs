@@ -78,6 +78,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly DockArea _docks;
     readonly CenterArea _center;
     readonly ExportTool _export = new();
+    readonly StartupScreensTool _startupScreens = new();
     readonly ScriptView _script;
     readonly ImportPane _import = new();
     readonly GraphView _graph;
@@ -259,7 +260,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -284,6 +285,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal CenterArea Center => _center;
 
     internal ExportTool Export => _export;
+
+    internal StartupScreensTool StartupScreens => _startupScreens;
 
     internal ScriptView Script => _script;
 
@@ -417,6 +420,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _graph.Show(scene);
         _import.Show(scene);
         _export.Show(scene);
+        _startupScreens.Show(scene);
         _center.Output.Show(scene.Output, _time);
         _pollTimer.Start();
         ShowScenes();
@@ -834,6 +838,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             ["New scene…"] = new(() => OpenNewScene(FileTree.Root)),
             ["Quick Open Scene…"] = new(() => OpenSearch(SearchScope.Scenes)),
             ["Save"] = Pressing(_save),
+            ["Startup screens…"] = new(_startupScreens.Open),
             ["Export game…"] = new(_export.Open),
             ["Undo"] = Named(_undo, "Undo"),
             ["Redo"] = Named(_redo, "Redo"),
