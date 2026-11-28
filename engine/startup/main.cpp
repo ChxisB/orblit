@@ -3206,7 +3206,7 @@ Error Main::setup2(bool p_show_boot_logo) {
 
 		Color boot_bg_color = GLOBAL_DEF_BASIC("application/boot_splash/bg_color", boot_splash_bg_color);
 		DisplaySystem::set_early_window_clear_color_override(true, boot_bg_color);
-		GLOBAL_DEF_BASIC(PropertyInfo(Variant::PACKED_STRING_ARRAY, "application/boot_splash/startup_screens", PROPERTY_HINT_TYPE_STRING, vformat("%d/%d:*.ogv,*.png,*.jpg,*.jpeg,*.webp,*.svg", Variant::STRING, PROPERTY_HINT_FILE)), PackedStringArray());
+		GLOBAL_DEF_BASIC(PropertyInfo(Variant::PACKED_STRING_ARRAY, "application/boot_splash/startup_screens", PROPERTY_HINT_TYPE_STRING, vformat("%d/%d:*.ogv,*.png,*.jpg,*.jpeg,*.webp,*.svg", Variant::STRING, PROPERTY_HINT_FILE_PATH)), PackedStringArray());
 
 		DisplaySystemEnums::Context context;
 		if (editor) {

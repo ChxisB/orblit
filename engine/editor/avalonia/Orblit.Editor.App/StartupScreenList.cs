@@ -9,7 +9,7 @@ internal static class StartupScreenList
     public static IReadOnlyList<string> Read(string project) => ProjectSettings.ListOf(project, Key);
 
     /// <summary>
-    /// Saves the list, in order. Each entry is a res:// path or a file on disk. A file from outside the project is
+    /// Saves the list, in order. Each entry is a res:// or uid:// address, or a file on disk. A file from outside the project is
     /// copied into its startup folder, so the export has it.
     /// </summary>
     public static void Write(string project, IEnumerable<string> screens)
@@ -20,7 +20,7 @@ internal static class StartupScreenList
 
     static string ResourcePathOf(string project, string screen)
     {
-        if (screen.StartsWith(FileTree.Root, StringComparison.Ordinal))
+        if (screen.Contains("://", StringComparison.Ordinal))
         {
             return screen;
         }

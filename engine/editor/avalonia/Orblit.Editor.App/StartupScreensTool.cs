@@ -13,7 +13,7 @@ internal interface IStartupScreens
     /// <summary>The res:// paths of the files an exported game shows before its main scene, in order.</summary>
     IReadOnlyList<string> StartupScreens();
 
-    /// <summary>Saves the list. Each entry is a res:// path, or a file on disk that is copied in when it is outside the project.</summary>
+    /// <summary>Saves the list. Each entry is a res:// or uid:// address, or a file on disk that is copied in when it is outside the project.</summary>
     void SetStartupScreens(IReadOnlyList<string> screens);
 }
 

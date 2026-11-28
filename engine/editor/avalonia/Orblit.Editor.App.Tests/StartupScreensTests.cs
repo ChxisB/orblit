@@ -40,9 +40,9 @@ public sealed class StartupScreensTests : IDisposable
         var inside = Make(Path.Combine(_project, "art"), "intro.ogv", "video");
         var logo = Make(_root, "studio logo.png", "first");
 
-        StartupScreenList.Write(_project, ["res://kept.png", inside, logo]);
+        StartupScreenList.Write(_project, ["res://kept.png", "uid://b4x1", inside, logo]);
 
-        Assert.Equal(["res://kept.png", "res://art/intro.ogv", "res://startup/studio logo.png"], StartupScreenList.Read(_project));
+        Assert.Equal(["res://kept.png", "uid://b4x1", "res://art/intro.ogv", "res://startup/studio logo.png"], StartupScreenList.Read(_project));
 
         File.WriteAllText(logo, "second");
         StartupScreenList.Write(_project, [logo]);
