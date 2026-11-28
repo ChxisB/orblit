@@ -69,6 +69,7 @@ internal sealed class WindowedChecks : IChecks
         ("a new scene file, an instance of it saved as a reference, and a closed scene all work against the running scene", SceneFilesWorkInTheRunningScene),
         ("a click on a part of a placed scene selects the placed scene, and a locked one is not picked", PickOnAPlacedScene),
         ("a placed scene's own values stay out of the level, after a reopen and after a duplicate", PlacedValuesStayInTheOriginal),
+        ("a placed scene's own signal links are not listed or saved by the level, and the level's links are", PlacedLinksStayInTheOriginal),
         ("an orthogonal camera drops the perspective, keeps the scene's size at the target, follows a zoom and goes back", OrthogonalCameraDropsThePerspective),
         ("a collision shape is made under a mesh, owned by the scene so a save keeps it, and a mesh with no mesh or a plain entity is refused", CollisionShapesAreSaved),
         ("a collision shape under a mesh that is the scene root is saved too", CollisionUnderTheRootIsSaved),
@@ -1076,6 +1077,29 @@ internal sealed class WindowedChecks : IChecks
         Assert.Equal(_host.Entity3DGetGlobalPosition(_host.EntityGetChild(part, 0, false)), _editor.PointAt(camera, marker));
         _editor.SetLocked(part, true);
         Assert.Equal(0, _editor.Pick(camera, marker));
+    }
+
+    void PlacedLinksStayInTheOriginal()
+    {
+        _editor.CreateScene("res://linked_part.oscn", "Entity3D", "Linked");
+        _editor.OpenScene("res://linked_part.oscn");
+        var inner = _editor.AddChild(_editor.Outline()!.Handle, "Marker3D", "Inner");
+        _editor.Connect(_editor.Outline()!.Handle, "visibility_changed", inner, "show");
+        _editor.Save();
+        _editor.CreateScene("res://linked.oscn", "Entity3D", "Level");
+        _editor.OpenScene("res://linked.oscn");
+        IEnumerable<SignalConnection> Links(nint entity) => _editor.SignalsOf(entity).Single(signal => signal.Name == "visibility_changed").Links;
+        var part = _editor.Instance(_editor.Outline()!.Handle, "res://linked_part.oscn");
+        Assert.Empty(Links(part));
+        _editor.Connect(_editor.Outline()!.Handle, "visibility_changed", part, "show");
+        _editor.Save();
+        _editor.CloseScene();
+        _editor.OpenScene("res://linked.oscn");
+
+        Assert.Empty(Links(_editor.Outline()!.Children[0].Handle));
+        Assert.Single(Links(_editor.Outline()!.Handle));
+        _editor.Save();
+        Assert.Equal(2, File.ReadAllText(Path.Combine(_folder, "linked.oscn")).Split("[connection").Length);
     }
 
     void PlacedValuesStayInTheOriginal()

@@ -36,6 +36,9 @@ public sealed class EditorSession
     // ConnectFlags: a persistent connection is saved with the scene.
     const long ConnectPersist = 2;
 
+    // Object.CONNECT_INHERITED: a placed scene made the link, and a save cannot forget it for the level.
+    const long ConnectInherited = 32;
+
     static readonly string[] s_propertyKeys = ["name", "type", "hint", "hint_string", "usage"];
 
     readonly EngineHost _host;
@@ -190,7 +193,7 @@ public sealed class EditorSession
     }
 
     IReadOnlyList<SignalConnection> LinksOf(nint entity, string signal) =>
-        [.. _host.ObjectGetSignalConnectionList(entity, signal).Where(link => (link.Flags & ConnectPersist) != 0).Select(link => new SignalConnection(link.Target, link.Method))];
+        [.. _host.ObjectGetSignalConnectionList(entity, signal).Where(link => (link.Flags & (ConnectPersist | ConnectInherited)) == ConnectPersist).Select(link => new SignalConnection(link.Target, link.Method))];
 
     /// <summary>
     /// Joins the entity's signal to a method of the target, so a save keeps it. Throws
