@@ -512,6 +512,7 @@ internal sealed class EditorChecks : IChecks
         _editor.OpenScene("res://rows.oscn");
         part = Assert.Single(_editor.Outline()!.Children).Handle;
         Assert.Equal(["Inner", "First", "Second"], Listed());
+        Assert.Equal([true, false, false], _editor.Outline()!.Find(part)!.Children.Select(node => node.PlacedPart));
     }
 
     void PartsOfAnEditableCopyStayPut()

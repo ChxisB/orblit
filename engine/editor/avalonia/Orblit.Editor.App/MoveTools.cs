@@ -66,9 +66,10 @@ internal sealed class MoveTools
         _root = root;
         _selected = selected;
         var parent = root is null || selected is null ? null : ParentOf(root, selected);
-        var place = parent?.Children.ToList().IndexOf(selected!) ?? -1;
+        var own = parent?.OwnChildren() ?? [];
+        var place = own.IndexOf(selected!);
         UpButton.IsEnabled = place > 0;
-        DownButton.IsEnabled = parent is not null && place < parent.Children.Count - 1;
+        DownButton.IsEnabled = place >= 0 && place < own.Count - 1;
         MoveUnderButton.IsEnabled = parent is not null;
     }
 

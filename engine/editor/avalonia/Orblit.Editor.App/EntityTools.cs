@@ -111,7 +111,8 @@ internal sealed class EntityTools
         _selected = selected;
         AddButton.IsEnabled = root is not null;
         DuplicateButton.IsEnabled = selected is not null && selected != root;
-        NewParentButton.IsEnabled = selected is not null && selected != root;
+        // A placed scene's part cannot move under a new parent.
+        NewParentButton.IsEnabled = selected is { PlacedPart: false } && selected != root;
         RenameButton.IsEnabled = selected is not null;
         RemoveButton.IsEnabled = selected is not null && selected != root;
     }
@@ -204,9 +205,10 @@ internal sealed class EntityTools
     {
         var className = ClassOf(_classes.Picked!);
         var parent = _root!.PathTo(_selected!.Handle)[^2];
-        var at = parent.Children.ToList().FindIndex(child => child.Handle == _selected.Handle);
+        var own = parent.OwnChildren();
+        var at = own.FindIndex(child => child.Handle == _selected.Handle);
         var made = _scene!.AddChild(parent.Handle, className, className);
-        _scene.MoveWithinParent(made, at - parent.Children.Count);
+        _scene.MoveWithinParent(made, at - own.Count);
         _scene.Reparent(_selected.Handle, made, keepGlobalTransform: true);
         AddDialog.Close();
         return new EntityEdit(made, $"Added {className} over {_selected.Name}.");

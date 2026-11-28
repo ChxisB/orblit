@@ -832,6 +832,61 @@ public sealed class EditorWindowTests
     }
 
     [Fact]
+    public void A_part_of_a_placed_scene_cannot_be_moved_or_wrapped()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.Bring(FakeScene.Sound.Handle);
+            var window = Open(scene);
+
+            window.Outline.SelectedItem = Root(window).Find(FakeScene.Sound.Handle);
+            Assert.False(window.Move.UpButton.IsEnabled);
+            Assert.False(window.Tools.NewParentButton.IsEnabled);
+
+            window.Outline.SelectedItem = Root(window).Find(FakeScene.Lamp.Handle);
+            Assert.False(window.Move.DownButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Undo_of_a_move_steps_over_the_scenes_own_siblings()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            var second = scene.AddChild(FakeScene.Field.Handle, "Marker3D", "B");
+            scene.AddChild(FakeScene.Field.Handle, "Marker3D", "C");
+            scene.Bring(FakeScene.Sound.Handle);
+            var window = Open(scene);
+            window.Outline.SelectedItem = Root(window).Find(second);
+
+            Click(window.Move.UpButton);
+            Assert.Equal(["B", "Lamp", "Sound", "C"], Root(window).Children.Select(c => c.Name));
+            Press(window, Key.Z, window.CommandKey);
+            Assert.Equal(["Lamp", "B", "Sound", "C"], Root(window).Children.Select(c => c.Name));
+        });
+    }
+
+    [Fact]
+    public void A_new_parent_takes_the_place_among_the_scenes_own_siblings()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.Bring(scene.AddChild(FakeScene.Field.Handle, "Marker3D", "C"));
+            var window = Open(scene);
+            window.Outline.SelectedItem = Root(window).Find(FakeScene.Sound.Handle);
+
+            Click(window.Tools.NewParentButton);
+            window.Tools.ClassList.SearchBox.Text = "Marker3D";
+            Click(window.Tools.AddDialog.MainButton);
+
+            Assert.Equal(["Lamp", "Marker3D", "C"], Root(window).Children.Select(c => c.Name));
+        });
+    }
+
+    [Fact]
     public void Parent_choices_leave_out_the_entity_its_children_and_its_parent()
     {
         UiThread.Run(() =>

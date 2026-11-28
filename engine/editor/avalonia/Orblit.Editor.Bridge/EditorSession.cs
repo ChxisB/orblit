@@ -367,8 +367,11 @@ public sealed class EditorSession
     // Every entity of the open scene, with the ones a placed scene brings.
     OutlineNode? Whole() => _source.Root() is not 0 and var root ? Describe(root) : null;
 
-    OutlineNode Listed(OutlineNode node, nint root) =>
-        node with { Children = [.. node.Children.Where(child => IsSaved(child.Handle, root)).Select(child => Listed(child, root))] };
+    OutlineNode Listed(OutlineNode node, nint root) => node with
+    {
+        Flags = node.Handle == root || _host.EntityGetOwner(node.Handle) == root ? node.Flags : node.Flags | OutlineFlags.PlacedPart,
+        Children = [.. node.Children.Where(child => IsSaved(child.Handle, root)).Select(child => Listed(child, root))],
+    };
 
     // The rule the engine saves by. An entity it leaves out takes everything under it.
     bool IsSaved(nint entity, nint root)
