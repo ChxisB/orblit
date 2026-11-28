@@ -47,7 +47,7 @@ internal sealed class StartupScreensTool
                 new TextBlock { Text = "Add a video or a picture that shows who made the game.", FontSize = 12, Foreground = EditorBrushes.TextSoft, TextWrapping = TextWrapping.Wrap },
             },
         };
-        var formats = Parts.Hint("Videos must be .ogv. To turn an MP4 or MOV into one: ffmpeg -i in.mp4 -q:v 7 -q:a 5 out.ogv");
+        var formats = Parts.Hint("Videos must be Theora .ogv files. To turn an MP4 or MOV into one, use an ffmpeg that has libtheora: ffmpeg -i in.mp4 -c:v libtheora -q:v 7 -c:a libvorbis -q:a 5 out.ogv");
         var body = new StackPanel { Spacing = Gaps.Group, Children = { _none, _rows, _add, formats, _status } };
         Dialog = new Dialog("Startup screens", "Players see these in order after the Orblit screen. A key or a click skips one.", body) { MainText = "Save" };
         new HoverCard("Save", "Writes the list to the project.").On(Dialog.MainButton);
