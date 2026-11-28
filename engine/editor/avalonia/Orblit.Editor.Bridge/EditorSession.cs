@@ -556,22 +556,35 @@ public sealed class EditorSession
 
     /// <summary>
     /// Copies an entity and everything under it, and puts the copy right after the original under the same
-    /// parent. The engine copies no owner, and a save drops an entity that has none, so every entity of the copy
-    /// gets the scene root. The engine gives the copy a name that is unique among its siblings.
+    /// parent. The engine copies no owner, and a save drops an entity that has none, so the copy takes the scene
+    /// root as owner where the original has one. The entities of a placed scene stay owned by it. The engine gives
+    /// the copy a name that is unique among its siblings.
     /// </summary>
     public nint Duplicate(nint entity)
     {
         RequireNotRoot(entity, "duplicated");
-        var root = _source.Root();
         var parent = _host.EntityGetParent(entity);
         var copy = _host.EntityDuplicate(entity, DuplicateDefault);
         _host.EntityAddChild(parent, copy, true, 0);
         _host.EntityMoveChild(parent, copy, _host.EntityGetIndex(entity, false) + 1);
-        foreach (var node in Flatten(Describe(copy)))
-        {
-            _host.EntitySetOwner(node.Handle, root);
-        }
+        _host.EntitySetOwner(copy, _source.Root());
+        OwnAsBefore(Describe(entity), Describe(copy), _host.EntityGetOwner(entity));
         return copy;
+    }
+
+    // Owning an entity that a placed scene brought would save it a second time, beside the reference to the scene.
+    // The copy's top has a new name, and everything under it keeps its name, so names pair the two trees.
+    void OwnAsBefore(OutlineNode original, OutlineNode copy, nint owner)
+    {
+        var root = _source.Root();
+        foreach (var (before, after) in original.Children.Join(copy.Children, o => o.Name, c => c.Name, (o, c) => (o, c)))
+        {
+            if (_host.EntityGetOwner(before.Handle) is var held && (held == root || held == owner))
+            {
+                _host.EntitySetOwner(after.Handle, root);
+            }
+            OwnAsBefore(before, after, owner);
+        }
     }
 
     /// <summary>
