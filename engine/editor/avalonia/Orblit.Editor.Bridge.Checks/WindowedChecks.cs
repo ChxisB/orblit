@@ -1123,6 +1123,19 @@ internal sealed class WindowedChecks : IChecks
         _editor.Duplicate(_editor.Outline()!.Children[0].Handle);
 
         Assert.DoesNotContain("transform", Saved());
+
+        // The level's own top is not compared with itself, so a save that changed nothing keeps its values.
+        void Reopen()
+        {
+            _editor.CloseScene();
+            _editor.OpenScene("res://placed.oscn");
+        }
+        _editor.MoveTo(_editor.Outline()!.Handle, new Vector3(1, 2, 3));
+        Saved();
+        Reopen();
+        Saved();
+        Reopen();
+        Assert.Equal(new Vector3(1, 2, 3), _host.Entity3DGetGlobalPosition(_editor.Outline()!.Handle));
     }
 
     // Two points on one line of sight land on one pixel with no perspective, and the nearer one lands further out with it.
