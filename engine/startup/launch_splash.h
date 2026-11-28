@@ -17,6 +17,9 @@ class VideoStreamPlayer;
 // shortcut: the screens draw inside the root viewport, so a project that uses
 // the viewport stretch mode shows them at its base resolution. Draw them in a
 // window of their own if that matters.
+//
+// shortcut: a video follows the project's time scale, so a scale of 0 holds it
+// until a key press. Drive playback from real time if a project needs that.
 class LaunchSplash final : public CanvasLayer {
 	// Not in ClassRegistry, so no script or scene can make one.
 	ORBLIT_SOFTCLASS(LaunchSplash, CanvasLayer);
@@ -52,5 +55,5 @@ public:
 	[[nodiscard]] float get_opacity() const;
 
 	LaunchSplash(Entity *p_main_scene, const PackedStringArray &p_entries);
-	~LaunchSplash();
+	~LaunchSplash() override;
 };

@@ -95,7 +95,7 @@ void LaunchSplash::input(const Ref<InputEvent> &p_event) {
 	if (!main_scene) {
 		return;
 	}
-	// Nothing the player does during the screens reaches the game.
+	// Input events do not reach the game during the screens.
 	Entity::get_viewport()->set_input_as_handled();
 	if (!screen_entry.is_empty() && is_button_press(p_event)) {
 		_show_next();
