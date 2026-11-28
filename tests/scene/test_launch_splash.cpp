@@ -1,0 +1,127 @@
+/**************************************************************************/
+/*  test_launch_splash.cpp                                                */
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_launch_splash)
+
+#include "core/input/input_event.h"
+#include "core/io/image.h"
+#include "scene/resources/image_texture.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
+#include "startup/launch_splash.h"
+#include "tests/test_utils.h"
+
+namespace TestLaunchSplash {
+
+// Longer than any still screen lasts.
+constexpr double ONE_SCREEN = 10.0;
+
+// Loading the path finds this in the resource cache, so no file is needed.
+static Ref<Texture2D> make_picture() {
+	Ref<ImageTexture> picture = ImageTexture::create_from_image(Image::create_empty(4, 4, false, Image::FORMAT_RGBA8));
+	picture->set_path("res://startup_screen.res", true);
+	return picture;
+}
+
+static void press_space() {
+	Ref<InputEventKey> key;
+	key.instantiate();
+	key->set_keycode(Key::SPACE);
+	key->set_pressed(true);
+	Stage::get_singleton()->get_root()->push_input(key);
+}
+
+static LaunchSplash *show_screens(Entity *p_main_scene, const PackedStringArray &p_entries) {
+	LaunchSplash *splash = memnew(LaunchSplash(p_main_scene, p_entries));
+	Stage::get_singleton()->get_root()->add_child(splash);
+	return splash;
+}
+
+TEST_CASE("[Stage][LaunchSplash] The Orblit screen, each entry, then the main scene") {
+	const Ref<Texture2D> picture = make_picture();
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, { picture->get_path() });
+
+	CHECK(splash->get_screen().is_empty());
+	CHECK_FALSE(main_scene->is_inside_stage());
+
+	splash->advance(ONE_SCREEN);
+	CHECK(splash->get_screen() == picture->get_path());
+	CHECK_FALSE(main_scene->is_inside_stage());
+
+	splash->advance(ONE_SCREEN);
+	CHECK(Stage::get_singleton()->get_current_scene() == main_scene);
+	CHECK(main_scene->is_inside_stage());
+
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] A screen fades in, holds and fades out") {
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, {});
+
+	CHECK(splash->get_opacity() == doctest::Approx(0.0));
+	splash->advance(0.4);
+	CHECK(splash->get_opacity() == doctest::Approx(0.5));
+	splash->advance(1.0);
+	CHECK(splash->get_opacity() == doctest::Approx(1.0));
+	splash->advance(1.25);
+	CHECK(splash->get_opacity() == doctest::Approx(0.5));
+
+	memdelete(splash);
+}
+
+TEST_CASE("[Stage][LaunchSplash] A key skips an author's screen, not the Orblit screen") {
+	const Ref<Texture2D> picture = make_picture();
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, { picture->get_path() });
+
+	press_space();
+	CHECK(splash->get_screen().is_empty());
+	CHECK_FALSE(main_scene->is_inside_stage());
+
+	splash->advance(ONE_SCREEN);
+	press_space();
+	CHECK(main_scene->is_inside_stage());
+
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] An entry that cannot be opened is passed over") {
+	const Ref<Texture2D> picture = make_picture();
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, { "res://no_such_screen.png", "res://no_such_screen.ogv", picture->get_path() });
+
+	ERR_PRINT_OFF;
+	splash->advance(ONE_SCREEN);
+	ERR_PRINT_ON;
+	CHECK(splash->get_screen() == picture->get_path());
+
+	memdelete(splash);
+}
+
+TEST_CASE("[Stage][LaunchSplash] A scene the game chose itself is kept") {
+	Entity *main_scene = memnew(Entity);
+	const ObjectID main_scene_id = main_scene->get_instance_id();
+	Entity *chosen = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, {});
+	Stage::get_singleton()->add_current_scene(chosen);
+
+	splash->advance(ONE_SCREEN);
+	CHECK(Stage::get_singleton()->get_current_scene() == chosen);
+	CHECK(ObjectRegistry::get_instance(main_scene_id) == nullptr);
+
+	memdelete(chosen);
+}
+
+TEST_CASE("[Stage][LaunchSplash] Quitting early frees the main scene") {
+	Entity *main_scene = memnew(Entity);
+	const ObjectID main_scene_id = main_scene->get_instance_id();
+
+	memdelete(show_screens(main_scene, {}));
+	CHECK(ObjectRegistry::get_instance(main_scene_id) == nullptr);
+}
+
+} // namespace TestLaunchSplash
