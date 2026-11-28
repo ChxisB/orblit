@@ -35,7 +35,7 @@ class LaunchSplash final : public CanvasLayer {
 	void _add_picture(const Ref<Texture2D> &p_texture, const Rect2 &p_area);
 	void _show_orblit_screen();
 	[[nodiscard]] bool _show_entry(const String &p_entry);
-	void _play_video(const Ref<VideoStream> &p_stream);
+	void _play_video(const Ref<VideoStream> &p_stream, float p_ratio);
 	void _show_next();
 	void _enter_main_scene();
 

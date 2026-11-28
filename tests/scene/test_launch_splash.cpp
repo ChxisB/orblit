@@ -6,6 +6,7 @@
 TEST_FORCE_LINK(test_launch_splash)
 
 #include "core/input/input_event.h"
+#include "core/io/file_access.h"
 #include "core/io/image.h"
 #include "scene/resources/image_texture.h"
 #include "scene/stage/stage.h"
@@ -23,6 +24,13 @@ static Ref<Texture2D> make_picture() {
 	Ref<ImageTexture> picture = ImageTexture::create_from_image(Image::create_empty(4, 4, false, Image::FORMAT_RGBA8));
 	picture->set_path("res://startup_screen.res", true);
 	return picture;
+}
+
+// Without Theora video inside, this still loads as a video.
+static String make_broken_video() {
+	const String path = TestUtils::get_temp_path("broken_screen.ogv");
+	FileAccess::open(path, FileAccess::WRITE)->store_string("not a video");
+	return path;
 }
 
 static void press_space() {
@@ -92,9 +100,8 @@ TEST_CASE("[Stage][LaunchSplash] A key skips an author's screen, not the Orblit 
 TEST_CASE("[Stage][LaunchSplash] An entry that cannot be opened is passed over") {
 	const Ref<Texture2D> picture = make_picture();
 	Entity *main_scene = memnew(Entity);
-	LaunchSplash *splash = show_screens(main_scene, { "res://no_such_screen.png", "res://no_such_screen.ogv", picture->get_path() });
-
 	ERR_PRINT_OFF;
+	LaunchSplash *splash = show_screens(main_scene, { "res://no_such_screen.png", "res://no_such_screen.ogv", make_broken_video(), picture->get_path() });
 	splash->advance(ONE_SCREEN);
 	ERR_PRINT_ON;
 	CHECK(splash->get_screen() == picture->get_path());

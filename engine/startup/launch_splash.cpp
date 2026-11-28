@@ -38,6 +38,13 @@ bool is_button_press(const Ref<InputEvent> &p_event) {
 	return button && event->is_pressed() && !event->is_echo();
 }
 
+// Zero for a file without Theora video. It loads all the same, then never ends.
+Size2 get_video_size(const Ref<VideoStream> &p_stream) {
+	const Ref<VideoStreamPlayback> playback = p_stream->instantiate_playback();
+	const Ref<Texture2D> picture = playback.is_valid() ? playback->get_texture() : Ref<Texture2D>();
+	return picture.is_valid() ? picture->get_size() : Size2();
+}
+
 } // namespace
 
 LaunchSplash::LaunchSplash(Entity *p_main_scene, const PackedStringArray &p_entries) :
@@ -143,36 +150,33 @@ bool LaunchSplash::_show_entry(const String &p_entry) {
 	const Ref<Resource> resource = ResourceLoader::load(p_entry);
 	const Ref<VideoStream> stream = resource;
 	const Ref<Texture2D> picture = resource;
-	if (stream.is_null() && picture.is_null()) {
+	const Size2 video_size = stream.is_valid() ? get_video_size(stream) : Size2();
+	if (video_size.y == 0 && picture.is_null()) {
 		WARN_PRINT(vformat("Startup screen \"%s\" is not a video or an image that can be opened.", p_entry));
 		return false;
 	}
 	screen_entry = p_entry;
 	_add_screen(ENTRY_BACKGROUND);
 	if (stream.is_valid()) {
-		_play_video(stream);
+		_play_video(stream, video_size.aspect());
 	} else {
 		_add_picture(picture, Rect2(0, 0, 1, 1));
 	}
 	return true;
 }
 
-void LaunchSplash::_play_video(const Ref<VideoStream> &p_stream) {
+void LaunchSplash::_play_video(const Ref<VideoStream> &p_stream, float p_ratio) {
 	screen->set_modulate(Color(1, 1, 1, 1));
 
 	AspectRatioContainer *frame = memnew(AspectRatioContainer);
 	frame->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	frame->set_ratio(p_ratio);
 	screen->add_child(frame);
 
 	video = memnew(VideoStreamPlayer);
 	video->set_expand(true);
 	video->set_stream(p_stream);
 	frame->add_child(video);
-
-	const Ref<Texture2D> picture = video->get_video_texture();
-	if (picture.is_valid() && picture->get_height() > 0) {
-		frame->set_ratio(float(picture->get_width()) / picture->get_height());
-	}
 	video->play();
 }
 
