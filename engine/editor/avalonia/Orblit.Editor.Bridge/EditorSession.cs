@@ -9,8 +9,9 @@ namespace Orblit.Editor.Bridge;
 /// </summary>
 public sealed class EditorSession
 {
-    // Entity.DUPLICATE_DEFAULT: signals, groups, scripts and instancing.
-    const long DuplicateDefault = 15;
+    // Entity.DUPLICATE_DEFAULT with DUPLICATE_FROM_EDITOR. Without the second, a save copies a placed scene's
+    // original values into the level for the copy.
+    const long DuplicateAsEditor = 47;
 
     // Prefab.GEN_EDIT_STATE_INSTANCE: the instance keeps its scene file, so a save writes a reference to it.
     const long InstanceEditState = 1;
@@ -594,7 +595,7 @@ public sealed class EditorSession
     {
         RequireNotRoot(entity, "duplicated");
         var parent = _host.EntityGetParent(entity);
-        var copy = _host.EntityDuplicate(entity, DuplicateDefault);
+        var copy = _host.EntityDuplicate(entity, DuplicateAsEditor);
         _host.EntityAddChild(parent, copy, true, 0);
         _host.EntityMoveChild(parent, copy, _host.EntityGetIndex(entity, false) + 1);
         _host.EntitySetOwner(copy, _source.Root());

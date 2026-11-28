@@ -68,6 +68,7 @@ internal sealed class WindowedChecks : IChecks
         ("a drag step with the inspector's reads stays under 1 ms from 1,000 to 100,000 entities, and the numbers are printed", StepCostOnALargeScene),
         ("a new scene file, an instance of it saved as a reference, and a closed scene all work against the running scene", SceneFilesWorkInTheRunningScene),
         ("a click on a part of a placed scene selects the placed scene, and a locked one is not picked", PickOnAPlacedScene),
+        ("a placed scene's own values stay out of the level, after a reopen and after a duplicate", PlacedValuesStayInTheOriginal),
         ("an orthogonal camera drops the perspective, keeps the scene's size at the target, follows a zoom and goes back", OrthogonalCameraDropsThePerspective),
         ("a collision shape is made under a mesh, owned by the scene so a save keeps it, and a mesh with no mesh or a plain entity is refused", CollisionShapesAreSaved),
         ("a collision shape under a mesh that is the scene root is saved too", CollisionUnderTheRootIsSaved),
@@ -1074,6 +1075,29 @@ internal sealed class WindowedChecks : IChecks
         Assert.Equal([part], _editor.PickAll(camera, marker));
         _editor.SetLocked(part, true);
         Assert.Equal(0, _editor.Pick(camera, marker));
+    }
+
+    void PlacedValuesStayInTheOriginal()
+    {
+        _editor.CreateScene("res://placed_part.oscn", "Entity3D", "Part");
+        _editor.OpenScene("res://placed_part.oscn");
+        _editor.MoveTo(_editor.Outline()!.Handle, new Vector3(0, 7, 0));
+        _editor.Save();
+        _editor.CreateScene("res://placed.oscn", "Entity3D", "Placed");
+        _editor.OpenScene("res://placed.oscn");
+        _editor.Instance(_editor.Outline()!.Handle, "res://placed_part.oscn");
+        string Saved()
+        {
+            _editor.Save();
+            return File.ReadAllText(Path.Combine(_folder, "placed.oscn"));
+        }
+        Assert.DoesNotContain("transform", Saved());
+        _editor.CloseScene();
+        _editor.OpenScene("res://placed.oscn");
+        Assert.DoesNotContain("transform", Saved());
+        _editor.Duplicate(_editor.Outline()!.Children[0].Handle);
+
+        Assert.DoesNotContain("transform", Saved());
     }
 
     // Two points on one line of sight land on one pixel with no perspective, and the nearer one lands further out with it.

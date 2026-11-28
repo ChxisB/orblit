@@ -28,7 +28,7 @@ public static unsafe class EngineCalls
     static readonly EngineMethod EngineGetMainLoopMethod = new("Engine", "get_main_loop", 1016888095);
     static readonly EngineMethod StageGetRootMethod = new("Stage", "get_root", 1757182445);
     static readonly EngineMethod StageGetCurrentSceneMethod = new("Stage", "get_current_scene", 897901198);
-    static readonly EngineMethod StageChangeSceneToFileMethod = new("Stage", "change_scene_to_file", 166001499);
+    static readonly EngineMethod StageChangeSceneToEntityMethod = new("Stage", "change_scene_to_entity", 2211469265);
     static readonly EngineMethod StageUnloadCurrentSceneMethod = new("Stage", "unload_current_scene", 3218959716);
     static readonly EngineMethod WindowSetSizeMethod = new("Window", "set_size", 1130785943);
     static readonly EngineMethod WindowGetSizeMethod = new("Window", "get_size", 3690982128);
@@ -293,13 +293,12 @@ public static unsafe class EngineCalls
         return result;
     }
 
-    public static long StageChangeSceneToFile(this EngineHost host, nint target, string path)
+    public static long StageChangeSceneToEntity(this EngineHost host, nint target, nint node)
     {
-        using var scope = new NativeScope();
-        void* a0 = scope.String(path);
+        nint a0 = node;
         long result = 0;
-        void** args = stackalloc void*[] { a0 };
-        host.Call(StageChangeSceneToFileMethod, target, args, &result);
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(StageChangeSceneToEntityMethod, target, args, &result);
         return result;
     }
 
