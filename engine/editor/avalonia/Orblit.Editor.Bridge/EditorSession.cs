@@ -319,12 +319,11 @@ public sealed class EditorSession
         _planarFree = null;
     }
 
-    /// <summary>The root of the open scene, or null when none is open.</summary>
-    public OutlineNode? Outline()
-    {
-        var root = _source.Root();
-        return root == 0 ? null : Describe(root);
-    }
+    /// <summary>
+    /// The root of the open scene, or null when none is open. The tree holds what a save keeps, so a placed
+    /// scene's own entities are listed only when it has editable children.
+    /// </summary>
+    public OutlineNode? Outline() => Whole() is { } whole ? Listed(whole, whole.Handle) : null;
 
     public bool IsEntity3D(nint entity) => _host.ObjectIsClass(entity, "Entity3D");
 
@@ -340,7 +339,7 @@ public sealed class EditorSession
     /// <summary>
     /// The Entity3D of the open scene whose pivot lands nearest a point in the frame, or 0 for a miss. A locked
     /// entity is never picked. An entity under a grouped one gives the topmost grouped entity above it, and 0 when
-    /// that one is locked.
+    /// that one is locked. A part of a placed scene counts as the placed scene, which may not be an Entity3D.
     /// </summary>
     public nint Pick(EditorCamera camera, Vector2 framePoint) => Choose(camera.Pick, IsEntity3D, framePoint);
 
@@ -355,22 +354,53 @@ public sealed class EditorSession
     /// do for <see cref="Pick"/>.
     /// </summary>
     public IReadOnlyList<nint> PickAll(EditorCamera camera, Vector2 framePoint) =>
-        Outline() is { } root
-            ? [.. camera.PickAll(Pickable(root, IsEntity3D), framePoint).Select(picked => StandIn(root, picked)).Where(picked => picked != 0).Distinct()]
-            : [];
+        Selected(entities => camera.PickAll(entities, framePoint), IsEntity3D);
 
     /// <summary>The point a click measures from: the pivot it would pick, else where it meets the ground, else null.</summary>
     public Vector3? PointAt(EditorCamera camera, Vector2 framePoint) =>
-        Pick(camera, framePoint) is not 0 and var picked ? _host.Entity3DGetGlobalPosition(picked) : camera.GroundAt(framePoint);
+        Pick(camera, framePoint) is var picked && picked != 0 && IsEntity3D(picked) ? _host.Entity3DGetGlobalPosition(picked) : camera.GroundAt(framePoint);
 
     /// <summary>Whether any entity of the open scene is of the class or a class that extends it.</summary>
-    public bool Holds(string className) => Outline() is { } root && Flatten(root).Any(node => _host.ObjectIsClass(node.Handle, className));
+    public bool Holds(string className) => Whole() is { } root && Flatten(root).Any(node => _host.ObjectIsClass(node.Handle, className));
+
+    // Every entity of the open scene, with the ones a placed scene brings.
+    OutlineNode? Whole() => _source.Root() is not 0 and var root ? Describe(root) : null;
+
+    OutlineNode Listed(OutlineNode node, nint root) =>
+        node with { Children = [.. node.Children.Where(child => IsSaved(child.Handle, root)).Select(child => Listed(child, root))] };
+
+    // The rule the engine saves by. An entity it leaves out takes everything under it.
+    bool IsSaved(nint entity, nint root)
+    {
+        var owner = _host.EntityGetOwner(entity);
+        return owner == root || (owner != 0 && _host.EntityIsEditableInstance(root, owner));
+    }
 
     nint Choose(Func<IEnumerable<nint>, Vector2, nint> pick, Func<nint, bool> isPlaced, Vector2 framePoint) =>
-        Outline() is { } root ? StandIn(root, pick(Pickable(root, isPlaced), framePoint)) : 0;
+        Selected(entities => [pick(entities, framePoint)], isPlaced).FirstOrDefault();
 
-    static IEnumerable<nint> Pickable(OutlineNode root, Func<nint, bool> isPlaced) =>
-        Flatten(root).Where(node => !node.Locked).Select(node => node.Handle).Where(isPlaced);
+    // What a click selects for each entity the hit test returns.
+    IReadOnlyList<nint> Selected(Func<IEnumerable<nint>, IEnumerable<nint>> hit, Func<nint, bool> isPlaced)
+    {
+        if (Whole() is not { } whole)
+        {
+            return [];
+        }
+        var listed = Listed(whole, whole.Handle);
+        var targets = Counted(whole, Flatten(listed).ToDictionary(node => node.Handle), listed)
+            .Where(target => !target.Entity.Locked && !target.Row.Locked && isPlaced(target.Entity.Handle))
+            .ToList();
+        var rows = targets.ToDictionary(target => target.Entity.Handle, target => target.Row.Handle);
+        var hits = hit(targets.Select(target => target.Entity.Handle));
+        return [.. hits.Select(entity => StandIn(listed, rows.GetValueOrDefault(entity))).Where(picked => picked != 0).Distinct()];
+    }
+
+    // Each entity with the row a click on it counts as. A part of a placed scene counts as the listed entity above it.
+    static IEnumerable<(OutlineNode Entity, OutlineNode Row)> Counted(OutlineNode entity, IReadOnlyDictionary<nint, OutlineNode> rows, OutlineNode above)
+    {
+        var row = rows.GetValueOrDefault(entity.Handle) ?? above;
+        return entity.Children.SelectMany(child => Counted(child, rows, row)).Prepend((entity, row));
+    }
 
     // A group's topmost entity stands for what is under it, and a locked group for nothing.
     static nint StandIn(OutlineNode root, nint picked)
@@ -626,9 +656,11 @@ public sealed class EditorSession
     {
         RequireNotRoot(entity, "moved");
         var parent = _host.EntityGetParent(entity);
-        var last = _host.EntityGetChildCount(parent, false) - 1;
-        var to = Math.Clamp(_host.EntityGetIndex(entity, false) + places, 0, last);
-        _host.EntityMoveChild(parent, entity, to);
+        var root = _source.Root();
+        // Steps over listed siblings only. A placed scene's own entities sit among them unseen.
+        var siblings = ChildrenOf(parent).Where(child => IsSaved(child, root)).ToList();
+        var to = siblings[Math.Clamp(siblings.IndexOf(entity) + places, 0, siblings.Count - 1)];
+        _host.EntityMoveChild(parent, entity, _host.EntityGetIndex(to, false));
     }
 
     /// <summary>

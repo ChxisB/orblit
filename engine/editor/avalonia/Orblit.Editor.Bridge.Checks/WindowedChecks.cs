@@ -67,6 +67,7 @@ internal sealed class WindowedChecks : IChecks
         ("the sample game UI draws its menu over the scene and leaves the rest of the frame alone", GameUiDrawsItsMenuOverTheScene),
         ("a drag step with the inspector's reads stays under 1 ms from 1,000 to 100,000 entities, and the numbers are printed", StepCostOnALargeScene),
         ("a new scene file, an instance of it saved as a reference, and a closed scene all work against the running scene", SceneFilesWorkInTheRunningScene),
+        ("a click on a part of a placed scene selects the placed scene, and a locked one is not picked", PickOnAPlacedScene),
         ("an orthogonal camera drops the perspective, keeps the scene's size at the target, follows a zoom and goes back", OrthogonalCameraDropsThePerspective),
         ("a collision shape is made under a mesh, owned by the scene so a save keeps it, and a mesh with no mesh or a plain entity is refused", CollisionShapesAreSaved),
         ("a collision shape under a mesh that is the scene root is saved too", CollisionUnderTheRootIsSaved),
@@ -1032,7 +1033,7 @@ internal sealed class WindowedChecks : IChecks
         _editor.Save();
         _editor.OpenScene("res://main.oscn");
 
-        _editor.Instance(_editor.Outline()!.Handle, "res://made.oscn");
+        var placed = _editor.Instance(_editor.Outline()!.Handle, "res://made.oscn");
         _editor.Save();
         var saved = SavedScene();
         _editor.CloseScene();
@@ -1044,7 +1045,35 @@ internal sealed class WindowedChecks : IChecks
         Assert.Contains("instance=ExtResource", saved);
         Assert.DoesNotContain("Inner", saved);
         Assert.Null(closed);
-        Assert.Equal(["Inner"], made.Children.Select(c => c.Name));
+        Assert.Empty(made.Children);
+        Assert.Equal(1, _host.EntityGetChildCount(made.Handle, false));
+
+        // The running scene loads a level as a game does, so a copy there is checked as well.
+        _editor.Duplicate(made.Handle);
+        _editor.Save();
+        Assert.DoesNotContain("Inner", SavedScene());
+    }
+
+    // The part's marker stands two above the part, so a click there is on nothing the outline lists.
+    void PickOnAPlacedScene()
+    {
+        _editor.CreateScene("res://pick_part.oscn", "Entity3D", "PickPart");
+        _editor.OpenScene("res://pick_part.oscn");
+        _editor.MoveTo(_editor.AddChild(_editor.Outline()!.Handle, "Marker3D", "Inner"), new Vector3(0, 2, 0));
+        _editor.Save();
+        _editor.OpenScene("res://main.oscn");
+        _host.Pump(FramesToSettle);
+        var camera = new EditorCamera(_host);
+        var part = _editor.Instance(_editor.Outline()!.Handle, "res://pick_part.oscn");
+        _editor.MoveTo(part, new Vector3(-3, 0, 0));
+        _host.Pump(1);
+        var marker = camera.Project(_host.Entity3DGetGlobalPosition(_host.EntityGetChild(part, 0, false)));
+        Assert.True(Vector2.Distance(camera.Project(_host.Entity3DGetGlobalPosition(part)), marker) > EditorCamera.PickRadius, "the click is on the part alone");
+
+        Assert.Equal(part, _editor.Pick(camera, marker));
+        Assert.Equal([part], _editor.PickAll(camera, marker));
+        _editor.SetLocked(part, true);
+        Assert.Equal(0, _editor.Pick(camera, marker));
     }
 
     // Two points on one line of sight land on one pixel with no perspective, and the nearer one lands further out with it.

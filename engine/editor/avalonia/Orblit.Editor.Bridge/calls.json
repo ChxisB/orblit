@@ -40,6 +40,7 @@
   "Entity.queue_destroy",
   "Entity.get_parent",
   "Entity.get_owner",
+  "Entity.is_editable_instance",
   "Entity.get_child_count",
   "Entity.get_child",
   "Entity.duplicate",

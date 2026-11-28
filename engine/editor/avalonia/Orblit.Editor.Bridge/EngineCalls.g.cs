@@ -57,6 +57,7 @@ public static unsafe class EngineCalls
     static readonly EngineMethod EntityQueueDestroyMethod = new("Entity", "queue_destroy", 3218959716);
     static readonly EngineMethod EntityGetParentMethod = new("Entity", "get_parent", 897901198);
     static readonly EngineMethod EntityGetOwnerMethod = new("Entity", "get_owner", 897901198);
+    static readonly EngineMethod EntityIsEditableInstanceMethod = new("Entity", "is_editable_instance", 3140727203);
     static readonly EngineMethod EntityGetChildCountMethod = new("Entity", "get_child_count", 894402480);
     static readonly EngineMethod EntityGetChildMethod = new("Entity", "get_child", 830376207);
     static readonly EngineMethod EntityDuplicateMethod = new("Entity", "duplicate", 1580522283);
@@ -504,6 +505,15 @@ public static unsafe class EngineCalls
         nint result = 0;
         host.Call(EntityGetOwnerMethod, target, null, &result);
         return result;
+    }
+
+    public static bool EntityIsEditableInstance(this EngineHost host, nint target, nint entity)
+    {
+        nint a0 = entity;
+        ulong result = 0;
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(EntityIsEditableInstanceMethod, target, args, &result);
+        return (result & 0xFF) != 0;
     }
 
     public static long EntityGetChildCount(this EngineHost host, nint target, bool includeInternal)
