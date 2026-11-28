@@ -149,6 +149,21 @@ TEST_CASE("[Stage][LaunchSplash] A scene the game chose itself is kept") {
 	memdelete(chosen);
 }
 
+TEST_CASE("[Stage][LaunchSplash] A scene change still to come is kept") {
+	Entity *main_scene = memnew(Entity);
+	const ObjectID main_scene_id = main_scene->get_instance_id();
+	Entity *chosen = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, {});
+	Stage::get_singleton()->change_scene_to_entity(chosen);
+
+	splash->advance(ONE_SCREEN);
+	CHECK(ObjectRegistry::get_instance(main_scene_id) == nullptr);
+	Stage::get_singleton()->process(0);
+	CHECK(Stage::get_singleton()->get_current_scene() == chosen);
+
+	memdelete(chosen);
+}
+
 TEST_CASE("[Stage][LaunchSplash] Quitting early frees the main scene") {
 	Entity *main_scene = memnew(Entity);
 	const ObjectID main_scene_id = main_scene->get_instance_id();

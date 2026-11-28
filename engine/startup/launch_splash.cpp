@@ -204,7 +204,7 @@ void LaunchSplash::_show_next() {
 
 void LaunchSplash::_enter_main_scene() {
 	Stage *stage = get_stage();
-	if (stage->get_current_scene()) {
+	if (stage->get_current_scene() || stage->is_scene_change_pending()) {
 		// The game changed to a scene of its own while the screens played.
 		memdelete(main_scene);
 	} else {
