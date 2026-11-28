@@ -655,10 +655,11 @@ public sealed class EditorSession
     public void MoveWithinParent(nint entity, int places)
     {
         RequireNotRoot(entity, "moved");
+        RequireOwn(entity, "moved");
         var parent = _host.EntityGetParent(entity);
         var root = _source.Root();
-        // Steps over listed siblings only. A placed scene's own entities sit among them unseen.
-        var siblings = ChildrenOf(parent).Where(child => IsSaved(child, root)).ToList();
+        // Steps over the level's own siblings. A save does not keep a place among a placed scene's entities.
+        var siblings = ChildrenOf(parent).Where(child => _host.EntityGetOwner(child) == root).ToList();
         var to = siblings[Math.Clamp(siblings.IndexOf(entity) + places, 0, siblings.Count - 1)];
         _host.EntityMoveChild(parent, entity, _host.EntityGetIndex(to, false));
     }
@@ -672,6 +673,7 @@ public sealed class EditorSession
     public void Reparent(nint entity, nint newParent, bool keepGlobalTransform)
     {
         RequireNotRoot(entity, "moved");
+        RequireOwn(entity, "moved");
         var moving = Describe(entity);
         if (Flatten(moving).Any(node => node.Handle == newParent))
         {
@@ -691,6 +693,7 @@ public sealed class EditorSession
     public void Rename(nint entity, string name)
     {
         RequireName(name);
+        RequireOwn(entity, "renamed");
         _host.EntitySetName(entity, name.Trim());
     }
 
@@ -701,6 +704,7 @@ public sealed class EditorSession
     public DetachedEntity Detach(nint entity)
     {
         RequireNotRoot(entity, "removed");
+        RequireOwn(entity, "removed");
         var root = _source.Root();
         var parent = _host.EntityGetParent(entity);
         // The engine clears each owner outside the branch it takes out, so the ones the root held are noted first.
@@ -828,6 +832,16 @@ public sealed class EditorSession
         if (entity == _source.Root())
         {
             throw new InvalidOperationException($"The scene root cannot be {verb}.");
+        }
+    }
+
+    // A placed scene loads its own entities from its file, so a save forgets a rename, a move or a removal of one.
+    void RequireOwn(nint entity, string verb)
+    {
+        var root = _source.Root();
+        if (entity != root && _host.EntityGetOwner(entity) != root)
+        {
+            throw new InvalidOperationException($"{_host.EntityGetName(entity)} is part of a placed scene and cannot be {verb}. Change the original scene.");
         }
     }
 
