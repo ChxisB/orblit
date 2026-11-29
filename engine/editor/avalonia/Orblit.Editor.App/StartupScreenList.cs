@@ -28,14 +28,14 @@ internal static class StartupScreenList
         var local = Path.GetRelativePath(project, screen);
         if (local.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(local))
         {
-            local = Path.GetRelativePath(project, CopyIn(project, screen));
+            local = Path.GetRelativePath(project, CopyIntoProject(project, screen));
         }
 
         return FileTree.Root + local.Replace('\\', '/');
     }
 
     // A file of the same name already there may be another entry's, so it is never written over.
-    static string CopyIn(string project, string file)
+    static string CopyIntoProject(string project, string file)
     {
         var folder = Directory.CreateDirectory(Path.Combine(project, Folder)).FullName;
         var (name, extension) = (Path.GetFileNameWithoutExtension(file), Path.GetExtension(file));
