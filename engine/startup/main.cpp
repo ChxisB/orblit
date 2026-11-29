@@ -3884,11 +3884,9 @@ void Main::setup_boot_logo() {
 
 // Only an exported game with a window shows the launch screens.
 static bool shows_launch_splash() {
-#ifdef TOOLS_ENABLED
-	return false;
-#else
-	return DisplaySystem::get_singleton()->get_name() != "headless";
-#endif
+	// Asked at run time. An #ifdef here drops the only use of LaunchSplash from
+	// editor builds, and GNU ld then cannot link the class for its tests.
+	return OS::get_singleton()->has_feature("template") && DisplaySystem::get_singleton()->get_name() != "headless";
 }
 
 // everything the main loop needs to know about frame timings
