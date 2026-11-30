@@ -41,6 +41,7 @@ internal sealed record AutoloadRow(Button Up, Button Down, Button Remove);
 internal sealed class AutoloadTool
 {
     const double ListHeight = 260;
+    const string Loading = "The project is still loading. Close this and open it again in a moment.";
     const double NameColumn = 150;
     const double NameBoxWidth = 170;
 
@@ -100,7 +101,7 @@ internal sealed class AutoloadTool
         _list = [];
         _file.SelectedItem = null;
         _name.Text = "";
-        _status.Text = "";
+        _status.Text = _project is null ? Loading : "";
         try
         {
             _list = _project?.Autoloads() ?? [];
@@ -207,11 +208,12 @@ internal sealed class AutoloadTool
 
     string? WhyNot(string name) => name switch
     {
+        _ when _project is null => Loading,
         _ when !SyntaxFacts.IsValidIdentifier(name) => "Use letters, digits and _, and start with no digit.",
         _ when _list.Any(autoload => autoload.Name == name) => $"{name} is on the list already.",
         _ when VariantTypes.Names.Contains(name) => $"{name} is a built-in type.",
         _ when SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None => $"{name} is a C# keyword.",
-        _ when _project!.IsEngineClass(name) => $"{name} is an engine class.",
+        _ when _project.IsEngineClass(name) => $"{name} is an engine class.",
         _ => null,
     };
 }

@@ -152,4 +152,19 @@ public sealed class AutoloadToolTests
             Assert.True(tool.Empty.IsVisible);
         });
     }
+
+    [Fact]
+    public void A_name_typed_before_the_project_loads_says_so_and_adds_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = new AutoloadTool();
+            tool.Open();
+
+            tool.NameBox.Text = "Sound";
+
+            Assert.Contains("still loading", tool.Status.Text);
+            Assert.False(tool.AddButton.IsEnabled);
+        });
+    }
 }

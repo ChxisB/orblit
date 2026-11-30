@@ -327,4 +327,19 @@ public sealed class InputMapToolTests
             Assert.Equal(["jump", "fire"], tool.Rows.Keys);
         });
     }
+
+    [Fact]
+    public void A_name_typed_before_the_project_loads_says_so_and_adds_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = new InputMapTool();
+            tool.Open();
+
+            tool.NewName.Text = "jump";
+
+            Assert.Contains("still loading", tool.Status.Text);
+            Assert.False(tool.AddActionButton.IsEnabled);
+        });
+    }
 }

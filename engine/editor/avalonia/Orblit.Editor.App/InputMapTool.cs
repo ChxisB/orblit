@@ -32,6 +32,7 @@ internal sealed class InputMapTool
     const double NameBoxWidth = 170;
     const double DeadzoneBoxWidth = 64;
     const double InputLineWidth = 380;
+    const string Loading = "The project is still loading. Close this and open it again in a moment.";
     const string BadCharacter = "A name cannot hold / : = \\ or \" or a control character.";
 
     readonly StackPanel _rows = new() { Spacing = Gaps.Group };
@@ -106,7 +107,7 @@ internal sealed class InputMapTool
     {
         _list = [];
         _newName.Text = "";
-        _status.Text = "";
+        _status.Text = _project is null ? Loading : "";
         try
         {
             _list = _project?.InputActions() ?? [];
@@ -277,6 +278,7 @@ internal sealed class InputMapTool
 
     string? WhyNot(string name) => name switch
     {
+        _ when _project is null => Loading,
         "" => "An action needs a name.",
         _ when name.Any(letter => letter is '/' or ':' or '=' or '\\' or '"' || char.IsControl(letter)) => BadCharacter,
         _ when _list.Any(action => action.Name == name) => $"{name} is on the list already.",
