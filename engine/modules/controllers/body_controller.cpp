@@ -63,6 +63,7 @@ void BodyController3D::tick(double p_delta) {
 	body->set_velocity(motor_state.velocity);
 	body->move_and_slide();
 	motor_state.velocity = body->get_velocity();
+	after_move(float(p_delta));
 }
 
 void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_sprint) {

@@ -25,7 +25,6 @@ class CameraBoom3D : public Entity3D {
 
 	void _collect_excluded();
 	float _get_reach(const Vector3 &p_pivot, const Vector3 &p_target) const;
-	Entity3D *_find_camera() const;
 
 protected:
 	void _notification(int p_what);
@@ -38,6 +37,8 @@ public:
 	void follow(float p_delta);
 
 	float get_hit_length() const { return hit_length; }
+	// The first spatial child, the node the boom holds. Usually a camera.
+	Entity3D *get_held() const;
 
 	void set_length(float p_length) { length = MAX(p_length, 0.0f); }
 	float get_length() const { return length; }

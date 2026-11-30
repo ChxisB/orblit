@@ -1,0 +1,115 @@
+/**************************************************************************/
+/*  third_person_controller.cpp                                           */
+
+#include "third_person_controller.h"
+
+#include "core/config/engine.h"
+#include "core/object/class_registry.h"
+#include "scene/spatial/camera_spatial.h"
+
+namespace {
+// Below this horizontal speed the body counts as still and keeps its facing.
+constexpr float MOVING_SPEED = 0.1f;
+} // namespace
+
+ThirdPersonController3D::ThirdPersonController3D() {
+	// Looking up swings the camera under the character, so the default stops short of a pole.
+	set_pitch_limit(Math::deg_to_rad(70.0f));
+}
+
+void ThirdPersonController3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_STAGE: {
+			if (!Engine::get_singleton()->is_editor_hint()) {
+				set_frame_enabled(true);
+			}
+		} break;
+
+		case NOTIFICATION_EXIT_STAGE: {
+			set_frame_enabled(false);
+		} break;
+
+		case NOTIFICATION_START: {
+			_resolve_boom();
+			// A body placed with a turn starts with the camera behind it. The view starts level, so the yaw is the whole delta.
+			if (const CharacterBody3D *target = get_body()) {
+				look(Vector2(target->get_global_rotation().y, 0.0f));
+			}
+			apply_view();
+		} break;
+
+		case NOTIFICATION_FRAME: {
+			CameraBoom3D *arm = boom.get();
+			if (arm != nullptr && is_active()) {
+				arm->follow(float(get_frame_delta()));
+			}
+		} break;
+	}
+}
+
+void ThirdPersonController3D::_resolve_boom() {
+	boom.resolve(this, boom_path);
+}
+
+Vector3 ThirdPersonController3D::get_wish_direction(const ControlInput &p_input) const {
+	return get_view().get_flat_direction(p_input.get_move());
+}
+
+// The boom is a child of the body, so it follows the body. The controller sets only its turn.
+void ThirdPersonController3D::apply_view() {
+	if (CameraBoom3D *arm = boom.get()) {
+		arm->set_global_basis(get_view().get_basis());
+	}
+}
+
+void ThirdPersonController3D::on_activate() {
+	CameraBoom3D *arm = boom.get();
+	if (arm != nullptr) {
+		if (Camera3D *eye = Object::cast_to<Camera3D>(arm->get_held())) {
+			eye->make_current();
+		}
+	}
+	apply_view();
+}
+
+void ThirdPersonController3D::after_move(float p_delta) {
+	CharacterBody3D *target = get_body();
+	const Vector2 flat(target->get_velocity().x, target->get_velocity().z);
+	if (flat.length_squared() < MOVING_SPEED * MOVING_SPEED) {
+		return;
+	}
+	const float yaw = target->get_global_rotation().y;
+	const float goal = face_camera ? get_view().get_yaw() : Math::atan2(-flat.x, -flat.y);
+	const float step = turn_speed * p_delta;
+	target->set_global_rotation(Vector3(0.0f, yaw + CLAMP(Math::angle_difference(yaw, goal), -step, step), 0.0f));
+}
+
+void ThirdPersonController3D::set_boom(const EntityPath &p_path) {
+	boom_path = p_path;
+	if (is_ready()) {
+		_resolve_boom();
+		apply_view();
+	}
+	update_configuration_warnings();
+}
+
+PackedStringArray ThirdPersonController3D::get_configuration_warnings() const {
+	PackedStringArray warnings = BodyController3D::get_configuration_warnings();
+	if (boom_path.is_empty() || Object::cast_to<CameraBoom3D>(get_entity_or_null(boom_path)) == nullptr) {
+		warnings.push_back(RTR("Set the boom to a CameraBoom3D below the body. Without one the camera does not follow."));
+	}
+	return warnings;
+}
+
+void ThirdPersonController3D::register_members() {
+	ClassRegistry::bind_method(D_METHOD("set_boom", "path"), &ThirdPersonController3D::set_boom);
+	ClassRegistry::bind_method(D_METHOD("get_boom"), &ThirdPersonController3D::get_boom);
+	ClassRegistry::bind_method(D_METHOD("set_turn_speed", "speed"), &ThirdPersonController3D::set_turn_speed);
+	ClassRegistry::bind_method(D_METHOD("get_turn_speed"), &ThirdPersonController3D::get_turn_speed);
+	ClassRegistry::bind_method(D_METHOD("set_face_camera", "face"), &ThirdPersonController3D::set_face_camera);
+	ClassRegistry::bind_method(D_METHOD("is_face_camera"), &ThirdPersonController3D::is_face_camera);
+
+	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "boom", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "CameraBoom3D"), "set_boom", "get_boom");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "turn_speed", PROPERTY_HINT_RANGE, "0,50,0.1,or_greater,radians_as_degrees"), "set_turn_speed", "get_turn_speed");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "face_camera"), "set_face_camera", "is_face_camera");
+}

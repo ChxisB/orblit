@@ -36,7 +36,7 @@ void CameraBoom3D::_collect_excluded() {
 	}
 }
 
-Entity3D *CameraBoom3D::_find_camera() const {
+Entity3D *CameraBoom3D::get_held() const {
 	for (int i = 0; i < get_child_count(); i++) {
 		if (Entity3D *child = Object::cast_to<Entity3D>(get_child(i))) {
 			return child;
@@ -74,7 +74,7 @@ void CameraBoom3D::follow(float p_delta) {
 	}
 	has_followed = true;
 
-	if (Entity3D *camera = _find_camera()) {
+	if (Entity3D *camera = get_held()) {
 		camera->set_global_position(pivot + path.normalized() * hit_length);
 	}
 }

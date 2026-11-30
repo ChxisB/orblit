@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ThirdPersonController3D" inherits="BodyController3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Drives a [CharacterBody3D] from a camera that orbits it.
+	</brief_description>
+	<description>
+		The mouse or a look stick orbits the camera. A move goes where the camera faces, and the body turns to face where it goes. Walking, sprinting, jumping, coyote time and the jump buffer come from [BodyController3D].
+		Put a [CameraBoom3D] below the body at head height, with a [Camera3D] below the boom, and set [member boom]. The controller turns the boom with the view and the boom follows the body. The body does not take the camera's yaw unless [member face_camera] is set.
+		The default [member BodyController3D.pitch_limit] for this class is 70 degrees. Activating the controller makes the boom's camera the current one.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="boom" type="EntityPath" setter="set_boom" getter="get_boom" default="EntityPath(&quot;&quot;)">
+			The [CameraBoom3D] the controller turns. It must be below the body. Without one the body still moves and the editor shows a warning.
+		</member>
+		<member name="face_camera" type="bool" setter="set_face_camera" getter="is_face_camera" default="false">
+			If [code]true[/code], the body turns to face the camera's yaw while it moves, which suits aiming. If [code]false[/code], it turns to face its direction of travel. A body that is still does not turn either way. The default is [code]false[/code].
+		</member>
+		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" overrides="BodyController3D" default="1.2217305" />
+		<member name="turn_speed" type="float" setter="set_turn_speed" getter="get_turn_speed" default="10.0">
+			How fast the body turns, in radians per second. The editor shows degrees. The default is [code]10.0[/code].
+		</member>
+	</members>
+</class>

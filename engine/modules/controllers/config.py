@@ -7,7 +7,7 @@ def configure(env):
 
 
 def get_doc_classes():
-    return ["BodyController3D", "CameraBoom3D", "DeviceSampler", "FirstPersonController3D", "ScreenSampler"]
+    return ["BodyController3D", "CameraBoom3D", "DeviceSampler", "FirstPersonController3D", "ScreenSampler", "ThirdPersonController3D"]
 
 
 def get_doc_path():

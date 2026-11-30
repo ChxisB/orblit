@@ -95,6 +95,7 @@ TEST_CASE("[Stage][CameraBoom] With nothing in the way the camera reaches the sh
 
 	CHECK(rig.boom->get_hit_length() == doctest::Approx(Math::sqrt(17.0f)));
 	CHECK(rig.camera->get_global_position().is_equal_approx(Vector3(1, 0, 4)));
+	CHECK(rig.boom->get_held() == rig.camera);
 }
 
 TEST_CASE("[Stage][CameraBoom] The arm follows the turn of its pivot") {
