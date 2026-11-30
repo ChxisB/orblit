@@ -47,7 +47,7 @@ internal sealed class InputBindingForm
         new HoverCard("Kind", "What to listen for.").On(KindBox);
         new HoverCard("Input", "The key or button to listen for.").On(ValueBox);
         new HoverCard("Press a key", "Then press the key on your keyboard to pick it, with Shift, Ctrl, Alt or Meta if you hold one. Pick a mouse or joypad button from the lists.").On(ListenButton);
-        new HoverCard("Device", "Listen to every device, or to one of them by its number. A second joypad is device 1.").On(DeviceBox);
+        new HoverCard("Device", "Listen to every joypad, or to one of them by its number. A second joypad is device 1.").On(DeviceBox);
         ListenButton.Click += (_, _) => Listen(true);
         ListenButton.LostFocus += (_, _) => Listen(false);
         // The tunnel comes first, so a key the button would act on, such as Space, is taken before it can click.
@@ -148,5 +148,9 @@ internal sealed class InputBindingForm
             tick.IsVisible = held;
             tick.IsChecked = false;
         }
+
+        // A key or a mouse event carries the device of the keyboard or the mouse, which a number here would never match.
+        DeviceBox.IsVisible = !held;
+        DeviceBox.SelectedIndex = 0;
     }
 }

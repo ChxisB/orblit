@@ -17,12 +17,32 @@ public sealed class InputBindingFormTests
         UiThread.Run(() =>
         {
             var form = new InputBindingForm();
-            form.ValueBox.SelectedItem = "W";
+            form.KindBox.SelectedItem = "Joypad button";
+            form.ValueBox.SelectedItem = "A";
             Assert.Contains("\"device\":-1", form.Binding()!.Text);
 
             form.DeviceBox.SelectedIndex = 2;
 
             Assert.Contains("\"device\":1", form.Binding()!.Text);
+        });
+    }
+
+    [Fact]
+    public void A_key_or_a_mouse_button_has_no_device_to_pick_and_goes_with_any()
+    {
+        UiThread.Run(() =>
+        {
+            var form = new InputBindingForm();
+            form.KindBox.SelectedItem = "Joypad button";
+            form.DeviceBox.SelectedIndex = 2;
+            Assert.True(form.DeviceBox.IsVisible);
+
+            form.KindBox.SelectedItem = "Key";
+
+            Assert.False(form.DeviceBox.IsVisible);
+            Assert.Equal(0, form.DeviceBox.SelectedIndex);
+            form.ValueBox.SelectedItem = "W";
+            Assert.Contains("\"device\":-1", form.Binding()!.Text);
         });
     }
 
