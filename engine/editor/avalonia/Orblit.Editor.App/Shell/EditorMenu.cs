@@ -217,6 +217,7 @@ internal static class EditorMenu
         new("Save", Key.S, Cmd) { Note = "Saves the open scene", WhyOff = "Open a scene first." },
         Separator,
         new("Export game…") { Note = "Makes a game people can play on Mac, Windows or Linux" },
+        new("Project settings…") { Note = "How the whole game starts, looks and plays", Engine = "Project Settings…" },
     ];
 
     static Entry[] Edit() =>

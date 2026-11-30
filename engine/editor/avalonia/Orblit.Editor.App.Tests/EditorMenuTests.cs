@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
+using Orblit.Editor.Bridge;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
 
 namespace Orblit.Editor.App.Tests;
@@ -19,7 +20,7 @@ public sealed class EditorMenuTests
         [
             "New scene…", "Find a scene…", "Open recent", "  Scenes you open show here",
             "-", "Save",
-            "-", "Export game…",
+            "-", "Export game…", "Project settings…",
         ],
         ["Edit"] = ["Undo", "Redo", "-", "Search"],
         ["View"] =
@@ -128,6 +129,7 @@ public sealed class EditorMenuTests
                     "Scenes you open show here: ",
                     "Save: Saves the open scene",
                     "Export game…: Makes a game people can play on Mac, Windows or Linux",
+                    "Project settings…: How the whole game starts, looks and plays",
                     "Undo: Every change can be undone. History lists them.",
                     "Redo: Puts back the change you undid",
                     "Search: Files, things, settings and actions in one place",
@@ -166,6 +168,7 @@ public sealed class EditorMenuTests
             Assert.Equal(
                 [
                     "Find a scene…=Quick Open Scene…",
+                    "Project settings…=Project Settings…",
                     "Collision shapes=Visible Collision Shapes",
                     "Paths=Visible Paths",
                     "Navigation=Visible Navigation",
@@ -525,6 +528,40 @@ public sealed class EditorMenuTests
 
             Assert.True(window.Export.Dialog.IsVisible);
             Assert.Equal(["Desktop"], window.Export.PresetBox.Items.Cast<string>());
+        });
+    }
+
+    [Fact]
+    public void Project_settings_opens_the_dialog_on_the_open_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.SettingList.Add(new ProjectSetting("application/config/name", 4, "Cube") { Basic = true });
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Project settings…"));
+
+            Assert.True(window.ProjectSettingsDialog.Dialog.IsVisible);
+            Assert.Equal(["application/config/name"], window.ProjectSettingsDialog.Rows.Keys);
+        });
+    }
+
+    [Fact]
+    public void A_project_renamed_in_Project_settings_shows_in_the_window_title_at_once()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene { ProjectName = "Cube" };
+            scene.SettingList.Add(new ProjectSetting("application/config/name", 4, "Cube") { Basic = true });
+            var window = OpenAtReferenceSize(scene);
+            Press(Find(NativeMenu.GetMenu(window)!, "Project settings…"));
+            var name = (TextBox)window.ProjectSettingsDialog.Rows["application/config/name"].Editor;
+
+            name.Text = "Dice";
+            name.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+
+            Assert.EndsWith("Dice", window.Title);
         });
     }
 

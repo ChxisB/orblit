@@ -76,6 +76,7 @@ internal sealed class WindowedChecks : IChecks
         ("the planar camera and its backdrop stay out of the outline and the saved scene", PlanarCameraStaysOutOfTheScene),
         ("a planar rotate and scale drag turn and scale about the pivot, and a snapped move adds up small steps", PlanarRotateScaleAndSnapWork),
         ("a line the engine logs reaches the output log, and a clear drops the lines read so far", EngineLogReachesTheOutputLog),
+        ("a project setting set and reset in the running game leaves project.orblit as it was", ProjectSettingLeavesTheFileAlone),
     ];
 
     void FrameHasTheClearColour()
@@ -1378,6 +1379,25 @@ internal sealed class WindowedChecks : IChecks
         _log.Clear();
         _log.Poll();
         Assert.DoesNotContain(_log.Lines, line => line.Contains("nope_for_the_log.tres"));
+    }
+
+    // The running game changes some settings in memory, so a write of the whole project would keep those too.
+    void ProjectSettingLeavesTheFileAlone()
+    {
+        const string Width = "display/window/size/viewport_width";
+        var settings = new EngineProjectSettings(_host, _folder);
+        var file = Path.Combine(_folder, "project.orblit");
+        string[] Lines() => [.. File.ReadAllLines(file).Where(line => line.Length > 0)];
+        var before = Lines();
+
+        settings.Set(Width, 1920L);
+
+        Assert.Equal(["window/size/viewport_width=1920"], Lines().Except(before).Where(line => line != "[display]"));
+        Assert.Empty(before.Except(Lines()));
+
+        settings.Reset(Width);
+
+        Assert.Equal(before, Lines());
     }
 
     const string SolidScene = """

@@ -148,6 +148,13 @@ public static unsafe class EngineCalls
     static readonly EngineMethod ObjectGetPropertyListMethod = new("Object", "get_property_list", 3995934104);
     static readonly EngineMethod ObjectGetMethod = new("Object", "get", 2760726917);
     static readonly EngineMethod ObjectSetMethod = new("Object", "set", 3776071444);
+    static readonly EngineMethod ObjectPropertyGetRevertMethod = new("Object", "property_get_revert", 2760726917);
+    static readonly EngineMethod ConfigFileLoadMethod = new("ConfigFile", "load", 166001499);
+    static readonly EngineMethod ConfigFileSaveMethod = new("ConfigFile", "save", 166001499);
+    static readonly EngineMethod ConfigFileGetValueMethod = new("ConfigFile", "get_value", 89809366);
+    static readonly EngineMethod ConfigFileSetValueMethod = new("ConfigFile", "set_value", 2504492430);
+    static readonly EngineMethod ConfigFileHasSectionKeyMethod = new("ConfigFile", "has_section_key", 820780508);
+    static readonly EngineMethod ConfigFileEraseSectionKeyMethod = new("ConfigFile", "erase_section_key", 3186203200);
     static readonly EngineMethod ClassRegistryGetParentClassMethod = new("ClassRegistry", "get_parent_class", 1965194235);
     static readonly EngineMethod ClassRegistryGetInheritersFromClassMethod = new("ClassRegistry", "get_inheriters_from_class", 1761182771);
     static readonly EngineMethod ClassRegistryCanInstantiateMethod = new("ClassRegistry", "can_instantiate", 2619796661);
@@ -1237,6 +1244,78 @@ public static unsafe class EngineCalls
         using var a1 = NativeVariant.From(value);
         void** args = stackalloc void*[] { a0, a1.Slot };
         host.Call(ObjectSetMethod, target, args, null);
+    }
+
+    public static object? ObjectPropertyGetRevert(this EngineHost host, nint target, string property)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(property);
+        using var result = NativeVariant.Create();
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ObjectPropertyGetRevertMethod, target, args, result.Slot);
+        return result.Read();
+    }
+
+    public static long ConfigFileLoad(this EngineHost host, nint target, string path)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(path);
+        long result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ConfigFileLoadMethod, target, args, &result);
+        return result;
+    }
+
+    public static long ConfigFileSave(this EngineHost host, nint target, string path)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(path);
+        long result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ConfigFileSaveMethod, target, args, &result);
+        return result;
+    }
+
+    public static object? ConfigFileGetValue(this EngineHost host, nint target, string section, string key)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        using var a2 = NativeVariant.From(null);
+        using var result = NativeVariant.Create();
+        void** args = stackalloc void*[] { a0, a1, a2.Slot };
+        host.Call(ConfigFileGetValueMethod, target, args, result.Slot);
+        return result.Read();
+    }
+
+    public static void ConfigFileSetValue(this EngineHost host, nint target, string section, string key, object value)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        using var a2 = NativeVariant.From(value);
+        void** args = stackalloc void*[] { a0, a1, a2.Slot };
+        host.Call(ConfigFileSetValueMethod, target, args, null);
+    }
+
+    public static bool ConfigFileHasSectionKey(this EngineHost host, nint target, string section, string key)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        ulong result = 0;
+        void** args = stackalloc void*[] { a0, a1 };
+        host.Call(ConfigFileHasSectionKeyMethod, target, args, &result);
+        return (result & 0xFF) != 0;
+    }
+
+    public static void ConfigFileEraseSectionKey(this EngineHost host, nint target, string section, string key)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        void** args = stackalloc void*[] { a0, a1 };
+        host.Call(ConfigFileEraseSectionKeyMethod, target, args, null);
     }
 
     public static string ClassRegistryGetParentClass(this EngineHost host, nint target, string className)

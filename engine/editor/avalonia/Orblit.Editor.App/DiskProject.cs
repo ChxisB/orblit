@@ -7,8 +7,10 @@ internal sealed class DiskProject(EditorOptions options) : IProjectFiles
 
     public string SceneFile { get; } = options.HasScene ? options.Scene : "";
 
-    // Read once, because the title asks for it on every edit and the name does not change while the editor runs.
-    public string ProjectName { get; } = ProjectSettings.NameOf(options.Project);
+    // Kept, because the title asks for it on every edit. A change to the project's settings reads it again.
+    public string ProjectName { get; private set; } = ProjectSettings.NameOf(options.Project);
+
+    public void ReadName() => ProjectName = ProjectSettings.NameOf(_project);
 
     public IReadOnlyList<string> Scenes() => ProjectScenes.Find(_project);
 

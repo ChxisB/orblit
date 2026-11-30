@@ -68,8 +68,70 @@ internal sealed class EditorChecks : IChecks
         ("a snapshot takes a graph script back in one edit, and a copy of steps pastes into another script and asks before a clash", GraphScriptSnapshotsAndPaste),
         ("steps collapse into a Call of a new function and expand back with the same wires, and a selection with a value across its edge is refused", GraphScriptCollapseAndExpand),
         ("every virtual the engine lists for a script's base type makes a function with the signature it names and no error", GraphScriptOverrides),
+        ("a project setting is listed with its default, written to project.orblit as one key, and reset, with the rest of the file kept", ProjectSettingIsWrittenAndReset),
         ("a debug link listens on a loopback port, takes a game that connects, lets go when it closes, and drops commands while no game is there", DebugLinkAcceptsAGame),
     ];
+
+    void ProjectSettingIsWrittenAndReset()
+    {
+        const string Width = "display/window/size/viewport_width";
+        var settings = new EngineProjectSettings(_host, _folder);
+        var file = Path.Combine(_folder, "project.orblit");
+        // A header comment and an input map, as the engine writes one, which a plain rewrite could lose.
+        File.WriteAllText(file, "; Kept by the editor.\n\n" + File.ReadAllText(file) + InputMap);
+        var before = Lines(file);
+
+        var width = settings.List().Single(setting => setting.Name == Width);
+        var color = settings.List().Single(setting => setting.Name == "rendering/environment/defaults/default_clear_color");
+
+        Assert.Equal((2, (object)1152L, (object)1152L, true), (width.Type, width.Value, width.Default, width.Basic));
+        Assert.Equal(new Vector4(1, 0.5f, 0, 1), color.Value);
+        Assert.Contains(settings.List(), setting => setting.NeedsRestart);
+
+        settings.Set(Width, 1920L);
+
+        Assert.Equal(1920L, settings.List().Single(setting => setting.Name == Width).Value);
+        Assert.Equal(1920L, _host.ObjectGet(_host.Singleton("ProjectSettings"), Width));
+        Assert.Equal("; Kept by the editor.", Lines(file)[0]);
+        Assert.Contains("window/size/viewport_width=1920", Lines(file));
+        Assert.Empty(before.Except(Lines(file)));
+
+        settings.Reset(Width);
+        settings.Reset(Width);
+
+        Assert.Equal(before, Lines(file));
+        Assert.Equal(1152L, settings.List().Single(setting => setting.Name == Width).Value);
+    }
+
+    const string InputMap = """
+
+        [input]
+
+        jump={
+        "deadzone": 0.5,
+        "events": [Object(InputEventKey,
+        "resource_local_to_scene": false,
+        "resource_name": "",
+        "device": 16,
+        "window_id": 0,
+        "alt_pressed": false,
+        "shift_pressed": false,
+        "ctrl_pressed": false,
+        "meta_pressed": false,
+        "pressed": false,
+        "keycode": 32,
+        "physical_keycode": 0,
+        "key_label": 0,
+        "unicode": 0,
+        "location": 0,
+        "echo": false,
+        "script": null
+        )]
+        }
+
+        """;
+
+    static string[] Lines(string file) => File.ReadAllLines(file).Where(line => line.Length > 0).ToArray();
 
     void SecondHostThrows()
     {

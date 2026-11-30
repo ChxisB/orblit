@@ -28,6 +28,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     readonly DiskProject _disk;
     readonly EngineDebugChannel _debug;
     readonly CsharpDebugChannel _csharp;
+    readonly EngineProjectSettings _settings;
     Process? _game;
     readonly List<Process> _copies = [];
     bool _sunPreview = true;
@@ -42,6 +43,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         _project = options.Project;
         _disk = new DiskProject(options);
         _csharp = new CsharpDebugChannel(options.Project);
+        _settings = new EngineProjectSettings(host, options.Project);
         SceneFile = _disk.SceneFile;
     }
 
@@ -409,6 +411,20 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         }
 
         using var started = Process.Start(import);
+    }
+
+    public IReadOnlyList<ProjectSetting> Settings() => _settings.List();
+
+    public void SetSetting(string name, object value)
+    {
+        _settings.Set(name, value);
+        _disk.ReadName();
+    }
+
+    public void ResetSetting(string name)
+    {
+        _settings.Reset(name);
+        _disk.ReadName();
     }
 
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);

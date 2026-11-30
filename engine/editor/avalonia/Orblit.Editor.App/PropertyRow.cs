@@ -12,7 +12,7 @@ using Orblit.Editor.Bridge;
 namespace Orblit.Editor.App;
 
 /// <summary>
-/// One engine property in the inspector, with an editor of its kind: a switch, a list of an enum's choices, a number
+/// One engine property or setting, with an editor of its kind: a switch, a list of an enum's choices, a number
 /// box with its unit, a text box, a vector or a colour swatch with its hex. Any other kind shows read only.
 /// A box raises <see cref="Entered"/> when it holds a value of its kind that differs from the one shown. Any other
 /// text is put back. A drag across a number's label steps it. <see cref="Mixed"/> shows that the picked entities
@@ -51,24 +51,24 @@ internal sealed class PropertyRow : Border
     /// <summary>The value to show when the picked entities hold different values.</summary>
     internal static readonly object Mixed = new();
 
-    public PropertyRow(EntityProperty property)
+    public PropertyRow(EntityProperty property, double labelWidth = LabelWidth)
     {
         _property = property;
         Label = LabelOf(property);
         Editor = property switch
         {
             { Type: Bool } => Switch(),
-            { Type: Int, Hint: HintEnum } => Choices(),
+            { Type: Int or Text, Hint: HintEnum } => Choices(),
             { Type: Int or Float, Hint: HintNone or HintRange } => Number(),
             { Type: Text } => TextBox(),
-            { Type: Vector2Type or Vector3Type } => Vector(),
+            { Type: Vector2Type or Vector3Type } => Vector(labelWidth),
             { Type: ColorType } => Swatch(),
             _ => ReadOnly(),
         };
         var label = new TextBlock { Text = Label, FontSize = 12, Foreground = EditorBrushes.TextSoft, Background = Brushes.Transparent, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         ToolTip.SetTip(label, Label);
         // A vector row has its own label.
-        Child = Editor is VectorRow ? Editor : Labeled(label, Editor);
+        Child = Editor is VectorRow ? Editor : Labeled(label, Editor, labelWidth);
         if (property.Type is Int or Float && Editor is TextBox box)
         {
             Scrub.Attach(label, box, _commit, property.Type == Int);
@@ -113,12 +113,13 @@ internal sealed class PropertyRow : Border
         return toggle;
     }
 
-    // An enum names its choices in order, or gives each a number after a colon.
+    // A text enum's value is the name picked. A number's enum names its choices in order, or gives each a number
+    // after a colon.
     ComboBox Choices()
     {
         var choices = _property.HintString.Split(',').Select((choice, at) => choice.Split(':') is [var name, var number] && long.TryParse(number, out var value)
-            ? (Name: name.Trim(), Value: value)
-            : (Name: choice.Trim(), Value: (long)at)).ToArray();
+            ? (Name: name.Trim(), Value: (object)value)
+            : (Name: choice.Trim(), Value: _property.Type == Text ? choice.Trim() : (object)(long)at)).ToArray();
         var box = new ComboBox { ItemsSource = choices.Select(choice => choice.Name).ToArray(), HorizontalAlignment = HorizontalAlignment.Stretch, Height = FieldHeight, MinHeight = 0 };
         box.SelectionChanged += (_, _) =>
         {
@@ -129,7 +130,7 @@ internal sealed class PropertyRow : Border
         };
         _show = value =>
         {
-            box.SelectedIndex = Array.FindIndex(choices, choice => value is long shown && choice.Value == shown);
+            box.SelectedIndex = Array.FindIndex(choices, choice => choice.Value.Equals(value));
             box.PlaceholderText = value == Mixed ? "Mixed" : null;
         };
         return box;
@@ -158,11 +159,11 @@ internal sealed class PropertyRow : Border
 
     Control TextBox() => Box(value => value as string ?? "", text => text, "");
 
-    VectorRow Vector()
+    VectorRow Vector(double labelWidth)
     {
         var flat = _property.Type == Vector2Type;
         var unit = _property.HintString.StartsWith("suffix:", StringComparison.Ordinal) ? _property.HintString["suffix:".Length..] : "";
-        var row = new VectorRow(Label, unit, flat ? 2 : 3);
+        var row = new VectorRow(Label, unit, flat ? 2 : 3, labelWidth);
         row.Entered += value => Enter(flat ? new Vector2(value.X, value.Y) : value);
         _show = value => row.Show(value switch
         {
@@ -266,14 +267,14 @@ internal sealed class PropertyRow : Border
 
     static byte Byte(float part) => (byte)Math.Clamp(MathF.Round(part * 255), 0, 255);
 
-    static Grid Labeled(TextBlock label, Control editor)
+    static Grid Labeled(TextBlock label, Control editor, double labelWidth)
     {
         Grid.SetColumn(editor, 2);
         editor.VerticalAlignment = VerticalAlignment.Center;
         return new Grid
         {
             Height = RowHeight,
-            ColumnDefinitions = new ColumnDefinitions($"{LabelWidth},{LabelGap},*"),
+            ColumnDefinitions = new ColumnDefinitions($"{labelWidth},{LabelGap},*"),
             Children = { label, editor },
         };
     }
@@ -283,7 +284,9 @@ internal sealed class PropertyRow : Border
     {
         var prefix = property.Group.ToLowerInvariant().Replace(' ', '_') + "_";
         var name = property.Group.Length > 0 && property.Name.Length > prefix.Length && property.Name.StartsWith(prefix, StringComparison.Ordinal) ? property.Name[prefix.Length..] : property.Name;
-        return string.Join(' ', name.Split('_', StringSplitOptions.RemoveEmptyEntries)
-            .Select(word => s_capitals.Contains(word) ? word.ToUpperInvariant() : char.ToUpperInvariant(word[0]) + word[1..]));
+        return Words(name);
     }
+
+    internal static string Words(string name) => string.Join(' ', name.Split('_', StringSplitOptions.RemoveEmptyEntries)
+        .Select(word => s_capitals.Contains(word) ? word.ToUpperInvariant() : char.ToUpperInvariant(word[0]) + word[1..]));
 }

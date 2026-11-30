@@ -1,3 +1,4 @@
+using System.Numerics;
 using Avalonia.Controls;
 using Avalonia.LogicalTree;
 using Orblit.Editor.App;
@@ -55,6 +56,7 @@ internal static class EditorViews
         ("Find a scene", (window, _) => Menu(window, "Find a scene…")),
         ("Search", (window, _) => Menu(window, "Search")),
         ("Export", (window, _) => Menu(window, "Export game…")),
+        ("Project settings", (window, _) => Menu(window, "Project settings…")),
         ("All keys", (window, _) => Menu(window, "All keys")),
         ("Settings", (window, _) => window.OpenSettings()),
         ("Save changes", (window, _) => Then(window, MakeAnEdit, w => w.Close())),
@@ -158,7 +160,26 @@ internal static class EditorViews
             scene.Unread.Enqueue($"Line {line}: res://levels/a/very/long/path/to/something/deep/inside/the/project/folder/that/does/not/fit.oscn was loaded and checked");
         }
 
+        FillSettings(scene);
         return scene;
+    }
+
+    // A section with a setting of each kind, one changed so it offers Reset, and a name that has to be cut.
+    static void FillSettings(FakeScene scene)
+    {
+        static ProjectSetting Of(string name, int type, object? value) => new("display/window/" + name, type, value) { Default = value, Basic = true };
+        scene.SettingList.AddRange(
+        [
+            Of("size/viewport_width", 2, 1152L),
+            Of("size/viewport_height", 2, 1080L) with { Default = 648L },
+            Of("size/resizable", 1, true),
+            Of("size/initial_position", 6, null),
+            Of("size/a_setting_with_a_very_long_name_that_keeps_going_and_going", 4, "res://levels/a/very/long/path/to/something/deep.oscn"),
+            Of("stretch/mode", 4, "disabled") with { Default = "viewport", Hint = 2, HintString = "disabled,canvas_items,viewport" },
+            Of("stretch/offset", 5, new Vector2(12, 8)),
+            Of("stretch/bar_color", 20, new Vector4(1, 0.5f, 0, 1)),
+            new("application/config/name", 4, "A project") { Default = "", Basic = true },
+        ]);
     }
 
     static void Then(EditorWindow window, Action<EditorWindow> first, Action<EditorWindow> second)

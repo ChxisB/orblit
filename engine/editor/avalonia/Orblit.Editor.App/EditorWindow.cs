@@ -78,6 +78,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly DockArea _docks;
     readonly CenterArea _center;
     readonly ExportTool _export = new();
+    readonly ProjectSettingsTool _projectSettings = new();
     readonly ScriptView _script;
     readonly ImportPane _import = new();
     readonly GraphView _graph;
@@ -148,6 +149,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _settings = new SettingsSheet(settings ?? ProjectList.ForUser().Settings());
         _settings.KeysAsked += OpenKeys;
         _settingsButton.Click += (_, _) => OpenSettings();
+        // The title carries the project name, which is one of the settings.
+        _projectSettings.Written += ShowTitle;
         _globalMenu = globalMenu ?? OperatingSystem.IsMacOS();
         ShowTitle();
         Icon = EditorIcon.ToWindowIcon("Orblit", 64);
@@ -259,7 +262,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _projectSettings.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -284,6 +287,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal CenterArea Center => _center;
 
     internal ExportTool Export => _export;
+
+    internal ProjectSettingsTool ProjectSettingsDialog => _projectSettings;
 
     internal ScriptView Script => _script;
 
@@ -417,6 +422,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _graph.Show(scene);
         _import.Show(scene);
         _export.Show(scene);
+        _projectSettings.Show(scene);
         _center.Output.Show(scene.Output, _time);
         _pollTimer.Start();
         ShowScenes();
@@ -835,6 +841,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             ["Quick Open Scene…"] = new(() => OpenSearch(SearchScope.Scenes)),
             ["Save"] = Pressing(_save),
             ["Export game…"] = new(_export.Open),
+            ["Project Settings…"] = new(_projectSettings.Open),
             ["Undo"] = Named(_undo, "Undo"),
             ["Redo"] = Named(_redo, "Redo"),
             ["Search"] = Pressing(_titleBar.SearchButton),

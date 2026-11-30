@@ -188,5 +188,12 @@
   "GraphScript.get_payload",
   "GraphScript.paste_payload",
   "GraphScript.set_base_type",
-  "GraphScript.get_base_type"
+  "GraphScript.get_base_type",
+  "Object.property_get_revert",
+  "ConfigFile.load",
+  "ConfigFile.save",
+  "ConfigFile.get_value",
+  "ConfigFile.set_value",
+  "ConfigFile.has_section_key",
+  "ConfigFile.erase_section_key"
 ]

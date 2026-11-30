@@ -43,7 +43,7 @@ internal sealed class FakeScene : IEditorScene
 
     public string SceneFile { get; set; } = "";
 
-    public string ProjectName { get; init; } = "";
+    public string ProjectName { get; set; } = "";
 
     public OutlineNode? Outline() => _isOpen ? _root : null;
 
@@ -314,6 +314,35 @@ internal sealed class FakeScene : IEditorScene
 
     /// <summary>When set, a template install throws this.</summary>
     public Exception? TemplateFault { get; set; }
+
+    /// <summary>The settings project.orblit holds.</summary>
+    public List<ProjectSetting> SettingList { get; } = [];
+
+    /// <summary>The settings written and reset, in order. A reset has no value.</summary>
+    public List<(string Name, object? Value)> SettingChanges { get; } = [];
+
+    /// <summary>When set, reading and writing settings throw this.</summary>
+    public Exception? SettingFault { get; set; }
+
+    public IReadOnlyList<ProjectSetting> Settings() => SettingFault is null ? [.. SettingList] : throw SettingFault;
+
+    public void SetSetting(string name, object value) => ChangeSetting(name, value);
+
+    public void ResetSetting(string name) => ChangeSetting(name, null);
+
+    void ChangeSetting(string name, object? value)
+    {
+        if (SettingFault is not null)
+        {
+            throw SettingFault;
+        }
+
+        SettingChanges.Add((name, value));
+        if (name == "application/config/name")
+        {
+            ProjectName = value as string ?? "";
+        }
+    }
 
     public IReadOnlyList<ExportPreset> Presets() => [.. ExportList];
 
