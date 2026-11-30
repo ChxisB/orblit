@@ -1,0 +1,114 @@
+/**************************************************************************/
+/*  camera_boom.cpp                                                       */
+
+#include "camera_boom.h"
+
+#include "boom_math.h"
+
+#include "core/object/class_registry.h"
+#include "scene/spatial/physics/collision_object_spatial.h"
+#include "systems/physics_spatial/direct_states/physics_direct_space_state_spatial.h"
+
+CameraBoom3D::CameraBoom3D() {
+	probe.instantiate();
+	probe->set_radius(probe_radius);
+	sweep.shape_rid = probe->get_rid();
+	sweep.collision_mask = mask;
+}
+
+void CameraBoom3D::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_STAGE: {
+			_collect_excluded();
+			// The first follow lands on the goal. It does not ease out from zero.
+			has_followed = false;
+		} break;
+	}
+}
+
+// A player body that hits its own camera collapses the arm at every distance.
+void CameraBoom3D::_collect_excluded() {
+	sweep.exclude.clear();
+	for (Entity *ancestor = get_parent(); ancestor != nullptr; ancestor = ancestor->get_parent()) {
+		if (const CollisionObject3D *body = Object::cast_to<CollisionObject3D>(ancestor)) {
+			sweep.exclude.insert(body->get_rid());
+		}
+	}
+}
+
+Entity3D *CameraBoom3D::_find_camera() const {
+	for (int i = 0; i < get_child_count(); i++) {
+		if (Entity3D *child = Object::cast_to<Entity3D>(get_child(i))) {
+			return child;
+		}
+	}
+	return nullptr;
+}
+
+// How far along the path the probe gets before it meets something, less the margin.
+float CameraBoom3D::_get_reach(const Vector3 &p_pivot, const Vector3 &p_target) const {
+	const float path = p_pivot.distance_to(p_target);
+	real_t safe = 1;
+	real_t unsafe = 1;
+	sweep.transform = Transform3D(Basis(), p_pivot);
+	sweep.motion = p_target - p_pivot;
+	get_world_3d()->get_direct_space_state()->cast_motion(sweep, safe, unsafe);
+	if (safe >= 1) {
+		return path;
+	}
+	return MAX(float(safe) * path - margin, 0.0f);
+}
+
+void CameraBoom3D::follow(float p_delta) {
+	if (!is_inside_stage()) {
+		return;
+	}
+	const Vector3 pivot = get_global_position();
+	const Vector3 target = boom_target(pivot, get_global_basis(), shoulder_offset, length);
+	const Vector3 path = target - pivot;
+	if (path.length_squared() <= CMP_EPSILON2) {
+		hit_length = 0.0f;
+	} else {
+		const float goal = _get_reach(pivot, target);
+		hit_length = has_followed ? ease_length(hit_length, goal, ease_speed, p_delta) : goal;
+	}
+	has_followed = true;
+
+	if (Entity3D *camera = _find_camera()) {
+		camera->set_global_position(pivot + path.normalized() * hit_length);
+	}
+}
+
+void CameraBoom3D::set_probe_radius(float p_radius) {
+	probe_radius = MAX(p_radius, 0.0f);
+	probe->set_radius(probe_radius);
+}
+
+void CameraBoom3D::set_mask(uint32_t p_mask) {
+	mask = p_mask;
+	sweep.collision_mask = mask;
+}
+
+void CameraBoom3D::register_members() {
+	ClassRegistry::bind_method(D_METHOD("get_hit_length"), &CameraBoom3D::get_hit_length);
+
+	ClassRegistry::bind_method(D_METHOD("set_length", "length"), &CameraBoom3D::set_length);
+	ClassRegistry::bind_method(D_METHOD("get_length"), &CameraBoom3D::get_length);
+	ClassRegistry::bind_method(D_METHOD("set_shoulder_offset", "offset"), &CameraBoom3D::set_shoulder_offset);
+	ClassRegistry::bind_method(D_METHOD("get_shoulder_offset"), &CameraBoom3D::get_shoulder_offset);
+	ClassRegistry::bind_method(D_METHOD("set_probe_radius", "radius"), &CameraBoom3D::set_probe_radius);
+	ClassRegistry::bind_method(D_METHOD("get_probe_radius"), &CameraBoom3D::get_probe_radius);
+	ClassRegistry::bind_method(D_METHOD("set_collision_mask", "mask"), &CameraBoom3D::set_mask);
+	ClassRegistry::bind_method(D_METHOD("get_collision_mask"), &CameraBoom3D::get_mask);
+	ClassRegistry::bind_method(D_METHOD("set_margin", "margin"), &CameraBoom3D::set_margin);
+	ClassRegistry::bind_method(D_METHOD("get_margin"), &CameraBoom3D::get_margin);
+	ClassRegistry::bind_method(D_METHOD("set_ease_speed", "speed"), &CameraBoom3D::set_ease_speed);
+	ClassRegistry::bind_method(D_METHOD("get_ease_speed"), &CameraBoom3D::get_ease_speed);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "length", PROPERTY_HINT_RANGE, "0,20,0.1,or_greater,suffix:m"), "set_length", "get_length");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "shoulder_offset", PROPERTY_HINT_RANGE, "-3,3,0.05,or_less,or_greater,suffix:m"), "set_shoulder_offset", "get_shoulder_offset");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "probe_radius", PROPERTY_HINT_RANGE, "0,2,0.01,or_greater,suffix:m"), "set_probe_radius", "get_probe_radius");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_mask", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_collision_mask", "get_collision_mask");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "margin", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:m"), "set_margin", "get_margin");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ease_speed", PROPERTY_HINT_RANGE, "0,30,0.1,or_greater"), "set_ease_speed", "get_ease_speed");
+}
