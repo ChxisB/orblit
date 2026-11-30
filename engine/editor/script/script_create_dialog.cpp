@@ -98,7 +98,8 @@ void ScriptCreateDialog::_notification(int p_what) {
 					}
 				}
 			} else {
-				language_menu->select(default_language);
+				// A default of -1 would clear the menu and leave no language to browse or create with.
+				language_menu->select(MAX(default_language, 0));
 			}
 			is_using_templates = EDITOR_GET("_script_setup_use_script_templates");
 			use_templates->set_pressed(is_using_templates);
@@ -150,6 +151,11 @@ void ScriptCreateDialog::_path_hbox_sorted() {
 
 		file_path->grab_focus();
 	}
+}
+
+ScriptLanguage *ScriptCreateDialog::_get_selected_language() const {
+	const int selected = language_menu->get_selected();
+	return selected >= 0 && selected < ScriptSystem::get_language_count() ? ScriptSystem::get_language(selected) : nullptr;
 }
 
 bool ScriptCreateDialog::_can_be_built_in() {
@@ -256,7 +262,7 @@ String ScriptCreateDialog::_validate_path(const String &p_path, bool p_file_must
 	// Check file extension.
 	bool found = false;
 	bool match = false;
-	for (int l = 0; l < language_menu->get_item_count(); l++) {
+	for (int l = 0; l < ScriptSystem::get_language_count(); l++) {
 		if (p.has_extension(ScriptSystem::get_language(l)->get_extension())) {
 			found = true;
 			match = l == language_menu->get_selected();
@@ -340,6 +346,9 @@ void ScriptCreateDialog::ok_pressed() {
 }
 
 void ScriptCreateDialog::_create_new() {
+	ScriptLanguage *chosen = _get_selected_language();
+	ERR_FAIL_NULL(chosen);
+
 	Ref<Script> scr;
 
 	const ScriptLanguage::ScriptTemplate sinfo = _get_current_template();
@@ -353,7 +362,7 @@ void ScriptCreateDialog::_create_new() {
 	}
 
 	String class_name = file_path->get_text().get_file().get_basename();
-	scr = ScriptSystem::get_language(language_menu->get_selected())->make_template(sinfo.content, class_name, parent_class);
+	scr = chosen->make_template(sinfo.content, class_name, parent_class);
 
 	if (is_built_in) {
 		scr->set_name(built_in_name->get_text());
@@ -428,6 +437,11 @@ void ScriptCreateDialog::_use_template_pressed() {
 }
 
 void ScriptCreateDialog::_browse_path(bool browse_parent, bool p_save) {
+	ScriptLanguage *chosen = _get_selected_language();
+	if (chosen == nullptr) {
+		return;
+	}
+
 	is_browsing_parent = browse_parent;
 
 	if (p_save) {
@@ -442,7 +456,7 @@ void ScriptCreateDialog::_browse_path(bool browse_parent, bool p_save) {
 	file_browse->set_customization_flag_enabled(FileDialog::CUSTOMIZATION_OVERWRITE_WARNING, false);
 
 	file_browse->clear_filters();
-	file_browse->add_filter("*." + ScriptSystem::get_language(language_menu->get_selected())->get_extension());
+	file_browse->add_filter("*." + chosen->get_extension());
 
 	file_browse->set_current_path(file_path->get_text());
 	file_browse->popup_file_dialog();
