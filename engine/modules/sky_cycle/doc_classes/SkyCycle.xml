@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SkyCycle" inherits="WorldEnvironment" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Entity that keeps a clock and a place, and finds the sun and moon from them.
+	</brief_description>
+	<description>
+		A [SkyCycle] holds a date, a time of day and a place on Earth. From them it finds where the sun and the moon are, and how much of the moon is lit.
+		The clock is local time. [member utc_offset] says how far local time is ahead of UTC, and the sun is found from UTC. In a game the clock runs, and one day lasts [member day_length] seconds. In the editor the clock stays where the inspector puts it.
+		The directions are unit vectors in the world frame. North is [code]-Z[/code], east is [code]+X[/code] and up is [code]+Y[/code], until [member north_offset] turns them.
+		The sun is accurate to a fraction of a degree. The moon is accurate to about two degrees.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="advance_clock">
+			<return type="void" />
+			<param index="0" name="seconds" type="float" />
+			<description>
+				Moves the clock on by [param seconds] of real time, so a day passes in [member day_length] seconds. A negative value moves it back. Does nothing while [member day_length] is [code]0[/code], and does nothing if [param seconds] is not finite.
+			</description>
+		</method>
+		<method name="get_moon_direction" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the unit vector that points at the moon, in the world frame. It is below the horizon when its Y is negative.
+			</description>
+		</method>
+		<method name="get_moon_illumination" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the fraction of the moon's disc that the sun lights, from [code]0[/code] at new moon to [code]1[/code] at full moon.
+			</description>
+		</method>
+		<method name="get_sun_direction" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the unit vector that points at the sun, in the world frame. It is below the horizon when its Y is negative.
+			</description>
+		</method>
+		<method name="is_day" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the sun is above the horizon.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="day" type="int" setter="set_day" getter="get_day" default="21">
+			The day of the month, from [code]1[/code] to [code]31[/code]. A day past the end of the month becomes its last day.
+		</member>
+		<member name="day_length" type="float" setter="set_day_length" getter="get_day_length" default="600.0">
+			The number of real seconds that one day takes in a game. [code]0[/code] stops the clock. A negative value becomes [code]0[/code].
+		</member>
+		<member name="latitude" type="float" setter="set_latitude" getter="get_latitude" default="45.0">
+			The latitude in degrees, north positive. It is clamped from [code]-90[/code] to [code]90[/code].
+		</member>
+		<member name="longitude" type="float" setter="set_longitude" getter="get_longitude" default="0.0">
+			The longitude in degrees, east positive. It wraps into the range from [code]-180[/code] up to [code]180[/code].
+		</member>
+		<member name="month" type="int" setter="set_month" getter="get_month" default="6">
+			The month, from [code]1[/code] to [code]12[/code]. If the day does not exist in the new month, it becomes the last day of that month.
+		</member>
+		<member name="north_offset" type="float" setter="set_north_offset" getter="get_north_offset" default="0.0">
+			The angle in degrees that turns the whole sky about the up axis. At [code]90[/code] the direction that was north lies along [code]-X[/code].
+		</member>
+		<member name="time_of_day" type="float" setter="set_time_of_day" getter="get_time_of_day" default="12.0">
+			The local time in hours, from [code]0[/code] up to [code]24[/code]. A value of [code]24[/code] or more becomes the last moment of the day.
+		</member>
+		<member name="utc_offset" type="float" setter="set_utc_offset" getter="get_utc_offset" default="0.0">
+			The hours that local time is ahead of UTC. It is clamped from [code]-14[/code] to [code]14[/code].
+		</member>
+		<member name="year" type="int" setter="set_year" getter="get_year" default="2024">
+			The year, from [code]1[/code] to [code]9999[/code].
+		</member>
+	</members>
+</class>
