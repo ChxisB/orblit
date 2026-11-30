@@ -121,6 +121,30 @@ public sealed class InputMapFileTests : IDisposable
     }
 
     [Fact]
+    public void A_comment_between_two_actions_stays_between_them_when_the_list_is_written()
+    {
+        Write(Others + "\n[input]\n\n" + Jump + "; the fire button\n" + Fire + "\n[rendering]\n\nx=\"y\"\n");
+        var actions = InputMapFile.Read(_folder);
+
+        InputMapFile.Write(_folder, [actions[0], actions[1] with { Deadzone = 0.3 }, new InputAction("crouch", 0.2, [])]);
+
+        Assert.Equal(
+            Others + "\n[input]\n\n" + Jump + "; the fire button\n" + Fire.Replace("0.2,", "0.3,") + "crouch={\n\"deadzone\": 0.2,\n\"events\": []\n}\n\n[rendering]\n\nx=\"y\"\n",
+            Text());
+    }
+
+    [Fact]
+    public void A_removed_action_leaves_the_comment_that_was_below_it_in_place()
+    {
+        Write(Others + "\n[input]\n\n" + Jump + "; the fire button\n" + Fire);
+        var actions = InputMapFile.Read(_folder);
+
+        InputMapFile.Write(_folder, [actions[1]]);
+
+        Assert.Equal(Others + "\n[input]\n\n; the fire button\n" + Fire, Text());
+    }
+
+    [Fact]
     public void A_file_with_Windows_line_ends_is_read_and_keeps_them_when_it_is_written()
     {
         Write((Others + "\n[input]\n\n" + Jump + "\n[rendering]\n\nx=\"y\"\n").Replace("\n", "\r\n"));

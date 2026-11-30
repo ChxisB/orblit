@@ -24,29 +24,34 @@ internal static partial class InputMapFile
     {
         var text = ProjectFileText.Read(PathOf(project), out var windowsEnds);
         text = text.Length == 0 || text.EndsWith('\n') ? text : text + "\n";
-        ProjectFileText.Write(PathOf(project), Replace(text, string.Concat(actions.Select(Render))), windowsEnds);
+        ProjectFileText.Write(PathOf(project), Replace(text, [.. actions]), windowsEnds);
     }
 
     static string PathOf(string project) => System.IO.Path.Combine(project, "project.orblit");
 
-    static string Replace(string text, string added)
+    // An entry is rewritten where it stands, so a comment between two actions stays between them.
+    // An action with no entry in the file goes after the last one.
+    static string Replace(string text, IReadOnlyList<InputAction> actions)
     {
         var section = Find(text);
         if (section is null)
         {
-            return added.Length == 0 ? text : $"{text}\n{Heading}\n\n{added}";
+            var all = string.Concat(actions.Select(Render));
+            return all.Length == 0 ? text : $"{text}\n{Heading}\n\n{all}";
         }
 
-        // shortcut: a comment between two actions moves above the first one, when that matters pin each to the action under it.
-        var at = section.Entries.Count > 0 ? section.Entries[0].Start : AfterBlank(text, section.Body);
-        foreach (var entry in section.Entries.Reverse())
+        var entries = section.Entries;
+        var fresh = string.Concat(actions.Where(action => !entries.Any(entry => entry.Action.Written == action.Written)).Select(Render));
+        var at = entries.Count > 0 ? entries[^1].End : AfterBlank(text, section.Body);
+        var gap = fresh.Length > 0 && at < text.Length && text[at] == '[' ? "\n" : "";
+        text = text.Insert(at, fresh + gap);
+        foreach (var entry in entries.Reverse())
         {
-            text = text.Remove(entry.Start, entry.End - entry.Start);
+            var now = actions.FirstOrDefault(action => action.Written == entry.Action.Written);
+            text = text.Remove(entry.Start, entry.End - entry.Start).Insert(entry.Start, now is null ? "" : Render(now));
         }
 
-        var gap = added.Length > 0 && at < text.Length && text[at] == '[' ? "\n" : "";
-        text = text.Insert(at, added + gap);
-        return added.Length == 0 ? DropIfEmpty(text) : text;
+        return actions.Count == 0 ? DropIfEmpty(text) : text;
     }
 
     static int AfterBlank(string text, int at) => at < text.Length && text[at] == '\n' ? at + 1 : at;
