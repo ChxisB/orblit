@@ -9,6 +9,17 @@ run/main_scene="res://main.oscn"
 
 AlwaysThere="*res://always_there.oscn"
 
+[input]
+
+jump={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":32,"script":null)]
+}
+"move left"={
+"deadzone": 0.25,
+"events": [Object(InputEventKey,"device":-1,"shift_pressed":true,"physical_keycode":65,"script":null), Object(InputEventJoypadMotion,"device":-1,"axis":0,"axis_value":-1.0,"script":null)]
+}
+
 [rendering]
 
 environment/defaults/default_clear_color=Color(1, 0.5, 0, 1)

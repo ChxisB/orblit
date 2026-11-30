@@ -80,6 +80,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly ExportTool _export = new();
     readonly ProjectSettingsTool _projectSettings = new();
     readonly AutoloadTool _autoload = new();
+    readonly InputMapTool _inputMap = new();
     readonly ScriptView _script;
     readonly ImportPane _import = new();
     readonly GraphView _graph;
@@ -263,7 +264,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _projectSettings.Dialog, _autoload.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -292,6 +293,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal ProjectSettingsTool ProjectSettingsDialog => _projectSettings;
 
     internal AutoloadTool AutoloadDialog => _autoload;
+
+    internal InputMapTool InputMapDialog => _inputMap;
 
     internal ScriptView Script => _script;
 
@@ -427,6 +430,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _export.Show(scene);
         _projectSettings.Show(scene);
         _autoload.Show(scene);
+        _inputMap.Show(scene);
         _center.Output.Show(scene.Output, _time);
         _pollTimer.Start();
         ShowScenes();
@@ -847,6 +851,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             ["Export game…"] = new(_export.Open),
             ["Project Settings…"] = new(_projectSettings.Open),
             ["Autoload"] = new(_autoload.Open),
+            ["Input Map"] = new(_inputMap.Open),
             ["Undo"] = Named(_undo, "Undo"),
             ["Redo"] = Named(_redo, "Redo"),
             ["Search"] = Pressing(_titleBar.SearchButton),

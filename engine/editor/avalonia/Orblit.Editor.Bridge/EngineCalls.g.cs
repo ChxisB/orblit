@@ -155,6 +155,8 @@ public static unsafe class EngineCalls
     static readonly EngineMethod ConfigFileSetValueMethod = new("ConfigFile", "set_value", 2504492430);
     static readonly EngineMethod ConfigFileHasSectionKeyMethod = new("ConfigFile", "has_section_key", 820780508);
     static readonly EngineMethod ConfigFileEraseSectionKeyMethod = new("ConfigFile", "erase_section_key", 3186203200);
+    static readonly EngineMethod InputMapHasActionMethod = new("InputMap", "has_action", 2619796661);
+    static readonly EngineMethod InputMapActionGetDeadzoneMethod = new("InputMap", "action_get_deadzone", 1391627649);
     static readonly EngineMethod ClassRegistryGetParentClassMethod = new("ClassRegistry", "get_parent_class", 1965194235);
     static readonly EngineMethod ClassRegistryGetInheritersFromClassMethod = new("ClassRegistry", "get_inheriters_from_class", 1761182771);
     static readonly EngineMethod ClassRegistryCanInstantiateMethod = new("ClassRegistry", "can_instantiate", 2619796661);
@@ -1366,6 +1368,26 @@ public static unsafe class EngineCalls
         {
             NativeApi.VariantDestructor((int)VariantType.PackedStringArray)(result);
         }
+    }
+
+    public static bool InputMapHasAction(this EngineHost host, nint target, string action)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(action);
+        ulong result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(InputMapHasActionMethod, target, args, &result);
+        return (result & 0xFF) != 0;
+    }
+
+    public static float InputMapActionGetDeadzone(this EngineHost host, nint target, string action)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(action);
+        double result = default;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(InputMapActionGetDeadzoneMethod, target, args, &result);
+        return (float)result;
     }
 
     public static bool ClassRegistryCanInstantiate(this EngineHost host, nint target, string className)

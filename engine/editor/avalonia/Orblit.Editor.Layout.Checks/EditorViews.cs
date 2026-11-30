@@ -58,6 +58,7 @@ internal static class EditorViews
         ("Export", (window, _) => Menu(window, "Export game…")),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
         ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
+        ("Keys and buttons", (window, _) => Menu(window, "Keys and buttons…")),
         ("All keys", (window, _) => Menu(window, "All keys")),
         ("Settings", (window, _) => window.OpenSettings()),
         ("Save changes", (window, _) => Then(window, MakeAnEdit, w => w.Close())),
@@ -163,6 +164,7 @@ internal static class EditorViews
 
         FillSettings(scene);
         FillAutoloads(scene);
+        FillInputs(scene);
         return scene;
     }
 
@@ -177,6 +179,15 @@ internal static class EditorViews
         ]);
         scene.AutoloadFileList.Add("res://sound.cs");
     }
+
+    // An action with several inputs, one with none, and a name that is long.
+    static void FillInputs(FakeScene scene) =>
+        scene.InputList.AddRange(
+        [
+            new InputAction("jump", 0.5, [InputBinding.Key(32, Modifiers.None), InputBinding.JoypadButton(0), InputBinding.Mouse(1, Modifiers.Ctrl)]),
+            new InputAction("move left", 0.2, [InputBinding.Key(65, Modifiers.Shift), InputBinding.JoypadAxis(0, -1)]),
+            new InputAction("anActionWithAVeryLongNameThatKeepsGoingAndGoing", 0.2, []),
+        ]);
 
     // A section with a setting of each kind, one changed so it offers Reset, and a name that has to be cut.
     static void FillSettings(FakeScene scene)

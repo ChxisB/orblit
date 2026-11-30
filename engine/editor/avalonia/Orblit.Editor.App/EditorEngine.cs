@@ -441,6 +441,10 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public bool IsEngineClass(string name) => _autoloads.IsClass(name);
 
+    public IReadOnlyList<InputAction> InputActions() => InputMapFile.Read(_project);
+
+    public void SetInputActions(IReadOnlyList<InputAction> actions) => InputMapFile.Write(_project, actions);
+
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);
 
     public void AddPreset() => ExportPresets.AddForThisComputer(_project);

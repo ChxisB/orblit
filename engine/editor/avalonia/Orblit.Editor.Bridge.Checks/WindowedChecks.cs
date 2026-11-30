@@ -78,6 +78,7 @@ internal sealed class WindowedChecks : IChecks
         ("a line the engine logs reaches the output log, and a clear drops the lines read so far", EngineLogReachesTheOutputLog),
         ("a project setting set and reset in the running game leaves project.orblit as it was", ProjectSettingLeavesTheFileAlone),
         ("a scene that [globals] names by its path is under the root of a running game, by the name given there", GlobalsEntryIsUnderTheRoot),
+        ("actions that [input] holds in the shape the Keys and buttons dialog writes are known to a running game, with their dead zones", InputActionsAreKnownToTheGame),
     ];
 
     void FrameHasTheClearColour()
@@ -1388,17 +1389,33 @@ internal sealed class WindowedChecks : IChecks
         const string Width = "display/window/size/viewport_width";
         var settings = new EngineProjectSettings(_host, _folder);
         var file = Path.Combine(_folder, "project.orblit");
-        string[] Lines() => [.. File.ReadAllLines(file).Where(line => line.Length > 0)];
-        var before = Lines();
+        var before = Lines(file);
 
         settings.Set(Width, 1920L);
 
-        Assert.Equal(["window/size/viewport_width=1920"], Lines().Except(before).Where(line => line != "[display]"));
-        Assert.Empty(before.Except(Lines()));
+        Assert.Equal(["window/size/viewport_width=1920"], Lines(file).Except(before).Where(line => line != "[display]"));
+        Assert.Empty(before.Except(Lines(file)));
 
         settings.Reset(Width);
 
-        Assert.Equal(before, Lines());
+        Assert.Equal(before, Lines(file));
+    }
+
+    // The engine writes [input] back in its own long form when it saves. It holds the same actions, so the lines of that section are left out.
+    static string[] Lines(string file)
+    {
+        var inInput = false;
+        var kept = new List<string>();
+        foreach (var line in File.ReadAllLines(file).Where(line => line.Length > 0))
+        {
+            inInput = line.StartsWith('[') ? line == "[input]" : inInput;
+            if (!inInput)
+            {
+                kept.Add(line);
+            }
+        }
+
+        return [.. kept];
     }
 
     // The fixture's [globals] names the scene as the Always loaded dialog writes an entry.
@@ -1410,6 +1427,18 @@ internal sealed class WindowedChecks : IChecks
             .Select(at => _host.EntityGetName(_host.EntityGetChild(root, at, false)));
 
         Assert.Contains("AlwaysThere", names);
+    }
+
+    // The fixture's [input] holds two actions as the Keys and buttons dialog writes them.
+    void InputActionsAreKnownToTheGame()
+    {
+        var map = _host.Singleton("InputMap");
+
+        Assert.True(_host.InputMapHasAction(map, "jump"));
+        Assert.True(_host.InputMapHasAction(map, "move left"));
+        Assert.False(_host.InputMapHasAction(map, "nothing"));
+        Assert.Equal(0.5f, _host.InputMapActionGetDeadzone(map, "jump"));
+        Assert.Equal(0.25f, _host.InputMapActionGetDeadzone(map, "move left"));
     }
 
     const string SolidScene = """

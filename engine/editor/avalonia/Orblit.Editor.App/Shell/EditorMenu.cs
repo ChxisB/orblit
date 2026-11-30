@@ -219,6 +219,7 @@ internal static class EditorMenu
         new("Export game…") { Note = "Makes a game people can play on Mac, Windows or Linux" },
         new("Project settings…") { Note = "How the whole game starts, looks and plays", Engine = "Project Settings…" },
         new("Always loaded…") { Note = "Scripts and scenes that stay loaded in every scene", Engine = "Autoload" },
+        new("Keys and buttons…") { Note = "Names for the keys and buttons a game reacts to", Engine = "Input Map" },
     ];
 
     static Entry[] Edit() =>

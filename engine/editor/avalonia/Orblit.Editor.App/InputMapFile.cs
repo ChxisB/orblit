@@ -1,0 +1,162 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Orblit.Editor.App;
+
+/// <summary>
+/// The [input] section of project.orblit, which holds the actions a game asks for. A write changes the action
+/// entries alone, and an action that did not change is written back as the file had it.
+/// </summary>
+internal static partial class InputMapFile
+{
+    const string Heading = "[input]";
+    const string EventStart = "Object(";
+
+    sealed record Entry(int Start, int End, InputAction Action);
+
+    sealed record Section(int Start, int Body, int End, IReadOnlyList<Entry> Entries);
+
+    public static IReadOnlyList<InputAction> Read(string project) =>
+        Find(File.ReadAllText(PathOf(project)))?.Entries.Select(entry => entry.Action).ToList() ?? [];
+
+    public static void Write(string project, IEnumerable<InputAction> actions)
+    {
+        var text = File.ReadAllText(PathOf(project));
+        text = text.Length == 0 || text.EndsWith('\n') ? text : text + "\n";
+        File.WriteAllText(PathOf(project), Replace(text, string.Concat(actions.Select(Render))));
+    }
+
+    static string PathOf(string project) => System.IO.Path.Combine(project, "project.orblit");
+
+    static string Replace(string text, string added)
+    {
+        var section = Find(text);
+        if (section is null)
+        {
+            return added.Length == 0 ? text : $"{text}\n{Heading}\n\n{added}";
+        }
+
+        // shortcut: a comment between two actions moves above the first one, when that matters pin each to the action under it.
+        var at = section.Entries.Count > 0 ? section.Entries[0].Start : AfterBlank(text, section.Body);
+        foreach (var entry in section.Entries.Reverse())
+        {
+            text = text.Remove(entry.Start, entry.End - entry.Start);
+        }
+
+        var gap = added.Length > 0 && at < text.Length && text[at] == '[' ? "\n" : "";
+        text = text.Insert(at, added + gap);
+        return added.Length == 0 ? DropIfEmpty(text) : text;
+    }
+
+    static int AfterBlank(string text, int at) => at < text.Length && text[at] == '\n' ? at + 1 : at;
+
+    static string DropIfEmpty(string text)
+    {
+        var section = Find(text);
+        if (section is null || section.Entries.Count > 0 || !string.IsNullOrWhiteSpace(text[section.Body..section.End]))
+        {
+            return text;
+        }
+
+        // The blank line that set the section apart goes with it when the section ends the file.
+        var start = section.End == text.Length && section.Start >= 2 && text[(section.Start - 2)..section.Start] == "\n\n" ? section.Start - 1 : section.Start;
+        return text.Remove(start, section.End - start);
+    }
+
+    static Section? Find(string text)
+    {
+        var heading = HeadingLine().Match(text);
+        if (!heading.Success)
+        {
+            return null;
+        }
+
+        var entries = new List<Entry>();
+        var at = heading.Index + heading.Length;
+        while (at < text.Length && text[at] != '[')
+        {
+            var entry = EntryAt(text, at);
+            at = entry?.End ?? LineEnd(text, at);
+            if (entry is not null)
+            {
+                entries.Add(entry);
+            }
+        }
+
+        return new Section(heading.Index, heading.Index + heading.Length, at, entries);
+    }
+
+    static int LineEnd(string text, int at)
+    {
+        var end = text.IndexOf('\n', at);
+        return end < 0 ? text.Length : end + 1;
+    }
+
+    static Entry? EntryAt(string text, int at)
+    {
+        var open = Opening().Match(text, at);
+        var close = open.Success ? BracketText.Close(text, open.Index + open.Length - 1) : -1;
+        if (close < 0)
+        {
+            return null;
+        }
+
+        var value = text[(open.Index + open.Length - 1)..(close + 1)];
+        var action = new InputAction(NameOf(open.Groups[1].Value), DeadzoneOf(value), BindingsOf(value)) { Written = text[at..(close + 1)] };
+        return new Entry(at, LineEnd(text, close), action);
+    }
+
+    static string NameOf(string written) => written.StartsWith('"') ? Regex.Unescape(written[1..^1]) : written;
+
+    static double DeadzoneOf(string value) =>
+        double.TryParse(Deadzone().Match(value).Groups[1].Value, CultureInfo.InvariantCulture, out var deadzone) ? deadzone : InputAction.DefaultDeadzone;
+
+    static List<InputBinding> BindingsOf(string value)
+    {
+        var found = new List<InputBinding>();
+        var events = value.IndexOf("\"events\"", StringComparison.Ordinal);
+        var open = events < 0 ? -1 : value.IndexOf('[', events);
+        var close = open < 0 ? -1 : BracketText.Close(value, open);
+        var at = close < 0 ? -1 : value.IndexOf(EventStart, open, StringComparison.Ordinal);
+        while (at >= 0 && at < close)
+        {
+            var end = BracketText.Close(value, at + EventStart.Length - 1);
+            if (end < 0)
+            {
+                break;
+            }
+
+            found.Add(new InputBinding(value[at..(end + 1)]));
+            at = value.IndexOf(EventStart, end, StringComparison.Ordinal);
+        }
+
+        return found;
+    }
+
+    static string Render(InputAction action) =>
+        Holds(action)
+            ? $"{action.Written}\n"
+            : $"{NameText(action.Name)}={{\n\"deadzone\": {action.Deadzone.ToString("0.0##", CultureInfo.InvariantCulture)},\n\"events\": [{string.Join(", ", action.Bindings.Select(binding => binding.Text))}]\n}}\n";
+
+    static bool Holds(InputAction action) =>
+        action.Written.Length > 0
+        && EntryAt(action.Written, 0)?.Action is { } kept
+        && kept.Name == action.Name
+        && kept.Deadzone == action.Deadzone
+        && kept.Bindings.SequenceEqual(action.Bindings);
+
+    static string NameText(string name) => BareName().IsMatch(name) ? name : $"\"{name}\"";
+
+    [GeneratedRegex("""^\[input\][ \t]*\r?\n?""", RegexOptions.Multiline)]
+    private static partial Regex HeadingLine();
+
+    // A name, bare or in quotes, then the opening brace of its value. \G pins the match to where the scan stands.
+    [GeneratedRegex("""\G("(?:[^"\\\n]|\\.)*"|[^=;"\[\s]+)[ \t]*=[ \t]*\{""")]
+    private static partial Regex Opening();
+
+    [GeneratedRegex("""^\w+$""")]
+    private static partial Regex BareName();
+
+    [GeneratedRegex("""\"deadzone\"\s*:\s*(-?\d+(?:\.\d+)?)""")]
+    private static partial Regex Deadzone();
+}

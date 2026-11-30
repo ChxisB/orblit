@@ -197,5 +197,7 @@
   "ConfigFile.get_value",
   "ConfigFile.set_value",
   "ConfigFile.has_section_key",
-  "ConfigFile.erase_section_key"
+  "ConfigFile.erase_section_key",
+  "InputMap.has_action",
+  "InputMap.action_get_deadzone"
 ]

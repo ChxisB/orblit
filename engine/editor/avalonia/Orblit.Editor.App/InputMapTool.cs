@@ -1,0 +1,285 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Orblit.Editor.App.Shell;
+using Orblit.Editor.App.Theme;
+
+namespace Orblit.Editor.App;
+
+/// <summary>What the Keys and buttons dialog asks of the open project.</summary>
+internal interface IInputMap
+{
+    /// <summary>The actions of project.orblit, in file order. Throws <see cref="IOException"/> when it cannot be read.</summary>
+    IReadOnlyList<InputAction> InputActions();
+
+    /// <summary>Writes the actions in place of the ones there. Throws <see cref="IOException"/> when it cannot.</summary>
+    void SetInputActions(IReadOnlyList<InputAction> actions);
+}
+
+/// <summary>The controls of one action in the list.</summary>
+internal sealed record InputRow(TextBox Name, TextBox Deadzone, Button Remove, IReadOnlyList<string> Inputs, IReadOnlyList<Button> RemoveInput);
+
+/// <summary>
+/// The Keys and buttons dialog: the names a game asks for, such as jump, and the keys and buttons that answer to
+/// them. A change is written as it is made.
+/// </summary>
+internal sealed class InputMapTool
+{
+    const double ListHeight = 300;
+    const double NameBoxWidth = 170;
+    const double DeadzoneBoxWidth = 64;
+    const double InputLineWidth = 380;
+    const string BadCharacter = "A name cannot hold / : = \\ or \" or a control character.";
+
+    readonly StackPanel _rows = new() { Spacing = Gaps.Group };
+    readonly TextBlock _empty = new() { Text = "No keys or buttons are named yet. Type a name below, such as jump, and press Add action.", FontSize = 12, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
+    readonly TextBox _newName = new() { PlaceholderText = "New action, such as jump", Classes = { EditorTheme.Field } };
+    readonly Button _addAction = new() { Content = "Add action", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton } };
+    readonly ComboBox _actionBox = new() { PlaceholderText = "Pick an action", MinWidth = 150 };
+    readonly InputBindingForm _form = new();
+    readonly Button _addInput = new() { Content = "Add key or button", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton } };
+    readonly TextBlock _status = new() { FontSize = 12, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, VerticalAlignment = VerticalAlignment.Center };
+    readonly OrderedDictionary<string, InputRow> _shown = [];
+    IReadOnlyList<InputAction> _list = [];
+    IInputMap? _project;
+
+    public InputMapTool()
+    {
+        var adding = new DockPanel { Margin = new Thickness(0, Gaps.Group, 0, 0), Children = { Docked(_addAction, Dock.Right), _newName } };
+        var picking = new WrapPanel { Children = { _actionBox } };
+        picking.Children.AddRange(_form.Controls);
+        picking.Children.Add(_addInput);
+        var list = new ScrollViewer { Height = ListHeight, Content = new StackPanel { Children = { _empty, _rows } } };
+        var giving = new TextBlock { Text = "Give a key or button to an action", FontSize = 12, Foreground = EditorBrushes.TextDim, Margin = new Thickness(0, Gaps.Group, 0, Gaps.Tight) };
+        var body = new StackPanel { Children = { list, adding, giving, picking } };
+        Dialog = new Dialog("Keys and buttons", "A script asks for an action by name. Any key or button on its list answers.", body) { MainText = "Done", EngineName = "Input Map", CardWidth = 780, Hint = _status };
+        Dialog.CancelButton.IsVisible = false;
+        Dialog.MainButton.Click += (_, _) => Dialog.Close();
+        new HoverCard("Name", "What a script calls it. A game reads it with Input.IsActionPressed.").On(_newName);
+        var addAction = new HoverCard("Add action", "Adds it to the list with no keys yet.");
+        addAction.SaysWhyOff(_addAction, "Type a name that is not on the list yet.");
+        addAction.On(_addAction).IsEnabled = false;
+        var addInput = new HoverCard("Add key or button", "Makes the picked key or button answer to the action.");
+        addInput.SaysWhyOff(_addInput, "Pick an action and a key or button first.");
+        addInput.On(_addInput).IsEnabled = false;
+        new HoverCard("Action", "The action to give a key or button to.").On(_actionBox);
+        _addAction.Click += (_, _) => AddAction();
+        _addInput.Click += (_, _) => AddInput();
+        _actionBox.SelectionChanged += (_, _) => JudgeInput();
+        _form.Changed += JudgeInput;
+        // The property changes as the text is set. The TextChanged event waits for a render.
+        _newName.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+            {
+                JudgeName();
+            }
+        };
+    }
+
+    internal Dialog Dialog { get; }
+
+    internal TextBox NewName => _newName;
+
+    internal Button AddActionButton => _addAction;
+
+    internal ComboBox ActionBox => _actionBox;
+
+    internal InputBindingForm Form => _form;
+
+    internal Button AddInputButton => _addInput;
+
+    internal TextBlock Status => _status;
+
+    internal TextBlock Empty => _empty;
+
+    /// <summary>The lines shown now, by name, in file order.</summary>
+    internal IReadOnlyDictionary<string, InputRow> Rows => _shown;
+
+    public void Show(IInputMap project) => _project = project;
+
+    /// <summary>Opens the dialog on the actions as the project file holds them now.</summary>
+    public void Open()
+    {
+        _list = [];
+        _newName.Text = "";
+        _status.Text = "";
+        try
+        {
+            _list = _project?.InputActions() ?? [];
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _status.Text = error.Message;
+        }
+
+        ShowRows();
+        Dialog.Open();
+    }
+
+    static Control Docked(Control control, Dock side)
+    {
+        DockPanel.SetDock(control, side);
+        return control;
+    }
+
+    void ShowRows()
+    {
+        _shown.Clear();
+        _rows.Children.Clear();
+        _rows.Children.AddRange(_list.Select(Row));
+        _empty.IsVisible = _list.Count == 0;
+        var picked = _actionBox.SelectedItem as string;
+        _actionBox.ItemsSource = _list.Select(action => action.Name).ToList();
+        _actionBox.SelectedItem = _list.Any(action => action.Name == picked) ? picked : null;
+        JudgeInput();
+    }
+
+    Control Row(InputAction action)
+    {
+        var name = action.Name;
+        var nameBox = Field(name, NameBoxWidth, "Name", "What a script calls it. Press Enter to change it.", text => Rename(name, text));
+        var deadzone = Field(action.Deadzone.ToString(CultureInfo.InvariantCulture), DeadzoneBoxWidth, "Dead zone", "How far a stick must move before it counts, from 0 to 1.", text => Retune(name, text));
+        var remove = RowButton("Remove", "Takes the action and its keys off the list.", () => Write([.. _list.Where(other => other.Name != name)]));
+        var removeInput = action.Bindings.Select((binding, at) => RowButton("Remove", $"Takes {binding.Words} off {name}.", () => RemoveInput(name, at))).ToList();
+        _shown[name] = new InputRow(nameBox, deadzone, remove, [.. action.Bindings.Select(binding => binding.Words)], removeInput);
+
+        var head = new DockPanel { Children = { Docked(remove, Dock.Right), new StackPanel { Orientation = Orientation.Horizontal, Children = { nameBox, Label("Dead zone"), deadzone } } } };
+        var inputs = new StackPanel { Margin = new Thickness(Gaps.Group, Gaps.Tight, 0, 0), Spacing = Gaps.Tight };
+        inputs.Children.AddRange(action.Bindings.Select((binding, at) => Line(removeInput[at], new TextBlock { Text = binding.Words, VerticalAlignment = VerticalAlignment.Center })));
+        if (action.Bindings.Count == 0)
+        {
+            inputs.Children.Add(new TextBlock { Text = "No key or button yet. Pick one below.", FontSize = 12, Foreground = EditorBrushes.TextDim });
+        }
+
+        return new StackPanel { Children = { head, inputs } };
+    }
+
+    static DockPanel Line(Button button, TextBlock words) => new() { Width = InputLineWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { Docked(button, Dock.Right), words } };
+
+    static TextBlock Label(string text) => new() { Text = text, FontSize = 12, Foreground = EditorBrushes.TextDim, Margin = new Thickness(Gaps.Group, 0, Gaps.Tight, 0), VerticalAlignment = VerticalAlignment.Center };
+
+    // A box commits when the person leaves it or presses Enter. Both can fire, so a commit that changes nothing is a no-op.
+    static TextBox Field(string text, double width, string title, string does, Action<string> commit)
+    {
+        var box = new TextBox { Text = text, Width = width, Classes = { EditorTheme.Field } };
+        box.LostFocus += (_, _) => commit(box.Text ?? "");
+        box.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                commit(box.Text ?? "");
+            }
+        };
+        return new HoverCard(title, does).On(box);
+    }
+
+    static Button RowButton(string word, string does, Action run)
+    {
+        var button = new Button { Content = word, Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+        button.Click += (_, _) => run();
+        return new HoverCard(word, does).On(button);
+    }
+
+    void AddAction() => Write([.. _list, new InputAction(_newName.Text!, InputAction.DefaultDeadzone, [])], () => _newName.Text = "");
+
+    // shortcut: an input counts as there already only when its text matches, so a key the engine wrote as a key code differs from the same key picked here; compare by key when that shows up.
+    void AddInput()
+    {
+        var name = (string)_actionBox.SelectedItem!;
+        var binding = _form.Binding()!;
+        var action = _list.First(other => other.Name == name);
+        if (action.Bindings.Contains(binding))
+        {
+            _status.Text = $"{binding.Words} is on {name} already.";
+            return;
+        }
+
+        Write(Swap(action, action with { Bindings = [.. action.Bindings, binding] }));
+    }
+
+    void RemoveInput(string name, int at)
+    {
+        var action = _list.First(other => other.Name == name);
+        Write(Swap(action, action with { Bindings = [.. action.Bindings.Where((_, other) => other != at)] }));
+    }
+
+    void Rename(string name, string next)
+    {
+        var action = _list.FirstOrDefault(other => other.Name == name);
+        if (action is null || next == name)
+        {
+            return;
+        }
+
+        var why = WhyNot(next);
+        if (why is null)
+        {
+            Write(Swap(action, action with { Name = next }));
+            return;
+        }
+
+        _status.Text = why;
+        ShowRows();
+    }
+
+    void Retune(string name, string text)
+    {
+        var action = _list.FirstOrDefault(other => other.Name == name);
+        if (action is null)
+        {
+            return;
+        }
+
+        if (!double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out var deadzone) || deadzone is not (>= 0 and <= 1))
+        {
+            _status.Text = "The dead zone is a number from 0 to 1.";
+            ShowRows();
+        }
+        else if (deadzone != action.Deadzone)
+        {
+            Write(Swap(action, action with { Deadzone = deadzone }));
+        }
+    }
+
+    IReadOnlyList<InputAction> Swap(InputAction old, InputAction next) => [.. _list.Select(action => action.Name == old.Name ? next : action)];
+
+    // A write that fails keeps the list shown, which is the one the file still holds.
+    void Write(IReadOnlyList<InputAction> next, Action? then = null)
+    {
+        try
+        {
+            _project!.SetInputActions(next);
+            _list = next;
+            _status.Text = "";
+            then?.Invoke();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _status.Text = $"The list did not change. {error.Message}";
+        }
+
+        ShowRows();
+    }
+
+    void JudgeName()
+    {
+        var name = _newName.Text ?? "";
+        var why = name.Length == 0 ? null : WhyNot(name);
+        _status.Text = why ?? "";
+        _addAction.IsEnabled = why is null && name.Length > 0;
+    }
+
+    void JudgeInput() => _addInput.IsEnabled = _actionBox.SelectedItem is not null && _form.Binding() is not null;
+
+    string? WhyNot(string name) => name switch
+    {
+        "" => "An action needs a name.",
+        _ when name.Any(letter => letter is '/' or ':' or '=' or '\\' or '"' || char.IsControl(letter)) => BadCharacter,
+        _ when _list.Any(action => action.Name == name) => $"{name} is on the list already.",
+        _ => null,
+    };
+}

@@ -20,7 +20,7 @@ public sealed class EditorMenuTests
         [
             "New scene…", "Find a scene…", "Open recent", "  Scenes you open show here",
             "-", "Save",
-            "-", "Export game…", "Project settings…", "Always loaded…",
+            "-", "Export game…", "Project settings…", "Always loaded…", "Keys and buttons…",
         ],
         ["Edit"] = ["Undo", "Redo", "-", "Search"],
         ["View"] =
@@ -131,6 +131,7 @@ public sealed class EditorMenuTests
                     "Export game…: Makes a game people can play on Mac, Windows or Linux",
                     "Project settings…: How the whole game starts, looks and plays",
                     "Always loaded…: Scripts and scenes that stay loaded in every scene",
+                    "Keys and buttons…: Names for the keys and buttons a game reacts to",
                     "Undo: Every change can be undone. History lists them.",
                     "Redo: Puts back the change you undid",
                     "Search: Files, things, settings and actions in one place",
@@ -171,6 +172,7 @@ public sealed class EditorMenuTests
                     "Find a scene…=Quick Open Scene…",
                     "Project settings…=Project Settings…",
                     "Always loaded…=Autoload",
+                    "Keys and buttons…=Input Map",
                     "Collision shapes=Visible Collision Shapes",
                     "Paths=Visible Paths",
                     "Navigation=Visible Navigation",
@@ -562,6 +564,22 @@ public sealed class EditorMenuTests
 
             Assert.True(window.AutoloadDialog.Dialog.IsVisible);
             Assert.Equal(["Sound"], window.AutoloadDialog.Rows.Keys);
+        });
+    }
+
+    [Fact]
+    public void Keys_and_buttons_opens_the_dialog_on_the_open_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.InputList.Add(new InputAction("jump", 0.5, [InputBinding.Key(32, Modifiers.None)]));
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Keys and buttons…"));
+
+            Assert.True(window.InputMapDialog.Dialog.IsVisible);
+            Assert.Equal(["jump"], window.InputMapDialog.Rows.Keys);
         });
     }
 

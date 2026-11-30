@@ -370,6 +370,25 @@ internal sealed class FakeScene : IEditorScene
 
     public bool IsEngineClass(string name) => name == "Camera3D";
 
+    /// <summary>What project.orblit holds under [input], in order.</summary>
+    public List<InputAction> InputList { get; } = [];
+
+    /// <summary>When set, writing that list throws this.</summary>
+    public Exception? InputFault { get; set; }
+
+    public IReadOnlyList<InputAction> InputActions() => [.. InputList];
+
+    public void SetInputActions(IReadOnlyList<InputAction> actions)
+    {
+        if (InputFault is not null)
+        {
+            throw InputFault;
+        }
+
+        InputList.Clear();
+        InputList.AddRange(actions);
+    }
+
     public IReadOnlyList<ExportPreset> Presets() => [.. ExportList];
 
     public void AddPreset()
