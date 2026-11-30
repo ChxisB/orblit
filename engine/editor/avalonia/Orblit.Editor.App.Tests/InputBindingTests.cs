@@ -37,6 +37,15 @@ public sealed class InputBindingTests
         Assert.Equal(words, InputBinding.Key(code, (Modifiers)held).Words);
     }
 
+    // As the engine writes a built-in key that follows the computer: Command on a Mac, Ctrl elsewhere.
+    [Fact]
+    public void A_key_that_follows_the_computer_reads_as_Ctrl_or_Cmd()
+    {
+        var copy = new InputBinding("Object(InputEventKey,\n\"device\": 16,\n\"command_or_control_autoremap\": true,\n\"alt_pressed\": false,\n\"shift_pressed\": true,\n\"keycode\": 67,\n\"script\": null\n)");
+
+        Assert.Equal("Ctrl or Cmd+Shift+C", copy.Words);
+    }
+
     [Fact]
     public void A_key_the_engine_wrote_by_keycode_says_so_without_the_word_physical()
     {

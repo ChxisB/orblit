@@ -73,7 +73,8 @@ internal sealed partial record InputBinding(string Text)
         s_inOrder.Where(modifier => modifiers.HasFlag(modifier)).Select(modifier => (PressedName(modifier), "true"));
 
     static string ModifierWords(Dictionary<string, string> properties) =>
-        string.Concat(s_inOrder.Where(modifier => properties.GetValueOrDefault(PressedName(modifier)) == "true").Select(modifier => $"{modifier}+"));
+        (properties.GetValueOrDefault("command_or_control_autoremap") == "true" ? "Ctrl or Cmd+" : "")
+        + string.Concat(s_inOrder.Where(modifier => properties.GetValueOrDefault(PressedName(modifier)) == "true").Select(modifier => $"{modifier}+"));
 
     static string KeyWords(Dictionary<string, string> properties)
     {

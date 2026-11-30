@@ -8,6 +8,9 @@ public sealed class InputMapFileTests : IDisposable
     const string Jump = "jump={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventKey,\n\"device\": 16,\n\"ctrl_pressed\": false,\n\"keycode\": 32,\n\"script\": null\n)]\n}\n";
     const string Fire = "\"fire it\"={\n\"deadzone\": 0.2,\n\"events\": [Object(InputEventMouseButton,\n\"position\": Vector2(0, 0),\n\"button_index\": 1,\n\"script\": null\n), Object(InputEventJoypadButton,\n\"button_index\": 0,\n\"script\": null\n)]\n}\n";
 
+    // Two entries of what the engine gives for its built-in actions, with none of the events and then one.
+    const string BuiltIns = "ui_accessibility_drag_and_drop={\n\"deadzone\": 0.5,\n\"events\": []\n}\nui_cancel={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventKey,\n\"resource_local_to_scene\": false,\n\"resource_name\": \"\",\n\"device\": 16,\n\"window_id\": 0,\n\"alt_pressed\": false,\n\"shift_pressed\": false,\n\"ctrl_pressed\": false,\n\"meta_pressed\": false,\n\"pressed\": false,\n\"keycode\": 4194305,\n\"physical_keycode\": 0,\n\"key_label\": 0,\n\"unicode\": 0,\n\"location\": 0,\n\"echo\": false,\n\"script\": null\n)]\n}\n";
+
     readonly string _folder = Path.Combine(Path.GetTempPath(), $"orblit_input_{Guid.NewGuid():N}");
 
     public InputMapFileTests() => Directory.CreateDirectory(_folder);
@@ -40,6 +43,16 @@ public sealed class InputMapFileTests : IDisposable
         Assert.Equal(["Space"], actions[0].Bindings.Select(binding => binding.Words));
         Assert.Equal(Jump.TrimEnd('\n'), actions[0].Written);
         Assert.Empty(InputMapFile.Parse(""));
+    }
+
+    [Fact]
+    public void The_built_in_actions_as_the_engine_writes_them_read_with_their_keys()
+    {
+        var actions = InputMapFile.Parse(BuiltIns);
+
+        Assert.Equal(["ui_accessibility_drag_and_drop", "ui_cancel"], actions.Select(action => action.Name));
+        Assert.Empty(actions[0].Bindings);
+        Assert.Equal(["Escape"], actions[1].Bindings.Select(binding => binding.Words));
     }
 
     [Fact]
