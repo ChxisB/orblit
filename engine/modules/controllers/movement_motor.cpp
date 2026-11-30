@@ -3,8 +3,6 @@
 
 #include "movement_motor.h"
 
-#include "core/math/math_funcs.h"
-
 namespace MovementMotor {
 
 // A window opens at its full length while the trigger holds, then runs down.
