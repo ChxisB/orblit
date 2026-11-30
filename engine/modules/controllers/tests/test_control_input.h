@@ -49,7 +49,7 @@ TEST_CASE("[ControlInput] Each button has its own bit") {
 }
 
 TEST_CASE("[ControlInput] A default input holds and presses nothing") {
-	const ControlInput input;
+	const ControlInput input{};
 	CHECK(input.get_move() == Vector2());
 	for (const ControlInput::Button button : { ControlInput::BUTTON_JUMP, ControlInput::BUTTON_SPRINT }) {
 		CHECK_FALSE(input.is_held(button));
