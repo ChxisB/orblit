@@ -9,10 +9,12 @@
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
 #include "core/variant/typed_array.h"
+#include "core/variant/variant_parser.h"
 
 void InputMap::register_members() {
 	ClassRegistry::bind_method(D_METHOD("has_action", "action"), &InputMap::has_action);
 	ClassRegistry::bind_method(D_METHOD("get_actions"), &InputMap::get_actions);
+	ClassRegistry::bind_method(D_METHOD("get_builtin_actions_text"), &InputMap::get_builtin_actions_text);
 	ClassRegistry::bind_method(D_METHOD("add_action", "action", "deadzone"), &InputMap::add_action, DEFVAL(DEFAULT_DEADZONE));
 	ClassRegistry::bind_method(D_METHOD("erase_action", "action"), &InputMap::erase_action);
 
@@ -913,6 +915,34 @@ const HashMap<String, List<Ref<InputEvent>>> &InputMap::get_builtins_with_featur
 	}
 
 	return default_builtin_with_overrides_cache;
+}
+
+// The text a project file holds for each action, so a tool can read the defaults with the parser it has for the file.
+String InputMap::get_builtin_actions_text() {
+	const HashMap<String, List<Ref<InputEvent>>> &builtins = get_builtins_with_feature_overrides_applied();
+
+	Vector<String> names;
+	for (const KeyValue<String, List<Ref<InputEvent>>> &E : builtins) {
+		names.push_back(E.key);
+	}
+	names.sort();
+
+	String text;
+	for (const String &name : names) {
+		Array events;
+		for (const Ref<InputEvent> &event : builtins[name]) {
+			events.push_back(event);
+		}
+
+		Dictionary action;
+		action["deadzone"] = Variant(DEFAULT_TOGGLE_DEADZONE);
+		action["events"] = events;
+
+		String written;
+		VariantWriter::write_to_string(action, written);
+		text += name + "=" + written + "\n";
+	}
+	return text;
 }
 
 void InputMap::load_default() {

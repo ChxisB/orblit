@@ -76,6 +76,7 @@ public:
 #endif
 
 	String get_builtin_display_name(const String &p_name) const;
+	String get_builtin_actions_text();
 	// Use an Ordered Map so insertion order is preserved. We want the elements to be 'grouped' somewhat.
 	const HashMap<String, List<Ref<InputEvent>>> &get_builtins();
 	const HashMap<String, List<Ref<InputEvent>>> &get_builtins_with_feature_overrides_applied();
