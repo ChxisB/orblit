@@ -84,6 +84,7 @@ void BodyController3D::look(const Vector2 &p_delta) {
 void BodyController3D::activate() {
 	active = true;
 	motor_state = MotorState();
+	on_activate();
 }
 
 void BodyController3D::deactivate() {

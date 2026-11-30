@@ -43,6 +43,10 @@ protected:
 	virtual Vector3 get_wish_direction(const ControlInput &p_input) const = 0;
 	// Called the moment the view changes, so the camera never lags the mouse.
 	virtual void apply_view() {}
+	// Called when the controller becomes the active one, so it can take the camera.
+	virtual void on_activate() {}
+
+	CharacterBody3D *get_body() const { return body; }
 
 public:
 	void tick(double p_delta);

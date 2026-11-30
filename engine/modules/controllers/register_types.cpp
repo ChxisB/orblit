@@ -5,6 +5,7 @@
 
 #include "body_controller.h"
 #include "device_sampler.h"
+#include "first_person_controller.h"
 #include "screen_sampler.h"
 
 #include "core/object/class_registry.h"
@@ -14,6 +15,7 @@ void initialize_controllers_module(ModuleInitializationLevel p_level) {
 		return;
 	}
 	ORBLIT_REGISTER_ABSTRACT_CLASS(BodyController3D);
+	ORBLIT_REGISTER_CLASS(FirstPersonController3D);
 	ORBLIT_REGISTER_CLASS(DeviceSampler);
 	ORBLIT_REGISTER_CLASS(ScreenSampler);
 }
