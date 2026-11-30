@@ -119,4 +119,18 @@ public sealed class InputMapFileTests : IDisposable
 
         Assert.Equal(Others, Text());
     }
+
+    [Fact]
+    public void A_file_with_Windows_line_ends_is_read_and_keeps_them_when_it_is_written()
+    {
+        Write((Others + "\n[input]\n\n" + Jump + "\n[rendering]\n\nx=\"y\"\n").Replace("\n", "\r\n"));
+        var actions = InputMapFile.Read(_folder);
+        Assert.Equal(["Space"], actions[0].Bindings.Select(binding => binding.Words));
+
+        InputMapFile.Write(_folder, [actions[0] with { Deadzone = 0.25 }, new InputAction("fire", 0.2, [])]);
+
+        Assert.DoesNotContain("\n", Text().Replace("\r\n", ""));
+        Assert.Contains("\"deadzone\": 0.25,", Text());
+        Assert.Equal(["jump", "fire"], InputMapFile.Read(_folder).Select(action => action.Name));
+    }
 }

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Orblit.Editor.Bridge;
 
 namespace Orblit.Editor.App;
 
@@ -17,13 +18,13 @@ internal static partial class InputMapFile
     sealed record Section(int Start, int Body, int End, IReadOnlyList<Entry> Entries);
 
     public static IReadOnlyList<InputAction> Read(string project) =>
-        Find(File.ReadAllText(PathOf(project)))?.Entries.Select(entry => entry.Action).ToList() ?? [];
+        Find(ProjectFileText.Read(PathOf(project), out _))?.Entries.Select(entry => entry.Action).ToList() ?? [];
 
     public static void Write(string project, IEnumerable<InputAction> actions)
     {
-        var text = File.ReadAllText(PathOf(project));
+        var text = ProjectFileText.Read(PathOf(project), out var windowsEnds);
         text = text.Length == 0 || text.EndsWith('\n') ? text : text + "\n";
-        File.WriteAllText(PathOf(project), Replace(text, string.Concat(actions.Select(Render))));
+        ProjectFileText.Write(PathOf(project), Replace(text, string.Concat(actions.Select(Render))), windowsEnds);
     }
 
     static string PathOf(string project) => System.IO.Path.Combine(project, "project.orblit");

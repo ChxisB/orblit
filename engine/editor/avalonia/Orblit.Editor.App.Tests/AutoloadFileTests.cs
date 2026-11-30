@@ -53,4 +53,16 @@ public sealed class AutoloadFileTests : IDisposable
 
         Assert.Equal(Others, Text());
     }
+
+    [Fact]
+    public void A_file_with_Windows_line_ends_keeps_them_when_it_is_written()
+    {
+        const string File = "; Engine settings\nconfig_version=5\n\n[globals]\n\nSound=\"*res://sound.cs\"\n\n[rendering]\n\nx=\"y\"\n";
+        Write(File.Replace("\n", "\r\n"));
+
+        AutoloadFile.Write(_folder, [("Sound", "*res://sound.cs"), ("Hud", "uid://abc")]);
+
+        Assert.Equal(File.Replace("Sound=\"*res://sound.cs\"\n", "Sound=\"*res://sound.cs\"\nHud=\"uid://abc\"\n").Replace("\n", "\r\n"), Text());
+        Assert.Equal([("Sound", "*res://sound.cs"), ("Hud", "uid://abc")], AutoloadFile.Read(_folder));
+    }
 }

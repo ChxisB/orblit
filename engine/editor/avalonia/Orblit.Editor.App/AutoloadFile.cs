@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using Orblit.Editor.Bridge;
 
 namespace Orblit.Editor.App;
 
@@ -12,13 +13,13 @@ internal static partial class AutoloadFile
 
     public static IReadOnlyList<(string Name, string Value)> Read(string project)
     {
-        var lines = File.ReadAllLines(PathOf(project));
+        var lines = Lines(ProjectFileText.Read(PathOf(project), out _));
         return [.. EntryLines(lines).Select(at => Entry().Match(lines[at])).Select(match => (match.Groups[1].Value, match.Groups[2].Value))];
     }
 
     public static void Write(string project, IEnumerable<(string Name, string Value)> entries)
     {
-        var lines = File.ReadAllLines(PathOf(project)).ToList();
+        var lines = Lines(ProjectFileText.Read(PathOf(project), out var windowsEnds));
         var old = EntryLines(lines);
         var added = entries.Select(entry => $"{entry.Name}=\"{entry.Value}\"").ToList();
         if (old.Count == 0 && !lines.Contains(Heading))
@@ -39,7 +40,18 @@ internal static partial class AutoloadFile
             DropEmptySection(lines);
         }
 
-        File.WriteAllText(PathOf(project), string.Join('\n', lines) + "\n");
+        ProjectFileText.Write(PathOf(project), string.Join('\n', lines) + "\n", windowsEnds);
+    }
+
+    static List<string> Lines(string text)
+    {
+        var lines = text.Split('\n').ToList();
+        if (lines[^1].Length == 0)
+        {
+            lines.RemoveAt(lines.Count - 1);
+        }
+
+        return lines;
     }
 
     static string PathOf(string project) => Path.Combine(project, "project.orblit");

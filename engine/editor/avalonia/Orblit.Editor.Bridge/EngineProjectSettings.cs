@@ -94,10 +94,10 @@ public sealed class EngineProjectSettings(EngineHost host, string project)
     // ConfigFile drops comments, so they are put back over the lines they stood over.
     void Write(Action<nint> change) => WithFile(file =>
     {
-        var before = File.ReadAllText(_file);
+        var before = ProjectFileText.Read(_file, out var windowsEnds);
         change(file);
         Check(host.ConfigFileSave(file, _file), "save");
-        File.WriteAllText(_file, ProjectFileComments.Restore(before, File.ReadAllText(_file)));
+        ProjectFileText.Write(_file, ProjectFileComments.Restore(before, ProjectFileText.Read(_file, out _)), windowsEnds);
         return true;
     });
 
