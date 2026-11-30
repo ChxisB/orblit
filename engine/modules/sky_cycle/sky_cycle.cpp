@@ -3,6 +3,7 @@
 
 #include "sky_cycle.h"
 
+#include "sky_lighting.h"
 #include "sky_scatter.h"
 #include "sky_shader.h"
 
@@ -11,6 +12,28 @@
 #include "scene/resources/environment.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/spatial/light_spatial.h"
+
+namespace {
+
+// The ambient light of a night with no moon, in sRGB. It is a cool blue.
+const Color NIGHT_AMBIENT_COLOR(0.35, 0.45, 0.7);
+
+// A light shines along its -Z axis, so +Z points at the body that lights.
+Basis face_toward(const Vector3 &p_direction) {
+	const Vector3 up = Math::abs(p_direction.y) > 0.99 ? Vector3(0, 0, 1) : Vector3(0, 1, 0);
+	return Basis::looking_at(-p_direction, up);
+}
+
+// The solver works in linear color. Light and fog colors are sRGB.
+void apply_light(DirectionalLight3D *p_light, const Vector3 &p_toward, const Color &p_color, real_t p_energy) {
+	p_light->set_transform(Transform3D(face_toward(p_toward), Vector3()));
+	p_light->set_color(p_color.linear_to_srgb());
+	p_light->set_param(Light3D::PARAM_ENERGY, p_energy);
+	p_light->set_visible(p_energy > 0.0);
+}
+
+} // namespace
 
 void SkyCycle::set_date(int p_year, int p_month, int p_day, double p_hours) {
 	const uint32_t before = calendar.get_revision();
@@ -43,7 +66,19 @@ void SkyCycle::solve() {
 	update_sky();
 }
 
+DirectionalLight3D *SkyCycle::add_light(const StringName &p_name) {
+	DirectionalLight3D *light = memnew(DirectionalLight3D);
+	light->set_name(p_name);
+	// The shader draws the discs, so the lights must not draw them again.
+	light->set_sky_mode(DirectionalLight3D::SKY_MODE_LIGHT_ONLY);
+	add_child(light, false, INTERNAL_MODE_FRONT);
+	return light;
+}
+
 void SkyCycle::build_sky() {
+	sun_light = add_light(SNAME("SunLight"));
+	moon_light = add_light(SNAME("MoonLight"));
+
 	Ref<Shader> shader;
 	shader.instantiate();
 	shader->set_code(SkyShader::get_code());
@@ -76,25 +111,58 @@ void SkyCycle::update_sky() {
 	options.air_thickness = air_thickness;
 	options.haze = haze;
 	const SkyScatterState state = SkyScatter::solve(solution.sun.y, options);
+	write_uniforms(state);
+	write_lighting(state);
+}
 
+void SkyCycle::write_uniforms(const SkyScatterState &p_state) {
 	// The glow of the moon needs the moon up and the sun gone.
-	const real_t moon_glow = solution.moon_illumination * state.night_amount * Math::smoothstep(real_t(0), real_t(0.1), solution.moon.y);
+	const real_t moon_glow = solution.moon_illumination * p_state.night_amount * Math::smoothstep(real_t(0), real_t(0.1), solution.moon.y);
 
 	uniforms.set(SNAME("sun_direction"), solution.sun);
 	uniforms.set(SNAME("moon_direction"), solution.moon);
-	uniforms.set(SNAME("rayleigh"), state.rayleigh);
-	uniforms.set(SNAME("mie"), state.mie);
-	uniforms.set(SNAME("light_low"), state.light_low);
-	uniforms.set(SNAME("light_high"), state.light_high);
-	uniforms.set(SNAME("sun_color"), state.sun_color);
-	uniforms.set(SNAME("horizon_color"), state.horizon_color);
-	uniforms.set(SNAME("moon_color"), state.moon_color);
-	uniforms.set(SNAME("night_sky"), state.night_sky);
+	uniforms.set(SNAME("rayleigh"), p_state.rayleigh);
+	uniforms.set(SNAME("mie"), p_state.mie);
+	uniforms.set(SNAME("light_low"), p_state.light_low);
+	uniforms.set(SNAME("light_high"), p_state.light_high);
+	uniforms.set(SNAME("sun_color"), p_state.sun_color);
+	uniforms.set(SNAME("horizon_color"), p_state.horizon_color);
+	uniforms.set(SNAME("moon_color"), p_state.moon_color);
+	uniforms.set(SNAME("night_sky"), p_state.night_sky);
 	uniforms.set(SNAME("moon_glow"), moon_glow);
 	uniforms.set(SNAME("sun_disk_cos"), Math::cos(Math::deg_to_rad(sun_disk_size * 0.5)));
 	uniforms.set(SNAME("moon_disk_cos"), Math::cos(Math::deg_to_rad(moon_disk_size * 0.5)));
 	uniforms.set(SNAME("ground_color"), ground_color);
 	uniforms.set(SNAME("moon_texture"), moon_texture);
+}
+
+void SkyCycle::write_lighting(const SkyScatterState &p_state) {
+	SkyLightingOptions options;
+	options.sun_energy = sun_energy;
+	options.moon_energy = moon_energy;
+	options.haze = haze;
+	const SkyLightingState lighting = SkyLighting::solve(p_state, solution, options);
+
+	apply_light(sun_light, solution.sun, lighting.sun_color, lighting.sun_energy);
+	sun_light->set_shadow(sun_shadows);
+	apply_light(moon_light, solution.moon, lighting.moon_color, lighting.moon_energy);
+
+	Ref<Environment> environment = get_environment();
+	if (environment.is_null()) {
+		return;
+	}
+	environment->set_ambient_light_color(NIGHT_AMBIENT_COLOR);
+	environment->set_ambient_light_energy(night_ambient);
+	environment->set_ambient_light_sky_contribution(lighting.ambient_sky_contribution);
+	environment->set_tonemap_exposure(lighting.exposure);
+
+	// The shader draws the haze in the sky itself, so the fog leaves the sky alone.
+	environment->set_fog_enabled(fog_enabled);
+	environment->set_fog_light_color(lighting.fog_color.linear_to_srgb());
+	environment->set_fog_density(fog_density);
+	environment->set_fog_sun_scatter(lighting.fog_sun_scatter);
+	environment->set_fog_aerial_perspective(lighting.fog_aerial_perspective);
+	environment->set_fog_sky_affect(0.0);
 }
 
 bool SkyCycle::is_clock_running() const {
@@ -273,6 +341,64 @@ Ref<Texture2D> SkyCycle::get_moon_texture() const {
 	return moon_texture;
 }
 
+void SkyCycle::set_sun_energy(real_t p_energy) {
+	ERR_FAIL_COND(!Math::is_finite(p_energy));
+	sun_energy = MAX(p_energy, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_sun_energy() const {
+	return sun_energy;
+}
+
+void SkyCycle::set_moon_energy(real_t p_energy) {
+	ERR_FAIL_COND(!Math::is_finite(p_energy));
+	moon_energy = MAX(p_energy, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_moon_energy() const {
+	return moon_energy;
+}
+
+void SkyCycle::set_sun_shadows(bool p_enabled) {
+	sun_shadows = p_enabled;
+	update_sky();
+}
+
+bool SkyCycle::has_sun_shadows() const {
+	return sun_shadows;
+}
+
+void SkyCycle::set_night_ambient(real_t p_energy) {
+	ERR_FAIL_COND(!Math::is_finite(p_energy));
+	night_ambient = MAX(p_energy, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_night_ambient() const {
+	return night_ambient;
+}
+
+void SkyCycle::set_fog_enabled(bool p_enabled) {
+	fog_enabled = p_enabled;
+	update_sky();
+}
+
+bool SkyCycle::is_fog_enabled() const {
+	return fog_enabled;
+}
+
+void SkyCycle::set_fog_density(real_t p_density) {
+	ERR_FAIL_COND(!Math::is_finite(p_density));
+	fog_density = MAX(p_density, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_fog_density() const {
+	return fog_density;
+}
+
 void SkyCycle::advance_clock(double p_seconds) {
 	if (day_length <= 0.0) {
 		return;
@@ -341,6 +467,19 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_moon_texture", "texture"), &SkyCycle::set_moon_texture);
 	ClassRegistry::bind_method(D_METHOD("get_moon_texture"), &SkyCycle::get_moon_texture);
 
+	ClassRegistry::bind_method(D_METHOD("set_sun_energy", "energy"), &SkyCycle::set_sun_energy);
+	ClassRegistry::bind_method(D_METHOD("get_sun_energy"), &SkyCycle::get_sun_energy);
+	ClassRegistry::bind_method(D_METHOD("set_moon_energy", "energy"), &SkyCycle::set_moon_energy);
+	ClassRegistry::bind_method(D_METHOD("get_moon_energy"), &SkyCycle::get_moon_energy);
+	ClassRegistry::bind_method(D_METHOD("set_sun_shadows", "enabled"), &SkyCycle::set_sun_shadows);
+	ClassRegistry::bind_method(D_METHOD("has_sun_shadows"), &SkyCycle::has_sun_shadows);
+	ClassRegistry::bind_method(D_METHOD("set_night_ambient", "energy"), &SkyCycle::set_night_ambient);
+	ClassRegistry::bind_method(D_METHOD("get_night_ambient"), &SkyCycle::get_night_ambient);
+	ClassRegistry::bind_method(D_METHOD("set_fog_enabled", "enabled"), &SkyCycle::set_fog_enabled);
+	ClassRegistry::bind_method(D_METHOD("is_fog_enabled"), &SkyCycle::is_fog_enabled);
+	ClassRegistry::bind_method(D_METHOD("set_fog_density", "density"), &SkyCycle::set_fog_density);
+	ClassRegistry::bind_method(D_METHOD("get_fog_density"), &SkyCycle::get_fog_density);
+
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
 	ClassRegistry::bind_method(D_METHOD("get_sun_direction"), &SkyCycle::get_sun_direction);
 	ClassRegistry::bind_method(D_METHOD("get_moon_direction"), &SkyCycle::get_moon_direction);
@@ -370,6 +509,16 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_disk_size", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_sun_disk_size", "get_sun_disk_size");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "moon_disk_size", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_moon_disk_size", "get_moon_disk_size");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "moon_texture", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name()), "set_moon_texture", "get_moon_texture");
+
+	ADD_GROUP("Lighting", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "moon_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_moon_energy", "get_moon_energy");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "sun_shadows"), "set_sun_shadows", "has_sun_shadows");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "night_ambient", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_night_ambient", "get_night_ambient");
+
+	ADD_GROUP("Fog", "fog_");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "fog_enabled"), "set_fog_enabled", "is_fog_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fog_density", PROPERTY_HINT_RANGE, "0,1,0.0001,or_greater"), "set_fog_density", "get_fog_density");
 }
 
 SkyCycle::SkyCycle() {

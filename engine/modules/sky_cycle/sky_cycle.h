@@ -10,6 +10,9 @@
 #include "scene/resources/texture.h"
 #include "scene/spatial/world_environment.h"
 
+class DirectionalLight3D;
+struct SkyScatterState;
+
 // A clock, a place on Earth and the sun and moon that follow from them.
 // The clock is local time. `utc_offset` says how far local time is ahead of
 // UTC, and the sun is found from UTC. The clock runs in a game, one day in
@@ -20,6 +23,9 @@
 // a shader material, and shows them through the Environment the author set. If
 // there is none it makes one, and does not store it, because it is built again
 // on each ready. A change reaches the material only as the uniforms that moved.
+// Two internal directional lights, for the sun and the moon, follow the
+// solution. The sky is also the ambient light, and the exposure and the fog of
+// the Environment follow it. The lights are not saved with the scene.
 // Properties save in the order the date is checked, so a day is checked
 // against its own month.
 class SkyCycle : public WorldEnvironment {
@@ -40,6 +46,15 @@ class SkyCycle : public WorldEnvironment {
 	real_t moon_disk_size = 3.0;
 	Ref<Texture2D> moon_texture;
 
+	real_t sun_energy = 1.0;
+	real_t moon_energy = 0.06;
+	bool sun_shadows = true;
+	real_t night_ambient = 0.1;
+	bool fog_enabled = true;
+	real_t fog_density = 0.0003;
+
+	DirectionalLight3D *sun_light = nullptr;
+	DirectionalLight3D *moon_light = nullptr;
 	Ref<Environment> own_environment;
 	Ref<ShaderMaterial> sky_material;
 	SkyUniforms uniforms;
@@ -49,8 +64,11 @@ class SkyCycle : public WorldEnvironment {
 	void solve();
 	bool is_clock_running() const;
 	void update_clock_processing();
+	DirectionalLight3D *add_light(const StringName &p_name);
 	void build_sky();
 	void update_sky();
+	void write_uniforms(const SkyScatterState &p_state);
+	void write_lighting(const SkyScatterState &p_state);
 
 protected:
 	void _notification(int p_what);
@@ -91,6 +109,19 @@ public:
 	real_t get_moon_disk_size() const;
 	void set_moon_texture(const Ref<Texture2D> &p_texture);
 	Ref<Texture2D> get_moon_texture() const;
+
+	void set_sun_energy(real_t p_energy);
+	real_t get_sun_energy() const;
+	void set_moon_energy(real_t p_energy);
+	real_t get_moon_energy() const;
+	void set_sun_shadows(bool p_enabled);
+	bool has_sun_shadows() const;
+	void set_night_ambient(real_t p_energy);
+	real_t get_night_ambient() const;
+	void set_fog_enabled(bool p_enabled);
+	bool is_fog_enabled() const;
+	void set_fog_density(real_t p_density);
+	real_t get_fog_density() const;
 
 	// Moves the clock on by real seconds. Does nothing while `day_length` is 0.
 	void advance_clock(double p_seconds);

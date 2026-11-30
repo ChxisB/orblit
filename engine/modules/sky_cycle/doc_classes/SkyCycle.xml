@@ -8,6 +8,8 @@
 		The clock is local time. [member utc_offset] says how far local time is ahead of UTC, and the sun is found from UTC. In a game the clock runs, and one day lasts [member day_length] seconds. In the editor the clock stays where the inspector puts it.
 		The directions are unit vectors in the world frame. North is [code]-Z[/code], east is [code]+X[/code] and up is [code]+Y[/code], until [member north_offset] turns them.
 		The sun is accurate to a fraction of a degree. The moon is accurate to about two degrees.
+		When the entity is ready it adds two internal [DirectionalLight3D] children, one for the sun and one for the moon. They are not saved with the scene. The sun light takes the colour of the sun after the air it crosses, so a low sun is red. It fades out at the horizon. The moon light follows the phase of the moon and is off in the day.
+		The sky is also the ambient light. At night the ambient light is a cool blue of strength [member night_ambient]. The entity sets the exposure of the [Environment] to open up as the light goes. It also sets the fog, which takes the colour of the horizon and leaves the sky itself alone. These settings overwrite the ones the [Environment] had.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -54,6 +56,12 @@
 		<member name="day_length" type="float" setter="set_day_length" getter="get_day_length" default="600.0">
 			The number of real seconds that one day takes in a game. [code]0[/code] stops the clock. A negative value becomes [code]0[/code].
 		</member>
+		<member name="fog_density" type="float" setter="set_fog_density" getter="get_fog_density" default="0.0003">
+			How thick the fog is. The fog takes away about this share of the light for each meter, so [code]0.001[/code] hides things a few kilometers away. A negative value becomes [code]0[/code].
+		</member>
+		<member name="fog_enabled" type="bool" setter="set_fog_enabled" getter="is_fog_enabled" default="true">
+			If [code]true[/code], the entity turns on the fog of the [Environment]. The fog takes the colour of the horizon, so it follows the time of day. [member haze] sets how much it scatters the light of the sun. If [code]false[/code], the entity turns the fog off.
+		</member>
 		<member name="ground_color" type="Color" setter="set_ground_color" getter="get_ground_color" default="Color(0.3, 0.28, 0.25, 1)">
 			The colour of the ground below the horizon. The light of the sun and sky shades it.
 		</member>
@@ -72,14 +80,26 @@
 		<member name="moon_disk_size" type="float" setter="set_moon_disk_size" getter="get_moon_disk_size" default="3.0">
 			The angular width of the moon in degrees. It is clamped from [code]0[/code] to [code]90[/code]. At [code]0[/code] the moon is not drawn.
 		</member>
+		<member name="moon_energy" type="float" setter="set_moon_energy" getter="get_moon_energy" default="0.06">
+			The strength of the moon light for a full moon high in the sky at night. The light is less for a thinner moon and for one near the horizon. A negative value becomes [code]0[/code].
+		</member>
 		<member name="moon_texture" type="Texture2D" setter="set_moon_texture" getter="get_moon_texture">
 			A square picture of the face of the moon. It multiplies the lit sphere. When it is empty the moon is plain.
+		</member>
+		<member name="night_ambient" type="float" setter="set_night_ambient" getter="get_night_ambient" default="0.1">
+			The strength of the cool blue ambient light that fills in at night, so a scene is never black. It fades out as the sky gets brighter. A negative value becomes [code]0[/code].
 		</member>
 		<member name="north_offset" type="float" setter="set_north_offset" getter="get_north_offset" default="0.0">
 			The angle in degrees that turns the whole sky about the up axis. At [code]90[/code] the direction that was north lies along [code]-X[/code].
 		</member>
 		<member name="sun_disk_size" type="float" setter="set_sun_disk_size" getter="get_sun_disk_size" default="2.0">
 			The angular width of the sun in degrees. It is clamped from [code]0[/code] to [code]90[/code]. At [code]0[/code] the sun is not drawn.
+		</member>
+		<member name="sun_energy" type="float" setter="set_sun_energy" getter="get_sun_energy" default="1.0">
+			The strength of the sun light. The light at noon is a little under this, because the air takes some. A negative value becomes [code]0[/code].
+		</member>
+		<member name="sun_shadows" type="bool" setter="set_sun_shadows" getter="has_sun_shadows" default="true">
+			If [code]true[/code], the sun light casts shadows. The shadows turn round as the day runs.
 		</member>
 		<member name="time_of_day" type="float" setter="set_time_of_day" getter="get_time_of_day" default="12.0">
 			The local time in hours, from [code]0[/code] up to [code]24[/code]. A value of [code]24[/code] or more becomes the last moment of the day.

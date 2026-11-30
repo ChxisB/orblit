@@ -13,6 +13,7 @@
 #include "scene/resources/prefab.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
+#include "scene/spatial/light_spatial.h"
 #include "scene/stage/stage.h"
 #include "tests/test_macros.h"
 
@@ -45,6 +46,16 @@ static Ref<ShaderMaterial> get_sky_material(const SkyCycle *p_sky) {
 	REQUIRE(environment.is_valid());
 	REQUIRE(environment->get_sky().is_valid());
 	return environment->get_sky()->get_material();
+}
+
+static DirectionalLight3D *get_light(const SkyCycle *p_sky, const char *p_name) {
+	for (int i = 0; i < p_sky->get_child_count(true); i++) {
+		Entity *child = p_sky->get_child(i, true);
+		if (child->get_name() == StringName(p_name)) {
+			return Object::cast_to<DirectionalLight3D>(child);
+		}
+	}
+	return nullptr;
 }
 
 TEST_CASE("[Sky][SkyCycle] Properties round trip and clamp") {
@@ -324,6 +335,133 @@ TEST_CASE("[Sky][SkyCycle][Stage] The moon texture and the ground colour reach t
 
 	sky->set_ground_color(Color(0.2, 0.4, 0.6));
 	CHECK(Color(material->get_shader_parameter("ground_color")).is_equal_approx(Color(0.2, 0.4, 0.6)));
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle] The lighting properties round trip and clamp") {
+	SkyCycle *sky = memnew(SkyCycle);
+	sky->set_sun_energy(-1.0);
+	CHECK(sky->get_sun_energy() == doctest::Approx(0.0));
+	sky->set_sun_energy(2.0);
+	sky->set_moon_energy(-1.0);
+	CHECK(sky->get_moon_energy() == doctest::Approx(0.0));
+	sky->set_moon_energy(0.5);
+	sky->set_night_ambient(-1.0);
+	CHECK(sky->get_night_ambient() == doctest::Approx(0.0));
+	sky->set_night_ambient(0.3);
+	sky->set_fog_density(-1.0);
+	CHECK(sky->get_fog_density() == doctest::Approx(0.0));
+	sky->set_fog_density(0.002);
+	sky->set_sun_shadows(false);
+	sky->set_fog_enabled(false);
+
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(sky) == OK);
+	memdelete(sky);
+
+	SkyCycle *copy = Object::cast_to<SkyCycle>(prefab->instantiate(Prefab::GEN_EDIT_STATE_DISABLED));
+	REQUIRE(copy != nullptr);
+	CHECK(copy->get_sun_energy() == doctest::Approx(2.0));
+	CHECK(copy->get_moon_energy() == doctest::Approx(0.5));
+	CHECK(copy->get_night_ambient() == doctest::Approx(0.3));
+	CHECK(copy->get_fog_density() == doctest::Approx(0.002));
+	CHECK_FALSE(copy->has_sun_shadows());
+	CHECK_FALSE(copy->is_fog_enabled());
+	memdelete(copy);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The lights are internal children and are not saved") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	CHECK(sky->get_child_count(false) == 0);
+	CHECK(sky->get_child_count(true) == 2);
+	CHECK(get_light(sky, "SunLight") != nullptr);
+	CHECK(get_light(sky, "MoonLight") != nullptr);
+
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(sky) == OK);
+	CHECK(prefab->get_state()->get_entity_count() == 1);
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The sun light shines from the sun as it moves round") {
+	// Noon at the equator on the equinox puts the sun straight up.
+	for (const double hours : { 9.0, 12.0, 15.0 }) {
+		SkyCycle *sky = make_equinox_sky(hours);
+		enter_stage(sky);
+		DirectionalLight3D *sun = get_light(sky, "SunLight");
+		REQUIRE(sun != nullptr);
+		const Vector3 shines = -sun->get_global_transform().basis.get_column(2);
+		CHECK(shines.is_equal_approx(-sky->get_sun_direction()));
+		CHECK(sun->is_visible());
+		CHECK(sun->get_param(Light3D::PARAM_ENERGY) > 0.3);
+		CHECK(sun->get_sky_mode() == DirectionalLight3D::SKY_MODE_LIGHT_ONLY);
+		leave_stage(sky);
+	}
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The moon lights a moonlit night and the sun lights the day") {
+	// The moon was full on 2000-03-20, so it is high at midnight.
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	DirectionalLight3D *sun = get_light(sky, "SunLight");
+	DirectionalLight3D *moon = get_light(sky, "MoonLight");
+	REQUIRE(sun != nullptr);
+	REQUIRE(moon != nullptr);
+	CHECK(sun->is_visible());
+	CHECK_FALSE(moon->is_visible());
+
+	sky->set_time_of_day(0.0);
+	CHECK_FALSE(sun->is_visible());
+	CHECK(moon->is_visible());
+	CHECK(moon->get_param(Light3D::PARAM_ENERGY) > 0.03);
+	const Vector3 shines = -moon->get_global_transform().basis.get_column(2);
+	CHECK(shines.is_equal_approx(-sky->get_moon_direction()));
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] Ambient light, exposure and fog follow the sun") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	Ref<Environment> environment = sky->get_environment();
+	REQUIRE(environment.is_valid());
+
+	CHECK(environment->is_fog_enabled());
+	CHECK(environment->get_fog_sky_affect() == doctest::Approx(0.0));
+	CHECK(environment->get_tonemap_exposure() == doctest::Approx(1.0));
+	CHECK(environment->get_ambient_light_sky_contribution() == doctest::Approx(1.0));
+	const Color noon_fog = environment->get_fog_light_color();
+	CHECK(noon_fog.b > 0.2);
+
+	sky->set_time_of_day(0.0);
+	CHECK(environment->get_tonemap_exposure() > 2.0);
+	CHECK(environment->get_ambient_light_sky_contribution() < 0.1);
+	CHECK(environment->get_ambient_light_energy() == doctest::Approx(sky->get_night_ambient()));
+	CHECK(environment->get_fog_light_color().b < 0.5 * noon_fog.b);
+
+	sky->set_fog_density(0.002);
+	CHECK(environment->get_fog_density() == doctest::Approx(0.002));
+	sky->set_fog_enabled(false);
+	CHECK_FALSE(environment->is_fog_enabled());
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The lighting properties reach the lights") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	DirectionalLight3D *sun = get_light(sky, "SunLight");
+	REQUIRE(sun != nullptr);
+	CHECK(sun->has_shadow());
+	sky->set_sun_shadows(false);
+	CHECK_FALSE(sun->has_shadow());
+
+	const real_t bright = sun->get_param(Light3D::PARAM_ENERGY);
+	sky->set_sun_energy(0.5 * sky->get_sun_energy());
+	CHECK(sun->get_param(Light3D::PARAM_ENERGY) == doctest::Approx(0.5 * bright));
+	sky->set_sun_energy(0.0);
+	CHECK_FALSE(sun->is_visible());
 	leave_stage(sky);
 }
 
