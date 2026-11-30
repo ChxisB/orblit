@@ -44,17 +44,39 @@ internal static partial class InputMapFile
         }
 
         var entries = section.Entries;
-        var fresh = string.Concat(actions.Where(action => !entries.Any(entry => entry.Action.Written == action.Written)).Select(Render));
+        var (owners, left) = Pair(entries, actions);
+        var added = string.Concat(left.Select(Render));
         var at = entries.Count > 0 ? entries[^1].End : AfterBlank(text, section.Body);
-        var gap = fresh.Length > 0 && at < text.Length && text[at] == '[' ? "\n" : "";
-        text = text.Insert(at, fresh + gap);
-        foreach (var entry in entries.Reverse())
+        var gap = added.Length > 0 && at < text.Length && text[at] == '[' ? "\n" : "";
+        text = text.Insert(at, added + gap);
+        for (var each = entries.Count - 1; each >= 0; each--)
         {
-            var now = actions.FirstOrDefault(action => action.Written == entry.Action.Written);
-            text = text.Remove(entry.Start, entry.End - entry.Start).Insert(entry.Start, now is null ? "" : Render(now));
+            text = text.Remove(entries[each].Start, entries[each].End - entries[each].Start).Insert(entries[each].Start, owners[each] is { } now ? Render(now) : "");
         }
 
         return actions.Count == 0 ? DropIfEmpty(text) : text;
+    }
+
+    // Each entry goes with one action. The same written text comes first, so a rename keeps its place. The same name
+    // comes next, since an action kept from an earlier write holds text the file no longer has.
+    static (InputAction?[] Owners, List<InputAction> Left) Pair(IReadOnlyList<Entry> entries, IReadOnlyList<InputAction> actions)
+    {
+        var owners = new InputAction?[entries.Count];
+        var left = actions.ToList();
+        Func<Entry, InputAction, bool>[] rules = [(entry, action) => entry.Action.Written == action.Written, (entry, action) => entry.Action.Name == action.Name];
+        foreach (var same in rules)
+        {
+            for (var each = 0; each < entries.Count; each++)
+            {
+                if (owners[each] is null && left.FirstOrDefault(action => same(entries[each], action)) is { } found)
+                {
+                    owners[each] = found;
+                    left.Remove(found);
+                }
+            }
+        }
+
+        return (owners, left);
     }
 
     static int AfterBlank(string text, int at) => at < text.Length && text[at] == '\n' ? at + 1 : at;

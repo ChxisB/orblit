@@ -169,6 +169,36 @@ public sealed class InputMapFileTests : IDisposable
     }
 
     [Fact]
+    public void An_action_changed_twice_from_one_read_stays_where_it_was()
+    {
+        Write(Others + "\n[input]\n\n" + Jump + "; the fire button\n" + Fire);
+        var actions = InputMapFile.Read(_folder);
+        InputMapFile.Write(_folder, [actions[0] with { Deadzone = 0.25 }, actions[1]]);
+
+        // The second write still holds the text of the first read, as a list kept across writes does.
+        InputMapFile.Write(_folder, [actions[0] with { Deadzone = 0.3 }, actions[1]]);
+
+        var text = Text();
+        Assert.Contains("\"deadzone\": 0.3,", text);
+        Assert.True(text.IndexOf("jump={", StringComparison.Ordinal) < text.IndexOf("; the fire button", StringComparison.Ordinal));
+        Assert.Equal(["jump", "fire it"], InputMapFile.Read(_folder).Select(action => action.Name));
+    }
+
+    [Fact]
+    public void A_renamed_action_keeps_its_place_and_its_comment_neighbour()
+    {
+        Write(Others + "\n[input]\n\n" + Jump + "; the fire button\n" + Fire);
+        var actions = InputMapFile.Read(_folder);
+
+        InputMapFile.Write(_folder, [actions[0] with { Name = "leap" }, actions[1]]);
+
+        var text = Text();
+        Assert.DoesNotContain("jump={", text);
+        Assert.True(text.IndexOf("leap={", StringComparison.Ordinal) < text.IndexOf("; the fire button", StringComparison.Ordinal));
+        Assert.Equal(["leap", "fire it"], InputMapFile.Read(_folder).Select(action => action.Name));
+    }
+
+    [Fact]
     public void A_file_with_Windows_line_ends_is_read_and_keeps_them_when_it_is_written()
     {
         Write((Others + "\n[input]\n\n" + Jump + "\n[rendering]\n\nx=\"y\"\n").Replace("\n", "\r\n"));

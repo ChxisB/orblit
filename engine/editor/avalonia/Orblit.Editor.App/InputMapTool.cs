@@ -324,7 +324,7 @@ internal sealed class InputMapTool
         ShowRows();
     }
 
-    // shortcut: an action put back by Undo goes after the last one in the file, not in its old place, and keeps that place from the next Open. Re-read the file after a write when the order matters.
+    // shortcut: an action put back by Undo after a removal or a rename goes after the last one in the file, not in its old place. Keep each action's place when that shows up.
     void Step(Stack<IReadOnlyList<InputAction>> from, Stack<IReadOnlyList<InputAction>> to)
     {
         var before = _list;
@@ -338,13 +338,15 @@ internal sealed class InputMapTool
         ShowRows();
     }
 
-    // A write that fails keeps the list shown, which is the one the file still holds.
+    // A write that fails keeps the list shown, which is the one the file still holds. F5 is broken on purpose: the caller
+    // must know at once whether the write took, so the answer comes with the write.
     bool Store(IReadOnlyList<InputAction> next)
     {
         try
         {
             _project!.SetInputActions(next);
-            _list = next;
+            // The file now holds the text just written, which the next write must find in the actions it is given.
+            _list = _project.InputActions();
             return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
