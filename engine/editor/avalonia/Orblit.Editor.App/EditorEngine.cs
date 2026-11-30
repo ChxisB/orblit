@@ -30,6 +30,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     readonly CsharpDebugChannel _csharp;
     readonly EngineProjectSettings _settings;
     readonly EngineAutoloads _autoloads;
+    readonly EngineInputMap _inputMap;
     Process? _game;
     readonly List<Process> _copies = [];
     bool _sunPreview = true;
@@ -46,6 +47,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         _csharp = new CsharpDebugChannel(options.Project);
         _settings = new EngineProjectSettings(host, options.Project);
         _autoloads = new EngineAutoloads(host);
+        _inputMap = new EngineInputMap(host);
         SceneFile = _disk.SceneFile;
     }
 
@@ -444,6 +446,8 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     public IReadOnlyList<InputAction> InputActions() => InputMapFile.Read(_project);
 
     public void SetInputActions(IReadOnlyList<InputAction> actions) => InputMapFile.Write(_project, actions);
+
+    public IReadOnlyList<InputAction> BuiltInActions() => InputMapFile.Parse(_inputMap.BuiltInActionsText());
 
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);
 

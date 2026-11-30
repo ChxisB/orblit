@@ -17,10 +17,16 @@ internal interface IInputMap
 
     /// <summary>Writes the actions in place of the ones there. Throws <see cref="IOException"/> when it cannot.</summary>
     void SetInputActions(IReadOnlyList<InputAction> actions);
+
+    /// <summary>The actions the engine holds before a project adds its own, such as ui_accept, in name order.</summary>
+    IReadOnlyList<InputAction> BuiltInActions();
 }
 
 /// <summary>The controls of one action in the list.</summary>
 internal sealed record InputRow(TextBox Name, TextBox Deadzone, Button Remove, IReadOnlyList<string> Inputs, IReadOnlyList<Button> RemoveInput);
+
+/// <summary>The controls of one built-in action in the list.</summary>
+internal sealed record BuiltInRow(Button Edit, IReadOnlyList<string> Inputs);
 
 /// <summary>
 /// The Keys and buttons dialog: the names a game asks for, such as jump, and the keys and buttons that answer to
@@ -45,10 +51,13 @@ internal sealed class InputMapTool
     readonly TextBlock _status = new() { FontSize = 12, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, VerticalAlignment = VerticalAlignment.Center };
     readonly Button _undo = new() { Content = "Undo", Classes = { EditorTheme.TextButton } };
     readonly Button _redo = new() { Content = "Redo", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton } };
+    readonly CheckBox _showBuiltIns = new() { Content = "Show built-in actions", VerticalAlignment = VerticalAlignment.Center };
     readonly OrderedDictionary<string, InputRow> _shown = [];
+    readonly OrderedDictionary<string, BuiltInRow> _builtInShown = [];
     readonly Stack<IReadOnlyList<InputAction>> _undone = [];
     readonly Stack<IReadOnlyList<InputAction>> _redone = [];
     IReadOnlyList<InputAction> _list = [];
+    IReadOnlyList<InputAction> _builtIns = [];
     IInputMap? _project;
 
     public InputMapTool()
@@ -57,7 +66,7 @@ internal sealed class InputMapTool
         var picking = new WrapPanel { Children = { _actionBox } };
         picking.Children.AddRange(_form.Controls);
         picking.Children.Add(_addInput);
-        var steps = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, Gaps.Tight), Children = { _undo, _redo } };
+        var steps = new DockPanel { Margin = new Thickness(0, 0, 0, Gaps.Tight), Children = { Docked(new StackPanel { Orientation = Orientation.Horizontal, Children = { _undo, _redo } }, Dock.Right), _showBuiltIns } };
         var list = new ScrollViewer { Height = ListHeight, Content = new StackPanel { Children = { _empty, _rows } } };
         var giving = new TextBlock { Text = "Give a key or button to an action", FontSize = 12, Foreground = EditorBrushes.TextDim, Margin = new Thickness(0, Gaps.Group, 0, Gaps.Tight) };
         var body = new StackPanel { Children = { steps, list, adding, giving, picking } };
@@ -78,6 +87,8 @@ internal sealed class InputMapTool
         var redo = new HoverCard("Redo", "Puts back the change you took back.");
         redo.SaysWhyOff(_redo, "Nothing to redo yet.");
         redo.On(_redo).IsEnabled = false;
+        new HoverCard("Show built-in actions", "Lists the actions the engine gives every game, such as ui_accept. Press Edit on one to change its keys for this project.").On(_showBuiltIns);
+        _showBuiltIns.IsCheckedChanged += (_, _) => ShowRows();
         _undo.Click += (_, _) => Step(_undone, _redone);
         _redo.Click += (_, _) => Step(_redone, _undone);
         _addAction.Click += (_, _) => AddAction();
@@ -110,6 +121,8 @@ internal sealed class InputMapTool
 
     internal Button RedoButton => _redo;
 
+    internal CheckBox ShowBuiltIns => _showBuiltIns;
+
     internal TextBlock Status => _status;
 
     internal TextBlock Empty => _empty;
@@ -117,12 +130,16 @@ internal sealed class InputMapTool
     /// <summary>The lines shown now, by name, in file order.</summary>
     internal IReadOnlyDictionary<string, InputRow> Rows => _shown;
 
+    /// <summary>The built-in actions shown now, by name. The project's own answer for a name shows in <see cref="Rows"/> instead.</summary>
+    internal IReadOnlyDictionary<string, BuiltInRow> BuiltInRows => _builtInShown;
+
     public void Show(IInputMap project) => _project = project;
 
     /// <summary>Opens the dialog on the actions as the project file holds them now.</summary>
     public void Open()
     {
         _list = [];
+        _builtIns = _project?.BuiltInActions() ?? [];
         _undone.Clear();
         _redone.Clear();
         _newName.Text = "";
@@ -149,8 +166,14 @@ internal sealed class InputMapTool
     void ShowRows()
     {
         _shown.Clear();
+        _builtInShown.Clear();
         _rows.Children.Clear();
         _rows.Children.AddRange(_list.Select(Row));
+        if (_showBuiltIns.IsChecked == true)
+        {
+            _rows.Children.AddRange(_builtIns.Where(built => !_list.Any(action => action.Name == built.Name)).Select(BuiltIn));
+        }
+
         _empty.IsVisible = _list.Count == 0;
         _undo.IsEnabled = _undone.Count > 0;
         _redo.IsEnabled = _redone.Count > 0;
@@ -165,7 +188,11 @@ internal sealed class InputMapTool
         var name = action.Name;
         var nameBox = Field(name, NameBoxWidth, "Name", "What a script calls it. Press Enter to change it.", text => Rename(name, text));
         var deadzone = Field(action.Deadzone.ToString(CultureInfo.InvariantCulture), DeadzoneBoxWidth, "Dead zone", "How far a stick must move before it counts, from 0 to 1.", text => Retune(name, text));
-        var remove = RowButton("Remove", "Takes the action and its keys off the list.", () => Write([.. _list.Where(other => other.Name != name)]));
+        var standsIn = IsBuiltIn(name);
+        var remove = RowButton(
+            standsIn ? "Reset" : "Remove",
+            standsIn ? $"Takes {name} off the list, so the built-in keys answer to it again." : "Takes the action and its keys off the list.",
+            () => Write([.. _list.Where(other => other.Name != name)]));
         var removeInput = action.Bindings.Select((binding, at) => RowButton("Remove", $"Takes {binding.Words} off {name}.", () => RemoveInput(name, at))).ToList();
         _shown[name] = new InputRow(nameBox, deadzone, remove, [.. action.Bindings.Select(binding => binding.Words)], removeInput);
 
@@ -179,6 +206,20 @@ internal sealed class InputMapTool
 
         return new StackPanel { Children = { head, inputs } };
     }
+
+    // shortcut: Edit copies the keys this computer's platform gives the action, so a project edited on one system keeps those keys on another. Add an entry per platform by hand when a team needs that.
+    Control BuiltIn(InputAction action)
+    {
+        var edit = RowButton("Edit", $"Copies the keys of {action.Name} into this project so you can change them.", () => Write([.. _list, action]));
+        var words = action.Bindings.Select(binding => binding.Words).ToList();
+        _builtInShown[action.Name] = new BuiltInRow(edit, words);
+
+        var head = new DockPanel { Children = { Docked(edit, Dock.Right), new TextBlock { Text = action.Name, Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center } } };
+        var inputs = new TextBlock { Text = string.Join(", ", words), FontSize = 12, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(Gaps.Group, Gaps.Tight, 0, 0) };
+        return new StackPanel { Children = { head, inputs } };
+    }
+
+    bool IsBuiltIn(string name) => _builtIns.Any(built => built.Name == name);
 
     static DockPanel Line(Button button, TextBlock words) => new() { Width = InputLineWidth, HorizontalAlignment = HorizontalAlignment.Left, Children = { Docked(button, Dock.Right), words } };
 
@@ -329,6 +370,7 @@ internal sealed class InputMapTool
         "" => "An action needs a name.",
         _ when name.Any(letter => letter is '/' or ':' or '=' or '\\' or '"' || char.IsControl(letter)) => BadCharacter,
         _ when _list.Any(action => action.Name == name) => $"{name} is on the list already.",
+        _ when IsBuiltIn(name) => $"{name} is a built-in action. Tick Show built-in actions and press Edit to change its keys.",
         _ => null,
     };
 }

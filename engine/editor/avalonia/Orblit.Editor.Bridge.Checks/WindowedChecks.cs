@@ -79,6 +79,7 @@ internal sealed class WindowedChecks : IChecks
         ("a project setting set and reset in the running game leaves project.orblit as it was, comments included", ProjectSettingLeavesTheFileAlone),
         ("a scene that [globals] names by its path is under the root of a running game, by the name given there", GlobalsEntryIsUnderTheRoot),
         ("actions that [input] holds in the shape the Keys and buttons dialog writes are known to a running game, with their dead zones", InputActionsAreKnownToTheGame),
+        ("the engine gives the built-in actions as project file text, in name order", BuiltInActionsComeAsProjectText),
     ];
 
     void FrameHasTheClearColour()
@@ -1439,6 +1440,16 @@ internal sealed class WindowedChecks : IChecks
         Assert.False(_host.InputMapHasAction(map, "nothing"));
         Assert.Equal(0.5f, _host.InputMapActionGetDeadzone(map, "jump"));
         Assert.Equal(0.25f, _host.InputMapActionGetDeadzone(map, "move left"));
+    }
+
+    // The Keys and buttons dialog reads this text with the parser it has for project.orblit.
+    void BuiltInActionsComeAsProjectText()
+    {
+        var text = new EngineInputMap(_host).BuiltInActionsText();
+
+        Assert.Contains("\nui_accept={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventKey,", "\n" + text);
+        Assert.Contains("\nui_cancel={", "\n" + text);
+        Assert.True(text.IndexOf("ui_accept={", StringComparison.Ordinal) < text.IndexOf("ui_cancel={", StringComparison.Ordinal));
     }
 
     const string SolidScene = """

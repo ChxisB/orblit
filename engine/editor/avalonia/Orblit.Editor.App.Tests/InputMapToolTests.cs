@@ -455,4 +455,98 @@ public sealed class InputMapToolTests
             Assert.False(tool.UndoButton.IsEnabled);
         });
     }
+
+    // The project answers ui_cancel with its own keys, so the built-in ones are not shown for it.
+    static FakeScene WithBuiltIns()
+    {
+        var scene = Scene();
+        scene.BuiltInList.AddRange(
+        [
+            new InputAction("ui_accept", 0.5, [InputBinding.Key(4194309, Modifiers.None)]),
+            new InputAction("ui_cancel", 0.5, [InputBinding.Key(4194305, Modifiers.None)]),
+        ]);
+        scene.InputList.Add(new InputAction("ui_cancel", 0.5, [InputBinding.Key(81, Modifiers.None)]));
+        return scene;
+    }
+
+    [Fact]
+    public void Built_in_actions_stay_hidden_until_asked_for()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(WithBuiltIns());
+
+            Assert.False(tool.ShowBuiltIns.IsChecked);
+            Assert.Empty(tool.BuiltInRows);
+        });
+    }
+
+    [Fact]
+    public void Built_in_actions_the_project_does_not_name_show_with_their_keys()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = WithBuiltIns();
+            var tool = Opened(scene);
+
+            tool.ShowBuiltIns.IsChecked = true;
+
+            Assert.Equal(["ui_accept"], tool.BuiltInRows.Keys);
+            Assert.Equal([scene.BuiltInList[0].Bindings[0].Words], tool.BuiltInRows["ui_accept"].Inputs);
+            Assert.Equal(["jump", "fire", "ui_cancel"], tool.Rows.Keys);
+
+            tool.ShowBuiltIns.IsChecked = false;
+
+            Assert.Empty(tool.BuiltInRows);
+        });
+    }
+
+    [Fact]
+    public void Edit_copies_a_built_in_into_the_project_and_Undo_takes_it_back()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = WithBuiltIns();
+            var tool = Opened(scene);
+            tool.ShowBuiltIns.IsChecked = true;
+
+            Press(tool.BuiltInRows["ui_accept"].Edit);
+
+            Assert.Equal(["jump", "fire", "ui_cancel", "ui_accept"], Names(scene));
+            Assert.Equal(scene.BuiltInList[0].Bindings, scene.InputList[3].Bindings);
+            Assert.Equal(["ui_accept"], tool.Rows.Keys.Skip(3));
+            Assert.Empty(tool.BuiltInRows);
+
+            Press(tool.UndoButton);
+
+            Assert.Equal(["jump", "fire", "ui_cancel"], Names(scene));
+            Assert.Equal(["ui_accept"], tool.BuiltInRows.Keys);
+        });
+    }
+
+    [Fact]
+    public void A_project_action_that_stands_in_for_a_built_in_offers_Reset_not_Remove()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(WithBuiltIns());
+
+            Assert.Equal("Reset", tool.Rows["ui_cancel"].Remove.Content);
+            Assert.Equal("Remove", tool.Rows["jump"].Remove.Content);
+        });
+    }
+
+    [Fact]
+    public void A_new_action_cannot_take_the_name_of_a_built_in_one()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(WithBuiltIns());
+
+            tool.NewName.Text = "ui_accept";
+
+            Assert.False(tool.AddActionButton.IsEnabled);
+            Assert.Equal("ui_accept is a built-in action. Tick Show built-in actions and press Edit to change its keys.", tool.Status.Text);
+        });
+    }
 }

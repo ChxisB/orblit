@@ -32,6 +32,17 @@ public sealed class InputMapFileTests : IDisposable
     }
 
     [Fact]
+    public void Text_with_no_heading_reads_as_the_actions_it_holds()
+    {
+        var actions = InputMapFile.Parse(Jump + Fire);
+
+        Assert.Equal(["jump", "fire it"], actions.Select(action => action.Name));
+        Assert.Equal(["Space"], actions[0].Bindings.Select(binding => binding.Words));
+        Assert.Equal(Jump.TrimEnd('\n'), actions[0].Written);
+        Assert.Empty(InputMapFile.Parse(""));
+    }
+
+    [Fact]
     public void A_project_with_no_input_section_has_no_actions()
     {
         Write(Others);

@@ -157,6 +157,7 @@ public static unsafe class EngineCalls
     static readonly EngineMethod ConfigFileEraseSectionKeyMethod = new("ConfigFile", "erase_section_key", 3186203200);
     static readonly EngineMethod InputMapHasActionMethod = new("InputMap", "has_action", 2619796661);
     static readonly EngineMethod InputMapActionGetDeadzoneMethod = new("InputMap", "action_get_deadzone", 1391627649);
+    static readonly EngineMethod InputMapGetBuiltinActionsTextMethod = new("InputMap", "get_builtin_actions_text", 2841200299);
     static readonly EngineMethod ClassRegistryGetParentClassMethod = new("ClassRegistry", "get_parent_class", 1965194235);
     static readonly EngineMethod ClassRegistryGetInheritersFromClassMethod = new("ClassRegistry", "get_inheriters_from_class", 1761182771);
     static readonly EngineMethod ClassRegistryCanInstantiateMethod = new("ClassRegistry", "can_instantiate", 2619796661);
@@ -1388,6 +1389,14 @@ public static unsafe class EngineCalls
         void** args = stackalloc void*[] { a0 };
         host.Call(InputMapActionGetDeadzoneMethod, target, args, &result);
         return (float)result;
+    }
+
+    public static string InputMapGetBuiltinActionsText(this EngineHost host, nint target)
+    {
+        using var scope = new NativeScope();
+        void* result = scope.Result(VariantType.String);
+        host.Call(InputMapGetBuiltinActionsTextMethod, target, null, result);
+        return NativeText.ReadString(result);
     }
 
     public static bool ClassRegistryCanInstantiate(this EngineHost host, nint target, string className)

@@ -20,6 +20,9 @@ internal static partial class InputMapFile
     public static IReadOnlyList<InputAction> Read(string project) =>
         Find(ProjectFileText.Read(PathOf(project), out _))?.Entries.Select(entry => entry.Action).ToList() ?? [];
 
+    /// <summary>The actions in text that holds entries as the [input] section does but has no heading, such as the engine's built-in ones.</summary>
+    public static IReadOnlyList<InputAction> Parse(string text) => [.. Entries(text, 0, out _).Select(entry => entry.Action)];
+
     public static void Write(string project, IEnumerable<InputAction> actions)
     {
         var text = ProjectFileText.Read(PathOf(project), out var windowsEnds);
@@ -77,8 +80,16 @@ internal static partial class InputMapFile
             return null;
         }
 
+        var body = heading.Index + heading.Length;
+        var entries = Entries(text, body, out var end);
+        return new Section(heading.Index, body, end, entries);
+    }
+
+    // The entries from a place in the text up to the next section heading, and where that stopped.
+    static List<Entry> Entries(string text, int from, out int end)
+    {
         var entries = new List<Entry>();
-        var at = heading.Index + heading.Length;
+        var at = from;
         while (at < text.Length && text[at] != '[')
         {
             var entry = EntryAt(text, at);
@@ -89,7 +100,8 @@ internal static partial class InputMapFile
             }
         }
 
-        return new Section(heading.Index, heading.Index + heading.Length, at, entries);
+        end = at;
+        return entries;
     }
 
     static int LineEnd(string text, int at)

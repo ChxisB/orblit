@@ -376,6 +376,11 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>When set, writing that list throws this.</summary>
     public Exception? InputFault { get; set; }
 
+    /// <summary>What the engine holds before the project adds its own, such as ui_accept.</summary>
+    public List<InputAction> BuiltInList { get; } = [];
+
+    public IReadOnlyList<InputAction> BuiltInActions() => [.. BuiltInList];
+
     public IReadOnlyList<InputAction> InputActions() => [.. InputList];
 
     public void SetInputActions(IReadOnlyList<InputAction> actions)

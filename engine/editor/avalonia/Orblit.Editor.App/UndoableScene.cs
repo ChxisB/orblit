@@ -160,6 +160,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public void SetInputActions(IReadOnlyList<InputAction> actions) => scene.SetInputActions(actions);
 
+    public IReadOnlyList<InputAction> BuiltInActions() => scene.BuiltInActions();
+
     public IReadOnlyList<ExportPreset> Presets() => scene.Presets();
 
     public void AddPreset() => scene.AddPreset();
