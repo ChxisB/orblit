@@ -3,8 +3,14 @@
 
 #include "sky_cycle.h"
 
+#include "sky_scatter.h"
+#include "sky_shader.h"
+
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
+#include "scene/resources/environment.h"
+#include "scene/resources/shader.h"
+#include "scene/resources/sky.h"
 
 void SkyCycle::set_date(int p_year, int p_month, int p_day, double p_hours) {
 	const uint32_t before = calendar.get_revision();
@@ -34,6 +40,61 @@ void SkyCycle::solve() {
 	solution.moon = turn.xform(solution.moon);
 	solution.sky_rotation = turn * solution.sky_rotation;
 	solve_count++;
+	update_sky();
+}
+
+void SkyCycle::build_sky() {
+	Ref<Shader> shader;
+	shader.instantiate();
+	shader->set_code(SkyShader::get_code());
+	sky_material.instantiate();
+	sky_material->set_shader(shader);
+
+	Ref<Sky> built_sky;
+	built_sky.instantiate();
+	built_sky->set_material(sky_material);
+
+	Ref<Environment> environment = get_environment();
+	if (environment.is_null()) {
+		environment.instantiate();
+		own_environment = environment;
+		set_environment(environment);
+	}
+	environment->set_background(Environment::BG_SKY);
+	environment->set_sky(built_sky);
+	environment->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
+
+	uniforms = SkyUniforms(sky_material);
+	update_sky();
+}
+
+void SkyCycle::update_sky() {
+	if (sky_material.is_null()) {
+		return;
+	}
+	SkyScatterOptions options;
+	options.air_thickness = air_thickness;
+	options.haze = haze;
+	const SkyScatterState state = SkyScatter::solve(solution.sun.y, options);
+
+	// The glow of the moon needs the moon up and the sun gone.
+	const real_t moon_glow = solution.moon_illumination * state.night_amount * Math::smoothstep(real_t(0), real_t(0.1), solution.moon.y);
+
+	uniforms.set(SNAME("sun_direction"), solution.sun);
+	uniforms.set(SNAME("moon_direction"), solution.moon);
+	uniforms.set(SNAME("rayleigh"), state.rayleigh);
+	uniforms.set(SNAME("mie"), state.mie);
+	uniforms.set(SNAME("light_low"), state.light_low);
+	uniforms.set(SNAME("light_high"), state.light_high);
+	uniforms.set(SNAME("sun_color"), state.sun_color);
+	uniforms.set(SNAME("horizon_color"), state.horizon_color);
+	uniforms.set(SNAME("moon_color"), state.moon_color);
+	uniforms.set(SNAME("night_sky"), state.night_sky);
+	uniforms.set(SNAME("moon_glow"), moon_glow);
+	uniforms.set(SNAME("sun_disk_cos"), Math::cos(Math::deg_to_rad(sun_disk_size * 0.5)));
+	uniforms.set(SNAME("moon_disk_cos"), Math::cos(Math::deg_to_rad(moon_disk_size * 0.5)));
+	uniforms.set(SNAME("ground_color"), ground_color);
+	uniforms.set(SNAME("moon_texture"), moon_texture);
 }
 
 bool SkyCycle::is_clock_running() const {
@@ -50,9 +111,22 @@ void SkyCycle::_notification(int p_what) {
 			update_clock_processing();
 		} break;
 
+		case NOTIFICATION_START: {
+			if (sky_material.is_null()) {
+				build_sky();
+			}
+		} break;
+
 		case NOTIFICATION_INTERNAL_FRAME: {
 			advance_clock(get_frame_delta());
 		} break;
+	}
+}
+
+void SkyCycle::_validate_property(PropertyInfo &p_property) const {
+	// The sky this entity makes is built again on each ready, so a scene never stores it.
+	if (p_property.name == "environment" && own_environment.is_valid() && get_environment() == own_environment) {
+		p_property.usage &= ~PROPERTY_USAGE_STORAGE;
 	}
 }
 
@@ -141,6 +215,64 @@ double SkyCycle::get_north_offset() const {
 	return north_offset;
 }
 
+void SkyCycle::set_air_thickness(real_t p_thickness) {
+	ERR_FAIL_COND(!Math::is_finite(p_thickness));
+	air_thickness = MAX(p_thickness, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_air_thickness() const {
+	return air_thickness;
+}
+
+void SkyCycle::set_haze(real_t p_haze) {
+	ERR_FAIL_COND(!Math::is_finite(p_haze));
+	haze = MAX(p_haze, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_haze() const {
+	return haze;
+}
+
+void SkyCycle::set_ground_color(const Color &p_color) {
+	ground_color = p_color;
+	update_sky();
+}
+
+Color SkyCycle::get_ground_color() const {
+	return ground_color;
+}
+
+void SkyCycle::set_sun_disk_size(real_t p_degrees) {
+	ERR_FAIL_COND(!Math::is_finite(p_degrees));
+	sun_disk_size = CLAMP(p_degrees, real_t(0), real_t(90));
+	update_sky();
+}
+
+real_t SkyCycle::get_sun_disk_size() const {
+	return sun_disk_size;
+}
+
+void SkyCycle::set_moon_disk_size(real_t p_degrees) {
+	ERR_FAIL_COND(!Math::is_finite(p_degrees));
+	moon_disk_size = CLAMP(p_degrees, real_t(0), real_t(90));
+	update_sky();
+}
+
+real_t SkyCycle::get_moon_disk_size() const {
+	return moon_disk_size;
+}
+
+void SkyCycle::set_moon_texture(const Ref<Texture2D> &p_texture) {
+	moon_texture = p_texture;
+	update_sky();
+}
+
+Ref<Texture2D> SkyCycle::get_moon_texture() const {
+	return moon_texture;
+}
+
 void SkyCycle::advance_clock(double p_seconds) {
 	if (day_length <= 0.0) {
 		return;
@@ -172,6 +304,10 @@ uint32_t SkyCycle::get_solve_count() const {
 	return solve_count;
 }
 
+uint32_t SkyCycle::get_uniform_write_count() const {
+	return uniforms.get_write_count();
+}
+
 void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_year", "year"), &SkyCycle::set_year);
 	ClassRegistry::bind_method(D_METHOD("get_year"), &SkyCycle::get_year);
@@ -192,6 +328,19 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_north_offset", "degrees"), &SkyCycle::set_north_offset);
 	ClassRegistry::bind_method(D_METHOD("get_north_offset"), &SkyCycle::get_north_offset);
 
+	ClassRegistry::bind_method(D_METHOD("set_air_thickness", "thickness"), &SkyCycle::set_air_thickness);
+	ClassRegistry::bind_method(D_METHOD("get_air_thickness"), &SkyCycle::get_air_thickness);
+	ClassRegistry::bind_method(D_METHOD("set_haze", "haze"), &SkyCycle::set_haze);
+	ClassRegistry::bind_method(D_METHOD("get_haze"), &SkyCycle::get_haze);
+	ClassRegistry::bind_method(D_METHOD("set_ground_color", "color"), &SkyCycle::set_ground_color);
+	ClassRegistry::bind_method(D_METHOD("get_ground_color"), &SkyCycle::get_ground_color);
+	ClassRegistry::bind_method(D_METHOD("set_sun_disk_size", "degrees"), &SkyCycle::set_sun_disk_size);
+	ClassRegistry::bind_method(D_METHOD("get_sun_disk_size"), &SkyCycle::get_sun_disk_size);
+	ClassRegistry::bind_method(D_METHOD("set_moon_disk_size", "degrees"), &SkyCycle::set_moon_disk_size);
+	ClassRegistry::bind_method(D_METHOD("get_moon_disk_size"), &SkyCycle::get_moon_disk_size);
+	ClassRegistry::bind_method(D_METHOD("set_moon_texture", "texture"), &SkyCycle::set_moon_texture);
+	ClassRegistry::bind_method(D_METHOD("get_moon_texture"), &SkyCycle::get_moon_texture);
+
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
 	ClassRegistry::bind_method(D_METHOD("get_sun_direction"), &SkyCycle::get_sun_direction);
 	ClassRegistry::bind_method(D_METHOD("get_moon_direction"), &SkyCycle::get_moon_direction);
@@ -211,6 +360,16 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "latitude", PROPERTY_HINT_RANGE, "-90,90,0.001,degrees"), "set_latitude", "get_latitude");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "longitude", PROPERTY_HINT_RANGE, "-180,180,0.001,degrees"), "set_longitude", "get_longitude");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "north_offset", PROPERTY_HINT_RANGE, "-360,360,0.1,degrees"), "set_north_offset", "get_north_offset");
+
+	ADD_GROUP("Atmosphere", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "air_thickness", PROPERTY_HINT_RANGE, "0,5,0.01,or_greater"), "set_air_thickness", "get_air_thickness");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "haze", PROPERTY_HINT_RANGE, "0,10,0.01,or_greater"), "set_haze", "get_haze");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "ground_color"), "set_ground_color", "get_ground_color");
+
+	ADD_GROUP("Discs", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_disk_size", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_sun_disk_size", "get_sun_disk_size");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "moon_disk_size", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_moon_disk_size", "get_moon_disk_size");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "moon_texture", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name()), "set_moon_texture", "get_moon_texture");
 }
 
 SkyCycle::SkyCycle() {

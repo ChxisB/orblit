@@ -1,0 +1,78 @@
+/**************************************************************************/
+/*  sky_scatter.cpp                                                       */
+
+#include "sky_scatter.h"
+
+#include "core/math/math_funcs.h"
+
+namespace {
+
+// The sun sets for the sky well before it sets for the eye. The sky is dark
+// by -15 degrees and fully lit by 12 degrees, in sine of the height.
+constexpr real_t DAY_BEGIN = -0.25;
+constexpr real_t DAY_FULL = 0.2;
+// Stars and the moon take over past civil twilight, at -17 degrees.
+constexpr real_t NIGHT_FULL = -0.3;
+constexpr real_t NIGHT_END = -0.05;
+
+constexpr real_t MOON_DAY_SHARE = 0.25;
+const Vector3 NIGHT_SKY(0.004, 0.006, 0.014);
+const Vector3 MOON_TINT(0.92, 0.9, 0.82);
+
+// Keeps a divide finite when the air has no depth at all.
+constexpr real_t NO_DEPTH = 1e-5;
+
+real_t air_mass(real_t p_height) {
+	return 1.0 / (MAX(p_height, 0.0) + SkyScatter::AIR_MASS_OFFSET);
+}
+
+Vector3 exp_negative(const Vector3 &p_value) {
+	return Vector3(Math::exp(-p_value.x), Math::exp(-p_value.y), Math::exp(-p_value.z));
+}
+
+// The light that reaches a scatter point has crossed the air above it. For air
+// that thins with height the average over a column is (1 - e^-d) / d of the
+// light at the ground, where d is the optical depth of the sun's path.
+real_t mean_light(real_t p_depth) {
+	return p_depth < NO_DEPTH ? 1.0 : (1.0 - Math::exp(-p_depth)) / p_depth;
+}
+
+real_t mie_phase(real_t p_cos_angle) {
+	const real_t g2 = SkyScatter::MIE_G * SkyScatter::MIE_G;
+	return (1.0 - g2) / Math::pow(1.0 + g2 - 2.0 * SkyScatter::MIE_G * p_cos_angle, 1.5);
+}
+
+// A level ray goes through the most air there is, so the in-scatter along it
+// is saturated. The view is side-on to the sun, where the angle term is flat.
+Vector3 level_radiance(const Vector3 &p_light, const Vector3 &p_rayleigh, const Vector3 &p_mie) {
+	const Vector3 extinction = p_rayleigh + p_mie * SkyScatter::MIE_EXTINCTION;
+	const Vector3 scatter = p_rayleigh * 0.75 + p_mie * mie_phase(0.0);
+	const Vector3 reached = Vector3(1, 1, 1) - exp_negative(extinction * air_mass(0.0));
+	return p_light * scatter * reached / (extinction + Vector3(NO_DEPTH, NO_DEPTH, NO_DEPTH));
+}
+
+} // namespace
+
+SkyScatterState SkyScatter::solve(real_t p_sun_height, const SkyScatterOptions &p_options) {
+	SkyScatterState state;
+	state.day_amount = Math::smoothstep(DAY_BEGIN, DAY_FULL, p_sun_height);
+	state.night_amount = 1.0 - Math::smoothstep(NIGHT_FULL, NIGHT_END, p_sun_height);
+
+	state.rayleigh = Vector3(RAYLEIGH_DEPTH_RED, RAYLEIGH_DEPTH_GREEN, RAYLEIGH_DEPTH_BLUE) * MAX(p_options.air_thickness, 0.0);
+	state.mie = Vector3(MIE_DEPTH, MIE_DEPTH, MIE_DEPTH) * MAX(p_options.haze, 0.0);
+
+	// Below the horizon the path stays as long as at the horizon, and the day
+	// amount takes the light away.
+	const Vector3 sun_depth = (state.rayleigh + state.mie * MIE_EXTINCTION) * air_mass(p_sun_height);
+	const Vector3 reaching = exp_negative(sun_depth) * state.day_amount;
+	state.light_low = reaching;
+	state.light_high = Vector3(mean_light(sun_depth.x), mean_light(sun_depth.y), mean_light(sun_depth.z)) * state.day_amount;
+	state.sun_color = reaching * SUN_DISK_GAIN;
+
+	state.night_sky = NIGHT_SKY * state.night_amount;
+	state.horizon_color = level_radiance(reaching, state.rayleigh, state.mie) + state.night_sky;
+
+	// The moon is seen against the day sky too, only fainter.
+	state.moon_color = MOON_TINT * (MOON_GAIN * (MOON_DAY_SHARE + (1.0 - MOON_DAY_SHARE) * state.night_amount));
+	return state;
+}

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8" ?>
 <class name="SkyCycle" inherits="WorldEnvironment" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
 	<brief_description>
-		Entity that keeps a clock and a place, and finds the sun and moon from them.
+		Entity that keeps a clock and a place, and draws the sky that the sun and moon make.
 	</brief_description>
 	<description>
 		A [SkyCycle] holds a date, a time of day and a place on Earth. From them it finds where the sun and the moon are, and how much of the moon is lit.
@@ -45,11 +45,20 @@
 		</method>
 	</methods>
 	<members>
+		<member name="air_thickness" type="float" setter="set_air_thickness" getter="get_air_thickness" default="1.0">
+			How much air the light crosses. [code]1[/code] is clean air at sea level. A larger value makes a bluer sky and a redder low sun. At [code]0[/code] there is no air. A negative value becomes [code]0[/code].
+		</member>
 		<member name="day" type="int" setter="set_day" getter="get_day" default="21">
 			The day of the month, from [code]1[/code] to [code]31[/code]. A day past the end of the month becomes its last day.
 		</member>
 		<member name="day_length" type="float" setter="set_day_length" getter="get_day_length" default="600.0">
 			The number of real seconds that one day takes in a game. [code]0[/code] stops the clock. A negative value becomes [code]0[/code].
+		</member>
+		<member name="ground_color" type="Color" setter="set_ground_color" getter="get_ground_color" default="Color(0.3, 0.28, 0.25, 1)">
+			The colour of the ground below the horizon. The light of the sun and sky shades it.
+		</member>
+		<member name="haze" type="float" setter="set_haze" getter="get_haze" default="1.0">
+			How much haze there is. [code]0[/code] has none, and the sun has no glare. [code]1[/code] is a clear day. A larger value makes a whiter sky with a wide glare around the sun. A negative value becomes [code]0[/code].
 		</member>
 		<member name="latitude" type="float" setter="set_latitude" getter="get_latitude" default="45.0">
 			The latitude in degrees, north positive. It is clamped from [code]-90[/code] to [code]90[/code].
@@ -60,8 +69,17 @@
 		<member name="month" type="int" setter="set_month" getter="get_month" default="6">
 			The month, from [code]1[/code] to [code]12[/code]. If the day does not exist in the new month, it becomes the last day of that month.
 		</member>
+		<member name="moon_disk_size" type="float" setter="set_moon_disk_size" getter="get_moon_disk_size" default="3.0">
+			The angular width of the moon in degrees. It is clamped from [code]0[/code] to [code]90[/code]. At [code]0[/code] the moon is not drawn.
+		</member>
+		<member name="moon_texture" type="Texture2D" setter="set_moon_texture" getter="get_moon_texture">
+			A square picture of the face of the moon. It multiplies the lit sphere. When it is empty the moon is plain.
+		</member>
 		<member name="north_offset" type="float" setter="set_north_offset" getter="get_north_offset" default="0.0">
 			The angle in degrees that turns the whole sky about the up axis. At [code]90[/code] the direction that was north lies along [code]-X[/code].
+		</member>
+		<member name="sun_disk_size" type="float" setter="set_sun_disk_size" getter="get_sun_disk_size" default="2.0">
+			The angular width of the sun in degrees. It is clamped from [code]0[/code] to [code]90[/code]. At [code]0[/code] the sun is not drawn.
 		</member>
 		<member name="time_of_day" type="float" setter="set_time_of_day" getter="get_time_of_day" default="12.0">
 			The local time in hours, from [code]0[/code] up to [code]24[/code]. A value of [code]24[/code] or more becomes the last moment of the day.
