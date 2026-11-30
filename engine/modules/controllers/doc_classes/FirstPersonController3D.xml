@@ -17,5 +17,6 @@
 		<member name="eye_height" type="float" setter="set_eye_height" getter="get_eye_height" default="1.6">
 			The height of the camera above the body origin, in meters. The default is [code]1.6[/code].
 		</member>
+		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" overrides="BodyController3D" default="1.4835298" />
 	</members>
 </class>

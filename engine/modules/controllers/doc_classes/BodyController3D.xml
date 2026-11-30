@@ -35,34 +35,34 @@
 		</method>
 	</methods>
 	<members>
-		<member name="air_acceleration" type="float" setter="set_air_acceleration" getter="get_air_acceleration">
+		<member name="air_acceleration" type="float" setter="set_air_acceleration" getter="get_air_acceleration" default="12.0">
 			How fast the horizontal speed changes in the air, in meters per second squared. The default is [code]12.0[/code].
 		</member>
-		<member name="coyote_time" type="float" setter="set_coyote_time" getter="get_coyote_time">
+		<member name="coyote_time" type="float" setter="set_coyote_time" getter="get_coyote_time" default="0.12">
 			How long after leaving the floor a jump is still allowed, in seconds. The default is [code]0.12[/code].
 		</member>
-		<member name="frozen" type="bool" setter="set_frozen" getter="is_frozen">
+		<member name="frozen" type="bool" setter="set_frozen" getter="is_frozen" default="false">
 			If [code]true[/code], the controller ignores its input. Gravity still applies. The default is [code]false[/code].
 		</member>
-		<member name="gravity" type="float" setter="set_gravity" getter="get_gravity">
+		<member name="gravity" type="float" setter="set_gravity" getter="get_gravity" default="20.0">
 			The downward acceleration in meters per second squared. The default is [code]20.0[/code].
 		</member>
-		<member name="ground_acceleration" type="float" setter="set_ground_acceleration" getter="get_ground_acceleration">
+		<member name="ground_acceleration" type="float" setter="set_ground_acceleration" getter="get_ground_acceleration" default="40.0">
 			How fast the horizontal speed changes on the floor, in meters per second squared. The default is [code]40.0[/code].
 		</member>
-		<member name="jump_buffer_time" type="float" setter="set_jump_buffer_time" getter="get_jump_buffer_time">
+		<member name="jump_buffer_time" type="float" setter="set_jump_buffer_time" getter="get_jump_buffer_time" default="0.12">
 			How long a jump press waits for the floor, in seconds. A press just before landing still jumps. The default is [code]0.12[/code].
 		</member>
-		<member name="jump_speed" type="float" setter="set_jump_speed" getter="get_jump_speed">
+		<member name="jump_speed" type="float" setter="set_jump_speed" getter="get_jump_speed" default="7.0">
 			The upward speed a jump sets, in meters per second. The default is [code]7.0[/code].
 		</member>
-		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit">
+		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" default="1.5607964">
 			The largest pitch up or down, in radians. The editor shows degrees. The default is [code]1.5608[/code].
 		</member>
-		<member name="sprint_scale" type="float" setter="set_sprint_scale" getter="get_sprint_scale">
+		<member name="sprint_scale" type="float" setter="set_sprint_scale" getter="get_sprint_scale" default="1.6">
 			The factor applied to [member walk_speed] while sprint is held. The default is [code]1.6[/code].
 		</member>
-		<member name="walk_speed" type="float" setter="set_walk_speed" getter="get_walk_speed">
+		<member name="walk_speed" type="float" setter="set_walk_speed" getter="get_walk_speed" default="5.0">
 			The top horizontal speed on foot, in meters per second. The default is [code]5.0[/code].
 		</member>
 	</members>

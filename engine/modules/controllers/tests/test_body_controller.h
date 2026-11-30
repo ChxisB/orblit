@@ -99,6 +99,13 @@ TEST_CASE("[Stage][BodyController] State adopted after activation survives and b
 	CHECK(fixture.controller->capture_state().velocity == Vector3());
 }
 
+TEST_CASE("[Stage][BodyController] A handed view is held inside this controller's pitch limit") {
+	Fixture fixture;
+	fixture.controller->set_pitch_limit(0.5f);
+	fixture.controller->adopt_state({ Vector3(), Vector3(), ViewAngles(0.0f, 1.2f) });
+	CHECK(fixture.controller->get_view().get_pitch() == doctest::Approx(0.5f));
+}
+
 TEST_CASE("[Stage][BodyController] Look turns the view at once and the pitch limit clamps it") {
 	Fixture fixture;
 	fixture.controller->set_pitch_limit(0.5f);

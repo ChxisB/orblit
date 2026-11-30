@@ -101,7 +101,8 @@ void BodyController3D::adopt_state(const ControllerState &p_state) {
 		body->set_global_position(p_state.position);
 	}
 	motor_state.velocity = p_state.velocity;
-	view = p_state.view;
+	// This controller may allow less pitch than the one the state came from.
+	view = p_state.view.rotated(Vector2(), pitch_limit);
 	apply_view();
 }
 
@@ -150,4 +151,17 @@ void BodyController3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "jump_speed", PROPERTY_HINT_RANGE, "0,50,0.01,or_greater,suffix:m/s"), "set_jump_speed", "get_jump_speed");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "coyote_time", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:s"), "set_coyote_time", "get_coyote_time");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "jump_buffer_time", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:s"), "set_jump_buffer_time", "get_jump_buffer_time");
+
+	// Without these the doctool reads an abstract class's defaults from one subclass, which has its own pitch limit.
+	const MotorSettings motor;
+	ADD_PROPERTY_DEFAULT("frozen", false);
+	ADD_PROPERTY_DEFAULT("pitch_limit", ViewAngles::PITCH_LIMIT);
+	ADD_PROPERTY_DEFAULT("walk_speed", motor.walk_speed);
+	ADD_PROPERTY_DEFAULT("sprint_scale", motor.sprint_scale);
+	ADD_PROPERTY_DEFAULT("ground_acceleration", motor.ground_acceleration);
+	ADD_PROPERTY_DEFAULT("air_acceleration", motor.air_acceleration);
+	ADD_PROPERTY_DEFAULT("gravity", motor.gravity);
+	ADD_PROPERTY_DEFAULT("jump_speed", motor.jump_speed);
+	ADD_PROPERTY_DEFAULT("coyote_time", motor.coyote_time);
+	ADD_PROPERTY_DEFAULT("jump_buffer_time", motor.jump_buffer_time);
 }
