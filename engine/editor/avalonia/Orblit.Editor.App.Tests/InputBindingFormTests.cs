@@ -9,6 +9,9 @@ public sealed class InputBindingFormTests
     static void Press(InputBindingForm form, Key key, PhysicalKey place, KeyModifiers held = KeyModifiers.None) =>
         form.ListenButton.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = key, PhysicalKey = place, KeyModifiers = held });
 
+    static void Release(InputBindingForm form, Key key, PhysicalKey place) =>
+        form.ListenButton.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyUpEvent, Key = key, PhysicalKey = place, Source = form.ListenButton });
+
     static void Listen(InputBindingForm form) => form.ListenButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
     [Fact]
@@ -43,6 +46,26 @@ public sealed class InputBindingFormTests
             Assert.Equal(0, form.DeviceBox.SelectedIndex);
             form.ValueBox.SelectedItem = "W";
             Assert.Contains("\"device\":-1", form.Binding()!.Text);
+        });
+    }
+
+    [Fact]
+    public void The_space_key_picked_by_pressing_it_is_not_taken_again_when_it_is_let_go()
+    {
+        UiThread.Run(() =>
+        {
+            var form = new InputBindingForm();
+            // A button clicks on a released Space only once it is on screen and holds focus.
+            var window = new Window { Content = form.ListenButton };
+            window.Show();
+            form.ListenButton.Focus();
+
+            Listen(form);
+            Press(form, Key.Space, PhysicalKey.Space);
+            Release(form, Key.Space, PhysicalKey.Space);
+
+            Assert.Equal("Space", form.ValueBox.SelectedItem);
+            Assert.Equal("Press a key", form.ListenButton.Content);
         });
     }
 

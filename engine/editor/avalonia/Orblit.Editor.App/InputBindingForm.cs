@@ -30,6 +30,8 @@ internal sealed class InputBindingForm
     static readonly string[] s_devices = ["All devices", .. Enumerable.Range(0, InputBinding.DeviceCount).Select(number => $"Device {number}")];
 
     bool _listening;
+    // The key whose release the button must not read as a click, since its press was taken to pick the key.
+    Key _heard;
 
     public InputBindingForm()
     {
@@ -49,9 +51,14 @@ internal sealed class InputBindingForm
         new HoverCard("Press a key", "Then press the key on your keyboard to pick it, with Shift, Ctrl, Alt or Meta if you hold one. Pick a mouse or joypad button from the lists.").On(ListenButton);
         new HoverCard("Device", "Listen to every joypad, or to one of them by its number. A second joypad is device 1.").On(DeviceBox);
         ListenButton.Click += (_, _) => Listen(true);
-        ListenButton.LostFocus += (_, _) => Listen(false);
+        ListenButton.LostFocus += (_, _) =>
+        {
+            Listen(false);
+            _heard = Key.None;
+        };
         // The tunnel comes first, so a key the button would act on, such as Space, is taken before it can click.
         ListenButton.AddHandler(InputElement.KeyDownEvent, (_, e) => Heard(e), RoutingStrategies.Tunnel);
+        ListenButton.AddHandler(InputElement.KeyUpEvent, (_, e) => Released(e), RoutingStrategies.Tunnel);
         KindBox.SelectionChanged += (_, _) => ShowKind();
         ValueBox.SelectionChanged += (_, _) => Changed?.Invoke();
         DeviceBox.SelectionChanged += (_, _) => Changed?.Invoke();
@@ -110,6 +117,7 @@ internal sealed class InputBindingForm
         }
 
         e.Handled = true;
+        _heard = e.Key;
         if (EngineKeys.NameOf(e.PhysicalKey) is not { } name)
         {
             return;
@@ -124,6 +132,15 @@ internal sealed class InputBindingForm
         }
 
         Listen(false);
+    }
+
+    void Released(KeyEventArgs e)
+    {
+        if (e.Key == _heard)
+        {
+            e.Handled = true;
+            _heard = Key.None;
+        }
     }
 
     static CheckBox Tick(string word)
