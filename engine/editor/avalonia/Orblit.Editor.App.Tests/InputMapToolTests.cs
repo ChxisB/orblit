@@ -342,4 +342,117 @@ public sealed class InputMapToolTests
             Assert.False(tool.AddActionButton.IsEnabled);
         });
     }
+
+    [Fact]
+    public void Undo_takes_back_a_removal_and_Redo_puts_it_again()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = Scene();
+            var tool = Opened(scene);
+            Assert.False(tool.UndoButton.IsEnabled);
+            Assert.False(tool.RedoButton.IsEnabled);
+
+            Press(tool.Rows["fire"].Remove);
+            Assert.Equal(["jump"], Names(scene));
+            Assert.True(tool.UndoButton.IsEnabled);
+
+            Press(tool.UndoButton);
+            Assert.Equal(["jump", "fire"], Names(scene));
+            Assert.Equal(["Left button (mouse)"], tool.Rows["fire"].Inputs);
+            Assert.False(tool.UndoButton.IsEnabled);
+            Assert.True(tool.RedoButton.IsEnabled);
+
+            Press(tool.RedoButton);
+            Assert.Equal(["jump"], Names(scene));
+            Assert.True(tool.UndoButton.IsEnabled);
+            Assert.False(tool.RedoButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Undo_steps_back_through_several_changes_in_turn()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = Scene();
+            var tool = Opened(scene);
+            tool.NewName.Text = "crouch";
+            Press(tool.AddActionButton);
+            Press(tool.Rows["jump"].RemoveInput[0]);
+
+            Press(tool.UndoButton);
+            Assert.Equal(["Space (physical)", "A (joypad)"], tool.Rows["jump"].Inputs);
+            Assert.Equal(["jump", "fire", "crouch"], Names(scene));
+
+            Press(tool.UndoButton);
+            Assert.Equal(["jump", "fire"], Names(scene));
+            Assert.False(tool.UndoButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void A_new_change_after_an_undo_ends_the_redo()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(Scene());
+            Press(tool.Rows["fire"].Remove);
+            Press(tool.UndoButton);
+            Assert.True(tool.RedoButton.IsEnabled);
+
+            Press(tool.Rows["jump"].Remove);
+
+            Assert.False(tool.RedoButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Opening_the_dialog_again_starts_with_nothing_to_undo()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(Scene());
+            Press(tool.Rows["fire"].Remove);
+
+            tool.Open();
+
+            Assert.False(tool.UndoButton.IsEnabled);
+            Assert.False(tool.RedoButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void An_undo_that_cannot_be_written_says_why_and_keeps_the_step()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = Scene();
+            var tool = Opened(scene);
+            Press(tool.Rows["fire"].Remove);
+            scene.InputFault = new IOException("The disk is full.");
+
+            Press(tool.UndoButton);
+
+            Assert.Equal("The list did not change. The disk is full.", tool.Status.Text);
+            Assert.Equal(["jump"], tool.Rows.Keys);
+            Assert.True(tool.UndoButton.IsEnabled);
+            Assert.False(tool.RedoButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void A_failed_write_leaves_nothing_to_undo()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = Scene();
+            var tool = Opened(scene);
+            scene.InputFault = new IOException("The disk is full.");
+
+            Press(tool.Rows["fire"].Remove);
+
+            Assert.False(tool.UndoButton.IsEnabled);
+        });
+    }
 }

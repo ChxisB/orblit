@@ -43,7 +43,11 @@ internal sealed class InputMapTool
     readonly InputBindingForm _form = new();
     readonly Button _addInput = new() { Content = "Add key or button", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton } };
     readonly TextBlock _status = new() { FontSize = 12, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap, MaxWidth = 460, VerticalAlignment = VerticalAlignment.Center };
+    readonly Button _undo = new() { Content = "Undo", Classes = { EditorTheme.TextButton } };
+    readonly Button _redo = new() { Content = "Redo", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton } };
     readonly OrderedDictionary<string, InputRow> _shown = [];
+    readonly Stack<IReadOnlyList<InputAction>> _undone = [];
+    readonly Stack<IReadOnlyList<InputAction>> _redone = [];
     IReadOnlyList<InputAction> _list = [];
     IInputMap? _project;
 
@@ -53,9 +57,10 @@ internal sealed class InputMapTool
         var picking = new WrapPanel { Children = { _actionBox } };
         picking.Children.AddRange(_form.Controls);
         picking.Children.Add(_addInput);
+        var steps = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 0, 0, Gaps.Tight), Children = { _undo, _redo } };
         var list = new ScrollViewer { Height = ListHeight, Content = new StackPanel { Children = { _empty, _rows } } };
         var giving = new TextBlock { Text = "Give a key or button to an action", FontSize = 12, Foreground = EditorBrushes.TextDim, Margin = new Thickness(0, Gaps.Group, 0, Gaps.Tight) };
-        var body = new StackPanel { Children = { list, adding, giving, picking } };
+        var body = new StackPanel { Children = { steps, list, adding, giving, picking } };
         Dialog = new Dialog("Keys and buttons", "A script asks for an action by name. Any key or button on its list answers.", body) { MainText = "Done", EngineName = "Input Map", CardWidth = 780, Hint = _status };
         Dialog.CancelButton.IsVisible = false;
         Dialog.MainButton.Click += (_, _) => Dialog.Close();
@@ -67,6 +72,14 @@ internal sealed class InputMapTool
         addInput.SaysWhyOff(_addInput, "Pick an action and a key or button first.");
         addInput.On(_addInput).IsEnabled = false;
         new HoverCard("Action", "The action to give a key or button to.").On(_actionBox);
+        var undo = new HoverCard("Undo", "Takes back the last change to the list.");
+        undo.SaysWhyOff(_undo, "Nothing to undo yet.");
+        undo.On(_undo).IsEnabled = false;
+        var redo = new HoverCard("Redo", "Puts back the change you took back.");
+        redo.SaysWhyOff(_redo, "Nothing to redo yet.");
+        redo.On(_redo).IsEnabled = false;
+        _undo.Click += (_, _) => Step(_undone, _redone);
+        _redo.Click += (_, _) => Step(_redone, _undone);
         _addAction.Click += (_, _) => AddAction();
         _addInput.Click += (_, _) => AddInput();
         _actionBox.SelectionChanged += (_, _) => JudgeInput();
@@ -93,6 +106,10 @@ internal sealed class InputMapTool
 
     internal Button AddInputButton => _addInput;
 
+    internal Button UndoButton => _undo;
+
+    internal Button RedoButton => _redo;
+
     internal TextBlock Status => _status;
 
     internal TextBlock Empty => _empty;
@@ -106,6 +123,8 @@ internal sealed class InputMapTool
     public void Open()
     {
         _list = [];
+        _undone.Clear();
+        _redone.Clear();
         _newName.Text = "";
         _status.Text = _project is null ? Loading : "";
         try
@@ -133,6 +152,8 @@ internal sealed class InputMapTool
         _rows.Children.Clear();
         _rows.Children.AddRange(_list.Select(Row));
         _empty.IsVisible = _list.Count == 0;
+        _undo.IsEnabled = _undone.Count > 0;
+        _redo.IsEnabled = _redone.Count > 0;
         var picked = _actionBox.SelectedItem as string;
         _actionBox.ItemsSource = _list.Select(action => action.Name).ToList();
         _actionBox.SelectedItem = _list.Any(action => action.Name == picked) ? picked : null;
@@ -248,22 +269,48 @@ internal sealed class InputMapTool
 
     IReadOnlyList<InputAction> Swap(InputAction old, InputAction next) => [.. _list.Select(action => action.Name == old.Name ? next : action)];
 
-    // A write that fails keeps the list shown, which is the one the file still holds.
     void Write(IReadOnlyList<InputAction> next, Action? then = null)
+    {
+        var before = _list;
+        if (Store(next))
+        {
+            _undone.Push(before);
+            _redone.Clear();
+            then?.Invoke();
+            JudgeName();
+        }
+
+        ShowRows();
+    }
+
+    // shortcut: an action put back by Undo goes after the last one in the file, not in its old place, and keeps that place from the next Open. Re-read the file after a write when the order matters.
+    void Step(Stack<IReadOnlyList<InputAction>> from, Stack<IReadOnlyList<InputAction>> to)
+    {
+        var before = _list;
+        if (from.Count > 0 && Store(from.Peek()))
+        {
+            from.Pop();
+            to.Push(before);
+            JudgeName();
+        }
+
+        ShowRows();
+    }
+
+    // A write that fails keeps the list shown, which is the one the file still holds.
+    bool Store(IReadOnlyList<InputAction> next)
     {
         try
         {
             _project!.SetInputActions(next);
             _list = next;
-            then?.Invoke();
-            JudgeName();
+            return true;
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             _status.Text = $"The list did not change. {error.Message}";
+            return false;
         }
-
-        ShowRows();
     }
 
     void JudgeName()
