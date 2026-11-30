@@ -6,7 +6,7 @@
 	<description>
 		A controller reads one input per physics step, runs a movement model and calls [method CharacterBody3D.move_and_slide] on its nearest [CharacterBody3D] ancestor. The model covers walking, sprinting, jumping, coyote time and a jump buffer. Subclasses choose the move direction and decide how the view is shown.
 		Feed the controller with [method set_input] and [method look]. A sampler node does this for keys, mouse, gamepad or touch sticks.
-		A frozen controller still steps, with an empty input, so gravity still applies. An inactive controller does not step at all.
+		A frozen controller still steps, with an empty input, so gravity still applies. An inactive controller does not step and ignores [method set_input] and [method look]. This lets one sampler per controller feed a [ControllerSwitch3D].
 	</description>
 	<tutorials>
 	</tutorials>

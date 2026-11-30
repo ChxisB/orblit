@@ -67,6 +67,10 @@ void BodyController3D::tick(double p_delta) {
 }
 
 void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_sprint) {
+	// A sampler may feed every controller under a switch. Only the active one listens.
+	if (!active) {
+		return;
+	}
 	move = p_move;
 	const uint8_t held = uint8_t((p_jump ? ControlInput::BUTTON_JUMP : 0) | (p_sprint ? ControlInput::BUTTON_SPRINT : 0));
 	latched_presses |= uint8_t(held & ~pushed_buttons);
@@ -75,7 +79,8 @@ void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_spri
 
 void BodyController3D::look(const Vector2 &p_delta) {
 	// A resting stick calls this every frame, so a zero turn must cost nothing.
-	if (p_delta == Vector2()) {
+	// An inactive controller must not turn the shared body or boom.
+	if (!active || p_delta == Vector2()) {
 		return;
 	}
 	view = view.rotated(p_delta, pitch_limit);
