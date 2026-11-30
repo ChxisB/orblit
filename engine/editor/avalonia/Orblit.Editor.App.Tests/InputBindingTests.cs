@@ -1,3 +1,5 @@
+using Avalonia.Input;
+
 namespace Orblit.Editor.App.Tests;
 
 public sealed class InputBindingTests
@@ -63,6 +65,47 @@ public sealed class InputBindingTests
         Assert.Equal(
             "Object(InputEventKey,\"device\":-1,\"shift_pressed\":true,\"physical_keycode\":87,\"script\":null)",
             InputBinding.Key(87, Modifiers.Shift).Text);
+    }
+
+    [Fact]
+    public void A_device_is_written_into_the_text_and_said_in_the_words()
+    {
+        var second = InputBinding.JoypadButton(0, 1);
+
+        Assert.Contains("\"device\":1", second.Text);
+        Assert.Equal("A (joypad), device 1", second.Words);
+        Assert.Equal("W (physical), device 3", InputBinding.Key(87, Modifiers.None, 3).Words);
+    }
+
+    [Theory]
+    [InlineData(InputBinding.AllDevices)]
+    [InlineData(16)]
+    public void All_devices_and_the_engines_own_number_for_the_keyboard_say_nothing_of_a_device(int device)
+    {
+        Assert.Equal("A (joypad)", InputBinding.JoypadButton(0, device).Words);
+    }
+
+    [Theory]
+    [InlineData(PhysicalKey.W, "W")]
+    [InlineData(PhysicalKey.Digit4, "4")]
+    [InlineData(PhysicalKey.Space, "Space")]
+    [InlineData(PhysicalKey.F5, "F5")]
+    [InlineData(PhysicalKey.ArrowLeft, "Left")]
+    [InlineData(PhysicalKey.ShiftRight, "Shift")]
+    [InlineData(PhysicalKey.NumPad7, "Keypad 7")]
+    [InlineData(PhysicalKey.NumPadEnter, "Keypad enter")]
+    [InlineData(PhysicalKey.Backquote, "Backtick")]
+    public void A_place_on_the_keyboard_has_the_name_the_list_gives_it(PhysicalKey place, string name)
+    {
+        Assert.Equal(name, EngineKeys.NameOf(place));
+        Assert.Contains(EngineKeys.All, key => key.Name == name);
+    }
+
+    [Fact]
+    public void A_place_the_list_lacks_has_no_name()
+    {
+        Assert.Null(EngineKeys.NameOf(PhysicalKey.None));
+        Assert.Null(EngineKeys.NameOf(PhysicalKey.NumLock));
     }
 
     [Fact]

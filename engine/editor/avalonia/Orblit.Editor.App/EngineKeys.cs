@@ -1,3 +1,5 @@
+using Avalonia.Input;
+
 namespace Orblit.Editor.App;
 
 /// <summary>A key the engine knows, by the name a person reads and the code a project file holds.</summary>
@@ -54,6 +56,50 @@ internal static class EngineKeys
         new("Keypad divide", Special | 0x82),
         new("Keypad period", Special | 0x84),
     ];
+
+    // The keys whose name in the list differs from the name Avalonia gives the place on the keyboard.
+    static readonly Dictionary<PhysicalKey, string> s_spelled = new()
+    {
+        [PhysicalKey.PageUp] = "Page up",
+        [PhysicalKey.PageDown] = "Page down",
+        [PhysicalKey.ArrowLeft] = "Left",
+        [PhysicalKey.ArrowUp] = "Up",
+        [PhysicalKey.ArrowRight] = "Right",
+        [PhysicalKey.ArrowDown] = "Down",
+        [PhysicalKey.ShiftLeft] = "Shift",
+        [PhysicalKey.ShiftRight] = "Shift",
+        [PhysicalKey.ControlLeft] = "Ctrl",
+        [PhysicalKey.ControlRight] = "Ctrl",
+        [PhysicalKey.AltLeft] = "Alt",
+        [PhysicalKey.AltRight] = "Alt",
+        [PhysicalKey.MetaLeft] = "Meta",
+        [PhysicalKey.MetaRight] = "Meta",
+        [PhysicalKey.CapsLock] = "Caps lock",
+        [PhysicalKey.ContextMenu] = "Menu",
+        [PhysicalKey.Quote] = "Apostrophe",
+        [PhysicalKey.Equal] = "Equals",
+        [PhysicalKey.BracketLeft] = "Left bracket",
+        [PhysicalKey.BracketRight] = "Right bracket",
+        [PhysicalKey.Backquote] = "Backtick",
+        [PhysicalKey.NumPadEnter] = "Keypad enter",
+        [PhysicalKey.NumPadAdd] = "Keypad plus",
+        [PhysicalKey.NumPadSubtract] = "Keypad minus",
+        [PhysicalKey.NumPadMultiply] = "Keypad times",
+        [PhysicalKey.NumPadDivide] = "Keypad divide",
+        [PhysicalKey.NumPadDecimal] = "Keypad period",
+    };
+
+    /// <summary>
+    /// The name in the list of the key at this place on the keyboard, or null for a key the list lacks. A place and
+    /// not a letter, because the engine's physical key code is a place too.
+    /// </summary>
+    public static string? NameOf(PhysicalKey place) => s_spelled.TryGetValue(place, out var spelled) ? spelled : place.ToString() switch
+    {
+        ['D', 'i', 'g', 'i', 't', var digit] => digit.ToString(),
+        ['N', 'u', 'm', 'P', 'a', 'd', var digit] when char.IsDigit(digit) => $"Keypad {digit}",
+        var name when All.Any(key => key.Name == name) => name,
+        _ => null,
+    };
 
     /// <summary>The name of a key code, or the code itself for one the list lacks.</summary>
     public static string NameOf(long code) => All.FirstOrDefault(key => key.Code == code)?.Name ?? $"Key {code}";

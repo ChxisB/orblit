@@ -1,5 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
 
@@ -12,13 +14,29 @@ internal sealed class InputBindingForm
     const string MouseKind = "Mouse button";
     const string JoypadKind = "Joypad button";
     const string AxisKind = "Joypad axis";
+    const string ListenWord = "Press a key";
+    const string ListeningWord = "Press a key now";
 
     static readonly string[] s_kinds = [KeyKind, MouseKind, JoypadKind, AxisKind];
+
+    static readonly (KeyModifiers Held, Modifiers Tick)[] s_held =
+    [
+        (KeyModifiers.Shift, Modifiers.Shift),
+        (KeyModifiers.Control, Modifiers.Ctrl),
+        (KeyModifiers.Alt, Modifiers.Alt),
+        (KeyModifiers.Meta, Modifiers.Meta),
+    ];
+
+    static readonly string[] s_devices = ["All devices", .. Enumerable.Range(0, InputBinding.DeviceCount).Select(number => $"Device {number}")];
+
+    bool _listening;
 
     public InputBindingForm()
     {
         KindBox = new ComboBox { ItemsSource = s_kinds, SelectedIndex = 0, MinWidth = 130 };
         ValueBox = new ComboBox { PlaceholderText = "Pick one", MinWidth = 150, MaxDropDownHeight = 280 };
+        ListenButton = new Button { Content = ListenWord, Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton } };
+        DeviceBox = new ComboBox { ItemsSource = s_devices, SelectedIndex = 0, MinWidth = 120 };
         Ticks = new Dictionary<Modifiers, CheckBox>
         {
             [Modifiers.Shift] = Tick("Shift"),
@@ -28,8 +46,15 @@ internal sealed class InputBindingForm
         };
         new HoverCard("Kind", "What to listen for.").On(KindBox);
         new HoverCard("Input", "The key or button to listen for.").On(ValueBox);
+        new HoverCard("Press a key", "Then press the key on your keyboard to pick it, with Shift, Ctrl, Alt or Meta if you hold one. Pick a mouse or joypad button from the lists.").On(ListenButton);
+        new HoverCard("Device", "Listen to every device, or to one of them by its number. A second joypad is device 1.").On(DeviceBox);
+        ListenButton.Click += (_, _) => Listen(true);
+        ListenButton.LostFocus += (_, _) => Listen(false);
+        // The tunnel comes first, so a key the button would act on, such as Space, is taken before it can click.
+        ListenButton.AddHandler(InputElement.KeyDownEvent, (_, e) => Heard(e), RoutingStrategies.Tunnel);
         KindBox.SelectionChanged += (_, _) => ShowKind();
         ValueBox.SelectionChanged += (_, _) => Changed?.Invoke();
+        DeviceBox.SelectionChanged += (_, _) => Changed?.Invoke();
         ShowKind();
     }
 
@@ -37,10 +62,14 @@ internal sealed class InputBindingForm
 
     public ComboBox ValueBox { get; }
 
+    public Button ListenButton { get; }
+
+    public ComboBox DeviceBox { get; }
+
     public IReadOnlyDictionary<Modifiers, CheckBox> Ticks { get; }
 
     /// <summary>The controls in a row, in reading order.</summary>
-    public IEnumerable<Control> Controls => [KindBox, ValueBox, .. Ticks.Values];
+    public IEnumerable<Control> Controls => [KindBox, ValueBox, ListenButton, DeviceBox, .. Ticks.Values];
 
     /// <summary>Raised when the pick changes, so the button that adds it can follow.</summary>
     public event Action? Changed;
@@ -50,19 +79,51 @@ internal sealed class InputBindingForm
     {
         var name = ValueBox.SelectedItem as string;
         var held = Ticks.Where(tick => tick.Value.IsChecked == true).Aggregate(Modifiers.None, (all, tick) => all | tick.Key);
+        var device = DeviceBox.SelectedIndex - 1;
         return name is null ? null : KindBox.SelectedItem switch
         {
-            KeyKind => InputBinding.Key(EngineKeys.All.First(key => key.Name == name).Code, held),
-            MouseKind => InputBinding.Mouse(EngineButtons.Mouse.First(button => button.Name == name).Index, held),
-            JoypadKind => InputBinding.JoypadButton(EngineButtons.Joypad.First(button => button.Name == name).Index),
-            _ => AxisBinding(name),
+            KeyKind => InputBinding.Key(EngineKeys.All.First(key => key.Name == name).Code, held, device),
+            MouseKind => InputBinding.Mouse(EngineButtons.Mouse.First(button => button.Name == name).Index, held, device),
+            JoypadKind => InputBinding.JoypadButton(EngineButtons.Joypad.First(button => button.Name == name).Index, device),
+            _ => AxisBinding(name, device),
         };
     }
 
-    static InputBinding AxisBinding(string name)
+    static InputBinding AxisBinding(string name, int device)
     {
         var push = EngineButtons.Axes.First(axis => axis.Name == name);
-        return InputBinding.JoypadAxis(push.Axis, push.Sign);
+        return InputBinding.JoypadAxis(push.Axis, push.Sign, device);
+    }
+
+    void Listen(bool on)
+    {
+        _listening = on;
+        ListenButton.Content = on ? ListeningWord : ListenWord;
+    }
+
+    // A key the list lacks is not picked, and the button goes on listening.
+    void Heard(KeyEventArgs e)
+    {
+        if (!_listening)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        if (EngineKeys.NameOf(e.PhysicalKey) is not { } name)
+        {
+            return;
+        }
+
+        KindBox.SelectedItem = KeyKind;
+        ValueBox.SelectedItem = name;
+        var alone = name is "Shift" or "Ctrl" or "Alt" or "Meta";
+        foreach (var (held, tick) in s_held)
+        {
+            Ticks[tick].IsChecked = !alone && e.KeyModifiers.HasFlag(held);
+        }
+
+        Listen(false);
     }
 
     static CheckBox Tick(string word)

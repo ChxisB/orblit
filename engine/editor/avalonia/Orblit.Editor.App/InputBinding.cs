@@ -19,22 +19,25 @@ internal enum Modifiers
 /// </summary>
 internal sealed partial record InputBinding(string Text)
 {
+    /// <summary>The device number that matches every device.</summary>
+    public const int AllDevices = -1;
+
     const string Prefix = "Object(";
 
     // The order a person reads them in.
     static readonly Modifiers[] s_inOrder = [Modifiers.Ctrl, Modifiers.Alt, Modifiers.Shift, Modifiers.Meta];
 
-    public static InputBinding Key(long physicalKeycode, Modifiers modifiers) =>
-        Make("InputEventKey", [.. Pressed(modifiers), ("physical_keycode", Whole(physicalKeycode))]);
+    public static InputBinding Key(long physicalKeycode, Modifiers modifiers, int device = AllDevices) =>
+        Make("InputEventKey", device, [.. Pressed(modifiers), ("physical_keycode", Whole(physicalKeycode))]);
 
-    public static InputBinding Mouse(long button, Modifiers modifiers) =>
-        Make("InputEventMouseButton", [.. Pressed(modifiers), ("button_index", Whole(button))]);
+    public static InputBinding Mouse(long button, Modifiers modifiers, int device = AllDevices) =>
+        Make("InputEventMouseButton", device, [.. Pressed(modifiers), ("button_index", Whole(button))]);
 
-    public static InputBinding JoypadButton(long button) =>
-        Make("InputEventJoypadButton", [("button_index", Whole(button))]);
+    public static InputBinding JoypadButton(long button, int device = AllDevices) =>
+        Make("InputEventJoypadButton", device, [("button_index", Whole(button))]);
 
-    public static InputBinding JoypadAxis(int axis, int sign) =>
-        Make("InputEventJoypadMotion", [("axis", Whole(axis)), ("axis_value", sign.ToString("0.0", CultureInfo.InvariantCulture))]);
+    public static InputBinding JoypadAxis(int axis, int sign, int device = AllDevices) =>
+        Make("InputEventJoypadMotion", device, [("axis", Whole(axis)), ("axis_value", sign.ToString("0.0", CultureInfo.InvariantCulture))]);
 
     /// <summary>What a person reads, such as Shift+W (physical) or A (joypad).</summary>
     public string Words
@@ -42,7 +45,7 @@ internal sealed partial record InputBinding(string Text)
         get
         {
             var properties = Properties();
-            return Type switch
+            var words = Type switch
             {
                 "InputEventKey" => KeyWords(properties),
                 "InputEventMouseButton" => $"{ModifierWords(properties)}{EngineButtons.MouseName(Number(properties, "button_index"))} (mouse)",
@@ -50,15 +53,19 @@ internal sealed partial record InputBinding(string Text)
                 "InputEventJoypadMotion" => $"{EngineButtons.AxisName(Number(properties, "axis"), Math.Sign(Fraction(properties, "axis_value")))} (joypad)",
                 _ => Type,
             };
+            return properties.ContainsKey("device") && Number(properties, "device") is >= 0 and < DeviceCount ? $"{words}, device {Number(properties, "device")}" : words;
         }
     }
+
+    /// <summary>The devices a person can pick by number. A file can name a higher one, which is kept and not shown.</summary>
+    public const int DeviceCount = 8;
 
     string Type => Text[Prefix.Length..Text.IndexOfAny([',', ')'], Prefix.Length)].Trim();
 
     static string Whole(long number) => number.ToString(CultureInfo.InvariantCulture);
 
-    static InputBinding Make(string type, IEnumerable<(string Name, string Value)> properties) =>
-        new($"{Prefix}{type},\"device\":-1,{string.Join(',', properties.Select(property => $"\"{property.Name}\":{property.Value}"))},\"script\":null)");
+    static InputBinding Make(string type, int device, IEnumerable<(string Name, string Value)> properties) =>
+        new($"{Prefix}{type},\"device\":{Whole(device)},{string.Join(',', properties.Select(property => $"\"{property.Name}\":{property.Value}"))},\"script\":null)");
 
     static string PressedName(Modifiers modifier) => $"{modifier.ToString().ToLowerInvariant()}_pressed";
 
