@@ -28,6 +28,21 @@ public sealed class PropertyRowChoicesTests
             row.Show("b");
 
             Assert.Equal("b", box.SelectedItem);
+            Assert.Equal(["a", "b"], box.Items.Cast<string>());
+        });
+    }
+
+    [Fact]
+    public void Each_stray_value_a_selection_passes_through_replaces_the_one_before()
+    {
+        UiThread.Run(() =>
+        {
+            var (row, box) = Choices(Int, 7L, "Inherit,On,Off");
+
+            row.Show(9L);
+
+            Assert.Equal("9", box.SelectedItem);
+            Assert.Equal(["Inherit", "On", "Off", "9"], box.Items.Cast<string>());
         });
     }
 

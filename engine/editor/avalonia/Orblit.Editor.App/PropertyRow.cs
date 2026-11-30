@@ -120,6 +120,7 @@ internal sealed class PropertyRow : Border
         var choices = _property.HintString.Split(',').Select((choice, at) => choice.Split(':') is [var name, var number] && long.TryParse(number, out var value)
             ? (Name: name.Trim(), Value: (object)value)
             : (Name: choice.Trim(), Value: _property.Type == Text ? choice.Trim() : (object)(long)at)).ToList();
+        var listed = choices.Count;
         var box = new ComboBox { ItemsSource = choices.Select(choice => choice.Name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Height = FieldHeight, MinHeight = 0 };
         box.SelectionChanged += (_, _) =>
         {
@@ -128,21 +129,29 @@ internal sealed class PropertyRow : Border
                 Enter(choices[box.SelectedIndex].Value);
             }
         };
-        _show = value =>
-        {
-            var at = choices.FindIndex(choice => choice.Value.Equals(value));
-            if (at < 0 && value is not null && value != Mixed && value.ToString() is { Length: > 0 } held)
-            {
-                // A scene or a script can hold a value the list does not name, and the row must not blank it.
-                choices.Add((held, value));
-                box.ItemsSource = choices.Select(choice => choice.Name).ToList();
-                at = choices.Count - 1;
-            }
-
-            box.SelectedIndex = at;
-            box.PlaceholderText = value == Mixed ? "Mixed" : null;
-        };
+        _show = value => ShowChoice(box, choices, listed, value);
         return box;
+    }
+
+    // A scene or a script can hold a value the list does not name, and the row must not blank it. The value is one more
+    // choice until another value shows, so the list does not grow with every stale value a selection passes through.
+    static void ShowChoice(ComboBox box, List<(string Name, object Value)> choices, int listed, object? value)
+    {
+        var stray = value is not null && value != Mixed && !choices.Take(listed).Any(choice => choice.Value.Equals(value)) ? value : null;
+        var changed = choices.Count > listed || stray is not null;
+        choices.RemoveRange(listed, choices.Count - listed);
+        if (stray?.ToString() is { Length: > 0 } name)
+        {
+            choices.Add((name, stray));
+        }
+
+        if (changed)
+        {
+            box.ItemsSource = choices.Select(choice => choice.Name).ToList();
+        }
+
+        box.SelectedIndex = choices.FindIndex(choice => choice.Value.Equals(value));
+        box.PlaceholderText = value == Mixed ? "Mixed" : null;
     }
 
     // A range's hint ends with its unit. An angle stored in radians shows in degrees.
