@@ -43,6 +43,11 @@ private:
 	bool hide_on_device_input = false;
 	int haptic_press_ms = 0;
 	float haptic_press_amplitude = -1.0f;
+	StringName action_touch;
+	StringName action_threshold;
+	StringName action_release;
+	StringName action_tap;
+	float threshold_ratio = 0.9f;
 
 	struct ThemeCache {
 		Ref<StyleBox> normal_joystick;
@@ -67,6 +72,9 @@ private:
 	void _reset();
 	bool _in_active_region(const Point2 &p_pos) const;
 	void _press(const Point2 &p_pos, int p_index);
+	bool _past_threshold() const;
+	void _set_action(const StringName &p_action, bool p_held);
+	void _pulse_action(const StringName &p_action);
 
 protected:
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
@@ -123,6 +131,17 @@ public:
 	int get_haptic_press_ms() const;
 	void set_haptic_press_amplitude(float p_amplitude);
 	float get_haptic_press_amplitude() const;
+
+	void set_action_touch(const StringName &p_action);
+	StringName get_action_touch() const;
+	void set_action_threshold(const StringName &p_action);
+	StringName get_action_threshold() const;
+	void set_action_release(const StringName &p_action);
+	StringName get_action_release() const;
+	void set_action_tap(const StringName &p_action);
+	StringName get_action_tap() const;
+	void set_threshold_ratio(float p_ratio);
+	float get_threshold_ratio() const;
 };
 
 VARIANT_ENUM_CAST(VirtualJoystick::JoystickMode);

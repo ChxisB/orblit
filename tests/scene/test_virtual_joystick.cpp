@@ -6,10 +6,12 @@
 TEST_FORCE_LINK(test_virtual_joystick)
 
 #include "core/input/input.h"
+#include "core/input/input_map.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/virtual_joystick.h"
 #include "tests/display_system_mock.h"
+#include "tests/signal_watcher.h"
 
 namespace TestVirtualJoystick {
 
@@ -39,6 +41,41 @@ static void drag_from_centre(const Vector2 &p_offset) {
 	touch(Point2(100, 100), true);
 	drag(Point2(100, 100) + p_offset);
 }
+
+// The input state outlives an erased action, so every fixture adds fresh names.
+// Reused names would carry a press from one case into the next.
+static StringName add_action(const String &p_name) {
+	InputMap::get_singleton()->add_action(p_name);
+	return p_name;
+}
+
+struct ActionStick {
+	VirtualJoystick *stick = make_joystick();
+	StringName touch_action;
+	StringName threshold_action;
+	StringName release_action;
+	StringName tap_action;
+
+	ActionStick() {
+		static int serial = 0;
+		const String prefix = "joystick_test_" + itos(serial++) + "_";
+		touch_action = add_action(prefix + "touch");
+		threshold_action = add_action(prefix + "threshold");
+		release_action = add_action(prefix + "release");
+		tap_action = add_action(prefix + "tap");
+		stick->set_action_touch(touch_action);
+		stick->set_action_threshold(threshold_action);
+		stick->set_action_release(release_action);
+		stick->set_action_tap(tap_action);
+	}
+
+	~ActionStick() {
+		memdelete(stick);
+		for (const StringName &action : { touch_action, threshold_action, release_action, tap_action }) {
+			InputMap::get_singleton()->erase_action(action);
+		}
+	}
+};
 
 TEST_CASE("[Stage][VirtualJoystick] The value is the drag over the radius") {
 	VirtualJoystick *stick = make_joystick();
@@ -147,6 +184,113 @@ TEST_CASE("[Stage][VirtualJoystick] A press with haptics set still presses the s
 	touch(Point2(100, 100), true);
 	CHECK(stick->is_active());
 	touch(Point2(100, 100), false);
+
+	memdelete(stick);
+}
+
+TEST_CASE("[Stage][VirtualJoystick] A touch holds the touch action until the release") {
+	ActionStick fixture;
+	Input *input = Input::get_singleton();
+
+	touch(Point2(100, 100), true);
+	CHECK(input->is_action_pressed(fixture.touch_action));
+	touch(Point2(100, 100), false);
+	CHECK_FALSE(input->is_action_pressed(fixture.touch_action));
+}
+
+TEST_CASE("[Stage][VirtualJoystick] The threshold action follows a drag past the threshold ratio") {
+	ActionStick fixture;
+	Input *input = Input::get_singleton();
+	CHECK(fixture.stick->get_threshold_ratio() == doctest::Approx(0.9));
+
+	drag_from_centre(Vector2(25, 0));
+	CHECK_FALSE(input->is_action_pressed(fixture.threshold_action));
+	drag(Point2(146, 100));
+	CHECK(input->is_action_pressed(fixture.threshold_action));
+	drag(Point2(125, 100));
+	CHECK_FALSE(input->is_action_pressed(fixture.threshold_action));
+	touch(Point2(125, 100), false);
+
+	fixture.stick->set_threshold_ratio(0.4);
+	drag_from_centre(Vector2(25, 0));
+	CHECK(input->is_action_pressed(fixture.threshold_action));
+	touch(Point2(125, 100), false);
+	CHECK_FALSE(input->is_action_pressed(fixture.threshold_action));
+}
+
+TEST_CASE("[Stage][VirtualJoystick] A tap pulses the tap action and the release action") {
+	ActionStick fixture;
+	Input *input = Input::get_singleton();
+	SIGNAL_WATCH(fixture.stick, "tapped");
+
+	touch(Point2(100, 100), true);
+	touch(Point2(100, 100), false);
+
+	CHECK(input->is_action_just_pressed(fixture.tap_action));
+	CHECK(input->is_action_just_released(fixture.tap_action));
+	CHECK_FALSE(input->is_action_pressed(fixture.tap_action));
+	CHECK(input->is_action_just_pressed(fixture.release_action));
+	CHECK(input->is_action_just_released(fixture.release_action));
+	SIGNAL_CHECK("tapped", { {} });
+	SIGNAL_UNWATCH(fixture.stick, "tapped");
+}
+
+TEST_CASE("[Stage][VirtualJoystick] A drag release pulses the release action and not the tap action") {
+	ActionStick fixture;
+	Input *input = Input::get_singleton();
+
+	drag_from_centre(Vector2(25, 0));
+	touch(Point2(125, 100), false);
+
+	CHECK(input->is_action_just_pressed(fixture.release_action));
+	CHECK_FALSE(input->is_action_just_pressed(fixture.tap_action));
+}
+
+TEST_CASE("[Stage][VirtualJoystick] Hiding the stick releases every held action") {
+	ActionStick fixture;
+	Input *input = Input::get_singleton();
+
+	drag_from_centre(Vector2(46, 0));
+	CHECK(input->is_action_pressed(fixture.touch_action));
+	CHECK(input->is_action_pressed(fixture.threshold_action));
+	CHECK(input->is_action_pressed("ui_right"));
+
+	fixture.stick->hide();
+	CHECK_FALSE(fixture.stick->is_active());
+	CHECK_FALSE(input->is_action_pressed(fixture.touch_action));
+	CHECK_FALSE(input->is_action_pressed(fixture.threshold_action));
+	CHECK_FALSE(input->is_action_pressed("ui_right"));
+}
+
+TEST_CASE("[Stage][VirtualJoystick] Leaving the tree releases every held action") {
+	ActionStick fixture;
+	Input *input = Input::get_singleton();
+
+	drag_from_centre(Vector2(46, 0));
+	Stage::get_singleton()->get_root()->remove_child(fixture.stick);
+
+	CHECK_FALSE(fixture.stick->is_active());
+	CHECK_FALSE(input->is_action_pressed(fixture.touch_action));
+	CHECK_FALSE(input->is_action_pressed(fixture.threshold_action));
+	CHECK_FALSE(input->is_action_pressed("ui_right"));
+}
+
+TEST_CASE("[Stage][VirtualJoystick] An empty or missing action name changes nothing") {
+	VirtualJoystick *stick = make_joystick();
+	CHECK(stick->get_action_touch() == StringName());
+	CHECK(stick->get_action_tap() == StringName());
+
+	touch(Point2(100, 100), true);
+	CHECK(stick->is_active());
+	touch(Point2(100, 100), false);
+
+	ERR_PRINT_OFF;
+	stick->set_action_touch("joystick_test_missing");
+	touch(Point2(100, 100), true);
+	CHECK(stick->is_active());
+	touch(Point2(100, 100), false);
+	ERR_PRINT_ON;
+	CHECK_FALSE(InputMap::get_singleton()->has_action("joystick_test_missing"));
 
 	memdelete(stick);
 }

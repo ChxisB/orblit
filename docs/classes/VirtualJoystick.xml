@@ -30,8 +30,20 @@
 		<member name="action_left" type="StringName" setter="set_action_left" getter="get_action_left" default="&amp;&quot;ui_left&quot;">
 			The action to trigger when the joystick is moved left.
 		</member>
+		<member name="action_release" type="StringName" setter="set_action_release" getter="get_action_release" default="&amp;&quot;&quot;">
+			The action pressed and released in one step when the stick is let go, after a tap or a drag. An empty name does nothing. A name missing from the input map is skipped and reported once.
+		</member>
 		<member name="action_right" type="StringName" setter="set_action_right" getter="get_action_right" default="&amp;&quot;ui_right&quot;">
 			The action to trigger when the joystick is moved right.
+		</member>
+		<member name="action_tap" type="StringName" setter="set_action_tap" getter="get_action_tap" default="&amp;&quot;&quot;">
+			The action pressed and released in one step when a touch ends as a tap. The [signal tapped] signal still fires. An empty name does nothing. A name missing from the input map is skipped and reported once.
+		</member>
+		<member name="action_threshold" type="StringName" setter="set_action_threshold" getter="get_action_threshold" default="&amp;&quot;&quot;">
+			The action held while the stick value is at least [member threshold_ratio] long. Use it for a sprint on a full push. An empty name does nothing. A name missing from the input map is skipped and reported once.
+		</member>
+		<member name="action_touch" type="StringName" setter="set_action_touch" getter="get_action_touch" default="&amp;&quot;&quot;">
+			The action held while a touch holds the stick. An empty name does nothing. A name missing from the input map is skipped and reported once.
 		</member>
 		<member name="action_up" type="StringName" setter="set_action_up" getter="get_action_up" default="&amp;&quot;ui_up&quot;">
 			The action to trigger when the joystick is moved up.
@@ -71,6 +83,9 @@
 		</member>
 		<member name="snap" type="int" setter="set_snap" getter="get_snap" enum="VirtualJoystick.SnapMode" default="0">
 			Turns the direction of the stick to the nearest axis or diagonal and keeps its length. It acts like a D-pad. It changes [method get_value], the four actions and the signals together.
+		</member>
+		<member name="threshold_ratio" type="float" setter="set_threshold_ratio" getter="get_threshold_ratio" default="0.9">
+			How far the stick must go to hold [member action_threshold], as a fraction of its full value. A drag back below it lets the action go.
 		</member>
 		<member name="tip_size" type="float" setter="set_tip_size" getter="get_tip_size" default="50.0">
 			The size of the joystick tip in pixels.

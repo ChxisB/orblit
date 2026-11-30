@@ -5,6 +5,7 @@
 
 #include "core/config/engine.h"
 #include "core/input/input.h"
+#include "core/input/input_map.h"
 #include "core/object/class_registry.h"
 #include "scene/theme/theme_db.h"
 
@@ -42,9 +43,11 @@ void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 		} else if (touch->get_index() == touch_index) {
 			is_pressed = false;
 			emit_signal(SNAME("released"), input_vector);
+			_pulse_action(action_release);
 
 			if (!is_flick_canceled && !has_moved) {
 				emit_signal(SNAME("tapped"));
+				_pulse_action(action_tap);
 			} else if (has_input && has_moved) {
 				emit_signal(SNAME("flicked"), input_vector);
 			}
@@ -68,7 +71,6 @@ void VirtualJoystick::input(const Ref<InputEvent> &p_event) {
 	if (touch.is_valid()) {
 		set_visible(true);
 	} else if (is_device_input(p_event)) {
-		_reset();
 		set_visible(false);
 	}
 }
@@ -93,7 +95,35 @@ void VirtualJoystick::_press(const Point2 &p_pos, int p_index) {
 
 	is_pressed = true;
 	touch_index = p_index;
+	_set_action(action_touch, true);
 	_update_joystick(p_pos);
+}
+
+bool VirtualJoystick::_past_threshold() const {
+	return has_input && input_vector.length() >= threshold_ratio;
+}
+
+void VirtualJoystick::_set_action(const StringName &p_action, bool p_held) {
+	// An empty name leaves the trigger unused. The editor has no project actions.
+	if (p_action.is_empty() || Engine::get_singleton()->is_editor_hint()) {
+		return;
+	}
+	if (!InputMap::get_singleton()->has_action(p_action)) {
+		// shortcut: only the first missing name is reported, upgrade to one warning per name when a project needs it.
+		WARN_PRINT_ONCE(vformat("VirtualJoystick action \"%s\" is not in the input map.", p_action));
+		return;
+	}
+	Input *input = Input::get_singleton();
+	if (p_held) {
+		input->action_press(p_action);
+	} else if (input->is_action_pressed(p_action)) {
+		input->action_release(p_action);
+	}
+}
+
+void VirtualJoystick::_pulse_action(const StringName &p_action) {
+	_set_action(p_action, true);
+	_set_action(p_action, false);
 }
 
 bool VirtualJoystick::_in_active_region(const Point2 &p_pos) const {
@@ -120,11 +150,13 @@ void VirtualJoystick::_notification(int p_what) {
 			tip_pos = joystick_pos;
 		} break;
 
+		case NOTIFICATION_VISIBILITY_CHANGED:
 		case NOTIFICATION_EXIT_STAGE: {
-			if (!input_vector.is_zero_approx()) {
-				input_vector = Vector2();
-				_handle_input_actions();
+			// A hidden or removed stick gets no release, so a held touch would stay held.
+			if (p_what == NOTIFICATION_VISIBILITY_CHANGED && is_visible_in_stage()) {
+				break;
 			}
+			_reset();
 		} break;
 
 		case NOTIFICATION_RESIZED: {
@@ -169,6 +201,7 @@ void VirtualJoystick::_update_joystick(const Vector2 &p_pos) {
 		is_flick_canceled = false;
 	}
 
+	_set_action(action_threshold, _past_threshold());
 	_handle_input_actions();
 
 	queue_redraw();
@@ -213,6 +246,8 @@ void VirtualJoystick::_reset() {
 	joystick_pos = get_size() * initial_offset_ratio;
 	tip_pos = joystick_pos;
 
+	_set_action(action_touch, false);
+	_set_action(action_threshold, false);
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		// Only release actions when not currently in the editor.
 		// Custom input actions are not defined while in the editor,
@@ -259,6 +294,21 @@ void VirtualJoystick::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_action_down", "action"), &VirtualJoystick::set_action_down);
 	ClassRegistry::bind_method(D_METHOD("get_action_down"), &VirtualJoystick::get_action_down);
 
+	ClassRegistry::bind_method(D_METHOD("set_action_touch", "action"), &VirtualJoystick::set_action_touch);
+	ClassRegistry::bind_method(D_METHOD("get_action_touch"), &VirtualJoystick::get_action_touch);
+
+	ClassRegistry::bind_method(D_METHOD("set_action_threshold", "action"), &VirtualJoystick::set_action_threshold);
+	ClassRegistry::bind_method(D_METHOD("get_action_threshold"), &VirtualJoystick::get_action_threshold);
+
+	ClassRegistry::bind_method(D_METHOD("set_action_release", "action"), &VirtualJoystick::set_action_release);
+	ClassRegistry::bind_method(D_METHOD("get_action_release"), &VirtualJoystick::get_action_release);
+
+	ClassRegistry::bind_method(D_METHOD("set_action_tap", "action"), &VirtualJoystick::set_action_tap);
+	ClassRegistry::bind_method(D_METHOD("get_action_tap"), &VirtualJoystick::get_action_tap);
+
+	ClassRegistry::bind_method(D_METHOD("set_threshold_ratio", "ratio"), &VirtualJoystick::set_threshold_ratio);
+	ClassRegistry::bind_method(D_METHOD("get_threshold_ratio"), &VirtualJoystick::get_threshold_ratio);
+
 	ClassRegistry::bind_method(D_METHOD("set_visibility_mode", "mode"), &VirtualJoystick::set_visibility_mode);
 	ClassRegistry::bind_method(D_METHOD("get_visibility_mode"), &VirtualJoystick::get_visibility_mode);
 
@@ -291,6 +341,12 @@ void VirtualJoystick::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_right", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_right", "get_action_right");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_up", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_up", "get_action_up");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_down", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_down", "get_action_down");
+
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_touch", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_touch", "get_action_touch");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_threshold", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_threshold", "get_action_threshold");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "threshold_ratio", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_threshold_ratio", "get_threshold_ratio");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_release", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_release", "get_action_release");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_tap", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_tap", "get_action_tap");
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "visibility_mode", PROPERTY_HINT_ENUM, "Always,When Touched"), "set_visibility_mode", "get_visibility_mode");
 
@@ -478,4 +534,44 @@ void VirtualJoystick::set_haptic_press_amplitude(float p_amplitude) {
 
 float VirtualJoystick::get_haptic_press_amplitude() const {
 	return haptic_press_amplitude;
+}
+
+void VirtualJoystick::set_action_touch(const StringName &p_action) {
+	action_touch = p_action;
+}
+
+StringName VirtualJoystick::get_action_touch() const {
+	return action_touch;
+}
+
+void VirtualJoystick::set_action_threshold(const StringName &p_action) {
+	action_threshold = p_action;
+}
+
+StringName VirtualJoystick::get_action_threshold() const {
+	return action_threshold;
+}
+
+void VirtualJoystick::set_action_release(const StringName &p_action) {
+	action_release = p_action;
+}
+
+StringName VirtualJoystick::get_action_release() const {
+	return action_release;
+}
+
+void VirtualJoystick::set_action_tap(const StringName &p_action) {
+	action_tap = p_action;
+}
+
+StringName VirtualJoystick::get_action_tap() const {
+	return action_tap;
+}
+
+void VirtualJoystick::set_threshold_ratio(float p_ratio) {
+	threshold_ratio = p_ratio;
+}
+
+float VirtualJoystick::get_threshold_ratio() const {
+	return threshold_ratio;
 }
