@@ -344,6 +344,32 @@ internal sealed class FakeScene : IEditorScene
         }
     }
 
+    /// <summary>What project.orblit loads with every game, in order.</summary>
+    public List<Autoload> AutoloadList { get; } = [];
+
+    /// <summary>The scripts and scenes that can be added to it.</summary>
+    public List<string> AutoloadFileList { get; } = [];
+
+    /// <summary>When set, writing that list throws this.</summary>
+    public Exception? AutoloadFault { get; set; }
+
+    public IReadOnlyList<Autoload> Autoloads() => [.. AutoloadList];
+
+    public void SetAutoloads(IReadOnlyList<Autoload> autoloads)
+    {
+        if (AutoloadFault is not null)
+        {
+            throw AutoloadFault;
+        }
+
+        AutoloadList.Clear();
+        AutoloadList.AddRange(autoloads);
+    }
+
+    public IReadOnlyList<string> AutoloadFiles() => [.. AutoloadFileList];
+
+    public bool IsEngineClass(string name) => name == "Camera3D";
+
     public IReadOnlyList<ExportPreset> Presets() => [.. ExportList];
 
     public void AddPreset()

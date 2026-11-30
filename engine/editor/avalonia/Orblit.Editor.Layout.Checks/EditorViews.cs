@@ -57,6 +57,7 @@ internal static class EditorViews
         ("Search", (window, _) => Menu(window, "Search")),
         ("Export", (window, _) => Menu(window, "Export game…")),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
+        ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
         ("All keys", (window, _) => Menu(window, "All keys")),
         ("Settings", (window, _) => window.OpenSettings()),
         ("Save changes", (window, _) => Then(window, MakeAnEdit, w => w.Close())),
@@ -161,7 +162,20 @@ internal static class EditorViews
         }
 
         FillSettings(scene);
+        FillAutoloads(scene);
         return scene;
+    }
+
+    // Enough lines to scroll past none, one with a name and a path that have to be cut.
+    static void FillAutoloads(FakeScene scene)
+    {
+        scene.AutoloadList.AddRange(
+        [
+            new Autoload("Sound", "res://sound.cs"),
+            new Autoload("AVeryLongNameThatKeepsGoingAndGoing", "res://levels/a/very/long/path/to/something/deep/inside/save_game.cs"),
+            new Autoload("Hud", "res://hud.oscn"),
+        ]);
+        scene.AutoloadFileList.Add("res://sound.cs");
     }
 
     // A section with a setting of each kind, one changed so it offers Reset, and a name that has to be cut.

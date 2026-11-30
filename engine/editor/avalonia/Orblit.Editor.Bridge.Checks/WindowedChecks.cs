@@ -77,6 +77,7 @@ internal sealed class WindowedChecks : IChecks
         ("a planar rotate and scale drag turn and scale about the pivot, and a snapped move adds up small steps", PlanarRotateScaleAndSnapWork),
         ("a line the engine logs reaches the output log, and a clear drops the lines read so far", EngineLogReachesTheOutputLog),
         ("a project setting set and reset in the running game leaves project.orblit as it was", ProjectSettingLeavesTheFileAlone),
+        ("a scene that [globals] names by its path is under the root of a running game, by the name given there", GlobalsEntryIsUnderTheRoot),
     ];
 
     void FrameHasTheClearColour()
@@ -1398,6 +1399,17 @@ internal sealed class WindowedChecks : IChecks
         settings.Reset(Width);
 
         Assert.Equal(before, Lines());
+    }
+
+    // The fixture's [globals] names the scene as the Always loaded dialog writes an entry.
+    void GlobalsEntryIsUnderTheRoot()
+    {
+        var root = _host.StageGetRoot(_host.EngineGetMainLoop(_host.Singleton("Engine")));
+
+        var names = Enumerable.Range(0, (int)_host.EntityGetChildCount(root, false))
+            .Select(at => _host.EntityGetName(_host.EntityGetChild(root, at, false)));
+
+        Assert.Contains("AlwaysThere", names);
     }
 
     const string SolidScene = """

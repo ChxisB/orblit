@@ -29,6 +29,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     readonly EngineDebugChannel _debug;
     readonly CsharpDebugChannel _csharp;
     readonly EngineProjectSettings _settings;
+    readonly EngineAutoloads _autoloads;
     Process? _game;
     readonly List<Process> _copies = [];
     bool _sunPreview = true;
@@ -44,6 +45,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         _disk = new DiskProject(options);
         _csharp = new CsharpDebugChannel(options.Project);
         _settings = new EngineProjectSettings(host, options.Project);
+        _autoloads = new EngineAutoloads(host);
         SceneFile = _disk.SceneFile;
     }
 
@@ -426,6 +428,18 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         _settings.Reset(name);
         _disk.ReadName();
     }
+
+    public IReadOnlyList<Autoload> Autoloads() =>
+        [.. AutoloadFile.Read(_project).Select(entry => new Autoload(entry.Name, _autoloads.PathOf(entry.Value.TrimStart('*'))) { Written = entry.Value })];
+
+    // A new entry is a star, which makes its name a global one, and the path. Not the file's ID: a game finds a file
+    // by its ID only through a cache that an import writes, so a new file would not load.
+    public void SetAutoloads(IReadOnlyList<Autoload> autoloads) =>
+        AutoloadFile.Write(_project, autoloads.Select(autoload => (autoload.Name, autoload.Written.Length > 0 ? autoload.Written : "*" + autoload.Path)));
+
+    public IReadOnlyList<string> AutoloadFiles() => _disk.AutoloadFiles();
+
+    public bool IsEngineClass(string name) => _autoloads.IsClass(name);
 
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);
 

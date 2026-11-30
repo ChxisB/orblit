@@ -36,7 +36,7 @@ internal sealed class ProjectSettingsTool
     const double ResetWidth = 64;
 
     // Lists that a row cannot edit. Each needs a screen of its own.
-    static readonly string[] s_elsewhere = ["autoload/", "editor_plugins/", "global_group/", "globals/", "input/", "shader_globals/"];
+    static readonly string[] s_elsewhere = ["editor_plugins/", "global_group/", "globals/", "input/", "shader_globals/"];
 
     readonly TextBox _search = new() { PlaceholderText = "Search settings", Classes = { EditorTheme.Field } };
     readonly CheckBox _all = new() { Content = "All settings", Margin = new Thickness(Gaps.Group, 0, 0, 0) };

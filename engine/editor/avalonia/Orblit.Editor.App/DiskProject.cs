@@ -20,6 +20,8 @@ internal sealed class DiskProject(EditorOptions options) : IProjectFiles
 
     public IReadOnlyList<string> ImportedFiles() => ProjectScripts.FindImported(_project);
 
+    public IReadOnlyList<string> AutoloadFiles() => [.. Scripts().Concat(GraphScripts()).Concat(Scenes().Where(path => !path.EndsWith('/')))];
+
     public DateTime ModifiedOf(string resourcePath) => File.GetLastWriteTimeUtc(PathOf(resourcePath));
 
     // shortcut: reads the head of each scene file at each Search. Keep the kinds by write time if a project has thousands of scenes.

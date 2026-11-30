@@ -79,6 +79,9 @@ has started it.
   writes that one key to `project.orblit`, and Reset takes it out. A setting
   that needs a restart says so. A few kinds show read only, such as a list or
   a whole number vector.
+- File > Always loaded lists the scripts and scenes that load with every game,
+  in load order. A script finds one at `/root/` and its name. Add, Up, Down
+  and Remove write the `[globals]` lines of `project.orblit` and no others.
 - Game passes its run settings to the game as engine flags, and shows the
   running game's monitors and live scene tree. It runs one to four copies,
   and brings the game window to the front on macOS and Windows. The Debugger panel shows the
@@ -105,7 +108,9 @@ says why on hover.
 - The Audio, Animation and Shader Editor bottom panels.
 - Localization, shader globals, global groups, import defaults, new settings,
   new platform overrides and undo in Project settings.
-- Screens for the input map, autoloads and editor plugins.
+- Screens for the input map and editor plugins.
+- Undo in Always loaded, and its Global variable tick. C# and graph scripts
+  both ignore the tick.
 - Save as, Save all, Reopen closed scene and Find in files.
 - New C# script, New folder, Rename, Duplicate, Move to and Delete in the
   Files menus.

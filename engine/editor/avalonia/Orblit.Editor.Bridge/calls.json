@@ -136,6 +136,8 @@
   "ClassRegistry.can_instantiate",
   "ClassRegistry.class_get_api_type",
   "ClassRegistry.class_get_signal_list",
+  "ClassRegistry.class_exists",
+  "ResourceUID.ensure_path",
   "Object.get_signal_list",
   "Object.get_signal_connection_list",
   "Object.connect",

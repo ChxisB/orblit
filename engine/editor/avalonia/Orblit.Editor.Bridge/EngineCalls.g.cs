@@ -160,6 +160,8 @@ public static unsafe class EngineCalls
     static readonly EngineMethod ClassRegistryCanInstantiateMethod = new("ClassRegistry", "can_instantiate", 2619796661);
     static readonly EngineMethod ClassRegistryClassGetApiTypeMethod = new("ClassRegistry", "class_get_api_type", 3310495372);
     static readonly EngineMethod ClassRegistryClassGetSignalListMethod = new("ClassRegistry", "class_get_signal_list", 3504980660);
+    static readonly EngineMethod ClassRegistryClassExistsMethod = new("ClassRegistry", "class_exists", 2619796661);
+    static readonly EngineMethod ResourceUidEnsurePathMethod = new("ResourceUID", "ensure_path", 1703090593);
     static readonly EngineMethod ObjectGetSignalListMethod = new("Object", "get_signal_list", 3995934104);
     static readonly EngineMethod ObjectGetSignalConnectionListMethod = new("Object", "get_signal_connection_list", 3147814860);
     static readonly EngineMethod ObjectConnectMethod = new("Object", "connect", 1518946055);
@@ -1316,6 +1318,26 @@ public static unsafe class EngineCalls
         void* a1 = scope.String(key);
         void** args = stackalloc void*[] { a0, a1 };
         host.Call(ConfigFileEraseSectionKeyMethod, target, args, null);
+    }
+
+    public static bool ClassRegistryClassExists(this EngineHost host, nint target, string className)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(className);
+        ulong result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ClassRegistryClassExistsMethod, target, args, &result);
+        return (result & 0xFF) != 0;
+    }
+
+    public static string ResourceUidEnsurePath(this EngineHost host, nint target, string reference)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(reference);
+        void* result = scope.Result(VariantType.String);
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ResourceUidEnsurePathMethod, target, args, result);
+        return NativeText.ReadString(result);
     }
 
     public static string ClassRegistryGetParentClass(this EngineHost host, nint target, string className)

@@ -69,6 +69,7 @@ internal sealed class EditorChecks : IChecks
         ("steps collapse into a Call of a new function and expand back with the same wires, and a selection with a value across its edge is refused", GraphScriptCollapseAndExpand),
         ("every virtual the engine lists for a script's base type makes a function with the signature it names and no error", GraphScriptOverrides),
         ("a project setting is listed with its default, written to project.orblit as one key, and reset, with the rest of the file kept", ProjectSettingIsWrittenAndReset),
+        ("an engine class is told from a free name, and a file reference the engine does not know stays as written", AutoloadQuestions),
         ("a debug link listens on a loopback port, takes a game that connects, lets go when it closes, and drops commands while no game is there", DebugLinkAcceptsAGame),
     ];
 
@@ -101,6 +102,17 @@ internal sealed class EditorChecks : IChecks
 
         Assert.Equal(before, Lines(file));
         Assert.Equal(1152L, settings.List().Single(setting => setting.Name == Width).Value);
+    }
+
+    void AutoloadQuestions()
+    {
+        var autoloads = new EngineAutoloads(_host);
+
+        Assert.True(autoloads.IsClass("Camera3D"));
+        Assert.False(autoloads.IsClass("SaveGame"));
+        Assert.Equal("res://main.oscn", autoloads.PathOf("res://main.oscn"));
+        // The engine logs an error for this one.
+        Assert.Equal("uid://bnotafile", autoloads.PathOf("uid://bnotafile"));
     }
 
     const string InputMap = """

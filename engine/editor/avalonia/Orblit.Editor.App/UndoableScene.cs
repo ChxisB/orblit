@@ -148,6 +148,14 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public void ResetSetting(string name) => scene.ResetSetting(name);
 
+    public IReadOnlyList<Autoload> Autoloads() => scene.Autoloads();
+
+    public void SetAutoloads(IReadOnlyList<Autoload> autoloads) => scene.SetAutoloads(autoloads);
+
+    public IReadOnlyList<string> AutoloadFiles() => scene.AutoloadFiles();
+
+    public bool IsEngineClass(string name) => scene.IsEngineClass(name);
+
     public IReadOnlyList<ExportPreset> Presets() => scene.Presets();
 
     public void AddPreset() => scene.AddPreset();

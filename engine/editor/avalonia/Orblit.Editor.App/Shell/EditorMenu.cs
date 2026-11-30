@@ -218,6 +218,7 @@ internal static class EditorMenu
         Separator,
         new("Export game…") { Note = "Makes a game people can play on Mac, Windows or Linux" },
         new("Project settings…") { Note = "How the whole game starts, looks and plays", Engine = "Project Settings…" },
+        new("Always loaded…") { Note = "Scripts and scenes that stay loaded in every scene", Engine = "Autoload" },
     ];
 
     static Entry[] Edit() =>

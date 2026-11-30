@@ -20,7 +20,7 @@ public sealed class EditorMenuTests
         [
             "New scene…", "Find a scene…", "Open recent", "  Scenes you open show here",
             "-", "Save",
-            "-", "Export game…", "Project settings…",
+            "-", "Export game…", "Project settings…", "Always loaded…",
         ],
         ["Edit"] = ["Undo", "Redo", "-", "Search"],
         ["View"] =
@@ -130,6 +130,7 @@ public sealed class EditorMenuTests
                     "Save: Saves the open scene",
                     "Export game…: Makes a game people can play on Mac, Windows or Linux",
                     "Project settings…: How the whole game starts, looks and plays",
+                    "Always loaded…: Scripts and scenes that stay loaded in every scene",
                     "Undo: Every change can be undone. History lists them.",
                     "Redo: Puts back the change you undid",
                     "Search: Files, things, settings and actions in one place",
@@ -169,6 +170,7 @@ public sealed class EditorMenuTests
                 [
                     "Find a scene…=Quick Open Scene…",
                     "Project settings…=Project Settings…",
+                    "Always loaded…=Autoload",
                     "Collision shapes=Visible Collision Shapes",
                     "Paths=Visible Paths",
                     "Navigation=Visible Navigation",
@@ -544,6 +546,22 @@ public sealed class EditorMenuTests
 
             Assert.True(window.ProjectSettingsDialog.Dialog.IsVisible);
             Assert.Equal(["application/config/name"], window.ProjectSettingsDialog.Rows.Keys);
+        });
+    }
+
+    [Fact]
+    public void Always_loaded_opens_the_dialog_on_the_open_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.AutoloadList.Add(new Autoload("Sound", "res://sound.cs"));
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Always loaded…"));
+
+            Assert.True(window.AutoloadDialog.Dialog.IsVisible);
+            Assert.Equal(["Sound"], window.AutoloadDialog.Rows.Keys);
         });
     }
 
