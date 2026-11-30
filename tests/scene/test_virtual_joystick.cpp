@@ -153,6 +153,19 @@ TEST_CASE("[Stage][VirtualJoystick] Device input hides the stick and a touch sho
 	memdelete(stick);
 }
 
+TEST_CASE("[Stage][VirtualJoystick] A touch does not show a stick the game hid") {
+	VirtualJoystick *stick = make_joystick();
+	stick->set_hide_on_device_input(true);
+	stick->set_visible(false);
+
+	SEND_GUI_KEY_EVENT(Key::A);
+	touch(Point2(100, 100), true);
+	CHECK_FALSE(stick->is_visible());
+	touch(Point2(100, 100), false);
+
+	memdelete(stick);
+}
+
 TEST_CASE("[Stage][VirtualJoystick] Device input leaves the stick alone when the option is off") {
 	VirtualJoystick *stick = make_joystick();
 

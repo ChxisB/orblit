@@ -69,8 +69,13 @@ void VirtualJoystick::input(const Ref<InputEvent> &p_event) {
 	// A touch is shown here, before gui_input sees it, so the same touch presses the stick.
 	Ref<InputEventScreenTouch> touch = p_event;
 	if (touch.is_valid()) {
-		set_visible(true);
-	} else if (is_device_input(p_event)) {
+		// Only undo a hide this stick made. A game may have hidden it on purpose.
+		if (hidden_by_device) {
+			hidden_by_device = false;
+			set_visible(true);
+		}
+	} else if (is_device_input(p_event) && is_visible()) {
+		hidden_by_device = true;
 		set_visible(false);
 	}
 }

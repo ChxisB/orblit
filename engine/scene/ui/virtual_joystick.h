@@ -41,6 +41,7 @@ private:
 	SnapMode snap = SNAP_NONE;
 	Rect2 active_region_ratio = Rect2(0, 0, 1, 1);
 	bool hide_on_device_input = false;
+	bool hidden_by_device = false;
 	int haptic_press_ms = 0;
 	float haptic_press_amplitude = -1.0f;
 	StringName action_touch;

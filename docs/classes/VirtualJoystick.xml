@@ -31,13 +31,13 @@
 			The action to trigger when the joystick is moved left.
 		</member>
 		<member name="action_release" type="StringName" setter="set_action_release" getter="get_action_release" default="&amp;&quot;&quot;">
-			The action pressed and released in one step when the stick is let go, after a tap or a drag. An empty name does nothing. A name missing from the input map is skipped and reported once.
+			The action pressed and released in one step when the stick is let go, after a tap or a drag. It is never held, so read it with [method Input.is_action_just_pressed]. An empty name does nothing. A name missing from the input map is skipped and reported once.
 		</member>
 		<member name="action_right" type="StringName" setter="set_action_right" getter="get_action_right" default="&amp;&quot;ui_right&quot;">
 			The action to trigger when the joystick is moved right.
 		</member>
 		<member name="action_tap" type="StringName" setter="set_action_tap" getter="get_action_tap" default="&amp;&quot;&quot;">
-			The action pressed and released in one step when a touch ends as a tap. The [signal tapped] signal still fires. An empty name does nothing. A name missing from the input map is skipped and reported once.
+			The action pressed and released in one step when a touch ends as a tap. It is never held, so read it with [method Input.is_action_just_pressed]. The [signal tapped] signal still fires. An empty name does nothing. A name missing from the input map is skipped and reported once.
 		</member>
 		<member name="action_threshold" type="StringName" setter="set_action_threshold" getter="get_action_threshold" default="&amp;&quot;&quot;">
 			The action held while the stick value is at least [member threshold_ratio] long. Use it for a sprint on a full push. An empty name does nothing. A name missing from the input map is skipped and reported once.
@@ -70,7 +70,7 @@
 			How long the device buzzes when the stick is pressed, in milliseconds. [code]0[/code] means no buzz. The call is [method Input.vibrate_handheld].
 		</member>
 		<member name="hide_on_device_input" type="bool" setter="set_hide_on_device_input" getter="is_hiding_on_device_input" default="false">
-			If [code]true[/code], a key press, a mouse button press, a gamepad button press or a firm gamepad stick push hides the stick. A touch shows it again, and that same touch presses it. While this is on, the stick sets its own [member CanvasItem.visible]. Mouse presses made by [member Input.emulate_mouse_from_touch] do not hide it.
+			If [code]true[/code], a key press, a mouse button press, a gamepad button press or a firm gamepad stick push hides the stick. A touch shows it again, and that same touch presses it. A stick you hid yourself stays hidden. While this is on, the stick sets its own [member CanvasItem.visible]. Mouse presses made by [member Input.emulate_mouse_from_touch] do not hide it.
 		</member>
 		<member name="initial_offset_ratio" type="Vector2" setter="set_initial_offset_ratio" getter="get_initial_offset_ratio" default="Vector2(0.5, 0.5)">
 			The initial position of the joystick as a ratio of the control's size. [code](0, 0)[/code] is top-left and [code](1, 1)[/code] is bottom-right.
