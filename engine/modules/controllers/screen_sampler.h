@@ -9,7 +9,7 @@
 #include "scene/ui/base_button.h"
 #include "scene/ui/virtual_joystick.h"
 
-class ScreenSampler : public Entity {
+class ScreenSampler final : public Entity {
 	ORBLIT_CLASS(ScreenSampler, Entity);
 
 	EntityPath controller_path;
@@ -23,6 +23,7 @@ class ScreenSampler : public Entity {
 	EntityRef<BaseButton> jump_button;
 	EntityRef<BaseButton> sprint_button;
 	float look_speed = 3.0f;
+	bool was_driving = false;
 
 	void _resolve();
 	void _push_input();

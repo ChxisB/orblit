@@ -97,6 +97,16 @@ TEST_CASE("[Stage][BodyController] An inactive controller ignores input and look
 	CHECK_FALSE(fixture.controller->last_input.was_pressed(ControlInput::BUTTON_JUMP));
 }
 
+TEST_CASE("[Stage][BodyController] Activation drops intent left from before") {
+	Fixture fixture;
+	fixture.controller->set_input(Vector2(1, 0), true, false);
+	fixture.controller->deactivate();
+	fixture.controller->activate();
+	fixture.tick();
+	CHECK(fixture.body->get_velocity().x == 0.0f);
+	CHECK_FALSE(fixture.controller->last_input.was_pressed(ControlInput::BUTTON_JUMP));
+}
+
 TEST_CASE("[Stage][BodyController] State adopted after activation survives and before it is cleared") {
 	Fixture fixture;
 	const ControllerState incoming{ Vector3(1, 2, 3), Vector3(0, 0, -4), ViewAngles(0.5f, 0.25f) };

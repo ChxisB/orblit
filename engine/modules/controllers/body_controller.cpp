@@ -90,6 +90,11 @@ void BodyController3D::look(const Vector2 &p_delta) {
 void BodyController3D::activate() {
 	active = true;
 	motor_state = MotorState();
+	// A sampler that has gone quiet never reports a release, so old intent must not carry over.
+	move = Vector2();
+	pushed_buttons = 0;
+	latched_presses = 0;
+	last_tick_buttons = 0;
 	on_activate();
 }
 

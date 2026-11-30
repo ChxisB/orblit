@@ -60,7 +60,15 @@ void ScreenSampler::_push_input() {
 		return;
 	}
 	const VirtualJoystick *stick = move_stick.get();
-	target->set_input(stick == nullptr ? Vector2() : stick->get_value(), _is_held(jump_button), _is_held(sprint_button));
+	const Vector2 move = stick == nullptr ? Vector2() : stick->get_value();
+	const bool jump = _is_held(jump_button);
+	const bool sprint = _is_held(sprint_button);
+	const bool driving = move != Vector2() || jump || sprint;
+	// An idle pad stays silent so it cannot wipe the move of a device sampler. One last push says it stopped.
+	if (driving || was_driving) {
+		target->set_input(move, jump, sprint);
+	}
+	was_driving = driving;
 }
 
 void ScreenSampler::_push_look() {

@@ -73,14 +73,26 @@ void DeviceSampler::_resolve() {
 
 void DeviceSampler::_push_input() {
 	BodyController3D *target = controller.get();
-	if (target == nullptr || !actions_ready) {
+	if (target == nullptr) {
+		return;
+	}
+	if (!actions_ready) {
+		// A game may add its actions after this node starts, for example from an autoload.
+		actions_ready = _has_all_actions();
+	}
+	if (!actions_ready) {
 		return;
 	}
 	const Input *device_input = Input::get_singleton();
-	target->set_input(
-			device_input->get_vector(action_left, action_right, action_forward, action_back),
-			device_input->is_action_pressed(action_jump),
-			device_input->is_action_pressed(action_sprint));
+	const Vector2 move = device_input->get_vector(action_left, action_right, action_forward, action_back);
+	const bool jump = device_input->is_action_pressed(action_jump);
+	const bool sprint = device_input->is_action_pressed(action_sprint);
+	const bool driving = move != Vector2() || jump || sprint;
+	// An idle keyboard stays silent so it cannot wipe the move of a screen sampler. One last push says it stopped.
+	if (driving || was_driving) {
+		target->set_input(move, jump, sprint);
+	}
+	was_driving = driving;
 }
 
 void DeviceSampler::turn(const Vector2 &p_relative) {

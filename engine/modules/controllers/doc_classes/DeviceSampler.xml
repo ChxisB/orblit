@@ -4,7 +4,7 @@
 		Feeds a [BodyController3D] from input actions, the mouse and a gamepad stick.
 	</brief_description>
 	<description>
-		Each physics step the sampler reads the move, jump and sprint actions and passes them to the controller with [method BodyController3D.set_input]. It runs before the controller, so the controller sees the input of the same step.
+		Each physics step the sampler reads the move, jump and sprint actions and passes them to the controller with [method BodyController3D.set_input]. It runs before the controller, so the controller sees the input of the same step. While no key or button is held, it stays silent after one last report, so a [ScreenSampler] can feed the same controller.
 		Mouse motion turns the view only while the mouse is captured. The right stick of the first gamepad turns the view once it passes a deadzone of [code]0.2[/code].
 		The six actions must exist in the Input Map. If one is missing, the sampler reads nothing and shows a warning in the inspector.
 	</description>

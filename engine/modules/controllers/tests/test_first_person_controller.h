@@ -46,6 +46,7 @@ TEST_CASE("[Stage][FirstPerson] Forward is down the negative Z axis and a quarte
 	CHECK(rig.body->get_velocity().x == doctest::Approx(0.0f));
 
 	rig.controller->activate();
+	rig.controller->set_input(Vector2(0, -1), false, false);
 	rig.controller->look(Vector2(float(Math::PI) * 0.5f, 0));
 	rig.tick(5);
 	CHECK(rig.body->get_velocity().x < 0.0f);

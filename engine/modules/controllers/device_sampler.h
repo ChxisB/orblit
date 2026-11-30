@@ -6,7 +6,7 @@
 #include "body_controller.h"
 #include "entity_ref.h"
 
-class DeviceSampler : public Entity {
+class DeviceSampler final : public Entity {
 	ORBLIT_CLASS(DeviceSampler, Entity);
 
 	EntityPath controller_path;
@@ -21,6 +21,7 @@ class DeviceSampler : public Entity {
 	float stick_look_speed = 3.0f;
 	// Reading a missing action prints an error on every tick, so a sampler with a gap reads nothing.
 	bool actions_ready = false;
+	bool was_driving = false;
 
 	bool _has_all_actions() const;
 	void _push_input();

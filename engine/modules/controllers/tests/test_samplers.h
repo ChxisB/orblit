@@ -155,6 +155,26 @@ TEST_CASE("[Stage][DeviceSampler] A missing action reads nothing and does not cr
 	CHECK_FALSE(sampler->get_configuration_warnings().is_empty());
 }
 
+TEST_CASE("[Stage][DeviceSampler] An action added after the start is read from then on") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	sampler->set_action_left("sampler_test_late");
+
+	ERR_PRINT_OFF;
+	rig.enter();
+	rig.step();
+	ERR_PRINT_ON;
+	CHECK(rig.controller->last_input.get_move() == Vector2());
+
+	InputMap::get_singleton()->add_action("sampler_test_late");
+	Input::get_singleton()->action_press("sampler_test_late");
+	rig.step();
+	CHECK(rig.controller->last_input.get_move().is_equal_approx(Vector2(-1, 0)));
+	Input::get_singleton()->action_release("sampler_test_late");
+	InputMap::get_singleton()->erase_action("sampler_test_late");
+}
+
 // The base sits at (100, 100) with a radius of 50.
 static VirtualJoystick *add_stick(Rig &p_rig, const String &p_name) {
 	VirtualJoystick *stick = memnew(VirtualJoystick);
@@ -186,6 +206,48 @@ TEST_CASE("[Stage][ScreenSampler] A half pushed stick pushes its value") {
 	sampler->set_controller(EntityPath("../Body/Controller"));
 	sampler->set_move_stick(EntityPath("../MoveStick"));
 	rig.holder->add_child(sampler);
+	rig.enter();
+
+	push_stick(Vector2(25, 0));
+	rig.step();
+	CHECK(rig.controller->last_input.get_move().is_equal_approx(Vector2(0.5f, 0)));
+
+	release_stick();
+	rig.step();
+	CHECK(rig.controller->last_input.get_move() == Vector2());
+}
+
+static ScreenSampler *add_screen_sampler(Rig &p_rig) {
+	ScreenSampler *sampler = memnew(ScreenSampler);
+	sampler->set_controller(EntityPath("../Body/Controller"));
+	sampler->set_move_stick(EntityPath("../MoveStick"));
+	p_rig.holder->add_child(sampler);
+	return sampler;
+}
+
+TEST_CASE("[Stage][ScreenSampler] An idle pad after a keyboard sampler leaves its move alone") {
+	Rig rig;
+	DeviceActions actions;
+	add_device_sampler(rig, actions);
+	add_stick(rig, "MoveStick");
+	add_screen_sampler(rig);
+	rig.enter();
+
+	Input::get_singleton()->action_press(actions.forward);
+	rig.step();
+	CHECK(rig.controller->last_input.get_move().is_equal_approx(Vector2(0, -1)));
+
+	Input::get_singleton()->action_release(actions.forward);
+	rig.step();
+	CHECK(rig.controller->last_input.get_move() == Vector2());
+}
+
+TEST_CASE("[Stage][ScreenSampler] An idle keyboard sampler after a pad leaves its move alone") {
+	Rig rig;
+	DeviceActions actions;
+	add_stick(rig, "MoveStick");
+	add_screen_sampler(rig);
+	add_device_sampler(rig, actions);
 	rig.enter();
 
 	push_stick(Vector2(25, 0));

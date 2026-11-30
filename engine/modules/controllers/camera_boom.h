@@ -7,7 +7,7 @@
 #include "scene/spatial/entity_spatial.h"
 #include "systems/physics_spatial/physics_system_spatial_types.h"
 
-class CameraBoom3D : public Entity3D {
+class CameraBoom3D final : public Entity3D {
 	ORBLIT_CLASS(CameraBoom3D, Entity3D);
 
 	float length = 4.0f;
