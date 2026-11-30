@@ -91,17 +91,13 @@ public sealed class EngineProjectSettings(EngineHost host, string project)
         }
     }
 
-    // ConfigFile drops comments, so the ones at the head of the file are put back.
+    // ConfigFile drops comments, so they are put back over the lines they stood over.
     void Write(Action<nint> change) => WithFile(file =>
     {
-        var header = File.ReadLines(_file).TakeWhile(line => line.Length == 0 || line.StartsWith(';')).ToList();
+        var before = File.ReadAllText(_file);
         change(file);
         Check(host.ConfigFileSave(file, _file), "save");
-        if (header.Count > 0)
-        {
-            File.WriteAllText(_file, string.Join('\n', header) + "\n" + File.ReadAllText(_file));
-        }
-
+        File.WriteAllText(_file, ProjectFileComments.Restore(before, File.ReadAllText(_file)));
         return true;
     });
 

@@ -76,7 +76,7 @@ internal sealed class WindowedChecks : IChecks
         ("the planar camera and its backdrop stay out of the outline and the saved scene", PlanarCameraStaysOutOfTheScene),
         ("a planar rotate and scale drag turn and scale about the pivot, and a snapped move adds up small steps", PlanarRotateScaleAndSnapWork),
         ("a line the engine logs reaches the output log, and a clear drops the lines read so far", EngineLogReachesTheOutputLog),
-        ("a project setting set and reset in the running game leaves project.orblit as it was", ProjectSettingLeavesTheFileAlone),
+        ("a project setting set and reset in the running game leaves project.orblit as it was, comments included", ProjectSettingLeavesTheFileAlone),
         ("a scene that [globals] names by its path is under the root of a running game, by the name given there", GlobalsEntryIsUnderTheRoot),
         ("actions that [input] holds in the shape the Keys and buttons dialog writes are known to a running game, with their dead zones", InputActionsAreKnownToTheGame),
     ];
