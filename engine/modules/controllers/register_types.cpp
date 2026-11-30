@@ -3,7 +3,19 @@
 
 #include "register_types.h"
 
-// The build calls both functions for every module. No class registers yet.
-void initialize_controllers_module(ModuleInitializationLevel) {}
+#include "body_controller.h"
 
-void uninitialize_controllers_module(ModuleInitializationLevel) {}
+#include "core/object/class_registry.h"
+
+void initialize_controllers_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+	ORBLIT_REGISTER_ABSTRACT_CLASS(BodyController3D);
+}
+
+void uninitialize_controllers_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+}
