@@ -119,8 +119,8 @@ internal sealed class PropertyRow : Border
     {
         var choices = _property.HintString.Split(',').Select((choice, at) => choice.Split(':') is [var name, var number] && long.TryParse(number, out var value)
             ? (Name: name.Trim(), Value: (object)value)
-            : (Name: choice.Trim(), Value: _property.Type == Text ? choice.Trim() : (object)(long)at)).ToArray();
-        var box = new ComboBox { ItemsSource = choices.Select(choice => choice.Name).ToArray(), HorizontalAlignment = HorizontalAlignment.Stretch, Height = FieldHeight, MinHeight = 0 };
+            : (Name: choice.Trim(), Value: _property.Type == Text ? choice.Trim() : (object)(long)at)).ToList();
+        var box = new ComboBox { ItemsSource = choices.Select(choice => choice.Name).ToList(), HorizontalAlignment = HorizontalAlignment.Stretch, Height = FieldHeight, MinHeight = 0 };
         box.SelectionChanged += (_, _) =>
         {
             if (box.SelectedIndex >= 0)
@@ -130,7 +130,16 @@ internal sealed class PropertyRow : Border
         };
         _show = value =>
         {
-            box.SelectedIndex = Array.FindIndex(choices, choice => choice.Value.Equals(value));
+            var at = choices.FindIndex(choice => choice.Value.Equals(value));
+            if (at < 0 && value is not null && value != Mixed && value.ToString() is { Length: > 0 } held)
+            {
+                // A scene or a script can hold a value the list does not name, and the row must not blank it.
+                choices.Add((held, value));
+                box.ItemsSource = choices.Select(choice => choice.Name).ToList();
+                at = choices.Count - 1;
+            }
+
+            box.SelectedIndex = at;
             box.PlaceholderText = value == Mixed ? "Mixed" : null;
         };
         return box;
