@@ -109,6 +109,23 @@ public sealed class AutoloadToolTests
     }
 
     [Fact]
+    public void A_name_that_was_on_the_list_can_be_added_once_it_is_taken_off()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(Scene());
+            tool.FileBox.SelectedItem = "res://save_game.cs";
+            tool.NameBox.Text = "Hud";
+            Assert.False(tool.AddButton.IsEnabled);
+
+            Press(tool.Rows["Hud"].Remove);
+
+            Assert.True(tool.AddButton.IsEnabled);
+            Assert.Equal("", tool.Status.Text);
+        });
+    }
+
+    [Fact]
     public void A_write_that_fails_says_why_and_keeps_the_list()
     {
         UiThread.Run(() =>

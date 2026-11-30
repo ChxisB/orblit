@@ -254,8 +254,8 @@ internal sealed class InputMapTool
         {
             _project!.SetInputActions(next);
             _list = next;
-            _status.Text = "";
             then?.Invoke();
+            JudgeName();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

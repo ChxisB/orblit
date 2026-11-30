@@ -174,8 +174,8 @@ internal sealed class AutoloadTool
         {
             _project!.SetAutoloads(next);
             _list = next;
-            _status.Text = "";
             then?.Invoke();
+            Judge();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

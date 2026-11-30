@@ -111,6 +111,22 @@ public sealed class InputMapToolTests
     }
 
     [Fact]
+    public void A_name_that_was_on_the_list_can_be_added_once_it_is_taken_off()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(Scene());
+            tool.NewName.Text = "jump";
+            Assert.False(tool.AddActionButton.IsEnabled);
+
+            Press(tool.Rows["jump"].Remove);
+
+            Assert.True(tool.AddActionButton.IsEnabled);
+            Assert.Equal("", tool.Status.Text);
+        });
+    }
+
+    [Fact]
     public void A_name_on_the_list_already_says_so_and_Add_is_off()
     {
         UiThread.Run(() =>
