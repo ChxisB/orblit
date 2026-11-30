@@ -20,6 +20,12 @@ public:
 		VISIBILITY_WHEN_TOUCHED,
 	};
 
+	enum SnapMode {
+		SNAP_NONE,
+		SNAP_FOUR,
+		SNAP_EIGHT,
+	};
+
 private:
 	JoystickMode joystick_mode = JOYSTICK_FIXED;
 	float joystick_size = 100.0f;
@@ -32,6 +38,11 @@ private:
 	StringName action_up = "ui_up";
 	StringName action_down = "ui_down";
 	VisibilityMode visibility = VISIBILITY_ALWAYS;
+	SnapMode snap = SNAP_NONE;
+	Rect2 active_region_ratio = Rect2(0, 0, 1, 1);
+	bool hide_on_device_input = false;
+	int haptic_press_ms = 0;
+	float haptic_press_amplitude = -1.0f;
 
 	struct ThemeCache {
 		Ref<StyleBox> normal_joystick;
@@ -54,9 +65,12 @@ private:
 	void _update_joystick(const Vector2 &p_pos);
 	void _handle_input_actions();
 	void _reset();
+	bool _in_active_region(const Point2 &p_pos) const;
+	void _press(const Point2 &p_pos, int p_index);
 
 protected:
 	virtual void gui_input(const Ref<InputEvent> &p_event) override;
+	virtual void input(const Ref<InputEvent> &p_event) override;
 	void _notification(int p_what);
 	static void register_members();
 
@@ -92,7 +106,25 @@ public:
 
 	void set_visibility_mode(VisibilityMode p_mode);
 	VisibilityMode get_visibility_mode() const;
+
+	Vector2 get_value() const;
+	bool is_active() const;
+
+	void set_snap(SnapMode p_snap);
+	SnapMode get_snap() const;
+
+	void set_active_region_ratio(const Rect2 &p_ratio);
+	Rect2 get_active_region_ratio() const;
+
+	void set_hide_on_device_input(bool p_hide);
+	bool is_hiding_on_device_input() const;
+
+	void set_haptic_press_ms(int p_ms);
+	int get_haptic_press_ms() const;
+	void set_haptic_press_amplitude(float p_amplitude);
+	float get_haptic_press_amplitude() const;
 };
 
 VARIANT_ENUM_CAST(VirtualJoystick::JoystickMode);
 VARIANT_ENUM_CAST(VirtualJoystick::VisibilityMode);
+VARIANT_ENUM_CAST(VirtualJoystick::SnapMode);

@@ -9,6 +9,20 @@
 	</description>
 	<tutorials>
 	</tutorials>
+	<methods>
+		<method name="get_value" qualifiers="const">
+			<return type="Vector2" />
+			<description>
+				Returns the stick as a number. The x axis points right and the y axis points down, like the screen. The length is between [code]0.0[/code] and [code]1.0[/code]. It is [code]Vector2(0, 0)[/code] when no touch holds the stick or the tip is inside the deadzone. [member snap] applies.
+			</description>
+		</method>
+		<method name="is_active" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while a touch holds the stick. A touch that starts outside [member active_region_ratio] does not count.
+			</description>
+		</method>
+	</methods>
 	<members>
 		<member name="action_down" type="StringName" setter="set_action_down" getter="get_action_down" default="&amp;&quot;ui_down&quot;">
 			The action to trigger when the joystick is moved down.
@@ -22,6 +36,9 @@
 		<member name="action_up" type="StringName" setter="set_action_up" getter="get_action_up" default="&amp;&quot;ui_up&quot;">
 			The action to trigger when the joystick is moved up.
 		</member>
+		<member name="active_region_ratio" type="Rect2" setter="set_active_region_ratio" getter="get_active_region_ratio" default="Rect2(0, 0, 1, 1)">
+			The part of the control that starts the stick, as fractions of the control's size. A touch that starts outside it is ignored. The default is the whole control. Use [code]Rect2(0.5, 0, 0.5, 1)[/code] for the right half, for example to make a look pad.
+		</member>
 		<member name="clampzone_ratio" type="float" setter="set_clampzone_ratio" getter="get_clampzone_ratio" default="1.0">
 			The multiplier applied to the joystick's radius that defines the clamp zone.
 			This zone limits how far the joystick tip can move from its center before being clamped.
@@ -34,6 +51,15 @@
 			Note that input actions may also define their own deadzones in the InputMap. If both are set, the joystick deadzone is applied first, followed by the action's deadzone.
 			By default, this value is [code]0.0[/code], meaning the joystick does not apply its own deadzone and relies entirely on the InputMap action deadzones.
 		</member>
+		<member name="haptic_press_amplitude" type="float" setter="set_haptic_press_amplitude" getter="get_haptic_press_amplitude" default="-1.0">
+			The strength of the buzz on a press, from [code]0.0[/code] to [code]1.0[/code]. [code]-1.0[/code] uses the platform default. It has no effect while [member haptic_press_ms] is [code]0[/code].
+		</member>
+		<member name="haptic_press_ms" type="int" setter="set_haptic_press_ms" getter="get_haptic_press_ms" default="0">
+			How long the device buzzes when the stick is pressed, in milliseconds. [code]0[/code] means no buzz. The call is [method Input.vibrate_handheld].
+		</member>
+		<member name="hide_on_device_input" type="bool" setter="set_hide_on_device_input" getter="is_hiding_on_device_input" default="false">
+			If [code]true[/code], a key press, a mouse button press, a gamepad button press or a firm gamepad stick push hides the stick. A touch shows it again, and that same touch presses it. While this is on, the stick sets its own [member CanvasItem.visible]. Mouse presses made by [member Input.emulate_mouse_from_touch] do not hide it.
+		</member>
 		<member name="initial_offset_ratio" type="Vector2" setter="set_initial_offset_ratio" getter="get_initial_offset_ratio" default="Vector2(0.5, 0.5)">
 			The initial position of the joystick as a ratio of the control's size. [code](0, 0)[/code] is top-left and [code](1, 1)[/code] is bottom-right.
 		</member>
@@ -42,6 +68,9 @@
 		</member>
 		<member name="joystick_size" type="float" setter="set_joystick_size" getter="get_joystick_size" default="100.0">
 			The size of the joystick in pixels.
+		</member>
+		<member name="snap" type="int" setter="set_snap" getter="get_snap" enum="VirtualJoystick.SnapMode" default="0">
+			Turns the direction of the stick to the nearest axis or diagonal and keeps its length. It acts like a D-pad. It changes [method get_value], the four actions and the signals together.
 		</member>
 		<member name="tip_size" type="float" setter="set_tip_size" getter="get_tip_size" default="50.0">
 			The size of the joystick tip in pixels.
@@ -94,6 +123,15 @@
 		</constant>
 		<constant name="VISIBILITY_WHEN_TOUCHED" value="1" enum="VisibilityMode">
 			The joystick is only visible when being touched.
+		</constant>
+		<constant name="SNAP_NONE" value="0" enum="SnapMode">
+			The direction of the stick is not changed.
+		</constant>
+		<constant name="SNAP_FOUR" value="1" enum="SnapMode">
+			The direction snaps to the four axes: right, down, left and up.
+		</constant>
+		<constant name="SNAP_EIGHT" value="2" enum="SnapMode">
+			The direction snaps to the four axes and the four diagonals.
 		</constant>
 	</constants>
 	<theme_items>
