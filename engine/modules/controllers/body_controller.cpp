@@ -73,6 +73,10 @@ void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_spri
 }
 
 void BodyController3D::look(const Vector2 &p_delta) {
+	// A resting stick calls this every frame, so a zero turn must cost nothing.
+	if (p_delta == Vector2()) {
+		return;
+	}
 	view = view.rotated(p_delta, pitch_limit);
 	apply_view();
 }

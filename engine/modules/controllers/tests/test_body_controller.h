@@ -4,28 +4,13 @@
 #pragma once
 
 #include "../body_controller.h"
+#include "controller_double.h"
 
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestBodyController {
-
-class TestController final : public BodyController3D {
-	ORBLIT_CLASS(TestController, BodyController3D);
-
-public:
-	mutable ControlInput last_input;
-	int views_applied = 0;
-
-protected:
-	Vector3 get_wish_direction(const ControlInput &p_input) const override {
-		last_input = p_input;
-		return Vector3(p_input.get_move().x, 0, p_input.get_move().y);
-	}
-
-	void apply_view() override { views_applied++; }
-};
 
 struct Fixture {
 	CharacterBody3D *body = memnew(CharacterBody3D);
@@ -121,6 +106,9 @@ TEST_CASE("[Stage][BodyController] Look turns the view at once and the pitch lim
 	CHECK(fixture.controller->views_applied == 1);
 	CHECK(fixture.controller->get_view().get_yaw() == doctest::Approx(0.25f));
 	CHECK(fixture.controller->get_view().get_pitch() == doctest::Approx(0.5f));
+
+	fixture.controller->look(Vector2());
+	CHECK(fixture.controller->views_applied == 1);
 }
 
 TEST_CASE("[Stage][BodyController] A negative setting is held at zero") {
