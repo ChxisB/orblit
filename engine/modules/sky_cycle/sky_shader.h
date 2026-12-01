@@ -5,8 +5,8 @@
 
 #include "sky_scatter.h"
 
-#include "core/string/print_string.h"
 #include "core/string/ustring.h"
+#include "core/variant/variant.h"
 
 // The sky shader. It does what changes per pixel: the in-scatter of the air,
 // the sun disc, the moon as a lit sphere, the ground below the horizon and the

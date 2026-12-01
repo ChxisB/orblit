@@ -17,6 +17,7 @@
 #include "scene/resources/sky.h"
 #include "scene/spatial/light_spatial.h"
 #include "scene/stage/stage.h"
+#include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestSkyCycle {
