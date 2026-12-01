@@ -105,23 +105,23 @@ void SkyCycle::build_sky() {
 }
 
 void SkyCycle::attach_environment() {
-	Ref<Environment> environment = get_environment();
-	if (environment.is_null()) {
-		environment.instantiate();
-		own_environment = environment;
-		set_environment(environment);
+	Ref<Environment> active_environment = get_environment();
+	if (active_environment.is_null()) {
+		active_environment.instantiate();
+		own_environment = active_environment;
+		set_environment(active_environment);
 	}
 	// The author can set another Environment at any time, so each update checks that the sky is in it.
-	const Ref<Sky> current = environment->get_sky();
+	const Ref<Sky> current = active_environment->get_sky();
 	if (current.is_valid() && current->get_material().ptr() == sky_material.ptr()) {
 		return;
 	}
 	Ref<Sky> built_sky;
 	built_sky.instantiate();
 	built_sky->set_material(sky_material);
-	environment->set_background(Environment::BG_SKY);
-	environment->set_sky(built_sky);
-	environment->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
+	active_environment->set_background(Environment::BG_SKY);
+	active_environment->set_sky(built_sky);
+	active_environment->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
 }
 
 void SkyCycle::update_sky() {
@@ -186,19 +186,19 @@ void SkyCycle::write_lighting(const SkyScatterState &p_state) {
 	sun_light->set_shadow(sun_shadows);
 	apply_light(moon_light, solution.moon, lighting.moon_color, lighting.moon_energy);
 
-	const Ref<Environment> environment = get_environment();
-	environment->set_ambient_light_color(NIGHT_AMBIENT_COLOR);
-	environment->set_ambient_light_energy(night_ambient);
-	environment->set_ambient_light_sky_contribution(lighting.ambient_sky_contribution);
-	environment->set_tonemap_exposure(lighting.exposure);
+	const Ref<Environment> active_environment = get_environment();
+	active_environment->set_ambient_light_color(NIGHT_AMBIENT_COLOR);
+	active_environment->set_ambient_light_energy(night_ambient);
+	active_environment->set_ambient_light_sky_contribution(lighting.ambient_sky_contribution);
+	active_environment->set_tonemap_exposure(lighting.exposure);
 
 	// The shader draws the haze in the sky itself, so the fog leaves the sky alone.
-	environment->set_fog_enabled(fog_enabled);
-	environment->set_fog_light_color(lighting.fog_color.linear_to_srgb());
-	environment->set_fog_density(fog_density);
-	environment->set_fog_sun_scatter(lighting.fog_sun_scatter);
-	environment->set_fog_aerial_perspective(lighting.fog_aerial_perspective);
-	environment->set_fog_sky_affect(0.0);
+	active_environment->set_fog_enabled(fog_enabled);
+	active_environment->set_fog_light_color(lighting.fog_color.linear_to_srgb());
+	active_environment->set_fog_density(fog_density);
+	active_environment->set_fog_sun_scatter(lighting.fog_sun_scatter);
+	active_environment->set_fog_aerial_perspective(lighting.fog_aerial_perspective);
+	active_environment->set_fog_sky_affect(0.0);
 }
 
 void SkyCycle::write_clouds() {
