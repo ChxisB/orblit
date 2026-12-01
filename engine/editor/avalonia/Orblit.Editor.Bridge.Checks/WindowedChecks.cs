@@ -67,6 +67,9 @@ internal sealed class WindowedChecks : IChecks
         ("the sample game UI draws its menu over the scene and leaves the rest of the frame alone", GameUiDrawsItsMenuOverTheScene),
         ("a drag step with the inspector's reads stays under 1 ms from 1,000 to 100,000 entities, and the numbers are printed", StepCostOnALargeScene),
         ("a new scene file, an instance of it saved as a reference, and a closed scene all work against the running scene", SceneFilesWorkInTheRunningScene),
+        ("a click on a part of a placed scene selects the placed scene, and a locked one is not picked", PickOnAPlacedScene),
+        ("a placed scene's own values stay out of the level, after a reopen and after a duplicate", PlacedValuesStayInTheOriginal),
+        ("a placed scene's own signal links are not listed or saved by the level, and the level's links are", PlacedLinksStayInTheOriginal),
         ("an orthogonal camera drops the perspective, keeps the scene's size at the target, follows a zoom and goes back", OrthogonalCameraDropsThePerspective),
         ("a collision shape is made under a mesh, owned by the scene so a save keeps it, and a mesh with no mesh or a plain entity is refused", CollisionShapesAreSaved),
         ("a collision shape under a mesh that is the scene root is saved too", CollisionUnderTheRootIsSaved),
@@ -1036,7 +1039,7 @@ internal sealed class WindowedChecks : IChecks
         _editor.Save();
         _editor.OpenScene("res://main.oscn");
 
-        _editor.Instance(_editor.Outline()!.Handle, "res://made.oscn");
+        var placed = _editor.Instance(_editor.Outline()!.Handle, "res://made.oscn");
         _editor.Save();
         var saved = SavedScene();
         _editor.CloseScene();
@@ -1048,7 +1051,95 @@ internal sealed class WindowedChecks : IChecks
         Assert.Contains("instance=ExtResource", saved);
         Assert.DoesNotContain("Inner", saved);
         Assert.Null(closed);
-        Assert.Equal(["Inner"], made.Children.Select(c => c.Name));
+        Assert.Empty(made.Children);
+        Assert.Equal(1, _host.EntityGetChildCount(made.Handle, false));
+
+        // The running scene loads a level as a game does, so a copy there is checked as well.
+        _editor.Duplicate(made.Handle);
+        _editor.Save();
+        Assert.DoesNotContain("Inner", SavedScene());
+    }
+
+    // The part's marker stands two above the part, so a click there is on nothing the outline lists.
+    void PickOnAPlacedScene()
+    {
+        _editor.CreateScene("res://pick_part.oscn", "Entity3D", "PickPart");
+        _editor.OpenScene("res://pick_part.oscn");
+        _editor.MoveTo(_editor.AddChild(_editor.Outline()!.Handle, "Marker3D", "Inner"), new Vector3(0, 2, 0));
+        _editor.Save();
+        _editor.OpenScene("res://main.oscn");
+        _host.Pump(FramesToSettle);
+        var camera = new EditorCamera(_host);
+        var part = _editor.Instance(_editor.Outline()!.Handle, "res://pick_part.oscn");
+        _editor.MoveTo(part, new Vector3(-3, 0, 0));
+        _host.Pump(1);
+        var marker = camera.Project(_host.Entity3DGetGlobalPosition(_host.EntityGetChild(part, 0, false)));
+        Assert.True(Vector2.Distance(camera.Project(_host.Entity3DGetGlobalPosition(part)), marker) > EditorCamera.PickRadius, "the click is on the part alone");
+
+        Assert.Equal(part, _editor.Pick(camera, marker));
+        Assert.Equal([part], _editor.PickAll(camera, marker));
+        Assert.Equal(_host.Entity3DGetGlobalPosition(_host.EntityGetChild(part, 0, false)), _editor.PointAt(camera, marker));
+        _editor.SetLocked(part, true);
+        Assert.Equal(0, _editor.Pick(camera, marker));
+    }
+
+    void PlacedLinksStayInTheOriginal()
+    {
+        _editor.CreateScene("res://linked_part.oscn", "Entity3D", "Linked");
+        _editor.OpenScene("res://linked_part.oscn");
+        var inner = _editor.AddChild(_editor.Outline()!.Handle, "Marker3D", "Inner");
+        _editor.Connect(_editor.Outline()!.Handle, "visibility_changed", inner, "show");
+        _editor.Save();
+        _editor.CreateScene("res://linked.oscn", "Entity3D", "Level");
+        _editor.OpenScene("res://linked.oscn");
+        IEnumerable<SignalConnection> Links(nint entity) => _editor.SignalsOf(entity).Single(signal => signal.Name == "visibility_changed").Links;
+        var part = _editor.Instance(_editor.Outline()!.Handle, "res://linked_part.oscn");
+        Assert.Empty(Links(part));
+        _editor.Connect(_editor.Outline()!.Handle, "visibility_changed", part, "show");
+        _editor.Save();
+        _editor.CloseScene();
+        _editor.OpenScene("res://linked.oscn");
+
+        Assert.Empty(Links(_editor.Outline()!.Children[0].Handle));
+        Assert.Single(Links(_editor.Outline()!.Handle));
+        _editor.Save();
+        Assert.Equal(2, File.ReadAllText(Path.Combine(_folder, "linked.oscn")).Split("[connection").Length);
+    }
+
+    void PlacedValuesStayInTheOriginal()
+    {
+        _editor.CreateScene("res://placed_part.oscn", "Entity3D", "Part");
+        _editor.OpenScene("res://placed_part.oscn");
+        _editor.MoveTo(_editor.Outline()!.Handle, new Vector3(0, 7, 0));
+        _editor.Save();
+        _editor.CreateScene("res://placed.oscn", "Entity3D", "Placed");
+        _editor.OpenScene("res://placed.oscn");
+        _editor.Instance(_editor.Outline()!.Handle, "res://placed_part.oscn");
+        string Saved()
+        {
+            _editor.Save();
+            return File.ReadAllText(Path.Combine(_folder, "placed.oscn"));
+        }
+        Assert.DoesNotContain("transform", Saved());
+        _editor.CloseScene();
+        _editor.OpenScene("res://placed.oscn");
+        Assert.DoesNotContain("transform", Saved());
+        _editor.Duplicate(_editor.Outline()!.Children[0].Handle);
+
+        Assert.DoesNotContain("transform", Saved());
+
+        // The level's own top is not compared with itself, so a save that changed nothing keeps its values.
+        void Reopen()
+        {
+            _editor.CloseScene();
+            _editor.OpenScene("res://placed.oscn");
+        }
+        _editor.MoveTo(_editor.Outline()!.Handle, new Vector3(1, 2, 3));
+        Saved();
+        Reopen();
+        Saved();
+        Reopen();
+        Assert.Equal(new Vector3(1, 2, 3), _host.Entity3DGetGlobalPosition(_editor.Outline()!.Handle));
     }
 
     // Two points on one line of sight land on one pixel with no perspective, and the nearer one lands further out with it.

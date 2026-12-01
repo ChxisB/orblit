@@ -40,6 +40,7 @@
 #include "scene/stage/window.h"
 #include "scene/theme/theme_db.h"
 #include "startup/app_icon.gen.h"
+#include "startup/launch_splash.h"
 #include "startup/main_timer_sync.h"
 #include "startup/performance.h"
 #include "startup/splash.gen.h"
@@ -3205,6 +3206,7 @@ Error Main::setup2(bool p_show_boot_logo) {
 
 		Color boot_bg_color = GLOBAL_DEF_BASIC("application/boot_splash/bg_color", boot_splash_bg_color);
 		DisplaySystem::set_early_window_clear_color_override(true, boot_bg_color);
+		GLOBAL_DEF_BASIC(PropertyInfo(Variant::PACKED_STRING_ARRAY, "application/boot_splash/startup_screens", PROPERTY_HINT_TYPE_STRING, vformat("%d/%d:*.ogv,*.png,*.jpg,*.jpeg,*.webp,*.svg", Variant::STRING, PROPERTY_HINT_FILE_PATH)), PackedStringArray());
 
 		DisplaySystemEnums::Context context;
 		if (editor) {
@@ -3804,7 +3806,7 @@ void Main::setup_boot_logo() {
 #endif
 
 	if (show_logo) { //boot logo!
-		const bool boot_logo_image = GLOBAL_DEF_BASIC("application/boot_splash/show_image", true);
+		bool boot_logo_image = GLOBAL_DEF_BASIC("application/boot_splash/show_image", true);
 
 		const RSE::SplashStretchMode boot_stretch_mode = GLOBAL_DEF_BASIC(PropertyInfo(Variant::INT, "application/boot_splash/stretch_mode", PROPERTY_HINT_ENUM, "Disabled,Keep,Keep Width,Keep Height,Cover,Ignore"), 1);
 		const bool boot_logo_filter = GLOBAL_DEF_BASIC("application/boot_splash/use_filter", true);
@@ -3821,6 +3823,11 @@ void Main::setup_boot_logo() {
 				boot_logo_path = String();
 			}
 		}
+
+#ifndef TOOLS_ENABLED
+		// An exported game fades its launch screens in from the plain boot color.
+		boot_logo_image = boot_logo_image && !boot_logo_path.is_empty();
+#endif
 
 		Ref<Image> boot_logo;
 
@@ -3873,6 +3880,13 @@ void Main::setup_boot_logo() {
 	}
 	RenderingSystem::get_singleton()->set_default_clear_color(
 			GLOBAL_GET("rendering/environment/defaults/default_clear_color"));
+}
+
+// Only an exported game with a window shows the launch screens.
+static bool shows_launch_splash() {
+	// Asked at run time. An #ifdef here drops the only use of LaunchSplash from
+	// editor builds, and GNU ld then cannot link the class for its tests.
+	return OS::get_singleton()->has_feature("template") && DisplaySystem::get_singleton()->get_name() != "headless";
 }
 
 // everything the main loop needs to know about frame timings
@@ -4570,7 +4584,11 @@ int Main::start() {
 				}
 
 				ERR_FAIL_NULL_V_MSG(scene, EXIT_FAILURE, "Failed loading scene: " + local_game_path + ".");
-				sml->add_current_scene(scene);
+				if (shows_launch_splash()) {
+					sml->get_root()->add_child(memnew(LaunchSplash(scene, GLOBAL_GET("application/boot_splash/startup_screens"))));
+				} else {
+					sml->add_current_scene(scene);
+				}
 
 #ifdef MACOS_ENABLED
 #ifndef TOOLS_ENABLED

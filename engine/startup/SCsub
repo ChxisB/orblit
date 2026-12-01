@@ -31,6 +31,12 @@ if env_main.editor_build and not env_main["no_editor_splash"]:
     )
 
 env_main.CommandNoCache(
+    "#engine/startup/launch_logo.gen.h",
+    "#engine/startup/launch_logo.png",
+    env.Run(main_builders.make_launch_logo),
+)
+
+env_main.CommandNoCache(
     "#engine/startup/app_icon.gen.h",
     "#engine/startup/app_icon.png",
     env.Run(main_builders.make_app_icon),

@@ -298,6 +298,25 @@ internal sealed class FakeScene : IEditorScene
 
     public void Reimport() => Reimports++;
 
+    /// <summary>The startup screens the project's settings list.</summary>
+    public List<string> Screens { get; } = [];
+
+    /// <summary>When set, saving the startup screens throws this.</summary>
+    public Exception? ScreensFault { get; set; }
+
+    public IReadOnlyList<string> StartupScreens() => [.. Screens];
+
+    public void SetStartupScreens(IReadOnlyList<string> screens)
+    {
+        if (ScreensFault is not null)
+        {
+            throw ScreensFault;
+        }
+
+        Screens.Clear();
+        Screens.AddRange(screens);
+    }
+
     /// <summary>The presets the project's export_presets.cfg holds.</summary>
     public List<ExportPreset> ExportList { get; } = [];
 
@@ -746,6 +765,9 @@ internal sealed class FakeScene : IEditorScene
 
     public void SetHidden(nint entity, bool hidden) => SetFlag(entity, OutlineFlags.Hidden, hidden);
 
+    /// <summary>Marks an entity as one a placed scene brought.</summary>
+    public void Bring(nint entity) => SetFlag(entity, OutlineFlags.PlacedPart, true);
+
     void SetFlag(nint entity, OutlineFlags flag, bool on) =>
         _root = Rebuild(_root, entity, node => node with { Flags = on ? node.Flags | flag : node.Flags & ~flag });
 
@@ -837,11 +859,12 @@ internal sealed class FakeScene : IEditorScene
     {
         RequireNotRoot(entity, "moved");
         var parent = ParentOf(_root, entity)!;
-        var at = parent.Children.ToList().FindIndex(child => child.Handle == entity);
-        var to = Math.Clamp(at + places, 0, parent.Children.Count - 1);
+        var own = parent.OwnChildren();
+        var at = own.FindIndex(child => child.Handle == entity);
         var made = parent.Children.ToList();
-        var moved = made[at];
-        made.RemoveAt(at);
+        var to = made.IndexOf(own[Math.Clamp(at + places, 0, own.Count - 1)]);
+        var moved = own[at];
+        made.Remove(moved);
         made.Insert(to, moved);
         _root = Rebuild(_root, parent.Handle, node => node with { Children = made });
     }

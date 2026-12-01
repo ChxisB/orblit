@@ -216,6 +216,7 @@ internal static class EditorMenu
         Separator,
         new("Save", Key.S, Cmd) { Note = "Saves the open scene", WhyOff = "Open a scene first." },
         Separator,
+        new("Startup screens…") { Note = "Videos and images your game shows as it starts" },
         new("Export game…") { Note = "Makes a game people can play on Mac, Windows or Linux" },
         new("Project settings…") { Note = "How the whole game starts, looks and plays", Engine = "Project Settings…" },
         new("Always loaded…") { Note = "Scripts and scenes that stay loaded in every scene", Engine = "Autoload" },

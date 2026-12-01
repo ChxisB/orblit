@@ -9,8 +9,9 @@ namespace Orblit.Editor.Bridge;
 /// </summary>
 public sealed class EditorSession
 {
-    // Entity.DUPLICATE_DEFAULT: signals, groups, scripts and instancing.
-    const long DuplicateDefault = 15;
+    // Entity.DUPLICATE_DEFAULT with DUPLICATE_FROM_EDITOR. Without the second, a save copies a placed scene's
+    // original values into the level for the copy.
+    const long DuplicateAsEditor = 47;
 
     // Prefab.GEN_EDIT_STATE_INSTANCE: the instance keeps its scene file, so a save writes a reference to it.
     const long InstanceEditState = 1;
@@ -34,6 +35,9 @@ public sealed class EditorSession
     const long ApiExtension = 2;
     // ConnectFlags: a persistent connection is saved with the scene.
     const long ConnectPersist = 2;
+
+    // Object.CONNECT_INHERITED: a placed scene made the link, and a save cannot forget it for the level.
+    const long ConnectInherited = 32;
 
     static readonly string[] s_propertyKeys = ["name", "type", "hint", "hint_string", "usage"];
 
@@ -189,7 +193,7 @@ public sealed class EditorSession
     }
 
     IReadOnlyList<SignalConnection> LinksOf(nint entity, string signal) =>
-        [.. _host.ObjectGetSignalConnectionList(entity, signal).Where(link => (link.Flags & ConnectPersist) != 0).Select(link => new SignalConnection(link.Target, link.Method))];
+        [.. _host.ObjectGetSignalConnectionList(entity, signal).Where(link => (link.Flags & (ConnectPersist | ConnectInherited)) == ConnectPersist).Select(link => new SignalConnection(link.Target, link.Method))];
 
     /// <summary>
     /// Joins the entity's signal to a method of the target, so a save keeps it. Throws
@@ -319,12 +323,11 @@ public sealed class EditorSession
         _planarFree = null;
     }
 
-    /// <summary>The root of the open scene, or null when none is open.</summary>
-    public OutlineNode? Outline()
-    {
-        var root = _source.Root();
-        return root == 0 ? null : Describe(root);
-    }
+    /// <summary>
+    /// The root of the open scene, or null when none is open. The tree holds what a save keeps, so a placed
+    /// scene's own entities are listed only when it has editable children.
+    /// </summary>
+    public OutlineNode? Outline() => Whole() is { } whole ? Listed(whole, whole.Handle) : null;
 
     public bool IsEntity3D(nint entity) => _host.ObjectIsClass(entity, "Entity3D");
 
@@ -340,7 +343,7 @@ public sealed class EditorSession
     /// <summary>
     /// The Entity3D of the open scene whose pivot lands nearest a point in the frame, or 0 for a miss. A locked
     /// entity is never picked. An entity under a grouped one gives the topmost grouped entity above it, and 0 when
-    /// that one is locked.
+    /// that one is locked. A part of a placed scene counts as the placed scene, which may not be an Entity3D.
     /// </summary>
     public nint Pick(EditorCamera camera, Vector2 framePoint) => Choose(camera.Pick, IsEntity3D, framePoint);
 
@@ -355,22 +358,58 @@ public sealed class EditorSession
     /// do for <see cref="Pick"/>.
     /// </summary>
     public IReadOnlyList<nint> PickAll(EditorCamera camera, Vector2 framePoint) =>
-        Outline() is { } root
-            ? [.. camera.PickAll(Pickable(root, IsEntity3D), framePoint).Select(picked => StandIn(root, picked)).Where(picked => picked != 0).Distinct()]
-            : [];
+        Selected(entities => camera.PickAll(entities, framePoint), IsEntity3D);
 
-    /// <summary>The point a click measures from: the pivot it would pick, else where it meets the ground, else null.</summary>
+    /// <summary>The point a click measures from: the pivot under it, even a placed scene's part, else where it meets the ground, else null.</summary>
     public Vector3? PointAt(EditorCamera camera, Vector2 framePoint) =>
-        Pick(camera, framePoint) is not 0 and var picked ? _host.Entity3DGetGlobalPosition(picked) : camera.GroundAt(framePoint);
+        Whole() is { } whole && StandIn(whole, camera.Pick(Flatten(whole).Where(node => !node.Locked).Select(node => node.Handle).Where(IsEntity3D), framePoint)) is not 0 and var picked
+            ? _host.Entity3DGetGlobalPosition(picked)
+            : camera.GroundAt(framePoint);
 
     /// <summary>Whether any entity of the open scene is of the class or a class that extends it.</summary>
-    public bool Holds(string className) => Outline() is { } root && Flatten(root).Any(node => _host.ObjectIsClass(node.Handle, className));
+    public bool Holds(string className) => Whole() is { } root && Flatten(root).Any(node => _host.ObjectIsClass(node.Handle, className));
+
+    // Every entity of the open scene, with the ones a placed scene brings.
+    OutlineNode? Whole() => _source.Root() is not 0 and var root ? Describe(root) : null;
+
+    OutlineNode Listed(OutlineNode node, nint root) => node with
+    {
+        Flags = node.Handle == root || _host.EntityGetOwner(node.Handle) == root ? node.Flags : node.Flags | OutlineFlags.PlacedPart,
+        Children = [.. node.Children.Where(child => IsSaved(child.Handle, root)).Select(child => Listed(child, root))],
+    };
+
+    // The rule the engine saves by. An entity it leaves out takes everything under it.
+    bool IsSaved(nint entity, nint root)
+    {
+        var owner = _host.EntityGetOwner(entity);
+        return owner == root || (owner != 0 && _host.EntityIsEditableInstance(root, owner));
+    }
 
     nint Choose(Func<IEnumerable<nint>, Vector2, nint> pick, Func<nint, bool> isPlaced, Vector2 framePoint) =>
-        Outline() is { } root ? StandIn(root, pick(Pickable(root, isPlaced), framePoint)) : 0;
+        Selected(entities => [pick(entities, framePoint)], isPlaced).FirstOrDefault();
 
-    static IEnumerable<nint> Pickable(OutlineNode root, Func<nint, bool> isPlaced) =>
-        Flatten(root).Where(node => !node.Locked).Select(node => node.Handle).Where(isPlaced);
+    // What a click selects for each entity the hit test returns.
+    IReadOnlyList<nint> Selected(Func<IEnumerable<nint>, IEnumerable<nint>> hit, Func<nint, bool> isPlaced)
+    {
+        if (Whole() is not { } whole)
+        {
+            return [];
+        }
+        var listed = Listed(whole, whole.Handle);
+        var targets = Counted(whole, Flatten(listed).ToDictionary(node => node.Handle), listed)
+            .Where(target => !target.Entity.Locked && !target.Row.Locked && isPlaced(target.Entity.Handle))
+            .ToList();
+        var rows = targets.ToDictionary(target => target.Entity.Handle, target => target.Row.Handle);
+        var hits = hit(targets.Select(target => target.Entity.Handle));
+        return [.. hits.Select(entity => StandIn(listed, rows.GetValueOrDefault(entity))).Where(picked => picked != 0).Distinct()];
+    }
+
+    // Each entity with the row a click on it counts as. A part of a placed scene counts as the listed entity above it.
+    static IEnumerable<(OutlineNode Entity, OutlineNode Row)> Counted(OutlineNode entity, IReadOnlyDictionary<nint, OutlineNode> rows, OutlineNode above)
+    {
+        var row = rows.GetValueOrDefault(entity.Handle) ?? above;
+        return entity.Children.SelectMany(child => Counted(child, rows, row)).Prepend((entity, row));
+    }
 
     // A group's topmost entity stands for what is under it, and a locked group for nothing.
     static nint StandIn(OutlineNode root, nint picked)
@@ -556,22 +595,35 @@ public sealed class EditorSession
 
     /// <summary>
     /// Copies an entity and everything under it, and puts the copy right after the original under the same
-    /// parent. The engine copies no owner, and a save drops an entity that has none, so every entity of the copy
-    /// gets the scene root. The engine gives the copy a name that is unique among its siblings.
+    /// parent. The engine copies no owner, and a save drops an entity that has none, so the copy takes the scene
+    /// root as owner where the original has one. The entities of a placed scene stay owned by it. The engine gives
+    /// the copy a name that is unique among its siblings.
     /// </summary>
     public nint Duplicate(nint entity)
     {
         RequireNotRoot(entity, "duplicated");
-        var root = _source.Root();
         var parent = _host.EntityGetParent(entity);
-        var copy = _host.EntityDuplicate(entity, DuplicateDefault);
+        var copy = _host.EntityDuplicate(entity, DuplicateAsEditor);
         _host.EntityAddChild(parent, copy, true, 0);
         _host.EntityMoveChild(parent, copy, _host.EntityGetIndex(entity, false) + 1);
-        foreach (var node in Flatten(Describe(copy)))
-        {
-            _host.EntitySetOwner(node.Handle, root);
-        }
+        _host.EntitySetOwner(copy, _source.Root());
+        OwnAsBefore(Describe(entity), Describe(copy), _host.EntityGetOwner(entity));
         return copy;
+    }
+
+    // Owning an entity that a placed scene brought would save it a second time, beside the reference to the scene.
+    // The copy's top has a new name, and everything under it keeps its name, so names pair the two trees.
+    void OwnAsBefore(OutlineNode original, OutlineNode copy, nint owner)
+    {
+        var root = _source.Root();
+        foreach (var (before, after) in original.Children.Join(copy.Children, o => o.Name, c => c.Name, (o, c) => (o, c)))
+        {
+            if (_host.EntityGetOwner(before.Handle) is var held && (held == root || held == owner))
+            {
+                _host.EntitySetOwner(after.Handle, root);
+            }
+            OwnAsBefore(before, after, owner);
+        }
     }
 
     /// <summary>
@@ -612,10 +664,13 @@ public sealed class EditorSession
     public void MoveWithinParent(nint entity, int places)
     {
         RequireNotRoot(entity, "moved");
+        RequireOwn(entity, "moved");
         var parent = _host.EntityGetParent(entity);
-        var last = _host.EntityGetChildCount(parent, false) - 1;
-        var to = Math.Clamp(_host.EntityGetIndex(entity, false) + places, 0, last);
-        _host.EntityMoveChild(parent, entity, to);
+        var root = _source.Root();
+        // Steps over the level's own siblings. A save does not keep a place among a placed scene's entities.
+        var siblings = ChildrenOf(parent).Where(child => _host.EntityGetOwner(child) == root).ToList();
+        var to = siblings[Math.Clamp(siblings.IndexOf(entity) + places, 0, siblings.Count - 1)];
+        _host.EntityMoveChild(parent, entity, _host.EntityGetIndex(to, false));
     }
 
     /// <summary>
@@ -627,6 +682,7 @@ public sealed class EditorSession
     public void Reparent(nint entity, nint newParent, bool keepGlobalTransform)
     {
         RequireNotRoot(entity, "moved");
+        RequireOwn(entity, "moved");
         var moving = Describe(entity);
         if (Flatten(moving).Any(node => node.Handle == newParent))
         {
@@ -646,6 +702,7 @@ public sealed class EditorSession
     public void Rename(nint entity, string name)
     {
         RequireName(name);
+        RequireOwn(entity, "renamed");
         _host.EntitySetName(entity, name.Trim());
     }
 
@@ -656,6 +713,7 @@ public sealed class EditorSession
     public DetachedEntity Detach(nint entity)
     {
         RequireNotRoot(entity, "removed");
+        RequireOwn(entity, "removed");
         var root = _source.Root();
         var parent = _host.EntityGetParent(entity);
         // The engine clears each owner outside the branch it takes out, so the ones the root held are noted first.
@@ -783,6 +841,16 @@ public sealed class EditorSession
         if (entity == _source.Root())
         {
             throw new InvalidOperationException($"The scene root cannot be {verb}.");
+        }
+    }
+
+    // A placed scene loads its own entities from its file, so a save forgets a rename, a move or a removal of one.
+    void RequireOwn(nint entity, string verb)
+    {
+        var root = _source.Root();
+        if (entity != root && _host.EntityGetOwner(entity) != root)
+        {
+            throw new InvalidOperationException($"{_host.EntityGetName(entity)} is part of a placed scene and cannot be {verb}. Change the original scene.");
         }
     }
 

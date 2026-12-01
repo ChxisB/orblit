@@ -398,6 +398,7 @@ public:
 	Error change_scene_to_file(const String &p_path);
 	Error change_scene_to_prefab(RequiredParam<Prefab> p_scene);
 	Error change_scene_to_entity(RequiredParam<Entity> p_node);
+	[[nodiscard]] bool is_scene_change_pending() const { return pending_new_scene_id.is_valid(); }
 	Error reload_current_scene();
 	void unload_current_scene();
 

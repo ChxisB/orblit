@@ -290,6 +290,9 @@
 		<member name="application/boot_splash/show_image" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], displays the image specified in [member application/boot_splash/image] when the engine starts. If [code]false[/code], only displays the plain color specified in [member application/boot_splash/bg_color].
 		</member>
+		<member name="application/boot_splash/startup_screens" type="PackedStringArray" setter="" getter="" default="PackedStringArray()">
+			Videos and images an exported game shows when it starts, in order, after the Orblit screen and before the main scene. Videos must be Ogg Theora files, with the [code].ogv[/code] extension. Images fade in and out. A key, click, tap or controller button skips an entry. The screens do not show when running from the editor or with a headless display. The main scene enters the tree after the last screen. Until then [member Stage.current_scene] is [code]null[/code], even with no entries here.
+		</member>
 		<member name="application/boot_splash/stretch_mode" type="int" setter="" getter="" default="1" keywords="disabled, keep, keep_width, keep_height, cover, ignore">
 			Specifies how the splash image will be stretched. For the original size without stretching, set to disabled. See [enum RenderingSystem.SplashStretchMode] constants for more information.
 		</member>

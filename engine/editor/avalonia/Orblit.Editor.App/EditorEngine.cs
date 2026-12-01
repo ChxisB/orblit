@@ -449,6 +449,10 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public IReadOnlyList<InputAction> BuiltInActions() => InputMapFile.Parse(_inputMap.BuiltInActionsText());
 
+    public IReadOnlyList<string> StartupScreens() => StartupScreenList.Read(_project);
+
+    public void SetStartupScreens(IReadOnlyList<string> screens) => StartupScreenList.Write(_project, screens);
+
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);
 
     public void AddPreset() => ExportPresets.AddForThisComputer(_project);

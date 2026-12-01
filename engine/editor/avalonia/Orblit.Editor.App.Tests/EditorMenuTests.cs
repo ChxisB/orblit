@@ -20,7 +20,7 @@ public sealed class EditorMenuTests
         [
             "New scene…", "Find a scene…", "Open recent", "  Scenes you open show here",
             "-", "Save",
-            "-", "Export game…", "Project settings…", "Always loaded…", "Keys and buttons…",
+            "-", "Startup screens…", "Export game…", "Project settings…", "Always loaded…", "Keys and buttons…",
         ],
         ["Edit"] = ["Undo", "Redo", "-", "Search"],
         ["View"] =
@@ -128,6 +128,7 @@ public sealed class EditorMenuTests
                     "Open recent: ",
                     "Scenes you open show here: ",
                     "Save: Saves the open scene",
+                    "Startup screens…: Videos and images your game shows as it starts",
                     "Export game…: Makes a game people can play on Mac, Windows or Linux",
                     "Project settings…: How the whole game starts, looks and plays",
                     "Always loaded…: Scripts and scenes that stay loaded in every scene",
@@ -532,6 +533,22 @@ public sealed class EditorMenuTests
 
             Assert.True(window.Export.Dialog.IsVisible);
             Assert.Equal(["Desktop"], window.Export.PresetBox.Items.Cast<string>());
+        });
+    }
+
+    [Fact]
+    public void Startup_screens_opens_its_dialog_with_the_project_s_list()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.Screens.Add("res://intro.ogv");
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Startup screens…"));
+
+            Assert.True(window.StartupScreens.Dialog.IsVisible);
+            Assert.Contains("1. intro.ogv", ReferenceWindow.Texts(window.StartupScreens.Rows));
         });
     }
 
