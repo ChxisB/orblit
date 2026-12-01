@@ -8,6 +8,7 @@
 
 #include "core/config/engine.h"
 #include "core/io/image.h"
+#include "core/os/os.h"
 #include "scene/resources/environment.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/material.h"
@@ -536,9 +537,9 @@ TEST_CASE("[Sky][SkyCycle][Stage] The twinkle moves with a running night and a p
 	enter_stage(sky);
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
-	sky->advance_clock(0.25);
+	sky->advance_clock(SkyCycle::WRITE_STEP);
 	const double first = material->get_shader_parameter("star_twinkle");
-	sky->advance_clock(0.25);
+	sky->advance_clock(SkyCycle::WRITE_STEP);
 	const double second = material->get_shader_parameter("star_twinkle");
 	CHECK(second != doctest::Approx(first));
 	CHECK(second >= 0.0);
@@ -559,8 +560,8 @@ TEST_CASE("[Sky][SkyCycle][Stage] A running day writes no star uniform at noon")
 	enter_stage(sky);
 	Ref<ShaderMaterial> material = get_sky_material(sky);
 
-	sky->advance_clock(0.5);
-	sky->advance_clock(0.5);
+	sky->advance_clock(SkyCycle::WRITE_STEP);
+	sky->advance_clock(SkyCycle::WRITE_STEP);
 	CHECK(material->get_shader_parameter("star_twinkle").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("star_rotation").get_type() == Variant::NIL);
 	leave_stage(sky);
@@ -708,6 +709,29 @@ TEST_CASE("[Sky][SkyCycle][Stage] The wind drifts the clouds with a stopped cloc
 	leave_stage(sky);
 }
 
+TEST_CASE("[Sky][SkyCycle][Stage] Short steps add up and the sky moves once a step") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_wind(Vector2(6, 0));
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	const int short_frames = int(SkyCycle::WRITE_STEP * 60.0) - 1;
+	const uint32_t before = sky->get_uniform_write_count();
+	for (int i = 0; i < short_frames; i++) {
+		sky->advance_clock(1.0 / 60.0);
+	}
+	CHECK(sky->get_uniform_write_count() == before);
+	CHECK(Vector2(material->get_shader_parameter("cloud_offset")).is_equal_approx(Vector2()));
+
+	// The call that crosses the step carries every second that waited.
+	sky->advance_clock(2.0 / 60.0);
+	CHECK(sky->get_uniform_write_count() == before + 1);
+	const double seconds = (short_frames + 2) / 60.0;
+	const Vector2 moved = material->get_shader_parameter("cloud_offset");
+	CHECK(moved.x == doctest::Approx(1.0 - 6.0 * seconds / SkyShader::CLOUD_TILE));
+	leave_stage(sky);
+}
+
 TEST_CASE("[Sky][SkyCycle] The frame runs for drifting clouds, but not in the editor or with clouds off") {
 	SkyCycle *sky = memnew(SkyCycle);
 	sky->set_day_length(0.0);
@@ -724,6 +748,65 @@ TEST_CASE("[Sky][SkyCycle] The frame runs for drifting clouds, but not in the ed
 	CHECK_FALSE(editor_sky->is_internal_frame_enabled());
 	memdelete(editor_sky);
 	Engine::get_singleton()->set_editor_hint(false);
+}
+
+struct FrameCost {
+	double mean_usec = 0.0;
+	double worst_usec = 0.0;
+	uint32_t writes = 0;
+	uint32_t solves = 0;
+};
+
+constexpr int COST_FRAMES = 3600;
+
+// Runs a sky for a minute of frames at 60 a second, then frees it.
+static FrameCost measure_frames(SkyCycle *p_sky) {
+	enter_stage(p_sky);
+	FrameCost cost;
+	const uint32_t writes_before = p_sky->get_uniform_write_count();
+	const uint32_t solves_before = p_sky->get_solve_count();
+	const uint64_t loop_start = OS::get_singleton()->get_ticks_usec();
+	for (int i = 0; i < COST_FRAMES; i++) {
+		const uint64_t start = OS::get_singleton()->get_ticks_usec();
+		p_sky->advance_clock(1.0 / 60.0);
+		cost.worst_usec = MAX(cost.worst_usec, double(OS::get_singleton()->get_ticks_usec() - start));
+	}
+	cost.mean_usec = double(OS::get_singleton()->get_ticks_usec() - loop_start) / COST_FRAMES;
+	cost.writes = p_sky->get_uniform_write_count() - writes_before;
+	cost.solves = p_sky->get_solve_count() - solves_before;
+	leave_stage(p_sky);
+	return cost;
+}
+
+// Prints the cost of a frame and asserts only the write counts, which are exact.
+TEST_CASE("[Sky][SkyCycle][Stage][Timing] A frame of a paused sky, a moving sky and a moving sky with clouds") {
+	// A day in a minute, so the minute crosses dawn, noon, dusk and night.
+	SkyCycle *moving = make_equinox_sky(0.0);
+	moving->set_day_length(60.0);
+	moving->set_clouds_enabled(false);
+	SkyCycle *moving_clouds = make_equinox_sky(0.0);
+	moving_clouds->set_day_length(60.0);
+	moving_clouds->set_cloud_wind(Vector2(6, 2));
+	SkyCycle *paused = make_equinox_sky(12.0);
+
+	const FrameCost moving_cost = measure_frames(moving);
+	const FrameCost clouds_cost = measure_frames(moving_clouds);
+	const FrameCost paused_cost = measure_frames(paused);
+
+	const char *names[3] = { "moving, no clouds", "moving, clouds", "paused" };
+	const FrameCost *costs[3] = { &moving_cost, &clouds_cost, &paused_cost };
+	for (int i = 0; i < 3; i++) {
+		const double seconds = COST_FRAMES / 60.0;
+		print_line(vformat("SkyCycle frame, %s: mean %s us, worst %s us, %s solves and %s uniform writes a second", names[i], String::num(costs[i]->mean_usec, 3), String::num(costs[i]->worst_usec, 1), String::num(costs[i]->solves / seconds, 1), String::num(costs[i]->writes / seconds, 1)));
+	}
+
+	// One step more than the count, because the sums of frames can land either side of a step.
+	const uint32_t most_steps = 1 + uint32_t(COST_FRAMES / (SkyCycle::WRITE_STEP * 60.0));
+	CHECK(paused_cost.writes == 0);
+	CHECK(moving_cost.writes > 0);
+	CHECK(moving_cost.solves <= most_steps);
+	// The wind adds one write a step and nothing else.
+	CHECK(clouds_cost.writes <= moving_cost.writes + most_steps);
 }
 
 } // namespace TestSkyCycle

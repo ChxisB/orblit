@@ -213,7 +213,7 @@ void SkyCycle::write_clouds() {
 }
 
 void SkyCycle::drift_clouds(double p_seconds) {
-	if (!clouds_enabled || sky_material.is_null() || !Math::is_finite(p_seconds)) {
+	if (!clouds_enabled || sky_material.is_null()) {
 		return;
 	}
 	// The noise at a point of the sky moves against the offset, so the offset runs backwards to carry the clouds with the wind.
@@ -563,13 +563,23 @@ real_t SkyCycle::get_cirrus_coverage() const {
 }
 
 void SkyCycle::advance_clock(double p_seconds) {
-	drift_clouds(p_seconds);
+	if (!Math::is_finite(p_seconds)) {
+		return;
+	}
+	pending_seconds += p_seconds;
+	if (Math::abs(pending_seconds) < WRITE_STEP) {
+		return;
+	}
+	const double seconds = pending_seconds;
+	pending_seconds = 0.0;
+
+	drift_clouds(seconds);
 	if (day_length <= 0.0) {
 		return;
 	}
-	twinkle_phase = Math::fmod(twinkle_phase + p_seconds * TWINKLE_RATE, Math::TAU);
+	twinkle_phase = Math::fmod(twinkle_phase + seconds * TWINKLE_RATE, Math::TAU);
 	const uint32_t before = calendar.get_revision();
-	calendar.advance(p_seconds * 24.0 / day_length);
+	calendar.advance(seconds * 24.0 / day_length);
 	if (calendar.get_revision() != before) {
 		solve();
 	}

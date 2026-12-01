@@ -20,7 +20,7 @@
 			<return type="void" />
 			<param index="0" name="seconds" type="float" />
 			<description>
-				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite.
+				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite. The sky moves on at most twice a second, because each move makes the engine draw its reflections again. Calls that add up to less than half a second wait, and take effect together with the call that crosses it.
 			</description>
 		</method>
 		<method name="get_moon_direction" qualifiers="const">

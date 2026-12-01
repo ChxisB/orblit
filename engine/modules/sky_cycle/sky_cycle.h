@@ -30,9 +30,12 @@ struct SkyScatterState;
 // The twinkle phase moves with the running clock, and a paused night writes
 // nothing to the material.
 // Clouds are drawn in the half resolution pass from noise baked once on the CPU.
-// The wind scrolls the noise, so a game writes one uniform a frame while the
-// clouds drift, and none while they are still. With clouds off the shader has no
-// cloud code and no half resolution pass.
+// The wind scrolls the noise, so the clouds drift in a game and stand still in
+// the editor. With clouds off the shader has no cloud code and no half
+// resolution pass.
+// The engine draws the sky into its reflection map again when a uniform or the
+// fog changes, and that takes GPU time on many frames. A moving sky therefore
+// moves on in steps of `WRITE_STEP`, not on every frame.
 // Properties save in the order the date is checked, so a day is checked
 // against its own month.
 class SkyCycle : public WorldEnvironment {
@@ -65,6 +68,7 @@ class SkyCycle : public WorldEnvironment {
 	Ref<Texture2D> star_map;
 	real_t star_map_energy = 1.0;
 	double twinkle_phase = 0.0;
+	double pending_seconds = 0.0;
 
 	bool clouds_enabled = true;
 	real_t cloud_coverage = 0.5;
@@ -102,6 +106,8 @@ protected:
 	static void register_members();
 
 public:
+	static constexpr double WRITE_STEP = 0.5;
+
 	void set_year(int p_year);
 	int get_year() const;
 	void set_month(int p_month);
@@ -172,6 +178,7 @@ public:
 	real_t get_cirrus_coverage() const;
 
 	// Moves the clouds on by real seconds, and the clock too while `day_length` is above 0.
+	// Calls that add up to less than `WRITE_STEP` wait and take effect together.
 	void advance_clock(double p_seconds);
 
 	Vector3 get_sun_direction() const;
