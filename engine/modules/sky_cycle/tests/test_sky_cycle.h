@@ -202,12 +202,14 @@ TEST_CASE("[Sky][SkyCycle] The clock runs only in a game, and only when a day ha
 	CHECK_FALSE(sky->is_internal_frame_enabled());
 	memdelete(sky);
 
+#ifdef TOOLS_ENABLED // A template build has no editor hint to set.
 	Engine::get_singleton()->set_editor_hint(true);
 	SkyCycle *editor_sky = memnew(SkyCycle);
 	editor_sky->set_day_length(60.0);
 	CHECK_FALSE(editor_sky->is_internal_frame_enabled());
 	memdelete(editor_sky);
 	Engine::get_singleton()->set_editor_hint(false);
+#endif
 }
 
 TEST_CASE("[Sky][SkyCycle] The look properties round trip and clamp") {
@@ -766,12 +768,14 @@ TEST_CASE("[Sky][SkyCycle] The frame runs for drifting clouds, but not in the ed
 	CHECK(sky->is_internal_frame_enabled());
 	memdelete(sky);
 
+#ifdef TOOLS_ENABLED // A template build has no editor hint to set.
 	Engine::get_singleton()->set_editor_hint(true);
 	SkyCycle *editor_sky = memnew(SkyCycle);
 	editor_sky->set_day_length(0.0);
 	CHECK_FALSE(editor_sky->is_internal_frame_enabled());
 	memdelete(editor_sky);
 	Engine::get_singleton()->set_editor_hint(false);
+#endif
 }
 
 struct FrameCost {
