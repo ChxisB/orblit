@@ -296,6 +296,30 @@ TEST_CASE("[Sky][SkyCycle][Stage] The environment an author set is kept and the 
 	leave_stage(authored);
 }
 
+TEST_CASE("[Sky][SkyCycle][Stage] An environment set after ready gets the sky at the next update") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	enter_stage(sky);
+	const Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	Ref<Environment> later;
+	later.instantiate();
+	sky->set_environment(later);
+	CHECK(later->get_sky().is_null());
+	sky->set_time_of_day(13.0);
+	CHECK(later->get_background() == Environment::BG_SKY);
+	REQUIRE(later->get_sky().is_valid());
+	CHECK(later->get_sky()->get_material() == material);
+	CHECK(later->get_ambient_source() == Environment::AMBIENT_SOURCE_SKY);
+
+	sky->set_environment(Ref<Environment>());
+	sky->set_time_of_day(14.0);
+	const Ref<Environment> made = sky->get_environment();
+	REQUIRE(made.is_valid());
+	REQUIRE(made->get_sky().is_valid());
+	CHECK(made->get_sky()->get_material() == material);
+	leave_stage(sky);
+}
+
 TEST_CASE("[Sky][SkyCycle][Stage] A second sky in the same scene warns") {
 	SkyCycle *first = make_equinox_sky(12.0);
 	SkyCycle *second = make_equinox_sky(12.0);

@@ -22,7 +22,8 @@ struct SkyScatterState;
 // changes, and at no other time. When it is ready the entity builds a sky and
 // a shader material, and shows them through the Environment the author set. If
 // there is none it makes one, and does not store it, because it is built again
-// on each ready. A change reaches the material only as the uniforms that moved.
+// on each ready. An Environment set later gets the sky at the next update.
+// A change reaches the material only as the uniforms that moved.
 // Two internal directional lights, for the sun and the moon, follow the
 // solution. The sky is also the ambient light, and the exposure and the fog of
 // the Environment follow it. The lights are not saved with the scene.
@@ -38,7 +39,7 @@ struct SkyScatterState;
 // moves on in steps of `WRITE_STEP`, not on every frame.
 // Properties save in the order the date is checked, so a day is checked
 // against its own month.
-class SkyCycle : public WorldEnvironment {
+class SkyCycle final : public WorldEnvironment {
 	ORBLIT_CLASS(SkyCycle, WorldEnvironment);
 
 	SkyCalendar calendar{ 2024, 6, 21, 12.0 };
@@ -93,6 +94,7 @@ class SkyCycle : public WorldEnvironment {
 	void update_frame_processing();
 	DirectionalLight3D *add_light(const StringName &p_name);
 	void build_sky();
+	void attach_environment();
 	void update_sky();
 	void write_uniforms(const SkyScatterState &p_state);
 	void write_stars(const SkyScatterState &p_state, real_t p_moon_glow);
@@ -185,6 +187,7 @@ public:
 	Vector3 get_moon_direction() const;
 	real_t get_moon_illumination() const;
 	bool is_day() const;
+	// The tests read these two counters to see how often the sky is solved and written.
 	uint32_t get_solve_count() const;
 	uint32_t get_uniform_write_count() const;
 

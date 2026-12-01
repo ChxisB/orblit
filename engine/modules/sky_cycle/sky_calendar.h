@@ -13,7 +13,7 @@ class SkyCalendar final {
 public:
 	static constexpr int MIN_YEAR = 1;
 	static constexpr int MAX_YEAR = 9999;
-	// The last hour a day can hold. It is a hair under 24 so that 24 is the next day.
+	// The last hour a day can hold. A time of 24 or more is held to it. Only `advance` carries into the next day.
 	static constexpr double MAX_HOURS = 24.0 - 1e-9;
 
 private:

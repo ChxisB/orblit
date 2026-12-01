@@ -100,28 +100,35 @@ void SkyCycle::build_sky() {
 	sky_material.instantiate();
 	sky_material->set_shader(sky_shader);
 
-	Ref<Sky> built_sky;
-	built_sky.instantiate();
-	built_sky->set_material(sky_material);
+	uniforms = SkyUniforms(sky_material);
+	update_sky();
+}
 
+void SkyCycle::attach_environment() {
 	Ref<Environment> environment = get_environment();
 	if (environment.is_null()) {
 		environment.instantiate();
 		own_environment = environment;
 		set_environment(environment);
 	}
+	// The author can set another Environment at any time, so each update checks that the sky is in it.
+	const Ref<Sky> current = environment->get_sky();
+	if (current.is_valid() && current->get_material().ptr() == sky_material.ptr()) {
+		return;
+	}
+	Ref<Sky> built_sky;
+	built_sky.instantiate();
+	built_sky->set_material(sky_material);
 	environment->set_background(Environment::BG_SKY);
 	environment->set_sky(built_sky);
 	environment->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
-
-	uniforms = SkyUniforms(sky_material);
-	update_sky();
 }
 
 void SkyCycle::update_sky() {
 	if (sky_material.is_null()) {
 		return;
 	}
+	attach_environment();
 	SkyScatterOptions options;
 	options.air_thickness = air_thickness;
 	options.haze = haze;
@@ -179,10 +186,7 @@ void SkyCycle::write_lighting(const SkyScatterState &p_state) {
 	sun_light->set_shadow(sun_shadows);
 	apply_light(moon_light, solution.moon, lighting.moon_color, lighting.moon_energy);
 
-	Ref<Environment> environment = get_environment();
-	if (environment.is_null()) {
-		return;
-	}
+	const Ref<Environment> environment = get_environment();
 	environment->set_ambient_light_color(NIGHT_AMBIENT_COLOR);
 	environment->set_ambient_light_energy(night_ambient);
 	environment->set_ambient_light_sky_contribution(lighting.ambient_sky_contribution);
