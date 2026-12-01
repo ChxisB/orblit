@@ -38,7 +38,7 @@ internal interface IProjectFiles
 }
 
 /// <summary>What the editor window needs from the open scene. The window owns this interface.</summary>
-internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImportFiles, IExportGame, IStartupScreens
+internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImportFiles, IExportGame, IProjectSettings, IAutoloads, IInputMap, IStartupScreens
 {
     // The script, graph and import views each name one of these lists too, so the scene names each once.
     new IReadOnlyList<string> Scripts();

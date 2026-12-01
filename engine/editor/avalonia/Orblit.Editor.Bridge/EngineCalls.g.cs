@@ -149,11 +149,23 @@ public static unsafe class EngineCalls
     static readonly EngineMethod ObjectGetPropertyListMethod = new("Object", "get_property_list", 3995934104);
     static readonly EngineMethod ObjectGetMethod = new("Object", "get", 2760726917);
     static readonly EngineMethod ObjectSetMethod = new("Object", "set", 3776071444);
+    static readonly EngineMethod ObjectPropertyGetRevertMethod = new("Object", "property_get_revert", 2760726917);
+    static readonly EngineMethod ConfigFileLoadMethod = new("ConfigFile", "load", 166001499);
+    static readonly EngineMethod ConfigFileSaveMethod = new("ConfigFile", "save", 166001499);
+    static readonly EngineMethod ConfigFileGetValueMethod = new("ConfigFile", "get_value", 89809366);
+    static readonly EngineMethod ConfigFileSetValueMethod = new("ConfigFile", "set_value", 2504492430);
+    static readonly EngineMethod ConfigFileHasSectionKeyMethod = new("ConfigFile", "has_section_key", 820780508);
+    static readonly EngineMethod ConfigFileEraseSectionKeyMethod = new("ConfigFile", "erase_section_key", 3186203200);
+    static readonly EngineMethod InputMapHasActionMethod = new("InputMap", "has_action", 2619796661);
+    static readonly EngineMethod InputMapActionGetDeadzoneMethod = new("InputMap", "action_get_deadzone", 1391627649);
+    static readonly EngineMethod InputMapGetBuiltinActionsTextMethod = new("InputMap", "get_builtin_actions_text", 2841200299);
     static readonly EngineMethod ClassRegistryGetParentClassMethod = new("ClassRegistry", "get_parent_class", 1965194235);
     static readonly EngineMethod ClassRegistryGetInheritersFromClassMethod = new("ClassRegistry", "get_inheriters_from_class", 1761182771);
     static readonly EngineMethod ClassRegistryCanInstantiateMethod = new("ClassRegistry", "can_instantiate", 2619796661);
     static readonly EngineMethod ClassRegistryClassGetApiTypeMethod = new("ClassRegistry", "class_get_api_type", 3310495372);
     static readonly EngineMethod ClassRegistryClassGetSignalListMethod = new("ClassRegistry", "class_get_signal_list", 3504980660);
+    static readonly EngineMethod ClassRegistryClassExistsMethod = new("ClassRegistry", "class_exists", 2619796661);
+    static readonly EngineMethod ResourceUidEnsurePathMethod = new("ResourceUID", "ensure_path", 1703090593);
     static readonly EngineMethod ObjectGetSignalListMethod = new("Object", "get_signal_list", 3995934104);
     static readonly EngineMethod ObjectGetSignalConnectionListMethod = new("Object", "get_signal_connection_list", 3147814860);
     static readonly EngineMethod ObjectConnectMethod = new("Object", "connect", 1518946055);
@@ -1248,6 +1260,98 @@ public static unsafe class EngineCalls
         host.Call(ObjectSetMethod, target, args, null);
     }
 
+    public static object? ObjectPropertyGetRevert(this EngineHost host, nint target, string property)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(property);
+        using var result = NativeVariant.Create();
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ObjectPropertyGetRevertMethod, target, args, result.Slot);
+        return result.Read();
+    }
+
+    public static long ConfigFileLoad(this EngineHost host, nint target, string path)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(path);
+        long result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ConfigFileLoadMethod, target, args, &result);
+        return result;
+    }
+
+    public static long ConfigFileSave(this EngineHost host, nint target, string path)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(path);
+        long result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ConfigFileSaveMethod, target, args, &result);
+        return result;
+    }
+
+    public static object? ConfigFileGetValue(this EngineHost host, nint target, string section, string key)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        using var a2 = NativeVariant.From(null);
+        using var result = NativeVariant.Create();
+        void** args = stackalloc void*[] { a0, a1, a2.Slot };
+        host.Call(ConfigFileGetValueMethod, target, args, result.Slot);
+        return result.Read();
+    }
+
+    public static void ConfigFileSetValue(this EngineHost host, nint target, string section, string key, object value)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        using var a2 = NativeVariant.From(value);
+        void** args = stackalloc void*[] { a0, a1, a2.Slot };
+        host.Call(ConfigFileSetValueMethod, target, args, null);
+    }
+
+    public static bool ConfigFileHasSectionKey(this EngineHost host, nint target, string section, string key)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        ulong result = 0;
+        void** args = stackalloc void*[] { a0, a1 };
+        host.Call(ConfigFileHasSectionKeyMethod, target, args, &result);
+        return (result & 0xFF) != 0;
+    }
+
+    public static void ConfigFileEraseSectionKey(this EngineHost host, nint target, string section, string key)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(section);
+        void* a1 = scope.String(key);
+        void** args = stackalloc void*[] { a0, a1 };
+        host.Call(ConfigFileEraseSectionKeyMethod, target, args, null);
+    }
+
+    public static bool ClassRegistryClassExists(this EngineHost host, nint target, string className)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(className);
+        ulong result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ClassRegistryClassExistsMethod, target, args, &result);
+        return (result & 0xFF) != 0;
+    }
+
+    public static string ResourceUidEnsurePath(this EngineHost host, nint target, string reference)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.String(reference);
+        void* result = scope.Result(VariantType.String);
+        void** args = stackalloc void*[] { a0 };
+        host.Call(ResourceUidEnsurePathMethod, target, args, result);
+        return NativeText.ReadString(result);
+    }
+
     public static string ClassRegistryGetParentClass(this EngineHost host, nint target, string className)
     {
         using var scope = new NativeScope();
@@ -1274,6 +1378,34 @@ public static unsafe class EngineCalls
         {
             NativeApi.VariantDestructor((int)VariantType.PackedStringArray)(result);
         }
+    }
+
+    public static bool InputMapHasAction(this EngineHost host, nint target, string action)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(action);
+        ulong result = 0;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(InputMapHasActionMethod, target, args, &result);
+        return (result & 0xFF) != 0;
+    }
+
+    public static float InputMapActionGetDeadzone(this EngineHost host, nint target, string action)
+    {
+        using var scope = new NativeScope();
+        void* a0 = scope.StringName(action);
+        double result = default;
+        void** args = stackalloc void*[] { a0 };
+        host.Call(InputMapActionGetDeadzoneMethod, target, args, &result);
+        return (float)result;
+    }
+
+    public static string InputMapGetBuiltinActionsText(this EngineHost host, nint target)
+    {
+        using var scope = new NativeScope();
+        void* result = scope.Result(VariantType.String);
+        host.Call(InputMapGetBuiltinActionsTextMethod, target, null, result);
+        return NativeText.ReadString(result);
     }
 
     public static bool ClassRegistryCanInstantiate(this EngineHost host, nint target, string className)

@@ -77,6 +77,19 @@ has started it.
   templates are installed. Download Templates takes them from the first
   https mirror in the release's list on orblitengine.com, or they install
   from a `.tpz` on disk.
+- File > Project settings lists the engine's settings by section. The basic
+  ones show until All settings is ticked, and a search finds any. A change
+  writes that one key to `project.orblit`, and Reset takes it out. A setting
+  that needs a restart says so. A few kinds show read only, such as a list or
+  a whole number vector.
+- File > Always loaded lists the scripts and scenes that load with every game,
+  in load order. A script finds one at `/root/` and its name. Add, Up, Down
+  and Remove write the `[globals]` lines of `project.orblit` and no others.
+- File > Keys and buttons lists the names a game asks for, such as jump, with
+  the keys and buttons that answer to each. Add an action, rename it, set its
+  dead zone, and add or remove a key, mouse button, joypad button or joypad
+  axis. A change writes the `[input]` lines of `project.orblit` and no
+  others. An action nobody touched is written back as it was.
 - Game passes its run settings to the game as engine flags, and shows the
   running game's monitors and live scene tree. It runs one to four copies,
   and brings the game window to the front on macOS and Windows. The Debugger panel shows the
@@ -101,6 +114,13 @@ says why on hover.
 - Picking several entities in the viewport. Move, Remove and Duplicate act
   on the selected entity alone, and only it is outlined.
 - The Audio, Animation and Shader Editor bottom panels.
+- Localization, shader globals, global groups, import defaults, new settings,
+  new platform overrides and undo in Project settings.
+- Screens for editor plugins.
+- In Keys and buttons: the built-in `ui_*` actions, pressing a key to pick it,
+  a device other than all devices, a key location, and undo.
+- Undo in Always loaded, and its Global variable tick. C# and graph scripts
+  both ignore the tick.
 - Save as, Save all, Reopen closed scene and Find in files.
 - New C# script, New folder, Rename, Duplicate, Move to and Delete in the
   Files menus.

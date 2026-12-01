@@ -43,7 +43,7 @@ internal sealed class FakeScene : IEditorScene
 
     public string SceneFile { get; set; } = "";
 
-    public string ProjectName { get; init; } = "";
+    public string ProjectName { get; set; } = "";
 
     public OutlineNode? Outline() => _isOpen ? _root : null;
 
@@ -333,6 +333,85 @@ internal sealed class FakeScene : IEditorScene
 
     /// <summary>When set, a template install throws this.</summary>
     public Exception? TemplateFault { get; set; }
+
+    /// <summary>The settings project.orblit holds.</summary>
+    public List<ProjectSetting> SettingList { get; } = [];
+
+    /// <summary>The settings written and reset, in order. A reset has no value.</summary>
+    public List<(string Name, object? Value)> SettingChanges { get; } = [];
+
+    /// <summary>When set, reading and writing settings throw this.</summary>
+    public Exception? SettingFault { get; set; }
+
+    public IReadOnlyList<ProjectSetting> Settings() => SettingFault is null ? [.. SettingList] : throw SettingFault;
+
+    public void SetSetting(string name, object value) => ChangeSetting(name, value);
+
+    public void ResetSetting(string name) => ChangeSetting(name, null);
+
+    void ChangeSetting(string name, object? value)
+    {
+        if (SettingFault is not null)
+        {
+            throw SettingFault;
+        }
+
+        SettingChanges.Add((name, value));
+        if (name == "application/config/name")
+        {
+            ProjectName = value as string ?? "";
+        }
+    }
+
+    /// <summary>What project.orblit loads with every game, in order.</summary>
+    public List<Autoload> AutoloadList { get; } = [];
+
+    /// <summary>The scripts and scenes that can be added to it.</summary>
+    public List<string> AutoloadFileList { get; } = [];
+
+    /// <summary>When set, writing that list throws this.</summary>
+    public Exception? AutoloadFault { get; set; }
+
+    public IReadOnlyList<Autoload> Autoloads() => [.. AutoloadList];
+
+    public void SetAutoloads(IReadOnlyList<Autoload> autoloads)
+    {
+        if (AutoloadFault is not null)
+        {
+            throw AutoloadFault;
+        }
+
+        AutoloadList.Clear();
+        AutoloadList.AddRange(autoloads);
+    }
+
+    public IReadOnlyList<string> AutoloadFiles() => [.. AutoloadFileList];
+
+    public bool IsEngineClass(string name) => name == "Camera3D";
+
+    /// <summary>What project.orblit holds under [input], in order.</summary>
+    public List<InputAction> InputList { get; } = [];
+
+    /// <summary>When set, writing that list throws this.</summary>
+    public Exception? InputFault { get; set; }
+
+    /// <summary>What the engine holds before the project adds its own, such as ui_accept.</summary>
+    public List<InputAction> BuiltInList { get; } = [];
+
+    public IReadOnlyList<InputAction> BuiltInActions() => [.. BuiltInList];
+
+    public IReadOnlyList<InputAction> InputActions() => [.. InputList];
+
+    public void SetInputActions(IReadOnlyList<InputAction> actions)
+    {
+        if (InputFault is not null)
+        {
+            throw InputFault;
+        }
+
+        InputList.Clear();
+        InputList.AddRange(actions);
+    }
 
     public IReadOnlyList<ExportPreset> Presets() => [.. ExportList];
 

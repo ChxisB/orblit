@@ -5,6 +5,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
+using Orblit.Editor.Bridge;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
 
 namespace Orblit.Editor.App.Tests;
@@ -19,7 +20,7 @@ public sealed class EditorMenuTests
         [
             "New scene…", "Find a scene…", "Open recent", "  Scenes you open show here",
             "-", "Save",
-            "-", "Startup screens…", "Export game…",
+            "-", "Startup screens…", "Export game…", "Project settings…", "Always loaded…", "Keys and buttons…",
         ],
         ["Edit"] = ["Undo", "Redo", "-", "Search"],
         ["View"] =
@@ -129,6 +130,9 @@ public sealed class EditorMenuTests
                     "Save: Saves the open scene",
                     "Startup screens…: Videos and images your game shows as it starts",
                     "Export game…: Makes a game people can play on Mac, Windows or Linux",
+                    "Project settings…: How the whole game starts, looks and plays",
+                    "Always loaded…: Scripts and scenes that stay loaded in every scene",
+                    "Keys and buttons…: Names for the keys and buttons a game reacts to",
                     "Undo: Every change can be undone. History lists them.",
                     "Redo: Puts back the change you undid",
                     "Search: Files, things, settings and actions in one place",
@@ -167,6 +171,9 @@ public sealed class EditorMenuTests
             Assert.Equal(
                 [
                     "Find a scene…=Quick Open Scene…",
+                    "Project settings…=Project Settings…",
+                    "Always loaded…=Autoload",
+                    "Keys and buttons…=Input Map",
                     "Collision shapes=Visible Collision Shapes",
                     "Paths=Visible Paths",
                     "Navigation=Visible Navigation",
@@ -542,6 +549,72 @@ public sealed class EditorMenuTests
 
             Assert.True(window.StartupScreens.Dialog.IsVisible);
             Assert.Contains("1. intro.ogv", ReferenceWindow.Texts(window.StartupScreens.Rows));
+        });
+    }
+
+    [Fact]
+    public void Project_settings_opens_the_dialog_on_the_open_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.SettingList.Add(new ProjectSetting("application/config/name", 4, "Cube") { Basic = true });
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Project settings…"));
+
+            Assert.True(window.ProjectSettingsDialog.Dialog.IsVisible);
+            Assert.Equal(["application/config/name"], window.ProjectSettingsDialog.Rows.Keys);
+        });
+    }
+
+    [Fact]
+    public void Always_loaded_opens_the_dialog_on_the_open_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.AutoloadList.Add(new Autoload("Sound", "res://sound.cs"));
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Always loaded…"));
+
+            Assert.True(window.AutoloadDialog.Dialog.IsVisible);
+            Assert.Equal(["Sound"], window.AutoloadDialog.Rows.Keys);
+        });
+    }
+
+    [Fact]
+    public void Keys_and_buttons_opens_the_dialog_on_the_open_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.InputList.Add(new InputAction("jump", 0.5, [InputBinding.Key(32, Modifiers.None)]));
+            var window = OpenAtReferenceSize(scene);
+
+            Press(Find(NativeMenu.GetMenu(window)!, "Keys and buttons…"));
+
+            Assert.True(window.InputMapDialog.Dialog.IsVisible);
+            Assert.Equal(["jump"], window.InputMapDialog.Rows.Keys);
+        });
+    }
+
+    [Fact]
+    public void A_project_renamed_in_Project_settings_shows_in_the_window_title_at_once()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene { ProjectName = "Cube" };
+            scene.SettingList.Add(new ProjectSetting("application/config/name", 4, "Cube") { Basic = true });
+            var window = OpenAtReferenceSize(scene);
+            Press(Find(NativeMenu.GetMenu(window)!, "Project settings…"));
+            var name = (TextBox)window.ProjectSettingsDialog.Rows["application/config/name"].Editor;
+
+            name.Text = "Dice";
+            name.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+
+            Assert.EndsWith("Dice", window.Title);
         });
     }
 

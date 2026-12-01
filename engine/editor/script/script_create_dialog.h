@@ -15,6 +15,7 @@ class LineEdit;
 
 class ScriptCreateDialog : public ConfirmationDialog {
 	ORBLIT_CLASS(ScriptCreateDialog, ConfirmationDialog);
+	friend class TestScriptCreateDialogAccessor;
 
 	enum {
 		MSG_ID_SCRIPT,
@@ -64,6 +65,7 @@ class ScriptCreateDialog : public ConfirmationDialog {
 
 	void _path_hbox_sorted();
 	bool _can_be_built_in();
+	ScriptLanguage *_get_selected_language() const;
 	void _path_changed(const String &p_path = String());
 	void _language_changed(int l = 0);
 	void _built_in_pressed();

@@ -142,6 +142,26 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public void Reimport() => scene.Reimport();
 
+    public IReadOnlyList<ProjectSetting> Settings() => scene.Settings();
+
+    public void SetSetting(string name, object value) => scene.SetSetting(name, value);
+
+    public void ResetSetting(string name) => scene.ResetSetting(name);
+
+    public IReadOnlyList<Autoload> Autoloads() => scene.Autoloads();
+
+    public void SetAutoloads(IReadOnlyList<Autoload> autoloads) => scene.SetAutoloads(autoloads);
+
+    public IReadOnlyList<string> AutoloadFiles() => scene.AutoloadFiles();
+
+    public bool IsEngineClass(string name) => scene.IsEngineClass(name);
+
+    public IReadOnlyList<InputAction> InputActions() => scene.InputActions();
+
+    public void SetInputActions(IReadOnlyList<InputAction> actions) => scene.SetInputActions(actions);
+
+    public IReadOnlyList<InputAction> BuiltInActions() => scene.BuiltInActions();
+
     public IReadOnlyList<string> StartupScreens() => scene.StartupScreens();
 
     public void SetStartupScreens(IReadOnlyList<string> screens) => scene.SetStartupScreens(screens);

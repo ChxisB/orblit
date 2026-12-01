@@ -21,7 +21,7 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed class VectorRow : Grid
 {
-    // The label column is 96 wide. The row is 30 high and its fields 28. The tag is 18 wide.
+    // The label column is 96 wide unless given. The row is 30 high and its fields 28. The tag is 18 wide.
     const double LabelWidth = 96;
     const double LabelGap = Gaps.Item;
     const double RowHeight = 30;
@@ -46,12 +46,12 @@ internal sealed class VectorRow : Grid
     readonly TextBlock _fault = Parts.FaultLine();
     Vector3? _shown;
 
-    public VectorRow(string label, string unit = "", int axes = 3)
+    public VectorRow(string label, string unit = "", int axes = 3, double labelWidth = LabelWidth)
     {
         Label = label;
         _axes = [.. Enumerable.Range(0, axes).Select(_ => AxisBox())];
         _fields = new Border[axes];
-        ColumnDefinitions = new ColumnDefinitions($"{LabelWidth},{LabelGap},*");
+        ColumnDefinitions = new ColumnDefinitions($"{labelWidth},{LabelGap},*");
         RowDefinitions = new RowDefinitions($"{RowHeight},Auto");
         // Styles, not local values, so focus can light the edge of the field that holds the caret. Bad text comes
         // last, so its red wins over the caret's light.

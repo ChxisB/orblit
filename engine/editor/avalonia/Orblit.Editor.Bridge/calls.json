@@ -137,6 +137,8 @@
   "ClassRegistry.can_instantiate",
   "ClassRegistry.class_get_api_type",
   "ClassRegistry.class_get_signal_list",
+  "ClassRegistry.class_exists",
+  "ResourceUID.ensure_path",
   "Object.get_signal_list",
   "Object.get_signal_connection_list",
   "Object.connect",
@@ -189,5 +191,15 @@
   "GraphScript.get_payload",
   "GraphScript.paste_payload",
   "GraphScript.set_base_type",
-  "GraphScript.get_base_type"
+  "GraphScript.get_base_type",
+  "Object.property_get_revert",
+  "ConfigFile.load",
+  "ConfigFile.save",
+  "ConfigFile.get_value",
+  "ConfigFile.set_value",
+  "ConfigFile.has_section_key",
+  "ConfigFile.erase_section_key",
+  "InputMap.has_action",
+  "InputMap.action_get_deadzone",
+  "InputMap.get_builtin_actions_text"
 ]

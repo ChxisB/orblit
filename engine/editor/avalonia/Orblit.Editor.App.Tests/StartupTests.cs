@@ -125,6 +125,10 @@ public sealed class StartupTests
             Assert.Equal(["res://hero.cs"], project.Scripts());
             Assert.Equal("3D", project.SceneKindOf("res://main.oscn"));
             Assert.Equal(File.GetLastWriteTimeUtc(Path.Combine(folder, "main.oscn")), project.ModifiedOf("res://main.oscn"));
+
+            File.WriteAllText(Path.Combine(folder, "project.orblit"), "[application]\nconfig/name=\"Renamed\"\n");
+            project.ReadName();
+            Assert.Equal("Renamed", project.ProjectName);
         }
         finally
         {

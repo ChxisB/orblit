@@ -79,6 +79,10 @@ internal sealed class WindowedChecks : IChecks
         ("the planar camera and its backdrop stay out of the outline and the saved scene", PlanarCameraStaysOutOfTheScene),
         ("a planar rotate and scale drag turn and scale about the pivot, and a snapped move adds up small steps", PlanarRotateScaleAndSnapWork),
         ("a line the engine logs reaches the output log, and a clear drops the lines read so far", EngineLogReachesTheOutputLog),
+        ("a project setting set and reset in the running game leaves project.orblit as it was, comments included", ProjectSettingLeavesTheFileAlone),
+        ("a scene that [globals] names by its path is under the root of a running game, by the name given there", GlobalsEntryIsUnderTheRoot),
+        ("actions that [input] holds in the shape the Keys and buttons dialog writes are known to a running game, with their dead zones", InputActionsAreKnownToTheGame),
+        ("the engine gives the built-in actions as project file text, in name order", BuiltInActionsComeAsProjectText),
     ];
 
     void FrameHasTheClearColour()
@@ -1469,6 +1473,74 @@ internal sealed class WindowedChecks : IChecks
         _log.Clear();
         _log.Poll();
         Assert.DoesNotContain(_log.Lines, line => line.Contains("nope_for_the_log.tres"));
+    }
+
+    // The running game changes some settings in memory, so a write of the whole project would keep those too.
+    void ProjectSettingLeavesTheFileAlone()
+    {
+        const string Width = "display/window/size/viewport_width";
+        var settings = new EngineProjectSettings(_host, _folder);
+        var file = Path.Combine(_folder, "project.orblit");
+        var before = Lines(file);
+
+        settings.Set(Width, 1920L);
+
+        Assert.Equal(["window/size/viewport_width=1920"], Lines(file).Except(before).Where(line => line != "[display]"));
+        Assert.Empty(before.Except(Lines(file)));
+
+        settings.Reset(Width);
+
+        Assert.Equal(before, Lines(file));
+    }
+
+    // The engine writes [input] back in its own long form when it saves. It holds the same actions, so the lines of that section are left out.
+    static string[] Lines(string file)
+    {
+        var inInput = false;
+        var kept = new List<string>();
+        foreach (var line in File.ReadAllLines(file).Where(line => line.Length > 0))
+        {
+            inInput = line.StartsWith('[') ? line == "[input]" : inInput;
+            if (!inInput)
+            {
+                kept.Add(line);
+            }
+        }
+
+        return [.. kept];
+    }
+
+    // The fixture's [globals] names the scene as the Always loaded dialog writes an entry.
+    void GlobalsEntryIsUnderTheRoot()
+    {
+        var root = _host.StageGetRoot(_host.EngineGetMainLoop(_host.Singleton("Engine")));
+
+        var names = Enumerable.Range(0, (int)_host.EntityGetChildCount(root, false))
+            .Select(at => _host.EntityGetName(_host.EntityGetChild(root, at, false)));
+
+        Assert.Contains("AlwaysThere", names);
+    }
+
+    // The fixture's [input] holds two actions as the Keys and buttons dialog writes them.
+    void InputActionsAreKnownToTheGame()
+    {
+        var map = _host.Singleton("InputMap");
+
+        Assert.True(_host.InputMapHasAction(map, "jump"));
+        Assert.True(_host.InputMapHasAction(map, "move left"));
+        Assert.False(_host.InputMapHasAction(map, "nothing"));
+        Assert.Equal(0.5f, _host.InputMapActionGetDeadzone(map, "jump"));
+        Assert.Equal(0.25f, _host.InputMapActionGetDeadzone(map, "move left"));
+    }
+
+    // The Keys and buttons dialog reads this text with the parser it has for project.orblit.
+    void BuiltInActionsComeAsProjectText()
+    {
+        var text = new EngineInputMap(_host).BuiltInActionsText();
+
+        Assert.Contains("\nui_accept={\n\"deadzone\": 0.5,\n\"events\": [Object(InputEventKey,", "\n" + text);
+        Assert.Contains("\nui_cancel={", "\n" + text);
+        Assert.True(text.IndexOf("ui_accept={", StringComparison.Ordinal) < text.IndexOf("ui_cancel={", StringComparison.Ordinal));
     }
 
     const string SolidScene = """
