@@ -10,6 +10,9 @@ has started it.
   project's `.oscn` files. A new scene, a closed scene tab and an instanced
   scene file are all done from the editor. Opening a scene saves the open one
   first, if it has edits.
+- A placed scene is one row, and a click on any part of it selects the whole
+  copy. Change its parts in the original scene. A copy that already has
+  editable children lists them.
 - The viewport draws the scene through a windowed engine. A left drag orbits
   the editor camera and the wheel zooms. A click selects the entity whose
   pivot lands nearest. The editor camera is never saved. Frame keeps the

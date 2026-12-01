@@ -383,11 +383,12 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     List<nint> ChildrenOf(nint entity) => [.. NodeOf(entity).Children.Select(child => child.Handle)];
 
+    // The place counts the scene's own siblings, as MoveWithinParent does.
     (nint Parent, int Index) SpotOf(nint entity)
     {
         var path = scene.Outline()!.PathTo(entity);
         var parent = path[^2];
-        return (parent.Handle, parent.Children.ToList().FindIndex(child => child.Handle == entity));
+        return (parent.Handle, parent.OwnChildren().FindIndex(child => child.Handle == entity));
     }
 
     readonly record struct Place(nint Entity, Vector3 Position, Vector3 Rotation, Vector3 Scale);

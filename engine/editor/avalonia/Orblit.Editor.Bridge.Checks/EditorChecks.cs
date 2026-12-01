@@ -47,6 +47,9 @@ internal sealed class EditorChecks : IChecks
         ("the UI surface takes a frame of the right size and refuses any other", UiSurfaceChecksTheFrameSize),
         ("a new scene file is written with its root, and an instance of it is saved as a reference and not a copy", NewSceneIsSavedAndInstanced),
         ("an instance reads the scene file as last saved, not as it was first loaded", InstanceReadsTheSavedFile),
+        ("a duplicated instance, alone or under a duplicated parent, is saved as a second reference with what the level added to it", DuplicatedInstanceIsStillAReference),
+        ("a placed scene lists only what the level added to it, and with editable children it lists the rest", PlacedSceneListsWhatASaveKeeps),
+        ("a part of an editable copy is not renamed, removed or moved, and what the level adds beside it still moves among its own and is saved so", PartsOfAnEditableCopyStayPut),
         ("a closed scene has no outline, and the next one opens", ClosedSceneHasNoOutline),
         ("an entity of a scene that is no longer open has no handles and no rings", EntityOfAnotherSceneHasNoGizmo),
         ("a scene path outside res://, an empty name and a class that is no entity are refused, and a file that is no scene does not instance", SceneFileRefusals),
@@ -440,7 +443,7 @@ internal sealed class EditorChecks : IChecks
         Assert.DoesNotContain("Inner", saved);
         var again = Assert.Single(_editor.Outline()!.Children);
         Assert.Equal("Made", again.Name);
-        Assert.Equal(["Inner"], again.Children.Select(c => c.Name));
+        Assert.Equal(["Inner"], NamesUnder(again.Handle));
         Assert.NotEqual(0, instance);
     }
 
@@ -457,9 +460,103 @@ internal sealed class EditorChecks : IChecks
 
         var second = _editor.Instance(_editor.Outline()!.Handle, "res://fresh.oscn");
 
-        var instance = _editor.Outline()!.PathTo(second)[^1];
-        Assert.Equal(["Later"], instance.Children.Select(c => c.Name));
+        Assert.Equal(["Later"], NamesUnder(second));
     }
+
+    void DuplicatedInstanceIsStillAReference()
+    {
+        WritePart("res://twin_part.oscn");
+        _editor.CreateScene("res://twins.oscn", "Entity3D", "Twins");
+        _editor.OpenScene("res://twins.oscn");
+        var group = _editor.AddChild(_editor.Outline()!.Handle, "Entity3D", "Group");
+        var part = _editor.Instance(group, "res://twin_part.oscn");
+        _editor.AddChild(part, "Marker3D", "Added");
+        _editor.MoveTo(part, new Vector3(1, 2, 3));
+
+        _editor.Duplicate(part);
+        _editor.Duplicate(group);
+        _editor.Save();
+        var saved = File.ReadAllText(Path.Combine(_folder, "twins.oscn"));
+        _editor.CloseScene();
+        _editor.OpenScene("res://twins.oscn");
+
+        var parts = _editor.Outline()!.Children.SelectMany(parent => parent.Children).Select(node => node.Handle).ToList();
+        Assert.DoesNotContain("Inner", saved);
+        Assert.Equal(4, parts.Count);
+        Assert.All(parts, handle => Assert.Equal(["Inner", "Added"], NamesUnder(handle)));
+        Assert.All(parts, handle => Assert.Equal(new Vector3(1, 2, 3), _editor.PositionOf(handle)));
+    }
+
+    void PlacedSceneListsWhatASaveKeeps()
+    {
+        WritePart("res://row_part.oscn");
+        _editor.CreateScene("res://rows.oscn", "Entity3D", "Rows");
+        _editor.OpenScene("res://rows.oscn");
+        var part = _editor.Instance(_editor.Outline()!.Handle, "res://row_part.oscn");
+        IEnumerable<string> Listed() => _editor.Outline()!.Find(part)!.Children.Select(node => node.Name);
+        Assert.Empty(Listed());
+        Assert.True(_editor.Holds("Marker3D"));
+
+        _editor.AddChild(part, "Marker3D", "First");
+        var second = _editor.AddChild(part, "Marker3D", "Second");
+        // The marker the scene brought is above both, and a step counts only what is listed.
+        _editor.MoveWithinParent(second, -1);
+        _editor.MoveWithinParent(second, -1);
+        Assert.Equal(["Inner", "Second", "First"], NamesUnder(part));
+        _editor.MoveWithinParent(second, 1);
+        Assert.Equal(["First", "Second"], Listed());
+
+        _editor.Save();
+        _editor.CloseScene();
+        File.AppendAllText(Path.Combine(_folder, "rows.oscn"), "\n[editable path=\"Part\"]\n");
+        _editor.OpenScene("res://rows.oscn");
+        part = Assert.Single(_editor.Outline()!.Children).Handle;
+        Assert.Equal(["Inner", "First", "Second"], Listed());
+        Assert.Equal([true, false, false], _editor.Outline()!.Find(part)!.Children.Select(node => node.PlacedPart));
+    }
+
+    void PartsOfAnEditableCopyStayPut()
+    {
+        WritePart("res://fixed_part.oscn");
+        _editor.CreateScene("res://fixed.oscn", "Entity3D", "Fixed");
+        _editor.OpenScene("res://fixed.oscn");
+        _editor.Instance(_editor.Outline()!.Handle, "res://fixed_part.oscn");
+        _editor.Save();
+        _editor.CloseScene();
+        File.AppendAllText(Path.Combine(_folder, "fixed.oscn"), "\n[editable path=\"Part\"]\n");
+        _editor.OpenScene("res://fixed.oscn");
+        var root = _editor.Outline()!.Handle;
+        var part = Assert.Single(_editor.Outline()!.Children);
+        var inner = Assert.Single(part.Children).Handle;
+
+        Assert.Throws<InvalidOperationException>(() => _editor.Rename(inner, "Other"));
+        Assert.Throws<InvalidOperationException>(() => _editor.Detach(inner));
+        Assert.Throws<InvalidOperationException>(() => _editor.Reparent(inner, root, false));
+        Assert.Throws<InvalidOperationException>(() => _editor.MoveWithinParent(inner, 1));
+        Assert.Equal(["Inner"], NamesUnder(part.Handle));
+
+        IEnumerable<string> Listed() => _editor.Outline()!.Children[0].Children.Select(node => node.Name);
+        _editor.AddChild(part.Handle, "Marker3D", "First");
+        _editor.MoveWithinParent(_editor.AddChild(part.Handle, "Marker3D", "Second"), -2);
+        Assert.Equal(["Inner", "Second", "First"], Listed());
+        _editor.Save();
+        _editor.CloseScene();
+        _editor.OpenScene("res://fixed.oscn");
+        Assert.Equal(["Inner", "Second", "First"], Listed());
+    }
+
+    // A scene to place in others: a root with one marker named Inner.
+    void WritePart(string resourcePath)
+    {
+        _editor.CreateScene(resourcePath, "Entity3D", "Part");
+        _editor.OpenScene(resourcePath);
+        _editor.AddChild(_editor.Outline()!.Handle, "Marker3D", "Inner");
+        _editor.Save();
+    }
+
+    // Every child the engine holds, listed in the outline or not.
+    IEnumerable<string> NamesUnder(nint entity) =>
+        Enumerable.Range(0, (int)_host.EntityGetChildCount(entity, false)).Select(i => _host.EntityGetName(_host.EntityGetChild(entity, i, false)));
 
     void ClosedSceneHasNoOutline()
     {

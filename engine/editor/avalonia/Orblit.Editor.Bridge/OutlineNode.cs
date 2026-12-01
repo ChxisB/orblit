@@ -1,6 +1,6 @@
 namespace Orblit.Editor.Bridge;
 
-/// <summary>What the editor has done to an entity besides its place: hidden, locked against picking, or grouped.</summary>
+/// <summary>What there is to know about an entity besides its place: hidden, locked against picking, grouped, or brought by a placed scene.</summary>
 [Flags]
 public enum OutlineFlags
 {
@@ -8,6 +8,7 @@ public enum OutlineFlags
     Hidden = 1,
     Locked = 2,
     Grouped = 4,
+    PlacedPart = 8,
 }
 
 /// <summary>One entity of the open scene. The handle is valid until the scene closes.</summary>
@@ -18,6 +19,12 @@ public sealed record OutlineNode(nint Handle, string Name, string ClassName, IRe
     public bool Locked => Flags.HasFlag(OutlineFlags.Locked);
 
     public bool Grouped => Flags.HasFlag(OutlineFlags.Grouped);
+
+    /// <summary>A placed scene brought this entity, so it keeps its place there.</summary>
+    public bool PlacedPart => Flags.HasFlag(OutlineFlags.PlacedPart);
+
+    /// <summary>The children this scene owns, in order. A move or a place among siblings counts only these.</summary>
+    public List<OutlineNode> OwnChildren() => [.. Children.Where(child => !child.PlacedPart)];
 
     /// <summary>Only an entity with a place in a plane or in space can be hidden, locked or grouped in the viewport.</summary>
     public static bool IsPlaced(string className) =>
