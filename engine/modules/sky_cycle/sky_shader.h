@@ -9,15 +9,19 @@
 #include "core/string/ustring.h"
 
 // The sky shader. It does what changes per pixel: the in-scatter of the air,
-// the sun disc, the moon as a lit sphere and the ground below the horizon.
-// Everything that changes once a frame arrives as a uniform.
+// the sun disc, the moon as a lit sphere, the ground below the horizon and the
+// clouds. Everything that changes once a frame arrives as a uniform.
 //
 // The output is linear HDR. There is no tonemap, no TIME and no LIGHTn_*
 // built-in. Each of those would make the engine render the radiance map
 // again every frame.
 namespace SkyShader {
 
-constexpr const char *BODY = R"GLSL(
+// The meters the cloud noise covers before it repeats. The entity needs it to turn
+// a wind speed into a scroll of the noise.
+constexpr double CLOUD_TILE = 8000.0;
+
+constexpr const char *ATMOSPHERE = R"GLSL(
 uniform vec3 sun_direction = vec3(0.0, 1.0, 0.0);
 uniform vec3 moon_direction = vec3(0.0, -1.0, 0.0);
 uniform vec3 rayleigh;
@@ -100,9 +104,120 @@ vec3 moon_face(vec3 dir, float moon_cos) {
 	float edge = 1.0 - smoothstep(0.92, 1.0, q);
 	return moon_color * texture(moon_texture, uv).rgb * lit * edge;
 }
+)GLSL";
 
-void sky() {
-	vec3 dir = EYEDIR;
+// Thin high cloud and lit cumulus. They are drawn in the half resolution pass, so
+// they cost a quarter of the pixels, and the full pass lays them over the sky.
+// The radiance map gets one flat tint instead of the march.
+constexpr const char *CLOUDS = R"GLSL(
+uniform sampler2D cloud_noise : repeat_enable, filter_linear_mipmap, hint_default_white;
+uniform float cloud_coverage = 0.5;
+uniform float cloud_density = 1.0;
+uniform float cloud_altitude = 1500.0;
+uniform float cirrus_coverage = 0.3;
+uniform vec2 cloud_offset = vec2(0.0);
+
+// The depth of the cumulus slab in meters. CLOUD_TILE, the meters the noise
+// covers before it repeats, comes from the head of the shader.
+const float CLOUD_THICKNESS = 900.0;
+const int CLOUD_STEPS = 6;
+// Opacity a meter of full density adds.
+const float CLOUD_EXTINCTION = 0.004;
+// How far toward the sun the one shadow fetch looks, in meters.
+const float CLOUD_SHADOW_REACH = 250.0;
+const float CIRRUS_HEIGHT = 7000.0;
+const float CLOUD_PIXEL_ANGLE = 0.003;
+
+float cloud_at(vec2 uv, float height_in_slab, float lod) {
+	vec2 n = textureLod(cloud_noise, uv, lod).rg;
+	// More coverage means a lower bar for the noise to clear. The noise rarely leaves 0.25 to 0.75.
+	float threshold = mix(0.76, 0.34, cloud_coverage);
+	// The slab is thin at both ends, and the detail erodes the top more than the base.
+	float profile = smoothstep(0.0, 0.2, height_in_slab) * (1.0 - smoothstep(0.55, 1.0, height_in_slab));
+	float shape = n.r - (1.0 - profile) * 0.25 - n.g * 0.2 * height_in_slab;
+	return smoothstep(threshold, threshold + 0.12, shape);
+}
+
+// Premultiplied color in rgb and opacity in a.
+vec4 cumulus(vec3 dir, float lod) {
+	float up = dir.y;
+	float t0 = cloud_altitude / up;
+	float t1 = (cloud_altitude + CLOUD_THICKNESS) / up;
+	float dt = (t1 - t0) / float(CLOUD_STEPS);
+
+	float clear = 1.0;
+	float weighted_height = 0.0;
+	for (int i = 0; i < CLOUD_STEPS; i++) {
+		float h = (float(i) + 0.5) / float(CLOUD_STEPS);
+		vec3 p = dir * (t0 + (float(i) + 0.5) * dt);
+		float d = cloud_at(p.xz / CLOUD_TILE + cloud_offset, h, lod);
+		float a = 1.0 - exp(-d * cloud_density * CLOUD_EXTINCTION * dt);
+		weighted_height += clear * a * h;
+		clear *= 1.0 - a;
+		// Nothing past this shows.
+		if (clear < 0.02) {
+			break;
+		}
+	}
+	float opacity = 1.0 - clear;
+	if (opacity < 0.003) {
+		return vec4(0.0);
+	}
+
+	// One fetch toward the sun says how much cloud lies between the sun and
+	// the middle of what the eye sees.
+	float h_mid = weighted_height / opacity;
+	vec3 mid = dir * mix(t0, t1, h_mid);
+	vec3 toward = mid + sun_direction * CLOUD_SHADOW_REACH;
+	float h_sun = clamp(h_mid + sun_direction.y * CLOUD_SHADOW_REACH / CLOUD_THICKNESS, 0.0, 1.0);
+	float shadow = exp(-cloud_at(toward.xz / CLOUD_TILE + cloud_offset, h_sun, lod) * cloud_density * CLOUD_EXTINCTION * CLOUD_SHADOW_REACH);
+
+	// Thin cloud toward the sun shines at its edge, as light bends forward through it.
+	float forward = pow(max(dot(dir, sun_direction), 0.0), 10.0);
+	vec3 direct = light_high * (shadow * mix(0.6, 1.0, h_mid) + 3.0 * forward * (1.0 - opacity));
+	vec3 ambient = horizon_color * 0.85 * mix(0.5, 1.0, h_mid);
+	return vec4((direct + ambient) * opacity, opacity);
+}
+
+vec4 cirrus(vec3 dir, float lod) {
+	// A plane far above the cumulus. The streaks run along X.
+	vec2 plane = dir.xz / dir.y * CIRRUS_HEIGHT / CLOUD_TILE;
+	float n = textureLod(cloud_noise, vec2(plane.x * 0.4, plane.y) * 1.5 + cloud_offset * 2.0, lod).g;
+	float opacity = smoothstep(mix(0.7, 0.35, cirrus_coverage), mix(0.9, 0.6, cirrus_coverage), n) * 0.5;
+	vec3 lit = light_high * 0.8 + horizon_color * 0.7;
+	return vec4(lit * opacity, opacity);
+}
+
+vec4 cloud_layers(vec3 dir) {
+	if (dir.y <= 0.0) {
+		return vec4(0.0);
+	}
+	// The plane stretches toward the horizon, so a pixel covers more noise there.
+	float lod = max(log2(cloud_altitude * float(textureSize(cloud_noise, 0).x) * CLOUD_PIXEL_ANGLE / CLOUD_TILE) - 2.0 * log2(max(dir.y, 0.02)), 0.0);
+
+	vec4 low = vec4(0.0);
+	if (cloud_coverage > 0.0) {
+		low = cumulus(dir, lod);
+	}
+	vec4 high = vec4(0.0);
+	if (cirrus_coverage > 0.0) {
+		high = cirrus(dir, lod);
+	}
+	// The thin cloud is behind the cumulus.
+	vec4 both = vec4(low.rgb + high.rgb * (1.0 - low.a), low.a + high.a * (1.0 - low.a));
+	// Cloud ends at the horizon, as the ground hides it.
+	return both * smoothstep(0.0, 0.12, dir.y);
+}
+
+// The radiance map sees the mean of the clouds as an even veil.
+vec4 cloud_veil(vec3 dir) {
+	float opacity = cloud_coverage * 0.6 * min(cloud_density, 1.0) * smoothstep(0.0, 0.3, dir.y);
+	return vec4((light_high * 0.35 + horizon_color * 0.7) * opacity, opacity);
+}
+)GLSL";
+
+constexpr const char *SKY_MAIN = R"GLSL(
+vec3 sky_color(vec3 dir) {
 	float up = max(dir.y, 0.0);
 	float cos_sun = dot(dir, sun_direction);
 
@@ -146,16 +261,40 @@ void sky() {
 		color += moon_face(dir, moon_cos) * above;
 	}
 
-	COLOR = color;
+	return color;
+}
+
+void sky() {
+#ifdef CLOUDS
+	if (AT_HALF_RES_PASS) {
+		vec4 clouds = AT_CUBEMAP_PASS ? cloud_veil(EYEDIR) : cloud_layers(EYEDIR);
+		COLOR = clouds.rgb;
+		ALPHA = clouds.a;
+	} else {
+		// The clouds hide what is behind them, the discs and the stars too.
+		COLOR = sky_color(EYEDIR) * (1.0 - HALF_RES_COLOR.a) + HALF_RES_COLOR.rgb;
+	}
+#else
+	COLOR = sky_color(EYEDIR);
+#endif
 }
 )GLSL";
 
 // The constants the shader shares with SkyScatter are written into its head,
-// so the two cannot drift apart.
-inline String get_code() {
-	return vformat("shader_type sky;\n\nconst float MIE_G = %s;\nconst float MIE_EXTINCTION = %s;\nconst float AIR_MASS_OFFSET = %s;\nconst float SUN_DISK_GAIN = %s;\n",
-				   rtos(SkyScatter::MIE_G), rtos(SkyScatter::MIE_EXTINCTION), rtos(SkyScatter::AIR_MASS_OFFSET), rtos(SkyScatter::SUN_DISK_GAIN)) +
-			String::utf8(BODY);
+// so the two cannot drift apart. The half resolution pass is a cost of its own,
+// so only a shader with clouds asks for it.
+inline String get_code(bool p_clouds) {
+	String code = "shader_type sky;\n";
+	if (p_clouds) {
+		code += vformat("render_mode use_half_res_pass;\n#define CLOUDS\nconst float CLOUD_TILE = %s;\n", rtos(CLOUD_TILE));
+	}
+	code += vformat("\nconst float MIE_G = %s;\nconst float MIE_EXTINCTION = %s;\nconst float AIR_MASS_OFFSET = %s;\nconst float SUN_DISK_GAIN = %s;\n",
+			rtos(SkyScatter::MIE_G), rtos(SkyScatter::MIE_EXTINCTION), rtos(SkyScatter::AIR_MASS_OFFSET), rtos(SkyScatter::SUN_DISK_GAIN));
+	code += String::utf8(ATMOSPHERE);
+	if (p_clouds) {
+		code += String::utf8(CLOUDS);
+	}
+	return code + String::utf8(SKY_MAIN);
 }
 
 } // namespace SkyShader

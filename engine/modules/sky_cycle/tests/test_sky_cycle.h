@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../sky_cycle.h"
+#include "../sky_shader.h"
 
 #include "core/config/engine.h"
 #include "core/io/image.h"
@@ -19,10 +20,11 @@
 
 namespace TestSkyCycle {
 
-// A sky at the equator on the March equinox, with its clock stopped.
+// A sky at the equator on the March equinox, with its clock and its clouds stopped.
 static SkyCycle *make_equinox_sky(double p_hours) {
 	SkyCycle *sky = memnew(SkyCycle);
 	sky->set_day_length(0.0);
+	sky->set_cloud_wind(Vector2());
 	sky->set_year(2000);
 	sky->set_month(3);
 	sky->set_day(20);
@@ -190,6 +192,7 @@ TEST_CASE("[Sky][SkyCycle] A running clock rolls into the next day") {
 
 TEST_CASE("[Sky][SkyCycle] The clock runs only in a game, and only when a day has a length") {
 	SkyCycle *sky = memnew(SkyCycle);
+	sky->set_cloud_wind(Vector2());
 	sky->set_day_length(0.0);
 	CHECK_FALSE(sky->is_internal_frame_enabled());
 	sky->set_day_length(60.0);
@@ -255,7 +258,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] A ready entity builds a sky, a shader material
 	// A shader that fails to compile lists no uniforms.
 	List<PropertyInfo> uniforms;
 	material->get_shader()->get_shader_uniform_list(&uniforms);
-	CHECK(uniforms.size() == 20);
+	CHECK(uniforms.size() == 26);
 	leave_stage(sky);
 }
 
@@ -561,6 +564,166 @@ TEST_CASE("[Sky][SkyCycle][Stage] A running day writes no star uniform at noon")
 	CHECK(material->get_shader_parameter("star_twinkle").get_type() == Variant::NIL);
 	CHECK(material->get_shader_parameter("star_rotation").get_type() == Variant::NIL);
 	leave_stage(sky);
+}
+
+static int count_uniforms(const Ref<ShaderMaterial> &p_material) {
+	List<PropertyInfo> uniforms;
+	p_material->get_shader()->get_shader_uniform_list(&uniforms);
+	return uniforms.size();
+}
+
+TEST_CASE("[Sky][SkyCycle] The cloud properties round trip and clamp") {
+	SkyCycle *sky = memnew(SkyCycle);
+	CHECK(sky->is_clouds_enabled());
+	sky->set_cloud_coverage(2.0);
+	CHECK(sky->get_cloud_coverage() == doctest::Approx(1.0));
+	sky->set_cloud_coverage(-1.0);
+	CHECK(sky->get_cloud_coverage() == doctest::Approx(0.0));
+	sky->set_cloud_coverage(0.7);
+	sky->set_cloud_density(-2.0);
+	CHECK(sky->get_cloud_density() == doctest::Approx(0.0));
+	sky->set_cloud_density(1.5);
+	sky->set_cloud_altitude(5.0);
+	CHECK(sky->get_cloud_altitude() == doctest::Approx(100.0));
+	sky->set_cloud_altitude(90000.0);
+	CHECK(sky->get_cloud_altitude() == doctest::Approx(6000.0));
+	sky->set_cloud_altitude(2500.0);
+	sky->set_cirrus_coverage(5.0);
+	CHECK(sky->get_cirrus_coverage() == doctest::Approx(1.0));
+	sky->set_cirrus_coverage(0.2);
+
+	sky->set_cloud_wind(Vector2(3, -4));
+	ERR_PRINT_OFF;
+	sky->set_cloud_wind(Vector2(Math::INF, 0));
+	sky->set_cloud_wind(Vector2(0, Math::NaN));
+	ERR_PRINT_ON;
+	CHECK(sky->get_cloud_wind().is_equal_approx(Vector2(3, -4)));
+	sky->set_clouds_enabled(false);
+
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(sky) == OK);
+	memdelete(sky);
+
+	SkyCycle *copy = Object::cast_to<SkyCycle>(prefab->instantiate(Prefab::GEN_EDIT_STATE_DISABLED));
+	REQUIRE(copy != nullptr);
+	CHECK_FALSE(copy->is_clouds_enabled());
+	CHECK(copy->get_cloud_coverage() == doctest::Approx(0.7));
+	CHECK(copy->get_cloud_density() == doctest::Approx(1.5));
+	CHECK(copy->get_cloud_altitude() == doctest::Approx(2500.0));
+	CHECK(copy->get_cirrus_coverage() == doctest::Approx(0.2));
+	CHECK(copy->get_cloud_wind().is_equal_approx(Vector2(3, -4)));
+	memdelete(copy);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] Clouds on give the shader its cloud code and the material its uniforms") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_coverage(0.8);
+	sky->set_cloud_altitude(2000.0);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
+	CHECK(count_uniforms(material) == 26);
+	CHECK(real_t(material->get_shader_parameter("cloud_coverage")) == doctest::Approx(0.8));
+	CHECK(real_t(material->get_shader_parameter("cloud_altitude")) == doctest::Approx(2000.0));
+	Ref<Texture2D> noise = material->get_shader_parameter("cloud_noise");
+	REQUIRE(noise.is_valid());
+	CHECK(noise->get_width() == 256);
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] Clouds off leave no cloud code, no half resolution pass and no cloud uniform") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_clouds_enabled(false);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	CHECK_FALSE(material->get_shader()->get_code().contains("use_half_res_pass"));
+	CHECK(count_uniforms(material) == 20);
+	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::NIL);
+	CHECK(material->get_shader_parameter("cloud_coverage").get_type() == Variant::NIL);
+	CHECK(material->get_shader_parameter("cloud_offset").get_type() == Variant::NIL);
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] Clouds switch on and off while the sky is running") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_clouds_enabled(false);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+	REQUIRE(count_uniforms(material) == 20);
+
+	sky->set_clouds_enabled(true);
+	CHECK(material->get_shader()->get_code().contains("use_half_res_pass"));
+	CHECK(count_uniforms(material) == 26);
+	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::OBJECT);
+
+	// The dummy renderer keeps the uniforms of an earlier compile, so only the code shows the swap.
+	sky->set_clouds_enabled(false);
+	CHECK_FALSE(material->get_shader()->get_code().contains("use_half_res_pass"));
+
+	// The values stay on the material across the swap, so the change cache can skip them.
+	const uint32_t before = sky->get_uniform_write_count();
+	sky->set_clouds_enabled(true);
+	CHECK(sky->get_uniform_write_count() == before);
+	CHECK(real_t(material->get_shader_parameter("cloud_coverage")) == doctest::Approx(0.5));
+	CHECK(material->get_shader_parameter("cloud_noise").get_type() == Variant::OBJECT);
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The wind drifts the clouds with a stopped clock, one write a frame") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_cloud_wind(Vector2(6, 0));
+	CHECK(sky->is_internal_frame_enabled());
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+	const Vector2 start = material->get_shader_parameter("cloud_offset");
+	CHECK(start.is_equal_approx(Vector2()));
+	const double time = sky->get_time_of_day();
+
+	const uint32_t before = sky->get_uniform_write_count();
+	sky->advance_clock(10.0);
+	CHECK(sky->get_uniform_write_count() == before + 1);
+	// 60 m of wind on one noise tile. The offset runs backwards, so the clouds go with the wind.
+	const Vector2 moved = material->get_shader_parameter("cloud_offset");
+	CHECK(moved.x == doctest::Approx(1.0 - 60.0 / SkyShader::CLOUD_TILE));
+	CHECK(moved.y == doctest::Approx(0.0));
+	CHECK(sky->get_time_of_day() == doctest::Approx(time));
+
+	sky->advance_clock(1.0e9);
+	const Vector2 wrapped = material->get_shader_parameter("cloud_offset");
+	CHECK(wrapped.x >= 0.0);
+	CHECK(wrapped.x < 1.0);
+
+	const uint32_t still = sky->get_uniform_write_count();
+	ERR_PRINT_OFF;
+	sky->advance_clock(Math::NaN);
+	sky->advance_clock(Math::INF);
+	ERR_PRINT_ON;
+	sky->set_cloud_wind(Vector2());
+	sky->advance_clock(30.0);
+	CHECK(sky->get_uniform_write_count() == still);
+	CHECK_FALSE(sky->is_internal_frame_enabled());
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle] The frame runs for drifting clouds, but not in the editor or with clouds off") {
+	SkyCycle *sky = memnew(SkyCycle);
+	sky->set_day_length(0.0);
+	CHECK(sky->is_internal_frame_enabled());
+	sky->set_clouds_enabled(false);
+	CHECK_FALSE(sky->is_internal_frame_enabled());
+	sky->set_clouds_enabled(true);
+	CHECK(sky->is_internal_frame_enabled());
+	memdelete(sky);
+
+	Engine::get_singleton()->set_editor_hint(true);
+	SkyCycle *editor_sky = memnew(SkyCycle);
+	editor_sky->set_day_length(0.0);
+	CHECK_FALSE(editor_sky->is_internal_frame_enabled());
+	memdelete(editor_sky);
+	Engine::get_singleton()->set_editor_hint(false);
 }
 
 } // namespace TestSkyCycle

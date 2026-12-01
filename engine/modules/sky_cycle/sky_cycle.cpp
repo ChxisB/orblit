@@ -4,12 +4,14 @@
 #include "sky_cycle.h"
 
 #include "sky_lighting.h"
+#include "sky_noise.h"
 #include "sky_scatter.h"
 #include "sky_shader.h"
 
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
 #include "scene/resources/environment.h"
+#include "scene/resources/image_texture.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
 #include "scene/spatial/light_spatial.h"
@@ -25,6 +27,13 @@ constexpr real_t STAR_MOON_WASH = 0.7;
 // The twinkle phase turns this fast, in radians a second. The shader gives each
 // star a whole number of turns, so the phase can wrap at one turn.
 constexpr double TWINKLE_RATE = Math::PI;
+
+// The cloud noise is one picture for every sky, so its seed is fixed. The
+// cloud pattern is the same from one run to the next.
+constexpr int CLOUD_NOISE_SIZE = 256;
+constexpr uint32_t CLOUD_NOISE_SEED = 2024;
+constexpr real_t CLOUD_ALTITUDE_MIN = 100.0;
+constexpr real_t CLOUD_ALTITUDE_MAX = 6000.0;
 
 // A light shines along its -Z axis, so +Z points at the body that lights.
 Basis face_toward(const Vector3 &p_direction) {
@@ -86,11 +95,10 @@ void SkyCycle::build_sky() {
 	sun_light = add_light(SNAME("SunLight"));
 	moon_light = add_light(SNAME("MoonLight"));
 
-	Ref<Shader> shader;
-	shader.instantiate();
-	shader->set_code(SkyShader::get_code());
+	sky_shader.instantiate();
+	sky_shader->set_code(SkyShader::get_code(clouds_enabled));
 	sky_material.instantiate();
-	sky_material->set_shader(shader);
+	sky_material->set_shader(sky_shader);
 
 	Ref<Sky> built_sky;
 	built_sky.instantiate();
@@ -142,6 +150,7 @@ void SkyCycle::write_uniforms(const SkyScatterState &p_state) {
 	uniforms.set(SNAME("ground_color"), ground_color);
 	uniforms.set(SNAME("moon_texture"), moon_texture);
 	write_stars(p_state, moon_glow);
+	write_clouds();
 }
 
 void SkyCycle::write_stars(const SkyScatterState &p_state, real_t p_moon_glow) {
@@ -188,18 +197,44 @@ void SkyCycle::write_lighting(const SkyScatterState &p_state) {
 	environment->set_fog_sky_affect(0.0);
 }
 
-bool SkyCycle::is_clock_running() const {
-	return day_length > 0.0 && !Engine::get_singleton()->is_editor_hint();
+void SkyCycle::write_clouds() {
+	if (!clouds_enabled) {
+		return;
+	}
+	if (cloud_noise.is_null()) {
+		cloud_noise = ImageTexture::create_from_image(SkyNoise::bake(CLOUD_NOISE_SIZE, CLOUD_NOISE_SEED));
+	}
+	uniforms.set(SNAME("cloud_noise"), cloud_noise);
+	uniforms.set(SNAME("cloud_coverage"), cloud_coverage);
+	uniforms.set(SNAME("cloud_density"), cloud_density);
+	uniforms.set(SNAME("cloud_altitude"), cloud_altitude);
+	uniforms.set(SNAME("cirrus_coverage"), cirrus_coverage);
+	uniforms.set(SNAME("cloud_offset"), cloud_offset);
 }
 
-void SkyCycle::update_clock_processing() {
-	set_internal_frame_enabled(is_clock_running());
+void SkyCycle::drift_clouds(double p_seconds) {
+	if (!clouds_enabled || sky_material.is_null() || !Math::is_finite(p_seconds)) {
+		return;
+	}
+	// The noise at a point of the sky moves against the offset, so the offset runs backwards to carry the clouds with the wind.
+	const Vector2 step = cloud_wind * real_t(p_seconds / SkyShader::CLOUD_TILE);
+	cloud_offset = Vector2(Math::fposmod(cloud_offset.x - step.x, real_t(1)), Math::fposmod(cloud_offset.y - step.y, real_t(1)));
+	uniforms.set(SNAME("cloud_offset"), cloud_offset);
+}
+
+bool SkyCycle::needs_frame() const {
+	const bool drifting = clouds_enabled && cloud_wind != Vector2();
+	return (day_length > 0.0 || drifting) && !Engine::get_singleton()->is_editor_hint();
+}
+
+void SkyCycle::update_frame_processing() {
+	set_internal_frame_enabled(needs_frame());
 }
 
 void SkyCycle::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ENTER_STAGE: {
-			update_clock_processing();
+			update_frame_processing();
 		} break;
 
 		case NOTIFICATION_START: {
@@ -256,7 +291,7 @@ double SkyCycle::get_time_of_day() const {
 void SkyCycle::set_day_length(double p_seconds) {
 	ERR_FAIL_COND(!Math::is_finite(p_seconds));
 	day_length = MAX(p_seconds, 0.0);
-	update_clock_processing();
+	update_frame_processing();
 }
 
 double SkyCycle::get_day_length() const {
@@ -460,7 +495,75 @@ real_t SkyCycle::get_star_map_energy() const {
 	return star_map_energy;
 }
 
+void SkyCycle::set_clouds_enabled(bool p_enabled) {
+	if (p_enabled == clouds_enabled) {
+		return;
+	}
+	clouds_enabled = p_enabled;
+	// The shader without clouds has no half resolution pass, so the code is swapped, not only switched.
+	if (sky_shader.is_valid()) {
+		sky_shader->set_code(SkyShader::get_code(clouds_enabled));
+	}
+	update_frame_processing();
+	update_sky();
+}
+
+bool SkyCycle::is_clouds_enabled() const {
+	return clouds_enabled;
+}
+
+void SkyCycle::set_cloud_coverage(real_t p_coverage) {
+	ERR_FAIL_COND(!Math::is_finite(p_coverage));
+	cloud_coverage = CLAMP(p_coverage, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_cloud_coverage() const {
+	return cloud_coverage;
+}
+
+void SkyCycle::set_cloud_density(real_t p_density) {
+	ERR_FAIL_COND(!Math::is_finite(p_density));
+	cloud_density = MAX(p_density, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_cloud_density() const {
+	return cloud_density;
+}
+
+void SkyCycle::set_cloud_altitude(real_t p_meters) {
+	ERR_FAIL_COND(!Math::is_finite(p_meters));
+	cloud_altitude = CLAMP(p_meters, CLOUD_ALTITUDE_MIN, CLOUD_ALTITUDE_MAX);
+	update_sky();
+}
+
+real_t SkyCycle::get_cloud_altitude() const {
+	return cloud_altitude;
+}
+
+void SkyCycle::set_cloud_wind(const Vector2 &p_meters_per_second) {
+	ERR_FAIL_COND(!p_meters_per_second.is_finite());
+	cloud_wind = p_meters_per_second;
+	update_frame_processing();
+}
+
+Vector2 SkyCycle::get_cloud_wind() const {
+	return cloud_wind;
+}
+
+void SkyCycle::set_cirrus_coverage(real_t p_coverage) {
+	ERR_FAIL_COND(!Math::is_finite(p_coverage));
+	cirrus_coverage = CLAMP(p_coverage, real_t(0), real_t(1));
+	update_sky();
+}
+
+real_t SkyCycle::get_cirrus_coverage() const {
+	return cirrus_coverage;
+}
+
 void SkyCycle::advance_clock(double p_seconds) {
+	drift_clouds(p_seconds);
 	if (day_length <= 0.0) {
 		return;
 	}
@@ -551,6 +654,19 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_star_map_energy", "energy"), &SkyCycle::set_star_map_energy);
 	ClassRegistry::bind_method(D_METHOD("get_star_map_energy"), &SkyCycle::get_star_map_energy);
 
+	ClassRegistry::bind_method(D_METHOD("set_clouds_enabled", "enabled"), &SkyCycle::set_clouds_enabled);
+	ClassRegistry::bind_method(D_METHOD("is_clouds_enabled"), &SkyCycle::is_clouds_enabled);
+	ClassRegistry::bind_method(D_METHOD("set_cloud_coverage", "coverage"), &SkyCycle::set_cloud_coverage);
+	ClassRegistry::bind_method(D_METHOD("get_cloud_coverage"), &SkyCycle::get_cloud_coverage);
+	ClassRegistry::bind_method(D_METHOD("set_cloud_density", "density"), &SkyCycle::set_cloud_density);
+	ClassRegistry::bind_method(D_METHOD("get_cloud_density"), &SkyCycle::get_cloud_density);
+	ClassRegistry::bind_method(D_METHOD("set_cloud_altitude", "meters"), &SkyCycle::set_cloud_altitude);
+	ClassRegistry::bind_method(D_METHOD("get_cloud_altitude"), &SkyCycle::get_cloud_altitude);
+	ClassRegistry::bind_method(D_METHOD("set_cloud_wind", "meters_per_second"), &SkyCycle::set_cloud_wind);
+	ClassRegistry::bind_method(D_METHOD("get_cloud_wind"), &SkyCycle::get_cloud_wind);
+	ClassRegistry::bind_method(D_METHOD("set_cirrus_coverage", "coverage"), &SkyCycle::set_cirrus_coverage);
+	ClassRegistry::bind_method(D_METHOD("get_cirrus_coverage"), &SkyCycle::get_cirrus_coverage);
+
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
 	ClassRegistry::bind_method(D_METHOD("get_sun_direction"), &SkyCycle::get_sun_direction);
 	ClassRegistry::bind_method(D_METHOD("get_moon_direction"), &SkyCycle::get_moon_direction);
@@ -586,6 +702,14 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "star_brightness", PROPERTY_HINT_RANGE, "0,8,0.01,or_greater"), "set_star_brightness", "get_star_brightness");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "star_map", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name()), "set_star_map", "get_star_map");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "star_map_energy", PROPERTY_HINT_RANGE, "0,8,0.01,or_greater"), "set_star_map_energy", "get_star_map_energy");
+
+	ADD_GROUP("Clouds", "");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "clouds_enabled"), "set_clouds_enabled", "is_clouds_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_coverage", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_cloud_coverage", "get_cloud_coverage");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_density", PROPERTY_HINT_RANGE, "0,4,0.01,or_greater"), "set_cloud_density", "get_cloud_density");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cloud_altitude", PROPERTY_HINT_RANGE, "100,6000,1,suffix:m"), "set_cloud_altitude", "get_cloud_altitude");
+	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "cloud_wind", PROPERTY_HINT_NONE, "suffix:m/s"), "set_cloud_wind", "get_cloud_wind");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cirrus_coverage", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_cirrus_coverage", "get_cirrus_coverage");
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

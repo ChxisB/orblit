@@ -29,6 +29,10 @@ struct SkyScatterState;
 // Stars come from a hash in the shader and turn with the hours and the season.
 // The twinkle phase moves with the running clock, and a paused night writes
 // nothing to the material.
+// Clouds are drawn in the half resolution pass from noise baked once on the CPU.
+// The wind scrolls the noise, so a game writes one uniform a frame while the
+// clouds drift, and none while they are still. With clouds off the shader has no
+// cloud code and no half resolution pass.
 // Properties save in the order the date is checked, so a day is checked
 // against its own month.
 class SkyCycle : public WorldEnvironment {
@@ -62,23 +66,35 @@ class SkyCycle : public WorldEnvironment {
 	real_t star_map_energy = 1.0;
 	double twinkle_phase = 0.0;
 
+	bool clouds_enabled = true;
+	real_t cloud_coverage = 0.5;
+	real_t cloud_density = 1.0;
+	real_t cloud_altitude = 1500.0;
+	Vector2 cloud_wind = Vector2(6, 2);
+	real_t cirrus_coverage = 0.3;
+	Vector2 cloud_offset;
+	Ref<Texture2D> cloud_noise;
+
 	DirectionalLight3D *sun_light = nullptr;
 	DirectionalLight3D *moon_light = nullptr;
 	Ref<Environment> own_environment;
+	Ref<Shader> sky_shader;
 	Ref<ShaderMaterial> sky_material;
 	SkyUniforms uniforms;
 
 	void set_date(int p_year, int p_month, int p_day, double p_hours);
 	void set_place(double p_latitude, double p_longitude);
 	void solve();
-	bool is_clock_running() const;
-	void update_clock_processing();
+	bool needs_frame() const;
+	void update_frame_processing();
 	DirectionalLight3D *add_light(const StringName &p_name);
 	void build_sky();
 	void update_sky();
 	void write_uniforms(const SkyScatterState &p_state);
 	void write_stars(const SkyScatterState &p_state, real_t p_moon_glow);
 	void write_lighting(const SkyScatterState &p_state);
+	void write_clouds();
+	void drift_clouds(double p_seconds);
 
 protected:
 	void _notification(int p_what);
@@ -142,7 +158,20 @@ public:
 	void set_star_map_energy(real_t p_energy);
 	real_t get_star_map_energy() const;
 
-	// Moves the clock on by real seconds. Does nothing while `day_length` is 0.
+	void set_clouds_enabled(bool p_enabled);
+	bool is_clouds_enabled() const;
+	void set_cloud_coverage(real_t p_coverage);
+	real_t get_cloud_coverage() const;
+	void set_cloud_density(real_t p_density);
+	real_t get_cloud_density() const;
+	void set_cloud_altitude(real_t p_meters);
+	real_t get_cloud_altitude() const;
+	void set_cloud_wind(const Vector2 &p_meters_per_second);
+	Vector2 get_cloud_wind() const;
+	void set_cirrus_coverage(real_t p_coverage);
+	real_t get_cirrus_coverage() const;
+
+	// Moves the clouds on by real seconds, and the clock too while `day_length` is above 0.
 	void advance_clock(double p_seconds);
 
 	Vector3 get_sun_direction() const;

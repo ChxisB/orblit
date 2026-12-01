@@ -11,6 +11,7 @@
 		When the entity is ready it adds two internal [DirectionalLight3D] children, one for the sun and one for the moon. They are not saved with the scene. The sun light takes the colour of the sun after the air it crosses, so a low sun is red. It fades out at the horizon. The moon light follows the phase of the moon and is off in the day.
 		At night the sky shows stars. They come from a hash in the shader, so no picture is needed. They turn about the celestial pole, which stands at [member latitude] above the north horizon, and they shift with the season. They twinkle a little while the clock runs. By day they cost nothing. A bright moon hides the faint ones.
 		The sky is also the ambient light. At night the ambient light is a cool blue of strength [member night_ambient]. The entity sets the exposure of the [Environment] to open up as the light goes. It also sets the fog, which takes the colour of the horizon and leaves the sky itself alone. These settings overwrite the ones the [Environment] had.
+		The sky has two layers of cloud. The low layer is lit cumulus with a bright rim toward the sun and a dark base. The high layer is thin cirrus. The clouds are cut from a noise picture that the entity bakes once, so no picture is needed. They are drawn at half the resolution of the screen, and they hide the stars and the discs behind them. In a game the wind moves them, even when the clock is stopped. In the editor they stay still. With [member clouds_enabled] off, the shader has no cloud code and the sky pays nothing for them.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -19,7 +20,7 @@
 			<return type="void" />
 			<param index="0" name="seconds" type="float" />
 			<description>
-				Moves the clock on by [param seconds] of real time, so a day passes in [member day_length] seconds. A negative value moves it back. Does nothing while [member day_length] is [code]0[/code], and does nothing if [param seconds] is not finite.
+				Moves the clouds on by [param seconds] of real time with [member cloud_wind]. Moves the clock on too, so a day passes in [member day_length] seconds. A negative value moves both back. The clock does nothing while [member day_length] is [code]0[/code]. Nothing moves if [param seconds] is not finite.
 			</description>
 		</method>
 		<method name="get_moon_direction" qualifiers="const">
@@ -50,6 +51,24 @@
 	<members>
 		<member name="air_thickness" type="float" setter="set_air_thickness" getter="get_air_thickness" default="1.0">
 			How much air the light crosses. [code]1[/code] is clean air at sea level. A larger value makes a bluer sky and a redder low sun. At [code]0[/code] there is no air. A negative value becomes [code]0[/code].
+		</member>
+		<member name="cirrus_coverage" type="float" setter="set_cirrus_coverage" getter="get_cirrus_coverage" default="0.3">
+			How much of the sky the thin high cloud covers, from [code]0[/code] to [code]1[/code]. Values outside the range are clamped. It has no effect while [member clouds_enabled] is [code]false[/code].
+		</member>
+		<member name="cloud_altitude" type="float" setter="set_cloud_altitude" getter="get_cloud_altitude" default="1500.0">
+			The height of the base of the cumulus in meters. It is clamped from [code]100[/code] to [code]6000[/code]. Low cloud looks bigger and passes over the sky faster.
+		</member>
+		<member name="cloud_coverage" type="float" setter="set_cloud_coverage" getter="get_cloud_coverage" default="0.5">
+			How much of the sky the cumulus covers, from [code]0[/code] for a clear sky to [code]1[/code] for overcast. Values outside the range are clamped.
+		</member>
+		<member name="cloud_density" type="float" setter="set_cloud_density" getter="get_cloud_density" default="1.0">
+			How thick the cumulus is. Thick cloud hides the sky and is dark at the base. A negative value becomes [code]0[/code].
+		</member>
+		<member name="cloud_wind" type="Vector2" setter="set_cloud_wind" getter="get_cloud_wind" default="Vector2(6, 2)">
+			How fast the clouds move, in meters a second along [code]X[/code] and [code]Z[/code]. The thin high cloud moves twice as fast. The clouds move in a game and stay still in the editor. A vector that is not finite is refused.
+		</member>
+		<member name="clouds_enabled" type="bool" setter="set_clouds_enabled" getter="is_clouds_enabled" default="true">
+			If [code]true[/code], the sky shows clouds. If [code]false[/code], the shader has no cloud code, the sky draws no half resolution pass, and the wind costs nothing.
 		</member>
 		<member name="day" type="int" setter="set_day" getter="get_day" default="21">
 			The day of the month, from [code]1[/code] to [code]31[/code]. A day past the end of the month becomes its last day.
