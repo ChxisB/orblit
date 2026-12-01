@@ -57,6 +57,18 @@ real_t sample(const Vector<real_t> &p_lattice, int p_cells, real_t p_u, real_t p
 	return Math::lerp(top, bottom, ty);
 }
 
+// The octaves added up at a point and scaled to 0 to 1. Each has half the weight of the one before it.
+real_t fractal(const Vector<real_t> (&p_octaves)[OCTAVES], real_t p_u, real_t p_v) {
+	constexpr real_t TOTAL_WEIGHT = 2.0 - 1.0 / (1 << (OCTAVES - 1));
+	real_t sum = 0.0;
+	real_t weight = 1.0;
+	for (int octave = 0; octave < OCTAVES; octave++) {
+		sum += weight * sample(p_octaves[octave], BASE_CELLS << octave, p_u, p_v);
+		weight *= 0.5;
+	}
+	return sum / TOTAL_WEIGHT;
+}
+
 } // namespace
 
 Ref<Image> SkyNoise::bake(int p_size, uint32_t p_seed) {
@@ -69,21 +81,13 @@ Ref<Image> SkyNoise::bake(int p_size, uint32_t p_seed) {
 		}
 	}
 
-	// Each octave has half the weight of the one before it.
-	constexpr real_t TOTAL_WEIGHT = 2.0 - 1.0 / (1 << (OCTAVES - 1));
 	Vector<uint8_t> bytes;
 	bytes.resize(p_size * p_size * CHANNELS);
 	uint8_t *out = bytes.ptrw();
 	for (int y = 0; y < p_size; y++) {
 		for (int x = 0; x < p_size; x++) {
 			for (int channel = 0; channel < CHANNELS; channel++) {
-				real_t sum = 0.0;
-				real_t weight = 1.0;
-				for (int octave = 0; octave < OCTAVES; octave++) {
-					sum += weight * sample(lattices[channel][octave], BASE_CELLS << octave, real_t(x) / p_size, real_t(y) / p_size);
-					weight *= 0.5;
-				}
-				*out++ = uint8_t(CLAMP(sum / TOTAL_WEIGHT, real_t(0), real_t(1)) * 255.0 + 0.5);
+				*out++ = uint8_t(CLAMP(fractal(lattices[channel], real_t(x) / p_size, real_t(y) / p_size), real_t(0), real_t(1)) * 255.0 + 0.5);
 			}
 		}
 	}
