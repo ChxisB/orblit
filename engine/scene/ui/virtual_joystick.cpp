@@ -5,33 +5,49 @@
 
 #include "core/config/engine.h"
 #include "core/input/input.h"
+#include "core/input/input_map.h"
 #include "core/object/class_registry.h"
 #include "scene/theme/theme_db.h"
+
+// Axis drift stays below this, so a resting gamepad does not hide the stick.
+static constexpr float DEVICE_AXIS_THRESHOLD = 0.5f;
+
+static Vector2 snap_direction(const Vector2 &p_direction, VirtualJoystick::SnapMode p_snap) {
+	if (p_snap == VirtualJoystick::SNAP_NONE) {
+		return p_direction;
+	}
+	const float step = p_snap == VirtualJoystick::SNAP_FOUR ? Math::PI / 2 : Math::PI / 4;
+	return Vector2::from_angle(Math::round(p_direction.angle() / step) * step);
+}
+
+static bool is_device_input(const Ref<InputEvent> &p_event) {
+	// A touch makes an emulated mouse press. It would hide the stick it just showed.
+	if (p_event->get_device() == InputEvent::DEVICE_ID_EMULATION) {
+		return false;
+	}
+	Ref<InputEventJoypadMotion> motion = p_event;
+	if (motion.is_valid()) {
+		return Math::abs(motion->get_axis_value()) > DEVICE_AXIS_THRESHOLD;
+	}
+	Ref<InputEventKey> key = p_event;
+	Ref<InputEventMouseButton> mouse = p_event;
+	Ref<InputEventJoypadButton> pad = p_event;
+	return (key.is_valid() || mouse.is_valid() || pad.is_valid()) && p_event->is_pressed();
+}
 
 void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 	Ref<InputEventScreenTouch> touch = p_event;
 	if (touch.is_valid()) {
 		if (touch->is_pressed()) {
-			if (touch_index == -1 && has_point(touch->get_position())) {
-				Rect2 base_rect = Rect2(joystick_pos - Vector2(0.5, 0.5) * joystick_size, Vector2(joystick_size, joystick_size));
-				if (joystick_mode == JOYSTICK_DYNAMIC || joystick_mode == JOYSTICK_FOLLOWING || (base_rect.has_point(touch->get_position()) && joystick_mode == JOYSTICK_FIXED)) {
-					if (joystick_mode == JOYSTICK_DYNAMIC || joystick_mode == JOYSTICK_FOLLOWING) {
-						joystick_pos = touch->get_position();
-					}
-
-					emit_signal(SceneStringName(pressed));
-
-					is_pressed = true;
-					touch_index = touch->get_index();
-					_update_joystick(touch->get_position());
-				}
-			}
+			_press(touch->get_position(), touch->get_index());
 		} else if (touch->get_index() == touch_index) {
 			is_pressed = false;
 			emit_signal(SNAME("released"), input_vector);
+			_pulse_action(action_release);
 
 			if (!is_flick_canceled && !has_moved) {
 				emit_signal(SNAME("tapped"));
+				_pulse_action(action_tap);
 			} else if (has_input && has_moved) {
 				emit_signal(SNAME("flicked"), input_vector);
 			}
@@ -44,6 +60,80 @@ void VirtualJoystick::gui_input(const Ref<InputEvent> &p_event) {
 		has_moved = true;
 		_update_joystick(drag->get_position());
 	}
+}
+
+void VirtualJoystick::input(const Ref<InputEvent> &p_event) {
+	if (!hide_on_device_input || Engine::get_singleton()->is_editor_hint()) {
+		return;
+	}
+	// A touch is shown here, before gui_input sees it, so the same touch presses the stick.
+	Ref<InputEventScreenTouch> touch = p_event;
+	if (touch.is_valid()) {
+		// Only undo a hide this stick made. A game may have hidden it on purpose.
+		if (hidden_by_device) {
+			hidden_by_device = false;
+			set_visible(true);
+		}
+	} else if (is_device_input(p_event) && is_visible()) {
+		hidden_by_device = true;
+		set_visible(false);
+	}
+}
+
+void VirtualJoystick::_press(const Point2 &p_pos, int p_index) {
+	if (touch_index != -1 || !has_point(p_pos) || !_in_active_region(p_pos)) {
+		return;
+	}
+	const bool moves_base = joystick_mode != JOYSTICK_FIXED;
+	const Rect2 base_rect = Rect2(joystick_pos - Vector2(0.5, 0.5) * joystick_size, Vector2(joystick_size, joystick_size));
+	if (!moves_base && !base_rect.has_point(p_pos)) {
+		return;
+	}
+	if (moves_base) {
+		joystick_pos = p_pos;
+	}
+
+	emit_signal(SceneStringName(pressed));
+	if (haptic_press_ms > 0) {
+		Input::get_singleton()->vibrate_handheld(haptic_press_ms, haptic_press_amplitude);
+	}
+
+	is_pressed = true;
+	touch_index = p_index;
+	_set_action(action_touch, true);
+	_update_joystick(p_pos);
+}
+
+bool VirtualJoystick::_past_threshold() const {
+	return has_input && input_vector.length() >= threshold_ratio;
+}
+
+void VirtualJoystick::_set_action(const StringName &p_action, bool p_held) {
+	// An empty name leaves the trigger unused. The editor has no project actions.
+	if (p_action.is_empty() || Engine::get_singleton()->is_editor_hint()) {
+		return;
+	}
+	if (!InputMap::get_singleton()->has_action(p_action)) {
+		// shortcut: only the first missing name is reported, upgrade to one warning per name when a project needs it.
+		WARN_PRINT_ONCE(vformat("VirtualJoystick action \"%s\" is not in the input map.", p_action));
+		return;
+	}
+	Input *input = Input::get_singleton();
+	if (p_held) {
+		input->action_press(p_action);
+	} else if (input->is_action_pressed(p_action)) {
+		input->action_release(p_action);
+	}
+}
+
+void VirtualJoystick::_pulse_action(const StringName &p_action) {
+	_set_action(p_action, true);
+	_set_action(p_action, false);
+}
+
+bool VirtualJoystick::_in_active_region(const Point2 &p_pos) const {
+	const Size2 size = get_size();
+	return Rect2(active_region_ratio.position * size, active_region_ratio.size * size).has_point(p_pos);
 }
 
 void VirtualJoystick::_notification(int p_what) {
@@ -65,11 +155,13 @@ void VirtualJoystick::_notification(int p_what) {
 			tip_pos = joystick_pos;
 		} break;
 
+		case NOTIFICATION_VISIBILITY_CHANGED:
 		case NOTIFICATION_EXIT_STAGE: {
-			if (!input_vector.is_zero_approx()) {
-				input_vector = Vector2();
-				_handle_input_actions();
+			// A hidden or removed stick gets no release, so a held touch would stay held.
+			if (p_what == NOTIFICATION_VISIBILITY_CHANGED && is_visible_in_stage()) {
+				break;
 			}
+			_reset();
 		} break;
 
 		case NOTIFICATION_RESIZED: {
@@ -101,7 +193,7 @@ void VirtualJoystick::_update_joystick(const Vector2 &p_pos) {
 	if (length > deadzone_ratio * clampzone_radius) {
 		has_input = true;
 		float scaled = Math::inverse_lerp(deadzone_ratio * clampzone_radius, clampzone_radius, length);
-		input_vector = direction * scaled;
+		input_vector = snap_direction(direction, snap) * scaled;
 	} else {
 		has_input = false;
 		input_vector = Vector2();
@@ -114,6 +206,7 @@ void VirtualJoystick::_update_joystick(const Vector2 &p_pos) {
 		is_flick_canceled = false;
 	}
 
+	_set_action(action_threshold, _past_threshold());
 	_handle_input_actions();
 
 	queue_redraw();
@@ -158,6 +251,8 @@ void VirtualJoystick::_reset() {
 	joystick_pos = get_size() * initial_offset_ratio;
 	tip_pos = joystick_pos;
 
+	_set_action(action_touch, false);
+	_set_action(action_threshold, false);
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		// Only release actions when not currently in the editor.
 		// Custom input actions are not defined while in the editor,
@@ -204,8 +299,40 @@ void VirtualJoystick::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_action_down", "action"), &VirtualJoystick::set_action_down);
 	ClassRegistry::bind_method(D_METHOD("get_action_down"), &VirtualJoystick::get_action_down);
 
+	ClassRegistry::bind_method(D_METHOD("set_action_touch", "action"), &VirtualJoystick::set_action_touch);
+	ClassRegistry::bind_method(D_METHOD("get_action_touch"), &VirtualJoystick::get_action_touch);
+
+	ClassRegistry::bind_method(D_METHOD("set_action_threshold", "action"), &VirtualJoystick::set_action_threshold);
+	ClassRegistry::bind_method(D_METHOD("get_action_threshold"), &VirtualJoystick::get_action_threshold);
+
+	ClassRegistry::bind_method(D_METHOD("set_action_release", "action"), &VirtualJoystick::set_action_release);
+	ClassRegistry::bind_method(D_METHOD("get_action_release"), &VirtualJoystick::get_action_release);
+
+	ClassRegistry::bind_method(D_METHOD("set_action_tap", "action"), &VirtualJoystick::set_action_tap);
+	ClassRegistry::bind_method(D_METHOD("get_action_tap"), &VirtualJoystick::get_action_tap);
+
+	ClassRegistry::bind_method(D_METHOD("set_threshold_ratio", "ratio"), &VirtualJoystick::set_threshold_ratio);
+	ClassRegistry::bind_method(D_METHOD("get_threshold_ratio"), &VirtualJoystick::get_threshold_ratio);
+
 	ClassRegistry::bind_method(D_METHOD("set_visibility_mode", "mode"), &VirtualJoystick::set_visibility_mode);
 	ClassRegistry::bind_method(D_METHOD("get_visibility_mode"), &VirtualJoystick::get_visibility_mode);
+
+	ClassRegistry::bind_method(D_METHOD("get_value"), &VirtualJoystick::get_value);
+	ClassRegistry::bind_method(D_METHOD("is_active"), &VirtualJoystick::is_active);
+
+	ClassRegistry::bind_method(D_METHOD("set_snap", "snap"), &VirtualJoystick::set_snap);
+	ClassRegistry::bind_method(D_METHOD("get_snap"), &VirtualJoystick::get_snap);
+
+	ClassRegistry::bind_method(D_METHOD("set_active_region_ratio", "ratio"), &VirtualJoystick::set_active_region_ratio);
+	ClassRegistry::bind_method(D_METHOD("get_active_region_ratio"), &VirtualJoystick::get_active_region_ratio);
+
+	ClassRegistry::bind_method(D_METHOD("set_hide_on_device_input", "hide"), &VirtualJoystick::set_hide_on_device_input);
+	ClassRegistry::bind_method(D_METHOD("is_hiding_on_device_input"), &VirtualJoystick::is_hiding_on_device_input);
+
+	ClassRegistry::bind_method(D_METHOD("set_haptic_press_ms", "ms"), &VirtualJoystick::set_haptic_press_ms);
+	ClassRegistry::bind_method(D_METHOD("get_haptic_press_ms"), &VirtualJoystick::get_haptic_press_ms);
+	ClassRegistry::bind_method(D_METHOD("set_haptic_press_amplitude", "amplitude"), &VirtualJoystick::set_haptic_press_amplitude);
+	ClassRegistry::bind_method(D_METHOD("get_haptic_press_amplitude"), &VirtualJoystick::get_haptic_press_amplitude);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "joystick_mode", PROPERTY_HINT_ENUM, "Fixed,Dynamic,Following"), "set_joystick_mode", "get_joystick_mode");
 
@@ -220,7 +347,19 @@ void VirtualJoystick::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_up", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_up", "get_action_up");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_down", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_down", "get_action_down");
 
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_touch", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_touch", "get_action_touch");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_threshold", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_threshold", "get_action_threshold");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "threshold_ratio", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_threshold_ratio", "get_threshold_ratio");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_release", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_release", "get_action_release");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_tap", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_tap", "get_action_tap");
+
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "visibility_mode", PROPERTY_HINT_ENUM, "Always,When Touched"), "set_visibility_mode", "get_visibility_mode");
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "snap", PROPERTY_HINT_ENUM, "None,Four Way,Eight Way"), "set_snap", "get_snap");
+	ADD_PROPERTY(PropertyInfo(Variant::RECT2, "active_region_ratio"), "set_active_region_ratio", "get_active_region_ratio");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "hide_on_device_input"), "set_hide_on_device_input", "is_hiding_on_device_input");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "haptic_press_ms", PROPERTY_HINT_RANGE, "0,1000,1,suffix:ms"), "set_haptic_press_ms", "get_haptic_press_ms");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "haptic_press_amplitude", PROPERTY_HINT_RANGE, "-1,1,0.01"), "set_haptic_press_amplitude", "get_haptic_press_amplitude");
 
 	ADD_SIGNAL(MethodInfo("pressed"));
 	ADD_SIGNAL(MethodInfo("tapped"));
@@ -233,6 +372,9 @@ void VirtualJoystick::register_members() {
 	BIND_ENUM_CONSTANT(JOYSTICK_FOLLOWING);
 	BIND_ENUM_CONSTANT(VISIBILITY_ALWAYS);
 	BIND_ENUM_CONSTANT(VISIBILITY_WHEN_TOUCHED);
+	BIND_ENUM_CONSTANT(SNAP_NONE);
+	BIND_ENUM_CONSTANT(SNAP_FOUR);
+	BIND_ENUM_CONSTANT(SNAP_EIGHT);
 
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, VirtualJoystick, normal_joystick);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, VirtualJoystick, normal_tip);
@@ -348,4 +490,93 @@ void VirtualJoystick::set_visibility_mode(VisibilityMode p_mode) {
 
 VirtualJoystick::VisibilityMode VirtualJoystick::get_visibility_mode() const {
 	return visibility;
+}
+
+Vector2 VirtualJoystick::get_value() const {
+	return input_vector;
+}
+
+bool VirtualJoystick::is_active() const {
+	return is_pressed;
+}
+
+void VirtualJoystick::set_snap(SnapMode p_snap) {
+	snap = p_snap;
+}
+
+VirtualJoystick::SnapMode VirtualJoystick::get_snap() const {
+	return snap;
+}
+
+void VirtualJoystick::set_active_region_ratio(const Rect2 &p_ratio) {
+	active_region_ratio = p_ratio;
+}
+
+Rect2 VirtualJoystick::get_active_region_ratio() const {
+	return active_region_ratio;
+}
+
+void VirtualJoystick::set_hide_on_device_input(bool p_hide) {
+	hide_on_device_input = p_hide;
+	set_input_enabled(p_hide);
+}
+
+bool VirtualJoystick::is_hiding_on_device_input() const {
+	return hide_on_device_input;
+}
+
+void VirtualJoystick::set_haptic_press_ms(int p_ms) {
+	haptic_press_ms = p_ms;
+}
+
+int VirtualJoystick::get_haptic_press_ms() const {
+	return haptic_press_ms;
+}
+
+void VirtualJoystick::set_haptic_press_amplitude(float p_amplitude) {
+	haptic_press_amplitude = p_amplitude;
+}
+
+float VirtualJoystick::get_haptic_press_amplitude() const {
+	return haptic_press_amplitude;
+}
+
+void VirtualJoystick::set_action_touch(const StringName &p_action) {
+	action_touch = p_action;
+}
+
+StringName VirtualJoystick::get_action_touch() const {
+	return action_touch;
+}
+
+void VirtualJoystick::set_action_threshold(const StringName &p_action) {
+	action_threshold = p_action;
+}
+
+StringName VirtualJoystick::get_action_threshold() const {
+	return action_threshold;
+}
+
+void VirtualJoystick::set_action_release(const StringName &p_action) {
+	action_release = p_action;
+}
+
+StringName VirtualJoystick::get_action_release() const {
+	return action_release;
+}
+
+void VirtualJoystick::set_action_tap(const StringName &p_action) {
+	action_tap = p_action;
+}
+
+StringName VirtualJoystick::get_action_tap() const {
+	return action_tap;
+}
+
+void VirtualJoystick::set_threshold_ratio(float p_ratio) {
+	threshold_ratio = p_ratio;
+}
+
+float VirtualJoystick::get_threshold_ratio() const {
+	return threshold_ratio;
 }

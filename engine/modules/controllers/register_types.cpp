@@ -1,0 +1,33 @@
+/**************************************************************************/
+/*  register_types.cpp                                                    */
+
+#include "register_types.h"
+
+#include "body_controller.h"
+#include "camera_boom.h"
+#include "controller_switch.h"
+#include "device_sampler.h"
+#include "first_person_controller.h"
+#include "screen_sampler.h"
+#include "third_person_controller.h"
+
+#include "core/object/class_registry.h"
+
+void initialize_controllers_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+	ORBLIT_REGISTER_ABSTRACT_CLASS(BodyController3D);
+	ORBLIT_REGISTER_CLASS(CameraBoom3D);
+	ORBLIT_REGISTER_CLASS(ControllerSwitch3D);
+	ORBLIT_REGISTER_CLASS(FirstPersonController3D);
+	ORBLIT_REGISTER_CLASS(DeviceSampler);
+	ORBLIT_REGISTER_CLASS(ScreenSampler);
+	ORBLIT_REGISTER_CLASS(ThirdPersonController3D);
+}
+
+void uninitialize_controllers_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+}

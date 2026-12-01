@@ -18,6 +18,18 @@ public sealed class EditorIconTests
         Assert.True(All().Count() > 1000);
     }
 
+    [Theory]
+    [InlineData("CameraBoom3D")]
+    [InlineData("ControllerSwitch3D")]
+    [InlineData("DeviceSampler")]
+    [InlineData("FirstPersonController3D")]
+    [InlineData("ScreenSampler")]
+    [InlineData("ThirdPersonController3D")]
+    public void A_controller_class_draws_an_icon_of_its_own(string className)
+    {
+        Assert.Equal(className, EditorIcons.ForClass(className));
+    }
+
     [Fact]
     public void An_icon_is_found_by_name_and_an_unknown_name_is_not()
     {
