@@ -400,6 +400,8 @@ void VideoStreamPlaybackTheora::set_file(const String &p_file) {
 		if (!ogg_stream_check(&vo)) {
 			ogg_stream_clear(&vo);
 		}
+		// clear() frees the read buffer only for a file with video.
+		ogg_sync_clear(&oy);
 
 		has_video = false;
 		has_audio = false;

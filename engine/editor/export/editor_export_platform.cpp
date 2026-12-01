@@ -1299,6 +1299,17 @@ Error EditorExportPlatform::export_project_files(const Ref<EditorExportPreset> &
 		}
 	}
 
+	// The launch screens load these at start, so every export mode carries them.
+	const PackedStringArray startup_screens = get_project_setting(p_preset, "application/boot_splash/startup_screens");
+	for (const String &entry : startup_screens) {
+		const String screen_path = ResourceUID::ensure_path(entry);
+		if (FileAccess::exists(screen_path)) {
+			_export_find_dependencies(screen_path, paths);
+		} else {
+			add_message(EXPORT_MESSAGE_WARNING, TTR("Export"), vformat(TTR("Startup screen \"%s\" was not found, so the game will not show it."), entry));
+		}
+	}
+
 	//add native icons to non-resource include list
 	_edit_filter_list(paths, String("*.icns"), false);
 	_edit_filter_list(paths, String("*.ico"), false);

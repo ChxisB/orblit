@@ -411,6 +411,10 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         using var started = Process.Start(import);
     }
 
+    public IReadOnlyList<string> StartupScreens() => StartupScreenList.Read(_project);
+
+    public void SetStartupScreens(IReadOnlyList<string> screens) => StartupScreenList.Write(_project, screens);
+
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);
 
     public void AddPreset() => ExportPresets.AddForThisComputer(_project);

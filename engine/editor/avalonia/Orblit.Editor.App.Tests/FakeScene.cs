@@ -298,6 +298,25 @@ internal sealed class FakeScene : IEditorScene
 
     public void Reimport() => Reimports++;
 
+    /// <summary>The startup screens the project's settings list.</summary>
+    public List<string> Screens { get; } = [];
+
+    /// <summary>When set, saving the startup screens throws this.</summary>
+    public Exception? ScreensFault { get; set; }
+
+    public IReadOnlyList<string> StartupScreens() => [.. Screens];
+
+    public void SetStartupScreens(IReadOnlyList<string> screens)
+    {
+        if (ScreensFault is not null)
+        {
+            throw ScreensFault;
+        }
+
+        Screens.Clear();
+        Screens.AddRange(screens);
+    }
+
     /// <summary>The presets the project's export_presets.cfg holds.</summary>
     public List<ExportPreset> ExportList { get; } = [];
 

@@ -34,6 +34,17 @@ inline constexpr const unsigned char boot_splash_editor_png[] = {{
 """)
 
 
+def make_launch_logo(target, source, env):
+    buffer = methods.get_buffer(str(source[0]))
+
+    with methods.generated_wrapper(str(target[0])) as file:
+        file.write(f"""\
+inline constexpr const unsigned char launch_logo_png[] = {{
+	{methods.format_buffer(buffer, 1)}
+}};
+""")
+
+
 def make_app_icon(target, source, env):
     buffer = methods.get_buffer(str(source[0]))
 
