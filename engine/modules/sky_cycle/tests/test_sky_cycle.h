@@ -255,7 +255,7 @@ TEST_CASE("[Sky][SkyCycle][Stage] A ready entity builds a sky, a shader material
 	// A shader that fails to compile lists no uniforms.
 	List<PropertyInfo> uniforms;
 	material->get_shader()->get_shader_uniform_list(&uniforms);
-	CHECK(uniforms.size() == 15);
+	CHECK(uniforms.size() == 20);
 	leave_stage(sky);
 }
 
@@ -462,6 +462,104 @@ TEST_CASE("[Sky][SkyCycle][Stage] The lighting properties reach the lights") {
 	CHECK(sun->get_param(Light3D::PARAM_ENERGY) == doctest::Approx(0.5 * bright));
 	sky->set_sun_energy(0.0);
 	CHECK_FALSE(sun->is_visible());
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle] The star properties round trip and clamp") {
+	SkyCycle *sky = memnew(SkyCycle);
+	CHECK(sky->is_stars_enabled());
+	CHECK(sky->get_star_brightness() == doctest::Approx(1.0));
+	CHECK(sky->get_star_map_energy() == doctest::Approx(1.0));
+	CHECK(sky->get_star_map().is_null());
+
+	sky->set_stars_enabled(false);
+	sky->set_star_brightness(-2.0);
+	sky->set_star_map_energy(-1.0);
+	CHECK_FALSE(sky->is_stars_enabled());
+	CHECK(sky->get_star_brightness() == doctest::Approx(0.0));
+	CHECK(sky->get_star_map_energy() == doctest::Approx(0.0));
+
+	Ref<ImageTexture> texture = ImageTexture::create_from_image(Image::create_empty(4, 4, false, Image::FORMAT_RGBA8));
+	sky->set_star_map(texture);
+	CHECK(sky->get_star_map() == Ref<Texture2D>(texture));
+	memdelete(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] Stars show at night, turn with the pole and are gone by day") {
+	SkyCycle *sky = make_equinox_sky(0.0);
+	sky->set_latitude(45.0);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	CHECK(real_t(material->get_shader_parameter("star_level")) > 0.2);
+	CHECK(real_t(material->get_shader_parameter("star_map_level")) == doctest::Approx(0.0));
+	// The star frame has its pole on +Y. The celestial pole stands at the latitude.
+	const Basis rotation = material->get_shader_parameter("star_rotation");
+	const Vector3 pole(0, Math::sin(Math::deg_to_rad(45.0)), -Math::cos(Math::deg_to_rad(45.0)));
+	CHECK(rotation.xform(pole).is_equal_approx(Vector3(0, 1, 0)));
+
+	sky->set_time_of_day(12.0);
+	CHECK(real_t(material->get_shader_parameter("star_level")) == doctest::Approx(0.0));
+
+	sky->set_stars_enabled(false);
+	sky->set_time_of_day(0.0);
+	CHECK(real_t(material->get_shader_parameter("star_level")) == doctest::Approx(0.0));
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The star map is read only when it is set and the sky is dark") {
+	SkyCycle *sky = make_equinox_sky(0.0);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+	CHECK(real_t(material->get_shader_parameter("star_map_level")) == doctest::Approx(0.0));
+
+	Ref<ImageTexture> texture = ImageTexture::create_from_image(Image::create_empty(4, 4, false, Image::FORMAT_RGBA8));
+	sky->set_star_map(texture);
+	const real_t level = material->get_shader_parameter("star_map_level");
+	CHECK(level > 0.2);
+	CHECK(Ref<Texture2D>(material->get_shader_parameter("star_map")) == Ref<Texture2D>(texture));
+
+	sky->set_star_map_energy(0.5 * sky->get_star_map_energy());
+	CHECK(real_t(material->get_shader_parameter("star_map_level")) == doctest::Approx(0.5 * level));
+
+	sky->set_time_of_day(12.0);
+	CHECK(real_t(material->get_shader_parameter("star_map_level")) == doctest::Approx(0.0));
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] The twinkle moves with a running night and a paused night writes nothing") {
+	SkyCycle *sky = make_equinox_sky(0.0);
+	sky->set_day_length(600.0);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	sky->advance_clock(0.25);
+	const double first = material->get_shader_parameter("star_twinkle");
+	sky->advance_clock(0.25);
+	const double second = material->get_shader_parameter("star_twinkle");
+	CHECK(second != doctest::Approx(first));
+	CHECK(second >= 0.0);
+	CHECK(second < Math::TAU);
+
+	sky->set_day_length(0.0);
+	const uint32_t paused = sky->get_uniform_write_count();
+	sky->advance_clock(30.0);
+	sky->set_stars_enabled(true);
+	sky->set_star_brightness(sky->get_star_brightness());
+	CHECK(sky->get_uniform_write_count() == paused);
+	leave_stage(sky);
+}
+
+TEST_CASE("[Sky][SkyCycle][Stage] A running day writes no star uniform at noon") {
+	SkyCycle *sky = make_equinox_sky(12.0);
+	sky->set_day_length(600.0);
+	enter_stage(sky);
+	Ref<ShaderMaterial> material = get_sky_material(sky);
+
+	sky->advance_clock(0.5);
+	sky->advance_clock(0.5);
+	CHECK(material->get_shader_parameter("star_twinkle").get_type() == Variant::NIL);
+	CHECK(material->get_shader_parameter("star_rotation").get_type() == Variant::NIL);
 	leave_stage(sky);
 }
 

@@ -26,6 +26,9 @@ struct SkyScatterState;
 // Two internal directional lights, for the sun and the moon, follow the
 // solution. The sky is also the ambient light, and the exposure and the fog of
 // the Environment follow it. The lights are not saved with the scene.
+// Stars come from a hash in the shader and turn with the hours and the season.
+// The twinkle phase moves with the running clock, and a paused night writes
+// nothing to the material.
 // Properties save in the order the date is checked, so a day is checked
 // against its own month.
 class SkyCycle : public WorldEnvironment {
@@ -53,6 +56,12 @@ class SkyCycle : public WorldEnvironment {
 	bool fog_enabled = true;
 	real_t fog_density = 0.0003;
 
+	bool stars_enabled = true;
+	real_t star_brightness = 1.0;
+	Ref<Texture2D> star_map;
+	real_t star_map_energy = 1.0;
+	double twinkle_phase = 0.0;
+
 	DirectionalLight3D *sun_light = nullptr;
 	DirectionalLight3D *moon_light = nullptr;
 	Ref<Environment> own_environment;
@@ -68,6 +77,7 @@ class SkyCycle : public WorldEnvironment {
 	void build_sky();
 	void update_sky();
 	void write_uniforms(const SkyScatterState &p_state);
+	void write_stars(const SkyScatterState &p_state, real_t p_moon_glow);
 	void write_lighting(const SkyScatterState &p_state);
 
 protected:
@@ -122,6 +132,15 @@ public:
 	bool is_fog_enabled() const;
 	void set_fog_density(real_t p_density);
 	real_t get_fog_density() const;
+
+	void set_stars_enabled(bool p_enabled);
+	bool is_stars_enabled() const;
+	void set_star_brightness(real_t p_brightness);
+	real_t get_star_brightness() const;
+	void set_star_map(const Ref<Texture2D> &p_texture);
+	Ref<Texture2D> get_star_map() const;
+	void set_star_map_energy(real_t p_energy);
+	real_t get_star_map_energy() const;
 
 	// Moves the clock on by real seconds. Does nothing while `day_length` is 0.
 	void advance_clock(double p_seconds);

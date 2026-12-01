@@ -19,6 +19,13 @@ namespace {
 // The ambient light of a night with no moon, in sRGB. It is a cool blue.
 const Color NIGHT_AMBIENT_COLOR(0.35, 0.45, 0.7);
 
+// A full moon high in the sky leaves this share of the stars out.
+constexpr real_t STAR_MOON_WASH = 0.7;
+
+// The twinkle phase turns this fast, in radians a second. The shader gives each
+// star a whole number of turns, so the phase can wrap at one turn.
+constexpr double TWINKLE_RATE = Math::PI;
+
 // A light shines along its -Z axis, so +Z points at the body that lights.
 Basis face_toward(const Vector3 &p_direction) {
 	const Vector3 up = Math::abs(p_direction.y) > 0.99 ? Vector3(0, 0, 1) : Vector3(0, 1, 0);
@@ -134,6 +141,22 @@ void SkyCycle::write_uniforms(const SkyScatterState &p_state) {
 	uniforms.set(SNAME("moon_disk_cos"), Math::cos(Math::deg_to_rad(moon_disk_size * 0.5)));
 	uniforms.set(SNAME("ground_color"), ground_color);
 	uniforms.set(SNAME("moon_texture"), moon_texture);
+	write_stars(p_state, moon_glow);
+}
+
+void SkyCycle::write_stars(const SkyScatterState &p_state, real_t p_moon_glow) {
+	const real_t dark = p_state.night_amount * (1.0 - STAR_MOON_WASH * p_moon_glow);
+	const real_t level = stars_enabled ? star_brightness * dark : 0.0;
+	const real_t map_level = star_map.is_valid() ? star_map_energy * dark : 0.0;
+	uniforms.set(SNAME("star_level"), level);
+	uniforms.set(SNAME("star_map_level"), map_level);
+	// By day the shader skips the stars, so nothing about them is written.
+	if (level <= 0.0 && map_level <= 0.0) {
+		return;
+	}
+	uniforms.set(SNAME("star_rotation"), solution.sky_rotation.transposed());
+	uniforms.set(SNAME("star_twinkle"), twinkle_phase);
+	uniforms.set(SNAME("star_map"), star_map);
 }
 
 void SkyCycle::write_lighting(const SkyScatterState &p_state) {
@@ -399,10 +422,49 @@ real_t SkyCycle::get_fog_density() const {
 	return fog_density;
 }
 
+void SkyCycle::set_stars_enabled(bool p_enabled) {
+	stars_enabled = p_enabled;
+	update_sky();
+}
+
+bool SkyCycle::is_stars_enabled() const {
+	return stars_enabled;
+}
+
+void SkyCycle::set_star_brightness(real_t p_brightness) {
+	ERR_FAIL_COND(!Math::is_finite(p_brightness));
+	star_brightness = MAX(p_brightness, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_star_brightness() const {
+	return star_brightness;
+}
+
+void SkyCycle::set_star_map(const Ref<Texture2D> &p_texture) {
+	star_map = p_texture;
+	update_sky();
+}
+
+Ref<Texture2D> SkyCycle::get_star_map() const {
+	return star_map;
+}
+
+void SkyCycle::set_star_map_energy(real_t p_energy) {
+	ERR_FAIL_COND(!Math::is_finite(p_energy));
+	star_map_energy = MAX(p_energy, real_t(0));
+	update_sky();
+}
+
+real_t SkyCycle::get_star_map_energy() const {
+	return star_map_energy;
+}
+
 void SkyCycle::advance_clock(double p_seconds) {
 	if (day_length <= 0.0) {
 		return;
 	}
+	twinkle_phase = Math::fmod(twinkle_phase + p_seconds * TWINKLE_RATE, Math::TAU);
 	const uint32_t before = calendar.get_revision();
 	calendar.advance(p_seconds * 24.0 / day_length);
 	if (calendar.get_revision() != before) {
@@ -480,6 +542,15 @@ void SkyCycle::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_fog_density", "density"), &SkyCycle::set_fog_density);
 	ClassRegistry::bind_method(D_METHOD("get_fog_density"), &SkyCycle::get_fog_density);
 
+	ClassRegistry::bind_method(D_METHOD("set_stars_enabled", "enabled"), &SkyCycle::set_stars_enabled);
+	ClassRegistry::bind_method(D_METHOD("is_stars_enabled"), &SkyCycle::is_stars_enabled);
+	ClassRegistry::bind_method(D_METHOD("set_star_brightness", "brightness"), &SkyCycle::set_star_brightness);
+	ClassRegistry::bind_method(D_METHOD("get_star_brightness"), &SkyCycle::get_star_brightness);
+	ClassRegistry::bind_method(D_METHOD("set_star_map", "texture"), &SkyCycle::set_star_map);
+	ClassRegistry::bind_method(D_METHOD("get_star_map"), &SkyCycle::get_star_map);
+	ClassRegistry::bind_method(D_METHOD("set_star_map_energy", "energy"), &SkyCycle::set_star_map_energy);
+	ClassRegistry::bind_method(D_METHOD("get_star_map_energy"), &SkyCycle::get_star_map_energy);
+
 	ClassRegistry::bind_method(D_METHOD("advance_clock", "seconds"), &SkyCycle::advance_clock);
 	ClassRegistry::bind_method(D_METHOD("get_sun_direction"), &SkyCycle::get_sun_direction);
 	ClassRegistry::bind_method(D_METHOD("get_moon_direction"), &SkyCycle::get_moon_direction);
@@ -509,6 +580,12 @@ void SkyCycle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_disk_size", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_sun_disk_size", "get_sun_disk_size");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "moon_disk_size", PROPERTY_HINT_RANGE, "0,90,0.01,degrees"), "set_moon_disk_size", "get_moon_disk_size");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "moon_texture", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name()), "set_moon_texture", "get_moon_texture");
+
+	ADD_GROUP("Stars", "");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "stars_enabled"), "set_stars_enabled", "is_stars_enabled");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "star_brightness", PROPERTY_HINT_RANGE, "0,8,0.01,or_greater"), "set_star_brightness", "get_star_brightness");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "star_map", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name()), "set_star_map", "get_star_map");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "star_map_energy", PROPERTY_HINT_RANGE, "0,8,0.01,or_greater"), "set_star_map_energy", "get_star_map_energy");
 
 	ADD_GROUP("Lighting", "");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sun_energy", PROPERTY_HINT_RANGE, "0,16,0.01,or_greater"), "set_sun_energy", "get_sun_energy");

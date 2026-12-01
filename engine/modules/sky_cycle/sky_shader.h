@@ -33,7 +33,50 @@ uniform float sun_disk_cos = 0.9998;
 uniform float moon_disk_cos = 0.9998;
 uniform vec3 ground_color : source_color = vec3(0.3, 0.28, 0.25);
 uniform sampler2D moon_texture : source_color, hint_default_white, filter_linear;
+uniform mat3 star_rotation = mat3(1.0);
+uniform float star_level = 0.0;
+uniform float star_twinkle = 0.0;
+uniform float star_map_level = 0.0;
+uniform sampler2D star_map : source_color, hint_default_black, filter_linear;
 
+// The star field has this many cells from pole to pole. One star sits in the
+// middle of each cell, so a star never crosses a cell edge.
+const float STAR_CELLS = 50.0;
+const float STAR_JITTER = 0.6;
+const float STAR_RADIUS_MIN = 0.05;
+const float STAR_RADIUS_MAX = 0.2;
+const float STAR_TWINKLE_DEPTH = 0.35;
+const float STAR_TAU = 6.2831853;
+
+vec4 hash43(vec3 p) {
+	vec4 p4 = fract(vec4(p.xyzx) * vec4(0.1031, 0.1030, 0.0973, 0.1099));
+	p4 += dot(p4, p4.wzxy + 33.33);
+	return fract((p4.xxyz + p4.yzzw) * p4.zywx);
+}
+
+// One hash a pixel finds its star. A second hash runs only for a pixel that
+// lands on one.
+vec3 star_field(vec3 star_dir) {
+	vec3 p = star_dir * STAR_CELLS;
+	vec3 cell = floor(p);
+	vec4 h = hash43(cell);
+	float radius = mix(STAR_RADIUS_MIN, STAR_RADIUS_MAX, h.w * h.w * h.w);
+	float d = length(p - (cell + 0.5 + (h.xyz - 0.5) * STAR_JITTER));
+	if (d >= radius) {
+		return vec3(0.0);
+	}
+	vec3 g = hash43(cell + 17.0).xyz;
+	float core = 1.0 - smoothstep(0.0, radius, d);
+	float brightness = 0.15 + 1.85 * g.x * g.x * g.x;
+	vec3 tint = mix(vec3(1.0, 0.75, 0.55), vec3(0.65, 0.78, 1.0), g.y);
+	float phase = star_twinkle * floor(1.0 + 3.0 * g.z) + STAR_TAU * fract(g.x * 57.3);
+	float twinkle = 1.0 - STAR_TWINKLE_DEPTH * (0.5 + 0.5 * sin(phase));
+	return tint * (core * core * brightness * twinkle);
+}
+
+vec2 equirect(vec3 dir) {
+	return vec2(atan(dir.x, -dir.z) / STAR_TAU + 0.5, acos(clamp(dir.y, -1.0, 1.0)) / PI);
+}
 
 float mie_phase(float cos_angle) {
 	float g2 = MIE_G * MIE_G;
@@ -82,6 +125,19 @@ void sky() {
 
 	// The discs are hidden by the ground, a little before the horizon.
 	float above = smoothstep(-0.05, 0.0, dir.y);
+
+	// By day both levels are 0 and the block costs one compare.
+	if (star_level > 0.0 || star_map_level > 0.0) {
+		vec3 star_dir = star_rotation * dir;
+		float visible = above * smoothstep(0.0, 0.2, dir.y);
+		if (star_level > 0.0) {
+			color += star_field(star_dir) * (star_level * visible);
+		}
+		if (star_map_level > 0.0) {
+			// The fetch is skipped when there is no map. The lookup has a seam, so it takes no mipmap.
+			color += textureLod(star_map, equirect(star_dir), 0.0).rgb * (star_map_level * visible);
+		}
+	}
 	if (sun_disk_cos < 1.0 && cos_sun > sun_disk_cos) {
 		color += sun_color * smoothstep(sun_disk_cos, mix(sun_disk_cos, 1.0, 0.3), cos_sun) * above;
 	}

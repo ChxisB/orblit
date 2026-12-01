@@ -9,6 +9,7 @@
 		The directions are unit vectors in the world frame. North is [code]-Z[/code], east is [code]+X[/code] and up is [code]+Y[/code], until [member north_offset] turns them.
 		The sun is accurate to a fraction of a degree. The moon is accurate to about two degrees.
 		When the entity is ready it adds two internal [DirectionalLight3D] children, one for the sun and one for the moon. They are not saved with the scene. The sun light takes the colour of the sun after the air it crosses, so a low sun is red. It fades out at the horizon. The moon light follows the phase of the moon and is off in the day.
+		At night the sky shows stars. They come from a hash in the shader, so no picture is needed. They turn about the celestial pole, which stands at [member latitude] above the north horizon, and they shift with the season. They twinkle a little while the clock runs. By day they cost nothing. A bright moon hides the faint ones.
 		The sky is also the ambient light. At night the ambient light is a cool blue of strength [member night_ambient]. The entity sets the exposure of the [Environment] to open up as the light goes. It also sets the fog, which takes the colour of the horizon and leaves the sky itself alone. These settings overwrite the ones the [Environment] had.
 	</description>
 	<tutorials>
@@ -91,6 +92,18 @@
 		</member>
 		<member name="north_offset" type="float" setter="set_north_offset" getter="get_north_offset" default="0.0">
 			The angle in degrees that turns the whole sky about the up axis. At [code]90[/code] the direction that was north lies along [code]-X[/code].
+		</member>
+		<member name="star_brightness" type="float" setter="set_star_brightness" getter="get_star_brightness" default="1.0">
+			How bright the stars are. A negative value becomes [code]0[/code].
+		</member>
+		<member name="star_map" type="Texture2D" setter="set_star_map" getter="get_star_map">
+			A picture of the stars as a sphere unrolled to a rectangle, with the north pole at the top. It is added to the stars from the shader and turns with them. When it is empty the sky takes no fetch for it.
+		</member>
+		<member name="star_map_energy" type="float" setter="set_star_map_energy" getter="get_star_map_energy" default="1.0">
+			How bright [member star_map] is. A negative value becomes [code]0[/code].
+		</member>
+		<member name="stars_enabled" type="bool" setter="set_stars_enabled" getter="is_stars_enabled" default="true">
+			If [code]true[/code], the sky shows stars at night.
 		</member>
 		<member name="sun_disk_size" type="float" setter="set_sun_disk_size" getter="get_sun_disk_size" default="2.0">
 			The angular width of the sun in degrees. It is clamped from [code]0[/code] to [code]90[/code]. At [code]0[/code] the sun is not drawn.
