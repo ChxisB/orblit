@@ -55,9 +55,12 @@ internal static class EditorViews
         ("New scene", (window, _) => Menu(window, "New scene…")),
         ("Find a scene", (window, _) => Menu(window, "Find a scene…")),
         ("Search", (window, _) => Menu(window, "Search")),
-        ("Export", (window, _) => Menu(window, "Export game…")),
-        ("Export, Steam", (window, _) => ExportTo(window, "Steam")),
-        ("Export, Switch", (window, _) => ExportTo(window, "Switch")),
+        ("Export, not set up", (window, _) => Menu(window, "Export game…")),
+        ("Export, set up", (window, scene) => ExportOn(window, scene, "macOS")),
+        ("Export, all builds", (window, scene) => ExportOn(window, scene, ExportRows.AllBuilds)),
+        ("Export, Steam", (window, scene) => ExportOn(window, scene, ShipPanel.Steam)),
+        ("Export, Switch", (window, scene) => ExportOn(window, scene, "Switch")),
+        ("Export, build parts", (window, scene) => ExportOn(window, scene, ExportRows.BuildParts)),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
         ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
         ("Keys and buttons", (window, _) => Menu(window, "Keys and buttons…")),
@@ -90,7 +93,8 @@ internal static class EditorViews
         ("Full, Graph", (window, _) => OpenGraph(window)),
         ("Full, Game running", RunGame),
         ("Full, Export", (window, _) => Menu(window, "Export game…")),
-        ("Full, Export, Steam", (window, _) => ExportTo(window, "Steam")),
+        ("Full, Export, all builds", (window, scene) => ExportOn(window, scene, ExportRows.AllBuilds)),
+        ("Full, Export, Steam", (window, scene) => ExportOn(window, scene, ShipPanel.Steam)),
         ("Full, Settings", (window, _) => window.OpenSettings()),
     ];
 
@@ -304,11 +308,12 @@ internal static class EditorViews
     static Button ConnectButton(EditorWindow window) =>
         window.Signals.List.GetLogicalDescendants().OfType<Button>().First(button => button.Content is "Connect…");
 
-    // The Export dialog with a store or a console picked, which shows its boxes.
-    static void ExportTo(EditorWindow window, string target)
+    // The Export window with macOS and Web set up and a row picked, which shows that row's pane.
+    static void ExportOn(EditorWindow window, FakeScene scene, string row)
     {
+        scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "build/Game.app"), new ExportPreset("Web", "Web", "build/web/index.html")]);
         Menu(window, "Export game…");
-        window.Export.Ship.TargetBox.SelectedItem = target;
+        window.Export.Rows.Pick(row);
     }
 
     static void Menu(EditorWindow window, string header)

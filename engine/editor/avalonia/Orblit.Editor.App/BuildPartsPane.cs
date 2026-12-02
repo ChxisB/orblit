@@ -10,7 +10,7 @@ internal sealed class BuildPartsPane
 {
     public BuildPartsPane()
     {
-        DownloadButton = new Button { Content = "Download", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
+        DownloadButton = new Button { Content = "Download", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, IsEnabled = false };
         InstallButton = new Button { Content = "Install from a file…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
         Body = new StackPanel
         {

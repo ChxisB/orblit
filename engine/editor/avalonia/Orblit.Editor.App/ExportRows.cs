@@ -20,9 +20,9 @@ internal static class ExportRows
             Line = Line([.. presets.Where(preset => preset.Platform == platform.Name)]),
             Group = new ChoiceGroup(platform.Group),
         }),
-        new Choice("Load", ShipPanel.Steam) { Line = "Uploads with steamcmd", Group = Stores },
-        .. ConsoleTarget.Names.Select(name => new Choice("Joypad", name) { Line = "Packages with your SDK", Group = Stores }),
-        new Choice("Tools", BuildParts) { Line = "Needed once per version", Group = Setup },
+        new Choice("Load", ShipPanel.Steam) { Group = Stores },
+        .. ConsoleTarget.Names.Select(name => new Choice("Joypad", name) { Group = Stores }),
+        new Choice("Tools", BuildParts) { Group = Setup },
     ];
 
     // One setup shows the file its app goes to, or its name while it has no path.

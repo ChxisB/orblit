@@ -45,11 +45,11 @@ internal sealed class ShipPanel
     readonly TextBox[] _depots = [.. SteamBuild.Platforms.Select(_ => new TextBox { PlaceholderText = "A number, or empty to skip" })];
     readonly TextBox _steamcmd = new() { PlaceholderText = "Where steamcmd is" };
     readonly TextBox _account = new() { PlaceholderText = "The Steam account that uploads" };
-    readonly Button _upload = new() { Content = "Upload to Steam", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+    readonly Button _upload = new() { Content = "Upload to Steam", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBox _sdk = new() { PlaceholderText = "The folder the maker's SDK is in" };
     readonly TextBox _license = new() { PlaceholderText = "The licence file" };
     readonly TextBox _command = new() { PlaceholderText = "pack {content} --sdk {sdk} --license {license}" };
-    readonly Button _package = new() { Content = "Package", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+    readonly Button _package = new() { Content = "Package", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, HorizontalAlignment = HorizontalAlignment.Left };
     readonly StackPanel _steamGroup;
     readonly StackPanel _consoleGroup;
     IExportGame? _project;
