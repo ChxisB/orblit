@@ -9,12 +9,12 @@
 
 // Both renderers lay out material uniforms in std140. These writers hold the
 // byte layout of every shader type, so the layout lives in one place. They
-// call no graphics API. A bool in p_linear_color turns sRGB colours linear
+// call no graphics API. A bool in p_linear_color turns sRGB colors linear
 // for the RenderingDevice backend. The OpenGL backend passes false.
 
 // Writes one value that arrived as a Variant. A p_array_size above zero reads
 // the Variant as an array.
-// Five parameters on purpose: the colour flag cannot join the type or the array size, and the switch over the shader type stays whole.
+// Five parameters on purpose: the color flag cannot join the type or the array size, and the switch over the shader type stays whole.
 void fill_std140_variant_ubo_value(ShaderLanguage::DataType type, int p_array_size, const Variant &value, uint8_t *data, bool p_linear_color);
 
 // Writes a default value parsed from the shader source.

@@ -67,7 +67,7 @@ TEST_CASE("[Std140Writers] A scalar float fills four bytes") {
 	CHECK(buffer.untouched_from(4));
 }
 
-TEST_CASE("[Std140Writers] A vec3 keeps its colour without the linear flag") {
+TEST_CASE("[Std140Writers] A vec3 keeps its color without the linear flag") {
 	Buffer buffer;
 	fill_std140_ubo_value(ShaderLanguage::TYPE_VEC3, real_scalars({ 0.5f, 0.5f, 0.5f }), buffer.bytes, false);
 
@@ -178,15 +178,15 @@ TEST_CASE("[Std140Writers] A Variant bool array writes zero or one") {
 	CHECK(buffer.untouched_from(48));
 }
 
-TEST_CASE("[Std140Writers] A Variant colour turns linear only with the flag") {
-	const Variant colour = Color(0.5f, 0.5f, 0.5f);
+TEST_CASE("[Std140Writers] A Variant color turns linear only with the flag") {
+	const Variant color = Color(0.5f, 0.5f, 0.5f);
 
 	Buffer plain;
-	fill_std140_variant_ubo_value(ShaderLanguage::TYPE_VEC3, 0, colour, plain.bytes, false);
+	fill_std140_variant_ubo_value(ShaderLanguage::TYPE_VEC3, 0, color, plain.bytes, false);
 	CHECK_EQ(plain.real(0), 0.5f);
 
 	Buffer linear;
-	fill_std140_variant_ubo_value(ShaderLanguage::TYPE_VEC3, 0, colour, linear.bytes, true);
+	fill_std140_variant_ubo_value(ShaderLanguage::TYPE_VEC3, 0, color, linear.bytes, true);
 	CHECK_EQ(linear.real(0), doctest::Approx(LINEAR_HALF));
 	CHECK_EQ(linear.real(2), doctest::Approx(LINEAR_HALF));
 	CHECK(linear.untouched_from(12));
