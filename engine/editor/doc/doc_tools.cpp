@@ -1624,8 +1624,8 @@ Error DocTools::save_classes(const String &p_default_path, const HashMap<String,
 		// Reference the XML schema so editors can provide error checking.
 		String schema_path;
 		if (p_use_relative_schema) {
-			// Modules are nested deep, so change the path to reference the same schema everywhere.
-			schema_path = save_path.contains("modules/") ? "../../../../docs/class.xsd" : "../class.xsd";
+			// Modules are nested deep and the schema is in docs/ at the root, so climb once per folder of the doc path.
+			schema_path = save_path.contains("modules/") ? String("../").repeat(save_path.get_slice_count("/")) + "docs/class.xsd" : "../class.xsd";
 		} else {
 			schema_path = "https://raw.githubusercontent.com/ChxisB/orblit/main/docs/class.xsd";
 		}
