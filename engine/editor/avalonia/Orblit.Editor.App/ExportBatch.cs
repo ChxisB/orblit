@@ -20,14 +20,14 @@ internal static class ExportBatch
     {
         // Case is ignored because a build folder is often unpacked on a Mac or a Windows computer, which do not tell them apart.
         var clash = presets
-            .GroupBy(preset => Clean(preset.Name), StringComparer.OrdinalIgnoreCase)
+            .GroupBy(preset => FolderName(preset.Name), StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(group => group.Count() > 1);
         if (clash is not null)
         {
             throw new InvalidOperationException($"{string.Join(" and ", clash.Select(preset => preset.Name))} would export to the same folder.");
         }
 
-        return [.. presets.Select(preset => new ExportJob(preset.Name, System.IO.Path.Combine(folder, Clean(preset.Name), Clean(FileName(preset)))))];
+        return [.. presets.Select(preset => new ExportJob(preset.Name, System.IO.Path.Combine(folder, FolderName(preset.Name), FolderName(FileName(preset)))))];
     }
 
     /// <summary>
@@ -60,8 +60,11 @@ internal static class ExportBatch
         return name.Length > 0 ? name : preset.Name;
     }
 
-    // A name from a hand-edited export_presets.cfg must not climb out of the folder or hold what a file name cannot.
-    static string Clean(string name)
+    /// <summary>
+    /// A preset's name as a folder name. A name from a hand-edited export_presets.cfg must not climb out of the
+    /// folder or hold what a file name cannot.
+    /// </summary>
+    public static string FolderName(string name)
     {
         var cleaned = string.Concat(name.Select(c => c is '/' or '\\' || System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
         return cleaned is "" or "." or ".." ? "_" : cleaned;
