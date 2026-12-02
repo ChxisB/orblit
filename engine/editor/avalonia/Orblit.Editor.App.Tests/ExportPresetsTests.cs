@@ -1,3 +1,5 @@
+using Orblit.Editor.App.Theme;
+
 namespace Orblit.Editor.App.Tests;
 
 public sealed class ExportPresetsTests : IDisposable
@@ -92,6 +94,27 @@ public sealed class ExportPresetsTests : IDisposable
 
         Assert.Equal(["macOS", "Windows Desktop", "Linux", "Web", "Android", "iOS", "visionOS"], names);
         Assert.Contains(ExportPlatform.ThisComputer.Name, names);
+    }
+
+    [Fact]
+    public void Each_platform_sits_in_a_group_and_has_an_icon_the_editor_draws()
+    {
+        var groups = ExportPlatform.All.Select(platform => platform.Group).ToList();
+
+        Assert.Equal(["Desktop", "Desktop", "Desktop", "Web", "Mobile", "Mobile", "Mobile"], groups);
+        Assert.All(ExportPlatform.All, platform => Assert.True(EditorIcons.Has(platform.Icon), $"{platform.Name} names an icon that does not exist."));
+    }
+
+    [Fact]
+    public void A_group_is_one_run_of_platforms_so_the_list_draws_its_heading_once()
+    {
+        var groups = ExportPlatform.All.Select(platform => platform.Group).ToList();
+
+        foreach (var group in groups.Distinct())
+        {
+            var run = groups.Skip(groups.IndexOf(group)).Take(groups.Count(each => each == group));
+            Assert.All(run, each => Assert.Equal(group, each));
+        }
     }
 
     [Theory]
