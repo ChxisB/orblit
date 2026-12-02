@@ -12,7 +12,7 @@
 
 namespace TestThirdPersonController {
 
-// A body with a boom at head height and a controller as its children. No floor, so the body falls.
+// A body with a boom and a controller as its children. No floor, so the body falls.
 struct Rig {
 	CharacterBody3D *body = memnew(CharacterBody3D);
 	CameraBoom3D *boom = memnew(CameraBoom3D);
@@ -21,7 +21,6 @@ struct Rig {
 
 	Rig() {
 		boom->set_name("Boom");
-		boom->set_position(Vector3(0, 1.5f, 0));
 		boom->add_child(eye);
 		body->add_child(boom);
 		body->add_child(controller);
@@ -101,7 +100,17 @@ TEST_CASE("[Stage][ThirdPerson] A frame holds the camera behind the pivot") {
 	rig.controller->look(Vector2(float(Math::PI) * 0.5f, 0));
 	Stage::get_singleton()->process(1.0 / 60.0);
 
-	CHECK(rig.eye->get_global_position().is_equal_approx(Vector3(4, 1.5f, 0)));
+	CHECK(rig.eye->get_global_position().is_equal_approx(Vector3(4, 1.62f, 0)));
+}
+
+TEST_CASE("[Stage][ThirdPerson] The boom sits at eye height and follows a new height") {
+	Rig rig;
+	rig.boom->set_position(Vector3(0.5f, 0, 0.25f));
+	rig.enter();
+	CHECK(rig.boom->get_position().is_equal_approx(Vector3(0.5f, 1.62f, 0.25f)));
+
+	rig.controller->set_height_preset(BodyController3D::HEIGHT_FOUR_FEET);
+	CHECK(rig.boom->get_position().is_equal_approx(Vector3(0.5f, 1.2192f * 0.9f, 0.25f)));
 }
 
 TEST_CASE("[Stage][ThirdPerson] Activation takes the current camera for the boom's camera") {

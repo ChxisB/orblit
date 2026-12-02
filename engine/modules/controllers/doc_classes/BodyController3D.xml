@@ -6,6 +6,7 @@
 	<description>
 		A controller reads one input per physics step, runs a movement model and calls [method CharacterBody3D.move_and_slide] on its nearest [CharacterBody3D] ancestor. The model covers walking, sprinting, jumping, coyote time and a jump buffer. Subclasses choose the move direction and decide how the view is shown.
 		Feed the controller with [method set_input] and [method look]. A sampler node does this for keys, mouse, gamepad or touch sticks.
+		The controller also sets how tall the body is. [member height] resizes the first [CapsuleShape3D] held by a [CollisionShape3D] that is a direct child of the body, and stands it on the body origin. The radius keeps its proportion. The camera sits at eye level, which is nine tenths of the height. The controller works on its own copy of the capsule, so bodies that share one shape can have different heights.
 		A frozen controller still steps, with an empty input, so gravity still applies. An inactive controller does not step and ignores [method set_input] and [method look]. This lets one sampler per controller feed a [ControllerSwitch3D].
 	</description>
 	<tutorials>
@@ -50,6 +51,12 @@
 		<member name="ground_acceleration" type="float" setter="set_ground_acceleration" getter="get_ground_acceleration" default="40.0">
 			How fast the horizontal speed changes on the floor, in meters per second squared. The default is [code]40.0[/code].
 		</member>
+		<member name="height" type="float" setter="set_height" getter="get_height" default="1.8">
+			The height of the body, in meters. The smallest value is [code]0.3[/code]. The default is [code]1.8[/code].
+		</member>
+		<member name="height_preset" type="int" setter="set_height_preset" getter="get_height_preset" enum="BodyController3D.HeightPreset" default="0">
+			Sets [member height] to a common size in feet. Reading it gives the preset that matches [member height], or [constant HEIGHT_CUSTOM] if none does. Setting [constant HEIGHT_CUSTOM] changes nothing.
+		</member>
 		<member name="jump_buffer_time" type="float" setter="set_jump_buffer_time" getter="get_jump_buffer_time" default="0.12">
 			How long a jump press waits for the floor, in seconds. A press just before landing still jumps. The default is [code]0.12[/code].
 		</member>
@@ -66,4 +73,24 @@
 			The top horizontal speed on foot, in meters per second. The default is [code]5.0[/code].
 		</member>
 	</members>
+	<constants>
+		<constant name="HEIGHT_CUSTOM" value="0" enum="HeightPreset">
+			[member height] matches none of the presets.
+		</constant>
+		<constant name="HEIGHT_THREE_FEET" value="1" enum="HeightPreset">
+			3 feet, which is 0.9144 meters.
+		</constant>
+		<constant name="HEIGHT_FOUR_FEET" value="2" enum="HeightPreset">
+			4 feet, which is 1.2192 meters.
+		</constant>
+		<constant name="HEIGHT_FIVE_FEET" value="3" enum="HeightPreset">
+			5 feet, which is 1.524 meters.
+		</constant>
+		<constant name="HEIGHT_SIX_FEET" value="4" enum="HeightPreset">
+			6 feet, which is 1.8288 meters.
+		</constant>
+		<constant name="HEIGHT_SEVEN_FEET" value="5" enum="HeightPreset">
+			7 feet, which is 2.1336 meters.
+		</constant>
+	</constants>
 </class>
