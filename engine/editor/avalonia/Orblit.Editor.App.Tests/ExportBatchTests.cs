@@ -83,8 +83,24 @@ public sealed class ExportBatchTests
     }
 
     [Fact]
-    public async Task A_fault_that_is_not_an_export_failure_is_not_swallowed()
+    public async Task Any_other_fault_is_recorded_with_its_type_and_the_next_job_still_runs()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => ExportBatch.Run([new("a", "/o/a")], _ => throw new ArgumentException("bug")));
+        ExportJob[] jobs = [new("a", "/o/a"), new("b", "/o/b")];
+        List<string> seen = [];
+
+        var results = await ExportBatch.Run(jobs, job =>
+        {
+            seen.Add(job.Preset);
+            return job.Preset == "a" ? throw new ArgumentException("bad") : Task.CompletedTask;
+        });
+
+        Assert.Equal(["a", "b"], seen);
+        Assert.Equal(["ArgumentException: bad", null], results.Select(result => result.Failure));
+    }
+
+    [Fact]
+    public async Task A_cancelled_export_stops_the_batch()
+    {
+        await Assert.ThrowsAsync<OperationCanceledException>(() => ExportBatch.Run([new("a", "/o/a")], _ => throw new OperationCanceledException()));
     }
 }

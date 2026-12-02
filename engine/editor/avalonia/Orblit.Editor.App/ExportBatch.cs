@@ -35,7 +35,8 @@ internal static class ExportBatch
 
     /// <summary>
     /// Runs the jobs one after another with the export that does one, and reports each. An export failure is
-    /// recorded and the next job still runs. Any other fault is a bug and goes on up.
+    /// recorded and the next job still runs. A fault the exports do not expect is recorded with its type, so one
+    /// bad preset does not lose the rest of the batch. A cancel goes on up.
     /// </summary>
     public static async Task<IReadOnlyList<ExportResult>> Run(IReadOnlyList<ExportJob> jobs, Func<ExportJob, Task> export, Action<ExportJob>? started = null)
     {
@@ -48,14 +49,18 @@ internal static class ExportBatch
                 await export(job);
                 results.Add(new ExportResult(job, null));
             }
-            catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
+            catch (Exception error) when (error is not OperationCanceledException)
             {
-                results.Add(new ExportResult(job, error.Message));
+                results.Add(new ExportResult(job, Reason(error)));
             }
         }
 
         return results;
     }
+
+    // The type is said for a fault the exports do not expect, because its message alone, such as a null reference, does not say where to look.
+    static string Reason(Exception error) =>
+        error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception ? error.Message : $"{error.GetType().Name}: {error.Message}";
 
     // The engine wants an extension on the file, so a preset with no path takes its platform's.
     static string FileName(ExportPreset preset)
