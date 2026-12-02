@@ -10,7 +10,7 @@ Import("env")
 
 env.add_source_files(env.core_sources, "*.cpp")
 
-default_perfetto_install_dir = "../../thirdparty/perfetto"
+default_perfetto_install_dir = "../../external_libs/perfetto"
 
 
 def find_perfetto_path(path: pathlib.Path) -> pathlib.Path:

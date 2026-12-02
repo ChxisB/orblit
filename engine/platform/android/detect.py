@@ -5,7 +5,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from methods import print_error, print_warning
-from platform_methods import check_accesskit_version, validate_arch
+from platform_helpers import check_accesskit_version, validate_arch
 
 if TYPE_CHECKING:
     from SCons.Script.SConscript import SConsEnvironment
@@ -131,7 +131,7 @@ def detect_swappy():
     archs = ["arm64-v8a", "armeabi-v7a", "x86", "x86_64"]
     has_swappy = True
     for arch in archs:
-        if not os.path.isfile(f"thirdparty/swappy-frame-pacing/{arch}/libswappy_static.a"):
+        if not os.path.isfile(f"external_libs/swappy-frame-pacing/{arch}/libswappy_static.a"):
             has_swappy = False
     return has_swappy
 
@@ -148,7 +148,7 @@ def should_enable_perfetto(env: "SConsEnvironment"):
 
 
 def detect_perfetto():
-    return os.path.exists("thirdparty/perfetto")
+    return os.path.exists("external_libs/perfetto")
 
 
 def configure(env: "SConsEnvironment"):
@@ -232,7 +232,7 @@ def configure(env: "SConsEnvironment"):
             )
         else:
             env["profiler"] = "perfetto"
-            env["profiler_path"] = os.path.abspath("thirdparty/perfetto")
+            env["profiler_path"] = os.path.abspath("external_libs/perfetto")
 
     has_swappy = detect_swappy()
     if not has_swappy:
@@ -273,21 +273,21 @@ def configure(env: "SConsEnvironment"):
 
     if env["arch"] == "x86_32":
         if has_swappy:
-            env.Append(LIBPATH=["#thirdparty/swappy-frame-pacing/x86"])
+            env.Append(LIBPATH=["#external_libs/swappy-frame-pacing/x86"])
     elif env["arch"] == "x86_64":
         if has_swappy:
-            env.Append(LIBPATH=["#thirdparty/swappy-frame-pacing/x86_64"])
+            env.Append(LIBPATH=["#external_libs/swappy-frame-pacing/x86_64"])
     elif env["arch"] == "arm32":
         env.Append(CCFLAGS=["-march=armv7-a", "-mfloat-abi=softfp"])
         env.Append(CPPDEFINES=["__ARM_ARCH_7__", "__ARM_ARCH_7A__"])
         env.Append(CPPDEFINES=["__ARM_NEON__"])
         if has_swappy:
-            env.Append(LIBPATH=["#thirdparty/swappy-frame-pacing/armeabi-v7a"])
+            env.Append(LIBPATH=["#external_libs/swappy-frame-pacing/armeabi-v7a"])
     elif env["arch"] == "arm64":
         env.Append(CCFLAGS=["-mfix-cortex-a53-835769"])
         env.Append(CPPDEFINES=["__ARM_ARCH_8A__"])
         if has_swappy:
-            env.Append(LIBPATH=["#thirdparty/swappy-frame-pacing/arm64-v8a"])
+            env.Append(LIBPATH=["#external_libs/swappy-frame-pacing/arm64-v8a"])
 
     env.Append(CCFLAGS=["-ffp-contract=off"])
 

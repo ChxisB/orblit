@@ -9,14 +9,14 @@
 #include "core/containers/fixed_vector.h"
 #include "core/os/os.h"
 
-#include <thirdparty/misc/smolv.h>
+#include <external_libs/misc/smolv.h>
 
 #if defined(SWAPPY_FRAME_PACING_ENABLED)
 #include "platform/android/java_wrapper.h"
 #include "platform/android/os_android.h"
 #include "platform/android/thread_jandroid.h"
 
-#include <thirdparty/swappy-frame-pacing/swappyVk.h>
+#include <external_libs/swappy-frame-pacing/swappyVk.h>
 #endif
 
 #define ARRAY_SIZE(a) std_size(a)

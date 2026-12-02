@@ -5,7 +5,7 @@
 
 #include "core/io/resource.h"
 
-#include <thirdparty/misc/ok_color.h>
+#include <external_libs/misc/ok_color.h>
 
 class Gradient : public Resource {
 	ORBLIT_CLASS(Gradient, Resource);

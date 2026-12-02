@@ -12,7 +12,7 @@ thirdparty_obj = []
 
 # RVO 2D Thirdparty source files
 if env["builtin_rvo2_2d"]:
-    thirdparty_dir = "#thirdparty/rvo2/rvo2_2d/"
+    thirdparty_dir = "#external_libs/rvo2/rvo2_2d/"
     thirdparty_sources = [
         "Agent2d.cpp",
         "Obstacle2d.cpp",

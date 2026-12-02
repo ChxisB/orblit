@@ -10,7 +10,7 @@ env_cvtt = env_modules.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/cvtt/"
+thirdparty_dir = "#external_libs/cvtt/"
 thirdparty_sources = [
     "ConvectionKernels_API.cpp",
     "ConvectionKernels_ETC.cpp",

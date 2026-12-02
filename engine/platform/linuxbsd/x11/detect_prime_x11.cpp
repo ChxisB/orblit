@@ -9,7 +9,7 @@
 #include "core/string/print_string.h"
 #include "core/variant/variant.h"
 
-#include <thirdparty/glad/glad/glx.h>
+#include <external_libs/glad/glad/glx.h>
 
 #include <platform_gl.h>
 

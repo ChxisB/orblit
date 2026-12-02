@@ -22,10 +22,10 @@ if is_builtin or not has_module:
     # when building without the module.
     env_crypto.Prepend(
         CPPPATH=[
-            "#thirdparty/mbedtls/orblit/",
-            "#thirdparty/mbedtls/include/",
-            "#thirdparty/mbedtls/tf-psa-crypto/include/",
-            "#thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/include/",
+            "#external_libs/mbedtls/orblit/",
+            "#external_libs/mbedtls/include/",
+            "#external_libs/mbedtls/tf-psa-crypto/include/",
+            "#external_libs/mbedtls/tf-psa-crypto/drivers/builtin/include/",
         ]
     )
     env_crypto.Append(
@@ -34,12 +34,15 @@ if is_builtin or not has_module:
             ("MBEDTLS_CONFIG_FILE", env_crypto.EscapeDefine("orblit_mbedtls_config.h")),
         ]
     )
-    configs = ["#thirdparty/mbedtls/orblit/orblit_psa_config.h", "#thirdparty/mbedtls/orblit/orblit_mbedtls_config.h"]
+    configs = [
+        "#external_libs/mbedtls/orblit/orblit_psa_config.h",
+        "#external_libs/mbedtls/orblit/orblit_mbedtls_config.h",
+    ]
     if not has_module:
         env_crypto.Append(CPPDEFINES=["ORBLIT_MBEDTLS_LIGHT"])
     # Our custom mbedTLS platform functions
     platform_obj = []
-    env_crypto.add_source_files(platform_obj, ["#thirdparty/mbedtls/orblit/orblit_mbedtls_platform.cpp"])
+    env_crypto.add_source_files(platform_obj, ["#external_libs/mbedtls/orblit/orblit_mbedtls_platform.cpp"])
     env.core_sources += platform_obj
     env.Depends(platform_obj, configs)
 
@@ -52,16 +55,16 @@ if not has_module:
     # Build minimal mbedTLS library (MD5/SHA/Base64/AES).
     env_thirdparty = env_crypto.Clone()
     env_thirdparty.disable_warnings()
-    psa_dir = "#thirdparty/mbedtls/tf-psa-crypto/"
+    psa_dir = "#external_libs/mbedtls/tf-psa-crypto/"
     env_thirdparty.Prepend(
         CPPPATH=[
             psa_dir + d
             for d in ["include/", "core/", "dispatch/", "extras", "platform/", "utilities/", "drivers/builtin/src/"]
         ]
     )
-    env_thirdparty.Prepend(CPPPATH=["#thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/include/"])
+    env_thirdparty.Prepend(CPPPATH=["#external_libs/mbedtls/tf-psa-crypto/drivers/builtin/include/"])
 
-    thirdparty_mbedtls_dir = "#thirdparty/mbedtls/"
+    thirdparty_mbedtls_dir = "#external_libs/mbedtls/"
     thirdparty_mbedtls_sources = [
         "tf-psa-crypto/core/psa_crypto.c",
         "tf-psa-crypto/core/psa_crypto_client.c",

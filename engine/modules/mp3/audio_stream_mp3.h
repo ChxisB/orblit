@@ -5,7 +5,7 @@
 
 #include "scene/resources/audio/audio_stream.h"
 
-#include <thirdparty/dr_libs/dr_mp3.h>
+#include <external_libs/dr_libs/dr_mp3.h>
 
 class AudioStreamMP3;
 

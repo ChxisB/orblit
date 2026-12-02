@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TextIO, cast
 
 from dist.utility.color import print_error, print_info, print_warning
-from platform_methods import detect_arch
+from platform_helpers import detect_arch
 
 # Get the "Orblit" folder name ahead of time
 base_folder = Path(__file__).resolve().parent
@@ -22,7 +22,7 @@ base_folder = Path(__file__).resolve().parent
 compiler_version_cache = None
 
 # Listing all the folders we have converted
-# for SCU in scu_builders.py
+# for SCU in unity_build.py
 _scu_folders = set[str]()
 
 

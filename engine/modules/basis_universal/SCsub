@@ -11,7 +11,7 @@ env_basisu = env_modules.Clone()
 thirdparty_obj = []
 
 # Not unbundled so far since not widespread as shared library
-thirdparty_dir = "#thirdparty/basis_universal/"
+thirdparty_dir = "#external_libs/basis_universal/"
 
 # Only build the encoder for editor builds
 basisu_encoder = env.editor_build
@@ -48,10 +48,10 @@ transcoder_sources = [thirdparty_dir + "transcoder/basisu_transcoder.cpp"]
 env_basisu.Prepend(CPPPATH=[thirdparty_dir])
 
 if basisu_encoder:
-    env_basisu.Prepend(CPPPATH=["#thirdparty/tinyexr"])
+    env_basisu.Prepend(CPPPATH=["#external_libs/tinyexr"])
 
 if env["builtin_zstd"]:
-    env_basisu.Prepend(CPPPATH=["#thirdparty/zstd"])
+    env_basisu.Prepend(CPPPATH=["#external_libs/zstd"])
 
 env_thirdparty = env_basisu.Clone()
 env_thirdparty.disable_warnings()

@@ -6,7 +6,7 @@ Import("env_modules")
 
 env_noise = env_modules.Clone()
 
-thirdparty_dir = "#thirdparty/noise/"
+thirdparty_dir = "#external_libs/noise/"
 env_noise.Prepend(CPPPATH=[thirdparty_dir])
 
 # Orblit source files

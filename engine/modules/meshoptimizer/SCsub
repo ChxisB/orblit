@@ -10,7 +10,7 @@ env_meshoptimizer = env_modules.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/meshoptimizer/"
+thirdparty_dir = "#external_libs/meshoptimizer/"
 thirdparty_sources = [
     "allocator.cpp",
     "clusterizer.cpp",

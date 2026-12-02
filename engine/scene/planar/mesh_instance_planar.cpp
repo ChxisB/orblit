@@ -11,7 +11,7 @@
 #include "scene/resources/planar/navigation_polygon.h"
 #include "systems/navigation_planar/navigation_system_planar.h"
 
-#include <thirdparty/clipper2/include/clipper2/clipper.h>
+#include <external_libs/clipper2/include/clipper2/clipper.h>
 #endif // NAVIGATION_PLANAR_DISABLED
 
 Callable MeshInstance2D::_navmesh_source_geometry_parsing_callback;

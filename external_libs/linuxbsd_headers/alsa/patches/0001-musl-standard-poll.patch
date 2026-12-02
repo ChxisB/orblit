@@ -1,0 +1,13 @@
+diff --git a/external_libs/linuxbsd_headers/alsa/asoundlib.h b/external_libs/linuxbsd_headers/alsa/asoundlib.h
+index 3c2766e325..a546194382 100644
+--- a/external_libs/linuxbsd_headers/alsa/asoundlib.h
++++ b/external_libs/linuxbsd_headers/alsa/asoundlib.h
+@@ -35,7 +35,7 @@
+ #include <string.h>
+ #include <fcntl.h>
+ #include <assert.h>
+-#include <sys/poll.h>
++#include <poll.h>
+ #include <errno.h>
+ #include <stdarg.h>
+ #include <endian.h>

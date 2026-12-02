@@ -15,8 +15,8 @@
 #define _DEBUG
 #endif
 #endif
-#include <thirdparty/re-spirv/re-spirv.h>
-#include <thirdparty/vulkan/vk_mem_alloc.h>
+#include <external_libs/re-spirv/re-spirv.h>
+#include <external_libs/vulkan/vk_mem_alloc.h>
 
 #include <backends/vulkan/vulkan.h>
 

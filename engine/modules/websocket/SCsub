@@ -14,7 +14,7 @@ if env["platform"] == "web":
 
 elif env["builtin_wslay"]:
     # Thirdparty source files
-    thirdparty_dir = "#thirdparty/wslay/"
+    thirdparty_dir = "#external_libs/wslay/"
     thirdparty_sources = [
         "wslay_net.c",
         "wslay_event.c",

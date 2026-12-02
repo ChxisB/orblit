@@ -12,7 +12,7 @@
 #include "core/math/vector3.h"
 #include "core/math/vector3i.h"
 
-#include <thirdparty/misc/r128.h>
+#include <external_libs/misc/r128.h>
 
 class Delaunay3D {
 	struct Simplex;

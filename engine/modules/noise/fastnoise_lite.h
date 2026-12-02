@@ -5,7 +5,7 @@
 
 #include "noise.h"
 
-#include <thirdparty/misc/FastNoiseLite.h>
+#include <external_libs/misc/FastNoiseLite.h>
 
 typedef fastnoiselite::FastNoiseLite _FastNoiseLite;
 

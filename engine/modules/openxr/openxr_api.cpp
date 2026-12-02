@@ -47,7 +47,7 @@
 #include "extensions/openxr_hand_tracking_extension.h"
 #include "extensions/spatial_container/openxr_spatial_container_extension.h"
 
-#include <thirdparty/openxr/src/common/xr_linear.h>
+#include <external_libs/openxr/src/common/xr_linear.h>
 
 #ifdef ANDROID_ENABLED
 #define OPENXR_LOADER_NAME "libopenxr_loader.so"

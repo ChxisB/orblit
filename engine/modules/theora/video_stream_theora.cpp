@@ -8,7 +8,7 @@
 #include "core/object/class_registry.h"
 #include "scene/resources/image_texture.h"
 
-#include <thirdparty/misc/yuv2rgb.h>
+#include <external_libs/misc/yuv2rgb.h>
 
 int VideoStreamPlaybackTheora::buffer_data() {
 	char *buffer = ogg_sync_buffer(&oy, 4096);

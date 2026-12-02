@@ -26,7 +26,7 @@ elif env["platform"] == "linuxbsd":
 
     if env["wayland"] and env["opengl3"]:
         env_openxr.AppendUnique(CPPDEFINES=["XR_USE_PLATFORM_EGL", "XRDEPENDENCIES_USE_GLAD"])
-        env_openxr.Prepend(CPPPATH=["#thirdparty/glad"])
+        env_openxr.Prepend(CPPPATH=["#external_libs/glad"])
 
     # FreeBSD uses non-standard getenv functions.
     if not sys.platform.startswith("freebsd"):
@@ -40,7 +40,7 @@ elif env["platform"] == "macos":
 
 
 if env["builtin_openxr"]:
-    thirdparty_dir = "#thirdparty/openxr"
+    thirdparty_dir = "#external_libs/openxr"
 
     env_openxr.Prepend(
         CPPPATH=[

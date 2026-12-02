@@ -24,13 +24,16 @@ if env["builtin_mbedtls"]:
             ("MBEDTLS_CONFIG_FILE", env_mbed_tls.EscapeDefine("orblit_mbedtls_config.h")),
         ]
     )
-    configs = ["#thirdparty/mbedtls/orblit/orblit_psa_config.h", "#thirdparty/mbedtls/orblit/orblit_mbedtls_config.h"]
+    configs = [
+        "#external_libs/mbedtls/orblit/orblit_psa_config.h",
+        "#external_libs/mbedtls/orblit/orblit_mbedtls_config.h",
+    ]
     env_mbed_tls.Prepend(
         CPPPATH=[
-            "#thirdparty/mbedtls/orblit/",
-            "#thirdparty/mbedtls/include/",
-            "#thirdparty/mbedtls/tf-psa-crypto/include/",
-            "#thirdparty/mbedtls/tf-psa-crypto/drivers/builtin/include/",
+            "#external_libs/mbedtls/orblit/",
+            "#external_libs/mbedtls/include/",
+            "#external_libs/mbedtls/tf-psa-crypto/include/",
+            "#external_libs/mbedtls/tf-psa-crypto/drivers/builtin/include/",
         ]
     )
 
@@ -122,7 +125,7 @@ if env["builtin_mbedtls"]:
         "core/psa_crypto_driver_wrappers_no_static.c",
     ]
 
-    psa_dir = "#thirdparty/mbedtls/tf-psa-crypto/"
+    psa_dir = "#external_libs/mbedtls/tf-psa-crypto/"
     psa_sources = [psa_dir + file for file in psa_sources]
     env_psa.Prepend(CPPPATH=[psa_dir + "drivers/builtin/src/"])
     env_psa.Prepend(CPPPATH=[psa_dir + "platform/"])
@@ -174,11 +177,11 @@ if env["builtin_mbedtls"]:
         "library/version_features.c",
     ]
 
-    mbedtls_dir = "#thirdparty/mbedtls/"
+    mbedtls_dir = "#external_libs/mbedtls/"
     mbedtls_sources = [mbedtls_dir + file for file in mbedtls_sources]
 
     env_library = env_psa.Clone()
-    env_library.Prepend(CPPPATH=["#thirdparty/mbedtls/library/"])
+    env_library.Prepend(CPPPATH=["#external_libs/mbedtls/library/"])
     env_library.disable_warnings()
     env_library.add_source_files(thirdparty_obj, mbedtls_sources)
     env_library.Depends(thirdparty_obj, psa_obj + configs)

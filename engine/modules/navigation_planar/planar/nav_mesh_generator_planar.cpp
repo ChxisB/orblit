@@ -12,8 +12,8 @@
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 
-#include <thirdparty/clipper2/include/clipper2/clipper.h>
-#include <thirdparty/misc/polypartition.h>
+#include <external_libs/clipper2/include/clipper2/clipper.h>
+#include <external_libs/misc/polypartition.h>
 
 NavMeshGenerator2D *NavMeshGenerator2D::singleton = nullptr;
 Mutex NavMeshGenerator2D::baking_navmesh_mutex;

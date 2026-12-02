@@ -11,7 +11,7 @@ env_ogg = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_libogg"]:
-    thirdparty_dir = "#thirdparty/libogg/"
+    thirdparty_dir = "#external_libs/libogg/"
     thirdparty_sources = [
         "bitwise.c",
         "framing.c",

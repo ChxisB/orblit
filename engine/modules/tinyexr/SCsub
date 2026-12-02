@@ -11,7 +11,7 @@ env_tinyexr = env_modules.Clone()
 thirdparty_obj = []
 
 # Not unbundled for now as they are not commonly available as shared library
-thirdparty_dir = "#thirdparty/tinyexr/"
+thirdparty_dir = "#external_libs/tinyexr/"
 thirdparty_sources = [
     "tinyexr.cc",
 ]

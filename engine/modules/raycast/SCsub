@@ -11,7 +11,7 @@ env_raycast = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_embree"]:
-    thirdparty_dir = "#thirdparty/embree/"
+    thirdparty_dir = "#external_libs/embree/"
 
     embree_src = [
         "common/sys/sysinfo.cpp",
@@ -81,7 +81,7 @@ if env["builtin_embree"]:
     env_thirdparty.add_source_files(thirdparty_obj, thirdparty_sources)
 
     # Set x86 CPU instruction sets to use when building Embree's own intrinsics.
-    # Keep this in sync with Orblit's main SConstruct file.
+    # Keep this in sync with Orblit's main build_engine.py file.
     # This is only needed on MSVC, as GCC/Clang will set those defines automatically
     # according to compiler instruction set flags.
     if env["arch"] != "x86_64" or env.msvc:

@@ -11,7 +11,7 @@ env_theora = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_libtheora"]:
-    thirdparty_dir = "#thirdparty/libtheora/"
+    thirdparty_dir = "#external_libs/libtheora/"
     thirdparty_sources = [
         "bitpack.c",
         "decinfo.c",
@@ -90,9 +90,9 @@ if env["builtin_libtheora"]:
 
     # also requires libogg and libvorbis
     if env["builtin_libogg"]:
-        env_theora.Prepend(CPPPATH=["#thirdparty/libogg"])
+        env_theora.Prepend(CPPPATH=["#external_libs/libogg"])
     if env["builtin_libvorbis"]:
-        env_theora.Prepend(CPPPATH=["#thirdparty/libvorbis"])
+        env_theora.Prepend(CPPPATH=["#external_libs/libvorbis"])
 
     env_thirdparty = env_theora.Clone()
     env_thirdparty.disable_warnings()

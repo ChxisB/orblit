@@ -5,7 +5,7 @@
 
 #include "scene/resources/audio/audio_stream.h"
 
-#include <thirdparty/misc/qoa.h>
+#include <external_libs/misc/qoa.h>
 
 class AudioStreamWAV;
 

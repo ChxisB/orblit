@@ -3,7 +3,7 @@
 
 #include "rendering_shader_container_vulkan.h"
 
-#include <thirdparty/misc/smolv.h>
+#include <external_libs/misc/smolv.h>
 
 // RenderingShaderContainerVulkan
 

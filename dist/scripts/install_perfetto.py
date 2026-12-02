@@ -24,7 +24,7 @@ def get_latest_tag():
 # Check for latest version: https://github.com/google/perfetto/releases/latest
 perfetto_tag = get_latest_tag()
 perfetto_filename = "perfetto-cpp-sdk-src.zip"
-perfetto_folder = "thirdparty/perfetto"
+perfetto_folder = "external_libs/perfetto"
 
 perfetto_archive_destination = os.path.join(tempfile.gettempdir(), perfetto_filename)
 

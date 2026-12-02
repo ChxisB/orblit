@@ -4,7 +4,7 @@ from dist.utility.scons_hints import *
 from platform_ios_builders import generate_bundle
 from SCons.Script import Glob
 
-from platform_methods import combine_libs_apple_embedded, setup_swift_builder
+from platform_helpers import combine_libs_apple_embedded, setup_swift_builder
 
 Import("env")
 

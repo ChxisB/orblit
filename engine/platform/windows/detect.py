@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import methods
 from methods import print_error, print_warning
-from platform_methods import check_accesskit_version, detect_arch, validate_arch
+from platform_helpers import check_accesskit_version, detect_arch, validate_arch
 
 if TYPE_CHECKING:
     from SCons.Script.SConscript import SConsEnvironment
@@ -519,7 +519,7 @@ def configure_msvc(env: "SConsEnvironment"):
             if not os.path.exists(angle_path):
                 angle_path = env["angle_libs"]
             if os.path.exists(angle_path):
-                env.Prepend(CPPPATH=["#thirdparty/angle/include"])
+                env.Prepend(CPPPATH=["#external_libs/angle/include"])
                 env.AppendUnique(CPPDEFINES=["ANGLE_ENABLED", "EGL_STATIC"])
                 env.Append(LIBPATH=[angle_path])
                 LIBS += [
@@ -651,7 +651,7 @@ def configure_mingw(env: "SConsEnvironment"):
     if (env_arch := detect_build_env_arch()) and env["arch"] != env_arch:
         print_error(
             f"Arch argument ({env['arch']}) is not matching MSYS2 console/environment that is being used to run SCons ({env_arch}).\n"
-            "Run SCons again without arch argument (example: scons p=windows) and SCons will attempt to detect what MSYS2 compiler will be executed and inform you."
+            "Run SCons again without arch argument (example: scons -f build_engine.py p=windows) and SCons will attempt to detect what MSYS2 compiler will be executed and inform you."
         )
         sys.exit(255)
 
@@ -935,7 +935,7 @@ def configure_mingw(env: "SConsEnvironment"):
             if not os.path.exists(angle_path):
                 angle_path = env["angle_libs"]
             if os.path.exists(angle_path):
-                env.Prepend(CPPPATH=["#thirdparty/angle/include"])
+                env.Prepend(CPPPATH=["#external_libs/angle/include"])
                 env.AppendUnique(CPPDEFINES=["ANGLE_ENABLED", "EGL_STATIC"])
                 env.Append(LIBPATH=[angle_path])
                 env.Append(

@@ -10,7 +10,7 @@ env_sdl = env.Clone()
 thirdparty_obj = []
 
 if env["builtin_sdl"]:
-    thirdparty_dir = "#thirdparty/sdl/"
+    thirdparty_dir = "#external_libs/sdl/"
 
     # Use our own SDL_build_config_private.h.
     env_sdl.Prepend(CPPDEFINES=["SDL_PLATFORM_PRIVATE"])

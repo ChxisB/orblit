@@ -13,7 +13,7 @@
 ORBLIT_GCC_WARNING_PUSH_AND_IGNORE("-Wnon-virtual-dtor")
 ORBLIT_CLANG_WARNING_PUSH_AND_IGNORE("-Wnon-virtual-dtor")
 
-#include <thirdparty/directx_headers/include/directx/d3dx12.h> // IWYU pragma: export.
+#include <external_libs/directx_headers/include/directx/d3dx12.h> // IWYU pragma: export.
 
 ORBLIT_GCC_WARNING_POP
 ORBLIT_CLANG_WARNING_POP

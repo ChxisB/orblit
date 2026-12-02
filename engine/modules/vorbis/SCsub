@@ -11,7 +11,7 @@ env_vorbis = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_libvorbis"]:
-    thirdparty_dir = "#thirdparty/libvorbis/"
+    thirdparty_dir = "#external_libs/libvorbis/"
     thirdparty_sources = [
         # "barkmel.c",
         "bitrate.c",
@@ -50,7 +50,7 @@ if env["builtin_libvorbis"]:
 
     # also requires libogg
     if env["builtin_libogg"]:
-        env_vorbis.Prepend(CPPPATH=["#thirdparty/libogg"])
+        env_vorbis.Prepend(CPPPATH=["#external_libs/libogg"])
 
     env_thirdparty = env_vorbis.Clone()
     env_thirdparty.disable_warnings()

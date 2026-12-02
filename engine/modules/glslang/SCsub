@@ -11,8 +11,8 @@ env_glslang = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_glslang"]:
-    thirdparty_dir = "#thirdparty/glslang/"
-    thirdparty_spirv_headers_dir = "#thirdparty/spirv-headers/"
+    thirdparty_dir = "#external_libs/glslang/"
+    thirdparty_spirv_headers_dir = "#external_libs/spirv-headers/"
     thirdparty_sources = [
         "glslang/GenericCodeGen/CodeGen.cpp",
         "glslang/GenericCodeGen/Link.cpp",
@@ -62,7 +62,7 @@ if env["builtin_glslang"]:
 
     thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 
-    env_glslang.Prepend(CPPPATH=[thirdparty_dir, "#thirdparty"])
+    env_glslang.Prepend(CPPPATH=[thirdparty_dir, "#external_libs"])
     env_glslang.Prepend(CPPPATH=[thirdparty_spirv_headers_dir + "include/spirv/unified1"])
 
     env_glslang.Append(CPPDEFINES=[("ENABLE_OPT", 0)])

@@ -10,7 +10,7 @@ env_fbx = env_modules.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/ufbx/"
+thirdparty_dir = "#external_libs/ufbx/"
 thirdparty_sources = [thirdparty_dir + "ufbx.c"]
 
 env_fbx.Prepend(CPPPATH=[thirdparty_dir])

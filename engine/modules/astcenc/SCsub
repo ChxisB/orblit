@@ -10,7 +10,7 @@ env_astcenc = env_modules.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/astcenc/"
+thirdparty_dir = "#external_libs/astcenc/"
 thirdparty_sources = [
     "astcenc_averages_and_directions.cpp",
     "astcenc_block_sizes.cpp",

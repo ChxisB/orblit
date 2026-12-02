@@ -59,7 +59,7 @@ def validate_includes(path: Path) -> int:
         if "\\" in data.path:
             data.path = data.path.replace("\\", "/")
 
-        if data.path.startswith("thirdparty/"):
+        if data.path.startswith("external_libs/"):
             data.is_angle = True
 
         if (relative_path := path.parent / data.path).exists():

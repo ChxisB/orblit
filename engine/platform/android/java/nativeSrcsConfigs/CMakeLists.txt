@@ -8,8 +8,8 @@ set(CMAKE_CXX_EXTENSIONS OFF)
 
 set(ORBLIT_ROOT_DIR ../../../..)
 set(ANDROID_ROOT_DIR "${ORBLIT_ROOT_DIR}/platform/android" CACHE STRING "")
-set(OPENXR_INCLUDE_DIR "${ORBLIT_ROOT_DIR}/thirdparty/openxr/include" CACHE STRING "")
-set(PERFETTO_INCLUDE_DIR "${ORBLIT_ROOT_DIR}/thirdparty/perfetto" CACHE STRING "")
+set(OPENXR_INCLUDE_DIR "${ORBLIT_ROOT_DIR}/external_libs/openxr/include" CACHE STRING "")
+set(PERFETTO_INCLUDE_DIR "${ORBLIT_ROOT_DIR}/external_libs/perfetto" CACHE STRING "")
 
 # Get sources
 file(GLOB_RECURSE SOURCES ${ORBLIT_ROOT_DIR}/*.c**)

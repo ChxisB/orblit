@@ -9,7 +9,7 @@ env_backtrace = env.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/libbacktrace/"
+thirdparty_dir = "#external_libs/libbacktrace/"
 thirdparty_sources = [
     "atomic.c",
     "dwarf.c",

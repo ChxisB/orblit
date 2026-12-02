@@ -43,7 +43,7 @@ public sealed unsafe class EngineHost : IDisposable
         libraryPath = Path.GetFullPath(libraryPath);
         if (!File.Exists(libraryPath))
         {
-            throw new FileNotFoundException($"The engine library is missing. Build it with scons library_type=shared_library.", libraryPath);
+            throw new FileNotFoundException($"The engine library is missing. Build it with scons -f build_engine.py library_type=shared_library.", libraryPath);
         }
         if (Interlocked.Exchange(ref s_created, 1) != 0)
         {

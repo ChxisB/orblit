@@ -5,8 +5,8 @@
 
 #include "../glue/runtime_interop.h"
 #include "../orblitsharp_dirs.h"
-#include "../thirdparty/coreclr_delegates.h"
-#include "../thirdparty/hostfxr.h"
+#include "../external_libs/coreclr_delegates.h"
+#include "../external_libs/hostfxr.h"
 #include "../utils/path_utils.h"
 #include "dotnet_host_cache.h"
 #include "dotnet_runtime.h"
@@ -33,7 +33,7 @@
 
 #ifndef TOOLS_ENABLED
 #ifdef ANDROID_ENABLED
-#include "../thirdparty/mono_delegates.h"
+#include "../external_libs/mono_delegates.h"
 #endif
 #endif
 

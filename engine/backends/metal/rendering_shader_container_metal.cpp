@@ -9,7 +9,7 @@
 #include "core/io/marshalls.h"
 #include "core/os/os.h"
 
-#include <thirdparty/spirv-reflect/spirv_reflect.h>
+#include <external_libs/spirv-reflect/spirv_reflect.h>
 
 #include <Metal/Metal.hpp>
 #include <spirv.hpp>

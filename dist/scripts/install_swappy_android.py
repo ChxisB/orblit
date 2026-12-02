@@ -15,7 +15,7 @@ from dist.utility.color import Ansi, color_print
 # The archive is a release of https://github.com/ChxisB/orblit-build-deps
 swappy_tag = "swappy-2025-01-31"
 swappy_filename = "swappy.zip"
-swappy_folder = "thirdparty/swappy-frame-pacing"
+swappy_folder = "external_libs/swappy-frame-pacing"
 swappy_archs = [
     "arm64-v8a",
     "armeabi-v7a",
@@ -53,5 +53,5 @@ print("Swappy installed successfully.\n")
 # Complete message
 color_print(f'{Ansi.GREEN}Swappy was installed to "{swappy_folder}" successfully!')
 color_print(
-    f'{Ansi.GREEN}You can now build Orblit with Swappy support enabled by running "scons platform=android swappy=yes".'
+    f'{Ansi.GREEN}You can now build Orblit with Swappy support enabled by running "scons -f build_engine.py platform=android swappy=yes".'
 )

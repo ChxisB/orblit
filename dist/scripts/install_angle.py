@@ -70,4 +70,6 @@ print("ANGLE installed successfully.\n")
 
 # Complete message
 color_print(f'{Ansi.GREEN}All ANGLE components were installed to "{deps_folder}" successfully!')
-color_print(f'{Ansi.GREEN}You can now build Orblit with statically linked ANGLE by running "scons angle=yes".')
+color_print(
+    f'{Ansi.GREEN}You can now build Orblit with statically linked ANGLE by running "scons -f build_engine.py angle=yes".'
+)

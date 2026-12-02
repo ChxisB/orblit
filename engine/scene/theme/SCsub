@@ -11,6 +11,6 @@ SConscript("icons/SCsub")
 
 env.CommandNoCache(
     "#engine/scene/theme/default_font.gen.h",
-    "#thirdparty/fonts/OpenSans_SemiBold.woff2",
+    "#external_libs/fonts/OpenSans_SemiBold.woff2",
     env.Run(default_theme_builders.make_fonts_header),
 )

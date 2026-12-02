@@ -10,8 +10,8 @@ from typing import Any
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../"))
 
-from gles3_builders import build_gles3_header
-from glsl_builders import build_raw_header, build_rd_header
+from opengl_shader_builders import build_gles3_header
+from rd_shader_builders import build_raw_header, build_rd_header
 
 FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
     (

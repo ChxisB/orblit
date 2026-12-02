@@ -1,6 +1,6 @@
 """Functions used to generate source files during build time"""
 
-from platform_methods import generate_bundle_apple_embedded
+from platform_helpers import generate_bundle_apple_embedded
 
 
 def generate_bundle(target, source, env):

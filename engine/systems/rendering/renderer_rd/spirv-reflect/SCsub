@@ -5,7 +5,7 @@ Import("env")
 
 # Thirdparty source files
 
-thirdparty_dir = "#thirdparty/spirv-reflect/"
+thirdparty_dir = "#external_libs/spirv-reflect/"
 thirdparty_sources = [
     "spirv_reflect.c",
 ]

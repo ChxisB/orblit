@@ -10,7 +10,7 @@ env_vhacd = env_modules.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/vhacd/"
+thirdparty_dir = "#external_libs/vhacd/"
 
 thirdparty_sources = [
     "src/vhacdManifoldMesh.cpp",

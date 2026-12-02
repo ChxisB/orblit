@@ -8,7 +8,7 @@
 #include "systems/rendering/renderer_rd/storage_rd/material_storage.h"
 #include "systems/rendering/renderer_rd/uniform_set_cache_rd.h"
 
-#include <thirdparty/misc/cubemap_coeffs.h>
+#include <external_libs/misc/cubemap_coeffs.h>
 
 using namespace RendererRD;
 

@@ -157,7 +157,7 @@ jobs:
         if: matrix.legacy-scons
         uses: ./.github/actions/setup-scons
         with:
-          # Keep in step with the Ensure*Version calls in SConstruct.
+          # Keep in step with the Ensure*Version calls in build_engine.py.
           python-version: "3.10"
           scons-version: "4.4"
 

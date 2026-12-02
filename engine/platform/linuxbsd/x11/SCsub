@@ -30,7 +30,7 @@ if env["opengl3"]:
         File("gl_manager_x11_egl.cpp"),
         File("gl_manager_x11.cpp"),
         File("detect_prime_x11.cpp"),
-        File("#thirdparty/glad/glx.c"),
+        File("#external_libs/glad/glx.c"),
     ])
 
 Return("source_files")

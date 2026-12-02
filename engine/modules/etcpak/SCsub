@@ -10,7 +10,7 @@ env_etcpak = env_modules.Clone()
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/etcpak/"
+thirdparty_dir = "#external_libs/etcpak/"
 thirdparty_sources = [
     "DecodeRGB.cpp",
     "Dither.cpp",

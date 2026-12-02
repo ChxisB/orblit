@@ -63,7 +63,7 @@
 
 #ifdef __linux__
 namespace GameMode {
-#include <thirdparty/misc/gamemode_client.h>
+#include <external_libs/misc/gamemode_client.h>
 }
 
 #include "core/config/project_settings.h"

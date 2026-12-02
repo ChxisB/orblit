@@ -14,7 +14,7 @@
 #define PCRE2_CODE_UNIT_WIDTH 32
 #endif
 
-#include <thirdparty/pcre2/src/pcre2.h>
+#include <external_libs/pcre2/src/pcre2.h>
 
 static void *_regex_malloc(PCRE2_SIZE p_size, void *p_user) {
 	return memalloc(p_size);

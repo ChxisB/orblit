@@ -15,4 +15,4 @@
 #define GLAD_GLES2
 #endif
 
-#include <thirdparty/glad/glad/gl.h> // IWYU pragma: export.
+#include <external_libs/glad/glad/gl.h> // IWYU pragma: export.

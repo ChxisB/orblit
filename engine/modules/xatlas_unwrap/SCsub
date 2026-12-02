@@ -11,7 +11,7 @@ env_xatlas_unwrap = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_xatlas"]:
-    thirdparty_dir = "#thirdparty/xatlas/"
+    thirdparty_dir = "#external_libs/xatlas/"
     thirdparty_sources = [
         "xatlas.cpp",
     ]

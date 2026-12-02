@@ -84,7 +84,7 @@ config_files = [
 
 license_file = "LICENSE.txt"
 
-os.chdir(f"{os.path.dirname(__file__)}/../../thirdparty")
+os.chdir(f"{os.path.dirname(__file__)}/../../external_libs")
 
 dir_name = "embree"
 if os.path.exists(dir_name):

@@ -14,7 +14,7 @@
 #include "core/os/thread.h"
 #endif
 
-#include <thirdparty/gamepadmotionhelpers/GamepadMotion.hpp>
+#include <external_libs/gamepadmotionhelpers/GamepadMotion.hpp>
 
 #define STANDARD_GRAVITY 9.80665f
 

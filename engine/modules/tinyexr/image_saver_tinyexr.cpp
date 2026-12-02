@@ -8,7 +8,7 @@
 
 #include <zlib.h>
 // zlib should come before including tinyexr.
-#include <thirdparty/tinyexr/tinyexr.h>
+#include <external_libs/tinyexr/tinyexr.h>
 
 #include <cstdlib>
 

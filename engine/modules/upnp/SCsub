@@ -11,7 +11,7 @@ env_upnp = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_miniupnpc"] and env["platform"] != "web":
-    thirdparty_dir = "#thirdparty/miniupnpc/"
+    thirdparty_dir = "#external_libs/miniupnpc/"
     thirdparty_sources = [
         "igd_desc_parse.c",
         "miniupnpc.c",

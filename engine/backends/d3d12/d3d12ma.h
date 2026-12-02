@@ -12,7 +12,7 @@ ORBLIT_CLANG_WARNING_PUSH_AND_IGNORE("-Wnon-virtual-dtor")
 #include <dxgi1_6.h>
 
 #define D3D12MA_D3D12_HEADERS_ALREADY_INCLUDED
-#include <thirdparty/d3d12ma/D3D12MemAlloc.h> // IWYU pragma: export.
+#include <external_libs/d3d12ma/D3D12MemAlloc.h> // IWYU pragma: export.
 
 ORBLIT_GCC_WARNING_POP
 ORBLIT_CLANG_WARNING_POP

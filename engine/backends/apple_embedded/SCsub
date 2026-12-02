@@ -3,7 +3,7 @@ from dist.utility.scons_hints import *
 
 from SCons.Script import Glob
 
-from platform_methods import setup_swift_builder
+from platform_helpers import setup_swift_builder
 
 Import("env")
 
@@ -24,11 +24,11 @@ setup_swift_builder(
 )
 
 # Use bundled Vulkan headers
-vulkan_dir = "#thirdparty/vulkan"
+vulkan_dir = "#external_libs/vulkan"
 env_apple_embedded.Prepend(CPPPATH=[vulkan_dir, vulkan_dir + "/include"])
 
 # Use bundled metal-cpp headers
-env_apple_embedded.Prepend(CPPPATH=["#thirdparty/metal-cpp"])
+env_apple_embedded.Prepend(CPPPATH=["#external_libs/metal-cpp"])
 
 # Driver source files.
 # Note: ".swift" files are compiled separately, as a whole module, using `swiftc`.

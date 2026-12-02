@@ -14,7 +14,7 @@ if env["platform"] == "web" and env["wasm_simd"]:
 
 # Thirdparty source files
 
-thirdparty_dir = "#thirdparty/jolt_physics/"
+thirdparty_dir = "#external_libs/jolt_physics/"
 thirdparty_sources = [
     "Jolt/RegisterTypes.cpp",
     "Jolt/AABBTree/AABBTreeBuilder.cpp",

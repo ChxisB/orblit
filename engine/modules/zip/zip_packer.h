@@ -6,7 +6,7 @@
 #include "core/io/file_access.h"
 #include "core/object/ref_counted.h"
 
-#include <thirdparty/minizip/zip.h>
+#include <external_libs/minizip/zip.h>
 
 class ZIPPacker : public RefCounted {
 	ORBLIT_CLASS(ZIPPacker, RefCounted);

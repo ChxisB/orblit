@@ -9,7 +9,7 @@ env_jpg = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_libjpeg_turbo"]:
-    thirdparty_dir = "#thirdparty/libjpeg-turbo"
+    thirdparty_dir = "#external_libs/libjpeg-turbo"
 
     thirdparty_sources_common = [
         "jaricom.c",

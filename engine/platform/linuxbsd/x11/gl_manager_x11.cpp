@@ -8,7 +8,7 @@
 #include "core/os/os.h"
 #include "systems/display/display_system.h"
 
-#include <thirdparty/glad/glad/glx.h>
+#include <external_libs/glad/glad/glx.h>
 
 #ifdef SOWRAP_ENABLED
 #include "dynwrappers/xrender-so_wrap.h"

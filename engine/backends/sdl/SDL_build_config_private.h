@@ -45,7 +45,7 @@
 #define SDL_THREAD_WINDOWS 1
 #define SDL_TIMER_WINDOWS 1
 #define SDL_SENSOR_WINDOWS 1
-#define SDL_FILESYSTEM_WINDOWS 1 // Used by thirdparty/sdl/joystick/windows/SDL_dinputjoystick.c
+#define SDL_FILESYSTEM_WINDOWS 1 // Used by external_libs/sdl/joystick/windows/SDL_dinputjoystick.c
 #define SDL_FSOPS_WINDOWS 1
 
 // Linux defines
@@ -71,7 +71,7 @@
 #ifdef DBUS_ENABLED
 #define HAVE_DBUS_DBUS_H 1
 #define SDL_USE_LIBDBUS 1
-// SOWRAP_ENABLED is handled in thirdparty/sdl/core/linux/SDL_dbus.c
+// SOWRAP_ENABLED is handled in external_libs/sdl/core/linux/SDL_dbus.c
 #endif
 
 #ifdef UDEV_ENABLED

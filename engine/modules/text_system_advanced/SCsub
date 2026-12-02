@@ -17,9 +17,9 @@ msdfgen_enabled = "msdfgen" in env.module_list
 if "svg" in env.module_list:
     env_text_system_advanced.Prepend(
         CPPPATH=[
-            "#thirdparty/thorvg/inc",
-            "#thirdparty/thorvg/src/common",
-            "#thirdparty/thorvg/src/renderer",
+            "#external_libs/thorvg/inc",
+            "#external_libs/thorvg/src/common",
+            "#external_libs/thorvg/src/renderer",
         ]
     )
     # Enable ThorVG static object linking.
@@ -32,7 +32,7 @@ if env["builtin_harfbuzz"]:
     env_harfbuzz = env_modules.Clone()
     env_harfbuzz.disable_warnings()
 
-    thirdparty_dir = "#thirdparty/harfbuzz/"
+    thirdparty_dir = "#external_libs/harfbuzz/"
     thirdparty_sources = [
         "src/hb-aat-layout.cc",
         "src/hb-aat-map.cc",
@@ -138,11 +138,11 @@ if env["builtin_harfbuzz"]:
             ]
     thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 
-    env_harfbuzz.Prepend(CPPPATH=["#thirdparty/harfbuzz/src"])
+    env_harfbuzz.Prepend(CPPPATH=["#external_libs/harfbuzz/src"])
 
     env_harfbuzz.Append(CPPDEFINES=["HAVE_ICU", "HAVE_ZLIB", "HAVE_PNG"])
     if env["builtin_icu4c"]:
-        env_harfbuzz.Prepend(CPPPATH=["#thirdparty/icu4c/common/", "#thirdparty/icu4c/i18n/"])
+        env_harfbuzz.Prepend(CPPPATH=["#external_libs/icu4c/common/", "#external_libs/icu4c/i18n/"])
         env_harfbuzz.Append(
             CPPDEFINES=[
                 "U_STATIC_IMPLEMENTATION",
@@ -157,9 +157,9 @@ if env["builtin_harfbuzz"]:
         if env["graphite"]:
             env_harfbuzz.Append(CPPDEFINES=["HAVE_GRAPHITE2"])
         if env["builtin_freetype"]:
-            env_harfbuzz.Prepend(CPPPATH=["#thirdparty/freetype/include"])
+            env_harfbuzz.Prepend(CPPPATH=["#external_libs/freetype/include"])
         if env["builtin_graphite"] and env["graphite"]:
-            env_harfbuzz.Prepend(CPPPATH=["#thirdparty/graphite/include"])
+            env_harfbuzz.Prepend(CPPPATH=["#external_libs/graphite/include"])
             env_harfbuzz.Append(CPPDEFINES=["GRAPHITE2_STATIC"])
     if env["platform"] in ["android", "linuxbsd", "web"]:
         env_harfbuzz.Append(CPPDEFINES=["HAVE_PTHREAD"])
@@ -171,7 +171,7 @@ if env["builtin_harfbuzz"]:
     if env["platform"] == "linuxbsd" and env["use_ubsan"] and not env["use_llvm"]:
         env_harfbuzz.Append(CCFLAGS=["-fno-sanitize=bounds-strict"])
 
-    env_text_system_advanced.Prepend(CPPPATH=["#thirdparty/harfbuzz/src"])
+    env_text_system_advanced.Prepend(CPPPATH=["#external_libs/harfbuzz/src"])
 
     lib = env_harfbuzz.add_library("harfbuzz_builtin", thirdparty_sources)
     thirdparty_obj += lib
@@ -194,7 +194,7 @@ if env["builtin_graphite"] and freetype_enabled and env["graphite"]:
     env_graphite = env_modules.Clone()
     env_graphite.disable_warnings()
 
-    thirdparty_dir = "#thirdparty/graphite/"
+    thirdparty_dir = "#external_libs/graphite/"
     thirdparty_sources = [
         "src/gr_char_info.cpp",
         "src/gr_face.cpp",
@@ -234,7 +234,7 @@ if env["builtin_graphite"] and freetype_enabled and env["graphite"]:
 
     thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 
-    env_graphite.Prepend(CPPPATH=["#thirdparty/graphite/src", "#thirdparty/graphite/include"])
+    env_graphite.Prepend(CPPPATH=["#external_libs/graphite/src", "#external_libs/graphite/include"])
     env_graphite.Append(
         CPPDEFINES=[
             "GRAPHITE2_STATIC",
@@ -264,7 +264,7 @@ if env["builtin_icu4c"]:
     env_icu = env_modules.Clone()
     env_icu.disable_warnings()
 
-    thirdparty_dir = "#thirdparty/icu4c/"
+    thirdparty_dir = "#external_libs/icu4c/"
     thirdparty_sources = [
         "common/appendable.cpp",
         "common/bmpset.cpp",
@@ -477,15 +477,15 @@ if env["builtin_icu4c"]:
 
     if env.editor_build:
         icudata = env_icu.CommandNoCache(
-            "#thirdparty/icu4c/icudata.gen.h",
-            "#thirdparty/icu4c/icudt_orblit.dat",
+            "#external_libs/icu4c/icudata.gen.h",
+            "#external_libs/icu4c/icudt_orblit.dat",
             env.Run(text_system_advanced_builders.make_icu_data),
         )
-        env_text_system_advanced.Prepend(CPPPATH=["#thirdparty/icu4c/"])
+        env_text_system_advanced.Prepend(CPPPATH=["#external_libs/icu4c/"])
     else:
         thirdparty_sources += ["icu_data/icudata_stub.cpp"]
 
-    env_icu.Prepend(CPPPATH=["#thirdparty/icu4c/common/", "#thirdparty/icu4c/i18n/"])
+    env_icu.Prepend(CPPPATH=["#external_libs/icu4c/common/", "#external_libs/icu4c/i18n/"])
     env_icu.Append(
         CPPDEFINES=[
             "U_STATIC_IMPLEMENTATION",
@@ -514,7 +514,7 @@ if env["builtin_icu4c"]:
     if env.editor_build:
         env_text_system_advanced.Append(CPPDEFINES=["ICU_STATIC_DATA"])
 
-    env_text_system_advanced.Prepend(CPPPATH=["#thirdparty/icu4c/common/", "#thirdparty/icu4c/i18n/"])
+    env_text_system_advanced.Prepend(CPPPATH=["#external_libs/icu4c/common/", "#external_libs/icu4c/i18n/"])
 
     lib = env_icu.add_library("icu_builtin", thirdparty_sources)
     thirdparty_obj += lib
@@ -539,14 +539,14 @@ module_obj = []
 
 if env["builtin_msdfgen"] and msdfgen_enabled:
     env_text_system_advanced.Append(CPPDEFINES=[("MSDFGEN_PUBLIC", "")])
-    env_text_system_advanced.Prepend(CPPPATH=["#thirdparty/msdfgen"])
+    env_text_system_advanced.Prepend(CPPPATH=["#external_libs/msdfgen"])
 
 if env["builtin_freetype"] and freetype_enabled:
     env_text_system_advanced.Append(CPPDEFINES=["FT_CONFIG_OPTION_USE_BROTLI"])
-    env_text_system_advanced.Prepend(CPPPATH=["#thirdparty/freetype/include"])
+    env_text_system_advanced.Prepend(CPPPATH=["#external_libs/freetype/include"])
 
 if env["builtin_graphite"] and freetype_enabled and env["graphite"]:
-    env_text_system_advanced.Prepend(CPPPATH=["#thirdparty/graphite/include"])
+    env_text_system_advanced.Prepend(CPPPATH=["#external_libs/graphite/include"])
 
 env_text_system_advanced.add_source_files(module_obj, "*.cpp")
 env.modules_sources += module_obj

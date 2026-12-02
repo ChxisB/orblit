@@ -11,7 +11,7 @@ env_enet = env_modules.Clone()
 thirdparty_obj = []
 
 if env["builtin_enet"]:
-    thirdparty_dir = "#thirdparty/enet/"
+    thirdparty_dir = "#external_libs/enet/"
     thirdparty_sources = [
         "enet_orblit.cpp",
         "callbacks.c",

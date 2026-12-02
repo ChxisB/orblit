@@ -9,13 +9,13 @@ env_effects = env.Clone()
 
 # metal-cpp headers for Metal FX
 if env["metal"]:
-    env_effects.Prepend(CPPPATH=["#thirdparty/metal-cpp"])
+    env_effects.Prepend(CPPPATH=["#external_libs/metal-cpp"])
 
 # Thirdparty source files
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/amd-fsr2/"
+thirdparty_dir = "#external_libs/amd-fsr2/"
 thirdparty_sources = ["ffx_assert.cpp", "ffx_fsr2.cpp"]
 thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 
@@ -38,7 +38,7 @@ inline constexpr const unsigned char area_tex_png[] = {{
 """)
 
 
-env.CommandNoCache("smaa_area_tex.gen.h", "#thirdparty/smaa/AreaTex.png", env.Run(areatex_builder))
+env.CommandNoCache("smaa_area_tex.gen.h", "#external_libs/smaa/AreaTex.png", env.Run(areatex_builder))
 
 
 def searchtex_builder(target, source, env):
@@ -57,7 +57,7 @@ inline constexpr const unsigned char search_tex_png[] = {{
 """)
 
 
-env.CommandNoCache("smaa_search_tex.gen.h", "#thirdparty/smaa/SearchTex.png", env.Run(searchtex_builder))
+env.CommandNoCache("smaa_search_tex.gen.h", "#external_libs/smaa/SearchTex.png", env.Run(searchtex_builder))
 
 # This flag doesn't actually control anything GCC specific in FSR2. It determines
 # if symbols should be exported, which is not required for Orblit.

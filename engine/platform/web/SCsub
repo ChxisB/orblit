@@ -5,7 +5,7 @@ from methods import print_error
 
 Import("env")
 
-# The HTTP server "targets". Run with "scons p=web serve", or "scons p=web run"
+# The HTTP server "targets". Run with "scons -f build_engine.py p=web serve", or "scons -f build_engine.py p=web run"
 if "serve" in COMMAND_LINE_TARGETS or "run" in COMMAND_LINE_TARGETS:
     import os
 

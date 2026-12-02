@@ -7,7 +7,7 @@ Import("env")
 
 thirdparty_obj = []
 
-thirdparty_dir = "#thirdparty/misc/"
+thirdparty_dir = "#external_libs/misc/"
 thirdparty_sources = [
     "qoa.c",
 ]

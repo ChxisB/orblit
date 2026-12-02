@@ -6,4 +6,4 @@ deadlock:modules/text_system_fallback/text_system_fallback.cpp
 deadlock:tests/core/containers/test_command_queue.cpp
 race:modules/navigation_planar/nav_map_planar.cpp
 race:modules/navigation_spatial/nav_map_spatial.cpp
-race:thirdparty/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp
+race:external_libs/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp

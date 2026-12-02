@@ -11,7 +11,7 @@
 #include "core/object/class_registry.h"
 #include "systems/audio/audio_system.h"
 
-#include <thirdparty/dr_libs/dr_bridge.h>
+#include <external_libs/dr_libs/dr_bridge.h>
 
 int AudioStreamPlaybackMP3::_mix_internal(AudioFrame *p_buffer, int p_frames) {
 	if (!active) {

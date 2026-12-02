@@ -48,8 +48,8 @@ If:
   PathMatch:
     - bin/build_deps/.*
     - dist/apple_embedded_xcode/.*
-    - thirdparty/.*
-    - .*/thirdparty/.*
+    - external_libs/.*
+    - .*/external_libs/.*
     - .*-so_wrap.[ch]
 
 Diagnostics:
