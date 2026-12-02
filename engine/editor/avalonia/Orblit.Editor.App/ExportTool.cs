@@ -28,8 +28,8 @@ internal interface IExportGame
     /// <summary>Downloads the templates for this engine from the site's mirror and unpacks them, and throws <see cref="IOException"/> with the reason when it cannot.</summary>
     Task DownloadTemplates();
 
-    /// <summary>Exports the game with a preset to a path, and throws <see cref="InvalidOperationException"/> with the reason when it fails.</summary>
-    Task Export(string preset, string path);
+    /// <summary>Exports the game with a preset to a path, as a debug build when the job says so, and throws <see cref="InvalidOperationException"/> with the reason when it fails.</summary>
+    Task Export(ExportJob job);
 
     /// <summary>The Steam ids the project keeps.</summary>
     SteamSetup Steam();
@@ -155,7 +155,11 @@ internal sealed class ExportTool : IShipHost
             };
         }
 
-        Platform.PresetBox.SelectionChanged += (_, _) => Refresh();
+        Platform.PresetBox.SelectionChanged += (_, _) =>
+        {
+            ShowDebug();
+            Refresh();
+        };
         WatchSetup();
         AllBuilds.ZipBox.IsCheckedChanged += (_, _) => _settings.Remember(ExportSettings.Section, ZipKey, AllBuilds.ZipBox.IsChecked == true ? "true" : "false");
         Dialog.Cancelled += _ship.Save;
@@ -166,6 +170,7 @@ internal sealed class ExportTool : IShipHost
     void WatchSetup()
     {
         Platform.ScenesChanged += KeepScenes;
+        Platform.DebugBox.IsCheckedChanged += (_, _) => KeepDebug();
         Platform.IdBox.LostFocus += (_, _) => KeepId();
         Platform.IdBox.PropertyChanged += (_, e) =>
         {
@@ -257,6 +262,7 @@ internal sealed class ExportTool : IShipHost
         if (_platform is not null)
         {
             Platform.Show(_platform, ForPlatform(), _project?.Scenes() ?? []);
+            ShowDebug();
         }
 
         Refresh();
@@ -273,6 +279,18 @@ internal sealed class ExportTool : IShipHost
         if (scenes is not { Count: 0 } && Platform.Picked is { } preset)
         {
             Keep(() => _project!.SetScenes(preset.Name, scenes), "The scenes were not saved.", Platform.ShowScenes);
+        }
+    }
+
+    void ShowDebug() => Platform.DebugBox.IsChecked = Platform.Picked is { } preset && _settings.IsDebug(preset.Name);
+
+    // Showing a setup sets the box to what is kept, so only a change the user made reaches the settings.
+    void KeepDebug()
+    {
+        var on = Platform.DebugBox.IsChecked == true;
+        if (Platform.Picked is { } preset && on != _settings.IsDebug(preset.Name))
+        {
+            _settings.SetDebug(preset.Name, on);
         }
     }
 
@@ -374,12 +392,13 @@ internal sealed class ExportTool : IShipHost
             return Task.CompletedTask;
         }
 
-        var job = new ExportJob(Platform.Picked!.Name, Platform.PathBox.Text!.Trim()); // the button is on only with a setup and a path
+        // The button is on only with a setup and a path.
+        var job = new ExportJob(Platform.Picked!.Name, Platform.PathBox.Text!.Trim()) { Development = Platform.DebugBox.IsChecked == true };
         return WhileBusy(async () =>
         {
-            Status.Text = $"Exporting {job.Preset}. The engine imports and builds the project first, which can take a minute.";
+            Status.Text = $"Exporting {job.Preset}{Kind(job)}. The engine imports and builds the project first, which can take a minute.";
             var failure = (await ExportBatch.Run([job], _project!.Export))[0].Failure;
-            Status.Text = failure is null ? $"Exported {job.Preset} to {job.Path}." : $"{job.Preset} did not export. {failure}";
+            Status.Text = failure is null ? $"Exported {job.Preset}{Kind(job)} to {job.Path}." : $"{job.Preset} did not export. {failure}";
         });
     }
 
@@ -389,9 +408,9 @@ internal sealed class ExportTool : IShipHost
         {
             var folder = AllBuilds.FolderBox.Text!.Trim();
             var zip = AllBuilds.ZipBox.IsChecked == true;
-            var jobs = ExportBatch.Plan(_list, folder);
+            var jobs = ExportBatch.Plan(_list, folder).Select(job => job with { Development = _settings.IsDebug(job.Preset) }).ToList();
             var done = 0;
-            var results = await ExportBatch.Run(jobs, zip ? ExportAndZip : _project!.Export, job => Status.Text = $"Exporting {job.Preset}, {++done} of {jobs.Count}. The engine imports and builds the project first, which can take a minute.");
+            var results = await ExportBatch.Run(jobs, zip ? ExportAndZip : _project!.Export, job => Status.Text = $"Exporting {job.Preset}{Kind(job)}, {++done} of {jobs.Count}. The engine imports and builds the project first, which can take a minute.");
             var failed = results.Where(result => result.Failure is not null).ToArray();
             var head = $"Exported {results.Count - failed.Length} of {results.Count} to {folder}.{(zip ? " Each export that worked has a zip beside its folder." : "")}";
             Status.Text = string.Join("\n", failed.Select(result => $"{result.Job.Preset} did not export. {result.Failure}").Prepend(head));
@@ -402,6 +421,8 @@ internal sealed class ExportTool : IShipHost
             Status.Text = error.Message;
         }
     });
+
+    static string Kind(ExportJob job) => job.Development ? " as a debug build" : "";
 
     /// <summary>Runs work with every button that starts a build off, and on again after, whatever happens.</summary>
     public async Task WhileBusy(Func<Task> work)
@@ -424,12 +445,12 @@ internal sealed class ExportTool : IShipHost
     void IShipHost.Say(string text) => Status.Text = text;
 
     // The build is whole when the zip fails, so the folder stays and the job reports only the zip.
-    async Task ExportAndZip(string preset, string path)
+    async Task ExportAndZip(ExportJob job)
     {
-        await _project!.Export(preset, path);
+        await _project!.Export(job);
         try
         {
-            await Task.Run(() => ExportArchive.Pack(Path.GetDirectoryName(path)!));
+            await Task.Run(() => ExportArchive.Pack(Path.GetDirectoryName(job.Path)!));
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {

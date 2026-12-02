@@ -59,10 +59,10 @@ public sealed class ExportBatchTests
 
         var results = await ExportBatch.Run(
             jobs,
-            (preset, path) =>
+            job =>
             {
-                seen.Add($"{preset} {path}");
-                return preset == "b" ? throw new InvalidOperationException("No template.") : Task.CompletedTask;
+                seen.Add($"{job.Preset} {job.Path}");
+                return job.Preset == "b" ? throw new InvalidOperationException("No template.") : Task.CompletedTask;
             },
             job => started.Add(job.Preset));
 
@@ -75,6 +75,6 @@ public sealed class ExportBatchTests
     [Fact]
     public async Task A_fault_that_is_not_an_export_failure_is_not_swallowed()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => ExportBatch.Run([new("a", "/o/a")], (_, _) => throw new ArgumentException("bug")));
+        await Assert.ThrowsAsync<ArgumentException>(() => ExportBatch.Run([new("a", "/o/a")], _ => throw new ArgumentException("bug")));
     }
 }

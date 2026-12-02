@@ -2,8 +2,11 @@ using System.ComponentModel;
 
 namespace Orblit.Editor.App;
 
-/// <summary>One export to run: the preset's name and the path it writes to.</summary>
-internal sealed record ExportJob(string Preset, string Path);
+/// <summary>One export to run: the preset's name and the path it writes to. A development job is a debug build.</summary>
+internal sealed record ExportJob(string Preset, string Path)
+{
+    public bool Development { get; init; }
+}
 
 /// <summary>How a job ended. The failure is the reason, or null when the export worked.</summary>
 internal sealed record ExportResult(ExportJob Job, string? Failure);
@@ -34,7 +37,7 @@ internal static class ExportBatch
     /// Runs the jobs one after another with the export that does one, and reports each. An export failure is
     /// recorded and the next job still runs. Any other fault is a bug and goes on up.
     /// </summary>
-    public static async Task<IReadOnlyList<ExportResult>> Run(IReadOnlyList<ExportJob> jobs, Func<string, string, Task> export, Action<ExportJob>? started = null)
+    public static async Task<IReadOnlyList<ExportResult>> Run(IReadOnlyList<ExportJob> jobs, Func<ExportJob, Task> export, Action<ExportJob>? started = null)
     {
         List<ExportResult> results = [];
         foreach (var job in jobs)
@@ -42,7 +45,7 @@ internal static class ExportBatch
             started?.Invoke(job);
             try
             {
-                await export(job.Preset, job.Path);
+                await export(job);
                 results.Add(new ExportResult(job, null));
             }
             catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)

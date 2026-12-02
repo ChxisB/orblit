@@ -84,8 +84,10 @@ has started it.
   includes, one box for each scene file, and the app id on macOS, Android,
   iOS and visionOS. Each edit changes only that key in `export_presets.cfg`
   and leaves every other line as it was. A setup that picks files with a
-  filter keeps it, and its scene boxes stay off. Export builds the setup you
-  picked. All builds
+  filter keeps it, and its scene boxes stay off. Debug build asks the engine
+  for a debug export, with the debugger and the console on. The choice is kept
+  for each setup in `editor_settings.cfg`, and All builds follows it. Export
+  builds the setup you picked. All builds
   exports every preset into its own folder inside a folder you pick, carries
   on when one fails and lists each failure. Zip each build also packs every
   build that worked into a zip beside its folder. Build parts downloads the

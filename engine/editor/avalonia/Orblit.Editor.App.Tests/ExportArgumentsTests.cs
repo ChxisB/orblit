@@ -5,9 +5,17 @@ public sealed class ExportArgumentsTests
     [Fact]
     public void An_export_runs_the_engine_headless_on_the_project_with_the_preset_the_path_and_a_log()
     {
-        var arguments = EditorEngine.ExportArguments("/work/My Game", "macOS", "/work/My Game/build/Game.app", "/tmp/export.log");
+        var arguments = EditorEngine.ExportArguments("/work/My Game", new ExportJob("macOS", "/work/My Game/build/Game.app"), "/tmp/export.log");
 
         Assert.Equal(["--headless", "--path", "/work/My Game", "--export-release", "macOS", "/work/My Game/build/Game.app", "--log-file", "/tmp/export.log"], arguments);
+    }
+
+    [Fact]
+    public void A_debug_build_asks_the_engine_for_a_debug_export()
+    {
+        var arguments = EditorEngine.ExportArguments("/work/My Game", new ExportJob("macOS", "/work/My Game/build/Game.app") { Development = true }, "/tmp/export.log");
+
+        Assert.Equal(["--headless", "--path", "/work/My Game", "--export-debug", "macOS", "/work/My Game/build/Game.app", "--log-file", "/tmp/export.log"], arguments);
     }
 
     [Fact]

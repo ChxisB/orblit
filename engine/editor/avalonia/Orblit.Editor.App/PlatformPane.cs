@@ -42,6 +42,8 @@ internal sealed class PlatformPane
         NameRow = Parts.Labeled("Name of the new setup", new DockPanel { Children = { CreateButton, NameBox } }, _nameHint);
         NameRow.IsVisible = false;
         _picker = Parts.Labeled("Setup", new DockPanel { Children = { NewButton, _presets } });
+        DebugBox = new CheckBox { Content = "Debug build", FontSize = 12 };
+        new HoverCard("Debug build", "Builds with the debugger and the console on. It is kept for you and not in the project.").On(DebugBox);
         IdBox = new TextBox { PlaceholderText = "Such as com.studio.game" };
         IdRow = Parts.Labeled("App id", IdBox, _idLine);
         var scenes = new ScrollViewer { MaxHeight = SceneListHeight, Content = _sceneRows };
@@ -49,7 +51,7 @@ internal sealed class PlatformPane
         HasSetup = new StackPanel
         {
             Spacing = Gaps.Group,
-            Children = { _picker, NameRow, Parts.Labeled("Save the app to", new DockPanel { Children = { ChangeButton, PathBox } }), IdRow, Parts.Labeled("Scenes to include", scenes, _scenesLine) },
+            Children = { _picker, NameRow, Parts.Labeled("Save the app to", new DockPanel { Children = { ChangeButton, PathBox } }), DebugBox, IdRow, Parts.Labeled("Scenes to include", scenes, _scenesLine) },
         };
         Body = new StackPanel { Children = { NoSetup, HasSetup } };
         new HoverCard("Set up", "Makes a setup for this platform, with its own settings.").On(SetUpButton);
@@ -99,6 +101,9 @@ internal sealed class PlatformPane
             CreateButton.IsEnabled = value == "";
         }
     }
+
+    /// <summary>Whether the app builds with the debugger and the console on. The tool keeps the choice, not the pane.</summary>
+    internal CheckBox DebugBox { get; }
 
     internal TextBox IdBox { get; }
 

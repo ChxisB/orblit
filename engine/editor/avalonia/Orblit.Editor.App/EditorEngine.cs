@@ -495,9 +495,9 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     /// Exports the game through an engine of its own, which imports and builds the project first. Throws
     /// <see cref="InvalidOperationException"/> with the engine's reason when the export fails.
     /// </summary>
-    public async Task Export(string preset, string path)
+    public async Task Export(ExportJob job)
     {
-        var folder = Path.GetDirectoryName(Path.GetFullPath(path))!;
+        var folder = Path.GetDirectoryName(Path.GetFullPath(job.Path))!;
         Directory.CreateDirectory(folder);
         // A build folder in the project would go into the next export, so it holds the file that makes the engine skip it.
         if (folder.StartsWith(Path.GetFullPath(_project) + Path.DirectorySeparatorChar, StringComparison.Ordinal))
@@ -507,7 +507,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
         var log = Log.NewFile();
         var export = new ProcessStartInfo(PlayerPath(EngineLibrary.Find()));
-        foreach (var argument in ExportArguments(_project, preset, path, log))
+        foreach (var argument in ExportArguments(_project, job, log))
         {
             export.ArgumentList.Add(argument);
         }
@@ -521,8 +521,8 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         }
     }
 
-    internal static IReadOnlyList<string> ExportArguments(string project, string preset, string path, string logFile) =>
-        ["--headless", "--path", project, "--export-release", preset, path, "--log-file", logFile];
+    internal static IReadOnlyList<string> ExportArguments(string project, ExportJob job, string logFile) =>
+        ["--headless", "--path", project, job.Development ? "--export-debug" : "--export-release", job.Preset, job.Path, "--log-file", logFile];
 
     /// <summary>
     /// Why an export failed: the error the engine printed just before it said the export failed, or its first error

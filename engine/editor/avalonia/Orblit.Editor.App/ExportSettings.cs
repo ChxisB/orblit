@@ -11,6 +11,14 @@ internal sealed class ExportSettings(EditorSettings settings)
     /// <summary>The section that holds the dialog's own keys.</summary>
     public const string Section = "export";
 
+    // The setups that build as a debug build, one key each. The name is escaped, because a key ends at its first equals sign.
+    const string DebugSection = $"{Section}.debug";
+
+    /// <summary>Whether the user asked for the setup to build as a debug build.</summary>
+    public bool IsDebug(string preset) => Recall(DebugSection, Uri.EscapeDataString(preset)) == "true";
+
+    public void SetDebug(string preset, bool on) => Remember(DebugSection, Uri.EscapeDataString(preset), on ? "true" : "false");
+
     /// <summary>A remembered value, or an empty string.</summary>
     public string Recall(string section, string key) => settings.Section(section).GetValueOrDefault(key) ?? "";
 

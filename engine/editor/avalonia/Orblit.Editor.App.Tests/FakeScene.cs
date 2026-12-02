@@ -325,6 +325,9 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>The exports run, as preset and path.</summary>
     public List<(string Preset, string Path)> Exports { get; } = [];
 
+    /// <summary>The presets that were exported as debug builds, in order.</summary>
+    public List<string> DebugExports { get; } = [];
+
     /// <summary>When set, an export fails with this.</summary>
     public Exception? ExportFault { get; set; }
 
@@ -515,9 +518,15 @@ internal sealed class FakeScene : IEditorScene
         return DownloadFault is null ? Task.CompletedTask : Task.FromException(DownloadFault);
     }
 
-    public async Task Export(string preset, string path)
+    public async Task Export(ExportJob job)
     {
+        var (preset, path) = (job.Preset, job.Path);
         Exports.Add((preset, path));
+        if (job.Development)
+        {
+            DebugExports.Add(preset);
+        }
+
         if (ExportGate is not null)
         {
             await ExportGate;

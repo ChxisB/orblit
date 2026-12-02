@@ -560,6 +560,75 @@ public sealed class ExportToolTests : IDisposable
     }
 
     [Fact]
+    public void A_debug_build_is_asked_for_in_the_pane_and_said_on_the_status_line()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+            Assert.Equal(false, tool.Platform.DebugBox.IsChecked);
+            tool.Platform.DebugBox.IsChecked = true;
+
+            Press(tool.Dialog.MainButton);
+
+            Assert.Equal(["Desktop"], scene.DebugExports);
+            Assert.Equal("Exported Desktop as a debug build to /games/a/build/Game.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void The_debug_box_is_kept_for_each_setup_in_the_users_settings_and_showing_one_writes_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var settings = Settings();
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("Desktop", Here, "/a/Game"), new ExportPreset("Desktop test", Here, "/b/Game")]);
+            var tool = Opened(scene, settings);
+            Assert.False(File.Exists(Path.Combine(_root, "editor_settings.cfg")) && File.ReadAllText(Path.Combine(_root, "editor_settings.cfg")).Contains("debug"));
+
+            tool.Platform.DebugBox.IsChecked = true;
+            tool.Platform.PresetBox.SelectedIndex = 1;
+            Assert.Equal(false, tool.Platform.DebugBox.IsChecked);
+            tool.Platform.PresetBox.SelectedIndex = 0;
+            Assert.Equal(true, tool.Platform.DebugBox.IsChecked);
+
+            Assert.Equal(true, Opened(scene, settings).Platform.DebugBox.IsChecked);
+        });
+    }
+
+    [Fact]
+    public void Export_all_gives_each_setup_its_own_debug_choice()
+    {
+        UiThread.Run(() =>
+        {
+            var settings = Settings();
+            new ExportSettings(settings).SetDebug("Web", true);
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "/a/Game.app"), new ExportPreset("Web", "Web", "/a/index.html")]);
+            var tool = Opened(scene, settings);
+            tool.AllBuilds.FolderBox.Text = "/games/out";
+
+            Press(tool.AllBuilds.ExportAllButton);
+
+            Assert.Equal(["Web"], scene.DebugExports);
+            Assert.Equal("Exported 2 of 2 to /games/out.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void A_setup_name_with_an_equals_sign_is_kept_apart_from_the_name_before_it()
+    {
+        var settings = new ExportSettings(Settings());
+
+        settings.SetDebug("a=b", true);
+
+        Assert.True(settings.IsDebug("a=b"));
+        Assert.False(settings.IsDebug("a"));
+    }
+
+    [Fact]
     public void Export_hands_the_engine_the_preset_and_the_path_in_the_box_and_says_where_it_went()
     {
         UiThread.Run(() =>
