@@ -107,7 +107,7 @@ repos:
         language: python
         entry: python tests/python_build/validate_builders.py
         pass_filenames: false
-        files: ^(opengl|rendering_device)_shader_builders\.py$
+        files: ^((opengl_shader_builders|rendering_device_shader_builders|methods)\.py|tests/python_build/.*)$
 
       - id: validate-xml
         name: validate-xml
