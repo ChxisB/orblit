@@ -157,4 +157,17 @@ public sealed class SteamBuildTests : IDisposable
 
         Assert.Equal("Permission denied", failure);
     }
+
+    [Fact]
+    public async Task An_upload_that_was_stopped_or_ran_too_long_says_so()
+    {
+        var (folder, program) = Built("macOS");
+        var setup = Setup(depots: [("macOS", "481")]);
+
+        var stopped = await SteamBuild.Upload(setup, folder, (program, "builder"), (_, _) => throw new OperationCanceledException());
+        var slow = await SteamBuild.Upload(setup, folder, (program, "builder"), (_, _) => throw new TimeoutException("steamcmd ran for more than 60 minutes and was stopped."));
+
+        Assert.Equal("The steamcmd upload was stopped.", stopped);
+        Assert.Equal("steamcmd ran for more than 60 minutes and was stopped.", slow);
+    }
 }

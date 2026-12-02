@@ -10,13 +10,25 @@ internal sealed record ToolResult(int ExitCode, string Output)
         string.Join("\n", Output.Split('\n').Select(line => line.TrimEnd()).Where(line => line.Length > 0).TakeLast(6));
 }
 
-/// <summary>Runs a program with arguments and returns its result. Throws <see cref="System.ComponentModel.Win32Exception"/> when it cannot start.</summary>
-internal delegate Task<ToolResult> ToolRunner(string program, IReadOnlyList<string> arguments);
+/// <summary>
+/// Runs a program with arguments and returns its result. Throws <see cref="System.ComponentModel.Win32Exception"/> when it
+/// cannot start, <see cref="OperationCanceledException"/> when the token is cancelled, and <see cref="TimeoutException"/>
+/// when it runs too long. A program that was cancelled or ran too long is stopped first.
+/// </summary>
+internal delegate Task<ToolResult> ToolRunner(string program, IReadOnlyList<string> arguments, CancellationToken cancel);
+
+/// <summary>A <see cref="ToolRunner"/> with its cancel token already given, which is what a packager or an upload runs through.</summary>
+internal delegate Task<ToolResult> ToolCall(string program, IReadOnlyList<string> arguments);
 
 /// <summary>The real <see cref="ToolRunner"/>. The editor wires it in one place, and tests give a stub.</summary>
 internal static class ToolRun
 {
-    public static async Task<ToolResult> Start(string program, IReadOnlyList<string> arguments)
+    // steamcmd and a packager take minutes on a large build. An hour is a program that hung.
+    static readonly TimeSpan Limit = TimeSpan.FromHours(1);
+
+    public static Task<ToolResult> Start(string program, IReadOnlyList<string> arguments, CancellationToken cancel) => Run(program, arguments, Limit, cancel);
+
+    public static async Task<ToolResult> Run(string program, IReadOnlyList<string> arguments, TimeSpan limit, CancellationToken cancel)
     {
         var start = new ProcessStartInfo(program)
         {
@@ -36,7 +48,35 @@ internal static class ToolRun
         process.StandardInput.Close();
         var output = process.StandardOutput.ReadToEndAsync();
         var errors = process.StandardError.ReadToEndAsync();
-        await process.WaitForExitAsync();
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        stop.CancelAfter(limit);
+        try
+        {
+            await process.WaitForExitAsync(stop.Token);
+        }
+        catch (OperationCanceledException)
+        {
+            Kill(process);
+            if (cancel.IsCancellationRequested)
+            {
+                throw;
+            }
+
+            throw new TimeoutException($"{Path.GetFileName(program)} ran for more than {limit.TotalMinutes:0.##} minutes and was stopped.");
+        }
+
         return new ToolResult(process.ExitCode, await output + await errors);
+    }
+
+    // The program may have ended between the cancel and the kill, which is the outcome wanted, so that is not a fault.
+    static void Kill(Process process)
+    {
+        try
+        {
+            process.Kill(entireProcessTree: true);
+        }
+        catch (InvalidOperationException)
+        {
+        }
     }
 }

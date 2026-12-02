@@ -15,7 +15,7 @@ public sealed class ToolRunTests : IDisposable
             return;
         }
 
-        var result = await ToolRun.Start("/bin/sh", ["-c", "echo out; echo err >&2; exit 0"]);
+        var result = await ToolRun.Start("/bin/sh", ["-c", "echo out; echo err >&2; exit 0"], default);
 
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("out", result.Output);
@@ -30,7 +30,7 @@ public sealed class ToolRunTests : IDisposable
             return;
         }
 
-        var result = await ToolRun.Start("/bin/sh", ["-c", "echo no license; exit 4"]);
+        var result = await ToolRun.Start("/bin/sh", ["-c", "echo no license; exit 4"], default);
 
         Assert.Equal(4, result.ExitCode);
         Assert.Equal("no license", result.Tail());
@@ -44,7 +44,7 @@ public sealed class ToolRunTests : IDisposable
             return;
         }
 
-        var result = await ToolRun.Start("/bin/sh", ["-c", "read answer; echo got [$answer]"]).WaitAsync(TimeSpan.FromSeconds(10));
+        var result = await ToolRun.Start("/bin/sh", ["-c", "read answer; echo got [$answer]"], default).WaitAsync(TimeSpan.FromSeconds(10));
 
         Assert.Contains("got []", result.Output);
     }
@@ -57,7 +57,7 @@ public sealed class ToolRunTests : IDisposable
             return;
         }
 
-        var result = await ToolRun.Start("/bin/sh", ["-c", "printf '%s' \"$1\"", "sh", "a b \"c\" ; d"]);
+        var result = await ToolRun.Start("/bin/sh", ["-c", "printf '%s' \"$1\"", "sh", "a b \"c\" ; d"], default);
 
         Assert.Equal("a b \"c\" ; d", result.Output);
     }
@@ -65,7 +65,72 @@ public sealed class ToolRunTests : IDisposable
     [Fact]
     public async Task A_program_that_is_not_there_throws()
     {
-        await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => ToolRun.Start(Path.Combine(_root, "missing"), []));
+        await Assert.ThrowsAsync<System.ComponentModel.Win32Exception>(() => ToolRun.Start(Path.Combine(_root, "missing"), [], default));
+    }
+
+    [Fact]
+    public async Task A_program_that_runs_past_the_limit_is_stopped_and_the_run_says_so()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var pidFile = Path.Combine(_root, "limit.pid");
+
+        var error = await Assert.ThrowsAsync<TimeoutException>(
+            () => ToolRun.Run("/bin/sh", ["-c", $"echo $$ > '{pidFile}'; sleep 30"], TimeSpan.FromMilliseconds(500), default).WaitAsync(TimeSpan.FromSeconds(20)));
+
+        Assert.Contains("sh ran for more than", error.Message);
+        await Gone(pidFile);
+    }
+
+    [Fact]
+    public async Task A_cancel_stops_the_program_and_the_run_is_cancelled()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var pidFile = Path.Combine(_root, "cancel.pid");
+        using var cancel = new CancellationTokenSource();
+
+        var run = ToolRun.Run("/bin/sh", ["-c", $"echo $$ > '{pidFile}'; sleep 30"], TimeSpan.FromMinutes(5), cancel.Token);
+        for (var tries = 0; tries < 500 && !File.Exists(pidFile); tries++)
+        {
+            await Task.Delay(10);
+        }
+
+        await cancel.CancelAsync();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(20)));
+        await Gone(pidFile);
+    }
+
+    // The program wrote its process id before it slept. A stopped program is gone soon after the run ends.
+    static async Task Gone(string pidFile)
+    {
+        var pid = int.Parse((await File.ReadAllTextAsync(pidFile)).Trim());
+        for (var tries = 0; tries < 200; tries++)
+        {
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(pid);
+                if (process.HasExited)
+                {
+                    return;
+                }
+            }
+            catch (ArgumentException)
+            {
+                return;
+            }
+
+            await Task.Delay(10);
+        }
+
+        Assert.Fail($"Process {pid} is still running.");
     }
 
     [Fact]

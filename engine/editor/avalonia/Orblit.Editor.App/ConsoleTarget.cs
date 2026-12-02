@@ -51,7 +51,7 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
     };
 
     /// <summary>Runs the command on the folder and returns why it failed, or null when it worked. Call it after <see cref="Problem"/> gives null.</summary>
-    public async Task<string?> Package(string build, ToolRunner run)
+    public async Task<string?> Package(string build, ToolCall run)
     {
         var words = Words().Select(word => Fill(word, build)).ToList();
         try
@@ -59,7 +59,11 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
             var result = await run(words[0], words[1..]);
             return result.ExitCode == 0 ? null : $"The {Name} packager stopped with code {result.ExitCode}. {result.Tail()}";
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (OperationCanceledException)
+        {
+            return $"The {Name} packager was stopped.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or TimeoutException)
         {
             return error.Message;
         }

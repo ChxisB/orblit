@@ -29,7 +29,7 @@ public sealed class ShipPanelTests : IDisposable
     }
 
     // A run that records what it was asked and answers with the code.
-    static ToolRunner Runs(List<(string Program, string[] Arguments)> calls, int code = 0, string output = "") => (program, arguments) =>
+    static ToolRunner Runs(List<(string Program, string[] Arguments)> calls, int code = 0, string output = "") => (program, arguments, _) =>
     {
         calls.Add((program, [.. arguments]));
         return Task.FromResult(new ToolResult(code, output));
@@ -169,7 +169,78 @@ public sealed class ShipPanelTests : IDisposable
         });
     }
 
-    static ToolRunner Unused() => (program, _) => throw new InvalidOperationException($"{program} should not run.");
+    static ToolRunner Unused() => (program, _, _) => throw new InvalidOperationException($"{program} should not run.");
+
+    // A run that waits until its token is cancelled, as a program that hangs does.
+    static ToolRunner Hangs() => async (_, _, cancel) =>
+    {
+        await Task.Delay(Timeout.Infinite, cancel);
+        return new ToolResult(0, "");
+    };
+
+    static async Task Until(Func<bool> done)
+    {
+        for (var tries = 0; tries < 500 && !done(); tries++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(done());
+    }
+
+    [Fact]
+    public void Stop_ends_an_upload_that_hangs_and_the_buttons_come_back()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var tool = Opened(new FakeScene(), Hangs());
+            Pick(tool, "Steam");
+            FillSteam(tool, Steamcmd("macOS"));
+            Assert.False(tool.Ship.StopButton.IsVisible);
+
+            Press(tool.Ship.UploadButton);
+            await Until(() => tool.Ship.StopButton.IsVisible);
+            Assert.False(tool.Ship.UploadButton.IsEnabled);
+
+            Press(tool.Ship.StopButton);
+            await Idle(tool);
+
+            Assert.Equal("The steamcmd upload was stopped.", tool.Status.Text);
+            Assert.False(tool.Ship.StopButton.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void Stop_ends_a_console_packager_that_hangs()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var tool = Opened(new FakeScene(), Hangs());
+            Pick(tool, "Switch");
+            FillConsole(tool);
+            tool.Ship.BuildBox.Text = Directory.CreateDirectory(Path.Combine(_root, "my build")).FullName;
+
+            Press(tool.Ship.PackageButton);
+            await Until(() => tool.Ship.StopButton.IsVisible);
+
+            Press(tool.Ship.StopButton);
+            await Idle(tool);
+
+            Assert.Equal("The Switch packager was stopped.", tool.Status.Text);
+            Assert.False(tool.Ship.StopButton.IsVisible);
+            Assert.True(tool.Ship.PackageButton.IsEnabled);
+        });
+    }
 
     [Fact]
     public void The_boxes_open_on_the_projects_ids_and_the_users_own_settings()
@@ -275,7 +346,7 @@ public sealed class ShipPanelTests : IDisposable
             var release = new TaskCompletionSource<ToolResult>();
             var scene = new FakeScene();
             scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
-            var tool = Opened(scene, (_, _) => release.Task);
+            var tool = Opened(scene, (_, _, _) => release.Task);
             Pick(tool, "Steam");
             FillSteam(tool, Steamcmd("macOS"));
 

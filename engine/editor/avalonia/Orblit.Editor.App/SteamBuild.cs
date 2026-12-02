@@ -84,7 +84,7 @@ internal static class SteamBuild
     /// Writes the build script and runs steamcmd on it, and returns why it failed, or null when it worked.
     /// steamcmd uses the login it kept from a run in a terminal. It gets no password here, so a missing login fails.
     /// </summary>
-    public static async Task<string?> Upload(SteamSetup setup, string folder, (string Program, string Account) login, ToolRunner run)
+    public static async Task<string?> Upload(SteamSetup setup, string folder, (string Program, string Account) login, ToolCall run)
     {
         var work = Path.Combine(folder, WorkFolder);
         var script = Path.Combine(work, $"app_build_{setup.AppId}.vdf");
@@ -95,7 +95,11 @@ internal static class SteamBuild
             var result = await run(login.Program, ["+login", login.Account, "+run_app_build", script, "+quit"]);
             return result.ExitCode == 0 ? null : $"steamcmd stopped with code {result.ExitCode}. {result.Tail()}";
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception)
+        catch (OperationCanceledException)
+        {
+            return "The steamcmd upload was stopped.";
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or Win32Exception or TimeoutException)
         {
             return error.Message;
         }

@@ -57,9 +57,13 @@ internal sealed class ShipPanel
     readonly TextBox _build = new() { PlaceholderText = "Empty uses the folder Export all made" };
     readonly Button _changeBuild = new() { Content = "Change…", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
     readonly Button _package = new() { Content = "Package", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, HorizontalAlignment = HorizontalAlignment.Left };
+    readonly Button _stop = new() { Content = "Stop", IsVisible = false, Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, HorizontalAlignment = HorizontalAlignment.Left };
     readonly StackPanel _steamGroup;
     readonly StackPanel _consoleGroup;
     IExportGame? _project;
+
+    // Set while a packager or an upload runs, so Stop can end it.
+    CancellationTokenSource? _running;
 
     // The target the pane shows, and the console whose settings the console boxes hold, or null for none.
     string? _picked;
@@ -73,10 +77,11 @@ internal sealed class ShipPanel
         DockPanel.SetDock(_changeBuild, Dock.Right);
         _steamGroup = SteamGroup();
         _consoleGroup = ConsoleGroup();
-        Body = new StackPanel { Spacing = Gaps.Group, IsVisible = false, Children = { _from, _steamGroup, _consoleGroup } };
+        Body = new StackPanel { Spacing = Gaps.Group, IsVisible = false, Children = { _from, _steamGroup, _consoleGroup, _stop } };
         new HoverCard("Upload to Steam", "Sends the macOS, Windows and Linux builds Export all made to Steam with steamcmd.").On(_upload);
         new HoverCard("Package", "Runs your packager command on the build folder.").On(_package);
         new HoverCard("Change…", "Pick the folder to package.").On(_changeBuild);
+        new HoverCard("Stop", "Ends the program that is running.").On(_stop);
         foreach (var box in new[] { _appId, _setLive, _steamcmd, _account, _sdk, _license, _command, _build }.Concat(_depots))
         {
             box.LostFocus += (_, _) => Save();
@@ -93,6 +98,7 @@ internal sealed class ShipPanel
         _upload.Click += async (_, _) => await UploadAsync();
         _changeBuild.Click += async (_, _) => await ChangeBuildAsync();
         _package.Click += async (_, _) => await PackageAsync();
+        _stop.Click += (_, _) => _running?.Cancel();
         _steamGroup.IsVisible = _consoleGroup.IsVisible = false;
     }
 
@@ -123,6 +129,8 @@ internal sealed class ShipPanel
     internal Button ChangeBuildButton => _changeBuild;
 
     internal Button PackageButton => _package;
+
+    internal Button StopButton => _stop;
 
     internal Control SteamControls => _steamGroup;
 
@@ -275,7 +283,7 @@ internal sealed class ShipPanel
             return;
         }
 
-        await Send("Uploading to Steam. steamcmd can take several minutes.", "Uploaded to Steam.", () => SteamBuild.Upload(setup, _host.Folder, (steamcmd, account), _run));
+        await Send("Uploading to Steam. steamcmd can take several minutes.", "Uploaded to Steam.", run => SteamBuild.Upload(setup, _host.Folder, (steamcmd, account), run));
     }
 
     async Task PackageAsync()
@@ -289,7 +297,7 @@ internal sealed class ShipPanel
             return;
         }
 
-        await Send($"Running the {target.Name} packager.", $"The {target.Name} packager finished.", () => target.Package(build, _run));
+        await Send($"Running the {target.Name} packager.", $"The {target.Name} packager finished.", run => target.Package(build, run));
     }
 
     async Task ChangeBuildAsync()
@@ -308,11 +316,23 @@ internal sealed class ShipPanel
 
     string? NoFolder() => _host.Folder.Length == 0 ? "Pick the folder for every build first." : null;
 
-    async Task Send(string doing, string done, Func<Task<string?>> work) =>
+    // The work gets the runner tied to a token that Stop cancels.
+    async Task Send(string doing, string done, Func<ToolCall, Task<string?>> work) =>
         await _host.WhileBusy(async () =>
         {
-            _host.Say(doing);
-            _host.Say(await work() ?? done);
+            using var stop = new CancellationTokenSource();
+            _running = stop;
+            _stop.IsVisible = true;
+            try
+            {
+                _host.Say(doing);
+                _host.Say(await work((program, arguments) => _run(program, arguments, stop.Token)) ?? done);
+            }
+            finally
+            {
+                _stop.IsVisible = false;
+                _running = null;
+            }
         });
 
     SteamSetup SteamIds() => new(Text(_appId), Text(_setLive), SteamBuild.Platforms.Zip(_depots).ToDictionary(pair => pair.First.Preset, pair => Text(pair.Second)));

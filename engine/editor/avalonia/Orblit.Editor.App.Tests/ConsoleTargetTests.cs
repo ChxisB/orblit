@@ -122,6 +122,16 @@ public sealed class ConsoleTargetTests : IDisposable
     }
 
     [Fact]
+    public async Task A_command_that_was_stopped_or_ran_too_long_says_so()
+    {
+        var stopped = await Ready().Package(Build, (_, _) => throw new OperationCanceledException());
+        var slow = await Ready().Package(Build, (_, _) => throw new TimeoutException("packer ran for more than 60 minutes and was stopped."));
+
+        Assert.Equal("The Switch packager was stopped.", stopped);
+        Assert.Equal("packer ran for more than 60 minutes and was stopped.", slow);
+    }
+
+    [Fact]
     public async Task A_value_with_a_semicolon_is_one_argument_and_not_a_second_command()
     {
         var target = Ready("pack {content}", "Xbox") with { Sdk = Directory.CreateDirectory(Path.Combine(_root, "a; rm -rf b")).FullName, Command = "pack {sdk}" };
