@@ -1,5 +1,6 @@
 using System.Numerics;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Orblit.Editor.App;
 using Orblit.Editor.App.Shell;
@@ -55,7 +56,14 @@ internal static class EditorViews
         ("New scene", (window, _) => Menu(window, "New scene…")),
         ("Find a scene", (window, _) => Menu(window, "Find a scene…")),
         ("Search", (window, _) => Menu(window, "Search")),
-        ("Export", (window, _) => Menu(window, "Export game…")),
+        ("Export, not set up", (window, _) => Menu(window, "Export game…")),
+        ("Export, set up", (window, scene) => ExportOn(window, scene, "macOS")),
+        ("Export, new setup", (window, scene) => NewSetupOn(window, scene)),
+        ("Export, scenes and app id", (window, scene) => ScenesOn(window, scene)),
+        ("Export, all builds", (window, scene) => ExportOn(window, scene, ExportRows.AllBuilds)),
+        ("Export, Steam", (window, scene) => ExportOn(window, scene, ShipPanel.Steam)),
+        ("Export, Switch", (window, scene) => ExportOn(window, scene, "Switch")),
+        ("Export, build parts", (window, scene) => ExportOn(window, scene, ExportRows.BuildParts)),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
         ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
         ("Keys and buttons", (window, _) => Menu(window, "Keys and buttons…")),
@@ -88,6 +96,8 @@ internal static class EditorViews
         ("Full, Graph", (window, _) => OpenGraph(window)),
         ("Full, Game running", RunGame),
         ("Full, Export", (window, _) => Menu(window, "Export game…")),
+        ("Full, Export, all builds", (window, scene) => ExportOn(window, scene, ExportRows.AllBuilds)),
+        ("Full, Export, Steam", (window, scene) => ExportOn(window, scene, ShipPanel.Steam)),
         ("Full, Settings", (window, _) => window.OpenSettings()),
     ];
 
@@ -300,6 +310,33 @@ internal static class EditorViews
 
     static Button ConnectButton(EditorWindow window) =>
         window.Signals.List.GetLogicalDescendants().OfType<Button>().First(button => button.Content is "Connect…");
+
+    // The Export window with macOS and Web set up and a row picked, which shows that row's pane.
+    static void ExportOn(EditorWindow window, FakeScene scene, string row)
+    {
+        scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "build/Game.app"), new ExportPreset("Web", "Web", "build/web/index.html")]);
+        Menu(window, "Export game…");
+        window.Export.Rows.Pick(row);
+    }
+
+    // The Export window on a platform with two setups, with the name box open and a name typed for a third.
+    static void NewSetupOn(EditorWindow window, FakeScene scene)
+    {
+        scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "build/Game.app"), new ExportPreset("macOS test", "macOS", "build/macOS test/Game.app")]);
+        Menu(window, "Export game…");
+        window.Export.Rows.Pick("macOS");
+        window.Export.Platform.NewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Export.Platform.NameBox.Text = "macOS test";
+    }
+
+    // The Export window on an iOS setup with an app id and one scene of three left out.
+    static void ScenesOn(EditorWindow window, FakeScene scene)
+    {
+        scene.ScenePaths.Add("res://levels/third.oscn");
+        scene.ExportList.Add(new ExportPreset("iOS", "iOS", "build/Game.ipa") { AppId = "com.studio.game", Scenes = ["res://field.oscn", "res://levels/third.oscn"] });
+        Menu(window, "Export game…");
+        window.Export.Rows.Pick("iOS");
+    }
 
     static void Menu(EditorWindow window, string header)
     {

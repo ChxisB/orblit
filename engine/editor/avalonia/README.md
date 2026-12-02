@@ -73,10 +73,38 @@ has started it.
 - A panel moves by its tab. The dock menu places it, or floats it in its own
   window. Lock layout stops moves. The layout is saved in
   `editor_settings.cfg`.
-- Project > Export exports the game with one of its presets, once export
-  templates are installed. Download Templates takes them from the first
-  https mirror in the release's list on orblitengine.com, or they install
-  from a `.tpz` on disk.
+- Project > Export opens a window with a list of platforms at the left and a
+  pane for the one you pick at the right. The list groups Desktop, Web and
+  Mobile platforms, then Steam and the consoles, then Build parts. Each
+  platform shows its state under its name, either Not set up or the file it
+  saves. Set up makes a preset for macOS, Windows Desktop, Linux, Web,
+  Android, iOS or visionOS. New setup makes another setup for the platform
+  with the options of the one shown, under a name no other setup has. Its app
+  goes to a folder of its own. The pane also holds the scenes the setup
+  includes, one box for each scene file, and the app id on macOS, Android,
+  iOS and visionOS. Each edit changes only that key in `export_presets.cfg`
+  and leaves every other line as it was. A setup that picks files with a
+  filter keeps it, and its scene boxes stay off. Debug build asks the engine
+  for a debug export, with the debugger and the console on. The choice is kept
+  for each setup in `editor_settings.cfg`, and All builds follows it. Export
+  builds the setup you picked. All builds
+  exports every preset into its own folder inside a folder you pick, carries
+  on when one fails and lists each failure. Zip each build also packs every
+  build that worked into a zip beside its folder. Build parts downloads the
+  export templates from the first https mirror in the release's list on
+  orblitengine.com, or installs them from a `.tpz` on disk.
+- Steam and the consoles, in the same window, take the builds All builds
+  saved. Steam writes a build script and runs `steamcmd` on it. The app id
+  and depot ids go in a `steam` section of `project.orblit`. The `steamcmd`
+  path and the account name go in `editor_settings.cfg`. No password is read
+  or stored, so log in once with `steamcmd` in a terminal first. Switch,
+  PlayStation and Xbox each keep an SDK folder, a license file, a packager
+  command and a build folder, per user. An empty build folder means the
+  folder All builds made for the console. The command runs with no shell.
+  `{content}`, `{sdk}` and `{license}` stand for the build folder, the SDK
+  folder and the license file. The editor checks that each exists and
+  reports the exit code and the last lines the command printed. It does not
+  know what the command does.
 - File > Project settings lists the engine's settings by section. The basic
   ones show until All settings is ticked, and a search finds any. A change
   writes that one key to `project.orblit`, and Reset takes it out. A setting

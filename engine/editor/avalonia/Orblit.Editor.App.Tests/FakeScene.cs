@@ -325,8 +325,20 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>The exports run, as preset and path.</summary>
     public List<(string Preset, string Path)> Exports { get; } = [];
 
+    /// <summary>The presets that were exported as debug builds, in order.</summary>
+    public List<string> DebugExports { get; } = [];
+
     /// <summary>When set, an export fails with this.</summary>
     public Exception? ExportFault { get; set; }
+
+    /// <summary>When set, an export waits for this before it ends, as a slow engine does.</summary>
+    public Task? ExportGate { get; set; }
+
+    /// <summary>When set, an export writes a file at its path, as the engine does.</summary>
+    public bool WritesBuilds { get; set; }
+
+    /// <summary>The presets whose export fails, with why. The others work.</summary>
+    public Dictionary<string, Exception> PresetFaults { get; } = [];
 
     /// <summary>The .tpz files installed, in order.</summary>
     public List<string> Templates { get; } = [];
@@ -415,10 +427,75 @@ internal sealed class FakeScene : IEditorScene
 
     public IReadOnlyList<ExportPreset> Presets() => [.. ExportList];
 
-    public void AddPreset()
+    public void AddPreset(string platform)
     {
         PresetsAdded++;
-        ExportList.Add(new ExportPreset(ExportPresets.ThisComputer.Platform, ExportPresets.ThisComputer.Platform, "/games/a/build/Game"));
+        ExportList.Add(new ExportPreset(platform, platform, "/games/a/build/Game"));
+    }
+
+    /// <summary>The copies made, as the preset copied and the new name.</summary>
+    public List<(string Source, string Name)> Copies { get; } = [];
+
+    public void CopyPreset(string source, string name)
+    {
+        var original = ExportList.Single(preset => preset.Name == source);
+        var problem = ExportPresets.Problem(ExportList.Select(preset => preset.Name), name);
+        if (problem is not null)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
+        Copies.Add((source, name));
+        ExportList.Add(original with { Name = name, Path = $"/games/a/build/{name}/Game" });
+    }
+
+    /// <summary>The scene picks written, as the preset and the scenes, or null for every scene.</summary>
+    public List<(string Preset, IReadOnlyList<string>? Scenes)> SceneEdits { get; } = [];
+
+    /// <summary>The app ids written, as the preset and the id.</summary>
+    public List<(string Preset, string Id)> IdEdits { get; } = [];
+
+    /// <summary>When set, writing a scene pick or an app id fails with this.</summary>
+    public Exception? EditFault { get; set; }
+
+    public void SetScenes(string preset, IReadOnlyList<string>? scenes)
+    {
+        Edit(preset, found => found with { Scenes = scenes, CustomFilter = false });
+        SceneEdits.Add((preset, scenes));
+    }
+
+    public void SetAppId(string preset, string id)
+    {
+        Edit(preset, found => found with { AppId = id });
+        IdEdits.Add((preset, id));
+    }
+
+    void Edit(string preset, Func<ExportPreset, ExportPreset> change)
+    {
+        if (EditFault is not null)
+        {
+            throw EditFault;
+        }
+
+        var at = ExportList.FindIndex(found => found.Name == preset);
+        ExportList[at] = change(ExportList[at]);
+    }
+
+    public SteamSetup SteamIds { get; set; } = new("", "", new Dictionary<string, string>());
+
+    /// <summary>When set, writing the Steam ids fails with this.</summary>
+    public Exception? SteamFault { get; set; }
+
+    public SteamSetup Steam() => SteamIds;
+
+    public void SetSteam(SteamSetup setup)
+    {
+        if (SteamFault is not null)
+        {
+            throw SteamFault;
+        }
+
+        SteamIds = setup;
     }
 
     public void InstallTemplates(string tpz)
@@ -441,10 +518,31 @@ internal sealed class FakeScene : IEditorScene
         return DownloadFault is null ? Task.CompletedTask : Task.FromException(DownloadFault);
     }
 
-    public Task Export(string preset, string path)
+    public async Task Export(ExportJob job)
     {
+        var (preset, path) = (job.Preset, job.Path);
         Exports.Add((preset, path));
-        return ExportFault is null ? Task.CompletedTask : Task.FromException(ExportFault);
+        if (job.Development)
+        {
+            DebugExports.Add(preset);
+        }
+
+        if (ExportGate is not null)
+        {
+            await ExportGate;
+        }
+
+        var fault = ExportFault ?? PresetFaults.GetValueOrDefault(preset);
+        if (WritesBuilds && fault is null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "build");
+        }
+
+        if (fault is not null)
+        {
+            throw fault;
+        }
     }
 
     public Task<IReadOnlyList<ScriptProblem>> CheckScripts() => Task.FromResult<IReadOnlyList<ScriptProblem>>([]);

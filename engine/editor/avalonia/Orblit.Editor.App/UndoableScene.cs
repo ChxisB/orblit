@@ -168,13 +168,23 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public IReadOnlyList<ExportPreset> Presets() => scene.Presets();
 
-    public void AddPreset() => scene.AddPreset();
+    public void AddPreset(string platform) => scene.AddPreset(platform);
+
+    public void CopyPreset(string source, string name) => scene.CopyPreset(source, name);
+
+    public void SetScenes(string preset, IReadOnlyList<string>? scenes) => scene.SetScenes(preset, scenes);
+
+    public void SetAppId(string preset, string id) => scene.SetAppId(preset, id);
+
+    public SteamSetup Steam() => scene.Steam();
+
+    public void SetSteam(SteamSetup setup) => scene.SetSteam(setup);
 
     public void InstallTemplates(string tpz) => scene.InstallTemplates(tpz);
 
     public Task DownloadTemplates() => scene.DownloadTemplates();
 
-    public Task Export(string preset, string path) => scene.Export(preset, path);
+    public Task Export(ExportJob job) => scene.Export(job);
 
     public IReadOnlyList<string> AddableClasses() => scene.AddableClasses();
 

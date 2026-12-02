@@ -77,7 +77,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly DockTabs _inspectorDock;
     readonly DockArea _docks;
     readonly CenterArea _center;
-    readonly ExportTool _export = new();
+    readonly ExportTool _export;
     readonly ProjectSettingsTool _projectSettings = new();
     readonly AutoloadTool _autoload = new();
     readonly InputMapTool _inputMap = new();
@@ -149,7 +149,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _scenesButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
         _actionsButton.Click += (_, _) => OpenSearch(SearchScope.Actions);
         _keysButton.Click += (_, _) => OpenKeys();
-        _settings = new SettingsSheet(settings ?? ProjectList.ForUser().Settings());
+        var user = settings ?? ProjectList.ForUser().Settings();
+        _settings = new SettingsSheet(user);
+        _export = new ExportTool(user, ToolRun.Start);
         _settings.KeysAsked += OpenKeys;
         _settingsButton.Click += (_, _) => OpenSettings();
         // The title carries the project name, which is one of the settings.
