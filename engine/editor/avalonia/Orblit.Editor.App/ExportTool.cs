@@ -26,6 +26,11 @@ internal interface IExportGame
 
     /// <summary>Exports the game with a preset to a path, and throws <see cref="InvalidOperationException"/> with the reason when it fails.</summary>
     Task Export(string preset, string path);
+
+    /// <summary>The Steam ids the project keeps.</summary>
+    SteamSetup Steam();
+
+    void SetSteam(SteamSetup setup);
 }
 
 /// <summary>
@@ -33,13 +38,12 @@ internal interface IExportGame
 /// platform, the build parts the engine builds from, and the export itself. The export runs in an engine of its
 /// own, so the editor stays usable meanwhile.
 /// </summary>
-internal sealed class ExportTool
+internal sealed class ExportTool : IShipHost
 {
     internal const string NoPlace = "Add a place to export to first.";
     internal const string NoPath = "Pick where to save the app first.";
 
-    // The section of editor_settings.cfg that keeps what the dialog remembers, and its key for the zip box.
-    const string Section = "export";
+    // The key under the dialog's section of editor_settings.cfg that keeps the zip box.
     const string ZipKey = "zip";
 
     // The word for the computer the editor runs on, as a place the game will run.
@@ -49,7 +53,8 @@ internal sealed class ExportTool
     readonly ComboBox _platforms = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox _path = new() { PlaceholderText = "Where the app goes" };
     readonly CheckBox _zip = new() { Content = "Zip each build", FontSize = 12 };
-    readonly EditorSettings _settings;
+    readonly ExportSettings _settings;
+    readonly ShipPanel _ship;
     readonly TextBox _folder = new() { PlaceholderText = "A folder for every build" };
     readonly TextBlock _status = new() { FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _why = new() { FontSize = 12, Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center };
@@ -64,10 +69,11 @@ internal sealed class ExportTool
     IExportGame? _project;
     bool _exporting;
 
-    public ExportTool(EditorSettings settings)
+    public ExportTool(EditorSettings settings, ToolRunner run)
     {
-        _settings = settings;
-        _zip.IsChecked = settings.Section(Section).GetValueOrDefault(ZipKey) == "true";
+        _settings = new ExportSettings(settings);
+        _ship = new ShipPanel(_settings, run, this);
+        _zip.IsChecked = _settings.Recall(ExportSettings.Section, ZipKey) == "true";
         new HoverCard("Zip each build", "Packs each build into a zip beside its folder, to send to a tester.").On(_zip);
         AddPresetButton = new Button { Content = "Add", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
         Card(AddPresetButton, "Add", "Makes a place the game will run, with its own settings.", "Every platform has one already.");
@@ -98,7 +104,7 @@ internal sealed class ExportTool
         var addPlatform = new DockPanel { Children = { AddPresetButton, _platforms } };
         var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Children = { _download, _install } };
         var partsLine = new TextBlock { Text = "Orblit needs these once per version to build apps. Called export templates.", FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
-        var body = new StackPanel { Spacing = Gaps.Group, Children = { _none, _places, Parts.Labeled("Add a platform", addPlatform), Parts.Labeled("Save the app to", saveTo), Parts.Labeled("Save everything to", saveAll, _zip), Parts.Labeled("Build parts", parts, partsLine), _status } };
+        var body = new StackPanel { Spacing = Gaps.Group, Children = { _none, _places, Parts.Labeled("Add a platform", addPlatform), Parts.Labeled("Save the app to", saveTo), Parts.Labeled("Save everything to", saveAll, _zip), _ship.Body, Parts.Labeled("Build parts", parts, partsLine), _status } };
         Dialog = new Dialog("Export game", "Builds your game as an app that runs without Orblit.", body) { MainText = "Export", EngineName = "Export", Hint = _why };
         new HoverCard("Export", "Builds the app in the place you picked.").On(Dialog.MainButton);
         _presets.SelectionChanged += (_, _) =>
@@ -121,7 +127,8 @@ internal sealed class ExportTool
                 Refresh();
             }
         };
-        _zip.IsCheckedChanged += (_, _) => KeepZipChoice();
+        _zip.IsCheckedChanged += (_, _) => _settings.Remember(ExportSettings.Section, ZipKey, _zip.IsChecked == true ? "true" : "false");
+        Dialog.Cancelled += _ship.Save;
         AddPresetButton.Click += (_, _) => AddPreset();
         _all.Click += async (_, _) => await ExportAllAsync();
         _changeFolder.Click += async (_, _) =>
@@ -178,11 +185,14 @@ internal sealed class ExportTool
 
     internal Button ChangeButton => _change;
 
+    internal ShipPanel Ship => _ship;
+
     ExportPreset? Picked => _presets.SelectedIndex >= 0 && _presets.SelectedIndex < _list.Count ? _list[_presets.SelectedIndex] : null;
 
     public void Show(IExportGame project)
     {
         _project = project;
+        _ship.Show(project);
         _download.IsEnabled = true;
         _install.IsEnabled = true;
     }
@@ -191,6 +201,7 @@ internal sealed class ExportTool
     public void Open()
     {
         ShowPresets(0);
+        _ship.Reload();
         // A run that is still going keeps its line.
         if (!_exporting)
         {
@@ -221,6 +232,7 @@ internal sealed class ExportTool
         _why.Text = _exporting ? "" : Picked is null ? NoPlace : string.IsNullOrWhiteSpace(_path.Text) ? NoPath : "";
         _why.IsVisible = _why.Text != "";
         AddPresetButton.IsEnabled = _project is not null && _platforms.SelectedItem is not null;
+        _ship.SetEnabled(!_exporting);
     }
 
     void AddPreset()
@@ -239,28 +251,19 @@ internal sealed class ExportTool
         }
     }
 
-    async Task ExportAsync()
+    Task ExportAsync()
     {
         var job = new ExportJob(Picked!.Name, _path.Text!.Trim());
-        _exporting = true;
-        Refresh();
-        _status.Text = $"Exporting {job.Preset}. The engine imports and builds the project first, which can take a minute.";
-        try
+        return WhileBusy(async () =>
         {
+            _status.Text = $"Exporting {job.Preset}. The engine imports and builds the project first, which can take a minute.";
             var failure = (await ExportBatch.Run([job], _project!.Export))[0].Failure;
             _status.Text = failure is null ? $"Exported {job.Preset} to {job.Path}." : $"{job.Preset} did not export. {failure}";
-        }
-        finally
-        {
-            _exporting = false;
-            Refresh();
-        }
+        });
     }
 
-    async Task ExportAllAsync()
+    Task ExportAllAsync() => WhileBusy(async () =>
     {
-        _exporting = true;
-        Refresh();
         try
         {
             var folder = _folder.Text!.Trim();
@@ -277,12 +280,27 @@ internal sealed class ExportTool
             // The plan found two presets that would share a folder, before anything ran.
             _status.Text = error.Message;
         }
+    });
+
+    /// <summary>Runs work with every button that starts a build off, and on again after, whatever happens.</summary>
+    public async Task WhileBusy(Func<Task> work)
+    {
+        _exporting = true;
+        Refresh();
+        try
+        {
+            await work();
+        }
         finally
         {
             _exporting = false;
             Refresh();
         }
     }
+
+    string IShipHost.Folder => _folder.Text?.Trim() ?? "";
+
+    void IShipHost.Say(string text) => _status.Text = text;
 
     // The build is whole when the zip fails, so the folder stays and the job reports only the zip.
     async Task ExportAndZip(string preset, string path)
@@ -295,21 +313,6 @@ internal sealed class ExportTool
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw new IOException($"The zip was not made. {error.Message}", error);
-        }
-    }
-
-    // The section holds other keys, so the box changes only its own.
-    void KeepZipChoice()
-    {
-        var values = _settings.Section(Section).ToDictionary(each => each.Key, each => each.Value);
-        values[ZipKey] = _zip.IsChecked == true ? "true" : "false";
-        try
-        {
-            _settings.SetSection(Section, values);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            // The box still works for this session. Only the memory of it is lost.
         }
     }
 

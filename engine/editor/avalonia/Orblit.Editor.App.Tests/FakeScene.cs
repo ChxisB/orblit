@@ -328,6 +328,9 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>When set, an export fails with this.</summary>
     public Exception? ExportFault { get; set; }
 
+    /// <summary>When set, an export waits for this before it ends, as a slow engine does.</summary>
+    public Task? ExportGate { get; set; }
+
     /// <summary>When set, an export writes a file at its path, as the engine does.</summary>
     public bool WritesBuilds { get; set; }
 
@@ -427,6 +430,23 @@ internal sealed class FakeScene : IEditorScene
         ExportList.Add(new ExportPreset(platform, platform, "/games/a/build/Game"));
     }
 
+    public SteamSetup SteamIds { get; set; } = new("", "", new Dictionary<string, string>());
+
+    /// <summary>When set, writing the Steam ids fails with this.</summary>
+    public Exception? SteamFault { get; set; }
+
+    public SteamSetup Steam() => SteamIds;
+
+    public void SetSteam(SteamSetup setup)
+    {
+        if (SteamFault is not null)
+        {
+            throw SteamFault;
+        }
+
+        SteamIds = setup;
+    }
+
     public void InstallTemplates(string tpz)
     {
         if (TemplateFault is not null)
@@ -447,9 +467,14 @@ internal sealed class FakeScene : IEditorScene
         return DownloadFault is null ? Task.CompletedTask : Task.FromException(DownloadFault);
     }
 
-    public Task Export(string preset, string path)
+    public async Task Export(string preset, string path)
     {
         Exports.Add((preset, path));
+        if (ExportGate is not null)
+        {
+            await ExportGate;
+        }
+
         var fault = ExportFault ?? PresetFaults.GetValueOrDefault(preset);
         if (WritesBuilds && fault is null)
         {
@@ -457,7 +482,10 @@ internal sealed class FakeScene : IEditorScene
             File.WriteAllText(path, "build");
         }
 
-        return fault is null ? Task.CompletedTask : Task.FromException(fault);
+        if (fault is not null)
+        {
+            throw fault;
+        }
     }
 
     public Task<IReadOnlyList<ScriptProblem>> CheckScripts() => Task.FromResult<IReadOnlyList<ScriptProblem>>([]);

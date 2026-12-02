@@ -457,6 +457,10 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public void AddPreset(string platform) => ExportPresets.Add(_project, platform);
 
+    public SteamSetup Steam() => SteamFile.Read(_project);
+
+    public void SetSteam(SteamSetup setup) => SteamFile.Write(_project, setup);
+
     public void InstallTemplates(string tpz) => ExportTemplates.Install(tpz, ExportTemplates.DataFolder);
 
     // The engine that exports names the templates it needs, so its own version picks the mirror list.

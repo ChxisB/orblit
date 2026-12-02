@@ -31,9 +31,12 @@ public sealed class ExportToolTests : IDisposable
 
     static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    ExportTool Opened(FakeScene scene, EditorSettings? settings = null)
+    // A run that touches no program, for the tests of the parts of the dialog that start none.
+    static Task<ToolResult> Unused(string program, IReadOnlyList<string> arguments) => throw new InvalidOperationException($"{program} should not run.");
+
+    ExportTool Opened(FakeScene scene, EditorSettings? settings = null, ToolRunner? run = null)
     {
-        var tool = new ExportTool(settings ?? Settings());
+        var tool = new ExportTool(settings ?? Settings(), run ?? Unused);
         tool.Show(scene);
         tool.Open();
         return tool;

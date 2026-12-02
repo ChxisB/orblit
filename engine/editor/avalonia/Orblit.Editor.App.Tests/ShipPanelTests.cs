@@ -1,0 +1,321 @@
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Orblit.Editor.App.Launcher;
+using Orblit.Editor.App.Shell;
+
+namespace Orblit.Editor.App.Tests;
+
+public sealed class ShipPanelTests : IDisposable
+{
+    readonly string _root = Directory.CreateTempSubdirectory("orblit-ship").FullName;
+
+    public void Dispose() => Directory.Delete(_root, true);
+
+    string Out => Path.Combine(_root, "out");
+
+    EditorSettings Settings() => new(Path.Combine(_root, "editor_settings.cfg"));
+
+    static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+
+    // The upload writes its script off the UI thread, so a run ends some time after the press.
+    static async Task Idle(ExportTool tool)
+    {
+        for (var tries = 0; tries < 500 && !tool.Ship.UploadButton.IsEnabled; tries++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(tool.Ship.UploadButton.IsEnabled);
+    }
+
+    // A run that records what it was asked and answers with the code.
+    static ToolRunner Runs(List<(string Program, string[] Arguments)> calls, int code = 0, string output = "") => (program, arguments) =>
+    {
+        calls.Add((program, [.. arguments]));
+        return Task.FromResult(new ToolResult(code, output));
+    };
+
+    ExportTool Opened(FakeScene scene, ToolRunner run, EditorSettings? settings = null)
+    {
+        var tool = new ExportTool(settings ?? Settings(), run);
+        tool.Show(scene);
+        tool.Open();
+        return tool;
+    }
+
+    static void Pick(ExportTool tool, string target) => tool.Ship.TargetBox.SelectedItem = target;
+
+    // The folders Export all would have made, and a file for steamcmd.
+    string Steamcmd(params string[] presets)
+    {
+        foreach (var preset in presets)
+        {
+            Directory.CreateDirectory(Path.Combine(Out, preset));
+        }
+
+        var program = Path.Combine(_root, "steamcmd.sh");
+        File.WriteAllText(program, "");
+        return program;
+    }
+
+    static void FillSteam(ExportTool tool, string steamcmd)
+    {
+        tool.FolderBox.Text = Path.Combine(Path.GetDirectoryName(steamcmd)!, "out");
+        tool.Ship.AppIdBox.Text = "480";
+        tool.Ship.DepotBoxes[0].Text = "481";
+        tool.Ship.SteamcmdBox.Text = steamcmd;
+        tool.Ship.AccountBox.Text = "builder";
+    }
+
+    [Fact]
+    public void Nothing_shows_until_a_store_or_a_console_is_picked()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(new FakeScene(), Unused());
+
+            Assert.Equal(["Steam", "Switch", "PlayStation", "Xbox"], tool.Ship.TargetBox.Items.Cast<string>());
+            Assert.Equal(-1, tool.Ship.TargetBox.SelectedIndex);
+            Assert.False(tool.Ship.SteamControls.IsVisible);
+            Assert.False(tool.Ship.ConsoleControls.IsVisible);
+
+            Pick(tool, "Steam");
+            Assert.True(tool.Ship.SteamControls.IsVisible);
+            Assert.False(tool.Ship.ConsoleControls.IsVisible);
+
+            Pick(tool, "PlayStation");
+            Assert.False(tool.Ship.SteamControls.IsVisible);
+            Assert.True(tool.Ship.ConsoleControls.IsVisible);
+        });
+    }
+
+    static ToolRunner Unused() => (program, _) => throw new InvalidOperationException($"{program} should not run.");
+
+    [Fact]
+    public void The_boxes_open_on_the_projects_ids_and_the_users_own_settings()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene { SteamIds = new SteamSetup("480", "beta", new Dictionary<string, string> { ["macOS"] = "481", ["Linux"] = "483" }) };
+            var settings = Settings();
+            settings.SetSection("export", [new("steamcmd", "/tools/steamcmd"), new("steam_account", "builder")]);
+
+            var tool = Opened(scene, Unused(), settings);
+
+            Assert.Equal("480", tool.Ship.AppIdBox.Text);
+            Assert.Equal("beta", tool.Ship.SetLiveBox.Text);
+            Assert.Equal(["481", "", "483"], tool.Ship.DepotBoxes.Select(box => box.Text));
+            Assert.Equal("/tools/steamcmd", tool.Ship.SteamcmdBox.Text);
+            Assert.Equal("builder", tool.Ship.AccountBox.Text);
+        });
+    }
+
+    [Fact]
+    public void An_upload_with_no_folder_or_a_missing_piece_says_what_to_fix_and_runs_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(new FakeScene(), Unused());
+            Pick(tool, "Steam");
+
+            Press(tool.Ship.UploadButton);
+            Assert.Equal("Pick the folder for every build first.", tool.Status.Text);
+
+            tool.FolderBox.Text = Out;
+            Press(tool.Ship.UploadButton);
+            Assert.Equal("Enter the app id from Steamworks. It is a number.", tool.Status.Text);
+            Assert.True(tool.Ship.UploadButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void An_upload_runs_steamcmd_on_a_script_and_keeps_the_ids_and_the_users_settings()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var scene = new FakeScene();
+            var calls = new List<(string Program, string[] Arguments)>();
+            var settings = Settings();
+            var tool = Opened(scene, Runs(calls), settings);
+            Pick(tool, "Steam");
+            var steamcmd = Steamcmd("macOS");
+            FillSteam(tool, steamcmd);
+
+            Press(tool.Ship.UploadButton);
+            await Idle(tool);
+
+            var script = Path.Combine(Out, "steam_upload", "app_build_480.vdf");
+            var call = Assert.Single(calls);
+            Assert.Equal(steamcmd, call.Program);
+            Assert.Equal(["+login", "builder", "+run_app_build", script, "+quit"], call.Arguments);
+            Assert.Contains("\"481\"", File.ReadAllText(script));
+            Assert.Equal("Uploaded to Steam.", tool.Status.Text);
+            Assert.Equal(("480", "481"), (scene.SteamIds.AppId, scene.SteamIds.Depots["macOS"]));
+            Assert.Equal(steamcmd, settings.Section("export")["steamcmd"]);
+            Assert.Equal("builder", settings.Section("export")["steam_account"]);
+        });
+    }
+
+    [Fact]
+    public void An_upload_that_fails_says_the_code_and_the_end_of_what_steamcmd_printed()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var tool = Opened(new FakeScene(), Runs([], 5, "Logging in\nFAILED login\n"));
+            Pick(tool, "Steam");
+            FillSteam(tool, Steamcmd("macOS"));
+
+            Press(tool.Ship.UploadButton);
+            await Idle(tool);
+
+            Assert.Equal("steamcmd stopped with code 5. Logging in\nFAILED login", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void While_an_upload_runs_every_button_that_starts_a_build_is_off()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var release = new TaskCompletionSource<ToolResult>();
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
+            var tool = Opened(scene, (_, _) => release.Task);
+            Pick(tool, "Steam");
+            FillSteam(tool, Steamcmd("macOS"));
+
+            Press(tool.Ship.UploadButton);
+            for (var tries = 0; tries < 500 && !release.Task.IsCompleted && tool.Ship.UploadButton.IsEnabled; tries++)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.False(tool.Ship.UploadButton.IsEnabled);
+            Assert.False(tool.Ship.PackageButton.IsEnabled);
+            Assert.False(tool.ExportAllButton.IsEnabled);
+            Assert.False(tool.Dialog.MainButton.IsEnabled);
+
+            release.SetResult(new ToolResult(0, ""));
+            await Idle(tool);
+
+            Assert.True(tool.ExportAllButton.IsEnabled);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void An_export_that_runs_turns_off_the_upload_and_the_package_buttons()
+    {
+        UiThread.Run(async () =>
+        {
+            var release = new TaskCompletionSource();
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
+            scene.ExportGate = release.Task;
+            var tool = Opened(scene, Unused());
+            tool.FolderBox.Text = Out;
+
+            Press(tool.ExportAllButton);
+
+            Assert.False(tool.Ship.UploadButton.IsEnabled);
+            Assert.False(tool.Ship.PackageButton.IsEnabled);
+
+            release.SetResult();
+            await Idle(tool);
+        });
+    }
+
+    [Fact]
+    public void A_fault_saving_the_ids_is_said_in_the_status_and_the_boxes_keep_their_text()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene { SteamFault = new IOException("The disk is full.") };
+            var tool = Opened(scene, Unused());
+            Pick(tool, "Steam");
+
+            tool.Ship.AppIdBox.Text = "480";
+            tool.Ship.Save();
+
+            Assert.Equal("The Steam ids were not saved. The disk is full.", tool.Status.Text);
+            Assert.Equal("480", tool.Ship.AppIdBox.Text);
+        });
+    }
+
+    [Fact]
+    public void A_console_keeps_its_own_sdk_licence_and_command_and_each_console_loads_its_own()
+    {
+        UiThread.Run(() =>
+        {
+            var settings = Settings();
+            var tool = Opened(new FakeScene(), Unused(), settings);
+
+            Pick(tool, "Switch");
+            tool.Ship.SdkBox.Text = "/sdk/switch";
+            tool.Ship.LicenseBox.Text = "/keys/switch.key";
+            tool.Ship.CommandBox.Text = "nxpack {content}";
+            Pick(tool, "Xbox");
+
+            Assert.Equal(["", "", ""], new[] { tool.Ship.SdkBox.Text, tool.Ship.LicenseBox.Text, tool.Ship.CommandBox.Text });
+            Assert.Equal("/sdk/switch", settings.Section("export.Switch")["sdk"]);
+
+            tool.Ship.SdkBox.Text = "/sdk/xbox";
+            Pick(tool, "Switch");
+
+            Assert.Equal(["/sdk/switch", "/keys/switch.key", "nxpack {content}"], new[] { tool.Ship.SdkBox.Text, tool.Ship.LicenseBox.Text, tool.Ship.CommandBox.Text });
+            Assert.Equal("/sdk/xbox", settings.Section("export.Xbox")["sdk"]);
+            Assert.False(File.ReadAllText(Path.Combine(_root, "editor_settings.cfg")).Contains("/sdk/xbox\n/sdk/switch", StringComparison.Ordinal));
+        });
+    }
+
+    [Fact]
+    public void A_console_package_says_what_is_missing_and_otherwise_runs_the_users_command()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var calls = new List<(string Program, string[] Arguments)>();
+            var tool = Opened(new FakeScene(), Runs(calls));
+            Pick(tool, "Switch");
+            tool.FolderBox.Text = Out;
+
+            Press(tool.Ship.PackageButton);
+            Assert.Equal("Enter the path to the Switch SDK.", tool.Status.Text);
+
+            var sdk = Directory.CreateDirectory(Path.Combine(_root, "sdk")).FullName;
+            var licence = Path.Combine(_root, "licence.key");
+            File.WriteAllText(licence, "key");
+            Directory.CreateDirectory(Path.Combine(Out, "Switch"));
+            tool.Ship.SdkBox.Text = sdk;
+            tool.Ship.LicenseBox.Text = licence;
+            tool.Ship.CommandBox.Text = "nxpack {content} {license}";
+
+            Press(tool.Ship.PackageButton);
+            await Idle(tool);
+
+            var call = Assert.Single(calls);
+            Assert.Equal("nxpack", call.Program);
+            Assert.Equal([Path.Combine(Out, "Switch"), licence], call.Arguments);
+            Assert.Equal("The Switch packager finished.", tool.Status.Text);
+        });
+    }
+}

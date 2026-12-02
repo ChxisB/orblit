@@ -151,7 +151,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _keysButton.Click += (_, _) => OpenKeys();
         var user = settings ?? ProjectList.ForUser().Settings();
         _settings = new SettingsSheet(user);
-        _export = new ExportTool(user);
+        _export = new ExportTool(user, ToolRun.Start);
         _settings.KeysAsked += OpenKeys;
         _settingsButton.Click += (_, _) => OpenSettings();
         // The title carries the project name, which is one of the settings.

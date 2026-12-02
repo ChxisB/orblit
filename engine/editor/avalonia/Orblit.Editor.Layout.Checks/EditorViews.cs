@@ -56,6 +56,8 @@ internal static class EditorViews
         ("Find a scene", (window, _) => Menu(window, "Find a scene…")),
         ("Search", (window, _) => Menu(window, "Search")),
         ("Export", (window, _) => Menu(window, "Export game…")),
+        ("Export, Steam", (window, _) => ExportTo(window, "Steam")),
+        ("Export, Switch", (window, _) => ExportTo(window, "Switch")),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
         ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
         ("Keys and buttons", (window, _) => Menu(window, "Keys and buttons…")),
@@ -88,6 +90,7 @@ internal static class EditorViews
         ("Full, Graph", (window, _) => OpenGraph(window)),
         ("Full, Game running", RunGame),
         ("Full, Export", (window, _) => Menu(window, "Export game…")),
+        ("Full, Export, Steam", (window, _) => ExportTo(window, "Steam")),
         ("Full, Settings", (window, _) => window.OpenSettings()),
     ];
 
@@ -300,6 +303,13 @@ internal static class EditorViews
 
     static Button ConnectButton(EditorWindow window) =>
         window.Signals.List.GetLogicalDescendants().OfType<Button>().First(button => button.Content is "Connect…");
+
+    // The Export dialog with a store or a console picked, which shows its boxes.
+    static void ExportTo(EditorWindow window, string target)
+    {
+        Menu(window, "Export game…");
+        window.Export.Ship.TargetBox.SelectedItem = target;
+    }
 
     static void Menu(EditorWindow window, string header)
     {

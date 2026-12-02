@@ -1,0 +1,259 @@
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Orblit.Editor.App.Shell;
+using Orblit.Editor.App.Theme;
+
+namespace Orblit.Editor.App;
+
+/// <summary>What the ship panel needs of the dialog around it.</summary>
+internal interface IShipHost
+{
+    /// <summary>The folder Export all saves every build to, or an empty string while none is picked.</summary>
+    string Folder { get; }
+
+    void Say(string text);
+
+    /// <summary>Runs the work with the dialog's export buttons off, so no export starts under it.</summary>
+    Task WhileBusy(Func<Task> work);
+}
+
+/// <summary>
+/// The part of the Export dialog that sends the builds Export all made to a store or a console. Steam gets an
+/// upload with steamcmd. A console gets the packager command the user wrote, with the SDK and the licence file
+/// the user's own agreement gives them. The ids are kept in the project and the paths, the account and the
+/// command in the user's settings, so no path or licence is committed.
+/// </summary>
+internal sealed class ShipPanel
+{
+    const string Steam = "Steam";
+    const string SteamcmdKey = "steamcmd";
+    const string AccountKey = "steam_account";
+    const string SdkKey = "sdk";
+    const string LicenseKey = "license";
+    const string CommandKey = "command";
+
+    static readonly string[] Targets = [Steam, .. ConsoleTarget.Names];
+
+    readonly ExportSettings _settings;
+    readonly ToolRunner _run;
+    readonly IShipHost _host;
+    readonly ComboBox _target = new() { PlaceholderText = "A store or a console", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Targets };
+    readonly TextBox _appId = new() { PlaceholderText = "A number from Steamworks" };
+    readonly TextBox _setLive = new() { PlaceholderText = "Leave empty to set no branch live" };
+    readonly TextBox[] _depots = [.. SteamBuild.Platforms.Select(_ => new TextBox { PlaceholderText = "A number, or empty to skip" })];
+    readonly TextBox _steamcmd = new() { PlaceholderText = "Where steamcmd is" };
+    readonly TextBox _account = new() { PlaceholderText = "The Steam account that uploads" };
+    readonly Button _upload = new() { Content = "Upload to Steam", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+    readonly TextBox _sdk = new() { PlaceholderText = "The folder the maker's SDK is in" };
+    readonly TextBox _license = new() { PlaceholderText = "The licence file" };
+    readonly TextBox _command = new() { PlaceholderText = "pack {content} --sdk {sdk} --license {license}" };
+    readonly Button _package = new() { Content = "Package", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+    readonly StackPanel _steamGroup;
+    readonly StackPanel _consoleGroup;
+    IExportGame? _project;
+
+    // The console whose settings the console boxes hold, or null when they hold none.
+    string? _shown;
+
+    public ShipPanel(ExportSettings settings, ToolRunner run, IShipHost host)
+    {
+        _settings = settings;
+        _run = run;
+        _host = host;
+        _steamGroup = SteamGroup();
+        _consoleGroup = ConsoleGroup();
+        Body = new StackPanel { Spacing = Gaps.Group, Children = { Parts.Labeled("Send to", _target), _steamGroup, _consoleGroup } };
+        new HoverCard("Upload to Steam", "Sends the macOS, Windows and Linux builds Export all made to Steam with steamcmd.").On(_upload);
+        new HoverCard("Package", "Runs your packager command on the build Export all made for this console.").On(_package);
+        _target.SelectionChanged += (_, _) => Pick();
+        foreach (var box in new[] { _appId, _setLive, _steamcmd, _account, _sdk, _license, _command }.Concat(_depots))
+        {
+            box.LostFocus += (_, _) => Save();
+        }
+
+        _upload.Click += async (_, _) => await UploadAsync();
+        _package.Click += async (_, _) => await PackageAsync();
+        _steamGroup.IsVisible = _consoleGroup.IsVisible = false;
+    }
+
+    internal Control Body { get; }
+
+    internal ComboBox TargetBox => _target;
+
+    internal TextBox AppIdBox => _appId;
+
+    internal TextBox SetLiveBox => _setLive;
+
+    internal IReadOnlyList<TextBox> DepotBoxes => _depots;
+
+    internal TextBox SteamcmdBox => _steamcmd;
+
+    internal TextBox AccountBox => _account;
+
+    internal Button UploadButton => _upload;
+
+    internal TextBox SdkBox => _sdk;
+
+    internal TextBox LicenseBox => _license;
+
+    internal TextBox CommandBox => _command;
+
+    internal Button PackageButton => _package;
+
+    internal Control SteamControls => _steamGroup;
+
+    internal Control ConsoleControls => _consoleGroup;
+
+    public void Show(IExportGame project) => _project = project;
+
+    /// <summary>Shows what the project and the user's settings hold.</summary>
+    public void Reload()
+    {
+        if (_project?.Steam() is { } steam)
+        {
+            _appId.Text = steam.AppId;
+            _setLive.Text = steam.Branch;
+            for (var at = 0; at < _depots.Length; at++)
+            {
+                _depots[at].Text = steam.Depots.GetValueOrDefault(SteamBuild.Platforms[at].Preset, "");
+            }
+        }
+
+        _steamcmd.Text = _settings.Recall(ExportSettings.Section, SteamcmdKey);
+        _account.Text = _settings.Recall(ExportSettings.Section, AccountKey);
+        ShowConsole(_shown);
+    }
+
+    /// <summary>Keeps what the boxes hold. A fault is said in the dialog, and the boxes keep their text.</summary>
+    public void Save()
+    {
+        _settings.Remember(ExportSettings.Section, SteamcmdKey, Text(_steamcmd));
+        _settings.Remember(ExportSettings.Section, AccountKey, Text(_account));
+        if (_shown is { } console)
+        {
+            var section = ConsoleSection(console);
+            _settings.Remember(section, SdkKey, Text(_sdk));
+            _settings.Remember(section, LicenseKey, Text(_license));
+            _settings.Remember(section, CommandKey, Text(_command));
+        }
+
+        try
+        {
+            _project?.SetSteam(SteamIds());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            _host.Say($"The Steam ids were not saved. {error.Message}");
+        }
+    }
+
+    /// <summary>Turns the buttons on or off, which the dialog does while an export runs.</summary>
+    public void SetEnabled(bool enabled) => _upload.IsEnabled = _package.IsEnabled = enabled;
+
+    StackPanel SteamGroup()
+    {
+        var depots = SteamBuild.Platforms.Select((platform, at) => (Control)Row(platform.Preset, _depots[at])).ToArray();
+        return new StackPanel
+        {
+            Spacing = Gaps.Item,
+            Children =
+            {
+                Parts.Labeled("Steam app id", _appId),
+                Parts.Labeled("Depot ids", depots),
+                Parts.Labeled("Branch to set live", _setLive),
+                Parts.Labeled("steamcmd", _steamcmd),
+                Parts.Labeled("Steam account", _account),
+                _upload,
+                Parts.Hint("Log in once in a terminal with steamcmd, so Steam can ask for your password and code. Orblit never reads or keeps them."),
+            },
+        };
+    }
+
+    StackPanel ConsoleGroup() => new()
+    {
+        Spacing = Gaps.Item,
+        Children =
+        {
+            Parts.Labeled("SDK folder", _sdk),
+            Parts.Labeled("Licence file", _license),
+            Parts.Labeled("Packager command", _command, Parts.Hint("Runs on the build Export all made. Write {content}, {sdk} and {license} where the paths go. No shell runs it.")),
+            _package,
+            Parts.Hint("Orblit checks that each piece is there and runs your command. It cannot tell what the command does."),
+        },
+    };
+
+    static DockPanel Row(string label, TextBox box)
+    {
+        var name = new TextBlock { Text = label, Width = 120, FontSize = 12, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(name, Dock.Left);
+        return new DockPanel { Children = { name, box } };
+    }
+
+    // The console boxes belong to one console at a time, so the one that was showing is kept before the next loads.
+    void Pick()
+    {
+        Save();
+        var picked = _target.SelectedItem as string;
+        _steamGroup.IsVisible = picked == Steam;
+        _consoleGroup.IsVisible = picked is not null && picked != Steam;
+        ShowConsole(_consoleGroup.IsVisible ? picked : null);
+    }
+
+    void ShowConsole(string? console)
+    {
+        _shown = console;
+        if (console is null)
+        {
+            return;
+        }
+
+        var section = ConsoleSection(console);
+        _sdk.Text = _settings.Recall(section, SdkKey);
+        _license.Text = _settings.Recall(section, LicenseKey);
+        _command.Text = _settings.Recall(section, CommandKey);
+    }
+
+    async Task UploadAsync()
+    {
+        Save();
+        var setup = SteamIds();
+        var (steamcmd, account) = (Text(_steamcmd), Text(_account));
+        var problem = NoFolder() ?? SteamBuild.Problem(setup, _host.Folder, steamcmd, account);
+        if (problem is not null)
+        {
+            _host.Say(problem);
+            return;
+        }
+
+        await Send("Uploading to Steam. steamcmd can take several minutes.", "Uploaded to Steam.", () => SteamBuild.Upload(setup, _host.Folder, (steamcmd, account), _run));
+    }
+
+    async Task PackageAsync()
+    {
+        Save();
+        var target = new ConsoleTarget(_shown!, Text(_sdk), Text(_license), Text(_command)); // the button shows only with a console picked
+        var problem = NoFolder() ?? target.Problem(_host.Folder);
+        if (problem is not null)
+        {
+            _host.Say(problem);
+            return;
+        }
+
+        await Send($"Running the {target.Name} packager.", $"The {target.Name} packager finished.", () => target.Package(_host.Folder, _run));
+    }
+
+    string? NoFolder() => _host.Folder.Length == 0 ? "Pick the folder for every build first." : null;
+
+    async Task Send(string doing, string done, Func<Task<string?>> work) =>
+        await _host.WhileBusy(async () =>
+        {
+            _host.Say(doing);
+            _host.Say(await work() ?? done);
+        });
+
+    SteamSetup SteamIds() => new(Text(_appId), Text(_setLive), SteamBuild.Platforms.Zip(_depots).ToDictionary(pair => pair.First.Preset, pair => Text(pair.Second)));
+
+    static string Text(TextBox box) => box.Text?.Trim() ?? "";
+
+    static string ConsoleSection(string console) => $"{ExportSettings.Section}.{console}";
+}
