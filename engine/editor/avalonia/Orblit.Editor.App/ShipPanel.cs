@@ -1,3 +1,4 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -16,6 +17,9 @@ internal interface IShipHost
 
     /// <summary>Runs the work with the dialog's export buttons off, so no export starts under it.</summary>
     Task WhileBusy(Func<Task> work);
+
+    /// <summary>Asks the user for a folder. Null when they pick none.</summary>
+    Task<string?> PickFolder(string title);
 }
 
 /// <summary>
@@ -32,6 +36,7 @@ internal sealed class ShipPanel
     const string SdkKey = "sdk";
     const string LicenseKey = "license";
     const string CommandKey = "command";
+    const string BuildKey = "build";
 
     /// <summary>The stores and consoles the window lists, in order.</summary>
     internal static readonly string[] Targets = [Steam, .. ConsoleTarget.Names];
@@ -49,6 +54,8 @@ internal sealed class ShipPanel
     readonly TextBox _sdk = new() { PlaceholderText = "The folder the maker's SDK is in" };
     readonly TextBox _license = new() { PlaceholderText = "The licence file" };
     readonly TextBox _command = new() { PlaceholderText = "pack {content} --sdk {sdk} --license {license}" };
+    readonly TextBox _build = new() { PlaceholderText = "Empty uses the folder Export all made" };
+    readonly Button _changeBuild = new() { Content = "Change…", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
     readonly Button _package = new() { Content = "Package", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, HorizontalAlignment = HorizontalAlignment.Left };
     readonly StackPanel _steamGroup;
     readonly StackPanel _consoleGroup;
@@ -63,17 +70,28 @@ internal sealed class ShipPanel
         _settings = settings;
         _run = run;
         _host = host;
+        DockPanel.SetDock(_changeBuild, Dock.Right);
         _steamGroup = SteamGroup();
         _consoleGroup = ConsoleGroup();
         Body = new StackPanel { Spacing = Gaps.Group, IsVisible = false, Children = { _from, _steamGroup, _consoleGroup } };
         new HoverCard("Upload to Steam", "Sends the macOS, Windows and Linux builds Export all made to Steam with steamcmd.").On(_upload);
-        new HoverCard("Package", "Runs your packager command on the build Export all made for this console.").On(_package);
-        foreach (var box in new[] { _appId, _setLive, _steamcmd, _account, _sdk, _license, _command }.Concat(_depots))
+        new HoverCard("Package", "Runs your packager command on the build folder.").On(_package);
+        new HoverCard("Change…", "Pick the folder to package.").On(_changeBuild);
+        foreach (var box in new[] { _appId, _setLive, _steamcmd, _account, _sdk, _license, _command, _build }.Concat(_depots))
         {
             box.LostFocus += (_, _) => Save();
         }
 
+        // The line at the top says which folder is packaged, so it follows the box.
+        _build.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+            {
+                ShowFrom();
+            }
+        };
         _upload.Click += async (_, _) => await UploadAsync();
+        _changeBuild.Click += async (_, _) => await ChangeBuildAsync();
         _package.Click += async (_, _) => await PackageAsync();
         _steamGroup.IsVisible = _consoleGroup.IsVisible = false;
     }
@@ -100,6 +118,10 @@ internal sealed class ShipPanel
 
     internal TextBox CommandBox => _command;
 
+    internal TextBox BuildBox => _build;
+
+    internal Button ChangeBuildButton => _changeBuild;
+
     internal Button PackageButton => _package;
 
     internal Control SteamControls => _steamGroup;
@@ -124,7 +146,7 @@ internal sealed class ShipPanel
         _steamcmd.Text = _settings.Recall(ExportSettings.Section, SteamcmdKey);
         _account.Text = _settings.Recall(ExportSettings.Section, AccountKey);
         ShowConsole(_shown);
-        _from.Text = From(_picked);
+        ShowFrom();
     }
 
     /// <summary>Keeps what the boxes hold. A fault is said in the dialog, and the boxes keep their text.</summary>
@@ -138,6 +160,7 @@ internal sealed class ShipPanel
             _settings.Remember(section, SdkKey, Text(_sdk));
             _settings.Remember(section, LicenseKey, Text(_license));
             _settings.Remember(section, CommandKey, Text(_command));
+            _settings.Remember(section, BuildKey, Text(_build));
         }
 
         try
@@ -179,7 +202,8 @@ internal sealed class ShipPanel
         {
             Parts.Labeled("SDK folder", _sdk),
             Parts.Labeled("Licence file", _license),
-            Parts.Labeled("Packager command", _command, Parts.Hint("Runs on the build Export all made. Write {content}, {sdk} and {license} where the paths go. No shell runs it.")),
+            Parts.Labeled("Packager command", _command, Parts.Hint("Write {content}, {sdk} and {license} where the paths go. {content} is the build folder. No shell runs it.")),
+            Parts.Labeled("Build to package", new DockPanel { Children = { _changeBuild, _build } }),
             _package,
             Parts.Hint("Orblit checks that each piece is there and runs your command. It cannot tell what the command does."),
         },
@@ -209,15 +233,19 @@ internal sealed class ShipPanel
         _steamGroup.IsVisible = target == Steam;
         _consoleGroup.IsVisible = target is not null && target != Steam;
         ShowConsole(_consoleGroup.IsVisible ? target : null);
-        _from.Text = From(target);
+        ShowFrom();
     }
 
-    string From(string? target) => (target, _host.Folder) switch
+    void ShowFrom() => _from.Text = From(_picked);
+
+    string From(string? target) => (target, _host.Folder, Text(_build)) switch
     {
-        (null, _) => "",
-        (_, "") => "Pick a folder for every build under All builds first.",
-        (Steam, var folder) => $"Uploads what Export all made in {folder}.",
-        (_, var folder) => $"Packages what Export all made in {folder}.",
+        (null, _, _) => "",
+        (Steam, "", _) => "Pick a folder for every build under All builds first.",
+        (Steam, var folder, _) => $"Uploads what Export all made in {folder}.",
+        (_, "", "") => "Pick a folder to package below, or a folder for every build under All builds first.",
+        (_, _, { Length: > 0 } build) => $"Packages the build in {build}.",
+        (_, var folder, _) => $"Packages what Export all made in {folder}.",
     };
 
     void ShowConsole(string? console)
@@ -232,6 +260,7 @@ internal sealed class ShipPanel
         _sdk.Text = _settings.Recall(section, SdkKey);
         _license.Text = _settings.Recall(section, LicenseKey);
         _command.Text = _settings.Recall(section, CommandKey);
+        _build.Text = _settings.Recall(section, BuildKey);
     }
 
     async Task UploadAsync()
@@ -253,15 +282,29 @@ internal sealed class ShipPanel
     {
         Save();
         var target = new ConsoleTarget(_shown!, Text(_sdk), Text(_license), Text(_command)); // the button shows only with a console picked
-        var problem = NoFolder() ?? target.Problem(_host.Folder);
-        if (problem is not null)
+        var build = Build(target.Name);
+        if (target.Problem(build) is { } problem)
         {
             _host.Say(problem);
             return;
         }
 
-        await Send($"Running the {target.Name} packager.", $"The {target.Name} packager finished.", () => target.Package(_host.Folder, _run));
+        await Send($"Running the {target.Name} packager.", $"The {target.Name} packager finished.", () => target.Package(build, _run));
     }
+
+    async Task ChangeBuildAsync()
+    {
+        if (await _host.PickFolder("Build to package") is { } folder)
+        {
+            _build.Text = folder;
+            Save();
+        }
+    }
+
+    // The folder the user picked, or else the one Export all made for the console. Empty when neither is set.
+    string Build(string console) => Text(_build) is { Length: > 0 } picked ? picked
+        : _host.Folder.Length == 0 ? ""
+        : Path.Combine(_host.Folder, ExportBatch.FolderName(console));
 
     string? NoFolder() => _host.Folder.Length == 0 ? "Pick the folder for every build first." : null;
 

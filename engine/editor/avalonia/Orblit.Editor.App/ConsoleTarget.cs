@@ -6,18 +6,20 @@ namespace Orblit.Editor.App;
 
 /// <summary>
 /// A console the game ships to. The maker's SDK, a licence file and a packager come from the user, under their
-/// own agreement. The target checks that each exists and runs the user's command on the build Export all made.
+/// own agreement. The target checks that each exists and runs the user's command on the folder to package.
 /// It claims nothing about what the command does.
 /// </summary>
 internal sealed partial record ConsoleTarget(string Name, string Sdk, string License, string Command)
 {
-    /// <summary>The consoles the dialog offers. Each is also the name of the preset that builds for it.</summary>
+    /// <summary>The consoles the dialog offers. Each is also the name of the preset whose build Export all packages.</summary>
     public static readonly string[] Names = ["Switch", "PlayStation", "Xbox"];
 
     static readonly string[] Placeholders = ["content", "sdk", "license"];
 
-    /// <summary>What is wrong before the command can run, or null. It names the first thing to fix.</summary>
-    public string? Problem(string folder)
+    /// <summary>What is wrong before the command can run on the folder to package, or null. It names the first thing to fix.</summary>
+    public string? Problem(string build) => PieceProblem() ?? BuildProblem(build);
+
+    string? PieceProblem()
     {
         if (Sdk.Length == 0 || !Directory.Exists(Sdk))
         {
@@ -40,13 +42,20 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
             return $"The command uses {{{unknown}}}, which is not one of {{content}}, {{sdk}} and {{license}}.";
         }
 
-        return Directory.Exists(Content(folder)) ? null : $"There is no {Name} folder in {folder} yet. Export a preset named {Name} with Export all, or put the build there yourself.";
+        return null;
     }
 
-    /// <summary>Runs the command on the build and returns why it failed, or null when it worked. Call it after <see cref="Problem"/> gives null.</summary>
-    public async Task<string?> Package(string folder, ToolRunner run)
+    string? BuildProblem(string build) => build.Length switch
     {
-        var words = Words().Select(word => Fill(word, folder)).ToList();
+        0 => $"Pick the folder to package for {Name}. Use Build to package, or pick a folder for every build under All builds.",
+        _ when !Directory.Exists(build) => $"The {Name} build folder was not found at {build}. Export a preset named {Name} with Export all, or pick the folder in Build to package.",
+        _ => null,
+    };
+
+    /// <summary>Runs the command on the folder and returns why it failed, or null when it worked. Call it after <see cref="Problem"/> gives null.</summary>
+    public async Task<string?> Package(string build, ToolRunner run)
+    {
+        var words = Words().Select(word => Fill(word, build)).ToList();
         try
         {
             var result = await run(words[0], words[1..]);
@@ -58,12 +67,9 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
         }
     }
 
-    // The folder Export all made for the preset of this name.
-    string Content(string folder) => Path.Combine(folder, ExportBatch.FolderName(Name));
-
-    string Fill(string word, string folder) => Placeholder().Replace(word, match => match.Groups[1].Value switch
+    string Fill(string word, string build) => Placeholder().Replace(word, match => match.Groups[1].Value switch
     {
-        "content" => Content(folder),
+        "content" => build,
         "sdk" => Sdk,
         _ => License,
     });

@@ -8,23 +8,23 @@ public sealed class ConsoleTargetTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, true);
 
-    string Folder => Path.Combine(_root, "out");
+    string Build => Path.Combine(_root, "out", "Switch");
 
-    // An SDK folder, a licence file and the folder Export all makes for the console.
+    // An SDK folder, a licence file and the folder to package.
     ConsoleTarget Ready(string command = "pack {content}", string name = "Switch")
     {
         var sdk = Path.Combine(_root, "sdk dir");
         Directory.CreateDirectory(sdk);
         var license = Path.Combine(_root, "licence.key");
         File.WriteAllText(license, "key");
-        Directory.CreateDirectory(Path.Combine(Folder, name.Replace('/', '_')));
+        Directory.CreateDirectory(Build);
         return new ConsoleTarget(name, sdk, license, command);
     }
 
     [Fact]
     public void A_target_with_every_piece_has_no_problem()
     {
-        Assert.Null(Ready().Problem(Folder));
+        Assert.Null(Ready().Problem(Build));
     }
 
     [Fact]
@@ -32,20 +32,23 @@ public sealed class ConsoleTargetTests : IDisposable
     {
         var ready = Ready();
 
-        Assert.Equal("Enter the path to the Switch SDK.", (ready with { Sdk = "" }).Problem(Folder));
-        Assert.Equal($"The Switch SDK folder was not found at {_root}/nope.", (ready with { Sdk = $"{_root}/nope" }).Problem(Folder));
-        Assert.Equal("Enter the path to the Switch licence file.", (ready with { License = "" }).Problem(Folder));
-        Assert.Equal($"The Switch licence file was not found at {_root}/nope.key.", (ready with { License = $"{_root}/nope.key" }).Problem(Folder));
-        Assert.Equal("Enter the Switch packager command.", (ready with { Command = "  " }).Problem(Folder));
+        Assert.Equal("Enter the path to the Switch SDK.", (ready with { Sdk = "" }).Problem(Build));
+        Assert.Equal($"The Switch SDK folder was not found at {_root}/nope.", (ready with { Sdk = $"{_root}/nope" }).Problem(Build));
+        Assert.Equal("Enter the path to the Switch licence file.", (ready with { License = "" }).Problem(Build));
+        Assert.Equal($"The Switch licence file was not found at {_root}/nope.key.", (ready with { License = $"{_root}/nope.key" }).Problem(Build));
+        Assert.Equal("Enter the Switch packager command.", (ready with { Command = "  " }).Problem(Build));
         Assert.Equal(
-            $"There is no Switch folder in {_root}/empty yet. Export a preset named Switch with Export all, or put the build there yourself.",
+            $"The Switch build folder was not found at {_root}/empty. Export a preset named Switch with Export all, or pick the folder in Build to package.",
             ready.Problem($"{_root}/empty"));
+        Assert.Equal(
+            "Pick the folder to package for Switch. Use Build to package, or pick a folder for every build under All builds.",
+            ready.Problem(""));
     }
 
     [Fact]
     public void A_command_that_starts_with_an_empty_word_has_no_program_to_run()
     {
-        Assert.Equal("Enter the Switch packager command.", Ready("\"\" {content}").Problem(Folder));
+        Assert.Equal("Enter the Switch packager command.", Ready("\"\" {content}").Problem(Build));
     }
 
     [Fact]
@@ -53,7 +56,7 @@ public sealed class ConsoleTargetTests : IDisposable
     {
         Assert.Equal(
             "The command uses {output}, which is not one of {content}, {sdk} and {license}.",
-            Ready("pack {output}").Problem(Folder));
+            Ready("pack {output}").Problem(Build));
     }
 
     [Fact]
@@ -63,7 +66,7 @@ public sealed class ConsoleTargetTests : IDisposable
         string? program = null;
         IReadOnlyList<string> arguments = [];
 
-        var failure = await target.Package(Folder, (run, args) =>
+        var failure = await target.Package(Build, (run, args) =>
         {
             program = run;
             arguments = args;
@@ -72,29 +75,13 @@ public sealed class ConsoleTargetTests : IDisposable
 
         Assert.Null(failure);
         Assert.Equal(Path.Combine(_root, "sdk dir", "bin", "packer").Replace('\\', '/'), program!.Replace('\\', '/'));
-        Assert.Equal(["--in", Path.Combine(Folder, "Switch"), "--key", Path.Combine(_root, "licence.key"), "--verbose"], arguments);
-    }
-
-    [Fact]
-    public async Task The_console_name_is_cleaned_to_the_folder_export_all_made()
-    {
-        var target = Ready("pack {content}", "Play/Station");
-
-        string[] seen = [];
-        await target.Package(Folder, (_, args) =>
-        {
-            seen = [.. args];
-            return Task.FromResult(new ToolResult(0, ""));
-        });
-
-        Assert.Equal([Path.Combine(Folder, "Play_Station")], seen);
-        Assert.Null(target.Problem(Folder));
+        Assert.Equal(["--in", Build, "--key", Path.Combine(_root, "licence.key"), "--verbose"], arguments);
     }
 
     [Fact]
     public async Task A_command_that_fails_says_its_code_and_the_end_of_its_output()
     {
-        var failure = await Ready().Package(Folder, (_, _) => Task.FromResult(new ToolResult(3, "starting\nbad licence\n")));
+        var failure = await Ready().Package(Build, (_, _) => Task.FromResult(new ToolResult(3, "starting\nbad licence\n")));
 
         Assert.Equal("The Switch packager stopped with code 3. starting\nbad licence", failure);
     }
@@ -102,7 +89,7 @@ public sealed class ConsoleTargetTests : IDisposable
     [Fact]
     public async Task A_command_that_cannot_start_says_why()
     {
-        var failure = await Ready().Package(Folder, (_, _) => throw new Win32Exception("No such file"));
+        var failure = await Ready().Package(Build, (_, _) => throw new Win32Exception("No such file"));
 
         Assert.Equal("No such file", failure);
     }
@@ -113,7 +100,7 @@ public sealed class ConsoleTargetTests : IDisposable
         var target = Ready("pack {content}", "Xbox") with { Sdk = Directory.CreateDirectory(Path.Combine(_root, "a; rm -rf b")).FullName, Command = "pack {sdk}" };
 
         string[] seen = [];
-        await target.Package(Folder, (_, args) =>
+        await target.Package(Build, (_, args) =>
         {
             seen = [.. args];
             return Task.FromResult(new ToolResult(0, ""));

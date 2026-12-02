@@ -193,7 +193,7 @@ internal sealed class ExportTool : IShipHost
         };
         AllBuilds.ChangeButton.Click += async (_, _) =>
         {
-            if (await PickFolderAsync() is { } folder)
+            if (await PickFolderAsync("Save everything to") is { } folder)
             {
                 AllBuilds.FolderBox.Text = folder;
             }
@@ -516,14 +516,16 @@ internal sealed class ExportTool : IShipHost
         return picked?.TryGetLocalPath();
     }
 
-    async Task<string?> PickFolderAsync()
+    Task<string?> IShipHost.PickFolder(string title) => PickFolderAsync(title);
+
+    async Task<string?> PickFolderAsync(string title)
     {
         if (TopLevel.GetTopLevel(Dialog) is not { } top)
         {
             return null;
         }
 
-        var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Save everything to" });
+        var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = title });
         return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
     }
 }

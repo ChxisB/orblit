@@ -114,6 +114,26 @@ public sealed class ShipPanelTests : IDisposable
     }
 
     [Fact]
+    public void A_console_pane_says_which_build_it_packages()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(new FakeScene(), Unused());
+
+            Pick(tool, "Switch");
+            Assert.Equal("Pick a folder to package below, or a folder for every build under All builds first.", tool.Ship.FromLine.Text);
+
+            tool.Ship.BuildBox.Text = "/builds/switch";
+            Assert.Equal("Packages the build in /builds/switch.", tool.Ship.FromLine.Text);
+
+            tool.Ship.BuildBox.Text = "";
+            tool.AllBuilds.FolderBox.Text = Out;
+            Pick(tool, "Xbox");
+            Assert.Equal($"Packages what Export all made in {Out}.", tool.Ship.FromLine.Text);
+        });
+    }
+
+    [Fact]
     public void Clicking_round_the_platforms_does_not_rewrite_the_steam_ids()
     {
         UiThread.Run(() =>
@@ -327,15 +347,17 @@ public sealed class ShipPanelTests : IDisposable
             tool.Ship.SdkBox.Text = "/sdk/switch";
             tool.Ship.LicenseBox.Text = "/keys/switch.key";
             tool.Ship.CommandBox.Text = "nxpack {content}";
+            tool.Ship.BuildBox.Text = "/builds/switch";
             Pick(tool, "Xbox");
 
-            Assert.Equal(["", "", ""], new[] { tool.Ship.SdkBox.Text, tool.Ship.LicenseBox.Text, tool.Ship.CommandBox.Text });
+            Assert.Equal(["", "", "", ""], new[] { tool.Ship.SdkBox.Text, tool.Ship.LicenseBox.Text, tool.Ship.CommandBox.Text, tool.Ship.BuildBox.Text });
             Assert.Equal("/sdk/switch", settings.Section("export.Switch")["sdk"]);
+            Assert.Equal("/builds/switch", settings.Section("export.Switch")["build"]);
 
             tool.Ship.SdkBox.Text = "/sdk/xbox";
             Pick(tool, "Switch");
 
-            Assert.Equal(["/sdk/switch", "/keys/switch.key", "nxpack {content}"], new[] { tool.Ship.SdkBox.Text, tool.Ship.LicenseBox.Text, tool.Ship.CommandBox.Text });
+            Assert.Equal(["/sdk/switch", "/keys/switch.key", "nxpack {content}", "/builds/switch"], new[] { tool.Ship.SdkBox.Text, tool.Ship.LicenseBox.Text, tool.Ship.CommandBox.Text, tool.Ship.BuildBox.Text });
             Assert.Equal("/sdk/xbox", settings.Section("export.Xbox")["sdk"]);
             Assert.False(File.ReadAllText(Path.Combine(_root, "editor_settings.cfg")).Contains("/sdk/xbox\n/sdk/switch", StringComparison.Ordinal));
         });
@@ -375,5 +397,136 @@ public sealed class ShipPanelTests : IDisposable
             Assert.Equal([Path.Combine(Out, "Switch"), licence], call.Arguments);
             Assert.Equal("The Switch packager finished.", tool.Status.Text);
         });
+    }
+
+    // An SDK folder, a licence file and a command that takes the build, as a console needs.
+    void FillConsole(ExportTool tool)
+    {
+        var sdk = Directory.CreateDirectory(Path.Combine(_root, "sdk")).FullName;
+        var licence = Path.Combine(_root, "licence.key");
+        File.WriteAllText(licence, "key");
+        tool.Ship.SdkBox.Text = sdk;
+        tool.Ship.LicenseBox.Text = licence;
+        tool.Ship.CommandBox.Text = "nxpack {content}";
+    }
+
+    [Fact]
+    public void A_console_packages_the_folder_picked_with_no_folder_for_every_build()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var calls = new List<(string Program, string[] Arguments)>();
+            var tool = Opened(new FakeScene(), Runs(calls));
+            Pick(tool, "Switch");
+            FillConsole(tool);
+
+            Press(tool.Ship.PackageButton);
+            Assert.Equal("Pick the folder to package for Switch. Use Build to package, or pick a folder for every build under All builds.", tool.Status.Text);
+
+            var build = Directory.CreateDirectory(Path.Combine(_root, "my build")).FullName;
+            tool.Ship.BuildBox.Text = build;
+            Press(tool.Ship.PackageButton);
+            await Idle(tool);
+
+            Assert.Equal([build], Assert.Single(calls).Arguments);
+        });
+    }
+
+    [Fact]
+    public void A_folder_picked_wins_over_the_one_export_all_made()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        UiThread.Run(async () =>
+        {
+            var calls = new List<(string Program, string[] Arguments)>();
+            var tool = Opened(new FakeScene(), Runs(calls));
+            Pick(tool, "Switch");
+            FillConsole(tool);
+            Directory.CreateDirectory(Path.Combine(Out, "Switch"));
+            tool.AllBuilds.FolderBox.Text = Out;
+            var build = Directory.CreateDirectory(Path.Combine(_root, "my build")).FullName;
+            tool.Ship.BuildBox.Text = build;
+
+            Press(tool.Ship.PackageButton);
+            await Idle(tool);
+
+            Assert.Equal([build], Assert.Single(calls).Arguments);
+        });
+    }
+
+    [Fact]
+    public void A_build_folder_that_is_not_there_is_named_and_nothing_runs()
+    {
+        UiThread.Run(() =>
+        {
+            var calls = new List<(string Program, string[] Arguments)>();
+            var tool = Opened(new FakeScene(), Runs(calls));
+            Pick(tool, "Switch");
+            FillConsole(tool);
+            tool.Ship.BuildBox.Text = Path.Combine(_root, "gone");
+
+            Press(tool.Ship.PackageButton);
+
+            Assert.Equal($"The Switch build folder was not found at {Path.Combine(_root, "gone")}. Export a preset named Switch with Export all, or pick the folder in Build to package.", tool.Status.Text);
+            Assert.Empty(calls);
+        });
+    }
+
+    [Fact]
+    public void Change_puts_the_folder_the_user_picks_in_the_box_and_keeps_it()
+    {
+        UiThread.Run(async () =>
+        {
+            var settings = Settings();
+            var host = new PickingHost { Picks = "/builds/chosen" };
+            var panel = new ShipPanel(new ExportSettings(settings), Unused(), host);
+            panel.Pick("Switch");
+
+            Press(panel.ChangeBuildButton);
+            for (var tries = 0; tries < 500 && panel.BuildBox.Text != "/builds/chosen"; tries++)
+            {
+                await Task.Delay(10);
+            }
+
+            Assert.Equal("/builds/chosen", panel.BuildBox.Text);
+            Assert.Equal("Build to package", host.AskedFor);
+            Assert.Equal("/builds/chosen", settings.Section("export.Switch")["build"]);
+
+            host.Picks = null;
+            Press(panel.ChangeBuildButton);
+            await Task.Delay(50);
+
+            Assert.Equal("/builds/chosen", panel.BuildBox.Text);
+        });
+    }
+
+    sealed class PickingHost : IShipHost
+    {
+        public string? Picks { get; set; }
+
+        public string? AskedFor { get; private set; }
+
+        public string Folder => "";
+
+        public void Say(string text)
+        {
+        }
+
+        public Task WhileBusy(Func<Task> work) => work();
+
+        public Task<string?> PickFolder(string title)
+        {
+            AskedFor = title;
+            return Task.FromResult(Picks);
+        }
     }
 }
