@@ -71,8 +71,20 @@ def count_grouped_detection_failures() -> int:
         return int(list(methods.detect_grouped_modules(root)) != ["alpha", "beta", "top"])
 
 
+def count_duplicate_module_failures() -> int:
+    """The same folder name in two groups is an error. It must not overwrite the first module."""
+    with tempfile.TemporaryDirectory() as root:
+        make_module(root, "one/same", "same_register.h")
+        make_module(root, "two/same", "same_register.h")
+        try:
+            methods.detect_grouped_modules(root)
+        except ValueError:
+            return 0
+        return 1
+
+
 def main() -> int:
-    ret = count_module_detection_failures() + count_grouped_detection_failures()
+    ret = count_module_detection_failures() + count_grouped_detection_failures() + count_duplicate_module_failures()
 
     for func, path, kwargs in FUNC_PATH_KWARGS:
         if os.path.exists(out_path := os.path.abspath(path)):

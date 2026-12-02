@@ -307,7 +307,10 @@ def detect_grouped_modules(search_path):
     modules = detect_modules(search_path)
     for group in sorted(glob.glob(os.path.join(search_path, "*"))):
         if os.path.isdir(group) and not is_module(group):
-            modules.update(detect_modules(group))
+            for name, path in detect_modules(group).items():
+                if name in modules:
+                    raise ValueError(f"Module '{name}' is at '{modules[name]}' and at '{path}'. Names must be unique.")
+                modules[name] = path
     return OrderedDict(sorted(modules.items()))
 
 
