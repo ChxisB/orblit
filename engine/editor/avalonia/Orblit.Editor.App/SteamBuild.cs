@@ -82,7 +82,7 @@ internal static class SteamBuild
 
     /// <summary>
     /// Writes the build script and runs steamcmd on it, and returns why it failed, or null when it worked.
-    /// steamcmd asks for the password itself the first time, and keeps its own login after that.
+    /// steamcmd uses the login it kept from a run in a terminal. It gets no password here, so a missing login fails.
     /// </summary>
     public static async Task<string?> Upload(SteamSetup setup, string folder, (string Program, string Account) login, ToolRunner run)
     {

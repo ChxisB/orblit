@@ -104,8 +104,9 @@ internal sealed class ExportTool : IShipHost
     /// <summary>Opens the window on the first platform the project has set up, or this computer when it has none.</summary>
     public void Open()
     {
-        ShowRows(null);
+        // The boxes load first, because drawing the rows saves what they hold and an old value would reach the project.
         _ship.Reload();
+        ShowRows(null);
         // A run that is still going keeps its line.
         if (!_exporting)
         {

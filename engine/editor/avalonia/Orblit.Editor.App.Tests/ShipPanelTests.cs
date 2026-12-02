@@ -130,6 +130,25 @@ public sealed class ShipPanelTests : IDisposable
         });
     }
 
+    [Fact]
+    public void Opening_the_window_again_keeps_ids_that_changed_in_the_project()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            var tool = Opened(scene, Unused());
+            Pick(tool, "Steam");
+            tool.Ship.AppIdBox.Text = "111";
+            tool.Ship.Save();
+            scene.SteamIds = new SteamSetup("222", "", new Dictionary<string, string>());
+
+            tool.Open();
+
+            Assert.Equal("222", scene.SteamIds.AppId);
+            Assert.Equal("222", tool.Ship.AppIdBox.Text);
+        });
+    }
+
     static ToolRunner Unused() => (program, _) => throw new InvalidOperationException($"{program} should not run.");
 
     [Fact]
