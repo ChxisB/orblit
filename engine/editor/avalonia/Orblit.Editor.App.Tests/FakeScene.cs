@@ -328,6 +328,9 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>When set, an export fails with this.</summary>
     public Exception? ExportFault { get; set; }
 
+    /// <summary>When set, an export writes a file at its path, as the engine does.</summary>
+    public bool WritesBuilds { get; set; }
+
     /// <summary>The presets whose export fails, with why. The others work.</summary>
     public Dictionary<string, Exception> PresetFaults { get; } = [];
 
@@ -448,6 +451,12 @@ internal sealed class FakeScene : IEditorScene
     {
         Exports.Add((preset, path));
         var fault = ExportFault ?? PresetFaults.GetValueOrDefault(preset);
+        if (WritesBuilds && fault is null)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, "build");
+        }
+
         return fault is null ? Task.CompletedTask : Task.FromException(fault);
     }
 

@@ -1,21 +1,39 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
 
 namespace Orblit.Editor.App.Tests;
 
-public sealed class ExportToolTests
+public sealed class ExportToolTests : IDisposable
 {
+    readonly string _root = Directory.CreateTempSubdirectory("orblit-export").FullName;
+
+    public void Dispose() => Directory.Delete(_root, true);
+
+    EditorSettings Settings() => new(Path.Combine(_root, "editor_settings.cfg"));
+
     static readonly string Here = ExportPlatform.ThisComputer.Name;
 
     static readonly string[] Platforms = [.. ExportPlatform.All.Select(platform => platform.Name)];
 
+    // The zip is made off the UI thread, so a run with the zip box on ends some time after the press.
+    static async Task Finished(ExportTool tool)
+    {
+        for (var tries = 0; tries < 500 && !tool.ExportAllButton.IsEnabled; tries++)
+        {
+            await Task.Delay(10);
+        }
+
+        Assert.True(tool.ExportAllButton.IsEnabled);
+    }
+
     static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
-    static ExportTool Opened(FakeScene scene)
+    ExportTool Opened(FakeScene scene, EditorSettings? settings = null)
     {
-        var tool = new ExportTool();
+        var tool = new ExportTool(settings ?? Settings());
         tool.Show(scene);
         tool.Open();
         return tool;
@@ -274,6 +292,85 @@ public sealed class ExportToolTests
             Assert.Empty(scene.Exports);
             Assert.Equal("a/b and A_B would export to the same folder.", tool.Status.Text);
             Assert.True(tool.ExportAllButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void The_zip_box_is_remembered_and_leaves_the_other_keys_of_its_section_alone()
+    {
+        UiThread.Run(() =>
+        {
+            var settings = Settings();
+            settings.SetSection("export", [new("steamcmd", "/tools/steamcmd")]);
+            Assert.False(Opened(new FakeScene(), settings).ZipBox.IsChecked);
+
+            Opened(new FakeScene(), settings).ZipBox.IsChecked = true;
+
+            Assert.True(Opened(new FakeScene(), settings).ZipBox.IsChecked);
+            Assert.Equal("/tools/steamcmd", settings.Section("export")["steamcmd"]);
+            Assert.Equal("true", settings.Section("export")["zip"]);
+        });
+    }
+
+    [Fact]
+    public void With_the_zip_box_on_each_build_that_worked_is_packed_beside_its_folder()
+    {
+        UiThread.Run(async () =>
+        {
+            var scene = new FakeScene { WritesBuilds = true };
+            scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "Game.app"), new ExportPreset("Web", "Web", "index.html"), new ExportPreset("Linux", "Linux", "Game")]);
+            scene.PresetFaults["Web"] = new InvalidOperationException("No export template found.");
+            var tool = Opened(scene);
+            var folder = Path.Combine(_root, "out");
+            tool.FolderBox.Text = folder;
+            tool.ZipBox.IsChecked = true;
+
+            Press(tool.ExportAllButton);
+            await Finished(tool);
+
+            Assert.True(File.Exists(Path.Combine(folder, "macOS.zip")));
+            Assert.True(File.Exists(Path.Combine(folder, "Linux.zip")));
+            Assert.False(File.Exists(Path.Combine(folder, "Web.zip")));
+            Assert.True(File.Exists(Path.Combine(folder, "macOS", "Game.app")));
+            Assert.Equal($"Exported 2 of 3 to {folder}, each with a zip.\nWeb did not export. No export template found.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void With_the_zip_box_off_nothing_is_packed()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene { WritesBuilds = true };
+            scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
+            var tool = Opened(scene);
+            var folder = Path.Combine(_root, "out");
+            tool.FolderBox.Text = folder;
+
+            Press(tool.ExportAllButton);
+
+            Assert.Equal([Path.Combine(folder, "macOS")], Directory.GetFileSystemEntries(folder));
+            Assert.Equal($"Exported 1 of 1 to {folder}.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void A_zip_that_cannot_be_made_is_that_presets_failure_and_says_the_build_was_made()
+    {
+        UiThread.Run(async () =>
+        {
+            // The fake writes no files, so there is no folder to pack.
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
+            var tool = Opened(scene);
+            tool.FolderBox.Text = Path.Combine(_root, "out");
+            tool.ZipBox.IsChecked = true;
+
+            Press(tool.ExportAllButton);
+            await Finished(tool);
+
+            Assert.Contains("macOS did not export. The build was made but not zipped.", tool.Status.Text);
+            Assert.StartsWith($"Exported 0 of 1 to {Path.Combine(_root, "out")}, each with a zip.", tool.Status.Text);
         });
     }
 }
