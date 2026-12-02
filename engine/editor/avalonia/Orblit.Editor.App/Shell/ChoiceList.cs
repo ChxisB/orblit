@@ -59,6 +59,7 @@ internal sealed class ChoiceList : StackPanel
     const double LinedRow = 40;
     const double TreeRow = 26;
     const double Step = 16;
+    const double DefaultListHeight = 320;
 
     internal const string Matches = "Matches";
 
@@ -66,6 +67,7 @@ internal sealed class ChoiceList : StackPanel
     readonly List<(Button Row, EditorIcon Icon)> _drawn = [];
     readonly List<Button> _folds = [];
     readonly HashSet<ChoiceGroup> _unfolded = [];
+    readonly ScrollViewer _scroll;
     readonly DockPanel _top;
     readonly DockPanel _body;
     IReadOnlyList<Choice> _all = [];
@@ -74,7 +76,8 @@ internal sealed class ChoiceList : StackPanel
     {
         SearchBox = new TextBox { PlaceholderText = placeholder, InnerLeftContent = Parts.LeadIcon("Lens"), Classes = { EditorTheme.Field } };
         _top = new DockPanel { Children = { SearchBox } };
-        _body = new DockPanel { Margin = new Thickness(0, Gaps.Item, 0, 0), Children = { new ScrollViewer { MaxHeight = 320, Content = _rows } } };
+        _scroll = new ScrollViewer { MaxHeight = DefaultListHeight, Content = _rows };
+        _body = new DockPanel { Margin = new Thickness(0, Gaps.Item, 0, 0), Children = { _scroll } };
         Children.Add(_top);
         Children.Add(_body);
         // TextChanged waits for a render, so the property is the one that fires at once.
@@ -100,6 +103,25 @@ internal sealed class ChoiceList : StackPanel
 
     /// <summary>The rows that stand for folded groups. Pressing one shows its choices.</summary>
     internal IReadOnlyList<Button> FoldRows => _folds;
+
+    /// <summary>Whether the search box shows. A short list has none and takes the arrow keys itself.</summary>
+    public bool Searchable
+    {
+        get;
+        init
+        {
+            field = value;
+            SearchBox.IsVisible = value;
+            Focusable = !value;
+        }
+    } = true;
+
+    /// <summary>The most the rows grow before they scroll.</summary>
+    public double ListHeight
+    {
+        get => _scroll.MaxHeight;
+        init => _scroll.MaxHeight = value;
+    }
 
     /// <summary>A control at the right of the search box, such as one that says where the pick goes.</summary>
     public Control? Beside
@@ -135,6 +157,16 @@ internal sealed class ChoiceList : StackPanel
         _unfolded.Clear();
         SearchBox.Text = "";
         Fill();
+    }
+
+    /// <summary>Lights the choice with this name. A name no choice has, or one that is off, leaves the lit choice as it is.</summary>
+    public void Pick(string name)
+    {
+        var at = Shown.ToList().FindIndex(choice => choice.Name == name);
+        if (at >= 0 && !Shown[at].Off)
+        {
+            Light(at);
+        }
     }
 
     static void PutRight(DockPanel panel, Control? control)
