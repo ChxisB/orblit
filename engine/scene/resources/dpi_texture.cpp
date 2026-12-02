@@ -10,7 +10,7 @@
 
 #include "modules/modules_enabled.gen.h" // For svg.
 #ifdef MODULE_SVG_ENABLED
-#include "modules/svg/image_loader_svg.h"
+#include "modules/image_formats/svg/image_loader_svg.h"
 #endif
 
 Mutex DPITexture::mutex;

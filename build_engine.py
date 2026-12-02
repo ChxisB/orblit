@@ -456,9 +456,9 @@ if env["custom_modules"]:
 
 for path in module_search_paths:
     if path == "engine/modules":
-        # Built-in modules don't have nested modules,
-        # so save the time it takes to parse directories.
-        modules = methods.detect_modules(path, recursive=False)
+        # Built-in modules sit at the top or one group folder down,
+        # so save the time it takes to parse deeper directories.
+        modules = methods.detect_grouped_modules(path)
     else:  # Custom.
         modules = methods.detect_modules(path, env["custom_modules_recursive"])
         # Provide default include path for both the custom module search `path`

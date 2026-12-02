@@ -89,7 +89,7 @@
 #include "systems/rendering/rendering_system.h"
 
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
-#include "modules/texture_streaming/texture_streaming.h"
+#include "modules/rendering/texture_streaming/texture_streaming.h"
 #endif
 
 using namespace Entity3DEditorConstants;

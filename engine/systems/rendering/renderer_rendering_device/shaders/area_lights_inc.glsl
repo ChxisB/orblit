@@ -47,7 +47,7 @@ float integrate_edge(vec3 p_proj0, vec3 p_proj1, vec3 p0, vec3 p1) {
 		vec3 half_point_t = p0 + normalize(p1 - p0) * dot(p0, normalize(p0 - p1));
 		vec3 half_point = normalize(half_point_t);
 
-		// Note: "integrate_edge_hill(p_proj0, half_point).y + integrate_edge_hill(half_point, p_proj1).y" code inlined to work around Adreno 650/660 shader compiler bug. Keep in sync with "modules/lightmapper_rendering_device/lm_area_lights_inc.glsl" and "integrate_edge_hill" method.
+		// Note: "integrate_edge_hill(p_proj0, half_point).y + integrate_edge_hill(half_point, p_proj1).y" code inlined to work around Adreno 650/660 shader compiler bug. Keep in sync with "modules/rendering/lightmapper_rendering_device/lm_area_lights_inc.glsl" and "integrate_edge_hill" method.
 		float theta_sintheta = 0.0;
 		{
 			float cosTheta = dot(p_proj0, half_point);
@@ -77,7 +77,7 @@ float integrate_edge(vec3 p_proj0, vec3 p_proj1, vec3 p0, vec3 p1) {
 		float bb = (theta_sintheta * cross(half_point, p_proj1)).y;
 		return aa + bb;
 	} else {
-		// Note: "integrate_edge_hill(p_proj0, p_proj1).y" code inlined to work around Adreno 650/660 shader compiler bug. Keep in sync with "modules/lightmapper_rendering_device/lm_area_lights_inc.glsl" and "integrate_edge_hill" method.
+		// Note: "integrate_edge_hill(p_proj0, p_proj1).y" code inlined to work around Adreno 650/660 shader compiler bug. Keep in sync with "modules/rendering/lightmapper_rendering_device/lm_area_lights_inc.glsl" and "integrate_edge_hill" method.
 		float cosTheta = dot(p_proj0, p_proj1);
 
 		float x = cosTheta;

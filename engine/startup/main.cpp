@@ -118,7 +118,7 @@
 #include "modules/modules_enabled.gen.h" // For mono.
 
 #if defined(MODULE_CSHARP_ENABLED) && defined(TOOLS_ENABLED)
-#include "modules/csharp/editor/bindings_generator.h"
+#include "modules/scripting/csharp/editor/bindings_generator.h"
 #endif
 
 /* Static members */

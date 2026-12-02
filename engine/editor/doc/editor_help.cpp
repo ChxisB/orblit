@@ -40,7 +40,7 @@
 
 // For syntax highlighting.
 #ifdef MODULE_CSHARP_ENABLED
-#include "modules/csharp/csharp_script.h"
+#include "modules/scripting/csharp/csharp_script.h"
 #endif
 
 #define CONTRIBUTE_URL "https://github.com/ChxisB/orblit"

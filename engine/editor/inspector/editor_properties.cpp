@@ -46,7 +46,7 @@
 #include "modules/modules_enabled.gen.h"
 
 #ifdef MODULE_VISUAL_SHADER_ENABLED
-#include "modules/visual_shader/vs_nodes/visual_shader_nodes.h"
+#include "modules/rendering/visual_shader/vs_nodes/visual_shader_nodes.h"
 #endif // MODULE_VISUAL_SHADER_ENABLED
 
 ///////////////////// NIL /////////////////////////

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="BodyController3D" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Base class for a node that drives the [CharacterBody3D] above it.
+	</brief_description>
+	<description>
+		A controller reads one input per physics step, runs a movement model and calls [method CharacterBody3D.move_and_slide] on its nearest [CharacterBody3D] ancestor. The model covers walking, sprinting, jumping, coyote time and a jump buffer. Subclasses choose the move direction and decide how the view is shown.
+		Feed the controller with [method set_input] and [method look]. A sampler node does this for keys, mouse, gamepad or touch sticks.
+		The controller also sets how tall the body is. [member height] resizes the first [CapsuleShape3D] held by a [CollisionShape3D] that is a direct child of the body, and stands it on the body origin. The radius keeps its proportion. The camera sits at eye level, which is nine tenths of the height. The controller works on its own copy of the capsule, so bodies that share one shape can have different heights.
+		A frozen controller still steps, with an empty input, so gravity still applies. An inactive controller does not step and ignores [method set_input] and [method look]. This lets one sampler per controller feed a [ControllerSwitch3D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="is_active" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the controller steps. A switch makes one controller active and the rest inactive.
+			</description>
+		</method>
+		<method name="look">
+			<return type="void" />
+			<param index="0" name="delta" type="Vector2" />
+			<description>
+				Turns the view by [param delta] in radians. [code]delta.x[/code] is yaw and [code]delta.y[/code] is pitch. The view changes at once, not on the next physics step. Pitch is held inside [member pitch_limit].
+			</description>
+		</method>
+		<method name="set_input">
+			<return type="void" />
+			<param index="0" name="move" type="Vector2" />
+			<param index="1" name="jump" type="bool" />
+			<param index="2" name="sprint" type="bool" />
+			<description>
+				Sets the intent for the next physics steps. [param move] is clamped to a length of one. A negative [code]y[/code] is forward. A jump press that ends before the next step still counts as a press.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="air_acceleration" type="float" setter="set_air_acceleration" getter="get_air_acceleration" default="12.0">
+			How fast the horizontal speed changes in the air, in meters per second squared. The default is [code]12.0[/code].
+		</member>
+		<member name="coyote_time" type="float" setter="set_coyote_time" getter="get_coyote_time" default="0.12">
+			How long after leaving the floor a jump is still allowed, in seconds. The default is [code]0.12[/code].
+		</member>
+		<member name="frozen" type="bool" setter="set_frozen" getter="is_frozen" default="false">
+			If [code]true[/code], the controller ignores its input. Gravity still applies. The default is [code]false[/code].
+		</member>
+		<member name="gravity" type="float" setter="set_gravity" getter="get_gravity" default="20.0">
+			The downward acceleration in meters per second squared. The default is [code]20.0[/code].
+		</member>
+		<member name="ground_acceleration" type="float" setter="set_ground_acceleration" getter="get_ground_acceleration" default="40.0">
+			How fast the horizontal speed changes on the floor, in meters per second squared. The default is [code]40.0[/code].
+		</member>
+		<member name="height" type="float" setter="set_height" getter="get_height" default="1.8">
+			The height of the body, in meters. The smallest value is [code]0.3[/code]. The default is [code]1.8[/code].
+		</member>
+		<member name="height_preset" type="int" setter="set_height_preset" getter="get_height_preset" enum="BodyController3D.HeightPreset" default="0">
+			Sets [member height] to a common size in feet. Reading it gives the preset that matches [member height], or [constant HEIGHT_CUSTOM] if none does. Setting [constant HEIGHT_CUSTOM] changes nothing.
+		</member>
+		<member name="jump_buffer_time" type="float" setter="set_jump_buffer_time" getter="get_jump_buffer_time" default="0.12">
+			How long a jump press waits for the floor, in seconds. A press just before landing still jumps. The default is [code]0.12[/code].
+		</member>
+		<member name="jump_speed" type="float" setter="set_jump_speed" getter="get_jump_speed" default="7.0">
+			The upward speed a jump sets, in meters per second. The default is [code]7.0[/code].
+		</member>
+		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" default="1.5607964">
+			The largest pitch up or down, in radians. The editor shows degrees. The default is [code]1.5608[/code].
+		</member>
+		<member name="sprint_scale" type="float" setter="set_sprint_scale" getter="get_sprint_scale" default="1.6">
+			The factor applied to [member walk_speed] while sprint is held. The default is [code]1.6[/code].
+		</member>
+		<member name="walk_speed" type="float" setter="set_walk_speed" getter="get_walk_speed" default="5.0">
+			The top horizontal speed on foot, in meters per second. The default is [code]5.0[/code].
+		</member>
+	</members>
+	<constants>
+		<constant name="HEIGHT_CUSTOM" value="0" enum="HeightPreset">
+			[member height] matches none of the presets.
+		</constant>
+		<constant name="HEIGHT_THREE_FEET" value="1" enum="HeightPreset">
+			3 feet, which is 0.9144 meters.
+		</constant>
+		<constant name="HEIGHT_FOUR_FEET" value="2" enum="HeightPreset">
+			4 feet, which is 1.2192 meters.
+		</constant>
+		<constant name="HEIGHT_FIVE_FEET" value="3" enum="HeightPreset">
+			5 feet, which is 1.524 meters.
+		</constant>
+		<constant name="HEIGHT_SIX_FEET" value="4" enum="HeightPreset">
+			6 feet, which is 1.8288 meters.
+		</constant>
+		<constant name="HEIGHT_SEVEN_FEET" value="5" enum="HeightPreset">
+			7 feet, which is 2.1336 meters.
+		</constant>
+	</constants>
+</class>

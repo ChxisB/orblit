@@ -298,6 +298,19 @@ def detect_modules(search_path, recursive=False):
     return modules
 
 
+def detect_grouped_modules(search_path):
+    """Detects built-in modules, which sit at `search_path` or one group folder below it.
+
+    A group folder holds modules and is not a module itself. The result is sorted
+    by module name, so the registration order does not depend on the grouping.
+    """
+    modules = detect_modules(search_path)
+    for group in sorted(glob.glob(os.path.join(search_path, "*"))):
+        if os.path.isdir(group) and not is_module(group):
+            modules.update(detect_modules(group))
+    return OrderedDict(sorted(modules.items()))
+
+
 def is_module(path):
     if not os.path.isdir(path):
         return False

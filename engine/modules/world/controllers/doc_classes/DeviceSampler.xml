@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="DeviceSampler" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Feeds a [BodyController3D] from input actions, the mouse and a gamepad stick.
+	</brief_description>
+	<description>
+		Each physics step the sampler reads the move, jump and sprint actions and passes them to the controller with [method BodyController3D.set_input]. It runs before the controller, so the controller sees the input of the same step. While no key or button is held, it stays silent after one last report, so a [ScreenSampler] can feed the same controller.
+		Mouse motion turns the view only while the mouse is captured. The right stick of the first gamepad turns the view once it passes a deadzone of [code]0.2[/code].
+		The six actions must exist in the Input Map. If one is missing, the sampler reads nothing and shows a warning in the inspector.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="action_back" type="StringName" setter="set_action_back" getter="get_action_back" default="&amp;&quot;move_back&quot;">
+			The action that moves backward. The default is [code]"move_back"[/code].
+		</member>
+		<member name="action_forward" type="StringName" setter="set_action_forward" getter="get_action_forward" default="&amp;&quot;move_forward&quot;">
+			The action that moves forward. The default is [code]"move_forward"[/code].
+		</member>
+		<member name="action_jump" type="StringName" setter="set_action_jump" getter="get_action_jump" default="&amp;&quot;jump&quot;">
+			The action that jumps. The default is [code]"jump"[/code].
+		</member>
+		<member name="action_left" type="StringName" setter="set_action_left" getter="get_action_left" default="&amp;&quot;move_left&quot;">
+			The action that moves left. The default is [code]"move_left"[/code].
+		</member>
+		<member name="action_right" type="StringName" setter="set_action_right" getter="get_action_right" default="&amp;&quot;move_right&quot;">
+			The action that moves right. The default is [code]"move_right"[/code].
+		</member>
+		<member name="action_sprint" type="StringName" setter="set_action_sprint" getter="get_action_sprint" default="&amp;&quot;sprint&quot;">
+			The action that sprints while held. The default is [code]"sprint"[/code].
+		</member>
+		<member name="controller" type="EntityPath" setter="set_controller" getter="get_controller" default="EntityPath(&quot;&quot;)">
+			The path to the [BodyController3D] to feed. An empty or wrong path means the sampler does nothing.
+		</member>
+		<member name="run_physics_priority" type="int" setter="set_run_physics_priority" getter="get_run_physics_priority" overrides="Entity" default="-1" />
+		<member name="sensitivity" type="float" setter="set_sensitivity" getter="get_sensitivity" default="0.003">
+			How far the view turns per pixel of mouse motion, in radians per pixel. The default is [code]0.003[/code].
+		</member>
+		<member name="stick_look_speed" type="float" setter="set_stick_look_speed" getter="get_stick_look_speed" default="3.0">
+			How fast a fully pushed gamepad stick turns the view, in radians per second. The default is [code]3.0[/code].
+		</member>
+	</members>
+</class>

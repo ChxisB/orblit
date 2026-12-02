@@ -9,7 +9,7 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/dpi_texture.h"
 
-#include "modules/svg/image_loader_svg.h"
+#include "modules/image_formats/svg/image_loader_svg.h"
 
 void editor_configure_icons(bool p_dark_icon_and_font) {
 	if (p_dark_icon_and_font) {

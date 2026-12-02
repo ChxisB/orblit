@@ -14,7 +14,7 @@ TEST_FORCE_LINK(test_height_map_shape_spatial)
 #include "modules/modules_enabled.gen.h" // For the physics_spatial module.
 
 #ifdef MODULE_PHYSICS_SPATIAL_ENABLED
-#include "modules/physics_spatial/shape_spatial.h"
+#include "modules/physics/physics_spatial/shape_spatial.h"
 #endif
 
 namespace TestHeightMapShape3D {

@@ -44,21 +44,35 @@ FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
 ]
 
 
+def make_module(root: str, folder: str, register_file: str) -> None:
+    os.makedirs(os.path.join(root, folder))
+    for file in ("SCsub", "config.py", register_file):
+        open(os.path.join(root, folder, file), "w").close()
+
+
 def count_module_detection_failures() -> int:
     """A module folder holds SCsub, config.py and <folder>_register.h. The old register_types.h is not enough."""
     failures = 0
     with tempfile.TemporaryDirectory() as root:
-        for name, register_file in (("found", "found_register.h"), ("old_name", "register_types.h")):
-            os.makedirs(os.path.join(root, name))
-            for file in ("SCsub", "config.py", register_file):
-                open(os.path.join(root, name, file), "w").close()
+        make_module(root, "found", "found_register.h")
+        make_module(root, "old_name", "register_types.h")
         if list(methods.detect_modules(root)) != ["found"]:
             failures += 1
     return failures
 
 
+def count_grouped_detection_failures() -> int:
+    """Built-in modules sit at the top or one group folder down. A group folder is not a module."""
+    with tempfile.TemporaryDirectory() as root:
+        make_module(root, "top", "top_register.h")
+        make_module(root, "group/alpha", "alpha_register.h")
+        make_module(root, "group/nested/deep", "deep_register.h")
+        make_module(root, "other/beta", "beta_register.h")
+        return int(list(methods.detect_grouped_modules(root)) != ["alpha", "beta", "top"])
+
+
 def main() -> int:
-    ret = count_module_detection_failures()
+    ret = count_module_detection_failures() + count_grouped_detection_failures()
 
     for func, path, kwargs in FUNC_PATH_KWARGS:
         if os.path.exists(out_path := os.path.abspath(path)):

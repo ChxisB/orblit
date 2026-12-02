@@ -33,8 +33,8 @@ test_headers = []
 for name, path in env.module_list.items():
     env.modules_sources = []
 
-    # Name for built-in modules, (absolute) path for custom ones.
-    base_path = path if os.path.isabs(path) else name
+    # Path from this folder for built-in modules, (absolute) path for custom ones.
+    base_path = path if os.path.isabs(path) else os.path.relpath(path, "engine/modules")
     SConscript(base_path + "/SCsub")
 
     if env.modules_sources:

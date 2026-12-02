@@ -17,7 +17,7 @@ struct NamedColor {
 };
 
 // NOTE: This data is duplicated in the file:
-// modules/csharp/glue/OrblitSharp/OrblitSharp/Core/Colors.cs
+// modules/scripting/csharp/glue/OrblitSharp/OrblitSharp/Core/Colors.cs
 
 static NamedColor named_colors[] = {
 	{ "ALICE_BLUE", Color::hex(0xF0F8FFFF) },

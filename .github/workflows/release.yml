@@ -116,10 +116,10 @@ jobs:
           build-name: ${{ env.BUILD_NAME_INPUT }}
 
       - name: Generate C# glue
-        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/csharp/glue
+        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
 
       - name: Build .NET solutions
-        run: ./engine/modules/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=linuxbsd
+        run: ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=linuxbsd
 
       - name: Check the binary
         run: |
@@ -212,10 +212,10 @@ jobs:
           build-name: ${{ env.BUILD_NAME_INPUT }}
 
       - name: Generate C# glue
-        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/csharp/glue
+        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
 
       - name: Build .NET solutions
-        run: python ./engine/modules/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=windows
+        run: python ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=windows
 
       - name: Check the binary
         run: |
@@ -310,10 +310,10 @@ jobs:
 
       # The runner is an arm64 machine, so the arm64 build runs here.
       - name: Generate C# glue
-        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/csharp/glue
+        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
 
       - name: Build .NET solutions
-        run: ./engine/modules/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=macos
+        run: ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=macos
 
       # The same flags as the arm64 build leave the objects up to date. generate_bundle then
       # merges both architectures, copies OrblitSharp into the bundle and signs it ad hoc.
