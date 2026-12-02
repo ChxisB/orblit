@@ -69,7 +69,7 @@
 			<return type="String" />
 			<description>
 				Returns a JSON array of the virtual functions that this script can override, for its [member base_type]. A script with no base type is offered what an [Object] can override. Each entry is an object with [code]kind[/code], [code]group[/code], [code]label[/code] and [code]parameters[/code], like the entries of [method find_steps]. Choosing an entry means adding a function named by its [code]label[/code].
-			The list is empty in a build without debug features.
+				The list is empty in a build without debug features.
 			</description>
 		</method>
 		<method name="find_steps" qualifiers="const">
@@ -80,7 +80,7 @@
 			<param index="3" name="sort" type="String" />
 			<description>
 				Returns a JSON array of the steps that a person can add, best match first. Each entry is an object with [code]kind[/code], [code]group[/code], [code]label[/code] and [code]parameters[/code]. With an empty [param text] it lists the step kinds of the engine. With text it lists the kinds that match, then the methods, properties, signals and classes of the engine that match.
-			[param dragged_side] narrows the list to steps that a dragged wire can reach. It is [code]""[/code] for no filter, [code]"input"[/code] when the wire comes from an input, or [code]"output"[/code] when it comes from an output. [param type] is the Variant type that a dragged data wire carries, and [constant TYPE_NIL] fits any. [param sort] is [code]"flow"[/code] or [code]"data"[/code] and says which sort of port the wire comes from. A value that is not one of these prints an error and returns an empty string.
+				[param dragged_side] narrows the list to steps that a dragged wire can reach. It is [code]""[/code] for no filter, [code]"input"[/code] when the wire comes from an input, or [code]"output"[/code] when it comes from an output. [param type] is the Variant type that a dragged data wire carries, and [constant TYPE_NIL] fits any. [param sort] is [code]"flow"[/code] or [code]"data"[/code] and says which sort of port the wire comes from. A value that is not one of these prints an error and returns an empty string.
 			</description>
 		</method>
 		<method name="get_document" qualifiers="const">
@@ -101,7 +101,7 @@
 			<param index="1" name="ids_text" type="String" />
 			<description>
 				Returns a copy of some steps of [param function] as JSON text, ready to hand to [method paste_payload] on this script or another one. [param ids_text] is a text array of step numbers, such as [code]"[2, 3]"[/code]. The copy holds those steps, the wires between them, and the variables and signals they use. It names the functions they call.
-			Returns an empty string when the function is missing, [param ids_text] is not an array, or none of the numbers is a step. The [code]entry[/code] step cannot be copied.
+				Returns an empty string when the function is missing, [param ids_text] is not an array, or none of the numbers is a step. The [code]entry[/code] step cannot be copied.
 			</description>
 		</method>
 		<method name="get_snapshot" qualifiers="const">
@@ -121,7 +121,7 @@
 			<return type="Array" />
 			<description>
 				Returns an array of dictionaries, one per warning. A warning does not stop a function from running. Each dictionary has these keys: [code]kind[/code], [code]function[/code], [code]step[/code], [code]name[/code] and [code]text[/code].
-			[code]kind[/code] is [code]"unused_variable"[/code], [code]"unused_local"[/code], [code]"unreachable_step"[/code], [code]"shadowed_name"[/code], [code]"shadowed_member"[/code] or [code]"unwaited_call"[/code]. A [code]"shadowed_member"[/code] warning is for a variable, signal or function named like a member of the base type. An [code]"unwaited_call"[/code] warning is for a Call function step that does not wait for a function of the script that can wait. [code]function[/code] is empty and [code]step[/code] is [code]-1[/code] when the warning does not belong to one function or step. A name that starts with an underscore is never reported as unused.
+				[code]kind[/code] is [code]"unused_variable"[/code], [code]"unused_local"[/code], [code]"unreachable_step"[/code], [code]"shadowed_name"[/code], [code]"shadowed_member"[/code] or [code]"unwaited_call"[/code]. A [code]"shadowed_member"[/code] warning is for a variable, signal or function named like a member of the base type. An [code]"unwaited_call"[/code] warning is for a Call function step that does not wait for a function of the script that can wait. [code]function[/code] is empty and [code]step[/code] is [code]-1[/code] when the warning does not belong to one function or step. A name that starts with an underscore is never reported as unused.
 			</description>
 		</method>
 		<method name="move_step">
@@ -143,8 +143,8 @@
 			<param index="4" name="conflict" type="String" />
 			<description>
 				Pastes steps from [method get_payload] into [param function], with the top left of the steps at ([param x], [param y]). The pasted steps get new numbers. Returns JSON text of an object with three keys. [code]error[/code] is an [enum Error] value, [code]conflicts[/code] is an array and [code]steps[/code] is the array of new step numbers.
-			The payload brings the variables and signals its steps use. When this script already has one with the same name and another definition, nothing is pasted and [code]error[/code] is [constant ERR_ALREADY_EXISTS]. [code]conflicts[/code] then lists each clash. Call again with [param conflict] set to [code]"reuse"[/code] to use this script's own, or [code]"keep_both"[/code] to add the pasted one under a new name. [param conflict] is empty for the first try. A function that the payload calls and this script lacks is added empty.
-			Other errors are [constant ERR_INVALID_DATA] when the text is not a payload, [constant ERR_DOES_NOT_EXIST] when the function is missing, and [constant ERR_INVALID_PARAMETER] when [param conflict] is not one of the three values or the payload has a [code]return[/code] step and the function has no [code]entry[/code] step. The whole paste is one change. It either all happens or none of it does.
+				The payload brings the variables and signals its steps use. When this script already has one with the same name and another definition, nothing is pasted and [code]error[/code] is [constant ERR_ALREADY_EXISTS]. [code]conflicts[/code] then lists each clash. Call again with [param conflict] set to [code]"reuse"[/code] to use this script's own, or [code]"keep_both"[/code] to add the pasted one under a new name. [param conflict] is empty for the first try. A function that the payload calls and this script lacks is added empty.
+				Other errors are [constant ERR_INVALID_DATA] when the text is not a payload, [constant ERR_DOES_NOT_EXIST] when the function is missing, and [constant ERR_INVALID_PARAMETER] when [param conflict] is not one of the three values or the payload has a [code]return[/code] step and the function has no [code]entry[/code] step. The whole paste is one change. It either all happens or none of it does.
 			</description>
 		</method>
 		<method name="remove_frame">
@@ -239,7 +239,7 @@
 			<param index="3" name="value_text" type="String" />
 			<description>
 				Sets the parameter [param parameter] of step [param id] in [param function] to the value written in [param value_text]. A parameter is a value typed on the step, such as the name of a variable or the text to print. Wires that no longer fit the changed step are removed.
-			Returns [constant OK], [constant ERR_PARSE_ERROR] when [param value_text] cannot be read, [constant ERR_DOES_NOT_EXIST] when the step or function is missing, or [constant ERR_INVALID_PARAMETER] when [param parameter] is empty or is [code]"pins"[/code]. Use [method set_step_pins] to change the number of pins.
+				Returns [constant OK], [constant ERR_PARSE_ERROR] when [param value_text] cannot be read, [constant ERR_DOES_NOT_EXIST] when the step or function is missing, or [constant ERR_INVALID_PARAMETER] when [param parameter] is empty or is [code]"pins"[/code]. Use [method set_step_pins] to change the number of pins.
 			</description>
 		</method>
 		<method name="set_step_pins">

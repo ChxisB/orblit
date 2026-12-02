@@ -186,8 +186,6 @@
 			</description>
 		</method>
 	</methods>
-	<members>
-	</members>
 	<constants>
 		<constant name="TYPE_VERTEX" value="0" enum="Type">
 			A vertex shader, operating on vertices.

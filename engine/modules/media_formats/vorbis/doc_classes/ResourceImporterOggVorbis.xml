@@ -11,8 +11,6 @@
 	<tutorials>
 		<link title="Importing audio samples">$DOCS_URL/tutorials/assets_pipeline/importing_audio_samples.html</link>
 	</tutorials>
-	<methods>
-	</methods>
 	<members>
 		<member name="bar_beats" type="int" setter="" getter="" default="4">
 			The number of beats within a single bar in the audio track. This is only relevant for music that wishes to make use of interactive music functionality, not sound effects.

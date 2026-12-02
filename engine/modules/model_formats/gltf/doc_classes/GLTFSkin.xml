@@ -43,13 +43,13 @@
 		</method>
 	</methods>
 	<members>
-		<member name="orblit_skin" type="Skin" setter="set_orblit_skin" getter="get_orblit_skin">
-		</member>
 		<member name="joints" type="PackedInt32Array" setter="set_joints" getter="get_joints" default="PackedInt32Array()">
 		</member>
 		<member name="joints_original" type="PackedInt32Array" setter="set_joints_original" getter="get_joints_original" default="PackedInt32Array()">
 		</member>
 		<member name="non_joints" type="PackedInt32Array" setter="set_non_joints" getter="get_non_joints" default="PackedInt32Array()">
+		</member>
+		<member name="orblit_skin" type="Skin" setter="set_orblit_skin" getter="get_orblit_skin">
 		</member>
 		<member name="roots" type="PackedInt32Array" setter="set_roots" getter="get_roots" default="PackedInt32Array()">
 		</member>

@@ -35,6 +35,20 @@
 				Corresponds to the [constant NOTIFICATION_EXIT_STAGE] notification in [method Object._notification] and signal [signal stage_exiting]. To get notified when the node has already left the active tree, connect to the [signal stage_exited].
 			</description>
 		</method>
+		<method name="_frame" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Called on each idle frame, prior to rendering, and after physics ticks have been processed. [param delta] is the time between frames in seconds.
+				It is only called if processing is enabled for this Entity, which is done automatically if this method is overridden, and can be toggled with [method set_frame_enabled].
+				Processing happens in order of [member run_priority], lower priority values are called first. Nodes with the same priority are processed in tree order, or top to bottom as seen in the editor (also known as pre-order traversal).
+				Corresponds to the [constant NOTIFICATION_FRAME] notification in [method Object._notification].
+				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not an orphan).
+				[b]Note:[/b] When the engine is struggling and the frame rate is lowered, [param delta] will increase. When [param delta] is increased, it's capped at a maximum of [member Engine.time_scale] * [member Engine.max_physics_steps_per_frame] / [member Engine.physics_ticks_per_second]. As a result, accumulated [param delta] may not represent real world time.
+				[b]Note:[/b] When [code]--fixed-fps[/code] is enabled or the engine is running in Movie Maker mode (see [MovieWriter]), process [param delta] will always be the same for every frame, regardless of how much time the frame took to render.
+				[b]Note:[/b] Frame delta may be post-processed by [member OS.delta_smoothing] if this is enabled for the project.
+			</description>
+		</method>
 		<method name="_get_accessibility_configuration_warnings" qualifiers="virtual const">
 			<return type="PackedStringArray" />
 			<description>
@@ -79,30 +93,15 @@
 				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not an orphan).
 			</description>
 		</method>
-		<method name="_step" qualifiers="virtual">
+		<method name="_shortcut_input" qualifiers="virtual">
 			<return type="void" />
-			<param index="0" name="delta" type="float" />
+			<param index="0" name="event" type="InputEvent" />
 			<description>
-				Called once on each physics tick, and allows Nodes to synchronize their logic with physics ticks. [param delta] is the logical time between physics ticks in seconds and is equal to [member Engine.time_scale] / [member Engine.physics_ticks_per_second].
-				It is only called if physics processing is enabled for this Entity, which is done automatically if this method is overridden, and can be toggled with [method set_step_enabled].
-				Processing happens in order of [member run_physics_priority], lower priority values are called first. Nodes with the same priority are processed in tree order, or top to bottom as seen in the editor (also known as pre-order traversal).
-				Corresponds to the [constant NOTIFICATION_STEP] notification in [method Object._notification].
-				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not an orphan).
-				[b]Note:[/b] Accumulated [param delta] may diverge from real world seconds.
-			</description>
-		</method>
-		<method name="_frame" qualifiers="virtual">
-			<return type="void" />
-			<param index="0" name="delta" type="float" />
-			<description>
-				Called on each idle frame, prior to rendering, and after physics ticks have been processed. [param delta] is the time between frames in seconds.
-				It is only called if processing is enabled for this Entity, which is done automatically if this method is overridden, and can be toggled with [method set_frame_enabled].
-				Processing happens in order of [member run_priority], lower priority values are called first. Nodes with the same priority are processed in tree order, or top to bottom as seen in the editor (also known as pre-order traversal).
-				Corresponds to the [constant NOTIFICATION_FRAME] notification in [method Object._notification].
-				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not an orphan).
-				[b]Note:[/b] When the engine is struggling and the frame rate is lowered, [param delta] will increase. When [param delta] is increased, it's capped at a maximum of [member Engine.time_scale] * [member Engine.max_physics_steps_per_frame] / [member Engine.physics_ticks_per_second]. As a result, accumulated [param delta] may not represent real world time.
-				[b]Note:[/b] When [code]--fixed-fps[/code] is enabled or the engine is running in Movie Maker mode (see [MovieWriter]), process [param delta] will always be the same for every frame, regardless of how much time the frame took to render.
-				[b]Note:[/b] Frame delta may be post-processed by [member OS.delta_smoothing] if this is enabled for the project.
+				Called when an [InputEventKey], [InputEventShortcut], or [InputEventJoypadButton] hasn't been consumed by [method _input] or any GUI [Control] item. It is called before [method _unhandled_key_input] and [method _unhandled_input]. The input event propagates up through the node tree until a node consumes it.
+				It is only called if shortcut processing is enabled, which is done automatically if this method is overridden, and can be toggled with [method set_shortcut_input_enabled].
+				To consume the input event and stop it propagating further to other nodes, [method Viewport.set_input_as_handled] can be called.
+				This method can be used to handle shortcuts. For generic GUI events, use [method _input] instead. Gameplay events should usually be handled with either [method _unhandled_input] or [method _unhandled_key_input].
+				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not orphan).
 			</description>
 		</method>
 		<method name="_start" qualifiers="virtual">
@@ -114,15 +113,16 @@
 				[b]Note:[/b] This method may be called only once for each node. After removing a node from the scene tree and adding it again, [method _start] will [b]not[/b] be called a second time. This can be bypassed by requesting another call with [method request_start], which may be called anywhere before adding the node again.
 			</description>
 		</method>
-		<method name="_shortcut_input" qualifiers="virtual">
+		<method name="_step" qualifiers="virtual">
 			<return type="void" />
-			<param index="0" name="event" type="InputEvent" />
+			<param index="0" name="delta" type="float" />
 			<description>
-				Called when an [InputEventKey], [InputEventShortcut], or [InputEventJoypadButton] hasn't been consumed by [method _input] or any GUI [Control] item. It is called before [method _unhandled_key_input] and [method _unhandled_input]. The input event propagates up through the node tree until a node consumes it.
-				It is only called if shortcut processing is enabled, which is done automatically if this method is overridden, and can be toggled with [method set_shortcut_input_enabled].
-				To consume the input event and stop it propagating further to other nodes, [method Viewport.set_input_as_handled] can be called.
-				This method can be used to handle shortcuts. For generic GUI events, use [method _input] instead. Gameplay events should usually be handled with either [method _unhandled_input] or [method _unhandled_key_input].
-				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not orphan).
+				Called once on each physics tick, and allows Nodes to synchronize their logic with physics ticks. [param delta] is the logical time between physics ticks in seconds and is equal to [member Engine.time_scale] / [member Engine.physics_ticks_per_second].
+				It is only called if physics processing is enabled for this Entity, which is done automatically if this method is overridden, and can be toggled with [method set_step_enabled].
+				Processing happens in order of [member run_physics_priority], lower priority values are called first. Nodes with the same priority are processed in tree order, or top to bottom as seen in the editor (also known as pre-order traversal).
+				Corresponds to the [constant NOTIFICATION_STEP] notification in [method Object._notification].
+				[b]Note:[/b] This method is only called if the node is present in the scene tree (i.e. if it's not an orphan).
+				[b]Note:[/b] Accumulated [param delta] may diverge from real world seconds.
 			</description>
 		</method>
 		<method name="_unhandled_input" qualifiers="virtual">
@@ -353,45 +353,6 @@
 				If [param include_internal] is [code]false[/code], excludes internal children from the returned array (see [method add_child]'s [code]internal[/code] parameter).
 			</description>
 		</method>
-		<method name="get_groups" qualifiers="const">
-			<return type="StringName[]" />
-			<description>
-				Returns an [Array] of group names that the node has been added to.
-				[b]Note:[/b] To improve performance, the order of group names is [i]not[/i] guaranteed and may vary between project runs. Therefore, do not rely on the group order.
-				[b]Note:[/b] This method may also return some group names starting with an underscore ([code]_[/code]). These are internally used by the engine. To avoid conflicts, do not use custom groups starting with underscores. To exclude internal groups, see the following code snippet:
-				[codeblocks]
-				[csharp]
-				// Stores the node's non-internal groups only (as a List of StringNames).
-				List&lt;string&gt; nonInternalGroups = new List&lt;string&gt;();
-				foreach (string group in GetGroups())
-				{
-					if (!group.BeginsWith("_"))
-						nonInternalGroups.Add(group);
-				}
-				[/csharp]
-				[/codeblocks]
-			</description>
-		</method>
-		<method name="get_index" qualifiers="const">
-			<return type="int" />
-			<param index="0" name="include_internal" type="bool" default="false" />
-			<description>
-				Returns this node's order among its siblings. The first node's index is [code]0[/code]. See also [method get_child].
-				If [param include_internal] is [code]false[/code], returns the index ignoring internal children. The first, non-internal child will have an index of [code]0[/code] (see [method add_child]'s [code]internal[/code] parameter).
-			</description>
-		</method>
-		<method name="get_last_exclusive_window" qualifiers="const">
-			<return type="Window" />
-			<description>
-				Returns the [Window] that contains this node, or the last exclusive child in a chain of windows starting with the one that contains this node.
-			</description>
-		</method>
-		<method name="get_multiplayer_authority" qualifiers="const">
-			<return type="int" />
-			<description>
-				Returns the peer ID of the multiplayer authority for this node. See [method set_multiplayer_authority].
-			</description>
-		</method>
 		<method name="get_entity" qualifiers="const">
 			<return type="Entity" />
 			<param index="0" name="path" type="EntityPath" />
@@ -465,6 +426,82 @@
 				[b]Note:[/b] This method only returns the RPC configuration assigned via [method rpc_config]. See [method Script.get_rpc_config] to retrieve the RPCs defined by the [Script].
 			</description>
 		</method>
+		<method name="get_entity_tree_string">
+			<return type="String" />
+			<description>
+				Returns the tree as a [String]. Used mainly for debugging purposes. This version displays the path relative to the current node, and is good for copy/pasting into the [method get_entity] function. It also can be used in game UI/UX.
+				May print, for example:
+				[codeblock lang=text]
+				TheGame
+				TheGame/Menu
+				TheGame/Menu/Label
+				TheGame/Menu/Camera2D
+				TheGame/SplashScreen
+				TheGame/SplashScreen/Camera2D
+				[/codeblock]
+			</description>
+		</method>
+		<method name="get_entity_tree_string_pretty">
+			<return type="String" />
+			<description>
+				Similar to [method get_entity_tree_string], this returns the tree as a [String]. This version displays a more graphical representation similar to what is displayed in the Scene Dock. It is useful for inspecting larger trees.
+				May print, for example:
+				[codeblock lang=text]
+				 ┖╴TheGame
+				    ┠╴Menu
+				    ┃  ┠╴Label
+				    ┃  ┖╴Camera2D
+				    ┖╴SplashScreen
+				       ┖╴Camera2D
+				[/codeblock]
+			</description>
+		</method>
+		<method name="get_frame_delta" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the time elapsed (in seconds) since the last process callback. This value is identical to [method _frame]'s [code]delta[/code] parameter, and may vary from frame to frame. See also [constant NOTIFICATION_FRAME].
+				[b]Note:[/b] The returned value will be larger than expected if running at a framerate lower than [member Engine.physics_ticks_per_second] / [member Engine.max_physics_steps_per_frame] FPS. This is done to avoid "spiral of death" scenarios where performance would plummet due to an ever-increasing number of physics steps per frame. This behavior affects both [method _frame] and [method _step]. As a result, avoid using [code]delta[/code] for time measurements in real-world seconds. Use the [Time] singleton's methods for this purpose instead, such as [method Time.get_ticks_usec].
+			</description>
+		</method>
+		<method name="get_groups" qualifiers="const">
+			<return type="StringName[]" />
+			<description>
+				Returns an [Array] of group names that the node has been added to.
+				[b]Note:[/b] To improve performance, the order of group names is [i]not[/i] guaranteed and may vary between project runs. Therefore, do not rely on the group order.
+				[b]Note:[/b] This method may also return some group names starting with an underscore ([code]_[/code]). These are internally used by the engine. To avoid conflicts, do not use custom groups starting with underscores. To exclude internal groups, see the following code snippet:
+				[codeblocks]
+				[csharp]
+				// Stores the node's non-internal groups only (as a List of StringNames).
+				List&lt;string&gt; nonInternalGroups = new List&lt;string&gt;();
+				foreach (string group in GetGroups())
+				{
+					if (!group.BeginsWith("_"))
+						nonInternalGroups.Add(group);
+				}
+				[/csharp]
+				[/codeblocks]
+			</description>
+		</method>
+		<method name="get_index" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="include_internal" type="bool" default="false" />
+			<description>
+				Returns this node's order among its siblings. The first node's index is [code]0[/code]. See also [method get_child].
+				If [param include_internal] is [code]false[/code], returns the index ignoring internal children. The first, non-internal child will have an index of [code]0[/code] (see [method add_child]'s [code]internal[/code] parameter).
+			</description>
+		</method>
+		<method name="get_last_exclusive_window" qualifiers="const">
+			<return type="Window" />
+			<description>
+				Returns the [Window] that contains this node, or the last exclusive child in a chain of windows starting with the one that contains this node.
+			</description>
+		</method>
+		<method name="get_multiplayer_authority" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the peer ID of the multiplayer authority for this node. See [method set_multiplayer_authority].
+			</description>
+		</method>
 		<method name="get_orphan_entity_ids" qualifiers="static">
 			<return type="int[]" />
 			<description>
@@ -494,20 +531,6 @@
 				[b]Note:[/b] If you get a relative path which starts from a unique node, the path may be longer than a normal relative path, due to the addition of the unique node's name.
 			</description>
 		</method>
-		<method name="get_step_delta" qualifiers="const">
-			<return type="float" />
-			<description>
-				Returns the time elapsed (in seconds) since the last physics callback. This value is identical to [method _step]'s [code]delta[/code] parameter, and is often consistent at run-time, unless [member Engine.physics_ticks_per_second] is changed. See also [constant NOTIFICATION_STEP].
-				[b]Note:[/b] The returned value will be larger than expected if running at a framerate lower than [member Engine.physics_ticks_per_second] / [member Engine.max_physics_steps_per_frame] FPS. This is done to avoid "spiral of death" scenarios where performance would plummet due to an ever-increasing number of physics steps per frame. This behavior affects both [method _frame] and [method _step]. As a result, avoid using [code]delta[/code] for time measurements in real-world seconds. Use the [Time] singleton's methods for this purpose instead, such as [method Time.get_ticks_usec].
-			</description>
-		</method>
-		<method name="get_frame_delta" qualifiers="const">
-			<return type="float" />
-			<description>
-				Returns the time elapsed (in seconds) since the last process callback. This value is identical to [method _frame]'s [code]delta[/code] parameter, and may vary from frame to frame. See also [constant NOTIFICATION_FRAME].
-				[b]Note:[/b] The returned value will be larger than expected if running at a framerate lower than [member Engine.physics_ticks_per_second] / [member Engine.max_physics_steps_per_frame] FPS. This is done to avoid "spiral of death" scenarios where performance would plummet due to an ever-increasing number of physics steps per frame. This behavior affects both [method _frame] and [method _step]. As a result, avoid using [code]delta[/code] for time measurements in real-world seconds. Use the [Time] singleton's methods for this purpose instead, such as [method Time.get_ticks_usec].
-			</description>
-		</method>
 		<method name="get_scene_instance_load_placeholder" qualifiers="const">
 			<return type="bool" />
 			<description>
@@ -520,34 +543,11 @@
 				Returns the [Stage] that contains this node. If this node is not inside the tree, generates an error and returns [code]null[/code]. See also [method is_inside_stage].
 			</description>
 		</method>
-		<method name="get_entity_tree_string">
-			<return type="String" />
+		<method name="get_step_delta" qualifiers="const">
+			<return type="float" />
 			<description>
-				Returns the tree as a [String]. Used mainly for debugging purposes. This version displays the path relative to the current node, and is good for copy/pasting into the [method get_entity] function. It also can be used in game UI/UX.
-				May print, for example:
-				[codeblock lang=text]
-				TheGame
-				TheGame/Menu
-				TheGame/Menu/Label
-				TheGame/Menu/Camera2D
-				TheGame/SplashScreen
-				TheGame/SplashScreen/Camera2D
-				[/codeblock]
-			</description>
-		</method>
-		<method name="get_entity_tree_string_pretty">
-			<return type="String" />
-			<description>
-				Similar to [method get_entity_tree_string], this returns the tree as a [String]. This version displays a more graphical representation similar to what is displayed in the Scene Dock. It is useful for inspecting larger trees.
-				May print, for example:
-				[codeblock lang=text]
-				 ┖╴TheGame
-				    ┠╴Menu
-				    ┃  ┠╴Label
-				    ┃  ┖╴Camera2D
-				    ┖╴SplashScreen
-				       ┖╴Camera2D
-				[/codeblock]
+				Returns the time elapsed (in seconds) since the last physics callback. This value is identical to [method _step]'s [code]delta[/code] parameter, and is often consistent at run-time, unless [member Engine.physics_ticks_per_second] is changed. See also [constant NOTIFICATION_STEP].
+				[b]Note:[/b] The returned value will be larger than expected if running at a framerate lower than [member Engine.physics_ticks_per_second] / [member Engine.max_physics_steps_per_frame] FPS. This is done to avoid "spiral of death" scenarios where performance would plummet due to an ever-increasing number of physics steps per frame. This behavior affects both [method _frame] and [method _step]. As a result, avoid using [code]delta[/code] for time measurements in real-world seconds. Use the [Time] singleton's methods for this purpose instead, such as [method Time.get_ticks_usec].
 			</description>
 		</method>
 		<method name="get_viewport" qualifiers="const">
@@ -596,6 +596,19 @@
 				Returns [code]true[/code] if [param node] has editable children enabled relative to this node. This method is intended to be used in editor plugins and tools. See also [method set_editable_instance].
 			</description>
 		</method>
+		<method name="is_entity_started" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the node is ready, i.e. it's inside scene tree and all its children are initialized.
+				[method request_start] resets it back to [code]false[/code].
+			</description>
+		</method>
+		<method name="is_frame_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if processing is enabled (see [method set_frame_enabled]).
+			</description>
+		</method>
 		<method name="is_greater_than" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="node" type="Entity" />
@@ -610,23 +623,34 @@
 				Returns [code]true[/code] if this node has been added to the given [param group]. See [method add_to_group] and [method remove_from_group]. See also notes in the description, and the [Stage]'s group methods.
 			</description>
 		</method>
+		<method name="is_input_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the node is processing input (see [method set_input_enabled]).
+			</description>
+		</method>
 		<method name="is_inside_stage" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] if this node is currently inside a [Stage]. See also [method get_stage].
 			</description>
 		</method>
+		<method name="is_internal_frame_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if internal processing is enabled (see [method set_internal_frame_enabled]).
+			</description>
+		</method>
+		<method name="is_internal_step_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if internal physics processing is enabled (see [method set_internal_step_enabled]).
+			</description>
+		</method>
 		<method name="is_multiplayer_authority" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] if the local system is the multiplayer authority of this node.
-			</description>
-		</method>
-		<method name="is_entity_started" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if the node is ready, i.e. it's inside scene tree and all its children are initialized.
-				[method request_start] resets it back to [code]false[/code].
 			</description>
 		</method>
 		<method name="is_part_of_edited_scene" qualifiers="const">
@@ -650,40 +674,16 @@
 				See [member Stage.physics_interpolation] and [member ProjectSettings.physics/common/physics_interpolation].
 			</description>
 		</method>
-		<method name="is_step_enabled" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if physics processing is enabled (see [method set_step_enabled]).
-			</description>
-		</method>
-		<method name="is_internal_step_enabled" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if internal physics processing is enabled (see [method set_internal_step_enabled]).
-			</description>
-		</method>
-		<method name="is_frame_enabled" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if processing is enabled (see [method set_frame_enabled]).
-			</description>
-		</method>
-		<method name="is_input_enabled" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if the node is processing input (see [method set_input_enabled]).
-			</description>
-		</method>
-		<method name="is_internal_frame_enabled" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if internal processing is enabled (see [method set_internal_frame_enabled]).
-			</description>
-		</method>
 		<method name="is_shortcut_input_enabled" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] if the node is processing shortcuts (see [method set_shortcut_input_enabled]).
+			</description>
+		</method>
+		<method name="is_step_enabled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if physics processing is enabled (see [method set_step_enabled]).
 			</description>
 		</method>
 		<method name="is_unhandled_input_enabled" qualifiers="const">
@@ -721,13 +721,6 @@
 				Similar to [method call_thread_safe], but for notifications.
 			</description>
 		</method>
-		<method name="print_orphan_entities" qualifiers="static">
-			<return type="void" />
-			<description>
-				Prints all orphan nodes (nodes outside the [Stage]). Useful for debugging.
-				[b]Note:[/b] This method only works in debug builds. It does nothing in a project exported in release mode.
-			</description>
-		</method>
 		<method name="print_entity_tree">
 			<return type="void" />
 			<description>
@@ -756,6 +749,13 @@
 				    ┖╴SplashScreen
 				       ┖╴Camera2D
 				[/codeblock]
+			</description>
+		</method>
+		<method name="print_orphan_entities" qualifiers="static">
+			<return type="void" />
+			<description>
+				Prints all orphan nodes (nodes outside the [Stage]). Useful for debugging.
+				[b]Note:[/b] This method only works in debug builds. It does nothing in a project exported in release mode.
 			</description>
 		</method>
 		<method name="propagate_call">
@@ -894,32 +894,6 @@
 				Set to [code]true[/code] to allow all nodes owned by [param node] to be available, and editable, in the Scene dock, even if their [member owner] is not the scene root. This method is intended to be used in editor plugins and tools, but it also works in release builds. See also [method is_editable_instance].
 			</description>
 		</method>
-		<method name="set_multiplayer_authority">
-			<return type="void" />
-			<param index="0" name="id" type="int" />
-			<param index="1" name="recursive" type="bool" default="true" />
-			<description>
-				Sets the node's multiplayer authority to the peer with the given peer [param id]. The multiplayer authority is the peer that has authority over the node on the network. Defaults to peer ID 1 (the server). Useful in conjunction with [method rpc_config] and the [MultiplayerAPI].
-				If [param recursive] is [code]true[/code], the given peer is recursively set as the authority for all children of this node.
-				[b]Warning:[/b] This does [b]not[/b] automatically replicate the new authority to other peers. It is the developer's responsibility to do so. You may replicate the new authority's information using [member MultiplayerSpawner.spawn_function], an RPC, or a [MultiplayerSynchronizer]. Furthermore, the parent's authority does [b]not[/b] propagate to newly added children.
-			</description>
-		</method>
-		<method name="set_step_enabled">
-			<return type="void" />
-			<param index="0" name="enable" type="bool" />
-			<description>
-				If set to [code]true[/code], enables physics (fixed framerate) processing. When a node is being processed, it will receive a [constant NOTIFICATION_STEP] at a fixed (usually 60 FPS, see [member Engine.physics_ticks_per_second] to change) interval (and the [method _step] callback will be called if it exists).
-				[b]Note:[/b] If [method _step] is overridden, this will be automatically enabled before [method _start] is called.
-			</description>
-		</method>
-		<method name="set_internal_step_enabled">
-			<return type="void" />
-			<param index="0" name="enable" type="bool" />
-			<description>
-				If set to [code]true[/code], enables internal physics for this node. Internal physics processing happens in isolation from the normal [method _step] calls and is used by some nodes internally to guarantee proper functioning even if the node is paused or physics processing is disabled for scripting ([method set_step_enabled]).
-				[b]Warning:[/b] Built-in nodes rely on internal processing for their internal logic. Disabling it is unsafe and may lead to unexpected behavior. Use this method if you know what you are doing.
-			</description>
-		</method>
 		<method name="set_frame_enabled">
 			<return type="void" />
 			<param index="0" name="enable" type="bool" />
@@ -945,12 +919,60 @@
 				[b]Warning:[/b] Built-in nodes rely on internal processing for their internal logic. Disabling it is unsafe and may lead to unexpected behavior. Use this method if you know what you are doing.
 			</description>
 		</method>
+		<method name="set_internal_step_enabled">
+			<return type="void" />
+			<param index="0" name="enable" type="bool" />
+			<description>
+				If set to [code]true[/code], enables internal physics for this node. Internal physics processing happens in isolation from the normal [method _step] calls and is used by some nodes internally to guarantee proper functioning even if the node is paused or physics processing is disabled for scripting ([method set_step_enabled]).
+				[b]Warning:[/b] Built-in nodes rely on internal processing for their internal logic. Disabling it is unsafe and may lead to unexpected behavior. Use this method if you know what you are doing.
+			</description>
+		</method>
+		<method name="set_multiplayer_authority">
+			<return type="void" />
+			<param index="0" name="id" type="int" />
+			<param index="1" name="recursive" type="bool" default="true" />
+			<description>
+				Sets the node's multiplayer authority to the peer with the given peer [param id]. The multiplayer authority is the peer that has authority over the node on the network. Defaults to peer ID 1 (the server). Useful in conjunction with [method rpc_config] and the [MultiplayerAPI].
+				If [param recursive] is [code]true[/code], the given peer is recursively set as the authority for all children of this node.
+				[b]Warning:[/b] This does [b]not[/b] automatically replicate the new authority to other peers. It is the developer's responsibility to do so. You may replicate the new authority's information using [member MultiplayerSpawner.spawn_function], an RPC, or a [MultiplayerSynchronizer]. Furthermore, the parent's authority does [b]not[/b] propagate to newly added children.
+			</description>
+		</method>
+		<method name="set_scene_instance_load_placeholder">
+			<return type="void" />
+			<param index="0" name="load_placeholder" type="bool" />
+			<description>
+				If set to [code]true[/code], the node becomes an [InstancePlaceholder] when packed and instantiated from a [Prefab]. See also [method get_scene_instance_load_placeholder].
+			</description>
+		</method>
 		<method name="set_shortcut_input_enabled">
 			<return type="void" />
 			<param index="0" name="enable" type="bool" />
 			<description>
 				If set to [code]true[/code], enables shortcut processing for this node.
 				[b]Note:[/b] If [method _shortcut_input] is overridden, this will be automatically enabled before [method _start] is called.
+			</description>
+		</method>
+		<method name="set_step_enabled">
+			<return type="void" />
+			<param index="0" name="enable" type="bool" />
+			<description>
+				If set to [code]true[/code], enables physics (fixed framerate) processing. When a node is being processed, it will receive a [constant NOTIFICATION_STEP] at a fixed (usually 60 FPS, see [member Engine.physics_ticks_per_second] to change) interval (and the [method _step] callback will be called if it exists).
+				[b]Note:[/b] If [method _step] is overridden, this will be automatically enabled before [method _start] is called.
+			</description>
+		</method>
+		<method name="set_thread_safe">
+			<return type="void" />
+			<param index="0" name="property" type="StringName" />
+			<param index="1" name="value" type="Variant" />
+			<description>
+				Similar to [method call_thread_safe], but for setting properties.
+			</description>
+		</method>
+		<method name="set_translation_domain_inherited">
+			<return type="void" />
+			<description>
+				Makes this node inherit the translation domain from its parent node. If this node has no parent, the main translation domain will be used.
+				This is the default behavior for all nodes. Calling [method Object.set_translation_domain] disables this behavior.
 			</description>
 		</method>
 		<method name="set_unhandled_input_enabled">
@@ -967,28 +989,6 @@
 			<description>
 				If set to [code]true[/code], enables unhandled key input processing.
 				[b]Note:[/b] If [method _unhandled_key_input] is overridden, this will be automatically enabled before [method _start] is called.
-			</description>
-		</method>
-		<method name="set_scene_instance_load_placeholder">
-			<return type="void" />
-			<param index="0" name="load_placeholder" type="bool" />
-			<description>
-				If set to [code]true[/code], the node becomes an [InstancePlaceholder] when packed and instantiated from a [Prefab]. See also [method get_scene_instance_load_placeholder].
-			</description>
-		</method>
-		<method name="set_thread_safe">
-			<return type="void" />
-			<param index="0" name="property" type="StringName" />
-			<param index="1" name="value" type="Variant" />
-			<description>
-				Similar to [method call_thread_safe], but for setting properties.
-			</description>
-		</method>
-		<method name="set_translation_domain_inherited">
-			<return type="void" />
-			<description>
-				Makes this node inherit the translation domain from its parent node. If this node has no parent, the main translation domain will be used.
-				This is the default behavior for all nodes. Calling [method Object.set_translation_domain] disables this behavior.
 			</description>
 		</method>
 		<method name="update_configuration_warnings">
@@ -1085,11 +1085,6 @@
 				Emitted when an attribute of the node that is relevant to the editor is changed. Only emitted in the editor.
 			</description>
 		</signal>
-		<signal name="started">
-			<description>
-				Emitted when the node is considered ready, after [method _start] is called.
-			</description>
-		</signal>
 		<signal name="renamed">
 			<description>
 				Emitted when the node's [member name] is changed, if the node is inside the tree.
@@ -1118,6 +1113,11 @@
 			<description>
 				Emitted when the node is just about to exit the tree. The node is still valid. As such, this is the right place for de-initialization (or a "destructor", if you will).
 				This signal is emitted [i]after[/i] the node's [method _exit_stage], and [i]before[/i] the related [constant NOTIFICATION_EXIT_STAGE].
+			</description>
+		</signal>
+		<signal name="started">
+			<description>
+				Emitted when the node is considered ready, after [method _start] is called.
 			</description>
 		</signal>
 	</signals>

@@ -893,11 +893,5 @@
 		<constant name="COMPRESS_PROFILE_MAX" value="4" enum="CompressProfile">
 			Represents the size of the [enum CompressProfile] enum.
 		</constant>
-		<constant name="ASTC_FORMAT_4x4" value="0" enum="ASTCFormat">
-			Hint to indicate that the high quality 4×4 ASTC compression format should be used.
-		</constant>
-		<constant name="ASTC_FORMAT_8x8" value="1" enum="ASTCFormat">
-			Hint to indicate that the low quality 8×8 ASTC compression format should be used.
-		</constant>
 	</constants>
 </class>

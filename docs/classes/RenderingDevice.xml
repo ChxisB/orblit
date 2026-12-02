@@ -2029,27 +2029,6 @@
 		<constant name="DATA_FORMAT_MAX" value="232" enum="DataFormat">
 			Represents the size of the [enum DataFormat] enum.
 		</constant>
-		<constant name="BARRIER_MASK_VERTEX" value="1" enum="BarrierMask" is_bitfield="true">
-			Vertex shader barrier mask.
-		</constant>
-		<constant name="BARRIER_MASK_FRAGMENT" value="8" enum="BarrierMask" is_bitfield="true">
-			Fragment shader barrier mask.
-		</constant>
-		<constant name="BARRIER_MASK_COMPUTE" value="2" enum="BarrierMask" is_bitfield="true">
-			Compute barrier mask.
-		</constant>
-		<constant name="BARRIER_MASK_TRANSFER" value="4" enum="BarrierMask" is_bitfield="true">
-			Transfer barrier mask.
-		</constant>
-		<constant name="BARRIER_MASK_RASTER" value="9" enum="BarrierMask" is_bitfield="true">
-			Raster barrier mask (vertex and fragment). Equivalent to [code]BARRIER_MASK_VERTEX | BARRIER_MASK_FRAGMENT[/code].
-		</constant>
-		<constant name="BARRIER_MASK_ALL_BARRIERS" value="32767" enum="BarrierMask" is_bitfield="true">
-			Barrier mask for all types (vertex, fragment, compute, transfer).
-		</constant>
-		<constant name="BARRIER_MASK_NO_BARRIER" value="32768" enum="BarrierMask" is_bitfield="true">
-			No barrier for any type.
-		</constant>
 		<constant name="TEXTURE_TYPE_1D" value="0" enum="TextureType">
 			1-dimensional texture.
 		</constant>
