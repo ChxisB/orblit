@@ -1,6 +1,7 @@
 using System.ComponentModel;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
@@ -17,6 +18,9 @@ internal interface IExportGame
 
     /// <summary>Adds a preset for a platform named in <see cref="ExportPlatform.All"/>.</summary>
     void AddPreset(string platform);
+
+    /// <summary>Adds a preset with the options of another under a new name. Throws <see cref="InvalidOperationException"/> with the reason when the name is no good.</summary>
+    void CopyPreset(string source, string name);
 
     /// <summary>Unpacks a .tpz of export templates where the engine looks for them.</summary>
     void InstallTemplates(string tpz);
@@ -69,6 +73,7 @@ internal sealed class ExportTool : IShipHost
         new HoverCard("Export", "Builds the app for the platform you picked.").On(Dialog.MainButton);
         WatchBoxes();
         WireButtons();
+        WireNewSetup();
         Refresh();
     }
 
@@ -175,6 +180,33 @@ internal sealed class ExportTool : IShipHost
         Dialog.MainButton.Click += async (_, _) => await ExportAsync();
     }
 
+    // The name box says at once why a name will not do, and Enter in it makes the setup and never starts an export.
+    void WireNewSetup()
+    {
+        Platform.NewButton.Click += (_, _) => CheckName();
+        Platform.CreateButton.Click += (_, _) => CreateSetup();
+        Platform.NameBox.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+            {
+                CheckName();
+            }
+        };
+        Platform.NameBox.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Enter)
+            {
+                e.Handled = true;
+                if (Platform.CreateButton.IsEnabled)
+                {
+                    CreateSetup();
+                }
+            }
+        };
+    }
+
+    void CheckName() => Platform.NameProblem = ExportPresets.Problem(_list.Select(preset => preset.Name), Platform.NameBox.Text?.Trim() ?? "") ?? "";
+
     // Draws the rows for the project's presets and lights one, by name or else the first platform that is set up.
     void ShowRows(string? lit)
     {
@@ -234,15 +266,28 @@ internal sealed class ExportTool : IShipHost
     void SetUp()
     {
         var platform = _platform!.Name; // the button shows only on a platform's pane
+        Make(platform, platform, () => _project!.AddPreset(platform), $"Set up {platform}. It keeps its own settings.");
+    }
+
+    void CreateSetup()
+    {
+        var (source, name) = (Platform.Picked!.Name, Platform.NameBox.Text!.Trim()); // the button is on only with a setup and a good name
+        Make(_platform!.Name, name, () => _project!.CopyPreset(source, name), $"Made {name} from {source}. It starts with the same options.");
+    }
+
+    // Runs the change, draws the rows again and shows the setup it made. A fault is said on the status line.
+    void Make(string platform, string name, Action change, string done)
+    {
         try
         {
-            _project!.AddPreset(platform);
+            change();
             ShowRows(platform);
-            Status.Text = $"Set up {platform}. It keeps its own settings.";
+            Platform.PresetBox.SelectedItem = name;
+            Status.Text = done;
         }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
-            Status.Text = $"{platform} was not set up. {error.Message}";
+            Status.Text = $"{name} was not set up. {error.Message}";
         }
     }
 

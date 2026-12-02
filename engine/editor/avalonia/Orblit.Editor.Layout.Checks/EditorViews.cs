@@ -1,5 +1,6 @@
 using System.Numerics;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Orblit.Editor.App;
 using Orblit.Editor.App.Shell;
@@ -57,6 +58,7 @@ internal static class EditorViews
         ("Search", (window, _) => Menu(window, "Search")),
         ("Export, not set up", (window, _) => Menu(window, "Export game…")),
         ("Export, set up", (window, scene) => ExportOn(window, scene, "macOS")),
+        ("Export, new setup", (window, scene) => NewSetupOn(window, scene)),
         ("Export, all builds", (window, scene) => ExportOn(window, scene, ExportRows.AllBuilds)),
         ("Export, Steam", (window, scene) => ExportOn(window, scene, ShipPanel.Steam)),
         ("Export, Switch", (window, scene) => ExportOn(window, scene, "Switch")),
@@ -314,6 +316,16 @@ internal static class EditorViews
         scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "build/Game.app"), new ExportPreset("Web", "Web", "build/web/index.html")]);
         Menu(window, "Export game…");
         window.Export.Rows.Pick(row);
+    }
+
+    // The Export window on a platform with two setups, with the name box open and a name typed for a third.
+    static void NewSetupOn(EditorWindow window, FakeScene scene)
+    {
+        scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "build/Game.app"), new ExportPreset("macOS test", "macOS", "build/macOS test/Game.app")]);
+        Menu(window, "Export game…");
+        window.Export.Rows.Pick("macOS");
+        window.Export.Platform.NewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        window.Export.Platform.NameBox.Text = "macOS test";
     }
 
     static void Menu(EditorWindow window, string header)

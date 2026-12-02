@@ -135,6 +135,82 @@ public sealed class ExportPresetsTests : IDisposable
         Assert.Contains($"[preset.0.options]\n\n{option}\n", Read("export_presets.cfg"));
     }
 
+    const string TwoPresets = "[preset.0]\n\nname=\"Mac\"\nplatform=\"macOS\"\nrunnable=true\nexport_filter=\"scenes\"\ninclude_filter=\"*.txt\"\nexclude_filter=\"\"\nexport_path=\"build/Game.app\"\n\n[preset.0.options]\n\nbinary_format/architecture=\"universal\"\nname=\"kept\"\n\n[preset.1]\n\nname=\"Web\"\nplatform=\"Web\"\nexport_path=\"\"\n";
+
+    [Fact]
+    public void A_copy_keeps_the_platform_the_filters_and_the_options_and_takes_its_own_number_name_and_folder()
+    {
+        Write("export_presets.cfg", TwoPresets);
+
+        ExportPresets.Copy(_project, "Mac", "Mac test");
+
+        Assert.Equal(new ExportPreset("Mac test", "macOS", Path.Combine(_project, "build", "Mac test", "Game.app")), ExportPresets.Read(_project)[2]);
+        var copy = Read("export_presets.cfg").Split("[preset.2]")[1];
+        Assert.Contains("export_filter=\"scenes\"\ninclude_filter=\"*.txt\"", copy);
+        Assert.Contains("[preset.2.options]\n\nbinary_format/architecture=\"universal\"\nname=\"kept\"\n", copy);
+        Assert.StartsWith(TwoPresets, Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void A_copy_of_a_preset_with_no_path_has_none_and_a_copy_can_be_copied()
+    {
+        Write("export_presets.cfg", TwoPresets);
+
+        ExportPresets.Copy(_project, "Web", "Web test");
+        ExportPresets.Copy(_project, "Web test", "Web again");
+
+        Assert.Equal(["Mac", "Web", "Web test", "Web again"], ExportPresets.Read(_project).Select(preset => preset.Name));
+        Assert.All(ExportPresets.Read(_project).Skip(1), preset => Assert.Equal("Web", preset.Platform));
+        Assert.Equal("", ExportPresets.Read(_project)[3].Path);
+    }
+
+    [Theory]
+    [InlineData("Mac", "A setup called Mac already exists.")]
+    [InlineData("mac", "A setup called Mac already exists.")]
+    [InlineData("  ", "Name the setup.")]
+    [InlineData("a\"b", "A name cannot hold a quote, a backslash or a line break.")]
+    [InlineData("a\\b", "A name cannot hold a quote, a backslash or a line break.")]
+    [InlineData("a\nb", "A name cannot hold a quote, a backslash or a line break.")]
+    public void A_name_that_is_taken_or_cannot_be_written_is_refused_and_the_file_is_left_alone(string name, string reason)
+    {
+        Write("export_presets.cfg", TwoPresets);
+
+        Assert.Equal(reason, ExportPresets.Problem(["Mac", "Web"], name));
+        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => ExportPresets.Copy(_project, "Mac", name)).Message);
+        Assert.Equal(TwoPresets, Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void Two_names_that_make_one_folder_in_Export_all_count_as_taken()
+    {
+        Assert.Equal("A setup called a_b already exists.", ExportPresets.Problem(["a_b"], "a/b"));
+    }
+
+    [Fact]
+    public void A_free_name_has_no_problem()
+    {
+        Assert.Null(ExportPresets.Problem(["Mac"], "Mac test"));
+    }
+
+    [Fact]
+    public void A_copy_of_a_setup_that_is_not_there_fails_and_adds_nothing()
+    {
+        Write("export_presets.cfg", TwoPresets);
+
+        Assert.Equal("There is no setup called Linux.", Assert.Throws<InvalidOperationException>(() => ExportPresets.Copy(_project, "Linux", "Linux test")).Message);
+        Assert.Equal(TwoPresets, Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void A_platform_cannot_be_set_up_when_another_setup_already_has_its_name()
+    {
+        Write("project.orblit", "config_version=5\n");
+        Write("export_presets.cfg", "[preset.0]\n\nname=\"Linux\"\nplatform=\"Web\"\nexport_path=\"\"\n");
+
+        Assert.Equal("A setup called Linux already exists.", Assert.Throws<InvalidOperationException>(() => ExportPresets.Add(_project, "Linux")).Message);
+        Assert.Single(ExportPresets.Read(_project));
+    }
+
     [Fact]
     public void The_mobile_platforms_turn_on_their_textures_once_between_them()
     {

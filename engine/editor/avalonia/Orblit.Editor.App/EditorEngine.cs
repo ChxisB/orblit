@@ -457,6 +457,8 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public void AddPreset(string platform) => ExportPresets.Add(_project, platform);
 
+    public void CopyPreset(string source, string name) => ExportPresets.Copy(_project, source, name);
+
     public SteamSetup Steam() => SteamFile.Read(_project);
 
     public void SetSteam(SteamSetup setup) => SteamFile.Write(_project, setup);

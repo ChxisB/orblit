@@ -430,6 +430,22 @@ internal sealed class FakeScene : IEditorScene
         ExportList.Add(new ExportPreset(platform, platform, "/games/a/build/Game"));
     }
 
+    /// <summary>The copies made, as the preset copied and the new name.</summary>
+    public List<(string Source, string Name)> Copies { get; } = [];
+
+    public void CopyPreset(string source, string name)
+    {
+        var original = ExportList.Single(preset => preset.Name == source);
+        var problem = ExportPresets.Problem(ExportList.Select(preset => preset.Name), name);
+        if (problem is not null)
+        {
+            throw new InvalidOperationException(problem);
+        }
+
+        Copies.Add((source, name));
+        ExportList.Add(original with { Name = name, Path = $"/games/a/build/{name}/Game" });
+    }
+
     public SteamSetup SteamIds { get; set; } = new("", "", new Dictionary<string, string>());
 
     /// <summary>When set, writing the Steam ids fails with this.</summary>

@@ -78,7 +78,9 @@ has started it.
   Mobile platforms, then Steam and the consoles, then Build parts. Each
   platform shows its state under its name, either Not set up or the file it
   saves. Set up makes a preset for macOS, Windows Desktop, Linux, Web,
-  Android, iOS or visionOS. Export builds the platform you picked. All builds
+  Android, iOS or visionOS. New setup makes another setup for the platform
+  with the options of the one shown, under a name no other setup has. Its app
+  goes to a folder of its own. Export builds the setup you picked. All builds
   exports every preset into its own folder inside a folder you pick, carries
   on when one fails and lists each failure. Zip each build also packs every
   build that worked into a zip beside its folder. Build parts downloads the

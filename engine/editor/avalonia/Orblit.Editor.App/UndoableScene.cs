@@ -170,6 +170,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public void AddPreset(string platform) => scene.AddPreset(platform);
 
+    public void CopyPreset(string source, string name) => scene.CopyPreset(source, name);
+
     public SteamSetup Steam() => scene.Steam();
 
     public void SetSteam(SteamSetup setup) => scene.SetSteam(setup);

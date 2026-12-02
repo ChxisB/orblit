@@ -20,6 +20,14 @@ public sealed class ExportBatchTests
             jobs);
     }
 
+    [Fact]
+    public void Two_setups_of_one_platform_export_into_folders_of_their_own()
+    {
+        var jobs = ExportBatch.Plan([new ExportPreset("Mac", "macOS", "/a/build/Game.app"), new ExportPreset("Mac test", "macOS", "/a/build/Mac test/Game.app")], Out);
+
+        Assert.Equal([new ExportJob("Mac", Path.Combine(Out, "Mac", "Game.app")), new ExportJob("Mac test", Path.Combine(Out, "Mac test", "Game.app"))], jobs);
+    }
+
     [Theory]
     [InlineData("Win/Mac", "Win_Mac")]
     [InlineData("a\\b", "a_b")]

@@ -1,4 +1,5 @@
 using Avalonia.Controls;
+using Avalonia.Input;
 using Avalonia.Interactivity;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
@@ -159,7 +160,6 @@ public sealed class ExportToolTests : IDisposable
             var tool = Opened(scene);
 
             tool.Rows.Pick("Web");
-            Assert.True(tool.Platform.SetupPicker.IsVisible);
             Assert.Equal(["Web fast", "Web slow"], tool.Platform.PresetBox.Items.Cast<string>());
             Assert.Equal("/a/web/index.html", tool.Platform.PathBox.Text);
 
@@ -170,7 +170,95 @@ public sealed class ExportToolTests : IDisposable
             Assert.Equal([("Web slow", "/b/web/index.html")], scene.Exports);
 
             tool.Rows.Pick("Android");
-            Assert.False(tool.Platform.SetupPicker.IsVisible);
+            Assert.Equal(["Phone"], tool.Platform.PresetBox.Items.Cast<string>());
+        });
+    }
+
+    [Fact]
+    public void New_setup_asks_for_a_name_and_makes_a_copy_of_the_setup_shown_that_then_shows()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+            Assert.False(tool.Platform.NameRow.IsVisible);
+
+            Press(tool.Platform.NewButton);
+
+            Assert.True(tool.Platform.NameRow.IsVisible);
+            Assert.Equal("Name the setup.", tool.Platform.NameProblem);
+            Assert.False(tool.Platform.CreateButton.IsEnabled);
+
+            tool.Platform.NameBox.Text = "Test build";
+            Assert.Equal("", tool.Platform.NameProblem);
+            Assert.True(tool.Platform.CreateButton.IsEnabled);
+            Press(tool.Platform.CreateButton);
+
+            Assert.Equal([("Desktop", "Test build")], scene.Copies);
+            Assert.Equal(["Desktop", "Test build"], tool.Platform.PresetBox.Items.Cast<string>());
+            Assert.Equal("Test build", tool.Platform.Picked!.Name);
+            Assert.Equal("/games/a/build/Test build/Game", tool.Platform.PathBox.Text);
+            Assert.Equal("Made Test build from Desktop. It starts with the same options.", tool.Status.Text);
+            Assert.False(tool.Platform.NameRow.IsVisible);
+
+            Press(tool.Dialog.MainButton);
+            Assert.Equal([("Test build", "/games/a/build/Test build/Game")], scene.Exports);
+        });
+    }
+
+    [Fact]
+    public void A_name_another_setup_has_is_refused_with_the_reason_and_makes_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("Desktop", Here, "/games/a/build/Game"), new ExportPreset("Web", "Web", "/games/a/web/index.html")]);
+            var tool = Opened(scene);
+            Press(tool.Platform.NewButton);
+
+            tool.Platform.NameBox.Text = "web";
+
+            Assert.Equal("A setup called Web already exists.", tool.Platform.NameProblem);
+            Assert.False(tool.Platform.CreateButton.IsEnabled);
+            Assert.Empty(scene.Copies);
+        });
+    }
+
+    [Fact]
+    public void Enter_in_the_name_box_makes_the_setup_and_never_starts_an_export()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+            Press(tool.Platform.NewButton);
+            tool.Platform.NameBox.Text = "Test build";
+
+            tool.Platform.NameBox.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+
+            Assert.Equal([("Desktop", "Test build")], scene.Copies);
+            Assert.Empty(scene.Exports);
+        });
+    }
+
+    [Fact]
+    public void A_copy_that_fails_is_said_on_the_status_line_and_the_name_box_stays()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+            Press(tool.Platform.NewButton);
+            tool.Platform.NameBox.Text = "Test build";
+            scene.ExportList.Add(new ExportPreset("Test build", "Web", ""));
+
+            Press(tool.Platform.CreateButton);
+
+            Assert.Equal("Test build was not set up. A setup called Test build already exists.", tool.Status.Text);
+            Assert.Single(tool.Platform.PresetBox.Items.Cast<string>());
         });
     }
 
