@@ -446,6 +446,38 @@ internal sealed class FakeScene : IEditorScene
         ExportList.Add(original with { Name = name, Path = $"/games/a/build/{name}/Game" });
     }
 
+    /// <summary>The scene picks written, as the preset and the scenes, or null for every scene.</summary>
+    public List<(string Preset, IReadOnlyList<string>? Scenes)> SceneEdits { get; } = [];
+
+    /// <summary>The app ids written, as the preset and the id.</summary>
+    public List<(string Preset, string Id)> IdEdits { get; } = [];
+
+    /// <summary>When set, writing a scene pick or an app id fails with this.</summary>
+    public Exception? EditFault { get; set; }
+
+    public void SetScenes(string preset, IReadOnlyList<string>? scenes)
+    {
+        Edit(preset, found => found with { Scenes = scenes, CustomFilter = false });
+        SceneEdits.Add((preset, scenes));
+    }
+
+    public void SetAppId(string preset, string id)
+    {
+        Edit(preset, found => found with { AppId = id });
+        IdEdits.Add((preset, id));
+    }
+
+    void Edit(string preset, Func<ExportPreset, ExportPreset> change)
+    {
+        if (EditFault is not null)
+        {
+            throw EditFault;
+        }
+
+        var at = ExportList.FindIndex(found => found.Name == preset);
+        ExportList[at] = change(ExportList[at]);
+    }
+
     public SteamSetup SteamIds { get; set; } = new("", "", new Dictionary<string, string>());
 
     /// <summary>When set, writing the Steam ids fails with this.</summary>

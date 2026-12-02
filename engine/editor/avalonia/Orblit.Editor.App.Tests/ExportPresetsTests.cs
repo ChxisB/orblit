@@ -47,7 +47,7 @@ public sealed class ExportPresetsTests : IDisposable
             """);
 
         Assert.Equal(
-            [new ExportPreset("Desktop", "Linux", Path.Combine(_project, "build", "game.x86_64")), new ExportPreset("Mac", "macOS", Path.GetFullPath("/builds/Game.app"))],
+            [new ExportPreset("Desktop", "Linux", Path.Combine(_project, "build", "game.x86_64")), new ExportPreset("Mac", "macOS", Path.GetFullPath("/builds/Game.app")) { AppId = "com.example.game" }],
             ExportPresets.Read(_project));
     }
 
@@ -58,7 +58,7 @@ public sealed class ExportPresetsTests : IDisposable
 
         ExportPresets.Add(_project, "macOS");
 
-        Assert.Equal([new ExportPreset("macOS", "macOS", Path.Combine(_project, "build", "Cs Game.app"))], ExportPresets.Read(_project));
+        Assert.Equal([new ExportPreset("macOS", "macOS", Path.Combine(_project, "build", "Cs Game.app")) { AppId = "com.example.csgame" }], ExportPresets.Read(_project));
         Assert.Contains("[preset.0.options]\n\nbinary_format/architecture=\"universal\"\napplication/bundle_identifier=\"com.example.csgame\"\n", Read("export_presets.cfg"));
         Assert.EndsWith("\n[rendering]\n\ntextures/vram_compression/import_etc2_astc=true\n", Read("project.orblit"));
     }
@@ -131,7 +131,8 @@ public sealed class ExportPresetsTests : IDisposable
 
         ExportPresets.Add(_project, platform);
 
-        Assert.Equal([new ExportPreset(platform, platform, Path.GetFullPath(Path.Combine("build", file), _project))], ExportPresets.Read(_project));
+        var id = ExportPlatform.All.Single(each => each.Name == platform).IdKey is null ? "" : "com.example.game";
+        Assert.Equal([new ExportPreset(platform, platform, Path.GetFullPath(Path.Combine("build", file), _project)) { AppId = id }], ExportPresets.Read(_project));
         Assert.Contains($"[preset.0.options]\n\n{option}\n", Read("export_presets.cfg"));
     }
 
@@ -144,7 +145,9 @@ public sealed class ExportPresetsTests : IDisposable
 
         ExportPresets.Copy(_project, "Mac", "Mac test");
 
-        Assert.Equal(new ExportPreset("Mac test", "macOS", Path.Combine(_project, "build", "Mac test", "Game.app")), ExportPresets.Read(_project)[2]);
+        var made = ExportPresets.Read(_project)[2];
+        Assert.Equal(new ExportPreset("Mac test", "macOS", Path.Combine(_project, "build", "Mac test", "Game.app")), made with { Scenes = null });
+        Assert.Empty(made.Scenes!);
         var copy = Read("export_presets.cfg").Split("[preset.2]")[1];
         Assert.Contains("export_filter=\"scenes\"\ninclude_filter=\"*.txt\"", copy);
         Assert.Contains("[preset.2.options]\n\nbinary_format/architecture=\"universal\"\nname=\"kept\"\n", copy);
@@ -209,6 +212,169 @@ public sealed class ExportPresetsTests : IDisposable
 
         Assert.Equal("A setup called Linux already exists.", Assert.Throws<InvalidOperationException>(() => ExportPresets.Add(_project, "Linux")).Message);
         Assert.Single(ExportPresets.Read(_project));
+    }
+
+    const string Native = "[preset.0]\r\n\r\nname=\"Mac\"\r\nplatform=\"macOS\"\r\nexport_filter=\"all_resources\"\r\nexport_path=\"build/Game.app\"\r\n\r\n[preset.0.options]\r\n\r\nbinary_format/architecture=\"universal\"\r\napplication/bundle_identifier=\"com.example.game\"\r\n\r\n[preset.1]\r\n\r\nname=\"Linux\"\r\nplatform=\"Linux\"\r\nexport_filter=\"scenes\"\r\nexport_files=PackedStringArray(\"res://a.oscn\", \"res://levels/b.oscn\")\r\nexport_path=\"\"\r\n\r\n[preset.1.options]\r\n\r\nbinary_format/architecture=\"x86_64\"\r\n\r\n[other]\r\n\r\nkeep=1\r\n";
+
+    [Fact]
+    public void A_preset_reads_back_its_scenes_its_filter_and_the_id_its_platform_keeps()
+    {
+        Write("export_presets.cfg", Native);
+
+        var presets = ExportPresets.Read(_project);
+
+        Assert.Equal("com.example.game", presets[0].AppId);
+        Assert.Null(presets[0].Scenes);
+        Assert.Equal(["res://a.oscn", "res://levels/b.oscn"], presets[1].Scenes);
+        Assert.Equal("", presets[1].AppId);
+        Assert.All(presets, preset => Assert.False(preset.CustomFilter));
+    }
+
+    [Theory]
+    [InlineData("resources")]
+    [InlineData("exclude")]
+    [InlineData("customized")]
+    public void A_filter_the_window_does_not_edit_is_marked_and_gives_no_scenes(string filter)
+    {
+        Write("export_presets.cfg", $"[preset.0]\n\nname=\"Mac\"\nplatform=\"macOS\"\nexport_filter=\"{filter}\"\nexport_files=PackedStringArray(\"res://a.oscn\")\nexport_path=\"\"\n");
+
+        var preset = ExportPresets.Read(_project).Single();
+
+        Assert.True(preset.CustomFilter);
+        Assert.Null(preset.Scenes);
+    }
+
+    [Fact]
+    public void Setting_an_option_changes_that_one_line_and_keeps_every_other_line_and_the_line_endings()
+    {
+        Write("export_presets.cfg", Native);
+
+        ExportPresets.SetOption(_project, "Mac", "application/bundle_identifier", "com.me.mygame");
+
+        Assert.Equal(Native.Replace("com.example.game", "com.me.mygame"), Read("export_presets.cfg"));
+        Assert.Equal("com.me.mygame", ExportPresets.Read(_project)[0].AppId);
+    }
+
+    [Fact]
+    public void An_option_the_preset_lacks_is_added_to_its_own_options_after_the_last_key()
+    {
+        Write("export_presets.cfg", Native);
+
+        ExportPresets.SetOption(_project, "Linux", "application/short_version", "1.0");
+
+        Assert.Equal(Native.Replace("binary_format/architecture=\"x86_64\"\r\n", "binary_format/architecture=\"x86_64\"\r\napplication/short_version=\"1.0\"\r\n"), Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void A_key_of_another_preset_with_the_same_name_is_left_alone()
+    {
+        Write("export_presets.cfg", "[preset.0]\n\nname=\"A\"\nplatform=\"macOS\"\n\n[preset.0.options]\n\nk=\"a\"\n\n[preset.1]\n\nname=\"B\"\nplatform=\"macOS\"\n\n[preset.1.options]\n\nk=\"b\"\n");
+
+        ExportPresets.SetOption(_project, "B", "k", "new");
+
+        Assert.Equal("[preset.0]\n\nname=\"A\"\nplatform=\"macOS\"\n\n[preset.0.options]\n\nk=\"a\"\n\n[preset.1]\n\nname=\"B\"\nplatform=\"macOS\"\n\n[preset.1.options]\n\nk=\"new\"\n", Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void Picking_scenes_writes_the_scenes_filter_and_the_list_and_picking_all_writes_all_resources()
+    {
+        Write("export_presets.cfg", Native);
+
+        ExportPresets.SetScenes(_project, "Mac", ["res://a.oscn", "res://b.oscn"]);
+        Assert.Equal(["res://a.oscn", "res://b.oscn"], ExportPresets.Read(_project)[0].Scenes);
+        Assert.Contains("export_filter=\"scenes\"\r\nexport_path=\"build/Game.app\"", Read("export_presets.cfg").Replace("export_files=PackedStringArray(\"res://a.oscn\", \"res://b.oscn\")\r\n", ""));
+        Assert.Contains("export_files=PackedStringArray(\"res://a.oscn\", \"res://b.oscn\")\r\n", Read("export_presets.cfg"));
+
+        ExportPresets.SetScenes(_project, "Mac", null);
+        Assert.Null(ExportPresets.Read(_project)[0].Scenes);
+        Assert.Contains("export_filter=\"all_resources\"", Read("export_presets.cfg").Split("[preset.1]")[0]);
+        Assert.Equal(Native.Split("[preset.1]")[1], Read("export_presets.cfg").Split("[preset.1]")[1]);
+    }
+
+    [Fact]
+    public void An_edit_leaves_a_preset_the_native_tools_wrote_whole()
+    {
+        Write("export_presets.cfg", Native);
+
+        ExportPresets.SetScenes(_project, "Linux", ["res://a.oscn"]);
+        ExportPresets.SetScenes(_project, "Linux", ["res://a.oscn", "res://levels/b.oscn"]);
+
+        Assert.Equal(Native, Read("export_presets.cfg"));
+    }
+
+    [Theory]
+    [InlineData("Nope", "k", "v", "There is no setup called Nope.")]
+    [InlineData("Mac", "k", "a\"b", "A value cannot hold a quote, a backslash or a line break.")]
+    [InlineData("Mac", "k", "a\\b", "A value cannot hold a quote, a backslash or a line break.")]
+    public void An_edit_to_a_missing_setup_or_with_a_value_that_breaks_the_line_fails_and_changes_nothing(string preset, string key, string value, string reason)
+    {
+        Write("export_presets.cfg", Native);
+
+        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => ExportPresets.SetOption(_project, preset, key, value)).Message);
+        Assert.Equal(Native, Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void A_scene_path_that_breaks_the_line_is_refused()
+    {
+        Write("export_presets.cfg", Native);
+
+        Assert.Throws<InvalidOperationException>(() => ExportPresets.SetScenes(_project, "Mac", ["res://a\".oscn"]));
+        Assert.Equal(Native, Read("export_presets.cfg"));
+    }
+
+    [Fact]
+    public void A_preset_with_no_options_section_cannot_take_an_option()
+    {
+        Write("export_presets.cfg", "[preset.0]\n\nname=\"Mac\"\nplatform=\"macOS\"\n");
+
+        Assert.Equal("Mac has no options section.", Assert.Throws<InvalidOperationException>(() => ExportPresets.SetOption(_project, "Mac", "k", "v")).Message);
+    }
+
+    [Theory]
+    [InlineData("com.studio.game", null)]
+    [InlineData("com.my-studio.game_2", null)]
+    [InlineData("", "An app id is words joined by dots, such as com.studio.game.")]
+    [InlineData("game", "An app id is words joined by dots, such as com.studio.game.")]
+    [InlineData("com..game", "An app id is words joined by dots, such as com.studio.game.")]
+    [InlineData("com.studio game", "An app id is words joined by dots, such as com.studio.game.")]
+    [InlineData("com.\"game", "An app id is words joined by dots, such as com.studio.game.")]
+    public void An_app_id_is_words_joined_by_dots(string id, string? reason)
+    {
+        Assert.Equal(reason, ExportPresets.IdProblem(id));
+    }
+
+    [Fact]
+    public void An_app_id_goes_to_the_option_the_platform_keeps_it_in()
+    {
+        Write("export_presets.cfg", Native);
+
+        ExportPresets.SetAppId(_project, "Mac", "com.me.mygame");
+
+        Assert.Equal(Native.Replace("com.example.game", "com.me.mygame"), Read("export_presets.cfg"));
+    }
+
+    [Theory]
+    [InlineData("Nope", "com.me.game", "There is no setup called Nope.")]
+    [InlineData("Linux", "com.me.game", "Linux has no app id.")]
+    [InlineData("Mac", "nope", "An app id is words joined by dots, such as com.studio.game.")]
+    public void An_app_id_for_a_setup_that_cannot_take_it_fails_and_changes_nothing(string preset, string id, string reason)
+    {
+        Write("export_presets.cfg", Native);
+
+        Assert.Equal(reason, Assert.Throws<InvalidOperationException>(() => ExportPresets.SetAppId(_project, preset, id)).Message);
+        Assert.Equal(Native, Read("export_presets.cfg"));
+    }
+
+    [Theory]
+    [InlineData("macOS", "application/bundle_identifier")]
+    [InlineData("iOS", "application/bundle_identifier")]
+    [InlineData("visionOS", "application/bundle_identifier")]
+    [InlineData("Android", "package/unique_name")]
+    public void The_platforms_with_an_app_id_name_the_option_that_holds_it_and_the_others_have_none(string platform, string key)
+    {
+        Assert.Equal(key, ExportPlatform.All.Single(each => each.Name == platform).IdKey);
+        Assert.All(ExportPlatform.All.Where(each => each.IdKey is null), each => Assert.DoesNotContain("com.example", string.Concat(each.Options)));
     }
 
     [Fact]

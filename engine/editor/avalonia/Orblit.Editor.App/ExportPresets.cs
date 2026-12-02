@@ -5,12 +5,24 @@ using System.Text.RegularExpressions;
 namespace Orblit.Editor.App;
 
 /// <summary>A way to export the project, as a section of export_presets.cfg names it. The path is a full path, or empty.</summary>
-internal sealed record ExportPreset(string Name, string Platform, string Path);
+internal sealed record ExportPreset(string Name, string Platform, string Path)
+{
+    /// <summary>The res:// paths of the scenes it exports, or null when it exports every resource.</summary>
+    public IReadOnlyList<string>? Scenes { get; init; }
 
-/// <summary>Reads the project's export presets from export_presets.cfg, adds one for a platform and copies one under a new name.</summary>
+    /// <summary>The id its platform keeps, such as a bundle id, or an empty string.</summary>
+    public string AppId { get; init; } = "";
+
+    /// <summary>Whether it filters resources in a way the window does not edit, so the window leaves the filter as it is.</summary>
+    public bool CustomFilter { get; init; }
+}
+
+/// <summary>Reads the project's export presets from export_presets.cfg, adds one for a platform, copies one under a new name and edits one in place.</summary>
 internal static partial class ExportPresets
 {
     const string FileName = "export_presets.cfg";
+    const string AllResources = "all_resources";
+    const string ScenesOnly = "scenes";
 
     /// <summary>
     /// The presets in the order the file numbers them, or none when the file is missing.
@@ -24,19 +36,14 @@ internal static partial class ExportPresets
             return [];
         }
 
-        List<Dictionary<string, string>> sections = [];
+        List<(Dictionary<string, string> Keys, Dictionary<string, string> Options)> sections = [];
         Dictionary<string, string>? keys = null;
         foreach (var line in File.ReadLines(file))
         {
             var equals = line.IndexOf('=');
             if (line.StartsWith('['))
             {
-                // A preset's options sit in a section of their own, which this skips.
-                keys = PresetHeading().IsMatch(line) ? [] : null;
-                if (keys is not null)
-                {
-                    sections.Add(keys);
-                }
+                keys = Target(line, sections);
             }
             else if (keys is not null && equals > 0)
             {
@@ -44,7 +51,32 @@ internal static partial class ExportPresets
             }
         }
 
-        return [.. sections.Select(keys => new ExportPreset(keys.GetValueOrDefault("name", ""), keys.GetValueOrDefault("platform", ""), FullPath(keys.GetValueOrDefault("export_path", ""), project)))];
+        return [.. sections.Select(section => Preset(section.Keys, section.Options, project))];
+    }
+
+    // The keys a heading holds: a preset's own, or its options, or none for a section of anything else.
+    static Dictionary<string, string>? Target(string heading, List<(Dictionary<string, string> Keys, Dictionary<string, string> Options)> sections)
+    {
+        if (PresetHeading().IsMatch(heading))
+        {
+            sections.Add(([], []));
+            return sections[^1].Keys;
+        }
+
+        return OptionsHeading().IsMatch(heading) && sections.Count > 0 ? sections[^1].Options : null;
+    }
+
+    static ExportPreset Preset(Dictionary<string, string> keys, Dictionary<string, string> options, string project)
+    {
+        var platform = keys.GetValueOrDefault("platform", "");
+        var filter = keys.GetValueOrDefault("export_filter", AllResources);
+        var idKey = ExportPlatform.All.FirstOrDefault(each => each.Name == platform)?.IdKey;
+        return new ExportPreset(keys.GetValueOrDefault("name", ""), platform, FullPath(keys.GetValueOrDefault("export_path", ""), project))
+        {
+            AppId = idKey is null ? "" : options.GetValueOrDefault(idKey, ""),
+            CustomFilter = filter is not (AllResources or ScenesOnly),
+            Scenes = filter == ScenesOnly ? [.. QuotedText().Matches(keys.GetValueOrDefault("export_files", "")).Select(each => each.Groups[1].Value)] : null,
+        };
     }
 
     // The engine reads a relative export path from the project's folder.
@@ -62,7 +94,7 @@ internal static partial class ExportPresets
             return "Name the setup.";
         }
 
-        if (name.Any(c => c is '"' or '\\' || char.IsControl(c)))
+        if (Breaks(name))
         {
             return "A name cannot hold a quote, a backslash or a line break.";
         }
@@ -126,6 +158,66 @@ internal static partial class ExportPresets
         File.AppendAllText(file, "\n" + string.Join('\n', lines).TrimEnd() + "\n");
     }
 
+    /// <summary>
+    /// Sets a text option of a preset, such as an app id, and leaves every other line of the file as it was.
+    /// Throws <see cref="InvalidOperationException"/> with the reason when there is no such preset or the value
+    /// would break its line.
+    /// </summary>
+    internal static void SetOption(string project, string preset, string key, string value) =>
+        Edit(project, preset, edit => edit.SetOption(key, Quoted(value)));
+
+    /// <summary>
+    /// Makes a preset export only these scenes, or every resource for null. Throws
+    /// <see cref="InvalidOperationException"/> with the reason when there is no such preset or a path would break its line.
+    /// </summary>
+    internal static void SetScenes(string project, string preset, IReadOnlyList<string>? scenes) =>
+        Edit(project, preset, edit =>
+        {
+            if (scenes is null)
+            {
+                edit.Set("export_filter", Quoted(AllResources));
+                edit.Drop("export_files");
+                return;
+            }
+
+            // The engine keeps the list under the filter, and reads it only for a filter that picks files.
+            edit.Set("export_filter", Quoted(ScenesOnly));
+            edit.Set("export_files", $"PackedStringArray({string.Join(", ", scenes.Select(Quoted))})", after: "export_filter");
+        });
+
+    /// <summary>The reason an app id will not do, or null when it will.</summary>
+    internal static string? IdProblem(string id) => IdPattern().IsMatch(id) ? null : "An app id is words joined by dots, such as com.studio.game.";
+
+    /// <summary>
+    /// Sets the app id of a preset, in the option its platform keeps it in. Throws
+    /// <see cref="InvalidOperationException"/> with the reason when there is no such preset, its platform has no
+    /// app id or the id is no good.
+    /// </summary>
+    internal static void SetAppId(string project, string preset, string id)
+    {
+        var found = Read(project).FirstOrDefault(each => each.Name == preset) ?? throw new InvalidOperationException($"There is no setup called {preset}.");
+        var key = ExportPlatform.All.FirstOrDefault(each => each.Name == found.Platform)?.IdKey ?? throw new InvalidOperationException($"{preset} has no app id.");
+        Require(IdProblem(id));
+        SetOption(project, preset, key, id);
+    }
+
+    // The change is made in memory, so a refused value leaves the file as it was.
+    static void Edit(string project, string preset, Action<PresetEdit> change)
+    {
+        var edit = PresetEdit.Open(System.IO.Path.Combine(project, FileName), preset);
+        change(edit);
+        edit.Save();
+    }
+
+    // A quote or a backslash would end the value early, and a line break would end its line.
+    static bool Breaks(string text) => text.Any(c => c is '"' or '\\' || char.IsControl(c));
+
+    static string Quoted(string value)
+    {
+        Require(Breaks(value) ? "A value cannot hold a quote, a backslash or a line break." : null);
+        return $"\"{value}\"";
+    }
+
     static void Require(string? problem)
     {
         if (problem is not null)
@@ -179,4 +271,13 @@ internal static partial class ExportPresets
 
     [GeneratedRegex(@"^\[preset\.\d+")]
     private static partial Regex HeadingNumber();
+
+    [GeneratedRegex(@"^\[preset\.\d+\.options\]$")]
+    private static partial Regex OptionsHeading();
+
+    [GeneratedRegex(@"^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+\z")]
+    private static partial Regex IdPattern();
+
+    [GeneratedRegex("\"([^\"]*)\"")]
+    private static partial Regex QuotedText();
 }

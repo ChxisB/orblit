@@ -35,6 +35,15 @@ internal interface IExportGame
     SteamSetup Steam();
 
     void SetSteam(SteamSetup setup);
+
+    /// <summary>The res:// paths of the project's scene files and, with a slash on the end, of its folders.</summary>
+    IReadOnlyList<string> Scenes();
+
+    /// <summary>Makes a preset export only these scenes, or every resource for null. Throws <see cref="InvalidOperationException"/> with the reason when it cannot.</summary>
+    void SetScenes(string preset, IReadOnlyList<string>? scenes);
+
+    /// <summary>Sets the app id of a preset. Throws <see cref="InvalidOperationException"/> with the reason when the id is no good or the platform has none.</summary>
+    void SetAppId(string preset, string id);
 }
 
 /// <summary>
@@ -147,8 +156,24 @@ internal sealed class ExportTool : IShipHost
         }
 
         Platform.PresetBox.SelectionChanged += (_, _) => Refresh();
+        WatchSetup();
         AllBuilds.ZipBox.IsCheckedChanged += (_, _) => _settings.Remember(ExportSettings.Section, ZipKey, AllBuilds.ZipBox.IsChecked == true ? "true" : "false");
         Dialog.Cancelled += _ship.Save;
+        Dialog.Cancelled += KeepId;
+    }
+
+    // The scenes and the app id are written to the setup as they are edited, so the file always matches the pane.
+    void WatchSetup()
+    {
+        Platform.ScenesChanged += KeepScenes;
+        Platform.IdBox.LostFocus += (_, _) => KeepId();
+        Platform.IdBox.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+            {
+                CheckId();
+            }
+        };
     }
 
     void WireButtons()
@@ -231,10 +256,54 @@ internal sealed class ExportTool : IShipHost
         _ship.Pick(name is not null && ShipPanel.Targets.Contains(name) ? name : null);
         if (_platform is not null)
         {
-            Platform.Show(_platform, [.. _list.Where(preset => preset.Platform == _platform.Name)]);
+            Platform.Show(_platform, ForPlatform(), _project?.Scenes() ?? []);
         }
 
         Refresh();
+    }
+
+    IReadOnlyList<ExportPreset> ForPlatform() => [.. _list.Where(preset => preset.Platform == _platform!.Name)]; // only a platform's pane asks
+
+    // An empty list of ticks has no scene to export, so nothing is written until one is ticked again.
+    void KeepScenes()
+    {
+        var scenes = Platform.PickedScenes;
+        Platform.ScenesProblem = scenes is { Count: 0 } ? "Pick at least one scene." : "";
+        Refresh();
+        if (scenes is not { Count: 0 } && Platform.Picked is { } preset)
+        {
+            Keep(() => _project!.SetScenes(preset.Name, scenes), "The scenes were not saved.", Platform.ShowScenes);
+        }
+    }
+
+    void CheckId()
+    {
+        Platform.IdProblem = Platform.NewId is { } id ? ExportPresets.IdProblem(id) ?? "" : "";
+        Refresh();
+    }
+
+    void KeepId()
+    {
+        if (Platform.NewId is { } id && Platform.IdProblem == "" && Platform.Picked is { } preset)
+        {
+            Keep(() => _project!.SetAppId(preset.Name, id), "The app id was not saved.");
+        }
+    }
+
+    // Runs the write and takes the setups again, so the pane holds what the file holds. A fault is said on the status line.
+    void Keep(Action write, string failed, Action? undo = null)
+    {
+        try
+        {
+            write();
+            _list = _project!.Presets();
+            Platform.Update(ForPlatform());
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            undo?.Invoke();
+            Status.Text = $"{failed} {error.Message}";
+        }
     }
 
     void Refresh()
@@ -260,7 +329,12 @@ internal sealed class ExportTool : IShipHost
             return NoPlatform;
         }
 
-        return Platform.Picked is null ? NoPlace : string.IsNullOrWhiteSpace(Platform.PathBox.Text) ? NoPath : "";
+        if (Platform.Picked is null)
+        {
+            return NoPlace;
+        }
+
+        return string.IsNullOrWhiteSpace(Platform.PathBox.Text) ? NoPath : Platform.Problem;
     }
 
     void SetUp()
@@ -293,6 +367,13 @@ internal sealed class ExportTool : IShipHost
 
     Task ExportAsync()
     {
+        // An id typed and not yet left is written first. When the write fails the status says so and nothing runs.
+        KeepId();
+        if (Platform.NewId is not null)
+        {
+            return Task.CompletedTask;
+        }
+
         var job = new ExportJob(Platform.Picked!.Name, Platform.PathBox.Text!.Trim()); // the button is on only with a setup and a path
         return WhileBusy(async () =>
         {

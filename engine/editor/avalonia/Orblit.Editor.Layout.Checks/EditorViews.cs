@@ -59,6 +59,7 @@ internal static class EditorViews
         ("Export, not set up", (window, _) => Menu(window, "Export game…")),
         ("Export, set up", (window, scene) => ExportOn(window, scene, "macOS")),
         ("Export, new setup", (window, scene) => NewSetupOn(window, scene)),
+        ("Export, scenes and app id", (window, scene) => ScenesOn(window, scene)),
         ("Export, all builds", (window, scene) => ExportOn(window, scene, ExportRows.AllBuilds)),
         ("Export, Steam", (window, scene) => ExportOn(window, scene, ShipPanel.Steam)),
         ("Export, Switch", (window, scene) => ExportOn(window, scene, "Switch")),
@@ -326,6 +327,15 @@ internal static class EditorViews
         window.Export.Rows.Pick("macOS");
         window.Export.Platform.NewButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         window.Export.Platform.NameBox.Text = "macOS test";
+    }
+
+    // The Export window on an iOS setup with an app id and one scene of three left out.
+    static void ScenesOn(EditorWindow window, FakeScene scene)
+    {
+        scene.ScenePaths.Add("res://levels/third.oscn");
+        scene.ExportList.Add(new ExportPreset("iOS", "iOS", "build/Game.ipa") { AppId = "com.studio.game", Scenes = ["res://field.oscn", "res://levels/third.oscn"] });
+        Menu(window, "Export game…");
+        window.Export.Rows.Pick("iOS");
     }
 
     static void Menu(EditorWindow window, string header)

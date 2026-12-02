@@ -80,7 +80,12 @@ has started it.
   saves. Set up makes a preset for macOS, Windows Desktop, Linux, Web,
   Android, iOS or visionOS. New setup makes another setup for the platform
   with the options of the one shown, under a name no other setup has. Its app
-  goes to a folder of its own. Export builds the setup you picked. All builds
+  goes to a folder of its own. The pane also holds the scenes the setup
+  includes, one box for each scene file, and the app id on macOS, Android,
+  iOS and visionOS. Each edit changes only that key in `export_presets.cfg`
+  and leaves every other line as it was. A setup that picks files with a
+  filter keeps it, and its scene boxes stay off. Export builds the setup you
+  picked. All builds
   exports every preset into its own folder inside a folder you pick, carries
   on when one fails and lists each failure. Zip each build also packs every
   build that worked into a zip beside its folder. Build parts downloads the

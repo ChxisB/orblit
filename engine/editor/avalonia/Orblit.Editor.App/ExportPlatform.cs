@@ -8,23 +8,28 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed record ExportPlatform(string Name, string Path, string[] Options, bool MobileTextures = false)
 {
-    const string BundleId = "application/bundle_identifier=\"com.example.{word}\"";
+    const string BundleKey = "application/bundle_identifier";
+    const string PackageKey = "package/unique_name";
+    const string BundleId = $"{BundleKey}=\"com.example.{{word}}\"";
 
     public required string Group { get; init; }
 
     public required string Icon { get; init; }
 
+    /// <summary>The option that holds the id the stores know the game by, or null for a platform with none.</summary>
+    public string? IdKey { get; init; }
+
     /// <summary>The platforms in the order the Export dialog lists them.</summary>
     public static IReadOnlyList<ExportPlatform> All { get; } =
     [
-        new("macOS", "build/{game}.app", ["binary_format/architecture=\"universal\"", BundleId], MobileTextures: true) { Group = "Desktop", Icon = "Window" },
+        new("macOS", "build/{game}.app", ["binary_format/architecture=\"universal\"", BundleId], MobileTextures: true) { Group = "Desktop", Icon = "Window", IdKey = BundleKey },
         new("Windows Desktop", "build/{game}.exe", ["binary_format/architecture=\"x86_64\""]) { Group = "Desktop", Icon = "Window" },
         new("Linux", "build/{game}.x86_64", ["binary_format/architecture=\"x86_64\""]) { Group = "Desktop", Icon = "Window" },
         // The web build and an Xcode project write several files, so each has a folder.
         new("Web", "build/web/index.html", ["vram_texture_compression/for_desktop=true"]) { Group = "Web", Icon = "Environment" },
-        new("Android", "build/{game}.apk", ["package/unique_name=\"com.example.{word}\""], MobileTextures: true) { Group = "Mobile", Icon = "InputEventScreenTouch" },
-        new("iOS", "build/ios/{game}.ipa", [BundleId], MobileTextures: true) { Group = "Mobile", Icon = "InputEventScreenTouch" },
-        new("visionOS", "build/visionos/{game}.ipa", [BundleId], MobileTextures: true) { Group = "Mobile", Icon = "InputEventScreenTouch" },
+        new("Android", "build/{game}.apk", [$"{PackageKey}=\"com.example.{{word}}\""], MobileTextures: true) { Group = "Mobile", Icon = "InputEventScreenTouch", IdKey = PackageKey },
+        new("iOS", "build/ios/{game}.ipa", [BundleId], MobileTextures: true) { Group = "Mobile", Icon = "InputEventScreenTouch", IdKey = BundleKey },
+        new("visionOS", "build/visionos/{game}.ipa", [BundleId], MobileTextures: true) { Group = "Mobile", Icon = "InputEventScreenTouch", IdKey = BundleKey },
     ];
 
     /// <summary>The platform of the computer the editor runs on, which is where a game is first tried.</summary>

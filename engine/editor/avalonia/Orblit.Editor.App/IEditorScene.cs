@@ -47,6 +47,9 @@ internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImp
 
     new IReadOnlyList<string> ImportedFiles();
 
+    // The export window asks for the scene files too.
+    new IReadOnlyList<string> Scenes();
+
     // Both script views ask for the classes a new script can extend, so the window names the one list they share.
     new IReadOnlyList<string> AddableClasses();
 

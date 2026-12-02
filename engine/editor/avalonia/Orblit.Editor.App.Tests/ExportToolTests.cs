@@ -262,6 +262,252 @@ public sealed class ExportToolTests : IDisposable
         });
     }
 
+    static IEnumerable<bool?> Ticks(ExportTool tool) => tool.Platform.SceneBoxes.Select(box => box.IsChecked);
+
+    static void Tick(CheckBox box, bool on) => box.IsChecked = on;
+
+    static void Leave(TextBox box) => box.RaiseEvent(new FocusChangedEventArgs(InputElement.LostFocusEvent));
+
+    [Fact]
+    public void A_setup_lists_the_scene_files_ticked_and_each_tick_writes_the_scenes_left()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ScenePaths.Add("res://levels/");
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+
+            Assert.Equal(["res://field.oscn", "res://levels/second.oscn"], tool.Platform.SceneBoxes.Select(box => box.Content));
+            Assert.Equal([true, true], Ticks(tool));
+
+            Tick(tool.Platform.SceneBoxes[0], false);
+            Assert.Equal(["res://levels/second.oscn"], Assert.Single(scene.SceneEdits).Scenes);
+            Assert.Equal([false, true], Ticks(tool));
+
+            Tick(tool.Platform.SceneBoxes[0], true);
+            Assert.Equal(2, scene.SceneEdits.Count);
+            Assert.Null(scene.SceneEdits[1].Scenes);
+        });
+    }
+
+    [Fact]
+    public void A_setup_that_picks_scenes_shows_only_those_ticked_and_showing_writes_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game") { Scenes = ["res://field.oscn"] });
+
+            var tool = Opened(scene);
+
+            Assert.Equal([true, false], Ticks(tool));
+            Assert.Empty(scene.SceneEdits);
+        });
+    }
+
+    [Fact]
+    public void With_no_scene_ticked_the_pane_says_so_writes_nothing_and_turns_Export_off()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game") { Scenes = ["res://field.oscn"] });
+            var tool = Opened(scene);
+
+            Tick(tool.Platform.SceneBoxes[0], false);
+
+            Assert.Equal("Pick at least one scene.", tool.Platform.ScenesLine.Text);
+            Assert.Equal("Pick at least one scene.", tool.WhyOff.Text);
+            Assert.False(tool.Dialog.MainButton.IsEnabled);
+            Assert.Empty(scene.SceneEdits);
+
+            Tick(tool.Platform.SceneBoxes[1], true);
+            Assert.Equal("", tool.Platform.ScenesLine.Text);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+            Assert.Equal(["res://levels/second.oscn"], Assert.Single(scene.SceneEdits).Scenes);
+        });
+    }
+
+    [Fact]
+    public void A_filter_the_window_does_not_edit_leaves_the_scene_boxes_off_and_says_why()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game") { CustomFilter = true });
+
+            var tool = Opened(scene);
+
+            Assert.All(tool.Platform.SceneBoxes, box => Assert.False(box.IsEnabled));
+            Assert.Equal("This setup picks files with a filter this window does not edit, so it is left as it is.", tool.Platform.ScenesLine.Text);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void A_project_with_no_scene_files_says_so()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ScenePaths.Clear();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+
+            var tool = Opened(scene);
+
+            Assert.Empty(tool.Platform.SceneBoxes);
+            Assert.Equal("The project has no scene files yet.", tool.Platform.ScenesLine.Text);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void A_scene_write_that_fails_is_said_on_the_status_line()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+            scene.EditFault = new IOException("The disk is full.");
+
+            Tick(tool.Platform.SceneBoxes[0], false);
+
+            Assert.Equal("The scenes were not saved. The disk is full.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void The_scene_boxes_follow_the_setup_picked()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("Web fast", "Web", "/a/index.html") { Scenes = ["res://field.oscn"] }, new ExportPreset("Web slow", "Web", "/b/index.html")]);
+            var tool = Opened(scene);
+            tool.Rows.Pick("Web");
+            Assert.Equal([true, false], Ticks(tool));
+
+            tool.Platform.PresetBox.SelectedIndex = 1;
+
+            Assert.Equal([true, true], Ticks(tool));
+        });
+    }
+
+    [Fact]
+    public void A_platform_with_an_app_id_shows_it_and_a_changed_id_is_kept_when_the_box_loses_focus()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("iOS", "iOS", "/a/Game.ipa") { AppId = "com.example.game" });
+            var tool = Opened(scene);
+            tool.Rows.Pick("iOS");
+            Assert.True(tool.Platform.IdRow.IsVisible);
+            Assert.Equal("com.example.game", tool.Platform.IdBox.Text);
+
+            tool.Platform.IdBox.Text = " com.me.game ";
+            Assert.Empty(scene.IdEdits);
+            Leave(tool.Platform.IdBox);
+
+            Assert.Equal([("iOS", "com.me.game")], scene.IdEdits);
+            Leave(tool.Platform.IdBox);
+            Assert.Single(scene.IdEdits);
+        });
+    }
+
+    [Fact]
+    public void A_platform_with_no_app_id_hides_the_box()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Linux", "Linux", "/a/Game"));
+            var tool = Opened(scene);
+
+            tool.Rows.Pick("Linux");
+
+            Assert.False(tool.Platform.IdRow.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void An_app_id_that_is_no_good_says_why_turns_Export_off_and_is_not_written()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("iOS", "iOS", "/a/Game.ipa") { AppId = "com.example.game" });
+            var tool = Opened(scene);
+            tool.Rows.Pick("iOS");
+
+            tool.Platform.IdBox.Text = "nope";
+            Leave(tool.Platform.IdBox);
+
+            Assert.Equal("An app id is words joined by dots, such as com.studio.game.", tool.Platform.IdLine.Text);
+            Assert.Equal("An app id is words joined by dots, such as com.studio.game.", tool.WhyOff.Text);
+            Assert.False(tool.Dialog.MainButton.IsEnabled);
+            Assert.Empty(scene.IdEdits);
+
+            tool.Platform.IdBox.Text = "com.studio.game";
+            Assert.Equal("", tool.Platform.IdLine.Text);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Export_keeps_an_app_id_typed_but_not_yet_left_before_it_runs()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("iOS", "iOS", "/a/Game.ipa") { AppId = "com.example.game" });
+            var tool = Opened(scene);
+            tool.Rows.Pick("iOS");
+            tool.Platform.IdBox.Text = "com.me.game";
+
+            Press(tool.Dialog.MainButton);
+
+            Assert.Equal([("iOS", "com.me.game")], scene.IdEdits);
+            Assert.Equal([("iOS", "/a/Game.ipa")], scene.Exports);
+        });
+    }
+
+    [Fact]
+    public void An_app_id_write_that_fails_is_said_on_the_status_line()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("iOS", "iOS", "/a/Game.ipa") { AppId = "com.example.game" });
+            var tool = Opened(scene);
+            tool.Rows.Pick("iOS");
+            scene.EditFault = new IOException("The disk is full.");
+
+            tool.Platform.IdBox.Text = "com.me.game";
+            Leave(tool.Platform.IdBox);
+
+            Assert.Equal("The app id was not saved. The disk is full.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void The_app_id_follows_the_setup_picked()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("iOS", "iOS", "/a/Game.ipa") { AppId = "com.a.one" }, new ExportPreset("iOS test", "iOS", "/b/Game.ipa") { AppId = "com.a.two" }]);
+            var tool = Opened(scene);
+            tool.Rows.Pick("iOS");
+
+            tool.Platform.PresetBox.SelectedIndex = 1;
+
+            Assert.Equal("com.a.two", tool.Platform.IdBox.Text);
+        });
+    }
+
     [Fact]
     public void Only_a_platform_with_a_setup_can_be_exported_from_its_own_pane()
     {
