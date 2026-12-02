@@ -81,6 +81,16 @@ has started it.
   a zip beside its folder. Download Templates takes templates from the first
   https mirror in the release's list on orblitengine.com, or they install
   from a `.tpz` on disk.
+- Send to, in the same dialog, takes the builds in the Save everything to
+  folder. Steam writes a build script and runs `steamcmd` on it. The app id
+  and depot ids go in a `steam` section of `project.orblit`. The `steamcmd`
+  path and the account name go in `editor_settings.cfg`. No password is read
+  or stored, so log in once with `steamcmd` in a terminal first. Switch,
+  PlayStation and Xbox each keep an SDK folder, a licence file and a packager
+  command, per user. The command runs with no shell. `{content}`, `{sdk}` and
+  `{license}` stand for the console's build folder, the SDK folder and the
+  licence file. The editor checks that each exists and reports the exit code and the
+  last lines the command printed. It does not know what the command does.
 - File > Project settings lists the engine's settings by section. The basic
   ones show until All settings is ticked, and a search finds any. A change
   writes that one key to `project.orblit`, and Reset takes it out. A setting
