@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -892,6 +893,33 @@ public sealed class ExportToolTests : IDisposable
 
             Assert.Contains("macOS did not export. The zip was not made.", tool.Status.Text);
             Assert.StartsWith($"Exported 0 of 1 to {Path.Combine(_root, "out")}.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void The_list_shows_every_row_without_scrolling_and_the_card_fits_a_720_high_window()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = new ExportTool(Settings(), Unused);
+            tool.Show(new FakeScene());
+            var window = new Window { Width = 1280, Height = 720, Content = tool.Dialog };
+            window.Show();
+            tool.Open();
+            window.UpdateLayout();
+
+            var scroll = tool.Rows.GetVisualDescendants().OfType<ScrollViewer>().Single();
+            var card = tool.Dialog.GetVisualDescendants().OfType<Border>().First(border => border.Width == 860);
+
+            Assert.True(scroll.Extent.Height <= scroll.Viewport.Height, $"The rows need {scroll.Extent.Height} and the list gives {scroll.Viewport.Height}.");
+            foreach (var row in tool.Rows.Shown.Select(choice => choice.Name).ToList())
+            {
+                tool.Rows.Pick(row);
+                window.UpdateLayout();
+                Assert.True(card.Bounds.Height <= 720, $"The card is {card.Bounds.Height} high with {row} picked.");
+            }
+
+            window.Close();
         });
     }
 }

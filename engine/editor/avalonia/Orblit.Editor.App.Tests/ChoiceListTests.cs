@@ -53,6 +53,22 @@ public sealed class ChoiceListTests
     }
 
     [Fact]
+    public void A_row_with_a_line_is_40_high_unless_the_list_says_otherwise()
+    {
+        UiThread.Run(() =>
+        {
+            Choice[] lined = [new("Game", "One") { Line = "First" }, new("Game", "Two")];
+            var plain = new ChoiceList("Find");
+            var tight = new ChoiceList("Find") { LinedHeight = 34 };
+            plain.Show(lined);
+            tight.Show(lined);
+
+            Assert.Equal([40, 26], plain.RowButtons.Select(row => row.Height));
+            Assert.Equal([34, 26], tight.RowButtons.Select(row => row.Height));
+        });
+    }
+
+    [Fact]
     public void Pick_lights_the_choice_with_that_name_and_ignores_a_name_no_choice_has()
     {
         UiThread.Run(() =>

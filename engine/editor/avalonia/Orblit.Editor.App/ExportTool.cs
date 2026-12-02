@@ -57,8 +57,10 @@ internal sealed class ExportTool : IShipHost
     internal const string NoPath = "Pick where to save the app first.";
     internal const string NoPlatform = "Pick a platform on the left to export it.";
 
-    // The list and the tallest pane share one height, so the card does not change size as rows are picked.
-    const double PaneHeight = 520;
+    // The list and the tallest pane share one height, so the card does not change size as rows are picked. The card
+    // is this and 140 more, and it must fit a 720 high window, so the list shows every row without scrolling at 570
+    // when its two-line rows are 34 high.
+    const double PaneHeight = 570;
 
     // The key under the window's section of editor_settings.cfg that keeps the zip box.
     const string ZipKey = "zip";
@@ -89,7 +91,7 @@ internal sealed class ExportTool : IShipHost
     internal Dialog Dialog { get; }
 
     /// <summary>The platforms, the stores and consoles, every build and the build parts, as rows.</summary>
-    internal ChoiceList Rows { get; } = new("Find a platform") { Searchable = false, ListHeight = PaneHeight };
+    internal ChoiceList Rows { get; } = new("Find a platform") { Searchable = false, ListHeight = PaneHeight, LinedHeight = 34 };
 
     /// <summary>The name of the picked row, over its pane.</summary>
     internal TextBlock Heading { get; } = new() { FontSize = 15, FontWeight = FontWeight.SemiBold };

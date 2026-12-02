@@ -56,7 +56,7 @@ internal sealed record ChoiceGroup(string Name)
 internal sealed class ChoiceList : StackPanel
 {
     // A row with a line under its name is taller, and a tree row steps in by depth as the scene tree does.
-    const double LinedRow = 40;
+    const double DefaultLinedRow = 40;
     const double TreeRow = 26;
     const double Step = 16;
     const double DefaultListHeight = 320;
@@ -115,6 +115,9 @@ internal sealed class ChoiceList : StackPanel
             Focusable = !value;
         }
     } = true;
+
+    /// <summary>The height of a row that has a line under its name, and of a fold row.</summary>
+    public double LinedHeight { get; init; } = DefaultLinedRow;
 
     /// <summary>The most the rows grow before they scroll.</summary>
     public double ListHeight
@@ -234,7 +237,7 @@ internal sealed class ChoiceList : StackPanel
         words.VerticalAlignment = VerticalAlignment.Center;
         var row = new Button
         {
-            Height = LinedRow,
+            Height = LinedHeight,
             Margin = new Thickness(0, Gaps.Tight, 0, 0),
             Padding = new Thickness(Gaps.Item, 0),
             CornerRadius = new CornerRadius(6),
@@ -324,7 +327,7 @@ internal sealed class ChoiceList : StackPanel
         DockPanel.SetDock(icon, Dock.Left);
         var row = new Button
         {
-            Height = choice.Line == "" ? TreeRow : LinedRow,
+            Height = choice.Line == "" ? TreeRow : LinedHeight,
             Padding = new Thickness(Gaps.Item + (Step * choice.Depth), 0, Gaps.Item, 0),
             CornerRadius = new CornerRadius(6),
             Focusable = false,
