@@ -7,10 +7,14 @@
 #include "core/os/memory.h"
 #include "core/typedefs.h"
 
+// Not RB_RED and RB_BLACK, which BSD's <sys/tree.h> defines as macros.
 enum RBColor {
-	RB_RED,
-	RB_BLACK,
+	RBTREE_RED,
+	RBTREE_BLACK,
 };
+
+// `_GlobalNil`, the shared nil node, starts with color 1.
+static_assert(RBTREE_BLACK == 1);
 
 template <typename Element, typename A>
 class RBTree;
@@ -23,7 +27,7 @@ class RBTreeNode {
 	friend class RBTree;
 
 protected:
-	int color = RB_RED;
+	int color = RBTREE_RED;
 	Element *right = nullptr;
 	Element *left = nullptr;
 	Element *parent = nullptr;
@@ -65,7 +69,7 @@ public:
 
 private:
 	inline void _set_color(Element *p_node, int p_color) {
-		ERR_FAIL_COND(p_node == _nil && p_color == RB_RED);
+		ERR_FAIL_COND(p_node == _nil && p_color == RBTREE_RED);
 		p_node->color = p_color;
 	}
 
@@ -150,14 +154,14 @@ private:
 		Element *nparent = node->parent;
 		Element *ngrand_parent = nullptr;
 
-		while (nparent->color == RB_RED) {
+		while (nparent->color == RBTREE_RED) {
 			ngrand_parent = nparent->parent;
 
 			if (nparent == ngrand_parent->left) {
-				if (ngrand_parent->right->color == RB_RED) {
-					_set_color(nparent, RB_BLACK);
-					_set_color(ngrand_parent->right, RB_BLACK);
-					_set_color(ngrand_parent, RB_RED);
+				if (ngrand_parent->right->color == RBTREE_RED) {
+					_set_color(nparent, RBTREE_BLACK);
+					_set_color(ngrand_parent->right, RBTREE_BLACK);
+					_set_color(ngrand_parent, RBTREE_RED);
 					node = ngrand_parent;
 					nparent = node->parent;
 				} else {
@@ -166,15 +170,15 @@ private:
 						node = nparent;
 						nparent = node->parent;
 					}
-					_set_color(nparent, RB_BLACK);
-					_set_color(ngrand_parent, RB_RED);
+					_set_color(nparent, RBTREE_BLACK);
+					_set_color(ngrand_parent, RBTREE_RED);
 					_rotate_right(ngrand_parent);
 				}
 			} else {
-				if (ngrand_parent->left->color == RB_RED) {
-					_set_color(nparent, RB_BLACK);
-					_set_color(ngrand_parent->left, RB_BLACK);
-					_set_color(ngrand_parent, RB_RED);
+				if (ngrand_parent->left->color == RBTREE_RED) {
+					_set_color(nparent, RBTREE_BLACK);
+					_set_color(ngrand_parent->left, RBTREE_BLACK);
+					_set_color(ngrand_parent, RBTREE_RED);
 					node = ngrand_parent;
 					nparent = node->parent;
 				} else {
@@ -183,14 +187,14 @@ private:
 						node = nparent;
 						nparent = node->parent;
 					}
-					_set_color(nparent, RB_BLACK);
-					_set_color(ngrand_parent, RB_RED);
+					_set_color(nparent, RBTREE_BLACK);
+					_set_color(ngrand_parent, RBTREE_RED);
 					_rotate_left(ngrand_parent);
 				}
 			}
 		}
 
-		_set_color(_root->left, RB_BLACK);
+		_set_color(_root->left, RBTREE_BLACK);
 	}
 
 	void _erase_fix_rb(Element *p_node) {
@@ -200,9 +204,9 @@ private:
 		Element *parent = sibling->parent;
 
 		while (node != root) { // If red node found, will exit at a break
-			if (sibling->color == RB_RED) {
-				_set_color(sibling, RB_BLACK);
-				_set_color(parent, RB_RED);
+			if (sibling->color == RBTREE_RED) {
+				_set_color(sibling, RBTREE_BLACK);
+				_set_color(parent, RBTREE_RED);
 				if (sibling == parent->right) {
 					sibling = sibling->left;
 					_rotate_left(parent);
@@ -211,10 +215,10 @@ private:
 					_rotate_right(parent);
 				}
 			}
-			if ((sibling->left->color == RB_BLACK) && (sibling->right->color == RB_BLACK)) {
-				_set_color(sibling, RB_RED);
-				if (parent->color == RB_RED) {
-					_set_color(parent, RB_BLACK);
+			if ((sibling->left->color == RBTREE_BLACK) && (sibling->right->color == RBTREE_BLACK)) {
+				_set_color(sibling, RBTREE_RED);
+				if (parent->color == RBTREE_RED) {
+					_set_color(parent, RBTREE_BLACK);
 					break;
 				} else { // loop: haven't found any red nodes yet
 					node = parent;
@@ -223,35 +227,35 @@ private:
 				}
 			} else {
 				if (sibling == parent->right) {
-					if (sibling->right->color == RB_BLACK) {
-						_set_color(sibling->left, RB_BLACK);
-						_set_color(sibling, RB_RED);
+					if (sibling->right->color == RBTREE_BLACK) {
+						_set_color(sibling->left, RBTREE_BLACK);
+						_set_color(sibling, RBTREE_RED);
 						_rotate_right(sibling);
 						sibling = sibling->parent;
 					}
 					_set_color(sibling, parent->color);
-					_set_color(parent, RB_BLACK);
-					_set_color(sibling->right, RB_BLACK);
+					_set_color(parent, RBTREE_BLACK);
+					_set_color(sibling->right, RBTREE_BLACK);
 					_rotate_left(parent);
 					break;
 				} else {
-					if (sibling->left->color == RB_BLACK) {
-						_set_color(sibling->right, RB_BLACK);
-						_set_color(sibling, RB_RED);
+					if (sibling->left->color == RBTREE_BLACK) {
+						_set_color(sibling->right, RBTREE_BLACK);
+						_set_color(sibling, RBTREE_RED);
 						_rotate_left(sibling);
 						sibling = sibling->parent;
 					}
 
 					_set_color(sibling, parent->color);
-					_set_color(parent, RB_BLACK);
-					_set_color(sibling->left, RB_BLACK);
+					_set_color(parent, RBTREE_BLACK);
+					_set_color(sibling->left, RBTREE_BLACK);
 					_rotate_right(parent);
 					break;
 				}
 			}
 		}
 
-		ERR_FAIL_COND(_nil->color != RB_BLACK);
+		ERR_FAIL_COND(_nil->color != RBTREE_BLACK);
 	}
 
 	void _erase(Element *p_node) {
@@ -267,10 +271,10 @@ private:
 			sibling = rp->parent->left;
 		}
 
-		if (node->color == RB_RED) {
+		if (node->color == RBTREE_RED) {
 			node->parent = rp->parent;
-			_set_color(node, RB_BLACK);
-		} else if (rp->color == RB_BLACK && rp->parent != _root) {
+			_set_color(node, RBTREE_BLACK);
+		} else if (rp->color == RBTREE_BLACK && rp->parent != _root) {
 			_erase_fix_rb(sibling);
 		}
 
@@ -304,7 +308,7 @@ private:
 
 		memdelete_allocator<Element, A>(p_node);
 		size_cache--;
-		ERR_FAIL_COND(_nil->color == RB_RED);
+		ERR_FAIL_COND(_nil->color == RBTREE_RED);
 	}
 
 	void _calculate_depth(Element *p_element, int &p_max_d, int p_d) const {
@@ -335,7 +339,7 @@ public:
 	void create_root(Element *p_root) {
 		_root = p_root;
 		_root->parent = _root->left = _root->right = _nil;
-		_root->color = RB_BLACK;
+		_root->color = RBTREE_BLACK;
 	}
 
 	void free_root() {
