@@ -9,6 +9,9 @@ msdfgen_enabled = "msdfgen" in env.module_list
 
 env_text_system_fallback = env_modules.Clone()
 
+# thorvg_svg_in_ot.cpp and .h match text_system_advanced. Each module has to build
+# without the other, so each keeps its own copy.
+
 if "svg" in env.module_list:
     env_text_system_fallback.Prepend(
         CPPPATH=["#external_libs/thorvg/inc", "#external_libs/thorvg/src/common", "#external_libs/thorvg/src/renderer"]

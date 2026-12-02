@@ -1589,6 +1589,22 @@ def format_buffer(buffer: bytes, indent: int = 0, width: int = 120) -> str:
     )
 
 
+def make_fonts_header(target, source, env):
+    with generated_wrapper(str(target[0])) as file:
+        for src in map(str, source):
+            # Saving uncompressed, since FreeType will reference from memory pointer.
+            buffer = get_buffer(src)
+            name = os.path.splitext(os.path.basename(src))[0]
+
+            file.write(f"""\
+inline constexpr int _font_{name}_size = {len(buffer)};
+inline constexpr unsigned char _font_{name}[] = {{
+	{format_buffer(buffer, 1)}
+}};
+
+""")
+
+
 ############################################################
 # CSTRING PARSING
 ############################################################
