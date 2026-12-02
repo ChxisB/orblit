@@ -5,11 +5,13 @@ if __name__ != "__main__":
 
 import os
 import sys
+import tempfile
 from collections.abc import Callable
 from typing import Any
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../"))
 
+import methods
 from opengl_shader_builders import build_gles3_header
 from rd_shader_builders import build_raw_header, build_rd_header
 
@@ -42,8 +44,21 @@ FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
 ]
 
 
+def count_module_detection_failures() -> int:
+    """A module folder holds SCsub, config.py and <folder>_register.h. The old register_types.h is not enough."""
+    failures = 0
+    with tempfile.TemporaryDirectory() as root:
+        for name, register_file in (("found", "found_register.h"), ("old_name", "register_types.h")):
+            os.makedirs(os.path.join(root, name))
+            for file in ("SCsub", "config.py", register_file):
+                open(os.path.join(root, name, file), "w").close()
+        if list(methods.detect_modules(root)) != ["found"]:
+            failures += 1
+    return failures
+
+
 def main() -> int:
-    ret = 0
+    ret = count_module_detection_failures()
 
     for func, path, kwargs in FUNC_PATH_KWARGS:
         if os.path.exists(out_path := os.path.abspath(path)):

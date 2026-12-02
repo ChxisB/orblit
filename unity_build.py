@@ -365,7 +365,7 @@ def generate_scu_files(max_includes_per_scu):
     process_folder(["engine/modules/navigation_planar/editor"])
     process_folder(["engine/modules/object_registry_profiler/editor"])
     process_folder(["engine/modules/object_registry_profiler/editor/data_viewers"])
-    process_folder(["engine/modules/openxr"], ["register_types"])
+    process_folder(["engine/modules/openxr"], ["openxr_register"])
     process_folder(["engine/modules/openxr/action_map"])
     process_folder(["engine/modules/openxr/editor"])
     process_folder(

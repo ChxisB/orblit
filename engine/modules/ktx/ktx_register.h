@@ -1,0 +1,9 @@
+/**************************************************************************/
+/*  ktx_register.h                                                        */
+
+#pragma once
+
+#include "modules/register_module_types.h"
+
+void initialize_ktx_module(ModuleInitializationLevel p_level);
+void uninitialize_ktx_module(ModuleInitializationLevel p_level);

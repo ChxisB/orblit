@@ -239,7 +239,8 @@ def detect_modules(search_path, recursive=False):
 
     `search_path` - a directory path containing modules. The path may point to
     a single module, which may have other nested modules. A module must have
-    "register_types.h", "SCsub", "config.py" files created to be detected.
+    "<module>_register.h", "SCsub", "config.py" files created to be detected, where
+    `<module>` is the name of the module folder.
 
     `recursive` - if `True`, then all subdirectories are searched for modules as
     specified by the `search_path`, otherwise collects all modules under the
@@ -300,7 +301,7 @@ def detect_modules(search_path, recursive=False):
 def is_module(path):
     if not os.path.isdir(path):
         return False
-    must_exist = ["register_types.h", "SCsub", "config.py"]
+    must_exist = [f"{os.path.basename(path)}_register.h", "SCsub", "config.py"]
     for f in must_exist:
         if not os.path.exists(os.path.join(path, f)):
             return False

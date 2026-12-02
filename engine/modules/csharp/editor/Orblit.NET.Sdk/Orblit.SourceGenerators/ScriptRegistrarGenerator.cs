@@ -3,7 +3,7 @@ using Microsoft.CodeAnalysis;
 namespace Orblit.SourceGenerators
 {
     // Placeholder. Once we switch to native extensions this will act as the registrar for all
-    // user Orblit classes in the assembly. Think of it as something similar to `register_types`.
+    // user Orblit classes in the assembly. Think of it as the C# counterpart of a module's register file.
     public class ScriptRegistrarGenerator : ISourceGenerator
     {
         public void Initialize(GeneratorInitializationContext context)
