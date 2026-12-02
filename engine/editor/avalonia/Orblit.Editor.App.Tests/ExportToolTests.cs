@@ -7,7 +7,9 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class ExportToolTests
 {
-    static readonly string Here = ExportPresets.ThisComputer.Platform;
+    static readonly string Here = ExportPlatform.ThisComputer.Name;
+
+    static readonly string[] Platforms = [.. ExportPlatform.All.Select(platform => platform.Name)];
 
     static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
@@ -38,7 +40,7 @@ public sealed class ExportToolTests
             Assert.Equal(["Desktop", "Web"], tool.PresetBox.Items.Cast<string>());
             Assert.Equal("/games/a/build/Game", tool.PathBox.Text);
             Assert.True(tool.Dialog.MainButton.IsEnabled);
-            Assert.False(tool.AddPresetButton.IsEnabled);
+            Assert.Equal(Platforms.Where(name => name != Here && name != "Web"), tool.PlatformBox.Items.Cast<string>());
         });
     }
 
@@ -55,7 +57,8 @@ public sealed class ExportToolTests
             Assert.Equal(["Nowhere to export to yet", $"Add a place the game will run, like {ExportTool.ThisMachine}. Each one keeps its own settings."], Texts(tool.NoneYet));
             Assert.Equal(ExportTool.NoPlace, tool.WhyOff.Text);
             Assert.True(tool.WhyOff.IsVisible);
-            Assert.Equal($"Add {ExportTool.ThisMachine}", tool.AddPresetButton.Content);
+            Assert.Equal(Platforms, tool.PlatformBox.Items.Cast<string>());
+            Assert.Equal(Here, tool.PlatformBox.SelectedItem);
 
             Press(tool.AddPresetButton);
 
@@ -63,10 +66,41 @@ public sealed class ExportToolTests
             Assert.Equal([Here], tool.PresetBox.Items.Cast<string>());
             Assert.False(tool.NoneYet.IsVisible);
             Assert.False(tool.WhyOff.IsVisible);
-            Assert.Equal($"Added {ExportTool.ThisMachine}. It keeps its own settings.", tool.Status.Text);
+            Assert.Equal($"Added {Here}. It keeps its own settings.", tool.Status.Text);
             Assert.True(tool.Dialog.MainButton.IsEnabled);
+            Assert.DoesNotContain(Here, tool.PlatformBox.Items.Cast<string>());
+        });
+    }
+
+    [Fact]
+    public void Add_makes_a_preset_for_the_platform_picked()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            var tool = Opened(scene);
+
+            tool.PlatformBox.SelectedItem = "Android";
+            Press(tool.AddPresetButton);
+
+            Assert.Equal(["Android"], tool.PresetBox.Items.Cast<string>());
+            Assert.Equal("Added Android. It keeps its own settings.", tool.Status.Text);
+        });
+    }
+
+    [Fact]
+    public void Add_is_off_once_every_platform_has_a_preset()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange(Platforms.Select(name => new ExportPreset(name, name, "")));
+
+            var tool = Opened(scene);
+
+            Assert.Empty(tool.PlatformBox.Items.Cast<string>());
             Assert.False(tool.AddPresetButton.IsEnabled);
-            Assert.EndsWith("already has one.", ((HoverCard)ToolTip.GetTip(tool.AddPresetButton)!).Line);
+            Assert.Equal("Every platform has one already.", ((HoverCard)ToolTip.GetTip(tool.AddPresetButton)!).Line);
         });
     }
 

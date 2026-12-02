@@ -7,16 +7,10 @@ namespace Orblit.Editor.App;
 /// <summary>A way to export the project, as a section of export_presets.cfg names it. The path is a full path, or empty.</summary>
 internal sealed record ExportPreset(string Name, string Platform, string Path);
 
-/// <summary>Reads the project's export presets from export_presets.cfg and adds one for the computer the editor runs on.</summary>
+/// <summary>Reads the project's export presets from export_presets.cfg and adds one for a platform.</summary>
 internal static partial class ExportPresets
 {
     const string FileName = "export_presets.cfg";
-
-    /// <summary>The engine's name for this computer's platform, the end of its program's name and the build it exports.</summary>
-    public static (string Platform, string Extension, string Architecture) ThisComputer { get; } =
-        OperatingSystem.IsMacOS() ? ("macOS", ".app", "universal")
-        : OperatingSystem.IsWindows() ? ("Windows Desktop", ".exe", "x86_64")
-        : ("Linux", ".x86_64", "x86_64");
 
     /// <summary>
     /// The presets in the order the file numbers them, or none when the file is missing.
@@ -56,28 +50,31 @@ internal static partial class ExportPresets
     // The engine reads a relative export path from the project's folder.
     static string FullPath(string path, string project) => path.Length == 0 ? "" : System.IO.Path.GetFullPath(path, project);
 
-    /// <summary>Adds a preset for this computer, named after its platform, that exports to the project's build folder.</summary>
-    public static void AddForThisComputer(string project) => Add(project, ThisComputer);
-
     /// <summary>
-    /// Adds a preset for a platform. A Mac build also needs a bundle id, and textures imported for its GPUs,
-    /// which the project's settings turn on.
+    /// Adds a preset for a platform from <see cref="ExportPlatform.All"/>, named after the platform. A platform for
+    /// a phone or a Mac also needs textures imported for its GPUs, which the project's settings turn on.
     /// </summary>
-    internal static void Add(string project, (string Platform, string Extension, string Architecture) host)
+    internal static void Add(string project, string platform)
     {
+        var row = ExportPlatform.All.Single(each => each.Name == platform);
         var name = ProjectSettings.NameOf(project);
         var game = string.Concat(name.Where(c => char.IsAsciiLetterOrDigit(c) || c is ' ' or '-' or '_')).Trim();
         game = game.Length > 0 ? game : "Game";
+        // A bundle id part starts with a letter.
+        var word = string.Concat(game.Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
+        word = word.Length > 0 && char.IsAsciiLetter(word[0]) ? word : "game" + word;
         var index = Read(project).Count;
         var text = new StringBuilder(index == 0 ? "" : "\n");
-        text.Append(CultureInfo.InvariantCulture, $"[preset.{index}]\n\nname=\"{host.Platform}\"\nplatform=\"{host.Platform}\"\nrunnable=true\n");
-        text.Append(CultureInfo.InvariantCulture, $"export_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"\"\nexport_path=\"build/{game}{host.Extension}\"\n\n");
-        // The engine logs an error for an options section with no keys, so every preset names its build.
-        text.Append(CultureInfo.InvariantCulture, $"[preset.{index}.options]\n\nbinary_format/architecture=\"{host.Architecture}\"\n");
-        if (host.Platform == "macOS")
+        text.Append(CultureInfo.InvariantCulture, $"[preset.{index}]\n\nname=\"{row.Name}\"\nplatform=\"{row.Name}\"\nrunnable=true\n");
+        text.Append(CultureInfo.InvariantCulture, $"export_filter=\"all_resources\"\ninclude_filter=\"\"\nexclude_filter=\"\"\nexport_path=\"{row.Path.Replace("{game}", game)}\"\n\n");
+        text.Append(CultureInfo.InvariantCulture, $"[preset.{index}.options]\n\n");
+        foreach (var option in row.Options)
         {
-            var word = string.Concat(game.Where(char.IsAsciiLetterOrDigit)).ToLowerInvariant();
-            text.Append(CultureInfo.InvariantCulture, $"application/bundle_identifier=\"com.example.{(word.Length > 0 && char.IsAsciiLetter(word[0]) ? word : "game" + word)}\"\n");
+            text.Append(option.Replace("{word}", word)).Append('\n');
+        }
+
+        if (row.MobileTextures)
+        {
             ProjectSettings.SetValue(project, "rendering", "textures/vram_compression/import_etc2_astc=true");
         }
 

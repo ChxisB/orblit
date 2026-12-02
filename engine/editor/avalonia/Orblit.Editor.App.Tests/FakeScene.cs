@@ -415,10 +415,10 @@ internal sealed class FakeScene : IEditorScene
 
     public IReadOnlyList<ExportPreset> Presets() => [.. ExportList];
 
-    public void AddPreset()
+    public void AddPreset(string platform)
     {
         PresetsAdded++;
-        ExportList.Add(new ExportPreset(ExportPresets.ThisComputer.Platform, ExportPresets.ThisComputer.Platform, "/games/a/build/Game"));
+        ExportList.Add(new ExportPreset(platform, platform, "/games/a/build/Game"));
     }
 
     public void InstallTemplates(string tpz)

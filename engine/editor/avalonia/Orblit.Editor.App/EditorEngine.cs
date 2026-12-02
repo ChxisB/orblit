@@ -455,7 +455,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public IReadOnlyList<ExportPreset> Presets() => ExportPresets.Read(_project);
 
-    public void AddPreset() => ExportPresets.AddForThisComputer(_project);
+    public void AddPreset(string platform) => ExportPresets.Add(_project, platform);
 
     public void InstallTemplates(string tpz) => ExportTemplates.Install(tpz, ExportTemplates.DataFolder);
 
