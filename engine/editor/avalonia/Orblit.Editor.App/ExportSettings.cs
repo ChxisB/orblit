@@ -4,7 +4,7 @@ namespace Orblit.Editor.App;
 
 /// <summary>
 /// What the Export dialog remembers for the user, in sections of editor_settings.cfg. It never goes in a
-/// project, so a path to an SDK or a licence file is not committed.
+/// project, so a path to an SDK or a license file is not committed.
 /// </summary>
 internal sealed class ExportSettings(EditorSettings settings)
 {

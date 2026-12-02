@@ -336,7 +336,7 @@ public sealed class ShipPanelTests : IDisposable
     }
 
     [Fact]
-    public void A_console_keeps_its_own_sdk_licence_and_command_and_each_console_loads_its_own()
+    public void A_console_keeps_its_own_sdk_license_and_command_and_each_console_loads_its_own()
     {
         UiThread.Run(() =>
         {
@@ -382,11 +382,11 @@ public sealed class ShipPanelTests : IDisposable
             Assert.Equal("Enter the path to the Switch SDK.", tool.Status.Text);
 
             var sdk = Directory.CreateDirectory(Path.Combine(_root, "sdk")).FullName;
-            var licence = Path.Combine(_root, "licence.key");
-            File.WriteAllText(licence, "key");
+            var license = Path.Combine(_root, "license.key");
+            File.WriteAllText(license, "key");
             Directory.CreateDirectory(Path.Combine(Out, "Switch"));
             tool.Ship.SdkBox.Text = sdk;
-            tool.Ship.LicenseBox.Text = licence;
+            tool.Ship.LicenseBox.Text = license;
             tool.Ship.CommandBox.Text = "nxpack {content} {license}";
 
             Press(tool.Ship.PackageButton);
@@ -394,19 +394,19 @@ public sealed class ShipPanelTests : IDisposable
 
             var call = Assert.Single(calls);
             Assert.Equal("nxpack", call.Program);
-            Assert.Equal([Path.Combine(Out, "Switch"), licence], call.Arguments);
+            Assert.Equal([Path.Combine(Out, "Switch"), license], call.Arguments);
             Assert.Equal("The Switch packager finished.", tool.Status.Text);
         });
     }
 
-    // An SDK folder, a licence file and a command that takes the build, as a console needs.
+    // An SDK folder, a license file and a command that takes the build, as a console needs.
     void FillConsole(ExportTool tool)
     {
         var sdk = Directory.CreateDirectory(Path.Combine(_root, "sdk")).FullName;
-        var licence = Path.Combine(_root, "licence.key");
-        File.WriteAllText(licence, "key");
+        var license = Path.Combine(_root, "license.key");
+        File.WriteAllText(license, "key");
         tool.Ship.SdkBox.Text = sdk;
-        tool.Ship.LicenseBox.Text = licence;
+        tool.Ship.LicenseBox.Text = license;
         tool.Ship.CommandBox.Text = "nxpack {content}";
     }
 

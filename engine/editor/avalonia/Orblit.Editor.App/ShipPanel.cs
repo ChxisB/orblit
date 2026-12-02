@@ -24,9 +24,9 @@ internal interface IShipHost
 
 /// <summary>
 /// The panes of the Export window that send the builds Export all made to a store or a console. Steam gets an
-/// upload with steamcmd. A console gets the packager command the user wrote, with the SDK and the licence file
+/// upload with steamcmd. A console gets the packager command the user wrote, with the SDK and the license file
 /// the user's own agreement gives them. The ids are kept in the project and the paths, the account and the
-/// command in the user's settings, so no path or licence is committed.
+/// command in the user's settings, so no path or license is committed.
 /// </summary>
 internal sealed class ShipPanel
 {
@@ -52,7 +52,7 @@ internal sealed class ShipPanel
     readonly TextBox _account = new() { PlaceholderText = "The Steam account that uploads" };
     readonly Button _upload = new() { Content = "Upload to Steam", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, HorizontalAlignment = HorizontalAlignment.Left };
     readonly TextBox _sdk = new() { PlaceholderText = "The folder the maker's SDK is in" };
-    readonly TextBox _license = new() { PlaceholderText = "The licence file" };
+    readonly TextBox _license = new() { PlaceholderText = "The license file" };
     readonly TextBox _command = new() { PlaceholderText = "pack {content} --sdk {sdk} --license {license}" };
     readonly TextBox _build = new() { PlaceholderText = "Empty uses the folder Export all made" };
     readonly Button _changeBuild = new() { Content = "Change…", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
@@ -201,7 +201,7 @@ internal sealed class ShipPanel
         Children =
         {
             Parts.Labeled("SDK folder", _sdk),
-            Parts.Labeled("Licence file", _license),
+            Parts.Labeled("License file", _license),
             Parts.Labeled("Packager command", _command, Parts.Hint("Write {content}, {sdk} and {license} where the paths go. {content} is the build folder. No shell runs it.")),
             Parts.Labeled("Build to package", new DockPanel { Children = { _changeBuild, _build } }),
             _package,

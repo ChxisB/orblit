@@ -5,7 +5,7 @@ using System.Text.RegularExpressions;
 namespace Orblit.Editor.App;
 
 /// <summary>
-/// A console the game ships to. The maker's SDK, a licence file and a packager come from the user, under their
+/// A console the game ships to. The maker's SDK, a license file and a packager come from the user, under their
 /// own agreement. The target checks that each exists and runs the user's command on the folder to package.
 /// It claims nothing about what the command does.
 /// </summary>
@@ -28,7 +28,7 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
 
         if (License.Length == 0 || !File.Exists(License))
         {
-            return License.Length == 0 ? $"Enter the path to the {Name} licence file." : $"The {Name} licence file was not found at {License}.";
+            return License.Length == 0 ? $"Enter the path to the {Name} license file." : $"The {Name} license file was not found at {License}.";
         }
 
         // An empty first word, from "" at the start, is no program, and the runner would throw on it.

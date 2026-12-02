@@ -10,12 +10,12 @@ public sealed class ConsoleTargetTests : IDisposable
 
     string Build => Path.Combine(_root, "out", "Switch");
 
-    // An SDK folder, a licence file and the folder to package.
+    // An SDK folder, a license file and the folder to package.
     ConsoleTarget Ready(string command = "pack {content}", string name = "Switch")
     {
         var sdk = Path.Combine(_root, "sdk dir");
         Directory.CreateDirectory(sdk);
-        var license = Path.Combine(_root, "licence.key");
+        var license = Path.Combine(_root, "license.key");
         File.WriteAllText(license, "key");
         Directory.CreateDirectory(Build);
         return new ConsoleTarget(name, sdk, license, command);
@@ -34,8 +34,8 @@ public sealed class ConsoleTargetTests : IDisposable
 
         Assert.Equal("Enter the path to the Switch SDK.", (ready with { Sdk = "" }).Problem(Build));
         Assert.Equal($"The Switch SDK folder was not found at {_root}/nope.", (ready with { Sdk = $"{_root}/nope" }).Problem(Build));
-        Assert.Equal("Enter the path to the Switch licence file.", (ready with { License = "" }).Problem(Build));
-        Assert.Equal($"The Switch licence file was not found at {_root}/nope.key.", (ready with { License = $"{_root}/nope.key" }).Problem(Build));
+        Assert.Equal("Enter the path to the Switch license file.", (ready with { License = "" }).Problem(Build));
+        Assert.Equal($"The Switch license file was not found at {_root}/nope.key.", (ready with { License = $"{_root}/nope.key" }).Problem(Build));
         Assert.Equal("Enter the Switch packager command.", (ready with { Command = "  " }).Problem(Build));
         Assert.Equal(
             $"The Switch build folder was not found at {_root}/empty. Export a preset named Switch with Export all, or pick the folder in Build to package.",
@@ -75,15 +75,15 @@ public sealed class ConsoleTargetTests : IDisposable
 
         Assert.Null(failure);
         Assert.Equal(Path.Combine(_root, "sdk dir", "bin", "packer").Replace('\\', '/'), program!.Replace('\\', '/'));
-        Assert.Equal(["--in", Build, "--key", Path.Combine(_root, "licence.key"), "--verbose"], arguments);
+        Assert.Equal(["--in", Build, "--key", Path.Combine(_root, "license.key"), "--verbose"], arguments);
     }
 
     [Fact]
     public async Task A_command_that_fails_says_its_code_and_the_end_of_its_output()
     {
-        var failure = await Ready().Package(Build, (_, _) => Task.FromResult(new ToolResult(3, "starting\nbad licence\n")));
+        var failure = await Ready().Package(Build, (_, _) => Task.FromResult(new ToolResult(3, "starting\nbad license\n")));
 
-        Assert.Equal("The Switch packager stopped with code 3. starting\nbad licence", failure);
+        Assert.Equal("The Switch packager stopped with code 3. starting\nbad license", failure);
     }
 
     [Fact]

@@ -98,11 +98,11 @@ has started it.
   and depot ids go in a `steam` section of `project.orblit`. The `steamcmd`
   path and the account name go in `editor_settings.cfg`. No password is read
   or stored, so log in once with `steamcmd` in a terminal first. Switch,
-  PlayStation and Xbox each keep an SDK folder, a licence file, a packager
+  PlayStation and Xbox each keep an SDK folder, a license file, a packager
   command and a build folder, per user. An empty build folder means the
   folder All builds made for the console. The command runs with no shell.
   `{content}`, `{sdk}` and `{license}` stand for the build folder, the SDK
-  folder and the licence file. The editor checks that each exists and
+  folder and the license file. The editor checks that each exists and
   reports the exit code and the last lines the command printed. It does not
   know what the command does.
 - File > Project settings lists the engine's settings by section. The basic

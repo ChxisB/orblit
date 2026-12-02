@@ -30,10 +30,10 @@ public sealed class ToolRunTests : IDisposable
             return;
         }
 
-        var result = await ToolRun.Start("/bin/sh", ["-c", "echo no licence; exit 4"]);
+        var result = await ToolRun.Start("/bin/sh", ["-c", "echo no license; exit 4"]);
 
         Assert.Equal(4, result.ExitCode);
-        Assert.Equal("no licence", result.Tail());
+        Assert.Equal("no license", result.Tail());
     }
 
     [Fact]
