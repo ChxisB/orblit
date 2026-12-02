@@ -18,6 +18,7 @@ internal static class ExportBatch
     /// </summary>
     public static IReadOnlyList<ExportJob> Plan(IReadOnlyList<ExportPreset> presets, string folder)
     {
+        // Case is ignored because a build folder is often unpacked on a Mac or a Windows computer, which do not tell them apart.
         var clash = presets
             .GroupBy(preset => Clean(preset.Name), StringComparer.OrdinalIgnoreCase)
             .FirstOrDefault(group => group.Count() > 1);

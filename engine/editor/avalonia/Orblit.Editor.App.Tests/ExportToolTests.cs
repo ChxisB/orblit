@@ -332,7 +332,7 @@ public sealed class ExportToolTests : IDisposable
             Assert.True(File.Exists(Path.Combine(folder, "Linux.zip")));
             Assert.False(File.Exists(Path.Combine(folder, "Web.zip")));
             Assert.True(File.Exists(Path.Combine(folder, "macOS", "Game.app")));
-            Assert.Equal($"Exported 2 of 3 to {folder}, each with a zip.\nWeb did not export. No export template found.", tool.Status.Text);
+            Assert.Equal($"Exported 2 of 3 to {folder}. Each export that worked has a zip beside its folder.\nWeb did not export. No export template found.", tool.Status.Text);
         });
     }
 
@@ -355,7 +355,7 @@ public sealed class ExportToolTests : IDisposable
     }
 
     [Fact]
-    public void A_zip_that_cannot_be_made_is_that_presets_failure_and_says_the_build_was_made()
+    public void A_zip_that_cannot_be_made_is_that_presets_failure()
     {
         UiThread.Run(async () =>
         {
@@ -369,8 +369,8 @@ public sealed class ExportToolTests : IDisposable
             Press(tool.ExportAllButton);
             await Finished(tool);
 
-            Assert.Contains("macOS did not export. The build was made but not zipped.", tool.Status.Text);
-            Assert.StartsWith($"Exported 0 of 1 to {Path.Combine(_root, "out")}, each with a zip.", tool.Status.Text);
+            Assert.Contains("macOS did not export. The zip was not made.", tool.Status.Text);
+            Assert.StartsWith($"Exported 0 of 1 to {Path.Combine(_root, "out")}.", tool.Status.Text);
         });
     }
 }

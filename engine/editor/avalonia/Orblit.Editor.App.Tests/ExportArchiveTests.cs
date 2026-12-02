@@ -55,6 +55,50 @@ public sealed class ExportArchiveTests : IDisposable
     }
 
     [Fact]
+    public void A_symbolic_link_is_packed_as_a_link_and_not_as_a_second_copy()
+    {
+        // The Mac exporter links the files of a framework, and Windows needs a privilege to make a link.
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        var folder = Build();
+        var frameworks = Path.Combine(folder, "Game.app", "Contents", "Frameworks");
+        Directory.CreateDirectory(Path.Combine(frameworks, "A"));
+        File.WriteAllText(Path.Combine(frameworks, "A", "lib.dylib"), "code");
+        File.CreateSymbolicLink(Path.Combine(frameworks, "Current"), "A");
+        File.CreateSymbolicLink(Path.Combine(frameworks, "lib.dylib"), "A/lib.dylib");
+
+        var zip = ExportArchive.Pack(folder);
+
+        using var archive = ZipFile.OpenRead(zip);
+        var current = archive.GetEntry("Game.app/Contents/Frameworks/Current")!;
+        Assert.Equal(0xA000, (current.ExternalAttributes >>> 16) & 0xF000);
+        using (var reader = new StreamReader(current.Open()))
+        {
+            Assert.Equal("A", reader.ReadToEnd());
+        }
+
+        var file = archive.GetEntry("Game.app/Contents/Frameworks/lib.dylib")!;
+        Assert.Equal(0xA000, (file.ExternalAttributes >>> 16) & 0xF000);
+        Assert.DoesNotContain(archive.Entries, entry => entry.FullName.StartsWith("Game.app/Contents/Frameworks/Current/", StringComparison.Ordinal));
+        Assert.Equal(4, archive.GetEntry("Game.app/Contents/Frameworks/A/lib.dylib")!.Length);
+    }
+
+    [Fact]
+    public void An_empty_folder_is_kept()
+    {
+        var folder = Build();
+        Directory.CreateDirectory(Path.Combine(folder, "empty"));
+
+        var zip = ExportArchive.Pack(folder);
+
+        using var archive = ZipFile.OpenRead(zip);
+        Assert.Contains(archive.Entries, entry => entry.FullName == "empty/");
+    }
+
+    [Fact]
     public void An_old_zip_is_replaced_and_no_part_file_is_left()
     {
         var folder = Build();

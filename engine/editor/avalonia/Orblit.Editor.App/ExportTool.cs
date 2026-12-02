@@ -269,7 +269,7 @@ internal sealed class ExportTool
             var done = 0;
             var results = await ExportBatch.Run(jobs, zip ? ExportAndZip : _project!.Export, job => _status.Text = $"Exporting {job.Preset}, {++done} of {jobs.Count}. The engine imports and builds the project first, which can take a minute.");
             var failed = results.Where(result => result.Failure is not null).ToArray();
-            var head = $"Exported {results.Count - failed.Length} of {results.Count} to {folder}{(zip ? ", each with a zip." : ".")}";
+            var head = $"Exported {results.Count - failed.Length} of {results.Count} to {folder}.{(zip ? " Each export that worked has a zip beside its folder." : "")}";
             _status.Text = string.Join("\n", failed.Select(result => $"{result.Job.Preset} did not export. {result.Failure}").Prepend(head));
         }
         catch (InvalidOperationException error)
@@ -284,7 +284,7 @@ internal sealed class ExportTool
         }
     }
 
-    // The build is whole when the zip fails, so the reason says so and the folder stays.
+    // The build is whole when the zip fails, so the folder stays and the job reports only the zip.
     async Task ExportAndZip(string preset, string path)
     {
         await _project!.Export(preset, path);
@@ -294,7 +294,7 @@ internal sealed class ExportTool
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            throw new IOException($"The build was made but not zipped. {error.Message}", error);
+            throw new IOException($"The zip was not made. {error.Message}", error);
         }
     }
 
