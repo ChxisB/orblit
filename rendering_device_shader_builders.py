@@ -5,7 +5,7 @@ import os.path
 from methods import compress_buffer, format_buffer, generated_wrapper, print_error, to_raw_cstring
 
 
-class RDHeaderStruct:
+class RenderingDeviceHeaderStruct:
     def __init__(self):
         self.vertex_lines = []
         self.fragment_lines = []
@@ -37,7 +37,9 @@ class RDHeaderStruct:
         self.intersection_offset = 0
 
 
-def include_file_in_rd_header(filename: str, header_data: RDHeaderStruct, depth: int) -> RDHeaderStruct:
+def include_file_in_rendering_device_header(
+    filename: str, header_data: RenderingDeviceHeaderStruct, depth: int
+) -> RenderingDeviceHeaderStruct:
     with open(filename, "r", encoding="utf-8") as fs:
         line = fs.readline()
 
@@ -113,40 +115,40 @@ def include_file_in_rd_header(filename: str, header_data: RDHeaderStruct, depth:
 
                 if included_file not in header_data.vertex_included_files and header_data.reading == "vertex":
                     header_data.vertex_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif included_file not in header_data.fragment_included_files and header_data.reading == "fragment":
                     header_data.fragment_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif included_file not in header_data.compute_included_files and header_data.reading == "compute":
                     header_data.compute_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif included_file not in header_data.raygen_included_files and header_data.reading == "raygen":
                     header_data.raygen_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif included_file not in header_data.any_hit_included_files and header_data.reading == "any_hit":
                     header_data.any_hit_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif (
                     included_file not in header_data.closest_hit_included_files and header_data.reading == "closest_hit"
                 ):
                     header_data.closest_hit_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif included_file not in header_data.miss_included_files and header_data.reading == "miss":
                     header_data.miss_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif (
                     included_file not in header_data.intersection_included_files
                     and header_data.reading == "intersection"
                 ):
                     header_data.intersection_included_files += [included_file]
-                    if include_file_in_rd_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_rendering_device_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
 
                 line = fs.readline()
@@ -176,8 +178,8 @@ def include_file_in_rd_header(filename: str, header_data: RDHeaderStruct, depth:
     return header_data
 
 
-def build_rd_header(filename: str, shader: str) -> None:
-    include_file_in_rd_header(shader, header_data := RDHeaderStruct(), 0)
+def build_rendering_device_header(filename: str, shader: str) -> None:
+    include_file_in_rendering_device_header(shader, header_data := RenderingDeviceHeaderStruct(), 0)
     class_name = os.path.basename(shader).replace(".glsl", "").title().replace("_", "").replace(".", "") + "ShaderRD"
 
     if (
@@ -231,10 +233,10 @@ public:
 """)
 
 
-def build_rd_headers(target, source, env):
+def build_rendering_device_headers(target, source, env):
     env.NoCache(target)
     for src in source:
-        build_rd_header(f"{src}.gen.h", str(src))
+        build_rendering_device_header(f"{src}.gen.h", str(src))
 
 
 class RAWHeaderStruct:

@@ -12,12 +12,12 @@ from typing import Any
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../../"))
 
 import methods
-from opengl_shader_builders import build_gles3_header
-from rendering_device_shader_builders import build_raw_header, build_rd_header
+from opengl_shader_builders import build_opengl_header
+from rendering_device_shader_builders import build_raw_header, build_rendering_device_header
 
 FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
     (
-        build_gles3_header,
+        build_opengl_header,
         "tests/python_build/fixtures/opengl/vertex_fragment.out",
         {"shader": "tests/python_build/fixtures/opengl/vertex_fragment.glsl"},
     ),
@@ -32,12 +32,12 @@ FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
         {"shader": "tests/python_build/fixtures/glsl/vertex_fragment.glsl"},
     ),
     (
-        build_rd_header,
+        build_rendering_device_header,
         "tests/python_build/fixtures/rendering_device_glsl/compute.out",
         {"shader": "tests/python_build/fixtures/rendering_device_glsl/compute.glsl"},
     ),
     (
-        build_rd_header,
+        build_rendering_device_header,
         "tests/python_build/fixtures/rendering_device_glsl/vertex_fragment.out",
         {"shader": "tests/python_build/fixtures/rendering_device_glsl/vertex_fragment.glsl"},
     ),

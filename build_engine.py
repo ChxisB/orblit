@@ -1176,7 +1176,7 @@ env["SHOBJPREFIX"] = env["object_prefix"]
 
 GLSL_BUILDERS = {
     "RD_GLSL": env.Builder(
-        action=env.Run(rendering_device_shader_builders.build_rd_headers),
+        action=env.Run(rendering_device_shader_builders.build_rendering_device_headers),
         suffix="glsl.gen.h",
         src_suffix=".glsl",
     ),
@@ -1186,7 +1186,7 @@ GLSL_BUILDERS = {
         src_suffix=".glsl",
     ),
     "GLES3_GLSL": env.Builder(
-        action=env.Run(opengl_shader_builders.build_gles3_headers),
+        action=env.Run(opengl_shader_builders.build_opengl_headers),
         suffix="glsl.gen.h",
         src_suffix=".glsl",
     ),

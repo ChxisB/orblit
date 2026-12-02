@@ -5,7 +5,7 @@ import os.path
 from methods import compress_buffer, format_buffer, generated_wrapper, print_error
 
 
-class GLES3HeaderStruct:
+class OpenGLHeaderStruct:
     def __init__(self):
         self.vertex_lines = []
         self.fragment_lines = []
@@ -40,7 +40,7 @@ class GLES3HeaderStruct:
         self.specialization_values = []
 
 
-def include_file_in_gles3_header(filename: str, header_data: GLES3HeaderStruct, depth: int):
+def include_file_in_opengl_header(filename: str, header_data: OpenGLHeaderStruct, depth: int):
     with open(filename, "r", encoding="utf-8") as fs:
         line = fs.readline()
 
@@ -138,11 +138,11 @@ def include_file_in_gles3_header(filename: str, header_data: GLES3HeaderStruct, 
                 included_file = os.path.relpath(os.path.dirname(filename) + "/" + includeline)
                 if included_file not in header_data.vertex_included_files and header_data.reading == "vertex":
                     header_data.vertex_included_files += [included_file]
-                    if include_file_in_gles3_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_opengl_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
                 elif included_file not in header_data.fragment_included_files and header_data.reading == "fragment":
                     header_data.fragment_included_files += [included_file]
-                    if include_file_in_gles3_header(included_file, header_data, depth + 1) is None:
+                    if include_file_in_opengl_header(included_file, header_data, depth + 1) is None:
                         print_error(f'In file "{filename}": #include "{includeline}" could not be found!"')
 
                 line = fs.readline()
@@ -243,8 +243,8 @@ def include_file_in_gles3_header(filename: str, header_data: GLES3HeaderStruct, 
     return header_data
 
 
-def build_gles3_header(filename: str, shader: str) -> None:
-    include_file_in_gles3_header(shader, header_data := GLES3HeaderStruct(), 0)
+def build_opengl_header(filename: str, shader: str) -> None:
+    include_file_in_opengl_header(shader, header_data := OpenGLHeaderStruct(), 0)
     out_file_class = (
         os.path.basename(shader).replace(".glsl", "").title().replace("_", "").replace(".", "") + "ShaderGLES3"
     )
@@ -572,7 +572,7 @@ protected:
 """)
 
 
-def build_gles3_headers(target, source, env):
+def build_opengl_headers(target, source, env):
     env.NoCache(target)
     for src in source:
-        build_gles3_header(f"{src}.gen.h", str(src))
+        build_opengl_header(f"{src}.gen.h", str(src))
