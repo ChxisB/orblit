@@ -7,7 +7,7 @@ Import("env_modules")
 env_camera = env_modules.Clone()
 
 if env["platform"] in ["windows", "macos", "linuxbsd", "android", "ios", "visionos"]:
-    env_camera.add_source_files(env.modules_sources, "register_types.cpp")
+    env_camera.add_source_files(env.modules_sources, "camera_register.cpp")
 
 if env["platform"] == "windows":
     env_camera.add_source_files(env.modules_sources, "camera_win.cpp")

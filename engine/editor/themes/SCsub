@@ -3,18 +3,18 @@ from dist.utility.scons_hints import *
 
 Import("env")
 
-import editor_theme_builders
+import methods
 
 # Fonts
-flist = Glob("#thirdparty/fonts/*.ttf")
-flist.extend(Glob("#thirdparty/fonts/*.otf"))
-flist.extend(Glob("#thirdparty/fonts/*.woff"))
-flist.extend(Glob("#thirdparty/fonts/*.woff2"))
+flist = Glob("#external_libs/fonts/*.ttf")
+flist.extend(Glob("#external_libs/fonts/*.otf"))
+flist.extend(Glob("#external_libs/fonts/*.woff"))
+flist.extend(Glob("#external_libs/fonts/*.woff2"))
 flist.sort()
 env.CommandNoCache(
     "#engine/editor/themes/builtin_fonts.gen.h",
     flist,
-    env.Run(editor_theme_builders.make_fonts_header),
+    env.Run(methods.make_fonts_header),
 )
 
 env.add_source_files(env.editor_sources, "*.cpp")

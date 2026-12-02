@@ -3,7 +3,7 @@ from dist.utility.scons_hints import *
 
 Import("env")
 
-import default_theme_builders
+import methods
 
 env.add_source_files(env.scene_sources, "*.cpp")
 
@@ -11,6 +11,6 @@ SConscript("icons/SCsub")
 
 env.CommandNoCache(
     "#engine/scene/theme/default_font.gen.h",
-    "#thirdparty/fonts/OpenSans_SemiBold.woff2",
-    env.Run(default_theme_builders.make_fonts_header),
+    "#external_libs/fonts/OpenSans_SemiBold.woff2",
+    env.Run(methods.make_fonts_header),
 )

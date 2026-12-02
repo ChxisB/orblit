@@ -10,7 +10,7 @@ env_png = env.Clone()
 thirdparty_obj = []
 
 if env["builtin_libpng"]:
-    thirdparty_dir = "#thirdparty/libpng/"
+    thirdparty_dir = "#external_libs/libpng/"
     thirdparty_sources = [
         "png.c",
         "pngerror.c",

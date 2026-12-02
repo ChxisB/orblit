@@ -14,7 +14,7 @@ def modules_enabled_builder(target, source, env):
 
 def register_module_types_builder(target, source, env):
     modules = source[0].read()
-    mod_inc = "\n".join([f'#include "{value}/register_types.h"' for value in modules.values()])
+    mod_inc = "\n".join([f'#include "{value}/{key}_register.h"' for key, value in modules.items()])
     mod_init = "\n".join([
         f"""\
 #ifdef MODULE_{key.upper()}_ENABLED

@@ -192,7 +192,7 @@ quick for one who has. Eight rules hold everywhere:
 1. Build the engine library once, from the repo root:
 
    ```
-   scons platform=macos target=editor dev_build=yes library_type=shared_library
+   scons -f build_engine.py platform=macos target=editor dev_build=yes library_type=shared_library
    ```
 
    It writes `bin/liborblit.macos.editor.dev.arm64.dylib`. Set

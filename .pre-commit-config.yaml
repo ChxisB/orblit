@@ -3,7 +3,7 @@ default_language_version:
 
 exclude: |
   (?x)^(
-    .*thirdparty/.*|
+    .*external_libs/.*|
     .*-(dll|dylib|so)_wrap\.[ch]|
     engine/platform/android/java/editor/src/main/java/com/android/.*|
     engine/platform/android/java/lib/src/main/java/com/google/.*
@@ -15,7 +15,7 @@ repos:
     hooks:
       - id: check-executables-have-shebangs
       - id: check-shebang-scripts-are-executable
-        exclude: (SConstruct|SCsub)$ # SCons files use shebangs for syntax highlighting only.
+        exclude: (build_engine\.py|SCsub)$ # SCons files use shebangs for syntax highlighting only.
 
   - repo: https://github.com/pre-commit/mirrors-clang-format
     rev: v22.1.5
@@ -41,7 +41,7 @@ repos:
             (driver|platform)/\w+/.*|
             engine/editor/shader/shader_baker/shader_baker_export_plugin_platform_.*|
             engine/modules/camera/camera_.*|
-            engine/modules/openxr/extensions/platform/.*
+            engine/modules/xr/openxr/extensions/platform/.*
           )$
         args: [
             --fix,
@@ -57,11 +57,11 @@ repos:
     hooks:
       - id: ruff-check
         args: [--color=always]
-        files: (\.py|SConstruct|SCsub)$
+        files: (\.py|SCsub)$
         types_or: [text]
       - id: ruff-format
         args: [--color=always]
-        files: (\.py|SConstruct|SCsub)$
+        files: (\.py|SCsub)$
         types_or: [text]
 
   - repo: https://github.com/pre-commit/mirrors-mypy
@@ -98,7 +98,7 @@ repos:
         name: doc-status
         language: python
         entry: python docs/tools/doc_status.py
-        args: [docs/classes, engine/modules/*/doc_classes, engine/platform/*/doc_classes, -c]
+        args: [docs/classes, engine/modules/*/doc_classes, engine/modules/*/*/doc_classes, engine/platform/*/doc_classes, -c]
         pass_filenames: false
         files: ^(docs/classes|.*/doc_classes)/.*\.xml$
 
@@ -107,7 +107,7 @@ repos:
         language: python
         entry: python tests/python_build/validate_builders.py
         pass_filenames: false
-        files: ^(gles3|glsl)_builders\.py$
+        files: ^((opengl_shader_builders|rendering_device_shader_builders|methods)\.py|tests/python_build/.*)$
 
       - id: validate-xml
         name: validate-xml

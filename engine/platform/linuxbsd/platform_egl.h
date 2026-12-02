@@ -3,4 +3,4 @@
 
 #pragma once
 
-#include <thirdparty/glad/glad/egl.h> // IWYU pragma: export.
+#include <external_libs/glad/glad/egl.h> // IWYU pragma: export.

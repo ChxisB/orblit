@@ -15,7 +15,7 @@
 #include "core/os/os.h"
 
 #ifdef GL_API_ENABLED
-#include "backends/opengl/rasterizer_util_gles3.h"
+#include "backends/opengl/rasterizer_util_opengl.h"
 #endif
 
 using namespace GLES3;

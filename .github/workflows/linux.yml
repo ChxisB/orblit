@@ -157,7 +157,7 @@ jobs:
         if: matrix.legacy-scons
         uses: ./.github/actions/setup-scons
         with:
-          # Keep in step with the Ensure*Version calls in SConstruct.
+          # Keep in step with the Ensure*Version calls in build_engine.py.
           python-version: "3.10"
           scons-version: "4.4"
 
@@ -208,13 +208,13 @@ jobs:
 
       - name: Generate C# glue
         if: matrix.dotnet
-        run: ${{ matrix.bin }} --headless --generate-csharp-glue ./engine/modules/csharp/glue
+        run: ${{ matrix.bin }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
 
       - name: Build .NET solutions
         if: matrix.dotnet
         run: |
           dotnet --info
-          ./engine/modules/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=linuxbsd --werror
+          ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=linuxbsd --werror
 
       - name: Strip binaries
         if: matrix.upload
@@ -237,7 +237,7 @@ jobs:
 
       - name: Run .NET source generator tests
         if: matrix.dotnet
-        run: dotnet test engine/modules/csharp/editor/Orblit.NET.Sdk/Orblit.SourceGenerators.Tests
+        run: dotnet test engine/modules/scripting/csharp/editor/Orblit.NET.Sdk/Orblit.SourceGenerators.Tests
 
       # A diff here means a code change that left the class reference out of date.
       - name: Check the class reference

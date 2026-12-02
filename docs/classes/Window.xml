@@ -397,12 +397,6 @@
 				Returns [code]true[/code] if the window can be maximized (the maximize button is enabled).
 			</description>
 		</method>
-		<method name="is_using_font_oversampling" qualifiers="const">
-			<return type="bool" />
-			<description>
-				Returns [code]true[/code] if font oversampling is enabled. See [method set_use_font_oversampling].
-			</description>
-		</method>
 		<method name="move_to_center">
 			<return type="void" />
 			<description>
@@ -618,13 +612,6 @@
 			<description>
 				If [param unparent] is [code]true[/code], the window is automatically unparented when going invisible.
 				[b]Note:[/b] Make sure to keep a reference to the node, otherwise it will be orphaned. You also need to manually call [method Entity.queue_destroy] to free the window if it's not parented.
-			</description>
-		</method>
-		<method name="set_use_font_oversampling">
-			<return type="void" />
-			<param index="0" name="enable" type="bool" />
-			<description>
-				Enables font oversampling. This makes fonts look better when they are scaled up.
 			</description>
 		</method>
 		<method name="show">

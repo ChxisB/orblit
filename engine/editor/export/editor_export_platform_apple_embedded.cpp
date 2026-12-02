@@ -17,8 +17,8 @@
 #include "startup/main.h"
 #include "systems/display/display_system.h"
 
+#include "modules/image_formats/svg/image_loader_svg.h"
 #include "modules/modules_enabled.gen.h" // IWYU pragma: keep. For mono.
-#include "modules/svg/image_loader_svg.h"
 
 #ifdef MACOS_ENABLED
 #include "core/io/json.h"

@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import TextIO, cast
 
 from dist.utility.color import print_error, print_info, print_warning
-from platform_methods import detect_arch
+from platform_helpers import detect_arch
 
 # Get the "Orblit" folder name ahead of time
 base_folder = Path(__file__).resolve().parent
@@ -22,7 +22,7 @@ base_folder = Path(__file__).resolve().parent
 compiler_version_cache = None
 
 # Listing all the folders we have converted
-# for SCU in scu_builders.py
+# for SCU in unity_build.py
 _scu_folders = set[str]()
 
 
@@ -239,7 +239,8 @@ def detect_modules(search_path, recursive=False):
 
     `search_path` - a directory path containing modules. The path may point to
     a single module, which may have other nested modules. A module must have
-    "register_types.h", "SCsub", "config.py" files created to be detected.
+    "<module>_register.h", "SCsub", "config.py" files created to be detected, where
+    `<module>` is the name of the module folder.
 
     `recursive` - if `True`, then all subdirectories are searched for modules as
     specified by the `search_path`, otherwise collects all modules under the
@@ -256,6 +257,13 @@ def detect_modules(search_path, recursive=False):
         module_name = os.path.basename(path)
         module_path = path.replace("\\", "/")  # win32
         modules[module_name] = module_path
+
+    def consider(path):
+        if is_module(path):
+            add_module(path)
+        elif has_old_register_file(path):
+            name = os.path.basename(path)
+            print_warning(f'Skipping "{path}". Rename its register_types.h to {name}_register.h so the build finds it.')
 
     def is_engine(path):
         # Prevent recursively detecting modules in self and other
@@ -275,19 +283,16 @@ def detect_modules(search_path, recursive=False):
         return files
 
     if not recursive:
-        if is_module(search_path):
-            add_module(search_path)
+        consider(search_path)
         for path in get_files(search_path):
             if is_engine(path):
                 continue
-            if is_module(path):
-                add_module(path)
+            consider(path)
     else:
         to_search = [search_path]
         while to_search:
             path = to_search.pop()
-            if is_module(path):
-                add_module(path)
+            consider(path)
             for child in get_files(path):
                 if not os.path.isdir(child):
                     continue
@@ -297,14 +302,38 @@ def detect_modules(search_path, recursive=False):
     return modules
 
 
+def detect_grouped_modules(search_path):
+    """Detects built-in modules, which sit at `search_path` or one group folder below it.
+
+    A group folder holds modules and is not a module itself. The result is sorted
+    by module name, so the registration order does not depend on the grouping.
+    """
+    modules = detect_modules(search_path)
+    for group in sorted(glob.glob(os.path.join(search_path, "*"))):
+        if os.path.isdir(group) and not is_module(group):
+            for name, path in detect_modules(group).items():
+                if name in modules:
+                    raise ValueError(f"Module '{name}' is at '{modules[name]}' and at '{path}'. Names must be unique.")
+                modules[name] = path
+    return OrderedDict(sorted(modules.items()))
+
+
 def is_module(path):
     if not os.path.isdir(path):
         return False
-    must_exist = ["register_types.h", "SCsub", "config.py"]
+    must_exist = [f"{os.path.basename(path)}_register.h", "SCsub", "config.py"]
     for f in must_exist:
         if not os.path.exists(os.path.join(path, f)):
             return False
     return True
+
+
+def has_old_register_file(path):
+    """True for a folder that would be a module if its register file still had the old name."""
+    if not os.path.isdir(path):
+        return False
+    must_exist = ["register_types.h", "SCsub", "config.py"]
+    return all(os.path.exists(os.path.join(path, f)) for f in must_exist)
 
 
 def convert_custom_modules_path(path):
@@ -979,7 +1008,7 @@ def dump(env):
 
 # Custom Visual Studio project generation logic that supports any platform that has a msvs.py
 # script, so Visual Studio can be used to run scons for any platform, with the right defines per target.
-# Invoked with scons vsproj=yes
+# Invoked with scons -f build_engine.py vsproj=yes
 #
 # Only platforms that opt in to vs proj generation by having a msvs.py file in the platform folder are included.
 # Platforms with a msvs.py file will be added to the solution, but only the current active platform+target+arch
@@ -990,12 +1019,12 @@ def dump(env):
 # but will have the files and configuration for the windows editor target.
 #
 # To generate build configuration files for all platforms+targets+arch combinations, users can call
-#   scons vsproj=yes
+#   scons -f build_engine.py vsproj=yes
 # for each combination of platform+target+arch. This will generate the relevant vs project files but
 # skip the build process. This lets project files be quickly generated even if there are build errors.
 #
 # To generate AND build from the command line:
-#   scons vsproj=yes vsproj_gen_only=no
+#   scons -f build_engine.py vsproj=yes vsproj_gen_only=no
 def generate_vs_project(env, original_args, project_name="orblit"):
     # Augmented glob_recursive that also fills the dirs argument with traversed directories that have content.
     def glob_recursive_2(pattern, dirs, node="."):
@@ -1324,6 +1353,7 @@ def generate_vs_project(env, original_args, project_name="orblit"):
         # last double quote off, confusing MSBuild
         common_build_postfix = [
             "--directory=&quot;$(ProjectDir.TrimEnd(&apos;\\&apos;))&quot;",
+            "--file=build_engine.py",
             "progress=no",
             f"platform={platform}",
             f"target={target}",
@@ -1586,6 +1616,22 @@ def format_buffer(buffer: bytes, indent: int = 0, width: int = 120) -> str:
         r"\g<1>\n" + ("\t" * indent),
         ", ".join(map(str, buffer)),
     )
+
+
+def make_fonts_header(target, source, env):
+    with generated_wrapper(str(target[0])) as file:
+        for src in map(str, source):
+            # Saving uncompressed, since FreeType will reference from memory pointer.
+            buffer = get_buffer(src)
+            name = os.path.splitext(os.path.basename(src))[0]
+
+            file.write(f"""\
+inline constexpr int _font_{name}_size = {len(buffer)};
+inline constexpr unsigned char _font_{name}[] = {{
+	{format_buffer(buffer, 1)}
+}};
+
+""")
 
 
 ############################################################

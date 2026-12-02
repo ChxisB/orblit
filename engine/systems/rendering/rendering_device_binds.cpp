@@ -5,7 +5,7 @@
 
 #include "modules/modules_enabled.gen.h" // For glslang.
 #ifdef MODULE_GLSLANG_ENABLED
-#include "modules/glslang/shader_compile.h"
+#include "modules/rendering/glslang/shader_compile.h"
 #endif
 
 #include "systems/rendering/shader_include_db.h"

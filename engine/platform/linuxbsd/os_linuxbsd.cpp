@@ -41,7 +41,7 @@
 #endif
 #endif
 #if defined(GLES3_ENABLED)
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #include <dlfcn.h>
@@ -63,7 +63,7 @@
 
 #ifdef __linux__
 namespace GameMode {
-#include <thirdparty/misc/gamemode_client.h>
+#include <external_libs/misc/gamemode_client.h>
 }
 
 #include "core/config/project_settings.h"

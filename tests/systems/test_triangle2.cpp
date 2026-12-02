@@ -9,7 +9,7 @@ TEST_FORCE_LINK(test_triangle2)
 
 #ifdef MODULE_NAVIGATION_PLANAR_ENABLED
 
-#include "modules/navigation_planar/triangle2.h"
+#include "modules/navigation/navigation_planar/triangle2.h"
 
 namespace TestTriangle2 {
 

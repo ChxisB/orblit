@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ScreenSampler" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Feeds a [BodyController3D] from on-screen sticks and buttons.
+	</brief_description>
+	<description>
+		Each physics step the sampler passes the value of [member move_stick] and the held state of the two buttons to the controller with [method BodyController3D.set_input]. Each frame it turns the view by the value of [member look_stick]. It runs before the controller, so the controller sees the input of the same step. While nothing is touched, it stays silent after one last report, so a [DeviceSampler] can feed the same controller.
+		Every path is optional. A path that is empty, or that points at the wrong type, reads as no input. A toggle button counts as held while it is toggled on.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="controller" type="EntityPath" setter="set_controller" getter="get_controller" default="EntityPath(&quot;&quot;)">
+			The path to the [BodyController3D] to feed. An empty or wrong path means the sampler does nothing.
+		</member>
+		<member name="jump_button" type="EntityPath" setter="set_jump_button" getter="get_jump_button" default="EntityPath(&quot;&quot;)">
+			The path to the [BaseButton] that jumps while it is held.
+		</member>
+		<member name="look_speed" type="float" setter="set_look_speed" getter="get_look_speed" default="3.0">
+			How fast a fully pushed look stick turns the view, in radians per second. The default is [code]3.0[/code].
+		</member>
+		<member name="look_stick" type="EntityPath" setter="set_look_stick" getter="get_look_stick" default="EntityPath(&quot;&quot;)">
+			The path to the [VirtualJoystick] that turns the view.
+		</member>
+		<member name="move_stick" type="EntityPath" setter="set_move_stick" getter="get_move_stick" default="EntityPath(&quot;&quot;)">
+			The path to the [VirtualJoystick] that moves the body. Up on the stick is forward.
+		</member>
+		<member name="run_physics_priority" type="int" setter="set_run_physics_priority" getter="get_run_physics_priority" overrides="Entity" default="-1" />
+		<member name="sprint_button" type="EntityPath" setter="set_sprint_button" getter="get_sprint_button" default="EntityPath(&quot;&quot;)">
+			The path to the [BaseButton] that sprints while it is held.
+		</member>
+	</members>
+</class>

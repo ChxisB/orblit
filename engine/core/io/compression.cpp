@@ -5,7 +5,7 @@
 
 #include "core/io/zip_io.h"
 
-#include <thirdparty/misc/fastlz.h>
+#include <external_libs/misc/fastlz.h>
 
 #include <zlib.h>
 #include <zstd.h>

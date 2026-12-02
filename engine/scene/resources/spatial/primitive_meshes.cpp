@@ -14,7 +14,7 @@
 #include "systems/rendering/rendering_system.h"
 #include "systems/rendering/rendering_system_enums.h"
 
-#include <thirdparty/misc/polypartition.h>
+#include <external_libs/misc/polypartition.h>
 
 #define PADDING_REF_SIZE 1024.0
 

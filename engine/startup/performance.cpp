@@ -31,7 +31,7 @@
 #include "modules/modules_enabled.gen.h"
 
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
-#include "modules/texture_streaming/texture_streaming.h"
+#include "modules/rendering/texture_streaming/texture_streaming.h"
 #endif
 
 Performance *Performance::singleton = nullptr;

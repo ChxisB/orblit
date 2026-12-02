@@ -14,7 +14,7 @@
 #include <dxgi1_6.h>
 
 #if !defined(_MSC_VER)
-#include <thirdparty/directx_headers/include/dxguids/dxguids.h>
+#include <external_libs/directx_headers/include/dxguids/dxguids.h>
 
 #include <guiddef.h>
 #endif

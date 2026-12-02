@@ -49,11 +49,11 @@
 #endif
 #include "gl_manager_macos_legacy.h"
 
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #if defined(RD_ENABLED)
-#include "systems/rendering/renderer_rd/renderer_compositor_rd.h"
+#include "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
 #include "systems/rendering/rendering_device.h"
 
 #if defined(VULKAN_ENABLED)

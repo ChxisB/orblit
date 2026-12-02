@@ -5,7 +5,7 @@
 
 #include "core/object/class_registry.h"
 #ifdef RD_ENABLED
-#include "systems/rendering/renderer_rd/storage_rd/texture_storage.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/texture_storage.h"
 #endif
 
 void XRInterfaceExtension::register_members() {

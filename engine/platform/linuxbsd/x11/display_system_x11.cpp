@@ -43,7 +43,7 @@
 #include "x11/rendering_context_driver_vulkan_x11.h"
 #endif
 
-#include "systems/rendering/renderer_rd/renderer_compositor_rd.h"
+#include "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
 #endif
 
 #ifdef GLES3_ENABLED
@@ -51,7 +51,7 @@
 #include "x11/gl_manager_x11.h"
 #include "x11/gl_manager_x11_egl.h"
 
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #ifdef DBUS_ENABLED

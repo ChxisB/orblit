@@ -46,5 +46,5 @@ runs:
         fi
 
         # shellcheck disable=SC2086 # SCONS_FLAGS holds several arguments.
-        scons platform="$PLATFORM" target="$TARGET" $SCONS_FLAGS "cache_path=$SCONS_CACHE" redirect_build_objects=no
+        scons -f build_engine.py platform="$PLATFORM" target="$TARGET" $SCONS_FLAGS "cache_path=$SCONS_CACHE" redirect_build_objects=no
         ls -l bin/

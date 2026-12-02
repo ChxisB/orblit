@@ -7,7 +7,7 @@
 
 #include "core/io/file_access_pack.h"
 
-#include <thirdparty/minizip/unzip.h>
+#include <external_libs/minizip/unzip.h>
 
 class ZipArchive : public PackSource {
 public:

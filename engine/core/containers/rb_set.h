@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "core/containers/rb_tree.h"
 #include "core/os/memory.h"
 #include "core/typedefs.h"
 
@@ -19,38 +20,13 @@
  */
 template <typename T, typename C = Comparator<T>, typename A = DefaultAllocator>
 class _WARN_UNUSED_ RBSet {
-	enum Color {
-		RED,
-		BLACK
-	};
-	struct _Data;
-
 public:
-	class Element {
+	class Element : public RBTreeNode<Element> {
 	private:
 		friend class RBSet<T, C, A>;
-		int color = RED;
-		Element *right = nullptr;
-		Element *left = nullptr;
-		Element *parent = nullptr;
-		Element *_next = nullptr;
-		Element *_prev = nullptr;
 		T value;
-		//_Data *data;
 
 	public:
-		const Element *next() const {
-			return _next;
-		}
-		Element *next() {
-			return _next;
-		}
-		const Element *prev() const {
-			return _prev;
-		}
-		Element *prev() {
-			return _prev;
-		}
 		T &get() {
 			return value;
 		}
@@ -142,123 +118,11 @@ public:
 	}
 #endif
 private:
-	struct _Data {
-		Element *_root = nullptr;
-		Element *_nil = nullptr;
-		int size_cache = 0;
+	RBTree<Element, A> _data;
 
-		_FORCE_INLINE_ _Data() {
-#ifdef GLOBALNIL_DISABLED
-			_nil = memnew_allocator(Element, A);
-			_nil->parent = _nil->left = _nil->right = _nil;
-			_nil->color = BLACK;
-#else
-			_nil = (Element *)&_GlobalNilClass::_nil;
-#endif
-		}
-
-		void _create_root() {
-			_root = memnew_allocator(Element, A);
-			_root->parent = _root->left = _root->right = _nil;
-			_root->color = BLACK;
-		}
-
-		void _free_root() {
-			if (_root) {
-				memdelete_allocator<Element, A>(_root);
-				_root = nullptr;
-			}
-		}
-
-		~_Data() {
-			_free_root();
-
-#ifdef GLOBALNIL_DISABLED
-			memdelete_allocator<Element, A>(_nil);
-#endif
-		}
-	};
-
-	_Data _data;
-
-	inline void _set_color(Element *p_node, int p_color) {
-		ERR_FAIL_COND(p_node == _data._nil && p_color == RED);
-		p_node->color = p_color;
-	}
-
-	inline void _rotate_left(Element *p_node) {
-		Element *r = p_node->right;
-		p_node->right = r->left;
-		if (r->left != _data._nil) {
-			r->left->parent = p_node;
-		}
-		r->parent = p_node->parent;
-		if (p_node == p_node->parent->left) {
-			p_node->parent->left = r;
-		} else {
-			p_node->parent->right = r;
-		}
-
-		r->left = p_node;
-		p_node->parent = r;
-	}
-
-	inline void _rotate_right(Element *p_node) {
-		Element *l = p_node->left;
-		p_node->left = l->right;
-		if (l->right != _data._nil) {
-			l->right->parent = p_node;
-		}
-		l->parent = p_node->parent;
-		if (p_node == p_node->parent->right) {
-			p_node->parent->right = l;
-		} else {
-			p_node->parent->left = l;
-		}
-
-		l->right = p_node;
-		p_node->parent = l;
-	}
-
-	inline Element *_successor(Element *p_node) const {
-		Element *node = p_node;
-
-		if (node->right != _data._nil) {
-			node = node->right;
-			while (node->left != _data._nil) { /* returns the minimum of the right subtree of node */
-				node = node->left;
-			}
-			return node;
-		} else {
-			while (node == node->parent->right) {
-				node = node->parent;
-			}
-
-			if (node->parent == _data._root) {
-				return nullptr; // No successor, as p_node = last node
-			}
-			return node->parent;
-		}
-	}
-
-	inline Element *_predecessor(Element *p_node) const {
-		Element *node = p_node;
-
-		if (node->left != _data._nil) {
-			node = node->left;
-			while (node->right != _data._nil) { /* returns the minimum of the left subtree of node */
-				node = node->right;
-			}
-			return node;
-		} else {
-			while (node == node->parent->left) {
-				node = node->parent;
-			}
-
-			if (node == _data._root) {
-				return nullptr; // No predecessor, as p_node = first node.
-			}
-			return node->parent;
+	void _ensure_root() {
+		if (!_data._root) {
+			_data.create_root(memnew_allocator(Element, A));
 		}
 	}
 
@@ -307,54 +171,6 @@ private:
 		return prev;
 	}
 
-	void _insert_rb_fix(Element *p_new_node) {
-		Element *node = p_new_node;
-		Element *nparent = node->parent;
-		Element *ngrand_parent = nullptr;
-
-		while (nparent->color == RED) {
-			ngrand_parent = nparent->parent;
-
-			if (nparent == ngrand_parent->left) {
-				if (ngrand_parent->right->color == RED) {
-					_set_color(nparent, BLACK);
-					_set_color(ngrand_parent->right, BLACK);
-					_set_color(ngrand_parent, RED);
-					node = ngrand_parent;
-					nparent = node->parent;
-				} else {
-					if (node == nparent->right) {
-						_rotate_left(nparent);
-						node = nparent;
-						nparent = node->parent;
-					}
-					_set_color(nparent, BLACK);
-					_set_color(ngrand_parent, RED);
-					_rotate_right(ngrand_parent);
-				}
-			} else {
-				if (ngrand_parent->left->color == RED) {
-					_set_color(nparent, BLACK);
-					_set_color(ngrand_parent->left, BLACK);
-					_set_color(ngrand_parent, RED);
-					node = ngrand_parent;
-					nparent = node->parent;
-				} else {
-					if (node == nparent->left) {
-						_rotate_right(nparent);
-						node = nparent;
-						nparent = node->parent;
-					}
-					_set_color(nparent, BLACK);
-					_set_color(ngrand_parent, RED);
-					_rotate_left(ngrand_parent);
-				}
-			}
-		}
-
-		_set_color(_data._root->left, BLACK);
-	}
-
 	Element *_insert(const T &p_value) {
 		Element *new_parent = _data._root;
 		Element *node = _data._root->left;
@@ -373,167 +189,9 @@ private:
 		}
 
 		Element *new_node = memnew_allocator(Element, A);
-		new_node->parent = new_parent;
-		new_node->right = _data._nil;
-		new_node->left = _data._nil;
 		new_node->value = p_value;
-		//new_node->data=_data;
-
-		if (new_parent == _data._root || less(p_value, new_parent->value)) {
-			new_parent->left = new_node;
-		} else {
-			new_parent->right = new_node;
-		}
-
-		new_node->_next = _successor(new_node);
-		new_node->_prev = _predecessor(new_node);
-		if (new_node->_next) {
-			new_node->_next->_prev = new_node;
-		}
-		if (new_node->_prev) {
-			new_node->_prev->_next = new_node;
-		}
-
-		_data.size_cache++;
-		_insert_rb_fix(new_node);
+		_data.attach(new_node, new_parent, new_parent == _data._root || less(p_value, new_parent->value));
 		return new_node;
-	}
-
-	void _erase_fix_rb(Element *p_node) {
-		Element *root = _data._root->left;
-		Element *node = _data._nil;
-		Element *sibling = p_node;
-		Element *parent = sibling->parent;
-
-		while (node != root) { // If red node found, will exit at a break
-			if (sibling->color == RED) {
-				_set_color(sibling, BLACK);
-				_set_color(parent, RED);
-				if (sibling == parent->right) {
-					sibling = sibling->left;
-					_rotate_left(parent);
-				} else {
-					sibling = sibling->right;
-					_rotate_right(parent);
-				}
-			}
-			if ((sibling->left->color == BLACK) && (sibling->right->color == BLACK)) {
-				_set_color(sibling, RED);
-				if (parent->color == RED) {
-					_set_color(parent, BLACK);
-					break;
-				} else { // loop: haven't found any red nodes yet
-					node = parent;
-					parent = node->parent;
-					sibling = (node == parent->left) ? parent->right : parent->left;
-				}
-			} else {
-				if (sibling == parent->right) {
-					if (sibling->right->color == BLACK) {
-						_set_color(sibling->left, BLACK);
-						_set_color(sibling, RED);
-						_rotate_right(sibling);
-						sibling = sibling->parent;
-					}
-					_set_color(sibling, parent->color);
-					_set_color(parent, BLACK);
-					_set_color(sibling->right, BLACK);
-					_rotate_left(parent);
-					break;
-				} else {
-					if (sibling->left->color == BLACK) {
-						_set_color(sibling->right, BLACK);
-						_set_color(sibling, RED);
-						_rotate_left(sibling);
-						sibling = sibling->parent;
-					}
-
-					_set_color(sibling, parent->color);
-					_set_color(parent, BLACK);
-					_set_color(sibling->left, BLACK);
-					_rotate_right(parent);
-					break;
-				}
-			}
-		}
-
-		ERR_FAIL_COND(_data._nil->color != BLACK);
-	}
-
-	void _erase(Element *p_node) {
-		Element *rp = ((p_node->left == _data._nil) || (p_node->right == _data._nil)) ? p_node : p_node->_next;
-		Element *node = (rp->left == _data._nil) ? rp->right : rp->left;
-
-		Element *sibling = nullptr;
-		if (rp == rp->parent->left) {
-			rp->parent->left = node;
-			sibling = rp->parent->right;
-		} else {
-			rp->parent->right = node;
-			sibling = rp->parent->left;
-		}
-
-		if (node->color == RED) {
-			node->parent = rp->parent;
-			_set_color(node, BLACK);
-		} else if (rp->color == BLACK && rp->parent != _data._root) {
-			_erase_fix_rb(sibling);
-		}
-
-		if (rp != p_node) {
-			ERR_FAIL_COND(rp == _data._nil);
-
-			rp->left = p_node->left;
-			rp->right = p_node->right;
-			rp->parent = p_node->parent;
-			rp->color = p_node->color;
-			if (p_node->left != _data._nil) {
-				p_node->left->parent = rp;
-			}
-			if (p_node->right != _data._nil) {
-				p_node->right->parent = rp;
-			}
-
-			if (p_node == p_node->parent->left) {
-				p_node->parent->left = rp;
-			} else {
-				p_node->parent->right = rp;
-			}
-		}
-
-		if (p_node->_next) {
-			p_node->_next->_prev = p_node->_prev;
-		}
-		if (p_node->_prev) {
-			p_node->_prev->_next = p_node->_next;
-		}
-
-		memdelete_allocator<Element, A>(p_node);
-		_data.size_cache--;
-		ERR_FAIL_COND(_data._nil->color == RED);
-	}
-
-	void _calculate_depth(Element *p_element, int &p_max_d, int p_d) const {
-		if (p_element == _data._nil) {
-			return;
-		}
-
-		_calculate_depth(p_element->left, p_max_d, p_d + 1);
-		_calculate_depth(p_element->right, p_max_d, p_d + 1);
-
-		if (p_d > p_max_d) {
-			p_max_d = p_d;
-		}
-	}
-
-	void _cleanup_tree(Element *p_element) {
-		if (p_element == _data._nil) {
-			return;
-		}
-
-		_cleanup_tree(p_element->left);
-		_cleanup_tree(p_element->right);
-		memdelete_allocator<Element, A>(p_element);
 	}
 
 	void _copy_from(const RBSet &p_set) {
@@ -575,72 +233,30 @@ public:
 	}
 
 	Element *insert(const T &p_value) {
-		if (!_data._root) {
-			_data._create_root();
-		}
+		_ensure_root();
 		return _insert(p_value);
 	}
 
 	void erase(Element *p_element) {
-		if (!_data._root || !p_element) {
-			return;
-		}
-
-		_erase(p_element);
-		if (_data.size_cache == 0 && _data._root) {
-			_data._free_root();
-		}
+		_data.erase(p_element);
 	}
 
 	bool erase(const T &p_value) {
-		if (!_data._root) {
-			return false;
-		}
-
 		Element *e = find(p_value);
 		if (!e) {
 			return false;
 		}
 
-		_erase(e);
-		if (_data.size_cache == 0 && _data._root) {
-			_data._free_root();
-		}
+		_data.erase(e);
 		return true;
 	}
 
 	Element *front() const {
-		if (!_data._root) {
-			return nullptr;
-		}
-
-		Element *e = _data._root->left;
-		if (e == _data._nil) {
-			return nullptr;
-		}
-
-		while (e->left != _data._nil) {
-			e = e->left;
-		}
-
-		return e;
+		return _data.front();
 	}
 
 	Element *back() const {
-		if (!_data._root) {
-			return nullptr;
-		}
-
-		Element *e = _data._root->left;
-		if (e == _data._nil) {
-			return nullptr;
-		}
-
-		while (e->right != _data._nil) {
-			e = e->right;
-		}
-
-		return e;
+		return _data.back();
 	}
 
 	inline bool is_empty() const {
@@ -651,25 +267,11 @@ public:
 	}
 
 	int calculate_depth() const {
-		// used for debug mostly
-		if (!_data._root) {
-			return 0;
-		}
-
-		int max_d = 0;
-		_calculate_depth(_data._root->left, max_d, 0);
-		return max_d;
+		return _data.calculate_depth();
 	}
 
 	void clear() {
-		if (!_data._root) {
-			return;
-		}
-
-		_cleanup_tree(_data._root->left);
-		_data._root->left = _data._nil;
-		_data.size_cache = 0;
-		_data._free_root();
+		_data.clear();
 	}
 
 	void operator=(const RBSet &p_set) {
@@ -685,8 +287,7 @@ public:
 			return;
 		}
 
-		SWAP(_data._root, p_set._data._root);
-		SWAP(_data.size_cache, p_set._data.size_cache);
+		_data.swap(p_set._data);
 	}
 
 	explicit RBSet(const RBSet &p_set) {
@@ -694,11 +295,7 @@ public:
 	}
 
 	RBSet(RBSet &&p_set) {
-		_data._root = p_set._data._root;
-		_data.size_cache = p_set._data.size_cache;
-
-		p_set._data._root = nullptr;
-		p_set._data.size_cache = 0;
+		_data.swap(p_set._data);
 	}
 
 	RBSet(std::initializer_list<T> p_init) {

@@ -27,11 +27,11 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/image_texture.h"
 
+#include "modules/image_formats/svg/image_loader_svg.h"
 #include "modules/modules_enabled.gen.h" // IWYU pragma: keep. For mono.
-#include "modules/svg/image_loader_svg.h"
 
 #ifdef MODULE_CSHARP_ENABLED
-#include "modules/csharp/utils/path_utils.h"
+#include "modules/scripting/csharp/utils/path_utils.h"
 #endif
 
 #ifdef ANDROID_ENABLED

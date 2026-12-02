@@ -206,18 +206,18 @@
 				Returns [code]true[/code] if the given subgizmo is currently selected. Can be used to highlight selected elements during [method _redraw].
 			</description>
 		</method>
-		<method name="set_hidden">
-			<return type="void" />
-			<param index="0" name="hidden" type="bool" />
-			<description>
-				Sets the gizmo's hidden state. If [code]true[/code], the gizmo will be hidden. If [code]false[/code], it will be shown.
-			</description>
-		</method>
 		<method name="set_entity_3d">
 			<return type="void" />
 			<param index="0" name="node" type="Entity" />
 			<description>
 				Sets the reference [Entity3D] node for the gizmo. [param node] must inherit from [Entity3D].
+			</description>
+		</method>
+		<method name="set_hidden">
+			<return type="void" />
+			<param index="0" name="hidden" type="bool" />
+			<description>
+				Sets the gizmo's hidden state. If [code]true[/code], the gizmo will be hidden. If [code]false[/code], it will be shown.
 			</description>
 		</method>
 	</methods>

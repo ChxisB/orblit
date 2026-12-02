@@ -27,7 +27,7 @@
 #include "wayland/rendering_context_driver_vulkan_wayland.h"
 #endif
 
-#include "systems/rendering/renderer_rd/renderer_compositor_rd.h"
+#include "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
 #endif
 
 #ifdef GLES3_ENABLED
@@ -36,7 +36,7 @@
 #include "wayland/egl_manager_wayland_gles.h"
 
 #include "backends/egl/egl_manager.h"
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #include "core/io/file_access.h"
 #endif
 

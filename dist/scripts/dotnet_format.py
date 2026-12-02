@@ -11,7 +11,7 @@ if len(sys.argv) < 2:
 
 # Create dummy generated files, if needed.
 for path in [
-    "engine/modules/csharp/SdkPackageVersions.props",
+    "engine/modules/scripting/csharp/SdkPackageVersions.props",
 ]:
     if os.path.exists(path):
         continue

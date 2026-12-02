@@ -3,7 +3,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from methods import detect_darwin_sdk_path, get_compiler_version, is_apple_clang, print_error, print_warning
-from platform_methods import check_accesskit_version, detect_arch, detect_mvk, validate_arch
+from platform_helpers import check_accesskit_version, detect_arch, detect_mvk, validate_arch
 
 if TYPE_CHECKING:
     from SCons.Script.SConscript import SConsEnvironment
@@ -309,7 +309,7 @@ def configure(env: "SConsEnvironment"):
             if not os.path.exists(angle_path):
                 angle_path = env["angle_libs"]
             if os.path.exists(angle_path):
-                env.Prepend(CPPPATH=["#thirdparty/angle/include"])
+                env.Prepend(CPPPATH=["#external_libs/angle/include"])
                 env.AppendUnique(CPPDEFINES=["ANGLE_ENABLED", "EGL_STATIC"])
                 env.Append(LINKFLAGS=["-L" + angle_path])
                 env.Append(LINKFLAGS=["-lANGLE.macos." + env["arch"]])
@@ -335,7 +335,7 @@ def configure(env: "SConsEnvironment"):
         extra_frameworks.add("Metal")
         extra_frameworks.add("MetalKit")
         extra_frameworks.add("MetalFX")
-        env.Prepend(CPPPATH=["#thirdparty/spirv-cross"])
+        env.Prepend(CPPPATH=["#external_libs/spirv-cross"])
 
     if env["vulkan"]:
         env.AppendUnique(CPPDEFINES=["VULKAN_ENABLED"])

@@ -7,7 +7,7 @@
 #include "core/object/class_registry.h"
 #include "systems/display/accessibility_system.h"
 
-#include <thirdparty/misc/r128.h>
+#include <external_libs/misc/r128.h>
 
 double Range::_snapped_r128(double p_value, double p_step) {
 	if (p_step == 0.0) {

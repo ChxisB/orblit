@@ -17,13 +17,13 @@
 #if defined(GLES3_ENABLED)
 #import "embedded_gl_manager.h"
 
-#import "backends/opengl/rasterizer_gles3.h"
+#import "backends/opengl/rasterizer_opengl.h"
 
 #import <platform_gl.h>
 #endif
 
 #if defined(RD_ENABLED)
-#import "systems/rendering/renderer_rd/renderer_compositor_rd.h"
+#import "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
 #import "systems/rendering/rendering_device.h"
 
 #if defined(VULKAN_ENABLED)

@@ -3,7 +3,7 @@ import os
 
 from SCons.Util import WhereIs
 
-from platform_methods import get_build_version
+from platform_helpers import get_build_version
 
 
 def run_closure_compiler(target, source, env, for_signature):
@@ -114,9 +114,9 @@ def create_template_zip(env, js, wasm, side):
         out_files.append(zip_dir.File("manifest.json"))
         in_files.append("#dist/html/offline.html")
         out_files.append(zip_dir.File("offline.html"))
-        in_files.append("#thirdparty/fonts/Inter_Regular.woff2")
+        in_files.append("#external_libs/fonts/Inter_Regular.woff2")
         out_files.append(zip_dir.File("inter-regular.woff2"))
-        in_files.append("#thirdparty/fonts/Inter_Bold.woff2")
+        in_files.append("#external_libs/fonts/Inter_Bold.woff2")
         out_files.append(zip_dir.File("inter-bold.woff2"))
     else:
         # HTML

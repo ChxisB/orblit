@@ -12,7 +12,7 @@ Every figure is a median of several runs with the low and high beside it.
 | Item | Value |
 | --- | --- |
 | Machine | Apple M4 Pro, 12 CPUs, 24 GB, macOS 27.0.1 |
-| Build | `scons platform=macos arch=arm64 target=editor tests=yes module_csharp_enabled=no vulkan=no` |
+| Build | `scons -f build_engine.py platform=macos arch=arm64 target=editor tests=yes module_csharp_enabled=no vulkan=no` |
 | Optimization | the default for an editor target, `optimize=speed_trace`, which is `-O2`, with no LTO |
 | Run mode | `--headless`, no GPU, so no frame time or render cost is measured |
 | Tree | `3aff913d` for the baseline, `f4246869` for the after column |

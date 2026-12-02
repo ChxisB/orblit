@@ -20,7 +20,7 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/image_texture.h"
 
-#include "modules/svg/image_loader_svg.h"
+#include "modules/image_formats/svg/image_loader_svg.h"
 
 #ifdef WINDOWS_ENABLED
 #include "shlobj.h"

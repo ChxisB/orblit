@@ -10,7 +10,7 @@
 
 #ifdef MINGW_ENABLED
 #define MINGW_STDTHREAD_REDUNDANCY_WARNING
-#include <thirdparty/mingw-std-threads/mingw.condition_variable.h>
+#include <external_libs/mingw-std-threads/mingw.condition_variable.h>
 #define THREADING_NAMESPACE mingw_stdthread
 #else
 #include <condition_variable>

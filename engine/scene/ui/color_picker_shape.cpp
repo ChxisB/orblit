@@ -9,7 +9,7 @@
 #include "scene/ui/margin_container.h"
 #include "systems/rendering/rendering_system.h"
 
-#include <thirdparty/misc/ok_color_shader.h>
+#include <external_libs/misc/ok_color_shader.h>
 
 void ColorPickerShape::init_shaders() {
 	wheel_shader.instantiate();

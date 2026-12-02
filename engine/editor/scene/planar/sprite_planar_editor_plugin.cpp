@@ -25,7 +25,7 @@
 #include "scene/ui/panel.h"
 #include "scene/ui/view_panner.h"
 
-#include <thirdparty/clipper2/include/clipper2/clipper.h>
+#include <external_libs/clipper2/include/clipper2/clipper.h>
 
 #define PRECISION 1
 

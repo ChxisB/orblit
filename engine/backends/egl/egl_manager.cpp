@@ -12,7 +12,7 @@
 #include "core/os/os.h"
 
 #ifdef WINDOWS_ENABLED
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #if defined(EGL_STATIC)

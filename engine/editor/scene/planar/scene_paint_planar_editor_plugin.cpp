@@ -20,7 +20,7 @@
 
 #include "modules/modules_enabled.gen.h" // For MODULE_TILEMAP_ENABLED.
 #ifdef MODULE_TILEMAP_ENABLED
-#include "modules/tilemap/tile_map_layer.h"
+#include "modules/world/tilemap/tile_map_layer.h"
 #endif
 #include "scene/ui/box_container.h"
 #include "scene/ui/item_list.h"

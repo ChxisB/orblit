@@ -7,7 +7,7 @@
 #include "core/object/class_registry.h"
 
 extern "C" {
-#include <thirdparty/misc/smaz.h>
+#include <external_libs/misc/smaz.h>
 }
 
 struct CompressedString {

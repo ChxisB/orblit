@@ -3,7 +3,7 @@
 
 /*
  * Based on Orblit's patched VHACD-version of Bullet's btConvexHullComputer.
- * See /thirdparty/vhacd/btConvexHullComputer.cpp at 64403ddcab9f1dca2408f0a412a22d899708bbb1
+ * See /external_libs/vhacd/btConvexHullComputer.cpp at 64403ddcab9f1dca2408f0a412a22d899708bbb1
  * In turn, based on /src/LinearMath/btConvexHullComputer.cpp in <https://github.com/bulletphysics/bullet3>
  * at 73b217fb07e7e3ce126caeb28ab3c9ddd0718467
  *

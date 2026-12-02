@@ -11,7 +11,7 @@
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
 #include "core/profiling/profiling.h"
-#include "systems/rendering/renderer_rd/uniform_set_cache_rd.h"
+#include "systems/rendering/renderer_rendering_device/uniform_set_cache_rendering_device.h"
 #include "systems/rendering/rendering_device_binds.h"
 #include "systems/rendering/rendering_shader_container.h"
 #include "systems/rendering/shader_include_db.h"
@@ -19,7 +19,7 @@
 #include "modules/modules_enabled.gen.h"
 
 #ifdef MODULE_GLSLANG_ENABLED
-#include "modules/glslang/shader_compile.h"
+#include "modules/rendering/glslang/shader_compile.h"
 #endif
 
 #define FORCE_SEPARATE_PRESENT_QUEUE 0

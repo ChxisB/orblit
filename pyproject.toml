@@ -9,12 +9,12 @@ show_column_numbers = true
 warn_redundant_casts = true
 warn_return_any = true
 warn_unreachable = true
-exclude = ["thirdparty/"]
+exclude = ["external_libs/"]
 python_version = "3.10"
 
 [tool.ruff]
-extend-exclude = ["thirdparty"]
-extend-include = ["*SConstruct", "*SCsub"]
+extend-exclude = ["external_libs"]
+extend-include = ["*SCsub"]
 target-version = "py310"
 line-length = 120
 preview = true
@@ -37,7 +37,7 @@ ignore = [
 extend-safe-fixes = ["ALL"]
 
 [tool.ruff.lint.per-file-ignores]
-"{SConstruct,SCsub}" = [
+"{build_engine.py,SCsub}" = [
 	"E402", # Module level import not at top of file.
 	"F403", # Undefined local with import star.
 	"F405", # Undefined local with import star usage.

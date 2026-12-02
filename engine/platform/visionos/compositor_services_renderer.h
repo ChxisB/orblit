@@ -5,7 +5,7 @@
 
 #import "backends/apple_embedded/renderer.h"
 
-#import "modules/visionos_xr/visionos_definitions.h"
+#import "modules/xr/visionos_xr/visionos_definitions.h"
 
 #import <CompositorServices/CompositorServices.h>
 

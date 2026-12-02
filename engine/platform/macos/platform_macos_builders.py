@@ -5,7 +5,7 @@ import shutil
 import subprocess
 
 from methods import get_version_info
-from platform_methods import lipo
+from platform_helpers import lipo
 
 
 def generate_bundle(target, source, env):

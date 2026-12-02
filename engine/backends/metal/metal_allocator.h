@@ -6,7 +6,7 @@
 #include "core/containers/local_vector.h"
 #include "core/os/spin_lock.h"
 
-#include <thirdparty/offset_allocator/offsetAllocator.hpp>
+#include <external_libs/offset_allocator/offsetAllocator.hpp>
 
 #include <Metal/Metal.hpp>
 
