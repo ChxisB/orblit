@@ -258,6 +258,13 @@ def detect_modules(search_path, recursive=False):
         module_path = path.replace("\\", "/")  # win32
         modules[module_name] = module_path
 
+    def consider(path):
+        if is_module(path):
+            add_module(path)
+        elif has_old_register_file(path):
+            name = os.path.basename(path)
+            print_warning(f'Skipping "{path}". Rename its register_types.h to {name}_register.h so the build finds it.')
+
     def is_engine(path):
         # Prevent recursively detecting modules in self and other
         # Orblit sources when using `custom_modules` build option.
@@ -276,19 +283,16 @@ def detect_modules(search_path, recursive=False):
         return files
 
     if not recursive:
-        if is_module(search_path):
-            add_module(search_path)
+        consider(search_path)
         for path in get_files(search_path):
             if is_engine(path):
                 continue
-            if is_module(path):
-                add_module(path)
+            consider(path)
     else:
         to_search = [search_path]
         while to_search:
             path = to_search.pop()
-            if is_module(path):
-                add_module(path)
+            consider(path)
             for child in get_files(path):
                 if not os.path.isdir(child):
                     continue
@@ -322,6 +326,14 @@ def is_module(path):
         if not os.path.exists(os.path.join(path, f)):
             return False
     return True
+
+
+def has_old_register_file(path):
+    """True for a folder that would be a module if its register file still had the old name."""
+    if not os.path.isdir(path):
+        return False
+    must_exist = ["register_types.h", "SCsub", "config.py"]
+    return all(os.path.exists(os.path.join(path, f)) for f in must_exist)
 
 
 def convert_custom_modules_path(path):

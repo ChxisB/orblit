@@ -3,6 +3,8 @@
 if __name__ != "__main__":
     raise ImportError(f"{__name__} should not be used as a module.")
 
+import contextlib
+import io
 import os
 import sys
 import tempfile
@@ -56,7 +58,31 @@ def count_module_detection_failures() -> int:
     with tempfile.TemporaryDirectory() as root:
         make_module(root, "found", "found_register.h")
         make_module(root, "old_name", "register_types.h")
-        if list(methods.detect_modules(root)) != ["found"]:
+        with contextlib.redirect_stderr(io.StringIO()):  # the warning has its own check below
+            found = list(methods.detect_modules(root))
+        if found != ["found"]:
+            failures += 1
+    return failures
+
+
+def count_old_name_warning_failures() -> int:
+    """A folder that still has register_types.h is skipped with a warning that says how to fix it."""
+    failures = 0
+    with tempfile.TemporaryDirectory() as root:
+        make_module(root, "found", "found_register.h")
+        make_module(root, "old_name", "register_types.h")
+        warned = io.StringIO()
+        with contextlib.redirect_stderr(warned):
+            methods.detect_modules(root)
+        text = warned.getvalue()
+        if "old_name" not in text or "old_name_register.h" not in text:
+            failures += 1
+        if "found" in text.replace("old_name_register.h", ""):
+            failures += 1
+        quiet = io.StringIO()
+        with contextlib.redirect_stderr(quiet):
+            methods.detect_modules(root, recursive=True)
+        if "old_name_register.h" not in quiet.getvalue():
             failures += 1
     return failures
 
@@ -84,7 +110,12 @@ def count_duplicate_module_failures() -> int:
 
 
 def main() -> int:
-    ret = count_module_detection_failures() + count_grouped_detection_failures() + count_duplicate_module_failures()
+    ret = (
+        count_module_detection_failures()
+        + count_old_name_warning_failures()
+        + count_grouped_detection_failures()
+        + count_duplicate_module_failures()
+    )
 
     for func, path, kwargs in FUNC_PATH_KWARGS:
         if os.path.exists(out_path := os.path.abspath(path)):
