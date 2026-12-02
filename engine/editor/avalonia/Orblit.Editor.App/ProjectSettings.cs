@@ -11,7 +11,10 @@ internal static partial class ProjectSettings
     const string MainSceneKey = "run/main_scene=";
 
     /// <summary>The project's name with its escapes read, or an empty string when the file or the key is missing.</summary>
-    public static string NameOf(string project) => ValueOf(project, NameKey) is { } value ? Escaped().Replace(Unquoted(value), "$1") : "";
+    public static string NameOf(string project) => StringOf(project, NameKey);
+
+    /// <summary>The text of a key the file writes as a string, with its escapes read, or an empty string when the file or the key is missing.</summary>
+    public static string StringOf(string project, string key) => ValueOf(project, key) is { } value ? Escaped().Replace(Unquoted(value), "$1") : "";
 
     /// <summary>Writes the project's name under [application], quoted, with its quotes and backslashes escaped.</summary>
     public static void SetName(string project, string name) =>
