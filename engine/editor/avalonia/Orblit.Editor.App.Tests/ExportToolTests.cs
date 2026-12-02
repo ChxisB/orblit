@@ -2,7 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
-using static Orblit.Editor.App.Tests.ReferenceWindow;
+using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Tests;
 
@@ -16,17 +16,15 @@ public sealed class ExportToolTests : IDisposable
 
     static readonly string Here = ExportPlatform.ThisComputer.Name;
 
-    static readonly string[] Platforms = [.. ExportPlatform.All.Select(platform => platform.Name)];
-
     // The zip is made off the UI thread, so a run with the zip box on ends some time after the press.
     static async Task Finished(ExportTool tool)
     {
-        for (var tries = 0; tries < 500 && !tool.ExportAllButton.IsEnabled; tries++)
+        for (var tries = 0; tries < 500 && !tool.AllBuilds.ExportAllButton.IsEnabled; tries++)
         {
             await Task.Delay(10);
         }
 
-        Assert.True(tool.ExportAllButton.IsEnabled);
+        Assert.True(tool.AllBuilds.ExportAllButton.IsEnabled);
     }
 
     static void Press(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -43,7 +41,7 @@ public sealed class ExportToolTests : IDisposable
     }
 
     [Fact]
-    public void Open_lists_the_presets_and_fills_in_where_the_first_exports_to()
+    public void Open_lists_every_platform_under_its_group_and_lights_the_first_set_up()
     {
         UiThread.Run(() =>
         {
@@ -56,72 +54,174 @@ public sealed class ExportToolTests : IDisposable
             Assert.Equal("Export game", tool.Dialog.Title);
             Assert.Equal("Export", tool.Dialog.EngineName);
             Assert.Equal("Builds your game as an app that runs without Orblit.", tool.Dialog.Why.Text);
-            Assert.False(tool.NoneYet.IsVisible);
+            Assert.Equal(860, tool.Dialog.CardWidth);
+            Assert.Equal(
+                ["All builds", "macOS", "Windows Desktop", "Linux", "Web", "Android", "iOS", "visionOS", "Steam", "Switch", "PlayStation", "Xbox", "Build parts"],
+                tool.Rows.Shown.Select(choice => choice.Name));
+            Assert.Equal(
+                [null, "Desktop", "Desktop", "Desktop", "Web", "Mobile", "Mobile", "Mobile", "Stores and consoles", "Stores and consoles", "Stores and consoles", "Stores and consoles", "Setup"],
+                tool.Rows.Shown.Select(choice => choice.Group?.Name));
+            Assert.Equal(Here, tool.Rows.Picked!.Name);
+            Assert.Equal("/games/a/build/Game", tool.Platform.PathBox.Text);
             Assert.False(tool.WhyOff.IsVisible);
-            Assert.Equal(["Desktop", "Web"], tool.PresetBox.Items.Cast<string>());
-            Assert.Equal("/games/a/build/Game", tool.PathBox.Text);
             Assert.True(tool.Dialog.MainButton.IsEnabled);
-            Assert.Equal(Platforms.Where(name => name != Here && name != "Web"), tool.PlatformBox.Items.Cast<string>());
         });
     }
 
     [Fact]
-    public void A_project_with_no_presets_waits_for_one_and_Add_Preset_makes_it()
+    public void Each_row_says_how_far_it_is_set_up()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange(
+            [
+                new ExportPreset("Desktop", Here, "/games/a/build/Game"),
+                new ExportPreset("Web", "Web", "/games/a/web/index.html"),
+                new ExportPreset("Web again", "Web", ""),
+                new ExportPreset("Phone", "Android", ""),
+            ]);
+
+            var tool = Opened(scene);
+
+            string Line(string name) => tool.Rows.Shown.Single(choice => choice.Name == name).Line;
+            Assert.Equal("4 setups", Line("All builds"));
+            Assert.Equal("Game", Line(Here));
+            Assert.Equal("2 setups", Line("Web"));
+            Assert.Equal("Phone", Line("Android"));
+            Assert.Equal("Not set up", Line("iOS"));
+        });
+    }
+
+    [Fact]
+    public void Every_row_names_an_icon_the_editor_draws()
+    {
+        Assert.All(ExportRows.Build([]), row => Assert.True(EditorIcons.Has(row.Icon), $"{row.Name} names an icon that does not exist."));
+    }
+
+    [Fact]
+    public void A_project_with_no_presets_opens_on_this_computer_and_Set_up_makes_one()
     {
         UiThread.Run(() =>
         {
             var scene = new FakeScene();
             var tool = Opened(scene);
 
+            Assert.Equal(Here, tool.Rows.Picked!.Name);
+            Assert.Equal("All builds", tool.Rows.Shown[0].Name);
+            Assert.Equal("Nothing set up yet", tool.Rows.Shown[0].Line);
+            Assert.True(tool.Platform.NoSetup.IsVisible);
+            Assert.False(tool.Platform.HasSetup.IsVisible);
+            Assert.Equal($"{Here} is not set up. A setup keeps where the app goes and the options this platform needs.", tool.Platform.Note.Text);
+            Assert.Equal($"Set up {Here}", tool.Platform.SetUpButton.Content);
             Assert.False(tool.Dialog.MainButton.IsEnabled);
-            Assert.True(tool.NoneYet.IsVisible);
-            Assert.Equal(["Nowhere to export to yet", $"Add a place the game will run, like {ExportTool.ThisMachine}. Each one keeps its own settings."], Texts(tool.NoneYet));
             Assert.Equal(ExportTool.NoPlace, tool.WhyOff.Text);
             Assert.True(tool.WhyOff.IsVisible);
-            Assert.Equal(Platforms, tool.PlatformBox.Items.Cast<string>());
-            Assert.Equal(Here, tool.PlatformBox.SelectedItem);
 
-            Press(tool.AddPresetButton);
+            Press(tool.Platform.SetUpButton);
 
             Assert.Equal(1, scene.PresetsAdded);
-            Assert.Equal([Here], tool.PresetBox.Items.Cast<string>());
-            Assert.False(tool.NoneYet.IsVisible);
+            Assert.Equal(Here, tool.Rows.Picked!.Name);
+            Assert.False(tool.Platform.NoSetup.IsVisible);
+            Assert.True(tool.Platform.HasSetup.IsVisible);
+            Assert.Equal("/games/a/build/Game", tool.Platform.PathBox.Text);
+            Assert.Equal($"Set up {Here}. It keeps its own settings.", tool.Status.Text);
             Assert.False(tool.WhyOff.IsVisible);
-            Assert.Equal($"Added {Here}. It keeps its own settings.", tool.Status.Text);
             Assert.True(tool.Dialog.MainButton.IsEnabled);
-            Assert.DoesNotContain(Here, tool.PlatformBox.Items.Cast<string>());
         });
     }
 
     [Fact]
-    public void Add_makes_a_preset_for_the_platform_picked()
+    public void Set_up_makes_a_preset_for_the_platform_lit_and_keeps_that_row_lit()
     {
         UiThread.Run(() =>
         {
             var scene = new FakeScene();
             var tool = Opened(scene);
 
-            tool.PlatformBox.SelectedItem = "Android";
-            Press(tool.AddPresetButton);
+            tool.Rows.Pick("Android");
+            Press(tool.Platform.SetUpButton);
 
-            Assert.Equal(["Android"], tool.PresetBox.Items.Cast<string>());
-            Assert.Equal("Added Android. It keeps its own settings.", tool.Status.Text);
+            Assert.Equal(["Android"], scene.ExportList.Select(preset => preset.Platform));
+            Assert.Equal("Android", tool.Rows.Picked!.Name);
+            Assert.Equal("Set up Android. It keeps its own settings.", tool.Status.Text);
+            Assert.Equal("Game", tool.Rows.Shown.Single(choice => choice.Name == "Android").Line);
         });
     }
 
     [Fact]
-    public void Add_is_off_once_every_platform_has_a_preset()
+    public void A_platform_with_several_presets_offers_a_picker_and_exports_the_one_picked()
     {
         UiThread.Run(() =>
         {
             var scene = new FakeScene();
-            scene.ExportList.AddRange(Platforms.Select(name => new ExportPreset(name, name, "")));
-
+            scene.ExportList.AddRange([new ExportPreset("Web fast", "Web", "/a/web/index.html"), new ExportPreset("Web slow", "Web", "/b/web/index.html"), new ExportPreset("Phone", "Android", "/a/Game.apk")]);
             var tool = Opened(scene);
 
-            Assert.Empty(tool.PlatformBox.Items.Cast<string>());
-            Assert.False(tool.AddPresetButton.IsEnabled);
-            Assert.Equal("Every platform has one already.", ((HoverCard)ToolTip.GetTip(tool.AddPresetButton)!).Line);
+            tool.Rows.Pick("Web");
+            Assert.True(tool.Platform.SetupPicker.IsVisible);
+            Assert.Equal(["Web fast", "Web slow"], tool.Platform.PresetBox.Items.Cast<string>());
+            Assert.Equal("/a/web/index.html", tool.Platform.PathBox.Text);
+
+            tool.Platform.PresetBox.SelectedIndex = 1;
+            Assert.Equal("/b/web/index.html", tool.Platform.PathBox.Text);
+            Press(tool.Dialog.MainButton);
+
+            Assert.Equal([("Web slow", "/b/web/index.html")], scene.Exports);
+
+            tool.Rows.Pick("Android");
+            Assert.False(tool.Platform.SetupPicker.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void Only_a_platform_with_a_setup_can_be_exported_from_its_own_pane()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
+            var tool = Opened(scene);
+
+            foreach (var name in new[] { "All builds", "Steam", "Switch", "Build parts" })
+            {
+                tool.Rows.Pick(name);
+
+                Assert.False(tool.Dialog.MainButton.IsEnabled);
+                Assert.Equal(ExportTool.NoPlatform, tool.WhyOff.Text);
+                Assert.True(tool.WhyOff.IsVisible);
+            }
+
+            tool.Rows.Pick(Here);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Each_row_shows_its_own_pane_and_the_status_line_stays()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(new FakeScene());
+            tool.InstallFile("/downloads/orblit-1.0.0-export-templates.tpz");
+            var said = tool.Status.Text;
+
+            var panes = new (string Row, Control Body)[]
+            {
+                ("All builds", tool.AllBuilds.Body),
+                (Here, tool.Platform.Body),
+                ("Steam", tool.Ship.Body),
+                ("Build parts", tool.Parts.Body),
+            };
+            foreach (var (row, body) in panes)
+            {
+                tool.Rows.Pick(row);
+
+                Assert.Equal(row, tool.Heading.Text);
+                Assert.Equal([row], panes.Where(pane => pane.Body.IsVisible).Select(pane => pane.Row));
+                Assert.Equal(said, tool.Status.Text);
+                Assert.True(body.IsVisible);
+            }
         });
     }
 
@@ -133,7 +233,7 @@ public sealed class ExportToolTests : IDisposable
             var scene = new FakeScene();
             scene.ExportList.Add(new ExportPreset("Desktop", Here, "/games/a/build/Game"));
             var tool = Opened(scene);
-            tool.PathBox.Text = "/games/out/Game";
+            tool.Platform.PathBox.Text = "/games/out/Game";
 
             Press(tool.Dialog.MainButton);
 
@@ -171,7 +271,7 @@ public sealed class ExportToolTests : IDisposable
             Assert.False(tool.Dialog.MainButton.IsEnabled);
             Assert.Equal(ExportTool.NoPath, tool.WhyOff.Text);
 
-            tool.PathBox.Text = "/games/out/Game";
+            tool.Platform.PathBox.Text = "/games/out/Game";
 
             Assert.True(tool.Dialog.MainButton.IsEnabled);
             Assert.False(tool.WhyOff.IsVisible);
@@ -206,15 +306,15 @@ public sealed class ExportToolTests : IDisposable
             var scene = new FakeScene();
             var tool = Opened(scene);
 
-            Press(tool.DownloadButton);
+            Press(tool.Parts.DownloadButton);
             await Task.Yield();
 
             Assert.Equal(1, scene.Downloads);
             Assert.Equal("Downloaded and installed the build parts.", tool.Status.Text);
-            Assert.True(tool.DownloadButton.IsEnabled);
+            Assert.True(tool.Parts.DownloadButton.IsEnabled);
 
             scene.DownloadFault = new IOException("No export templates are published for 1.0.stable. Install a .tpz from a release instead.");
-            Press(tool.DownloadButton);
+            Press(tool.Parts.DownloadButton);
             await Task.Yield();
 
             Assert.Equal("The build parts were not downloaded. No export templates are published for 1.0.stable. Install a .tpz from a release instead.", tool.Status.Text);
@@ -229,16 +329,32 @@ public sealed class ExportToolTests : IDisposable
             var scene = new FakeScene();
             var tool = Opened(scene);
 
-            tool.FolderBox.Text = "/games/out";
-            Assert.False(tool.ExportAllButton.IsEnabled);
-            Assert.Equal("Add a platform and pick a folder first.", ((HoverCard)ToolTip.GetTip(tool.ExportAllButton)!).Line);
+            tool.AllBuilds.FolderBox.Text = "/games/out";
+            Assert.False(tool.AllBuilds.ExportAllButton.IsEnabled);
+            Assert.Equal("Set up a platform and pick a folder first.", ((HoverCard)ToolTip.GetTip(tool.AllBuilds.ExportAllButton)!).Line);
 
             scene.ExportList.Add(new ExportPreset("Desktop", Here, ""));
             tool.Open();
-            Assert.True(tool.ExportAllButton.IsEnabled);
+            Assert.True(tool.AllBuilds.ExportAllButton.IsEnabled);
 
-            tool.FolderBox.Text = " ";
-            Assert.False(tool.ExportAllButton.IsEnabled);
+            tool.AllBuilds.FolderBox.Text = " ";
+            Assert.False(tool.AllBuilds.ExportAllButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void The_all_builds_pane_names_the_presets_it_builds()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            var tool = Opened(scene);
+            Assert.Equal("Nothing is set up yet. Pick a platform and set it up first.", tool.AllBuilds.Builds.Text);
+
+            scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", ""), new ExportPreset("Web", "Web", "")]);
+            tool.Open();
+
+            Assert.Equal("Builds macOS and Web, each into its own folder.", tool.AllBuilds.Builds.Text);
         });
     }
 
@@ -250,14 +366,13 @@ public sealed class ExportToolTests : IDisposable
             var scene = new FakeScene();
             scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "/games/a/build/Game.app"), new ExportPreset("Web", "Web", "/games/a/build/web/index.html")]);
             var tool = Opened(scene);
-            tool.FolderBox.Text = "/games/out";
+            tool.AllBuilds.FolderBox.Text = "/games/out";
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
 
             Assert.Equal([("macOS", Path.Combine("/games/out", "macOS", "Game.app")), ("Web", Path.Combine("/games/out", "Web", "index.html"))], scene.Exports);
             Assert.Equal("Exported 2 of 2 to /games/out.", tool.Status.Text);
-            Assert.True(tool.ExportAllButton.IsEnabled);
-            Assert.True(tool.Dialog.MainButton.IsEnabled);
+            Assert.True(tool.AllBuilds.ExportAllButton.IsEnabled);
         });
     }
 
@@ -270,13 +385,13 @@ public sealed class ExportToolTests : IDisposable
             scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", ""), new ExportPreset("Web", "Web", ""), new ExportPreset("Linux", "Linux", "")]);
             scene.PresetFaults["Web"] = new InvalidOperationException("No export template found.");
             var tool = Opened(scene);
-            tool.FolderBox.Text = "/games/out";
+            tool.AllBuilds.FolderBox.Text = "/games/out";
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
 
             Assert.Equal(["macOS", "Web", "Linux"], scene.Exports.Select(export => export.Preset));
             Assert.Equal("Exported 2 of 3 to /games/out.\nWeb did not export. No export template found.", tool.Status.Text);
-            Assert.True(tool.ExportAllButton.IsEnabled);
+            Assert.True(tool.AllBuilds.ExportAllButton.IsEnabled);
         });
     }
 
@@ -288,13 +403,13 @@ public sealed class ExportToolTests : IDisposable
             var scene = new FakeScene();
             scene.ExportList.AddRange([new ExportPreset("a/b", "Web", ""), new ExportPreset("A_B", "Web", "")]);
             var tool = Opened(scene);
-            tool.FolderBox.Text = "/games/out";
+            tool.AllBuilds.FolderBox.Text = "/games/out";
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
 
             Assert.Empty(scene.Exports);
             Assert.Equal("a/b and A_B would export to the same folder.", tool.Status.Text);
-            Assert.True(tool.ExportAllButton.IsEnabled);
+            Assert.True(tool.AllBuilds.ExportAllButton.IsEnabled);
         });
     }
 
@@ -305,11 +420,11 @@ public sealed class ExportToolTests : IDisposable
         {
             var settings = Settings();
             settings.SetSection("export", [new("steamcmd", "/tools/steamcmd")]);
-            Assert.False(Opened(new FakeScene(), settings).ZipBox.IsChecked);
+            Assert.False(Opened(new FakeScene(), settings).AllBuilds.ZipBox.IsChecked);
 
-            Opened(new FakeScene(), settings).ZipBox.IsChecked = true;
+            Opened(new FakeScene(), settings).AllBuilds.ZipBox.IsChecked = true;
 
-            Assert.True(Opened(new FakeScene(), settings).ZipBox.IsChecked);
+            Assert.True(Opened(new FakeScene(), settings).AllBuilds.ZipBox.IsChecked);
             Assert.Equal("/tools/steamcmd", settings.Section("export")["steamcmd"]);
             Assert.Equal("true", settings.Section("export")["zip"]);
         });
@@ -325,10 +440,10 @@ public sealed class ExportToolTests : IDisposable
             scene.PresetFaults["Web"] = new InvalidOperationException("No export template found.");
             var tool = Opened(scene);
             var folder = Path.Combine(_root, "out");
-            tool.FolderBox.Text = folder;
-            tool.ZipBox.IsChecked = true;
+            tool.AllBuilds.FolderBox.Text = folder;
+            tool.AllBuilds.ZipBox.IsChecked = true;
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
             await Finished(tool);
 
             Assert.True(File.Exists(Path.Combine(folder, "macOS.zip")));
@@ -348,9 +463,9 @@ public sealed class ExportToolTests : IDisposable
             scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
             var tool = Opened(scene);
             var folder = Path.Combine(_root, "out");
-            tool.FolderBox.Text = folder;
+            tool.AllBuilds.FolderBox.Text = folder;
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
 
             Assert.Equal([Path.Combine(folder, "macOS")], Directory.GetFileSystemEntries(folder));
             Assert.Equal($"Exported 1 of 1 to {folder}.", tool.Status.Text);
@@ -366,10 +481,10 @@ public sealed class ExportToolTests : IDisposable
             var scene = new FakeScene();
             scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
             var tool = Opened(scene);
-            tool.FolderBox.Text = Path.Combine(_root, "out");
-            tool.ZipBox.IsChecked = true;
+            tool.AllBuilds.FolderBox.Text = Path.Combine(_root, "out");
+            tool.AllBuilds.ZipBox.IsChecked = true;
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
             await Finished(tool);
 
             Assert.Contains("macOS did not export. The zip was not made.", tool.Status.Text);

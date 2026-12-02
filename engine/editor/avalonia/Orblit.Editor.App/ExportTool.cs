@@ -34,119 +34,134 @@ internal interface IExportGame
 }
 
 /// <summary>
-/// The Export game dialog: the places the game will run, which the engine calls export presets, one for this
-/// platform, the build parts the engine builds from, and the export itself. The export runs in an engine of its
-/// own, so the editor stays usable meanwhile.
+/// The Export game window. A list of platforms stands at the left and the picked one's pane at the right: its
+/// setup and where its app goes, every build at once, a store or a console, or the build parts the engine builds
+/// from. The export runs in an engine of its own, so the editor stays usable meanwhile.
 /// </summary>
 internal sealed class ExportTool : IShipHost
 {
-    internal const string NoPlace = "Add a place to export to first.";
+    internal const string NoPlace = "Set up this platform first.";
     internal const string NoPath = "Pick where to save the app first.";
+    internal const string NoPlatform = "Pick a platform on the left to export it.";
 
-    // The key under the dialog's section of editor_settings.cfg that keeps the zip box.
+    // The key under the window's section of editor_settings.cfg that keeps the zip box.
     const string ZipKey = "zip";
 
-    // The word for the computer the editor runs on, as a place the game will run.
-    internal static readonly string ThisMachine = OperatingSystem.IsMacOS() ? "this Mac" : "this computer";
-
-    readonly ComboBox _presets = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    readonly ComboBox _platforms = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
-    readonly TextBox _path = new() { PlaceholderText = "Where the app goes" };
-    readonly CheckBox _zip = new() { Content = "Zip each build", FontSize = 12 };
     readonly ExportSettings _settings;
     readonly ShipPanel _ship;
-    readonly TextBox _folder = new() { PlaceholderText = "A folder for every build" };
-    readonly TextBlock _status = new() { FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _why = new() { FontSize = 12, Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center };
-    readonly Button _download = new() { Content = "Download", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
-    readonly Button _install = new() { Content = "Install from a file…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
-    readonly Button _change = new() { Content = "Change…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
-    readonly Button _changeFolder = new() { Content = "Change…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
-    readonly Button _all = new() { Content = "Export all", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
-    readonly StackPanel _none;
-    readonly StackPanel _places;
     IReadOnlyList<ExportPreset> _list = [];
     IExportGame? _project;
+
+    // The platform whose pane shows, or null while the pane is a store, a console, every build or the build parts.
+    ExportPlatform? _platform;
     bool _exporting;
 
     public ExportTool(EditorSettings settings, ToolRunner run)
     {
         _settings = new ExportSettings(settings);
         _ship = new ShipPanel(_settings, run, this);
-        _zip.IsChecked = _settings.Recall(ExportSettings.Section, ZipKey) == "true";
-        new HoverCard("Zip each build", "Packs each build into a zip beside its folder, to send to a tester.").On(_zip);
-        AddPresetButton = new Button { Content = "Add", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
-        Card(AddPresetButton, "Add", "Makes a place the game will run, with its own settings.", "Every platform has one already.");
-        Card(_download, "Download", "Gets the build parts for this version from orblitengine.com.", "Downloading now. It can take a few minutes.");
-        Card(_install, "Install from a file…", "Unpacks a .tpz file of build parts you already have.", "Wait for the download to finish.");
-        new HoverCard("Change…", "Pick the folder and name of the app.").On(_change);
-        new HoverCard("Change…", "Pick the folder every build goes into.").On(_changeFolder);
-        Card(_all, "Export all", "Builds every platform in the list, each into its own folder.", "Add a platform and pick a folder first.");
-        _none = new StackPanel
+        AllBuilds.ZipBox.IsChecked = _settings.Recall(ExportSettings.Section, ZipKey) == "true";
+        Dialog = new Dialog("Export game", "Builds your game as an app that runs without Orblit.", Layout()) { MainText = "Export", EngineName = "Export", CardWidth = 860, Hint = _why };
+        new HoverCard("Export", "Builds the app for the platform you picked.").On(Dialog.MainButton);
+        WatchBoxes();
+        WireButtons();
+        Refresh();
+    }
+
+    internal Dialog Dialog { get; }
+
+    /// <summary>The platforms, the stores and consoles, every build and the build parts, as rows.</summary>
+    internal ChoiceList Rows { get; } = new("Find a platform") { Searchable = false, ListHeight = 400 };
+
+    /// <summary>The name of the picked row, over its pane.</summary>
+    internal TextBlock Heading { get; } = new() { FontSize = 15, FontWeight = FontWeight.SemiBold };
+
+    internal PlatformPane Platform { get; } = new();
+
+    internal AllBuildsPane AllBuilds { get; } = new();
+
+    internal BuildPartsPane Parts { get; } = new();
+
+    internal ShipPanel Ship => _ship;
+
+    internal TextBlock Status { get; } = new() { FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
+
+    /// <summary>The footer line that says why Export is off.</summary>
+    internal TextBlock WhyOff => _why;
+
+    public void Show(IExportGame project)
+    {
+        _project = project;
+        _ship.Show(project);
+        Parts.DownloadButton.IsEnabled = true;
+        Parts.InstallButton.IsEnabled = true;
+    }
+
+    /// <summary>Opens the window on the first platform the project has set up, or this computer when it has none.</summary>
+    public void Open()
+    {
+        ShowRows(null);
+        _ship.Reload();
+        // A run that is still going keeps its line.
+        if (!_exporting)
         {
-            Spacing = Gaps.Tight,
-            Children =
-            {
-                new TextBlock { Text = "Nowhere to export to yet", FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = $"Add a place the game will run, like {ThisMachine}. Each one keeps its own settings.", FontSize = 12, Foreground = EditorBrushes.TextSoft, TextWrapping = TextWrapping.Wrap },
-            },
-        };
-        _places = Parts.Labeled("Runs on", _presets);
-        DockPanel.SetDock(_change, Dock.Right);
-        _change.Margin = new Thickness(Gaps.Item, 0, 0, 0);
-        var saveTo = new DockPanel { Children = { _change, _path } };
-        DockPanel.SetDock(AddPresetButton, Dock.Right);
-        AddPresetButton.Margin = new Thickness(Gaps.Item, 0, 0, 0);
-        DockPanel.SetDock(_all, Dock.Right);
-        DockPanel.SetDock(_changeFolder, Dock.Right);
-        _all.Margin = _changeFolder.Margin = new Thickness(Gaps.Item, 0, 0, 0);
-        var saveAll = new DockPanel { Children = { _all, _changeFolder, _folder } };
-        var addPlatform = new DockPanel { Children = { AddPresetButton, _platforms } };
-        var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Children = { _download, _install } };
-        var partsLine = new TextBlock { Text = "Orblit needs these once per version to build apps. Called export templates.", FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
-        var body = new StackPanel { Spacing = Gaps.Group, Children = { _none, _places, Parts.Labeled("Add a platform", addPlatform), Parts.Labeled("Save the app to", saveTo), Parts.Labeled("Save everything to", saveAll, _zip), _ship.Body, Parts.Labeled("Build parts", parts, partsLine), _status } };
-        Dialog = new Dialog("Export game", "Builds your game as an app that runs without Orblit.", body) { MainText = "Export", EngineName = "Export", Hint = _why };
-        new HoverCard("Export", "Builds the app in the place you picked.").On(Dialog.MainButton);
-        _presets.SelectionChanged += (_, _) =>
-        {
-            _path.Text = Picked?.Path ?? "";
-            Refresh();
-        };
+            Status.Text = "";
+        }
+
+        Dialog.Open();
+    }
+
+    // The list sits at the left and the picked row's pane at the right, with a line between that says where one ends.
+    Grid Layout()
+    {
+        var panes = new StackPanel { Spacing = Gaps.Group, Children = { Heading, Platform.Body, AllBuilds.Body, Parts.Body, _ship.Body, Status } };
+        var divider = new Border { Width = 1, Background = EditorBrushes.Line, Margin = new Thickness(Gaps.Dialog, 0) };
+        Grid.SetColumn(divider, 1);
+        Grid.SetColumn(panes, 2);
+        return new Grid { ColumnDefinitions = new ColumnDefinitions("220,Auto,*"), Children = { Rows, divider, panes } };
+    }
+
+    void WatchBoxes()
+    {
+        Rows.PickedChanged += ShowPane;
         // The property changes as the text is set. The TextChanged event waits for a render.
-        _path.PropertyChanged += (_, e) =>
+        foreach (var box in new[] { Platform.PathBox, AllBuilds.FolderBox })
         {
-            if (e.Property == TextBox.TextProperty)
+            box.PropertyChanged += (_, e) =>
             {
-                Refresh();
-            }
-        };
-        _folder.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == TextBox.TextProperty)
-            {
-                Refresh();
-            }
-        };
-        _zip.IsCheckedChanged += (_, _) => _settings.Remember(ExportSettings.Section, ZipKey, _zip.IsChecked == true ? "true" : "false");
+                if (e.Property == TextBox.TextProperty)
+                {
+                    Refresh();
+                }
+            };
+        }
+
+        Platform.PresetBox.SelectionChanged += (_, _) => Refresh();
+        AllBuilds.ZipBox.IsCheckedChanged += (_, _) => _settings.Remember(ExportSettings.Section, ZipKey, AllBuilds.ZipBox.IsChecked == true ? "true" : "false");
         Dialog.Cancelled += _ship.Save;
-        AddPresetButton.Click += (_, _) => AddPreset();
-        _all.Click += async (_, _) => await ExportAllAsync();
-        _changeFolder.Click += async (_, _) =>
-        {
-            if (await PickFolderAsync() is { } folder)
-            {
-                _folder.Text = folder;
-            }
-        };
-        _change.Click += async (_, _) =>
+    }
+
+    void WireButtons()
+    {
+        Platform.SetUpButton.Click += (_, _) => SetUp();
+        Platform.ChangeButton.Click += async (_, _) =>
         {
             if (await PickPathAsync() is { } path)
             {
-                _path.Text = path;
+                Platform.PathBox.Text = path;
             }
         };
-        _download.Click += async (_, _) => await DownloadAsync();
-        _install.Click += async (_, _) =>
+        AllBuilds.ChangeButton.Click += async (_, _) =>
+        {
+            if (await PickFolderAsync() is { } folder)
+            {
+                AllBuilds.FolderBox.Text = folder;
+            }
+        };
+        AllBuilds.ExportAllButton.Click += async (_, _) => await ExportAllAsync();
+        Parts.DownloadButton.Click += async (_, _) => await DownloadAsync();
+        Parts.InstallButton.Click += async (_, _) =>
         {
             if (await PickTpzAsync() is { } tpz)
             {
@@ -154,111 +169,87 @@ internal sealed class ExportTool : IShipHost
             }
         };
         Dialog.MainButton.Click += async (_, _) => await ExportAsync();
-        Refresh();
     }
 
-    internal Dialog Dialog { get; }
-
-    internal Button AddPresetButton { get; }
-
-    internal Button DownloadButton => _download;
-
-    internal ComboBox PresetBox => _presets;
-
-    /// <summary>The platforms that have no preset yet.</summary>
-    internal ComboBox PlatformBox => _platforms;
-
-    internal TextBox PathBox => _path;
-
-    internal TextBox FolderBox => _folder;
-
-    internal Button ExportAllButton => _all;
-
-    internal CheckBox ZipBox => _zip;
-
-    internal TextBlock Status => _status;
-
-    /// <summary>The footer line that says why Export is off.</summary>
-    internal TextBlock WhyOff => _why;
-
-    internal Control NoneYet => _none;
-
-    internal Button ChangeButton => _change;
-
-    internal ShipPanel Ship => _ship;
-
-    ExportPreset? Picked => _presets.SelectedIndex >= 0 && _presets.SelectedIndex < _list.Count ? _list[_presets.SelectedIndex] : null;
-
-    public void Show(IExportGame project)
-    {
-        _project = project;
-        _ship.Show(project);
-        _download.IsEnabled = true;
-        _install.IsEnabled = true;
-    }
-
-    /// <summary>Opens the dialog on the project's presets, with the first picked.</summary>
-    public void Open()
-    {
-        ShowPresets(0);
-        _ship.Reload();
-        // A run that is still going keeps its line.
-        if (!_exporting)
-        {
-            _status.Text = "";
-        }
-
-        Dialog.Open();
-    }
-
-    void ShowPresets(int pick)
+    // Draws the rows for the project's presets and lights one, by name or else the first platform that is set up.
+    void ShowRows(string? lit)
     {
         _list = _project?.Presets() ?? [];
-        _presets.ItemsSource = _list.Select(preset => preset.Name).ToArray();
-        _presets.SelectedIndex = _list.Count > 0 ? pick : -1;
-        _none.IsVisible = _list.Count == 0;
-        _places.IsVisible = _list.Count > 0;
-        // The engine finds a preset by its name, so a second preset for a platform would never be used.
-        var free = ExportPlatform.All.Select(platform => platform.Name).Where(name => _list.All(preset => preset.Platform != name)).ToArray();
-        _platforms.ItemsSource = free;
-        _platforms.SelectedIndex = free.Length == 0 ? -1 : Math.Max(0, Array.IndexOf(free, ExportPlatform.ThisComputer.Name));
+        AllBuilds.Show(_list);
+        Rows.Show(ExportRows.Build(_list));
+        Rows.Pick(lit ?? FirstSetUp());
+    }
+
+    string FirstSetUp() =>
+        _list.Select(preset => preset.Platform).FirstOrDefault(name => ExportPlatform.All.Any(platform => platform.Name == name)) ?? ExportPlatform.ThisComputer.Name;
+
+    // Shows the pane of the lit row and hides the others. A row opens its pane and starts nothing.
+    void ShowPane()
+    {
+        var name = Rows.Picked?.Name;
+        Heading.Text = name ?? "";
+        _platform = ExportPlatform.All.FirstOrDefault(platform => platform.Name == name);
+        Platform.Body.IsVisible = _platform is not null;
+        AllBuilds.Body.IsVisible = name == ExportRows.AllBuilds;
+        Parts.Body.IsVisible = name == ExportRows.BuildParts;
+        _ship.Pick(name is not null && ShipPanel.Targets.Contains(name) ? name : null);
+        if (_platform is not null)
+        {
+            Platform.Show(_platform, [.. _list.Where(preset => preset.Platform == _platform.Name)]);
+        }
+
         Refresh();
     }
 
     void Refresh()
     {
-        Dialog.MainButton.IsEnabled = !_exporting && Picked is not null && !string.IsNullOrWhiteSpace(_path.Text);
-        _all.IsEnabled = !_exporting && _list.Count > 0 && !string.IsNullOrWhiteSpace(_folder.Text);
-        _why.Text = _exporting ? "" : Picked is null ? NoPlace : string.IsNullOrWhiteSpace(_path.Text) ? NoPath : "";
-        _why.IsVisible = _why.Text != "";
-        AddPresetButton.IsEnabled = _project is not null && _platforms.SelectedItem is not null;
+        var why = WhyNot();
+        Dialog.MainButton.IsEnabled = !_exporting && why == "";
+        AllBuilds.ExportAllButton.IsEnabled = !_exporting && _list.Count > 0 && !string.IsNullOrWhiteSpace(AllBuilds.FolderBox.Text);
+        _why.Text = why;
+        _why.IsVisible = why != "";
         _ship.SetEnabled(!_exporting);
     }
 
-    void AddPreset()
+    // The reason Export is off, or an empty string. A run in progress says nothing, because the status line does.
+    string WhyNot()
     {
-        var platform = (string)_platforms.SelectedItem!;
+        if (_exporting)
+        {
+            return "";
+        }
+
+        if (_platform is null)
+        {
+            return NoPlatform;
+        }
+
+        return Platform.Picked is null ? NoPlace : string.IsNullOrWhiteSpace(Platform.PathBox.Text) ? NoPath : "";
+    }
+
+    void SetUp()
+    {
+        var platform = _platform!.Name; // the button shows only on a platform's pane
         try
         {
             _project!.AddPreset(platform);
-            // The new preset is the last one.
-            ShowPresets(_list.Count);
-            _status.Text = $"Added {platform}. It keeps its own settings.";
+            ShowRows(platform);
+            Status.Text = $"Set up {platform}. It keeps its own settings.";
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
-            _status.Text = $"{platform} was not added. {error.Message}";
+            Status.Text = $"{platform} was not set up. {error.Message}";
         }
     }
 
     Task ExportAsync()
     {
-        var job = new ExportJob(Picked!.Name, _path.Text!.Trim());
+        var job = new ExportJob(Platform.Picked!.Name, Platform.PathBox.Text!.Trim()); // the button is on only with a setup and a path
         return WhileBusy(async () =>
         {
-            _status.Text = $"Exporting {job.Preset}. The engine imports and builds the project first, which can take a minute.";
+            Status.Text = $"Exporting {job.Preset}. The engine imports and builds the project first, which can take a minute.";
             var failure = (await ExportBatch.Run([job], _project!.Export))[0].Failure;
-            _status.Text = failure is null ? $"Exported {job.Preset} to {job.Path}." : $"{job.Preset} did not export. {failure}";
+            Status.Text = failure is null ? $"Exported {job.Preset} to {job.Path}." : $"{job.Preset} did not export. {failure}";
         });
     }
 
@@ -266,19 +257,19 @@ internal sealed class ExportTool : IShipHost
     {
         try
         {
-            var folder = _folder.Text!.Trim();
-            var zip = _zip.IsChecked == true;
+            var folder = AllBuilds.FolderBox.Text!.Trim();
+            var zip = AllBuilds.ZipBox.IsChecked == true;
             var jobs = ExportBatch.Plan(_list, folder);
             var done = 0;
-            var results = await ExportBatch.Run(jobs, zip ? ExportAndZip : _project!.Export, job => _status.Text = $"Exporting {job.Preset}, {++done} of {jobs.Count}. The engine imports and builds the project first, which can take a minute.");
+            var results = await ExportBatch.Run(jobs, zip ? ExportAndZip : _project!.Export, job => Status.Text = $"Exporting {job.Preset}, {++done} of {jobs.Count}. The engine imports and builds the project first, which can take a minute.");
             var failed = results.Where(result => result.Failure is not null).ToArray();
             var head = $"Exported {results.Count - failed.Length} of {results.Count} to {folder}.{(zip ? " Each export that worked has a zip beside its folder." : "")}";
-            _status.Text = string.Join("\n", failed.Select(result => $"{result.Job.Preset} did not export. {result.Failure}").Prepend(head));
+            Status.Text = string.Join("\n", failed.Select(result => $"{result.Job.Preset} did not export. {result.Failure}").Prepend(head));
         }
         catch (InvalidOperationException error)
         {
             // The plan found two presets that would share a folder, before anything ran.
-            _status.Text = error.Message;
+            Status.Text = error.Message;
         }
     });
 
@@ -298,9 +289,9 @@ internal sealed class ExportTool : IShipHost
         }
     }
 
-    string IShipHost.Folder => _folder.Text?.Trim() ?? "";
+    string IShipHost.Folder => AllBuilds.FolderBox.Text?.Trim() ?? "";
 
-    void IShipHost.Say(string text) => _status.Text = text;
+    void IShipHost.Say(string text) => Status.Text = text;
 
     // The build is whole when the zip fails, so the folder stays and the job reports only the zip.
     async Task ExportAndZip(string preset, string path)
@@ -323,30 +314,30 @@ internal sealed class ExportTool : IShipHost
         try
         {
             _project!.InstallTemplates(tpz);
-            _status.Text = $"Installed the build parts from {name}.";
+            Status.Text = $"Installed the build parts from {name}.";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            _status.Text = $"{name} was not installed. {error.Message}";
+            Status.Text = $"{name} was not installed. {error.Message}";
         }
     }
 
     async Task DownloadAsync()
     {
-        _download.IsEnabled = _install.IsEnabled = false;
-        _status.Text = "Downloading the build parts. They are large, so this can take a few minutes.";
+        Parts.DownloadButton.IsEnabled = Parts.InstallButton.IsEnabled = false;
+        Status.Text = "Downloading the build parts. They are large, so this can take a few minutes.";
         try
         {
             await _project!.DownloadTemplates();
-            _status.Text = "Downloaded and installed the build parts.";
+            Status.Text = "Downloaded and installed the build parts.";
         }
         catch (Exception error) when (error is IOException or InvalidDataException or UnauthorizedAccessException or Win32Exception)
         {
-            _status.Text = $"The build parts were not downloaded. {error.Message}";
+            Status.Text = $"The build parts were not downloaded. {error.Message}";
         }
         finally
         {
-            _download.IsEnabled = _install.IsEnabled = true;
+            Parts.DownloadButton.IsEnabled = Parts.InstallButton.IsEnabled = true;
         }
     }
 
@@ -369,7 +360,7 @@ internal sealed class ExportTool : IShipHost
             return null;
         }
 
-        var options = new FilePickerSaveOptions { Title = "Save the app to", SuggestedFileName = Path.GetFileName(_path.Text ?? "") };
+        var options = new FilePickerSaveOptions { Title = "Save the app to", SuggestedFileName = Path.GetFileName(Platform.PathBox.Text ?? "") };
         var picked = await top.StorageProvider.SaveFilePickerAsync(options);
         return picked?.TryGetLocalPath();
     }
@@ -383,12 +374,5 @@ internal sealed class ExportTool : IShipHost
 
         var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Save everything to" });
         return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
-    }
-
-    static void Card(Button button, string title, string does, string whyOff)
-    {
-        var card = new HoverCard(title, does);
-        card.SaysWhyOff(button, whyOff);
-        card.On(button);
     }
 }

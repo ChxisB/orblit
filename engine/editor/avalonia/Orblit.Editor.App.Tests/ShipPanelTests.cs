@@ -43,7 +43,7 @@ public sealed class ShipPanelTests : IDisposable
         return tool;
     }
 
-    static void Pick(ExportTool tool, string target) => tool.Ship.TargetBox.SelectedItem = target;
+    static void Pick(ExportTool tool, string target) => tool.Rows.Pick(target);
 
     // The folders Export all would have made, and a file for steamcmd.
     string Steamcmd(params string[] presets)
@@ -60,7 +60,7 @@ public sealed class ShipPanelTests : IDisposable
 
     static void FillSteam(ExportTool tool, string steamcmd)
     {
-        tool.FolderBox.Text = Path.Combine(Path.GetDirectoryName(steamcmd)!, "out");
+        tool.AllBuilds.FolderBox.Text = Path.Combine(Path.GetDirectoryName(steamcmd)!, "out");
         tool.Ship.AppIdBox.Text = "480";
         tool.Ship.DepotBoxes[0].Text = "481";
         tool.Ship.SteamcmdBox.Text = steamcmd;
@@ -68,24 +68,65 @@ public sealed class ShipPanelTests : IDisposable
     }
 
     [Fact]
-    public void Nothing_shows_until_a_store_or_a_console_is_picked()
+    public void Nothing_shows_until_a_store_or_a_console_is_lit()
     {
         UiThread.Run(() =>
         {
             var tool = Opened(new FakeScene(), Unused());
 
-            Assert.Equal(["Steam", "Switch", "PlayStation", "Xbox"], tool.Ship.TargetBox.Items.Cast<string>());
-            Assert.Equal(-1, tool.Ship.TargetBox.SelectedIndex);
+            Assert.Equal(["Steam", "Switch", "PlayStation", "Xbox"], ShipPanel.Targets);
+            Assert.False(tool.Ship.Body.IsVisible);
             Assert.False(tool.Ship.SteamControls.IsVisible);
             Assert.False(tool.Ship.ConsoleControls.IsVisible);
 
             Pick(tool, "Steam");
+            Assert.True(tool.Ship.Body.IsVisible);
             Assert.True(tool.Ship.SteamControls.IsVisible);
             Assert.False(tool.Ship.ConsoleControls.IsVisible);
 
             Pick(tool, "PlayStation");
             Assert.False(tool.Ship.SteamControls.IsVisible);
             Assert.True(tool.Ship.ConsoleControls.IsVisible);
+
+            Pick(tool, "Web");
+            Assert.False(tool.Ship.Body.IsVisible);
+            Assert.False(tool.Ship.ConsoleControls.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void The_pane_says_which_folder_it_sends_from()
+    {
+        UiThread.Run(() =>
+        {
+            var tool = Opened(new FakeScene(), Unused());
+
+            Pick(tool, "Steam");
+            Assert.Equal("Pick a folder for every build under All builds first.", tool.Ship.FromLine.Text);
+
+            tool.AllBuilds.FolderBox.Text = Out;
+            Pick(tool, "Switch");
+            Assert.Equal($"Packages what Export all made in {Out}.", tool.Ship.FromLine.Text);
+
+            Pick(tool, "Steam");
+            Assert.Equal($"Uploads what Export all made in {Out}.", tool.Ship.FromLine.Text);
+        });
+    }
+
+    [Fact]
+    public void Clicking_round_the_platforms_does_not_rewrite_the_steam_ids()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            var tool = Opened(scene, Unused());
+            scene.SteamFault = new IOException("The disk is full.");
+
+            Pick(tool, "Web");
+            Pick(tool, "Android");
+            Pick(tool, "All builds");
+
+            Assert.Equal("", tool.Status.Text);
         });
     }
 
@@ -121,7 +162,7 @@ public sealed class ShipPanelTests : IDisposable
             Press(tool.Ship.UploadButton);
             Assert.Equal("Pick the folder for every build first.", tool.Status.Text);
 
-            tool.FolderBox.Text = Out;
+            tool.AllBuilds.FolderBox.Text = Out;
             Press(tool.Ship.UploadButton);
             Assert.Equal("Enter the Steam app id. It is a number.", tool.Status.Text);
             Assert.True(tool.Ship.UploadButton.IsEnabled);
@@ -207,14 +248,12 @@ public sealed class ShipPanelTests : IDisposable
 
             Assert.False(tool.Ship.UploadButton.IsEnabled);
             Assert.False(tool.Ship.PackageButton.IsEnabled);
-            Assert.False(tool.ExportAllButton.IsEnabled);
-            Assert.False(tool.Dialog.MainButton.IsEnabled);
+            Assert.False(tool.AllBuilds.ExportAllButton.IsEnabled);
 
             release.SetResult(new ToolResult(0, ""));
             await Idle(tool);
 
-            Assert.True(tool.ExportAllButton.IsEnabled);
-            Assert.True(tool.Dialog.MainButton.IsEnabled);
+            Assert.True(tool.AllBuilds.ExportAllButton.IsEnabled);
         });
     }
 
@@ -228,9 +267,9 @@ public sealed class ShipPanelTests : IDisposable
             scene.ExportList.Add(new ExportPreset("macOS", "macOS", "Game.app"));
             scene.ExportGate = release.Task;
             var tool = Opened(scene, Unused());
-            tool.FolderBox.Text = Out;
+            tool.AllBuilds.FolderBox.Text = Out;
 
-            Press(tool.ExportAllButton);
+            Press(tool.AllBuilds.ExportAllButton);
 
             Assert.False(tool.Ship.UploadButton.IsEnabled);
             Assert.False(tool.Ship.PackageButton.IsEnabled);
@@ -296,7 +335,7 @@ public sealed class ShipPanelTests : IDisposable
             var calls = new List<(string Program, string[] Arguments)>();
             var tool = Opened(new FakeScene(), Runs(calls));
             Pick(tool, "Switch");
-            tool.FolderBox.Text = Out;
+            tool.AllBuilds.FolderBox.Text = Out;
 
             Press(tool.Ship.PackageButton);
             Assert.Equal("Enter the path to the Switch SDK.", tool.Status.Text);

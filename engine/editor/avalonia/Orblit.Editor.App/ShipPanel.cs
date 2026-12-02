@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using Avalonia.Layout;
+using Avalonia.Media;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
 
@@ -18,26 +19,27 @@ internal interface IShipHost
 }
 
 /// <summary>
-/// The part of the Export dialog that sends the builds Export all made to a store or a console. Steam gets an
+/// The panes of the Export window that send the builds Export all made to a store or a console. Steam gets an
 /// upload with steamcmd. A console gets the packager command the user wrote, with the SDK and the licence file
 /// the user's own agreement gives them. The ids are kept in the project and the paths, the account and the
 /// command in the user's settings, so no path or licence is committed.
 /// </summary>
 internal sealed class ShipPanel
 {
-    const string Steam = "Steam";
+    internal const string Steam = "Steam";
     const string SteamcmdKey = "steamcmd";
     const string AccountKey = "steam_account";
     const string SdkKey = "sdk";
     const string LicenseKey = "license";
     const string CommandKey = "command";
 
-    static readonly string[] Targets = [Steam, .. ConsoleTarget.Names];
+    /// <summary>The stores and consoles the window lists, in order.</summary>
+    internal static readonly string[] Targets = [Steam, .. ConsoleTarget.Names];
 
     readonly ExportSettings _settings;
     readonly ToolRunner _run;
     readonly IShipHost _host;
-    readonly ComboBox _target = new() { PlaceholderText = "A store or a console", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Targets };
+    readonly TextBlock _from = new() { FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
     readonly TextBox _appId = new() { PlaceholderText = "The number Steam gave the game" };
     readonly TextBox _setLive = new() { PlaceholderText = "Leave empty to set no branch live" };
     readonly TextBox[] _depots = [.. SteamBuild.Platforms.Select(_ => new TextBox { PlaceholderText = "A number, or empty to skip" })];
@@ -52,7 +54,8 @@ internal sealed class ShipPanel
     readonly StackPanel _consoleGroup;
     IExportGame? _project;
 
-    // The console whose settings the console boxes hold, or null when they hold none.
+    // The target the pane shows, and the console whose settings the console boxes hold, or null for none.
+    string? _picked;
     string? _shown;
 
     public ShipPanel(ExportSettings settings, ToolRunner run, IShipHost host)
@@ -62,10 +65,9 @@ internal sealed class ShipPanel
         _host = host;
         _steamGroup = SteamGroup();
         _consoleGroup = ConsoleGroup();
-        Body = new StackPanel { Spacing = Gaps.Group, Children = { Parts.Labeled("Send to", _target), _steamGroup, _consoleGroup } };
+        Body = new StackPanel { Spacing = Gaps.Group, IsVisible = false, Children = { _from, _steamGroup, _consoleGroup } };
         new HoverCard("Upload to Steam", "Sends the macOS, Windows and Linux builds Export all made to Steam with steamcmd.").On(_upload);
         new HoverCard("Package", "Runs your packager command on the build Export all made for this console.").On(_package);
-        _target.SelectionChanged += (_, _) => Pick();
         foreach (var box in new[] { _appId, _setLive, _steamcmd, _account, _sdk, _license, _command }.Concat(_depots))
         {
             box.LostFocus += (_, _) => Save();
@@ -78,7 +80,7 @@ internal sealed class ShipPanel
 
     internal Control Body { get; }
 
-    internal ComboBox TargetBox => _target;
+    internal TextBlock FromLine => _from;
 
     internal TextBox AppIdBox => _appId;
 
@@ -122,6 +124,7 @@ internal sealed class ShipPanel
         _steamcmd.Text = _settings.Recall(ExportSettings.Section, SteamcmdKey);
         _account.Text = _settings.Recall(ExportSettings.Section, AccountKey);
         ShowConsole(_shown);
+        _from.Text = From(_picked);
     }
 
     /// <summary>Keeps what the boxes hold. A fault is said in the dialog, and the boxes keep their text.</summary>
@@ -189,15 +192,33 @@ internal sealed class ShipPanel
         return new DockPanel { Children = { name, box } };
     }
 
-    // The console boxes belong to one console at a time, so the one that was showing is kept before the next loads.
-    void Pick()
+    /// <summary>
+    /// Shows the settings of a store or a console, or none for null. The console boxes belong to one console at a
+    /// time, so the one that was showing is kept before the next loads.
+    /// </summary>
+    public void Pick(string? target)
     {
+        if (target == _picked)
+        {
+            return;
+        }
+
         Save();
-        var picked = _target.SelectedItem as string;
-        _steamGroup.IsVisible = picked == Steam;
-        _consoleGroup.IsVisible = picked is not null && picked != Steam;
-        ShowConsole(_consoleGroup.IsVisible ? picked : null);
+        _picked = target;
+        Body.IsVisible = target is not null;
+        _steamGroup.IsVisible = target == Steam;
+        _consoleGroup.IsVisible = target is not null && target != Steam;
+        ShowConsole(_consoleGroup.IsVisible ? target : null);
+        _from.Text = From(target);
     }
+
+    string From(string? target) => (target, _host.Folder) switch
+    {
+        (null, _) => "",
+        (_, "") => "Pick a folder for every build under All builds first.",
+        (Steam, var folder) => $"Uploads what Export all made in {folder}.",
+        (_, var folder) => $"Packages what Export all made in {folder}.",
+    };
 
     void ShowConsole(string? console)
     {

@@ -532,7 +532,8 @@ public sealed class EditorMenuTests
             Press(Find(NativeMenu.GetMenu(window)!, "Export game…"));
 
             Assert.True(window.Export.Dialog.IsVisible);
-            Assert.Equal(["Desktop"], window.Export.PresetBox.Items.Cast<string>());
+            Assert.Equal("Linux", window.Export.Rows.Picked!.Name);
+            Assert.Equal(["Desktop"], window.Export.Platform.PresetBox.Items.Cast<string>());
         });
     }
 
