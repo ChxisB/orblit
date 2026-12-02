@@ -9,15 +9,25 @@ public sealed class ExportBatchTests
     [Fact]
     public void The_plan_gives_each_preset_a_folder_and_keeps_the_file_name_of_its_own_path()
     {
-        var jobs = ExportBatch.Plan([Preset("macOS", "/games/a/build/Game.app"), Preset("Web", "/games/a/build/web/index.html"), Preset("Linux")], Out);
+        var jobs = ExportBatch.Plan([Preset("macOS", "/games/a/build/Game.app"), Preset("Web", "/games/a/build/web/index.html"), Preset("Linux", "/games/a/build/Game.x86_64")], Out);
 
         Assert.Equal(
             [
                 new ExportJob("macOS", Path.Combine(Out, "macOS", "Game.app")),
                 new ExportJob("Web", Path.Combine(Out, "Web", "index.html")),
-                new ExportJob("Linux", Path.Combine(Out, "Linux", "Linux")),
+                new ExportJob("Linux", Path.Combine(Out, "Linux", "Game.x86_64")),
             ],
             jobs);
+    }
+
+    [Fact]
+    public void A_preset_with_no_path_is_named_after_itself_with_the_extension_its_platform_needs()
+    {
+        var jobs = ExportBatch.Plan([Preset("macOS"), Preset("Windows Desktop"), new ExportPreset("Mac test", "macOS", ""), Preset("Elsewhere")], Out);
+
+        Assert.Equal(
+            [Path.Combine(Out, "macOS", "macOS.app"), Path.Combine(Out, "Windows Desktop", "Windows Desktop.exe"), Path.Combine(Out, "Mac test", "Mac test.app"), Path.Combine(Out, "Elsewhere", "Elsewhere")],
+            jobs.Select(job => job.Path));
     }
 
     [Fact]

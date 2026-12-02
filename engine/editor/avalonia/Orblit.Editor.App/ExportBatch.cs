@@ -16,7 +16,7 @@ internal static class ExportBatch
 {
     /// <summary>
     /// One job per preset, writing to the folder, then a subfolder named for the preset, then the file name of the
-    /// preset's own path, or the preset's name when it has none. Throws <see cref="InvalidOperationException"/>
+    /// preset's own path, or the preset's name and its platform's extension when it has none. Throws <see cref="InvalidOperationException"/>
     /// when two presets would share a subfolder, because the second export would overwrite the first.
     /// </summary>
     public static IReadOnlyList<ExportJob> Plan(IReadOnlyList<ExportPreset> presets, string folder)
@@ -57,10 +57,12 @@ internal static class ExportBatch
         return results;
     }
 
+    // The engine wants an extension on the file, so a preset with no path takes its platform's.
     static string FileName(ExportPreset preset)
     {
         var name = System.IO.Path.GetFileName(preset.Path);
-        return name.Length > 0 ? name : preset.Name;
+        var platform = ExportPlatform.All.FirstOrDefault(known => known.Name == preset.Platform);
+        return name.Length > 0 ? name : preset.Name + System.IO.Path.GetExtension(platform?.Path ?? "");
     }
 
     /// <summary>
