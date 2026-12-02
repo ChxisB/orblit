@@ -13,7 +13,6 @@ class FirstPersonController3D final : public BodyController3D {
 
 	EntityPath camera_path;
 	EntityRef<Camera3D> camera;
-	float eye_height = 1.6f;
 
 	void _resolve_camera();
 	bool _has_camera_off_body() const;
@@ -31,9 +30,6 @@ public:
 
 	void set_camera(const EntityPath &p_path);
 	EntityPath get_camera() const { return camera_path; }
-
-	void set_eye_height(float p_height);
-	float get_eye_height() const { return eye_height; }
 
 	PackedStringArray get_configuration_warnings() const override;
 };

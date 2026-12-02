@@ -6,6 +6,7 @@
 #include "movement_motor.h"
 #include "view_angles.h"
 
+#include "scene/resources/spatial/capsule_shape_spatial.h"
 #include "scene/spatial/physics/character_body_spatial.h"
 #include "scene/stage/entity.h"
 
@@ -18,11 +19,27 @@ struct ControllerState {
 class BodyController3D : public Entity {
 	ORBLIT_CLASS(BodyController3D, Entity);
 
+public:
+	enum HeightPreset {
+		HEIGHT_CUSTOM,
+		HEIGHT_THREE_FEET,
+		HEIGHT_FOUR_FEET,
+		HEIGHT_FIVE_FEET,
+		HEIGHT_SIX_FEET,
+		HEIGHT_SEVEN_FEET
+	};
+
+	static constexpr float DEFAULT_HEIGHT = 1.8f;
+
+private:
 	MotorSettings settings;
 	MotorState motor_state;
 	ViewAngles view;
 	CharacterBody3D *body = nullptr;
+	// The capsule this controller resized. A shape shared with another body is copied once, so each body keeps its own height.
+	Ref<CapsuleShape3D> fitted_shape;
 	float pitch_limit = ViewAngles::PITCH_LIMIT;
+	float height = DEFAULT_HEIGHT;
 	bool active = true;
 	bool frozen = false;
 
@@ -33,6 +50,7 @@ class BodyController3D : public Entity {
 	uint8_t last_tick_buttons = 0;
 
 	CharacterBody3D *_find_body() const;
+	void _fit_shape();
 	ControlInput _build_input() const;
 	void _consume_input();
 
@@ -49,6 +67,8 @@ protected:
 	virtual void after_move(float p_delta) {}
 
 	CharacterBody3D *get_body() const { return body; }
+	// Eyes sit a little below the top of the head.
+	float get_eye_height() const { return height * 0.9f; }
 
 public:
 	void tick(double p_delta);
@@ -65,6 +85,11 @@ public:
 
 	void set_frozen(bool p_frozen) { frozen = p_frozen; }
 	bool is_frozen() const { return frozen; }
+
+	void set_height(float p_height);
+	float get_height() const { return height; }
+	void set_height_preset(HeightPreset p_preset);
+	HeightPreset get_height_preset() const;
 
 	void set_pitch_limit(float p_limit) { pitch_limit = CLAMP(p_limit, 0.0f, ViewAngles::PITCH_LIMIT); }
 	float get_pitch_limit() const { return pitch_limit; }
@@ -88,3 +113,5 @@ public:
 
 	PackedStringArray get_configuration_warnings() const override;
 };
+
+VARIANT_ENUM_CAST(BodyController3D::HeightPreset);

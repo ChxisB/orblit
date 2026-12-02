@@ -61,7 +61,18 @@ TEST_CASE("[Stage][FirstPerson] Look yaws the body and pitches the camera at the
 	CHECK(rig.body->get_global_rotation().y == doctest::Approx(1.0f));
 	CHECK(rig.eye->get_rotation().x == doctest::Approx(0.3f));
 	CHECK(rig.eye->get_rotation().y == doctest::Approx(0.0f));
-	CHECK(rig.eye->get_position().y == doctest::Approx(1.6f));
+	CHECK(rig.eye->get_position().y == doctest::Approx(1.62f));
+}
+
+TEST_CASE("[Stage][FirstPerson] The camera follows the height") {
+	Rig rig;
+	rig.enter();
+
+	rig.controller->set_height_preset(BodyController3D::HEIGHT_SEVEN_FEET);
+	CHECK(rig.eye->get_position().y == doctest::Approx(2.1336f * 0.9f));
+
+	rig.controller->set_height(1.0f);
+	CHECK(rig.eye->get_position().y == doctest::Approx(0.9f));
 }
 
 TEST_CASE("[Stage][FirstPerson] A large upward look stops at the pitch limit") {

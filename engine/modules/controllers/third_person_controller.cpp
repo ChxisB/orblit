@@ -55,9 +55,10 @@ Vector3 ThirdPersonController3D::get_wish_direction(const ControlInput &p_input)
 	return get_view().get_flat_direction(p_input.get_move());
 }
 
-// The boom is a child of the body, so it follows the body. The controller sets only its turn.
+// The boom is a child of the body, so it follows the body. The controller sets its height and its turn.
 void ThirdPersonController3D::apply_view() {
 	if (CameraBoom3D *arm = boom.get()) {
+		arm->set_position(Vector3(arm->get_position().x, get_eye_height(), arm->get_position().z));
 		arm->set_global_basis(get_view().get_basis());
 	}
 }

@@ -42,7 +42,7 @@ void FirstPersonController3D::apply_view() {
 	target->set_global_rotation(Vector3(0.0f, get_view().get_yaw(), 0.0f));
 	if (Camera3D *eye = camera.get()) {
 		// The camera is a child of the body, so it takes the pitch and the body carries the yaw.
-		eye->set_position(Vector3(0.0f, eye_height, 0.0f));
+		eye->set_position(Vector3(0.0f, get_eye_height(), 0.0f));
 		eye->set_rotation(Vector3(get_view().get_pitch(), 0.0f, 0.0f));
 	}
 }
@@ -63,11 +63,6 @@ void FirstPersonController3D::set_camera(const EntityPath &p_path) {
 	update_configuration_warnings();
 }
 
-void FirstPersonController3D::set_eye_height(float p_height) {
-	eye_height = MAX(p_height, 0.0f);
-	apply_view();
-}
-
 PackedStringArray FirstPersonController3D::get_configuration_warnings() const {
 	PackedStringArray warnings = BodyController3D::get_configuration_warnings();
 	if (_has_camera_off_body()) {
@@ -79,9 +74,6 @@ PackedStringArray FirstPersonController3D::get_configuration_warnings() const {
 void FirstPersonController3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_camera", "path"), &FirstPersonController3D::set_camera);
 	ClassRegistry::bind_method(D_METHOD("get_camera"), &FirstPersonController3D::get_camera);
-	ClassRegistry::bind_method(D_METHOD("set_eye_height", "height"), &FirstPersonController3D::set_eye_height);
-	ClassRegistry::bind_method(D_METHOD("get_eye_height"), &FirstPersonController3D::get_eye_height);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "camera", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "Camera3D"), "set_camera", "get_camera");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "eye_height", PROPERTY_HINT_RANGE, "0,3,0.01,or_greater,suffix:m"), "set_eye_height", "get_eye_height");
 }

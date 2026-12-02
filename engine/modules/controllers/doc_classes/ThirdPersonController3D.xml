@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		The mouse or a look stick orbits the camera. A move goes where the camera faces, and the body turns to face where it goes. Walking, sprinting, jumping, coyote time and the jump buffer come from [BodyController3D].
-		Put a [CameraBoom3D] below the body at head height, with a [Camera3D] below the boom, and set [member boom]. The controller turns the boom with the view and the boom follows the body. The body does not take the camera's yaw unless [member face_camera] is set.
+		Put a [CameraBoom3D] directly below the body, with a [Camera3D] below the boom, and set [member boom]. The controller sets the height of the boom to the eye height, nine tenths of [member BodyController3D.height], and turns it with the view. The boom follows the body. The body does not take the camera's yaw unless [member face_camera] is set.
 		The default [member BodyController3D.pitch_limit] for this class is 70 degrees. Activating the controller makes the boom's camera the current one.
 	</description>
 	<tutorials>

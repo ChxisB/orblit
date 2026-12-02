@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		The body turns with the yaw and the camera tilts with the pitch. A forward move goes where the view faces. Walking, sprinting, jumping, coyote time and the jump buffer come from [BodyController3D].
-		Make the camera a direct child of the body. The controller sets its position to [member eye_height] and its rotation to the pitch, and the body carries the yaw. A body placed with a turn in the scene keeps that turn.
+		Make the camera a direct child of the body. The controller sets its position to the eye height, nine tenths of [member BodyController3D.height], and its rotation to the pitch. The body carries the yaw. A body placed with a turn in the scene keeps that turn.
 		The default [member BodyController3D.pitch_limit] for this class is 85 degrees. Activating the controller makes its camera the current one.
 	</description>
 	<tutorials>
@@ -13,9 +13,6 @@
 	<members>
 		<member name="camera" type="EntityPath" setter="set_camera" getter="get_camera" default="EntityPath(&quot;&quot;)">
 			The path to the [Camera3D] that shows the view. It must be a direct child of the body. If it is empty, the body still turns and nothing tilts.
-		</member>
-		<member name="eye_height" type="float" setter="set_eye_height" getter="get_eye_height" default="1.6">
-			The height of the camera above the body origin, in meters. The default is [code]1.6[/code].
 		</member>
 		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" overrides="BodyController3D" default="1.4835298" />
 	</members>
