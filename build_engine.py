@@ -45,7 +45,7 @@ def _helper_module(name, path):
 
 
 _helper_module("opengl_shader_builders", "opengl_shader_builders.py")
-_helper_module("rd_shader_builders", "rd_shader_builders.py")
+_helper_module("rendering_device_shader_builders", "rendering_device_shader_builders.py")
 _helper_module("methods", "methods.py")
 _helper_module("platform_helpers", "platform_helpers.py")
 _helper_module("version", "version.py")
@@ -56,7 +56,7 @@ _helper_module("dist.utility.color", "dist/utility/color.py")
 # Local
 import methods
 import opengl_shader_builders
-import rd_shader_builders
+import rendering_device_shader_builders
 import unity_build
 from dist.utility.color import is_stderr_color, print_error, print_info, print_warning
 from platform_helpers import architecture_aliases, architectures
@@ -1176,12 +1176,12 @@ env["SHOBJPREFIX"] = env["object_prefix"]
 
 GLSL_BUILDERS = {
     "RD_GLSL": env.Builder(
-        action=env.Run(rd_shader_builders.build_rd_headers),
+        action=env.Run(rendering_device_shader_builders.build_rd_headers),
         suffix="glsl.gen.h",
         src_suffix=".glsl",
     ),
     "GLSL_HEADER": env.Builder(
-        action=env.Run(rd_shader_builders.build_raw_headers),
+        action=env.Run(rendering_device_shader_builders.build_raw_headers),
         suffix="glsl.gen.h",
         src_suffix=".glsl",
     ),

@@ -15,7 +15,7 @@
 #include "scene/resources/material.h"
 #include "scene/resources/portable_compressed_texture.h"
 #include "scene/resources/streamed_texture.h"
-#include "scene/resources/texture_rd.h"
+#include "scene/resources/texture_rendering_device.h"
 #include "scene/ui/aspect_ratio_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/color_rect.h"

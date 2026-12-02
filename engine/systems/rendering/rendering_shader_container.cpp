@@ -4,7 +4,7 @@
 #include "rendering_shader_container.h"
 
 #include "core/io/compression.h"
-#include "systems/rendering/renderer_rd/shader_rd.h"
+#include "systems/rendering/renderer_rendering_device/shader_rendering_device.h"
 
 #include <external_libs/spirv-reflect/spirv_reflect.h>
 

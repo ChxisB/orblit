@@ -140,7 +140,7 @@
 #include "scene/resources/text_line.h"
 #include "scene/resources/text_paragraph.h"
 #include "scene/resources/texture.h"
-#include "scene/resources/texture_rd.h"
+#include "scene/resources/texture_rendering_device.h"
 #include "scene/resources/theme.h"
 #include "scene/resources/video_stream.h"
 #include "scene/resources/world_planar.h"
@@ -944,7 +944,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(DPITexture);
 
 #ifdef RD_ENABLED
-	// These classes are part of renderer_rd.
+	// These classes are part of renderer_rendering_device.
 	ORBLIT_REGISTER_CLASS(Texture2DRD);
 	ORBLIT_REGISTER_ABSTRACT_CLASS(TextureLayeredRD);
 	ORBLIT_REGISTER_CLASS(Texture2DArrayRD);

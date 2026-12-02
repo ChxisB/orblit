@@ -23,7 +23,7 @@
 #endif
 
 #if defined(RD_ENABLED)
-#import "systems/rendering/renderer_rd/renderer_compositor_rd.h"
+#import "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
 #import "systems/rendering/rendering_device.h"
 
 #if defined(VULKAN_ENABLED)

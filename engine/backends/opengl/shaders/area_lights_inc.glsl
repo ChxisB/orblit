@@ -1,4 +1,4 @@
-// COPIED FROM servers\rendering\renderer_rd\shaders\area_lights_inc.glsl
+// COPIED FROM engine/systems/rendering/renderer_rendering_device/shaders/area_lights_inc.glsl
 // Partially modified
 // Functions related to area lights
 #define M_PI 3.14159265359

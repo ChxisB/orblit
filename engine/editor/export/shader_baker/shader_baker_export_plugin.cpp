@@ -11,8 +11,8 @@
 #include "editor/editor_node.h"
 #include "scene/spatial/label_spatial.h"
 #include "scene/spatial/sprite_spatial.h"
-#include "systems/rendering/renderer_rd/renderer_scene_render_rd.h"
-#include "systems/rendering/renderer_rd/storage_rd/material_storage.h"
+#include "systems/rendering/renderer_rendering_device/renderer_scene_render_rendering_device.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/material_storage.h"
 #include "systems/rendering/rendering_shader_container.h"
 
 // Ensure that AlphaCut is the same between the two classes so we can share the code to detect transparency.

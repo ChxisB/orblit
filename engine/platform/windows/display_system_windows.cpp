@@ -27,7 +27,7 @@
 #include "startup/main.h"
 #include "systems/display/accessibility_system.h"
 #include "systems/rendering/dummy/rasterizer_dummy.h"
-#include "systems/rendering/renderer_rd/renderer_compositor_rd.h"
+#include "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
 
 #ifdef SDL_ENABLED
 #include "backends/sdl/joypad_sdl.h"

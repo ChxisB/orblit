@@ -36,11 +36,11 @@
 #include "systems/movie_writer/movie_writer.h"
 #include "systems/movie_writer/movie_writer_pngwav.h"
 #ifdef RD_ENABLED
-#include "systems/rendering/renderer_rd/framebuffer_cache_rd.h"
-#include "systems/rendering/renderer_rd/storage_rd/render_data_rd.h"
-#include "systems/rendering/renderer_rd/storage_rd/render_scene_buffers_rd.h"
-#include "systems/rendering/renderer_rd/storage_rd/render_scene_data_rd.h"
-#include "systems/rendering/renderer_rd/uniform_set_cache_rd.h"
+#include "systems/rendering/renderer_rendering_device/framebuffer_cache_rendering_device.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/render_data_rendering_device.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/render_scene_buffers_rendering_device.h"
+#include "systems/rendering/renderer_rendering_device/storage_rendering_device/render_scene_data_rendering_device.h"
+#include "systems/rendering/renderer_rendering_device/uniform_set_cache_rendering_device.h"
 #include "systems/rendering/rendering_device.h"
 #include "systems/rendering/rendering_device_binds.h"
 #endif // RD_ENABLED

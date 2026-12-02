@@ -13,7 +13,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "../
 
 import methods
 from opengl_shader_builders import build_gles3_header
-from rd_shader_builders import build_raw_header, build_rd_header
+from rendering_device_shader_builders import build_raw_header, build_rd_header
 
 FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
     (
@@ -33,13 +33,13 @@ FUNC_PATH_KWARGS: list[tuple[Callable[..., None], str, dict[str, Any]]] = [
     ),
     (
         build_rd_header,
-        "tests/python_build/fixtures/rd_glsl/compute.out",
-        {"shader": "tests/python_build/fixtures/rd_glsl/compute.glsl"},
+        "tests/python_build/fixtures/rendering_device_glsl/compute.out",
+        {"shader": "tests/python_build/fixtures/rendering_device_glsl/compute.glsl"},
     ),
     (
         build_rd_header,
-        "tests/python_build/fixtures/rd_glsl/vertex_fragment.out",
-        {"shader": "tests/python_build/fixtures/rd_glsl/vertex_fragment.glsl"},
+        "tests/python_build/fixtures/rendering_device_glsl/vertex_fragment.out",
+        {"shader": "tests/python_build/fixtures/rendering_device_glsl/vertex_fragment.glsl"},
     ),
 ]
 

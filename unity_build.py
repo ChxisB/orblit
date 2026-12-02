@@ -405,12 +405,12 @@ def generate_scu_files(max_includes_per_scu):
     process_folder(["engine/systems/rendering"])
     process_folder(["engine/systems/rendering/dummy/storage"])
     process_folder(["engine/systems/rendering/storage"])
-    process_folder(["engine/systems/rendering/renderer_rd"])
-    process_folder(["engine/systems/rendering/renderer_rd/effects"])
-    process_folder(["engine/systems/rendering/renderer_rd/environment"])
-    process_folder(["engine/systems/rendering/renderer_rd/storage_rd"])
-    process_folder(["engine/systems/rendering/renderer_rd/forward_clustered"])
-    process_folder(["engine/systems/rendering/renderer_rd/forward_mobile"])
+    process_folder(["engine/systems/rendering/renderer_rendering_device"])
+    process_folder(["engine/systems/rendering/renderer_rendering_device/effects"])
+    process_folder(["engine/systems/rendering/renderer_rendering_device/environment"])
+    process_folder(["engine/systems/rendering/renderer_rendering_device/storage_rendering_device"])
+    process_folder(["engine/systems/rendering/renderer_rendering_device/forward_clustered"])
+    process_folder(["engine/systems/rendering/renderer_rendering_device/forward_mobile"])
     process_folder(["engine/systems/xr"])
 
     # NOTE: Tests previously compiled as one large unit. We replicate this behavior in SCU builds.
