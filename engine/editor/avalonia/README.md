@@ -74,7 +74,11 @@ has started it.
   window. Lock layout stops moves. The layout is saved in
   `editor_settings.cfg`.
 - Project > Export exports the game with one of its presets, once export
-  templates are installed. Download Templates takes them from the first
+  templates are installed. Add makes a preset for macOS, Windows Desktop,
+  Linux, Web, Android, iOS or visionOS. Export all builds every preset into
+  its own folder inside a folder you pick, carries on when one fails and
+  lists each failure. Zip each build also packs every build that worked into
+  a zip beside its folder. Download Templates takes templates from the first
   https mirror in the release's list on orblitengine.com, or they install
   from a `.tpz` on disk.
 - File > Project settings lists the engine's settings by section. The basic
