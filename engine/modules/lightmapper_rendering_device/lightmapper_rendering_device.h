@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  lightmapper_rd.h                                                      */
+/*  lightmapper_rendering_device.h                                        */
 
 #pragma once
 

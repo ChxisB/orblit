@@ -1,21 +1,21 @@
 /**************************************************************************/
-/*  lightmapper_rd_register.cpp                                           */
+/*  lightmapper_rendering_device_register.cpp                             */
 
-#include "lightmapper_rd_register.h"
+#include "lightmapper_rendering_device_register.h"
 
-#include "lightmapper_rd.h"
+#include "lightmapper_rendering_device.h"
 
 #include "core/config/project_settings.h"
 #include "core/object/class_registry.h"
 #include "scene/spatial/lightmapper.h"
 
 #ifndef SPATIAL_DISABLED
-static Ref<Lightmapper> create_lightmapper_rd() {
+static Ref<Lightmapper> create_lightmapper_rendering_device() {
 	return memnew(LightmapperRD);
 }
 #endif
 
-void initialize_lightmapper_rd_module(ModuleInitializationLevel p_level) {
+void initialize_lightmapper_rendering_device_module(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
@@ -37,11 +37,11 @@ void initialize_lightmapper_rd_module(ModuleInitializationLevel p_level) {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "rendering/lightmapping/denoising/denoiser", PROPERTY_HINT_ENUM, "JNLM,OIDN"), 0);
 #ifndef SPATIAL_DISABLED
 	ORBLIT_REGISTER_CLASS(LightmapperRD);
-	Lightmapper::create_gpu = create_lightmapper_rd;
+	Lightmapper::create_gpu = create_lightmapper_rendering_device;
 #endif
 }
 
-void uninitialize_lightmapper_rd_module(ModuleInitializationLevel p_level) {
+void uninitialize_lightmapper_rendering_device_module(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}

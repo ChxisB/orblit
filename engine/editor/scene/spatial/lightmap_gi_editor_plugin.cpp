@@ -15,7 +15,7 @@
 #include "systems/display/display_system.h"
 #include "systems/rendering/rendering_system.h"
 
-#include "modules/modules_enabled.gen.h" // For lightmapper_rd.
+#include "modules/modules_enabled.gen.h" // For lightmapper_rendering_device.
 
 void LightmapGIEditorPlugin::_bake_select_file(const String &p_file) {
 	if (lightmap) {
@@ -170,7 +170,7 @@ LightmapGIEditorPlugin::LightmapGIEditorPlugin() {
 	bake->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(SNAME("Bake"), EditorStringName(EditorIcons)));
 	bake->set_text(TTR("Bake Lightmaps"));
 
-#ifdef MODULE_LIGHTMAPPER_RD_ENABLED
+#ifdef MODULE_LIGHTMAPPER_RENDERING_DEVICE_ENABLED
 	// Disable lightmap baking if not supported on the current GPU.
 	if (!DisplaySystem::get_singleton()->can_create_rendering_device()) {
 		bake->set_disabled(true);
@@ -182,9 +182,9 @@ LightmapGIEditorPlugin::LightmapGIEditorPlugin() {
 #if defined(ANDROID_ENABLED) || defined(APPLE_EMBEDDED_ENABLED)
 	bake->set_tooltip_text(vformat(TTR("Lightmaps cannot be baked on %s."), OS::get_singleton()->get_name()));
 #else
-	bake->set_tooltip_text(TTR("Lightmaps cannot be baked, as the `lightmapper_rd` module was disabled at compile-time."));
+	bake->set_tooltip_text(TTR("Lightmaps cannot be baked, as the `lightmapper_rendering_device` module was disabled at compile-time."));
 #endif
-#endif // MODULE_LIGHTMAPPER_RD_ENABLED
+#endif // MODULE_LIGHTMAPPER_RENDERING_DEVICE_ENABLED
 
 	bake->hide();
 	bake->connect(SceneStringName(pressed), Callable(this, "_bake"));

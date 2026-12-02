@@ -1,7 +1,7 @@
 /**************************************************************************/
-/*  lightmapper_rd.cpp                                                    */
+/*  lightmapper_rendering_device.cpp                                      */
 
-#include "lightmapper_rd.h"
+#include "lightmapper_rendering_device.h"
 
 #include "lm_blendseams.glsl.gen.h"
 #include "lm_compute.glsl.gen.h"
