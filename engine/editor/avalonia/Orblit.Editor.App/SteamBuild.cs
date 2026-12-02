@@ -24,7 +24,7 @@ internal static class SteamBuild
         var depots = Chosen(setup);
         if (!IsNumber(setup.AppId))
         {
-            return "Enter the app id from Steamworks. It is a number.";
+            return "Enter the Steam app id. It is a number.";
         }
 
         if (depots.Count == 0)

@@ -123,7 +123,7 @@ public sealed class ShipPanelTests : IDisposable
 
             tool.FolderBox.Text = Out;
             Press(tool.Ship.UploadButton);
-            Assert.Equal("Enter the app id from Steamworks. It is a number.", tool.Status.Text);
+            Assert.Equal("Enter the Steam app id. It is a number.", tool.Status.Text);
             Assert.True(tool.Ship.UploadButton.IsEnabled);
         });
     }

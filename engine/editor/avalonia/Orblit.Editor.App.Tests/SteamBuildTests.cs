@@ -82,8 +82,8 @@ public sealed class SteamBuildTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", "481", "Enter the app id from Steamworks. It is a number.")]
-    [InlineData("48x", "481", "Enter the app id from Steamworks. It is a number.")]
+    [InlineData("", "481", "Enter the Steam app id. It is a number.")]
+    [InlineData("48x", "481", "Enter the Steam app id. It is a number.")]
     [InlineData("480", "", "Enter a depot id for at least one platform.")]
     [InlineData("480", "4 81", "The depot id for macOS must be a number.")]
     public void Each_wrong_id_is_named_before_anything_runs(string app, string depot, string message)

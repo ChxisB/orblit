@@ -38,7 +38,7 @@ internal sealed class ShipPanel
     readonly ToolRunner _run;
     readonly IShipHost _host;
     readonly ComboBox _target = new() { PlaceholderText = "A store or a console", HorizontalAlignment = HorizontalAlignment.Stretch, ItemsSource = Targets };
-    readonly TextBox _appId = new() { PlaceholderText = "A number from Steamworks" };
+    readonly TextBox _appId = new() { PlaceholderText = "The number Steam gave the game" };
     readonly TextBox _setLive = new() { PlaceholderText = "Leave empty to set no branch live" };
     readonly TextBox[] _depots = [.. SteamBuild.Platforms.Select(_ => new TextBox { PlaceholderText = "A number, or empty to skip" })];
     readonly TextBox _steamcmd = new() { PlaceholderText = "Where steamcmd is" };

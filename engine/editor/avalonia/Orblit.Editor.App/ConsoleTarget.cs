@@ -29,7 +29,8 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
             return License.Length == 0 ? $"Enter the path to the {Name} licence file." : $"The {Name} licence file was not found at {License}.";
         }
 
-        if (Words().Count == 0)
+        // An empty first word, from "" at the start, is no program, and the runner would throw on it.
+        if (Words() is not [{ Length: > 0 }, ..])
         {
             return $"Enter the {Name} packager command.";
         }
@@ -39,7 +40,7 @@ internal sealed partial record ConsoleTarget(string Name, string Sdk, string Lic
             return $"The command uses {{{unknown}}}, which is not one of {{content}}, {{sdk}} and {{license}}.";
         }
 
-        return Directory.Exists(Content(folder)) ? null : $"Export all has not made a {Name} folder in {folder} yet. Add a preset named {Name}, then Export all.";
+        return Directory.Exists(Content(folder)) ? null : $"There is no {Name} folder in {folder} yet. Export a preset named {Name} with Export all, or put the build there yourself.";
     }
 
     /// <summary>Runs the command on the build and returns why it failed, or null when it worked. Call it after <see cref="Problem"/> gives null.</summary>

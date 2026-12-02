@@ -38,8 +38,14 @@ public sealed class ConsoleTargetTests : IDisposable
         Assert.Equal($"The Switch licence file was not found at {_root}/nope.key.", (ready with { License = $"{_root}/nope.key" }).Problem(Folder));
         Assert.Equal("Enter the Switch packager command.", (ready with { Command = "  " }).Problem(Folder));
         Assert.Equal(
-            $"Export all has not made a Switch folder in {_root}/empty yet. Add a preset named Switch, then Export all.",
+            $"There is no Switch folder in {_root}/empty yet. Export a preset named Switch with Export all, or put the build there yourself.",
             ready.Problem($"{_root}/empty"));
+    }
+
+    [Fact]
+    public void A_command_that_starts_with_an_empty_word_has_no_program_to_run()
+    {
+        Assert.Equal("Enter the Switch packager command.", Ready("\"\" {content}").Problem(Folder));
     }
 
     [Fact]
