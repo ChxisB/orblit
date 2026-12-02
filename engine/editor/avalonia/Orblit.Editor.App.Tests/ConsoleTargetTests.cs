@@ -30,7 +30,7 @@ public sealed class ConsoleTargetTests : IDisposable
     [Fact]
     public void Each_missing_piece_has_its_own_message_in_the_order_to_fix_them()
     {
-        var ready = Ready();
+        var ready = Ready("pack {content} {sdk} {license}");
 
         Assert.Equal("Enter the path to the Switch SDK.", (ready with { Sdk = "" }).Problem(Build));
         Assert.Equal($"The Switch SDK folder was not found at {_root}/nope.", (ready with { Sdk = $"{_root}/nope" }).Problem(Build));
@@ -43,6 +43,33 @@ public sealed class ConsoleTargetTests : IDisposable
         Assert.Equal(
             "Pick the folder to package for Switch. Use Build to package, or pick a folder for every build under All builds.",
             ready.Problem(""));
+    }
+
+    [Fact]
+    public void A_command_that_names_neither_the_sdk_nor_the_license_needs_neither()
+    {
+        var target = new ConsoleTarget("Switch", "", "", "pack {content}");
+        Directory.CreateDirectory(Build);
+
+        Assert.Null(target.Problem(Build));
+    }
+
+    [Fact]
+    public void Only_the_pieces_the_command_names_are_checked()
+    {
+        var ready = Ready();
+        Directory.CreateDirectory(Build);
+
+        Assert.Equal("Enter the path to the Switch SDK.", (ready with { Sdk = "", Command = "pack {sdk}" }).Problem(Build));
+        Assert.Null((ready with { License = "", Command = "pack {sdk}" }).Problem(Build));
+        Assert.Equal("Enter the path to the Switch license file.", (ready with { License = "", Command = "pack {license}" }).Problem(Build));
+        Assert.Null((ready with { Sdk = "", Command = "pack {license}" }).Problem(Build));
+    }
+
+    [Fact]
+    public void An_empty_command_is_the_first_thing_to_fix()
+    {
+        Assert.Equal("Enter the Switch packager command.", new ConsoleTarget("Switch", "", "", "").Problem(Build));
     }
 
     [Fact]

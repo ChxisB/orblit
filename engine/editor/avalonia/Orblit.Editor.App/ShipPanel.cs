@@ -51,8 +51,8 @@ internal sealed class ShipPanel
     readonly TextBox _steamcmd = new() { PlaceholderText = "Where steamcmd is" };
     readonly TextBox _account = new() { PlaceholderText = "The Steam account that uploads" };
     readonly Button _upload = new() { Content = "Upload to Steam", Classes = { EditorTheme.TextButton, EditorTheme.Primary }, HorizontalAlignment = HorizontalAlignment.Left };
-    readonly TextBox _sdk = new() { PlaceholderText = "The folder the maker's SDK is in" };
-    readonly TextBox _license = new() { PlaceholderText = "The license file" };
+    readonly TextBox _sdk = new() { PlaceholderText = "The folder the maker's SDK is in. Needed when the command uses {sdk}" };
+    readonly TextBox _license = new() { PlaceholderText = "The license file. Needed when the command uses {license}" };
     readonly TextBox _command = new() { PlaceholderText = "pack {content} --sdk {sdk} --license {license}" };
     readonly TextBox _build = new() { PlaceholderText = "Empty uses the folder Export all made" };
     readonly Button _changeBuild = new() { Content = "Change…", Margin = new Thickness(Gaps.Item, 0, 0, 0), Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
@@ -205,7 +205,7 @@ internal sealed class ShipPanel
             Parts.Labeled("Packager command", _command, Parts.Hint("Write {content}, {sdk} and {license} where the paths go. {content} is the build folder. No shell runs it.")),
             Parts.Labeled("Build to package", new DockPanel { Children = { _changeBuild, _build } }),
             _package,
-            Parts.Hint("Orblit checks that each piece is there and runs your command. It cannot tell what the command does."),
+            Parts.Hint("Orblit checks the pieces your command names and runs it. It cannot tell what the command does."),
         },
     };
 

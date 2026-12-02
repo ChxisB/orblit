@@ -379,7 +379,7 @@ public sealed class ShipPanelTests : IDisposable
             tool.AllBuilds.FolderBox.Text = Out;
 
             Press(tool.Ship.PackageButton);
-            Assert.Equal("Enter the path to the Switch SDK.", tool.Status.Text);
+            Assert.Equal("Enter the Switch packager command.", tool.Status.Text);
 
             var sdk = Directory.CreateDirectory(Path.Combine(_root, "sdk")).FullName;
             var license = Path.Combine(_root, "license.key");
