@@ -1,7 +1,7 @@
 /**************************************************************************/
-/*  render_scene_buffers_gles3.cpp                                        */
+/*  render_scene_buffers_opengl.cpp                                        */
 
-#include "render_scene_buffers_gles3.h"
+#include "render_scene_buffers_opengl.h"
 
 #ifdef GLES3_ENABLED
 

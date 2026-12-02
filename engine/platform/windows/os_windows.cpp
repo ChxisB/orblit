@@ -61,7 +61,7 @@ extern "C" {
 #include "backends/d3d12/rendering_context_driver_d3d12.h"
 #endif
 #if defined(GLES3_ENABLED)
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #ifdef DEBUG_ENABLED

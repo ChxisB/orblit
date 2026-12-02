@@ -49,7 +49,7 @@
 #endif
 #include "gl_manager_macos_legacy.h"
 
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #if defined(RD_ENABLED)

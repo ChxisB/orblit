@@ -17,7 +17,7 @@
 #if defined(GLES3_ENABLED)
 #import "embedded_gl_manager.h"
 
-#import "backends/opengl/rasterizer_gles3.h"
+#import "backends/opengl/rasterizer_opengl.h"
 
 #import <platform_gl.h>
 #endif

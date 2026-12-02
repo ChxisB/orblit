@@ -6,8 +6,8 @@
 #ifdef GLES3_ENABLED
 
 #include "backends/opengl/effects/copy_effects.h"
-#include "backends/opengl/rasterizer_gles3.h"
-#include "backends/opengl/rasterizer_util_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
+#include "backends/opengl/rasterizer_util_opengl.h"
 #include "backends/opengl/storage/material_storage.h"
 #include "backends/opengl/storage/utilities.h"
 #include "core/config/engine.h"

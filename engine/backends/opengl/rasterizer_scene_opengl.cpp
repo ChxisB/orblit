@@ -1,7 +1,7 @@
 /**************************************************************************/
-/*  rasterizer_scene_gles3.cpp                                            */
+/*  rasterizer_scene_opengl.cpp                                            */
 
-#include "rasterizer_scene_gles3.h"
+#include "rasterizer_scene_opengl.h"
 
 #ifdef GLES3_ENABLED
 
@@ -9,11 +9,11 @@
 #include "backends/opengl/effects/cubemap_filter.h"
 #include "backends/opengl/effects/feed_effects.h"
 #include "backends/opengl/effects/post_effects.h"
-#include "backends/opengl/rasterizer_util_gles3.h"
+#include "backends/opengl/rasterizer_util_opengl.h"
 #include "backends/opengl/storage/config.h"
 #include "backends/opengl/storage/mesh_storage.h"
 #include "backends/opengl/storage/particles_storage.h"
-#include "backends/opengl/storage/render_scene_buffers_gles3.h"
+#include "backends/opengl/storage/render_scene_buffers_opengl.h"
 #include "backends/opengl/storage/texture_storage.h"
 #include "backends/opengl/storage/utilities.h"
 #include "core/config/project_settings.h"

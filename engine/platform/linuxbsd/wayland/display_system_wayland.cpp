@@ -36,7 +36,7 @@
 #include "wayland/egl_manager_wayland_gles.h"
 
 #include "backends/egl/egl_manager.h"
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #include "core/io/file_access.h"
 #endif
 

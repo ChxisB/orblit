@@ -1,11 +1,11 @@
 /**************************************************************************/
-/*  rasterizer_canvas_gles3.cpp                                           */
+/*  rasterizer_canvas_opengl.cpp                                           */
 
-#include "rasterizer_canvas_gles3.h"
+#include "rasterizer_canvas_opengl.h"
 
 #ifdef GLES3_ENABLED
 
-#include "backends/opengl/rasterizer_util_gles3.h"
+#include "backends/opengl/rasterizer_util_opengl.h"
 #include "backends/opengl/storage/config.h"
 #include "backends/opengl/storage/mesh_storage.h"
 #include "backends/opengl/storage/particles_storage.h"

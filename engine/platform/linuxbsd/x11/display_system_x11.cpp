@@ -51,7 +51,7 @@
 #include "x11/gl_manager_x11.h"
 #include "x11/gl_manager_x11_egl.h"
 
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #ifdef DBUS_ENABLED

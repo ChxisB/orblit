@@ -1,7 +1,7 @@
 /**************************************************************************/
-/*  rasterizer_util_gles3.cpp                                             */
+/*  rasterizer_util_opengl.cpp                                             */
 
-#include "rasterizer_util_gles3.h"
+#include "rasterizer_util_opengl.h"
 
 #include <platform_gl.h>
 

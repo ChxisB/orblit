@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  render_scene_buffers_gles3.h                                          */
+/*  render_scene_buffers_opengl.h                                          */
 
 #pragma once
 

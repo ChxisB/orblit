@@ -254,7 +254,7 @@ def build_gles3_header(filename: str, shader: str) -> None:
         defvariant = ""
 
         file.write(f"""\
-#include "backends/opengl/shader_gles3.h"
+#include "backends/opengl/shader_opengl.h"
 
 class {out_file_class} : public ShaderGLES3 {{
 public:

@@ -42,7 +42,7 @@
 #include <dxgi1_6.h>
 #endif
 #if defined(GLES3_ENABLED)
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif
 
 #include <avrt.h>

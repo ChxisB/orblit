@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  rasterizer_scene_gles3.h                                              */
+/*  rasterizer_scene_opengl.h                                              */
 
 #pragma once
 

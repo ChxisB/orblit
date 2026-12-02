@@ -1,11 +1,11 @@
 /**************************************************************************/
-/*  shader_gles3.cpp                                                      */
+/*  shader_opengl.cpp                                                      */
 
-#include "shader_gles3.h"
+#include "shader_opengl.h"
 
 #ifdef GLES3_ENABLED
 
-#include "backends/opengl/rasterizer_util_gles3.h"
+#include "backends/opengl/rasterizer_util_opengl.h"
 #include "backends/opengl/storage/config.h"
 #include "core/io/compression.h"
 #include "core/io/dir_access.h"

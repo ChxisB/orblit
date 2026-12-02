@@ -5,8 +5,8 @@
 
 #ifdef GLES3_ENABLED
 
-#include "backends/opengl/rasterizer_canvas_gles3.h"
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_canvas_opengl.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #include "backends/opengl/storage/config.h"
 #include "backends/opengl/storage/texture_storage.h"
 #include "backends/opengl/storage/utilities.h"

@@ -1,11 +1,11 @@
 /**************************************************************************/
-/*  rasterizer_gles3.cpp                                                  */
+/*  rasterizer_opengl.cpp                                                  */
 
-#include "rasterizer_gles3.h"
+#include "rasterizer_opengl.h"
 
 #ifdef GLES3_ENABLED
 
-#include "backends/opengl/rasterizer_util_gles3.h"
+#include "backends/opengl/rasterizer_util_opengl.h"
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"

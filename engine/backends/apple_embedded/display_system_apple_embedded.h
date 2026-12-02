@@ -22,7 +22,7 @@
 #endif // RD_ENABLED
 
 #if defined(GLES3_ENABLED)
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 #endif // GLES3_ENABLED
 
 #import <Foundation/Foundation.h>

@@ -25,7 +25,7 @@
 #endif
 
 #ifdef GLES3_ENABLED
-#include "backends/opengl/rasterizer_gles3.h"
+#include "backends/opengl/rasterizer_opengl.h"
 
 #include <EGL/egl.h>
 #endif

@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  rasterizer_gles3.h                                                    */
+/*  rasterizer_opengl.h                                                    */
 
 #pragma once
 
@@ -12,8 +12,8 @@
 #include "backends/opengl/effects/post_effects.h"
 #include "backends/opengl/environment/fog.h"
 #include "backends/opengl/environment/gi.h"
-#include "backends/opengl/rasterizer_canvas_gles3.h"
-#include "backends/opengl/rasterizer_scene_gles3.h"
+#include "backends/opengl/rasterizer_canvas_opengl.h"
+#include "backends/opengl/rasterizer_scene_opengl.h"
 #include "backends/opengl/storage/config.h"
 #include "backends/opengl/storage/light_storage.h"
 #include "backends/opengl/storage/material_storage.h"
