@@ -20,6 +20,7 @@
 #include "core/containers/sort_array.h"
 #include "systems/camera/camera_feed.h"
 #include "systems/camera/camera_system.h"
+#include "systems/rendering/primitive_count.h"
 #include "systems/rendering/rendering_system_default.h"
 #include "systems/rendering/rendering_system_globals.h"
 #include "systems/rendering/rendering_system_types.h"
@@ -1271,11 +1272,6 @@ void RasterizerSceneGLES3::voxel_gi_update(RID p_probe, bool p_update_light_inst
 void RasterizerSceneGLES3::voxel_gi_set_quality(RSE::VoxelGIQuality) {
 }
 
-uint32_t RasterizerSceneGLES3::_indices_to_primitives(RSE::PrimitiveType p_primitive, uint32_t p_indices) const {
-	static const uint32_t divisor[RSE::PRIMITIVE_MAX] = { 1, 2, 1, 3, 1 };
-	static const uint32_t subtractor[RSE::PRIMITIVE_MAX] = { 0, 0, 1, 0, 2 };
-	return (p_indices - subtractor[p_primitive]) / divisor[p_primitive];
-}
 void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const RenderDataGLES3 *p_render_data, PassMode p_pass_mode, bool p_append) {
 	GLES3::MeshStorage *mesh_storage = GLES3::MeshStorage::get_singleton();
 	GLES3::LightStorage *light_storage = GLES3::LightStorage::get_singleton();
@@ -1450,7 +1446,7 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 				surf->index_count = indices;
 
 				if (p_render_data->render_info) {
-					indices = _indices_to_primitives(surf->primitive, indices);
+					indices = indices_to_primitives(surf->primitive, indices);
 					if (p_render_list == RENDER_LIST_OPAQUE) { //opaque
 						p_render_data->render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME] += indices;
 					} else if (p_render_list == RENDER_LIST_SECONDARY) { //shadow
@@ -1463,7 +1459,7 @@ void RasterizerSceneGLES3::_fill_render_list(RenderListType p_render_list, const
 
 				if (p_render_data->render_info) {
 					uint32_t to_draw = mesh_storage->mesh_surface_get_vertices_drawn_count(surf->surface);
-					to_draw = _indices_to_primitives(surf->primitive, to_draw);
+					to_draw = indices_to_primitives(surf->primitive, to_draw);
 					to_draw *= inst->instance_count > 0 ? inst->instance_count : 1;
 					if (p_render_list == RENDER_LIST_OPAQUE) { //opaque
 						p_render_data->render_info->info[RSE::VIEWPORT_RENDER_INFO_TYPE_VISIBLE][RSE::VIEWPORT_RENDER_INFO_PRIMITIVES_IN_FRAME] += to_draw;
