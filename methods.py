@@ -980,7 +980,7 @@ def dump(env):
 
 # Custom Visual Studio project generation logic that supports any platform that has a msvs.py
 # script, so Visual Studio can be used to run scons for any platform, with the right defines per target.
-# Invoked with scons vsproj=yes
+# Invoked with scons -f build_engine.py vsproj=yes
 #
 # Only platforms that opt in to vs proj generation by having a msvs.py file in the platform folder are included.
 # Platforms with a msvs.py file will be added to the solution, but only the current active platform+target+arch
@@ -991,12 +991,12 @@ def dump(env):
 # but will have the files and configuration for the windows editor target.
 #
 # To generate build configuration files for all platforms+targets+arch combinations, users can call
-#   scons vsproj=yes
+#   scons -f build_engine.py vsproj=yes
 # for each combination of platform+target+arch. This will generate the relevant vs project files but
 # skip the build process. This lets project files be quickly generated even if there are build errors.
 #
 # To generate AND build from the command line:
-#   scons vsproj=yes vsproj_gen_only=no
+#   scons -f build_engine.py vsproj=yes vsproj_gen_only=no
 def generate_vs_project(env, original_args, project_name="orblit"):
     # Augmented glob_recursive that also fills the dirs argument with traversed directories that have content.
     def glob_recursive_2(pattern, dirs, node="."):
@@ -1325,6 +1325,7 @@ def generate_vs_project(env, original_args, project_name="orblit"):
         # last double quote off, confusing MSBuild
         common_build_postfix = [
             "--directory=&quot;$(ProjectDir.TrimEnd(&apos;\\&apos;))&quot;",
+            "--file=build_engine.py",
             "progress=no",
             f"platform={platform}",
             f"target={target}",
