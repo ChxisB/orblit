@@ -43,11 +43,14 @@ internal sealed class ExportTool
     readonly ComboBox _presets = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly ComboBox _platforms = new() { HorizontalAlignment = HorizontalAlignment.Stretch };
     readonly TextBox _path = new() { PlaceholderText = "Where the app goes" };
+    readonly TextBox _folder = new() { PlaceholderText = "A folder for every build" };
     readonly TextBlock _status = new() { FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
     readonly TextBlock _why = new() { FontSize = 12, Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center };
     readonly Button _download = new() { Content = "Download", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
     readonly Button _install = new() { Content = "Install from a file…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
     readonly Button _change = new() { Content = "Change…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+    readonly Button _changeFolder = new() { Content = "Change…", Classes = { EditorTheme.TextButton, EditorTheme.Ghost } };
+    readonly Button _all = new() { Content = "Export all", Classes = { EditorTheme.TextButton, EditorTheme.Ghost }, IsEnabled = false };
     readonly StackPanel _none;
     readonly StackPanel _places;
     IReadOnlyList<ExportPreset> _list = [];
@@ -61,6 +64,8 @@ internal sealed class ExportTool
         Card(_download, "Download", "Gets the build parts for this version from orblitengine.com.", "Downloading now. It can take a few minutes.");
         Card(_install, "Install from a file…", "Unpacks a .tpz file of build parts you already have.", "Wait for the download to finish.");
         new HoverCard("Change…", "Pick the folder and name of the app.").On(_change);
+        new HoverCard("Change…", "Pick the folder every build goes into.").On(_changeFolder);
+        Card(_all, "Export all", "Builds every platform in the list, each into its own folder.", "Add a platform and pick a folder first.");
         _none = new StackPanel
         {
             Spacing = Gaps.Tight,
@@ -76,10 +81,14 @@ internal sealed class ExportTool
         var saveTo = new DockPanel { Children = { _change, _path } };
         DockPanel.SetDock(AddPresetButton, Dock.Right);
         AddPresetButton.Margin = new Thickness(Gaps.Item, 0, 0, 0);
+        DockPanel.SetDock(_all, Dock.Right);
+        DockPanel.SetDock(_changeFolder, Dock.Right);
+        _all.Margin = _changeFolder.Margin = new Thickness(Gaps.Item, 0, 0, 0);
+        var saveAll = new DockPanel { Children = { _all, _changeFolder, _folder } };
         var addPlatform = new DockPanel { Children = { AddPresetButton, _platforms } };
         var parts = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Children = { _download, _install } };
         var partsLine = new TextBlock { Text = "Orblit needs these once per version to build apps. Called export templates.", FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap };
-        var body = new StackPanel { Spacing = Gaps.Group, Children = { _none, _places, Parts.Labeled("Add a platform", addPlatform), Parts.Labeled("Save the app to", saveTo), Parts.Labeled("Build parts", parts, partsLine), _status } };
+        var body = new StackPanel { Spacing = Gaps.Group, Children = { _none, _places, Parts.Labeled("Add a platform", addPlatform), Parts.Labeled("Save the app to", saveTo), Parts.Labeled("Save everything to", saveAll), Parts.Labeled("Build parts", parts, partsLine), _status } };
         Dialog = new Dialog("Export game", "Builds your game as an app that runs without Orblit.", body) { MainText = "Export", EngineName = "Export", Hint = _why };
         new HoverCard("Export", "Builds the app in the place you picked.").On(Dialog.MainButton);
         _presets.SelectionChanged += (_, _) =>
@@ -95,7 +104,22 @@ internal sealed class ExportTool
                 Refresh();
             }
         };
+        _folder.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+            {
+                Refresh();
+            }
+        };
         AddPresetButton.Click += (_, _) => AddPreset();
+        _all.Click += async (_, _) => await ExportAllAsync();
+        _changeFolder.Click += async (_, _) =>
+        {
+            if (await PickFolderAsync() is { } folder)
+            {
+                _folder.Text = folder;
+            }
+        };
         _change.Click += async (_, _) =>
         {
             if (await PickPathAsync() is { } path)
@@ -127,6 +151,10 @@ internal sealed class ExportTool
     internal ComboBox PlatformBox => _platforms;
 
     internal TextBox PathBox => _path;
+
+    internal TextBox FolderBox => _folder;
+
+    internal Button ExportAllButton => _all;
 
     internal TextBlock Status => _status;
 
@@ -176,6 +204,7 @@ internal sealed class ExportTool
     void Refresh()
     {
         Dialog.MainButton.IsEnabled = !_exporting && Picked is not null && !string.IsNullOrWhiteSpace(_path.Text);
+        _all.IsEnabled = !_exporting && _list.Count > 0 && !string.IsNullOrWhiteSpace(_folder.Text);
         _why.Text = _exporting ? "" : Picked is null ? NoPlace : string.IsNullOrWhiteSpace(_path.Text) ? NoPath : "";
         _why.IsVisible = _why.Text != "";
         AddPresetButton.IsEnabled = _project is not null && _platforms.SelectedItem is not null;
@@ -199,19 +228,39 @@ internal sealed class ExportTool
 
     async Task ExportAsync()
     {
-        var preset = Picked!;
-        var path = _path.Text!.Trim();
+        var job = new ExportJob(Picked!.Name, _path.Text!.Trim());
         _exporting = true;
         Refresh();
-        _status.Text = $"Exporting {preset.Name}. The engine imports and builds the project first, which can take a minute.";
+        _status.Text = $"Exporting {job.Preset}. The engine imports and builds the project first, which can take a minute.";
         try
         {
-            await _project!.Export(preset.Name, path);
-            _status.Text = $"Exported {preset.Name} to {path}.";
+            var failure = (await ExportBatch.Run([job], _project!.Export))[0].Failure;
+            _status.Text = failure is null ? $"Exported {job.Preset} to {job.Path}." : $"{job.Preset} did not export. {failure}";
         }
-        catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
+        finally
         {
-            _status.Text = $"{preset.Name} did not export. {error.Message}";
+            _exporting = false;
+            Refresh();
+        }
+    }
+
+    async Task ExportAllAsync()
+    {
+        _exporting = true;
+        Refresh();
+        try
+        {
+            var folder = _folder.Text!.Trim();
+            var jobs = ExportBatch.Plan(_list, folder);
+            var done = 0;
+            var results = await ExportBatch.Run(jobs, _project!.Export, job => _status.Text = $"Exporting {job.Preset}, {++done} of {jobs.Count}. The engine imports and builds the project first, which can take a minute.");
+            var failed = results.Where(result => result.Failure is not null).ToArray();
+            _status.Text = string.Join("\n", failed.Select(result => $"{result.Job.Preset} did not export. {result.Failure}").Prepend($"Exported {results.Count - failed.Length} of {results.Count} to {folder}."));
+        }
+        catch (InvalidOperationException error)
+        {
+            // The plan found two presets that would share a folder, before anything ran.
+            _status.Text = error.Message;
         }
         finally
         {
@@ -276,6 +325,17 @@ internal sealed class ExportTool
         var options = new FilePickerSaveOptions { Title = "Save the app to", SuggestedFileName = Path.GetFileName(_path.Text ?? "") };
         var picked = await top.StorageProvider.SaveFilePickerAsync(options);
         return picked?.TryGetLocalPath();
+    }
+
+    async Task<string?> PickFolderAsync()
+    {
+        if (TopLevel.GetTopLevel(Dialog) is not { } top)
+        {
+            return null;
+        }
+
+        var picked = await top.StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions { Title = "Save everything to" });
+        return picked.Count > 0 ? picked[0].TryGetLocalPath() : null;
     }
 
     static void Card(Button button, string title, string does, string whyOff)

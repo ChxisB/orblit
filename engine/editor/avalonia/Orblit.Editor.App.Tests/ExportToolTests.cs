@@ -199,4 +199,81 @@ public sealed class ExportToolTests
             Assert.Equal("The build parts were not downloaded. No export templates are published for 1.0.stable. Install a .tpz from a release instead.", tool.Status.Text);
         });
     }
+
+    [Fact]
+    public void Export_all_needs_presets_and_a_folder_and_says_why_not()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            var tool = Opened(scene);
+
+            tool.FolderBox.Text = "/games/out";
+            Assert.False(tool.ExportAllButton.IsEnabled);
+            Assert.Equal("Add a platform and pick a folder first.", ((HoverCard)ToolTip.GetTip(tool.ExportAllButton)!).Line);
+
+            scene.ExportList.Add(new ExportPreset("Desktop", Here, ""));
+            tool.Open();
+            Assert.True(tool.ExportAllButton.IsEnabled);
+
+            tool.FolderBox.Text = " ";
+            Assert.False(tool.ExportAllButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Export_all_exports_each_preset_into_its_own_folder_and_counts_them()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", "/games/a/build/Game.app"), new ExportPreset("Web", "Web", "/games/a/build/web/index.html")]);
+            var tool = Opened(scene);
+            tool.FolderBox.Text = "/games/out";
+
+            Press(tool.ExportAllButton);
+
+            Assert.Equal([("macOS", Path.Combine("/games/out", "macOS", "Game.app")), ("Web", Path.Combine("/games/out", "Web", "index.html"))], scene.Exports);
+            Assert.Equal("Exported 2 of 2 to /games/out.", tool.Status.Text);
+            Assert.True(tool.ExportAllButton.IsEnabled);
+            Assert.True(tool.Dialog.MainButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Export_all_goes_on_after_a_failure_and_says_why_for_each()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("macOS", "macOS", ""), new ExportPreset("Web", "Web", ""), new ExportPreset("Linux", "Linux", "")]);
+            scene.PresetFaults["Web"] = new InvalidOperationException("No export template found.");
+            var tool = Opened(scene);
+            tool.FolderBox.Text = "/games/out";
+
+            Press(tool.ExportAllButton);
+
+            Assert.Equal(["macOS", "Web", "Linux"], scene.Exports.Select(export => export.Preset));
+            Assert.Equal("Exported 2 of 3 to /games/out.\nWeb did not export. No export template found.", tool.Status.Text);
+            Assert.True(tool.ExportAllButton.IsEnabled);
+        });
+    }
+
+    [Fact]
+    public void Export_all_refuses_presets_that_share_a_folder_before_it_runs_any()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ExportList.AddRange([new ExportPreset("a/b", "Web", ""), new ExportPreset("A_B", "Web", "")]);
+            var tool = Opened(scene);
+            tool.FolderBox.Text = "/games/out";
+
+            Press(tool.ExportAllButton);
+
+            Assert.Empty(scene.Exports);
+            Assert.Equal("a/b and A_B would export to the same folder.", tool.Status.Text);
+            Assert.True(tool.ExportAllButton.IsEnabled);
+        });
+    }
 }

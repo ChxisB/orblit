@@ -1,0 +1,68 @@
+using System.ComponentModel;
+
+namespace Orblit.Editor.App;
+
+/// <summary>One export to run: the preset's name and the path it writes to.</summary>
+internal sealed record ExportJob(string Preset, string Path);
+
+/// <summary>How a job ended. The failure is the reason, or null when the export worked.</summary>
+internal sealed record ExportResult(ExportJob Job, string? Failure);
+
+/// <summary>Exports several presets into one folder, a subfolder each, and carries on past one that fails.</summary>
+internal static class ExportBatch
+{
+    /// <summary>
+    /// One job per preset, writing to the folder, then a subfolder named for the preset, then the file name of the
+    /// preset's own path, or the preset's name when it has none. Throws <see cref="InvalidOperationException"/>
+    /// when two presets would share a subfolder, because the second export would overwrite the first.
+    /// </summary>
+    public static IReadOnlyList<ExportJob> Plan(IReadOnlyList<ExportPreset> presets, string folder)
+    {
+        var clash = presets
+            .GroupBy(preset => Clean(preset.Name), StringComparer.OrdinalIgnoreCase)
+            .FirstOrDefault(group => group.Count() > 1);
+        if (clash is not null)
+        {
+            throw new InvalidOperationException($"{string.Join(" and ", clash.Select(preset => preset.Name))} would export to the same folder.");
+        }
+
+        return [.. presets.Select(preset => new ExportJob(preset.Name, System.IO.Path.Combine(folder, Clean(preset.Name), Clean(FileName(preset)))))];
+    }
+
+    /// <summary>
+    /// Runs the jobs one after another with the export that does one, and reports each. An export failure is
+    /// recorded and the next job still runs. Any other fault is a bug and goes on up.
+    /// </summary>
+    public static async Task<IReadOnlyList<ExportResult>> Run(IReadOnlyList<ExportJob> jobs, Func<string, string, Task> export, Action<ExportJob>? started = null)
+    {
+        List<ExportResult> results = [];
+        foreach (var job in jobs)
+        {
+            started?.Invoke(job);
+            try
+            {
+                await export(job.Preset, job.Path);
+                results.Add(new ExportResult(job, null));
+            }
+            catch (Exception error) when (error is InvalidOperationException or IOException or UnauthorizedAccessException or Win32Exception)
+            {
+                results.Add(new ExportResult(job, error.Message));
+            }
+        }
+
+        return results;
+    }
+
+    static string FileName(ExportPreset preset)
+    {
+        var name = System.IO.Path.GetFileName(preset.Path);
+        return name.Length > 0 ? name : preset.Name;
+    }
+
+    // A name from a hand-edited export_presets.cfg must not climb out of the folder or hold what a file name cannot.
+    static string Clean(string name)
+    {
+        var cleaned = string.Concat(name.Select(c => c is '/' or '\\' || System.IO.Path.GetInvalidFileNameChars().Contains(c) ? '_' : c));
+        return cleaned is "" or "." or ".." ? "_" : cleaned;
+    }
+}

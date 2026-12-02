@@ -328,6 +328,9 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>When set, an export fails with this.</summary>
     public Exception? ExportFault { get; set; }
 
+    /// <summary>The presets whose export fails, with why. The others work.</summary>
+    public Dictionary<string, Exception> PresetFaults { get; } = [];
+
     /// <summary>The .tpz files installed, in order.</summary>
     public List<string> Templates { get; } = [];
 
@@ -444,7 +447,8 @@ internal sealed class FakeScene : IEditorScene
     public Task Export(string preset, string path)
     {
         Exports.Add((preset, path));
-        return ExportFault is null ? Task.CompletedTask : Task.FromException(ExportFault);
+        var fault = ExportFault ?? PresetFaults.GetValueOrDefault(preset);
+        return fault is null ? Task.CompletedTask : Task.FromException(fault);
     }
 
     public Task<IReadOnlyList<ScriptProblem>> CheckScripts() => Task.FromResult<IReadOnlyList<ScriptProblem>>([]);
