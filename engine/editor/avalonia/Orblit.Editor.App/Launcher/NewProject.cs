@@ -237,7 +237,7 @@ internal sealed class NewProject
         - An entity is named by its path from the scene root. The root is a dot. Its child Lamp is `Lamp`.
         - A scene edit is not on the disk until `scene_save`.
         - Check with `script_check` and `graph_check` after a run of edits.
-        - Look at a saved scene with `render_scene`.
+        - Look at a scene with `render_scene`. It draws the saved file, and `save: true` saves first.
         - Change project settings with `project_settings`. Do not edit `project.orblit` by hand.
 
         """;

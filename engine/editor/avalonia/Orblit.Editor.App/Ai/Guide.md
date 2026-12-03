@@ -10,7 +10,7 @@ Check scripts after a run of edits. `script_check` builds the C# and names each 
 
 Save with `scene_save`. Nothing in a scene reaches the disk before it.
 
-Look at the result with `render_scene`. It draws the saved scene, 2D or 3D, and answers a picture. Save first, or the picture lacks your edits. A machine with no display cannot draw.
+Look at the result with `render_scene`. It draws the saved scene, 2D or 3D, and answers a picture. The answer says `saved: false` when the open scene has edits the picture lacks. Call `scene_save`, or pass `save: true`. A machine with no display cannot draw.
 
 Tools answer with JSON. A failed call has an `error` code and a `message`. The codes are `no_scene`, `not_found`, `bad_argument`, `unknown_tool`, `refused`, `io` and `internal`. An `internal` error is a fault in the editor, not in the call. The message says what to change.
 

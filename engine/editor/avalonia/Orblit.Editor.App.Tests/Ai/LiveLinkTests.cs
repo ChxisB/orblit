@@ -20,7 +20,7 @@ public sealed class LiveLinkTests : IDisposable
 
     public LiveLinkTests()
     {
-        _catalogue = new AiCatalogue(new UndoableScene(_fake, _history), _history, _owner.Run);
+        _catalogue = new AiCatalogue(new UndoableScene(_fake, _history), _history, new AiHost { OnOwner = _owner.Run });
         _link = new LiveLink(new McpServer(_catalogue, "1.7.test"), Token);
     }
 

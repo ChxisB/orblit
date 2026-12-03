@@ -161,7 +161,8 @@ The tools cover:
 - C# scripts: list, read, write, patch, create and check.
 - Project: its info and its settings. The settings tool never shows a key.
 - `render_scene` returns a picture of a saved scene, 2D or 3D. A second engine
-  process draws it from the file, so save the scene first.
+  process draws it from the file. The answer says `saved: false` when the open
+  scene has edits the picture lacks, and `save: true` saves first.
 - `guide` returns the class catalog, the scene format and the graph step
   catalog. A new project holds an `AGENTS.md` that tells an assistant to start
   there.

@@ -17,29 +17,25 @@ internal sealed class AiCatalogue : IChatTools, IDisposable
     readonly EditHistory _history;
     readonly GraphTools _graphs;
     readonly Func<AiTool, Func<AiResult>, AiResult> _onOwner;
+    readonly Func<bool> _sceneEdited;
     volatile bool _closed;
+    volatile bool _unsaved;
 
     /// <param name="scene">The scene the tools read and change.</param>
     /// <param name="history">Where each edit becomes one undo step.</param>
-    /// <param name="onOwner">
-    /// Runs a call of a tool on the thread that owns the scene, for a host that calls from another thread. A tool
-    /// marked slow, or one that does not exist, does not go through it. A host that owns no thread leaves it out.
-    /// </param>
-    /// <param name="openGraph">
-    /// Opens a graph script for a host that keeps its own copy open, so a tool and a person edit the same one. The
-    /// host owns the file, and the catalog never drops it. A host with none leaves it out.
-    /// </param>
-    public AiCatalogue(IEditorScene scene, EditHistory history, Func<AiTool, Func<AiResult>, AiResult>? onOwner = null, Func<string, IGraphFile>? openGraph = null)
+    /// <param name="host">What a host with a window gives the catalog. A host with none leaves it out.</param>
+    public AiCatalogue(IEditorScene scene, EditHistory history, AiHost? host = null)
     {
         _history = history;
-        _onOwner = onOwner ?? ((_, work) => work());
-        _graphs = new GraphTools(scene, openGraph);
+        _onOwner = host?.OnOwner ?? ((_, work) => work());
+        _sceneEdited = host?.SceneEdited ?? (() => _unsaved);
+        _graphs = new GraphTools(scene, host?.OpenGraph);
         _tools = new GuideTools(scene).All()
             .Concat(new SceneTools(scene).All())
             .Concat(_graphs.All())
             .Concat(new ScriptTools(scene).All())
             .Concat(new ProjectTools(scene).All())
-            .Concat(new RenderTools(scene, new SceneRender(new EngineProcess(), RenderLimit)).All())
+            .Concat(new RenderTools(scene, new SceneRender(host?.Runner ?? new EngineProcess(), RenderLimit), new OpenScene(_sceneEdited, SaveOpenScene)).All())
             .Append(BatchTool())
             .ToDictionary(tool => tool.Name);
     }
@@ -96,18 +92,41 @@ internal sealed class AiCatalogue : IChatTools, IDisposable
     {
         if (tool.Kind != AiKind.Edit)
         {
-            return Invoke(tool, args);
+            var answer = Invoke(tool, args);
+            Track(tool);
+            return answer;
         }
         try
         {
             var result = Invoke(tool, args);
             _history.Commit($"AI: {tool.Name}");
+            _unsaved = true;
             return result;
         }
         catch
         {
             _history.Cancel();
             throw;
+        }
+    }
+
+    // Edits the tools made stay unsaved until a save, and a scene that opens starts with none.
+    void Track(AiTool tool)
+    {
+        if (tool.Name is "scene_save" or "scene_open" or "scene_create")
+        {
+            _unsaved = false;
+        }
+    }
+
+    // The tool that calls this runs apart from the owner thread, so the save goes through it like any other call.
+    void SaveOpenScene()
+    {
+        var saved = _onOwner(Find("scene_save"), () => Guarded("scene_save", new JsonObject()));
+        if (saved.IsError)
+        {
+            var failure = (JsonObject)saved.Content;
+            throw new AiToolException((string?)failure["error"] ?? "internal", $"The scene could not be saved first. {(string?)failure["message"]}");
         }
     }
 

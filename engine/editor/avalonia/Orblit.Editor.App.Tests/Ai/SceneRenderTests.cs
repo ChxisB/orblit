@@ -10,10 +10,18 @@ public sealed class SceneRenderTests
     readonly FakeScene _fake = new() { SceneFile = Field };
     readonly FakeRunner _runner = new();
     readonly AiTool _tool;
+    bool _edited;
+    int _saves;
 
     public SceneRenderTests()
     {
-        _tool = new RenderTools(_fake, new SceneRender(_runner, TimeSpan.FromSeconds(7))).All().Single();
+        _tool = new RenderTools(_fake, new SceneRender(_runner, TimeSpan.FromSeconds(7)), new OpenScene(() => _edited, Save)).All().Single();
+    }
+
+    void Save()
+    {
+        _saves++;
+        _edited = false;
     }
 
     // The signature and a header chunk with the size, which is all the reader looks at.
@@ -65,6 +73,105 @@ public sealed class SceneRenderTests
         Assert.Equal(648, answer["height"]!.GetValue<int>());
         Assert.Equal("image/png", answer["image"]!["mime_type"]!.GetValue<string>());
         Assert.Equal(Convert.ToBase64String(Png(1152, 648)), answer["image"]!["data"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void A_scene_with_no_edits_answers_saved_and_does_not_save()
+    {
+        _runner.Frames = [Png(960, 540)];
+
+        Assert.True(Call()["saved"]!.GetValue<bool>());
+        Assert.Equal(0, _saves);
+    }
+
+    [Fact]
+    public void A_picture_that_lacks_edits_says_so_and_leaves_the_file_alone()
+    {
+        _runner.Frames = [Png(960, 540)];
+        _edited = true;
+
+        Assert.False(Call()["saved"]!.GetValue<bool>());
+        Assert.Equal(0, _saves);
+    }
+
+    [Fact]
+    public void Save_true_saves_the_open_scene_before_the_engine_draws_it()
+    {
+        _runner.Frames = [Png(960, 540)];
+        _edited = true;
+
+        var answer = Call("""{"save":true}""");
+
+        Assert.True(answer["saved"]!.GetValue<bool>());
+        Assert.Equal(1, _saves);
+        Assert.Equal(Field, _runner.Arguments[^1]);
+    }
+
+    [Fact]
+    public void Save_true_does_not_save_when_another_scene_is_drawn()
+    {
+        _runner.Frames = [Png(960, 540)];
+        _edited = true;
+
+        var answer = Call("""{"scene":"res://levels/second.oscn","save":true}""");
+
+        Assert.True(answer["saved"]!.GetValue<bool>());
+        Assert.Equal(0, _saves);
+    }
+
+    [Fact]
+    public void A_bad_argument_saves_nothing()
+    {
+        _edited = true;
+
+        Assert.Equal("bad_argument", Fails("""{"frames":0,"save":true}""").Code);
+        Assert.Equal(0, _saves);
+    }
+
+    [Fact]
+    public void A_save_that_fails_stops_the_draw()
+    {
+        var failing = new RenderTools(_fake, new SceneRender(_runner, TimeSpan.FromSeconds(7)), new OpenScene(() => true, () => throw new AiToolException("io", "The scene could not be saved first.")));
+        var tool = failing.All().Single();
+
+        var error = Assert.Throws<AiToolException>(() => tool.Run(new ToolArgs(new JsonObject { ["save"] = true })));
+
+        Assert.Equal("io", error.Code);
+        Assert.Empty(_runner.Arguments);
+    }
+
+    [Fact]
+    public void The_catalogue_counts_the_edits_its_tools_made_as_unsaved_until_a_save()
+    {
+        _runner.Frames = [Png(960, 540)];
+        var history = new EditHistory(TimeProvider.System);
+        using var catalog = new AiCatalogue(new UndoableScene(_fake, history), history, new AiHost { Runner = _runner });
+
+        Assert.True(Saved(catalog));
+        Assert.False(catalog.Call("entity_rename", new JsonObject { ["path"] = "Lamp", ["name"] = "Torch" }).IsError);
+        Assert.False(Saved(catalog));
+        Assert.True(Saved(catalog, save: true));
+        Assert.Equal(1, _fake.Saves);
+        Assert.True(Saved(catalog));
+    }
+
+    [Fact]
+    public void A_host_that_knows_the_edits_is_believed_over_the_tools_count()
+    {
+        _runner.Frames = [Png(960, 540)];
+        var history = new EditHistory(TimeProvider.System);
+        var personEdited = true;
+        using var catalog = new AiCatalogue(new UndoableScene(_fake, history), history, new AiHost { Runner = _runner, SceneEdited = () => personEdited });
+
+        Assert.False(Saved(catalog));
+        personEdited = false;
+        Assert.True(Saved(catalog));
+    }
+
+    static bool Saved(AiCatalogue catalog, bool save = false)
+    {
+        var answer = catalog.Call("render_scene", new JsonObject { ["save"] = save });
+        return (bool?)answer.Content["saved"] ?? throw new InvalidOperationException(answer.Content.ToJsonString());
     }
 
     [Fact]
@@ -182,10 +289,13 @@ public sealed class SceneRenderTests
     {
         var history = new EditHistory(TimeProvider.System);
         List<string> owned = [];
-        using var catalog = new AiCatalogue(new UndoableScene(_fake, history), history, (tool, work) =>
+        using var catalog = new AiCatalogue(new UndoableScene(_fake, history), history, new AiHost
         {
-            owned.Add(tool.Name);
-            return work();
+            OnOwner = (tool, work) =>
+            {
+                owned.Add(tool.Name);
+                return work();
+            },
         });
 
         Assert.Contains(catalog.Tools, tool => tool.Name == "render_scene" && tool.Slow);

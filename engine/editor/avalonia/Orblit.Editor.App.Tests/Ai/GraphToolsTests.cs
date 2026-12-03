@@ -61,10 +61,13 @@ public sealed class GraphToolsTests
     public void A_host_that_keeps_scripts_open_is_asked_for_each_script_and_never_loses_it_to_the_catalogue()
     {
         var asked = new List<string>();
-        var shared = new AiCatalogue(new UndoableScene(_fake, _history), _history, openGraph: path =>
+        var shared = new AiCatalogue(new UndoableScene(_fake, _history), _history, new AiHost
         {
-            asked.Add(path);
-            return _graph;
+            OpenGraph = path =>
+            {
+                asked.Add(path);
+                return _graph;
+            },
         });
 
         shared.Call("graph_read", JsonNode.Parse(WithPath("{}"))!.AsObject());

@@ -101,7 +101,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     IProjectFiles? _files;
     OutlineNode? _root;
     readonly RulerPoints _ruler = new();
-    bool _edited;
+    // The assistant's render reads it from another thread.
+    volatile bool _edited;
     // The edits since the scene opened or was last saved, and when that was, for the Save changes dialog.
     int _edits;
     DateTimeOffset _since;
@@ -1427,8 +1428,12 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal AiCatalogue AssistantTools() => new(
         _scene ?? throw new InvalidOperationException("The engine has not started."),
         _history,
-        (tool, call) => Dispatcher.UIThread.Invoke(() => RunForAssistant(tool, call)),
-        _graph.OpenFile);
+        new AiHost
+        {
+            OnOwner = (tool, call) => Dispatcher.UIThread.Invoke(() => RunForAssistant(tool, call)),
+            OpenGraph = _graph.OpenFile,
+            SceneEdited = () => _edited,
+        });
 
     AiResult RunForAssistant(AiTool tool, Func<AiResult> call)
     {

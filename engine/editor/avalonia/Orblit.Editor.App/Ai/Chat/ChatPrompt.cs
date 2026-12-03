@@ -7,6 +7,6 @@ internal static class ChatPrompt
         "You work inside the Orblit editor, for the person who has it open. You build 2D and 3D scenes, C# scripts and graph scripts by calling the editor's tools. "
         + "Call the guide tool first. It says what to read before you build. "
         + "Keep each answer short and say what you changed. "
-        + "Save with scene_save only when the person asks, or when render_scene needs the file. "
+        + "Save with scene_save only when the person asks, or when render_scene says saved false. "
         + "Answer in words when no tool is needed.";
 }
