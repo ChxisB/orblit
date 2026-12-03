@@ -201,6 +201,19 @@ public sealed class ChatSessionTests
     }
 
     [Fact]
+    public async Task A_question_that_throws_leaves_no_call_without_an_answer_in_the_history()
+    {
+        var provider = new FakeProvider("Claude", Calls(("script_write", Args("path", "Player.cs"))), Says("Back"));
+        var chat = Session(provider);
+
+        await chat.Send("write it", _ => throw new InvalidOperationException("gone"), default);
+        await chat.Send("again", s_yes, default);
+
+        Assert.Contains("gone", chat.Lines.Single(line => line.Kind == ChatLineKind.Fault).Text);
+        Assert.Equal([ChatRole.User, ChatRole.User], provider.Sends[1].Select(message => message.Role));
+    }
+
+    [Fact]
     public async Task A_stop_during_a_request_ends_with_a_notice_and_no_fault()
     {
         using var stop = new CancellationTokenSource();

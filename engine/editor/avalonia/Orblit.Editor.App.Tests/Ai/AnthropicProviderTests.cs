@@ -56,6 +56,26 @@ public sealed class AnthropicProviderTests
     }
 
     [Fact]
+    public async Task A_reply_cut_off_at_the_limit_with_a_call_in_it_is_a_fault_and_the_call_never_runs()
+    {
+        _service.Reply(ToolReply.Replace("""{"content":""", """{"stop_reason":"max_tokens","content":"""));
+
+        var error = await Assert.ThrowsAsync<ChatException>(() => Ask(ChatMessage.FromPerson("hi")));
+
+        Assert.Contains("cut off", error.Message);
+    }
+
+    [Fact]
+    public async Task A_reply_cut_off_at_the_limit_with_words_only_is_kept()
+    {
+        _service.Reply("""{"stop_reason":"max_tokens","content":[{"type":"text","text":"Half"}]}""");
+
+        var turn = await Ask(ChatMessage.FromPerson("hi"));
+
+        Assert.Equal("Half", turn.Text);
+    }
+
+    [Fact]
     public async Task The_reply_goes_back_as_it_came_and_the_answers_follow_as_tool_results_with_the_picture_inside()
     {
         _service.Reply(ToolReply).Reply("""{"content":[{"type":"text","text":"Done"}]}""");

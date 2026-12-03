@@ -115,6 +115,17 @@ public sealed class ClientConfigTests : IDisposable
         Assert.False(_config.IsConnected(Named("Cursor")));
     }
 
+    [Fact]
+    public void Removing_leaves_an_entry_that_belongs_to_another_project()
+    {
+        var elsewhere = new ClientConfig(_home, _settings, new EditorLaunch("/apps/orblit", []), "/games/Other");
+        elsewhere.Connect(Named("Cursor"));
+
+        _config.Disconnect(Named("Cursor"));
+
+        Assert.True(elsewhere.IsConnected(Named("Cursor")));
+    }
+
     [Theory]
     [InlineData("{ // a comment\n  \"mcpServers\": {} }")]
     [InlineData("[1, 2]")]

@@ -48,6 +48,12 @@ internal sealed class McpServer(AiCatalogue catalog, string version)
         {
             return Error(null, InvalidRequest, "A request is a JSON object with a method.");
         }
+        // A null id would read as a notification, so the tool would run and nothing would answer.
+        if (request.ContainsKey("id") && request["id"] is null)
+        {
+            return Error(null, InvalidRequest, "An id is a number or text.");
+        }
+
         var id = request["id"];
         try
         {

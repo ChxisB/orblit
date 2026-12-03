@@ -128,7 +128,6 @@ internal sealed class ChatSession(Func<IChatProvider> provider, Func<IChatTools>
                 return;
             }
 
-            _messages.Add(ChatMessage.FromModel(turn));
             if (turn.Text.Length > 0)
             {
                 Add(ChatLineKind.Assistant, turn.Text);
@@ -136,10 +135,14 @@ internal sealed class ChatSession(Func<IChatProvider> provider, Func<IChatTools>
 
             if (turn.Calls.Count == 0)
             {
+                _messages.Add(ChatMessage.FromModel(turn));
                 return;
             }
 
-            _messages.Add(ChatMessage.FromTools(await Respond(catalog, turn.Calls, confirm, token)));
+            // The turn and its answers go in together. A throw while asking leaves no call without an answer.
+            var answers = await Respond(catalog, turn.Calls, confirm, token);
+            _messages.Add(ChatMessage.FromModel(turn));
+            _messages.Add(ChatMessage.FromTools(answers));
             token.ThrowIfCancellationRequested();
         }
 

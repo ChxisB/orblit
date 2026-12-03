@@ -86,7 +86,14 @@ internal sealed class AnthropicProvider(ChatChannel channel, string model) : ICh
         var blocks = reply["content"] as JsonArray ?? [];
         var text = string.Concat(blocks.OfType<JsonObject>().Where(block => (string?)block["type"] == "text").Select(block => (string?)block["text"]));
         var calls = blocks.OfType<JsonObject>().Where(block => (string?)block["type"] == "tool_use")
-            .Select(block => new ToolRequest((string?)block["id"] ?? "", (string?)block["name"] ?? "", block["input"] as JsonObject ?? []));
-        return new ChatTurn(text, [.. calls], blocks.DeepClone());
+            .Select(block => new ToolRequest((string?)block["id"] ?? "", (string?)block["name"] ?? "", block["input"] as JsonObject ?? []))
+            .ToList();
+        // A reply cut off at the limit can end inside a call, and that call would run with half its arguments.
+        if ((string?)reply["stop_reason"] == "max_tokens" && calls.Count > 0)
+        {
+            throw new ChatException("The reply was cut off before it finished. Ask for a smaller change.");
+        }
+
+        return new ChatTurn(text, calls, blocks.DeepClone());
     }
 }

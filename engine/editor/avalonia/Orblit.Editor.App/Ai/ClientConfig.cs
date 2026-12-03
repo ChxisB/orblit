@@ -105,7 +105,7 @@ internal sealed class ClientConfig(string home, string settings, EditorLaunch la
         Save(file, root);
     }
 
-    /// <summary>Takes this entry out of the client's file. A missing file or entry is already done.</summary>
+    /// <summary>Takes this entry out of the client's file. A missing file or entry is already done, and an entry for another project stays.</summary>
     public void Disconnect(AiClient client)
     {
         var file = FileOf(client);
@@ -115,8 +115,9 @@ internal sealed class ClientConfig(string home, string settings, EditorLaunch la
         }
 
         var root = Load(file, client);
-        if (Existing(root, client)?.Remove(EntryName) == true)
+        if (Existing(root, client) is { } servers && JsonNode.DeepEquals(servers[EntryName], Entry()))
         {
+            servers.Remove(EntryName);
             Save(file, root);
         }
     }

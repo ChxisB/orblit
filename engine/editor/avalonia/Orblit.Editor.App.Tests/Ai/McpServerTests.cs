@@ -162,6 +162,7 @@ public sealed class McpServerTests
     [InlineData("[1, 2]")]
     [InlineData("\"hello\"")]
     [InlineData("""{"jsonrpc":"2.0","id":1}""")]
+    [InlineData("""{"jsonrpc":"2.0","id":null,"method":"tools/call","params":{"name":"scene_save"}}""")]
     public void A_line_that_is_JSON_but_no_request_is_an_invalid_request(string line)
     {
         var answer = Send(line);
