@@ -21,7 +21,7 @@ internal sealed class ScriptTools(IEditorScene scene)
         new("script_write", "Replaces the whole text of a script that is there. Prefer script_patch for a small change. It is not an undo step, so call script_check after it.", AiSchema.Of(s_path, new AiArg("text", "string", "The new text of the file.")), AiKind.File, Write),
         new("script_create", "Writes a new script that extends a class, with OnStart and OnFrame, and answers its text. The file's name is the class's name, so use letters, digits and _.", AiSchema.Of(s_path, new AiArg("base_type", "string", "The class the script extends, such as Entity3D. The classes tool lists them.")), AiKind.File, Create),
         new("script_patch", "Replaces one exact piece of a script. It fails and changes nothing when the piece is not in the file, or is in it more than once. Give enough of the text around it to match once.", AiSchema.Of(s_path, new AiArg("find", "string", "The exact text to replace, with its spaces and line breaks."), new AiArg("replace", "string", "The text to put in its place. Empty deletes the piece.")), AiKind.File, Patch),
-        new("script_check", "Builds the project's C# and answers each error and warning with its file, line, column and compiler code. Call it after a run of script edits.", AiSchema.Of(), AiKind.Read, Check),
+        new("script_check", "Builds the project's C# and answers each error and warning with its file, line, column and compiler code. Call it after a run of script edits.", AiSchema.Of(), AiKind.Read, Check) { Slow = true },
     ];
 
     JsonNode List(ToolArgs args) => new JsonObject { ["scripts"] = new JsonArray([.. scene.Scripts().Select(path => (JsonNode)path)]) };

@@ -11,10 +11,18 @@ internal sealed class AiCatalogue : IDisposable
     readonly Dictionary<string, AiTool> _tools;
     readonly EditHistory _history;
     readonly GraphTools _graphs;
+    readonly Func<Func<AiResult>, AiResult> _onOwner;
 
-    public AiCatalogue(IEditorScene scene, EditHistory history)
+    /// <param name="scene">The scene the tools read and change.</param>
+    /// <param name="history">Where each edit becomes one undo step.</param>
+    /// <param name="onOwner">
+    /// Runs a call on the thread that owns the scene, for a host that calls from another thread. A tool marked slow
+    /// does not go through it. A host that owns no thread leaves it out.
+    /// </param>
+    public AiCatalogue(IEditorScene scene, EditHistory history, Func<Func<AiResult>, AiResult>? onOwner = null)
     {
         _history = history;
+        _onOwner = onOwner ?? (work => work());
         _graphs = new GraphTools(scene);
         _tools = new GuideTools(scene).All()
             .Concat(new SceneTools(scene).All())
@@ -30,8 +38,20 @@ internal sealed class AiCatalogue : IDisposable
 
     public IReadOnlyCollection<AiTool> Tools => _tools.Values;
 
+    /// <summary>Raised after each call with the tool's name and whether it worked. It never carries the arguments or the answer. It runs on the thread that called.</summary>
+    public event Action<string, bool>? Called;
+
     /// <summary>Runs one tool. A failure comes back as an error result and never as an exception.</summary>
     public AiResult Call(string name, JsonObject args)
+    {
+        var result = _tools.TryGetValue(name, out var tool) && tool.Slow
+            ? Guarded(name, args)
+            : _onOwner(() => Guarded(name, args));
+        Called?.Invoke(name, !result.IsError);
+        return result;
+    }
+
+    AiResult Guarded(string name, JsonObject args)
     {
         try
         {

@@ -17,7 +17,11 @@ internal enum AiKind
 }
 
 /// <summary>One thing an assistant can ask the editor to do. The schema is JSON Schema for its arguments.</summary>
-internal sealed record AiTool(string Name, string Description, JsonObject Schema, AiKind Kind, Func<ToolArgs, JsonNode> Run);
+internal sealed record AiTool(string Name, string Description, JsonObject Schema, AiKind Kind, Func<ToolArgs, JsonNode> Run)
+{
+    /// <summary>Whether the tool blocks for long, so a host that owns a UI thread must not run it there.</summary>
+    public bool Slow { get; init; }
+}
 
 /// <summary>What a tool answered. A failure holds an error code and a message in plain words.</summary>
 internal sealed record AiResult(bool IsError, JsonNode Content)
