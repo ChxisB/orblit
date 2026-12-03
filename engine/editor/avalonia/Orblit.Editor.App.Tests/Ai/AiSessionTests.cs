@@ -128,4 +128,14 @@ public sealed class AiSessionTests : IDisposable
 
         Assert.False(session.IsOn);
     }
+
+    [Fact]
+    public void A_failure_of_any_kind_while_starting_leaves_the_session_off()
+    {
+        using var session = new AiSession(() => new AiCatalogue(new UndoableScene(_fake, _history), _history), "bad\0path", "1.7.test", TimeProvider.System);
+
+        Assert.ThrowsAny<ArgumentException>(session.TurnOn);
+
+        Assert.False(session.IsOn);
+    }
 }

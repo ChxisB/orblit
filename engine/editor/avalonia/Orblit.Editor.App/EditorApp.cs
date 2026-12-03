@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Net;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -18,10 +17,6 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, EditorEngine>? loaded = null, ProjectList? projects = null, EditorSettings? settings = null) : Application
 {
-    const string AiSettingsSection = "ai";
-    const string AiLinkKey = "link";
-    const string AiLinkOn = "on";
-
     EditorEngine? _engine;
     AiSession? _ai;
 
@@ -133,24 +128,17 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         }
     }
 
-    // The link is off until the person turns it on, and the choice is kept for the next start.
+    // The session always exists, so the popover can switch the link on. It starts on its own only when the person
+    // left it on, and a new install has it off.
     void StartAssistantLink(EditorWindow window, EditorOptions chosen)
     {
-        var store = settings ?? projects?.Settings();
-        if (store is null || store.Section(AiSettingsSection).GetValueOrDefault(AiLinkKey) != AiLinkOn)
+        if ((settings ?? projects?.Settings()) is not { } store)
         {
             return;
         }
+
         _ai = new AiSession(window.AssistantTools, LinkRecord.PathFor(ProjectList.DataFolder(), chosen.Project), BottomBar.Version, TimeProvider.System);
-        try
-        {
-            _ai.TurnOn();
-        }
-        // The editor works without the link, so a link that cannot start is reported and the rest carries on.
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpListenerException)
-        {
-            window.Fail($"The AI link did not start. {error.Message}");
-        }
+        window.AttachAssistant(new AssistantParts(_ai, new AiSettings(store), ClientConfig.ForUser(chosen.Project)));
     }
 
     void StartEngine(EditorWindow window, EditorOptions chosen)

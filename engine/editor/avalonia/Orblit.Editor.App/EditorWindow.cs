@@ -70,6 +70,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly ViewportToolbar _toolbar;
     readonly TitleBar _titleBar;
     readonly BottomBar _bottomBar = new();
+    readonly AiView _ai;
     readonly DispatcherTimer _pollTimer = new() { Interval = PollInterval };
     readonly ScenePane _scenePane;
     readonly DockTabs _sceneDock;
@@ -253,6 +254,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             _bottomBar.OpenDebugger();
         };
         _bottomBar.VersionCopyRequested += () => Copy(BottomBar.Version, BottomBar.Version);
+        _ai = new AiView(_bottomBar.AiButton, _time, Copy);
         _center.Planar.SwitchButton.Click += (_, _) => _titleBar.Choose(TitleBar.Spatial);
         _center.Planar.OpenButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
         _center.Planar.AddButton.Click += (_, _) => _tools.AddButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -353,6 +355,18 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal Button FrameButton => _frame;
 
     internal string Status => _bottomBar.Status;
+
+    internal AiView Ai => _ai;
+
+    /// <summary>Gives the AI popover its link. A link the person left on starts here, and a start that fails shows in the bar too.</summary>
+    internal void AttachAssistant(AssistantParts parts)
+    {
+        _ai.Attach(parts);
+        if (_ai.Fault is { } fault)
+        {
+            Fail($"The AI link did not start. {fault}");
+        }
+    }
 
     internal ToastStack Toasts => _toasts;
 

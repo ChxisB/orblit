@@ -1,4 +1,4 @@
-using System.Net;
+using Orblit.Editor.App.Shell;
 
 namespace Orblit.Editor.App.Ai;
 
@@ -7,7 +7,7 @@ namespace Orblit.Editor.App.Ai;
 /// program outside the editor reads to find it. Turning it off, or closing the editor, closes the listener and
 /// removes the record, so a client never reads a port that nobody listens on.
 /// </summary>
-internal sealed class AiSession(Func<AiCatalogue> tools, string recordFile, string version, TimeProvider time) : IDisposable
+internal sealed class AiSession(Func<AiCatalogue> tools, string recordFile, string version, TimeProvider time) : IAssistantLink, IDisposable
 {
     AiCatalogue? _catalogue;
     LiveLink? _link;
@@ -33,8 +33,9 @@ internal sealed class AiSession(Func<AiCatalogue> tools, string recordFile, stri
             record = new LinkRecord(link.Port, token);
             record.Write(recordFile);
         }
-        // A link with no record cannot be found, so it is closed rather than left listening.
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpListenerException)
+        // A link with no record cannot be found, so whatever stopped it, it is closed rather than left listening. The
+        // listener can also fail with a socket or platform error, and none of them may leave a port open.
+        catch (Exception error) when (error is not OutOfMemoryException)
         {
             link?.Dispose();
             catalogue.Dispose();

@@ -322,4 +322,17 @@ public sealed class CallLogTests
 
         Assert.Equal(["b", "c"], log.Recent().Select(call => call.Tool));
     }
+
+    [Fact]
+    public void A_listener_hears_of_each_call_after_it_is_in_the_log()
+    {
+        var log = new CallLog(TimeProvider.System);
+        var seen = new List<int>();
+        log.Added += () => seen.Add(log.Recent().Count);
+
+        log.Add("scene_outline", true);
+        log.Add("entity_add", false);
+
+        Assert.Equal([1, 2], seen);
+    }
 }

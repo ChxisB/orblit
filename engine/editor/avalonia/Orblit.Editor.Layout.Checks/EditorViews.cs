@@ -34,6 +34,8 @@ internal static class EditorViews
         ("Game running", RunGame),
         ("Output", (window, _) => BarOf(window).Open(0)),
         ("Debugger", (window, _) => BarOf(window).Open(1)),
+        ("AI popover, off", (window, _) => AiViews.Open(window, on: false)),
+        ("AI popover, on, with calls", (window, _) => AiViews.Open(window, on: true)),
         ("2D, middle narrow", Narrow((window, _) => Tab(window, "2D"))),
         ("Script open, middle narrow", Narrow((window, _) => OpenScript(window))),
         ("Graph open, middle narrow", Narrow((window, _) => OpenGraph(window))),
