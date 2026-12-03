@@ -64,9 +64,9 @@ public sealed class SceneToolsTests
     {
         var closed = new FakeScene { StartsEmpty = true };
         var history = new EditHistory(TimeProvider.System);
-        var catalogue = new AiCatalogue(new UndoableScene(closed, history), history);
+        var catalog = new AiCatalogue(new UndoableScene(closed, history), history);
 
-        var result = catalogue.Call("scene_outline", []);
+        var result = catalog.Call("scene_outline", []);
 
         Assert.True(result.IsError);
         Assert.Equal("no_scene", result.Content["error"]!.GetValue<string>());
@@ -307,9 +307,9 @@ public sealed class SceneToolsTests
     {
         var failing = new FakeScene { AttachFails = true };
         var history = new EditHistory(TimeProvider.System);
-        var catalogue = new AiCatalogue(new UndoableScene(failing, history), history);
+        var catalog = new AiCatalogue(new UndoableScene(failing, history), history);
 
-        var result = catalogue.Call("entity_script", JsonNode.Parse("""{"path":"Lamp","script":"res://x.cs"}""")!.AsObject());
+        var result = catalog.Call("entity_script", JsonNode.Parse("""{"path":"Lamp","script":"res://x.cs"}""")!.AsObject());
 
         Assert.Equal("io", result.Content["error"]!.GetValue<string>());
         Assert.Empty(history.Steps);

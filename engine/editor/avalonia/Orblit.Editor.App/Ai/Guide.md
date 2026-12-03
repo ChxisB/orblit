@@ -32,7 +32,7 @@ Connect a signal with `signal_connect`. The connection is saved with the scene.
 
 Several scene edits can go in one `batch` call. It runs them in order. File tools and graph tools cannot go in a batch.
 
-Each scene edit is one undo step in the editor, labelled `AI: ` and the tool's name.
+Each scene edit is one undo step in the editor, labeled `AI: ` and the tool's name.
 
 ## scripts
 

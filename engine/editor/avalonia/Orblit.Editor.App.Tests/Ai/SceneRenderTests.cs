@@ -182,14 +182,14 @@ public sealed class SceneRenderTests
     {
         var history = new EditHistory(TimeProvider.System);
         List<string> owned = [];
-        using var catalogue = new AiCatalogue(new UndoableScene(_fake, history), history, (tool, work) =>
+        using var catalog = new AiCatalogue(new UndoableScene(_fake, history), history, (tool, work) =>
         {
             owned.Add(tool.Name);
             return work();
         });
 
-        Assert.Contains(catalogue.Tools, tool => tool.Name == "render_scene" && tool.Slow);
-        catalogue.Call("render_scene", new JsonObject { ["scene"] = "res://missing.oscn" });
+        Assert.Contains(catalog.Tools, tool => tool.Name == "render_scene" && tool.Slow);
+        catalog.Call("render_scene", new JsonObject { ["scene"] = "res://missing.oscn" });
 
         Assert.Empty(owned);
     }

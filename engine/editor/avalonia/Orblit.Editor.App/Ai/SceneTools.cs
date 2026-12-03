@@ -5,9 +5,9 @@ namespace Orblit.Editor.App.Ai;
 
 /// <summary>
 /// The tools that read and change the open scene, 2D or 3D. An entity is named by its path from the scene root and
-/// never by a handle. The catalogue makes each edit one undo step.
+/// never by a handle. The catalog makes each edit one undo step.
 /// </summary>
-// The tools take the window's whole scene and not a narrow copy of it: the three front ends share one catalogue
+// The tools take the window's whole scene and not a narrow copy of it: the three front ends share one catalog
 // over one scene, and a copy would have to repeat every member the graph and script tools add.
 internal sealed class SceneTools(IEditorScene scene)
 {

@@ -53,7 +53,7 @@ public sealed class EntityPathsTests
     [Fact]
     public void A_missing_first_name_lists_the_children_of_the_root()
     {
-        var error = Assert.Throws<AiToolException>(() => EntityPaths.Resolve(s_world, "Fiel"));
+        var error = Assert.Throws<AiToolException>(() => EntityPaths.Resolve(s_world, "Meadow"));
 
         Assert.Contains("Field", error.Message);
     }

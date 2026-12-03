@@ -301,12 +301,12 @@ public sealed class CallLogTests
     public void A_call_through_the_catalogue_is_logged_by_name_and_outcome_only()
     {
         var history = new EditHistory(TimeProvider.System);
-        using var catalogue = new AiCatalogue(new UndoableScene(new FakeScene(), history), history);
+        using var catalog = new AiCatalogue(new UndoableScene(new FakeScene(), history), history);
         var log = new CallLog(TimeProvider.System);
-        catalogue.Called += log.Add;
+        catalog.Called += log.Add;
 
-        catalogue.Call("scene_outline", []);
-        catalogue.Call("no_such_tool", []);
+        catalog.Call("scene_outline", []);
+        catalog.Call("no_such_tool", []);
 
         Assert.Equal([("scene_outline", true), ("no_such_tool", false)], log.Recent().Select(call => (call.Tool, call.Ok)));
     }

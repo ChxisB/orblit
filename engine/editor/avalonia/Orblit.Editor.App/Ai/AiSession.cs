@@ -23,13 +23,13 @@ internal sealed class AiSession(Func<AiCatalogue> tools, string recordFile, stri
         {
             return;
         }
-        var catalogue = tools();
+        var catalog = tools();
         LiveLink? link = null;
         LinkRecord record;
         try
         {
             var token = LinkRecord.NewToken();
-            link = new LiveLink(new McpServer(catalogue, version), token);
+            link = new LiveLink(new McpServer(catalog, version), token);
             record = new LinkRecord(link.Port, token);
             record.Write(recordFile);
         }
@@ -38,11 +38,11 @@ internal sealed class AiSession(Func<AiCatalogue> tools, string recordFile, stri
         catch (Exception error) when (error is not OutOfMemoryException)
         {
             link?.Dispose();
-            catalogue.Dispose();
+            catalog.Dispose();
             throw;
         }
-        catalogue.Called += Log.Add;
-        (_catalogue, _link, _record) = (catalogue, link, record);
+        catalog.Called += Log.Add;
+        (_catalogue, _link, _record) = (catalog, link, record);
     }
 
     public void TurnOff()
