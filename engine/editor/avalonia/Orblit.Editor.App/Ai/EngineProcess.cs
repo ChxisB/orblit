@@ -24,27 +24,10 @@ internal sealed class EngineProcess : IEngineRunner
             start.ArgumentList.Add(argument);
         }
 
-        Queue<string> tail = new();
-        void Keep(object sender, DataReceivedEventArgs line)
-        {
-            if (line.Data is null)
-            {
-                return;
-            }
-
-            lock (tail)
-            {
-                tail.Enqueue(line.Data);
-                if (tail.Count > TailLines)
-                {
-                    tail.Dequeue();
-                }
-            }
-        }
-
+        var tail = new LastLines(TailLines);
         using var process = new Process { StartInfo = start };
-        process.OutputDataReceived += Keep;
-        process.ErrorDataReceived += Keep;
+        process.OutputDataReceived += (_, line) => tail.Add(line.Data);
+        process.ErrorDataReceived += (_, line) => tail.Add(line.Data);
         process.Start();
         process.StandardInput.Close();
         process.BeginOutputReadLine();
@@ -57,9 +40,37 @@ internal sealed class EngineProcess : IEngineRunner
 
         // The parameterless wait returns once the output streams have closed, so the tail is whole.
         process.WaitForExit();
-        lock (tail)
+        return new EngineRun(finished ? process.ExitCode : -1, !finished, tail.Snapshot());
+    }
+}
+
+/// <summary>The last few lines a process wrote. Output and error arrive on different threads, so each call takes the lock.</summary>
+internal sealed class LastLines(int size)
+{
+    readonly Queue<string> _lines = new();
+
+    public void Add(string? line)
+    {
+        if (line is null)
         {
-            return new EngineRun(finished ? process.ExitCode : -1, !finished, [.. tail]);
+            return;
+        }
+
+        lock (_lines)
+        {
+            _lines.Enqueue(line);
+            if (_lines.Count > size)
+            {
+                _lines.Dequeue();
+            }
+        }
+    }
+
+    public string[] Snapshot()
+    {
+        lock (_lines)
+        {
+            return [.. _lines];
         }
     }
 }
