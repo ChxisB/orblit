@@ -1415,13 +1415,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         (tool, call) => Dispatcher.UIThread.Invoke(() => RunForAssistant(tool, call)),
         _graph.OpenFile);
 
-    // A scene that opens takes the place of the one on show, with its edits and its undo steps. Those are the
-    // person's work, so the assistant is told to save them or ask.
     AiResult RunForAssistant(AiTool tool, Func<AiResult> call)
     {
-        if (_edited && tool.Name is "scene_open" or "scene_create")
+        if (Refusal(tool) is { } reason)
         {
-            return AiResult.Failed("refused", "The open scene has edits that are not saved. Call scene_save to keep them, or ask the person to discard them in the editor.");
+            return AiResult.Failed("refused", reason);
         }
 
         var done = _history.Done;
@@ -1433,6 +1431,18 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
         return result;
     }
+
+    // A scene that opens takes the place of the one on show, with its edits and its undo steps. A script written to
+    // disk under edits in the Script panel would be overwritten when the person saves. Those are the person's work,
+    // so the assistant is told to save them or ask.
+    string? Refusal(AiTool tool) => tool.Name switch
+    {
+        "scene_open" or "scene_create" when _edited =>
+            "The open scene has edits that are not saved. Call scene_save to keep them, or ask the person to discard them in the editor.",
+        "script_write" or "script_patch" when _script.IsDirty =>
+            "The Script panel has edits that are not saved. Ask the person to save or discard them in the editor.",
+        _ => null,
+    };
 
     void ShowAssistantWork(AiTool tool, bool edited)
     {
@@ -1456,6 +1466,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         if (tool.Kind == AiKind.File)
         {
             ShowScenes();
+        }
+
+        if (tool.Name is "script_write" or "script_patch")
+        {
+            _script.Reload();
         }
     }
 

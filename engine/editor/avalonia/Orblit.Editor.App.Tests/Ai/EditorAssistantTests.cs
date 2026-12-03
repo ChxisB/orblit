@@ -11,6 +11,7 @@ namespace Orblit.Editor.App.Tests.Ai;
 public sealed class EditorAssistantTests
 {
     const string Graph = "res://hero.ograph";
+    const string Spin = "res://spin.cs";
 
     static (EditorWindow Window, FakeScene Scene, AiCatalogue Tools) Open()
     {
@@ -20,6 +21,15 @@ public sealed class EditorAssistantTests
         window.Show();
         window.Load(scene);
         return (window, scene, window.AssistantTools());
+    }
+
+    // The Script panel has the script open, as it is after a person chose it in the list.
+    static (EditorWindow Window, FakeScene Scene, AiCatalogue Tools) OpenWithScript()
+    {
+        var (window, scene, tools) = Open();
+        scene.ScriptText[Spin] = "class Spin { }";
+        window.Script.Choose(Spin);
+        return (window, scene, tools);
     }
 
     static AiResult Call(AiCatalogue tools, string name, string arguments = "{}") =>
@@ -188,6 +198,39 @@ public sealed class EditorAssistantTests
             Call(tools, "graph_create", """{"path":"res://enemy.ograph","base_type":"Entity3D"}""");
 
             Assert.Contains(FileNodes(window), node => node.Path == "res://enemy.ograph");
+        });
+    }
+
+    [Theory]
+    [InlineData("script_write", """{"path":"res://spin.cs","text":"class Spin { int lives; }"}""")]
+    [InlineData("script_patch", """{"path":"res://spin.cs","find":"class Spin { int turns; }","replace":"class Spin { int lives; }"}""")]
+    public void A_script_the_assistant_writes_is_refused_while_the_Script_panel_has_edits_that_are_not_saved(string tool, string arguments)
+    {
+        UiThread.Run(() =>
+        {
+            var (window, scene, tools) = OpenWithScript();
+            window.Script.Editor.Text = "class Spin { int turns; }";
+
+            var result = Call(tools, tool, arguments);
+
+            Assert.Equal("refused", result.Content["error"]!.GetValue<string>());
+            Assert.Empty(scene.ScriptsWritten);
+            Assert.Equal("class Spin { int turns; }", window.Script.Editor.Text);
+        });
+    }
+
+    [Fact]
+    public void A_script_the_assistant_writes_shows_its_new_text_in_the_Script_panel()
+    {
+        UiThread.Run(() =>
+        {
+            var (window, _, tools) = OpenWithScript();
+
+            var result = Call(tools, "script_write", $$"""{"path":"{{Spin}}","text":"class Spin { int lives; }"}""");
+
+            Assert.False(result.IsError, result.Content.ToJsonString());
+            Assert.Equal("class Spin { int lives; }", window.Script.Editor.Text);
+            Assert.False(window.Script.IsDirty);
         });
     }
 }

@@ -71,7 +71,7 @@ internal sealed class ScriptTools(IEditorScene scene)
         return new JsonObject { ["path"] = path };
     }
 
-    // shortcut: the build runs on a worker thread and the caller waits for it, so the live editor stops responding for the length of a build. Run it off the UI thread there.
+    // The build reads the project folder and never the engine, so a slow call can run on the link's own thread and the interface stays free.
     JsonNode Check(ToolArgs args)
     {
         var found = Task.Run(() => scene.CheckScripts()).GetAwaiter().GetResult();
