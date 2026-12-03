@@ -545,7 +545,14 @@ internal sealed class FakeScene : IEditorScene
         }
     }
 
-    public Task<IReadOnlyList<ScriptProblem>> CheckScripts() => Task.FromResult<IReadOnlyList<ScriptProblem>>([]);
+    /// <summary>What a check of the scripts finds.</summary>
+    public List<ScriptProblem> Problems { get; } = [];
+
+    /// <summary>When set, a check of the scripts throws this.</summary>
+    public IOException? CheckFault { get; set; }
+
+    public Task<IReadOnlyList<ScriptProblem>> CheckScripts() =>
+        CheckFault is null ? Task.FromResult<IReadOnlyList<ScriptProblem>>([.. Problems]) : throw CheckFault;
 
     public IReadOnlyList<string> ScriptReferences() => [];
 

@@ -16,7 +16,12 @@ internal sealed class AiCatalogue : IDisposable
     {
         _history = history;
         _graphs = new GraphTools(scene);
-        _tools = new SceneTools(scene).All().Concat(_graphs.All()).Append(BatchTool()).ToDictionary(tool => tool.Name);
+        _tools = new SceneTools(scene).All()
+            .Concat(_graphs.All())
+            .Concat(new ScriptTools(scene).All())
+            .Concat(new ProjectTools(scene).All())
+            .Append(BatchTool())
+            .ToDictionary(tool => tool.Name);
     }
 
     /// <summary>Drops the graph scripts the tools opened. An edit that was not saved is gone.</summary>
