@@ -67,6 +67,7 @@ internal static class EditorViews
         ("Export, Switch", (window, scene) => ExportOn(window, scene, "Switch")),
         ("Export, build parts", (window, scene) => ExportOn(window, scene, ExportRows.BuildParts)),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
+        ("Project settings, AI", (window, _) => ProjectAi(window)),
         ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
         ("Keys and buttons", (window, _) => Menu(window, "Keys and buttons…")),
         ("All keys", (window, _) => Menu(window, "All keys")),
@@ -338,6 +339,14 @@ internal static class EditorViews
         scene.ExportList.Add(new ExportPreset("iOS", "iOS", "build/Game.ipa") { AppId = "com.studio.game", Scenes = ["res://field.oscn", "res://levels/third.oscn"] });
         Menu(window, "Export game…");
         window.Export.Rows.Pick("iOS");
+    }
+
+    static void ProjectAi(EditorWindow window)
+    {
+        AiViews.Attach(window);
+        Menu(window, "Project settings…");
+        var sections = window.ProjectSettingsDialog.Sections;
+        sections.SelectedIndex = sections.Items.Count - 1;
     }
 
     static void Menu(EditorWindow window, string header)

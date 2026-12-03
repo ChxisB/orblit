@@ -34,6 +34,10 @@ internal sealed class ProjectSettingsTool
     const double SectionsWidth = 190;
     const double BodyHeight = 380;
     const double ResetWidth = 64;
+    const string AiTitle = "AI";
+
+    // What a search for the AI section may be looking for.
+    const string AiWords = "AI API key keys Claude Gemini OpenAI model provider service chat assistant";
 
     // Lists that a row cannot edit. Each needs a screen of its own.
     static readonly string[] s_elsewhere = ["editor_plugins/", "global_group/", "globals/", "input/", "shader_globals/"];
@@ -47,6 +51,7 @@ internal sealed class ProjectSettingsTool
     readonly OrderedDictionary<string, PropertyRow> _shown = [];
     readonly Dictionary<string, Button> _resets = [];
     IProjectSettings? _project;
+    AiKeysPane? _ai;
 
     public ProjectSettingsTool()
     {
@@ -92,6 +97,11 @@ internal sealed class ProjectSettingsTool
 
     public void Show(IProjectSettings project) => _project = project;
 
+    /// <summary>Adds the AI section, once the editor has the settings it keeps.</summary>
+    internal void ShowAi(AiKeysPane pane) => _ai = pane;
+
+    internal AiKeysPane? AiPane => _ai;
+
     /// <summary>Opens the dialog on the settings as the project file holds them now.</summary>
     public void Open()
     {
@@ -129,6 +139,11 @@ internal sealed class ProjectSettingsTool
     {
         var picked = _sections.SelectedItem as string;
         var titles = Matches().Select(setting => TitleOf(setting.Name)).Distinct().ToList();
+        if (_ai is not null && AiWords.Contains(_search.Text?.Trim() ?? "", StringComparison.OrdinalIgnoreCase))
+        {
+            titles.Add(AiTitle);
+        }
+
         _sections.ItemsSource = titles;
         _sections.SelectedIndex = titles.Count == 0 ? -1 : Math.Max(titles.IndexOf(picked ?? ""), 0);
         ShowRows();
@@ -140,6 +155,12 @@ internal sealed class ProjectSettingsTool
         _shown.Clear();
         _resets.Clear();
         var title = _sections.SelectedItem as string;
+        if (title == AiTitle && _ai is not null)
+        {
+            _rows.Children.Add(_ai.View);
+            return;
+        }
+
         var groups = Matches().Where(setting => TitleOf(setting.Name) == title)
             .GroupBy(setting => HeadingOf(setting.Name))
             .OrderBy(group => group.Key.Length > 0);

@@ -362,6 +362,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal void AttachAssistant(AssistantParts parts)
     {
         _ai.Attach(parts);
+        _projectSettings.ShowAi(new AiKeysPane(parts.Settings, parts.Choice));
         if (_ai.Fault is { } fault)
         {
             Fail($"The AI link did not start. {fault}");

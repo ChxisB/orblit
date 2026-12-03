@@ -71,12 +71,28 @@ internal sealed class EditorSettings(string file)
         lines.RemoveRange(heading + 1, end - heading - 1);
         lines.InsertRange(heading + 1, body);
 
+        Replace(string.Join('\n', lines) + "\n");
+    }
+
+    // A linked file, as one kept with someone's dotfiles, stays a link. The process id keeps two editors apart. The
+    // file can hold API keys, so on Unix the new file is made for its owner alone and is never wider for a moment.
+    void Replace(string text)
+    {
         Directory.CreateDirectory(Path.GetDirectoryName(file)!); // a full path always has a parent folder
-        // A linked file, as one kept with someone's dotfiles, stays a link. The process id keeps two editors apart.
         var link = new FileInfo(file);
         var target = link.LinkTarget is null ? file : link.ResolveLinkTarget(true)!.FullName;
         var temp = $"{target}.{Environment.ProcessId}.tmp";
-        File.WriteAllText(temp, string.Join('\n', lines) + "\n");
+        var options = new FileStreamOptions { Mode = FileMode.Create, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows())
+        {
+            options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        }
+
+        using (var writer = new StreamWriter(temp, options))
+        {
+            writer.Write(text);
+        }
+
         File.Move(temp, target, true);
     }
 

@@ -175,6 +175,33 @@ public sealed class ProjectToolsTests
     }
 
     [Fact]
+    public void A_setting_named_like_an_API_key_is_never_listed_read_set_or_reset()
+    {
+        _fake.SettingList.Add(new ProjectSetting("ai/key_claude", 4, "sk-ant-secret") { Basic = true, Default = "" });
+
+        var listed = Ok("project_settings", """{"action":"list","all":true}""")["settings"]!.ToJsonString();
+        var filtered = Ok("project_settings", """{"action":"list","filter":"key"}""")["settings"]!.ToJsonString();
+
+        Assert.DoesNotContain("ai/key_claude", listed);
+        Assert.DoesNotContain("sk-ant-secret", listed + filtered);
+        foreach (var action in new[] { "get", "reset" })
+        {
+            Assert.DoesNotContain("sk-ant-secret", Failure("project_settings", $$"""{"action":"{{action}}","name":"ai/key_claude"}""", "not_found"));
+        }
+
+        Failure("project_settings", """{"action":"set","name":"ai/key_claude","value":"x"}""", "not_found");
+        Assert.Empty(_fake.SettingChanges);
+    }
+
+    [Fact]
+    public void A_game_setting_under_ai_that_is_not_a_key_name_still_works()
+    {
+        _fake.SettingList.Add(new ProjectSetting("ai/difficulty", 2, 3L));
+
+        Assert.Equal(3L, Ok("project_settings", """{"action":"get","name":"ai/difficulty"}""")["value"]!.GetValue<long>());
+    }
+
+    [Fact]
     public void An_unknown_action_lists_the_actions()
     {
         var message = Failure("project_settings", """{"action":"wipe"}""", "bad_argument");

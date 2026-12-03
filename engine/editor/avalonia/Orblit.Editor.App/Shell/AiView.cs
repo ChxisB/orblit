@@ -34,8 +34,8 @@ internal interface IAssistantLink
     void TurnOff();
 }
 
-/// <summary>The link, the person's saved choice about it, and the client files, handed to the view once the editor has them.</summary>
-internal sealed record AssistantParts(IAssistantLink Link, AiSettings Settings, ClientConfig Clients);
+/// <summary>The link, the person's saved choices and keys, the project's choice of service and the client files, handed over once the editor has them.</summary>
+internal sealed record AssistantParts(IAssistantLink Link, AiSettings Settings, AiChoice Choice, ClientConfig Clients);
 
 /// <summary>
 /// The AI link as a small icon in the status bar. A dot on the icon shows the state. The icon opens one popover with

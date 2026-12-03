@@ -138,7 +138,7 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         }
 
         _ai = new AiSession(window.AssistantTools, LinkRecord.PathFor(ProjectList.DataFolder(), chosen.Project), BottomBar.Version, TimeProvider.System);
-        window.AttachAssistant(new AssistantParts(_ai, new AiSettings(store), ClientConfig.ForUser(chosen.Project)));
+        window.AttachAssistant(new AssistantParts(_ai, new AiSettings(store), new AiChoice(chosen.Project), ClientConfig.ForUser(chosen.Project)));
     }
 
     void StartEngine(EditorWindow window, EditorOptions chosen)

@@ -7,7 +7,7 @@ using Orblit.Editor.App.Tests.Ai;
 
 namespace Orblit.Editor.Layout.Checks;
 
-/// <summary>The AI popover over the status bar, with the link off and with it on and a client connected.</summary>
+/// <summary>The AI popover over the status bar, with the link off and with it on and a client connected, and the keys in Project settings.</summary>
 internal static class AiViews
 {
     // One folder for every view, removed when the checks end, so the client files are real and no view leaves any behind.
@@ -19,6 +19,15 @@ internal static class AiViews
     });
 
     public static void Open(EditorWindow window, bool on)
+    {
+        Attach(window, on, null);
+        window.Ai.Popup.IsOpen = true;
+    }
+
+    // The keys view has one key typed and another service's variable set, so the dots and both placeholders show.
+    public static void Attach(EditorWindow window) => Attach(window, false, settings => settings.SetKey(AiProvider.Find("claude"), "sk-ant-api03-not-a-real-key"));
+
+    static void Attach(EditorWindow window, bool on, Action<AiSettings>? seed)
     {
         var time = new ManualTime();
         var link = new FakeAssistantLink(time);
@@ -34,8 +43,8 @@ internal static class AiViews
             }
         }
 
-        var settings = new AiSettings(new EditorSettings(Path.Combine(s_folder.Value, "editor_settings.cfg")));
-        window.AttachAssistant(new AssistantParts(link, settings, clients));
-        window.Ai.Popup.IsOpen = true;
+        var settings = new AiSettings(new EditorSettings(Path.Combine(s_folder.Value, "editor_settings.cfg")), name => name == "GEMINI_API_KEY" ? "set" : null);
+        seed?.Invoke(settings);
+        window.AttachAssistant(new AssistantParts(link, settings, new AiChoice(Path.Combine(s_folder.Value, "project")), clients));
     }
 }

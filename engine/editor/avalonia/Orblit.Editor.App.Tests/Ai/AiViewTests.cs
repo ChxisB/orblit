@@ -42,7 +42,7 @@ public sealed class AiViewTests : IDisposable
 
         if (attach)
         {
-            view.Attach(new AssistantParts(_link, new AiSettings(_store), _clients));
+            view.Attach(new AssistantParts(_link, new AiSettings(_store), new AiChoice("/no/project"), _clients));
         }
 
         return view;

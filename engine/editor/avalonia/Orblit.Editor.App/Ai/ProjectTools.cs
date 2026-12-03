@@ -13,6 +13,10 @@ internal sealed class ProjectTools(IEditorScene scene)
     const int Int = 2;
     const int Float = 3;
 
+    // A key is kept in the per-user settings and never in project.orblit. A setting with the name of one is left out of
+    // every answer, so a key that someone wrote into the project by hand cannot leave through a reply.
+    const string SecretPrefix = "ai/key_";
+
     public IEnumerable<AiTool> All() =>
     [
         new("project_info", "Describes the project: its name, open scene, main scene, scene files, scripts, graph scripts, autoloads and the engine version. Start here with a project you have not seen.", AiSchema.Of(), AiKind.Read, Info),
@@ -62,7 +66,7 @@ internal sealed class ProjectTools(IEditorScene scene)
     {
         var filter = args.Optional("filter");
         var all = args.Flag("all", false);
-        var found = scene.Settings()
+        var found = Visible()
             .Where(setting => filter is null ? all || setting.Basic : setting.Name.Contains(filter, StringComparison.OrdinalIgnoreCase))
             .ToList();
         return new JsonObject
@@ -93,8 +97,10 @@ internal sealed class ProjectTools(IEditorScene scene)
     }
 
     ProjectSetting Setting(string name) =>
-        scene.Settings().FirstOrDefault(setting => setting.Name == name)
+        Visible().FirstOrDefault(setting => setting.Name == name)
         ?? throw new AiToolException("not_found", $"There is no setting {name}. project_settings with the action list and a filter finds names.");
+
+    IEnumerable<ProjectSetting> Visible() => scene.Settings().Where(setting => !setting.Name.StartsWith(SecretPrefix, StringComparison.Ordinal));
 
     // A model told a value is text sends 1280 as "1280". A number or a flag is read back out of the text.
     static JsonNode? Typed(int type, JsonNode? given)
