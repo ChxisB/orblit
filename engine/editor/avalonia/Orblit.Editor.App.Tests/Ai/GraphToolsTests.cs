@@ -58,6 +58,34 @@ public sealed class GraphToolsTests
     }
 
     [Fact]
+    public void A_host_that_keeps_scripts_open_is_asked_for_each_script_and_never_loses_it_to_the_catalogue()
+    {
+        var asked = new List<string>();
+        var shared = new AiCatalogue(new UndoableScene(_fake, _history), _history, openGraph: path =>
+        {
+            asked.Add(path);
+            return _graph;
+        });
+
+        shared.Call("graph_read", JsonNode.Parse(WithPath("{}"))!.AsObject());
+        shared.Call("graph_check", JsonNode.Parse(WithPath("{}"))!.AsObject());
+        shared.Dispose();
+
+        Assert.Equal([Path, Path], asked);
+        Assert.False(_graph.Disposed);
+    }
+
+    [Fact]
+    public void A_script_the_catalogue_opened_itself_is_dropped_with_the_catalogue()
+    {
+        Read();
+
+        _catalogue.Dispose();
+
+        Assert.True(_graph.Disposed);
+    }
+
+    [Fact]
     public void A_created_graph_script_shows_in_the_list()
     {
         Ok("graph_create", """{"path":"res://enemy.ograph","base_type":"Entity3D"}""");
@@ -153,6 +181,15 @@ public sealed class GraphToolsTests
         Step("""{"action":"set","id":3,"parameter":"text","value":"hello \"you\""}""");
 
         Assert.Equal("\"hello \\\"you\\\"\"", _graph.Function!.Steps[2].Parameters["text"]);
+    }
+
+    [Fact]
+    public void Plain_text_given_when_a_step_is_added_is_quoted_like_text_given_later()
+    {
+        var added = Step("""{"action":"add","kind":"print","parameters":{"text":"hello"}}""");
+
+        var step = _graph.Function!.Steps.Single(step => step.Id == added["step"]!["id"]!.GetValue<int>());
+        Assert.Equal("\"hello\"", step.Parameters["text"]);
     }
 
     [Fact]

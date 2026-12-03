@@ -1,9 +1,11 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using System.Net;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Rendering.Composition;
+using Orblit.Editor.App.Ai;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -16,7 +18,12 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, EditorEngine>? loaded = null, ProjectList? projects = null, EditorSettings? settings = null) : Application
 {
+    const string AiSettingsSection = "ai";
+    const string AiLinkKey = "link";
+    const string AiLinkOn = "on";
+
     EditorEngine? _engine;
+    AiSession? _ai;
 
     // macOS titles the app menu with Name, and says Avalonia Application when there is none.
     public override void Initialize()
@@ -80,6 +87,8 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         };
         window.Closed += (_, _) =>
         {
+            // The link calls into the engine, so it closes first.
+            _ai?.Dispose();
             if (_engine is null)
             {
                 desktop.Shutdown();
@@ -124,12 +133,33 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         }
     }
 
+    // The link is off until the person turns it on, and the choice is kept for the next start.
+    void StartAssistantLink(EditorWindow window, EditorOptions chosen)
+    {
+        var store = settings ?? projects?.Settings();
+        if (store is null || store.Section(AiSettingsSection).GetValueOrDefault(AiLinkKey) != AiLinkOn)
+        {
+            return;
+        }
+        _ai = new AiSession(window.AssistantTools, LinkRecord.PathFor(ProjectList.DataFolder(), chosen.Project), BottomBar.Version, TimeProvider.System);
+        try
+        {
+            _ai.TurnOn();
+        }
+        // The editor works without the link, so a link that cannot start is reported and the rest carries on.
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or HttpListenerException)
+        {
+            window.Fail($"The AI link did not start. {error.Message}");
+        }
+    }
+
     void StartEngine(EditorWindow window, EditorOptions chosen)
     {
         try
         {
             _engine = chosen.Viewport ? EditorEngine.StartViewport(chosen) : EditorEngine.Start(chosen);
             window.Load(_engine);
+            StartAssistantLink(window, chosen);
             if (_engine.CreateViewport() is { } viewport)
             {
                 window.ShowViewport(viewport);

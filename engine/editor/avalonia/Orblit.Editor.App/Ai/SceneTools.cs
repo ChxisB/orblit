@@ -209,6 +209,10 @@ internal sealed class SceneTools(IEditorScene scene)
         }
         var own = way[^2].OwnChildren();
         var at = own.FindIndex(child => child.Handle == entity);
+        if (at < 0)
+        {
+            throw new AiToolException("refused", "A part of a placed scene cannot be reordered. Reorder it in the scene that holds it.");
+        }
         scene.MoveWithinParent(entity, Math.Clamp(index, 0, own.Count - 1) - at);
     }
 

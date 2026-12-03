@@ -12,6 +12,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Orblit.Editor.App.Ai;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -1389,12 +1390,73 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             return false;
         }
 
+        ShowOpened();
+        return true;
+    }
+
+    // A scene that opens has no edits yet, even when Don't save left some behind.
+    void ShowOpened()
+    {
         ShowEdited(false);
         Reload(0);
         Remember(_scene!.SceneFile);
         _since = _time.GetLocalNow();
         Say(OpenedStatus());
-        return true;
+    }
+
+    /// <summary>
+    /// The tools of an assistant over the open project. A call from another thread runs on the interface thread, which
+    /// owns the engine, and shows its work in the window. An edit is an undo step here. A graph script is the copy the
+    /// Graph workspace has open.
+    /// </summary>
+    internal AiCatalogue AssistantTools() => new(
+        _scene ?? throw new InvalidOperationException("The engine has not started."),
+        _history,
+        (tool, call) => Dispatcher.UIThread.Invoke(() => RunForAssistant(tool, call)),
+        _graph.OpenFile);
+
+    // A scene that opens takes the place of the one on show, with its edits and its undo steps. Those are the
+    // person's work, so the assistant is told to save them or ask.
+    AiResult RunForAssistant(AiTool tool, Func<AiResult> call)
+    {
+        if (_edited && tool.Name is "scene_open" or "scene_create")
+        {
+            return AiResult.Failed("refused", "The open scene has edits that are not saved. Call scene_save to keep them, or ask the person to discard them in the editor.");
+        }
+
+        var done = _history.Done;
+        var result = call();
+        if (!result.IsError)
+        {
+            ShowAssistantWork(tool, _history.Done != done);
+        }
+
+        return result;
+    }
+
+    void ShowAssistantWork(AiTool tool, bool edited)
+    {
+        if (tool.Name is "scene_open" or "scene_create")
+        {
+            ShowOpened();
+        }
+        else if (tool.Name == "scene_save")
+        {
+            ShowEdited(false);
+            _since = _time.GetLocalNow();
+            Say("The assistant saved the scene.", StatusKind.Done);
+        }
+        else if (edited)
+        {
+            Reload(_scenePane.Selected?.Handle ?? 0);
+            ShowEdited(true);
+            Say($"The assistant ran {tool.Name}. Save keeps the change.");
+        }
+
+        if (tool.Kind == AiKind.File)
+        {
+            ShowScenes();
+        }
     }
 
     // Open Recent lists the scenes opened this session, newest first. An edit reloads the scene and opens nothing,

@@ -201,6 +201,18 @@ public sealed class McpServerTests
     }
 
     [Fact]
+    public void A_property_that_holds_NaN_is_answered_and_does_not_stop_the_server()
+    {
+        _fake.SetProperty(1, "position", new System.Numerics.Vector3(float.NaN, float.PositiveInfinity, 0));
+
+        var result = Result(Call("entity_get", """{"path":"Lamp"}"""));
+
+        Assert.False(result["isError"]!.GetValue<bool>());
+        Assert.Contains("NaN", result["content"]![0]!["text"]!.GetValue<string>());
+        Assert.False(Result(Call("guide"))["isError"]!.GetValue<bool>());
+    }
+
+    [Fact]
     public void A_tool_that_breaks_in_a_way_nobody_planned_for_does_not_stop_the_server()
     {
         _fake.CheckFault = new InvalidDataException("the build output was not text");

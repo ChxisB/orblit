@@ -21,7 +21,8 @@ internal static class McpHeadless
             using var engine = EditorEngine.Start(options);
             var history = new EditHistory(TimeProvider.System);
             using var catalogue = new AiCatalogue(new UndoableScene(engine, history), history);
-            new McpServer(catalogue, BottomBar.Version).Run(Console.In, protocol);
+            using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+            new McpServer(catalogue, BottomBar.Version).Run(input, protocol);
             return 0;
         }
         // The client reads standard error, so it is the only place a start failure can be shown.

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
 
 namespace Orblit.Editor.App.Ai;
 
@@ -14,6 +15,10 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
     const int InvalidRequest = -32600;
     const int NoMethod = -32601;
     const int BadParameters = -32602;
+    const int InternalError = -32603;
+
+    // A property can hold NaN or Infinity, which plain JSON cannot write. They go out as the words NaN and Infinity.
+    static readonly JsonSerializerOptions s_wire = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 
     // Newest first. A client that asks for one the server does not know gets the newest.
     static readonly string[] s_versions = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -56,6 +61,11 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
         catch (McpError e)
         {
             return id is null ? null : Error(id, e.Code, e.Message);
+        }
+        // One request that breaks in a way nobody planned for must not end the server or the link.
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return id is null ? null : Error(id, InternalError, $"The request failed with {e.GetType().Name}.");
         }
     }
 
@@ -105,7 +115,7 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
         var result = catalogue.Call(name, args);
         return new JsonObject
         {
-            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Content.ToJsonString() }),
+            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Content.ToJsonString(s_wire) }),
             ["isError"] = result.IsError,
         };
     }

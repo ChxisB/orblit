@@ -100,8 +100,9 @@ internal sealed class LiveLink : IDisposable
             {
                 Answer(context);
             }
-            // A client that hangs up mid-answer costs one request and never the link.
-            catch (Exception e) when (e is HttpListenerException or IOException or ObjectDisposedException)
+            // A client that hangs up mid-answer, or a request that breaks, costs that request and never the link.
+            // shortcut: the client of a broken request sees the connection close, answer 500 first if a client needs the reason.
+            catch (Exception e) when (e is not OutOfMemoryException)
             {
             }
         }

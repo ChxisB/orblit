@@ -430,6 +430,68 @@ public sealed class GraphViewTests
     }
 
     [Fact]
+    public void An_assistant_gets_the_file_the_person_has_open_and_its_edits_show_on_the_tab()
+    {
+        UiThread.Run(() =>
+        {
+            var (_, graph, view) = OpenWithGraph();
+            Pick(view, Logic);
+
+            var file = view.OpenFile(Logic);
+            file.AddVariable("health", 3);
+
+            Assert.Same(graph, file);
+            Assert.Equal(["logic.ograph *"], view.Tabs.Select(tab => tab.Label.Text));
+        });
+    }
+
+    [Fact]
+    public void A_script_the_assistant_opens_gets_a_tab_and_is_shown()
+    {
+        UiThread.Run(() =>
+        {
+            var (_, graph, view) = OpenWithGraph();
+
+            var file = view.OpenFile(Logic);
+
+            Assert.Same(graph, file);
+            Assert.Equal(Logic, view.Current);
+            Assert.Equal(["logic.ograph"], view.Tabs.Select(tab => tab.Label.Text));
+        });
+    }
+
+    [Fact]
+    public void A_second_script_the_assistant_opens_keeps_the_first_open_and_a_third_call_changes_nothing()
+    {
+        UiThread.Run(() =>
+        {
+            var (_, first, second, view) = OpenTwo();
+            view.OpenFile(Logic);
+            view.OpenFile(Other);
+
+            view.OpenFile(Logic);
+
+            Assert.Equal(Other, view.Current);
+            Assert.Equal(2, view.Tabs.Count());
+            Assert.False(first.Disposed);
+            Assert.False(second.Disposed);
+        });
+    }
+
+    [Fact]
+    public void A_script_that_cannot_load_is_an_io_error_and_gets_no_tab()
+    {
+        UiThread.Run(() =>
+        {
+            var (_, _, view) = OpenWithGraph();
+
+            Assert.Throws<IOException>(() => view.OpenFile("res://missing.ograph"));
+
+            Assert.Empty(view.Tabs);
+        });
+    }
+
+    [Fact]
     public void Picking_a_script_that_is_open_shows_it_again_without_loading_it_twice()
     {
         UiThread.Run(() =>

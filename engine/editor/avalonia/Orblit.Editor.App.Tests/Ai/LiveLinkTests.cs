@@ -134,6 +134,24 @@ public sealed class LiveLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task The_owner_is_told_which_tool_runs()
+    {
+        await Post(Call("entity_add", """{"class":"Marker3D"}"""));
+
+        var tool = Assert.Single(_owner.Tools);
+        Assert.Equal(("entity_add", AiKind.Edit), (tool.Name, tool.Kind));
+    }
+
+    [Fact]
+    public async Task A_tool_that_does_not_exist_never_takes_the_owner_thread()
+    {
+        var response = await Post(Call("no_such_tool"));
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(0, _owner.Runs);
+    }
+
+    [Fact]
     public async Task A_slow_tool_never_takes_the_owner_thread()
     {
         await Post(Call("script_check"));
@@ -168,6 +186,7 @@ public sealed class LiveLinkTests : IDisposable
         readonly BlockingCollection<Action> _work = [];
         readonly Thread _thread;
         readonly ConcurrentQueue<int> _ranOn = new();
+        readonly ConcurrentQueue<AiTool> _tools = new();
         int _runs;
 
         public OwnerThread()
@@ -189,9 +208,12 @@ public sealed class LiveLinkTests : IDisposable
 
         public IReadOnlyList<int> RanOn => [.. _ranOn];
 
-        public AiResult Run(Func<AiResult> work)
+        public IReadOnlyList<AiTool> Tools => [.. _tools];
+
+        public AiResult Run(AiTool tool, Func<AiResult> work)
         {
             Interlocked.Increment(ref _runs);
+            _tools.Enqueue(tool);
             var done = new TaskCompletionSource<AiResult>();
             _work.Add(() =>
             {

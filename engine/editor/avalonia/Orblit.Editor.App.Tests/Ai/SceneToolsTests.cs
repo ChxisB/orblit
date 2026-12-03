@@ -401,6 +401,35 @@ public sealed class SceneToolsTests
     }
 
     [Fact]
+    public void A_part_of_a_placed_scene_cannot_be_given_a_place_among_siblings()
+    {
+        _fake.Bring(Handle("Lamp"));
+
+        var message = Failure("entity_move", """{"path":"Lamp","index":0}""", "refused");
+
+        Assert.Contains("placed scene", message);
+    }
+
+    [Fact]
+    public void A_batch_refuses_a_tool_that_runs_apart_from_the_editor()
+    {
+        var message = Failure("batch", """{"calls":[{"tool":"script_check","args":{}}]}""", "refused");
+
+        Assert.Contains("script_check", message);
+    }
+
+    [Fact]
+    public void A_closed_catalogue_refuses_every_call()
+    {
+        _catalogue.Dispose();
+
+        var message = Failure("entity_add", """{"class":"Marker3D","name":"Late"}""", "refused");
+
+        Assert.Contains("closing", message);
+        Assert.DoesNotContain(Flatten(_fake.Outline()!), node => node.Name == "Late");
+    }
+
+    [Fact]
     public void A_batch_is_one_undo_step()
     {
         var batch = Ok("batch", """

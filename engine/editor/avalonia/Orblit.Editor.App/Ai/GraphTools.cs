@@ -8,11 +8,13 @@ namespace Orblit.Editor.App.Ai;
 /// The tools that read and change graph scripts. A script is named by its res:// path and stays open between calls,
 /// so many edits cost one load. Each edit goes through the engine's own rules: one it refuses comes back as
 /// refused with the engine's code and words, and the script is as it was. A graph script has its own undo history,
-/// so these tools never touch the scene's.
+/// so these tools never touch the scene's. A host that keeps scripts open for a person gives them out by path, and
+/// then the tools edit that copy and leave it open.
 /// </summary>
-internal sealed partial class GraphTools(IGraphFiles files) : IDisposable
+internal sealed partial class GraphTools(IGraphFiles files, Func<string, IGraphFile>? shared = null) : IDisposable
 {
     const int SearchLimit = 40;
+    const int StringType = 4;
 
     static readonly AiArg s_path = new("path", "string", "The graph script's path under res://, ending in .ograph.");
 
@@ -95,6 +97,10 @@ internal sealed partial class GraphTools(IGraphFiles files) : IDisposable
 
     IGraphFile Open(string path)
     {
+        if (shared is not null)
+        {
+            return shared(path);
+        }
         if (!_open.TryGetValue(path, out var file))
         {
             file = files.OpenGraph(path);

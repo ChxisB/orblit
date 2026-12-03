@@ -30,7 +30,8 @@ if (args.Contains("--mcp"))
     }
 
     using var protocol = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { NewLine = "\n", AutoFlush = true };
-    return McpAttach.Run(LinkRecord.PathFor(ProjectList.DataFolder(), folder), Console.In, protocol);
+    using var input = new StreamReader(Console.OpenStandardInput(), new UTF8Encoding(false));
+    return McpAttach.Run(LinkRecord.PathFor(ProjectList.DataFolder(), folder), input, protocol);
 }
 
 return AppBuilder.Configure(() => new EditorApp(options, projects: project is null ? ProjectList.ForUser() : null, settings: ProjectList.ForUser().Settings()))

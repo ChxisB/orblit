@@ -11,6 +11,7 @@ namespace Orblit.Editor.App.Ai;
 internal sealed record LinkRecord(int Port, string Token)
 {
     /// <summary>A token an attacker on the same machine cannot guess.</summary>
+    // Randomness is not injected here, because no test needs a fixed token and a fixable token is a guessable one.
     public static string NewToken() => Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
 
     /// <summary>One file for each project, named by a hash of its full path, so two open editors never share one.</summary>

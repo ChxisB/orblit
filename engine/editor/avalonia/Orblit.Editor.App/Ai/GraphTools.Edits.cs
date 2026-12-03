@@ -42,7 +42,7 @@ internal sealed partial class GraphTools
         ["remove"] = (file, args) => Variable(file, args, name => file.RemoveVariable(name)),
         ["rename"] = (file, args) => Variable(file, args, name => file.RenameVariable(name, args.Text("new_name"))),
         ["type"] = (file, args) => Variable(file, args, name => file.SetVariableType(name, TypeNumber(args.Text("type")))),
-        ["default"] = (file, args) => Variable(file, args, name => file.SetVariableDefault(name, ValueText(args.Raw("value"), "value", VariableOf(file, name).Default))),
+        ["default"] = (file, args) => Variable(file, args, name => file.SetVariableDefault(name, ValueText(args.Raw("value"), "value", IsQuoted(VariableOf(file, name).Default)))),
         ["exported"] = (file, args) => Variable(file, args, name => file.SetVariableExported(name, args.Flag("exported", true))),
         ["info"] = (file, args) => Variable(file, args, name => SetInfo(file, name, args)),
     };
@@ -160,9 +160,10 @@ internal sealed partial class GraphTools
         var x = args.Number("x") ?? NextColumn(file);
         Taken(file.AddStep(id, args.Text("kind")));
         Taken(file.MoveStep(id, x, args.Number("y") ?? 0));
+        var added = StepOf(file, id);
         foreach (var (parameter, value) in args.OptionalObject("parameters") ?? [])
         {
-            Taken(file.SetStepParameter(id, parameter, ValueText(value, parameter, null)));
+            Taken(file.SetStepParameter(id, parameter, ValueText(value, parameter, HoldsText(added, parameter))));
         }
         return StepResult(file, id);
     }
@@ -185,7 +186,7 @@ internal sealed partial class GraphTools
     {
         var step = StepOf(file, args.RequiredWhole("id"));
         var parameter = args.Text("parameter");
-        Taken(file.SetStepParameter(step.Id, parameter, ValueText(args.Raw("value"), parameter, step.Parameters.GetValueOrDefault(parameter))));
+        Taken(file.SetStepParameter(step.Id, parameter, ValueText(args.Raw("value"), parameter, HoldsText(step, parameter))));
         return StepResult(file, step.Id);
     }
 
@@ -270,8 +271,14 @@ internal sealed partial class GraphTools
             : throw new AiToolException("bad_argument", $"Step {step.Id} ({step.Kind}) has no {(output ? "output" : "input")} port {given}. Its ports are {string.Join(", ", ports.Select(port => port.Name))}.");
     }
 
-    // The engine reads Variant text. A parameter that holds text now is text, so a plain string given for it is quoted.
-    static string ValueText(JsonNode? value, string name, string? current)
+    // A new step has no parameters yet, so a text parameter is known by the type of the input it feeds as well as by its value.
+    static bool HoldsText(GraphStep step, string parameter) =>
+        IsQuoted(step.Parameters.GetValueOrDefault(parameter)) || step.Inputs.Any(port => port.Parameter == parameter && port.Type == StringType);
+
+    static bool IsQuoted(string? current) => current is not null && current.StartsWith('"');
+
+    // The engine reads Variant text. A parameter that holds text is text, so a plain string given for it is quoted.
+    static string ValueText(JsonNode? value, string name, bool holdsText)
     {
         var text = value switch
         {
@@ -279,6 +286,6 @@ internal sealed partial class GraphTools
             JsonValue scalar => scalar.ToJsonString(),
             _ => throw new AiToolException("bad_argument", $"The value of {name} must be text, a number, or true or false. Variant text such as Vector2(1, 2) is given as a string."),
         };
-        return current is not null && current.StartsWith('"') && !text.StartsWith('"') ? VariantText.Quote(text) : text;
+        return holdsText && !text.StartsWith('"') ? VariantText.Quote(text) : text;
     }
 }

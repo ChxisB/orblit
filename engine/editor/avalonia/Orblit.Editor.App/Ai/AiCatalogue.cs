@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Orblit.Editor.App.Shell;
 
 namespace Orblit.Editor.App.Ai;
 
@@ -11,19 +12,24 @@ internal sealed class AiCatalogue : IDisposable
     readonly Dictionary<string, AiTool> _tools;
     readonly EditHistory _history;
     readonly GraphTools _graphs;
-    readonly Func<Func<AiResult>, AiResult> _onOwner;
+    readonly Func<AiTool, Func<AiResult>, AiResult> _onOwner;
+    volatile bool _closed;
 
     /// <param name="scene">The scene the tools read and change.</param>
     /// <param name="history">Where each edit becomes one undo step.</param>
     /// <param name="onOwner">
-    /// Runs a call on the thread that owns the scene, for a host that calls from another thread. A tool marked slow
-    /// does not go through it. A host that owns no thread leaves it out.
+    /// Runs a call of a tool on the thread that owns the scene, for a host that calls from another thread. A tool
+    /// marked slow, or one that does not exist, does not go through it. A host that owns no thread leaves it out.
     /// </param>
-    public AiCatalogue(IEditorScene scene, EditHistory history, Func<Func<AiResult>, AiResult>? onOwner = null)
+    /// <param name="openGraph">
+    /// Opens a graph script for a host that keeps its own copy open, so a tool and a person edit the same one. The
+    /// host owns the file, and the catalogue never drops it. A host with none leaves it out.
+    /// </param>
+    public AiCatalogue(IEditorScene scene, EditHistory history, Func<AiTool, Func<AiResult>, AiResult>? onOwner = null, Func<string, IGraphFile>? openGraph = null)
     {
         _history = history;
-        _onOwner = onOwner ?? (work => work());
-        _graphs = new GraphTools(scene);
+        _onOwner = onOwner ?? ((_, work) => work());
+        _graphs = new GraphTools(scene, openGraph);
         _tools = new GuideTools(scene).All()
             .Concat(new SceneTools(scene).All())
             .Concat(_graphs.All())
@@ -34,7 +40,11 @@ internal sealed class AiCatalogue : IDisposable
     }
 
     /// <summary>Drops the graph scripts the tools opened. An edit that was not saved is gone.</summary>
-    public void Dispose() => _graphs.Dispose();
+    public void Dispose()
+    {
+        _closed = true;
+        _graphs.Dispose();
+    }
 
     public IReadOnlyCollection<AiTool> Tools => _tools.Values;
 
@@ -44,15 +54,20 @@ internal sealed class AiCatalogue : IDisposable
     /// <summary>Runs one tool. A failure comes back as an error result and never as an exception.</summary>
     public AiResult Call(string name, JsonObject args)
     {
-        var result = _tools.TryGetValue(name, out var tool) && tool.Slow
-            ? Guarded(name, args)
-            : _onOwner(() => Guarded(name, args));
+        var result = _tools.TryGetValue(name, out var tool) && !tool.Slow
+            ? _onOwner(tool, () => Guarded(name, args))
+            : Guarded(name, args);
         Called?.Invoke(name, !result.IsError);
         return result;
     }
 
     AiResult Guarded(string name, JsonObject args)
     {
+        // A call can wait on the interface thread while the editor closes, and by then the engine is gone.
+        if (_closed)
+        {
+            return AiResult.Failed("refused", "The editor is closing.");
+        }
         try
         {
             return new AiResult(false, Run(Find(name), new ToolArgs(args)));
@@ -164,6 +179,10 @@ internal sealed class AiCatalogue : IDisposable
     AiTool InBatch(string name)
     {
         var tool = Find(name);
+        if (tool.Slow)
+        {
+            throw new AiToolException("refused", $"{name} cannot run inside a batch, because it runs apart from the editor.");
+        }
         return tool.Kind is AiKind.File or AiKind.Graph || tool.Name == "batch"
             ? throw new AiToolException("refused", $"{name} cannot run inside a batch, because it cannot be taken back.")
             : tool;
