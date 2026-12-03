@@ -76,6 +76,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public string ProjectName => scene.ProjectName;
 
+    public string ProjectFolder => scene.ProjectFolder;
+
     public IReadOnlyList<string> Scenes() => scene.Scenes();
 
     public DateTime ModifiedOf(string resourcePath) => scene.ModifiedOf(resourcePath);

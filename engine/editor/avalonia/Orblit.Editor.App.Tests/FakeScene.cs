@@ -45,6 +45,8 @@ internal sealed class FakeScene : IEditorScene
 
     public string ProjectName { get; set; } = "";
 
+    public string ProjectFolder { get; set; } = Path.Combine(Path.GetTempPath(), "fake_project");
+
     public OutlineNode? Outline() => _isOpen ? _root : null;
 
     /// <summary>The project's scene files and folders. A created scene joins them.</summary>

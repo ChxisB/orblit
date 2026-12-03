@@ -321,6 +321,8 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public string ProjectName => _disk.ProjectName;
 
+    public string ProjectFolder => _disk.ProjectFolder;
+
     public void Open(string resourcePath)
     {
         _session.OpenScene(resourcePath);

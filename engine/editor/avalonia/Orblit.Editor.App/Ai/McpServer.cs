@@ -113,11 +113,26 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
             _ => throw new McpError(BadParameters, "The arguments of a call must be an object."),
         };
         var result = catalogue.Call(name, args);
-        return new JsonObject
+        return new JsonObject { ["content"] = ContentOf(result), ["isError"] = result.IsError };
+    }
+
+    /// <summary>
+    /// The content blocks of an answer: its text, and a picture as an image block when it holds one under image. The
+    /// picture stays out of the text, so a client does not read a screenful of base64.
+    /// </summary>
+    internal static JsonArray ContentOf(AiResult result)
+    {
+        var picture = (result.Content as JsonObject)?["image"] as JsonObject;
+        var text = picture is null
+            ? result.Content
+            : new JsonObject([.. ((JsonObject)result.Content).Where(property => property.Key != "image").Select(property => KeyValuePair.Create(property.Key, property.Value?.DeepClone()))]);
+        var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.ToJsonString(s_wire) });
+        if (picture is not null)
         {
-            ["content"] = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = result.Content.ToJsonString(s_wire) }),
-            ["isError"] = result.IsError,
-        };
+            content.Add(new JsonObject { ["type"] = "image", ["data"] = picture["data"]?.DeepClone(), ["mimeType"] = picture["mime_type"]?.DeepClone() });
+        }
+
+        return content;
     }
 
     static string Reply(JsonNode id, JsonNode result) =>

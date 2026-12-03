@@ -18,6 +18,9 @@ internal interface IProjectFiles
     /// <summary>The project's name, or an empty string when it has none.</summary>
     string ProjectName { get; }
 
+    /// <summary>The full path of the project's folder.</summary>
+    string ProjectFolder { get; }
+
     /// <summary>The res:// paths of the project's scene files and, with a slash on the end, of its folders.</summary>
     IReadOnlyList<string> Scenes();
 

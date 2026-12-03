@@ -9,6 +9,9 @@ namespace Orblit.Editor.App.Ai;
 /// </summary>
 internal sealed class AiCatalogue : IDisposable
 {
+    // A first draw starts an engine and loads the project, which takes a few seconds on a slow disk.
+    static readonly TimeSpan RenderLimit = TimeSpan.FromSeconds(30);
+
     readonly Dictionary<string, AiTool> _tools;
     readonly EditHistory _history;
     readonly GraphTools _graphs;
@@ -35,6 +38,7 @@ internal sealed class AiCatalogue : IDisposable
             .Concat(_graphs.All())
             .Concat(new ScriptTools(scene).All())
             .Concat(new ProjectTools(scene).All())
+            .Concat(new RenderTools(scene, new SceneRender(new EngineProcess(), RenderLimit)).All())
             .Append(BatchTool())
             .ToDictionary(tool => tool.Name);
     }
