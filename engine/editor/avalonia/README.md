@@ -127,6 +127,76 @@ has started it.
   the script on the paused line, and the Debugger tab shows the stack and
   locals with pause, continue and the steps.
 
+## AI
+
+An AI assistant can read and change a project through the editor's tools.
+There are three ways in. They share one set of tools.
+
+- The chat. The AI icon in the status bar opens a popover, and a second click,
+  Escape or a click outside closes it. The Chat tab talks to Claude, Gemini or
+  OpenAI with your own key. Enter sends and Shift+Enter adds a line. Stop ends
+  a reply. A chat lives in memory and ends with the editor.
+- The live link. A switch in the popover lets an outside assistant edit the
+  scene that is open. It is off until you turn it on, and the choice is kept
+  per user. The link listens on the loopback address only, behind a token.
+  The token sits in a file in the engine's data folder. On macOS and Linux
+  only its owner can read it. Each edit runs on the interface thread and
+  undoes as one step.
+- The headless server. `Orblit --mcp --project <folder>` serves the tools as
+  an MCP server on standard input and output. It opens no window and works on
+  the project's files. `--mcp --attach --project <folder>` passes the calls to
+  the editor that has the project open, when its link is on.
+
+The Connect tab writes the entry an assistant needs. One button each writes
+the config file of Claude Desktop, Cursor and VS Code, and keeps its other
+entries. Claude Code and Codex show a command to paste. The entry holds the
+command and no token.
+
+The tools cover:
+
+- Scenes: outline, add, duplicate, move, rename, remove, instance, set a
+  property, attach a script, connect a signal, create, open and save.
+- Graph scripts: create, list, read, save and check. Edit functions, steps,
+  wires, variables and signals. A check gives the engine's own error codes.
+- C# scripts: list, read, write, patch, create and check.
+- Project: its info and its settings. The settings tool never shows a key.
+- `render_scene` returns a picture of a saved scene, 2D or 3D. A second engine
+  process draws it from the file, so save the scene first.
+- `guide` returns the class catalog, the scene format and the graph step
+  catalog. A new project holds an `AGENTS.md` that tells an assistant to start
+  there.
+- `batch` runs several scene edits as one undo step. When one fails, it takes
+  back the ones before. A graph script has its own undo history, so a batch
+  refuses graph tools.
+
+A script write, a new script, a new scene or graph file and a change to a
+project setting cannot be undone. The chat asks for a yes before each one.
+Scene and graph edits go straight in, and undo takes them back.
+
+Keys are typed in Project settings, AI, one for each service. They are kept
+per user in the `[ai]` section of `editor_settings.cfg` in the engine's data
+folder. On macOS and Linux only the owner can read that file. A key is never
+written to `project.orblit`, which holds the service and the model. With no
+typed key, the editor reads `ANTHROPIC_API_KEY`, `GEMINI_API_KEY` or
+`OPENAI_API_KEY`. No key shows in a message, an error or a tool result.
+
+What is sent, and where:
+
+- A chat request goes over https to the one service you chose. It holds the
+  instructions, your messages, the tool list and the tool results. A result
+  can hold scene text, script text or a picture from `render_scene`.
+- The AI features send nothing else. The editor keeps no usage count and no
+  install id, and it logs nothing you type. The log in the popover keeps each
+  call's tool name and whether it worked, in memory.
+- The live link and the headless server stay on this machine. An MCP client
+  sends what it reads to its own model, and that is its own choice.
+- Build parts in the Export window is the one other download. When you ask,
+  it reads the mirror list for your release on orblitengine.com, then
+  fetches the templates from the first https mirror in it.
+- `NoTelemetryTests` fails when a source file outside its list opens a
+  connection, when a package reports usage, or when a chat request goes to a
+  host other than its service.
+
 ## What is not built
 
 A part that is not built does not show. A control that shows but is off
@@ -212,7 +282,7 @@ quick for one who has. Eight rules hold everywhere:
    Run both commands from this folder. The options are `--project <folder>`,
    `--scene <res:// path>` and `--headless`. The scene defaults to
    `res://main.oscn`. `--headless` runs the engine with no window, so the
-   viewport is empty.
+   viewport is empty. `--mcp` and `--attach` are under AI.
 
    With no `--project` the launcher opens. It lists the projects in the
    engine's `projects.cfg`, opens a project folder from disk and makes a new
