@@ -28,6 +28,29 @@ internal sealed class ToolArgs(JsonObject json)
         _ => throw Wrong(name, "a whole number"),
     };
 
+    public int RequiredWhole(string name) => Whole(name) ?? throw Missing(name);
+
+    // A JSON number is read as a double first and as a long when it does not fit one, as a value an editor takes.
+    public double? Number(string name) => json[name] switch
+    {
+        null => null,
+        JsonValue value when value.TryGetValue<double>(out var number) => number,
+        JsonValue value when value.TryGetValue<long>(out var whole) => whole,
+        _ => throw Wrong(name, "a number"),
+    };
+
+    public double RequiredNumber(string name) => Number(name) ?? throw Missing(name);
+
+    /// <summary>The argument as it came, whatever its kind. Null when it is not given.</summary>
+    public JsonNode? Raw(string name) => json[name];
+
+    public JsonObject? OptionalObject(string name) => json[name] switch
+    {
+        null => null,
+        JsonObject found => found,
+        _ => throw Wrong(name, "an object"),
+    };
+
     public JsonObject Object(string name) => json[name] switch
     {
         null => throw Missing(name),

@@ -3,14 +3,16 @@ using System.Text.Json.Nodes;
 namespace Orblit.Editor.App.Ai;
 
 /// <summary>
-/// What a tool does to the project. A read changes nothing. An edit changes the open scene or a graph, so the
-/// catalogue makes it one undo step. A file tool writes the disk or swaps the open scene, so it has no undo and a
-/// batch will not run it.
+/// What a tool does to the project. A read changes nothing. An edit changes the open scene, so the catalogue
+/// makes it one undo step. A graph edit changes an open graph script, which has its own history, so a batch of
+/// scene edits will not run it. A file tool writes the disk or swaps the open scene, so it has no undo and a
+/// batch will not run it either.
 /// </summary>
 internal enum AiKind
 {
     Read,
     Edit,
+    Graph,
     File,
 }
 

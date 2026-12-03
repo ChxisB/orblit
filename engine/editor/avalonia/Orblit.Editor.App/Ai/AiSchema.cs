@@ -8,6 +8,9 @@ internal sealed record AiArg(string Name, string Type, string Description)
     public bool Optional { get; init; }
 
     public JsonObject? Items { get; init; }
+
+    /// <summary>The only values a string argument takes. Left out when any string is allowed.</summary>
+    public IReadOnlyList<string>? Choices { get; init; }
 }
 
 /// <summary>Builds the JSON Schema of a tool's arguments, which a model reads to know what to send.</summary>
@@ -22,6 +25,10 @@ internal static class AiSchema
             if (arg.Items is not null)
             {
                 property["items"] = arg.Items.DeepClone();
+            }
+            if (arg.Choices is not null)
+            {
+                property["enum"] = new JsonArray([.. arg.Choices.Select(choice => (JsonNode)choice)]);
             }
             properties[arg.Name] = property;
         }

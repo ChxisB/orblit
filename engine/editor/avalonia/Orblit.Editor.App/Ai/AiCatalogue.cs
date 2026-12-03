@@ -6,16 +6,21 @@ namespace Orblit.Editor.App.Ai;
 /// Every tool an assistant can call, behind one entry point. The headless server, the live link and the chat all
 /// call it, so a tool behaves the same from each. It makes each edit one undo step and takes back a failed one.
 /// </summary>
-internal sealed class AiCatalogue
+internal sealed class AiCatalogue : IDisposable
 {
     readonly Dictionary<string, AiTool> _tools;
     readonly EditHistory _history;
+    readonly GraphTools _graphs;
 
     public AiCatalogue(IEditorScene scene, EditHistory history)
     {
         _history = history;
-        _tools = new SceneTools(scene).All().Append(BatchTool()).ToDictionary(tool => tool.Name);
+        _graphs = new GraphTools(scene);
+        _tools = new SceneTools(scene).All().Concat(_graphs.All()).Append(BatchTool()).ToDictionary(tool => tool.Name);
     }
+
+    /// <summary>Drops the graph scripts the tools opened. An edit that was not saved is gone.</summary>
+    public void Dispose() => _graphs.Dispose();
 
     public IReadOnlyCollection<AiTool> Tools => _tools.Values;
 
@@ -81,7 +86,7 @@ internal sealed class AiCatalogue
 
     AiTool BatchTool() => new(
         "batch",
-        "Runs calls in order as one undo step. If one fails, every call before it is taken back. Scene file tools and nested batches are refused.",
+        "Runs calls in order as one undo step. If one fails, every call before it is taken back. Scene file tools, graph script tools and nested batches are refused, because a graph script has its own undo history.",
         AiSchema.Of(new AiArg("calls", "array", "The calls to run, each with a tool name and its args.")
         {
             Items = new JsonObject
@@ -128,7 +133,7 @@ internal sealed class AiCatalogue
     AiTool InBatch(string name)
     {
         var tool = Find(name);
-        return tool.Kind == AiKind.File || tool.Name == "batch"
+        return tool.Kind is AiKind.File or AiKind.Graph || tool.Name == "batch"
             ? throw new AiToolException("refused", $"{name} cannot run inside a batch, because it cannot be taken back.")
             : tool;
     }

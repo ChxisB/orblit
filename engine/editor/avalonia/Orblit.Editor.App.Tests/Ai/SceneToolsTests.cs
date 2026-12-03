@@ -480,6 +480,9 @@ public sealed class SceneToolsTests
             "signal_connect", "signal_disconnect", "classes", "batch",
         ];
 
-        Assert.Equal(expected.Order(), _catalogue.Tools.Select(tool => tool.Name).Order());
+        var offered = _catalogue.Tools.Select(tool => tool.Name).ToList();
+
+        Assert.All(expected, name => Assert.Equal(1, offered.Count(offer => offer == name)));
+        Assert.Equal(offered.Count, offered.Distinct().Count());
     }
 }
