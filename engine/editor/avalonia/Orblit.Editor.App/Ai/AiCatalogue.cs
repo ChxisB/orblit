@@ -16,7 +16,8 @@ internal sealed class AiCatalogue : IDisposable
     {
         _history = history;
         _graphs = new GraphTools(scene);
-        _tools = new SceneTools(scene).All()
+        _tools = new GuideTools(scene).All()
+            .Concat(new SceneTools(scene).All())
             .Concat(_graphs.All())
             .Concat(new ScriptTools(scene).All())
             .Concat(new ProjectTools(scene).All())

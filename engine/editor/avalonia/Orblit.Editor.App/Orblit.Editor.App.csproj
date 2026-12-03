@@ -35,6 +35,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Ai/Guide.md" LogicalName="Guide.md" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="../Orblit.Editor.Bridge/Orblit.Editor.Bridge.csproj" />
     <InternalsVisibleTo Include="Orblit.Editor.App.Tests" />
     <InternalsVisibleTo Include="Orblit.Editor.Live" />
