@@ -41,6 +41,11 @@ internal sealed class AiCatalogue : IDisposable
         {
             return AiResult.Failed(e.Code, e.Message);
         }
+        // One broken tool must not end the server or the editor that called it.
+        catch (Exception e) when (e is not OutOfMemoryException)
+        {
+            return AiResult.Failed("internal", $"{name} failed with {e.GetType().Name}. {e.Message}");
+        }
     }
 
     AiTool Find(string name) => _tools.TryGetValue(name, out var tool)

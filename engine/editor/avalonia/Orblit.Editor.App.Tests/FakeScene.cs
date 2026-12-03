@@ -549,7 +549,7 @@ internal sealed class FakeScene : IEditorScene
     public List<ScriptProblem> Problems { get; } = [];
 
     /// <summary>When set, a check of the scripts throws this.</summary>
-    public IOException? CheckFault { get; set; }
+    public Exception? CheckFault { get; set; }
 
     public Task<IReadOnlyList<ScriptProblem>> CheckScripts() =>
         CheckFault is null ? Task.FromResult<IReadOnlyList<ScriptProblem>>([.. Problems]) : throw CheckFault;

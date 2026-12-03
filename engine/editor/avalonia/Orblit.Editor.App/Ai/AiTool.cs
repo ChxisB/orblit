@@ -28,7 +28,7 @@ internal sealed record AiResult(bool IsError, JsonNode Content)
 
 /// <summary>
 /// A call that cannot go ahead, with a code an assistant can act on: no_scene, not_found, bad_argument,
-/// unknown_tool, refused or io. The message says what to do next.
+/// unknown_tool, refused or io. The catalogue adds internal for a failure nobody planned for. The message says what to do next.
 /// </summary>
 internal sealed class AiToolException(string code, string message, Exception? inner = null) : Exception(message, inner)
 {

@@ -10,7 +10,7 @@ Check scripts after a run of edits. `script_check` builds the C# and names each 
 
 Save with `scene_save`. Nothing in a scene reaches the disk before it.
 
-Tools answer with JSON. A failed call has an `error` code and a `message`. The codes are `no_scene`, `not_found`, `bad_argument`, `unknown_tool`, `refused` and `io`. The message says what to change.
+Tools answer with JSON. A failed call has an `error` code and a `message`. The codes are `no_scene`, `not_found`, `bad_argument`, `unknown_tool`, `refused`, `io` and `internal`. An `internal` error is a fault in the editor, not in the call. The message says what to change.
 
 ## scenes
 
