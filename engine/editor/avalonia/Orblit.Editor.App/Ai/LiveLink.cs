@@ -9,21 +9,28 @@ namespace Orblit.Editor.App.Ai;
 /// <summary>
 /// Lets a program on this machine call the editor's tools over HTTP. The body of each POST is one JSON-RPC message,
 /// the same line the standard input server reads. It listens on the loopback only, asks for a bearer token, and
-/// refuses any request that carries an Origin header, so a web page cannot reach it. It answers one request at a
-/// time, which keeps an assistant's calls in the order it made them.
+/// refuses any request that carries an Origin header, so a web page cannot reach it. The listener's prefix names
+/// localhost and the port, so it answers a request with any other Host header with 404, which stops a page that
+/// points its own name at this computer. It answers one request at a time, which keeps an assistant's calls in the
+/// order it made them.
 /// </summary>
 internal sealed class LiveLink : IDisposable
 {
     const int MaxBody = 16 * 1024 * 1024;
 
+    // Only the time to receive the body counts. A tool call is allowed to run for as long as it needs.
+    static readonly TimeSpan DefaultBodyTimeout = TimeSpan.FromSeconds(10);
+
     readonly HttpListener _listener;
     readonly McpServer _server;
     readonly byte[] _token;
+    readonly TimeSpan _bodyTimeout;
 
-    public LiveLink(McpServer server, string token)
+    public LiveLink(McpServer server, string token, TimeSpan? bodyTimeout = null)
     {
         _server = server;
         _token = Encoding.UTF8.GetBytes(token);
+        _bodyTimeout = bodyTimeout ?? DefaultBodyTimeout;
         (_listener, var port) = Listen();
         Port = port;
         _ = Task.Run(Serve);
@@ -49,9 +56,13 @@ internal sealed class LiveLink : IDisposable
             {
                 listener.Start();
             }
-            catch (HttpListenerException) when (attempt < 5)
+            catch (HttpListenerException)
             {
                 listener.Close();
+                if (attempt == 5)
+                {
+                    throw;
+                }
                 continue;
             }
             if (BoundBeyondLoopback(port))
@@ -118,8 +129,7 @@ internal sealed class LiveLink : IDisposable
         {
             return;
         }
-        using var reader = new StreamReader(request.InputStream, Encoding.UTF8);
-        if (_server.Handle(reader.ReadToEnd()) is not { } answer)
+        if (_server.Handle(ReadBody(context)) is not { } answer)
         {
             response.StatusCode = 202;
             return;
@@ -128,6 +138,15 @@ internal sealed class LiveLink : IDisposable
         response.ContentType = "application/json; charset=utf-8";
         response.ContentLength64 = bytes.Length;
         response.OutputStream.Write(bytes);
+    }
+
+    // A client that promises a body and stops sending would hold the one thread that serves every call, so the
+    // connection is cut when the body is late. The cut makes the read fail and the request ends there.
+    string ReadBody(HttpListenerContext context)
+    {
+        using var cut = new Timer(_ => context.Response.Abort(), null, _bodyTimeout, Timeout.InfiniteTimeSpan);
+        using var reader = new StreamReader(context.Request.InputStream, Encoding.UTF8);
+        return reader.ReadToEnd();
     }
 
     // The status to refuse with, or 200 when the request may go on. A browser sets Origin on every cross-site request.

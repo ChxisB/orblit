@@ -96,6 +96,42 @@ public sealed class LiveLinkTests : IDisposable
     }
 
     [Fact]
+    public async Task A_call_that_names_another_host_is_not_answered_even_with_the_right_token()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, $"http://localhost:{_link.Port}/")
+        {
+            Content = new StringContent(Call("scene_outline"), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        request.Headers.Host = $"rebound.example:{_link.Port}";
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(0, _owner.Runs);
+    }
+
+    [Fact]
+    public async Task A_client_that_stops_sending_its_body_does_not_hold_the_link()
+    {
+        using var quick = new LiveLink(new McpServer(_catalogue, "1.7.test"), Token, TimeSpan.FromMilliseconds(300));
+        using var stalled = new System.Net.Sockets.TcpClient();
+        await stalled.ConnectAsync("localhost", quick.Port);
+        var head = $"POST / HTTP/1.1\r\nHost: localhost:{quick.Port}\r\nAuthorization: Bearer {Token}\r\nContent-Length: 100\r\n\r\n{{\"jsonrpc\"";
+        await stalled.GetStream().WriteAsync(Encoding.ASCII.GetBytes(head));
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"http://localhost:{quick.Port}/")
+        {
+            Content = new StringContent(Call("scene_outline"), Encoding.UTF8, "application/json"),
+        };
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", Token);
+        using var limit = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var response = await _client.SendAsync(request, limit.Token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
     public async Task A_get_is_refused()
     {
         var request = new HttpRequestMessage(HttpMethod.Get, $"http://localhost:{_link.Port}/");
