@@ -189,7 +189,15 @@ internal sealed class ClientConfig(string home, string settings, EditorLaunch la
         File.Move(temp, target, true);
     }
 
-    // A path with a space or a quote would split in a terminal, so it is wrapped.
-    static string Quoted(string text) =>
+    // A path with a space or a shell character would split or expand in a terminal, so it is wrapped. A POSIX shell
+    // reads single quotes as they are, and a Windows terminal reads double quotes.
+    static string Quoted(string text) => OperatingSystem.IsWindows() ? WindowsQuoted(text) : PosixQuoted(text);
+
+    internal static string PosixQuoted(string text) =>
+        text.Length > 0 && text.All(IsPlain) ? text : $"'{text.Replace("'", "'\\''")}'";
+
+    static bool IsPlain(char each) => char.IsAsciiLetterOrDigit(each) || "/._-:=+,@%".Contains(each);
+
+    internal static string WindowsQuoted(string text) =>
         text.Length > 0 && text.All(each => !char.IsWhiteSpace(each) && each != '"') ? text : $"\"{text.Replace("\"", "\\\"")}\"";
 }

@@ -5,6 +5,9 @@ namespace Orblit.Editor.App.Tests.Ai;
 
 public sealed class ClientConfigTests : IDisposable
 {
+    // The path quoted the way this system's terminal reads it.
+    static readonly string HeroQuest = OperatingSystem.IsWindows() ? "\"/games/Hero Quest\"" : "'/games/Hero Quest'";
+
     readonly string _root = Directory.CreateTempSubdirectory("client-config").FullName;
     readonly string _home;
     readonly string _settings;
@@ -160,7 +163,7 @@ public sealed class ClientConfigTests : IDisposable
         Assert.Null(_config.FileOf(Named("Codex")));
         Assert.Throws<InvalidOperationException>(() => _config.Connect(Named("Codex")));
         Assert.Equal(
-            "claude mcp add orblit -- /apps/orblit --mcp --attach --project \"/games/Hero Quest\"",
+            $"claude mcp add orblit -- /apps/orblit --mcp --attach --project {HeroQuest}",
             _config.PasteText(Named("Claude Code")));
         Assert.StartsWith("codex mcp add orblit -- ", _config.PasteText(Named("Codex")));
     }
@@ -168,7 +171,29 @@ public sealed class ClientConfigTests : IDisposable
     [Fact]
     public void The_plain_command_line_quotes_a_path_with_a_space_and_holds_no_token()
     {
-        Assert.Equal("/apps/orblit --mcp --attach --project \"/games/Hero Quest\"", _config.CommandLine());
+        Assert.Equal($"/apps/orblit --mcp --attach --project {HeroQuest}", _config.CommandLine());
+    }
+
+    [Theory]
+    [InlineData("/games/Hero", "/games/Hero")]
+    [InlineData("/games/Hero Quest", "'/games/Hero Quest'")]
+    [InlineData("/games/$HOME", "'/games/$HOME'")]
+    [InlineData("/games/`id`", "'/games/`id`'")]
+    [InlineData("/games/a;b", "'/games/a;b'")]
+    [InlineData("/games/it's", "'/games/it'\\''s'")]
+    [InlineData("", "''")]
+    public void A_posix_shell_gets_single_quotes_for_anything_that_is_not_plain(string text, string expected)
+    {
+        Assert.Equal(expected, ClientConfig.PosixQuoted(text));
+    }
+
+    [Theory]
+    [InlineData("C:\\games\\Hero", "C:\\games\\Hero")]
+    [InlineData("C:\\games\\Hero Quest", "\"C:\\games\\Hero Quest\"")]
+    [InlineData("a\"b", "\"a\\\"b\"")]
+    public void A_windows_terminal_gets_double_quotes_for_a_space_or_a_quote(string text, string expected)
+    {
+        Assert.Equal(expected, ClientConfig.WindowsQuoted(text));
     }
 
     [Fact]
