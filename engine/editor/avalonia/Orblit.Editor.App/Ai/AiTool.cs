@@ -1,0 +1,34 @@
+using System.Text.Json.Nodes;
+
+namespace Orblit.Editor.App.Ai;
+
+/// <summary>
+/// What a tool does to the project. A read changes nothing. An edit changes the open scene or a graph, so the
+/// catalogue makes it one undo step. A file tool writes the disk or swaps the open scene, so it has no undo and a
+/// batch will not run it.
+/// </summary>
+internal enum AiKind
+{
+    Read,
+    Edit,
+    File,
+}
+
+/// <summary>One thing an assistant can ask the editor to do. The schema is JSON Schema for its arguments.</summary>
+internal sealed record AiTool(string Name, string Description, JsonObject Schema, AiKind Kind, Func<ToolArgs, JsonNode> Run);
+
+/// <summary>What a tool answered. A failure holds an error code and a message in plain words.</summary>
+internal sealed record AiResult(bool IsError, JsonNode Content)
+{
+    public static AiResult Failed(string code, string message) =>
+        new(true, new JsonObject { ["error"] = code, ["message"] = message });
+}
+
+/// <summary>
+/// A call that cannot go ahead, with a code an assistant can act on: no_scene, not_found, bad_argument,
+/// unknown_tool, refused or io. The message says what to do next.
+/// </summary>
+internal sealed class AiToolException(string code, string message, Exception? inner = null) : Exception(message, inner)
+{
+    public string Code { get; } = code;
+}

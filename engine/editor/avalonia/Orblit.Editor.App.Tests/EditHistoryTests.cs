@@ -69,6 +69,22 @@ public sealed class EditHistoryTests
     }
 
     [Fact]
+    public void Cancel_takes_the_pending_edits_back_in_reverse_and_leaves_no_step()
+    {
+        Step("One", "a");
+        _history.Add(Logged("b"));
+        _history.Add(Logged("c"));
+
+        _history.Cancel();
+
+        Assert.Equal(["undo c", "forget c False", "undo b", "forget b False"], _log);
+        Assert.Single(_history.Steps);
+        Assert.Equal(1, _history.Done);
+        _history.Commit("Nothing");
+        Assert.Single(_history.Steps);
+    }
+
+    [Fact]
     public void GoTo_stays_inside_the_steps()
     {
         Step("One", "a");

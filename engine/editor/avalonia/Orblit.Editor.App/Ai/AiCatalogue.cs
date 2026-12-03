@@ -1,0 +1,135 @@
+using System.Text.Json.Nodes;
+
+namespace Orblit.Editor.App.Ai;
+
+/// <summary>
+/// Every tool an assistant can call, behind one entry point. The headless server, the live link and the chat all
+/// call it, so a tool behaves the same from each. It makes each edit one undo step and takes back a failed one.
+/// </summary>
+internal sealed class AiCatalogue
+{
+    readonly Dictionary<string, AiTool> _tools;
+    readonly EditHistory _history;
+
+    public AiCatalogue(IEditorScene scene, EditHistory history)
+    {
+        _history = history;
+        _tools = new SceneTools(scene).All().Append(BatchTool()).ToDictionary(tool => tool.Name);
+    }
+
+    public IReadOnlyCollection<AiTool> Tools => _tools.Values;
+
+    /// <summary>Runs one tool. A failure comes back as an error result and never as an exception.</summary>
+    public AiResult Call(string name, JsonObject args)
+    {
+        try
+        {
+            return new AiResult(false, Run(Find(name), new ToolArgs(args)));
+        }
+        catch (AiToolException e)
+        {
+            return AiResult.Failed(e.Code, e.Message);
+        }
+    }
+
+    AiTool Find(string name) => _tools.TryGetValue(name, out var tool)
+        ? tool
+        : throw new AiToolException("unknown_tool", $"There is no tool named {name}. The tool list has the names.");
+
+    JsonNode Run(AiTool tool, ToolArgs args)
+    {
+        if (tool.Kind != AiKind.Edit)
+        {
+            return Invoke(tool, args);
+        }
+        try
+        {
+            var result = Invoke(tool, args);
+            _history.Commit($"AI: {tool.Name}");
+            return result;
+        }
+        catch
+        {
+            _history.Cancel();
+            throw;
+        }
+    }
+
+    // The scene and the engine report a refused edit as an exception. Each kind gets a code an assistant can act on.
+    static JsonNode Invoke(AiTool tool, ToolArgs args)
+    {
+        try
+        {
+            return tool.Run(args);
+        }
+        catch (ArgumentException e)
+        {
+            throw new AiToolException("bad_argument", Plain(e), e);
+        }
+        catch (InvalidOperationException e)
+        {
+            throw new AiToolException("refused", e.Message, e);
+        }
+        catch (IOException e)
+        {
+            throw new AiToolException("io", e.Message, e);
+        }
+    }
+
+    static string Plain(ArgumentException e) =>
+        e.ParamName is { } name ? e.Message.Replace($" (Parameter '{name}')", "") : e.Message;
+
+    AiTool BatchTool() => new(
+        "batch",
+        "Runs calls in order as one undo step. If one fails, every call before it is taken back. Scene file tools and nested batches are refused.",
+        AiSchema.Of(new AiArg("calls", "array", "The calls to run, each with a tool name and its args.")
+        {
+            Items = new JsonObject
+            {
+                ["type"] = "object",
+                ["properties"] = new JsonObject
+                {
+                    ["tool"] = new JsonObject { ["type"] = "string", ["description"] = "The tool's name." },
+                    ["args"] = new JsonObject { ["type"] = "object", ["description"] = "The tool's arguments." },
+                },
+                ["required"] = new JsonArray("tool"),
+            },
+        }),
+        AiKind.Edit,
+        RunBatch);
+
+    JsonNode RunBatch(ToolArgs args)
+    {
+        var results = new JsonArray();
+        var calls = args.Array("calls");
+        for (var at = 0; at < calls.Count; at++)
+        {
+            var call = calls[at] as JsonObject
+                ?? throw new AiToolException("bad_argument", $"Call {at + 1} must be an object with a tool and args.");
+            var name = new ToolArgs(call).Text("tool");
+            try
+            {
+                var inner = call["args"] switch
+                {
+                    null => new JsonObject(),
+                    JsonObject given => given,
+                    _ => throw new AiToolException("bad_argument", "The args of a call must be an object."),
+                };
+                results.Add(new JsonObject { ["tool"] = name, ["result"] = Invoke(InBatch(name), new ToolArgs(inner)) });
+            }
+            catch (AiToolException e)
+            {
+                throw new AiToolException(e.Code, $"Call {at + 1} ({name}) failed and the batch was taken back. {e.Message}", e);
+            }
+        }
+        return new JsonObject { ["results"] = results };
+    }
+
+    AiTool InBatch(string name)
+    {
+        var tool = Find(name);
+        return tool.Kind == AiKind.File || tool.Name == "batch"
+            ? throw new AiToolException("refused", $"{name} cannot run inside a batch, because it cannot be taken back.")
+            : tool;
+    }
+}
