@@ -1,4 +1,5 @@
 using System.Text.Json.Nodes;
+using Orblit.Editor.App.Ai.Chat;
 using Orblit.Editor.App.Shell;
 
 namespace Orblit.Editor.App.Ai;
@@ -7,7 +8,7 @@ namespace Orblit.Editor.App.Ai;
 /// Every tool an assistant can call, behind one entry point. The headless server, the live link and the chat all
 /// call it, so a tool behaves the same from each. It makes each edit one undo step and takes back a failed one.
 /// </summary>
-internal sealed class AiCatalogue : IDisposable
+internal sealed class AiCatalogue : IChatTools, IDisposable
 {
     // A first draw starts an engine and loads the project, which takes a few seconds on a slow disk.
     static readonly TimeSpan RenderLimit = TimeSpan.FromSeconds(30);
@@ -26,7 +27,7 @@ internal sealed class AiCatalogue : IDisposable
     /// </param>
     /// <param name="openGraph">
     /// Opens a graph script for a host that keeps its own copy open, so a tool and a person edit the same one. The
-    /// host owns the file, and the catalogue never drops it. A host with none leaves it out.
+    /// host owns the file, and the catalog never drops it. A host with none leaves it out.
     /// </param>
     public AiCatalogue(IEditorScene scene, EditHistory history, Func<AiTool, Func<AiResult>, AiResult>? onOwner = null, Func<string, IGraphFile>? openGraph = null)
     {

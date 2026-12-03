@@ -10,6 +10,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Orblit.Editor.App.Ai;
+using Orblit.Editor.App.Ai.Chat;
 using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Shell;
@@ -34,17 +35,18 @@ internal interface IAssistantLink
     void TurnOff();
 }
 
-/// <summary>The link, the person's saved choices and keys, the project's choice of service and the client files, handed over once the editor has them.</summary>
-internal sealed record AssistantParts(IAssistantLink Link, AiSettings Settings, AiChoice Choice, ClientConfig Clients);
+/// <summary>The link, the person's saved choices and keys, the project's choice of service, the client files and the chat, handed over once the editor has them.</summary>
+internal sealed record AssistantParts(IAssistantLink Link, AiSettings Settings, AiChoice Choice, ClientConfig Clients, ChatSession Chat);
 
 /// <summary>
-/// The AI link as a small icon in the status bar. A dot on the icon shows the state. The icon opens one popover with
-/// the switch, the buttons that connect an assistant program, and the last calls it made. A second click, Escape and
-/// a click outside close it. The popover is over the editor, so it takes no room from any panel.
+/// The AI as a small icon in the status bar. A dot on the icon shows the link state, and turns to the warning tone
+/// while the chat waits for a yes. The icon opens one popover with two pages. Chat talks to the model the project
+/// chose. Connect holds the switch, the buttons that connect an assistant program, and the last calls it made. A
+/// second click, Escape and a click outside close it. The popover is over the editor, so it takes no room from any panel.
 /// </summary>
 internal sealed class AiView
 {
-    const double CardWidth = 340;
+    const double CardWidth = 380;
     const double DotSize = 7;
     const int ShownCalls = 8;
 
@@ -74,9 +76,13 @@ internal sealed class AiView
     readonly TextBlock _fault = Parts.FaultLine();
     readonly StackPanel _clients = new() { Spacing = Gaps.Tight };
     readonly StackPanel _calls = new() { Spacing = Gaps.Joined };
+    readonly Segments _tabs = new("Chat", "Connect");
+    readonly Border _chatPage = new() { Child = Parts.Hint("The AI chat is not available in this window.") };
+    readonly StackPanel _connectPage = new() { Spacing = Gaps.Group, IsVisible = false };
     readonly Border _card;
     readonly Popup _popup;
     AssistantParts? _parts;
+    ChatView? _chat;
 
     /// <summary>The button is the status bar's AI icon. The copy action puts a text on the clipboard and names it.</summary>
     public AiView(Button button, TimeProvider time, Action<string, string> copy)
@@ -86,6 +92,7 @@ internal sealed class AiView
         button.Content = null;
         AutomationProperties.SetName(_switch, "AI link");
         _switch.Click += (_, _) => SetOn(_switch.IsChecked == true);
+        _tabs.Changed += ShowPage;
         _card = BuildCard();
         _popup = new Popup
         {
@@ -99,7 +106,8 @@ internal sealed class AiView
         };
         // A popup with no parent never opens and takes no theme, so it sits in the icon's own grid.
         button.Content = new Grid { Children = { icon, _dot, _popup } };
-        _popup.Opened += (_, _) => _card.Focus(); // the card is in the popup's own tree only once it is open
+        // The popup's tree takes focus only after it is laid out, which is the turn after Opened.
+        _popup.Opened += (_, _) => Dispatcher.UIThread.Post(Focus, DispatcherPriority.Input);
         // A click on a button in the card bubbles to the popup's parent, so only the icon's own click toggles.
         button.Click += (_, e) =>
         {
@@ -116,6 +124,14 @@ internal sealed class AiView
     internal Border Card => _card;
 
     internal ToggleSwitch Switch => _switch;
+
+    internal Segments Tabs => _tabs;
+
+    internal Control ChatPage => _chatPage;
+
+    internal Control ConnectPage => _connectPage;
+
+    internal ChatView? Chat => _chat;
 
     internal string StateLine => _state.Text ?? "";
 
@@ -139,6 +155,9 @@ internal sealed class AiView
     internal void Attach(AssistantParts parts)
     {
         _parts = parts;
+        _chat = new ChatView(parts.Chat, () => parts.Choice.Provider().Name);
+        _chat.AskingChanged += Refresh;
+        _chatPage.Child = _chat.Root;
         parts.Link.Log.Added += () => Dispatcher.UIThread.Post(Touched);
         if (parts.Settings.LinkOn())
         {
@@ -153,7 +172,7 @@ internal sealed class AiView
     internal void Refresh()
     {
         var state = LinkState();
-        _dot.Background = s_dots[(int)state];
+        _dot.Background = _chat is { Asking: true } ? EditorBrushes.Warn : s_dots[(int)state];
         _state.Text = _parts is null ? "The AI link is not available in this window." : StateText(state);
         _switch.IsEnabled = _parts is not null;
         _switch.IsChecked = state != AiLinkState.Off;
@@ -188,7 +207,27 @@ internal sealed class AiView
 
         Refresh();
         RebuildClients();
+        _chat?.Refresh();
         _popup.IsOpen = true;
+    }
+
+    // The popover opens on the chat, with the cursor in the box that takes the next message.
+    void Focus()
+    {
+        if (_tabs.SelectedIndex == 0 && _chat is not null)
+        {
+            _chat.Focus();
+            return;
+        }
+
+        _card.Focus();
+    }
+
+    void ShowPage()
+    {
+        _chatPage.IsVisible = _tabs.SelectedIndex == 0;
+        _connectPage.IsVisible = !_chatPage.IsVisible;
+        Focus();
     }
 
     void OnKey(object? sender, KeyEventArgs e)
@@ -247,19 +286,16 @@ internal sealed class AiView
             BorderBrush = EditorBrushes.LineStrong,
             BorderThickness = new Thickness(1),
             Focusable = true,
-            Child = new StackPanel
-            {
-                Spacing = Gaps.Group,
-                Children =
-                {
-                    new DockPanel { Children = { _switch, title } },
-                    _fault,
-                    Parts.Labeled("Connect an assistant", _clients),
-                    Parts.Labeled("Recent calls", _calls),
-                    Parts.Hint("Only programs on this computer can call. The log keeps tool names and nothing you typed."),
-                },
-            },
+            Child = new StackPanel { Spacing = Gaps.Group, Children = { _tabs, _chatPage, _connectPage } },
         };
+        _connectPage.Children.AddRange(
+        [
+            new DockPanel { Children = { _switch, title } },
+            _fault,
+            Parts.Labeled("Connect an assistant", _clients),
+            Parts.Labeled("Recent calls", _calls),
+            Parts.Hint("Only programs on this computer can call. The log keeps tool names and nothing you typed."),
+        ]);
         card.KeyDown += OnKey;
         return card;
     }

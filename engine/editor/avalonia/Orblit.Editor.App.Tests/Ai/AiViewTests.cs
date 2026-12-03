@@ -7,8 +7,11 @@ using Avalonia.Layout;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Orblit.Editor.App.Ai;
+using Orblit.Editor.App.Ai.Chat;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
+using Orblit.Editor.App.Theme;
+using static Orblit.Editor.App.Tests.Ai.Turns;
 
 namespace Orblit.Editor.App.Tests.Ai;
 
@@ -19,6 +22,7 @@ public sealed class AiViewTests : IDisposable
     readonly FakeAssistantLink _link;
     readonly EditorSettings _store;
     readonly ClientConfig _clients;
+    readonly ChatSession _chat = new(() => new FakeProvider("Claude", () => new ChatTurn("Hello", [])), () => new FakeTools());
     readonly List<(string Text, string What)> _copied = [];
 
     public AiViewTests()
@@ -30,7 +34,7 @@ public sealed class AiViewTests : IDisposable
 
     public void Dispose() => Directory.Delete(_folder, true);
 
-    AiView Open(bool attach = true, bool remembered = false)
+    AiView Open(bool attach = true, bool remembered = false, ChatSession? chat = null)
     {
         var button = Parts.IconButton("Sparkle", "AI link", 13);
         var view = new AiView(button, _time, (text, what) => _copied.Add((text, what)));
@@ -42,7 +46,7 @@ public sealed class AiViewTests : IDisposable
 
         if (attach)
         {
-            view.Attach(new AssistantParts(_link, new AiSettings(_store), new AiChoice("/no/project"), _clients));
+            view.Attach(new AssistantParts(_link, new AiSettings(_store), new AiChoice("/no/project"), _clients, chat ?? _chat));
         }
 
         return view;
@@ -384,6 +388,71 @@ public sealed class AiViewTests : IDisposable
 
             Assert.Equal(("claude mcp add orblit -- /apps/orblit --mcp --attach --project /games/Hero", "the command for Claude Code"), _copied[0]);
             Assert.Equal(("/apps/orblit --mcp --attach --project /games/Hero", "the command"), _copied[1]);
+        });
+    }
+
+    [Fact]
+    public void The_popover_opens_on_the_chat_and_Connect_shows_the_link()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+
+            Click((Button)view.Popup.PlacementTarget!);
+
+            Assert.Equal(0, view.Tabs.SelectedIndex);
+            Assert.True(view.ChatPage.IsVisible);
+            Assert.False(view.ConnectPage.IsVisible);
+            view.Tabs.SelectedIndex = 1;
+            Assert.False(view.ChatPage.IsVisible);
+            Assert.True(view.ConnectPage.IsVisible);
+            view.Tabs.SelectedIndex = 0;
+            Assert.True(view.ChatPage.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void Before_the_chat_is_attached_the_chat_page_says_it_is_not_available()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open(attach: false);
+
+            Assert.Null(view.Chat);
+            Assert.True(view.ChatPage.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void The_cursor_goes_to_the_chat_box_when_the_popover_opens()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+
+            Click((Button)view.Popup.PlacementTarget!);
+            Dispatcher.UIThread.RunJobs();
+
+            Assert.True(view.Chat!.Input.IsFocused);
+        });
+    }
+
+    [Fact]
+    public void The_dot_warns_while_the_chat_waits_for_a_yes_even_when_the_popover_is_shut()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open(chat: new ChatSession(() => new FakeProvider("Claude", Calls(("script_write", Args("path", "Player.cs")))), () => new FakeTools()));
+            var quiet = view.Dot;
+            view.Chat!.Input.Text = "write it";
+
+            view.Chat.Input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
+
+            Assert.False(view.Popup.IsOpen);
+            Assert.True(view.Chat.Asking);
+            Assert.Equal(EditorBrushes.Warn, view.Dot);
+            Click(view.Chat.Decline);
+            Assert.Equal(quiet, view.Dot);
         });
     }
 }

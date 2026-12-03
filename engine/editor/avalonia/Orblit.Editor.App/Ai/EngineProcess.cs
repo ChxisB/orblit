@@ -17,6 +17,7 @@ internal sealed class EngineProcess : IEngineRunner
         {
             RedirectStandardOutput = true,
             RedirectStandardError = true,
+            RedirectStandardInput = true, // an engine that read the inherited stdin would take the assistant's requests in --mcp mode
         };
         foreach (var argument in arguments)
         {
@@ -45,6 +46,7 @@ internal sealed class EngineProcess : IEngineRunner
         process.OutputDataReceived += Keep;
         process.ErrorDataReceived += Keep;
         process.Start();
+        process.StandardInput.Close();
         process.BeginOutputReadLine();
         process.BeginErrorReadLine();
         var finished = process.WaitForExit(limit);

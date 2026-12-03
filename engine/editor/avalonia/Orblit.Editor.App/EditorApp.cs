@@ -5,6 +5,7 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Rendering.Composition;
 using Orblit.Editor.App.Ai;
+using Orblit.Editor.App.Ai.Chat;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -17,8 +18,13 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, EditorEngine>? loaded = null, ProjectList? projects = null, EditorSettings? settings = null) : Application
 {
+    // A model may think for minutes over a long scene. A request that outlasts this is shown as a fault in the chat.
+    static readonly TimeSpan ChatTimeout = TimeSpan.FromMinutes(5);
+
     EditorEngine? _engine;
     AiSession? _ai;
+    HttpClient? _http;
+    Lazy<AiCatalogue>? _chatTools;
 
     // macOS titles the app menu with Name, and says Avalonia Application when there is none.
     public override void Initialize()
@@ -84,6 +90,12 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         {
             // The link calls into the engine, so it closes first.
             _ai?.Dispose();
+            if (_chatTools is { IsValueCreated: true })
+            {
+                _chatTools.Value.Dispose();
+            }
+
+            _http?.Dispose();
             if (_engine is null)
             {
                 desktop.Shutdown();
@@ -138,7 +150,13 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         }
 
         _ai = new AiSession(window.AssistantTools, LinkRecord.PathFor(ProjectList.DataFolder(), chosen.Project), BottomBar.Version, TimeProvider.System);
-        window.AttachAssistant(new AssistantParts(_ai, new AiSettings(store), new AiChoice(chosen.Project), ClientConfig.ForUser(chosen.Project)));
+        var keys = new AiSettings(store);
+        var choice = new AiChoice(chosen.Project);
+        // The chat has its own tools, so it works whether or not the link is on. They are made when the first message needs them.
+        var http = _http = new HttpClient { Timeout = ChatTimeout };
+        var tools = _chatTools = new Lazy<AiCatalogue>(window.AssistantTools);
+        var chat = new ChatSession(() => ChatProviders.For(keys, choice, http), () => tools.Value);
+        window.AttachAssistant(new AssistantParts(_ai, keys, choice, ClientConfig.ForUser(chosen.Project), chat));
     }
 
     void StartEngine(EditorWindow window, EditorOptions chosen)

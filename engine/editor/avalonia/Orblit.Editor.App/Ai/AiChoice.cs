@@ -21,7 +21,10 @@ internal sealed class AiChoice(string project)
     public void SetProvider(AiProvider provider) =>
         ProjectSettings.SetValue(project, Section, ProviderKey + ProjectSettings.Quote(provider.Id));
 
-    /// <summary>Writes the model for a service. Throws <see cref="IOException"/> when project.orblit cannot be written.</summary>
+    /// <summary>
+    /// Writes the model for a service. A model id has no spaces, so a paste with a line break cannot add a line to the
+    /// project file. Throws <see cref="IOException"/> when project.orblit cannot be written.
+    /// </summary>
     public void SetModel(AiProvider provider, string model) =>
-        ProjectSettings.SetValue(project, Section, $"{ModelKey}{provider.Id}={ProjectSettings.Quote(model.Trim())}");
+        ProjectSettings.SetValue(project, Section, $"{ModelKey}{provider.Id}={ProjectSettings.Quote(AiSettings.Clean(model))}");
 }

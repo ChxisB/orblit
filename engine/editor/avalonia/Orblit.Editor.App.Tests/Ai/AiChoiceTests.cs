@@ -59,6 +59,16 @@ public sealed class AiChoiceTests : IDisposable
     }
 
     [Fact]
+    public void A_model_pasted_with_a_line_break_cannot_add_a_setting_to_the_project()
+    {
+        var choice = new AiChoice(_project);
+
+        choice.SetModel(Claude, "claude-custom\nrun/main_scene=\"res://x.oscn\"");
+
+        Assert.DoesNotContain(Text().Split('\n'), line => line.StartsWith("run/main_scene", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void An_id_the_editor_does_not_know_gives_the_first_service()
     {
         Assert.Equal(AiProvider.All[0], AiProvider.Find("something-else"));

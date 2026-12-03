@@ -32,11 +32,13 @@ internal static class AiSchema
             }
             properties[arg.Name] = property;
         }
-        return new JsonObject
+        var schema = new JsonObject { ["type"] = "object", ["properties"] = properties };
+        // A schema with no required arguments leaves the list out, because some services refuse an empty one.
+        if (args.Any(arg => !arg.Optional))
         {
-            ["type"] = "object",
-            ["properties"] = properties,
-            ["required"] = new JsonArray([.. args.Where(arg => !arg.Optional).Select(arg => (JsonNode)arg.Name)]),
-        };
+            schema["required"] = new JsonArray([.. args.Where(arg => !arg.Optional).Select(arg => (JsonNode)arg.Name)]);
+        }
+
+        return schema;
     }
 }

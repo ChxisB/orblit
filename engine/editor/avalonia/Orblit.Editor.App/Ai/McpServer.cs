@@ -1,24 +1,20 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.Json.Serialization;
 
 namespace Orblit.Editor.App.Ai;
 
 /// <summary>
-/// Serves the catalogue as Model Context Protocol tools over lines of JSON-RPC, one message to a line. It is
+/// Serves the catalog as Model Context Protocol tools over lines of JSON-RPC, one message to a line. It is
 /// written by hand with System.Text.Json, because the four calls a client needs are smaller than a package.
 /// It never writes anything but protocol lines to the writer.
 /// </summary>
-internal sealed class McpServer(AiCatalogue catalogue, string version)
+internal sealed class McpServer(AiCatalogue catalog, string version)
 {
     const int ParseError = -32700;
     const int InvalidRequest = -32600;
     const int NoMethod = -32601;
     const int BadParameters = -32602;
     const int InternalError = -32603;
-
-    // A property can hold NaN or Infinity, which plain JSON cannot write. They go out as the words NaN and Infinity.
-    static readonly JsonSerializerOptions s_wire = new() { NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals };
 
     // Newest first. A client that asks for one the server does not know gets the newest.
     static readonly string[] s_versions = ["2025-06-18", "2025-03-26", "2024-11-05"];
@@ -92,7 +88,7 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
 
     JsonNode List() => new JsonObject
     {
-        ["tools"] = new JsonArray([.. catalogue.Tools.Select(tool => (JsonNode)new JsonObject
+        ["tools"] = new JsonArray([.. catalog.Tools.Select(tool => (JsonNode)new JsonObject
         {
             ["name"] = tool.Name,
             ["description"] = tool.Description,
@@ -112,7 +108,7 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
             JsonObject arguments => arguments,
             _ => throw new McpError(BadParameters, "The arguments of a call must be an object."),
         };
-        var result = catalogue.Call(name, args);
+        var result = catalog.Call(name, args);
         return new JsonObject { ["content"] = ContentOf(result), ["isError"] = result.IsError };
     }
 
@@ -122,11 +118,8 @@ internal sealed class McpServer(AiCatalogue catalogue, string version)
     /// </summary>
     internal static JsonArray ContentOf(AiResult result)
     {
-        var picture = (result.Content as JsonObject)?["image"] as JsonObject;
-        var text = picture is null
-            ? result.Content
-            : new JsonObject([.. ((JsonObject)result.Content).Where(property => property.Key != "image").Select(property => KeyValuePair.Create(property.Key, property.Value?.DeepClone()))]);
-        var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text.ToJsonString(s_wire) });
+        var (text, picture) = result.Parts();
+        var content = new JsonArray(new JsonObject { ["type"] = "text", ["text"] = text });
         if (picture is not null)
         {
             content.Add(new JsonObject { ["type"] = "image", ["data"] = picture["data"]?.DeepClone(), ["mimeType"] = picture["mime_type"]?.DeepClone() });
