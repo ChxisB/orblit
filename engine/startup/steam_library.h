@@ -25,7 +25,6 @@ public:
 	// Loads the first library found next to the running executable. False when there is none.
 	bool open();
 	void close();
-	[[nodiscard]] bool is_open() const { return handle != nullptr; }
 
 	[[nodiscard]] void *find(const char *p_name) const override;
 };

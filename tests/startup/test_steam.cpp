@@ -159,6 +159,7 @@ TEST_CASE("[Steam] A library with no init cannot start") {
 	source.add("SteamAPI_Shutdown");
 	CHECK_FALSE(SteamCalls::resolve(source).can_init());
 	CHECK_FALSE(SteamCalls::resolve(FakeSource()).can_init());
+	CHECK_FALSE(SteamCalls().init());
 }
 
 TEST_CASE("[Steam] A group missing one call is left empty") {
