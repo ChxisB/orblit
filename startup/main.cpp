@@ -44,6 +44,7 @@
 #include "startup/main_timer_sync.h"
 #include "startup/performance.h"
 #include "startup/splash.gen.h"
+#include "startup/steam.h"
 #include "systems/audio/audio_driver_dummy.h"
 #include "systems/audio/audio_system.h"
 #include "systems/camera/camera_system.h"
@@ -111,10 +112,6 @@
 
 #endif // TOOLS_ENABLED
 
-#if defined(STEAMAPI_ENABLED)
-#include "startup/steam_tracker.h"
-#endif
-
 #include "modules/modules_enabled.gen.h" // For mono.
 
 #if defined(MODULE_CSHARP_ENABLED) && defined(TOOLS_ENABLED)
@@ -132,15 +129,12 @@ static Input *input = nullptr;
 static InputMap *input_map = nullptr;
 static TranslationSystem *translation_system = nullptr;
 static Performance *performance = nullptr;
+static Steam *steam = nullptr;
 static PackedData *packed_data = nullptr;
 #ifdef MINIZIP_ENABLED
 static ZipArchive *zip_packed_data = nullptr;
 #endif
 static MessageQueue *message_queue = nullptr;
-
-#if defined(STEAMAPI_ENABLED)
-static SteamTracker *steam_tracker = nullptr;
-#endif
 
 // Initialized in setup2()
 static AudioSystem *audio_system = nullptr;
@@ -972,6 +966,10 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool in_second_p
 	performance = heap_new(Performance);
 	ORBLIT_REGISTER_CLASS(Performance);
 	engine->add_singleton(Engine::Singleton("Performance", performance));
+
+	steam = heap_new(Steam);
+	ORBLIT_REGISTER_CLASS(Steam);
+	engine->add_singleton(Engine::Singleton("Steam", steam));
 
 	// Only flush stdout in debug builds by default, as spamming `print()` will
 	// decrease performance if this is enabled.
@@ -2872,7 +2870,8 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool in_second_p
 
 #if defined(STEAMAPI_ENABLED)
 	if (editor || project_manager) {
-		steam_tracker = heap_new(SteamTracker);
+		// The editor tells Steam it is running, so Steam counts the time spent in it and in the projects it opens.
+		steam->initialize();
 	}
 #endif
 
@@ -2909,6 +2908,8 @@ error:
 
 	EngineDebugger::deinitialize();
 
+	heap_delete(steam);
+	steam = nullptr;
 	heap_delete(performance);
 	performance = nullptr;
 	heap_delete(input_map);
@@ -2935,11 +2936,6 @@ error:
 	message_queue = nullptr;
 
 	OS::get_singleton()->benchmark_end_measure("Startup", "Main::Setup");
-
-#if defined(STEAMAPI_ENABLED)
-	heap_delete(steam_tracker);
-	steam_tracker = nullptr;
-#endif
 
 	OS::get_singleton()->finalize_core();
 	locale = String();
@@ -5190,6 +5186,8 @@ void Main::cleanup(bool in_force) {
 
 	heap_delete(packed_data);
 	packed_data = nullptr;
+	heap_delete(steam);
+	steam = nullptr;
 	heap_delete(performance);
 	performance = nullptr;
 	heap_delete(input_map);
@@ -5218,11 +5216,6 @@ void Main::cleanup(bool in_force) {
 	message_queue->flush();
 	heap_delete(message_queue);
 	message_queue = nullptr;
-
-#if defined(STEAMAPI_ENABLED)
-	heap_delete(steam_tracker);
-	steam_tracker = nullptr;
-#endif
 
 	unregister_core_driver_types();
 	unregister_core_extensions();
