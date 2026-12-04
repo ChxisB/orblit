@@ -58,6 +58,7 @@
 #include "scene/stage/missing_node.h"
 #include "scene/stage/multiplayer_api.h"
 #include "scene/stage/resource_preloader.h"
+#include "scene/stage/scene_transition.h"
 #include "scene/stage/shader_globals_override.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/status_indicator.h"
@@ -435,6 +436,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(HTTPRequest);
 	ORBLIT_REGISTER_CLASS(Timer);
 	ORBLIT_REGISTER_CLASS(CanvasLayer);
+	ORBLIT_REGISTER_CLASS(SceneTransition);
 	ORBLIT_REGISTER_CLASS(ResourcePreloader);
 	ORBLIT_REGISTER_CLASS(Window);
 
