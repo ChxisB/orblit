@@ -108,7 +108,7 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         WireSearch();
         WireButtons(startNew, startOpen);
         Load();
-        ShowPage(_projects.Count == 0 ? LauncherPage.Start : LauncherPage.Projects);
+        ShowPage(_projects.Count == 0 && !_fault.IsVisible ? LauncherPage.Start : LauncherPage.Projects);
     }
 
     /// <summary>Raised with a project's folder when it opens. The folder holds a project.orblit.</summary>
@@ -175,6 +175,7 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
     /// </summary>
     public void Open(string folder)
     {
+        _fault.IsVisible = false;
         var settings = Path.Combine(folder, ProjectEntry.SettingsFile);
         if (!File.Exists(settings))
         {
@@ -349,6 +350,7 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
     // shortcut: a listed folder with no project.orblit is hidden and stays in the file. Show it as a missing card with Remove from this list if a hidden line gets in the way.
     void Load()
     {
+        _fault.IsVisible = false;
         try
         {
             _projects = [.. _list.Folders().Where(folder => File.Exists(Path.Combine(folder, ProjectEntry.SettingsFile))).Select(ProjectEntry.Read)];
@@ -361,10 +363,12 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         ShowCards();
     }
 
+    // The line sits on the Projects page, so a fault raised from Start moves there to be seen.
     void ShowFault(string message)
     {
         _fault.Text = message;
         _fault.IsVisible = true;
+        ShowPage(LauncherPage.Projects);
     }
 
     // The whole page scrolls, as the design flows it: the heading, the toolbar, the latest project and the rest.
@@ -583,8 +587,8 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         Child = new TextBlock { Text = kind, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = EditorBrushes.TextSoft },
     };
 
-    // A project's place in the whole list keeps its picture the same under any search or sort.
-    int Tone(ProjectEntry project) => _projects.IndexOf(project);
+    // The folder picks the picture, so a project keeps its look under any search, sort or removal of another.
+    static int Tone(ProjectEntry project) => project.Folder.Aggregate(0, (hash, letter) => unchecked(hash * 31 + letter)) & int.MaxValue;
 
     // A focused card takes the keys its menu shows, so each key works where it is written.
     static void RunKey(ContextMenu menu, KeyEventArgs e)

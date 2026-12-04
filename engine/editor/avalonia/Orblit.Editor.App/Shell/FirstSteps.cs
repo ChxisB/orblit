@@ -63,7 +63,14 @@ internal sealed class FirstSteps : Border
     {
         _hidden = true;
         IsVisible = false;
-        _settings.HideFirstSteps();
+        try
+        {
+            _settings.HideFirstSteps();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            // The card stays hidden for this session and shows again next time, which costs nothing.
+        }
     }
 
     static StackPanel Step(int number, string words)

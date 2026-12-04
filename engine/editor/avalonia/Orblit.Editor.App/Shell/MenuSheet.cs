@@ -96,6 +96,8 @@ internal sealed class MenuSheet : Border
         _search.Text = "";
         Light(menus.FirstOrDefault(item => item.Header == menu) ?? menus.FirstOrDefault());
         IsVisible = true;
+        // A sheet shown for the first time has no template until a layout pass, and a control outside the tree takes no focus.
+        UpdateLayout();
         _search.Focus();
     }
 
@@ -309,13 +311,13 @@ internal sealed class MenuSheet : Border
     }
 
     // The box keeps the caret on the arrows, so the sheet takes its keys on the way down.
-    // shortcut: Enter runs the first match and the arrows do not walk the list. Add a lit row when keyboard-only use asks for it.
+    // shortcut: Enter runs the first enabled match and the arrows do not walk the list. Add a lit row when keyboard-only use asks for it.
     void OnKey(object? sender, KeyEventArgs e)
     {
         switch (e.Key)
         {
-            case Key.Enter when _shown.Count > 0 && (_search.Text ?? "").Trim() != "":
-                Pick(_shown[0]);
+            case Key.Enter when (_search.Text ?? "").Trim() != "" && _shown.Find(item => item.IsEnabled) is { } first:
+                Pick(first);
                 break;
             case Key.Escape when _inside is not null && (_search.Text ?? "") == "":
                 _inside = null;
