@@ -6,11 +6,11 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class HeaderTests
 {
-    static string[] SubBarModes(EditorWindow window) =>
-        [.. window.Bar.SubBar.GetVisualDescendants().OfType<WorkspaceTab>().Where(tab => tab.IsEffectivelyVisible).Select(tab => tab.Label)];
+    static string[] ModePillModes(EditorWindow window) =>
+        [.. window.Bar.ModePill.GetVisualDescendants().OfType<WorkspaceTab>().Where(tab => tab.IsEffectivelyVisible).Select(tab => tab.Label)];
 
     static string[] Words(EditorWindow window) =>
-        [.. window.Bar.SubBar.GetVisualDescendants().OfType<WorkspaceTab>().Where(tab => tab.IsEffectivelyVisible).Select(tab => string.Join("", Texts(tab)))];
+        [.. window.Bar.ModePill.GetVisualDescendants().OfType<WorkspaceTab>().Where(tab => tab.IsEffectivelyVisible).Select(tab => string.Join("", Texts(tab)))];
 
     static string[] Lit(EditorWindow window) => [.. window.Bar.Tabs.Where(tab => tab.IsChecked == true).Select(tab => tab.Label)];
 
@@ -31,23 +31,23 @@ public sealed class HeaderTests
     }
 
     [Fact]
-    public void Under_World_the_sub_bar_offers_2D_and_3D_and_under_Logic_Visual_and_Code()
+    public void Under_World_the_mode_pill_offers_2D_and_3D_and_under_Logic_Visual_and_Code()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            Assert.Equal(["2D", "3D"], SubBarModes(window));
+            Assert.Equal(["2D", "3D"], ModePillModes(window));
             Assert.Equal(["2D", "3D"], Words(window));
 
             Click(window.Bar.Groups[1]);
 
-            Assert.Equal(["Graph", "Script"], SubBarModes(window));
+            Assert.Equal(["Graph", "Script"], ModePillModes(window));
             Assert.Equal(["Visual", "Code"], Words(window));
         });
     }
 
     [Fact]
-    public void Game_has_no_modes_so_the_sub_bar_folds_away()
+    public void Game_has_no_modes_so_the_mode_pill_folds_away()
     {
         UiThread.Run(() =>
         {
@@ -55,9 +55,30 @@ public sealed class HeaderTests
 
             Click(window.Bar.Groups[2]);
 
-            Assert.False(window.Bar.SubBar.IsVisible);
-            Assert.Empty(SubBarModes(window));
+            Assert.False(window.Bar.ModePill.IsVisible);
+            Assert.Empty(ModePillModes(window));
             Assert.Equal(["Game"], LitGroups(window));
+        });
+    }
+
+    [Fact]
+    public void The_mode_pill_sits_on_the_header_row_and_the_group_does_not_move_when_it_changes()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            var group = BoxOf(window.Bar.Switcher, window);
+            var pill = BoxOf(window.Bar.ModePill, window);
+
+            Assert.Equal(group.Right + 8, pill.X);
+            Assert.True(pill.Y >= 0 && pill.Bottom <= TitleBar.BarHeight);
+
+            foreach (var place in window.Bar.Groups)
+            {
+                Click(place);
+                window.UpdateLayout();
+                Assert.Equal(group, BoxOf(window.Bar.Switcher, window));
+            }
         });
     }
 

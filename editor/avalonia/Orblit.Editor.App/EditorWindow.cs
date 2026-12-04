@@ -1704,9 +1704,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
     Grid Layout()
     {
-        Grid.SetRow(_titleBar.SubBar, 1);
-        Grid.SetRow(_docks, 2);
-        Grid.SetRow(_bottomBar, 3);
-        return new Grid { RowDefinitions = new RowDefinitions($"{TitleBar.BarHeight},Auto,*,{BottomBar.FooterHeight}"), Children = { _titleBar, _titleBar.SubBar, _docks, _bottomBar } };
+        Grid.SetRow(_docks, 1);
+        Grid.SetRow(_bottomBar, 2);
+        return new Grid { RowDefinitions = new RowDefinitions($"{TitleBar.BarHeight},*,{BottomBar.FooterHeight}"), Children = { _titleBar, _docks, _bottomBar } };
     }
 }
