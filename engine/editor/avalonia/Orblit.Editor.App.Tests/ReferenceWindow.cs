@@ -21,9 +21,9 @@ internal static class ReferenceWindow
 
     public static EditorWindow OpenAtReferenceSize() => OpenAtReferenceSize(new FakeScene());
 
-    public static EditorWindow OpenAtReferenceSize(FakeScene scene, TimeProvider? time = null, bool? globalMenu = null)
+    public static EditorWindow OpenAtReferenceSize(FakeScene scene, TimeProvider? time = null, bool? globalMenu = null, IGameLayer? layer = null)
     {
-        var window = new EditorWindow(globalMenu, time) { Width = Width, Height = Height };
+        var window = new EditorWindow(globalMenu, time) { Width = Width, Height = Height, LayerFor = _ => layer };
         // A headless window has no render tick, so a slide would stop half way and leave no box to pin.
         window.Center.SlideDrawer(false);
         window.Show();
