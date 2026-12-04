@@ -633,7 +633,7 @@ public sealed class LauncherTests : IDisposable
     }
 
     [Fact]
-    public void Each_card_menu_names_its_ways_to_use_the_project_and_says_the_files_stay_on_remove()
+    public void Each_card_menu_names_its_ways_to_use_the_project_in_tall_rows_and_marks_remove_as_a_fault()
     {
         UiThread.Run(() =>
         {
@@ -642,8 +642,16 @@ public sealed class LauncherTests : IDisposable
             var card = launcher.Cards.Single();
             var items = Menu(card);
 
-            Assert.Equal(["Open", LauncherWindow.ShowInFolder, "Copy folder path", "Rename…", "Remove from this list"], items.Select(AutomationProperties.GetName));
-            Assert.Equal(["Opens the project in the editor", "Opens its folder", null, "Changes the project's name. The folder keeps its name.", "The project stays on disk. Open a folder… brings it back."], items.Select(Note));
+            Assert.Equal(["Open", LauncherWindow.ShowInFolder, "Copy folder path", "Rename…", "Remove from list"], items.Select(AutomationProperties.GetName));
+            Assert.All(items, item => Assert.IsType<string>(item.Header));
+            Assert.Contains(EditorTheme.Tall, card.ContextMenu!.Classes);
+            Assert.Equal(216, card.ContextMenu.Width);
+            Assert.Equal(EditorBrushes.Fault, items[^1].Foreground);
+
+            card.ContextMenu.Open(card);
+            ((Window)TopLevel.GetTopLevel(card)!).UpdateLayout();
+            Assert.All(items, item => Assert.Equal(40, item.Bounds.Height));
+            Assert.Equal(42, items[1].TranslatePoint(default, items[0])!.Value.Y);
             Assert.Equal([new KeyGesture(Key.Enter), null, new KeyGesture(Key.C, launcher.CommandKey | KeyModifiers.Alt), null, null], items.Select(item => item.InputGesture));
             Assert.Single(card.ContextMenu!.Items.OfType<Separator>());
         });
@@ -658,7 +666,7 @@ public sealed class LauncherTests : IDisposable
             var runner = Project("runner", "config/name=\"Runner\"\n", 1);
             var launcher = Open();
 
-            Run(launcher.Cards.Single(card => card.Tag is ProjectEntry { Name: "Crate" }), "Remove from this list");
+            Run(launcher.Cards.Single(card => card.Tag is ProjectEntry { Name: "Crate" }), "Remove from list");
 
             Assert.Equal(["Runner"], Names(launcher));
             Assert.Equal([runner], List.Folders());
