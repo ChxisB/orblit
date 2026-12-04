@@ -157,6 +157,7 @@ public sealed class ToastTests
             Assert.Equal("At 16:33. 1 change saved.", card.Line.Text);
             Assert.Equal("Tick", card.Icon.IconName);
             Assert.Same(EditorBrushes.Done, TextElement.GetForeground(card.Icon));
+            Assert.Same(EditorBrushes.DoneSoft, Assert.IsType<Border>(card.Icon.Parent).Background);
             Assert.Empty(card.ActionButtons);
         });
     }
@@ -174,8 +175,9 @@ public sealed class ToastTests
             var card = Assert.Single(Cards(window));
             Assert.Equal("Couldn't save main", card.Title);
             Assert.Equal("The engine could not save the scene. Error code 7.", card.Line.Text);
-            Assert.Equal("FaultCircle", card.Icon.IconName);
-            Assert.Same(EditorBrushes.Fault, TextElement.GetForeground(card.Icon));
+            Assert.Equal("Close", card.Icon.IconName);
+            Assert.Same(EditorBrushes.OnAccent, TextElement.GetForeground(card.Icon));
+            Assert.Same(EditorBrushes.Fault, Assert.IsType<Border>(card.Icon.Parent).Background);
             scene.SaveFails = false;
             Click(card.ActionButtons[0]);
 
@@ -233,8 +235,8 @@ public sealed class ToastTests
             Assert.Equal(bar.Top - 8, box.Bottom);
             Assert.Same(EditorBrushes.Raised, card.Background);
             Assert.Same(EditorBrushes.LineStrong, card.BorderBrush);
-            Assert.Equal(EditorTheme.IslandCorners, card.CornerRadius);
-            Assert.Equal(new Thickness(12), card.Padding);
+            Assert.Equal(EditorTheme.PopoverCorners, card.CornerRadius);
+            Assert.Equal(new Thickness(14, 12, 12, 12), card.Padding);
             // The stack has no fill, so a click beside a card reaches the panel under it.
             Assert.Null(window.Toasts.Background);
         });
