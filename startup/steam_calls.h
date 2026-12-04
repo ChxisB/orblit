@@ -63,7 +63,7 @@ struct SteamCalls {
 	[[nodiscard]] static SteamCalls resolve(const SteamSymbolSource &p_source);
 
 	[[nodiscard]] bool can_init() const { return shutdown != nullptr && (init_flat != nullptr || init_plain != nullptr); }
-	// Starts Steam. It is the caller's job to check can_init first.
+	// Starts Steam. False when neither init call was found or Steam refused to start.
 	[[nodiscard]] bool init() const;
 	// Interface pointers exist only once Steam has started, so they are taken after init.
 	void open_interfaces();
