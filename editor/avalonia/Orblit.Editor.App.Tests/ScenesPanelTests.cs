@@ -44,8 +44,8 @@ public sealed class ScenesPanelTests
             var window = OpenAtReferenceSize();
             var panel = window.Scenes;
 
-            AssertBox(17, 735, 146, 28, BoxOf(panel.PathBox, window));
-            AssertBox(171, 733, 108, 32, BoxOf(panel.LayoutChoice, window));
+            AssertBox(17, 721, 146, 28, BoxOf(panel.PathBox, window));
+            AssertBox(171, 719, 108, 32, BoxOf(panel.LayoutChoice, window));
             Assert.Equal(["Tree", "List"], panel.LayoutChoice.Choices.Select(choice => choice.Content as string));
         });
     }
@@ -100,8 +100,8 @@ public sealed class ScenesPanelTests
             var window = OpenAtReferenceSize();
             var panel = window.Scenes;
 
-            AssertBox(17, 767, 183, 28, BoxOf(panel.FilterBox, window));
-            AssertBox(208, 768, 71, 26, BoxOf(panel.SortButton, window));
+            AssertBox(17, 753, 183, 28, BoxOf(panel.FilterBox, window));
+            AssertBox(208, 754, 71, 26, BoxOf(panel.SortButton, window));
             Assert.Equal("Find a file", panel.FilterBox.PlaceholderText);
             Assert.Equal(["Name"], Texts(panel.SortButton));
             Assert.Equal("Picks the order of the files in each folder. Folders stay on top.", ((HoverCard)ToolTip.GetTip(panel.SortButton)!).Line);
@@ -275,7 +275,7 @@ public sealed class ScenesPanelTests
             var items = Items(window);
 
             Assert.Equal(["res://", "enemies", "levels", "field.oscn", "spin.cs"], Names(window));
-            Assert.Equal([807.0, 833.0, 859.0, 885.0], items.Take(4).Select(item => BoxOf(item, window).Y));
+            Assert.Equal([793.0, 819.0, 845.0, 871.0], items.Take(4).Select(item => BoxOf(item, window).Y));
         });
     }
 

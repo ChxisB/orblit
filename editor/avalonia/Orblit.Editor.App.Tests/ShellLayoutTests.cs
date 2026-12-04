@@ -34,22 +34,21 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(8, 102, 280, 581, BoxOf(window.SceneDock, window));
-            AssertBox(8, 691, 280, 580, BoxOf(window.FileDock, window));
+            AssertBox(8, 102, 280, 567, BoxOf(window.SceneDock, window));
+            AssertBox(8, 677, 280, 566, BoxOf(window.FileDock, window));
         });
     }
 
     [Fact]
-    public void The_middle_column_stacks_tabs_viewport_and_bottom_bar_with_the_tools_over_the_viewport()
+    public void The_middle_column_stacks_tabs_and_viewport_with_the_tools_over_the_viewport()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
             AssertBox(297, 103, 2810, 39, BoxOf(window.Center.SceneTabs, window));
-            AssertBox(297, 142, 2810, 1082, BoxOf(window.Center.Toolbar, window));
-            AssertBox(297, 142, 2810, 1082, BoxOf(window.Viewport, window));
-            AssertBox(296, 1233, 2812, 38, BoxOf(window.Center.BottomBar, window));
+            AssertBox(297, 142, 2810, 1100, BoxOf(window.Center.Toolbar, window));
+            AssertBox(297, 142, 2810, 1100, BoxOf(window.Viewport, window));
         });
     }
 
@@ -60,7 +59,7 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(3116, 102, 316, 1169, BoxOf(window.InspectorDock, window));
+            AssertBox(3116, 102, 316, 1141, BoxOf(window.InspectorDock, window));
         });
     }
 
@@ -409,13 +408,13 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void Each_dock_the_stage_and_the_bottom_bar_is_an_island()
+    public void Each_dock_and_the_stage_is_an_island()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            foreach (var island in new Border[] { window.SceneDock, window.FileDock, window.InspectorDock, window.Center.Stage, window.Center.BottomBar })
+            foreach (var island in new Border[] { window.SceneDock, window.FileDock, window.InspectorDock, window.Center.Stage })
             {
                 Assert.Equal(EditorColors.Panel, ((ISolidColorBrush)island.Background!).Color);
                 Assert.Equal(EditorColors.Line, ((ISolidColorBrush)island.BorderBrush!).Color);
