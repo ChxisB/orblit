@@ -267,6 +267,14 @@ internal sealed class FakeScene : IEditorScene
     /// <summary>The common classes of the Add dialog and one more, by name, as the engine gives them.</summary>
     public IReadOnlyList<string> AddableClasses() => ["Camera3D", "ColorRect", "DirectionalLight3D", "Entity", "Entity2D", "Entity3D", "Marker3D", "MeshInstance3D", "OmniLight3D", "Skeleton3D", "SpotLight3D", "Timer"];
 
+    /// <summary>What is built on each root the Add dialog groups by, among the classes above.</summary>
+    public IReadOnlyList<string> ClassesFrom(string baseClass) => baseClass switch
+    {
+        "Entity3D" => ["Camera3D", "DirectionalLight3D", "Marker3D", "MeshInstance3D", "OmniLight3D", "Skeleton3D", "SpotLight3D"],
+        "Control" => ["ColorRect"],
+        _ => [],
+    };
+
     public IGraphFile OpenGraph(string resourcePath) =>
         Graphs.TryGetValue(resourcePath, out var graph) ? graph : throw new IOException($"No {resourcePath}.");
 

@@ -186,7 +186,6 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         var opening = Stopwatch.StartNew();
         await _input.Click(tools.AddButton);
         await Wait(() => tools.AddDialog.IsVisible && tools.ClassList.Shown.Count > 0, "the Add a thing dialog to open");
-        await _input.Click(tools.ClassList.FoldRows[0]);
         await Settle();
         Console.WriteLine($"  the Add dialog listed {tools.ClassList.Shown.Count} classes in {opening.ElapsedMilliseconds} ms");
         Expect(tools.ClassList.Shown.Count > 200, $"the dialog lists only {tools.ClassList.Shown.Count} classes");

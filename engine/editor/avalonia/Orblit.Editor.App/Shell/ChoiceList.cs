@@ -37,16 +37,8 @@ internal sealed record Choice(string Icon, string Name)
         || Line.Contains(text, StringComparison.OrdinalIgnoreCase);
 }
 
-/// <summary>
-/// A heading over choices. A folded group shows one row with its note in place of its choices, until that row is
-/// pressed. A search looks through its choices all the same.
-/// </summary>
-internal sealed record ChoiceGroup(string Name)
-{
-    public string Note { get; init; } = "";
-
-    public bool Folded { get; init; }
-}
+/// <summary>A heading over choices.</summary>
+internal sealed record ChoiceGroup(string Name);
 
 /// <summary>
 /// A search field over the choices whose name, engine name or line holds it. A click or the arrows light a choice.
@@ -65,8 +57,6 @@ internal sealed class ChoiceList : StackPanel
 
     readonly StackPanel _rows = new() { Spacing = Gaps.Joined, Classes = { EditorTheme.Joined } };
     readonly List<(Button Row, EditorIcon Icon)> _drawn = [];
-    readonly List<Button> _folds = [];
-    readonly HashSet<ChoiceGroup> _unfolded = [];
     readonly ScrollViewer _scroll;
     readonly DockPanel _top;
     readonly DockPanel _body;
@@ -100,9 +90,6 @@ internal sealed class ChoiceList : StackPanel
     internal IReadOnlyList<Choice> Shown { get; private set; } = [];
 
     internal IEnumerable<Button> RowButtons => _drawn.Select(drawn => drawn.Row);
-
-    /// <summary>The rows that stand for folded groups. Pressing one shows its choices.</summary>
-    internal IReadOnlyList<Button> FoldRows => _folds;
 
     /// <summary>Whether the search box shows. A short list has none and takes the arrow keys itself.</summary>
     public bool Searchable
@@ -157,7 +144,6 @@ internal sealed class ChoiceList : StackPanel
     public void Show(IReadOnlyList<Choice> choices)
     {
         _all = choices;
-        _unfolded.Clear();
         SearchBox.Text = "";
         Fill();
     }
@@ -189,7 +175,6 @@ internal sealed class ChoiceList : StackPanel
         var matches = query != "" && matching.Any(choice => choice.Group is not null) ? new ChoiceGroup(Matches) : null;
         _rows.Children.Clear();
         _drawn.Clear();
-        _folds.Clear();
         Lit = -1;
         if (matching.Count == 0)
         {
@@ -200,7 +185,7 @@ internal sealed class ChoiceList : StackPanel
         Light(Next(-1, 1));
     }
 
-    // Draws each choice under its group's heading. A folded group draws its fold row in place of its choices.
+    // Draws each choice under its group's heading.
     List<Choice> Draw(List<Choice> choices, ChoiceGroup? matches)
     {
         var shown = new List<Choice>();
@@ -208,58 +193,19 @@ internal sealed class ChoiceList : StackPanel
         foreach (var choice in choices)
         {
             var group = matches ?? choice.Group;
-            var folded = group is { Folded: true } && !_unfolded.Contains(group);
             if (group is not null && group != heading)
             {
                 heading = group;
-                _rows.Children.Add(folded ? Fold(group) : Picker.Heading(group.Name));
+                _rows.Children.Add(Picker.Heading(group.Name));
             }
 
-            if (!folded)
-            {
-                var drawn = Row(choice, shown.Count);
-                shown.Add(choice);
-                _drawn.Add(drawn);
-                _rows.Children.Add(drawn.Row);
-            }
+            var drawn = Row(choice, shown.Count);
+            shown.Add(choice);
+            _drawn.Add(drawn);
+            _rows.Children.Add(drawn.Row);
         }
 
         return shown;
-    }
-
-    // Pressing the row opens the group and lights its first choice.
-    Button Fold(ChoiceGroup group)
-    {
-        var chevron = new EditorIcon("GuiTreeArrowRight") { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
-        TextElement.SetForeground(chevron, EditorBrushes.TextDim);
-        DockPanel.SetDock(chevron, Dock.Right);
-        var words = Parts.Noted(group.Name, group.Note == "" ? null : group.Note);
-        words.VerticalAlignment = VerticalAlignment.Center;
-        var row = new Button
-        {
-            Height = LinedHeight,
-            Margin = new Thickness(0, Gaps.Tight, 0, 0),
-            Padding = new Thickness(Gaps.Item, 0),
-            CornerRadius = new CornerRadius(6),
-            Focusable = false,
-            Background = Brushes.Transparent,
-            Foreground = EditorBrushes.Text,
-            BorderBrush = EditorBrushes.Line,
-            BorderThickness = new Thickness(0, 1, 0, 0),
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            VerticalContentAlignment = VerticalAlignment.Center,
-            Content = new DockPanel { Children = { chevron, words } },
-        };
-        AutomationProperties.SetName(row, group.Name);
-        row.Click += (_, _) =>
-        {
-            _unfolded.Add(group);
-            Fill();
-            Light(Shown.ToList().FindIndex(choice => choice.Group == group));
-        };
-        _folds.Add(row);
-        return row;
     }
 
     void OnKey(object? sender, KeyEventArgs e)

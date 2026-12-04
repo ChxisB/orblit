@@ -21,9 +21,6 @@ internal sealed class EntityTools
     internal const string AddTitle = "Add a thing";
     internal const string ParentTitle = "Add a parent";
 
-    // The kinds most scenes start with lead the list, in this order. Every other kind waits in a folded group.
-    internal static readonly string[] MostUsed = ["Entity3D", "MeshInstance3D", "Camera3D", "DirectionalLight3D", "Marker3D", "Entity2D", "ColorRect"];
-
     readonly ComboBox _inside = new()
     {
         MinWidth = 150,
@@ -151,14 +148,8 @@ internal sealed class EntityTools
         _adding = adding;
         _inside.ItemsSource = Flatten(_root!).ToList();
         _inside.SelectedItem = inside;
-        var classes = _scene!.AddableClasses();
-        var most = new ChoiceGroup("Most used");
-        var rest = classes.Except(MostUsed).ToList();
-        var all = new ChoiceGroup("All kinds, A to Z") { Folded = true, Note = $"{rest.Count} more, for experts" };
-        _classes.Show([
-            .. MostUsed.Where(classes.Contains).Select(name => KindChoice(name, most)),
-            .. rest.Select(name => KindChoice(name, all)).OrderBy(choice => choice.Name, StringComparer.OrdinalIgnoreCase),
-        ]);
+        var headings = KindGroups.All.ToDictionary(group => group, group => new ChoiceGroup(group.Name));
+        _classes.Show([.. KindGroups.Place(_scene!.AddableClasses(), _scene.ClassesFrom).Select(placed => KindChoice(placed.ClassName, headings[placed.Group]))]);
         AddDialog.Open();
         _classes.SearchBox.Focus();
     }
