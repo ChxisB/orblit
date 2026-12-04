@@ -9,8 +9,10 @@ void WorldThresholdPass::run(WorldGrid &p_grid, int) const {
 	ERR_FAIL_INDEX_MSG(layer, p_grid.get_layer_count(), "The layer is not in the grid.");
 	int *ids = p_grid.get_layer_ptrw(layer);
 	const float *values = p_grid.get_values_ptr();
+	const float low = MIN(minimum, maximum);
+	const float high = MAX(minimum, maximum);
 	p_grid.for_each_cell([&](int p_index, const Vector3i &) {
-		if (values[p_index] >= minimum && values[p_index] <= maximum) {
+		if (values[p_index] >= low && values[p_index] <= high) {
 			ids[p_index] = cell_id;
 		}
 	});

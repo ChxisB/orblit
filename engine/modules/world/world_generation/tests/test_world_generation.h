@@ -90,6 +90,14 @@ TEST_CASE("[WorldGeneration][WorldGrid] Cells are addressed in world coordinates
 	CHECK(grid->count_cells(0) == 0);
 }
 
+TEST_CASE("[WorldGeneration][WorldGrid] A position far from the grid does not wrap into it") {
+	Ref<WorldGrid> grid = WorldGrid::create(Vector3i(-1, 0, 0), Vector3i(4, 1, 1), Vector3i(4, 1, 1), 1);
+	REQUIRE(grid.is_valid());
+	CHECK_FALSE(grid->has_cell(Vector3i(INT32_MAX, 0, 0)));
+	CHECK_FALSE(grid->has_cell(Vector3i(INT32_MIN, 0, 0)));
+	CHECK(grid->has_cell(Vector3i(-1, 0, 0)));
+}
+
 TEST_CASE("[WorldGeneration][WorldGrid] A bad shape or a bad access is refused") {
 	ERR_PRINT_OFF;
 	CHECK(WorldGrid::create(Vector3i(), Vector3i(0, 4, 1), Vector3i(4, 4, 1), 1).is_null());
@@ -195,6 +203,24 @@ TEST_CASE("[WorldGeneration][WorldThresholdPass] Cells inside the range get the 
 	CHECK(grid->get_cell(Vector3i(1, 0, 0), 1) == 5);
 	CHECK(grid->get_cell(Vector3i(2, 0, 0), 1) == 5);
 	CHECK(grid->get_cell(Vector3i(3, 0, 0), 1) == WorldGrid::EMPTY);
+}
+
+TEST_CASE("[WorldGeneration][WorldThresholdPass] Minimum and maximum give the same result in either order") {
+	Ref<WorldGrid> grid = WorldGrid::create(Vector3i(), Vector3i(3, 1, 1), Vector3i(3, 1, 1), 1);
+	grid->set_value(Vector3i(0, 0, 0), 0.1f);
+	grid->set_value(Vector3i(1, 0, 0), 0.5f);
+	grid->set_value(Vector3i(2, 0, 0), 0.9f);
+
+	Ref<WorldThresholdPass> pass;
+	pass.instantiate();
+	pass->set_minimum(0.7f);
+	pass->set_maximum(0.3f);
+	pass->set_cell_id(2);
+	pass->apply(grid, 0);
+
+	CHECK(grid->get_cell(Vector3i(0, 0, 0), 0) == WorldGrid::EMPTY);
+	CHECK(grid->get_cell(Vector3i(1, 0, 0), 0) == 2);
+	CHECK(grid->get_cell(Vector3i(2, 0, 0), 0) == WorldGrid::EMPTY);
 }
 
 TEST_CASE("[WorldGeneration][WorldThresholdPass] A layer the grid does not have is refused") {
@@ -357,6 +383,27 @@ TEST_CASE("[WorldGeneration][WorldGenerator] The settings are clamped and a bad 
 	ERR_PRINT_OFF;
 	CHECK(generator->generate_area(Vector3i(), Vector3i(0, 1, 1)).is_null());
 	ERR_PRINT_ON;
+}
+
+TEST_CASE("[WorldGeneration][WorldPalette] The saved forms refuse a negative id") {
+	Dictionary tiles;
+	tiles[-1] = Vector4i(0, 1, 1, 0);
+	tiles[3] = Vector4i(0, 2, 2, 0);
+	Dictionary items;
+	items[-1] = Vector2i(1, 0);
+	items[4] = Vector2i(2, 0);
+
+	Ref<WorldPalette> palette;
+	palette.instantiate();
+	ERR_PRINT_OFF;
+	palette->set_tiles(tiles);
+	palette->set_items(items);
+	ERR_PRINT_ON;
+
+	CHECK_FALSE(palette->has_tile(-1));
+	CHECK(palette->has_tile(3));
+	CHECK_FALSE(palette->has_item(-1));
+	CHECK(palette->has_item(4));
 }
 
 TEST_CASE("[Stage][WorldGeneration][WorldPalette] Tiles paint the first plane and empty cells erase") {
