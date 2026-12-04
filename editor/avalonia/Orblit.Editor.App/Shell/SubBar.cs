@@ -19,7 +19,7 @@ internal sealed class SubBar : Border
         _world = Parts.TabGroup(world);
         _logic = Parts.TabGroup(logic);
         HorizontalAlignment = HorizontalAlignment.Center;
-        Margin = new Thickness(0, 0, 0, Gaps.Item);
+        Margin = new Thickness(0, 0, 0, Gaps.Island);
         Child = new Panel { Children = { _world, _logic } };
     }
 

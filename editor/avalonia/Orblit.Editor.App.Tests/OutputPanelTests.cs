@@ -68,7 +68,7 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(bar.OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Footer, window).Y - Gaps.Item, panel.Bottom);
+            Assert.Equal(BoxOf(window.Footer, window).Y - Gaps.Island, panel.Bottom);
             Assert.Equal(shut - PanelHeight - CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
             Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.OutputTab.Foreground!).Color);
             Assert.Equal(EditorColors.Hover, ((ISolidColorBrush)bar.OutputTab.Background!).Color);
