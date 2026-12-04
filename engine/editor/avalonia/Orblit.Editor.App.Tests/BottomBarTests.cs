@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Shapes;
@@ -25,13 +26,13 @@ public sealed class BottomBarTests
     static string[] Labels(Control tab) => [.. Words(tab).Select(text => text.Text!)];
 
     [Fact]
-    public void The_bar_holds_the_five_panel_buttons_in_order()
+    public void The_bar_holds_the_three_panel_buttons_in_order()
     {
         UiThread.Run(() =>
         {
             var tabs = BarOf(OpenAtReferenceSize()).Tabs;
 
-            Assert.Equal(["Output", "Debugger"], tabs.Select(tab => Labels(tab).Single()));
+            Assert.Equal(["Output", "Debugger", "Todo"], tabs.Select(tab => Labels(tab).Single()));
         });
     }
 
@@ -60,7 +61,7 @@ public sealed class BottomBarTests
             var bar = BarOf(OpenAtReferenceSize());
             var icons = bar.Tabs.Select(tab => tab.GetVisualDescendants().OfType<EditorIcon>().Single()).ToArray();
 
-            Assert.Equal(["Output", "Debug"], icons.Select(icon => icon.IconName));
+            Assert.Equal(["Output", "Debug", "CheckBox"], icons.Select(icon => icon.IconName));
             Assert.All(icons, icon => Assert.Equal((13d, 13d), (icon.Bounds.Width, icon.Bounds.Height)));
             Assert.Empty(bar.Tabs.SelectMany(tab => tab.GetVisualDescendants().OfType<Ellipse>()));
         });
@@ -74,7 +75,7 @@ public sealed class BottomBarTests
             var window = OpenAtReferenceSize();
             var texts = BarOf(window).Tabs.SelectMany(Words).ToArray();
 
-            Assert.Equal(2, texts.Length);
+            Assert.Equal(3, texts.Length);
             Assert.All(texts, text => Assert.InRange(BoxOf(text, window).Y + text.Bounds.Height / 2, 1247, 1248));
         });
     }
@@ -103,7 +104,7 @@ public sealed class BottomBarTests
             var tabs = bar.Tabs;
 
             // Output shows from the start, so its tab is the one lit.
-            Assert.Equal([EditorColors.Text, EditorColors.TextDim], tabs.Select(tab => ((ISolidColorBrush)tab.Foreground!).Color));
+            Assert.Equal([EditorColors.Text, EditorColors.TextDim, EditorColors.TextDim], tabs.Select(tab => ((ISolidColorBrush)tab.Foreground!).Color));
             bar.Open(-1);
 
             Assert.All(tabs, tab => Assert.Equal(EditorColors.TextDim, ((ISolidColorBrush)tab.Foreground!).Color));
@@ -283,8 +284,37 @@ public sealed class BottomBarTests
             ClickOn(bar.OutputTab, window);
             ClickOn(bar.Tabs[1], window);
 
-            Assert.Equal([false, true], window.Center.Panels.Select(panel => panel.IsVisible));
+            Assert.Equal([false, true, false], window.Center.Panels.Select(panel => panel.IsVisible));
             Assert.False(bar.OutputOpen);
+        });
+    }
+
+    [Fact]
+    public void The_todo_tab_lists_the_marked_comments_each_time_it_opens_and_shows_its_refresh_button()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ScriptText["res://spin.cs"] = "// TODO spin faster\n";
+            scene.ScriptText["res://enemies/slime.cs"] = "";
+            var window = OpenAtReferenceSize(scene);
+            var todo = window.Center.Todo;
+            var bar = BarOf(window);
+            Assert.Empty(todo.Rows.Children);
+
+            ClickOn(bar.Tabs[2], window);
+            window.UpdateLayout();
+
+            Assert.True(window.Center.Panels[2].IsVisible);
+            Assert.Equal(["TODO  1", "spin faster, spin.cs line 1"], todo.Rows.Children.Select(child => child is TextBlock heading ? heading.Text : AutomationProperties.GetName(child)));
+            Assert.Contains(todo.RefreshButton, window.Center.Panels[2].GetVisualDescendants());
+            Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.Tabs[2].Foreground!).Color);
+
+            scene.ScriptText["res://spin.cs"] = "// TODO spin faster\n// HACK stop\n";
+            ClickOn(bar.Tabs[2], window);
+            ClickOn(bar.Tabs[2], window);
+
+            Assert.Equal(4, todo.Rows.Children.Count);
         });
     }
 

@@ -77,6 +77,17 @@ public sealed class SavedLayoutTests : IDisposable
         Assert.Equal("UpperLeft=Scene+Inspector+Import LowerLeft=Files+History UpperRight=Signals", Docked(layout));
     }
 
+    [Fact]
+    public void A_saved_Todo_panel_is_dropped_as_it_sits_in_the_bottom_drawer_now()
+    {
+        var layout = Read(("lower_left", "Files,History,Todo"), ("hidden", "Todo"), ("chosen", "Todo,Files"));
+
+        Assert.Equal("UpperLeft=Scene+Import LowerLeft=Files+History UpperRight=Inspector+Signals", Docked(layout));
+        var values = layout.Values().ToDictionary(each => each.Key, each => each.Value);
+        Assert.Equal("Files", values["chosen"]);
+        Assert.Equal("", values["hidden"]);
+    }
+
     [Theory]
     [InlineData("Files|Nowhere|1 2 300 300")]
     [InlineData("Files|LowerLeft|1 2 300")]
@@ -206,6 +217,7 @@ public sealed class SavedLayoutTests : IDisposable
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            MoveAllTabs(window.FileDock);
             Click(window.FileDock.Map.Boxes[^1]);
             var floating = Assert.IsType<Window>(TopLevel.GetTopLevel(window.FileDock));
 

@@ -101,7 +101,7 @@ public sealed class PanelLockTests
 
             window.MouseUp(Middle(window.FileDock, window), MouseButton.Left);
             Assert.Equal(["Inspector", "Signals", "Assistant"], window.InspectorDock.Titles);
-            Assert.Equal(["Files", "History", "Todo"], window.FileDock.Titles);
+            Assert.Equal(["Files", "History"], window.FileDock.Titles);
         });
     }
 
@@ -136,6 +136,7 @@ public sealed class PanelLockTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            MoveAllTabs(window.FileDock);
             Click(window.FileDock.Map.Boxes[^1]);
             var floating = Assert.IsType<Window>(TopLevel.GetTopLevel(window.FileDock));
 

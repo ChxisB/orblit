@@ -18,6 +18,7 @@ public sealed class PanelFixTests
 
     static Window Float(DockTabs group, EditorWindow window)
     {
+        MoveAllTabs(group);
         Click(group.Map.Boxes[^1]);
         window.UpdateLayout();
         return Assert.IsType<Window>(TopLevel.GetTopLevel(group));
