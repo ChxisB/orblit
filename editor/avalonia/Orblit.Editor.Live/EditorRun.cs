@@ -285,7 +285,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         }
     }
 
-    BottomBar Bar => window.Footer;
+    BottomBar Bar => (BottomBar)window.Center.BottomBar.Child!;
 
     // The engine writes its start up lines and the save errors of the earlier steps to the log file the editor reads.
     async Task OpensTheEngineLog()
