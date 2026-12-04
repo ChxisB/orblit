@@ -34,7 +34,7 @@ internal sealed class DockTabs : Border
     public DockTabs(params DockPage[] pages)
     {
         Classes.Add(EditorTheme.Island);
-        Strip = new OverflowBar { Spacing = Gaps.Joined };
+        Strip = new OverflowBar { Spacing = Gaps.Joined, MoreIcon = "GuiDropdown" };
         _reset = Parts.ActionItem("Put all panels back", () => ResetRequested?.Invoke());
         _lock = Parts.ActionItem("Lock layout", () => LockRequested?.Invoke(), note: "Stops panels moving by accident");
         _lock.ToggleType = MenuItemToggleType.CheckBox;
