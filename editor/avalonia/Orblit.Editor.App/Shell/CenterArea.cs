@@ -198,7 +198,6 @@ internal sealed class CenterArea : Grid
     // the pointer. The window's size can leave the panel too tall, so a new size fits it again.
     void AttachGrip()
     {
-        _grip.GetObservable(IsPointerOverProperty).Subscribe(new AnonymousObserver<bool>(over => _grip.Background = over ? EditorBrushes.AccentTintFill : Brushes.Transparent));
         _grip.PointerPressed += (_, e) =>
         {
             if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
