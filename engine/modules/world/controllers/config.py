@@ -10,11 +10,13 @@ def get_doc_classes():
     return [
         "BodyController3D",
         "CameraBoom3D",
+        "CameraDirector3D",
         "ControllerSwitch3D",
         "DeviceSampler",
         "FirstPersonController3D",
         "ScreenSampler",
         "ThirdPersonController3D",
+        "VirtualCamera3D",
     ]
 
 
