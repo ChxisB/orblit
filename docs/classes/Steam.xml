@@ -7,6 +7,7 @@
 		Steam loads the Steam library that ships next to the game and calls it for you. Call [method initialize] once at start. Every other call is safe when Steam is not running. It returns [code]false[/code], zero or an empty string, so a game plays the same on and off the store.
 		Put [code]steam_appid.txt[/code] next to the game while you test. A build you ship through Steam does not need it.
 		Steam keeps stats and achievements on the player's machine until [method save_stats] sends them to the server. [method unlock_achievement] and [method clear_achievement] save at once.
+		[b]Note:[/b] Steam sends a player's stats when the game starts only from Steamworks 1.61 on. With an older library, stats and achievements can fail until Steam has sent them. The engine does not pump Steam callbacks yet.
 		[b]Note:[/b] The calls are declared in the engine and found by name when the library loads. They have been tested against a stand-in for Steam, not against a running Steam client.
 	</description>
 	<tutorials>

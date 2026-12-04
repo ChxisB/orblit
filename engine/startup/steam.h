@@ -3,10 +3,9 @@
 
 #pragma once
 
-#include "engine/startup/steam_calls.h"
-#include "engine/startup/steam_library.h"
-
 #include "core/object/object.h"
+#include "startup/steam_calls.h"
+#include "startup/steam_library.h"
 
 // Steam for games: the player's name and id, achievements, stats and rich presence. Every call is safe without Steam
 // running. It answers with false, zero or an empty string, so a game plays the same on and off the store.
