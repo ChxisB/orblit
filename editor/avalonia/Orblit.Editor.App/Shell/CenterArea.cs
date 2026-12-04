@@ -62,12 +62,23 @@ internal sealed class CenterArea : Grid
         Overlay.View.GetObservable(BoundsProperty).Subscribe(new AnonymousObserver<Rect>(box => toolbar.Tools.Margin = new Thickness(0, 0, box.Width + Gaps.Section, 0)));
         Output = new OutputPanel();
         Debugger = new DebuggerNote(command);
+        Todo = new TodoPane();
+        var todo = new NotePanel("Todo", Todo, Todo.RefreshButton);
+        // The panel sits shut in the drawer, so a script edited meanwhile is read when the drawer opens it.
+        todo.GetObservable(IsVisibleProperty).Subscribe(new AnonymousObserver<bool>(opens =>
+        {
+            if (opens)
+            {
+                Todo.Refresh();
+            }
+        }));
         NoScene = new NoScene(command) { IsVisible = false };
         // In the order of the bar's tabs.
         Panels =
         [
             Output,
             new NotePanel("Debugger", Debugger),
+            todo,
         ];
         Output.ErrorsAdded += bottom.AddErrors;
         bottom.PanelChanged += open =>
@@ -133,6 +144,8 @@ internal sealed class CenterArea : Grid
     internal OutputPanel Output { get; }
 
     internal DebuggerNote Debugger { get; }
+
+    internal TodoPane Todo { get; }
 
     /// <summary>The card of three first things to do, over the viewport until it is hidden.</summary>
     internal FirstSteps FirstSteps { get; }

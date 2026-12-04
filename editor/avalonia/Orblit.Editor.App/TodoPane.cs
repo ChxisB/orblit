@@ -9,9 +9,9 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App;
 
 /// <summary>
-/// The Todo tab: the marked comments of the project's C# files, a heading per marker with its count and a row for
-/// each comment. A click on a row asks to open its script at its line. The files are read again each time the tab comes
-/// into view and when the refresh button is pressed.
+/// The Todo panel: the marked comments of the project's C# files, a heading per marker with its count and a row for
+/// each comment. A click on a row asks to open its script at its line. The files are read again each time the panel
+/// comes into view and when the refresh button is pressed.
 /// </summary>
 internal sealed class TodoPane : DockPanel
 {
@@ -27,32 +27,30 @@ internal sealed class TodoPane : DockPanel
         Children.Add(_empty);
         Children.Add(new ScrollViewer { Content = _rows });
         RefreshButton.Click += (_, _) => Refresh();
-        // The tab is in the tree only while it shows, so a script edited in the meantime is read again when the tab returns.
-        AttachedToVisualTree += (_, _) => Refresh();
     }
 
     /// <summary>Raised with the comment a click on its row picked.</summary>
     public event Action<TodoItem>? Picked;
 
-    /// <summary>The button the dock strip shows while this tab is chosen.</summary>
+    /// <summary>The button the panel's strip shows.</summary>
     internal Button RefreshButton { get; } = Parts.IconButton("Reload", "Scan the scripts again");
 
     internal StackPanel Rows => _rows;
 
     internal StackPanel Empty => _empty;
 
-    /// <summary>Takes the project's scripts to list. They are read now when the tab shows, and again whenever it comes into view.</summary>
+    /// <summary>Takes the project's scripts to list. They are read now when the panel shows, and again whenever it comes into view.</summary>
     public void Show(Func<IReadOnlyList<string>> scripts, Func<string, string> read)
     {
         _scan = () => TodoScanner.Scan(scripts(), read);
-        if (TopLevel.GetTopLevel(this) is not null)
+        if (IsEffectivelyVisible)
         {
             Refresh();
         }
     }
 
-    // shortcut: every script is read on the UI thread each time the tab shows. Move the scan to a task when a project has thousands of scripts.
-    void Refresh()
+    // shortcut: every script is read on the UI thread each time the panel shows. Move the scan to a task when a project has thousands of scripts.
+    internal void Refresh()
     {
         var items = _scan?.Invoke() ?? [];
         Clear();
