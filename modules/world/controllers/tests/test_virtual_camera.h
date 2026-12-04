@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../camera_groups.h"
 #include "../smoothing.h"
 #include "../virtual_camera.h"
 
@@ -115,6 +116,26 @@ TEST_CASE("[Stage][VirtualCamera] The look target turns the shot to face it") {
 	rig.shot->step(1.0f / 60.0f);
 	const Vector3 facing = rig.shot->get_global_basis().xform(Vector3(0, 0, -1));
 	CHECK(facing.is_equal_approx(Vector3(-1, 0, 0)));
+}
+
+TEST_CASE("[Stage][VirtualCamera] A scaled shot still turns by a pure rotation") {
+	Rig rig;
+	rig.target->set_position(Vector3(0, 0, -10));
+	rig.shot->set_position(Vector3(10, 0, -10));
+	rig.shot->set_scale(Vector3(2, 2, 2));
+	rig.shot->set_look_target(EntityPath("../Target"));
+	rig.enter();
+
+	rig.shot->step(1.0f / 60.0f);
+	rig.shot->step(1.0f / 60.0f);
+	CHECK(rig.shot->get_global_basis().is_rotation());
+}
+
+TEST_CASE("[VirtualCamera] A shot runs just before the director") {
+	VirtualCamera3D *shot = memnew(VirtualCamera3D);
+	CHECK(shot->get_run_priority() == CameraOrder::SHOT);
+	CHECK(shot->get_run_priority() < CameraOrder::DIRECTOR);
+	memdelete(shot);
 }
 
 TEST_CASE("[Stage][VirtualCamera] A shot with no target stays where it is placed") {

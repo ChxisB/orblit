@@ -176,4 +176,20 @@ TEST_CASE("[Stage][CameraDirector] A director with no shots does nothing") {
 	memdelete(root);
 }
 
+TEST_CASE("[Stage][CameraDirector] Leaving and re-entering the stage blends again from the last pose shown") {
+	Rig rig;
+	rig.enter();
+	rig.director->step(1.0f / 60.0f);
+	rig.c->set_enabled(false);
+	rig.director->step(0.5f);
+	REQUIRE(rig.shown_x() == doctest::Approx(15.0f));
+
+	Stage::get_singleton()->get_root()->remove_child(rig.root);
+	rig.enter();
+	CHECK(rig.director->get_active_shot() == rig.b);
+	CHECK(rig.director->is_blending());
+	rig.director->step(0.5f);
+	CHECK(rig.shown_x() == doctest::Approx(12.5f));
+}
+
 } // namespace TestCameraDirector

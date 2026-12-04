@@ -15,3 +15,10 @@ inline StringName directors() {
 	return SNAME("orblit_camera_directors");
 }
 } // namespace CameraGroups
+
+// The director reads poses that other entities set this frame, so it runs after all of them. Shots run just before it,
+// after the targets they follow, so a shot never reads a target one frame late.
+namespace CameraOrder {
+constexpr int DIRECTOR = 1000;
+constexpr int SHOT = DIRECTOR - 1;
+} // namespace CameraOrder
