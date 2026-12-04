@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="CameraDirector3D" inherits="Camera3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		The camera that shows whichever [VirtualCamera3D] wins.
+	</brief_description>
+	<description>
+		A director is a real [Camera3D] that moves itself to the pose of the winning shot. The winner is the enabled [VirtualCamera3D] with the highest [member VirtualCamera3D.priority]. A tie goes to the shot that was turned on last. Shots tell the director when their rank changes, so the director never scans the stage each frame.
+		When the winner changes, the director blends from the pose on screen now to the new shot, using the blend time, transition and ease of the new shot. A change in the middle of a blend starts from the pose on screen, so the view never jumps. The first shot is shown at once.
+		The director runs after every other entity, so it reads poses that are final for the frame. It leaves its own pose alone while no shot is enabled. Make the director the current camera with [member Camera3D.current].
+		Use one director for each view. More than one director shows the same shots.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_active_shot" qualifiers="const">
+			<return type="VirtualCamera3D" />
+			<description>
+				Returns the shot on screen, or [code]null[/code] when no shot is enabled.
+			</description>
+		</method>
+		<method name="is_blending" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the camera is blending to the active shot.
+			</description>
+		</method>
+		<method name="reselect">
+			<return type="void" />
+			<description>
+				Picks the shot that wins now. Shots call this when they are turned on or off, change priority or enter or leave the stage.
+			</description>
+		</method>
+		<method name="step">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Moves the blend on by [param delta] seconds and shows the result. The frame calls this, so call it only to move the camera by hand.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="run_priority" type="int" setter="set_run_priority" getter="get_run_priority" overrides="Entity" default="1000" />
+	</members>
+</class>
