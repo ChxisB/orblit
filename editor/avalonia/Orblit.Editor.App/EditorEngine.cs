@@ -589,6 +589,8 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public IDebugChannel Debug => _debug;
 
+    public IEmbeddedGame Embedded => _debug;
+
     public IDebugChannel Csharp => _csharp;
 
     /// <summary>

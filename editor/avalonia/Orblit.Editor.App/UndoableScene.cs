@@ -109,6 +109,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public int? GameId => scene.GameId;
 
+    public IEmbeddedGame Embedded => scene.Embedded;
+
     public IDebugChannel Csharp => scene.Csharp;
 
     public void Play(IEnumerable<(string Source, int Step)> breakpoints, IEnumerable<(string Source, int Line)> codeBreakpoints, IEnumerable<string> flags, int copies) =>
