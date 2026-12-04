@@ -70,7 +70,7 @@ public sealed class InspectorStructureTests
             var window = Selected(FakeScene.Lamp);
             var bars = Bars(window);
 
-            AssertBox(BarX - 8, 223, BarWidth + 16, 34, BoxOf(bars[0], window));
+            AssertBox(BarX - 8, 173, BarWidth + 16, 34, BoxOf(bars[0], window));
             Assert.Equal(
                 (EditorBrushes.ClassBar, EditorBrushes.Line, new Thickness(0, 1, 0, 0), default(CornerRadius)),
                 (bars[0].Background, bars[0].BorderBrush, bars[0].BorderThickness, bars[0].CornerRadius));
