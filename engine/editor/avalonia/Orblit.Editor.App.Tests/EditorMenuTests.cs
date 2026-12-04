@@ -774,7 +774,7 @@ public sealed class EditorMenuTests
 
             Press(Panel(window, label));
 
-            Assert.All(docks.Zip(names), each => Assert.Equal([each.Second != dock || tab != 0, each.Second != dock || tab != 1], each.First.Tabs.Select(border => border.IsVisible)));
+            Assert.All(docks.Zip(names), each => Assert.Equal([each.Second != dock || tab != 0, each.Second != dock || tab != 1], each.First.Tabs.Take(2).Select(border => border.IsVisible)));
             Assert.False(Panel(window, label).IsChecked);
         });
     }

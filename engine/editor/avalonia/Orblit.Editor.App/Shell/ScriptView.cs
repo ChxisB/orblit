@@ -358,6 +358,28 @@ internal sealed class ScriptView : Border
         }
     }
 
+    /// <summary>Reads the open script again, for a file changed outside the panel. A script with edits is left as it is.</summary>
+    internal void Reload()
+    {
+        if (_open is null || IsDirty || _files is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var text = _files.ReadScript(_open);
+            _saved = text;
+            _completion = null;
+            _code.Editor.Text = text;
+            ShowText();
+        }
+        catch (Exception error) when (Failed(error))
+        {
+            Say(error.Message, EditorBrushes.FaultText);
+        }
+    }
+
     /// <summary>Counts the text as saved, for a close that drops the edits.</summary>
     public void Discard()
     {

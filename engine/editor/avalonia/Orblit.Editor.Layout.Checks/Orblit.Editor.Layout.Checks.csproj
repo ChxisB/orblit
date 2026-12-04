@@ -17,6 +17,8 @@
     <Compile Include="../Orblit.Editor.App.Tests/FakeScene.cs" Link="Fakes/FakeScene.cs" />
     <Compile Include="../Orblit.Editor.App.Tests/ManualTime.cs" Link="Fakes/ManualTime.cs" />
     <Compile Include="../Orblit.Editor.App.Tests/ReferenceWindow.cs" Link="Fakes/ReferenceWindow.cs" />
+    <Compile Include="../Orblit.Editor.App.Tests/Ai/FakeAssistantLink.cs" Link="Fakes/FakeAssistantLink.cs" />
+    <Compile Include="../Orblit.Editor.App.Tests/Ai/ChatFakes.cs" Link="Fakes/ChatFakes.cs" />
     <Compile Include="../Orblit.Editor.App.Tests/Graph/FakeDebugChannel.cs" Link="Fakes/FakeDebugChannel.cs" />
     <Compile Include="../Orblit.Editor.App.Tests/Graph/FakeGraphSource.cs" Link="Fakes/FakeGraphSource.cs" />
   </ItemGroup>

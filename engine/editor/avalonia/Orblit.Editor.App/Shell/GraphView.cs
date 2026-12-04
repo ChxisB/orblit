@@ -444,7 +444,7 @@ internal sealed class GraphView : Border
         {
             try
             {
-                sheet = new GraphSheet(script, _files.OpenGraph(script), new SheetShared(Breakpoints, _debugger!, _command));
+                sheet = AddSheet(script, _files);
             }
             catch (Exception error) when (Failed(error))
             {
@@ -452,12 +452,35 @@ internal sealed class GraphView : Border
                 _list.SelectedItem = _current?.Script;
                 return;
             }
-
-            AddTab(sheet);
         }
 
         _status.Text = "";
         Select(sheet);
+    }
+
+    /// <summary>
+    /// The file of a script that is open here, so an assistant and a person edit one copy and the person sees each
+    /// edit. A script that is not open gets a tab and is shown. One that is open stays where it is. Throws
+    /// <see cref="IOException"/> when the engine cannot load it, and <see cref="InvalidOperationException"/> when no
+    /// project is shown.
+    /// </summary>
+    internal IGraphFile OpenFile(string script)
+    {
+        if (_sheets.Find(open => open.Script == script) is { } open)
+        {
+            return open.Graph;
+        }
+
+        var sheet = AddSheet(script, _files ?? throw new InvalidOperationException("No project is open."));
+        Select(sheet);
+        return sheet.Graph;
+    }
+
+    GraphSheet AddSheet(string script, IGraphFiles files)
+    {
+        var sheet = new GraphSheet(script, files.OpenGraph(script), new SheetShared(Breakpoints, _debugger!, _command));
+        AddTab(sheet);
+        return sheet;
     }
 
     void AddTab(GraphSheet sheet)

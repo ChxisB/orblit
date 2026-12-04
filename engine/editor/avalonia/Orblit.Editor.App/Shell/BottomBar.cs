@@ -18,8 +18,8 @@ internal enum StatusKind
 
 /// <summary>
 /// The bar under the viewport. Panel tabs on the left, each opening its panel over the bar, with a badge on Output
-/// while errors wait to be read. On the right the last message with a mark for its kind, a rule, the version and
-/// the pin.
+/// while errors wait to be read. On the right the last message with a mark for its kind, a rule, the AI icon, the
+/// version and the pin.
 /// </summary>
 internal sealed class BottomBar : Grid
 {
@@ -50,6 +50,8 @@ internal sealed class BottomBar : Grid
     readonly ContentControl _statusIcon = new() { Margin = new Thickness(0, 0, Gaps.Tight, 0), VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _status = new() { Text = "Starting the engine.", FontSize = 12, Foreground = EditorBrushes.TextSoft, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
     readonly Border _separator = Parts.Rule();
+    // An even side puts the same padding on both sides, so the 26 pixel button stays square. A 13 pixel icon rounds to 25.
+    readonly Button _ai = Parts.IconButton("Sparkle", "AI link", 14);
     readonly Button _version = new()
     {
         Padding = new Thickness(Gaps.Tight, 0),
@@ -95,7 +97,7 @@ internal sealed class BottomBar : Grid
         var right = new DockPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(Gaps.Item, 0), VerticalAlignment = VerticalAlignment.Center };
         _separator.Margin = new Thickness(Gaps.Item, 0);
         _pin.Margin = new Thickness(Gaps.Tight, 0, 0, 0);
-        foreach (var (control, side) in new (Control, Dock)[] { (_pin, Dock.Right), (_version, Dock.Right), (_separator, Dock.Right), (_statusIcon, Dock.Left) })
+        foreach (var (control, side) in new (Control, Dock)[] { (_pin, Dock.Right), (_version, Dock.Right), (_ai, Dock.Right), (_separator, Dock.Right), (_statusIcon, Dock.Left) })
         {
             DockPanel.SetDock(control, side);
             right.Children.Add(control);
@@ -131,6 +133,9 @@ internal sealed class BottomBar : Grid
     internal Border Separator => _separator;
 
     internal Button VersionButton => _version;
+
+    /// <summary>The AI icon. The window gives it a popover.</summary>
+    internal Button AiButton => _ai;
 
     internal FixedToggle PinButton => _pin;
 

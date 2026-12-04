@@ -46,6 +46,17 @@ internal sealed class EditHistory(TimeProvider time)
         Changed?.Invoke();
     }
 
+    /// <summary>Takes back the edits since the last commit and drops them, so a failed action leaves no step.</summary>
+    public void Cancel()
+    {
+        foreach (var edit in Enumerable.Reverse(_pending))
+        {
+            edit.Undo();
+            edit.Forget?.Invoke(false);
+        }
+        _pending.Clear();
+    }
+
     /// <summary>Takes steps back or makes them again until this many are done.</summary>
     public void GoTo(int done)
     {

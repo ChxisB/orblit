@@ -76,7 +76,7 @@ public sealed class PanelDragTests
             window.MouseUp(from + new Point(2, 2), MouseButton.Left);
 
             Assert.Equal(1, window.InspectorDock.SelectedIndex);
-            Assert.Equal(["Inspector", "Signals"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Signals", "Assistant"], window.InspectorDock.Titles);
             Assert.Empty(Marks(window.InspectorDock));
         });
     }
@@ -91,7 +91,7 @@ public sealed class PanelDragTests
             Drag("Signals", Strip(window.FileDock, window), window);
 
             Assert.Equal(["Files", "History", "Signals"], window.FileDock.Titles);
-            Assert.Equal(["Inspector"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Assistant"], window.InspectorDock.Titles);
             Assert.Equal("Signals", window.FileDock.Chosen.Title);
             Assert.Contains(window.FileDock.Content, window.FileDock.GetVisualDescendants());
             Assert.Equal("Moved Signals in with Files.", window.Status);
@@ -131,7 +131,7 @@ public sealed class PanelDragTests
 
             Assert.Null(TopLevel.GetTopLevel(files));
             AssertBox(8, 46, 280, 1225, BoxOf(window.SceneDock, window));
-            Assert.Equal(["Inspector", "Signals", "History", "Files"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Signals", "Assistant", "History", "Files"], window.InspectorDock.Titles);
         });
     }
 
@@ -195,7 +195,8 @@ public sealed class PanelDragTests
             Drag("Files", new Point(window.Bounds.Width - 20, 600), window);
 
             var files = GroupOf("Files", window);
-            Assert.Equal(DockSlot.UpperRight, files.Slot);
+            // The hidden Assistant tabs still hold the upper right, so the side opens on the lower right.
+            Assert.Equal(DockSlot.LowerRight, files.Slot);
             Assert.True(files.IsEffectivelyVisible);
             Assert.Equal(["Files"], files.Titles);
         });
@@ -239,7 +240,7 @@ public sealed class PanelDragTests
             Click(move);
             window.UpdateLayout();
 
-            Assert.Equal(["Inspector", "Signals", "History"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Signals", "Assistant", "History"], window.InspectorDock.Titles);
             Assert.Equal("History", window.InspectorDock.Chosen.Title);
             Assert.Equal("Moved History in with Inspector.", window.Status);
         });
@@ -289,7 +290,7 @@ public sealed class PanelDragTests
             Assert.Empty(Marks(window.FileDock));
 
             Drop(to, window);
-            Assert.Equal(["Inspector", "Signals"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Signals", "Assistant"], window.InspectorDock.Titles);
             Assert.Equal(["Files", "History"], window.FileDock.Titles);
         });
     }
@@ -333,7 +334,7 @@ public sealed class PanelDragTests
 
             Assert.Equal(["Scene", "Import"], window.SceneDock.Titles);
             Assert.Equal(["Files", "History"], window.FileDock.Titles);
-            Assert.Equal(["Inspector", "Signals"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Signals", "Assistant"], window.InspectorDock.Titles);
             Assert.Equal(files, BoxOf(window.FileDock, window));
             Assert.Equal(3, window.GetVisualDescendants().OfType<DockTabs>().Count());
         });

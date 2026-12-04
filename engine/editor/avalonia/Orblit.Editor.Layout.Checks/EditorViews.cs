@@ -34,6 +34,13 @@ internal static class EditorViews
         ("Game running", RunGame),
         ("Output", (window, _) => BarOf(window).Open(0)),
         ("Debugger", (window, _) => BarOf(window).Open(1)),
+        ("AI chat, empty", (window, _) => AiViews.OpenChat(window, ChatShot.Empty)),
+        ("AI chat, with lines", (window, _) => AiViews.OpenChat(window, ChatShot.Talked)),
+        ("AI chat, asking", (window, _) => AiViews.OpenChat(window, ChatShot.Asking)),
+        ("AI link, off", (window, _) => AiViews.Open(window, on: false)),
+        ("AI link, on, with calls", (window, _) => AiViews.Open(window, on: true)),
+        ("AI popover, chat", (window, _) => AiViews.OpenPopover(window, connect: false)),
+        ("AI popover, connect", (window, _) => AiViews.OpenPopover(window, connect: true)),
         ("2D, middle narrow", Narrow((window, _) => Tab(window, "2D"))),
         ("Script open, middle narrow", Narrow((window, _) => OpenScript(window))),
         ("Graph open, middle narrow", Narrow((window, _) => OpenGraph(window))),
@@ -65,6 +72,7 @@ internal static class EditorViews
         ("Export, Switch", (window, scene) => ExportOn(window, scene, "Switch")),
         ("Export, build parts", (window, scene) => ExportOn(window, scene, ExportRows.BuildParts)),
         ("Project settings", (window, _) => Menu(window, "Project settings…")),
+        ("Project settings, AI", (window, _) => ProjectAi(window)),
         ("Always loaded", (window, _) => Menu(window, "Always loaded…")),
         ("Keys and buttons", (window, _) => Menu(window, "Keys and buttons…")),
         ("All keys", (window, _) => Menu(window, "All keys")),
@@ -336,6 +344,14 @@ internal static class EditorViews
         scene.ExportList.Add(new ExportPreset("iOS", "iOS", "build/Game.ipa") { AppId = "com.studio.game", Scenes = ["res://field.oscn", "res://levels/third.oscn"] });
         Menu(window, "Export game…");
         window.Export.Rows.Pick("iOS");
+    }
+
+    static void ProjectAi(EditorWindow window)
+    {
+        AiViews.Attach(window);
+        Menu(window, "Project settings…");
+        var sections = window.ProjectSettingsDialog.Sections;
+        sections.SelectedIndex = sections.Items.Count - 1;
     }
 
     static void Menu(EditorWindow window, string header)

@@ -1,6 +1,9 @@
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Interactivity;
+using Orblit.Editor.App.Ai;
+using Orblit.Editor.App.Launcher;
+using Orblit.Editor.App.Shell;
 using Orblit.Editor.Bridge;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
 
@@ -162,5 +165,77 @@ public sealed class ProjectSettingsToolTests
             Assert.Empty(tool.Rows);
             Assert.Equal("project.orblit did not load.", tool.Status.Text);
         });
+    }
+
+    static AiKeysPane Pane(string folder)
+    {
+        File.WriteAllText(Path.Combine(folder, "project.orblit"), "config_version=5\n\n[application]\n\nconfig/name=\"Cube\"\n");
+        return new AiKeysPane(new AiSettings(new EditorSettings(Path.Combine(folder, "editor_settings.cfg")), _ => null), new AiChoice(folder));
+    }
+
+    [Fact]
+    public void The_AI_section_comes_last_and_shows_the_pane_when_it_is_picked()
+    {
+        var folder = Directory.CreateTempSubdirectory("ai-section").FullName;
+        try
+        {
+            UiThread.Run(() =>
+            {
+                var tool = new ProjectSettingsTool();
+                tool.Show(Scene());
+                tool.ShowAi(Pane(folder));
+                tool.Open();
+
+                Assert.Equal(["Application › Config", "Display › Window", "AI"], Sections(tool));
+                Assert.Null(tool.AiPane!.View.Parent);
+
+                tool.Sections.SelectedIndex = 2;
+
+                Assert.NotNull(tool.AiPane.View.Parent);
+                Assert.Empty(tool.Rows);
+
+                tool.Sections.SelectedIndex = 0;
+
+                Assert.Null(tool.AiPane.View.Parent);
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void A_search_for_a_service_finds_the_AI_section_and_a_search_for_a_setting_does_not()
+    {
+        var folder = Directory.CreateTempSubdirectory("ai-search").FullName;
+        try
+        {
+            UiThread.Run(() =>
+            {
+                var tool = new ProjectSettingsTool();
+                tool.Show(Scene());
+                tool.ShowAi(Pane(folder));
+                tool.Open();
+
+                tool.SearchBox.Text = "gemini";
+
+                Assert.Equal(["AI"], Sections(tool));
+
+                tool.SearchBox.Text = "width";
+
+                Assert.Equal(["Display › Window"], Sections(tool));
+            });
+        }
+        finally
+        {
+            Directory.Delete(folder, true);
+        }
+    }
+
+    [Fact]
+    public void Without_the_AI_parts_there_is_no_AI_section()
+    {
+        UiThread.Run(() => Assert.DoesNotContain("AI", Sections(Opened(Scene()))));
     }
 }

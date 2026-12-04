@@ -107,7 +107,7 @@ public sealed class BottomBarTests
     }
 
     [Fact]
-    public void The_rule_is_one_by_eighteen_and_eight_pixels_clear_of_the_status_and_the_version()
+    public void The_rule_is_one_by_eighteen_and_eight_pixels_clear_of_the_status_and_the_AI_icon()
     {
         UiThread.Run(() =>
         {
@@ -119,8 +119,24 @@ public sealed class BottomBarTests
             var separator = BoxOf(bar.Separator, window);
 
             AssertBox(BoxOf(status, window).Right + 8, 1243, 1, 18, separator);
-            Assert.Equal(separator.Right + 8, BoxOf(bar.VersionButton, window).X);
+            Assert.Equal(separator.Right + 8, BoxOf(bar.AiButton, window).X);
             Assert.Equal(Color.Parse("#32271F"), ((ISolidColorBrush)bar.Separator.Background!).Color);
+        });
+    }
+
+    [Fact]
+    public void The_AI_icon_is_a_square_button_that_sits_just_before_the_version()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            var bar = BarOf(window);
+            var icon = BoxOf(bar.AiButton, window);
+
+            Assert.Equal(26, icon.Width);
+            Assert.Equal(26, icon.Height);
+            Assert.Equal(icon.Right, BoxOf(bar.VersionButton, window).X);
+            Assert.Equal("AI link", ToolTip.GetTip(bar.AiButton));
         });
     }
 

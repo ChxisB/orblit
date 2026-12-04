@@ -12,6 +12,7 @@ using Avalonia.LogicalTree;
 using Avalonia.Media;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using Orblit.Editor.App.Ai;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -69,6 +70,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly ViewportToolbar _toolbar;
     readonly TitleBar _titleBar;
     readonly BottomBar _bottomBar = new();
+    readonly AiView _ai;
     readonly DispatcherTimer _pollTimer = new() { Interval = PollInterval };
     readonly ScenePane _scenePane;
     readonly DockTabs _sceneDock;
@@ -94,12 +96,14 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     const double ViewportMiddle = 480;
     const double WorkspaceMiddle = 700;
     const string LayoutSection = "layout";
+    internal const string AssistantTab = "Assistant";
     IEditorScene? _scene;
     // The scene once it loads, and the project's folder before that.
     IProjectFiles? _files;
     OutlineNode? _root;
     readonly RulerPoints _ruler = new();
-    bool _edited;
+    // The assistant's render reads it from another thread.
+    volatile bool _edited;
     // The edits since the scene opened or was last saved, and when that was, for the Save changes dialog.
     int _edits;
     DateTimeOffset _since;
@@ -213,18 +217,28 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _inspectorPane.Picked += _scenePane.Select;
         _sceneDock = new DockTabs(new DockPage("Scene", "SceneFile", _scenePane), new DockPage("Import", "Load", _import)) { Slot = DockSlot.UpperLeft };
         _fileDock = new DockTabs(new DockPage("Files", "Filesystem", _scenes), new DockPage("History", "History", _historyPane, _historyPane.ClearButton)) { Slot = DockSlot.LowerLeft };
-        _inspectorDock = new DockTabs(new DockPage("Inspector", "ListSelect", _inspectorPane), new DockPage("Signals", "Signals", _signals)) { Slot = DockSlot.UpperRight };
+        _ai = new AiView(_bottomBar.AiButton, _time, Copy);
+        _inspectorDock = new DockTabs(
+            new DockPage("Inspector", "ListSelect", _inspectorPane),
+            new DockPage("Signals", "Signals", _signals),
+            new DockPage(AssistantTab, "Sparkle", _ai.Seat)) { Slot = DockSlot.UpperRight };
         _toolbar = new ViewportToolbar(_frame, CommandKey);
         _toolbar.LockButton.Click += (_, _) => ToggleFlag(_scene!.SetLocked, selected => selected.Locked, "Locked", "Unlocked");
         _toolbar.GroupButton.Click += (_, _) => ToggleFlag(_scene!.SetGrouped, selected => selected.Grouped, "Grouped", "Ungrouped");
         _toolbar.KeepChildrenButton.IsCheckedChanged += (_, _) => _scene?.KeepChildren = _toolbar.KeepChildren;
         _center = new CenterArea(new CenterParts(_sceneTabs, _toolbar, _viewport, _bottomBar, CommandKey));
         _docks = new DockArea(_center, _sceneDock, _fileDock, _inspectorDock) { LeastMiddle = ViewportMiddle };
+        _ai.Requested += ToggleAssistant;
+        _ai.DockRequested += OpenAssistant;
+        _ai.PopRequested += HideAssistant;
+        ShutAssistant(settings?.Section(LayoutSection));
         _sceneTabs.LockButton.Click += (_, _) => _docks.Locked = !_docks.Locked;
         _docks.Changed += () =>
         {
             _sceneTabs.ShowPanelsHidden(_docks.PanelsHidden);
             _sceneTabs.ShowLayoutLocked(_docks.Locked);
+            // The chat is docked while its panel shows, whichever way the panel came to show.
+            _ai.Hold(_docks.IsShown(AssistantTab));
         };
         _docks.FloatKeyDown += FloatKey;
         // Only a file the app was given keeps the layout, so no test or tool touches the user's own by accident.
@@ -232,6 +246,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         {
             KeepLayout(settings);
         }
+
+        _ai.Hold(_docks.IsShown(AssistantTab));
 
         // A layout that comes back says nothing, so the words start after it.
         _docks.Said += message => Say(message);
@@ -267,7 +283,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _ai.Popover, _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -352,6 +368,19 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal Button FrameButton => _frame;
 
     internal string Status => _bottomBar.Status;
+
+    internal AiView Ai => _ai;
+
+    /// <summary>Gives the AI panels their link. A link the person left on starts here, and a start that fails shows in the bar too.</summary>
+    internal void AttachAssistant(AssistantParts parts)
+    {
+        _ai.Attach(parts);
+        _projectSettings.ShowAi(new AiKeysPane(parts.Settings, parts.Choice));
+        if (_ai.Fault is { } fault)
+        {
+            Fail($"The AI link did not start. {fault}");
+        }
+    }
 
     internal ToastStack Toasts => _toasts;
 
@@ -713,6 +742,53 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         {
             _layoutFile = null;
         }
+    }
+
+    // The icon, while the chat is docked, hides the panels when the chat is the one on show and brings them forward when not.
+    void ToggleAssistant()
+    {
+        var group = _docks.GroupOf(AssistantTab);
+        if (!_docks.PanelsHidden && group.IsShown(AssistantTab) && group.Chosen.Title == AssistantTab)
+        {
+            HideAssistant();
+        }
+        else
+        {
+            OpenAssistant();
+        }
+    }
+
+    void OpenAssistant()
+    {
+        if (!_docks.IsShown(AssistantTab))
+        {
+            _docks.ToggleTab(AssistantTab);
+        }
+
+        _docks.Show(AssistantTab);
+        _ai.Reload();
+        // The box takes the cursor once the panel has a size, which is the turn after it shows.
+        Dispatcher.UIThread.Post(_ai.FocusChat, DispatcherPriority.Input);
+    }
+
+    void HideAssistant()
+    {
+        if (_docks.IsShown(AssistantTab))
+        {
+            _docks.ToggleTab(AssistantTab);
+        }
+    }
+
+    // The assistant starts in the popover, so its panel starts hidden. A layout saved before the panel existed has
+    // nothing to say about it. One that lists it is applied as it is, and the assistant comes back docked.
+    void ShutAssistant(IReadOnlyDictionary<string, string>? saved)
+    {
+        if (saved is not null && saved.Values.Any(titles => titles.Contains(AssistantTab, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        _docks.ToggleTab(AssistantTab);
     }
 
     void KeepLayout(EditorSettings settings)
@@ -1389,12 +1465,92 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             return false;
         }
 
+        ShowOpened();
+        return true;
+    }
+
+    // A scene that opens has no edits yet, even when Don't save left some behind.
+    void ShowOpened()
+    {
         ShowEdited(false);
         Reload(0);
         Remember(_scene!.SceneFile);
         _since = _time.GetLocalNow();
         Say(OpenedStatus());
-        return true;
+    }
+
+    /// <summary>
+    /// The tools of an assistant over the open project. A call from another thread runs on the interface thread, which
+    /// owns the engine, and shows its work in the window. An edit is an undo step here. A graph script is the copy the
+    /// Graph workspace has open.
+    /// </summary>
+    internal AiCatalogue AssistantTools() => new(
+        _scene ?? throw new InvalidOperationException("The engine has not started."),
+        _history,
+        new AiHost
+        {
+            OnOwner = (tool, call) => Dispatcher.UIThread.Invoke(() => RunForAssistant(tool, call)),
+            OpenGraph = _graph.OpenFile,
+            SceneEdited = () => _edited,
+        });
+
+    AiResult RunForAssistant(AiTool tool, Func<AiResult> call)
+    {
+        if (Refusal(tool) is { } reason)
+        {
+            return AiResult.Failed("refused", reason);
+        }
+
+        var done = _history.Done;
+        var result = call();
+        if (!result.IsError)
+        {
+            ShowAssistantWork(tool, _history.Done != done);
+        }
+
+        return result;
+    }
+
+    // A scene that opens takes the place of the one on show, with its edits and its undo steps. A script written to
+    // disk under edits in the Script panel would be overwritten when the person saves. Those are the person's work,
+    // so the assistant is told to save them or ask.
+    string? Refusal(AiTool tool) => tool.Name switch
+    {
+        "scene_open" or "scene_create" when _edited =>
+            "The open scene has edits that are not saved. Call scene_save to keep them, or ask the person to discard them in the editor.",
+        "script_write" or "script_patch" when _script.IsDirty =>
+            "The Script panel has edits that are not saved. Ask the person to save or discard them in the editor.",
+        _ => null,
+    };
+
+    void ShowAssistantWork(AiTool tool, bool edited)
+    {
+        if (tool.Name is "scene_open" or "scene_create")
+        {
+            ShowOpened();
+        }
+        else if (tool.Name == "scene_save")
+        {
+            ShowEdited(false);
+            _since = _time.GetLocalNow();
+            Say("The assistant saved the scene.", StatusKind.Done);
+        }
+        else if (edited)
+        {
+            Reload(_scenePane.Selected?.Handle ?? 0);
+            ShowEdited(true);
+            Say($"The assistant ran {tool.Name}. Save keeps the change.");
+        }
+
+        if (tool.Kind == AiKind.File)
+        {
+            ShowScenes();
+        }
+
+        if (tool.Name is "script_write" or "script_patch")
+        {
+            _script.Reload();
+        }
     }
 
     // Open Recent lists the scenes opened this session, newest first. An edit reloads the scene and opens nothing,

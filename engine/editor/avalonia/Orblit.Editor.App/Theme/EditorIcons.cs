@@ -33,6 +33,10 @@ internal static partial class EditorIcons
         s_icons["Bin"] = Line("M5 7h14M10 7V4.5h4V7M7 7l1 13h8l1-13");
         s_icons["StepArrow"] = Line("M5 12h14M13 6l6 6-6 6");
         s_icons["Sliders"] = Line("M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4");
+        // Ours: the buttons that move the AI chat into a dock panel and back into its popover.
+        s_icons["DockRight"] = Line("M4 5.5h16v13H4zM14.5 5.5v13");
+        s_icons["Popover"] = Line("M4.5 5h15v10.5H13L10 19v-3.5H4.5z");
+        s_icons["Sparkle"] = Line("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z");
     }
 
     static IconDrawing Line(string path) =>

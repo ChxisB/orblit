@@ -25,7 +25,7 @@ public sealed class NewProjectTests : IDisposable
     {
         new NewProject("Space \"Ranger\"", _folder) { Template = ProjectTemplate.Spatial, Script = FirstScript.Csharp }.Make(_ => { });
 
-        Assert.Equal(["Main.cs", "SpaceRanger.csproj", "SpaceRanger.slnx", "main.oscn", "project.orblit"], Made());
+        Assert.Equal(["AGENTS.md", "Main.cs", "SpaceRanger.csproj", "SpaceRanger.slnx", "main.oscn", "project.orblit"], Made());
         Assert.Equal(
             "config_version=5\n\n[application]\n\nconfig/name=\"Space \\\"Ranger\\\"\"\nconfig/tags=PackedStringArray(\"3D\", \"C#\")\n"
             + "run/main_scene=\"res://main.oscn\"\nconfig/features=PackedStringArray(\"1.7\", \"C#\")\n\n[dotnet]\n\nproject/assembly_name=\"SpaceRanger\"\n",
@@ -45,7 +45,7 @@ public sealed class NewProjectTests : IDisposable
     {
         new NewProject("Runner", _folder) { Template = ProjectTemplate.Planar, Script = FirstScript.Graph }.Make(_ => { });
 
-        Assert.Equal(["main.ograph", "main.oscn", "project.orblit"], Made());
+        Assert.Equal(["AGENTS.md", "main.ograph", "main.oscn", "project.orblit"], Made());
         Assert.Equal("[orb_resource type=\"GraphScript\" format=3]\n\n[resource]\nbase_type = &\"Entity2D\"\n", Read("main.ograph"));
         Assert.Contains("config/tags=PackedStringArray(\"2D\", \"Graph\")\n", Read("project.orblit"));
         Assert.DoesNotContain("[dotnet]", Read("project.orblit"));
@@ -60,8 +60,16 @@ public sealed class NewProjectTests : IDisposable
     {
         new NewProject("Blank", _folder) { Template = ProjectTemplate.Empty, Script = FirstScript.None }.Make(_ => { });
 
-        Assert.Equal(["project.orblit"], Made());
+        Assert.Equal(["AGENTS.md", "project.orblit"], Made());
         Assert.Equal("config_version=5\n\n[application]\n\nconfig/name=\"Blank\"\nconfig/features=PackedStringArray(\"1.7\", \"C#\")\n", Read("project.orblit"));
+    }
+
+    [Fact]
+    public void Every_project_holds_the_notes_that_send_an_assistant_to_the_guide()
+    {
+        new NewProject("Blank", _folder) { Template = ProjectTemplate.Empty, Script = FirstScript.None }.Make(_ => { });
+
+        Assert.Equal(NewProject.AssistantNotes, Read("AGENTS.md"));
     }
 
     [Fact]

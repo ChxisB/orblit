@@ -127,6 +127,7 @@ internal sealed class NewProject
     IEnumerable<(string File, string Text)> Files()
     {
         yield return ("project.orblit", Settings());
+        yield return ("AGENTS.md", AssistantNotes);
         if (Script == FirstScript.Csharp)
         {
             yield return ("Main.cs", $"using Orblit;\n\npublic partial class Main : {RootType}\n{{\n    public override void OnStart() => Orb.Print(\"Main started\");\n}}\n");
@@ -222,6 +223,24 @@ internal sealed class NewProject
         text.Append(Template == ProjectTemplate.Spatial ? SpatialNodes : PlanarNodes);
         return text.ToString();
     }
+
+    /// <summary>The file an AI assistant reads first. It sends the assistant to the guide tool and holds only what that tool cannot say before it is called.</summary>
+    internal const string AssistantNotes = """
+        # Notes for AI assistants
+
+        This is an Orblit project. The editor offers tools an assistant can call.
+
+        Call the `guide` tool first. With no topic it lists the topics. Read `workflow` before you build.
+
+        - Call `project_info` to see the scenes, scripts, graph scripts and autoloads.
+        - Paths start with `res://`. A scene ends in `.oscn`. A C# script ends in `.cs`. A graph script ends in `.ograph`.
+        - An entity is named by its path from the scene root. The root is a dot. Its child Lamp is `Lamp`.
+        - A scene edit is not on the disk until `scene_save`.
+        - Check with `script_check` and `graph_check` after a run of edits.
+        - Look at a scene with `render_scene`. It draws the saved file, and `save: true` saves first.
+        - Change project settings with `project_settings`. Do not edit `project.orblit` by hand.
+
+        """;
 
     const string SpatialResources = """
         [sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
