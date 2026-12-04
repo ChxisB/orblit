@@ -610,11 +610,11 @@ public sealed class LauncherTests : IDisposable
             var card = (HoverCard)ToolTip.GetTip(launcher.Nav.Settings)!;
             var settings = launcher.Settings;
 
-            Assert.Equal(("Settings", "Where new projects go, and every key.", key), (card.Title, card.Line, card.Key));
+            Assert.Equal(("Settings", "Where new projects go, the colors, and every key.", key), (card.Title, card.Line, card.Key));
             Assert.Equal(["Settings", key], Texts(launcher.Nav.Settings));
             Click(launcher.Nav.Settings);
             Assert.True(settings.Dialog.IsVisible);
-            Assert.Equal(("Settings", "Where new projects go, and every key."), (settings.Dialog.Title, settings.Dialog.Why.Text));
+            Assert.Equal(("Settings", "Where new projects go, the colors, and every key."), (settings.Dialog.Title, settings.Dialog.Why.Text));
             Assert.Contains("New projects go in", Texts(settings.Dialog.Card));
             Assert.Contains("New project puts each new folder here. Orblit makes the folder if it is not there yet.", Texts(settings.Dialog.Card));
             Assert.Equal("Done", settings.Dialog.MainText);
@@ -623,6 +623,36 @@ public sealed class LauncherTests : IDisposable
             Assert.False(settings.Dialog.IsVisible);
             Press(launcher, Key.OemComma, launcher.CommandKey);
             Assert.True(settings.Dialog.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void The_colours_row_changes_the_palette_at_once_and_keeps_the_choice_for_the_next_start()
+    {
+        UiThread.Run(() =>
+        {
+            try
+            {
+                var launcher = Open();
+                var settings = launcher.Settings;
+                Click(launcher.Nav.Settings);
+
+                Assert.Equal(["Ember", "Graphite", "Orchid", "Tide"], settings.PaletteChoice.Choices.Select(choice => choice.Content as string));
+                Assert.Equal(0, settings.PaletteChoice.SelectedIndex);
+                settings.PaletteChoice.SelectedIndex = 3;
+
+                Assert.Same(Palette.Tide, Palette.Current);
+                Assert.Equal("Tide", List.Settings().PaletteName());
+                Assert.Contains(settings.Rows(), row => row.Name == "Color palette" && row.Key == "Tide");
+
+                settings.Dialog.Close();
+                settings.Open();
+                Assert.Equal(3, settings.PaletteChoice.SelectedIndex);
+            }
+            finally
+            {
+                Palette.Use(Palette.Ember);
+            }
         });
     }
 

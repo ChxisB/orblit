@@ -12,7 +12,7 @@ public sealed class TreeGuidesTests
 {
     static readonly Color Vertical = Color.Parse("#261E19");
     static readonly Color Stub = Color.Parse("#32271F");
-    static readonly Color Lit = Color.Parse("#4A3C33");
+    static readonly Color Lit = Color.Parse("#493E34");
 
     static TreeViewItem[] Items(TreeView tree) => [.. tree.GetVisualDescendants().OfType<TreeViewItem>()];
 

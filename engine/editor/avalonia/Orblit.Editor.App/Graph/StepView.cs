@@ -73,21 +73,24 @@ internal sealed class StepView
     const string RerouteKind = "reroute";
     const string FlowSuffix = "flow";
 
-    static readonly IBrush s_body = new ImmutableSolidColorBrush(EditorColors.Popover);
+    static readonly IBrush s_body = EditorBrushes.Popover;
     static readonly IBrush s_field = EditorBrushes.Field;
-    static readonly IBrush s_dim = new ImmutableSolidColorBrush(EditorColors.TextDim);
+    static readonly IBrush s_dim = EditorBrushes.TextDim;
     static readonly IBrush s_problem = Fill("#e0605a");
     static readonly IBrush s_breakpoint = EditorBrushes.Fault;
     static readonly IBrush s_warning = EditorBrushes.Warn;
     static readonly IPen s_current = new Pen(Fill("#f2d34f"), 3).ToImmutable();
-    static readonly IPen s_border = new Pen(EditorBrushes.LineStrong, 1).ToImmutable();
-    static readonly IPen s_rule = new Pen(EditorBrushes.Line, 1).ToImmutable();
-    static readonly IPen s_selected = new Pen(EditorBrushes.Accent, 2).ToImmutable();
+    static readonly IPen s_border = new Pen(EditorBrushes.LineStrong, 1);
+    static readonly IPen s_rule = new Pen(EditorBrushes.Line, 1);
+    static readonly IPen s_selected = new Pen(EditorBrushes.Accent, 2);
     static readonly IPen s_broken = new Pen(s_problem, 2).ToImmutable();
     static readonly Typeface s_face = new(EditorTheme.Font);
     static readonly Typeface s_bold = new(EditorTheme.Font, FontStyle.Normal, FontWeight.SemiBold);
     // The canvas tints a header from the left and fades it out. The category picks one of its five step tints.
-    static readonly IBrush[] s_categories = [.. new[] { EditorColors.Accent, Color.Parse("#8DB8FF"), Color.Parse("#7FD4C1"), Color.Parse("#C792EA"), EditorColors.TextSoft }.Select(HeaderFill)];
+    // Two of the five follow the palette, so a new palette makes them again.
+    static IBrush[] s_categories = Categories();
+
+    static StepView() => Palette.Changed += () => s_categories = Categories();
 
     readonly GraphStep _step;
     readonly IReadOnlySet<PinRef> _wired;
@@ -233,6 +236,9 @@ internal sealed class StepView
     }
 
     static IBrush Fill(string color) => new ImmutableSolidColorBrush(Color.Parse(color));
+
+    static IBrush[] Categories() =>
+        [.. new[] { EditorColors.Accent, Color.Parse("#8DB8FF"), Color.Parse("#7FD4C1"), Color.Parse("#C792EA"), EditorColors.TextSoft }.Select(HeaderFill)];
 
     static IBrush HeaderFill(Color tint) => new LinearGradientBrush
     {

@@ -424,7 +424,7 @@ public sealed class ShellLayoutTests
                 Assert.Equal(EditorColors.Panel, ((ISolidColorBrush)island.Background!).Color);
                 Assert.Equal(EditorColors.Line, ((ISolidColorBrush)island.BorderBrush!).Color);
                 Assert.Equal(new Thickness(1), island.BorderThickness);
-                Assert.Equal(new CornerRadius(10), island.CornerRadius);
+                Assert.Equal(new CornerRadius(18), island.CornerRadius);
                 Assert.True(island.ClipToBounds);
             }
         });
@@ -454,7 +454,7 @@ public sealed class ShellLayoutTests
             Assert.Equal(26, tab.Height);
             Assert.Equal(dock.X + 1 + 8, tab.X);
             Assert.Equal(dock.Y + 1 + 6, tab.Y);
-            Assert.Equal(new CornerRadius(6), window.SceneDock.Tabs[0].CornerRadius);
+            Assert.Equal(new CornerRadius(8), window.SceneDock.Tabs[0].CornerRadius);
         });
     }
 
