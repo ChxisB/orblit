@@ -13,7 +13,7 @@ namespace Orblit.Editor.App.Shell;
 /// </summary>
 internal sealed class DockTabs : Border
 {
-    /// <summary>A 26 pixel row of tabs, the room around it, and the line under it.</summary>
+    /// <summary>A 30 pixel row of tabs, the room around it, and the line under it.</summary>
     internal const double StripHeight = 39;
 
     // Centers a tab in the strip, above the line under it.
