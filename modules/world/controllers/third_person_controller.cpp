@@ -3,9 +3,10 @@
 
 #include "third_person_controller.h"
 
+#include "eye_view.h"
+
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
-#include "scene/spatial/camera_spatial.h"
 
 namespace {
 // Below this horizontal speed the body counts as still and keeps its facing.
@@ -64,11 +65,8 @@ void ThirdPersonController3D::apply_view() {
 }
 
 void ThirdPersonController3D::on_activate() {
-	CameraBoom3D *arm = boom.get();
-	if (arm != nullptr) {
-		if (Camera3D *eye = Object::cast_to<Camera3D>(arm->get_held())) {
-			eye->make_current();
-		}
+	if (const CameraBoom3D *arm = boom.get()) {
+		make_eye_current(arm->get_held());
 	}
 	apply_view();
 }
