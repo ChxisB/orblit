@@ -24,7 +24,11 @@ public sealed class OutputPanelTests
     static (EditorWindow Window, FakeScene Scene) Open()
     {
         var scene = new FakeScene();
-        return (OpenAtReferenceSize(scene), scene);
+        var window = OpenAtReferenceSize(scene);
+        // The window starts with Output open. These tests begin from a shut panel and open it themselves.
+        window.Footer.Open(-1);
+        window.UpdateLayout();
+        return (window, scene);
     }
 
     static void Write(EditorWindow window, FakeScene scene, params string[] lines)
@@ -40,15 +44,35 @@ public sealed class OutputPanelTests
     }
 
     [Fact]
-    public void The_panel_starts_shut_and_takes_no_room_from_the_viewport()
+    public void The_window_starts_with_Output_open_above_the_footer()
     {
         UiThread.Run(() =>
         {
-            var (window, _) = Open();
+            var window = OpenAtReferenceSize();
+            var panel = BoxOf(window.Center.Output, window);
+
+            Assert.True(window.Center.Output.IsVisible);
+            Assert.True(BarOf(window).OutputOpen);
+            Assert.Equal(PanelHeight, panel.Height);
+            Assert.Equal(BoxOf(window.Footer, window).Y - Gaps.Island, panel.Bottom);
+            Assert.False(window.Center.Panels[1].IsVisible);
+        });
+    }
+
+    [Fact]
+    public void A_shut_panel_takes_no_room_from_the_viewport()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            var open = BoxOf(window.Viewport, window).Height;
+
+            window.Footer.Open(-1);
+            window.UpdateLayout();
 
             Assert.False(window.Center.Output.IsVisible);
             Assert.False(BarOf(window).OutputOpen);
-            Assert.Equal(0, window.Center.Output.Bounds.Height);
+            Assert.Equal(open + PanelHeight + CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
         });
     }
 
@@ -330,7 +354,6 @@ public sealed class OutputPanelTests
             var time = new ManualTime();
             var scene = new FakeScene();
             var window = OpenAtReferenceSize(scene, time: time);
-            ClickOn(BarOf(window).OutputTab, window);
 
             Write(window, scene, "first");
             time.Advance(TimeSpan.FromSeconds(62));
@@ -447,6 +470,7 @@ public sealed class OutputPanelTests
         {
             var scene = new FakeScene { SaveFails = true };
             var window = OpenAtReferenceSize(scene);
+            window.Footer.Open(-1);
             window.Outline.SelectedItem = FakeScene.Lamp;
             window.Tools.DuplicateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

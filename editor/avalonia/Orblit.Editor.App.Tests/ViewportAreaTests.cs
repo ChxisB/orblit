@@ -476,7 +476,7 @@ public sealed class ViewportAreaTests
             window.UpdateLayout();
             var chip = BoxOf(window.Toolbar.Chip, window);
 
-            Assert.Equal([317.0, 1226.0, 36.0], [chip.X, chip.Bottom, chip.Height]);
+            Assert.Equal([317.0, 1046.0, 36.0], [chip.X, chip.Bottom, chip.Height]);
             Assert.Equal(EditorBrushes.Floating, window.Toolbar.Chip.Background);
         });
     }
