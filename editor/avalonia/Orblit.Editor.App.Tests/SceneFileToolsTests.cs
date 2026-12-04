@@ -76,7 +76,7 @@ public sealed class SceneFileToolsTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize(new FakeScene());
-            ClickOn(PlanarViewportTests.TabOf(window, TitleBar.Planar), window);
+            ClickOn(TabOf(window, TitleBar.Planar), window);
 
             ClickOn(window.SceneTabs.AddButton, window);
 
