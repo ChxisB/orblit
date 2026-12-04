@@ -201,7 +201,7 @@ internal sealed class ScriptView : Border
         var lists = Lists();
         var editor = EditorIsland();
         Grid.SetColumn(editor, 2);
-        Child = new Grid { ColumnDefinitions = new ColumnDefinitions($"{ListWidth},6,*"), Children = { lists, editor } };
+        Child = new Grid { ColumnDefinitions = new ColumnDefinitions($"{ListWidth},{Gaps.Island},*"), Children = { lists, editor } };
         ShowCaret();
     }
 

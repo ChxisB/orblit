@@ -16,7 +16,7 @@ internal sealed record CenterParts(Control Tabs, ViewportToolbar Toolbar, Contro
 /// </summary>
 internal sealed class CenterArea : Grid
 {
-    internal const double GapHeight = Gaps.Item;
+    internal const double GapHeight = Gaps.Island;
 
     readonly Dictionary<string, Control> _views = [];
     readonly Grid _stage = new() { RowDefinitions = new RowDefinitions($"{DockTabs.StripHeight},*") };

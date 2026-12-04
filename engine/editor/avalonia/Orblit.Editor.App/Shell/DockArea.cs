@@ -29,7 +29,7 @@ internal sealed class DockArea : Grid
         _groups = [.. groups];
         _homes = [.. groups.Select(group => (group, group.Tabs.ToArray(), group.Slot))];
         Middle = center;
-        Margin = new Thickness(Gaps.Item, 0, Gaps.Item, Gaps.Item);
+        Margin = new Thickness(Gaps.Island, 0, Gaps.Island, Gaps.Island);
         Left = new DockSide(_places[DockSlot.UpperLeft], _places[DockSlot.LowerLeft]);
         Right = new DockSide(_places[DockSlot.UpperRight], _places[DockSlot.LowerRight]);
         Control[] columns = [Left, Left.Splitter, center, Right.Splitter, Right];

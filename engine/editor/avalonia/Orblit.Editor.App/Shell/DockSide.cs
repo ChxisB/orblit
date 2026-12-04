@@ -22,7 +22,7 @@ internal sealed class DockSide : Grid
     public DockSide(Control upper, Control lower)
     {
         _places = [upper, lower];
-        RowDefinitions = [new(GridLength.Star) { MinHeight = LeastRow }, new(Gaps.Item, GridUnitType.Pixel), new(GridLength.Star) { MinHeight = LeastRow }];
+        RowDefinitions = [new(GridLength.Star) { MinHeight = LeastRow }, new(Gaps.Island, GridUnitType.Pixel), new(GridLength.Star) { MinHeight = LeastRow }];
         SetRow(_between, 1);
         Splitter.DragCompleted += (_, _) => Resized?.Invoke();
         _between.DragCompleted += (_, _) => Resized?.Invoke();
@@ -61,7 +61,7 @@ internal sealed class DockSide : Grid
         ShowRow(0, upper is not null);
         ShowRow(1, lower is not null);
         _between.IsVisible = upper is not null && lower is not null;
-        RowDefinitions[1].Height = new GridLength(_between.IsVisible ? Gaps.Item : 0);
+        RowDefinitions[1].Height = new GridLength(_between.IsVisible ? Gaps.Island : 0);
         ShowColumn(upper is not null || lower is not null);
     }
 
@@ -115,7 +115,7 @@ internal sealed class DockSide : Grid
         }
 
         column.MinWidth = shown ? _least.Value : 0;
-        body.ColumnDefinitions[GetColumn(Splitter)].Width = new GridLength(shown ? Gaps.Item : 0);
+        body.ColumnDefinitions[GetColumn(Splitter)].Width = new GridLength(shown ? Gaps.Island : 0);
         IsVisible = shown;
         Splitter.IsVisible = shown;
     }
