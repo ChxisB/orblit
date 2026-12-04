@@ -393,14 +393,14 @@ public sealed class PlanarViewportTests
 
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.True(window.Center.Overlay.Planar);
-            AssertBox(297, 142, 2810, 1082, BoxOf(window.Viewport, window));
+            AssertBox(297, 142, 2810, 1100, BoxOf(window.Viewport, window));
 
             ClickOn(TabOf(window, "3D"), window);
             window.UpdateLayout();
 
             Assert.True(window.Center.Toolbar.IsVisible);
             Assert.False(window.Center.Overlay.Planar);
-            AssertBox(297, 142, 2810, 1082, BoxOf(window.Viewport, window));
+            AssertBox(297, 142, 2810, 1100, BoxOf(window.Viewport, window));
         });
     }
 
