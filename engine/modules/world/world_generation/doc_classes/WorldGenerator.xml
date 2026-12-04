@@ -37,7 +37,7 @@
 			<param index="0" name="origin" type="Vector3i" />
 			<param index="1" name="size" type="Vector3i" />
 			<description>
-				Makes the chunk of [param size] cells that starts at [param origin]. Returns [code]null[/code] and prints an error when [param size] is not valid for [method WorldGrid.create].
+				Makes the chunk of [param size] cells that starts at [param origin]. The chunk may reach outside the world. Those cells are made the same way, from their world position. Returns [code]null[/code] and prints an error when [param size] is not valid for [method WorldGrid.create].
 			</description>
 		</method>
 	</methods>
