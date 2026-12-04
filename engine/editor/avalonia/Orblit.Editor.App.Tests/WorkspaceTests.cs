@@ -24,7 +24,7 @@ public sealed class WorkspaceTests
             Assert.False(window.Game.IsVisible);
             Assert.True(window.Center.Toolbar.IsVisible);
             Assert.True(window.Viewport.IsEffectivelyVisible);
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
+            AssertBox(297, 142, 2810, 1082, BoxOf(window.Viewport, window));
         });
     }
 
@@ -53,7 +53,8 @@ public sealed class WorkspaceTests
             ClickOn(Tab(window, "Game"), window);
             ClickOn(Tab(window, "3D"), window);
 
-            Assert.Equal(["2D", "Graph", "Game", "3D"], chosen);
+            // Pressing a mode that the sub bar hides first presses its place, which opens on the mode it showed last.
+            Assert.Equal(["2D", "Graph", "Graph", "Game", "2D", "3D"], chosen);
         });
     }
 }

@@ -336,7 +336,7 @@ public sealed class PlanarToolsTests
 
             Assert.Equal("This view shows 2D scenes and menus. Field has no 2D things yet.", planar.NoteLine.Text);
             Assert.Equal(
-                ["Go to 3D ⌃2", "Open a 2D scene… ⌃⇧O", "Add a 2D thing ⌃A"],
+                ["Go to 3D", "Open a 2D scene… ⌃⇧O", "Add a 2D thing ⌃A"],
                 new[] { planar.SwitchButton, planar.OpenButton, planar.AddButton }.Select(button => string.Join(" ", Texts(button))));
 
             ClickOn(planar.AddButton, window);

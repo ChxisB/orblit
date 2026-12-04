@@ -60,9 +60,9 @@ public sealed class PanelSideTests
             Click(window.SceneDock.Map.Boxes[(int)DockSlot.LowerRight]);
             window.UpdateLayout();
 
-            AssertBox(8, 46, 280, 1225, BoxOf(window.FileDock, window));
-            AssertBox(3116, 46, 316, 609, BoxOf(window.InspectorDock, window));
-            AssertBox(3116, 663, 316, 608, BoxOf(window.SceneDock, window));
+            AssertBox(8, 102, 280, 1169, BoxOf(window.FileDock, window));
+            AssertBox(3116, 102, 316, 581, BoxOf(window.InspectorDock, window));
+            AssertBox(3116, 691, 316, 580, BoxOf(window.SceneDock, window));
         });
     }
 
@@ -77,7 +77,7 @@ public sealed class PanelSideTests
             window.SceneDock.ToggleTab("Import");
             window.UpdateLayout();
 
-            AssertBox(8, 46, 280, 1225, BoxOf(window.FileDock, window));
+            AssertBox(8, 102, 280, 1169, BoxOf(window.FileDock, window));
         });
     }
 

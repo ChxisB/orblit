@@ -66,6 +66,23 @@ internal static class Parts
         return new Border { Classes = { EditorTheme.Island }, Padding = new Thickness(Gaps.Tight), VerticalAlignment = VerticalAlignment.Center, Child = row };
     }
 
+    /// <summary>The tabs of a workspace group on a rounded field of their own, 4 pixels apart with 3 pixels around them.</summary>
+    public static Border TabGroup(IEnumerable<Control> tabs)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Tight };
+        row.Children.AddRange(tabs);
+        return new Border
+        {
+            Background = EditorBrushes.Panel,
+            BorderBrush = EditorBrushes.Line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(3),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = row,
+        };
+    }
+
     /// <summary>
     /// A pill that floats 12 pixels in from an edge of the viewport, on a see-through fill with a stronger edge and
     /// a shadow. It does not clip, so the shadow shows.

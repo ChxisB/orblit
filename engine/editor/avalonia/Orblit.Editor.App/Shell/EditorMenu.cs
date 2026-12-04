@@ -1,10 +1,8 @@
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Controls;
-using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Reactive;
-using Avalonia.VisualTree;
 
 namespace Orblit.Editor.App.Shell;
 
@@ -46,9 +44,6 @@ internal static class EditorMenu
     static readonly AttachedProperty<string?> NoteProperty = AvaloniaProperty.RegisterAttached<NativeMenuItem, string?>("Note", typeof(EditorMenu));
 
     static readonly AttachedProperty<string?> EngineProperty = AvaloniaProperty.RegisterAttached<NativeMenuItem, string?>("Engine", typeof(EditorMenu));
-
-    /// <summary>The header of each item in the in-window bar: its name, the engine's name and its note.</summary>
-    internal static readonly IDataTemplate BarHeader = new FuncDataTemplate<string>((name, _) => new BarLine(name));
 
     internal static string? NoteOf(NativeMenuItem item) => item.GetValue(NoteProperty);
 
@@ -277,18 +272,6 @@ internal static class EditorMenu
             ? new("All keys") { Note = "Every shortcut on one sheet. Press ? to open it" }
             : new("All keys", Key.OemQuestion, KeyModifiers.Shift) { Note = "Every shortcut on one sheet" },
     ];
-
-    // The template gets only the header, so the line reads the item's note and engine name from its menu item
-    // once it shows. A menu opens its items again each time, so a note that changed shows on the next open.
-    sealed class BarLine(string name) : Decorator
-    {
-        protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-        {
-            base.OnAttachedToVisualTree(e);
-            var item = this.FindAncestorOfType<MenuItem>()?.DataContext as NativeMenuItem;
-            Child = Parts.Noted(name, item is null ? null : NoteOf(item), item is null ? null : EngineOf(item));
-        }
-    }
 
     // NativeMenuItem runs a command and has no way to raise its click from outside, so the tests press this.
     sealed class MenuCommand(Action run) : ICommand

@@ -6,6 +6,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
 using Orblit.Editor.Bridge;
 
@@ -59,6 +60,13 @@ internal static class ReferenceWindow
     // A real press and release, so the control runs its own click code and not only the handlers on the event.
     public static void ClickOn(Control control, EditorWindow window)
     {
+        // A mode sits in the sub bar of its header group, so a user presses that group first when the bar shows another.
+        if (control is WorkspaceTab { IsEffectivelyVisible: false } mode && !window.Bar.Groups.Contains(mode))
+        {
+            ClickOn(window.Bar.Groups[(int)TitleBar.GroupOf(mode.Label)], window);
+            window.UpdateLayout();
+        }
+
         var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseDown(center, MouseButton.Left);
         window.MouseUp(center, MouseButton.Left);

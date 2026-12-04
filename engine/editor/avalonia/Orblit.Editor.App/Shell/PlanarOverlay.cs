@@ -117,7 +117,7 @@ internal sealed class PlanarOverlay : Grid
         Tools.HorizontalAlignment = HorizontalAlignment.Left;
         Tools.VerticalAlignment = VerticalAlignment.Top;
         Children.AddRange([_grid, _rulers, Tools, .. ViewPills(command)]);
-        _note = NoteCard(_noteTitle, _noteLine, [Way(_switch, ("Cube", "Go to 3D"), new KeyGesture(Key.D2, command)), Way(_open, ("Load", "Open a 2D scene…"), new KeyGesture(Key.O, command | KeyModifiers.Shift)), Way(_add, ("Add", "Add a 2D thing"), new KeyGesture(Key.A, command))]);
+        _note = NoteCard(_noteTitle, _noteLine, [Way(_switch, ("Cube", "Go to 3D"), null), Way(_open, ("Load", "Open a 2D scene…"), new KeyGesture(Key.O, command | KeyModifiers.Shift)), Way(_add, ("Add", "Add a 2D thing"), new KeyGesture(Key.A, command))]);
         Children.Add(_note);
     }
 
@@ -314,9 +314,10 @@ internal sealed class PlanarOverlay : Grid
     }
 
     // A way out of the note: its icon, its words and its key.
-    static Button Way(Button button, (string Icon, string Words) name, KeyGesture key)
+    // Going to 3D has no key of its own, because a number key chooses a header tab.
+    static Button Way(Button button, (string Icon, string Words) name, KeyGesture? key)
     {
-        button.Content = Parts.Worded(name.Icon, name.Words, Parts.KeyText(key));
+        button.Content = Parts.Worded(name.Icon, name.Words, key is null ? null : Parts.KeyText(key));
         return button;
     }
 
