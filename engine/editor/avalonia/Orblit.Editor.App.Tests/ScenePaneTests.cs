@@ -236,12 +236,41 @@ public sealed class ScenePaneTests
             Assert.Equal("Light from far away, like the sun.", tools.ClassList.Shown[10].Line);
             var words = Texts(tools.ClassList).ToList();
             string[] headings = ["GENERAL", "3D", "2D", "UI", "CAMERAS", "LIGHTS AND SKY", "ANIMATION"];
-            var places = headings.Select(heading => words.IndexOf(heading)).ToList();
+            // The pills above the list spell some of the headings, so the last place is the heading's own.
+            var places = headings.Select(heading => words.LastIndexOf(heading)).ToList();
             Assert.DoesNotContain(-1, places);
             Assert.Equal(places.Order(), places);
             Assert.DoesNotContain(words, text => text == "MOST USED" || text.StartsWith("All kinds", StringComparison.Ordinal));
             Assert.Equal(0, tools.ClassList.Lit);
             Assert.True(tools.ClassList.SearchBox.IsFocused);
+        });
+    }
+
+    [Fact]
+    public void A_pill_narrows_add_a_thing_to_its_group_and_the_search_works_inside_it()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            Click(window.Tools.AddButton);
+            var list = window.Tools.ClassList;
+
+            Assert.Equal(["All", "General", "3D", "2D", "UI", "Cameras", "Lights and sky", "Animation"], list.Pills.Select(pill => pill.Content));
+            Assert.True(list.Pills[0].IsChecked);
+
+            list.Pills[6].IsChecked = true;
+            Assert.Equal(["Lamp", "Spotlight", "Sun light"], list.Shown.Select(choice => choice.Name));
+            Assert.Equal(0, list.Lit);
+
+            list.SearchBox.Text = "sun";
+            Assert.Equal(["Sun light"], list.Shown.Select(choice => choice.Name));
+
+            list.SearchBox.Text = "Marker";
+            Assert.Empty(list.Shown);
+
+            list.Pills[0].IsChecked = true;
+            Assert.Contains("Marker", list.Shown.Select(choice => choice.Name));
+            Assert.False(list.Pills[6].IsChecked);
         });
     }
 
