@@ -9,7 +9,7 @@ namespace Orblit.Editor.App.Launcher;
 
 /// <summary>
 /// The picture on a project card: a sky, a ground and one small shape, a cube for a 3D project and a ball on a bar
-/// for a 2D one. A project of neither kind has the sky and the ground alone. Its tones come from the project's place in the list, so a project keeps its look under any search.
+/// for a 2D one. A project of neither kind has the sky and the ground alone. Its tones come from its folder, so a project keeps its look under any search or sort.
 /// </summary>
 internal sealed class ProjectThumb : Control
 {
