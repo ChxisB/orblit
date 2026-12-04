@@ -1,0 +1,165 @@
+/**************************************************************************/
+/*  editor_log.h                                                          */
+
+#pragma once
+
+#include "core/os/thread.h"
+#include "editor/docks/editor_dock.h"
+#include "scene/ui/button.h"
+#include "scene/ui/line_edit.h"
+#include "scene/ui/rich_text_label.h"
+
+class Timer;
+class UndoRedo;
+
+class EditorLog : public EditorDock {
+	ORBLIT_CLASS(EditorLog, EditorDock);
+
+public:
+	enum MessageType {
+		MSG_TYPE_STD,
+		MSG_TYPE_ERROR,
+		MSG_TYPE_STD_RICH,
+		MSG_TYPE_WARNING,
+		MSG_TYPE_EDITOR,
+	};
+
+private:
+	struct LogMessage {
+		String text;
+		MessageType type;
+		int count = 1;
+		bool clear = true;
+
+		LogMessage() {}
+
+		LogMessage(const String &in_text, MessageType in_type_arg, bool in_clear) :
+				text(in_text),
+				type(in_type_arg),
+				clear(in_clear) {
+		}
+	};
+
+	struct {
+		Color error_color;
+		Ref<Texture2D> error_icon;
+
+		Color warning_color;
+		Ref<Texture2D> warning_icon;
+
+		Color message_color;
+	} theme_cache;
+
+	// Encapsulates all data and functionality regarding filters.
+	struct LogFilter {
+	private:
+		// Force usage of set method since it has functionality built-in.
+		int message_count = 0;
+		bool active = true;
+
+	public:
+		MessageType type;
+		Button *toggle_button = nullptr;
+
+		void initialize_button(const String &in_name_arg, const String &in_tooltip, Callable in_toggled_callback) {
+			toggle_button = heap_new(Button);
+			toggle_button->set_toggle_mode(true);
+			toggle_button->set_pressed(true);
+			toggle_button->set_text(itos(message_count));
+			toggle_button->set_accessibility_name(in_name_arg);
+			toggle_button->set_tooltip_text(in_tooltip);
+			toggle_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+			toggle_button->set_theme_type_variation("EditorLogFilterButton");
+			// When toggled call the callback and pass the MessageType this button is for.
+			toggle_button->connect(SCENE_NAME(toggled), in_toggled_callback.bind(type));
+		}
+
+		int get_message_count() {
+			return message_count;
+		}
+
+		void set_message_count(int in_count) {
+			message_count = in_count;
+			toggle_button->set_text(itos(message_count));
+		}
+
+		bool is_active() {
+			return active;
+		}
+
+		void set_active(bool in_active) {
+			toggle_button->set_pressed(in_active);
+			active = in_active;
+		}
+
+		LogFilter(MessageType in_type_arg) :
+				type(in_type_arg) {
+		}
+	};
+
+	int line_limit = 10000;
+
+	Vector<LogMessage> messages;
+	// Maps MessageTypes to LogFilters for convenient access and storage (don't need 1 member per filter).
+	HashMap<MessageType, LogFilter *> type_filter_map;
+
+	RichTextLabel *log = nullptr;
+
+	Button *clear_button = nullptr;
+
+	Button *collapse_button = nullptr;
+	bool collapse = false;
+
+	LineEdit *search_box = nullptr;
+
+	// Reusable RichTextLabel for BBCode parsing during search
+	RichTextLabel *bbcode_parser = nullptr;
+
+	bool is_loading_state = false; // Used to disable saving requests while loading (some signals from buttons will try to trigger a save, which happens during loading).
+	Timer *save_state_timer = nullptr;
+
+	static void _error_handler(void *in_self, const char *in_func_arg, const char *in_file, int in_line, const char *in_error_arg, const char *in_errorexp, bool in_editor_notify, ErrorHandlerType in_type_arg);
+
+	ErrorHandlerList eh;
+
+	//void _dragged(const Point2& in_ofs);
+	void _meta_clicked(const String &in_meta);
+	void _clear_request();
+	static void _undo_redo_cbk(void *in_self, const String &in_name_arg);
+
+	void _rebuild_log();
+	void _add_log_line(LogMessage &in_message, bool in_replace_previous = false);
+	bool _check_display_message(LogMessage &in_message);
+
+	void _set_filter_active(bool in_active, MessageType in_message_type);
+	void _search_changed(const String &in_text);
+
+	void _process_message(const String &in_msg_arg, MessageType in_type_arg, bool in_clear);
+	void _reset_message_counts();
+	void _set_dock_tab_icon(Ref<Texture2D> in_icon);
+
+	void _set_collapse(bool in_collapse);
+
+	void _start_state_save_timer();
+	void _save_state();
+	void _load_state();
+
+	void _update_theme();
+	void _editor_settings_changed();
+
+protected:
+	void _notification(int in_what);
+	virtual void shortcut_input(const Ref<InputEvent> &in_event) override;
+
+public:
+	void add_message(const String &in_msg_arg, MessageType in_type_arg = MSG_TYPE_STD);
+	void register_undo_redo(UndoRedo *in_undo_redo);
+	void deinit();
+
+	void clear();
+
+	EditorLog();
+	~EditorLog();
+};
+
+DECLARE_VARIANT_ENUM(EditorLog::MessageType);

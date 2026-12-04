@@ -1,0 +1,308 @@
+/**************************************************************************/
+/*  gradient_texture_planar_editor_plugin.cpp                                 */
+
+#include "gradient_texture_planar_editor_plugin.h"
+
+#include "core/input/input.h"
+#include "core/object/callable_mp.h"
+#include "editor/editor_undo_redo_manager.h"
+#include "editor/themes/editor_scale.h"
+#include "editor/widgets/editor_spin_slider.h"
+#include "scene/resources/gradient_texture.h"
+#include "scene/ui/button.h"
+#include "scene/ui/flow_container.h"
+#include "scene/ui/separator.h"
+
+Point2 GradientTexture2DEdit::_get_handle_pos(const Handle in_handle_arg) {
+	// Get the handle's mouse position in pixels relative to offset.
+	return (in_handle_arg == HANDLE_FROM ? texture->get_fill_from() : texture->get_fill_to()).clampf(0, 1) * size;
+}
+
+GradientTexture2DEdit::Handle GradientTexture2DEdit::get_handle_at(const Vector2 &in_pos_arg) {
+	Point2 from_pos = _get_handle_pos(HANDLE_FROM);
+	Point2 to_pos = _get_handle_pos(HANDLE_TO);
+	// If both handles are at the position, grab the one that's closer.
+	if (in_pos_arg.distance_squared_to(from_pos) < in_pos_arg.distance_squared_to(to_pos)) {
+		return Rect2(from_pos.round() - handle_size / 2, handle_size).has_point(in_pos_arg) ? HANDLE_FROM : HANDLE_NONE;
+	} else {
+		return Rect2(to_pos.round() - handle_size / 2, handle_size).has_point(in_pos_arg) ? HANDLE_TO : HANDLE_NONE;
+	}
+}
+
+void GradientTexture2DEdit::set_fill_pos(const Vector2 &in_pos_arg) {
+	if (in_pos_arg.is_equal_approx(initial_grab_pos)) {
+		return;
+	}
+
+	const StringName property_name = (grabbed == HANDLE_FROM) ? "fill_from" : "fill_to";
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Move GradientTexture2D Fill Point"));
+	undo_redo->add_do_property(texture.ptr(), property_name, in_pos_arg);
+	undo_redo->add_undo_property(texture.ptr(), property_name, initial_grab_pos);
+	undo_redo->commit_action();
+}
+
+void GradientTexture2DEdit::gui_input(const Ref<InputEvent> &in_event) {
+	const Ref<InputEventMouseButton> mb = in_event;
+	if (mb.is_valid()) {
+		if (mb->get_button_index() == MouseButton::LEFT) {
+			if (mb->is_pressed()) {
+				grabbed = get_handle_at(mb->get_position() - offset);
+
+				if (grabbed != HANDLE_NONE) {
+					initial_grab_pos = _get_handle_pos(grabbed) / size;
+					queue_redraw();
+				}
+			} else {
+				// Release the handle.
+				if (grabbed != HANDLE_NONE) {
+					set_fill_pos(_get_handle_pos(grabbed) / size);
+					grabbed = HANDLE_NONE;
+					queue_redraw();
+				}
+			}
+		}
+
+		if (grabbed != HANDLE_NONE && mb->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) {
+			texture->set((grabbed == HANDLE_FROM) ? CACHED_NAME("fill_from") : CACHED_NAME("fill_to"), initial_grab_pos);
+			grabbed = HANDLE_NONE;
+			queue_redraw();
+		}
+	}
+
+	// Move handle.
+	const Ref<InputEventMouseMotion> mm = in_event;
+	if (mm.is_valid()) {
+		Vector2 mpos = mm->get_position() - offset;
+
+		Handle handle_at_mpos = get_handle_at(mpos);
+		if (hovered != handle_at_mpos) {
+			hovered = handle_at_mpos;
+			queue_redraw();
+		}
+
+		if (grabbed == HANDLE_NONE) {
+			return;
+		}
+
+		Vector2 new_pos = (mpos / size).clampf(0, 1);
+		if (snap_enabled || mm->is_command_or_control_pressed()) {
+			new_pos = new_pos.snappedf(1.0 / snap_count);
+		}
+
+		// Allow to snap to an axis with Shift.
+		if (mm->is_shift_pressed()) {
+			Vector2 initial_mpos = initial_grab_pos * size;
+			if (Math::abs(mpos.x - initial_mpos.x) > Math::abs(mpos.y - initial_mpos.y)) {
+				new_pos.y = initial_grab_pos.y;
+			} else {
+				new_pos.x = initial_grab_pos.x;
+			}
+		}
+		// Do it directly from the texture so there's no undo/redo until the handle is released.
+		texture->set((grabbed == HANDLE_FROM) ? CACHED_NAME("fill_from") : CACHED_NAME("fill_to"), new_pos);
+	}
+}
+
+void GradientTexture2DEdit::set_texture(Ref<GradientTexture2D> &in_texture) {
+	texture = in_texture;
+	texture->connect_changed(member_callable((CanvasItem *)this, &CanvasItem::queue_redraw));
+}
+
+void GradientTexture2DEdit::set_snap_enabled(bool in_snap_enabled) {
+	snap_enabled = in_snap_enabled;
+	queue_redraw();
+	if (texture.is_valid()) {
+		if (snap_enabled) {
+			texture->set_meta(CACHED_NAME("_snap_enabled"), true);
+		} else {
+			texture->remove_meta(CACHED_NAME("_snap_enabled"));
+		}
+	}
+}
+
+void GradientTexture2DEdit::set_snap_count(int in_snap_count) {
+	snap_count = in_snap_count;
+	queue_redraw();
+	if (texture.is_valid()) {
+		if (snap_count != GradientTexture2DEditor::DEFAULT_SNAP) {
+			texture->set_meta(CACHED_NAME("_snap_count"), snap_count);
+		} else {
+			texture->remove_meta(CACHED_NAME("_snap_count"));
+		}
+	}
+}
+
+void GradientTexture2DEdit::_notification(int in_what) {
+	switch (in_what) {
+		case NOTIFICATION_MOUSE_EXIT: {
+			if (hovered != HANDLE_NONE) {
+				hovered = HANDLE_NONE;
+				queue_redraw();
+			}
+		} break;
+		case NOTIFICATION_THEME_CHANGED: {
+			checkerboard->set_texture(get_editor_theme_icon(CACHED_NAME("GuiMiniCheckerboard")));
+		} break;
+		case NOTIFICATION_DRAW: {
+			_draw();
+		} break;
+	}
+}
+
+void GradientTexture2DEdit::_draw() {
+	if (texture.is_null()) {
+		return;
+	}
+
+	const Ref<Texture2D> fill_from_icon = get_editor_theme_icon(CACHED_NAME("EditorPathSmoothHandle"));
+	const Ref<Texture2D> fill_to_icon = get_editor_theme_icon(CACHED_NAME("EditorPathSharpHandle"));
+	handle_size = fill_from_icon->get_size();
+
+	Size2 rect_size = get_size();
+
+	// Get the size and position to draw the texture and handles at.
+	// Subtract handle sizes so they stay inside the preview, but keep the texture's aspect ratio.
+	Size2 available_size = rect_size - handle_size;
+	Size2 ratio = available_size / texture->get_size();
+	size = MIN(ratio.x, ratio.y) * texture->get_size();
+	offset = ((rect_size - size) / 2).round();
+
+	checkerboard->set_rect(Rect2(offset, size));
+
+	draw_set_transform(offset);
+	draw_texture_rect(texture, Rect2(Point2(), size));
+
+	// Draw grid snap lines.
+	if (snap_enabled || (Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL) && grabbed != HANDLE_NONE)) {
+		const Color line_color = Color(0.5, 0.5, 0.5, 0.5);
+
+		for (int idx = 0; idx < snap_count + 1; idx++) {
+			float x = float(idx * size.width) / snap_count;
+			float y = float(idx * size.height) / snap_count;
+			draw_line(Point2(x, 0), Point2(x, size.height), line_color);
+			draw_line(Point2(0, y), Point2(size.width, y), line_color);
+		}
+	}
+
+	// Draw handles.
+	const Color focus_modulate = Color(0.4, 1, 1);
+	bool modulate_handle_from = grabbed == HANDLE_FROM || hovered == HANDLE_FROM;
+	bool modulate_handle_to = grabbed == HANDLE_TO || hovered == HANDLE_TO;
+	draw_texture(fill_from_icon, (_get_handle_pos(HANDLE_FROM) - handle_size / 2).round(), modulate_handle_from ? focus_modulate : Color(1, 1, 1));
+	draw_texture(fill_to_icon, (_get_handle_pos(HANDLE_TO) - handle_size / 2).round(), modulate_handle_to ? focus_modulate : Color(1, 1, 1));
+}
+
+GradientTexture2DEdit::GradientTexture2DEdit() {
+	checkerboard = heap_new(TextureRect);
+	checkerboard->set_stretch_mode(TextureRect::STRETCH_TILE);
+	checkerboard->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
+	checkerboard->set_draw_behind_parent(true);
+	add_child(checkerboard, false, INTERNAL_MODE_FRONT);
+
+	set_custom_minimum_size(Size2(0, 250 * EDSCALE));
+}
+
+///////////////////////
+
+const int GradientTexture2DEditor::DEFAULT_SNAP = 10;
+
+void GradientTexture2DEditor::_reverse_button_pressed() {
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Swap GradientTexture2D Fill Points"));
+	undo_redo->add_do_property(texture.ptr(), "fill_from", texture->get_fill_to());
+	undo_redo->add_do_property(texture.ptr(), "fill_to", texture->get_fill_from());
+	undo_redo->add_undo_property(texture.ptr(), "fill_from", texture->get_fill_from());
+	undo_redo->add_undo_property(texture.ptr(), "fill_to", texture->get_fill_to());
+	undo_redo->commit_action();
+}
+
+void GradientTexture2DEditor::_set_snap_enabled(bool in_enabled) {
+	texture_editor_rect->set_snap_enabled(in_enabled);
+	snap_count_edit->set_visible(in_enabled);
+}
+
+void GradientTexture2DEditor::_set_snap_count(int in_snap_count) {
+	texture_editor_rect->set_snap_count(in_snap_count);
+}
+
+void GradientTexture2DEditor::set_texture(Ref<GradientTexture2D> &in_texture) {
+	texture = in_texture;
+	texture_editor_rect->set_texture(in_texture);
+}
+
+void GradientTexture2DEditor::_notification(int in_what) {
+	switch (in_what) {
+		case NOTIFICATION_THEME_CHANGED: {
+			reverse_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("ReverseGradient")));
+			snap_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("SnapGrid")));
+		} break;
+		case NOTIFICATION_START: {
+			if (texture.is_valid()) {
+				// Set snapping settings based on the texture's meta.
+				snap_button->set_pressed(texture->get_meta("_snap_enabled", false));
+				snap_count_edit->set_value(texture->get_meta("_snap_count", DEFAULT_SNAP));
+			}
+		} break;
+	}
+}
+
+GradientTexture2DEditor::GradientTexture2DEditor() {
+	HFlowContainer *toolbar = heap_new(HFlowContainer);
+	add_child(toolbar);
+
+	reverse_button = heap_new(Button);
+	reverse_button->set_tooltip_text(TTR("Swap Gradient Fill Points"));
+	toolbar->add_child(reverse_button);
+	reverse_button->connect(SCENE_NAME(pressed), member_callable(this, &GradientTexture2DEditor::_reverse_button_pressed));
+
+	toolbar->add_child(heap_new(VSeparator));
+
+	snap_button = heap_new(Button);
+	snap_button->set_tooltip_text(TTR("Toggle Grid Snap"));
+	snap_button->set_toggle_mode(true);
+	toolbar->add_child(snap_button);
+	snap_button->connect(SCENE_NAME(toggled), member_callable(this, &GradientTexture2DEditor::_set_snap_enabled));
+
+	snap_count_edit = heap_new(EditorSpinSlider);
+	snap_count_edit->set_min(2);
+	snap_count_edit->set_max(100);
+	snap_count_edit->set_value(DEFAULT_SNAP);
+	snap_count_edit->set_accessibility_name(TTRC("Grid Step"));
+	snap_count_edit->set_custom_minimum_size(Size2(65 * EDSCALE, 0));
+	toolbar->add_child(snap_count_edit);
+	snap_count_edit->connect(SCENE_NAME(value_changed), member_callable(this, &GradientTexture2DEditor::_set_snap_count));
+
+	texture_editor_rect = heap_new(GradientTexture2DEdit);
+	add_child(texture_editor_rect);
+
+	set_mouse_filter(MOUSE_FILTER_STOP);
+	_set_snap_enabled(snap_button->is_pressed());
+	_set_snap_count(snap_count_edit->get_value());
+}
+
+///////////////////////
+
+bool EditorInspectorPluginGradientTexture2D::can_handle(Object *in_object) {
+	return Object::cast_to<GradientTexture2D>(in_object) != nullptr;
+}
+
+void EditorInspectorPluginGradientTexture2D::parse_begin(Object *in_object) {
+	GradientTexture2D *texture = Object::cast_to<GradientTexture2D>(in_object);
+	if (!texture) {
+		return;
+	}
+	Ref<GradientTexture2D> t(texture);
+
+	GradientTexture2DEditor *editor = heap_new(GradientTexture2DEditor);
+	editor->set_texture(t);
+	add_custom_control(editor);
+}
+
+///////////////////////
+
+GradientTexture2DEditorPlugin::GradientTexture2DEditorPlugin() {
+	Ref<EditorInspectorPluginGradientTexture2D> plugin;
+	plugin.instantiate();
+	add_inspector_plugin(plugin);
+}

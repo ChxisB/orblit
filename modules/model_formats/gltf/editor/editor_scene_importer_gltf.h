@@ -1,0 +1,24 @@
+/**************************************************************************/
+/*  editor_scene_importer_gltf.h                                          */
+
+#pragma once
+
+#include "editor/import/spatial/resource_importer_scene.h"
+
+class Animation;
+class Entity;
+
+class EditorSceneFormatImporterGLTF : public EditorSceneFormatImporter {
+	ORBLIT_CLASS(EditorSceneFormatImporterGLTF, EditorSceneFormatImporter);
+
+public:
+	virtual void get_extensions(List<String> *out_extensions) const override;
+	virtual Entity *import_scene(const String &in_path, uint32_t in_flags_arg,
+			const HashMap<StringName, Variant> &in_options,
+			List<String> *out_missing_deps, Error *out_err = nullptr) override;
+	virtual void get_import_options(const String &in_path,
+			List<ResourceImporter::ImportOption> *out_options) override;
+	virtual void handle_compatibility_options(HashMap<StringName, Variant> &in_import_params) const override;
+	virtual Variant get_option_visibility(const String &in_path, const String &in_scene_import_type,
+			const String &in_option, const HashMap<StringName, Variant> &in_options) override;
+};

@@ -1,0 +1,75 @@
+#!/usr/bin/env python
+from dist.utility.scons_hints import *
+
+from methods import print_error
+
+Import("env")
+
+env.backend_sources = []
+supported = env.get("supported", [])
+
+# OS drivers
+SConscript("unix/SConscript")
+SConscript("windows/SConscript")
+
+# Sounds drivers
+SConscript("alsa/SConscript")
+SConscript("pulseaudio/SConscript")
+if env["platform"] == "windows":
+    SConscript("wasapi/SConscript")
+    if not env.msvc:
+        SConscript("backtrace/SConscript")
+if env["xaudio2"]:
+    if "xaudio2" not in supported:
+        print_error("Target platform '{}' does not support the XAudio2 audio driver".format(env["platform"]))
+        Exit(255)
+    SConscript("xaudio2/SConscript")
+
+# Shared Apple platform drivers
+if env["platform"] in ["macos", "ios", "visionos"]:
+    SConscript("apple/SConscript")
+    SConscript("coreaudio/SConscript")
+if env["platform"] in ["ios", "visionos"]:
+    SConscript("apple_embedded/SConscript")
+
+# Accessibility
+if env["accesskit"] and env["platform"] in ["macos", "windows", "linuxbsd", "android", "ios"]:
+    SConscript("accesskit/SConscript")
+
+# Midi drivers
+SConscript("alsamidi/SConscript")
+if env["platform"] in ["macos"]:
+    SConscript("coremidi/SConscript")
+SConscript("winmidi/SConscript")
+
+# Graphics drivers
+if env["rendering_device"]:
+    if env["vulkan"]:
+        SConscript("vulkan/SConscript")
+    if env["d3d12"]:
+        if "d3d12" not in supported:
+            print_error("Target platform '{}' does not support the D3D12 rendering driver".format(env["platform"]))
+            Exit(255)
+        SConscript("d3d12/SConscript")
+    if env["metal"]:
+        if "metal" not in supported:
+            print_error("Target platform '{}' does not support the Metal rendering driver".format(env["platform"]))
+            Exit(255)
+        SConscript("metal/SConscript")
+if env["opengl3"]:
+    SConscript("opengl_context/SConscript")
+    SConscript("opengl/SConscript")
+    SConscript("egl/SConscript")
+
+# Input drivers
+if env["sdl"] and env["platform"] in ["linuxbsd", "macos", "windows", "ios", "visionos"]:
+    # TODO: Evaluate support for Android and Web.
+    SConscript("sdl/SConscript")
+
+# Core dependencies
+SConscript("png/SConscript")
+
+env.add_source_files(env.backend_sources, "*.cpp")
+
+lib = env.add_library("backends", env.backend_sources)
+env.Prepend(LIBS=[lib])

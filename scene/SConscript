@@ -1,0 +1,26 @@
+#!/usr/bin/env python
+from dist.utility.scons_hints import *
+
+Import("env")
+
+env.scene_sources = []
+
+# Orblit source files
+env.add_source_files(env.scene_sources, "*.cpp")
+
+# Chain load SConscripts
+SConscript("stage/SConscript")
+SConscript("ui/SConscript")
+if not env["disable_planar"]:
+    SConscript("planar/SConscript")
+if not env["disable_spatial"]:
+    SConscript("spatial/SConscript")
+SConscript("animation/SConscript")
+SConscript("audio/SConscript")
+SConscript("resources/SConscript")
+SConscript("debugger/SConscript")
+SConscript("theme/SConscript")
+
+# Build it all as a library
+lib = env.add_library("scene", env.scene_sources)
+env.Prepend(LIBS=[lib])

@@ -1,0 +1,16 @@
+#!/usr/bin/env python
+from dist.utility.scons_hints import *
+
+Import("env")
+
+import methods
+
+env.add_source_files(env.scene_sources, "*.cpp")
+
+SConscript("icons/SConscript")
+
+env.CommandNoCache(
+    "#scene/theme/default_font.gen.h",
+    "#plugins/fonts/OpenSans_SemiBold.woff2",
+    env.Run(methods.make_fonts_header),
+)

@@ -1,0 +1,35 @@
+/**************************************************************************/
+/*  text_editor.h                                                         */
+
+#pragma once
+
+#include "editor/script/script_editor_base.h"
+
+class TextEditor : public TextEditorBase {
+	ORBLIT_CLASS(TextEditor, TextEditorBase);
+
+	static ScriptEditorBase *create_editor(const Ref<Resource> &in_resource);
+
+	static inline EditMenus *edit_menus = nullptr;
+
+protected:
+	class EditMenusTEB : public EditMenus {
+		ORBLIT_CLASS(EditMenusTEB, EditMenus);
+
+	public:
+		virtual bool handles(ScriptEditorBase *in_seb) override { return Object::cast_to<TextEditor>(in_seb); }
+
+		EditMenusTEB(DocumentEditorContainer *in_document_editor_container) : EditMenus(in_document_editor_container) {}
+	};
+
+	virtual void _validate_script() override;
+
+public:
+	virtual void apply_code() override;
+
+	virtual EditMenusBase *create_edit_menu(DocumentEditorContainer *in_document_editor_container) override { return heap_new(EditMenusTEB(in_document_editor_container)); }
+
+	static void register_editor();
+
+	TextEditor();
+};
