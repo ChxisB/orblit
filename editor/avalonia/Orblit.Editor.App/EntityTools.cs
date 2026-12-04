@@ -46,7 +46,7 @@ internal sealed class EntityTools
         var where = new HoverCard("Inside", "The new thing goes inside this one. Pick another to change it.");
         where.SaysWhyOff(_inside, "A new parent goes where the picked thing is.");
         where.On(_inside);
-        _classes = new ChoiceList("Find a thing to add, like light or camera") { Beside = inside, Aside = _preview };
+        _classes = new ChoiceList("Find a thing to add, like light or camera") { Beside = inside, Aside = _preview, GroupPills = true };
         AddDialog = new Dialog(AddTitle, "", _classes)
         {
             CardWidth = 720,

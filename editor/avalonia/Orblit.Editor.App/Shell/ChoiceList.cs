@@ -43,7 +43,8 @@ internal sealed record ChoiceGroup(string Name);
 /// <summary>
 /// A search field over the choices whose name, engine name or line holds it. A click or the arrows light a choice.
 /// Enter goes on to the dialog that holds the list, which runs its main action on the lit choice. Choices in
-/// groups sit under their headings, and a search puts every match under one Matches heading.
+/// groups sit under their headings, and a search puts every match under one Matches heading. A list may also show a
+/// pill for each heading, which narrows the list to that group.
 /// </summary>
 internal sealed class ChoiceList : StackPanel
 {
@@ -52,6 +53,7 @@ internal sealed class ChoiceList : StackPanel
     const double TreeRow = 26;
     const double Step = 16;
     const double DefaultListHeight = 320;
+    const double PillHeight = 26;
 
     internal const string Matches = "Matches";
 
@@ -60,7 +62,9 @@ internal sealed class ChoiceList : StackPanel
     readonly ScrollViewer _scroll;
     readonly DockPanel _top;
     readonly DockPanel _body;
+    readonly WrapPanel _pills = new() { ItemSpacing = Gaps.Item, LineSpacing = Gaps.Item, Margin = new Thickness(0, Gaps.Item, 0, 0), IsVisible = false };
     IReadOnlyList<Choice> _all = [];
+    ChoiceGroup? _only;
 
     public ChoiceList(string placeholder)
     {
@@ -69,6 +73,7 @@ internal sealed class ChoiceList : StackPanel
         _scroll = new ScrollViewer { MaxHeight = DefaultListHeight, Content = _rows };
         _body = new DockPanel { Margin = new Thickness(0, Gaps.Item, 0, 0), Children = { _scroll } };
         Children.Add(_top);
+        Children.Add(_pills);
         Children.Add(_body);
         // TextChanged waits for a render, so the property is the one that fires at once.
         SearchBox.PropertyChanged += (_, e) =>
@@ -89,6 +94,9 @@ internal sealed class ChoiceList : StackPanel
 
     internal IReadOnlyList<Choice> Shown { get; private set; } = [];
 
+    /// <summary>The pills under the search box: All, then one for each heading the choices have.</summary>
+    internal IReadOnlyList<RadioButton> Pills => [.. _pills.Children.OfType<RadioButton>()];
+
     internal IEnumerable<Button> RowButtons => _drawn.Select(drawn => drawn.Row);
 
     /// <summary>Whether the search box shows. A short list has none and takes the arrow keys itself.</summary>
@@ -102,6 +110,9 @@ internal sealed class ChoiceList : StackPanel
             Focusable = !value;
         }
     } = true;
+
+    /// <summary>Whether a pill for each heading shows under the search box. One pill lists only its group.</summary>
+    public bool GroupPills { get; init; }
 
     /// <summary>The height of a row that has a line under its name, and of a fold row.</summary>
     public double LinedHeight { get; init; } = DefaultLinedRow;
@@ -144,6 +155,7 @@ internal sealed class ChoiceList : StackPanel
     public void Show(IReadOnlyList<Choice> choices)
     {
         _all = choices;
+        BuildPills();
         SearchBox.Text = "";
         Fill();
     }
@@ -167,10 +179,40 @@ internal sealed class ChoiceList : StackPanel
         }
     }
 
+    // All is lit at first. A pill that is not worth showing, because there is only one group, leaves the row hidden.
+    void BuildPills()
+    {
+        _only = null;
+        _pills.Children.Clear();
+        var groups = GroupPills ? _all.Select(choice => choice.Group).OfType<ChoiceGroup>().Distinct().ToList() : [];
+        _pills.IsVisible = groups.Count > 1;
+        if (_pills.IsVisible)
+        {
+            ChoiceGroup?[] each = [null, .. groups];
+            _pills.Children.AddRange(each.Select(Pill));
+        }
+    }
+
+    PillButton Pill(ChoiceGroup? group)
+    {
+        // Pills never take the keys either, so the search box keeps typing while the pointer filters.
+        var pill = new PillButton { Content = group?.Name ?? "All", Height = PillHeight, CornerRadius = new CornerRadius(PillHeight / 2), Focusable = false, IsChecked = group is null };
+        AutomationProperties.SetName(pill, group?.Name ?? "All");
+        pill.IsCheckedChanged += (_, _) =>
+        {
+            if (pill.IsChecked == true)
+            {
+                _only = group;
+                Fill();
+            }
+        };
+        return pill;
+    }
+
     void Fill()
     {
         var query = SearchBox.Text?.Trim() ?? "";
-        var matching = _all.Where(choice => choice.Holds(query)).ToList();
+        var matching = _all.Where(choice => choice.Holds(query) && (_only is null || choice.Group == _only)).ToList();
         // A search puts its matches under one heading, wherever their groups are.
         var matches = query != "" && matching.Any(choice => choice.Group is not null) ? new ChoiceGroup(Matches) : null;
         _rows.Children.Clear();
@@ -288,5 +330,13 @@ internal sealed class ChoiceList : StackPanel
         AutomationProperties.SetName(row, choice.Name);
         row.Click += (_, _) => Light(index);
         return (row, icon);
+    }
+
+    // A radio choice drawn as a worded button, so a check moves between pills that share one look.
+    sealed class PillButton : RadioButton
+    {
+        public PillButton() => Classes.AddRange([EditorTheme.TextButton, EditorTheme.Small, EditorTheme.Segment]);
+
+        protected override Type StyleKeyOverride => typeof(Button);
     }
 }
