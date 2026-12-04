@@ -12,7 +12,7 @@ namespace Orblit.Editor.App.Shell;
 /// </summary>
 internal sealed class DockTab : Border, IOverflowTool
 {
-    internal const double TabHeight = 26;
+    internal const double TabHeight = 30;
 
     readonly TextBlock _title;
     readonly Button _choose = new();
