@@ -17,7 +17,7 @@
 			The layer to write into, from 0 to 7. The default is [code]0[/code].
 		</member>
 		<member name="maximum" type="float" setter="set_maximum" getter="get_maximum" default="1.0">
-			The largest value that gets the id. The default is [code]1.0[/code].
+			The largest value that gets the id. The default is [code]1.0[/code]. If this is below [member minimum], the two are swapped.
 		</member>
 		<member name="minimum" type="float" setter="set_minimum" getter="get_minimum" default="0.5">
 			The smallest value that gets the id. The default is [code]0.5[/code].

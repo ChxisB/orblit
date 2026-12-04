@@ -18,11 +18,14 @@ int64_t cell_total(const Vector3i &p_size) {
 } //namespace
 
 int WorldGrid::index_of(const Vector3i &p_position) const {
-	const Vector3i local = p_position - origin;
-	if (local != local.clamp(Vector3i(), size - Vector3i(1, 1, 1))) {
+	// 64-bit so a position far from the grid cannot wrap into it.
+	const int64_t x = int64_t(p_position.x) - origin.x;
+	const int64_t y = int64_t(p_position.y) - origin.y;
+	const int64_t z = int64_t(p_position.z) - origin.z;
+	if (x < 0 || y < 0 || z < 0 || x >= size.x || y >= size.y || z >= size.z) {
 		return -1;
 	}
-	return (local.z * size.y + local.y) * size.x + local.x;
+	return int((z * size.y + y) * size.x + x);
 }
 
 Ref<WorldGrid> WorldGrid::create(const Vector3i &p_origin, const Vector3i &p_size, const Vector3i &p_world_size, int p_layers) {
