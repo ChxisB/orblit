@@ -74,7 +74,7 @@ bool SteamCalls::init() const {
 		char error[1024] = {};
 		return init_flat(error) == SteamAPIInitResult_OK;
 	}
-	return init_plain();
+	return init_plain != nullptr && init_plain();
 }
 
 void SteamCalls::open_interfaces() {
