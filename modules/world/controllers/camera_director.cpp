@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  camera_director.cpp                                                   */
 
-#pragma once
-
 #include "camera_director.h"
 
 #include "camera_groups.h"
