@@ -32,15 +32,14 @@ public sealed class MenuSheetTests
     {
         UiThread.Run(() =>
         {
-            var window = OpenAtReferenceSize();
+            var window = OpenAtReferenceSize(new FakeScene(), globalMenu: false);
             Assert.False(window.Menu.IsVisible);
 
             Click(window.Bar.MenuButton);
             window.UpdateLayout();
 
-            string[] orblit = OperatingSystem.IsMacOS() ? [] : ["Orblit"];
             Assert.True(window.Menu.IsVisible);
-            Assert.Equal([.. orblit, "File", "Edit", "View", "Play", "Help"], NavNames(window));
+            Assert.Equal(["Orblit", "File", "Edit", "View", "Play", "Help"], NavNames(window));
             Assert.Equal(NavNames(window)[0], window.Menu.LitMenu);
         });
     }
