@@ -44,6 +44,9 @@ internal static partial class EditorIcons
         s_icons["Layers"] = Line("M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4");
         s_icons["Chevron"] = Line("M9 6l6 6-6 6");
         s_icons["StepBack"] = Line("M19 12H5M11 6l-6 6 6 6");
+        // The header's World tab and the Code mode of Logic.
+        s_icons["World"] = Line("M12 3a9 9 0 1 0 0 18a9 9 0 0 0 0-18zM3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18");
+        s_icons["Code"] = Line("M8 8l-4 4 4 4M16 8l4 4-4 4M13.5 6l-3 12");
         s_icons["Sparkle"] = Line("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z");
     }
 

@@ -851,7 +851,7 @@ public sealed class EditorMenuTests
             var key = (Key k) => Parts.KeyText(new KeyGesture(k, window.CommandKey));
             var rows = window.Keys.Rows.ToList();
             Assert.Contains(("Play", "Play the game", key(Key.B)), rows);
-            Assert.Contains(("In the window", "3D", key(Key.D2)), rows);
+            Assert.Contains(("In the window", "World", key(Key.D1)), rows);
             Assert.Single(rows, row => row.Key == key(Key.B));
         });
     }
