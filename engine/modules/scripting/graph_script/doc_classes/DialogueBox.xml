@@ -5,11 +5,20 @@
 	</brief_description>
 	<description>
 		The Dialogue message step of a graph script puts one of these on the stage. It shows who speaks, the line, and one button for each choice. With no choices it shows one Continue button.
+		A line shows whole until [member characters_per_second] is above [code]0[/code]. Then it types out, and the choices wait until it is done. A click on the box, or the [code]ui_accept[/code] action, skips the typing, and then continues when there is no choice to make. A full stop, question mark or exclamation mark that is followed by a space pauses the typing for a moment.
+		[member speakers] gives each speaker id a name and a colour. A speaker with no entry shows as written.
+		The step reads both from the [code]graph_script/dialogue/characters_per_second[/code] and [code]graph_script/dialogue/speakers[/code] project settings. The step sets them only on the box it makes itself. A prefab keeps its own values. A change to either applies from the next line shown, except that a rate of [code]0[/code] ends the typing at once.
 		To use your own box, make a prefab whose root has a [method show_message] method and a [signal finished] signal. Wire the prefab to the step's [code]prefab[/code] input, or set the [code]graph_script/dialogue/prefab[/code] project setting to use it for every message. This class is the box the step makes when neither is set.
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="advance">
+			<return type="void" />
+			<description>
+				Skips the typing while a line types. Otherwise emits [signal finished] with [code]-1[/code] when no choice is on offer. A line with choices waits for the player to pick one.
+			</description>
+		</method>
 		<method name="choose">
 			<return type="void" />
 			<param index="0" name="index" type="int" />
@@ -23,16 +32,28 @@
 				Returns the text of each choice on show, in the order they appear.
 			</description>
 		</method>
+		<method name="get_revealed_characters" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many characters of the line show. It is the length of the line when the line is not typing.
+			</description>
+		</method>
 		<method name="get_speaker" qualifiers="const">
 			<return type="String" />
 			<description>
-				Returns who speaks the line on show.
+				Returns the name shown for the speaker. It is the entry of [member speakers] when there is one, and the id as written when there is not.
 			</description>
 		</method>
 		<method name="get_text" qualifiers="const">
 			<return type="String" />
 			<description>
 				Returns the line on show.
+			</description>
+		</method>
+		<method name="is_typing" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the line types out.
 			</description>
 		</method>
 		<method name="show_message">
@@ -44,21 +65,38 @@
 				Shows [param text] said by [param speaker], with one button for each entry of [param choices]. A box that shows a message again replaces the buttons it had.
 			</description>
 		</method>
+		<method name="skip">
+			<return type="void" />
+			<description>
+				Ends the typing and shows the whole line and the choices. Emits [signal finished_typing]. It does nothing when no line is typing.
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="anchor_bottom" type="float" setter="_set_anchor" getter="get_anchor" overrides="Control" default="1.0" />
 		<member name="anchor_left" type="float" setter="_set_anchor" getter="get_anchor" overrides="Control" default="0.5" />
 		<member name="anchor_right" type="float" setter="_set_anchor" getter="get_anchor" overrides="Control" default="0.5" />
 		<member name="anchor_top" type="float" setter="_set_anchor" getter="get_anchor" overrides="Control" default="1.0" />
+		<member name="characters_per_second" type="float" setter="set_characters_per_second" getter="get_characters_per_second" default="0.0">
+			The characters a second a line types at. [code]0[/code] shows a line whole.
+		</member>
 		<member name="custom_minimum_size" type="Vector2" setter="set_custom_minimum_size" getter="get_custom_minimum_size" overrides="Control" default="Vector2(480, 0)" />
 		<member name="grow_horizontal" type="int" setter="set_h_grow_direction" getter="get_h_grow_direction" overrides="Control" enum="Control.GrowDirection" default="2" />
 		<member name="grow_vertical" type="int" setter="set_v_grow_direction" getter="get_v_grow_direction" overrides="Control" enum="Control.GrowDirection" default="0" />
+		<member name="speakers" type="Dictionary" setter="set_speakers" getter="get_speakers" default="{}">
+			Maps a speaker id to a dictionary with an optional [code]name[/code] and an optional [code]color[/code]. The name replaces the id on screen and the colour tints it. An entry that is not a dictionary is ignored.
+		</member>
 	</members>
 	<signals>
 		<signal name="finished">
 			<param index="0" name="index" type="int" />
 			<description>
 				Emitted when a button is pressed. [param index] is the number of the choice, counted from zero, or [code]-1[/code] for Continue.
+			</description>
+		</signal>
+		<signal name="finished_typing">
+			<description>
+				Emitted when a line has typed out, or when [method skip] ends the typing. It is not emitted for a line that shows whole.
 			</description>
 		</signal>
 	</signals>
