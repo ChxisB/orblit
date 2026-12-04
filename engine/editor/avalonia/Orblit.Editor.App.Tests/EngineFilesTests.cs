@@ -72,4 +72,14 @@ public sealed class EngineFilesTests : IDisposable
         File.SetLastWriteTimeUtc(csharp, new DateTime(2026, 1, 3, 0, 0, 0, DateTimeKind.Utc));
         Assert.Equal(csharp, EditorEngine.PlayerPath(library));
     }
+
+    [Fact]
+    public void A_game_program_that_is_missing_is_a_failed_start_the_window_can_report()
+    {
+        var missing = new System.Diagnostics.ProcessStartInfo(Path.Combine(_folder, "orblit.macos.editor.dev.arm64"));
+
+        var error = Assert.Throws<IOException>(() => EditorEngine.Launch(missing));
+
+        Assert.Contains("orblit.macos.editor.dev.arm64", error.Message);
+    }
 }
