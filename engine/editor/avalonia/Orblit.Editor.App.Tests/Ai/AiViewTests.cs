@@ -289,7 +289,7 @@ public sealed class AiViewTests : IDisposable
     }
 
     [Fact]
-    public void The_popover_holds_the_chat_on_the_Chat_tab_and_the_link_on_the_Connect_tab()
+    public void The_popover_holds_the_chat_and_the_settings_button_swaps_it_for_the_link_and_back()
     {
         UiThread.Run(() =>
         {
@@ -298,15 +298,20 @@ public sealed class AiViewTests : IDisposable
             Assert.True(Holds(view.Card, view.ChatBody));
             Assert.False(Holds(view.Card, view.LinkBody));
 
-            view.Tabs.SelectedIndex = 1;
+            view.Settings.IsChecked = true;
 
             Assert.True(Holds(view.Card, view.LinkBody));
             Assert.False(Holds(view.Card, view.ChatBody));
+
+            view.Settings.IsChecked = false;
+
+            Assert.True(Holds(view.Card, view.ChatBody));
+            Assert.False(Holds(view.Card, view.LinkBody));
         });
     }
 
     [Fact]
-    public void The_dock_button_raises_the_request_and_moves_both_bodies_into_the_seats()
+    public void The_dock_button_raises_the_request_and_moves_the_view_into_the_seat()
     {
         UiThread.Run(() =>
         {
@@ -320,8 +325,7 @@ public sealed class AiViewTests : IDisposable
             Assert.Equal(1, asked);
             Assert.True(view.Docked);
             Assert.False(view.IsOpen);
-            Assert.True(Holds(view.ChatSeat, view.ChatBody));
-            Assert.True(Holds(view.LinkSeat, view.LinkBody));
+            Assert.True(Holds(view.Seat, view.ChatBody));
             Assert.False(Holds(view.Card, view.ChatBody));
         });
     }
@@ -336,32 +340,71 @@ public sealed class AiViewTests : IDisposable
             view.PopRequested += () => asked++;
             view.Hold(true);
 
-            Click(Tagged(view.ChatSeat, "ai:pop"));
+            Click(Tagged(view.Seat, "ai:pop"));
 
             Assert.Equal(1, asked);
             Assert.False(view.Docked);
             Assert.True(view.IsOpen);
             Assert.True(Holds(view.Card, view.ChatBody));
-            Assert.False(Holds(view.ChatSeat, view.ChatBody));
+            Assert.False(Holds(view.Seat, view.ChatBody));
         });
     }
 
     [Fact]
-    public void Each_seat_has_its_own_back_button_and_each_body_has_one_parent()
+    public void The_header_is_the_same_in_the_card_and_the_seat_and_each_body_has_one_parent()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+
+            Assert.True(Holds(view.Card, view.Settings));
+            Assert.True(Tagged(view.Card, "ai:dock").IsVisible);
+            Assert.False(Tagged(view.Card, "ai:pop").IsVisible);
+            view.Hold(true);
+
+            Assert.True(Holds(view.Seat, view.Settings));
+            Assert.False(Tagged(view.Seat, "ai:dock").IsVisible);
+            Assert.True(Tagged(view.Seat, "ai:pop").IsVisible);
+            view.Hold(false);
+            view.Hold(true);
+            view.Hold(false);
+
+            Assert.Equal(1, new[] { view.Card, view.Seat }.Count(place => Holds(place, view.ChatBody)));
+            Assert.Null(view.LinkBody.Parent);
+        });
+    }
+
+    [Fact]
+    public void The_header_buttons_are_icons_with_a_tip_and_a_gap_above_them()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+            view.Hold(true);
+            new Window { Content = view.Seat }.Show();
+            Dispatcher.UIThread.RunJobs();
+
+            var back = Tagged(view.Seat, "ai:pop");
+
+            Assert.IsType<EditorIcon>(back.Content);
+            Assert.IsType<EditorIcon>(view.Settings.Content);
+            Assert.Equal("Back to popover", ToolTip.GetTip(back));
+            Assert.True(back.TranslatePoint(default, view.Seat)!.Value.Y >= Gaps.Item);
+        });
+    }
+
+    [Fact]
+    public void The_settings_button_works_while_docked_and_keeps_the_view_in_the_seat()
     {
         UiThread.Run(() =>
         {
             var view = Open();
             view.Hold(true);
 
-            Assert.NotNull(Tagged(view.ChatSeat, "ai:pop"));
-            Assert.NotNull(Tagged(view.LinkSeat, "ai:pop"));
-            view.Hold(false);
-            view.Hold(true);
-            view.Hold(false);
+            view.Settings.IsChecked = true;
 
-            Assert.Equal(1, new[] { view.Card, view.ChatSeat, view.LinkSeat }.Count(place => Holds(place, view.ChatBody)));
-            Assert.Null(view.LinkBody.Parent);
+            Assert.True(Holds(view.Seat, view.LinkBody));
+            Assert.Null(view.ChatBody.Parent);
         });
     }
 
@@ -520,7 +563,7 @@ public sealed class AiViewTests : IDisposable
         {
             var view = Open();
             view.Hold(true);
-            new Window { Content = view.ChatSeat }.Show();
+            new Window { Content = view.Seat }.Show();
 
             view.FocusChat();
             Dispatcher.UIThread.RunJobs();

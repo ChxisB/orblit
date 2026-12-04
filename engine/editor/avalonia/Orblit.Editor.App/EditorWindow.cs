@@ -97,8 +97,6 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     const double WorkspaceMiddle = 700;
     const string LayoutSection = "layout";
     internal const string AssistantTab = "Assistant";
-    internal const string LinkTab = "AI link";
-    static readonly string[] s_assistantTabs = [AssistantTab, LinkTab];
     IEditorScene? _scene;
     // The scene once it loads, and the project's folder before that.
     IProjectFiles? _files;
@@ -223,8 +221,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _inspectorDock = new DockTabs(
             new DockPage("Inspector", "ListSelect", _inspectorPane),
             new DockPage("Signals", "Signals", _signals),
-            new DockPage(AssistantTab, "Sparkle", _ai.ChatSeat),
-            new DockPage(LinkTab, "Sparkle", _ai.LinkSeat)) { Slot = DockSlot.UpperRight };
+            new DockPage(AssistantTab, "Sparkle", _ai.Seat)) { Slot = DockSlot.UpperRight };
         _toolbar = new ViewportToolbar(_frame, CommandKey);
         _toolbar.LockButton.Click += (_, _) => ToggleFlag(_scene!.SetLocked, selected => selected.Locked, "Locked", "Unlocked");
         _toolbar.GroupButton.Click += (_, _) => ToggleFlag(_scene!.SetGrouped, selected => selected.Grouped, "Grouped", "Ungrouped");
@@ -240,8 +237,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         {
             _sceneTabs.ShowPanelsHidden(_docks.PanelsHidden);
             _sceneTabs.ShowLayoutLocked(_docks.Locked);
-            // The chat is docked while a panel of it shows, whichever way the panel came to show.
-            _ai.Hold(AssistantShown());
+            // The chat is docked while its panel shows, whichever way the panel came to show.
+            _ai.Hold(_docks.IsShown(AssistantTab));
         };
         _docks.FloatKeyDown += FloatKey;
         // Only a file the app was given keeps the layout, so no test or tool touches the user's own by accident.
@@ -250,7 +247,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             KeepLayout(settings);
         }
 
-        _ai.Hold(AssistantShown());
+        _ai.Hold(_docks.IsShown(AssistantTab));
 
         // A layout that comes back says nothing, so the words start after it.
         _docks.Said += message => Say(message);
@@ -747,8 +744,6 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         }
     }
 
-    bool AssistantShown() => s_assistantTabs.Any(_docks.IsShown);
-
     // The icon, while the chat is docked, hides the panels when the chat is the one on show and brings them forward when not.
     void ToggleAssistant()
     {
@@ -765,9 +760,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
     void OpenAssistant()
     {
-        foreach (var title in s_assistantTabs.Where(title => !_docks.IsShown(title)))
+        if (!_docks.IsShown(AssistantTab))
         {
-            _docks.ToggleTab(title);
+            _docks.ToggleTab(AssistantTab);
         }
 
         _docks.Show(AssistantTab);
@@ -778,14 +773,14 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
     void HideAssistant()
     {
-        foreach (var title in s_assistantTabs.Where(_docks.IsShown))
+        if (_docks.IsShown(AssistantTab))
         {
-            _docks.ToggleTab(title);
+            _docks.ToggleTab(AssistantTab);
         }
     }
 
-    // The chat and the link start in the popover, so their panels start hidden. A layout saved before the panels existed
-    // has nothing to say about them. One that lists them is applied as it is, and the chat comes back docked.
+    // The assistant starts in the popover, so its panel starts hidden. A layout saved before the panel existed has
+    // nothing to say about it. One that lists it is applied as it is, and the assistant comes back docked.
     void ShutAssistant(IReadOnlyDictionary<string, string>? saved)
     {
         if (saved is not null && saved.Values.Any(titles => titles.Contains(AssistantTab, StringComparison.Ordinal)))
@@ -793,10 +788,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             return;
         }
 
-        foreach (var title in s_assistantTabs)
-        {
-            _docks.ToggleTab(title);
-        }
+        _docks.ToggleTab(AssistantTab);
     }
 
     void KeepLayout(EditorSettings settings)

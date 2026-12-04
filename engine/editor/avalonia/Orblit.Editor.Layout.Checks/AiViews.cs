@@ -14,7 +14,7 @@ using static Orblit.Editor.App.Tests.Ai.Turns;
 namespace Orblit.Editor.Layout.Checks;
 
 /// <summary>
-/// The AI chat and link as docked panels in the right column of the editor, and as the popover over it: the chat empty,
+/// The AI chat and link as the docked panel in the right column of the editor, and as the popover over it: the chat empty,
 /// after a conversation and waiting for a yes, the link with the link off and with it on and a client connected, and the
 /// keys in Project settings.
 /// </summary>
@@ -31,7 +31,8 @@ internal static class AiViews
     public static void Open(EditorWindow window, bool on)
     {
         Attach(window, on, null);
-        window.Docks.Show(EditorWindow.LinkTab);
+        window.Docks.Show(EditorWindow.AssistantTab);
+        window.Ai.Settings.IsChecked = true;
     }
 
     // The icon opens the popover, as it does for a person, so the card is anchored the way it is in use.
@@ -49,7 +50,7 @@ internal static class AiViews
         window.GetVisualDescendants().OfType<BottomBar>().Single().AiButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         if (connect)
         {
-            window.Ai.Tabs.SelectedIndex = 1;
+            window.Ai.Settings.IsChecked = true;
         }
     }
 

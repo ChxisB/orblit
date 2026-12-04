@@ -133,17 +133,19 @@ An AI assistant can read and change a project through the editor's tools.
 There are three ways in. They share one set of tools.
 
 - The chat. The AI icon in the status bar opens it as a popover over the
-  editor, with a Chat tab and a Connect tab. A second click on the icon, a click
-  outside the popover or Escape closes it. Dock as panel moves it into the
-  dock as the Assistant and AI link tabs beside the Inspector. They are ordinary
-  panels, so they move, dock on either side, float in a window and show or hide
-  from the Panels menu like the others. Back to popover, at the top of either
-  panel, hides them and opens the popover again. While they are docked, the icon
-  shows and hides them. The chat starts as a popover. The Assistant tab talks to
-  Claude, Gemini or OpenAI with your own key. Enter sends and Shift+Enter adds
-  a line. Stop ends a reply. A chat lives in memory and ends with the editor.
-- The live link. A switch on the Connect tab, or the AI link tab once docked, lets an outside assistant edit
-  the scene that is open. It is off until you turn it on, and the choice is kept
+  editor. A second click on the icon, a click outside the popover or Escape
+  closes it. The header has two icon buttons at the right. The sliders button
+  swaps the chat for the link and back. The dock button moves the chat into
+  the dock as the Assistant tab beside the Inspector. That tab is an ordinary
+  panel, so it moves, docks on either side, floats in a window and shows or
+  hides from the Panels menu like the others. The panel has the same header,
+  and its button hides the panel and opens the popover again. While the chat is
+  docked, the icon shows and hides the panel. The chat starts as a popover. It
+  talks to Claude, Gemini or OpenAI with your own key. Enter sends and
+  Shift+Enter adds a line. Stop ends a reply. A chat lives in memory and ends
+  with the editor.
+- The live link. A switch in the link view, behind the sliders button, lets an
+  outside assistant edit the scene that is open. It is off until you turn it on, and the choice is kept
   per user. The link listens on the loopback address only, behind a token.
   The token sits in a file in the engine's data folder. On macOS and Linux
   only its owner can read it. Each edit runs on the interface thread and
@@ -153,7 +155,7 @@ There are three ways in. They share one set of tools.
   the project's files. `--mcp --attach --project <folder>` passes the calls to
   the editor that has the project open, when its link is on.
 
-The Connect tab writes the entry an assistant needs. One button each writes
+The link view writes the entry an assistant needs. One button each writes
 the config file of Claude Desktop, Cursor and VS Code, and keeps its other
 entries. Claude Code and Codex show a command to paste. The entry holds the
 command and no token.
@@ -193,7 +195,7 @@ What is sent, and where:
   instructions, your messages, the tool list and the tool results. A result
   can hold scene text, script text or a picture from `render_scene`.
 - The AI features send nothing else. The editor keeps no usage count and no
-  install id, and it logs nothing you type. The log on the Connect tab keeps each
+  install id, and it logs nothing you type. The log in the link view keeps each
   call's tool name and whether it worked, in memory.
 - The live link and the headless server stay on this machine. An MCP client
   sends what it reads to its own model, and that is its own choice.

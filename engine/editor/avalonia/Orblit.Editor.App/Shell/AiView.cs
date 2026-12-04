@@ -39,11 +39,11 @@ internal sealed record AssistantParts(IAssistantLink Link, AiSettings Settings, 
 
 /// <summary>
 /// The AI as a small icon in the status bar. A dot on the icon shows the link state, and turns to the warning tone
-/// while the chat waits for a yes. Chat talks to the model the project chose. Connect holds the switch, the buttons
-/// that connect an assistant program, and the last calls it made. The two start in a popover over the editor. A button
-/// on the popover docks them as panels, which the dock moves, floats or hides as any other, and a button on a panel
-/// puts them back in the popover. The popover is a layer in the window and not a popup window, so a click on the icon
-/// reaches it the same way in every window system.
+/// while the chat waits for a yes. The chat talks to the model the project chose. The settings button swaps it for the
+/// link: the switch, the buttons that connect an assistant program, and the last calls it made. Both start in a popover
+/// over the editor. A button in the header docks them as one panel, which the dock moves, floats or hides as any other,
+/// and the same place on the panel puts them back in the popover. The header is the same in both. The popover is a
+/// layer in the window and not a popup window, so a click on the icon reaches it the same way in every window system.
 /// </summary>
 internal sealed class AiView
 {
@@ -81,13 +81,16 @@ internal sealed class AiView
     readonly StackPanel _calls = new() { Spacing = Gaps.Joined };
     readonly Border _chatPanel = new() { Padding = new Thickness(Gaps.Item), Child = Parts.Hint("The AI chat is not available in this window.") };
     readonly StackPanel _connectPage = new() { Spacing = Gaps.Group };
-    readonly Segments _tabs = new("Chat", "Connect");
-    // Where the chat and the link sit: in the popover, or in the dock's two panels. A control has one parent, so
-    // each body is in one place at a time.
-    readonly Border _popoverSlot = new();
-    readonly Border _chatSlot = new();
-    readonly Border _linkSlot = new();
+    readonly ToggleButton _settings = Parts.IconToggle("Sliders", "AI link and connected assistants");
+    // The chat or the link, whichever the settings button picked.
+    readonly Border _body = new();
+    // The header and the body, which sit in the popover's card or in the dock's panel. A control has one parent, so
+    // the one view is in one place at a time.
+    readonly Control _view;
     readonly Border _card;
+    readonly Border _seat = new();
+    readonly Button _dock;
+    readonly Button _pop;
     readonly ScrollViewer _linkPanel;
     AssistantParts? _parts;
     ChatView? _chat;
@@ -102,11 +105,14 @@ internal sealed class AiView
         AutomationProperties.SetName(_switch, "AI link");
         _switch.Click += (_, _) => SetOn(_switch.IsChecked == true);
         _linkPanel = BuildLinkPanel();
-        _tabs.Changed += () =>
+        (_dock, _pop) = (HeaderButton("DockRight", "Dock as panel", "ai:dock", DockAsPanel), HeaderButton("Popover", "Back to popover", "ai:pop", BackToPopover));
+        AutomationProperties.SetName(_settings, "AI link");
+        _settings.IsCheckedChanged += (_, _) =>
         {
-            Seat();
+            ShowView();
             Focus();
         };
+        _view = BuildView();
         _card = BuildCard();
         Popover = new Grid { IsVisible = false, Background = Brushes.Transparent, Children = { _card } };
         // The layer covers the window while it is open, so a press outside the card lands on it and closes it, and the
@@ -120,9 +126,8 @@ internal sealed class AiView
             }
         };
         Popover.KeyDown += OnKey;
-        ChatSeat = BuildSeat(_chatSlot);
-        LinkSeat = BuildSeat(_linkSlot);
-        Seat();
+        ShowView();
+        Place();
         button.Click += (_, _) =>
         {
             if (Docked)
@@ -149,11 +154,8 @@ internal sealed class AiView
     /// <summary>The layer the window puts over everything else, which holds the popover while it is open.</summary>
     public Control Popover { get; }
 
-    /// <summary>The chat, for the dock to hold.</summary>
-    public Control ChatSeat { get; }
-
-    /// <summary>The switch, the clients and the recent calls, for the dock to hold.</summary>
-    public Control LinkSeat { get; }
+    /// <summary>The chat and the link, for the dock to hold.</summary>
+    public Control Seat => _seat;
 
     /// <summary>Whether the chat sits in the dock's panels and not in the popover.</summary>
     internal bool Docked { get; private set; }
@@ -162,7 +164,7 @@ internal sealed class AiView
 
     internal Border Card => _card;
 
-    internal Segments Tabs => _tabs;
+    internal ToggleButton Settings => _settings;
 
     internal Control ChatBody => _chatPanel;
 
@@ -249,7 +251,7 @@ internal sealed class AiView
         _chat?.Refresh();
     }
 
-    /// <summary>Puts the chat and the link in the dock's panels or in the popover. The window calls it as the panels show and hide.</summary>
+    /// <summary>Puts the chat and the link in the dock's panel or in the popover. The window calls it as the panel shows and hides.</summary>
     internal void Hold(bool docked)
     {
         if (docked == Docked)
@@ -263,21 +265,22 @@ internal sealed class AiView
             Close();
         }
 
-        Seat();
+        Place();
     }
 
-    // The bodies leave every slot before one takes a body, as a control has one parent.
-    void Seat()
+    // The view leaves both places before one takes it, as a control has one parent. The button that moves it shows the
+    // way it can go.
+    void Place()
     {
-        _popoverSlot.Child = _chatSlot.Child = _linkSlot.Child = null;
-        if (Docked)
-        {
-            (_chatSlot.Child, _linkSlot.Child) = (_chatPanel, _linkPanel);
-        }
-        else
-        {
-            _popoverSlot.Child = _tabs.SelectedIndex == 0 ? _chatPanel : _linkPanel;
-        }
+        _card.Child = _seat.Child = null;
+        (Docked ? _seat : _card).Child = _view;
+        _dock.IsVisible = !Docked;
+        _pop.IsVisible = Docked;
+    }
+
+    void ShowView()
+    {
+        _body.Child = _settings.IsChecked == true ? _linkPanel : _chatPanel;
     }
 
     void Toggle()
@@ -332,7 +335,7 @@ internal sealed class AiView
     // The popover opens on the chat, with the cursor in the box that takes the next message.
     void Focus()
     {
-        if (_tabs.SelectedIndex == 0 && _chat is not null)
+        if (_settings.IsChecked != true && _chat is not null)
         {
             _chat.Focus();
             return;
@@ -384,36 +387,34 @@ internal sealed class AiView
         }
     }
 
-    // The header holds the button that moves the chat between the popover and the dock.
-    DockPanel BuildSeat(Border slot)
+    // The header holds the settings button and the button that moves the view between the popover and the dock, at the
+    // right. It keeps a margin on every side but the bottom, so the buttons never sit against the edge of a panel.
+    Control BuildView()
     {
-        var back = ActionButton("Back to popover", "ai:pop", BackToPopover);
-        back.HorizontalAlignment = HorizontalAlignment.Right;
-        DockPanel.SetDock(back, Dock.Top);
-        return new DockPanel { Children = { back, slot } };
+        var tools = new StackPanel
+        {
+            Orientation = Orientation.Horizontal,
+            Spacing = Gaps.Tight,
+            HorizontalAlignment = HorizontalAlignment.Right,
+            Margin = new Thickness(Gaps.Item, Gaps.Item, Gaps.Item, 0),
+            Children = { _settings, _dock, _pop },
+        };
+        DockPanel.SetDock(tools, Dock.Top);
+        return new DockPanel { Children = { tools, _body } };
     }
 
-    Border BuildCard()
+    static Border BuildCard() => new()
     {
-        var dock = ActionButton("Dock as panel", "ai:dock", DockAsPanel);
-        DockPanel.SetDock(dock, Dock.Right);
-        var head = new DockPanel { Children = { dock, _tabs } };
-        DockPanel.SetDock(head, Dock.Top);
-        return new Border
-        {
-            Width = CardWidth,
-            Height = CardHeight,
-            HorizontalAlignment = HorizontalAlignment.Right,
-            VerticalAlignment = VerticalAlignment.Bottom,
-            Padding = new Thickness(Gaps.Item),
-            CornerRadius = EditorTheme.PopoverCorners,
-            Background = EditorBrushes.Popover,
-            BorderBrush = EditorBrushes.LineStrong,
-            BorderThickness = new Thickness(1),
-            Focusable = true,
-            Child = new DockPanel { Children = { head, _popoverSlot } },
-        };
-    }
+        Width = CardWidth,
+        Height = CardHeight,
+        HorizontalAlignment = HorizontalAlignment.Right,
+        VerticalAlignment = VerticalAlignment.Bottom,
+        CornerRadius = EditorTheme.PopoverCorners,
+        Background = EditorBrushes.Popover,
+        BorderBrush = EditorBrushes.LineStrong,
+        BorderThickness = new Thickness(1),
+        Focusable = true,
+    };
 
     ScrollViewer BuildLinkPanel()
     {
@@ -520,6 +521,15 @@ internal sealed class AiView
     {
         DockPanel.SetDock(action, Dock.Right);
         return new DockPanel { Children = { action, new TextBlock { Text = name, FontSize = 12, VerticalAlignment = VerticalAlignment.Center } } };
+    }
+
+    static Button HeaderButton(string icon, string tip, string tag, Action click)
+    {
+        var button = Parts.IconButton(icon, tip);
+        button.Tag = tag;
+        AutomationProperties.SetName(button, tip);
+        button.Click += (_, _) => click();
+        return button;
     }
 
     static Button ActionButton(string label, string tag, Action click)

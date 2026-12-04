@@ -11,7 +11,6 @@ namespace Orblit.Editor.App.Tests.Ai;
 public sealed class AssistantDockTests : IDisposable
 {
     const string Chat = "Assistant";
-    const string Link = "AI link";
 
     readonly string _folder = Directory.CreateTempSubdirectory("assistant-dock").FullName;
 
@@ -53,7 +52,6 @@ public sealed class AssistantDockTests : IDisposable
             var window = Open();
 
             Assert.False(Shown(window, Chat));
-            Assert.False(Shown(window, Link));
             Assert.False(window.Ai.Docked);
             Assert.False(window.Ai.IsOpen);
             Assert.Equal("Inspector", window.InspectorDock.Chosen.Title);
@@ -78,7 +76,7 @@ public sealed class AssistantDockTests : IDisposable
     }
 
     [Fact]
-    public void Dock_as_panel_shows_the_chat_and_the_link_beside_the_inspector_and_shuts_the_popover()
+    public void Dock_as_panel_shows_the_assistant_beside_the_inspector_and_shuts_the_popover()
     {
         UiThread.Run(() =>
         {
@@ -89,7 +87,6 @@ public sealed class AssistantDockTests : IDisposable
             var group = window.Docks.GroupOf(Chat);
             Assert.Same(window.InspectorDock, group);
             Assert.True(Shown(window, Chat));
-            Assert.True(Shown(window, Link));
             Assert.Equal(Chat, group.Chosen.Title);
             Assert.True(window.Ai.Docked);
             Assert.False(window.Ai.IsOpen);
@@ -107,7 +104,6 @@ public sealed class AssistantDockTests : IDisposable
             Press(window);
 
             Assert.False(Shown(window, Chat));
-            Assert.False(Shown(window, Link));
             Assert.False(window.Ai.Docked);
             Assert.Equal("Inspector", window.InspectorDock.Chosen.Title);
 
@@ -125,10 +121,9 @@ public sealed class AssistantDockTests : IDisposable
             var window = Open();
             Dock(window);
 
-            Click(window, window.Ai.ChatSeat, "ai:pop");
+            Click(window, window.Ai.Seat, "ai:pop");
 
             Assert.False(Shown(window, Chat));
-            Assert.False(Shown(window, Link));
             Assert.False(window.Ai.Docked);
             Assert.True(window.Ai.IsOpen);
             Assert.Equal("Inspector", window.InspectorDock.Chosen.Title);
@@ -136,14 +131,15 @@ public sealed class AssistantDockTests : IDisposable
     }
 
     [Fact]
-    public void Back_to_popover_works_from_the_link_panel_too()
+    public void Back_to_popover_works_from_the_link_view_too()
     {
         UiThread.Run(() =>
         {
             var window = Open();
             Dock(window);
+            window.Ai.Settings.IsChecked = true;
 
-            Click(window, window.Ai.LinkSeat, "ai:pop");
+            Click(window, window.Ai.Seat, "ai:pop");
 
             Assert.False(window.Ai.Docked);
             Assert.True(window.Ai.IsOpen);
@@ -158,7 +154,7 @@ public sealed class AssistantDockTests : IDisposable
             var window = Open();
             Press(window);
 
-            window.Docks.Show(Link);
+            window.Docks.Show(Chat);
 
             Assert.True(window.Ai.Docked);
             Assert.False(window.Ai.IsOpen);
@@ -226,7 +222,7 @@ public sealed class AssistantDockTests : IDisposable
         {
             var first = Open(remember: true);
             Dock(first);
-            Click(first, first.Ai.ChatSeat, "ai:pop");
+            Click(first, first.Ai.Seat, "ai:pop");
             first.Close();
             Dispatcher.UIThread.RunJobs();
 
@@ -254,7 +250,6 @@ public sealed class AssistantDockTests : IDisposable
             var window = Open(remember: true);
 
             Assert.False(Shown(window, Chat));
-            Assert.False(Shown(window, Link));
             Assert.False(window.Ai.Docked);
             Assert.False(Shown(window, "History"));
             Assert.True(Shown(window, "Signals"));
