@@ -1,6 +1,8 @@
 /**************************************************************************/
 /*  virtual_camera.cpp                                                    */
 
+#pragma once
+
 #include "virtual_camera.h"
 
 #include "camera_groups.h"
@@ -20,6 +22,7 @@ uint64_t next_stamp() {
 
 VirtualCamera3D::VirtualCamera3D() {
 	add_to_group(CameraGroups::shots());
+	set_run_priority(CameraOrder::SHOT);
 	stamp = next_stamp();
 }
 
@@ -75,8 +78,10 @@ void VirtualCamera3D::step(float p_delta) {
 		set_global_position(has_stepped ? here.lerp(goal, smooth_factor(follow_speed, p_delta)) : goal);
 	}
 	if (const Entity3D *aimed = look.get()) {
-		const Basis goal = look_goal(get_global_basis(), get_global_position(), aimed->get_global_position());
-		set_global_basis(has_stepped ? get_global_basis().slerp(goal, smooth_factor(look_speed, p_delta)) : goal);
+		// Slerp needs a pure rotation, and a scaled shot or parent would give it one that is not.
+		const Basis current = get_global_basis().orthonormalized();
+		const Basis goal = look_goal(current, get_global_position(), aimed->get_global_position());
+		set_global_basis(has_stepped ? current.slerp(goal, smooth_factor(look_speed, p_delta)) : goal);
 	}
 	has_stepped = true;
 }
