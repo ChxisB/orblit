@@ -118,9 +118,9 @@ internal sealed class GameView : Border
             ColumnDefinitions =
             [
                 new(288, GridUnitType.Star) { MinWidth = 200, MaxWidth = 288 },
-                new(Gaps.Item, GridUnitType.Pixel),
-                new(616, GridUnitType.Star) { MinWidth = 260 },
-                new(Gaps.Item, GridUnitType.Pixel),
+                new(Gaps.Island, GridUnitType.Pixel),
+                new(616, GridUnitType.Star) { MinWidth = 256 },
+                new(Gaps.Island, GridUnitType.Pixel),
                 new(300, GridUnitType.Star) { MinWidth = 220, MaxWidth = 300 },
             ],
             Children = { At(Island(PlaySettings()), 0), At(Island(TheGame()), 2), At(Side(), 4) },
@@ -322,9 +322,9 @@ internal sealed class GameView : Border
     Grid Side()
     {
         var speed = Island(Speed());
-        var side = new Grid { RowDefinitions = new RowDefinitions($"Auto,{Gaps.Item},*"), Children = { speed, At(Island(LiveScene()), 0, 2) } };
+        var side = new Grid { RowDefinitions = new RowDefinitions($"Auto,{Gaps.Island},*"), Children = { speed, At(Island(LiveScene()), 0, 2) } };
         // The numbers scroll in a short window, so the live scene keeps room under them.
-        side.SizeChanged += (_, e) => speed.MaxHeight = Math.Max(0, e.NewSize.Height - Gaps.Item - LeastLiveScene);
+        side.SizeChanged += (_, e) => speed.MaxHeight = Math.Max(0, e.NewSize.Height - Gaps.Island - LeastLiveScene);
         return side;
     }
 

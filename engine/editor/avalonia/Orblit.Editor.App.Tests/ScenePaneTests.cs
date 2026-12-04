@@ -105,10 +105,10 @@ public sealed class ScenePaneTests
             var window = OpenAtReferenceSize();
             var pane = window.ScenePane;
 
-            AssertBox(83, 146, 168, 28, BoxOf(pane.FilterBox, window));
-            Assert.Equal(17, BoxOf(window.Tools.AddButton, window).X);
-            Assert.Equal(49, BoxOf(window.InstanceScene.OpenButton, window).X);
-            Assert.Equal(253, BoxOf(pane.MenuButton, window).X);
+            AssertBox(87, 150, 168, 28, BoxOf(pane.FilterBox, window));
+            Assert.Equal(21, BoxOf(window.Tools.AddButton, window).X);
+            Assert.Equal(53, BoxOf(window.InstanceScene.OpenButton, window).X);
+            Assert.Equal(257, BoxOf(pane.MenuButton, window).X);
             Assert.Equal("Filter entities", pane.FilterBox.PlaceholderText);
         });
     }
@@ -123,7 +123,7 @@ public sealed class ScenePaneTests
             var items = window.Outline.GetVisualDescendants().OfType<TreeViewItem>().ToArray();
 
             Assert.Equal(3, items.Length);
-            Assert.Equal(186, BoxOf(items[0], window).Y);
+            Assert.Equal(190, BoxOf(items[0], window).Y);
             Assert.Equal(26, BoxOf(items[1], window).Y - BoxOf(items[0], window).Y);
             Assert.Equal(26, BoxOf(items[2], window).Y - BoxOf(items[1], window).Y);
         });
@@ -138,11 +138,11 @@ public sealed class ScenePaneTests
             var rows = Rows(window);
             var arrow = window.Outline.GetVisualDescendants().OfType<ToggleButton>().First();
 
-            Assert.Equal(15, BoxOf(arrow, window).X);
-            Assert.Equal(31, BoxOf(RowIconOf(rows[0]), window).X);
-            Assert.Equal(51, BoxOf(rows[0].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
-            Assert.Equal(47, BoxOf(RowIconOf(rows[1]), window).X);
-            Assert.Equal(67, BoxOf(rows[1].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
+            Assert.Equal(19, BoxOf(arrow, window).X);
+            Assert.Equal(35, BoxOf(RowIconOf(rows[0]), window).X);
+            Assert.Equal(55, BoxOf(rows[0].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
+            Assert.Equal(51, BoxOf(RowIconOf(rows[1]), window).X);
+            Assert.Equal(71, BoxOf(rows[1].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
         });
     }
 
@@ -157,7 +157,7 @@ public sealed class ScenePaneTests
 
             Assert.Equal(["GuiTreeArrowRight", "GuiTreeArrowDown"], icons.Select(icon => icon.IconName));
             Assert.Equal([false, true], icons.Select(icon => icon.IsVisible));
-            AssertBox(15, BoxOf(arrow, window).Y, 12, 12, BoxOf(icons[1], window));
+            AssertBox(19, BoxOf(arrow, window).Y, 12, 12, BoxOf(icons[1], window));
         });
     }
 
@@ -199,7 +199,7 @@ public sealed class ScenePaneTests
             var window = OpenAtReferenceSize();
             var eye = Rows(window)[1].GetVisualDescendants().OfType<Button>().Single();
 
-            Assert.Equal(287 - 7, BoxOf(eye.GetVisualDescendants().OfType<EditorIcon>().Single(), window).Right);
+            Assert.Equal(291 - 7, BoxOf(eye.GetVisualDescendants().OfType<EditorIcon>().Single(), window).Right);
         });
     }
 
