@@ -101,7 +101,7 @@ public sealed class PanelLockTests
 
             window.MouseUp(Middle(window.FileDock, window), MouseButton.Left);
             Assert.Equal(["Inspector", "Signals", "Assistant"], window.InspectorDock.Titles);
-            Assert.Equal(["Files", "History"], window.FileDock.Titles);
+            Assert.Equal(["Files", "History", "Todo"], window.FileDock.Titles);
         });
     }
 

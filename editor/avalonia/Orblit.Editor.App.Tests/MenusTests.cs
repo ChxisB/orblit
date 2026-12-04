@@ -294,7 +294,7 @@ public sealed class MenusTests
 
             // The map is the item that holds no text of its own.
             Assert.Equal(
-                ["WHERE THIS PANEL SITS", PanelMap.ItemName, "TABS IN THIS PANEL", "Files", "History", "Put all panels back", "Lock layout"],
+                ["WHERE THIS PANEL SITS", PanelMap.ItemName, "TABS IN THIS PANEL", "Files", "History", "Todo", "Put all panels back", "Lock layout"],
                 items.Where(item => item.IsVisible).Select(item => AutomationProperties.GetName(item) ?? (item.Header as TextBlock)?.Text));
             Assert.Equal("Every file in the project", Note(DockItem(window.FileDock, "Files")));
             Assert.Equal("Every change, to undo back to", Note(DockItem(window.FileDock, "History")));
@@ -402,6 +402,7 @@ public sealed class MenusTests
             var sceneBox = BoxOf(window.SceneDock, window);
             Press(window.SceneDock.Map.Boxes[(int)DockSlot.UpperRight]);
             Press(DockItem(window.FileDock, "History"));
+            Press(DockItem(window.FileDock, "Todo"));
             Press(DockItem(window.FileDock, "Files"));
             window.UpdateLayout();
             Assert.False(window.FileDock.IsVisible);
