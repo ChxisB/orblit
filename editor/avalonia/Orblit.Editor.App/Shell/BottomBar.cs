@@ -34,6 +34,7 @@ internal sealed class BottomBar : Grid
     [
         ("Output", "Output"),
         ("Debugger", "Debug"),
+        ("Todo", "CheckBox"),
     ];
 
     // The mark and its tint for each kind, in the order of StatusKind. A list of cases, so it is data.
