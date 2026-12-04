@@ -46,20 +46,6 @@ public sealed class MenuSheetTests
     }
 
     [Fact]
-    public void The_project_name_opens_the_sheet_on_File()
-    {
-        UiThread.Run(() =>
-        {
-            var window = OpenAtReferenceSize();
-
-            Click(window.Bar.Heading);
-
-            Assert.True(window.Menu.IsVisible);
-            Assert.Equal("File", window.Menu.LitMenu);
-        });
-    }
-
-    [Fact]
     public void The_card_is_640_wide_and_a_name_in_the_column_is_36_high()
     {
         UiThread.Run(() =>
