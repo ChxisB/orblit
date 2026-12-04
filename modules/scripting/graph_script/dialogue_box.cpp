@@ -29,22 +29,23 @@ bool ends_sentence(const String &in_text, int in_index) {
 	return in_index + 1 == in_text.length() || is_whitespace(in_text[in_index + 1]);
 }
 
-// How many characters of the line show after the given seconds. Each takes one step, and a sentence
-// end holds the next one back.
-int characters_shown(const String &in_text, double in_seconds, float in_rate) {
+// How many characters of a line of in_total_arg show after the given seconds. Each takes one step, and a
+// sentence end holds the next one back. The total is the shown line, which a translation can make
+// longer or shorter than in_text, so the pauses come from in_text only where it reaches.
+int characters_shown(const String &in_text, int in_total_arg, double in_seconds, float in_rate) {
 	// A rate of 0 means no typing and never gets here. The floor keeps a stray 0 from dividing.
 	const double step = 1.0 / MAX(in_rate, 0.001f);
 	double due = 0.0;
-	for (int i = 0; i < in_text.length(); i++) {
+	for (int i = 0; i < in_total_arg; i++) {
 		due += step;
 		if (due > in_seconds) {
 			return i;
 		}
-		if (ends_sentence(in_text, i)) {
+		if (i < in_text.length() && ends_sentence(in_text, i)) {
 			due += SENTENCE_PAUSE;
 		}
 	}
-	return in_text.length();
+	return in_total_arg;
 }
 
 } // namespace
@@ -72,9 +73,9 @@ void DialogueBox::register_members() {
 void DialogueBox::_notification(int in_what) {
 	if (in_what == NOTIFICATION_FRAME) {
 		typed_for += get_frame_delta();
-		const String line = text_label->get_text();
-		const int shown = characters_shown(line, typed_for, characters_per_second);
-		if (shown >= line.length()) {
+		const int total = text_label->get_total_character_count();
+		const int shown = characters_shown(text_label->get_text(), total, typed_for, characters_per_second);
+		if (shown >= total) {
 			_finish_typing();
 		} else {
 			text_label->set_visible_characters(shown);
@@ -92,8 +93,10 @@ void DialogueBox::_add_button(const String &in_text, int in_index) {
 void DialogueBox::_show_speaker(const String &in_speaker) {
 	const Variant entry = speakers.get(in_speaker, Variant());
 	const Dictionary known = entry.get_type() == Variant::DICTIONARY ? Dictionary(entry) : Dictionary();
-	speaker_label->set_text(known.get("name", in_speaker));
-	speaker_label->set_visible(!in_speaker.is_empty());
+	const Variant name = known.get("name", Variant());
+	const String shown = name.get_type() == Variant::STRING && !String(name).is_empty() ? String(name) : in_speaker;
+	speaker_label->set_text(shown);
+	speaker_label->set_visible(!shown.is_empty());
 	const Variant color = known.get("color", Variant());
 	if (color.get_type() == Variant::COLOR) {
 		speaker_label->add_theme_color_override(SCENE_NAME(font_color), color);
@@ -163,9 +166,10 @@ void DialogueBox::gui_input(const Ref<InputEvent> &in_event) {
 	}
 }
 
-// A focused choice button takes the accept action before this runs, so this sees it only when no button has focus.
+// A focused choice button takes the accept action before this runs, so this sees it only when no button has
+// focus. With a choice to make and nothing typing, the action is left for the game.
 void DialogueBox::unhandled_input(const Ref<InputEvent> &in_event) {
-	if (in_event->is_action_pressed("ui_accept")) {
+	if (in_event->is_action_pressed("ui_accept") && (typing || choices.is_empty())) {
 		get_viewport()->set_input_as_handled();
 		advance();
 	}
