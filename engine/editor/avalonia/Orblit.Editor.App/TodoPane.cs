@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -9,7 +10,8 @@ namespace Orblit.Editor.App;
 
 /// <summary>
 /// The Todo tab: the marked comments of the project's C# files, a heading per marker with its count and a row for
-/// each comment. A click on a row asks to open its script at its line. Scan again reads the files again.
+/// each comment. A click on a row asks to open its script at its line. The files are read again each time the tab comes
+/// into view and when the refresh button is pressed.
 /// </summary>
 internal sealed class TodoPane : DockPanel
 {
@@ -18,13 +20,15 @@ internal sealed class TodoPane : DockPanel
 
     readonly StackPanel _rows = new() { Spacing = Gaps.Joined, Margin = new Thickness(0, Gaps.Tight), Classes = { EditorTheme.Joined } };
     readonly StackPanel _empty = Parts.EmptyState("CheckBox", "Nothing marked", "A comment that starts with TODO, FIXME or HACK is listed here.");
-    IScriptFiles? _files;
+    Func<IReadOnlyList<TodoItem>>? _scan;
 
     public TodoPane()
     {
         Children.Add(_empty);
         Children.Add(new ScrollViewer { Content = _rows });
         RefreshButton.Click += (_, _) => Refresh();
+        // The tab is in the tree only while it shows, so a script edited in the meantime is read again when the tab returns.
+        AttachedToVisualTree += (_, _) => Refresh();
     }
 
     /// <summary>Raised with the comment a click on its row picked.</summary>
@@ -37,17 +41,20 @@ internal sealed class TodoPane : DockPanel
 
     internal StackPanel Empty => _empty;
 
-    /// <summary>Reads the project's scripts and lists what they mark.</summary>
-    public void Show(IScriptFiles files)
+    /// <summary>Takes the project's scripts to list. They are read now when the tab shows, and again whenever it comes into view.</summary>
+    public void Show(Func<IReadOnlyList<string>> scripts, Func<string, string> read)
     {
-        _files = files;
-        Refresh();
+        _scan = () => TodoScanner.Scan(scripts(), read);
+        if (TopLevel.GetTopLevel(this) is not null)
+        {
+            Refresh();
+        }
     }
 
-    // shortcut: every script is read on the UI thread. Move the scan to a task when a project has thousands of scripts.
+    // shortcut: every script is read on the UI thread each time the tab shows. Move the scan to a task when a project has thousands of scripts.
     void Refresh()
     {
-        var items = _files is null ? [] : TodoScanner.Scan(_files.Scripts(), _files.ReadScript);
+        var items = _scan?.Invoke() ?? [];
         Clear();
         foreach (var marker in TodoScanner.Markers)
         {
@@ -120,6 +127,7 @@ internal sealed class TodoPane : DockPanel
             VerticalContentAlignment = VerticalAlignment.Center,
             Content = new DockPanel { Children = { place, words } },
         };
+        AutomationProperties.SetName(row, $"{words.Text}, {Path.GetFileName(item.Path)} line {item.Line}");
         ToolTip.SetTip(row, $"{item.Path} line {item.Line}");
         row.Click += (_, _) => Picked?.Invoke(item);
         return row;

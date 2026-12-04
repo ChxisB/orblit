@@ -464,7 +464,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         // The button can be pressed while the engine starts, before there is a scene to tell.
         scene.KeepChildren = _toolbar.KeepChildren;
         _script.Show(scene);
-        _todoPane.Show(scene);
+        _todoPane.Show(scene.Scripts, scene.ReadScript);
         _graph.Show(scene);
         _import.Show(scene);
         _export.Show(scene);
