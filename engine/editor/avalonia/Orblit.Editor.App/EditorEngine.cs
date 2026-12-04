@@ -607,7 +607,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         }
 
         var debugger = Directory.EnumerateFiles(_project, "*.csproj").Any() ? Netcoredbg.Find() : null;
-        _game = debugger is null ? Process.Start(player) : StartDebugged(debugger, player, logFile, codeBreakpoints);
+        _game = debugger is null ? Launch(player) : StartDebugged(debugger, player, logFile, codeBreakpoints);
         for (var copy = 1; copy < copies; copy++)
         {
             StartCopy(player.FileName, flags);
@@ -623,9 +623,22 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
             copy.ArgumentList.Add(flag);
         }
 
-        if (Process.Start(copy) is { } started)
+        if (Launch(copy) is { } started)
         {
             _copies.Add(started);
+        }
+    }
+
+    // A game program that is missing or cannot run is a failed start the window reports, not a crash of the editor.
+    internal static Process? Launch(ProcessStartInfo program)
+    {
+        try
+        {
+            return Process.Start(program);
+        }
+        catch (Win32Exception error)
+        {
+            throw new IOException($"The game program {program.FileName} did not start. {error.Message}", error);
         }
     }
 
