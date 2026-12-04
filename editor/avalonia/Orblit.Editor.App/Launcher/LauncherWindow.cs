@@ -24,6 +24,7 @@ namespace Orblit.Editor.App.Launcher;
 internal sealed class LauncherWindow : Window, IAppMenuTarget
 {
     const double CardWidth = 250;
+    const double CardMenuWidth = 216;
     // Half the gap between cards, as a margin on every side of each.
     const double Half = Gaps.Item;
     const double PagePadding = 40;
@@ -564,7 +565,7 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
 
     static Button MoreButton()
     {
-        var more = new HoverCard("More", "Open, rename, show its folder, copy its path or remove it from this list. A right-click on the card opens the same menu.").On(Parts.IconButton("GuiEllipsis", "More"));
+        var more = new HoverCard("More", "Open, rename, show its folder, copy its path or remove it from this list. Remove leaves the files on disk. A right-click on the card opens the same menu.").On(Parts.IconButton("GuiEllipsis", "More"));
         more.Width = 36;
         more.Height = 36;
         more.Padding = new Thickness(0);
@@ -595,18 +596,26 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         }
     }
 
-    ContextMenu CardMenu(ProjectEntry project) => new()
+    ContextMenu CardMenu(ProjectEntry project)
     {
-        Items =
+        var remove = Parts.ActionItem("Remove from list", () => Remove(project));
+        remove.Foreground = EditorBrushes.Fault;
+        var menu = new ContextMenu
         {
-            Parts.ActionItem("Open", () => Open(project.Folder), new KeyGesture(Key.Enter), "Opens the project in the editor"),
-            Parts.ActionItem(ShowInFolder, () => _links.Open(new Uri(project.Folder)), note: "Opens its folder"),
-            Parts.ActionItem("Copy folder path", () => Copy(project.Folder), new KeyGesture(Key.C, CommandKey | KeyModifiers.Alt)),
-            Parts.ActionItem("Rename…", () => _rename.Open(project), note: RenameSheet.Does),
-            new Separator(),
-            Parts.ActionItem("Remove from this list", () => Remove(project), note: "The project stays on disk. Open a folder… brings it back."),
-        },
-    };
+            Width = CardMenuWidth,
+            Items =
+            {
+                Parts.ActionItem("Open", () => Open(project.Folder), new KeyGesture(Key.Enter)),
+                Parts.ActionItem(ShowInFolder, () => _links.Open(new Uri(project.Folder))),
+                Parts.ActionItem("Copy folder path", () => Copy(project.Folder), new KeyGesture(Key.C, CommandKey | KeyModifiers.Alt)),
+                Parts.ActionItem("Rename…", () => _rename.Open(project)),
+                new Separator(),
+                remove,
+            },
+        };
+        menu.Classes.Add(EditorTheme.Tall);
+        return menu;
+    }
 
     void Remove(ProjectEntry project)
     {

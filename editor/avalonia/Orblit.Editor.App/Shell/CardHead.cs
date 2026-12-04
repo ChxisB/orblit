@@ -12,6 +12,8 @@ namespace Orblit.Editor.App.Shell;
 /// </summary>
 internal sealed class CardHead : DockPanel
 {
+    const double PopoverTitleSize = 14;
+
     readonly TextBlock _engine;
 
     public CardHead(string title, string why)
@@ -48,6 +50,9 @@ internal sealed class CardHead : DockPanel
     public static Flyout Popover(string title, string why, double width, Control body)
     {
         var head = new CardHead(title, why);
+        // The board's popover has a 14 pixel title and 16 pixels over it, a step under the dialog's.
+        head.Heading.FontSize = PopoverTitleSize;
+        head.Margin = new Thickness(Gaps.Dialog, Gaps.Dialog, Gaps.Group, 0);
         var popover = new Flyout
         {
             FlyoutPresenterClasses = { EditorTheme.Flush },
