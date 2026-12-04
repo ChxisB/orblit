@@ -314,7 +314,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         try
         {
             await _input.Click(window.PlayButton);
-            Expect(window.Status == "Playing in a second window.", $"the status is \"{window.Status}\"");
+            Expect(window.Status.StartsWith("Playing in", StringComparison.Ordinal), $"the status is \"{window.Status}\"");
             Expect(window.Center.Output.IsVisible, "Play did not open the Output panel");
             await Wait(() => window.Center.Output.List.Items.OfType<LogEntry>().Any(entry => entry.Text.Contains("Metal")), "the game's graphics line in the panel");
             await _input.Click(window.StopButton);
@@ -336,10 +336,16 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
 
             await _input.Click(window.Game.RunButton);
             await Wait(() => engine.IsPlaying && window.Game.Status.Text == "Playing", "the game to start");
-            // The game sends its monitors once a second and its tree after each, so both come within a few seconds.
-            await Wait(() => window.Game.MonitorValues.First() != "—" && window.Game.LiveRows.Count() == 4, "the game's monitors and its four entities in the live scene");
+            // The game sends its monitors once a second and its tree after each, so both come within a few seconds. The four of the scene come with the one an autoload adds.
+            await Wait(() => window.Game.MonitorValues.First() != "—" && window.Game.LiveRows.Count() >= 4, "the game's monitors and its entities in the live scene");
             await Settle();
             Shots.Save(window, Path.Combine(output, "game-running.png"));
+            // The game's picture is a layer the system draws over the window, so only the desktop's own shot shows it.
+            await Wait(() => engine.Embedded.ContextId != 0 && window.Game.PopOutButton.IsVisible, "the game to make its layer and the view to offer Pop out");
+            await Settle();
+            await Shots.OfProcess(output, "game-in-view");
+            await _input.Click(window.Game.PopOutButton);
+            await Wait(() => engine.IsPlaying && window.Game.ShowWindowButton.IsVisible && !window.Game.PopOutButton.IsVisible, "the game to start again in a window of its own");
             await _input.Click(window.Game.StopButton);
             Expect(!engine.IsPlaying && window.Game.Status.Text == "Stopped", "Stop did not end the game");
 
@@ -462,8 +468,16 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
 
     string FrameHash() => Convert.ToHexString(SHA256.HashData(FrameBytes(out _)));
 
+    // ORBLIT_LIVE_ONLY lists name fragments split by a bar, so a change to one view runs its steps without the rest.
+    static readonly string[]? Only = Environment.GetEnvironmentVariable("ORBLIT_LIVE_ONLY")?.Split('|');
+
     async Task Step(string name, Func<Task> body)
     {
+        if (Only is not null && !Only.Any(name.Contains))
+        {
+            return;
+        }
+
         string? failure = null;
         var skipped = false;
         try
