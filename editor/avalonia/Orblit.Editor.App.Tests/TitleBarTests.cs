@@ -90,7 +90,9 @@ public sealed class TitleBarTests
 
             Assert.Equal("Orblit", window.Bar.Logo.IconName);
             var box = BoxOf(window.Bar.Logo, window);
-            Assert.Equal(92, box.X);
+            // The mark sits inside the menu button, which starts where the lights end.
+            Assert.Equal(BoxOf(window.Bar.MenuButton, window).X + window.Bar.MenuButton.Padding.Left + window.Bar.MenuButton.BorderThickness.Left, box.X);
+            Assert.Equal(92, BoxOf(window.Bar.MenuButton, window).X);
             Assert.Equal(28, box.Center.Y, 0.5);
             Assert.Equal(24, box.Width);
         });
@@ -225,7 +227,7 @@ public sealed class TitleBarTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            Control[] controls = [.. window.Bar.Tabs, .. window.Bar.Groups, window.Bar.MenuButton, window.PlayButton, window.StopButton, window.Bar.MoreButton, window.Bar.SearchButton];
+            Control[] controls = [.. window.Bar.Tabs, window.Bar.Switcher, window.Bar.MenuButton, window.PlayButton, window.StopButton, window.Bar.MoreButton, window.Bar.SearchButton];
 
             Assert.All(controls, control => Assert.False(string.IsNullOrEmpty(CardOf(control).Line)));
             Assert.Equal(Keys(window, Key.K), CardOf(window.Bar.SearchButton).Key);
@@ -233,7 +235,7 @@ public sealed class TitleBarTests
     }
 
     [Fact]
-    public void Each_place_card_gives_its_name_and_its_number_key_and_each_mode_card_its_word()
+    public void Each_place_has_a_number_key_and_each_mode_card_gives_its_word()
     {
         UiThread.Run(() =>
         {
@@ -241,17 +243,17 @@ public sealed class TitleBarTests
 
             Assert.Equal(
                 [("World", Keys(window, Key.D1)), ("Logic", Keys(window, Key.D2)), ("Game", Keys(window, Key.D3))],
-                window.Bar.Groups.Select(tab => (CardOf(tab).Title, CardOf(tab).Key)));
-            Assert.Equal(["2D", "3D", "Code", "Visual", "Game"], window.Bar.Tabs.Select(tab => CardOf(tab).Title));
-            Assert.Equal("Visual script editor", CardOf(window.Bar.Tabs[3]).Engine);
+                TitleBar.PlaceKeys(window.CommandKey));
+            Assert.Equal(["2D", "3D", "Visual", "Code"], window.Bar.Tabs.Select(tab => CardOf(tab).Title));
+            Assert.Equal("Visual script editor", CardOf(window.Bar.Tabs[2]).Engine);
         });
     }
 
     [Theory]
-    [InlineData(Key.D1, "3D")]
-    [InlineData(Key.D2, "Graph")]
+    [InlineData(Key.D1, "World · 3D")]
+    [InlineData(Key.D2, "Logic · Visual")]
     [InlineData(Key.D3, "Game")]
-    public void Command_and_a_number_open_the_place_on_its_first_mode(Key key, string workspace)
+    public void Command_and_a_number_open_the_place_on_its_first_mode(Key key, string place)
     {
         UiThread.Run(() =>
         {
@@ -259,7 +261,7 @@ public sealed class TitleBarTests
 
             Press(window, key);
 
-            Assert.Equal(workspace, window.Bar.Tabs.Single(tab => tab.IsChecked == true).Label);
+            Assert.Equal(place, PlaceOf(window));
         });
     }
 
