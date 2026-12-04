@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  virtual_camera.cpp                                                    */
 
-#pragma once
-
 #include "virtual_camera.h"
 
 #include "camera_groups.h"
