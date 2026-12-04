@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Steam" inherits="Object" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Steam for games: the player, achievements, stats and rich presence.
+	</brief_description>
+	<description>
+		Steam loads the Steam library that ships next to the game and calls it for you. Call [method initialize] once at start. Every other call is safe when Steam is not running. It returns [code]false[/code], zero or an empty string, so a game plays the same on and off the store.
+		Put [code]steam_appid.txt[/code] next to the game while you test. A build you ship through Steam does not need it.
+		Steam keeps stats and achievements on the player's machine until [method save_stats] sends them to the server. [method unlock_achievement] and [method clear_achievement] save at once.
+		[b]Note:[/b] The calls are declared in the engine and found by name when the library loads. They have been tested against a stand-in for Steam, not against a running Steam client.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="clear_achievement">
+			<return type="bool" />
+			<param index="0" name="name" type="String" />
+			<description>
+				Locks the achievement again and saves. Returns [code]true[/code] when Steam accepted both steps. Use it while testing.
+			</description>
+		</method>
+		<method name="get_persona_name" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the player's Steam name, or an empty string when Steam is not available.
+			</description>
+		</method>
+		<method name="get_stat_float" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="fallback" type="float" default="0.0" />
+			<description>
+				Returns the float stat [param name], or [param fallback] when Steam is not available or has no such stat.
+			</description>
+		</method>
+		<method name="get_stat_int" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="fallback" type="int" default="0" />
+			<description>
+				Returns the integer stat [param name], or [param fallback] when Steam is not available or has no such stat.
+			</description>
+		</method>
+		<method name="get_steam_id" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the player's 64-bit Steam id, or [code]0[/code] when Steam is not available.
+			</description>
+		</method>
+		<method name="initialize">
+			<return type="bool" />
+			<description>
+				Loads the Steam library and starts it. Returns [code]true[/code] when Steam is running and the game can use it. Calling it again after success does nothing and returns [code]true[/code].
+			</description>
+		</method>
+		<method name="is_achievement_unlocked" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="name" type="String" />
+			<description>
+				Returns [code]true[/code] when the player has unlocked the achievement [param name].
+			</description>
+		</method>
+		<method name="is_available" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] after [method initialize] succeeded and before [method shutdown].
+			</description>
+		</method>
+		<method name="save_stats">
+			<return type="bool" />
+			<description>
+				Sends the stats and achievements to Steam's servers. Call it at safe points such as the end of a level.
+			</description>
+		</method>
+		<method name="set_rich_presence">
+			<return type="bool" />
+			<param index="0" name="key" type="String" />
+			<param index="1" name="value" type="String" />
+			<description>
+				Sets a rich presence entry that friends see, for example [code]set_rich_presence("steam_display", "#InCave")[/code].
+			</description>
+		</method>
+		<method name="set_stat_float">
+			<return type="bool" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="value" type="float" />
+			<description>
+				Sets the float stat [param name]. It is sent to the server on the next [method save_stats].
+			</description>
+		</method>
+		<method name="set_stat_int">
+			<return type="bool" />
+			<param index="0" name="name" type="String" />
+			<param index="1" name="value" type="int" />
+			<description>
+				Sets the integer stat [param name]. It is sent to the server on the next [method save_stats].
+			</description>
+		</method>
+		<method name="shutdown">
+			<return type="void" />
+			<description>
+				Tells Steam the game is done and unloads the library. The engine does this at exit, so most games never call it.
+			</description>
+		</method>
+		<method name="unlock_achievement">
+			<return type="bool" />
+			<param index="0" name="name" type="String" />
+			<description>
+				Unlocks the achievement [param name] and saves. Returns [code]true[/code] when Steam accepted both steps.
+			</description>
+		</method>
+	</methods>
+</class>
