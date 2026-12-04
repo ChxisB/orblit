@@ -35,6 +35,7 @@ internal sealed class EditorChecks : IChecks
         ("the class check separates entities from other objects", ClassCheck),
         ("a forwarded key is pressed until it is released", ForwardedKey),
         ("a forwarded mouse button is pressed until it is released", ForwardedMouseButton),
+        ("a forwarder with a sink gives it each key, button and move and leaves the engine's own input alone", ForwardedToASink),
         ("an added entity is saved with its name and class", AddedEntityIsSaved),
         ("a renamed entity is saved under its new name", RenamedEntityIsSaved),
         ("a removed entity leaves the saved scene with its children", RemovedEntityIsGone),
@@ -242,6 +243,26 @@ internal sealed class EditorChecks : IChecks
 
         Assert.True(whileDown);
         Assert.False(_host.InputIsKeyPressed(input, KeyA));
+    }
+
+    void ForwardedToASink()
+    {
+        var delivered = 0;
+        var forwarder = new InputForwarder(_host, _ => delivered++);
+        var input = _host.Singleton("Input");
+
+        forwarder.Key(KeyA, true);
+        forwarder.MouseButton(MouseLeft, new Vector2(10, 20), true);
+        forwarder.MouseMove(new Vector2(12, 20), new Vector2(2, 0));
+        _host.Pump(1);
+        var keyHeld = _host.InputIsKeyPressed(input, KeyA);
+        var buttonHeld = _host.InputIsMouseButtonPressed(input, MouseLeft);
+        forwarder.Key(KeyA, false);
+        forwarder.MouseButton(MouseLeft, new Vector2(12, 20), false);
+
+        Assert.Equal(5, delivered);
+        Assert.False(keyHeld);
+        Assert.False(buttonHeld);
     }
 
     void ForwardedMouseButton()
