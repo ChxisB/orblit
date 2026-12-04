@@ -17,7 +17,7 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class BottomBarTests
 {
-    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+    static BottomBar BarOf(EditorWindow window) => window.Center.Bar;
 
     // The badge on the Output tab holds a count while errors wait, and hides it otherwise.
     static TextBlock[] Words(Control tab) => [.. tab.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible)];
@@ -412,13 +412,14 @@ public sealed class BottomBarTests
     }
 
     [Fact]
-    public void The_bar_is_the_child_of_the_bottom_strip()
+    public void The_bar_and_its_panels_share_one_island()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+            Assert.True(window.Center.BottomBar.IsVisualAncestorOf(window.Center.Bar));
+            Assert.All(window.Center.Panels, panel => Assert.True(window.Center.BottomBar.IsVisualAncestorOf(panel)));
             AssertBox(305, 1230, 2794, 36, BoxOf(BarOf(window), window));
         });
     }

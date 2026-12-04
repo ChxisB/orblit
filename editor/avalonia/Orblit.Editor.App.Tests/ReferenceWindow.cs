@@ -24,6 +24,8 @@ internal static class ReferenceWindow
     public static EditorWindow OpenAtReferenceSize(FakeScene scene, TimeProvider? time = null)
     {
         var window = new EditorWindow(time: time) { Width = Width, Height = Height };
+        // A headless window has no render tick, so a slide would stop half way and leave no box to pin.
+        window.Center.SlideDrawer(false);
         window.Show();
         window.Load(scene);
         window.UpdateLayout();
