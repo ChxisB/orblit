@@ -330,7 +330,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
     {
         try
         {
-            await _input.Click(Tab("Game"));
+            await Go("Game");
             Expect(window.Game.IsVisible && !window.Viewport.IsEffectivelyVisible, "the game view did not replace the viewport");
             Expect(window.Game.RunButton.IsEnabled && !window.Game.StopButton.IsEnabled, "the game view offered the wrong buttons");
 
@@ -355,7 +355,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
             await _input.Click(window.StopButton);
             Expect(!engine.IsPlaying, "the title bar Stop did not end the third game");
 
-            await _input.Click(Tab("3D"));
+            await Go("3D");
             await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
             Expect(!window.Game.IsVisible, "the game view stayed over the viewport");
         }
@@ -377,7 +377,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         const string Resource = "res://spin.cs";
         var file = Path.Combine(project, "spin.cs");
         File.WriteAllText(file, "class Spin\n{\n}\n");
-        await _input.Click(Tab("Script"));
+        await Go("Script");
         await Wait(() => window.Script.IsVisible && window.Script.List.ContainerFromItem(Resource) is not null, "the script list to show spin.cs");
         Expect(!window.Viewport.IsEffectivelyVisible, "the script view did not replace the viewport");
         await _input.Click(window.Script.List.ContainerFromItem(Resource)!);
@@ -398,7 +398,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Wait(() => !window.Script.IsDirty, "Command and S to write the script");
         Expect(File.ReadAllText(file) == Typed + "// by key\n", $"the file holds {File.ReadAllText(file)}");
 
-        await _input.Click(Tab("3D"));
+        await Go("3D");
         await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
         Expect(!window.Script.IsVisible, "the script view stayed over the viewport");
     }
@@ -407,7 +407,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
     {
         const string Resource = "res://live.ograph";
         var graph = window.Graph;
-        await _input.Click(Tab("Graph"));
+        await Go("Graph");
         await Wait(() => graph.IsVisible && graph.FileButton.IsAttachedToVisualTree(), "the Graph view to show");
         Expect(!window.Viewport.IsEffectivelyVisible, "the graph view did not replace the viewport");
         Expect(graph.Hint.IsVisible, "the hint did not show with no graph open");
@@ -442,7 +442,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Wait(() => graph.Current is null, "File, Close to close the graph");
         Expect(graph.Hint.IsVisible, "the hint did not come back");
 
-        await _input.Click(Tab("3D"));
+        await Go("3D");
         await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
     }
 
@@ -451,6 +451,19 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
     static MenuItem CloseItem(GraphView graph) => graph.FileMenu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetName(item) == "Close");
 
     WorkspaceTab Tab(string label) => window.Bar.Tabs.Single(tab => tab.Label == label);
+
+    // A mode sits in the sub bar of its header group, so the click goes to the group first when the bar shows another.
+    async Task Go(string label)
+    {
+        var tab = Tab(label);
+        if (!tab.IsEffectivelyVisible)
+        {
+            await _input.Click(window.Bar.Groups[(int)TitleBar.GroupOf(label)]);
+            await Wait(() => tab.IsEffectivelyVisible && tab.Bounds.Width > 0, $"the {label} tab to show");
+        }
+
+        await _input.Click(tab);
+    }
 
     string FrameHash() => Convert.ToHexString(SHA256.HashData(FrameBytes(out _)));
 

@@ -376,7 +376,8 @@ public sealed class PlanarViewportTests
             ClickOn(TabOf(window, "2D"), window);
             ClickOn(TabOf(window, "3D"), window);
 
-            Assert.Equal([true, false, true, false], scene.Planar);
+            // Opening a place from the header also chooses the mode it showed last, so the second 2D shows twice.
+            Assert.Equal([true, false, true, true, false], scene.Planar);
         });
     }
 
@@ -392,14 +393,14 @@ public sealed class PlanarViewportTests
 
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.True(window.Center.Overlay.Planar);
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
+            AssertBox(297, 142, 2810, 1082, BoxOf(window.Viewport, window));
 
             ClickOn(TabOf(window, "3D"), window);
             window.UpdateLayout();
 
             Assert.True(window.Center.Toolbar.IsVisible);
             Assert.False(window.Center.Overlay.Planar);
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
+            AssertBox(297, 142, 2810, 1082, BoxOf(window.Viewport, window));
         });
     }
 

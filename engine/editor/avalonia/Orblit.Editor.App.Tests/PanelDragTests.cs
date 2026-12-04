@@ -131,7 +131,7 @@ public sealed class PanelDragTests
             Drag("Files", Strip(window.InspectorDock, window), window);
 
             Assert.Null(TopLevel.GetTopLevel(files));
-            AssertBox(8, 46, 280, 1225, BoxOf(window.SceneDock, window));
+            AssertBox(8, 102, 280, 1169, BoxOf(window.SceneDock, window));
             Assert.Equal(["Inspector", "Signals", "Assistant", "History", "Todo", "Files"], window.InspectorDock.Titles);
         });
     }

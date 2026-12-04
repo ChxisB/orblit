@@ -155,7 +155,7 @@ internal sealed partial class EditorRun
         var collisions = window.Game.SwitchOf("Visible Collision Shapes");
         try
         {
-            await _input.Click(Tab("Game"));
+            await Go("Game");
             collisions.BringIntoView();
             await Settle();
             await _input.Click(collisions);
@@ -173,7 +173,7 @@ internal sealed partial class EditorRun
             engine.Stop();
         }
 
-        await _input.Click(Tab("3D"));
+        await Go("3D");
         await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
     }
 
