@@ -118,6 +118,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     int _outputAtPlay;
     // Whether the game ran at the last look, so its end gets one toast.
     bool _wasPlaying;
+    // Draws the game in the Game view, and is null until the window is open or where the system cannot.
+    GameEmbed? _embed;
+    // Whether the running game draws in the Game view, and whether the next Play goes to a window instead.
+    bool _inView;
+    bool _popOutNext;
     bool _planar;
     // The file that keeps the layout, while there is one to keep it in.
     EditorSettings? _layoutFile;
@@ -219,6 +224,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _game.RunSceneRequested += PlayScene;
         _game.StopRequested += Stop;
         _game.ShowWindowRequested += () => _scene?.ShowGameWindow();
+        _game.PopOutRequested += PopOut;
+        Opened += (_, _) => JoinGame();
         _frame.Click += (_, _) => Frame();
         _inspectorPane = new InspectorPane(_inspector);
         _inspectorPane.Picked += _scenePane.Select;
@@ -294,6 +301,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         {
             _pollTimer.Stop();
             _toasts.Close();
+            _embed?.Follow(null);
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
@@ -1259,6 +1267,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     // the game after its flags, such as the scene to run in place of the main one.
     void Play(params string[] arguments)
     {
+        var inView = CanEmbed && !_popOutNext;
+        _popOutNext = false;
         if (!SaveEdits())
         {
             return;
@@ -1266,7 +1276,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
         try
         {
-            _scene!.Play(_graph.Breakpoints.All, _script.Breakpoints.All, [.. _game.Flags, .. arguments], _game.Copies);
+            _scene!.Play(_graph.Breakpoints.All, _script.Breakpoints.All, [.. _game.Flags, .. inView ? GameEmbed.Flags : [], .. arguments], _game.Copies);
         }
         catch (IOException error)
         {
@@ -1275,12 +1285,37 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             return;
         }
 
+        _inView = inView;
         _playedAt = _time.GetUtcNow();
         _outputAtPlay = _scene.Output.Count;
         ShowGame();
         _bottomBar.OpenOutputUnlessPinned();
-        Say("Playing in a second window.");
+        Say(inView ? "Playing in the Game view." : "Playing in a second window.");
     }
+
+    // One game can share the view. Copies are for testing online play, so each one keeps a window.
+    bool CanEmbed => _embed is not null && _game.Copies == 1;
+
+    void JoinGame()
+    {
+        if (LayerFor(this) is not { } layer)
+        {
+            return;
+        }
+
+        _embed = new GameEmbed(layer, _game.Stage, this);
+        _ = new GameInput(_game.Stage, () => _embed.Showing);
+    }
+
+    // The game cannot move between processes, so it starts again, in a window.
+    void PopOut()
+    {
+        _popOutNext = true;
+        PlayGame();
+    }
+
+    /// <summary>Makes the layer a game draws into, or null where the system has none. Tests swap it for a fake.</summary>
+    internal Func<Window, IGameLayer?> LayerFor { get; set; } = GameLayer.For;
 
     void PlayGame()
     {
@@ -1314,7 +1349,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _playButton.IsEnabled = _root is not null;
         _playSceneButton.IsEnabled = _root is not null && _scene is { SceneFile.Length: > 0 };
         _stopButton.IsEnabled = playing;
-        _game.Show(playing, _scene?.ProjectName ?? "", _time.GetUtcNow() - _playedAt);
+        var inView = playing ? _inView : CanEmbed;
+        _game.Show(playing, _scene?.ProjectName ?? "", _time.GetUtcNow() - _playedAt, inView);
+        _embed?.Follow(playing && inView ? _scene!.Embedded : null);
         _game.Offer(_playButton.IsEnabled, _playSceneButton.IsEnabled);
         _game.ShowLive(_scene is { IsPlaying: true } scene ? scene.Debug.State : DebugState.None);
         _center.Debugger.ShowGame(_scene?.GameId, _root is not null);
