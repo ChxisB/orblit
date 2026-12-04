@@ -338,6 +338,22 @@ public sealed class LauncherTests : IDisposable
     }
 
     [Fact]
+    public void A_fault_raised_on_the_Start_page_moves_to_the_Projects_page_where_it_shows()
+    {
+        UiThread.Run(() =>
+        {
+            var launcher = Open();
+            launcher.ShowPage(LauncherPage.Start);
+            var empty = Path.Combine(_root, "empty");
+            Directory.CreateDirectory(empty);
+
+            launcher.Open(empty);
+
+            Assert.True(launcher.Fault.IsEffectivelyVisible);
+        });
+    }
+
+    [Fact]
     public void Open_on_a_folder_with_no_project_says_so_and_opens_nothing()
     {
         UiThread.Run(() =>
