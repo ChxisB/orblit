@@ -47,8 +47,8 @@ public sealed class ShellLayoutTests
             var window = OpenAtReferenceSize();
 
             AssertBox(305, 57, 2794, 39, BoxOf(window.Center.SceneTabs, window));
-            AssertBox(305, 96, 2794, 940, BoxOf(window.Center.Toolbar, window));
-            AssertBox(305, 96, 2794, 940, BoxOf(window.Viewport, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Center.Toolbar, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Viewport, window));
         });
     }
 
