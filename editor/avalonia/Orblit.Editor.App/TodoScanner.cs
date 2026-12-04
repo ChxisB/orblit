@@ -11,7 +11,8 @@ internal static class TodoScanner
     /// <summary>The marker words, in the order the panel lists them. A marker counts in capitals only, and only at the start of a comment, so prose that mentions one is left alone.</summary>
     public static readonly string[] Markers = ["TODO", "FIXME", "HACK"];
 
-    // Strings are not parsed, so a // inside a string starts a comment here. A string that holds a URL and then a marker is listed.
+    // Strings are not parsed, so a // or a /* inside a string starts a comment here. A string with a URL and then a marker is
+    // listed, and a /* in a string reads on as a comment until a */ closes it.
     static readonly Regex s_marker = new($@"^[\s/*]*(?<marker>{string.Join('|', Markers)})\b[\s:\-]*(?<text>.*)");
 
     /// <summary>
@@ -30,7 +31,6 @@ internal static class TodoScanner
             catch (Exception error) when (error is IOException or UnauthorizedAccessException)
             {
                 // The file is gone or locked, so it has nothing to list. The next scan reads it again.
-                continue;
             }
         }
 
