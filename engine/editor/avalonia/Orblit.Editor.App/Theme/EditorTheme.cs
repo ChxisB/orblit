@@ -68,12 +68,10 @@ internal sealed class EditorTheme : Styles
     internal const double ButtonHeight = 36;
 
     /// <summary>Height of a small worded button and a small field.</summary>
-    // shortcut: 26 high where the board draws 30, because the dock strips and toolbars are 26 high inside, raise it when they grow
-    internal const double SmallHeight = 26;
+    internal const double SmallHeight = 30;
 
     /// <summary>Height of a segment inside a segmented choice.</summary>
-    // shortcut: 24 high where the board draws 30, for the same reason as SmallHeight
-    internal const double SegmentHeight = 24;
+    internal const double SegmentHeight = 30;
 
     /// <summary>Height of a field.</summary>
     internal const double FieldHeight = 38;
