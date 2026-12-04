@@ -7,7 +7,7 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>What the window hands the middle column: the scene tabs, the 3D tools, the viewport, the bar and the command key.</summary>
-internal sealed record CenterParts(Control Tabs, ViewportToolbar Toolbar, Control Viewport, BottomBar Bottom, KeyModifiers Command);
+internal sealed record CenterParts(Control Tabs, ViewportToolbar Toolbar, Control Viewport, BottomBar Bottom, KeyModifiers Command, FirstSteps Coach);
 
 /// <summary>
 /// The middle column. One island holds the scene tabs and the viewport, with the viewport's tools floating over it.
@@ -24,7 +24,8 @@ internal sealed class CenterArea : Grid
 
     public CenterArea(CenterParts parts)
     {
-        var (tabs, toolbar, viewport, bottom, command) = parts;
+        var (tabs, toolbar, viewport, bottom, command, coach) = parts;
+        FirstSteps = coach;
         RowDefinitions = new RowDefinitions("*,Auto");
         SceneTabs = new Border { BorderBrush = EditorBrushes.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
         Toolbar = toolbar;
@@ -54,6 +55,7 @@ internal sealed class CenterArea : Grid
         _main.Children.Add(Overlay);
         _main.Children.Add(toolbar);
         _main.Children.Add(Planar);
+        _main.Children.Add(coach);
         _main.Children.Add(NoScene);
         Place(_stage, SceneTabs, 0);
         Place(_stage, _main, 1);
@@ -78,6 +80,9 @@ internal sealed class CenterArea : Grid
     internal OutputPanel Output { get; }
 
     internal DebuggerNote Debugger { get; }
+
+    /// <summary>The card of three first things to do, over the viewport until it is hidden.</summary>
+    internal FirstSteps FirstSteps { get; }
 
     /// <summary>Covers the viewport while no scene is open.</summary>
     internal NoScene NoScene { get; }
