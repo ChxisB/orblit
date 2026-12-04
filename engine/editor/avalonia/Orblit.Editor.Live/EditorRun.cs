@@ -189,6 +189,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Settle();
         Console.WriteLine($"  the Add dialog listed {tools.ClassList.Shown.Count} classes in {opening.ElapsedMilliseconds} ms");
         Expect(tools.ClassList.Shown.Count > 200, $"the dialog lists only {tools.ClassList.Shown.Count} classes");
+        Shots.Save(window, Path.Combine(output, "add-dialog.png"));
         // The search box takes text, which this run does not type. Setting it is the only part that is not injected.
         tools.ClassList.SearchBox.Text = "timer";
         await Settle();
