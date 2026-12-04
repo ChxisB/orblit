@@ -63,6 +63,27 @@ internal sealed class NewProjectPanel : StackPanel
         _initGit = initGit;
         _settings = settings;
         _cards = [.. s_starts.Select(start => new TemplateCard { Content = TileFace(start.Icon, start.Name, start.Line), Classes = { EditorTheme.TextButton, EditorTheme.Card } })];
+        AddCards();
+        _cards[0].IsChecked = true;
+        _nameFault.Text = "Give the project a name.";
+        _nameFault.FontSize = 13.5;
+        new HoverCard("Change…", "Picks where the project goes. It gets its own folder there, named after the project.").On(_change);
+        new HoverCard("Back", "Goes back to the choice of start. What you typed stays.").On(_back);
+        FillNamed();
+        Spacing = 24;
+        Children.AddRange([Progress(), _kinds, _named]);
+
+        Dialog = new Dialog("What are you making?", "Pick a start. You can add anything else later.", this) { LeadButton = _back, CardWidth = 640 };
+        _createTip.On(Dialog.MainButton);
+        _createTip.SaysWhyOff(Dialog.MainButton, "Give the project a name first.");
+        WireButtons();
+        WireFields();
+        WriteFolder(settings.ProjectsFolder());
+        Go(NewProjectStep.Kind);
+    }
+
+    void AddCards()
+    {
         foreach (var card in _cards)
         {
             card.Padding = new Thickness(18);
@@ -81,19 +102,10 @@ internal sealed class NewProjectPanel : StackPanel
             FlexRow.SetGrow(card, true);
             _kinds.Children.Add(card);
         }
+    }
 
-        _cards[0].IsChecked = true;
-        _nameFault.Text = "Give the project a name.";
-        _nameFault.FontSize = 13.5;
-        new HoverCard("Change…", "Picks where the project goes. It gets its own folder there, named after the project.").On(_change);
-        new HoverCard("Back", "Goes back to the choice of start. What you typed stays.").On(_back);
-        FillNamed();
-        Spacing = 24;
-        Children.AddRange([Progress(), _kinds, _named]);
-
-        Dialog = new Dialog("What are you making?", "Pick a start. You can add anything else later.", this) { LeadButton = _back, CardWidth = 640 };
-        _createTip.On(Dialog.MainButton);
-        _createTip.SaysWhyOff(Dialog.MainButton, "Give the project a name first.");
+    void WireButtons()
+    {
         Dialog.MainButton.Click += (_, _) =>
         {
             if (_step == NewProjectStep.Kind)
@@ -108,6 +120,17 @@ internal sealed class NewProjectPanel : StackPanel
         _back.Click += (_, _) => Go(NewProjectStep.Kind);
         _changeKind.Click += (_, _) => Go(NewProjectStep.Kind);
         _more.Click += (_, _) => ShowMore(!_moreOptions.IsVisible);
+        _change.Click += async (_, _) =>
+        {
+            if (await PickFolderAsync(this, "Choose where the project folder goes") is { } parent)
+            {
+                WriteFolder(HomeFolder.Shorten(parent));
+            }
+        };
+    }
+
+    void WireFields()
+    {
         // TextChanged waits for a render, so the property is the one that fires at once.
         _name.PropertyChanged += (_, e) =>
         {
@@ -123,15 +146,6 @@ internal sealed class NewProjectPanel : StackPanel
                 _nameHelp.Text = $"Saved in {_folder.Text}";
             }
         };
-        _change.Click += async (_, _) =>
-        {
-            if (await PickFolderAsync(this, "Choose where the project folder goes") is { } parent)
-            {
-                WriteFolder(HomeFolder.Shorten(parent));
-            }
-        };
-        WriteFolder(settings.ProjectsFolder());
-        Go(NewProjectStep.Kind);
     }
 
     /// <summary>Raised with the new project's folder once its files are written.</summary>
