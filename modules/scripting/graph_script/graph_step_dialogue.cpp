@@ -36,6 +36,14 @@ String text_of(const Variant &p_value) {
 	return p_value.get_type() == Variant::NIL ? String() : String(p_value);
 }
 
+// The default box takes its typing rate and speaker names from the project. A prefab sets its own.
+Entity *make_default_box() {
+	DialogueBox *box = memnew(DialogueBox);
+	box->set_characters_per_second(GLOBAL_GET(GraphStepDialogue::RATE_SETTING));
+	box->set_speakers(GLOBAL_GET(GraphStepDialogue::SPEAKERS_SETTING));
+	return box;
+}
+
 // The prefab input, else the prefab the project setting names, else a DialogueBox. Null after the
 // call has failed.
 Entity *make_box(GraphCall &p_call, const GraphCompiledStep &p_step) {
@@ -50,7 +58,7 @@ Entity *make_box(GraphCall &p_call, const GraphCompiledStep &p_step) {
 		}
 	}
 	if (prefab.is_null()) {
-		return memnew(DialogueBox);
+		return make_default_box();
 	}
 	if (!prefab->can_instantiate()) {
 		p_call.fail(p_step, "needs a prefab that can be instantiated.");

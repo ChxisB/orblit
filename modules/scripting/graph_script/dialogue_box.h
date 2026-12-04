@@ -18,10 +18,20 @@ class DialogueBox : public PanelContainer {
 	Label *text_label = nullptr;
 	VBoxContainer *choice_column = nullptr;
 	PackedStringArray choices;
+	Dictionary speakers;
+	float characters_per_second = 0.0f;
+	// Seconds since the line began to type. One clock gives the count, so nothing else drifts from it.
+	double typed_for = 0.0;
+	bool typing = false;
 
 	void _add_button(const String &p_text, int p_index);
+	void _show_speaker(const String &p_speaker);
+	void _start_typing();
+	void _finish_typing();
 
 protected:
+	void _notification(int p_what);
+	virtual void unhandled_input(const Ref<InputEvent> &p_event) override;
 	static void register_members();
 
 public:
@@ -29,6 +39,19 @@ public:
 	void show_message(const String &p_speaker, const String &p_text, const PackedStringArray &p_choices);
 	// Emits finished with the number of a choice, counted from zero, or -1 for Continue.
 	void choose(int p_index);
+	// Ends the typing and shows the whole line and the choices. Does nothing when no line is typing.
+	void skip();
+	// Skips while a line types, else continues when no choice is on offer.
+	void advance();
+	virtual void gui_input(const Ref<InputEvent> &p_event) override;
+
+	bool is_typing() const { return typing; }
+	int get_revealed_characters() const;
+
+	void set_characters_per_second(float p_rate);
+	float get_characters_per_second() const { return characters_per_second; }
+	void set_speakers(const Dictionary &p_speakers);
+	Dictionary get_speakers() const { return speakers; }
 
 	String get_speaker() const;
 	String get_text() const;
