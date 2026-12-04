@@ -36,6 +36,10 @@ internal sealed record PickerRow(string Group, string Icon, string Name, Action 
 /// </summary>
 internal sealed class Picker : Border
 {
+    const double CardWidth = 600;
+    const double RowHeight = 44;
+    const double RowPad = 6;
+
     readonly TextBox _search;
     readonly StackPanel _rows = new() { Margin = new Thickness(Gaps.Item), Spacing = Gaps.Joined, Classes = { EditorTheme.Joined } };
     readonly List<Button> _buttons = [];
@@ -47,7 +51,7 @@ internal sealed class Picker : Border
         var body = new StackPanel { Children = { top, new ScrollViewer { MaxHeight = 360, Content = _rows }, footer } };
         Card = new Border
         {
-            Width = 440,
+            Width = CardWidth,
             // Hangs below the title bar, over the work and not on it.
             Margin = new Thickness(0, 72, 0, 0),
             HorizontalAlignment = HorizontalAlignment.Center,
@@ -189,7 +193,7 @@ internal sealed class Picker : Border
     // Rows never take the keys, so the search box keeps typing while the pointer picks.
     Button Row(PickerRow row)
     {
-        var icon = new EditorIcon(row.Icon) { Width = 15, Height = 15, Margin = new Thickness(0, 0, Gaps.Item, 0), VerticalAlignment = VerticalAlignment.Center };
+        var icon = new EditorIcon(row.Icon) { Width = 16, Height = 16, Margin = new Thickness(0, 0, Gaps.Group, 0), VerticalAlignment = VerticalAlignment.Center };
         TextElement.SetForeground(icon, row.Tint ?? EditorBrushes.TextDim);
         var right = new StackPanel
         {
@@ -209,9 +213,9 @@ internal sealed class Picker : Border
         words.VerticalAlignment = VerticalAlignment.Center;
         var button = new Button
         {
-            MinHeight = 34,
-            Padding = new Thickness(Gaps.Item, Gaps.Tight),
-            CornerRadius = new CornerRadius(6),
+            MinHeight = RowHeight,
+            Padding = new Thickness(Gaps.Group, RowPad),
+            CornerRadius = EditorTheme.ControlCorners,
             Focusable = false,
             Background = Brushes.Transparent,
             HorizontalAlignment = HorizontalAlignment.Stretch,

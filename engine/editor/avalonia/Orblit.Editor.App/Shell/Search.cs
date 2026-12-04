@@ -27,6 +27,9 @@ internal sealed class Search
     internal const string Help = "Help";
     internal const string InProject = "Scenes in this project";
 
+    // The board's distance from the card's sides to the box and to the hints.
+    const double Edge = 20;
+
     public Search()
     {
         var box = new TextBox { PlaceholderText = "Search files, things, settings and actions", FontSize = 15, Padding = new Thickness(0), MinHeight = 0, VerticalAlignment = VerticalAlignment.Center, Classes = { EditorTheme.Bare } };
@@ -49,18 +52,18 @@ internal sealed class Search
         DockPanel.SetDock(escape, Dock.Right);
         var top = new Border
         {
-            Height = 48,
-            Padding = new Thickness(Gaps.Dialog, 0),
+            Height = 56,
+            Padding = new Thickness(Edge, 0),
             BorderBrush = EditorBrushes.Line,
             BorderThickness = new Thickness(0, 0, 0, 1),
             Child = new DockPanel { Children = { icon, ScenesChip, escape, box } },
         };
         var footer = new Border
         {
-            Padding = new Thickness(Gaps.Dialog, Gaps.Item),
+            Padding = new Thickness(Edge, 10),
             BorderBrush = EditorBrushes.Line,
             BorderThickness = new Thickness(0, 1, 0, 0),
-            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Group, Children = { Parts.KeyHint("move", "↑", "↓"), Parts.KeyHint("use it", "↵"), Parts.KeyHint("actions only", ">") } },
+            Child = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Dialog, Children = { Parts.KeyHint("move", "↑", "↓"), Parts.KeyHint("use it", "↵"), Parts.KeyHint("actions only", ">") } },
         };
         Picker = new Picker("Search", box, top, footer);
     }
