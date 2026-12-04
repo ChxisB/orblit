@@ -121,7 +121,9 @@ internal static class EditorViews
 
     static (string, IReadOnlyList<string>) Run(Look look, (int Width, int Height) size, (string Name, Action<EditorWindow, FakeScene> Show) view, FakeScene scene)
     {
+        // The audit has no render tick, so a slide would stop half way and be measured there.
         var window = new EditorWindow { Width = size.Width, Height = size.Height };
+        window.Center.SlideDrawer(false);
         window.Show();
         window.Load(scene);
         window.Poll();
@@ -253,7 +255,7 @@ internal static class EditorViews
 
     static void Tab(EditorWindow window, string workspace) => ClickOn(TabOf(window, workspace), window);
 
-    static BottomBar BarOf(EditorWindow window) => (BottomBar)window.Center.BottomBar.Child!;
+    static BottomBar BarOf(EditorWindow window) => window.Center.Bar;
 
     static void OpenScript(EditorWindow window)
     {

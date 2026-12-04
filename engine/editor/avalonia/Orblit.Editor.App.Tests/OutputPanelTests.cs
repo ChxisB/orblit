@@ -16,7 +16,7 @@ public sealed class OutputPanelTests
 {
     const double PanelHeight = 168;
 
-    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+    static BottomBar BarOf(EditorWindow window) => window.Center.Bar;
 
     static string[] Shown(EditorWindow window) =>
         [.. window.Center.Output.List.GetVisualDescendants().OfType<TextBlock>().Where(text => !text.Classes.Contains(OutputPanel.Stamp)).Select(text => text.Text!)];
@@ -54,8 +54,25 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(BarOf(window).OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y - CenterArea.GapHeight, panel.Bottom);
+            Assert.Equal(BoxOf(window.Center.Bar, window).Y - CenterArea.DrawerEdge, panel.Bottom);
             Assert.False(window.Center.Panels[1].IsVisible);
+        });
+    }
+
+    [Fact]
+    public void A_panel_stays_on_show_while_its_drawer_slides_shut()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            window.Center.SlideDrawer(true);
+
+            BarOf(window).Open(-1);
+            window.UpdateLayout();
+
+            // This window has no render tick, so the slide has not moved yet.
+            Assert.False(BarOf(window).OutputOpen);
+            Assert.True(window.Center.Output.IsVisible);
         });
     }
 
@@ -72,7 +89,7 @@ public sealed class OutputPanelTests
 
             Assert.False(window.Center.Output.IsVisible);
             Assert.False(BarOf(window).OutputOpen);
-            Assert.Equal(open + PanelHeight + CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
+            Assert.Equal(open + PanelHeight + CenterArea.DrawerEdge, BoxOf(window.Viewport, window).Height);
         });
     }
 
@@ -92,8 +109,8 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(bar.OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y - CenterArea.GapHeight, panel.Bottom);
-            Assert.Equal(shut - PanelHeight - CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
+            Assert.Equal(BoxOf(window.Center.Bar, window).Y - CenterArea.DrawerEdge, panel.Bottom);
+            Assert.Equal(shut - PanelHeight - CenterArea.DrawerEdge, BoxOf(window.Viewport, window).Height);
             Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.OutputTab.Foreground!).Color);
             Assert.Equal(EditorColors.Hover, ((ISolidColorBrush)bar.OutputTab.Background!).Color);
 
@@ -219,7 +236,7 @@ public sealed class OutputPanelTests
     }
 
     [Fact]
-    public void The_panel_is_an_island_8_pixels_under_the_viewport_with_a_36_pixel_strip_for_the_title_copy_and_clear()
+    public void The_panel_opens_inside_the_bar_island_with_a_36_pixel_strip_for_the_title_copy_and_clear()
     {
         UiThread.Run(() =>
         {
@@ -230,8 +247,10 @@ public sealed class OutputPanelTests
             var strip = BoxOf(panel.Strip, window);
             var title = panel.Strip.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Output");
 
-            Assert.Contains(EditorTheme.Island, panel.Classes);
-            Assert.Equal(BoxOf(window.Center.Stage, window).Bottom + CenterArea.GapHeight, BoxOf(panel, window).Y);
+            Assert.DoesNotContain(EditorTheme.Island, panel.Classes);
+            Assert.True(window.Center.BottomBar.IsVisualAncestorOf(panel));
+            Assert.Equal(BoxOf(window.Center.Stage, window).Bottom + CenterArea.GapHeight, BoxOf(window.Center.BottomBar, window).Y);
+            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y + 1, BoxOf(panel, window).Y);
             Assert.Equal(36, strip.Height);
             Assert.Equal(EditorBrushes.Line, panel.Strip.BorderBrush);
             Assert.Equal(("Output", FontWeight.SemiBold, strip.X + 12), (title.Text, title.FontWeight, BoxOf(title, window).X));

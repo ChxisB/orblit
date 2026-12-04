@@ -15,7 +15,6 @@ internal sealed class NotePanel : Border
     public NotePanel(string title, Control note)
     {
         Height = OutputPanel.PanelHeight;
-        Classes.Add(EditorTheme.Island);
         var strip = new Border
         {
             Height = OutputPanel.StripHeight,

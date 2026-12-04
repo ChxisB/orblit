@@ -229,10 +229,11 @@ public sealed class ToastTests
 
             var card = Cards(window)[0];
             var box = BoxOf(card, window);
-            var bar = BoxOf(window.Center.BottomBar, window);
+            // The island grows upward when a panel is open, so the shut bar is measured from its bottom.
+            var shutBarTop = BoxOf(window.Center.BottomBar, window).Bottom - CenterArea.BottomBarHeight;
             Assert.Equal(3440 - 16, box.Right);
             Assert.Equal(380, box.Width);
-            Assert.Equal(bar.Top - 8, box.Bottom);
+            Assert.Equal(shutBarTop - 8, box.Bottom);
             Assert.Same(EditorBrushes.Raised, card.Background);
             Assert.Same(EditorBrushes.LineStrong, card.BorderBrush);
             Assert.Equal(EditorTheme.PopoverCorners, card.CornerRadius);
