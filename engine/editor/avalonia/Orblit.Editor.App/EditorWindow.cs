@@ -45,6 +45,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly TimeProvider _time;
     readonly EditHistory _history;
     readonly HistoryPane _historyPane;
+    readonly TodoPane _todoPane = new();
     readonly ToastStack _toasts;
     readonly List<string> _recent = [];
     readonly Dictionary<string, DateTimeOffset> _openedAt = [];
@@ -140,6 +141,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _script = new ScriptView(CommandKey);
         _graph = new GraphView(CommandKey);
         _historyPane.Picked += GoTo;
+        _todoPane.Picked += OpenTodo;
         _historyPane.ClearButton.Click += (_, _) => _history.Clear();
         _undo.Click += (_, _) => GoTo(_history.Done - 1);
         _redo.Click += (_, _) => GoTo(_history.Done + 1);
@@ -216,7 +218,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _inspectorPane = new InspectorPane(_inspector);
         _inspectorPane.Picked += _scenePane.Select;
         _sceneDock = new DockTabs(new DockPage("Scene", "SceneFile", _scenePane), new DockPage("Import", "Load", _import)) { Slot = DockSlot.UpperLeft };
-        _fileDock = new DockTabs(new DockPage("Files", "Filesystem", _scenes), new DockPage("History", "History", _historyPane, _historyPane.ClearButton)) { Slot = DockSlot.LowerLeft };
+        _fileDock = new DockTabs(
+            new DockPage("Files", "Filesystem", _scenes),
+            new DockPage("History", "History", _historyPane, _historyPane.ClearButton),
+            new DockPage("Todo", "CheckBox", _todoPane, _todoPane.RefreshButton))
+        { Slot = DockSlot.LowerLeft };
         _ai = new AiView(_bottomBar.AiButton, _time, Copy);
         _inspectorDock = new DockTabs(
             new DockPage("Inspector", "ListSelect", _inspectorPane),
@@ -458,6 +464,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         // The button can be pressed while the engine starts, before there is a scene to tell.
         scene.KeepChildren = _toolbar.KeepChildren;
         _script.Show(scene);
+        _todoPane.Show(scene);
         _graph.Show(scene);
         _import.Show(scene);
         _export.Show(scene);
@@ -1615,6 +1622,13 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
                 Open(resourcePath);
                 break;
         }
+    }
+
+    // A row in Todo opens its script at the marked line.
+    void OpenTodo(TodoItem item)
+    {
+        _script.GoTo(item.Path, item.Line);
+        _titleBar.Choose(TitleBar.Script);
     }
 
     string OpenedStatus() => _root is null ? "No scene is open." : $"Opened {_root.Name}.";
