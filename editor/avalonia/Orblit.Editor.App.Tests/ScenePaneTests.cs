@@ -105,7 +105,7 @@ public sealed class ScenePaneTests
             var window = OpenAtReferenceSize();
             var pane = window.ScenePane;
 
-            AssertBox(87, 150, 168, 28, BoxOf(pane.FilterBox, window));
+            AssertBox(87, 100, 168, 28, BoxOf(pane.FilterBox, window));
             Assert.Equal(21, BoxOf(window.Tools.AddButton, window).X);
             Assert.Equal(53, BoxOf(window.InstanceScene.OpenButton, window).X);
             Assert.Equal(257, BoxOf(pane.MenuButton, window).X);
@@ -123,7 +123,7 @@ public sealed class ScenePaneTests
             var items = window.Outline.GetVisualDescendants().OfType<TreeViewItem>().ToArray();
 
             Assert.Equal(3, items.Length);
-            Assert.Equal(190, BoxOf(items[0], window).Y);
+            Assert.Equal(140, BoxOf(items[0], window).Y);
             Assert.Equal(26, BoxOf(items[1], window).Y - BoxOf(items[0], window).Y);
             Assert.Equal(26, BoxOf(items[2], window).Y - BoxOf(items[1], window).Y);
         });
