@@ -192,6 +192,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public IReadOnlyList<string> AddableClasses() => scene.AddableClasses();
 
+    public IReadOnlyList<string> ClassesFrom(string baseClass) => scene.ClassesFrom(baseClass);
+
     public IGraphFile OpenGraph(string resourcePath) => scene.OpenGraph(resourcePath);
 
     public void CreateGraph(string resourcePath, string baseType) => scene.CreateGraph(resourcePath, baseType);

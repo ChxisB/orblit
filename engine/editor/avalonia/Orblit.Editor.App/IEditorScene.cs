@@ -56,6 +56,9 @@ internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImp
     // Both script views ask for the classes a new script can extend, so the window names the one list they share.
     new IReadOnlyList<string> AddableClasses();
 
+    // The Add a thing dialog groups the addable classes by what they are built on.
+    IReadOnlyList<string> ClassesFrom(string baseClass);
+
     OutlineNode? Outline();
 
     bool IsEntity3D(nint entity);
