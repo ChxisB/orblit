@@ -10,7 +10,7 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>
-/// One name in the header's workspace group or in the sub bar. <c>IsChecked</c> lifts the tab, brightens the name and
+/// One name in the header's workspace group or in the mode pill. <c>IsChecked</c> lifts the tab, brightens the name and
 /// turns the icon to the accent colour, and a click never changes that.
 /// </summary>
 internal sealed class WorkspaceTab : ToggleButton
@@ -57,7 +57,7 @@ internal sealed class WorkspaceTab : ToggleButton
         return tab;
     }
 
-    /// <summary>A tab of the sub bar. The name is the engine's, and the word is what the bar shows.</summary>
+    /// <summary>A tab of the mode pill. The name is the engine's, and the word is what the pill shows.</summary>
     internal static WorkspaceTab Mode(string icon, string name, string word) => new(icon, name, word, ModeHeight);
 
     protected override Type StyleKeyOverride => typeof(ToggleButton);

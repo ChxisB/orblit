@@ -34,8 +34,8 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(12, 106, 280, 561, BoxOf(window.SceneDock, window));
-            AssertBox(12, 679, 280, 560, BoxOf(window.FileDock, window));
+            AssertBox(12, 56, 280, 586, BoxOf(window.SceneDock, window));
+            AssertBox(12, 654, 280, 585, BoxOf(window.FileDock, window));
         });
     }
 
@@ -46,9 +46,9 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(305, 107, 2794, 39, BoxOf(window.Center.SceneTabs, window));
-            AssertBox(305, 146, 2794, 1092, BoxOf(window.Center.Toolbar, window));
-            AssertBox(305, 146, 2794, 1092, BoxOf(window.Viewport, window));
+            AssertBox(305, 57, 2794, 39, BoxOf(window.Center.SceneTabs, window));
+            AssertBox(305, 96, 2794, 1142, BoxOf(window.Center.Toolbar, window));
+            AssertBox(305, 96, 2794, 1142, BoxOf(window.Viewport, window));
         });
     }
 
@@ -59,7 +59,7 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(3112, 106, 316, 1133, BoxOf(window.InspectorDock, window));
+            AssertBox(3112, 56, 316, 1183, BoxOf(window.InspectorDock, window));
         });
     }
 
@@ -102,7 +102,7 @@ public sealed class ShellLayoutTests
             Assert.Equal(new CornerRadius(12), group.CornerRadius);
             Assert.All(window.Bar.Groups, tab => Assert.Equal(34, tab.Bounds.Height));
             Assert.Equal(["World", "Logic", "Game"], window.Bar.Groups.Select(tab => tab.Label));
-            Assert.Equal(new Size(200, 36), window.Bar.SearchButton.Bounds.Size);
+            Assert.Equal(new Size(140, 36), window.Bar.SearchButton.Bounds.Size);
         });
     }
 

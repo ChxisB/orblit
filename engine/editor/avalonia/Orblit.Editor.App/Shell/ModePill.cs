@@ -1,4 +1,3 @@
-using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Orblit.Editor.App.Theme;
@@ -6,20 +5,19 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>
-/// The row under the header that picks a mode of the workspace group: 2D or 3D under World, Visual or Code under
-/// Logic. Game has no modes, so the row folds away.
+/// The pill beside the workspace group in the header that picks a mode of the group: 2D or 3D under World, Visual or
+/// Code under Logic. Game has no modes, so the pill folds away.
 /// </summary>
-internal sealed class SubBar : Border
+internal sealed class ModePill : Border
 {
     readonly Border _world;
     readonly Border _logic;
 
-    public SubBar(IEnumerable<WorkspaceTab> world, IEnumerable<WorkspaceTab> logic)
+    public ModePill(IEnumerable<WorkspaceTab> world, IEnumerable<WorkspaceTab> logic)
     {
         _world = Parts.TabGroup(world);
         _logic = Parts.TabGroup(logic);
-        HorizontalAlignment = HorizontalAlignment.Center;
-        Margin = new Thickness(0, 0, 0, Gaps.Island);
+        VerticalAlignment = VerticalAlignment.Center;
         Child = new Panel { Children = { _world, _logic } };
     }
 

@@ -452,7 +452,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
 
     WorkspaceTab Tab(string label) => window.Bar.Tabs.Single(tab => tab.Label == label);
 
-    // A mode sits in the sub bar of its header group, so the click goes to the group first when the bar shows another.
+    // A mode sits in the mode pill of its header group, so the click goes to the group first when the pill shows another.
     async Task Go(string label)
     {
         var tab = Tab(label);
