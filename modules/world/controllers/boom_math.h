@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "smoothing.h"
+
 #include "core/math/basis.h"
 #include "core/math/math_funcs.h"
 #include "core/math/vector2.h"
@@ -15,8 +17,5 @@
 
 // Pulls in at once so the camera is never held inside a wall. Eases out so it does not pop back.
 [[nodiscard]] inline float ease_length(float in_current, float in_goal, float in_ease_speed, float in_delta_arg) {
-	if (in_goal <= in_current || in_ease_speed <= 0.0f) {
-		return in_goal;
-	}
-	return Math::lerp(in_current, in_goal, 1.0f - Math::exp(-in_ease_speed * in_delta_arg));
+	return in_goal <= in_current ? in_goal : Math::lerp(in_current, in_goal, smooth_factor(in_ease_speed, in_delta_arg));
 }
