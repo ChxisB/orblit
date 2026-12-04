@@ -98,6 +98,7 @@
   "Input.is_key_pressed",
   "Input.is_mouse_button_pressed",
   "InputEventKey.set_keycode",
+  "InputEventKey.set_physical_keycode",
   "InputEventKey.set_pressed",
   "InputEventMouseButton.set_button_index",
   "InputEventMouseButton.set_pressed",
