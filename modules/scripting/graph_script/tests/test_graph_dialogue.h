@@ -8,7 +8,10 @@
 #include "../graph_step_catalogue.h"
 #include "test_graph_latent.h"
 
+#include "core/input/input_event.h"
 #include "scene/resources/prefab.h"
+#include "scene/ui/button.h"
+#include "scene/ui/label.h"
 
 namespace TestGraphDialogue {
 
@@ -26,6 +29,8 @@ constexpr int PREFAB_INPUT = 3;
 constexpr int FIRST_CHOICE_INPUT = 4;
 constexpr int FIRST_CHOICE_OUTPUT = 1;
 constexpr const char *PREFAB_SETTING = "graph_script/dialogue/prefab";
+constexpr const char *RATE_SETTING = "graph_script/dialogue/characters_per_second";
+constexpr const char *SPEAKERS_SETTING = "graph_script/dialogue/speakers";
 
 // What the box offers, as one line.
 String shown(const DialogueBox *in_box_arg) {
@@ -249,6 +254,234 @@ TEST_CASE("[GraphScript] The catalog offers both dialogue steps with no text") {
 	}
 	CHECK(has_message);
 	CHECK(has_choice);
+}
+
+// A box on the stage that types ten characters a second, so each character takes a tenth.
+DialogueBox *typing_box() {
+	DialogueBox *box = heap_new(DialogueBox);
+	box->set_characters_per_second(10.0f);
+	Stage::get_singleton()->get_root()->add_child(box);
+	return box;
+}
+
+// The buttons and labels inside the box, in tree order. The speaker label comes first.
+template <typename T>
+Vector<T *> inside(const DialogueBox *in_box_arg, const String &in_type_arg) {
+	Vector<T *> found;
+	for (const Variant &child : in_box_arg->find_children("*", in_type_arg, true, false)) {
+		found.push_back(Object::cast_to<T>(child));
+	}
+	return found;
+}
+
+void press_accept() {
+	Ref<InputEventAction> accept;
+	accept.instantiate();
+	accept->set_action("ui_accept");
+	accept->set_pressed(true);
+	Stage::get_singleton()->get_root()->push_input(accept);
+}
+
+Ref<InputEventMouseButton> left_click() {
+	Ref<InputEventMouseButton> click;
+	click.instantiate();
+	click->set_button_index(MouseButton::LEFT);
+	click->set_pressed(true);
+	return click;
+}
+
+TEST_CASE("[Stage][DialogueBox] A box with no rate shows the whole line at once") {
+	DialogueBox *box = heap_new(DialogueBox);
+	Stage::get_singleton()->get_root()->add_child(box);
+	box->show_message("Ann", "Hello", PackedStringArray());
+	CHECK_FALSE(box->is_typing());
+	CHECK(box->get_revealed_characters() == 5);
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] A line types at the rate and says when it is done") {
+	DialogueBox *box = typing_box();
+	SIGNAL_WATCH(box, CACHED_NAME("finished_typing"));
+	box->show_message("Ann", "Hello", PackedStringArray());
+	CHECK(box->is_typing());
+	CHECK(box->get_revealed_characters() == 0);
+
+	advance(0.25);
+	CHECK(box->get_revealed_characters() == 2);
+	Array no_args = { {} };
+	SIGNAL_CHECK_FALSE(CACHED_NAME("finished_typing"));
+
+	advance(0.35);
+	CHECK_FALSE(box->is_typing());
+	CHECK(box->get_revealed_characters() == 5);
+	SIGNAL_CHECK(CACHED_NAME("finished_typing"), no_args);
+	SIGNAL_UNWATCH(box, CACHED_NAME("finished_typing"));
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] A sentence end followed by a space pauses the typing") {
+	DialogueBox *box = typing_box();
+	box->show_message("", "Hi. Yo", PackedStringArray());
+	// Three characters take 0.3 seconds, and the pause after the full stop holds the space back.
+	advance(0.5);
+	CHECK(box->get_revealed_characters() == 3);
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] A full stop inside a word does not pause") {
+	DialogueBox *box = typing_box();
+	box->show_message("", "3.5 ok", PackedStringArray());
+	advance(0.45);
+	CHECK(box->get_revealed_characters() == 4);
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] The choices wait until the line is typed") {
+	DialogueBox *box = typing_box();
+	box->show_message("", "Hello", { "Yes", "No" });
+	const Vector<Button *> buttons = inside<Button>(box, "Button");
+	REQUIRE(buttons.size() == 2);
+	CHECK_FALSE(buttons[0]->is_visible_in_stage());
+
+	advance(1.0);
+	CHECK(buttons[0]->is_visible_in_stage());
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] Skip ends the typing, shows the line and says so once") {
+	DialogueBox *box = typing_box();
+	SIGNAL_WATCH(box, CACHED_NAME("finished_typing"));
+	box->show_message("", "Hello there", { "Yes" });
+	box->skip();
+	CHECK_FALSE(box->is_typing());
+	CHECK(box->get_revealed_characters() == 11);
+	CHECK(inside<Button>(box, "Button")[0]->is_visible_in_stage());
+
+	box->skip();
+	Array no_args = { {} };
+	SIGNAL_CHECK(CACHED_NAME("finished_typing"), no_args);
+	SIGNAL_UNWATCH(box, CACHED_NAME("finished_typing"));
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] Advance skips while typing, then continues when nothing is on offer") {
+	DialogueBox *box = typing_box();
+	SIGNAL_WATCH(box, CACHED_NAME("finished"));
+	box->show_message("", "Hello", PackedStringArray());
+
+	box->advance();
+	CHECK_FALSE(box->is_typing());
+	SIGNAL_CHECK_FALSE(CACHED_NAME("finished"));
+
+	box->advance();
+	Array continued = { { -1 } };
+	SIGNAL_CHECK(CACHED_NAME("finished"), continued);
+	SIGNAL_UNWATCH(box, CACHED_NAME("finished"));
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] Advance leaves the choice to the player when one is on offer") {
+	DialogueBox *box = typing_box();
+	SIGNAL_WATCH(box, CACHED_NAME("finished"));
+	box->show_message("", "Hello", { "Yes" });
+	box->advance();
+	box->advance();
+	SIGNAL_CHECK_FALSE(CACHED_NAME("finished"));
+	SIGNAL_UNWATCH(box, CACHED_NAME("finished"));
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] A click on the box and the accept action both advance") {
+	DialogueBox *box = typing_box();
+	box->show_message("", "Hello", PackedStringArray());
+	box->gui_input(left_click());
+	CHECK_FALSE(box->is_typing());
+
+	box->show_message("", "Hello again", PackedStringArray());
+	CHECK(box->is_typing());
+	press_accept();
+	CHECK_FALSE(box->is_typing());
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] The speaker table renames and tints a speaker") {
+	DialogueBox *box = heap_new(DialogueBox);
+	Stage::get_singleton()->get_root()->add_child(box);
+	Dictionary ann;
+	ann["name"] = "Ann Lee";
+	ann["color"] = Color(1, 0, 0);
+	Dictionary speakers;
+	speakers["ann"] = ann;
+	box->set_speakers(speakers);
+
+	box->show_message("ann", "Hello", PackedStringArray());
+	CHECK(box->get_speaker() == "Ann Lee");
+	Label *label = inside<Label>(box, "Label")[0];
+	CHECK(label->get_theme_color("font_color") == Color(1, 0, 0));
+
+	box->show_message("bob", "Hello", PackedStringArray());
+	CHECK(box->get_speaker() == "bob");
+	CHECK_FALSE(label->has_theme_color_override("font_color"));
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][DialogueBox] A speaker entry with a colour only keeps the id as the name") {
+	DialogueBox *box = heap_new(DialogueBox);
+	Stage::get_singleton()->get_root()->add_child(box);
+	Dictionary entry;
+	entry["color"] = Color(0, 1, 0);
+	Dictionary speakers;
+	speakers["ann"] = entry;
+	speakers["bad"] = "not a dictionary";
+	box->set_speakers(speakers);
+
+	box->show_message("ann", "Hello", PackedStringArray());
+	CHECK(box->get_speaker() == "ann");
+	box->show_message("bad", "Hello", PackedStringArray());
+	CHECK(box->get_speaker() == "bad");
+	heap_delete(box);
+}
+
+TEST_CASE("[Stage][GraphScript] A message step applies the rate and speaker settings to its box") {
+	Graph graph = dialogue_graph(0);
+	Dictionary entry;
+	entry["name"] = "Annabel";
+	Dictionary speakers;
+	speakers["Ann"] = entry;
+	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 10.0);
+	ProjectSettings::get_singleton()->set_setting(SPEAKERS_SETTING, speakers);
+
+	Entity *entity = enter_stage(graph.script);
+	entity->call("go");
+	DialogueBox *box = find_box();
+	REQUIRE(box != nullptr);
+	CHECK(box->get_speaker() == "Annabel");
+	CHECK(box->is_typing());
+
+	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 0.0);
+	ProjectSettings::get_singleton()->set_setting(SPEAKERS_SETTING, Dictionary());
+	box->choose(-1);
+	heap_delete(entity);
+}
+
+TEST_CASE("[Stage][GraphScript] A prefab box keeps its own rate and speakers") {
+	Graph graph = dialogue_graph(0);
+	graph.add_named(40, "get", "source");
+	graph.wire(40, OUT_PORT, MESSAGE_STEP, PREFAB_INPUT);
+	DialogueBox *custom = heap_new(DialogueBox);
+	custom->set_characters_per_second(5.0f);
+	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 50.0);
+
+	Entity *entity = enter_stage(graph.script);
+	entity->set("source", pack_root(custom));
+	entity->call("go");
+	DialogueBox *box = find_box();
+	REQUIRE(box != nullptr);
+	CHECK(box->get_characters_per_second() == 5.0f);
+
+	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 0.0);
+	box->choose(-1);
+	heap_delete(entity);
 }
 
 } // namespace TestGraphDialogue
