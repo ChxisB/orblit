@@ -60,17 +60,31 @@ internal static class ReferenceWindow
     // A real press and release, so the control runs its own click code and not only the handlers on the event.
     public static void ClickOn(Control control, EditorWindow window)
     {
-        // A mode sits in the mode pill of its header group, so a user presses that group first when the pill shows another.
-        if (control is WorkspaceTab { IsEffectivelyVisible: false } mode && !window.Bar.Groups.Contains(mode))
+        // The list of the header switcher is not in the window until it shows, so a press on a row or a mode in it raises the click only.
+        if (control is Button hidden && TopLevel.GetTopLevel(hidden) is null)
         {
-            ClickOn(window.Bar.Groups[(int)TitleBar.GroupOf(mode.Label)], window);
-            window.UpdateLayout();
+            Click(hidden);
+            return;
         }
 
         var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseDown(center, MouseButton.Left);
         window.MouseUp(center, MouseButton.Left);
     }
+
+    // Game is a place with no mode, so its control is the open button of its row in the switcher.
+    public static Control TabOf(EditorWindow window, string label) =>
+        label == TitleBar.Game ? window.Bar.Groups[(int)WorkspaceGroup.Game] : window.Bar.Tabs.Single(tab => tab.Label == label);
+
+    /// <summary>Shows the list of the header switcher and lays it out, as a press on the switcher does.</summary>
+    public static void OpenList(EditorWindow window)
+    {
+        window.Bar.Switcher.Flyout!.ShowAt(window.Bar.Switcher);
+        window.UpdateLayout();
+    }
+
+    /// <summary>What the header switcher says: the place, and its mode when it has one.</summary>
+    public static string PlaceOf(EditorWindow window) => string.Join(" ", Texts(window.Bar.Switcher)).Trim();
 
     // Every row of the file tree, parents before their children, including the rows of closed folders.
     public static FileNode[] FileNodes(EditorWindow window) => [.. Flatten((IEnumerable<FileNode>)window.Scenes.Tree.ItemsSource!)];

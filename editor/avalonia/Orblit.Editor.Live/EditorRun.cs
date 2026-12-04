@@ -450,19 +450,14 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
 
     static MenuItem CloseItem(GraphView graph) => graph.FileMenu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetName(item) == "Close");
 
-    WorkspaceTab Tab(string label) => window.Bar.Tabs.Single(tab => tab.Label == label);
-
-    // A mode sits in the mode pill of its header group, so the click goes to the group first when the pill shows another.
+    // The places and their modes sit in the list of the header switcher, so the click opens the list first. The list
+    // is out of the window until it shows, so the wait is for the target to be in it.
     async Task Go(string label)
     {
-        var tab = Tab(label);
-        if (!tab.IsEffectivelyVisible)
-        {
-            await _input.Click(window.Bar.Groups[(int)TitleBar.GroupOf(label)]);
-            await Wait(() => tab.IsEffectivelyVisible && tab.Bounds.Width > 0, $"the {label} tab to show");
-        }
-
-        await _input.Click(tab);
+        await _input.Click(window.Bar.Switcher);
+        Control target = TitleBar.GroupOf(label) == WorkspaceGroup.Game ? window.Bar.Groups[(int)WorkspaceGroup.Game] : window.Bar.Tabs.Single(tab => tab.Label == label);
+        await Wait(() => TopLevel.GetTopLevel(target) is not null && target.Bounds.Width > 0, $"the {label} row to show");
+        await _input.Click(target);
     }
 
     string FrameHash() => Convert.ToHexString(SHA256.HashData(FrameBytes(out _)));

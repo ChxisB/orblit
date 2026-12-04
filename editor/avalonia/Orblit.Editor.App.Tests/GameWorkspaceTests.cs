@@ -22,7 +22,7 @@ public sealed class GameWorkspaceTests
 
     static string[] Words(Control control) => [.. control.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text!)];
 
-    static void ShowGame(EditorWindow window) => ClickOn(window.Bar.Tabs.Single(tab => tab.Label == "Game"), window);
+    static void ShowGame(EditorWindow window) => ClickOn(window.Bar.Groups[2], window);
 
     // A game runs and has sent one frame of monitors and its tree.
     static (EditorWindow Window, FakeScene Scene) RunningWithLiveState()
@@ -48,7 +48,7 @@ public sealed class GameWorkspaceTests
             ShowGame(window);
             window.UpdateLayout();
 
-            Assert.Equal(["Game"], window.Bar.Tabs.Where(tab => tab.IsChecked == true).Select(tab => tab.Label));
+            Assert.Equal("Game", PlaceOf(window));
             Assert.True(window.Game.IsVisible);
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.False(window.Viewport.IsEffectivelyVisible);
