@@ -244,6 +244,7 @@ def _process_all():
             "/core/variant",
             "/editor",
             "/scene",
+            "/startup",
             "/systems",
             "/systems/rendering",
         ],
