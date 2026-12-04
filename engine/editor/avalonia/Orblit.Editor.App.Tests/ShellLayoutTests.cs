@@ -88,20 +88,13 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void The_header_is_56_high_with_the_places_centred_in_a_group_and_search_and_play_at_the_right()
+    public void Search_is_140_by_36_and_the_header_is_56_high()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            var group = window.Bar.Switcher;
 
             Assert.Equal(56, window.Bar.Bounds.Height);
-            Assert.Equal(window.Bounds.Width / 2, BoxOf(group, window).Center.X, 0.5);
-            Assert.Equal(28, BoxOf(group, window).Center.Y, 0.5);
-            Assert.Equal(new Thickness(3), group.Padding);
-            Assert.Equal(new CornerRadius(12), group.CornerRadius);
-            Assert.All(window.Bar.Groups, tab => Assert.Equal(34, tab.Bounds.Height));
-            Assert.Equal(["World", "Logic", "Game"], window.Bar.Groups.Select(tab => tab.Label));
             Assert.Equal(new Size(140, 36), window.Bar.SearchButton.Bounds.Size);
         });
     }
@@ -201,6 +194,7 @@ public sealed class ShellLayoutTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            OpenList(window);
             var lit = window.Bar.Tabs.Single(tab => tab.IsChecked == true);
             var dim = window.Bar.Tabs.First(tab => tab.IsChecked != true);
 
@@ -220,8 +214,9 @@ public sealed class ShellLayoutTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            OpenList(window);
 
-            foreach (var tab in window.Bar.Tabs.Where(tab => tab.IsEffectivelyVisible))
+            foreach (var tab in window.Bar.Tabs)
             {
                 var content = (StackPanel)tab.Content!;
                 Assert.Equal(FontWeight.Medium, content.Children.OfType<TextBlock>().First().FontWeight);
@@ -344,8 +339,8 @@ public sealed class ShellLayoutTests
             var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" });
             window.Poll();
 
-            Assert.Equal(92, BoxOf(window.Bar.Logo, window).X);
-            Assert.Equal(BoxOf(window.Bar.MenuButton, window).Right + 12, BoxOf(window.Bar.Heading, window).X);
+            Assert.Equal(92, BoxOf(window.Bar.MenuButton, window).X);
+            Assert.Equal(BoxOf(window.Bar.MenuButton, window).Right + 8, BoxOf(window.Bar.Heading, window).X);
             Assert.Equal("view_demo / main.oscn", ToolTip.GetTip(window.Bar.Heading));
         });
     }

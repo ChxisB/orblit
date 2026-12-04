@@ -24,6 +24,8 @@ internal static class EditorViews
         ("3D, sides wide", (window, _) => Then(window, Select, w => Sides(w, wide: true))),
         ("3D, panels hidden", (window, _) => Then(window, Select, w => Click(w.SceneTabs.PanelsButton))),
         ("3D, panel menu", (window, _) => Then(window, Select, w => w.SceneDock.MenuButton.Flyout!.ShowAt(w.SceneDock.MenuButton))),
+        ("3D, workspace list", (window, _) => Then(window, Select, w => w.Bar.Switcher.Flyout!.ShowAt(w.Bar.Switcher))),
+        ("Script, workspace list", (window, _) => Then(window, w => Tab(w, "Script"), w => w.Bar.Switcher.Flyout!.ShowAt(w.Bar.Switcher))),
         ("3D, a panel moved under the Inspector", (window, _) => Then(window, Select, w => Click(w.SceneDock.Map.Boxes[(int)DockSlot.LowerRight]))),
         ("2D", (window, _) => Tab(window, "2D")),
         ("Script", (window, _) => Tab(window, "Script")),
@@ -249,7 +251,7 @@ internal static class EditorViews
 
     static void Pick(EditorWindow window, string path) => window.Scenes.Tree.SelectedItem = FileNodes(window).Single(node => node.Path == path);
 
-    static void Tab(EditorWindow window, string workspace) => ClickOn(window.Bar.Tabs.Single(tab => tab.Label == workspace), window);
+    static void Tab(EditorWindow window, string workspace) => ClickOn(TabOf(window, workspace), window);
 
     static BottomBar BarOf(EditorWindow window) => window.Footer;
 

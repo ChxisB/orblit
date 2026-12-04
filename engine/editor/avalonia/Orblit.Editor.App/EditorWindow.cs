@@ -1383,8 +1383,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         var menus = EditorMenu.Keys(_globalMenu, CommandKey).ToList();
         var shown = menus.Select(row => row.Key).ToHashSet();
         var cards = this.GetLogicalDescendants().OfType<Control>().Select(ToolTip.GetTip).OfType<HoverCard>();
-        // The Where keeps only cards that have a key.
-        var window = cards.Where(card => card.Key is not null && !shown.Contains(card.Key)).Select(card => ("In the window", card.Title, card.Key!)).Distinct();
+        // The Where keeps only cards that have a key. The places of the switcher are out of the window until its list shows.
+        var keyed = cards.Where(card => card.Key is not null).Select(card => (card.Title, Key: card.Key!)).Concat(TitleBar.PlaceKeys(CommandKey));
+        var window = keyed.Where(row => !shown.Contains(row.Key)).Select(row => ("In the window", row.Title, row.Key)).Distinct();
         _keys.Open([.. menus, .. window]);
     }
 
