@@ -28,6 +28,8 @@ ORBLIT_MSVC_WARNING_POP
 
 SceneTransition::SceneTransition() {
 	set_layer(COVER_LAYER);
+	// A game pauses on a menu or while it loads, and the cover must still close and open.
+	set_run_mode(RUN_MODE_ALWAYS);
 	// The cover blocks input while it hides the screen, which is the whole time the layer is visible.
 	rect = memnew(ColorRect);
 	rect->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
@@ -39,6 +41,10 @@ SceneTransition::SceneTransition() {
 void SceneTransition::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_EXIT_STAGE: {
+			// The loader keeps a request, and the scene it loaded, until it is collected. This waits for the worker.
+			if (phase == PHASE_COVERING || phase == PHASE_LOADING) {
+				ResourceLoader::load_threaded_get(target);
+			}
 			// A node that leaves mid-run would otherwise keep a cover that nothing steps.
 			phase = PHASE_IDLE;
 			cover = 0.0f;
@@ -75,12 +81,18 @@ Error SceneTransition::reload_current_scene() {
 	ERR_FAIL_COND_V_MSG(!is_inside_stage(), ERR_UNCONFIGURED, "The transition must be inside the stage.");
 	const Entity *current = get_stage()->get_current_scene();
 	ERR_FAIL_NULL_V_MSG(current, ERR_UNCONFIGURED, "There is no current scene to reload.");
-	return change_scene_to_file(current->get_scene_file_path());
+	const String path = current->get_scene_file_path();
+	ERR_FAIL_COND_V_MSG(path.is_empty(), ERR_UNCONFIGURED, "The current scene was not loaded from a file.");
+	return change_scene_to_file(path);
 }
 
 Error SceneTransition::preload_scene(const String &p_path) {
 	// A request for a missing file only fails later on the worker, after the screen is already hidden.
 	ERR_FAIL_COND_V_MSG(!ResourceLoader::exists(p_path, SCENE_TYPE), ERR_FILE_NOT_FOUND, vformat("There is no scene at '%s'.", p_path));
+	// The loader counts requests and a collect ends only one, so a repeat request would leak the scene.
+	if (ResourceLoader::load_threaded_get_status(p_path) != ResourceLoader::THREAD_LOAD_INVALID_RESOURCE) {
+		return OK;
+	}
 	return ResourceLoader::load_threaded_request(p_path, SCENE_TYPE);
 }
 
@@ -122,7 +134,8 @@ void SceneTransition::_begin(Phase p_phase) {
 
 // Returns true once the run has used its whole duration.
 bool SceneTransition::_advance(float p_delta, bool p_revealing) {
-	elapsed += p_delta;
+	// A script can drive step by hand, and a negative delta would run the cover backwards.
+	elapsed += MAX(p_delta, 0.0f);
 	const float progress = run_progress(elapsed, duration);
 	const float eased = Tween::run_equation(transition, ease, progress, 0.0f, 1.0f, 1.0f);
 	cover = p_revealing ? 1.0f - eased : eased;
