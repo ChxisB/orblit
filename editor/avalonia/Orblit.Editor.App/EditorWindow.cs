@@ -50,6 +50,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly List<string> _recent = [];
     readonly Dictionary<string, DateTimeOffset> _openedAt = [];
     readonly Search _search = new();
+    readonly MenuSheet _menu;
     readonly Button _scenesButton = new();
     readonly Button _actionsButton = new();
     // Save, Play this scene and Frame are commands without a place of their own on screen. The shortcuts, the
@@ -150,6 +151,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _saveChanges = SaveChangesDialog();
         _titleBar = new TitleBar(_playButton, _playSceneButton, _stopButton, CommandKey);
         _sceneTabs = new SceneTabStrip(_playSceneButton, CommandKey);
+        _menu = new MenuSheet(() => NativeMenu.GetMenu(this));
+        _titleBar.MenuButton.Click += (_, _) => _menu.Open();
+        _titleBar.Heading.Click += (_, _) => _menu.Open("File");
         _titleBar.SearchButton.Click += (_, _) => OpenSearch(SearchScope.All);
         _script.FindScriptButton.Click += (_, _) => OpenSearch(SearchScope.All);
         _scenesButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
@@ -227,7 +231,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _inspectorDock = new DockTabs(
             new DockPage("Inspector", "ListSelect", _inspectorPane),
             new DockPage("Signals", "Signals", _signals),
-            new DockPage(AssistantTab, "Sparkle", _ai.Seat)) { Slot = DockSlot.UpperRight };
+            new DockPage(AssistantTab, "Sparkle", _ai.Seat))
+        { Slot = DockSlot.UpperRight };
         _toolbar = new ViewportToolbar(_frame, CommandKey);
         _toolbar.LockButton.Click += (_, _) => ToggleFlag(_scene!.SetLocked, selected => selected.Locked, "Locked", "Unlocked");
         _toolbar.GroupButton.Click += (_, _) => ToggleFlag(_scene!.SetGrouped, selected => selected.Grouped, "Grouped", "Ungrouped");
@@ -289,7 +294,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _ai.Popover, _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _ai.Popover, _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _menu, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -391,6 +396,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     internal ToastStack Toasts => _toasts;
 
     internal Search Search => _search;
+
+    internal MenuSheet Menu => _menu;
 
 
     /// <summary>The modifier that makes a shortcut: Command on macOS, Control elsewhere.</summary>
@@ -982,7 +989,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     }
 
     // An open dialog or picker covers the window, and nothing behind it may act.
-    bool Veiled => Content is Panel { Children: var layers } && layers.Any(layer => layer is Dialog or Picker && layer.IsVisible);
+    bool Veiled => Content is Panel { Children: var layers } && layers.Any(layer => layer is Dialog or Picker or MenuSheet && layer.IsVisible);
 
     // A shortcut presses the button it stands for, so a key and a click run the same code. A button that is
     // off leaves the key unhandled.
@@ -990,7 +997,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     {
         base.OnKeyDown(e);
         // An open dialog or picker holds the keys, so nothing it hides acts behind it.
-        if (e.Source is Visual source && source.GetSelfAndVisualAncestors().Any(visual => visual is Dialog or Picker))
+        if (e.Source is Visual source && source.GetSelfAndVisualAncestors().Any(visual => visual is Dialog or Picker or MenuSheet))
         {
             return;
         }
@@ -1048,7 +1055,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         (Key.F11, KeyModifiers.Shift) => _graph.DebugPanel?.Find<Button>("debugger:out"),
         (Key.R, var modifiers) when modifiers == CommandKey => _playSceneButton,
         (Key.OemPeriod, var modifiers) when modifiers == CommandKey => _stopButton,
-        ( >= Key.D1 and <= Key.D5, var modifiers) when modifiers == CommandKey => _titleBar.Tabs[e.Key - Key.D1],
+        ( >= Key.D1 and <= Key.D3, var modifiers) when modifiers == CommandKey => _titleBar.Groups[e.Key - Key.D1],
         (Key.D, var modifiers) when modifiers == CommandKey => _tools.DuplicateButton,
         (Key.A, var modifiers) when modifiers == CommandKey && e.Source is not TextBox => _tools.AddButton,
         (Key.A, var modifiers) when modifiers == (CommandKey | KeyModifiers.Shift) => _instanceScene.OpenButton,
@@ -1695,7 +1702,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
     Grid Layout()
     {
-        Grid.SetRow(_docks, 1);
-        return new Grid { RowDefinitions = new RowDefinitions($"{TitleBar.BarHeight},*"), Children = { _titleBar, _docks } };
+        Grid.SetRow(_titleBar.SubBar, 1);
+        Grid.SetRow(_docks, 2);
+        return new Grid { RowDefinitions = new RowDefinitions($"{TitleBar.BarHeight},Auto,*"), Children = { _titleBar, _titleBar.SubBar, _docks } };
     }
 }
