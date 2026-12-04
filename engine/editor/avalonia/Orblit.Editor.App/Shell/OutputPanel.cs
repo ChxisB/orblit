@@ -22,7 +22,7 @@ namespace Orblit.Editor.App.Shell;
 /// </summary>
 internal sealed class OutputPanel : Border
 {
-    // shortcut: a fixed height with no drag handle on its top edge. Add the drag when a panel needs more room.
+    /// <summary>The height a bottom panel opens at, until the user drags the top of its drawer.</summary>
     internal const double PanelHeight = 168;
 
     internal const double StripHeight = 36;
@@ -82,7 +82,6 @@ internal sealed class OutputPanel : Border
 
     public OutputPanel()
     {
-        Height = PanelHeight;
         _clear.Click += (_, _) => ClearRequested?.Invoke();
         _copy.Click += (_, _) => CopyRequested?.Invoke(string.Join('\n', _lines));
         // TextChanged waits for a render, so the property is the one that fires at once.

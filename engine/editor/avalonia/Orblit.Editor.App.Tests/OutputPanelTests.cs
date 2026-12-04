@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -90,6 +93,82 @@ public sealed class OutputPanelTests
             Assert.False(window.Center.Output.IsVisible);
             Assert.False(BarOf(window).OutputOpen);
             Assert.Equal(open + PanelHeight + CenterArea.DrawerEdge, BoxOf(window.Viewport, window).Height);
+        });
+    }
+
+    // A press on the top edge of the island, which is the grip of the drawer, and a move with the button held.
+    static void DragTop(EditorWindow window, double up)
+    {
+        var island = BoxOf(window.Center.BottomBar, window);
+        var from = new Point(island.X + 40, island.Y + 2);
+        window.MouseDown(from, MouseButton.Left);
+        window.MouseMove(from - new Point(0, up), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(from - new Point(0, up), MouseButton.Left);
+        window.UpdateLayout();
+    }
+
+    [Fact]
+    public void Dragging_the_top_of_the_drawer_up_makes_the_panel_taller_and_the_viewport_shorter()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            var viewport = BoxOf(window.Viewport, window).Height;
+
+            DragTop(window, 100);
+
+            Assert.Equal(PanelHeight + 100, BoxOf(window.Center.Output, window).Height);
+            Assert.Equal(viewport - 100, BoxOf(window.Viewport, window).Height);
+        });
+    }
+
+    [Fact]
+    public void Dragging_down_shortens_the_panel_to_96_and_no_further()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+
+            DragTop(window, -30);
+            Assert.Equal(PanelHeight - 30, BoxOf(window.Center.Output, window).Height);
+
+            DragTop(window, -400);
+            Assert.Equal(96, BoxOf(window.Center.Output, window).Height);
+        });
+    }
+
+    [Fact]
+    public void Dragging_up_leaves_the_stage_240_high()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+
+            DragTop(window, 5000);
+
+            Assert.Equal(240, BoxOf(window.Center.Stage, window).Height);
+        });
+    }
+
+    [Fact]
+    public void A_panel_opens_at_the_height_it_was_dragged_to_and_a_smaller_window_fits_it_again()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            DragTop(window, 100);
+
+            BarOf(window).Open(-1);
+            window.UpdateLayout();
+            BarOf(window).Open(1);
+            window.UpdateLayout();
+            Assert.Equal(PanelHeight + 100, window.Center.Panels[1].Bounds.Height);
+
+            DragTop(window, 5000);
+            window.Height = 800;
+            window.UpdateLayout();
+
+            Assert.Equal(240, BoxOf(window.Center.Stage, window).Height);
         });
     }
 
