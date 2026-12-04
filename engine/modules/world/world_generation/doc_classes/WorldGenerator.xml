@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldGenerator" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Makes a world from a seed by running a chain of passes.
+	</brief_description>
+	<description>
+		A generator makes a [WorldGrid] and runs each of its [member passes] over it in order. The same seed and passes always give the same world. Pass number [code]i[/code] gets a seed worked out from [member seed] and [code]i[/code], so adding a pass at the end leaves the earlier ones as they were.
+		[method generate] makes the whole world. [method generate_area] makes one chunk of it. A chunk holds the same values and ids as the same cells of the whole world, so a game can make the world a piece at a time.
+		A [WorldPalette] then paints the grid into a [TileMapLayer] or a [GridMap].
+		[codeblocks]
+		[csharp]
+		var noise = new FastNoiseLite { Frequency = 0.05f };
+		var generator = new WorldGenerator
+		{
+		    Seed = 42,
+		    WorldSize = new Vector3I(256, 256, 1),
+		    LayerCount = 2,
+		};
+		generator.Passes.Add(new WorldNoisePass { Noise = noise });
+		generator.Passes.Add(new WorldFalloffPass());
+		generator.Passes.Add(new WorldThresholdPass { Minimum = 0.4f, CellId = 1 });
+		WorldGrid world = generator.Generate();
+		[/csharp]
+		[/codeblocks]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="generate" qualifiers="const">
+			<return type="WorldGrid" />
+			<description>
+				Makes the whole world, from the origin up to [member world_size]. Returns [code]null[/code] and prints an error when the world has more cells than [constant WorldGrid.MAX_CELLS]. Use [method generate_area] for a larger world.
+			</description>
+		</method>
+		<method name="generate_area" qualifiers="const">
+			<return type="WorldGrid" />
+			<param index="0" name="origin" type="Vector3i" />
+			<param index="1" name="size" type="Vector3i" />
+			<description>
+				Makes the chunk of [param size] cells that starts at [param origin]. Returns [code]null[/code] and prints an error when [param size] is not valid for [method WorldGrid.create].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="layer_count" type="int" setter="set_layer_count" getter="get_layer_count" default="1">
+			How many layers of ids a grid has, from 1 to [constant WorldGrid.MAX_LAYERS]. The default is [code]1[/code].
+		</member>
+		<member name="passes" type="Array" setter="set_passes" getter="get_passes" default="[]">
+			The passes to run, in order. An empty slot is skipped, and so is a pass whose [member WorldPass.enabled] is [code]false[/code].
+		</member>
+		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="0">
+			The seed of the world. The default is [code]0[/code].
+		</member>
+		<member name="world_size" type="Vector3i" setter="set_world_size" getter="get_world_size" default="Vector3i(64, 64, 1)">
+			The size of the whole world in cells. The world spans 0 up to this on each axis. Every axis is at least 1. For a flat world keep z at 1. The default is [code]Vector3i(64, 64, 1)[/code].
+		</member>
+	</members>
+</class>
