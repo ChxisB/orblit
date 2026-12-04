@@ -246,6 +246,7 @@ def _process_all():
             "/platform",
             "/scale",
             "/scene",
+            "/startup",
             "/systems",
             "/systems/rendering",
         ],
