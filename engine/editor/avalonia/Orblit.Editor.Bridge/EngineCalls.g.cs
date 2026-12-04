@@ -115,6 +115,7 @@ public static unsafe class EngineCalls
     static readonly EngineMethod InputIsKeyPressedMethod = new("Input", "is_key_pressed", 1938909964);
     static readonly EngineMethod InputIsMouseButtonPressedMethod = new("Input", "is_mouse_button_pressed", 1821097125);
     static readonly EngineMethod InputEventKeySetKeycodeMethod = new("InputEventKey", "set_keycode", 888074362);
+    static readonly EngineMethod InputEventKeySetPhysicalKeycodeMethod = new("InputEventKey", "set_physical_keycode", 888074362);
     static readonly EngineMethod InputEventKeySetPressedMethod = new("InputEventKey", "set_pressed", 2586408642);
     static readonly EngineMethod InputEventMouseButtonSetButtonIndexMethod = new("InputEventMouseButton", "set_button_index", 3624991109);
     static readonly EngineMethod InputEventMouseButtonSetPressedMethod = new("InputEventMouseButton", "set_pressed", 2586408642);
@@ -979,6 +980,13 @@ public static unsafe class EngineCalls
         long a0 = keycode;
         void** args = stackalloc void*[] { &a0 };
         host.Call(InputEventKeySetKeycodeMethod, target, args, null);
+    }
+
+    public static void InputEventKeySetPhysicalKeycode(this EngineHost host, nint target, long physicalKeycode)
+    {
+        long a0 = physicalKeycode;
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(InputEventKeySetPhysicalKeycodeMethod, target, args, null);
     }
 
     public static void InputEventKeySetPressed(this EngineHost host, nint target, bool pressed)
