@@ -5,7 +5,7 @@
 	</brief_description>
 	<description>
 		A [SceneTransition] changes the scene without a cut. It hides the screen, loads the next scene on a worker thread, swaps the scene while the screen is hidden and then shows the new scene. The window never freezes on a large scene, and the player never sees the swap.
-		The cover is a plain fade to [member color]. Set [member pattern] to a texture and the screen is hidden by the brightness of the texture instead. Dark parts hide first. Turn on [member inverted] to hide the bright parts first. A soft edge is set with [member smoothness]. The cover blocks input while it is on screen.
+		The cover is a plain fade to [member color]. Set [member pattern] to a texture and the screen is hidden by the brightness of the texture instead. Dark parts hide first. Turn on [member inverted] to hide the bright parts first. A soft edge is set with [member smoothness]. The cover blocks input while it is on screen, and it keeps running while the stage is paused.
 		The swap frees the current scene, so the transition must not be inside it. Put it in an autoload. A call from inside the current scene returns [constant @GlobalScope.ERR_UNCONFIGURED].
 		A game draws its own loading screen. Show it on [signal covered] and move a bar with [signal load_progress]. Call [method preload_scene] early and the load is done by the time the cover is closed.
 		The code below hides the screen with a 0.8 second fade and opens the next level. It assumes the transition is an autoload named [code]Transition[/code].
@@ -57,20 +57,20 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="path" type="String" />
 			<description>
-				Starts loading the scene at [param path] on a worker thread, so a later [method change_scene_to_file] finds it ready. Returns [constant @GlobalScope.ERR_FILE_NOT_FOUND] when there is no scene at [param path].
+				Starts loading the scene at [param path] on a worker thread, so a later [method change_scene_to_file] finds it ready. The loader holds the scene until a change to it collects the result. Returns [constant @GlobalScope.ERR_FILE_NOT_FOUND] when there is no scene at [param path].
 			</description>
 		</method>
 		<method name="reload_current_scene">
 			<return type="int" enum="Error" />
 			<description>
-				Changes to the file of the current scene, with the same cover as [method change_scene_to_file]. Returns [constant @GlobalScope.ERR_UNCONFIGURED] when there is no current scene.
+				Changes to the file of the current scene, with the same cover as [method change_scene_to_file]. Returns [constant @GlobalScope.ERR_UNCONFIGURED] when there is no current scene, or when the current scene was not loaded from a file.
 			</description>
 		</method>
 		<method name="step">
 			<return type="void" />
 			<param index="0" name="delta" type="float" />
 			<description>
-				Moves the transition on by [param delta] seconds and shows the result. The frame calls this, so call it only to move the cover by hand.
+				Moves the transition on by [param delta] seconds and shows the result. A negative [param delta] counts as [code]0[/code]. The frame calls this, so call it only to move the cover by hand.
 			</description>
 		</method>
 	</methods>
@@ -106,7 +106,7 @@
 		<signal name="failed">
 			<param index="0" name="path" type="String" />
 			<description>
-				Emitted when the scene at [param path] could not be loaded. The old scene stays current and the screen is shown again.
+				Emitted when the scene at [param path] could not be loaded. The old scene stays current and the screen is shown again. The transition is still busy in the handler, so start another change from [signal revealed].
 			</description>
 		</signal>
 		<signal name="load_progress">
