@@ -100,7 +100,7 @@ public sealed class PanelLockTests
             Assert.Empty(AdornerLayer.GetAdornerLayer(window.FileDock)!.Children.OfType<DropMark>());
 
             window.MouseUp(Middle(window.FileDock, window), MouseButton.Left);
-            Assert.Equal(["Inspector", "Signals"], window.InspectorDock.Titles);
+            Assert.Equal(["Inspector", "Signals", "Assistant", "AI link"], window.InspectorDock.Titles);
             Assert.Equal(["Files", "History"], window.FileDock.Titles);
         });
     }

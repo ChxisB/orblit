@@ -96,6 +96,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     const double ViewportMiddle = 480;
     const double WorkspaceMiddle = 700;
     const string LayoutSection = "layout";
+    internal const string AssistantTab = "Assistant";
+    internal const string LinkTab = "AI link";
+    static readonly string[] s_assistantTabs = [AssistantTab, LinkTab];
     IEditorScene? _scene;
     // The scene once it loads, and the project's folder before that.
     IProjectFiles? _files;
@@ -216,18 +219,29 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _inspectorPane.Picked += _scenePane.Select;
         _sceneDock = new DockTabs(new DockPage("Scene", "SceneFile", _scenePane), new DockPage("Import", "Load", _import)) { Slot = DockSlot.UpperLeft };
         _fileDock = new DockTabs(new DockPage("Files", "Filesystem", _scenes), new DockPage("History", "History", _historyPane, _historyPane.ClearButton)) { Slot = DockSlot.LowerLeft };
-        _inspectorDock = new DockTabs(new DockPage("Inspector", "ListSelect", _inspectorPane), new DockPage("Signals", "Signals", _signals)) { Slot = DockSlot.UpperRight };
+        _ai = new AiView(_bottomBar.AiButton, _time, Copy);
+        _inspectorDock = new DockTabs(
+            new DockPage("Inspector", "ListSelect", _inspectorPane),
+            new DockPage("Signals", "Signals", _signals),
+            new DockPage(AssistantTab, "Sparkle", _ai.ChatSeat),
+            new DockPage(LinkTab, "Sparkle", _ai.LinkSeat)) { Slot = DockSlot.UpperRight };
         _toolbar = new ViewportToolbar(_frame, CommandKey);
         _toolbar.LockButton.Click += (_, _) => ToggleFlag(_scene!.SetLocked, selected => selected.Locked, "Locked", "Unlocked");
         _toolbar.GroupButton.Click += (_, _) => ToggleFlag(_scene!.SetGrouped, selected => selected.Grouped, "Grouped", "Ungrouped");
         _toolbar.KeepChildrenButton.IsCheckedChanged += (_, _) => _scene?.KeepChildren = _toolbar.KeepChildren;
         _center = new CenterArea(new CenterParts(_sceneTabs, _toolbar, _viewport, _bottomBar, CommandKey));
         _docks = new DockArea(_center, _sceneDock, _fileDock, _inspectorDock) { LeastMiddle = ViewportMiddle };
+        _ai.Requested += ToggleAssistant;
+        _ai.DockRequested += OpenAssistant;
+        _ai.PopRequested += HideAssistant;
+        ShutAssistant(settings?.Section(LayoutSection));
         _sceneTabs.LockButton.Click += (_, _) => _docks.Locked = !_docks.Locked;
         _docks.Changed += () =>
         {
             _sceneTabs.ShowPanelsHidden(_docks.PanelsHidden);
             _sceneTabs.ShowLayoutLocked(_docks.Locked);
+            // The chat is docked while a panel of it shows, whichever way the panel came to show.
+            _ai.Hold(AssistantShown());
         };
         _docks.FloatKeyDown += FloatKey;
         // Only a file the app was given keeps the layout, so no test or tool touches the user's own by accident.
@@ -235,6 +249,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         {
             KeepLayout(settings);
         }
+
+        _ai.Hold(AssistantShown());
 
         // A layout that comes back says nothing, so the words start after it.
         _docks.Said += message => Say(message);
@@ -255,7 +271,6 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             _bottomBar.OpenDebugger();
         };
         _bottomBar.VersionCopyRequested += () => Copy(BottomBar.Version, BottomBar.Version);
-        _ai = new AiView(_bottomBar.AiButton, _time, Copy);
         _center.Planar.SwitchButton.Click += (_, _) => _titleBar.Choose(TitleBar.Spatial);
         _center.Planar.OpenButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
         _center.Planar.AddButton.Click += (_, _) => _tools.AddButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -271,7 +286,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _ai.Popover, _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -359,7 +374,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
     internal AiView Ai => _ai;
 
-    /// <summary>Gives the AI popover its link. A link the person left on starts here, and a start that fails shows in the bar too.</summary>
+    /// <summary>Gives the AI panels their link. A link the person left on starts here, and a start that fails shows in the bar too.</summary>
     internal void AttachAssistant(AssistantParts parts)
     {
         _ai.Attach(parts);
@@ -729,6 +744,58 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         if (!e.Cancel)
         {
             _layoutFile = null;
+        }
+    }
+
+    bool AssistantShown() => s_assistantTabs.Any(_docks.IsShown);
+
+    // The icon, while the chat is docked, hides the panels when the chat is the one on show and brings them forward when not.
+    void ToggleAssistant()
+    {
+        var group = _docks.GroupOf(AssistantTab);
+        if (!_docks.PanelsHidden && group.IsShown(AssistantTab) && group.Chosen.Title == AssistantTab)
+        {
+            HideAssistant();
+        }
+        else
+        {
+            OpenAssistant();
+        }
+    }
+
+    void OpenAssistant()
+    {
+        foreach (var title in s_assistantTabs.Where(title => !_docks.IsShown(title)))
+        {
+            _docks.ToggleTab(title);
+        }
+
+        _docks.Show(AssistantTab);
+        _ai.Reload();
+        // The box takes the cursor once the panel has a size, which is the turn after it shows.
+        Dispatcher.UIThread.Post(_ai.FocusChat, DispatcherPriority.Input);
+    }
+
+    void HideAssistant()
+    {
+        foreach (var title in s_assistantTabs.Where(_docks.IsShown))
+        {
+            _docks.ToggleTab(title);
+        }
+    }
+
+    // The chat and the link start in the popover, so their panels start hidden. A layout saved before the panels existed
+    // has nothing to say about them. One that lists them is applied as it is, and the chat comes back docked.
+    void ShutAssistant(IReadOnlyDictionary<string, string>? saved)
+    {
+        if (saved is not null && saved.Values.Any(titles => titles.Contains(AssistantTab, StringComparison.Ordinal)))
+        {
+            return;
+        }
+
+        foreach (var title in s_assistantTabs)
+        {
+            _docks.ToggleTab(title);
         }
     }
 

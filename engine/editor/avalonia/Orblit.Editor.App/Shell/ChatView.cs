@@ -13,13 +13,12 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>
-/// The chat inside the AI popover: the lines said so far, a box to write in, and a row that asks before a change that
-/// undo cannot bring back. Enter sends and Shift+Enter adds a line. The view holds no words of its own beyond what the
+/// The chat panel: the lines said so far, a box to write in, and a row that asks before a change that undo cannot
+/// bring back. The lines take the room the panel has, and the box and its buttons keep the bottom. Enter sends and Shift+Enter adds a line. The view holds no words of its own beyond what the
 /// session shows, and it writes nothing to disk.
 /// </summary>
 internal sealed class ChatView
 {
-    const double ListHeight = 280;
     const double BubbleWidth = 270;
     const double InputMaxHeight = 96;
 
@@ -34,6 +33,7 @@ internal sealed class ChatView
         TextWrapping = TextWrapping.Wrap,
         MaxHeight = InputMaxHeight,
         PlaceholderText = "Ask for a change",
+        Margin = new Thickness(0, 0, 0, Gaps.Item),
         Classes = { EditorTheme.Field },
     };
 
@@ -54,7 +54,6 @@ internal sealed class ChatView
         (_session, _asking) = (session, asking);
         _scroll = new ScrollViewer
         {
-            Height = ListHeight,
             VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
             Content = new StackPanel { Spacing = Gaps.Item, Margin = new Thickness(Gaps.Item), Children = { _empty, _list } },
         };
@@ -75,7 +74,7 @@ internal sealed class ChatView
     /// <summary>Whether the chat waits for the person to allow or decline a change.</summary>
     public bool Asking => _pending is not null;
 
-    /// <summary>Raised when the chat starts or stops waiting for a yes. The icon shows it while the popover is shut.</summary>
+    /// <summary>Raised when the chat starts or stops waiting for a yes. The icon shows it while the panel is hidden.</summary>
     public event Action? AskingChanged;
 
     internal TextBox Input => _input;
@@ -120,6 +119,7 @@ internal sealed class ChatView
         Dispatcher.UIThread.Post(_scroll.ScrollToEnd, DispatcherPriority.Background); // the new lines have no size until the next layout
     }
 
+    // The box and the buttons dock to the bottom in order, and the lines fill what is left.
     Control BuildRoot()
     {
         var edge = new Border
@@ -128,13 +128,19 @@ internal sealed class ChatView
             BorderBrush = EditorBrushes.Line,
             BorderThickness = new Thickness(1),
             CornerRadius = new CornerRadius(8),
+            Margin = new Thickness(0, 0, 0, Gaps.Item),
             Child = _scroll,
         };
         DockPanel.SetDock(_send, Dock.Right);
         DockPanel.SetDock(_stop, Dock.Right);
         var actions = new DockPanel { Children = { _send, _stop, _clear } };
         _clear.HorizontalAlignment = HorizontalAlignment.Left;
-        return new StackPanel { Spacing = Gaps.Item, Children = { edge, _confirm, _input, actions } };
+        foreach (var bottom in new Control[] { actions, _input, _confirm })
+        {
+            DockPanel.SetDock(bottom, Dock.Bottom);
+        }
+
+        return new DockPanel { Children = { actions, _input, _confirm, edge } };
     }
 
     Border BuildConfirm()
@@ -150,6 +156,7 @@ internal sealed class ChatView
         {
             IsVisible = false,
             Padding = new Thickness(Gaps.Item),
+            Margin = new Thickness(0, 0, 0, Gaps.Item),
             CornerRadius = new CornerRadius(8),
             Background = EditorBrushes.AccentSoft,
             Child = new StackPanel { Spacing = Gaps.Item, Children = { _question, buttons } },
@@ -245,9 +252,10 @@ internal sealed class ChatView
         Child = Words(text, EditorBrushes.Text),
     };
 
-    static StackPanel ToolLine(ChatLine line)
+    // A dock panel, so the name wraps at the width the panel has, which a person can narrow.
+    static DockPanel ToolLine(ChatLine line)
     {
-        var mark = new EditorIcon(line.Ok ? "Tick" : "FaultCircle") { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, 0, 0) };
+        var mark = new EditorIcon(line.Ok ? "Tick" : "FaultCircle") { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 1, Gaps.Item, 0) };
         TextElement.SetForeground(mark, line.Ok ? EditorBrushes.Done : EditorBrushes.Fault);
         var name = new TextBlock
         {
@@ -256,8 +264,7 @@ internal sealed class ChatView
             FontSize = 11,
             Foreground = EditorBrushes.TextSoft,
             TextWrapping = TextWrapping.Wrap,
-            MaxWidth = BubbleWidth,
         };
-        return new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Children = { mark, name } };
+        return new DockPanel { Children = { mark, name } };
     }
 }

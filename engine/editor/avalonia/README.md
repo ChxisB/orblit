@@ -132,12 +132,18 @@ has started it.
 An AI assistant can read and change a project through the editor's tools.
 There are three ways in. They share one set of tools.
 
-- The chat. The AI icon in the status bar opens a popover, and a second click,
-  Escape or a click outside closes it. The Chat tab talks to Claude, Gemini or
-  OpenAI with your own key. Enter sends and Shift+Enter adds a line. Stop ends
-  a reply. A chat lives in memory and ends with the editor.
-- The live link. A switch in the popover lets an outside assistant edit the
-  scene that is open. It is off until you turn it on, and the choice is kept
+- The chat. The AI icon in the status bar opens it as a popover over the
+  editor, with a Chat tab and a Connect tab. A second click on the icon, a click
+  outside the popover or Escape closes it. Dock as panel moves it into the
+  dock as the Assistant and AI link tabs beside the Inspector. They are ordinary
+  panels, so they move, dock on either side, float in a window and show or hide
+  from the Panels menu like the others. Back to popover, at the top of either
+  panel, hides them and opens the popover again. While they are docked, the icon
+  shows and hides them. The chat starts as a popover. The Assistant tab talks to
+  Claude, Gemini or OpenAI with your own key. Enter sends and Shift+Enter adds
+  a line. Stop ends a reply. A chat lives in memory and ends with the editor.
+- The live link. A switch on the Connect tab, or the AI link tab once docked, lets an outside assistant edit
+  the scene that is open. It is off until you turn it on, and the choice is kept
   per user. The link listens on the loopback address only, behind a token.
   The token sits in a file in the engine's data folder. On macOS and Linux
   only its owner can read it. Each edit runs on the interface thread and
@@ -187,7 +193,7 @@ What is sent, and where:
   instructions, your messages, the tool list and the tool results. A result
   can hold scene text, script text or a picture from `render_scene`.
 - The AI features send nothing else. The editor keeps no usage count and no
-  install id, and it logs nothing you type. The log in the popover keeps each
+  install id, and it logs nothing you type. The log on the Connect tab keeps each
   call's tool name and whether it worked, in memory.
 - The live link and the headless server stay on this machine. An MCP client
   sends what it reads to its own model, and that is its own choice.

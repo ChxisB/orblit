@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
+using Avalonia.VisualTree;
 using Orblit.Editor.App;
 using Orblit.Editor.App.Ai;
 using Orblit.Editor.App.Ai.Chat;
@@ -13,8 +14,9 @@ using static Orblit.Editor.App.Tests.Ai.Turns;
 namespace Orblit.Editor.Layout.Checks;
 
 /// <summary>
-/// The AI popover over the status bar: the chat empty, after a conversation and waiting for a yes, the Connect page with
-/// the link off and with it on and a client connected, and the keys in Project settings.
+/// The AI chat and link as docked panels in the right column of the editor, and as the popover over it: the chat empty,
+/// after a conversation and waiting for a yes, the link with the link off and with it on and a client connected, and the
+/// keys in Project settings.
 /// </summary>
 internal static class AiViews
 {
@@ -29,8 +31,26 @@ internal static class AiViews
     public static void Open(EditorWindow window, bool on)
     {
         Attach(window, on, null);
-        window.Ai.Tabs.SelectedIndex = 1;
-        window.Ai.Popup.IsOpen = true;
+        window.Docks.Show(EditorWindow.LinkTab);
+    }
+
+    // The icon opens the popover, as it does for a person, so the card is anchored the way it is in use.
+    public static void OpenPopover(EditorWindow window, bool connect)
+    {
+        if (connect)
+        {
+            Attach(window, true, null);
+        }
+        else
+        {
+            Attach(window, false, null, Conversation());
+        }
+
+        window.GetVisualDescendants().OfType<BottomBar>().Single().AiButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        if (connect)
+        {
+            window.Ai.Tabs.SelectedIndex = 1;
+        }
     }
 
     public static void OpenChat(EditorWindow window, ChatShot shot)
@@ -46,7 +66,7 @@ internal static class AiViews
             Ask(window.Ai.Chat!);
         }
 
-        window.Ai.Popup.IsOpen = true;
+        window.Docks.Show(EditorWindow.AssistantTab);
     }
 
     // The keys view has one key typed and another service's variable set, so the dots and both placeholders show.
@@ -110,7 +130,7 @@ internal static class AiViews
             : new AiResult(false, new JsonObject { ["ok"] = true }));
 }
 
-/// <summary>What the chat page holds when a view is drawn.</summary>
+/// <summary>What the chat panel holds when a view is drawn.</summary>
 internal enum ChatShot
 {
     Empty,

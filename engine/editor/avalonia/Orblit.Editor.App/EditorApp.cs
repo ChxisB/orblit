@@ -140,7 +140,7 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
         }
     }
 
-    // The session always exists, so the popover can switch the link on. It starts on its own only when the person
+    // The session always exists, so the AI link panel can switch the link on. It starts on its own only when the person
     // left it on, and a new install has it off.
     void StartAssistantLink(EditorWindow window, EditorOptions chosen)
     {

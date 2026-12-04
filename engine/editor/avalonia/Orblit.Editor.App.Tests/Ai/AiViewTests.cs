@@ -24,6 +24,7 @@ public sealed class AiViewTests : IDisposable
     readonly ClientConfig _clients;
     readonly ChatSession _chat = new(() => new FakeProvider("Claude", () => new ChatTurn("Hello", [])), () => new FakeTools());
     readonly List<(string Text, string What)> _copied = [];
+    Button _icon = null!; // Open sets it
 
     public AiViewTests()
     {
@@ -38,7 +39,8 @@ public sealed class AiViewTests : IDisposable
     {
         var button = Parts.IconButton("Sparkle", "AI link", 13);
         var view = new AiView(button, _time, (text, what) => _copied.Add((text, what)));
-        new Window { Width = 400, Height = 300, Content = button }.Show();
+        _icon = button;
+        new Window { Width = 400, Height = 300, Content = new Panel { Children = { button, view.Popover } } }.Show();
         if (remembered)
         {
             new AiSettings(_store).SetLinkOn(true);
@@ -61,7 +63,7 @@ public sealed class AiViewTests : IDisposable
     }
 
     static Button ButtonOf(AiView view, string client) =>
-        view.Card.GetVisualDescendants().OfType<Button>().Single(each => Equals(each.Tag, $"ai:client:{client}"));
+        view.ConnectPage.GetVisualDescendants().OfType<Button>().Single(each => Equals(each.Tag, $"ai:client:{client}"));
 
     static string Press(AiView view) => (string)ButtonOf(view, "Cursor").Content!;
 
@@ -77,7 +79,7 @@ public sealed class AiViewTests : IDisposable
     }
 
     [Fact]
-    public void Before_the_link_is_attached_the_popover_says_so_and_the_switch_is_off_limits()
+    public void Before_the_link_is_attached_the_panel_says_so_and_the_switch_is_off_limits()
     {
         UiThread.Run(() =>
         {
@@ -184,51 +186,201 @@ public sealed class AiViewTests : IDisposable
     }
 
     [Fact]
-    public void The_icon_opens_the_popover_and_a_second_click_shuts_it()
-    {
-        UiThread.Run(() =>
-        {
-            var button = Parts.IconButton("Sparkle", "AI link", 13);
-            var view = new AiView(button, _time, (_, _) => { });
-            new Window { Content = button }.Show();
-
-            Click(button);
-            Assert.True(view.Popup.IsOpen);
-
-            Click(button);
-            Assert.False(view.Popup.IsOpen);
-        });
-    }
-
-    [Fact]
-    public void The_popover_is_drawn_in_the_window_and_a_click_inside_it_leaves_it_open()
+    public void The_icon_opens_the_popover_and_the_next_click_closes_it()
     {
         UiThread.Run(() =>
         {
             var view = Open();
-            var icon = (Button)view.Popup.PlacementTarget!;
+            var asked = 0;
+            view.Requested += () => asked++;
+            Assert.False(view.IsOpen);
 
-            Click(icon);
-            Dispatcher.UIThread.RunJobs();
+            Click(_icon);
+            Assert.True(view.IsOpen);
 
-            Assert.NotNull(TopLevel.GetTopLevel(view.Card));
-            Click(ButtonOf(view, "Cursor"));
-            Click(view.Switch);
-            Assert.True(view.Popup.IsOpen);
+            Click(_icon);
+            Assert.False(view.IsOpen);
+            Assert.Equal(0, asked);
         });
     }
 
-    // The icon sits at the bottom right of a window, as in the status bar, so the popover opens above it.
-    (AiView View, Window Window, Point Icon) Anchored()
+    [Fact]
+    public void While_docked_the_icon_asks_the_window_and_leaves_the_popover_shut()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+            var asked = 0;
+            view.Requested += () => asked++;
+            view.Hold(true);
+
+            Click(_icon);
+
+            Assert.Equal(1, asked);
+            Assert.False(view.IsOpen);
+        });
+    }
+
+    // The layer covers the icon while the popover is open, so the second press must close it and not open it again.
+    [Fact]
+    public void A_real_press_on_the_icon_opens_the_popover_and_the_next_press_closes_it()
+    {
+        UiThread.Run(() =>
+        {
+            var (window, view, icon) = Placed();
+
+            Tap(window, icon);
+            Assert.True(view.IsOpen);
+
+            Tap(window, icon);
+            Assert.False(view.IsOpen);
+
+            Tap(window, icon);
+            Assert.True(view.IsOpen);
+        });
+    }
+
+    [Fact]
+    public void A_press_outside_the_card_closes_the_popover_and_a_press_inside_keeps_it()
+    {
+        UiThread.Run(() =>
+        {
+            var (window, view, icon) = Placed();
+            Tap(window, icon);
+            var inside = view.Card.TranslatePoint(new Point(view.Card.Bounds.Width / 2, 4), window)!.Value;
+
+            Tap(window, inside);
+            Assert.True(view.IsOpen);
+
+            Tap(window, new Point(5, 5));
+            Assert.False(view.IsOpen);
+        });
+    }
+
+    [Fact]
+    public void Escape_closes_the_popover_and_returns_to_the_icon()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+            Click(_icon);
+
+            view.Card.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
+
+            Assert.False(view.IsOpen);
+        });
+    }
+
+    [Fact]
+    public void The_popover_card_stays_inside_the_window_above_the_icon()
+    {
+        UiThread.Run(() =>
+        {
+            var (window, view, icon) = Placed();
+
+            Tap(window, icon);
+            window.UpdateLayout();
+
+            var card = view.Card.TranslatePoint(default, window)!.Value;
+            Assert.True(card.X >= 0 && card.Y >= 0);
+            Assert.True(card.X + view.Card.Bounds.Width <= window.Bounds.Width);
+            Assert.True(card.Y + view.Card.Bounds.Height <= icon.Y);
+        });
+    }
+
+    [Fact]
+    public void The_popover_holds_the_chat_on_the_Chat_tab_and_the_link_on_the_Connect_tab()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+
+            Assert.True(Holds(view.Card, view.ChatBody));
+            Assert.False(Holds(view.Card, view.LinkBody));
+
+            view.Tabs.SelectedIndex = 1;
+
+            Assert.True(Holds(view.Card, view.LinkBody));
+            Assert.False(Holds(view.Card, view.ChatBody));
+        });
+    }
+
+    [Fact]
+    public void The_dock_button_raises_the_request_and_moves_both_bodies_into_the_seats()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+            var asked = 0;
+            view.DockRequested += () => asked++;
+            Click(_icon);
+
+            Click(Tagged(view.Card, "ai:dock"));
+
+            Assert.Equal(1, asked);
+            Assert.True(view.Docked);
+            Assert.False(view.IsOpen);
+            Assert.True(Holds(view.ChatSeat, view.ChatBody));
+            Assert.True(Holds(view.LinkSeat, view.LinkBody));
+            Assert.False(Holds(view.Card, view.ChatBody));
+        });
+    }
+
+    [Fact]
+    public void The_back_button_raises_the_request_and_opens_the_popover_with_the_chat_in_it()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+            var asked = 0;
+            view.PopRequested += () => asked++;
+            view.Hold(true);
+
+            Click(Tagged(view.ChatSeat, "ai:pop"));
+
+            Assert.Equal(1, asked);
+            Assert.False(view.Docked);
+            Assert.True(view.IsOpen);
+            Assert.True(Holds(view.Card, view.ChatBody));
+            Assert.False(Holds(view.ChatSeat, view.ChatBody));
+        });
+    }
+
+    [Fact]
+    public void Each_seat_has_its_own_back_button_and_each_body_has_one_parent()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open();
+            view.Hold(true);
+
+            Assert.NotNull(Tagged(view.ChatSeat, "ai:pop"));
+            Assert.NotNull(Tagged(view.LinkSeat, "ai:pop"));
+            view.Hold(false);
+            view.Hold(true);
+            view.Hold(false);
+
+            Assert.Equal(1, new[] { view.Card, view.ChatSeat, view.LinkSeat }.Count(place => Holds(place, view.ChatBody)));
+            Assert.Null(view.LinkBody.Parent);
+        });
+    }
+
+    static Button Tagged(Control place, string tag) => place.GetVisualDescendants().OfType<Button>().Single(each => Equals(each.Tag, tag));
+
+    static bool Holds(Control place, Control body) => body.GetVisualAncestors().Contains(place);
+
+    // The icon sits at the lower right of the window, as in the status bar, so the card has room above it.
+    (Window Window, AiView View, Point Icon) Placed()
     {
         var button = Parts.IconButton("Sparkle", "AI link", 14);
         button.HorizontalAlignment = HorizontalAlignment.Right;
         button.VerticalAlignment = VerticalAlignment.Bottom;
         var view = new AiView(button, _time, (_, _) => { });
-        var window = new Window { Width = 600, Height = 400, Content = button };
+        var window = new Window { Width = 600, Height = 700, Content = new Panel { Children = { button, view.Popover } } };
         window.Show();
         window.UpdateLayout();
-        return (view, window, button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value);
+        var icon = button.TranslatePoint(new Point(button.Bounds.Width / 2, button.Bounds.Height / 2), window)!.Value;
+        return (window, view, icon);
     }
 
     static void Tap(Window window, Point at)
@@ -236,50 +388,6 @@ public sealed class AiViewTests : IDisposable
         window.MouseDown(at, MouseButton.Left);
         window.MouseUp(at, MouseButton.Left);
         Dispatcher.UIThread.RunJobs();
-    }
-
-    [Fact]
-    public void A_real_press_on_the_icon_opens_the_popover_and_the_next_press_shuts_it_for_good()
-    {
-        UiThread.Run(() =>
-        {
-            var (view, window, icon) = Anchored();
-
-            Tap(window, icon);
-            Assert.True(view.Popup.IsOpen);
-
-            // The press that dismisses the popover must not also reach the icon, or the popover would open again.
-            Tap(window, icon);
-            Assert.False(view.Popup.IsOpen);
-        });
-    }
-
-    [Fact]
-    public void A_real_press_outside_the_popover_shuts_it()
-    {
-        UiThread.Run(() =>
-        {
-            var (view, window, icon) = Anchored();
-            Tap(window, icon);
-
-            Tap(window, new Point(5, 5));
-
-            Assert.False(view.Popup.IsOpen);
-        });
-    }
-
-    [Fact]
-    public void Escape_shuts_the_popover()
-    {
-        UiThread.Run(() =>
-        {
-            var view = Open();
-            view.Popup.IsOpen = true;
-
-            view.Card.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Escape });
-
-            Assert.False(view.Popup.IsOpen);
-        });
     }
 
     [Fact]
@@ -392,45 +500,29 @@ public sealed class AiViewTests : IDisposable
     }
 
     [Fact]
-    public void The_popover_opens_on_the_chat_and_Connect_shows_the_link()
-    {
-        UiThread.Run(() =>
-        {
-            var view = Open();
-
-            Click((Button)view.Popup.PlacementTarget!);
-
-            Assert.Equal(0, view.Tabs.SelectedIndex);
-            Assert.True(view.ChatPage.IsVisible);
-            Assert.False(view.ConnectPage.IsVisible);
-            view.Tabs.SelectedIndex = 1;
-            Assert.False(view.ChatPage.IsVisible);
-            Assert.True(view.ConnectPage.IsVisible);
-            view.Tabs.SelectedIndex = 0;
-            Assert.True(view.ChatPage.IsVisible);
-        });
-    }
-
-    [Fact]
-    public void Before_the_chat_is_attached_the_chat_page_says_it_is_not_available()
+    public void Before_the_chat_is_attached_the_chat_panel_has_no_chat_and_after_it_holds_it()
     {
         UiThread.Run(() =>
         {
             var view = Open(attach: false);
-
             Assert.Null(view.Chat);
-            Assert.True(view.ChatPage.IsVisible);
+
+            view.Attach(new AssistantParts(_link, new AiSettings(_store), new AiChoice("/no/project"), _clients, _chat));
+
+            Assert.Same(view.Chat!.Root, ((Border)view.ChatBody).Child);
         });
     }
 
     [Fact]
-    public void The_cursor_goes_to_the_chat_box_when_the_popover_opens()
+    public void The_cursor_goes_to_the_chat_box_when_the_chat_is_focused()
     {
         UiThread.Run(() =>
         {
             var view = Open();
+            view.Hold(true);
+            new Window { Content = view.ChatSeat }.Show();
 
-            Click((Button)view.Popup.PlacementTarget!);
+            view.FocusChat();
             Dispatcher.UIThread.RunJobs();
 
             Assert.True(view.Chat!.Input.IsFocused);
@@ -438,7 +530,7 @@ public sealed class AiViewTests : IDisposable
     }
 
     [Fact]
-    public void The_dot_warns_while_the_chat_waits_for_a_yes_even_when_the_popover_is_shut()
+    public void The_dot_warns_while_the_chat_waits_for_a_yes_even_when_the_panel_is_hidden()
     {
         UiThread.Run(() =>
         {
@@ -448,7 +540,6 @@ public sealed class AiViewTests : IDisposable
 
             view.Chat.Input.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.Enter });
 
-            Assert.False(view.Popup.IsOpen);
             Assert.True(view.Chat.Asking);
             Assert.Equal(EditorBrushes.Warn, view.Dot);
             Click(view.Chat.Decline);

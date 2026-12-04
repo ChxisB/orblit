@@ -116,6 +116,9 @@ internal sealed class DockArea : Grid
     /// <summary>The group that holds the panel with this title now.</summary>
     internal DockTabs GroupOf(string title) => TabOf(title).Owner;
 
+    /// <summary>Whether the panel with this title shows. Unlike its group's answer, this holds while a layout moves it between groups.</summary>
+    internal bool IsShown(string title) => TabOf(title).IsVisible;
+
     /// <summary>Brings the panel with this title into view.</summary>
     internal void Show(string title)
     {
