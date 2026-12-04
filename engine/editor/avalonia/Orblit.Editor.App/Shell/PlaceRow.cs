@@ -1,15 +1,17 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
+using Avalonia.Controls.Presenters;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Styling;
 using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>
 /// One row of the workspace list: the place, what it is for, the modes inside it and the key that opens it. The row
-/// of the place you are in is tinted.
+/// of the place you are in is tinted, and any row is lit across its whole width under the pointer.
 /// </summary>
 internal sealed class PlaceRow : Border
 {
@@ -18,6 +20,7 @@ internal sealed class PlaceRow : Border
     const double KeyWidth = 28;
 
     readonly EditorIcon _icon;
+    bool _current;
 
     public PlaceRow(string name, string icon, string line, string key, Border? modes)
     {
@@ -49,6 +52,11 @@ internal sealed class PlaceRow : Border
                 },
             },
         };
+        // The row paints the hover, so the button does not draw a narrower band of its own over the modes and key.
+        Open.Styles.Add(new Style(x => x.OfType<Button>().Class(":pointerover").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"))
+        {
+            Setters = { new Setter(ContentPresenter.BackgroundProperty, Brushes.Transparent) },
+        });
         var cap = new TextBlock
         {
             Text = key,
@@ -79,7 +87,19 @@ internal sealed class PlaceRow : Border
     /// <summary>Tints the row and turns its icon to the accent while it is the place you are in.</summary>
     internal void Light(bool current)
     {
-        Background = current ? EditorBrushes.AccentTintFill : Brushes.Transparent;
+        _current = current;
         _icon.SetValue(TextElement.ForegroundProperty, current ? EditorBrushes.Accent : EditorBrushes.TextSoft);
+        Paint();
     }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsPointerOverProperty)
+        {
+            Paint();
+        }
+    }
+
+    void Paint() => Background = _current ? EditorBrushes.AccentTintFill : IsPointerOver ? EditorBrushes.Raised : Brushes.Transparent;
 }

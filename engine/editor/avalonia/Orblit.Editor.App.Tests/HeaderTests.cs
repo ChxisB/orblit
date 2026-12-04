@@ -1,6 +1,10 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Presenters;
+using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Avalonia.Media;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -140,6 +144,40 @@ public sealed class HeaderTests
             Click(window.Bar.Groups[1]);
             window.UpdateLayout();
             Assert.Same(EditorBrushes.Line, window.Bar.Switcher.BorderBrush);
+        });
+    }
+
+    [Fact]
+    public void A_row_is_lit_across_its_whole_width_under_the_pointer_and_the_button_paints_no_band_of_its_own()
+    {
+        UiThread.Run(() =>
+        {
+            var modes = new Border { Width = 80, Height = 30, Child = new TextBlock { Text = "Visual" } };
+            var row = new PlaceRow("Logic", "GuiTabMenu", "Graphs and code", "2", modes) { Width = 520 };
+            var window = new Window { Width = 600, Height = 200, Content = new StackPanel { Children = { row } } };
+            window.Show();
+            window.UpdateLayout();
+            var face = row.Open.GetVisualDescendants().OfType<ContentPresenter>().First();
+            var key = row.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "2");
+
+            Assert.Same(Brushes.Transparent, row.Background);
+
+            window.MouseMove(modes.TranslatePoint(new Point(40, 15), window)!.Value);
+            Assert.Same(EditorBrushes.Raised, row.Background);
+
+            window.MouseMove(key.TranslatePoint(new Point(10, 8), window)!.Value);
+            Assert.Same(EditorBrushes.Raised, row.Background);
+
+            window.MouseMove(row.Open.TranslatePoint(new Point(20, 20), window)!.Value);
+            Assert.Same(EditorBrushes.Raised, row.Background);
+            Assert.Same(Brushes.Transparent, face.Background);
+
+            window.MouseMove(new Point(300, 150));
+            Assert.Same(Brushes.Transparent, row.Background);
+
+            row.Light(true);
+            window.MouseMove(key.TranslatePoint(new Point(10, 8), window)!.Value);
+            Assert.Same(EditorBrushes.AccentTintFill, row.Background);
         });
     }
 }
