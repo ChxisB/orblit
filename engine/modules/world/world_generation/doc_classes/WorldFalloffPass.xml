@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldFalloffPass" inherits="WorldPass" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Fades the values of a grid to zero toward the edge of the world.
+	</brief_description>
+	<description>
+		Multiplies every value by a factor that is 1 near the middle of the world and 0 at the edge. This turns noise into an island. The distance is measured on the x and y axes from the middle of the whole world, not of the grid, so a chunk gets the same factors as the same cells of the world.
+		The distance is 0 in the middle and 1 at the middle of an edge. Up to [member start] the factor is 1. From [member end] on it is 0. Between them it eases with a smooth step.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="end" type="float" setter="set_end" getter="get_end" default="1.0">
+			The distance from which the factor is 0. The default is [code]1.0[/code]. If this is below [member start], the two are swapped.
+		</member>
+		<member name="shape" type="int" setter="set_shape" getter="get_shape" enum="WorldFalloffPass.Shape" default="1">
+			The shape of the distance. The default is [constant SHAPE_CIRCLE].
+		</member>
+		<member name="start" type="float" setter="set_start" getter="get_start" default="0.5">
+			The distance up to which the factor is 1. The default is [code]0.5[/code].
+		</member>
+	</members>
+	<constants>
+		<constant name="SHAPE_SQUARE" value="0" enum="Shape">
+			The distance is the larger of the x and y distances. Every edge fades at the same rate and the corners keep some value.
+		</constant>
+		<constant name="SHAPE_CIRCLE" value="1" enum="Shape">
+			The distance is the straight line from the middle. The corners fade to zero before the edges do.
+		</constant>
+	</constants>
+</class>
