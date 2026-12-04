@@ -201,6 +201,7 @@
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
 #include "scene/resources/spatial/primitive_meshes.h"
 #include "scene/resources/spatial/sky_material.h"
+#include "scene/resources/spatial/tree_mesh_spatial.h"
 #include "scene/resources/spatial/world_spatial.h"
 #include "scene/spatial/aim_modifier_spatial.h"
 #include "scene/spatial/audio_listener_spatial.h"
@@ -881,6 +882,7 @@ void register_scene_types() {
 	BaseMaterial3D::init_shaders();
 
 	ORBLIT_REGISTER_CLASS(MeshLibrary);
+	ORBLIT_REGISTER_CLASS(TreeMesh3D);
 
 	OS::get_singleton()->yield(); // may take time to init
 
