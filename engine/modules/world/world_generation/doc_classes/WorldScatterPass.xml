@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldScatterPass" inherits="WorldPass" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Sets a cell id on a random share of the cells that hold another id.
+	</brief_description>
+	<description>
+		Looks at every cell whose id in [member source_layer] is [member source_id]. On a share of them, set by [member chance], it writes [member cell_id] into [member layer]. Use it to put trees on grass or rocks on sand.
+		Whether a cell is picked depends only on the seed and the world position of the cell, so a chunk picks the same cells as the whole world.
+		Prints an error and writes nothing when the grid lacks either layer.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="cell_id" type="int" setter="set_cell_id" getter="get_cell_id" default="1">
+			The id to write. The default is [code]1[/code].
+		</member>
+		<member name="chance" type="float" setter="set_chance" getter="get_chance" default="0.1">
+			The share of matching cells that get the id, from 0 to 1. The default is [code]0.1[/code].
+		</member>
+		<member name="layer" type="int" setter="set_layer" getter="get_layer" default="1">
+			The layer to write into, from 0 to 7. The default is [code]1[/code].
+		</member>
+		<member name="source_id" type="int" setter="set_source_id" getter="get_source_id" default="0">
+			The id a cell must hold in [member source_layer]. Use [constant WorldGrid.EMPTY] to match empty cells. The default is [code]0[/code].
+		</member>
+		<member name="source_layer" type="int" setter="set_source_layer" getter="get_source_layer" default="0">
+			The layer to look at, from 0 to 7. The default is [code]0[/code].
+		</member>
+	</members>
+</class>

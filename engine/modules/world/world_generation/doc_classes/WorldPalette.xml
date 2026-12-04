@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPalette" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Maps the ids of a world grid to tiles and to grid map items, and paints them.
+	</brief_description>
+	<description>
+		A palette says what each id of a [WorldGrid] looks like. [method set_tile] maps an id to a tile for a [TileMapLayer]. [method set_item] maps an id to an item for a [GridMap]. One palette can hold both.
+		[method paint_tiles] and [method paint_items] write one layer of a grid into a target. A cell that is empty, or whose id has no entry, erases what the target holds there. Painting a chunk therefore replaces whatever was in that area.
+		Ids are 0 or more.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="erase_item">
+			<return type="void" />
+			<param index="0" name="id" type="int" />
+			<description>
+				Removes the item for [param id].
+			</description>
+		</method>
+		<method name="erase_tile">
+			<return type="void" />
+			<param index="0" name="id" type="int" />
+			<description>
+				Removes the tile for [param id].
+			</description>
+		</method>
+		<method name="has_item" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="id" type="int" />
+			<description>
+				Returns [code]true[/code] when [param id] has an item.
+			</description>
+		</method>
+		<method name="has_tile" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="id" type="int" />
+			<description>
+				Returns [code]true[/code] when [param id] has a tile.
+			</description>
+		</method>
+		<method name="paint_items" qualifiers="const">
+			<return type="void" />
+			<param index="0" name="grid" type="WorldGrid" />
+			<param index="1" name="layer" type="int" />
+			<param index="2" name="target" type="GridMap" />
+			<description>
+				Paints [param layer] of [param grid] into [param target]. Every plane of the grid is painted. The position of a cell is its grid map cell.
+			</description>
+		</method>
+		<method name="paint_tiles" qualifiers="const">
+			<return type="void" />
+			<param index="0" name="grid" type="WorldGrid" />
+			<param index="1" name="layer" type="int" />
+			<param index="2" name="target" type="TileMapLayer" />
+			<description>
+				Paints [param layer] of [param grid] into [param target]. Only the plane at the z of the grid origin is painted. The x and y of a cell are its tile map cell.
+			</description>
+		</method>
+		<method name="set_item">
+			<return type="void" />
+			<param index="0" name="id" type="int" />
+			<param index="1" name="item" type="int" />
+			<param index="2" name="orientation" type="int" default="0" />
+			<description>
+				Maps [param id] to the [MeshLibrary] item [param item] with [param orientation]. See [method GridMap.set_cell_item]. Prints an error when [param id] is below 0.
+			</description>
+		</method>
+		<method name="set_tile">
+			<return type="void" />
+			<param index="0" name="id" type="int" />
+			<param index="1" name="source_id" type="int" />
+			<param index="2" name="atlas_coords" type="Vector2i" />
+			<param index="3" name="alternative" type="int" default="0" />
+			<description>
+				Maps [param id] to a tile of a [TileSet]. See [method TileMapLayer.set_cell]. Prints an error when [param id] is below 0.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="items" type="Dictionary" setter="set_items" getter="get_items" default="{}">
+			The item for each id. This is the saved form. Each key is an [int] id and each value is a [Vector2i] of the item and its orientation. Prefer [method set_item].
+		</member>
+		<member name="tiles" type="Dictionary" setter="set_tiles" getter="get_tiles" default="{}">
+			The tile for each id. This is the saved form. Each key is an [int] id and each value is a [Vector4i] of the source id, the atlas x, the atlas y and the alternative. Prefer [method set_tile].
+		</member>
+	</members>
+</class>
