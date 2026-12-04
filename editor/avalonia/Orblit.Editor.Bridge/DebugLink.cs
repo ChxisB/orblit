@@ -20,6 +20,7 @@ public sealed record LiveEntity(string Name, string Type, int Depth);
 /// <summary>
 /// What a running game last said to the editor. A game that is not attached is not connected and holds nothing.
 /// The monitors are null until the game sends its first frame. The scene lists the game's tree depth first.
+/// The context id names the layer an embedded game draws into, and is zero until the game has one.
 /// </summary>
 public sealed record DebugState(
     bool Connected,
@@ -31,7 +32,8 @@ public sealed record DebugState(
     IReadOnlyList<DebugValue> Members,
     DebugWire? Wire,
     DebugMonitors? Monitors,
-    IReadOnlyList<LiveEntity> Scene)
+    IReadOnlyList<LiveEntity> Scene,
+    long ContextId = 0)
 {
     public static DebugState None { get; } = new(false, false, "", [], 0, [], [], null, null, []);
 
@@ -102,6 +104,16 @@ public sealed class DebugLink : IDisposable
     public void RequestVariables(int level) => _host.GraphDebugLinkRequestVariables(Link, level);
 
     public void RequestWire(int level, int step, int port) => _host.GraphDebugLinkRequestWire(Link, level, step, port);
+
+    /// <summary>Tells an embedded game how many pixels its view has.</summary>
+    public void EmbedSize(int width, int height) => _host.GraphDebugLinkEmbedWindowSize(Link, width, height);
+
+    public void EmbedFocus(bool focused) => _host.GraphDebugLinkEmbedFocus(Link, focused);
+
+    public void EmbedPointer(bool inside) => _host.GraphDebugLinkEmbedPointer(Link, inside);
+
+    /// <summary>Hands the game an input event. The link encodes it, so the caller keeps the event.</summary>
+    public void EmbedEvent(nint inputEvent) => _host.GraphDebugLinkEmbedEvent(Link, inputEvent);
 
     nint Link
     {
