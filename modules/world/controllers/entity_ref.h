@@ -14,9 +14,10 @@ class EntityRef {
 
 public:
 	void resolve(const Entity *in_from, const EntityPath &in_path) {
-		const T *target = in_path.is_empty() ? nullptr : Object::cast_to<T>(in_from->get_entity_or_null(in_path));
-		id = target == nullptr ? ObjectID() : target->get_instance_id();
+		set(in_path.is_empty() ? nullptr : Object::cast_to<T>(in_from->get_entity_or_null(in_path)));
 	}
+
+	void set(const T *in_target) { id = in_target == nullptr ? ObjectID() : in_target->get_instance_id(); }
 
 	[[nodiscard]] T *get() const { return ObjectRegistry::get_instance<T>(id); }
 };
