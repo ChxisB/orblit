@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VirtualCamera3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A shot that a [CameraDirector3D] can show.
+	</brief_description>
+	<description>
+		A shot is a pose, a field of view and a rank. It is not a camera and it draws nothing. A [CameraDirector3D] shows the shot with the highest [member priority] and blends to a new one when the winner changes.
+		A shot can follow and look at other entities. With a [member follow_target] it moves toward the target plus [member follow_offset]. With a [member look_target] it turns to face the target. A shot with neither does no work each frame and stays where it is placed.
+		A shot is a plain [Entity3D], so a [CameraBoom3D] can hold one in place of a [Camera3D]. The boom then keeps the shot out of walls. Leave the follow and look targets empty on a shot under a boom, because the boom places it.
+		Shots of equal priority are ranked by when they were last turned on. Setting [member enabled] to [code]true[/code] takes the view from every other shot of the same priority, even when the shot was on already. [FirstPersonController3D] and [ThirdPersonController3D] do this when they activate, so a [ControllerSwitch3D] hands the view over with a blend.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="step">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Moves the shot toward its follow and look targets by [param delta] seconds. The first step after the shot is placed or turned on lands on the targets. The frame calls this, so call it only to move a shot by hand.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="blend_ease" type="int" setter="set_blend_ease" getter="get_blend_ease" enum="Tween.EaseType" default="2">
+			The easing direction of the blend into this shot. The default is in and out.
+		</member>
+		<member name="blend_time" type="float" setter="set_blend_time" getter="get_blend_time" default="0.5">
+			How long the blend into this shot takes, in seconds. Zero cuts to the shot at once. The default is [code]0.5[/code].
+		</member>
+		<member name="blend_transition" type="int" setter="set_blend_transition" getter="get_blend_transition" enum="Tween.TransitionType" default="1">
+			The curve of the blend into this shot. The default is sine.
+		</member>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			If [code]false[/code], the shot never wins the camera. Setting it to [code]true[/code] takes the view from every other shot of the same priority. The default is [code]true[/code].
+		</member>
+		<member name="follow_offset" type="Vector3" setter="set_follow_offset" getter="get_follow_offset" default="Vector3(0, 0, 0)">
+			Where the shot sits relative to the follow target, in meters, in world axes. The default is [code](0, 0, 0)[/code].
+		</member>
+		<member name="follow_speed" type="float" setter="set_follow_speed" getter="get_follow_speed" default="8.0">
+			How fast the shot closes on its follow goal, per second. The result does not depend on the frame rate. Zero keeps the shot on the goal. The default is [code]8.0[/code].
+		</member>
+		<member name="follow_target" type="EntityPath" setter="set_follow_target" getter="get_follow_target" default="EntityPath(&quot;&quot;)">
+			The [Entity3D] the shot follows. If it is empty, the shot does not move.
+		</member>
+		<member name="fov" type="float" setter="set_fov" getter="get_fov" default="75.0">
+			The vertical field of view of the shot, in degrees, from [code]1[/code] to [code]179[/code]. The default is [code]75.0[/code].
+		</member>
+		<member name="look_speed" type="float" setter="set_look_speed" getter="get_look_speed" default="10.0">
+			How fast the shot turns toward its look target, per second. The result does not depend on the frame rate. Zero keeps the shot on the target. The default is [code]10.0[/code].
+		</member>
+		<member name="look_target" type="EntityPath" setter="set_look_target" getter="get_look_target" default="EntityPath(&quot;&quot;)">
+			The [Entity3D] the shot faces. If it is empty, the shot does not turn. A target on top of the shot, or straight above or below it, keeps the aim stable.
+		</member>
+		<member name="priority" type="int" setter="set_priority" getter="get_priority" default="0">
+			The shot with the highest priority wins the camera. The default is [code]0[/code].
+		</member>
+	</members>
+</class>
