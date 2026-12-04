@@ -818,7 +818,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
         _layoutFile = settings;
         _docks.Changed += SaveLayoutSoon;
-        Opened += (_, _) => _docks.ShowFloats();
+        Opened += (_, _) =>
+        {
+            MacTitleBar.Unify(this);
+            _docks.ShowFloats();
+        };
     }
 
     // The save waits until the change is whole, as a move raises more than one on its way.
