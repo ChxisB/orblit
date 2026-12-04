@@ -274,6 +274,19 @@ Vector<T *> inside(const DialogueBox *p_box, const String &p_type) {
 	return found;
 }
 
+// Restores a project setting when a test ends, so a failed check cannot leak it into the next test.
+class ScopedSetting {
+	const char *name;
+	Variant before;
+
+public:
+	ScopedSetting(const char *p_name, const Variant &p_value) :
+			name(p_name), before(ProjectSettings::get_singleton()->get_setting(p_name)) {
+		ProjectSettings::get_singleton()->set_setting(p_name, p_value);
+	}
+	~ScopedSetting() { ProjectSettings::get_singleton()->set_setting(name, before); }
+};
+
 void press_accept() {
 	Ref<InputEventAction> accept;
 	accept.instantiate();
@@ -404,6 +417,19 @@ TEST_CASE("[Stage][DialogueBox] A click on the box and the accept action both ad
 	memdelete(box);
 }
 
+TEST_CASE("[Stage][DialogueBox] The accept action is left for the game while a choice is on offer") {
+	DialogueBox *box = memnew(DialogueBox);
+	Stage::get_singleton()->get_root()->add_child(box);
+	box->show_message("", "Hello", { "Yes" });
+	press_accept();
+	CHECK_FALSE(Stage::get_singleton()->get_root()->is_input_handled());
+
+	box->show_message("", "Hello", PackedStringArray());
+	press_accept();
+	CHECK(Stage::get_singleton()->get_root()->is_input_handled());
+	memdelete(box);
+}
+
 TEST_CASE("[Stage][DialogueBox] The speaker table renames and tints a speaker") {
 	DialogueBox *box = memnew(DialogueBox);
 	Stage::get_singleton()->get_root()->add_child(box);
@@ -433,12 +459,17 @@ TEST_CASE("[Stage][DialogueBox] A speaker entry with a colour only keeps the id 
 	Dictionary speakers;
 	speakers["ann"] = entry;
 	speakers["bad"] = "not a dictionary";
+	Dictionary unnamed;
+	unnamed["name"] = "";
+	speakers["blank"] = unnamed;
 	box->set_speakers(speakers);
 
 	box->show_message("ann", "Hello", PackedStringArray());
 	CHECK(box->get_speaker() == "ann");
 	box->show_message("bad", "Hello", PackedStringArray());
 	CHECK(box->get_speaker() == "bad");
+	box->show_message("blank", "Hello", PackedStringArray());
+	CHECK(box->get_speaker() == "blank");
 	memdelete(box);
 }
 
@@ -448,8 +479,8 @@ TEST_CASE("[Stage][GraphScript] A message step applies the rate and speaker sett
 	entry["name"] = "Annabel";
 	Dictionary speakers;
 	speakers["Ann"] = entry;
-	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 10.0);
-	ProjectSettings::get_singleton()->set_setting(SPEAKERS_SETTING, speakers);
+	const ScopedSetting rate(RATE_SETTING, 10.0);
+	const ScopedSetting names(SPEAKERS_SETTING, speakers);
 
 	Entity *entity = enter_stage(graph.script);
 	entity->call("go");
@@ -458,8 +489,6 @@ TEST_CASE("[Stage][GraphScript] A message step applies the rate and speaker sett
 	CHECK(box->get_speaker() == "Annabel");
 	CHECK(box->is_typing());
 
-	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 0.0);
-	ProjectSettings::get_singleton()->set_setting(SPEAKERS_SETTING, Dictionary());
 	box->choose(-1);
 	memdelete(entity);
 }
@@ -470,7 +499,7 @@ TEST_CASE("[Stage][GraphScript] A prefab box keeps its own rate and speakers") {
 	graph.wire(40, OUT_PORT, MESSAGE_STEP, PREFAB_INPUT);
 	DialogueBox *custom = memnew(DialogueBox);
 	custom->set_characters_per_second(5.0f);
-	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 50.0);
+	const ScopedSetting rate(RATE_SETTING, 50.0);
 
 	Entity *entity = enter_stage(graph.script);
 	entity->set("source", pack_root(custom));
@@ -479,7 +508,6 @@ TEST_CASE("[Stage][GraphScript] A prefab box keeps its own rate and speakers") {
 	REQUIRE(box != nullptr);
 	CHECK(box->get_characters_per_second() == 5.0f);
 
-	ProjectSettings::get_singleton()->set_setting(RATE_SETTING, 0.0);
 	box->choose(-1);
 	memdelete(entity);
 }
