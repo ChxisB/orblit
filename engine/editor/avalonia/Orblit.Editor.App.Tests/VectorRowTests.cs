@@ -42,7 +42,7 @@ public sealed class VectorRowTests
             Near(fields[0].Right + 4, fields[1].X);
             Near(fields[1].Right + 4, fields[2].X);
             Assert.All(Fields(row), field => Assert.Equal(
-                (EditorBrushes.Field, EditorBrushes.Line, new Thickness(1), new CornerRadius(6)),
+                (EditorBrushes.Field, EditorBrushes.Line, new Thickness(1), new CornerRadius(8)),
                 (field.Background, field.BorderBrush, field.BorderThickness, field.CornerRadius)));
             Assert.Equal(rowBox.X, BoxOf(label, window).X);
             Assert.Equal((12d, EditorBrushes.TextSoft), (label.FontSize, label.Foreground));

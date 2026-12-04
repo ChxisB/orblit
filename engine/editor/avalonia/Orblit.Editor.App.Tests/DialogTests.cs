@@ -176,7 +176,7 @@ public sealed class DialogTests
             Assert.Equal("Create", main.Content);
             Assert.Equal("Cancel", cancel.Content);
             Assert.Equal(EditorColors.Accent, ((ISolidColorBrush)main.Background!).Color);
-            Assert.Equal(30, main.Bounds.Height);
+            Assert.Equal(36, main.Bounds.Height);
             Assert.Same(EditorBrushes.TextSoft, cancel.Foreground);
             Assert.Equal(BoxOf(dialog.Card, dialog).Right - 1 - 16, BoxOf(main, dialog).Right);
             Assert.Equal(BoxOf(cancel, dialog).Right + 8, BoxOf(main, dialog).X);

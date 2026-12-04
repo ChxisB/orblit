@@ -6,7 +6,13 @@ namespace Orblit.Editor.App.Tests.Graph;
 
 public sealed class PinColorsTests
 {
-    static Color Of(GraphPortSort sort, int type) => ((ISolidColorBrush)PinColors.Of(new GraphPort("pin", sort, type, "", false))).Color;
+    // A flow pin takes the live text brush, which belongs to the UI thread.
+    static Color Of(GraphPortSort sort, int type)
+    {
+        var color = default(Color);
+        UiThread.Run(() => color = ((ISolidColorBrush)PinColors.Of(new GraphPort("pin", sort, type, "", false))).Color);
+        return color;
+    }
 
     [Theory]
     [InlineData(GraphPortSort.Flow, 0, "#F3EEEA")]

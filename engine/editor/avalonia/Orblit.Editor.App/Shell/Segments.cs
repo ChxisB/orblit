@@ -27,14 +27,14 @@ internal sealed class Segments : Border
                 }
             };
         }
-        Padding = new Thickness(Gaps.Joined);
+        Padding = new Thickness(3);
         Background = EditorBrushes.Field;
         BorderBrush = EditorBrushes.Line;
         BorderThickness = new Thickness(1);
-        CornerRadius = new CornerRadius(8);
+        CornerRadius = new CornerRadius(11);
         HorizontalAlignment = HorizontalAlignment.Left;
         // Radio buttons with one parent and no group name turn each other off.
-        var row = new WrapPanel { ItemSpacing = Gaps.Joined, LineSpacing = Gaps.Joined };
+        var row = new WrapPanel { ItemSpacing = 2, LineSpacing = 2 };
         row.Children.AddRange(_choices);
         Child = row;
     }
