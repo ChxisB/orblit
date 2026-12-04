@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ControllerSwitch3D" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Chooses which of its child controllers drives the body.
+	</brief_description>
+	<description>
+		Put the switch below a [CharacterBody3D] and make each [BodyController3D] one of its children. Exactly one controller is active. The rest do not step.
+		The switch makes [member default_controller] active when the scene is ready. If that names no child, or is empty, the first controller is active and the switch shows a warning in the inspector.
+		[method select] changes the active controller by node name. The player keeps position, velocity and view, so a change in mid run does not stop the body. The incoming controller then takes the current camera.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_active_name" qualifiers="const">
+			<return type="StringName" />
+			<description>
+				Returns the node name of the active controller, or an empty name if there is none.
+			</description>
+		</method>
+		<method name="select">
+			<return type="bool" />
+			<param index="0" name="name" type="StringName" />
+			<description>
+				Makes the child controller named [param name] active and returns [code]true[/code]. Choosing the active controller does nothing and returns [code]true[/code]. If no child controller has that name, nothing changes and this returns [code]false[/code].
+				The view is held inside the incoming controller's [member BodyController3D.pitch_limit].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="default_controller" type="StringName" setter="set_default_controller" getter="get_default_controller" default="&amp;&quot;&quot;">
+			The node name of the controller to start with. The default is empty, which picks the first controller.
+		</member>
+		<member name="frozen" type="bool" setter="set_frozen" getter="is_frozen" default="false">
+			If [code]true[/code], every child controller ignores its input. Gravity still applies and the camera still follows. This does not make a controller inactive. A controller added after the scene is ready is not frozen until this is set again. The default is [code]false[/code].
+		</member>
+	</members>
+	<signals>
+		<signal name="switched">
+			<param index="0" name="from" type="StringName" />
+			<param index="1" name="to" type="StringName" />
+			<description>
+				Emitted after [method select] changes the active controller. [param from] is the node name of the controller that stopped, and [param to] is the one that took over.
+			</description>
+		</signal>
+	</signals>
+</class>

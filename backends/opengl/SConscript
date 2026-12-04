@@ -1,0 +1,11 @@
+#!/usr/bin/env python
+from dist.utility.scons_hints import *
+
+Import("env")
+
+env.add_source_files(env.backend_sources, "*.cpp")
+
+SConscript("shaders/SConscript")
+SConscript("storage/SConscript")
+SConscript("effects/SConscript")
+SConscript("environment/SConscript")

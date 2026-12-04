@@ -1,0 +1,25 @@
+/**************************************************************************/
+/*  sky_uniforms.h                                                        */
+
+#pragma once
+
+#include "core/containers/hash_map.h"
+#include "core/variant/variant.h"
+#include "scene/resources/material.h"
+
+// Writes shader parameters, and only the ones that changed. A write to a sky
+// material makes the sky render its radiance map again, so a value that has
+// not moved must never reach it. The count of writes shows what the material
+// was asked to do.
+class SkyUniforms {
+	Ref<ShaderMaterial> material;
+	HashMap<StringName, Variant> last;
+	uint32_t write_count = 0;
+
+public:
+	SkyUniforms() = default;
+	explicit SkyUniforms(const Ref<ShaderMaterial> &p_material);
+
+	void set(const StringName &p_name, const Variant &p_value);
+	[[nodiscard]] uint32_t get_write_count() const { return write_count; }
+};

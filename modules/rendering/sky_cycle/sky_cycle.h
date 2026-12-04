@@ -1,0 +1,195 @@
+/**************************************************************************/
+/*  sky_cycle.h                                                           */
+
+#pragma once
+
+#include "sky_calendar.h"
+#include "sky_ephemeris.h"
+#include "sky_uniforms.h"
+
+#include "scene/resources/texture.h"
+#include "scene/spatial/world_environment.h"
+
+class DirectionalLight3D;
+struct SkyScatterState;
+
+// A clock, a place on Earth and the sun and moon that follow from them.
+// The clock is local time. `utc_offset` says how far local time is ahead of
+// UTC, and the sun is found from UTC. The clock runs in a game, one day in
+// `day_length` seconds, and stays where the inspector puts it in the editor.
+// Directions are in the world frame. North is -Z until `north_offset` turns it.
+// The sky is solved when the entity is made and when the time or the place
+// changes, and at no other time. When it is ready the entity builds a sky and
+// a shader material, and shows them through the Environment the author set. If
+// there is none it makes one, and does not store it, because it is built again
+// on each ready. An Environment set later gets the sky at the next update.
+// A change reaches the material only as the uniforms that moved.
+// Two internal directional lights, for the sun and the moon, follow the
+// solution. The sky is also the ambient light, and the exposure and the fog of
+// the Environment follow it. The lights are not saved with the scene.
+// Stars come from a hash in the shader and turn with the hours and the season.
+// The twinkle phase moves with the running clock, and a paused night writes
+// nothing to the material.
+// Clouds are drawn in the half resolution pass from noise baked once on the CPU.
+// The wind scrolls the noise, so the clouds drift in a game and stand still in
+// the editor. With clouds off the shader has no cloud code and no half
+// resolution pass.
+// The engine draws the sky into its reflection map again when a uniform or the
+// fog changes, and that takes GPU time on many frames. A moving sky therefore
+// moves on in steps of `WRITE_STEP`, not on every frame.
+// Properties save in the order the date is checked, so a day is checked
+// against its own month.
+class SkyCycle final : public WorldEnvironment {
+	ORBLIT_CLASS(SkyCycle, WorldEnvironment);
+
+	SkyCalendar calendar{ 2024, 6, 21, 12.0 };
+	SkyPlace place{ 45.0, 0.0 };
+	double day_length = 600.0;
+	double utc_offset = 0.0;
+	double north_offset = 0.0;
+	SkySolution solution;
+	uint32_t solve_count = 0;
+
+	real_t air_thickness = 1.0;
+	real_t haze = 1.0;
+	Color ground_color = Color(0.3, 0.28, 0.25);
+	real_t sun_disk_size = 2.0;
+	real_t moon_disk_size = 3.0;
+	Ref<Texture2D> moon_texture;
+
+	real_t sun_energy = 1.0;
+	real_t moon_energy = 0.06;
+	bool sun_shadows = true;
+	real_t night_ambient = 0.1;
+	bool fog_enabled = true;
+	real_t fog_density = 0.0003;
+
+	bool stars_enabled = true;
+	real_t star_brightness = 1.0;
+	Ref<Texture2D> star_map;
+	real_t star_map_energy = 1.0;
+	double twinkle_phase = 0.0;
+	double pending_seconds = 0.0;
+
+	bool clouds_enabled = true;
+	real_t cloud_coverage = 0.5;
+	real_t cloud_density = 1.0;
+	real_t cloud_altitude = 1500.0;
+	Vector2 cloud_wind = Vector2(6, 2);
+	real_t cirrus_coverage = 0.3;
+	Vector2 cloud_offset;
+	Ref<Texture2D> cloud_noise;
+
+	DirectionalLight3D *sun_light = nullptr;
+	DirectionalLight3D *moon_light = nullptr;
+	Ref<Environment> own_environment;
+	Ref<Shader> sky_shader;
+	Ref<ShaderMaterial> sky_material;
+	SkyUniforms uniforms;
+
+	void set_date(int p_year, int p_month, int p_day, double p_hours);
+	void set_place(double p_latitude, double p_longitude);
+	void solve();
+	bool needs_frame() const;
+	void update_frame_processing();
+	DirectionalLight3D *add_light(const StringName &p_name);
+	void build_sky();
+	void attach_environment();
+	void update_sky();
+	void write_uniforms(const SkyScatterState &p_state);
+	void write_stars(const SkyScatterState &p_state, real_t p_moon_glow);
+	void write_lighting(const SkyScatterState &p_state);
+	void write_clouds();
+	void drift_clouds(double p_seconds);
+
+protected:
+	void _notification(int p_what);
+	void _validate_property(PropertyInfo &p_property) const;
+	static void register_members();
+
+public:
+	static constexpr double WRITE_STEP = 0.5;
+
+	void set_year(int p_year);
+	int get_year() const;
+	void set_month(int p_month);
+	int get_month() const;
+	void set_day(int p_day);
+	int get_day() const;
+	void set_time_of_day(double p_hours);
+	double get_time_of_day() const;
+
+	void set_day_length(double p_seconds);
+	double get_day_length() const;
+	void set_utc_offset(double p_hours);
+	double get_utc_offset() const;
+
+	void set_latitude(double p_degrees);
+	double get_latitude() const;
+	void set_longitude(double p_degrees);
+	double get_longitude() const;
+	void set_north_offset(double p_degrees);
+	double get_north_offset() const;
+
+	void set_air_thickness(real_t p_thickness);
+	real_t get_air_thickness() const;
+	void set_haze(real_t p_haze);
+	real_t get_haze() const;
+	void set_ground_color(const Color &p_color);
+	Color get_ground_color() const;
+	void set_sun_disk_size(real_t p_degrees);
+	real_t get_sun_disk_size() const;
+	void set_moon_disk_size(real_t p_degrees);
+	real_t get_moon_disk_size() const;
+	void set_moon_texture(const Ref<Texture2D> &p_texture);
+	Ref<Texture2D> get_moon_texture() const;
+
+	void set_sun_energy(real_t p_energy);
+	real_t get_sun_energy() const;
+	void set_moon_energy(real_t p_energy);
+	real_t get_moon_energy() const;
+	void set_sun_shadows(bool p_enabled);
+	bool has_sun_shadows() const;
+	void set_night_ambient(real_t p_energy);
+	real_t get_night_ambient() const;
+	void set_fog_enabled(bool p_enabled);
+	bool is_fog_enabled() const;
+	void set_fog_density(real_t p_density);
+	real_t get_fog_density() const;
+
+	void set_stars_enabled(bool p_enabled);
+	bool is_stars_enabled() const;
+	void set_star_brightness(real_t p_brightness);
+	real_t get_star_brightness() const;
+	void set_star_map(const Ref<Texture2D> &p_texture);
+	Ref<Texture2D> get_star_map() const;
+	void set_star_map_energy(real_t p_energy);
+	real_t get_star_map_energy() const;
+
+	void set_clouds_enabled(bool p_enabled);
+	bool is_clouds_enabled() const;
+	void set_cloud_coverage(real_t p_coverage);
+	real_t get_cloud_coverage() const;
+	void set_cloud_density(real_t p_density);
+	real_t get_cloud_density() const;
+	void set_cloud_altitude(real_t p_meters);
+	real_t get_cloud_altitude() const;
+	void set_cloud_wind(const Vector2 &p_meters_per_second);
+	Vector2 get_cloud_wind() const;
+	void set_cirrus_coverage(real_t p_coverage);
+	real_t get_cirrus_coverage() const;
+
+	// Moves the clouds on by real seconds, and the clock too while `day_length` is above 0.
+	// Calls that add up to less than `WRITE_STEP` wait and take effect together.
+	void advance_clock(double p_seconds);
+
+	Vector3 get_sun_direction() const;
+	Vector3 get_moon_direction() const;
+	real_t get_moon_illumination() const;
+	bool is_day() const;
+	// The tests read these two counters to see how often the sky is solved and written.
+	uint32_t get_solve_count() const;
+	uint32_t get_uniform_write_count() const;
+
+	SkyCycle();
+};
