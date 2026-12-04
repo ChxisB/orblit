@@ -9,9 +9,12 @@
 #include "core/math/vector3.h"
 
 // How much of a blend has passed, from 0 to 1. A blend with no length is already over.
+// MSVC reports a divide by 0 here after inlining a duration it cannot see is positive.
+ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(4723)
 [[nodiscard]] inline float blend_progress(float p_elapsed, float p_duration) {
 	return p_duration <= 0.0f ? 1.0f : CLAMP(p_elapsed / p_duration, 0.0f, 1.0f);
 }
+ORBLIT_MSVC_WARNING_POP
 
 // The aim that faces a target, or the current aim when the target is on the camera.
 [[nodiscard]] inline Basis look_goal(const Basis &p_current, const Vector3 &p_from, const Vector3 &p_to) {
