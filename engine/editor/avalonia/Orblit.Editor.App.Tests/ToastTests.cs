@@ -227,7 +227,7 @@ public sealed class ToastTests
 
             var card = Cards(window)[0];
             var box = BoxOf(card, window);
-            var bar = BoxOf(window.Center.BottomBar, window);
+            var bar = BoxOf(window.Footer, window);
             Assert.Equal(3440 - 16, box.Right);
             Assert.Equal(380, box.Width);
             Assert.Equal(bar.Top - 8, box.Bottom);

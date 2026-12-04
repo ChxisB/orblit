@@ -14,10 +14,9 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class OutputPanelTests
 {
-    // The gap under the panel and the bar that follows it. A panel 200 high ends 3 pixels above the bar.
-    const double PanelHeight = 200;
+    const double PanelHeight = 168;
 
-    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+    static BottomBar BarOf(EditorWindow window) => window.Footer;
 
     static string[] Shown(EditorWindow window) =>
         [.. window.Center.Output.List.GetVisualDescendants().OfType<TextBlock>().Where(text => !text.Classes.Contains(OutputPanel.Stamp)).Select(text => text.Text!)];
@@ -69,7 +68,7 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(bar.OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y - CenterArea.GapHeight, panel.Bottom);
+            Assert.Equal(BoxOf(window.Footer, window).Y - Gaps.Item, panel.Bottom);
             Assert.Equal(shut - PanelHeight - CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
             Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.OutputTab.Foreground!).Color);
             Assert.Equal(EditorColors.Hover, ((ISolidColorBrush)bar.OutputTab.Background!).Color);
