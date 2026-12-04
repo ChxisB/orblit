@@ -21,20 +21,24 @@ internal sealed record ToastAction(string Label, Action Run, string? Key = null)
 /// <summary>A raised card that says what just happened: a mark, a title, an optional line on why, the next steps and Dismiss.</summary>
 internal sealed class Toast : Border
 {
+    const double MarkSize = 20;
+    const double MarkIconSize = 12;
+
     readonly TextBlock _title;
 
     public Toast(ToastKind kind, string title, string? line, IReadOnlyList<ToastAction> actions)
     {
-        var (mark, tint) = kind switch
+        // A done toast has a green tick on a pale green disc. A failed one has a dark cross on a solid red disc.
+        var (mark, tint, disc) = kind switch
         {
-            ToastKind.Done => ("Tick", EditorBrushes.Done),
-            ToastKind.Failed => ("FaultCircle", EditorBrushes.Fault),
+            ToastKind.Done => ("Tick", EditorBrushes.Done, EditorBrushes.DoneSoft),
+            ToastKind.Failed => ("Close", EditorBrushes.OnAccent, EditorBrushes.Fault),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
-        // A pixel down, so the mark shares the middle of the title's line.
-        Icon = new EditorIcon(mark) { Margin = new Thickness(0, 1, Gaps.Item, 0), VerticalAlignment = VerticalAlignment.Top };
+        Icon = new EditorIcon(mark) { Width = MarkIconSize, Height = MarkIconSize };
         TextElement.SetForeground(Icon, tint);
-        _title = new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeight.SemiBold, TextWrapping = TextWrapping.Wrap };
+        var badge = new Border { Width = MarkSize, Height = MarkSize, CornerRadius = new CornerRadius(MarkSize / 2), Background = disc, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 0, Gaps.Group, 0), Child = Icon };
+        _title = new TextBlock { Text = title, FontSize = 12, FontWeight = FontWeight.SemiBold, LineHeight = MarkSize, TextWrapping = TextWrapping.Wrap };
         Line = new TextBlock { Text = line, FontSize = 12, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, Gaps.Joined, 0, 0), IsVisible = line is not null };
         DismissButton = Parts.IconButton("Close", "Dismiss", 13);
         DismissButton.Margin = new Thickness(Gaps.Item, 0, 0, 0);
@@ -45,13 +49,13 @@ internal sealed class Toast : Border
         steps.Children.AddRange(ActionButtons);
 
         // Last, so the words fill what the mark and Dismiss leave and wrap in it.
-        var row = new DockPanel { Children = { Icon, DismissButton, new StackPanel { Children = { _title, Line, steps } } } };
-        Padding = new Thickness(Gaps.Group);
-        CornerRadius = EditorTheme.IslandCorners;
+        var row = new DockPanel { Children = { badge, DismissButton, new StackPanel { Children = { _title, Line, steps } } } };
+        Padding = new Thickness(14, Gaps.Group, Gaps.Group, Gaps.Group);
+        CornerRadius = EditorTheme.PopoverCorners;
         Background = EditorBrushes.Raised;
         BorderBrush = EditorBrushes.LineStrong;
         BorderThickness = new Thickness(1);
-        BoxShadow = BoxShadows.Parse("0 12 32 0 #73000000");
+        BoxShadow = BoxShadows.Parse("0 20 48 -12 #CC000000");
         Child = row;
     }
 
