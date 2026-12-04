@@ -1,0 +1,27 @@
+/**************************************************************************/
+/*  controller_double.h                                                   */
+
+#pragma once
+
+#include "../body_controller.h"
+
+namespace TestBodyController {
+
+// Records what the controller saw, so a test reads the input of the last tick.
+class TestController final : public BodyController3D {
+	ORBLIT_CLASS(TestController, BodyController3D);
+
+public:
+	mutable ControlInput last_input;
+	int views_applied = 0;
+
+protected:
+	Vector3 get_wish_direction(const ControlInput &p_input) const override {
+		last_input = p_input;
+		return Vector3(p_input.get_move().x, 0, p_input.get_move().y);
+	}
+
+	void apply_view() override { views_applied++; }
+};
+
+} // namespace TestBodyController
