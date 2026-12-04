@@ -21,9 +21,9 @@ internal enum WorkspaceGroup
 }
 
 /// <summary>
-/// The top strip: the mark that opens the menu and the project at the left, the one switcher for the workspaces in the
-/// middle, then Search and the run buttons at the right. One row holds all of it, and the system's window buttons sit
-/// on that row at the far left.
+/// The top strip: the project at the left, the one switcher for the workspaces in the middle, then Search and the run
+/// buttons at the right. One row holds all of it, and the system's window buttons sit on that row at the far left. A
+/// Menu button comes before the project where the system has no menu bar of its own.
 /// </summary>
 internal sealed class TitleBar : Grid
 {
@@ -81,17 +81,16 @@ internal sealed class TitleBar : Grid
         ColumnDefinitions = new ColumnDefinitions("*,Auto,*");
         Heading = ProjectHeading();
         MenuButton = MenuOpener();
-        // A short window cuts the project's name and keeps the menu mark whole.
-        var start = new Grid
+        // A short window cuts the project's name and keeps the menu button whole. A hidden button leaves no gap.
+        MenuButton.Margin = new Thickness(0, 0, Gaps.Item, 0);
+        DockPanel.SetDock(MenuButton, Dock.Left);
+        var start = new DockPanel
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
-            ColumnSpacing = Gaps.Item,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(TitleLeft, 0, 0, 0),
             Children = { MenuButton, Heading },
         };
-        SetColumn(Heading, 1);
         _modes = [.. Modes.Select(Mode)];
         Tabs = _modes;
         _places = [.. Places.Select((place, at) => Place(place, PlaceKey(at, command)))];
@@ -120,11 +119,8 @@ internal sealed class TitleBar : Grid
     /// <summary>Raised with the name of a workspace after the switcher shows it.</summary>
     public event Action<string>? WorkspaceChosen;
 
-    /// <summary>The project's name, the scene after a slash, and the dot for edits. It only shows the names. The menu button opens the menu.</summary>
+    /// <summary>The project's name, the scene after a slash, and the dot for edits. It only shows the names.</summary>
     internal Control Heading { get; }
-
-    /// <summary>The Orblit mark, in its own colors. It is the face of the menu button.</summary>
-    internal EditorIcon Logo { get; } = new("Orblit") { Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center };
 
     readonly TextBlock _project = new() { FontSize = 13, FontWeight = FontWeight.Medium, Foreground = EditorBrushes.TextSoft, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
@@ -135,7 +131,7 @@ internal sealed class TitleBar : Grid
     /// <summary>Shown while the scene has edits that are not saved.</summary>
     internal Ellipse EditedDot { get; } = new() { Width = 7, Height = 7, Fill = EditorBrushes.Accent, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
 
-    /// <summary>The mark with a chevron. It opens the menu sheet that holds every command of the window.</summary>
+    /// <summary>Opens the menu sheet that holds every command of the window. The window hides it where the system's menu bar has them.</summary>
     internal Button MenuButton { get; }
 
     internal Button MoreButton { get; } = new HoverCard("More ways to play", "Play the scene you are in, or the whole game.").On(Parts.IconButton("GuiDropdown", "More ways to play"));
@@ -229,7 +225,7 @@ internal sealed class TitleBar : Grid
 
     Button MenuOpener() => new HoverCard("Menu", "Files, edits, view, play and help.").On(new Button
     {
-        Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Tight, Children = { Logo, new EditorIcon("GuiDropdown") } },
+        Content = new EditorIcon("GuiTabMenu"),
         Padding = new Thickness(Gaps.Item, 0),
         Classes = { EditorTheme.TextButton },
     });

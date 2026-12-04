@@ -336,12 +336,26 @@ public sealed class ShellLayoutTests
     {
         UiThread.Run(() =>
         {
-            var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" });
+            var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" }, globalMenu: true);
             window.Poll();
 
+            Assert.False(window.Bar.MenuButton.IsVisible);
+            Assert.Equal(92, BoxOf(window.Bar.Heading, window).X);
+            Assert.Equal("view_demo / main.oscn", ToolTip.GetTip(window.Bar.Heading));
+        });
+    }
+
+    [Fact]
+    public void A_window_with_no_system_menu_bar_has_a_menu_button_before_the_heading()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" }, globalMenu: false);
+            window.Poll();
+
+            Assert.True(window.Bar.MenuButton.IsVisible);
             Assert.Equal(92, BoxOf(window.Bar.MenuButton, window).X);
             Assert.Equal(BoxOf(window.Bar.MenuButton, window).Right + 8, BoxOf(window.Bar.Heading, window).X);
-            Assert.Equal("view_demo / main.oscn", ToolTip.GetTip(window.Bar.Heading));
         });
     }
 
