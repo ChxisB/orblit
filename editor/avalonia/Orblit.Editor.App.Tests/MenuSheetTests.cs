@@ -154,6 +154,20 @@ public sealed class MenuSheetTests
     }
 
     [Fact]
+    public void Enter_does_not_run_a_match_that_is_dim()
+    {
+        UiThread.Run(() =>
+        {
+            var window = Opened("Edit");
+
+            window.Menu.SearchBox.Text = "undo";
+            Press(window, Key.Enter);
+
+            Assert.True(window.Menu.IsVisible);
+        });
+    }
+
+    [Fact]
     public void A_panel_the_view_shows_has_a_tick()
     {
         UiThread.Run(() =>
