@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldNoisePass" inherits="WorldPass" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Writes noise into the values of a grid.
+	</brief_description>
+	<description>
+		Samples [member noise] at the world position of every cell and writes the result, scaled from 0 to 1, into the value of the cell. The sample point is moved by an offset taken from the seed, so another seed gives another landscape from the same [Noise]. Samples are taken at world positions, so chunks join without a seam.
+		The pass writes over every value. Put it first in a chain.
+		Prints an error and writes nothing when [member noise] is not set.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="noise" type="Noise" setter="set_noise" getter="get_noise">
+			The noise to sample.
+		</member>
+		<member name="sample_3d" type="bool" setter="set_sample_3d" getter="is_sample_3d" default="false">
+			When [code]true[/code], samples the noise in three dimensions with the z position of the cell. Otherwise the z position is ignored. The default is [code]false[/code].
+		</member>
+	</members>
+</class>

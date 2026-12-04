@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldPass" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One step of world generation.
+	</brief_description>
+	<description>
+		A pass reads and writes a [WorldGrid]. A [WorldGenerator] runs its passes in order and gives each one its own seed.
+		A pass should read only the world position of a cell and the seed it is given. Then a chunk of a world gets the same cells as the whole world. Do not read the index of a cell in the grid, and do not read the cells around a cell, because a chunk edge cuts them off.
+		This class has no work of its own. Use [WorldNoisePass], [WorldFalloffPass], [WorldThresholdPass] or [WorldScatterPass], or write a script that implements [method _apply].
+		[codeblocks]
+		[csharp]
+		public partial class RingPass : WorldPass
+		{
+		    public override void _Apply(WorldGrid grid, int seed)
+		    {
+		        grid.SetCell(new Vector3I(0, 0, 0), 0, 1);
+		    }
+		}
+		[/csharp]
+		[/codeblocks]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_apply" qualifiers="virtual">
+			<return type="void" />
+			<param index="0" name="grid" type="WorldGrid" />
+			<param index="1" name="seed" type="int" />
+			<description>
+				Called by [method apply] in place of the native work of the pass. A pass that implements this method does none of its own work.
+			</description>
+		</method>
+		<method name="apply">
+			<return type="void" />
+			<param index="0" name="grid" type="WorldGrid" />
+			<param index="1" name="seed" type="int" />
+			<description>
+				Runs the pass on [param grid] with [param seed]. Does nothing when [member enabled] is [code]false[/code].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			When [code]false[/code], [method apply] does nothing. The default is [code]true[/code].
+		</member>
+	</members>
+</class>

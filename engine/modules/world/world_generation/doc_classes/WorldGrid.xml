@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldGrid" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		The cells of a generated world, or of one chunk of it.
+	</brief_description>
+	<description>
+		A grid holds one float value for every cell, and one integer id per layer. A layer is a plane of ids, such as the ground in layer 0 and the trees in layer 1. An id of [constant EMPTY] means nothing is there.
+		Positions are world positions. A grid starts at an origin and covers a size from there, so a chunk of a world is a grid with another origin. A pass reads only the world position of a cell, which gives a chunk the same cells as the whole world. The world spans 0 up to [method get_world_size] on each axis.
+		A [WorldGenerator] makes the grid and a [WorldPalette] paints it. You can also make one yourself and read or write its cells.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="count_cells" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="layer" type="int" />
+			<description>
+				Returns how many cells of [param layer] hold an id other than [constant EMPTY].
+			</description>
+		</method>
+		<method name="create" qualifiers="static">
+			<return type="WorldGrid" />
+			<param index="0" name="origin" type="Vector3i" />
+			<param index="1" name="size" type="Vector3i" />
+			<param index="2" name="world_size" type="Vector3i" />
+			<param index="3" name="layers" type="int" default="1" />
+			<description>
+				Creates a grid of [param size] cells that starts at [param origin] inside a world of [param world_size]. Every value is [code]0.0[/code] and every cell is [constant EMPTY].
+				Returns [code]null[/code] and prints an error when a size has less than one cell on an axis, when the grid has more than [constant MAX_CELLS] cells, or when [param layers] is not from 1 to [constant MAX_LAYERS]. Make a large world in chunks.
+			</description>
+		</method>
+		<method name="get_cell" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="position" type="Vector3i" />
+			<param index="1" name="layer" type="int" />
+			<description>
+				Returns the id at [param position] in [param layer]. Prints an error and returns [constant EMPTY] when the position is outside the grid. Check with [method has_cell] first.
+			</description>
+		</method>
+		<method name="get_cells" qualifiers="const">
+			<return type="PackedInt32Array" />
+			<param index="0" name="layer" type="int" />
+			<description>
+				Returns a copy of every id in [param layer]. The x axis runs fastest, then y, then z.
+			</description>
+		</method>
+		<method name="get_layer_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many layers the grid has.
+			</description>
+		</method>
+		<method name="get_origin" qualifiers="const">
+			<return type="Vector3i" />
+			<description>
+				Returns the world position of the first cell.
+			</description>
+		</method>
+		<method name="get_size" qualifiers="const">
+			<return type="Vector3i" />
+			<description>
+				Returns how many cells the grid has on each axis.
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="position" type="Vector3i" />
+			<description>
+				Returns the value at [param position]. Prints an error and returns [code]0.0[/code] when the position is outside the grid.
+			</description>
+		</method>
+		<method name="get_values" qualifiers="const">
+			<return type="PackedFloat32Array" />
+			<description>
+				Returns a copy of every value. The x axis runs fastest, then y, then z.
+			</description>
+		</method>
+		<method name="get_world_size" qualifiers="const">
+			<return type="Vector3i" />
+			<description>
+				Returns the size of the whole world this grid belongs to. A falloff pass measures from the middle of it.
+			</description>
+		</method>
+		<method name="has_cell" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="position" type="Vector3i" />
+			<description>
+				Returns [code]true[/code] when [param position] is inside the grid.
+			</description>
+		</method>
+		<method name="set_cell">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3i" />
+			<param index="1" name="layer" type="int" />
+			<param index="2" name="id" type="int" />
+			<description>
+				Sets the id at [param position] in [param layer]. An id below [constant EMPTY] becomes [constant EMPTY]. Prints an error when the position or the layer is outside the grid.
+			</description>
+		</method>
+		<method name="set_value">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3i" />
+			<param index="1" name="value" type="float" />
+			<description>
+				Sets the value at [param position]. Prints an error when the position is outside the grid.
+			</description>
+		</method>
+	</methods>
+	<constants>
+		<constant name="EMPTY" value="-1">
+			The id of a cell that holds nothing.
+		</constant>
+		<constant name="MAX_LAYERS" value="8">
+			The most layers a grid can have.
+		</constant>
+		<constant name="MAX_CELLS" value="4194304">
+			The most cells a grid can have. This is 2048 by 2048.
+		</constant>
+	</constants>
+</class>

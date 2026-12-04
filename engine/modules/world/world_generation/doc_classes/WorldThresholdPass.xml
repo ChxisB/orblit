@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WorldThresholdPass" inherits="WorldPass" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Sets a cell id on every cell whose value is in a range.
+	</brief_description>
+	<description>
+		Writes [member cell_id] into [member layer] for every cell whose value is from [member minimum] to [member maximum], both included. Other cells keep the id they had. Use it to turn noise into ground, water or sand, one pass for each.
+		Prints an error and writes nothing when the grid has no [member layer].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="cell_id" type="int" setter="set_cell_id" getter="get_cell_id" default="0">
+			The id to write. An id of [constant WorldGrid.EMPTY] clears the cell. The default is [code]0[/code].
+		</member>
+		<member name="layer" type="int" setter="set_layer" getter="get_layer" default="0">
+			The layer to write into, from 0 to 7. The default is [code]0[/code].
+		</member>
+		<member name="maximum" type="float" setter="set_maximum" getter="get_maximum" default="1.0">
+			The largest value that gets the id. The default is [code]1.0[/code]. If this is below [member minimum], the two are swapped.
+		</member>
+		<member name="minimum" type="float" setter="set_minimum" getter="get_minimum" default="0.5">
+			The smallest value that gets the id. The default is [code]0.5[/code].
+		</member>
+	</members>
+</class>
