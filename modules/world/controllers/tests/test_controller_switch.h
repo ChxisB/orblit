@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../camera_director.h"
 #include "../controller_switch.h"
 #include "../first_person_controller.h"
 #include "../third_person_controller.h"
@@ -126,6 +127,40 @@ TEST_CASE("[Stage][ControllerSwitch] Select hands the camera to the incoming con
 
 	rig.selector->select("FirstPerson");
 	CHECK(rig.eye->is_current());
+}
+
+TEST_CASE("[Stage][ControllerSwitch] Select hands the view to the incoming controller's shot") {
+	Entity3D *world = heap_new(Entity3D);
+	CameraDirector3D *director = heap_new(CameraDirector3D);
+	CharacterBody3D *body = heap_new(CharacterBody3D);
+	VirtualCamera3D *eye_shot = heap_new(VirtualCamera3D);
+	CameraBoom3D *boom = heap_new(CameraBoom3D);
+	VirtualCamera3D *boom_shot = heap_new(VirtualCamera3D);
+	ControllerSwitch3D *selector = heap_new(ControllerSwitch3D);
+	FirstPersonController3D *first = heap_new(FirstPersonController3D);
+	ThirdPersonController3D *third = heap_new(ThirdPersonController3D);
+	eye_shot->set_name("Eye");
+	boom->set_name("Boom");
+	first->set_name("FirstPerson");
+	third->set_name("ThirdPerson");
+	first->set_camera(EntityPath("../../Eye"));
+	third->set_boom(EntityPath("../../Boom"));
+	boom->add_child(boom_shot);
+	selector->add_child(first);
+	selector->add_child(third);
+	body->add_child(eye_shot);
+	body->add_child(boom);
+	body->add_child(selector);
+	world->add_child(director);
+	world->add_child(body);
+	Stage::get_singleton()->get_root()->add_child(world);
+
+	CHECK(director->get_active_shot() == eye_shot);
+	selector->select("ThirdPerson");
+	CHECK(director->get_active_shot() == boom_shot);
+	selector->select("FirstPerson");
+	CHECK(director->get_active_shot() == eye_shot);
+	heap_delete(world);
 }
 
 TEST_CASE("[Stage][ControllerSwitch] The incoming motor resets once and the state lands after it") {
