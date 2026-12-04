@@ -225,6 +225,7 @@ public sealed class MenusTests
             var sceneBox = BoxOf(window.SceneDock, window);
             var inspectorBox = BoxOf(window.InspectorDock, window);
             Assert.NotEqual(sceneBox, inspectorBox);
+            MoveAllTabs(window.SceneDock);
 
             Press(window.SceneDock.Map.Boxes[(int)DockSlot.UpperRight]);
             window.UpdateLayout();
@@ -246,6 +247,8 @@ public sealed class MenusTests
             var window = OpenAtReferenceSize();
             var upper = BoxOf(window.SceneDock, window);
             var lower = BoxOf(window.FileDock, window);
+            MoveAllTabs(window.FileDock);
+            MoveAllTabs(window.SceneDock);
 
             Press(window.FileDock.Map.Boxes[(int)DockSlot.UpperLeft]);
             window.UpdateLayout();
@@ -269,6 +272,7 @@ public sealed class MenusTests
             var window = OpenAtReferenceSize();
             window.InspectorDock.Select(1);
             var content = window.InspectorDock.Content;
+            MoveAllTabs(window.InspectorDock);
 
             Press(window.InspectorDock.Map.Boxes[(int)DockSlot.LowerLeft]);
             window.UpdateLayout();
@@ -294,8 +298,9 @@ public sealed class MenusTests
 
             // The map is the item that holds no text of its own.
             Assert.Equal(
-                ["WHERE THIS PANEL SITS", PanelMap.ItemName, "TABS IN THIS PANEL", "Files", "History", "Todo", "Put all panels back", "Lock layout"],
+                ["WHERE THIS PANEL SITS", PanelMap.ItemName, "Move all tabs", "TABS IN THIS PANEL", "Files", "History", "Put all panels back", "Lock layout"],
                 items.Where(item => item.IsVisible).Select(item => AutomationProperties.GetName(item) ?? (item.Header as TextBlock)?.Text));
+            Assert.Equal("Off moves only the tab you are on", Note(DockItem(window.FileDock, "Move all tabs")));
             Assert.Equal("Every file in the project", Note(DockItem(window.FileDock, "Files")));
             Assert.Equal("Every change, to undo back to", Note(DockItem(window.FileDock, "History")));
             Assert.Equal("The layout Orblit started with", Note(DockItem(window.FileDock, "Put all panels back")));
@@ -339,6 +344,7 @@ public sealed class MenusTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            MoveAllTabs(window.InspectorDock);
             Press(window.InspectorDock.Map.Boxes[^1]);
 
             FloatOf(window.InspectorDock, window)!.Close();
@@ -355,6 +361,8 @@ public sealed class MenusTests
         {
             var window = OpenAtReferenceSize();
             var lower = BoxOf(window.FileDock, window);
+            MoveAllTabs(window.SceneDock);
+            MoveAllTabs(window.FileDock);
             Press(window.SceneDock.Map.Boxes[^1]);
 
             Press(window.FileDock.Map.Boxes[(int)DockSlot.UpperLeft]);
@@ -377,6 +385,8 @@ public sealed class MenusTests
         {
             var window = OpenAtReferenceSize();
             var right = BoxOf(window.InspectorDock, window);
+            MoveAllTabs(window.SceneDock);
+            MoveAllTabs(window.FileDock);
             Press(window.SceneDock.Map.Boxes[^1]);
 
             Press(window.SceneDock.Map.Boxes[(int)DockSlot.UpperRight]);
@@ -400,9 +410,9 @@ public sealed class MenusTests
         {
             var window = OpenAtReferenceSize();
             var sceneBox = BoxOf(window.SceneDock, window);
+            MoveAllTabs(window.SceneDock);
             Press(window.SceneDock.Map.Boxes[(int)DockSlot.UpperRight]);
             Press(DockItem(window.FileDock, "History"));
-            Press(DockItem(window.FileDock, "Todo"));
             Press(DockItem(window.FileDock, "Files"));
             window.UpdateLayout();
             Assert.False(window.FileDock.IsVisible);

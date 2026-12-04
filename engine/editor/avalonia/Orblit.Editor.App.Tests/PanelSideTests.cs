@@ -57,6 +57,7 @@ public sealed class PanelSideTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            MoveAllTabs(window.SceneDock);
 
             Click(window.SceneDock.Map.Boxes[(int)DockSlot.LowerRight]);
             window.UpdateLayout();
