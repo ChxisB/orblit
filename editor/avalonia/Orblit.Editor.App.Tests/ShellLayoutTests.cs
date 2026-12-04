@@ -438,7 +438,7 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void A_dock_tab_is_a_26_pixel_pill_in_a_39_pixel_strip()
+    public void A_dock_tab_is_a_30_pixel_pill_in_a_39_pixel_strip()
     {
         UiThread.Run(() =>
         {
@@ -446,9 +446,9 @@ public sealed class ShellLayoutTests
             var dock = BoxOf(window.SceneDock, window);
             var tab = BoxOf(window.SceneDock.Tabs[0], window);
 
-            Assert.Equal(26, tab.Height);
+            Assert.Equal(30, tab.Height);
             Assert.Equal(dock.X + 1 + 8, tab.X);
-            Assert.Equal(dock.Y + 1 + 6, tab.Y);
+            Assert.Equal(dock.Y + 1 + 4, tab.Y);
             Assert.Equal(new CornerRadius(8), window.SceneDock.Tabs[0].CornerRadius);
         });
     }
