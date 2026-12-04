@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SceneTransition" inherits="CanvasLayer" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Hides the screen while the scene changes.
+	</brief_description>
+	<description>
+		A [SceneTransition] changes the scene without a cut. It hides the screen, loads the next scene on a worker thread, swaps the scene while the screen is hidden and then shows the new scene. The window never freezes on a large scene, and the player never sees the swap.
+		The cover is a plain fade to [member color]. Set [member pattern] to a texture and the screen is hidden by the brightness of the texture instead. Dark parts hide first. Turn on [member inverted] to hide the bright parts first. A soft edge is set with [member smoothness]. The cover blocks input while it is on screen, and it keeps running while the stage is paused.
+		The swap frees the current scene, so the transition must not be inside it. Put it in an autoload. A call from inside the current scene returns [constant @GlobalScope.ERR_UNCONFIGURED].
+		A game draws its own loading screen. Show it on [signal covered] and move a bar with [signal load_progress]. Call [method preload_scene] early and the load is done by the time the cover is closed.
+		The code below hides the screen with a 0.8 second fade and opens the next level. It assumes the transition is an autoload named [code]Transition[/code].
+		[codeblocks]
+		[csharp]
+		SceneTransition transition = (SceneTransition)GetEntity("/root/Transition");
+		transition.Duration = 0.8f;
+		transition.ChangeSceneToFile("res://levels/two.oscn");
+		[/csharp]
+		[/codeblocks]
+		[Stage] is unchanged. A game that wants a cut calls [method Stage.change_scene_to_file] as before.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="change_scene_to_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Starts a change to the scene at [param path]. Returns [constant @GlobalScope.ERR_BUSY] while another change runs, and [constant @GlobalScope.ERR_UNCONFIGURED] when the transition is outside the stage or inside the current scene. Returns [constant @GlobalScope.ERR_FILE_NOT_FOUND] when there is no scene at [param path]. The screen stays clear in each of these cases.
+				When the scene fails to load, [signal failed] is emitted, the screen is shown again and the old scene stays current.
+			</description>
+		</method>
+		<method name="get_cover" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much of the screen is hidden, from [code]0[/code] for clear to [code]1[/code] for hidden.
+			</description>
+		</method>
+		<method name="get_load_progress" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much of the next scene has loaded, from [code]0[/code] to [code]1[/code].
+			</description>
+		</method>
+		<method name="is_loading" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the screen is hidden and the next scene is still loading.
+			</description>
+		</method>
+		<method name="is_transitioning" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] from the start of a change until the screen is shown again.
+			</description>
+		</method>
+		<method name="preload_scene">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Starts loading the scene at [param path] on a worker thread, so a later [method change_scene_to_file] finds it ready. The loader holds the scene until a change to it collects the result. Returns [constant @GlobalScope.ERR_FILE_NOT_FOUND] when there is no scene at [param path].
+			</description>
+		</method>
+		<method name="reload_current_scene">
+			<return type="int" enum="Error" />
+			<description>
+				Changes to the file of the current scene, with the same cover as [method change_scene_to_file]. Returns [constant @GlobalScope.ERR_UNCONFIGURED] when there is no current scene, or when the current scene was not loaded from a file.
+			</description>
+		</method>
+		<method name="step">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Moves the transition on by [param delta] seconds and shows the result. A negative [param delta] counts as [code]0[/code]. The frame calls this, so call it only to move the cover by hand.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="color" type="Color" setter="set_color" getter="get_color" default="Color(0, 0, 0, 1)">
+			The colour of the cover. Its alpha scales the cover, so a colour with alpha [code]0.5[/code] never hides more than half of the screen.
+		</member>
+		<member name="duration" type="float" setter="set_duration" getter="get_duration" default="0.5">
+			The seconds the cover takes to close, and the seconds it takes to open again. A duration of [code]0[/code] cuts.
+		</member>
+		<member name="ease" type="int" setter="set_ease" getter="get_ease" default="2">
+			The ease of the cover. The values are those of [enum Tween.EaseType].
+		</member>
+		<member name="inverted" type="bool" setter="set_inverted" getter="is_inverted" default="false">
+			If [code]true[/code], the bright parts of [member pattern] are hidden first. It has no effect without a pattern.
+		</member>
+		<member name="pattern" type="Texture2D" setter="set_pattern" getter="get_pattern">
+			A texture whose brightness decides which parts of the screen are hidden first. Without one the cover is a plain fade.
+		</member>
+		<member name="smoothness" type="float" setter="set_smoothness" getter="get_smoothness" default="0.1">
+			The softness of the edge between the hidden and the shown parts, from [code]0[/code] for hard to [code]1[/code] for very soft. It has no effect without a pattern.
+		</member>
+		<member name="transition" type="int" setter="set_transition" getter="get_transition" default="0">
+			The curve of the cover. The values are those of [enum Tween.TransitionType].
+		</member>
+	</members>
+	<signals>
+		<signal name="covered">
+			<description>
+				Emitted when the screen is fully hidden, before the next scene is swapped in. Show a loading screen here.
+			</description>
+		</signal>
+		<signal name="failed">
+			<param index="0" name="path" type="String" />
+			<description>
+				Emitted when the scene at [param path] could not be loaded. The old scene stays current and the screen is shown again. The transition is still busy in the handler, so start another change from [signal revealed].
+			</description>
+		</signal>
+		<signal name="load_progress">
+			<param index="0" name="progress" type="float" />
+			<description>
+				Emitted while the next scene loads, with [param progress] from [code]0[/code] to [code]1[/code]. The last emit is [code]1[/code].
+			</description>
+		</signal>
+		<signal name="revealed">
+			<description>
+				Emitted when the screen is clear again after a change.
+			</description>
+		</signal>
+	</signals>
+</class>
