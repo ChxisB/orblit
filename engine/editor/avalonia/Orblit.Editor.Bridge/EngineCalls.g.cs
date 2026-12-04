@@ -217,6 +217,10 @@ public static unsafe class EngineCalls
     static readonly EngineMethod GraphDebugLinkRequestVariablesMethod = new("GraphDebugLink", "request_variables", 1286410249);
     static readonly EngineMethod GraphDebugLinkRequestWireMethod = new("GraphDebugLink", "request_wire", 1649997291);
     static readonly EngineMethod GraphDebugLinkGetStateMethod = new("GraphDebugLink", "get_state", 201670096);
+    static readonly EngineMethod GraphDebugLinkEmbedWindowSizeMethod = new("GraphDebugLink", "embed_window_size", 3937882851);
+    static readonly EngineMethod GraphDebugLinkEmbedFocusMethod = new("GraphDebugLink", "embed_focus", 2586408642);
+    static readonly EngineMethod GraphDebugLinkEmbedPointerMethod = new("GraphDebugLink", "embed_pointer", 2586408642);
+    static readonly EngineMethod GraphDebugLinkEmbedEventMethod = new("GraphDebugLink", "embed_event", 3754044979);
     static readonly EngineMethod GraphScriptGetPayloadMethod = new("GraphScript", "get_payload", 315676799);
     static readonly EngineMethod GraphScriptPastePayloadMethod = new("GraphScript", "paste_payload", 1897090913);
 
@@ -1893,6 +1897,35 @@ public static unsafe class EngineCalls
         void* result = scope.Result(VariantType.String);
         host.Call(GraphDebugLinkGetStateMethod, target, null, result);
         return NativeText.ReadString(result);
+    }
+
+    public static void GraphDebugLinkEmbedWindowSize(this EngineHost host, nint target, long width, long height)
+    {
+        long a0 = width;
+        long a1 = height;
+        void** args = stackalloc void*[] { &a0, &a1 };
+        host.Call(GraphDebugLinkEmbedWindowSizeMethod, target, args, null);
+    }
+
+    public static void GraphDebugLinkEmbedFocus(this EngineHost host, nint target, bool focused)
+    {
+        byte a0 = (byte)(focused ? 1 : 0);
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(GraphDebugLinkEmbedFocusMethod, target, args, null);
+    }
+
+    public static void GraphDebugLinkEmbedPointer(this EngineHost host, nint target, bool inside)
+    {
+        byte a0 = (byte)(inside ? 1 : 0);
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(GraphDebugLinkEmbedPointerMethod, target, args, null);
+    }
+
+    public static void GraphDebugLinkEmbedEvent(this EngineHost host, nint target, nint eventValue)
+    {
+        nint a0 = eventValue;
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(GraphDebugLinkEmbedEventMethod, target, args, null);
     }
 
     public static string GraphScriptGetSnapshot(this EngineHost host, nint target)
