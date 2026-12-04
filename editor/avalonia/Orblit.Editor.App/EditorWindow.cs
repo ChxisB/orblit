@@ -166,6 +166,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         // The title carries the project name, which is one of the settings.
         _projectSettings.Written += ShowTitle;
         _globalMenu = globalMenu ?? OperatingSystem.IsMacOS();
+        // The system's menu bar holds these menus, so the header offers its own button only where there is none.
+        _titleBar.MenuButton.IsVisible = !_globalMenu;
         ShowTitle();
         Icon = EditorIcon.ToWindowIcon("Orblit", 64);
         Width = 1440;

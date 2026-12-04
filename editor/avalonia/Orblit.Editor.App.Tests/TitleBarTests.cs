@@ -82,24 +82,19 @@ public sealed class TitleBarTests
     }
 
     [Fact]
-    public void The_logo_is_the_Orblit_mark_24_wide_after_the_traffic_lights()
+    public void The_header_has_no_Orblit_mark_and_the_Menu_button_shows_the_menu_icon()
     {
         UiThread.Run(() =>
         {
-            var window = OpenAtReferenceSize();
+            var window = OpenAtReferenceSize(new FakeScene(), globalMenu: false);
 
-            Assert.Equal("Orblit", window.Bar.Logo.IconName);
-            var box = BoxOf(window.Bar.Logo, window);
-            // The mark sits inside the menu button, which starts where the lights end.
-            Assert.Equal(BoxOf(window.Bar.MenuButton, window).X + window.Bar.MenuButton.Padding.Left + window.Bar.MenuButton.BorderThickness.Left, box.X);
-            Assert.Equal(92, BoxOf(window.Bar.MenuButton, window).X);
-            Assert.Equal(28, box.Center.Y, 0.5);
-            Assert.Equal(24, box.Width);
+            Assert.DoesNotContain(window.Bar.GetLogicalDescendants().OfType<EditorIcon>(), icon => icon.IconName == "Orblit");
+            Assert.Equal("GuiTabMenu", ((EditorIcon)window.Bar.MenuButton.Content!).IconName);
         });
     }
 
     [Fact]
-    public void The_heading_only_names_the_project_and_the_Menu_button_is_the_one_way_to_the_menu()
+    public void The_heading_only_names_the_project_and_holds_no_button()
     {
         UiThread.Run(() =>
         {
