@@ -15,12 +15,22 @@ namespace Orblit.Editor.App.Shell;
 /// </summary>
 internal sealed class Dialog : Border
 {
+    const double DialogTitleSize = 18;
+
+    // The board's distance from the top and right edges of the card to its head, and from the body to the footer.
+    const double Edge = 20;
+
+    const double FooterPadding = 14;
+
     readonly DockPanel _footer;
     readonly CardHead _head;
 
     public Dialog(string title, string why, Control body)
     {
         var heading = _head = new CardHead(title, why);
+        // The board's dialog head: 18 semibold over the line, 24 in from the left and 20 down from the top.
+        heading.Heading.FontSize = DialogTitleSize;
+        heading.Margin = new Thickness(Gaps.Section, Edge, Edge, 0);
         Heading = heading.Heading;
         Why = heading.Why;
         CloseButton = heading.CloseButton;
@@ -32,15 +42,15 @@ internal sealed class Dialog : Border
 
         var footer = new Border
         {
-            Padding = new Thickness(Gaps.Dialog, Gaps.Group),
-            Margin = new Thickness(0, Gaps.Tight, 0, 0),
+            Padding = new Thickness(Gaps.Section, FooterPadding),
+            Margin = new Thickness(0, Edge, 0, 0),
             BorderBrush = EditorBrushes.Line,
             BorderThickness = new Thickness(0, 1, 0, 0),
             Child = _footer,
         };
         // On a short window the body scrolls between the heading and the footer, so the main action stays in reach.
         // The grid keeps them in reading order, so Tab reaches the body before the footer.
-        var scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(Gaps.Dialog, Gaps.Group), Child = body } };
+        var scroll = new ScrollViewer { Content = new Border { Padding = new Thickness(Gaps.Section, Gaps.Dialog, Gaps.Section, 0), Child = body } };
         Grid.SetRow(scroll, 1);
         Grid.SetRow(footer, 2);
         Card = new Border
@@ -52,7 +62,7 @@ internal sealed class Dialog : Border
             Background = EditorBrushes.Popover,
             BorderBrush = EditorBrushes.LineStrong,
             BorderThickness = new Thickness(1),
-            CornerRadius = EditorTheme.PopoverCorners,
+            CornerRadius = EditorTheme.DialogCorners,
             BoxShadow = BoxShadows.Parse("0 20 50 0 #8C000000, 0 2 6 0 #59000000"),
             Child = new Grid { RowDefinitions = new RowDefinitions("Auto,*,Auto"), Children = { heading, scroll, footer } },
         };
