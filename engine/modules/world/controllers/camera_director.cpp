@@ -1,6 +1,8 @@
 /**************************************************************************/
 /*  camera_director.cpp                                                   */
 
+#pragma once
+
 #include "camera_director.h"
 
 #include "camera_groups.h"
@@ -10,9 +12,6 @@
 #include "scene/stage/stage.h"
 
 namespace {
-// The director reads poses that other entities set this frame, so it runs after all of them.
-constexpr int RUN_LAST = 1000;
-
 ShotPose pose_of(const VirtualCamera3D &p_shot) {
 	return { Transform3D(p_shot.get_global_basis().orthonormalized(), p_shot.get_global_position()), p_shot.get_fov() };
 }
@@ -25,7 +24,7 @@ float blend_weight(const VirtualCamera3D &p_shot, float p_elapsed) {
 
 CameraDirector3D::CameraDirector3D() {
 	add_to_group(CameraGroups::directors());
-	set_run_priority(RUN_LAST);
+	set_run_priority(CameraOrder::DIRECTOR);
 }
 
 void CameraDirector3D::_notification(int p_what) {
@@ -39,6 +38,9 @@ void CameraDirector3D::_notification(int p_what) {
 
 		case NOTIFICATION_EXIT_STAGE: {
 			set_frame_enabled(false);
+			// Coming back picks a winner again and blends from the last pose shown, instead of resuming a stale blend.
+			winner.set(nullptr);
+			blending = false;
 		} break;
 
 		case NOTIFICATION_FRAME: {
