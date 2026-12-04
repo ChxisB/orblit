@@ -586,6 +586,20 @@ public sealed class ScriptViewTests
     }
 
     [Fact]
+    public void Going_to_a_line_opens_the_script_with_the_caret_at_the_start_of_that_line()
+    {
+        UiThread.Run(() =>
+        {
+            var view = Open(new Files());
+
+            view.GoTo("res://spin.cs", 2);
+
+            Assert.Equal("res://spin.cs", view.Heading.Text);
+            Assert.Equal(11, view.Editor.CaretIndex);
+        });
+    }
+
+    [Fact]
     public void A_clean_check_says_no_problems_and_a_failed_one_says_why()
     {
         UiThread.Run(() =>
