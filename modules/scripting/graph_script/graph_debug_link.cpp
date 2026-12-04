@@ -4,10 +4,13 @@
 #include "graph_debug_link.h"
 
 #include "core/containers/local_vector.h"
+#include "core/input/input_event_codec.h"
 #include "core/io/ip_address.h"
 #include "core/io/json.h"
 #include "core/object/class_registry.h"
+#include "core/os/main_loop.h"
 #include "startup/performance.h"
+#include "systems/display/display_system_enums.h"
 
 namespace {
 
@@ -38,6 +41,10 @@ void GraphDebugLink::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_breakpoint", "source", "step", "set"), &GraphDebugLink::set_breakpoint);
 	ClassRegistry::bind_method(D_METHOD("request_variables", "level"), &GraphDebugLink::request_variables);
 	ClassRegistry::bind_method(D_METHOD("request_wire", "level", "step", "port"), &GraphDebugLink::request_wire);
+	ClassRegistry::bind_method(D_METHOD("embed_window_size", "width", "height"), &GraphDebugLink::embed_window_size);
+	ClassRegistry::bind_method(D_METHOD("embed_focus", "focused"), &GraphDebugLink::embed_focus);
+	ClassRegistry::bind_method(D_METHOD("embed_pointer", "inside"), &GraphDebugLink::embed_pointer);
+	ClassRegistry::bind_method(D_METHOD("embed_event", "event"), &GraphDebugLink::embed_event);
 	ClassRegistry::bind_method(D_METHOD("get_state"), &GraphDebugLink::get_state);
 }
 
@@ -46,6 +53,8 @@ void GraphDebugLink::_reset_state() {
 	state.clear();
 	state["connected"] = peer.is_valid();
 	state["scene"] = Array();
+	// Zero is no layer, as the game has not drawn one or is not embedded.
+	state["context_id"] = 0;
 	_reset_stop();
 }
 
@@ -130,7 +139,14 @@ void GraphDebugLink::_handle(const Array &p_message) {
 		_on_profile_frame(data);
 	} else if (command == "scene:scene_tree") {
 		_on_scene_tree(data);
+	} else if (command == "game_view:set_context_id") {
+		_on_context_id(data);
 	}
+}
+
+void GraphDebugLink::_on_context_id(const Array &p_data) {
+	ERR_FAIL_COND(p_data.size() != 1);
+	state["context_id"] = int64_t(p_data[0]);
 }
 
 // The game stopped. It is waiting for the commands that ask what it holds, so the stack and the
@@ -242,6 +258,30 @@ void GraphDebugLink::request_variables(int p_level) {
 
 void GraphDebugLink::request_wire(int p_level, int p_step, int p_port) {
 	_send("graph_debug:wire", Array{ p_level, p_step, p_port });
+}
+
+void GraphDebugLink::embed_window_size(int p_width, int p_height) {
+	_send("embed:window_size", Array{ Size2i(p_width, p_height) });
+}
+
+// A game that is not told it has focus holds its keys and its mouse. The application notification goes with
+// the window event, as the engine's own embedding sends both.
+void GraphDebugLink::embed_focus(bool p_focused) {
+	_send("embed:win_event", Array{ p_focused ? DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN : DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT });
+	_send("embed:notification", Array{ p_focused ? MainLoop::NOTIFICATION_APPLICATION_FOCUS_IN : MainLoop::NOTIFICATION_APPLICATION_FOCUS_OUT });
+}
+
+void GraphDebugLink::embed_pointer(bool p_inside) {
+	_send("embed:win_event", Array{ p_inside ? DisplaySystemEnums::WINDOW_EVENT_MOUSE_ENTER : DisplaySystemEnums::WINDOW_EVENT_MOUSE_EXIT });
+}
+
+void GraphDebugLink::embed_event(const Ref<InputEvent> &p_event) {
+	ERR_FAIL_COND(p_event.is_null());
+	PackedByteArray data;
+	// An event the codec does not carry, such as a joypad's when it is not wired, is dropped.
+	if (encode_input_event(p_event, data)) {
+		_send("embed:event", Array{ data });
+	}
 }
 
 String GraphDebugLink::get_state() const {
