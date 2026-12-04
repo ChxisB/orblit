@@ -12,7 +12,7 @@ using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Shell;
 
-/// <summary>The three places the header offers. Each holds one or two of the engine's workspaces.</summary>
+/// <summary>The three places the switcher lists. Each holds one or two of the engine's workspaces.</summary>
 internal enum WorkspaceGroup
 {
     World,
@@ -21,8 +21,9 @@ internal enum WorkspaceGroup
 }
 
 /// <summary>
-/// The top strip: the logo, the Menu button and the project, the workspace group in the middle with the mode of the
-/// group beside it, then Search and the run buttons at the right. One row holds all of it.
+/// The top strip: the mark that opens the menu and the project at the left, the one switcher for the workspaces in the
+/// middle, then Search and the run buttons at the right. One row holds all of it, and the system's window buttons sit
+/// on that row at the far left.
 /// </summary>
 internal sealed class TitleBar : Grid
 {
@@ -49,7 +50,7 @@ internal sealed class TitleBar : Grid
     /// <summary>The name of the workspace that runs the project and stops it.</summary>
     internal const string Game = "Game";
 
-    // Name, icon, the word the mode pill shows, what the card says the workspace is for, and the engine's name where it differs.
+    // Name, icon, the word the mode shows, what the card says the workspace is for, and the engine's name where it differs.
     static readonly (string Name, string Icon, string Word, string Line, string? Engine)[] Modes =
     [
         (Planar, "2D", "2D", "Make 2D scenes, menus and buttons.", null),
@@ -58,16 +59,16 @@ internal sealed class TitleBar : Grid
         (Script, "Code", "Code", "Write C# code for your things.", null),
     ];
 
-    // Group, name, icon and what the card says the place is for. The number key of each is its place in this list.
+    // Group, name, icon and what the row says the place is for. The number key of each is its place in this list.
     static readonly (WorkspaceGroup Group, string Name, string Icon, string Line)[] Places =
     [
         (WorkspaceGroup.World, "World", "World", "Build and arrange your world, in 2D or 3D."),
-        (WorkspaceGroup.Logic, "Logic", "Nodes", "Join steps to make things happen. Or write C#."),
+        (WorkspaceGroup.Logic, "Logic", "Nodes", "Write the rules of your game."),
         (WorkspaceGroup.Game, Game, "Game", "Play the game and watch it while it runs."),
     ];
 
     readonly WorkspaceTab[] _modes;
-    readonly WorkspaceTab[] _groups;
+    readonly PlaceRow[] _places;
 
     // The mode each group opens when its header tab is pressed, which is the one it showed last.
     string _worldMode = Spatial;
@@ -80,30 +81,24 @@ internal sealed class TitleBar : Grid
         ColumnDefinitions = new ColumnDefinitions("*,Auto,*");
         Heading = ProjectHeading();
         MenuButton = MenuOpener();
-        // A short window cuts the project's name and keeps the Menu button whole.
+        // A short window cuts the project's name and keeps the menu mark whole.
         var start = new Grid
         {
-            ColumnDefinitions = new ColumnDefinitions("Auto,Auto,*"),
-            ColumnSpacing = Gaps.Group,
+            ColumnDefinitions = new ColumnDefinitions("Auto,*"),
+            ColumnSpacing = Gaps.Item,
             HorizontalAlignment = HorizontalAlignment.Left,
             VerticalAlignment = VerticalAlignment.Center,
             Margin = new Thickness(TitleLeft, 0, 0, 0),
-            Children = { Logo, MenuButton, Heading },
+            Children = { MenuButton, Heading },
         };
-        SetColumn(MenuButton, 1);
-        SetColumn(Heading, 2);
-        _groups = [.. Places.Select((place, at) => Place(place, Parts.KeyText(new KeyGesture(Key.D1 + at, command))))];
+        SetColumn(Heading, 1);
         _modes = [.. Modes.Select(Mode)];
-        var planar = _modes[0];
-        var spatial = _modes[1];
-        var graph = _modes[2];
-        var script = _modes[3];
-        // The Game tab of the header is also the Game workspace, so Tabs lists the five workspaces the engine has.
-        Tabs = [planar, spatial, script, graph, _groups[2]];
-        ModePill = new ModePill([planar, spatial], [graph, script]);
-        Mark(Spatial);
-        Switcher = Parts.TabGroup(_groups);
+        Tabs = _modes;
+        _places = [.. Places.Select((place, at) => Place(place, PlaceKey(at, command)))];
+        Groups = [.. _places.Select(row => row.Open)];
+        Switcher = new HoverCard("Workspaces", "World, Logic or Game, and the mode inside it.").On(new WorkspaceSwitcher(_places));
         SetColumn(Switcher, 1);
+        Mark(Spatial);
         Run = RunButtons(play, playScene, stop, command);
         SearchButton = Search(command);
         var end = new StackPanel
@@ -116,28 +111,19 @@ internal sealed class TitleBar : Grid
             Children = { SearchButton, Run },
         };
         SetColumn(end, 2);
-        // The mode pill starts the right half and the buttons end it, so the group stays centered while the pill comes and goes.
-        var right = new Grid
-        {
-            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
-            VerticalAlignment = VerticalAlignment.Center,
-            Margin = new Thickness(Gaps.Item, 0, 0, 0),
-            Children = { ModePill, end },
-        };
-        SetColumn(right, 2);
         Children.Add(start);
         Children.Add(Switcher);
-        Children.Add(right);
+        Children.Add(end);
         PointerPressed += BeginMove;
     }
 
-    /// <summary>Raised with the name of a workspace after its tab lights.</summary>
+    /// <summary>Raised with the name of a workspace after the switcher shows it.</summary>
     public event Action<string>? WorkspaceChosen;
 
-    /// <summary>The project's name, the scene after a slash, and the dot for edits. It only shows the names. The Menu button opens the menu.</summary>
+    /// <summary>The project's name, the scene after a slash, and the dot for edits. It only shows the names. The menu button opens the menu.</summary>
     internal Control Heading { get; }
 
-    /// <summary>The Orblit mark, in its own colors.</summary>
+    /// <summary>The Orblit mark, in its own colors. It is the face of the menu button.</summary>
     internal EditorIcon Logo { get; } = new("Orblit") { Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center };
 
     readonly TextBlock _project = new() { FontSize = 13, FontWeight = FontWeight.Medium, Foreground = EditorBrushes.TextSoft, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
@@ -149,27 +135,29 @@ internal sealed class TitleBar : Grid
     /// <summary>Shown while the scene has edits that are not saved.</summary>
     internal Ellipse EditedDot { get; } = new() { Width = 7, Height = 7, Fill = EditorBrushes.Accent, VerticalAlignment = VerticalAlignment.Center, IsVisible = false };
 
-    /// <summary>Opens the menu sheet that holds every command of the window.</summary>
+    /// <summary>The mark with a chevron. It opens the menu sheet that holds every command of the window.</summary>
     internal Button MenuButton { get; }
 
     internal Button MoreButton { get; } = new HoverCard("More ways to play", "Play the scene you are in, or the whole game.").On(Parts.IconButton("GuiDropdown", "More ways to play"));
 
-    /// <summary>The group of header tabs: World, Logic and Game.</summary>
-    internal Border Switcher { get; }
-
-    /// <summary>The pill beside the group that picks 2D or 3D under World and Visual or Code under Logic.</summary>
-    internal ModePill ModePill { get; }
+    /// <summary>The center button. It names the place and mode you are in, and opens the list of every place.</summary>
+    internal WorkspaceSwitcher Switcher { get; }
 
     /// <summary>The play buttons: Play with its dropdown, or Stop while the game runs.</summary>
     internal StackPanel Run { get; }
 
     internal Button SearchButton { get; }
 
-    /// <summary>The tabs of the header's group, in order. Pressing one chooses its group's last mode.</summary>
-    internal IReadOnlyList<WorkspaceTab> Groups => _groups;
+    /// <summary>The buttons of the list's rows, in order: World, Logic and Game. Pressing one chooses its place's last mode.</summary>
+    internal IReadOnlyList<Button> Groups { get; }
 
-    /// <summary>The five workspaces of the engine: 2D, 3D, Script, Graph and Game. The first four sit in the mode pill.</summary>
+    /// <summary>The four modes: 2D, 3D, Graph and Script. Game is a place with no mode, so it has no tab.</summary>
     internal IReadOnlyList<WorkspaceTab> Tabs { get; }
+
+    /// <summary>The name and number key of each place. Its rows are out of the window until the list shows, so the keys sheet reads them here.</summary>
+    internal static IEnumerable<(string Title, string Key)> PlaceKeys(KeyModifiers command) => Places.Select((place, at) => (place.Name, PlaceKey(at, command)));
+
+    static string PlaceKey(int at, KeyModifiers command) => Parts.KeyText(new KeyGesture(Key.D1 + at, command));
 
     /// <summary>The place of the header that holds the workspace.</summary>
     internal static WorkspaceGroup GroupOf(string name) => name switch
@@ -193,10 +181,11 @@ internal sealed class TitleBar : Grid
     internal void Choose(string name)
     {
         Mark(name);
+        Switcher.Close();
         WorkspaceChosen?.Invoke(name);
     }
 
-    // Lights the workspace and its group, and remembers the mode so the group opens on it next time.
+    // Shows the workspace and its place, and remembers the mode so the place opens on it next time.
     void Mark(string name)
     {
         var group = GroupOf(name);
@@ -214,12 +203,13 @@ internal sealed class TitleBar : Grid
             tab.IsChecked = tab.Label == name;
         }
 
-        for (var at = 0; at < _groups.Length; at++)
+        for (var at = 0; at < _places.Length; at++)
         {
-            _groups[at].IsChecked = at == (int)group;
+            _places[at].Light(at == (int)group);
         }
 
-        ModePill.Show(group);
+        var place = Places[(int)group];
+        Switcher.Show(place.Icon, place.Name, group == WorkspaceGroup.Game ? null : Modes.First(mode => mode.Name == name).Word);
     }
 
     // A short window cuts both names, and the tooltip gives them whole. Each part keeps its own gap, so a hidden one
@@ -237,10 +227,10 @@ internal sealed class TitleBar : Grid
         };
     }
 
-    static Button MenuOpener() => new HoverCard("Menu", "Files, edits, view, play and help.").On(new Button
+    Button MenuOpener() => new HoverCard("Menu", "Files, edits, view, play and help.").On(new Button
     {
-        Content = "Menu",
-        Padding = new Thickness(Gaps.Group + 2, 0),
+        Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Tight, Children = { Logo, new EditorIcon("GuiDropdown") } },
+        Padding = new Thickness(Gaps.Item, 0),
         Classes = { EditorTheme.TextButton },
     });
 
@@ -327,12 +317,13 @@ internal sealed class TitleBar : Grid
         return new HoverCard("Search", "Finds any file, thing, setting or action.", keys).On(button);
     }
 
-    WorkspaceTab Place((WorkspaceGroup Group, string Name, string Icon, string Line) place, string key)
+    PlaceRow Place((WorkspaceGroup Group, string Name, string Icon, string Line) place, string key)
     {
-        var tab = new HoverCard(place.Name, place.Line, key).On(WorkspaceTab.Header(place.Icon, place.Name, key));
-        // A group opens on the mode it showed last. Game has only itself.
-        tab.Click += (_, _) => Choose(place.Group switch { WorkspaceGroup.World => _worldMode, WorkspaceGroup.Logic => _logicMode, _ => Game });
-        return tab;
+        var tabs = _modes.Where(tab => GroupOf(tab.Label) == place.Group).ToArray();
+        var row = new PlaceRow(place.Name, place.Icon, place.Line, key, tabs.Length == 0 ? null : Parts.TabGroup(tabs));
+        // A place opens on the mode it showed last. Game has only itself.
+        row.Open.Click += (_, _) => Choose(place.Group switch { WorkspaceGroup.World => _worldMode, WorkspaceGroup.Logic => _logicMode, _ => Game });
+        return row;
     }
 
     WorkspaceTab Mode((string Name, string Icon, string Word, string Line, string? Engine) mode)
