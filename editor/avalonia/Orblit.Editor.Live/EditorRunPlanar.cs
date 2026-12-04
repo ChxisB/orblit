@@ -63,7 +63,7 @@ internal sealed partial class EditorRun
         window.Activate();
         await Settle();
         var world = FrameHash();
-        await _input.Click(Tab("2D"));
+        await Go("2D");
         await Wait(() => FrameHash() != world, "the 2D backdrop to replace the 3D world");
         await Settle();
         Expect(!window.Toolbar.IsEffectivelyVisible, "the toolbar stayed over the 2D view");
@@ -118,7 +118,7 @@ internal sealed partial class EditorRun
         Expect(!Edited, $"the title still shows unsaved edits: {window.Title}");
 
         var flat = FrameHash();
-        await _input.Click(Tab("3D"));
+        await Go("3D");
         await Wait(() => window.Toolbar.IsEffectivelyVisible && FrameHash() != flat, "the toolbar and the 3D world to come back");
     }
 
