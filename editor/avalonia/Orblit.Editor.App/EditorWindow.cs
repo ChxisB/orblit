@@ -146,8 +146,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _historyPane.ClearButton.Click += (_, _) => _history.Clear();
         _undo.Click += (_, _) => GoTo(_history.Done - 1);
         _redo.Click += (_, _) => GoTo(_history.Done + 1);
-        // 16 in from the right, and 8 clear of the footer.
-        _toasts = new ToastStack(_time) { Margin = new Thickness(0, 0, Gaps.Dialog, BottomBar.FooterHeight + Gaps.Item) };
+        // 16 in from the right, and 8 clear of the bottom bar, which sits on the body's 12 pixel margin.
+        _toasts = new ToastStack(_time) { Margin = new Thickness(0, 0, Gaps.Dialog, Gaps.Island + CenterArea.BottomBarHeight + Gaps.Item) };
         _saveChanges = SaveChangesDialog();
         _titleBar = new TitleBar(_playButton, _playSceneButton, _stopButton, CommandKey);
         _sceneTabs = new SceneTabStrip(_playSceneButton, CommandKey);
@@ -300,8 +300,6 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     }
 
     internal TitleBar Bar => _titleBar;
-
-    internal BottomBar Footer => _bottomBar;
 
     internal KeysSheet Keys => _keys;
 
@@ -1712,7 +1710,6 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     Grid Layout()
     {
         Grid.SetRow(_docks, 1);
-        Grid.SetRow(_bottomBar, 2);
-        return new Grid { RowDefinitions = new RowDefinitions($"{TitleBar.BarHeight},*,{BottomBar.FooterHeight}"), Children = { _titleBar, _docks, _bottomBar } };
+        return new Grid { RowDefinitions = new RowDefinitions($"{TitleBar.BarHeight},*"), Children = { _titleBar, _docks } };
     }
 }

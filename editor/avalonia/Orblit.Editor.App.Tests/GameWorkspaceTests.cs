@@ -52,7 +52,7 @@ public sealed class GameWorkspaceTests
             Assert.True(window.Game.IsVisible);
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.False(window.Viewport.IsEffectivelyVisible);
-            AssertBox(12, 56, 3416, 1003, BoxOf(window.Game, window));
+            AssertBox(12, 56, 3416, 981, BoxOf(window.Game, window));
             Assert.Equal(before, window.Status);
         });
     }
@@ -605,7 +605,7 @@ public sealed class GameWorkspaceTests
             Assert.Equal("Mover.cs:14: Used a value that was never set. Output has the full message.", card.Line.Text);
             Assert.Equal("Show in Output", card.ActionButtons[0].Content);
             Assert.Equal(["Play again", Parts.KeyText(new KeyGesture(Key.B, window.CommandKey))], Words(card.ActionButtons[1]));
-            var bar = window.Footer;
+            var bar = Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
             bar.Open(-1);
             Click(card.ActionButtons[0]);
             Assert.Equal(0, bar.OpenPanel);

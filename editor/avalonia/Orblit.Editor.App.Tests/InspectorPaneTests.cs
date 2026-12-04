@@ -76,7 +76,7 @@ public sealed class InspectorPaneTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(3113, 161, 314, 1077, BoxOf(window.InspectorPane.Viewer, window));
+            AssertBox(3113, 161, 314, 1105, BoxOf(window.InspectorPane.Viewer, window));
             Assert.Same(window.Inspector, window.InspectorPane.Viewer.Content);
         });
     }

@@ -8,7 +8,7 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class HidePanelsTests
 {
-    static BottomBar BarOf(EditorWindow window) => window.Footer;
+    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
 
     static HoverCard CardOf(Control control) => Assert.IsType<HoverCard>(ToolTip.GetTip(control));
 
