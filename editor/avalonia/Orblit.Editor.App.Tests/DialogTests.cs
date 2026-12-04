@@ -114,7 +114,10 @@ public sealed class DialogTests
             Assert.Equal((1000 - 420) / 2.0, BoxOf(card, dialog).X);
             Assert.Same(EditorBrushes.Popover, card.Background);
             Assert.Same(EditorBrushes.LineStrong, card.BorderBrush);
-            Assert.Equal(EditorTheme.PopoverCorners, card.CornerRadius);
+            Assert.Equal(EditorTheme.DialogCorners, card.CornerRadius);
+            Assert.Equal(18, dialog.Heading.FontSize);
+            Assert.Equal(24, BoxOf(dialog.Heading, dialog).X - BoxOf(card, dialog).X - 1);
+            Assert.Equal(20, BoxOf(dialog.Heading, dialog).Y - BoxOf(card, dialog).Y - 1);
             // A click past the card must not reach the editor behind it.
             Assert.NotNull(dialog.Background);
         });
@@ -178,7 +181,7 @@ public sealed class DialogTests
             Assert.Equal(EditorColors.Accent, ((ISolidColorBrush)main.Background!).Color);
             Assert.Equal(36, main.Bounds.Height);
             Assert.Same(EditorBrushes.TextSoft, cancel.Foreground);
-            Assert.Equal(BoxOf(dialog.Card, dialog).Right - 1 - 16, BoxOf(main, dialog).Right);
+            Assert.Equal(BoxOf(dialog.Card, dialog).Right - 1 - 24, BoxOf(main, dialog).Right);
             Assert.Equal(BoxOf(cancel, dialog).Right + 8, BoxOf(main, dialog).X);
         });
     }
@@ -191,7 +194,7 @@ public sealed class DialogTests
             var drop = new Button { Content = "Close without saving", Classes = { EditorTheme.TextButton, EditorTheme.Danger } };
             var dialog = Opened(new Dialog("Save changes?", "Closing without saving drops them.", new TextBlock()) { LeadButton = drop, Closable = false });
 
-            Assert.Equal(BoxOf(dialog.Card, dialog).X + 1 + 16, BoxOf(drop, dialog).X);
+            Assert.Equal(BoxOf(dialog.Card, dialog).X + 1 + 24, BoxOf(drop, dialog).X);
             Assert.Same(EditorBrushes.FaultText, drop.Foreground);
             Assert.False(dialog.CloseButton.IsVisible);
         });
