@@ -432,6 +432,7 @@ def generate_scu_files(max_includes_per_scu):
             "/core/variant",
             "/editor",
             "/scene",
+            "/startup",
             "/systems",
             "/systems/rendering",
         ],
