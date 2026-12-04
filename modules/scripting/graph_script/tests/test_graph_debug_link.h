@@ -6,6 +6,7 @@
 #include "../graph_debug_link.h"
 
 #include "core/config/project_settings.h"
+#include "core/input/input_event_codec.h"
 #include "core/io/json.h"
 #include "core/os/os.h"
 #include "startup/performance.h"
@@ -422,6 +423,78 @@ TEST_CASE("[GraphScript] A message that does not fit its command is ignored") {
 	CHECK(Dictionary(state["wire"]).is_empty());
 	CHECK(!state.has("monitors"));
 	CHECK(Array(state["scene"]).is_empty());
+}
+
+TEST_CASE("[GraphScript] The layer an embedded game draws in shows as its context id until the game goes") {
+	Game game;
+	REQUIRE(game.wait_connected());
+	CHECK(game.state()["context_id"] == Variant(0));
+
+	game.say("game_view:set_context_id", Array{ int64_t(2288060206) });
+	REQUIRE(game.wait_for([&]() { return int64_t(game.state()["context_id"]) != 0; }));
+	CHECK(int64_t(game.state()["context_id"]) == 2288060206);
+
+	game.peer->close();
+	REQUIRE(game.wait_for([&]() { return !bool(game.state()["connected"]); }));
+	CHECK(game.state()["context_id"] == Variant(0));
+}
+
+TEST_CASE("[GraphScript] The size, the focus and the pointer of an embedded game reach it as embed messages") {
+	Game game;
+	REQUIRE(game.wait_connected());
+
+	game.link->embed_window_size(1280, 720);
+	Array sized = game.hear();
+	CHECK(sized[0] == Variant("embed:window_size"));
+	CHECK(Array(sized[2])[0] == Variant(Size2i(1280, 720)));
+
+	game.link->embed_focus(true);
+	CHECK(Array(game.hear()[2])[0] == Variant(int(DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN)));
+	Array lit = game.hear();
+	CHECK(lit[0] == Variant("embed:notification"));
+	CHECK(Array(lit[2])[0] == Variant(int(MainLoop::NOTIFICATION_APPLICATION_FOCUS_IN)));
+
+	game.link->embed_focus(false);
+	CHECK(Array(game.hear()[2])[0] == Variant(int(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT)));
+	CHECK(Array(game.hear()[2])[0] == Variant(int(MainLoop::NOTIFICATION_APPLICATION_FOCUS_OUT)));
+
+	game.link->embed_pointer(true);
+	Array entered = game.hear();
+	CHECK(entered[0] == Variant("embed:win_event"));
+	CHECK(Array(entered[2])[0] == Variant(int(DisplaySystemEnums::WINDOW_EVENT_MOUSE_ENTER)));
+	game.link->embed_pointer(false);
+	CHECK(Array(game.hear()[2])[0] == Variant(int(DisplaySystemEnums::WINDOW_EVENT_MOUSE_EXIT)));
+}
+
+TEST_CASE("[GraphScript] An input event reaches an embedded game encoded, and decodes to the same event") {
+	Game game;
+	REQUIRE(game.wait_connected());
+	Ref<InputEventMouseButton> click;
+	click.instantiate();
+	click->set_button_index(MouseButton::LEFT);
+	click->set_pressed(true);
+	click->set_position(Vector2(40, 25));
+	game.link->embed_event(click);
+
+	Array heard = game.hear();
+	REQUIRE(heard[0] == Variant("embed:event"));
+	Ref<InputEvent> decoded;
+	decode_input_event(Array(heard[2])[0], decoded);
+	Ref<InputEventMouseButton> got = decoded;
+	REQUIRE(got.is_valid());
+	CHECK(got->get_button_index() == MouseButton::LEFT);
+	CHECK(got->is_pressed());
+	CHECK(got->get_position() == Vector2(40, 25));
+}
+
+TEST_CASE("[GraphScript] An event the codec does not carry is not sent") {
+	Game game;
+	REQUIRE(game.wait_connected());
+	Ref<InputEventScreenTouch> touch;
+	touch.instantiate();
+	game.link->embed_event(touch);
+	game.link->embed_pointer(true);
+	CHECK(game.hear()[0] == Variant("embed:win_event"));
 }
 
 } // namespace TestGraphDebugLink

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/debugger/remote_debugger_peer.h"
+#include "core/input/input_event.h"
 #include "core/io/tcp_server.h"
 #include "core/object/ref_counted.h"
 #include "core/variant/dictionary.h"
@@ -33,6 +34,7 @@ class GraphDebugLink : public RefCounted {
 	void _on_wire(const Array &in_data_arg);
 	void _on_profile_frame(const Array &in_data_arg);
 	void _on_scene_tree(const Array &in_data_arg);
+	void _on_context_id(const Array &in_data_arg);
 
 protected:
 	static void register_members();
@@ -52,6 +54,15 @@ public:
 	void request_variables(int in_level);
 	// Asks for the value on an input of a step at a level.
 	void request_wire(int in_level, int in_step_arg, int in_port_arg);
+
+	// A game that starts with --embedded has no window. It sends the id of the layer it draws in, which the
+	// state holds as context_id, and the editor shows that layer where the game belongs. These send the game
+	// the size of that place in pixels, whether it has focus, whether the pointer is over it, and its input.
+	// Mouse positions are in points, and the game scales them.
+	void embed_window_size(int in_width_arg, int in_height_arg);
+	void embed_focus(bool in_focused);
+	void embed_pointer(bool in_inside);
+	void embed_event(const Ref<InputEvent> &in_event);
 
 	// What the game last said, as JSON.
 	String get_state() const;
