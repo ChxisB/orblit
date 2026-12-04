@@ -17,16 +17,14 @@ internal enum StatusKind
 }
 
 /// <summary>
-/// The footer under the docks, across the whole window. Panel tabs on the left, each opening its panel above the
-/// footer, with a badge on Output while errors wait to be read. On the right the last message with a mark for its kind, a rule, the AI icon, the
+/// The bar under the viewport. Panel tabs on the left, each opening its panel over the bar, with a badge on Output
+/// while errors wait to be read. On the right the last message with a mark for its kind, a rule, the AI icon, the
 /// version and the pin.
 /// </summary>
 internal sealed class BottomBar : Grid
 {
     // shortcut: copied from the engine's version file, read it through the bridge when it gains a version call.
     internal const string Version = "1.8.stable";
-
-    internal const double FooterHeight = 28;
 
     const double TabHeight = 26;
     const double SmallIcon = 13;
@@ -72,7 +70,6 @@ internal sealed class BottomBar : Grid
 
     public BottomBar()
     {
-        Height = FooterHeight;
         ColumnDefinitions = new ColumnDefinitions("Auto,*");
         _unread = new Border
         {

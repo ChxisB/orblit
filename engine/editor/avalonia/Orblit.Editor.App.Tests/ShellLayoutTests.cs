@@ -34,8 +34,8 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(12, 56, 280, 586, BoxOf(window.SceneDock, window));
-            AssertBox(12, 654, 280, 585, BoxOf(window.FileDock, window));
+            AssertBox(12, 56, 280, 600, BoxOf(window.SceneDock, window));
+            AssertBox(12, 668, 280, 599, BoxOf(window.FileDock, window));
         });
     }
 
@@ -47,8 +47,8 @@ public sealed class ShellLayoutTests
             var window = OpenAtReferenceSize();
 
             AssertBox(305, 57, 2794, 39, BoxOf(window.Center.SceneTabs, window));
-            AssertBox(305, 96, 2794, 962, BoxOf(window.Center.Toolbar, window));
-            AssertBox(305, 96, 2794, 962, BoxOf(window.Viewport, window));
+            AssertBox(305, 96, 2794, 940, BoxOf(window.Center.Toolbar, window));
+            AssertBox(305, 96, 2794, 940, BoxOf(window.Viewport, window));
         });
     }
 
@@ -59,7 +59,7 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(3112, 56, 316, 1183, BoxOf(window.InspectorDock, window));
+            AssertBox(3112, 56, 316, 1211, BoxOf(window.InspectorDock, window));
         });
     }
 

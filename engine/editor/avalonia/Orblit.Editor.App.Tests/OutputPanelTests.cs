@@ -16,7 +16,7 @@ public sealed class OutputPanelTests
 {
     const double PanelHeight = 168;
 
-    static BottomBar BarOf(EditorWindow window) => window.Footer;
+    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
 
     static string[] Shown(EditorWindow window) =>
         [.. window.Center.Output.List.GetVisualDescendants().OfType<TextBlock>().Where(text => !text.Classes.Contains(OutputPanel.Stamp)).Select(text => text.Text!)];
@@ -26,7 +26,7 @@ public sealed class OutputPanelTests
         var scene = new FakeScene();
         var window = OpenAtReferenceSize(scene);
         // The window starts with Output open. These tests begin from a shut panel and open it themselves.
-        window.Footer.Open(-1);
+        BarOf(window).Open(-1);
         window.UpdateLayout();
         return (window, scene);
     }
@@ -44,7 +44,7 @@ public sealed class OutputPanelTests
     }
 
     [Fact]
-    public void The_window_starts_with_Output_open_above_the_footer()
+    public void The_window_starts_with_Output_open_above_the_bar()
     {
         UiThread.Run(() =>
         {
@@ -54,7 +54,7 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(BarOf(window).OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Footer, window).Y - Gaps.Island, panel.Bottom);
+            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y - CenterArea.GapHeight, panel.Bottom);
             Assert.False(window.Center.Panels[1].IsVisible);
         });
     }
@@ -67,7 +67,7 @@ public sealed class OutputPanelTests
             var window = OpenAtReferenceSize();
             var open = BoxOf(window.Viewport, window).Height;
 
-            window.Footer.Open(-1);
+            BarOf(window).Open(-1);
             window.UpdateLayout();
 
             Assert.False(window.Center.Output.IsVisible);
@@ -92,7 +92,7 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(bar.OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Footer, window).Y - Gaps.Island, panel.Bottom);
+            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y - CenterArea.GapHeight, panel.Bottom);
             Assert.Equal(shut - PanelHeight - CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
             Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.OutputTab.Foreground!).Color);
             Assert.Equal(EditorColors.Hover, ((ISolidColorBrush)bar.OutputTab.Background!).Color);
@@ -470,7 +470,7 @@ public sealed class OutputPanelTests
         {
             var scene = new FakeScene { SaveFails = true };
             var window = OpenAtReferenceSize(scene);
-            window.Footer.Open(-1);
+            BarOf(window).Open(-1);
             window.Outline.SelectedItem = FakeScene.Lamp;
             window.Tools.DuplicateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
