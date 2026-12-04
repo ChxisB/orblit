@@ -4,8 +4,15 @@ using Orblit.Editor.App.Theme;
 using Orblit.Editor.Layout.Checks;
 
 // Skia with the editor's own fonts, so every word has its true width. The window tests draw with stub
-// widths and cannot see a cut word. Pass --shots and a folder to save a picture of each view.
+// widths and cannot see a cut word. Pass --shots and a folder to save a picture of each view, and --palette and a
+// name to draw them in Graphite, Orchid or Tide.
 AppBuilder.Configure<ChecksApp>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+var palette = Array.IndexOf(args, "--palette");
+if (palette >= 0 && palette + 1 < args.Length)
+{
+    Palette.Use(Palette.Named(args[palette + 1]));
+}
+
 var at = Array.IndexOf(args, "--shots");
 var look = new Look(at >= 0 && at + 1 < args.Length ? args[at + 1] : null);
 var missed = SelfCheck.Missed().ToList();
