@@ -75,6 +75,9 @@ internal sealed class EditorTheme : Styles
     /// <summary>Height of a field.</summary>
     internal const double FieldHeight = 38;
 
+    /// <summary>Height of a large button and a large field, as the launcher draws them.</summary>
+    internal const double LargeHeight = 48;
+
     /// <summary>The class of a box of a panel menu's map: one place a panel can go.</summary>
     internal const string MapBox = "mapBox";
 
@@ -98,6 +101,9 @@ internal sealed class EditorTheme : Styles
 
     /// <summary>The smaller worded button a toast or a row holds.</summary>
     internal const string Small = "small";
+
+    /// <summary>The taller button and field of the launcher and its dialogs.</summary>
+    internal const string Large = "large";
 
     /// <summary>A tall worded button that holds an icon and two lines, such as a root in New Scene. A checked one is the choice.</summary>
     internal const string Card = "card";
@@ -481,6 +487,16 @@ internal sealed class EditorTheme : Styles
                 new Setter(TemplatedControl.CornerRadiusProperty, Corners),
             },
         };
+        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Large))
+        {
+            Setters =
+            {
+                new Setter(Layoutable.HeightProperty, LargeHeight),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(16, 0)),
+                new Setter(TemplatedControl.FontSizeProperty, 15.0),
+                new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners),
+            },
+        };
         yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Card))
         {
             Setters =
@@ -551,6 +567,15 @@ internal sealed class EditorTheme : Styles
                 new Setter(Layoutable.HeightProperty, SmallHeight + 2),
                 new Setter(TemplatedControl.CornerRadiusProperty, Corners),
                 new Setter(TemplatedControl.FontSizeProperty, 12.0),
+            },
+        };
+        yield return new Style(x => x.OfType<TextBox>().Class(Field).Class(Large))
+        {
+            Setters =
+            {
+                new Setter(Layoutable.HeightProperty, LargeHeight),
+                new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners),
+                new Setter(TemplatedControl.FontSizeProperty, 15.0),
             },
         };
         yield return new Style(x => x.OfType<TextBox>().Class(Field).Class(":focus").Template().OfType<Border>().Name("PART_BorderElement"))
