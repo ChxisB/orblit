@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../first_person_controller.h"
+#include "../virtual_camera.h"
 
 #include "scene/spatial/camera_spatial.h"
 #include "scene/stage/stage.h"
@@ -129,6 +130,33 @@ TEST_CASE("[Stage][FirstPerson] A camera that is not a child of the body warns")
 	rig.body->add_child(head);
 	rig.controller->set_camera(EntityPath("../Head/Far"));
 	CHECK_FALSE(rig.controller->get_configuration_warnings().is_empty());
+}
+
+TEST_CASE("[Stage][FirstPerson] An entity that is not a camera or a shot is left alone") {
+	Rig rig;
+	Entity3D *head = memnew(Entity3D);
+	head->set_name("Head");
+	head->set_position(Vector3(7, 8, 9));
+	rig.body->add_child(head);
+	rig.controller->set_camera(EntityPath("../Head"));
+	rig.enter();
+
+	rig.controller->look(Vector2(0.5f, 0.2f));
+	CHECK(head->get_position().is_equal_approx(Vector3(7, 8, 9)));
+}
+
+TEST_CASE("[Stage][FirstPerson] A shot can be the eye and takes the pitch at the eye height") {
+	Rig rig;
+	VirtualCamera3D *shot = memnew(VirtualCamera3D);
+	shot->set_name("Shot");
+	rig.body->add_child(shot);
+	rig.controller->set_camera(EntityPath("../Shot"));
+	rig.enter();
+
+	rig.controller->set_height(1.0f);
+	rig.controller->look(Vector2(0.0f, 0.3f));
+	CHECK(shot->get_position().y == doctest::Approx(0.9f));
+	CHECK(shot->get_rotation().x == doctest::Approx(0.3f));
 }
 
 TEST_CASE("[Stage][FirstPerson] No camera set still turns the body") {

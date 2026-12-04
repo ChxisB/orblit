@@ -6,13 +6,13 @@
 #include "body_controller.h"
 #include "entity_ref.h"
 
-#include "scene/spatial/camera_spatial.h"
+#include "scene/spatial/entity_spatial.h"
 
 class FirstPersonController3D final : public BodyController3D {
 	ORBLIT_CLASS(FirstPersonController3D, BodyController3D);
 
 	EntityPath camera_path;
-	EntityRef<Camera3D> camera;
+	EntityRef<Entity3D> camera;
 
 	void _resolve_camera();
 	bool _has_camera_off_body() const;

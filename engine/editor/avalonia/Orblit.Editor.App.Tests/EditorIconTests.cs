@@ -20,11 +20,13 @@ public sealed class EditorIconTests
 
     [Theory]
     [InlineData("CameraBoom3D")]
+    [InlineData("CameraDirector3D")]
     [InlineData("ControllerSwitch3D")]
     [InlineData("DeviceSampler")]
     [InlineData("FirstPersonController3D")]
     [InlineData("ScreenSampler")]
     [InlineData("ThirdPersonController3D")]
+    [InlineData("VirtualCamera3D")]
     public void A_controller_class_draws_an_icon_of_its_own(string className)
     {
         Assert.Equal(className, EditorIcons.ForClass(className));
