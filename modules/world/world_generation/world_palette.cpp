@@ -58,6 +58,7 @@ void WorldPalette::set_tiles(const Dictionary &in_tiles) {
 	tiles.clear();
 	for (const KeyValue<Variant, Variant> &entry : in_tiles) {
 		CONTINUE_IF_MSG(entry.key.get_type() != Variant::INT || entry.value.get_type() != Variant::VECTOR4I, "A palette tile maps an int id to a Vector4i.");
+		CONTINUE_IF_MSG(int(entry.key) < 0, "A palette id is 0 or more.");
 		tiles[int(entry.key)] = entry.value;
 	}
 }
@@ -74,6 +75,7 @@ void WorldPalette::set_items(const Dictionary &in_items) {
 	items.clear();
 	for (const KeyValue<Variant, Variant> &entry : in_items) {
 		CONTINUE_IF_MSG(entry.key.get_type() != Variant::INT || entry.value.get_type() != Variant::VECTOR2I, "A palette item maps an int id to a Vector2i.");
+		CONTINUE_IF_MSG(int(entry.key) < 0, "A palette id is 0 or more.");
 		items[int(entry.key)] = entry.value;
 	}
 }
