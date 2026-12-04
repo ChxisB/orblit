@@ -3,7 +3,6 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -355,20 +354,6 @@ internal static class Parts
         Background = EditorBrushes.Shade,
         VerticalAlignment = VerticalAlignment.Center,
         Child = new TextBlock { Text = key, FontFamily = EditorTheme.Mono, FontSize = 12, FontWeight = FontWeight.Medium },
-    };
-
-    /// <summary>The logo's round mark, in its own two colors. Nothing else in the editor draws them.</summary>
-    public static Ellipse LogoMark(double size) => new()
-    {
-        Width = size,
-        Height = size,
-        VerticalAlignment = VerticalAlignment.Center,
-        Fill = new LinearGradientBrush
-        {
-            StartPoint = RelativePoint.TopLeft,
-            EndPoint = RelativePoint.BottomRight,
-            GradientStops = { new GradientStop(Color.Parse("#FFC21A"), 0), new GradientStop(Color.Parse("#FF6A00"), 1) },
-        },
     };
 
     /// <summary>An icon and a word, for the content of a text button, with the key that runs it when there is one.</summary>

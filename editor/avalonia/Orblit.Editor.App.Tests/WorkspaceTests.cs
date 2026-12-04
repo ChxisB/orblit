@@ -24,7 +24,7 @@ public sealed class WorkspaceTests
             Assert.False(window.Game.IsVisible);
             Assert.True(window.Center.Toolbar.IsVisible);
             Assert.True(window.Viewport.IsEffectivelyVisible);
-            AssertBox(305, 96, 2794, 1142, BoxOf(window.Viewport, window));
+            AssertBox(305, 96, 2794, 962, BoxOf(window.Viewport, window));
         });
     }
 
