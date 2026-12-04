@@ -65,7 +65,7 @@ public sealed class ViewportAreaTests
             var tab = BoxOf(strip.Tab, window);
 
             Assert.True(strip.Tab.IsVisible);
-            Assert.Equal([313.0, 113.0, 26.0], [tab.X, tab.Y, tab.Height]);
+            Assert.Equal([313.0, 63.0, 26.0], [tab.X, tab.Y, tab.Height]);
             Assert.Equal(
                 (EditorBrushes.Raised, EditorBrushes.LineStrong, new Thickness(1), EditorTheme.Corners),
                 (strip.Tab.Background, strip.Tab.BorderBrush, strip.Tab.BorderThickness, strip.Tab.CornerRadius));
@@ -85,7 +85,7 @@ public sealed class ViewportAreaTests
             var strip = window.SceneTabs;
             var icon = BoxOf(strip.Icon.GetVisualDescendants().OfType<EditorIcon>().Single(), window);
 
-            AssertBox(BoxOf(strip.Tab, window).X + 9, 118, 16, 16, icon);
+            AssertBox(BoxOf(strip.Tab, window).X + 9, 68, 16, 16, icon);
             Assert.Equal(icon.Right + 4, BoxOf(strip.Label, window).X);
         });
     }
@@ -158,8 +158,8 @@ public sealed class ViewportAreaTests
             var first = BoxOf(modes, window);
             var floating = EditorColors.Floating;
 
-            Assert.Equal([317.0, 158.0, 36.0], [first.X, first.Y, first.Height]);
-            Assert.Equal([first.Right + 12, 158.0, 36.0], [BoxOf(options, window).X, BoxOf(options, window).Y, BoxOf(options, window).Height]);
+            Assert.Equal([317.0, 108.0, 36.0], [first.X, first.Y, first.Height]);
+            Assert.Equal([first.Right + 12, 108.0, 36.0], [BoxOf(options, window).X, BoxOf(options, window).Y, BoxOf(options, window).Height]);
             Assert.All(Pills(window), pill => Assert.Equal(
                 (EditorBrushes.Floating, EditorBrushes.LineStrong, EditorTheme.IslandCorners),
                 (pill.Background, pill.BorderBrush, pill.CornerRadius)));
@@ -185,7 +185,7 @@ public sealed class ViewportAreaTests
             Assert.Equal(["ToolSelect", "ToolMove", "ToolRotate", "ToolScale", "GuiTabMenuHl"], Items(Pills(window)[0]).Select(Kind));
             Assert.Equal(["Object", "|", "Snap", "options", "|", "Lock", "Group", "|", "Ruler"], Items(Pills(window)[1]).Select(Kind));
             Assert.All(Tools(window), tool => Assert.Equal(26, tool.Bounds.Height));
-            Assert.All(Tools(window), tool => Assert.Equal(163, BoxOf(tool, window).Y));
+            Assert.All(Tools(window), tool => Assert.Equal(113, BoxOf(tool, window).Y));
             Assert.All(new[] { toolbar.LocalButton, toolbar.TrackballButton, toolbar.KeepChildrenButton }, option => Assert.False(option.IsChecked));
         });
     }
@@ -586,7 +586,7 @@ public sealed class ViewportAreaTests
             var pill = BoxOf(overlay.View, window);
             var chevron = overlay.ProjectionButton.GetVisualDescendants().OfType<EditorIcon>().Single();
 
-            Assert.Equal([3087.0, 158.0, 36.0], [pill.Right, pill.Y, pill.Height]);
+            Assert.Equal([3087.0, 108.0, 36.0], [pill.Right, pill.Y, pill.Height]);
             Assert.Equal(EditorBrushes.Floating, overlay.View.Background);
             Assert.Equal(26, overlay.ProjectionButton.Bounds.Height);
             Assert.Equal("Perspective", overlay.ProjectionLabel);
@@ -602,7 +602,7 @@ public sealed class ViewportAreaTests
         {
             var (window, _) = OpenWithViewport();
 
-            AssertBox(2999, 206, 100, 100, BoxOf(window.Center.Overlay.Axes, window));
+            AssertBox(2999, 156, 100, 100, BoxOf(window.Center.Overlay.Axes, window));
         });
     }
 

@@ -21,8 +21,8 @@ internal enum WorkspaceGroup
 }
 
 /// <summary>
-/// The top strip: the logo, the Menu button and the project, the workspace group in the middle, then Search and the
-/// run buttons at the right. The sub bar under it picks the mode of the group.
+/// The top strip: the logo, the Menu button and the project, the workspace group in the middle with the mode of the
+/// group beside it, then Search and the run buttons at the right. One row holds all of it.
 /// </summary>
 internal sealed class TitleBar : Grid
 {
@@ -32,7 +32,7 @@ internal sealed class TitleBar : Grid
     // The system draws the traffic lights over the left of the bar, so the heading starts after them.
     const double TitleLeft = 92;
 
-    const double SearchWidth = 200;
+    const double SearchWidth = 140;
 
     /// <summary>The name of the workspace that edits the scene in the viewport with a 3D camera.</summary>
     internal const string Spatial = "3D";
@@ -49,7 +49,7 @@ internal sealed class TitleBar : Grid
     /// <summary>The name of the workspace that runs the project and stops it.</summary>
     internal const string Game = "Game";
 
-    // Name, icon, the word the sub bar shows, what the card says the workspace is for, and the engine's name where it differs.
+    // Name, icon, the word the mode pill shows, what the card says the workspace is for, and the engine's name where it differs.
     static readonly (string Name, string Icon, string Word, string Line, string? Engine)[] Modes =
     [
         (Planar, "2D", "2D", "Make 2D scenes, menus and buttons.", null),
@@ -100,7 +100,7 @@ internal sealed class TitleBar : Grid
         var script = _modes[3];
         // The Game tab of the header is also the Game workspace, so Tabs lists the five workspaces the engine has.
         Tabs = [planar, spatial, script, graph, _groups[2]];
-        SubBar = new SubBar([planar, spatial], [graph, script]);
+        ModePill = new ModePill([planar, spatial], [graph, script]);
         Mark(Spatial);
         Switcher = Parts.TabGroup(_groups);
         SetColumn(Switcher, 1);
@@ -116,9 +116,18 @@ internal sealed class TitleBar : Grid
             Children = { SearchButton, Run },
         };
         SetColumn(end, 2);
+        // The mode pill starts the right half and the buttons end it, so the group stays centered while the pill comes and goes.
+        var right = new Grid
+        {
+            ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto"),
+            VerticalAlignment = VerticalAlignment.Center,
+            Margin = new Thickness(Gaps.Item, 0, 0, 0),
+            Children = { ModePill, end },
+        };
+        SetColumn(right, 2);
         Children.Add(start);
         Children.Add(Switcher);
-        Children.Add(end);
+        Children.Add(right);
         PointerPressed += BeginMove;
     }
 
@@ -147,8 +156,8 @@ internal sealed class TitleBar : Grid
     /// <summary>The group of header tabs: World, Logic and Game.</summary>
     internal Border Switcher { get; }
 
-    /// <summary>The row under the header that picks 2D or 3D under World and Visual or Code under Logic.</summary>
-    internal SubBar SubBar { get; }
+    /// <summary>The pill beside the group that picks 2D or 3D under World and Visual or Code under Logic.</summary>
+    internal ModePill ModePill { get; }
 
     /// <summary>The play buttons: Play with its dropdown, or Stop while the game runs.</summary>
     internal StackPanel Run { get; }
@@ -158,7 +167,7 @@ internal sealed class TitleBar : Grid
     /// <summary>The tabs of the header's group, in order. Pressing one chooses its group's last mode.</summary>
     internal IReadOnlyList<WorkspaceTab> Groups => _groups;
 
-    /// <summary>The five workspaces of the engine: 2D, 3D, Script, Graph and Game. The first four sit in the sub bar.</summary>
+    /// <summary>The five workspaces of the engine: 2D, 3D, Script, Graph and Game. The first four sit in the mode pill.</summary>
     internal IReadOnlyList<WorkspaceTab> Tabs { get; }
 
     /// <summary>The place of the header that holds the workspace.</summary>
@@ -209,7 +218,7 @@ internal sealed class TitleBar : Grid
             _groups[at].IsChecked = at == (int)group;
         }
 
-        SubBar.Show(group);
+        ModePill.Show(group);
     }
 
     // A short window cuts both names, and the heading's hover card gives them whole. Each part keeps its own gap, so a
