@@ -237,7 +237,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _toolbar.LockButton.Click += (_, _) => ToggleFlag(_scene!.SetLocked, selected => selected.Locked, "Locked", "Unlocked");
         _toolbar.GroupButton.Click += (_, _) => ToggleFlag(_scene!.SetGrouped, selected => selected.Grouped, "Grouped", "Ungrouped");
         _toolbar.KeepChildrenButton.IsCheckedChanged += (_, _) => _scene?.KeepChildren = _toolbar.KeepChildren;
-        _center = new CenterArea(new CenterParts(_sceneTabs, _toolbar, _viewport, _bottomBar, CommandKey));
+        _center = new CenterArea(new CenterParts(_sceneTabs, _toolbar, _viewport, _bottomBar, CommandKey, new FirstSteps(user)));
         _docks = new DockArea(_center, _sceneDock, _fileDock, _inspectorDock) { LeastMiddle = ViewportMiddle };
         _ai.Requested += ToggleAssistant;
         _ai.DockRequested += OpenAssistant;
@@ -556,6 +556,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _scenes.MarkOpen(_scene!.SceneFile);
         _save.IsEnabled = _root is not null;
         _center.NoScene.IsVisible = _root is null;
+        _center.FirstSteps.Show(_root is not null);
         _center.NoScene.ShowRecent(RecentScenes());
         ShowGame();
         _sceneTabs.Show(_root, SceneLabel(), _scene!.SceneFile);

@@ -46,6 +46,19 @@ public sealed class EditorSettingsTests : IDisposable
     }
 
     [Fact]
+    public void The_First_steps_card_is_shown_until_it_is_hidden_and_then_stays_hidden()
+    {
+        var settings = new EditorSettings(File);
+        Assert.False(settings.FirstStepsHidden());
+
+        settings.HideFirstSteps();
+        settings.HideFirstSteps();
+
+        Assert.True(new EditorSettings(File).FirstStepsHidden());
+        Assert.Single(System.IO.File.ReadAllLines(File), line => line.StartsWith("first_steps_hidden=", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void A_Windows_folder_keeps_its_backslashes()
     {
         new EditorSettings(File).SetProjectsFolder(@"C:\Users\sam\Games");
