@@ -73,7 +73,7 @@ internal sealed class EditorChecks : IChecks
         ("every virtual the engine lists for a script's base type makes a function with the signature it names and no error", GraphScriptOverrides),
         ("a project setting is listed with its default, written to project.orblit as one key, and reset, with the rest of the file kept", ProjectSettingIsWrittenAndReset),
         ("an engine class is told from a free name, and a file reference the engine does not know stays as written", AutoloadQuestions),
-        ("a debug link listens on a loopback port, takes a game that connects, lets go when it closes, and drops commands while no game is there", DebugLinkAcceptsAGame),
+        ("a debug link listens on a loopback port, takes a game that connects, lets go when it closes, and drops commands and embed messages while no game is there", DebugLinkAcceptsAGame),
     ];
 
     void ProjectSettingIsWrittenAndReset()
@@ -1262,6 +1262,20 @@ internal sealed class EditorChecks : IChecks
         link.SetBreakpoint("res://none.ograph#main", 1, true);
         link.RequestVariables(0);
         link.RequestWire(0, 1, 0);
+        link.EmbedSize(640, 360);
+        link.EmbedFocus(true);
+        link.EmbedPointer(true);
+        var key = _host.Construct("InputEventKey");
+        try
+        {
+            link.EmbedEvent(key);
+        }
+        finally
+        {
+            _host.Release(key);
+        }
+
+        Assert.Equal(0, link.State.ContextId);
 
         using (var client = new TcpClient())
         {
