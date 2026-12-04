@@ -44,8 +44,8 @@ public sealed class ScenesPanelTests
             var window = OpenAtReferenceSize();
             var panel = window.Scenes;
 
-            AssertBox(17, 721, 146, 28, BoxOf(panel.PathBox, window));
-            AssertBox(171, 719, 108, 32, BoxOf(panel.LayoutChoice, window));
+            AssertBox(21, 723, 146, 28, BoxOf(panel.PathBox, window));
+            AssertBox(175, 721, 108, 32, BoxOf(panel.LayoutChoice, window));
             Assert.Equal(["Tree", "List"], panel.LayoutChoice.Choices.Select(choice => choice.Content as string));
         });
     }
@@ -100,8 +100,8 @@ public sealed class ScenesPanelTests
             var window = OpenAtReferenceSize();
             var panel = window.Scenes;
 
-            AssertBox(17, 753, 183, 28, BoxOf(panel.FilterBox, window));
-            AssertBox(208, 754, 71, 26, BoxOf(panel.SortButton, window));
+            AssertBox(21, 755, 183, 28, BoxOf(panel.FilterBox, window));
+            AssertBox(212, 756, 71, 26, BoxOf(panel.SortButton, window));
             Assert.Equal("Find a file", panel.FilterBox.PlaceholderText);
             Assert.Equal(["Name"], Texts(panel.SortButton));
             Assert.Equal("Picks the order of the files in each folder. Folders stay on top.", ((HoverCard)ToolTip.GetTip(panel.SortButton)!).Line);
@@ -275,7 +275,7 @@ public sealed class ScenesPanelTests
             var items = Items(window);
 
             Assert.Equal(["res://", "enemies", "levels", "field.oscn", "spin.cs"], Names(window));
-            Assert.Equal([793.0, 819.0, 845.0, 871.0], items.Take(4).Select(item => BoxOf(item, window).Y));
+            Assert.Equal([795.0, 821.0, 847.0, 873.0], items.Take(4).Select(item => BoxOf(item, window).Y));
         });
     }
 
@@ -302,9 +302,9 @@ public sealed class ScenesPanelTests
             var window = OpenAtReferenceSize();
             var items = Items(window);
 
-            Assert.Equal(31, BoxOf(RowIconOf(items[0]), window).X);
-            Assert.Equal(51, BoxOf(items[0].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
-            Assert.Equal(67, BoxOf(items[1].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
+            Assert.Equal(35, BoxOf(RowIconOf(items[0]), window).X);
+            Assert.Equal(55, BoxOf(items[0].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
+            Assert.Equal(71, BoxOf(items[1].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
         });
     }
 

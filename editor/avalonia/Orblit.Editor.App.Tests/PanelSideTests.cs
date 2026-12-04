@@ -1,6 +1,7 @@
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Orblit.Editor.App.Shell;
+using Orblit.Editor.App.Theme;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
 
 namespace Orblit.Editor.App.Tests;
@@ -60,9 +61,9 @@ public sealed class PanelSideTests
             Click(window.SceneDock.Map.Boxes[(int)DockSlot.LowerRight]);
             window.UpdateLayout();
 
-            AssertBox(8, 102, 280, 1141, BoxOf(window.FileDock, window));
-            AssertBox(3116, 102, 316, 567, BoxOf(window.InspectorDock, window));
-            AssertBox(3116, 677, 316, 566, BoxOf(window.SceneDock, window));
+            AssertBox(12, 106, 280, 1133, BoxOf(window.FileDock, window));
+            AssertBox(3112, 106, 316, 561, BoxOf(window.InspectorDock, window));
+            AssertBox(3112, 679, 316, 560, BoxOf(window.SceneDock, window));
         });
     }
 
@@ -77,7 +78,7 @@ public sealed class PanelSideTests
             window.SceneDock.ToggleTab("Import");
             window.UpdateLayout();
 
-            AssertBox(8, 102, 280, 1141, BoxOf(window.FileDock, window));
+            AssertBox(12, 106, 280, 1133, BoxOf(window.FileDock, window));
         });
     }
 
@@ -92,8 +93,8 @@ public sealed class PanelSideTests
 
             Assert.False(window.LeftSide.IsVisible);
             Assert.False(window.RightSide.IsVisible);
-            Assert.Equal(8, BoxOf(window.Center, window).X);
-            Assert.Equal(window.Bounds.Width - 16, BoxOf(window.Center, window).Width);
+            Assert.Equal(12, BoxOf(window.Center, window).X);
+            Assert.Equal(window.Bounds.Width - 2 * Gaps.Island, BoxOf(window.Center, window).Width);
         });
     }
 

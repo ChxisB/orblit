@@ -2,6 +2,7 @@ using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Orblit.Editor.App.Shell;
+using Orblit.Editor.App.Theme;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
 
 namespace Orblit.Editor.App.Tests;
@@ -50,7 +51,7 @@ public sealed class ScriptWorkspaceTests
             Assert.True(window.Script.IsVisible);
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.False(window.Viewport.IsEffectivelyVisible);
-            AssertBox(8, 102, 3424, 1141, BoxOf(window.Script, window));
+            AssertBox(12, 106, 3416, 1133, BoxOf(window.Script, window));
             Assert.Equal(["res://spin.cs", "res://enemies/slime.cs"], (IEnumerable<string>)window.Script.List.ItemsSource!);
         });
     }
@@ -252,7 +253,7 @@ public sealed class ScriptWorkspaceTests
             Assert.False(window.Center.Stage.IsVisible);
             Assert.False(window.LeftSide.IsVisible);
             Assert.False(window.RightSide.IsVisible);
-            Assert.Equal(window.Bounds.Width - 16, BoxOf(window.Center, window).Width);
+            Assert.Equal(window.Bounds.Width - 2 * Gaps.Island, BoxOf(window.Center, window).Width);
 
             ClickOn(window.Bar.Tabs.Single(tab => tab.Label == TitleBar.Spatial), window);
             window.UpdateLayout();

@@ -45,9 +45,9 @@ public sealed class InspectorPaneTests
             var window = OpenAtReferenceSize();
             var pane = window.InspectorPane;
 
-            AssertBox(3125, 148, 24, 24, BoxOf(pane.BackButton, window));
-            AssertBox(3153, 148, 24, 24, BoxOf(pane.ForwardButton, window));
-            AssertBox(3185, 144, 238, 32, BoxOf(pane.Chip, window));
+            AssertBox(3121, 152, 24, 24, BoxOf(pane.BackButton, window));
+            AssertBox(3149, 152, 24, 24, BoxOf(pane.ForwardButton, window));
+            AssertBox(3181, 148, 238, 32, BoxOf(pane.Chip, window));
             Assert.Equal(("Recently inspected", "Pick one to look at it again."), (Card(pane.Chip).Title, Card(pane.Chip).Line));
         });
     }
@@ -60,8 +60,8 @@ public sealed class InspectorPaneTests
             var window = OpenAtReferenceSize();
             var pane = window.InspectorPane;
 
-            AssertBox(3125, 178, 264, 28, BoxOf(pane.FilterBox, window));
-            AssertBox(3397, 179, 26, 26, BoxOf(pane.MoreButton, window));
+            AssertBox(3121, 182, 264, 28, BoxOf(pane.FilterBox, window));
+            AssertBox(3393, 183, 26, 26, BoxOf(pane.MoreButton, window));
             Assert.Equal("Find a setting", pane.FilterBox.PlaceholderText);
             Assert.Equal("More", Card(pane.MoreButton).Title);
             Assert.Equal("More", AutomationProperties.GetName(pane.MoreButton));
@@ -76,7 +76,7 @@ public sealed class InspectorPaneTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(3117, 207, 314, 1035, BoxOf(window.InspectorPane.Viewer, window));
+            AssertBox(3113, 211, 314, 1027, BoxOf(window.InspectorPane.Viewer, window));
             Assert.Same(window.Inspector, window.InspectorPane.Viewer.Content);
         });
     }
