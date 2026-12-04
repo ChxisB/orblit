@@ -36,7 +36,7 @@ internal sealed class Nav : DockPanel
             Margin = new Thickness(Gaps.Item, 0, 0, 28),
             Children =
             {
-                Parts.LogoMark(28),
+                new EditorIcon("Orblit") { Width = 28, Height = 28, VerticalAlignment = VerticalAlignment.Center },
                 new TextBlock { FontSize = 21, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Inlines = new InlineCollection { new Run("Orb"), new Run("lit") { Foreground = EditorBrushes.Accent } } },
             },
         };
