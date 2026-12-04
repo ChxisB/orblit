@@ -61,7 +61,7 @@ Vector3 turn_axis(const Vector3 &p_axis, float p_azimuth, float p_pitch) {
 }
 
 // Three draws in a fixed order. Passing them as arguments would let each compiler pick its own order,
-// and one seed would grow a different tree on each platform.
+// and one seed would grow a different tree on each compiler.
 Vector3 random_offset(RandomPCG &r_rng) {
 	Vector3 offset;
 	offset.x = r_rng.randf() * 2.0f - 1.0f;
@@ -258,6 +258,8 @@ Vector3 carry_axis(const Vector3 &p_axis, const Vector3 &p_direction) {
 	return flat.length_squared() > FLAT_EPSILON ? flat.normalized() : p_direction.get_any_perpendicular().normalized();
 }
 
+// shortcut: normals are the flat radial direction and ignore the taper slope, fine at a gentle taper,
+// tilt them along the branch by the change in radius when a steep taper shows.
 void add_rings(MeshBuffers &r_buffers, const TreeBranch &p_branch, int p_radial) {
 	Vector3 axis;
 	float distance = 0.0f;
@@ -372,7 +374,6 @@ void TreeMesh3D::register_members() {
 	ADD_GROUP("Trunk", "trunk_");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "trunk_height", PROPERTY_HINT_RANGE, "0.01,100,0.01,or_greater,suffix:m"), "set_trunk_height", "get_trunk_height");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "trunk_radius", PROPERTY_HINT_RANGE, "0.001,10,0.001,or_greater,suffix:m"), "set_trunk_radius", "get_trunk_radius");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "taper", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_taper", "get_taper");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "trunk_material", PROPERTY_HINT_RESOURCE_TYPE, "BaseMaterial3D,ShaderMaterial"), "set_trunk_material", "get_trunk_material");
 	ADD_GROUP("Branches", "");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "branch_levels", PROPERTY_HINT_RANGE, "0,4,1"), "set_branch_levels", "get_branch_levels");
@@ -381,6 +382,7 @@ void TreeMesh3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "spread", PROPERTY_HINT_RANGE, "0,90,0.1,degrees"), "set_spread", "get_spread");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "droop", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_droop", "get_droop");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "wobble", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_wobble", "get_wobble");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "taper", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_taper", "get_taper");
 	ADD_GROUP("Detail", "");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "radial_segments", PROPERTY_HINT_RANGE, "3,32,1"), "set_radial_segments", "get_radial_segments");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "length_segments", PROPERTY_HINT_RANGE, "1,32,1"), "set_length_segments", "get_length_segments");
