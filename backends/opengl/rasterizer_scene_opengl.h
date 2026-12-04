@@ -1,0 +1,981 @@
+/**************************************************************************/
+/*  rasterizer_scene_opengl.h                                              */
+
+#pragma once
+
+#ifdef GLES3_ENABLED
+
+#include "backends/opengl/storage/light_storage.h"
+#include "backends/opengl/storage/material_storage.h"
+#include "core/containers/paged_allocator.h"
+#include "core/containers/rid_owner.h"
+#include "core/containers/self_list.h"
+#include "core/math/projection.h"
+#include "systems/rendering/renderer_scene_render.h"
+#include "systems/rendering/rendering_system_enums.h"
+#include "systems/rendering/rendering_system_types.h"
+
+class RenderSceneBuffersGLES3;
+
+enum RenderListType {
+	RENDER_LIST_OPAQUE, //used for opaque objects
+	RENDER_LIST_ALPHA, //used for transparent objects
+	RENDER_LIST_SECONDARY, //used for shadows and other objects
+	RENDER_LIST_MAX
+};
+
+enum PassMode {
+	PASS_MODE_COLOR,
+	PASS_MODE_COLOR_TRANSPARENT,
+	PASS_MODE_SHADOW,
+	PASS_MODE_DEPTH,
+	PASS_MODE_MATERIAL,
+	PASS_MODE_MOTION_VECTORS,
+};
+
+// These should share as much as possible with SkyUniform Location
+enum SceneUniformLocation {
+	SCENE_TONEMAP_UNIFORM_LOCATION,
+	SCENE_EMPTY3, // Unused, but free to be used by a new one. Left here to avoid renumbering everything in the shader
+	SCENE_DATA_UNIFORM_LOCATION,
+	SCENE_MATERIAL_UNIFORM_LOCATION,
+	SCENE_EMPTY1, // Unused, put here to avoid conflicts with SKY_DIRECTIONAL_LIGHT_UNIFORM_LOCATION.
+	SCENE_OMNILIGHT_UNIFORM_LOCATION,
+	SCENE_SPOTLIGHT_UNIFORM_LOCATION,
+	SCENE_AREALIGHT_UNIFORM_LOCATION,
+	SCENE_DIRECTIONAL_LIGHT_UNIFORM_LOCATION,
+	SCENE_MULTIVIEW_UNIFORM_LOCATION,
+	SCENE_POSITIONAL_SHADOW_UNIFORM_LOCATION,
+	SCENE_DIRECTIONAL_SHADOW_UNIFORM_LOCATION,
+	SCENE_EMPTY2, // Unused, put here to avoid conflicts with SKY_MULTIVIEW_UNIFORM_LOCATION.
+	SCENE_PREV_DATA_UNIFORM_LOCATION,
+	SCENE_PREV_MULTIVIEW_UNIFORM_LOCATION,
+	SCENE_DECAL_DATA,
+};
+
+enum SkyUniformLocation {
+	SKY_TONEMAP_UNIFORM_LOCATION,
+	SKY_EMPTY12, // Unused, but free to be used by a new one. Left here to avoid renumbering everything in the shader
+	SKY_EMPTY1, // Unused, put here to avoid conflicts with SCENE_DATA_UNIFORM_LOCATION.
+	SKY_MATERIAL_UNIFORM_LOCATION,
+	SKY_DIRECTIONAL_LIGHT_UNIFORM_LOCATION,
+	SKY_EMPTY2, // Unused, put here to avoid conflicts with SCENE_OMNILIGHT_UNIFORM_LOCATION.
+	SKY_EMPTY3, // Unused, put here to avoid conflicts with SCENE_SPOTLIGHT_UNIFORM_LOCATION.
+	SKY_EMPTY4, // Unused, put here to avoid conflicts with SCENE_AREALIGHT_UNIFORM_LOCATION.
+	SKY_EMPTY5, // Unused, put here to avoid conflicts with SCENE_DIRECTIONAL_LIGHT_UNIFORM_LOCATION.
+	SKY_EMPTY6, // Unused, put here to avoid conflicts with SCENE_MULTIVIEW_UNIFORM_LOCATION.
+	SKY_EMPTY7, // Unused, put here to avoid conflicts with SCENE_POSITIONAL_SHADOW_UNIFORM_LOCATION.
+	SKY_EMPTY8, // Unused, put here to avoid conflicts with SCENE_DIRECTIONAL_SHADOW_UNIFORM_LOCATION.
+	SKY_MULTIVIEW_UNIFORM_LOCATION,
+	SKY_EMPTY9, // Unused, put here to avoid conflicts with SCENE_PREV_DATA_UNIFORM_LOCATION.
+	SKY_EMPTY10, // Unused, put here to avoid conflicts with SCENE_PREV_MULTIVIEW_UNIFORM_LOCATION.
+	SKY_EMPTY11, // Unused, put here to avoid conflicts with SCENE_DECAL_DATA.
+};
+
+struct RenderDataGLES3 {
+	Ref<RenderSceneBuffersGLES3> render_buffers;
+	bool transparent_bg = false;
+	Rect2i render_region;
+
+	Transform3D cam_transform;
+	Transform3D inv_cam_transform;
+	Projection cam_projection;
+	bool cam_orthogonal = false;
+	uint32_t camera_visible_layers = 0xFFFFFFFF;
+
+	// For billboards to cast correct shadows.
+	Transform3D main_cam_transform;
+
+	// For stereo rendering
+	uint32_t view_count = 1;
+	Vector3 view_eye_offset[RendererSceneRender::MAX_RENDER_VIEWS];
+	Projection view_projection[RendererSceneRender::MAX_RENDER_VIEWS];
+
+	float z_near = 0.0;
+	float z_far = 0.0;
+
+	const PagedArray<RenderGeometryInstance *> *instances = nullptr;
+	const PagedArray<RID> *lights = nullptr;
+	const PagedArray<RID> *reflection_probes = nullptr;
+	RID environment;
+	RID camera_attributes;
+	RID shadow_atlas;
+	RID reflection_probe;
+	int reflection_probe_pass = 0;
+
+	float lod_distance_multiplier = 0.0;
+	float screen_mesh_lod_threshold = 0.0;
+
+	uint32_t directional_light_count = 0;
+	uint32_t directional_shadow_count = 0;
+
+	uint32_t spot_light_count = 0;
+	uint32_t omni_light_count = 0;
+	uint32_t area_light_count = 0;
+
+	float luminance_multiplier = 1.0;
+
+	RenderingSystemTypes::RenderInfo *render_info = nullptr;
+
+	/* Shadow data */
+	const RendererSceneRender::RenderShadowData *render_shadows = nullptr;
+	int render_shadow_count = 0;
+};
+
+class RasterizerCanvasGLES3;
+
+class RasterizerSceneGLES3 : public RendererSceneRender {
+private:
+	static RasterizerSceneGLES3 *singleton;
+	RenderingSystemEnums::ViewportDebugDraw debug_draw = RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_DISABLED;
+	uint64_t scene_pass = 0;
+
+	template <typename T>
+	struct InstanceSort {
+		float depth;
+		T *instance = nullptr;
+		bool operator<(const InstanceSort &in_sort) const {
+			return depth < in_sort.depth;
+		}
+	};
+
+	struct SceneGlobals {
+		RID shader_default_version;
+		RID default_material;
+		RID default_shader;
+		RID overdraw_material;
+		RID overdraw_shader;
+	} scene_globals;
+
+	GLES3::SceneMaterialData *default_material_data_ptr = nullptr;
+	GLES3::SceneMaterialData *overdraw_material_data_ptr = nullptr;
+
+	struct LTC {
+		RID lut1_texture;
+		RID lut2_texture;
+	} ltc;
+
+	/* LIGHT INSTANCE */
+
+	struct LightData {
+		float position[3];
+		float inv_radius;
+
+		float direction[3]; // Only used by SpotLight
+		float size;
+
+		float color[3];
+		float attenuation;
+
+		float inv_spot_attenuation;
+		float cos_spot_angle;
+		float specular_amount;
+		float shadow_opacity;
+
+		float pad[3];
+		uint32_t bake_mode;
+
+		float area_width[4]; // 4th is padding
+		float area_height[4];
+	};
+	static_assert(sizeof(LightData) % 16 == 0, "LightData size must be a multiple of 16 bytes");
+
+	struct DirectionalLightData {
+		float direction[3];
+		float energy;
+
+		float color[3];
+		float size;
+
+		uint32_t enabled : 1; // For use by SkyShaders
+		uint32_t bake_mode : 2;
+		float shadow_opacity;
+		float specular;
+		uint32_t mask;
+	};
+	static_assert(sizeof(DirectionalLightData) % 16 == 0, "DirectionalLightData size must be a multiple of 16 bytes");
+
+	struct ShadowData {
+		float shadow_matrix[16];
+
+		float light_position[3];
+		float shadow_normal_bias;
+
+		float pad[3];
+		float shadow_atlas_pixel_size;
+	};
+	static_assert(sizeof(ShadowData) % 16 == 0, "ShadowData size must be a multiple of 16 bytes");
+
+	struct DirectionalShadowData {
+		float direction[3];
+		float shadow_atlas_pixel_size;
+		float shadow_normal_bias[4];
+		float shadow_split_offsets[4];
+		float shadow_matrices[4][16];
+		float fade_from;
+		float fade_to;
+		uint32_t blend_splits; // Not exposed to the shader.
+		uint32_t pad;
+	};
+	static_assert(sizeof(DirectionalShadowData) % 16 == 0, "DirectionalShadowData size must be a multiple of 16 bytes");
+
+	class GeometryInstanceGLES3;
+
+	// Cached data for drawing surfaces
+	struct GeometryInstanceSurface {
+		enum {
+			FLAG_PASS_DEPTH = 1,
+			FLAG_PASS_OPAQUE = 2,
+			FLAG_PASS_ALPHA = 4,
+			FLAG_PASS_SHADOW = 8,
+			FLAG_USES_SHARED_SHADOW_MATERIAL = 128,
+			FLAG_USES_SCREEN_TEXTURE = 2048,
+			FLAG_USES_DEPTH_TEXTURE = 4096,
+			FLAG_USES_NORMAL_TEXTURE = 8192,
+			FLAG_USES_DOUBLE_SIDED_SHADOWS = 16384,
+			FLAG_USES_STENCIL = 32768,
+		};
+
+		union {
+			struct {
+				uint64_t sort_key1;
+				uint64_t sort_key2;
+			};
+			struct {
+				uint64_t lod_index : 8;
+				uint64_t surface_index : 8;
+				uint64_t geometry_id : 32;
+				uint64_t material_id_low : 16;
+
+				uint64_t material_id_hi : 16;
+				uint64_t shader_id : 32;
+				uint64_t uses_softshadow : 1;
+				uint64_t uses_projector : 1;
+				uint64_t uses_forward_gi : 1;
+				uint64_t uses_lightmap : 1;
+				uint64_t depth_layer : 4;
+				uint64_t priority : 8;
+			};
+		} sort;
+
+		RenderingSystemEnums::PrimitiveType primitive = RenderingSystemEnums::PRIMITIVE_MAX;
+		uint32_t flags = 0;
+		uint32_t surface_index = 0;
+		uint32_t lod_index = 0;
+		uint32_t index_count = 0;
+		int32_t light_pass_index = -1;
+		bool finished_base_pass = false;
+
+		void *surface = nullptr;
+		GLES3::SceneShaderData *shader = nullptr;
+		GLES3::SceneMaterialData *material = nullptr;
+
+		void *surface_shadow = nullptr;
+		GLES3::SceneShaderData *shader_shadow = nullptr;
+		GLES3::SceneMaterialData *material_shadow = nullptr;
+
+		GeometryInstanceSurface *next = nullptr;
+		GeometryInstanceGLES3 *owner = nullptr;
+	};
+
+	struct GeometryInstanceLightmapSH {
+		Color sh[9];
+	};
+
+	class GeometryInstanceGLES3 : public RenderGeometryInstanceBase {
+	public:
+		//used during rendering
+		bool store_transform_cache = true;
+
+		// Used for generating motion vectors.
+		Transform3D prev_transform;
+		bool is_prev_transform_stored = false;
+
+		int32_t instance_count = 0;
+
+		bool can_sdfgi = false;
+		bool using_projectors = false;
+		bool using_softshadows = false;
+
+		struct LightPass {
+			int32_t light_id = -1; // Position in the light uniform buffer.
+			int32_t shadow_id = -1; // Position in the shadow uniform buffer.
+			RID light_instance_rid;
+			bool is_omni = false;
+		};
+
+		LocalVector<LightPass> light_passes;
+
+		uint32_t paired_omni_light_count = 0;
+		uint32_t paired_spot_light_count = 0;
+		uint32_t paired_area_light_count = 0;
+		LocalVector<RID> paired_omni_lights;
+		LocalVector<RID> paired_spot_lights;
+		LocalVector<RID> paired_area_lights;
+		LocalVector<uint32_t> omni_light_gl_cache;
+		LocalVector<uint32_t> spot_light_gl_cache;
+		LocalVector<uint32_t> area_light_gl_cache;
+
+		LocalVector<RID> paired_reflection_probes;
+		LocalVector<RID> reflection_probe_rid_cache;
+		LocalVector<Transform3D> reflection_probes_local_transform_cache;
+
+		uint32_t decals_count = 0;
+		int32_t decals[MAX_DECAL_CULL];
+
+		RID lightmap_instance;
+		Rect2 lightmap_uv_scale;
+		uint32_t lightmap_slice_index;
+		GeometryInstanceLightmapSH *lightmap_sh = nullptr;
+
+		// Used during setup.
+		GeometryInstanceSurface *surface_caches = nullptr;
+		SelfList<GeometryInstanceGLES3> dirty_list_element;
+
+		GeometryInstanceGLES3() :
+				dirty_list_element(this) {}
+
+		virtual void _mark_dirty() override;
+		virtual void set_use_lightmap(RID in_lightmap_instance, const Rect2 &in_lightmap_uv_scale, int in_lightmap_slice_index) override;
+		virtual void set_lightmap_capture(const Color *in_sh9) override;
+
+		virtual void clear_light_instances() override;
+		virtual void pair_light_instance(const RID in_light_instance, RenderingSystemEnums::LightType light_type, uint32_t placement_idx) override;
+		virtual void pair_reflection_probe_instances(const RID *in_reflection_probe_instances, uint32_t in_reflection_probe_instance_count) override;
+		virtual void pair_decal_instances(const RID *in_decal_instances, uint32_t in_decal_instance_count) override;
+		virtual void pair_voxel_gi_instances(const RID *in_voxel_gi_instances, uint32_t in_voxel_gi_instance_count) override {}
+
+		virtual void set_softshadow_projector_pairing(bool in_softshadow, bool in_projector) override {}
+	};
+
+	virtual uint32_t get_max_lights_total() override;
+	virtual uint32_t get_max_lights_per_mesh() override;
+
+	enum {
+		INSTANCE_DATA_FLAGS_DYNAMIC = 1 << 3,
+		INSTANCE_DATA_FLAGS_NON_UNIFORM_SCALE = 1 << 4,
+		INSTANCE_DATA_FLAG_USE_GI_BUFFERS = 1 << 5,
+		INSTANCE_DATA_FLAG_USE_LIGHTMAP_CAPTURE = 1 << 7,
+		INSTANCE_DATA_FLAG_USE_LIGHTMAP = 1 << 8,
+		INSTANCE_DATA_FLAG_USE_SH_LIGHTMAP = 1 << 9,
+		INSTANCE_DATA_FLAG_USE_VOXEL_GI = 1 << 10,
+		INSTANCE_DATA_FLAG_PARTICLES = 1 << 11,
+		INSTANCE_DATA_FLAG_MULTIMESH = 1 << 12,
+		INSTANCE_DATA_FLAG_MULTIMESH_FORMAT_2D = 1 << 13,
+		INSTANCE_DATA_FLAG_MULTIMESH_HAS_COLOR = 1 << 14,
+		INSTANCE_DATA_FLAG_MULTIMESH_HAS_CUSTOM_DATA = 1 << 15,
+	};
+
+	static void _geometry_instance_dependency_changed(Dependency::DependencyChangedNotification in_notification, DependencyTracker *in_tracker);
+	static void _geometry_instance_dependency_deleted(const RID &in_dependency, DependencyTracker *in_tracker);
+
+	SelfList<GeometryInstanceGLES3>::List geometry_instance_dirty_list;
+
+	// Use PagedAllocator instead of RID to maximize performance
+	PagedAllocator<GeometryInstanceGLES3> geometry_instance_alloc;
+	PagedAllocator<GeometryInstanceSurface> geometry_instance_surface_alloc;
+
+	void _geometry_instance_add_surface_with_material(GeometryInstanceGLES3 *ginstance, uint32_t in_surface, GLES3::SceneMaterialData *in_material, uint32_t in_material_id, uint32_t in_shader_id, RID in_mesh);
+	void _geometry_instance_add_surface_with_material_chain(GeometryInstanceGLES3 *ginstance, uint32_t in_surface, GLES3::SceneMaterialData *in_material, RID in_mat_src, RID in_mesh);
+	void _geometry_instance_add_surface(GeometryInstanceGLES3 *ginstance, uint32_t in_surface, RID in_material, RID in_mesh);
+	void _geometry_instance_update(RenderGeometryInstance *in_geometry_instance);
+	void _update_dirty_geometry_instances();
+
+	struct SceneState {
+		struct UBO {
+			float projection_matrix[16];
+			float inv_projection_matrix[16];
+			float inv_view_matrix[16];
+			float view_matrix[16];
+
+			float main_cam_inv_view_matrix[16];
+
+			float viewport_size[2];
+			float screen_pixel_size[2];
+
+			float ambient_light_color_energy[4];
+
+			float reflection_color[3];
+			uint32_t use_reflection_color = 0;
+
+			float ambient_color_sky_mix;
+			uint32_t directional_shadow_count;
+			float emissive_exposure_normalization;
+			uint32_t use_ambient_light = 0;
+
+			uint32_t use_ambient_cubemap = 0;
+			uint32_t use_reflection_cubemap = 0;
+			float fog_aerial_perspective;
+			float time;
+
+			float radiance_inverse_xform[12];
+
+			uint32_t directional_light_count;
+			float z_far;
+			float z_near;
+			float IBL_exposure_normalization;
+
+			uint32_t fog_enabled;
+			uint32_t fog_mode;
+			float fog_density;
+			float fog_height;
+
+			float fog_height_density;
+			float fog_depth_curve;
+			float fog_sun_scatter;
+			float fog_depth_begin;
+
+			float fog_light_color[3];
+			float fog_depth_end;
+
+			float shadow_bias;
+			float luminance_multiplier;
+			uint32_t camera_visible_layers;
+			bool pancake_shadows;
+		};
+		static_assert(sizeof(UBO) % 16 == 0, "Scene UBO size must be a multiple of 16 bytes");
+		static_assert(sizeof(UBO) < 16384, "Scene UBO size must be 16384 bytes or smaller");
+
+		struct MultiviewUBO {
+			float projection_matrix_view[RendererSceneRender::MAX_RENDER_VIEWS][16];
+			float inv_projection_matrix_view[RendererSceneRender::MAX_RENDER_VIEWS][16];
+			float eye_offset[RendererSceneRender::MAX_RENDER_VIEWS][4];
+			// Current view being rendered. Used when emulating multiview by
+			// rendering once per view (when the GPU doesn't support multiview).
+			uint32_t view_index = 0;
+			uint32_t pad[3];
+		};
+		static_assert(sizeof(MultiviewUBO) % 16 == 0, "Multiview UBO size must be a multiple of 16 bytes");
+		static_assert(sizeof(MultiviewUBO) < 16384, "MultiviewUBO size must be 16384 bytes or smaller");
+
+		struct TonemapUBO {
+			float exposure = 1.0;
+			int32_t tonemapper = 0;
+			int32_t pad = 0;
+			int32_t pad2 = 0;
+			float tonemapper_params[4] = { 0.0, 0.0, 0.0, 0.0 };
+			float brightness = 1.0;
+			float contrast = 1.0;
+			float saturation = 1.0;
+			int32_t pad3 = 0;
+		};
+		static_assert(sizeof(TonemapUBO) % 16 == 0, "Tonemap UBO size must be a multiple of 16 bytes");
+
+		UBO data;
+		UBO prev_data;
+		GLuint ubo_buffer = 0;
+		GLuint prev_ubo_buffer = 0;
+		MultiviewUBO multiview_data;
+		MultiviewUBO prev_multiview_data;
+		GLuint multiview_buffer = 0;
+		GLuint prev_multiview_buffer = 0;
+		GLuint tonemap_buffer = 0;
+
+		int prev_data_state = 0; // 0 = Motion vectors not used, 1 = use data (first frame only), 2 = use previous data
+
+		bool used_depth_prepass = false;
+
+		GLES3::SceneShaderData::BlendMode current_blend_mode = GLES3::SceneShaderData::BLEND_MODE_MIX;
+		RenderingSystemEnums::CullMode cull_mode = RenderingSystemEnums::CULL_MODE_BACK;
+		GLenum current_depth_function = GL_GEQUAL;
+
+		bool current_blend_enabled = false;
+		bool current_depth_draw_enabled = false;
+		bool current_depth_test_enabled = false;
+		bool current_scissor_test_enabled = false;
+
+		void reset_gl_state() {
+			glDisable(GL_BLEND);
+			current_blend_enabled = false;
+
+			glDisable(GL_SCISSOR_TEST);
+			current_scissor_test_enabled = false;
+
+			glCullFace(GL_BACK);
+			glEnable(GL_CULL_FACE);
+			cull_mode = RenderingSystemEnums::CULL_MODE_BACK;
+
+			glDepthMask(GL_FALSE);
+			current_depth_draw_enabled = false;
+			glDisable(GL_DEPTH_TEST);
+			current_depth_test_enabled = false;
+
+			glDepthFunc(GL_GEQUAL);
+			current_depth_function = GL_GEQUAL;
+
+			glDisable(GL_STENCIL_TEST);
+			current_stencil_test_enabled = false;
+			glStencilMask(255);
+			current_stencil_write_mask = 255;
+			glStencilFunc(GL_ALWAYS, 0, 255);
+			current_stencil_compare = GL_ALWAYS;
+			current_stencil_reference = 0;
+			current_stencil_compare_mask = 255;
+		}
+
+		void set_gl_cull_mode(RenderingSystemEnums::CullMode in_mode) {
+			if (cull_mode != in_mode) {
+				if (in_mode == RenderingSystemEnums::CULL_MODE_DISABLED) {
+					glDisable(GL_CULL_FACE);
+				} else {
+					if (cull_mode == RenderingSystemEnums::CULL_MODE_DISABLED) {
+						// Last time was disabled, so enable and set proper face.
+						glEnable(GL_CULL_FACE);
+					}
+					glCullFace(in_mode == RenderingSystemEnums::CULL_MODE_FRONT ? GL_FRONT : GL_BACK);
+				}
+				cull_mode = in_mode;
+			}
+		}
+
+		void enable_gl_blend(bool in_enabled) {
+			if (current_blend_enabled != in_enabled) {
+				if (in_enabled) {
+					glEnable(GL_BLEND);
+				} else {
+					glDisable(GL_BLEND);
+				}
+				current_blend_enabled = in_enabled;
+			}
+		}
+
+		void enable_gl_scissor_test(bool in_enabled) {
+			if (current_scissor_test_enabled != in_enabled) {
+				if (in_enabled) {
+					glEnable(GL_SCISSOR_TEST);
+				} else {
+					glDisable(GL_SCISSOR_TEST);
+				}
+				current_scissor_test_enabled = in_enabled;
+			}
+		}
+
+		void enable_gl_depth_draw(bool in_enabled) {
+			if (current_depth_draw_enabled != in_enabled) {
+				glDepthMask(in_enabled ? GL_TRUE : GL_FALSE);
+				current_depth_draw_enabled = in_enabled;
+			}
+		}
+
+		void enable_gl_depth_test(bool in_enabled) {
+			if (current_depth_test_enabled != in_enabled) {
+				if (in_enabled) {
+					glEnable(GL_DEPTH_TEST);
+				} else {
+					glDisable(GL_DEPTH_TEST);
+				}
+				current_depth_test_enabled = in_enabled;
+			}
+		}
+
+		void set_gl_depth_func(GLenum in_depth_func) {
+			if (current_depth_function != in_depth_func) {
+				glDepthFunc(in_depth_func);
+				current_depth_function = in_depth_func;
+			}
+		}
+
+		void enable_gl_stencil_test(bool in_enabled) {
+			if (current_stencil_test_enabled != in_enabled) {
+				if (in_enabled) {
+					glEnable(GL_STENCIL_TEST);
+				} else {
+					glDisable(GL_STENCIL_TEST);
+				}
+				current_stencil_test_enabled = in_enabled;
+			}
+		}
+
+		void set_gl_stencil_func(GLenum in_compare, GLint in_reference, GLenum in_compare_mask) {
+			if (current_stencil_compare != in_compare || current_stencil_reference != in_reference || current_stencil_compare_mask != in_compare_mask) {
+				glStencilFunc(in_compare, in_reference, in_compare_mask);
+				current_stencil_compare = in_compare;
+				current_stencil_reference = in_reference;
+				current_stencil_compare_mask = in_compare_mask;
+			}
+		}
+
+		void set_gl_stencil_write_mask(GLuint in_mask_arg) {
+			if (current_stencil_write_mask != in_mask_arg) {
+				glStencilMask(in_mask_arg);
+				current_stencil_write_mask = in_mask_arg;
+			}
+		}
+
+		void set_gl_stencil_op(GLenum in_op_fail, GLenum in_op_dpfail, GLenum in_op_dppass) {
+			if (current_stencil_op_fail != in_op_fail || current_stencil_op_dpfail != in_op_dpfail || current_stencil_op_dppass != in_op_dppass) {
+				glStencilOp(in_op_fail, in_op_dpfail, in_op_dppass);
+				current_stencil_op_fail = in_op_fail;
+				current_stencil_op_dpfail = in_op_dpfail;
+				current_stencil_op_dppass = in_op_dppass;
+			}
+		}
+
+		GLenum current_stencil_compare = GL_ALWAYS;
+		GLuint current_stencil_compare_mask = 255;
+		GLuint current_stencil_write_mask = 255;
+		GLint current_stencil_reference = 0;
+		GLenum current_stencil_op_fail = GL_KEEP;
+		GLenum current_stencil_op_dpfail = GL_KEEP;
+		GLenum current_stencil_op_dppass = GL_KEEP;
+		bool current_stencil_test_enabled = false;
+
+		bool texscreen_copied = false;
+		bool used_screen_texture = false;
+		bool used_normal_texture = false;
+		bool used_depth_texture = false;
+		bool used_opaque_stencil = false;
+
+		LightData *omni_lights = nullptr;
+		LightData *spot_lights = nullptr;
+		LightData *area_lights = nullptr;
+		ShadowData *positional_shadows = nullptr;
+
+		InstanceSort<GLES3::LightInstance> *omni_light_sort;
+		InstanceSort<GLES3::LightInstance> *spot_light_sort;
+		InstanceSort<GLES3::LightInstance> *area_light_sort;
+		GLuint omni_light_buffer = 0;
+		GLuint spot_light_buffer = 0;
+		GLuint area_light_buffer = 0;
+		GLuint positional_shadow_buffer = 0;
+		uint32_t omni_light_count = 0;
+		uint32_t spot_light_count = 0;
+		uint32_t area_light_count = 0;
+		RenderingSystemEnums::ShadowQuality positional_shadow_quality = RenderingSystemEnums::ShadowQuality::SHADOW_QUALITY_SOFT_LOW;
+
+		DirectionalLightData *directional_lights = nullptr;
+		GLuint directional_light_buffer = 0;
+		DirectionalShadowData *directional_shadows = nullptr;
+		GLuint directional_shadow_buffer = 0;
+		RenderingSystemEnums::ShadowQuality directional_shadow_quality = RenderingSystemEnums::ShadowQuality::SHADOW_QUALITY_SOFT_LOW;
+	} scene_state;
+
+	struct RenderListParameters {
+		GeometryInstanceSurface **elements = nullptr;
+		int element_count = 0;
+		bool reverse_cull = false;
+		uint64_t spec_constant_base_flags = 0;
+		bool force_wireframe = false;
+		Vector2 uv_offset = Vector2(0, 0);
+
+		RenderListParameters(GeometryInstanceSurface **in_elements, int in_element_count, bool in_reverse_cull, uint64_t in_spec_constant_base_flags, bool in_force_wireframe = false, Vector2 in_uv_offset = Vector2()) {
+			elements = in_elements;
+			element_count = in_element_count;
+			reverse_cull = in_reverse_cull;
+			spec_constant_base_flags = in_spec_constant_base_flags;
+			force_wireframe = in_force_wireframe;
+			uv_offset = in_uv_offset;
+		}
+	};
+
+	struct RenderList {
+		LocalVector<GeometryInstanceSurface *> elements;
+
+		void clear() {
+			elements.clear();
+		}
+
+		//should eventually be replaced by radix
+
+		struct SortByKey {
+			_FORCE_INLINE_ bool operator()(const GeometryInstanceSurface *A, const GeometryInstanceSurface *B) const {
+				return (A->sort.sort_key2 == B->sort.sort_key2) ? (A->sort.sort_key1 < B->sort.sort_key1) : (A->sort.sort_key2 < B->sort.sort_key2);
+			}
+		};
+
+		void sort_by_key() {
+			SortArray<GeometryInstanceSurface *, SortByKey> sorter;
+			sorter.sort(elements.ptr(), elements.size());
+		}
+
+		void sort_by_key_range(uint32_t in_from, uint32_t in_size_arg) {
+			SortArray<GeometryInstanceSurface *, SortByKey> sorter;
+			sorter.sort(elements.ptr() + in_from, in_size_arg);
+		}
+
+		struct SortByDepth {
+			_FORCE_INLINE_ bool operator()(const GeometryInstanceSurface *A, const GeometryInstanceSurface *B) const {
+				return (A->owner->depth < B->owner->depth);
+			}
+		};
+
+		void sort_by_depth() { //used for shadows
+
+			SortArray<GeometryInstanceSurface *, SortByDepth> sorter;
+			sorter.sort(elements.ptr(), elements.size());
+		}
+
+		struct SortByReverseDepthAndPriority {
+			_FORCE_INLINE_ bool operator()(const GeometryInstanceSurface *A, const GeometryInstanceSurface *B) const {
+				return (A->sort.priority == B->sort.priority) ? (A->owner->depth > B->owner->depth) : (A->sort.priority < B->sort.priority);
+			}
+		};
+
+		void sort_by_reverse_depth_and_priority() { //used for alpha
+
+			SortArray<GeometryInstanceSurface *, SortByReverseDepthAndPriority> sorter;
+			sorter.sort(elements.ptr(), elements.size());
+		}
+
+		_FORCE_INLINE_ void add_element(GeometryInstanceSurface *in_element) {
+			elements.push_back(in_element);
+		}
+	};
+
+	RenderList render_list[RENDER_LIST_MAX];
+
+	RenderingSystemEnums::DecalFilter decals_filter = RenderingSystemEnums::DECAL_FILTER_LINEAR_MIPMAPS;
+
+	void _update_scene_ubo(GLuint &in_ubo_buffer, GLuint in_index, uint32_t in_size_arg, const void *in_source_data, String in_name_arg = "");
+
+	void _setup_lights(const RenderDataGLES3 *in_render_data, bool in_using_shadows, uint32_t &out_directional_light_count, uint32_t &out_omni_light_count, uint32_t &out_spot_light_count, uint32_t &out_area_light_count, uint32_t &out_directional_shadow_count);
+	void _bind_global_shader_parameters();
+	void _setup_environment(const RenderDataGLES3 *in_render_data, bool in_no_fog, const Size2i &in_screen_size, bool in_flip_y, const Color &in_default_bg_color, bool in_pancake_shadows, float in_shadow_bias = 0.0);
+	void _fill_render_list(RenderListType in_render_list, const RenderDataGLES3 *in_render_data, PassMode in_pass_mode, bool in_append = false);
+	void _render_shadows(const RenderDataGLES3 *in_render_data, const Size2i &in_viewport_size = Size2i(1, 1));
+	void _render_shadow_pass(RID in_light, RID in_shadow_atlas, int in_pass, const PagedArray<RenderGeometryInstance *> &in_instances, float in_lod_distance_multiplier = 0, float in_screen_mesh_lod_threshold = 0.0, RenderingSystemTypes::RenderInfo *in_render_info = nullptr, const Size2i &in_viewport_size = Size2i(1, 1), const Transform3D &in_main_cam_transform = Transform3D());
+	void _render_post_processing(const RenderDataGLES3 *in_render_data);
+
+	template <PassMode in_pass_mode>
+	_FORCE_INLINE_ void _render_list_template(RenderListParameters *in_params, const RenderDataGLES3 *in_render_data, uint32_t in_from_element, uint32_t in_to_element, bool in_alpha_pass = false);
+
+protected:
+	double time;
+	double time_step = 0;
+
+	bool screen_space_roughness_limiter = false;
+	float screen_space_roughness_limiter_amount = 0.25;
+	float screen_space_roughness_limiter_limit = 0.18;
+
+	void _render_buffers_debug_draw(Ref<RenderSceneBuffersGLES3> in_render_buffers, RID in_shadow_atlas, GLuint in_fbo);
+
+	/* Camera Attributes */
+
+	struct CameraAttributes {
+		float exposure_multiplier = 1.0;
+		float exposure_normalization = 1.0;
+	};
+
+	bool use_physical_light_units = false;
+	mutable RID_Owner<CameraAttributes, true> camera_attributes_owner;
+
+	/* Environment */
+
+	RenderingSystemEnums::EnvironmentSSAOQuality ssao_quality = RenderingSystemEnums::ENV_SSAO_QUALITY_MEDIUM;
+	bool ssao_half_size = false;
+	float ssao_adaptive_target = 0.5;
+	int ssao_blur_passes = 2;
+	float ssao_fadeout_from = 50.0;
+	float ssao_fadeout_to = 300.0;
+
+	bool glow_bicubic_upscale = false;
+
+	bool lightmap_bicubic_upscale = false;
+
+	/* Sky */
+
+	struct SkyGlobals {
+		float fog_aerial_perspective = 0.0;
+		Color fog_light_color;
+		float fog_sun_scatter = 0.0;
+		bool fog_enabled = false;
+		float fog_density = 0.0;
+		float z_far = 0.0;
+		uint32_t directional_light_count = 0;
+
+		DirectionalLightData *directional_lights = nullptr;
+		DirectionalLightData *last_frame_directional_lights = nullptr;
+		uint32_t last_frame_directional_light_count = 0;
+		GLuint directional_light_buffer = 0;
+
+		RID shader_default_version;
+		RID default_material;
+		RID default_shader;
+		RID fog_material;
+		RID fog_shader;
+		GLuint screen_triangle = 0;
+		GLuint screen_triangle_array = 0;
+		uint32_t max_directional_lights = 4;
+		uint32_t roughness_layers = 8;
+	} sky_globals;
+
+	struct Sky {
+		// Screen Buffers
+		GLuint half_res_pass = 0;
+		GLuint half_res_framebuffer = 0;
+		GLuint quarter_res_pass = 0;
+		GLuint quarter_res_framebuffer = 0;
+		Size2i screen_size = Size2i(0, 0);
+
+		// Radiance Cubemap
+		GLuint radiance = 0;
+		GLuint radiance_framebuffer = 0;
+		GLuint raw_radiance = 0;
+
+		RID material;
+		GLuint uniform_buffer;
+
+		int radiance_size = 256;
+		int mipmap_count = 1;
+
+		RenderingSystemEnums::SkyMode mode = RenderingSystemEnums::SKY_MODE_AUTOMATIC;
+		RenderingSystemEnums::SkyMode internal_mode = RenderingSystemEnums::SKY_MODE_INCREMENTAL; // When using SKY_MODE_AUTOMATIC, this is the mode used internally.
+
+		//ReflectionData reflection;
+		bool reflection_dirty = false;
+		bool dirty = false;
+		int processing_layer = 0;
+		Sky *dirty_list = nullptr;
+		float baked_exposure = 1.0;
+
+		//State to track when radiance cubemap needs updating
+		GLES3::SkyMaterialData *prev_material = nullptr;
+		Vector3 prev_position = Vector3(0.0, 0.0, 0.0);
+		float prev_time = 0.0f;
+		float prev_fog_aerial_perspective = 0.0;
+		Color prev_fog_light_color;
+		float prev_fog_sun_scatter = 0.0;
+		bool prev_fog_enabled = false;
+		float prev_fog_density = 0.0;
+		float prev_fog_sky_affect = 0.0;
+		float prev_fog_light_energy = 0.0;
+	};
+
+	Sky *dirty_sky_list = nullptr;
+	mutable RID_Owner<Sky, true> sky_owner;
+
+	GLES3::SkyMaterialData *_get_sky_material_data(RID in_env);
+	GLES3::SkyMaterialData *_get_flat_color_sky_material_data(RID in_env);
+	void _setup_sky(const RenderDataGLES3 *in_render_data, const PagedArray<RID> &in_lights, const Projection &in_projection, const Transform3D &in_transform, const Size2i in_screen_size);
+	void _invalidate_sky(Sky *in_sky);
+	void _update_dirty_skys();
+	void _update_sky_radiance(RID in_env, const Projection &in_projection, const Transform3D &in_transform, float in_sky_energy_multiplier);
+	void _draw_sky(RID in_env, const Projection &in_projection, const Transform3D &in_transform, float in_sky_energy_multiplier, float in_luminance_multiplier, bool in_use_multiview, bool in_flip_y, bool in_apply_color_adjustments_in_post);
+	void _free_sky_data(Sky *in_sky);
+
+	// Needed for a single argument calls (material and uv2).
+	PagedArrayPool<RenderGeometryInstance *> cull_argument_pool;
+	PagedArray<RenderGeometryInstance *> cull_argument;
+
+public:
+	static RasterizerSceneGLES3 *get_singleton() { return singleton; }
+
+	RasterizerCanvasGLES3 *canvas = nullptr;
+
+	RenderGeometryInstance *geometry_instance_create(RID in_base) override;
+	void geometry_instance_free(RenderGeometryInstance *in_geometry_instance) override;
+
+	uint32_t geometry_instance_get_pair_mask() override;
+
+	/* PIPELINES */
+
+	virtual void mesh_generate_pipelines(RID in_mesh, bool in_background_compilation) override {}
+	virtual uint32_t get_pipeline_compilations(RenderingSystemEnums::PipelineSource in_source) override { return 0; }
+
+	/* SDFGI UPDATE */
+
+	void sdfgi_update(const Ref<RenderSceneBuffers> &in_render_buffers, RID in_environment, const Vector3 &in_world_position) override {}
+	int sdfgi_get_pending_region_count(const Ref<RenderSceneBuffers> &in_render_buffers) const override {
+		return 0;
+	}
+	AABB sdfgi_get_pending_region_bounds(const Ref<RenderSceneBuffers> &in_render_buffers, int in_region_arg) const override {
+		return AABB();
+	}
+	uint32_t sdfgi_get_pending_region_cascade(const Ref<RenderSceneBuffers> &in_render_buffers, int in_region_arg) const override {
+		return 0;
+	}
+
+	/* SKY API */
+
+	RID sky_allocate() override;
+	void sky_initialize(RID in_rid) override;
+	void sky_set_radiance_size(RID in_sky, int in_radiance_size) override;
+	void sky_set_mode(RID in_sky, RenderingSystemEnums::SkyMode in_mode) override;
+	void sky_set_material(RID in_sky, RID in_material) override;
+	Ref<Image> sky_bake_panorama(RID in_sky, float in_energy, bool in_bake_irradiance, const Size2i &in_size_arg) override;
+	float sky_get_baked_exposure(RID in_sky) const;
+
+	/* ENVIRONMENT API */
+
+	void environment_glow_set_use_bicubic_upscale(bool in_enable) override;
+
+	void environment_set_ssr_half_size(bool in_half_size) override;
+
+	void environment_set_ssao_quality(RenderingSystemEnums::EnvironmentSSAOQuality in_quality, bool in_half_size, float in_adaptive_target, int in_blur_passes, float in_fadeout_from, float in_fadeout_to) override;
+
+	void environment_set_ssil_quality(RenderingSystemEnums::EnvironmentSSILQuality in_quality, bool in_half_size, float in_adaptive_target, int in_blur_passes, float in_fadeout_from, float in_fadeout_to) override;
+
+	void environment_set_sdfgi_ray_count(RenderingSystemEnums::EnvironmentSDFGIRayCount in_ray_count) override;
+	void environment_set_sdfgi_frames_to_converge(RenderingSystemEnums::EnvironmentSDFGIFramesToConverge in_frames) override;
+	void environment_set_sdfgi_frames_to_update_light(RenderingSystemEnums::EnvironmentSDFGIFramesToUpdateLight in_update) override;
+
+	void environment_set_volumetric_fog_volume_size(int in_size_arg, int in_depth) override;
+	void environment_set_volumetric_fog_filter_active(bool in_enable) override;
+
+	Ref<Image> environment_bake_panorama(RID in_env, bool in_bake_irradiance, const Size2i &in_size_arg) override;
+
+	_FORCE_INLINE_ bool is_using_physical_light_units() {
+		return use_physical_light_units;
+	}
+
+	void positional_soft_shadow_filter_set_quality(RenderingSystemEnums::ShadowQuality in_quality) override;
+	void directional_soft_shadow_filter_set_quality(RenderingSystemEnums::ShadowQuality in_quality) override;
+
+	RID fog_volume_instance_create(RID in_fog_volume) override;
+	void fog_volume_instance_set_transform(RID in_fog_volume_instance, const Transform3D &in_transform) override;
+	void fog_volume_instance_set_active(RID in_fog_volume_instance, bool in_active) override;
+	RID fog_volume_instance_get_volume(RID in_fog_volume_instance) const override;
+	Vector3 fog_volume_instance_get_position(RID in_fog_volume_instance) const override;
+
+	RID voxel_gi_instance_create(RID in_voxel_gi) override;
+	void voxel_gi_instance_set_transform_to_data(RID in_probe, const Transform3D &in_xform) override;
+	bool voxel_gi_needs_update(RID in_probe) const override;
+	void voxel_gi_update(RID in_probe, bool in_update_light_instances, const Vector<RID> &in_light_instances, const PagedArray<RenderGeometryInstance *> &in_dynamic_objects) override;
+
+	void voxel_gi_set_quality(RenderingSystemEnums::VoxelGIQuality) override;
+
+	void render_scene(const Ref<RenderSceneBuffers> &in_render_buffers, const CameraData *in_camera_data, const CameraData *in_prev_camera_data, const PagedArray<RenderGeometryInstance *> &in_instances, const PagedArray<RID> &in_lights, const PagedArray<RID> &in_reflection_probes, const PagedArray<RID> &in_voxel_gi_instances, const PagedArray<RID> &in_decals, const PagedArray<RID> &in_lightmaps, const PagedArray<RID> &in_fog_volumes, RID in_environment, RID in_camera_attributes, RID in_compositor, RID in_shadow_atlas, RID in_occluder_debug_tex, RID in_reflection_atlas, RID in_reflection_probe, int in_reflection_probe_pass, float in_screen_mesh_lod_threshold, const RenderShadowData *in_render_shadows, int in_render_shadow_count, const RenderSDFGIData *in_render_sdfgi_regions, int in_render_sdfgi_region_count, float in_window_output_max_value, const RenderSDFGIUpdateData *in_sdfgi_update_data = nullptr, RenderingSystemTypes::RenderInfo *out_render_info = nullptr) override;
+	void render_material(const Transform3D &in_cam_transform, const Projection &in_cam_projection, bool in_cam_orthogonal, const PagedArray<RenderGeometryInstance *> &in_instances, RID in_framebuffer, const Rect2i &in_region_arg) override;
+	void render_particle_collider_heightfield(RID in_collider, const Transform3D &in_transform, const PagedArray<RenderGeometryInstance *> &in_instances) override;
+
+	void set_scene_pass(uint64_t in_pass) override {
+		scene_pass = in_pass;
+	}
+
+	_FORCE_INLINE_ uint64_t get_scene_pass() {
+		return scene_pass;
+	}
+
+	void set_time(double in_time, double in_step_arg) override;
+	void set_debug_draw_mode(RenderingSystemEnums::ViewportDebugDraw in_debug_draw) override;
+	_FORCE_INLINE_ RenderingSystemEnums::ViewportDebugDraw get_debug_draw_mode() const {
+		return debug_draw;
+	}
+
+	Ref<RenderSceneBuffers> render_buffers_create() override;
+	void gi_set_use_half_resolution(bool in_enable) override;
+
+	void screen_space_roughness_limiter_set_active(bool in_enable, float in_amount, float in_curve) override;
+	bool screen_space_roughness_limiter_is_active() const override;
+
+	void sub_surface_scattering_set_quality(RenderingSystemEnums::SubSurfaceScatteringQuality in_quality) override;
+	void sub_surface_scattering_set_scale(float in_scale, float in_depth_scale) override;
+
+	TypedArray<Image> bake_render_uv2(RID in_base, const TypedArray<RID> &in_material_overrides, const Size2i &in_image_size) override;
+	virtual PackedByteArray bake_render_area_light_atlas(const TypedArray<RID> &in_area_light_textures, const TypedArray<Rect2> &in_area_light_atlas_texture_rects, const Size2i &in_size_arg, int in_mipmaps) override { return PackedByteArray(); }
+	void _render_uv2(const PagedArray<RenderGeometryInstance *> &in_instances, GLuint in_framebuffer, const Rect2i &in_region_arg);
+
+	bool free(RID in_rid) override;
+	void update() override;
+	void sdfgi_set_debug_probe_select(const Vector3 &in_position, const Vector3 &in_dir_arg) override;
+
+	void decals_set_filter(RenderingSystemEnums::DecalFilter in_filter) override;
+	void light_projectors_set_filter(RenderingSystemEnums::LightProjectorFilter in_filter) override;
+	virtual void lightmaps_set_bicubic_filter(bool in_enable) override;
+	virtual void material_set_use_debanding(bool in_enable) override;
+
+	RasterizerSceneGLES3();
+	~RasterizerSceneGLES3();
+};
+
+#endif // GLES3_ENABLED

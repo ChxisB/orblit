@@ -1,0 +1,14 @@
+#!/usr/bin/env python
+from dist.utility.scons_hints import *
+
+Import("env")
+
+env.add_source_files(env.scene_sources, "*.cpp")
+
+# Chain load SConscripts
+if not env["disable_physics_spatial"]:
+    SConscript("physics/SConscript")
+if not env["disable_navigation_spatial"]:
+    SConscript("navigation/SConscript")
+if not env["disable_xr"]:
+    SConscript("xr/SConscript")

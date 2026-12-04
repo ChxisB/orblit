@@ -1,0 +1,2549 @@
+/**************************************************************************/
+/*  theme_classic.cpp                                                     */
+
+#include "theme_classic.h"
+
+#include "editor/editor_string_names.h"
+#include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_scale.h"
+#include "editor/themes/editor_theme_manager.h"
+#include "scene/resources/compressed_texture.h"
+#include "scene/resources/dpi_texture.h"
+#include "scene/resources/image_texture.h"
+#include "scene/resources/style_box_flat.h"
+#include "scene/resources/style_box_line.h"
+#include "scene/resources/style_box_texture.h" // IWYU pragma: keep. Used by `EditorThemeManager::make_stylebox`.
+#include "scene/ui/graph_edit.h"
+
+void ThemeClassic::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
+	// Colors.
+	{
+		// Base colors.
+
+		in_theme->set_color("base_color", EditorStringName(Editor), in_config.base_color);
+		in_theme->set_color("accent_color", EditorStringName(Editor), in_config.accent_color);
+
+		// White (dark theme) or black (light theme), will be used to generate the rest of the colors
+		in_config.mono_color = in_config.dark_theme ? Color(1, 1, 1) : Color(0, 0, 0);
+		in_config.mono_color_font = in_config.dark_icon_and_font ? Color(1, 1, 1) : Color(0, 0, 0);
+
+		// Ensure base colors are in the 0..1 luminance range to avoid 8-bit integer overflow or text rendering issues.
+		// Some places in the editor use 8-bit integer colors.
+		in_config.dark_color_1 = in_config.base_color.lerp(Color(0, 0, 0, 1), in_config.contrast).clamp();
+		in_config.dark_color_2 = in_config.base_color.lerp(Color(0, 0, 0, 1), in_config.contrast * 1.5).clamp();
+		in_config.dark_color_3 = in_config.base_color.lerp(Color(0, 0, 0, 1), in_config.contrast * 2).clamp();
+
+		in_config.contrast_color_1 = in_config.base_color.lerp(in_config.mono_color, MAX(in_config.contrast, in_config.default_contrast));
+		in_config.contrast_color_2 = in_config.base_color.lerp(in_config.mono_color, MAX(in_config.contrast * 1.5, in_config.default_contrast * 1.5));
+
+		in_config.highlight_color = Color(in_config.accent_color.r, in_config.accent_color.g, in_config.accent_color.b, 0.275);
+		in_config.highlight_disabled_color = in_config.highlight_color.lerp(in_config.dark_icon_and_font ? Color(0, 0, 0) : Color(1, 1, 1), 0.5);
+
+		in_config.info_color = Color(0.7, 0.8, 1);
+		in_config.success_color = Color(0.45, 0.95, 0.5);
+		in_config.warning_color = Color(1, 0.87, 0.4);
+		in_config.error_color = Color(1, 0.47, 0.42);
+
+		// Keep dark theme colors accessible for use in the frame time gradient in the 3D editor.
+		// This frame time gradient is used to colorize text for a dark background, so it should keep using bright colors
+		// even when using a light theme.
+		in_theme->set_color("success_color_dark_background", EditorStringName(Editor), in_config.success_color);
+		in_theme->set_color("warning_color_dark_background", EditorStringName(Editor), in_config.warning_color);
+		in_theme->set_color("error_color_dark_background", EditorStringName(Editor), in_config.error_color);
+
+		if (!in_config.dark_icon_and_font) {
+			// Darken some colors to be readable on a light background.
+			in_config.info_color = Color(0.35, 0.6, 0.9);
+			in_config.success_color = in_config.success_color.lerp(in_config.mono_color_font, 0.35);
+			in_config.warning_color = Color(0.82, 0.56, 0.1);
+			in_config.error_color = Color(0.8, 0.22, 0.22);
+		}
+
+		in_theme->set_color("mono_color", EditorStringName(Editor), in_config.mono_color);
+		in_theme->set_color("dark_color_1", EditorStringName(Editor), in_config.dark_color_1);
+		in_theme->set_color("dark_color_2", EditorStringName(Editor), in_config.dark_color_2);
+		in_theme->set_color("dark_color_3", EditorStringName(Editor), in_config.dark_color_3);
+		in_theme->set_color("contrast_color_1", EditorStringName(Editor), in_config.contrast_color_1);
+		in_theme->set_color("contrast_color_2", EditorStringName(Editor), in_config.contrast_color_2);
+		in_theme->set_color("highlight_color", EditorStringName(Editor), in_config.highlight_color);
+		in_theme->set_color("highlight_disabled_color", EditorStringName(Editor), in_config.highlight_disabled_color);
+		in_theme->set_color("success_color", EditorStringName(Editor), in_config.success_color);
+		in_theme->set_color("warning_color", EditorStringName(Editor), in_config.warning_color);
+		in_theme->set_color("error_color", EditorStringName(Editor), in_config.error_color);
+		in_theme->set_color("ruler_color", EditorStringName(Editor), in_config.dark_color_2);
+
+		// Only used when the Draw Extra Borders editor setting is enabled.
+		in_config.extra_border_color_1 = Color(0.5, 0.5, 0.5);
+		in_config.extra_border_color_2 = in_config.dark_theme ? Color(0.3, 0.3, 0.3) : Color(0.7, 0.7, 0.7);
+
+		in_theme->set_color("extra_border_color_1", EditorStringName(Editor), in_config.extra_border_color_1);
+		in_theme->set_color("extra_border_color_2", EditorStringName(Editor), in_config.extra_border_color_2);
+
+		// Font colors.
+
+		in_config.font_color = in_config.mono_color_font.lerp(in_config.base_color, 0.25);
+		in_config.font_focus_color = in_config.mono_color_font.lerp(in_config.base_color, 0.125);
+		in_config.font_hover_color = in_config.mono_color_font.lerp(in_config.base_color, 0.125);
+		in_config.font_pressed_color = in_config.accent_color;
+		in_config.font_hover_pressed_color = in_config.font_hover_color.lerp(in_config.accent_color, 0.74);
+		in_config.font_disabled_color = Color(in_config.mono_color_font.r, in_config.mono_color_font.g, in_config.mono_color_font.b, 0.35);
+		in_config.font_readonly_color = Color(in_config.mono_color_font.r, in_config.mono_color_font.g, in_config.mono_color_font.b, 0.65);
+		in_config.font_placeholder_color = Color(in_config.mono_color_font.r, in_config.mono_color_font.g, in_config.mono_color_font.b, 0.5);
+		in_config.font_outline_color = Color(0, 0, 0, 0);
+
+		// Colors designed for dark backgrounds, even when using a light theme.
+		// This is used for 3D editor overlay texts.
+		if (in_config.dark_theme) {
+			in_config.font_dark_background_color = in_config.font_color;
+			in_config.font_dark_background_focus_color = in_config.font_focus_color;
+			in_config.font_dark_background_hover_color = in_config.font_hover_color;
+			in_config.font_dark_background_pressed_color = in_config.font_pressed_color;
+			in_config.font_dark_background_hover_pressed_color = in_config.font_hover_pressed_color;
+		} else {
+			in_config.font_dark_background_color = in_config.mono_color.inverted().lerp(in_config.base_color, 0.75);
+			in_config.font_dark_background_focus_color = in_config.mono_color.inverted().lerp(in_config.base_color, 0.25);
+			in_config.font_dark_background_hover_color = in_config.mono_color.inverted().lerp(in_config.base_color, 0.25);
+			in_config.font_dark_background_pressed_color = in_config.font_dark_background_color.lerp(in_config.accent_color, 0.74);
+			in_config.font_dark_background_hover_pressed_color = in_config.font_dark_background_color.lerp(in_config.accent_color, 0.5);
+		}
+
+		in_theme->set_color(SCENE_NAME(font_color), EditorStringName(Editor), in_config.font_color);
+		in_theme->set_color("font_focus_color", EditorStringName(Editor), in_config.font_focus_color);
+		in_theme->set_color("font_hover_color", EditorStringName(Editor), in_config.font_hover_color);
+		in_theme->set_color("font_pressed_color", EditorStringName(Editor), in_config.font_pressed_color);
+		in_theme->set_color("font_hover_pressed_color", EditorStringName(Editor), in_config.font_hover_pressed_color);
+		in_theme->set_color("font_disabled_color", EditorStringName(Editor), in_config.font_disabled_color);
+		in_theme->set_color("font_readonly_color", EditorStringName(Editor), in_config.font_readonly_color);
+		in_theme->set_color("font_placeholder_color", EditorStringName(Editor), in_config.font_placeholder_color);
+		in_theme->set_color("font_outline_color", EditorStringName(Editor), in_config.font_outline_color);
+
+		in_theme->set_color("font_dark_background_color", EditorStringName(Editor), in_config.font_dark_background_color);
+		in_theme->set_color("font_dark_background_focus_color", EditorStringName(Editor), in_config.font_dark_background_focus_color);
+		in_theme->set_color("font_dark_background_hover_color", EditorStringName(Editor), in_config.font_dark_background_hover_color);
+		in_theme->set_color("font_dark_background_pressed_color", EditorStringName(Editor), in_config.font_dark_background_pressed_color);
+		in_theme->set_color("font_dark_background_hover_pressed_color", EditorStringName(Editor), in_config.font_dark_background_hover_pressed_color);
+
+		// Icon colors.
+
+		in_config.icon_normal_color = Color(1, 1, 1);
+		in_config.icon_focus_color = in_config.icon_normal_color * (in_config.dark_icon_and_font ? 1.15 : 1.45);
+		in_config.icon_focus_color.a = 1.0;
+		in_config.icon_hover_color = in_config.icon_focus_color;
+		// Make the pressed icon color overbright because icons are not completely white on a dark theme.
+		// On a light theme, icons are dark, so we need to modulate them with an even brighter color.
+		in_config.icon_pressed_color = in_config.accent_color * (in_config.dark_icon_and_font ? 1.15 : 3.5);
+		in_config.icon_pressed_color.a = 1.0;
+		in_config.icon_disabled_color = Color(in_config.icon_normal_color, 0.4);
+
+		in_theme->set_color("icon_normal_color", EditorStringName(Editor), in_config.icon_normal_color);
+		in_theme->set_color("icon_focus_color", EditorStringName(Editor), in_config.icon_focus_color);
+		in_theme->set_color("icon_hover_color", EditorStringName(Editor), in_config.icon_hover_color);
+		in_theme->set_color("icon_pressed_color", EditorStringName(Editor), in_config.icon_pressed_color);
+		in_theme->set_color("icon_disabled_color", EditorStringName(Editor), in_config.icon_disabled_color);
+
+		// Additional GUI colors.
+
+		in_config.shadow_color = Color(0, 0, 0, in_config.dark_theme ? 0.3 : 0.1);
+		in_config.selection_color = in_config.accent_color * Color(1, 1, 1, 0.4);
+		in_config.disabled_border_color = in_config.mono_color.inverted().lerp(in_config.base_color, 0.7);
+		in_config.disabled_bg_color = in_config.mono_color.inverted().lerp(in_config.base_color, 0.9);
+		in_config.separator_color = Color(in_config.mono_color.r, in_config.mono_color.g, in_config.mono_color.b, 0.1);
+
+		in_theme->set_color("selection_color", EditorStringName(Editor), in_config.selection_color);
+		in_theme->set_color("disabled_border_color", EditorStringName(Editor), in_config.disabled_border_color);
+		in_theme->set_color("disabled_bg_color", EditorStringName(Editor), in_config.disabled_bg_color);
+		in_theme->set_color("separator_color", EditorStringName(Editor), in_config.separator_color);
+
+		// Additional editor colors.
+
+		in_theme->set_color("box_selection_fill_color", EditorStringName(Editor), in_config.accent_color * Color(1, 1, 1, 0.3));
+		in_theme->set_color("box_selection_stroke_color", EditorStringName(Editor), in_config.accent_color * Color(1, 1, 1, 0.8));
+
+		in_theme->set_color("axis_x_color", EditorStringName(Editor), Color(0.96, 0.20, 0.32));
+		in_theme->set_color("axis_y_color", EditorStringName(Editor), Color(0.53, 0.84, 0.01));
+		in_theme->set_color("axis_z_color", EditorStringName(Editor), Color(0.16, 0.55, 0.96));
+		in_theme->set_color("axis_w_color", EditorStringName(Editor), Color(0.55, 0.55, 0.55));
+		in_theme->set_color("axis_view_plane_color", EditorStringName(Editor), Color(0.75, 0.75, 0.75, 0.33));
+
+		const float prop_color_saturation = in_config.accent_color.get_s() * 0.75;
+		const float prop_color_value = in_config.accent_color.get_v();
+
+		in_theme->set_color("property_color_x", EditorStringName(Editor), Color::from_hsv(0.0 / 3.0 + 0.05, prop_color_saturation, prop_color_value));
+		in_theme->set_color("property_color_y", EditorStringName(Editor), Color::from_hsv(1.0 / 3.0 + 0.05, prop_color_saturation, prop_color_value));
+		in_theme->set_color("property_color_z", EditorStringName(Editor), Color::from_hsv(2.0 / 3.0 + 0.05, prop_color_saturation, prop_color_value));
+		in_theme->set_color("property_color_w", EditorStringName(Editor), Color::from_hsv(1.5 / 3.0 + 0.05, prop_color_saturation, prop_color_value));
+
+		// Special colors for rendering methods.
+
+		in_theme->set_color("forward_plus_color", EditorStringName(Editor), Color::hex(0x5d8c3fff));
+		in_theme->set_color("mobile_color", EditorStringName(Editor), Color::hex(0xa5557dff));
+		in_theme->set_color("gl_compatibility_color", EditorStringName(Editor), Color::hex(0x5586a4ff));
+	}
+
+	// Constants.
+	{
+		// Can't save single float in theme, so using Color.
+		in_theme->set_color("icon_saturation", EditorStringName(Editor), Color(in_config.icon_saturation, in_config.icon_saturation, in_config.icon_saturation));
+
+		// Controls may rely on the scale for their internal drawing logic.
+		in_theme->set_default_base_scale(EDSCALE);
+		in_theme->set_constant("scale", EditorStringName(Editor), EDSCALE);
+
+		in_theme->set_constant("thumb_size", EditorStringName(Editor), in_config.thumb_size);
+		in_theme->set_constant("class_icon_size", EditorStringName(Editor), in_config.class_icon_size);
+		in_theme->set_constant("gizmo_handle_scale", EditorStringName(Editor), in_config.gizmo_handle_scale);
+
+		in_theme->set_constant("base_margin", EditorStringName(Editor), in_config.base_margin);
+		in_theme->set_constant("increased_margin", EditorStringName(Editor), in_config.increased_margin);
+		in_theme->set_constant("window_border_margin", EditorStringName(Editor), in_config.window_border_margin);
+		in_theme->set_constant("top_bar_separation", EditorStringName(Editor), in_config.top_bar_separation);
+
+		in_theme->set_constant("dark_theme", EditorStringName(Editor), in_config.dark_theme);
+	}
+
+	// Styleboxes.
+	{
+		// This is the basic stylebox, used as a base for most other styleboxes (through `duplicate()`).
+		in_config.base_style = EditorThemeManager::make_flat_stylebox(in_config.base_color, in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.corner_radius);
+		in_config.base_style->set_border_width_all(in_config.border_width);
+		in_config.base_style->set_border_color(in_config.base_color);
+
+		in_config.base_empty_style = EditorThemeManager::make_empty_stylebox(in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin);
+
+		// Button styles.
+		{
+			in_config.widget_margin = Vector2(EDSCALE_RND(in_config.increased_margin + 2), EDSCALE_RND(in_config.increased_margin + 1));
+
+			in_config.button_style = in_config.base_style->duplicate();
+			in_config.button_style->set_content_margin_individual(in_config.widget_margin.x, in_config.widget_margin.y, in_config.widget_margin.x, in_config.widget_margin.y);
+			in_config.button_style->set_bg_color(in_config.dark_color_1);
+			if (in_config.draw_extra_borders) {
+				in_config.button_style->set_border_width_all(EDSCALE_RND(1));
+				in_config.button_style->set_border_color(in_config.extra_border_color_1);
+			} else {
+				in_config.button_style->set_border_color(in_config.dark_color_2);
+			}
+
+			in_config.button_style_disabled = in_config.button_style->duplicate();
+			in_config.button_style_disabled->set_bg_color(in_config.disabled_bg_color);
+			if (in_config.draw_extra_borders) {
+				in_config.button_style_disabled->set_border_color(in_config.extra_border_color_2);
+			} else {
+				in_config.button_style_disabled->set_border_color(in_config.disabled_border_color);
+			}
+
+			in_config.button_style_focus = in_config.button_style->duplicate();
+			in_config.button_style_focus->set_draw_center(false);
+			in_config.button_style_focus->set_border_width_all(Math::round(2 * MAX(1, EDSCALE)));
+			in_config.button_style_focus->set_border_color(in_config.accent_color);
+
+			in_config.button_style_pressed = in_config.button_style->duplicate();
+			in_config.button_style_pressed->set_bg_color(in_config.dark_color_1.darkened(0.125));
+
+			in_config.button_style_hover = in_config.button_style->duplicate();
+			in_config.button_style_hover->set_bg_color(in_config.mono_color * Color(1, 1, 1, 0.11));
+			if (in_config.draw_extra_borders) {
+				in_config.button_style_hover->set_border_color(in_config.extra_border_color_1);
+			} else {
+				in_config.button_style_hover->set_border_color(in_config.mono_color * Color(1, 1, 1, 0.05));
+			}
+		}
+
+		// Windows and popups.
+		{
+			in_config.popup_style = in_config.base_style->duplicate();
+			in_config.popup_style->set_content_margin_all(in_config.popup_margin);
+			in_config.popup_style->set_border_color(in_config.contrast_color_1);
+			in_config.popup_style->set_shadow_color(in_config.shadow_color);
+			in_config.popup_style->set_shadow_size(EDSCALE_RND(4));
+			// Popups are separate windows by default in the editor. Windows currently don't support per-pixel transparency
+			// in 4.0, and even if it was, it may not always work in practice (e.g. running with compositing disabled).
+			in_config.popup_style->set_corner_radius_all(0);
+
+			in_config.popup_border_style = in_config.popup_style->duplicate();
+			in_config.popup_border_style->set_content_margin_all(MAX(EDSCALE_RND(1), in_config.border_width) + 2 + EDSCALE_RND(in_config.base_margin * 1.5));
+			// Always display a border for popups like PopupMenus so they can be distinguished from their background.
+			in_config.popup_border_style->set_border_width_all(MAX(EDSCALE_RND(1), in_config.border_width));
+			if (in_config.draw_extra_borders) {
+				in_config.popup_border_style->set_border_color(in_config.extra_border_color_2);
+			} else {
+				in_config.popup_border_style->set_border_color(in_config.dark_color_2);
+			}
+
+			in_config.window_style = in_config.popup_style->duplicate();
+			in_config.window_style->set_border_color(in_config.base_color);
+			in_config.window_style->set_border_width(SIDE_TOP, EDSCALE_RND(24));
+			in_config.window_style->set_expand_margin(SIDE_TOP, EDSCALE_RND(24));
+
+			// Prevent corner artifacts between window title and body.
+			in_config.dialog_style = in_config.base_style->duplicate();
+			in_config.dialog_style->set_corner_radius(CORNER_TOP_LEFT, 0);
+			in_config.dialog_style->set_corner_radius(CORNER_TOP_RIGHT, 0);
+			in_config.dialog_style->set_content_margin_all(in_config.popup_margin);
+			// Prevent visible line between window title and body.
+			in_config.dialog_style->set_expand_margin(SIDE_BOTTOM, EDSCALE_RND(2));
+		}
+
+		// Panels.
+		{
+			in_config.panel_container_style = in_config.button_style->duplicate();
+			in_config.panel_container_style->set_draw_center(false);
+			in_config.panel_container_style->set_border_width_all(0);
+
+			// Content panel for tabs and similar containers.
+
+			// Compensate for the border.
+			const int content_panel_margin = EDSCALE_RND(in_config.base_margin) + in_config.border_width;
+
+			in_config.content_panel_style = in_config.base_style->duplicate();
+			in_config.content_panel_style->set_border_color(in_config.dark_color_3);
+			in_config.content_panel_style->set_border_width_all(in_config.border_width);
+			in_config.content_panel_style->set_border_width(Side::SIDE_TOP, 0);
+			in_config.content_panel_style->set_corner_radius(CORNER_TOP_LEFT, 0);
+			in_config.content_panel_style->set_corner_radius(CORNER_TOP_RIGHT, 0);
+			in_config.content_panel_style->set_content_margin_individual(content_panel_margin, EDSCALE_RND(2) + content_panel_margin, content_panel_margin, content_panel_margin);
+
+			in_config.tab_container_style = in_config.content_panel_style;
+
+			// Trees and similarly inset panels.
+
+			in_config.tree_panel_style = in_config.base_style->duplicate();
+			// Make Trees easier to distinguish from other controls by using a darker background color.
+			in_config.tree_panel_style->set_bg_color(in_config.dark_color_1.lerp(in_config.dark_color_2, 0.5));
+			if (in_config.draw_extra_borders) {
+				in_config.tree_panel_style->set_border_width_all(EDSCALE_RND(1));
+				in_config.tree_panel_style->set_border_color(in_config.extra_border_color_2);
+			} else {
+				in_config.tree_panel_style->set_border_color(in_config.dark_color_3);
+			}
+		}
+	}
+}
+
+void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
+	// Panels.
+	{
+		// Panel.
+		in_theme->set_stylebox(SCENE_NAME(panel), "Panel", EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, 6, 4, 6, 4, in_config.corner_radius));
+
+		// PanelContainer.
+		in_theme->set_stylebox(SCENE_NAME(panel), "PanelContainer", in_config.panel_container_style);
+
+		// TooltipPanel & TooltipLabel.
+		{
+			// TooltipPanel is also used for custom tooltips, while TooltipLabel
+			// is only relevant for default tooltips.
+
+			in_theme->set_stylebox(CoreStringName(normal), "TooltipLabel", in_config.base_empty_style);
+			in_theme->set_color(SCENE_NAME(font_color), "TooltipLabel", in_config.font_hover_color);
+			in_theme->set_color("font_shadow_color", "TooltipLabel", Color(0, 0, 0, 0));
+
+			Ref<StyleBoxFlat> style_tooltip = in_config.popup_style->duplicate();
+			style_tooltip->set_shadow_size(0);
+			style_tooltip->set_bg_color(in_config.dark_color_3 * Color(0.8, 0.8, 0.8, 0.9));
+			if (in_config.draw_extra_borders) {
+				style_tooltip->set_border_width_all(EDSCALE_RND(1));
+				style_tooltip->set_border_color(in_config.extra_border_color_2);
+			} else {
+				style_tooltip->set_border_width_all(0);
+			}
+			in_theme->set_stylebox(SCENE_NAME(panel), "TooltipPanel", style_tooltip);
+		}
+
+		// PopupPanel
+		in_theme->set_stylebox(SCENE_NAME(panel), "PopupPanel", in_config.popup_border_style);
+	}
+
+	// Buttons.
+	{
+		// Button.
+
+		in_theme->set_stylebox(CoreStringName(normal), "Button", in_config.button_style);
+		in_theme->set_stylebox(SCENE_NAME(hover), "Button", in_config.button_style_hover);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "Button", in_config.button_style_pressed);
+		in_theme->set_stylebox("focus", "Button", in_config.button_style_focus);
+		in_theme->set_stylebox("disabled", "Button", in_config.button_style_disabled);
+
+		in_theme->set_color(SCENE_NAME(font_color), "Button", in_config.font_color);
+		in_theme->set_color("font_hover_color", "Button", in_config.font_hover_color);
+		in_theme->set_color("font_hover_pressed_color", "Button", in_config.font_hover_pressed_color);
+		in_theme->set_color("font_focus_color", "Button", in_config.font_focus_color);
+		in_theme->set_color("font_pressed_color", "Button", in_config.font_pressed_color);
+		in_theme->set_color("font_disabled_color", "Button", in_config.font_disabled_color);
+		in_theme->set_color("font_outline_color", "Button", in_config.font_outline_color);
+
+		in_theme->set_color("icon_normal_color", "Button", in_config.icon_normal_color);
+		in_theme->set_color("icon_hover_color", "Button", in_config.icon_hover_color);
+		in_theme->set_color("icon_focus_color", "Button", in_config.icon_focus_color);
+		in_theme->set_color("icon_hover_pressed_color", "Button", in_config.icon_pressed_color);
+		in_theme->set_color("icon_pressed_color", "Button", in_config.icon_pressed_color);
+		in_theme->set_color("icon_disabled_color", "Button", in_config.icon_disabled_color);
+
+		in_theme->set_constant("h_separation", "Button", EDSCALE_RND(4));
+		in_theme->set_constant("outline_size", "Button", 0);
+
+		in_theme->set_constant("align_to_largest_stylebox", "Button", 1); // Enabled.
+
+#ifdef ANDROID_ENABLED
+		// Use a larger click margin on the Android editor to improve touchscreen usability.
+		const int click_margin = Math::round(4 * EDSCALE);
+#else
+		const int click_margin = Math::round(2 * EDSCALE);
+#endif
+		in_theme->set_constant("click_margin", "BaseButton", click_margin);
+
+		// MenuBar.
+
+		in_theme->set_stylebox(CoreStringName(normal), "MenuBar", in_config.button_style);
+		in_theme->set_stylebox(SCENE_NAME(hover), "MenuBar", in_config.button_style_hover);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "MenuBar", in_config.button_style_pressed);
+		in_theme->set_stylebox("disabled", "MenuBar", in_config.button_style_disabled);
+
+		in_theme->set_color(SCENE_NAME(font_color), "MenuBar", in_config.font_color);
+		in_theme->set_color("font_hover_color", "MenuBar", in_config.font_hover_color);
+		in_theme->set_color("font_hover_pressed_color", "MenuBar", in_config.font_hover_pressed_color);
+		in_theme->set_color("font_focus_color", "MenuBar", in_config.font_focus_color);
+		in_theme->set_color("font_pressed_color", "MenuBar", in_config.font_pressed_color);
+		in_theme->set_color("font_disabled_color", "MenuBar", in_config.font_disabled_color);
+		in_theme->set_color("font_outline_color", "MenuBar", in_config.font_outline_color);
+
+		in_theme->set_constant("h_separation", "MenuBar", EDSCALE_RND(4));
+		in_theme->set_constant("outline_size", "MenuBar", 0);
+
+		// OptionButton.
+		{
+			Ref<StyleBoxFlat> option_button_focus_style = in_config.button_style_focus->duplicate();
+			Ref<StyleBoxFlat> option_button_normal_style = in_config.button_style->duplicate();
+			Ref<StyleBoxFlat> option_button_hover_style = in_config.button_style_hover->duplicate();
+			Ref<StyleBoxFlat> option_button_pressed_style = in_config.button_style_pressed->duplicate();
+			Ref<StyleBoxFlat> option_button_disabled_style = in_config.button_style_disabled->duplicate();
+
+			option_button_focus_style->set_content_margin(SIDE_RIGHT, EDSCALE_RND(4));
+			option_button_normal_style->set_content_margin(SIDE_RIGHT, EDSCALE_RND(4));
+			option_button_hover_style->set_content_margin(SIDE_RIGHT, EDSCALE_RND(4));
+			option_button_pressed_style->set_content_margin(SIDE_RIGHT, EDSCALE_RND(4));
+			option_button_disabled_style->set_content_margin(SIDE_RIGHT, EDSCALE_RND(4));
+
+			in_theme->set_stylebox("focus", "OptionButton", option_button_focus_style);
+			in_theme->set_stylebox(CoreStringName(normal), "OptionButton", in_config.button_style);
+			in_theme->set_stylebox(SCENE_NAME(hover), "OptionButton", in_config.button_style_hover);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "OptionButton", in_config.button_style_pressed);
+			in_theme->set_stylebox("disabled", "OptionButton", in_config.button_style_disabled);
+
+			in_theme->set_stylebox("normal_mirrored", "OptionButton", option_button_normal_style);
+			in_theme->set_stylebox("hover_mirrored", "OptionButton", option_button_hover_style);
+			in_theme->set_stylebox("pressed_mirrored", "OptionButton", option_button_pressed_style);
+			in_theme->set_stylebox("disabled_mirrored", "OptionButton", option_button_disabled_style);
+
+			in_theme->set_color(SCENE_NAME(font_color), "OptionButton", in_config.font_color);
+			in_theme->set_color("font_hover_color", "OptionButton", in_config.font_hover_color);
+			in_theme->set_color("font_hover_pressed_color", "OptionButton", in_config.font_hover_pressed_color);
+			in_theme->set_color("font_focus_color", "OptionButton", in_config.font_focus_color);
+			in_theme->set_color("font_pressed_color", "OptionButton", in_config.font_pressed_color);
+			in_theme->set_color("font_disabled_color", "OptionButton", in_config.font_disabled_color);
+			in_theme->set_color("font_outline_color", "OptionButton", in_config.font_outline_color);
+
+			in_theme->set_color("icon_normal_color", "OptionButton", in_config.icon_normal_color);
+			in_theme->set_color("icon_hover_color", "OptionButton", in_config.icon_hover_color);
+			in_theme->set_color("icon_focus_color", "OptionButton", in_config.icon_focus_color);
+			in_theme->set_color("icon_pressed_color", "OptionButton", in_config.icon_pressed_color);
+			in_theme->set_color("icon_disabled_color", "OptionButton", in_config.icon_disabled_color);
+
+			in_theme->set_icon("arrow", "OptionButton", in_theme->get_icon(CACHED_NAME("GuiOptionArrow"), EditorStringName(EditorIcons)));
+			in_theme->set_constant("arrow_margin", "OptionButton", in_config.widget_margin.x - EDSCALE_RND(2));
+			in_theme->set_constant("modulate_arrow", "OptionButton", true);
+			in_theme->set_constant("h_separation", "OptionButton", EDSCALE_RND(4));
+			in_theme->set_constant("outline_size", "OptionButton", 0);
+		}
+
+		// CheckButton.
+
+		in_theme->set_stylebox(CoreStringName(normal), "CheckButton", in_config.panel_container_style);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "CheckButton", in_config.panel_container_style);
+		in_theme->set_stylebox("disabled", "CheckButton", in_config.panel_container_style);
+		in_theme->set_stylebox(SCENE_NAME(hover), "CheckButton", in_config.panel_container_style);
+		in_theme->set_stylebox("hover_pressed", "CheckButton", in_config.panel_container_style);
+
+		in_theme->set_icon("checked", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOn"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("checked_disabled", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOnDisabled"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("unchecked", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOff"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("unchecked_disabled", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOffDisabled"), EditorStringName(EditorIcons)));
+
+		in_theme->set_icon("checked_mirrored", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOnMirrored"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("checked_disabled_mirrored", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOnDisabledMirrored"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("unchecked_mirrored", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOffMirrored"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("unchecked_disabled_mirrored", "CheckButton", in_theme->get_icon(CACHED_NAME("GuiToggleOffDisabledMirrored"), EditorStringName(EditorIcons)));
+
+		in_theme->set_color(SCENE_NAME(font_color), "CheckButton", in_config.font_color);
+		in_theme->set_color("font_hover_color", "CheckButton", in_config.font_hover_color);
+		in_theme->set_color("font_hover_pressed_color", "CheckButton", in_config.font_hover_pressed_color);
+		in_theme->set_color("font_focus_color", "CheckButton", in_config.font_focus_color);
+		in_theme->set_color("font_pressed_color", "CheckButton", in_config.font_pressed_color);
+		in_theme->set_color("font_disabled_color", "CheckButton", in_config.font_disabled_color);
+		in_theme->set_color("font_outline_color", "CheckButton", in_config.font_outline_color);
+
+		in_theme->set_color("icon_normal_color", "CheckButton", in_config.icon_normal_color);
+		in_theme->set_color("icon_hover_color", "CheckButton", in_config.icon_hover_color);
+		in_theme->set_color("icon_focus_color", "CheckButton", in_config.icon_focus_color);
+		in_theme->set_color("icon_pressed_color", "CheckButton", in_config.icon_pressed_color);
+		in_theme->set_color("icon_disabled_color", "CheckButton", in_config.icon_disabled_color);
+
+		in_theme->set_constant("h_separation", "CheckButton", EDSCALE_RND(8));
+		in_theme->set_constant("check_v_offset", "CheckButton", 0);
+		in_theme->set_constant("outline_size", "CheckButton", 0);
+
+		// CheckBox.
+		{
+			Ref<StyleBoxFlat> checkbox_style = in_config.panel_container_style->duplicate();
+
+			in_theme->set_stylebox(CoreStringName(normal), "CheckBox", checkbox_style);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "CheckBox", checkbox_style);
+			in_theme->set_stylebox("disabled", "CheckBox", checkbox_style);
+			in_theme->set_stylebox(SCENE_NAME(hover), "CheckBox", checkbox_style);
+			in_theme->set_stylebox("hover_pressed", "CheckBox", checkbox_style);
+
+			in_theme->set_icon("checked", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiChecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("unchecked", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiUnchecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_checked", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiRadioChecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_unchecked", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiRadioUnchecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("checked_disabled", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiCheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("unchecked_disabled", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiUncheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_checked_disabled", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiRadioCheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_unchecked_disabled", "CheckBox", in_theme->get_icon(CACHED_NAME("GuiRadioUncheckedDisabled"), EditorStringName(EditorIcons)));
+
+			in_theme->set_color(SCENE_NAME(font_color), "CheckBox", in_config.font_color);
+			in_theme->set_color("font_hover_color", "CheckBox", in_config.font_hover_color);
+			in_theme->set_color("font_hover_pressed_color", "CheckBox", in_config.font_hover_pressed_color);
+			in_theme->set_color("font_focus_color", "CheckBox", in_config.font_focus_color);
+			in_theme->set_color("font_pressed_color", "CheckBox", in_config.font_pressed_color);
+			in_theme->set_color("font_disabled_color", "CheckBox", in_config.font_disabled_color);
+			in_theme->set_color("font_outline_color", "CheckBox", in_config.font_outline_color);
+
+			in_theme->set_color("icon_normal_color", "CheckBox", in_config.icon_normal_color);
+			in_theme->set_color("icon_hover_color", "CheckBox", in_config.icon_hover_color);
+			in_theme->set_color("icon_focus_color", "CheckBox", in_config.icon_focus_color);
+			in_theme->set_color("icon_pressed_color", "CheckBox", in_config.icon_pressed_color);
+			in_theme->set_color("icon_disabled_color", "CheckBox", in_config.icon_disabled_color);
+
+			in_theme->set_constant("h_separation", "CheckBox", EDSCALE_RND(8));
+			in_theme->set_constant("check_v_offset", "CheckBox", 0);
+			in_theme->set_constant("outline_size", "CheckBox", 0);
+		}
+
+		// LinkButton.
+
+		in_theme->set_stylebox("focus", "LinkButton", in_config.base_empty_style);
+
+		in_theme->set_color(SCENE_NAME(font_color), "LinkButton", in_config.font_color);
+		in_theme->set_color("font_hover_color", "LinkButton", in_config.font_hover_color);
+		in_theme->set_color("font_hover_pressed_color", "LinkButton", in_config.font_hover_pressed_color);
+		in_theme->set_color("font_focus_color", "LinkButton", in_config.font_focus_color);
+		in_theme->set_color("font_pressed_color", "LinkButton", in_config.font_pressed_color);
+		in_theme->set_color("font_disabled_color", "LinkButton", in_config.font_disabled_color);
+		in_theme->set_color("font_outline_color", "LinkButton", in_config.font_outline_color);
+
+		in_theme->set_constant("outline_size", "LinkButton", 0);
+	}
+
+	// Tree & ItemList.
+	{
+		Ref<StyleBoxFlat> style_tree_focus = in_config.base_style->duplicate();
+		style_tree_focus->set_bg_color(in_config.highlight_color);
+		style_tree_focus->set_border_width_all(0);
+
+		Ref<StyleBoxFlat> style_tree_selected = style_tree_focus->duplicate();
+
+		const Color guide_color = in_config.mono_color * Color(1, 1, 1, 0.05);
+
+		// Tree.
+		{
+			in_theme->set_icon("checked", "Tree", in_theme->get_icon(CACHED_NAME("GuiChecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("checked_disabled", "Tree", in_theme->get_icon(CACHED_NAME("GuiCheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("indeterminate", "Tree", in_theme->get_icon(CACHED_NAME("GuiIndeterminate"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("indeterminate_disabled", "Tree", in_theme->get_icon(CACHED_NAME("GuiIndeterminateDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("unchecked", "Tree", in_theme->get_icon(CACHED_NAME("GuiUnchecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("unchecked_disabled", "Tree", in_theme->get_icon(CACHED_NAME("GuiUncheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("arrow", "Tree", in_theme->get_icon(CACHED_NAME("GuiTreeArrowDown"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("arrow_collapsed", "Tree", in_theme->get_icon(CACHED_NAME("GuiTreeArrowRight"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("arrow_collapsed_mirrored", "Tree", in_theme->get_icon(CACHED_NAME("GuiTreeArrowLeft"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("updown", "Tree", in_theme->get_icon(CACHED_NAME("GuiTreeUpdown"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("select_arrow", "Tree", in_theme->get_icon(CACHED_NAME("GuiDropdown"), EditorStringName(EditorIcons)));
+
+			in_theme->set_stylebox(SCENE_NAME(panel), "Tree", in_config.tree_panel_style);
+			in_theme->set_stylebox("focus", "Tree", in_config.button_style_focus);
+			in_theme->set_stylebox("custom_button", "Tree", EditorThemeManager::make_empty_stylebox());
+			in_theme->set_stylebox("custom_button_pressed", "Tree", EditorThemeManager::make_empty_stylebox());
+			in_theme->set_stylebox("custom_button_hover", "Tree", in_config.button_style);
+
+			in_theme->set_color("custom_button_font_highlight", "Tree", in_config.font_hover_color);
+			in_theme->set_color(SCENE_NAME(font_color), "Tree", in_config.font_color);
+			in_theme->set_color("font_hovered_color", "Tree", in_config.mono_color_font);
+			in_theme->set_color("font_hovered_dimmed_color", "Tree", in_config.font_color);
+			in_theme->set_color("font_hovered_selected_color", "Tree", in_config.mono_color_font);
+			in_theme->set_color("font_selected_color", "Tree", in_config.mono_color_font);
+			in_theme->set_color("font_disabled_color", "Tree", in_config.font_disabled_color);
+			in_theme->set_color("font_outline_color", "Tree", in_config.font_outline_color);
+			in_theme->set_color("title_button_color", "Tree", in_config.font_color);
+
+			in_theme->set_constant("v_separation", "Tree", EDSCALE_RND(in_config.base_margin));
+			in_theme->set_constant("h_separation", "Tree", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("guide_width", "Tree", in_config.border_width);
+			in_theme->set_constant("item_margin", "Tree", EDSCALE_RND(MAX(3 * in_config.increased_margin, 12)));
+			in_theme->set_constant("inner_item_margin_top", "Tree", EDSCALE_RND(in_config.base_margin * 0.75));
+			in_theme->set_constant("inner_item_margin_bottom", "Tree", EDSCALE_RND(in_config.base_margin * 0.75));
+			in_theme->set_constant("inner_item_margin_left", "Tree", EDSCALE_RND(in_config.increased_margin));
+			in_theme->set_constant("inner_item_margin_right", "Tree", EDSCALE_RND(in_config.increased_margin));
+			in_theme->set_constant("check_h_separation", "Tree", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("icon_h_separation", "Tree", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("button_margin", "Tree", EDSCALE_RND(in_config.base_margin));
+			in_theme->set_constant("dragging_unfold_wait_msec", "Tree", in_config.dragging_hover_wait_msec);
+			in_theme->set_constant("scroll_max_sticky_items", "Tree", in_config.max_sticky_tree_items);
+			in_theme->set_constant("scroll_border", "Tree", EDSCALE_RND(40));
+			in_theme->set_constant("scroll_speed", "Tree", 12);
+			in_theme->set_constant("outline_size", "Tree", 0);
+			in_theme->set_constant("scrollbar_margin_left", "Tree", 0);
+			in_theme->set_constant("scrollbar_margin_top", "Tree", 0);
+			in_theme->set_constant("scrollbar_margin_right", "Tree", 0);
+			in_theme->set_constant("scrollbar_margin_bottom", "Tree", 0);
+			in_theme->set_constant("scrollbar_h_separation", "Tree", EDSCALE_RND(1));
+			in_theme->set_constant("scrollbar_v_separation", "Tree", EDSCALE_RND(1));
+
+			Color relationship_line_color = in_config.mono_color * Color(1, 1, 1, in_config.relationship_line_opacity);
+
+			int draw_relationship_lines = 0;
+			int relationship_line_width = 0;
+			int highlighted_line_width = 2;
+			if (in_config.draw_relationship_lines == EditorThemeManager::RELATIONSHIP_ALL) {
+				draw_relationship_lines = 1;
+				relationship_line_width = highlighted_line_width;
+			} else if (in_config.draw_relationship_lines == EditorThemeManager::RELATIONSHIP_SELECTED_ONLY) {
+				draw_relationship_lines = 1;
+			}
+
+			in_theme->set_constant("draw_guides", "Tree", !draw_relationship_lines || in_config.relationship_line_opacity < 0.01);
+			in_theme->set_color("guide_color", "Tree", guide_color);
+
+			Color parent_line_color = in_config.mono_color * Color(1, 1, 1, CLAMP(in_config.relationship_line_opacity + 0.45, 0.0, 1.0));
+			Color children_line_color = in_config.mono_color * Color(1, 1, 1, CLAMP(in_config.relationship_line_opacity + 0.25, 0.0, 1.0));
+
+			in_theme->set_constant("draw_relationship_lines", "Tree", draw_relationship_lines && in_config.relationship_line_opacity >= 0.01);
+			in_theme->set_constant("relationship_line_width", "Tree", relationship_line_width);
+			in_theme->set_constant("parent_hl_line_width", "Tree", highlighted_line_width);
+			in_theme->set_constant("children_hl_line_width", "Tree", highlighted_line_width / 2);
+			in_theme->set_constant("parent_hl_line_margin", "Tree", 3);
+			in_theme->set_color("relationship_line_color", "Tree", relationship_line_color);
+			in_theme->set_color("parent_hl_line_color", "Tree", parent_line_color);
+			in_theme->set_color("children_hl_line_color", "Tree", children_line_color);
+			in_theme->set_color("drop_on_item_color", "Tree", in_config.accent_color);
+			in_theme->set_color("drop_position_color", "Tree", in_config.mono_color * Color(1, 1, 1, 1));
+
+			Ref<StyleBoxFlat> style_tree_btn = in_config.base_style->duplicate();
+			style_tree_btn->set_bg_color(in_config.highlight_color);
+			style_tree_btn->set_border_width_all(0);
+			in_theme->set_stylebox("button_pressed", "Tree", style_tree_btn);
+
+			Ref<StyleBoxFlat> style_tree_hover = in_config.base_style->duplicate();
+			style_tree_hover->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 0.4));
+			style_tree_hover->set_border_width_all(0);
+			in_theme->set_stylebox("hovered", "Tree", style_tree_hover);
+			in_theme->set_stylebox("button_hover", "Tree", style_tree_hover);
+
+			Ref<StyleBoxFlat> style_tree_hover_dimmed = in_config.base_style->duplicate();
+			style_tree_hover_dimmed->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 0.2));
+			style_tree_hover_dimmed->set_border_width_all(0);
+			in_theme->set_stylebox("hovered_dimmed", "Tree", style_tree_hover_dimmed);
+
+			Ref<StyleBoxFlat> style_tree_hover_selected = style_tree_selected->duplicate();
+			style_tree_hover_selected->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 1.2));
+			style_tree_hover_selected->set_border_width_all(0);
+
+			in_theme->set_stylebox("hovered_selected", "Tree", style_tree_hover_selected);
+			in_theme->set_stylebox("hovered_selected_focus", "Tree", style_tree_hover_selected);
+
+			in_theme->set_stylebox("selected_focus", "Tree", style_tree_focus);
+			in_theme->set_stylebox("selected", "Tree", style_tree_selected);
+
+			Ref<StyleBoxFlat> style_tree_cursor = in_config.base_style->duplicate();
+			style_tree_cursor->set_draw_center(false);
+			style_tree_cursor->set_border_width_all(MAX(1, in_config.border_width));
+			style_tree_cursor->set_border_color(in_config.contrast_color_1);
+
+			Ref<StyleBoxFlat> style_tree_title = in_config.base_style->duplicate();
+			style_tree_title->set_bg_color(in_config.dark_color_3);
+			style_tree_title->set_border_width_all(0);
+			in_theme->set_stylebox("cursor", "Tree", style_tree_cursor);
+			in_theme->set_stylebox("cursor_unfocused", "Tree", style_tree_cursor);
+			in_theme->set_stylebox("title_button_normal", "Tree", style_tree_title);
+			in_theme->set_stylebox("title_button_hover", "Tree", style_tree_title);
+			in_theme->set_stylebox("title_button_pressed", "Tree", style_tree_title);
+		}
+
+		// ProjectList.
+		{
+			Ref<StyleBoxFlat> style_project_list_hover = in_config.base_style->duplicate();
+			style_project_list_hover->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 0.4));
+			style_project_list_hover->set_border_width_all(0);
+
+			Ref<StyleBoxFlat> style_project_list_hover_pressed = in_config.base_style->duplicate();
+			style_project_list_hover_pressed->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 1.2));
+			style_project_list_hover_pressed->set_border_width_all(0);
+
+			in_theme->set_stylebox("hovered", "ProjectList", style_project_list_hover);
+			in_theme->set_stylebox("hover_pressed", "ProjectList", style_project_list_hover_pressed);
+			in_theme->set_stylebox("selected", "ProjectList", style_tree_selected);
+			in_theme->set_stylebox("focus", "ProjectList", in_config.button_style_focus);
+
+			in_theme->set_color(SCENE_NAME(font_color), "ProjectList", in_config.font_color);
+			in_theme->set_color("guide_color", "ProjectList", guide_color);
+		}
+
+		// ItemList.
+		{
+			Ref<StyleBoxFlat> style_itemlist_bg = in_config.base_style->duplicate();
+			style_itemlist_bg->set_content_margin_all(in_config.separation_margin);
+			style_itemlist_bg->set_bg_color(in_config.dark_color_1);
+
+			if (in_config.draw_extra_borders) {
+				style_itemlist_bg->set_border_width_all(EDSCALE_RND(1));
+				style_itemlist_bg->set_border_color(in_config.extra_border_color_2);
+			} else {
+				style_itemlist_bg->set_border_width_all(in_config.border_width);
+				style_itemlist_bg->set_border_color(in_config.dark_color_3);
+			}
+
+			Ref<StyleBoxFlat> style_itemlist_cursor = in_config.base_style->duplicate();
+			style_itemlist_cursor->set_draw_center(false);
+			style_itemlist_cursor->set_border_width_all(MAX(EDSCALE_RND(1), in_config.border_width));
+			style_itemlist_cursor->set_border_color(in_config.highlight_color);
+
+			Ref<StyleBoxFlat> style_itemlist_hover = style_tree_selected->duplicate();
+			style_itemlist_hover->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 0.3));
+			style_itemlist_hover->set_border_width_all(0);
+
+			Ref<StyleBoxFlat> style_itemlist_hover_selected = style_tree_selected->duplicate();
+			style_itemlist_hover_selected->set_bg_color(in_config.highlight_color * Color(1, 1, 1, 1.2));
+			style_itemlist_hover_selected->set_border_width_all(0);
+
+			in_theme->set_stylebox(SCENE_NAME(panel), "ItemList", style_itemlist_bg);
+			in_theme->set_stylebox("focus", "ItemList", in_config.button_style_focus);
+			in_theme->set_stylebox("cursor", "ItemList", style_itemlist_cursor);
+			in_theme->set_stylebox("cursor_unfocused", "ItemList", style_itemlist_cursor);
+			in_theme->set_stylebox("selected_focus", "ItemList", style_tree_focus);
+			in_theme->set_stylebox("selected", "ItemList", style_tree_selected);
+			in_theme->set_stylebox("hovered", "ItemList", style_itemlist_hover);
+			in_theme->set_stylebox("hovered_selected", "ItemList", style_itemlist_hover_selected);
+			in_theme->set_stylebox("hovered_selected_focus", "ItemList", style_itemlist_hover_selected);
+			in_theme->set_color(SCENE_NAME(font_color), "ItemList", in_config.font_color);
+			in_theme->set_color("font_hovered_color", "ItemList", in_config.mono_color_font);
+			in_theme->set_color("font_hovered_selected_color", "ItemList", in_config.mono_color_font);
+			in_theme->set_color("font_selected_color", "ItemList", in_config.mono_color_font);
+			in_theme->set_color("font_outline_color", "ItemList", in_config.font_outline_color);
+			in_theme->set_color("guide_color", "ItemList", Color(1, 1, 1, 0));
+			in_theme->set_constant("v_separation", "ItemList", EDSCALE_RND(in_config.forced_even_separation));
+			in_theme->set_constant("h_separation", "ItemList", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("scrollbar_h_separation", "ItemList", in_config.separation_margin);
+			in_theme->set_constant("icon_margin", "ItemList", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant(SCENE_NAME(line_separation), "ItemList", in_config.separation_margin);
+			in_theme->set_constant("outline_size", "ItemList", 0);
+		}
+	}
+
+	// TabBar & TabContainer.
+	{
+		Ref<StyleBoxFlat> style_tab_base = in_config.button_style->duplicate();
+
+		style_tab_base->set_border_width_all(0);
+		// Don't round the top corners to avoid creating a small blank space between the tabs and the main panel.
+		// This also makes the top highlight look better.
+		style_tab_base->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		style_tab_base->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+
+		// When using a border width greater than 0, visually line up the left of the selected tab with the underlying panel.
+		style_tab_base->set_expand_margin(SIDE_LEFT, -in_config.border_width);
+
+		style_tab_base->set_content_margin(SIDE_LEFT, in_config.widget_margin.x + EDSCALE_RND(5));
+		style_tab_base->set_content_margin(SIDE_RIGHT, in_config.widget_margin.x + EDSCALE_RND(5));
+		style_tab_base->set_content_margin(SIDE_BOTTOM, in_config.widget_margin.y);
+		style_tab_base->set_content_margin(SIDE_TOP, in_config.widget_margin.y);
+
+		Ref<StyleBoxFlat> style_tab_selected = style_tab_base->duplicate();
+
+		style_tab_selected->set_bg_color(in_config.base_color);
+		// Add a highlight line at the top of the selected tab.
+		style_tab_selected->set_border_width(SIDE_TOP, Math::round(EDSCALE_RND(2)));
+		// Make the highlight line prominent, but not too prominent as to not be distracting.
+		Color tab_highlight = in_config.dark_color_2.lerp(in_config.accent_color, 0.75);
+		style_tab_selected->set_border_color(tab_highlight);
+		style_tab_selected->set_corner_radius_all(0);
+
+		Ref<StyleBoxFlat> style_tab_hovered = style_tab_base->duplicate();
+
+		style_tab_hovered->set_bg_color(in_config.dark_color_1.lerp(in_config.base_color, 0.4));
+		// Hovered tab has a subtle highlight between normal and selected states.
+		style_tab_hovered->set_corner_radius_all(0);
+
+		Ref<StyleBoxFlat> style_tab_unselected = style_tab_base->duplicate();
+		style_tab_unselected->set_expand_margin(SIDE_BOTTOM, 0);
+		style_tab_unselected->set_bg_color(in_config.dark_color_1);
+		// Add some spacing between unselected tabs to make them easier to distinguish from each other
+		style_tab_unselected->set_border_color(Color(0, 0, 0, 0));
+
+		Ref<StyleBoxFlat> style_tab_disabled = style_tab_base->duplicate();
+		style_tab_disabled->set_expand_margin(SIDE_BOTTOM, 0);
+		style_tab_disabled->set_bg_color(in_config.disabled_bg_color);
+		style_tab_disabled->set_border_color(in_config.disabled_bg_color);
+
+		Ref<StyleBoxFlat> style_tab_focus = in_config.button_style_focus->duplicate();
+
+		Ref<StyleBoxFlat> style_tabbar_background = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, 0, 0, 0, 0, in_config.corner_radius);
+		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+		in_theme->set_stylebox("tabbar_background", "TabContainer", style_tabbar_background);
+		in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", in_config.tab_container_style);
+
+		in_theme->set_stylebox("tab_selected", "TabContainer", style_tab_selected);
+		in_theme->set_stylebox("tab_hovered", "TabContainer", style_tab_hovered);
+		in_theme->set_stylebox("tab_unselected", "TabContainer", style_tab_unselected);
+		in_theme->set_stylebox("tab_disabled", "TabContainer", style_tab_disabled);
+		in_theme->set_stylebox("tab_focus", "TabContainer", style_tab_focus);
+		in_theme->set_stylebox("tab_selected", "TabBar", style_tab_selected);
+		in_theme->set_stylebox("tab_hovered", "TabBar", style_tab_hovered);
+		in_theme->set_stylebox("tab_unselected", "TabBar", style_tab_unselected);
+		in_theme->set_stylebox("tab_disabled", "TabBar", style_tab_disabled);
+		in_theme->set_stylebox("tab_focus", "TabBar", style_tab_focus);
+		in_theme->set_stylebox("button_pressed", "TabBar", in_config.panel_container_style);
+		in_theme->set_stylebox("button_highlight", "TabBar", in_config.panel_container_style);
+
+		in_theme->set_color("font_selected_color", "TabContainer", in_config.font_color);
+		in_theme->set_color("font_hovered_color", "TabContainer", in_config.font_color);
+		in_theme->set_color("font_unselected_color", "TabContainer", in_config.font_disabled_color);
+		in_theme->set_color("font_outline_color", "TabContainer", in_config.font_outline_color);
+		in_theme->set_color("font_selected_color", "TabBar", in_config.font_color);
+		in_theme->set_color("font_hovered_color", "TabBar", in_config.font_color);
+		in_theme->set_color("font_unselected_color", "TabBar", in_config.font_disabled_color);
+		in_theme->set_color("font_outline_color", "TabBar", in_config.font_outline_color);
+		in_theme->set_color("drop_mark_color", "TabContainer", tab_highlight);
+		in_theme->set_color("drop_mark_color", "TabBar", tab_highlight);
+
+		Color icon_color = Color(1, 1, 1);
+		in_theme->set_color("icon_selected_color", "TabContainer", icon_color);
+		in_theme->set_color("icon_hovered_color", "TabContainer", icon_color);
+		in_theme->set_color("icon_unselected_color", "TabContainer", icon_color);
+		in_theme->set_color("icon_selected_color", "TabBar", icon_color);
+		in_theme->set_color("icon_hovered_color", "TabBar", icon_color);
+		in_theme->set_color("icon_unselected_color", "TabBar", icon_color);
+
+		in_theme->set_icon("menu", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiTabMenu"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("menu_highlight", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiTabMenuHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("close", "TabBar", in_theme->get_icon(CACHED_NAME("GuiClose"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("increment", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiScrollArrowRight"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("decrement", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiScrollArrowLeft"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("increment", "TabBar", in_theme->get_icon(CACHED_NAME("GuiScrollArrowRight"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("decrement", "TabBar", in_theme->get_icon(CACHED_NAME("GuiScrollArrowLeft"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("increment_highlight", "TabBar", in_theme->get_icon(CACHED_NAME("GuiScrollArrowRightHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("decrement_highlight", "TabBar", in_theme->get_icon(CACHED_NAME("GuiScrollArrowLeftHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("increment_highlight", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiScrollArrowRightHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("decrement_highlight", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiScrollArrowLeftHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("drop_mark", "TabContainer", in_theme->get_icon(CACHED_NAME("GuiTabDropMark"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("drop_mark", "TabBar", in_theme->get_icon(CACHED_NAME("GuiTabDropMark"), EditorStringName(EditorIcons)));
+
+		in_theme->set_constant("side_margin", "TabContainer", 0);
+		in_theme->set_constant("outline_size", "TabContainer", 0);
+		in_theme->set_constant("h_separation", "TabBar", EDSCALE_RND(4));
+		in_theme->set_constant("outline_size", "TabBar", 0);
+		in_theme->set_constant("hover_switch_wait_msec", "TabBar", in_config.dragging_hover_wait_msec);
+	}
+
+	// Separators.
+	in_theme->set_stylebox("separator", "HSeparator", EditorThemeManager::make_line_stylebox(in_config.separator_color, MAX(EDSCALE_RND(1), in_config.border_width)));
+	in_theme->set_stylebox("separator", "VSeparator", EditorThemeManager::make_line_stylebox(in_config.separator_color, MAX(EDSCALE_RND(1), in_config.border_width), 0, 0, true));
+
+	// LineEdit & TextEdit.
+	{
+		Ref<StyleBoxFlat> text_editor_style = in_config.button_style->duplicate();
+
+		// Don't round the bottom corners to make the line look sharper.
+		text_editor_style->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		text_editor_style->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+
+		if (in_config.draw_extra_borders) {
+			text_editor_style->set_border_width_all(EDSCALE_RND(1));
+			text_editor_style->set_border_color(in_config.extra_border_color_1);
+		} else {
+			// Add a bottom line to make LineEdits more visible, especially in sectioned inspectors
+			// such as the Project Settings.
+			text_editor_style->set_border_width(SIDE_BOTTOM, Math::round(EDSCALE_RND(2)));
+			text_editor_style->set_border_color(in_config.dark_color_2);
+		}
+
+		Ref<StyleBoxFlat> text_editor_disabled_style = text_editor_style->duplicate();
+		text_editor_disabled_style->set_border_color(in_config.disabled_border_color);
+		text_editor_disabled_style->set_bg_color(in_config.disabled_bg_color);
+
+		// LineEdit.
+
+		in_theme->set_stylebox(CoreStringName(normal), "LineEdit", text_editor_style);
+		in_theme->set_stylebox("focus", "LineEdit", in_config.button_style_focus);
+		in_theme->set_stylebox("read_only", "LineEdit", text_editor_disabled_style);
+
+		in_theme->set_icon("clear", "LineEdit", in_theme->get_icon(CACHED_NAME("GuiClose"), EditorStringName(EditorIcons)));
+
+		in_theme->set_color(SCENE_NAME(font_color), "LineEdit", in_config.font_color);
+		in_theme->set_color("font_selected_color", "LineEdit", in_config.mono_color_font);
+		in_theme->set_color("font_uneditable_color", "LineEdit", in_config.font_readonly_color);
+		in_theme->set_color("font_placeholder_color", "LineEdit", in_config.font_placeholder_color);
+		in_theme->set_color("font_outline_color", "LineEdit", in_config.font_outline_color);
+		in_theme->set_color("caret_color", "LineEdit", in_config.font_color);
+		in_theme->set_color("selection_color", "LineEdit", in_config.selection_color);
+		in_theme->set_color("clear_button_color", "LineEdit", in_config.font_color);
+		in_theme->set_color("clear_button_color_pressed", "LineEdit", in_config.accent_color);
+
+		in_theme->set_constant("minimum_character_width", "LineEdit", 4);
+		in_theme->set_constant("outline_size", "LineEdit", 0);
+		in_theme->set_constant("caret_width", "LineEdit", 1);
+
+		// TextEdit.
+
+		in_theme->set_stylebox(CoreStringName(normal), "TextEdit", text_editor_style);
+		in_theme->set_stylebox("focus", "TextEdit", in_config.button_style_focus);
+		in_theme->set_stylebox("read_only", "TextEdit", text_editor_disabled_style);
+
+		in_theme->set_icon("tab", "TextEdit", in_theme->get_icon(CACHED_NAME("GuiTab"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("space", "TextEdit", in_theme->get_icon(CACHED_NAME("GuiSpace"), EditorStringName(EditorIcons)));
+
+		in_theme->set_color(SCENE_NAME(font_color), "TextEdit", in_config.font_color);
+		in_theme->set_color("font_readonly_color", "TextEdit", in_config.font_readonly_color);
+		in_theme->set_color("font_placeholder_color", "TextEdit", in_config.font_placeholder_color);
+		in_theme->set_color("font_outline_color", "TextEdit", in_config.font_outline_color);
+		in_theme->set_color("caret_color", "TextEdit", in_config.font_color);
+		in_theme->set_color("selection_color", "TextEdit", in_config.selection_color);
+
+		in_theme->set_constant("line_spacing", "TextEdit", EDSCALE_RND(4));
+		in_theme->set_constant("outline_size", "TextEdit", 0);
+		in_theme->set_constant("caret_width", "TextEdit", 1);
+	}
+
+	// Containers.
+	{
+		in_theme->set_constant("separation", "BoxContainer", in_config.separation_margin);
+		in_theme->set_constant("separation", "HBoxContainer", in_config.separation_margin);
+		in_theme->set_constant("separation", "VBoxContainer", in_config.separation_margin);
+		in_theme->set_constant("margin_left", "MarginContainer", 0);
+		in_theme->set_constant("margin_top", "MarginContainer", 0);
+		in_theme->set_constant("margin_right", "MarginContainer", 0);
+		in_theme->set_constant("margin_bottom", "MarginContainer", 0);
+		in_theme->set_constant("h_separation", "GridContainer", in_config.separation_margin);
+		in_theme->set_constant("v_separation", "GridContainer", in_config.separation_margin);
+		in_theme->set_constant("h_separation", "FlowContainer", in_config.separation_margin);
+		in_theme->set_constant("v_separation", "FlowContainer", in_config.separation_margin);
+		in_theme->set_constant("h_separation", "HFlowContainer", in_config.separation_margin);
+		in_theme->set_constant("v_separation", "HFlowContainer", in_config.separation_margin);
+		in_theme->set_constant("h_separation", "VFlowContainer", in_config.separation_margin);
+		in_theme->set_constant("v_separation", "VFlowContainer", in_config.separation_margin);
+
+		// SplitContainer.
+
+		in_theme->set_icon("h_grabber", "SplitContainer", in_theme->get_icon(CACHED_NAME("GuiHsplitter"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("v_grabber", "SplitContainer", in_theme->get_icon(CACHED_NAME("GuiVsplitter"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("grabber", "VSplitContainer", in_theme->get_icon(CACHED_NAME("GuiVsplitter"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("grabber", "HSplitContainer", in_theme->get_icon(CACHED_NAME("GuiHsplitter"), EditorStringName(EditorIcons)));
+
+		in_theme->set_constant("separation", "SplitContainer", in_config.separation_margin);
+		in_theme->set_constant("separation", "HSplitContainer", in_config.separation_margin);
+		in_theme->set_constant("separation", "VSplitContainer", in_config.separation_margin);
+
+		in_theme->set_constant("minimum_grab_thickness", "SplitContainer", EDSCALE_RND(in_config.increased_margin));
+		in_theme->set_constant("minimum_grab_thickness", "HSplitContainer", EDSCALE_RND(in_config.increased_margin));
+		in_theme->set_constant("minimum_grab_thickness", "VSplitContainer", EDSCALE_RND(in_config.increased_margin));
+
+		// GridContainer.
+		in_theme->set_constant("v_separation", "GridContainer", Math::round(in_config.widget_margin.y - EDSCALE_RND(2)));
+
+		// FoldableContainer
+
+		Ref<StyleBoxFlat> foldable_container_title = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1.darkened(0.125), in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin);
+		foldable_container_title->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		foldable_container_title->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+		in_theme->set_stylebox("title_panel", "FoldableContainer", foldable_container_title);
+		Ref<StyleBoxFlat> foldable_container_hover = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1.lerp(in_config.base_color, 0.4), in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin);
+		foldable_container_hover->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		foldable_container_hover->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+		in_theme->set_stylebox("title_hover_panel", "FoldableContainer", foldable_container_hover);
+		in_theme->set_stylebox("title_collapsed_panel", "FoldableContainer", EditorThemeManager::make_flat_stylebox(in_config.dark_color_1.darkened(0.125), in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin));
+		in_theme->set_stylebox("title_collapsed_hover_panel", "FoldableContainer", EditorThemeManager::make_flat_stylebox(in_config.dark_color_1.lerp(in_config.base_color, 0.4), in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin));
+		Ref<StyleBoxFlat> foldable_container_panel = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin);
+		foldable_container_panel->set_corner_radius(CORNER_TOP_LEFT, 0);
+		foldable_container_panel->set_corner_radius(CORNER_TOP_RIGHT, 0);
+		in_theme->set_stylebox(SCENE_NAME(panel), "FoldableContainer", foldable_container_panel);
+		in_theme->set_stylebox("focus", "FoldableContainer", in_config.button_style_focus);
+
+		in_theme->set_font(SCENE_NAME(font), "FoldableContainer", in_theme->get_font(SCENE_NAME(font), CACHED_NAME("HeaderSmall")));
+		in_theme->set_font_size(SCENE_NAME(font_size), "FoldableContainer", in_theme->get_font_size(SCENE_NAME(font_size), CACHED_NAME("HeaderSmall")));
+
+		in_theme->set_color(SCENE_NAME(font_color), "FoldableContainer", in_config.font_color);
+		in_theme->set_color("hover_font_color", "FoldableContainer", in_config.font_hover_color);
+		in_theme->set_color("collapsed_font_color", "FoldableContainer", in_config.font_pressed_color);
+		in_theme->set_color("font_outline_color", "FoldableContainer", in_config.font_outline_color);
+
+		in_theme->set_icon("expanded_arrow", "FoldableContainer", in_theme->get_icon(CACHED_NAME("GuiTreeArrowDown"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("expanded_arrow_mirrored", "FoldableContainer", in_theme->get_icon(CACHED_NAME("GuiArrowUp"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("folded_arrow", "FoldableContainer", in_theme->get_icon(CACHED_NAME("GuiTreeArrowRight"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("folded_arrow_mirrored", "FoldableContainer", in_theme->get_icon(CACHED_NAME("GuiTreeArrowLeft"), EditorStringName(EditorIcons)));
+
+		in_theme->set_constant("outline_size", "FoldableContainer", 0);
+		in_theme->set_constant("h_separation", "FoldableContainer", in_config.separation_margin);
+	}
+
+	// Window and dialogs.
+	{
+		// Window.
+
+		in_theme->set_stylebox("embedded_border", "Window", in_config.window_style);
+		in_theme->set_stylebox("embedded_unfocused_border", "Window", in_config.window_style);
+
+		in_theme->set_color("title_color", "Window", in_config.font_color);
+		in_theme->set_icon("close", "Window", in_theme->get_icon(CACHED_NAME("GuiClose"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("close_pressed", "Window", in_theme->get_icon(CACHED_NAME("GuiClose"), EditorStringName(EditorIcons)));
+		in_theme->set_constant("close_h_offset", "Window", EDSCALE_RND(22));
+		in_theme->set_constant("close_v_offset", "Window", EDSCALE_RND(20));
+		in_theme->set_constant("title_height", "Window", EDSCALE_RND(24));
+		in_theme->set_constant("resize_margin", "Window", EDSCALE_RND(4));
+		in_theme->set_font("title_font", "Window", in_theme->get_font(CACHED_NAME("title"), EditorStringName(EditorFonts)));
+		in_theme->set_font_size("title_font_size", "Window", in_theme->get_font_size(CACHED_NAME("title_size"), EditorStringName(EditorFonts)));
+
+		// AcceptDialog.
+		in_theme->set_stylebox(SCENE_NAME(panel), "AcceptDialog", in_config.dialog_style);
+		in_theme->set_constant("buttons_separation", "AcceptDialog", EDSCALE_RND(8));
+		// Make buttons with short texts such as "OK" easier to click/tap.
+		in_theme->set_constant("buttons_min_width", "AcceptDialog", EDSCALE_RND(in_config.dialogs_buttons_min_size.x));
+		in_theme->set_constant("buttons_min_height", "AcceptDialog", EDSCALE_RND(in_config.dialogs_buttons_min_size.y));
+
+		// FileDialog.
+		in_theme->set_icon("folder", "FileDialog", in_theme->get_icon("Folder", EditorStringName(EditorIcons)));
+		in_theme->set_icon("file", "FileDialog", in_theme->get_icon("File", EditorStringName(EditorIcons)));
+		in_theme->set_icon("folder_thumbnail", "FileDialog", in_theme->get_icon("FolderBigThumb", EditorStringName(EditorIcons)));
+		in_theme->set_icon("file_thumbnail", "FileDialog", in_theme->get_icon("FileBigThumb", EditorStringName(EditorIcons)));
+		in_theme->set_icon("parent_folder", "FileDialog", in_theme->get_icon("ArrowUp", EditorStringName(EditorIcons)));
+		in_theme->set_icon("back_folder", "FileDialog", in_theme->get_icon("Back", EditorStringName(EditorIcons)));
+		in_theme->set_icon("forward_folder", "FileDialog", in_theme->get_icon("Forward", EditorStringName(EditorIcons)));
+		in_theme->set_icon("reload", "FileDialog", in_theme->get_icon("Reload", EditorStringName(EditorIcons)));
+		in_theme->set_icon("toggle_hidden", "FileDialog", in_theme->get_icon("GuiVisibilityVisible", EditorStringName(EditorIcons)));
+		in_theme->set_icon("toggle_filename_filter", "FileDialog", in_theme->get_icon("FilenameFilter", EditorStringName(EditorIcons)));
+		in_theme->set_icon("thumbnail_mode", "FileDialog", in_theme->get_icon("FileThumbnail", EditorStringName(EditorIcons)));
+		in_theme->set_icon("list_mode", "FileDialog", in_theme->get_icon("FileList", EditorStringName(EditorIcons)));
+		in_theme->set_icon("sort", "FileDialog", in_theme->get_icon("Sort", EditorStringName(EditorIcons)));
+		in_theme->set_icon("favorite", "FileDialog", in_theme->get_icon("Favorites", EditorStringName(EditorIcons)));
+		in_theme->set_icon("favorite_up", "FileDialog", in_theme->get_icon("MoveUp", EditorStringName(EditorIcons)));
+		in_theme->set_icon("favorite_down", "FileDialog", in_theme->get_icon("MoveDown", EditorStringName(EditorIcons)));
+		in_theme->set_icon("create_folder", "FileDialog", in_theme->get_icon("FolderCreate", EditorStringName(EditorIcons)));
+
+		in_theme->set_icon("menu_copy_path", "FileDialog", in_theme->get_icon("ActionCopy", EditorStringName(EditorIcons)));
+		in_theme->set_icon("menu_delete", "FileDialog", in_theme->get_icon("Remove", EditorStringName(EditorIcons)));
+		in_theme->set_icon("menu_refresh", "FileDialog", in_theme->get_icon("Reload", EditorStringName(EditorIcons)));
+		in_theme->set_icon("menu_new_folder", "FileDialog", in_theme->get_icon("Folder", EditorStringName(EditorIcons)));
+		in_theme->set_icon("menu_show_in_file_manager", "FileDialog", in_theme->get_icon("Filesystem", EditorStringName(EditorIcons)));
+		in_theme->set_icon("menu_open_bundle", "FileDialog", in_theme->get_icon("FolderBrowse", EditorStringName(EditorIcons)));
+		// Use a different color for folder icons to make them easier to distinguish from files.
+		// On a light theme, the icon will be dark, so we need to lighten it before blending it with the accent color.
+		in_theme->set_color("folder_icon_color", "FileDialog", (in_config.dark_icon_and_font ? Color(1, 1, 1) : Color(4.25, 4.25, 4.25)).lerp(in_config.accent_color, 0.7));
+		in_theme->set_color("file_disabled_color", "FileDialog", in_config.font_disabled_color);
+
+		in_theme->set_constant("thumbnail_size", "EditorFileDialog", in_config.thumb_size);
+
+		// PopupDialog.
+		in_theme->set_stylebox(SCENE_NAME(panel), "PopupDialog", in_config.popup_style);
+
+		// PopupMenu.
+		{
+			Ref<StyleBoxFlat> style_popup_menu = in_config.popup_border_style->duplicate();
+			// Use 1 pixel for the sides, since if 0 is used, the highlight of hovered items is drawn
+			// on top of the popup border. This causes a 'gap' in the panel border when an item is highlighted,
+			// and it looks weird. 1px solves this.
+			style_popup_menu->set_content_margin_individual(EDSCALE_RND(1), EDSCALE_RND(2), EDSCALE_RND(1), EDSCALE_RND(2));
+			in_theme->set_stylebox(SCENE_NAME(panel), "PopupMenu", style_popup_menu);
+
+			Ref<StyleBoxFlat> style_menu_hover = in_config.button_style_hover->duplicate();
+			// Don't use rounded corners for hover highlights since the StyleBox touches the PopupMenu's edges.
+			style_menu_hover->set_corner_radius_all(0);
+			in_theme->set_stylebox(SCENE_NAME(hover), "PopupMenu", style_menu_hover);
+
+			Ref<StyleBoxLine> style_popup_separator(heap_new(StyleBoxLine));
+			style_popup_separator->set_color(in_config.separator_color);
+			style_popup_separator->set_grow_begin(EDSCALE_RND(1) - MAX(EDSCALE_RND(1), in_config.border_width));
+			style_popup_separator->set_grow_end(EDSCALE_RND(1) - MAX(EDSCALE_RND(1), in_config.border_width));
+			style_popup_separator->set_thickness(MAX(EDSCALE_RND(1), in_config.border_width));
+
+			Ref<StyleBoxLine> style_popup_labeled_separator_left(heap_new(StyleBoxLine));
+			style_popup_labeled_separator_left->set_grow_begin(EDSCALE_RND(1) - MAX(EDSCALE_RND(1), in_config.border_width));
+			style_popup_labeled_separator_left->set_color(in_config.separator_color);
+			style_popup_labeled_separator_left->set_thickness(MAX(EDSCALE_RND(1), in_config.border_width));
+
+			Ref<StyleBoxLine> style_popup_labeled_separator_right(heap_new(StyleBoxLine));
+			style_popup_labeled_separator_right->set_grow_end(EDSCALE_RND(1) - MAX(EDSCALE_RND(1), in_config.border_width));
+			style_popup_labeled_separator_right->set_color(in_config.separator_color);
+			style_popup_labeled_separator_right->set_thickness(MAX(EDSCALE_RND(1), in_config.border_width));
+
+			in_theme->set_stylebox("separator", "PopupMenu", style_popup_separator);
+			in_theme->set_stylebox("labeled_separator_left", "PopupMenu", style_popup_labeled_separator_left);
+			in_theme->set_stylebox("labeled_separator_right", "PopupMenu", style_popup_labeled_separator_right);
+
+			in_theme->set_color(SCENE_NAME(font_color), "PopupMenu", in_config.font_color);
+			in_theme->set_color("font_hover_color", "PopupMenu", in_config.font_hover_color);
+			in_theme->set_color("font_accelerator_color", "PopupMenu", in_config.font_disabled_color);
+			in_theme->set_color("font_disabled_color", "PopupMenu", in_config.font_disabled_color);
+			in_theme->set_color("font_separator_color", "PopupMenu", in_config.font_disabled_color);
+			in_theme->set_color("font_outline_color", "PopupMenu", in_config.font_outline_color);
+
+			in_theme->set_icon("checked", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiChecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("unchecked", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiUnchecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("indeterminate", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiIndeterminate"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_checked", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiRadioChecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_unchecked", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiRadioUnchecked"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("checked_disabled", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiCheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("unchecked_disabled", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiUncheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("indeterminate_disabled", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiIndeterminateDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_checked_disabled", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiRadioCheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("radio_unchecked_disabled", "PopupMenu", in_theme->get_icon(CACHED_NAME("GuiRadioUncheckedDisabled"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("submenu", "PopupMenu", in_theme->get_icon(CACHED_NAME("ArrowRight"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("submenu_mirrored", "PopupMenu", in_theme->get_icon(CACHED_NAME("ArrowLeft"), EditorStringName(EditorIcons)));
+			in_theme->set_icon("search", "PopupMenu", in_theme->get_icon(CACHED_NAME("Search"), EditorStringName(EditorIcons)));
+
+			in_theme->set_constant("h_separation", "PopupMenu", EDSCALE_RND(4));
+			int v_sep = (in_config.enable_touch_optimizations ? 12 : in_config.forced_even_separation) * EDSCALE;
+			in_theme->set_constant("v_separation", "PopupMenu", v_sep);
+			in_theme->set_constant("search_bar_separation", "PopupMenu", v_sep);
+			in_theme->set_constant("outline_size", "PopupMenu", 0);
+			in_theme->set_constant("item_start_padding", "PopupMenu", in_config.popup_margin);
+			in_theme->set_constant("item_end_padding", "PopupMenu", in_config.popup_margin);
+		}
+	}
+
+	// Sliders and scrollbars.
+	{
+		Ref<Texture2D> empty_icon = heap_new(ImageTexture);
+
+		// HScrollBar.
+
+		if (in_config.enable_touch_optimizations) {
+			in_theme->set_stylebox("scroll", "HScrollBar", EditorThemeManager::make_line_stylebox(in_config.separator_color, 50));
+		} else {
+			in_theme->set_stylebox("scroll", "HScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollBg"), EditorStringName(EditorIcons)), 5, 5, 5, 5, -5, 1, -5, 1));
+		}
+		in_theme->set_stylebox("scroll_focus", "HScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollBg"), EditorStringName(EditorIcons)), 5, 5, 5, 5, 1, 1, 1, 1));
+		in_theme->set_stylebox("grabber", "HScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollGrabber"), EditorStringName(EditorIcons)), 6, 6, 6, 6, 1, 1, 1, 1));
+		in_theme->set_stylebox("grabber_highlight", "HScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollGrabberHl"), EditorStringName(EditorIcons)), 5, 5, 5, 5, 1, 1, 1, 1));
+		in_theme->set_stylebox("grabber_pressed", "HScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollGrabberPressed"), EditorStringName(EditorIcons)), 6, 6, 6, 6, 1, 1, 1, 1));
+
+		in_theme->set_icon("increment", "HScrollBar", empty_icon);
+		in_theme->set_icon("increment_highlight", "HScrollBar", empty_icon);
+		in_theme->set_icon("increment_pressed", "HScrollBar", empty_icon);
+		in_theme->set_icon("decrement", "HScrollBar", empty_icon);
+		in_theme->set_icon("decrement_highlight", "HScrollBar", empty_icon);
+		in_theme->set_icon("decrement_pressed", "HScrollBar", empty_icon);
+
+		// VScrollBar.
+
+		if (in_config.enable_touch_optimizations) {
+			in_theme->set_stylebox("scroll", "VScrollBar", EditorThemeManager::make_line_stylebox(in_config.separator_color, 50, 1, 1, true));
+		} else {
+			in_theme->set_stylebox("scroll", "VScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollBg"), EditorStringName(EditorIcons)), 5, 5, 5, 5, 1, -5, 1, -5));
+		}
+		in_theme->set_stylebox("scroll_focus", "VScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollBg"), EditorStringName(EditorIcons)), 5, 5, 5, 5, 1, 1, 1, 1));
+		in_theme->set_stylebox("grabber", "VScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollGrabber"), EditorStringName(EditorIcons)), 6, 6, 6, 6, 1, 1, 1, 1));
+		in_theme->set_stylebox("grabber_highlight", "VScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollGrabberHl"), EditorStringName(EditorIcons)), 5, 5, 5, 5, 1, 1, 1, 1));
+		in_theme->set_stylebox("grabber_pressed", "VScrollBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiScrollGrabberPressed"), EditorStringName(EditorIcons)), 6, 6, 6, 6, 1, 1, 1, 1));
+
+		in_theme->set_icon("increment", "VScrollBar", empty_icon);
+		in_theme->set_icon("increment_highlight", "VScrollBar", empty_icon);
+		in_theme->set_icon("increment_pressed", "VScrollBar", empty_icon);
+		in_theme->set_icon("decrement", "VScrollBar", empty_icon);
+		in_theme->set_icon("decrement_highlight", "VScrollBar", empty_icon);
+		in_theme->set_icon("decrement_pressed", "VScrollBar", empty_icon);
+
+		// Slider
+		const int background_margin = MAX(2, in_config.base_margin / 2);
+
+		// HSlider.
+		in_theme->set_icon("grabber_highlight", "HSlider", in_theme->get_icon(CACHED_NAME("GuiSliderGrabberHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("grabber", "HSlider", in_theme->get_icon(CACHED_NAME("GuiSliderGrabber"), EditorStringName(EditorIcons)));
+		in_theme->set_stylebox("slider", "HSlider", EditorThemeManager::make_flat_stylebox(in_config.dark_color_3, 0, background_margin, 0, background_margin, in_config.corner_radius));
+		in_theme->set_stylebox("grabber_area", "HSlider", EditorThemeManager::make_flat_stylebox(in_config.contrast_color_1, 0, background_margin, 0, background_margin, in_config.corner_radius));
+		in_theme->set_stylebox("grabber_area_highlight", "HSlider", EditorThemeManager::make_flat_stylebox(in_config.contrast_color_1, 0, background_margin, 0, background_margin));
+		in_theme->set_constant("center_grabber", "HSlider", 0);
+		in_theme->set_constant("grabber_offset", "HSlider", 0);
+
+		// VSlider.
+		in_theme->set_icon("grabber", "VSlider", in_theme->get_icon(CACHED_NAME("GuiSliderGrabber"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("grabber_highlight", "VSlider", in_theme->get_icon(CACHED_NAME("GuiSliderGrabberHl"), EditorStringName(EditorIcons)));
+		in_theme->set_stylebox("slider", "VSlider", EditorThemeManager::make_flat_stylebox(in_config.dark_color_3, background_margin, 0, background_margin, 0, in_config.corner_radius));
+		in_theme->set_stylebox("grabber_area", "VSlider", EditorThemeManager::make_flat_stylebox(in_config.contrast_color_1, background_margin, 0, background_margin, 0, in_config.corner_radius));
+		in_theme->set_stylebox("grabber_area_highlight", "VSlider", EditorThemeManager::make_flat_stylebox(in_config.contrast_color_1, background_margin, 0, background_margin, 0));
+		in_theme->set_constant("center_grabber", "VSlider", 0);
+		in_theme->set_constant("grabber_offset", "VSlider", 0);
+	}
+
+	// Labels.
+	{
+		// RichTextLabel.
+
+		in_theme->set_stylebox(CoreStringName(normal), "RichTextLabel", in_config.tree_panel_style);
+		in_theme->set_stylebox("focus", "RichTextLabel", EditorThemeManager::make_empty_stylebox());
+
+		in_theme->set_color("default_color", "RichTextLabel", in_config.font_color);
+		in_theme->set_color("font_shadow_color", "RichTextLabel", Color(0, 0, 0, 0));
+		in_theme->set_color("font_outline_color", "RichTextLabel", in_config.font_outline_color);
+		in_theme->set_color("selection_color", "RichTextLabel", in_config.selection_color);
+
+		in_theme->set_constant("shadow_offset_x", "RichTextLabel", EDSCALE_RND(1));
+		in_theme->set_constant("shadow_offset_y", "RichTextLabel", EDSCALE_RND(1));
+		in_theme->set_constant("shadow_outline_size", "RichTextLabel", EDSCALE_RND(1));
+		in_theme->set_constant("outline_size", "RichTextLabel", 0);
+
+		// Label.
+
+		in_theme->set_stylebox(CoreStringName(normal), "Label", in_config.base_empty_style);
+		in_theme->set_stylebox("focus", "Label", in_config.button_style_focus);
+
+		in_theme->set_color(SCENE_NAME(font_color), "Label", in_config.font_color);
+		in_theme->set_color("font_shadow_color", "Label", Color(0, 0, 0, 0));
+		in_theme->set_color("font_outline_color", "Label", in_config.font_outline_color);
+
+		in_theme->set_constant("shadow_offset_x", "Label", EDSCALE_RND(1));
+		in_theme->set_constant("shadow_offset_y", "Label", EDSCALE_RND(1));
+		in_theme->set_constant("shadow_outline_size", "Label", EDSCALE_RND(1));
+		in_theme->set_constant("line_spacing", "Label", EDSCALE_RND(3));
+		in_theme->set_constant("outline_size", "Label", 0);
+
+		// Label with different margins.
+
+		in_theme->set_type_variation("LabelNoMargin", "Label");
+		in_theme->set_stylebox(CoreStringName(normal), "LabelNoMargin", EditorThemeManager::make_empty_stylebox());
+
+		in_theme->set_type_variation("LabelNoMarginVertical", "Label");
+		Ref<StyleBoxEmpty> no_v_margin_style = in_config.base_empty_style->duplicate();
+		no_v_margin_style->set_content_margin(SIDE_TOP, 0);
+		no_v_margin_style->set_content_margin(SIDE_BOTTOM, 0);
+		in_theme->set_stylebox(CoreStringName(normal), "LabelNoMarginVertical", no_v_margin_style);
+	}
+
+	// SpinBox.
+	{
+		in_theme->set_icon("up", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxUp"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("up_hover", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxUp"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("up_pressed", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxUp"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("up_disabled", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxUp"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("down", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxDown"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("down_hover", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxDown"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("down_pressed", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxDown"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("down_disabled", "SpinBox", in_theme->get_icon(CACHED_NAME("GuiSpinboxDown"), EditorStringName(EditorIcons)));
+
+		in_theme->set_stylebox("up_background", "SpinBox", EditorThemeManager::make_empty_stylebox());
+		in_theme->set_stylebox("up_background_hovered", "SpinBox", in_config.button_style_hover);
+		in_theme->set_stylebox("up_background_pressed", "SpinBox", in_config.button_style_pressed);
+		in_theme->set_stylebox("up_background_disabled", "SpinBox", EditorThemeManager::make_empty_stylebox());
+		in_theme->set_stylebox("down_background", "SpinBox", EditorThemeManager::make_empty_stylebox());
+		in_theme->set_stylebox("down_background_hovered", "SpinBox", in_config.button_style_hover);
+		in_theme->set_stylebox("down_background_pressed", "SpinBox", in_config.button_style_pressed);
+		in_theme->set_stylebox("down_background_disabled", "SpinBox", EditorThemeManager::make_empty_stylebox());
+
+		in_theme->set_color("up_icon_modulate", "SpinBox", in_config.font_color);
+		in_theme->set_color("up_hover_icon_modulate", "SpinBox", in_config.font_hover_color);
+		in_theme->set_color("up_pressed_icon_modulate", "SpinBox", in_config.font_pressed_color);
+		in_theme->set_color("up_disabled_icon_modulate", "SpinBox", in_config.font_disabled_color);
+		in_theme->set_color("down_icon_modulate", "SpinBox", in_config.font_color);
+		in_theme->set_color("down_hover_icon_modulate", "SpinBox", in_config.font_hover_color);
+		in_theme->set_color("down_pressed_icon_modulate", "SpinBox", in_config.font_pressed_color);
+		in_theme->set_color("down_disabled_icon_modulate", "SpinBox", in_config.font_disabled_color);
+
+		in_theme->set_stylebox("field_and_buttons_separator", "SpinBox", EditorThemeManager::make_empty_stylebox());
+		in_theme->set_stylebox("up_down_buttons_separator", "SpinBox", EditorThemeManager::make_empty_stylebox());
+
+		in_theme->set_constant("buttons_vertical_separation", "SpinBox", 0);
+		in_theme->set_constant("field_and_buttons_separation", "SpinBox", 2);
+		in_theme->set_constant("buttons_width", "SpinBox", 16);
+	}
+
+	// ProgressBar.
+	in_theme->set_stylebox("background", "ProgressBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiProgressBar"), EditorStringName(EditorIcons)), 4, 4, 4, 4, 0, 0, 0, 0));
+	in_theme->set_stylebox("fill", "ProgressBar", EditorThemeManager::make_stylebox(in_theme->get_icon(CACHED_NAME("GuiProgressFill"), EditorStringName(EditorIcons)), 6, 6, 6, 6, 2, 1, 2, 1));
+	in_theme->set_color(SCENE_NAME(font_color), "ProgressBar", in_config.font_color);
+	in_theme->set_color("font_outline_color", "ProgressBar", in_config.font_outline_color);
+	in_theme->set_constant("outline_size", "ProgressBar", 0);
+
+	// GraphEdit and related nodes.
+	{
+		// GraphEdit.
+
+		in_theme->set_stylebox(SCENE_NAME(panel), "GraphEdit", in_config.tree_panel_style);
+		in_theme->set_stylebox("panel_focus", "GraphEdit", in_config.button_style_focus);
+		in_theme->set_stylebox("menu_panel", "GraphEdit", EditorThemeManager::make_flat_stylebox(in_config.dark_color_1 * Color(1, 1, 1, 0.6), 4, 2, 4, 2, 3));
+
+		float grid_base_brightness = in_config.dark_theme ? 1.0 : 0.0;
+		GraphEdit::GridPattern grid_pattern = (GraphEdit::GridPattern) int(GET_EDITOR_SETTING("editors/visual_editors/grid_pattern"));
+		switch (grid_pattern) {
+			case GraphEdit::GRID_PATTERN_LINES:
+				in_theme->set_color("grid_major", "GraphEdit", Color(grid_base_brightness, grid_base_brightness, grid_base_brightness, 0.10));
+				in_theme->set_color("grid_minor", "GraphEdit", Color(grid_base_brightness, grid_base_brightness, grid_base_brightness, 0.05));
+				break;
+			case GraphEdit::GRID_PATTERN_DOTS:
+				in_theme->set_color("grid_major", "GraphEdit", Color(grid_base_brightness, grid_base_brightness, grid_base_brightness, 0.07));
+				in_theme->set_color("grid_minor", "GraphEdit", Color(grid_base_brightness, grid_base_brightness, grid_base_brightness, 0.07));
+				break;
+			default:
+				PRINT_WARNING("Unknown grid pattern.");
+				break;
+		}
+
+		in_theme->set_color("selection_fill", "GraphEdit", in_theme->get_color(CACHED_NAME("box_selection_fill_color"), EditorStringName(Editor)));
+		in_theme->set_color("selection_stroke", "GraphEdit", in_theme->get_color(CACHED_NAME("box_selection_stroke_color"), EditorStringName(Editor)));
+		in_theme->set_color("activity", "GraphEdit", in_config.dark_theme ? Color(1, 1, 1) : Color(0, 0, 0));
+
+		in_theme->set_color("connection_hover_tint_color", "GraphEdit", in_config.dark_theme ? Color(0, 0, 0, 0.3) : Color(1, 1, 1, 0.3));
+		in_theme->set_constant("connection_hover_thickness", "GraphEdit", 0);
+		in_theme->set_color("connection_valid_target_tint_color", "GraphEdit", in_config.dark_theme ? Color(1, 1, 1, 0.4) : Color(0, 0, 0, 0.4));
+		in_theme->set_color("connection_rim_color", "GraphEdit", in_config.tree_panel_style->get_bg_color());
+
+		in_theme->set_icon("zoom_out", "GraphEdit", in_theme->get_icon(CACHED_NAME("ZoomLess"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("zoom_in", "GraphEdit", in_theme->get_icon(CACHED_NAME("ZoomMore"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("zoom_reset", "GraphEdit", in_theme->get_icon(CACHED_NAME("ZoomReset"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("grid_toggle", "GraphEdit", in_theme->get_icon(CACHED_NAME("GridToggle"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("minimap_toggle", "GraphEdit", in_theme->get_icon(CACHED_NAME("GridMinimap"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("snapping_toggle", "GraphEdit", in_theme->get_icon(CACHED_NAME("SnapGrid"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("layout", "GraphEdit", in_theme->get_icon(CACHED_NAME("GridLayout"), EditorStringName(EditorIcons)));
+
+		// GraphEditMinimap.
+		{
+			Ref<StyleBoxFlat> style_minimap_bg = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, 0, 0, 0, 0);
+			style_minimap_bg->set_border_color(in_config.dark_color_3);
+			style_minimap_bg->set_border_width_all(1);
+			in_theme->set_stylebox(SCENE_NAME(panel), "GraphEditMinimap", style_minimap_bg);
+
+			Ref<StyleBoxFlat> style_minimap_camera;
+			Ref<StyleBoxFlat> style_minimap_node;
+			if (in_config.dark_theme) {
+				style_minimap_camera = EditorThemeManager::make_flat_stylebox(Color(0.65, 0.65, 0.65, 0.2), 0, 0, 0, 0);
+				style_minimap_camera->set_border_color(Color(0.65, 0.65, 0.65, 0.45));
+				style_minimap_node = EditorThemeManager::make_flat_stylebox(Color(1, 1, 1), 0, 0, 0, 0);
+			} else {
+				style_minimap_camera = EditorThemeManager::make_flat_stylebox(Color(0.38, 0.38, 0.38, 0.2), 0, 0, 0, 0);
+				style_minimap_camera->set_border_color(Color(0.38, 0.38, 0.38, 0.45));
+				style_minimap_node = EditorThemeManager::make_flat_stylebox(Color(0, 0, 0), 0, 0, 0, 0);
+			}
+			style_minimap_camera->set_border_width_all(1);
+			style_minimap_node->set_anti_aliased(false);
+			in_theme->set_stylebox("camera", "GraphEditMinimap", style_minimap_camera);
+			in_theme->set_stylebox("node", "GraphEditMinimap", style_minimap_node);
+
+			const Color minimap_resizer_color = in_config.dark_theme ? Color(1, 1, 1, 0.65) : Color(0, 0, 0, 0.65);
+			in_theme->set_icon("resizer", "GraphEditMinimap", in_theme->get_icon(CACHED_NAME("GuiResizerTopLeft"), EditorStringName(EditorIcons)));
+			in_theme->set_color("resizer_color", "GraphEditMinimap", minimap_resizer_color);
+		}
+
+		// GraphElement, GraphNode & GraphFrame.
+		{
+			const int gn_margin_top = 2;
+			const int gn_margin_side = 2;
+			const int gn_margin_bottom = 2;
+
+			const int gn_corner_radius = 3;
+
+			const Color gn_bg_color = in_config.dark_theme ? in_config.dark_color_3 : in_config.dark_color_1.lerp(in_config.mono_color, 0.09);
+			const Color gn_selected_border_color = in_config.dark_theme ? Color(1, 1, 1) : Color(0, 0, 0);
+			const Color gn_frame_bg = gn_bg_color.lerp(in_config.tree_panel_style->get_bg_color(), 0.3);
+
+			const bool high_contrast_borders = in_config.draw_extra_borders && in_config.dark_theme;
+
+			Ref<StyleBoxFlat> gn_panel_style = EditorThemeManager::make_flat_stylebox(gn_frame_bg, gn_margin_side, gn_margin_top, gn_margin_side, gn_margin_bottom, in_config.corner_radius);
+			gn_panel_style->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
+			gn_panel_style->set_border_width(SIDE_LEFT, EDSCALE_RND(2));
+			gn_panel_style->set_border_width(SIDE_RIGHT, EDSCALE_RND(2));
+			gn_panel_style->set_border_color(high_contrast_borders ? gn_bg_color.lightened(0.2) : gn_bg_color.darkened(0.3));
+			gn_panel_style->set_corner_radius_individual(0, 0, EDSCALE_RND(gn_corner_radius), EDSCALE_RND(gn_corner_radius));
+			gn_panel_style->set_anti_aliased(true);
+
+			Ref<StyleBoxFlat> gn_panel_selected_style = gn_panel_style->duplicate();
+			gn_panel_selected_style->set_bg_color(in_config.dark_theme ? gn_bg_color.lightened(0.15) : gn_bg_color.darkened(0.15));
+			gn_panel_selected_style->set_border_width(SIDE_TOP, 0);
+			gn_panel_selected_style->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
+			gn_panel_selected_style->set_border_width(SIDE_LEFT, EDSCALE_RND(2));
+			gn_panel_selected_style->set_border_width(SIDE_RIGHT, EDSCALE_RND(2));
+			gn_panel_selected_style->set_border_color(gn_selected_border_color);
+
+			const int gn_titlebar_margin_top = 8;
+			const int gn_titlebar_margin_side = 12;
+			const int gn_titlebar_margin_bottom = 8;
+
+			Ref<StyleBoxFlat> gn_titlebar_style = EditorThemeManager::make_flat_stylebox(gn_bg_color, gn_titlebar_margin_side, gn_titlebar_margin_top, gn_titlebar_margin_side, gn_titlebar_margin_bottom, in_config.corner_radius);
+			gn_titlebar_style->set_border_width(SIDE_TOP, EDSCALE_RND(2));
+			gn_titlebar_style->set_border_width(SIDE_LEFT, EDSCALE_RND(2));
+			gn_titlebar_style->set_border_width(SIDE_RIGHT, EDSCALE_RND(2));
+			gn_titlebar_style->set_border_color(high_contrast_borders ? gn_bg_color.lightened(0.2) : gn_bg_color.darkened(0.3));
+			gn_titlebar_style->set_expand_margin(SIDE_TOP, EDSCALE_RND(2));
+			gn_titlebar_style->set_corner_radius_individual(EDSCALE_RND(gn_corner_radius), EDSCALE_RND(gn_corner_radius), 0, 0);
+			gn_titlebar_style->set_anti_aliased(true);
+
+			Ref<StyleBoxFlat> gn_titlebar_selected_style = gn_titlebar_style->duplicate();
+			gn_titlebar_selected_style->set_border_color(gn_selected_border_color);
+			gn_titlebar_selected_style->set_border_width(SIDE_TOP, EDSCALE_RND(2));
+			gn_titlebar_selected_style->set_border_width(SIDE_LEFT, EDSCALE_RND(2));
+			gn_titlebar_selected_style->set_border_width(SIDE_RIGHT, EDSCALE_RND(2));
+			gn_titlebar_selected_style->set_expand_margin(SIDE_TOP, EDSCALE_RND(2));
+
+			Color gn_decoration_color = in_config.dark_color_1.inverted();
+
+			// GraphElement.
+
+			in_theme->set_stylebox(SCENE_NAME(panel), "GraphElement", gn_panel_style);
+			in_theme->set_stylebox("panel_selected", "GraphElement", gn_panel_selected_style);
+			in_theme->set_stylebox("titlebar", "GraphElement", gn_titlebar_style);
+			in_theme->set_stylebox("titlebar_selected", "GraphElement", gn_titlebar_selected_style);
+
+			in_theme->set_color("resizer_color", "GraphElement", gn_decoration_color);
+			in_theme->set_icon("resizer", "GraphElement", in_theme->get_icon(CACHED_NAME("GuiResizer"), EditorStringName(EditorIcons)));
+
+			// GraphNode.
+
+			Ref<StyleBoxEmpty> gn_slot_style = EditorThemeManager::make_empty_stylebox(12, 0, 12, 0);
+
+			in_theme->set_stylebox(SCENE_NAME(panel), "GraphNode", gn_panel_style);
+			in_theme->set_stylebox("panel_selected", "GraphNode", gn_panel_selected_style);
+			in_theme->set_stylebox("panel_focus", "GraphNode", in_config.button_style_focus);
+			in_theme->set_stylebox("titlebar", "GraphNode", gn_titlebar_style);
+			in_theme->set_stylebox("titlebar_selected", "GraphNode", gn_titlebar_selected_style);
+			in_theme->set_stylebox("slot", "GraphNode", gn_slot_style);
+			in_theme->set_stylebox("slot_selected", "GraphNode", in_config.button_style_focus);
+
+			in_theme->set_stylebox("separator", "GraphNode", in_theme->get_stylebox("separator", "HSeparator"));
+
+			in_theme->set_color("resizer_color", "GraphNode", gn_decoration_color);
+
+			in_theme->set_constant("port_h_offset", "GraphNode", 1);
+			in_theme->set_constant("separation", "GraphNode", EDSCALE_RND(1));
+
+			Ref<DPITexture> port_icon = in_theme->get_icon(CACHED_NAME("GuiGraphNodePort"), EditorStringName(EditorIcons));
+			// The true size is 24x24 This is necessary for sharp port icons at high zoom levels in GraphEdit (up to ~200%).
+			port_icon->set_size_override(Size2(12, 12));
+			in_theme->set_icon("port", "GraphNode", port_icon);
+
+			// GraphNode's title Label.
+			in_theme->set_type_variation("GraphNodeTitleLabel", "Label");
+			in_theme->set_stylebox(CoreStringName(normal), "GraphNodeTitleLabel", EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+			in_theme->set_color("font_shadow_color", "GraphNodeTitleLabel", in_config.shadow_color);
+			in_theme->set_constant("shadow_outline_size", "GraphNodeTitleLabel", 4);
+			in_theme->set_constant("shadow_offset_x", "GraphNodeTitleLabel", 0);
+			in_theme->set_constant("shadow_offset_y", "GraphNodeTitleLabel", 1);
+			in_theme->set_constant("line_spacing", "GraphNodeTitleLabel", EDSCALE_RND(3));
+
+			// GraphFrame.
+
+			const int gf_corner_width = EDSCALE_RND(7);
+			const int gf_border_width = 2 * MAX(1, EDSCALE);
+
+			Ref<StyleBoxFlat> graphframe_sb = EditorThemeManager::make_flat_stylebox(Color(0.0, 0.0, 0.0, 0.2), gn_margin_side, gn_margin_side, gn_margin_side, gn_margin_bottom, gf_corner_width);
+			graphframe_sb->set_expand_margin(SIDE_TOP, EDSCALE_RND(38));
+			graphframe_sb->set_border_width_all(gf_border_width);
+			graphframe_sb->set_border_color(high_contrast_borders ? gn_bg_color.lightened(0.2) : gn_bg_color.darkened(0.3));
+			graphframe_sb->set_shadow_size(EDSCALE_RND(8));
+			graphframe_sb->set_shadow_color(Color(in_config.shadow_color, in_config.shadow_color.a * 0.25));
+			graphframe_sb->set_anti_aliased(true);
+
+			Ref<StyleBoxFlat> graphframe_sb_selected = graphframe_sb->duplicate();
+			graphframe_sb_selected->set_border_color(gn_selected_border_color);
+
+			in_theme->set_stylebox(SCENE_NAME(panel), "GraphFrame", graphframe_sb);
+			in_theme->set_stylebox("panel_selected", "GraphFrame", graphframe_sb_selected);
+			in_theme->set_stylebox("titlebar", "GraphFrame", EditorThemeManager::make_empty_stylebox(4, 4, 4, 4));
+			in_theme->set_stylebox("titlebar_selected", "GraphFrame", EditorThemeManager::make_empty_stylebox(4, 4, 4, 4));
+			in_theme->set_color("resizer_color", "GraphFrame", gn_decoration_color);
+
+			// GraphFrame's title Label.
+			in_theme->set_type_variation("GraphFrameTitleLabel", "Label");
+			in_theme->set_stylebox(CoreStringName(normal), "GraphFrameTitleLabel", heap_new(StyleBoxEmpty));
+			in_theme->set_font_size(SCENE_NAME(font_size), "GraphFrameTitleLabel", EDSCALE_RND(22));
+			in_theme->set_color(SCENE_NAME(font_color), "GraphFrameTitleLabel", Color(1, 1, 1));
+			in_theme->set_color("font_shadow_color", "GraphFrameTitleLabel", Color(0, 0, 0, 0));
+			in_theme->set_color("font_outline_color", "GraphFrameTitleLabel", Color(1, 1, 1));
+			in_theme->set_constant("shadow_offset_x", "GraphFrameTitleLabel", EDSCALE_RND(1));
+			in_theme->set_constant("shadow_offset_y", "GraphFrameTitleLabel", EDSCALE_RND(1));
+			in_theme->set_constant("outline_size", "GraphFrameTitleLabel", 0);
+			in_theme->set_constant("shadow_outline_size", "GraphFrameTitleLabel", EDSCALE_RND(1));
+			in_theme->set_constant("line_spacing", "GraphFrameTitleLabel", EDSCALE_RND(3));
+		}
+
+		// VisualShader reroute node.
+		{
+			Ref<StyleBox> vs_reroute_panel_style = EditorThemeManager::make_empty_stylebox();
+			Ref<StyleBox> vs_reroute_titlebar_style = vs_reroute_panel_style->duplicate();
+			vs_reroute_titlebar_style->set_content_margin_all(EDSCALE_RND(16));
+			in_theme->set_stylebox(SCENE_NAME(panel), "VSRerouteNode", vs_reroute_panel_style);
+			in_theme->set_stylebox("panel_selected", "VSRerouteNode", vs_reroute_panel_style);
+			in_theme->set_stylebox("titlebar", "VSRerouteNode", vs_reroute_titlebar_style);
+			in_theme->set_stylebox("titlebar_selected", "VSRerouteNode", vs_reroute_titlebar_style);
+			in_theme->set_stylebox("slot", "VSRerouteNode", EditorThemeManager::make_empty_stylebox());
+
+			in_theme->set_color("drag_background", "VSRerouteNode", in_config.dark_theme ? Color(0.19, 0.21, 0.24) : Color(0.8, 0.8, 0.8));
+			in_theme->set_color("selected_rim_color", "VSRerouteNode", in_config.dark_theme ? Color(1, 1, 1) : Color(0, 0, 0));
+		}
+	}
+
+	// ColorPicker and related nodes.
+	{
+		// ColorPicker.
+		Ref<StyleBoxFlat> circle_style_focus = in_config.button_style_focus->duplicate();
+		circle_style_focus->set_corner_radius_all(EDSCALE_RND(256));
+		circle_style_focus->set_corner_detail(EDSCALE_RND(32));
+
+		in_theme->set_constant("margin", "ColorPicker", in_config.base_margin);
+		in_theme->set_constant("sv_width", "ColorPicker", EDSCALE_RND(256));
+		in_theme->set_constant("sv_height", "ColorPicker", EDSCALE_RND(256));
+		in_theme->set_constant("h_width", "ColorPicker", EDSCALE_RND(30));
+		in_theme->set_constant("label_width", "ColorPicker", EDSCALE_RND(10));
+		in_theme->set_constant("center_slider_grabbers", "ColorPicker", 1);
+
+		in_theme->set_stylebox("sample_focus", "ColorPicker", in_config.button_style_focus);
+		in_theme->set_stylebox("picker_focus_rectangle", "ColorPicker", in_config.button_style_focus);
+		in_theme->set_stylebox("picker_focus_circle", "ColorPicker", circle_style_focus);
+		in_theme->set_color("focused_not_editing_cursor_color", "ColorPicker", in_config.highlight_color);
+
+		in_theme->set_icon("menu_option", "ColorPicker", in_theme->get_icon(CACHED_NAME("GuiTabMenuHl"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("expanded_arrow", "ColorPicker", in_theme->get_icon(CACHED_NAME("GuiTreeArrowDown"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("folded_arrow", "ColorPicker", in_theme->get_icon(CACHED_NAME("GuiTreeArrowRight"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("screen_picker", "ColorPicker", in_theme->get_icon(CACHED_NAME("ColorPick"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("shape_circle", "ColorPicker", in_theme->get_icon(CACHED_NAME("PickerShapeCircle"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("shape_rect", "ColorPicker", in_theme->get_icon(CACHED_NAME("PickerShapeRectangle"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("shape_rect_wheel", "ColorPicker", in_theme->get_icon(CACHED_NAME("PickerShapeRectangleWheel"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("add_preset", "ColorPicker", in_theme->get_icon(CACHED_NAME("Add"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("sample_bg", "ColorPicker", in_theme->get_icon(CACHED_NAME("GuiMiniCheckerboard"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("sample_revert", "ColorPicker", in_theme->get_icon(CACHED_NAME("Reload"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("overbright_indicator", "ColorPicker", in_theme->get_icon(CACHED_NAME("OverbrightIndicator"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("bar_arrow", "ColorPicker", in_theme->get_icon(CACHED_NAME("ColorPickerBarArrow"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("picker_cursor", "ColorPicker", in_theme->get_icon(CACHED_NAME("PickerCursor"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("picker_cursor_bg", "ColorPicker", in_theme->get_icon(CACHED_NAME("PickerCursorBg"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("color_script", "ColorPicker", in_theme->get_icon(CACHED_NAME("Script"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("color_copy", "ColorPicker", in_theme->get_icon(CACHED_NAME("ActionCopy"), EditorStringName(EditorIcons)));
+
+		// ColorPickerButton.
+		in_theme->set_icon("bg", "ColorPickerButton", in_theme->get_icon(CACHED_NAME("GuiMiniCheckerboard"), EditorStringName(EditorIcons)));
+
+		// ColorPresetButton.
+		in_theme->set_stylebox("preset_fg", "ColorPresetButton", EditorThemeManager::make_flat_stylebox(Color(1, 1, 1), 2, 2, 2, 2, 2));
+		in_theme->set_icon("preset_bg", "ColorPresetButton", in_theme->get_icon(CACHED_NAME("GuiMiniCheckerboard"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("overbright_indicator", "ColorPresetButton", in_theme->get_icon(CACHED_NAME("OverbrightIndicator"), EditorStringName(EditorIcons)));
+	}
+}
+
+void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
+	// Project manager.
+	{
+		Ref<StyleBoxFlat> style_panel_container = in_theme->get_stylebox(SCENE_NAME(panel), CACHED_NAME("TabContainer"))->duplicate();
+		style_panel_container->set_corner_radius(CORNER_TOP_LEFT, style_panel_container->get_corner_radius(CORNER_BOTTOM_LEFT));
+		style_panel_container->set_corner_radius(CORNER_TOP_RIGHT, style_panel_container->get_corner_radius(CORNER_BOTTOM_RIGHT));
+
+		in_theme->set_stylebox("panel_container", "ProjectManager", style_panel_container);
+		in_theme->set_stylebox("project_list", "ProjectManager", in_config.tree_panel_style);
+		in_theme->set_stylebox("quick_settings_panel", "ProjectManager", in_config.tree_panel_style);
+		in_theme->set_constant("sidebar_button_icon_separation", "ProjectManager", int(EDSCALE_RND(6)));
+		in_theme->set_icon("browse_folder", "ProjectManager", in_theme->get_icon(CACHED_NAME("FolderBrowse"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("browse_file", "ProjectManager", in_theme->get_icon(CACHED_NAME("FileBrowse"), EditorStringName(EditorIcons)));
+
+		// ProjectTag.
+		{
+			in_theme->set_type_variation("ProjectTagButton", "Button");
+
+			Ref<StyleBoxFlat> tag = in_config.button_style->duplicate();
+			tag->set_bg_color(in_config.dark_theme ? tag->get_bg_color().lightened(0.2) : tag->get_bg_color().darkened(0.2));
+			tag->set_corner_radius(CORNER_TOP_LEFT, 0);
+			tag->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+			tag->set_corner_radius(CORNER_TOP_RIGHT, 4);
+			tag->set_corner_radius(CORNER_BOTTOM_RIGHT, 4);
+			in_theme->set_stylebox(CoreStringName(normal), "ProjectTagButton", tag);
+
+			tag = in_config.button_style_hover->duplicate();
+			tag->set_corner_radius(CORNER_TOP_LEFT, 0);
+			tag->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+			tag->set_corner_radius(CORNER_TOP_RIGHT, 4);
+			tag->set_corner_radius(CORNER_BOTTOM_RIGHT, 4);
+			in_theme->set_stylebox(SCENE_NAME(hover), "ProjectTagButton", tag);
+
+			tag = in_config.button_style_pressed->duplicate();
+			tag->set_corner_radius(CORNER_TOP_LEFT, 0);
+			tag->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+			tag->set_corner_radius(CORNER_TOP_RIGHT, 4);
+			tag->set_corner_radius(CORNER_BOTTOM_RIGHT, 4);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "ProjectTagButton", tag);
+		}
+	}
+
+	// Editor and main screen.
+	{
+		// Editor background.
+		Color background_color_opaque = in_config.dark_color_2;
+		background_color_opaque.a = 1.0;
+		in_theme->set_color("background", EditorStringName(Editor), background_color_opaque);
+		in_theme->set_stylebox("Background", EditorStringName(EditorStyles), EditorThemeManager::make_flat_stylebox(background_color_opaque, in_config.base_margin, in_config.base_margin, in_config.base_margin, in_config.base_margin));
+
+		Ref<StyleBoxFlat> editor_panel_foreground = in_config.base_style->duplicate();
+		editor_panel_foreground->set_corner_radius_all(0);
+		in_theme->set_stylebox("PanelForeground", EditorStringName(EditorStyles), editor_panel_foreground);
+
+		// Editor focus.
+		in_theme->set_stylebox("Focus", EditorStringName(EditorStyles), in_config.button_style_focus);
+
+		Ref<StyleBoxFlat> style_widget_focus_viewport = in_config.button_style_focus->duplicate();
+		// Use a less opaque color to be less distracting for the 2D and 3D editor viewports.
+		style_widget_focus_viewport->set_border_color(in_config.accent_color * Color(1, 1, 1, 0.5));
+		in_theme->set_stylebox("FocusViewport", EditorStringName(EditorStyles), style_widget_focus_viewport);
+
+		Ref<StyleBoxFlat> style_widget_scroll_container = in_config.button_style_focus->duplicate();
+		in_theme->set_stylebox("focus", "ScrollContainer", style_widget_scroll_container);
+
+		// Hide scroll hints.
+		Ref<CompressedTexture2D> empty_texture;
+		empty_texture.instantiate();
+		in_theme->set_icon("scroll_hint_vertical", "ScrollContainer", empty_texture);
+		in_theme->set_icon("scroll_hint_horizontal", "ScrollContainer", empty_texture);
+		in_theme->set_icon("scroll_hint", "Tree", empty_texture);
+		in_theme->set_icon("scroll_hint", "ItemList", empty_texture);
+
+		// This stylebox is used in 3d and 2d viewports (no borders).
+		Ref<StyleBoxFlat> style_content_panel_vp = in_config.content_panel_style->duplicate();
+		style_content_panel_vp->set_content_margin_individual(in_config.border_width * 2, EDSCALE_RND(in_config.base_margin), in_config.border_width * 2, in_config.border_width * 2);
+		in_theme->set_stylebox("Content", EditorStringName(EditorStyles), style_content_panel_vp);
+
+		// 3D/Spatial editor.
+		Ref<StyleBoxFlat> style_info_3d_viewport = in_config.base_style->duplicate();
+		Color bg_color = style_info_3d_viewport->get_bg_color() * Color(1, 1, 1, 0.5);
+		if (!in_config.dark_theme) {
+			// Always use a dark background for the 3D viewport, even in light themes.
+			// This is displayed as an overlay of the 3D scene, whose appearance doesn't change with the editor theme.
+			// On top of that, dark overlays are more readable than light overlays.
+			bg_color.invert();
+		}
+		style_info_3d_viewport->set_bg_color(bg_color);
+		style_info_3d_viewport->set_border_width_all(0);
+		in_theme->set_stylebox("Information3dViewport", EditorStringName(EditorStyles), style_info_3d_viewport);
+
+		// 2D, 3D, and Game toolbar.
+		in_theme->set_type_variation("MainToolBarMargin", "MarginContainer");
+		in_theme->set_constant("margin_left", "MainToolBarMargin", EDSCALE_RND(4));
+		in_theme->set_constant("margin_right", "MainToolBarMargin", EDSCALE_RND(4));
+
+		// 2D and 3D contextual toolbar.
+		// Use a custom stylebox to make contextual menu items stand out from the rest.
+		// This helps with editor usability as contextual menu items change when selecting nodes,
+		// even though it may not be immediately obvious at first.
+		Ref<StyleBoxFlat> toolbar_stylebox = heap_new(StyleBoxFlat);
+		toolbar_stylebox->set_bg_color(in_config.accent_color * Color(1, 1, 1, 0.1));
+		toolbar_stylebox->set_anti_aliased(false);
+		// Add an underline to the StyleBox, but prevent its minimum vertical size from changing.
+		toolbar_stylebox->set_border_color(in_config.accent_color);
+		toolbar_stylebox->set_border_width(SIDE_BOTTOM, Math::round(EDSCALE_RND(2)));
+		toolbar_stylebox->set_content_margin(SIDE_BOTTOM, 0);
+		toolbar_stylebox->set_expand_margin_individual(EDSCALE_RND(4), EDSCALE_RND(2), EDSCALE_RND(4), EDSCALE_RND(4));
+		in_theme->set_stylebox("ContextualToolbar", EditorStringName(EditorStyles), toolbar_stylebox);
+
+		// Script editor.
+		in_theme->set_stylebox("ScriptEditor", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+
+		// Game view.
+		in_theme->set_type_variation("GamePanel", "Panel");
+		Ref<StyleBoxFlat> game_panel = in_theme->get_stylebox(SCENE_NAME(panel), CACHED_NAME("Panel"))->duplicate();
+		game_panel->set_corner_radius_all(0);
+		in_theme->set_stylebox(SCENE_NAME(panel), "GamePanel", game_panel);
+
+		// Main menu.
+		Ref<StyleBoxFlat> menu_transparent_style = in_config.button_style->duplicate();
+		menu_transparent_style->set_bg_color(Color(1, 1, 1, 0));
+		menu_transparent_style->set_border_width_all(0);
+		Ref<StyleBoxFlat> main_screen_button_hover = in_config.button_style_hover->duplicate();
+		for (int i = 0; i < 4; i++) {
+			menu_transparent_style->set_content_margin((Side)i, in_config.button_style->get_content_margin((Side)i));
+			main_screen_button_hover->set_content_margin((Side)i, in_config.button_style_hover->get_content_margin((Side)i));
+		}
+		in_theme->set_color("font_selected_color", "MainScreenContainer", in_config.accent_color);
+		in_theme->set_color("font_unselected_color", "MainScreenContainer", in_config.font_color);
+		in_theme->set_color("icon_selected_color", "MainScreenContainer", in_config.accent_color);
+		in_theme->set_color("icon_unselected_color", "MainScreenContainer", Color(1, 1, 1, 1));
+		in_theme->set_constant("h_separation", "MainScreenContainer", 4);
+		in_theme->set_stylebox("tab_unselected", "MainScreenContainer", menu_transparent_style);
+		in_theme->set_stylebox("tab_selected", "MainScreenContainer", menu_transparent_style);
+		in_theme->set_stylebox("tab_hovered", "MainScreenContainer", main_screen_button_hover);
+		in_theme->set_constant("tab_separation", "MainScreenContainer", 4 * EDSCALE);
+
+		in_theme->set_type_variation("MainMenuBar", "FlatMenuButton");
+		in_theme->set_stylebox(CoreStringName(normal), "MainMenuBar", menu_transparent_style);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "MainMenuBar", main_screen_button_hover);
+		in_theme->set_stylebox(SCENE_NAME(hover), "MainMenuBar", main_screen_button_hover);
+		in_theme->set_stylebox("hover_pressed", "MainMenuBar", main_screen_button_hover);
+
+		// Run bar.
+		in_theme->set_type_variation("RunBarButton", "FlatMenuButton");
+		in_theme->set_stylebox("disabled", "RunBarButton", menu_transparent_style);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "RunBarButton", menu_transparent_style);
+
+		in_theme->set_type_variation("RunBarButtonMovieMakerDisabled", "RunBarButton");
+		in_theme->set_color("icon_normal_color", "RunBarButtonMovieMakerDisabled", Color(1, 1, 1, 0.7));
+		in_theme->set_color("icon_pressed_color", "RunBarButtonMovieMakerDisabled", Color(1, 1, 1, 0.84));
+		in_theme->set_color("icon_hover_color", "RunBarButtonMovieMakerDisabled", Color(1, 1, 1, 0.9));
+		in_theme->set_color("icon_hover_pressed_color", "RunBarButtonMovieMakerDisabled", Color(1, 1, 1, 0.84));
+
+		Ref<StyleBoxFlat> movie_maker_button_enabled_hover = menu_transparent_style->duplicate();
+		movie_maker_button_enabled_hover->set_bg_color(in_config.accent_color.lightened(0.2));
+
+		in_theme->set_type_variation("RunBarButtonMovieMakerEnabled", "RunBarButton");
+		in_theme->set_stylebox("hover_pressed", "RunBarButtonMovieMakerEnabled", movie_maker_button_enabled_hover);
+		in_theme->set_color("icon_normal_color", "RunBarButtonMovieMakerEnabled", Color(0, 0, 0, 0.7));
+		in_theme->set_color("icon_pressed_color", "RunBarButtonMovieMakerEnabled", Color(0, 0, 0, 0.84));
+		in_theme->set_color("icon_hover_color", "RunBarButtonMovieMakerEnabled", Color(0, 0, 0, 0.9));
+		in_theme->set_color("icon_hover_pressed_color", "RunBarButtonMovieMakerEnabled", Color(0, 0, 0, 0.84));
+
+		// Bottom panel.
+		Ref<StyleBoxFlat> style_bottom_panel = in_config.content_panel_style->duplicate();
+		style_bottom_panel->set_border_width(SIDE_BOTTOM, 0);
+		style_bottom_panel->set_corner_radius_all(EDSCALE_RND(in_config.corner_radius));
+		style_bottom_panel->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		style_bottom_panel->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+
+		Ref<StyleBoxFlat> style_bottom_panel_hidden = style_bottom_panel->duplicate();
+		style_bottom_panel_hidden->set_content_margin(SIDE_TOP, 0);
+
+		Ref<StyleBoxFlat> style_bottom_panel_tabbar = in_config.content_panel_style->duplicate();
+		style_bottom_panel_tabbar->set_content_margin(SIDE_TOP, 0);
+		Ref<StyleBoxFlat> style_bottom_tab = menu_transparent_style->duplicate();
+		style_bottom_tab->set_content_margin(SIDE_TOP, EDSCALE_RND(in_config.increased_margin + 2));
+		style_bottom_tab->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(in_config.increased_margin + 2));
+
+		Ref<StyleBoxFlat> style_bottom_tab_selected = style_bottom_tab->duplicate();
+		style_bottom_tab_selected->set_bg_color(in_config.dark_color_1);
+
+		Ref<StyleBoxFlat> style_bottom_tab_hover = style_bottom_tab->duplicate();
+		style_bottom_tab_hover->set_bg_color(in_config.button_style_hover->get_bg_color());
+
+		in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), style_bottom_panel);
+		in_theme->set_type_variation("BottomPanel", "TabContainer");
+		in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", style_bottom_panel_hidden);
+		in_theme->set_stylebox("tabbar_background", "BottomPanel", style_bottom_panel_tabbar);
+		in_theme->set_stylebox("tab_selected", "BottomPanel", style_bottom_tab_selected);
+		in_theme->set_stylebox("tab_hovered", "BottomPanel", style_bottom_tab_hover);
+		in_theme->set_stylebox("tab_unselected", "BottomPanel", style_bottom_tab);
+		in_theme->set_color("font_unselected_color", "BottomPanel", in_config.font_color);
+		in_theme->set_color("font_hovered_color", "BottomPanel", in_config.font_hover_color);
+		in_theme->set_color("font_selected_color", "BottomPanel", in_config.accent_color);
+		in_theme->set_constant("tab_separation", "BottomPanel", in_config.separation_margin);
+		in_theme->set_type_variation("BottomPanelButton", "FlatMenuButton");
+		in_theme->set_stylebox(CoreStringName(normal), "BottomPanelButton", menu_transparent_style);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "BottomPanelButton", style_bottom_tab_selected);
+		in_theme->set_stylebox("hover_pressed", "BottomPanelButton", style_bottom_tab_hover);
+		in_theme->set_stylebox(SCENE_NAME(hover), "BottomPanelButton", style_bottom_tab_hover);
+		// Don't tint the icon even when in "pressed" state.
+		in_theme->set_color("icon_pressed_color", "BottomPanelButton", Color(1, 1, 1, 1));
+		Color icon_hover_color = in_config.icon_normal_color * (in_config.dark_icon_and_font ? 1.15 : 1.0);
+		icon_hover_color.a = 1.0;
+		in_theme->set_color("icon_hover_color", "BottomPanelButton", icon_hover_color);
+		in_theme->set_color("icon_hover_pressed_color", "BottomPanelButton", icon_hover_color);
+
+		// Audio bus.
+		in_theme->set_stylebox(CoreStringName(normal), "EditorAudioBus", style_bottom_panel);
+		in_theme->set_stylebox("master", "EditorAudioBus", in_config.button_style_disabled);
+		in_theme->set_stylebox("focus", "EditorAudioBus", in_config.button_style_focus);
+
+		in_theme->set_type_variation("EditorAudioBusAddBusPanel", "PanelContainer");
+		in_theme->set_stylebox(SCENE_NAME(panel), "EditorAudioBusAddBusPanel", style_bottom_panel);
+	}
+
+	// Editor GUI widgets.
+	{
+		// EditorSpinSlider.
+		in_theme->set_color("label_color", "EditorSpinSlider", in_config.font_color);
+		in_theme->set_color("read_only_label_color", "EditorSpinSlider", in_config.font_readonly_color);
+
+		Ref<StyleBoxFlat> editor_spin_label_bg = in_config.base_style->duplicate();
+		editor_spin_label_bg->set_bg_color(in_config.dark_color_3);
+		editor_spin_label_bg->set_border_width_all(0);
+		in_theme->set_stylebox("label_bg", "EditorSpinSlider", editor_spin_label_bg);
+
+		// TODO: Use separate arrows instead like on SpinBox. Planned for a different PR.
+		in_theme->set_icon("updown", "EditorSpinSlider", in_theme->get_icon(CACHED_NAME("GuiSpinboxUpdown"), EditorStringName(EditorIcons)));
+		in_theme->set_icon("updown_disabled", "EditorSpinSlider", in_theme->get_icon(CACHED_NAME("GuiSpinboxUpdownDisabled"), EditorStringName(EditorIcons)));
+
+		// EditorSpinSliders with a label have more space on the left, so add an
+		// higher margin to match the location where the text begins.
+		// The margin values below were determined by empirical testing.
+		in_theme->set_constant("line_edit_margin", "EditorSpinSlider", EDSCALE_RND(24));
+		in_theme->set_constant("line_edit_margin_empty", "EditorSpinSlider", EDSCALE_RND(16));
+
+		// Launch Pad and Play buttons.
+		Ref<StyleBoxFlat> style_launch_pad = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, EDSCALE_RND(2), 0, EDSCALE_RND(2), 0, in_config.corner_radius);
+		style_launch_pad->set_corner_radius_all(EDSCALE_RND(in_config.corner_radius));
+		in_theme->set_stylebox("LaunchPadNormal", EditorStringName(EditorStyles), style_launch_pad);
+		Ref<StyleBoxFlat> style_launch_pad_movie = style_launch_pad->duplicate();
+		style_launch_pad_movie->set_bg_color(in_config.accent_color * Color(1, 1, 1, 0.1));
+		style_launch_pad_movie->set_border_color(in_config.accent_color);
+		style_launch_pad_movie->set_border_width_all(Math::round(EDSCALE_RND(2)));
+		in_theme->set_stylebox("LaunchPadMovieMode", EditorStringName(EditorStyles), style_launch_pad_movie);
+		Ref<StyleBoxFlat> style_launch_pad_recovery_mode = style_launch_pad->duplicate();
+		style_launch_pad_recovery_mode->set_bg_color(in_config.accent_color * Color(1, 1, 1, 0.1));
+		style_launch_pad_recovery_mode->set_border_color(in_config.warning_color);
+		style_launch_pad_recovery_mode->set_border_width_all(Math::round(EDSCALE_RND(2)));
+		in_theme->set_stylebox("LaunchPadRecoveryMode", EditorStringName(EditorStyles), style_launch_pad_recovery_mode);
+
+		in_theme->set_stylebox("MovieWriterButtonNormal", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+		Ref<StyleBoxFlat> style_write_movie_button = in_config.button_style_pressed->duplicate();
+		style_write_movie_button->set_bg_color(in_config.accent_color);
+		style_write_movie_button->set_corner_radius_all(EDSCALE_RND(in_config.corner_radius));
+		style_write_movie_button->set_content_margin(SIDE_TOP, 0);
+		style_write_movie_button->set_content_margin(SIDE_BOTTOM, 0);
+		style_write_movie_button->set_content_margin(SIDE_LEFT, 0);
+		style_write_movie_button->set_content_margin(SIDE_RIGHT, 0);
+		style_write_movie_button->set_expand_margin(SIDE_RIGHT, EDSCALE_RND(2));
+		in_theme->set_stylebox("MovieWriterButtonPressed", EditorStringName(EditorStyles), style_write_movie_button);
+
+		// Profiler autostart indicator panel.
+		Ref<StyleBoxFlat> style_profiler_autostart = style_launch_pad->duplicate();
+		style_profiler_autostart->set_bg_color(Color(1, 0.867, 0.396));
+		in_theme->set_type_variation("ProfilerAutostartIndicator", "Button");
+		in_theme->set_stylebox(CoreStringName(normal), "ProfilerAutostartIndicator", style_profiler_autostart);
+		in_theme->set_stylebox(SCENE_NAME(pressed), "ProfilerAutostartIndicator", style_profiler_autostart);
+		in_theme->set_stylebox(SCENE_NAME(hover), "ProfilerAutostartIndicator", style_profiler_autostart);
+
+		// Recovery mode button style
+		Ref<StyleBoxFlat> style_recovery_mode_button = in_config.button_style_pressed->duplicate();
+		style_recovery_mode_button->set_bg_color(in_config.warning_color);
+		style_recovery_mode_button->set_corner_radius_all(EDSCALE_RND(in_config.corner_radius));
+		style_recovery_mode_button->set_content_margin_all(0);
+		// Recovery mode button is implicitly styled from the panel's background.
+		// So, remove any existing borders. (e.g. from draw_extra_borders config)
+		style_recovery_mode_button->set_border_width_all(0);
+		style_recovery_mode_button->set_expand_margin(SIDE_RIGHT, EDSCALE_RND(2));
+		in_theme->set_stylebox("RecoveryModeButton", EditorStringName(EditorStyles), style_recovery_mode_button);
+	}
+
+	// Standard GUI variations.
+	{
+		// Custom theme type for MarginContainer with 4px margins.
+		in_theme->set_type_variation("MarginContainer4px", "MarginContainer");
+		in_theme->set_constant("margin_left", "MarginContainer4px", EDSCALE_RND(4));
+		in_theme->set_constant("margin_top", "MarginContainer4px", EDSCALE_RND(4));
+		in_theme->set_constant("margin_right", "MarginContainer4px", EDSCALE_RND(4));
+		in_theme->set_constant("margin_bottom", "MarginContainer4px", EDSCALE_RND(4));
+
+		// Header LinkButton variation.
+		in_theme->set_type_variation("HeaderSmallLink", "LinkButton");
+		in_theme->set_font(SCENE_NAME(font), "HeaderSmallLink", in_theme->get_font(SCENE_NAME(font), CACHED_NAME("HeaderSmall")));
+		in_theme->set_font_size(SCENE_NAME(font_size), "HeaderSmallLink", in_theme->get_font_size(SCENE_NAME(font_size), CACHED_NAME("HeaderSmall")));
+
+		// Flat button variations.
+		{
+			in_theme->set_type_variation(SCENE_NAME(FlatButton), "Button");
+
+			Ref<StyleBoxEmpty> style_flat_button = EditorThemeManager::make_empty_stylebox();
+			Ref<StyleBoxFlat> style_flat_button_hover = in_config.button_style_hover->duplicate();
+			Ref<StyleBoxFlat> style_flat_button_pressed = in_config.button_style_pressed->duplicate();
+
+			for (int i = 0; i < 4; i++) {
+				style_flat_button->set_content_margin((Side)i, in_config.button_style->get_content_margin((Side)i));
+				style_flat_button_hover->set_content_margin((Side)i, in_config.button_style->get_content_margin((Side)i));
+				style_flat_button_pressed->set_content_margin((Side)i, in_config.button_style->get_content_margin((Side)i));
+			}
+			Color flat_pressed_color = in_config.dark_color_1.lightened(0.24).lerp(in_config.accent_color, 0.2) * Color(0.8, 0.8, 0.8, 0.85);
+			if (in_config.dark_theme) {
+				flat_pressed_color = in_config.dark_color_1.lerp(in_config.accent_color, 0.12) * Color(0.6, 0.6, 0.6, 0.85);
+			}
+			style_flat_button_pressed->set_bg_color(flat_pressed_color);
+
+			in_theme->set_stylebox(CoreStringName(normal), SCENE_NAME(FlatButton), style_flat_button);
+			in_theme->set_stylebox(SCENE_NAME(hover), SCENE_NAME(FlatButton), style_flat_button_hover);
+			in_theme->set_stylebox(SCENE_NAME(pressed), SCENE_NAME(FlatButton), style_flat_button_pressed);
+			in_theme->set_stylebox("disabled", SCENE_NAME(FlatButton), style_flat_button);
+
+			in_theme->set_stylebox(CoreStringName(normal), "FlatMenuButton", style_flat_button);
+			in_theme->set_stylebox(SCENE_NAME(hover), "FlatMenuButton", style_flat_button_hover);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "FlatMenuButton", style_flat_button_pressed);
+			in_theme->set_stylebox("disabled", "FlatMenuButton", style_flat_button);
+
+			// Variation for buttons that shouldn't tint their icons.
+
+			in_theme->set_type_variation("FlatButtonNoIconTint", "FlatButton");
+			in_theme->set_color("icon_pressed_color", "FlatButtonNoIconTint", in_config.icon_normal_color);
+			in_theme->set_color("icon_hover_color", "FlatButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
+			in_theme->set_color("icon_hover_pressed_color", "FlatButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
+
+			// Variation for Editor Log filter buttons.
+
+			in_theme->set_type_variation("FlatMenuButtonNoIconTint", "FlatMenuButton");
+			in_theme->set_color("icon_pressed_color", "FlatMenuButtonNoIconTint", in_config.icon_normal_color);
+			in_theme->set_color("icon_hover_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
+			in_theme->set_color("icon_hover_pressed_color", "FlatMenuButtonNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
+
+			// Variation for Editor Log filter buttons.
+			in_theme->set_type_variation("EditorLogFilterButton", "Button");
+			// When pressed, don't tint the icons with the accent color, just leave them normal.
+			in_theme->set_color("icon_pressed_color", "EditorLogFilterButton", in_config.icon_normal_color);
+			// When unpressed, dim the icons.
+			Color icon_normal_color = Color(in_config.icon_normal_color, (in_config.dark_icon_and_font ? 0.4 : 0.8));
+			in_theme->set_color("icon_normal_color", "EditorLogFilterButton", icon_normal_color);
+			Color icon_hover_color = in_config.icon_normal_color * (in_config.dark_icon_and_font ? 1.15 : 1.0);
+			icon_hover_color.a = 1.0;
+			in_theme->set_color("icon_hover_color", "EditorLogFilterButton", icon_hover_color);
+			in_theme->set_color("icon_hover_pressed_color", "EditorLogFilterButton", icon_hover_color);
+
+			// When pressed, add a small bottom border to the buttons to better show their active state,
+			// similar to active tabs.
+			Ref<StyleBoxFlat> editor_log_button_pressed = style_flat_button_pressed->duplicate();
+			editor_log_button_pressed->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
+			editor_log_button_pressed->set_border_color(in_config.accent_color);
+			if (!in_config.dark_theme) {
+				editor_log_button_pressed->set_bg_color(flat_pressed_color.lightened(0.5));
+			}
+			in_theme->set_stylebox(CoreStringName(normal), "EditorLogFilterButton", style_flat_button);
+			in_theme->set_stylebox(SCENE_NAME(hover), "EditorLogFilterButton", style_flat_button_hover);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "EditorLogFilterButton", editor_log_button_pressed);
+		}
+
+		// Checkbox.
+		{
+			in_theme->set_type_variation("CheckBoxNoIconTint", "CheckBox");
+			in_theme->set_color("icon_pressed_color", "CheckBoxNoIconTint", in_config.icon_normal_color);
+			in_theme->set_color("icon_hover_color", "CheckBoxNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
+			in_theme->set_color("icon_hover_pressed_color", "CheckBoxNoIconTint", in_config.dark_icon_and_font ? in_config.mono_color : in_config.mono_color.inverted());
+
+			in_theme->set_type_variation("CheckBoxNoIconTintNoDim", "CheckBoxNoIconTint");
+			if (!in_config.dark_icon_and_font) {
+				// Overblown white to offset icon dimming.
+				in_theme->set_color("checkbox_unchecked_color", "CheckBoxNoIconTintNoDim", Color(3, 3, 3));
+			}
+		}
+
+		// Buttons styles that stand out against the panel background.
+		{
+			in_theme->set_type_variation("PanelBackgroundButton", "Button");
+
+			Ref<StyleBoxFlat> panel_button_style = in_config.button_style->duplicate();
+			panel_button_style->set_bg_color(in_config.base_color.lerp(in_config.mono_color, 0.08));
+
+			Ref<StyleBoxFlat> panel_button_style_hover = in_config.button_style_hover->duplicate();
+			panel_button_style_hover->set_bg_color(in_config.base_color.lerp(in_config.mono_color, 0.16));
+
+			Ref<StyleBoxFlat> panel_button_style_pressed = in_config.button_style_pressed->duplicate();
+			panel_button_style_pressed->set_bg_color(in_config.base_color.lerp(in_config.mono_color, 0.20));
+
+			Ref<StyleBoxFlat> panel_button_style_disabled = in_config.button_style_disabled->duplicate();
+			panel_button_style_disabled->set_bg_color(in_config.disabled_bg_color);
+
+			in_theme->set_stylebox(CoreStringName(normal), "PanelBackgroundButton", panel_button_style);
+			in_theme->set_stylebox(SCENE_NAME(hover), "PanelBackgroundButton", panel_button_style_hover);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "PanelBackgroundButton", panel_button_style_pressed);
+			in_theme->set_stylebox("disabled", "PanelBackgroundButton", panel_button_style_disabled);
+		}
+
+		// Top bar selectors.
+		{
+			in_theme->set_type_variation("TopBarOptionButton", "OptionButton");
+			in_theme->set_font(SCENE_NAME(font), "TopBarOptionButton", in_theme->get_font(CACHED_NAME("bold"), EditorStringName(EditorFonts)));
+			in_theme->set_font_size(SCENE_NAME(font_size), "TopBarOptionButton", in_theme->get_font_size(CACHED_NAME("bold_size"), EditorStringName(EditorFonts)));
+		}
+
+		// Complex editor windows.
+		{
+			Ref<StyleBoxFlat> style_complex_window = in_config.window_style->duplicate();
+			style_complex_window->set_bg_color(in_config.dark_color_2);
+			style_complex_window->set_border_color(in_config.dark_color_2);
+			in_theme->set_stylebox(SCENE_NAME(panel), "EditorSettingsDialog", style_complex_window);
+			in_theme->set_stylebox(SCENE_NAME(panel), "ProjectSettingsEditor", style_complex_window);
+			in_theme->set_stylebox(SCENE_NAME(panel), "EditorAbout", style_complex_window);
+		}
+
+		// InspectorActionButton.
+		{
+			in_theme->set_type_variation("InspectorActionButton", "Button");
+
+			const float action_extra_margin = EDSCALE_RND(32);
+			in_theme->set_constant("h_separation", "InspectorActionButton", action_extra_margin);
+
+			Color color_inspector_action = in_config.dark_color_1.lerp(in_config.mono_color, 0.12);
+			color_inspector_action.a = 0.5;
+			Ref<StyleBoxFlat> style_inspector_action = in_config.button_style->duplicate();
+			style_inspector_action->set_bg_color(color_inspector_action);
+			style_inspector_action->set_content_margin(SIDE_RIGHT, action_extra_margin);
+			in_theme->set_stylebox(CoreStringName(normal), "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style->duplicate();
+			style_inspector_action->set_bg_color(color_inspector_action);
+			style_inspector_action->set_content_margin(SIDE_LEFT, action_extra_margin);
+			in_theme->set_stylebox("normal_mirrored", "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style_hover->duplicate();
+			style_inspector_action->set_content_margin(SIDE_RIGHT, action_extra_margin);
+			in_theme->set_stylebox(SCENE_NAME(hover), "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style_hover->duplicate();
+			style_inspector_action->set_content_margin(SIDE_LEFT, action_extra_margin);
+			in_theme->set_stylebox("hover_mirrored", "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style_pressed->duplicate();
+			style_inspector_action->set_content_margin(SIDE_RIGHT, action_extra_margin);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style_pressed->duplicate();
+			style_inspector_action->set_content_margin(SIDE_LEFT, action_extra_margin);
+			in_theme->set_stylebox("pressed_mirrored", "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style_disabled->duplicate();
+			style_inspector_action->set_content_margin(SIDE_RIGHT, action_extra_margin);
+			in_theme->set_stylebox("disabled", "InspectorActionButton", style_inspector_action);
+
+			style_inspector_action = in_config.button_style_disabled->duplicate();
+			style_inspector_action->set_content_margin(SIDE_LEFT, action_extra_margin);
+			in_theme->set_stylebox("disabled_mirrored", "InspectorActionButton", style_inspector_action);
+		}
+
+		// Buttons in material previews.
+		{
+			const Color dim_light_color = in_config.icon_normal_color.darkened(0.24);
+			const Color dim_light_highlighted_color = in_config.icon_normal_color.darkened(0.18);
+			Ref<StyleBox> sb_empty_borderless = EditorThemeManager::make_empty_stylebox();
+
+			in_theme->set_type_variation("PreviewLightButton", "Button");
+			// When pressed, don't use the accent color tint. When unpressed, dim the icon.
+			in_theme->set_color("icon_normal_color", "PreviewLightButton", dim_light_color);
+			in_theme->set_color("icon_focus_color", "PreviewLightButton", dim_light_color);
+			in_theme->set_color("icon_pressed_color", "PreviewLightButton", in_config.icon_normal_color);
+			in_theme->set_color("icon_hover_pressed_color", "PreviewLightButton", in_config.icon_normal_color);
+			// Unpressed icon is dim, so use a dim highlight.
+			in_theme->set_color("icon_hover_color", "PreviewLightButton", dim_light_highlighted_color);
+
+			in_theme->set_stylebox(CoreStringName(normal), "PreviewLightButton", sb_empty_borderless);
+			in_theme->set_stylebox(SCENE_NAME(hover), "PreviewLightButton", sb_empty_borderless);
+			in_theme->set_stylebox("focus", "PreviewLightButton", sb_empty_borderless);
+			in_theme->set_stylebox(SCENE_NAME(pressed), "PreviewLightButton", sb_empty_borderless);
+		}
+
+		// TabContainerOdd variation.
+		{
+			// Can be used on tabs against the base color background (e.g. nested tabs).
+			in_theme->set_type_variation("TabContainerOdd", "TabContainer");
+
+			Ref<StyleBoxFlat> style_tab_selected_odd = in_theme->get_stylebox(CACHED_NAME("tab_selected"), CACHED_NAME("TabContainer"))->duplicate();
+			style_tab_selected_odd->set_bg_color(in_config.disabled_bg_color);
+			in_theme->set_stylebox("tab_selected", "TabContainerOdd", style_tab_selected_odd);
+
+			Ref<StyleBoxFlat> style_content_panel_odd = in_config.content_panel_style->duplicate();
+			style_content_panel_odd->set_bg_color(in_config.disabled_bg_color);
+			in_theme->set_stylebox(SCENE_NAME(panel), "TabContainerOdd", style_content_panel_odd);
+		}
+
+		// PanelContainerTabbarInner.
+		{
+			// Used by Modern theme.
+			in_theme->set_type_variation("PanelContainerTabbarInner", "PanelContainer");
+			in_theme->set_stylebox(SCENE_NAME(panel), "PanelContainerTabbarInner", EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+		}
+
+		// PanelContainerButtonGroup.
+		{
+			in_theme->set_type_variation("PanelContainerButtonGroup", "PanelContainer");
+
+			Ref<StyleBoxFlat> style_button_group = in_theme->get_stylebox(CACHED_NAME("tabbar_background"), CACHED_NAME("TabContainer"))->duplicate();
+			style_button_group->set_content_margin_all(in_config.base_margin * EDSCALE);
+			style_button_group->set_corner_radius_all(in_config.corner_radius);
+			style_button_group->set_bg_color(in_config.dark_color_1.lerp(in_config.mono_color, 0.15));
+
+			in_theme->set_stylebox(SCENE_NAME(panel), "PanelContainerButtonGroup", style_button_group);
+		}
+
+		// VSeparatorButtonGroup.
+		{
+			in_theme->set_type_variation("VSeparatorButtonGroup", "VSeparator");
+
+			Ref<StyleBoxLine> style_v_separator = in_theme->get_stylebox(CACHED_NAME("separator"), CACHED_NAME("VSeparator"))->duplicate();
+			style_v_separator->set_color(in_config.base_color);
+
+			in_theme->set_stylebox("separator", "VSeparatorButtonGroup", style_v_separator);
+		}
+
+		// TreeLineEdit.
+		{
+			Ref<StyleBoxFlat> tree_line_edit_style = in_theme->get_stylebox(CoreStringName(normal), CACHED_NAME("LineEdit"))->duplicate();
+			tree_line_edit_style->set_corner_radius_all(0);
+
+			Ref<StyleBoxFlat> tree_line_edit_style_focus = in_theme->get_stylebox("focus", CACHED_NAME("LineEdit"))->duplicate();
+			tree_line_edit_style_focus->set_corner_radius_all(0);
+
+			in_theme->set_type_variation("TreeLineEdit", "LineEdit");
+			in_theme->set_stylebox(CoreStringName(normal), "TreeLineEdit", tree_line_edit_style);
+			in_theme->set_stylebox("focus", "TreeLineEdit", tree_line_edit_style_focus);
+		}
+
+		// EditorValidationPanel.
+		in_theme->set_stylebox(SCENE_NAME(panel), "EditorValidationPanel", in_config.tree_panel_style);
+
+		// Secondary trees and item lists.
+		in_theme->set_type_variation("TreeSecondary", "Tree");
+		in_theme->set_type_variation("ItemListSecondary", "ItemList");
+
+		// EditorAudioBusEffectsTree
+		in_theme->set_type_variation("EditorAudioBusEffectsTree", "Tree");
+		in_theme->set_constant("h_separation", "EditorAudioBusEffectsTree", 0);
+
+		// ForegroundPanel.
+		in_theme->set_type_variation("PanelForeground", "Panel");
+		in_theme->set_stylebox(SCENE_NAME(panel), "PanelForeground", in_config.base_empty_style);
+	}
+
+	// Editor inspector.
+	{
+		// Panel.
+		Ref<StyleBoxFlat> editor_inspector_panel = in_config.tree_panel_style->duplicate();
+		editor_inspector_panel->set_border_width_all(0);
+		editor_inspector_panel->set_content_margin_all(0);
+		in_theme->set_stylebox(SCENE_NAME(panel), "EditorInspector", editor_inspector_panel);
+
+		// Vertical separation between inspector areas.
+		in_theme->set_type_variation("EditorInspectorContainer", "VBoxContainer");
+		in_theme->set_constant("separation", "EditorInspectorContainer", 0);
+
+		// Vertical separation between inspector sections.
+		in_theme->set_type_variation("EditorSectionContainer", "VBoxContainer");
+		in_theme->set_constant("separation", "EditorSectionContainer", 0);
+
+		// Vertical separation between inspector properties.
+		in_theme->set_type_variation("EditorPropertyContainer", "VBoxContainer");
+		in_theme->set_constant("separation", "EditorPropertyContainer", EDSCALE_RND(in_config.increased_margin));
+
+		// EditorProperty.
+
+		Ref<StyleBoxFlat> style_property_bg = in_config.base_style->duplicate();
+		style_property_bg->set_bg_color(in_config.highlight_color);
+		style_property_bg->set_border_width_all(0);
+
+		Ref<StyleBoxFlat> style_property_child_bg = in_config.base_style->duplicate();
+		style_property_child_bg->set_bg_color(in_config.dark_color_2);
+		style_property_child_bg->set_border_width_all(0);
+
+		in_theme->set_stylebox("bg", "EditorProperty", heap_new(StyleBoxEmpty));
+		in_theme->set_stylebox("bg_selected", "EditorProperty", style_property_bg);
+		in_theme->set_stylebox("child_bg", "EditorProperty", style_property_child_bg);
+		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(8));
+
+		const Color property_color = in_config.font_color.lerp(Color(0.5, 0.5, 0.5), 0.5);
+		const Color readonly_color = property_color.lerp(in_config.dark_icon_and_font ? Color(0, 0, 0) : Color(1, 1, 1), 0.25);
+		const Color readonly_warning_color = in_config.error_color.lerp(in_config.dark_icon_and_font ? Color(0, 0, 0) : Color(1, 1, 1), 0.25);
+
+		in_theme->set_color("property_color", "EditorProperty", property_color);
+		in_theme->set_color("readonly_color", "EditorProperty", readonly_color);
+		in_theme->set_color("warning_color", "EditorProperty", in_config.warning_color);
+		in_theme->set_color("readonly_warning_color", "EditorProperty", readonly_warning_color);
+
+		Ref<StyleBoxFlat> style_property_group_note = in_config.base_style->duplicate();
+		Color property_group_note_color = in_config.accent_color;
+		property_group_note_color.a = 0.1;
+		style_property_group_note->set_bg_color(property_group_note_color);
+		in_theme->set_stylebox("bg_group_note", "EditorProperty", style_property_group_note);
+
+		// Make the height for properties uniform.
+		Ref<StyleBoxFlat> inspector_button_style = in_theme->get_stylebox(CoreStringName(normal), CACHED_NAME("Button"));
+		Ref<Font> font = in_theme->get_font(SCENE_NAME(font), CACHED_NAME("LineEdit"));
+		int font_size = in_theme->get_font_size(SCENE_NAME(font_size), CACHED_NAME("LineEdit"));
+		in_config.inspector_property_height = inspector_button_style->get_minimum_size().height + font->get_height(font_size);
+		in_theme->set_constant("inspector_property_height", EditorStringName(Editor), in_config.inspector_property_height);
+
+		// EditorInspectorSection.
+
+		Color inspector_section_color = in_config.font_color.lerp(Color(0.5, 0.5, 0.5), 0.35);
+		in_theme->set_color(SCENE_NAME(font_color), "EditorInspectorSection", inspector_section_color);
+
+		Color inspector_indent_color = in_config.accent_color;
+		inspector_indent_color.a = 0.2;
+		Ref<StyleBoxFlat> inspector_indent_style = EditorThemeManager::make_flat_stylebox(inspector_indent_color, EDSCALE_RND(2.0), 0, EDSCALE_RND(2.0), 0);
+		in_theme->set_stylebox("indent_box", "EditorInspectorSection", inspector_indent_style);
+		in_theme->set_constant("indent_size", "EditorInspectorSection", EDSCALE_RND(6.0));
+		in_theme->set_constant("h_separation", "EditorInspectorSection", EDSCALE_RND(2.0));
+
+		Color prop_subsection_stylebox_color = Color(1, 1, 1, 0);
+		in_theme->set_color("prop_subsection_stylebox_color", EditorStringName(Editor), prop_subsection_stylebox_color);
+		Ref<StyleBoxFlat> prop_subsection_stylebox = in_config.base_style->duplicate();
+		prop_subsection_stylebox->set_bg_color(in_theme->get_color("prop_subsection_stylebox_color", EditorStringName(Editor)));
+		in_theme->set_stylebox("prop_subsection_stylebox", EditorStringName(Editor), prop_subsection_stylebox);
+		in_theme->set_stylebox("prop_subsection_stylebox_left", EditorStringName(Editor), prop_subsection_stylebox);
+		in_theme->set_stylebox("prop_subsection_stylebox_right", EditorStringName(Editor), prop_subsection_stylebox);
+
+		Color prop_category_color = in_config.dark_color_1.lerp(in_config.mono_color, 0.12);
+		Color prop_subsection_color = in_config.dark_color_1.lerp(in_config.mono_color, 0.06);
+
+		in_theme->set_color("prop_subsection", EditorStringName(Editor), prop_subsection_color);
+
+		// EditorInspectorCategory.
+
+		Ref<StyleBoxFlat> category_bg = in_config.base_style->duplicate();
+		category_bg->set_bg_color(prop_category_color);
+		category_bg->set_border_color(prop_category_color);
+		category_bg->set_content_margin_all(0);
+		in_theme->set_stylebox("bg", "EditorInspectorCategory", category_bg);
+
+		// EditorInspectorArray.
+		in_theme->set_color("bg", "EditorInspectorArray", in_config.dark_color_1);
+
+		in_theme->set_constant("inspector_margin", EditorStringName(Editor), EDSCALE_RND(12));
+
+		// Colored EditorProperty.
+		for (int i = 0; i < 16; i++) {
+			Color si_base_color = in_config.accent_color;
+
+			float hue_rotate = (i * 2 % 16) / 16.0;
+			si_base_color.set_hsv(Math::fmod(float(si_base_color.get_h() + hue_rotate), float(1.0)), si_base_color.get_s(), si_base_color.get_v());
+			si_base_color = in_config.accent_color.lerp(si_base_color, in_config.subresource_hue_tint);
+
+			// Sub-inspector background.
+			Ref<StyleBoxFlat> sub_inspector_bg = in_config.base_style->duplicate();
+			sub_inspector_bg->set_bg_color(in_config.dark_color_1.lerp(si_base_color, 0.08));
+			sub_inspector_bg->set_border_width_all(EDSCALE_RND(2));
+			sub_inspector_bg->set_border_color(si_base_color * Color(0.7, 0.7, 0.7, 0.8));
+			sub_inspector_bg->set_content_margin_all(EDSCALE_RND(4));
+			sub_inspector_bg->set_corner_radius(CORNER_TOP_LEFT, 0);
+			sub_inspector_bg->set_corner_radius(CORNER_TOP_RIGHT, 0);
+
+			in_theme->set_stylebox("sub_inspector_bg" + itos(i + 1), EditorStringName(EditorStyles), sub_inspector_bg);
+
+			// EditorProperty background while it has a sub-inspector open.
+			Ref<StyleBoxFlat> bg_color = EditorThemeManager::make_flat_stylebox(si_base_color * Color(0.7, 0.7, 0.7, 0.8), 0, 0, 0, 0, in_config.corner_radius);
+			bg_color->set_anti_aliased(false);
+			bg_color->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+			bg_color->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+
+			in_theme->set_stylebox("sub_inspector_property_bg" + itos(i + 1), EditorStringName(EditorStyles), bg_color);
+
+			// EditorInspectorCategory when inside a sub-inspector.
+			in_theme->set_stylebox("sub_inspector_category_bg", EditorStringName(EditorStyles), category_bg);
+
+			// The same as above, but colored for nesting.
+			Ref<StyleBoxFlat> category_bg_color = category_bg->duplicate();
+			category_bg_color->set_bg_color(in_config.dark_color_1.lerp(si_base_color, 0.15));
+
+			in_theme->set_stylebox("sub_inspector_color_category_bg" + itos(i + 1), EditorStringName(EditorStyles), category_bg_color);
+
+			// Dictionary editor add item.
+			// Expand to the left and right by 4px to compensate for the dictionary editor margins.
+			Color style_dictionary_bg_color = in_config.dark_color_3.lerp(si_base_color, 0.08);
+			Ref<StyleBoxFlat> style_dictionary_add_item = EditorThemeManager::make_flat_stylebox(style_dictionary_bg_color, 0, 4, 0, 4, in_config.corner_radius);
+			style_dictionary_add_item->set_expand_margin(SIDE_LEFT, EDSCALE_RND(2));
+			style_dictionary_add_item->set_expand_margin(SIDE_RIGHT, EDSCALE_RND(2));
+			in_theme->set_stylebox("DictionaryAddItem" + itos(i + 1), EditorStringName(EditorStyles), style_dictionary_add_item);
+
+			// Object selector.
+			in_theme->set_type_variation("ObjectSelectorMargin", "MarginContainer");
+			in_theme->set_constant("margin_left", "ObjectSelectorMargin", EDSCALE_RND(4));
+			in_theme->set_constant("margin_right", "ObjectSelectorMargin", EDSCALE_RND(6));
+		}
+		Color si_base_color = in_config.accent_color;
+
+		// Sub-inspector background.
+		Ref<StyleBoxFlat> sub_inspector_bg = in_config.base_style->duplicate();
+		sub_inspector_bg->set_bg_color(Color(1, 1, 1, 0));
+		sub_inspector_bg->set_border_width_all(EDSCALE_RND(2));
+		sub_inspector_bg->set_border_color(in_config.dark_color_1.lerp(si_base_color, 0.15));
+		sub_inspector_bg->set_content_margin_all(EDSCALE_RND(4));
+		sub_inspector_bg->set_corner_radius(CORNER_TOP_LEFT, 0);
+		sub_inspector_bg->set_corner_radius(CORNER_TOP_RIGHT, 0);
+
+		in_theme->set_stylebox("sub_inspector_bg0", EditorStringName(EditorStyles), sub_inspector_bg);
+
+		// Sub-inspector background no border.
+
+		Ref<StyleBoxFlat> sub_inspector_bg_no_border = in_config.base_style->duplicate();
+		sub_inspector_bg_no_border->set_content_margin_all(EDSCALE_RND(2));
+		sub_inspector_bg_no_border->set_bg_color(in_config.dark_color_2.lerp(in_config.dark_color_3, 0.15));
+		in_theme->set_stylebox("sub_inspector_bg_no_border", EditorStringName(EditorStyles), sub_inspector_bg_no_border);
+
+		// EditorProperty background while it has a sub-inspector open.
+		Ref<StyleBoxFlat> bg_color = EditorThemeManager::make_flat_stylebox(in_config.dark_color_1.lerp(si_base_color, 0.15), 0, 0, 0, 0, in_config.corner_radius);
+		bg_color->set_anti_aliased(false);
+		bg_color->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		bg_color->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+
+		in_theme->set_stylebox("sub_inspector_property_bg0", EditorStringName(EditorStyles), bg_color);
+
+		in_theme->set_color("sub_inspector_property_color", EditorStringName(EditorStyles), in_config.dark_icon_and_font ? Color(1, 1, 1, 1) : Color(0, 0, 0, 1));
+
+		// Dictionary editor.
+
+		// Expand to the left and right by 4px to compensate for the dictionary editor margins.
+		Ref<StyleBoxFlat> style_dictionary_add_item = EditorThemeManager::make_flat_stylebox(prop_subsection_color, 0, 4, 0, 4, in_config.corner_radius);
+		style_dictionary_add_item->set_expand_margin(SIDE_LEFT, EDSCALE_RND(2));
+		style_dictionary_add_item->set_expand_margin(SIDE_RIGHT, EDSCALE_RND(2));
+		in_theme->set_stylebox("DictionaryAddItem0", EditorStringName(EditorStyles), style_dictionary_add_item);
+	}
+
+	// Animation Editor.
+	{
+		// Timeline general.
+		in_theme->set_constant("timeline_v_separation", "AnimationTrackEditor", 0);
+		in_theme->set_constant("track_v_separation", "AnimationTrackEditor", 0);
+
+		// AnimationTimelineEdit.
+		// "primary" is used for integer timeline values, "secondary" for decimals.
+
+		Ref<StyleBoxFlat> style_time_unavailable = EditorThemeManager::make_flat_stylebox(in_config.dark_color_3, 0, 0, 0, 0, 0);
+		Ref<StyleBoxFlat> style_time_available = EditorThemeManager::make_flat_stylebox(in_config.font_color * Color(1, 1, 1, 0.2), 0, 0, 0, 0, 0);
+		if (!in_config.dark_theme) {
+			style_time_unavailable = EditorThemeManager::make_flat_stylebox(in_config.font_color * Color(1, 1, 1, 0.2), 0, 0, 0, 0, 0);
+			style_time_available = EditorThemeManager::make_flat_stylebox(in_config.dark_color_3 * Color(1, 1, 1, 0.5), 0, 0, 0, 0, 0);
+		}
+
+		in_theme->set_stylebox("time_unavailable", "AnimationTimelineEdit", style_time_unavailable);
+		in_theme->set_stylebox("time_available", "AnimationTimelineEdit", style_time_available);
+
+		in_theme->set_color("v_line_primary_color", "AnimationTimelineEdit", in_config.font_color * Color(1, 1, 1, 0.2));
+		in_theme->set_color("v_line_secondary_color", "AnimationTimelineEdit", in_config.font_color * Color(1, 1, 1, 0.2));
+		in_theme->set_color("h_line_color", "AnimationTimelineEdit", in_config.font_color * Color(1, 1, 1, 0.2));
+		in_theme->set_color("font_primary_color", "AnimationTimelineEdit", in_config.font_color);
+		in_theme->set_color("font_secondary_color", "AnimationTimelineEdit", in_config.font_color * Color(1, 1, 1, 0.5));
+
+		in_theme->set_constant("v_line_primary_margin", "AnimationTimelineEdit", 0);
+		in_theme->set_constant("v_line_secondary_margin", "AnimationTimelineEdit", 0);
+		in_theme->set_constant("v_line_primary_width", "AnimationTimelineEdit", EDSCALE_RND(1));
+		in_theme->set_constant("v_line_secondary_width", "AnimationTimelineEdit", EDSCALE_RND(1));
+		in_theme->set_constant("text_primary_margin", "AnimationTimelineEdit", EDSCALE_RND(3));
+		in_theme->set_constant("text_secondary_margin", "AnimationTimelineEdit", EDSCALE_RND(3));
+
+		// AnimationTrackEdit.
+
+		Ref<StyleBoxFlat> style_animation_track_odd = EditorThemeManager::make_flat_stylebox(Color(0.5, 0.5, 0.5, 0.05), 0, 0, 0, 0, in_config.corner_radius);
+		Ref<StyleBoxFlat> style_animation_track_hover = EditorThemeManager::make_flat_stylebox(Color(0.5, 0.5, 0.5, 0.1), 0, 0, 0, 0, in_config.corner_radius);
+
+		in_theme->set_stylebox("odd", "AnimationTrackEdit", style_animation_track_odd);
+		in_theme->set_stylebox(SCENE_NAME(hover), "AnimationTrackEdit", style_animation_track_hover);
+		in_theme->set_stylebox("focus", "AnimationTrackEdit", in_config.button_style_focus);
+
+		in_theme->set_color("h_line_color", "AnimationTrackEdit", in_config.font_color * Color(1, 1, 1, 0.2));
+
+		in_theme->set_constant("h_separation", "AnimationTrackEdit", EDSCALE_RND(in_config.increased_margin + 2));
+		in_theme->set_constant("outer_margin", "AnimationTrackEdit", EDSCALE_RND(in_config.increased_margin * 6));
+
+		// AnimationTrackEditGroup.
+
+		Ref<StyleBoxFlat> style_animation_track_header = EditorThemeManager::make_flat_stylebox(in_config.dark_color_2 * Color(1, 1, 1, 0.6), in_config.increased_margin * 3, 0, 0, 0, in_config.corner_radius);
+
+		in_theme->set_stylebox("header", "AnimationTrackEditGroup", style_animation_track_header);
+
+		Ref<StyleBoxFlat> style_animation_track_group_hover = in_config.base_style->duplicate();
+		style_animation_track_group_hover->set_bg_color(in_config.highlight_color);
+		in_theme->set_stylebox(SCENE_NAME(hover), "AnimationTrackEditGroup", style_animation_track_group_hover);
+
+		in_theme->set_color("h_line_color", "AnimationTrackEditGroup", in_config.font_color * Color(1, 1, 1, 0.2));
+		in_theme->set_color("v_line_color", "AnimationTrackEditGroup", in_config.font_color * Color(1, 1, 1, 0.2));
+
+		in_theme->set_constant("h_separation", "AnimationTrackEditGroup", EDSCALE_RND(in_config.increased_margin + 2));
+		in_theme->set_constant("v_separation", "AnimationTrackEditGroup", 0);
+
+		// AnimationBezierTrackEdit.
+
+		in_theme->set_color("focus_color", "AnimationBezierTrackEdit", in_config.accent_color * Color(1, 1, 1, 0.7));
+		in_theme->set_color("track_focus_color", "AnimationBezierTrackEdit", in_config.accent_color * Color(1, 1, 1, 0.5));
+		in_theme->set_color("h_line_color", "AnimationBezierTrackEdit", in_config.font_color * Color(1, 1, 1, 0.2));
+		in_theme->set_color("v_line_color", "AnimationBezierTrackEdit", in_config.font_color * Color(1, 1, 1, 0.2));
+
+		in_theme->set_constant("h_separation", "AnimationBezierTrackEdit", EDSCALE_RND(in_config.increased_margin + 2));
+		in_theme->set_constant("v_separation", "AnimationBezierTrackEdit", EDSCALE_RND(in_config.forced_even_separation));
+	}
+
+	// Editor help.
+	{
+		Ref<StyleBoxFlat> style_editor_help = in_config.base_style->duplicate();
+		style_editor_help->set_bg_color(in_config.dark_color_2);
+		style_editor_help->set_border_color(in_config.dark_color_3);
+		in_theme->set_stylebox("background", "EditorHelp", style_editor_help);
+
+		const Color kbd_color = in_config.font_color.lerp(Color(0.5, 0.5, 0.5), 0.5);
+
+		in_theme->set_color("title_color", "EditorHelp", in_config.accent_color);
+		in_theme->set_color("headline_color", "EditorHelp", in_config.mono_color_font);
+		in_theme->set_color("text_color", "EditorHelp", in_config.font_color);
+		in_theme->set_color("comment_color", "EditorHelp", in_config.font_color * Color(1, 1, 1, 0.6));
+		in_theme->set_color("symbol_color", "EditorHelp", in_config.font_color * Color(1, 1, 1, 0.6));
+		in_theme->set_color("value_color", "EditorHelp", in_config.font_color * Color(1, 1, 1, 0.6));
+		in_theme->set_color("qualifier_color", "EditorHelp", in_config.font_color * Color(1, 1, 1, 0.8));
+		in_theme->set_color("type_color", "EditorHelp", in_config.accent_color.lerp(in_config.font_color, 0.5));
+		in_theme->set_color("override_color", "EditorHelp", in_config.warning_color);
+		in_theme->set_color("selection_color", "EditorHelp", in_config.selection_color);
+		in_theme->set_color("link_color", "EditorHelp", in_config.accent_color.lerp(in_config.mono_color_font, 0.8));
+		in_theme->set_color("note_color", "EditorHelp", in_config.info_color);
+		in_theme->set_color("warning_color", "EditorHelp", in_config.warning_color);
+		in_theme->set_color("important_color", "EditorHelp", in_config.warning_color.lerp(in_config.error_color, 0.5));
+		in_theme->set_color("tip_color", "EditorHelp", in_config.success_color.lerp(in_config.mono_color, 0.2));
+		in_theme->set_color("code_color", "EditorHelp", in_config.accent_color.lerp(in_config.mono_color_font, 0.6));
+		in_theme->set_color("kbd_color", "EditorHelp", in_config.accent_color.lerp(kbd_color, 0.6));
+		in_theme->set_color("code_bg_color", "EditorHelp", in_config.dark_color_3);
+		in_theme->set_color("kbd_bg_color", "EditorHelp", in_config.dark_color_1);
+		in_theme->set_color("param_bg_color", "EditorHelp", in_config.dark_color_1);
+		in_theme->set_color("primary_hr_color", "EditorHelp", in_config.base_color.lerp(in_config.mono_color_font, in_config.dark_theme ? 0.14 : 0.24));
+		in_theme->set_color("secondary_hr_color", "EditorHelp", in_config.base_color.lerp(in_config.mono_color_font, in_config.dark_theme ? 0.12 : 0.22));
+		in_theme->set_constant(SCENE_NAME(line_separation), "EditorHelp", EDSCALE_RND(6));
+		in_theme->set_constant(SCENE_NAME(paragraph_separation), "EditorHelp", EDSCALE_RND(10));
+		in_theme->set_constant("table_h_separation", "EditorHelp", EDSCALE_RND(16));
+		in_theme->set_constant("table_v_separation", "EditorHelp", EDSCALE_RND(6));
+		in_theme->set_constant("text_highlight_h_padding", "EditorHelp", EDSCALE_RND(1));
+		in_theme->set_constant("text_highlight_v_padding", "EditorHelp", EDSCALE_RND(2));
+	}
+
+	// EditorHelpBitTitle.
+	{
+		Ref<StyleBoxFlat> style = in_config.tree_panel_style->duplicate();
+		style->set_bg_color(in_config.dark_theme ? style->get_bg_color().lightened(0.04) : style->get_bg_color().darkened(0.04));
+		style->set_border_color(in_config.dark_theme ? style->get_border_color().lightened(0.04) : style->get_border_color().darkened(0.04));
+		if (in_config.draw_extra_borders) {
+			// A tooltip border is already drawn for all tooltips when Draw Extra Borders is enabled.
+			// Hide borders that don't serve in drawing a line between the title and content to prevent the border from being doubled.
+			style->set_border_width(SIDE_TOP, 0);
+			style->set_border_width(SIDE_LEFT, 0);
+			style->set_border_width(SIDE_RIGHT, 0);
+		}
+		style->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
+		style->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
+
+		in_theme->set_type_variation("EditorHelpBitTitle", "RichTextLabel");
+		in_theme->set_stylebox(CoreStringName(normal), "EditorHelpBitTitle", style);
+	}
+
+	// EditorHelpBitContent.
+	{
+		Ref<StyleBoxFlat> style = in_config.tree_panel_style->duplicate();
+		if (in_config.draw_extra_borders) {
+			// A tooltip border is already drawn for all tooltips when Draw Extra Borders is enabled.
+			// Hide borders that don't serve in drawing a line between the title and content to prevent the border from being doubled.
+			style->set_border_width(SIDE_BOTTOM, 0);
+			style->set_border_width(SIDE_LEFT, 0);
+			style->set_border_width(SIDE_RIGHT, 0);
+		}
+		style->set_corner_radius(CORNER_TOP_LEFT, 0);
+		style->set_corner_radius(CORNER_TOP_RIGHT, 0);
+
+		in_theme->set_type_variation("EditorHelpBitContent", "RichTextLabel");
+		in_theme->set_stylebox(CoreStringName(normal), "EditorHelpBitContent", style);
+	}
+
+	// EditorHelpBit tooltip type variations.
+	{
+		in_theme->set_type_variation("EditorHelpBitTooltipTitle", "EditorHelpBitTitle");
+		in_theme->set_type_variation("EditorHelpBitTooltipContent", "EditorHelpBitContent");
+	}
+
+	// Debugger.
+	Ref<StyleBoxFlat> debugger_panel_style = in_config.content_panel_style->duplicate();
+	debugger_panel_style->set_border_width(SIDE_BOTTOM, 0);
+	in_theme->set_stylebox("DebuggerPanel", EditorStringName(EditorStyles), debugger_panel_style);
+
+	// ObjectRegistry.
+	{
+		Ref<StyleBoxFlat> style_content_wrapper = in_config.panel_container_style->duplicate();
+		style_content_wrapper->set_draw_center(true);
+		style_content_wrapper->set_bg_color(in_config.dark_color_2);
+		in_theme->set_stylebox("ObjectRegistryContentWrapper", EditorStringName(EditorStyles), style_content_wrapper);
+
+		Ref<StyleBoxFlat> style_title = style_content_wrapper->duplicate();
+		style_title->set_bg_color(in_config.dark_color_3);
+		in_theme->set_stylebox("ObjectRegistryTitle", EditorStringName(EditorStyles), style_title);
+	}
+
+	// Resource and node editors.
+	{
+		// TextureRegion editor.
+		Ref<StyleBoxFlat> style_texture_region_bg = in_config.tree_panel_style->duplicate();
+		style_texture_region_bg->set_content_margin_all(0);
+		in_theme->set_stylebox("TextureRegionPreviewBG", EditorStringName(EditorStyles), style_texture_region_bg);
+		in_theme->set_stylebox("TextureRegionPreviewFG", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+
+		// Theme editor.
+		{
+			in_theme->set_color("preview_picker_overlay_color", "ThemeEditor", Color(0.1, 0.1, 0.1, 0.25));
+
+			Color theme_preview_picker_bg_color = in_config.accent_color;
+			theme_preview_picker_bg_color.a = 0.2;
+			Ref<StyleBoxFlat> theme_preview_picker_sb = EditorThemeManager::make_flat_stylebox(theme_preview_picker_bg_color, 0, 0, 0, 0);
+			theme_preview_picker_sb->set_border_color(in_config.accent_color);
+			theme_preview_picker_sb->set_border_width_all(EDSCALE_RND(1.0));
+			in_theme->set_stylebox("preview_picker_overlay", "ThemeEditor", theme_preview_picker_sb);
+
+			Color theme_preview_picker_label_bg_color = in_config.accent_color;
+			theme_preview_picker_label_bg_color.set_v(0.5);
+			Ref<StyleBoxFlat> theme_preview_picker_label_sb = EditorThemeManager::make_flat_stylebox(theme_preview_picker_label_bg_color, 4.0, 1.0, 4.0, 3.0);
+			in_theme->set_stylebox("preview_picker_label", "ThemeEditor", theme_preview_picker_label_sb);
+
+			Ref<StyleBoxFlat> style_theme_preview_tab = in_theme->get_stylebox(CACHED_NAME("tab_selected"), CACHED_NAME("TabContainerOdd"))->duplicate();
+			style_theme_preview_tab->set_expand_margin(SIDE_BOTTOM, EDSCALE_RND(5));
+			in_theme->set_stylebox("ThemeEditorPreviewFG", EditorStringName(EditorStyles), style_theme_preview_tab);
+
+			Ref<StyleBoxFlat> style_theme_preview_bg_tab = in_theme->get_stylebox(CACHED_NAME("tab_unselected"), CACHED_NAME("TabContainer"))->duplicate();
+			style_theme_preview_bg_tab->set_expand_margin(SIDE_BOTTOM, EDSCALE_RND(2));
+			in_theme->set_stylebox("ThemeEditorPreviewBG", EditorStringName(EditorStyles), style_theme_preview_bg_tab);
+		}
+
+		// VisualShader editor.
+		in_theme->set_stylebox("label_style", "VShaderEditor", EditorThemeManager::make_empty_stylebox(4, 6, 4, 6));
+
+		// StateMachine graph.
+		{
+			in_theme->set_stylebox(SCENE_NAME(panel), "GraphStateMachine", in_config.tree_panel_style);
+			in_theme->set_stylebox("error_panel", "GraphStateMachine", in_config.tree_panel_style);
+			in_theme->set_color("error_color", "GraphStateMachine", in_config.error_color);
+
+			const int sm_margin_side = EDSCALE_RND(10);
+			const int sm_margin_bottom = 2;
+			const Color sm_bg_color = in_config.dark_theme ? in_config.dark_color_3 : in_config.dark_color_1.lerp(in_config.mono_color, 0.09);
+
+			Ref<StyleBoxFlat> sm_node_style = EditorThemeManager::make_flat_stylebox(in_config.dark_color_3 * Color(1, 1, 1, 0.7), sm_margin_side, EDSCALE_RND(24), sm_margin_side, sm_margin_bottom, in_config.corner_radius);
+			sm_node_style->set_border_width_all(in_config.border_width);
+			sm_node_style->set_border_color(sm_bg_color);
+
+			Ref<StyleBoxFlat> sm_node_selected_style = EditorThemeManager::make_flat_stylebox(sm_bg_color * Color(1, 1, 1, 0.9), sm_margin_side, EDSCALE_RND(24), sm_margin_side, sm_margin_bottom, in_config.corner_radius);
+			sm_node_selected_style->set_border_width_all(EDSCALE_RND(2) + in_config.border_width);
+			sm_node_selected_style->set_border_color(in_config.accent_color * Color(1, 1, 1, 0.9));
+			sm_node_selected_style->set_shadow_size(EDSCALE_RND(8));
+			sm_node_selected_style->set_shadow_color(in_config.shadow_color);
+
+			Ref<StyleBoxFlat> sm_node_playing_style = sm_node_selected_style->duplicate();
+			sm_node_playing_style->set_border_color(in_config.warning_color);
+			sm_node_playing_style->set_shadow_color(in_config.warning_color * Color(1, 1, 1, 0.2));
+			sm_node_playing_style->set_draw_center(false);
+
+			in_theme->set_stylebox("node_frame", "GraphStateMachine", sm_node_style);
+			in_theme->set_stylebox("node_frame_selected", "GraphStateMachine", sm_node_selected_style);
+			in_theme->set_stylebox("node_frame_playing", "GraphStateMachine", sm_node_playing_style);
+
+			Ref<StyleBoxFlat> sm_node_start_style = sm_node_style->duplicate();
+			sm_node_start_style->set_border_width_all(EDSCALE_RND(1));
+			sm_node_start_style->set_border_color(in_config.success_color.lightened(0.24));
+			in_theme->set_stylebox("node_frame_start", "GraphStateMachine", sm_node_start_style);
+
+			Ref<StyleBoxFlat> sm_node_end_style = sm_node_style->duplicate();
+			sm_node_end_style->set_border_width_all(EDSCALE_RND(1));
+			sm_node_end_style->set_border_color(in_config.error_color);
+			in_theme->set_stylebox("node_frame_end", "GraphStateMachine", sm_node_end_style);
+
+			in_theme->set_font("node_title_font", "GraphStateMachine", in_theme->get_font(SCENE_NAME(font), CACHED_NAME("Label")));
+			in_theme->set_font_size("node_title_font_size", "GraphStateMachine", in_theme->get_font_size(SCENE_NAME(font_size), CACHED_NAME("Label")));
+			in_theme->set_color("node_title_font_color", "GraphStateMachine", in_config.font_color);
+
+			in_theme->set_color("transition_color", "GraphStateMachine", in_config.font_color);
+			in_theme->set_color("transition_disabled_color", "GraphStateMachine", in_config.font_color * Color(1, 1, 1, 0.2));
+			in_theme->set_color("transition_icon_color", "GraphStateMachine", Color(1, 1, 1));
+			in_theme->set_color("transition_icon_disabled_color", "GraphStateMachine", Color(1, 1, 1, 0.2));
+			in_theme->set_color("highlight_color", "GraphStateMachine", in_config.accent_color);
+			in_theme->set_color("highlight_disabled_color", "GraphStateMachine", in_config.accent_color * Color(1, 1, 1, 0.6));
+			in_theme->set_color("focus_color", "GraphStateMachine", in_config.accent_color);
+			in_theme->set_color("guideline_color", "GraphStateMachine", in_config.font_color * Color(1, 1, 1, 0.3));
+
+			in_theme->set_color("playback_color", "GraphStateMachine", in_config.font_color);
+			in_theme->set_color("playback_background_color", "GraphStateMachine", in_config.font_color * Color(1, 1, 1, 0.3));
+		}
+
+		// BlendSpace graph.
+		{
+			Ref<StyleBox> bs_panel_style = in_config.tree_panel_style->duplicate();
+			bs_panel_style->set_content_margin_all(0);
+			in_theme->set_stylebox(SCENE_NAME(panel), "GraphBlendSpace", bs_panel_style);
+		}
+	}
+
+	// TileSet editor.
+	in_theme->set_stylebox("expand_panel", "TileSetEditor", in_config.tree_panel_style);
+}
