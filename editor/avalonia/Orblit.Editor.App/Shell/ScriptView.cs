@@ -885,12 +885,15 @@ internal sealed class ScriptView : Border
     }
 
     /// <summary>Opens the problem's script with the caret at its line and column.</summary>
-    internal void GoTo(ScriptProblem problem)
+    internal void GoTo(ScriptProblem problem) => GoTo(problem.Path, problem.Line, problem.Column);
+
+    /// <summary>Opens the script with the caret at the line and column, both counted from one.</summary>
+    internal void GoTo(string path, int line, int column = 1)
     {
-        Choose(problem.Path);
-        if (_open == problem.Path)
+        Choose(path);
+        if (_open == path)
         {
-            _code.GoTo(IndexOf(_code.Editor.Text ?? "", problem.Line, problem.Column));
+            _code.GoTo(IndexOf(_code.Editor.Text ?? "", line, column));
         }
     }
 
