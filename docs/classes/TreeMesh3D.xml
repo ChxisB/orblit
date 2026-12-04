@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="TreeMesh3D" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		Grows a tree mesh from a handful of settings.
+	</brief_description>
+	<description>
+		A tree grown from a seed. A trunk rises first. Each level of branches grows out of the level before it, and leaves sit on the last level.
+		[method build_mesh] returns an [ArrayMesh] with a trunk surface and a leaf surface. The same settings and seed always build the same tree. Another seed builds another tree of the same kind.
+		A tree never has more than 4096 branches. When the levels and the count per level would pass that, the deepest levels are dropped.
+		[codeblocks]
+		[csharp]
+		var tree = new TreeMesh3D();
+		tree.Seed = 12;
+		tree.BranchLevels = 3;
+		var mesh = new MeshInstance3D { Mesh = tree.BuildMesh() };
+		AddChild(mesh);
+		[/csharp]
+		[/codeblocks]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="build_mesh" qualifiers="const">
+			<return type="ArrayMesh" />
+			<description>
+				Grows the tree and returns its mesh. Surface 0 is the trunk and the branches. Surface 1 is the leaves. A surface is left out when it has nothing in it, so a tree at [member growth] [code]0[/code] has no surfaces, and a tree without leaves has one.
+				The mesh is built again on every call. Keep the result when the settings have not changed.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="branch_length_ratio" type="float" setter="set_branch_length_ratio" getter="get_branch_length_ratio" default="0.6">
+			How long a branch is next to the branch it grows from. Clamped between [code]0.1[/code] and [code]1[/code].
+		</member>
+		<member name="branch_levels" type="int" setter="set_branch_levels" getter="get_branch_levels" default="2">
+			How many levels of branches grow out of the trunk. [code]0[/code] makes a bare trunk. Clamped between [code]0[/code] and [code]4[/code].
+		</member>
+		<member name="branches_per_level" type="int" setter="set_branches_per_level" getter="get_branches_per_level" default="5">
+			How many branches grow out of each branch of the level before. Clamped between [code]1[/code] and [code]12[/code].
+		</member>
+		<member name="droop" type="float" setter="set_droop" getter="get_droop" default="0.2">
+			How far branches sag toward the ground along their length. The trunk always stands upright. Clamped between [code]0[/code] and [code]1[/code].
+		</member>
+		<member name="growth" type="float" setter="set_growth" getter="get_growth" default="1.0">
+			How grown the tree is, from [code]0[/code] to [code]1[/code]. The range is shared out evenly. The trunk grows first, then each level of branches, then the leaves. A stage that has not begun is left out. A trunk that has finished growing is the same at any later growth.
+		</member>
+		<member name="leaf_material" type="Material" setter="set_leaf_material" getter="get_leaf_material">
+			The material of the leaf surface. Leaves are flat quads and are seen from both sides, so the material should not cull back faces.
+		</member>
+		<member name="leaf_size" type="float" setter="set_leaf_size" getter="get_leaf_size" default="0.6">
+			The width and length of one leaf, in meters. Leaves grow to this size during the last stage of [member growth].
+		</member>
+		<member name="leaves_enabled" type="bool" setter="set_leaves_enabled" getter="get_leaves_enabled" default="true">
+			If [code]true[/code], branches of the last level carry leaves.
+		</member>
+		<member name="leaves_per_branch" type="int" setter="set_leaves_per_branch" getter="get_leaves_per_branch" default="6">
+			How many leaves sit on each branch of the last level. Clamped between [code]0[/code] and [code]32[/code].
+		</member>
+		<member name="length_segments" type="int" setter="set_length_segments" getter="get_length_segments" default="6">
+			How many sections each branch is cut into along its length. More sections bend smoother. Clamped between [code]1[/code] and [code]32[/code].
+		</member>
+		<member name="radial_segments" type="int" setter="set_radial_segments" getter="get_radial_segments" default="8">
+			How many sides a branch has round its width. Clamped between [code]3[/code] and [code]32[/code].
+		</member>
+		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="0">
+			The seed of the tree. Every branch draws from its own random stream, so a branch that has not grown yet never changes the others.
+		</member>
+		<member name="spread" type="float" setter="set_spread" getter="get_spread" default="50.0">
+			How far a branch leans away from the branch it grows from, in degrees. Each branch varies a little around this. Clamped between [code]0[/code] and [code]90[/code].
+		</member>
+		<member name="taper" type="float" setter="set_taper" getter="get_taper" default="0.15">
+			How wide a branch is at its tip next to its base. [code]1[/code] keeps the width. [code]0[/code] ends in a point. Clamped between [code]0[/code] and [code]1[/code].
+		</member>
+		<member name="trunk_height" type="float" setter="set_trunk_height" getter="get_trunk_height" default="4.0">
+			The height of the trunk, in meters. Cannot go below [code]0.01[/code].
+		</member>
+		<member name="trunk_material" type="Material" setter="set_trunk_material" getter="get_trunk_material">
+			The material of the trunk and branch surface.
+		</member>
+		<member name="trunk_radius" type="float" setter="set_trunk_radius" getter="get_trunk_radius" default="0.25">
+			The radius of the trunk at its base, in meters. Cannot go below [code]0.001[/code].
+		</member>
+		<member name="wobble" type="float" setter="set_wobble" getter="get_wobble" default="0.2">
+			How much a branch wanders from a straight line. Clamped between [code]0[/code] and [code]1[/code].
+		</member>
+	</members>
+</class>
