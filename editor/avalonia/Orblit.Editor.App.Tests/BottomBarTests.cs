@@ -99,7 +99,12 @@ public sealed class BottomBarTests
     {
         UiThread.Run(() =>
         {
-            var tabs = BarOf(OpenAtReferenceSize()).Tabs;
+            var bar = BarOf(OpenAtReferenceSize());
+            var tabs = bar.Tabs;
+
+            // Output shows from the start, so its tab is the one lit.
+            Assert.Equal([EditorColors.Text, EditorColors.TextDim], tabs.Select(tab => ((ISolidColorBrush)tab.Foreground!).Color));
+            bar.Open(-1);
 
             Assert.All(tabs, tab => Assert.Equal(EditorColors.TextDim, ((ISolidColorBrush)tab.Foreground!).Color));
             Assert.All(tabs, tab => Assert.Equal((0d, EditorTheme.Corners), (tab.BorderThickness.Left, tab.CornerRadius)));

@@ -153,7 +153,6 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _sceneTabs = new SceneTabStrip(_playSceneButton, CommandKey);
         _menu = new MenuSheet(() => NativeMenu.GetMenu(this));
         _titleBar.MenuButton.Click += (_, _) => _menu.Open();
-        _titleBar.Heading.Click += (_, _) => _menu.Open("File");
         _titleBar.SearchButton.Click += (_, _) => OpenSearch(SearchScope.All);
         _script.FindScriptButton.Click += (_, _) => OpenSearch(SearchScope.All);
         _scenesButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
@@ -279,6 +278,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             _bottomBar.OpenDebugger();
         };
         _bottomBar.VersionCopyRequested += () => Copy(BottomBar.Version, BottomBar.Version);
+        // Output shows from the start, so the bottom of the window is never bare. A press on its tab shuts it.
+        _bottomBar.Open(0);
         _center.Planar.SwitchButton.Click += (_, _) => _titleBar.Choose(TitleBar.Spatial);
         _center.Planar.OpenButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
         _center.Planar.AddButton.Click += (_, _) => _tools.AddButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));

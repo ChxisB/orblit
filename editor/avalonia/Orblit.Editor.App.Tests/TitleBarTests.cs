@@ -82,18 +82,30 @@ public sealed class TitleBarTests
     }
 
     [Fact]
-    public void The_logo_is_an_amber_to_orange_disc_24_wide_after_the_traffic_lights()
+    public void The_logo_is_the_Orblit_mark_24_wide_after_the_traffic_lights()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            var fill = (LinearGradientBrush)window.Bar.Logo.Fill!;
 
-            Assert.Equal([Color.Parse("#FFC21A"), Color.Parse("#FF6A00")], fill.GradientStops.Select(stop => stop.Color));
+            Assert.Equal("Orblit", window.Bar.Logo.IconName);
             var box = BoxOf(window.Bar.Logo, window);
             Assert.Equal(92, box.X);
             Assert.Equal(28, box.Center.Y, 0.5);
             Assert.Equal(24, box.Width);
+        });
+    }
+
+    [Fact]
+    public void The_heading_only_names_the_project_and_the_Menu_button_is_the_one_way_to_the_menu()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+
+            Assert.IsNotAssignableFrom<Button>(window.Bar.Heading);
+            Assert.Empty(window.Bar.Heading.GetLogicalDescendants().OfType<Button>());
+            Assert.Empty(window.Bar.Heading.GetLogicalDescendants().OfType<EditorIcon>());
         });
     }
 

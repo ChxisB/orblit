@@ -54,7 +54,6 @@ public sealed class HidePanelsTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            ClickOn(BarOf(window).OutputTab, window);
             Assert.True(window.Center.Output.IsVisible);
 
             Click(window.SceneTabs.PanelsButton);

@@ -134,10 +134,11 @@ internal sealed class TitleBar : Grid
     /// <summary>Raised with the name of a workspace after its tab lights.</summary>
     public event Action<string>? WorkspaceChosen;
 
-    /// <summary>The project's name, the scene after a slash, and the dot for edits. A press opens the menu.</summary>
-    internal Button Heading { get; }
+    /// <summary>The project's name, the scene after a slash, and the dot for edits. It only shows the names. The Menu button opens the menu.</summary>
+    internal Control Heading { get; }
 
-    internal Ellipse Logo { get; } = Parts.LogoMark(24);
+    /// <summary>The Orblit mark, in its own colors.</summary>
+    internal EditorIcon Logo { get; } = new("Orblit") { Width = 24, Height = 24, VerticalAlignment = VerticalAlignment.Center };
 
     readonly TextBlock _project = new() { FontSize = 13, FontWeight = FontWeight.Medium, Foreground = EditorBrushes.TextSoft, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
 
@@ -221,22 +222,18 @@ internal sealed class TitleBar : Grid
         ModePill.Show(group);
     }
 
-    // A short window cuts both names, and the heading's hover card gives them whole. Each part keeps its own gap, so a
-    // hidden one leaves none.
-    Button ProjectHeading()
+    // A short window cuts both names, and the tooltip gives them whole. Each part keeps its own gap, so a hidden one
+    // leaves none. The transparent fill lets the tooltip see a pointer over the gaps.
+    DockPanel ProjectHeading()
     {
         _slash.Margin = _scene.Margin = EditedDot.Margin = new Thickness(Gaps.Item, 0, 0, 0);
-        var chevron = new EditorIcon("GuiDropdown") { Width = 12, Height = 12, Margin = new Thickness(Gaps.Item, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-        TextElement.SetForeground(chevron, EditorBrushes.TextDim);
-        DockPanel.SetDock(chevron, Dock.Right);
         DockPanel.SetDock(EditedDot, Dock.Right);
-        return new Button
+        return new DockPanel
         {
             HorizontalAlignment = HorizontalAlignment.Left,
-            HorizontalContentAlignment = HorizontalAlignment.Left,
-            Padding = new Thickness(Gaps.Group, 0),
-            Classes = { EditorTheme.TextButton, EditorTheme.Ghost },
-            Content = new DockPanel { Children = { chevron, EditedDot, new NamePair(_project, _slash, _scene) } },
+            VerticalAlignment = VerticalAlignment.Center,
+            Background = Brushes.Transparent,
+            Children = { EditedDot, new NamePair(_project, _slash, _scene) },
         };
     }
 
