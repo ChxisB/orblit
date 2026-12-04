@@ -22,7 +22,7 @@ namespace Orblit.Editor.App.Shell;
 internal sealed class OutputPanel : Border
 {
     // shortcut: a fixed height with no drag handle on its top edge. Add the drag when a panel needs more room.
-    internal const double PanelHeight = 200;
+    internal const double PanelHeight = 168;
 
     internal const double StripHeight = 36;
 

@@ -251,7 +251,7 @@ internal static class EditorViews
 
     static void Tab(EditorWindow window, string workspace) => ClickOn(window.Bar.Tabs.Single(tab => tab.Label == workspace), window);
 
-    static BottomBar BarOf(EditorWindow window) => (BottomBar)window.Center.BottomBar.Child!;
+    static BottomBar BarOf(EditorWindow window) => window.Footer;
 
     static void OpenScript(EditorWindow window)
     {
