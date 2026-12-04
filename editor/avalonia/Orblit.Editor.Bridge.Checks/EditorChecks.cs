@@ -58,7 +58,7 @@ internal sealed class EditorChecks : IChecks
         ("an object value reads back as the same object, and a Variant of another kind reads as nothing", ObjectVariantRoundTrips),
         ("a Camera3D lists its classes and their properties with values and hints, and a set of each kind reads back", PropertiesAreListedAndSet),
         ("two entities that share a mesh each hold their own after the second's resources are made unique", ResourcesAreMadeUnique),
-        ("the addable classes are the game's own that can be made, by name", AddableClassesAreTheGamesOwn),
+        ("the addable classes are the game's own that can be made, by name, and the classes built on a root do not overlap", AddableClassesAreTheGamesOwn),
         ("a signal lists its class and arguments, and a connection to another entity is saved with the scene and removed again", SignalConnectionIsSaved),
         ("a script that cannot load is refused and leaves the entity as it was, and clearing no script changes nothing", ScriptRefusals),
         ("a graph script is edited through the session, and the engine's document and the saved file agree", GraphScriptEditsAreSaved),
@@ -810,6 +810,13 @@ internal sealed class EditorChecks : IChecks
         Assert.DoesNotContain("CanvasItem", classes);
         Assert.DoesNotContain("EditorInspector", classes);
         Assert.Equal(classes.Order(StringComparer.Ordinal), classes);
+        var spatial = _editor.ClassesFrom("Entity3D");
+        Assert.Contains("Camera3D", spatial);
+        Assert.DoesNotContain("Entity3D", spatial);
+        Assert.DoesNotContain("Camera3D", _editor.ClassesFrom("Entity2D"));
+        // The Add a thing dialog keys its headings by these roots, so no class may be built on two of them.
+        var roots = new[] { "Entity3D", "Entity2D", "Control", "Window" }.SelectMany(root => _editor.ClassesFrom(root).Prepend(root)).ToList();
+        Assert.Equal(roots.Count, roots.Distinct().Count());
     }
 
     void SignalConnectionIsSaved()
