@@ -286,6 +286,12 @@ internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImp
     int? GameId { get; }
 
     /// <summary>
+    /// The game <see cref="Play"/> started, as a game that draws into the editor's window. It has no layer until
+    /// <c>--embedded</c> is among the flags and the game has made one.
+    /// </summary>
+    IEmbeddedGame Embedded { get; }
+
+    /// <summary>
     /// Runs the project in its own process, linked to <see cref="IGraphFiles.Debug"/>, and stopping on the breakpoints given,
     /// each a source and a step id. A project with C# runs under netcoredbg when the person has it, linked to
     /// <see cref="IScriptFiles.Csharp"/> and stopping on the code breakpoints, each a script's res:// path and a line. The flags go to

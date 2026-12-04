@@ -605,6 +605,11 @@ internal sealed class FakeScene : IEditorScene
 
     public int? GameId => IsPlaying ? 4242 : null;
 
+    /// <summary>The running game as the view draws it. A test gives it a layer id when the game has made one.</summary>
+    public FakeEmbeddedGame Game { get; } = new();
+
+    public IEmbeddedGame Embedded => Game;
+
     /// <summary>The breakpoints the last Play was given.</summary>
     public List<(string Source, int Step)> PlayedWith { get; } = [];
 
