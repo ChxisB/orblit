@@ -44,6 +44,9 @@ internal sealed class EditorTheme : Styles
 
     const double ArrowShift = 7;
 
+    // The board's room round the rows of a menu. It sits between the 4 and 8 pixel gaps.
+    const double MenuInset = 6;
+
     /// <summary>The small radius: a row, a menu item, a small button.</summary>
     internal static readonly CornerRadius Corners = new(8);
 
@@ -125,6 +128,9 @@ internal sealed class EditorTheme : Styles
 
     /// <summary>A flyout whose card sets its own room, so the presenter adds none.</summary>
     internal const string Flush = "flush";
+
+    /// <summary>A menu of tall single-line rows, such as the menu on a project card in the launcher.</summary>
+    internal const string Tall = "tall";
 
     /// <summary>A panel whose parts read as one control, such as a button and its drop-down, so they sit closer.</summary>
     internal const string Joined = "joined";
@@ -343,8 +349,8 @@ internal sealed class EditorTheme : Styles
         return overrides;
     }
 
-    // A menu is a popover: a 4 pixel inset round rows that have round corners of their own. A flyout holds a
-    // form, so it keeps the base theme's room inside and takes only the popover's corners.
+    // A menu is a popover: a 6 pixel inset round rows that have round corners of their own, 2 pixels apart. A
+    // flyout holds a form, so it keeps the base theme's room inside and takes only the popover's corners.
     static Style[] PopoverStyles() =>
     [
         new(x => Selectors.Or(x.OfType<MenuFlyoutPresenter>(), x.OfType<ContextMenu>()))
@@ -352,7 +358,8 @@ internal sealed class EditorTheme : Styles
             Setters =
             {
                 new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Tight)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(MenuInset)),
+                new Setter(ItemsControl.ItemsPanelProperty, new FuncTemplate<Panel?>(() => new StackPanel { Spacing = Gaps.Joined })),
             },
         },
         new(x => x.OfType<MenuItem>())
@@ -360,9 +367,19 @@ internal sealed class EditorTheme : Styles
             Setters =
             {
                 // A floor, not a height, so an item with a note under its name grows to hold it.
-                new Setter(Layoutable.MinHeightProperty, 28.0),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Item, Gaps.Tight)),
+                new Setter(Layoutable.MinHeightProperty, 34.0),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 6)),
                 new Setter(TemplatedControl.CornerRadiusProperty, Corners),
+            },
+        },
+        new(x => x.OfType<ContextMenu>().Class(Tall).Descendant().OfType<MenuItem>())
+        {
+            Setters =
+            {
+                new Setter(Layoutable.MinHeightProperty, 40.0),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Group, 0)),
+                new Setter(TemplatedControl.CornerRadiusProperty, ControlCorners),
+                new Setter(TemplatedControl.FontSizeProperty, 14.0),
             },
         },
         new(x => x.OfType<FlyoutPresenter>()) { Setters = { new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners) } },
