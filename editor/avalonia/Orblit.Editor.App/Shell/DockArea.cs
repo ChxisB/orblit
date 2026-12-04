@@ -281,8 +281,8 @@ internal sealed class DockArea : Grid
 
     void Wire(DockTabs group)
     {
-        group.MoveRequested += to => Move(group, to);
-        group.FloatRequested += () => Float(group);
+        group.MoveRequested += to => MoveFromMenu(group, to);
+        group.FloatRequested += () => FloatFromMenu(group);
         group.ResetRequested += Reset;
         group.LockRequested += () => Locked = !Locked;
         group.TabsChanged += () =>
@@ -423,6 +423,36 @@ internal sealed class DockArea : Grid
         group.Slot = to;
         PanelsHidden = false;
         Said?.Invoke($"Moved {group.Title} to the {to.Label().ToLowerInvariant()}.");
+    }
+
+    // The menu moves the tab on show, and the whole group when its tick says so or the tab is all it holds.
+    void MoveFromMenu(DockTabs group, DockSlot to)
+    {
+        var tab = group.ChosenTab;
+        if (group.MovesGroup)
+        {
+            Move(group, to);
+        }
+        else if (Docked(to) is { } there && IsTaken(to, tab))
+        {
+            Join(tab, there);
+        }
+        else
+        {
+            Place(tab, to);
+        }
+    }
+
+    void FloatFromMenu(DockTabs group)
+    {
+        if (group.MovesGroup)
+        {
+            Float(group);
+        }
+        else
+        {
+            FloatOut(group.ChosenTab, group.PointToScreen(new Point(-Gaps.Item, -Gaps.Item)));
+        }
     }
 
     void Join(DockTab tab, DockTabs into)

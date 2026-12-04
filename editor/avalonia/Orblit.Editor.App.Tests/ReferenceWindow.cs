@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -48,6 +49,10 @@ internal static class ReferenceWindow
 
     /// <summary>The text of every text block in the control, in order, such as a worded button's word and key.</summary>
     public static IEnumerable<string> Texts(Control control) => control.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text ?? "");
+
+    // Ticks the dock menu's "Move all tabs", so a move or a float from its map takes the whole group.
+    public static void MoveAllTabs(DockTabs dock) =>
+        ((MenuFlyout)dock.MenuButton.Flyout!).Items.OfType<MenuItem>().Single(item => AutomationProperties.GetName(item) == "Move all tabs").IsChecked = true;
 
     // Raises the click event only, so the handlers on it run and the control's own press code does not.
     public static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
