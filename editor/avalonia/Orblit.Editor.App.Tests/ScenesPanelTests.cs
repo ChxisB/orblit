@@ -44,8 +44,8 @@ public sealed class ScenesPanelTests
             var window = OpenAtReferenceSize();
             var panel = window.Scenes;
 
-            AssertBox(17, 707, 164, 28, BoxOf(panel.PathBox, window));
-            AssertBox(189, 705, 90, 30, BoxOf(panel.LayoutChoice, window));
+            AssertBox(17, 707, 146, 28, BoxOf(panel.PathBox, window));
+            AssertBox(171, 705, 108, 32, BoxOf(panel.LayoutChoice, window));
             Assert.Equal(["Tree", "List"], panel.LayoutChoice.Choices.Select(choice => choice.Content as string));
         });
     }
