@@ -246,6 +246,7 @@ internal static class EditorMenu
         new("Import", Check: true) { Note = "How the picked file comes in" },
         new("Files", Check: true) { Note = "Every file in the project" },
         new("History", Check: true) { Note = "Every change, to undo back to" },
+        new("Todo", Check: true) { Note = "Comments marked TODO, FIXME or HACK" },
         new("Inspector", Check: true) { Note = "Settings for the picked thing" },
         new("Signals", Check: true) { Note = "Messages things send each other" },
     ];
