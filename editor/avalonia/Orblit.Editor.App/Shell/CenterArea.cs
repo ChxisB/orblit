@@ -11,11 +11,13 @@ internal sealed record CenterParts(Control Tabs, ViewportToolbar Toolbar, Contro
 
 /// <summary>
 /// The middle column. One island holds the scene tabs and the viewport, with the viewport's tools floating over it.
-/// With no scene open, the middle says so and offers the next steps. The bottom bar's panels open under it one at a
-/// time.
+/// With no scene open, the middle says so and offers the next steps. The bar's panels open under it one at a time,
+/// and the bottom bar is an island of its own.
 /// </summary>
 internal sealed class CenterArea : Grid
 {
+    internal const double BottomBarHeight = 38;
+
     internal const double GapHeight = Gaps.Island;
 
     readonly Dictionary<string, Control> _views = [];
@@ -26,10 +28,11 @@ internal sealed class CenterArea : Grid
     {
         var (tabs, toolbar, viewport, bottom, command, coach) = parts;
         FirstSteps = coach;
-        RowDefinitions = new RowDefinitions("*,Auto");
+        RowDefinitions = new RowDefinitions($"*,Auto,{GapHeight},{BottomBarHeight}");
         SceneTabs = new Border { BorderBrush = EditorBrushes.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
         Toolbar = toolbar;
         Stage = new Border { Classes = { EditorTheme.Island }, Child = _stage };
+        BottomBar = new Border { Classes = { EditorTheme.Island }, Child = bottom };
         Overlay = new ViewportOverlay(toolbar.FrameButton) { IsVisible = false };
         Planar = new PlanarOverlay(toolbar.LockButton, toolbar.GroupButton, toolbar.SnapButton, command) { IsVisible = false };
         // The tools wrap before they would run under the view pill at the top right.
@@ -66,6 +69,8 @@ internal sealed class CenterArea : Grid
             panel.Margin = new Thickness(0, GapHeight, 0, 0);
             Place(this, panel, 1);
         }
+
+        Place(this, BottomBar, 3);
     }
 
     /// <summary>The island that holds the scene tabs, the viewport and every other workspace's view.</summary>
@@ -76,7 +81,9 @@ internal sealed class CenterArea : Grid
     /// <summary>The pills of the 3D tools over the viewport.</summary>
     internal Control Toolbar { get; }
 
-    /// <summary>Under the viewport, and hidden until the bottom bar's Output tab opens it.</summary>
+    internal Border BottomBar { get; }
+
+    /// <summary>Between the viewport and the bar, and hidden until the bar's Output button opens it.</summary>
     internal OutputPanel Output { get; }
 
     internal DebuggerNote Debugger { get; }
