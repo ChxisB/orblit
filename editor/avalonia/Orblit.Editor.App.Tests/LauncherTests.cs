@@ -48,11 +48,21 @@ public sealed class LauncherTests : IDisposable
         return folder;
     }
 
-    LauncherWindow Open()
+    // The window as it opens, on the page it chooses for itself.
+    LauncherWindow Launch()
     {
         var launcher = new LauncherWindow(List, _gitStarted.Add, new Links(_links), _time);
         launcher.Opening += _opened.Add;
         launcher.Show();
+        Dispatcher.UIThread.RunJobs();
+        return launcher;
+    }
+
+    // The window on its Projects page. A page that is not shown has no template yet, so its controls are not in the tree.
+    LauncherWindow Open()
+    {
+        var launcher = Launch();
+        launcher.ShowPage(LauncherPage.Projects);
         Dispatcher.UIThread.RunJobs();
         return launcher;
     }
@@ -104,7 +114,7 @@ public sealed class LauncherTests : IDisposable
 
             Assert.Equal(["Runner", "Crate"], Names(launcher));
             var crate = launcher.Cards.Single(card => card.Tag is ProjectEntry { Name: "Crate" });
-            Assert.Equal(["Crate", Path.Combine(_root, "crate"), "Opened 5 hours ago"], Texts(crate)[^3..]);
+            Assert.Equal(["Crate", "3D", Path.Combine(_root, "crate"), "Opened 5 hours ago"], Texts(crate)[^4..]);
         });
     }
 
@@ -120,13 +130,16 @@ public sealed class LauncherTests : IDisposable
 
             launcher.SearchBox.Text = "BOX";
             Assert.Equal(["Alpha"], Names(launcher));
+            Assert.Null(launcher.Featured);
             launcher.SearchBox.Text = "";
+            // The latest project stays the large card under any sort. The grid holds the rest.
             SortBy(launcher, "Name");
-            Assert.Equal(["Alpha", "Crate", "Runner"], Names(launcher));
+            Assert.Equal(["Runner", "Alpha", "Crate"], Names(launcher));
             SortBy(launcher, "Folder");
-            Assert.Equal(["Alpha", "Crate", "Runner"], Names(launcher));
+            Assert.Equal(["Runner", "Alpha", "Crate"], Names(launcher));
             SortBy(launcher, "Last opened");
             Assert.Equal(["Runner", "Alpha", "Crate"], Names(launcher));
+            Assert.Same(launcher.Cards.First(), launcher.Featured);
         });
     }
 
@@ -139,12 +152,12 @@ public sealed class LauncherTests : IDisposable
             var items = launcher.SortItems;
             Assert.Equal(["Last opened", "Name", "Folder"], items.Select(AutomationProperties.GetName));
             Assert.Equal(["Newest first", "A to Z", "A to Z, by where it lives"], items.Select(Note));
-            Assert.Equal(["Last opened"], Texts(launcher.SortButton));
+            Assert.Equal(["Sort", "Last opened"], Texts(launcher.SortButton));
 
             SortBy(launcher, "Folder");
 
             Assert.Equal([false, false, true], items.Select(item => item.IsChecked));
-            Assert.Equal(["Folder"], Texts(launcher.SortButton));
+            Assert.Equal(["Sort", "Folder"], Texts(launcher.SortButton));
         });
     }
 
@@ -182,7 +195,7 @@ public sealed class LauncherTests : IDisposable
 
             var texts = Texts(launcher);
             Assert.Contains("Your projects", texts);
-            Assert.Contains("Pick one to keep working, or start a new one below.", texts);
+            Assert.Contains("Pick one to keep working, or start a new one.", texts);
             Assert.Equal(["Open a folder…", KeyOf(launcher, Key.O)], Texts(launcher.OpenButton));
             Assert.Equal(["New project", KeyOf(launcher, Key.N)], Texts(launcher.NewButton));
             Assert.Equal("Find a project by name or folder", launcher.SearchBox.PlaceholderText);
@@ -195,16 +208,105 @@ public sealed class LauncherTests : IDisposable
     }
 
     [Fact]
-    public void Start_something_new_says_what_each_start_opens_with()
+    public void The_window_opens_on_Start_with_no_projects_and_on_Projects_with_some()
     {
         UiThread.Run(() =>
         {
+            var first = Launch();
+            Assert.Equal(LauncherPage.Start, first.Page);
+            Assert.True(first.Start.IsVisible);
+            Click(first.Nav.Projects);
+            Assert.Equal(LauncherPage.Projects, first.Page);
+            Click(first.Nav.Start);
+            Assert.Equal(LauncherPage.Start, first.Page);
+            Press(first, Key.F, first.CommandKey);
+            Assert.Equal(LauncherPage.Projects, first.Page);
+            Assert.True(first.SearchBox.IsFocused);
+            first.Close();
+
+            Project("crate", "config/name=\"Crate\"\n", 5);
+            var second = Launch();
+            Assert.Equal(LauncherPage.Projects, second.Page);
+            Assert.False(second.Start.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void The_Start_page_says_what_a_project_is_and_names_the_three_words()
+    {
+        UiThread.Run(() =>
+        {
+            var launcher = Launch();
+
+            var texts = Texts(launcher.Start);
+            Assert.Contains("Let's make your first game.", texts);
+            Assert.Contains("A project holds your scenes, scripts and settings. Pick a start and give it a name. Orblit sets up the rest.", texts);
+            Assert.Contains("THREE WORDS YOU WILL SEE", texts);
+            foreach (var word in new[] { "Scene", "Script", "Play" })
+            {
+                Assert.Contains(word, texts);
+            }
+
+            Assert.Contains("Read the guide on orblitengine.com", texts);
+            Click(launcher.Start.Guide);
+            Assert.Equal([HelpMenu.Docs], _links);
+        });
+    }
+
+    [Fact]
+    public void The_Start_page_scrolls_when_the_window_is_too_short_for_it()
+    {
+        UiThread.Run(() =>
+        {
+            var launcher = new LauncherWindow(List, _gitStarted.Add, new Links(_links), _time) { Width = 820, Height = 560 };
+            launcher.Show();
+            Dispatcher.UIThread.RunJobs();
+            launcher.UpdateLayout();
+
+            Assert.True(launcher.Start.Viewport.Height < 600, $"The window is {launcher.Start.Viewport.Height} high at the viewport.");
+            Assert.True(launcher.Start.Extent.Height > launcher.Start.Viewport.Height);
+            Assert.Equal(launcher.Start.Extent.Height, ((Control)launcher.Start.Content!).Bounds.Height);
+        });
+    }
+
+    [Fact]
+    public void The_large_controls_are_48_high_the_nav_places_44_and_the_cards_have_the_design_radii()
+    {
+        UiThread.Run(() =>
+        {
+            Project("crate", "config/name=\"Crate\"\n", 5);
+            Project("runner", "config/name=\"Runner\"\n", 1);
             var launcher = Open();
 
-            Assert.Contains("Each one makes a new project folder.", Texts(launcher));
-            Assert.Equal(
-                [["3D game", "Opens with an empty 3D scene."], ["2D game", "Opens with an empty 2D scene."], ["Empty project", "No scene yet. Add your own."]],
-                launcher.TemplateButtons.Select(Texts));
+            Assert.Equal([48, 48, 48, 48], new[] { launcher.SearchBox, (Control)launcher.SortButton, launcher.OpenButton, launcher.NewButton }.Select(control => control.Bounds.Height));
+            Assert.Equal([44, 44, 44, 44], new[] { launcher.Nav.Start, launcher.Nav.Projects, launcher.Nav.Learn, launcher.Nav.Settings }.Select(place => place.Bounds.Height));
+            Assert.Equal(20, ((Border)launcher.Featured!).CornerRadius.TopLeft);
+            Assert.Equal(18, ((Border)launcher.Cards.Last()).CornerRadius.TopLeft);
+            Click(launcher.Nav.Start);
+            launcher.UpdateLayout();
+            // The Start page asks a little more of its two buttons than the Projects page does.
+            Assert.Equal([52, 52], launcher.Start.GetVisualDescendants().OfType<Button>().Where(button => button.Classes.Contains(EditorTheme.Large)).Select(button => button.Bounds.Height));
+        });
+    }
+
+    [Fact]
+    public void The_latest_project_is_the_large_card_until_a_search_starts_and_the_grid_skips_it()
+    {
+        UiThread.Run(() =>
+        {
+            Project("crate", "config/name=\"Crate\"\n", 5);
+            Project("runner", "config/name=\"Runner\"\nconfig/tags=PackedStringArray(\"2D\")\n", 1);
+            var launcher = Open();
+
+            Assert.Equal("Runner", ((ProjectEntry)launcher.Featured!.Tag!).Name);
+            Assert.Equal(["Runner", "Crate"], Names(launcher));
+            Assert.Equal(["Continue where you left off".ToUpperInvariant(), "Runner"], Texts(launcher.Featured)[..2]);
+            Assert.Contains("Open project →", Texts(launcher.Featured));
+            Assert.Contains("Opened 1 hour ago · 2D game", Texts(launcher.Featured));
+
+            launcher.SearchBox.Text = "r";
+            Assert.Null(launcher.Featured);
+            Assert.Equal(["Crate", "Runner"], Names(launcher).Order());
         });
     }
 
@@ -254,7 +356,7 @@ public sealed class LauncherTests : IDisposable
     }
 
     [Fact]
-    public void A_template_button_starts_the_panel_and_Create_writes_lists_and_opens_the_project()
+    public void New_project_opens_the_panel_and_Create_writes_lists_and_opens_the_project()
     {
         UiThread.Run(() =>
         {
@@ -262,13 +364,17 @@ public sealed class LauncherTests : IDisposable
             var panel = launcher.NewPanel;
             var folder = Path.Combine(_root, "games", "space-ranger");
 
-            Click(launcher.TemplateButtons[1]);
+            Click(launcher.NewButton);
+            panel.Start(ProjectTemplate.Planar);
+            Assert.True(panel.Dialog.IsVisible);
+            Assert.Equal(NewProjectStep.Kind, panel.Step);
+            Assert.True(panel.TemplateCards[1].IsChecked);
+            Click(panel.MainButton);
+            Assert.Equal(NewProjectStep.Name, panel.Step);
             panel.NameBox.Text = "Space Ranger";
             panel.ScriptChoice.SelectedIndex = 1;
-            Assert.True(panel.Dialog.IsVisible);
-            Assert.True(panel.TemplateCards[1].IsChecked);
             panel.FolderBox.Text = folder;
-            Click(panel.CreateButton);
+            Click(panel.MainButton);
 
             Assert.False(panel.Dialog.IsVisible);
             Assert.Equal([folder], _opened);
@@ -288,9 +394,10 @@ public sealed class LauncherTests : IDisposable
             var panel = launcher.NewPanel;
 
             Click(launcher.NewButton);
+            Click(panel.MainButton);
             panel.Git.IsChecked = false;
             panel.FolderBox.Text = Path.Combine(_root, "plain");
-            Click(panel.CreateButton);
+            Click(panel.MainButton);
 
             Assert.Single(_opened);
             Assert.Empty(_gitStarted);
@@ -310,11 +417,15 @@ public sealed class LauncherTests : IDisposable
             File.WriteAllText(Path.Combine(folder, "keep.txt"), "mine");
 
             Click(launcher.NewButton);
+            Click(panel.MainButton);
             panel.FolderBox.Text = folder;
-            Click(panel.CreateButton);
+            Assert.False(panel.MoreOptions.IsVisible);
+            Click(panel.MainButton);
 
             Assert.True(panel.Dialog.IsVisible);
             Assert.True(panel.Fault.IsVisible);
+            // The folder is the cause, so its options open.
+            Assert.True(panel.MoreOptions.IsVisible);
             Assert.Equal($"{folder} is not empty. Choose a new folder.", panel.Fault.Text);
             Assert.Equal(["keep.txt"], Directory.GetFiles(folder).Select(Path.GetFileName));
             Assert.Empty(_opened);
@@ -367,7 +478,7 @@ public sealed class LauncherTests : IDisposable
     }
 
     [Fact]
-    public void New_project_says_what_it_makes_and_what_each_choice_gives()
+    public void New_project_asks_what_you_are_making_and_then_names_it()
     {
         UiThread.Run(() =>
         {
@@ -376,25 +487,88 @@ public sealed class LauncherTests : IDisposable
 
             Press(launcher, Key.N, launcher.CommandKey);
 
-            Assert.Equal("New project", panel.Dialog.Heading.Text);
-            Assert.Equal("Makes a folder with everything a game needs.", panel.Dialog.Why.Text);
-            var texts = Texts(panel.Dialog.Card);
-            Assert.Contains("Shown in your project list.", texts);
-            Assert.Contains("A new, empty folder. Orblit makes it for you.", texts);
-            Assert.Equal(["Change…"], Texts(panel.ChangeButton));
-            Assert.Contains("Start with", texts);
+            Assert.Equal(NewProjectStep.Kind, panel.Step);
+            Assert.Equal("What are you making?", panel.Dialog.Heading.Text);
+            Assert.Equal("Pick a start. You can add anything else later.", panel.Dialog.Why.Text);
+            Assert.Contains("STEP 1 OF 2", Texts(panel.Dialog.Card));
             Assert.Equal(
                 [["3D game", "An empty 3D scene with a camera view."], ["2D game", "An empty 2D scene. Also good for menus."], ["Empty project", "No scene. Add your own later."]],
                 panel.TemplateCards.Select(Texts));
             Assert.True(panel.TemplateCards[0].IsChecked);
+            Assert.Equal(["Next"], Texts(panel.MainButton));
+            Assert.Equal("Next", ((HoverCard)ToolTip.GetTip(panel.MainButton)!).Title);
+            Assert.True(panel.Dialog.CancelButton.IsVisible);
+            Assert.False(panel.BackButton.IsVisible);
+
+            Click(panel.MainButton);
+
+            Assert.Equal(NewProjectStep.Name, panel.Step);
+            Assert.Equal("Name it", panel.Dialog.Heading.Text);
+            Assert.Equal("Makes a folder with everything a game needs.", panel.Dialog.Why.Text);
+            var texts = Texts(panel.Dialog.Card);
+            Assert.Contains("STEP 2 OF 2", texts);
+            Assert.Contains("Starting with", texts);
+            Assert.Equal("Saved in ~/Games/my-game", panel.NameHelp.Text);
+            Assert.True(panel.NameBox.IsFocused);
+            Assert.Equal(["Create and open", "↵"], Texts(panel.MainButton));
+            var create = (HoverCard)ToolTip.GetTip(panel.MainButton)!;
+            Assert.Equal(("Create and open", "↵"), (create.Title, create.Key));
+            Assert.Equal("Makes the folder and its files, then opens the project.", create.Line);
+            Assert.True(panel.BackButton.IsVisible);
+            Assert.False(panel.Dialog.CancelButton.IsVisible);
+
+            Click(panel.BackButton);
+
+            Assert.Equal(NewProjectStep.Kind, panel.Step);
+            Assert.True(panel.TemplateCards[0].IsChecked);
+        });
+    }
+
+    [Fact]
+    public void More_options_holds_the_folder_the_first_script_and_Git_with_a_line_on_each()
+    {
+        UiThread.Run(() =>
+        {
+            var launcher = Open();
+            var panel = launcher.NewPanel;
+            Click(launcher.NewButton);
+            Click(panel.MainButton);
+            Assert.False(panel.MoreOptions.IsVisible);
+            Assert.Contains("Folder, first script and history", Texts(panel.MoreButton));
+
+            Click(panel.MoreButton);
+
+            Assert.True(panel.MoreOptions.IsVisible);
+            var texts = Texts(panel.Dialog.Card);
+            Assert.Equal(["Change…"], Texts(panel.ChangeButton));
+            Assert.Contains("First script", texts);
             Assert.Contains("Graph joins steps with wires, no code needed. C# is written code. You can add the other later.", texts);
             Assert.Contains("Keep a history with Git", texts);
             Assert.Contains($"Lets you go back to any saved point. Needs Git on this {(OperatingSystem.IsMacOS() ? "Mac" : "computer")}.", texts);
             Assert.True(panel.Git.IsChecked);
-            Assert.Equal(["Create and open", "↵"], Texts(panel.CreateButton));
-            var create = (HoverCard)ToolTip.GetTip(panel.CreateButton)!;
-            Assert.Equal(("Create and open", "↵"), (create.Title, create.Key));
-            Assert.Equal("Makes the folder and its files, then opens the project.", create.Line);
+
+            Click(panel.MoreButton);
+            Assert.False(panel.MoreOptions.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void The_chosen_start_shows_a_tick_and_Change_goes_back_to_the_choice()
+    {
+        UiThread.Run(() =>
+        {
+            var launcher = Open();
+            var panel = launcher.NewPanel;
+            Click(launcher.NewButton);
+
+            panel.TemplateCards[2].IsChecked = true;
+
+            Assert.Equal([false, false, true], panel.TemplateCards.Select(card => ((Grid)card.Content!).Children[1].IsVisible));
+            Click(panel.MainButton);
+            Assert.Contains("Empty project", Texts(panel.Dialog.Card));
+            Click(panel.ChangeKindButton);
+            Assert.Equal(NewProjectStep.Kind, panel.Step);
+            Assert.True(panel.TemplateCards[2].IsChecked);
         });
     }
 
@@ -406,12 +580,13 @@ public sealed class LauncherTests : IDisposable
             var launcher = Open();
             var panel = launcher.NewPanel;
             Click(launcher.NewButton);
-            var create = (HoverCard)ToolTip.GetTip(panel.CreateButton)!;
+            Click(panel.MainButton);
+            var create = (HoverCard)ToolTip.GetTip(panel.MainButton)!;
 
             panel.NameBox.Text = " ";
 
             Assert.Equal("My game", panel.NameBox.PlaceholderText);
-            Assert.False(panel.CreateButton.IsEnabled);
+            Assert.False(panel.MainButton.IsEnabled);
             Assert.Contains(EditorTheme.Bad, panel.NameBox.Classes);
             Assert.True(panel.NameFault.IsVisible);
             Assert.Equal("Give the project a name.", panel.NameFault.Text);
@@ -421,7 +596,7 @@ public sealed class LauncherTests : IDisposable
 
             panel.NameBox.Text = "Crate";
 
-            Assert.True(panel.CreateButton.IsEnabled);
+            Assert.True(panel.MainButton.IsEnabled);
             Assert.DoesNotContain(EditorTheme.Bad, panel.NameBox.Classes);
             Assert.False(panel.NameFault.IsVisible);
             Assert.Equal("Makes the folder and its files, then opens the project.", create.Line);
@@ -446,6 +621,10 @@ public sealed class LauncherTests : IDisposable
             Assert.Empty(_opened);
 
             Click(launcher.NewButton);
+            // The first Enter takes the choice of start on to the name, and the second makes the project.
+            Press(panel.NameBox, Key.Enter);
+            Assert.Equal(NewProjectStep.Name, panel.Step);
+            Assert.True(panel.Dialog.IsVisible);
             Press(panel.NameBox, Key.Enter);
 
             Assert.False(panel.Dialog.IsVisible);
@@ -562,7 +741,7 @@ public sealed class LauncherTests : IDisposable
             var crate = Project("crate", "config/name=\"Crate\"\n", 5);
             var launcher = Open();
             var card = launcher.Cards.Single();
-            var more = card.GetVisualDescendants().OfType<Button>().Single();
+            var more = card.GetVisualDescendants().OfType<Button>().Single(button => ToolTip.GetTip(button) is HoverCard { Title: "More" });
 
             ClickOn(more);
             Assert.True(card.ContextMenu!.IsOpen);
@@ -596,7 +775,7 @@ public sealed class LauncherTests : IDisposable
             Assert.Equal([HelpMenu.Docs], _links);
             Assert.Equal([$"Orblit {BottomBar.Version}", "Click to copy the version for a bug report."], Texts(launcher.Nav.Version));
             Assert.Equal(BottomBar.Version, await launcher.Clipboard!.TryGetTextAsync());
-            Assert.Equal([launcher.Nav.Version, launcher.Nav.Projects, launcher.Nav.Learn, launcher.Nav.Settings], launcher.Nav.GetVisualDescendants().OfType<Button>());
+            Assert.Equal([launcher.Nav.Version, launcher.Nav.Start, launcher.Nav.Projects, launcher.Nav.Learn, launcher.Nav.Settings], launcher.Nav.GetVisualDescendants().OfType<Button>());
         });
     }
 

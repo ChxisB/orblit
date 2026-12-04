@@ -36,6 +36,14 @@ internal static partial class EditorIcons
         // Ours: the buttons that move the AI chat into a dock panel and back into its popover.
         s_icons["DockRight"] = Line("M4 5.5h16v13H4zM14.5 5.5v13");
         s_icons["Popover"] = Line("M4.5 5h15v10.5H13L10 19v-3.5H4.5z");
+        // The launcher's Start page: its nav mark and the three word cards.
+        s_icons["Home"] = Line("M3 11l9-8 9 8M5 10v10h14V10");
+        s_icons["PageFile"] = Line("M5 3h9l5 5v13H5zM14 3v5h5");
+        s_icons["Nodes"] = Line("M6 3.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM18 9.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM6 15.5a2.5 2.5 0 1 0 0 5a2.5 2.5 0 1 0 0-5zM8.5 6.5C13 6.5 13 12 15.5 12M8.5 17.5C13 17.5 13 12 15.5 12");
+        // The New project steps: the 2D mark, the chevron of More options and the arrow back.
+        s_icons["Layers"] = Line("M4 8l8-4 8 4-8 4zM4 12l8 4 8-4M4 16l8 4 8-4");
+        s_icons["Chevron"] = Line("M9 6l6 6-6 6");
+        s_icons["StepBack"] = Line("M19 12H5M11 6l-6 6 6 6");
         s_icons["Sparkle"] = Line("M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM18.5 15.5l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z");
     }
 
