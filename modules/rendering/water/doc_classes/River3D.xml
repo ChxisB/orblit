@@ -38,7 +38,7 @@
 			The depth in meters at which the water is [member deep_color]. It cannot go below [code]0.1[/code].
 		</member>
 		<member name="curve" type="Curve3D" setter="set_curve" getter="get_curve">
-			The path of the river. A new river has a straight curve of two points that runs 24 meters down [code]-Z[/code]. The entity bakes again each time the curve changes.
+			The path of the river. A river with no curve gets a straight curve of two points that runs 24 meters down [code]-Z[/code] when it enters the stage. The entity bakes again each time the curve changes.
 		</member>
 		<member name="deep_color" type="Color" setter="set_deep_color" getter="get_deep_color" default="Color(0.02, 0.12, 0.25, 1)">
 			The colour of deep water.
