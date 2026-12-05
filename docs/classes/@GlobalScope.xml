@@ -476,11 +476,6 @@
 			<param index="0" name="variable" type="Variant" />
 			<description>
 				Returns the integer hash of the passed [param variable].
-				[codeblocks]
-				[csharp]
-				Orb.Print(Orb.Hash("a")); // Prints 177670
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="instance_from_id">
@@ -488,21 +483,6 @@
 			<param index="0" name="instance_id" type="int" />
 			<description>
 				Returns the [Object] that corresponds to [param instance_id]. All Objects have a unique instance ID. See also [method Object.get_instance_id].
-				[codeblocks]
-				[csharp]
-				public partial class MyNode : Entity
-				{
-					public string Drink { get; set; } = "water";
-
-					public override void OnStart()
-					{
-						ulong id = GetInstanceId();
-						var instance = (MyNode)InstanceFromId(Id);
-						Orb.Print(instance.Drink); // Prints "water"
-					}
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="inverse_lerp" keywords="interpolate">
@@ -829,12 +809,6 @@
 			<return type="void" />
 			<description>
 				Converts one or more arguments of any type to string in the best way possible and prints them to the console.
-				[codeblocks]
-				[csharp]
-				Orblit.Collections.Array a = [1, 2, 3];
-				Orb.Print("a", "b", a); // Prints "ab[1, 2, 3]"
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] Consider using [method push_error] and [method push_warning] to print error and warning messages instead of [method print] or [method print_rich]. This distinguishes them from print messages used for debugging purposes, while also displaying a stack trace when an error or warning is printed. See also [member Engine.print_to_stdout] and [member ProjectSettings.application/run/disable_stdout].
 			</description>
 		</method>
@@ -845,11 +819,6 @@
 				The following BBCode tags are supported: [code]b[/code], [code]i[/code], [code]u[/code], [code]s[/code], [code]indent[/code], [code]code[/code], [code]url[/code], [code]center[/code], [code]right[/code], [code]color[/code], [code]bgcolor[/code], [code]fgcolor[/code].
 				URL tags support both URLs wrapped by a URL tag and URLs with a different title ([code skip-lint][url=address]text[/url][/code]). Support for URLs with a different title varies across terminal emulators. Most modern terminal emulators support them, but Terminal.app and conhost (the legacy Windows console) do not.
 				When printing to standard output, the supported subset of BBCode is converted to ANSI escape codes for the terminal emulator to display. Support for ANSI escape codes varies across terminal emulators, especially for italic and strikethrough. In standard output, [code]code[/code] is represented with faint text but without any font change. Unsupported tags are left as-is in standard output.
-				[codeblocks]
-				[csharp skip-lint]
-				Orb.PrintRich("[color=green][b]Hello world![/b][/color]"); // Prints "Hello world!", in green with a bold font.
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] Consider using [method push_error] and [method push_warning] to print error and warning messages instead of [method print] or [method print_rich]. This distinguishes them from print messages used for debugging purposes, while also displaying a stack trace when an error or warning is printed.
 				[b]Note:[/b] Output displayed in the editor supports clickable [code skip-lint][url=address]text[/url][/code] tags. The [code skip-lint][url][/code] tag's [code]address[/code] value is handled by [method OS.shell_open] when clicked.
 			</description>
@@ -864,11 +833,6 @@
 			<return type="void" />
 			<description>
 				Prints one or more arguments to strings in the best way possible to standard error line.
-				[codeblocks]
-				[csharp]
-				Orb.PrintErr("prints to stderr");
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="printraw" qualifiers="vararg">
@@ -876,47 +840,24 @@
 			<description>
 				Prints one or more arguments to strings in the best way possible to the OS terminal. Unlike [method print], no newline is automatically added at the end.
 				[b]Note:[/b] The OS terminal is [i]not[/i] the same as the editor's Output dock. The output sent to the OS terminal can be seen when running Orblit from a terminal. On Windows, this requires using the [code]console.exe[/code] executable.
-				[codeblocks]
-				[csharp]
-				// Prints "ABC" to terminal.
-				Orb.PrintRaw("A");
-				Orb.PrintRaw("B");
-				Orb.PrintRaw("C");
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="prints" qualifiers="vararg">
 			<return type="void" />
 			<description>
 				Prints one or more arguments to the console with a space between each argument.
-				[codeblocks]
-				[csharp]
-				Orb.PrintS("A", "B", "C"); // Prints "A B C"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="printt" qualifiers="vararg">
 			<return type="void" />
 			<description>
 				Prints one or more arguments to the console with a tab between each argument.
-				[codeblocks]
-				[csharp]
-				Orb.PrintT("A", "B", "C"); // Prints "A       B       C"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="push_error" qualifiers="vararg">
 			<return type="void" />
 			<description>
 				Pushes an error message to Orblit's built-in debugger and to the OS terminal.
-				[codeblocks]
-				[csharp]
-				Orb.PushError("test error"); // Prints "test error" to debugger and terminal as an error.
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] This function does not pause project execution. To print an error message and pause project execution in debug builds, use [code]assert(false, "test error")[/code] instead.
 			</description>
 		</method>
@@ -924,11 +865,6 @@
 			<return type="void" />
 			<description>
 				Pushes a warning message to Orblit's built-in debugger and to the OS terminal.
-				[codeblocks]
-				[csharp]
-				Orb.PushWarning("test warning"); // Prints "test warning" to debugger and terminal as a warning.
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="rad_to_deg">
@@ -961,11 +897,6 @@
 			<return type="float" />
 			<description>
 				Returns a random floating-point value between [code]0.0[/code] and [code]1.0[/code] (inclusive).
-				[codeblocks]
-				[csharp]
-				Orb.Randf(); // Returns e.g. 0.375671
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="randf_range">
@@ -974,12 +905,6 @@
 			<param index="1" name="to" type="float" />
 			<description>
 				Returns a random floating-point value between [param from] and [param to] (inclusive).
-				[codeblocks]
-				[csharp]
-				Orb.RandRange(0.0, 20.5);   // Returns e.g. 7.45315
-				Orb.RandRange(-10.0, 10.0); // Returns e.g. -3.844535
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="randfn">
@@ -995,14 +920,6 @@
 			<return type="int" />
 			<description>
 				Returns a random unsigned 32-bit integer. Use remainder to obtain a random value in the interval [code][0, N - 1][/code] (where N is smaller than 2^32).
-				[codeblocks]
-				[csharp]
-				Orb.Randi();           // Returns random integer between 0 and 2^32 - 1
-				Orb.Randi() % 20;      // Returns random integer between 0 and 19
-				Orb.Randi() % 100;     // Returns random integer between 0 and 99
-				Orb.Randi() % 100 + 1; // Returns random integer between 1 and 100
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="randi_range">
@@ -1011,12 +928,6 @@
 			<param index="1" name="to" type="int" />
 			<description>
 				Returns a random signed 32-bit integer between [param from] and [param to] (inclusive). If [param to] is lesser than [param from], they are swapped.
-				[codeblocks]
-				[csharp]
-				Orb.RandRange(0, 1);      // Returns either 0 or 1
-				Orb.RandRange(-10, 1000); // Returns random integer between -10 and 1000
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="randomize">
@@ -1101,16 +1012,6 @@
 			<param index="0" name="base" type="int" />
 			<description>
 				Sets the seed for the random number generator to [param base]. Setting the seed manually can ensure consistent, repeatable results for most random functions.
-				[codeblocks]
-				[csharp]
-				ulong mySeed = (ulong)Orb.Hash("Orblit Rocks");
-				Orb.Seed(mySeed);
-				var a = Orb.Randf() + Orb.Randi();
-				Orb.Seed(mySeed);
-				var b = Orb.Randf() + Orb.Randi();
-				// a and b are now identical
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="sign">
@@ -1249,7 +1150,7 @@
 				sqrt(10.24) # Returns 3.2
 				sqrt(-1)    # Returns NaN
 				[/codeblock]
-				[b]Note:[/b] Negative values of [param x] return NaN ("Not a Number"). In C#, if you need negative inputs, use [code]System.Numerics.Complex[/code].
+				[b]Note:[/b] Negative values of [param x] return NaN ("Not a Number").
 			</description>
 		</method>
 		<method name="step_decimals">
@@ -1281,13 +1182,6 @@
 			<param index="0" name="string" type="String" />
 			<description>
 				Converts a formatted [param string] that was returned by [method var_to_str] to the original [Variant].
-				[codeblocks]
-				[csharp]
-				string data = "{ \"a\": 1, \"b\": 2 }";           // data is a string
-				var dict = Orb.StrToVar(data).AsOrblitDictionary(); // dict is a Dictionary
-				Orb.Print(dict["a"]);                              // Prints 1
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="tan">
@@ -1380,12 +1274,6 @@
 			<param index="0" name="variable" type="Variant" />
 			<description>
 				Converts a [Variant] [param variable] to a formatted [String] that can then be parsed using [method str_to_var].
-				[codeblocks]
-				[csharp]
-				var a = new Orblit.Collections.Dictionary { ["a"] = 1, ["b"] = 2 };
-				Orb.Print(Orb.VarToStr(a));
-				[/csharp]
-				[/codeblocks]
 				Prints:
 				[codeblock lang=text]
 				{
@@ -2802,34 +2690,6 @@
 			If a property is [String], hints that the property represents a particular type (class). This allows to select a type from the create dialog. The property will store the selected type as a string.
 			If a property is [Array], hints the editor how to show elements. The [code]hint_string[/code] must encode nested types using [code]":"[/code] and [code]"/"[/code].
 			If a property is [Dictionary], hints the editor how to show elements. The [code]hint_string[/code] is the same as [Array], with a [code]";"[/code] separating the key and value.
-			[codeblocks]
-			[csharp]
-			// Array of elemType.
-			hintString = $"{elemType:D}:";
-			hintString = $"{elemType:D}/{elemHint:D}:{elemHintString}";
-			// Two-dimensional array of elemType (array of arrays of elemType).
-			hintString = $"{Variant.Type.Array:D}:{elemType:D}:";
-			hintString = $"{Variant.Type.Array:D}:{elemType:D}/{elemHint:D}:{elemHintString}";
-			// Three-dimensional array of elemType (array of arrays of arrays of elemType).
-			hintString = $"{Variant.Type.Array:D}:{Variant.Type.Array:D}:{elemType:D}:";
-			hintString = $"{Variant.Type.Array:D}:{Variant.Type.Array:D}:{elemType:D}/{elemHint:D}:{elemHintString}";
-			[/csharp]
-			[/codeblocks]
-			[b]Examples:[/b]
-			[codeblocks]
-			[csharp]
-			hintString = $"{Variant.Type.Int:D}/{PropertyHint.Range:D}:1,10,1"; // Array of integers (in range from 1 to 10).
-			hintString = $"{Variant.Type.Int:D}/{PropertyHint.Enum:D}:Zero,One,Two"; // Array of integers (an enum).
-			hintString = $"{Variant.Type.Int:D}/{PropertyHint.Enum:D}:Zero,One,Three:3,Six:6"; // Array of integers (an enum).
-			hintString = $"{Variant.Type.String:D}/{PropertyHint.File:D}:*.png"; // Array of strings (file paths).
-			hintString = $"{Variant.Type.Object:D}/{PropertyHint.ResourceType:D}:Texture2D"; // Array of textures.
-
-			hintString = $"{Variant.Type.Array:D}:{Variant.Type.Float:D}:"; // Two-dimensional array of floats.
-			hintString = $"{Variant.Type.Array:D}:{Variant.Type.String:D}/{PropertyHint.MultilineText:D}:"; // Two-dimensional array of multiline strings.
-			hintString = $"{Variant.Type.Array:D}:{Variant.Type.Float:D}/{PropertyHint.Range:D}:-1,1,0.1"; // Two-dimensional array of floats (in range from -1 to 1).
-			hintString = $"{Variant.Type.Array:D}:{Variant.Type.Object:D}/{PropertyHint.ResourceType:D}:Texture2D"; // Two-dimensional array of textures.
-			[/csharp]
-			[/codeblocks]
 			[b]Note:[/b] The trailing colon is required for properly detecting built-in types.
 		</constant>
 		<constant name="PROPERTY_HINT_OBJECT_TOO_BIG" value="24" enum="PropertyHint">

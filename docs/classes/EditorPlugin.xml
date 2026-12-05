@@ -56,26 +56,6 @@
 			<param index="0" name="viewport_control" type="Control" />
 			<description>
 				Called by the engine when the 3D editor's viewport is updated. [param viewport_control] is an overlay on top of the viewport and it can be used for drawing. You can update the viewport manually by calling [method update_overlays].
-				[codeblocks]
-				[csharp]
-				public override void _Forward3DDrawOverViewport(Control viewportControl)
-				{
-					// Draw a circle at the cursor's position.
-					viewportControl.DrawCircle(viewportControl.GetLocalMousePosition(), 64, Colors.White);
-				}
-
-				public override EditorPlugin.AfterGuiInput _Forward3DGuiInput(Camera3D viewportCamera, InputEvent @event)
-				{
-					if (@event is InputEventMouseMotion)
-					{
-						// Redraw the viewport when the cursor is moved.
-						UpdateOverlays();
-						return EditorPlugin.AfterGuiInput.Stop;
-					}
-					return EditorPlugin.AfterGuiInput.Pass;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_forward_3d_force_draw_over_viewport" qualifiers="virtual">
@@ -92,25 +72,7 @@
 			<param index="1" name="event" type="InputEvent" />
 			<description>
 				Called when there is a root node in the current edited scene, [method _handles] is implemented, and an [InputEvent] happens in the 3D viewport. The return value decides whether the [InputEvent] is consumed or forwarded to other [EditorPlugin]s. See [enum AfterGUIInput] for options.
-				[codeblocks]
-				[csharp]
-				// Prevents the InputEvent from reaching other Editor classes.
-				public override EditorPlugin.AfterGuiInput _Forward3DGuiInput(Camera3D camera, InputEvent @event)
-				{
-					return EditorPlugin.AfterGuiInput.Stop;
-				}
-				[/csharp]
-				[/codeblocks]
 				This method must return [constant AFTER_GUI_INPUT_PASS] in order to forward the [InputEvent] to other Editor classes.
-				[codeblocks]
-				[csharp]
-				// Consumes InputEventMouseMotion and forwards other InputEvent types.
-				public override EditorPlugin.AfterGuiInput _Forward3DGuiInput(Camera3D camera, InputEvent @event)
-				{
-					return @event is InputEventMouseMotion ? EditorPlugin.AfterGuiInput.Stop : EditorPlugin.AfterGuiInput.Pass;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_forward_canvas_draw_over_viewport" qualifiers="virtual">
@@ -118,26 +80,6 @@
 			<param index="0" name="viewport_control" type="Control" />
 			<description>
 				Called by the engine when the 2D editor's viewport is updated. [param viewport_control] is an overlay on top of the viewport and it can be used for drawing. You can update the viewport manually by calling [method update_overlays].
-				[codeblocks]
-				[csharp]
-				public override void _ForwardCanvasDrawOverViewport(Control viewportControl)
-				{
-					// Draw a circle at the cursor's position.
-					viewportControl.DrawCircle(viewportControl.GetLocalMousePosition(), 64, Colors.White);
-				}
-
-				public override bool _ForwardCanvasGuiInput(InputEvent @event)
-				{
-					if (@event is InputEventMouseMotion)
-					{
-						// Redraw the viewport when the cursor is moved.
-						UpdateOverlays();
-						return true;
-					}
-					return false;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_forward_canvas_force_draw_over_viewport" qualifiers="virtual">
@@ -153,29 +95,7 @@
 			<param index="0" name="event" type="InputEvent" />
 			<description>
 				Called when there is a root node in the current edited scene, [method _handles] is implemented, and an [InputEvent] happens in the 2D viewport. If this method returns [code]true[/code], [param event] is intercepted by this [EditorPlugin], otherwise [param event] is forwarded to other Editor classes.
-				[codeblocks]
-				[csharp]
-				// Prevents the InputEvent from reaching other Editor classes.
-				public override bool ForwardCanvasGuiInput(InputEvent @event)
-				{
-					return true;
-				}
-				[/csharp]
-				[/codeblocks]
 				This method must return [code]false[/code] in order to forward the [InputEvent] to other Editor classes.
-				[codeblocks]
-				[csharp]
-				// Consumes InputEventMouseMotion and forwards other InputEvent types.
-				public override bool _ForwardCanvasGuiInput(InputEvent @event)
-				{
-					if (@event is InputEventMouseMotion)
-					{
-						return true;
-					}
-					return false;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="_get_breakpoints" qualifiers="virtual const">

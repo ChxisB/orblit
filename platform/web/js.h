@@ -19,11 +19,6 @@ extern int orblit_js_config_pid_get();
 extern void orblit_js_config_locale_get(char *in_ptr_arg, int in_ptr_max);
 extern void orblit_js_config_canvas_id_get(char *in_ptr_arg, int in_ptr_max);
 
-// Game
-extern void orblit_js_game_frame(double in_delta_arg, int in_frame_arg);
-// Kind 0 attaches a C# script to the entity, with its position. Kind 1 ends it.
-extern void orblit_js_script_event(int in_kind, int in_handle_arg, const char *in_class_name, float in_x_arg, float in_y_arg, float in_z);
-
 // OS
 extern void orblit_js_os_finish_async(void (*in_callback)());
 extern void orblit_js_os_request_quit_cb(void (*in_callback)());

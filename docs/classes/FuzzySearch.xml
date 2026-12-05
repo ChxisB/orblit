@@ -5,18 +5,6 @@
 	</brief_description>
 	<description>
 		The fuzzy search algorithm is designed to find target strings which mostly match a query string while allowing for breaks, typos, and out of order matches.
-		[codeblocks]
-		[csharp]
-		string[] items = ["Potion of Healing", "Greater Health Potion", "Poison Vial"];
-		FuzzySearch fuzzy = new();
-
-		foreach (var result in fuzzy.SearchAll("health potion", items))
-		{
-			// Prints "Greater Health Potion", "Potion of Healing"
-			Orb.Print(result.Target);
-		}
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>

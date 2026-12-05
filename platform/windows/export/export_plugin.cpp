@@ -417,8 +417,7 @@ bool EditorExportPlatformWindows::get_export_option_visibility(const EditorExpor
 		return false;
 	}
 
-	if (in_option == "dotnet/embed_build_outputs" ||
-			in_option == "custom_template/debug" ||
+	if (in_option == "custom_template/debug" ||
 			in_option == "custom_template/release" ||
 			in_option == "application/d3d12_agility_sdk_multiarch" ||
 			in_option == "application/export_angle" ||

@@ -4,7 +4,6 @@
 #include "display_system_web.h"
 #include "js.h"
 #include "os_web.h"
-#include "web_script_proxy.h"
 
 #include "core/config/engine.h"
 #include "core/io/resource_loader.h"
@@ -38,7 +37,6 @@ void exit_callback() {
 		return; // Still waiting.
 	}
 	if (main_started) {
-		web_script_proxy_unregister();
 		Main::cleanup();
 		main_started = false;
 	}
@@ -137,8 +135,6 @@ extern EMSCRIPTEN_KEEPALIVE int orblit_web_main(int argc, char *argv[]) {
 
 	// Ease up compatibility.
 	ResourceLoader::set_abort_on_missing_resources(false);
-
-	web_script_proxy_register();
 
 	int ret = Main::start();
 	os->set_exit_code(ret);

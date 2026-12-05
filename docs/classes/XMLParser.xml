@@ -6,26 +6,6 @@
 	<description>
 		Provides a low-level interface for creating parsers for [url=https://en.wikipedia.org/wiki/XML]XML[/url] files. This class can serve as base to make custom XML parsers.
 		To parse XML, you must open a file with the [method open] method or a buffer with the [method open_buffer] method. Then, the [method read] method must be called to parse the next nodes. Most of the methods take into consideration the currently parsed node.
-		Here is an example of using [XMLParser] to parse an SVG file (which is based on XML), printing each element and its attributes as a dictionary:
-		[codeblocks]
-		[csharp]
-		var parser = new XmlParser();
-		parser.Open("path/to/file.svg");
-		while (parser.Read() != Error.FileEof)
-		{
-			if (parser.GetNodeType() == XmlParser.NodeType.Element)
-			{
-				var nodeName = parser.GetNodeName();
-				var attributesDict = new Orblit.Collections.Dictionary();
-				for (int idx = 0; idx &lt; parser.GetAttributeCount(); idx++)
-				{
-					attributesDict[parser.GetAttributeName(idx)] = parser.GetAttributeValue(idx);
-				}
-				Orb.Print($"The {nodeName} element has the following attributes: {attributesDict}");
-			}
-		}
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>

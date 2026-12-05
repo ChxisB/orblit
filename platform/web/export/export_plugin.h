@@ -79,8 +79,6 @@ class EditorExportPlatformWeb : public EditorExportPlatform {
 	Error _add_manifest_icon(const Ref<EditorExportPreset> &in_preset, const String &in_path, const String &in_icon, int in_size_arg, Array &out_arr);
 	Error _build_pwa(const Ref<EditorExportPreset> &in_preset, const String in_path, const Vector<SharedObject> &in_shared_objects);
 	Error _write_or_error(const uint8_t *in_content_arg, int in_len_arg, String in_path);
-	String _find_web_project(const Ref<EditorExportPreset> &in_preset) const;
-	Error _publish_dotnet(const String &in_project, const String &in_dir_arg);
 
 	Error _export_project(const Ref<EditorExportPreset> &in_preset, int in_debug_flags);
 	Error _launch_browser(const String &in_bind_host, uint16_t in_bind_port, bool in_use_tls);
