@@ -7,7 +7,6 @@
 #include "../network_session.h"
 #include "../network_transport.h"
 
-#include "core/object/class_registry.h"
 #include "core/os/os.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
