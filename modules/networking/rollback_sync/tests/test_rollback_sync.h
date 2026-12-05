@@ -1,0 +1,856 @@
+/**************************************************************************/
+/*  test_rollback_sync.h                                                  */
+
+#pragma once
+
+#include "../fixed_point.h"
+#include "../rollback_pool.h"
+#include "../rollback_random.h"
+#include "../rollback_session.h"
+#include "../rollback_sync.h"
+
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
+#include "core/io/marshalls.h"
+#include "core/object/callable_mp.h"
+#include "core/object/class_registry.h"
+#include "core/os/os.h"
+#include "tests/test_macros.h"
+#include "tests/test_utils.h"
+
+#include <memory>
+
+namespace TestRollbackSync {
+
+constexpr int SLOTS = 32;
+constexpr int SLOT_SEED = 0;
+constexpr int SLOT_POS = 1;
+constexpr int SLOT_VEL = 3;
+constexpr int SLOT_TIMER = 5;
+constexpr int SLOT_COUNT = 6;
+constexpr int64_t SEED = 0x5EED5EED;
+constexpr int TICKS = 10000;
+constexpr uint64_t GOLDEN_HASH = 0xEFD066D1F941E2E8ULL;
+
+RollbackPool toy_pool() {
+	RollbackPool pool;
+	pool.base = 8;
+	pool.capacity = 6;
+	pool.fields = 2;
+	return pool;
+}
+
+RollbackConfig toy_config(int p_local_player) {
+	RollbackConfig config;
+	config.players = 2;
+	config.local_player = p_local_player;
+	config.slots = SLOTS;
+	config.window = 32;
+	config.input_delay = 2;
+	return config;
+}
+
+// What a player presses on a tick. It holds for six ticks, so a guess of "the same again" is often right.
+int64_t input_for(int p_player, int64_t p_tick) {
+	const int64_t key[2] = { p_player, p_tick / 6 };
+	return int64_t(RollbackSession::hash_state(key, 2) & 7);
+}
+
+// Moves, spawns, ages and times with every piece a game uses: fixed point, the random stream, a pool and a timer.
+class ToyGame final : public RollbackGame {
+	static void move_player(int64_t *p_state, int p_player, int64_t p_input) {
+		int64_t push = 0;
+		if (p_input & 1) {
+			push = FixedPoint::ONE / 8;
+		} else if (p_input & 2) {
+			push = -FixedPoint::ONE / 8;
+		}
+		const int64_t drag = FixedPoint::ONE - FixedPoint::ONE / 64;
+		int64_t &velocity = p_state[SLOT_VEL + p_player];
+		velocity = FixedPoint::mul(velocity + push, drag);
+		p_state[SLOT_POS + p_player] = FixedPoint::saturate(p_state[SLOT_POS + p_player] + velocity);
+	}
+
+	static void spawn_shot(int64_t *p_state, int p_player) {
+		const RollbackPool pool = toy_pool();
+		const int index = pool.spawn(p_state);
+		if (index < 0) {
+			return;
+		}
+		p_state[pool.get_slot(index, 0)] = p_state[SLOT_POS + p_player];
+		p_state[pool.get_slot(index, 1)] = 1 + RollbackRandom::next_below(p_state[SLOT_SEED], 30);
+	}
+
+	static void age_shots(int64_t *p_state) {
+		const RollbackPool pool = toy_pool();
+		for (int i = 0; i < pool.capacity; i++) {
+			if (!pool.is_alive(p_state, i)) {
+				continue;
+			}
+			int64_t &life = p_state[pool.get_slot(i, 1)];
+			life--;
+			if (life <= 0) {
+				pool.despawn(p_state, i);
+			}
+		}
+	}
+
+public:
+	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t p_tick) override {
+		for (int p = 0; p < 2; p++) {
+			move_player(p_state, p, p_inputs[p]);
+			if (p_inputs[p] & 4) {
+				spawn_shot(p_state, p);
+			}
+		}
+		age_shots(p_state);
+		if (p_state[SLOT_TIMER] > 0) {
+			p_state[SLOT_TIMER]--;
+		} else if (RollbackRandom::next_below(p_state[SLOT_SEED], 50) == 0) {
+			p_state[SLOT_TIMER] = 20;
+			p_state[SLOT_COUNT] += p_tick % 100;
+		}
+	}
+};
+
+// Adds a change to the state on one tick, as a game would that reads a clock or an uninitialized value.
+class DriftGame final : public RollbackGame {
+	RollbackGame &inner;
+	int64_t drift_tick;
+
+public:
+	DriftGame(RollbackGame &p_inner, int64_t p_drift_tick) :
+			inner(p_inner), drift_tick(p_drift_tick) {}
+	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t p_tick) override {
+		inner.step(p_state, p_inputs, p_tick);
+		if (p_tick == drift_tick) {
+			p_state[SLOT_COUNT]++;
+		}
+	}
+};
+
+// Both peers run in one thread, so the link is a queue the test drains, in frames of one tick.
+class SimNetwork {
+	struct Packet {
+		int64_t due;
+		int from;
+		int to;
+		Vector<uint8_t> bytes;
+	};
+
+	LocalVector<Packet> queue;
+	int64_t now = 0;
+	int latency;
+	int loss_percent;
+	int64_t loss_slot;
+
+public:
+	int dropped = 0;
+
+	SimNetwork(int p_latency, int p_loss_percent, int64_t p_seed) :
+			latency(p_latency), loss_percent(p_loss_percent), loss_slot(p_seed) {}
+
+	void set_frame(int64_t p_frame) { now = p_frame; }
+
+	void push(int p_from, int p_to, const uint8_t *p_data, int p_size) {
+		if (RollbackRandom::next_below(loss_slot, 100) < loss_percent) {
+			dropped++;
+			return;
+		}
+		Packet packet{ now + latency, p_from, p_to, Vector<uint8_t>() };
+		packet.bytes.resize(p_size);
+		memcpy(packet.bytes.ptrw(), p_data, p_size);
+		queue.push_back(packet);
+	}
+
+	void deliver(int p_to, RollbackSession &p_session) {
+		for (uint32_t i = 0; i < queue.size();) {
+			if (queue[i].to == p_to && queue[i].due <= now) {
+				p_session.receive(queue[i].from, queue[i].bytes.ptr(), queue[i].bytes.size());
+				queue.remove_at(i);
+			} else {
+				i++;
+			}
+		}
+	}
+};
+
+class SimEndpoint final : public RollbackLink {
+	SimNetwork &network;
+	int from;
+
+public:
+	SimEndpoint(SimNetwork &p_network, int p_from) :
+			network(p_network), from(p_from) {}
+	virtual void send(int p_player, const uint8_t *p_data, int p_size) override {
+		network.push(from, p_player, p_data, p_size);
+	}
+};
+
+// Two sessions over a simulated link. The hash of every settled tick is kept for the checks.
+class Match {
+	static constexpr int64_t MAX_FRAMES = 4 * TICKS;
+
+	SimNetwork network;
+	SimEndpoint endpoints[2];
+	int64_t frame = 0;
+
+	void log_hashes(int p_peer) {
+		const RollbackSession &session = *sessions[p_peer];
+		for (int64_t t = logs[p_peer].size(); t < session.get_final_tick(); t++) {
+			logs[p_peer].push_back(session.get_hash(t));
+		}
+	}
+
+public:
+	std::unique_ptr<RollbackSession> sessions[2];
+	Vector<uint64_t> logs[2];
+
+	Match(RollbackGame &p_first, RollbackGame &p_second, int p_latency, int p_loss_percent) :
+			network(p_latency, p_loss_percent, 0xFA11),
+			endpoints{ SimEndpoint(network, 0), SimEndpoint(network, 1) } {
+		sessions[0] = std::make_unique<RollbackSession>(toy_config(0), p_first, endpoints[0]);
+		sessions[1] = std::make_unique<RollbackSession>(toy_config(1), p_second, endpoints[1]);
+		for (int i = 0; i < 2; i++) {
+			sessions[i]->set_start_value(SLOT_SEED, SEED);
+		}
+	}
+
+	int get_dropped() const { return network.dropped; }
+
+	// Runs until every tick before `p_ticks` is settled on both peers.
+	bool run_until(int64_t p_ticks) {
+		while (frame < MAX_FRAMES && MIN(sessions[0]->get_final_tick(), sessions[1]->get_final_tick()) < p_ticks) {
+			network.set_frame(frame++);
+			for (int i = 0; i < 2; i++) {
+				network.deliver(i, *sessions[i]);
+				sessions[i]->advance(input_for(i, sessions[i]->get_tick()));
+				log_hashes(i);
+			}
+		}
+		return frame < MAX_FRAMES;
+	}
+};
+
+// The hash of every tick of a game that never rolls back. It is what the sessions must match.
+Vector<uint64_t> run_oracle(RollbackGame &p_game, int p_ticks, int p_input_delay) {
+	Vector<uint64_t> hashes;
+	int64_t state[SLOTS] = {};
+	state[SLOT_SEED] = SEED;
+	for (int t = 0; t < p_ticks; t++) {
+		hashes.push_back(RollbackSession::hash_state(state, SLOTS));
+		int64_t inputs[2];
+		for (int p = 0; p < 2; p++) {
+			inputs[p] = t >= p_input_delay ? input_for(p, t - p_input_delay) : 0;
+		}
+		p_game.step(state, inputs, t);
+	}
+	return hashes;
+}
+
+// The first tick where two runs differ, or -1.
+int64_t first_mismatch(const Vector<uint64_t> &p_first, const Vector<uint64_t> &p_second, int p_count) {
+	for (int t = 0; t < p_count; t++) {
+		if (p_first[t] != p_second[t]) {
+			return t;
+		}
+	}
+	return -1;
+}
+
+TEST_CASE("[RollbackSync][FixedPoint] Whole numbers and fractions") {
+	CHECK_EQ(FixedPoint::from_int(3), 3 * FixedPoint::ONE);
+	CHECK_EQ(FixedPoint::to_int(FixedPoint::from_int(-7)), -7);
+	CHECK_EQ(FixedPoint::from_float(0.5), FixedPoint::ONE / 2);
+	CHECK_EQ(FixedPoint::to_float(FixedPoint::ONE / 4), 0.25);
+	// Toward zero, in both directions.
+	CHECK_EQ(FixedPoint::to_int(FixedPoint::from_float(2.99)), 2);
+	CHECK_EQ(FixedPoint::to_int(FixedPoint::from_float(-2.99)), -2);
+	CHECK_EQ(FixedPoint::from_float(std::numeric_limits<double>::quiet_NaN()), 0);
+	CHECK_EQ(FixedPoint::from_float(std::numeric_limits<double>::infinity()), 0);
+}
+
+TEST_CASE("[RollbackSync][FixedPoint] Math") {
+	const int64_t two = FixedPoint::from_int(2);
+	const int64_t half = FixedPoint::from_float(0.5);
+	CHECK_EQ(FixedPoint::mul(two, half), FixedPoint::ONE);
+	CHECK_EQ(FixedPoint::mul(-two, half), -FixedPoint::ONE);
+	CHECK_EQ(FixedPoint::div(FixedPoint::ONE, two), half);
+	CHECK_EQ(FixedPoint::div(-FixedPoint::ONE, two), -half);
+	CHECK_EQ(FixedPoint::sqrt(FixedPoint::from_int(9)), FixedPoint::from_int(3));
+	CHECK_EQ(FixedPoint::sqrt(FixedPoint::from_int(2)), 92681);
+	CHECK_EQ(FixedPoint::sqrt(0), 0);
+	CHECK_EQ(FixedPoint::sqrt(-FixedPoint::ONE), 0);
+}
+
+TEST_CASE("[RollbackSync][FixedPoint] Large values are cut and never wrap") {
+	const int64_t limit = FixedPoint::LIMIT;
+	CHECK_EQ(FixedPoint::saturate(limit + 1), limit);
+	CHECK_EQ(FixedPoint::saturate(-limit - 1), -limit);
+	CHECK_EQ(FixedPoint::from_int(INT64_MAX), limit);
+	CHECK_EQ(FixedPoint::mul(limit, limit), limit);
+	CHECK_EQ(FixedPoint::mul(limit, -limit), -limit);
+	CHECK_EQ(FixedPoint::mul(INT64_MAX, INT64_MAX), limit);
+	CHECK_EQ(FixedPoint::div(FixedPoint::ONE, 0), limit);
+	CHECK_EQ(FixedPoint::div(-FixedPoint::ONE, 0), -limit);
+	CHECK_EQ(FixedPoint::div(0, 0), 0);
+	CHECK_EQ(FixedPoint::div(limit, 1), limit);
+	CHECK_EQ(FixedPoint::sqrt(INT64_MAX), FixedPoint::sqrt(limit));
+}
+
+TEST_CASE("[RollbackSync][FixedPoint] The class is reachable from scripts") {
+	CHECK(ClassRegistry::class_exists("FixedPoint"));
+	CHECK_FALSE(ClassRegistry::can_instantiate("FixedPoint"));
+	CHECK(ClassRegistry::has_method("FixedPoint", "mul"));
+	CHECK_EQ(ClassRegistry::get_integer_constant("FixedPoint", "ONE"), FixedPoint::ONE);
+}
+
+TEST_CASE("[RollbackSync][Random] A stream is the same from the same seed") {
+	int64_t first = 42;
+	int64_t second = 42;
+	for (int i = 0; i < 100; i++) {
+		CHECK_EQ(RollbackRandom::next(first), RollbackRandom::next(second));
+	}
+	CHECK_EQ(first, second);
+	int64_t other = 43;
+	CHECK_NE(RollbackRandom::next(other), RollbackRandom::next(first = 42));
+}
+
+TEST_CASE("[RollbackSync][Random] A bounded draw stays inside its bound") {
+	int64_t slot = 7;
+	int seen[5] = {};
+	for (int i = 0; i < 1000; i++) {
+		const int64_t value = RollbackRandom::next_below(slot, 5);
+		REQUIRE_GE(value, 0);
+		REQUIRE_LT(value, 5);
+		seen[value]++;
+	}
+	for (int count : seen) {
+		CHECK_GT(count, 100);
+	}
+	CHECK_EQ(RollbackRandom::next_below(slot, 0), 0);
+	CHECK_EQ(RollbackRandom::next_below(slot, -4), 0);
+	CHECK_EQ(RollbackRandom::next_below(slot, 1), 0);
+}
+
+TEST_CASE("[RollbackSync][Pool] A pool must fit in the state") {
+	CHECK_EQ(RollbackPool::validate(0, 4, 2, 12), OK);
+	CHECK_EQ(RollbackPool::validate(0, 4, 2, 11), ERR_INVALID_PARAMETER);
+	CHECK_EQ(RollbackPool::validate(-1, 4, 2, 100), ERR_INVALID_PARAMETER);
+	CHECK_EQ(RollbackPool::validate(0, 0, 2, 100), ERR_INVALID_PARAMETER);
+	CHECK_EQ(RollbackPool::validate(0, 4, -1, 100), ERR_INVALID_PARAMETER);
+	CHECK_EQ(RollbackPool::validate(0, RollbackPool::MAX_CAPACITY + 1, 1, INT32_MAX), ERR_INVALID_PARAMETER);
+	CHECK_EQ(RollbackPool::validate(0, 1, RollbackPool::MAX_FIELDS + 1, INT32_MAX), ERR_INVALID_PARAMETER);
+	// A base near the top of an int must not wrap the end past the check.
+	CHECK_EQ(RollbackPool::validate(INT32_MAX, 4096, 64, INT32_MAX), ERR_INVALID_PARAMETER);
+}
+
+TEST_CASE("[RollbackSync][Pool] Spawns take the lowest free place and despawns free it") {
+	const RollbackPool pool = toy_pool();
+	int64_t state[SLOTS] = {};
+	CHECK_EQ(pool.spawn(state), 0);
+	CHECK_EQ(pool.spawn(state), 1);
+	CHECK_EQ(pool.spawn(state), 2);
+	pool.despawn(state, 1);
+	CHECK_FALSE(pool.is_alive(state, 1));
+	CHECK_EQ(pool.spawn(state), 1);
+
+	state[pool.get_slot(1, 0)] = 99;
+	pool.despawn(state, 1);
+	CHECK_EQ(pool.spawn(state), 1);
+	CHECK_EQ(state[pool.get_slot(1, 0)], 0);
+
+	for (int i = 0; i < pool.capacity; i++) {
+		pool.spawn(state);
+	}
+	CHECK_EQ(pool.spawn(state), -1);
+}
+
+TEST_CASE("[RollbackSync][Pool] Places and fields out of range are refused") {
+	const RollbackPool pool = toy_pool();
+	int64_t state[SLOTS] = {};
+	CHECK_EQ(pool.get_slot(0, 0), pool.base + 1);
+	CHECK_EQ(pool.get_slot(1, 1), pool.base + pool.get_record_size() + 2);
+	CHECK_EQ(pool.get_slot(-1, 0), -1);
+	CHECK_EQ(pool.get_slot(pool.capacity, 0), -1);
+	CHECK_EQ(pool.get_slot(0, pool.fields), -1);
+	CHECK_EQ(pool.get_slot(0, -1), -1);
+	CHECK_FALSE(pool.is_alive(state, -1));
+	CHECK_FALSE(pool.is_alive(state, pool.capacity));
+	pool.despawn(state, -1);
+	pool.despawn(state, pool.capacity);
+
+	RollbackPool next;
+	next.base = pool.get_end();
+	next.capacity = 1;
+	next.fields = 1;
+	CHECK_FALSE(pool.overlaps(next));
+	next.base = pool.get_end() - 1;
+	CHECK(pool.overlaps(next));
+}
+
+TEST_CASE("[RollbackSync][Session] A config is checked") {
+	RollbackConfig config = toy_config(0);
+	CHECK_EQ(RollbackConfig::validate(config), OK);
+
+	const auto breaks = [&config](auto p_change) {
+		RollbackConfig copy = config;
+		p_change(copy);
+		return RollbackConfig::validate(copy) != OK;
+	};
+	CHECK(breaks([](RollbackConfig &c) { c.players = 1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.players = RollbackConfig::MAX_PLAYERS + 1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.local_player = 2; }));
+	CHECK(breaks([](RollbackConfig &c) { c.local_player = -1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.slots = 0; }));
+	CHECK(breaks([](RollbackConfig &c) { c.slots = RollbackConfig::MAX_SLOTS + 1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.window = RollbackConfig::MIN_WINDOW - 1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.window = RollbackConfig::MAX_WINDOW + 1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.input_delay = -1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.input_delay = RollbackConfig::MAX_DELAY + 1; }));
+	// Half the window or more leaves no room to guess ahead.
+	CHECK(breaks([](RollbackConfig &c) { c.window = 8; c.input_delay = 4; }));
+}
+
+TEST_CASE("[RollbackSync][Session] A peer that hears nothing stops at the window") {
+	struct NullLink final : RollbackLink {
+		virtual void send(int, const uint8_t *, int) override {}
+	} link;
+	ToyGame game;
+	const RollbackConfig config = toy_config(0);
+	RollbackSession session(config, game, link);
+
+	int advanced = 0;
+	for (int i = 0; i < 4 * config.window; i++) {
+		advanced += session.advance(0) == RollbackSession::ADVANCED ? 1 : 0;
+	}
+	// The other peer's inputs are known to the delay, and the stop comes `window - 1` ticks on.
+	CHECK_EQ(session.get_tick(), config.window + config.input_delay - 1);
+	CHECK_EQ(advanced, session.get_tick());
+	CHECK_EQ(session.get_confirmed_tick(), config.input_delay);
+	CHECK_EQ(session.get_rollback_count(), 0);
+}
+
+TEST_CASE("[RollbackSync][Session] Start values are open only before the first tick") {
+	struct NullLink final : RollbackLink {
+		virtual void send(int, const uint8_t *, int) override {}
+	} link;
+	ToyGame game;
+	RollbackSession session(toy_config(0), game, link);
+
+	CHECK_EQ(session.set_start_value(SLOT_SEED, 5), OK);
+	CHECK_EQ(session.get_state()[SLOT_SEED], 5);
+	ERR_PRINT_OFF;
+	CHECK_EQ(session.set_start_value(SLOTS, 5), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.set_start_value(-1, 5), ERR_INVALID_PARAMETER);
+	ERR_PRINT_ON;
+	session.advance(0);
+	CHECK_EQ(session.set_start_value(SLOT_SEED, 6), ERR_UNAVAILABLE);
+	CHECK_NE(session.get_state()[SLOT_SEED], 6);
+}
+
+TEST_CASE("[RollbackSync][Session] A link with no delay never rolls back") {
+	ToyGame game;
+	Match match(game, game, 1, 0);
+	REQUIRE(match.run_until(1000));
+	for (int i = 0; i < 2; i++) {
+		CHECK_EQ(match.sessions[i]->get_rollback_count(), 0);
+		CHECK_EQ(match.sessions[i]->get_desync_tick(), -1);
+	}
+	const Vector<uint64_t> oracle = run_oracle(game, 1000, 2);
+	CHECK_EQ(first_mismatch(match.logs[0], oracle, 1000), -1);
+	CHECK_EQ(first_mismatch(match.logs[1], oracle, 1000), -1);
+}
+
+TEST_CASE("[RollbackSync][Session] Two peers over a slow, lossy link end on the same state") {
+	ToyGame game;
+	// 100 ms is six frames at sixty frames a second.
+	Match match(game, game, 6, 5);
+	REQUIRE(match.run_until(TICKS));
+	CHECK_GT(match.get_dropped(), 0);
+
+	const Vector<uint64_t> oracle = run_oracle(game, TICKS, 2);
+	for (int i = 0; i < 2; i++) {
+		const RollbackSession &session = *match.sessions[i];
+		REQUIRE_GE(match.logs[i].size(), TICKS);
+		CHECK_EQ(first_mismatch(match.logs[i], oracle, TICKS), -1);
+		CHECK_EQ(session.get_desync_tick(), -1);
+		CHECK_GT(session.get_rollback_count(), 0);
+		CHECK_GE(session.get_resimulated_count(), session.get_rollback_count());
+	}
+	CHECK_EQ(match.logs[0][TICKS - 1], match.logs[1][TICKS - 1]);
+	// The same hash on every platform. A different one on any leg means the math differs there.
+	CHECK_EQ(oracle[TICKS - 1], GOLDEN_HASH);
+}
+
+TEST_CASE("[RollbackSync][Session] A game that differs on one peer is reported at its first tick") {
+	ToyGame game;
+	DriftGame drifting(game, 500);
+	Match match(game, drifting, 2, 0);
+	REQUIRE(match.run_until(700));
+	// The change is made while tick 500 runs, so the state differs from the start of tick 501.
+	CHECK_EQ(match.sessions[0]->get_desync_tick(), 501);
+	CHECK_EQ(match.sessions[0]->get_desync_player(), 1);
+	CHECK_EQ(match.sessions[1]->get_desync_tick(), 501);
+	CHECK_EQ(match.sessions[1]->get_desync_player(), 0);
+	CHECK_EQ(first_mismatch(match.logs[0], match.logs[1], 501), -1);
+	CHECK_NE(match.logs[0][501], match.logs[1][501]);
+}
+
+TEST_CASE("[RollbackSync][Session] A message that is not well formed changes nothing") {
+	struct CaptureLink final : RollbackLink {
+		Vector<uint8_t> last;
+		virtual void send(int, const uint8_t *p_data, int p_size) override {
+			last.resize(p_size);
+			memcpy(last.ptrw(), p_data, p_size);
+		}
+	} link_a, link_b;
+	ToyGame game;
+	RollbackSession a(toy_config(0), game, link_a);
+	RollbackSession b(toy_config(1), game, link_b);
+	// Both peers have played six ticks, so a good message settles the ticks it carries.
+	for (int i = 0; i < 6; i++) {
+		a.advance(input_for(0, i));
+		b.advance(input_for(1, i));
+	}
+	const Vector<uint8_t> good = link_a.last;
+	REQUIRE_GT(good.size(), RollbackSession::HEADER_SIZE);
+
+	const auto ignored = [&b](int p_from, const Vector<uint8_t> &p_bytes) {
+		const int64_t confirmed = b.get_confirmed_tick();
+		const int64_t tick = b.get_tick();
+		b.receive(p_from, p_bytes.ptr(), p_bytes.size());
+		return b.get_confirmed_tick() == confirmed && b.get_tick() == tick && b.get_rollback_count() == 0;
+	};
+	const auto edited = [&good](auto p_edit) {
+		Vector<uint8_t> copy = good;
+		p_edit(copy);
+		return copy;
+	};
+
+	CHECK(ignored(0, Vector<uint8_t>()));
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { c.write[0] = 0; })));
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { c.resize(c.size() - 1); })));
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { c.resize(RollbackSession::HEADER_SIZE - 1); })));
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { c.write[1]++; })));
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { c.write[1] = 255; })));
+	// A first tick below zero.
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { encode_uint32(0xFFFFFFFF, c.ptrw() + 6); })));
+	// Inputs for ticks no peer can have reached.
+	CHECK(ignored(0, edited([](Vector<uint8_t> &c) { encode_uint32(5000, c.ptrw() + 6); })));
+	// From a peer that does not exist, or from itself.
+	CHECK(ignored(-1, good));
+	CHECK(ignored(2, good));
+	CHECK(ignored(1, good));
+
+	b.receive(0, good.ptr(), good.size());
+	CHECK_EQ(b.get_confirmed_tick(), 8);
+	CHECK_EQ(b.get_desync_tick(), -1);
+}
+
+#ifdef DEBUG_ENABLED
+TEST_CASE("[RollbackSync][Session] Running and rolling back for thousands of ticks holds no more memory") {
+	struct DirectLink final : RollbackLink {
+		uint8_t bytes[RollbackSession::MAX_MESSAGE_SIZE];
+		int size = 0;
+		virtual void send(int, const uint8_t *p_data, int p_size) override {
+			memcpy(bytes, p_data, p_size);
+			size = p_size;
+		}
+	} link_a, link_b;
+	ToyGame game;
+	RollbackSession a(toy_config(0), game, link_a);
+	RollbackSession b(toy_config(1), game, link_b);
+
+	const auto run = [&](int p_frames) {
+		for (int i = 0; i < p_frames; i++) {
+			a.advance(input_for(0, a.get_tick()));
+			// Four messages in five never arrive, which is more than the input delay covers, so the peers guess and replay.
+			if (i % 5 == 0) {
+				b.receive(0, link_a.bytes, link_a.size);
+			}
+			b.advance(input_for(1, b.get_tick()));
+			if (i % 5 == 0) {
+				a.receive(1, link_b.bytes, link_b.size);
+			}
+		}
+	};
+	run(300);
+	const uint64_t before = Memory::get_mem_usage();
+	run(5000);
+	const uint64_t after = Memory::get_mem_usage();
+
+	CHECK_GT(a.get_rollback_count(), 100);
+	CHECK_GT(b.get_rollback_count(), 100);
+	CHECK_EQ(a.get_desync_tick(), -1);
+	// One kept allocation a tick would add tens of kilobytes. The slack covers a stray one from another thread.
+	CHECK_LE(after, before + 4096);
+}
+#endif
+
+TEST_CASE("[RollbackSync][Log] The first differing tick of two logs is found") {
+	const String first = TestUtils::get_temp_path("rollback_first.log");
+	const String second = TestUtils::get_temp_path("rollback_second.log");
+	FileAccess::open(first, FileAccess::WRITE)->store_string("0 aa\n1 bb\n2 cc\n");
+	FileAccess::open(second, FileAccess::WRITE)->store_string("0 aa\n1 bb\n2 dd\n3 ee\n");
+
+	CHECK_EQ(RollbackSync::first_difference(first, second), 2);
+	CHECK_EQ(RollbackSync::first_difference(second, first), 2);
+	CHECK_EQ(RollbackSync::first_difference(first, first), -1);
+
+	// A log that ends early holds no tick that differs.
+	FileAccess::open(second, FileAccess::WRITE)->store_string("0 aa\n1 bb\n");
+	CHECK_EQ(RollbackSync::first_difference(first, second), -1);
+
+	ERR_PRINT_OFF;
+	CHECK_EQ(RollbackSync::first_difference(first, TestUtils::get_temp_path("rollback_missing.log")), -1);
+	ERR_PRINT_ON;
+	DirAccess::remove_absolute(first);
+	DirAccess::remove_absolute(second);
+}
+
+TEST_CASE("[RollbackSync][Stage] Settings are checked before a start") {
+	Ref<SceneMultiplayer> multiplayer;
+	multiplayer.instantiate();
+	multiplayer->set_root_path(EntityPath("/root"));
+	RollbackSync *sync = memnew(RollbackSync);
+
+	CHECK_FALSE(sync->is_running());
+	CHECK_EQ(sync->get_slot_count(), 64);
+	CHECK_EQ(sync->get_rollback_window(), 32);
+	CHECK_EQ(sync->get_input_delay(), 2);
+
+	ERR_PRINT_OFF;
+	CHECK_EQ(sync->start(), ERR_UNCONFIGURED);
+	sync->use_multiplayer(multiplayer);
+	// This peer, number 1, is not in the player list yet.
+	CHECK_EQ(sync->start(), ERR_UNCONFIGURED);
+	sync->set_players(PackedInt32Array({ 1, 2 }));
+	sync->set_slot_count(0);
+	CHECK_EQ(sync->start(), ERR_INVALID_PARAMETER);
+	sync->set_slot_count(SLOTS);
+	sync->set_rollback_window(2);
+	CHECK_EQ(sync->start(), ERR_INVALID_PARAMETER);
+	sync->set_rollback_window(32);
+	sync->set_input_delay(20);
+	CHECK_EQ(sync->start(), ERR_INVALID_PARAMETER);
+	sync->set_input_delay(2);
+	ERR_PRINT_ON;
+
+	CHECK_EQ(sync->add_pool(8, 4, 1), 0);
+	ERR_PRINT_OFF;
+	CHECK_EQ(sync->add_pool(10, 4, 1), -1);
+	CHECK_EQ(sync->add_pool(30, 4, 1), -1);
+	CHECK_EQ(sync->add_pool(-1, 4, 1), -1);
+	CHECK_EQ(sync->add_pool(0, 0, 1), -1);
+	ERR_PRINT_ON;
+	CHECK_EQ(sync->add_pool(0, 4, 1), 1);
+	CHECK_EQ(sync->get_pool_slot(0, 0, 0), 9);
+	CHECK_EQ(sync->get_pool_slot(0, 4, 0), -1);
+
+	memdelete(sync);
+}
+
+TEST_CASE("[RollbackSync][Stage] A running sync guards its state and its settings") {
+	Ref<SceneMultiplayer> multiplayer;
+	multiplayer.instantiate();
+	multiplayer->set_root_path(EntityPath("/root"));
+	RollbackSync *sync = memnew(RollbackSync);
+	sync->use_multiplayer(multiplayer);
+	sync->set_players(PackedInt32Array({ 1, 2 }));
+	sync->set_slot_count(SLOTS);
+	REQUIRE_EQ(sync->add_pool(8, 4, 1), 0);
+	REQUIRE_EQ(sync->start(), OK);
+	CHECK(sync->is_running());
+	ERR_PRINT_OFF;
+	CHECK_EQ(sync->start(), ERR_ALREADY_IN_USE);
+	ERR_PRINT_ON;
+
+	sync->set_state(SLOT_COUNT, 11);
+	CHECK_EQ(sync->get_state(SLOT_COUNT), 11);
+
+	// Outside a step a game can read, and cannot draw, spawn or read inputs.
+	ERR_PRINT_OFF;
+	CHECK_EQ(sync->get_state(SLOTS), 0);
+	CHECK_EQ(sync->get_input(0), 0);
+	CHECK_EQ(sync->next_random(SLOT_SEED), 0);
+	CHECK_EQ(sync->next_random_below(SLOT_SEED, 4), 0);
+	CHECK_FALSE(sync->step_timer(SLOT_TIMER));
+	CHECK_EQ(sync->spawn(0), -1);
+	sync->despawn(0, 0);
+	CHECK_EQ(sync->add_pool(20, 2, 1), -1);
+	sync->set_players(PackedInt32Array({ 1, 2, 3 }));
+	sync->set_rollback_window(8);
+	sync->set_slot_count(4);
+	sync->set_input_delay(1);
+	sync->use_multiplayer(Ref<SceneMultiplayer>());
+	ERR_PRINT_ON;
+	CHECK_EQ(sync->get_players(), PackedInt32Array({ 1, 2 }));
+	CHECK_EQ(sync->get_rollback_window(), 32);
+	CHECK_EQ(sync->get_slot_count(), SLOTS);
+	CHECK_EQ(sync->get_input_delay(), 2);
+	CHECK_EQ(sync->get_tick(), 0);
+	CHECK_EQ(sync->get_desync_tick(), -1);
+
+	sync->stop();
+	CHECK_FALSE(sync->is_running());
+	CHECK_EQ(sync->get_tick(), 0);
+	memdelete(sync);
+}
+
+// Plays the toy rules on a `RollbackSync`, the way a script would, through its methods and signals.
+class SyncRules final : public Object {
+	ORBLIT_CLASS(SyncRules, Object);
+
+	RollbackSync *sync;
+	int local_player;
+
+public:
+	SyncRules(RollbackSync *p_sync, int p_local_player) :
+			sync(p_sync), local_player(p_local_player) {}
+
+	void give_input() { sync->set_local_input(input_for(local_player, sync->get_tick())); }
+
+	void step(int64_t p_tick) {
+		for (int p = 0; p < 2; p++) {
+			sync->set_state(SLOT_POS + p, sync->get_state(SLOT_POS + p) + sync->get_input(p));
+		}
+		sync->set_state(SLOT_COUNT, sync->get_state(SLOT_COUNT) + sync->next_random_below(SLOT_SEED, 10));
+		if (p_tick % 5 == 0) {
+			sync->spawn(0);
+		}
+		if (p_tick % 7 == 0) {
+			sync->despawn(0, 0);
+		}
+		if (sync->step_timer(SLOT_TIMER)) {
+			sync->set_state(SLOT_VEL, p_tick);
+		} else if (p_tick % 11 == 0) {
+			sync->set_state(SLOT_TIMER, 3);
+		}
+	}
+};
+
+constexpr int PORT = 48711;
+
+// Joins a sync to a multiplayer, and the rules to the sync.
+struct SyncPeer {
+	Ref<SceneMultiplayer> multiplayer;
+	RollbackSync *sync = nullptr;
+	SyncRules *rules = nullptr;
+	String log_path;
+
+	void make(int p_local_player, const String &p_log_name) {
+		multiplayer.instantiate();
+		multiplayer->set_root_path(EntityPath("/root"));
+		sync = memnew(RollbackSync);
+		rules = memnew(SyncRules(sync, p_local_player));
+		sync->connect("input_requested", callable_mp(rules, &SyncRules::give_input));
+		sync->connect("step_requested", callable_mp(rules, &SyncRules::step));
+		log_path = TestUtils::get_temp_path(p_log_name);
+	}
+
+	void begin(const PackedInt32Array &p_players) {
+		sync->use_multiplayer(multiplayer);
+		sync->set_players(p_players);
+		sync->set_slot_count(SLOTS);
+		sync->add_pool(8, 4, 1);
+		REQUIRE_EQ(sync->start(), OK);
+		sync->set_state(SLOT_SEED, SEED);
+		REQUIRE_EQ(sync->set_log_path(log_path), OK);
+	}
+
+	void tick() { sync->notification(Entity::NOTIFICATION_INTERNAL_STEP); }
+
+	void free_all() {
+		sync->stop();
+		multiplayer->set_multiplayer_peer(Ref<MultiplayerPeer>());
+		memdelete(rules);
+		memdelete(sync);
+		DirAccess::remove_absolute(log_path);
+	}
+};
+
+TEST_CASE("[RollbackSync][Stage] Two entities play on over a real connection") {
+	const int objects_before = ObjectRegistry::get_object_count();
+	{
+		SyncPeer server;
+		SyncPeer client;
+		server.make(0, "rollback_server.log");
+		client.make(1, "rollback_client.log");
+
+		Ref<MultiplayerPeer> server_peer = Object::cast_to<MultiplayerPeer>(ClassRegistry::instantiate("ENetMultiplayerPeer"));
+		Ref<MultiplayerPeer> client_peer = Object::cast_to<MultiplayerPeer>(ClassRegistry::instantiate("ENetMultiplayerPeer"));
+		REQUIRE_EQ(int(server_peer->call("create_server", PORT, 2)), OK);
+		REQUIRE_EQ(int(client_peer->call("create_client", "127.0.0.1", PORT)), OK);
+		server.multiplayer->set_multiplayer_peer(server_peer);
+		client.multiplayer->set_multiplayer_peer(client_peer);
+
+		bool connected = false;
+		for (int i = 0; i < 400 && !connected; i++) {
+			server.multiplayer->poll();
+			client.multiplayer->poll();
+			connected = client_peer->get_connection_status() == MultiplayerPeer::CONNECTION_CONNECTED && server.multiplayer->get_peer_ids().size() == 1;
+			OS::get_singleton()->delay_usec(5000);
+		}
+		REQUIRE(connected);
+
+		const PackedInt32Array players({ 1, client.multiplayer->get_unique_id() });
+		server.begin(players);
+		client.begin(players);
+
+		int pumps = 0;
+		while (pumps++ < 3000 && MIN(server.sync->get_confirmed_tick(), client.sync->get_confirmed_tick()) < 300) {
+			server.multiplayer->poll();
+			client.multiplayer->poll();
+			server.tick();
+			client.tick();
+			OS::get_singleton()->delay_usec(1000);
+		}
+		CHECK_GE(server.sync->get_confirmed_tick(), 300);
+		CHECK_GE(client.sync->get_confirmed_tick(), 300);
+		CHECK_EQ(server.sync->get_desync_tick(), -1);
+		CHECK_EQ(client.sync->get_desync_tick(), -1);
+
+		// Once the first tick has run, the state can change only inside a step.
+		ERR_PRINT_OFF;
+		server.sync->set_state(SLOT_COUNT, 1);
+		ERR_PRINT_ON;
+		CHECK_NE(server.sync->get_state(SLOT_COUNT), 1);
+
+		server.sync->stop();
+		client.sync->stop();
+		const String server_text = FileAccess::get_file_as_string(server.log_path);
+		const String client_text = FileAccess::get_file_as_string(client.log_path);
+		CHECK(server_text.begins_with("0 "));
+		CHECK_GE(server_text.split("\n").size(), 250);
+		CHECK_GE(client_text.split("\n").size(), 250);
+		CHECK_EQ(RollbackSync::first_difference(server.log_path, client.log_path), -1);
+
+		server.free_all();
+		client.free_all();
+	}
+	CHECK_EQ(ObjectRegistry::get_object_count(), objects_before);
+}
+
+TEST_CASE("[RollbackSync][Stage] Starting and stopping again leaks nothing") {
+	const int objects_before = ObjectRegistry::get_object_count();
+	{
+		Ref<SceneMultiplayer> multiplayer;
+		multiplayer.instantiate();
+		multiplayer->set_root_path(EntityPath("/root"));
+		for (int i = 0; i < 50; i++) {
+			RollbackSync *sync = memnew(RollbackSync);
+			sync->use_multiplayer(multiplayer);
+			sync->set_players(PackedInt32Array({ 1, 2 }));
+			sync->set_slot_count(SLOTS);
+			REQUIRE_EQ(sync->start(), OK);
+			sync->stop();
+			CHECK_EQ(sync->start(), OK);
+			// Freed while running, so the destructor must stop it.
+			memdelete(sync);
+		}
+	}
+	CHECK_EQ(ObjectRegistry::get_object_count(), objects_before);
+}
+
+} // namespace TestRollbackSync

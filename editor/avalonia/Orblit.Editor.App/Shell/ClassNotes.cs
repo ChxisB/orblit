@@ -152,6 +152,7 @@ internal static class ClassNotes
         new("ResourcePreloader", "Loads resources together with the scene so they are ready the moment you need them.", "sounds and pictures you need in an instant."),
         new("RetargetModifier3D", "Copies the poses of a parent skeleton onto child skeletons that have different shapes.", "one animation for many characters."),
         new("RichTextLabel", "Shows text with bold, color, pictures and links.", "dialogue, item text, a log with colors."),
+        new("RollbackSync", "Keeps a fixed step game in step across peers. It sends inputs, guesses the late ones and runs the ticks again when a guess was wrong.", "fighting games, racers and any game where peers must see the same result."),
         new("RootMotionView", "Shows a grid that follows the root motion of an animation. It shows in the editor only.", "setting up animations that move the character."),
         new("SceneTransition", "Hides the screen while the scene changes. It loads the next scene in the background and fades back in.", "level changes, going from a menu to a game."),
         new("ScreenSampler", "Feeds a player controller from on screen sticks and buttons.", "phones and tablets."),
