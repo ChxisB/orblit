@@ -61,15 +61,7 @@ internal sealed class EditorIcon : Control
         foreach (var shape in _drawing.Shapes)
         {
             using var placed = context.PushTransform(shape.Transform);
-            if (shape.ClipGeometry is { } clip)
-            {
-                using var cut = context.PushGeometryClip(clip);
-                Draw(context, shape, themed);
-            }
-            else
-            {
-                Draw(context, shape, themed);
-            }
+            Draw(context, shape, themed);
         }
     }
 

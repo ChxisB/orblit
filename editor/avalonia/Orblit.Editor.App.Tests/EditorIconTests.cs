@@ -9,13 +9,21 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class EditorIconTests
 {
-    static IEnumerable<KeyValuePair<string, IconDrawing>> All() =>
-        (Dictionary<string, IconDrawing>)typeof(EditorIcons).GetField("s_icons", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+    static Dictionary<string, IconDrawing> Table(string field) =>
+        (Dictionary<string, IconDrawing>)typeof(EditorIcons).GetField(field, BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+
+    static IEnumerable<KeyValuePair<string, IconDrawing>> All() => Table("s_lucide").Concat(Table("s_icons"));
 
     [Fact]
     public void Icons_come_from_the_icon_folder()
     {
         Assert.True(All().Count() > 1000);
+    }
+
+    [Fact]
+    public void No_name_is_in_both_tables()
+    {
+        Assert.Empty(Table("s_lucide").Keys.Intersect(Table("s_icons").Keys));
     }
 
     [Theory]
@@ -40,24 +48,23 @@ public sealed class EditorIconTests
     }
 
     [Fact]
-    public void A_themed_icon_is_one_filled_path_in_a_sixteen_box()
+    public void A_themed_Lucide_icon_is_stroked_in_a_24_box()
     {
         var add = EditorIcons.Get("Add");
 
-        Assert.Equal((16, 16), (add.Width, add.Height));
-        var shape = Assert.Single(add.Shapes);
-        Assert.Equal(IconShape.Themed, shape.Fill);
-        Assert.Equal(0u, shape.Stroke);
-        Assert.Equal((1d, PenLineCap.Flat, PenLineJoin.Miter, Matrix.Identity), (shape.StrokeWidth, shape.Cap, shape.Join, shape.Transform));
+        Assert.Equal((24, 24), (add.Width, add.Height));
+        Assert.All(add.Shapes, shape =>
+        {
+            Assert.Equal(IconShape.Themed, shape.Stroke);
+            Assert.Equal(0u, shape.Fill);
+            Assert.Equal((2d, PenLineCap.Round, PenLineJoin.Round, Matrix.Identity), (shape.StrokeWidth, shape.Cap, shape.Join, shape.Transform));
+        });
     }
 
     [Fact]
-    public void A_coloured_icon_keeps_its_stroke_width_and_colour()
+    public void A_coloured_icon_keeps_its_stroke_colour()
     {
-        var stroke = EditorIcons.Get("2DNodes").Shapes[0];
-
-        Assert.Equal(0xFF6393FFu, stroke.Stroke);
-        Assert.Equal(2, stroke.StrokeWidth);
+        Assert.All(EditorIcons.Get("Camera3D").Shapes, shape => Assert.Equal(0xFFFC7F7Fu, shape.Stroke));
     }
 
     [Fact]
@@ -66,16 +73,6 @@ public sealed class EditorIconTests
         var moved = All().SelectMany(pair => pair.Value.Shapes).First(shape => shape.Transform != Matrix.Identity);
 
         Assert.NotEqual(Matrix.Identity, moved.Transform);
-    }
-
-    [Fact]
-    public void A_clipped_use_reaches_the_shape_as_a_clip_geometry()
-    {
-        var clipped = EditorIcons.Get("ToolTransform").Shapes.Where(shape => shape.Clip is not null).ToArray();
-
-        Assert.Equal(2, clipped.Length);
-        Assert.All(clipped, shape => Assert.NotNull(shape.ClipGeometry));
-        Assert.Null(EditorIcons.Get("Add").Shapes[0].ClipGeometry);
     }
 
     [Fact]
@@ -95,8 +92,7 @@ public sealed class EditorIconTests
             {
                 foreach (var shape in drawing.Shapes)
                 {
-                    Assert.True(shape.Geometry is not null, name);
-                    Assert.True(shape.Clip is null || shape.ClipGeometry is not null, name);
+                    Assert.True(shape.Geometry.Bounds.Width > 0 || shape.Geometry.Bounds.Height > 0, name);
                 }
             }
         });
@@ -107,7 +103,7 @@ public sealed class EditorIconTests
     {
         UiThread.Run(() =>
         {
-            var icon = new EditorIcon("2DNodes");
+            var icon = new EditorIcon("Add");
             icon.Measure(new Size(100, 100));
             var window = new Window { Content = icon };
             window.Show();
@@ -118,9 +114,9 @@ public sealed class EditorIconTests
     }
 
     [Theory]
-    [InlineData("3D", 16, 24, 0, 4, 16, 16)]
-    [InlineData("Back", 16, 16, 2, 0, 12, 16)]
-    [InlineData("3D", 32, 32, 0, 0, 32, 32)]
+    [InlineData("Add", 48, 48, 0, 0, 48, 48)]
+    [InlineData("GuiTabDropMark", 16, 16, 4, 0, 8, 16)]
+    [InlineData("GuiTabDropMark", 32, 32, 8, 0, 16, 32)]
     public void An_icon_keeps_its_own_proportions_in_any_box(string name, double wide, double tall, double x, double y, double width, double height)
     {
         var drawn = new EditorIcon(name).DrawnIn(new Size(wide, tall));
@@ -133,7 +129,7 @@ public sealed class EditorIconTests
     {
         UiThread.Run(() =>
         {
-            var icon = new EditorIcon("3D");
+            var icon = new EditorIcon("Add");
             var row = new StackPanel { Orientation = Orientation.Horizontal, Height = 24, Children = { icon } };
             var window = new Window { Content = row };
             window.Show();
