@@ -4,7 +4,6 @@
 #include "rollback_session.h"
 
 #include "core/io/marshalls.h"
-#include "core/math/math_funcs.h"
 
 Error RollbackConfig::validate(const RollbackConfig &in_config) {
 	const bool players_ok = in_config.players >= 2 && in_config.players <= MAX_PLAYERS && in_config.local_player >= 0 && in_config.local_player < in_config.players;
