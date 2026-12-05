@@ -1,10 +1,10 @@
 namespace Orblit.Editor.Bridge;
 
 /// <summary>
-/// Copies the root viewport's pixels to host memory. The engine reads the GPU texture back and stalls
-/// until it arrives, so this is the floor for showing the engine inside another toolkit. A headless
-/// engine draws nothing, so frames come only from a windowed one. Reading from the device needs the
-/// render thread, so the engine must not render on a thread of its own. Dispose it before the host.
+/// Copies a viewport's pixels to host memory, the stage root's or a SubViewport's. The engine reads the GPU texture
+/// back and stalls until it arrives, so this is the floor for showing the engine inside another toolkit. A headless
+/// engine draws nothing, so frames come only from a windowed one. Reading from the device needs the render thread,
+/// so the engine must not render on a thread of its own. Dispose it before the host.
 /// </summary>
 public sealed class ViewportReadback : IDisposable
 {
@@ -14,29 +14,48 @@ public sealed class ViewportReadback : IDisposable
     const long FormatRgbaHalf = 15;
 
     readonly EngineHost _host;
-    readonly nint _root;
+    readonly nint _viewport;
+    readonly bool _isWindow;
     readonly nint _texture;
     readonly nint _server;
     // Zero with the OpenGL renderer, which has no rendering device, and once the target turns out to be HDR.
     nint _device;
     readonly ulong _target;
 
-    public ViewportReadback(EngineHost host)
+    public ViewportReadback(EngineHost host) : this(host, EditorWorld.StageRoot(host))
     {
-        _host = host;
-        var loop = host.EngineGetMainLoop(host.Singleton("Engine"));
-        _root = host.StageGetRoot(loop);
-        // The call hands back a counted reference. Dispose releases it.
-        _texture = host.ViewportGetTexture(_root);
-        _server = host.Singleton("RenderingSystem");
-        _device = host.RenderingSystemGetRenderingDevice(_server);
-        _target = host.RenderingSystemViewportGetTexture(_server, host.ViewportGetViewportRid(_root));
-        // The engine draws only while one of its windows can be seen, and the editor covers its
-        // window. A registered output keeps it drawing.
-        host.DisplaySystemRegisterAdditionalOutput(host.Singleton("DisplaySystem"), _root);
     }
 
-    public void Resize(int width, int height) => _host.WindowSetSize(_root, new Int2(width, height));
+    public ViewportReadback(EngineHost host, nint viewport)
+    {
+        _host = host;
+        _viewport = viewport;
+        _isWindow = host.ObjectIsClass(viewport, "Window");
+        // The call hands back a counted reference. Dispose releases it.
+        _texture = host.ViewportGetTexture(viewport);
+        _server = host.Singleton("RenderingSystem");
+        _device = host.RenderingSystemGetRenderingDevice(_server);
+        _target = host.RenderingSystemViewportGetTexture(_server, host.ViewportGetViewportRid(viewport));
+        // The engine draws only while one of its windows can be seen, and the editor covers its
+        // window. A registered output keeps it drawing. A SubViewport draws whenever its window does.
+        if (_isWindow)
+        {
+            host.DisplaySystemRegisterAdditionalOutput(host.Singleton("DisplaySystem"), viewport);
+        }
+    }
+
+    public void Resize(int width, int height)
+    {
+        var size = new Int2(width, height);
+        if (_isWindow)
+        {
+            _host.WindowSetSize(_viewport, size);
+        }
+        else
+        {
+            _host.SubViewportSetSize(_viewport, size);
+        }
+    }
 
     /// <summary>
     /// Copies one frame into the buffer as red, green, blue and a spare byte that is not alpha. Grows

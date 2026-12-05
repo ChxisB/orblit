@@ -41,6 +41,9 @@ internal sealed class TitleBar : Grid
     /// <summary>The name of the workspace that edits the 2D entities of the scene in the viewport.</summary>
     internal const string Planar = "2D";
 
+    /// <summary>The name of the workspace that edits the 2D entities in a view beside the 3D one.</summary>
+    internal const string Both = "Both";
+
     /// <summary>The name of the workspace that edits the C# files of the project.</summary>
     internal const string Script = "Script";
 
@@ -55,6 +58,7 @@ internal sealed class TitleBar : Grid
     [
         (Planar, "2D", "2D", "Make 2D scenes, menus and buttons.", null),
         (Spatial, "3D", "3D", "Build and arrange your 3D world.", null),
+        (Both, "Split", "Both", "Edit 2D and 3D side by side.", null),
         (Graph, "Nodes", "Visual", "Join steps to make things happen. No code needed.", "Visual script editor"),
         (Script, "Code", "Code", "Write C# code for your things.", null),
     ];
@@ -147,7 +151,7 @@ internal sealed class TitleBar : Grid
     /// <summary>The buttons of the list's rows, in order: World, Logic and Game. Pressing one chooses its place's last mode.</summary>
     internal IReadOnlyList<Button> Groups { get; }
 
-    /// <summary>The four modes: 2D, 3D, Graph and Script. Game is a place with no mode, so it has no tab.</summary>
+    /// <summary>The five modes: 2D, 3D, Both, Graph and Script. Game is a place with no mode, so it has no tab.</summary>
     internal IReadOnlyList<WorkspaceTab> Tabs { get; }
 
     /// <summary>The name and number key of each place. Its rows are out of the window until the list shows, so the keys sheet reads them here.</summary>
@@ -158,7 +162,7 @@ internal sealed class TitleBar : Grid
     /// <summary>The place of the header that holds the workspace.</summary>
     internal static WorkspaceGroup GroupOf(string name) => name switch
     {
-        Planar or Spatial => WorkspaceGroup.World,
+        Planar or Spatial or Both => WorkspaceGroup.World,
         Script or Graph => WorkspaceGroup.Logic,
         _ => WorkspaceGroup.Game,
     };
