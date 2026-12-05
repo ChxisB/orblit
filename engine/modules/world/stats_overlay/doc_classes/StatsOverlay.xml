@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="StatsOverlay" inherits="Label" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A label that shows frame rate, draw calls and memory while the game runs.
+	</brief_description>
+	<description>
+		Add a [StatsOverlay] to a UI layer to see how the game performs. It sets its own text, so [member Label.text] is hidden in the inspector and is not saved.
+		The numbers come from the engine's performance monitors. They update every [member refresh_interval] seconds. The frame section reports the average over that window, so a single slow frame still shows in the worst frame time. [member sections] picks which groups of numbers appear. A hidden group reads no monitor.
+		A hidden overlay does no work. Set [member toggle_action] to an input action to show and hide it while playing. The overlay keeps listening for that action while hidden.
+		In the editor the overlay shows one reading, so you can place and size the label. The frame numbers read zero there, because the editor runs no game frames.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="refresh_interval" type="float" setter="set_refresh_interval" getter="get_refresh_interval" default="0.5">
+			How often the text updates, in seconds. A value below [code]0.05[/code] becomes [code]0.05[/code]. The default is [code]0.5[/code].
+		</member>
+		<member name="sections" type="int" setter="set_sections" getter="get_sections" enum="StatsOverlay.Section" is_bitfield="true" default="7">
+			The groups of numbers to show. The default is [constant SECTION_FRAME], [constant SECTION_RENDER] and [constant SECTION_MEMORY].
+		</member>
+		<member name="toggle_action" type="StringName" setter="set_toggle_action" getter="get_toggle_action" default="&amp;&quot;&quot;">
+			An input action that shows or hides the overlay when pressed. Empty means the overlay cannot be toggled. A name missing from the Input Map does nothing.
+		</member>
+	</members>
+	<constants>
+		<constant name="SECTION_FRAME" value="1" enum="Section" is_bitfield="true">
+			Frames per second, the average and worst frame time of the window, and the process and physics times.
+		</constant>
+		<constant name="SECTION_RENDER" value="2" enum="Section" is_bitfield="true">
+			Draw calls, rendered objects and primitives in the last frame, and the video memory in use.
+		</constant>
+		<constant name="SECTION_MEMORY" value="4" enum="Section" is_bitfield="true">
+			Static memory in use and its peak.
+		</constant>
+		<constant name="SECTION_SCENE" value="8" enum="Section" is_bitfield="true">
+			The number of entities and the number of orphan entities, which are outside the stage.
+		</constant>
+		<constant name="SECTION_PHYSICS" value="16" enum="Section" is_bitfield="true">
+			Active 3D bodies, collision pairs and islands.
+		</constant>
+	</constants>
+</class>
