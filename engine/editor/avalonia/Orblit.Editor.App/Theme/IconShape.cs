@@ -10,7 +10,6 @@ internal sealed class IconShape(string path)
     public const uint Themed = 1;
 
     Geometry? _geometry;
-    Geometry? _clipGeometry;
 
     public uint Fill { get; init; }
 
@@ -24,14 +23,9 @@ internal sealed class IconShape(string path)
 
     public Matrix Transform { get; init; } = Matrix.Identity;
 
-    /// <summary>Path data that cuts the shape, in the same space as the shape, or null for no cut.</summary>
-    public string? Clip { get; init; }
-
     public string Path { get; } = path;
 
     public Geometry Geometry => _geometry ??= Geometry.Parse(Path);
-
-    public Geometry? ClipGeometry => Clip is null ? null : _clipGeometry ??= Geometry.Parse(Clip);
 }
 
 /// <summary>An icon's shapes, drawn in a box of this size.</summary>
