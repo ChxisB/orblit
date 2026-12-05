@@ -38,6 +38,9 @@
 		<member name="max_distance" type="float" setter="set_max_distance" getter="get_max_distance" default="0.0">
 			The farthest the interactor may be, in meters, for this interactable to count. [code]0[/code] means only the reach of the interactor limits it. Use it for a small thing in a scan that reaches far.
 		</member>
+		<member name="monitoring" type="bool" setter="set_monitoring" getter="is_monitoring" overrides="Area3D" default="false">
+			Off by default. An [Interactor3D] finds this area with a physics query, so the area never has to watch for bodies. Leave it off. Turning it on makes the area report every body that enters it, which costs time and does nothing here.
+		</member>
 		<member name="prompt" type="String" setter="set_prompt" getter="get_prompt" default="&quot;&quot;">
 			The text to show while this interactable is the target. Read it with [method Interactor3D.get_prompt].
 		</member>
