@@ -76,7 +76,50 @@ void VoxelMesher::add_corner_quads(int in_x_arg, int in_y_arg, int in_z) {
 	}
 }
 
-const VoxelMesher::Output &VoxelMesher::build(const int16_t *in_padded, float in_voxel_size) {
+void VoxelMesher::add_skirt_vertex(int32_t in_vertex, float in_depth) {
+	if (skirt_vertex[in_vertex] >= 0) {
+		return;
+	}
+	skirt_vertex[in_vertex] = output.vertices.size();
+	output.vertices.push_back(output.vertices[in_vertex] - output.normals[in_vertex] * in_depth);
+	output.normals.push_back(output.normals[in_vertex]);
+}
+
+void VoxelMesher::add_skirt_quad(int32_t in_from, int32_t in_to) {
+	// The wall runs the other way along the edge than the surface does, so that the two agree.
+	const int32_t from_below = skirt_vertex[in_from];
+	const int32_t to_below = skirt_vertex[in_to];
+	const int32_t quad[6] = { in_to, in_from, from_below, in_to, from_below, to_below };
+	for (const int32_t index : quad) {
+		output.indices.push_back(index);
+	}
+}
+
+void VoxelMesher::add_skirts(float in_depth) {
+	const uint32_t count = output.indices.size();
+	edges.clear();
+	for (uint32_t i = 0; i < count; i += 3) {
+		for (uint32_t k = 0; k < 3; k++) {
+			edges.insert(edge_key(output.indices[i + k], output.indices[i + (k + 1) % 3]));
+		}
+	}
+	skirt_vertex.resize(output.vertices.size());
+	memset(skirt_vertex.ptr(), 0xFF, skirt_vertex.size() * sizeof(int32_t));
+	for (uint32_t i = 0; i < count; i += 3) {
+		for (uint32_t k = 0; k < 3; k++) {
+			const int32_t from = output.indices[i + k];
+			const int32_t to = output.indices[i + (k + 1) % 3];
+			if (edges.has(edge_key(to, from))) {
+				continue;
+			}
+			add_skirt_vertex(from, in_depth);
+			add_skirt_vertex(to, in_depth);
+			add_skirt_quad(from, to);
+		}
+	}
+}
+
+const VoxelMesher::Output &VoxelMesher::build(const int16_t *in_padded, float in_voxel_size, float in_skirt_depth) {
 	grid = in_padded;
 	scale = in_voxel_size;
 	output.vertices.clear();
@@ -98,6 +141,10 @@ const VoxelMesher::Output &VoxelMesher::build(const int16_t *in_padded, float in
 				add_corner_quads(x, y, z);
 			}
 		}
+	}
+	output.surface_index_count = output.indices.size();
+	if (in_skirt_depth > 0.0f) {
+		add_skirts(in_skirt_depth);
 	}
 	return output;
 }

@@ -5,6 +5,7 @@
 
 #include "voxel_chunk.h"
 
+#include "core/containers/hash_set.h"
 #include "core/containers/local_vector.h"
 #include "core/math/vector3.h"
 
@@ -21,6 +22,8 @@ public:
 		LocalVector<Vector3> vertices;
 		LocalVector<Vector3> normals;
 		LocalVector<int32_t> indices;
+		// The indices before any skirt, which are the surface itself.
+		uint32_t surface_index_count = 0;
 	};
 
 private:
@@ -28,6 +31,8 @@ private:
 	static constexpr int CELLS = P - 1;
 
 	LocalVector<int32_t> cell_vertex; // Vertex of each cell, or -1.
+	LocalVector<int32_t> skirt_vertex; // Skirt vertex of each vertex, or -1.
+	HashSet<uint64_t> edges; // Directed edges of the surface.
 	Output output;
 	const int16_t *grid = nullptr;
 	float scale = 1.0f;
@@ -36,8 +41,14 @@ private:
 	static int cell_index(int in_x_arg, int in_y_arg, int in_z) { return (in_z * CELLS + in_y_arg) * CELLS + in_x_arg; }
 	void add_cell_vertex(int in_x_arg, int in_y_arg, int in_z);
 	void add_corner_quads(int in_x_arg, int in_y_arg, int in_z);
+	static uint64_t edge_key(int32_t in_from, int32_t in_to) { return (uint64_t(uint32_t(in_from)) << 32) | uint32_t(in_to); }
+	void add_skirts(float in_depth);
+	void add_skirt_vertex(int32_t in_vertex, float in_depth);
+	void add_skirt_quad(int32_t in_from, int32_t in_to);
 
 public:
-	// `in_voxel_size` is the size of a voxel in the units of the vertices.
-	const Output &build(const int16_t *in_padded, float in_voxel_size);
+	// `in_voxel_size` is the size of a voxel in the units of the vertices. A skirt depth above zero
+	// hangs a wall of that depth from every open edge of the surface, against the normal, which
+	// hides the crack where this chunk meets a chunk of another level of detail.
+	const Output &build(const int16_t *in_padded, float in_voxel_size, float in_skirt_depth = 0.0f);
 };
