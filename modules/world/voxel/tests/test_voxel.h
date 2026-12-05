@@ -6,13 +6,18 @@
 #include "../voxel_chunk.h"
 #include "../voxel_field.h"
 #include "../voxel_generator.h"
+#include "../voxel_height_map.h"
+#include "../voxel_lod.h"
 #include "../voxel_mesher.h"
+#include "../voxel_ray.h"
 #include "../voxel_save.h"
 #include "../voxel_shape.h"
 #include "../voxel_terrain_3d.h"
 
 #include "core/containers/hash_map.h"
+#include "core/io/image.h"
 #include "core/os/os.h"
+#include "scene/resources/mesh.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "tests/test_macros.h"
@@ -101,6 +106,16 @@ static VoxelTerrain3D *make_flat_terrain() {
 	terrain->set_view_height(1);
 	Stage::get_singleton()->get_root()->add_child(terrain);
 	return terrain;
+}
+
+static Ref<Image> make_height_image(int p_width, int p_height, float p_meters) {
+	Ref<Image> image = Image::create_empty(p_width, p_height, false, Image::FORMAT_RF);
+	for (int y = 0; y < p_height; y++) {
+		for (int x = 0; x < p_width; x++) {
+			image->set_pixel(x, y, Color(p_meters, 0, 0));
+		}
+	}
+	return image;
 }
 
 static void free_terrain(VoxelTerrain3D *p_terrain) {
@@ -629,11 +644,17 @@ static void run_leak_round(int p_round) {
 	Ref<StandardMaterial3D> material;
 	material.instantiate();
 	terrain->set_material(material);
+	terrain->set_lod_levels(2);
 	stream(terrain, Vector3());
 	terrain->edit_ball(Vector3(4, 8, 4), 5.0f, VoxelTerrain3D::EDIT_CARVE);
 	stream(terrain, Vector3(S * 3.0f, 0, 0));
 	terrain->undo();
 	terrain->set_seed(p_round);
+	stream(terrain, Vector3());
+	terrain->set_height_map(make_height_image(8, 8, 12.0f), Vector2(), 1.0f);
+	stream(terrain, Vector3());
+	terrain->set_lod_levels(0);
+	terrain->set_height_map(Ref<Image>(), Vector2(), 1.0f);
 	stream(terrain, Vector3());
 	free_terrain(terrain);
 }
@@ -646,6 +667,494 @@ TEST_CASE("[Stage][VoxelTerrain3D] Streaming, editing and freeing a terrain leak
 		run_leak_round(round);
 	}
 	CHECK_EQ(ObjectRegistry::get_object_count(), before);
+}
+
+TEST_CASE("[Voxel] A height map blends the four pixels around a point") {
+	Ref<Image> image = make_height_image(4, 4, 0.0f);
+	for (int y = 1; y <= 2; y++) {
+		image->set_pixel(1, y, Color(4, 0, 0));
+		image->set_pixel(2, y, Color(8, 0, 0));
+	}
+	const VoxelHeightMap map(image, Vector2(10, 20), 2.0f);
+	REQUIRE_FALSE(map.is_empty());
+	CHECK(map.sample(13.0f, 23.0f) == doctest::Approx(6.0f));
+	CHECK(map.sample(12.0f, 22.0f) == doctest::Approx(4.0f));
+	CHECK(map.sample(14.0f, 22.0f) == doctest::Approx(8.0f));
+	// The last pixel is part of the map.
+	CHECK(map.sample(16.0f, 26.0f) == doctest::Approx(0.0f));
+	CHECK(Math::is_nan(map.sample(9.9f, 23.0f)));
+	CHECK(Math::is_nan(map.sample(16.1f, 23.0f)));
+	CHECK(Math::is_nan(map.sample(13.0f, 26.1f)));
+	CHECK(Math::is_nan(map.sample(Math::NaN, 23.0f)));
+	CHECK_EQ(map.get_byte_count(), 4u * 4u * sizeof(float));
+}
+
+TEST_CASE("[Voxel] A height map holds no height where a pixel is not a number") {
+	Ref<Image> image = make_height_image(4, 4, 5.0f);
+	image->set_pixel(3, 3, Color(Math::NaN, 0, 0));
+	const VoxelHeightMap map(image, Vector2(), 1.0f);
+	CHECK(map.sample(0.5f, 0.5f) == doctest::Approx(5.0f));
+	CHECK(map.sample(1.9f, 1.9f) == doctest::Approx(5.0f));
+	CHECK(Math::is_nan(map.sample(2.5f, 2.5f)));
+	CHECK(Math::is_nan(map.sample(3.0f, 3.0f)));
+}
+
+TEST_CASE("[Voxel] A height map keeps its own copy of the pixels") {
+	Ref<Image> image = make_height_image(2, 2, 3.0f);
+	const VoxelHeightMap map(image, Vector2(), 1.0f);
+	image->set_pixel(0, 0, Color(99, 0, 0));
+	CHECK(map.sample(0.0f, 0.0f) == doctest::Approx(3.0f));
+}
+
+TEST_CASE("[Voxel] A picture that is not a usable height map gives an empty map") {
+	CHECK_FALSE(VoxelHeightMap::is_usable(Ref<Image>(), Vector2(), 1.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(Image::create_empty(4, 4, false, Image::FORMAT_RGBA8), Vector2(), 1.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(make_height_image(1, 4, 1.0f), Vector2(), 1.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(make_height_image(4097, 2, 1.0f), Vector2(), 1.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(make_height_image(4, 4, 1.0f), Vector2(Math::NaN, 0), 1.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(make_height_image(4, 4, 1.0f), Vector2(0, Math::INF), 1.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(make_height_image(4, 4, 1.0f), Vector2(), 0.0f));
+	CHECK_FALSE(VoxelHeightMap::is_usable(make_height_image(4, 4, 1.0f), Vector2(), Math::NaN));
+	CHECK(VoxelHeightMap::is_usable(make_height_image(4096, 2, 1.0f), Vector2(), 0.5f));
+	const VoxelHeightMap map(Image::create_empty(4, 4, false, Image::FORMAT_RGBA8), Vector2(), 1.0f);
+	CHECK(map.is_empty());
+	CHECK(Math::is_nan(map.sample(1.0f, 1.0f)));
+	CHECK_EQ(map.get_byte_count(), 0u);
+}
+
+TEST_CASE("[Voxel] A generator takes the ground from a height map and from noise outside it") {
+	VoxelGeneratorSettings settings;
+	settings.base_height = 8.0f;
+	settings.height_scale = 0.0f;
+	settings.heights = VoxelHeightMap(make_height_image(16, 16, 12.0f), Vector2(0, 0), 1.0f);
+	const VoxelGenerator generator(settings);
+	const VoxelChunk inside = generator.make_chunk(Vector3i(0, 0, 0));
+	const VoxelChunk outside = generator.make_chunk(Vector3i(-1, 0, 0));
+	// The ground is a plane at 12 meters over the map and at 8 where the map ends.
+	CHECK_EQ(inside.get(4, 11, 4), VoxelChunk::encode(-1.0f));
+	CHECK_EQ(inside.get(4, 13, 4), VoxelChunk::encode(1.0f));
+	CHECK_EQ(outside.get(4, 7, 4), VoxelChunk::encode(-1.0f));
+	CHECK_EQ(outside.get(4, 9, 4), VoxelChunk::encode(1.0f));
+}
+
+TEST_CASE("[Voxel] A generator fills the padded samples a step apart") {
+	VoxelGeneratorSettings settings;
+	settings.base_height = 8.0f;
+	settings.height_scale = 0.0f;
+	const VoxelGenerator generator(settings);
+	constexpr int P = VoxelChunk::PADDED;
+	LocalVector<int16_t> fine;
+	LocalVector<int16_t> coarse;
+	fine.resize(P * P * P);
+	coarse.resize(P * P * P);
+	generator.fill_padded(Vector3(0, 0, 0), 1.0f, fine.ptr());
+	generator.fill_padded(Vector3(0, 0, 0), 2.0f, coarse.ptr());
+	// Sample 1 is the origin. Fine sample y = 9 is 8 voxels up. Coarse sample y = 5 is 8 up too.
+	CHECK_EQ(fine[(1 * P + 9) * P + 1], VoxelChunk::encode(0.0f));
+	CHECK_EQ(coarse[(1 * P + 5) * P + 1], VoxelChunk::encode(0.0f));
+	CHECK_EQ(fine[(1 * P + 10) * P + 1], VoxelChunk::encode(1.0f));
+	// A coarse step is two voxels, so the same height is two samples of one step.
+	CHECK_EQ(coarse[(1 * P + 6) * P + 1], VoxelChunk::encode(1.0f));
+	// The grid agrees with a chunk where the steps are one voxel.
+	const VoxelChunk chunk = generator.make_chunk(Vector3i(0, 0, 0));
+	CHECK_EQ(fine[((3 + 1) * P + (5 + 1)) * P + (2 + 1)], chunk.get(2, 5, 3));
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A height map sets the ground and a null map gives the noise back") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	CHECK_FALSE(terrain->has_height_map());
+	const int64_t bare = terrain->get_memory_bytes();
+	terrain->set_height_map(make_height_image(16, 16, 12.0f), Vector2(0, 0), 1.0f);
+	CHECK(terrain->has_height_map());
+	CHECK_EQ(terrain->get_memory_bytes() - bare, int64_t(16 * 16 * sizeof(float)));
+	stream(terrain, Vector3());
+	CHECK(terrain->get_distance_at(Vector3(4, 10, 4)) == doctest::Approx(-2.0f).epsilon(0.02));
+	CHECK(terrain->get_distance_at(Vector3(4, 14, 4)) == doctest::Approx(2.0f).epsilon(0.02));
+	// Past the map the noise takes over, which this terrain makes a plane at 8.
+	CHECK(terrain->get_distance_at(Vector3(-8, 10, 4)) == doctest::Approx(2.0f).epsilon(0.02));
+	terrain->set_height_map(Ref<Image>(), Vector2(), 1.0f);
+	CHECK_FALSE(terrain->has_height_map());
+	CHECK_EQ(terrain->get_memory_bytes(), bare);
+	stream(terrain, Vector3());
+	CHECK(terrain->get_distance_at(Vector3(4, 10, 4)) == doctest::Approx(2.0f).epsilon(0.02));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A height map is in meters whatever the voxel size") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	terrain->set_height_map(make_height_image(16, 16, 12.0f), Vector2(0, 0), 1.0f);
+	terrain->set_voxel_size(0.5f);
+	stream(terrain, Vector3());
+	CHECK(terrain->get_distance_at(Vector3(4, 11, 4)) == doctest::Approx(-1.0f).epsilon(0.03));
+	CHECK(terrain->get_distance_at(Vector3(4, 13, 4)) == doctest::Approx(1.0f).epsilon(0.03));
+	terrain->set_voxel_size(1.0f);
+	stream(terrain, Vector3());
+	CHECK(terrain->get_distance_at(Vector3(4, 11, 4)) == doctest::Approx(-1.0f).epsilon(0.03));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A picture that is not a height map is refused and the ground stays") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	ERR_PRINT_OFF;
+	terrain->set_height_map(Image::create_empty(8, 8, false, Image::FORMAT_RGBA8), Vector2(), 1.0f);
+	terrain->set_height_map(make_height_image(8, 8, 3.0f), Vector2(Math::NaN, 0), 1.0f);
+	terrain->set_height_map(make_height_image(8, 8, 3.0f), Vector2(), 0.0f);
+	ERR_PRINT_ON;
+	CHECK_FALSE(terrain->has_height_map());
+	stream(terrain, Vector3());
+	CHECK(terrain->get_distance_at(Vector3(4, 10, 4)) == doctest::Approx(2.0f).epsilon(0.02));
+	free_terrain(terrain);
+}
+
+static Dictionary cast_ray(const VoxelTerrain3D *p_terrain, const Vector3 &p_from, const Vector3 &p_direction, float p_max) {
+	return p_terrain->raycast(p_from, p_direction, p_max);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A ray down hits the ground at its height with an upward normal") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	stream(terrain, Vector3());
+	const Dictionary hit = cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), 30.0f);
+	REQUIRE(bool(hit["hit"]));
+	const Vector3 position = hit["position"];
+	const Vector3 normal = hit["normal"];
+	CHECK(position.y == doctest::Approx(8.0f).epsilon(0.01));
+	CHECK(position.x == doctest::Approx(4.0f).epsilon(0.01));
+	CHECK(float(hit["distance"]) == doctest::Approx(12.0f).epsilon(0.01));
+	CHECK_GT(normal.y, 0.99f);
+	// A slanted ray ends at the same plane, 12 meters down and 12 across.
+	const Dictionary slant = cast_ray(terrain, Vector3(0, 20, 0), Vector3(1, -1, 0), 30.0f);
+	REQUIRE(bool(slant["hit"]));
+	const Vector3 slant_position = slant["position"];
+	CHECK(slant_position.y == doctest::Approx(8.0f).epsilon(0.01));
+	CHECK(slant_position.x == doctest::Approx(12.0f).epsilon(0.01));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A ray that misses says so and holds no position") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	stream(terrain, Vector3());
+	const Dictionary up = cast_ray(terrain, Vector3(4, 10, 4), Vector3(0, 1, 0), 20.0f);
+	CHECK_FALSE(bool(up["hit"]));
+	CHECK_FALSE(up.has("position"));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), 5.0f)["hit"]));
+	// A ray along the air past the loaded chunks stops there and does not hang.
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(1, 0, 0), 400.0f)["hit"]));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A ray that starts in the ground hits at once") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	stream(terrain, Vector3());
+	const Dictionary hit = cast_ray(terrain, Vector3(4, 4, 4), Vector3(0, 1, 0), 20.0f);
+	REQUIRE(bool(hit["hit"]));
+	CHECK_EQ(float(hit["distance"]), 0.0f);
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A ray follows a carved hole") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	stream(terrain, Vector3());
+	terrain->edit_ball(Vector3(4, 8, 4), 5.0f, VoxelTerrain3D::EDIT_CARVE);
+	const Dictionary hit = cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), 30.0f);
+	REQUIRE(bool(hit["hit"]));
+	const Vector3 position = hit["position"];
+	CHECK(position.y == doctest::Approx(3.0f).epsilon(0.03));
+	const Vector3 normal = hit["normal"];
+	CHECK_GT(normal.y, 0.9f);
+	terrain->undo();
+	CHECK(float(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), 30.0f)["distance"]) == doctest::Approx(12.0f).epsilon(0.01));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A ray works in world meters for a moved and scaled terrain") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	terrain->set_voxel_size(0.5f);
+	terrain->set_position(Vector3(100, 5, 0));
+	stream(terrain, Vector3(100, 5, 0));
+	// The plane is 8 voxels of half a meter above the terrain, so 5 + 4 meters up.
+	const Dictionary hit = cast_ray(terrain, Vector3(102, 20, 2), Vector3(0, -1, 0), 30.0f);
+	REQUIRE(bool(hit["hit"]));
+	const Vector3 position = hit["position"];
+	CHECK(position.y == doctest::Approx(9.0f).epsilon(0.01));
+	CHECK(position.x == doctest::Approx(102.0f).epsilon(0.01));
+	CHECK(float(hit["distance"]) == doctest::Approx(11.0f).epsilon(0.01));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A ray with no direction, no length or no number is refused") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	stream(terrain, Vector3());
+	ERR_PRINT_OFF;
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(), 30.0f)["hit"]));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), 0.0f)["hit"]));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), -3.0f)["hit"]));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), Math::NaN)["hit"]));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, Math::NaN, 0), 30.0f)["hit"]));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(Math::INF, 20, 4), Vector3(0, -1, 0), 30.0f)["hit"]));
+	CHECK_FALSE(bool(cast_ray(terrain, Vector3(4, 20, 4), Vector3(0, -1, 0), 1.0e30f)["hit"]));
+	ERR_PRINT_ON;
+	free_terrain(terrain);
+	VoxelTerrain3D *loose = memnew(VoxelTerrain3D);
+	ERR_PRINT_OFF;
+	CHECK_FALSE(bool(cast_ray(loose, Vector3(4, 20, 4), Vector3(0, -1, 0), 30.0f)["hit"]));
+	ERR_PRINT_ON;
+	memdelete(loose);
+}
+
+static int count_drawers(const VoxelLod &p_lod, const Vector3i &p_chunk) {
+	int count = 0;
+	for (int level = 0; level <= p_lod.get_levels(); level++) {
+		count += p_lod.is_drawn(level, VoxelLod::to_cell(p_chunk, level)) ? 1 : 0;
+	}
+	return count;
+}
+
+TEST_CASE("[Voxel] A cell holds the chunks under it, for negative chunks too") {
+	CHECK_EQ(VoxelLod::to_cell(Vector3i(5, 0, 7), 1), Vector3i(2, 0, 3));
+	CHECK_EQ(VoxelLod::to_cell(Vector3i(-1, -2, -3), 1), Vector3i(-1, -1, -2));
+	CHECK_EQ(VoxelLod::to_cell(Vector3i(-8, -9, 7), 3), Vector3i(-1, -2, 0));
+	CHECK_EQ(VoxelLod::to_cell(Vector3i(-5, 4, 9), 0), Vector3i(-5, 4, 9));
+}
+
+TEST_CASE("[Voxel] Levels of detail draw every chunk around a viewer once") {
+	const Vector3i viewers[] = { Vector3i(0, 0, 0), Vector3i(-1, -1, -1), Vector3i(7, -9, 3), Vector3i(-17, 5, -33) };
+	for (int levels = 1; levels <= VoxelLod::MAX_LEVELS; levels++) {
+		for (const int radius : { 1, 3 }) {
+			for (const int height : { 1, 2 }) {
+				for (const Vector3i &viewer : viewers) {
+					VoxelLod lod;
+					lod.configure(levels, radius, height);
+					lod.set_viewer(viewer);
+					const VoxelLodBox outer = lod.get_box(levels);
+					const int width = 1 << levels;
+					const Vector3i margin(1, 1, 1);
+					int holes = 0;
+					int overlaps = 0;
+					int strays = 0;
+					VoxelField::for_each_in_range(outer.first * width - margin, (outer.last + margin) * width + margin * (width - 1), [&](const Vector3i &p_chunk) {
+						const int drawers = count_drawers(lod, p_chunk);
+						const bool inside = outer.contains(VoxelLod::to_cell(p_chunk, levels));
+						holes += inside && drawers == 0 ? 1 : 0;
+						overlaps += drawers > 1 ? 1 : 0;
+						strays += !inside && drawers != 0 ? 1 : 0;
+					});
+					CAPTURE(levels);
+					CAPTURE(radius);
+					CAPTURE(height);
+					CHECK_EQ(holes, 0);
+					CHECK_EQ(overlaps, 0);
+					CHECK_EQ(strays, 0);
+				}
+			}
+		}
+	}
+}
+
+TEST_CASE("[Voxel] Level 0 keeps at least the chunks the view asks for") {
+	VoxelLod lod;
+	lod.configure(3, 5, 2);
+	lod.set_viewer(Vector3i(-3, 4, 9));
+	int missing = 0;
+	VoxelField::for_each_in_range(Vector3i(-8, 2, 4), Vector3i(2, 6, 14), [&](const Vector3i &p_chunk) {
+		missing += lod.is_drawn(0, p_chunk) ? 0 : 1;
+	});
+	CHECK_EQ(missing, 0);
+}
+
+TEST_CASE("[Voxel] A level lists its cells nearest the viewer first") {
+	VoxelLod lod;
+	lod.configure(2, 3, 2);
+	lod.set_viewer(Vector3i(5, -3, -6));
+	for (int level = 1; level <= 2; level++) {
+		LocalVector<Vector3i> cells;
+		lod.collect(level, cells);
+		const VoxelLodBox box = lod.get_box(level);
+		int expected = 0;
+		VoxelField::for_each_in_range(box.first, box.last, [&](const Vector3i &p_cell) {
+			expected += lod.is_drawn(level, p_cell) ? 1 : 0;
+		});
+		CHECK_EQ(int(cells.size()), expected);
+		const Vector3i center = VoxelLod::to_cell(Vector3i(5, -3, -6), level);
+		int last = 0;
+		int unordered = 0;
+		int undrawn = 0;
+		for (const Vector3i &cell : cells) {
+			const int distance = (cell - center).length_squared();
+			unordered += distance < last ? 1 : 0;
+			undrawn += lod.is_drawn(level, cell) ? 0 : 1;
+			last = distance;
+		}
+		CHECK_EQ(unordered, 0);
+		CHECK_EQ(undrawn, 0);
+	}
+}
+
+TEST_CASE("[Voxel] A level never draws what the level before it draws") {
+	VoxelLod lod;
+	lod.configure(0, 4, 2);
+	lod.set_viewer(Vector3i(1, 1, 1));
+	CHECK_EQ(lod.get_levels(), 0);
+	CHECK(lod.is_drawn(0, Vector3i(5, 3, 1)));
+	CHECK_FALSE(lod.is_drawn(0, Vector3i(6, 1, 1)));
+	lod.configure(9, 4, 2);
+	CHECK_EQ(lod.get_levels(), VoxelLod::MAX_LEVELS);
+	lod.configure(-1, 0, 0);
+	CHECK_EQ(lod.get_levels(), 0);
+	CHECK(lod.is_drawn(0, Vector3i(1, 1, 1)));
+}
+
+static float get_lowest_coarse_y(const VoxelTerrain3D *p_terrain) {
+	float lowest = Math::INF;
+	for (int i = 0; i < p_terrain->get_child_count(true); i++) {
+		const MeshInstance3D *instance = Object::cast_to<MeshInstance3D>(p_terrain->get_child(i, true));
+		// A mesh of a chunk is 18 voxels wide at most, a coarse mesh is at least twice that.
+		if (instance && instance->get_mesh().is_valid() && instance->get_mesh()->get_aabb().size.x > 20.0f) {
+			lowest = MIN(lowest, instance->get_position().y + instance->get_mesh()->get_aabb().position.y);
+		}
+	}
+	return lowest;
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] Coarse levels draw past the view once the view is complete") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	terrain->set_lod_levels(2);
+	CHECK_EQ(terrain->get_lod_levels(), 2);
+	terrain->update_streaming(Vector3());
+	CHECK_EQ(terrain->get_lod_mesh_count(), 0);
+	stream(terrain, Vector3());
+	CHECK(terrain->is_streaming_complete());
+	CHECK_GT(terrain->get_lod_mesh_count(), 0);
+	CHECK_EQ(terrain->get_mesh_count(), 16);
+	// The ground is a plane at 8, so the lowest a skirt of a level 1 cell can hang is 8 - 4.
+	CHECK_GT(get_lowest_coarse_y(terrain), 8.0f - 2.0f * 4.0f - 0.1f);
+	const int coarse = terrain->get_lod_mesh_count();
+	const int fine = terrain->get_mesh_count();
+	terrain->update_streaming(Vector3());
+	CHECK(terrain->is_streaming_complete());
+	CHECK_EQ(terrain->get_lod_mesh_count(), coarse);
+	CHECK_EQ(terrain->get_mesh_count(), fine);
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] A frame makes no more coarse cells than the budget allows") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	terrain->set_lod_levels(1);
+	terrain->set_generate_per_frame(2);
+	int frames = 0;
+	int coarse = 0;
+	int peak = 0;
+	while (!terrain->is_streaming_complete() && frames < 800) {
+		terrain->update_streaming(Vector3());
+		peak = MAX(peak, terrain->get_lod_mesh_count() - coarse);
+		coarse = terrain->get_lod_mesh_count();
+		frames++;
+	}
+	CHECK(terrain->is_streaming_complete());
+	CHECK_GT(coarse, 0);
+	CHECK_LE(peak, 2);
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] An edit past the view changes the coarse mesh over it") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	terrain->set_lod_levels(1);
+	stream(terrain, Vector3());
+	REQUIRE(terrain->is_streaming_complete());
+	const float before = get_lowest_coarse_y(terrain);
+	// 48 voxels along is past the view, so only a coarse cell shows the hole.
+	terrain->edit_ball(Vector3(48, 8, 8), 6.0f, VoxelTerrain3D::EDIT_CARVE);
+	CHECK_FALSE(terrain->is_streaming_complete());
+	stream(terrain, Vector3());
+	CHECK(terrain->is_streaming_complete());
+	const float after = get_lowest_coarse_y(terrain);
+	CHECK_LT(after, before - 1.0f);
+	terrain->undo();
+	stream(terrain, Vector3());
+	CHECK(get_lowest_coarse_y(terrain) == doctest::Approx(before).epsilon(0.01));
+	free_terrain(terrain);
+}
+
+TEST_CASE("[Stage][VoxelTerrain3D] Moving the viewer moves the coarse cells and frees the ones left behind") {
+	VoxelTerrain3D *terrain = make_flat_terrain();
+	terrain->set_lod_levels(2);
+	stream(terrain, Vector3());
+	const int home = terrain->get_lod_mesh_count();
+	stream(terrain, Vector3(S * 60.0f, 0, 0));
+	CHECK(terrain->is_streaming_complete());
+	CHECK_GT(terrain->get_lod_mesh_count(), 0);
+	CHECK_LE(terrain->get_lod_mesh_count(), home + 12);
+	stream(terrain, Vector3());
+	CHECK_EQ(terrain->get_lod_mesh_count(), home);
+	terrain->set_lod_levels(0);
+	CHECK_EQ(terrain->get_lod_mesh_count(), 0);
+	free_terrain(terrain);
+}
+
+static Vector<int32_t> copy_indices(const VoxelMesher::Output &p_mesh) {
+	Vector<int32_t> copy;
+	copy.resize(p_mesh.indices.size());
+	memcpy(copy.ptrw(), p_mesh.indices.ptr(), p_mesh.indices.size() * sizeof(int32_t));
+	return copy;
+}
+
+TEST_CASE("[Voxel] A skirt hangs from every open edge and leaves the surface alone") {
+	VoxelGeneratorSettings settings;
+	settings.base_height = 8.0f;
+	settings.height_scale = 0.0f;
+	const VoxelGenerator generator(settings);
+	constexpr int P = VoxelChunk::PADDED;
+	LocalVector<int16_t> padded;
+	padded.resize(P * P * P);
+	generator.fill_padded(Vector3(0, 0, 0), 1.0f, padded.ptr());
+	VoxelMesher mesher;
+	const VoxelMesher::Output plain = mesher.build(padded.ptr(), 1.0f);
+	const Vector<int32_t> plain_indices = copy_indices(plain);
+	const uint32_t plain_vertices = plain.vertices.size();
+	CHECK_EQ(plain.surface_index_count, plain.indices.size());
+	const VoxelMesher::Output &skirted = mesher.build(padded.ptr(), 1.0f, 2.0f);
+	REQUIRE_EQ(skirted.surface_index_count, plain_indices.size());
+	CHECK_EQ(memcmp(skirted.indices.ptr(), plain_indices.ptr(), plain_indices.size() * sizeof(int32_t)), 0);
+	REQUIRE_GT(skirted.indices.size(), skirted.surface_index_count);
+	CHECK_EQ(skirted.indices.size() % 3, 0u);
+	// The plane is 16 by 16 cells with 4 open sides, and a wall is two triangles a cell edge.
+	CHECK_EQ(skirted.indices.size() - skirted.surface_index_count, uint32_t(4 * 16 * 6));
+
+	int high = 0;
+	for (uint32_t i = plain_vertices; i < skirted.vertices.size(); i++) {
+		high += Math::abs(skirted.vertices[i].y - 6.0f) < 0.05f ? 0 : 1;
+	}
+	CHECK_EQ(high, 0);
+	// A wall faces away from the surface it hangs from, so its back faces the middle of the patch.
+	int turned = 0;
+	for (uint32_t i = skirted.surface_index_count; i < skirted.indices.size(); i += 3) {
+		const Vector3 a = skirted.vertices[skirted.indices[i]];
+		const Vector3 b = skirted.vertices[skirted.indices[i + 1]];
+		const Vector3 c = skirted.vertices[skirted.indices[i + 2]];
+		const Vector3 outward = (a + b + c) / 3.0f - Vector3(8, 8, 8);
+		turned += (b - a).cross(c - a).dot(Vector3(outward.x, 0, outward.z)) < 0.0f ? 0 : 1;
+	}
+	CHECK_EQ(turned, 0);
+}
+
+TEST_CASE("[Voxel] A closed surface gets no skirt and a skirt is rebuilt the same each time") {
+	VoxelField field;
+	fill_ball_field(field, -1, 1, Vector3(8, 8, 8), 5.0f);
+	LocalVector<int16_t> padded;
+	padded.resize(VoxelChunk::PADDED * VoxelChunk::PADDED * VoxelChunk::PADDED);
+	field.copy_padded(Vector3i(), padded.ptr());
+	VoxelMesher mesher;
+	const VoxelMesher::Output &ball = mesher.build(padded.ptr(), 1.0f, 2.0f);
+	CHECK_GT(ball.surface_index_count, 0u);
+	CHECK_EQ(ball.indices.size(), ball.surface_index_count);
+
+	VoxelGeneratorSettings settings;
+	settings.height_scale = 0.0f;
+	const VoxelGenerator generator(settings);
+	generator.fill_padded(Vector3(0, 0, 0), 1.0f, padded.ptr());
+	const Vector<int32_t> first = copy_indices(mesher.build(padded.ptr(), 1.0f, 2.0f));
+	const Vector<int32_t> second = copy_indices(mesher.build(padded.ptr(), 1.0f, 2.0f));
+	REQUIRE_EQ(first.size(), second.size());
+	CHECK_EQ(memcmp(first.ptr(), second.ptr(), first.size() * sizeof(int32_t)), 0);
 }
 
 TEST_CASE("[Voxel] Time to generate and mesh a chunk") {
