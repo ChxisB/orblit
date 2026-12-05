@@ -19,6 +19,7 @@ internal static class ClassNotes
         new("AnimationTree", "Mixes and picks between animations with a graph. It drives an animation player.", "walk to run blends, idle and attack states."),
         new("AreaLight3D", "Light from a flat panel, like a neon tube or a screen. It lights softly across its face.", "neon signs, a screen's glow, window light."),
         new("AspectRatioContainer", "Keeps its child at a set width to height ratio and centers it in the space it has.", "a square picture, a 16 by 9 video frame."),
+        new("AttributeSet", "The numbers that describe an actor, such as health, stamina and speed. Gear and spells change them, and some end by themselves.", "player health and stamina, enemy stats, buffs and curses."),
         new("AudioListener2D", "Sets the point that 2D sound is heard from. Without one, sound is heard from the camera.", "hearing from the player and not the camera."),
         new("AudioListener3D", "Sets the point that 3D sound is heard from. Without one, sound is heard from the camera.", "hearing from the player and not the camera."),
         new("AudioStreamPlayer2D", "Plays a sound that comes from a place in 2D. It is louder up close and pans to its side.", "footsteps, a radio, a waterfall."),
