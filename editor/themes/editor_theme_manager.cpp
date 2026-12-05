@@ -270,7 +270,7 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 		Color system_accent_color = display_system->get_accent_color();
 
 		if (follow_system_theme) {
-			String dark_theme = "Default";
+			String dark_theme = "Ember";
 			String light_theme = "Light";
 
 			config.preset = light_theme; // Assume light theme if we can't detect system theme attributes.
@@ -330,9 +330,15 @@ EditorThemeManager::ThemeConfiguration EditorThemeManager::_create_theme_config(
 				preset_accent_color = Color(0.15, 0.55, 0.82);
 				preset_base_color = Color(0.89, 0.86, 0.79);
 				preset_contrast = light_contrast;
-			} else { // Default
-				preset_accent_color = Color(1.0, 0.478, 0.0);
-				preset_base_color = Color(0.16, 0.125, 0.105);
+			} else {
+				// A palette of ours. "Default" was the name Ember replaced, so saved settings and unknown names open in Ember.
+				config.palette = EditorPalette::find(config.preset);
+				if (config.palette == nullptr) {
+					config.palette = EditorPalette::find("Ember");
+				}
+				config.preset = config.palette->name;
+				preset_accent_color = config.palette->accent;
+				preset_base_color = config.palette->panel;
 			}
 
 			config.accent_color = preset_accent_color;
