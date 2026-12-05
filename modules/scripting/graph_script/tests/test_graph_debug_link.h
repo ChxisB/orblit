@@ -8,8 +8,10 @@
 #include "core/config/project_settings.h"
 #include "core/input/input_event_codec.h"
 #include "core/io/json.h"
+#include "core/os/main_loop.h"
 #include "core/os/os.h"
 #include "startup/performance.h"
+#include "systems/display/display_system_enums.h"
 #include "tests/test_macros.h"
 
 namespace TestGraphDebugLink {
