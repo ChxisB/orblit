@@ -102,7 +102,7 @@
 		</method>
 	</methods>
 	<members>
-		<member name="definitions" type="Array" setter="set_definitions" getter="get_definitions" default="[]">
+		<member name="definitions" type="AttributeDefinition[]" setter="set_definitions" getter="get_definitions" default="[]">
 			The attributes of the set, as an array of [AttributeDefinition]. Assigning it rebuilds the set and drops every modifier. A definition that has an empty or repeated name, or a minimum above its maximum, is skipped with a warning.
 		</member>
 	</members>
