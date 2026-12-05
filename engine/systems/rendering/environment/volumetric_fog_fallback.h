@@ -7,19 +7,42 @@
 #include "core/math/math_funcs.h"
 
 // A renderer tier with no froxel grid draws volumetric fog as depth fog. The far end of the fog
-// length gets the opacity the froxels would build up there. Colour is flat and unlit.
+// length gets the opacity the froxels would build up there. The colour is flat. Directional
+// lights and ambient light set its brightness, as they do in the froxels. Shadows and distance
+// do not change it.
 struct VolumetricFogFallback final {
+	struct Inputs {
+		float density = 0.0f;
+		float length = 0.0f;
+		Color albedo;
+		Color emission;
+		float emission_energy = 0.0f;
+		// Light colour times energy, summed over the directional lights, before the phase function.
+		Color sun;
+		// Ambient colour times energy times the ambient inject setting.
+		Color ambient;
+	};
+
 	// A concave ramp. The smoothstep of depth fog starts flat, and real fog does not.
 	static constexpr float DEPTH_CURVE = 0.5f;
 	// The depth fog shader needs an end that is larger than its begin by this much.
 	static constexpr float MIN_LENGTH = 0.01f;
+	// The froxels weigh a light by a phase function that averages 1 / (4 pi) over all view
+	// directions. Depth fog has no view direction, so it uses the average.
+	static constexpr float SUN_PHASE = 0.0795774715f;
 
 	const float opacity;
 	const float length;
 	const Color color;
 
-	VolumetricFogFallback(float p_density, float p_length, const Color &p_albedo, const Color &p_emission, float p_emission_energy) :
-			opacity(1.0f - Math::exp(-MAX(p_density, 0.0f) * MAX(p_length, MIN_LENGTH))),
-			length(MAX(p_length, MIN_LENGTH)),
-			color(MAX(p_albedo.r + p_emission.r * p_emission_energy, 0.0f), MAX(p_albedo.g + p_emission.g * p_emission_energy, 0.0f), MAX(p_albedo.b + p_emission.b * p_emission_energy, 0.0f)) {}
+	explicit VolumetricFogFallback(const Inputs &p_inputs) :
+			opacity(1.0f - Math::exp(-MAX(p_inputs.density, 0.0f) * MAX(p_inputs.length, MIN_LENGTH))),
+			length(MAX(p_inputs.length, MIN_LENGTH)),
+			color(shade(p_inputs)) {}
+
+private:
+	static Color shade(const Inputs &p_inputs) {
+		const Color lit = p_inputs.albedo * (p_inputs.sun * SUN_PHASE + p_inputs.ambient) + p_inputs.emission * p_inputs.emission_energy;
+		return Color(MAX(lit.r, 0.0f), MAX(lit.g, 0.0f), MAX(lit.b, 0.0f));
+	}
 };

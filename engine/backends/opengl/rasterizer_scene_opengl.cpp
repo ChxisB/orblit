@@ -1542,27 +1542,35 @@ bool RasterizerSceneGLES3::_volumetric_fog_stands_in(RID p_env) const {
 	return environment_get_volumetric_fog_enabled(p_env) && !environment_get_fog_enabled(p_env);
 }
 
+void RasterizerSceneGLES3::_setup_volumetric_fog_stand_in(RID p_env) {
+	VolumetricFogFallback::Inputs inputs;
+	inputs.density = environment_get_volumetric_fog_density(p_env);
+	inputs.length = environment_get_volumetric_fog_length(p_env);
+	inputs.albedo = environment_get_volumetric_fog_scattering(p_env).srgb_to_linear();
+	inputs.emission = environment_get_volumetric_fog_emission(p_env).srgb_to_linear();
+	inputs.emission_energy = environment_get_volumetric_fog_emission_energy(p_env);
+	inputs.sun = scene_state.directional_fog_light;
+	const float *ambient = scene_state.data.ambient_light_color_energy;
+	inputs.ambient = Color(ambient[0], ambient[1], ambient[2]) * environment_get_volumetric_fog_ambient_inject(p_env);
+	const VolumetricFogFallback fog(inputs);
+	scene_state.data.fog_enabled = true;
+	scene_state.data.fog_mode = RSE::ENV_FOG_MODE_DEPTH;
+	scene_state.data.fog_density = fog.opacity;
+	scene_state.data.fog_height = 0.0;
+	scene_state.data.fog_height_density = 0.0;
+	scene_state.data.fog_depth_curve = VolumetricFogFallback::DEPTH_CURVE;
+	scene_state.data.fog_depth_begin = 0.0;
+	scene_state.data.fog_depth_end = fog.length;
+	scene_state.data.fog_aerial_perspective = 0.0;
+	scene_state.data.fog_light_color[0] = fog.color.r;
+	scene_state.data.fog_light_color[1] = fog.color.g;
+	scene_state.data.fog_light_color[2] = fog.color.b;
+	scene_state.data.fog_sun_scatter = 0.0;
+}
+
 void RasterizerSceneGLES3::_setup_fog(RID p_env) {
 	if (_volumetric_fog_stands_in(p_env)) {
-		const VolumetricFogFallback fog(
-				environment_get_volumetric_fog_density(p_env),
-				environment_get_volumetric_fog_length(p_env),
-				environment_get_volumetric_fog_scattering(p_env).srgb_to_linear(),
-				environment_get_volumetric_fog_emission(p_env).srgb_to_linear(),
-				environment_get_volumetric_fog_emission_energy(p_env));
-		scene_state.data.fog_enabled = true;
-		scene_state.data.fog_mode = RSE::ENV_FOG_MODE_DEPTH;
-		scene_state.data.fog_density = fog.opacity;
-		scene_state.data.fog_height = 0.0;
-		scene_state.data.fog_height_density = 0.0;
-		scene_state.data.fog_depth_curve = VolumetricFogFallback::DEPTH_CURVE;
-		scene_state.data.fog_depth_begin = 0.0;
-		scene_state.data.fog_depth_end = fog.length;
-		scene_state.data.fog_aerial_perspective = 0.0;
-		scene_state.data.fog_light_color[0] = fog.color.r;
-		scene_state.data.fog_light_color[1] = fog.color.g;
-		scene_state.data.fog_light_color[2] = fog.color.b;
-		scene_state.data.fog_sun_scatter = 0.0;
+		_setup_volumetric_fog_stand_in(p_env);
 		return;
 	}
 
@@ -1751,6 +1759,7 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 	r_spot_light_count = 0;
 	r_area_light_count = 0;
 	r_directional_shadow_count = 0;
+	scene_state.directional_fog_light = Color(0, 0, 0, 0);
 
 	int num_lights = lights.size();
 
@@ -1809,6 +1818,9 @@ void RasterizerSceneGLES3::_setup_lights(const RenderDataGLES3 *p_render_data, b
 				light_data.color[0] = linear_col.r;
 				light_data.color[1] = linear_col.g;
 				light_data.color[2] = linear_col.b;
+
+				const float fog_energy = light_storage->light_get_param(base, RSE::LIGHT_PARAM_VOLUMETRIC_FOG_ENERGY);
+				scene_state.directional_fog_light += Color(linear_col.r, linear_col.g, linear_col.b, 0.0f) * (light_data.energy * fog_energy);
 
 				float size = light_storage->light_get_param(base, RSE::LIGHT_PARAM_SIZE);
 				light_data.size = 1.0 - Math::cos(Math::deg_to_rad(size)); //angle to cosine offset
