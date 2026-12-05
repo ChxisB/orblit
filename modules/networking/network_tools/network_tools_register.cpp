@@ -1,0 +1,23 @@
+/**************************************************************************/
+/*  network_tools_register.cpp                                            */
+
+#include "network_tools_register.h"
+
+#include "network_clock.h"
+#include "network_simulator.h"
+
+#include "core/object/class_registry.h"
+
+void initialize_network_tools_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+	ORBLIT_REGISTER_CLASS(NetworkSimulator);
+	ORBLIT_REGISTER_CLASS(NetworkClock);
+}
+
+void uninitialize_network_tools_module(ModuleInitializationLevel p_level) {
+	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
+		return;
+	}
+}
