@@ -1,0 +1,164 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="QuestLog" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Tracks which quests a player has started, finished or failed, and how far each objective has come.
+	</brief_description>
+	<description>
+		A quest log holds the quests of one player. List the quests it can start in [member quests], as [QuestDefinition] resources. Start one with [method start_quest]. Then tell the log what happens in the game with [method report].
+		[method report] takes an event key and an amount. Each active quest looks only at the objectives that wait for that key. A key nobody waits for costs a single lookup. This makes it cheap to report every pickup, kill and conversation without checking which quests are running.
+		Progress comes out as signals. [signal quest_started], [signal objective_progressed], [signal objective_completed], [signal quest_completed] and [signal quest_failed] suit a journal panel or a message such as "Quest complete". A handler may start the next quest or report another event. The log sends the signals in the order the changes happened.
+		A conversation can start a quest or report an event. After the choice a player picks in a graph script's dialogue, call [method start_quest] or [method report] on the log, for example [code]report("talked_to_elder")[/code].
+		[method get_journal] and [method set_journal] turn the log into plain data and back, for saving. Loading looks quests up in [member quests] by id, so keep every quest a save may hold in that list.
+		A quest log never steps, so it costs nothing per frame.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="fail_quest">
+			<return type="void" />
+			<param index="0" name="quest_id" type="StringName" />
+			<description>
+				Marks an active quest as failed and emits [signal quest_failed]. A failed quest ignores events. Start it again with [method start_quest] to try from zero. Does nothing for a quest that is not active.
+			</description>
+		</method>
+		<method name="get_active_quests" qualifiers="const">
+			<return type="QuestDefinition[]" />
+			<description>
+				Returns the quests that are active now, in the order they started. A quest that is no longer in [member quests] is left out.
+			</description>
+		</method>
+		<method name="get_journal" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				Returns the state of every quest that has started, as plain data. It holds a [code]version[/code] and a [code skip-lint]quests[/code] dictionary. Each quest has a [code]state[/code] and one count per objective. The result holds only strings and numbers, so it can be written as JSON.
+			</description>
+		</method>
+		<method name="get_objective_progress" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="quest_id" type="StringName" />
+			<param index="1" name="objective_id" type="StringName" />
+			<description>
+				Returns how many events the objective has counted, up to its [member QuestObjective.required]. Returns [code]0[/code] for a quest that has not started or an objective the quest does not have.
+			</description>
+		</method>
+		<method name="get_quest" qualifiers="const">
+			<return type="QuestDefinition" />
+			<param index="0" name="quest_id" type="StringName" />
+			<description>
+				Returns the definition for [param quest_id], or [code]null[/code] if [member quests] has none with that id.
+			</description>
+		</method>
+		<method name="get_quest_state" qualifiers="const">
+			<return type="int" enum="QuestLog.QuestState" />
+			<param index="0" name="quest_id" type="StringName" />
+			<description>
+				Returns the state of the quest. A quest that never started, and an id the log does not know, give [constant QUEST_NOT_STARTED].
+			</description>
+		</method>
+		<method name="is_objective_complete" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="quest_id" type="StringName" />
+			<param index="1" name="objective_id" type="StringName" />
+			<description>
+				Returns [code]true[/code] if the objective has counted all the events it requires.
+			</description>
+		</method>
+		<method name="is_quest_active" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="quest_id" type="StringName" />
+			<description>
+				Returns [code]true[/code] if the quest has started and is not yet completed or failed.
+			</description>
+		</method>
+		<method name="is_quest_completed" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="quest_id" type="StringName" />
+			<description>
+				Returns [code]true[/code] if every objective of the quest is done.
+			</description>
+		</method>
+		<method name="report">
+			<return type="void" />
+			<param index="0" name="event_key" type="StringName" />
+			<param index="1" name="amount" type="int" default="1" />
+			<description>
+				Adds [param amount] to every objective of an active quest whose [member QuestObjective.event_key] is [param event_key]. A count never goes past the objective's [member QuestObjective.required]. Quests that are completed or failed do not count.
+				Prints an error and does nothing if [param event_key] is empty or [param amount] is below [code]1[/code].
+			</description>
+		</method>
+		<method name="set_journal">
+			<return type="void" />
+			<param index="0" name="journal" type="Dictionary" />
+			<description>
+				Replaces the state of every quest with the saved one, then emits [signal journal_loaded]. No other signal is sent, because loading is not progress.
+				A saved quest that is not in [member quests], or whose counts do not match its objectives, is skipped with a warning. The others load. Prints an error and changes nothing if the journal has no [code skip-lint]quests[/code] entry or is a version this build does not read.
+			</description>
+		</method>
+		<method name="start_quest">
+			<return type="void" />
+			<param index="0" name="quest_id" type="StringName" />
+			<description>
+				Starts the quest and emits [signal quest_started]. Does nothing for a quest that is active or completed. A failed quest starts again from zero. Prints an error if [member quests] has no quest with that id.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="quests" type="QuestDefinition[]" setter="set_quests" getter="get_quests" default="[]">
+			The quests this log can start, as an array of [QuestDefinition]. [method start_quest] and [method set_journal] look quests up here by [member QuestDefinition.quest_id].
+		</member>
+	</members>
+	<signals>
+		<signal name="journal_loaded">
+			<description>
+				Emitted once after [method set_journal] has replaced the state. Redraw the whole journal here.
+			</description>
+		</signal>
+		<signal name="objective_completed">
+			<param index="0" name="quest" type="QuestDefinition" />
+			<param index="1" name="objective" type="QuestObjective" />
+			<description>
+				Emitted when an objective reaches its required count. It comes after [signal objective_progressed] for the same report.
+			</description>
+		</signal>
+		<signal name="objective_progressed">
+			<param index="0" name="quest" type="QuestDefinition" />
+			<param index="1" name="objective" type="QuestObjective" />
+			<param index="2" name="count" type="int" />
+			<description>
+				Emitted when a report moved an objective. [param count] is the new total, not the amount reported.
+			</description>
+		</signal>
+		<signal name="quest_completed">
+			<param index="0" name="quest" type="QuestDefinition" />
+			<description>
+				Emitted when the last objective of a quest is done.
+			</description>
+		</signal>
+		<signal name="quest_failed">
+			<param index="0" name="quest" type="QuestDefinition" />
+			<description>
+				Emitted after [method fail_quest] failed an active quest.
+			</description>
+		</signal>
+		<signal name="quest_started">
+			<param index="0" name="quest" type="QuestDefinition" />
+			<description>
+				Emitted when a quest starts, including a failed quest that starts again.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="QUEST_NOT_STARTED" value="0" enum="QuestState">
+			The quest has not been started, or the log does not know it.
+		</constant>
+		<constant name="QUEST_ACTIVE" value="1" enum="QuestState">
+			The quest has started and its objectives count events.
+		</constant>
+		<constant name="QUEST_COMPLETED" value="2" enum="QuestState">
+			Every objective is done.
+		</constant>
+		<constant name="QUEST_FAILED" value="3" enum="QuestState">
+			The quest was failed with [method fail_quest]. It ignores events until it starts again.
+		</constant>
+	</constants>
+</class>
