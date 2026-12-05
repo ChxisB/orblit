@@ -17,8 +17,8 @@ namespace Orblit.Editor.App.Tests;
 internal static class ReferenceWindow
 {
     // The reference editor window, measured on a 3440 by 1279 screen.
-    const double Width = 3440;
-    const double Height = 1279;
+    internal const double Width = 3440;
+    internal const double Height = 1279;
 
     public static EditorWindow OpenAtReferenceSize() => OpenAtReferenceSize(new FakeScene());
 

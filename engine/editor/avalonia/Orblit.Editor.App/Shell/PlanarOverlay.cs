@@ -102,27 +102,32 @@ internal sealed class PlanarOverlay : Grid
         }]);
         var hold = Parts.KeyText(new KeyGesture(Key.None, command));
         _snap = Mirror(snaps, "Snap", new HoverCard("Snap", $"Moves go in grid steps. Hold {hold} to flip it for one drag.", "Y", "Use Snap"));
-        Tools = Parts.Float(
+        var modes = Parts.Float(DressTools(hold));
+        var options = Parts.Float(
         [
-            .. DressTools(hold),
-            Parts.Rule(),
             _snap,
             _gridButton,
             Parts.Rule(),
             Mirror(locks, "Lock", new HoverCard("Lock", "Stops the picked thing being moved by accident.", Parts.KeyText(new KeyGesture(Key.L, command)), "Lock"), "Lock stops it being moved by accident."),
             Mirror(groups, "Group", new HoverCard("Group", "A click on a part picks this thing, so the parts move as one.", Parts.KeyText(new KeyGesture(Key.G, command)), "Group"), "Group makes its parts move as one."),
         ]);
-        // The pill sits 12 pixels clear of the rulers.
-        Tools.Margin = new Thickness(Ruler.Thickness + Gaps.Group, Ruler.Thickness + Gaps.Group, 0, 0);
-        Tools.HorizontalAlignment = HorizontalAlignment.Left;
-        Tools.VerticalAlignment = VerticalAlignment.Top;
+        // The pills sit 12 pixels clear of the rulers. The second drops under the first where the view is narrow.
+        modes.Margin = new Thickness(0, 0, Gaps.Group, 0);
+        options.Margin = new Thickness(0);
+        Tools = new WrapPanel
+        {
+            Margin = new Thickness(Ruler.Thickness + Gaps.Group, Ruler.Thickness + Gaps.Group, 0, 0),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Children = { modes, options },
+        };
         Children.AddRange([_grid, _rulers, Tools, .. ViewPills(command)]);
         _note = NoteCard(_noteTitle, _noteLine, [Way(_switch, ("Cube", "Go to 3D"), null), Way(_open, ("Load", "Open a 2D scene…"), new KeyGesture(Key.O, command | KeyModifiers.Shift)), Way(_add, ("Add", "Add a 2D thing"), new KeyGesture(Key.A, command))]);
         Children.Add(_note);
     }
 
-    /// <summary>The pill at the top left.</summary>
-    internal Border Tools { get; }
+    /// <summary>The two pills at the top left: the modes, then the options.</summary>
+    internal WrapPanel Tools { get; }
 
     internal FixedToggle SelectButton => _select;
 

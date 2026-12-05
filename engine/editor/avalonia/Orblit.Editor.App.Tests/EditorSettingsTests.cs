@@ -59,6 +59,28 @@ public sealed class EditorSettingsTests : IDisposable
     }
 
     [Fact]
+    public void The_Both_split_is_half_until_saved_and_a_bad_value_gives_half()
+    {
+        var settings = new EditorSettings(File);
+        Assert.Equal(0.5, settings.BothSplit());
+
+        settings.SetBothSplit(0.3333);
+        settings.SetBothSplit(0.35);
+
+        Assert.Equal(0.35, new EditorSettings(File).BothSplit());
+        Assert.Single(System.IO.File.ReadAllLines(File), line => line.StartsWith("both_split=", StringComparison.Ordinal));
+
+        settings.SetSection("editor", [new("both_split", "wide")]);
+        Assert.Equal(0.5, new EditorSettings(File).BothSplit());
+
+        settings.SetSection("editor", [new("both_split", "NaN")]);
+        Assert.Equal(0.5, new EditorSettings(File).BothSplit());
+
+        settings.SetSection("editor", [new("both_split", "7")]);
+        Assert.Equal(1.0, new EditorSettings(File).BothSplit());
+    }
+
+    [Fact]
     public void A_Windows_folder_keeps_its_backslashes()
     {
         new EditorSettings(File).SetProjectsFolder(@"C:\Users\sam\Games");

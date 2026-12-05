@@ -27,13 +27,13 @@ public sealed class WorkspaceTests
     }
 
     [Fact]
-    public void The_modes_are_2D_3D_Graph_and_Script_and_Game_is_the_third_place()
+    public void The_modes_are_2D_3D_Both_Graph_and_Script_and_Game_is_the_third_place()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            Assert.Equal(["2D", "3D", "Graph", "Script"], window.Bar.Tabs.Select(tab => tab.Label));
+            Assert.Equal(["2D", "3D", "Both", "Graph", "Script"], window.Bar.Tabs.Select(tab => tab.Label));
             Assert.Equal(3, window.Bar.Groups.Count);
         });
     }

@@ -15,7 +15,7 @@ namespace Orblit.Editor.App.Shell;
 internal sealed class WorkspaceSwitcher : Button
 {
     const double ButtonWidth = 240;
-    const double ListWidth = 520;
+    const double ListWidth = 584;
 
     readonly Border _icon = new() { VerticalAlignment = VerticalAlignment.Center };
     readonly TextBlock _place = new() { FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center };
