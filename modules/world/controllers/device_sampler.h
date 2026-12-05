@@ -17,6 +17,8 @@ class DeviceSampler final : public Entity {
 	StringName action_back = "move_back";
 	StringName action_jump = "jump";
 	StringName action_sprint = "sprint";
+	// Optional, so a project made before the crouch keeps working without the action.
+	StringName action_crouch = "crouch";
 	float sensitivity = 0.003f;
 	float stick_look_speed = 3.0f;
 	// Reading a missing action prints an error on every tick, so a sampler with a gap reads nothing.
@@ -54,6 +56,8 @@ public:
 	StringName get_action_jump() const { return action_jump; }
 	void set_action_sprint(const StringName &in_action_arg) { action_sprint = in_action_arg; }
 	StringName get_action_sprint() const { return action_sprint; }
+	void set_action_crouch(const StringName &in_action_arg) { action_crouch = in_action_arg; }
+	StringName get_action_crouch() const { return action_crouch; }
 
 	void set_sensitivity(float in_sensitivity) { sensitivity = MAX(in_sensitivity, 0.0f); }
 	float get_sensitivity() const { return sensitivity; }

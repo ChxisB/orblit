@@ -13,8 +13,8 @@ namespace TestMovementMotor {
 
 static constexpr float STEP = 1.0f / 60.0f;
 
-static MotorFrame make_frame(const Vector3 &in_wish, bool in_on_floor, const ControlInput &in_input = ControlInput()) {
-	return MotorFrame{ in_input, in_wish, in_on_floor, STEP };
+static MotorFrame make_frame(const Vector3 &in_wish, bool in_on_floor, const ControlInput &in_input = ControlInput(), float in_crouch_amount = 0.0f) {
+	return MotorFrame{ in_input, in_wish, in_on_floor, STEP, in_crouch_amount };
 }
 
 static MotorState run(const MotorSettings &in_settings, MotorState in_state_arg, const MotorFrame &in_frame_arg, int in_steps) {
@@ -40,6 +40,25 @@ TEST_CASE("[MovementMotor] Sprint scales the target speed") {
 	const ControlInput input(Vector2(0, -1), ControlInput::BUTTON_SPRINT, ControlInput::BUTTON_SPRINT);
 	const MotorState state = run(settings, MotorState(), make_frame(Vector3(0, 0, -1), true, input), 60);
 	CHECK(state.velocity.z == doctest::Approx(-settings.walk_speed * settings.sprint_scale));
+}
+
+TEST_CASE("[MovementMotor] A full crouch walks at the crouch share of the walk speed") {
+	const MotorSettings settings;
+	const MotorState state = run(settings, MotorState(), make_frame(Vector3(0, 0, -1), true, ControlInput(), 1.0f), 60);
+	CHECK(state.velocity.z == doctest::Approx(-settings.walk_speed * settings.crouch_scale));
+}
+
+TEST_CASE("[MovementMotor] A full crouch cannot sprint") {
+	const MotorSettings settings;
+	const ControlInput input(Vector2(0, -1), ControlInput::BUTTON_SPRINT, ControlInput::BUTTON_SPRINT);
+	const MotorState state = run(settings, MotorState(), make_frame(Vector3(0, 0, -1), true, input, 1.0f), 60);
+	CHECK(state.velocity.z == doctest::Approx(-settings.walk_speed * settings.crouch_scale));
+}
+
+TEST_CASE("[MovementMotor] Half a crouch is half way between the walk and the crouch") {
+	const MotorSettings settings;
+	const MotorState state = run(settings, MotorState(), make_frame(Vector3(0, 0, -1), true, ControlInput(), 0.5f), 60);
+	CHECK(state.velocity.z == doctest::Approx(-settings.walk_speed * (1.0f + settings.crouch_scale) * 0.5f));
 }
 
 TEST_CASE("[MovementMotor] The air accelerates more slowly than the ground") {
