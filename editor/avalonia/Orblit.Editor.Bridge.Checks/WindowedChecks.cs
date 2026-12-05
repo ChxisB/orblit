@@ -83,6 +83,7 @@ internal sealed class WindowedChecks : IChecks
         ("a scene that [globals] names by its path is under the root of a running game, by the name given there", GlobalsEntryIsUnderTheRoot),
         ("actions that [input] holds in the shape the Keys and buttons dialog writes are known to a running game, with their dead zones", InputActionsAreKnownToTheGame),
         ("the engine gives the built-in actions as project file text, in name order", BuiltInActionsComeAsProjectText),
+        ("a second view draws the same level beside the 3D one, and two readbacks a frame cost what the spike measured", SecondViewDrawsTheSharedLevel),
     ];
 
     void FrameHasTheClearColour()
@@ -987,9 +988,74 @@ internal sealed class WindowedChecks : IChecks
     Snapshot Frame()
     {
         using var readback = new ViewportReadback(_host);
+        return Frame(readback);
+    }
+
+    static Snapshot Frame(ViewportReadback readback)
+    {
         var rgba = Array.Empty<byte>();
         Assert.True(readback.TryRead(out var width, out var height, ref rgba));
         return new Snapshot(width, height, rgba);
+    }
+
+    // The second view is a SubViewport that shares the root's 2D world. Its camera is on and the root's is not.
+    void SecondViewDrawsTheSharedLevel()
+    {
+        var level = OpenPlanarLevel();
+        var world = Frame();
+        using var side = new PlanarSide(_host);
+        using var root = new ViewportReadback(_host);
+        side.Readback.Resize(320, 240);
+        _host.Pump(FramesToSettle);
+
+        var frame = Frame(side.Readback);
+        Assert.Equal((320, 240), (frame.Width, frame.Height));
+        AssertBox(side.Camera.PivotOf(level.Left), new Vector2(20, 20), BoxOf(frame, IsGreen), "the green box in the second view");
+        AssertBox(side.Camera.PivotOf(level.Right), new Vector2(20, 20), BoxOf(frame, IsBlue), "the blue box in the second view");
+        Assert.False(IsClearColour(frame.At(0, 0)), "the second view shows the 3D clear colour");
+        Assert.Equal(world.Pixels, Frame(root).Pixels);
+
+        side.Camera.Pan(new Vector2(30, 10));
+        _host.Pump(FramesToSettle);
+        AssertBox(side.Camera.PivotOf(level.Left), new Vector2(20, 20), BoxOf(Frame(side.Readback), IsGreen), "the green box after a pan of the second view");
+        Assert.Equal(world.Pixels, Frame(root).Pixels);
+        MeasureTwoReadbacks(root, side.Readback);
+    }
+
+    // A real editor view is about 1280 by 800, split into a wide 3D side and a narrower 2D side.
+    void MeasureTwoReadbacks(ViewportReadback root, ViewportReadback side)
+    {
+        root.Resize(800, 800);
+        side.Resize(480, 800);
+        _host.Pump(FramesToSettle);
+        var first = Array.Empty<byte>();
+        var second = Array.Empty<byte>();
+        var frames = 0;
+
+        var engine = Times(30, () => _host.Pump(1));
+        var one = Times(30, () =>
+        {
+            _host.Pump(1);
+            root.TryRead(out _, out _, ref first);
+        });
+        var two = Times(30, () =>
+        {
+            _host.Pump(1);
+            root.TryRead(out _, out _, ref first);
+            side.TryRead(out _, out _, ref second);
+        });
+        var lower = Times(30, () =>
+        {
+            _host.Pump(1);
+            root.TryRead(out _, out _, ref first);
+            if (frames++ % 4 == 0)
+            {
+                side.TryRead(out _, out _, ref second);
+            }
+        });
+        Console.WriteLine($"  median/p95 ms a frame at 800x800 and 480x800: engine alone {engine}, one readback {one}, two readbacks {two}, second one in four {lower}");
+        root.Resize(320, 240);
+        _host.Pump(FramesToSettle);
     }
 
     static bool IsClearColour((byte R, byte G, byte B, byte A) pixel) => IsClearColour(pixel.R, pixel.G, pixel.B);

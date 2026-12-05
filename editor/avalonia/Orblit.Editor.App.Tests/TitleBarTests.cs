@@ -239,8 +239,8 @@ public sealed class TitleBarTests
             Assert.Equal(
                 [("World", Keys(window, Key.D1)), ("Logic", Keys(window, Key.D2)), ("Game", Keys(window, Key.D3))],
                 TitleBar.PlaceKeys(window.CommandKey));
-            Assert.Equal(["2D", "3D", "Visual", "Code"], window.Bar.Tabs.Select(tab => CardOf(tab).Title));
-            Assert.Equal("Visual script editor", CardOf(window.Bar.Tabs[2]).Engine);
+            Assert.Equal(["2D", "3D", "Both", "Visual", "Code"], window.Bar.Tabs.Select(tab => CardOf(tab).Title));
+            Assert.Equal("Visual script editor", CardOf(window.Bar.Tabs[3]).Engine);
         });
     }
 

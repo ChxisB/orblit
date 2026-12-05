@@ -4,8 +4,8 @@ namespace Orblit.Editor.Bridge;
 
 /// <summary>
 /// The camera of the 2D workspace: a Camera2D that pans and zooms the scene, and a flat backdrop that hides the
-/// 3D world while the camera is on. Both sit under the stage root, beside the scene and not in it, so the
-/// outline never lists them and a save never packs them.
+/// 3D world while the camera is on. Both sit under the stage root or under a SubViewport, beside the scene and not
+/// in it, so the outline never lists them and a save never packs them.
 /// </summary>
 public sealed class PlanarCamera
 {
@@ -16,19 +16,23 @@ public sealed class PlanarCamera
     static readonly Vector4 BackdropColour = new(0.11f, 0.12f, 0.14f, 1);
 
     readonly EngineHost _host;
-    readonly nint _root;
+    readonly Func<Int2> _size;
     readonly nint _camera;
     readonly nint _backdrop;
     PlanarView _view = PlanarView.Start;
 
-    public PlanarCamera(EngineHost host)
+    public PlanarCamera(EngineHost host) : this(host, EditorWorld.StageRoot(host))
+    {
+    }
+
+    public PlanarCamera(EngineHost host, nint parent)
     {
         _host = host;
-        _root = EditorWorld.StageRoot(host);
+        _size = host.ObjectIsClass(parent, "Window") ? () => host.WindowGetSize(parent) : () => host.SubViewportGetSize(parent);
         // A Camera2D turns itself on when it enters the tree, so it is turned off again before a frame draws.
-        _camera = EditorWorld.Add(host, _root, "Camera2D", "EditorPlanarCamera");
+        _camera = EditorWorld.Add(host, parent, "Camera2D", "EditorPlanarCamera");
         host.Camera2DSetEnabled(_camera, false);
-        _backdrop = EditorWorld.Add(host, _root, "CanvasLayer", "EditorPlanarBackdrop");
+        _backdrop = EditorWorld.Add(host, parent, "CanvasLayer", "EditorPlanarBackdrop");
         host.CanvasLayerSetLayer(_backdrop, BackdropLayer);
         host.CanvasLayerSetVisible(_backdrop, false);
         var fill = EditorWorld.Add(host, _backdrop, "ColorRect", "Fill");
@@ -69,7 +73,7 @@ public sealed class PlanarCamera
     {
         get
         {
-            var size = _host.WindowGetSize(_root);
+            var size = _size();
             return new Vector2(size.X, size.Y);
         }
     }

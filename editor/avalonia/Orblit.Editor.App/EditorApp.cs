@@ -169,7 +169,7 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
             StartAssistantLink(window, chosen);
             if (_engine.CreateViewport() is { } viewport)
             {
-                window.ShowViewport(viewport);
+                window.ShowViewport(viewport, _engine.OpenSide, _engine.CloseSide);
             }
             loaded?.Invoke(window, _engine);
         }
