@@ -354,6 +354,10 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public void SetProperty(nint entity, string name, object value) => _session.SetProperty(entity, name, value);
 
+    public IReadOnlyList<CurvePoint> CurvePointsOf(nint curve) => _session.CurvePointsOf(curve);
+
+    public void SetCurvePoints(nint curve, IReadOnlyList<CurvePoint> points) => _session.SetCurvePoints(curve, points);
+
     public void MakeResourcesUnique(nint entity) => _session.MakeResourcesUnique(entity);
 
     public IReadOnlyList<EntitySignal> SignalsOf(nint entity) => _session.SignalsOf(entity);
