@@ -1,0 +1,224 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="VoxelTerrain3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Ground that can have caves and overhangs, and that you can dig and build.
+	</brief_description>
+	<description>
+		A [VoxelTerrain3D] makes ground from a signed distance field. The world is split into chunks of 16 by 16 by 16 voxels. Each voxel holds the distance to the surface, so the surface can bend through any chunk, loop over itself and leave caves under a hill. A height map cannot do that.
+		The terrain makes the chunks around the viewer from [member seed]. It meshes them and gives the ones near the viewer a collision shape. It drops them again when the viewer moves away. The viewer is the current camera, or the origin of the terrain when there is no camera. A chunk of sky or of solid rock keeps one number and no array, so empty space costs a few bytes.
+		A frame makes at most [member generate_per_frame] chunks and [member mesh_per_frame] meshes. A frame in which the viewer stays in one chunk and nothing was edited does no work. [method is_streaming_complete] tells you when every chunk in view has its mesh.
+		[method edit_ball], [method edit_box] and [method edit_capsule] add ground or carve it away. A brush at most 64 voxels across is accepted. [method undo] and [method redo] give back the chunks a brush changed, up to [member max_undo] edits.
+		Only the chunks a brush changed are kept when they leave the view. The generator makes the rest again when the viewer returns. [method save_edits] writes those chunks to a file, and [method load_edits] reads them back into a terrain with the same generator settings. Changing a generator setting makes the unedited chunks again and keeps the edited ones as they are.
+		All three renderers draw the terrain as ordinary triangles, so the renderer does not change how it looks. Chunks are meshed on the main thread, within the budget above, so a web export works the same way.
+		Do not scale the entity. Use [member voxel_size] to make the voxels larger or smaller. Moving and turning the entity is fine.
+		Every chunk in view is meshed at full detail. Set [member lod_levels] above [code]0[/code] to draw coarser ground past the view, so that [member view_distance] can stay small. Coarse ground has no collision.
+		[method set_height_map] takes the ground height from a picture in place of noise, and [method raycast] finds where a ray meets the ground, for a brush that follows the mouse.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="edit_ball">
+			<return type="void" />
+			<param index="0" name="center" type="Vector3" />
+			<param index="1" name="radius" type="float" />
+			<param index="2" name="mode" type="int" enum="VoxelTerrain3D.EditMode" default="1" />
+			<description>
+				Adds or carves a ball at [param center], in world coordinates, with [param radius] in meters. Does nothing, and prints an error, when the ball is more than 64 voxels across, is too far from the origin or is not a number. The terrain must be in the stage.
+			</description>
+		</method>
+		<method name="edit_box">
+			<return type="void" />
+			<param index="0" name="center" type="Vector3" />
+			<param index="1" name="half_extents" type="Vector3" />
+			<param index="2" name="mode" type="int" enum="VoxelTerrain3D.EditMode" default="1" />
+			<description>
+				Adds or carves a box at [param center] with half the size of [param half_extents] along each side, in meters. The box follows the axes of the terrain. The same limits apply as for [method edit_ball].
+			</description>
+		</method>
+		<method name="edit_capsule">
+			<return type="void" />
+			<param index="0" name="from" type="Vector3" />
+			<param index="1" name="to" type="Vector3" />
+			<param index="2" name="radius" type="float" />
+			<param index="3" name="mode" type="int" enum="VoxelTerrain3D.EditMode" default="1" />
+			<description>
+				Adds or carves a capsule: a line from [param from] to [param to] swept with a ball of [param radius] meters. Use it for tunnels and ramps. The same limits apply as for [method edit_ball].
+			</description>
+		</method>
+		<method name="get_body_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many chunks have a collision body now. Only chunks within [member collision_distance] of the viewer have one.
+			</description>
+		</method>
+		<method name="get_chunk_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many chunks hold samples now. That is the chunks in view, one ring of chunks beyond them, and every chunk a brush changed.
+			</description>
+		</method>
+		<method name="get_distance_at" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="world_point" type="Vector3" />
+			<description>
+				Returns the distance in meters from [param world_point] to the surface. It is negative inside the ground. The value is blended from the eight samples around the point, so it is exact on flat ground and close to the true distance elsewhere. Returns [code]NAN[/code] where no chunk is loaded or when the terrain is not in the stage.
+			</description>
+		</method>
+		<method name="get_edited_chunk_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many loaded chunks a brush has changed. These are the chunks [method save_edits] writes.
+			</description>
+		</method>
+		<method name="get_lod_mesh_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many coarse meshes are drawn now, over every level. A coarse cell with no ground in it has no mesh and does not count.
+			</description>
+		</method>
+		<method name="get_memory_bytes" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the bytes the loaded chunks hold. It does not count meshes or collision shapes, which the renderer and the physics server own.
+			</description>
+		</method>
+		<method name="get_mesh_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many chunks have a mesh now. A chunk with no surface has none.
+			</description>
+		</method>
+		<method name="get_redo_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many edits [method redo] can give back.
+			</description>
+		</method>
+		<method name="get_undo_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many edits [method undo] can take back.
+			</description>
+		</method>
+		<method name="has_height_map" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when a height map set with [method set_height_map] is in use.
+			</description>
+		</method>
+		<method name="is_streaming_complete" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when every chunk in view has its mesh and nothing is waiting. It turns [code]false[/code] when the viewer enters another chunk, after an edit and after a setting that changes the ground.
+			</description>
+		</method>
+		<method name="load_edits">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Reads the chunks that [method save_edits] wrote and puts them in the terrain, in place of the chunks with the same coordinates. Clears the undo and redo lists. A file that is short, damaged or from another version loads nothing and returns an error.
+			</description>
+		</method>
+		<method name="raycast" qualifiers="const">
+			<return type="Dictionary" />
+			<param index="0" name="from" type="Vector3" />
+			<param index="1" name="direction" type="Vector3" />
+			<param index="2" name="max_distance" type="float" />
+			<description>
+				Finds where a ray first enters the ground. [param from] and [param direction] are in world coordinates and [param max_distance] is in meters. The result always has [code]hit[/code]. When it is [code]true[/code] the result also has [code]position[/code] and [code]normal[/code] in world coordinates, and [code]distance[/code] in meters from [param from]. A ray that starts inside the ground hits at distance [code]0[/code].
+				[code]hit[/code] is [code]false[/code] when the ray reaches [param max_distance] or a chunk that is not loaded. It is also [code]false[/code], with an error printed, when the direction is zero or not a number, when [param max_distance] is not above zero, when the ray is too long or too far from the origin, and when the terrain is not in the stage.
+				The ray steps by half the distance to the surface, at most 2 voxels, then narrows the last step. A wall thinner than a step can be missed when the ray starts far from it. Only the chunks in view are tested, and coarse ground is not.
+			</description>
+		</method>
+		<method name="redo">
+			<return type="void" />
+			<description>
+				Does the last edit that [method undo] took back. Does nothing when there is none.
+			</description>
+		</method>
+		<method name="save_edits" qualifiers="const">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Writes every chunk a brush changed to [param path]. The generator makes the other chunks again, so the file is as small as the digging. A file for a terrain with another seed or other generator settings gives a different world around the edits.
+			</description>
+		</method>
+		<method name="set_height_map">
+			<return type="void" />
+			<param index="0" name="image" type="Image" />
+			<param index="1" name="origin" type="Vector2" />
+			<param index="2" name="meters_per_pixel" type="float" />
+			<description>
+				Takes the ground height from [param image] in place of the noise. The image must be a float image ([constant Image.FORMAT_RF]) between 2 and 4096 pixels on each side. Each pixel is a height in meters. A pixel that is [code]NAN[/code] has no height. Pixel [code](0, 0)[/code] sits at [param origin] on the ground plane, as x and z in meters, and each pixel is [param meters_per_pixel] wide.
+				The ground between pixels is blended from the four around it. Where the picture ends, or where a pixel has no height, the noise takes over, so the ground can step at the edge. A copy of the pixels is kept, so a later change to [param image] does not move the ground. A map of 4096 by 4096 pixels holds 64 MiB.
+				Pass a null image to go back to the noise. An image that is not usable is refused with an error and the ground stays as it was. Setting a map makes the unedited chunks again and keeps the edited ones. [member voxel_size] does not change the heights, because they are in meters.
+			</description>
+		</method>
+		<method name="undo">
+			<return type="void" />
+			<description>
+				Takes back the last edit. Does nothing when there is none.
+			</description>
+		</method>
+		<method name="update_streaming">
+			<return type="void" />
+			<param index="0" name="viewer" type="Vector3" />
+			<description>
+				Does one frame of streaming around [param viewer], in world coordinates. The terrain calls this itself each frame, so call it only to stream without a frame, for example to prepare the ground before the first frame or in a test.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="base_height" type="float" setter="set_base_height" getter="get_base_height" default="0.0">
+			The height of the flat ground in voxels, before the hills.
+		</member>
+		<member name="cave_size" type="float" setter="set_cave_size" getter="get_cave_size" default="0.0">
+			How wide the tunnels under the ground are, from [code]0[/code] for none to [code]1[/code] for the widest. Changing it makes the unedited chunks again.
+		</member>
+		<member name="collision_distance" type="int" setter="set_collision_distance" getter="get_collision_distance" default="1">
+			How many chunks around the viewer have a collision body. [code]0[/code] gives no collision. It cannot go above 12. Each body is a triangle mesh built on the main thread, so a larger value costs more when the viewer moves.
+		</member>
+		<member name="generate_per_frame" type="int" setter="set_generate_per_frame" getter="get_generate_per_frame" default="4">
+			The most chunks of samples the terrain makes in one frame. It cannot go below [code]1[/code].
+		</member>
+		<member name="height_scale" type="float" setter="set_height_scale" getter="get_height_scale" default="24.0">
+			How high the hills rise above [member base_height], in voxels. [code]0[/code] gives flat ground. A negative value is set to [code]0[/code].
+		</member>
+		<member name="lod_levels" type="int" setter="set_lod_levels" getter="get_lod_levels" default="0">
+			How many levels of coarser ground the terrain draws past the view, from [code]0[/code] to [code]3[/code]. Each level is twice as wide as the one before and is meshed from samples twice as far apart. A coarse cell comes from the generator and from any edited chunk, holds no samples of its own, and has no collision. Coarse cells are made once the chunks in view are complete, at most [member generate_per_frame] in a frame.
+			A wall of skirt hangs from the edge of each mesh to hide the crack where two levels meet. It hangs against the normal, so a seam through an overhang can show a thin gap. Level [code]0[/code] draws a box one chunk wider than [member view_distance] on some sides, so that each coarse cell sits wholly outside it.
+		</member>
+		<member name="material" type="Material" setter="set_material" getter="get_material">
+			The material every chunk uses. The mesh has positions and normals and no texture coordinates, so use a material that does not need them, such as a [ShaderMaterial] that shades by height and slope.
+		</member>
+		<member name="max_undo" type="int" setter="set_max_undo" getter="get_max_undo" default="32">
+			How many edits [method undo] can take back. The oldest edit goes first. Each edit keeps the chunks it changed, so a larger value costs memory. It is limited to 256.
+		</member>
+		<member name="mesh_per_frame" type="int" setter="set_mesh_per_frame" getter="get_mesh_per_frame" default="2">
+			The most chunk meshes, with their collision bodies, the terrain builds in one frame. It cannot go below [code]1[/code].
+		</member>
+		<member name="noise_frequency" type="float" setter="set_noise_frequency" getter="get_noise_frequency" default="0.01">
+			How fast the hills change across the ground, as a fraction of a voxel. A smaller value gives wider hills. It is kept between [code]0.0001[/code] and [code]1[/code].
+		</member>
+		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="0">
+			The seed of the generator. The same seed and settings always give the same ground. Changing it makes the unedited chunks again.
+		</member>
+		<member name="view_distance" type="int" setter="set_view_distance" getter="get_view_distance" default="4">
+			How many chunks the terrain meshes around the viewer on the ground plane. A chunk is 16 voxels across. It is kept between [code]1[/code] and [code]12[/code].
+		</member>
+		<member name="view_height" type="int" setter="set_view_height" getter="get_view_height" default="2">
+			How many chunks the terrain meshes above and below the viewer. It is kept between [code]1[/code] and [code]8[/code]. Ground outside that box is not made, so a camera more than this many chunks above the ground sees none. Keep the camera within [member view_height] chunks of the ground.
+		</member>
+		<member name="voxel_size" type="float" setter="set_voxel_size" getter="get_voxel_size" default="1.0">
+			The size of one voxel in meters. A larger voxel makes a coarser surface and covers more ground for the same cost. It cannot go below [code]0.01[/code].
+		</member>
+	</members>
+	<constants>
+		<constant name="EDIT_ADD" value="0" enum="EditMode">
+			The brush adds ground where it reaches.
+		</constant>
+		<constant name="EDIT_CARVE" value="1" enum="EditMode">
+			The brush carves ground away where it reaches.
+		</constant>
+	</constants>
+</class>
