@@ -78,7 +78,7 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 Fog depends on the renderer tier. Plain fog (`fog_enabled` on the Environment) draws on all three. Volumetric fog (`volumetric_fog_enabled`) and FogVolume entities need Forward+.
 
-Mobile draws no volumetric fog. Compatibility draws it as depth fog: the same opacity at `volumetric_fog_length`, one flat colour from albedo plus emission, no light, no FogVolume, no sky. That stand-in shows only while `fog_enabled` is off. Plain fog is the one that looks alike on every tier.
+Mobile draws no volumetric fog. Compatibility draws it as depth fog: the same opacity at `volumetric_fog_length`, one flat colour, albedo lit by the directional lights and the ambient inject, plus emission, no shadows, no FogVolume, no sky. That stand-in shows only while `fog_enabled` is off. Plain fog is the one that looks alike on every tier.
 
 ## classes
 
