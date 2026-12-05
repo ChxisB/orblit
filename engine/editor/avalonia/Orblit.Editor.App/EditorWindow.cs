@@ -626,7 +626,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     void ChooseWorkspace(string name)
     {
         var ownColumns = s_ownColumns.Contains(name);
-        _docks.LeastMiddle = ownColumns ? WorkspaceMiddle : ViewportMiddle;
+        _docks.LeastMiddle = ownColumns ? WorkspaceMiddle : name == TitleBar.Both ? CenterArea.LeastBoth : ViewportMiddle;
         _docks.UseWorkspaceHides(ownColumns);
         _center.ShowWorkspace(name);
         _planar = name == TitleBar.Planar;
@@ -875,6 +875,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         }
 
         _layoutFile = settings;
+        _center.SetRatio(settings.BothSplit());
+        _center.RatioChanged += SaveBothSplit;
         _docks.Changed += SaveLayoutSoon;
         Opened += (_, _) =>
         {
@@ -899,6 +901,18 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
                 SaveLayout();
             },
             DispatcherPriority.Background);
+    }
+
+    void SaveBothSplit(double share)
+    {
+        try
+        {
+            _layoutFile?.SetBothSplit(share);
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            Fail($"Could not save the split. {error.Message}");
+        }
     }
 
     void SaveLayout()
