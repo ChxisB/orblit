@@ -6,7 +6,9 @@
 #include "../body_controller.h"
 #include "controller_double.h"
 
+#include "scene/resources/spatial/box_shape_spatial.h"
 #include "scene/spatial/physics/collision_shape_spatial.h"
+#include "scene/spatial/physics/static_body_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "tests/test_macros.h"
@@ -250,6 +252,166 @@ TEST_CASE("[Stage][BodyController] A height below the smallest is held at the sm
 	CHECK(fixture.controller->get_height() == doctest::Approx(0.3f));
 	fixture.controller->set_height(-2.0f);
 	CHECK(fixture.controller->get_height() == doctest::Approx(0.3f));
+}
+
+// A crouch lasts crouch_time seconds, so this many ticks reach either end with room to spare.
+static constexpr int CROUCH_TICKS = 30;
+
+TEST_CASE("[Stage][BodyController] A held crouch lowers the capsule and the eye, and letting go stands again") {
+	HeightRig rig;
+	rig.enter();
+	rig.controller->set_crouch_height_scale(0.5f);
+	const float standing_eye = rig.controller->get_current_height() * 0.9f;
+
+	rig.controller->set_input(Vector2(), false, false, true);
+	for (int i = 0; i < CROUCH_TICKS; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK(rig.controller->get_crouch_amount() == 1.0f);
+	CHECK(rig.controller->is_crouching());
+	CHECK(rig.held()->get_height() == doctest::Approx(0.9f));
+	CHECK(rig.holder->get_position().y == doctest::Approx(0.45f));
+	CHECK(rig.controller->get_current_height() * 0.9f < standing_eye);
+
+	rig.controller->set_input(Vector2(), false, false, false);
+	for (int i = 0; i < CROUCH_TICKS; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK(rig.controller->get_crouch_amount() == 0.0f);
+	CHECK_FALSE(rig.controller->is_crouching());
+	CHECK(rig.held()->get_height() == doctest::Approx(1.8f));
+}
+
+TEST_CASE("[Stage][BodyController] A crouch keeps the radius and a deep crouch never stretches the capsule") {
+	HeightRig rig;
+	rig.enter();
+	const float radius = rig.held()->get_radius();
+	rig.controller->set_crouch_time(0.0f);
+
+	rig.controller->set_crouch_height_scale(0.6f);
+	rig.controller->set_input(Vector2(), false, false, true);
+	rig.controller->tick(1.0 / 60.0);
+	CHECK(rig.held()->get_radius() == doctest::Approx(radius));
+
+	rig.controller->set_crouch_height_scale(0.2f);
+	rig.controller->set_input(Vector2(), false, false, false);
+	rig.controller->tick(1.0 / 60.0);
+	rig.controller->set_input(Vector2(), false, false, true);
+	rig.controller->tick(1.0 / 60.0);
+	CHECK(rig.held()->get_height() == doctest::Approx(0.36f));
+	CHECK(rig.held()->get_radius() == doctest::Approx(0.18f));
+
+	rig.controller->set_input(Vector2(), false, false, false);
+	rig.controller->tick(1.0 / 60.0);
+	CHECK(rig.held()->get_height() == doctest::Approx(1.8f));
+	CHECK(rig.held()->get_radius() == doctest::Approx(radius));
+}
+
+TEST_CASE("[Stage][BodyController] A crouch slows the walk and the view follows the eye while it moves") {
+	Fixture fixture;
+	fixture.controller->set_input(Vector2(0, -1), false, false, true);
+	const int before = fixture.controller->views_applied;
+	fixture.tick(CROUCH_TICKS);
+	CHECK(fixture.controller->views_applied > before);
+	CHECK(fixture.body->get_velocity().z > -fixture.controller->get_walk_speed());
+	CHECK(fixture.body->get_velocity().z == doctest::Approx(-fixture.controller->get_walk_speed() * fixture.controller->get_crouch_speed_scale()));
+
+	// A crouch at rest changes nothing, so the view is not applied again.
+	const int settled = fixture.controller->views_applied;
+	fixture.tick(5);
+	CHECK(fixture.controller->views_applied == settled);
+}
+
+TEST_CASE("[Stage][BodyController] A toggled crouch stays down until the next press") {
+	Fixture fixture;
+	fixture.controller->set_crouch_toggle(true);
+	CHECK(fixture.controller->is_crouch_toggle());
+
+	fixture.controller->set_input(Vector2(), false, false, true);
+	fixture.tick();
+	fixture.controller->set_input(Vector2(), false, false, false);
+	fixture.tick(CROUCH_TICKS);
+	CHECK(fixture.controller->is_crouching());
+	CHECK(fixture.controller->get_crouch_amount() == 1.0f);
+
+	fixture.controller->set_input(Vector2(), false, false, true);
+	fixture.tick();
+	fixture.controller->set_input(Vector2(), false, false, false);
+	fixture.tick(CROUCH_TICKS);
+	CHECK_FALSE(fixture.controller->is_crouching());
+	CHECK(fixture.controller->get_crouch_amount() == 0.0f);
+}
+
+TEST_CASE("[Stage][BodyController] A frozen body keeps its crouch") {
+	Fixture fixture;
+	fixture.controller->set_input(Vector2(), false, false, true);
+	fixture.tick(CROUCH_TICKS);
+	fixture.controller->set_frozen(true);
+	fixture.tick(CROUCH_TICKS);
+	CHECK(fixture.controller->get_crouch_amount() == 1.0f);
+}
+
+TEST_CASE("[Stage][BodyController] A low ceiling keeps the body down after the button is released") {
+	HeightRig rig;
+	rig.enter();
+	rig.controller->set_input(Vector2(), false, false, true);
+	for (int i = 0; i < CROUCH_TICKS; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+
+	// The slab's underside is 1.2 m up, above the crouched head (1.08 m) and below the standing head (1.8 m).
+	StaticBody3D *ceiling = memnew(StaticBody3D);
+	CollisionShape3D *slab = memnew(CollisionShape3D);
+	Ref<BoxShape3D> box;
+	box.instantiate();
+	box->set_size(Vector3(4, 1, 4));
+	slab->set_shape(box);
+	ceiling->add_child(slab);
+	ceiling->set_position(Vector3(0, 1.7f, 0));
+	Stage::get_singleton()->get_root()->add_child(ceiling);
+
+	rig.controller->set_input(Vector2(), false, false, false);
+	for (int i = 0; i < CROUCH_TICKS; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK(rig.controller->is_crouching());
+	CHECK(rig.controller->get_crouch_amount() == 1.0f);
+
+	memdelete(ceiling);
+	for (int i = 0; i < CROUCH_TICKS; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK_FALSE(rig.controller->is_crouching());
+	CHECK(rig.controller->get_crouch_amount() == 0.0f);
+}
+
+TEST_CASE("[Stage][BodyController] A switch hands the next controller a standing capsule") {
+	HeightRig rig;
+	rig.enter();
+	rig.controller->set_input(Vector2(), false, false, true);
+	for (int i = 0; i < CROUCH_TICKS; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK(rig.held()->get_height() < 1.8f);
+
+	rig.controller->deactivate();
+	CHECK(rig.held()->get_height() == doctest::Approx(1.8f));
+	CHECK(rig.controller->get_crouch_amount() == 0.0f);
+
+	rig.controller->activate();
+	CHECK_FALSE(rig.controller->is_crouching());
+}
+
+TEST_CASE("[Stage][BodyController] Crouch settings are held in range") {
+	Fixture fixture;
+	fixture.controller->set_crouch_height_scale(0.0f);
+	CHECK(fixture.controller->get_crouch_height_scale() == doctest::Approx(BodyController3D::MIN_CROUCH_HEIGHT_SCALE));
+	fixture.controller->set_crouch_height_scale(3.0f);
+	CHECK(fixture.controller->get_crouch_height_scale() == 1.0f);
+	fixture.controller->set_crouch_speed_scale(-1.0f);
+	CHECK(fixture.controller->get_crouch_speed_scale() == 0.0f);
+	fixture.controller->set_crouch_time(-1.0f);
+	CHECK(fixture.controller->get_crouch_time() == 0.0f);
 }
 
 TEST_CASE("[Stage][BodyController] A controller with no body above it warns") {

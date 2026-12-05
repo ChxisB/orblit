@@ -119,6 +119,42 @@ TEST_CASE("[Stage][DeviceSampler] Jump and sprint reach the controller") {
 	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_SPRINT));
 }
 
+TEST_CASE("[Stage][DeviceSampler] A held crouch action reaches the controller") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	static int serial = 0;
+	const StringName crouch = DeviceActions::add("sampler_test_crouch_" + itos(serial++));
+	sampler->set_action_crouch(crouch);
+	rig.enter();
+	Input *input = Input::get_singleton();
+
+	input->action_press(crouch);
+	rig.step();
+	CHECK(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
+	CHECK(rig.controller->last_input.was_pressed(ControlInput::BUTTON_CROUCH));
+
+	input->action_release(crouch);
+	rig.step();
+	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
+	InputMap::get_singleton()->erase_action(crouch);
+}
+
+TEST_CASE("[Stage][DeviceSampler] A project with no crouch action still walks") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	sampler->set_action_crouch("sampler_test_no_such_crouch");
+	rig.enter();
+
+	Input::get_singleton()->action_press(actions.forward);
+	rig.step();
+	CHECK(rig.controller->last_input.get_move().is_equal_approx(Vector2(0, -1)));
+	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
+	CHECK(sampler->get_configuration_warnings().is_empty());
+	Input::get_singleton()->action_release(actions.forward);
+}
+
 TEST_CASE("[Stage][DeviceSampler] Mouse motion turns the view by the sensitivity") {
 	Rig rig;
 	DeviceActions actions;
@@ -275,6 +311,28 @@ TEST_CASE("[Stage][ScreenSampler] A held button reads as held") {
 	rig.step();
 	CHECK(rig.controller->last_input.was_pressed(ControlInput::BUTTON_JUMP));
 	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_SPRINT));
+}
+
+TEST_CASE("[Stage][ScreenSampler] A held crouch button reads as a crouch and no other button") {
+	Rig rig;
+	Button *crouch = memnew(Button);
+	crouch->set_name("Crouch");
+	crouch->set_toggle_mode(true);
+	rig.holder->add_child(crouch);
+	ScreenSampler *sampler = memnew(ScreenSampler);
+	sampler->set_controller(EntityPath("../Body/Controller"));
+	sampler->set_crouch_button(EntityPath("../Crouch"));
+	rig.holder->add_child(sampler);
+	rig.enter();
+
+	crouch->set_pressed(true);
+	rig.step();
+	CHECK(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
+	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_JUMP));
+
+	crouch->set_pressed(false);
+	rig.step();
+	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
 }
 
 TEST_CASE("[Stage][ScreenSampler] The look stick turns the view by the frame time") {

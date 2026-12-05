@@ -45,13 +45,14 @@ TEST_CASE("[ControlInput] Each button has its own bit") {
 	const ControlInput input(Vector2(), ControlInput::BUTTON_SPRINT, 0);
 	CHECK(input.is_held(ControlInput::BUTTON_SPRINT));
 	CHECK_FALSE(input.is_held(ControlInput::BUTTON_JUMP));
+	CHECK_FALSE(input.is_held(ControlInput::BUTTON_CROUCH));
 	CHECK_FALSE(input.was_pressed(ControlInput::BUTTON_JUMP));
 }
 
 TEST_CASE("[ControlInput] A default input holds and presses nothing") {
 	const ControlInput input{};
 	CHECK(input.get_move() == Vector2());
-	for (const ControlInput::Button button : { ControlInput::BUTTON_JUMP, ControlInput::BUTTON_SPRINT }) {
+	for (const ControlInput::Button button : { ControlInput::BUTTON_JUMP, ControlInput::BUTTON_SPRINT, ControlInput::BUTTON_CROUCH }) {
 		CHECK_FALSE(input.is_held(button));
 		CHECK_FALSE(input.was_pressed(button));
 		CHECK_FALSE(input.was_released(button));
