@@ -5,8 +5,6 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class WorkspaceTests
 {
-    static WorkspaceTab Tab(EditorWindow window, string label) => window.Bar.Tabs.Single(tab => tab.Label == label);
-
     static string[] Lit(EditorWindow window) => [.. window.Bar.Tabs.Where(tab => tab.IsChecked == true).Select(tab => tab.Label)];
 
     [Fact]
@@ -15,32 +13,33 @@ public sealed class WorkspaceTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            ClickOn(Tab(window, "Game"), window);
+            ClickOn(TabOf(window, "Game"), window);
 
-            ClickOn(Tab(window, "3D"), window);
+            ClickOn(TabOf(window, "3D"), window);
             window.UpdateLayout();
 
             Assert.Equal(["3D"], Lit(window));
             Assert.False(window.Game.IsVisible);
             Assert.True(window.Center.Toolbar.IsVisible);
             Assert.True(window.Viewport.IsEffectivelyVisible);
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Viewport, window));
         });
     }
 
     [Fact]
-    public void The_workspace_tabs_are_2D_3D_Script_Graph_and_Game()
+    public void The_modes_are_2D_3D_Graph_and_Script_and_Game_is_the_third_place()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            Assert.Equal(["2D", "3D", "Script", "Graph", "Game"], window.Bar.Tabs.Select(tab => tab.Label));
+            Assert.Equal(["2D", "3D", "Graph", "Script"], window.Bar.Tabs.Select(tab => tab.Label));
+            Assert.Equal(3, window.Bar.Groups.Count);
         });
     }
 
     [Fact]
-    public void Each_tab_raises_WorkspaceChosen_with_its_name()
+    public void Each_mode_and_place_raises_WorkspaceChosen_with_its_name()
     {
         UiThread.Run(() =>
         {
@@ -48,10 +47,10 @@ public sealed class WorkspaceTests
             var chosen = new List<string>();
             window.Bar.WorkspaceChosen += chosen.Add;
 
-            ClickOn(Tab(window, "2D"), window);
-            ClickOn(Tab(window, "Graph"), window);
-            ClickOn(Tab(window, "Game"), window);
-            ClickOn(Tab(window, "3D"), window);
+            ClickOn(TabOf(window, "2D"), window);
+            ClickOn(TabOf(window, "Graph"), window);
+            ClickOn(TabOf(window, "Game"), window);
+            ClickOn(TabOf(window, "3D"), window);
 
             Assert.Equal(["2D", "Graph", "Game", "3D"], chosen);
         });

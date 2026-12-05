@@ -105,10 +105,10 @@ public sealed class ScenePaneTests
             var window = OpenAtReferenceSize();
             var pane = window.ScenePane;
 
-            AssertBox(83, 90, 168, 28, BoxOf(pane.FilterBox, window));
-            Assert.Equal(17, BoxOf(window.Tools.AddButton, window).X);
-            Assert.Equal(49, BoxOf(window.InstanceScene.OpenButton, window).X);
-            Assert.Equal(253, BoxOf(pane.MenuButton, window).X);
+            AssertBox(87, 100, 168, 28, BoxOf(pane.FilterBox, window));
+            Assert.Equal(21, BoxOf(window.Tools.AddButton, window).X);
+            Assert.Equal(53, BoxOf(window.InstanceScene.OpenButton, window).X);
+            Assert.Equal(257, BoxOf(pane.MenuButton, window).X);
             Assert.Equal("Filter entities", pane.FilterBox.PlaceholderText);
         });
     }
@@ -123,7 +123,7 @@ public sealed class ScenePaneTests
             var items = window.Outline.GetVisualDescendants().OfType<TreeViewItem>().ToArray();
 
             Assert.Equal(3, items.Length);
-            Assert.Equal(130, BoxOf(items[0], window).Y);
+            Assert.Equal(140, BoxOf(items[0], window).Y);
             Assert.Equal(26, BoxOf(items[1], window).Y - BoxOf(items[0], window).Y);
             Assert.Equal(26, BoxOf(items[2], window).Y - BoxOf(items[1], window).Y);
         });
@@ -138,11 +138,11 @@ public sealed class ScenePaneTests
             var rows = Rows(window);
             var arrow = window.Outline.GetVisualDescendants().OfType<ToggleButton>().First();
 
-            Assert.Equal(15, BoxOf(arrow, window).X);
-            Assert.Equal(31, BoxOf(RowIconOf(rows[0]), window).X);
-            Assert.Equal(51, BoxOf(rows[0].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
-            Assert.Equal(47, BoxOf(RowIconOf(rows[1]), window).X);
-            Assert.Equal(67, BoxOf(rows[1].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
+            Assert.Equal(19, BoxOf(arrow, window).X);
+            Assert.Equal(35, BoxOf(RowIconOf(rows[0]), window).X);
+            Assert.Equal(55, BoxOf(rows[0].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
+            Assert.Equal(51, BoxOf(RowIconOf(rows[1]), window).X);
+            Assert.Equal(71, BoxOf(rows[1].GetVisualDescendants().OfType<TextBlock>().First(), window).X);
         });
     }
 
@@ -157,7 +157,7 @@ public sealed class ScenePaneTests
 
             Assert.Equal(["GuiTreeArrowRight", "GuiTreeArrowDown"], icons.Select(icon => icon.IconName));
             Assert.Equal([false, true], icons.Select(icon => icon.IsVisible));
-            AssertBox(15, BoxOf(arrow, window).Y, 12, 12, BoxOf(icons[1], window));
+            AssertBox(19, BoxOf(arrow, window).Y, 12, 12, BoxOf(icons[1], window));
         });
     }
 
@@ -199,7 +199,7 @@ public sealed class ScenePaneTests
             var window = OpenAtReferenceSize();
             var eye = Rows(window)[1].GetVisualDescendants().OfType<Button>().Single();
 
-            Assert.Equal(287 - 7, BoxOf(eye.GetVisualDescendants().OfType<EditorIcon>().Single(), window).Right);
+            Assert.Equal(291 - 7, BoxOf(eye.GetVisualDescendants().OfType<EditorIcon>().Single(), window).Right);
         });
     }
 
@@ -215,7 +215,7 @@ public sealed class ScenePaneTests
     }
 
     [Fact]
-    public void The_add_button_opens_add_a_thing_with_the_most_used_kinds_by_their_plain_names()
+    public void The_add_button_opens_add_a_thing_with_every_kind_in_plain_groups_by_their_plain_names()
     {
         UiThread.Run(() =>
         {
@@ -231,13 +231,46 @@ public sealed class ScenePaneTests
             Assert.Equal("Pick what to add. It goes inside the thing you had picked.", tools.AddDialog.Why.Text);
             Assert.Equal("Lamp", ((OutlineNode)tools.Inside.SelectedItem!).Name);
             Assert.True(tools.Inside.IsEnabled);
-            Assert.Equal(["Empty 3D point", "Shape you can see", "Camera", "Sun light", "Marker", "Empty 2D point", "Filled box"], tools.ClassList.Shown.Select(choice => choice.Name));
-            Assert.Equal(EntityTools.MostUsed, tools.ClassList.Shown.Select(EntityTools.ClassOf));
-            Assert.Equal("Light from far away, like the sun.", tools.ClassList.Shown[3].Line);
-            Assert.Single(Texts(tools.ClassList), "MOST USED");
-            Assert.Equal(["All kinds, A to Z", "5 more, for experts"], Texts(tools.ClassList.FoldRows.Single()));
+            Assert.Equal(["Empty thing", "Timer", "Empty 3D point", "Marker", "Shape you can see", "Empty 2D point", "Filled box", "Camera", "Lamp", "Spotlight", "Sun light", "Skeleton3D"], tools.ClassList.Shown.Select(choice => choice.Name));
+            Assert.Equal(["Entity", "Timer", "Entity3D", "Marker3D", "MeshInstance3D", "Entity2D", "ColorRect", "Camera3D", "OmniLight3D", "SpotLight3D", "DirectionalLight3D", "Skeleton3D"], tools.ClassList.Shown.Select(EntityTools.ClassOf));
+            Assert.Equal("Light from far away, like the sun.", tools.ClassList.Shown[10].Line);
+            var words = Texts(tools.ClassList).ToList();
+            string[] headings = ["GENERAL", "3D", "2D", "UI", "CAMERAS", "LIGHTS AND SKY", "ANIMATION"];
+            // The pills above the list spell some of the headings, so the last place is the heading's own.
+            var places = headings.Select(heading => words.LastIndexOf(heading)).ToList();
+            Assert.DoesNotContain(-1, places);
+            Assert.Equal(places.Order(), places);
+            Assert.DoesNotContain(words, text => text == "MOST USED" || text.StartsWith("All kinds", StringComparison.Ordinal));
             Assert.Equal(0, tools.ClassList.Lit);
             Assert.True(tools.ClassList.SearchBox.IsFocused);
+        });
+    }
+
+    [Fact]
+    public void A_pill_narrows_add_a_thing_to_its_group_and_the_search_works_inside_it()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            Click(window.Tools.AddButton);
+            var list = window.Tools.ClassList;
+
+            Assert.Equal(["All", "General", "3D", "2D", "UI", "Cameras", "Lights and sky", "Animation"], list.Pills.Select(pill => pill.Content));
+            Assert.True(list.Pills[0].IsChecked);
+
+            list.Pills[6].IsChecked = true;
+            Assert.Equal(["Lamp", "Spotlight", "Sun light"], list.Shown.Select(choice => choice.Name));
+            Assert.Equal(0, list.Lit);
+
+            list.SearchBox.Text = "sun";
+            Assert.Equal(["Sun light"], list.Shown.Select(choice => choice.Name));
+
+            list.SearchBox.Text = "Marker";
+            Assert.Empty(list.Shown);
+
+            list.Pills[0].IsChecked = true;
+            Assert.Contains("Marker", list.Shown.Select(choice => choice.Name));
+            Assert.False(list.Pills[6].IsChecked);
         });
     }
 
@@ -250,8 +283,7 @@ public sealed class ScenePaneTests
             Click(window.Tools.AddButton);
             var tools = window.Tools;
 
-            Press(tools.ClassList.SearchBox, Key.Down);
-            Press(tools.ClassList.SearchBox, Key.Down);
+            tools.ClassList.Pick("Camera");
 
             Assert.Equal("Add Camera", Texts(tools.AddDialog.MainButton).First());
             Assert.Equal("Camera", tools.Preview.Title.Text);
@@ -262,7 +294,7 @@ public sealed class ScenePaneTests
     }
 
     [Fact]
-    public void All_kinds_unfolds_a_to_z_and_a_class_with_no_plain_name_goes_by_its_class_name()
+    public void A_class_with_no_plain_name_goes_by_its_class_name_and_has_a_note_in_the_side_panel()
     {
         UiThread.Run(() =>
         {
@@ -270,11 +302,7 @@ public sealed class ScenePaneTests
             Click(window.Tools.AddButton);
             var list = window.Tools.ClassList;
 
-            Click(list.FoldRows.Single());
-
-            Assert.Equal(["Empty thing", "Lamp", "Skeleton3D", "Spotlight", "Timer"], list.Shown.Skip(EntityTools.MostUsed.Length).Select(choice => choice.Name));
             Assert.Equal("Empty thing", list.Picked!.Name);
-            Assert.Empty(list.FoldRows);
             var skeleton = list.Shown.Single(choice => choice.Name == "Skeleton3D");
             Assert.Null(skeleton.Engine);
             Assert.Equal("", skeleton.Line);
@@ -282,13 +310,28 @@ public sealed class ScenePaneTests
             Click(list.RowButtons.ElementAt(list.Shown.ToList().IndexOf(skeleton)));
 
             Assert.Equal("Add Skeleton3D", Texts(window.Tools.AddDialog.MainButton).First());
-            Assert.Equal(KindPreview.NoRow, window.Tools.Preview.About.Text);
-            Assert.False(window.Tools.Preview.GoodFor.IsVisible);
+            Assert.Equal("The bones of a 3D model. Animations and poses move them.", window.Tools.Preview.About.Text);
+            Assert.Equal("Good for: characters, animals, anything with a rig.", window.Tools.Preview.GoodFor.Text);
+            Assert.True(window.Tools.Preview.GoodFor.IsVisible);
         });
     }
 
     [Fact]
-    public void A_search_for_light_finds_sun_light_lamp_and_spotlight_under_matches()
+    public void A_class_in_neither_table_says_it_is_one_of_the_engines_own_kinds()
+    {
+        UiThread.Run(() =>
+        {
+            var preview = new KindPreview();
+
+            preview.Show("AddOnThing", "AddOnThing");
+
+            Assert.Equal(KindPreview.NoRow, preview.About.Text);
+            Assert.False(preview.GoodFor.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void A_search_for_light_finds_lamp_spotlight_and_sun_light_under_matches()
     {
         UiThread.Run(() =>
         {
@@ -298,12 +341,12 @@ public sealed class ScenePaneTests
 
             list.SearchBox.Text = "light";
 
-            Assert.Equal(["Sun light", "Lamp", "Spotlight"], list.Shown.Select(choice => choice.Name));
+            Assert.Equal(["Lamp", "Spotlight", "Sun light"], list.Shown.Select(choice => choice.Name));
             Assert.Contains("MATCHES", Texts(list));
-            Assert.DoesNotContain("MOST USED", Texts(list));
+            Assert.DoesNotContain("LIGHTS AND SKY", Texts(list));
             Press(list.SearchBox, Key.Down);
             Press(list.SearchBox, Key.Enter);
-            Assert.Equal("Added OmniLight3D.", window.Status);
+            Assert.Equal("Added SpotLight3D.", window.Status);
         });
     }
 
@@ -318,6 +361,7 @@ public sealed class ScenePaneTests
             var search = window.Tools.ClassList.SearchBox;
 
             search.Text = "3d";
+            Press(search, Key.Down);
             Press(search, Key.Down);
             Press(search, Key.Enter);
 
@@ -343,7 +387,7 @@ public sealed class ScenePaneTests
             inside.SelectedItem = inside.Items.Cast<OutlineNode>().Single(node => node.Name == "Sound");
             Click(window.Tools.AddDialog.MainButton);
 
-            Assert.Equal(["Entity3D"], scene.Outline()!.Children.Single(child => child.Name == "Sound").Children.Select(child => child.Name));
+            Assert.Equal(["Entity"], scene.Outline()!.Children.Single(child => child.Name == "Sound").Children.Select(child => child.Name));
         });
     }
 

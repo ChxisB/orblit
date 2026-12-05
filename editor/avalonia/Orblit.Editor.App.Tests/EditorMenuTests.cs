@@ -25,7 +25,7 @@ public sealed class EditorMenuTests
         ["Edit"] = ["Undo", "Redo", "-", "Search"],
         ["View"] =
         [
-            "Panels", "  Scene", "  Import", "  Files", "  History", "  Todo", "  Inspector", "  Signals",
+            "Panels", "  Scene", "  Import", "  Files", "  History", "  Inspector", "  Signals",
             "-", "Hide panels", "Lock layout", "Full screen",
         ],
         ["Play"] =
@@ -141,7 +141,6 @@ public sealed class EditorMenuTests
                     "Import: How the picked file comes in",
                     "Files: Every file in the project",
                     "History: Every change, to undo back to",
-                    "Todo: Comments marked TODO, FIXME or HACK",
                     "Inspector: Settings for the picked thing",
                     "Signals: Messages things send each other",
                     "Hide panels: Gives the view the whole window",
@@ -281,7 +280,6 @@ public sealed class EditorMenuTests
                     "Import=True",
                     "Files=True",
                     "History=True",
-                    "Todo=True",
                     "Inspector=True",
                     "Signals=True",
                     "Lock layout=False",
@@ -851,7 +849,7 @@ public sealed class EditorMenuTests
             var key = (Key k) => Parts.KeyText(new KeyGesture(k, window.CommandKey));
             var rows = window.Keys.Rows.ToList();
             Assert.Contains(("Play", "Play the game", key(Key.B)), rows);
-            Assert.Contains(("In the window", "3D", key(Key.D2)), rows);
+            Assert.Contains(("In the window", "World", key(Key.D1)), rows);
             Assert.Single(rows, row => row.Key == key(Key.B));
         });
     }

@@ -323,8 +323,6 @@ public sealed class PlanarViewportTests
 
     internal static readonly Vector2 Pivot = new(40, 20);
 
-    internal static WorkspaceTab TabOf(EditorWindow window, string label) => window.Bar.Tabs.Single(tab => tab.Label == label);
-
     // The Lamp has a pivot at (40, 20) of the 100 by 50 frame. Opens the window with it selected, in 2D.
     internal static (EditorWindow Window, FakeScene Scene, ViewportControl Viewport) OpenIn2D(Action<FakeScene>? prepare = null)
     {
@@ -392,14 +390,14 @@ public sealed class PlanarViewportTests
 
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.True(window.Center.Overlay.Planar);
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Viewport, window));
 
             ClickOn(TabOf(window, "3D"), window);
             window.UpdateLayout();
 
             Assert.True(window.Center.Toolbar.IsVisible);
             Assert.False(window.Center.Overlay.Planar);
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Viewport, window));
         });
     }
 

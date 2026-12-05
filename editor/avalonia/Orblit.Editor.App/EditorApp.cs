@@ -30,6 +30,7 @@ internal sealed class EditorApp(EditorOptions options, Action<EditorWindow, Edit
     public override void Initialize()
     {
         Name = "Orblit Engine";
+        Palette.Use(Palette.Named((settings ?? projects?.Settings())?.PaletteName()));
         EditorTheme.Apply(this);
     }
 

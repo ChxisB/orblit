@@ -109,6 +109,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
 
     public int? GameId => scene.GameId;
 
+    public IEmbeddedGame Embedded => scene.Embedded;
+
     public IDebugChannel Csharp => scene.Csharp;
 
     public void Play(IEnumerable<(string Source, int Step)> breakpoints, IEnumerable<(string Source, int Line)> codeBreakpoints, IEnumerable<string> flags, int copies) =>
@@ -189,6 +191,8 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
     public Task Export(ExportJob job) => scene.Export(job);
 
     public IReadOnlyList<string> AddableClasses() => scene.AddableClasses();
+
+    public IReadOnlyList<string> ClassesFrom(string baseClass) => scene.ClassesFrom(baseClass);
 
     public IGraphFile OpenGraph(string resourcePath) => scene.OpenGraph(resourcePath);
 

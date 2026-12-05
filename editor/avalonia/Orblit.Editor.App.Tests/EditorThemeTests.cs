@@ -27,7 +27,7 @@ public sealed class EditorThemeTests
     [InlineData("LineStrong", "#32271F")]
     [InlineData("Text", "#F3EEEA")]
     [InlineData("TextSoft", "#C4B8AE")]
-    [InlineData("TextDim", "#9B8D82")]
+    [InlineData("TextDim", "#A89A90")]
     [InlineData("Accent", "#FF7A00")]
     [InlineData("AccentSoft", "#29FF7A00")]
     [InlineData("AxisX", "#FF6B78")]
@@ -35,9 +35,10 @@ public sealed class EditorThemeTests
     [InlineData("AxisZ", "#5AA2FF")]
     public void Colours_match_the_design(string name, string hex)
     {
-        var field = typeof(EditorColors).GetField(name)!;
+        // The palette tones are properties and the status and axis colors are fields.
+        var value = typeof(EditorColors).GetProperty(name)?.GetValue(null) ?? typeof(EditorColors).GetField(name)!.GetValue(null);
 
-        Assert.Equal(Color.Parse(hex), (Color)field.GetValue(null)!);
+        Assert.Equal(Color.Parse(hex), (Color)value!);
     }
 
     static Color BrushOf(Window window, string key)
@@ -69,7 +70,7 @@ public sealed class EditorThemeTests
             Assert.True(window.TryFindResource("ControlCornerRadius", ThemeVariant.Dark, out var corners));
             Assert.Equal(EditorTheme.Font, font);
             Assert.Equal(13.0, size);
-            Assert.Equal(new CornerRadius(6), corners);
+            Assert.Equal(new CornerRadius(8), corners);
         });
     }
 
@@ -148,7 +149,7 @@ public sealed class EditorThemeTests
     }
 
     [Fact]
-    public void A_plain_worded_button_is_raised_and_a_ghost_that_is_off_has_no_shape()
+    public void A_plain_worded_button_is_clear_with_a_strong_edge_and_a_ghost_that_is_off_has_no_shape_and_is_dimmed()
     {
         UiThread.Run(() =>
         {
@@ -158,11 +159,12 @@ public sealed class EditorThemeTests
             window.Show();
             window.UpdateLayout();
 
-            Assert.Same(EditorBrushes.Raised, plain.Background);
+            Assert.Same(Brushes.Transparent, plain.Background);
             Assert.Same(EditorBrushes.LineStrong, plain.BorderBrush);
             var shape = ghost.GetVisualDescendants().OfType<ContentPresenter>().First();
             Assert.Same(Brushes.Transparent, shape.Background);
             Assert.Same(Brushes.Transparent, shape.BorderBrush);
+            Assert.Equal(0.4, ghost.Opacity);
         });
     }
 
@@ -181,7 +183,7 @@ public sealed class EditorThemeTests
     }
 
     [Fact]
-    public void A_menu_is_a_popover_with_a_4_pixel_inset_round_28_pixel_rows()
+    public void A_menu_is_a_popover_with_a_6_pixel_inset_and_round_34_pixel_rows()
     {
         UiThread.Run(() =>
         {
@@ -194,9 +196,9 @@ public sealed class EditorThemeTests
             // A row with a note under its name grows to fit it. Rename on a picked thing has none.
             var plain = menu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetName(item) == "Rename");
 
-            Assert.Equal((EditorTheme.PopoverCorners, new Thickness(4)), (menu.CornerRadius, menu.Padding));
-            Assert.Equal((28.0, EditorTheme.Corners), (plain.Bounds.Height, item.CornerRadius));
-            Assert.Equal(new Point(5, 5), item.TranslatePoint(new Point(0, 0), menu));
+            Assert.Equal((EditorTheme.PopoverCorners, new Thickness(6)), (menu.CornerRadius, menu.Padding));
+            Assert.Equal((34.0, EditorTheme.Corners), (plain.Bounds.Height, item.CornerRadius));
+            Assert.Equal(new Point(7, 7), item.TranslatePoint(new Point(0, 0), menu));
             Assert.Equal(EditorColors.Popover, ((ISolidColorBrush)menu.Background!).Color);
         });
     }

@@ -24,9 +24,9 @@ internal sealed class GraphSurface : Control
     const int LabelChars = 60;
 
     static readonly IPen s_grid = new Pen(new ImmutableSolidColorBrush(Color.Parse("#26ffffff")), 1).ToImmutable();
-    static readonly IPen s_band = new Pen(EditorBrushes.Accent, 1, new DashStyle([4, 3], 0)).ToImmutable();
+    static readonly IPen s_band = new Pen(EditorBrushes.Accent, 1, new DashStyle([4, 3], 0));
     static readonly IBrush s_bandFill = EditorBrushes.AccentSoft;
-    static readonly IPen s_labelEdge = new Pen(EditorBrushes.Accent, 1).ToImmutable();
+    static readonly IPen s_labelEdge = new Pen(EditorBrushes.Accent, 1);
 
     readonly GraphScene _scene;
     readonly GraphViewport _viewport;
