@@ -192,7 +192,7 @@ class Match {
 	static constexpr int64_t MAX_FRAMES = 4 * TICKS;
 
 	SimNetwork network;
-	SimEndpoint endpoints[2];
+	SimEndpoint endpoints[2] = { SimEndpoint(network, 0), SimEndpoint(network, 1) };
 	int64_t frame = 0;
 
 	void log_hashes(int in_peer) {
@@ -207,8 +207,7 @@ public:
 	Vector<uint64_t> logs[2];
 
 	Match(RollbackGame &in_first, RollbackGame &in_second, int in_latency, int in_loss_percent) :
-			network(in_latency, in_loss_percent, 0xFA11),
-			endpoints{ SimEndpoint(network, 0), SimEndpoint(network, 1) } {
+			network(in_latency, in_loss_percent, 0xFA11) {
 		sessions[0] = std::make_unique<RollbackSession>(toy_config(0), in_first, endpoints[0]);
 		sessions[1] = std::make_unique<RollbackSession>(toy_config(1), in_second, endpoints[1]);
 		for (int i = 0; i < 2; i++) {
