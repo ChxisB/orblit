@@ -118,7 +118,7 @@
 		</method>
 	</methods>
 	<members>
-		<member name="catalog" type="Array" setter="set_catalog" getter="get_catalog" default="[]">
+		<member name="catalog" type="ItemDefinition[]" setter="set_catalog" getter="get_catalog" default="[]">
 			The items this inventory knows by id, as an array of [ItemDefinition]. [method set_contents] looks saved ids up here. An item added with [method add_item] is remembered without being listed.
 		</member>
 		<member name="max_weight" type="float" setter="set_max_weight" getter="get_max_weight" default="0.0">
