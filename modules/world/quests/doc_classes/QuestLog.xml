@@ -30,7 +30,7 @@
 		<method name="get_journal" qualifiers="const">
 			<return type="Dictionary" />
 			<description>
-				Returns the state of every quest that has started, as plain data. It holds a [code]version[/code] and a [code]quests[/code] dictionary. Each quest has a [code]state[/code] and one count per objective. The result holds only strings and numbers, so it can be written as JSON.
+				Returns the state of every quest that has started, as plain data. It holds a [code]version[/code] and a [code skip-lint]quests[/code] dictionary. Each quest has a [code]state[/code] and one count per objective. The result holds only strings and numbers, so it can be written as JSON.
 			</description>
 		</method>
 		<method name="get_objective_progress" qualifiers="const">
@@ -91,7 +91,7 @@
 			<param index="0" name="journal" type="Dictionary" />
 			<description>
 				Replaces the state of every quest with the saved one, then emits [signal journal_loaded]. No other signal is sent, because loading is not progress.
-				A saved quest that is not in [member quests], or whose counts do not match its objectives, is skipped with a warning. The others load. Prints an error and changes nothing if the journal has no [code]quests[/code] entry or is a version this build does not read.
+				A saved quest that is not in [member quests], or whose counts do not match its objectives, is skipped with a warning. The others load. Prints an error and changes nothing if the journal has no [code skip-lint]quests[/code] entry or is a version this build does not read.
 			</description>
 		</method>
 		<method name="start_quest">
