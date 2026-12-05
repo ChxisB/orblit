@@ -65,7 +65,6 @@ _complete_orblit_options() {
 --export-pack
 --doctool
 --no-docbase
---build-solutions
 --dump-native-extension-interface
 --dump-extension-api
 --benchmark

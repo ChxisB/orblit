@@ -19,10 +19,7 @@ def generate_android_binaries(target, source, env):
     if env["target"] == "editor":
         gradle_process += ["generateOrblitEditor", "generateOrblitHorizonOSEditor", "generateOrblitPicoOSEditor"]
     else:
-        if env["module_csharp_enabled"]:
-            gradle_process += ["generateOrblitMonoTemplates"]
-        else:
-            gradle_process += ["generateOrblitTemplates"]
+        gradle_process += ["generateOrblitTemplates"]
     gradle_process += ["--quiet"]
 
     if env["debug_symbols"] and not env["separate_debug_symbols"]:

@@ -13,7 +13,6 @@
 
 typedef void (*EditorNodeInitCallback)();
 typedef void (*EditorPluginInitializeCallback)();
-typedef bool (*EditorBuildCallback)();
 
 #ifndef ANDROID_ENABLED
 class AndroidSDKManager;
@@ -219,7 +218,6 @@ private:
 
 	enum {
 		MAX_INIT_CALLBACKS = 128,
-		MAX_BUILD_CALLBACKS = 128,
 	};
 
 	struct ExportDefer {
@@ -483,9 +481,7 @@ private:
 	AndroidSDKManager *android_sdk_manager = nullptr;
 #endif
 
-	static EditorBuildCallback build_callbacks[MAX_BUILD_CALLBACKS];
 	static EditorPluginInitializeCallback plugin_init_callbacks[MAX_INIT_CALLBACKS];
-	static int build_callback_count;
 	static int plugin_init_callback_count;
 	static Vector<EditorNodeInitCallback> _init_callbacks;
 
@@ -779,7 +775,6 @@ public:
 
 	static void add_plugin_init_callback(EditorPluginInitializeCallback in_callback);
 	static void add_init_callback(EditorNodeInitCallback in_callback) { _init_callbacks.push_back(in_callback); }
-	static void add_build_callback(EditorBuildCallback in_callback);
 
 	static bool immediate_confirmation_dialog(const String &in_text, const String &in_ok_text = TTRC("OK"), const String &in_cancel_text = TTRC("Cancel"), uint32_t in_wrap_width = 0);
 

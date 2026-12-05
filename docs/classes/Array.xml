@@ -5,22 +5,6 @@
 	</brief_description>
 	<description>
 		An array data structure that can contain a sequence of elements of any [Variant] type by default. Values can optionally be constrained to a specific type by creating a [i]typed array[/i]. Elements are accessed by a numerical index starting at [code]0[/code]. Negative indices are used to count from the back ([code]-1[/code] is the last element, [code]-2[/code] is the second to last, etc.).
-		[codeblocks]
-		[csharp]
-		Orblit.Collections.Array array = ["First", 2, 3, "Last"];
-		Orb.Print(array[0]); // Prints "First"
-		Orb.Print(array[2]); // Prints 3
-		Orb.Print(array[^1]); // Prints "Last"
-
-		array[1] = "Second";
-		Orb.Print(array[1]); // Prints "Second"
-		Orb.Print(array[^3]); // Prints "Second"
-
-		// This typed array can only contain integers.
-		// Attempting to add any other type will result in an error.
-		Orblit.Collections.Array&lt;int&gt; typedArray = [1, 2, 3];
-		[/csharp]
-		[/codeblocks]
 		[b]Note:[/b] Arrays are always passed by [b]reference[/b]. To get a copy of an array that can be modified independently of the original array, use [method duplicate].
 		[b]Note:[/b] Erasing elements while iterating over arrays is [b]not[/b] supported and will result in unpredictable behavior.
 		[b]Note:[/b] In a boolean context, an array will evaluate to [code]false[/code] if it's empty ([code][][/code]). Otherwise, an array will always evaluate to [code]true[/code].
@@ -148,29 +132,6 @@
 			<description>
 				Calls the given [Callable] on each element in the array and returns [code]true[/code] if the [Callable] returns [code]true[/code] for [i]all[/i] elements in the array. If the [Callable] returns [code]false[/code] for one array element or more, this method returns [code]false[/code].
 				The [param callable] should take one [Variant] parameter (the current array element) and return a [bool].
-				[codeblocks]
-				[csharp]
-				private static bool GreaterThan5(int number)
-				{
-					return number &gt; 5;
-				}
-
-				public override void OnStart()
-				{
-					// Prints True (3/3 elements evaluate to true).
-					Orb.Print(new Orblit.Collections.Array&lt;int&gt; { 6, 10, 6 }.All(GreaterThan5));
-					// Prints False (1/3 elements evaluate to true).
-					Orb.Print(new Orblit.Collections.Array&lt;int&gt; { 4, 10, 4 }.All(GreaterThan5));
-					// Prints False (0/3 elements evaluate to true).
-					Orb.Print(new Orblit.Collections.Array&lt;int&gt; { 4, 4, 4 }.All(GreaterThan5));
-					// Prints True (0/0 elements evaluate to true).
-					Orb.Print(new Orblit.Collections.Array&lt;int&gt; { }.All(GreaterThan5));
-
-					// Same as the first line above, but using a lambda function.
-					Orb.Print(new Orblit.Collections.Array&lt;int&gt; { 6, 10, 6 }.All(element =&gt; element &gt; 5)); // Prints True
-				}
-				[/csharp]
-				[/codeblocks]
 				See also [method any], [method filter], [method map] and [method reduce].
 				[b]Note:[/b] Unlike relying on the size of an array returned by [method filter], this method will return as early as possible to improve performance (especially with large arrays).
 				[b]Note:[/b] For an empty array, this method [url=https://en.wikipedia.org/wiki/Vacuous_truth]always[/url] returns [code]true[/code].
@@ -332,15 +293,7 @@
 			<param index="0" name="value" type="Variant" />
 			<description>
 				Assigns the given [param value] to all elements in the array.
-				This method can often be combined with [method resize] to create an array with a given size and initialized elements:
-				[codeblocks]
-				[csharp]
-				Orblit.Collections.Array array = [];
-				array.Resize(5);
-				array.Fill(2);
-				Orb.Print(array); // Prints [2, 2, 2, 2, 2]
-				[/csharp]
-				[/codeblocks]
+				This method can often be combined with [method resize] to create an array with a given size and initialized elements.
 				[b]Note:[/b] If [param value] is a [Variant] passed by reference ([Object]-derived, [Array], [Dictionary], etc.), the array will be filled with references to the same [param value], which are not duplicates.
 			</description>
 		</method>
@@ -369,7 +322,7 @@
 			<param index="1" name="from" type="int" default="0" />
 			<description>
 				Returns the index of the [b]first[/b] occurrence of [param what] in this array, or [code]-1[/code] if there are none. The search's start can be specified with [param from], continuing to the end of the array.
-				[b]Note:[/b] If you just want to know whether the array contains [param what], use [method has] ([code]Contains[/code] in C#).
+				[b]Note:[/b] If you just want to know whether the array contains [param what], use [method has].
 				[b]Note:[/b] For performance reasons, the search is affected by [param what]'s [enum Variant.Type]. For example, [code]7[/code] ([int]) and [code]7.0[/code] ([float]) are not considered equal for this method.
 			</description>
 		</method>
@@ -421,16 +374,6 @@
 			<param index="0" name="value" type="Variant" />
 			<description>
 				Returns [code]true[/code] if the array contains the given [param value].
-				[codeblocks]
-				[csharp]
-				Orblit.Collections.Array arr = ["inside", 7];
-				// By C# convention, this method is renamed to `Contains`.
-				Orb.Print(arr.Contains("inside"));  // Prints True
-				Orb.Print(arr.Contains("outside")); // Prints False
-				Orb.Print(arr.Contains(7));         // Prints True
-				Orb.Print(arr.Contains("7"));       // Prints False
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] For performance reasons, the search is affected by the [param value]'s [enum Variant.Type]. For example, [code]7[/code] ([int]) and [code]7.0[/code] ([float]) are not considered equal for this method.
 			</description>
 		</method>
@@ -518,12 +461,6 @@
 			<return type="Variant" />
 			<description>
 				Returns a random element from the array. Generates an error and returns [code]null[/code] if the array is empty.
-				[codeblocks]
-				[csharp]
-				Orblit.Collections.Array array = [1, 2, 3.25f, "Hi"];
-				Orb.Print(array.PickRandom()); // May print 1, 2, 3.25, or "Hi".
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] Like many similar functions in the engine (such as [method @GlobalScope.randi] or [method shuffle]), this method uses a common, global random seed. To get a predictable outcome from this method, see [method @GlobalScope.seed].
 			</description>
 		</method>
@@ -694,13 +631,6 @@
 			<return type="void" />
 			<description>
 				Sorts the array in ascending order. The final order is dependent on the "less than" ([code]&lt;[/code]) comparison between elements.
-				[codeblocks]
-				[csharp]
-				Orblit.Collections.Array numbers = [10, 5, 2.5, 8];
-				numbers.Sort();
-				Orb.Print(numbers); // Prints [2.5, 5, 8, 10]
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] The sorting algorithm used is not [url=https://en.wikipedia.org/wiki/Sorting_algorithm#Stability]stable[/url]. This means that equivalent elements (such as [code]2[/code] and [code]2.0[/code]) may have their order changed when calling [method sort].
 			</description>
 		</method>
@@ -731,7 +661,6 @@
 				files.sort_custom(func(a, b): return a.naturalnocasecmp_to(b) &lt; 0)
 				print(files) # Prints ["newfile1", "newfile2", "newfile10", "newfile11"]
 				[/codeblock]
-				[b]Note:[/b] In C#, this method is not supported.
 				[b]Note:[/b] The sorting algorithm used is not [url=https://en.wikipedia.org/wiki/Sorting_algorithm#Stability]stable[/url]. This means that values considered equal may have their order changed when calling this method.
 				[b]Note:[/b] You should not randomize the return value of [param func], as the heapsort algorithm expects a consistent result. Randomizing the return value will result in unexpected behavior.
 			</description>
@@ -750,14 +679,6 @@
 			<param index="0" name="right" type="Array" />
 			<description>
 				Appends the [param right] array to the left operand, creating a new [Array]. This is also known as an array concatenation.
-				[codeblocks]
-				[csharp]
-				// Note that concatenation is not possible with C#'s native Array type.
-				Orblit.Collections.Array array1 = ["One", 2];
-				Orblit.Collections.Array array2 = [3, "Four"];
-				Orb.Print(array1 + array2); // Prints ["One", 2, 3, "Four"]
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] For existing arrays, [method append_array] is much more efficient than concatenation and assignment with the [code]+=[/code] operator.
 			</description>
 		</operator>
