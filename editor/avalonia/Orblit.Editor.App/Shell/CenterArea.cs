@@ -37,7 +37,9 @@ internal sealed class CenterArea : Grid
 
     readonly Dictionary<string, Control> _views = [];
     readonly Grid _stage = new() { RowDefinitions = new RowDefinitions($"{DockTabs.StripHeight},*") };
-    readonly Grid _main = new();
+    // Two equal columns. Every layer spans both, except in the Both workspace, which gives the left to the 2D view.
+    readonly Grid _main = new() { ColumnDefinitions = new ColumnDefinitions("*,*") };
+    readonly Control _viewport;
     // Clipped, so a panel taller than the drawer shows only the part the drawer has opened.
     readonly Border _drawer = new() { Height = 0, ClipToBounds = true };
     // The height of the open panel. The drawer is this and the line under it, and the user drags it.
@@ -50,6 +52,7 @@ internal sealed class CenterArea : Grid
     public CenterArea(CenterParts parts)
     {
         var (tabs, toolbar, viewport, bottom, command, coach) = parts;
+        _viewport = viewport;
         Bar = bottom;
         FirstSteps = coach;
         RowDefinitions = new RowDefinitions("*,Auto");
@@ -93,11 +96,15 @@ internal sealed class CenterArea : Grid
         };
         _drawer.GetObservable(HeightProperty).Subscribe(new AnonymousObserver<double>(OnDrawerHeight));
         _main.Children.Add(viewport);
+        _main.Children.Add(Side);
         _main.Children.Add(Overlay);
         _main.Children.Add(toolbar);
         _main.Children.Add(Planar);
         _main.Children.Add(coach);
         _main.Children.Add(NoScene);
+        Grid.SetColumnSpan(coach, 2);
+        Grid.SetColumnSpan(NoScene, 2);
+        Split(false);
         Place(_stage, SceneTabs, 0);
         Place(_stage, _main, 1);
         Place(this, Stage, 0);
@@ -162,6 +169,9 @@ internal sealed class CenterArea : Grid
     /// <summary>The rulers and pills of the 2D tools over the viewport.</summary>
     internal PlanarOverlay Planar { get; }
 
+    /// <summary>Holds the 2D view in the left half while the Both workspace is chosen. The window puts it there.</summary>
+    internal ContentControl Side { get; } = new() { IsVisible = false };
+
     /// <summary>
     /// Adds a view that takes the place of the whole island, scene tabs and all, while its workspace is chosen. It
     /// brings islands of its own. It starts hidden.
@@ -175,14 +185,17 @@ internal sealed class CenterArea : Grid
 
     /// <summary>
     /// Shows the viewport with the 3D tools for the spatial workspace, the viewport with the 2D tools for the planar
-    /// one, and the view added under this name for any other.
+    /// one, both side by side for the Both workspace, and the view added under this name for any other.
     /// </summary>
     public void ShowWorkspace(string name)
     {
-        var spatial = name == TitleBar.Spatial;
-        var planar = name == TitleBar.Planar;
+        var both = name == TitleBar.Both;
+        var spatial = name == TitleBar.Spatial || both;
+        var planar = name == TitleBar.Planar || both;
         Toolbar.IsVisible = spatial;
         Planar.IsVisible = planar;
+        Side.IsVisible = both;
+        Split(both);
         _main.IsVisible = spatial || planar;
         // An added view brings islands of its own and takes the place of this one.
         Stage.IsVisible = !_views.ContainsKey(name);
@@ -190,6 +203,18 @@ internal sealed class CenterArea : Grid
         {
             view.IsVisible = key == name;
         }
+    }
+
+    // Side by side, the 3D view and its tools take the right half and the 2D tools the left. Alone, each fills both.
+    void Split(bool both)
+    {
+        foreach (var layer in new Control[] { _viewport, Overlay, Toolbar })
+        {
+            SetColumn(layer, both ? 1 : 0);
+            SetColumnSpan(layer, both ? 1 : 2);
+        }
+
+        SetColumnSpan(Planar, both ? 1 : 2);
     }
 
     // A drawer of no height leaves its panel with the box it had when open, so it goes out of view as well.
