@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Layout;
@@ -9,18 +10,19 @@ namespace Orblit.Editor.App.Shell;
 /// <summary>
 /// A group of panels: an island with a strip of tabs over a body that shows the chosen panel. The strip ends with a
 /// menu that maps where it sits, and shows and hides its tabs. <see cref="DockArea"/> moves and floats the group, so
-/// the menu only asks, and it moves tabs from group to group.
+/// the menu only asks, and it moves tabs from group to group. A move from the menu takes the tab on show, or every tab
+/// when the menu's tick says so.
 /// </summary>
 internal sealed class DockTabs : Border
 {
-    /// <summary>A 26 pixel row of tabs, the room around it, and the line under it.</summary>
+    /// <summary>A 30 pixel row of tabs, the room around it, and the line under it.</summary>
     internal const double StripHeight = 39;
 
     // Centers a tab in the strip, above the line under it.
     internal const double StripInset = (StripHeight - 1 - DockTab.TabHeight) / 2;
 
-    // The tabs' items in the menu follow its first heading, its map and its second heading.
-    const int FirstTabItem = 3;
+    // The tabs' items in the menu follow its first heading, its map, its tick and its second heading.
+    const int FirstTabItem = 4;
 
     readonly List<DockTab> _tabs = [];
     readonly Border _body = new();
@@ -28,16 +30,30 @@ internal sealed class DockTabs : Border
     readonly PanelMap _map = new();
     readonly MenuItem _reset;
     readonly MenuItem _lock;
+    readonly MenuItem _moveAll;
     readonly MenuFlyout _options;
     DockTab? _chosen;
+    IReadOnlySet<DockSlot> _taken = new HashSet<DockSlot>();
+    bool _locked;
+    bool _joins;
 
     public DockTabs(params DockPage[] pages)
     {
         Classes.Add(EditorTheme.Island);
-        Strip = new OverflowBar { Spacing = Gaps.Joined };
+        Strip = new OverflowBar { Spacing = Gaps.Joined, MoreIcon = "GuiDropdown" };
         _reset = Parts.ActionItem("Put all panels back", () => ResetRequested?.Invoke());
         _lock = Parts.ActionItem("Lock layout", () => LockRequested?.Invoke(), note: "Stops panels moving by accident");
         _lock.ToggleType = MenuItemToggleType.CheckBox;
+        _moveAll = new MenuItem { Header = Parts.Noted("Move all tabs", "Off moves only the tab you are on"), ToggleType = MenuItemToggleType.CheckBox, StaysOpenOnClick = true };
+        AutomationProperties.SetName(_moveAll, "Move all tabs");
+        // The map's words say what a move does, and that depends on the tick.
+        _moveAll.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == MenuItem.IsCheckedProperty)
+            {
+                ShowMap();
+            }
+        };
         MenuButton.Flyout = _options = Options();
         // The menu shuts first, as a move takes its button along.
         _map.Picked += slot =>
@@ -93,6 +109,12 @@ internal sealed class DockTabs : Border
     /// <summary>The place the group sits in, or comes back to from a window of its own.</summary>
     internal DockSlot Slot { get; set; }
 
+    /// <summary>Whether a move from the menu takes every tab. A group of one tab has no other to leave behind.</summary>
+    internal bool MovesGroup => _moveAll.IsChecked || _tabs.Count == 1;
+
+    /// <summary>The tab on show, which a move from the menu takes alone.</summary>
+    internal DockTab ChosenTab => _chosen!;
+
     /// <summary>
     /// Marks the group's place on its map, and turns off what a locked layout does not allow.
     /// </summary>
@@ -101,7 +123,8 @@ internal sealed class DockTabs : Border
     /// <param name="joins">Whether a move to a taken place makes the two groups one, instead of trading them.</param>
     internal void ShowPlaces(IReadOnlySet<DockSlot> taken, bool locked, bool joins)
     {
-        _map.Show(Slot, Floats, locked, taken, joins);
+        (_taken, _locked, _joins) = (taken, locked, joins);
+        ShowMap();
         _reset.IsEnabled = !locked;
         _reset.Header = Parts.Noted("Put all panels back", locked ? "The layout is locked" : "The layout Orblit started with");
         _lock.IsChecked = locked;
@@ -190,12 +213,16 @@ internal sealed class DockTabs : Border
     /// <summary>The titles of the tabs, in order.</summary>
     internal IReadOnlyList<string> Titles => [.. _tabs.Select(tab => tab.Page.Title)];
 
+    // A tab that moves alone joins the group in a taken place, as it has no group of its own to trade.
+    void ShowMap() => _map.Show(Slot, Floats, _locked, _taken, _joins || !MovesGroup);
+
     DockTab Tab(string title) => _tabs.Single(tab => tab.Page.Title == title);
 
     // A group with no tab to show hides and keeps its place. A hidden chosen tab hands the body to the first that shows.
     void ShowTabs()
     {
         IsVisible = _tabs.Exists(tab => tab.IsVisible);
+        _moveAll.IsEnabled = _tabs.Count > 1;
         if (_chosen is not null)
         {
             Select(_chosen.IsVisible ? _chosen : _tabs.Find(tab => tab.IsVisible) ?? _chosen);
@@ -208,6 +235,7 @@ internal sealed class DockTabs : Border
         var flyout = new MenuFlyout { Placement = PlacementMode.BottomEdgeAlignedRight };
         flyout.Items.Add(Parts.MenuHeading("Where this panel sits"));
         flyout.Items.Add(_map.AsItem());
+        flyout.Items.Add(_moveAll);
         flyout.Items.Add(Parts.MenuHeading("Tabs in this panel"));
         flyout.Items.Add(new Separator());
         flyout.Items.Add(_reset);

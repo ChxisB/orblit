@@ -33,7 +33,7 @@ internal sealed class ProjectSettingsTool
     const double LabelWidth = 200;
     const double SectionsWidth = 190;
     const double BodyHeight = 380;
-    const double ResetWidth = 64;
+    const double ResetWidth = 68;
     const string AiTitle = "AI";
 
     // What a search for the AI section may be looking for.

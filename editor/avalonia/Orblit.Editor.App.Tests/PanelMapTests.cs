@@ -74,7 +74,7 @@ public sealed class PanelMapTests
             var window = OpenAtReferenceSize();
 
             Assert.Equal(["Left column, top", "Left column, bottom", "Right column, top", "Right column, bottom", PanelMap.PopOut], window.SceneDock.Map.Boxes.Select(box => AutomationProperties.GetName(box)));
-            Assert.Equal(["It is here now", "Trades places with the panel there", "Trades places with the panel there", "Nothing is there yet", "Floats over the editor"], Notes(window.SceneDock));
+            Assert.Equal(["It is here now", "Joins the panel there", "Joins the panel there", "Nothing is there yet", "Floats over the editor"], Notes(window.SceneDock));
             Assert.Equal([false, true, true, true, true], Open(window.SceneDock));
             Assert.Equal([UpperLeft], Lit(window.SceneDock));
             Assert.Equal([LowerLeft], Lit(window.FileDock));
@@ -89,6 +89,7 @@ public sealed class PanelMapTests
         {
             var window = OpenAtReferenceSize();
             var right = BoxOf(window.InspectorDock, window);
+            MoveAllTabs(window.SceneDock);
             OpenMenu(window.SceneDock);
             Assert.True(MenuOf(window.SceneDock).IsOpen);
 
@@ -150,6 +151,7 @@ public sealed class PanelMapTests
             var window = OpenAtReferenceSize();
             var dock = window.SceneDock;
             var box = BoxOf(dock, window);
+            MoveAllTabs(dock);
             OpenMenu(dock);
 
             PressBox(dock, Floating);
@@ -197,6 +199,7 @@ public sealed class PanelMapTests
         {
             var window = OpenAtReferenceSize();
             var dock = window.SceneDock;
+            MoveAllTabs(dock);
             OpenMenu(dock);
             PressBox(dock, Floating);
             window.Docks.Locked = true;
@@ -216,6 +219,7 @@ public sealed class PanelMapTests
         {
             var window = OpenAtReferenceSize();
             var map = window.SceneDock.Map;
+            MoveAllTabs(window.SceneDock);
             OpenMenu(window.SceneDock);
 
             // The first box is where the panel sits, so it is off and the walk starts at the next.
@@ -254,6 +258,10 @@ public sealed class PanelMapTests
 
             Key(window, PhysicalKey.ArrowDown);
             var focused = Assert.IsType<MenuItem>(window.FocusManager!.GetFocusedElement());
+            Assert.Equal("Move all tabs", AutomationProperties.GetName(focused));
+
+            Key(window, PhysicalKey.ArrowDown);
+            focused = Assert.IsType<MenuItem>(window.FocusManager!.GetFocusedElement());
             Assert.Equal("Scene", AutomationProperties.GetName(focused));
             Assert.Equal([PanelMap.Hint], map.Words);
         });

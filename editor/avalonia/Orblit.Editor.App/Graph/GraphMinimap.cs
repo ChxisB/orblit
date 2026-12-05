@@ -18,10 +18,10 @@ internal sealed class GraphMinimap : Control
     const double Corner = 9;
 
     // The field fill at 90 percent, so the graph shows faintly through.
-    static readonly IBrush s_back = new ImmutableSolidColorBrush(Color.FromArgb(0xE6, EditorColors.Field.R, EditorColors.Field.G, EditorColors.Field.B));
-    static readonly IPen s_edge = new Pen(EditorBrushes.LineStrong, 1).ToImmutable();
+    static readonly IBrush s_back = EditorBrushes.Live(() => EditorColors.Field.WithAlpha(0xE6));
+    static readonly IPen s_edge = new Pen(EditorBrushes.LineStrong, 1);
     static readonly IBrush s_step = EditorBrushes.GuideLit;
-    static readonly IPen s_view = new Pen(new ImmutableSolidColorBrush(Color.FromArgb(0x66, EditorColors.TextSoft.R, EditorColors.TextSoft.G, EditorColors.TextSoft.B)), 1.5).ToImmutable();
+    static readonly IPen s_view = new Pen(EditorBrushes.Live(() => EditorColors.TextSoft.WithAlpha(0x66)), 1.5);
 
     readonly GraphScene _scene;
     readonly GraphViewport _viewport;
