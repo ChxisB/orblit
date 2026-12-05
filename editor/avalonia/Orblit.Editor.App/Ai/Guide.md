@@ -74,6 +74,16 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## quests
+
+`entity_add` creates a `QuestLog`. Make a `QuestDefinition` resource for each quest. Give it a `quest_id`, which is the name used to start and save it, and a list of `objectives`. Each `QuestObjective` has an `objective_id`, an `event_key` and a `required` count. List the quests the log can start in `quests`.
+
+From a script, `start_quest(quest_id)` starts a quest. `report(event_key, amount)` tells the log that something happened. Every active quest adds the amount to the objectives that wait for that key, and nothing else does any work. A quest is complete when every objective is done. Turn on `ordered` on the definition to make objectives finish in list order.
+
+A journal panel listens to `quest_started`, `objective_progressed`, `objective_completed`, `quest_completed` and `quest_failed`. `get_quest_state`, `get_active_quests` and `get_objective_progress` answer when you draw. `fail_quest` fails an active quest, and `start_quest` runs a failed one again from zero.
+
+For saving, `get_journal` gives plain data. `set_journal` loads it back and looks quests up in `quests`. Keep every quest a save may hold in that list. A dialogue choice in a graph script can call `start_quest` or `report` on the log.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
