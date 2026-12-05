@@ -16,7 +16,7 @@ internal sealed class KindPreview : Border
 {
     internal const string NothingLit = "Pick a thing to see what it does.";
 
-    // The engine has no summary of a class the editor can read, so a class with no plain name says only this.
+    // A class that is in neither table, such as one an add on brings, says only this.
     internal const string NoRow = "One of the engine's own kinds, for experts.";
 
     readonly Border _picture = new()
@@ -46,16 +46,22 @@ internal sealed class KindPreview : Border
     /// <summary>Tells about the kind of this class, named as the list names it. None says what to do.</summary>
     public void Show(string? className, string name)
     {
-        var row = className is null ? null : PlainNames.Of(className);
+        var told = className is null ? null : Told(className);
         _picture.Child = className is null ? null : Icon(className);
         _picture.IsVisible = Title.IsVisible = className is not null;
         Title.Text = name;
         _engine.Text = className;
         _engine.IsVisible = className is not null && className != name;
-        About.Text = className is null ? NothingLit : row?.About ?? NoRow;
-        GoodFor.Text = row is null ? "" : $"Good for: {row.GoodFor}";
-        GoodFor.IsVisible = row is not null;
+        About.Text = className is null ? NothingLit : told?.About ?? NoRow;
+        GoodFor.Text = told is null ? "" : $"Good for: {told.Value.GoodFor}";
+        GoodFor.IsVisible = told is not null;
     }
+
+    // The plain row of a class says it best, and a class without one has its note.
+    internal static (string About, string GoodFor)? Told(string className) =>
+        PlainNames.Of(className) is { } row ? (row.About, row.GoodFor)
+        : ClassNotes.Of(className) is { } note ? (note.About, note.GoodFor)
+        : null;
 
     static EditorIcon Icon(string className)
     {

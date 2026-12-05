@@ -189,12 +189,18 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Settle();
         Console.WriteLine($"  the Add dialog listed {tools.ClassList.Shown.Count} classes in {opening.ElapsedMilliseconds} ms");
         Expect(tools.ClassList.Shown.Count > 200, $"the dialog lists only {tools.ClassList.Shown.Count} classes");
+        var bare = tools.ClassList.Shown.Select(choice => choice.Engine ?? choice.Name).Where(name => KindPreview.Told(name) is null).ToList();
+        Expect(bare.Count == 0, $"the side panel has nothing to say of {string.Join(", ", bare)}");
         Shots.Save(window, Path.Combine(output, "add-dialog.png"));
         // The search box takes text, which this run does not type. Setting it is the only part that is not injected.
         tools.ClassList.SearchBox.Text = "timer";
         await Settle();
         Shots.Save(window, Path.Combine(output, "add-dialog-search.png"));
         Expect(tools.ClassList.Picked?.Name == "Timer", $"the search lights {tools.ClassList.Picked?.Name ?? "nothing"}");
+        tools.ClassList.SearchBox.Text = "BoxContainer";
+        await Settle();
+        Shots.Save(window, Path.Combine(output, "add-dialog-note.png"));
+        Expect(tools.Preview.About.Text != KindPreview.NoRow && tools.Preview.GoodFor.IsVisible, $"the side panel says {tools.Preview.About.Text} of BoxContainer");
         tools.AddDialog.Close();
         await Settle();
     }
