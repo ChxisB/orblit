@@ -7,7 +7,7 @@ import os
 
 import editor_icons_builders
 
-# Editor's own icons
+# Editor's own drawn icons
 icon_sources = Glob("*.svg")
 
 # Module icons
@@ -17,8 +17,10 @@ for path in env.module_icons_paths:
     else:
         icon_sources += Glob(f"{path}/*.svg")  # Custom.
 
-env.CommandNoCache(
+# The map names the Lucide files in lucide/ that stand in for editor icons.
+icons_header = env.CommandNoCache(
     "#engine/editor/themes/editor_icons.gen.h",
-    icon_sources,
+    icon_sources + [File("lucide_map.txt")],
     env.Run(editor_icons_builders.make_editor_icons_action),
 )
+env.Depends(icons_header, Glob("lucide/*.svg"))
