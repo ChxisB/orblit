@@ -74,6 +74,16 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## rebinding
+
+`entity_add` creates an `InputRebinder`. Put the action names the player may change in `actions`. The rebinder never touches an action outside that list. Each action must exist in the Input Map.
+
+From a script, `begin_listening(action)` waits for the next key, mouse button, gamepad button or stick push, and binds it. The rebinder eats every input while it waits, so the game does not see it. Escape cancels. The rebinder sends `listening_started`, `listening_stopped` and `binding_changed`.
+
+A new key or mouse button replaces the keyboard and mouse bindings of that action. A new gamepad input replaces its gamepad bindings. Touch bindings stay. `on_conflict` decides what happens when another action holds the input. `CONFLICT_STEAL` takes it from that action. `CONFLICT_REFUSE` keeps the old binding and sends `binding_refused`. `CONFLICT_ALLOW` lets both hold it.
+
+`get_binding_text(action, group)` returns the label for a button, for example `Space`. `reset_action` and `reset_all` put back the bindings an action had before the rebinder first changed it. `save_file(path)` writes only the changed actions as JSON, and `load_file(path)` reads them back. A missing file, a file over 1 MiB and text that is not JSON each return an error and change nothing. An action with a bad entry is skipped and the rest load.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.

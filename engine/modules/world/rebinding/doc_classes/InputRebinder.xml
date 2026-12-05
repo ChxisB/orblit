@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="InputRebinder" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Lets the player change the key, button or stick an action uses.
+	</brief_description>
+	<description>
+		Edits the [InputMap] while the game runs, so every call to [Input] sees the new binding. Put the actions the player may change in [member actions]. Call [method begin_listening] when the player picks an action in your settings menu. The next key, mouse button, pad button or pushed stick becomes the binding, and [signal binding_changed] says which action changed. Escape cancels.
+		A binding goes to one of two groups. Keys and mouse buttons are the keyboard group. Pad buttons and sticks are the gamepad group. A press replaces the bindings of the action in its own group and leaves the other group alone, so a player keeps a key and a pad button on the same action. [method get_binding_text] gives the text for a menu button.
+		A key keeps its physical code, so a keyboard layout does not move WASD. A stick keeps its direction and counts once it passes [member axis_threshold]. A binding answers every device.
+		[member on_conflict] decides what happens when the new binding is already used by another action in the list.
+		[method get_bindings] and [method set_bindings] turn the changes into plain data, and [method save_file] and [method load_file] write that data as JSON. Only actions that changed are saved, so a new default in a later game version still reaches players who never changed that action.
+		The rebinder listens for input only between [method begin_listening] and the next press. It costs nothing per frame.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="begin_listening">
+			<return type="void" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Waits for the next key, mouse button, pad button or stick push and binds it to [param action]. Calling it again switches to the new action. Prints an error and does nothing if [param action] is not in [member actions] or not in the [InputMap]. Emits [signal listening_started].
+			</description>
+		</method>
+		<method name="cancel_listening">
+			<return type="void" />
+			<description>
+				Stops waiting without changing a binding. Does nothing when not listening. Emits [signal listening_stopped]. Leaving the stage cancels too.
+			</description>
+		</method>
+		<method name="get_binding_text" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="action" type="StringName" />
+			<param index="1" name="group" type="int" enum="InputRebinder.BindingGroup" />
+			<description>
+				Returns the text of the first binding of [param action] in [param group], for example [code]W[/code] or [code]Joypad Button 0 (Bottom Action, Sony Cross, Xbox A, Nintendo B)[/code]. Returns an empty string when the action has nothing in that group.
+			</description>
+		</method>
+		<method name="get_bindings" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				Returns the changed actions as plain data. The result holds only dictionaries, arrays, strings and numbers, so it can be written as JSON. An action the player emptied is saved as an empty list. Events that are not keys, mouse buttons, pad buttons or sticks are not saved.
+			</description>
+		</method>
+		<method name="get_listening_action" qualifiers="const">
+			<return type="StringName" />
+			<description>
+				Returns the action being rebound, or an empty name when not listening.
+			</description>
+		</method>
+		<method name="is_listening" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] between [method begin_listening] and the press that ends it.
+			</description>
+		</method>
+		<method name="load_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Reads a file written by [method save_file] and calls [method set_bindings] with it. Returns [constant ERR_FILE_CANT_OPEN] when the file is missing, [constant ERR_FILE_CORRUPT] when it is larger than 1 MiB and [constant ERR_PARSE_ERROR] when it is not a JSON object.
+			</description>
+		</method>
+		<method name="reset_action">
+			<return type="void" />
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Puts back the events [param action] had before the first change. Other actions keep their bindings, including one that lost a binding to this action. Emits [signal binding_changed]. Does nothing when the action was never changed.
+			</description>
+		</method>
+		<method name="reset_all">
+			<return type="void" />
+			<description>
+				Calls [method reset_action] for every changed action.
+			</description>
+		</method>
+		<method name="save_file" qualifiers="const">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Writes [method get_bindings] to [param path] as JSON. Returns the error of opening or writing the file.
+			</description>
+		</method>
+		<method name="set_bindings">
+			<return type="void" />
+			<param index="0" name="data" type="Dictionary" />
+			<description>
+				Applies data from [method get_bindings]. Each action in the data replaces the keyboard and gamepad bindings of that action. An action that is not in [member actions], not in the [InputMap] or whose entry is bad is skipped with a warning, and the others still load. Prints an error and loads nothing when the data has another version. Call [method reset_all] first to start from the defaults. Emits [signal binding_changed] for each action it applies.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="actions" type="PackedStringArray" setter="set_actions" getter="get_actions" default="PackedStringArray()">
+			The actions the player may change. Others are never touched. Each name must exist in the [InputMap].
+		</member>
+		<member name="axis_threshold" type="float" setter="set_axis_threshold" getter="get_axis_threshold" default="0.6">
+			How far a stick must be pushed to count as a press while listening. A lower value picks up a light touch. Clamped to [code]0.1[/code] to [code]1[/code].
+		</member>
+		<member name="on_conflict" type="int" setter="set_on_conflict" getter="get_on_conflict" enum="InputRebinder.ConflictRule" default="1">
+			What to do when the new binding is already used by another action in [member actions]. Applies only inside the list.
+		</member>
+	</members>
+	<signals>
+		<signal name="binding_changed">
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Emitted for each action whose bindings changed, including one that lost a binding to [constant CONFLICT_STEAL] and one that was reset or loaded. Redraw its menu text here.
+			</description>
+		</signal>
+		<signal name="binding_refused">
+			<param index="0" name="action" type="StringName" />
+			<param index="1" name="held_by" type="StringName" />
+			<description>
+				Emitted when [constant CONFLICT_REFUSE] stopped a binding because [param held_by] uses it. Nothing changed and listening has ended.
+			</description>
+		</signal>
+		<signal name="listening_started">
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Emitted by [method begin_listening]. Show the prompt here.
+			</description>
+		</signal>
+		<signal name="listening_stopped">
+			<param index="0" name="action" type="StringName" />
+			<description>
+				Emitted when listening ends, by a press, Escape, [method cancel_listening] or leaving the stage. Hide the prompt here.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="CONFLICT_ALLOW" value="0" enum="ConflictRule">
+			Both actions keep the binding. Pressing it triggers both.
+		</constant>
+		<constant name="CONFLICT_STEAL" value="1" enum="ConflictRule">
+			The other action loses the binding and is left without it. [signal binding_changed] is emitted for it.
+		</constant>
+		<constant name="CONFLICT_REFUSE" value="2" enum="ConflictRule">
+			The change is refused and [signal binding_refused] is emitted.
+		</constant>
+		<constant name="GROUP_KEYBOARD" value="0" enum="BindingGroup">
+			Keys and mouse buttons.
+		</constant>
+		<constant name="GROUP_GAMEPAD" value="1" enum="BindingGroup">
+			Pad buttons and sticks.
+		</constant>
+	</constants>
+</class>
