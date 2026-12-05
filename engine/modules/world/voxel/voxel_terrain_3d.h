@@ -5,6 +5,7 @@
 
 #include "voxel_field.h"
 #include "voxel_generator.h"
+#include "voxel_lod.h"
 #include "voxel_mesher.h"
 
 #include "core/containers/hash_map.h"
@@ -23,7 +24,10 @@ class StaticBody3D;
 // a box or a capsule, and undo gives back the chunks it changed. Only the chunks a brush changed
 // are kept when they leave the view and written by `save_edits`.
 // A frame makes at most `generate_per_frame` chunks and `mesh_per_frame` meshes, and does nothing
-// when the viewer has not moved to another chunk. Do not scale the entity: use `voxel_size`.
+// when the viewer has not moved to another chunk. Past the view, `lod_levels` levels of coarser
+// ground are drawn without collision. A coarse mesh comes from the generator and the edited chunks,
+// holds no chunk, and is made once the view is complete, `generate_per_frame` cells a frame.
+// Do not scale the entity: use `voxel_size`.
 class VoxelTerrain3D final : public Entity3D {
 	ORBLIT_CLASS(VoxelTerrain3D, Entity3D);
 
@@ -43,6 +47,12 @@ private:
 		StaticBody3D *body = nullptr; // A child of the mesh, so a mesh frees it.
 	};
 
+	// The cells a level draws were worked out for these boxes.
+	struct LodCache {
+		VoxelLodBox box;
+		VoxelLodBox inner;
+	};
+
 	VoxelField field;
 	VoxelMesher mesher;
 	VoxelGeneratorSettings generator_settings;
@@ -51,6 +61,12 @@ private:
 	HashMap<Vector3i, ChunkView> views; // A chunk with a view and no mesh has no surface.
 	HashSet<Vector3i> stale; // Chunks whose mesh no longer matches their samples.
 	LocalVector<Vector3i> view_order; // Offsets from the viewer, nearest first.
+	VoxelLod lod;
+	HashMap<Vector3i, ChunkView> lod_views[VoxelLod::MAX_LEVELS]; // Index 0 is level 1. A view has no body.
+	HashSet<Vector3i> lod_stale[VoxelLod::MAX_LEVELS];
+	LocalVector<Vector3i> lod_wanted[VoxelLod::MAX_LEVELS];
+	LodCache lod_cache[VoxelLod::MAX_LEVELS];
+	bool lod_cache_valid = false;
 	LocalVector<VoxelEdit> undo_stack;
 	LocalVector<VoxelEdit> redo_stack;
 	LocalVector<Vector3i> scratch;
@@ -66,6 +82,7 @@ private:
 	int generate_per_frame = 4;
 	int mesh_per_frame = 2;
 	int max_undo = 32;
+	int lod_levels = 0;
 
 	void rebuild_order();
 	void restart_generation();
@@ -80,10 +97,17 @@ private:
 	void free_view(ChunkView &r_view);
 	void remove_view(const Vector3i &p_chunk);
 	void mark_stale(const Vector3i &p_first, const Vector3i &p_last);
+	void mark_all_stale();
+	void update_lod_lists();
+	void prune_lod(int p_level);
+	void clear_lod();
+	bool refresh_lod();
+	bool needs_lod_refresh(const VoxelLodCell &p_cell) const;
+	void build_lod_cell(const VoxelLodCell &p_cell);
 	void apply_edit(const VoxelShape &p_shape, EditMode p_mode);
 	void step_history(LocalVector<VoxelEdit> &r_from, LocalVector<VoxelEdit> &r_to);
 	Vector3 to_voxels(const Vector3 &p_world) const;
-	MeshInstance3D *make_mesh_instance(const Vector3i &p_chunk, const VoxelMesher::Output &p_mesh);
+	MeshInstance3D *make_mesh_instance(const Vector3 &p_position, const VoxelMesher::Output &p_mesh);
 	StaticBody3D *make_body(const VoxelMesher::Output &p_mesh);
 
 protected:
@@ -105,6 +129,10 @@ public:
 	int get_mesh_per_frame() const { return mesh_per_frame; }
 	void set_max_undo(int p_edits);
 	int get_max_undo() const { return max_undo; }
+	// Levels of coarser ground past the view, each twice as wide as the one before and meshed from
+	// samples twice as far apart. 0 draws only the view.
+	void set_lod_levels(int p_levels);
+	int get_lod_levels() const { return lod_levels; }
 	void set_material(const Ref<Material> &p_material);
 	Ref<Material> get_material() const { return material; }
 
@@ -118,6 +146,10 @@ public:
 	float get_noise_frequency() const { return generator_settings.frequency; }
 	void set_cave_size(float p_size);
 	float get_cave_size() const { return generator_settings.cave_size; }
+	// Takes the ground height from a float image in place of noise. A null image gives the noise
+	// back. A picture that is not usable is refused and the ground stays as it was.
+	void set_height_map(const Ref<Image> &p_image, const Vector2 &p_origin, float p_meters_per_pixel);
+	bool has_height_map() const { return !generator_settings.heights.is_empty(); }
 
 	// Does one frame of streaming around a world point. The terrain does this itself each frame
 	// around the active camera, or around its own origin when there is no camera.
@@ -134,9 +166,14 @@ public:
 
 	// The distance to the surface in meters, negative in the ground. NaN where no chunk is loaded.
 	float get_distance_at(const Vector3 &p_world_point) const;
+	// The first point where a ray enters the ground, as `hit`, `position`, `normal` and `distance`,
+	// in world meters. A ray that starts in the ground hits at distance 0. `hit` is false when the
+	// ray reaches `max_distance` or a chunk that is not loaded, and then holds no other key.
+	Dictionary raycast(const Vector3 &p_from, const Vector3 &p_direction, float p_max_distance) const;
 	int get_chunk_count() const { return field.get_chunk_count(); }
 	int get_edited_chunk_count() const { return field.count_edited_chunks(); }
 	int get_mesh_count() const;
+	int get_lod_mesh_count() const;
 	int get_body_count() const;
 	int64_t get_memory_bytes() const;
 

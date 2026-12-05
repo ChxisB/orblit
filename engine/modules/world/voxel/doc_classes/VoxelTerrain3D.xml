@@ -11,7 +11,8 @@
 		Only the chunks a brush changed are kept when they leave the view. The generator makes the rest again when the viewer returns. [method save_edits] writes those chunks to a file, and [method load_edits] reads them back into a terrain with the same generator settings. Changing a generator setting makes the unedited chunks again and keeps the edited ones as they are.
 		All three renderers draw the terrain as ordinary triangles, so the renderer does not change how it looks. Chunks are meshed on the main thread, within the budget above, so a web export works the same way.
 		Do not scale the entity. Use [member voxel_size] to make the voxels larger or smaller. Moving and turning the entity is fine.
-		The terrain has no level of detail. Every chunk in view is meshed at full detail, so keep [member view_distance] as small as the game allows.
+		Every chunk in view is meshed at full detail. Set [member lod_levels] above [code]0[/code] to draw coarser ground past the view, so that [member view_distance] can stay small. Coarse ground has no collision.
+		[method set_height_map] takes the ground height from a picture in place of noise, and [method raycast] finds where a ray meets the ground, for a brush that follows the mouse.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -69,6 +70,12 @@
 				Returns how many loaded chunks a brush has changed. These are the chunks [method save_edits] writes.
 			</description>
 		</method>
+		<method name="get_lod_mesh_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many coarse meshes are drawn now, over every level. A coarse cell with no ground in it has no mesh and does not count.
+			</description>
+		</method>
 		<method name="get_memory_bytes" qualifiers="const">
 			<return type="int" />
 			<description>
@@ -93,6 +100,12 @@
 				Returns how many edits [method undo] can take back.
 			</description>
 		</method>
+		<method name="has_height_map" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when a height map set with [method set_height_map] is in use.
+			</description>
+		</method>
 		<method name="is_streaming_complete" qualifiers="const">
 			<return type="bool" />
 			<description>
@@ -106,6 +119,17 @@
 				Reads the chunks that [method save_edits] wrote and puts them in the terrain, in place of the chunks with the same coordinates. Clears the undo and redo lists. A file that is short, damaged or from another version loads nothing and returns an error.
 			</description>
 		</method>
+		<method name="raycast" qualifiers="const">
+			<return type="Dictionary" />
+			<param index="0" name="from" type="Vector3" />
+			<param index="1" name="direction" type="Vector3" />
+			<param index="2" name="max_distance" type="float" />
+			<description>
+				Finds where a ray first enters the ground. [param from] and [param direction] are in world coordinates and [param max_distance] is in meters. The result always has [code]hit[/code]. When it is [code]true[/code] the result also has [code]position[/code] and [code]normal[/code] in world coordinates, and [code]distance[/code] in meters from [param from]. A ray that starts inside the ground hits at distance [code]0[/code].
+				[code]hit[/code] is [code]false[/code] when the ray reaches [param max_distance] or a chunk that is not loaded. It is also [code]false[/code], with an error printed, when the direction is zero or not a number, when [param max_distance] is not above zero, when the ray is too long or too far from the origin, and when the terrain is not in the stage.
+				The ray steps by half the distance to the surface, at most 2 voxels, then narrows the last step. A wall thinner than a step can be missed when the ray starts far from it. Only the chunks in view are tested, and coarse ground is not.
+			</description>
+		</method>
 		<method name="redo">
 			<return type="void" />
 			<description>
@@ -117,6 +141,17 @@
 			<param index="0" name="path" type="String" />
 			<description>
 				Writes every chunk a brush changed to [param path]. The generator makes the other chunks again, so the file is as small as the digging. A file for a terrain with another seed or other generator settings gives a different world around the edits.
+			</description>
+		</method>
+		<method name="set_height_map">
+			<return type="void" />
+			<param index="0" name="image" type="Image" />
+			<param index="1" name="origin" type="Vector2" />
+			<param index="2" name="meters_per_pixel" type="float" />
+			<description>
+				Takes the ground height from [param image] in place of the noise. The image must be a float image ([constant Image.FORMAT_RF]) between 2 and 4096 pixels on each side. Each pixel is a height in meters. A pixel that is [code]NAN[/code] has no height. Pixel [code](0, 0)[/code] sits at [param origin] on the ground plane, as x and z in meters, and each pixel is [param meters_per_pixel] wide.
+				The ground between pixels is blended from the four around it. Where the picture ends, or where a pixel has no height, the noise takes over, so the ground can step at the edge. A copy of the pixels is kept, so a later change to [param image] does not move the ground. A map of 4096 by 4096 pixels holds 64 MiB.
+				Pass a null image to go back to the noise. An image that is not usable is refused with an error and the ground stays as it was. Setting a map makes the unedited chunks again and keeps the edited ones. [member voxel_size] does not change the heights, because they are in meters.
 			</description>
 		</method>
 		<method name="undo">
@@ -149,6 +184,10 @@
 		<member name="height_scale" type="float" setter="set_height_scale" getter="get_height_scale" default="24.0">
 			How high the hills rise above [member base_height], in voxels. [code]0[/code] gives flat ground. A negative value is set to [code]0[/code].
 		</member>
+		<member name="lod_levels" type="int" setter="set_lod_levels" getter="get_lod_levels" default="0">
+			How many levels of coarser ground the terrain draws past the view, from [code]0[/code] to [code]3[/code]. Each level is twice as wide as the one before and is meshed from samples twice as far apart. A coarse cell comes from the generator and from any edited chunk, holds no samples of its own, and has no collision. Coarse cells are made once the chunks in view are complete, at most [member generate_per_frame] in a frame.
+			A wall of skirt hangs from the edge of each mesh to hide the crack where two levels meet. It hangs against the normal, so a seam through an overhang can show a thin gap. Level [code]0[/code] draws a box one chunk wider than [member view_distance] on some sides, so that each coarse cell sits wholly outside it.
+		</member>
 		<member name="material" type="Material" setter="set_material" getter="get_material">
 			The material every chunk uses. The mesh has positions and normals and no texture coordinates, so use a material that does not need them, such as a [ShaderMaterial] that shades by height and slope.
 		</member>
@@ -168,7 +207,7 @@
 			How many chunks the terrain meshes around the viewer on the ground plane. A chunk is 16 voxels across. It is kept between [code]1[/code] and [code]12[/code].
 		</member>
 		<member name="view_height" type="int" setter="set_view_height" getter="get_view_height" default="2">
-			How many chunks the terrain meshes above and below the viewer. It is kept between [code]1[/code] and [code]8[/code].
+			How many chunks the terrain meshes above and below the viewer. It is kept between [code]1[/code] and [code]8[/code]. Ground outside that box is not made, so a camera more than this many chunks above the ground sees none. Keep the camera within [member view_height] chunks of the ground.
 		</member>
 		<member name="voxel_size" type="float" setter="set_voxel_size" getter="get_voxel_size" default="1.0">
 			The size of one voxel in meters. A larger voxel makes a coarser surface and covers more ground for the same cost. It cannot go below [code]0.01[/code].
