@@ -1,0 +1,115 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="TestCase" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Base class of a game test. Each method that starts with [code]test_[/code] is one test.
+	</brief_description>
+	<description>
+		Extend [TestCase] in a script and write one method for each thing the game must do. A method is a test when its name starts with [code]test_[/code], or with [code]Test[/code] and a capital letter, as C# names do. [GameTestLoop] finds every test case in the project, runs each test and reports the failures.
+		A failed assertion is recorded and the test goes on. A test passes when it recorded nothing.
+		Before each test the stage is the one the game runs in. The test adds entities to its root, calls [method step] to let frames pass, and asserts on what it finds. After each test the runner frees every entity the test added to the root, so tests do not see each other's entities.
+		The runner runs each test that passes a second time and counts the objects alive before and after it. A test that leaves an object behind fails with the classes of the objects it left. Free what the test makes, or let the stage own it.
+		[codeblocks]
+		[csharp]
+		using Orblit;
+
+		[GlobalClass]
+		public partial class EntityTests : TestCase
+		{
+		    public void TestAddedEntityIsInTheStage()
+		    {
+		        var entity = new Entity();
+		        GetStage().Root.AddChild(entity);
+		        Step(2);
+		        AssertTrue(entity.IsInsideStage(), "the entity is in the stage");
+		    }
+		}
+		[/csharp]
+		[/codeblocks]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="_after_each" qualifiers="virtual">
+			<return type="void" />
+			<description>
+				Called after each test, once the test has ended. Use it to undo what [method _before_each] did.
+			</description>
+		</method>
+		<method name="_before_each" qualifiers="virtual">
+			<return type="void" />
+			<description>
+				Called before each test. Use it to build what every test in the case needs.
+			</description>
+		</method>
+		<method name="assert_almost_equal">
+			<return type="void" />
+			<param index="0" name="expected" type="float" />
+			<param index="1" name="actual" type="float" />
+			<param index="2" name="tolerance" type="float" default="1e-05" />
+			<param index="3" name="message" type="String" default="&quot;&quot;" />
+			<description>
+				Records a failure when [param actual] is further from [param expected] than [param tolerance]. Use it for floats, which are seldom exactly equal.
+			</description>
+		</method>
+		<method name="assert_equal">
+			<return type="void" />
+			<param index="0" name="expected" type="Variant" />
+			<param index="1" name="actual" type="Variant" />
+			<param index="2" name="message" type="String" default="&quot;&quot;" />
+			<description>
+				Records a failure when [param expected] and [param actual] differ. The comparison is [Variant] equality, so [code]1[/code] and [code]1.0[/code] are different.
+			</description>
+		</method>
+		<method name="assert_false">
+			<return type="void" />
+			<param index="0" name="condition" type="bool" />
+			<param index="1" name="message" type="String" default="&quot;&quot;" />
+			<description>
+				Records a failure when [param condition] is [code]true[/code]. The [param message] names what was checked.
+			</description>
+		</method>
+		<method name="assert_not_equal">
+			<return type="void" />
+			<param index="0" name="unexpected" type="Variant" />
+			<param index="1" name="actual" type="Variant" />
+			<param index="2" name="message" type="String" default="&quot;&quot;" />
+			<description>
+				Records a failure when [param actual] equals [param unexpected].
+			</description>
+		</method>
+		<method name="assert_true">
+			<return type="void" />
+			<param index="0" name="condition" type="bool" />
+			<param index="1" name="message" type="String" default="&quot;&quot;" />
+			<description>
+				Records a failure when [param condition] is [code]false[/code]. The [param message] names what was checked.
+			</description>
+		</method>
+		<method name="fail">
+			<return type="void" />
+			<param index="0" name="message" type="String" />
+			<description>
+				Records a failure with [param message].
+			</description>
+		</method>
+		<method name="get_random" qualifiers="const">
+			<return type="RandomNumberGenerator" />
+			<description>
+				Returns a random number generator seeded by the run. The report prints the seed, and [code]--seed=[/code] repeats a run, so a test that uses random values can be run again with the same values.
+			</description>
+		</method>
+		<method name="get_stage" qualifiers="const">
+			<return type="Stage" />
+			<description>
+				Returns the stage the test runs in. Add entities to its root.
+			</description>
+		</method>
+		<method name="step">
+			<return type="void" />
+			<param index="0" name="frames" type="int" default="1" />
+			<description>
+				Runs [param frames] frames of the stage. Each frame is a physics step and then a process step, with a fixed delta of one sixtieth of a second, so the result does not depend on how fast the machine runs.
+			</description>
+		</method>
+	</methods>
+</class>

@@ -74,6 +74,16 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## tests
+
+A test is a C# script that extends `TestCase`. Give the class `[GlobalClass]` so the engine finds it. Each public method whose name starts with `Test` and a capital letter is one test.
+
+`script_create` writes the file, as for any script. Write the assertions with `AssertTrue`, `AssertEqual` and `AssertAlmostEqual`. A failed assertion is recorded and the test goes on.
+
+A test adds entities to the stage root and calls `Step` to let frames pass. The runner frees what a test adds to the root. It runs each passing test twice and fails the test that leaves an object alive.
+
+The editor has no way to run tests yet. A person runs them with `orblit --headless --main-loop GameTestLoop`. The options `--filter=`, `--seed=` and `--report=` come after `--`. Say so, and do not claim a test passed.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
