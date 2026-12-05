@@ -50,6 +50,7 @@ CharacterBody3D *BodyController3D::_find_body() const {
 }
 
 // The capsule is a child of the body and stands on the body origin. The radius keeps the proportion it had.
+// A crouch shortens the capsule and leaves the radius alone, so the body is not narrower down there.
 void BodyController3D::_fit_shape() {
 	if (body == nullptr) {
 		return;
@@ -64,11 +65,13 @@ void BodyController3D::_fit_shape() {
 			capsule = capsule->duplicate();
 			holder->set_shape(capsule);
 			fitted_shape = capsule;
+			capsule_radius_ratio = capsule->get_radius() / capsule->get_height();
 		}
-		const float radius_ratio = capsule->get_radius() / capsule->get_height();
-		capsule->set_height(height);
-		capsule->set_radius(height * radius_ratio);
-		holder->set_position(Vector3(holder->get_position().x, height * 0.5f, holder->get_position().z));
+		const float current = get_current_height();
+		capsule->set_height(current);
+		// A radius over half the height would stretch the capsule back, so a deep crouch narrows it instead.
+		capsule->set_radius(MIN(height * capsule_radius_ratio, current * 0.5f));
+		holder->set_position(Vector3(holder->get_position().x, current * 0.5f, holder->get_position().z));
 		return;
 	}
 }
@@ -109,14 +112,42 @@ BodyController3D::HeightPreset BodyController3D::get_height_preset() const {
 	return HEIGHT_CUSTOM;
 }
 
+// The capsule would grow upward from the floor by the height the crouch took away.
+bool BodyController3D::_is_ceiling_low() const {
+	return body->test_move(body->get_global_transform(), Vector3(0.0f, height - get_current_height(), 0.0f));
+}
+
+void BodyController3D::_update_crouch(const ControlInput &p_input, float p_step_time) {
+	crouch_wanted = CrouchMath::wants_crouch(crouch, crouch_wanted, p_input);
+	// The ceiling is asked only while the body is down and wants up, so a standing body pays nothing.
+	crouching = crouch_wanted || (crouch_amount > 0.0f && _is_ceiling_low());
+	const float amount = CrouchMath::advance(crouch, crouch_amount, crouching, p_step_time);
+	if (amount == crouch_amount) {
+		return;
+	}
+	crouch_amount = amount;
+	_fit_shape();
+	apply_view();
+}
+
+void BodyController3D::_reset_crouch() {
+	crouch_wanted = false;
+	crouching = false;
+	crouch_amount = 0.0f;
+}
+
 void BodyController3D::tick(double p_delta) {
 	if (!active || body == nullptr) {
 		return;
 	}
 	const ControlInput input = _build_input();
 	_consume_input();
+	// A frozen body keeps its pose, so a cutscene does not stand a crouched player up.
+	if (!frozen) {
+		_update_crouch(input, float(p_delta));
+	}
 
-	const MotorFrame frame{ input, get_wish_direction(input), body->is_on_floor(), float(p_delta) };
+	const MotorFrame frame{ input, get_wish_direction(input), body->is_on_floor(), float(p_delta), crouch_amount };
 	motor_state = MovementMotor::step(settings, motor_state, frame);
 	body->set_velocity(motor_state.velocity);
 	body->move_and_slide();
@@ -124,13 +155,13 @@ void BodyController3D::tick(double p_delta) {
 	after_move(float(p_delta));
 }
 
-void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_sprint) {
+void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_sprint, bool p_crouch) {
 	// A sampler may feed every controller under a switch. Only the active one listens.
 	if (!active) {
 		return;
 	}
 	move = p_move;
-	const uint8_t held = uint8_t((p_jump ? ControlInput::BUTTON_JUMP : 0) | (p_sprint ? ControlInput::BUTTON_SPRINT : 0));
+	const uint8_t held = uint8_t((p_jump ? ControlInput::BUTTON_JUMP : 0) | (p_sprint ? ControlInput::BUTTON_SPRINT : 0) | (p_crouch ? ControlInput::BUTTON_CROUCH : 0));
 	latched_presses |= uint8_t(held & ~pushed_buttons);
 	pushed_buttons = held;
 }
@@ -153,11 +184,18 @@ void BodyController3D::activate() {
 	pushed_buttons = 0;
 	latched_presses = 0;
 	last_tick_buttons = 0;
+	// shortcut: a body stands up at once on a switch, so under a low ceiling it can clip. Carry the crouch in ControllerState to upgrade.
+	_reset_crouch();
 	_fit_shape();
 	on_activate();
 }
 
 void BodyController3D::deactivate() {
+	// The shared capsule goes back to full height, so the next controller reads its proportions as authored.
+	if (crouch_amount > 0.0f) {
+		_reset_crouch();
+		_fit_shape();
+	}
 	active = false;
 }
 
@@ -184,12 +222,15 @@ PackedStringArray BodyController3D::get_configuration_warnings() const {
 }
 
 void BodyController3D::register_members() {
-	ClassRegistry::bind_method(D_METHOD("set_input", "move", "jump", "sprint"), &BodyController3D::set_input);
+	ClassRegistry::bind_method(D_METHOD("set_input", "move", "jump", "sprint", "crouch"), &BodyController3D::set_input, DEFVAL(false));
 	ClassRegistry::bind_method(D_METHOD("look", "delta"), &BodyController3D::look);
 	ClassRegistry::bind_method(D_METHOD("is_active"), &BodyController3D::is_active);
 
 	ClassRegistry::bind_method(D_METHOD("set_height", "height"), &BodyController3D::set_height);
 	ClassRegistry::bind_method(D_METHOD("get_height"), &BodyController3D::get_height);
+	ClassRegistry::bind_method(D_METHOD("get_current_height"), &BodyController3D::get_current_height);
+	ClassRegistry::bind_method(D_METHOD("get_crouch_amount"), &BodyController3D::get_crouch_amount);
+	ClassRegistry::bind_method(D_METHOD("is_crouching"), &BodyController3D::is_crouching);
 	ClassRegistry::bind_method(D_METHOD("set_height_preset", "preset"), &BodyController3D::set_height_preset);
 	ClassRegistry::bind_method(D_METHOD("get_height_preset"), &BodyController3D::get_height_preset);
 
@@ -214,6 +255,14 @@ void BodyController3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_coyote_time"), &BodyController3D::get_coyote_time);
 	ClassRegistry::bind_method(D_METHOD("set_jump_buffer_time", "time"), &BodyController3D::set_jump_buffer_time);
 	ClassRegistry::bind_method(D_METHOD("get_jump_buffer_time"), &BodyController3D::get_jump_buffer_time);
+	ClassRegistry::bind_method(D_METHOD("set_crouch_height_scale", "scale"), &BodyController3D::set_crouch_height_scale);
+	ClassRegistry::bind_method(D_METHOD("get_crouch_height_scale"), &BodyController3D::get_crouch_height_scale);
+	ClassRegistry::bind_method(D_METHOD("set_crouch_speed_scale", "scale"), &BodyController3D::set_crouch_speed_scale);
+	ClassRegistry::bind_method(D_METHOD("get_crouch_speed_scale"), &BodyController3D::get_crouch_speed_scale);
+	ClassRegistry::bind_method(D_METHOD("set_crouch_time", "time"), &BodyController3D::set_crouch_time);
+	ClassRegistry::bind_method(D_METHOD("get_crouch_time"), &BodyController3D::get_crouch_time);
+	ClassRegistry::bind_method(D_METHOD("set_crouch_toggle", "toggle"), &BodyController3D::set_crouch_toggle);
+	ClassRegistry::bind_method(D_METHOD("is_crouch_toggle"), &BodyController3D::is_crouch_toggle);
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "height", PROPERTY_HINT_RANGE, "0.3,3,0.01,or_greater,suffix:m"), "set_height", "get_height");
 	// Not stored, because the preset is read back from the height.
@@ -228,9 +277,14 @@ void BodyController3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "jump_speed", PROPERTY_HINT_RANGE, "0,50,0.01,or_greater,suffix:m/s"), "set_jump_speed", "get_jump_speed");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "coyote_time", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:s"), "set_coyote_time", "get_coyote_time");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "jump_buffer_time", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:s"), "set_jump_buffer_time", "get_jump_buffer_time");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crouch_height_scale", PROPERTY_HINT_RANGE, "0.2,1,0.01"), "set_crouch_height_scale", "get_crouch_height_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crouch_speed_scale", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater"), "set_crouch_speed_scale", "get_crouch_speed_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crouch_time", PROPERTY_HINT_RANGE, "0,2,0.01,or_greater,suffix:s"), "set_crouch_time", "get_crouch_time");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "crouch_toggle"), "set_crouch_toggle", "is_crouch_toggle");
 
 	// Without these the doctool reads an abstract class's defaults from one subclass, which has its own pitch limit.
 	const MotorSettings motor;
+	const CrouchSettings crouch_defaults;
 	ADD_PROPERTY_DEFAULT("height", DEFAULT_HEIGHT);
 	ADD_PROPERTY_DEFAULT("height_preset", int(HEIGHT_CUSTOM));
 	ADD_PROPERTY_DEFAULT("frozen", false);
@@ -243,6 +297,10 @@ void BodyController3D::register_members() {
 	ADD_PROPERTY_DEFAULT("jump_speed", motor.jump_speed);
 	ADD_PROPERTY_DEFAULT("coyote_time", motor.coyote_time);
 	ADD_PROPERTY_DEFAULT("jump_buffer_time", motor.jump_buffer_time);
+	ADD_PROPERTY_DEFAULT("crouch_height_scale", crouch_defaults.height_scale);
+	ADD_PROPERTY_DEFAULT("crouch_speed_scale", motor.crouch_scale);
+	ADD_PROPERTY_DEFAULT("crouch_time", crouch_defaults.transition_time);
+	ADD_PROPERTY_DEFAULT("crouch_toggle", crouch_defaults.toggle);
 
 	BIND_ENUM_CONSTANT(HEIGHT_CUSTOM);
 	BIND_ENUM_CONSTANT(HEIGHT_THREE_FEET);

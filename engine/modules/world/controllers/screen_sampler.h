@@ -17,11 +17,13 @@ class ScreenSampler final : public Entity {
 	EntityPath look_stick_path;
 	EntityPath jump_button_path;
 	EntityPath sprint_button_path;
+	EntityPath crouch_button_path;
 	EntityRef<BodyController3D> controller;
 	EntityRef<VirtualJoystick> move_stick;
 	EntityRef<VirtualJoystick> look_stick;
 	EntityRef<BaseButton> jump_button;
 	EntityRef<BaseButton> sprint_button;
+	EntityRef<BaseButton> crouch_button;
 	float look_speed = 3.0f;
 	bool was_driving = false;
 
@@ -48,6 +50,8 @@ public:
 	EntityPath get_jump_button() const { return jump_button_path; }
 	void set_sprint_button(const EntityPath &p_path) { _set_path(sprint_button_path, p_path); }
 	EntityPath get_sprint_button() const { return sprint_button_path; }
+	void set_crouch_button(const EntityPath &p_path) { _set_path(crouch_button_path, p_path); }
+	EntityPath get_crouch_button() const { return crouch_button_path; }
 
 	void set_look_speed(float p_speed) { look_speed = MAX(p_speed, 0.0f); }
 	float get_look_speed() const { return look_speed; }
