@@ -123,6 +123,7 @@ internal sealed class FakeScene : IEditorScene
     {
         ["Camera3D"] = "Entity3D",
         ["MeshInstance3D"] = "GeometryInstance3D",
+        ["River3D"] = "MeshInstance3D",
         ["GeometryInstance3D"] = "VisualInstance3D",
         ["DirectionalLight3D"] = "Light3D",
         ["Light3D"] = "VisualInstance3D",
@@ -153,6 +154,11 @@ internal sealed class FakeScene : IEditorScene
             new("Entity3D", "Visibility", "visible", 1, true),
         ],
         ["Light3D"] = [new("Light3D", "Light", "light_color", 20, Vector4.One) { Hint = 21 }],
+        ["River3D"] =
+        [
+            new("River3D", "", "curve", 24, RiverCurve) { Hint = 17, HintString = "Curve3D" },
+            new("River3D", "", "width", 3, 4.0) { Hint = 1, HintString = "0.1,100,0.1,or_greater,suffix:m" },
+        ],
         ["Camera3D"] =
         [
             new("Camera3D", "", "cull_mask", 2, 1048575L) { Hint = 10 },
@@ -165,6 +171,19 @@ internal sealed class FakeScene : IEditorScene
             new("Camera3D", "", "far", 3, 4000.0) { Hint = 1, HintString = "0.01,4000,0.01,or_greater,exp,suffix:m" },
         ],
     };
+
+    /// <summary>The handle of the curve a River3D holds until a test gives it another.</summary>
+    public const nint RiverCurve = 9000;
+
+    /// <summary>The points of each curve resource. A River3D's curve starts as a straight run of three points.</summary>
+    public Dictionary<nint, IReadOnlyList<CurvePoint>> Curves { get; } = new()
+    {
+        [RiverCurve] = [.. Enumerable.Range(0, 3).Select(at => new CurvePoint(new Vector3(0, 0, -4 * at), Vector3.Zero, Vector3.Zero, 0))],
+    };
+
+    public IReadOnlyList<CurvePoint> CurvePointsOf(nint curve) => Curves.GetValueOrDefault(curve, []);
+
+    public void SetCurvePoints(nint curve, IReadOnlyList<CurvePoint> points) => Curves[curve] = points;
 
     /// <summary>Every property value the window set, by entity and name.</summary>
     public Dictionary<(nint Entity, string Name), object> PropertyValues { get; } = [];

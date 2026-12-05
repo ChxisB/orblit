@@ -33,6 +33,8 @@ internal sealed class InspectorPanel : StackPanel
     readonly PropertyGroup _transform;
     readonly StackPanel _sections = new();
     readonly List<PropertyRow> _rows = [];
+    // The path editors under the rows that hold a curve, by property name.
+    readonly List<(string Name, CurveRows Rows)> _curves = [];
     // Whether each group was open, by title, so a group keeps its fold from one entity to the next.
     readonly Dictionary<string, bool> _folds = [];
     readonly ScriptRow _script = new();
@@ -116,6 +118,9 @@ internal sealed class InspectorPanel : StackPanel
 
     internal IReadOnlyList<PropertyRow> Rows => _rows;
 
+    /// <summary>The point rows under each curve setting.</summary>
+    internal IReadOnlyList<CurveRows> Paths => [.. _curves.Select(curve => curve.Rows)];
+
     bool IsSelected => _scene is not null && _node is not null;
 
     bool IsEditable => IsSelected && _picked.All(node => _scene!.IsEntity3D(node.Handle));
@@ -132,6 +137,7 @@ internal sealed class InspectorPanel : StackPanel
         {
             ShowExtras();
         }
+        ShowPaths();
         ShowRows();
     }
 
@@ -206,6 +212,10 @@ internal sealed class InspectorPanel : StackPanel
         {
             row.IsVisible = label.Contains(_filter, StringComparison.OrdinalIgnoreCase);
         }
+        foreach (var (name, rows) in _curves)
+        {
+            rows.IsVisible = _rows.Any(row => row.PropertyName == name && row.IsVisible);
+        }
         foreach (var section in _sections.Children.OfType<Panel>())
         {
             foreach (var group in section.Children.OfType<PropertyGroup>())
@@ -278,6 +288,16 @@ internal sealed class InspectorPanel : StackPanel
         }
     }
 
+    // A path is edited for one entity at a time, because its curve may be shared. It reads the curve on every
+    // show and not only on a new pick, so an undo that puts the points back shows in the rows.
+    void ShowPaths()
+    {
+        foreach (var (name, rows) in _curves)
+        {
+            rows.Show(_scene is not null && _picked.Count == 1 && Own(_picked[0].Handle, name) is nint curve ? _scene!.CurvePointsOf(curve) : null);
+        }
+    }
+
     // A vector that differs on an axis is NaN there, so the other axes still show. Any other value that differs
     // is Mixed.
     static object? Shared(object?[] values) => values switch
@@ -322,6 +342,7 @@ internal sealed class InspectorPanel : StackPanel
         _sections.Children.Clear();
         _transformRows.Children.RemoveRange(s_vectorNames.Length, _transformRows.Children.Count - s_vectorNames.Length);
         _rows.Clear();
+        _curves.Clear();
         foreach (var className in _chain)
         {
             var own = properties.Where(property => property.Class == className).ToArray();
@@ -331,19 +352,43 @@ internal sealed class InspectorPanel : StackPanel
             if (transform)
             {
                 section.Children.Add(_transform);
-                _transformRows.Children.AddRange(own.Where(property => property.Group == "Transform" && !s_vectorNames.Contains(property.Name)).Select(Row));
+                _transformRows.Children.AddRange(own.Where(property => property.Group == "Transform" && !s_vectorNames.Contains(property.Name)).SelectMany(Pieces));
             }
-            section.Children.AddRange(own.Where(property => property.Group.Length == 0).Select(Row));
+            section.Children.AddRange(own.Where(property => property.Group.Length == 0).SelectMany(Pieces));
             foreach (var group in own.Where(property => property.Group.Length > 0 && !(transform && property.Group == "Transform")).GroupBy(property => property.Group))
             {
                 var body = new StackPanel { Margin = s_groupIndent };
-                body.Children.AddRange(group.Select(Row));
+                body.Children.AddRange(group.SelectMany(Pieces));
                 var folder = new PropertyGroup(group.Key, body);
                 folder.Fold(_folds.GetValueOrDefault(group.Key));
                 section.Children.Add(folder);
             }
             _sections.Children.Add(section);
         }
+    }
+
+    // A property's row, and under a curve's row the editor of its points.
+    IEnumerable<Control> Pieces(EntityProperty property)
+    {
+        yield return Row(property);
+        if (CurveRows.Edits(property))
+        {
+            yield return PathEditor(property.Name);
+        }
+    }
+
+    CurveRows PathEditor(string name)
+    {
+        var rows = new CurveRows();
+        rows.Entered += points => TryChange(entity =>
+        {
+            if (Own(entity, name) is nint curve)
+            {
+                _scene!.SetCurvePoints(curve, points);
+            }
+        });
+        _curves.Add((name, rows));
+        return rows;
     }
 
     PropertyRow Row(EntityProperty property)
