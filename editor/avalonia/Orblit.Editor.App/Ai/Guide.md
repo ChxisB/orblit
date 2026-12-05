@@ -74,6 +74,14 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## interaction
+
+`entity_add` creates an `Interactable3D` for something the player can use, and an `Interactor3D` for the player who uses it. An `Interactable3D` is an area. Give it a `CollisionShape3D` child that covers the thing. Set `prompt` to the text to show, such as `Open the door`.
+
+Put the `Interactor3D` on the camera for a first person ray. Put it on the player body with `scan_mode` set to `1` for a third person scan around the character. `reach` is how far it looks. It reads the Input Map action in `action`, which is `interact` by default. Add that action to the project first, or the editor shows a warning.
+
+Connect `interacted` on the `Interactable3D` for what a use does. `target_changed` on the interactor, and `focused` and `unfocused` on the interactable, show and hide a prompt. `hold_time` makes the player hold the button, and `hold_progressed` gives the fraction for a ring or a bar. `single_use` and `cooldown` limit how often it works. A higher `rank` wins over a nearer interactable.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
