@@ -74,6 +74,16 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## inventory
+
+`entity_add` creates an `Inventory`. It holds items in `slot_count` slots. Make an `ItemDefinition` resource for each kind of item. Give each an `item_id`, which is the name used to count and save it, and a `max_stack`. Set `weight` on items, and `max_weight` on the inventory to limit what it carries. Zero means no limit.
+
+From a script, `add_item(item, count)` fills open stacks first and then empty slots. What does not fit is not added, and the inventory sends `rejected` with the leftover. Ask `get_room_for(item)` first to know how much fits. `remove_item(item_id, count)` takes from the last stack first. `get_count` and `has_item` take an `item_id`.
+
+An interface listens to `slot_changed`, which names each slot that changed, and redraws only those. `item_added`, `item_removed` and `rejected` suit a message such as "Picked up 3 arrows". `move_slot` and `split_slot` serve drag and drop.
+
+For saving, list every item a save may hold in `catalog`. `get_contents` gives plain data. `set_contents` loads it back and looks items up in `catalog`. A pickup can be an `Interactable3D` whose `interacted` signal calls `add_item`.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
