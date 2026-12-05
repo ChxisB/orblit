@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
+using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.Bridge;
 using static Orblit.Editor.App.Tests.PlanarViewportTests;
@@ -48,11 +49,11 @@ public sealed class DualViewTests
         public Point InMain(Vector2 frame) => InWindow(Main, Window, frame);
     }
 
-    static Rig Open(bool withSide = true)
+    static Rig Open(bool withSide = true, EditorSettings? settings = null)
     {
         var scene = new FakeScene();
         scene.Pivots[FakeScene.Lamp.Handle] = Pivot;
-        var window = OpenAtReferenceSize(scene);
+        var window = settings is null ? OpenAtReferenceSize(scene) : OpenWith(settings, scene);
         var main = new ViewportControl(() => false, Frame);
         var rig = new Rig { Window = window, Scene = scene, Main = main };
         if (withSide)
@@ -71,6 +72,17 @@ public sealed class DualViewTests
         window.UpdateLayout();
         main.Tick();
         return rig;
+    }
+
+    // The reference window, with settings to read and keep the split in.
+    static EditorWindow OpenWith(EditorSettings settings, FakeScene scene)
+    {
+        var window = new EditorWindow(settings: settings) { Width = Width, Height = Height };
+        window.Center.SlideDrawer(false);
+        window.Show();
+        window.Load(scene);
+        window.UpdateLayout();
+        return window;
     }
 
     [Fact]
@@ -152,6 +164,84 @@ public sealed class DualViewTests
             Assert.Equal(GizmoMode.Move, rig.Window.Toolbar.Mode);
             Assert.Equal(PlanarTool.Rotate, rig.Window.Center.Planar.Tool);
         });
+    }
+
+    [Fact]
+    public void Dragging_the_line_between_the_views_moves_the_split_and_reports_it_once_at_the_end()
+    {
+        UiThread.Run(() =>
+        {
+            var rig = Open();
+            var told = new List<double>();
+            rig.Window.Center.RatioChanged += told.Add;
+            rig.Choose(TitleBar.Both);
+            var total = rig.Side!.Bounds.Width + rig.Main.Bounds.Width;
+            var left = rig.Side.TranslatePoint(default, rig.Window)!.Value;
+            var edge = new Point(left.X + rig.Side.Bounds.Width + 4, left.Y + rig.Side.Bounds.Height / 2);
+
+            rig.Window.MouseDown(edge, MouseButton.Left);
+            rig.Window.MouseMove(edge.WithX(left.X + (total * 0.4) + 4));
+            rig.Window.MouseMove(edge.WithX(left.X + (total * 0.35) + 4));
+            Assert.Empty(told);
+            rig.Window.MouseUp(edge.WithX(left.X + (total * 0.35) + 4), MouseButton.Left);
+            rig.Window.UpdateLayout();
+
+            Assert.Equal([rig.Window.Center.Ratio], told);
+            Assert.Equal(0.35, rig.Window.Center.Ratio, 2);
+            Assert.Equal(total * 0.35, rig.Side.Bounds.Width, 0);
+            Assert.Equal(total * 0.65, rig.Main.Bounds.Width, 0);
+        });
+    }
+
+    [Fact]
+    public void A_drag_cannot_squeeze_a_view_below_its_least_width()
+    {
+        UiThread.Run(() =>
+        {
+            var rig = Open();
+            rig.Choose(TitleBar.Both);
+            var side = rig.Side!;
+            var left = side.TranslatePoint(default, rig.Window)!.Value;
+            var edge = new Point(left.X + side.Bounds.Width + 4, left.Y + side.Bounds.Height / 2);
+
+            rig.Window.MouseDown(edge, MouseButton.Left);
+            rig.Window.MouseMove(edge.WithX(left.X + 4));
+            rig.Window.MouseUp(edge.WithX(left.X + 4), MouseButton.Left);
+            rig.Window.UpdateLayout();
+
+            Assert.True(side.Bounds.Width >= 239, $"2D is {side.Bounds.Width} wide");
+            Assert.True(rig.Window.Center.Ratio > 0);
+        });
+    }
+
+    [Fact]
+    public void A_saved_split_comes_back_when_the_editor_opens_again_and_a_drag_is_saved()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"orblit_both_{Guid.NewGuid():N}", "editor_settings.cfg");
+        try
+        {
+            var settings = new EditorSettings(file);
+            settings.SetBothSplit(0.4);
+            UiThread.Run(() =>
+            {
+                var rig = Open(settings: settings);
+                rig.Choose(TitleBar.Both);
+                var total = rig.Side!.Bounds.Width + rig.Main.Bounds.Width;
+                Assert.Equal(total * 0.4, rig.Side.Bounds.Width, 0);
+
+                var left = rig.Side.TranslatePoint(default, rig.Window)!.Value;
+                var edge = new Point(left.X + rig.Side.Bounds.Width + 4, left.Y + rig.Side.Bounds.Height / 2);
+                rig.Window.MouseDown(edge, MouseButton.Left);
+                rig.Window.MouseMove(edge.WithX(left.X + (total * 0.6) + 4));
+                rig.Window.MouseUp(edge.WithX(left.X + (total * 0.6) + 4), MouseButton.Left);
+
+                Assert.Equal(0.6, new EditorSettings(file).BothSplit(), 2);
+            });
+        }
+        finally
+        {
+            Directory.Delete(Path.GetDirectoryName(file)!, true);
+        }
     }
 
     [Fact]
