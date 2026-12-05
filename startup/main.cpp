@@ -2076,15 +2076,6 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 #endif
 
 #ifdef TOOLS_ENABLED
-	// Orblit is the only editor. A hosted engine and the command line tools run headless, so only a window opens the C++ editor.
-	// This sits before the lock file below, which would otherwise read as a crash on the next start.
-	if ((editor || project_manager) && !cmdline_tool && display_driver != NULL_DISPLAY_DRIVER) {
-		const String message = "Orblit has one editor. Open the Orblit program in the same folder as this one.";
-		OS::get_singleton()->print("%s\n", message.utf8().get_data());
-		OS::get_singleton()->alert(message);
-		goto error;
-	}
-
 	if (editor) {
 		Engine::get_singleton()->set_editor_hint(true);
 		Engine::get_singleton()->set_extension_reloading_enabled(true);
