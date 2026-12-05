@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NetworkTransport" inherits="RefCounted" api_type="core" keywords="network" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		How a [NetworkSession] reaches its peers. Not made directly.
+	</brief_description>
+	<description>
+		A transport builds the [MultiplayerPeer] that a [NetworkSession] uses to host or join. Pick one by name with [method NetworkSession.set_transport]. [method NetworkSession.get_transports] lists the ones this build has.
+		A transport is a class that extends this one and is named after the transport, with [code]Transport[/code] added. The session finds it by that name, so a new transport needs one class and one registration. The transport finds its peer class in the class registry, so a build without the peer's module lists the transport as missing and still compiles.
+		The engine has [ENetTransport] and [WebSocketTransport].
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

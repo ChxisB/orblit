@@ -1,0 +1,51 @@
+/**************************************************************************/
+/*  network_transport.h                                                   */
+
+#pragma once
+
+#include "core/object/ref_counted.h"
+#include "scene/stage/multiplayer_peer.h"
+
+// How a match reaches its peers. A transport is a registered class named
+// `<Name>Transport`, so a new one is one class and one registration. The
+// peers come from the class registry and not from module headers, so a build
+// that lacks a peer's module reports the transport as unavailable and still
+// compiles.
+class NetworkTransport : public RefCounted {
+	ORBLIT_CLASS(NetworkTransport, RefCounted);
+
+protected:
+	// Makes the peer and calls `p_method` on it. A peer class without the
+	// method, as on a web build with no WebSocket server, gives ERR_UNAVAILABLE.
+	Ref<MultiplayerPeer> open_peer(const StringName &p_method, const Array &p_args, Error &r_error) const;
+
+public:
+	// The class name of the transport called `p_name`, or an empty name.
+	static StringName find_class(const String &p_name);
+
+	// The multiplayer peer class this transport builds.
+	virtual StringName get_peer_class() const = 0;
+	virtual Ref<MultiplayerPeer> create_host(int p_port, int p_max_players, Error &r_error) const = 0;
+	virtual Ref<MultiplayerPeer> create_client(const String &p_address, int p_port, Error &r_error) const = 0;
+
+	bool is_available() const;
+};
+
+class ENetTransport final : public NetworkTransport {
+	ORBLIT_CLASS(ENetTransport, NetworkTransport);
+
+public:
+	virtual StringName get_peer_class() const override;
+	virtual Ref<MultiplayerPeer> create_host(int p_port, int p_max_players, Error &r_error) const override;
+	virtual Ref<MultiplayerPeer> create_client(const String &p_address, int p_port, Error &r_error) const override;
+};
+
+// Web builds can join but cannot host.
+class WebSocketTransport final : public NetworkTransport {
+	ORBLIT_CLASS(WebSocketTransport, NetworkTransport);
+
+public:
+	virtual StringName get_peer_class() const override;
+	virtual Ref<MultiplayerPeer> create_host(int p_port, int p_max_players, Error &r_error) const override;
+	virtual Ref<MultiplayerPeer> create_client(const String &p_address, int p_port, Error &r_error) const override;
+};

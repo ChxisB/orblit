@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ENetTransport" inherits="NetworkTransport" api_type="core" keywords="network" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		The transport named [code]"ENet"[/code]. It sends over UDP through [ENetMultiplayerPeer].
+	</brief_description>
+	<description>
+		Use it for desktop, mobile and console builds. It is the default transport of a [NetworkSession]. The host opens a UDP port, so players behind a router need that port forwarded. A web export cannot use it.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>
