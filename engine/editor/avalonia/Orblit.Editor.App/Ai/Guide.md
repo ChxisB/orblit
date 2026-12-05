@@ -74,6 +74,12 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## nettools
+
+`NetworkSimulator` wraps a multiplayer peer and delays what it receives. `LatencyMs` and `JitterMs` are in milliseconds, up to 5000. `LossPercent` drops that share of unreliable packets and never drops a reliable one. Set `Peer`, then give the simulator to the `SceneMultiplayer` in place of the real peer. Wrap both ends to slow both directions. It is for testing. Do not ship it.
+
+`NetworkClock` gives every peer the server's time. The server calls `Start()` and its clock counts from zero. A client pings the server every `SyncInterval` seconds, and `IsSynced()` is true after three answers. `GetTime()` and `GetTick()` are 0 until then. `Synced` fires once. A clock is off by half the difference between the two trip times, so it is exact on a link that is equal both ways. It does not poll the multiplayer. Call `Stop()` before changing `TickRate`, `SyncInterval` or the multiplayer.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
