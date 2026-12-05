@@ -5,6 +5,7 @@ using Avalonia.Automation.Provider;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.VisualTree;
+using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Shell;
 
@@ -42,6 +43,12 @@ internal sealed class OverflowBar : Panel
     }
 
     public double Spacing { get; init; } = 4;
+
+    /// <summary>The icon of the More button. A strip that has a menu of dots of its own picks another, so the two differ.</summary>
+    public string MoreIcon
+    {
+        init => _more.Content = new EditorIcon(value);
+    }
 
     /// <summary>The tool that stays in view, in place of the last one that fits when it would have moved.</summary>
     public Control? Pinned

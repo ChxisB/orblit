@@ -45,11 +45,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     readonly TimeProvider _time;
     readonly EditHistory _history;
     readonly HistoryPane _historyPane;
-    readonly TodoPane _todoPane = new();
     readonly ToastStack _toasts;
     readonly List<string> _recent = [];
     readonly Dictionary<string, DateTimeOffset> _openedAt = [];
     readonly Search _search = new();
+    readonly MenuSheet _menu;
     readonly Button _scenesButton = new();
     readonly Button _actionsButton = new();
     // Save, Play this scene and Frame are commands without a place of their own on screen. The shortcuts, the
@@ -117,6 +117,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     int _outputAtPlay;
     // Whether the game ran at the last look, so its end gets one toast.
     bool _wasPlaying;
+    // Draws the game in the Game view, and is null until the window is open or where the system cannot.
+    GameEmbed? _embed;
+    // Whether the running game draws in the Game view, and whether the next Play goes to a window instead.
+    bool _inView;
+    bool _popOutNext;
     bool _planar;
     // The file that keeps the layout, while there is one to keep it in.
     EditorSettings? _layoutFile;
@@ -141,15 +146,16 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _script = new ScriptView(CommandKey);
         _graph = new GraphView(CommandKey);
         _historyPane.Picked += GoTo;
-        _todoPane.Picked += OpenTodo;
         _historyPane.ClearButton.Click += (_, _) => _history.Clear();
         _undo.Click += (_, _) => GoTo(_history.Done - 1);
         _redo.Click += (_, _) => GoTo(_history.Done + 1);
-        // 16 in from the right, and 8 clear of the bottom bar, which sits on the body's 8 pixel margin.
-        _toasts = new ToastStack(_time) { Margin = new Thickness(0, 0, Gaps.Dialog, CenterArea.BottomBarHeight + Gaps.Dialog) };
+        // 16 in from the right, and 8 clear of the bottom bar, which sits on the body's 12 pixel margin.
+        _toasts = new ToastStack(_time) { Margin = new Thickness(0, 0, Gaps.Dialog, Gaps.Island + CenterArea.BottomBarHeight + Gaps.Item) };
         _saveChanges = SaveChangesDialog();
         _titleBar = new TitleBar(_playButton, _playSceneButton, _stopButton, CommandKey);
         _sceneTabs = new SceneTabStrip(_playSceneButton, CommandKey);
+        _menu = new MenuSheet(() => NativeMenu.GetMenu(this));
+        _titleBar.MenuButton.Click += (_, _) => _menu.Open();
         _titleBar.SearchButton.Click += (_, _) => OpenSearch(SearchScope.All);
         _script.FindScriptButton.Click += (_, _) => OpenSearch(SearchScope.All);
         _scenesButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
@@ -163,6 +169,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         // The title carries the project name, which is one of the settings.
         _projectSettings.Written += ShowTitle;
         _globalMenu = globalMenu ?? OperatingSystem.IsMacOS();
+        // The system's menu bar holds these menus, so the header offers its own button only where there is none.
+        _titleBar.MenuButton.IsVisible = !_globalMenu;
         ShowTitle();
         Icon = EditorIcon.ToWindowIcon("Orblit", 64);
         Width = 1440;
@@ -214,25 +222,27 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _game.RunSceneRequested += PlayScene;
         _game.StopRequested += Stop;
         _game.ShowWindowRequested += () => _scene?.ShowGameWindow();
+        _game.PopOutRequested += PopOut;
+        Opened += (_, _) => JoinGame();
         _frame.Click += (_, _) => Frame();
         _inspectorPane = new InspectorPane(_inspector);
         _inspectorPane.Picked += _scenePane.Select;
         _sceneDock = new DockTabs(new DockPage("Scene", "SceneFile", _scenePane), new DockPage("Import", "Load", _import)) { Slot = DockSlot.UpperLeft };
         _fileDock = new DockTabs(
             new DockPage("Files", "Filesystem", _scenes),
-            new DockPage("History", "History", _historyPane, _historyPane.ClearButton),
-            new DockPage("Todo", "CheckBox", _todoPane, _todoPane.RefreshButton))
+            new DockPage("History", "History", _historyPane, _historyPane.ClearButton))
         { Slot = DockSlot.LowerLeft };
         _ai = new AiView(_bottomBar.AiButton, _time, Copy);
         _inspectorDock = new DockTabs(
             new DockPage("Inspector", "ListSelect", _inspectorPane),
             new DockPage("Signals", "Signals", _signals),
-            new DockPage(AssistantTab, "Sparkle", _ai.Seat)) { Slot = DockSlot.UpperRight };
+            new DockPage(AssistantTab, "Sparkle", _ai.Seat))
+        { Slot = DockSlot.UpperRight };
         _toolbar = new ViewportToolbar(_frame, CommandKey);
         _toolbar.LockButton.Click += (_, _) => ToggleFlag(_scene!.SetLocked, selected => selected.Locked, "Locked", "Unlocked");
         _toolbar.GroupButton.Click += (_, _) => ToggleFlag(_scene!.SetGrouped, selected => selected.Grouped, "Grouped", "Ungrouped");
         _toolbar.KeepChildrenButton.IsCheckedChanged += (_, _) => _scene?.KeepChildren = _toolbar.KeepChildren;
-        _center = new CenterArea(new CenterParts(_sceneTabs, _toolbar, _viewport, _bottomBar, CommandKey));
+        _center = new CenterArea(new CenterParts(_sceneTabs, _toolbar, _viewport, _bottomBar, CommandKey, new FirstSteps(user)));
         _docks = new DockArea(_center, _sceneDock, _fileDock, _inspectorDock) { LeastMiddle = ViewportMiddle };
         _ai.Requested += ToggleAssistant;
         _ai.DockRequested += OpenAssistant;
@@ -263,6 +273,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             _outputAtPlay = 0;
         };
         _center.Output.CopyRequested += text => Copy(text, "the output");
+        _center.Todo.Picked += OpenTodo;
         _center.Debugger.RunRequested += PlayGame;
         _center.Debugger.CopyRequested += id => Copy(id, "the process id");
         _center.NoScene.NewButton.Click += (_, _) => OpenNewScene(FileTree.Root);
@@ -274,6 +285,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             _bottomBar.OpenDebugger();
         };
         _bottomBar.VersionCopyRequested += () => Copy(BottomBar.Version, BottomBar.Version);
+        // Output shows from the start, so the bottom of the window is never bare. A press on its tab shuts it.
+        _bottomBar.Open(0);
         _center.Planar.SwitchButton.Click += (_, _) => _titleBar.Choose(TitleBar.Spatial);
         _center.Planar.OpenButton.Click += (_, _) => OpenSearch(SearchScope.Scenes);
         _center.Planar.AddButton.Click += (_, _) => _tools.AddButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -286,10 +299,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         {
             _pollTimer.Stop();
             _toasts.Close();
+            _embed?.Follow(null);
         };
         WireMenus();
         // The toasts go over the veil, so Try again on a failed save stays in reach while the dialog asks.
-        Content = new Panel { Children = { Layout(), _ai.Popover, _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _toasts } };
+        Content = new Panel { Children = { Layout(), _ai.Popover, _newScene.Dialog, _graph.CreateDialog, _script.CreateDialog, _tools.AddDialog, _instanceScene.Dialog, _move.Dialog, _signals.Dialog, _export.Dialog, _startupScreens.Dialog, _projectSettings.Dialog, _autoload.Dialog, _inputMap.Dialog, _saveChanges, _settings.Dialog, _keys.Dialog, _search.Picker, _menu, _toasts } };
         NativeMenu.SetMenu(this, EditorMenu.Build(_globalMenu, CommandKey, MenuActions()));
     }
 
@@ -392,6 +406,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
     internal Search Search => _search;
 
+    internal MenuSheet Menu => _menu;
+
 
     /// <summary>The modifier that makes a shortcut: Command on macOS, Control elsewhere.</summary>
     internal KeyModifiers CommandKey => this.GetPlatformSettings()?.HotkeyConfiguration.CommandModifiers ?? KeyModifiers.Control;
@@ -464,7 +480,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         // The button can be pressed while the engine starts, before there is a scene to tell.
         scene.KeepChildren = _toolbar.KeepChildren;
         _script.Show(scene);
-        _todoPane.Show(scene.Scripts, scene.ReadScript);
+        _center.Todo.Show(scene.Scripts, scene.ReadScript);
         _graph.Show(scene);
         _import.Show(scene);
         _export.Show(scene);
@@ -547,6 +563,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _scenes.MarkOpen(_scene!.SceneFile);
         _save.IsEnabled = _root is not null;
         _center.NoScene.IsVisible = _root is null;
+        _center.FirstSteps.Show(_root is not null);
         _center.NoScene.ShowRecent(RecentScenes());
         ShowGame();
         _sceneTabs.Show(_root, SceneLabel(), _scene!.SceneFile);
@@ -807,7 +824,11 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
         _layoutFile = settings;
         _docks.Changed += SaveLayoutSoon;
-        Opened += (_, _) => _docks.ShowFloats();
+        Opened += (_, _) =>
+        {
+            MacTitleBar.Unify(this);
+            _docks.ShowFloats();
+        };
     }
 
     // The save waits until the change is whole, as a move raises more than one on its way.
@@ -982,7 +1003,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     }
 
     // An open dialog or picker covers the window, and nothing behind it may act.
-    bool Veiled => Content is Panel { Children: var layers } && layers.Any(layer => layer is Dialog or Picker && layer.IsVisible);
+    bool Veiled => Content is Panel { Children: var layers } && layers.Any(layer => layer is Dialog or Picker or MenuSheet && layer.IsVisible);
 
     // A shortcut presses the button it stands for, so a key and a click run the same code. A button that is
     // off leaves the key unhandled.
@@ -990,7 +1011,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     {
         base.OnKeyDown(e);
         // An open dialog or picker holds the keys, so nothing it hides acts behind it.
-        if (e.Source is Visual source && source.GetSelfAndVisualAncestors().Any(visual => visual is Dialog or Picker))
+        if (e.Source is Visual source && source.GetSelfAndVisualAncestors().Any(visual => visual is Dialog or Picker or MenuSheet))
         {
             return;
         }
@@ -1048,7 +1069,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         (Key.F11, KeyModifiers.Shift) => _graph.DebugPanel?.Find<Button>("debugger:out"),
         (Key.R, var modifiers) when modifiers == CommandKey => _playSceneButton,
         (Key.OemPeriod, var modifiers) when modifiers == CommandKey => _stopButton,
-        ( >= Key.D1 and <= Key.D5, var modifiers) when modifiers == CommandKey => _titleBar.Tabs[e.Key - Key.D1],
+        ( >= Key.D1 and <= Key.D3, var modifiers) when modifiers == CommandKey => _titleBar.Groups[e.Key - Key.D1],
         (Key.D, var modifiers) when modifiers == CommandKey => _tools.DuplicateButton,
         (Key.A, var modifiers) when modifiers == CommandKey && e.Source is not TextBox => _tools.AddButton,
         (Key.A, var modifiers) when modifiers == (CommandKey | KeyModifiers.Shift) => _instanceScene.OpenButton,
@@ -1244,6 +1265,8 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     // the game after its flags, such as the scene to run in place of the main one.
     void Play(params string[] arguments)
     {
+        var inView = CanEmbed && !_popOutNext;
+        _popOutNext = false;
         if (!SaveEdits())
         {
             return;
@@ -1251,7 +1274,7 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
 
         try
         {
-            _scene!.Play(_graph.Breakpoints.All, _script.Breakpoints.All, [.. _game.Flags, .. arguments], _game.Copies);
+            _scene!.Play(_graph.Breakpoints.All, _script.Breakpoints.All, [.. _game.Flags, .. inView ? GameEmbed.Flags : [], .. arguments], _game.Copies);
         }
         catch (IOException error)
         {
@@ -1260,12 +1283,37 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
             return;
         }
 
+        _inView = inView;
         _playedAt = _time.GetUtcNow();
         _outputAtPlay = _scene.Output.Count;
         ShowGame();
         _bottomBar.OpenOutputUnlessPinned();
-        Say("Playing in a second window.");
+        Say(inView ? "Playing in the Game view." : "Playing in a second window.");
     }
+
+    // One game can share the view. Copies are for testing online play, so each one keeps a window.
+    bool CanEmbed => _embed is not null && _game.Copies == 1;
+
+    void JoinGame()
+    {
+        if (LayerFor(this) is not { } layer)
+        {
+            return;
+        }
+
+        _embed = new GameEmbed(layer, _game.Stage, this);
+        _ = new GameInput(_game.Stage, () => _embed.Showing);
+    }
+
+    // The game cannot move between processes, so it starts again, in a window.
+    void PopOut()
+    {
+        _popOutNext = true;
+        PlayGame();
+    }
+
+    /// <summary>Makes the layer a game draws into, or null where the system has none. Tests swap it for a fake.</summary>
+    internal Func<Window, IGameLayer?> LayerFor { get; set; } = GameLayer.For;
 
     void PlayGame()
     {
@@ -1299,7 +1347,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _playButton.IsEnabled = _root is not null;
         _playSceneButton.IsEnabled = _root is not null && _scene is { SceneFile.Length: > 0 };
         _stopButton.IsEnabled = playing;
-        _game.Show(playing, _scene?.ProjectName ?? "", _time.GetUtcNow() - _playedAt);
+        var inView = playing ? _inView : CanEmbed;
+        _game.Show(playing, _scene?.ProjectName ?? "", _time.GetUtcNow() - _playedAt, inView);
+        _embed?.Follow(playing && inView ? _scene!.Embedded : null);
         _game.Offer(_playButton.IsEnabled, _playSceneButton.IsEnabled);
         _game.ShowLive(_scene is { IsPlaying: true } scene ? scene.Debug.State : DebugState.None);
         _center.Debugger.ShowGame(_scene?.GameId, _root is not null);
@@ -1368,8 +1418,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         var menus = EditorMenu.Keys(_globalMenu, CommandKey).ToList();
         var shown = menus.Select(row => row.Key).ToHashSet();
         var cards = this.GetLogicalDescendants().OfType<Control>().Select(ToolTip.GetTip).OfType<HoverCard>();
-        // The Where keeps only cards that have a key.
-        var window = cards.Where(card => card.Key is not null && !shown.Contains(card.Key)).Select(card => ("In the window", card.Title, card.Key!)).Distinct();
+        // The Where keeps only cards that have a key. The places of the switcher are out of the window until its list shows.
+        var keyed = cards.Where(card => card.Key is not null).Select(card => (card.Title, Key: card.Key!)).Concat(TitleBar.PlaceKeys(CommandKey));
+        var window = keyed.Where(row => !shown.Contains(row.Key)).Select(row => ("In the window", row.Title, row.Key)).Distinct();
         _keys.Open([.. menus, .. window]);
     }
 

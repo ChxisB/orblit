@@ -1,6 +1,9 @@
+using Avalonia;
 using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Headless;
+using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Media;
@@ -14,10 +17,9 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class OutputPanelTests
 {
-    // The gap under the panel and the bar that follows it. A panel 200 high ends 3 pixels above the bar.
-    const double PanelHeight = 200;
+    const double PanelHeight = 168;
 
-    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+    static BottomBar BarOf(EditorWindow window) => window.Center.Bar;
 
     static string[] Shown(EditorWindow window) =>
         [.. window.Center.Output.List.GetVisualDescendants().OfType<TextBlock>().Where(text => !text.Classes.Contains(OutputPanel.Stamp)).Select(text => text.Text!)];
@@ -25,7 +27,11 @@ public sealed class OutputPanelTests
     static (EditorWindow Window, FakeScene Scene) Open()
     {
         var scene = new FakeScene();
-        return (OpenAtReferenceSize(scene), scene);
+        var window = OpenAtReferenceSize(scene);
+        // The window starts with Output open. These tests begin from a shut panel and open it themselves.
+        BarOf(window).Open(-1);
+        window.UpdateLayout();
+        return (window, scene);
     }
 
     static void Write(EditorWindow window, FakeScene scene, params string[] lines)
@@ -41,15 +47,128 @@ public sealed class OutputPanelTests
     }
 
     [Fact]
-    public void The_panel_starts_shut_and_takes_no_room_from_the_viewport()
+    public void The_window_starts_with_Output_open_above_the_bar()
     {
         UiThread.Run(() =>
         {
-            var (window, _) = Open();
+            var window = OpenAtReferenceSize();
+            var panel = BoxOf(window.Center.Output, window);
+
+            Assert.True(window.Center.Output.IsVisible);
+            Assert.True(BarOf(window).OutputOpen);
+            Assert.Equal(PanelHeight, panel.Height);
+            Assert.Equal(BoxOf(window.Center.Bar, window).Y - CenterArea.DrawerEdge, panel.Bottom);
+            Assert.False(window.Center.Panels[1].IsVisible);
+        });
+    }
+
+    [Fact]
+    public void A_panel_stays_on_show_while_its_drawer_slides_shut()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            window.Center.SlideDrawer(true);
+
+            BarOf(window).Open(-1);
+            window.UpdateLayout();
+
+            // This window has no render tick, so the slide has not moved yet.
+            Assert.False(BarOf(window).OutputOpen);
+            Assert.True(window.Center.Output.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void A_shut_panel_takes_no_room_from_the_viewport()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            var open = BoxOf(window.Viewport, window).Height;
+
+            BarOf(window).Open(-1);
+            window.UpdateLayout();
 
             Assert.False(window.Center.Output.IsVisible);
             Assert.False(BarOf(window).OutputOpen);
-            Assert.Equal(0, window.Center.Output.Bounds.Height);
+            Assert.Equal(open + PanelHeight + CenterArea.DrawerEdge, BoxOf(window.Viewport, window).Height);
+        });
+    }
+
+    // A press on the top edge of the island, which is the grip of the drawer, and a move with the button held.
+    static void DragTop(EditorWindow window, double up)
+    {
+        var island = BoxOf(window.Center.BottomBar, window);
+        var from = new Point(island.X + 40, island.Y + 2);
+        window.MouseDown(from, MouseButton.Left);
+        window.MouseMove(from - new Point(0, up), RawInputModifiers.LeftMouseButton);
+        window.MouseUp(from - new Point(0, up), MouseButton.Left);
+        window.UpdateLayout();
+    }
+
+    [Fact]
+    public void Dragging_the_top_of_the_drawer_up_makes_the_panel_taller_and_the_viewport_shorter()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            var viewport = BoxOf(window.Viewport, window).Height;
+
+            DragTop(window, 100);
+
+            Assert.Equal(PanelHeight + 100, BoxOf(window.Center.Output, window).Height);
+            Assert.Equal(viewport - 100, BoxOf(window.Viewport, window).Height);
+        });
+    }
+
+    [Fact]
+    public void Dragging_down_shortens_the_panel_to_96_and_no_further()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+
+            DragTop(window, -30);
+            Assert.Equal(PanelHeight - 30, BoxOf(window.Center.Output, window).Height);
+
+            DragTop(window, -400);
+            Assert.Equal(96, BoxOf(window.Center.Output, window).Height);
+        });
+    }
+
+    [Fact]
+    public void Dragging_up_leaves_the_stage_240_high()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+
+            DragTop(window, 5000);
+
+            Assert.Equal(240, BoxOf(window.Center.Stage, window).Height);
+        });
+    }
+
+    [Fact]
+    public void A_panel_opens_at_the_height_it_was_dragged_to_and_a_smaller_window_fits_it_again()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize();
+            DragTop(window, 100);
+
+            BarOf(window).Open(-1);
+            window.UpdateLayout();
+            BarOf(window).Open(1);
+            window.UpdateLayout();
+            Assert.Equal(PanelHeight + 100, window.Center.Panels[1].Bounds.Height);
+
+            DragTop(window, 5000);
+            window.Height = 800;
+            window.UpdateLayout();
+
+            Assert.Equal(240, BoxOf(window.Center.Stage, window).Height);
         });
     }
 
@@ -69,8 +188,8 @@ public sealed class OutputPanelTests
             Assert.True(window.Center.Output.IsVisible);
             Assert.True(bar.OutputOpen);
             Assert.Equal(PanelHeight, panel.Height);
-            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y - CenterArea.GapHeight, panel.Bottom);
-            Assert.Equal(shut - PanelHeight - CenterArea.GapHeight, BoxOf(window.Viewport, window).Height);
+            Assert.Equal(BoxOf(window.Center.Bar, window).Y - CenterArea.DrawerEdge, panel.Bottom);
+            Assert.Equal(shut - PanelHeight - CenterArea.DrawerEdge, BoxOf(window.Viewport, window).Height);
             Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.OutputTab.Foreground!).Color);
             Assert.Equal(EditorColors.Hover, ((ISolidColorBrush)bar.OutputTab.Background!).Color);
 
@@ -196,7 +315,7 @@ public sealed class OutputPanelTests
     }
 
     [Fact]
-    public void The_panel_is_an_island_8_pixels_under_the_viewport_with_a_36_pixel_strip_for_the_title_copy_and_clear()
+    public void The_panel_opens_inside_the_bar_island_with_a_36_pixel_strip_for_the_title_copy_and_clear()
     {
         UiThread.Run(() =>
         {
@@ -207,8 +326,10 @@ public sealed class OutputPanelTests
             var strip = BoxOf(panel.Strip, window);
             var title = panel.Strip.GetVisualDescendants().OfType<TextBlock>().First(text => text.Text == "Output");
 
-            Assert.Contains(EditorTheme.Island, panel.Classes);
-            Assert.Equal(BoxOf(window.Center.Stage, window).Bottom + CenterArea.GapHeight, BoxOf(panel, window).Y);
+            Assert.DoesNotContain(EditorTheme.Island, panel.Classes);
+            Assert.True(window.Center.BottomBar.IsVisualAncestorOf(panel));
+            Assert.Equal(BoxOf(window.Center.Stage, window).Bottom + CenterArea.GapHeight, BoxOf(window.Center.BottomBar, window).Y);
+            Assert.Equal(BoxOf(window.Center.BottomBar, window).Y + 1, BoxOf(panel, window).Y);
             Assert.Equal(36, strip.Height);
             Assert.Equal(EditorBrushes.Line, panel.Strip.BorderBrush);
             Assert.Equal(("Output", FontWeight.SemiBold, strip.X + 12), (title.Text, title.FontWeight, BoxOf(title, window).X));
@@ -331,7 +452,6 @@ public sealed class OutputPanelTests
             var time = new ManualTime();
             var scene = new FakeScene();
             var window = OpenAtReferenceSize(scene, time: time);
-            ClickOn(BarOf(window).OutputTab, window);
 
             Write(window, scene, "first");
             time.Advance(TimeSpan.FromSeconds(62));
@@ -448,6 +568,7 @@ public sealed class OutputPanelTests
         {
             var scene = new FakeScene { SaveFails = true };
             var window = OpenAtReferenceSize(scene);
+            BarOf(window).Open(-1);
             window.Outline.SelectedItem = FakeScene.Lamp;
             window.Tools.DuplicateButton.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 

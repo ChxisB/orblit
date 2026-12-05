@@ -21,8 +21,8 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed class ScenesPanel : Grid
 {
-    const double PathRowHeight = 36;
-    const double BoxHeight = 28;
+    const double PathRowHeight = 40;
+    const double BoxHeight = 32;
 
     // The sorts the menu offers: the word the button shows, the name of the item and its note.
     static readonly (string Word, string Item, string Note)[] s_sorts =

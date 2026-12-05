@@ -1,74 +1,123 @@
 using Avalonia;
+using Avalonia.Animation;
+using Avalonia.Animation.Easings;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.Media;
 using Avalonia.Reactive;
 using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>What the window hands the middle column: the scene tabs, the 3D tools, the viewport, the bar and the command key.</summary>
-internal sealed record CenterParts(Control Tabs, ViewportToolbar Toolbar, Control Viewport, BottomBar Bottom, KeyModifiers Command);
+internal sealed record CenterParts(Control Tabs, ViewportToolbar Toolbar, Control Viewport, BottomBar Bottom, KeyModifiers Command, FirstSteps Coach);
 
 /// <summary>
 /// The middle column. One island holds the scene tabs and the viewport, with the viewport's tools floating over it.
-/// With no scene open, the middle says so and offers the next steps. The bar's panels open under it one at a time,
-/// and the bottom bar is an island of its own.
+/// With no scene open, the middle says so and offers the next steps. The bottom bar is an island of its own. Its
+/// panels open inside that island, above the bar, so the bar and the panel stay one surface that grows upward.
 /// </summary>
 internal sealed class CenterArea : Grid
 {
     internal const double BottomBarHeight = 38;
 
-    internal const double GapHeight = Gaps.Item;
+    internal const double GapHeight = Gaps.Island;
+
+    // The line between the drawer and the bar.
+    internal const double DrawerEdge = 1;
+
+    // A drawer keeps room for its strip and a few lines, and leaves the stage at least this much height.
+    const double LeastDrawer = 96;
+    const double LeastStage = 240;
+
+    // The strip of the island's top edge that takes the drag.
+    const double GripHeight = 6;
+
+    static readonly TimeSpan DrawerTime = TimeSpan.FromMilliseconds(160);
 
     readonly Dictionary<string, Control> _views = [];
     readonly Grid _stage = new() { RowDefinitions = new RowDefinitions($"{DockTabs.StripHeight},*") };
     readonly Grid _main = new();
+    // Clipped, so a panel taller than the drawer shows only the part the drawer has opened.
+    readonly Border _drawer = new() { Height = 0, ClipToBounds = true };
+    // The height of the open panel. The drawer is this and the line under it, and the user drags it.
+    readonly Grid _panels = new() { Height = OutputPanel.PanelHeight, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
+    readonly Border _grip = new() { Height = GripHeight, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.SizeNorthSouth), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top, IsVisible = false };
+    bool _slides = true;
+    // The pointer's height in this column and the panel's height where a drag of the grip began.
+    (double At, double Height)? _grabbed;
 
     public CenterArea(CenterParts parts)
     {
-        var (tabs, toolbar, viewport, bottom, command) = parts;
-        RowDefinitions = new RowDefinitions($"*,Auto,{GapHeight},{BottomBarHeight}");
+        var (tabs, toolbar, viewport, bottom, command, coach) = parts;
+        Bar = bottom;
+        FirstSteps = coach;
+        RowDefinitions = new RowDefinitions("*,Auto");
         SceneTabs = new Border { BorderBrush = EditorBrushes.Line, BorderThickness = new Thickness(0, 0, 0, 1), Child = tabs };
         Toolbar = toolbar;
         Stage = new Border { Classes = { EditorTheme.Island }, Child = _stage };
-        BottomBar = new Border { Classes = { EditorTheme.Island }, Child = bottom };
         Overlay = new ViewportOverlay(toolbar.FrameButton) { IsVisible = false };
         Planar = new PlanarOverlay(toolbar.LockButton, toolbar.GroupButton, toolbar.SnapButton, command) { IsVisible = false };
         // The tools wrap before they would run under the view pill at the top right.
         Overlay.View.GetObservable(BoundsProperty).Subscribe(new AnonymousObserver<Rect>(box => toolbar.Tools.Margin = new Thickness(0, 0, box.Width + Gaps.Section, 0)));
         Output = new OutputPanel();
         Debugger = new DebuggerNote(command);
+        Todo = new TodoPane();
+        var todo = new NotePanel("Todo", Todo, Todo.RefreshButton);
+        // The panel sits shut in the drawer, so a script edited meanwhile is read when the drawer opens it.
+        todo.GetObservable(IsVisibleProperty).Subscribe(new AnonymousObserver<bool>(opens =>
+        {
+            if (opens)
+            {
+                Todo.Refresh();
+            }
+        }));
         NoScene = new NoScene(command) { IsVisible = false };
         // In the order of the bar's tabs.
         Panels =
         [
             Output,
             new NotePanel("Debugger", Debugger),
+            todo,
         ];
         Output.ErrorsAdded += bottom.AddErrors;
         bottom.PanelChanged += open =>
         {
-            for (var at = 0; at < Panels.Count; at++)
+            // A shut drawer keeps its last panel on show while it closes. The height watch below hides it.
+            for (var at = 0; open >= 0 && at < Panels.Count; at++)
             {
                 Panels[at].IsVisible = at == open;
             }
+
+            _drawer.Height = open < 0 ? 0 : _panels.Height + DrawerEdge;
         };
+        _drawer.GetObservable(HeightProperty).Subscribe(new AnonymousObserver<double>(OnDrawerHeight));
         _main.Children.Add(viewport);
         _main.Children.Add(Overlay);
         _main.Children.Add(toolbar);
         _main.Children.Add(Planar);
+        _main.Children.Add(coach);
         _main.Children.Add(NoScene);
         Place(_stage, SceneTabs, 0);
         Place(_stage, _main, 1);
         Place(this, Stage, 0);
+        // Anchored to the bar, so the panel slides up out of it as the drawer opens and is clipped as it shuts.
         foreach (var panel in Panels)
         {
             panel.IsVisible = false;
-            panel.Margin = new Thickness(0, GapHeight, 0, 0);
-            Place(this, panel, 1);
+            _panels.Children.Add(panel);
         }
 
-        Place(this, BottomBar, 3);
+        SlideDrawer(true);
+        _drawer.BorderBrush = EditorBrushes.Line;
+        _drawer.BorderThickness = new Thickness(0, 0, 0, DrawerEdge);
+        _drawer.Child = _panels;
+        AttachGrip();
+        // The bar is as high as the island was, less the island's two edges. The grip lies over the top of the drawer.
+        var dock = new Grid { RowDefinitions = new RowDefinitions($"Auto,{BottomBarHeight - 2}"), Children = { _drawer, _grip, bottom } };
+        Grid.SetRow(bottom, 1);
+        BottomBar = new Border { Classes = { EditorTheme.Island }, Margin = new Thickness(0, GapHeight, 0, 0), Child = dock };
+        Place(this, BottomBar, 1);
     }
 
     /// <summary>The island that holds the scene tabs, the viewport and every other workspace's view.</summary>
@@ -79,12 +128,27 @@ internal sealed class CenterArea : Grid
     /// <summary>The pills of the 3D tools over the viewport.</summary>
     internal Control Toolbar { get; }
 
+    /// <summary>The island of the bar. Its panels open inside it, above the bar.</summary>
     internal Border BottomBar { get; }
 
-    /// <summary>Between the viewport and the bar, and hidden until the bar's Output button opens it.</summary>
+    internal BottomBar Bar { get; }
+
+    /// <summary>Sets whether the drawer slides open and shut. A window with no render tick turns it off.</summary>
+    internal void SlideDrawer(bool slide)
+    {
+        _slides = slide;
+        _drawer.Transitions = slide ? [new DoubleTransition { Property = HeightProperty, Duration = DrawerTime, Easing = new CubicEaseOut() }] : null;
+    }
+
+    /// <summary>Above the bar inside its island, and hidden until the bar's Output button opens it.</summary>
     internal OutputPanel Output { get; }
 
     internal DebuggerNote Debugger { get; }
+
+    internal TodoPane Todo { get; }
+
+    /// <summary>The card of three first things to do, over the viewport until it is hidden.</summary>
+    internal FirstSteps FirstSteps { get; }
 
     /// <summary>Covers the viewport while no scene is open.</summary>
     internal NoScene NoScene { get; }
@@ -125,6 +189,70 @@ internal sealed class CenterArea : Grid
         foreach (var (key, view) in _views)
         {
             view.IsVisible = key == name;
+        }
+    }
+
+    // A drawer of no height leaves its panel with the box it had when open, so it goes out of view as well.
+    void OnDrawerHeight(double height)
+    {
+        _drawer.IsVisible = _grip.IsVisible = height > 0;
+        if (height > 0)
+        {
+            return;
+        }
+
+        foreach (var panel in Panels)
+        {
+            panel.IsVisible = false;
+        }
+    }
+
+    // Dragging the top edge of the open drawer sets the panel's height. No slide runs during the drag, as it would trail
+    // the pointer. The window's size can leave the panel too tall, so a new size fits it again.
+    void AttachGrip()
+    {
+        _grip.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            _grabbed = (e.GetPosition(this).Y, _panels.Height);
+            _drawer.Transitions = null;
+            e.Pointer.Capture(_grip);
+            e.Handled = true;
+        };
+        _grip.PointerMoved += (_, e) =>
+        {
+            // The island grows upward, so a pointer that moves up makes the panel taller.
+            if (_grabbed is { } from)
+            {
+                SetPanelHeight(from.Height + from.At - e.GetPosition(this).Y);
+            }
+        };
+        _grip.PointerReleased += (_, e) => e.Pointer.Capture(null);
+        _grip.PointerCaptureLost += (_, _) =>
+        {
+            _grabbed = null;
+            SlideDrawer(_slides);
+        };
+        PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+            {
+                SetPanelHeight(_panels.Height);
+            }
+        };
+    }
+
+    void SetPanelHeight(double height)
+    {
+        var most = Math.Max(LeastDrawer, Bounds.Height - BottomBarHeight - GapHeight - DrawerEdge - LeastStage);
+        _panels.Height = Math.Clamp(height, LeastDrawer, most);
+        if (_drawer.Height > 0)
+        {
+            _drawer.Height = _panels.Height + DrawerEdge;
         }
     }
 

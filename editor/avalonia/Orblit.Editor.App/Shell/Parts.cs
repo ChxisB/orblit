@@ -3,12 +3,10 @@ using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Primitives;
-using Avalonia.Controls.Shapes;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Immutable;
 using Orblit.Editor.App.Theme;
 
 namespace Orblit.Editor.App.Shell;
@@ -21,14 +19,6 @@ internal static class Parts
     internal const double IconInset = (IconButtonSize - EditorIcon.DefaultSize) / 2;
 
     // The smallest a button should be to hit with ease.
-
-    // A glow and a deep tone for each banner, taken in turn so an item keeps its colour as a search narrows the list.
-    static readonly (Color Glow, Color Deep)[] s_banners =
-    [
-        (Color.Parse("#AAFF9A4D"), Color.Parse("#C2410C")),
-        (Color.Parse("#AAFFC81E"), Color.Parse("#841800")),
-        (Color.Parse("#AA8BD450"), Color.Parse("#166534")),
-    ];
 
     public static Button IconButton(string icon, string tip) => Flat(new Button(), icon, tip);
 
@@ -73,6 +63,23 @@ internal static class Parts
         var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Joined, Classes = { EditorTheme.Joined } };
         row.Children.AddRange(items);
         return new Border { Classes = { EditorTheme.Island }, Padding = new Thickness(Gaps.Tight), VerticalAlignment = VerticalAlignment.Center, Child = row };
+    }
+
+    /// <summary>The tabs of a workspace group on a rounded field of their own, 4 pixels apart with 3 pixels around them.</summary>
+    public static Border TabGroup(IEnumerable<Control> tabs)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Tight };
+        row.Children.AddRange(tabs);
+        return new Border
+        {
+            Background = EditorBrushes.Panel,
+            BorderBrush = EditorBrushes.Line,
+            BorderThickness = new Thickness(1),
+            CornerRadius = new CornerRadius(12),
+            Padding = new Thickness(3),
+            VerticalAlignment = VerticalAlignment.Center,
+            Child = row,
+        };
     }
 
     /// <summary>
@@ -319,51 +326,34 @@ internal static class Parts
         return button;
     }
 
-    // The banner sits on the card's top edge, so it rounds its own top corners in place of a clip that would cut the ring.
-    public static Border Banner(string icon, int tone, double height)
+    /// <summary>The content of a large button: an 18 pixel icon, its word, and a key label or chip after them when there is one.</summary>
+    public static StackPanel Roomy(string icon, string text, Control? key = null, double gap = Gaps.Item)
     {
-        var (glow, deep) = s_banners[tone % s_banners.Length];
-        var top = new CornerRadius(9, 9, 0, 0);
-        var mark = new EditorIcon(icon) { Width = 36, Height = 36, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-        TextElement.SetForeground(mark, new ImmutableSolidColorBrush(Color.Parse("#E6FFFFFF")));
-        return new Border
+        var content = new StackPanel
         {
-            Height = height,
-            CornerRadius = top,
-            Background = new LinearGradientBrush
-            {
-                StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
-                EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
-                GradientStops = { new GradientStop(deep, 0), new GradientStop(EditorColors.Panel, 1) },
-            },
-            Child = new Border
-            {
-                CornerRadius = top,
-                Background = new RadialGradientBrush
-                {
-                    Center = new RelativePoint(0.2, 0, RelativeUnit.Relative),
-                    GradientOrigin = new RelativePoint(0.2, 0, RelativeUnit.Relative),
-                    RadiusX = new RelativeScalar(1.2, RelativeUnit.Relative),
-                    RadiusY = new RelativeScalar(0.9, RelativeUnit.Relative),
-                    GradientStops = { new GradientStop(glow, 0), new GradientStop(Colors.Transparent, 0.6) },
-                },
-                Child = mark,
-            },
+            Orientation = Orientation.Horizontal,
+            Spacing = gap,
+            Children = { new EditorIcon(icon) { Width = 18, Height = 18, VerticalAlignment = VerticalAlignment.Center }, new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center } },
         };
+        if (key is not null)
+        {
+            content.Children.Add(key);
+        }
+
+        return content;
     }
 
-    /// <summary>The logo's round mark, in its own two colors. Nothing else in the editor draws them.</summary>
-    public static Ellipse LogoMark(double size) => new()
+    /// <summary>A key in small dim mono text, as a large plain button or a search field shows it.</summary>
+    public static TextBlock KeyLabel(string key) => new() { Text = key, FontFamily = EditorTheme.Mono, FontSize = 12, Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center };
+
+    /// <summary>A key on a dark chip that takes the button's own text colour, for the large orange button.</summary>
+    public static Border Chip(string key) => new()
     {
-        Width = size,
-        Height = size,
+        Padding = new Thickness(7, 3),
+        CornerRadius = new CornerRadius(7),
+        Background = EditorBrushes.Shade,
         VerticalAlignment = VerticalAlignment.Center,
-        Fill = new LinearGradientBrush
-        {
-            StartPoint = RelativePoint.TopLeft,
-            EndPoint = RelativePoint.BottomRight,
-            GradientStops = { new GradientStop(Color.Parse("#FFC21A"), 0), new GradientStop(Color.Parse("#FF6A00"), 1) },
-        },
+        Child = new TextBlock { Text = key, FontFamily = EditorTheme.Mono, FontSize = 12, FontWeight = FontWeight.Medium },
     };
 
     /// <summary>An icon and a word, for the content of a text button, with the key that runs it when there is one.</summary>

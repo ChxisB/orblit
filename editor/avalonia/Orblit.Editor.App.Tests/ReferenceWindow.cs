@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Headless;
@@ -6,6 +7,7 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.LogicalTree;
 using Avalonia.VisualTree;
+using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
 using Orblit.Editor.Bridge;
 
@@ -20,9 +22,11 @@ internal static class ReferenceWindow
 
     public static EditorWindow OpenAtReferenceSize() => OpenAtReferenceSize(new FakeScene());
 
-    public static EditorWindow OpenAtReferenceSize(FakeScene scene, TimeProvider? time = null)
+    public static EditorWindow OpenAtReferenceSize(FakeScene scene, TimeProvider? time = null, bool? globalMenu = null, IGameLayer? layer = null)
     {
-        var window = new EditorWindow(time: time) { Width = Width, Height = Height };
+        var window = new EditorWindow(globalMenu, time) { Width = Width, Height = Height, LayerFor = _ => layer };
+        // A headless window has no render tick, so a slide would stop half way and leave no box to pin.
+        window.Center.SlideDrawer(false);
         window.Show();
         window.Load(scene);
         window.UpdateLayout();
@@ -46,6 +50,10 @@ internal static class ReferenceWindow
     /// <summary>The text of every text block in the control, in order, such as a worded button's word and key.</summary>
     public static IEnumerable<string> Texts(Control control) => control.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text ?? "");
 
+    // Ticks the dock menu's "Move all tabs", so a move or a float from its map takes the whole group.
+    public static void MoveAllTabs(DockTabs dock) =>
+        ((MenuFlyout)dock.MenuButton.Flyout!).Items.OfType<MenuItem>().Single(item => AutomationProperties.GetName(item) == "Move all tabs").IsChecked = true;
+
     // Raises the click event only, so the handlers on it run and the control's own press code does not.
     public static void Click(Button button) => button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
 
@@ -59,10 +67,31 @@ internal static class ReferenceWindow
     // A real press and release, so the control runs its own click code and not only the handlers on the event.
     public static void ClickOn(Control control, EditorWindow window)
     {
+        // The list of the header switcher is not in the window until it shows, so a press on a row or a mode in it raises the click only.
+        if (control is Button hidden && TopLevel.GetTopLevel(hidden) is null)
+        {
+            Click(hidden);
+            return;
+        }
+
         var center = control.TranslatePoint(new Point(control.Bounds.Width / 2, control.Bounds.Height / 2), window)!.Value;
         window.MouseDown(center, MouseButton.Left);
         window.MouseUp(center, MouseButton.Left);
     }
+
+    // Game is a place with no mode, so its control is the open button of its row in the switcher.
+    public static Control TabOf(EditorWindow window, string label) =>
+        label == TitleBar.Game ? window.Bar.Groups[(int)WorkspaceGroup.Game] : window.Bar.Tabs.Single(tab => tab.Label == label);
+
+    /// <summary>Shows the list of the header switcher and lays it out, as a press on the switcher does.</summary>
+    public static void OpenList(EditorWindow window)
+    {
+        window.Bar.Switcher.Flyout!.ShowAt(window.Bar.Switcher);
+        window.UpdateLayout();
+    }
+
+    /// <summary>What the header switcher says: the place, and its mode when it has one.</summary>
+    public static string PlaceOf(EditorWindow window) => string.Join(" ", Texts(window.Bar.Switcher)).Trim();
 
     // Every row of the file tree, parents before their children, including the rows of closed folders.
     public static FileNode[] FileNodes(EditorWindow window) => [.. Flatten((IEnumerable<FileNode>)window.Scenes.Tree.ItemsSource!)];

@@ -15,7 +15,7 @@ namespace Orblit.Editor.App;
 /// </summary>
 internal sealed class SignalsPane : DockPanel
 {
-    const double RowHeight = 28;
+    const double RowHeight = 32;
     const string MethodRule = "Name the method with letters, numbers and _ only.";
 
     // The plain name of each common signal, and how it reads after "When Box". A list of cases, so it is data.

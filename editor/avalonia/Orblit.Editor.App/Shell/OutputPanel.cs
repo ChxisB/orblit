@@ -15,14 +15,15 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>
-/// The log of the engine and of the games it ran, on an island of its own. The strip holds the title, a filter, a
-/// worded chip for each level with its count, Copy all and Clear. Each line shows the time it came, its level and, for a
-/// fault, the file it came from. The panel only shows the lines it is given and asks the window to copy or clear them.
+/// The log of the engine and of the games it ran, in the drawer above the bottom bar. The strip holds the title, a
+/// filter, a worded chip for each level with its count, Copy all and Clear. Each line shows the time it came, its level
+/// and, for a fault, the file it came from. The panel only shows the lines it is given and asks the window to copy or
+/// clear them.
 /// </summary>
 internal sealed class OutputPanel : Border
 {
-    // shortcut: a fixed height with no drag handle on its top edge. Add the drag when a panel needs more room.
-    internal const double PanelHeight = 200;
+    /// <summary>The height a bottom panel opens at, until the user drags the top of its drawer.</summary>
+    internal const double PanelHeight = 168;
 
     internal const double StripHeight = 36;
 
@@ -81,8 +82,6 @@ internal sealed class OutputPanel : Border
 
     public OutputPanel()
     {
-        Height = PanelHeight;
-        Classes.Add(EditorTheme.Island);
         _clear.Click += (_, _) => ClearRequested?.Invoke();
         _copy.Click += (_, _) => CopyRequested?.Invoke(string.Join('\n', _lines));
         // TextChanged waits for a render, so the property is the one that fires at once.

@@ -174,6 +174,10 @@ public sealed class EditorSession
             .Order(StringComparer.Ordinal)];
     }
 
+    /// <summary>Every class built on this one, by name. The class itself is not in the list.</summary>
+    public IReadOnlyList<string> ClassesFrom(string baseClass) =>
+        [.. _host.ClassRegistryGetInheritersFromClass(_host.Singleton("ClassRegistry"), baseClass)];
+
     /// <summary>
     /// The entity's signals by name, each with the class that declares it and the connections a save keeps. A signal of
     /// the entity's script has an empty class. The signals of Object, which every class has, are left out.

@@ -7,6 +7,7 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
+using Avalonia.Media.Immutable;
 using Avalonia.VisualTree;
 using Orblit.Editor.App.Shell;
 using Orblit.Editor.App.Theme;
@@ -14,16 +15,25 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Launcher;
 
 /// <summary>
-/// The window the editor opens on when no project is named. It shows the projects in projects.cfg as cards,
-/// with a search and a sort over them. Open a folder… adds a project folder from disk and New project writes a
-/// new one. Either raises Opening with the folder. Each card has a menu that opens, shows, copies or removes it.
-/// Settings in the nav names where new projects go and leads to the sheet of every key.
+/// The window the editor opens on when no project is named. Its nav leads to two pages. Start says what a project
+/// is, for a first visit. Projects lists the projects in projects.cfg as cards, the latest one large, with a search
+/// and a sort over them. Open a folder… adds a project folder from disk and New project writes a new one. Either
+/// raises Opening with the folder. Each card has a menu that opens, shows, copies or removes it. Settings in the
+/// nav names where new projects go and leads to the sheet of every key.
 /// </summary>
 internal sealed class LauncherWindow : Window, IAppMenuTarget
 {
-    const double CardWidth = 230;
+    const double CardWidth = 250;
+    const double CardMenuWidth = 216;
     // Half the gap between cards, as a margin on every side of each.
-    const double Half = Gaps.Group / 2;
+    const double Half = Gaps.Item;
+    const double PagePadding = 40;
+    const double PageGap = 28;
+    const double FieldFont = 15;
+
+    // The buttons on a card float over its picture, so they keep one dark glass in every palette.
+    static readonly IBrush s_glass = new ImmutableSolidColorBrush(Color.FromArgb(0xB8, 12, 9, 8));
+    static readonly IBrush s_glassEdge = new ImmutableSolidColorBrush(Color.FromArgb(0x1F, 255, 255, 255));
 
     // The sorts the menu offers: the name of each, which the button shows while it is in use, and its note.
     static readonly (string Name, string Note)[] s_sorts =
@@ -45,16 +55,19 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
     readonly ProjectList _list;
     readonly ILinkOpener _links;
     readonly TimeProvider _time;
-    readonly TextBox _search = new() { PlaceholderText = "Find a project by name or folder", InnerLeftContent = Parts.LeadIcon("Lens"), Height = 36, Classes = { EditorTheme.Field } };
+    readonly TextBox _search = new() { PlaceholderText = "Find a project by name or folder", InnerLeftContent = Parts.LeadIcon("Lens"), Classes = { EditorTheme.Field, EditorTheme.Large } };
     readonly TextBlock _sortWord = new() { Text = s_sorts[0].Name, VerticalAlignment = VerticalAlignment.Center };
     readonly MenuItem[] _sorts;
     readonly Button _sort;
-    readonly UniformGrid _cards = new() { Margin = new Thickness(-Half) };
+    readonly Decorator _featured = new();
+    readonly UniformGrid _grid = new() { Margin = new Thickness(-Half) };
     readonly Decorator _note = new();
     readonly StackPanel _noMatch = Parts.EmptyState("Search", "", "Search looks at project names and folders. Check the spelling, or open the folder if it is not in the list.");
     readonly TextBlock _fault = Parts.FaultLine();
     readonly Button _open;
     readonly Button _new;
+    readonly StartPage _start;
+    readonly ScrollViewer _projectsPage;
     readonly NewProjectPanel _panel;
     readonly SettingsSheet _settings;
     readonly KeysSheet _keys = new();
@@ -71,22 +84,18 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         _panel = new NewProjectPanel(initGit, settings);
         _settings = new SettingsSheet(settings);
         var openKey = Parts.KeyText(new KeyGesture(Key.O, CommandKey));
-        _open = new HoverCard("Open a folder…", "Adds a project folder from disk to this list, then opens it.", openKey).On(new Button
-        {
-            Content = Parts.Worded("FolderLine", "Open a folder…", openKey),
-            Margin = new Thickness(0, 0, Gaps.Item, 0),
-            Classes = { EditorTheme.TextButton, EditorTheme.Ghost },
-        });
         var newKey = Parts.KeyText(new KeyGesture(Key.N, CommandKey));
-        _new = new HoverCard("New project", "Makes a new project folder and opens it.", newKey).On(new Button
-        {
-            Content = Parts.Worded("Add", "New project", newKey),
-            Classes = { EditorTheme.TextButton, EditorTheme.Primary },
-        });
+        _open = LauncherButtons.Open(openKey, EditorTheme.LargeHeight, FieldFont);
+        _new = LauncherButtons.New(newKey, EditorTheme.LargeHeight, FieldFont);
+        // The Start page sets its two buttons a little larger than the toolbar does.
+        var startOpen = LauncherButtons.Open(openKey, 52, 16);
+        var startNew = LauncherButtons.New(newKey, 52, 16);
+        _start = new StartPage(startNew, startOpen);
         NoMatchOpenButton = new Button { Content = Parts.Keyed("Open a folder…", openKey), Classes = { EditorTheme.TextButton, EditorTheme.Small } };
-        _search.InnerRightContent = new Border { Margin = new Thickness(0, 0, Gaps.Item, 0), Child = Parts.Kbd(Parts.KeyText(new KeyGesture(Key.F, CommandKey))) };
+        _search.InnerRightContent = new Border { Margin = new Thickness(0, 0, 14, 0), Child = Parts.KeyLabel(Parts.KeyText(new KeyGesture(Key.F, CommandKey))) };
         _sorts = [.. s_sorts.Select((sort, at) => Parts.ActionItem(sort.Name, () => SortBy(at), note: sort.Note))];
         _sort = SortMenu(_sortWord, _sorts);
+        _projectsPage = ProjectsPage();
         Title = "Orblit Engine";
         Icon = EditorIcon.ToWindowIcon("Orblit", 64);
         Width = 1120;
@@ -95,42 +104,11 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         MinHeight = 560;
         Background = EditorBrushes.Window;
         Nav = new Nav(() => _links.Open(HelpMenu.Docs), CopyVersion, OpenSettings, Parts.KeyText(new KeyGesture(Key.OemComma, CommandKey)));
-        var main = new Border
-        {
-            Classes = { EditorTheme.Island },
-            Margin = new Thickness(Gaps.Group, 0, 0, 0),
-            ClipToBounds = true,
-            Child = Projects(),
-        };
-        Grid.SetColumn(main, 1);
-        // The dialogs lie over the whole window, so a veil covers the projects too.
-        Content = new Panel { Children = { new Grid { Margin = new Thickness(Gaps.Group), ColumnDefinitions = new ColumnDefinitions("200,*"), Children = { Nav, main } }, _panel.Dialog, _settings.Dialog, _keys.Dialog, _rename.Dialog } };
-        // The property changes as the text is set. The TextChanged event waits for a render.
-        _search.PropertyChanged += (_, e) =>
-        {
-            if (e.Property == TextBox.TextProperty)
-            {
-                ShowCards();
-            }
-        };
-        _search.KeyDown += (_, e) =>
-        {
-            if (e.Key == Key.Escape && _search.Text is { Length: > 0 })
-            {
-                e.Handled = true;
-                _search.Text = "";
-            }
-        };
-        ClearSearchButton.Click += (_, _) => _search.Text = "";
-        var ways = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Margin = new Thickness(0, Gaps.Item, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Children = { ClearSearchButton, NoMatchOpenButton } };
-        _noMatch.Children.Add(ways);
-        _open.Click += (_, _) => PickAndOpen();
-        NoMatchOpenButton.Click += (_, _) => PickAndOpen();
-        _new.Click += (_, _) => _panel.Start(ProjectTemplate.Spatial);
-        _panel.Made += Open;
-        _settings.KeysAsked += OpenKeys;
-        _rename.Renamed += Load;
+        Content = Layout();
+        WireSearch();
+        WireButtons(startNew, startOpen);
         Load();
+        ShowPage(_projects.Count == 0 && !_fault.IsVisible ? LauncherPage.Start : LauncherPage.Projects);
     }
 
     /// <summary>Raised with a project's folder when it opens. The folder holds a project.orblit.</summary>
@@ -161,6 +139,8 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
 
     internal Button NewButton => _new;
 
+    internal StartPage Start => _start;
+
     internal NewProjectPanel NewPanel => _panel;
 
     internal SettingsSheet Settings => _settings;
@@ -169,14 +149,25 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
 
     internal RenameSheet Rename => _rename;
 
-    /// <summary>The projects the cards show, in their order.</summary>
-    internal IEnumerable<ProjectEntry> Shown => _cards.Children.Select(card => card.Tag).OfType<ProjectEntry>();
+    /// <summary>The page the window shows beside its nav.</summary>
+    internal LauncherPage Page => _start.IsVisible ? LauncherPage.Start : LauncherPage.Projects;
+
+    /// <summary>The projects the cards show: the large card first when there is one, then the grid in its order.</summary>
+    internal IEnumerable<ProjectEntry> Shown => Cards.Select(card => card.Tag).OfType<ProjectEntry>();
+
+    /// <summary>The large card of the latest project. It is there only while the search is empty.</summary>
+    internal Control? Featured => _featured.Child;
 
     /// <summary>The project cards, each tagged with its project.</summary>
-    internal IEnumerable<Control> Cards => _cards.Children;
+    internal IEnumerable<Control> Cards => _featured.Child is { } featured ? _grid.Children.Prepend(featured) : _grid.Children;
 
-    /// <summary>The three template buttons, in the order 3D game, 2D game and Empty project.</summary>
-    internal List<Button> TemplateButtons { get; } = [];
+    /// <summary>Shows a page and marks its place in the nav.</summary>
+    internal void ShowPage(LauncherPage page)
+    {
+        _start.IsVisible = page == LauncherPage.Start;
+        _projectsPage.IsVisible = page == LauncherPage.Projects;
+        Nav.Show(page);
+    }
 
     /// <summary>
     /// Opens the project in this folder, lists it and marks it opened now. A folder with no project.orblit is said
@@ -184,6 +175,7 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
     /// </summary>
     public void Open(string folder)
     {
+        _fault.IsVisible = false;
         var settings = Path.Combine(folder, ProjectEntry.SettingsFile);
         if (!File.Exists(settings))
         {
@@ -216,6 +208,10 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
 
         if (e.Key == Key.F)
         {
+            // The search lives on the Projects page.
+            ShowPage(LauncherPage.Projects);
+            // A page shown for the first time has no template until a layout pass, and a control outside the tree takes no focus.
+            UpdateLayout();
             _search.Focus();
             e.Handled = true;
         }
@@ -224,6 +220,81 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
             button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             e.Handled = true;
         }
+    }
+
+    // The nav and the page each sit in an island of their own, 20 round, as the design draws them.
+    Panel Layout()
+    {
+        var nav = new Border
+        {
+            Classes = { EditorTheme.Island },
+            CornerRadius = EditorTheme.DialogCorners,
+            Padding = new Thickness(14, 22, 14, 16),
+            Child = Nav,
+        };
+        var main = new Border
+        {
+            Classes = { EditorTheme.Island },
+            CornerRadius = EditorTheme.DialogCorners,
+            Margin = new Thickness(Gaps.Group, 0, 0, 0),
+            Child = new Panel { Children = { _projectsPage, _start } },
+        };
+        Grid.SetColumn(main, 1);
+        // The dialogs lie over the whole window, so a veil covers the pages too.
+        return new Panel
+        {
+            Children =
+            {
+                new Grid { Margin = new Thickness(Gaps.Dialog), ColumnDefinitions = new ColumnDefinitions("220,*"), Children = { nav, main } },
+                _panel.Dialog,
+                _settings.Dialog,
+                _keys.Dialog,
+                _rename.Dialog,
+            },
+        };
+    }
+
+    void WireSearch()
+    {
+        // The property changes as the text is set. The TextChanged event waits for a render.
+        _search.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == TextBox.TextProperty)
+            {
+                ShowCards();
+            }
+        };
+        _search.KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && _search.Text is { Length: > 0 })
+            {
+                e.Handled = true;
+                _search.Text = "";
+            }
+        };
+        ClearSearchButton.Click += (_, _) => _search.Text = "";
+        var ways = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Margin = new Thickness(0, Gaps.Item, 0, 0), HorizontalAlignment = HorizontalAlignment.Center, Children = { ClearSearchButton, NoMatchOpenButton } };
+        _noMatch.Children.Add(ways);
+    }
+
+    void WireButtons(Button startNew, Button startOpen)
+    {
+        foreach (var button in new[] { _open, startOpen, NoMatchOpenButton })
+        {
+            button.Click += (_, _) => PickAndOpen();
+        }
+
+        foreach (var button in new[] { _new, startNew })
+        {
+            button.Click += (_, _) => _panel.Start(ProjectTemplate.Spatial);
+        }
+
+        Nav.Start.Click += (_, _) => ShowPage(LauncherPage.Start);
+        Nav.Projects.Click += (_, _) => ShowPage(LauncherPage.Projects);
+        _start.Guide.Click += (_, _) => _links.Open(HelpMenu.Docs);
+        _panel.Made += Open;
+        _settings.KeysAsked += OpenKeys;
+        _rename.Renamed += Load;
     }
 
     // The editor's menu keys follow, so the sheet shows what waits once a project opens.
@@ -279,6 +350,7 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
     // shortcut: a listed folder with no project.orblit is hidden and stays in the file. Show it as a missing card with Remove from this list if a hidden line gets in the way.
     void Load()
     {
+        _fault.IsVisible = false;
         try
         {
             _projects = [.. _list.Folders().Where(folder => File.Exists(Path.Combine(folder, ProjectEntry.SettingsFile))).Select(ProjectEntry.Read)];
@@ -291,56 +363,41 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         ShowCards();
     }
 
+    // The line sits on the Projects page, so a fault raised from Start moves there to be seen.
     void ShowFault(string message)
     {
         _fault.Text = message;
         _fault.IsVisible = true;
+        ShowPage(LauncherPage.Projects);
     }
 
-    DockPanel Projects()
+    // The whole page scrolls, as the design flows it: the heading, the toolbar, the latest project and the rest.
+    ScrollViewer ProjectsPage()
     {
-        var title = new StackPanel
+        var heading = new StackPanel
         {
-            Spacing = Gaps.Tight,
+            Spacing = Gaps.Item,
             Children =
             {
-                new TextBlock { Text = "Your projects", FontSize = 26, FontWeight = FontWeight.SemiBold },
-                new TextBlock { Text = "Pick one to keep working, or start a new one below.", Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Your projects", FontSize = 34, FontWeight = FontWeight.SemiBold, LetterSpacing = -0.68, LineHeight = 39 },
+                new TextBlock { Text = "Pick one to keep working, or start a new one.", FontSize = 16, Foreground = EditorBrushes.TextSoft, TextWrapping = TextWrapping.Wrap },
             },
         };
-        var actions = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Children = { _open, _new } };
-        DockPanel.SetDock(actions, Dock.Right);
-        DockPanel.SetDock(_sort, Dock.Right);
-        var head = new StackPanel
-        {
-            Spacing = Gaps.Dialog,
-            Margin = new Thickness(Gaps.Section, Gaps.Section, Gaps.Section, Gaps.Group),
-            Children = { new DockPanel { Children = { actions, title } }, new DockPanel { Children = { _sort, _search } }, _fault },
-        };
-        DockPanel.SetDock(head, Dock.Top);
+        // The search takes what the buttons leave. On a narrow page the buttons drop to a row of their own.
+        FlexRow.SetBasis(_search, 280);
+        FlexRow.SetGrow(_search, true);
+        var toolbar = new FlexRow { Spacing = Gaps.Group, Children = { _search, _sort, _open, _new } };
         var body = new StackPanel
         {
-            Spacing = Gaps.Group,
-            Margin = new Thickness(Gaps.Section, Gaps.Tight, Gaps.Section, Gaps.Section),
-            Children = { _cards, _note, StartsHead(), Templates() },
+            Spacing = PageGap,
+            Margin = new Thickness(PagePadding),
+            Children = { heading, toolbar, _fault, _featured, _grid, _note },
         };
-        var scroll = new ScrollViewer { Content = body };
-        // The cards fill the row: as many 230 pixel columns as fit, each stretched to share what is left.
-        scroll.SizeChanged += (_, e) => _cards.Columns = Math.Max(1, (int)((e.NewSize.Width - body.Margin.Left - body.Margin.Right + 2 * Half) / (CardWidth + 2 * Half)));
-        return new DockPanel { Children = { head, scroll } };
+        var scroll = new ScrollViewer { Content = body, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled };
+        // The cards fill the row: as many 250 pixel columns as fit, each stretched to share what is left.
+        scroll.SizeChanged += (_, e) => _grid.Columns = Math.Max(1, (int)((e.NewSize.Width - 2 * PagePadding + 2 * Half) / (CardWidth + 2 * Half)));
+        return scroll;
     }
-
-    static StackPanel StartsHead() => new()
-    {
-        Orientation = Orientation.Horizontal,
-        Spacing = Gaps.Group,
-        Margin = new Thickness(0, Gaps.Dialog, 0, 0),
-        Children =
-        {
-            new TextBlock { Text = "Start something new", FontSize = 13, FontWeight = FontWeight.SemiBold },
-            new TextBlock { Text = "Each one makes a new project folder.", FontSize = 12, Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center },
-        },
-    };
 
     // The word of the sort in use, and an arrow that says a menu opens.
     static Button SortMenu(TextBlock word, MenuItem[] sorts)
@@ -353,12 +410,12 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         }
 
         sorts[0].IsChecked = true;
+        var label = new TextBlock { Text = "Sort", Foreground = EditorBrushes.TextDim, VerticalAlignment = VerticalAlignment.Center };
         var button = new Button
         {
-            Height = 36,
-            Margin = new Thickness(Gaps.Item, 0, 0, 0),
-            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Tight, Children = { new EditorIcon("Sort") { VerticalAlignment = VerticalAlignment.Center }, word, chevron } },
-            Classes = { EditorTheme.TextButton, EditorTheme.Ghost },
+            FontWeight = FontWeight.Medium,
+            Content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = Gaps.Item, Children = { label, word, chevron } },
+            Classes = { EditorTheme.TextButton, EditorTheme.Large },
             Flyout = new MenuFlyout { ItemsSource = sorts },
         };
         return new HoverCard("Sort by", "Picks the order of the projects.").On(button);
@@ -376,44 +433,26 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         ShowCards();
     }
 
-    UniformGrid Templates()
-    {
-        var grid = new UniformGrid { Columns = 3, Margin = new Thickness(-Half) };
-        (string Icon, string Name, string Line, ProjectTemplate Template)[] templates =
-        [
-            ("Cube", "3D game", "Opens with an empty 3D scene.", ProjectTemplate.Spatial),
-            ("Triangle", "2D game", "Opens with an empty 2D scene.", ProjectTemplate.Planar),
-            ("Square", "Empty project", "No scene yet. Add your own.", ProjectTemplate.Empty),
-        ];
-        foreach (var (icon, name, line, template) in templates)
-        {
-            var button = new Button
-            {
-                Margin = new Thickness(Half),
-                Classes = { EditorTheme.TextButton, EditorTheme.Card },
-                Content = NewProjectPanel.TemplateFace(icon, name, line),
-            };
-            button.Click += (_, _) => _panel.Start(template);
-            TemplateButtons.Add(button);
-            grid.Children.Add(button);
-        }
-
-        return grid;
-    }
-
+    // With no search the latest project is the large card, and the grid holds the others in the order chosen.
     void ShowCards()
     {
         var words = (_search.Text ?? "").Trim();
-        var shown = Sorted(_projects.Where(project => words.Length == 0
+        var found = _projects.Where(project => words.Length == 0
             || project.Name.Contains(words, StringComparison.OrdinalIgnoreCase)
-            || project.Folder.Contains(words, StringComparison.OrdinalIgnoreCase)));
-        _cards.Children.Clear();
-        _cards.Children.AddRange(shown.Select(Card));
+            || project.Folder.Contains(words, StringComparison.OrdinalIgnoreCase)).ToList();
+        var latest = words.Length == 0 ? found.MaxBy(project => project.Edited) : null;
+        var rest = Sorted(found.Where(project => !ReferenceEquals(project, latest)));
+        _featured.Child = latest is null ? null : LargeCard(latest);
+        _featured.IsVisible = latest is not null;
+        _grid.Children.Clear();
+        _grid.Children.AddRange(rest.Select(Card));
+        _grid.IsVisible = rest.Count > 0;
         // The title is the second line of the empty state, under its mark.
         ((TextBlock)_noMatch.Children[1]).Text = $"No project matches \"{words}\"";
-        _note.Child = shown.Count > 0 ? null
+        _note.Child = found.Count > 0 ? null
             : _projects.Count == 0 ? Parts.EmptyState("FolderLine", "No projects yet", "New project makes one. Open a folder… adds one from disk.")
             : _noMatch;
+        _note.IsVisible = _note.Child is not null;
     }
 
     List<ProjectEntry> Sorted(IEnumerable<ProjectEntry> projects) => _order switch
@@ -423,34 +462,100 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         _ => [.. projects.OrderByDescending(project => project.Edited)],
     };
 
+    Border LargeCard(ProjectEntry project)
+    {
+        var menu = CardMenu(project);
+        var more = MoreButton();
+        var open = new Button
+        {
+            Content = "Open project →",
+            Padding = new Thickness(18, 0),
+            FontWeight = FontWeight.SemiBold,
+            HorizontalAlignment = HorizontalAlignment.Left,
+            Classes = { EditorTheme.TextButton, EditorTheme.Large, EditorTheme.Secondary },
+        };
+        open.Click += (_, _) => Open(project.Folder);
+        // The tap would rise to the card and open the project twice.
+        open.Tapped += (_, e) => e.Handled = true;
+        var kind = project.Kind is { } word ? $" · {word} game" : "";
+        var text = new StackPanel
+        {
+            Spacing = Gaps.Group + Gaps.Joined,
+            Children =
+            {
+                new DockPanel { Children = { Parts.Right(more), StartPage.Caps("Continue where you left off") } },
+                new TextBlock { Text = project.Name, FontSize = 28, FontWeight = FontWeight.SemiBold, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = HomeFolder.Shorten(project.Folder), FontFamily = EditorTheme.Mono, FontSize = 13, Foreground = EditorBrushes.TextSoft, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = OpenedLine(project) + kind, FontSize = 14, Foreground = EditorBrushes.TextSoft },
+                open,
+            },
+        };
+        var picture = new ProjectThumb(project.Kind, Tone(project), 14) { MaxWidth = 440 };
+        FlexRow.SetBasis(picture, 320);
+        FlexRow.SetGrow(picture, true);
+        FlexRow.SetBasis(text, 260);
+        FlexRow.SetGrow(text, true);
+        var card = new Border
+        {
+            Padding = new Thickness(20),
+            CornerRadius = EditorTheme.DialogCorners,
+            Child = new FlexRow { Spacing = PageGap, Children = { picture, text } },
+        };
+        return Dress(card, project, menu, more);
+    }
+
     Border Card(ProjectEntry project)
     {
         var menu = CardMenu(project);
-        var more = new HoverCard("More", "Open, rename, show its folder, copy its path or remove it from this list. A right-click on the card opens the same menu.").On(Parts.IconButton("GuiEllipsis", "More"));
-        var name = new TextBlock { Text = project.Name, FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var more = MoreButton();
+        // The button floats over a corner of the picture, 8 in from each side.
+        more.Background = s_glass;
+        more.BorderBrush = s_glassEdge;
+        more.BorderThickness = new Thickness(1);
+        more.HorizontalAlignment = HorizontalAlignment.Right;
+        more.VerticalAlignment = VerticalAlignment.Top;
+        more.Margin = new Thickness(0, Gaps.Item, Gaps.Item, 0);
+        var picture = new Panel { Children = { new ProjectThumb(project.Kind, Tone(project), 12), more } };
+        var name = new TextBlock { Text = project.Name, FontSize = 16, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+        var title = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto"), Children = { name } };
+        if (project.Kind is { } kind)
+        {
+            var chip = KindChip(kind);
+            Grid.SetColumn(chip, 1);
+            title.Children.Add(chip);
+        }
+
         var body = new StackPanel
         {
             Spacing = Gaps.Tight,
-            Margin = new Thickness(Gaps.Group, Gaps.Item, Gaps.Item, Gaps.Group),
+            Margin = new Thickness(Gaps.Tight, 0),
             Children =
             {
-                new DockPanel { Children = { Parts.Right(more), name } },
-                new TextBlock { Text = HomeFolder.Shorten(project.Folder), FontFamily = EditorTheme.Mono, FontSize = 11, Foreground = EditorBrushes.TextDim, TextTrimming = TextTrimming.CharacterEllipsis },
-                new TextBlock { Text = OpenedLine(project), FontSize = 11, Foreground = EditorBrushes.TextDim },
+                title,
+                new TextBlock { Text = HomeFolder.Shorten(project.Folder), FontFamily = EditorTheme.Mono, FontSize = 12, Foreground = EditorBrushes.TextSoft, TextTrimming = TextTrimming.CharacterEllipsis },
+                new TextBlock { Text = OpenedLine(project), FontSize = 13, Foreground = EditorBrushes.TextDim },
             },
         };
         var card = new Border
         {
-            Tag = project,
-            Classes = { EditorTheme.Island },
             Margin = new Thickness(Half),
-            Cursor = new Cursor(StandardCursorType.Hand),
-            ClipToBounds = true,
-            Focusable = true,
-            ContextMenu = menu,
-            // A project's place in the whole list keeps its banner tone the same under any search or sort.
-            Child = new StackPanel { Children = { Parts.Banner(IconOf(project), _projects.IndexOf(project), 136), body } },
+            Padding = new Thickness(Gaps.Group, Gaps.Group, Gaps.Group, Gaps.Dialog),
+            CornerRadius = EditorTheme.IslandCorners,
+            Child = new StackPanel { Spacing = Gaps.Group, Children = { picture, body } },
         };
+        return Dress(card, project, menu, more);
+    }
+
+    // A card's look and its ways in: a tap opens it, a right-click or More opens its menu, and its keys work when it has focus.
+    Border Dress(Border card, ProjectEntry project, ContextMenu menu, Button more)
+    {
+        card.Tag = project;
+        card.Background = EditorBrushes.Popover;
+        card.BorderBrush = EditorBrushes.Line;
+        card.BorderThickness = new Thickness(1);
+        card.Cursor = new Cursor(StandardCursorType.Hand);
+        card.Focusable = true;
+        card.ContextMenu = menu;
         card.Tapped += (_, _) => Open(project.Folder);
         // A long name or folder is cut short on the card, so its hover card gives both in full.
         new HoverCard(project.Name, HomeFolder.Shorten(project.Folder)).On(card);
@@ -462,6 +567,29 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         return card;
     }
 
+    static Button MoreButton()
+    {
+        var more = new HoverCard("More", "Open, rename, show its folder, copy its path or remove it from this list. Remove leaves the files on disk. A right-click on the card opens the same menu.").On(Parts.IconButton("GuiEllipsis", "More"));
+        more.Width = 36;
+        more.Height = 36;
+        more.Padding = new Thickness(0);
+        more.CornerRadius = EditorTheme.ControlCorners;
+        return more;
+    }
+
+    static Border KindChip(string kind) => new()
+    {
+        Padding = new Thickness(7, 2),
+        CornerRadius = new CornerRadius(7),
+        Background = EditorBrushes.Raised,
+        Margin = new Thickness(Gaps.Item, 0, 0, 0),
+        VerticalAlignment = VerticalAlignment.Center,
+        Child = new TextBlock { Text = kind, FontSize = 11, FontWeight = FontWeight.SemiBold, Foreground = EditorBrushes.TextSoft },
+    };
+
+    // The folder picks the picture, so a project keeps its look under any search, sort or removal of another.
+    static int Tone(ProjectEntry project) => project.Folder.Aggregate(0, (hash, letter) => unchecked(hash * 31 + letter)) & int.MaxValue;
+
     // A focused card takes the keys its menu shows, so each key works where it is written.
     static void RunKey(ContextMenu menu, KeyEventArgs e)
     {
@@ -472,18 +600,26 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         }
     }
 
-    ContextMenu CardMenu(ProjectEntry project) => new()
+    ContextMenu CardMenu(ProjectEntry project)
     {
-        Items =
+        var remove = Parts.ActionItem("Remove from list", () => Remove(project));
+        remove.Foreground = EditorBrushes.Fault;
+        var menu = new ContextMenu
         {
-            Parts.ActionItem("Open", () => Open(project.Folder), new KeyGesture(Key.Enter), "Opens the project in the editor"),
-            Parts.ActionItem(ShowInFolder, () => _links.Open(new Uri(project.Folder)), note: "Opens its folder"),
-            Parts.ActionItem("Copy folder path", () => Copy(project.Folder), new KeyGesture(Key.C, CommandKey | KeyModifiers.Alt)),
-            Parts.ActionItem("Rename…", () => _rename.Open(project), note: RenameSheet.Does),
-            new Separator(),
-            Parts.ActionItem("Remove from this list", () => Remove(project), note: "The project stays on disk. Open a folder… brings it back."),
-        },
-    };
+            Width = CardMenuWidth,
+            Items =
+            {
+                Parts.ActionItem("Open", () => Open(project.Folder), new KeyGesture(Key.Enter)),
+                Parts.ActionItem(ShowInFolder, () => _links.Open(new Uri(project.Folder))),
+                Parts.ActionItem("Copy folder path", () => Copy(project.Folder), new KeyGesture(Key.C, CommandKey | KeyModifiers.Alt)),
+                Parts.ActionItem("Rename…", () => _rename.Open(project)),
+                new Separator(),
+                remove,
+            },
+        };
+        menu.Classes.Add(EditorTheme.Tall);
+        return menu;
+    }
 
     void Remove(ProjectEntry project)
     {
@@ -501,90 +637,10 @@ internal sealed class LauncherWindow : Window, IAppMenuTarget
         ShowCards();
     }
 
-    // The template's icon, read back from the tags the launcher writes.
-    static string IconOf(ProjectEntry project) =>
-        project.Tags.Contains("2D") ? "Triangle" : project.Tags.Contains("3D") ? "Cube" : "Square";
-
     // In the local zone, so yesterday is the day before the one on the person's clock.
     string OpenedLine(ProjectEntry project)
     {
         var when = NoScene.Opened(TimeZoneInfo.ConvertTime(new DateTimeOffset(project.Edited), _time.LocalTimeZone), _time.GetLocalNow());
         return char.ToUpperInvariant(when[0]) + when[1..];
     }
-}
-
-/// <summary>The launcher's left column: the logo, the places it can show, and the version at the foot.</summary>
-internal sealed class Nav : DockPanel
-{
-    public Nav(Action openLearn, Action copyVersion, Action openSettings, string settingsKey)
-    {
-        var logo = new StackPanel
-        {
-            Orientation = Orientation.Horizontal,
-            Spacing = Gaps.Item,
-            Margin = new Thickness(Gaps.Item, Gaps.Item, 0, Gaps.Section),
-            Children =
-            {
-                Parts.LogoMark(22),
-                new TextBlock { FontSize = 17, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center, Inlines = new InlineCollection { new Run("Orb"), new Run("lit") { Foreground = EditorBrushes.Accent } } },
-            },
-        };
-        Projects = new HoverCard("Projects", "Every project you made or opened here.").On(Place(Parts.Worded("FolderLine", "Projects")));
-        Projects.Background = EditorBrushes.Raised;
-        // The arrow says the guide opens outside the app.
-        var arrow = new EditorIcon("ExternalLink") { Width = 12, Height = 12, VerticalAlignment = VerticalAlignment.Center };
-        TextElement.SetForeground(arrow, EditorBrushes.TextDim);
-        Learn = new HoverCard("Learn", "Opens the guide on orblitengine.com in your browser.").On(Place(new DockPanel { Children = { Parts.Right(arrow), Parts.Worded("Book", "Learn") } }));
-        Learn.Click += (_, _) => openLearn();
-        Settings = new HoverCard("Settings", SettingsSheet.Holds, settingsKey).On(Place(Parts.Worded("Sliders", "Settings", settingsKey)));
-        Settings.Click += (_, _) => openSettings();
-        Version = new Button
-        {
-            HorizontalAlignment = HorizontalAlignment.Stretch,
-            HorizontalContentAlignment = HorizontalAlignment.Stretch,
-            Classes = { EditorTheme.TextButton, EditorTheme.Card },
-            Content = new DockPanel
-            {
-                Children =
-                {
-                    Parts.Right(Parts.FieldIcon("ActionCopy", EditorBrushes.TextDim)),
-                    new StackPanel
-                    {
-                        Spacing = Gaps.Joined,
-                        Children =
-                        {
-                            new TextBlock { Text = $"Orblit {BottomBar.Version}", FontSize = 12, FontWeight = FontWeight.SemiBold },
-                            new TextBlock { Text = "Click to copy the version for a bug report.", FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap },
-                        },
-                    },
-                },
-            },
-        };
-        Version.Click += (_, _) => copyVersion();
-        SetDock(logo, Dock.Top);
-        SetDock(Version, Dock.Bottom);
-        Children.Add(logo);
-        Children.Add(Version);
-        Children.Add(new StackPanel { Spacing = Gaps.Tight, Children = { Projects, Learn, Settings } });
-    }
-
-    internal Button Projects { get; }
-
-    internal Button Learn { get; }
-
-    /// <summary>Opens Settings, which holds where new projects go and the sheet of every key.</summary>
-    internal Button Settings { get; }
-
-    /// <summary>The version card. A click copies the version.</summary>
-    internal Button Version { get; }
-
-    static Button Place(Control content) => new()
-    {
-        Content = content,
-        Height = 36,
-        CornerRadius = new CornerRadius(8),
-        HorizontalAlignment = HorizontalAlignment.Stretch,
-        HorizontalContentAlignment = HorizontalAlignment.Stretch,
-        Classes = { EditorTheme.TextButton, EditorTheme.Ghost },
-    };
 }
