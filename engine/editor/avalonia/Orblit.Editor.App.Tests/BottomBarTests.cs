@@ -154,7 +154,7 @@ public sealed class BottomBarTests
             var version = BarOf(OpenAtReferenceSize()).VersionButton;
             var text = version.GetVisualDescendants().OfType<TextBlock>().Single();
 
-            Assert.Equal("1.8.stable", text.Text);
+            Assert.Equal("1.9.stable", text.Text);
             Assert.Equal((11d, EditorColors.TextDim, 1d), (text.FontSize, ((ISolidColorBrush)version.Foreground!).Color, version.Opacity));
             Assert.Empty(version.GetVisualDescendants().OfType<EditorIcon>());
         });
@@ -172,8 +172,8 @@ public sealed class BottomBarTests
             Dispatcher.UIThread.RunJobs();
 
             Assert.Equal("Copy the version", ToolTip.GetTip(version));
-            Assert.Equal("1.8.stable", await window.Clipboard!.TryGetTextAsync());
-            Assert.Equal(("Copied 1.8.stable.", "Tick"), (window.Status, BarOf(window).StatusIcon.IconName));
+            Assert.Equal("1.9.stable", await window.Clipboard!.TryGetTextAsync());
+            Assert.Equal(("Copied 1.9.stable.", "Tick"), (window.Status, BarOf(window).StatusIcon.IconName));
         });
     }
 
