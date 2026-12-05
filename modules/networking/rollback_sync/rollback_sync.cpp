@@ -59,6 +59,11 @@ void RollbackSync::set_input_delay(int p_delay) {
 	input_delay = p_delay;
 }
 
+void RollbackSync::set_delta_limit(int p_limit) {
+	ERR_FAIL_COND_MSG(is_running(), "Stop the sync before changing its delta limit.");
+	delta_limit = p_limit;
+}
+
 int RollbackSync::add_pool(int p_base, int p_capacity, int p_fields) {
 	ERR_FAIL_COND_V_MSG(is_running(), -1, "Add pools before the sync starts.");
 	ERR_FAIL_COND_V_MSG(RollbackPool::validate(p_base, p_capacity, p_fields, slot_count) != OK, -1, "The pool does not fit in the state.");
@@ -119,8 +124,9 @@ Error RollbackSync::start() {
 	config.slots = slot_count;
 	config.window = window;
 	config.input_delay = input_delay;
+	config.delta_limit = delta_limit;
 	ERR_FAIL_COND_V_MSG(config.local_player < 0, ERR_UNCONFIGURED, "The local peer is not in the player list.");
-	ERR_FAIL_COND_V_MSG(RollbackConfig::validate(config) != OK, ERR_INVALID_PARAMETER, "The players, slot count, window or input delay is out of range.");
+	ERR_FAIL_COND_V_MSG(RollbackConfig::validate(config) != OK, ERR_INVALID_PARAMETER, "The players, slot count, window, input delay or delta limit is out of range.");
 	session = std::make_unique<RollbackSession>(config, bridge, bridge);
 	desync_reported = false;
 	logged_to = 0;
@@ -229,6 +235,18 @@ int64_t RollbackSync::get_resimulated_ticks() const {
 	return session ? session->get_resimulated_count() : 0;
 }
 
+bool RollbackSync::is_faulted() const {
+	return session && session->is_faulted();
+}
+
+int64_t RollbackSync::get_history_bytes() const {
+	return session ? session->get_history_bytes() : 0;
+}
+
+int RollbackSync::get_peak_changes() const {
+	return session ? session->get_peak_changes() : 0;
+}
+
 void RollbackSync::write_log() {
 	if (log.is_null()) {
 		return;
@@ -271,6 +289,8 @@ void RollbackSync::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_rollback_window"), &RollbackSync::get_rollback_window);
 	ClassRegistry::bind_method(D_METHOD("set_input_delay", "delay"), &RollbackSync::set_input_delay);
 	ClassRegistry::bind_method(D_METHOD("get_input_delay"), &RollbackSync::get_input_delay);
+	ClassRegistry::bind_method(D_METHOD("set_delta_limit", "limit"), &RollbackSync::set_delta_limit);
+	ClassRegistry::bind_method(D_METHOD("get_delta_limit"), &RollbackSync::get_delta_limit);
 	ClassRegistry::bind_method(D_METHOD("add_pool", "base", "capacity", "fields"), &RollbackSync::add_pool);
 	ClassRegistry::bind_method(D_METHOD("use_multiplayer", "multiplayer"), &RollbackSync::use_multiplayer);
 	ClassRegistry::bind_method(D_METHOD("set_log_path", "path"), &RollbackSync::set_log_path);
@@ -294,11 +314,15 @@ void RollbackSync::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_desync_tick"), &RollbackSync::get_desync_tick);
 	ClassRegistry::bind_method(D_METHOD("get_rollback_count"), &RollbackSync::get_rollback_count);
 	ClassRegistry::bind_method(D_METHOD("get_resimulated_ticks"), &RollbackSync::get_resimulated_ticks);
+	ClassRegistry::bind_method(D_METHOD("is_faulted"), &RollbackSync::is_faulted);
+	ClassRegistry::bind_method(D_METHOD("get_history_bytes"), &RollbackSync::get_history_bytes);
+	ClassRegistry::bind_method(D_METHOD("get_peak_changes"), &RollbackSync::get_peak_changes);
 
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "players"), "set_players", "get_players");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "slot_count", PROPERTY_HINT_RANGE, "1,65536,1"), "set_slot_count", "get_slot_count");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "rollback_window", PROPERTY_HINT_RANGE, "4,64,1"), "set_rollback_window", "get_rollback_window");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "input_delay", PROPERTY_HINT_RANGE, "0,8,1"), "set_input_delay", "get_input_delay");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "delta_limit", PROPERTY_HINT_RANGE, "0,65536,1"), "set_delta_limit", "get_delta_limit");
 
 	ADD_SIGNAL(MethodInfo("input_requested"));
 	ADD_SIGNAL(MethodInfo("step_requested", PropertyInfo(Variant::INT, "tick")));

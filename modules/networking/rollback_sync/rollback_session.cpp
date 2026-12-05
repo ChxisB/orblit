@@ -10,7 +10,8 @@ Error RollbackConfig::validate(const RollbackConfig &p_config) {
 	const bool size_ok = p_config.slots >= 1 && p_config.slots <= MAX_SLOTS && p_config.window >= MIN_WINDOW && p_config.window <= MAX_WINDOW;
 	// A delay of half the window or more leaves too little room to guess ahead.
 	const bool delay_ok = p_config.input_delay >= 0 && p_config.input_delay <= MAX_DELAY && p_config.input_delay < p_config.window / 2;
-	return players_ok && size_ok && delay_ok ? OK : ERR_INVALID_PARAMETER;
+	const bool delta_ok = p_config.delta_limit >= 0 && p_config.delta_limit <= p_config.slots;
+	return players_ok && size_ok && delay_ok && delta_ok ? OK : ERR_INVALID_PARAMETER;
 }
 
 RollbackSession::RollbackSession(const RollbackConfig &p_config, RollbackGame &p_game, RollbackLink &p_link) :
@@ -20,8 +21,11 @@ RollbackSession::RollbackSession(const RollbackConfig &p_config, RollbackGame &p
 	input_cap = 2 * (config.window + config.input_delay) + 2;
 	const size_t slots = config.slots;
 	state.resize_initialized(slots);
-	snapshots.resize_initialized(slots * config.window);
-	snapshot_ticks.resize(config.window);
+	if (config.delta_limit > 0) {
+		history = std::make_unique<DeltaHistory>(config.slots, config.window, config.delta_limit);
+	} else {
+		history = std::make_unique<SnapshotHistory>(config.slots, config.window);
+	}
 	held.resize(size_t(config.players) * input_cap);
 	used.resize_initialized(size_t(config.players) * input_cap);
 	finals.resize(config.window);
@@ -37,9 +41,6 @@ RollbackSession::RollbackSession(const RollbackConfig &p_config, RollbackGame &p
 		}
 		known[p] = config.input_delay;
 		acked[p] = config.input_delay;
-	}
-	for (int i = 0; i < config.window; i++) {
-		snapshot_ticks[i] = -1;
 	}
 }
 
@@ -59,7 +60,7 @@ int RollbackSession::input_index(int p_player, int64_t p_tick) const {
 	return p_player * input_cap + int(p_tick % input_cap);
 }
 
-int RollbackSession::snapshot_index(int64_t p_tick) const {
+int RollbackSession::hash_index(int64_t p_tick) const {
 	return int(p_tick % config.window);
 }
 
@@ -103,12 +104,6 @@ void RollbackSession::hold_input(int p_player, int64_t p_tick, int64_t p_value) 
 	}
 }
 
-void RollbackSession::save_snapshot(int64_t p_tick) {
-	const int slot = snapshot_index(p_tick);
-	memcpy(snapshots.ptr() + size_t(slot) * config.slots, state.ptr(), size_t(config.slots) * sizeof(int64_t));
-	snapshot_ticks[slot] = p_tick;
-}
-
 void RollbackSession::simulate(int64_t p_tick) {
 	for (int p = 0; p < config.players; p++) {
 		inputs_now[p] = get_input_for(p, p_tick);
@@ -117,18 +112,35 @@ void RollbackSession::simulate(int64_t p_tick) {
 	game.step(state.ptr(), inputs_now.ptr(), p_tick);
 }
 
+void RollbackSession::fault(const char *p_reason) {
+	faulted = true;
+	ERR_PRINT(p_reason);
+}
+
+bool RollbackSession::run_tick(int64_t p_tick) {
+	history->begin(p_tick, state.ptr());
+	simulate(p_tick);
+	if (!history->end(p_tick, state.ptr())) {
+		fault("A tick changed more slots than delta_limit keeps. Raise delta_limit or set it to 0.");
+		return false;
+	}
+	return true;
+}
+
 void RollbackSession::resolve_rollback() {
 	if (!rollback_pending) {
 		return;
 	}
 	rollback_pending = false;
 	rollback_count++;
-	memcpy(state.ptr(), snapshots.ptr() + size_t(snapshot_index(rollback_to)) * config.slots, size_t(config.slots) * sizeof(int64_t));
+	if (!history->restore(rollback_to, state.ptr())) {
+		fault("The history no longer holds the tick to roll back to.");
+		return;
+	}
 	for (int64_t t = rollback_to; t < tick; t++) {
-		if (t > rollback_to) {
-			save_snapshot(t);
+		if (!run_tick(t)) {
+			return;
 		}
-		simulate(t);
 		resimulated_count++;
 	}
 }
@@ -136,9 +148,11 @@ void RollbackSession::resolve_rollback() {
 void RollbackSession::finalize_hashes() {
 	const int64_t confirmed = get_confirmed_tick();
 	while (final_to <= confirmed && final_to < tick) {
-		const int slot = snapshot_index(final_to);
-		if (snapshot_ticks[slot] == final_to) {
-			finals[slot] = { final_to, hash_state(snapshots.ptr() + size_t(slot) * config.slots, config.slots) };
+		history->settle(final_to);
+		const int64_t *settled = history->get_settled(final_to);
+		if (settled) {
+			const int slot = hash_index(final_to);
+			finals[slot] = { final_to, hash_state(settled, config.slots) };
 			for (int p = 0; p < config.players; p++) {
 				if (p != config.local_player) {
 					check_hash(p, final_to);
@@ -157,7 +171,7 @@ void RollbackSession::report_desync(int p_player, int64_t p_tick) {
 }
 
 void RollbackSession::check_hash(int p_player, int64_t p_tick) {
-	const int slot = snapshot_index(p_tick);
+	const int slot = hash_index(p_tick);
 	const HashEntry &mine = finals[slot];
 	const HashEntry &theirs = remote_hashes[size_t(p_player) * config.window + slot];
 	if (mine.tick == p_tick && theirs.tick == p_tick && mine.hash != theirs.hash) {
@@ -166,7 +180,7 @@ void RollbackSession::check_hash(int p_player, int64_t p_tick) {
 }
 
 void RollbackSession::accept_hash(int p_player, int64_t p_tick, uint64_t p_hash) {
-	remote_hashes[size_t(p_player) * config.window + snapshot_index(p_tick)] = { p_tick, p_hash };
+	remote_hashes[size_t(p_player) * config.window + hash_index(p_tick)] = { p_tick, p_hash };
 	check_hash(p_player, p_tick);
 }
 
@@ -190,7 +204,7 @@ int RollbackSession::write_message(int p_player) {
 	const int64_t newest = known[config.local_player];
 	const int64_t first = MAX(acked[p_player], newest - MAX_BATCH);
 	const int count = int(newest - first);
-	const HashEntry latest = final_to > 0 ? finals[snapshot_index(final_to - 1)] : HashEntry();
+	const HashEntry latest = final_to > 0 ? finals[hash_index(final_to - 1)] : HashEntry();
 	out[0] = MAGIC;
 	out[1] = uint8_t(count);
 	encode_uint32(uint32_t(known[p_player]), out + 2);
@@ -213,14 +227,16 @@ void RollbackSession::send_all() {
 
 RollbackSession::AdvanceResult RollbackSession::advance(int64_t p_local_input) {
 	resolve_rollback();
-	finalize_hashes();
+	if (!faulted) {
+		finalize_hashes();
+	}
 	AdvanceResult result = STALLED;
-	if (!is_stalled()) {
+	if (!faulted && !is_stalled()) {
 		hold_input(config.local_player, tick + config.input_delay, p_local_input);
-		save_snapshot(tick);
-		simulate(tick);
-		tick++;
-		result = ADVANCED;
+		if (run_tick(tick)) {
+			tick++;
+			result = ADVANCED;
+		}
 	}
 	send_all();
 	return result;
@@ -260,9 +276,9 @@ Error RollbackSession::set_start_value(int p_slot, int64_t p_value) {
 }
 
 bool RollbackSession::has_hash(int64_t p_tick) const {
-	return p_tick >= 0 && finals[snapshot_index(p_tick)].tick == p_tick;
+	return p_tick >= 0 && finals[hash_index(p_tick)].tick == p_tick;
 }
 
 uint64_t RollbackSession::get_hash(int64_t p_tick) const {
-	return has_hash(p_tick) ? finals[snapshot_index(p_tick)].hash : 0;
+	return has_hash(p_tick) ? finals[hash_index(p_tick)].hash : 0;
 }

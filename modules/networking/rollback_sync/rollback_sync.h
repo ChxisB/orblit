@@ -39,6 +39,7 @@ class RollbackSync : public Entity {
 	int slot_count = 64;
 	int window = 32;
 	int input_delay = 2;
+	int delta_limit = 0;
 	Vector<RollbackPool> pools;
 	std::unique_ptr<RollbackSession> session;
 
@@ -71,6 +72,8 @@ public:
 	int get_rollback_window() const { return window; }
 	void set_input_delay(int p_delay);
 	int get_input_delay() const { return input_delay; }
+	void set_delta_limit(int p_limit);
+	int get_delta_limit() const { return delta_limit; }
 
 	// Returns the pool number, or -1 for a pool that does not fit.
 	int add_pool(int p_base, int p_capacity, int p_fields);
@@ -99,6 +102,9 @@ public:
 	int64_t get_desync_tick() const;
 	int64_t get_rollback_count() const;
 	int64_t get_resimulated_ticks() const;
+	bool is_faulted() const;
+	int64_t get_history_bytes() const;
+	int get_peak_changes() const;
 
 	RollbackSync();
 	~RollbackSync();
