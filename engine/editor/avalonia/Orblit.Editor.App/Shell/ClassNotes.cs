@@ -204,6 +204,7 @@ internal static class ClassNotes
         new("VisibleOnScreenNotifier3D", "Sends a message when it comes onto the screen or goes off it.", "removing things that leave, starting a sound when seen."),
         new("VisualInstance3D", "The base of everything you see in 3D.", "a base for your own 3D drawing."),
         new("VoxelGI", "Bounced light for a room, baked into a grid of cells. Moving things are lit by it too.", "indoor rooms, colored bounce, small levels."),
+        new("VoxelTerrain3D", "Ground you can dig and fill, made of cells that stream in around the camera. It has caves and overhangs.", "digging games, caves, ground the player can change."),
         new("Window", "A window with its own title bar, inside the game or on the desktop.", "a pop up panel, a second window."),
         new("XRAnchor3D", "A fixed point in the real room in augmented reality. It keeps its place as the player moves.", "pinning a model to a table."),
         new("XRBodyModifier3D", "Moves a body model with tracking data from a headset or trackers.", "full body avatars in VR."),

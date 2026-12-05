@@ -74,6 +74,16 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## voxel
+
+`entity_add` creates a `VoxelTerrain3D`. It makes ground from a seed and streams it in around the active camera. Set `seed`, `base_height`, `height_scale`, `noise_frequency` and `cave_size` with `entity_set`. Heights are in voxels. `voxel_size` is the size of one voxel in meters.
+
+`view_distance` and `view_height` count chunks of 16 voxels. `collision_distance` is how many chunks around the camera get a body. Zero means no bodies. `generate_per_frame` and `mesh_per_frame` cap the work in one frame.
+
+Dig and fill from a script with `edit_ball`, `edit_box` and `edit_capsule`. Each takes a mode, `EDIT_CARVE` or `EDIT_ADD`. `undo` and `redo` step through the last `max_undo` edits. `save_edits` and `load_edits` keep the edited chunks in a file. Generated ground is not saved, because the seed makes it again.
+
+With no camera in the scene, the terrain streams in around its own position.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
