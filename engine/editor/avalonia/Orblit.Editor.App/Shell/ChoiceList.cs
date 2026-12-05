@@ -317,6 +317,8 @@ internal sealed class ChoiceList : StackPanel
         {
             Height = choice.Line == "" ? TreeRow : LinedHeight,
             Padding = new Thickness(Gaps.Item + (Step * choice.Depth), 0, Gaps.Item, 0),
+            // The theme gives a button a 1 px border. Two lines of words need the whole 34, so the row draws none.
+            BorderThickness = new Thickness(0),
             CornerRadius = new CornerRadius(6),
             Focusable = false,
             IsEnabled = !choice.Off,
