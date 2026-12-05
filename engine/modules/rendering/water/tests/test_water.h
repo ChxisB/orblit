@@ -13,6 +13,8 @@
 #include "core/math/random_pcg.h"
 #include "core/os/os.h"
 #include "scene/resources/curve.h"
+#include "scene/resources/material.h"
+#include "scene/resources/prefab.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "systems/rendering/shader_language.h"
@@ -213,16 +215,64 @@ TEST_CASE("[Stage][Water3D] A moving lake lifts a point the way the table says")
 TEST_CASE("[Stage][River3D] A new river has a strip and the lookup follows its flow") {
 	River3D *river = memnew(River3D);
 	river->set_flow_speed(2.0f);
+	CHECK(river->get_curve().is_null());
+	Stage::get_singleton()->get_root()->add_child(river);
 	CHECK_GE(river->get_sample_count(), 2);
 	const Ref<ArrayMesh> strip = river->get_mesh();
 	CHECK_EQ(strip->get_surface_count(), 1);
-	Stage::get_singleton()->get_root()->add_child(river);
 	const Vector3 flow = WaterSystem::get_singleton()->get_flow_at(Vector3(0, 0, -10));
 	CHECK(flow.is_equal_approx(Vector3(0, 0, -2)));
 	CHECK(WaterSystem::get_singleton()->get_height_at(Vector3(0, 7, -10)) == doctest::Approx(0.0f));
 	CHECK(WaterSystem::get_singleton()->get_flow_at(Vector3(30, 0, -10)).is_zero_approx());
 	Stage::get_singleton()->get_root()->remove_child(river);
 	memdelete(river);
+}
+
+TEST_CASE("[Stage][River3D] A river keeps the curve it was given when it enters the stage") {
+	River3D *river = memnew(River3D);
+	river->set_curve(straight_curve(5.0f));
+	Stage::get_singleton()->get_root()->add_child(river);
+	CHECK(river->get_curve()->get_point_position(1).is_equal_approx(Vector3(0, 0, -5)));
+	Stage::get_singleton()->get_root()->remove_child(river);
+	memdelete(river);
+}
+
+// The editor keeps one default for each property until exit, after the renderer is gone.
+static void check_no_object_default(Entity *p_entity) {
+	List<PropertyInfo> properties;
+	p_entity->get_property_list(&properties);
+	for (const PropertyInfo &property : properties) {
+		if (property.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_EDITOR)) {
+			const Variant value = p_entity->get(property.name);
+			const bool holds_object = value.get_type() == Variant::OBJECT && value.get_validated_object() != nullptr;
+			CHECK_FALSE_MESSAGE(holds_object, String(property.name));
+		}
+	}
+}
+
+TEST_CASE("[Stage][Water3D] A new water entity holds no object as a property default") {
+	Water3D *lake = memnew(Water3D);
+	check_no_object_default(lake);
+	memdelete(lake);
+	River3D *river = memnew(River3D);
+	check_no_object_default(river);
+	memdelete(river);
+}
+
+TEST_CASE("[Stage][Water3D] A saved lake keeps its own material when it loads") {
+	Water3D *lake = memnew(Water3D);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(lake) == OK);
+	memdelete(lake);
+
+	Water3D *copy = Object::cast_to<Water3D>(prefab->instantiate(Prefab::GEN_EDIT_STATE_DISABLED));
+	REQUIRE(copy != nullptr);
+	copy->set_clarity(7.0f);
+	const Ref<ShaderMaterial> material = copy->get_material_override();
+	REQUIRE(material.is_valid());
+	CHECK_EQ(float(material->get_shader_parameter("clarity")), 7.0f);
+	memdelete(copy);
 }
 
 TEST_CASE("[Stage][River3D] A river follows a moved entity") {

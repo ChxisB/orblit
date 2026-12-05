@@ -39,9 +39,31 @@ void River3D::on_curve_changed() {
 	queue_rebuild();
 }
 
+// The editor reads a default for each property from a spare entity, and keeps it until exit.
+// A curve made in the constructor would live past the renderer, so the stage makes it.
+void River3D::add_default_curve() {
+	Ref<Curve3D> start;
+	start.instantiate();
+	start->add_point(Vector3());
+	start->add_point(Vector3(0, 0, -DEFAULT_LENGTH));
+	set_curve(start);
+	bake();
+}
+
+// The entity owns its strip and material. A saved copy would replace the live one on load,
+// and the editor would keep a default copy past the renderer.
+void River3D::_validate_property(PropertyInfo &p_property) const {
+	if (p_property.name == "mesh" || p_property.name == "material_override") {
+		p_property.usage = PROPERTY_USAGE_NONE;
+	}
+}
+
 void River3D::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ENTER_STAGE: {
+			if (curve.is_null()) {
+				add_default_curve();
+			}
 			if (WaterSystem *system = WaterSystem::get_singleton()) {
 				system->add_surface(this);
 			}
@@ -201,11 +223,4 @@ River3D::River3D() {
 	set_material_override(material);
 	set_cast_shadows_setting(SHADOW_CASTING_SETTING_OFF);
 	write_look();
-
-	Ref<Curve3D> start;
-	start.instantiate();
-	start->add_point(Vector3());
-	start->add_point(Vector3(0, 0, -DEFAULT_LENGTH));
-	set_curve(start);
-	bake();
 }

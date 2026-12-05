@@ -48,6 +48,14 @@ void Water3D::update_frame_processing() {
 	set_internal_frame_enabled(is_inside_stage() && time_scale != 0.0f);
 }
 
+// The entity owns its plane and material. A saved copy would replace the live one on load,
+// and the editor would keep a default copy past the renderer.
+void Water3D::_validate_property(PropertyInfo &p_property) const {
+	if (p_property.name == "mesh" || p_property.name == "material_override") {
+		p_property.usage = PROPERTY_USAGE_NONE;
+	}
+}
+
 void Water3D::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_ENTER_STAGE: {

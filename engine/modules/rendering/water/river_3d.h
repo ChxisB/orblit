@@ -36,9 +36,11 @@ class River3D final : public MeshInstance3D, public WaterSurface {
 	void write_look();
 	void update_frame_processing();
 	void on_curve_changed();
+	void add_default_curve();
 
 protected:
 	void _notification(int p_what);
+	void _validate_property(PropertyInfo &p_property) const;
 	static void register_members();
 
 public:
