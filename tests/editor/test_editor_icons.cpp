@@ -10,6 +10,7 @@ TEST_FORCE_LINK(test_editor_icons)
 
 #include "core/io/image.h"
 #include "editor/themes/editor_icons.gen.h"
+
 #include "modules/image_formats/svg/image_loader_svg.h"
 
 namespace TestEditorIcons {
