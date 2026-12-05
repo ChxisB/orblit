@@ -157,17 +157,7 @@
 				Adds a child [param node]. Nodes can have any number of children, but every child must have a unique name. Child nodes are automatically deleted when the parent node is deleted, so an entire scene can be removed by deleting its topmost node.
 				If [param force_readable_name] is [code]true[/code], improves the readability of the added [param node]. If not named, the [param node] is renamed to its type, and if it shares [member name] with a sibling, a number is suffixed more appropriately. This operation is very slow. As such, it is recommended leaving this to [code]false[/code], which assigns a dummy name featuring [code]@[/code] in both situations.
 				If [param internal] is different than [constant INTERNAL_MODE_DISABLED], the child will be added as internal node. These nodes are ignored by methods like [method get_children], unless their parameter [code]include_internal[/code] is [code]true[/code]. It also prevents these nodes being duplicated with their parent. The intended usage is to hide the internal nodes from the user, so the user won't accidentally delete or modify them. Used by some GUI nodes, e.g. [ColorPicker].
-				[b]Note:[/b] If [param node] already has a parent, this method will fail. Use [method remove_child] first to remove [param node] from its current parent. For example:
-				[codeblocks]
-				[csharp]
-				Entity childNode = GetChild(0);
-				if (childNode.GetParent() != null)
-				{
-					childNode.GetParent().RemoveChild(childNode);
-				}
-				AddChild(childNode);
-				[/csharp]
-				[/codeblocks]
+				[b]Note:[/b] If [param node] already has a parent, this method will fail. Use [method remove_child] first to remove [param node] from its current parent.
 				If you need the child node to be added below a specific node in the list of children, use [method add_sibling] instead of this method.
 				[b]Note:[/b] If you want a child to be persisted to a [Prefab], you must set [member owner] in addition to calling [method add_child]. This is typically relevant for [url=$DOCS_URL/tutorials/plugins/running_code_in_the_editor.html]tool scripts[/url] and [url=$DOCS_URL/tutorials/plugins/editor/index.html]editor plugins[/url]. If [method add_child] is called without setting [member owner], the newly added [Entity] will not be visible in the scene tree, though it will be visible in the 2D/3D view.
 			</description>
@@ -256,12 +246,6 @@
 			<return type="Tween" />
 			<description>
 				Creates a new [Tween] and binds it to this node.
-				This is the equivalent of doing:
-				[codeblocks]
-				[csharp]
-				GetStage().CreateTween().BindEntity(this);
-				[/csharp]
-				[/codeblocks]
 				The Tween will start automatically on the next process frame or physics frame (depending on [enum Tween.TweenProcessMode]). See [method Tween.bind_entity] for more info on Tweens bound to nodes.
 				[b]Note:[/b] The method can still be used when the node is not inside [Stage]. It can fail in an unlikely case of using a custom [MainLoop].
 			</description>
@@ -372,15 +356,6 @@
 				       ┠╴Mosquito
 				       ┖╴Goblin
 				[/codeblock]
-				The following calls will return a valid node:
-				[codeblocks]
-				[csharp]
-				GetEntity("Sword");
-				GetEntity("Backpack/Dagger");
-				GetEntity("../Swamp/Alligator");
-				GetEntity("/root/MyGame");
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_entity_and_resource">
@@ -391,25 +366,6 @@
 				- Element [code]0[/code] is the [Entity], or [code]null[/code] if not found;
 				- Element [code]1[/code] is the subname's last nested [Resource], or [code]null[/code] if not found;
 				- Element [code]2[/code] is the remaining [EntityPath], referring to an existing, non-[Resource] property (see [method Object.get_indexed]).
-				[b]Example:[/b] Assume that the child's [member Sprite2D.texture] has been assigned an [AtlasTexture]:
-				[codeblocks]
-				[csharp]
-				var a = GetEntityAndResource(EntityPath("Area2D/Sprite2D"));
-				Orb.Print(a[0].Name); // Prints Sprite2D
-				Orb.Print(a[1]);      // Prints &lt;null&gt;
-				Orb.Print(a[2]);      // Prints ^"
-
-				var b = GetEntityAndResource(EntityPath("Area2D/Sprite2D:texture:atlas"));
-				Orb.Print(b[0].name);        // Prints Sprite2D
-				Orb.Print(b[1].get_class()); // Prints AtlasTexture
-				Orb.Print(b[2]);             // Prints ^""
-
-				var c = GetEntityAndResource(EntityPath("Area2D/Sprite2D:texture:atlas:region"));
-				Orb.Print(c[0].name);        // Prints Sprite2D
-				Orb.Print(c[1].get_class()); // Prints AtlasTexture
-				Orb.Print(c[2]);             // Prints ^":region"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_entity_or_null" qualifiers="const">
@@ -468,18 +424,7 @@
 			<description>
 				Returns an [Array] of group names that the node has been added to.
 				[b]Note:[/b] To improve performance, the order of group names is [i]not[/i] guaranteed and may vary between project runs. Therefore, do not rely on the group order.
-				[b]Note:[/b] This method may also return some group names starting with an underscore ([code]_[/code]). These are internally used by the engine. To avoid conflicts, do not use custom groups starting with underscores. To exclude internal groups, see the following code snippet:
-				[codeblocks]
-				[csharp]
-				// Stores the node's non-internal groups only (as a List of StringNames).
-				List&lt;string&gt; nonInternalGroups = new List&lt;string&gt;();
-				foreach (string group in GetGroups())
-				{
-					if (!group.BeginsWith("_"))
-						nonInternalGroups.Add(group);
-				}
-				[/csharp]
-				[/codeblocks]
+				[b]Note:[/b] This method may also return some group names starting with an underscore ([code]_[/code]). These are internally used by the engine. To avoid conflicts, do not use custom groups starting with underscores.
 			</description>
 		</method>
 		<method name="get_index" qualifiers="const">
@@ -859,7 +804,7 @@
 				- [code]transfer_mode[/code]: see [enum MultiplayerPeer.TransferMode];
 				- [code]call_local[/code]: if [code]true[/code], the method will also be called locally;
 				- [code]channel[/code]: an [int] representing the channel to send the RPC on.
-				[b]Note:[/b] In C#, this method corresponds to the [code][Rpc][/code] attribute. See also the [url=$DOCS_URL/tutorials/networking/high_level_multiplayer.html]high-level multiplayer[/url] tutorial.
+				See also the [url=$DOCS_URL/tutorials/networking/high_level_multiplayer.html]high-level multiplayer[/url] tutorial.
 			</description>
 		</method>
 		<method name="rpc_id" qualifiers="vararg">

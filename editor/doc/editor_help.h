@@ -3,14 +3,12 @@
 
 #pragma once
 
-#include "core/os/thread.h"
 #include "editor/doc/doc_tools.h"
 #include "editor/plugins/editor_plugin.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/popup.h"
 #include "scene/ui/rich_text_label.h"
-#include "scene/ui/text_edit.h"
 
 class FindBar : public HBoxContainer {
 	ORBLIT_CLASS(FindBar, HBoxContainer);
@@ -380,38 +378,4 @@ public:
 	bool is_shortcut_pressed() const { return _is_shortcut_pressed; }
 
 	EditorHelpBitTooltip(Control *p_target, bool p_shortcut = false);
-};
-
-class EditorSyntaxHighlighter;
-
-class EditorHelpHighlighter {
-public:
-	enum Language {
-		LANGUAGE_CSHARP,
-		LANGUAGE_MAX,
-	};
-
-private:
-	using HighlightData = Vector<Pair<int, Color>>;
-
-	static EditorHelpHighlighter *singleton;
-
-	HashMap<String, HighlightData> highlight_data_caches[LANGUAGE_MAX];
-
-	TextEdit *text_edits[LANGUAGE_MAX];
-	Ref<Script> scripts[LANGUAGE_MAX];
-	Ref<EditorSyntaxHighlighter> highlighters[LANGUAGE_MAX];
-
-	HighlightData _get_highlight_data(Language p_language, const String &p_source, bool p_use_cache);
-
-public:
-	static void create_singleton();
-	static void free_singleton();
-	static EditorHelpHighlighter *get_singleton();
-
-	void highlight(RichTextLabel *p_rich_text_label, Language p_language, const String &p_source, bool p_use_cache);
-	void clear_cache();
-
-	EditorHelpHighlighter();
-	virtual ~EditorHelpHighlighter();
 };

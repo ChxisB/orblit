@@ -13,24 +13,6 @@
 			<return type="Rect2" />
 			<description>
 				Returns a [Rect2] representing the Sprite2D's boundary in local coordinates.
-				[b]Example:[/b] Detect if the Sprite2D was clicked:
-				[codeblocks]
-				[csharp]
-				public override void _Input(InputEvent @event)
-				{
-					if (@event is InputEventMouseButton inputEventMouse)
-					{
-						if (inputEventMouse.Pressed &amp;&amp; inputEventMouse.ButtonIndex == MouseButton.Left)
-						{
-							if (GetRect().HasPoint(ToLocal(inputEventMouse.Position)))
-							{
-								Orb.Print("A click!");
-							}
-						}
-					}
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="is_pixel_opaque" qualifiers="const">

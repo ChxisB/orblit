@@ -39,18 +39,7 @@
 		</member>
 		<member name="data" type="PackedByteArray" setter="set_data" getter="get_data" default="PackedByteArray()">
 			Contains the audio data in bytes.
-			You can load a file without having to import it beforehand using the code snippet below. Keep in mind that this snippet loads the whole file into memory and may not be ideal for huge files (hundreds of megabytes or more).
-			[codeblocks]
-			[csharp]
-			public AudioStreamMP3 LoadMP3(string path)
-			{
-				using var file = FileAccess.Open(path, FileAccess.ModeFlags.Read);
-				var sound = new AudioStreamMP3();
-				sound.Data = file.GetBuffer(file.GetLength());
-				return sound;
-			}
-			[/csharp]
-			[/codeblocks]
+			A script can load a file without importing it first. Open the file, read its bytes with [method FileAccess.get_buffer] and assign them here. Keep in mind that this reads the whole file into memory and may not suit huge files (hundreds of megabytes or more).
 		</member>
 		<member name="loop" type="bool" setter="set_loop" getter="has_loop" default="false">
 			If [code]true[/code], the stream will play again from the specified [member loop_offset] once it reaches the end of the audio track, or once it reaches the end of the last beat according to the amount specified in [member beat_count]. Useful for ambient sounds and background music.

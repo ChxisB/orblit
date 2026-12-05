@@ -20,12 +20,10 @@ def generate_bundle(target, source, env):
             prefix += ".double"
 
         # Lipo editor executable.
-        target_bin = lipo(bin_dir + "/" + prefix, env.extra_suffix + env.module_version_string)
+        target_bin = lipo(bin_dir + "/" + prefix, env.extra_suffix)
 
         # Assemble .app bundle and update version info.
-        app_dir = env.Dir(
-            "#bin/" + (prefix + env.extra_suffix + env.module_version_string).replace(".", "_") + ".app"
-        ).abspath
+        app_dir = env.Dir("#bin/" + (prefix + env.extra_suffix).replace(".", "_") + ".app").abspath
         templ = env.Dir("#dist/macos_tools.app").abspath
         if os.path.exists(app_dir):
             shutil.rmtree(app_dir)
@@ -43,9 +41,7 @@ def generate_bundle(target, source, env):
             os.mkdir(app_dir + "/Contents/MacOS")
         if target_bin != "":
             shutil.copy(target_bin, app_dir + "/Contents/MacOS/Orblit")
-        if "csharp" in env.module_version_string:
-            shutil.copytree(env.Dir("#bin/OrblitSharp").abspath, app_dir + "/Contents/Resources/OrblitSharp")
-        version = get_version_info("", True)
+        version = get_version_info(True)
         with open(env.Dir("#dist/macos").abspath + "/editor_info_plist.template", "rt", encoding="utf-8") as fin:
             with open(app_dir + "/Contents/Info.plist", "wt", encoding="utf-8", newline="\n") as fout:
                 for line in fin:
@@ -88,8 +84,8 @@ def generate_bundle(target, source, env):
             dbg_prefix += ".double"
 
         # Lipo template executables.
-        rel_target_bin = lipo(bin_dir + "/" + rel_prefix, env.extra_suffix + env.module_version_string)
-        dbg_target_bin = lipo(bin_dir + "/" + dbg_prefix, env.extra_suffix + env.module_version_string)
+        rel_target_bin = lipo(bin_dir + "/" + rel_prefix, env.extra_suffix)
+        dbg_target_bin = lipo(bin_dir + "/" + dbg_prefix, env.extra_suffix)
 
         # Assemble .app bundle.
         app_dir = env.Dir("#bin/macos_template.app").abspath
@@ -105,9 +101,7 @@ def generate_bundle(target, source, env):
             shutil.copy(dbg_target_bin, app_dir + "/Contents/MacOS/orblit_macos_debug.universal")
 
         # ZIP .app bundle.
-        zip_dir = env.Dir(
-            "#bin/" + (app_prefix + env.extra_suffix + env.module_version_string).replace(".", "_")
-        ).abspath
+        zip_dir = env.Dir("#bin/" + (app_prefix + env.extra_suffix).replace(".", "_")).abspath
         shutil.make_archive(zip_dir, "zip", root_dir=bin_dir, base_dir="macos_template.app")
         shutil.rmtree(app_dir)
 

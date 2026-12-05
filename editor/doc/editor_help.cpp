@@ -28,20 +28,12 @@
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/script/script_editor_navigation_marker.h"
 #include "editor/script/script_editor_plugin.h"
-#include "editor/script/syntax_highlighters.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "editor/widgets/editor_toaster.h"
 #include "scene/ui/line_edit.h"
 #include "systems/display/display_system.h"
-
-#include "modules/modules_enabled.gen.h" // For mono.
-
-// For syntax highlighting.
-#ifdef MODULE_CSHARP_ENABLED
-#include "modules/scripting/csharp/csharp_script.h"
-#endif
 
 #define CONTRIBUTE_URL "https://github.com/ChxisB/orblit"
 
@@ -2258,16 +2250,6 @@ void EditorHelp::_emit_request_save_new_history(const Dictionary &p_state) {
 }
 
 static void _add_text_to_rt(const String &p_bbcode, RichTextLabel *p_rt, const Control *p_owner_node, const String &p_class) {
-#ifdef MODULE_CSHARP_ENABLED
-	bool is_native = false;
-	{
-		const DocData::ClassDoc *E = EditorHelp::get_doc(p_class);
-		if (E && !E->is_script_doc) {
-			is_native = true;
-		}
-	}
-#endif
-
 	const bool using_space_indent = int(EDITOR_GET("text_editor/behavior/indent/type")) == 1;
 	const int indent_size = MAX(1, int(EDITOR_GET("text_editor/behavior/indent/size")));
 
@@ -2305,16 +2287,6 @@ static void _add_text_to_rt(const String &p_bbcode, RichTextLabel *p_rt, const C
 	const Color param_bg_color = p_owner_node->get_theme_color(SNAME("param_bg_color"), SNAME("EditorHelp"));
 
 	String bbcode = p_bbcode.dedent().remove_chars("\r").strip_edges();
-
-	// Select the C# code examples.
-	bbcode = bbcode.replace("[csharp", "[codeblock lang=csharp"); // Tag can have extra arguments.
-	bbcode = bbcode.replace("[/csharp]", "[/codeblock]");
-
-	// Remove codeblocks (they would be printed otherwise).
-	bbcode = bbcode.replace("[codeblocks]\n", "");
-	bbcode = bbcode.replace("\n[/codeblocks]", "");
-	bbcode = bbcode.replace("[codeblocks]", "");
-	bbcode = bbcode.replace("[/codeblocks]", "");
 
 	// Remove `\n` here because it doesn't look nice.
 	// Will be compensated when parsing `[/codeblock]`.
@@ -2523,17 +2495,6 @@ static void _add_text_to_rt(const String &p_bbcode, RichTextLabel *p_rt, const C
 				codeblock_copy_text = builder.as_string();
 			}
 
-#ifdef MODULE_CSHARP_ENABLED
-			String lang;
-			const PackedStringArray args = tag.trim_prefix("codeblock").split(" ", false);
-			for (int i = args.size() - 1; i >= 0; i--) {
-				if (args[i].begins_with("lang=")) {
-					lang = args[i].trim_prefix("lang=");
-					break;
-				}
-			}
-#endif
-
 			// Use monospace font with darkened background color to make code easier to distinguish from other text.
 			// Use a single-column table with cell row background color instead of `[bgcolor]`.
 			// This makes the background color highlight cover the entire block, rather than individual lines.
@@ -2547,19 +2508,7 @@ static void _add_text_to_rt(const String &p_bbcode, RichTextLabel *p_rt, const C
 			p_rt->set_cell_padding(Rect2(10 * EDSCALE, 10 * EDSCALE, 10 * EDSCALE, 10 * EDSCALE));
 			p_rt->push_color(code_dark_color);
 
-			bool codeblock_printed = false;
-
-#ifdef MODULE_CSHARP_ENABLED
-			if (!codeblock_printed && lang == "csharp") {
-				EditorHelpHighlighter::get_singleton()->highlight(p_rt, EditorHelpHighlighter::LANGUAGE_CSHARP, codeblock_text, is_native);
-				codeblock_printed = true;
-			}
-#endif
-
-			if (!codeblock_printed) {
-				p_rt->add_text(_fix_newlines(codeblock_text));
-				codeblock_printed = true;
-			}
+			p_rt->add_text(_fix_newlines(codeblock_text));
 
 			p_rt->pop(); // color
 			p_rt->pop(); // cell
@@ -3111,11 +3060,6 @@ void EditorHelp::_notification(int p_what) {
 			if (EditorSettings::get_singleton()->check_changed_settings_in_group("text_editor/help")) {
 				need_update = true;
 			}
-#ifdef MODULE_CSHARP_ENABLED
-			if (!need_update && EditorSettings::get_singleton()->check_changed_settings_in_group("text_editor/theme/highlighting")) {
-				need_update = true;
-			}
-#endif
 			if (!need_update && EditorSettings::get_singleton()->check_changed_settings_in_group("text_editor/help/show_property_setters_and_getters")) {
 				need_update = true;
 			}
@@ -4275,16 +4219,9 @@ String EditorHelpBit::get_as_plain_text(const String &p_symbol, const String &p_
 			}
 			output.append(link_tag + " '" + link_target + "'");
 			pos = brk_end + 1;
-		} else if (tag == "codeblocks") {
-			pos = brk_end + 1;
-			tag_stack.push_front(tag);
 		} else if (tag == "codeblock" || tag.begins_with("codeblock ")) {
 			pos = brk_end + 1;
 			tag_stack.push_front("codeblock");
-		} else if (tag.begins_with("csharp")) {
-			pos = brk_end + 1;
-			output.append("C#:\n");
-			tag_stack.push_front("csharp");
 		} else if (tag == "b") {
 			pos = brk_end + 1;
 			tag_stack.push_front(tag);
@@ -4816,138 +4753,6 @@ EditorHelpBitTooltip::EditorHelpBitTooltip(Control *p_target, bool p_shortcut) {
 	p_target->connect(SceneStringName(gui_input), callable_mp(this, &EditorHelpBitTooltip::_target_gui_input));
 
 	set_internal_frame_enabled(true);
-}
-
-/// EditorHelpHighlighter ///
-
-EditorHelpHighlighter *EditorHelpHighlighter::singleton = nullptr;
-
-void EditorHelpHighlighter::create_singleton() {
-	ERR_FAIL_COND(singleton != nullptr);
-	singleton = memnew(EditorHelpHighlighter);
-}
-
-void EditorHelpHighlighter::free_singleton() {
-	ERR_FAIL_NULL(singleton);
-	memdelete(singleton);
-	singleton = nullptr;
-}
-
-EditorHelpHighlighter *EditorHelpHighlighter::get_singleton() {
-	return singleton;
-}
-
-EditorHelpHighlighter::HighlightData EditorHelpHighlighter::_get_highlight_data(Language p_language, const String &p_source, bool p_use_cache) {
-	switch (p_language) {
-		case LANGUAGE_CSHARP:
-#ifndef MODULE_CSHARP_ENABLED
-			ERR_FAIL_V_MSG(HighlightData(), "Mono module is disabled.");
-#endif
-			break;
-		default:
-			ERR_FAIL_V_MSG(HighlightData(), "Invalid parameter \"p_language\".");
-	}
-
-	if (p_use_cache) {
-		const HashMap<String, HighlightData>::ConstIterator E = highlight_data_caches[p_language].find(p_source);
-		if (E) {
-			return E->value;
-		}
-	}
-
-	text_edits[p_language]->set_text(p_source);
-	if (scripts[p_language].is_valid()) { // See GH-89610.
-		scripts[p_language]->set_source_code(p_source);
-	}
-	highlighters[p_language]->_update_cache();
-
-	HighlightData result;
-
-	int source_offset = 0;
-	int result_index = 0;
-	for (int i = 0; i < text_edits[p_language]->get_line_count(); i++) {
-		const Dictionary dict = highlighters[p_language]->_get_line_syntax_highlighting_impl(i);
-
-		result.resize(result.size() + dict.size());
-
-		const Variant *key = nullptr;
-		int prev_column = -1;
-		while ((key = dict.next(key)) != nullptr) {
-			const int column = *key;
-			ERR_FAIL_COND_V(column <= prev_column, HighlightData());
-			prev_column = column;
-
-			const Color color = dict[*key].operator Dictionary().get("color", Color());
-
-			result.write[result_index] = { source_offset + column, color };
-			result_index++;
-		}
-
-		source_offset += text_edits[p_language]->get_line(i).length() + 1; // Plus newline.
-	}
-
-	if (p_use_cache) {
-		highlight_data_caches[p_language][p_source] = result;
-	}
-
-	return result;
-}
-
-void EditorHelpHighlighter::highlight(RichTextLabel *p_rich_text_label, Language p_language, const String &p_source, bool p_use_cache) {
-	ERR_FAIL_NULL(p_rich_text_label);
-
-	const HighlightData highlight_data = _get_highlight_data(p_language, p_source, p_use_cache);
-
-	if (!highlight_data.is_empty()) {
-		for (int i = 1; i < highlight_data.size(); i++) {
-			const Pair<int, Color> &prev = highlight_data[i - 1];
-			const Pair<int, Color> &curr = highlight_data[i];
-			p_rich_text_label->push_color(prev.second);
-			p_rich_text_label->add_text(_fix_newlines(p_source.substr(prev.first, curr.first - prev.first)));
-			p_rich_text_label->pop(); // color
-		}
-
-		const Pair<int, Color> &last = highlight_data[highlight_data.size() - 1];
-		p_rich_text_label->push_color(last.second);
-		p_rich_text_label->add_text(p_source.substr(last.first));
-		p_rich_text_label->pop(); // color
-	}
-}
-
-void EditorHelpHighlighter::clear_cache() {
-#ifdef MODULE_CSHARP_ENABLED
-	const Color text_color = EDITOR_GET("text_editor/theme/highlighting/text_color");
-	highlight_data_caches[LANGUAGE_CSHARP].clear();
-	text_edits[LANGUAGE_CSHARP]->add_theme_color_override(SceneStringName(font_color), text_color);
-#endif
-}
-
-EditorHelpHighlighter::EditorHelpHighlighter() {
-#ifdef MODULE_CSHARP_ENABLED
-	const Color text_color = EDITOR_GET("text_editor/theme/highlighting/text_color");
-	TextEdit *csharp_text_edit = memnew(TextEdit);
-	csharp_text_edit->add_theme_color_override(SceneStringName(font_color), text_color);
-
-	// See GH-89610.
-	//Ref<CSharpScript> csharp;
-	//csharp.instantiate();
-
-	Ref<EditorStandardSyntaxHighlighter> csharp_highlighter;
-	csharp_highlighter.instantiate();
-	csharp_highlighter->set_text_edit(csharp_text_edit);
-	//csharp_highlighter->_set_edited_resource(csharp);
-	csharp_highlighter->_set_script_language(CSharpLanguage::get_singleton());
-
-	text_edits[LANGUAGE_CSHARP] = csharp_text_edit;
-	//scripts[LANGUAGE_CSHARP] = csharp;
-	highlighters[LANGUAGE_CSHARP] = csharp_highlighter;
-#endif
-}
-
-EditorHelpHighlighter::~EditorHelpHighlighter() {
-#ifdef MODULE_CSHARP_ENABLED
-	memdelete(text_edits[LANGUAGE_CSHARP]);
-#endif
 }
 
 /// FindBar ///
