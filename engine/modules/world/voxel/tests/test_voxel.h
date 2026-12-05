@@ -18,6 +18,7 @@
 #include "core/io/image.h"
 #include "core/os/os.h"
 #include "scene/resources/mesh.h"
+#include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "tests/test_macros.h"
