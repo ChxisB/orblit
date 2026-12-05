@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia;
 using Orblit.Editor.App;
+using Orblit.Editor.App.Launcher;
 using Orblit.Editor.Live;
 
 // Options: --project <folder>, a scene project that the run edits and saves, so pass a copy. --out <folder> takes
@@ -22,11 +23,13 @@ int RunEditor()
     // The engine start is the only way in. If it fails the window shows the error and no run starts, so a clock ends it.
     using var starting = new CancellationTokenSource();
     _ = Task.Delay(TimeSpan.FromMinutes(3), starting.Token).ContinueWith(_ => EndWith("FAIL the editor did not start in three minutes", 2), TaskContinuationOptions.OnlyOnRanToCompletion);
+    // A file in the output folder keeps the layout, so the run never writes the user's own settings.
+    var settings = new EditorSettings(Path.Combine(output, EditorSettings.FileName));
     AppBuilder.Configure(() => new EditorApp(options, (window, engine) =>
         {
             starting.Cancel();
             _ = Drive(window, engine);
-        }))
+        }, settings: settings))
         .UsePlatformDetect()
         .StartWithClassicDesktopLifetime([]);
     Console.WriteLine($"the editor exited at {DateTime.Now:HH:mm:ss}");

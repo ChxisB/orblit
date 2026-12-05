@@ -193,6 +193,62 @@ public sealed class DualViewTests
         });
     }
 
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(0.35)]
+    [InlineData(0.65)]
+    [InlineData(0.0)]
+    [InlineData(1.0)]
+    public void Each_view_keeps_its_own_tools_in_its_own_column_at_any_split(double ratio)
+    {
+        UiThread.Run(() =>
+        {
+            var rig = Open();
+            rig.Window.Center.SetRatio(ratio);
+            rig.Choose(TitleBar.Both);
+            var center = rig.Window.Center;
+            var (sideLeft, sideRight) = Span(rig.Side!, rig.Window);
+            var (mainLeft, mainRight) = Span(rig.Main, rig.Window);
+
+            var planar = Span(center.Planar, rig.Window);
+            var tools = Span(center.Toolbar, rig.Window);
+            var overlay = Span(center.Overlay, rig.Window);
+
+            Assert.True(planar.Left >= sideLeft - 1 && planar.Right <= sideRight + 1, $"2D tools {planar} in 2D view {sideLeft} to {sideRight}");
+            Assert.True(tools.Left >= mainLeft - 1 && tools.Right <= mainRight + 1, $"3D tools {tools} in 3D view {mainLeft} to {mainRight}");
+            Assert.True(overlay.Left >= mainLeft - 1 && overlay.Right <= mainRight + 1, $"3D overlay {overlay} in 3D view {mainLeft} to {mainRight}");
+        });
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(0.35)]
+    [InlineData(0.0)]
+    [InlineData(1.0)]
+    public void The_3D_tool_rows_stay_clear_of_the_view_menu_at_any_split(double ratio)
+    {
+        UiThread.Run(() =>
+        {
+            var rig = Open();
+            rig.Window.Center.SetRatio(ratio);
+            rig.Choose(TitleBar.Both);
+            var center = rig.Window.Center;
+            var view = center.Overlay.View;
+            var viewBox = new Rect(view.TranslatePoint(default, rig.Window)!.Value, view.Bounds.Size);
+
+            var tools = ((ViewportToolbar)center.Toolbar).Tools;
+            var rows = tools.Children.Where(child => child.IsVisible).Select(child => new Rect(child.TranslatePoint(default, rig.Window)!.Value, child.Bounds.Size)).ToList();
+            Assert.NotEmpty(rows);
+            Assert.DoesNotContain(rows, row => row.Intersects(viewBox.Deflate(1)));
+        });
+    }
+
+    static (double Left, double Right) Span(Control control, Visual window)
+    {
+        var left = control.TranslatePoint(default, window)!.Value.X;
+        return (left, left + control.Bounds.Width);
+    }
+
     [Fact]
     public void A_drag_cannot_squeeze_a_view_below_its_least_width()
     {
