@@ -125,6 +125,12 @@ Error RollbackSync::start() {
 	config.window = window;
 	config.input_delay = input_delay;
 	config.delta_limit = delta_limit;
+	config.occupied_seats = 0;
+	for (int i = 0; i < MIN(players.size(), RollbackConfig::MAX_PLAYERS); i++) {
+		if (players[i] != 0) {
+			config.occupied_seats |= uint32_t(1) << i;
+		}
+	}
 	ERR_FAIL_COND_V_MSG(config.local_player < 0, ERR_UNCONFIGURED, "The local peer is not in the player list.");
 	ERR_FAIL_COND_V_MSG(RollbackConfig::validate(config) != OK, ERR_INVALID_PARAMETER, "The players, slot count, window, input delay or delta limit is out of range.");
 	session = std::make_unique<RollbackSession>(config, bridge, bridge);
@@ -247,6 +253,45 @@ int RollbackSync::get_peak_changes() const {
 	return session ? session->get_peak_changes() : 0;
 }
 
+Error RollbackSync::open_seat(int p_seat, int p_peer, int64_t p_tick) {
+	ERR_FAIL_COND_V_MSG(!session, ERR_UNCONFIGURED, "The sync is not running.");
+	ERR_FAIL_INDEX_V(p_seat, players.size(), ERR_INVALID_PARAMETER);
+	ERR_FAIL_COND_V_MSG(p_peer <= 0 || find_player(p_peer) >= 0, ERR_INVALID_PARAMETER, "The joining peer needs an id that is not in the player list yet.");
+	const Error error = session->open_seat(p_seat, p_tick);
+	if (error == OK) {
+		players.set(p_seat, p_peer);
+	}
+	return error;
+}
+
+bool RollbackSync::has_join_state() const {
+	return session && session->has_join_state();
+}
+
+int64_t RollbackSync::get_join_tick() const {
+	return session ? session->get_join_tick() : -1;
+}
+
+PackedInt64Array RollbackSync::get_join_state() const {
+	PackedInt64Array state;
+	if (has_join_state()) {
+		state.resize(slot_count);
+		memcpy(state.ptrw(), session->get_join_state(), size_t(slot_count) * sizeof(int64_t));
+	}
+	return state;
+}
+
+Error RollbackSync::join_from(int64_t p_tick, const PackedInt64Array &p_state) {
+	ERR_FAIL_COND_V_MSG(!session, ERR_UNCONFIGURED, "The sync is not running.");
+	ERR_FAIL_COND_V_MSG(p_state.size() != slot_count, ERR_INVALID_PARAMETER, "The join state must hold one value per slot.");
+	const Error error = session->start_at(p_tick, p_state.ptr());
+	if (error == OK) {
+		// The log holds only the ticks this peer has played.
+		logged_to = p_tick;
+	}
+	return error;
+}
+
 void RollbackSync::write_log() {
 	if (log.is_null()) {
 		return;
@@ -317,6 +362,11 @@ void RollbackSync::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_faulted"), &RollbackSync::is_faulted);
 	ClassRegistry::bind_method(D_METHOD("get_history_bytes"), &RollbackSync::get_history_bytes);
 	ClassRegistry::bind_method(D_METHOD("get_peak_changes"), &RollbackSync::get_peak_changes);
+	ClassRegistry::bind_method(D_METHOD("open_seat", "seat", "peer", "tick"), &RollbackSync::open_seat);
+	ClassRegistry::bind_method(D_METHOD("has_join_state"), &RollbackSync::has_join_state);
+	ClassRegistry::bind_method(D_METHOD("get_join_tick"), &RollbackSync::get_join_tick);
+	ClassRegistry::bind_method(D_METHOD("get_join_state"), &RollbackSync::get_join_state);
+	ClassRegistry::bind_method(D_METHOD("join_from", "tick", "state"), &RollbackSync::join_from);
 
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_INT32_ARRAY, "players"), "set_players", "get_players");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "slot_count", PROPERTY_HINT_RANGE, "1,65536,1"), "set_slot_count", "get_slot_count");

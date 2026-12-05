@@ -84,7 +84,11 @@ Each tick the sync emits `InputRequested`. Call `SetLocalInput(bits)` there. Sho
 
 Set `Players` to the same peer ids in the same order on every peer. Set `SlotCount`, `RollbackWindow` and `InputDelay` the same on every peer too. A mismatch shows as `DesyncDetected`. Call `Start()` and check the error code it returns. A `RollbackSync` needs a `SceneMultiplayer` that something polls.
 
-A peer that leaves stops the game for everyone. Call `Stop()` when `PeerDisconnected` fires. There is no late join. To find a desync, call `SetLogPath` on every peer and compare the two logs with `RollbackSync.FirstDifference`.
+`DeltaLimit` above 0 keeps only the slots each tick changed, which costs far less memory for a large state. It may differ from peer to peer. Run once with a high limit, read `GetPeakChanges()`, then set the limit a little above it. `IsFaulted()` is true when a tick changed more than the limit.
+
+A peer id of 0 in `Players` is an empty seat. It plays 0 and nobody waits for it. To let someone join late, call `OpenSeat(seat, peer, tick)` on every peer with the same arguments, a few ticks ahead of all of them. When `HasJoinState()` is true, send `GetJoinTick()` and `GetJoinState()` to the joiner. The joiner lists every seat in `Players`, calls `Start()`, then `JoinFrom(tick, state)` before its first tick.
+
+A peer that leaves stops the game for everyone. Call `Stop()` when `PeerDisconnected` fires. To find a desync, call `SetLogPath` on every peer and compare the two logs with `RollbackSync.FirstDifference`.
 
 ## classes
 

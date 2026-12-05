@@ -19,6 +19,12 @@
 // packets, each repeating what the peer has not yet confirmed. A packet starts
 // with a marker byte, so other raw packets on the same multiplayer are ignored.
 // The entity never polls its multiplayer. Whoever owns it does.
+// A peer id of 0 in `players` is a seat nobody has taken. It plays 0 and nobody
+// waits for it. A late joiner takes it in four steps. Every playing peer calls
+// `open_seat` with the same seat, peer and tick. Once `has_join_state` is true,
+// one of them sends `get_join_tick` and `get_join_state` to the joiner over any
+// channel. The joiner lists every seat in `players`, calls `start`, then
+// `join_from` with what it was sent.
 class RollbackSync : public Entity {
 	ORBLIT_CLASS(RollbackSync, Entity);
 
@@ -105,6 +111,14 @@ public:
 	bool is_faulted() const;
 	int64_t get_history_bytes() const;
 	int get_peak_changes() const;
+
+	// Gives an empty seat to `p_peer` from `p_tick` on.
+	Error open_seat(int p_seat, int p_peer, int64_t p_tick);
+	bool has_join_state() const;
+	int64_t get_join_tick() const;
+	PackedInt64Array get_join_state() const;
+	// Starts a joiner at `p_tick` from the state the other peers settled there.
+	Error join_from(int64_t p_tick, const PackedInt64Array &p_state);
 
 	RollbackSync();
 	~RollbackSync();
