@@ -271,7 +271,7 @@ NetworkSession::Reply NetworkSession::check_hello(const Vector<uint8_t> &in_data
 	if (lobby.is_started()) {
 		return REPLY_STARTED;
 	}
-	if (lobby.get_player_count() + joining.size() >= max_players) {
+	if (lobby.get_player_count() + int(joining.size()) >= max_players) {
 		return REPLY_FULL;
 	}
 	out_name_arg = NetworkLobby::clean_name(String::utf8(reinterpret_cast<const char *>(in_data_arg.ptr() + 1), in_data_arg.size() - 1));
