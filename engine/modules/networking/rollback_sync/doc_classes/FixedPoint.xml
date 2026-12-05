@@ -1,0 +1,93 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FixedPoint" inherits="Object" api_type="core" keywords="deterministic, integer" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Math on whole numbers that holds fractions, so every machine gets the same result.
+	</brief_description>
+	<description>
+		A fixed point value is an [int] that counts in steps of 1/65536. The value [constant ONE] stands for [code]1.0[/code]. Integer math gives the same answer on every CPU. Float math does not promise that, so a game that rolls back keeps its positions and speeds in this form.
+		Adding and subtracting need no method. Use [code]+[/code] and [code]-[/code] on the values. Use [method mul], [method div] and [method sqrt] for the rest.
+		Every value that [method mul], [method div] and [method sqrt] take or return is held within [constant LIMIT] of zero, so none of them overflows. Keep sums in range with [method saturate]. The range is a little under 32768 on each side.
+		[codeblocks]
+		[csharp]
+		long speed = FixedPoint.FromFloat(1.5);
+		long drag = FixedPoint.FromFloat(0.98);
+		speed = FixedPoint.Mul(speed, drag);
+		Orb.Print(FixedPoint.ToFloat(speed));
+		[/csharp]
+		[/codeblocks]
+		Convert with [method from_float] when you set up the game, and with [method to_float] when you draw it. A rule that reads a float can give a different answer on another machine.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="div" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="a" type="int" />
+			<param index="1" name="b" type="int" />
+			<description>
+				Returns [param a] divided by [param b]. The result is cut toward zero. A [param b] of zero gives [constant LIMIT] with the sign of [param a], or [code]0[/code] if [param a] is also zero.
+			</description>
+		</method>
+		<method name="from_float" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="value" type="float" />
+			<description>
+				Returns [param value] as a fixed point number, cut toward zero. Not a number and infinity give [code]0[/code]. Use it to set up, not in a step that rolls back.
+			</description>
+		</method>
+		<method name="from_int" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="value" type="int" />
+			<description>
+				Returns the whole number [param value] as a fixed point number. A result past [constant LIMIT] is cut to it.
+			</description>
+		</method>
+		<method name="mul" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="a" type="int" />
+			<param index="1" name="b" type="int" />
+			<description>
+				Returns [param a] times [param b]. The result is cut toward zero and held within [constant LIMIT].
+			</description>
+		</method>
+		<method name="saturate" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="value" type="int" />
+			<description>
+				Returns [param value] held within [constant LIMIT] of zero.
+			</description>
+		</method>
+		<method name="sqrt" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="value" type="int" />
+			<description>
+				Returns the square root of [param value], cut toward zero. A value of zero or less gives [code]0[/code].
+			</description>
+		</method>
+		<method name="to_float" qualifiers="static">
+			<return type="float" />
+			<param index="0" name="value" type="int" />
+			<description>
+				Returns [param value] as a float. Use it to draw, not to decide a rule.
+			</description>
+		</method>
+		<method name="to_int" qualifiers="static">
+			<return type="int" />
+			<param index="0" name="value" type="int" />
+			<description>
+				Returns the whole part of [param value], cut toward zero.
+			</description>
+		</method>
+	</methods>
+	<constants>
+		<constant name="FRACTION_BITS" value="16">
+			The number of bits that hold the fraction.
+		</constant>
+		<constant name="ONE" value="65536">
+			The value that stands for [code]1.0[/code].
+		</constant>
+		<constant name="LIMIT" value="2147483647">
+			The largest value that [method mul], [method div] and [method sqrt] take or return. The smallest is its negative.
+		</constant>
+	</constants>
+</class>

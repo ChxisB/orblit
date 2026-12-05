@@ -1,0 +1,163 @@
+/**************************************************************************/
+/*  rollback_session.h                                                    */
+
+#pragma once
+
+#include "core/containers/local_vector.h"
+#include "core/error/error_list.h"
+#include "core/typedefs.h"
+
+// One tick of a game's rules. It reads the inputs and changes the state and
+// nothing else, and it gives the same state for the same state and inputs on
+// every machine and on every call. The session calls it again for a tick it
+// has to replay.
+class RollbackGame {
+public:
+	virtual ~RollbackGame() = default;
+	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t p_tick) = 0;
+};
+
+// Where the messages of a session go. The session never reads a clock or opens
+// a socket, so a test can put a simulated link here.
+class RollbackLink {
+public:
+	virtual ~RollbackLink() = default;
+	virtual void send(int p_player, const uint8_t *p_data, int p_size) = 0;
+};
+
+struct RollbackConfig {
+	static constexpr int MAX_PLAYERS = 8;
+	static constexpr int MAX_SLOTS = 65536;
+	static constexpr int MIN_WINDOW = 4;
+	static constexpr int MAX_WINDOW = 64;
+	static constexpr int MAX_DELAY = 8;
+
+	int players = 2;
+	int local_player = 0;
+	// The state is this many int64 values.
+	int slots = 1;
+	// Ticks the session can replay. It stops advancing when a peer is `window - 1` ticks behind.
+	int window = 32;
+	// A local input takes effect this many ticks later, which spares most replays.
+	// Every peer must use the same value.
+	int input_delay = 2;
+
+	static Error validate(const RollbackConfig &p_config);
+};
+
+// Rollback for a fixed step game. Each `advance` runs one tick with the inputs
+// it knows. A remote input that has not come is the last one that did. When a
+// late input differs from the guess, the session loads the saved state of that
+// tick and runs forward to the present. Peers swap their inputs, with every
+// input a peer has not yet confirmed repeated in each message, so a lost
+// message costs a delay and not a gap. Peers also swap a hash of each state
+// all inputs have settled, and a difference reports the first tick that
+// differs.
+// The state, every saved copy and every input live in buffers made once at
+// construction, so a tick allocates nothing. The state is a row of int64
+// values, so it saves and loads with a copy and hashes the same everywhere.
+// A tick count past `MAX_TICK` stops the session, because the wire holds 32 bits.
+class RollbackSession final {
+public:
+	enum AdvanceResult {
+		ADVANCED,
+		STALLED,
+	};
+
+	static constexpr uint8_t MAGIC = 0xB7;
+	static constexpr int HEADER_SIZE = 22;
+	static constexpr int MAX_BATCH = RollbackConfig::MAX_WINDOW + RollbackConfig::MAX_DELAY;
+	static constexpr int MAX_MESSAGE_SIZE = HEADER_SIZE + 8 * MAX_BATCH;
+	static constexpr int64_t MAX_TICK = INT32_MAX - 1024;
+
+private:
+	// An input is valid for its slot when its tick matches the tick asked for.
+	struct HeldInput {
+		int64_t tick = -1;
+		int64_t value = 0;
+	};
+
+	struct HashEntry {
+		int64_t tick = -1;
+		uint64_t hash = 0;
+	};
+
+	RollbackConfig config;
+	RollbackGame &game;
+	RollbackLink &link;
+	int input_cap = 0;
+
+	int64_t tick = 0;
+	bool rollback_pending = false;
+	int64_t rollback_to = 0;
+	// The first tick with no hash yet.
+	int64_t final_to = 0;
+	int64_t desync_tick = -1;
+	int desync_player = -1;
+	int64_t rollback_count = 0;
+	int64_t resimulated_count = 0;
+
+	LocalVector<int64_t> state;
+	// The state at the start of each tick of the window.
+	LocalVector<int64_t> snapshots;
+	LocalVector<int64_t> snapshot_ticks;
+	LocalVector<HeldInput> held;
+	// The input each tick of the window ran with, guessed or not.
+	LocalVector<int64_t> used;
+	LocalVector<HashEntry> finals;
+	LocalVector<HashEntry> remote_hashes;
+	LocalVector<int64_t> inputs_now;
+	LocalVector<uint8_t> message;
+	// The first tick of each player's input this session has not got.
+	LocalVector<int64_t> known;
+	// The first tick of this session's input each player has not got.
+	LocalVector<int64_t> acked;
+
+	int input_index(int p_player, int64_t p_tick) const;
+	int snapshot_index(int64_t p_tick) const;
+	int64_t get_least_acked() const;
+	bool is_stalled() const;
+	int64_t get_input_for(int p_player, int64_t p_tick) const;
+
+	void hold_input(int p_player, int64_t p_tick, int64_t p_value);
+	void save_snapshot(int64_t p_tick);
+	void simulate(int64_t p_tick);
+	void resolve_rollback();
+	void finalize_hashes();
+	void accept_input(int p_player, int64_t p_tick, int64_t p_value);
+	void accept_hash(int p_player, int64_t p_tick, uint64_t p_hash);
+	void check_hash(int p_player, int64_t p_tick);
+	void report_desync(int p_player, int64_t p_tick);
+	int write_message(int p_player);
+	void send_all();
+
+public:
+	// `p_config` must pass `RollbackConfig::validate`.
+	RollbackSession(const RollbackConfig &p_config, RollbackGame &p_game, RollbackLink &p_link);
+
+	// The same hash on every machine for the same values.
+	static uint64_t hash_state(const int64_t *p_state, int p_count);
+
+	// Runs one tick, or gives STALLED when a peer is too far behind. Either way
+	// the messages go out, so a stalled pair still swaps what it needs.
+	AdvanceResult advance(int64_t p_local_input);
+	// Reads one message. A message that is not well formed is dropped.
+	void receive(int p_from, const uint8_t *p_data, int p_size);
+	// Sets a start value. Only before the first tick, and ERR_UNAVAILABLE after.
+	Error set_start_value(int p_slot, int64_t p_value);
+
+	// The next tick to run.
+	int64_t get_tick() const { return tick; }
+	// Every input before this tick is known, so the state at it is settled.
+	int64_t get_confirmed_tick() const;
+	// The first tick with no hash yet. Every earlier tick has one.
+	int64_t get_final_tick() const { return final_to; }
+	bool has_hash(int64_t p_tick) const;
+	uint64_t get_hash(int64_t p_tick) const;
+	const int64_t *get_state() const { return state.ptr(); }
+	// The first tick where a peer's hash differed, or -1.
+	int64_t get_desync_tick() const { return desync_tick; }
+	int get_desync_player() const { return desync_player; }
+	int64_t get_rollback_count() const { return rollback_count; }
+	int64_t get_resimulated_count() const { return resimulated_count; }
+};
