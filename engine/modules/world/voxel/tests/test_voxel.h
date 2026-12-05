@@ -9,7 +9,6 @@
 #include "../voxel_height_map.h"
 #include "../voxel_lod.h"
 #include "../voxel_mesher.h"
-#include "../voxel_ray.h"
 #include "../voxel_save.h"
 #include "../voxel_shape.h"
 #include "../voxel_terrain_3d.h"
