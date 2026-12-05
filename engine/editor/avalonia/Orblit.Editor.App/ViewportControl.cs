@@ -64,8 +64,8 @@ internal sealed class ViewportControl(Func<bool> iterate, FrameReader read) : Co
     const double LabelSize = 11;
     static readonly IPen RulerPen = new Pen(EditorBrushes.Warn, 2, new DashStyle([3, 2], 0)).ToImmutable();
     static readonly IPen RulerRing = new Pen(EditorBrushes.Warn, 2).ToImmutable();
-    static readonly IBrush RulerDotFill = new ImmutableSolidColorBrush(EditorColors.Window);
-    static readonly IBrush RulerTag = new ImmutableSolidColorBrush(EditorColors.Window, 0.9);
+    static readonly IBrush RulerDotFill = EditorBrushes.Window;
+    static readonly IBrush RulerTag = EditorBrushes.Live(() => EditorColors.Window.WithAlpha(0xE6));
     static readonly Typeface RulerFace = new(EditorTheme.Mono);
 
     static readonly IBrush CentreBrush = new ImmutableSolidColorBrush(Color.Parse("#e0e0e0"));

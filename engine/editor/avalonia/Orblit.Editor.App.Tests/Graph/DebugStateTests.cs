@@ -15,6 +15,7 @@ public sealed class DebugStateTests
         Assert.Null(state.Wire);
         Assert.Null(state.Monitors);
         Assert.Empty(state.Scene);
+        Assert.Equal(0, state.ContextId);
     }
 
     [Fact]
@@ -56,6 +57,14 @@ public sealed class DebugStateTests
 
         Assert.Equal(new DebugMonitors(60, 0.004, 0.001, 12, 340, 52428800), state.Monitors);
         Assert.Equal([new LiveEntity("Level", "Entity3D", 0), new LiveEntity("Crate", "MeshInstance3D", 1)], state.Scene);
+    }
+
+    [Fact]
+    public void An_embedded_game_gives_the_id_of_the_layer_it_draws_into()
+    {
+        var state = DebugState.Parse("""{"connected":true,"stopped":false,"reason":"","stack":[],"level":0,"locals":[],"members":[],"wire":{},"scene":[],"context_id":3000000123}""");
+
+        Assert.Equal(3000000123, state.ContextId);
     }
 
     [Fact]

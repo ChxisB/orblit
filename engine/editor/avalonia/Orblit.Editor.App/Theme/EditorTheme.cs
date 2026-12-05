@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Presenters;
 using Avalonia.Controls.Primitives;
 using Avalonia.Controls.Templates;
@@ -10,6 +11,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Themes.Fluent;
+using Avalonia.VisualTree;
 using Orblit.Editor.App.Shell;
 
 namespace Orblit.Editor.App.Theme;
@@ -42,15 +44,40 @@ internal sealed class EditorTheme : Styles
 
     const double ArrowShift = 7;
 
-    internal static readonly CornerRadius Corners = new(6);
+    // The board's room round the rows of a menu. It sits between the 4 and 8 pixel gaps.
+    const double MenuInset = 6;
+
+    /// <summary>The small radius: a row, a menu item, a small button.</summary>
+    internal static readonly CornerRadius Corners = new(8);
+
+    /// <summary>The radius of a button or a field.</summary>
+    internal static readonly CornerRadius ControlCorners = new(10);
 
     /// <summary>The class that makes a border an island: a panel on the ground with a fine edge and round corners.</summary>
     internal const string Island = "island";
 
-    internal static readonly CornerRadius IslandCorners = new(10);
+    internal static readonly CornerRadius IslandCorners = new(18);
 
-    /// <summary>The corners of a menu or a flyout, a step rounder than an island.</summary>
-    internal static readonly CornerRadius PopoverCorners = new(11);
+    /// <summary>The corners of a menu or a flyout.</summary>
+    internal static readonly CornerRadius PopoverCorners = new(14);
+
+    /// <summary>The corners of a dialog, the roundest thing in the editor.</summary>
+    internal static readonly CornerRadius DialogCorners = new(20);
+
+    /// <summary>Height of a worded button.</summary>
+    internal const double ButtonHeight = 36;
+
+    /// <summary>Height of a small worded button and a small field.</summary>
+    internal const double SmallHeight = 30;
+
+    /// <summary>Height of a segment inside a segmented choice.</summary>
+    internal const double SegmentHeight = 30;
+
+    /// <summary>Height of a field.</summary>
+    internal const double FieldHeight = 38;
+
+    /// <summary>Height of a large button and a large field, as the launcher draws them.</summary>
+    internal const double LargeHeight = 48;
 
     /// <summary>The class of a box of a panel menu's map: one place a panel can go.</summary>
     internal const string MapBox = "mapBox";
@@ -58,8 +85,11 @@ internal sealed class EditorTheme : Styles
     /// <summary>The class of the menu item that holds the map, which takes no highlight of its own.</summary>
     internal const string MapItem = "mapItem";
 
-    /// <summary>The class of a worded button: a raised fill with an edge. The classes after it change its kind or size.</summary>
+    /// <summary>The class of a worded button: an edge round a clear fill. The classes after it change its kind or size.</summary>
     internal const string TextButton = "text";
+
+    /// <summary>A button on a lifted fill, for the second choice beside a primary one.</summary>
+    internal const string Secondary = "secondary";
 
     /// <summary>The one main action of a dialog or a toast, in the accent.</summary>
     internal const string Primary = "primary";
@@ -73,16 +103,19 @@ internal sealed class EditorTheme : Styles
     /// <summary>The smaller worded button a toast or a row holds.</summary>
     internal const string Small = "small";
 
+    /// <summary>The taller button and field of the launcher and its dialogs.</summary>
+    internal const string Large = "large";
+
     /// <summary>A tall worded button that holds an icon and two lines, such as a root in New Scene. A checked one is the choice.</summary>
     internal const string Card = "card";
 
-    /// <summary>A small ghost button inside a segmented choice, 24 high. A checked one is lifted.</summary>
+    /// <summary>A small ghost button inside a segmented choice. A checked one is lifted and edged.</summary>
     internal const string Segment = "segment";
 
     /// <summary>The class of a list whose rows read as tree rows: as high, as round and as far in from each side.</summary>
     internal const string Rows = "rows";
 
-    /// <summary>A text box or a list box drawn as the editor's field, 30 high with a ring while it has the keys.</summary>
+    /// <summary>A text box or a list box drawn as the editor's field, with a ring while it has the keys.</summary>
     internal const string Field = "field";
 
     /// <summary>A field whose value cannot be used. It rings red until the value changes.</summary>
@@ -91,14 +124,18 @@ internal sealed class EditorTheme : Styles
     /// <summary>A text box with no fill or border in any state, for a search line that its card frames.</summary>
     internal const string Bare = "bare";
 
-    /// <summary>A flyout whose card sets its own room, so the presenter adds none.</summary>
+    /// <summary>A flyout whose card sets its own room, so the presenter adds no padding and no width limit.</summary>
     internal const string Flush = "flush";
+
+    /// <summary>A menu of tall single-line rows, such as the menu on a project card in the launcher.</summary>
+    internal const string Tall = "tall";
 
     /// <summary>A panel whose parts read as one control, such as a button and its drop-down, so they sit closer.</summary>
     internal const string Joined = "joined";
 
-    // Fluent resource key and the colour that replaces it. A list of cases, so it is data.
-    static readonly (string Key, Color Color)[] BrushOverrides =
+    // Fluent resource key and the colour that replaces it. A list of cases, so it is data. A method, so each build
+    // reads the palette in use.
+    static (string Key, Color Color)[] BrushOverrides() =>
     [
         ("ButtonBackground", Colors.Transparent),
         ("ButtonBackgroundPointerOver", EditorColors.Hover),
@@ -140,10 +177,10 @@ internal sealed class EditorTheme : Styles
         ("TextControlBackgroundPointerOver", EditorColors.Field),
         ("TextControlBackgroundFocused", EditorColors.Field),
         ("TextControlBackgroundDisabled", EditorColors.Field),
-        ("TextControlBorderBrush", EditorColors.Line),
-        ("TextControlBorderBrushPointerOver", EditorColors.LineStrong),
+        ("TextControlBorderBrush", EditorColors.ControlEdge),
+        ("TextControlBorderBrushPointerOver", EditorColors.TextDim),
         ("TextControlBorderBrushFocused", EditorColors.Accent),
-        ("TextControlBorderBrushDisabled", EditorColors.Line),
+        ("TextControlBorderBrushDisabled", EditorColors.LineStrong),
         ("TextControlForeground", EditorColors.Text),
         ("TextControlForegroundPointerOver", EditorColors.Text),
         ("TextControlForegroundFocused", EditorColors.Text),
@@ -156,10 +193,10 @@ internal sealed class EditorTheme : Styles
         ("ComboBoxBackgroundPointerOver", EditorColors.Field),
         ("ComboBoxBackgroundPressed", EditorColors.Field),
         ("ComboBoxBackgroundDisabled", EditorColors.Field),
-        ("ComboBoxBorderBrush", EditorColors.Line),
-        ("ComboBoxBorderBrushPointerOver", EditorColors.LineStrong),
-        ("ComboBoxBorderBrushPressed", EditorColors.LineStrong),
-        ("ComboBoxBorderBrushDisabled", EditorColors.Line),
+        ("ComboBoxBorderBrush", EditorColors.ControlEdge),
+        ("ComboBoxBorderBrushPointerOver", EditorColors.TextDim),
+        ("ComboBoxBorderBrushPressed", EditorColors.Accent),
+        ("ComboBoxBorderBrushDisabled", EditorColors.LineStrong),
         ("ComboBoxForeground", EditorColors.Text),
         ("ComboBoxForegroundDisabled", EditorColors.Disabled),
         ("ComboBoxDropDownBackground", EditorColors.Popover),
@@ -198,8 +235,8 @@ internal sealed class EditorTheme : Styles
         ("MenuFlyoutPresenterBackground", EditorColors.Popover),
         ("MenuFlyoutPresenterBorderBrush", EditorColors.LineStrong),
         ("MenuFlyoutItemBackground", Colors.Transparent),
-        ("MenuFlyoutItemBackgroundPointerOver", EditorColors.Hover),
-        ("MenuFlyoutItemBackgroundPressed", EditorColors.Hover),
+        ("MenuFlyoutItemBackgroundPointerOver", EditorColors.Lifted),
+        ("MenuFlyoutItemBackgroundPressed", EditorColors.Lifted),
         ("MenuFlyoutItemForeground", EditorColors.Text),
         ("MenuFlyoutItemForegroundPointerOver", EditorColors.Text),
         ("MenuFlyoutItemForegroundPressed", EditorColors.Text),
@@ -215,24 +252,24 @@ internal sealed class EditorTheme : Styles
         ("ScrollBarTrackStrokePointerOver", Colors.Transparent),
         ("ScrollBarThumbFillPointerOver", EditorColors.Disabled),
         ("ScrollBarThumbFillPressed", EditorColors.TextDim),
-        ("ToggleSwitchFillOff", EditorColors.LineStrong),
-        ("ToggleSwitchFillOffPointerOver", EditorColors.LineStrong),
-        ("ToggleSwitchFillOffPressed", EditorColors.LineStrong),
+        ("ToggleSwitchFillOff", EditorColors.Lifted),
+        ("ToggleSwitchFillOffPointerOver", EditorColors.Lifted),
+        ("ToggleSwitchFillOffPressed", EditorColors.Lifted),
         ("ToggleSwitchFillOn", EditorColors.Accent),
-        ("ToggleSwitchFillOnPointerOver", EditorColors.Accent),
-        ("ToggleSwitchFillOnPressed", EditorColors.Accent),
+        ("ToggleSwitchFillOnPointerOver", EditorColors.AccentLit),
+        ("ToggleSwitchFillOnPressed", EditorColors.AccentPressed),
         ("ToggleSwitchKnobFillOff", EditorColors.TextSoft),
         ("ToggleSwitchKnobFillOffPointerOver", EditorColors.TextSoft),
         ("ToggleSwitchKnobFillOffPressed", EditorColors.TextSoft),
         ("ToggleSwitchKnobFillOn", EditorColors.OnAccent),
         ("ToggleSwitchKnobFillOnPointerOver", EditorColors.OnAccent),
         ("ToggleSwitchKnobFillOnPressed", EditorColors.OnAccent),
-        ("ToggleSwitchStrokeOff", Colors.Transparent),
-        ("ToggleSwitchStrokeOffPointerOver", Colors.Transparent),
-        ("ToggleSwitchStrokeOffPressed", Colors.Transparent),
-        ("ToggleSwitchStrokeOn", Colors.Transparent),
-        ("ToggleSwitchStrokeOnPointerOver", Colors.Transparent),
-        ("ToggleSwitchStrokeOnPressed", Colors.Transparent),
+        ("ToggleSwitchStrokeOff", EditorColors.ControlEdge),
+        ("ToggleSwitchStrokeOffPointerOver", EditorColors.ControlEdge),
+        ("ToggleSwitchStrokeOffPressed", EditorColors.ControlEdge),
+        ("ToggleSwitchStrokeOn", EditorColors.Accent),
+        ("ToggleSwitchStrokeOnPointerOver", EditorColors.AccentLit),
+        ("ToggleSwitchStrokeOnPressed", EditorColors.AccentPressed),
     ];
 
     public EditorTheme()
@@ -279,8 +316,8 @@ internal sealed class EditorTheme : Styles
         {
             Setters =
             {
-                new Setter(TemplatedControl.BackgroundProperty, new SolidColorBrush(EditorColors.Window)),
-                new Setter(TemplatedControl.ForegroundProperty, new SolidColorBrush(EditorColors.Text)),
+                new Setter(TemplatedControl.BackgroundProperty, EditorBrushes.Window),
+                new Setter(TemplatedControl.ForegroundProperty, EditorBrushes.Text),
             },
         });
         AddRange(PopoverStyles());
@@ -302,7 +339,7 @@ internal sealed class EditorTheme : Styles
             // The base theme puts 4 pixels over and under the rows of a menu. The menu's own inset is the only gap.
             ["MenuFlyoutScrollerMargin"] = new Thickness(0),
         };
-        foreach (var (key, color) in BrushOverrides)
+        foreach (var (key, color) in BrushOverrides())
         {
             overrides[key] = new SolidColorBrush(color);
         }
@@ -310,8 +347,8 @@ internal sealed class EditorTheme : Styles
         return overrides;
     }
 
-    // A menu is a popover: a 4 pixel inset round rows that have round corners of their own. A flyout holds a
-    // form, so it keeps the base theme's room inside and takes only the popover's corners.
+    // A menu is a popover: a 6 pixel inset round rows that have round corners of their own, 2 pixels apart. A
+    // flyout holds a form, so it keeps the base theme's room inside and takes only the popover's corners.
     static Style[] PopoverStyles() =>
     [
         new(x => Selectors.Or(x.OfType<MenuFlyoutPresenter>(), x.OfType<ContextMenu>()))
@@ -319,7 +356,8 @@ internal sealed class EditorTheme : Styles
             Setters =
             {
                 new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Tight)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(MenuInset)),
+                new Setter(ItemsControl.ItemsPanelProperty, new FuncTemplate<Panel?>(() => new StackPanel { Spacing = Gaps.Joined })),
             },
         },
         new(x => x.OfType<MenuItem>())
@@ -327,13 +365,31 @@ internal sealed class EditorTheme : Styles
             Setters =
             {
                 // A floor, not a height, so an item with a note under its name grows to hold it.
-                new Setter(Layoutable.MinHeightProperty, 28.0),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Item, Gaps.Tight)),
+                new Setter(Layoutable.MinHeightProperty, 34.0),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(10, 6)),
                 new Setter(TemplatedControl.CornerRadiusProperty, Corners),
             },
         },
+        new(x => x.OfType<ContextMenu>().Class(Tall).Descendant().OfType<MenuItem>())
+        {
+            Setters =
+            {
+                new Setter(Layoutable.MinHeightProperty, 40.0),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Group, 0)),
+                new Setter(TemplatedControl.CornerRadiusProperty, ControlCorners),
+                new Setter(TemplatedControl.FontSizeProperty, 14.0),
+            },
+        },
         new(x => x.OfType<FlyoutPresenter>()) { Setters = { new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners) } },
-        new(x => x.OfType<FlyoutPresenter>().Class(Flush)) { Setters = { new Setter(TemplatedControl.PaddingProperty, new Thickness(0)) } },
+        new(x => x.OfType<FlyoutPresenter>().Class(Flush))
+        {
+            Setters =
+            {
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(0)),
+                // The theme caps a flyout at 456, which cuts a card that is wider.
+                new Setter(Layoutable.MaxWidthProperty, double.PositiveInfinity),
+            },
+        },
         // The menus of a bar are header tabs, so they take the tab height and a softer name.
         new(x => x.Is<Menu>().Child().Is<MenuItem>())
         {
@@ -352,7 +408,6 @@ internal sealed class EditorTheme : Styles
     static IEnumerable<Style> MapStyles()
     {
         static Selector Box(Selector? x) => x.OfType<Button>().Class(MapBox);
-        static Selector Face(Selector x) => x.Template().OfType<ContentPresenter>().Name("PART_ContentPresenter");
         static Style Paint(Func<Selector?, Selector> state, IBrush fill, IBrush edge) => new(x => Face(state(x)))
         {
             Setters = { new Setter(ContentPresenter.BackgroundProperty, fill), new Setter(ContentPresenter.BorderBrushProperty, edge) },
@@ -381,27 +436,42 @@ internal sealed class EditorTheme : Styles
         };
     }
 
-    // The fill, hovered fill, edge and text of each kind of worded button. A list of cases, so it is data. Later
-    // rows win over the first, which every kind also carries.
-    static readonly (string Kind, IBrush Fill, IBrush Lit, IBrush Edge, IBrush Text)[] ButtonKinds =
+    // One kind of worded button: its resting look, the look under the pointer and the fill while pressed.
+    sealed record ButtonKind(string Name, IBrush Fill, IBrush Edge, IBrush Text, IBrush LitFill, IBrush LitEdge, IBrush Pressed, IBrush LitText);
+
+    // A list of cases, so it is data. Later rows win over the first, which every kind also carries.
+    static readonly ButtonKind[] ButtonKinds =
     [
-        (TextButton, EditorBrushes.Raised, EditorBrushes.Hover, EditorBrushes.LineStrong, EditorBrushes.Text),
-        (Primary, EditorBrushes.Accent, EditorBrushes.Accent, Brushes.Transparent, EditorBrushes.OnAccent),
-        (Ghost, Brushes.Transparent, EditorBrushes.Hover, Brushes.Transparent, EditorBrushes.TextSoft),
-        (Danger, Brushes.Transparent, EditorBrushes.Hover, EditorBrushes.FaultEdge, EditorBrushes.FaultText),
+        new(TextButton, Brushes.Transparent, EditorBrushes.LineStrong, EditorBrushes.Text, EditorBrushes.Raised, EditorBrushes.ControlEdgeLit, EditorBrushes.Lifted, EditorBrushes.Text),
+        new(Secondary, EditorBrushes.Lifted, EditorBrushes.LineStrong, EditorBrushes.Text, EditorBrushes.LiftedLit, EditorBrushes.LineStrong, EditorBrushes.Lifted, EditorBrushes.Text),
+        new(Primary, EditorBrushes.Accent, EditorBrushes.Accent, EditorBrushes.OnAccent, EditorBrushes.AccentLit, EditorBrushes.AccentLit, EditorBrushes.AccentPressed, EditorBrushes.OnAccent),
+        new(Ghost, Brushes.Transparent, Brushes.Transparent, EditorBrushes.TextSoft, EditorBrushes.Raised, Brushes.Transparent, EditorBrushes.Lifted, EditorBrushes.Text),
+        new(Danger, Brushes.Transparent, EditorBrushes.FaultEdge, EditorBrushes.FaultText, EditorBrushes.FaultSoft, EditorBrushes.Fault, EditorBrushes.FaultSoft, EditorBrushes.FaultText),
     ];
 
-    // The base theme paints a hovered or pressed button on its template part from its own resources, which would
-    // turn the accent gray. So each kind lights its own fill and keeps its edge and text.
+    static Selector Face(Selector x) => x.Template().OfType<ContentPresenter>().Name("PART_ContentPresenter");
+
+    static Style Repaint(Func<Selector?, Selector> state, IBrush fill, IBrush edge, IBrush text) => new(x => Face(state(x)))
+    {
+        Setters =
+        {
+            new Setter(ContentPresenter.BackgroundProperty, fill),
+            new Setter(ContentPresenter.BorderBrushProperty, edge),
+            new Setter(ContentPresenter.ForegroundProperty, text),
+        },
+    };
+
+    // The base theme paints a hovered, pressed or off button on its template part from its own resources, which would
+    // turn the accent gray. So each kind repaints its own states. The base theme's own rows come after the kinds.
     static IEnumerable<Style> ButtonStyles()
     {
         yield return new Style(x => x.OfType<Button>().Class(TextButton))
         {
             Setters =
             {
-                new Setter(Layoutable.HeightProperty, 30.0),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Group, 0)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(7)),
+                new Setter(Layoutable.HeightProperty, ButtonHeight),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(14, 0)),
+                new Setter(TemplatedControl.CornerRadiusProperty, ControlCorners),
                 new Setter(TemplatedControl.BorderThicknessProperty, new Thickness(1)),
                 new Setter(TemplatedControl.FontWeightProperty, FontWeight.Medium),
                 // A bare word would stretch to the full height and draw at the top.
@@ -409,41 +479,45 @@ internal sealed class EditorTheme : Styles
                 new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Center),
             },
         };
-        foreach (var (kind, fill, lit, edge, text) in ButtonKinds)
+        foreach (var kind in ButtonKinds)
         {
             // A selector that names one class twice matches nothing, so the first kind names it once.
-            Selector Of(Selector? x) => kind == TextButton ? x.OfType<Button>().Class(TextButton) : x.OfType<Button>().Class(TextButton).Class(kind);
+            Selector Of(Selector? x) => kind.Name == TextButton ? x.OfType<Button>().Class(TextButton) : x.OfType<Button>().Class(TextButton).Class(kind.Name);
             yield return new Style(x => Of(x))
             {
                 Setters =
                 {
-                    new Setter(TemplatedControl.BackgroundProperty, fill),
-                    new Setter(TemplatedControl.BorderBrushProperty, edge),
-                    new Setter(TemplatedControl.ForegroundProperty, text),
+                    new Setter(TemplatedControl.BackgroundProperty, kind.Fill),
+                    new Setter(TemplatedControl.BorderBrushProperty, kind.Edge),
+                    new Setter(TemplatedControl.ForegroundProperty, kind.Text),
                 },
             };
-            yield return new Style(x => Selectors.Or(
-                Of(x).Class(":pointerover").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"),
-                Of(x).Class(":pressed").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter")))
-            {
-                Setters =
-                {
-                    new Setter(ContentPresenter.BackgroundProperty, lit),
-                    new Setter(ContentPresenter.BorderBrushProperty, edge),
-                    new Setter(ContentPresenter.ForegroundProperty, text),
-                },
-            };
+            yield return Repaint(x => Of(x).Class(":pointerover"), kind.LitFill, kind.LitEdge, kind.LitText);
+            yield return Repaint(x => Of(x).Class(":pressed"), kind.Pressed, kind.LitEdge, kind.LitText);
+            // The design dims the whole button and keeps its shape, so an off button has the kind's own paint.
+            yield return Repaint(x => Of(x).Class(":disabled"), kind.Fill, kind.Edge, kind.Text);
         }
 
+        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(":disabled")) { Setters = { new Setter(Visual.OpacityProperty, 0.4) } };
         yield return new Style(x => x.OfType<Button>().Class(Primary)) { Setters = { new Setter(TemplatedControl.FontWeightProperty, FontWeight.SemiBold) } };
         yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Small))
         {
             Setters =
             {
-                new Setter(Layoutable.HeightProperty, 26.0),
+                new Setter(Layoutable.HeightProperty, SmallHeight),
                 new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Item, 0)),
                 new Setter(TemplatedControl.FontSizeProperty, 12.0),
                 new Setter(TemplatedControl.CornerRadiusProperty, Corners),
+            },
+        };
+        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Large))
+        {
+            Setters =
+            {
+                new Setter(Layoutable.HeightProperty, LargeHeight),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(16, 0)),
+                new Setter(TemplatedControl.FontSizeProperty, 15.0),
+                new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners),
             },
         };
         yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Card))
@@ -452,46 +526,31 @@ internal sealed class EditorTheme : Styles
             {
                 new Setter(Layoutable.HeightProperty, double.NaN),
                 new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Group)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(10)),
                 new Setter(Layoutable.HorizontalAlignmentProperty, HorizontalAlignment.Stretch),
                 new Setter(ContentControl.HorizontalContentAlignmentProperty, HorizontalAlignment.Left),
                 new Setter(TemplatedControl.FontWeightProperty, FontWeight.Normal),
             },
         };
+        // A chosen card is lifted and edged in the accent. After the kinds, so a hovered choice keeps its edge.
         yield return new Style(x => x.OfType<Button>().Class(Card).Class(":checked"))
         {
-            Setters = { new Setter(TemplatedControl.BackgroundProperty, EditorBrushes.AccentSoft), new Setter(TemplatedControl.BorderBrushProperty, EditorBrushes.Accent) },
+            Setters = { new Setter(TemplatedControl.BackgroundProperty, EditorBrushes.Lifted), new Setter(TemplatedControl.BorderBrushProperty, EditorBrushes.Accent) },
         };
-        // After the kinds, so a hovered choice keeps its accent.
-        yield return new Style(x => x.OfType<Button>().Class(Card).Class(":checked").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"))
-        {
-            Setters = { new Setter(ContentPresenter.BackgroundProperty, EditorBrushes.AccentSoft), new Setter(ContentPresenter.BorderBrushProperty, EditorBrushes.Accent) },
-        };
-        // After Small, so the segment's height wins.
-        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Segment)) { Setters = { new Setter(Layoutable.HeightProperty, 24.0) } };
-        yield return new Style(x => x.OfType<Button>().Class(Segment).Class(":checked"))
-        {
-            Setters = { new Setter(TemplatedControl.BackgroundProperty, EditorBrushes.Lifted), new Setter(TemplatedControl.ForegroundProperty, EditorBrushes.Text) },
-        };
-        yield return new Style(x => x.OfType<Button>().Class(Segment).Class(":checked").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"))
-        {
-            Setters = { new Setter(ContentPresenter.BackgroundProperty, EditorBrushes.Lifted), new Setter(ContentPresenter.ForegroundProperty, EditorBrushes.Text) },
-        };
-        // The base theme clears the fill and the edge of a button that is off. The design keeps its shape in a sunk fill.
-        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(":disabled").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"))
+        yield return Repaint(x => x.OfType<Button>().Class(Card).Class(":checked"), EditorBrushes.Lifted, EditorBrushes.Accent, EditorBrushes.Text);
+        // After Small, so the segment's own height wins.
+        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Segment))
         {
             Setters =
             {
-                new Setter(ContentPresenter.BackgroundProperty, EditorBrushes.DisabledFill),
-                new Setter(ContentPresenter.BorderBrushProperty, EditorBrushes.Line),
-                new Setter(ContentPresenter.ForegroundProperty, EditorBrushes.Disabled),
+                new Setter(Layoutable.HeightProperty, SegmentHeight),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Group, 0)),
             },
         };
-        // A ghost has no shape to keep, so one that is off is only dim text.
-        yield return new Style(x => x.OfType<Button>().Class(TextButton).Class(Ghost).Class(":disabled").Template().OfType<ContentPresenter>().Name("PART_ContentPresenter"))
+        yield return new Style(x => x.OfType<Button>().Class(Segment).Class(":checked"))
         {
-            Setters = { new Setter(ContentPresenter.BackgroundProperty, Brushes.Transparent), new Setter(ContentPresenter.BorderBrushProperty, Brushes.Transparent) },
+            Setters = { new Setter(TemplatedControl.BackgroundProperty, EditorBrushes.Lifted), new Setter(TemplatedControl.BorderBrushProperty, EditorBrushes.ControlEdge), new Setter(TemplatedControl.ForegroundProperty, EditorBrushes.Text) },
         };
+        yield return Repaint(x => x.OfType<Button>().Class(Segment).Class(":checked"), EditorBrushes.Lifted, EditorBrushes.ControlEdge, EditorBrushes.Text);
     }
 
     // A 3 pixel ring with no blur, as the design draws round a field.
@@ -505,10 +564,10 @@ internal sealed class EditorTheme : Styles
         {
             Setters =
             {
-                new Setter(Layoutable.HeightProperty, 30.0),
+                new Setter(Layoutable.HeightProperty, FieldHeight),
                 new Setter(Layoutable.MinHeightProperty, 0.0),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Item, 0)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(7)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(12, 0)),
+                new Setter(TemplatedControl.CornerRadiusProperty, ControlCorners),
                 new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center),
             },
         };
@@ -516,16 +575,35 @@ internal sealed class EditorTheme : Styles
         {
             Setters =
             {
-                new Setter(Layoutable.HeightProperty, 30.0),
+                new Setter(Layoutable.HeightProperty, FieldHeight),
                 new Setter(Layoutable.MinHeightProperty, 0.0),
-                new Setter(TemplatedControl.PaddingProperty, new Thickness(Gaps.Item, 0, 0, 0)),
-                new Setter(TemplatedControl.CornerRadiusProperty, new CornerRadius(7)),
+                new Setter(TemplatedControl.PaddingProperty, new Thickness(12, 0, 0, 0)),
+                new Setter(TemplatedControl.CornerRadiusProperty, ControlCorners),
                 new Setter(Layoutable.HorizontalAlignmentProperty, HorizontalAlignment.Stretch),
+            },
+        };
+        // The small field sits in a panel row, so it is shorter and rounder less.
+        yield return new Style(x => x.OfType<TextBox>().Class(Field).Class(Small))
+        {
+            Setters =
+            {
+                new Setter(Layoutable.HeightProperty, SmallHeight + 2),
+                new Setter(TemplatedControl.CornerRadiusProperty, Corners),
+                new Setter(TemplatedControl.FontSizeProperty, 12.0),
+            },
+        };
+        yield return new Style(x => x.OfType<TextBox>().Class(Field).Class(Large))
+        {
+            Setters =
+            {
+                new Setter(Layoutable.HeightProperty, LargeHeight),
+                new Setter(TemplatedControl.CornerRadiusProperty, PopoverCorners),
+                new Setter(TemplatedControl.FontSizeProperty, 15.0),
             },
         };
         yield return new Style(x => x.OfType<TextBox>().Class(Field).Class(":focus").Template().OfType<Border>().Name("PART_BorderElement"))
         {
-            Setters = { new Setter(Border.BoxShadowProperty, Ring(EditorColors.AccentSoft)) },
+            Setters = { new Setter(Border.BoxShadowProperty, Ring(EditorColors.AccentRing)) },
         };
         yield return new Style(x => x.OfType<TextBox>().Class(Bare).Template().OfType<Border>().Name("PART_BorderElement"))
         {
@@ -559,10 +637,43 @@ internal sealed class EditorTheme : Styles
         return new Border { Background = Brushes.Transparent, Child = new Grid { Children = { right, down } } };
     }
 
+    static Application? s_app;
+    static EditorTheme? s_theme;
+
+    static EditorTheme() => Palette.Changed += Restyle;
+
     /// <summary>Makes the application dark and applies the theme, as the editor and its tests both need.</summary>
     internal static void Apply(Application app)
     {
         app.RequestedThemeVariant = ThemeVariant.Dark;
-        app.Styles.Add(new EditorTheme());
+        if (s_app is not null && s_theme is not null)
+        {
+            s_app.Styles.Remove(s_theme);
+        }
+
+        s_app = app;
+        s_theme = new EditorTheme();
+        app.Styles.Add(s_theme);
+    }
+
+    // The theme holds colors and shadows as values, so a new palette needs a new theme. One swap in place restyles
+    // the tree once. The windows draw again, because a control that paints from a stored brush is not told.
+    static void Restyle()
+    {
+        if (s_app is null || s_theme is null)
+        {
+            return;
+        }
+
+        var at = s_app.Styles.IndexOf(s_theme);
+        s_theme = new EditorTheme();
+        s_app.Styles[at] = s_theme;
+        if (s_app.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
+            foreach (var visual in desktop.Windows.SelectMany(window => window.GetSelfAndVisualDescendants()))
+            {
+                visual.InvalidateVisual();
+            }
+        }
     }
 }

@@ -10,19 +10,20 @@ using Orblit.Editor.App.Theme;
 namespace Orblit.Editor.App.Shell;
 
 /// <summary>
-/// One name in the workspace switcher. <c>IsChecked</c> lifts the tab, brightens the name and turns the icon to the
-/// accent colour, and a click never changes that.
+/// One mode of a place in the workspace list: 2D, 3D, Visual or Code. <c>IsChecked</c> lifts the tab, brightens the name
+/// and turns the icon to the accent colour, and a click never changes that.
 /// </summary>
 internal sealed class WorkspaceTab : ToggleButton
 {
-    const double TabHeight = 26;
+    const double ModeHeight = 30;
 
-    public WorkspaceTab(string icon, string name)
+    WorkspaceTab(string icon, string name, string word)
     {
         Label = name;
-        Height = TabHeight;
+        Height = ModeHeight;
         MinHeight = 0;
-        Padding = new Thickness(Gaps.Item, 0);
+        Padding = new Thickness(Gaps.Group, 0);
+        CornerRadius = EditorTheme.Corners;
         Resources["ToggleButtonForeground"] = EditorBrushes.TextDim;
         Resources["ToggleButtonBackgroundChecked"] = EditorBrushes.Lifted;
         Resources["ToggleButtonBackgroundCheckedPointerOver"] = EditorBrushes.Lifted;
@@ -35,16 +36,19 @@ internal sealed class WorkspaceTab : ToggleButton
         Content = new StackPanel
         {
             Orientation = Orientation.Horizontal,
-            Spacing = Gaps.Tight,
+            Spacing = Gaps.Item,
             Children =
             {
                 new EditorIcon(icon),
-                new TextBlock { Text = name, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center },
+                new TextBlock { Text = word, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center },
             },
         };
     }
 
     public string Label { get; }
+
+    /// <summary>A mode tab. The name is the engine's, and the word is what the tab shows.</summary>
+    internal static WorkspaceTab Mode(string icon, string name, string word) => new(icon, name, word);
 
     protected override Type StyleKeyOverride => typeof(ToggleButton);
 

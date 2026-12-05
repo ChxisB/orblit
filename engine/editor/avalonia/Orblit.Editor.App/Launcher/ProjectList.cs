@@ -76,6 +76,9 @@ internal sealed record ProjectEntry(string Folder, string Name, IReadOnlyList<st
 {
     public const string SettingsFile = "project.orblit";
 
+    /// <summary>"2D" or "3D", as the tags say, or null for a project that holds neither, such as an empty start.</summary>
+    public string? Kind => Tags.Contains("2D") ? "2D" : Tags.Contains("3D") ? "3D" : null;
+
     /// <summary>The folder's name stands in for a project with no name. Edited is when its settings file last changed.</summary>
     public static ProjectEntry Read(string folder)
     {

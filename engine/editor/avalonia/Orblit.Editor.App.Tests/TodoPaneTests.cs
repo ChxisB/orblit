@@ -83,16 +83,17 @@ public sealed class TodoPaneTests
     }
 
     [Fact]
-    public void A_tab_out_of_view_reads_nothing_until_it_comes_into_view()
+    public void A_panel_out_of_view_reads_nothing_until_it_is_refreshed()
     {
         UiThread.Run(() =>
         {
             var pane = new TodoPane();
+            _ = new Border { Child = pane, IsVisible = false };
             pane.Show(() => [.. _files.Keys], path => _files[path]);
 
             Assert.Empty(pane.Rows.Children);
 
-            new Window { Content = pane, Width = 400, Height = 300 }.Show();
+            pane.Refresh();
 
             Assert.Equal(5, pane.Rows.Children.Count);
         });

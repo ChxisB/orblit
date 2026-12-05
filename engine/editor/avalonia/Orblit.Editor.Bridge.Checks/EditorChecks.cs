@@ -35,6 +35,7 @@ internal sealed class EditorChecks : IChecks
         ("the class check separates entities from other objects", ClassCheck),
         ("a forwarded key is pressed until it is released", ForwardedKey),
         ("a forwarded mouse button is pressed until it is released", ForwardedMouseButton),
+        ("a forwarder with a sink gives it each key, button and move and leaves the engine's own input alone", ForwardedToASink),
         ("an added entity is saved with its name and class", AddedEntityIsSaved),
         ("a renamed entity is saved under its new name", RenamedEntityIsSaved),
         ("a removed entity leaves the saved scene with its children", RemovedEntityIsGone),
@@ -57,7 +58,7 @@ internal sealed class EditorChecks : IChecks
         ("an object value reads back as the same object, and a Variant of another kind reads as nothing", ObjectVariantRoundTrips),
         ("a Camera3D lists its classes and their properties with values and hints, and a set of each kind reads back", PropertiesAreListedAndSet),
         ("two entities that share a mesh each hold their own after the second's resources are made unique", ResourcesAreMadeUnique),
-        ("the addable classes are the game's own that can be made, by name", AddableClassesAreTheGamesOwn),
+        ("the addable classes are the game's own that can be made, by name, and the classes built on a root do not overlap", AddableClassesAreTheGamesOwn),
         ("a signal lists its class and arguments, and a connection to another entity is saved with the scene and removed again", SignalConnectionIsSaved),
         ("a script that cannot load is refused and leaves the entity as it was, and clearing no script changes nothing", ScriptRefusals),
         ("a graph script is edited through the session, and the engine's document and the saved file agree", GraphScriptEditsAreSaved),
@@ -73,7 +74,7 @@ internal sealed class EditorChecks : IChecks
         ("every virtual the engine lists for a script's base type makes a function with the signature it names and no error", GraphScriptOverrides),
         ("a project setting is listed with its default, written to project.orblit as one key, and reset, with the rest of the file kept", ProjectSettingIsWrittenAndReset),
         ("an engine class is told from a free name, and a file reference the engine does not know stays as written", AutoloadQuestions),
-        ("a debug link listens on a loopback port, takes a game that connects, lets go when it closes, and drops commands while no game is there", DebugLinkAcceptsAGame),
+        ("a debug link listens on a loopback port, takes a game that connects, lets go when it closes, and drops commands and embed messages while no game is there", DebugLinkAcceptsAGame),
     ];
 
     void ProjectSettingIsWrittenAndReset()
@@ -242,6 +243,26 @@ internal sealed class EditorChecks : IChecks
 
         Assert.True(whileDown);
         Assert.False(_host.InputIsKeyPressed(input, KeyA));
+    }
+
+    void ForwardedToASink()
+    {
+        var delivered = 0;
+        var forwarder = new InputForwarder(_host, _ => delivered++);
+        var input = _host.Singleton("Input");
+
+        forwarder.Key(KeyA, true);
+        forwarder.MouseButton(MouseLeft, new Vector2(10, 20), true);
+        forwarder.MouseMove(new Vector2(12, 20), new Vector2(2, 0));
+        _host.Pump(1);
+        var keyHeld = _host.InputIsKeyPressed(input, KeyA);
+        var buttonHeld = _host.InputIsMouseButtonPressed(input, MouseLeft);
+        forwarder.Key(KeyA, false);
+        forwarder.MouseButton(MouseLeft, new Vector2(12, 20), false);
+
+        Assert.Equal(5, delivered);
+        Assert.False(keyHeld);
+        Assert.False(buttonHeld);
     }
 
     void ForwardedMouseButton()
@@ -789,6 +810,13 @@ internal sealed class EditorChecks : IChecks
         Assert.DoesNotContain("CanvasItem", classes);
         Assert.DoesNotContain("EditorInspector", classes);
         Assert.Equal(classes.Order(StringComparer.Ordinal), classes);
+        var spatial = _editor.ClassesFrom("Entity3D");
+        Assert.Contains("Camera3D", spatial);
+        Assert.DoesNotContain("Entity3D", spatial);
+        Assert.DoesNotContain("Camera3D", _editor.ClassesFrom("Entity2D"));
+        // The Add a thing dialog keys its headings by these roots, so no class may be built on two of them.
+        var roots = new[] { "Entity3D", "Entity2D", "Control", "Window" }.SelectMany(root => _editor.ClassesFrom(root).Prepend(root)).ToList();
+        Assert.Equal(roots.Count, roots.Distinct().Count());
     }
 
     void SignalConnectionIsSaved()
@@ -1262,6 +1290,20 @@ internal sealed class EditorChecks : IChecks
         link.SetBreakpoint("res://none.ograph#main", 1, true);
         link.RequestVariables(0);
         link.RequestWire(0, 1, 0);
+        link.EmbedSize(640, 360);
+        link.EmbedFocus(true);
+        link.EmbedPointer(true);
+        var key = _host.Construct("InputEventKey");
+        try
+        {
+            link.EmbedEvent(key);
+        }
+        finally
+        {
+            _host.Release(key);
+        }
+
+        Assert.Equal(0, link.State.ContextId);
 
         using (var client = new TcpClient())
         {

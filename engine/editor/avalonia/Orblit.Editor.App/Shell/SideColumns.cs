@@ -30,9 +30,9 @@ internal sealed class SideColumns : Grid
         ColumnDefinitions =
         [
             new(LeftStart, GridUnitType.Pixel) { MinWidth = 220 },
-            new(Gaps.Item, GridUnitType.Pixel),
+            new(Gaps.Island, GridUnitType.Pixel),
             new(GridLength.Star),
-            new(Gaps.Item, GridUnitType.Pixel),
+            new(Gaps.Island, GridUnitType.Pixel),
             new(RightStart, GridUnitType.Pixel) { MinWidth = 260 },
         ];
         foreach (var side in new[] { Left, Right })

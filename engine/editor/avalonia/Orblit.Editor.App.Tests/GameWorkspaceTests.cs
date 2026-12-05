@@ -22,7 +22,7 @@ public sealed class GameWorkspaceTests
 
     static string[] Words(Control control) => [.. control.GetLogicalDescendants().OfType<TextBlock>().Select(text => text.Text!)];
 
-    static void ShowGame(EditorWindow window) => ClickOn(window.Bar.Tabs.Single(tab => tab.Label == "Game"), window);
+    static void ShowGame(EditorWindow window) => ClickOn(window.Bar.Groups[2], window);
 
     // A game runs and has sent one frame of monitors and its tree.
     static (EditorWindow Window, FakeScene Scene) RunningWithLiveState()
@@ -48,11 +48,11 @@ public sealed class GameWorkspaceTests
             ShowGame(window);
             window.UpdateLayout();
 
-            Assert.Equal(["Game"], window.Bar.Tabs.Where(tab => tab.IsChecked == true).Select(tab => tab.Label));
+            Assert.Equal("Game", PlaceOf(window));
             Assert.True(window.Game.IsVisible);
             Assert.False(window.Center.Toolbar.IsVisible);
             Assert.False(window.Viewport.IsEffectivelyVisible);
-            AssertBox(8, 46, 3424, 1179, BoxOf(window.Game, window));
+            AssertBox(12, 56, 3416, 992, BoxOf(window.Game, window));
             Assert.Equal(before, window.Status);
         });
     }
@@ -605,7 +605,7 @@ public sealed class GameWorkspaceTests
             Assert.Equal("Mover.cs:14: Used a value that was never set. Output has the full message.", card.Line.Text);
             Assert.Equal("Show in Output", card.ActionButtons[0].Content);
             Assert.Equal(["Play again", Parts.KeyText(new KeyGesture(Key.B, window.CommandKey))], Words(card.ActionButtons[1]));
-            var bar = Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+            var bar = window.Center.Bar;
             bar.Open(-1);
             Click(card.ActionButtons[0]);
             Assert.Equal(0, bar.OpenPanel);

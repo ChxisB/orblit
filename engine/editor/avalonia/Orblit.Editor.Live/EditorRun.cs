@@ -186,15 +186,21 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         var opening = Stopwatch.StartNew();
         await _input.Click(tools.AddButton);
         await Wait(() => tools.AddDialog.IsVisible && tools.ClassList.Shown.Count > 0, "the Add a thing dialog to open");
-        await _input.Click(tools.ClassList.FoldRows[0]);
         await Settle();
         Console.WriteLine($"  the Add dialog listed {tools.ClassList.Shown.Count} classes in {opening.ElapsedMilliseconds} ms");
         Expect(tools.ClassList.Shown.Count > 200, $"the dialog lists only {tools.ClassList.Shown.Count} classes");
+        var bare = tools.ClassList.Shown.Select(choice => choice.Engine ?? choice.Name).Where(name => KindPreview.Told(name) is null).ToList();
+        Expect(bare.Count == 0, $"the side panel has nothing to say of {string.Join(", ", bare)}");
+        Shots.Save(window, Path.Combine(output, "add-dialog.png"));
         // The search box takes text, which this run does not type. Setting it is the only part that is not injected.
         tools.ClassList.SearchBox.Text = "timer";
         await Settle();
         Shots.Save(window, Path.Combine(output, "add-dialog-search.png"));
         Expect(tools.ClassList.Picked?.Name == "Timer", $"the search lights {tools.ClassList.Picked?.Name ?? "nothing"}");
+        tools.ClassList.SearchBox.Text = "BoxContainer";
+        await Settle();
+        Shots.Save(window, Path.Combine(output, "add-dialog-note.png"));
+        Expect(tools.Preview.About.Text != KindPreview.NoRow && tools.Preview.GoodFor.IsVisible, $"the side panel says {tools.Preview.About.Text} of BoxContainer");
         tools.AddDialog.Close();
         await Settle();
     }
@@ -285,7 +291,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         }
     }
 
-    BottomBar Bar => (BottomBar)window.Center.BottomBar.Child!;
+    BottomBar Bar => window.Center.Bar;
 
     // The engine writes its start up lines and the save errors of the earlier steps to the log file the editor reads.
     async Task OpensTheEngineLog()
@@ -314,7 +320,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         try
         {
             await _input.Click(window.PlayButton);
-            Expect(window.Status == "Playing in a second window.", $"the status is \"{window.Status}\"");
+            Expect(window.Status.StartsWith("Playing in", StringComparison.Ordinal), $"the status is \"{window.Status}\"");
             Expect(window.Center.Output.IsVisible, "Play did not open the Output panel");
             await Wait(() => window.Center.Output.List.Items.OfType<LogEntry>().Any(entry => entry.Text.Contains("Metal")), "the game's graphics line in the panel");
             await _input.Click(window.StopButton);
@@ -330,16 +336,22 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
     {
         try
         {
-            await _input.Click(Tab("Game"));
+            await Go("Game");
             Expect(window.Game.IsVisible && !window.Viewport.IsEffectivelyVisible, "the game view did not replace the viewport");
             Expect(window.Game.RunButton.IsEnabled && !window.Game.StopButton.IsEnabled, "the game view offered the wrong buttons");
 
             await _input.Click(window.Game.RunButton);
             await Wait(() => engine.IsPlaying && window.Game.Status.Text == "Playing", "the game to start");
-            // The game sends its monitors once a second and its tree after each, so both come within a few seconds.
-            await Wait(() => window.Game.MonitorValues.First() != "—" && window.Game.LiveRows.Count() == 4, "the game's monitors and its four entities in the live scene");
+            // The game sends its monitors once a second and its tree after each, so both come within a few seconds. The four of the scene come with the one an autoload adds.
+            await Wait(() => window.Game.MonitorValues.First() != "—" && window.Game.LiveRows.Count() >= 4, "the game's monitors and its entities in the live scene");
             await Settle();
             Shots.Save(window, Path.Combine(output, "game-running.png"));
+            // The game's picture is a layer the system draws over the window, so only the desktop's own shot shows it.
+            await Wait(() => engine.Embedded.ContextId != 0 && window.Game.PopOutButton.IsVisible, "the game to make its layer and the view to offer Pop out");
+            await Settle();
+            await Shots.OfProcess(output, "game-in-view");
+            await _input.Click(window.Game.PopOutButton);
+            await Wait(() => engine.IsPlaying && window.Game.ShowWindowButton.IsVisible && !window.Game.PopOutButton.IsVisible, "the game to start again in a window of its own");
             await _input.Click(window.Game.StopButton);
             Expect(!engine.IsPlaying && window.Game.Status.Text == "Stopped", "Stop did not end the game");
 
@@ -355,7 +367,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
             await _input.Click(window.StopButton);
             Expect(!engine.IsPlaying, "the title bar Stop did not end the third game");
 
-            await _input.Click(Tab("3D"));
+            await Go("3D");
             await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
             Expect(!window.Game.IsVisible, "the game view stayed over the viewport");
         }
@@ -377,7 +389,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         const string Resource = "res://spin.cs";
         var file = Path.Combine(project, "spin.cs");
         File.WriteAllText(file, "class Spin\n{\n}\n");
-        await _input.Click(Tab("Script"));
+        await Go("Script");
         await Wait(() => window.Script.IsVisible && window.Script.List.ContainerFromItem(Resource) is not null, "the script list to show spin.cs");
         Expect(!window.Viewport.IsEffectivelyVisible, "the script view did not replace the viewport");
         await _input.Click(window.Script.List.ContainerFromItem(Resource)!);
@@ -398,7 +410,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Wait(() => !window.Script.IsDirty, "Command and S to write the script");
         Expect(File.ReadAllText(file) == Typed + "// by key\n", $"the file holds {File.ReadAllText(file)}");
 
-        await _input.Click(Tab("3D"));
+        await Go("3D");
         await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
         Expect(!window.Script.IsVisible, "the script view stayed over the viewport");
     }
@@ -407,7 +419,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
     {
         const string Resource = "res://live.ograph";
         var graph = window.Graph;
-        await _input.Click(Tab("Graph"));
+        await Go("Graph");
         await Wait(() => graph.IsVisible && graph.FileButton.IsAttachedToVisualTree(), "the Graph view to show");
         Expect(!window.Viewport.IsEffectivelyVisible, "the graph view did not replace the viewport");
         Expect(graph.Hint.IsVisible, "the hint did not show with no graph open");
@@ -442,7 +454,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Wait(() => graph.Current is null, "File, Close to close the graph");
         Expect(graph.Hint.IsVisible, "the hint did not come back");
 
-        await _input.Click(Tab("3D"));
+        await Go("3D");
         await Wait(() => window.Viewport.IsEffectivelyVisible && Viewport.Bounds.Width > 0, "the viewport to show again");
     }
 
@@ -450,12 +462,28 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
 
     static MenuItem CloseItem(GraphView graph) => graph.FileMenu.Items.OfType<MenuItem>().Single(item => AutomationProperties.GetName(item) == "Close");
 
-    WorkspaceTab Tab(string label) => window.Bar.Tabs.Single(tab => tab.Label == label);
+    // The places and their modes sit in the list of the header switcher, so the click opens the list first. The list
+    // is out of the window until it shows, so the wait is for the target to be in it.
+    async Task Go(string label)
+    {
+        await _input.Click(window.Bar.Switcher);
+        Control target = TitleBar.GroupOf(label) == WorkspaceGroup.Game ? window.Bar.Groups[(int)WorkspaceGroup.Game] : window.Bar.Tabs.Single(tab => tab.Label == label);
+        await Wait(() => TopLevel.GetTopLevel(target) is not null && target.Bounds.Width > 0, $"the {label} row to show");
+        await _input.Click(target);
+    }
 
     string FrameHash() => Convert.ToHexString(SHA256.HashData(FrameBytes(out _)));
 
+    // ORBLIT_LIVE_ONLY lists name fragments split by a bar, so a change to one view runs its steps without the rest.
+    static readonly string[]? Only = Environment.GetEnvironmentVariable("ORBLIT_LIVE_ONLY")?.Split('|');
+
     async Task Step(string name, Func<Task> body)
     {
+        if (Only is not null && !Only.Any(name.Contains))
+        {
+            return;
+        }
+
         string? failure = null;
         var skipped = false;
         try

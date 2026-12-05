@@ -12,6 +12,8 @@ internal sealed class EditorSettings(string file)
     public const string DefaultProjectsFolder = "~/Games";
     const string EditorSection = "editor";
     const string ProjectsKey = "projects_folder";
+    const string PaletteKey = "palette";
+    const string FirstStepsKey = "first_steps_hidden";
 
     /// <summary>The folder New project puts each new project in, as people type it, with "~" for home.</summary>
     public string ProjectsFolder() =>
@@ -20,6 +22,20 @@ internal sealed class EditorSettings(string file)
     /// <summary>Saves the folder. It need not exist yet, since New project makes it with the project.</summary>
     public void SetProjectsFolder(string folder) =>
         Rewrite(EditorSection, line => line.StartsWith($"{ProjectsKey}=", StringComparison.Ordinal), [Line(ProjectsKey, folder)]);
+
+    /// <summary>The name of the saved palette, or blank when none is saved.</summary>
+    public string PaletteName() => Section(EditorSection).GetValueOrDefault(PaletteKey) ?? "";
+
+    /// <summary>Saves the name of the palette the editor opens in.</summary>
+    public void SetPalette(string name) =>
+        Rewrite(EditorSection, line => line.StartsWith($"{PaletteKey}=", StringComparison.Ordinal), [Line(PaletteKey, name)]);
+
+    /// <summary>Whether the First steps card over the viewport was hidden for good.</summary>
+    public bool FirstStepsHidden() => Section(EditorSection).GetValueOrDefault(FirstStepsKey) == "true";
+
+    /// <summary>Keeps the First steps card hidden in every later session.</summary>
+    public void HideFirstSteps() =>
+        Rewrite(EditorSection, line => line.StartsWith($"{FirstStepsKey}=", StringComparison.Ordinal), [Line(FirstStepsKey, "true")]);
 
     /// <summary>The keys and values of a section. A section that cannot be read has none.</summary>
     public IReadOnlyDictionary<string, string> Section(string name)

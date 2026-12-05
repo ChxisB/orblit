@@ -210,7 +210,7 @@ public sealed class NewSceneToolTests
     }
 
     [Fact]
-    public void The_chosen_card_is_drawn_in_the_accent()
+    public void The_chosen_card_is_lifted_and_edged_in_the_accent()
     {
         UiThread.Run(() =>
         {
@@ -218,9 +218,9 @@ public sealed class NewSceneToolTests
             var chosen = Presenter(tool.Roots.First());
             var other = Presenter(tool.Roots.Last());
 
-            Assert.Equal(EditorColors.AccentSoft, ((ISolidColorBrush)chosen.Background!).Color);
+            Assert.Equal(EditorColors.Lifted, ((ISolidColorBrush)chosen.Background!).Color);
             Assert.Equal(EditorColors.Accent, ((ISolidColorBrush)chosen.BorderBrush!).Color);
-            Assert.NotEqual(EditorColors.AccentSoft, ((ISolidColorBrush)other.Background!).Color);
+            Assert.NotEqual(EditorColors.Lifted, ((ISolidColorBrush)other.Background!).Color);
         });
     }
 }

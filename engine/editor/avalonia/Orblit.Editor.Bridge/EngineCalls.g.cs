@@ -115,6 +115,7 @@ public static unsafe class EngineCalls
     static readonly EngineMethod InputIsKeyPressedMethod = new("Input", "is_key_pressed", 1938909964);
     static readonly EngineMethod InputIsMouseButtonPressedMethod = new("Input", "is_mouse_button_pressed", 1821097125);
     static readonly EngineMethod InputEventKeySetKeycodeMethod = new("InputEventKey", "set_keycode", 888074362);
+    static readonly EngineMethod InputEventKeySetPhysicalKeycodeMethod = new("InputEventKey", "set_physical_keycode", 888074362);
     static readonly EngineMethod InputEventKeySetPressedMethod = new("InputEventKey", "set_pressed", 2586408642);
     static readonly EngineMethod InputEventMouseButtonSetButtonIndexMethod = new("InputEventMouseButton", "set_button_index", 3624991109);
     static readonly EngineMethod InputEventMouseButtonSetPressedMethod = new("InputEventMouseButton", "set_pressed", 2586408642);
@@ -217,6 +218,10 @@ public static unsafe class EngineCalls
     static readonly EngineMethod GraphDebugLinkRequestVariablesMethod = new("GraphDebugLink", "request_variables", 1286410249);
     static readonly EngineMethod GraphDebugLinkRequestWireMethod = new("GraphDebugLink", "request_wire", 1649997291);
     static readonly EngineMethod GraphDebugLinkGetStateMethod = new("GraphDebugLink", "get_state", 201670096);
+    static readonly EngineMethod GraphDebugLinkEmbedWindowSizeMethod = new("GraphDebugLink", "embed_window_size", 3937882851);
+    static readonly EngineMethod GraphDebugLinkEmbedFocusMethod = new("GraphDebugLink", "embed_focus", 2586408642);
+    static readonly EngineMethod GraphDebugLinkEmbedPointerMethod = new("GraphDebugLink", "embed_pointer", 2586408642);
+    static readonly EngineMethod GraphDebugLinkEmbedEventMethod = new("GraphDebugLink", "embed_event", 3754044979);
     static readonly EngineMethod GraphScriptGetPayloadMethod = new("GraphScript", "get_payload", 315676799);
     static readonly EngineMethod GraphScriptPastePayloadMethod = new("GraphScript", "paste_payload", 1897090913);
 
@@ -975,6 +980,13 @@ public static unsafe class EngineCalls
         long a0 = keycode;
         void** args = stackalloc void*[] { &a0 };
         host.Call(InputEventKeySetKeycodeMethod, target, args, null);
+    }
+
+    public static void InputEventKeySetPhysicalKeycode(this EngineHost host, nint target, long physicalKeycode)
+    {
+        long a0 = physicalKeycode;
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(InputEventKeySetPhysicalKeycodeMethod, target, args, null);
     }
 
     public static void InputEventKeySetPressed(this EngineHost host, nint target, bool pressed)
@@ -1893,6 +1905,35 @@ public static unsafe class EngineCalls
         void* result = scope.Result(VariantType.String);
         host.Call(GraphDebugLinkGetStateMethod, target, null, result);
         return NativeText.ReadString(result);
+    }
+
+    public static void GraphDebugLinkEmbedWindowSize(this EngineHost host, nint target, long width, long height)
+    {
+        long a0 = width;
+        long a1 = height;
+        void** args = stackalloc void*[] { &a0, &a1 };
+        host.Call(GraphDebugLinkEmbedWindowSizeMethod, target, args, null);
+    }
+
+    public static void GraphDebugLinkEmbedFocus(this EngineHost host, nint target, bool focused)
+    {
+        byte a0 = (byte)(focused ? 1 : 0);
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(GraphDebugLinkEmbedFocusMethod, target, args, null);
+    }
+
+    public static void GraphDebugLinkEmbedPointer(this EngineHost host, nint target, bool inside)
+    {
+        byte a0 = (byte)(inside ? 1 : 0);
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(GraphDebugLinkEmbedPointerMethod, target, args, null);
+    }
+
+    public static void GraphDebugLinkEmbedEvent(this EngineHost host, nint target, nint eventValue)
+    {
+        nint a0 = eventValue;
+        void** args = stackalloc void*[] { &a0 };
+        host.Call(GraphDebugLinkEmbedEventMethod, target, args, null);
     }
 
     public static string GraphScriptGetSnapshot(this EngineHost host, nint target)
