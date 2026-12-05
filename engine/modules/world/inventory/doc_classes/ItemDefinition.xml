@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ItemDefinition" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One kind of item, such as a potion, a key or a stack of arrows.
+	</brief_description>
+	<description>
+		A definition names an item and says how it stacks and how much it weighs. An [Inventory] finds an item by its [member item_id], so two definitions with the same id are the same item.
+		An inventory copies [member max_stack] and [member weight] into a slot when the item is placed there. Changing a definition afterward does not change items already held. The name, description and icon are for your own interface. The inventory does not read them.
+		Save a definition as a [code].tres[/code] file and share it between every inventory that holds the item.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="description" type="String" setter="set_description" getter="get_description" default="&quot;&quot;">
+			A longer text for a tooltip. The inventory does not use it.
+		</member>
+		<member name="display_name" type="String" setter="set_display_name" getter="get_display_name" default="&quot;&quot;">
+			The name to show to the player. The inventory does not use it.
+		</member>
+		<member name="icon" type="Texture2D" setter="set_icon" getter="get_icon">
+			The picture to show in a slot. The inventory does not use it.
+		</member>
+		<member name="item_id" type="StringName" setter="set_item_id" getter="get_item_id" default="&amp;&quot;&quot;">
+			The name used to count, remove and save the item. An item with an empty id cannot be added.
+		</member>
+		<member name="max_stack" type="int" setter="set_max_stack" getter="get_max_stack" default="1">
+			How many of the item fit in one slot. It is never below [code]1[/code].
+		</member>
+		<member name="weight" type="float" setter="set_weight" getter="get_weight" default="0.0">
+			The weight of one item. It counts against [member Inventory.max_weight]. It is never below [code]0[/code].
+		</member>
+	</members>
+</class>

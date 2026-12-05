@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Inventory" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		The slots of a player's bag or a chest, with stacks and an optional weight limit.
+	</brief_description>
+	<description>
+		An inventory holds items in a fixed number of slots. Each slot holds one kind of item and a count up to the stack size of the item. Describe items with [ItemDefinition] resources.
+		[method add_item] fills open stacks first and then empty slots. What does not fit is not added, and [signal rejected] says how much was left over. [method get_room_for] answers how much fits before you add. [method remove_item] takes from the last stack first, so earlier stacks stay full.
+		[member max_weight] limits the total weight. The limit counts whole items. An item with a weight of zero never counts against it.
+		Everything changes through signals. [signal slot_changed] names each slot that changed, so an interface redraws only those slots. [signal item_added], [signal item_removed] and [signal rejected] suit a message such as "Picked up 3 arrows".
+		[method get_contents] and [method set_contents] turn the inventory into plain data and back, for saving. Put every item a save may hold in [member catalog], because loading looks items up there.
+		An inventory never steps, so it costs nothing per frame. Adding, removing and counting read the slots in order, so keep [member slot_count] to what the game needs.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_item">
+			<return type="void" />
+			<param index="0" name="item" type="ItemDefinition" />
+			<param index="1" name="count" type="int" default="1" />
+			<description>
+				Adds up to [param count] of [param item]. It fills open stacks of the same item first, then empty slots. It stops at the weight limit. If some do not fit, [signal rejected] is emitted with the leftover.
+				The item is remembered by its id, so [method get_item] and the signals can return it. Prints an error and adds nothing if [param item] is [code]null[/code], has no id, or [param count] is below [code]1[/code].
+			</description>
+		</method>
+		<method name="clear">
+			<return type="void" />
+			<description>
+				Empties every slot. [signal slot_changed] is emitted for each slot that held something.
+			</description>
+		</method>
+		<method name="get_contents" qualifiers="const">
+			<return type="Array" />
+			<description>
+				Returns one entry per slot. A filled slot is [code][item_id, amount][/code] and an empty slot is [code][][/code]. The result holds only strings and numbers, so it can be written as JSON.
+			</description>
+		</method>
+		<method name="get_count" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="item_id" type="StringName" />
+			<description>
+				Returns how many of the item are held, over every slot.
+			</description>
+		</method>
+		<method name="get_item" qualifiers="const">
+			<return type="ItemDefinition" />
+			<param index="0" name="item_id" type="StringName" />
+			<description>
+				Returns the definition for [param item_id], from [member catalog] or from an earlier [method add_item]. Returns [code]null[/code] if the inventory has not met it.
+			</description>
+		</method>
+		<method name="get_room_for" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="item" type="ItemDefinition" />
+			<description>
+				Returns how many of [param item] fit now. It counts free space in open stacks, empty slots and the weight limit.
+			</description>
+		</method>
+		<method name="get_slot_amount" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="slot" type="int" />
+			<description>
+				Returns the count in a slot, or [code]0[/code] if it is empty. Prints an error for a slot out of range.
+			</description>
+		</method>
+		<method name="get_slot_item" qualifiers="const">
+			<return type="ItemDefinition" />
+			<param index="0" name="slot" type="int" />
+			<description>
+				Returns the item in a slot, or [code]null[/code] if it is empty. Prints an error for a slot out of range.
+			</description>
+		</method>
+		<method name="get_weight" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the total weight of everything held.
+			</description>
+		</method>
+		<method name="has_item" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="item_id" type="StringName" />
+			<param index="1" name="count" type="int" default="1" />
+			<description>
+				Returns [code]true[/code] if at least [param count] of the item are held.
+			</description>
+		</method>
+		<method name="move_slot">
+			<return type="void" />
+			<param index="0" name="from" type="int" />
+			<param index="1" name="to" type="int" />
+			<description>
+				Moves the stack in [param from] to [param to]. Onto an empty slot it moves the whole stack. Onto a stack of the same item it merges as much as fits and leaves the rest. Onto another item it swaps the two. Does nothing if [param from] is empty.
+			</description>
+		</method>
+		<method name="remove_item">
+			<return type="void" />
+			<param index="0" name="item_id" type="StringName" />
+			<param index="1" name="count" type="int" default="1" />
+			<description>
+				Removes up to [param count] of the item, from the last stack first. If fewer are held, it removes them all. [signal item_removed] is emitted with what was taken, and nothing is emitted if nothing was held.
+			</description>
+		</method>
+		<method name="set_contents">
+			<return type="void" />
+			<param index="0" name="contents" type="Array" />
+			<description>
+				Replaces the slots with the result of [method get_contents]. Items are looked up in [member catalog]. An entry with an unknown item or a form it cannot read leaves its slot empty and prints a warning. A count above the stack size is cut to it. Entries beyond [member slot_count] are dropped. The weight limit does not apply, because the data describes a bag that already existed.
+			</description>
+		</method>
+		<method name="split_slot">
+			<return type="void" />
+			<param index="0" name="from" type="int" />
+			<param index="1" name="to" type="int" />
+			<param index="2" name="amount" type="int" />
+			<description>
+				Moves [param amount] from the stack in [param from] into the empty slot [param to]. Does nothing unless [param to] is empty and [param amount] is above [code]0[/code] and below the count in [param from].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="catalog" type="Array" setter="set_catalog" getter="get_catalog" default="[]">
+			The items this inventory knows by id, as an array of [ItemDefinition]. [method set_contents] looks saved ids up here. An item added with [method add_item] is remembered without being listed.
+		</member>
+		<member name="max_weight" type="float" setter="set_max_weight" getter="get_max_weight" default="0.0">
+			The most the inventory can carry. [code]0[/code] means no limit. Lowering it never takes items away.
+		</member>
+		<member name="slot_count" type="int" setter="set_slot_count" getter="get_slot_count" default="20">
+			The number of slots, from [code]1[/code] to [code]4096[/code]. Making it smaller drops the slots at the end, and [signal item_removed] says what they held. Making it larger sends no signal for the new slots.
+		</member>
+	</members>
+	<signals>
+		<signal name="item_added">
+			<param index="0" name="item" type="ItemDefinition" />
+			<param index="1" name="count" type="int" />
+			<description>
+				Emitted after [method add_item] added [param count] of [param item]. [param count] is what fit, not what was asked for.
+			</description>
+		</signal>
+		<signal name="item_removed">
+			<param index="0" name="item" type="ItemDefinition" />
+			<param index="1" name="count" type="int" />
+			<description>
+				Emitted after [param count] of [param item] left the inventory, by [method remove_item] or because a smaller [member slot_count] dropped them.
+			</description>
+		</signal>
+		<signal name="rejected">
+			<param index="0" name="item" type="ItemDefinition" />
+			<param index="1" name="count" type="int" />
+			<description>
+				Emitted when [method add_item] could not place all of an item. [param count] is the leftover. Use it for a "Bag is full" message.
+			</description>
+		</signal>
+		<signal name="slot_changed">
+			<param index="0" name="slot" type="int" />
+			<description>
+				Emitted for each slot whose item or count changed. A move or a split emits it for both slots. Redraw only that slot.
+			</description>
+		</signal>
+	</signals>
+</class>
