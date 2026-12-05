@@ -94,6 +94,8 @@ internal static class ClassNotes
         new("HTTPRequest", "Sends a web request and gets the reply. It shows nothing on screen.", "a score board, a news feed, downloads."),
         new("HingeJoint3D", "A joint that lets one body turn on a hinge round one axis.", "doors, lids, drawbridges."),
         new("ImporterMeshInstance3D", "Holds a mesh while a model is being imported. The importer uses it and games do not.", "nothing you add by hand."),
+        new("Inventory", "The slots of a bag or a chest. It stacks items, limits the weight, and tells you which slots changed.", "a player's bag, a loot chest, a shop's stock."),
+        new("ItemDefinition", "One kind of item, with its name, picture, stack size and weight. Many inventories share one.", "potions, keys, arrows, gear."),
         new("ItemList", "A list of items the player can pick, with optional icons.", "inventories, save slots, a menu list."),
         new("JacobianIK3D", "Bends a chain of bones so its tip reaches a target. It moves every joint a little at a time.", "long tails, snakes, a reaching arm."),
         new("LightOccluder2D", "Blocks 2D light so that things behind it fall in shadow.", "walls in a 2D game, trees and crates that cast shadows."),
