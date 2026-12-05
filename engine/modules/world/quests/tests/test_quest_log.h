@@ -7,7 +7,6 @@
 
 #include "core/io/json.h"
 #include "core/object/callable_mp.h"
-#include "scene/stage/stage.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
 
