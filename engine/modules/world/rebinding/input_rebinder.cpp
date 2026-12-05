@@ -227,10 +227,10 @@ Dictionary InputRebinder::get_bindings() const {
 		}
 		saved[String(kv.key)] = list;
 	}
-	Dictionary data;
-	data["version"] = FILE_VERSION;
-	data["actions"] = saved;
-	return data;
+	Dictionary document;
+	document["version"] = FILE_VERSION;
+	document["actions"] = saved;
+	return document;
 }
 
 void InputRebinder::_load_action(const Variant &p_key, const Variant &p_saved) {
