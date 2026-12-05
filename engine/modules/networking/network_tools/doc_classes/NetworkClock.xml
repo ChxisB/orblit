@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NetworkClock" inherits="Entity" api_type="core" keywords="network, clock, time, tick, sync" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A clock that every peer of a match agrees on, set by the server.
+	</brief_description>
+	<description>
+		A [NetworkClock] gives every peer the same time. The clock of the server counts. It starts at zero when the server calls [method start], and [method get_time] and [method get_tick] read it on every peer.
+		A client sends a short ping to the server every [member sync_interval] seconds. The server answers with its time. The client keeps the last eight answers and uses the one with the shortest round trip, because a quick answer was the least delayed on the way. It takes the time of the server to be half a round trip older than the answer, so the estimate is exact when the trip out and back took equally long. When they differ, the clock is off by half the difference.
+		A client is [method is_synced] after three answers. Until then [method get_time] and [method get_tick] return zero, and [signal synced] is emitted once when that changes. A server is synced at once.
+		The clock sends its pings as unreliable packets and ignores packets of any other kind, so it shares a [SceneMultiplayer] with other users of [method SceneMultiplayer.send_bytes]. It does not poll the multiplayer. A [code]NetworkSession[/code] already does, or call [method MultiplayerAPI.poll] yourself.
+		The tick is whole ticks at [member tick_rate] on the time of the server. Two peers read the same tick, give or take the error of the estimate, which is a few milliseconds on a good link. Use it to line up events, such as the start of a round. Do not use it to run a rollback game, where [code]RollbackSync[/code] already keeps its own count.
+		The clock makes no memory after [method start].
+		[codeblocks]
+		[csharp]
+		var clock = new NetworkClock();
+		AddChild(clock);
+		clock.Synced += () => Orb.Print("The clock is set.");
+		clock.Start();
+		[/csharp]
+		[/codeblocks]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_rtt_ms" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the round trip of the quickest recent answer, in milliseconds. It is [code]0.0[/code] on the server and before the first answer.
+			</description>
+		</method>
+		<method name="get_sample_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many answers the estimate holds, at most eight.
+			</description>
+		</method>
+		<method name="get_tick" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the whole ticks on the time of the server, counted at [member tick_rate]. It returns [code]0[/code] before the clock is synced.
+			</description>
+		</method>
+		<method name="get_time" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the time of the server in seconds. It returns [code]0.0[/code] before the clock is synced.
+			</description>
+		</method>
+		<method name="is_running" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] between [method start] and [method stop].
+			</description>
+		</method>
+		<method name="is_synced" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] on the server once it is running, and on a client once it has three answers.
+			</description>
+		</method>
+		<method name="start">
+			<return type="int" enum="Error" />
+			<description>
+				Starts the clock. A server starts counting from zero. A client begins to ping. Returns [constant ERR_UNCONFIGURED] when there is no multiplayer, from [method use_multiplayer] or the stage, and [constant ERR_ALREADY_IN_USE] when the clock is already running.
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Stops the clock and forgets the estimate. It does nothing when the clock is not running.
+			</description>
+		</method>
+		<method name="use_multiplayer">
+			<return type="void" />
+			<param index="0" name="multiplayer" type="SceneMultiplayer" />
+			<description>
+				Sets the multiplayer the clock talks over. Without it, [method start] takes the one on the stage. Stop the clock first.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="sync_interval" type="float" setter="set_sync_interval" getter="get_sync_interval" default="0.5">
+			Seconds between the pings of a client. From 0.1 to 10. Stop the clock before you change it.
+		</member>
+		<member name="tick_rate" type="int" setter="set_tick_rate" getter="get_tick_rate" default="60">
+			Ticks in a second for [method get_tick]. From 1 to 240. Stop the clock before you change it.
+		</member>
+	</members>
+	<signals>
+		<signal name="synced">
+			<description>
+				Emitted once after [method start], when the clock is synced. A server emits it on its first step.
+			</description>
+		</signal>
+	</signals>
+</class>
