@@ -74,6 +74,12 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## fog
+
+Fog depends on the renderer tier. Plain fog (`fog_enabled` on the Environment) draws on all three. Volumetric fog (`volumetric_fog_enabled`) and FogVolume entities need Forward+.
+
+Mobile draws no volumetric fog. Compatibility draws it as depth fog: the same opacity at `volumetric_fog_length`, one flat colour from albedo plus emission, no light, no FogVolume, no sky. That stand-in shows only while `fog_enabled` is off. Plain fog is the one that looks alike on every tier.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
