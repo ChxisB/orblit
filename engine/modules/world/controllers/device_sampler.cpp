@@ -87,10 +87,12 @@ void DeviceSampler::_push_input() {
 	const Vector2 move = device_input->get_vector(action_left, action_right, action_forward, action_back);
 	const bool jump = device_input->is_action_pressed(action_jump);
 	const bool sprint = device_input->is_action_pressed(action_sprint);
-	const bool driving = move != Vector2() || jump || sprint;
+	// Reading a missing action prints an error, and this one may be missing.
+	const bool crouch = InputMap::get_singleton()->has_action(action_crouch) && device_input->is_action_pressed(action_crouch);
+	const bool driving = move != Vector2() || jump || sprint || crouch;
 	// An idle keyboard stays silent so it cannot wipe the move of a screen sampler. One last push says it stopped.
 	if (driving || was_driving) {
-		target->set_input(move, jump, sprint);
+		target->set_input(move, jump, sprint, crouch);
 	}
 	was_driving = driving;
 }
@@ -142,6 +144,8 @@ void DeviceSampler::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_action_jump"), &DeviceSampler::get_action_jump);
 	ClassRegistry::bind_method(D_METHOD("set_action_sprint", "action"), &DeviceSampler::set_action_sprint);
 	ClassRegistry::bind_method(D_METHOD("get_action_sprint"), &DeviceSampler::get_action_sprint);
+	ClassRegistry::bind_method(D_METHOD("set_action_crouch", "action"), &DeviceSampler::set_action_crouch);
+	ClassRegistry::bind_method(D_METHOD("get_action_crouch"), &DeviceSampler::get_action_crouch);
 	ClassRegistry::bind_method(D_METHOD("set_sensitivity", "sensitivity"), &DeviceSampler::set_sensitivity);
 	ClassRegistry::bind_method(D_METHOD("get_sensitivity"), &DeviceSampler::get_sensitivity);
 	ClassRegistry::bind_method(D_METHOD("set_stick_look_speed", "speed"), &DeviceSampler::set_stick_look_speed);
@@ -154,6 +158,7 @@ void DeviceSampler::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_back"), "set_action_back", "get_action_back");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_jump"), "set_action_jump", "get_action_jump");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_sprint"), "set_action_sprint", "get_action_sprint");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_crouch"), "set_action_crouch", "get_action_crouch");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sensitivity", PROPERTY_HINT_RANGE, "0,0.1,0.0001,or_greater,suffix:rad/px"), "set_sensitivity", "get_sensitivity");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stick_look_speed", PROPERTY_HINT_RANGE, "0,20,0.01,or_greater,suffix:rad/s"), "set_stick_look_speed", "get_stick_look_speed");
 }

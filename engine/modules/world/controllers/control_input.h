@@ -11,6 +11,7 @@ public:
 	enum Button : uint8_t {
 		BUTTON_JUMP = 1 << 0,
 		BUTTON_SPRINT = 1 << 1,
+		BUTTON_CROUCH = 1 << 2,
 	};
 
 private:

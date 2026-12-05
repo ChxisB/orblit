@@ -4,7 +4,7 @@
 		Feeds a [BodyController3D] from on-screen sticks and buttons.
 	</brief_description>
 	<description>
-		Each physics step the sampler passes the value of [member move_stick] and the held state of the two buttons to the controller with [method BodyController3D.set_input]. Each frame it turns the view by the value of [member look_stick]. It runs before the controller, so the controller sees the input of the same step. While nothing is touched, it stays silent after one last report, so a [DeviceSampler] can feed the same controller.
+		Each physics step the sampler passes the value of [member move_stick] and the held state of the three buttons to the controller with [method BodyController3D.set_input]. Each frame it turns the view by the value of [member look_stick]. It runs before the controller, so the controller sees the input of the same step. While nothing is touched, it stays silent after one last report, so a [DeviceSampler] can feed the same controller.
 		Every path is optional. A path that is empty, or that points at the wrong type, reads as no input. A toggle button counts as held while it is toggled on.
 	</description>
 	<tutorials>
@@ -12,6 +12,9 @@
 	<members>
 		<member name="controller" type="EntityPath" setter="set_controller" getter="get_controller" default="EntityPath(&quot;&quot;)">
 			The path to the [BodyController3D] to feed. An empty or wrong path means the sampler does nothing.
+		</member>
+		<member name="crouch_button" type="EntityPath" setter="set_crouch_button" getter="get_crouch_button" default="EntityPath(&quot;&quot;)">
+			The path to the [BaseButton] that crouches while it is held.
 		</member>
 		<member name="jump_button" type="EntityPath" setter="set_jump_button" getter="get_jump_button" default="EntityPath(&quot;&quot;)">
 			The path to the [BaseButton] that jumps while it is held.
