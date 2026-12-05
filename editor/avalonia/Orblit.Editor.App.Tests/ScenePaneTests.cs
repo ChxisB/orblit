@@ -294,7 +294,7 @@ public sealed class ScenePaneTests
     }
 
     [Fact]
-    public void A_class_with_no_plain_name_goes_by_its_class_name_under_its_group()
+    public void A_class_with_no_plain_name_goes_by_its_class_name_and_has_a_note_in_the_side_panel()
     {
         UiThread.Run(() =>
         {
@@ -310,8 +310,23 @@ public sealed class ScenePaneTests
             Click(list.RowButtons.ElementAt(list.Shown.ToList().IndexOf(skeleton)));
 
             Assert.Equal("Add Skeleton3D", Texts(window.Tools.AddDialog.MainButton).First());
-            Assert.Equal(KindPreview.NoRow, window.Tools.Preview.About.Text);
-            Assert.False(window.Tools.Preview.GoodFor.IsVisible);
+            Assert.Equal("The bones of a 3D model. Animations and poses move them.", window.Tools.Preview.About.Text);
+            Assert.Equal("Good for: characters, animals, anything with a rig.", window.Tools.Preview.GoodFor.Text);
+            Assert.True(window.Tools.Preview.GoodFor.IsVisible);
+        });
+    }
+
+    [Fact]
+    public void A_class_in_neither_table_says_it_is_one_of_the_engines_own_kinds()
+    {
+        UiThread.Run(() =>
+        {
+            var preview = new KindPreview();
+
+            preview.Show("AddOnThing", "AddOnThing");
+
+            Assert.Equal(KindPreview.NoRow, preview.About.Text);
+            Assert.False(preview.GoodFor.IsVisible);
         });
     }
 
