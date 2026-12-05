@@ -130,9 +130,11 @@ internal sealed partial class EditorRun
 
     float Gap(nint a, nint b) => Vector2.Distance(engine.PlanarPivotOf(a)!.Value, engine.PlanarPivotOf(b)!.Value);
 
-    bool FrameHas(Func<byte, byte, byte, bool> colour)
+    bool FrameHas(Func<byte, byte, byte, bool> colour) => FrameHas(Viewport, colour);
+
+    static bool FrameHas(ViewportControl view, Func<byte, byte, byte, bool> colour)
     {
-        var bytes = FrameBytes(out var rowBytes);
+        var bytes = FrameBytes(view, out var rowBytes);
         for (var row = 0; row < bytes.Length / rowBytes; row++)
         {
             for (var at = row * rowBytes; at + 3 < (row + 1) * rowBytes; at += 4)
@@ -146,9 +148,11 @@ internal sealed partial class EditorRun
         return false;
     }
 
-    byte[] FrameBytes(out int rowBytes)
+    byte[] FrameBytes(out int rowBytes) => FrameBytes(Viewport, out rowBytes);
+
+    static byte[] FrameBytes(ViewportControl view, out int rowBytes)
     {
-        using var pixels = Viewport.Frame!.Lock();
+        using var pixels = view.Frame!.Lock();
         rowBytes = pixels.RowBytes;
         var bytes = new byte[pixels.RowBytes * pixels.Size.Height];
         Marshal.Copy(pixels.Address, bytes, 0, bytes.Length);

@@ -62,6 +62,7 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
         await Step("the Graph tab makes a graph script with File and New, lists it, opens it and closes it again", MakesAGraphScript);
         await Step("the Import tab shows an image's options, and Reimport makes the engine import it again", SetsImportOptions);
         await Step("the 2D tab draws a 2D scene flat, and a click, a drag on the mark, a pan and the wheel work", WorksIn2D);
+        await Step("the Both tab draws the 2D view and the 3D view side by side, and the line between them moves and is kept", ShowsBoth);
         await Step("the operating system shows the editor's windows", ShowsInTheDesktop);
         return !_failed;
     }
@@ -245,9 +246,13 @@ internal sealed partial class EditorRun(EditorWindow window, EditorEngine engine
 
     GizmoHandles Handles() => Viewport.HandlesSource!()!.Value;
 
-    Vector2 Local(Vector2 framePoint) => ViewportControl.ControlAt(framePoint, Viewport.Frame!.Size, Viewport.Bounds.Size);
+    Vector2 Local(Vector2 framePoint) => Local(Viewport, framePoint);
 
-    Point InWindow(Vector2 local) => Viewport.TranslatePoint(new Point(local.X, local.Y), window)!.Value;
+    static Vector2 Local(ViewportControl view, Vector2 framePoint) => ViewportControl.ControlAt(framePoint, view.Frame!.Size, view.Bounds.Size);
+
+    Point InWindow(Vector2 local) => InWindow(Viewport, local);
+
+    Point InWindow(ViewportControl view, Vector2 local) => view.TranslatePoint(new Point(local.X, local.Y), window)!.Value;
 
     OutlineRow? RowNamed(string name) => window.Outline.GetVisualDescendants().OfType<OutlineRow>()
         .FirstOrDefault(row => row.GetVisualDescendants().OfType<TextBlock>().Any(text => text.Text == name));
