@@ -39,7 +39,7 @@ public sealed partial class GuideToolsTests
     {
         var answer = Ok();
 
-        Assert.Equal(["workflow", "scenes", "scripts", "graphs", "saving", "classes"], Topics());
+        Assert.Equal(["workflow", "scenes", "scripts", "graphs", "saving", "multiplayer", "classes"], Topics());
         Assert.Contains("topic", answer["next"]!.GetValue<string>());
     }
 
