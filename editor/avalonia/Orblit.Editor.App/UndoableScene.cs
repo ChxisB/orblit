@@ -89,6 +89,10 @@ internal sealed class UndoableScene(IEditorScene scene, EditHistory history) : I
     public IReadOnlyList<EntityProperty> PropertiesOf(nint entity) => scene.PropertiesOf(entity);
 
     // shortcut: making resources unique is not undone, because the shared copies it let go of may be freed. Record it if it is missed.
+    public IReadOnlyList<CurvePoint> CurvePointsOf(nint curve) => scene.CurvePointsOf(curve);
+
+    public void SetCurvePoints(nint curve, IReadOnlyList<CurvePoint> points) => Keep(curve, scene.CurvePointsOf, scene.SetCurvePoints, points);
+
     public void MakeResourcesUnique(nint entity) => scene.MakeResourcesUnique(entity);
 
     public IReadOnlyList<EntitySignal> SignalsOf(nint entity) => scene.SignalsOf(entity);
