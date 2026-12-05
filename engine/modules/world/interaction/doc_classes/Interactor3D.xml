@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Interactor3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Finds the [Interactable3D] in front of the player or near them, and uses it on a button press.
+	</brief_description>
+	<description>
+		An interactor picks one target out of the [Interactable3D] areas in reach and tells it when it is selected, used or let go. Put it on the camera for a first person ray, or on the player body for a third person scan around the character.
+		With [constant SCAN_RAY] one ray goes forward along the negative Z axis for [member reach]. With [constant SCAN_NEARBY] a sphere of that radius finds every interactable around the interactor, and [member view_angle] drops those behind. A wall between the interactor and the target blocks a ray, but not a nearby scan.
+		Scanning runs at [member scan_rate] and not every step, which keeps a busy level cheap. The button is read every step, so a press is never missed. The current target keeps its place against a rival that is only a little nearer, so a prompt does not flicker between two crates.
+		Press [member action] from the Input Map, or call [method press] and [method release] from a script or a touch button. An interactable with a [member Interactable3D.hold_time] fires after the button has been held that long.
+		The interactor does not step in the editor.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_hold_progress" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far through a hold the player is, from [code]0[/code] to [code]1[/code]. It is [code]0[/code] when there is no target or no hold.
+			</description>
+		</method>
+		<method name="get_prompt" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the prompt of the current target, or an empty string if there is none.
+			</description>
+		</method>
+		<method name="get_target" qualifiers="const">
+			<return type="Interactable3D" />
+			<description>
+				Returns the interactable the interactor has selected, or [code]null[/code] if there is none.
+			</description>
+		</method>
+		<method name="press">
+			<return type="void" />
+			<description>
+				Starts a press of the interact button. An interactable with no hold time is used at once. Does nothing without a target.
+			</description>
+		</method>
+		<method name="release">
+			<return type="void" />
+			<description>
+				Ends a press. A hold that has not finished is cancelled.
+			</description>
+		</method>
+		<method name="rescan">
+			<return type="void" />
+			<description>
+				Looks for a target now, without waiting for the next scan. Call it after moving the interactor in one jump, such as a teleport.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="action" type="StringName" setter="set_action" getter="get_action" default="&amp;&quot;interact&quot;">
+			The Input Map action that uses the target. Leave it empty to drive the interactor from a script. The editor warns if the action does not exist.
+		</member>
+		<member name="collision_mask" type="int" setter="set_collision_mask" getter="get_collision_mask" default="4294967295">
+			The physics layers the scan sees. A ray stops at the first thing on these layers, so a wall on a layer in the mask hides a switch behind it. Remove a layer to see through it.
+		</member>
+		<member name="reach" type="float" setter="set_reach" getter="get_reach" default="3.0">
+			How far the scan goes, in meters. It is the ray length, or the radius of the sphere.
+		</member>
+		<member name="scan_mode" type="int" setter="set_scan_mode" getter="get_scan_mode" enum="Interactor3D.ScanMode" default="0">
+			How the interactor looks for a target.
+		</member>
+		<member name="scan_rate" type="float" setter="set_scan_rate" getter="get_scan_rate" default="15.0">
+			Scans per second. The button is still read every step. A value from [code]10[/code] to [code]20[/code] feels immediate to a player.
+		</member>
+		<member name="view_angle" type="float" setter="set_view_angle" getter="get_view_angle" default="120.0">
+			The width of the cone, in degrees, in front of the interactor where a nearby scan accepts a target. [code]360[/code] accepts all round. The ray mode ignores it.
+		</member>
+	</members>
+	<signals>
+		<signal name="interacted">
+			<param index="0" name="target" type="Interactable3D" />
+			<description>
+				Emitted after the target has been used. The target emits its own [signal Interactable3D.interacted] first. The argument is [code]null[/code] if a handler freed the target.
+			</description>
+		</signal>
+		<signal name="target_changed">
+			<param index="0" name="target" type="Interactable3D" />
+			<description>
+				Emitted when the target changes, with the new one, or [code]null[/code] when nothing is in reach. A prompt label listens to this.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="SCAN_RAY" value="0" enum="ScanMode">
+			One ray forward along the negative Z axis. Best for a first person camera.
+		</constant>
+		<constant name="SCAN_NEARBY" value="1" enum="ScanMode">
+			A sphere around the interactor, filtered by [member view_angle]. Best for a third person character.
+		</constant>
+	</constants>
+</class>
