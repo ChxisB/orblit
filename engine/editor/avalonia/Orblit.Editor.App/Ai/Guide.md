@@ -74,6 +74,20 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## multiplayer
+
+A `NetworkSession` entity runs one online match. Add one with `entity_add` and give it a script that owns the match.
+
+The session works when the game runs. The editor does not host or join. The script calls `Host(port, maxPlayers, name)` on one machine and `Join(address, port, name)` on the others. Both return an error code, so check it.
+
+Each player has a peer id, a name and a ready flag. `SetReady(true)` sets the flag of the local player. The host calls `Start()` once every player is ready. The host counts as a player unless `SetDedicated(true)` was called first.
+
+Connect the signals `PlayerJoined`, `PlayerLeft`, `PlayerReadyChanged`, `MatchStarted`, `StateChanged` and `Failed`. `Failed` carries a sentence for the player, and the session is idle by then.
+
+The default transport is "ENet", which sends UDP. A web export has to use "WebSocket", and a web export cannot host. Call `SetTransport` before `Host` or `Join`.
+
+There is no host migration. A host that leaves ends the match. There is no way through a router, so the host's port must be reachable. Say so, and do not claim two machines connected unless they did.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
