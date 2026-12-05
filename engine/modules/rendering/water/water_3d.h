@@ -1,0 +1,91 @@
+/**************************************************************************/
+/*  water_3d.h                                                            */
+
+#pragma once
+
+#include "water_system.h"
+#include "water_waves.h"
+
+#include "scene/resources/material.h"
+#include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/spatial/mesh_instance_spatial.h"
+
+// A lake or a sea: a flat grid that the vertex shader lifts with a sum of waves. The number of
+// waves follows the renderer, so every tier draws the surface and the lookup reads the same
+// table the shader runs. The grid lies on the local XZ plane, centered on the origin. The lookup
+// treats the entity as upright, so turn it around Y and scale it, but do not tilt it.
+// The clock runs while `time_scale` is not zero. It writes one uniform a frame, and nothing
+// while paused.
+class Water3D final : public MeshInstance3D, public WaterSurface {
+	ORBLIT_CLASS(Water3D, MeshInstance3D);
+
+public:
+	static constexpr int MAX_CELLS = 256;
+
+private:
+	Vector2 size = Vector2(64, 64);
+	float cell_size = 1.0f;
+	WaterWaveSettings wave_settings;
+	float time_scale = 1.0f;
+	double time = 0.0;
+	Color shallow_color = Color(0.2f, 0.55f, 0.6f);
+	Color deep_color = Color(0.02f, 0.12f, 0.25f);
+	float clarity = 2.5f;
+	float refraction = 0.05f;
+	float foam_depth = 0.35f;
+
+	WaterWaves waves{ WaterWaveSettings(), 1 };
+	int terms = 1;
+	Ref<PlaneMesh> plane;
+	Ref<ShaderMaterial> material;
+
+	void rebuild_grid();
+	void rebuild_waves();
+	void write_waves();
+	void write_look();
+	void update_frame_processing();
+
+protected:
+	void _notification(int p_what);
+	void _validate_property(PropertyInfo &p_property) const;
+	static void register_members();
+
+public:
+	void set_size(const Vector2 &p_size);
+	Vector2 get_size() const { return size; }
+	void set_cell_size(float p_cell_size);
+	float get_cell_size() const { return cell_size; }
+
+	void set_wave_height(float p_height);
+	float get_wave_height() const { return wave_settings.height; }
+	void set_wavelength(float p_wavelength);
+	float get_wavelength() const { return wave_settings.wavelength; }
+	void set_steepness(float p_steepness);
+	float get_steepness() const { return wave_settings.steepness; }
+	void set_wind_direction(float p_degrees);
+	float get_wind_direction() const;
+	void set_wave_speed(float p_speed);
+	float get_wave_speed() const { return wave_settings.speed; }
+
+	void set_shallow_color(const Color &p_color);
+	Color get_shallow_color() const { return shallow_color; }
+	void set_deep_color(const Color &p_color);
+	Color get_deep_color() const { return deep_color; }
+	void set_clarity(float p_clarity);
+	float get_clarity() const { return clarity; }
+	void set_refraction(float p_refraction);
+	float get_refraction() const { return refraction; }
+	void set_foam_depth(float p_depth);
+	float get_foam_depth() const { return foam_depth; }
+
+	void set_time_scale(float p_scale);
+	float get_time_scale() const { return time_scale; }
+	void set_time(double p_seconds);
+	double get_time() const { return time; }
+
+	int get_wave_count() const { return terms; }
+	virtual WaterReading read(const Vector3 &p_world_point) const override;
+	float get_height_at(const Vector3 &p_world_point) const;
+
+	Water3D();
+};

@@ -1,0 +1,330 @@
+/**************************************************************************/
+/*  test_water.h                                                          */
+
+#pragma once
+
+#include "../river_3d.h"
+#include "../river_bake.h"
+#include "../water_3d.h"
+#include "../water_shader.h"
+#include "../water_system.h"
+#include "../water_waves.h"
+
+#include "core/math/random_pcg.h"
+#include "core/os/os.h"
+#include "scene/resources/curve.h"
+#include "scene/resources/material.h"
+#include "scene/resources/prefab.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
+#include "systems/rendering/shader_language.h"
+#include "systems/rendering/shader_types.h"
+#include "tests/test_macros.h"
+
+namespace TestWater {
+
+static Ref<Curve3D> straight_curve(float p_length) {
+	Ref<Curve3D> curve;
+	curve.instantiate();
+	curve->add_point(Vector3());
+	curve->add_point(Vector3(0, 0, -p_length));
+	return curve;
+}
+
+static Ref<Curve3D> bent_curve() {
+	Ref<Curve3D> curve;
+	curve.instantiate();
+	curve->add_point(Vector3(), Vector3(), Vector3(0, 0, -8));
+	curve->add_point(Vector3(-20, 0, -20), Vector3(0, 0, 8), Vector3());
+	return curve;
+}
+
+static void check_compiles(const String &p_code) {
+	ShaderLanguage language;
+	ShaderLanguage::ShaderCompileInfo info;
+	info.functions = ShaderTypes::get_singleton()->get_functions(RSE::SHADER_SPATIAL);
+	info.render_modes = ShaderTypes::get_singleton()->get_modes(RSE::SHADER_SPATIAL);
+	info.shader_types = ShaderTypes::get_singleton()->get_types();
+	CHECK_MESSAGE(language.compile(p_code, info) == OK, language.get_error_text());
+}
+
+TEST_CASE("[WaterWaves] The number of waves follows the renderer") {
+	CHECK_EQ(WaterWaves::terms_for_renderer("forward_plus"), 8);
+	CHECK_EQ(WaterWaves::terms_for_renderer("mobile"), 4);
+	CHECK_EQ(WaterWaves::terms_for_renderer("gl_compatibility"), 3);
+}
+
+TEST_CASE("[WaterWaves] A table is made valid whatever the settings") {
+	WaterWaveSettings settings;
+	settings.height = -2.0f;
+	settings.wavelength = 0.0f;
+	settings.steepness = 5.0f;
+	const WaterWaves waves(settings, 99);
+	CHECK_EQ(waves.get_terms().size(), WaterWaves::MAX_TERMS);
+	float reach = 0.0f;
+	for (const WaterWaves::Term &term : waves.get_terms()) {
+		CHECK_EQ(term.amplitude, 0.0f);
+		reach += term.lean * term.k;
+	}
+	CHECK_LE(reach, 1.0f + 0.0001f);
+	CHECK_EQ(WaterWaves(settings, 0).get_terms().size(), 1);
+}
+
+TEST_CASE("[WaterWaves] The lookup finds the height the shader draws at 1000 random points") {
+	WaterWaveSettings settings;
+	settings.steepness = 0.5f;
+	for (const int count : { 3, 4, 8 }) {
+		const WaterWaves waves(settings, count);
+		RandomPCG random(7);
+		float worst = 0.0f;
+		for (int i = 0; i < 1000; i++) {
+			const Vector2 rest(random.random(-200.0f, 200.0f), random.random(-200.0f, 200.0f));
+			const double time = random.random(0.0f, 600.0f);
+			const Vector3 moved = waves.displacement(rest, time);
+			const float found = waves.height_at(rest + Vector2(moved.x, moved.z), time);
+			worst = MAX(worst, Math::abs(found - moved.y));
+		}
+		CHECK_LT(worst, 0.02f * settings.height);
+	}
+}
+
+TEST_CASE("[WaterWaves] Flat settings give a flat sea") {
+	WaterWaveSettings settings;
+	settings.height = 0.0f;
+	const WaterWaves waves(settings, 8);
+	CHECK_EQ(waves.height_at(Vector2(3, 4), 12.0), 0.0f);
+}
+
+TEST_CASE("[WaterShader] The lake and river shaders compile") {
+	for (const int count : { 3, 4, 8 }) {
+		check_compiles(WaterShader::lake_code(count));
+	}
+	check_compiles(WaterShader::river_code());
+}
+
+TEST_CASE("[WaterShader] The lake table is as long as the renderer draws") {
+	const String code = WaterShader::lake_code(4);
+	CHECK(code.contains("uniform vec4 wave_dir[4];"));
+	CHECK(code.contains("i < 4;"));
+	CHECK_FALSE(code.contains(WaterShader::TERMS_MARK));
+}
+
+TEST_CASE("[RiverBake] A straight river runs down its curve") {
+	const RiverBake bake(*straight_curve(10.0f).ptr(), 4.0f, 1.0f);
+	REQUIRE_EQ(bake.get_sample_count(), 11);
+	CHECK(bake.get_samples()[5].flow.is_equal_approx(Vector3(0, 0, -1)));
+	CHECK_EQ(bake.get_samples()[5].speed, 1.0f);
+	CHECK_EQ(bake.get_map_data().size(), 11 * RiverBake::ACROSS * 3);
+	CHECK(bake.get_distance(10) == doctest::Approx(10.0f));
+}
+
+TEST_CASE("[RiverBake] A bake of the same river twice gives the same bytes") {
+	const Ref<Curve3D> curve = bent_curve();
+	const RiverBake first(*curve.ptr(), 4.0f, 0.5f);
+	const RiverBake second(*curve.ptr(), 4.0f, 0.5f);
+	CHECK(first.get_map_data() == second.get_map_data());
+}
+
+TEST_CASE("[RiverBake] A bend slows the water and whitens it") {
+	const RiverBake bent(*bent_curve().ptr(), 4.0f, 1.0f);
+	const RiverBake straight(*straight_curve(20.0f).ptr(), 4.0f, 1.0f);
+	float slowest = 1.0f;
+	for (const RiverBake::Sample &sample : bent.get_samples()) {
+		slowest = MIN(slowest, sample.speed);
+	}
+	CHECK_LT(slowest, 1.0f);
+	int bent_foam = 0;
+	int straight_foam = 0;
+	for (int i = 2; i < bent.get_map_data().size(); i += 3) {
+		bent_foam += bent.get_map_data()[i];
+	}
+	for (int i = 2; i < straight.get_map_data().size(); i += 3) {
+		straight_foam += straight.get_map_data()[i];
+	}
+	CHECK_GT(bent_foam / bent.get_sample_count(), straight_foam / straight.get_sample_count());
+}
+
+TEST_CASE("[RiverBake] The sample count stops at the cap") {
+	const RiverBake bake(*straight_curve(100000.0f).ptr(), 4.0f, 0.1f);
+	CHECK_EQ(bake.get_sample_count(), RiverBake::MAX_SAMPLES);
+}
+
+TEST_CASE("[RiverBake] A river with no length has no samples and no flow map") {
+	Ref<Curve3D> curve;
+	curve.instantiate();
+	const RiverBake bake(*curve.ptr(), 4.0f, 1.0f);
+	CHECK_EQ(bake.get_sample_count(), 0);
+	CHECK(bake.make_flow_map().is_null());
+	CHECK_FALSE(bake.read(Vector3()).over_water);
+}
+
+TEST_CASE("[RiverBake] The lookup reads the banks and the middle") {
+	const RiverBake bake(*straight_curve(20.0f).ptr(), 4.0f, 1.0f);
+	const WaterReading middle = bake.read(Vector3(0, 5, -10));
+	REQUIRE(middle.over_water);
+	CHECK(middle.flow.is_equal_approx(Vector3(0, 0, -1)));
+	const WaterReading bank = bake.read(Vector3(1.9f, 0, -10));
+	REQUIRE(bank.over_water);
+	CHECK_LT(bank.flow.length(), middle.flow.length());
+	CHECK_FALSE(bake.read(Vector3(2.5f, 0, -10)).over_water);
+	CHECK_FALSE(bake.read(Vector3(0, 0, 3)).over_water);
+}
+
+TEST_CASE("[Stage][Water3D] A lake answers the height of its surface and registers while on stage") {
+	Water3D *lake = memnew(Water3D);
+	lake->set_size(Vector2(20, 20));
+	lake->set_wave_height(0.0f);
+	lake->set_position(Vector3(0, 3, 0));
+	CHECK_EQ(WaterSystem::get_singleton()->get_surface_count(), 0);
+	Stage::get_singleton()->get_root()->add_child(lake);
+	CHECK_EQ(WaterSystem::get_singleton()->get_surface_count(), 1);
+	CHECK(lake->get_height_at(Vector3(4, 0, -4)) == doctest::Approx(3.0f));
+	CHECK(Math::is_nan(lake->get_height_at(Vector3(40, 0, 0))));
+	CHECK(WaterSystem::get_singleton()->is_over_water(Vector3(0, 9, 0)));
+	CHECK(WaterSystem::get_singleton()->get_flow_at(Vector3(0, 0, 0)).is_zero_approx());
+	Stage::get_singleton()->get_root()->remove_child(lake);
+	CHECK_EQ(WaterSystem::get_singleton()->get_surface_count(), 0);
+	CHECK_FALSE(WaterSystem::get_singleton()->is_over_water(Vector3(0, 9, 0)));
+	memdelete(lake);
+}
+
+TEST_CASE("[Stage][Water3D] The grid stops at the cap and the settings are made valid") {
+	Water3D *lake = memnew(Water3D);
+	lake->set_size(Vector2(100000, -4));
+	lake->set_cell_size(0.0f);
+	CHECK_GT(lake->get_size().y, 0.0f);
+	CHECK_GT(lake->get_cell_size(), 0.0f);
+	const Ref<PlaneMesh> plane = lake->get_mesh();
+	CHECK_EQ(plane->get_subdivide_width(), Water3D::MAX_CELLS - 1);
+	lake->set_steepness(4.0f);
+	CHECK_EQ(lake->get_steepness(), 1.0f);
+	memdelete(lake);
+}
+
+TEST_CASE("[Stage][Water3D] A moving lake lifts a point the way the table says") {
+	Water3D *lake = memnew(Water3D);
+	lake->set_size(Vector2(50, 50));
+	lake->set_time(5.0);
+	Stage::get_singleton()->get_root()->add_child(lake);
+	const WaterWaves waves(WaterWaveSettings(), lake->get_wave_count());
+	CHECK(lake->get_height_at(Vector3(2, 0, 3)) == doctest::Approx(waves.height_at(Vector2(2, 3), 5.0)));
+	Stage::get_singleton()->get_root()->remove_child(lake);
+	memdelete(lake);
+}
+
+TEST_CASE("[Stage][River3D] A new river has a strip and the lookup follows its flow") {
+	River3D *river = memnew(River3D);
+	river->set_flow_speed(2.0f);
+	CHECK(river->get_curve().is_null());
+	Stage::get_singleton()->get_root()->add_child(river);
+	CHECK_GE(river->get_sample_count(), 2);
+	const Ref<ArrayMesh> strip = river->get_mesh();
+	CHECK_EQ(strip->get_surface_count(), 1);
+	const Vector3 flow = WaterSystem::get_singleton()->get_flow_at(Vector3(0, 0, -10));
+	CHECK(flow.is_equal_approx(Vector3(0, 0, -2)));
+	CHECK(WaterSystem::get_singleton()->get_height_at(Vector3(0, 7, -10)) == doctest::Approx(0.0f));
+	CHECK(WaterSystem::get_singleton()->get_flow_at(Vector3(30, 0, -10)).is_zero_approx());
+	Stage::get_singleton()->get_root()->remove_child(river);
+	memdelete(river);
+}
+
+TEST_CASE("[Stage][River3D] A river keeps the curve it was given when it enters the stage") {
+	River3D *river = memnew(River3D);
+	river->set_curve(straight_curve(5.0f));
+	Stage::get_singleton()->get_root()->add_child(river);
+	CHECK(river->get_curve()->get_point_position(1).is_equal_approx(Vector3(0, 0, -5)));
+	Stage::get_singleton()->get_root()->remove_child(river);
+	memdelete(river);
+}
+
+// The editor keeps one default for each property until exit, after the renderer is gone.
+static void check_no_object_default(Entity *p_entity) {
+	List<PropertyInfo> properties;
+	p_entity->get_property_list(&properties);
+	for (const PropertyInfo &property : properties) {
+		if (property.usage & (PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_EDITOR)) {
+			const Variant value = p_entity->get(property.name);
+			const bool holds_object = value.get_type() == Variant::OBJECT && value.get_validated_object() != nullptr;
+			CHECK_FALSE_MESSAGE(holds_object, String(property.name));
+		}
+	}
+}
+
+TEST_CASE("[Stage][Water3D] A new water entity holds no object as a property default") {
+	Water3D *lake = memnew(Water3D);
+	check_no_object_default(lake);
+	memdelete(lake);
+	River3D *river = memnew(River3D);
+	check_no_object_default(river);
+	memdelete(river);
+}
+
+TEST_CASE("[Stage][Water3D] A saved lake keeps its own material when it loads") {
+	Water3D *lake = memnew(Water3D);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(lake) == OK);
+	memdelete(lake);
+
+	Water3D *copy = Object::cast_to<Water3D>(prefab->instantiate(Prefab::GEN_EDIT_STATE_DISABLED));
+	REQUIRE(copy != nullptr);
+	copy->set_clarity(7.0f);
+	const Ref<ShaderMaterial> material = copy->get_material_override();
+	REQUIRE(material.is_valid());
+	CHECK_EQ(float(material->get_shader_parameter("clarity")), 7.0f);
+	memdelete(copy);
+}
+
+TEST_CASE("[Stage][River3D] A river follows a moved entity") {
+	River3D *river = memnew(River3D);
+	river->set_position(Vector3(100, 2, 0));
+	Stage::get_singleton()->get_root()->add_child(river);
+	CHECK(WaterSystem::get_singleton()->get_height_at(Vector3(100, 0, -5)) == doctest::Approx(2.0f));
+	CHECK(Math::is_nan(WaterSystem::get_singleton()->get_height_at(Vector3(0, 0, -5))));
+	Stage::get_singleton()->get_root()->remove_child(river);
+	memdelete(river);
+}
+
+TEST_CASE("[Stage][River3D] The highest surface wins where two overlap") {
+	Water3D *lake = memnew(Water3D);
+	lake->set_size(Vector2(40, 40));
+	lake->set_wave_height(0.0f);
+	lake->set_position(Vector3(0, 5, -10));
+	River3D *river = memnew(River3D);
+	Stage::get_singleton()->get_root()->add_child(lake);
+	Stage::get_singleton()->get_root()->add_child(river);
+	CHECK(WaterSystem::get_singleton()->get_height_at(Vector3(0, 0, -10)) == doctest::Approx(5.0f));
+	Stage::get_singleton()->get_root()->remove_child(river);
+	Stage::get_singleton()->get_root()->remove_child(lake);
+	memdelete(river);
+	memdelete(lake);
+}
+
+TEST_CASE("[RiverBake] A bake is quick at the sample cap") {
+	Ref<Curve3D> curve = straight_curve(100000.0f);
+	const uint64_t start = OS::get_singleton()->get_ticks_usec();
+	const RiverBake bake(*curve.ptr(), 4.0f, 0.1f);
+	const uint64_t micros = OS::get_singleton()->get_ticks_usec() - start;
+	MESSAGE("A bake of ", bake.get_sample_count(), " samples took ", micros, " microseconds.");
+	CHECK_LT(micros, 100000);
+}
+
+TEST_CASE("[Stage][Water3D] Adding, baking and freeing water leaks nothing") {
+	const int before = ObjectRegistry::get_object_count();
+	for (int round = 0; round < 3; round++) {
+		Water3D *lake = memnew(Water3D);
+		River3D *river = memnew(River3D);
+		Stage::get_singleton()->get_root()->add_child(lake);
+		Stage::get_singleton()->get_root()->add_child(river);
+		river->set_curve(bent_curve());
+		river->bake();
+		lake->set_wave_height(1.0f);
+		Stage::get_singleton()->get_root()->remove_child(lake);
+		Stage::get_singleton()->get_root()->remove_child(river);
+		memdelete(lake);
+		memdelete(river);
+	}
+	CHECK_EQ(ObjectRegistry::get_object_count(), before);
+}
+
+} // namespace TestWater

@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="River3D" inherits="MeshInstance3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A strip of flowing water that follows a curve.
+	</brief_description>
+	<description>
+		A [River3D] lays a strip of water of [member width] meters along [member curve]. The water flows along the curve. Bends slow it, and the water near the banks runs slower than the water in the middle. Foam forms at the banks and on bends.
+		The entity bakes the curve into samples [member sample_step] meters apart, and no more than 2048 of them. A longer river needs a larger [member sample_step]. From the samples it builds one mesh and one small flow texture. The flow texture is eight texels wide and one texel long for each sample, so a river costs at most 48 kilobytes. The shader reads the texture to move the ripples, so the surface needs no per-frame work except one clock value.
+		Changing [member curve], [member width] or [member sample_step] queues one bake for the end of the frame. Many changes in one frame cost one bake. A bake of the largest river took about two milliseconds in a test on an Apple M-series CPU.
+		The width is the same along the whole river. The bake does not look at other bodies, so water does not stop at rocks.
+		While the entity is in the stage, [WaterSystem] reads the river for height and flow. The strip is level across, and the height is the Y of the curve point in the entity frame. The flow is multiplied by [member flow_speed].
+		The river has no mesh of its own to edit. Do not set [member MeshInstance3D.mesh] or [member GeometryInstance3D.material_override], because the entity writes both.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="bake">
+			<return type="void" />
+			<description>
+				Bakes the river now, and cancels a bake that is queued. Call it after you change the [member curve] in code, when the next line needs the new strip.
+			</description>
+		</method>
+		<method name="get_flow_map" qualifiers="const">
+			<return type="Image" />
+			<description>
+				Returns a new [Image] of the flow map. Each row is one sample along the river and each column is one step across it. The red channel is the push of the bend, the green channel is the relative speed, and the blue channel is foam. Returns [code]null[/code] when the curve has no length. Each call makes a new image, so do not call it each frame.
+			</description>
+		</method>
+		<method name="get_sample_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many samples the last bake made.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="clarity" type="float" setter="set_clarity" getter="get_clarity" default="2.5">
+			The depth in meters at which the water is [member deep_color]. It cannot go below [code]0.1[/code].
+		</member>
+		<member name="curve" type="Curve3D" setter="set_curve" getter="get_curve">
+			The path of the river. A river with no curve gets a straight curve of two points that runs 24 meters down [code]-Z[/code] when it enters the stage. The entity bakes again each time the curve changes.
+		</member>
+		<member name="deep_color" type="Color" setter="set_deep_color" getter="get_deep_color" default="Color(0.02, 0.12, 0.25, 1)">
+			The colour of deep water.
+		</member>
+		<member name="flow_speed" type="float" setter="set_flow_speed" getter="get_flow_speed" default="1.0">
+			The speed of the current in meters per second in the middle of a straight run. It changes the shader and the answer of [method WaterSystem.get_flow_at].
+		</member>
+		<member name="sample_step" type="float" setter="set_sample_step" getter="get_sample_step" default="1.0">
+			The distance in meters between samples. A smaller step follows tight bends better and costs more. It cannot go below [code]0.1[/code].
+		</member>
+		<member name="shallow_color" type="Color" setter="set_shallow_color" getter="get_shallow_color" default="Color(0.2, 0.55, 0.6, 1)">
+			The colour of shallow water.
+		</member>
+		<member name="width" type="float" setter="set_width" getter="get_width" default="4.0">
+			The width of the river in meters. It cannot go below [code]0.1[/code].
+		</member>
+	</members>
+</class>
