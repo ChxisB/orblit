@@ -175,6 +175,7 @@ internal static class ClassNotes
         new("SpringBoneCollisionSphere3D", "A ball that swaying bones cannot go through.", "a head for hair, a shoulder."),
         new("SpringBoneSimulator3D", "Makes chains of bones sway with the motion of the body.", "hair, tails, skirts, scarves."),
         new("Sprite3D", "Draws a flat picture in the 3D world.", "trees in a flat look, pickups, icons."),
+        new("StatsOverlay", "A label that shows frame rate, draw calls and memory while the game runs.", "a performance readout, a debug panel you can switch on and off."),
         new("StatusIndicator", "Puts an icon in the system's notification area. It works on macOS and Windows.", "a tray icon, a background app."),
         new("SubViewport", "A smaller screen inside the game that draws its own scene to a picture.", "a mini map, a security camera, a 3D model in a menu."),
         new("SubViewportContainer", "Shows a sub viewport inside the interface.", "a 3D view in a menu, a mini map."),
