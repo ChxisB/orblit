@@ -74,6 +74,18 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## rollback
+
+A `RollbackSync` entity keeps a fixed step game in step across peers. Each peer sends its inputs only. Use it for a game where every peer must see the same result, such as a fighting game. Use remote calls for the rest.
+
+The rules go in a `StepRequested` handler. They read inputs with `GetInput(player)` and read and write the state with `GetState(slot)` and `SetState(slot, value)`. The state is a row of integers, `SlotCount` long. A node, a float or the clock is not part of it, so a rule must not read them. Use `NextRandom(slot)` for random numbers, `StepTimer(slot)` for timers and `FixedPoint` for positions and speeds. Physics is not rolled back.
+
+Each tick the sync emits `InputRequested`. Call `SetLocalInput(bits)` there. Shots and other records live in a pool from `AddPool(base, capacity, fields)`, used with `Spawn`, `Despawn`, `IsAlive` and `GetPoolSlot`. Seed the generators and timers with `SetState` after `Start` and before the first tick, the same on every peer.
+
+Set `Players` to the same peer ids in the same order on every peer. Set `SlotCount`, `RollbackWindow` and `InputDelay` the same on every peer too. A mismatch shows as `DesyncDetected`. Call `Start()` and check the error code it returns. A `RollbackSync` needs a `SceneMultiplayer` that something polls.
+
+A peer that leaves stops the game for everyone. Call `Stop()` when `PeerDisconnected` fires. There is no late join. To find a desync, call `SetLogPath` on every peer and compare the two logs with `RollbackSync.FirstDifference`.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
