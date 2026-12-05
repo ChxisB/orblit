@@ -15,6 +15,9 @@ internal static class Gaps
     /// <summary>Between items.</summary>
     public const double Item = 8;
 
+    /// <summary>Around the islands and between them.</summary>
+    public const double Island = 12;
+
     /// <summary>Between groups, and inside panels. The narrow side docks pad Item, so names keep their room.</summary>
     public const double Group = 12;
 

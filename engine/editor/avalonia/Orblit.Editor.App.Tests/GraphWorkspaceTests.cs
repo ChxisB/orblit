@@ -228,7 +228,7 @@ public sealed class GraphWorkspaceTests
     }
 
     [Fact]
-    public void The_Graph_workspace_is_a_tab_beside_Script_in_the_title_bar()
+    public void The_Graph_mode_is_beside_Script_in_the_list_of_the_switcher()
     {
         UiThread.Run(() =>
         {
@@ -236,7 +236,7 @@ public sealed class GraphWorkspaceTests
 
             var labels = window.Bar.Tabs.Select(tab => tab.Label).ToList();
 
-            Assert.Equal(labels.IndexOf("Script") + 1, labels.IndexOf("Graph"));
+            Assert.Equal(labels.IndexOf("Graph") + 1, labels.IndexOf("Script"));
         });
     }
 

@@ -3,6 +3,7 @@ using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Input;
 using Avalonia.LogicalTree;
+using Avalonia.VisualTree;
 using Orblit.Editor.App.Launcher;
 using Orblit.Editor.App.Shell;
 using static Orblit.Editor.App.Tests.ReferenceWindow;
@@ -64,6 +65,22 @@ public sealed class SearchTests
 
             Assert.Equal([Search.Scenes, Search.Scripts, Search.Things, Search.Actions, Search.Settings, Search.Help], search.Shown.Select(row => row.Group).Distinct());
             Assert.Contains(search.Shown, row => (row.Group, row.Name, row.Kind) == (Search.Scripts, "slime", "C# script"));
+        });
+    }
+
+    [Fact]
+    public void The_palette_is_600_wide_with_a_56_high_box_and_44_high_rows()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize(FieldScene());
+            var picker = Opened(window);
+            window.UpdateLayout();
+
+            var row = picker.Card.GetVisualDescendants().OfType<Button>().First(button => button.Focusable == false);
+            Assert.Equal(600, picker.Card.Bounds.Width);
+            Assert.Contains(56, picker.SearchBox.GetVisualAncestors().OfType<Border>().Select(border => border.Bounds.Height));
+            Assert.True(row.Bounds.Height >= 44, $"A row is {row.Bounds.Height} high.");
         });
     }
 

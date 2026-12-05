@@ -67,70 +67,42 @@ public sealed class TitleBarTests
     }
 
     [Fact]
-    public void The_project_name_is_bold_the_slash_dim_and_the_scene_soft()
+    public void The_project_name_is_13_medium_and_soft_the_slash_dim_and_the_scene_soft()
     {
         UiThread.Run(() =>
         {
             var parts = HeadingParts(OpenAtReferenceSize()).ToArray();
 
-            Assert.Equal(FontWeight.SemiBold, parts[0].FontWeight);
+            Assert.Equal(13, parts[0].FontSize);
+            Assert.Equal(FontWeight.Medium, parts[0].FontWeight);
+            Assert.Equal(EditorColors.TextSoft, ((ISolidColorBrush)parts[0].Foreground!).Color);
             Assert.Equal(EditorColors.Disabled, ((ISolidColorBrush)parts[1].Foreground!).Color);
             Assert.Equal(EditorColors.TextSoft, ((ISolidColorBrush)parts[2].Foreground!).Color);
         });
     }
 
     [Fact]
-    public void The_logo_is_an_amber_to_orange_disc_15_wide_after_the_traffic_lights()
+    public void The_header_has_no_Orblit_mark_and_the_Menu_button_shows_the_menu_icon()
     {
         UiThread.Run(() =>
         {
-            var window = OpenAtReferenceSize();
-            var fill = (LinearGradientBrush)window.Bar.Logo.Fill!;
+            var window = OpenAtReferenceSize(new FakeScene(), globalMenu: false);
 
-            Assert.Equal([Color.Parse("#FFC21A"), Color.Parse("#FF6A00")], fill.GradientStops.Select(stop => stop.Color));
-            var box = BoxOf(window.Bar.Logo, window);
-            Assert.Equal(92, box.X);
-            Assert.Equal(23, box.Center.Y, 0.5);
-            Assert.Equal(15, box.Width);
+            Assert.DoesNotContain(window.Bar.GetLogicalDescendants().OfType<EditorIcon>(), icon => icon.IconName == "Orblit");
+            Assert.Equal("GuiTabMenu", ((EditorIcon)window.Bar.MenuButton.Content!).IconName);
         });
     }
 
     [Fact]
-    public void The_window_bar_lists_the_menus_in_soft_26_high_tabs_where_the_system_bar_does_not()
+    public void The_heading_only_names_the_project_and_holds_no_button()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            var menus = window.Bar.Menus.GetVisualDescendants().OfType<MenuItem>().ToArray();
-            string[] orblit = OperatingSystem.IsMacOS() ? [] : ["Orblit"];
 
-            Assert.True(window.Bar.Menus.IsEffectivelyVisible);
-            Assert.Equal([.. orblit, "File", "Edit", "View", "Play", "Help"], menus.Select(item => item.Header as string));
-            Assert.All(menus, item =>
-            {
-                Assert.Equal(26, item.Bounds.Height);
-                Assert.Equal(EditorColors.TextSoft, ((ISolidColorBrush)item.Foreground!).Color);
-            });
-            Assert.True(BoxOf(window.Bar.Menus, window).X > BoxOf(window.Bar.EditedDot, window).Right);
-        });
-    }
-
-    [Fact]
-    public void An_item_of_the_window_bar_shows_its_engine_name_and_its_note_under_its_name()
-    {
-        UiThread.Run(() =>
-        {
-            var window = OpenAtReferenceSize();
-            var file = window.Bar.Menus.GetVisualDescendants().OfType<MenuItem>().Single(item => item.Header as string == "File");
-
-            file.Open();
-            Dispatcher.UIThread.RunJobs();
-            var find = file.GetRealizedContainers().OfType<MenuItem>().Single(item => item.Header as string == "Find a scene…");
-
-            // The key at the right of the item is the menu's own, so only the header's words count here.
-            var words = find.GetVisualDescendants().OfType<TextBlock>().Select(text => text.Text).Take(3);
-
-            Assert.Equal(["Find a scene…", "Quick Open Scene…", "Type part of a name to open it"], words);
+            Assert.IsNotAssignableFrom<Button>(window.Bar.Heading);
+            Assert.Empty(window.Bar.Heading.GetLogicalDescendants().OfType<Button>());
+            Assert.Empty(window.Bar.Heading.GetLogicalDescendants().OfType<EditorIcon>());
         });
     }
 
@@ -250,7 +222,7 @@ public sealed class TitleBarTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            Control[] controls = [.. window.Bar.Tabs, window.PlayButton, window.StopButton, window.Bar.MoreButton, window.Bar.SearchButton];
+            Control[] controls = [.. window.Bar.Tabs, window.Bar.Switcher, window.Bar.MenuButton, window.PlayButton, window.StopButton, window.Bar.MoreButton, window.Bar.SearchButton];
 
             Assert.All(controls, control => Assert.False(string.IsNullOrEmpty(CardOf(control).Line)));
             Assert.Equal(Keys(window, Key.K), CardOf(window.Bar.SearchButton).Key);
@@ -258,26 +230,25 @@ public sealed class TitleBarTests
     }
 
     [Fact]
-    public void Each_workspace_card_gives_its_name_and_its_number_key()
+    public void Each_place_has_a_number_key_and_each_mode_card_gives_its_word()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
             Assert.Equal(
-                [("2D", Keys(window, Key.D1)), ("3D", Keys(window, Key.D2)), ("Script", Keys(window, Key.D3)), ("Graph", Keys(window, Key.D4)), ("Game", Keys(window, Key.D5))],
-                window.Bar.Tabs.Select(tab => (CardOf(tab).Title, CardOf(tab).Key)));
-            Assert.Equal("Visual script editor", CardOf(window.Bar.Tabs[3]).Engine);
+                [("World", Keys(window, Key.D1)), ("Logic", Keys(window, Key.D2)), ("Game", Keys(window, Key.D3))],
+                TitleBar.PlaceKeys(window.CommandKey));
+            Assert.Equal(["2D", "3D", "Visual", "Code"], window.Bar.Tabs.Select(tab => CardOf(tab).Title));
+            Assert.Equal("Visual script editor", CardOf(window.Bar.Tabs[2]).Engine);
         });
     }
 
     [Theory]
-    [InlineData(Key.D1, "2D")]
-    [InlineData(Key.D2, "3D")]
-    [InlineData(Key.D3, "Script")]
-    [InlineData(Key.D4, "Graph")]
-    [InlineData(Key.D5, "Game")]
-    public void Command_and_a_number_switch_the_workspace(Key key, string workspace)
+    [InlineData(Key.D1, "World · 3D")]
+    [InlineData(Key.D2, "Logic · Visual")]
+    [InlineData(Key.D3, "Game")]
+    public void Command_and_a_number_open_the_place_on_its_first_mode(Key key, string place)
     {
         UiThread.Run(() =>
         {
@@ -285,22 +256,21 @@ public sealed class TitleBarTests
 
             Press(window, key);
 
-            Assert.Equal(workspace, window.Bar.Tabs.Single(tab => tab.IsChecked == true).Label);
+            Assert.Equal(place, PlaceOf(window));
         });
     }
 
     [Fact]
-    public void Stop_says_why_it_is_off_until_the_game_plays()
+    public void Play_gives_way_to_Stop_while_the_game_plays()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize(new FakeScene());
-            var card = CardOf(window.StopButton);
 
-            Assert.Equal($"Nothing is playing. Press {Keys(window, Key.B)} first.", card.Line);
+            Assert.Equal([true, true, false], [window.PlayButton.IsVisible, window.Bar.MoreButton.IsVisible, window.StopButton.IsVisible]);
             Click(window.PlayButton);
 
-            Assert.Equal("Closes the game window.", card.Line);
+            Assert.Equal([false, false, true], [window.PlayButton.IsVisible, window.Bar.MoreButton.IsVisible, window.StopButton.IsVisible]);
         });
     }
 

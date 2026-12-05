@@ -16,8 +16,14 @@ internal static class LauncherViews
     static readonly (string Name, bool Listed, Action<LauncherWindow> Show)[] s_views =
     [
         ("Projects", true, _ => { }),
-        ("No projects", false, _ => { }),
+        ("Start", true, launcher => launcher.ShowPage(LauncherPage.Start)),
+        ("Start with no projects", false, _ => { }),
+        ("No projects", false, launcher => launcher.ShowPage(LauncherPage.Projects)),
+        ("No match", true, launcher => launcher.SearchBox.Text = "no project is called this"),
         ("New project", true, launcher => Click(launcher.NewButton)),
+        ("New project name", true, launcher => Then(() => Click(launcher.NewButton), () => Click(launcher.NewPanel.MainButton))),
+        ("New project more", true, launcher => Then(() => Click(launcher.NewButton), () => Then(() => Click(launcher.NewPanel.MainButton), () => Click(launcher.NewPanel.MoreButton)))),
+        ("New project no name", true, launcher => Then(() => Click(launcher.NewButton), () => Then(() => Click(launcher.NewPanel.MainButton), () => launcher.NewPanel.NameBox.Text = " "))),
         ("Settings", true, launcher => launcher.OpenSettings()),
         ("All keys", true, launcher => Then(launcher.OpenSettings, () => Click(launcher.Settings.AllKeysButton))),
         ("Rename", true, launcher => launcher.Rename.Open(launcher.Shown.First())),

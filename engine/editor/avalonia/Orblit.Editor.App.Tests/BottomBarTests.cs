@@ -1,3 +1,4 @@
+using Avalonia.Automation;
 using Avalonia.Controls;
 using Avalonia.Controls.Documents;
 using Avalonia.Controls.Shapes;
@@ -17,7 +18,7 @@ namespace Orblit.Editor.App.Tests;
 
 public sealed class BottomBarTests
 {
-    static BottomBar BarOf(EditorWindow window) => Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
+    static BottomBar BarOf(EditorWindow window) => window.Center.Bar;
 
     // The badge on the Output tab holds a count while errors wait, and hides it otherwise.
     static TextBlock[] Words(Control tab) => [.. tab.GetVisualDescendants().OfType<TextBlock>().Where(text => text.IsEffectivelyVisible)];
@@ -25,13 +26,13 @@ public sealed class BottomBarTests
     static string[] Labels(Control tab) => [.. Words(tab).Select(text => text.Text!)];
 
     [Fact]
-    public void The_bar_holds_the_five_panel_buttons_in_order()
+    public void The_bar_holds_the_three_panel_buttons_in_order()
     {
         UiThread.Run(() =>
         {
             var tabs = BarOf(OpenAtReferenceSize()).Tabs;
 
-            Assert.Equal(["Output", "Debugger"], tabs.Select(tab => Labels(tab).Single()));
+            Assert.Equal(["Output", "Debugger", "Todo"], tabs.Select(tab => Labels(tab).Single()));
         });
     }
 
@@ -45,10 +46,10 @@ public sealed class BottomBarTests
             var icon = bar.Tabs[0].GetVisualDescendants().OfType<EditorIcon>().Single();
             var text = Words(bar.Tabs[0]).Single();
 
-            AssertBox(297 + 8, 1239, BoxOf(bar.Tabs[0], window).Width, 26, BoxOf(bar.Tabs[0], window));
+            AssertBox(305 + 8, 1235, BoxOf(bar.Tabs[0], window).Width, 26, BoxOf(bar.Tabs[0], window));
             // A 13 pixel icon in a 26 pixel tab is half a pixel off center. Geist's line box rounds it up.
-            AssertBox(313, 1245, 13, 13, BoxOf(icon, window));
-            Assert.Equal(313 + 13 + 4, BoxOf(text, window).X);
+            AssertBox(321, 1241, 13, 13, BoxOf(icon, window));
+            Assert.Equal(321 + 13 + 4, BoxOf(text, window).X);
         });
     }
 
@@ -60,7 +61,7 @@ public sealed class BottomBarTests
             var bar = BarOf(OpenAtReferenceSize());
             var icons = bar.Tabs.Select(tab => tab.GetVisualDescendants().OfType<EditorIcon>().Single()).ToArray();
 
-            Assert.Equal(["Output", "Debug"], icons.Select(icon => icon.IconName));
+            Assert.Equal(["Output", "Debug", "CheckBox"], icons.Select(icon => icon.IconName));
             Assert.All(icons, icon => Assert.Equal((13d, 13d), (icon.Bounds.Width, icon.Bounds.Height)));
             Assert.Empty(bar.Tabs.SelectMany(tab => tab.GetVisualDescendants().OfType<Ellipse>()));
         });
@@ -74,8 +75,8 @@ public sealed class BottomBarTests
             var window = OpenAtReferenceSize();
             var texts = BarOf(window).Tabs.SelectMany(Words).ToArray();
 
-            Assert.Equal(2, texts.Length);
-            Assert.All(texts, text => Assert.InRange(BoxOf(text, window).Y + text.Bounds.Height / 2, 1251, 1252));
+            Assert.Equal(3, texts.Length);
+            Assert.All(texts, text => Assert.InRange(BoxOf(text, window).Y + text.Bounds.Height / 2, 1247, 1248));
         });
     }
 
@@ -99,7 +100,12 @@ public sealed class BottomBarTests
     {
         UiThread.Run(() =>
         {
-            var tabs = BarOf(OpenAtReferenceSize()).Tabs;
+            var bar = BarOf(OpenAtReferenceSize());
+            var tabs = bar.Tabs;
+
+            // Output shows from the start, so its tab is the one lit.
+            Assert.Equal([EditorColors.Text, EditorColors.TextDim, EditorColors.TextDim], tabs.Select(tab => ((ISolidColorBrush)tab.Foreground!).Color));
+            bar.Open(-1);
 
             Assert.All(tabs, tab => Assert.Equal(EditorColors.TextDim, ((ISolidColorBrush)tab.Foreground!).Color));
             Assert.All(tabs, tab => Assert.Equal((0d, EditorTheme.Corners), (tab.BorderThickness.Left, tab.CornerRadius)));
@@ -118,7 +124,7 @@ public sealed class BottomBarTests
             var status = bar.GetVisualDescendants().OfType<TextBlock>().Single(text => text.Text == "Saved.");
             var separator = BoxOf(bar.Separator, window);
 
-            AssertBox(BoxOf(status, window).Right + 8, 1243, 1, 18, separator);
+            AssertBox(BoxOf(status, window).Right + 8, 1239, 1, 18, separator);
             Assert.Equal(separator.Right + 8, BoxOf(bar.AiButton, window).X);
             Assert.Equal(Color.Parse("#32271F"), ((ISolidColorBrush)bar.Separator.Background!).Color);
         });
@@ -181,11 +187,11 @@ public sealed class BottomBarTests
             var icon = BoxOf(bar.PinButton.GetVisualDescendants().OfType<EditorIcon>().Single(), window);
             var text = BoxOf(bar.VersionButton.GetVisualDescendants().OfType<TextBlock>().Single(), window);
 
-            Assert.Equal(297 + 2810 - 13, icon.Right);
+            Assert.Equal(305 + 2794 - 13, icon.Right);
             Assert.Equal("Pin", bar.PinButton.GetVisualDescendants().OfType<EditorIcon>().Single().IconName);
             Assert.Equal(16, icon.Width);
             Assert.InRange(icon.X - text.Right, 12.5, 13.5);
-            AssertBox(3073, 1239, 26, 26, BoxOf(bar.PinButton, window));
+            AssertBox(3065, 1235, 26, 26, BoxOf(bar.PinButton, window));
         });
     }
 
@@ -203,7 +209,7 @@ public sealed class BottomBarTests
             Assert.Equal(BoxOf(icon, window).Right + 4, BoxOf(status, window).X);
             Assert.Equal((13d, EditorColors.TextDim), (icon.Bounds.Width, ((ISolidColorBrush)TextElement.GetForeground(icon)!).Color));
             Assert.Equal((12d, EditorColors.TextSoft), (status.FontSize, ((ISolidColorBrush)status.Foreground!).Color));
-            Assert.InRange(BoxOf(status, window).Y + status.Bounds.Height / 2, 1251, 1252);
+            Assert.InRange(BoxOf(status, window).Y + status.Bounds.Height / 2, 1247, 1248);
         });
     }
 
@@ -278,8 +284,37 @@ public sealed class BottomBarTests
             ClickOn(bar.OutputTab, window);
             ClickOn(bar.Tabs[1], window);
 
-            Assert.Equal([false, true], window.Center.Panels.Select(panel => panel.IsVisible));
+            Assert.Equal([false, true, false], window.Center.Panels.Select(panel => panel.IsVisible));
             Assert.False(bar.OutputOpen);
+        });
+    }
+
+    [Fact]
+    public void The_todo_tab_lists_the_marked_comments_each_time_it_opens_and_shows_its_refresh_button()
+    {
+        UiThread.Run(() =>
+        {
+            var scene = new FakeScene();
+            scene.ScriptText["res://spin.cs"] = "// TODO spin faster\n";
+            scene.ScriptText["res://enemies/slime.cs"] = "";
+            var window = OpenAtReferenceSize(scene);
+            var todo = window.Center.Todo;
+            var bar = BarOf(window);
+            Assert.Empty(todo.Rows.Children);
+
+            ClickOn(bar.Tabs[2], window);
+            window.UpdateLayout();
+
+            Assert.True(window.Center.Panels[2].IsVisible);
+            Assert.Equal(["TODO  1", "spin faster, spin.cs line 1"], todo.Rows.Children.Select(child => child is TextBlock heading ? heading.Text : AutomationProperties.GetName(child)));
+            Assert.Contains(todo.RefreshButton, window.Center.Panels[2].GetVisualDescendants());
+            Assert.Equal(EditorColors.Text, ((ISolidColorBrush)bar.Tabs[2].Foreground!).Color);
+
+            scene.ScriptText["res://spin.cs"] = "// TODO spin faster\n// HACK stop\n";
+            ClickOn(bar.Tabs[2], window);
+            ClickOn(bar.Tabs[2], window);
+
+            Assert.Equal(4, todo.Rows.Children.Count);
         });
     }
 
@@ -407,14 +442,15 @@ public sealed class BottomBarTests
     }
 
     [Fact]
-    public void The_bar_is_the_child_of_the_bottom_strip()
+    public void The_bar_and_its_panels_share_one_island()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            Assert.IsType<BottomBar>(window.Center.BottomBar.Child);
-            AssertBox(297, 1234, 2810, 36, BoxOf(BarOf(window), window));
+            Assert.True(window.Center.BottomBar.IsVisualAncestorOf(window.Center.Bar));
+            Assert.All(window.Center.Panels, panel => Assert.True(window.Center.BottomBar.IsVisualAncestorOf(panel)));
+            AssertBox(305, 1230, 2794, 36, BoxOf(BarOf(window), window));
         });
     }
 }

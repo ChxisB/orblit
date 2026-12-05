@@ -121,7 +121,7 @@ public sealed class CreateScriptFormTests
     }
 
     [Fact]
-    public void A_Create_that_is_off_is_drawn_grey()
+    public void A_Create_that_is_off_keeps_its_orange_shape_at_40_percent()
     {
         UiThread.Run(() =>
         {
@@ -131,9 +131,10 @@ public sealed class CreateScriptFormTests
 
             var presenter = form.CreateButton.GetVisualDescendants().OfType<ContentPresenter>().Single(part => part.Name == "PART_ContentPresenter");
 
-            Assert.Equal(EditorColors.DisabledFill, ((ISolidColorBrush)presenter.Background!).Color);
-            Assert.Equal(EditorColors.Line, ((ISolidColorBrush)presenter.BorderBrush!).Color);
-            Assert.Equal(EditorColors.Disabled, ((ISolidColorBrush)presenter.Foreground!).Color);
+            Assert.Equal(EditorColors.Accent, ((ISolidColorBrush)presenter.Background!).Color);
+            Assert.Equal(EditorColors.Accent, ((ISolidColorBrush)presenter.BorderBrush!).Color);
+            Assert.Equal(EditorColors.OnAccent, ((ISolidColorBrush)presenter.Foreground!).Color);
+            Assert.Equal(0.4, form.CreateButton.Opacity);
         });
     }
 }

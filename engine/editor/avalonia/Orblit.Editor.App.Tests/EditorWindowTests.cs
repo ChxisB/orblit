@@ -1095,7 +1095,7 @@ public sealed class EditorWindowTests
             window.UpdateLayout();
 
             Press(window.Scenes.Tree, Key.Back);
-            ClickOn(PlanarViewportTests.TabOf(window, TitleBar.Script), window);
+            ClickOn(TabOf(window, TitleBar.Script), window);
             Press(window, Key.Delete);
 
             Assert.Equal(["Lamp", "Sound"], Root(window).Children.Select(c => c.Name));

@@ -161,4 +161,30 @@ public sealed class OverflowBarTests
             Assert.Equal(Narrow - 4 - 50, filter.Bounds.Width);
         });
     }
+
+    [Fact]
+    public void The_more_button_shows_the_icon_it_is_given()
+    {
+        UiThread.Run(() =>
+        {
+            var bar = new OverflowBar { MoreIcon = "GuiDropdown" };
+
+            Assert.Equal("GuiDropdown", Assert.IsType<EditorIcon>(bar.MoreButton.Content).IconName);
+        });
+    }
+
+    [Fact]
+    public void A_dock_strip_marks_its_more_button_with_a_chevron_so_it_is_not_taken_for_the_panel_menu()
+    {
+        UiThread.Run(() =>
+        {
+            var dock = OpenAtReferenceSize().SceneDock;
+
+            var more = Assert.IsType<EditorIcon>(dock.Strip.MoreButton.Content);
+            var options = Assert.IsType<EditorIcon>(dock.MenuButton.Content);
+
+            Assert.Equal("GuiDropdown", more.IconName);
+            Assert.NotEqual(options.IconName, more.IconName);
+        });
+    }
 }

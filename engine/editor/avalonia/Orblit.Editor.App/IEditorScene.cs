@@ -56,6 +56,9 @@ internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImp
     // Both script views ask for the classes a new script can extend, so the window names the one list they share.
     new IReadOnlyList<string> AddableClasses();
 
+    // The Add a thing dialog groups the addable classes by what they are built on.
+    IReadOnlyList<string> ClassesFrom(string baseClass);
+
     OutlineNode? Outline();
 
     bool IsEntity3D(nint entity);
@@ -284,6 +287,12 @@ internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImp
 
     /// <summary>The process id of the game <see cref="Play"/> started, or null when none runs.</summary>
     int? GameId { get; }
+
+    /// <summary>
+    /// The game <see cref="Play"/> started, as a game that draws into the editor's window. It has no layer until
+    /// <c>--embedded</c> is among the flags and the game has made one.
+    /// </summary>
+    IEmbeddedGame Embedded { get; }
 
     /// <summary>
     /// Runs the project in its own process, linked to <see cref="IGraphFiles.Debug"/>, and stopping on the breakpoints given,

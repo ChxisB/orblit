@@ -311,7 +311,7 @@ internal sealed class GraphView : Border
         DockPanel.SetDock(canvasBar, Dock.Top);
         canvas.Children.Add(canvasBar);
         canvas.Children.Add(new Grid { Children = { _hint, _canvasSlot } });
-        var middle = new Grid { RowDefinitions = new RowDefinitions($"*,{Gaps.Item},Auto") };
+        var middle = new Grid { RowDefinitions = new RowDefinitions($"*,{Gaps.Island},Auto") };
         middle.Children.Add(Island(canvas, 0));
         middle.Children.Add(Place(new Border { Classes = { EditorTheme.Island }, Child = _debugHost }, 0, 2));
 
@@ -320,9 +320,9 @@ internal sealed class GraphView : Border
             ColumnDefinitions =
             [
                 new(248, GridUnitType.Star) { MinWidth = 208, MaxWidth = 248 },
-                new(Gaps.Item, GridUnitType.Pixel),
+                new(Gaps.Island, GridUnitType.Pixel),
                 new(616, GridUnitType.Star) { MinWidth = 156 },
-                new(Gaps.Item, GridUnitType.Pixel),
+                new(Gaps.Island, GridUnitType.Pixel),
                 new(292, GridUnitType.Star) { MinWidth = 170, MaxWidth = 292 },
             ],
             Children = { Place(GraphList(), 0), Place(middle, 2), Place(StepColumn(), 4) },

@@ -31,7 +31,7 @@ internal sealed class FrameView
     static readonly IBrush s_fill = new ImmutableSolidColorBrush(Color.Parse("#306a5a50"));
     static readonly IBrush s_bar = new ImmutableSolidColorBrush(Color.Parse("#706a5a50"));
     static readonly IPen s_border = new Pen(new ImmutableSolidColorBrush(Color.Parse("#86766a")), 1).ToImmutable();
-    static readonly IPen s_selected = new Pen(EditorBrushes.Accent, 2).ToImmutable();
+    static readonly IPen s_selected = new Pen(EditorBrushes.Accent, 2);
     static readonly Typeface s_face = new(EditorTheme.Font, FontStyle.Normal, FontWeight.SemiBold);
 
     FormattedText? _title;

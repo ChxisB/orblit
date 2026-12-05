@@ -23,7 +23,7 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(0, 0, 3440, 46, BoxOf(window.Bar, window));
+            AssertBox(0, 0, 3440, 56, BoxOf(window.Bar, window));
         });
     }
 
@@ -34,22 +34,21 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(8, 46, 280, 609, BoxOf(window.SceneDock, window));
-            AssertBox(8, 663, 280, 608, BoxOf(window.FileDock, window));
+            AssertBox(12, 56, 280, 600, BoxOf(window.SceneDock, window));
+            AssertBox(12, 668, 280, 599, BoxOf(window.FileDock, window));
         });
     }
 
     [Fact]
-    public void The_middle_column_stacks_tabs_viewport_and_bottom_bar_with_the_tools_over_the_viewport()
+    public void The_middle_column_stacks_tabs_and_viewport_with_the_tools_over_the_viewport()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(297, 47, 2810, 39, BoxOf(window.Center.SceneTabs, window));
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Center.Toolbar, window));
-            AssertBox(297, 86, 2810, 1138, BoxOf(window.Viewport, window));
-            AssertBox(296, 1233, 2812, 38, BoxOf(window.Center.BottomBar, window));
+            AssertBox(305, 57, 2794, 39, BoxOf(window.Center.SceneTabs, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Center.Toolbar, window));
+            AssertBox(305, 96, 2794, 951, BoxOf(window.Viewport, window));
         });
     }
 
@@ -60,7 +59,7 @@ public sealed class ShellLayoutTests
         {
             var window = OpenAtReferenceSize();
 
-            AssertBox(3116, 46, 316, 1225, BoxOf(window.InspectorDock, window));
+            AssertBox(3112, 56, 316, 1211, BoxOf(window.InspectorDock, window));
         });
     }
 
@@ -89,23 +88,14 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void The_header_is_46_high_with_the_workspaces_centred_in_a_pill_and_the_run_buttons_in_another()
+    public void Search_is_140_by_36_and_the_header_is_56_high()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            Assert.Equal(46, window.Bar.Bounds.Height);
-            Assert.Equal(window.Bounds.Width / 2, BoxOf(window.Bar.Switcher, window).Center.X, 0.5);
-            foreach (var pill in new[] { window.Bar.Switcher, window.Bar.Run })
-            {
-                Assert.Contains(EditorTheme.Island, pill.Classes);
-                Assert.Equal(new Thickness(4), pill.Padding);
-                Assert.Equal(23, BoxOf(pill, window).Center.Y, 0.5);
-            }
-
-            Assert.Equal(26, window.Bar.Tabs[0].Bounds.Height);
-            Assert.Equal(176, window.Bar.SearchButton.Bounds.Width);
+            Assert.Equal(56, window.Bar.Bounds.Height);
+            Assert.Equal(new Size(140, 36), window.Bar.SearchButton.Bounds.Size);
         });
     }
 
@@ -183,21 +173,18 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void The_run_buttons_are_26_high_with_a_rule_before_the_more_menu_and_the_pill_8_from_the_edge()
+    public void Play_and_its_dropdown_are_one_36_high_button_12_from_the_edge_and_Stop_takes_their_place()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
             var play = BoxOf(window.PlayButton, window);
-            var stop = BoxOf(window.StopButton, window);
             var more = BoxOf(window.Bar.MoreButton, window);
 
-            Assert.Equal((26d, 26d), (play.Height, stop.Height));
-            Assert.Equal(new Size(26, 26), more.Size);
-            Assert.Equal(play.Right + 2, stop.X);
-            // The rule is 1 wide with 4 each side, inside the 2 pixel gaps.
-            Assert.Equal(stop.Right + 13, more.X);
-            Assert.Equal(3440 - 8, BoxOf(window.Bar.Run, window).Right);
+            Assert.Equal((36d, 36d), (play.Height, more.Height));
+            Assert.Equal(play.Right + 4, more.X);
+            Assert.Equal(3440 - 12, BoxOf(window.Bar.Run, window).Right);
+            Assert.False(window.StopButton.IsVisible);
         });
     }
 
@@ -207,6 +194,7 @@ public sealed class ShellLayoutTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            OpenList(window);
             var lit = window.Bar.Tabs.Single(tab => tab.IsChecked == true);
             var dim = window.Bar.Tabs.First(tab => tab.IsChecked != true);
 
@@ -221,17 +209,18 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void Each_workspace_name_is_medium_weight_and_sits_8_pixels_inside_its_tab()
+    public void Each_workspace_name_is_medium_weight_and_sits_inside_the_padding_of_its_tab()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
+            OpenList(window);
 
             foreach (var tab in window.Bar.Tabs)
             {
                 var content = (StackPanel)tab.Content!;
-                Assert.Equal(FontWeight.Medium, content.Children.OfType<TextBlock>().Single().FontWeight);
-                Assert.Equal(BoxOf(tab, window).X + 8 + tab.BorderThickness.Left, BoxOf(content, window).X);
+                Assert.Equal(FontWeight.Medium, content.Children.OfType<TextBlock>().First().FontWeight);
+                Assert.Equal(BoxOf(tab, window).X + tab.Padding.Left + tab.BorderThickness.Left, BoxOf(content, window).X);
             }
         });
     }
@@ -258,10 +247,10 @@ public sealed class ShellLayoutTests
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
-            // The Files panel's empty state draws a Search mark too, outside any box.
+            // The Files panel's empty state draws a Search mark too, outside any box. Output's filter box is the fourth.
             var icons = window.GetVisualDescendants().OfType<EditorIcon>().Where(icon => icon.IconName == "Search" && icon.FindAncestorOfType<TitleBar>() is null && icon.FindAncestorOfType<TextBox>() is not null).ToArray();
 
-            Assert.Equal(3, icons.Length);
+            Assert.Equal(4, icons.Length);
             foreach (var icon in icons)
             {
                 var box = icon.FindAncestorOfType<TextBox>()!;
@@ -338,7 +327,7 @@ public sealed class ShellLayoutTests
             var window = OpenAtReferenceSize();
 
             Assert.True(window.ExtendClientAreaToDecorationsHint);
-            Assert.Equal(46, window.ExtendClientAreaTitleBarHeightHint);
+            Assert.Equal(56, window.ExtendClientAreaTitleBarHeightHint);
         });
     }
 
@@ -347,11 +336,26 @@ public sealed class ShellLayoutTests
     {
         UiThread.Run(() =>
         {
-            var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" });
+            var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" }, globalMenu: true);
             window.Poll();
 
+            Assert.False(window.Bar.MenuButton.IsVisible);
             Assert.Equal(92, BoxOf(window.Bar.Heading, window).X);
             Assert.Equal("view_demo / main.oscn", ToolTip.GetTip(window.Bar.Heading));
+        });
+    }
+
+    [Fact]
+    public void A_window_with_no_system_menu_bar_has_a_menu_button_before_the_heading()
+    {
+        UiThread.Run(() =>
+        {
+            var window = OpenAtReferenceSize(new FakeScene { SceneFile = "res://main.oscn", ProjectName = "view_demo" }, globalMenu: false);
+            window.Poll();
+
+            Assert.True(window.Bar.MenuButton.IsVisible);
+            Assert.Equal(92, BoxOf(window.Bar.MenuButton, window).X);
+            Assert.Equal(BoxOf(window.Bar.MenuButton, window).Right + 8, BoxOf(window.Bar.Heading, window).X);
         });
     }
 
@@ -413,18 +417,18 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void Each_dock_the_stage_and_the_bottom_bar_is_an_island()
+    public void Each_dock_and_the_stage_is_an_island()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            foreach (var island in new Border[] { window.SceneDock, window.FileDock, window.InspectorDock, window.Center.Stage, window.Center.BottomBar })
+            foreach (var island in new Border[] { window.SceneDock, window.FileDock, window.InspectorDock, window.Center.Stage })
             {
                 Assert.Equal(EditorColors.Panel, ((ISolidColorBrush)island.Background!).Color);
                 Assert.Equal(EditorColors.Line, ((ISolidColorBrush)island.BorderBrush!).Color);
                 Assert.Equal(new Thickness(1), island.BorderThickness);
-                Assert.Equal(new CornerRadius(10), island.CornerRadius);
+                Assert.Equal(new CornerRadius(18), island.CornerRadius);
                 Assert.True(island.ClipToBounds);
             }
         });
@@ -443,7 +447,7 @@ public sealed class ShellLayoutTests
     }
 
     [Fact]
-    public void A_dock_tab_is_a_26_pixel_pill_in_a_39_pixel_strip()
+    public void A_dock_tab_is_a_30_pixel_pill_in_a_39_pixel_strip()
     {
         UiThread.Run(() =>
         {
@@ -451,10 +455,10 @@ public sealed class ShellLayoutTests
             var dock = BoxOf(window.SceneDock, window);
             var tab = BoxOf(window.SceneDock.Tabs[0], window);
 
-            Assert.Equal(26, tab.Height);
+            Assert.Equal(30, tab.Height);
             Assert.Equal(dock.X + 1 + 8, tab.X);
-            Assert.Equal(dock.Y + 1 + 6, tab.Y);
-            Assert.Equal(new CornerRadius(6), window.SceneDock.Tabs[0].CornerRadius);
+            Assert.Equal(dock.Y + 1 + 4, tab.Y);
+            Assert.Equal(new CornerRadius(8), window.SceneDock.Tabs[0].CornerRadius);
         });
     }
 

@@ -13,8 +13,8 @@ namespace Orblit.Editor.App.Shell;
 
 /// <summary>
 /// The Game workspace in four islands: the play settings, the game, its speed and its live scene. The game draws
-/// in a window of its own, so the middle says where it is and offers what to do next. Its log is in the Output
-/// panel. The Show while playing boxes go to the game as engine flags, and every setting counts from the next
+/// in the middle where the system lets it, and Pop out moves it to a window of its own. Where it cannot draw
+/// there, the middle says where the game is and offers what to do next. Its log is in the Output panel. The Show while playing boxes go to the game as engine flags, and every setting counts from the next
 /// Play. The speed rows and the live scene show what the game last sent. The view only shows what it is given and
 /// asks the window to play or stop the game.
 /// </summary>
@@ -59,6 +59,10 @@ internal sealed class GameView : Border
     // The least the live scene keeps of the right column.
     const double LeastLiveScene = 140;
 
+    const string InViewLine = "Press Play to start it. Pop out moves it to a window of its own. Its speed shows on the right and its things show in Live scene.";
+
+    const string WindowLine = "Press Play to start it. Its speed shows on the right and its things show in Live scene.";
+
     const string RaiseOff = "This system does not let the editor bring another window to the front.";
 
     readonly Ellipse _dot = new() { Width = 7, Height = 7, VerticalAlignment = VerticalAlignment.Center };
@@ -71,8 +75,10 @@ internal sealed class GameView : Border
     readonly Button _playScene;
     readonly Button _stop;
     readonly Button _raise = RaiseIcon();
+    readonly Button _popOut = PopOut();
     readonly Button _raiseBelow = RaiseButton();
-    readonly StackPanel _stopped = Parts.EmptyState("Window", "The game opens in its own window", "Press Play to start it. Its speed shows on the right and its things show in Live scene.");
+    readonly StackPanel _stopped = Parts.EmptyState("Window", "The game opens in its own window", WindowLine);
+    readonly Border _stage = new() { Background = EditorBrushes.Window };
     readonly StackPanel _playing = Parts.EmptyState("Window", "Playing in its own window", "It may be behind this one. Show game window brings it to the front. Stop closes it.");
     readonly TextBlock _state = new() { FontSize = 11, Foreground = EditorBrushes.TextDim, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center };
     readonly RadioButton _main = Choice("Main scene", "The first scene players see.");
@@ -103,6 +109,7 @@ internal sealed class GameView : Border
         _playScene.Click += (_, _) => RunSceneRequested?.Invoke();
         _stop.Click += (_, _) => StopRequested?.Invoke();
         _raise.Click += (_, _) => ShowWindowRequested?.Invoke();
+        _popOut.Click += (_, _) => PopOutRequested?.Invoke();
         _raiseBelow.Click += (_, _) => ShowWindowRequested?.Invoke();
         _main.IsChecked = true;
         var thisScene = new HoverCard("This scene", "Play runs the scene open in the 3D view.");
@@ -118,14 +125,14 @@ internal sealed class GameView : Border
             ColumnDefinitions =
             [
                 new(288, GridUnitType.Star) { MinWidth = 200, MaxWidth = 288 },
-                new(Gaps.Item, GridUnitType.Pixel),
-                new(616, GridUnitType.Star) { MinWidth = 260 },
-                new(Gaps.Item, GridUnitType.Pixel),
+                new(Gaps.Island, GridUnitType.Pixel),
+                new(616, GridUnitType.Star) { MinWidth = 256 },
+                new(Gaps.Island, GridUnitType.Pixel),
                 new(300, GridUnitType.Star) { MinWidth = 220, MaxWidth = 300 },
             ],
             Children = { At(Island(PlaySettings()), 0), At(Island(TheGame()), 2), At(Side(), 4) },
         };
-        Show(false, "", TimeSpan.Zero);
+        Show(false, "", TimeSpan.Zero, inView: false);
         Offer(false, false);
         ShowLive(DebugState.None);
     }
@@ -142,6 +149,9 @@ internal sealed class GameView : Border
     /// <summary>Raised when Show game window is pressed, on the bar or under the playing line.</summary>
     public event Action? ShowWindowRequested;
 
+    /// <summary>Raised when Pop out is pressed. The game starts again in a window of its own.</summary>
+    public event Action? PopOutRequested;
+
     /// <summary>The Play on the bar. The one under the middle's title raises the same request.</summary>
     internal Button RunButton => _run;
 
@@ -155,6 +165,11 @@ internal sealed class GameView : Border
     internal Button ShowWindowButton => _raise;
 
     internal Button ShowWindowButtonBelow => _raiseBelow;
+
+    internal Button PopOutButton => _popOut;
+
+    /// <summary>The middle of the game island. A game that draws in this view fills it.</summary>
+    internal Control Stage => _stage;
 
     internal RadioButton MainChoice => _main;
 
@@ -214,13 +229,18 @@ internal sealed class GameView : Border
     /// <summary>The box of the setting with this engine name, one of <see cref="FlagNames"/>.</summary>
     internal CheckBox SwitchOf(string name) => _shown[Array.FindIndex(s_shown, row => row.Engine == name)];
 
-    /// <summary>Shows whether a game plays, the project's name and how long the game has played.</summary>
-    public void Show(bool playing, string project, TimeSpan elapsed)
+    /// <summary>
+    /// Shows whether a game plays, the project's name and how long the game has played. In view says the game draws
+    /// in this view, or will when Play is pressed, and not in a window of its own.
+    /// </summary>
+    public void Show(bool playing, string project, TimeSpan elapsed, bool inView)
     {
         _run.IsVisible = !playing;
-        _raise.IsVisible = playing;
+        _raise.IsVisible = playing && !inView;
+        _popOut.IsVisible = playing && inView;
         _stopped.IsVisible = !playing;
-        _playing.IsVisible = playing;
+        _playing.IsVisible = playing && !inView;
+        Parts.Reword(_stopped, inView ? "The game plays here" : "The game opens in its own window", inView ? InViewLine : WindowLine);
         _stop.IsEnabled = playing;
         _settings.IsEnabled = !playing;
         _waits.IsVisible = playing;
@@ -300,7 +320,7 @@ internal sealed class GameView : Border
     DockPanel TheGame()
     {
         // The project's name comes last, so it is the part that gives way in a narrow window.
-        var bar = Parts.Bar(Parts.Right(_raise), Parts.Right(_run), _pill, _time, _project);
+        var bar = Parts.Bar(Parts.Right(_popOut), Parts.Right(_raise), Parts.Right(_run), _pill, _time, _project);
         var footer = new Border
         {
             MinHeight = 30,
@@ -310,21 +330,17 @@ internal sealed class GameView : Border
             Child = _state,
         };
         DockPanel.SetDock(footer, Dock.Bottom);
-        var stage = new Border
-        {
-            Background = EditorBrushes.Window,
-            Child = new StackPanel { MaxWidth = 380, VerticalAlignment = VerticalAlignment.Center, Children = { _stopped, _playing } },
-        };
-        return Stack(bar, footer, stage);
+        _stage.Child = new StackPanel { MaxWidth = 380, VerticalAlignment = VerticalAlignment.Center, Children = { _stopped, _playing } };
+        return Stack(bar, footer, _stage);
     }
 
     // The speed numbers over the live scene.
     Grid Side()
     {
         var speed = Island(Speed());
-        var side = new Grid { RowDefinitions = new RowDefinitions($"Auto,{Gaps.Item},*"), Children = { speed, At(Island(LiveScene()), 0, 2) } };
+        var side = new Grid { RowDefinitions = new RowDefinitions($"Auto,{Gaps.Island},*"), Children = { speed, At(Island(LiveScene()), 0, 2) } };
         // The numbers scroll in a short window, so the live scene keeps room under them.
-        side.SizeChanged += (_, e) => speed.MaxHeight = Math.Max(0, e.NewSize.Height - Gaps.Item - LeastLiveScene);
+        side.SizeChanged += (_, e) => speed.MaxHeight = Math.Max(0, e.NewSize.Height - Gaps.Island - LeastLiveScene);
         return side;
     }
 
@@ -411,6 +427,12 @@ internal sealed class GameView : Border
         var button = card.On(new Button { Classes = { EditorTheme.TextButton, EditorTheme.Small, EditorTheme.Ghost }, VerticalAlignment = VerticalAlignment.Center, Content = card.Title, IsEnabled = GameWindow.CanRaise });
         card.SaysWhyOff(button, RaiseOff);
         return button;
+    }
+
+    static Button PopOut()
+    {
+        var card = new HoverCard("Pop out", "Moves the game to a window of its own. The game starts again there.");
+        return card.On(new Button { Classes = { EditorTheme.TextButton, EditorTheme.Small, EditorTheme.Ghost }, VerticalAlignment = VerticalAlignment.Center, Content = card.Title });
     }
 
     // The bar's is an icon, to leave room for the project's name.

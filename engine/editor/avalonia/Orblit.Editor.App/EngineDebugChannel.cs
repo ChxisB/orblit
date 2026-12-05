@@ -1,5 +1,6 @@
 using Orblit.Editor.App.Graph;
 using Orblit.Editor.Bridge;
+using Orblit.Ui;
 
 namespace Orblit.Editor.App;
 
@@ -7,9 +8,10 @@ namespace Orblit.Editor.App;
 /// The debug channel over the engine's link. The link opens when a game is about to start, so an editor that never
 /// plays holds no port, and the channel says nothing until then.
 /// </summary>
-internal sealed class EngineDebugChannel(EngineHost host) : IDebugChannel, IDisposable
+internal sealed class EngineDebugChannel(EngineHost host) : IDebugChannel, IEmbeddedGame, IDisposable
 {
     DebugLink? _link;
+    InputForwarder? _input;
 
     public DebugState State => _link?.State ?? DebugState.None;
 
@@ -26,6 +28,16 @@ internal sealed class EngineDebugChannel(EngineHost host) : IDebugChannel, IDisp
     public void RequestVariables(int level) => _link?.RequestVariables(level);
 
     public void RequestWire(int level, int step, int port) => _link?.RequestWire(level, step, port);
+
+    public long ContextId => State.ContextId;
+
+    public void Resize(int width, int height) => _link?.EmbedSize(width, height);
+
+    public void Focus(bool focused) => _link?.EmbedFocus(focused);
+
+    public void Pointer(bool inside) => _link?.EmbedPointer(inside);
+
+    public ISceneInput Input => _input ??= new InputForwarder(host, made => _link?.EmbedEvent(made));
 
     public void Dispose() => _link?.Dispose();
 }

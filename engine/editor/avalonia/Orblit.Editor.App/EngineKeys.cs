@@ -101,6 +101,9 @@ internal static class EngineKeys
         _ => null,
     };
 
+    /// <summary>The code of the key at this place on the keyboard, or null for a key the list lacks.</summary>
+    public static long? CodeOf(PhysicalKey place) => NameOf(place) is { } name ? All.First(key => key.Name == name).Code : null;
+
     /// <summary>The name of a key code, or the code itself for one the list lacks.</summary>
     public static string NameOf(long code) => All.FirstOrDefault(key => key.Code == code)?.Name ?? $"Key {code}";
 }
