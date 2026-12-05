@@ -7,21 +7,7 @@
 		A generator makes a [WorldGrid] and runs each of its [member passes] over it in order. The same seed and passes always give the same world. Pass number [code]i[/code] gets a seed worked out from [member seed] and [code]i[/code], so adding a pass at the end leaves the earlier ones as they were.
 		[method generate] makes the whole world. [method generate_area] makes one chunk of it. A chunk holds the same values and ids as the same cells of the whole world, so a game can make the world a piece at a time.
 		A [WorldPalette] then paints the grid into a [TileMapLayer] or a [GridMap].
-		[codeblocks]
-		[csharp]
-		var noise = new FastNoiseLite { Frequency = 0.05f };
-		var generator = new WorldGenerator
-		{
-		    Seed = 42,
-		    WorldSize = new Vector3I(256, 256, 1),
-		    LayerCount = 2,
-		};
-		generator.Passes.Add(new WorldNoisePass { Noise = noise });
-		generator.Passes.Add(new WorldFalloffPass());
-		generator.Passes.Add(new WorldThresholdPass { Minimum = 0.4f, CellId = 1 });
-		WorldGrid world = generator.Generate();
-		[/csharp]
-		[/codeblocks]
+		To build a world, set [member seed], the world size and the layer count. Add passes such as a [WorldNoisePass], a [WorldFalloffPass] and a [WorldThresholdPass] to [member passes]. Then call [method generate].
 	</description>
 	<tutorials>
 	</tutorials>

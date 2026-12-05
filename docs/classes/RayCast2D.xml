@@ -57,15 +57,6 @@
 			<return type="int" />
 			<description>
 				Returns the shape ID of the first object that the ray intersects, or [code]0[/code] if no object is intersecting the ray (i.e. [method is_colliding] returns [code]false[/code]).
-				To get the intersected shape node, for a [CollisionObject2D] target, use:
-				[codeblocks]
-				[csharp]
-				var target = (CollisionObject2D)GetCollider(); // A CollisionObject2D.
-				var shapeId = GetColliderShape(); // The shape index in the collider.
-				var ownerId = target.ShapeFindOwner(shapeId); // The owner ID in the collider.
-				var shape = target.ShapeOwnerGetOwner(ownerId);
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_collision_mask_value" qualifiers="const">

@@ -15,36 +15,6 @@
 		DirAccess.make_dir_absolute("user://levels/world1")
 		[/codeblock]
 		[b]Note:[/b] Accessing project ("res://") directories once exported may behave unexpectedly as some files are converted to engine-specific formats and their original source files may not be present in the expected PCK package. Because of this, to access resources in an exported project, it is recommended to use [ResourceLoader] instead of [FileAccess].
-		Here is an example on how to iterate through the files of a directory:
-		[codeblocks]
-		[csharp]
-		public void DirContents(string path)
-		{
-			using var dir = DirAccess.Open(path);
-			if (dir != null)
-			{
-				dir.ListDirBegin();
-				string fileName = dir.GetNext();
-				while (fileName != "")
-				{
-					if (dir.CurrentIsDir())
-					{
-						Orb.Print($"Found directory: {fileName}");
-					}
-					else
-					{
-						Orb.Print($"Found file: {fileName}");
-					}
-					fileName = dir.GetNext();
-				}
-			}
-			else
-			{
-				Orb.Print("An error occurred when trying to access the path.");
-			}
-		}
-		[/csharp]
-		[/codeblocks]
 		Keep in mind that file names may change or be remapped after export. If you want to see the actual resource file list as it appears in the editor, use [method ResourceLoader.list_directory] instead.
 	</description>
 	<tutorials>

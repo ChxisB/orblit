@@ -354,7 +354,6 @@ def generate_scu_files(max_includes_per_scu):
     process_folder(["engine/modules/physics/jolt_physics/spaces"])
     process_folder(["engine/modules/rendering/lightmapper_rendering_device"])
     process_folder(["engine/modules/networking/mbedtls"])
-    process_folder(["engine/modules/scripting/csharp"])
     process_folder(["engine/modules/networking/multiplayer"])
     process_folder(["engine/modules/networking/multiplayer/editor"])
     process_folder(["engine/modules/navigation/navigation_spatial"])

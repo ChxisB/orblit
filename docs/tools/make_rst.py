@@ -129,7 +129,6 @@ class State:
         self.current_class: str = ""
 
         # Additional content and structure checks and validators.
-        self.script_language_parity_check: ScriptLanguageParityCheck = ScriptLanguageParityCheck()
         self.reserved_tag_check: ReservedTagCheck = ReservedTagCheck()
 
     def parse_class(self, class_root: ET.Element, filepath: str) -> None:
@@ -598,28 +597,6 @@ class ClassDef(DefinitionBase):
         self.class_group = group_name
 
 
-# Checks that code samples are written as C# tabs and not as plain code blocks.
-class ScriptLanguageParityCheck:
-    def __init__(self) -> None:
-        self.hit_map: OrderedDict[str, list[tuple[DefinitionBase, str]]] = OrderedDict()
-        self.hit_count = 0
-
-    def add_hit(self, class_name: str, context: DefinitionBase, error: str, state: State) -> None:
-        if class_name == "@GlobalScope":
-            return  # We don't expect these contexts to have parity.
-
-        class_def = state.classes[class_name]
-        if class_def.class_group == "variant" and class_def.name != "Object":
-            return  # Variant types are replaced with native types in C#, we don't expect parity.
-
-        self.hit_count += 1
-
-        if class_name not in self.hit_map:
-            self.hit_map[class_name] = []
-
-        self.hit_map[class_name].append((context, error))
-
-
 # Checks if reserved tags have matching opening/closing pairs.
 class ReservedTagCheck:
     def __init__(self) -> None:
@@ -811,24 +788,6 @@ def main() -> None:
                 os.remove(old_file)
 
     # Print out checks.
-
-    if state.script_language_parity_check.hit_count > 0:
-        if not args.verbose:
-            print(
-                f"{Ansi.YELLOW}{state.script_language_parity_check.hit_count} code samples failed parity check. Use --verbose to get more information.{Ansi.RESET}"
-            )
-        else:
-            print(
-                f"{Ansi.YELLOW}{state.script_language_parity_check.hit_count} code samples failed parity check:{Ansi.RESET}"
-            )
-
-            for class_name in state.script_language_parity_check.hit_map.keys():
-                class_hits = state.script_language_parity_check.hit_map[class_name]
-                print(f'{Ansi.YELLOW}- {len(class_hits)} hits in class "{class_name}"{Ansi.RESET}')
-
-                for context, error in class_hits:
-                    print(f"  - {error} in {format_context_name(context)}")
-        print("")
 
     # Print out warnings and errors, or lack thereof, and exit with an appropriate code.
 
@@ -1774,8 +1733,7 @@ def make_rst_index(grouped_classes: dict[str, list[str]], dry_run: bool, output_
 
 
 RESERVED_FORMATTING_TAGS = ["i", "b", "u", "lb", "rb", "code", "kbd", "center", "url", "br"]
-RESERVED_LAYOUT_TAGS = ["codeblocks"]
-RESERVED_CODEBLOCK_TAGS = ["codeblock", "csharp"]
+RESERVED_CODEBLOCK_TAGS = ["codeblock"]
 RESERVED_CROSSLINK_TAGS = [
     "method",
     "constructor",
@@ -1858,25 +1816,14 @@ def format_text_block(
     # Handle [tags]
     inside_code = False
     inside_code_tag = ""
-    inside_code_tabs = False
     ignore_code_warnings = False
     code_warning_if_intended_string = "If this is intended, use [code skip-lint]...[/code]."
-
-    has_codeblocks_csharp = False
 
     pos = 0
     admonition_pos = -1
     state.reserved_tag_check.reset()
     while True:
-        if state.reserved_tag_check.tag_depth > 2 or (
-            state.reserved_tag_check.tag_depth == 2
-            and admonition_pos == -1
-            and not (
-                len(state.reserved_tag_check.tag_stack) == 2
-                and state.reserved_tag_check.tag_stack[0] == "codeblocks"
-                and state.reserved_tag_check.tag_stack[1] == "csharp"
-            )
-        ):
+        if state.reserved_tag_check.tag_depth > 2 or (state.reserved_tag_check.tag_depth == 2 and admonition_pos == -1):
             print_warning(
                 f"{state.current_class}.xml: Found nested tags [{']['.join(state.reserved_tag_check.tag_stack)}] in {context_name} (online doc will contain invalid RST markup).",
                 state,
@@ -1953,50 +1900,13 @@ def format_text_block(
 
             # Entering codeblocks and inline code tags.
 
-            elif tag_state.name == "codeblocks":
-                if tag_state.closing:
-                    if not has_codeblocks_csharp:
-                        state.script_language_parity_check.add_hit(
-                            state.current_class,
-                            context,
-                            "No C# sample found in [codeblocks]",
-                            state,
-                        )
-
-                    has_codeblocks_csharp = False
-
-                    state.reserved_tag_check.add_closing_tag(tag_state.name)
-                    tag_text = ""
-                    inside_code_tabs = False
-                else:
-                    state.reserved_tag_check.add_opening_tag(tag_state.name)
-                    tag_text = "\n.. tabs::"
-                    inside_code_tabs = True
-
             elif is_in_tagset(tag_state.name, RESERVED_CODEBLOCK_TAGS):
                 state.reserved_tag_check.add_opening_tag(tag_state.name)
 
-                if tag_state.name == "csharp":
-                    if not inside_code_tabs:
-                        print_error(
-                            f"{state.current_class}.xml: C# code block is used outside of [codeblocks] in {context_name}.",
-                            state,
-                        )
-                    else:
-                        has_codeblocks_csharp = True
-                    tag_text = "\n .. code-tab:: csharp\n"
+                if "lang=text" in tag_state.arguments.split(" "):
+                    tag_text = "\n.. code:: text\n"
                 else:
-                    state.script_language_parity_check.add_hit(
-                        state.current_class,
-                        context,
-                        "Code sample is formatted with [codeblock] where [codeblocks] should be used",
-                        state,
-                    )
-
-                    if "lang=text" in tag_state.arguments.split(" "):
-                        tag_text = "\n.. code:: text\n"
-                    else:
-                        tag_text = "\n::\n"
+                    tag_text = "\n::\n"
 
                 inside_code = True
                 inside_code_tag = tag_state.name
@@ -2497,12 +2407,7 @@ def preformat_text_block(text: str, state: State) -> str | None:
                 # Remove extraneous tabs and replace remaining tabs with spaces.
                 result += "\n" + "    " * (tab_count - indent_level + 1) + stripped_line
         else:
-            if (
-                stripped_line.startswith("[codeblock]")
-                or stripped_line.startswith("[codeblock ")
-                or stripped_line.startswith("[csharp]")
-                or stripped_line.startswith("[csharp ")
-            ):
+            if stripped_line.startswith("[codeblock]") or stripped_line.startswith("[codeblock "):
                 if result:
                     result += "\n"
                 result += stripped_line

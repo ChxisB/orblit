@@ -12,7 +12,7 @@ Every figure is a median of several runs with the low and high beside it.
 | Item | Value |
 | --- | --- |
 | Machine | Apple M4 Pro, 12 CPUs, 24 GB, macOS 27.0.1 |
-| Build | `scons -f build_engine.py platform=macos arch=arm64 target=editor tests=yes module_csharp_enabled=no vulkan=no` |
+| Build | `scons -f build_engine.py platform=macos arch=arm64 target=editor tests=yes vulkan=no` |
 | Optimization | the default for an editor target, `optimize=speed_trace`, which is `-O2`, with no LTO |
 | Run mode | `--headless`, no GPU, so no frame time or render cost is measured |
 | Tree | `3aff913d` for the baseline, `f4246869` for the after column |
@@ -90,7 +90,6 @@ suite still has 1407 cases and 359,288 assertions, all passing.
 | Candidate | Why it stays |
 | --- | --- |
 | Run the shell-environment load on a thread or lazily | `setenv` is not thread-safe, and the gain shows only on a Finder launch, which this machine could not test. |
-| Speed up the C++ editor UI start | That UI is planned for removal. |
 | A clock seam in `RotatedFileLogger` | The counter fixes the cause. A seam adds API only for a test. |
 | Web `optimize=speed` | It costs about 5 MiB of wasm per the note in `detect.py`, and no real-browser frame time exists to show a gain. |
 
@@ -100,9 +99,6 @@ suite still has 1407 cases and 359,288 assertions, all passing.
 | --- | --- | --- | --- |
 | Release template wasm | 29,786,195 | 6,254,150 | 8,844,456 |
 | Debug template wasm | 30,684,849 | 6,420,514 | 8,925,817 |
-| .NET `_framework`, 9 files | 4,487,608 | 1,416,405 | 1,743,031 |
-
-The `_framework` sizes are the build's own `.br` and `.gz` files.
 
 The release wasm is only 2.6% smaller than the debug one. Both build with
 `-Os`, because `engine/platform/web/detect.py` sets `optimize=size` for every

@@ -16,8 +16,6 @@ env:
   SCONS_FLAGS: >-
     dev_mode=yes
     module_text_system_fallback_enabled=yes
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
   ASAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/dist/error_suppressions/asan.txt:alloc_dealloc_mismatch=0
   LSAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/dist/error_suppressions/lsan.txt
   TSAN_OPTIONS: color=always:print_suppressions=1:suppressions=${{ github.workspace }}/dist/error_suppressions/tsan.txt
@@ -33,12 +31,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: Editor with C#
-            id: linux-editor-csharp
+          - name: Editor
+            id: linux-editor
             target: editor
-            scons-flags: module_csharp_enabled=yes compiledb=yes
-            bin: ./bin/orblit.linuxbsd.editor.x86_64.csharp
-            dotnet: true
+            scons-flags: compiledb=yes
+            bin: ./bin/orblit.linuxbsd.editor.x86_64
             doc-check: true
             export-test: true
             api-check: true
@@ -87,18 +84,16 @@ jobs:
             bin: ./bin/orblit.linuxbsd.editor.dev.x86_64.llvm.san
             free-space: true
 
-          - name: Release template with C#
-            id: linux-template-csharp
+          - name: Release template
+            id: linux-template
             target: template_release
-            scons-flags: module_csharp_enabled=yes
-            bin: ./bin/orblit.linuxbsd.template_release.x86_64.csharp
+            bin: ./bin/orblit.linuxbsd.template_release.x86_64
             upload: true
 
-          - name: Debug template with C#
-            id: linux-template-csharp-debug
+          - name: Debug template
+            id: linux-template-debug
             target: template_debug
-            scons-flags: module_csharp_enabled=yes
-            bin: ./bin/orblit.linuxbsd.template_debug.x86_64.csharp
+            bin: ./bin/orblit.linuxbsd.template_debug.x86_64
             upload: true
 
           - name: Minimal release template
@@ -161,17 +156,6 @@ jobs:
           python-version: "3.10"
           scons-version: "4.4"
 
-      # The runner ships newer SDKs. Removing them proves that the oldest supported SDK builds.
-      - name: Remove preinstalled .NET SDKs
-        if: matrix.dotnet
-        run: sudo rm -rf /usr/share/dotnet/sdk/*
-
-      - name: Install the oldest supported .NET SDK
-        if: matrix.dotnet
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: 10.0.100
-
       - name: Fetch AccessKit
         id: accesskit
         uses: ./.github/actions/fetch-sdk
@@ -206,16 +190,6 @@ jobs:
         with:
           files: ${{ inputs.cpp-files }}
 
-      - name: Generate C# glue
-        if: matrix.dotnet
-        run: ${{ matrix.bin }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
-
-      - name: Build .NET solutions
-        if: matrix.dotnet
-        run: |
-          dotnet --info
-          ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=linuxbsd --werror
-
       - name: Strip binaries
         if: matrix.upload
         run: |
@@ -234,10 +208,6 @@ jobs:
           ${{ matrix.bin }} --version
           ${{ matrix.bin }} --help
           ${{ matrix.bin }} --headless --test --force-colors
-
-      - name: Run .NET source generator tests
-        if: matrix.dotnet
-        run: dotnet test engine/modules/scripting/csharp/editor/Orblit.NET.Sdk/Orblit.SourceGenerators.Tests
 
       # A diff here means a code change that left the class reference out of date.
       - name: Check the class reference
