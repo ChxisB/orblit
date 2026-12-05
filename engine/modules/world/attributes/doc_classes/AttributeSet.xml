@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="AttributeSet" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		The stats of one actor, with modifiers, timed effects and pools such as health.
+	</brief_description>
+	<description>
+		An attribute set holds the numbers that describe a player, an enemy or an item: health, stamina, speed, armor. Add an [AttributeDefinition] for each one to [member definitions].
+		A stat has a base value. Modifiers change it and come from a named source, such as a piece of gear or a spell. [method get_value] reads the result. The value is worked out when a modifier changes, so reading it costs one lookup.
+		The value is [code](base + flat modifiers) * (1 + percent modifiers)[/code], then clamped to the range of the definition. Percent modifiers add together, so two of [code]0.5[/code] give twice the base, not 2.25 times. A set modifier replaces the result with its amount, and the newest one wins.
+		A pool also holds a current amount between the minimum and the value. [method change_current] lowers or raises it. A pool with a regeneration rate fills or drains by itself. A lower maximum cuts the current amount. A higher maximum does not heal.
+		The set steps only while a timed modifier is running or a pool is regenerating. At rest it costs nothing per frame.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_attribute">
+			<return type="void" />
+			<param index="0" name="definition" type="AttributeDefinition" />
+			<description>
+				Adds an attribute and appends [param definition] to [member definitions]. Prints an error and adds nothing if the name is empty or taken, or the minimum is above the maximum.
+			</description>
+		</method>
+		<method name="add_modifier">
+			<return type="void" />
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="source" type="StringName" />
+			<param index="2" name="kind" type="int" enum="AttributeSet.ModifierKind" />
+			<param index="3" name="amount" type="float" />
+			<param index="4" name="duration" type="float" default="0.0" />
+			<description>
+				Changes [param attribute] with a modifier named after [param source]. A [param duration] above zero ends the modifier after that many seconds. Otherwise it lasts until [method remove_modifiers] is called with the same source.
+				A modifier with the same source and kind on the same attribute is replaced, not added again. Applying one piece of gear twice counts once. For [constant MODIFIER_PERCENT] the amount is a fraction, so [code]0.25[/code] adds a quarter.
+			</description>
+		</method>
+		<method name="change_current">
+			<return type="void" />
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="amount" type="float" />
+			<description>
+				Adds [param amount] to the current amount of a pool, which may be negative. The result stays between the minimum and the value. Does nothing to a stat.
+			</description>
+		</method>
+		<method name="get_base" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="attribute" type="StringName" />
+			<description>
+				Returns the base value of [param attribute], before modifiers.
+			</description>
+		</method>
+		<method name="get_current" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="attribute" type="StringName" />
+			<description>
+				Returns the current amount of a pool. For a stat it returns the value.
+			</description>
+		</method>
+		<method name="get_value" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="attribute" type="StringName" />
+			<description>
+				Returns the value of [param attribute] with every modifier applied. For a pool this is its maximum. Prints an error and returns [code]0.0[/code] if the set has no such attribute.
+			</description>
+		</method>
+		<method name="has_attribute" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="attribute" type="StringName" />
+			<description>
+				Returns [code]true[/code] if the set has an attribute with this name.
+			</description>
+		</method>
+		<method name="has_modifier" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="source" type="StringName" />
+			<param index="2" name="kind" type="int" enum="AttributeSet.ModifierKind" />
+			<description>
+				Returns [code]true[/code] if [param attribute] has a modifier of this source and kind.
+			</description>
+		</method>
+		<method name="remove_modifiers">
+			<return type="void" />
+			<param index="0" name="source" type="StringName" />
+			<description>
+				Removes every modifier from [param source], on every attribute. Take off a piece of gear or end a spell with this.
+			</description>
+		</method>
+		<method name="set_base">
+			<return type="void" />
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="base" type="float" />
+			<description>
+				Sets the base value of [param attribute]. It is kept inside the range of the definition.
+			</description>
+		</method>
+		<method name="set_current">
+			<return type="void" />
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="current" type="float" />
+			<description>
+				Sets the current amount of a pool, kept between the minimum and the value. Does nothing to a stat.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="definitions" type="AttributeDefinition[]" setter="set_definitions" getter="get_definitions" default="[]">
+			The attributes of the set, as an array of [AttributeDefinition]. Assigning it rebuilds the set and drops every modifier. A definition that has an empty or repeated name, or a minimum above its maximum, is skipped with a warning.
+		</member>
+	</members>
+	<signals>
+		<signal name="current_changed">
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="previous" type="float" />
+			<param index="2" name="current" type="float" />
+			<description>
+				Emitted when the current amount of a pool changes. A health bar listens to this.
+			</description>
+		</signal>
+		<signal name="depleted">
+			<param index="0" name="attribute" type="StringName" />
+			<description>
+				Emitted once when a pool falls to its minimum from above it. It is not emitted again until the pool has gone above the minimum and come back.
+			</description>
+		</signal>
+		<signal name="value_changed">
+			<param index="0" name="attribute" type="StringName" />
+			<param index="1" name="previous" type="float" />
+			<param index="2" name="value" type="float" />
+			<description>
+				Emitted when the value of an attribute changes, because a modifier came, went or ran out, or the base changed. For a pool the value is its maximum.
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="MODIFIER_FLAT" value="0" enum="ModifierKind">
+			Adds the amount to the base value.
+		</constant>
+		<constant name="MODIFIER_PERCENT" value="1" enum="ModifierKind">
+			Scales the sum of the base and flat modifiers. The amount is a fraction, and fractions of different sources add together.
+		</constant>
+		<constant name="MODIFIER_SET" value="2" enum="ModifierKind">
+			Replaces the value with the amount. If there are several, the newest wins. The range of the definition still applies.
+		</constant>
+	</constants>
+</class>
