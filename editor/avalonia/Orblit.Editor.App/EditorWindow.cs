@@ -123,6 +123,12 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
     bool _inView;
     bool _popOutNext;
     bool _planar;
+    // The Both workspace shows a 2D view beside the 3D one. The keys of the 2D tools go to the view the pointer is over.
+    bool _both;
+    bool _overSide;
+    ViewportControl? _side;
+    Func<ViewportControl?>? _openSide;
+    Action? _closeSide;
     // The file that keeps the layout, while there is one to keep it in.
     EditorSettings? _layoutFile;
     bool _layoutSavePending;
@@ -529,8 +535,14 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         ShowGame();
     }
 
-    public void ShowViewport(ViewportControl viewport)
+    /// <summary>
+    /// Shows the engine's view. The Both workspace asks <paramref name="openSide"/> for a 2D view when it is chosen,
+    /// and tells <paramref name="closeSide"/> when it goes. A window given neither shows 3D alone in Both.
+    /// </summary>
+    public void ShowViewport(ViewportControl viewport, Func<ViewportControl?>? openSide = null, Action? closeSide = null)
     {
+        (_openSide, _closeSide) = (openSide, closeSide);
+        viewport.PointerEntered += (_, _) => _overSide = false;
         viewport.Ended += () => Fail("The engine window was closed. Restart the editor to see the scene.");
         viewport.Clicked += ClickAt;
         viewport.RulerSource = () => _toolbar.Measures && _scene is not null ? _ruler.Shown(_scene.FramePointOf) : null;
@@ -545,14 +557,52 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         viewport.HandlesSource = () => _gizmoTarget == 0 ? null : _scene?.HandlesOf(_gizmoTarget, _toolbar.Space);
         viewport.RingsSource = () => _gizmoTarget == 0 ? null : _scene?.RingsOf(_gizmoTarget, _toolbar.Space);
         viewport.GizmoDragged += DragSelected;
-        viewport.GizmoReleased += () =>
-        {
-            _scene?.EndDrag();
-            _history.Commit(_dragged);
-        };
+        viewport.GizmoReleased += EndDrag;
         viewport.Orbited += _center.Overlay.Orbit;
         _center.Overlay.IsVisible = true;
         _viewport.Content = viewport;
+    }
+
+    void EndDrag()
+    {
+        _scene?.EndDrag();
+        _history.Commit(_dragged);
+    }
+
+    // The 2D view of the Both workspace. It shares the scene, the selection and the 2D tools with the 2D workspace.
+    // The 3D control comes first in the window, so it runs the engine frame before this one reads its own.
+    void ShowSide(bool on)
+    {
+        if (on == (_side is not null))
+        {
+            return;
+        }
+
+        if (!on)
+        {
+            // The control goes first, so it stops reading before the engine frees what it reads.
+            _center.Side.Content = null;
+            _side = null;
+            _overSide = false;
+            _closeSide?.Invoke();
+            return;
+        }
+
+        if (_openSide?.Invoke() is not { } side)
+        {
+            return;
+        }
+
+        side.PlanarSource = () => true;
+        side.MarkSource = PivotOfSelected;
+        side.GripSource = () => _center.Planar.Grip;
+        side.Clicked += (point, _) => _scenePane.Select(_scene!.PickPlanarAt(point));
+        side.PlanarMoved += DragPlanar;
+        side.Zoomed += _ => _center.Planar.Refresh();
+        side.PlanarPanned += _ => _center.Planar.Refresh();
+        side.GizmoReleased += EndDrag;
+        side.PointerEntered += (_, _) => _overSide = true;
+        _center.Side.Content = _side = side;
     }
 
     // Reads the outline again and selects the entity with this handle. Zero selects nothing.
@@ -580,8 +630,10 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         _docks.UseWorkspaceHides(ownColumns);
         _center.ShowWorkspace(name);
         _planar = name == TitleBar.Planar;
+        _both = name == TitleBar.Both;
         _center.Overlay.Planar = _planar;
         _scene?.ShowPlanar(_planar);
+        ShowSide(_both);
     }
 
     // A click on empty space selects nothing. The 3D tools that change what a click does have no 2D form yet.
@@ -1086,13 +1138,13 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         (Key.F, var modifiers) when modifiers == CommandKey && _script.IsEffectivelyVisible => _script.FindButton,
         (Key.B, var modifiers) when modifiers == (CommandKey | KeyModifiers.Shift) && _script.IsEffectivelyVisible => _script.CheckButton,
         (Key.F, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) => _frame,
-        (Key.Q, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && _center.Planar.IsVisible => _center.Planar.SelectButton,
-        (Key.W, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && _center.Planar.IsVisible => _center.Planar.MoveButton,
-        (Key.E, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && _center.Planar.IsVisible => _center.Planar.RotateButton,
-        (Key.R, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && _center.Planar.IsVisible => _center.Planar.ScaleButton,
-        (Key.OemMinus, var modifiers) when modifiers == CommandKey && _center.Planar.IsVisible => _center.Planar.ZoomOutButton,
-        (Key.D0, var modifiers) when modifiers == CommandKey && _center.Planar.IsVisible => _center.Planar.ZoomButton,
-        (Key.OemPlus, var modifiers) when modifiers == CommandKey && _center.Planar.IsVisible => _center.Planar.ZoomInButton,
+        (Key.Q, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && Keys2D => _center.Planar.SelectButton,
+        (Key.W, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && Keys2D => _center.Planar.MoveButton,
+        (Key.E, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && Keys2D => _center.Planar.RotateButton,
+        (Key.R, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) && Keys2D => _center.Planar.ScaleButton,
+        (Key.OemMinus, var modifiers) when modifiers == CommandKey && Keys2D => _center.Planar.ZoomOutButton,
+        (Key.D0, var modifiers) when modifiers == CommandKey && Keys2D => _center.Planar.ZoomButton,
+        (Key.OemPlus, var modifiers) when modifiers == CommandKey && Keys2D => _center.Planar.ZoomInButton,
         (Key.Q, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) => _toolbar.SelectButton,
         (Key.W, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) => _toolbar.MoveButton,
         (Key.E, KeyModifiers.None) when e.Source is not (TextBox or ComboBox) => _toolbar.RotateButton,
@@ -1105,6 +1157,9 @@ internal sealed class EditorWindow : Window, IAppMenuTarget
         (Key.Escape, KeyModifiers.None) when _toolbar.Measures => _toolbar.RulerButton,
         _ => null,
     };
+
+    // The 2D tools take their keys when only they show, or in the Both workspace while the pointer is over the 2D view.
+    bool Keys2D => _center.Planar.IsVisible && (!_both || _overSide);
 
     // An erase key in another pane means that pane's own thing, so erase acts only from the window, the scene pane
     // or the viewport while the scene shows.

@@ -57,13 +57,13 @@ public sealed class HeaderTests
     }
 
     [Fact]
-    public void The_list_gives_2D_and_3D_under_World_Visual_and_Code_under_Logic_and_nothing_under_Game()
+    public void The_list_gives_2D_3D_and_Both_under_World_Visual_and_Code_under_Logic_and_nothing_under_Game()
     {
         UiThread.Run(() =>
         {
             var window = OpenAtReferenceSize();
 
-            Assert.Equal(["2D", "3D"], ModesOf(window, 0));
+            Assert.Equal(["2D", "3D", "Both"], ModesOf(window, 0));
             Assert.Equal(["Graph", "Script"], ModesOf(window, 1));
             Assert.Empty(ModesOf(window, 2));
         });

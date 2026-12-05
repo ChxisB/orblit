@@ -35,6 +35,7 @@ internal static partial class EditorIcons
         s_icons["Sliders"] = Line("M4 7h9M17 7h3M15 5v4M4 17h3M11 17h9M9 15v4");
         // Ours: the buttons that move the AI chat into a dock panel and back into its popover.
         s_icons["DockRight"] = Line("M4 5.5h16v13H4zM14.5 5.5v13");
+        s_icons["Split"] = Line("M4 5.5h16v13H4zM12 5.5v13");
         s_icons["Popover"] = Line("M4.5 5h15v10.5H13L10 19v-3.5H4.5z");
         // The launcher's Start page: its nav mark and the three word cards.
         s_icons["Home"] = Line("M3 11l9-8 9 8M5 10v10h14V10");

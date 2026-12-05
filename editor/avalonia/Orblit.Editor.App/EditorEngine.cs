@@ -32,6 +32,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     readonly EngineAutoloads _autoloads;
     readonly EngineInputMap _inputMap;
     Process? _game;
+    PlanarSide? _side;
     readonly List<Process> _copies = [];
     bool _sunPreview = true;
     bool _skyPreview = true;
@@ -134,6 +135,35 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
         return control;
     }
 
+    /// <summary>
+    /// Opens a second, 2D view of the same scene and routes the 2D calls to it. Null for a headless engine. The control
+    /// does not run the engine, so the control from <see cref="CreateViewport"/> must be shown too, and ticks first.
+    /// </summary>
+    public ViewportControl? OpenSide()
+    {
+        if (_viewport is null || _side is not null)
+        {
+            return null;
+        }
+
+        var side = _side = new PlanarSide(_host);
+        var control = new ViewportControl(() => false, side.Readback.TryRead);
+        control.PlanarPanned += side.Camera.Pan;
+        control.Zoomed += side.Camera.Zoom;
+        control.SizeWanted += side.Readback.Resize;
+        return control;
+    }
+
+    /// <summary>Closes the view <see cref="OpenSide"/> opened. Its control must be out of the window first.</summary>
+    public void CloseSide()
+    {
+        _side?.Dispose();
+        _side = null;
+    }
+
+    // The camera the 2D calls use: the side view's while it is open, else the one on the stage root.
+    PlanarCamera ActivePlanar => _side?.Camera ?? _viewport!.Planar;
+
     public OutlineNode? Outline() => _session.Outline();
 
     public bool IsEntity3D(nint entity) => _session.IsEntity3D(entity);
@@ -168,15 +198,21 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
 
     public void ShowPlanar(bool on) => _viewport?.Planar.SetOn(on);
 
-    public nint PickPlanarAt(Vector2 framePoint) => _viewport is null ? 0 : _session.PickPlanar(_viewport.Planar, framePoint);
+    public nint PickPlanarAt(Vector2 framePoint) => _viewport is null ? 0 : _session.PickPlanar(ActivePlanar, framePoint);
 
     public Vector2? PlanarPivotOf(nint entity) =>
-        _viewport is null || !_session.IsEntity2D(entity) ? null : _viewport.Planar.PivotOf(entity);
+        _viewport is null || !_session.IsEntity2D(entity) ? null : ActivePlanar.PivotOf(entity);
 
     public PlanarView PlanarView
     {
-        get => _viewport?.Planar.View ?? PlanarView.Start;
-        set => _viewport?.Planar.View = value;
+        get => _viewport is null ? PlanarView.Start : ActivePlanar.View;
+        set
+        {
+            if (_viewport is not null)
+            {
+                ActivePlanar.View = value;
+            }
+        }
     }
 
     public bool IsCanvasItem(nint entity) => _session.IsCanvasItem(entity);
@@ -185,7 +221,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     {
         if (_viewport is not null)
         {
-            _session.MovePlanar(_viewport.Planar, entity, move);
+            _session.MovePlanar(ActivePlanar, entity, move);
         }
     }
 
@@ -193,7 +229,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     {
         if (_viewport is not null)
         {
-            _session.RotatePlanar(_viewport.Planar, entity, move);
+            _session.RotatePlanar(ActivePlanar, entity, move);
         }
     }
 
@@ -201,7 +237,7 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     {
         if (_viewport is not null)
         {
-            _session.ScalePlanar(_viewport.Planar, entity, move);
+            _session.ScalePlanar(ActivePlanar, entity, move);
         }
     }
 
@@ -752,11 +788,12 @@ internal sealed class EditorEngine : IEditorScene, IDisposable
     }
 
     // Games end with the editor, since nothing would be left to stop them and a paused one would stay frozen. The
-    // readback holds a texture the engine owns, so it goes before the host.
+    // readbacks hold textures the engine owns, so they go before the host.
     public void Dispose()
     {
         Stop();
         _debug.Dispose();
+        CloseSide();
         _viewport?.Readback.Dispose();
         _host.Dispose();
         Log.Dispose();
