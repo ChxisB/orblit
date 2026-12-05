@@ -16,13 +16,13 @@ class Interactor3D final : public Entity3D {
 	ORBLIT_CLASS(Interactor3D, Entity3D);
 
 public:
-	enum ScanMode {
+	enum ScanKind {
 		SCAN_RAY,
 		SCAN_NEARBY,
 	};
 
 private:
-	ScanMode scan_mode = SCAN_RAY;
+	ScanKind scan_mode = SCAN_RAY;
 	StringName action = StringName("interact");
 	float reach = 3.0f;
 	float view_angle = 120.0f;
@@ -73,8 +73,8 @@ public:
 	// without a stage clock.
 	void tick(float p_delta);
 
-	void set_scan_mode(ScanMode p_mode) { scan_mode = p_mode; }
-	ScanMode get_scan_mode() const { return scan_mode; }
+	void set_scan_mode(ScanKind p_mode) { scan_mode = p_mode; }
+	ScanKind get_scan_mode() const { return scan_mode; }
 	void set_action(const StringName &p_action);
 	StringName get_action() const { return action; }
 	void set_reach(float p_reach);
@@ -89,4 +89,4 @@ public:
 	PackedStringArray get_configuration_warnings() const override;
 };
 
-VARIANT_ENUM_CAST(Interactor3D::ScanMode);
+VARIANT_ENUM_CAST(Interactor3D::ScanKind);
