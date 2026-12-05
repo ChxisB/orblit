@@ -74,6 +74,14 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## attributes
+
+`entity_add` creates an `AttributeSet`. It holds the stats of one actor. Give it an array of `AttributeDefinition` resources in `definitions`. Each has an `attribute_name`, a `base_value`, a `minimum` and a `maximum`. Set `pool` for an attribute with a current amount, such as health. A pool starts full. Its `regeneration` is the amount it gains each second, and a negative number drains it.
+
+From a script, `add_modifier(attribute, source, kind, amount, duration)` changes a stat. `MODIFIER_FLAT` adds. `MODIFIER_PERCENT` scales by a fraction, so `0.25` adds a quarter, and percent modifiers from different sources add together. `MODIFIER_SET` replaces the value. A duration above zero ends the modifier by itself. `remove_modifiers(source)` removes everything from one source, for example when gear comes off.
+
+`get_value` reads a stat with every modifier applied. For a pool it is the maximum. `get_current` reads the current amount of a pool. `change_current` adds a number to it, and it stops at the minimum and the value. The set sends `value_changed`, `current_changed` and `depleted`.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.
