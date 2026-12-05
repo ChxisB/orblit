@@ -100,11 +100,15 @@ float VoxelField::get_distance(const Vector3 &p_voxel) const {
 		const Vector3 local = voxel - Vector3(to_chunk(voxel)) * VoxelChunk::SIZE;
 		corners[i] = VoxelChunk::decode(chunk->get(local.x, local.y, local.z));
 	}
-	const float x00 = Math::lerp(corners[0], corners[1], t.x);
-	const float x10 = Math::lerp(corners[2], corners[3], t.x);
-	const float x01 = Math::lerp(corners[4], corners[5], t.x);
-	const float x11 = Math::lerp(corners[6], corners[7], t.x);
-	return Math::lerp(Math::lerp(x00, x10, t.y), Math::lerp(x01, x11, t.y), t.z);
+	// The weights are floats so the call matches the float overload when real_t is double.
+	const float tx = t.x;
+	const float ty = t.y;
+	const float tz = t.z;
+	const float x00 = Math::lerp(corners[0], corners[1], tx);
+	const float x10 = Math::lerp(corners[2], corners[3], tx);
+	const float x01 = Math::lerp(corners[4], corners[5], tx);
+	const float x11 = Math::lerp(corners[6], corners[7], tx);
+	return Math::lerp(Math::lerp(x00, x10, ty), Math::lerp(x01, x11, ty), tz);
 }
 
 bool VoxelField::apply_to_chunk(const Vector3i &p_position, const VoxelShape &p_shape, EditMode p_mode, VoxelChunk &r_before) {
