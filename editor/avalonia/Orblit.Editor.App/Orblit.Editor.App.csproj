@@ -32,6 +32,8 @@
     <AvaloniaResource Include="Assets/Fonts/*.ttf" />
     <!-- The font license asks for its text to travel with the font files. -->
     <None Include="Assets/Fonts/LICENSE.Geist.txt" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The icon license asks for its text to travel with the icons, which are drawn from the table in the app. -->
+    <None Include="../../icons/lucide/LICENSE" Link="LICENSE.Lucide.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>
