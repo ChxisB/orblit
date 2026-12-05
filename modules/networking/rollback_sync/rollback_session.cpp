@@ -11,7 +11,9 @@ Error RollbackConfig::validate(const RollbackConfig &in_config) {
 	// A delay of half the window or more leaves too little room to guess ahead.
 	const bool delay_ok = in_config.input_delay >= 0 && in_config.input_delay <= MAX_DELAY && in_config.input_delay < in_config.window / 2;
 	const bool delta_ok = in_config.delta_limit >= 0 && in_config.delta_limit <= in_config.slots;
-	return players_ok && size_ok && delay_ok && delta_ok ? OK : ERR_INVALID_PARAMETER;
+	// This peer must sit in a filled seat. The mask is read only when `players` is in range.
+	const bool seat_ok = players_ok && ((in_config.occupied_seats >> in_config.local_player) & 1) != 0;
+	return players_ok && size_ok && delay_ok && delta_ok && seat_ok ? OK : ERR_INVALID_PARAMETER;
 }
 
 RollbackSession::RollbackSession(const RollbackConfig &in_config, RollbackGame &in_game, RollbackLink &in_link) :
@@ -34,7 +36,9 @@ RollbackSession::RollbackSession(const RollbackConfig &in_config, RollbackGame &
 	message.resize_initialized(MAX_MESSAGE_SIZE);
 	known.resize(config.players);
 	acked.resize(config.players);
+	seat_from.resize(config.players);
 	for (int p = 0; p < config.players; p++) {
+		seat_from[p] = ((config.occupied_seats >> p) & 1) != 0 ? 0 : EMPTY_SEAT;
 		// Nobody can have pressed anything before the first tick the delay allows.
 		for (int t = 0; t < config.input_delay; t++) {
 			held[input_index(p, t)] = { t, 0 };
@@ -65,9 +69,11 @@ int RollbackSession::hash_index(int64_t in_tick) const {
 }
 
 int64_t RollbackSession::get_confirmed_tick() const {
-	int64_t least = known[0];
-	for (int p = 1; p < config.players; p++) {
-		least = MIN(least, known[p]);
+	int64_t least = INT64_MAX;
+	for (int p = 0; p < config.players; p++) {
+		if (is_seated(p)) {
+			least = MIN(least, known[p]);
+		}
 	}
 	return least;
 }
@@ -75,7 +81,7 @@ int64_t RollbackSession::get_confirmed_tick() const {
 int64_t RollbackSession::get_least_acked() const {
 	int64_t least = INT64_MAX;
 	for (int p = 0; p < config.players; p++) {
-		if (p != config.local_player) {
+		if (p != config.local_player && is_seated(p)) {
 			least = MIN(least, acked[p]);
 		}
 	}
@@ -88,6 +94,9 @@ bool RollbackSession::is_stalled() const {
 }
 
 int64_t RollbackSession::get_input_for(int in_player, int64_t in_tick) const {
+	if (in_tick < seat_from[in_player]) {
+		return 0;
+	}
 	const HeldInput &input = held[input_index(in_player, in_tick)];
 	if (input.tick == in_tick) {
 		return input.value;
@@ -153,6 +162,7 @@ void RollbackSession::finalize_hashes() {
 		if (settled) {
 			const int slot = hash_index(final_to);
 			finals[slot] = { final_to, hash_state(settled, config.slots) };
+			capture_join_state(final_to, settled);
 			for (int p = 0; p < config.players; p++) {
 				if (p != config.local_player) {
 					check_hash(p, final_to);
@@ -160,6 +170,13 @@ void RollbackSession::finalize_hashes() {
 			}
 		}
 		final_to++;
+	}
+}
+
+void RollbackSession::capture_join_state(int64_t in_tick, const int64_t *in_settled) {
+	if (join_pending && in_tick == join_tick) {
+		memcpy(join_state.ptr(), in_settled, size_t(config.slots) * sizeof(int64_t));
+		join_pending = false;
 	}
 }
 
@@ -202,7 +219,8 @@ void RollbackSession::accept_input(int in_player, int64_t in_tick, int64_t in_va
 int RollbackSession::write_message(int in_player) {
 	uint8_t *out = message.ptr();
 	const int64_t newest = known[config.local_player];
-	const int64_t first = MAX(acked[in_player], newest - MAX_BATCH);
+	// A seat opened for a join can be owed inputs from a tick this session has not reached.
+	const int64_t first = MIN(newest, MAX(acked[in_player], newest - MAX_BATCH));
 	const int count = int(newest - first);
 	const HashEntry latest = final_to > 0 ? finals[hash_index(final_to - 1)] : HashEntry();
 	out[0] = MAGIC;
@@ -219,7 +237,7 @@ int RollbackSession::write_message(int in_player) {
 
 void RollbackSession::send_all() {
 	for (int p = 0; p < config.players; p++) {
-		if (p != config.local_player) {
+		if (p != config.local_player && is_seated(p)) {
 			link.send(p, message.ptr(), write_message(p));
 		}
 	}
@@ -243,7 +261,7 @@ RollbackSession::AdvanceResult RollbackSession::advance(int64_t in_local_input) 
 }
 
 void RollbackSession::receive(int in_from, const uint8_t *in_data_arg, int in_size_arg) {
-	if (in_from < 0 || in_from >= config.players || in_from == config.local_player || in_size_arg < HEADER_SIZE || in_data_arg[0] != MAGIC) {
+	if (in_from < 0 || in_from >= config.players || in_from == config.local_player || !is_seated(in_from) || in_size_arg < HEADER_SIZE || in_data_arg[0] != MAGIC) {
 		return;
 	}
 	const int count = in_data_arg[1];
@@ -272,6 +290,59 @@ Error RollbackSession::set_start_value(int in_slot, int64_t in_value) {
 		return ERR_UNAVAILABLE;
 	}
 	state[in_slot] = in_value;
+	return OK;
+}
+
+Error RollbackSession::start_at(int64_t in_tick, const int64_t *in_state_arg) {
+	if (tick != 0) {
+		return ERR_UNAVAILABLE;
+	}
+	if (in_state_arg == nullptr || in_tick < 0 || in_tick > MAX_TICK - 2 * config.window) {
+		return ERR_INVALID_PARAMETER;
+	}
+	tick = in_tick;
+	final_to = in_tick;
+	memcpy(state.ptr(), in_state_arg, size_t(config.slots) * sizeof(int64_t));
+	for (int p = 0; p < config.players; p++) {
+		if (p == config.local_player) {
+			// Nobody can have pressed anything before the first tick the delay allows.
+			known[p] = in_tick + config.input_delay;
+			for (int64_t t = in_tick; t < known[p]; t++) {
+				held[input_index(p, t)] = { t, 0 };
+			}
+		} else if (is_seated(p)) {
+			// The peers play on from this tick and have sent nothing of it yet.
+			known[p] = in_tick;
+			acked[p] = in_tick + config.input_delay;
+		}
+	}
+	return OK;
+}
+
+Error RollbackSession::open_seat(int in_player, int64_t in_tick) {
+	if (in_player < 0 || in_player >= config.players || in_tick < 0 || in_tick > MAX_TICK - 2 * config.window) {
+		return ERR_INVALID_PARAMETER;
+	}
+	if (is_seated(in_player)) {
+		return ERR_ALREADY_IN_USE;
+	}
+	if (in_tick < tick) {
+		return ERR_UNAVAILABLE;
+	}
+	if (join_pending) {
+		return ERR_BUSY;
+	}
+	// The joiner's inputs for the ticks the delay covers are known to be 0, as at the start.
+	seat_from[in_player] = in_tick;
+	known[in_player] = in_tick + config.input_delay;
+	// The joiner has none of the inputs from the join tick on.
+	acked[in_player] = in_tick;
+	for (int64_t t = in_tick; t < known[in_player]; t++) {
+		held[input_index(in_player, t)] = { t, 0 };
+	}
+	join_tick = in_tick;
+	join_pending = true;
+	join_state.resize_initialized(config.slots);
 	return OK;
 }
 
