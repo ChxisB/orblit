@@ -14,6 +14,7 @@ internal sealed class EditorSettings(string file)
     const string ProjectsKey = "projects_folder";
     const string PaletteKey = "palette";
     const string FirstStepsKey = "first_steps_hidden";
+    const string BothSplitKey = "both_split";
 
     /// <summary>The folder New project puts each new project in, as people type it, with "~" for home.</summary>
     public string ProjectsFolder() =>
@@ -36,6 +37,18 @@ internal sealed class EditorSettings(string file)
     /// <summary>Keeps the First steps card hidden in every later session.</summary>
     public void HideFirstSteps() =>
         Rewrite(EditorSection, line => line.StartsWith($"{FirstStepsKey}=", StringComparison.Ordinal), [Line(FirstStepsKey, "true")]);
+
+    /// <summary>The share of the middle the 2D view takes in the Both workspace. A missing or unreadable value gives half.</summary>
+    public double BothSplit() =>
+        Section(EditorSection).GetValueOrDefault(BothSplitKey) is { } text
+        && double.TryParse(text, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var share)
+        && double.IsFinite(share)
+            ? Math.Clamp(share, 0, 1)
+            : 0.5;
+
+    /// <summary>Saves the share the 2D view takes in the Both workspace.</summary>
+    public void SetBothSplit(double share) =>
+        Rewrite(EditorSection, line => line.StartsWith($"{BothSplitKey}=", StringComparison.Ordinal), [Line(BothSplitKey, share.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture))]);
 
     /// <summary>The keys and values of a section. A section that cannot be read has none.</summary>
     public IReadOnlyDictionary<string, string> Section(string name)

@@ -33,18 +33,39 @@ internal sealed class CenterArea : Grid
     // The strip of the island's top edge that takes the drag.
     const double GripHeight = 6;
 
+    // The strip between the two views of the Both workspace that takes the drag, and the least width each view keeps.
+    const double SplitterWidth = 8;
+
+    /// <summary>The least width each view of the Both workspace keeps. The 3D tools need this much to stay whole.</summary>
+    internal const double LeastSide = 256;
+
+    /// <summary>The least width of the middle in the Both workspace: two views and the line between them.</summary>
+    internal const double LeastBoth = (2 * LeastSide) + SplitterWidth;
+
+    internal const double EvenRatio = 0.5;
+
     static readonly TimeSpan DrawerTime = TimeSpan.FromMilliseconds(160);
 
     readonly Dictionary<string, Control> _views = [];
     readonly Grid _stage = new() { RowDefinitions = new RowDefinitions($"{DockTabs.StripHeight},*") };
-    // Two equal columns. Every layer spans both, except in the Both workspace, which gives the left to the 2D view.
-    readonly Grid _main = new() { ColumnDefinitions = new ColumnDefinitions("*,*") };
+    // Two views and the line between them. Every layer spans all three, except in the Both workspace, which gives the
+    // left to the 2D view and the right to the 3D view.
+    readonly Grid _main = new() { ColumnDefinitions = new ColumnDefinitions($"*,{SplitterWidth},*") };
     readonly Control _viewport;
     // Clipped, so a panel taller than the drawer shows only the part the drawer has opened.
     readonly Border _drawer = new() { Height = 0, ClipToBounds = true };
     // The height of the open panel. The drawer is this and the line under it, and the user drags it.
     readonly Grid _panels = new() { Height = OutputPanel.PanelHeight, VerticalAlignment = Avalonia.Layout.VerticalAlignment.Bottom };
     readonly Border _grip = new() { Height = GripHeight, Background = Brushes.Transparent, Cursor = new Cursor(StandardCursorType.SizeNorthSouth), VerticalAlignment = Avalonia.Layout.VerticalAlignment.Top, IsVisible = false };
+    readonly Border _splitter = new()
+    {
+        Background = Brushes.Transparent,
+        Cursor = new Cursor(StandardCursorType.SizeWestEast),
+        IsVisible = false,
+    };
+    // The share of the middle the 2D view wants. A narrow window fits it without forgetting it.
+    double _ratio = EvenRatio;
+    bool _splitting;
     bool _slides = true;
     // The pointer's height in this column and the panel's height where a drag of the grip began.
     (double At, double Height)? _grabbed;
@@ -102,8 +123,11 @@ internal sealed class CenterArea : Grid
         _main.Children.Add(Planar);
         _main.Children.Add(coach);
         _main.Children.Add(NoScene);
-        Grid.SetColumnSpan(coach, 2);
-        Grid.SetColumnSpan(NoScene, 2);
+        _main.Children.Add(_splitter);
+        SetColumn(_splitter, 1);
+        AttachSplitter();
+        Grid.SetColumnSpan(coach, 3);
+        Grid.SetColumnSpan(NoScene, 3);
         Split(false);
         Place(_stage, SceneTabs, 0);
         Place(_stage, _main, 1);
@@ -194,7 +218,7 @@ internal sealed class CenterArea : Grid
         var planar = name == TitleBar.Planar || both;
         Toolbar.IsVisible = spatial;
         Planar.IsVisible = planar;
-        Side.IsVisible = both;
+        Side.IsVisible = _splitter.IsVisible = both;
         Split(both);
         _main.IsVisible = spatial || planar;
         // An added view brings islands of its own and takes the place of this one.
@@ -205,16 +229,88 @@ internal sealed class CenterArea : Grid
         }
     }
 
-    // Side by side, the 3D view and its tools take the right half and the 2D tools the left. Alone, each fills both.
+    // Side by side, the 3D view and its tools take the right column and the 2D tools the left. Alone, each fills all three.
     void Split(bool both)
     {
         foreach (var layer in new Control[] { _viewport, Overlay, Toolbar })
         {
-            SetColumn(layer, both ? 1 : 0);
-            SetColumnSpan(layer, both ? 1 : 2);
+            SetColumn(layer, both ? 2 : 0);
+            SetColumnSpan(layer, both ? 1 : 3);
         }
 
-        SetColumnSpan(Planar, both ? 1 : 2);
+        SetColumnSpan(Planar, both ? 1 : 3);
+    }
+
+    /// <summary>Raised when a drag of the line between the two views of the Both workspace ends. It gives the 2D view's share.</summary>
+    internal event Action<double>? RatioChanged;
+
+    /// <summary>The share of the middle the 2D view takes in the Both workspace, from 0 to 1.</summary>
+    internal double Ratio => _ratio;
+
+    /// <summary>Sets the share the 2D view takes. Each view keeps a least width, so a narrow window shows less than asked.</summary>
+    internal void SetRatio(double ratio)
+    {
+        _ratio = double.IsFinite(ratio) ? Math.Clamp(ratio, 0, 1) : EvenRatio;
+        FitColumns();
+    }
+
+    // The share shown. It leaves each view its least width, and halves a middle too narrow for two.
+    double FittedRatio()
+    {
+        var width = ViewsWidth;
+        var least = width > 2 * LeastSide ? LeastSide / width : EvenRatio;
+        return Math.Clamp(_ratio, least, 1 - least);
+    }
+
+    void FitColumns()
+    {
+        var share = FittedRatio();
+        _main.ColumnDefinitions[0].Width = new GridLength(share, GridUnitType.Star);
+        _main.ColumnDefinitions[2].Width = new GridLength(1 - share, GridUnitType.Star);
+    }
+
+    // The room the two views share, which is the middle less the line between them.
+    double ViewsWidth => _main.Bounds.Width - SplitterWidth;
+
+    // The pointer holds the middle of the line. A drag sets the share, and the saved value waits for its end.
+    void AttachSplitter()
+    {
+        _splitter.PointerPressed += (_, e) =>
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+            {
+                return;
+            }
+
+            _splitting = true;
+            e.Pointer.Capture(_splitter);
+            e.Handled = true;
+        };
+        _splitter.PointerMoved += (_, e) =>
+        {
+            if (_splitting && ViewsWidth > 0)
+            {
+                _ratio = (e.GetPosition(_main).X - (SplitterWidth / 2)) / ViewsWidth;
+                _ratio = FittedRatio();
+                FitColumns();
+            }
+        };
+        _splitter.PointerReleased += (_, e) => e.Pointer.Capture(null);
+        _splitter.PointerCaptureLost += (_, _) =>
+        {
+            if (_splitting)
+            {
+                _splitting = false;
+                RatioChanged?.Invoke(_ratio);
+            }
+        };
+        _main.PropertyChanged += (_, e) =>
+        {
+            if (e.Property == BoundsProperty)
+            {
+                FitColumns();
+            }
+        };
     }
 
     // A drawer of no height leaves its panel with the box it had when open, so it goes out of view as well.
