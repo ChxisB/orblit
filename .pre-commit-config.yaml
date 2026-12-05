@@ -194,12 +194,6 @@ repos:
             .*\.out|
             tests/data/.*\.bin
           )$
-
-      - id: dotnet-format
-        name: dotnet-format
-        language: python
-        entry: python dist/scripts/dotnet_format.py
-        types_or: [c#]
 #
 # End of upstream Orblit pre-commit hooks.
 #

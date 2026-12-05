@@ -335,12 +335,7 @@
 			<param index="0" name="tab" type="int" />
 			<description>
 				Emitted when a tab's close button is pressed or, if [member close_with_middle_mouse] is [code]true[/code], when middle-clicking on a tab.
-				[b]Note:[/b] Tabs are not removed automatically; this behavior needs to be coded manually. For example:
-				[codeblocks]
-				[csharp]
-				GetEntity&lt;TabBar&gt;("TabBar").TabClosePressed += GetEntity&lt;TabBar&gt;("TabBar").RemoveTab;
-				[/csharp]
-				[/codeblocks]
+				[b]Note:[/b] Tabs are not removed automatically; this behavior needs to be coded manually.
 			</description>
 		</signal>
 		<signal name="tab_hovered">

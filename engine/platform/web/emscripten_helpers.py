@@ -126,8 +126,6 @@ def create_template_zip(env, js, wasm, side):
         out_files.append(zip_dir.File(binary_name + ".service.worker.js"))
         in_files.append("#dist/html/offline-export.html")
         out_files.append(zip_dir.File("orblit.offline.html"))
-        in_files.append("#engine/platform/web/dotnet/game.mjs")
-        out_files.append(zip_dir.File("orblit.game.mjs"))
 
     zip_files = env.NoCache(env.InstallAs(out_files, in_files))
     env.NoCache(

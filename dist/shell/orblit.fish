@@ -85,7 +85,6 @@ complete -c orblit -l export-debug -d "Export the project in debug mode using th
 complete -c orblit -l export-pack -d "Export the project data only as a PCK or ZIP file using the given preset and output path" -x
 complete -c orblit -l doctool -d "Dump the engine API reference to the given path in XML format, merging if existing files are found" -r
 complete -c orblit -l no-docbase -d "Disallow dumping the base types (used with --doctool)"
-complete -c orblit -l build-solutions -d "Build the scripting solutions (e.g. for C# projects)"
 complete -c orblit -l dump-native-extension-interface -d "Generate NativeExtension header file 'native_extension_interface.h' in the current folder. This file is the base file required to implement a NativeExtension"
 complete -c orblit -l dump-extension-api -d "Generate JSON dump of the Orblit API for NativeExtension bindings named 'extension_api.json' in the current folder"
 complete -c orblit -l benchmark -d "Benchmark the run time and print it to console"

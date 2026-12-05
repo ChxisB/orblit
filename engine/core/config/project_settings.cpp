@@ -24,7 +24,6 @@
 #ifdef TOOLS_ENABLED
 #include "core/config/engine.h"
 
-#include "modules/modules_enabled.gen.h" // IWYU pragma: keep. For mono.
 #endif // TOOLS_ENABLED
 
 ProjectSettings *ProjectSettings::get_singleton() {
@@ -68,9 +67,6 @@ const PackedStringArray ProjectSettings::_get_supported_features() {
 	features.append("LibOrblit");
 #endif
 
-#ifdef MODULE_CSHARP_ENABLED
-	features.append("C#");
-#endif
 	// Allow pinning to a specific patch number or build type by marking
 	// them as supported. They're only used if the user adds them manually.
 	features.append(ORBLIT_VERSION_BRANCH "." _MKSTR(ORBLIT_VERSION_PATCH));
@@ -1133,24 +1129,6 @@ Error ProjectSettings::_save_custom_bnd(const String &p_file) { // add other par
 	return save_custom(p_file);
 }
 
-#ifdef TOOLS_ENABLED
-bool _csproj_exists(const String &p_root_dir) {
-	Ref<DirAccess> dir = DirAccess::open(p_root_dir);
-	ERR_FAIL_COND_V(dir.is_null(), false);
-
-	dir->list_dir_begin();
-	String file_name = dir->_get_next();
-	while (file_name != "") {
-		if (!dir->current_is_dir() && file_name.get_extension() == "csproj") {
-			return true;
-		}
-		file_name = dir->_get_next();
-	}
-
-	return false;
-}
-#endif // TOOLS_ENABLED
-
 Error ProjectSettings::save_custom(const String &p_path, const CustomMap &p_custom, const Vector<String> &p_custom_features, bool p_merge_with_current) {
 	ERR_FAIL_COND_V_MSG(p_path.is_empty(), ERR_INVALID_PARAMETER, "Project settings save path cannot be empty.");
 
@@ -1166,18 +1144,6 @@ Error ProjectSettings::save_custom(const String &p_path, const CustomMap &p_cust
 		// Add the rendering API as a project feature if it doesn't already exist.
 		if (!project_features.has(rendering_api)) {
 			project_features.append(rendering_api);
-		}
-	}
-	// Check for the existence of a csproj file.
-	if (_csproj_exists(get_resource_path())) {
-		// If there is a csproj file, add the C# feature if it doesn't already exist.
-		if (!project_features.has("C#")) {
-			project_features.append("C#");
-		}
-	} else {
-		// If there isn't a csproj file, remove the C# feature if it exists.
-		if (project_features.has("C#")) {
-			project_features.remove_at(project_features.find("C#"));
 		}
 	}
 	project_features = _trim_to_supported_features(project_features);

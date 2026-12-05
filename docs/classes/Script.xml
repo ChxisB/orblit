@@ -28,17 +28,6 @@
 			<return type="StringName" />
 			<description>
 				Returns the class name associated with the script, if there is one. Returns an empty string otherwise.
-				To give the script a global name, you can use the [code][GlobalClass][/code] attribute in C#.
-				[codeblocks]
-				[csharp]
-				using Orblit;
-
-				[GlobalClass]
-				public partial class MyNode : Entity
-				{
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_instance_base_type" qualifiers="const">
@@ -52,7 +41,6 @@
 			<param index="0" name="property" type="StringName" />
 			<description>
 				Returns the default value of the specified property.
-				[b]Note:[/b] In C#, this method returns [code]null[/code] outside of editor builds.
 			</description>
 		</method>
 		<method name="get_rpc_config" qualifiers="const">

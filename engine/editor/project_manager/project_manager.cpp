@@ -55,8 +55,6 @@
 #include "systems/physics_spatial/physics_system_spatial.h"
 #endif // PHYSICS_SPATIAL_DISABLED
 
-#include "modules/modules_enabled.gen.h" // For mono. (For editor help highlighter).
-
 ProjectManager *ProjectManager::singleton = nullptr;
 
 // Notifications.
@@ -272,10 +270,6 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 			open_options_popup->set_item_icon(1, get_editor_theme_icon("NodeWarning"));
 		}
 	}
-
-#ifdef MODULE_CSHARP_ENABLED
-	EditorHelpHighlighter::get_singleton()->clear_cache();
-#endif
 
 #ifdef ANDROID_ENABLED
 	DisplaySystem::get_singleton()->window_set_color(theme->get_color("background", EditorStringName(Editor)));
@@ -630,10 +624,6 @@ void ProjectManager::_open_selected_projects_check_warnings() {
 			if (feature == "Double Precision") {
 				ask_update_backup->show();
 				warning_message += TTR("Warning: This project uses double precision floats, but this version of\nOrblit uses single precision floats. Opening this project may cause data loss.\n\n");
-				unsupported_features.remove_at(i);
-				i--;
-			} else if (feature == "C#") {
-				warning_message += TTR("Warning: This project uses C#, but this build of Orblit does not have\nthe Mono module. If you proceed you will not be able to use any C# scripts.\n\n");
 				unsupported_features.remove_at(i);
 				i--;
 			} else if (ProjectList::project_feature_looks_like_version(feature)) {
@@ -1343,10 +1333,6 @@ ProjectManager::ProjectManager() {
 		OS::get_singleton()->set_low_processor_usage_mode(true);
 	}
 
-#ifdef MODULE_CSHARP_ENABLED
-	EditorHelpHighlighter::create_singleton();
-#endif
-
 	Stage::get_singleton()->get_root()->connect("files_dropped", callable_mp(this, &ProjectManager::_files_dropped));
 
 	// Initialize UI.
@@ -1897,10 +1883,6 @@ ProjectManager::~ProjectManager() {
 	EditorInspector::cleanup_plugins();
 
 	EditorHelp::cleanup_doc();
-
-#ifdef MODULE_CSHARP_ENABLED
-	EditorHelpHighlighter::free_singleton();
-#endif
 
 	if (EditorSettings::get_singleton()) {
 		EditorSettings::destroy();

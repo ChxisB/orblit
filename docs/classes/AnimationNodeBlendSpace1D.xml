@@ -9,12 +9,6 @@
 		You can set the extents of the axis with [member min_space] and [member max_space].
 
 		Optionally, signals can be used by setting an [AnimationNodeObserverBlendSpace] through [AnimationTree].
-		[codeblocks]
-		[csharp]
-		var observer = animationTree.Get("parameters/BlendSpace/observer").As&lt;AnimationNodeObserverBlendSpace&gt;();
-		observer.ClosestPointChanged += OnClosestPointChanged;
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 		<link title="Using AnimationTree">$DOCS_URL/tutorials/animation/animation_tree.html</link>

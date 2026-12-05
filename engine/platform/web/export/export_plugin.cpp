@@ -76,69 +76,6 @@ Error EditorExportPlatformWeb::_extract_template(const String &p_template, const
 	return OK;
 }
 
-String EditorExportPlatformWeb::_find_web_project(const Ref<EditorExportPreset> &p_preset) const {
-	const String chosen = String(p_preset->get("dotnet/web_project")).strip_edges();
-	if (!chosen.is_empty()) {
-		return ProjectSettings::get_singleton()->globalize_path(chosen);
-	}
-	for (const String &file : DirAccess::get_files_at("res://")) {
-		if (file.ends_with(".web.csproj")) {
-			return ProjectSettings::get_singleton()->globalize_path("res://" + file);
-		}
-	}
-	return String();
-}
-
-Error EditorExportPlatformWeb::_publish_dotnet(const String &p_project, const String &p_dir) {
-	const String publish_dir = EditorPaths::get_singleton()->get_cache_dir().path_join("web_dotnet_publish");
-	Ref<DirAccess> stale = DirAccess::open(publish_dir);
-	if (stale.is_valid()) {
-		stale->erase_contents_recursive();
-	}
-
-	List<String> args;
-	args.push_back("publish");
-	args.push_back(p_project);
-	args.push_back("-c");
-	args.push_back("Release");
-	args.push_back("-o");
-	args.push_back(publish_dir);
-	// Keeps bin and obj out of the project folder, where the export would pack their JSON files.
-	args.push_back("--artifacts-path");
-	args.push_back(EditorPaths::get_singleton()->get_cache_dir().path_join("web_dotnet_artifacts"));
-
-	String output;
-	int exit_code = 0;
-	Error err = OS::get_singleton()->execute("dotnet", args, &output, &exit_code, true);
-	if (err != OK) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), TTR("Could not run \"dotnet\". Install the .NET SDK with the wasm-tools workload and add it to the PATH."));
-		return err;
-	}
-	if (exit_code != 0) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("\"dotnet publish\" failed with exit code %d.\n%s"), exit_code, output.right(2000)));
-		return FAILED;
-	}
-
-	const String framework = publish_dir.path_join("wwwroot/_framework");
-	if (!DirAccess::exists(framework)) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("\"dotnet publish\" wrote no wwwroot/_framework folder. Check that \"%s\" uses Microsoft.NET.Sdk.WebAssembly."), p_project.get_file()));
-		return ERR_FILE_NOT_FOUND;
-	}
-
-	// The folder holds fingerprinted names, so an older publish would leave files behind.
-	const String target = p_dir.path_join("_framework");
-	Ref<DirAccess> old_framework = DirAccess::open(target);
-	if (old_framework.is_valid()) {
-		old_framework->erase_contents_recursive();
-	}
-	Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
-	err = da->copy_dir(framework, target);
-	if (err != OK) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not copy the .NET files to \"%s\"."), target));
-	}
-	return err;
-}
-
 Error EditorExportPlatformWeb::_write_or_error(const uint8_t *p_content, int p_size, String p_path) {
 	Ref<FileAccess> f = FileAccess::open(p_path, FileAccess::WRITE);
 	if (f.is_null()) {
@@ -206,7 +143,6 @@ void EditorExportPlatformWeb::_fix_html(Vector<uint8_t> &p_html, const Ref<Edito
 	const String custom_head_include = p_preset->get("html/head_include");
 	HashMap<String, String> replaces;
 	replaces["$ORBLIT_URL"] = p_name + ".js";
-	replaces["$ORBLIT_GAME_GLUE"] = _find_web_project(p_preset).is_empty() ? String() : p_name + ".game.mjs";
 	replaces["$ORBLIT_PROJECT_NAME"] = get_project_setting(p_preset, "application/config/name");
 	replaces["$ORBLIT_HEAD_INCLUDE"] = head_include + custom_head_include;
 	replaces["$ORBLIT_CONFIG"] = str_config;
@@ -428,8 +364,6 @@ void EditorExportPlatformWeb::get_export_options(List<ExportOption> *r_options) 
 	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "progressive_web_app/icon_512x512", PROPERTY_HINT_FILE, "*.png,*.webp,*.svg"), ""));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::COLOR, "progressive_web_app/background_color", PROPERTY_HINT_COLOR_NO_ALPHA), Color()));
 
-	r_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "dotnet/web_project", PROPERTY_HINT_FILE, "*.csproj"), ""));
-
 	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "threads/emscripten_pool_size"), 8));
 	r_options->push_back(ExportOption(PropertyInfo(Variant::INT, "threads/orblit_pool_size"), 4));
 }
@@ -578,15 +512,6 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &p_p
 	if (error) {
 		// Message is supplied by the subroutine method.
 		return error;
-	}
-
-	const String web_project = _find_web_project(p_preset);
-	if (!web_project.is_empty()) {
-		error = _publish_dotnet(web_project, base_dir);
-		if (error != OK) {
-			// Message is supplied by the subroutine method.
-			return error;
-		}
 	}
 
 	// Parse generated file sizes (pck and wasm, to help show a meaningful loading bar).

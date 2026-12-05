@@ -99,7 +99,7 @@ void ScriptCreateDialog::_notification(int p_what) {
 				}
 			} else {
 				// A default of -1 would clear the menu and leave no language to browse or create with.
-				language_menu->select(MAX(default_language, 0));
+				language_menu->select(0);
 			}
 			is_using_templates = EDITOR_GET("_script_setup_use_script_templates");
 			use_templates->set_pressed(is_using_templates);
@@ -884,13 +884,8 @@ ScriptCreateDialog::ScriptCreateDialog() {
 	gc->add_child(memnew(Label(TTR("Language:"))));
 	gc->add_child(language_menu);
 
-	default_language = -1;
 	for (int i = 0; i < ScriptSystem::get_language_count(); i++) {
-		String lang = ScriptSystem::get_language(i)->get_name();
-		language_menu->add_item(lang);
-		if (lang == "C#") {
-			default_language = i;
-		}
+		language_menu->add_item(ScriptSystem::get_language(i)->get_name());
 	}
 	if (ScriptSystem::get_language_count() == 0) {
 		// Edge Case 1: No scripting languages exist at all.
@@ -898,11 +893,7 @@ ScriptCreateDialog::ScriptCreateDialog() {
 		language_menu->set_disabled(true);
 		language_menu->set_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
 		language_menu->add_item(TTR("No Scripting Languages Available"));
-	} else if (default_language >= 0) {
-		// Normal Case: C# is available, select it.
-		language_menu->select(default_language);
 	} else {
-		// Edge Case 2: Languages exist, but C# is disabled.
 		language_menu->select(0);
 	}
 

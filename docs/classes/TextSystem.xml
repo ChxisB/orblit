@@ -6,12 +6,6 @@
 	<description>
 		[TextSystem] is the API backend for managing fonts and rendering text.
 		[b]Note:[/b] This is a low-level API, consider using [TextLine], [TextParagraph], and [Font] classes instead.
-		This is an abstract class, so to get the currently active [TextSystem] instance, use the following code:
-		[codeblocks]
-		[csharp]
-		var ts = TextSystemManager.GetPrimaryInterface();
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>

@@ -380,7 +380,7 @@ void EditorAutoloadSettings::init_autoloads() {
 }
 
 void EditorAutoloadSettings::_autoload_file_selected(const String &p_path) {
-	// Convert the file name to PascalCase, which is the convention for classes in C#.
+	// Convert the file name to PascalCase, which is the convention for autoload names.
 	_try_add_autoload(p_path.get_file().get_basename().to_pascal_case(), p_path);
 }
 
