@@ -47,6 +47,7 @@ private:
 
 protected:
 	void _notification(int in_what);
+	void _validate_property(PropertyInfo &in_property) const;
 	static void register_members();
 
 public:
