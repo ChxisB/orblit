@@ -233,6 +233,12 @@ internal interface IEditorScene : IProjectFiles, IScriptFiles, IGraphFiles, IImp
     /// </summary>
     void SetProperty(nint entity, string name, object value);
 
+    /// <summary>The points of the curve resource a property holds, such as a river's path, in path order.</summary>
+    IReadOnlyList<CurvePoint> CurvePointsOf(nint curve);
+
+    /// <summary>Gives the curve resource exactly these points. The entity that holds the curve builds again.</summary>
+    void SetCurvePoints(nint curve, IReadOnlyList<CurvePoint> points);
+
     /// <summary>Gives the entity its own copy of each resource its properties hold. Throws <see cref="IOException"/> when one cannot be copied.</summary>
     void MakeResourcesUnique(nint entity);
 

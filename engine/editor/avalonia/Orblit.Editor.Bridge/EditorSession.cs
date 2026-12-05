@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Numerics;
 
 namespace Orblit.Editor.Bridge;
@@ -264,6 +265,33 @@ public sealed class EditorSession
 
     /// <summary>Sets one property. The value is a bool, a long, a double, a string, a vector or a Vector4 colour.</summary>
     public void SetProperty(nint entity, string name, object value) => _host.ObjectSet(entity, name, value);
+
+    /// <summary>The points of a curve resource, such as the one a river holds, in path order.</summary>
+    public IReadOnlyList<CurvePoint> CurvePointsOf(nint curve)
+    {
+        var count = Convert.ToInt32(_host.ObjectGet(curve, "point_count"), CultureInfo.InvariantCulture);
+        return [.. Enumerable.Range(0, count).Select(at => new CurvePoint(
+            CurveVector(curve, at, "position"),
+            CurveVector(curve, at, "in"),
+            CurveVector(curve, at, "out"),
+            Convert.ToDouble(_host.ObjectGet(curve, $"point_{at}/tilt"), CultureInfo.InvariantCulture)))];
+    }
+
+    /// <summary>Gives the curve exactly these points. The curve tells its owner once for each value it takes.</summary>
+    public void SetCurvePoints(nint curve, IReadOnlyList<CurvePoint> points)
+    {
+        _host.ObjectSet(curve, "point_count", (long)points.Count);
+        for (var at = 0; at < points.Count; at++)
+        {
+            _host.ObjectSet(curve, $"point_{at}/position", points[at].Position);
+            _host.ObjectSet(curve, $"point_{at}/in", points[at].In);
+            _host.ObjectSet(curve, $"point_{at}/out", points[at].Out);
+            _host.ObjectSet(curve, $"point_{at}/tilt", points[at].Tilt);
+        }
+    }
+
+    Vector3 CurveVector(nint curve, int at, string part) =>
+        _host.ObjectGet(curve, $"point_{at}/{part}") is Vector3 vector ? vector : Vector3.Zero;
 
     /// <summary>
     /// Gives the entity its own copy of each resource its properties hold, so an edit to one changes no other
