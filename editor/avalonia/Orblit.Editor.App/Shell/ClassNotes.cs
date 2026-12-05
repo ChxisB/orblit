@@ -120,6 +120,7 @@ internal static class ClassNotes
         new("NavigationObstacle2D", "Makes walkers steer round this spot, or marks an area that cannot be crossed.", "a moving crate, a crowd, a danger zone."),
         new("NavigationObstacle3D", "Makes walkers steer round this spot, or marks an area that cannot be crossed.", "a moving crate, a crowd, a danger zone."),
         new("NavigationRegion2D", "Holds the shape that characters can walk on in 2D.", "levels with chasing enemies."),
+        new("NetworkSession", "Runs one online match. Players join a lobby and mark themselves ready, and the host starts the game.", "a lobby screen, hosting a game on a port, joining a friend."),
         new("NinePatchRect", "Stretches a picture by its middle and keeps its corners sharp.", "panels, buttons and speech bubbles of any size."),
         new("OccluderInstance3D", "Hides what is behind big solid things so the game does not draw it.", "rooms and buildings, faster indoor levels."),
         new("OpenXRCompositionLayerCylinder", "Shows a picture on a curved cylinder in virtual reality. The headset draws it, so it stays sharp.", "curved menus in VR."),
