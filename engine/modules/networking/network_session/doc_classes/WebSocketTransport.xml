@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WebSocketTransport" inherits="NetworkTransport" api_type="core" keywords="network" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		The transport named [code]"WebSocket"[/code]. It sends over TCP through [WebSocketMultiplayerPeer].
+	</brief_description>
+	<description>
+		Use it when a web export must join a match. A web export can join but cannot host, because a browser cannot open a listening port. A client joins the address [code]ws://address:port[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+</class>
