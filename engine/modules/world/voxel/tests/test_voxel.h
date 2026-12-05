@@ -349,7 +349,10 @@ TEST_CASE("[Voxel] A generator makes its settings valid") {
 
 static VoxelField make_flat_field() {
 	VoxelField field;
-	const VoxelGenerator generator((VoxelGeneratorSettings{ 0, 8.0f, 0.0f, 0.01f, 0.0f }));
+	VoxelGeneratorSettings settings;
+	settings.base_height = 8.0f;
+	settings.height_scale = 0.0f;
+	const VoxelGenerator generator(settings);
 	VoxelField::for_each_in_range(Vector3i(-2, -2, -2), Vector3i(2, 2, 2), [&](const Vector3i &p_position) {
 		field.put_chunk(p_position, generator.make_chunk(p_position));
 	});
