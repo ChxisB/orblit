@@ -11,7 +11,7 @@
 		Each tick the sync emits [signal input_requested]. Call [method set_local_input] in that handler. The input is applied [member input_delay] ticks later on every peer, which hides most of the late inputs. Set the same [member players], [member slot_count], [member rollback_window] and [member input_delay] on every peer. A peer with another input delay shows as a desync.
 		The sync sends its inputs over a [SceneMultiplayer] as unreliable packets. A packet is 22 bytes and 8 more for each input the peer has not yet confirmed, at most 598 bytes. A packet also carries the hash of the latest settled tick. When a hash differs from the one of this peer, [signal desync_detected] is emitted once. The sync does not poll the multiplayer. A [code]NetworkSession[/code] already does, or call [method MultiplayerAPI.poll] yourself.
 		The sync never runs further than [member rollback_window] ticks ahead of the slowest peer. It waits instead. A peer that leaves therefore stops the game for everyone. Connect [signal MultiplayerAPI.peer_disconnected] and call [method stop] there.
-		The sync holds one state buffer, [member rollback_window] saved states and a ring of inputs, all made when [method start] is called. A tick does not make them again. Memory use is about [member slot_count] times [member rollback_window] times 8 bytes.
+		The sync holds one state buffer, [member rollback_window] saved states and a ring of inputs, all made when [method start] is called. A tick does not make them again. Memory use is about [member slot_count] times [member rollback_window] times 8 bytes, or less with [member delta_limit].
 		[codeblocks]
 		[csharp]
 		public partial class Match : Entity
@@ -82,11 +82,23 @@
 				Returns the first tick where a peer sent another hash than this peer, or [code]-1[/code] if none did.
 			</description>
 		</method>
+		<method name="get_history_bytes" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of bytes the saved states hold. It does not change while the sync runs. It is [code]0[/code] when the sync is not running. With [member delta_limit] at [code]0[/code] it is about [member slot_count] times [member rollback_window] times 8. Above that it is two copies of the state plus 12 bytes for each change a tick can keep, which is [member delta_limit] times [member rollback_window] times 12.
+			</description>
+		</method>
 		<method name="get_input" qualifiers="const">
 			<return type="int" />
 			<param index="0" name="player" type="int" />
 			<description>
 				Returns the input of the player at position [param player] in [member players], for the tick that is being run. For a player whose input has not arrived, it is the guess. Call it only inside a [signal step_requested] handler.
+			</description>
+		</method>
+		<method name="get_peak_changes" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the most state slots one tick has changed since [method start]. It counts only when [member delta_limit] is above [code]0[/code], and gives [code]0[/code] otherwise. Run your game with a high limit, read this, and set [member delta_limit] a little above it.
 			</description>
 		</method>
 		<method name="get_pool_slot" qualifiers="const">
@@ -129,6 +141,12 @@
 			<param index="1" name="index" type="int" />
 			<description>
 				Returns [code]true[/code] if the record [param index] of the pool [param pool] is in use. The sync must be running.
+			</description>
+		</method>
+		<method name="is_faulted" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when a tick changed more slots than [member delta_limit] keeps. The sync then stops running ticks and only sends. An error is printed once. Set a higher [member delta_limit], or [code]0[/code], and start again. The state is not to be used after this.
 			</description>
 		</method>
 		<method name="is_running" qualifiers="const">
@@ -209,6 +227,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="delta_limit" type="int" setter="set_delta_limit" getter="get_delta_limit" default="0">
+			The most state slots one tick may change, from [code]0[/code] to [member slot_count]. At [code]0[/code] the sync saves a full copy of the state for every tick of the window. Above [code]0[/code] it saves one copy and, for each tick, only the slots that tick changed. The memory is then two copies of the state plus [member delta_limit] times [member rollback_window] times 12 bytes, so a large state with few changes per tick costs far less. Each tick compares the state with the one before, and going back to an old tick replays the saved changes. When a tick can change about two thirds of the slots or more, copies take less memory. A tick that changes more than the limit stops the sync, see [method is_faulted]. Both modes give the same states and the same hashes. It need not be the same on every peer.
+		</member>
 		<member name="input_delay" type="int" setter="set_input_delay" getter="get_input_delay" default="2">
 			The number of ticks between the time an input is set and the tick that uses it. A higher value hides more late packets and adds that many ticks of lag to your own controls. From [code]0[/code] to [code]8[/code], and under half of [member rollback_window]. It must be the same on every peer.
 		</member>

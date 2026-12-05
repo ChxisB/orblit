@@ -40,13 +40,14 @@ RollbackPool toy_pool() {
 	return pool;
 }
 
-RollbackConfig toy_config(int p_local_player) {
+RollbackConfig toy_config(int p_local_player, int p_delta_limit = 0) {
 	RollbackConfig config;
 	config.players = 2;
 	config.local_player = p_local_player;
 	config.slots = SLOTS;
 	config.window = 32;
 	config.input_delay = 2;
+	config.delta_limit = p_delta_limit;
 	return config;
 }
 
@@ -129,6 +130,49 @@ public:
 	}
 };
 
+// A big world where a tick touches a handful of slots, as a game with a large map does.
+class SparseGame final : public RollbackGame {
+public:
+	static constexpr int SLOTS = 4096;
+	static constexpr int FIRST_CELL = 8;
+	// The most slots one tick changes: two totals, the random stream and two cells.
+	static constexpr int MOST_CHANGES = 5;
+
+	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t p_tick) override {
+		constexpr int half = (SLOTS - FIRST_CELL) / 2;
+		for (int p = 0; p < 2; p++) {
+			p_state[p] += p_inputs[p];
+			// Each player has a half of the cells to itself, so the two never meet.
+			const int64_t key[2] = { p, p_tick / 3 };
+			const int cell = FIRST_CELL + p * half + int(RollbackSession::hash_state(key, 2) % half);
+			p_state[cell] += p_inputs[p] + 1;
+		}
+		RollbackRandom::next(p_state[2]);
+	}
+};
+
+// Changes far more slots than the others on one tick.
+class BurstGame final : public RollbackGame {
+	RollbackGame &inner;
+	int64_t burst_tick;
+
+public:
+	BurstGame(RollbackGame &p_inner, int64_t p_burst_tick) :
+			inner(p_inner), burst_tick(p_burst_tick) {}
+	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t p_tick) override {
+		inner.step(p_state, p_inputs, p_tick);
+		if (p_tick == burst_tick) {
+			for (int i = 100; i < 140; i++) {
+				p_state[i]++;
+			}
+		}
+	}
+};
+
+struct NullLink final : RollbackLink {
+	virtual void send(int, const uint8_t *, int) override {}
+};
+
 // Both peers run in one thread, so the link is a queue the test drains, in frames of one tick.
 class SimNetwork {
 	struct Packet {
@@ -187,6 +231,15 @@ public:
 	}
 };
 
+struct MatchOptions {
+	// In frames. A frame is one tick of each peer.
+	int latency = 1;
+	int loss_percent = 0;
+	int slots = SLOTS;
+	// For each peer. Zero keeps full copies.
+	int delta_limit[2] = { 0, 0 };
+};
+
 // Two sessions over a simulated link. The hash of every settled tick is kept for the checks.
 class Match {
 	static constexpr int64_t MAX_FRAMES = 4 * TICKS;
@@ -206,11 +259,13 @@ public:
 	std::unique_ptr<RollbackSession> sessions[2];
 	Vector<uint64_t> logs[2];
 
-	Match(RollbackGame &p_first, RollbackGame &p_second, int p_latency, int p_loss_percent) :
-			network(p_latency, p_loss_percent, 0xFA11) {
-		sessions[0] = std::make_unique<RollbackSession>(toy_config(0), p_first, endpoints[0]);
-		sessions[1] = std::make_unique<RollbackSession>(toy_config(1), p_second, endpoints[1]);
+	Match(RollbackGame &p_first, RollbackGame &p_second, const MatchOptions &p_options) :
+			network(p_options.latency, p_options.loss_percent, 0xFA11) {
+		RollbackGame *games[2] = { &p_first, &p_second };
 		for (int i = 0; i < 2; i++) {
+			RollbackConfig config = toy_config(i, p_options.delta_limit[i]);
+			config.slots = p_options.slots;
+			sessions[i] = std::make_unique<RollbackSession>(config, *games[i], endpoints[i]);
 			sessions[i]->set_start_value(SLOT_SEED, SEED);
 		}
 	}
@@ -232,19 +287,24 @@ public:
 };
 
 // The hash of every tick of a game that never rolls back. It is what the sessions must match.
-Vector<uint64_t> run_oracle(RollbackGame &p_game, int p_ticks, int p_input_delay) {
+Vector<uint64_t> run_oracle(RollbackGame &p_game, int p_ticks, int p_input_delay, int p_slots) {
 	Vector<uint64_t> hashes;
-	int64_t state[SLOTS] = {};
+	LocalVector<int64_t> state;
+	state.resize_initialized(p_slots);
 	state[SLOT_SEED] = SEED;
 	for (int t = 0; t < p_ticks; t++) {
-		hashes.push_back(RollbackSession::hash_state(state, SLOTS));
+		hashes.push_back(RollbackSession::hash_state(state.ptr(), p_slots));
 		int64_t inputs[2];
 		for (int p = 0; p < 2; p++) {
 			inputs[p] = t >= p_input_delay ? input_for(p, t - p_input_delay) : 0;
 		}
-		p_game.step(state, inputs, t);
+		p_game.step(state.ptr(), inputs, t);
 	}
 	return hashes;
+}
+
+bool is_same_state(const RollbackSession &p_first, const RollbackSession &p_second, int p_slots) {
+	return memcmp(p_first.get_state(), p_second.get_state(), size_t(p_slots) * sizeof(int64_t)) == 0;
 }
 
 // The first tick where two runs differ, or -1.
@@ -409,12 +469,14 @@ TEST_CASE("[RollbackSync][Session] A config is checked") {
 	CHECK(breaks([](RollbackConfig &c) { c.input_delay = RollbackConfig::MAX_DELAY + 1; }));
 	// Half the window or more leaves no room to guess ahead.
 	CHECK(breaks([](RollbackConfig &c) { c.window = 8; c.input_delay = 4; }));
+	CHECK(breaks([](RollbackConfig &c) { c.delta_limit = -1; }));
+	CHECK(breaks([](RollbackConfig &c) { c.delta_limit = c.slots + 1; }));
+	config.delta_limit = config.slots;
+	CHECK_EQ(RollbackConfig::validate(config), OK);
 }
 
 TEST_CASE("[RollbackSync][Session] A peer that hears nothing stops at the window") {
-	struct NullLink final : RollbackLink {
-		virtual void send(int, const uint8_t *, int) override {}
-	} link;
+	NullLink link;
 	ToyGame game;
 	const RollbackConfig config = toy_config(0);
 	RollbackSession session(config, game, link);
@@ -431,9 +493,7 @@ TEST_CASE("[RollbackSync][Session] A peer that hears nothing stops at the window
 }
 
 TEST_CASE("[RollbackSync][Session] Start values are open only before the first tick") {
-	struct NullLink final : RollbackLink {
-		virtual void send(int, const uint8_t *, int) override {}
-	} link;
+	NullLink link;
 	ToyGame game;
 	RollbackSession session(toy_config(0), game, link);
 
@@ -450,13 +510,13 @@ TEST_CASE("[RollbackSync][Session] Start values are open only before the first t
 
 TEST_CASE("[RollbackSync][Session] A link with no delay never rolls back") {
 	ToyGame game;
-	Match match(game, game, 1, 0);
+	Match match(game, game, MatchOptions());
 	REQUIRE(match.run_until(1000));
 	for (int i = 0; i < 2; i++) {
 		CHECK_EQ(match.sessions[i]->get_rollback_count(), 0);
 		CHECK_EQ(match.sessions[i]->get_desync_tick(), -1);
 	}
-	const Vector<uint64_t> oracle = run_oracle(game, 1000, 2);
+	const Vector<uint64_t> oracle = run_oracle(game, 1000, 2, SLOTS);
 	CHECK_EQ(first_mismatch(match.logs[0], oracle, 1000), -1);
 	CHECK_EQ(first_mismatch(match.logs[1], oracle, 1000), -1);
 }
@@ -464,11 +524,14 @@ TEST_CASE("[RollbackSync][Session] A link with no delay never rolls back") {
 TEST_CASE("[RollbackSync][Session] Two peers over a slow, lossy link end on the same state") {
 	ToyGame game;
 	// 100 ms is six frames at sixty frames a second.
-	Match match(game, game, 6, 5);
+	MatchOptions options;
+	options.latency = 6;
+	options.loss_percent = 5;
+	Match match(game, game, options);
 	REQUIRE(match.run_until(TICKS));
 	CHECK_GT(match.get_dropped(), 0);
 
-	const Vector<uint64_t> oracle = run_oracle(game, TICKS, 2);
+	const Vector<uint64_t> oracle = run_oracle(game, TICKS, 2, SLOTS);
 	for (int i = 0; i < 2; i++) {
 		const RollbackSession &session = *match.sessions[i];
 		REQUIRE_GE(match.logs[i].size(), TICKS);
@@ -485,7 +548,9 @@ TEST_CASE("[RollbackSync][Session] Two peers over a slow, lossy link end on the 
 TEST_CASE("[RollbackSync][Session] A game that differs on one peer is reported at its first tick") {
 	ToyGame game;
 	DriftGame drifting(game, 500);
-	Match match(game, drifting, 2, 0);
+	MatchOptions options;
+	options.latency = 2;
+	Match match(game, drifting, options);
 	REQUIRE(match.run_until(700));
 	// The change is made while tick 500 runs, so the state differs from the start of tick 501.
 	CHECK_EQ(match.sessions[0]->get_desync_tick(), 501);
@@ -547,8 +612,229 @@ TEST_CASE("[RollbackSync][Session] A message that is not well formed changes not
 	CHECK_EQ(b.get_desync_tick(), -1);
 }
 
+// What a tick does to a few slots, so a history can be checked against copies.
+void touch_slots(int64_t *p_state, int p_count, int64_t p_tick) {
+	p_state[p_tick % p_count] += p_tick + 1;
+	p_state[(p_tick * 3) % p_count] ^= 0x55;
+}
+
+// Runs a history for many ticks, going back a little every few ticks the way a session does, and checks
+// every state it gives against a copy kept on the side.
+void check_history_matches_copies(RollbackHistory &p_history) {
+	constexpr int count = 8;
+	constexpr int ticks = 200;
+	LocalVector<int64_t> state;
+	state.resize_initialized(count);
+	LocalVector<int64_t> copies;
+	copies.resize_initialized(size_t(ticks) * count);
+	LocalVector<int64_t> restored;
+	restored.resize_initialized(count);
+
+	for (int64_t t = 0; t < ticks; t++) {
+		memcpy(copies.ptr() + t * count, state.ptr(), count * sizeof(int64_t));
+		p_history.begin(t, state.ptr());
+		touch_slots(state.ptr(), count, t);
+		REQUIRE(p_history.end(t, state.ptr()));
+		if (t >= 3) {
+			p_history.settle(t - 3);
+			const int64_t *settled = p_history.get_settled(t - 3);
+			REQUIRE_NE(settled, nullptr);
+			CHECK_EQ(memcmp(settled, copies.ptr() + (t - 3) * count, count * sizeof(int64_t)), 0);
+		}
+		if (t >= 6 && t % 4 == 0) {
+			const int64_t back = t - 2;
+			REQUIRE(p_history.restore(back, restored.ptr()));
+			CHECK_EQ(memcmp(restored.ptr(), copies.ptr() + back * count, count * sizeof(int64_t)), 0);
+			// Run the ticks again as a session does. The state must come out the same.
+			LocalVector<int64_t> expected;
+			expected.resize_initialized(count);
+			memcpy(expected.ptr(), state.ptr(), count * sizeof(int64_t));
+			memcpy(state.ptr(), restored.ptr(), count * sizeof(int64_t));
+			for (int64_t r = back; r <= t; r++) {
+				p_history.begin(r, state.ptr());
+				touch_slots(state.ptr(), count, r);
+				REQUIRE(p_history.end(r, state.ptr()));
+			}
+			CHECK_EQ(memcmp(state.ptr(), expected.ptr(), count * sizeof(int64_t)), 0);
+		}
+	}
+}
+
+TEST_CASE("[RollbackSync][History] Copies give back every state a session asks for") {
+	SnapshotHistory history(8, 8);
+	check_history_matches_copies(history);
+	CHECK_EQ(history.get_peak_changes(), 0);
+}
+
+TEST_CASE("[RollbackSync][History] Changes give back every state a session asks for") {
+	DeltaHistory history(8, 8, 2);
+	check_history_matches_copies(history);
+	CHECK_EQ(history.get_peak_changes(), 2);
+}
+
+TEST_CASE("[RollbackSync][History] A history says so when it cannot give a state") {
+	int64_t state[8] = {};
+	int64_t out[8] = {};
+	DeltaHistory history(8, 8, 1);
+	CHECK_FALSE(history.restore(0, out));
+	CHECK_EQ(history.get_settled(0), nullptr);
+
+	for (int64_t t = 0; t < 4; t++) {
+		history.begin(t, state);
+		state[t]++;
+		REQUIRE(history.end(t, state));
+	}
+	history.settle(2);
+	// The state before a settled tick is gone, and a tick not yet run was never kept.
+	CHECK_FALSE(history.restore(1, out));
+	CHECK_FALSE(history.restore(5, out));
+	CHECK_EQ(history.get_settled(1), nullptr);
+	CHECK_NE(history.get_settled(2), nullptr);
+
+	// Two slots change and the limit is one. The tick is not kept and the next one cannot be reached.
+	history.begin(4, state);
+	state[4]++;
+	state[5]++;
+	CHECK_FALSE(history.end(4, state));
+	CHECK_EQ(history.get_peak_changes(), 2);
+	CHECK_FALSE(history.restore(5, out));
+	CHECK(history.restore(4, out));
+}
+
+TEST_CASE("[RollbackSync][History] Changes cost less memory than copies for a big state") {
+	const SnapshotHistory copies(4096, 32);
+	const DeltaHistory changes(4096, 32, 16);
+	CHECK_LT(changes.get_byte_count() * 10, copies.get_byte_count());
+	// Two states, 16 changes of 12 bytes for each of 32 ticks, and a count and a tick for each.
+	CHECK_EQ(changes.get_byte_count(), 2 * 4096 * 8 + 32 * 16 * 12 + 32 * 4 + 32 * 8);
+	CHECK_EQ(copies.get_byte_count(), 32 * 4096 * 8 + 32 * 8);
+}
+
+// Runs the same two peers with full copies and with changes, and compares what they did.
+TEST_CASE("[RollbackSync][Session] Keeping changes gives the same run as keeping copies") {
+	ToyGame game;
+	MatchOptions options;
+	options.latency = 6;
+	options.loss_percent = 5;
+	Match copies(game, game, options);
+	options.delta_limit[0] = SLOTS;
+	options.delta_limit[1] = SLOTS;
+	Match changes(game, game, options);
+	REQUIRE(copies.run_until(TICKS));
+	REQUIRE(changes.run_until(TICKS));
+
+	const Vector<uint64_t> oracle = run_oracle(game, TICKS, 2, SLOTS);
+	for (int i = 0; i < 2; i++) {
+		const RollbackSession &kept = *changes.sessions[i];
+		const RollbackSession &other = *copies.sessions[i];
+		REQUIRE_GE(changes.logs[i].size(), TICKS);
+		CHECK_EQ(first_mismatch(changes.logs[i], oracle, TICKS), -1);
+		CHECK_EQ(first_mismatch(changes.logs[i], copies.logs[i], TICKS), -1);
+		CHECK_EQ(kept.get_desync_tick(), -1);
+		CHECK_FALSE(kept.is_faulted());
+		CHECK_GT(kept.get_rollback_count(), 0);
+		CHECK_EQ(kept.get_rollback_count(), other.get_rollback_count());
+		CHECK_EQ(kept.get_resimulated_count(), other.get_resimulated_count());
+		CHECK_EQ(kept.get_tick(), other.get_tick());
+		CHECK(is_same_state(kept, other, SLOTS));
+	}
+	// The same hash on every platform, whichever way the states are kept.
+	CHECK_EQ(changes.logs[0][TICKS - 1], GOLDEN_HASH);
+}
+
+TEST_CASE("[RollbackSync][Session] A peer that keeps changes and one that keeps copies agree") {
+	ToyGame game;
+	MatchOptions options;
+	options.latency = 4;
+	options.loss_percent = 8;
+	options.delta_limit[1] = SLOTS;
+	Match match(game, game, options);
+	REQUIRE(match.run_until(2000));
+	CHECK_EQ(first_mismatch(match.logs[0], match.logs[1], 2000), -1);
+	CHECK_EQ(match.sessions[0]->get_desync_tick(), -1);
+	CHECK_EQ(match.sessions[1]->get_desync_tick(), -1);
+	CHECK_GT(match.sessions[1]->get_rollback_count(), 0);
+}
+
+TEST_CASE("[RollbackSync][Session] A big state with few changes keeps far less and plays the same") {
+	SparseGame game;
+	MatchOptions options;
+	options.latency = 4;
+	options.loss_percent = 5;
+	options.slots = SparseGame::SLOTS;
+	Match copies(game, game, options);
+	options.delta_limit[0] = 16;
+	options.delta_limit[1] = 16;
+	Match changes(game, game, options);
+	REQUIRE(copies.run_until(3000));
+	REQUIRE(changes.run_until(3000));
+
+	const Vector<uint64_t> oracle = run_oracle(game, 3000, 2, SparseGame::SLOTS);
+	for (int i = 0; i < 2; i++) {
+		const RollbackSession &kept = *changes.sessions[i];
+		const RollbackSession &other = *copies.sessions[i];
+		CHECK_EQ(first_mismatch(changes.logs[i], oracle, 3000), -1);
+		CHECK_EQ(first_mismatch(changes.logs[i], copies.logs[i], 3000), -1);
+		CHECK_GT(kept.get_rollback_count(), 0);
+		CHECK_EQ(kept.get_rollback_count(), other.get_rollback_count());
+		CHECK(is_same_state(kept, other, SparseGame::SLOTS));
+		CHECK_GT(kept.get_peak_changes(), 0);
+		CHECK_LE(kept.get_peak_changes(), SparseGame::MOST_CHANGES);
+		CHECK_EQ(other.get_peak_changes(), 0);
+		CHECK_LT(kept.get_history_bytes() * 10, other.get_history_bytes());
+	}
+}
+
+TEST_CASE("[RollbackSync][Session] A tick that changes more than the limit stops the session") {
+	SparseGame sparse;
+	BurstGame game(sparse, 10);
+	struct CountLink final : RollbackLink {
+		int sent = 0;
+		virtual void send(int, const uint8_t *, int) override { sent++; }
+	} link;
+	RollbackConfig config = toy_config(0);
+	config.slots = SparseGame::SLOTS;
+	config.delta_limit = 16;
+	RollbackSession session(config, game, link);
+
+	ERR_PRINT_OFF;
+	for (int i = 0; i < 10; i++) {
+		CHECK_EQ(session.advance(0), RollbackSession::ADVANCED);
+	}
+	CHECK_FALSE(session.is_faulted());
+	CHECK_EQ(session.advance(0), RollbackSession::STALLED);
+	ERR_PRINT_ON;
+	CHECK(session.is_faulted());
+	CHECK_EQ(session.get_tick(), 10);
+	CHECK_GT(session.get_peak_changes(), 16);
+
+	// It stays stopped, and still sends what a peer is owed.
+	const int sent = link.sent;
+	for (int i = 0; i < 5; i++) {
+		CHECK_EQ(session.advance(0), RollbackSession::STALLED);
+	}
+	CHECK_EQ(session.get_tick(), 10);
+	CHECK_EQ(link.sent, sent + 5);
+}
+
+TEST_CASE("[RollbackSync][Session] A limit that is too small stops at the first tick") {
+	SparseGame game;
+	NullLink link;
+	RollbackConfig config = toy_config(0);
+	config.slots = SparseGame::SLOTS;
+	config.delta_limit = 2;
+	RollbackSession session(config, game, link);
+	ERR_PRINT_OFF;
+	CHECK_EQ(session.advance(0), RollbackSession::STALLED);
+	ERR_PRINT_ON;
+	CHECK(session.is_faulted());
+	CHECK_EQ(session.get_tick(), 0);
+	CHECK_EQ(session.get_peak_changes(), 3);
+}
+
 #ifdef DEBUG_ENABLED
-TEST_CASE("[RollbackSync][Session] Running and rolling back for thousands of ticks holds no more memory") {
+// Runs two peers that lose most messages, so they guess and replay, and checks that more ticks add no memory.
+void check_steady_memory(int p_delta_limit) {
 	struct DirectLink final : RollbackLink {
 		uint8_t bytes[RollbackSession::MAX_MESSAGE_SIZE];
 		int size = 0;
@@ -558,8 +844,8 @@ TEST_CASE("[RollbackSync][Session] Running and rolling back for thousands of tic
 		}
 	} link_a, link_b;
 	ToyGame game;
-	RollbackSession a(toy_config(0), game, link_a);
-	RollbackSession b(toy_config(1), game, link_b);
+	RollbackSession a(toy_config(0, p_delta_limit), game, link_a);
+	RollbackSession b(toy_config(1, p_delta_limit), game, link_b);
 
 	const auto run = [&](int p_frames) {
 		for (int i = 0; i < p_frames; i++) {
@@ -584,6 +870,14 @@ TEST_CASE("[RollbackSync][Session] Running and rolling back for thousands of tic
 	CHECK_EQ(a.get_desync_tick(), -1);
 	// One kept allocation a tick would add tens of kilobytes. The slack covers a stray one from another thread.
 	CHECK_LE(after, before + 4096);
+}
+
+TEST_CASE("[RollbackSync][Session] Running and rolling back for thousands of ticks holds no more memory") {
+	check_steady_memory(0);
+}
+
+TEST_CASE("[RollbackSync][Session] Keeping changes for thousands of ticks holds no more memory") {
+	check_steady_memory(SLOTS);
 }
 #endif
 
@@ -618,6 +912,9 @@ TEST_CASE("[RollbackSync][Stage] Settings are checked before a start") {
 	CHECK_EQ(sync->get_slot_count(), 64);
 	CHECK_EQ(sync->get_rollback_window(), 32);
 	CHECK_EQ(sync->get_input_delay(), 2);
+	CHECK_EQ(sync->get_delta_limit(), 0);
+	CHECK_FALSE(sync->is_faulted());
+	CHECK_EQ(sync->get_history_bytes(), 0);
 
 	ERR_PRINT_OFF;
 	CHECK_EQ(sync->start(), ERR_UNCONFIGURED);
@@ -634,6 +931,9 @@ TEST_CASE("[RollbackSync][Stage] Settings are checked before a start") {
 	sync->set_input_delay(20);
 	CHECK_EQ(sync->start(), ERR_INVALID_PARAMETER);
 	sync->set_input_delay(2);
+	sync->set_delta_limit(SLOTS + 1);
+	CHECK_EQ(sync->start(), ERR_INVALID_PARAMETER);
+	sync->set_delta_limit(0);
 	ERR_PRINT_ON;
 
 	CHECK_EQ(sync->add_pool(8, 4, 1), 0);
@@ -658,9 +958,11 @@ TEST_CASE("[RollbackSync][Stage] A running sync guards its state and its setting
 	sync->use_multiplayer(multiplayer);
 	sync->set_players(PackedInt32Array({ 1, 2 }));
 	sync->set_slot_count(SLOTS);
+	sync->set_delta_limit(SLOTS);
 	REQUIRE_EQ(sync->add_pool(8, 4, 1), 0);
 	REQUIRE_EQ(sync->start(), OK);
 	CHECK(sync->is_running());
+	CHECK_GT(sync->get_history_bytes(), 0);
 	ERR_PRINT_OFF;
 	CHECK_EQ(sync->start(), ERR_ALREADY_IN_USE);
 	ERR_PRINT_ON;
@@ -682,12 +984,14 @@ TEST_CASE("[RollbackSync][Stage] A running sync guards its state and its setting
 	sync->set_rollback_window(8);
 	sync->set_slot_count(4);
 	sync->set_input_delay(1);
+	sync->set_delta_limit(4);
 	sync->use_multiplayer(Ref<SceneMultiplayer>());
 	ERR_PRINT_ON;
 	CHECK_EQ(sync->get_players(), PackedInt32Array({ 1, 2 }));
 	CHECK_EQ(sync->get_rollback_window(), 32);
 	CHECK_EQ(sync->get_slot_count(), SLOTS);
 	CHECK_EQ(sync->get_input_delay(), 2);
+	CHECK_EQ(sync->get_delta_limit(), SLOTS);
 	CHECK_EQ(sync->get_tick(), 0);
 	CHECK_EQ(sync->get_desync_tick(), -1);
 

@@ -3,9 +3,13 @@
 
 #pragma once
 
+#include "rollback_history.h"
+
 #include "core/containers/local_vector.h"
 #include "core/error/error_list.h"
 #include "core/typedefs.h"
+
+#include <memory>
 
 // One tick of a game's rules. It reads the inputs and changes the state and
 // nothing else, and it gives the same state for the same state and inputs on
@@ -41,6 +45,10 @@ struct RollbackConfig {
 	// A local input takes effect this many ticks later, which spares most replays.
 	// Every peer must use the same value.
 	int input_delay = 2;
+	// Zero keeps a full copy of the state for every tick of the window. Above
+	// zero the session keeps only the slots each tick changed, and this is the
+	// most it can keep for one tick. A tick that changes more stops the session.
+	int delta_limit = 0;
 
 	static Error validate(const RollbackConfig &p_config);
 };
@@ -53,9 +61,11 @@ struct RollbackConfig {
 // message costs a delay and not a gap. Peers also swap a hash of each state
 // all inputs have settled, and a difference reports the first tick that
 // differs.
-// The state, every saved copy and every input live in buffers made once at
+// The state, the saved history and every input live in buffers made once at
 // construction, so a tick allocates nothing. The state is a row of int64
 // values, so it saves and loads with a copy and hashes the same everywhere.
+// The history is full copies or only the changed slots, by `delta_limit`, and
+// both give the same states and the same hashes.
 // A tick count past `MAX_TICK` stops the session, because the wire holds 32 bits.
 class RollbackSession final {
 public:
@@ -97,10 +107,11 @@ private:
 	int64_t rollback_count = 0;
 	int64_t resimulated_count = 0;
 
+	// Set when the history could not keep a tick. The session then only sends.
+	bool faulted = false;
+
 	LocalVector<int64_t> state;
-	// The state at the start of each tick of the window.
-	LocalVector<int64_t> snapshots;
-	LocalVector<int64_t> snapshot_ticks;
+	std::unique_ptr<RollbackHistory> history;
 	LocalVector<HeldInput> held;
 	// The input each tick of the window ran with, guessed or not.
 	LocalVector<int64_t> used;
@@ -114,14 +125,15 @@ private:
 	LocalVector<int64_t> acked;
 
 	int input_index(int p_player, int64_t p_tick) const;
-	int snapshot_index(int64_t p_tick) const;
+	int hash_index(int64_t p_tick) const;
 	int64_t get_least_acked() const;
 	bool is_stalled() const;
 	int64_t get_input_for(int p_player, int64_t p_tick) const;
 
 	void hold_input(int p_player, int64_t p_tick, int64_t p_value);
-	void save_snapshot(int64_t p_tick);
 	void simulate(int64_t p_tick);
+	bool run_tick(int64_t p_tick);
+	void fault(const char *p_reason);
 	void resolve_rollback();
 	void finalize_hashes();
 	void accept_input(int p_player, int64_t p_tick, int64_t p_value);
@@ -145,6 +157,14 @@ public:
 	void receive(int p_from, const uint8_t *p_data, int p_size);
 	// Sets a start value. Only before the first tick, and ERR_UNAVAILABLE after.
 	Error set_start_value(int p_slot, int64_t p_value);
+
+	// True once a tick changed more than `delta_limit` slots. The state is not
+	// to be used after that, and `advance` gives STALLED.
+	bool is_faulted() const { return faulted; }
+	// The memory the history holds, which is the same for the whole session.
+	int64_t get_history_bytes() const { return history->get_byte_count(); }
+	// The most slots one tick changed, or 0 when the session keeps full copies.
+	int get_peak_changes() const { return history->get_peak_changes(); }
 
 	// The next tick to run.
 	int64_t get_tick() const { return tick; }
