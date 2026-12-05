@@ -74,6 +74,20 @@ Graph edits stay in memory until `graph_save`, or until an edit sets `save` to t
 
 `graph_save` writes a graph script. A script written with `script_write`, `script_patch` or `script_create` is already on the disk. A project setting is on the disk when it is set.
 
+## water
+
+`Water3D` is a rectangle of waves for a lake or a sea. `River3D` is a strip of flowing water that follows its `curve`. Add either with `entity_add`. Each makes its own mesh and material, so leave `mesh` and `material_override` alone.
+
+A lake is set with `size`, `cell_size`, `wave_height`, `wavelength`, `steepness`, `wind_direction`, `wave_speed` and `time_scale`. The grid has at most 256 cells a side, so a wide sea needs a larger `cell_size`. A river is set with `curve`, `width`, `sample_step` and `flow_speed`. It bakes at most 2048 samples, so a long river needs a larger `sample_step`.
+
+Both take `shallow_color`, `deep_color` and `clarity`. Water reads the depth of the screen, so a scene needs something under it to show depth and foam.
+
+The waves move only while the game runs. In the editor the water stands still.
+
+A script asks the `WaterSystem` singleton for `GetHeightAt(point)`, `GetFlowAt(point)` and `IsOverWater(point)`. The height is `NaN` where there is no water. Where two surfaces overlap, the highest answers.
+
+Water draws on all three renderers. Forward+ sums 8 waves, Mobile 4 and Compatibility 3, so the shape differs a little between tiers. The height answer follows the count of the renderer in use.
+
 ## classes
 
 `entity_add` creates these classes. The same list is the `classes` tool's answer.

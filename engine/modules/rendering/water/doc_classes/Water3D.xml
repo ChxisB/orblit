@@ -1,0 +1,86 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Water3D" inherits="MeshInstance3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A rectangle of waves for a lake or a sea.
+	</brief_description>
+	<description>
+		A [Water3D] draws a flat grid of [member size] meters and lifts it with a sum of waves in the vertex shader. It also shades the water: the colour goes from [member shallow_color] to [member deep_color] with the depth of the water, the ground shows through and bends by [member refraction], and foam forms where the water is shallow.
+		The entity makes its own mesh and material. Do not set [member MeshInstance3D.mesh] or [member GeometryInstance3D.material_override], because the entity writes both.
+		The waves are Gerstner waves. The table of waves is made once from the wave properties, so changing a property costs a small array write and no allocation. The renderer sets how many waves are summed: 8 on Forward+, 4 on Mobile and 3 on Compatibility. The wave table and the shader use the same count, so [method get_height_at] and the picture agree on every tier.
+		Water reads the depth of the screen and the colour of the screen, so it needs a renderer that gives both. The entity casts no shadows.
+		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the frame work is off and the water holds still. In the editor the water stays still.
+		The mesh has at most 256 cells on a side, however large [member size] is. A wide sea needs a larger [member cell_size].
+		While the entity is in the stage, it is also known to [WaterSystem].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_height_at" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="world_point" type="Vector3" />
+			<description>
+				Returns the world Y of the surface at the X and Z of [param world_point], at the time the shader draws now. Returns [code]NaN[/code] outside [member size]. The entity is read as level.
+			</description>
+		</method>
+		<method name="get_time" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the clock of the waves in seconds.
+			</description>
+		</method>
+		<method name="get_wave_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many waves are summed on the current renderer.
+			</description>
+		</method>
+		<method name="set_time">
+			<return type="void" />
+			<param index="0" name="seconds" type="float" />
+			<description>
+				Sets the clock of the waves to [param seconds]. Use it to put the water at a known moment, for a test or for a network match where every peer must show the same sea.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="1.0">
+			The width of one grid cell in meters. A smaller cell shows shorter waves and costs more vertices. It cannot go below [code]0.1[/code].
+		</member>
+		<member name="clarity" type="float" setter="set_clarity" getter="get_clarity" default="2.5">
+			The depth in meters at which the water is [member deep_color]. A small value gives murky water. It cannot go below [code]0.1[/code].
+		</member>
+		<member name="deep_color" type="Color" setter="set_deep_color" getter="get_deep_color" default="Color(0.02, 0.12, 0.25, 1)">
+			The colour of deep water.
+		</member>
+		<member name="foam_depth" type="float" setter="set_foam_depth" getter="get_foam_depth" default="0.35">
+			The depth in meters under which foam shows at the shore.
+		</member>
+		<member name="refraction" type="float" setter="set_refraction" getter="get_refraction" default="0.05">
+			How far the picture under the water bends, as a fraction of the screen. [code]0[/code] turns bending off.
+		</member>
+		<member name="shallow_color" type="Color" setter="set_shallow_color" getter="get_shallow_color" default="Color(0.2, 0.55, 0.6, 1)">
+			The colour of shallow water.
+		</member>
+		<member name="size" type="Vector2" setter="set_size" getter="get_size" default="Vector2(64, 64)">
+			The width and depth of the water in meters. Each side cannot go below [code]0.5[/code].
+		</member>
+		<member name="steepness" type="float" setter="set_steepness" getter="get_steepness" default="0.5">
+			How sharp the crests are, from [code]0[/code] for round swells to [code]1[/code] for the sharpest crests that do not fold over. Values outside the range are clamped. The table of waves splits the value between its waves, so the sum never folds.
+		</member>
+		<member name="time_scale" type="float" setter="set_time_scale" getter="get_time_scale" default="1.0">
+			How fast the clock runs. [code]0[/code] stops the clock and turns off the work each frame.
+		</member>
+		<member name="wave_height" type="float" setter="set_wave_height" getter="get_wave_height" default="0.5">
+			The height of the largest wave in meters. [code]0[/code] makes a flat sheet. A negative value becomes [code]0[/code].
+		</member>
+		<member name="wave_speed" type="float" setter="set_wave_speed" getter="get_wave_speed" default="1.0">
+			A factor on how fast the waves travel. [code]1[/code] is the speed that gravity gives a wave of that length.
+		</member>
+		<member name="wavelength" type="float" setter="set_wavelength" getter="get_wavelength" default="12.0">
+			The distance in meters between the crests of the largest wave. The smaller waves are shorter. It cannot go below [code]0.25[/code].
+		</member>
+		<member name="wind_direction" type="float" setter="set_wind_direction" getter="get_wind_direction" default="0.0">
+			The direction the largest wave travels, in degrees on the XZ plane.
+		</member>
+	</members>
+</class>
