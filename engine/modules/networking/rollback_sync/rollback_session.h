@@ -49,6 +49,10 @@ struct RollbackConfig {
 	// zero the session keeps only the slots each tick changed, and this is the
 	// most it can keep for one tick. A tick that changes more stops the session.
 	int delta_limit = 0;
+	// Bit n is set when seat n is filled at the start. A seat that is not filled
+	// takes the input 0, and nothing waits for it, until `open_seat` fills it.
+	// Bits at `players` and above are ignored.
+	uint32_t occupied_seats = UINT32_MAX;
 
 	static Error validate(const RollbackConfig &p_config);
 };
@@ -66,6 +70,11 @@ struct RollbackConfig {
 // values, so it saves and loads with a copy and hashes the same everywhere.
 // The history is full copies or only the changed slots, by `delta_limit`, and
 // both give the same states and the same hashes.
+// A seat that starts empty can be filled later, which is a late join. Every
+// peer that is playing calls `open_seat` with the same seat and the same join
+// tick. Once that tick has settled they all hold the same state, and one of
+// them hands it to the joiner, whose session begins with `start_at`. From the
+// join tick on, the joiner plays like any other peer.
 // A tick count past `MAX_TICK` stops the session, because the wire holds 32 bits.
 class RollbackSession final {
 public:
@@ -79,6 +88,8 @@ public:
 	static constexpr int MAX_BATCH = RollbackConfig::MAX_WINDOW + RollbackConfig::MAX_DELAY;
 	static constexpr int MAX_MESSAGE_SIZE = HEADER_SIZE + 8 * MAX_BATCH;
 	static constexpr int64_t MAX_TICK = INT32_MAX - 1024;
+	// The first tick of a seat that is empty.
+	static constexpr int64_t EMPTY_SEAT = INT64_MAX;
 
 private:
 	// An input is valid for its slot when its tick matches the tick asked for.
@@ -107,6 +118,11 @@ private:
 	int64_t rollback_count = 0;
 	int64_t resimulated_count = 0;
 
+	// The join state is the settled state at `join_tick`, kept for a joiner.
+	int64_t join_tick = -1;
+	bool join_pending = false;
+	LocalVector<int64_t> join_state;
+
 	// Set when the history could not keep a tick. The session then only sends.
 	bool faulted = false;
 
@@ -123,9 +139,12 @@ private:
 	LocalVector<int64_t> known;
 	// The first tick of this session's input each player has not got.
 	LocalVector<int64_t> acked;
+	// The first tick a seat takes real inputs. Before it the seat's input is 0.
+	LocalVector<int64_t> seat_from;
 
 	int input_index(int p_player, int64_t p_tick) const;
 	int hash_index(int64_t p_tick) const;
+	bool is_seated(int p_player) const { return seat_from[p_player] != EMPTY_SEAT; }
 	int64_t get_least_acked() const;
 	bool is_stalled() const;
 	int64_t get_input_for(int p_player, int64_t p_tick) const;
@@ -136,6 +155,7 @@ private:
 	void fault(const char *p_reason);
 	void resolve_rollback();
 	void finalize_hashes();
+	void capture_join_state(int64_t p_tick, const int64_t *p_settled);
 	void accept_input(int p_player, int64_t p_tick, int64_t p_value);
 	void accept_hash(int p_player, int64_t p_tick, uint64_t p_hash);
 	void check_hash(int p_player, int64_t p_tick);
@@ -157,6 +177,22 @@ public:
 	void receive(int p_from, const uint8_t *p_data, int p_size);
 	// Sets a start value. Only before the first tick, and ERR_UNAVAILABLE after.
 	Error set_start_value(int p_slot, int64_t p_value);
+	// Begins a joiner at `p_tick` from the state the other peers settled there.
+	// The state is `slots` values. Only before the first tick, and ERR_UNAVAILABLE after.
+	Error start_at(int64_t p_tick, const int64_t *p_state);
+	// Fills an empty seat from `p_tick` on, and keeps the state at that tick for
+	// the joiner until the next call replaces it. Every playing peer must give
+	// the same seat and tick, and each must still be at or before it. The seat
+	// is guessed as 0 until the joiner's inputs arrive, and a peer that never
+	// arrives stalls the others, as a peer that leaves does. ERR_INVALID_PARAMETER for a seat or
+	// tick out of range, ERR_ALREADY_IN_USE for a seat that is filled,
+	// ERR_UNAVAILABLE when this session ran past the tick, and ERR_BUSY while
+	// the state of an earlier join has not settled yet.
+	Error open_seat(int p_player, int64_t p_tick);
+	// True once the join tick has settled and `get_join_state` holds the state at it.
+	bool has_join_state() const { return join_tick >= 0 && !join_pending; }
+	int64_t get_join_tick() const { return join_tick; }
+	const int64_t *get_join_state() const { return join_state.ptr(); }
 
 	// True once a tick changed more than `delta_limit` slots. The state is not
 	// to be used after that, and `advance` gives STALLED.

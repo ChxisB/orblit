@@ -207,6 +207,17 @@ public:
 		queue.push_back(packet);
 	}
 
+	// Packets for a peer that has no session yet are lost, as on a real link.
+	void discard(int p_to) {
+		for (uint32_t i = 0; i < queue.size();) {
+			if (queue[i].to == p_to) {
+				queue.remove_at(i);
+			} else {
+				i++;
+			}
+		}
+	}
+
 	void deliver(int p_to, RollbackSession &p_session) {
 		for (uint32_t i = 0; i < queue.size();) {
 			if (queue[i].to == p_to && queue[i].due <= now) {
@@ -307,9 +318,9 @@ bool is_same_state(const RollbackSession &p_first, const RollbackSession &p_seco
 	return memcmp(p_first.get_state(), p_second.get_state(), size_t(p_slots) * sizeof(int64_t)) == 0;
 }
 
-// The first tick where two runs differ, or -1.
-int64_t first_mismatch(const Vector<uint64_t> &p_first, const Vector<uint64_t> &p_second, int p_count) {
-	for (int t = 0; t < p_count; t++) {
+// The first tick from `p_from` where two runs differ, or -1.
+int64_t first_mismatch(const Vector<uint64_t> &p_first, const Vector<uint64_t> &p_second, int p_count, int p_from = 0) {
+	for (int t = p_from; t < p_count; t++) {
 		if (p_first[t] != p_second[t]) {
 			return t;
 		}
@@ -469,9 +480,17 @@ TEST_CASE("[RollbackSync][Session] A config is checked") {
 	CHECK(breaks([](RollbackConfig &c) { c.input_delay = RollbackConfig::MAX_DELAY + 1; }));
 	// Half the window or more leaves no room to guess ahead.
 	CHECK(breaks([](RollbackConfig &c) { c.window = 8; c.input_delay = 4; }));
+	// The local seat must be filled.
+	CHECK(breaks([](RollbackConfig &c) { c.occupied_seats = 0b10; }));
+	CHECK(breaks([](RollbackConfig &c) { c.occupied_seats = 0; }));
 	CHECK(breaks([](RollbackConfig &c) { c.delta_limit = -1; }));
 	CHECK(breaks([](RollbackConfig &c) { c.delta_limit = c.slots + 1; }));
 	config.delta_limit = config.slots;
+	CHECK_EQ(RollbackConfig::validate(config), OK);
+	// The other seat may be empty, and a bit past the last seat means nothing.
+	config.occupied_seats = 0b01;
+	CHECK_EQ(RollbackConfig::validate(config), OK);
+	config.occupied_seats = 0xFFFFFF01;
 	CHECK_EQ(RollbackConfig::validate(config), OK);
 }
 
@@ -881,6 +900,277 @@ TEST_CASE("[RollbackSync][Session] Keeping changes for thousands of ticks holds 
 }
 #endif
 
+// Three seats. Each total mixes in its seat's input and the random stream, so a wrong input anywhere shows in every later state.
+class RosterGame final : public RollbackGame {
+public:
+	static constexpr int SEATS = 3;
+	static constexpr int SLOTS = 16;
+	static constexpr int MOST_CHANGES = 4;
+
+	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t) override {
+		for (int p = 0; p < SEATS; p++) {
+			const int64_t pair[2] = { p_state[1 + p], p_inputs[p] };
+			p_state[1 + p] = int64_t(RollbackSession::hash_state(pair, 2));
+		}
+		RollbackRandom::next(p_state[0]);
+	}
+};
+
+RollbackConfig roster_config(int p_local_player, uint32_t p_seats, int p_delta_limit) {
+	RollbackConfig config = toy_config(p_local_player, p_delta_limit);
+	config.players = RosterGame::SEATS;
+	config.slots = RosterGame::SLOTS;
+	config.occupied_seats = p_seats;
+	return config;
+}
+
+// What the roster game gives when nothing rolls back. A seat that joins plays 0 until its first input lands.
+Vector<uint64_t> run_roster_oracle(int p_ticks, int64_t p_join_tick) {
+	constexpr int DELAY = 2;
+	Vector<uint64_t> hashes;
+	LocalVector<int64_t> state;
+	state.resize_initialized(RosterGame::SLOTS);
+	state[0] = SEED;
+	RosterGame game;
+	for (int t = 0; t < p_ticks; t++) {
+		hashes.push_back(RollbackSession::hash_state(state.ptr(), RosterGame::SLOTS));
+		int64_t inputs[RosterGame::SEATS];
+		for (int p = 0; p < RosterGame::SEATS; p++) {
+			const int64_t first_tick = p < 2 ? 0 : p_join_tick;
+			inputs[p] = t >= first_tick + DELAY ? input_for(p, t - DELAY) : 0;
+		}
+		game.step(state.ptr(), inputs, t);
+	}
+	return hashes;
+}
+
+struct JoinOptions {
+	int latency = 1;
+	int loss_percent = 0;
+	// For the two peers that start and for the joiner. Zero keeps full copies.
+	int delta_limit[3] = { 0, 0, 0 };
+};
+
+// Peers 0 and 1 play from the start. Peer 2 has no session until the test starts one.
+class JoinMatch {
+	static constexpr int MAX_FRAMES = 4000;
+
+	SimNetwork network;
+	SimEndpoint endpoints[3] = { SimEndpoint(network, 0), SimEndpoint(network, 1), SimEndpoint(network, 2) };
+	RosterGame games[3];
+	int64_t frame = 0;
+	JoinOptions options;
+
+	void log_hashes(int p_peer) {
+		const RollbackSession &session = *sessions[p_peer];
+		for (int64_t t = logs[p_peer].size(); t < session.get_final_tick(); t++) {
+			logs[p_peer].push_back(session.get_hash(t));
+		}
+	}
+
+public:
+	std::unique_ptr<RollbackSession> sessions[3];
+	// The hash of every tick. A joiner has none before its first tick.
+	Vector<uint64_t> logs[3];
+
+	explicit JoinMatch(const JoinOptions &p_options) :
+			network(p_options.latency, p_options.loss_percent, 0xFA11), options(p_options) {
+		for (int i = 0; i < 2; i++) {
+			sessions[i] = std::make_unique<RollbackSession>(roster_config(i, 0b011, options.delta_limit[i]), games[i], endpoints[i]);
+			sessions[i]->set_start_value(0, SEED);
+		}
+	}
+
+	void play(int p_frames) {
+		for (int f = 0; f < p_frames; f++) {
+			network.set_frame(frame++);
+			for (int i = 0; i < 3; i++) {
+				if (!sessions[i]) {
+					network.discard(i);
+					continue;
+				}
+				network.deliver(i, *sessions[i]);
+				sessions[i]->advance(input_for(i, sessions[i]->get_tick()));
+				log_hashes(i);
+			}
+		}
+	}
+
+	// Plays until every session has settled the ticks before `p_tick`.
+	bool play_until(int64_t p_tick) {
+		for (int guard = 0; guard < MAX_FRAMES; guard++) {
+			int64_t settled = INT64_MAX;
+			for (int i = 0; i < 3; i++) {
+				settled = sessions[i] ? MIN(settled, sessions[i]->get_final_tick()) : settled;
+			}
+			if (settled >= p_tick) {
+				return true;
+			}
+			play(1);
+		}
+		return false;
+	}
+
+	// Opens seat 2 on both peers a few ticks ahead of them, and gives that tick.
+	int64_t open_seat_ahead() {
+		const int64_t join_tick = MAX(sessions[0]->get_tick(), sessions[1]->get_tick()) + 10;
+		for (int i = 0; i < 2; i++) {
+			REQUIRE_EQ(sessions[i]->open_seat(2, join_tick), OK);
+		}
+		return join_tick;
+	}
+
+	bool wait_for_join_state() {
+		for (int guard = 0; guard < MAX_FRAMES; guard++) {
+			if (sessions[0]->has_join_state() && sessions[1]->has_join_state()) {
+				return true;
+			}
+			play(1);
+		}
+		return false;
+	}
+
+	// Peer 0 hands over what it kept.
+	void start_joiner() {
+		sessions[2] = std::make_unique<RollbackSession>(roster_config(2, 0b111, options.delta_limit[2]), games[2], endpoints[2]);
+		REQUIRE_EQ(sessions[2]->start_at(sessions[0]->get_join_tick(), sessions[0]->get_join_state()), OK);
+	}
+};
+
+void check_late_join(const JoinOptions &p_options) {
+	constexpr int TICKS_AFTER_JOIN = 300;
+	JoinMatch match(p_options);
+	match.play(40);
+	const int64_t join_tick = match.open_seat_ahead();
+	REQUIRE(match.wait_for_join_state());
+	for (int i = 0; i < 2; i++) {
+		CHECK_EQ(match.sessions[i]->get_join_tick(), join_tick);
+	}
+	// Both peers kept the same state, and it is the state of a game that never rolled back.
+	CHECK_EQ(memcmp(match.sessions[0]->get_join_state(), match.sessions[1]->get_join_state(), size_t(RosterGame::SLOTS) * sizeof(int64_t)), 0);
+	const int end = int(join_tick) + TICKS_AFTER_JOIN;
+	const Vector<uint64_t> oracle = run_roster_oracle(end, join_tick);
+	CHECK_EQ(RollbackSession::hash_state(match.sessions[0]->get_join_state(), RosterGame::SLOTS), oracle[join_tick]);
+
+	match.start_joiner();
+	REQUIRE(match.play_until(end));
+	for (int i = 0; i < 3; i++) {
+		CHECK_EQ(match.sessions[i]->get_desync_tick(), -1);
+		CHECK_EQ(first_mismatch(match.logs[i], oracle, end, i == 2 ? int(join_tick) : 0), -1);
+	}
+	CHECK_FALSE(match.sessions[2]->is_faulted());
+	// The joiner guesses 0 for the others at first, so it has to roll back.
+	CHECK_GT(match.sessions[2]->get_rollback_count(), 0);
+}
+
+TEST_CASE("[RollbackSync][Session] A seat nobody has taken is not waited for") {
+	JoinMatch match(JoinOptions{});
+	match.play(300);
+	for (int i = 0; i < 2; i++) {
+		CHECK_EQ(match.sessions[i]->get_tick(), 300);
+		CHECK_GE(match.sessions[i]->get_final_tick(), 280);
+		CHECK_EQ(match.sessions[i]->get_desync_tick(), -1);
+	}
+	// The seat plays 0 for ever, so the run is the one the oracle gives for a join that never comes.
+	const Vector<uint64_t> oracle = run_roster_oracle(280, int64_t(1) << 40);
+	CHECK_EQ(first_mismatch(match.logs[0], oracle, 280), -1);
+	CHECK_EQ(first_mismatch(match.logs[1], oracle, 280), -1);
+}
+
+TEST_CASE("[RollbackSync][Session] A peer that joins a running match agrees with the others") {
+	check_late_join(JoinOptions{});
+}
+
+TEST_CASE("[RollbackSync][Session] A peer joins over a slow, lossy link and still agrees") {
+	JoinOptions options;
+	options.latency = 4;
+	options.loss_percent = 10;
+	check_late_join(options);
+}
+
+TEST_CASE("[RollbackSync][Session] A join works with any mix of copies and changes") {
+	JoinOptions options;
+	options.latency = 2;
+	options.loss_percent = 5;
+	const int modes[3][3] = { { 0, RosterGame::MOST_CHANGES + 2, 0 }, { RosterGame::MOST_CHANGES + 2, 0, RosterGame::MOST_CHANGES + 2 }, { 0, 0, RosterGame::MOST_CHANGES + 2 } };
+	for (const auto &mode : modes) {
+		memcpy(options.delta_limit, mode, sizeof(options.delta_limit));
+		check_late_join(options);
+	}
+}
+
+TEST_CASE("[RollbackSync][Session] A seat opens only while the session can still use it") {
+	NullLink link;
+	RosterGame game;
+	// Seats 1 and 2 are empty, so this peer plays alone and never stalls.
+	RollbackSession session(roster_config(0, 0b001, 0), game, link);
+	session.set_start_value(0, SEED);
+	CHECK_EQ(session.open_seat(-1, 10), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.open_seat(RosterGame::SEATS, 10), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.open_seat(1, -1), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.open_seat(1, RollbackSession::MAX_TICK), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.open_seat(0, 10), ERR_ALREADY_IN_USE);
+	CHECK_FALSE(session.has_join_state());
+	CHECK_EQ(session.get_join_tick(), -1);
+
+	for (int i = 0; i < 20; i++) {
+		session.advance(0);
+	}
+	CHECK_EQ(session.get_tick(), 20);
+	// Tick 10 has run already.
+	CHECK_EQ(session.open_seat(1, 10), ERR_UNAVAILABLE);
+	CHECK_EQ(session.open_seat(1, 30), OK);
+	CHECK_EQ(session.get_join_tick(), 30);
+	CHECK_FALSE(session.has_join_state());
+	// The state of that join has not settled, so a second seat has to wait.
+	CHECK_EQ(session.open_seat(2, 30), ERR_BUSY);
+	CHECK_EQ(session.open_seat(1, 40), ERR_ALREADY_IN_USE);
+
+	// Seat 1 never answers, so this peer plays on to the end of its window and waits there.
+	for (int i = 0; i < 40; i++) {
+		session.advance(0);
+	}
+	REQUIRE(session.has_join_state());
+	// Nobody pressed anything, so the state at tick 30 is 30 ticks of the rules on zeros.
+	LocalVector<int64_t> expected;
+	expected.resize_initialized(RosterGame::SLOTS);
+	expected[0] = SEED;
+	const int64_t no_input[RosterGame::SEATS] = { 0, 0, 0 };
+	for (int t = 0; t < 30; t++) {
+		game.step(expected.ptr(), no_input, t);
+	}
+	CHECK_EQ(memcmp(session.get_join_state(), expected.ptr(), size_t(RosterGame::SLOTS) * sizeof(int64_t)), 0);
+	// The session is at tick 60 by now, so the next seat opens after that.
+	CHECK_EQ(session.open_seat(2, 70), OK);
+	CHECK_EQ(session.get_join_tick(), 70);
+	CHECK_FALSE(session.has_join_state());
+}
+
+TEST_CASE("[RollbackSync][Session] A joiner begins from the state it is given and nowhere else") {
+	NullLink link;
+	RosterGame game;
+	LocalVector<int64_t> given;
+	given.resize_initialized(RosterGame::SLOTS);
+	for (int i = 0; i < RosterGame::SLOTS; i++) {
+		given[i] = 100 + i;
+	}
+	RollbackSession session(roster_config(2, 0b100, 0), game, link);
+	CHECK_EQ(session.start_at(5, nullptr), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.start_at(-1, given.ptr()), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.start_at(RollbackSession::MAX_TICK, given.ptr()), ERR_INVALID_PARAMETER);
+	CHECK_EQ(session.get_tick(), 0);
+	CHECK_EQ(session.start_at(5, given.ptr()), OK);
+	CHECK_EQ(session.get_tick(), 5);
+	CHECK_EQ(session.get_final_tick(), 5);
+	CHECK_EQ(memcmp(session.get_state(), given.ptr(), size_t(RosterGame::SLOTS) * sizeof(int64_t)), 0);
+	// The state is no longer open to set, and a second start is refused.
+	CHECK_EQ(session.set_start_value(0, 1), ERR_UNAVAILABLE);
+	CHECK_EQ(session.start_at(8, given.ptr()), ERR_UNAVAILABLE);
+	CHECK_EQ(session.advance(0), RollbackSession::ADVANCED);
+	CHECK_EQ(session.get_tick(), 6);
+	CHECK_EQ(session.start_at(8, given.ptr()), ERR_UNAVAILABLE);
+}
+
 TEST_CASE("[RollbackSync][Log] The first differing tick of two logs is found") {
 	const String first = TestUtils::get_temp_path("rollback_first.log");
 	const String second = TestUtils::get_temp_path("rollback_second.log");
@@ -1133,6 +1423,77 @@ TEST_CASE("[RollbackSync][Stage] Two entities play on over a real connection") {
 		client.free_all();
 	}
 	CHECK_EQ(ObjectRegistry::get_object_count(), objects_before);
+}
+
+TEST_CASE("[RollbackSync][Stage] A late joiner takes a seat and starts from the state it is sent") {
+	Ref<SceneMultiplayer> multiplayer;
+	multiplayer.instantiate();
+	multiplayer->set_root_path(EntityPath("/root"));
+	RollbackSync *host = memnew(RollbackSync);
+	RollbackSync *joiner = memnew(RollbackSync);
+
+	ERR_PRINT_OFF;
+	CHECK_EQ(host->open_seat(1, 7, 30), ERR_UNCONFIGURED);
+	CHECK_EQ(host->join_from(0, PackedInt64Array()), ERR_UNCONFIGURED);
+	ERR_PRINT_ON;
+	CHECK_FALSE(host->has_join_state());
+	CHECK_EQ(host->get_join_tick(), -1);
+
+	// Seats 1 and 2 are empty, so the host plays alone and no packet leaves it.
+	host->use_multiplayer(multiplayer);
+	host->set_players(PackedInt32Array({ 1, 0, 0 }));
+	host->set_slot_count(SLOTS);
+	REQUIRE_EQ(host->start(), OK);
+	host->set_state(SLOT_SEED, SEED);
+	for (int i = 0; i < 20; i++) {
+		host->notification(Entity::NOTIFICATION_INTERNAL_STEP);
+	}
+	CHECK_EQ(host->get_tick(), 20);
+
+	ERR_PRINT_OFF;
+	CHECK_EQ(host->open_seat(5, 7, 30), ERR_INVALID_PARAMETER);
+	CHECK_EQ(host->open_seat(1, 0, 30), ERR_INVALID_PARAMETER);
+	// Peer 1 already has a seat.
+	CHECK_EQ(host->open_seat(1, 1, 30), ERR_INVALID_PARAMETER);
+	ERR_PRINT_ON;
+	CHECK_EQ(host->open_seat(0, 7, 30), ERR_ALREADY_IN_USE);
+	CHECK_EQ(host->open_seat(1, 7, 10), ERR_UNAVAILABLE);
+	CHECK_EQ(host->get_players(), PackedInt32Array({ 1, 0, 0 }));
+	CHECK_EQ(host->open_seat(1, 7, 30), OK);
+	CHECK_EQ(host->get_players(), PackedInt32Array({ 1, 7, 0 }));
+	CHECK_EQ(host->get_join_tick(), 30);
+	CHECK_FALSE(host->has_join_state());
+
+	// Peer 7 never answers, so the host sends to it in vain and waits at the end of its window.
+	ERR_PRINT_OFF;
+	for (int i = 0; i < 40; i++) {
+		host->notification(Entity::NOTIFICATION_INTERNAL_STEP);
+	}
+	ERR_PRINT_ON;
+	REQUIRE(host->has_join_state());
+	const PackedInt64Array state = host->get_join_state();
+	REQUIRE_EQ(state.size(), SLOTS);
+	CHECK_EQ(state[SLOT_SEED], SEED);
+
+	// Offline every sync is peer 1, so the joiner takes seat 0 here. The tick and the state are what move.
+	joiner->use_multiplayer(multiplayer);
+	joiner->set_players(PackedInt32Array({ 1, 0, 0 }));
+	joiner->set_slot_count(SLOTS);
+	REQUIRE_EQ(joiner->start(), OK);
+	ERR_PRINT_OFF;
+	CHECK_EQ(joiner->join_from(30, PackedInt64Array()), ERR_INVALID_PARAMETER);
+	ERR_PRINT_ON;
+	CHECK_EQ(joiner->join_from(30, state), OK);
+	CHECK_EQ(joiner->get_tick(), 30);
+	for (int i = 0; i < SLOTS; i++) {
+		CHECK_EQ(joiner->get_state(i), state[i]);
+	}
+	joiner->notification(Entity::NOTIFICATION_INTERNAL_STEP);
+	CHECK_EQ(joiner->get_tick(), 31);
+	CHECK_EQ(joiner->join_from(40, state), ERR_UNAVAILABLE);
+
+	memdelete(joiner);
+	memdelete(host);
 }
 
 TEST_CASE("[RollbackSync][Stage] Starting and stopping again leaks nothing") {

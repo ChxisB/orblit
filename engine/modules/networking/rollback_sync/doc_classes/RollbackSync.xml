@@ -40,7 +40,8 @@
 		[/codeblocks]
 		A match sets two players with the peer IDs [code]1[/code] and [code]2[/code], so the host is the first player on every machine. [method start] needs the multiplayer of the stage, or one given with [method use_multiplayer]. The local peer must be in [member players].
 		Set [method set_log_path] to write one line for each settled tick, the tick and its hash. Run the game on two machines, then pass both logs to [method first_difference] to find the first tick where they differ.
-		Not part of the sync: a late join, a peer that comes back, and rolling back physics.
+		A seat can start empty and be taken later. Put [code]0[/code] in [member players] for it. An empty seat plays the input [code]0[/code], and nobody waits for it. To fill it, every peer that is playing calls [method open_seat] with the same seat, the same new peer ID and the same tick, which must lie ahead of every peer. Once [method has_join_state] is [code]true[/code] on any one of them, that peer sends [method get_join_tick] and [method get_join_state] to the joiner. How it sends them is up to your game. The joiner lists every seat in [member players], calls [method start], then [method join_from] before its first tick. From that tick on it plays like any other peer. It guesses [code]0[/code] for the others until their inputs arrive, so it may roll back a few ticks at the start. A seat that was opened and never joined stops the game for everyone after [member rollback_window] ticks, as a peer that left does.
+		Not part of the sync: a peer that comes back, and rolling back physics.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -95,6 +96,18 @@
 				Returns the input of the player at position [param player] in [member players], for the tick that is being run. For a player whose input has not arrived, it is the guess. Call it only inside a [signal step_requested] handler.
 			</description>
 		</method>
+		<method name="get_join_state" qualifiers="const">
+			<return type="PackedInt64Array" />
+			<description>
+				Returns the state at the tick of the last [method open_seat], as [member slot_count] values. It is empty until [method has_join_state] is [code]true[/code]. Send it to the joiner with [method get_join_tick]. A later [method open_seat] replaces it, so read it first.
+			</description>
+		</method>
+		<method name="get_join_tick" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the tick given to the last [method open_seat], or [code]-1[/code] when there was none.
+			</description>
+		</method>
 		<method name="get_peak_changes" qualifiers="const">
 			<return type="int" />
 			<description>
@@ -135,6 +148,12 @@
 				Returns the number of ticks the sync has run, not counting the ones it ran again. It is [code]0[/code] before [method start].
 			</description>
 		</method>
+		<method name="has_join_state" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] once every input before the tick of the last [method open_seat] is known, and [method get_join_state] holds the state at that tick.
+			</description>
+		</method>
 		<method name="is_alive" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="pool" type="int" />
@@ -155,6 +174,14 @@
 				Returns [code]true[/code] between [method start] and [method stop].
 			</description>
 		</method>
+		<method name="join_from">
+			<return type="int" enum="Error" />
+			<param index="0" name="tick" type="int" />
+			<param index="1" name="state" type="PackedInt64Array" />
+			<description>
+				Starts this peer inside a match that is already running, at [param tick], from the state the other peers settled there. Call it after [method start] and before the first tick, with the values of [method get_join_tick] and [method get_join_state]. Returns [constant ERR_UNCONFIGURED] when the sync is not running, [constant ERR_INVALID_PARAMETER] when [param state] does not hold [member slot_count] values or [param tick] is out of range, and [constant ERR_UNAVAILABLE] when a tick has already run. The pools, [member slot_count], [member rollback_window] and [member input_delay] must match the other peers.
+			</description>
+		</method>
 		<method name="next_random">
 			<return type="int" />
 			<param index="0" name="slot" type="int" />
@@ -168,6 +195,15 @@
 			<param index="1" name="bound" type="int" />
 			<description>
 				Like [method next_random], but returns a number from [code]0[/code] up to, but not including, [param bound]. A [param bound] under [code]1[/code] returns [code]0[/code].
+			</description>
+		</method>
+		<method name="open_seat">
+			<return type="int" enum="Error" />
+			<param index="0" name="seat" type="int" />
+			<param index="1" name="peer" type="int" />
+			<param index="2" name="tick" type="int" />
+			<description>
+				Gives the empty seat [param seat] to the peer [param peer] from the tick [param tick] on. Every peer that is playing must call it with the same arguments before it reaches [param tick]. Returns [constant OK], or [constant ERR_UNCONFIGURED] when the sync is not running. It returns [constant ERR_INVALID_PARAMETER] for a seat or tick out of range or a peer ID that is not new, [constant ERR_ALREADY_IN_USE] for a seat that is taken, [constant ERR_UNAVAILABLE] when this peer is already past [param tick], and [constant ERR_BUSY] while the state of an earlier call has not settled. When it returns [constant OK], [member players] holds [param peer] at [param seat] and this peer starts to send to it.
 			</description>
 		</method>
 		<method name="set_local_input">
@@ -234,7 +270,7 @@
 			The number of ticks between the time an input is set and the tick that uses it. A higher value hides more late packets and adds that many ticks of lag to your own controls. From [code]0[/code] to [code]8[/code], and under half of [member rollback_window]. It must be the same on every peer.
 		</member>
 		<member name="players" type="PackedInt32Array" setter="set_players" getter="get_players" default="PackedInt32Array()">
-			The peer IDs of the players, from 2 to 8. The order sets each player's number in [method get_input], so it must be the same on every peer. It must hold the ID of the local peer.
+			The peer IDs of the players, from 2 to 8. The order sets each player's number in [method get_input], so it must be the same on every peer. It must hold the ID of the local peer. A [code]0[/code] is a seat nobody has taken yet, see [method open_seat].
 		</member>
 		<member name="rollback_window" type="int" setter="set_rollback_window" getter="get_rollback_window" default="32">
 			The number of saved states, from [code]4[/code] to [code]64[/code]. A sync can roll back at most this many ticks, less one. It never runs that far ahead of the slowest peer, so a larger window rides out a longer break in the connection and holds more memory.
