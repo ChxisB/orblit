@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_theme.h"
 
 class StyleBoxFlat;
@@ -32,6 +33,8 @@ public:
 
 		Color base_color;
 		Color accent_color;
+		// Set when the preset is one of our palettes. It then fixes the surface, button and text tones.
+		const EditorPalette *palette = nullptr;
 		float contrast = 1.0;
 		float icon_saturation = 1.0;
 
