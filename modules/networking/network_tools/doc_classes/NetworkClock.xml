@@ -7,17 +7,9 @@
 		A [NetworkClock] gives every peer the same time. The clock of the server counts. It starts at zero when the server calls [method start], and [method get_time] and [method get_tick] read it on every peer.
 		A client sends a short ping to the server every [member sync_interval] seconds. The server answers with its time. The client keeps the last eight answers and uses the one with the shortest round trip, because a quick answer was the least delayed on the way. It takes the time of the server to be half a round trip older than the answer, so the estimate is exact when the trip out and back took equally long. When they differ, the clock is off by half the difference.
 		A client is [method is_synced] after three answers. Until then [method get_time] and [method get_tick] return zero, and [signal synced] is emitted once when that changes. A server is synced at once.
-		The clock sends its pings as unreliable packets and ignores packets of any other kind, so it shares a [SceneMultiplayer] with other users of [method SceneMultiplayer.send_bytes]. It does not poll the multiplayer. A [code]NetworkSession[/code] already does, or call [method MultiplayerAPI.poll] yourself.
-		The tick is whole ticks at [member tick_rate] on the time of the server. Two peers read the same tick, give or take the error of the estimate, which is a few milliseconds on a good link. Use it to line up events, such as the start of a round. Do not use it to run a rollback game, where [code]RollbackSync[/code] already keeps its own count.
+		The clock sends its pings as unreliable packets and ignores packets of any other kind, so it shares a [SceneMultiplayer] with other users of [method SceneMultiplayer.send_bytes]. It does not poll the multiplayer. A [NetworkSession] already does, or call [method MultiplayerAPI.poll] yourself.
+		The tick is whole ticks at [member tick_rate] on the time of the server. Two peers read the same tick, give or take the error of the estimate, which is a few milliseconds on a good link. Use it to line up events, such as the start of a round. Do not use it to run a rollback game, where [RollbackSync] already keeps its own count.
 		The clock makes no memory after [method start].
-		[codeblocks]
-		[csharp]
-		var clock = new NetworkClock();
-		AddChild(clock);
-		clock.Synced += () => Orb.Print("The clock is set.");
-		clock.Start();
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>
