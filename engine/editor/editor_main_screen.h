@@ -4,7 +4,6 @@
 #pragma once
 
 #include "editor/docks/dock_tab_container.h"
-#include "scene/ui/box_container.h"
 
 class ConfigFile;
 class EditorDock;
@@ -25,6 +24,10 @@ protected:
 	virtual bool can_switch_dock() const override;
 
 public:
+	// A key press belongs to the view with focus. The Both screen puts two views on screen, so a view
+	// that reads keys asks whether the focus sits in the other one.
+	static bool is_focus_in_other_view(const Control *p_main_screen, const Control *p_view);
+
 	void select_next();
 	void select_prev();
 

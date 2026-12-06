@@ -1,0 +1,166 @@
+/**************************************************************************/
+/*  test_editor_switcher.cpp                                              */
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_editor_switcher)
+
+#ifdef TOOLS_ENABLED
+
+#include "editor/editor_main_screen.h"
+#include "editor/settings/editor_settings.h"
+#include "editor/widgets/editor_switcher.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
+#include "scene/ui/label.h"
+#include "scene/ui/popup.h"
+#include "scene/ui/tab_container.h"
+#include "tests/display_system_mock.h"
+
+namespace TestEditorSwitcher {
+
+static Button *find_button(const Entity *p_from, const String &p_text) {
+	const Button *self = Object::cast_to<Button>(p_from);
+	if (self != nullptr && self->get_text() == p_text) {
+		return const_cast<Button *>(self);
+	}
+	for (int i = 0; i < p_from->get_child_count(); i++) {
+		Button *found = find_button(p_from->get_child(i), p_text);
+		if (found != nullptr) {
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+static Label *find_label(const Entity *p_from, const String &p_text) {
+	const Label *self = Object::cast_to<Label>(p_from);
+	if (self != nullptr && self->get_text() == p_text) {
+		return const_cast<Label *>(self);
+	}
+	for (int i = 0; i < p_from->get_child_count(); i++) {
+		Label *found = find_label(p_from->get_child(i), p_text);
+		if (found != nullptr) {
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+static void click(const Point2 &p_at) {
+	SEND_GUI_MOUSE_MOTION_EVENT(p_at, MouseButtonMask::NONE, Key::NONE);
+	SEND_GUI_MOUSE_BUTTON_EVENT(p_at, MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
+	SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(p_at, MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
+}
+
+TEST_CASE("[Stage][Editor] A key belongs to the view that holds focus") {
+	Control *main = memnew(Control);
+	Control *left = memnew(Control);
+	Control *right = memnew(Control);
+	Control *dock = memnew(Control);
+	Control *in_left = memnew(Control);
+	Control *in_right = memnew(Control);
+	for (Control *field : { in_left, in_right, dock }) {
+		field->set_focus_mode(Control::FOCUS_ALL);
+	}
+	Stage::get_singleton()->get_root()->add_child(main);
+	Stage::get_singleton()->get_root()->add_child(dock);
+	main->add_child(left);
+	main->add_child(right);
+	left->add_child(in_left);
+	right->add_child(in_right);
+
+	SUBCASE("nothing focused leaves the keys with the view") {
+		CHECK_FALSE(EditorMainScreen::is_focus_in_other_view(main, left));
+		CHECK_FALSE(EditorMainScreen::is_focus_in_other_view(main, right));
+	}
+
+	SUBCASE("focus inside the view keeps its keys, and the other view loses them") {
+		in_left->grab_focus();
+		CHECK_FALSE(EditorMainScreen::is_focus_in_other_view(main, left));
+		CHECK(EditorMainScreen::is_focus_in_other_view(main, right));
+	}
+
+	SUBCASE("the view itself holding focus counts as inside it") {
+		left->set_focus_mode(Control::FOCUS_ALL);
+		left->grab_focus();
+		CHECK_FALSE(EditorMainScreen::is_focus_in_other_view(main, left));
+		CHECK(EditorMainScreen::is_focus_in_other_view(main, right));
+	}
+
+	SUBCASE("focus in a dock outside the main screen keeps the keys with both views") {
+		dock->grab_focus();
+		CHECK_FALSE(EditorMainScreen::is_focus_in_other_view(main, left));
+		CHECK_FALSE(EditorMainScreen::is_focus_in_other_view(main, right));
+	}
+
+	memdelete(main);
+	memdelete(dock);
+}
+
+TEST_CASE("[Stage][Editor] Clicks in the switcher pick a screen and the Both screen") {
+	// EditorNode registers these in the real editor. The switcher reads them to print the key hint.
+	ED_SHORTCUT("editor/place_world", "Open World", Key::KEY_1);
+	ED_SHORTCUT("editor/place_logic", "Open Logic", Key::KEY_2);
+	ED_SHORTCUT("editor/place_game", "Open Game", Key::KEY_3);
+	TabContainer *tabs = memnew(TabContainer);
+	Control *flat = memnew(Control);
+	flat->set_name("2D");
+	Control *space = memnew(Control);
+	space->set_name("3D");
+	for (Control *screen : { flat, space }) {
+		screen->set_custom_minimum_size(Size2(100, 50));
+		tabs->add_child(screen);
+	}
+	EditorSwitcher *switcher = memnew(EditorSwitcher(tabs));
+	Stage::get_singleton()->get_root()->add_child(tabs);
+	Stage::get_singleton()->get_root()->add_child(switcher);
+	switcher->set_position(Point2(0, 300));
+	switcher->set_size(Size2(300, 40));
+	tabs->set_current_tab(0);
+	MessageQueue::get_singleton()->flush();
+
+	PopupPanel *popup = nullptr;
+	for (int i = 0; i < switcher->get_child_count(); i++) {
+		popup = Object::cast_to<PopupPanel>(switcher->get_child(i));
+		if (popup != nullptr) {
+			break;
+		}
+	}
+	REQUIRE(popup != nullptr);
+
+	SUBCASE("a click on the header opens the list") {
+		click(switcher->get_global_rect().get_center());
+		CHECK(popup->is_visible());
+		CHECK(find_button(popup, "Both") != nullptr);
+	}
+
+	SUBCASE("a click on Both shows the pair, and a click on a segment ends it") {
+		click(switcher->get_global_rect().get_center());
+		REQUIRE(popup->is_visible());
+		Button *both = find_button(popup, "Both");
+		REQUIRE(both != nullptr);
+		click(popup->get_position() + both->get_global_rect().get_center());
+		CHECK(tabs->get_side_tab() == 0);
+		CHECK(flat->is_visible());
+		CHECK(space->is_visible());
+		CHECK(find_label(switcher, U"· Both") != nullptr);
+
+		click(switcher->get_global_rect().get_center());
+		REQUIRE(popup->is_visible());
+		Button *only_3d = find_button(popup, "3D");
+		REQUIRE(only_3d != nullptr);
+		click(popup->get_position() + only_3d->get_global_rect().get_center());
+		CHECK(tabs->get_side_tab() == -1);
+		CHECK(tabs->get_current_tab() == 1);
+		CHECK_FALSE(flat->is_visible());
+		CHECK(space->is_visible());
+	}
+
+	memdelete(switcher);
+	memdelete(tabs);
+}
+
+} // namespace TestEditorSwitcher
+
+#endif // TOOLS_ENABLED
