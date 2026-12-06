@@ -108,6 +108,9 @@ public:
 	virtual bool is_unsaved() override { return version != saved_version; }
 	virtual void tag_saved_version() override;
 
+	// Takes the whole state of the file on disk, for a change something else made.
+	void reload_from_file();
+
 	static void register_editor();
 
 	GraphScriptEditor();
