@@ -303,6 +303,24 @@ static void _shape_toolbar_groups(const Ref<EditorTheme> &p_theme, const EditorP
 	p_theme->set_stylebox("separator", "VSeparatorButtonGroup", divider);
 }
 
+// A log filter is a chip. It is lit while its kind of message shows and outlined only while hidden.
+static void _shape_log_chips(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(12);
+	const Ref<StyleBoxFlat> hidden = _box(Color(0, 0, 0, 0), p_palette.line, radius, 8);
+	const Ref<StyleBoxFlat> hover = _box(p_palette.lifted, p_palette.control_edge, radius, 8);
+	const Ref<StyleBoxFlat> shown = _box(p_palette.raised, p_palette.control_edge_lit, radius, 8);
+	for (const Ref<StyleBoxFlat> &chip : { hidden, hover, shown }) {
+		chip->set_content_margin(SIDE_TOP, EDSCALE_RND(2));
+		chip->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(2));
+	}
+	_set_button_states(p_theme, "EditorLogFilterButton", hidden, hover, shown);
+	p_theme->set_color(SceneStringName(font_color), "EditorLogFilterButton", p_palette.text_dim);
+	p_theme->set_color("font_hover_color", "EditorLogFilterButton", p_palette.text_soft);
+	for (const StringName &color : { SNAME("font_pressed_color"), SNAME("font_hover_pressed_color") }) {
+		p_theme->set_color(color, "EditorLogFilterButton", p_palette.text);
+	}
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, EditorThemeManager::ThemeConfiguration &p_config) {
 	// Colors.
 	{
@@ -3180,6 +3198,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		_shape_islands(p_theme, p_config);
 		_shape_header(p_theme, *p_config.palette);
 		_shape_toolbar_groups(p_theme, *p_config.palette);
+		_shape_log_chips(p_theme, *p_config.palette);
 		_shape_launcher(p_theme, *p_config.palette);
 	}
 }
