@@ -5,6 +5,7 @@
 
 #include "core/error/error_list.h"
 #include "core/io/json.h"
+#include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
 #include "editor/script/graph_palette.h"
@@ -425,6 +426,17 @@ void GraphScriptEditor::set_edited_resource(const Ref<Resource> &p_res) {
 	edited_res->connect_changed(callable_mp(this, &GraphScriptEditor::_on_script_changed));
 	// The icons of the sidebar come from the editor theme, which only a node in the tree has.
 	_queue_rebuild();
+}
+
+// A graph has no source text to copy, so the file is read again and the script takes its state.
+// The undo list keeps the state from before, so a reload can be taken back.
+void GraphScriptEditor::reload_from_file() {
+	const Ref<Resource> disk = ResourceLoader::load(edited_res->get_path(), edited_res->get_class(), ResourceFormatLoader::CACHE_MODE_IGNORE);
+	ERR_FAIL_COND(disk.is_null());
+	const String before = _get_snapshot();
+	_report(Error(int(edited_res->call("restore_snapshot", disk->call("get_snapshot")))));
+	_record(before);
+	tag_saved_version();
 }
 
 void GraphScriptEditor::tag_saved_version() {

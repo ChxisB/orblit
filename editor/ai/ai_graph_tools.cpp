@@ -567,15 +567,8 @@ Vector<String> _list_action_names(const AiGraphTools::ActionList &p_actions) {
 AiResult _apply(const GraphAction &p_action, const GraphEdit &p_edit) {
 	const String before = p_edit.script->call("get_snapshot");
 	const AiResult result = p_action.run(p_edit);
-	if (result.is_error()) {
-		if (String(p_edit.script->call("get_snapshot")) != before) {
-			p_edit.script->call("restore_snapshot", before);
-		}
-		return result;
-	}
-	const String path = p_edit.args.get_text("path");
-	if (p_edit.args.get_flag("save") && ResourceSaver::save(p_edit.script, path) != OK) {
-		return AiResult::fail("io", vformat("The edit was made, but the script could not be written to %s.", path));
+	if (result.is_error() && String(p_edit.script->call("get_snapshot")) != before) {
+		p_edit.script->call("restore_snapshot", before);
 	}
 	return result;
 }
@@ -602,6 +595,15 @@ Ref<Resource> AiGraphTools::_open(const String &p_path, AiResult &r_failure) {
 	}
 	open.insert(p_path, script);
 	return script;
+}
+
+// The file system and an editor tab on the file are told, so the tab does not ask about a change it already has.
+Error AiGraphTools::_write(const Ref<Resource> &p_script, const String &p_path) {
+	const Error error = ResourceSaver::save(p_script, p_path);
+	if (error == OK && hooks.on_written) {
+		hooks.on_written(p_path);
+	}
+	return error;
 }
 
 AiResult AiGraphTools::_list(const AiArgs &) const {
@@ -711,7 +713,7 @@ AiResult AiGraphTools::_save(const AiArgs &p_args) {
 	if (failure.is_error()) {
 		return failure;
 	}
-	const Error error = ResourceSaver::save(script, path);
+	const Error error = _write(script, path);
 	if (error != OK) {
 		return AiResult::fail("io", vformat("The script could not be written to %s (engine code %d).", path, int(error)));
 	}
@@ -735,7 +737,12 @@ AiResult AiGraphTools::_edit(const AiArgs &p_args, const ActionList &p_actions) 
 	if (failure.is_error()) {
 		return failure;
 	}
-	return _apply(*action, GraphEdit{ script, function, p_args });
+	const AiResult result = _apply(*action, GraphEdit{ script, function, p_args });
+	const String path = p_args.get_text("path");
+	if (!result.is_error() && p_args.get_flag("save") && _write(script, path) != OK) {
+		return AiResult::fail("io", vformat("The edit was made, but the script could not be written to %s.", path));
+	}
+	return result;
 }
 
 void AiGraphTools::_add_editing(AiCatalogue &p_catalogue, const AiTool &p_head, const ActionList &p_actions) {
