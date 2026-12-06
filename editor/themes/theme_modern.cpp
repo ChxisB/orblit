@@ -23,6 +23,66 @@ static Color _get_base_color(EditorThemeManager::ThemeConfiguration &in_config, 
 	return color;
 }
 
+// The palette fixes the tones that the base colour and contrast would otherwise mix. It runs after those are
+// derived, so it also pushes again the ones already stored in the theme.
+static void _apply_palette(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
+	const EditorPalette &palette = *in_config.palette;
+
+	in_config.dark_color_1 = palette.field;
+	in_config.dark_color_3 = palette.window;
+	in_config.contrast_color_1 = palette.raised;
+	in_config.contrast_color_2 = palette.lifted;
+
+	in_config.surface_popup_color = palette.popover;
+	in_config.surface_lowest_color = palette.window;
+	in_config.surface_lower_color = palette.field;
+	in_config.surface_low_color = palette.field.lerp(palette.panel, 0.5);
+	in_config.surface_base_color = palette.panel;
+	in_config.surface_high_color = palette.raised;
+	in_config.surface_higher_color = palette.lifted;
+	in_config.surface_highest_color = palette.lifted_lit;
+
+	in_config.button_normal_color = palette.raised;
+	in_config.button_hover_color = palette.lifted;
+	// A pressed toggle or a selected row reads as the accent tint, as in the design board.
+	in_config.button_pressed_color = palette.accent_tint_fill;
+	in_config.button_disabled_color = palette.field;
+	in_config.button_border_normal_color = palette.control_edge_lit;
+	in_config.button_border_hover_color = palette.control_edge;
+	in_config.button_border_pressed_color = palette.accent_tint_edge;
+
+	in_config.flat_button_hover_color = palette.raised;
+	in_config.flat_button_pressed_color = palette.accent_tint_fill.lerp(palette.accent_tint_edge, 0.35);
+	in_config.flat_button_hover_pressed_color = palette.accent_tint_fill.lerp(palette.accent_tint_edge, 0.6);
+
+	in_config.separator_color = palette.line;
+
+	in_config.font_color = palette.text_soft;
+	in_config.font_secondary_color = palette.text_dim;
+	in_config.font_focus_color = palette.text;
+	in_config.font_hover_color = palette.text;
+	in_config.font_pressed_color = palette.text;
+	in_config.font_hover_pressed_color = palette.text;
+	in_config.font_disabled_color = palette.text_dim * Color(1, 1, 1, 0.55);
+	in_config.font_readonly_color = palette.text_soft;
+	in_config.font_placeholder_color = palette.text_dim * Color(1, 1, 1, 0.8);
+
+	in_theme->set_color("dark_color_1", EditorStringName(Editor), in_config.dark_color_1);
+	in_theme->set_color("dark_color_3", EditorStringName(Editor), in_config.dark_color_3);
+	in_theme->set_color("contrast_color_1", EditorStringName(Editor), in_config.contrast_color_1);
+	in_theme->set_color("contrast_color_2", EditorStringName(Editor), in_config.contrast_color_2);
+	in_theme->set_color("separator_color", EditorStringName(Editor), in_config.separator_color);
+
+	in_theme->set_color(SCENE_NAME(font_color), EditorStringName(Editor), in_config.font_color);
+	in_theme->set_color("font_focus_color", EditorStringName(Editor), in_config.font_focus_color);
+	in_theme->set_color("font_hover_color", EditorStringName(Editor), in_config.font_hover_color);
+	in_theme->set_color("font_pressed_color", EditorStringName(Editor), in_config.font_pressed_color);
+	in_theme->set_color("font_hover_pressed_color", EditorStringName(Editor), in_config.font_hover_pressed_color);
+	in_theme->set_color("font_disabled_color", EditorStringName(Editor), in_config.font_disabled_color);
+	in_theme->set_color("font_readonly_color", EditorStringName(Editor), in_config.font_readonly_color);
+	in_theme->set_color("font_placeholder_color", EditorStringName(Editor), in_config.font_placeholder_color);
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	// Colors.
 	{
@@ -204,6 +264,10 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 		in_theme->set_color("forward_plus_color", EditorStringName(Editor), Color::hex(0x5d8c3fff));
 		in_theme->set_color("mobile_color", EditorStringName(Editor), Color::hex(0xa5557dff));
 		in_theme->set_color("gl_compatibility_color", EditorStringName(Editor), Color::hex(0x5586a4ff));
+
+		if (in_config.palette != nullptr) {
+			_apply_palette(in_theme, in_config);
+		}
 	}
 
 	// Constants.
@@ -857,7 +921,11 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		Ref<StyleBoxFlat> text_editor_style = in_config.base_style->duplicate();
 		text_editor_style->set_bg_color(in_config.surface_lower_color);
 		text_editor_style->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND((in_config.base_margin * 0.75) + 1), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND((in_config.base_margin * 0.75) + 1));
-		if (in_config.draw_extra_borders) {
+		if (in_config.palette != nullptr) {
+			// Every palette draws a field with its own edge, whatever the extra borders setting says.
+			text_editor_style->set_border_width_all(EDSCALE_RND(1));
+			text_editor_style->set_border_color(in_config.palette->control_edge_lit);
+		} else if (in_config.draw_extra_borders) {
 			text_editor_style->set_border_width_all(EDSCALE_RND(1));
 			text_editor_style->set_border_color(in_config.extra_border_color_1);
 		}
