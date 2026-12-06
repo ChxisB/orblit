@@ -8,10 +8,13 @@
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
+#include "editor/script/graph_find_bar.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_sidebar.h"
 #include "editor/script/graph_step_node.h"
+#include "editor/script/graph_step_search.h"
 #include "editor/script/script_editor_plugin.h"
+#include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
@@ -35,7 +38,28 @@ ScriptEditorBase *GraphScriptEditor::create_editor(const Ref<Resource> &in_resou
 	return nullptr;
 }
 
+void GraphScriptEditor::register_shortcuts() {
+	ED_SHORTCUT("graph_script_editor/find", TTRC("Find Step..."), KeyModifierMask::CMD_OR_CTRL | Key::F);
+
+	ED_SHORTCUT("graph_script_editor/find_next", TTRC("Find Next Step"), Key::F3);
+	ED_SHORTCUT_OVERRIDE("graph_script_editor/find_next", "macos", KeyModifierMask::META | Key::G);
+
+	ED_SHORTCUT("graph_script_editor/find_previous", TTRC("Find Previous Step"), KeyModifierMask::SHIFT | Key::F3);
+	ED_SHORTCUT_OVERRIDE("graph_script_editor/find_previous", "macos", KeyModifierMask::META | KeyModifierMask::SHIFT | Key::G);
+
+	ED_SHORTCUT("graph_script_editor/goto_step", TTRC("Go to Step..."), KeyModifierMask::CMD_OR_CTRL | Key::G);
+	ED_SHORTCUT_OVERRIDE("graph_script_editor/goto_step", "macos", KeyModifierMask::CMD_OR_CTRL | Key::L);
+
+	ED_SHORTCUT("graph_script_editor/toggle_bookmark", TTRC("Toggle Step Bookmark"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::B);
+
+	ED_SHORTCUT("graph_script_editor/next_bookmark", TTRC("Go to Next Step Bookmark"), KeyModifierMask::CMD_OR_CTRL | Key::B);
+	ED_SHORTCUT_OVERRIDE("graph_script_editor/next_bookmark", "macos", KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | KeyModifierMask::ALT | Key::B);
+
+	ED_SHORTCUT("graph_script_editor/previous_bookmark", TTRC("Go to Previous Step Bookmark"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::B);
+}
+
 void GraphScriptEditor::register_editor() {
+	register_shortcuts();
 	ScriptEditor::register_create_script_editor_function(create_editor);
 }
 
@@ -67,6 +91,20 @@ Dictionary GraphScriptEditor::_find_step(int in_step_id) const {
 		}
 	}
 	return Dictionary();
+}
+
+GraphStepNode *GraphScriptEditor::_find_node(int in_step_id) const {
+	for (int i = 0; i < graph->get_child_count(); i++) {
+		GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i));
+		if (node && node->get_step_id() == in_step_id) {
+			return node;
+		}
+	}
+	return nullptr;
+}
+
+Array GraphScriptEditor::_get_steps() const {
+	return _find_function().get("steps", Array());
 }
 
 Point2 GraphScriptEditor::_get_graph_position(const Point2 &in_local) const {
@@ -240,10 +278,127 @@ void GraphScriptEditor::_rebuild() {
 	_add_steps(current.get("steps", Array()), wires);
 	_add_wires(wires);
 	_restore_selection(selected);
+	_mark_bookmarks();
 
 	// A refusal stays up until the next edit, and a function that does not compile says why.
 	if (status->get_text().is_empty()) {
 		status->set_text(current.get("error", String()));
+	}
+}
+
+// Selects the step alone and puts it in the middle of the canvas.
+void GraphScriptEditor::_reveal(int in_step_id) {
+	GraphStepNode *node = _find_node(in_step_id);
+	if (!node) {
+		return;
+	}
+	cursor = in_step_id;
+	graph->set_selected(node);
+	graph->set_scroll_offset((node->get_position_offset() + node->get_size() / 2) * graph->get_zoom() - graph->get_size() / 2);
+}
+
+// The marks of steps the function lost go too, because a new step can take the same number.
+void GraphScriptEditor::_mark_bookmarks() {
+	HashSet<int> &marked = bookmarks[function];
+	HashSet<int> kept;
+	for (int i = 0; i < graph->get_child_count(); i++) {
+		GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i));
+		if (node && marked.has(node->get_step_id())) {
+			node->set_bookmarked(true);
+			kept.insert(node->get_step_id());
+		}
+	}
+	marked = kept;
+}
+
+void GraphScriptEditor::_on_find(const String &in_text, bool in_forward) {
+	const Vector<int> ids = GraphStepSearch::find(_get_steps(), in_text);
+	if (ids.is_empty()) {
+		find_bar->report(vformat(TTR("No step shows \"%s\"."), in_text.strip_edges()));
+		return;
+	}
+	const int next = GraphStepSearch::get_next(ids, cursor, in_forward);
+	_reveal(next);
+	find_bar->report(vformat(TTR("Step %d. Match %d of %d."), next, ids.find(next) + 1, ids.size()));
+}
+
+void GraphScriptEditor::_on_go_to(const String &in_text) {
+	const String number = in_text.strip_edges();
+	if (!number.is_valid_int()) {
+		find_bar->report(vformat(TTR("\"%s\" is not a step number."), number));
+		return;
+	}
+	if (_find_step(number.to_int()).is_empty()) {
+		find_bar->report(vformat(TTR("This function has no step %d."), number.to_int()));
+		return;
+	}
+	_reveal(number.to_int());
+	find_bar->report(vformat(TTR("Step %d."), number.to_int()));
+}
+
+// A step that is marked already is unmarked, and a mixed selection is all marked.
+void GraphScriptEditor::_on_toggle_bookmark() {
+	const Vector<int> selected = _get_selected_ids();
+	if (selected.is_empty()) {
+		find_bar->report(TTR("Select a step to bookmark first."));
+		return;
+	}
+	HashSet<int> &marked = bookmarks[function];
+	bool all_marked = true;
+	for (const int id : selected) {
+		all_marked = all_marked && marked.has(id);
+	}
+	for (const int id : selected) {
+		if (all_marked) {
+			marked.erase(id);
+		} else {
+			marked.insert(id);
+		}
+	}
+	for (const int id : selected) {
+		_find_node(id)->set_bookmarked(marked.has(id));
+	}
+	find_bar->report(vformat(TTR("Bookmarks in this function: %d."), int(marked.size())));
+}
+
+void GraphScriptEditor::_on_step_bookmark(bool in_forward) {
+	const Vector<int> ids = GraphStepSearch::find_marked(_get_steps(), bookmarks[function]);
+	if (ids.is_empty()) {
+		find_bar->report(TTR("No bookmarks in this function."));
+		return;
+	}
+	const int next = GraphStepSearch::get_next(ids, cursor, in_forward);
+	_reveal(next);
+	find_bar->report(vformat(TTR("Bookmark %d of %d."), ids.find(next) + 1, ids.size()));
+}
+
+void GraphScriptEditor::_run_find_action(FindAction in_action_arg) {
+	// A key with nothing typed yet has nothing to find, so it opens the bar.
+	const String text = find_bar->get_find_text();
+	switch (in_action_arg) {
+		case FIND:
+			find_bar->open();
+			break;
+		case FIND_NEXT:
+		case FIND_PREVIOUS:
+			if (text.is_empty()) {
+				find_bar->open();
+			} else {
+				_on_find(text, in_action_arg == FIND_NEXT);
+			}
+			break;
+		case GOTO_STEP:
+			find_bar->open_goto();
+			break;
+		case TOGGLE_BOOKMARK:
+			_on_toggle_bookmark();
+			break;
+		case NEXT_BOOKMARK:
+		case PREVIOUS_BOOKMARK:
+			_on_step_bookmark(in_action_arg == NEXT_BOOKMARK);
+			break;
+		case FIND_ACTION_COUNT:
+			break;
 	}
 }
 
@@ -252,6 +407,7 @@ void GraphScriptEditor::_on_function_picked(const String &in_function) {
 		return;
 	}
 	function = in_function;
+	cursor = -1;
 	_queue_rebuild();
 }
 
@@ -416,6 +572,32 @@ void GraphScriptEditor::_notification(int in_what) {
 	}
 }
 
+void GraphScriptEditor::shortcut_input(const Ref<InputEvent> &in_event) {
+	if (!is_visible_in_stage() || !in_event->is_pressed() || in_event->is_echo()) {
+		return;
+	}
+	const Control *focus_owner = get_viewport()->gui_get_focus_owner();
+	if (!focus_owner || !(this == focus_owner || is_ancestor_of(focus_owner))) {
+		return;
+	}
+	static const char *const names[FIND_ACTION_COUNT] = {
+		"graph_script_editor/find",
+		"graph_script_editor/find_next",
+		"graph_script_editor/find_previous",
+		"graph_script_editor/goto_step",
+		"graph_script_editor/toggle_bookmark",
+		"graph_script_editor/next_bookmark",
+		"graph_script_editor/previous_bookmark",
+	};
+	for (int i = 0; i < FIND_ACTION_COUNT; i++) {
+		if (ED_IS_SHORTCUT(names[i], in_event)) {
+			_run_find_action(FindAction(i));
+			accept_event();
+			return;
+		}
+	}
+}
+
 void GraphScriptEditor::ensure_focus() {
 	graph->grab_focus();
 }
@@ -445,6 +627,14 @@ void GraphScriptEditor::tag_saved_version() {
 }
 
 GraphScriptEditor::GraphScriptEditor() {
+	// The Find button opens the bar, so the bar is made first and takes its place under the canvas.
+	GraphFindBar::Handlers find_handlers;
+	find_handlers.find = member_callable(this, &GraphScriptEditor::_on_find);
+	find_handlers.go_to = member_callable(this, &GraphScriptEditor::_on_go_to);
+	find_handlers.toggle_bookmark = member_callable(this, &GraphScriptEditor::_on_toggle_bookmark);
+	find_handlers.step_bookmark = member_callable(this, &GraphScriptEditor::_on_step_bookmark);
+	find_bar = heap_new(GraphFindBar(find_handlers));
+
 	HBoxContainer *bar = heap_new(HBoxContainer);
 	add_child(bar);
 
@@ -464,6 +654,12 @@ GraphScriptEditor::GraphScriptEditor() {
 	redo_button->set_disabled(true);
 	redo_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphScriptEditor::_redo));
 	bar->add_child(redo_button);
+
+	Button *find = heap_new(Button);
+	find->set_text(TTR("Find"));
+	find->set_tooltip_text(TTR("Find a step by name, go to one by number or walk the bookmarks"));
+	find->connect(SCENE_NAME(pressed), member_callable(find_bar, &GraphFindBar::open));
+	bar->add_child(find);
 
 	status = heap_new(Label);
 	status->set_h_size_flags(SIZE_EXPAND_FILL);
@@ -494,6 +690,9 @@ GraphScriptEditor::GraphScriptEditor() {
 	graph->connect(CACHED_NAME("duplicate_nodes_request"), member_callable(this, &GraphScriptEditor::_on_duplicate_request));
 	split->add_child(graph);
 
+	add_child(find_bar);
+
 	palette = heap_new(GraphPalette(member_callable(this, &GraphScriptEditor::_on_palette_picked)));
 	add_child(palette);
+	set_shortcut_input_enabled(true);
 }
