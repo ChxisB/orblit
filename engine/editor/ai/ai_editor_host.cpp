@@ -9,6 +9,7 @@
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
+#include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
@@ -145,7 +146,11 @@ AiProjectHooks AiEditorHost::_make_project_hooks() {
 AiGraphHooks AiEditorHost::_make_graph_hooks() {
 	AiGraphHooks hooks;
 	hooks.find_graphs = []() { return _find_files("ograph"); };
-	hooks.on_written = [](const String &p_path) { EditorFileSystem::get_singleton()->update_file(p_path); };
+	hooks.on_written = [](const String &p_path) {
+		EditorFileSystem::get_singleton()->update_file(p_path);
+		// The loader hands out one copy per path, so this is the copy an open tab edits.
+		EditorNode::get_singleton()->emit_signal(SNAME("resource_saved"), ResourceLoader::load(p_path));
+	};
 	return hooks;
 }
 
