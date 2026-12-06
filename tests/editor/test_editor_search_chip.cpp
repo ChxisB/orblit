@@ -43,7 +43,7 @@ TEST_CASE("[Stage][Editor] The Search chip shows the key that opens the palette"
 	SUBCASE("a click presses the chip") {
 		SIGNAL_WATCH(chip, "pressed");
 		TestClicks::click(chip);
-		SIGNAL_CHECK("pressed", Array{ Array() });
+		SIGNAL_CHECK("pressed", { {} });
 		SIGNAL_UNWATCH(chip, "pressed");
 	}
 
