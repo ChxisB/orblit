@@ -106,15 +106,17 @@ static void _set_button_states(const Ref<EditorTheme> &p_theme, const StringName
 static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const int radius = EDSCALE_RND(10);
 
-	const Ref<StyleBoxFlat> field = _box(p_palette.field, p_palette.control_edge, radius, 14);
+	// Both fields sit on the sheet, which is the window colour.
+	const Ref<StyleBoxFlat> switcher = _box(p_palette.window, p_palette.control_edge_lit, radius, 14);
+	const Ref<StyleBoxFlat> search = _box(p_palette.window, p_palette.line, radius, 14);
 	const Ref<StyleBoxFlat> field_hover = _box(p_palette.raised, p_palette.control_edge_lit, radius, 14);
 	// The field takes an accent edge while its list is open.
-	const Ref<StyleBoxFlat> field_open = _box(p_palette.field, p_palette.accent, radius, 14);
+	const Ref<StyleBoxFlat> field_open = _box(p_palette.window, p_palette.accent, radius, 14);
 	p_theme->set_type_variation("HeaderSwitcher", "Button");
-	_set_button_states(p_theme, "HeaderSwitcher", field, field_hover, field_open);
+	_set_button_states(p_theme, "HeaderSwitcher", switcher, field_hover, field_open);
 
 	p_theme->set_type_variation("HeaderSearchButton", "Button");
-	_set_button_states(p_theme, "HeaderSearchButton", field, field_hover, field_hover);
+	_set_button_states(p_theme, "HeaderSearchButton", search, field_hover, field_hover);
 	p_theme->set_color(SceneStringName(font_color), "HeaderSearchButton", p_palette.text_soft);
 
 	const Ref<StyleBoxFlat> play = _box(p_palette.accent, Color(0, 0, 0, 0), radius, 16);
@@ -215,6 +217,31 @@ static void _shape_switcher(const Ref<EditorTheme> &p_theme, const EditorPalette
 	_set_label_look(p_theme, "SwitcherKey", p_palette.text_dim, "source", 11);
 	// A label's own margin would push the title and the note apart.
 	for (const StringName &label : { SNAME("SwitcherPlace"), SNAME("SwitcherMode"), SNAME("SwitcherTitle"), SNAME("SwitcherNote"), SNAME("SwitcherKey") }) {
+		p_theme->set_stylebox(CoreStringName(normal), label, p_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
+	}
+}
+
+// The header is two rows on the panel colour. The menus are the first row. The second row is a
+// sheet in the window colour with rounded top corners, which holds the crumb and the controls.
+static void _shape_header_sheet(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const Ref<StyleBoxFlat> chrome = _box(p_palette.panel, Color(0, 0, 0, 0), 0, 0);
+	chrome->set_content_margin_all(0);
+	p_theme->set_type_variation("HeaderChrome", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "HeaderChrome", chrome);
+
+	Ref<StyleBoxFlat> sheet = _box(p_palette.window, p_palette.control_edge_lit, 0, 0);
+	sheet->set_border_width_all(0);
+	sheet->set_border_width(SIDE_TOP, 1);
+	sheet->set_corner_radius(CORNER_TOP_LEFT, EDSCALE_RND(22));
+	sheet->set_corner_radius(CORNER_TOP_RIGHT, EDSCALE_RND(22));
+	sheet->set_content_margin_individual(EDSCALE_RND(28), EDSCALE_RND(7), EDSCALE_RND(16), EDSCALE_RND(7));
+	p_theme->set_type_variation("HeaderSheet", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "HeaderSheet", sheet);
+
+	_set_label_look(p_theme, "CrumbProject", p_palette.text, "bold", 14);
+	_set_label_look(p_theme, "CrumbScene", p_palette.text_soft, "main", 14);
+	_set_label_look(p_theme, "CrumbUnsaved", p_theme->get_color("warning_color", EditorStringName(Editor)), "bold", 14);
+	for (const StringName &label : { SNAME("CrumbProject"), SNAME("CrumbScene"), SNAME("CrumbUnsaved") }) {
 		p_theme->set_stylebox(CoreStringName(normal), label, p_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
 	}
 }
@@ -3352,6 +3379,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		_shape_header(p_theme, *p_config.palette);
 		_shape_menu_bar(p_theme, *p_config.palette);
 		_shape_switcher(p_theme, *p_config.palette);
+		_shape_header_sheet(p_theme, *p_config.palette);
 		_shape_toolbar_groups(p_theme, *p_config.palette);
 		_shape_log_chips(p_theme, *p_config.palette);
 		_shape_inputs(p_theme, *p_config.palette);

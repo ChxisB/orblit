@@ -126,6 +126,7 @@
 #include "editor/version_control/version_control_editor_plugin.h"
 #include "editor/widgets/editor_about.h"
 #include "editor/widgets/editor_bottom_panel.h"
+#include "editor/widgets/editor_crumb.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_icon_manager.h"
 #include "editor/widgets/editor_quick_open_dialog.h"
@@ -211,6 +212,12 @@ extern void orblit_js_os_download_buffer(const uint8_t *p_buf, int p_buf_size, c
 EditorNode *EditorNode::singleton = nullptr;
 
 static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
+
+// The menu row holds the pill menus. The sheet below it holds everything else.
+static constexpr int MENU_ROW_HEIGHT = 44;
+static constexpr int MENU_ROW_PAD_LEFT = 20;
+static constexpr int MENU_ROW_PAD_RIGHT = 16;
+static constexpr int SHEET_HEIGHT = 52;
 
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
 static const String REMOVE_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("Remove the \"%s\" directory manually, or enable automatic deletion in the Editor Settings (Export > Android > Build > Automatically Delete Build Directory) before attempting this operation again.");
@@ -379,9 +386,8 @@ void EditorNode::_update_title() {
 		title = vformat("(*) %s", title);
 	}
 	DisplaySystem::get_singleton()->window_set_title(title + String(" - ") + ORBLIT_VERSION_NAME);
-	// The header names the project. The scene and the unsaved mark are in the tab and the window title.
-	if (project_title) {
-		project_title->set_text(project_name);
+	if (crumb) {
+		crumb->set_location(project_name, edited.get_file(), unsaved_cache);
 	}
 }
 
@@ -1693,16 +1699,12 @@ void EditorNode::_viewport_resized() {
 void EditorNode::_titlebar_resized() {
 	DisplaySystem::get_singleton()->window_set_window_buttons_offset(Vector2i(title_bar->get_global_position().y + title_bar->get_size().y / 2, title_bar->get_global_position().y + title_bar->get_size().y / 2), DisplaySystemEnums::MAIN_WINDOW_ID);
 	const Vector3i &margin = DisplaySystem::get_singleton()->window_get_safe_title_margins(DisplaySystemEnums::MAIN_WINDOW_ID);
-	if (left_menu_spacer) {
-		int w = (gui_base->is_layout_rtl()) ? margin.y : margin.x;
-		left_menu_spacer->set_custom_minimum_size(Size2(w, 0));
-	}
-	if (right_menu_spacer) {
-		int w = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
-		right_menu_spacer->set_custom_minimum_size(Size2(w, 0));
-	}
+	const int left_edge = (gui_base->is_layout_rtl()) ? margin.y : margin.x;
+	left_menu_spacer->set_custom_minimum_size(Size2(left_edge + EDSCALE_RND(MENU_ROW_PAD_LEFT), 0));
+	const int right_edge = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
+	right_menu_spacer->set_custom_minimum_size(Size2(right_edge + EDSCALE_RND(MENU_ROW_PAD_RIGHT), 0));
 	if (title_bar) {
-		title_bar->set_custom_minimum_size(Size2(0, margin.z - title_bar->get_global_position().y));
+		title_bar->set_custom_minimum_size(Size2(0, MAX(margin.z - title_bar->get_global_position().y, EDSCALE_RND(MENU_ROW_HEIGHT))));
 	}
 }
 
@@ -8282,7 +8284,6 @@ void EditorNode::_add_to_main_menu(const String &p_name, PopupMenu *p_menu) {
 }
 
 void EditorNode::_update_main_menu_type() {
-	bool can_expand = bool(EDITOR_GET("interface/editor/appearance/expand_to_title")) && DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_EXTEND_TO_TITLE);
 	bool use_menu_button = EDITOR_GET("interface/editor/appearance/collapse_main_menu");
 	bool global_menu = !bool(EDITOR_GET("interface/editor/appearance/use_embedded_menu")) && NativeMenu::get_singleton()->has_feature(NativeMenu::FEATURE_GLOBAL_MENU);
 	MenuType new_menu_type;
@@ -8353,11 +8354,11 @@ void EditorNode::_update_main_menu_type() {
 		menu_btn_spacer = memnew(Control);
 		menu_btn_spacer->set_custom_minimum_size(Vector2(8, 0) * EDSCALE);
 		title_bar->add_child(menu_btn_spacer);
-		title_bar->move_child(menu_btn_spacer, left_menu_spacer ? left_menu_spacer->get_index() + 1 : 0);
+		title_bar->move_child(menu_btn_spacer, left_menu_spacer->get_index() + 1);
 #endif
 		title_bar->add_child(main_menu_button);
 		if (menu_btn_spacer == nullptr) {
-			title_bar->move_child(main_menu_button, left_menu_spacer ? left_menu_spacer->get_index() + 1 : 0);
+			title_bar->move_child(main_menu_button, left_menu_spacer->get_index() + 1);
 		} else {
 			title_bar->move_child(main_menu_button, menu_btn_spacer->get_index() + 1);
 		}
@@ -8377,12 +8378,7 @@ void EditorNode::_update_main_menu_type() {
 		}
 
 		title_bar->add_child(main_menu_bar);
-		title_bar->move_child(main_menu_bar, left_menu_spacer ? left_menu_spacer->get_index() + 1 : 0);
-	}
-
-	// Show/hide project title.
-	if (project_title) {
-		project_title->set_visible(can_expand && menu_type == MENU_TYPE_GLOBAL);
+		title_bar->move_child(main_menu_bar, left_menu_spacer->get_index() + 1);
 	}
 }
 
@@ -8788,6 +8784,13 @@ EditorNode::EditorNode() {
 
 	main_vbox = memnew(VBoxContainer);
 
+	// Both header rows sit on one background, which also shows in the sheet's rounded corners.
+	PanelContainer *header_chrome = memnew(PanelContainer);
+	header_chrome->set_theme_type_variation("HeaderChrome");
+	VBoxContainer *header_rows = memnew(VBoxContainer);
+	header_rows->add_theme_constant_override("separation", 0);
+	header_chrome->add_child(header_rows);
+
 #ifdef ANDROID_ENABLED
 	base_vbox = memnew(VBoxContainer);
 	base_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
@@ -8813,8 +8816,15 @@ EditorNode::EditorNode() {
 	gui_base->add_child(main_vbox);
 
 	title_bar = memnew(EditorTitleBar);
-	main_vbox->add_child(title_bar);
+	header_rows->add_child(title_bar);
 #endif
+
+	// A rounded sheet below the menu row holds the crumb, the switcher and the run controls.
+	header_sheet = memnew(PanelContainer);
+	header_sheet->set_theme_type_variation("HeaderSheet");
+	header_sheet->set_custom_minimum_size(Size2(0, EDSCALE_RND(SHEET_HEIGHT)));
+	header_rows->add_child(header_sheet);
+	main_vbox->add_child(header_chrome);
 
 	DockSplitContainer *main_vsplit = memnew(DockSplitContainer);
 	main_vsplit->set_name("DockVSplitMain");
@@ -9188,12 +9198,10 @@ EditorNode::EditorNode() {
 	}
 #endif
 
-	if (can_expand) {
-		// Add spacer to avoid other controls under window minimize/maximize/close buttons (left side).
-		left_menu_spacer = memnew(Control);
-		left_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-		title_bar->add_child(left_menu_spacer);
-	}
+	// Keeps the menus clear of the window buttons (left side) and gives the menu row its padding.
+	left_menu_spacer = memnew(Control);
+	left_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	title_bar->add_child(left_menu_spacer);
 
 	file_menu = memnew(PopupMenu);
 	file_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
@@ -9223,49 +9231,45 @@ EditorNode::EditorNode() {
 
 	_update_main_menu_type();
 
-	// Spacer to center 2D / 3D / Script buttons.
-	left_spacer = memnew(HBoxContainer);
-	left_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	left_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	title_bar->add_child(left_spacer);
-
-	project_title = memnew(Label);
-	project_title->add_theme_font_override(SceneStringName(font), theme->get_font(SNAME("bold"), EditorStringName(EditorFonts)));
-	project_title->add_theme_font_size_override(SceneStringName(font_size), theme->get_font_size(SNAME("bold_size"), EditorStringName(EditorFonts)));
-	project_title->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
-	project_title->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	project_title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	project_title->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	project_title->set_visible(can_expand && menu_type == MENU_TYPE_GLOBAL);
-	left_spacer->add_child(project_title);
-
-	// Spacer to center 2D / 3D / Script buttons.
-	right_spacer = memnew(Control);
-	right_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	right_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	title_bar->add_child(right_spacer);
-
-	project_run_bar = memnew(EditorRunBar);
-	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
-	title_bar->add_child(project_run_bar);
-	project_run_bar->connect("play_pressed", callable_mp(this, &EditorNode::_project_run_started));
-	project_run_bar->connect("stop_pressed", callable_mp(this, &EditorNode::_project_run_stopped));
+	// Pushes the renderer to the right of the menu row.
+	Control *menu_row_spacer = memnew(Control);
+	menu_row_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	menu_row_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	title_bar->add_child(menu_row_spacer);
 
 	right_menu_hb = memnew(HBoxContainer);
 	right_menu_hb->set_mouse_filter(Control::MOUSE_FILTER_STOP);
 	title_bar->add_child(right_menu_hb);
 
+	// The side groups share the free width, which keeps the switcher at the middle of the sheet.
+	HBoxContainer *sheet_row = memnew(HBoxContainer);
+	header_sheet->add_child(sheet_row);
+
+	crumb = memnew(EditorCrumb);
+	crumb->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	sheet_row->add_child(crumb);
+	_update_title();
+
 	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
 	editor_main_screen->get_internal_container()->hide();
 	main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
-	title_bar->add_child(main_screen_switcher);
-	title_bar->set_center_control(main_screen_switcher);
-	title_bar->move_child(main_screen_switcher, left_spacer->get_index() + 1);
+	sheet_row->add_child(main_screen_switcher);
+
+	HBoxContainer *sheet_controls = memnew(HBoxContainer);
+	sheet_controls->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	sheet_controls->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	sheet_controls->set_alignment(BoxContainer::ALIGNMENT_END);
+	sheet_row->add_child(sheet_controls);
 
 	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
 	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
-	title_bar->add_child(search_button);
-	title_bar->move_child(search_button, project_run_bar->get_index());
+	sheet_controls->add_child(search_button);
+
+	project_run_bar = memnew(EditorRunBar);
+	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
+	sheet_controls->add_child(project_run_bar);
+	project_run_bar->connect("play_pressed", callable_mp(this, &EditorNode::_project_run_started));
+	project_run_bar->connect("stop_pressed", callable_mp(this, &EditorNode::_project_run_stopped));
 
 	renderer = memnew(OptionButton);
 	renderer->set_flat(true);
@@ -9279,12 +9283,10 @@ EditorNode::EditorNode() {
 
 	right_menu_hb->add_child(renderer);
 
-	if (can_expand) {
-		// Add spacer to avoid other controls under the window minimize/maximize/close buttons (right side).
-		right_menu_spacer = memnew(Control);
-		right_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-		title_bar->add_child(right_menu_spacer);
-	}
+	// Keeps the renderer clear of the window buttons (right side) and gives the menu row its padding.
+	right_menu_spacer = memnew(Control);
+	right_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	title_bar->add_child(right_menu_spacer);
 
 	const String current_renderer_ps = String(GLOBAL_GET("rendering/renderer/rendering_method")).to_lower();
 	const String current_renderer_os = OS::get_singleton()->get_current_rendering_method().to_lower();
