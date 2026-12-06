@@ -161,6 +161,7 @@ void AiChatSession::_answer_call(const AiChatCall &in_call, const AiResult &in_r
 	answer.name = in_call.name;
 	answer.text = in_result.get_text();
 	answer.is_error = in_result.is_error();
+	answer.image = in_result.get_picture();
 	answers.push_back(answer);
 	_add_line(AiChatLine::TOOL, in_result.is_error() ? in_call.name + ": " + in_result.get_message() : in_call.name, !in_result.is_error());
 	next_call++;
