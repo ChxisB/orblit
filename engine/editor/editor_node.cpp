@@ -6485,6 +6485,10 @@ void EditorNode::_save_central_editor_layout_to_config(Ref<ConfigFile> p_config_
 
 	bottom_panel->save_layout_to_config(p_config_file, EDITOR_NODE_CONFIG_SECTION);
 
+	// Both screen.
+
+	main_screen_switcher->save_both_to_config(p_config_file, EDITOR_NODE_CONFIG_SECTION);
+
 	// Debugger tab.
 
 	int selected_default_debugger_tab_idx = EditorDebuggerNode::get_singleton()->get_default_debugger()->get_current_debugger_tab();
@@ -6495,6 +6499,10 @@ void EditorNode::_load_central_editor_layout_from_config(Ref<ConfigFile> p_confi
 	// Bottom panel.
 
 	bottom_panel->load_layout_from_config(p_config_file, EDITOR_NODE_CONFIG_SECTION);
+
+	// Both screen.
+
+	main_screen_switcher->load_both_from_config(p_config_file, EDITOR_NODE_CONFIG_SECTION);
 
 	// Debugger tab.
 
@@ -9268,7 +9276,7 @@ EditorNode::EditorNode() {
 
 	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
 	editor_main_screen->get_internal_container()->hide();
-	EditorSwitcher *main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
+	main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
 	title_bar->add_child(main_screen_switcher);
 	title_bar->set_center_control(main_screen_switcher);
 	title_bar->move_child(main_screen_switcher, left_spacer->get_index() + 1);
