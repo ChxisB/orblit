@@ -11,6 +11,7 @@ TEST_FORCE_LINK(test_graph_step_node)
 #include "core/io/resource.h"
 #include "core/object/class_registry.h"
 #include "editor/script/graph_step_node.h"
+#include "editor/settings/editor_settings.h"
 
 namespace TestGraphStepNode {
 
@@ -59,6 +60,30 @@ TEST_CASE("[Editor][GraphScript] A step node is named after its step and has a s
 	}
 
 	memdelete(node);
+}
+
+TEST_CASE("[Editor][GraphScript] A flow port is darker on a light editor than on a dark one") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 7, "branch")) == OK);
+	const Dictionary step = find_step(script, 7);
+	REQUIRE_FALSE(step.is_empty());
+
+	const Variant old_base = EDITOR_GET("interface/theme/base_color");
+	EditorSettings::get_singleton()->set_manually("interface/theme/base_color", Color(0.1, 0.1, 0.1));
+	GraphStepNode *on_dark = memnew(GraphStepNode(step, HashSet<int>(), Callable(), Callable()));
+	EditorSettings::get_singleton()->set_manually("interface/theme/base_color", Color(0.9, 0.9, 0.9));
+	GraphStepNode *on_light = memnew(GraphStepNode(step, HashSet<int>(), Callable(), Callable()));
+	EditorSettings::get_singleton()->set_manually("interface/theme/base_color", old_base);
+
+	CHECK(on_dark->get_slot_color_left(0).get_luminance() > on_light->get_slot_color_left(0).get_luminance());
+
+	memdelete(on_dark);
+	memdelete(on_light);
 }
 
 TEST_CASE("[Editor][GraphScript] A restored snapshot brings back a step the editor took away") {
