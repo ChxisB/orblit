@@ -3,6 +3,8 @@
 
 #include "ai_graph_shapes.h"
 
+#include "core/variant/variant.h"
+
 #include <iterator>
 
 namespace {
