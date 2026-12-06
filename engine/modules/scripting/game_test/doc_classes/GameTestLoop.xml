@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GameTestLoop" inherits="Stage" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Main loop that runs every [TestCase] in the project and quits with the result.
+	</brief_description>
+	<description>
+		Start the game with [code]--main-loop GameTestLoop[/code] to run its tests. The first frame finds every [TestCase] class, native or script, runs each test and prints a report. The program then quits with exit code [code]0[/code] when every test passed and [code]1[/code] when one failed, so a build can gate on it.
+		The loop reads three options from the user arguments, which come after [code]--[/code].
+		[code]--filter=text[/code] runs only the tests whose [code]Case.test_name[/code] contains the text.
+		[code]--seed=number[/code] sets the seed of [method TestCase.get_random]. The report prints the seed it used, so a failing run can be repeated.
+		[code]--report=path[/code] writes the result as a JUnit XML file, which build servers read.
+		For example, [code]orblit --headless --main-loop GameTestLoop -- --filter=Lamp --seed=7 --report=tests.xml[/code] runs the tests with [code]Lamp[/code] in their name, with seed [code]7[/code], and writes [code]tests.xml[/code].
+		The loop needs no display. It runs the autoloads of the project first, so tests see the project as the game sees it.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>
