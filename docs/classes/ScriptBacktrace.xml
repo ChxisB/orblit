@@ -4,7 +4,7 @@
 		A captured backtrace of a specific script language.
 	</brief_description>
 	<description>
-		[ScriptBacktrace] holds an already captured backtrace of a specific script language, such as C#, which are captured using [method Engine.capture_script_backtraces].
+		[ScriptBacktrace] holds an already captured backtrace of a specific script language, which is captured using [method Engine.capture_script_backtraces].
 	</description>
 	<tutorials>
 	</tutorials>

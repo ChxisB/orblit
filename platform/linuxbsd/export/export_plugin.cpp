@@ -151,8 +151,7 @@ bool EditorExportPlatformLinuxBSD::get_export_option_visibility(const EditorExpo
 	if (!ssh && in_option != "ssh_remote_deploy/enabled" && in_option.begins_with("ssh_remote_deploy/")) {
 		return false;
 	}
-	if (in_option == "dotnet/embed_build_outputs" ||
-			in_option == "custom_template/debug" ||
+	if (in_option == "custom_template/debug" ||
 			in_option == "custom_template/release") {
 		return advanced_options_enabled;
 	}

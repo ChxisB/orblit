@@ -330,7 +330,7 @@ def _set_runtime_settings(env):
     # The page decides when main runs.
     env.Append(LINKFLAGS=["-sINVOKE_RUN=0"])
 
-    # callMain for manual start, cwrap for the mono version.
+    # callMain for manual start.
     # Make sure also to have those memory-related functions available.
     heap_arrays = [f"HEAP{heap_type}{heap_size}" for heap_size in [8, 16, 32, 64] for heap_type in ["", "U"]] + [
         "HEAPF32",
