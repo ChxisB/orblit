@@ -3,6 +3,9 @@
 
 #include "editor_node.h"
 
+#include "engine/editor/ai/ai_chat_dock.h"
+#include "engine/editor/ai/ai_editor_host.h"
+
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
@@ -9356,6 +9359,9 @@ EditorNode::EditorNode() {
 
 	editor_dock_manager->add_dock(memnew(TodoDock));
 
+	ai_host = memnew(AiEditorHost);
+	editor_dock_manager->add_dock(memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice())));
+
 	center_split->connect(SceneStringName(resized), callable_mp(this, &EditorNode::_vp_resized));
 
 	native_shader_source_visualizer = memnew(EditorNativeShaderSourceVisualizer);
@@ -9810,6 +9816,7 @@ EditorNode::~EditorNode() {
 	memdelete(editor_plugins_force_input_forwarding);
 	memdelete(progress_hb);
 	memdelete(project_upgrade_tool);
+	memdelete(ai_host);
 	memdelete(editor_dock_manager);
 
 	EditorSettings::destroy();
