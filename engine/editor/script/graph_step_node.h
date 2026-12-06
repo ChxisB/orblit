@@ -9,6 +9,7 @@
 #include "scene/ui/graph_node.h"
 
 class LineEdit;
+class TextureRect;
 
 // One step of a graph script, drawn from its entry in the script document. Each port is a slot.
 // An input with no wire shows the value it falls back on, and a change to it goes to the callback.
@@ -18,6 +19,7 @@ class GraphStepNode : public GraphNode {
 	int step_id = 0;
 	int tint_index = 0;
 	Dictionary growth;
+	TextureRect *bookmark_mark = nullptr;
 	Callable on_parameter_edited;
 	Callable on_pins_requested;
 
@@ -40,6 +42,10 @@ public:
 	static int get_step_id_of(const StringName &p_node_name);
 
 	int get_step_id() const { return step_id; }
+
+	// A star in the title bar, for a step the author wants to come back to.
+	void set_bookmarked(bool p_bookmarked);
+	bool is_bookmarked() const;
 
 	GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wired_inputs, const Callable &p_on_parameter_edited, const Callable &p_on_pins_requested);
 };

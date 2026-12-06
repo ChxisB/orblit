@@ -5,12 +5,14 @@
 
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
+#include "editor/script/graph_step_search.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
+#include "scene/ui/texture_rect.h"
 
 namespace {
 
@@ -67,6 +69,7 @@ void GraphStepNode::_notification(int p_what) {
 	if (p_what != NOTIFICATION_THEME_CHANGED) {
 		return;
 	}
+	bookmark_mark->set_texture(get_editor_theme_icon(SNAME("Favorites")));
 	const Color tints[TINT_COUNT] = {
 		get_theme_color(SNAME("accent_color"), EditorStringName(Editor)),
 		_fit_to_panel(Color::hex(0x8DB8FFFF)),
@@ -80,6 +83,14 @@ void GraphStepNode::_notification(int p_what) {
 			heading->add_theme_color_override(SNAME("font_color"), tints[tint_index]);
 		}
 	}
+}
+
+void GraphStepNode::set_bookmarked(bool p_bookmarked) {
+	bookmark_mark->set_visible(p_bookmarked);
+}
+
+bool GraphStepNode::is_bookmarked() const {
+	return bookmark_mark->is_visible();
 }
 
 void GraphStepNode::_add_port_row(const Dictionary &p_input, const Dictionary &p_output, const Dictionary &p_parameters, bool p_input_wired) {
@@ -207,7 +218,11 @@ GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wir
 	tint_index = letters % TINT_COUNT;
 
 	set_name(get_node_name(step_id));
-	set_title(String(p_step["kind"]).replace("_", " ").capitalize());
+	set_title(GraphStepSearch::get_title(p_step));
+	bookmark_mark = memnew(TextureRect);
+	bookmark_mark->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
+	bookmark_mark->set_visible(false);
+	get_titlebar_hbox()->add_child(bookmark_mark);
 	set_position_offset(Vector2(p_step["x"], p_step["y"]));
 	set_ignore_invalid_connection_type(true);
 
