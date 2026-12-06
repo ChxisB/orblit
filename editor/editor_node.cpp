@@ -38,6 +38,7 @@
 #include "editor/docks/inspector_dock.h"
 #include "editor/docks/signals_dock.h"
 #include "editor/docks/stage_dock.h"
+#include "editor/docks/todo_dock.h"
 #include "editor/editor_data.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_log.h"
@@ -9351,6 +9352,8 @@ EditorNode::EditorNode() {
 
 	log = memnew(EditorLog);
 	editor_dock_manager->add_dock(log);
+
+	editor_dock_manager->add_dock(memnew(TodoDock));
 
 	center_split->connect(SceneStringName(resized), callable_mp(this, &EditorNode::_vp_resized));
 
