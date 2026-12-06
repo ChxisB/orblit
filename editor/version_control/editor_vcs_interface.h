@@ -110,6 +110,8 @@ public:
 		GIT,
 	};
 	static void create_vcs_metadata_files(VCSMetadata in_vcs_metadata_type, String &in_dir_arg);
+	// Runs `git init` in the folder.
+	static void start_git_repository(const String &in_dir_arg);
 
 	// Proxies to the editor for use
 	bool initialize(const String &in_project_path);
