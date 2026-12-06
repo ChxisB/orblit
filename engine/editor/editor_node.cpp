@@ -129,6 +129,7 @@
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_icon_manager.h"
 #include "editor/widgets/editor_quick_open_dialog.h"
+#include "editor/widgets/editor_search_chip.h"
 #include "editor/widgets/editor_switcher.h"
 #include "editor/widgets/editor_title_bar.h"
 #include "editor/widgets/editor_toaster.h"
@@ -9244,13 +9245,7 @@ EditorNode::EditorNode() {
 	title_bar->set_center_control(main_screen_switcher);
 	title_bar->move_child(main_screen_switcher, left_spacer->get_index() + 1);
 
-	Button *search_button = memnew(Button);
-	search_button->set_theme_type_variation("HeaderSearchButton");
-	search_button->set_text(TTRC("Search"));
-	search_button->set_shortcut(ED_GET_SHORTCUT("editor/command_palette"));
-	search_button->set_shortcut_in_tooltip(true);
-	search_button->set_button_icon(theme->get_icon(SNAME("Search"), EditorStringName(EditorIcons)));
-	search_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
 	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
 	title_bar->add_child(search_button);
 	title_bar->move_child(search_button, project_run_bar->get_index());
