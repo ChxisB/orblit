@@ -552,6 +552,7 @@ void InspectorDock::update(Object *p_object) {
 	current = p_object;
 
 	const bool is_object = p_object != nullptr;
+	empty_state->set_visible(!is_object);
 	const bool is_resource = is_object && p_object->is_class("Resource");
 	const bool is_text_file = is_object && p_object->is_class("TextFile");
 	const bool is_node = is_object && p_object->is_class("Entity");
@@ -869,6 +870,22 @@ InspectorDock::InspectorDock(EditorData &p_editor_data) {
 	inspector = EditorInspector::create_default_inspector(search);
 	mc->add_child(inspector);
 	inspector->connect("resource_selected", callable_mp(this, &InspectorDock::_resource_selected));
+
+	// It sits over the inspector in the same box, so the inspector keeps its place while something is selected.
+	empty_state = memnew(VBoxContainer);
+	empty_state->set_alignment(BoxContainer::ALIGNMENT_CENTER);
+	empty_state->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	mc->add_child(empty_state);
+
+	Label *heading = memnew(Label(TTRC("Nothing selected")));
+	heading->set_theme_type_variation("HeaderSmall");
+	heading->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	empty_state->add_child(heading);
+
+	Label *hint = memnew(Label(TTRC("Click an entity in the view or the Scene panel to change its settings here.")));
+	hint->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	hint->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	empty_state->add_child(hint);
 
 	FileSystemDock::get_singleton()->connect("files_moved", callable_mp(this, &InspectorDock::_files_moved));
 
