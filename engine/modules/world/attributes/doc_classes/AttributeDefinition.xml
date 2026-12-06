@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="AttributeDefinition" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One attribute of an [AttributeSet], such as health or speed.
+	</brief_description>
+	<description>
+		A definition names an attribute and gives its starting value and its range. An [AttributeSet] reads each definition once, when it is assigned or added. Changing a definition afterward does not change the set. Use [method AttributeSet.set_base] for that.
+		A plain attribute is a stat, such as speed or armor. Its value is its base value changed by modifiers. A pool also holds a current amount, such as health or stamina. The current amount stays between the minimum and the value, and a pool can fill or drain by itself.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="attribute_name" type="StringName" setter="set_attribute_name" getter="get_attribute_name" default="&amp;&quot;&quot;">
+			The name used to read and change the attribute. It must not be empty and must be unique in the set.
+		</member>
+		<member name="base_value" type="float" setter="set_base_value" getter="get_base_value" default="0.0">
+			The value before any modifier. It is kept between [member minimum] and [member maximum].
+		</member>
+		<member name="maximum" type="float" setter="set_maximum" getter="get_maximum" default="1000000.0">
+			The highest value the attribute can reach, with modifiers applied.
+		</member>
+		<member name="minimum" type="float" setter="set_minimum" getter="get_minimum" default="0.0">
+			The lowest value the attribute can reach. A pool is depleted at this amount. It must not be above [member maximum].
+		</member>
+		<member name="pool" type="bool" setter="set_pool" getter="is_pool" default="false">
+			If [code]true[/code], the attribute also holds a current amount that starts at its value. Health and stamina are pools.
+		</member>
+		<member name="regeneration" type="float" setter="set_regeneration" getter="get_regeneration" default="0.0">
+			How much a pool gains each second. A negative number drains it. A stat ignores this.
+		</member>
+	</members>
+</class>
