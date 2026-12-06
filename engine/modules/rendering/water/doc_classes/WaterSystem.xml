@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="WaterSystem" inherits="Object" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Singleton that answers where water is, how high it stands and which way it flows.
+	</brief_description>
+	<description>
+		[Water3D] and [River3D] register with [WaterSystem] while they are in the stage. A script asks the singleton about a world point, and does not need to know which entity holds the water.
+		Where two surfaces cover the same point, the highest one answers. The answers come from the same wave table or flow bake that the shader draws, so a boat sits on the water the player sees. They cost a few multiplications for a lake and a scan of the bake for a river, and they allocate nothing.
+		A lake is read as if it were level, so a [Water3D] that is tilted gives wrong heights.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_flow_at" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="world_point" type="Vector3" />
+			<description>
+				Returns the speed of the current at [param world_point], in meters per second, in the world frame. A lake gives [code]Vector3(0, 0, 0)[/code]. A river gives its flow along the bend, slowed near the banks. The result is zero where there is no water.
+			</description>
+		</method>
+		<method name="get_height_at" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="world_point" type="Vector3" />
+			<description>
+				Returns the world Y of the water surface at the X and Z of [param world_point]. The Y of [param world_point] is ignored. Returns [code]NaN[/code] where there is no water, so test the result with [method @GlobalScope.is_nan].
+			</description>
+		</method>
+		<method name="get_surface_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many [Water3D] and [River3D] entities are in the stage now.
+			</description>
+		</method>
+		<method name="is_over_water" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="world_point" type="Vector3" />
+			<description>
+				Returns [code]true[/code] if any surface covers the X and Z of [param world_point]. The Y of [param world_point] is ignored.
+			</description>
+		</method>
+	</methods>
+</class>
