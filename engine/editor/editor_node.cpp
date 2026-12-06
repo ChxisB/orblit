@@ -5,6 +5,7 @@
 
 #include "engine/editor/ai/ai_chat_dock.h"
 #include "engine/editor/ai/ai_editor_host.h"
+#include "engine/editor/ai/ai_link_panel.h"
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -9397,7 +9398,8 @@ EditorNode::EditorNode() {
 	editor_dock_manager->add_dock(memnew(TodoDock));
 
 	ai_host = memnew(AiEditorHost);
-	editor_dock_manager->add_dock(memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice())));
+	AiLinkPanel *link_panel = memnew(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
+	editor_dock_manager->add_dock(memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
 
 	center_split->connect(SceneStringName(resized), callable_mp(this, &EditorNode::_vp_resized));
 

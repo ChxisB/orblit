@@ -93,6 +93,8 @@
 #endif
 
 #ifdef TOOLS_ENABLED
+#include "engine/editor/ai/ai_mcp_attach.h"
+
 #include "editor/debugger/debug_adapter/debug_adapter_server.h"
 #include "editor/debugger/editor_debugger_node.h"
 #include "editor/doc/doc_data_class_path.gen.h"
@@ -572,6 +574,7 @@ void Main::print_help(const char *p_binary) {
 	print_help_option("--print-fps", "Print the frames per second to the stdout.\n");
 #ifdef TOOLS_ENABLED
 	print_help_option("--editor-pseudolocalization", "Enable pseudolocalization for the editor and the project manager.\n", CLI_OPTION_AVAILABILITY_EDITOR);
+	print_help_option("--mcp --attach --project <folder>", "Relay an assistant's standard input and output to the open editor's live link.\n", CLI_OPTION_AVAILABILITY_EDITOR);
 #endif
 
 #if defined(OVERRIDE_PATH_ENABLED) || defined(TESTS_ENABLED)
@@ -1120,6 +1123,13 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			print_line(get_full_version_string());
 			exit_err = ERR_HELP; // Hack to force an early exit in `main()` with a success code.
 			goto error;
+
+#ifdef TOOLS_ENABLED
+		} else if (arg == "--mcp") {
+			// An assistant starts this program and talks on standard input, so nothing else may print first.
+			exit_err = AiMcpAttach::run_from_arguments(args) == 0 ? ERR_HELP : ERR_INVALID_PARAMETER;
+			goto error;
+#endif
 
 		} else if (arg == "-v" || arg == "--verbose") { // verbose output
 

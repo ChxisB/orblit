@@ -4,6 +4,7 @@
 #include "ai_editor_host.h"
 
 #include "engine/editor/ai/ai_guide.h"
+#include "engine/editor/ai/ai_link_record.h"
 
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
@@ -11,6 +12,7 @@
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
+#include "core/os/time.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/file_system/editor_file_system.h"
@@ -180,6 +182,26 @@ AiStore AiEditorHost::_make_project_store() {
 	return store;
 }
 
+AiLinkSetup AiEditorHost::_make_link_setup() {
+	AiLinkSetup setup;
+	setup.version = String(Engine::get_singleton()->get_version_info()["string"]);
+	setup.record_file = AiLinkRecord::get_path_for(AiLinkRecord::get_folder(), ProjectSettings::get_singleton()->get_resource_path());
+	setup.store = _make_user_store();
+	setup.get_time = []() { return Time::get_singleton()->get_time_string_from_system(); };
+	return setup;
+}
+
+AiClientConfig AiEditorHost::_make_clients() {
+	OS *os = OS::get_singleton();
+#ifdef WINDOWS_ENABLED
+	const String home = os->get_environment("USERPROFILE");
+#else
+	const String home = os->get_environment("HOME");
+#endif
+	// A client starts the editor from its own folder, so the project is given as a full path.
+	return AiClientConfig(home, os->get_config_path(), os->get_executable_path(), ProjectSettings::get_singleton()->get_resource_path());
+}
+
 AiEditorHost::AiEditorHost() :
 		undo(_push),
 		scene_tools(undo, _make_scene_hooks()),
@@ -187,9 +209,13 @@ AiEditorHost::AiEditorHost() :
 		graph_tools(_make_graph_hooks()),
 		catalog(undo),
 		keys(_make_user_store(), [](const String &p_name) { return OS::get_singleton()->get_environment(p_name); }),
-		choice(_make_project_store()) {
+		choice(_make_project_store()),
+		link(catalog, _make_link_setup()),
+		clients(_make_clients()) {
 	AiGuide::add_tools(catalog);
 	scene_tools.add_tools(catalog);
 	project_tools.add_tools(catalog);
 	graph_tools.add_tools(catalog);
+	// A link that cannot start stays off, and the panel shows it off.
+	(void)link.restore();
 }
