@@ -16,23 +16,12 @@ TEST_FORCE_LINK(test_editor_switcher)
 #include "scene/ui/label.h"
 #include "scene/ui/popup.h"
 #include "scene/ui/tab_container.h"
-#include "tests/display_system_mock.h"
+#include "tests/click_helpers.h"
 
 namespace TestEditorSwitcher {
 
-static Button *find_button(const Entity *in_from, const String &in_text) {
-	const Button *self = Object::cast_to<Button>(in_from);
-	if (self != nullptr && self->get_text() == in_text) {
-		return const_cast<Button *>(self);
-	}
-	for (int i = 0; i < in_from->get_child_count(); i++) {
-		Button *found = find_button(in_from->get_child(i), in_text);
-		if (found != nullptr) {
-			return found;
-		}
-	}
-	return nullptr;
-}
+using TestClicks::click;
+using TestClicks::find_button;
 
 static Label *find_label(const Entity *in_from, const String &in_text) {
 	const Label *self = Object::cast_to<Label>(in_from);
@@ -46,12 +35,6 @@ static Label *find_label(const Entity *in_from, const String &in_text) {
 		}
 	}
 	return nullptr;
-}
-
-static void click(const Point2 &in_at) {
-	SEND_GUI_MOUSE_MOTION_EVENT(in_at, MouseButtonMask::NONE, Key::NONE);
-	SEND_GUI_MOUSE_BUTTON_EVENT(in_at, MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
-	SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(in_at, MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
 }
 
 TEST_CASE("[Stage][Editor] A key belongs to the view that holds focus") {
