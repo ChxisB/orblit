@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_editor_switcher)
 
 #ifdef TOOLS_ENABLED
 
+#include "core/io/config_file.h"
 #include "editor/editor_main_screen.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_switcher.h"
@@ -155,6 +156,67 @@ TEST_CASE("[Stage][Editor] Clicks in the switcher pick a screen and the Both scr
 		CHECK(tabs->get_current_tab() == 1);
 		CHECK_FALSE(flat->is_visible());
 		CHECK(space->is_visible());
+	}
+
+	memdelete(switcher);
+	memdelete(tabs);
+}
+
+TEST_CASE("[Stage][Editor] The Both screen and its split are kept with the layout") {
+	ED_SHORTCUT("editor/place_world", "Open World", Key::KEY_1);
+	ED_SHORTCUT("editor/place_logic", "Open Logic", Key::KEY_2);
+	ED_SHORTCUT("editor/place_game", "Open Game", Key::KEY_3);
+	TabContainer *tabs = memnew(TabContainer);
+	for (const char *name : { "2D", "3D" }) {
+		Control *screen = memnew(Control);
+		screen->set_name(name);
+		tabs->add_child(screen);
+	}
+	EditorSwitcher *switcher = memnew(EditorSwitcher(tabs));
+	Stage::get_singleton()->get_root()->add_child(tabs);
+	Stage::get_singleton()->get_root()->add_child(switcher);
+	tabs->set_size(Size2(800, 300));
+	tabs->set_current_tab(1);
+	MessageQueue::get_singleton()->flush();
+
+	Ref<ConfigFile> config;
+	config.instantiate();
+
+	SUBCASE("the pair and the split come back") {
+		tabs->set_side_tab(0, 8);
+		tabs->set_side_ratio(0.3);
+		switcher->save_both_to_config(config, "Section");
+		tabs->set_side_tab(-1);
+		tabs->set_side_ratio(0.5);
+
+		switcher->load_both_from_config(config, "Section");
+		CHECK(tabs->get_side_tab() == 0);
+		CHECK(tabs->get_side_ratio() == doctest::Approx(0.3));
+		CHECK(find_label(switcher, U"· Both") != nullptr);
+	}
+
+	SUBCASE("a layout saved without the pair keeps the split and no pair") {
+		tabs->set_side_tab(0, 8);
+		switcher->save_both_to_config(config, "Section");
+		tabs->set_side_tab(-1);
+		tabs->set_side_ratio(0.6);
+		switcher->save_both_to_config(config, "Section");
+		CHECK_FALSE(config->has_section_key("Section", "both_left_screen"));
+
+		tabs->set_side_ratio(0.5);
+		switcher->load_both_from_config(config, "Section");
+		CHECK(tabs->get_side_tab() == -1);
+		CHECK(tabs->get_side_ratio() == doctest::Approx(0.6));
+	}
+
+	SUBCASE("a screen that is missing or is the current one does not pair") {
+		config->set_value("Section", "both_left_screen", "Script");
+		switcher->load_both_from_config(config, "Section");
+		CHECK(tabs->get_side_tab() == -1);
+
+		config->set_value("Section", "both_left_screen", "3D");
+		switcher->load_both_from_config(config, "Section");
+		CHECK(tabs->get_side_tab() == -1);
 	}
 
 	memdelete(switcher);
