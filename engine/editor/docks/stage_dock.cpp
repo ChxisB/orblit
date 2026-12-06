@@ -5257,11 +5257,11 @@ StageDock::StageDock(Entity *p_scene_root, EditorSelection *p_editor_selection, 
 	filter_hbc->add_child(button_instance);
 	main_vbox->add_child(filter_hbc);
 
-	// The "Filter Nodes" text input above the Scene Tree Editor.
+	// The "Filter Entities" text input above the Scene Tree Editor.
 	filter = memnew(LineEdit);
 	filter->set_h_size_flags(SIZE_EXPAND_FILL);
-	filter->set_placeholder(TTRC("Filter Nodes"));
-	filter->set_accessibility_name(TTRC("Filter Nodes"));
+	filter->set_placeholder(TTRC("Filter Entities"));
+	filter->set_accessibility_name(TTRC("Filter Entities"));
 	filter->set_tooltip_text(TTRC("Filter nodes by entering a part of their name, type (if prefixed with \"type:\" or \"t:\")\nor group (if prefixed with \"group:\" or \"g:\"). Filtering is case-insensitive."));
 	filter_hbc->add_child(filter);
 	filter->add_theme_constant_override("minimum_character_width", 0);

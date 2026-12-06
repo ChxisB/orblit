@@ -15,6 +15,7 @@
 
 class EditorFileDialog;
 class EditorObjectSelector;
+class VBoxContainer;
 
 class InspectorDock : public EditorDock {
 	ORBLIT_CLASS(InspectorDock, EditorDock);
@@ -48,6 +49,7 @@ class InspectorDock : public EditorDock {
 	EditorData *editor_data = nullptr;
 
 	EditorInspector *inspector = nullptr;
+	VBoxContainer *empty_state = nullptr;
 
 	Object *current = nullptr;
 
