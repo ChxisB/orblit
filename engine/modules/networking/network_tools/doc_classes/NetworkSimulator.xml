@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NetworkSimulator" inherits="MultiplayerPeer" api_type="core" keywords="network, latency, lag, packet loss, jitter, test" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Wraps a multiplayer peer and makes the packets it receives arrive late, out of order or not at all.
+	</brief_description>
+	<description>
+		A [NetworkSimulator] lets you play against a bad connection on one machine. It wraps another [MultiplayerPeer] and passes everything through to it, except the packets it reads. It holds each of those back for [member latency_ms], plus a random extra of up to [member jitter_ms]. It drops some unreliable packets, as many as [member loss_percent] says. Connections, peer IDs and peers that leave are not touched, so the wrapped peer connects as usual.
+		A packet is delayed when this peer receives it. To slow both directions, wrap both ends. With the same settings on both ends the round trip is twice the latency.
+		Reliable packets are never dropped, and they arrive in the order they were sent, as they would over a real reliable channel. Unreliable packets can be dropped and can arrive in another order when [member jitter_ms] is above zero.
+		Give the simulator to a [SceneMultiplayer] in place of the real peer.
+		[codeblocks]
+		[csharp]
+		var enet = new ENetMultiplayerPeer();
+		enet.CreateClient("127.0.0.1", 9999);
+
+		var bad = new NetworkSimulator();
+		bad.Peer = enet;
+		bad.LatencyMs = 80;
+		bad.JitterMs = 20;
+		bad.LossPercent = 2;
+		Multiplayer.MultiplayerPeer = bad;
+		[/csharp]
+		[/codeblocks]
+		The settings can change while the game runs. A packet already held keeps the delay it was given.
+		At most 4096 packets are held at once. A packet that arrives while the queue is full is dropped. Every held packet is a small memory allocation, so use the simulator to test and not in a shipped game. Closing the simulator or setting a new [member peer] frees every held packet.
+		The random choices come from [member seed], so a run with the same seed and the same traffic makes the same choices.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_dropped_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many packets the simulator dropped on purpose, since it was made or its settings last changed. A packet dropped because the queue was full is not counted.
+			</description>
+		</method>
+		<method name="get_held_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many packets are held back right now. It includes packets that are due and not yet read.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="jitter_ms" type="int" setter="set_jitter_ms" getter="get_jitter_ms" default="0">
+			The most a packet can wait on top of [member latency_ms], in milliseconds. Each packet gets a random extra from zero up to this. From 0 to 5000.
+		</member>
+		<member name="latency_ms" type="int" setter="set_latency_ms" getter="get_latency_ms" default="0">
+			How long every packet waits, in milliseconds. From 0 to 5000.
+		</member>
+		<member name="loss_percent" type="float" setter="set_loss_percent" getter="get_loss_percent" default="0.0">
+			The share of unreliable packets that never arrive, from 0 to 100. Reliable packets are not dropped.
+		</member>
+		<member name="peer" type="MultiplayerPeer" setter="set_peer" getter="get_peer">
+			The peer this simulator wraps. Set it before you give the simulator to a multiplayer. A simulator cannot wrap itself.
+		</member>
+		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="1">
+			The seed of the random choices for loss and jitter.
+		</member>
+	</members>
+</class>
