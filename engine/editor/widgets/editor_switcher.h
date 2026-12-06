@@ -8,6 +8,7 @@
 #include "scene/resources/texture.h"
 #include "scene/ui/button.h"
 
+class ConfigFile;
 class HBoxContainer;
 class Label;
 class PopupPanel;
@@ -48,6 +49,7 @@ class EditorSwitcher : public Button {
 	void _on_tab_changed();
 	void _open_screen(int p_screen);
 	void _open_both(int p_left, int p_right);
+	void _show_pair(int p_left);
 	void _fill_rows();
 	Button *_make_row(const Place &p_place, int p_current);
 	void _add_segments(HBoxContainer *p_row, const Place &p_place, int p_current);
@@ -58,5 +60,10 @@ protected:
 	virtual void pressed() override;
 
 public:
+	// The pair and its split are kept by the name of the left screen, because the order of the screens
+	// depends on the plugins.
+	void save_both_to_config(Ref<ConfigFile> p_config, const String &p_section) const;
+	void load_both_from_config(Ref<ConfigFile> p_config, const String &p_section);
+
 	EditorSwitcher(TabContainer *p_tabs);
 };

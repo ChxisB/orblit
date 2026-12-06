@@ -70,6 +70,7 @@ class EditorRunBar;
 class EditorSceneTabs;
 class EditorSelectionHistory;
 class EditorSettingsDialog;
+class EditorSwitcher;
 class EditorTitleBar;
 class ExportTemplateManager;
 class EditorQuickOpenDialog;
@@ -394,6 +395,7 @@ private:
 	MenuButton *update_spinner = nullptr;
 
 	EditorMainScreen *editor_main_screen = nullptr;
+	EditorSwitcher *main_screen_switcher = nullptr;
 
 	AudioStreamPreviewGenerator *audio_preview_gen = nullptr;
 	ProgressDialog *progress_dialog = nullptr;
