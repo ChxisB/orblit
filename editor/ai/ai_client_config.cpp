@@ -53,8 +53,7 @@ String _quote(const String &in_text) {
 #endif
 }
 
-// The new file is made with the old file's mode. Other entries may hold keys in their environment, and the file is
-// never wider than it was for a moment.
+// The new file takes the old file's mode, because other entries may hold keys in their environment.
 BitField<FileAccess::UnixPermissionFlags> _get_mode(const String &in_file) {
 	if (FileAccess::exists(in_file)) {
 		const BitField<FileAccess::UnixPermissionFlags> current = FileAccess::get_unix_permissions(in_file);
@@ -175,12 +174,13 @@ String AiClientConfig::_save(const String &in_file, const Dictionary &in_root) {
 	{
 		const Ref<FileAccess> out = FileAccess::open(temporary, FileAccess::WRITE, &written);
 		if (out.is_valid()) {
-			(void)FileAccess::set_unix_permissions(temporary, mode);
 			out->store_string(JSON::stringify(in_root, "  ", false) + "\n");
 			written = out->get_error();
 		}
 	}
 	if (written == OK) {
+		// The editor saves through its own temporary file and renames it on close, so the mode is set on the closed file.
+		(void)FileAccess::set_unix_permissions(temporary, mode);
 		written = DirAccess::rename_absolute(temporary, in_file);
 	}
 	if (written != OK) {
