@@ -4,15 +4,18 @@
 		Feeds a [BodyController3D] from input actions, the mouse and a gamepad stick.
 	</brief_description>
 	<description>
-		Each physics step the sampler reads the move, jump and sprint actions and passes them to the controller with [method BodyController3D.set_input]. It runs before the controller, so the controller sees the input of the same step. While no key or button is held, it stays silent after one last report, so a [ScreenSampler] can feed the same controller.
+		Each physics step the sampler reads the move, jump, sprint and crouch actions and passes them to the controller with [method BodyController3D.set_input]. It runs before the controller, so the controller sees the input of the same step. While no key or button is held, it stays silent after one last report, so a [ScreenSampler] can feed the same controller.
 		Mouse motion turns the view only while the mouse is captured. The right stick of the first gamepad turns the view once it passes a deadzone of [code]0.2[/code].
-		The six actions must exist in the Input Map. If one is missing, the sampler reads nothing and shows a warning in the inspector.
+		The move, jump and sprint actions must exist in the Input Map. If one is missing, the sampler reads nothing and shows a warning in the inspector. The crouch action is optional, so a project made before it existed keeps working. Without it the body never crouches.
 	</description>
 	<tutorials>
 	</tutorials>
 	<members>
 		<member name="action_back" type="StringName" setter="set_action_back" getter="get_action_back" default="&amp;&quot;move_back&quot;">
 			The action that moves backward. The default is [code]"move_back"[/code].
+		</member>
+		<member name="action_crouch" type="StringName" setter="set_action_crouch" getter="get_action_crouch" default="&amp;&quot;crouch&quot;">
+			The action that crouches. The controller decides whether it is held or toggled. The default is [code]"crouch"[/code].
 		</member>
 		<member name="action_forward" type="StringName" setter="set_action_forward" getter="get_action_forward" default="&amp;&quot;move_forward&quot;">
 			The action that moves forward. The default is [code]"move_forward"[/code].

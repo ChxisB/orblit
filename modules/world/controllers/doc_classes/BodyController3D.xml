@@ -4,18 +4,37 @@
 		Base class for a node that drives the [CharacterBody3D] above it.
 	</brief_description>
 	<description>
-		A controller reads one input per physics step, runs a movement model and calls [method CharacterBody3D.move_and_slide] on its nearest [CharacterBody3D] ancestor. The model covers walking, sprinting, jumping, coyote time and a jump buffer. Subclasses choose the move direction and decide how the view is shown.
+		A controller reads one input per physics step, runs a movement model and calls [method CharacterBody3D.move_and_slide] on its nearest [CharacterBody3D] ancestor. The model covers walking, sprinting, crouching, jumping, coyote time and a jump buffer. Subclasses choose the move direction and decide how the view is shown.
 		Feed the controller with [method set_input] and [method look]. A sampler node does this for keys, mouse, gamepad or touch sticks.
 		The controller also sets how tall the body is. [member height] resizes the first [CapsuleShape3D] held by a [CollisionShape3D] that is a direct child of the body, and stands it on the body origin. The radius keeps its proportion. The camera sits at eye level, which is nine tenths of the height. The controller works on its own copy of the capsule, so bodies that share one shape can have different heights.
+		A crouch shortens the capsule to [member crouch_height_scale] of [member height] over [member crouch_time] seconds and slows the walk to [member crouch_speed_scale]. The radius stays the same, so the body keeps its width. A crouched body cannot sprint. A body under a low ceiling stays crouched after the crouch ends, until it has room to stand. A switch stands the body up at once.
 		A frozen controller still steps, with an empty input, so gravity still applies. An inactive controller does not step and ignores [method set_input] and [method look]. This lets one sampler per controller feed a [ControllerSwitch3D].
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="get_crouch_amount" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far the crouch has gone, from [code]0.0[/code] standing to [code]1.0[/code] fully crouched.
+			</description>
+		</method>
+		<method name="get_current_height" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the height of the body now, in meters. It is [member height] while standing and falls toward [member height] times [member crouch_height_scale] while crouching.
+			</description>
+		</method>
 		<method name="is_active" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] while the controller steps. A switch makes one controller active and the rest inactive.
+			</description>
+		</method>
+		<method name="is_crouching" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the body is going down or is held down by a low ceiling.
 			</description>
 		</method>
 		<method name="look">
@@ -30,8 +49,9 @@
 			<param index="0" name="move" type="Vector2" />
 			<param index="1" name="jump" type="bool" />
 			<param index="2" name="sprint" type="bool" />
+			<param index="3" name="crouch" type="bool" default="false" />
 			<description>
-				Sets the intent for the next physics steps. [param move] is clamped to a length of one. A negative [code]y[/code] is forward. A jump press that ends before the next step still counts as a press.
+				Sets the intent for the next physics steps. [param move] is clamped to a length of one. A negative [code]y[/code] is forward. A jump press that ends before the next step still counts as a press. With [member crouch_toggle] on, a press of [param crouch] flips the crouch and holding it changes nothing.
 			</description>
 		</method>
 	</methods>
@@ -41,6 +61,18 @@
 		</member>
 		<member name="coyote_time" type="float" setter="set_coyote_time" getter="get_coyote_time" default="0.12">
 			How long after leaving the floor a jump is still allowed, in seconds. The default is [code]0.12[/code].
+		</member>
+		<member name="crouch_height_scale" type="float" setter="set_crouch_height_scale" getter="get_crouch_height_scale" default="0.6">
+			The height of a full crouch as a share of [member height]. The value stays between [code]0.2[/code] and [code]1.0[/code]. The default is [code]0.6[/code].
+		</member>
+		<member name="crouch_speed_scale" type="float" setter="set_crouch_speed_scale" getter="get_crouch_speed_scale" default="0.5">
+			The factor applied to [member walk_speed] at a full crouch. The default is [code]0.5[/code].
+		</member>
+		<member name="crouch_time" type="float" setter="set_crouch_time" getter="get_crouch_time" default="0.2">
+			How long a full crouch takes, in seconds. Zero is instant. The default is [code]0.2[/code].
+		</member>
+		<member name="crouch_toggle" type="bool" setter="set_crouch_toggle" getter="is_crouch_toggle" default="false">
+			If [code]true[/code], a press of the crouch input flips the crouch. If [code]false[/code], the body is crouched while the input is held. The default is [code]false[/code].
 		</member>
 		<member name="frozen" type="bool" setter="set_frozen" getter="is_frozen" default="false">
 			If [code]true[/code], the controller ignores its input. Gravity still applies. The default is [code]false[/code].
