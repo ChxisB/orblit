@@ -454,6 +454,27 @@ TEST_CASE("[Editor][AiTools] A graph script is written, edited, wired and saved"
 
 	CHECK_FALSE(fixture.call("graph_check", vformat("{%s}", named)).is_error());
 	CHECK_FALSE(fixture.call("graph_save", vformat("{%s}", named)).is_error());
+	CHECK(fixture.written.size() == 2);
+}
+
+TEST_CASE("[Editor][AiTools] An edit that asks to save tells the hook, and one that does not stays in memory") {
+	if (!has_graph_scripts()) {
+		return;
+	}
+	ToolsFixture fixture;
+	const String named = "\"path\": \"res://saved_edit.ograph\"";
+	REQUIRE_FALSE(fixture.call("graph_create", vformat("{%s, \"base_type\": \"Entity3D\"}", named)).is_error());
+	REQUIRE(fixture.written.size() == 1);
+
+	REQUIRE_FALSE(fixture.call("graph_function", vformat("{%s, \"action\": \"add\", \"name\": \"run\"}", named)).is_error());
+	CHECK(fixture.written.size() == 1);
+
+	REQUIRE_FALSE(fixture.call("graph_function", vformat("{%s, \"action\": \"add\", \"name\": \"stop\", \"save\": true}", named)).is_error());
+	CHECK(fixture.written.size() == 2);
+
+	// A refused edit writes nothing, even when it asked to.
+	CHECK(fixture.call("graph_step", vformat("{%s, \"action\": \"add\", \"kind\": \"no_such_step\", \"save\": true}", named)).is_error());
+	CHECK(fixture.written.size() == 2);
 }
 
 TEST_CASE("[Editor][AiTools] An edit the engine refuses leaves the graph script as it was") {
