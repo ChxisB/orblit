@@ -90,7 +90,6 @@ BoxOccluder3D box #ffca5f
 BoxShape3D box #a2d2ff
 Breakpoint circle-dot #e0e0e0
 Bucket paintbrush #e0e0e0
-BuildCSharp file-code #e0e0e0
 Button rectangle-horizontal #8eef97
 ButtonGroup rectangle-horizontal #e0e0e0
 CCDIK3D bone #fc7f7f
@@ -104,7 +103,6 @@ CSGMesh3D shapes #fc7f7f
 CSGPolygon3D hexagon #fc7f7f
 CSGSphere3D globe #fc7f7f
 CSGTorus3D torus #fc7f7f
-CSharpScript file-code #e0e0e0
 Callable square-function #e0e0e0
 Camera camera #e0e0e0
 Camera2D video #8da5f3

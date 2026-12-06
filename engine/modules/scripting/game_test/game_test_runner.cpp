@@ -8,7 +8,6 @@
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
-#include "core/string/char_utils.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 
@@ -63,20 +62,12 @@ Ref<TestCase> instantiate_script(const StringName &p_class) {
 	return test_case;
 }
 
-// A C# method keeps its own name in the engine, so `TestPasses` is a test as well as `test_passes`.
-bool is_test_name(const String &p_name) {
-	if (p_name.begins_with("test_")) {
-		return true;
-	}
-	return p_name.begins_with("Test") && p_name.length() > 4 && is_ascii_upper_case(p_name[4]);
-}
-
 Vector<String> test_names(const Ref<TestCase> &p_case) {
 	List<MethodInfo> methods;
 	p_case->get_method_list(&methods);
 	Vector<String> names;
 	for (const MethodInfo &method : methods) {
-		if (is_test_name(method.name)) {
+		if (String(method.name).begins_with("test_")) {
 			names.push_back(method.name);
 		}
 	}
