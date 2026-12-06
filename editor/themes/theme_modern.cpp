@@ -83,6 +83,105 @@ static void _apply_palette(const Ref<EditorTheme> &in_theme, EditorThemeManager:
 	in_theme->set_color("font_placeholder_color", EditorStringName(Editor), in_config.font_placeholder_color);
 }
 
+static Ref<StyleBoxFlat> _box(const Color &in_fill, const Color &in_edge, int in_radius, int in_pad_h) {
+	Ref<StyleBoxFlat> box;
+	box.instantiate();
+	box->set_bg_color(in_fill);
+	box->set_border_color(in_edge);
+	box->set_border_width_all(in_edge.a > 0 ? 1 : 0);
+	box->set_corner_radius_all(in_radius);
+	box->set_content_margin_individual(EDSCALE_RND(in_pad_h), EDSCALE_RND(4), EDSCALE_RND(in_pad_h), EDSCALE_RND(4));
+	return box;
+}
+
+static void _set_button_states(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Ref<StyleBoxFlat> &in_normal, const Ref<StyleBoxFlat> &in_hover, const Ref<StyleBoxFlat> &in_pressed) {
+	in_theme->set_stylebox("normal", in_type_arg, in_normal);
+	in_theme->set_stylebox("hover", in_type_arg, in_hover);
+	in_theme->set_stylebox("pressed", in_type_arg, in_pressed);
+	in_theme->set_stylebox("hover_pressed", in_type_arg, in_pressed);
+	in_theme->set_stylebox("focus", in_type_arg, in_hover);
+}
+
+// The header holds a field-like switcher, a search button and a filled Play button.
+static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const int radius = EDSCALE_RND(10);
+
+	const Ref<StyleBoxFlat> field = _box(in_palette.field, in_palette.control_edge, radius, 14);
+	const Ref<StyleBoxFlat> field_hover = _box(in_palette.raised, in_palette.control_edge_lit, radius, 14);
+	in_theme->set_type_variation("HeaderSwitcher", "MenuButton");
+	_set_button_states(in_theme, "HeaderSwitcher", field, field_hover, field_hover);
+
+	in_theme->set_type_variation("HeaderSearchButton", "Button");
+	_set_button_states(in_theme, "HeaderSearchButton", field, field_hover, field_hover);
+	in_theme->set_color(SCENE_NAME(font_color), "HeaderSearchButton", in_palette.text_soft);
+
+	const Ref<StyleBoxFlat> play = _box(in_palette.accent, Color(0, 0, 0, 0), radius, 16);
+	const Ref<StyleBoxFlat> play_hover = _box(in_palette.accent.lightened(0.12), Color(0, 0, 0, 0), radius, 16);
+	const Ref<StyleBoxFlat> playing = _box(in_palette.accent_tint_fill, in_palette.accent_tint_edge, radius, 16);
+	in_theme->set_type_variation("RunBarPlayButton", "FlatMenuButton");
+	_set_button_states(in_theme, "RunBarPlayButton", play, play_hover, playing);
+	in_theme->set_stylebox("disabled", "RunBarPlayButton", play);
+	for (const StringName &color : { CACHED_NAME("font_color"), CACHED_NAME("font_hover_color"), CACHED_NAME("icon_normal_color"), CACHED_NAME("icon_hover_color") }) {
+		in_theme->set_color(color, "RunBarPlayButton", in_palette.window);
+	}
+	for (const StringName &color : { CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color"), CACHED_NAME("icon_pressed_color"), CACHED_NAME("icon_hover_pressed_color") }) {
+		in_theme->set_color(color, "RunBarPlayButton", in_palette.accent);
+	}
+}
+
+// The design board draws each dock as an island: 12 px apart, rounded, with a pill for the open tab.
+// It runs last, so it restyles what the standard and editor styles built.
+static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeManager::ThemeConfiguration &in_config) {
+	const EditorPalette &palette = *in_config.palette;
+	const int island_radius = EDSCALE_RND(12);
+	const int pill_radius = EDSCALE_RND(8);
+	const int gap = EDSCALE_RND(12);
+
+	in_theme->set_constant("window_border_margin", EditorStringName(Editor), gap);
+	for (const StringName &type : { CACHED_NAME("SplitContainer"), CACHED_NAME("HSplitContainer"), CACHED_NAME("VSplitContainer") }) {
+		in_theme->set_constant("separation", type, gap);
+	}
+
+	Ref<StyleBoxFlat> tab_bar = in_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
+	tab_bar->set_bg_color(palette.panel);
+	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
+	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(8), EDSCALE_RND(2));
+	in_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
+
+	Ref<StyleBoxFlat> panel = in_theme->get_stylebox(SCENE_NAME(panel), "TabContainer")->duplicate();
+	panel->set_bg_color(palette.panel);
+	panel->set_corner_radius_individual(0, 0, island_radius, island_radius);
+	in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", panel);
+
+	// The center column is one island. Its viewport sits inside a margin so the square corners stay hidden.
+	Ref<StyleBoxFlat> center = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 6);
+	center->set_content_margin(SIDE_TOP, 0);
+	in_theme->set_type_variation("CenterIsland", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
+
+	// The bottom bar is its own island. The open panel and the tab strip share the panel colour.
+	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);
+	Ref<StyleBoxFlat> bottom_open = bottom_bar->duplicate();
+	bottom_open->set_corner_radius_individual(island_radius, island_radius, 0, 0);
+	in_theme->set_stylebox("tabbar_background", "BottomPanel", bottom_bar);
+	in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", bottom_open);
+	in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), bottom_open);
+
+	Ref<StyleBoxFlat> selected = in_theme->get_stylebox("tab_selected", "TabContainer")->duplicate();
+	selected->set_bg_color(palette.lifted);
+	selected->set_corner_radius_all(pill_radius);
+	Ref<StyleBoxFlat> hovered = selected->duplicate();
+	hovered->set_bg_color(palette.raised);
+	Ref<StyleBoxFlat> idle = selected->duplicate();
+	idle->set_draw_center(false);
+	for (const StringName &type : { CACHED_NAME("TabContainer"), CACHED_NAME("TabBar"), CACHED_NAME("BottomPanel") }) {
+		in_theme->set_stylebox("tab_selected", type, selected);
+		in_theme->set_stylebox("tab_hovered", type, hovered);
+		in_theme->set_stylebox("tab_unselected", type, idle);
+		in_theme->set_stylebox("tab_disabled", type, idle);
+	}
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	// Colors.
 	{
@@ -2954,5 +3053,10 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		// Used in the OpenXR action map editor.
 		in_theme->set_type_variation("NoBorderOpenXR", "NoBorderAnimation");
 		in_theme->set_constant("margin_bottom", "NoBorderOpenXR", -panel_margin);
+	}
+
+	if (in_config.palette != nullptr) {
+		_shape_islands(in_theme, in_config);
+		_shape_header(in_theme, *in_config.palette);
 	}
 }
