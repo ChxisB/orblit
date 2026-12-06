@@ -101,6 +101,7 @@
 #include "editor/scene/spatial/root_motion_editor_plugin.h"
 #include "editor/script/editor_script.h"
 #include "editor/script/find_in_files.h"
+#include "editor/script/graph_script_editor.h"
 #include "editor/script/script_text_editor.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_build_profile.h"
@@ -9549,6 +9550,7 @@ EditorNode::EditorNode() {
 	ScriptTextEditor::register_editor(); // Register one for text scripts.
 	TextEditor::register_editor();
 	ShaderTextEditor::register_editor();
+	GraphScriptEditor::register_editor();
 
 	// More visually meaningful to have this later.
 	add_editor_plugin(memnew(AnimationPlayerEditorPlugin));

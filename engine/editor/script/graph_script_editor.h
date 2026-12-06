@@ -1,0 +1,114 @@
+/**************************************************************************/
+/*  graph_script_editor.h                                                 */
+
+#pragma once
+
+#include "core/containers/hash_set.h"
+#include "core/containers/vector.h"
+#include "editor/script/script_editor_base.h"
+
+class Button;
+class GraphEdit;
+class GraphPalette;
+class GraphScriptSidebar;
+class Label;
+
+// Edits a graph script as a canvas of steps. The script owns the document, so every edit is a call on
+// the script and the canvas is drawn again from the document the script gives back.
+class GraphScriptEditor : public ScriptEditorBase {
+	ORBLIT_CLASS(GraphScriptEditor, ScriptEditorBase);
+
+	// A wire dragged out of a pin and let go over empty ground asks for a step to join to it.
+	struct PendingStep {
+		Point2 position;
+		int step = -1;
+		int port = 0;
+		bool from_output = false;
+	};
+
+	// shortcut: 100 whole-document snapshots, move to patches when a script gets large.
+	static constexpr int MAX_UNDO = 100;
+
+	GraphEdit *graph = nullptr;
+	GraphScriptSidebar *sidebar = nullptr;
+	GraphPalette *palette = nullptr;
+	Button *undo_button = nullptr;
+	Button *redo_button = nullptr;
+	Label *status = nullptr;
+
+	String function;
+	Dictionary document;
+	PendingStep pending;
+	Vector<String> undo_stack;
+	Vector<String> redo_stack;
+	bool rebuild_queued = false;
+	int version = 0;
+	int saved_version = 0;
+
+	static ScriptEditorBase *create_editor(const Ref<Resource> &p_resource);
+
+	String _get_snapshot() const;
+	Dictionary _find_function() const;
+	Dictionary _find_step(int p_step_id) const;
+	Point2 _get_graph_position(const Point2 &p_local) const;
+	Vector<int> _get_selected_ids() const;
+	String _get_selected_payload() const;
+	Point2 _get_selection_top_left() const;
+
+	void _report(Error p_error);
+	Error _call_script(const String &p_method, const Array &p_args);
+	void _run_edit(const String &p_method, const Array &p_args);
+	void _run_function_edit(const String &p_method, const Array &p_args);
+	void _record(const String &p_before);
+	void _travel(Vector<String> &r_from, Vector<String> &r_to);
+	void _undo();
+	void _redo();
+	void _update_history_buttons();
+
+	void _on_script_changed();
+	void _queue_rebuild();
+	void _rebuild();
+	void _add_steps(const Array &p_steps, const Array &p_wires);
+	void _add_wires(const Array &p_wires);
+	void _restore_selection(const HashSet<int> &p_selected);
+	HashSet<int> _take_nodes_down();
+
+	void _on_function_picked(const String &p_function);
+	void _on_parameter_edited(int p_step_id, const String &p_parameter, const String &p_text);
+	void _on_pins_requested(int p_step_id, int p_count);
+
+	void _on_connection_request(const StringName &p_from, int p_from_port, const StringName &p_to, int p_to_port);
+	void _on_disconnection_request(const StringName &p_from, int p_from_port, const StringName &p_to, int p_to_port);
+	void _on_delete_nodes_request(const Array &p_nodes);
+	void _on_end_node_move();
+	void _remove_steps(const Vector<int> &p_ids);
+
+	void _open_palette(const Point2 &p_local, const PendingStep &p_pending);
+	void _on_popup_request(const Point2 &p_local);
+	void _on_add_pressed();
+	void _on_connection_to_empty(const StringName &p_from, int p_from_port, const Point2 &p_release);
+	void _on_connection_from_empty(const StringName &p_to, int p_to_port, const Point2 &p_release);
+	void _on_palette_picked(const Dictionary &p_entry);
+	void _join_added(int p_step_id, const Dictionary &p_entry);
+
+	void _paste_payload(const String &p_payload, const Point2 &p_at);
+	void _on_copy_request();
+	void _on_cut_request();
+	void _on_paste_request();
+	void _on_duplicate_request();
+
+protected:
+	void _notification(int p_what);
+
+public:
+	virtual void ensure_focus() override;
+	virtual void set_edited_resource(const Ref<Resource> &p_res) override;
+	virtual void apply_code() override {}
+	virtual void validate_script() override {}
+	virtual bool is_unsaved() override { return version != saved_version; }
+	virtual void tag_saved_version() override;
+
+	static void register_editor();
+
+	GraphScriptEditor();
+};
