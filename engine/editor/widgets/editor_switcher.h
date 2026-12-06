@@ -3,24 +3,57 @@
 
 #pragma once
 
-#include "scene/ui/menu_button.h"
+#include "core/containers/hash_map.h"
+#include "core/containers/vector.h"
+#include "scene/resources/texture.h"
+#include "scene/ui/button.h"
 
+class HBoxContainer;
+class Label;
+class PopupPanel;
 class TabContainer;
+class TextureRect;
+class VBoxContainer;
 
-// The one drop-down in the header that picks the main screen. It reads the
-// tabs of the container it is given, and the tab strip itself stays hidden.
-class EditorSwitcher : public MenuButton {
-	ORBLIT_CLASS(EditorSwitcher, MenuButton);
+// The one button in the header that picks the main screen. Its list groups
+// the screens into places, and a place with two screens shows a toggle for
+// them. It reads the tabs of the container it is given, and the tab strip
+// itself stays hidden.
+class EditorSwitcher : public Button {
+	ORBLIT_CLASS(EditorSwitcher, Button);
+
+	struct Place {
+		String title;
+		String subtitle;
+		String shortcut;
+		Ref<Texture2D> icon;
+		// Indices of the tabs that belong to this place.
+		Vector<int> screens;
+	};
 
 	TabContainer *tabs = nullptr;
+	PopupPanel *popup = nullptr;
+	VBoxContainer *rows = nullptr;
+	TextureRect *place_icon = nullptr;
+	Label *place_title = nullptr;
+	Label *mode_title = nullptr;
+	TextureRect *chevron = nullptr;
+	// The screen each place showed last, by place title. A place opens on it.
+	HashMap<String, int> last_screen;
 
-	String _get_label(int p_index) const;
-	void _update_label();
-	void _fill_popup();
-	void _on_id_pressed(int p_index);
+	Vector<Place> _get_places() const;
+	int _get_target(const Place &p_place) const;
+	void _update_header();
+	void _on_tab_changed();
+	void _open_screen(int p_screen);
+	void _fill_rows();
+	Button *_make_row(const Place &p_place, int p_current);
+	void _add_segments(HBoxContainer *p_row, const Place &p_place, int p_current);
 
 protected:
 	void _notification(int p_what);
+	virtual void shortcut_input(const Ref<InputEvent> &p_event) override;
+	virtual void pressed() override;
 
 public:
 	EditorSwitcher(TabContainer *p_tabs);
