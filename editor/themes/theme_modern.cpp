@@ -108,8 +108,10 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 
 	const Ref<StyleBoxFlat> field = _box(in_palette.field, in_palette.control_edge, radius, 14);
 	const Ref<StyleBoxFlat> field_hover = _box(in_palette.raised, in_palette.control_edge_lit, radius, 14);
-	in_theme->set_type_variation("HeaderSwitcher", "MenuButton");
-	_set_button_states(in_theme, "HeaderSwitcher", field, field_hover, field_hover);
+	// The field takes an accent edge while its list is open.
+	const Ref<StyleBoxFlat> field_open = _box(in_palette.field, in_palette.accent, radius, 14);
+	in_theme->set_type_variation("HeaderSwitcher", "Button");
+	_set_button_states(in_theme, "HeaderSwitcher", field, field_hover, field_open);
 
 	in_theme->set_type_variation("HeaderSearchButton", "Button");
 	_set_button_states(in_theme, "HeaderSearchButton", field, field_hover, field_hover);
@@ -145,6 +147,51 @@ static void _shape_launcher_text(const Ref<EditorTheme> &in_theme, const EditorP
 	_set_label_look(in_theme, "LauncherSection", in_palette.text_dim, "bold", 11);
 	_set_label_look(in_theme, "LauncherCardTitle", in_palette.text, "bold", 15);
 	_set_label_look(in_theme, "LauncherCardLine", in_palette.text_soft, "main", 13);
+}
+
+// The switcher list is a floating card of rows. A row is lit while it holds the open screen.
+static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	const Ref<StyleBoxFlat> card = _box(in_palette.popover, in_palette.line, EDSCALE_RND(14), 8);
+	card->set_content_margin_all(EDSCALE_RND(8));
+	card->set_shadow_color(Color(0, 0, 0, 0.35));
+	card->set_shadow_size(EDSCALE_RND(16));
+	in_theme->set_type_variation("SwitcherPopup", "PopupPanel");
+	in_theme->set_stylebox(SCENE_NAME(panel), "SwitcherPopup", card);
+
+	const int row_radius = EDSCALE_RND(10);
+	const Ref<StyleBoxFlat> row_hover = _box(in_palette.raised, clear, row_radius, 12);
+	in_theme->set_type_variation("SwitcherRow", "Button");
+	_set_button_states(in_theme, "SwitcherRow", _box(clear, clear, row_radius, 12), row_hover, _box(in_palette.accent_tint_fill, clear, row_radius, 12));
+	in_theme->set_color(SCENE_NAME(font_color), "SwitcherRow", in_palette.text_soft);
+
+	const Ref<StyleBoxFlat> group = _box(in_palette.field, in_palette.line, EDSCALE_RND(10), 3);
+	group->set_content_margin_all(EDSCALE_RND(3));
+	in_theme->set_type_variation("SwitcherSegments", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "SwitcherSegments", group);
+
+	const int segment_radius = EDSCALE_RND(8);
+	in_theme->set_type_variation("SwitcherSegment", "Button");
+	_set_button_states(in_theme, "SwitcherSegment", _box(clear, clear, segment_radius, 10), _box(in_palette.raised, clear, segment_radius, 10), _box(in_palette.lifted, clear, segment_radius, 10));
+	for (const StringName &color : { CACHED_NAME("font_color"), CACHED_NAME("icon_normal_color") }) {
+		in_theme->set_color(color, "SwitcherSegment", in_palette.text_soft);
+	}
+	for (const StringName &color : { CACHED_NAME("font_hover_color"), CACHED_NAME("icon_hover_color") }) {
+		in_theme->set_color(color, "SwitcherSegment", in_palette.text);
+	}
+	for (const StringName &color : { CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color"), CACHED_NAME("icon_pressed_color"), CACHED_NAME("icon_hover_pressed_color") }) {
+		in_theme->set_color(color, "SwitcherSegment", in_palette.accent);
+	}
+
+	_set_label_look(in_theme, "SwitcherPlace", in_palette.text, "bold", 13);
+	_set_label_look(in_theme, "SwitcherMode", in_palette.text_dim, "main", 13);
+	_set_label_look(in_theme, "SwitcherTitle", in_palette.text, "bold", 13);
+	_set_label_look(in_theme, "SwitcherNote", in_palette.text_soft, "main", 12);
+	_set_label_look(in_theme, "SwitcherKey", in_palette.text_dim, "source", 11);
+	// A label's own margin would push the title and the note apart.
+	for (const StringName &label : { CACHED_NAME("SwitcherPlace"), CACHED_NAME("SwitcherMode"), CACHED_NAME("SwitcherTitle"), CACHED_NAME("SwitcherNote"), CACHED_NAME("SwitcherKey") }) {
+		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
+	}
 }
 
 static void _set_color_set(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Vector<StringName> &in_names, const Color &in_color) {
@@ -3197,6 +3244,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 	if (in_config.palette != nullptr) {
 		_shape_islands(in_theme, in_config);
 		_shape_header(in_theme, *in_config.palette);
+		_shape_switcher(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
 		_shape_launcher(in_theme, *in_config.palette);
