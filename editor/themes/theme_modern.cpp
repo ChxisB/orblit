@@ -131,6 +131,31 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	}
 }
 
+// A menu in the header is a pill, 30 px high, lit by the palette while it is open.
+static void _shape_menu_bar(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	const int radius = EDSCALE_RND(99);
+	const int font_size = EDSCALE_RND(14);
+	// The font sets the text height, so the margins make up the rest of the 30 px.
+	const int text_height = int(in_theme->get_font("main", EditorStringName(EditorFonts))->get_height(font_size));
+	const int pad_v = MAX(0, (EDSCALE_RND(30) - text_height) / 2);
+
+	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 16);
+	const Ref<StyleBoxFlat> hover = _box(in_palette.raised, clear, radius, 16);
+	const Ref<StyleBoxFlat> open = _box(in_palette.accent_tint_fill, clear, radius, 16);
+	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
+		box->set_content_margin(SIDE_TOP, pad_v);
+		box->set_content_margin(SIDE_BOTTOM, pad_v);
+	}
+	_set_button_states(in_theme, "MainMenuBar", normal, hover, open);
+
+	in_theme->set_font_size(SCENE_NAME(font_size), "MainMenuBar", font_size);
+	in_theme->set_constant("h_separation", "MainMenuBar", EDSCALE_RND(4));
+	for (const StringName &color : { CACHED_NAME("font_color"), CACHED_NAME("font_hover_color"), CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color"), CACHED_NAME("font_focus_color") }) {
+		in_theme->set_color(color, "MainMenuBar", in_palette.text);
+	}
+}
+
 static void _set_label_look(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Color &in_color, const StringName &in_font, int in_size_arg) {
 	in_theme->set_type_variation(in_type_arg, "Label");
 	in_theme->set_color(SCENE_NAME(font_color), in_type_arg, in_color);
@@ -3325,6 +3350,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 	if (in_config.palette != nullptr) {
 		_shape_islands(in_theme, in_config);
 		_shape_header(in_theme, *in_config.palette);
+		_shape_menu_bar(in_theme, *in_config.palette);
 		_shape_switcher(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
