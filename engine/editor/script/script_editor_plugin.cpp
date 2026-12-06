@@ -33,6 +33,7 @@
 #include "editor/run/editor_run_bar.h"
 #include "editor/scene/editor_scene_tabs.h"
 #include "editor/script/find_in_files.h"
+#include "editor/script/graph_script_editor.h"
 #include "editor/script/script_editor_base.h"
 #include "editor/script/script_editor_navigation_marker.h"
 #include "editor/script/script_text_editor.h"
@@ -1417,6 +1418,8 @@ void DocumentEditorContainer::_res_saved_callback(const Ref<Resource> &p_res) {
 		if (ScriptEditorBase *seb = Object::cast_to<ScriptEditorBase>(tab_container->get_tab_control(i))) {
 			if (seb->get_edited_resource() == p_res) {
 				seb->tag_saved_version();
+				// Whoever saved it, the file now matches the tab, so there is no change on disk to ask about.
+				seb->edited_file_data.last_modified_time = FileAccess::get_modified_time(p_res->get_path());
 			}
 		}
 	}
@@ -2844,6 +2847,12 @@ void DocumentEditorContainer::_reload_scripts(bool p_refresh_only) {
 				continue;
 			}
 			seb->edited_file_data.last_modified_time = date;
+
+			if (GraphScriptEditor *graph = Object::cast_to<GraphScriptEditor>(seb)) {
+				graph->reload_from_file();
+				update_docs_from_script(Ref<Script>(edited_res));
+				continue;
+			}
 
 			Ref<Script> scr = edited_res;
 			if (scr.is_valid()) {

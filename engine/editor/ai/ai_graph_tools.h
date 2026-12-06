@@ -14,7 +14,7 @@ class AiCatalogue;
 struct AiGraphHooks {
 	// Every graph script under res://, as paths.
 	std::function<Vector<String>()> find_graphs;
-	// Told when a file was written, so the file system lists it.
+	// Told when a file was written, so the file system lists it and an open tab on it is marked saved.
 	std::function<void(const String &)> on_written;
 };
 
@@ -33,6 +33,8 @@ private:
 
 	// The script at a path. A failure says what is wrong with the path.
 	Ref<Resource> _open(const String &p_path, AiResult &r_failure);
+	// Saves the script and tells the hook, which a failed save does not.
+	Error _write(const Ref<Resource> &p_script, const String &p_path);
 	AiResult _list(const AiArgs &) const;
 	AiResult _create(const AiArgs &p_args);
 	AiResult _read(const AiArgs &p_args);
