@@ -121,7 +121,7 @@ public:
 	};
 
 	enum MenuOptions {
-		// Scene menu.
+		// File menu. The Undo, Redo and Quick Open ids belong to the Edit menu.
 		SCENE_NEW_SCENE,
 		SCENE_NEW_INHERITED_SCENE,
 		SCENE_OPEN_SCENE,
@@ -144,7 +144,7 @@ public:
 
 		FILE_EXPORT_MESH_LIBRARY,
 
-		// Project menu.
+		// Project menu. The Find in Files ids belong to the Edit menu.
 		PROJECT_OPEN_SETTINGS,
 		PROJECT_FIND_IN_FILES,
 		PROJECT_REPLACE_IN_FILES,
@@ -166,7 +166,7 @@ public:
 		VCS_METADATA,
 		VCS_SETTINGS,
 
-		// Editor menu.
+		// Settings menu. The Command Palette id belongs to the Edit menu.
 		EDITOR_OPEN_SETTINGS,
 		EDITOR_COMMAND_PALETTE,
 		EDITOR_TAKE_SCREENSHOT,
@@ -325,6 +325,7 @@ private:
 
 	PopupMenu *apple_menu = nullptr;
 	PopupMenu *file_menu = nullptr;
+	PopupMenu *edit_menu = nullptr;
 	PopupMenu *project_menu = nullptr;
 	PopupMenu *debug_menu = nullptr;
 	PopupMenu *settings_menu = nullptr;
@@ -713,6 +714,7 @@ private:
 	Vector<PopupMenu *> main_menu_items;
 
 	void _build_file_menu(bool p_dark_mode);
+	void _build_edit_menu(bool p_dark_mode);
 	void _build_project_menu(bool p_dark_mode);
 	void _build_settings_menu(bool p_dark_mode);
 	void _build_help_menu(bool p_dark_mode);
