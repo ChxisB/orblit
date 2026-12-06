@@ -21,6 +21,7 @@
 #include "scene/stage/timer.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/flow_container.h"
+#include "scene/ui/label.h"
 #include "systems/display/display_system.h"
 
 void EditorLog::_error_handler(void *in_self, const char *in_func_arg, const char *in_file, int in_line, const char *in_error_arg, const char *in_errorexp, bool in_editor_notify, ErrorHandlerType in_type_arg) {
@@ -81,20 +82,16 @@ void EditorLog::_update_theme() {
 	log->add_theme_font_size_override("mono_font_size", font_size);
 	log->end_bulk_theme_override();
 
-	const String wide_text = "0000";
-
-	Button *button = type_filter_map[MSG_TYPE_STD]->toggle_button;
-	button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Popup")));
-	button->set_custom_minimum_size(Vector2(button->get_minimum_size_for_text_and_icon(wide_text, button->get_button_icon()).x, 0));
-	button = type_filter_map[MSG_TYPE_ERROR]->toggle_button;
-	button->set_button_icon(get_editor_theme_icon(CACHED_NAME("StatusError")));
-	button->set_custom_minimum_size(Vector2(button->get_minimum_size_for_text_and_icon(wide_text, button->get_button_icon()).x, 0));
-	button = type_filter_map[MSG_TYPE_WARNING]->toggle_button;
-	button->set_button_icon(get_editor_theme_icon(CACHED_NAME("StatusWarning")));
-	button->set_custom_minimum_size(Vector2(button->get_minimum_size_for_text_and_icon(wide_text, button->get_button_icon()).x, 0));
-	button = type_filter_map[MSG_TYPE_EDITOR]->toggle_button;
-	button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Edit")));
-	button->set_custom_minimum_size(Vector2(button->get_minimum_size_for_text_and_icon(wide_text, button->get_button_icon()).x, 0));
+	const auto set_chip_icon = [this](MessageType in_type_arg, const StringName &in_icon) {
+		LogFilter *filter = type_filter_map[in_type_arg];
+		Button *button = filter->toggle_button;
+		button->set_button_icon(get_editor_theme_icon(in_icon));
+		button->set_custom_minimum_size(Vector2(button->get_minimum_size_for_text_and_icon(filter->get_wide_text(), button->get_button_icon()).x, 0));
+	};
+	set_chip_icon(MSG_TYPE_STD, CACHED_NAME("Popup"));
+	set_chip_icon(MSG_TYPE_ERROR, CACHED_NAME("StatusError"));
+	set_chip_icon(MSG_TYPE_WARNING, CACHED_NAME("StatusWarning"));
+	set_chip_icon(MSG_TYPE_EDITOR, CACHED_NAME("Edit"));
 
 	clear_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Clear")));
 	collapse_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("CombineLines")));
@@ -487,6 +484,69 @@ EditorLog::EditorLog() {
 	vb_left->set_h_size_flags(SIZE_EXPAND_FILL);
 	hb->add_child(vb_left);
 
+	HFlowContainer *header_hf = heap_new(HFlowContainer);
+	header_hf->set_alignment(FlowContainer::ALIGNMENT_END);
+	vb_left->add_child(header_hf);
+
+	Label *heading = heap_new(Label(TTRC("Output")));
+	heading->set_theme_type_variation("HeaderSmall");
+	heading->set_h_size_flags(SIZE_EXPAND_FILL);
+	heading->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+	header_hf->add_child(heading);
+
+	// Search box
+	search_box = heap_new(LineEdit);
+	search_box->set_custom_minimum_size(Vector2(180 * EDSCALE, 0));
+	search_box->set_placeholder(TTRC("Filter Messages"));
+	search_box->set_accessibility_name(TTRC("Filter Messages"));
+	search_box->set_clear_button_enabled(true);
+	search_box->connect(SCENE_NAME(text_changed), member_callable(this, &EditorLog::_search_changed));
+	header_hf->add_child(search_box);
+
+	HBoxContainer *hbox = heap_new(HBoxContainer);
+	header_hf->add_child(hbox);
+
+	// Message Type Filters.
+	LogFilter *error_filter = heap_new(LogFilter(MSG_TYPE_ERROR));
+	error_filter->initialize_button(TTRC("Errors"), TTRC("Errors"), TTRC("Toggle visibility of errors."), member_callable(this, &EditorLog::_set_filter_active));
+	hbox->add_child(error_filter->toggle_button);
+	type_filter_map.insert(MSG_TYPE_ERROR, error_filter);
+
+	LogFilter *warning_filter = heap_new(LogFilter(MSG_TYPE_WARNING));
+	warning_filter->initialize_button(TTRC("Warnings"), TTRC("Warnings"), TTRC("Toggle visibility of warnings."), member_callable(this, &EditorLog::_set_filter_active));
+	hbox->add_child(warning_filter->toggle_button);
+	type_filter_map.insert(MSG_TYPE_WARNING, warning_filter);
+
+	LogFilter *std_filter = heap_new(LogFilter(MSG_TYPE_STD));
+	std_filter->initialize_button(TTRC("Messages"), TTRC("Standard Messages"), TTRC("Toggle visibility of standard output messages."), member_callable(this, &EditorLog::_set_filter_active));
+	hbox->add_child(std_filter->toggle_button);
+	type_filter_map.insert(MSG_TYPE_STD, std_filter);
+	type_filter_map.insert(MSG_TYPE_STD_RICH, std_filter);
+
+	LogFilter *editor_filter = heap_new(LogFilter(MSG_TYPE_EDITOR));
+	editor_filter->initialize_button(TTRC("Editor"), TTRC("Editor Messages"), TTRC("Toggle visibility of editor messages."), member_callable(this, &EditorLog::_set_filter_active));
+	hbox->add_child(editor_filter->toggle_button);
+	type_filter_map.insert(MSG_TYPE_EDITOR, editor_filter);
+
+	// Collapse.
+	collapse_button = heap_new(Button);
+	collapse_button->set_theme_type_variation("BottomPanelButton");
+	collapse_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	collapse_button->set_tooltip_text(TTR("Collapse duplicate messages into one log entry. Shows number of occurrences."));
+	collapse_button->set_toggle_mode(true);
+	collapse_button->set_pressed(false);
+	collapse_button->connect(SCENE_NAME(toggled), member_callable(this, &EditorLog::_set_collapse));
+	header_hf->add_child(collapse_button);
+
+	// Clear.
+	clear_button = heap_new(Button);
+	clear_button->set_accessibility_name(TTRC("Clear Log"));
+	clear_button->set_theme_type_variation("BottomPanelButton");
+	clear_button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	clear_button->set_shortcut(ED_SHORTCUT("editor/clear_output", TTRC("Clear Output"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::K));
+	clear_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_clear_request));
+	header_hf->add_child(clear_button);
+
 	// Log - Rich Text Label.
 	log = heap_new(RichTextLabel);
 	log->set_threaded(true);
@@ -500,64 +560,6 @@ EditorLog::EditorLog() {
 	log->set_deselect_on_focus_loss_enabled(false);
 	log->connect("meta_clicked", member_callable(this, &EditorLog::_meta_clicked));
 	vb_left->add_child(log);
-
-	HFlowContainer *bottom_hf = heap_new(HFlowContainer);
-	bottom_hf->set_alignment(FlowContainer::ALIGNMENT_END);
-	vb_left->add_child(bottom_hf);
-
-	// Clear.
-	clear_button = heap_new(Button);
-	clear_button->set_accessibility_name(TTRC("Clear Log"));
-	clear_button->set_theme_type_variation("BottomPanelButton");
-	clear_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	clear_button->set_shortcut(ED_SHORTCUT("editor/clear_output", TTRC("Clear Output"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::ALT | Key::K));
-	clear_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorLog::_clear_request));
-	bottom_hf->add_child(clear_button);
-
-	// Collapse.
-	collapse_button = heap_new(Button);
-	collapse_button->set_theme_type_variation("BottomPanelButton");
-	collapse_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	collapse_button->set_tooltip_text(TTR("Collapse duplicate messages into one log entry. Shows number of occurrences."));
-	collapse_button->set_toggle_mode(true);
-	collapse_button->set_pressed(false);
-	collapse_button->connect(SCENE_NAME(toggled), member_callable(this, &EditorLog::_set_collapse));
-	bottom_hf->add_child(collapse_button);
-
-	// Search box
-	search_box = heap_new(LineEdit);
-	search_box->set_custom_minimum_size(Vector2(150 * EDSCALE, 0));
-	search_box->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	search_box->set_placeholder(TTRC("Filter Messages"));
-	search_box->set_accessibility_name(TTRC("Filter Messages"));
-	search_box->set_clear_button_enabled(true);
-	search_box->connect(SCENE_NAME(text_changed), member_callable(this, &EditorLog::_search_changed));
-	bottom_hf->add_child(search_box);
-
-	HBoxContainer *hbox = heap_new(HBoxContainer);
-	bottom_hf->add_child(hbox);
-
-	// Message Type Filters.
-	LogFilter *std_filter = heap_new(LogFilter(MSG_TYPE_STD));
-	std_filter->initialize_button(TTRC("Standard Messages"), TTRC("Toggle visibility of standard output messages."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(std_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_STD, std_filter);
-	type_filter_map.insert(MSG_TYPE_STD_RICH, std_filter);
-
-	LogFilter *error_filter = heap_new(LogFilter(MSG_TYPE_ERROR));
-	error_filter->initialize_button(TTRC("Errors"), TTRC("Toggle visibility of errors."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(error_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_ERROR, error_filter);
-
-	LogFilter *warning_filter = heap_new(LogFilter(MSG_TYPE_WARNING));
-	warning_filter->initialize_button(TTRC("Warnings"), TTRC("Toggle visibility of warnings."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(warning_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_WARNING, warning_filter);
-
-	LogFilter *editor_filter = heap_new(LogFilter(MSG_TYPE_EDITOR));
-	editor_filter->initialize_button(TTRC("Editor Messages"), TTRC("Toggle visibility of editor messages."), member_callable(this, &EditorLog::_set_filter_active));
-	hbox->add_child(editor_filter->toggle_button);
-	type_filter_map.insert(MSG_TYPE_EDITOR, editor_filter);
 
 	add_message(ORBLIT_VERSION_FULL_NAME " (c) 2026-present Orblit Engine contributors.");
 
