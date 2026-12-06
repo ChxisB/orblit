@@ -7,12 +7,12 @@ TEST_FORCE_LINK(test_ai_chat)
 
 #ifdef TOOLS_ENABLED
 
-#include "core/containers/hash_map.h"
 #include "core/io/json.h"
 #include "editor/ai/ai_catalogue.h"
 #include "editor/ai/ai_chat_session.h"
 #include "editor/ai/ai_chat_settings.h"
 #include "editor/ai/ai_chat_wire.h"
+#include "tests/ai_memory_store.h"
 
 namespace TestAiChat {
 
@@ -234,30 +234,8 @@ TEST_CASE("[Editor][AiChat] A long service message is cut to 240 characters") {
 	CHECK(fault.length() == String("Claude refused the request (400). ").length() + 243);
 }
 
-// An in-memory store for the keys and the choice.
-class Memory {
-	HashMap<String, String> values;
-
-public:
-	AiStore get_store() {
-		AiStore store;
-		store.get = [this](const String &in_key) { return values.has(in_key) ? values[in_key] : String(); };
-		store.set = [this](const String &in_key, const String &in_value) {
-			if (in_value.is_empty()) {
-				values.erase(in_key);
-			} else {
-				values[in_key] = in_value;
-			}
-			return OK;
-		};
-		return store;
-	}
-
-	bool has(const String &in_key) const { return values.has(in_key); }
-};
-
 TEST_CASE("[Editor][AiChat] A typed key beats a variable, and a variable is never stored") {
-	Memory memory;
+	AiMemoryStore memory;
 	String variable = "from-variable";
 	AiKeys keys(memory.get_store(), [&variable](const String &) { return variable; });
 	const AiService claude = AiServices::find("claude");
@@ -279,7 +257,7 @@ TEST_CASE("[Editor][AiChat] A typed key beats a variable, and a variable is neve
 }
 
 TEST_CASE("[Editor][AiChat] The choice falls back to the first service and its default model") {
-	Memory memory;
+	AiMemoryStore memory;
 	AiChoice choice(memory.get_store());
 	CHECK(choice.get_service().id == "claude");
 	const AiService gemini = AiServices::find("gemini");
