@@ -6,6 +6,7 @@
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
 #include "editor/widgets/editor_toaster.h"
+#include "scene/stage/timer.h"
 #include "scene/ui/button.h"
 #include "scene/ui/check_button.h"
 #include "scene/ui/label.h"
@@ -18,6 +19,8 @@ namespace {
 constexpr int SHOWN_CALLS = 8;
 // Passed to the copy button of the row that has no client of its own.
 constexpr int ANY_CLIENT = -1;
+// Long enough to see a call land, short enough that the dot is not stuck while the assistant thinks.
+constexpr double CALL_GLOW_SECONDS = 3.0;
 
 void _clear(Control *p_box) {
 	for (int i = p_box->get_child_count() - 1; i >= 0; i--) {
@@ -111,7 +114,51 @@ void AiLinkPanel::_paint_notes() {
 	fault->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
 }
 
+String AiLinkPanel::get_state_words(AiLinkState p_state) {
+	switch (p_state) {
+		case AiLinkState::OFF:
+			return TTR("Off. No assistant can reach this editor.");
+		case AiLinkState::LISTENING:
+			return TTR("On. An assistant on this computer can connect.");
+		case AiLinkState::CALLING:
+			return TTR("On. An assistant is working in this editor now.");
+		case AiLinkState::WAITING:
+			return TTR("The chat waits for your answer.");
+	}
+	return String();
+}
+
+AiLinkState AiLinkPanel::get_state() const {
+	if (!link.is_on()) {
+		return AiLinkState::OFF;
+	}
+	return calling ? AiLinkState::CALLING : AiLinkState::LISTENING;
+}
+
+void AiLinkPanel::_draw_state() {
+	state->set_text(get_state_words(get_state()));
+	if (on_changed) {
+		on_changed();
+	}
+}
+
+void AiLinkPanel::_on_call_added() {
+	_rebuild_calls();
+	// A panel outside the tree has no timer to end the glow, and nobody sees the dot there.
+	if (is_inside_stage()) {
+		calling = true;
+		settle->start();
+	}
+	_draw_state();
+}
+
+void AiLinkPanel::_on_settled() {
+	calling = false;
+	_draw_state();
+}
+
 void AiLinkPanel::_on_switch_toggled(bool p_on) {
+	calling = false;
 	const Error changed = link.set_on(p_on);
 	_set_fault(changed == OK ? String() : (p_on ? TTR("The AI link could not start.") : TTR("The setting could not be saved.")));
 	refresh();
@@ -132,7 +179,7 @@ void AiLinkPanel::_copy_command(int p_index) {
 
 void AiLinkPanel::refresh() {
 	on_switch->set_pressed_no_signal(link.is_on());
-	state->set_text(link.is_on() ? TTR("On. An assistant on this computer can connect.") : TTR("Off. No assistant can reach this editor."));
+	_draw_state();
 	_rebuild_clients();
 	_rebuild_calls();
 }
@@ -170,5 +217,11 @@ AiLinkPanel::AiLinkPanel(AiLinkService &p_link, AiClientConfig &p_clients) :
 	footnote = _make_note(TTR("Only programs on this computer can call. The log keeps tool names and nothing you typed."), StringName());
 	add_child(footnote);
 
-	link.get_log().set_on_added([this]() { _rebuild_calls(); });
+	settle = memnew(Timer);
+	settle->set_one_shot(true);
+	settle->set_wait_time(CALL_GLOW_SECONDS);
+	settle->connect("timeout", callable_mp(this, &AiLinkPanel::_on_settled));
+	add_child(settle);
+
+	link.get_log().set_on_added([this]() { _on_call_added(); });
 }
