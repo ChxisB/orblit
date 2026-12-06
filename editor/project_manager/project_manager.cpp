@@ -15,6 +15,7 @@
 #include "editor/doc/editor_help.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_inspector.h"
+#include "editor/project_manager/launcher_start_page.h"
 #include "editor/project_manager/project_dialog.h"
 #include "editor/project_manager/project_list.h"
 #include "editor/project_manager/project_tag.h"
@@ -80,7 +81,7 @@ void ProjectManager::_notification(int in_what) {
 			filter_option->select(default_sorting);
 			project_list->set_order_option(default_sorting, false);
 
-			_select_main_view(MAIN_VIEW_PROJECTS);
+			_select_main_view(project_list->get_project_count() > 0 ? MAIN_VIEW_PROJECTS : MAIN_VIEW_START);
 			_update_list_placeholder();
 			_titlebar_resized();
 			_update_compact_mode(true);
@@ -118,7 +119,6 @@ void ProjectManager::_notification(int in_what) {
 			_update_list_placeholder();
 		} break;
 		case NOTIFICATION_RESIZED: {
-			project_list->resize_project_titles();
 			_update_compact_mode();
 		} break;
 	}
@@ -220,8 +220,9 @@ void ProjectManager::_update_theme(bool in_skip_creation) {
 		background_panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox("Background", EditorStringName(EditorStyles)));
 		main_view_container->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox("panel_container", "ProjectManager"));
 
-		title_bar_logo->set_button_icon(get_editor_theme_icon("TitleBarLogo"));
-
+		title_bar_logo->set_button_icon(get_editor_theme_icon("Orblit"));
+		learn_button->set_button_icon(get_editor_theme_icon("Help"));
+		_set_main_view_icon(MAIN_VIEW_START, get_editor_theme_icon("Orblit"));
 		_set_main_view_icon(MAIN_VIEW_PROJECTS, get_editor_theme_icon("ProjectList"));
 
 		// Project list.
@@ -276,20 +277,79 @@ void ProjectManager::_update_theme(bool in_skip_creation) {
 #endif
 }
 
+Button *ProjectManager::_add_nav_button(VBoxContainer *in_column, const String &in_text, const String &in_tooltip, const Callable &in_pressed) {
+	Button *button = heap_new(Button);
+	button->set_theme_type_variation("LauncherNavButton");
+	button->set_text(in_text);
+	button->set_tooltip_text(in_tooltip);
+	button->set_text_alignment(HORIZONTAL_ALIGNMENT_LEFT);
+	button->connect(SCENE_NAME(pressed), in_pressed);
+	in_column->add_child(button);
+	return button;
+}
+
+// The sidebar island holds the name, the views, the guide, the settings and the version.
+void ProjectManager::_build_sidebar(Control *in_parent) {
+	PanelContainer *sidebar = heap_new(PanelContainer);
+	sidebar->set_theme_type_variation("LauncherSidebar");
+	sidebar->set_custom_minimum_size(Size2(220, 0) * EDSCALE);
+	in_parent->add_child(sidebar);
+
+	VBoxContainer *column = heap_new(VBoxContainer);
+	sidebar->add_child(column);
+
+	title_bar_logo = heap_new(Button);
+	title_bar_logo->set_text("Orblit");
+	title_bar_logo->set_theme_type_variation("LauncherWordmark");
+	title_bar_logo->set_tooltip_text(TTR("About Orblit"));
+	title_bar_logo->set_h_size_flags(Control::SIZE_SHRINK_BEGIN);
+	title_bar_logo->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_show_about));
+	column->add_child(title_bar_logo);
+
+	main_view_toggles = heap_new(VBoxContainer);
+	column->add_child(main_view_toggles);
+	main_view_toggles_group.instantiate();
+
+	learn_button = _add_nav_button(column, TTRC("Learn"), TTRC("Opens the guide in your browser."), member_callable(this, &ProjectManager::_open_guide));
+	quick_settings_button = _add_nav_button(column, TTRC("Settings"), String(), member_callable(this, &ProjectManager::_show_quick_settings));
+
+	Control *fill = heap_new(Control);
+	fill->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	column->add_child(fill);
+
+	PanelContainer *version_box = heap_new(PanelContainer);
+	version_box->set_theme_type_variation("LauncherCard");
+	column->add_child(version_box);
+
+	VBoxContainer *version_lines = heap_new(VBoxContainer);
+	version_box->add_child(version_lines);
+
+#ifdef ENGINE_UPDATE_CHECK_ENABLED
+	EngineUpdateLabel *update_label = heap_new(EngineUpdateLabel);
+	version_lines->add_child(update_label);
+	update_label->connect("offline_clicked", member_callable(this, &ProjectManager::_show_quick_settings));
+#endif
+
+	// The short form keeps the long build string from widening the sidebar.
+	EditorVersionButton *version_btn = heap_new(EditorVersionButton(EditorVersionButton::FORMAT_BASIC));
+	version_btn->set_h_size_flags(Control::SIZE_SHRINK_BEGIN);
+	version_lines->add_child(version_btn);
+
+	Label *version_hint = heap_new(Label);
+	version_hint->set_text(TTRC("Click to copy the version for a bug report."));
+	version_hint->set_theme_type_variation("LauncherCardLine");
+	version_hint->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	version_lines->add_child(version_hint);
+}
+
 Button *ProjectManager::_add_main_view(MainViewTab in_id_arg, const String &in_name_arg, const Ref<Texture2D> &in_icon, Control *in_view_control) {
 	RETURN_VALUE_IF_BAD_INDEX(in_id_arg, MAIN_VIEW_MAX, nullptr);
 	RETURN_VALUE_IF(main_view_map.has(in_id_arg), nullptr);
 	RETURN_VALUE_IF(main_view_toggle_map.has(in_id_arg), nullptr);
 
-	Button *toggle_button = heap_new(Button);
-	toggle_button->set_flat(true);
-	toggle_button->set_theme_type_variation("MainScreenButton");
+	Button *toggle_button = _add_nav_button(main_view_toggles, in_name_arg, String(), member_callable(this, &ProjectManager::_select_main_view).bind((int)in_id_arg));
 	toggle_button->set_toggle_mode(true);
 	toggle_button->set_button_group(main_view_toggles_group);
-	toggle_button->set_text(in_name_arg);
-	toggle_button->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_select_main_view).bind((int)in_id_arg));
-
-	main_view_toggles->add_child(toggle_button);
 	main_view_toggle_map[in_id_arg] = toggle_button;
 
 	_set_main_view_icon(in_id_arg, in_icon);
@@ -347,6 +407,10 @@ void ProjectManager::_select_main_view(int in_id_arg) {
 	// The Templates tab's search field is focused on display in the asset
 	// library editor plugin code.
 #endif
+}
+
+void ProjectManager::_open_guide() {
+	OS::get_singleton()->shell_open(ORBLIT_VERSION_DOCS_URL "/");
 }
 
 void ProjectManager::_show_about() {
@@ -1383,12 +1447,6 @@ ProjectManager::ProjectManager() {
 		left_hbox->set_stretch_ratio(1.0);
 		title_bar->add_child(left_hbox);
 
-		title_bar_logo = heap_new(Button);
-		title_bar_logo->set_flat(true);
-		title_bar_logo->set_tooltip_text(TTR("About Orblit"));
-		left_hbox->add_child(title_bar_logo);
-		title_bar_logo->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_show_about));
-
 		bool global_menu = !bool(GET_EDITOR_SETTING("interface/editor/appearance/use_embedded_menu")) && NativeMenu::get_singleton()->has_feature(NativeMenu::FEATURE_GLOBAL_MENU);
 		if (global_menu) {
 			MenuBar *main_menu_bar = heap_new(MenuBar);
@@ -1409,42 +1467,10 @@ ProjectManager::ProjectManager() {
 				main_menu_bar->add_child(help_menu);
 			}
 		}
-		if (can_expand) {
-			// Spacer to center main toggles.
-			left_spacer = heap_new(Control);
-			left_spacer->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-			left_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-			title_bar->add_child(left_spacer);
-		}
-
-		main_view_toggles = heap_new(HBoxContainer);
-		main_view_toggles->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-		main_view_toggles->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		main_view_toggles->set_stretch_ratio(2.0);
-		title_bar->add_child(main_view_toggles);
-		title_bar->set_center_control(main_view_toggles);
-
-		if (can_expand) {
-			// Spacer to center main toggles.
-			right_spacer = heap_new(Control);
-			right_spacer->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-			right_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-			title_bar->add_child(right_spacer);
-		}
-
-		main_view_toggles_group.instantiate();
-
-		HBoxContainer *right_hbox = heap_new(HBoxContainer);
-		right_hbox->set_alignment(BoxContainer::ALIGNMENT_END);
-		right_hbox->set_h_size_flags(Control::SIZE_FILL);
-		right_hbox->set_stretch_ratio(1.0);
-		title_bar->add_child(right_hbox);
-
-		quick_settings_button = heap_new(Button);
-		quick_settings_button->set_flat(true);
-		quick_settings_button->set_text(TTRC("Settings"));
-		right_hbox->add_child(quick_settings_button);
-		quick_settings_button->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_show_quick_settings));
+		Control *title_spacer = heap_new(Control);
+		title_spacer->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+		title_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+		title_bar->add_child(title_spacer);
 
 		if (can_expand) {
 			// Add spacer to avoid other controls under the window minimize/maximize/close buttons (right side).
@@ -1454,9 +1480,18 @@ ProjectManager::ProjectManager() {
 		}
 	}
 
+	HBoxContainer *body = heap_new(HBoxContainer);
+	body->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	main_vbox->add_child(body);
+
+	_build_sidebar(body);
+
 	main_view_container = heap_new(PanelContainer);
-	main_view_container->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-	main_vbox->add_child(main_view_container);
+	main_view_container->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	body->add_child(main_view_container);
+
+	// Start view.
+	_add_main_view(MAIN_VIEW_START, TTRC("Start"), Ref<Texture2D>(), heap_new(LauncherStartPage(member_callable(this, &ProjectManager::_new_project), member_callable(this, &ProjectManager::_import_project))));
 
 	// Project list view.
 	{
@@ -1464,29 +1499,27 @@ ProjectManager::ProjectManager() {
 		local_projects_vb->set_name("LocalProjectsTab");
 		_add_main_view(MAIN_VIEW_PROJECTS, TTRC("Projects"), Ref<Texture2D>(), local_projects_vb);
 
+		local_projects_vb->add_theme_constant_override("separation", 14 * EDSCALE);
+
+		VBoxContainer *page_head = heap_new(VBoxContainer);
+		page_head->add_theme_constant_override("separation", 0);
+		local_projects_vb->add_child(page_head);
+
+		Label *heading = heap_new(Label);
+		heading->set_text(TTRC("Your projects"));
+		heading->set_theme_type_variation("LauncherPageHeading");
+		page_head->add_child(heading);
+
+		Label *subtitle = heap_new(Label);
+		subtitle->set_text(TTRC("Pick one to keep working, or start a new one."));
+		subtitle->set_theme_type_variation("LauncherLead");
+		page_head->add_child(subtitle);
+
 		// Project list's top bar.
 		{
 			HBoxContainer *hb = heap_new(HBoxContainer);
 			hb->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 			local_projects_vb->add_child(hb);
-
-			create_btn = heap_new(Button);
-			create_btn->set_text(TTRC("Create"));
-			create_btn->set_shortcut(ED_SHORTCUT("project_manager/new_project", TTRC("New Project"), KeyModifierMask::CMD_OR_CTRL | Key::N));
-			create_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_new_project));
-			hb->add_child(create_btn);
-
-			import_btn = heap_new(Button);
-			import_btn->set_text(TTRC("Import"));
-			import_btn->set_shortcut(ED_SHORTCUT("project_manager/import_project", TTRC("Import Project"), KeyModifierMask::CMD_OR_CTRL | Key::I));
-			import_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_import_project));
-			hb->add_child(import_btn);
-
-			scan_btn = heap_new(Button);
-			scan_btn->set_text(TTRC("Scan"));
-			scan_btn->set_shortcut(ED_SHORTCUT("project_manager/scan_projects", TTRC("Scan Projects"), KeyModifierMask::CMD_OR_CTRL | Key::S));
-			scan_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_scan_projects));
-			hb->add_child(scan_btn);
 
 			loading_label = heap_new(Label(TTRC("Loading, please wait...")));
 			loading_label->set_accessibility_live(AccessibilitySystemEnums::AccessibilityLiveMode::LIVE_ASSERTIVE);
@@ -1495,7 +1528,7 @@ ProjectManager::ProjectManager() {
 			hb->add_child(loading_label);
 
 			search_box = heap_new(LineEdit);
-			search_box->set_placeholder(TTRC("Filter Projects"));
+			search_box->set_placeholder(TTRC("Find a project by name or folder"));
 			search_box->set_accessibility_name(TTRC("Filter Projects"));
 			search_box->set_tooltip_text(TTRC("This field filters projects by name and last path component.\nTo filter projects by name and full path, the query must contain at least one `/` character."));
 			search_box->set_clear_button_enabled(true);
@@ -1511,8 +1544,7 @@ ProjectManager::ProjectManager() {
 			filter_option = heap_new(OptionButton);
 			filter_option->set_clip_text(true);
 			filter_option->set_fit_to_longest_item(false);
-			filter_option->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-			filter_option->set_stretch_ratio(0.3);
+			filter_option->set_custom_minimum_size(Size2(150, 0) * EDSCALE);
 			filter_option->set_accessibility_name(TTRC("Sort:"));
 			filter_option->connect(SCENE_NAME(item_selected), member_callable(this, &ProjectManager::_on_order_option_changed));
 			hb->add_child(filter_option);
@@ -1521,6 +1553,26 @@ ProjectManager::ProjectManager() {
 			filter_option->add_item(TTRC("Name"));
 			filter_option->add_item(TTRC("Path"));
 			filter_option->add_item(TTRC("Tags"));
+
+			scan_btn = heap_new(Button);
+			scan_btn->set_text(TTRC("Scan"));
+			scan_btn->set_shortcut(ED_SHORTCUT("project_manager/scan_projects", TTRC("Scan Projects"), KeyModifierMask::CMD_OR_CTRL | Key::S));
+			scan_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_scan_projects));
+			hb->add_child(scan_btn);
+
+			import_btn = heap_new(Button);
+			import_btn->set_text(TTRC("Open a folder..."));
+			import_btn->set_theme_type_variation("LauncherOutlineButton");
+			import_btn->set_shortcut(ED_SHORTCUT("project_manager/import_project", TTRC("Import Project"), KeyModifierMask::CMD_OR_CTRL | Key::I));
+			import_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_import_project));
+			hb->add_child(import_btn);
+
+			create_btn = heap_new(Button);
+			create_btn->set_text(TTRC("New project"));
+			create_btn->set_theme_type_variation("LauncherAccentButton");
+			create_btn->set_shortcut(ED_SHORTCUT("project_manager/new_project", TTRC("New Project"), KeyModifierMask::CMD_OR_CTRL | Key::N));
+			create_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_new_project));
+			hb->add_child(create_btn);
 		}
 
 		// Project list and its sidebar.
@@ -1652,25 +1704,6 @@ ProjectManager::ProjectManager() {
 			erase_missing_btn->connect(SCENE_NAME(pressed), member_callable(this, &ProjectManager::_erase_missing_projects));
 			sidebar_buttons_containter->add_child(erase_missing_btn);
 		}
-	}
-
-	// Footer bar.
-	{
-		HBoxContainer *footer_bar = heap_new(HBoxContainer);
-		footer_bar->set_alignment(BoxContainer::ALIGNMENT_END);
-		footer_bar->add_theme_constant_override("separation", 20 * EDSCALE);
-		main_vbox->add_child(footer_bar);
-
-#ifdef ENGINE_UPDATE_CHECK_ENABLED
-		EngineUpdateLabel *update_label = heap_new(EngineUpdateLabel);
-		footer_bar->add_child(update_label);
-		update_label->connect("offline_clicked", member_callable(this, &ProjectManager::_show_quick_settings));
-#endif
-
-		EditorVersionButton *version_btn = heap_new(EditorVersionButton(EditorVersionButton::FORMAT_WITH_BUILD));
-		// Fade the version label to be less prominent, but still readable.
-		version_btn->set_self_modulate(Color(1, 1, 1, 0.6));
-		footer_bar->add_child(version_btn);
 	}
 
 	// Dialogs.
