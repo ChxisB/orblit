@@ -7,6 +7,8 @@
 
 namespace {
 
+const char *PICTURE_KEY = "image";
+
 const char *_get_type_name(AiArg::Type p_type) {
 	switch (p_type) {
 		case AiArg::WHOLE:
@@ -48,12 +50,25 @@ AiResult AiResult::fail(const String &p_code, const String &p_message) {
 
 String AiResult::get_text() const {
 	if (!failed) {
-		return JSON::stringify(value);
+		if (value.get_type() != Variant::DICTIONARY || !Dictionary(value).has(PICTURE_KEY)) {
+			return JSON::stringify(value);
+		}
+		Dictionary words = Dictionary(value).duplicate();
+		words.erase(PICTURE_KEY);
+		return JSON::stringify(words);
 	}
 	Dictionary answer;
 	answer["error"] = code;
 	answer["message"] = message;
 	return JSON::stringify(answer);
+}
+
+Dictionary AiResult::get_picture() const {
+	if (failed || value.get_type() != Variant::DICTIONARY) {
+		return Dictionary();
+	}
+	const Variant picture = Dictionary(value).get(PICTURE_KEY, Variant());
+	return picture.get_type() == Variant::DICTIONARY ? Dictionary(picture) : Dictionary();
 }
 
 AiArg AiArg::optional() const {

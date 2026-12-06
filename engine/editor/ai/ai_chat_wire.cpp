@@ -128,6 +128,16 @@ Array _claude_results(const Vector<AiChatAnswer> &p_answers) {
 	for (const AiChatAnswer &answer : p_answers) {
 		Array content;
 		content.push_back(_text_block(answer.text));
+		if (!answer.image.is_empty()) {
+			Dictionary source;
+			source["type"] = "base64";
+			source["media_type"] = answer.image["mime_type"];
+			source["data"] = answer.image["data"];
+			Dictionary image;
+			image["type"] = "image";
+			image["source"] = source;
+			content.push_back(image);
+		}
 		Dictionary block;
 		block["type"] = "tool_result";
 		block["tool_use_id"] = answer.call_id;
@@ -226,6 +236,15 @@ Array _gemini_answers(const Vector<AiChatAnswer> &p_answers) {
 		response["response"] = _object(answer.is_error ? "error" : "result", answer.text);
 		parts.push_back(_object("functionResponse", response));
 	}
+	// A response holds text only, so each picture follows as a part of its own.
+	for (const AiChatAnswer &answer : p_answers) {
+		if (!answer.image.is_empty()) {
+			Dictionary data;
+			data["mimeType"] = answer.image["mime_type"];
+			data["data"] = answer.image["data"];
+			parts.push_back(_object("inlineData", data));
+		}
+	}
 	return parts;
 }
 
@@ -321,6 +340,33 @@ Dictionary _openai_message(const String &p_role, const String &p_text) {
 	return wire;
 }
 
+// A tool message holds text only, so the pictures follow in one message of the person's, after every answer.
+void _add_openai_pictures(const Vector<AiChatAnswer> &p_answers, Array &r_messages) {
+	String names;
+	Array pictures;
+	for (const AiChatAnswer &answer : p_answers) {
+		if (answer.image.is_empty()) {
+			continue;
+		}
+		names += (names.is_empty() ? "" : ", ") + answer.name;
+		Dictionary address;
+		address["url"] = vformat("data:%s;base64,%s", String(answer.image["mime_type"]), String(answer.image["data"]));
+		Dictionary part = _object("type", "image_url");
+		part["image_url"] = address;
+		pictures.push_back(part);
+	}
+	if (pictures.is_empty()) {
+		return;
+	}
+	Array parts;
+	parts.push_back(_text_block("The picture from " + names + "."));
+	parts.append_array(pictures);
+	Dictionary wire;
+	wire["role"] = "user";
+	wire["content"] = parts;
+	r_messages.push_back(wire);
+}
+
 void _add_openai_message(const AiChatMessage &p_message, Array &r_messages) {
 	switch (p_message.role) {
 		case AiChatMessage::PERSON:
@@ -335,6 +381,7 @@ void _add_openai_message(const AiChatMessage &p_message, Array &r_messages) {
 				wire["tool_call_id"] = answer.call_id;
 				r_messages.push_back(wire);
 			}
+			_add_openai_pictures(p_message.answers, r_messages);
 			break;
 	}
 }
