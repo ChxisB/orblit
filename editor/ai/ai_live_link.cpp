@@ -3,6 +3,7 @@
 
 #include "ai_live_link.h"
 
+#include "editor/ai/ai_link_http.h"
 #include "editor/ai/ai_main_thread.h"
 
 #include "core/os/os.h"
