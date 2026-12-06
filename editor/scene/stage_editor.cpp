@@ -2505,7 +2505,7 @@ StageDialog::StageDialog() {
 
 	filter = heap_new(FilterLineEdit);
 	filter->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	filter->set_placeholder(TTRC("Filter Nodes"));
+	filter->set_placeholder(TTRC("Filter Entities"));
 	filter->add_theme_constant_override("minimum_character_width", 0);
 	filter->connect(SCENE_NAME(text_changed), member_callable(this, &StageDialog::_filter_changed));
 
