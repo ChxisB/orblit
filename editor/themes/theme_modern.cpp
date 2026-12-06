@@ -106,15 +106,17 @@ static void _set_button_states(const Ref<EditorTheme> &in_theme, const StringNam
 static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const int radius = EDSCALE_RND(10);
 
-	const Ref<StyleBoxFlat> field = _box(in_palette.field, in_palette.control_edge, radius, 14);
+	// Both fields sit on the sheet, which is the window colour.
+	const Ref<StyleBoxFlat> switcher = _box(in_palette.window, in_palette.control_edge_lit, radius, 14);
+	const Ref<StyleBoxFlat> search = _box(in_palette.window, in_palette.line, radius, 14);
 	const Ref<StyleBoxFlat> field_hover = _box(in_palette.raised, in_palette.control_edge_lit, radius, 14);
 	// The field takes an accent edge while its list is open.
-	const Ref<StyleBoxFlat> field_open = _box(in_palette.field, in_palette.accent, radius, 14);
+	const Ref<StyleBoxFlat> field_open = _box(in_palette.window, in_palette.accent, radius, 14);
 	in_theme->set_type_variation("HeaderSwitcher", "Button");
-	_set_button_states(in_theme, "HeaderSwitcher", field, field_hover, field_open);
+	_set_button_states(in_theme, "HeaderSwitcher", switcher, field_hover, field_open);
 
 	in_theme->set_type_variation("HeaderSearchButton", "Button");
-	_set_button_states(in_theme, "HeaderSearchButton", field, field_hover, field_hover);
+	_set_button_states(in_theme, "HeaderSearchButton", search, field_hover, field_hover);
 	in_theme->set_color(SCENE_NAME(font_color), "HeaderSearchButton", in_palette.text_soft);
 
 	const Ref<StyleBoxFlat> play = _box(in_palette.accent, Color(0, 0, 0, 0), radius, 16);
@@ -215,6 +217,31 @@ static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 	_set_label_look(in_theme, "SwitcherKey", in_palette.text_dim, "source", 11);
 	// A label's own margin would push the title and the note apart.
 	for (const StringName &label : { CACHED_NAME("SwitcherPlace"), CACHED_NAME("SwitcherMode"), CACHED_NAME("SwitcherTitle"), CACHED_NAME("SwitcherNote"), CACHED_NAME("SwitcherKey") }) {
+		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
+	}
+}
+
+// The header is two rows on the panel colour. The menus are the first row. The second row is a
+// sheet in the window colour with rounded top corners, which holds the crumb and the controls.
+static void _shape_header_sheet(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> chrome = _box(in_palette.panel, Color(0, 0, 0, 0), 0, 0);
+	chrome->set_content_margin_all(0);
+	in_theme->set_type_variation("HeaderChrome", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderChrome", chrome);
+
+	Ref<StyleBoxFlat> sheet = _box(in_palette.window, in_palette.control_edge_lit, 0, 0);
+	sheet->set_border_width_all(0);
+	sheet->set_border_width(SIDE_TOP, 1);
+	sheet->set_corner_radius(CORNER_TOP_LEFT, EDSCALE_RND(22));
+	sheet->set_corner_radius(CORNER_TOP_RIGHT, EDSCALE_RND(22));
+	sheet->set_content_margin_individual(EDSCALE_RND(28), EDSCALE_RND(7), EDSCALE_RND(16), EDSCALE_RND(7));
+	in_theme->set_type_variation("HeaderSheet", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderSheet", sheet);
+
+	_set_label_look(in_theme, "CrumbProject", in_palette.text, "bold", 14);
+	_set_label_look(in_theme, "CrumbScene", in_palette.text_soft, "main", 14);
+	_set_label_look(in_theme, "CrumbUnsaved", in_theme->get_color("warning_color", EditorStringName(Editor)), "bold", 14);
+	for (const StringName &label : { CACHED_NAME("CrumbProject"), CACHED_NAME("CrumbScene"), CACHED_NAME("CrumbUnsaved") }) {
 		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
 	}
 }
@@ -3352,6 +3379,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_header(in_theme, *in_config.palette);
 		_shape_menu_bar(in_theme, *in_config.palette);
 		_shape_switcher(in_theme, *in_config.palette);
+		_shape_header_sheet(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
 		_shape_inputs(in_theme, *in_config.palette);
