@@ -57,21 +57,24 @@ Error AiLinkRecord::write(const String &p_file) const {
 	if (made != OK) {
 		return made;
 	}
-	// The folder is closed first and the file next, both before the token is written, so no one else can read it
-	// for a moment. Windows has no such modes, and its folder for the signed in person is closed already.
+	// The folder is closed before the file exists, so no one else can reach the token. Windows has no such modes,
+	// and its folder for the signed in person is closed already.
 	const BitField<FileAccess::UnixPermissionFlags> owner_only = FileAccess::UNIX_READ_OWNER | FileAccess::UNIX_WRITE_OWNER | FileAccess::UNIX_EXECUTE_OWNER;
 	(void)FileAccess::set_unix_permissions(folder, owner_only);
 	Error opened = OK;
-	const Ref<FileAccess> file = FileAccess::open(p_file, FileAccess::WRITE, &opened);
+	Ref<FileAccess> file = FileAccess::open(p_file, FileAccess::WRITE, &opened);
 	if (file.is_null()) {
 		return opened;
 	}
-	(void)FileAccess::set_unix_permissions(p_file, FileAccess::UNIX_READ_OWNER | FileAccess::UNIX_WRITE_OWNER);
 	Dictionary record;
 	record["port"] = port;
 	record["token"] = token;
 	file->store_string(JSON::stringify(record, "", false));
-	return file->get_error();
+	const Error stored = file->get_error();
+	// The editor saves through a temporary file and renames it on close, so the mode is set on the closed file.
+	file.unref();
+	(void)FileAccess::set_unix_permissions(p_file, FileAccess::UNIX_READ_OWNER | FileAccess::UNIX_WRITE_OWNER);
+	return stored;
 }
 
 AiLinkRecord AiLinkRecord::read(const String &p_file) {
