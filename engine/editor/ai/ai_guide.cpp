@@ -26,6 +26,8 @@ Check graph scripts after a run of edits. `graph_check` names each problem with 
 
 Save with `scene_save`. Nothing in a scene reaches the disk before it.
 
+Look at the result with `render_scene`. It draws the saved scene in an engine of its own and answers a picture. It plays the scene's scripts for a few frames, so a scene that moves needs more frames.
+
 Tools answer with JSON. A failed call has an `error` code and a `message`. The codes are `no_scene`, `not_found`, `bad_argument`, `unknown_tool`, `refused`, `io` and `internal`. An `internal` error is a fault in the editor, not in the call. The message says what to change.)guide" },
 
 	{ "scenes", R"guide(A scene file ends in `.oscn` and sits under `res://`. One scene is open at a time.

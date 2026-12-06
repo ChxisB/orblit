@@ -17,6 +17,7 @@ TEST_FORCE_LINK(test_ai_tools)
 #include "editor/ai/ai_graph_tools.h"
 #include "editor/ai/ai_guide.h"
 #include "editor/ai/ai_project_tools.h"
+#include "editor/ai/ai_render_tools.h"
 #include "editor/ai/ai_scene_tools.h"
 #include "scene/stage/entity.h"
 #include "tests/test_utils.h"
@@ -250,6 +251,7 @@ class ToolsFixture {
 	AiUndo undo;
 	AiProjectTools project;
 	AiGraphTools graph;
+	AiRenderTools render;
 	String old_resource_path;
 
 	static Vector<String> _find_files(const String &p_extension) {
@@ -282,6 +284,18 @@ class ToolsFixture {
 		return hooks;
 	}
 
+	// The render tool is only listed here. Its own tests run it over a fake engine.
+	static AiRenderHooks _make_render_hooks() {
+		AiRenderHooks hooks;
+		hooks.get_open_scene = []() { return String("res://field.oscn"); };
+		hooks.find_scenes = []() { return _find_files("oscn"); };
+		hooks.has_edits = []() { return false; };
+		hooks.save_scene = []() { return OK; };
+		hooks.get_project_folder = []() { return String(); };
+		hooks.run_engine = [](const Vector<String> &, int) { return AiEngineRun(); };
+		return hooks;
+	}
+
 public:
 	int saves = 0;
 	Vector<String> written;
@@ -291,9 +305,11 @@ public:
 			undo([](const AiStep &) {}),
 			project(_make_project_hooks()),
 			graph(_make_graph_hooks()),
+			render(_make_render_hooks()),
 			catalog(undo) {
 		project.add_tools(catalog);
 		graph.add_tools(catalog);
+		render.add_tools(catalog);
 		AiGuide::add_tools(catalog);
 		const String scratch = TestUtils::get_temp_path("ai_graphs");
 		DirAccess::make_dir_recursive_absolute(scratch);
@@ -403,7 +419,7 @@ TEST_CASE("[Editor][AiTools] Every tool the guide names is in the catalog") {
 	}
 	Fixture scene;
 	ToolsFixture tools;
-	const Vector<String> prefixes = String("scene_ entity_ signal_ graph_ project_").split(" ");
+	const Vector<String> prefixes = String("scene_ entity_ signal_ graph_ project_ render_").split(" ");
 	for (const String &topic : AiGuide::get_topics()) {
 		const Vector<String> pieces = AiGuide::get_topic_text(topic).split("`");
 		// Odd pieces sit between two backticks.
