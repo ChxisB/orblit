@@ -12,6 +12,7 @@
 
 // Wide enough for the icon, the word and a short key.
 static constexpr int CHIP_WIDTH = 140;
+static constexpr int CHIP_HEIGHT = 36;
 // Matches the padding the header buttons draw inside their edge.
 static constexpr int KEY_PAD = 14;
 // Least space between the word and the key.
@@ -40,7 +41,7 @@ void EditorSearchChip::_fit() {
 		return;
 	}
 	const int needed = get_minimum_size().x + EDSCALE_RND(KEY_GAP) + key->get_minimum_size().x;
-	set_custom_minimum_size(Size2(MAX(needed, EDSCALE_RND(CHIP_WIDTH)), 0));
+	set_custom_minimum_size(Size2(MAX(needed, EDSCALE_RND(CHIP_WIDTH)), EDSCALE_RND(CHIP_HEIGHT)));
 }
 
 void EditorSearchChip::_update_key() {

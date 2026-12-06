@@ -52,6 +52,7 @@ class EditorAbout;
 class EditorBuildProfileManager;
 class EditorBottomPanel;
 class EditorCommandPalette;
+class EditorCrumb;
 class EditorDockManager;
 class EditorExport;
 class EditorExportPreset;
@@ -308,16 +309,13 @@ private:
 	VSplitContainer *top_split = nullptr;
 	Control *vp_base = nullptr;
 
-	Label *project_title = nullptr;
+	EditorCrumb *crumb = nullptr;
+	PanelContainer *header_sheet = nullptr;
 	Control *left_menu_spacer = nullptr;
 	Control *right_menu_spacer = nullptr;
 	EditorTitleBar *title_bar = nullptr;
 	EditorRunBar *project_run_bar = nullptr;
 	HBoxContainer *right_menu_hb = nullptr;
-
-	// Spacers to center 2D / 3D / Script buttons.
-	HBoxContainer *left_spacer = nullptr;
-	Control *right_spacer = nullptr;
 
 	Control *menu_btn_spacer = nullptr;
 	MenuButton *main_menu_button = nullptr;
