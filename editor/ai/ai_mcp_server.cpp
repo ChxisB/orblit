@@ -121,6 +121,14 @@ AiMcpServer::Outcome AiMcpServer::_call(const Variant &p_params) {
 	text["text"] = answer.get_text();
 	Array content;
 	content.push_back(text);
+	const Dictionary picture = answer.get_picture();
+	if (!picture.is_empty()) {
+		Dictionary image;
+		image["type"] = "image";
+		image["data"] = picture.get("data", String());
+		image["mimeType"] = picture.get("mime_type", String());
+		content.push_back(image);
+	}
 	Dictionary result;
 	result["content"] = content;
 	result["isError"] = answer.is_error();

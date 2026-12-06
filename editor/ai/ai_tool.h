@@ -38,8 +38,11 @@ public:
 	const Variant &get_value() const { return value; }
 	const String &get_code() const { return code; }
 	const String &get_message() const { return message; }
-	// The JSON a client reads: the value, or an object with the code and the message.
+	// The JSON a client reads: the value, or an object with the code and the message. A picture the value holds is left
+	// out, so a reader does not take a screenful of base64 for words.
 	String get_text() const;
+	// The picture a tool answers under "image", with its mime_type and its data as base64. Empty when there is none.
+	Dictionary get_picture() const;
 };
 
 // One argument of a tool, which is also its entry in the tool's JSON schema.
@@ -112,6 +115,8 @@ struct AiTool {
 	Vector<AiArg> args;
 	AiKind kind = AiKind::READ;
 	std::function<AiResult(const AiArgs &)> run;
+	// Runs a program apart from the editor and may take seconds. A batch refuses it.
+	bool slow = false;
 
 	// The JSON schema of the arguments. A list of required names is left out when none is required.
 	Dictionary get_schema() const;
