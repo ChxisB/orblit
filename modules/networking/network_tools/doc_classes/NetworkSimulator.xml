@@ -8,19 +8,6 @@
 		A packet is delayed when this peer receives it. To slow both directions, wrap both ends. With the same settings on both ends the round trip is twice the latency.
 		Reliable packets are never dropped, and they arrive in the order they were sent, as they would over a real reliable channel. Unreliable packets can be dropped and can arrive in another order when [member jitter_ms] is above zero.
 		Give the simulator to a [SceneMultiplayer] in place of the real peer.
-		[codeblocks]
-		[csharp]
-		var enet = new ENetMultiplayerPeer();
-		enet.CreateClient("127.0.0.1", 9999);
-
-		var bad = new NetworkSimulator();
-		bad.Peer = enet;
-		bad.LatencyMs = 80;
-		bad.JitterMs = 20;
-		bad.LossPercent = 2;
-		Multiplayer.MultiplayerPeer = bad;
-		[/csharp]
-		[/codeblocks]
 		The settings can change while the game runs. A packet already held keeps the delay it was given.
 		At most 4096 packets are held at once. A packet that arrives while the queue is full is dropped. Every held packet is a small memory allocation, so use the simulator to test and not in a shipped game. Closing the simulator or setting a new [member peer] frees every held packet.
 		The random choices come from [member seed], so a run with the same seed and the same traffic makes the same choices.
