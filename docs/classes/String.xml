@@ -61,13 +61,6 @@
 			<return type="int" />
 			<description>
 				Converts the string representing a binary number into an [int]. The string may optionally be prefixed with [code]"0b"[/code], and an additional [code]-[/code] prefix for negative numbers.
-				[codeblocks]
-				[csharp]
-				Orb.Print("101".BinToInt());   // Prints 5
-				Orb.Print("0b101".BinToInt()); // Prints 5
-				Orb.Print("-0b10".BinToInt()); // Prints -2
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="c_escape" qualifiers="const">
@@ -86,14 +79,6 @@
 			<return type="String" />
 			<description>
 				Returns a copy of the string with changed appearance. Replaces underscores ([code]_[/code]) and hyphens ([code]-[/code]) with spaces, adds spaces before uppercase letters in the middle of a word, converts all letters to lowercase, then converts the first one and each one following a space to uppercase.
-				[codeblocks]
-				[csharp]
-				"move_local_x".Capitalize();   // Returns "Move Local X"
-				"sceneFile_path".Capitalize(); // Returns "Scene File Path"
-				"2D, FPS, PNG".Capitalize();   // Returns "2d, Fps, Png"
-				"example-name".Capitalize();   // Returns "Example Name"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="casecmp_to" qualifiers="const">
@@ -122,12 +107,6 @@
 			<param index="0" name="what" type="String" />
 			<description>
 				Returns [code]true[/code] if the string contains [param what].
-				[codeblocks]
-				[csharp]
-				Orb.Print("Entity".Contains("de")); // Prints True
-				Orb.Print("team".Contains("I"));  // Prints False
-				[/csharp]
-				[/codeblocks]
 				If you need to know where [param what] is within the string, use [method find]. See also [method containsn].
 			</description>
 		</method>
@@ -200,15 +179,6 @@
 			<param index="1" name="from" type="int" default="0" />
 			<description>
 				Returns the index of the [b]first[/b] occurrence of [param what] in this string, or [code]-1[/code] if there are none. The search's start can be specified with [param from], continuing to the end of the string.
-				[codeblocks]
-				[csharp]
-				Orb.Print("Team".Find("I")); // Prints -1
-
-				Orb.Print("Potato".Find("t"));    // Prints 2
-				Orb.Print("Potato".Find("t", 3)); // Prints 4
-				Orb.Print("Potato".Find("t", 5)); // Prints -1
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] If you just want to know whether the string contains [param what], use [method contains].
 				[b]Note:[/b] A negative value of [param from] is converted to a starting index by counting back from the last possible index with enough space to find [param what].
 			</description>
@@ -255,7 +225,6 @@
 				print("{a} {b}".format({"a": "{b}", "b": "c"})) # Prints "c c"
 				print("{a} {b}".format({"b": "c", "a": "{b}"})) # Prints "{b} c"
 				[/codeblock]
-				[b]Note:[/b] In C#, it's recommended to [url=https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/interpolated]interpolate strings with "$"[/url], instead.
 			</description>
 		</method>
 		<method name="get_base_dir" qualifiers="const">
@@ -347,25 +316,12 @@
 			<return type="PackedByteArray" />
 			<description>
 				Decodes a hexadecimal string as a [PackedByteArray].
-				[codeblocks]
-				[csharp]
-				var text = "hello world";
-				var encoded = text.ToUtf8Buffer().HexEncode(); // outputs "68656c6c6f20776f726c64"
-				Orb.Print(encoded.HexDecode().GetStringFromUtf8());
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="hex_to_int" qualifiers="const">
 			<return type="int" />
 			<description>
 				Converts the string representing a hexadecimal number into an [int]. The string may be optionally prefixed with [code]"0x"[/code], and an additional [code]-[/code] prefix for negative numbers.
-				[codeblocks]
-				[csharp]
-				Orb.Print("0xff".HexToInt()); // Prints 255
-				Orb.Print("ab".HexToInt());   // Prints 171
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="humanize_size" qualifiers="static">
@@ -526,15 +482,6 @@
 			<param index="0" name="parts" type="PackedStringArray" />
 			<description>
 				Returns the concatenation of [param parts]' elements, with each element separated by the string calling this method. This method is the opposite of [method split].
-				[codeblocks]
-				[csharp]
-				string[] fruits = ["Apple", "Orange", "Pear", "Kiwi"];
-
-				// In C#, this method is static.
-				Orb.Print(string.Join(", ", fruits));  // Prints "Apple, Orange, Pear, Kiwi"
-				Orb.Print(string.Join("---", fruits)); // Prints "Apple---Orange---Pear---Kiwi"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="json_escape" qualifiers="const">
@@ -670,16 +617,6 @@
 			<param index="0" name="number" type="float" />
 			<description>
 				Converts the given [param number] to a string representation, in scientific notation.
-				[codeblocks]
-				[csharp]
-				// This method is not implemented in C#.
-				// Use `string.ToString()` with "e" to achieve similar results.
-				var n = -5.2e8f;
-				Orb.Print(n);                // Prints -520000000
-				Orb.Print(n.ToString("e1")); // Prints -5.2e+008
-				[/csharp]
-				[/codeblocks]
-				[b]Note:[/b] In C#, this method is not implemented. To achieve similar results, see C#'s [url=https://learn.microsoft.com/en-us/dotnet/standard/base-types/standard-numeric-format-strings]Standard numeric format strings[/url].
 			</description>
 		</method>
 		<method name="num_uint64" qualifiers="static">
@@ -820,11 +757,6 @@
 				Splits the string using a [param delimiter] and returns an array of the substrings, starting from the end of the string. The splits in the returned array appear in the same order as the original string. If [param delimiter] is an empty string, each substring will be a single character.
 				If [param allow_empty] is [code]false[/code], empty strings between adjacent delimiters are excluded from the array.
 				If [param maxsplit] is greater than [code]0[/code], the number of splits may not exceed [param maxsplit]. By default, the entire string is split, which is mostly identical to [method split].
-				[codeblocks]
-				[csharp]
-				// In C#, there is no String.RSplit() method.
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="rstrip" qualifiers="const">
@@ -891,16 +823,6 @@
 				Splits the string using a [param delimiter] and returns an array of the substrings. If [param delimiter] is an empty string, each substring will be a single character. This method is the opposite of [method join].
 				If [param allow_empty] is [code]false[/code], empty strings between adjacent delimiters are excluded from the array.
 				If [param maxsplit] is greater than [code]0[/code], the number of splits may not exceed [param maxsplit]. By default, the entire string is split.
-				[codeblocks]
-				[csharp]
-				// C#'s `Split()` does not support the `maxsplit` parameter.
-				var someArray = "One,Two,Three".Split(",");
-
-				Orb.Print(someArray[0]); // Prints "One"
-				Orb.Print(someArray[1]); // Prints "Two"
-				Orb.Print(someArray[2]); // Prints "Three"
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] If you only need one substring from the array, consider using [method get_slice] which is faster. If you need to split strings with more complex rules, use the [RegEx] class instead.
 			</description>
 		</method>
@@ -983,13 +905,6 @@
 			<description>
 				Returns the string converted to [code]kebab-case[/code].
 				[b]Note:[/b] Numbers followed by a [i]single[/i] letter are not separated in the conversion to keep some words (such as "2D") together.
-				[codeblocks]
-				[csharp]
-				"Entity2D".ToKebabCase();               // Returns "node-2d"
-				"2nd place".ToKebabCase();            // Returns "2-nd-place"
-				"Texture3DAssetFolder".ToKebabCase(); // Returns "texture-3d-asset-folder"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="to_lower" qualifiers="const">
@@ -1019,13 +934,6 @@
 			<description>
 				Returns the string converted to [code]snake_case[/code].
 				[b]Note:[/b] Numbers followed by a [i]single[/i] letter are not separated in the conversion to keep some words (such as "2D") together.
-				[codeblocks]
-				[csharp]
-				"Entity2D".ToSnakeCase();               // Returns "node_2d"
-				"2nd place".ToSnakeCase();            // Returns "2_nd_place"
-				"Texture3DAssetFolder".ToSnakeCase(); // Returns "texture_3d_asset_folder"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="to_upper" qualifiers="const">
@@ -1084,12 +992,6 @@
 			<return type="String" />
 			<description>
 				Decodes the string from its URL-encoded format. This method is meant to properly decode the parameters in a URL when receiving an HTTP request. See also [method uri_encode].
-				[codeblocks]
-				[csharp]
-				var url = "$DOCS_URL/?highlight=Orblit%20Engine%3%docs"
-				Orb.Print(url.URIDecode()) // Prints "$DOCS_URL/?highlight=Orblit Engine:docs"
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] This method decodes [code]+[/code] as space.
 			</description>
 		</method>
@@ -1097,14 +999,6 @@
 			<return type="String" />
 			<description>
 				Encodes the string to URL-friendly format. This method is meant to properly encode the parameters in a URL when sending an HTTP request. See also [method uri_decode].
-				[codeblocks]
-				[csharp]
-				var prefix = "$DOCS_URL/?highlight=";
-				var url = prefix + "Orblit Engine:docs".URIEncode();
-
-				Orb.Print(url); // Prints "$DOCS_URL/?highlight=Orblit%20Engine%3%docs"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="uri_file_decode" qualifiers="const">
@@ -1167,7 +1061,6 @@
 				var speed = 40.3485
 				print(my_message % [location, speed]) # Prints "Travelling to Deep Valley, at 40.35 km/h."
 				[/codeblock]
-				[b]Note:[/b] In C#, this operator is not available. Instead, see [url=https://learn.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/interpolated]how to interpolate strings with "$"[/url].
 			</description>
 		</operator>
 		<operator name="operator +">

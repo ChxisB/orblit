@@ -5,17 +5,6 @@
 	</brief_description>
 	<description>
 		The [ScriptCreateDialog] creates script files according to a given template for a given scripting language. The standard use is to configure its fields prior to calling one of the [method Window.popup] methods.
-		[codeblocks]
-		[csharp]
-		public override void OnStart()
-		{
-			var dialog = new ScriptCreateDialog();
-			dialog.Config("Entity", "res://NewNode.cs"); // For in-engine types.
-			dialog.Config("\"res://BaseNode.cs\"", "res://DerivedNode.cs"); // For script types.
-			dialog.PopupCentered();
-		}
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>

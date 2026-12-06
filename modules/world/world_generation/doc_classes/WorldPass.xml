@@ -7,17 +7,6 @@
 		A pass reads and writes a [WorldGrid]. A [WorldGenerator] runs its passes in order and gives each one its own seed.
 		A pass should read only the world position of a cell and the seed it is given. Then a chunk of a world gets the same cells as the whole world. Do not read the index of a cell in the grid, and do not read the cells around a cell, because a chunk edge cuts them off.
 		This class has no work of its own. Use [WorldNoisePass], [WorldFalloffPass], [WorldThresholdPass] or [WorldScatterPass], or write a script that implements [method _apply].
-		[codeblocks]
-		[csharp]
-		public partial class RingPass : WorldPass
-		{
-		    public override void _Apply(WorldGrid grid, int seed)
-		    {
-		        grid.SetCell(new Vector3I(0, 0, 0), 0, 1);
-		    }
-		}
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>

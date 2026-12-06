@@ -118,16 +118,6 @@
 			<description>
 				Returns the viewport's texture.
 				[b]Note:[/b] When trying to store the current texture (e.g. in a file), it might be completely black or outdated if used too early, especially when used in e.g. [method Entity._start]. To make sure the texture you get is correct, you can await [signal RenderingSystem.frame_post_draw] signal.
-				[codeblocks]
-				[csharp]
-				public async override void OnStart()
-				{
-					await ToSignal(RenderingSystem.Singleton, RenderingSystem.SignalName.FramePostDraw);
-					var viewport = GetEntity&lt;Viewport&gt;("Viewport");
-					viewport.GetTexture().GetImage().SavePng("user://Screenshot.png");
-				}
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] When [member use_hdr_2d] is [code]true[/code] the returned texture will be an HDR image using linear encoding.
 			</description>
 		</method>

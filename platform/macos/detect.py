@@ -103,7 +103,7 @@ def get_flags():
         "arch": detect_arch(),
         "use_volk": False,
         "metal": True,
-        "supported": ["library", "metal", "csharp"],
+        "supported": ["library", "metal"],
     }
 
 

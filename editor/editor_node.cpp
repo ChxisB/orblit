@@ -192,8 +192,6 @@
 #include "editor/export/android_sdk_manager.h"
 #endif // ANDROID_ENABLED
 
-#include "modules/modules_enabled.gen.h" // For mono.
-
 #include <cstdlib>
 
 #ifdef WEB_ENABLED
@@ -731,13 +729,6 @@ void EditorNode::_update_theme(bool in_skip_creation) {
 	if (!in_skip_creation) {
 		theme = EditorThemeManager::generate_theme(theme);
 		DisplaySystem::set_early_window_clear_color_override(true, theme->get_color(CACHED_NAME("background"), EditorStringName(Editor)));
-
-#ifdef MODULE_CSHARP_ENABLED
-		if (EditorHelpHighlighter::get_singleton()) {
-			// Update syntax colors.
-			EditorHelpHighlighter::get_singleton()->clear_cache();
-		}
-#endif
 	}
 
 	Vector<Ref<Theme>> editor_themes;
@@ -913,9 +904,6 @@ void EditorNode::_notification(int in_what) {
 
 		case NOTIFICATION_POSTINITIALIZE: {
 			EditorHelp::generate_doc();
-#ifdef MODULE_CSHARP_ENABLED
-			EditorHelpHighlighter::create_singleton();
-#endif
 		} break;
 
 		case NOTIFICATION_FRAME: {
@@ -4331,7 +4319,6 @@ void EditorNode::_discard_changes(const String &in_str) {
 			files_to_delete_on_exit = LocalVector<String>{
 				"res://.orblit/imported",
 				"res://.orblit/exported",
-				"res://.orblit/dotnet",
 				"res://.orblit/extension_list.cfg",
 				"res://.orblit/global_script_class_cache.cfg",
 				"res://.orblit/scene_groups_cache.cfg",
@@ -6675,11 +6662,7 @@ void EditorNode::run_editor_script(const Ref<Script> &in_script) {
 	if (!in_script->is_tool()) {
 		is_runnable = false;
 
-		if (in_script->get_class() == "CSharpScript") {
-			EditorToaster::get_singleton()->popup_str(TTR("Cannot run the script because it's not a tool script (add the [Tool] attribute above the class definition)."), EditorToaster::SEVERITY_WARNING);
-		} else {
-			EditorToaster::get_singleton()->popup_str(TTR("Cannot run the script because it's not a tool script."), EditorToaster::SEVERITY_WARNING);
-		}
+		EditorToaster::get_singleton()->popup_str(TTR("Cannot run the script because it's not a tool script."), EditorToaster::SEVERITY_WARNING);
 	}
 	if (!is_runnable) {
 		return;
@@ -7759,32 +7742,12 @@ void EditorNode::add_plugin_init_callback(EditorPluginInitializeCallback in_call
 
 EditorPluginInitializeCallback EditorNode::plugin_init_callbacks[EditorNode::MAX_INIT_CALLBACKS];
 
-int EditorNode::build_callback_count = 0;
-
-void EditorNode::add_build_callback(EditorBuildCallback in_callback) {
-	RETURN_IF(build_callback_count == MAX_INIT_CALLBACKS);
-
-	build_callbacks[build_callback_count++] = in_callback;
-}
-
-EditorBuildCallback EditorNode::build_callbacks[EditorNode::MAX_BUILD_CALLBACKS];
-
 bool EditorNode::call_build() {
-	bool builds_successful = true;
-
-	for (int i = 0; i < build_callback_count && builds_successful; i++) {
-		if (!build_callbacks[i]()) {
-			PRINT_ERROR("A Orblit Engine build callback failed.");
-			builds_successful = false;
-		}
-	}
-
-	if (builds_successful && !editor_data.call_build()) {
+	if (!editor_data.call_build()) {
 		PRINT_ERROR("An EditorPlugin build callback failed.");
-		builds_successful = false;
+		return false;
 	}
-
-	return builds_successful;
+	return true;
 }
 
 void EditorNode::call_run_scene(const String &in_scene_arg, Vector<String> &out_args_arg) {
@@ -9805,9 +9768,6 @@ EditorNode::~EditorNode() {
 
 	remove_print_handler(&print_handler);
 	EditorHelp::cleanup_doc();
-#ifdef MODULE_CSHARP_ENABLED
-	EditorHelpHighlighter::free_singleton();
-#endif
 	heap_delete(editor_selection);
 	heap_delete(editor_plugins_over);
 	heap_delete(editor_plugins_force_over);

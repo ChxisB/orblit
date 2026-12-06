@@ -166,7 +166,6 @@ def _process_all():
     process_folder(["modules/physics/jolt_physics/spaces"])
     process_folder(["modules/rendering/lightmapper_rendering_device"])
     process_folder(["modules/networking/mbedtls"])
-    process_folder(["modules/scripting/csharp"])
     process_folder(["modules/networking/multiplayer"])
     process_folder(["modules/networking/multiplayer/editor"])
     process_folder(["modules/navigation/navigation_spatial"])

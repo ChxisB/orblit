@@ -418,12 +418,6 @@
 			<return type="String" />
 			<description>
 				Returns a hexadecimal representation of this array as a [String].
-				[codeblocks]
-				[csharp]
-				byte[] array = [11, 46, 255];
-				Orb.Print(array.HexEncode()); // Prints "0b2eff"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="insert">

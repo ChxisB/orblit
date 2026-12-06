@@ -64,7 +64,6 @@ _arguments \
   '--export-pack[export the project data only as a PCK or ZIP file using the given preset and output path]:export preset name then path' \
   '--doctool[dump the engine API reference to the given path in XML format, merging if existing files are found]:path to base Orblit build directory (optional):_dirs' \
   '--no-docbase[disallow dumping the base types (used with --doctool)]' \
-  '--build-solutions[build the scripting solutions (e.g. for C# projects)]' \
   '--dump-native-extension-interface[generate NativeExtension header file 'native_extension_interface.h' in the current folder. This file is the base file required to implement a NativeExtension.]' \
   '--dump-extension-api[generate JSON dump of the Orblit API for NativeExtension bindings named "extension_api.json" in the current folder]' \
   '--benchmark[benchmark the run time and print it to console]' \
