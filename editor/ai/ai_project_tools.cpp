@@ -228,5 +228,5 @@ void AiProjectTools::add_tools(AiCatalogue &in_catalogue) {
 	settings_args.push_back(AiArg::flag("all", "List every setting and not only the basic ones, for list.").optional());
 
 	in_catalogue.add({ "project_info", "Describes the project: its name, open scene, main scene, scene files, scripts, graph scripts, autoloads and the engine version. Start here with a project you have not seen.", {}, AiKind::READ, [this](const AiArgs &a) { return _info(a); } });
-	in_catalogue.add({ "project_settings", "Reads or changes project settings. list shows the basic ones, or every one with all, or those whose name holds filter. get shows one with its type, value and default. set writes a value of the kind the setting has. reset takes it back to its default. A change reaches project.orblit at once and is not an undo step.", settings_args, AiKind::FILE, [this](const AiArgs &a) { return _settings(a); } });
+	in_catalogue.add({ "project_settings", "Reads or changes project settings. list shows the basic ones, or every one with all, or those whose name holds filter. get shows one with its type, value and default. set writes a value of the kind the setting has. reset takes it back to its default. A change reaches project.orblit at once and is not an undo step.", settings_args, AiKind::WRITES_FILE, [this](const AiArgs &a) { return _settings(a); } });
 }

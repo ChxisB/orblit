@@ -341,7 +341,7 @@ public:
 			session(catalog, _make_ports()) {
 		_add_tool("echo", AiKind::READ, AiArg::text("word", "A word."));
 		_add_tool("broken", AiKind::READ, AiArg::text("word", "A word."));
-		_add_tool("scene_create", AiKind::FILE, AiArg::text("scene", "A scene."));
+		_add_tool("scene_create", AiKind::WRITES_FILE, AiArg::text("scene", "A scene."));
 		_add_tool("project_settings", AiKind::READ, AiArg::text("action", "An action."));
 	}
 
