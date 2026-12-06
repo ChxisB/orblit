@@ -1,0 +1,52 @@
+/**************************************************************************/
+/*  water_system.h                                                        */
+
+#pragma once
+
+#include "core/containers/local_vector.h"
+#include "core/math/vector3.h"
+#include "core/object/object.h"
+
+// What a water surface says about one point of the world.
+struct WaterReading {
+	bool over_water = false;
+	float height = 0.0f;
+	Vector3 flow;
+};
+
+// The lookup asks each surface this. A surface answers from arrays it already holds, never from
+// its mesh, so a query costs no more than the surface has samples.
+class WaterSurface {
+public:
+	virtual WaterReading read(const Vector3 &p_world_point) const = 0;
+	virtual ~WaterSurface() = default;
+};
+
+// One place to ask how high the water is and where it pushes. A boat floats on the answer and a
+// swimmer drifts with it. Surfaces add themselves on entering the stage and leave on exiting it.
+class WaterSystem final : public Object {
+	ORBLIT_CLASS(WaterSystem, Object);
+
+	static inline WaterSystem *singleton = nullptr;
+
+	LocalVector<const WaterSurface *> surfaces;
+
+	WaterReading read_highest(const Vector3 &p_world_point) const;
+
+protected:
+	static void register_members();
+
+public:
+	static WaterSystem *get_singleton() { return singleton; }
+
+	void add_surface(const WaterSurface *p_surface);
+	void remove_surface(const WaterSurface *p_surface);
+	int get_surface_count() const { return surfaces.size(); }
+
+	bool is_over_water(const Vector3 &p_world_point) const;
+	float get_height_at(const Vector3 &p_world_point) const;
+	Vector3 get_flow_at(const Vector3 &p_world_point) const;
+
+	WaterSystem();
+	~WaterSystem();
+};
