@@ -38,6 +38,9 @@ private:
 	// Set the default setup current tab to be an invalid index.
 	int setup_current_tab = -2;
 	bool updating_visibility = false;
+	// Shown at the left of the current tab, so two tabs can be seen together.
+	ObjectID side_control_id;
+	int side_gap = 0;
 
 	struct ThemeCache {
 		int side_margin = 0;
@@ -108,6 +111,8 @@ private:
 	int _get_internal_container_height() const;
 	Control *_as_tab_control(Entity *p_child) const;
 	Vector<Control *> _get_tab_controls() const;
+	Control *_get_side_control() const;
+	void _fit_side_by_side(Control *p_current, Control *p_side) const;
 	void _on_theme_changed();
 	void _repaint_call_deferred();
 	void _repaint();
@@ -215,6 +220,10 @@ public:
 
 	Control *get_tab_control(int p_idx) const;
 	Control *get_current_tab_control() const;
+
+	// shortcut: the pair splits the width evenly, add a ratio when a drag line is needed.
+	void set_side_tab(int p_tab, int p_gap = 0);
+	int get_side_tab() const;
 
 	virtual Size2 get_minimum_size() const override;
 	virtual Size2 get_inner_combined_maximum_size() const override;

@@ -29,6 +29,7 @@ class EditorSwitcher : public Button {
 		Ref<Texture2D> icon;
 		// Indices of the tabs that belong to this place.
 		Vector<int> screens;
+		bool pairs = false;
 	};
 
 	TabContainer *tabs = nullptr;
@@ -46,6 +47,7 @@ class EditorSwitcher : public Button {
 	void _update_header();
 	void _on_tab_changed();
 	void _open_screen(int p_screen);
+	void _open_both(int p_left, int p_right);
 	void _fill_rows();
 	Button *_make_row(const Place &p_place, int p_current);
 	void _add_segments(HBoxContainer *p_row, const Place &p_place, int p_current);

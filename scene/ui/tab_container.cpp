@@ -161,8 +161,9 @@ void TabContainer::_notification(int p_what) {
 			// Otherwise, it can prevent a tab change done right before this container was made visible.
 			Vector<Control *> controls = _get_tab_controls();
 			int current = setup_current_tab > -2 ? setup_current_tab : get_current_tab();
+			const Control *side = _get_side_control();
 			for (int i = 0; i < controls.size(); i++) {
-				controls[i]->set_visible(i == current);
+				controls[i]->set_visible(i == current || controls[i] == side);
 			}
 
 			updating_visibility = false;
@@ -291,9 +292,10 @@ void TabContainer::_repaint_internal() {
 
 	updating_visibility = true;
 	Control *current_control = get_current_tab_control();
+	Control *side_control = _get_side_control();
 	// First hide all non-current controls, so that visibility order does not depend on tab order.
 	for (Control *c : _get_tab_controls()) {
-		if (c != current_control) {
+		if (c != current_control && c != side_control) {
 			c->hide();
 		}
 	}
@@ -314,11 +316,47 @@ void TabContainer::_repaint_internal() {
 		current_control->set_offset(SIDE_LEFT, current_control->get_offset(SIDE_LEFT) + theme_cache.panel_style->get_margin(SIDE_LEFT));
 		current_control->set_offset(SIDE_RIGHT, current_control->get_offset(SIDE_RIGHT) - theme_cache.panel_style->get_margin(SIDE_RIGHT));
 		current_control->set_offset(SIDE_BOTTOM, current_control->get_offset(SIDE_BOTTOM) - theme_cache.panel_style->get_margin(SIDE_BOTTOM));
+
+		if (side_control) {
+			_fit_side_by_side(current_control, side_control);
+		}
 	}
 	updating_visibility = false;
 
 	update_minimum_size();
 	layout_pending_finish();
+}
+
+Control *TabContainer::_get_side_control() const {
+	Control *side = ObjectRegistry::get_instance<Control>(side_control_id);
+	if (!side || side->get_parent() != this || side == get_current_tab_control()) {
+		return nullptr;
+	}
+	return side;
+}
+
+// The current control keeps the offsets it was given, so the two share the width by anchors.
+void TabContainer::_fit_side_by_side(Control *p_current, Control *p_side) const {
+	p_side->show();
+	p_side->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_BOTTOM }) {
+		p_side->set_offset(side, p_current->get_offset(side));
+	}
+	p_side->set_anchor_and_offset(SIDE_RIGHT, 0.5, -side_gap / 2.0);
+	p_current->set_anchor_and_offset(SIDE_LEFT, 0.5, side_gap / 2.0);
+}
+
+void TabContainer::set_side_tab(int p_tab, int p_gap) {
+	ERR_FAIL_COND(p_tab < -1 || p_tab >= get_tab_count());
+	Control *control = p_tab >= 0 ? get_tab_control(p_tab) : nullptr;
+	side_control_id = control ? control->get_instance_id() : ObjectID();
+	side_gap = p_gap;
+	_repaint();
+}
+
+int TabContainer::get_side_tab() const {
+	Control *side = _get_side_control();
+	return side ? get_tab_idx_from_control(side) : -1;
 }
 
 void TabContainer::_update_margins() {
@@ -501,6 +539,8 @@ void TabContainer::_on_tab_hovered(int p_tab) {
 }
 
 void TabContainer::_on_tab_changed(int p_tab) {
+	// A tab chosen on its own ends the pairing.
+	side_control_id = ObjectID();
 	_repaint();
 	queue_redraw();
 	queue_accessibility_update();
@@ -529,7 +569,7 @@ void TabContainer::_on_tab_visibility_changed(Control *p_child) {
 		return;
 	}
 	int tab_index = get_tab_idx_from_control(p_child);
-	if (tab_index == -1) {
+	if (tab_index == -1 || p_child == _get_side_control()) {
 		return;
 	}
 	// Only allow one tab to be visible.
@@ -1025,6 +1065,8 @@ Size2 TabContainer::_get_minimum_size(bool p_use_desired_sizes) const {
 	}
 
 	Vector<Control *> controls = _get_tab_controls();
+	const Control *side = _get_side_control();
+	real_t side_width = 0;
 	Size2 largest_child_min_size;
 	for (int i = 0; i < controls.size(); i++) {
 		Control *c = controls[i];
@@ -1039,8 +1081,14 @@ Size2 TabContainer::_get_minimum_size(bool p_use_desired_sizes) const {
 		real_t width = (max_size.x >= 0 && c->get_h_size_flags().has_flag(Control::SIZE_MAXIMIZE)) ? max_size.x : min_size.x;
 		real_t height = (max_size.y >= 0 && c->get_v_size_flags().has_flag(Control::SIZE_MAXIMIZE)) ? max_size.y : min_size.y;
 
+		if (c == side) {
+			// A paired control sits beside the current one, so its width adds to it.
+			side_width = width + side_gap;
+			width = 0;
+		}
 		largest_child_min_size = largest_child_min_size.max(Size2(width, height));
 	}
+	largest_child_min_size.width += side_width;
 	ms.height += largest_child_min_size.height;
 
 	Size2 panel_ms = theme_cache.panel_style->get_minimum_size();
