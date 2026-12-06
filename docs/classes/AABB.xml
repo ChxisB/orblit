@@ -42,14 +42,6 @@
 			<return type="AABB" />
 			<description>
 				Returns an [AABB] equivalent to this bounding box, with its width, height, and depth modified to be non-negative values.
-				[codeblocks]
-				[csharp]
-				var box = new Aabb(new Vector3(5, 0, 5), new Vector3(-20, -10, -5));
-				var absolute = box.Abs();
-				Orb.Print(absolute.Position); // Prints (-15, -10, 0)
-				Orb.Print(absolute.Size);     // Prints (20, 10, 5)
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] It's recommended to use this method when [member size] is negative, as most other methods in Orblit assume that the [member size]'s components are greater than [code]0[/code].
 			</description>
 		</method>
@@ -58,17 +50,6 @@
 			<param index="0" name="with" type="AABB" />
 			<description>
 				Returns [code]true[/code] if this bounding box [i]completely[/i] encloses the [param with] box. The edges of both boxes are included.
-				[codeblocks]
-				[csharp]
-				var a = new Aabb(new Vector3(0, 0, 0), new Vector3(4, 4, 4));
-				var b = new Aabb(new Vector3(1, 1, 1), new Vector3(3, 3, 3));
-				var c = new Aabb(new Vector3(2, 2, 2), new Vector3(8, 8, 8));
-
-				Orb.Print(a.Encloses(a)); // Prints True
-				Orb.Print(a.Encloses(b)); // Prints True
-				Orb.Print(a.Encloses(c)); // Prints False
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="expand" qualifiers="const">
@@ -76,19 +57,6 @@
 			<param index="0" name="to_point" type="Vector3" />
 			<description>
 				Returns a copy of this bounding box expanded to align the edges with the given [param to_point], if necessary.
-				[codeblocks]
-				[csharp]
-				var box = new Aabb(new Vector3(0, 0, 0), new Vector3(5, 2, 5));
-
-				box = box.Expand(new Vector3(10, 0, 0));
-				Orb.Print(box.Position); // Prints (0, 0, 0)
-				Orb.Print(box.Size);     // Prints (10, 2, 5)
-
-				box = box.Expand(new Vector3(-5, 0, 5));
-				Orb.Print(box.Position); // Prints (-5, 0, 0)
-				Orb.Print(box.Size);     // Prints (15, 2, 5)
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_center" qualifiers="const">
@@ -108,15 +76,6 @@
 			<return type="Vector3" />
 			<description>
 				Returns the longest normalized axis of this bounding box's [member size], as a [Vector3] ([constant Vector3.RIGHT], [constant Vector3.UP], or [constant Vector3.BACK]).
-				[codeblocks]
-				[csharp]
-				var box = new Aabb(new Vector3(0, 0, 0), new Vector3(2, 4, 8));
-
-				Orb.Print(box.GetLongestAxis());      // Prints (0, 0, 1)
-				Orb.Print(box.GetLongestAxisIndex()); // Prints Z
-				Orb.Print(box.GetLongestAxisSize());  // Prints 8
-				[/csharp]
-				[/codeblocks]
 				See also [method get_longest_axis_index] and [method get_longest_axis_size].
 			</description>
 		</method>
@@ -138,15 +97,6 @@
 			<return type="Vector3" />
 			<description>
 				Returns the shortest normalized axis of this bounding box's [member size], as a [Vector3] ([constant Vector3.RIGHT], [constant Vector3.UP], or [constant Vector3.BACK]).
-				[codeblocks]
-				[csharp]
-				var box = new Aabb(new Vector3(0, 0, 0), new Vector3(2, 4, 8));
-
-				Orb.Print(box.GetShortestAxis());      // Prints (1, 0, 0)
-				Orb.Print(box.GetShortestAxisIndex()); // Prints X
-				Orb.Print(box.GetShortestAxisSize());  // Prints 2
-				[/csharp]
-				[/codeblocks]
 				See also [method get_shortest_axis_index] and [method get_shortest_axis_size].
 			</description>
 		</method>
@@ -182,17 +132,6 @@
 			<param index="0" name="by" type="float" />
 			<description>
 				Returns a copy of this bounding box extended on all sides by the given amount [param by]. A negative amount shrinks the box instead.
-				[codeblocks]
-				[csharp]
-				var a = new Aabb(new Vector3(4, 4, 4), new Vector3(8, 8, 8)).Grow(4);
-				Orb.Print(a.Position); // Prints (0, 0, 0)
-				Orb.Print(a.Size);     // Prints (16, 16, 16)
-
-				var b = new Aabb(new Vector3(0, 0, 0), new Vector3(8, 4, 2)).Grow(2);
-				Orb.Print(b.Position); // Prints (-2, -2, -2)
-				Orb.Print(b.Size);     // Prints (12, 8, 6)
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="has_point" qualifiers="const">
@@ -220,16 +159,6 @@
 			<param index="0" name="with" type="AABB" />
 			<description>
 				Returns the intersection between this bounding box and [param with]. If the boxes do not intersect, returns an empty [AABB]. If the boxes intersect at the edge, returns a flat [AABB] with no volume (see [method has_surface] and [method has_volume]).
-				[codeblocks]
-				[csharp]
-				var box1 = new Aabb(new Vector3(0, 0, 0), new Vector3(5, 2, 8));
-				var box2 = new Aabb(new Vector3(2, 0, 2), new Vector3(8, 4, 4));
-
-				var intersection = box1.Intersection(box2);
-				Orb.Print(intersection.Position); // Prints (2, 0, 2)
-				Orb.Print(intersection.Size);     // Prints (3, 2, 4)
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] If you only need to know whether two bounding boxes are intersecting, use [method intersects], instead.
 			</description>
 		</method>

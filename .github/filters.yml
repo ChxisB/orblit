@@ -9,7 +9,6 @@ build:
   - core/native_extension/native_extension_interface.json
   - dist/extension_api_validation/**
   - modules/**/tests/**
-  - modules/scripting/csharp/**/*.{cs,csproj,sln,props,targets}
   - platform/android/java/{gradle*,**/*.{jar,java,kt,gradle}}
   - platform/web/{package{,-lock}.json,js/**/*.js}
   - tests/**

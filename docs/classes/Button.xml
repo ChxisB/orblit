@@ -5,23 +5,6 @@
 	</brief_description>
 	<description>
 		[Button] is the standard themed button. It can contain text and an icon, and it will display them according to the current [Theme].
-		[b]Example:[/b] Create a button and connect a method that will be called when the button is pressed:
-		[codeblocks]
-		[csharp]
-		public override void OnStart()
-		{
-			var button = new Button();
-			button.Text = "Click me";
-			button.Pressed += ButtonPressed;
-			AddChild(button);
-		}
-
-		private void ButtonPressed()
-		{
-			Orb.Print("Hello world!");
-		}
-		[/csharp]
-		[/codeblocks]
 		See also [BaseButton] which contains common properties and methods associated with this node.
 		[b]Note:[/b] Buttons support multitouch via touch input, allowing multiple buttons to be pressed at the same time. Otherwise, mouse input is used, limiting interaction to one button press at a time.
 	</description>

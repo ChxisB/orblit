@@ -50,20 +50,6 @@
 			If [code]true[/code], the server is actively monitoring available camera feeds.
 			This has a performance cost, so only set it to [code]true[/code] when you're actively accessing the camera.
 			[b]Note:[/b] After setting it to [code]true[/code], you can receive updated camera feeds through the [signal camera_feeds_updated] signal.
-			[codeblocks]
-			[csharp]
-			public override void OnStart()
-			{
-				CameraSystem.CameraFeedsUpdated += OnCameraFeedsUpdated;
-				CameraSystem.MonitoringFeeds = true;
-			}
-
-			void OnCameraFeedsUpdated()
-			{
-				var feeds = CameraSystem.Feeds();
-			}
-			[/csharp]
-			[/codeblocks]
 		</member>
 	</members>
 	<signals>

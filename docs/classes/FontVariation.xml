@@ -5,16 +5,6 @@
 	</brief_description>
 	<description>
 		Provides OpenType variations, simulated bold / slant, and additional font settings like OpenType features and extra spacing.
-		To use simulated bold font variant:
-		[codeblocks]
-		[csharp]
-		var fv = new FontVariation();
-		fv.SetBaseFont(ResourceLoader.Load&lt;FontFile&gt;("res://BarlowCondensed-Regular.ttf"));
-		fv.SetVariationEmbolden(1.2);
-		GetEntity("Label").AddThemeFontOverride("font", fv);
-		GetEntity("Label").AddThemeFontSizeOverride("font_size", 64);
-		[/csharp]
-		[/codeblocks]
 		To set the coordinate of multiple variation axes:
 		[codeblock]
 		var fv = FontVariation.new();

@@ -5,32 +5,6 @@
 	</brief_description>
 	<description>
 		The HMACContext class is useful for advanced HMAC use cases, such as streaming the message as it supports creating the message over time rather than providing it all at once.
-		[codeblocks]
-		[csharp]
-		using Orblit;
-		using System.Diagnostics;
-
-		public partial class MyNode : Entity
-		{
-			private HmacContext _ctx = new HmacContext();
-
-			public override void OnStart()
-			{
-				byte[] key = "supersecret".ToUtf8Buffer();
-				Error err = _ctx.Start(HashingContext.HashType.Sha256, key);
-				Debug.Assert(err == Error.Ok);
-				byte[] msg1 = "this is ".ToUtf8Buffer();
-				byte[] msg2 = "super duper secret".ToUtf8Buffer();
-				err = _ctx.Update(msg1);
-				Debug.Assert(err == Error.Ok);
-				err = _ctx.Update(msg2);
-				Debug.Assert(err == Error.Ok);
-				byte[] hmac = _ctx.Finish();
-				Orb.Print(hmac.HexEncode());
-			}
-		}
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>

@@ -258,17 +258,8 @@ PluginConfigDialog::PluginConfigDialog() {
 	script_option_edit = memnew(OptionButton);
 	script_option_edit->set_tooltip_text(TTR("Required. The scripting language to use for the script.\nNote that a plugin may use several languages at once by adding more scripts to the plugin."));
 	script_option_edit->set_accessibility_name(TTRC("Language:"));
-	int default_lang = -1;
 	for (int i = 0; i < ScriptSystem::get_language_count(); i++) {
-		ScriptLanguage *lang = ScriptSystem::get_language(i);
-		script_option_edit->add_item(lang->get_name());
-		if (lang->get_name() == "C#") {
-			default_lang = i;
-		}
-	}
-	// With no C#, the first item stays selected. With no language at all, nothing can be selected.
-	if (default_lang >= 0) {
-		script_option_edit->select(default_lang);
+		script_option_edit->add_item(ScriptSystem::get_language(i)->get_name());
 	}
 	grid->add_child(script_option_edit);
 

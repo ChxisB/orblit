@@ -7,15 +7,6 @@
 		A tree grown from a seed. A trunk rises first. Each level of branches grows out of the level before it, and leaves sit on the last level.
 		[method build_mesh] returns an [ArrayMesh] with a trunk surface and a leaf surface. The same settings and seed build the same tree. Another seed builds another tree of the same kind. Trigonometry can differ in the last bit between platforms, so do not compare meshes from two platforms bit for bit.
 		A tree never has more than 4096 branches. When the levels and the count per level would pass that, the deepest levels are dropped.
-		[codeblocks]
-		[csharp]
-		var tree = new TreeMesh3D();
-		tree.Seed = 12;
-		tree.BranchLevels = 3;
-		var mesh = new MeshInstance3D { Mesh = tree.BuildMesh() };
-		AddChild(mesh);
-		[/csharp]
-		[/codeblocks]
 	</description>
 	<tutorials>
 	</tutorials>
