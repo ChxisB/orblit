@@ -3,6 +3,8 @@
 
 #include "ai_chat_dock.h"
 
+#include "engine/editor/ai/ai_link_panel.h"
+
 #include "core/input/input_event.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
@@ -21,6 +23,7 @@
 #include "scene/ui/rich_text_label.h"
 #include "scene/ui/scroll_bar.h"
 #include "scene/ui/scroll_container.h"
+#include "scene/ui/separator.h"
 #include "scene/ui/text_edit.h"
 #include "scene/ui/texture_rect.h"
 
@@ -214,7 +217,7 @@ void AiChatDock::_stop() {
 
 void AiChatDock::_toggle_settings(bool p_open) {
 	chat_page->set_visible(!p_open);
-	settings_page->set_visible(p_open);
+	settings_scroll->set_visible(p_open);
 	if (p_open) {
 		_refresh_settings();
 	}
@@ -241,7 +244,7 @@ void AiChatDock::_build_chat_page(VBoxContainer *p_column) {
 	chat_page->set_v_size_flags(SIZE_EXPAND_FILL);
 	p_column->add_child(chat_page);
 
-	empty_hint = _make_note(TTR("Ask for a scene or a graph. Enter sends and Shift+Enter adds a line. Your messages go to the service you chose and nowhere else."), SNAME("font_placeholder_color"));
+	empty_hint = _make_note(TTR("Ask for a scene or a graph. Enter sends and Shift+Enter adds a line. Your messages go to the service you chose and nowhere else."), StringName());
 	empty_hint->set_v_size_flags(SIZE_EXPAND_FILL);
 	chat_page->add_child(empty_hint);
 
@@ -306,10 +309,14 @@ void AiChatDock::_add_key_row(const AiService &p_service) {
 }
 
 void AiChatDock::_build_settings_page(VBoxContainer *p_column) {
+	settings_scroll = memnew(ScrollContainer);
+	settings_scroll->set_v_size_flags(SIZE_EXPAND_FILL);
+	settings_scroll->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
+	settings_scroll->set_visible(false);
+	p_column->add_child(settings_scroll);
 	settings_page = memnew(VBoxContainer);
-	settings_page->set_v_size_flags(SIZE_EXPAND_FILL);
-	settings_page->set_visible(false);
-	p_column->add_child(settings_page);
+	settings_page->set_h_size_flags(SIZE_EXPAND_FILL);
+	settings_scroll->add_child(settings_page);
 
 	settings_page->add_child(memnew(Label(TTRC("Service"))));
 	service_picker = memnew(OptionButton);
@@ -328,9 +335,12 @@ void AiChatDock::_build_settings_page(VBoxContainer *p_column) {
 	for (const AiService &service : AiServices::get_all()) {
 		_add_key_row(service);
 	}
-	settings_page->add_child(_make_note(TTR("A key is never written to the project. A variable such as ANTHROPIC_API_KEY fills an empty box and is never saved."), SNAME("font_placeholder_color")));
-	settings_fault = _make_note(String(), SNAME("error_color"));
+	settings_note = _make_note(TTR("A key is never written to the project. A variable such as ANTHROPIC_API_KEY fills an empty box and is never saved."), StringName());
+	settings_page->add_child(settings_note);
+	settings_fault = _make_note(String(), StringName());
 	settings_page->add_child(settings_fault);
+	settings_page->add_child(memnew(HSeparator));
+	settings_page->add_child(link_panel);
 }
 
 void AiChatDock::_refresh_settings() {
@@ -348,6 +358,7 @@ void AiChatDock::_refresh_settings() {
 		row.edit->set_placeholder(keys.is_using_variable(service) ? vformat(TTR("Using %s"), service.key_variable) : TTR("Paste a key"));
 	}
 	settings_fault->set_text(String());
+	link_panel->refresh();
 }
 
 void AiChatDock::_set_settings_fault(Error p_error) {
@@ -405,14 +416,23 @@ void AiChatDock::_build_header(VBoxContainer *p_column) {
 	header->add_child(settings_button);
 }
 
+// The colors come from the editor theme, which a dock outside the tree cannot read yet.
+void AiChatDock::_paint_notes() {
+	const Color quiet = get_theme_color(SNAME("font_placeholder_color"), EditorStringName(Editor));
+	empty_hint->add_theme_color_override(SceneStringName(font_color), quiet);
+	settings_note->add_theme_color_override(SceneStringName(font_color), quiet);
+	settings_fault->add_theme_color_override(SceneStringName(font_color), get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
+}
+
 void AiChatDock::_notification(int p_what) {
 	if (p_what == NOTIFICATION_THEME_CHANGED) {
+		_paint_notes();
 		settings_button->set_button_icon(get_editor_theme_icon(SNAME("Tools")));
 	}
 }
 
-AiChatDock::AiChatDock(AiCatalogue &p_catalogue, AiKeys &p_keys, AiChoice &p_choice) :
-		keys(p_keys), choice(p_choice), session(p_catalogue, _make_ports()) {
+AiChatDock::AiChatDock(AiCatalogue &p_catalogue, AiKeys &p_keys, AiChoice &p_choice, AiLinkPanel *p_link_panel) :
+		keys(p_keys), choice(p_choice), session(p_catalogue, _make_ports()), link_panel(p_link_panel) {
 	set_name(TTRC("Chat"));
 	set_icon_name("Edit");
 	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("docks/open_ai_chat", TTRC("Open Chat Dock")));
