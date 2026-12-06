@@ -11,6 +11,8 @@
 struct MotorSettings {
 	float walk_speed = 5.0f;
 	float sprint_scale = 1.6f;
+	// Share of the walk speed at full crouch. A crouched body cannot sprint.
+	float crouch_scale = 0.5f;
 	float ground_acceleration = 40.0f;
 	float air_acceleration = 12.0f;
 	float gravity = 20.0f;
@@ -31,6 +33,8 @@ struct MotorFrame {
 	Vector3 wish_direction;
 	bool on_floor = false;
 	float step_time = 0.0f;
+	// From zero (standing) to one (fully crouched), as the crouch state reports it.
+	float crouch_amount = 0.0f;
 };
 
 // Pure, so a test runs it with no scene and a tick allocates nothing.
