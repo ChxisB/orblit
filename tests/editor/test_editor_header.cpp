@@ -63,6 +63,43 @@ TEST_CASE("[Editor][EditorHeader] A menu is a pill lit by the palette") {
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][EditorHeader] The sheet is the window colour under a menu row of the panel colour") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> chrome = theme->get_stylebox(SceneStringName(panel), "HeaderChrome");
+		const Ref<StyleBoxFlat> sheet = theme->get_stylebox(SceneStringName(panel), "HeaderSheet");
+		REQUIRE(chrome.is_valid());
+		REQUIRE(sheet.is_valid());
+
+		CHECK_MESSAGE(chrome->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(sheet->get_bg_color() == palette->window, name);
+		CHECK_MESSAGE(sheet->get_border_color() == palette->control_edge_lit, name);
+		CHECK_MESSAGE(sheet->get_border_width(SIDE_TOP) == 1, name);
+		CHECK_MESSAGE(sheet->get_border_width(SIDE_BOTTOM) == 0, name);
+		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(22), name);
+		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_RIGHT) == EDSCALE_RND(22), name);
+		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_BOTTOM_LEFT) == 0, name);
+
+		// The switcher and the search chip sit on the sheet.
+		const Ref<StyleBoxFlat> switcher = theme->get_stylebox("normal", "HeaderSwitcher");
+		CHECK_MESSAGE(switcher->get_bg_color() == palette->window, name);
+		CHECK_MESSAGE(switcher->get_border_color() == palette->control_edge_lit, name);
+		const Ref<StyleBoxFlat> search = theme->get_stylebox("normal", "HeaderSearchButton");
+		CHECK_MESSAGE(search->get_bg_color() == palette->window, name);
+		CHECK_MESSAGE(search->get_border_color() == palette->line, name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
 } // namespace TestEditorHeader
 
 #endif // TOOLS_ENABLED
