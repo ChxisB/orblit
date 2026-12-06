@@ -4,6 +4,7 @@
 #include "ai_chat_dock.h"
 
 #include "engine/editor/ai/ai_link_panel.h"
+#include "engine/editor/ai/ai_status_dot.h"
 
 #include "core/input/input_event.h"
 #include "core/object/callable_mp.h"
@@ -171,6 +172,13 @@ void AiChatDock::_on_session_changed() {
 	send_button->set_disabled(session.is_busy());
 	stop_button->set_visible(session.is_busy());
 	new_button->set_disabled(session.is_busy() || count == 0);
+	_update_dot();
+}
+
+void AiChatDock::_update_dot() {
+	const AiLinkState state = session.is_asking() ? AiLinkState::WAITING : link_panel->get_state();
+	status_dot->set_state(state);
+	status_dot->set_tooltip_text(AiLinkPanel::get_state_words(state));
 }
 
 void AiChatDock::_on_scroll_range_changed() {
@@ -408,6 +416,10 @@ void AiChatDock::_build_header(VBoxContainer *p_column) {
 	new_button->set_disabled(true);
 	new_button->connect(SceneStringName(pressed), callable_mp(this, &AiChatDock::_new_chat));
 	header->add_child(new_button);
+	status_dot = memnew(AiStatusDot);
+	status_dot->set_v_size_flags(SIZE_SHRINK_CENTER);
+	status_dot->set_mouse_filter(MOUSE_FILTER_PASS);
+	header->add_child(status_dot);
 	settings_button = memnew(Button);
 	settings_button->set_flat(true);
 	settings_button->set_toggle_mode(true);
@@ -450,4 +462,6 @@ AiChatDock::AiChatDock(AiCatalogue &p_catalogue, AiKeys &p_keys, AiChoice &p_cho
 	_build_header(column);
 	_build_chat_page(column);
 	_build_settings_page(column);
+	link_panel->set_on_changed([this]() { _update_dot(); });
+	_update_dot();
 }
