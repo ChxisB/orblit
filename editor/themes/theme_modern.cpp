@@ -293,6 +293,16 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	}
 }
 
+// A toolbar group is a dark pill with a hairline edge. The board puts one pill around each run of related tools.
+static void _shape_toolbar_groups(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> pill = _box(in_palette.field, in_palette.line, EDSCALE_RND(18), 4);
+	in_theme->set_stylebox(SCENE_NAME(panel), "PanelContainerButtonGroup", pill);
+
+	Ref<StyleBoxLine> divider = in_theme->get_stylebox("separator", "VSeparatorButtonGroup")->duplicate();
+	divider->set_color(in_palette.line);
+	in_theme->set_stylebox("separator", "VSeparatorButtonGroup", divider);
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	// Colors.
 	{
@@ -3169,6 +3179,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 	if (in_config.palette != nullptr) {
 		_shape_islands(in_theme, in_config);
 		_shape_header(in_theme, *in_config.palette);
+		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_launcher(in_theme, *in_config.palette);
 	}
 }
