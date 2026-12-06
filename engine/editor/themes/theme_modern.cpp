@@ -23,6 +23,165 @@ static Color _get_base_color(EditorThemeManager::ThemeConfiguration &p_config, f
 	return color;
 }
 
+// The palette fixes the tones that the base colour and contrast would otherwise mix. It runs after those are
+// derived, so it also pushes again the ones already stored in the theme.
+static void _apply_palette(const Ref<EditorTheme> &p_theme, EditorThemeManager::ThemeConfiguration &p_config) {
+	const EditorPalette &palette = *p_config.palette;
+
+	p_config.dark_color_1 = palette.field;
+	p_config.dark_color_3 = palette.window;
+	p_config.contrast_color_1 = palette.raised;
+	p_config.contrast_color_2 = palette.lifted;
+
+	p_config.surface_popup_color = palette.popover;
+	p_config.surface_lowest_color = palette.window;
+	p_config.surface_lower_color = palette.field;
+	p_config.surface_low_color = palette.field.lerp(palette.panel, 0.5);
+	p_config.surface_base_color = palette.panel;
+	p_config.surface_high_color = palette.raised;
+	p_config.surface_higher_color = palette.lifted;
+	p_config.surface_highest_color = palette.lifted_lit;
+
+	p_config.button_normal_color = palette.raised;
+	p_config.button_hover_color = palette.lifted;
+	// A pressed toggle or a selected row reads as the accent tint, as in the design board.
+	p_config.button_pressed_color = palette.accent_tint_fill;
+	p_config.button_disabled_color = palette.field;
+	p_config.button_border_normal_color = palette.control_edge_lit;
+	p_config.button_border_hover_color = palette.control_edge;
+	p_config.button_border_pressed_color = palette.accent_tint_edge;
+
+	p_config.flat_button_hover_color = palette.raised;
+	p_config.flat_button_pressed_color = palette.accent_tint_fill.lerp(palette.accent_tint_edge, 0.35);
+	p_config.flat_button_hover_pressed_color = palette.accent_tint_fill.lerp(palette.accent_tint_edge, 0.6);
+
+	p_config.separator_color = palette.line;
+
+	p_config.font_color = palette.text_soft;
+	p_config.font_secondary_color = palette.text_dim;
+	p_config.font_focus_color = palette.text;
+	p_config.font_hover_color = palette.text;
+	p_config.font_pressed_color = palette.text;
+	p_config.font_hover_pressed_color = palette.text;
+	p_config.font_disabled_color = palette.text_dim * Color(1, 1, 1, 0.55);
+	p_config.font_readonly_color = palette.text_soft;
+	p_config.font_placeholder_color = palette.text_dim * Color(1, 1, 1, 0.8);
+
+	p_theme->set_color("dark_color_1", EditorStringName(Editor), p_config.dark_color_1);
+	p_theme->set_color("dark_color_3", EditorStringName(Editor), p_config.dark_color_3);
+	p_theme->set_color("contrast_color_1", EditorStringName(Editor), p_config.contrast_color_1);
+	p_theme->set_color("contrast_color_2", EditorStringName(Editor), p_config.contrast_color_2);
+	p_theme->set_color("separator_color", EditorStringName(Editor), p_config.separator_color);
+
+	p_theme->set_color(SceneStringName(font_color), EditorStringName(Editor), p_config.font_color);
+	p_theme->set_color("font_focus_color", EditorStringName(Editor), p_config.font_focus_color);
+	p_theme->set_color("font_hover_color", EditorStringName(Editor), p_config.font_hover_color);
+	p_theme->set_color("font_pressed_color", EditorStringName(Editor), p_config.font_pressed_color);
+	p_theme->set_color("font_hover_pressed_color", EditorStringName(Editor), p_config.font_hover_pressed_color);
+	p_theme->set_color("font_disabled_color", EditorStringName(Editor), p_config.font_disabled_color);
+	p_theme->set_color("font_readonly_color", EditorStringName(Editor), p_config.font_readonly_color);
+	p_theme->set_color("font_placeholder_color", EditorStringName(Editor), p_config.font_placeholder_color);
+}
+
+static Ref<StyleBoxFlat> _box(const Color &p_fill, const Color &p_edge, int p_radius, int p_pad_h) {
+	Ref<StyleBoxFlat> box;
+	box.instantiate();
+	box->set_bg_color(p_fill);
+	box->set_border_color(p_edge);
+	box->set_border_width_all(p_edge.a > 0 ? 1 : 0);
+	box->set_corner_radius_all(p_radius);
+	box->set_content_margin_individual(EDSCALE_RND(p_pad_h), EDSCALE_RND(4), EDSCALE_RND(p_pad_h), EDSCALE_RND(4));
+	return box;
+}
+
+static void _set_button_states(const Ref<EditorTheme> &p_theme, const StringName &p_type, const Ref<StyleBoxFlat> &p_normal, const Ref<StyleBoxFlat> &p_hover, const Ref<StyleBoxFlat> &p_pressed) {
+	p_theme->set_stylebox("normal", p_type, p_normal);
+	p_theme->set_stylebox("hover", p_type, p_hover);
+	p_theme->set_stylebox("pressed", p_type, p_pressed);
+	p_theme->set_stylebox("hover_pressed", p_type, p_pressed);
+	p_theme->set_stylebox("focus", p_type, p_hover);
+}
+
+// The header holds a field-like switcher, a search button and a filled Play button.
+static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(10);
+
+	const Ref<StyleBoxFlat> field = _box(p_palette.field, p_palette.control_edge, radius, 14);
+	const Ref<StyleBoxFlat> field_hover = _box(p_palette.raised, p_palette.control_edge_lit, radius, 14);
+	p_theme->set_type_variation("HeaderSwitcher", "MenuButton");
+	_set_button_states(p_theme, "HeaderSwitcher", field, field_hover, field_hover);
+
+	p_theme->set_type_variation("HeaderSearchButton", "Button");
+	_set_button_states(p_theme, "HeaderSearchButton", field, field_hover, field_hover);
+	p_theme->set_color(SceneStringName(font_color), "HeaderSearchButton", p_palette.text_soft);
+
+	const Ref<StyleBoxFlat> play = _box(p_palette.accent, Color(0, 0, 0, 0), radius, 16);
+	const Ref<StyleBoxFlat> play_hover = _box(p_palette.accent.lightened(0.12), Color(0, 0, 0, 0), radius, 16);
+	const Ref<StyleBoxFlat> playing = _box(p_palette.accent_tint_fill, p_palette.accent_tint_edge, radius, 16);
+	p_theme->set_type_variation("RunBarPlayButton", "FlatMenuButton");
+	_set_button_states(p_theme, "RunBarPlayButton", play, play_hover, playing);
+	p_theme->set_stylebox("disabled", "RunBarPlayButton", play);
+	for (const StringName &color : { SNAME("font_color"), SNAME("font_hover_color"), SNAME("icon_normal_color"), SNAME("icon_hover_color") }) {
+		p_theme->set_color(color, "RunBarPlayButton", p_palette.window);
+	}
+	for (const StringName &color : { SNAME("font_pressed_color"), SNAME("font_hover_pressed_color"), SNAME("icon_pressed_color"), SNAME("icon_hover_pressed_color") }) {
+		p_theme->set_color(color, "RunBarPlayButton", p_palette.accent);
+	}
+}
+
+// The design board draws each dock as an island: 12 px apart, rounded, with a pill for the open tab.
+// It runs last, so it restyles what the standard and editor styles built.
+static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeManager::ThemeConfiguration &p_config) {
+	const EditorPalette &palette = *p_config.palette;
+	const int island_radius = EDSCALE_RND(12);
+	const int pill_radius = EDSCALE_RND(8);
+	const int gap = EDSCALE_RND(12);
+
+	p_theme->set_constant("window_border_margin", EditorStringName(Editor), gap);
+	for (const StringName &type : { SNAME("SplitContainer"), SNAME("HSplitContainer"), SNAME("VSplitContainer") }) {
+		p_theme->set_constant("separation", type, gap);
+	}
+
+	Ref<StyleBoxFlat> tab_bar = p_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
+	tab_bar->set_bg_color(palette.panel);
+	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
+	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(8), EDSCALE_RND(2));
+	p_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
+
+	Ref<StyleBoxFlat> panel = p_theme->get_stylebox(SceneStringName(panel), "TabContainer")->duplicate();
+	panel->set_bg_color(palette.panel);
+	panel->set_corner_radius_individual(0, 0, island_radius, island_radius);
+	p_theme->set_stylebox(SceneStringName(panel), "TabContainer", panel);
+
+	// The center column is one island. Its viewport sits inside a margin so the square corners stay hidden.
+	Ref<StyleBoxFlat> center = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 6);
+	center->set_content_margin(SIDE_TOP, 0);
+	p_theme->set_type_variation("CenterIsland", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "CenterIsland", center);
+
+	// The bottom bar is its own island. The open panel and the tab strip share the panel colour.
+	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);
+	Ref<StyleBoxFlat> bottom_open = bottom_bar->duplicate();
+	bottom_open->set_corner_radius_individual(island_radius, island_radius, 0, 0);
+	p_theme->set_stylebox("tabbar_background", "BottomPanel", bottom_bar);
+	p_theme->set_stylebox(SceneStringName(panel), "BottomPanel", bottom_open);
+	p_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), bottom_open);
+
+	Ref<StyleBoxFlat> selected = p_theme->get_stylebox("tab_selected", "TabContainer")->duplicate();
+	selected->set_bg_color(palette.lifted);
+	selected->set_corner_radius_all(pill_radius);
+	Ref<StyleBoxFlat> hovered = selected->duplicate();
+	hovered->set_bg_color(palette.raised);
+	Ref<StyleBoxFlat> idle = selected->duplicate();
+	idle->set_draw_center(false);
+	for (const StringName &type : { SNAME("TabContainer"), SNAME("TabBar"), SNAME("BottomPanel") }) {
+		p_theme->set_stylebox("tab_selected", type, selected);
+		p_theme->set_stylebox("tab_hovered", type, hovered);
+		p_theme->set_stylebox("tab_unselected", type, idle);
+		p_theme->set_stylebox("tab_disabled", type, idle);
+	}
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, EditorThemeManager::ThemeConfiguration &p_config) {
 	// Colors.
 	{
@@ -204,6 +363,10 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_color("forward_plus_color", EditorStringName(Editor), Color::hex(0x5d8c3fff));
 		p_theme->set_color("mobile_color", EditorStringName(Editor), Color::hex(0xa5557dff));
 		p_theme->set_color("gl_compatibility_color", EditorStringName(Editor), Color::hex(0x5586a4ff));
+
+		if (p_config.palette != nullptr) {
+			_apply_palette(p_theme, p_config);
+		}
 	}
 
 	// Constants.
@@ -857,7 +1020,11 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &p_theme, Edit
 		Ref<StyleBoxFlat> text_editor_style = p_config.base_style->duplicate();
 		text_editor_style->set_bg_color(p_config.surface_lower_color);
 		text_editor_style->set_content_margin_individual(EDSCALE_RND(p_config.base_margin * 2), EDSCALE_RND((p_config.base_margin * 0.75) + 1), EDSCALE_RND(p_config.base_margin * 2), EDSCALE_RND((p_config.base_margin * 0.75) + 1));
-		if (p_config.draw_extra_borders) {
+		if (p_config.palette != nullptr) {
+			// Every palette draws a field with its own edge, whatever the extra borders setting says.
+			text_editor_style->set_border_width_all(EDSCALE_RND(1));
+			text_editor_style->set_border_color(p_config.palette->control_edge_lit);
+		} else if (p_config.draw_extra_borders) {
 			text_editor_style->set_border_width_all(EDSCALE_RND(1));
 			text_editor_style->set_border_color(p_config.extra_border_color_1);
 		}
@@ -2886,5 +3053,10 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		// Used in the OpenXR action map editor.
 		p_theme->set_type_variation("NoBorderOpenXR", "NoBorderAnimation");
 		p_theme->set_constant("margin_bottom", "NoBorderOpenXR", -panel_margin);
+	}
+
+	if (p_config.palette != nullptr) {
+		_shape_islands(p_theme, p_config);
+		_shape_header(p_theme, *p_config.palette);
 	}
 }
