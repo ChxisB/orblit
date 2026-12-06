@@ -782,8 +782,8 @@ ConnectDialog::ConnectDialog() {
 	filter_nodes = memnew(LineEdit);
 	hbc_filter->add_child(filter_nodes);
 	filter_nodes->set_h_size_flags(Control::SIZE_FILL | Control::SIZE_EXPAND);
-	filter_nodes->set_placeholder(TTR("Filter Nodes"));
-	filter_nodes->set_accessibility_name(TTRC("Filter Nodes"));
+	filter_nodes->set_placeholder(TTR("Filter Entities"));
+	filter_nodes->set_accessibility_name(TTRC("Filter Entities"));
 	filter_nodes->set_clear_button_enabled(true);
 	filter_nodes->connect(SceneStringName(text_changed), callable_mp(tree, &StageEditor::set_filter));
 
