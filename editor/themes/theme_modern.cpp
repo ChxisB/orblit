@@ -368,6 +368,87 @@ static void _shape_log_chips(const Ref<EditorTheme> &in_theme, const EditorPalet
 	}
 }
 
+// The hairline of a dialog or a menu card. The board draws it between the line and the button edge.
+static Color _card_edge(const EditorPalette &in_palette) {
+	return in_palette.line.lerp(in_palette.control_edge_lit, 0.35);
+}
+
+// A focused field keeps its edge in the accent and gains a soft ring.
+static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	Ref<StyleBoxFlat> focus = in_theme->get_stylebox(CoreStringName(normal), "LineEdit")->duplicate();
+	focus->set_draw_center(false);
+	focus->set_border_color(in_palette.accent);
+	focus->set_shadow_color(Color(in_palette.accent, 0.22));
+	focus->set_shadow_size(EDSCALE_RND(3));
+	in_theme->set_stylebox("focus", "LineEdit", focus);
+
+	// A drop-down is a field with an arrow, so it takes the field's fill and edges.
+	const int radius = EDSCALE_RND(8);
+	const Ref<StyleBoxFlat> normal = _box(in_palette.field, in_palette.control_edge, radius, 10);
+	const Ref<StyleBoxFlat> hover = _box(in_palette.field, in_palette.text_dim, radius, 10);
+	const Ref<StyleBoxFlat> open = _box(in_palette.field, in_palette.accent, radius, 10);
+	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
+		box->set_content_margin(SIDE_TOP, EDSCALE_RND(5));
+		box->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(5));
+	}
+	_set_button_states(in_theme, "OptionButton", normal, hover, open);
+}
+
+// A dialog body is the popover surface. The primary button of a dialog is a filled accent button.
+static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	Ref<StyleBoxFlat> body = _box(in_palette.popover, clear, 0, 24);
+	body->set_content_margin(SIDE_TOP, EDSCALE_RND(16));
+	body->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(20));
+	in_theme->set_stylebox(SCENE_NAME(panel), "AcceptDialog", body);
+	in_theme->set_stylebox(SCENE_NAME(panel), "PopupDialog", body);
+	in_theme->set_constant("buttons_min_height", "AcceptDialog", EDSCALE_RND(36));
+	in_theme->set_constant("buttons_min_width", "AcceptDialog", EDSCALE_RND(80));
+
+	// A window the editor embeds draws its own title strip. It takes the body colour so the two read as one card.
+	Ref<StyleBoxFlat> frame = in_theme->get_stylebox("embedded_border", "Window")->duplicate();
+	frame->set_bg_color(in_palette.popover);
+	frame->set_border_color(in_palette.popover);
+	frame->set_corner_radius_all(EDSCALE_RND(12));
+	in_theme->set_stylebox("embedded_border", "Window", frame);
+	in_theme->set_stylebox("embedded_unfocused_border", "Window", frame);
+	in_theme->set_color("title_color", "Window", in_palette.text);
+
+	const int radius = EDSCALE_RND(8);
+	in_theme->set_type_variation("DialogOkButton", "Button");
+	const Ref<StyleBoxFlat> ok = _box(in_palette.accent, clear, radius, 16);
+	const Ref<StyleBoxFlat> ok_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 16);
+	_set_button_states(in_theme, "DialogOkButton", ok, ok_hover, _box(in_palette.accent.darkened(0.1), clear, radius, 16));
+	in_theme->set_stylebox("disabled", "DialogOkButton", _box(Color(in_palette.accent, 0.4), clear, radius, 16));
+	in_theme->set_font(SCENE_NAME(font), "DialogOkButton", in_theme->get_font("bold", EditorStringName(EditorFonts)));
+	_set_color_set(in_theme, "DialogOkButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.window);
+	in_theme->set_color("font_disabled_color", "DialogOkButton", Color(in_palette.window, 0.6));
+}
+
+// A menu is a rounded card with a hairline. A row lights with the lifted surface and a heading is small.
+static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> card = _box(in_palette.popover, _card_edge(in_palette), EDSCALE_RND(14), 6);
+	card->set_content_margin_all(EDSCALE_RND(6));
+	card->set_shadow_color(Color(0, 0, 0, 0.35));
+	card->set_shadow_size(EDSCALE_RND(16));
+	in_theme->set_stylebox(SCENE_NAME(panel), "PopupMenu", card);
+
+	Ref<StyleBoxFlat> popup = card->duplicate();
+	popup->set_content_margin_all(EDSCALE_RND(8));
+	in_theme->set_stylebox(SCENE_NAME(panel), "PopupPanel", popup);
+
+	in_theme->set_stylebox(SCENE_NAME(hover), "PopupMenu", _box(in_palette.lifted, Color(0, 0, 0, 0), EDSCALE_RND(8), 0));
+	const Ref<StyleBoxLine> separator = EditorThemeManager::make_line_stylebox(in_palette.line, EDSCALE_RND(1), EDSCALE_RND(-6), EDSCALE_RND(-6));
+	for (const StringName &name : { CACHED_NAME("separator"), CACHED_NAME("labeled_separator_left"), CACHED_NAME("labeled_separator_right") }) {
+		in_theme->set_stylebox(name, "PopupMenu", separator);
+	}
+	in_theme->set_font("font_separator", "PopupMenu", in_theme->get_font("bold", EditorStringName(EditorFonts)));
+	in_theme->set_font_size("font_separator_size", "PopupMenu", EDSCALE_RND(11));
+	in_theme->set_color("font_separator_color", "PopupMenu", in_palette.text_dim);
+	in_theme->set_color("font_hover_color", "PopupMenu", in_palette.text);
+	in_theme->set_constant("v_separation", "PopupMenu", EDSCALE_RND(10));
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	// Colors.
 	{
@@ -1209,7 +1290,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		if (in_config.palette != nullptr) {
 			// Every palette draws a field with its own edge, whatever the extra borders setting says.
 			text_editor_style->set_border_width_all(EDSCALE_RND(1));
-			text_editor_style->set_border_color(in_config.palette->control_edge_lit);
+			text_editor_style->set_border_color(in_config.palette->control_edge);
 		} else if (in_config.draw_extra_borders) {
 			text_editor_style->set_border_width_all(EDSCALE_RND(1));
 			text_editor_style->set_border_color(in_config.extra_border_color_1);
@@ -3247,6 +3328,9 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_switcher(in_theme, *in_config.palette);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
+		_shape_inputs(in_theme, *in_config.palette);
+		_shape_dialogs(in_theme, *in_config.palette);
+		_shape_menus(in_theme, *in_config.palette);
 		_shape_launcher(in_theme, *in_config.palette);
 	}
 }
