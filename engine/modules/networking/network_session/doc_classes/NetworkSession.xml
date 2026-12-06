@@ -1,0 +1,212 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="NetworkSession" inherits="Entity" api_type="core" keywords="network" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One match over the network: host or join, a lobby with a ready flag for each player, and a start.
+	</brief_description>
+	<description>
+		A [NetworkSession] holds a [SceneMultiplayer] and drives it for you. Call [method host] on one machine and [method join] on the others. Each player then shows in the lobby with a name and a ready flag. The host calls [method start] once every player is ready.
+		The host owns the lobby and sends it whole to every peer after each change, so peers cannot disagree about who is in the match. A peer sends only its own ready flag. A peer sends its name in the authentication step, so a peer that never says hello takes no place and is dropped by the authentication timeout.
+		The session polls itself while it is in the stage and not idle. Call [method poll] yourself only when the session is outside the stage.
+		A session that fails ends itself and emits [signal failed] with a plain reason. This covers a host that cannot be reached, a full match, a match that already started and a host that leaves. Host migration is not part of a session. A host that leaves ends the match.
+		The transport is chosen by name from [method get_transports]. A transport is a class that extends [NetworkTransport] and is named after the transport, with [code]Transport[/code] added. [ENetTransport] is the transport [code]"ENet"[/code].
+		[codeblocks]
+		[csharp]
+		public partial class Lobby : Entity
+		{
+		    public override void OnStart()
+		    {
+		        var session = new NetworkSession();
+		        AddChild(session);
+		        session.PlayerJoined += (id, name) => Orb.Print(name, " joined.");
+		        session.MatchStarted += () => Orb.Print("Go.");
+		        session.Failed += reason => Orb.Print(reason);
+		        session.Host(7000, 4, "Ana");
+		    }
+		}
+		[/csharp]
+		[/codeblocks]
+		Peers can call remote procedures through [method get_scene_multiplayer]. Set it on the stage with [method Stage.set_multiplayer].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_local_id" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the peer ID of this machine, or [code]0[/code] while the session is idle. The host is always [code]1[/code].
+			</description>
+		</method>
+		<method name="get_player_ids" qualifiers="const">
+			<return type="PackedInt32Array" />
+			<description>
+				Returns the peer IDs of the players in the lobby, in ascending order. A dedicated host is not in the list.
+			</description>
+		</method>
+		<method name="get_player_name" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="id" type="int" />
+			<description>
+				Returns the name of the player with the peer ID [param id], or an empty string if there is no such player.
+			</description>
+		</method>
+		<method name="get_scene_multiplayer" qualifiers="const">
+			<return type="SceneMultiplayer" />
+			<description>
+				Returns the [SceneMultiplayer] that carries this session. Its root path is [code]/root[/code].
+			</description>
+		</method>
+		<method name="get_state" qualifiers="const">
+			<return type="int" enum="NetworkSession.State" />
+			<description>
+				Returns where the session is. See [enum State].
+			</description>
+		</method>
+		<method name="get_transport" qualifiers="const">
+			<return type="String" />
+			<description>
+				Returns the name of the transport that the next [method host] or [method join] uses. The default is [code]"ENet"[/code].
+			</description>
+		</method>
+		<method name="get_transports" qualifiers="static">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of the transports this build contains, in alphabetical order. A transport whose peer class is missing from the build is left out. The list does not test the platform. A web build contains [code]"ENet"[/code] but a browser sends no UDP, so a web export uses [code]"WebSocket"[/code].
+			</description>
+		</method>
+		<method name="host">
+			<return type="int" enum="Error" />
+			<param index="0" name="port" type="int" />
+			<param index="1" name="max_players" type="int" />
+			<param index="2" name="player_name" type="String" />
+			<description>
+				Opens a match on [param port] for up to [param max_players] players and enters the lobby. The host takes the first place under [param player_name], unless [method is_dedicated] is [code]true[/code]. A dedicated host counts no place, so [param max_players] is the number of clients.
+				Returns [constant ERR_ALREADY_IN_USE] if the session is not idle. Returns [constant ERR_INVALID_PARAMETER] if [param port] is outside [code]0[/code] to [code]65535[/code] or [param max_players] is outside [code]1[/code] to [code]256[/code]. Returns the error of the transport if it cannot open the port.
+			</description>
+		</method>
+		<method name="is_dedicated" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the host runs the match without a place in the lobby. See [method set_dedicated].
+			</description>
+		</method>
+		<method name="is_host" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if this machine hosts the match. Always [code]false[/code] while the session is idle.
+			</description>
+		</method>
+		<method name="is_player_ready" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="id" type="int" />
+			<description>
+				Returns [code]true[/code] if the player with the peer ID [param id] is ready.
+			</description>
+		</method>
+		<method name="join">
+			<return type="int" enum="Error" />
+			<param index="0" name="address" type="String" />
+			<param index="1" name="port" type="int" />
+			<param index="2" name="player_name" type="String" />
+			<description>
+				Connects to a host and enters the [constant STATE_CONNECTING] state. The session enters the lobby once the host admits it. Names are cut to 32 characters, and an empty name becomes [code]"Player N"[/code] with the peer ID in place of N.
+				Returns [constant ERR_ALREADY_IN_USE] if the session is not idle. Returns [constant ERR_INVALID_PARAMETER] if [param address] is empty or [param port] is outside [code]1[/code] to [code]65535[/code]. Returns the error of the transport if it cannot start the connection. A host that cannot be reached is reported later through [signal failed].
+			</description>
+		</method>
+		<method name="leave">
+			<return type="void" />
+			<description>
+				Closes the connection and returns to [constant STATE_IDLE]. Does nothing while the session is idle. A host that leaves ends the match for every peer.
+			</description>
+		</method>
+		<method name="poll">
+			<return type="void" />
+			<description>
+				Reads the network and ends the session if it failed. The session calls this by itself every frame while it is in the stage and not idle.
+			</description>
+		</method>
+		<method name="set_dedicated">
+			<return type="int" enum="Error" />
+			<param index="0" name="dedicated" type="bool" />
+			<description>
+				Sets whether the host runs the match without a place in the lobby. A dedicated host has no ready flag.
+				Returns [constant ERR_ALREADY_IN_USE] if the session is not idle.
+			</description>
+		</method>
+		<method name="set_ready">
+			<return type="int" enum="Error" />
+			<param index="0" name="ready" type="bool" />
+			<description>
+				Sets the ready flag of the local player. Every peer sees the change through [signal player_ready_changed].
+				Returns [constant ERR_UNCONFIGURED] outside the lobby. Returns [constant ERR_UNAUTHORIZED] if the local player has no place, as on a dedicated host.
+			</description>
+		</method>
+		<method name="set_transport">
+			<return type="int" enum="Error" />
+			<param index="0" name="name" type="String" />
+			<description>
+				Sets the transport by name, for example [code]"ENet"[/code] or [code]"WebSocket"[/code]. See [method get_transports].
+				Returns [constant ERR_ALREADY_IN_USE] if the session is not idle. Returns [constant ERR_INVALID_PARAMETER] if no transport has that name.
+			</description>
+		</method>
+		<method name="start">
+			<return type="int" enum="Error" />
+			<description>
+				Starts the match. Every peer emits [signal match_started] and enters [constant STATE_PLAYING]. Late peers are refused once the match has started.
+				Returns [constant ERR_UNAUTHORIZED] if this machine is not the host. Returns [constant ERR_UNCONFIGURED] outside the lobby. Returns [constant ERR_BUSY] unless at least one player is in the lobby and every player is ready.
+			</description>
+		</method>
+	</methods>
+	<signals>
+		<signal name="failed">
+			<param index="0" name="reason" type="String" />
+			<description>
+				Emitted when the session ends because of an error. The session is idle by then. [param reason] is a sentence for the player, for example [code]"The match is full."[/code].
+			</description>
+		</signal>
+		<signal name="match_started">
+			<description>
+				Emitted on every peer when the host starts the match.
+			</description>
+		</signal>
+		<signal name="player_joined">
+			<param index="0" name="id" type="int" />
+			<param index="1" name="name" type="String" />
+			<description>
+				Emitted when a player takes a place in the lobby. The host emits it for its own place when it opens the match. A peer emits it for each player already in the lobby when it joins.
+			</description>
+		</signal>
+		<signal name="player_left">
+			<param index="0" name="id" type="int" />
+			<description>
+				Emitted when a player leaves the lobby or the match.
+			</description>
+		</signal>
+		<signal name="player_ready_changed">
+			<param index="0" name="id" type="int" />
+			<param index="1" name="ready" type="bool" />
+			<description>
+				Emitted when the ready flag of a player changes.
+			</description>
+		</signal>
+		<signal name="state_changed">
+			<param index="0" name="state" type="int" enum="NetworkSession.State" />
+			<description>
+				Emitted when the session enters a new state. See [enum State].
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="STATE_IDLE" value="0" enum="State">
+			No match. [method host] and [method join] are allowed.
+		</constant>
+		<constant name="STATE_CONNECTING" value="1" enum="State">
+			A client has asked to join and waits for the host to admit it.
+		</constant>
+		<constant name="STATE_LOBBY" value="2" enum="State">
+			The players gather and set their ready flags.
+		</constant>
+		<constant name="STATE_PLAYING" value="3" enum="State">
+			The host has started the match. The lobby is closed to new peers.
+		</constant>
+	</constants>
+</class>
