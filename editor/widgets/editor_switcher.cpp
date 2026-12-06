@@ -33,14 +33,14 @@ void EditorSwitcher::_update_label() {
 }
 
 void EditorSwitcher::_fill_popup() {
-	PopupMenu *popup = get_popup();
-	popup->clear();
+	PopupMenu *menu = get_popup();
+	menu->clear();
 	for (int i = 0; i < tabs->get_tab_count(); i++) {
 		if (tabs->is_tab_hidden(i)) {
 			continue;
 		}
-		popup->add_icon_item(tabs->get_tab_icon(i), _get_label(i), i);
-		popup->set_item_disabled(-1, tabs->is_tab_disabled(i));
+		menu->add_icon_item(tabs->get_tab_icon(i), _get_label(i), i);
+		menu->set_item_disabled(-1, tabs->is_tab_disabled(i));
 	}
 }
 
