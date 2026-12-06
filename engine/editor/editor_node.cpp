@@ -218,6 +218,7 @@ static constexpr int MENU_ROW_HEIGHT = 44;
 static constexpr int MENU_ROW_PAD_LEFT = 20;
 static constexpr int MENU_ROW_PAD_RIGHT = 16;
 static constexpr int SHEET_HEIGHT = 52;
+static constexpr int ASSISTANT_SIZE = 36;
 
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
 static const String REMOVE_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("Remove the \"%s\" directory manually, or enable automatic deletion in the Editor Settings (Export > Android > Build > Automatically Delete Build Directory) before attempting this operation again.");
@@ -788,6 +789,7 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 		editor_main_screen->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Content"), EditorStringName(EditorStyles)));
 		bottom_panel->_theme_changed();
 		distraction_free->set_button_icon(theme->get_icon(SNAME("DistractionFree"), EditorStringName(EditorIcons)));
+		assistant_button->set_button_icon(theme->get_icon(SNAME("Assistant"), EditorStringName(EditorIcons)));
 		update_distraction_free_button_theme();
 
 		_update_system_menu_icons(dark_mode);
@@ -1722,6 +1724,10 @@ void EditorNode::_node_renamed() {
 
 void EditorNode::_open_command_palette() {
 	command_palette->open_popup();
+}
+
+void EditorNode::_open_chat_dock() {
+	chat_dock->make_visible();
 }
 
 Error EditorNode::load_resource(const String &p_resource, bool p_ignore_broken_deps) {
@@ -9243,6 +9249,7 @@ EditorNode::EditorNode() {
 
 	// The side groups share the free width, which keeps the switcher at the middle of the sheet.
 	HBoxContainer *sheet_row = memnew(HBoxContainer);
+	sheet_row->add_theme_constant_override("separation", EDSCALE_RND(16));
 	header_sheet->add_child(sheet_row);
 
 	crumb = memnew(EditorCrumb);
@@ -9264,6 +9271,15 @@ EditorNode::EditorNode() {
 	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
 	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
 	sheet_controls->add_child(search_button);
+
+	assistant_button = memnew(Button);
+	assistant_button->set_theme_type_variation("HeaderAssistantButton");
+	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
+	assistant_button->set_tooltip_text(TTRC("Open the assistant."));
+	assistant_button->set_accessibility_name(TTRC("Assistant"));
+	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	assistant_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_chat_dock));
+	sheet_controls->add_child(assistant_button);
 
 	project_run_bar = memnew(EditorRunBar);
 	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
@@ -9384,7 +9400,8 @@ EditorNode::EditorNode() {
 
 	ai_host = memnew(AiEditorHost);
 	AiLinkPanel *link_panel = memnew(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
-	editor_dock_manager->add_dock(memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
+	chat_dock = memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel));
+	editor_dock_manager->add_dock(chat_dock);
 
 	center_split->connect(SceneStringName(resized), callable_mp(this, &EditorNode::_vp_resized));
 

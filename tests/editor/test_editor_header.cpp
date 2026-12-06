@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_editor_header)
 
 #ifdef TOOLS_ENABLED
 
+#include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
@@ -94,6 +95,34 @@ TEST_CASE("[Editor][EditorHeader] The sheet is the window colour under a menu ro
 		const Ref<StyleBoxFlat> search = theme->get_stylebox("normal", "HeaderSearchButton");
 		CHECK_MESSAGE(search->get_bg_color() == palette->window, name);
 		CHECK_MESSAGE(search->get_border_color() == palette->line, name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorHeader] The assistant button has no fill until it is hovered") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> normal = theme->get_stylebox("normal", "HeaderAssistantButton");
+		const Ref<StyleBoxFlat> hover = theme->get_stylebox("hover", "HeaderAssistantButton");
+		REQUIRE(normal.is_valid());
+		REQUIRE(hover.is_valid());
+
+		CHECK_MESSAGE(normal->get_bg_color().a == 0, name);
+		CHECK_MESSAGE(normal->get_border_width(SIDE_TOP) == 0, name);
+		CHECK_MESSAGE(hover->get_bg_color() == palette->raised, name);
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(9), name);
+		CHECK_MESSAGE(theme->get_color("icon_normal_color", "HeaderAssistantButton") == palette->text_soft, name);
+		CHECK_MESSAGE(theme->get_color("icon_hover_color", "HeaderAssistantButton") == palette->text, name);
+		CHECK_MESSAGE(theme->has_icon("Assistant", EditorStringName(EditorIcons)), name);
 	}
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);

@@ -38,6 +38,7 @@ ArrowUp arrow-up #e0e0e0
 AspectRatioContainer ratio #8eef97
 AssetStore cloud-download #e0e0e0
 AssetThumbLoading hourglass #e0e0e0
+Assistant message-square #e0e0e0
 AtlasTexture image #e0e0e0
 AudioBusBypass audio-waveform #e0e0e0
 AudioBusLayout audio-lines #ff5f5f
