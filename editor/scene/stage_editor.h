@@ -117,6 +117,7 @@ class StageEditor : public Control {
 	void _update_node_subtree(Entity *p_node, TreeItem *p_parent, bool p_force = false);
 	void _update_node(Entity *p_node, TreeItem *p_item, bool p_part_of_subscene);
 	void _update_if_clean();
+	void _draw_kind_names();
 
 	void _test_update_tree();
 	bool _update_filter(TreeItem *p_parent = nullptr, bool p_scroll_to_selected = false);
