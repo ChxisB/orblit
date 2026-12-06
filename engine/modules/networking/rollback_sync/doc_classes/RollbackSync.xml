@@ -9,35 +9,9 @@
 		The handler runs for each tick and again for each tick that is re-run, so it must give the same result for the same state and inputs. Do not read the clock, a float that differs between machines, or a random number from outside the sync. Use [method next_random] for random numbers, [method step_timer] for timers and [FixedPoint] for positions and speeds. Physics is not rolled back. A game that needs physics keeps its movement in the state.
 		Records that come and go, such as shots, live in a pool made with [method add_pool]. A [method spawn] and a [method despawn] are part of the state, so they roll back with the tick that made them.
 		Each tick the sync emits [signal input_requested]. Call [method set_local_input] in that handler. The input is applied [member input_delay] ticks later on every peer, which hides most of the late inputs. Set the same [member players], [member slot_count], [member rollback_window] and [member input_delay] on every peer. A peer with another input delay shows as a desync.
-		The sync sends its inputs over a [SceneMultiplayer] as unreliable packets. A packet is 22 bytes and 8 more for each input the peer has not yet confirmed, at most 598 bytes. A packet also carries the hash of the latest settled tick. When a hash differs from the one of this peer, [signal desync_detected] is emitted once. The sync does not poll the multiplayer. A [code]NetworkSession[/code] already does, or call [method MultiplayerAPI.poll] yourself.
+		The sync sends its inputs over a [SceneMultiplayer] as unreliable packets. A packet is 22 bytes and 8 more for each input the peer has not yet confirmed, at most 598 bytes. A packet also carries the hash of the latest settled tick. When a hash differs from the one of this peer, [signal desync_detected] is emitted once. The sync does not poll the multiplayer. A [NetworkSession] already does, or call [method MultiplayerAPI.poll] yourself.
 		The sync never runs further than [member rollback_window] ticks ahead of the slowest peer. It waits instead. A peer that leaves therefore stops the game for everyone. Connect [signal MultiplayerAPI.peer_disconnected] and call [method stop] there.
 		The sync holds one state buffer, [member rollback_window] saved states and a ring of inputs, all made when [method start] is called. A tick does not make them again. Memory use is about [member slot_count] times [member rollback_window] times 8 bytes, or less with [member delta_limit].
-		[codeblocks]
-		[csharp]
-		public partial class Match : Entity
-		{
-		    RollbackSync sync;
-
-		    public override void OnStart()
-		    {
-		        sync = new RollbackSync();
-		        sync.Players = new[] { 1, 2 };
-		        sync.SlotCount = 2;
-		        AddChild(sync);
-		        sync.InputRequested += () => sync.SetLocalInput(Input.IsKeyPressed(Key.Right) ? 1 : 0);
-		        sync.StepRequested += tick =>
-		        {
-		            for (int player = 0; player &lt; 2; player++)
-		            {
-		                sync.SetState(player, sync.GetState(player) + sync.GetInput(player));
-		            }
-		        };
-		        sync.DesyncDetected += (tick, player) => Orb.Print("Out of step at tick ", tick);
-		        sync.Start();
-		    }
-		}
-		[/csharp]
-		[/codeblocks]
 		A match sets two players with the peer IDs [code]1[/code] and [code]2[/code], so the host is the first player on every machine. [method start] needs the multiplayer of the stage, or one given with [method use_multiplayer]. The local peer must be in [member players].
 		Set [method set_log_path] to write one line for each settled tick, the tick and its hash. Run the game on two machines, then pass both logs to [method first_difference] to find the first tick where they differ.
 		A seat can start empty and be taken later. Put [code]0[/code] in [member players] for it. An empty seat plays the input [code]0[/code], and nobody waits for it. To fill it, every peer that is playing calls [method open_seat] with the same seat, the same new peer ID and the same tick, which must lie ahead of every peer. Once [method has_join_state] is [code]true[/code] on any one of them, that peer sends [method get_join_tick] and [method get_join_state] to the joiner. How it sends them is up to your game. The joiner lists every seat in [member players], calls [method start], then [method join_from] before its first tick. From that tick on it plays like any other peer. It guesses [code]0[/code] for the others until their inputs arrive, so it may roll back a few ticks at the start. A seat that was opened and never joined stops the game for everyone after [member rollback_window] ticks, as a peer that left does.
@@ -258,7 +232,7 @@
 			<return type="void" />
 			<param index="0" name="multiplayer" type="SceneMultiplayer" />
 			<description>
-				Sets the multiplayer that carries the packets, for a sync that is not in the stage or that does not use the multiplayer of the stage. With a [code]NetworkSession[/code], pass the result of its [code]get_scene_multiplayer[/code]. Call it before [method start].
+				Sets the multiplayer that carries the packets, for a sync that is not in the stage or that does not use the multiplayer of the stage. With a [NetworkSession], pass the result of its [code]get_scene_multiplayer[/code]. Call it before [method start].
 			</description>
 		</method>
 	</methods>
