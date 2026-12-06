@@ -9,6 +9,7 @@
 #include "editor/docks/editor_dock.h"
 
 class AiLinkPanel;
+class AiStatusDot;
 class Button;
 class LineEdit;
 class OptionButton;
@@ -39,6 +40,7 @@ class AiChatDock : public EditorDock {
 	std::function<void(const AiHttpReply &)> on_done;
 
 	Button *new_button = nullptr;
+	AiStatusDot *status_dot = nullptr;
 	Button *settings_button = nullptr;
 	VBoxContainer *chat_page = nullptr;
 	Label *empty_hint = nullptr;
@@ -77,6 +79,7 @@ class AiChatDock : public EditorDock {
 	Label *_make_note(const String &p_text, const StringName &p_color) const;
 	void _paint_notes();
 	void _on_session_changed();
+	void _update_dot();
 	void _on_scroll_range_changed();
 	void _on_scroll_value_changed(double p_value);
 	void _on_input(const Ref<InputEvent> &p_event);
