@@ -20,7 +20,7 @@ enum class AiKind {
 	// Changes a graph script, which keeps its own history.
 	GRAPH,
 	// Writes a file, which undo cannot bring back.
-	FILE,
+	WRITES_FILE,
 };
 
 // A tool answers with a value, or with a code and words that say what to change.
