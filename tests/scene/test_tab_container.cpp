@@ -898,6 +898,57 @@ TEST_CASE("[Stage][TabContainer] Mouse interaction") {
 	memdelete(tab_container);
 }
 
+TEST_CASE("[Stage][TabContainer] side tab") {
+	TabContainer *tab_container = memnew(TabContainer);
+	tab_container->set_size(Size2(400, 300));
+	Stage::get_singleton()->get_root()->add_child(tab_container);
+	Control *left = memnew(Control);
+	Control *right = memnew(Control);
+	Control *other = memnew(Control);
+	for (Control *tab : { left, right, other }) {
+		tab->set_custom_minimum_size(Size2(100, 50));
+		tab_container->add_child(tab);
+	}
+	MessageQueue::get_singleton()->flush();
+	tab_container->set_current_tab(1);
+
+	SUBCASE("[TabContainer] the side tab sits left of the current tab") {
+		tab_container->set_side_tab(0, 10);
+		CHECK(tab_container->get_side_tab() == 0);
+		CHECK(left->is_visible());
+		CHECK(right->is_visible());
+		CHECK_FALSE(other->is_visible());
+		CHECK(left->get_rect().get_end().x < right->get_rect().position.x);
+		CHECK(left->get_size().x == doctest::Approx(right->get_size().x));
+		CHECK(tab_container->get_minimum_size().x >= 210);
+	}
+
+	SUBCASE("[TabContainer] choosing a tab ends the pairing") {
+		tab_container->set_side_tab(0, 10);
+		tab_container->set_current_tab(2);
+		CHECK(tab_container->get_side_tab() == -1);
+		CHECK_FALSE(left->is_visible());
+		CHECK_FALSE(right->is_visible());
+		CHECK(other->is_visible());
+	}
+
+	SUBCASE("[TabContainer] the current tab cannot be its own side tab") {
+		tab_container->set_side_tab(1, 10);
+		CHECK(tab_container->get_side_tab() == -1);
+		CHECK(right->is_visible());
+		CHECK_FALSE(left->is_visible());
+	}
+
+	SUBCASE("[TabContainer] clearing the side tab hides it") {
+		tab_container->set_side_tab(0, 10);
+		tab_container->set_side_tab(-1);
+		CHECK_FALSE(left->is_visible());
+		CHECK(right->is_visible());
+	}
+
+	memdelete(tab_container);
+}
+
 // FIXME: Add tests for keyboard navigation and other methods.
 
 } // namespace TestTabContainer
