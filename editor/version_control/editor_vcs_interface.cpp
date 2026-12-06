@@ -4,6 +4,7 @@
 #include "editor_vcs_interface.h"
 
 #include "core/object/class_registry.h"
+#include "core/os/os.h"
 #include "editor/editor_node.h"
 
 EditorVCSInterface *EditorVCSInterface::singleton = nullptr;
@@ -361,5 +362,20 @@ void EditorVCSInterface::create_vcs_metadata_files(VCSMetadata p_vcs_metadata_ty
 			f->store_line("# Normalize EOL for all files that Git considers text files.");
 			f->store_line("* text=auto eol=lf");
 		}
+	}
+}
+
+void EditorVCSInterface::start_git_repository(const String &p_dir) {
+	List<String> args;
+	args.push_back("-C");
+	args.push_back(p_dir);
+	args.push_back("init");
+	args.push_back("--quiet");
+	String output;
+	int exit_code = -1;
+	// A missing Git must not stop project creation, so this only warns.
+	const Error err = OS::get_singleton()->execute("git", args, &output, &exit_code, true);
+	if (err != OK || exit_code != 0) {
+		WARN_PRINT(vformat("Could not start a Git repository in %s. Install Git, or run git init there. %s", p_dir, output.strip_edges()));
 	}
 }

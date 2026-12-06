@@ -591,7 +591,11 @@ void ProjectDialog::ok_pressed() {
 		}
 		fa_icon->store_string(get_default_project_icon());
 
-		EditorVCSInterface::create_vcs_metadata_files(EditorVCSInterface::VCSMetadata(vcs_metadata_selection->get_selected()), path);
+		const EditorVCSInterface::VCSMetadata vcs_metadata = EditorVCSInterface::VCSMetadata(vcs_metadata_selection->get_selected());
+		EditorVCSInterface::create_vcs_metadata_files(vcs_metadata, path);
+		if (vcs_metadata == EditorVCSInterface::VCSMetadata::GIT) {
+			EditorVCSInterface::start_git_repository(path);
+		}
 
 		// Ensures external editors and IDEs use UTF-8 encoding.
 		const String editor_config_path = path.path_join(".editorconfig");
