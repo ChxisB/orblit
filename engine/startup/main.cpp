@@ -112,12 +112,6 @@
 
 #endif // TOOLS_ENABLED
 
-#include "modules/modules_enabled.gen.h" // For mono.
-
-#if defined(MODULE_CSHARP_ENABLED) && defined(TOOLS_ENABLED)
-#include "modules/scripting/csharp/editor/bindings_generator.h"
-#endif
-
 /* Static members */
 
 // Singletons
@@ -176,7 +170,6 @@ static uint64_t quit_after = 0;
 static ProcessID editor_pid = 0;
 static bool found_project = false;
 static bool recovery_mode = false;
-static bool auto_build_solutions = false;
 static String debug_server_uri;
 static bool wait_for_import = false;
 static bool restore_editor_window_layout = true;
@@ -595,7 +588,6 @@ void Main::print_help(const char *p_binary) {
 	print_help_option("--doctool [path]", "Dump the engine API reference to the given <path> (defaults to current directory) in XML format, merging if existing files are found.\n", CLI_OPTION_AVAILABILITY_EDITOR);
 	print_help_option("--no-docbase", "Disallow dumping the base types (used with --doctool).\n", CLI_OPTION_AVAILABILITY_EDITOR);
 	print_help_option("--native-extension-docs", "Rather than dumping the engine API, generate API reference from all the NativeExtensions loaded in the current project (used with --doctool).\n", CLI_OPTION_AVAILABILITY_EDITOR);
-	print_help_option("--build-solutions", "Build the scripting solutions (e.g. for C# projects). Implies --editor and requires a valid project to edit.\n", CLI_OPTION_AVAILABILITY_EDITOR);
 	print_help_option("--dump-native-extension-interface", "Generate a NativeExtension header file \"native_extension_interface.h\" in the current folder. This file is the base file required to implement a NativeExtension.\n", CLI_OPTION_AVAILABILITY_EDITOR);
 	print_help_option("--dump-native-extension-interface-json", "Generate a JSON dump of the NativeExtension interface named \"native_extension_interface.json\" in the current folder.\n", CLI_OPTION_AVAILABILITY_EDITOR);
 	print_help_option("--dump-extension-api", "Generate a JSON dump of the Orblit API for NativeExtension bindings named \"extension_api.json\" in the current folder.\n", CLI_OPTION_AVAILABILITY_EDITOR);
@@ -1513,11 +1505,6 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 			}
 		} else if (arg == "--single-threaded-scene") {
 			single_threaded_scene = true;
-		} else if (arg == "--build-solutions") { // Build the scripting solution such C#
-
-			auto_build_solutions = true;
-			editor = true;
-			cmdline_tool = true;
 		} else if (arg == "--dump-native-extension-interface") {
 			// Register as an editor instance to use low-end fallback if relevant.
 			editor = true;
@@ -3751,15 +3738,6 @@ Error Main::setup2(bool p_show_boot_logo) {
 	theme_db->initialize_theme();
 	audio_system->load_default_bus_layout();
 
-#if defined(MODULE_CSHARP_ENABLED) && defined(TOOLS_ENABLED)
-	// Hacky to have it here, but we don't have good facility yet to let modules
-	// register command line options to call at the right time. This needs to happen
-	// after init'ing the ScriptSystem, but also after init'ing the ThemeDB,
-	// for the C# docs generation in the bindings.
-	List<String> cmdline_args = OS::get_singleton()->get_cmdline_args();
-	BindingsGenerator::handle_cmdline_args(cmdline_args);
-#endif
-
 #ifdef DEBUG_ENABLED
 	if (use_debug_profiler && EngineDebugger::is_active()) {
 		// Start the "scripts" profiler, used in local debugging.
@@ -4056,15 +4034,6 @@ int Main::start() {
 				ERR_FAIL_COND_V_MSG(!da->dir_exists("doc"), EXIT_FAILURE, "--doctool must be run from the Orblit repository's root folder, or specify a path that points there.");
 			}
 		}
-
-#ifndef MODULE_CSHARP_ENABLED
-		// Hack to define .NET-specific project settings even on non-.NET builds,
-		// so that we don't lose their descriptions and default values in DocTools.
-		// Default values should be synced with host/dotnet_host.cpp.
-		GLOBAL_DEF("dotnet/project/assembly_name", "");
-		GLOBAL_DEF("dotnet/project/solution_directory", "");
-		GLOBAL_DEF(PropertyInfo(Variant::INT, "dotnet/project/assembly_reload_attempts", PROPERTY_HINT_RANGE, "1,16,1,or_greater"), 3);
-#endif
 
 		Error err;
 		DocTools doc;
@@ -4999,23 +4968,6 @@ bool Main::iteration() {
 
 	OrblitProfileZoneGrouped(_profile_zone, "OS::add_frame_delay");
 	OS::get_singleton()->add_frame_delay(DisplaySystem::get_singleton()->window_can_draw(), wake_for_events);
-
-#ifdef TOOLS_ENABLED
-	if (auto_build_solutions) {
-		auto_build_solutions = false;
-		// Only relevant when running the editor.
-		if (!editor) {
-			OS::get_singleton()->set_exit_code(EXIT_FAILURE);
-			ERR_FAIL_V_MSG(true,
-					"Command line option --build-solutions was passed, but no project is being edited. Aborting.");
-		}
-		if (!EditorNode::get_singleton()->call_build()) {
-			OS::get_singleton()->set_exit_code(EXIT_FAILURE);
-			ERR_FAIL_V_MSG(true,
-					"Command line option --build-solutions was passed, but the build callback failed. Aborting.");
-		}
-	}
-#endif
 
 #ifdef TOOLS_ENABLED
 	if (exit && quit_after_timeout && EditorNode::get_singleton()) {

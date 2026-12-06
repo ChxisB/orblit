@@ -706,9 +706,6 @@ void EditorSettings::_load_defaults(Ref<ConfigFile> p_extra_config) {
 	_initial_set("text_editor/behavior/general/empty_selection_clipboard", true);
 
 	PackedStringArray extensions;
-	if (ClassRegistry::class_exists("CSharpScript")) {
-		extensions.push_back("cs");
-	}
 	extensions.push_back("oshader");
 	_initial_set("text_editor/behavior/general/find_in_file_extensions", extensions);
 

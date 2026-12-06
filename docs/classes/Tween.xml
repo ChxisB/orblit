@@ -7,56 +7,11 @@
 		Tweens are mostly useful for animations requiring a numerical property to be interpolated over a range of values. The name [i]tween[/i] comes from [i]in-betweening[/i], an animation technique where you specify [i]keyframes[/i] and the computer interpolates the frames that appear between them. Animating something with a [Tween] is called tweening.
 		[Tween] is more suited than [AnimationPlayer] for animations where you don't know the final values in advance. For example, interpolating a dynamically-chosen camera zoom value is best done with a [Tween]; it would be difficult to do the same thing with an [AnimationPlayer] node. Tweens are also more light-weight than [AnimationPlayer], so they are very much suited for simple animations or general tasks that don't require visual tweaking provided by the editor. They can be used in a "fire-and-forget" manner for some logic that normally would be done by code. You can e.g. make something shoot periodically by using a looped [CallbackTweener] with a delay.
 		A [Tween] can be created by using either [method Stage.create_tween] or [method Entity.create_tween]. [Tween]s created manually (i.e. by using [code]Tween.new()[/code]) are invalid and can't be used for tweening values.
-		A tween animation is created by adding [Tweener]s to the [Tween] object, using [method tween_property], [method tween_interval], [method tween_callback], [method tween_method], [method tween_subtween], or [method tween_await]:
-		[codeblocks]
-		[csharp]
-		Tween tween = GetStage().CreateTween();
-		tween.TweenProperty(GetEntity("Sprite"), "modulate", Colors.Red, 1.0f);
-		tween.TweenProperty(GetEntity("Sprite"), "scale", Vector2.Zero, 1.0f);
-		tween.TweenCallback(Callable.From(GetEntity("Sprite").QueueDestroy));
-		[/csharp]
-		[/codeblocks]
-		This sequence will make the [code]$Sprite[/code] node turn red, then shrink, before finally calling [method Entity.queue_destroy] to free the sprite. [Tweener]s are executed one after another by default. This behavior can be changed using [method parallel] and [method set_parallel].
-		When a [Tweener] is created with one of the [code]tween_*[/code] methods, a chained method call can be used to tweak the properties of this [Tweener]. For example, if you want to set a different transition type in the above example, you can use [method set_trans]:
-		[codeblocks]
-		[csharp]
-		Tween tween = GetStage().CreateTween();
-		tween.TweenProperty(GetEntity("Sprite"), "modulate", Colors.Red, 1.0f).SetTrans(Tween.TransitionType.Sine);
-		tween.TweenProperty(GetEntity("Sprite"), "scale", Vector2.Zero, 1.0f).SetTrans(Tween.TransitionType.Bounce);
-		tween.TweenCallback(Callable.From(GetEntity("Sprite").QueueDestroy));
-		[/csharp]
-		[/codeblocks]
-		Most of the [Tween] methods can be chained this way too. In the following example the [Tween] is bound to the running script's node and a default transition is set for its [Tweener]s:
-		[codeblocks]
-		[csharp]
-		var tween = GetStage().CreateTween().BindEntity(this).SetTrans(Tween.TransitionType.Elastic);
-		tween.TweenProperty(GetEntity("Sprite"), "modulate", Colors.Red, 1.0f);
-		tween.TweenProperty(GetEntity("Sprite"), "scale", Vector2.Zero, 1.0f);
-		tween.TweenCallback(Callable.From(GetEntity("Sprite").QueueDestroy));
-		[/csharp]
-		[/codeblocks]
-		Another interesting use for [Tween]s is animating arbitrary sets of objects:
-		[codeblocks]
-		[csharp]
-		Tween tween = CreateTween();
-		foreach (Entity sprite in GetChildren())
-			tween.TweenProperty(sprite, "position", Vector2.Zero, 1.0f);
-		[/csharp]
-		[/codeblocks]
-		In the example above, all children of a node are moved one after another to position [code](0, 0)[/code].
-		You should avoid using more than one [Tween] per object's property. If two or more tweens animate one property at the same time, the last one created will take priority and assign the final value. If you want to interrupt and restart an animation, consider assigning the [Tween] to a variable:
-		[codeblocks]
-		[csharp]
-		private Tween _tween;
-
-		public void Animate()
-		{
-			if (_tween != null)
-				_tween.Kill(); // Abort the previous animation
-			_tween = CreateTween();
-		}
-		[/csharp]
-		[/codeblocks]
+		A tween animation is created by adding [Tweener]s to the [Tween] object, using [method tween_property], [method tween_interval], [method tween_callback], [method tween_method], [method tween_subtween], or [method tween_await].
+		[Tweener]s are executed one after another by default. This behavior can be changed using [method parallel] and [method set_parallel].
+		When a [Tweener] is created with one of the [code]tween_*[/code] methods, a chained method call can be used to tweak the properties of this [Tweener].
+		Most of the [Tween] methods can be chained this way too.
+		You should avoid using more than one [Tween] per object's property. If two or more tweens animate one property at the same time, the last one created will take priority and assign the final value. If you want to interrupt and restart an animation, consider assigning the [Tween] to a variable.
 		Some [Tweener]s use transitions and eases. The first accepts a [enum TransitionType] constant, and refers to the way the timing of the animation is handled (see [url=https://easings.net/]easings.net[/url] for some examples). The second accepts an [enum EaseType] constant, and controls where the [code]trans_type[/code] is applied to the interpolation (in the beginning, the end, or both). If you don't know which transition and easing to pick, you can try different [enum TransitionType] constants with [constant EASE_IN_OUT], and use the one that looks best.
 		[b]Note:[/b] Tweens are not designed to be reused and trying to do so results in an undefined behavior. Create a new Tween for each animation and every time you replay an animation from start. Keep in mind that Tweens start immediately, so only create a Tween when you want to start animating.
 		[b]Note:[/b] The tween is processed after all of the nodes in the current frame, i.e. node's [method Entity._frame] method would be called before the tween (or [method Entity._step] depending on the value passed to [method set_process_mode]).
@@ -76,14 +31,6 @@
 			<return type="Tween" />
 			<description>
 				Used to chain two [Tweener]s after [method set_parallel] is called with [code]true[/code].
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween().SetParallel(true);
-				tween.TweenProperty(...);
-				tween.TweenProperty(...); // Will run parallelly with above.
-				tween.Chain().TweenProperty(...); // Will run after two above are finished.
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="custom_step">
@@ -152,14 +99,6 @@
 			<return type="Tween" />
 			<description>
 				Makes the next [Tweener] run parallelly to the previous one.
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenProperty(...);
-				tween.Parallel().TweenProperty(...);
-				tween.Parallel().TweenProperty(...);
-				[/csharp]
-				[/codeblocks]
 				All [Tweener]s in the example will run at the same time.
 				You can make the [Tween] parallel by default by using [method set_parallel].
 			</description>
@@ -183,14 +122,6 @@
 			<description>
 				Sets the default ease type for [PropertyTweener]s and [MethodTweener]s appended after this method.
 				Before this method is called, the default ease type is [constant EASE_IN_OUT].
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenProperty(this, "position", new Vector2(300, 0), 0.5); // Uses EaseType.InOut.
-				tween.SetEase(Tween.EaseType.In);
-				tween.TweenProperty(this, "rotation_degrees", 45.0, 0.5); // Uses EaseType.In.
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="set_ignore_time_scale">
@@ -215,13 +146,6 @@
 			<description>
 				If [param parallel] is [code]true[/code], the [Tweener]s appended after this method will by default run simultaneously, as opposed to sequentially.
 				[b]Note:[/b] Just like with [method parallel], the tweener added right before this method will also be part of the parallel step.
-				[codeblocks]
-				[csharp]
-				tween.TweenProperty(this, "position", new Vector2(300, 0), 0.5f);
-				tween.SetParallel();
-				tween.TweenProperty(this, "modulate", Colors.Green, 0.5f); // Runs together with the position tweener.
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="set_pause_mode">
@@ -253,14 +177,6 @@
 			<description>
 				Sets the default transition type for [PropertyTweener]s and [MethodTweener]s appended after this method.
 				Before this method is called, the default transition type is [constant TRANS_LINEAR].
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenProperty(this, "position", new Vector2(300, 0), 0.5f); // Uses TransitionType.Linear.
-				tween.SetTrans(Tween.TransitionType.Sine);
-				tween.TweenProperty(this, "rotation_degrees", 45.0f, 0.5f); // Uses TransitionType.Sine.
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="stop">
@@ -268,23 +184,6 @@
 			<description>
 				Stops the tweening and resets the [Tween] to its initial state. This will not remove any appended [Tweener]s.
 				[b]Note:[/b] This does [i]not[/i] reset targets of [PropertyTweener]s to their values when the [Tween] first started.
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-
-				// Will move from 0 to 500 over 1 second.
-				Position = Position with { X = 0.0f };
-				tween.TweenProperty(this, "position:x", 500.0f, 1.0f);
-
-				// Will be at (about) 250 when the timer finishes.
-				await ToSignal(GetStage().CreateTimer(0.5f), Timer.SignalName.Timeout);
-
-				// Will now move from (about) 250 to 500 over 1 second,
-				// thus at half the speed as before.
-				tween.Stop();
-				tween.Play();
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] If a Tween is stopped and not bound to any node, it will exist indefinitely until manually started or invalidated. If you lose a reference to such Tween, you can retrieve it using [method Stage.get_processed_tweens].
 			</description>
 		</method>
@@ -295,34 +194,7 @@
 				Creates and appends an [AwaitTweener]. This method can be used to await a signal to be emitted and create asynchronous animations or cutscenes.
 				The animation will not progress to the next step until the awaited signal is emitted or the connection becomes invalid (e.g. as a result of freeing the target object). If you know that the emission may not happen, use [method AwaitTweener.set_timeout].
 				[b]Note:[/b] The awaited signal should be emitted during the step when [AwaitTweener] is active.
-				[b]Example:[/b] An object launches itself and explodes upon collision or after 4 seconds.
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenCallback(Callable.From(Launch));
-				tween.TweenAwait(new Signal(this, SignalName.Collided)).SetTimeout(4.0f);
-				tween.TweenCallback(Callable.From(Explode));
-				[/csharp]
-				[/codeblocks]
-				[b]Example:[/b] A character walks to a specific point, says some lines and walks back when the player closes the message box.
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenCallback(Callable.From(() =&gt; WalkTo(600.0f)));
-				tween.TweenAwait(new Signal(this, SignalName.DestinationReached));
-				tween.TweenCallback(Callable.From(() =&gt; SayDialogue("Good day, sir!")));
-				tween.TweenAwait(new Signal(this, SignalName.DialogueClosed));
-				tween.TweenCallback(Callable.From(() =&gt; WalkTo(0.0f)));
-				[/csharp]
-				[/codeblocks]
-				[b]Note:[/b] If you are awaiting a signal from a callback called in the same [Tween], make sure the signal is emitted [i]after[/i] the await starts. If it can't be reasonably guaranteed, you can await and emit in the same step:
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenAwait(new Signal(this, SignalName.Signal));
-				tween.Parallel().TweenCallback(Callable.From(MethodThatEmitsSignal));
-				[/csharp]
-				[/codeblocks]
+				[b]Note:[/b] If you are awaiting a signal from a callback called in the same [Tween], make sure the signal is emitted [i]after[/i] the await starts. If it can't be reasonably guaranteed, you can await and emit in the same step.
 			</description>
 		</method>
 		<method name="tween_callback">
@@ -330,22 +202,6 @@
 			<param index="0" name="callback" type="Callable" />
 			<description>
 				Creates and appends a [CallbackTweener]. This method can be used to call an arbitrary method in any object. Use [method Callable.bind] to bind additional arguments for the call.
-				[b]Example:[/b] Object that keeps shooting every 1 second:
-				[codeblocks]
-				[csharp]
-				Tween tween = GetStage().CreateTween().SetLoops();
-				tween.TweenCallback(Callable.From(Shoot)).SetDelay(1.0f);
-				[/csharp]
-				[/codeblocks]
-				[b]Example:[/b] Turning a sprite red and then blue, with 2 second delay:
-				[codeblocks]
-				[csharp]
-				Tween tween = GetStage().CreateTween();
-				Sprite2D sprite = GetEntity&lt;Sprite2D&gt;("Sprite");
-				tween.TweenCallback(Callable.From(() =&gt; sprite.Modulate = Colors.Red)).SetDelay(2.0f);
-				tween.TweenCallback(Callable.From(() =&gt; sprite.Modulate = Colors.Blue)).SetDelay(2.0f);
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="tween_interval">
@@ -353,26 +209,6 @@
 			<param index="0" name="time" type="float" />
 			<description>
 				Creates and appends an [IntervalTweener]. This method can be used to create delays in the tween animation, as an alternative to using the delay in other [Tweener]s, or when there's no animation (in which case the [Tween] acts as a timer). [param time] is the length of the interval, in seconds.
-				[b]Example:[/b] Creating an interval in code execution:
-				[codeblocks]
-				[csharp]
-				// ... some code
-				await ToSignal(CreateTween().TweenInterval(2.0f), Tween.SignalName.Finished);
-				// ... more code
-				[/csharp]
-				[/codeblocks]
-				[b]Example:[/b] Creating an object that moves back and forth and jumps every few seconds:
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween().SetLoops();
-				tween.TweenProperty(GetEntity("Sprite"), "position:x", 200.0f, 1.0f).AsRelative();
-				tween.TweenCallback(Callable.From(Jump));
-				tween.TweenInterval(2.0f);
-				tween.TweenProperty(GetEntity("Sprite"), "position:x", -200.0f, 1.0f).AsRelative();
-				tween.TweenCallback(Callable.From(Jump));
-				tween.TweenInterval(2.0f);
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="tween_method">
@@ -383,30 +219,6 @@
 			<param index="3" name="duration" type="float" />
 			<description>
 				Creates and appends a [MethodTweener]. This method is similar to a combination of [method tween_callback] and [method tween_property]. It calls a method over time with a tweened value provided as an argument. The value is tweened between [param from] and [param to] over the time specified by [param duration], in seconds. Use [method Callable.bind] to bind additional arguments for the call. You can use [method MethodTweener.set_ease] and [method MethodTweener.set_trans] to tweak the easing and transition of the value or [method MethodTweener.set_delay] to delay the tweening.
-				[b]Example:[/b] Making a 3D object look from one point to another point:
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenMethod(Callable.From((Vector3 target) =&gt; LookAt(target, Vector3.Up)), new Vector3(-1.0f, 0.0f, -1.0f), new Vector3(1.0f, 0.0f, -1.0f), 1.0f); // Use lambdas to bind additional arguments for the call.
-				[/csharp]
-				[/codeblocks]
-				[b]Example:[/b] Setting the text of a [Label], using an intermediate method and after a delay:
-				[codeblocks]
-				[csharp]
-				public override void OnStart()
-				{
-					base.OnStart();
-
-					Tween tween = CreateTween();
-					tween.TweenMethod(Callable.From&lt;int&gt;(SetLabelText), 0.0f, 10.0f, 1.0f).SetDelay(1.0f);
-				}
-
-				private void SetLabelText(int value)
-				{
-					GetEntity&lt;Label&gt;("Label").Text = $"Counting {value}";
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="tween_property">
@@ -417,23 +229,8 @@
 			<param index="3" name="duration" type="float" />
 			<description>
 				Creates and appends a [PropertyTweener]. This method tweens a [param property] of an [param object] between an initial value and [param final_val] in a span of time equal to [param duration], in seconds. The initial value by default is the property's value at the time the tweening of the [PropertyTweener] starts.
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenProperty(GetEntity("Sprite"), "position", new Vector2(100.0f, 200.0f), 1.0f);
-				tween.TweenProperty(GetEntity("Sprite"), "position", new Vector2(200.0f, 300.0f), 1.0f);
-				[/csharp]
-				[/codeblocks]
 				will move the sprite to position (100, 200) and then to (200, 300). If you use [method PropertyTweener.from] or [method PropertyTweener.from_current], the starting position will be overwritten by the given value instead. See other methods in [PropertyTweener] to see how the tweening can be tweaked further.
 				[b]Note:[/b] You can find the correct property name by hovering over the property in the Inspector. You can also provide the components of a property directly by using [code]"property:component"[/code] (eg. [code]position:x[/code]), where it would only apply to that particular component.
-				[b]Example:[/b] Moving an object twice from the same position, with different transition types:
-				[codeblocks]
-				[csharp]
-				Tween tween = CreateTween();
-				tween.TweenProperty(GetEntity("Sprite"), "position", Vector2.Right * 300.0f, 1.0f).AsRelative().SetTrans(Tween.TransitionType.Sine);
-				tween.TweenProperty(GetEntity("Sprite"), "position", Vector2.Right * 300.0f, 1.0f).AsRelative().FromCurrent().SetTrans(Tween.TransitionType.Expo);
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="tween_subtween">
@@ -441,20 +238,6 @@
 			<param index="0" name="subtween" type="Tween" />
 			<description>
 				Creates and appends a [SubtweenTweener]. This method can be used to nest [param subtween] within this [Tween], allowing for the creation of more complex and composable sequences.
-				[codeblocks]
-				[csharp]
-				// Subtween will rotate the object.
-				Tween subtween = CreateTween();
-				subtween.TweenProperty(this, "rotation_degrees", 45.0f, 1.0f);
-				subtween.TweenProperty(this, "rotation_degrees", 0.0f, 1.0f);
-
-				// Parent tween will execute the subtween as one of its steps.
-				Tween tween = CreateTween();
-				tween.TweenProperty(this, "position:x", 500.0f, 3.0f);
-				tween.TweenSubtween(subtween);
-				tween.TweenProperty(this, "position:x", 300.0f, 2.0f);
-				[/csharp]
-				[/codeblocks]
 				[b]Note:[/b] The methods [method pause], [method stop], and [method set_loops] can cause the parent [Tween] to get stuck on the subtween step; see the documentation for those methods for more information.
 				[b]Note:[/b] The pause and process modes set by [method set_pause_mode] and [method set_process_mode] on [param subtween] will be overridden by the parent [Tween]'s settings.
 			</description>

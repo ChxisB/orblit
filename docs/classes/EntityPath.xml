@@ -83,16 +83,6 @@
 			<return type="EntityPath" />
 			<description>
 				Returns a copy of this node path with a colon character ([code]:[/code]) prefixed, transforming it to a pure property path with no node names (relative to the current node).
-				[codeblocks]
-				[csharp]
-				// nodePath points to the "x" property of the child node named "position".
-				var nodePath = new EntityPath("position:x");
-
-				// propertyPath points to the "position" in the "x" axis of this node.
-				EntityPath propertyPath = nodePath.GetAsPropertyPath();
-				Orb.Print(propertyPath); // Prints ":position:x"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_concatenated_names" qualifiers="const">
@@ -105,12 +95,6 @@
 			<return type="StringName" />
 			<description>
 				Returns all property subnames concatenated with a colon character ([code]:[/code]) as a single [StringName].
-				[codeblocks]
-				[csharp]
-				var nodePath = new EntityPath("Sprite2D:texture:resource_name");
-				Orb.Print(nodePath.GetConcatenatedSubnames()); // Prints "texture:resource_name"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_name" qualifiers="const">
@@ -118,14 +102,6 @@
 			<param index="0" name="idx" type="int" />
 			<description>
 				Returns the node name indicated by [param idx], starting from 0. If [param idx] is out of bounds, an error is generated. See also [method get_subname_count] and [method get_name_count].
-				[codeblocks]
-				[csharp]
-				var spritePath = new EntityPath("../RigidBody2D/Sprite2D");
-				Orb.Print(spritePath.GetName(0)); // Prints ".."
-				Orb.Print(spritePath.GetName(1)); // Prints "PathFollow2D"
-				Orb.Print(spritePath.GetName(2)); // Prints "Sprite"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_name_count" qualifiers="const">
@@ -140,13 +116,6 @@
 			<param index="0" name="idx" type="int" />
 			<description>
 				Returns the property name indicated by [param idx], starting from 0. If [param idx] is out of bounds, an error is generated. See also [method get_subname_count].
-				[codeblocks]
-				[csharp]
-				var pathToName = new EntityPath("Sprite2D:texture:resource_name");
-				Orb.Print(pathToName.GetSubname(0)); // Prints "texture"
-				Orb.Print(pathToName.GetSubname(1)); // Prints "resource_name"
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_subname_count" qualifiers="const">

@@ -131,25 +131,7 @@
 			<return type="int" enum="Error" />
 			<description>
 				Waits for a packet to arrive on the bound address. See [method bind].
-				[b]Note:[/b] [method wait] can't be interrupted once it has been called. This can be worked around by allowing the other party to send a specific "death pill" packet like this:
-				[codeblocks]
-				[csharp]
-				var socket = new PacketPeerUdp();
-				// Server
-				socket.SetDestAddress("127.0.0.1", 789);
-				socket.PutPacket("Time to stop".ToAsciiBuffer());
-
-				// Client
-				while (socket.Wait() == OK)
-				{
-					string data = socket.GetPacket().GetStringFromASCII();
-					if (data == "Time to stop")
-					{
-						return;
-					}
-				}
-				[/csharp]
-				[/codeblocks]
+				[b]Note:[/b] [method wait] can't be interrupted once it has been called.
 			</description>
 		</method>
 	</methods>

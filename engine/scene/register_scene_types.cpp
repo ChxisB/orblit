@@ -430,7 +430,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_VIRTUAL_CLASS(CompositorEffect);
 
 	ORBLIT_REGISTER_ABSTRACT_CLASS(MultiplayerPeer);
-	ORBLIT_REGISTER_CLASS(MultiplayerPeerExtension);
+	ORBLIT_REGISTER_VIRTUAL_CLASS(MultiplayerPeerExtension);
 	ORBLIT_REGISTER_ABSTRACT_CLASS(MultiplayerAPI);
 	ORBLIT_REGISTER_CLASS(MultiplayerAPIExtension);
 

@@ -29,11 +29,7 @@ env:
   # run no unit tests, so the tests option stays off.
   SCONS_FLAGS: >-
     production=yes
-    module_csharp_enabled=yes
     module_text_system_fallback_enabled=yes
-  DOTNET_NOLOGO: true
-  DOTNET_CLI_TELEMETRY_OPTOUT: true
-  DOTNET_VERSION: 10.0.100
   # Only a tag build calls itself official. A dry run keeps the gh name.
   BUILD_NAME_INPUT: ${{ startsWith(github.ref, 'refs/tags/v') && 'official' || '' }}
 
@@ -65,8 +61,8 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
           # The editor looks for templates in a folder named for its version, such as
-          # 1.0.stable.csharp. A patch of zero is left out, as core/version.h does.
-          templates=$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + ('.%d' % v.patch if v.patch else '') + f'.{v.status}.csharp')")
+          # 1.0.stable. A patch of zero is left out, as core/version.h does.
+          templates=$(python3 -c "import version as v; print(f'{v.major}.{v.minor}' + ('.%d' % v.patch if v.patch else '') + f'.{v.status}')")
           echo "templates=$templates" >> "$GITHUB_OUTPUT"
 
   linux:
@@ -76,7 +72,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 240
     env:
-      BIN: ./bin/orblit.linuxbsd.editor.x86_64.csharp
+      BIN: ./bin/orblit.linuxbsd.editor.x86_64
       PACKAGE: orblit-${{ needs.prepare.outputs.version }}-linux-x86_64
     steps:
       - name: Check out the source
@@ -96,11 +92,6 @@ jobs:
       - name: Set up SCons
         uses: ./.github/actions/setup-scons
 
-      - name: Install the .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
-
       # A failed download stops the job. A release must not drop a feature in silence.
       - name: Fetch AccessKit
         run: python ./dist/scripts/install_accesskit.py
@@ -113,15 +104,8 @@ jobs:
           scons-flags: ${{ env.SCONS_FLAGS }} accesskit=yes
           build-name: ${{ env.BUILD_NAME_INPUT }}
 
-      - name: Generate C# glue
-        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
-
-      - name: Build .NET solutions
-        run: ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=linuxbsd
-
       - name: Check the binary
         run: |
-          test -d ./bin/OrblitSharp
           ${{ env.BIN }} --version
           ${{ env.BIN }} --help > /dev/null
 
@@ -154,8 +138,8 @@ jobs:
       run:
         shell: bash
     env:
-      # The console wrapper prints to a terminal. The glue step and the checks run it.
-      BIN: ./bin/orblit.windows.editor.x86_64.csharp.console.exe
+      # The console wrapper prints to a terminal. The checks run it.
+      BIN: ./bin/orblit.windows.editor.x86_64.console.exe
       PACKAGE: orblit-${{ needs.prepare.outputs.version }}-windows-x86_64
       PYTHONIOENCODING: utf8
     steps:
@@ -167,11 +151,6 @@ jobs:
 
       - name: Set up SCons
         uses: ./.github/actions/setup-scons
-
-      - name: Install the .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Fetch the Direct3D 12 SDK
         run: python ./dist/scripts/install_d3d12_sdk_windows.py
@@ -191,15 +170,8 @@ jobs:
           scons-flags: ${{ env.SCONS_FLAGS }} windows_subsystem=gui d3d12=yes accesskit=yes angle=yes
           build-name: ${{ env.BUILD_NAME_INPUT }}
 
-      - name: Generate C# glue
-        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
-
-      - name: Build .NET solutions
-        run: python ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=windows
-
       - name: Check the binary
         run: |
-          test -d ./bin/OrblitSharp
           ${{ env.BIN }} --version
           ${{ env.BIN }} --help > /dev/null
 
@@ -228,7 +200,6 @@ jobs:
     runs-on: macos-26
     timeout-minutes: 300
     env:
-      BIN: ./bin/orblit.macos.editor.arm64.csharp
       PACKAGE: orblit-${{ needs.prepare.outputs.version }}-macos-universal
     steps:
       - name: Check out the source
@@ -239,11 +210,6 @@ jobs:
 
       - name: Set up SCons
         uses: ./.github/actions/setup-scons
-
-      - name: Install the .NET SDK
-        uses: actions/setup-dotnet@v6
-        with:
-          dotnet-version: ${{ env.DOTNET_VERSION }}
 
       - name: Fetch ANGLE
         run: python ./dist/scripts/install_angle.py
@@ -271,15 +237,8 @@ jobs:
           scons-flags: ${{ env.SCONS_FLAGS }} arch=arm64 vulkan=yes accesskit=yes angle=yes
           build-name: ${{ env.BUILD_NAME_INPUT }}
 
-      # The runner is an arm64 machine, so the arm64 build runs here.
-      - name: Generate C# glue
-        run: ${{ env.BIN }} --headless --generate-csharp-glue ./engine/modules/scripting/csharp/glue
-
-      - name: Build .NET solutions
-        run: ./engine/modules/scripting/csharp/build_scripts/build_assemblies.py --orblit-output-dir=./bin --orblit-platform=macos
-
       # The same flags as the arm64 build leave the objects up to date. generate_bundle then
-      # merges both architectures, copies OrblitSharp into the bundle and signs it ad hoc.
+      # merges both architectures and signs the bundle ad hoc.
       - name: Assemble the app bundle
         uses: ./.github/actions/scons-build
         with:
@@ -292,7 +251,6 @@ jobs:
         run: |
           mv "$(ls -d bin/*.app)" "Orblit Engine.app"
           macos="Orblit Engine.app/Contents/MacOS"
-          test -d "Orblit Engine.app/Contents/Resources/OrblitSharp"
           strip -x "$macos/Orblit"
           lipo -info "$macos/Orblit"
 
@@ -361,7 +319,7 @@ jobs:
       - name: Name the template
         run: |
           mkdir templates
-          cp "bin/orblit.linuxbsd.$MATRIX_TARGET.x86_64.csharp" "templates/linux_${MATRIX_TARGET#template_}.x86_64"
+          cp "bin/orblit.linuxbsd.$MATRIX_TARGET.x86_64" "templates/linux_${MATRIX_TARGET#template_}.x86_64"
           strip templates/*
 
       - name: Upload the template
@@ -418,8 +376,8 @@ jobs:
         run: |
           mkdir templates
           kind=${MATRIX_TARGET#template_}
-          cp "bin/orblit.windows.$MATRIX_TARGET.x86_64.csharp.exe" "templates/windows_${kind}_x86_64.exe"
-          cp "bin/orblit.windows.$MATRIX_TARGET.x86_64.csharp.console.exe" "templates/windows_${kind}_x86_64_console.exe"
+          cp "bin/orblit.windows.$MATRIX_TARGET.x86_64.exe" "templates/windows_${kind}_x86_64.exe"
+          cp "bin/orblit.windows.$MATRIX_TARGET.x86_64.console.exe" "templates/windows_${kind}_x86_64_console.exe"
           if [ "$kind" = release ]; then
             for dll in D3D12Core d3d12SDKLayers; do
               cp "bin/$dll.dll" "templates/$dll.x86_64.dll"
@@ -484,7 +442,7 @@ jobs:
         run: |
           mkdir templates
           out="templates/orblit_macos_${MATRIX_TARGET#template_}.universal"
-          lipo -create "bin/orblit.macos.$MATRIX_TARGET.x86_64.csharp" "bin/orblit.macos.$MATRIX_TARGET.arm64.csharp" -output "$out"
+          lipo -create "bin/orblit.macos.$MATRIX_TARGET.x86_64" "bin/orblit.macos.$MATRIX_TARGET.arm64" -output "$out"
           strip -x "$out"
           lipo -info "$out"
 

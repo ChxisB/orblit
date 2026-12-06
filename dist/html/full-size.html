@@ -111,7 +111,6 @@ body {
 		<script>
 const ORBLIT_CONFIG = $ORBLIT_CONFIG;
 const ORBLIT_THREADS_ENABLED = $ORBLIT_THREADS_ENABLED;
-const ORBLIT_GAME_GLUE = '$ORBLIT_GAME_GLUE';
 const engine = new Engine(ORBLIT_CONFIG);
 
 (function () {
@@ -208,12 +207,6 @@ const engine = new Engine(ORBLIT_CONFIG);
 					statusProgress.removeAttribute('max');
 				}
 			},
-		}).then(() => {
-			// The C# game binds entities that the scene made, so it starts second.
-			if (ORBLIT_GAME_GLUE === '') {
-				return null;
-			}
-			return import(`./${ORBLIT_GAME_GLUE}`).then((glue) => glue.attachDotnetGame(engine.rtenv));
 		}).then(() => {
 			setStatusMode('hidden');
 		}, displayFailureNotice);

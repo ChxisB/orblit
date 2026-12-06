@@ -7,17 +7,6 @@
 		Object that holds the project-independent editor settings. These settings are generally visible in the [b]Editor &gt; Editor Settings[/b] menu.
 		Property names use slash delimiters to distinguish sections. Setting values can be of any [Variant] type. It's recommended to use [code]snake_case[/code] for editor settings to be consistent with the Orblit editor itself.
 		Editor settings are saved automatically when changed.
-		Accessing the settings can be done using the following methods, such as:
-		[codeblocks]
-		[csharp]
-		EditorSettings settings = EditorInterface.Singleton.GetEditorSettings();
-		// `settings.set("some/property", value)` also works as this class overrides `_set()` internally.
-		settings.SetSetting("some/property", Value);
-		// `settings.get("some/property", value)` also works as this class overrides `_get()` internally.
-		settings.GetSetting("some/property");
-		Orblit.Collections.Array&lt;Orblit.Collections.Dictionary&gt; listOfSettings = settings.GetPropertyList();
-		[/csharp]
-		[/codeblocks]
 		[b]Note:[/b] This class shouldn't be instantiated directly. Instead, access the singleton using [method EditorInterface.get_editor_settings].
 	</description>
 	<tutorials>
@@ -31,22 +20,6 @@
 				- [code]name[/code]: [String] (the name of the property)
 				- [code]type[/code]: [int] (see [enum Variant.Type])
 				- optionally [code]hint[/code]: [int] (see [enum PropertyHint]) and [code]hint_string[/code]: [String]
-				[codeblocks]
-				[csharp]
-				var settings = GetEditorInterface().GetEditorSettings();
-				settings.Set("category/property_name", 0);
-
-				var propertyInfo = new Orblit.Collections.Dictionary
-				{
-					{ "name", "category/propertyName" },
-					{ "type", Variant.Type.Int },
-					{ "hint", PropertyHint.Enum },
-					{ "hint_string", "one,two,three" },
-				};
-
-				settings.AddPropertyInfo(propertyInfo);
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="add_shortcut">
@@ -1677,7 +1650,7 @@
 			The script editor's background color for the line the caret is currently on. This should be set to a translucent color so that it can display on top of other line color modifiers such as [member text_editor/theme/highlighting/mark_color].
 		</member>
 		<member name="text_editor/theme/highlighting/doc_comment_color" type="Color" setter="" getter="">
-			The script editor's documentation comment color. In C#, this is used for comments starting with [code]///[/code] or [code]/**[/code].
+			The script editor's documentation comment color.
 		</member>
 		<member name="text_editor/theme/highlighting/engine_type_color" type="Color" setter="" getter="">
 			The script editor's engine type color ([Object], [Mesh], [Entity], ...).

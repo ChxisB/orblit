@@ -9,13 +9,6 @@
 		The swap frees the current scene, so the transition must not be inside it. Put it in an autoload. A call from inside the current scene returns [constant @GlobalScope.ERR_UNCONFIGURED].
 		A game draws its own loading screen. Show it on [signal covered] and move a bar with [signal load_progress]. Call [method preload_scene] early and the load is done by the time the cover is closed.
 		The code below hides the screen with a 0.8 second fade and opens the next level. It assumes the transition is an autoload named [code]Transition[/code].
-		[codeblocks]
-		[csharp]
-		SceneTransition transition = (SceneTransition)GetEntity("/root/Transition");
-		transition.Duration = 0.8f;
-		transition.ChangeSceneToFile("res://levels/two.oscn");
-		[/csharp]
-		[/codeblocks]
 		[Stage] is unchanged. A game that wants a cut calls [method Stage.change_scene_to_file] as before.
 	</description>
 	<tutorials>

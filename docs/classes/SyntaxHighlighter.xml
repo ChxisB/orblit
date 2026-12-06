@@ -55,37 +55,6 @@
 				}
 				[/codeblock]
 				[b]Example:[/b] Sample implementation. Colors the word [code]Orblit[/code] blue.
-				[codeblocks]
-				[csharp]
-				public override Dictionary _GetLineSyntaxHighlighting(int line)
-				{
-					string patternText = "Orblit";
-					Dictionary result = new Dictionary();
-					TextEdit textEdit = GetTextEdit();
-					string lineText = textEdit.GetLine(line);
-
-					var pos = lineText.Find(patternText);
-					while (pos != -1)
-					{
-						result[pos] = new Dictionary()
-						{
-							{ "color", new Color(0.0f, 0.0f, 1.0f) }
-						};
-						var endPos = pos + patternText.Length;
-						pos = lineText.Find(patternText, endPos);
-						if (pos != endPos)
-						{
-							result[endPos] = new Dictionary()
-							{
-								{ "color", new Color(1.0f, 1.0f, 1.0f) }
-							};
-						}
-					}
-
-					return result;
-				}
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="get_text_edit" qualifiers="const">

@@ -43,21 +43,6 @@
 			<param index="0" name="point" type="Vector2" />
 			<description>
 				Returns [code]true[/code] if [param point] falls inside the polygon area.
-				[codeblocks]
-				[csharp]
-				var polygonPathFinder = new PolygonPathFinder();
-				Vector2[] points =
-				[
-					new Vector2(0.0f, 0.0f),
-					new Vector2(1.0f, 0.0f),
-					new Vector2(0.0f, 1.0f)
-				];
-				int[] connections = [0, 1, 1, 2, 2, 0];
-				polygonPathFinder.Setup(points, connections);
-				Orb.Print(polygonPathFinder.IsPointInside(new Vector2(0.2f, 0.2f))); // Prints True
-				Orb.Print(polygonPathFinder.IsPointInside(new Vector2(1.0f, 1.0f))); // Prints False
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 		<method name="set_point_penalty">
@@ -74,19 +59,6 @@
 			<description>
 				Sets up [PolygonPathFinder] with an array of points that define the vertices of the polygon, and an array of indices that determine the edges of the polygon.
 				The length of [param connections] must be even, returns an error if odd.
-				[codeblocks]
-				[csharp]
-				var polygonPathFinder = new PolygonPathFinder();
-				Vector2[] points =
-				[
-					new Vector2(0.0f, 0.0f),
-					new Vector2(1.0f, 0.0f),
-					new Vector2(0.0f, 1.0f)
-				];
-				int[] connections = [0, 1, 1, 2, 2, 0];
-				polygonPathFinder.Setup(points, connections);
-				[/csharp]
-				[/codeblocks]
 			</description>
 		</method>
 	</methods>
