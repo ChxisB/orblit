@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Interactable3D" inherits="Area3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Something the player can use: a door, a lever, a pickup, a character to talk to.
+	</brief_description>
+	<description>
+		An interactable is an area. Give it a collision shape that covers the thing, and add a script or a signal connection for what happens on use. An [Interactor3D] finds it through the physics broadphase, so a level can hold thousands of them and nothing walks a list.
+		[member prompt] is the text a prompt label shows, such as [code]Open the door[/code]. [member rank] and [member max_distance] decide which interactable wins when two are in reach. [member hold_time] asks the player to hold the button. [member single_use] and [member cooldown] limit how often it works.
+		The area does not watch for bodies, so [member Area3D.monitoring] is off. Turn it on if the same area also needs [signal Area3D.body_entered].
+		[signal interacted] is the signal to connect. The others are for the prompt: [signal focused] and [signal unfocused] show and hide it, and [signal hold_progressed] drives a ring or a bar.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="is_available" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if an [Interactor3D] may select this interactable. It is [code]false[/code] while [member enabled] is off, after a [member single_use] interactable has been used, and during the [member cooldown].
+			</description>
+		</method>
+		<method name="reset">
+			<return type="void" />
+			<description>
+				Clears the used flag and the cooldown, so the interactable works again. A [member single_use] interactable stays spent until this is called.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="cooldown" type="float" setter="set_cooldown" getter="get_cooldown" default="0.0">
+			Seconds after a use during which the interactable cannot be selected. [code]0[/code] means no wait.
+		</member>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			If [code]false[/code], no interactor selects this interactable. Turn it off while a door is locked, then on again when the key is used.
+		</member>
+		<member name="hold_time" type="float" setter="set_hold_time" getter="get_hold_time" default="0.0">
+			Seconds the player must hold the interact button. [code]0[/code] means a press is enough. Letting go early cancels the hold.
+		</member>
+		<member name="max_distance" type="float" setter="set_max_distance" getter="get_max_distance" default="0.0">
+			The farthest the interactor may be, in meters, for this interactable to count. [code]0[/code] means only the reach of the interactor limits it. Use it for a small thing in a scan that reaches far.
+		</member>
+		<member name="monitoring" type="bool" setter="set_monitoring" getter="is_monitoring" overrides="Area3D" default="false">
+			Off by default. An [Interactor3D] finds this area with a physics query, so the area never has to watch for bodies. Leave it off. Turning it on makes the area report every body that enters it, which costs time and does nothing here.
+		</member>
+		<member name="prompt" type="String" setter="set_prompt" getter="get_prompt" default="&quot;&quot;">
+			The text to show while this interactable is the target. Read it with [method Interactor3D.get_prompt].
+		</member>
+		<member name="rank" type="int" setter="set_rank" getter="get_rank" default="0">
+			When two interactables are valid, the higher rank wins, even if the other is nearer. At equal rank the nearer one wins. Give a quest giver a higher rank than the crate beside them.
+		</member>
+		<member name="single_use" type="bool" setter="set_single_use" getter="is_single_use" default="false">
+			If [code]true[/code], the interactable works once. Call [method reset] to use it again.
+		</member>
+	</members>
+	<signals>
+		<signal name="focused">
+			<param index="0" name="interactor" type="Interactor3D" />
+			<description>
+				Emitted when [param interactor] makes this its target. Show the prompt here.
+			</description>
+		</signal>
+		<signal name="hold_cancelled">
+			<param index="0" name="interactor" type="Interactor3D" />
+			<description>
+				Emitted when a hold ends before it finishes, because the player let go or the target changed.
+			</description>
+		</signal>
+		<signal name="hold_progressed">
+			<param index="0" name="interactor" type="Interactor3D" />
+			<param index="1" name="fraction" type="float" />
+			<description>
+				Emitted every step of a hold, with [param fraction] from [code]0[/code] to [code]1[/code]. It is not emitted for an interactable with no [member hold_time].
+			</description>
+		</signal>
+		<signal name="interacted">
+			<param index="0" name="interactor" type="Interactor3D" />
+			<description>
+				Emitted when [param interactor] uses this interactable. Connect to this for what the interaction does.
+			</description>
+		</signal>
+		<signal name="unfocused">
+			<param index="0" name="interactor" type="Interactor3D" />
+			<description>
+				Emitted when [param interactor] stops targeting this interactable. Hide the prompt here.
+			</description>
+		</signal>
+	</signals>
+</class>
