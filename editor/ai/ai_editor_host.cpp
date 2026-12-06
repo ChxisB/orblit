@@ -103,6 +103,39 @@ Vector<String> _find_files(const String &p_extension) {
 	return files;
 }
 
+// How often the editor looks at the engine it waits for.
+constexpr int ENGINE_POLL_MSEC = 50;
+
+bool _has_open_scene_edits() {
+	return EditorNode::get_singleton()->is_scene_unsaved(EditorNode::get_editor_data().get_edited_scene());
+}
+
+// Starts this program again to play a scene, and waits for it.
+AiEngineRun _run_engine(const Vector<String> &p_arguments, int p_limit_seconds) {
+	OS *os = OS::get_singleton();
+	List<String> arguments;
+	for (const String &argument : p_arguments) {
+		arguments.push_back(argument);
+	}
+	AiEngineRun run;
+	ProcessID process = 0;
+	if (os->create_process(os->get_executable_path(), arguments, &process) != OK) {
+		run.started = false;
+		return run;
+	}
+	const uint64_t begun = os->get_ticks_msec();
+	while (os->is_process_running(process)) {
+		if (os->get_ticks_msec() - begun > uint64_t(p_limit_seconds) * 1000) {
+			os->kill(process);
+			run.timed_out = true;
+			return run;
+		}
+		os->delay_usec(ENGINE_POLL_MSEC * 1000);
+	}
+	run.exit_code = os->get_process_exit_code(process);
+	return run;
+}
+
 } // namespace
 
 // One undo action holds the whole tool call. The changes already ran, so the action is recorded and not run again.
@@ -151,6 +184,17 @@ AiGraphHooks AiEditorHost::_make_graph_hooks() {
 		// The loader hands out one copy per path, so this is the copy an open tab edits.
 		EditorNode::get_singleton()->emit_signal(SNAME("resource_saved"), ResourceLoader::load(p_path));
 	};
+	return hooks;
+}
+
+AiRenderHooks AiEditorHost::_make_render_hooks() {
+	AiRenderHooks hooks;
+	hooks.get_open_scene = _get_scene_file;
+	hooks.find_scenes = []() { return _find_files("oscn"); };
+	hooks.has_edits = _has_open_scene_edits;
+	hooks.save_scene = _save_scene;
+	hooks.get_project_folder = []() { return ProjectSettings::get_singleton()->get_resource_path(); };
+	hooks.run_engine = _run_engine;
 	return hooks;
 }
 
@@ -212,6 +256,7 @@ AiEditorHost::AiEditorHost() :
 		scene_tools(undo, _make_scene_hooks()),
 		project_tools(_make_project_hooks()),
 		graph_tools(_make_graph_hooks()),
+		render_tools(_make_render_hooks()),
 		catalog(undo),
 		keys(_make_user_store(), [](const String &p_name) { return OS::get_singleton()->get_environment(p_name); }),
 		choice(_make_project_store()),
@@ -221,6 +266,7 @@ AiEditorHost::AiEditorHost() :
 	scene_tools.add_tools(catalog);
 	project_tools.add_tools(catalog);
 	graph_tools.add_tools(catalog);
+	render_tools.add_tools(catalog);
 	// A link that cannot start stays off, and the panel shows it off.
 	(void)link.restore();
 }

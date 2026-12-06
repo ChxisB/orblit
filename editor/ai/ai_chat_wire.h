@@ -16,12 +16,14 @@ struct AiChatCall {
 	Dictionary args;
 };
 
-// What a tool answered, matched to its call by id. An error holds the tool's code and message as text.
+// What a tool answered, matched to its call by id. An error holds the tool's code and message as text. A picture holds
+// its mime_type and its data as base64, and is empty when the tool drew none.
 struct AiChatAnswer {
 	String call_id;
 	String name;
 	String text;
 	bool is_error = false;
+	Dictionary image;
 };
 
 // What the model said and asked for in one reply. The echo is the reply as the service sent it. A service that must

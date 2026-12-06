@@ -97,6 +97,33 @@ bool _has_header(const AiHttpRequest &p_request, const String &p_header) {
 	return p_request.headers.has(p_header);
 }
 
+// What a tool answers when it drew something: a value of its own and the picture under image.
+Dictionary _make_picture_value() {
+	Dictionary image;
+	image["mime_type"] = "image/png";
+	image["data"] = "AAAA";
+	Dictionary value;
+	value["width"] = 16;
+	value["image"] = image;
+	return value;
+}
+
+Vector<AiChatMessage> _make_picture_conversation() {
+	const AiResult drawn = AiResult::ok(_make_picture_value());
+	AiChatAnswer answer;
+	answer.call_id = "tu_1";
+	answer.name = "render_scene";
+	answer.text = drawn.get_text();
+	answer.image = drawn.get_picture();
+	Vector<AiChatAnswer> answers;
+	answers.push_back(answer);
+	Vector<AiChatMessage> messages;
+	messages.push_back(AiChatMessage::from_person("Show me."));
+	messages.push_back(_make_model_message(_make_call("tu_1", "render_scene", "{}")));
+	messages.push_back(AiChatMessage::from_tools(answers));
+	return messages;
+}
+
 TEST_CASE("[Editor][AiChat] A Claude request carries the key in a header, the tools and the history") {
 	const AiHttpRequest request = AiChatWire::build_request(_make_ask("claude"), _make_conversation(true), _make_tools());
 	CHECK(request.url == "https://api.anthropic.com/v1/messages");
@@ -300,6 +327,9 @@ class Chat {
 		tool.kind = p_kind;
 		tool.run = [this, p_name](const AiArgs &) {
 			ran.push_back(p_name);
+			if (p_name == "draw") {
+				return AiResult::ok(_make_picture_value());
+			}
 			return p_name == "broken" ? AiResult::fail("not_found", "Nothing is here.") : AiResult::ok();
 		};
 		catalog.add(tool);
@@ -319,6 +349,7 @@ public:
 			session(catalog, _make_ports()) {
 		_add_tool("echo", AiKind::READ, AiArg::text("word", "A word."));
 		_add_tool("broken", AiKind::READ, AiArg::text("word", "A word."));
+		_add_tool("draw", AiKind::READ, AiArg::text("word", "A word."));
 		_add_tool("scene_create", AiKind::WRITES_FILE, AiArg::text("scene", "A scene."));
 		_add_tool("project_settings", AiKind::READ, AiArg::text("action", "An action."));
 	}
@@ -529,6 +560,61 @@ TEST_CASE("[Editor][AiChat] A new chat clears the lines, but not while a turn ru
 	CHECK(chat.session.get_lines().is_empty());
 	REQUIRE(chat.session.send("Fresh."));
 	CHECK(Array(_parse(chat.sent[1].body)["messages"]).size() == 1);
+}
+
+TEST_CASE("[Editor][AiChat] Claude gets a picture inside the tool result") {
+	const Dictionary body = _parse(AiChatWire::build_request(_make_ask("claude"), _make_picture_conversation(), _make_tools()).body);
+	const Array messages = body["messages"];
+	const Array results = Dictionary(messages[messages.size() - 1])["content"];
+	const Array content = Dictionary(results[0])["content"];
+	REQUIRE(content.size() == 2);
+	CHECK(String(Dictionary(content[0])["type"]) == "text");
+	CHECK_FALSE(String(Dictionary(content[0])["text"]).contains("AAAA"));
+	const Dictionary image = content[1];
+	CHECK(String(image["type"]) == "image");
+	const Dictionary source = image["source"];
+	CHECK(String(source["type"]) == "base64");
+	CHECK(String(source["media_type"]) == "image/png");
+	CHECK(String(source["data"]) == "AAAA");
+}
+
+TEST_CASE("[Editor][AiChat] Gemini gets a picture as a part after the responses") {
+	const Dictionary body = _parse(AiChatWire::build_request(_make_ask("gemini"), _make_picture_conversation(), _make_tools()).body);
+	const Array contents = body["contents"];
+	const Array parts = Dictionary(contents[contents.size() - 1])["parts"];
+	REQUIRE(parts.size() == 2);
+	CHECK(Dictionary(parts[0]).has("functionResponse"));
+	const Dictionary data = Dictionary(parts[1])["inlineData"];
+	CHECK(String(data["mimeType"]) == "image/png");
+	CHECK(String(data["data"]) == "AAAA");
+}
+
+TEST_CASE("[Editor][AiChat] OpenAI gets a picture in a user message after the tool message") {
+	const Dictionary body = _parse(AiChatWire::build_request(_make_ask("openai"), _make_picture_conversation(), _make_tools()).body);
+	const Array messages = body["messages"];
+	REQUIRE(messages.size() == 5);
+	CHECK(String(Dictionary(messages[3])["role"]) == "tool");
+	CHECK_FALSE(String(Dictionary(messages[3])["content"]).contains("AAAA"));
+	const Dictionary last = messages[4];
+	CHECK(String(last["role"]) == "user");
+	const Array parts = last["content"];
+	REQUIRE(parts.size() == 2);
+	CHECK(String(Dictionary(parts[0])["text"]).contains("render_scene"));
+	CHECK(String(Dictionary(Dictionary(parts[1])["image_url"])["url"]) == "data:image/png;base64,AAAA");
+}
+
+TEST_CASE("[Editor][AiChat] A tool's picture goes back in the next request and stays out of the text") {
+	Chat chat;
+	REQUIRE(chat.session.send("Draw it."));
+	chat.reply_json(_claude_call("draw", "{}"));
+	REQUIRE(chat.sent.size() == 2);
+	const Array messages = _parse(chat.sent[1].body)["messages"];
+	const Array results = Dictionary(messages[messages.size() - 1])["content"];
+	const Array content = Dictionary(results[0])["content"];
+	REQUIRE(content.size() == 2);
+	CHECK(String(Dictionary(content[0])["text"]).contains("\"width\":16"));
+	CHECK(String(Dictionary(Dictionary(content[1])["source"])["data"]) == "AAAA");
+	CHECK_FALSE(chat.get_last().text.contains("AAAA"));
 }
 
 } // namespace TestAiChat
