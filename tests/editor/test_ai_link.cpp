@@ -7,7 +7,6 @@ TEST_FORCE_LINK(test_ai_link)
 
 #ifdef TOOLS_ENABLED
 
-#include "core/containers/hash_map.h"
 #include "core/containers/safe_refcount.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -23,6 +22,7 @@ TEST_FORCE_LINK(test_ai_link)
 #include "editor/ai/ai_live_link.h"
 #include "editor/ai/ai_mcp_attach.h"
 #include "editor/ai/ai_mcp_server.h"
+#include "tests/ai_memory_store.h"
 #include "tests/test_utils.h"
 
 namespace TestAiLink {
@@ -477,19 +477,11 @@ TEST_CASE("[Editor][AiLink] The live link runs a call on the main thread behind 
 
 TEST_CASE("[Editor][AiLink] The service keeps the choice, the record and the log") {
 	Tools tools;
-	HashMap<String, String> values;
+	AiMemoryStore memory;
 	AiLinkSetup setup;
 	setup.version = "1";
 	setup.record_file = _fresh_file(TestUtils::get_temp_path("ai_link_service"), "link.json");
-	setup.store.get = [&values](const String &p_key) { return values.has(p_key) ? values[p_key] : String(); };
-	setup.store.set = [&values](const String &p_key, const String &p_value) {
-		if (p_value.is_empty()) {
-			values.erase(p_key);
-		} else {
-			values[p_key] = p_value;
-		}
-		return OK;
-	};
+	setup.store = memory.get_store();
 	setup.get_time = []() { return String("12:00:00"); };
 
 	{
