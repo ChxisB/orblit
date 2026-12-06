@@ -12,6 +12,7 @@ TEST_FORCE_LINK(test_editor_header)
 #include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
+#include "editor/widgets/editor_title_bar.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/scene_string_names.h"
 
@@ -127,6 +128,15 @@ TEST_CASE("[Editor][EditorHeader] The assistant button has no fill until it is h
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
 	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorHeader] The menu row is 44 px with pills and 36 px without") {
+	CHECK(EditorTitleBar::get_row_height(true, 0) == EDSCALE_RND(44));
+	CHECK(EditorTitleBar::get_row_height(false, 0) == EDSCALE_RND(36));
+
+	// The window buttons may need more room than the row would give.
+	CHECK(EditorTitleBar::get_row_height(false, 60) == 60);
+	CHECK(EditorTitleBar::get_row_height(true, 60) == 60);
 }
 
 } // namespace TestEditorHeader
