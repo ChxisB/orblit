@@ -9,7 +9,6 @@
 #include "editor/editor_node.h"
 #include "editor/plugins/editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
-#include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 
@@ -74,6 +73,11 @@ bool EditorMainScreen::can_switch_dock() const {
 	}
 	EditorDock *dock = get_dock(get_current_tab());
 	return dock->is_allow_switch_screen();
+}
+
+bool EditorMainScreen::is_focus_in_other_view(const Control *p_main_screen, const Control *p_view) {
+	const Control *focus = p_main_screen->get_viewport()->gui_get_focus_owner();
+	return focus != nullptr && p_main_screen->is_ancestor_of(focus) && focus != p_view && !p_view->is_ancestor_of(focus);
 }
 
 void EditorMainScreen::select_next() {
