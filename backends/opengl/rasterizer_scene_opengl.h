@@ -648,6 +648,8 @@ private:
 		DirectionalShadowData *directional_shadows = nullptr;
 		GLuint directional_shadow_buffer = 0;
 		RenderingSystemEnums::ShadowQuality directional_shadow_quality = RenderingSystemEnums::ShadowQuality::SHADOW_QUALITY_SOFT_LOW;
+		// Colour times energy times volumetric fog energy, summed over the directional lights of the frame.
+		Color directional_fog_light = Color(0, 0, 0, 0);
 	} scene_state;
 
 	struct RenderListParameters {
@@ -730,6 +732,9 @@ private:
 
 	void _setup_lights(const RenderDataGLES3 *in_render_data, bool in_using_shadows, uint32_t &out_directional_light_count, uint32_t &out_omni_light_count, uint32_t &out_spot_light_count, uint32_t &out_area_light_count, uint32_t &out_directional_shadow_count);
 	void _bind_global_shader_parameters();
+	bool _volumetric_fog_stands_in(RID in_env) const;
+	void _setup_volumetric_fog_stand_in(RID in_env);
+	void _setup_fog(RID in_env);
 	void _setup_environment(const RenderDataGLES3 *in_render_data, bool in_no_fog, const Size2i &in_screen_size, bool in_flip_y, const Color &in_default_bg_color, bool in_pancake_shadows, float in_shadow_bias = 0.0);
 	void _fill_render_list(RenderListType in_render_list, const RenderDataGLES3 *in_render_data, PassMode in_pass_mode, bool in_append = false);
 	void _render_shadows(const RenderDataGLES3 *in_render_data, const Size2i &in_viewport_size = Size2i(1, 1));
