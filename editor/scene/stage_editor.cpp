@@ -19,6 +19,7 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
+#include "editor/scene/stage_kind_names.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
@@ -33,6 +34,32 @@
 #include "scene/ui/flow_container.h"
 #include "scene/ui/label.h"
 #include "scene/ui/texture_rect.h"
+
+namespace {
+
+// The kind is a little smaller than the name, so it reads as a note on it.
+constexpr int KIND_NAME_SIZE_STEP = 2;
+// Pixels at 100 percent scale. The indent is a guess at what the tree draws
+// for one level plus the icon, enough to keep the kind off a long name.
+constexpr int KIND_NAME_EDGE = 6;
+constexpr int KIND_NAME_GAP = 6;
+constexpr int KIND_NAME_INDENT = 32;
+constexpr int KIND_NAME_NAME_ROOM = 12;
+
+// A function, because a StringName built at load time runs before the name table exists.
+const StringName &_get_kind_meta() {
+	return SNAME("_kind_name");
+}
+
+int _get_depth(const TreeItem *p_item) {
+	int depth = 0;
+	for (const TreeItem *up = p_item->get_parent(); up != nullptr; up = up->get_parent()) {
+		depth++;
+	}
+	return depth;
+}
+
+} // namespace
 
 Entity *StageEditor::get_scene_node() const {
 	ERR_FAIL_COND_V(!is_inside_stage(), nullptr);
@@ -491,6 +518,7 @@ void StageEditor::_update_node(Entity *p_node, TreeItem *p_item, bool p_part_of_
 	Ref<Texture2D> icon = EditorNode::get_singleton()->get_object_icon(p_node);
 	p_item->set_icon(0, icon);
 	p_item->set_metadata(0, _get_node_path(p_node));
+	p_item->set_meta(_get_kind_meta(), is_scene_tree_dock ? StageKindNames::get_plain_name(p_node->get_class_name()) : String());
 
 	if (!p_node->is_connected("child_order_changed", callable_mp(this, &StageEditor::_node_child_order_changed))) {
 		p_node->connect("child_order_changed", callable_mp(this, &StageEditor::_node_child_order_changed).bind(p_node));
@@ -723,6 +751,38 @@ void StageEditor::_update_node(Entity *p_node, TreeItem *p_item, bool p_part_of_
 		} else {
 			p_item->set_as_cursor(0);
 		}
+	}
+}
+
+// The kind sits at the right of the row, before its buttons, because the tree
+// draws a cell as one run of text in one color and offers no spot after the name.
+void StageEditor::_draw_kind_names() {
+	TreeItem *item = tree->get_item_at_position(Point2(1, 1));
+	if (item == nullptr) {
+		return;
+	}
+	const Ref<Font> font = tree->get_theme_font(SceneStringName(font), SNAME("Tree"));
+	const int font_size = MAX(tree->get_theme_font_size(SceneStringName(font_size), SNAME("Tree")) - KIND_NAME_SIZE_STEP, 1);
+	const Color color = get_theme_color(SNAME("font_placeholder_color"), EditorStringName(Editor));
+	const float scroll_width = tree->get_vscroll_bar()->is_visible() ? tree->get_vscroll_bar()->get_size().x : 0;
+	const float edge = tree->get_size().x - scroll_width - EDSCALE_RND(KIND_NAME_EDGE);
+	const float name_room = EDSCALE_RND(KIND_NAME_NAME_ROOM);
+	const float row_step = tree->get_item_rect(item, 0).size.y;
+	float row_top = tree->get_item_rect(item, 0).position.y;
+	for (; item != nullptr && row_top < tree->get_size().y; item = item->get_next_visible(), row_top += row_step) {
+		const String kind = item->get_meta(_get_kind_meta(), String());
+		if (kind.is_empty()) {
+			continue;
+		}
+		const int buttons = item->get_button_count(0);
+		const float right = buttons > 0 ? tree->get_item_rect(item, 0, 0).position.x - EDSCALE_RND(KIND_NAME_GAP) : edge;
+		const float width = font->get_string_size(kind, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x;
+		const float name_end = EDSCALE_RND(KIND_NAME_INDENT) * _get_depth(item) + font->get_string_size(item->get_text(0), HORIZONTAL_ALIGNMENT_LEFT, -1, tree->get_theme_font_size(SceneStringName(font_size), SNAME("Tree"))).x;
+		if (right - width < name_end + name_room) {
+			continue;
+		}
+		const float baseline = row_top + (row_step - font->get_height(font_size)) * 0.5 + font->get_ascent(font_size);
+		tree->draw_string(font, Point2(right - width, baseline), kind, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color);
 	}
 }
 
@@ -2313,6 +2373,7 @@ StageEditor::StageEditor(bool p_label, bool p_can_rename, bool p_can_open_instan
 	tree->connect("button_clicked", callable_mp(this, &StageEditor::_cell_button_pressed));
 	tree->connect("nothing_selected", callable_mp(this, &StageEditor::_deselect_items));
 	tree->connect(SceneStringName(gui_input), callable_mp(this, &StageEditor::_gui_input));
+	tree->connect(SceneStringName(draw), callable_mp(this, &StageEditor::_draw_kind_names));
 
 	error = memnew(AcceptDialog);
 	add_child(error);
