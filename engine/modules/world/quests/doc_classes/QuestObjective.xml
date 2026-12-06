@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="QuestObjective" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One goal of a quest, such as "Collect 3 herbs" or "Speak to the elder".
+	</brief_description>
+	<description>
+		An objective counts events. Your game calls [method QuestLog.report] with a key, and every objective of an active quest whose [member event_key] matches that key moves up by the amount reported. The objective is done when its count reaches [member required].
+		An objective never looks at the world. It only counts the keys you report, so a pickup, a kill or a conversation all work the same way. Pick one key per kind of event, for example [code]"herb"[/code] or [code]"talked_to_elder"[/code].
+		Two objectives may share a key. Both count the same report.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="description" type="String" setter="set_description" getter="get_description" default="&quot;&quot;">
+			The text to show the player, such as "Collect 3 herbs". The quest log does not read it.
+		</member>
+		<member name="event_key" type="StringName" setter="set_event_key" getter="get_event_key" default="&amp;&quot;&quot;">
+			The key this objective counts. An objective with an empty key can never finish.
+		</member>
+		<member name="objective_id" type="StringName" setter="set_objective_id" getter="get_objective_id" default="&amp;&quot;&quot;">
+			The name used to ask about this objective with [method QuestLog.get_objective_progress]. It must be different for each objective of one quest.
+		</member>
+		<member name="required" type="int" setter="set_required" getter="get_required" default="1">
+			How many events finish the objective. It is never below [code]1[/code].
+		</member>
+	</members>
+</class>

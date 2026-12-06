@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="QuestDefinition" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One quest or mission, with its title and its list of objectives.
+	</brief_description>
+	<description>
+		A definition names a quest and lists the [QuestObjective] resources the player must finish. A [QuestLog] finds a quest by its [member quest_id], so give each quest a different id.
+		A quest is complete when every objective is done. With [member ordered] off, the objectives may finish in any order. With [member ordered] on, only the first unfinished objective counts events, so the player must go in list order.
+		A quest with no objectives completes as soon as it starts.
+		The title and description are for your own interface. The log does not read them. Save a definition as a [code].tres[/code] file and share it between every log that can start the quest.
+		A log copies the objective keys and counts when the quest starts. Changing a definition afterward does not change a quest already running.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="description" type="String" setter="set_description" getter="get_description" default="&quot;&quot;">
+			A longer text for a journal page. The log does not use it.
+		</member>
+		<member name="objectives" type="QuestObjective[]" setter="set_objectives" getter="get_objectives" default="[]">
+			The goals of the quest, as an array of [QuestObjective]. An empty entry never finishes, so a quest that holds one cannot complete.
+		</member>
+		<member name="ordered" type="bool" setter="set_ordered" getter="is_ordered" default="false">
+			If [code]true[/code], objectives finish one after another in list order. If [code]false[/code], they finish in any order.
+		</member>
+		<member name="quest_id" type="StringName" setter="set_quest_id" getter="get_quest_id" default="&amp;&quot;&quot;">
+			The name used to start, ask about and save the quest. A quest with an empty id cannot be started.
+		</member>
+		<member name="title" type="String" setter="set_title" getter="get_title" default="&quot;&quot;">
+			The name to show the player. The log does not use it.
+		</member>
+	</members>
+</class>
