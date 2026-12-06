@@ -4,9 +4,17 @@
 #include "editor_title_bar.h"
 
 #include "core/object/callable_mp.h"
+#include "editor/themes/editor_scale.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "systems/display/display_system.h"
+
+static constexpr int PILL_ROW_HEIGHT = 44;
+static constexpr int STRIP_HEIGHT = 36;
+
+int EditorTitleBar::get_row_height(bool p_has_pills, int p_window_buttons_bottom) {
+	return MAX(p_window_buttons_bottom, EDSCALE_RND(p_has_pills ? PILL_ROW_HEIGHT : STRIP_HEIGHT));
+}
 
 void EditorTitleBar::gui_input(const Ref<InputEvent> &p_event) {
 	if (!can_move) {

@@ -25,4 +25,7 @@ public:
 
 	void set_can_move_window(bool p_enabled);
 	bool get_can_move_window() const;
+
+	// A row of pill menus is taller than the strip that holds only the window buttons.
+	static int get_row_height(bool p_has_pills, int p_window_buttons_bottom);
 };

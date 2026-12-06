@@ -214,7 +214,6 @@ EditorNode *EditorNode::singleton = nullptr;
 static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
 
 // The menu row holds the pill menus. The sheet below it holds everything else.
-static constexpr int MENU_ROW_HEIGHT = 44;
 static constexpr int MENU_ROW_PAD_LEFT = 20;
 static constexpr int MENU_ROW_PAD_RIGHT = 16;
 static constexpr int SHEET_HEIGHT = 52;
@@ -1706,7 +1705,7 @@ void EditorNode::_titlebar_resized() {
 	const int right_edge = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
 	right_menu_spacer->set_custom_minimum_size(Size2(right_edge + EDSCALE_RND(MENU_ROW_PAD_RIGHT), 0));
 	if (title_bar) {
-		title_bar->set_custom_minimum_size(Size2(0, MAX(margin.z - title_bar->get_global_position().y, EDSCALE_RND(MENU_ROW_HEIGHT))));
+		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(menu_type != MENU_TYPE_GLOBAL, margin.z - title_bar->get_global_position().y)));
 	}
 }
 
@@ -8305,6 +8304,8 @@ void EditorNode::_update_main_menu_type() {
 		return; // Nothing to do.
 	}
 	menu_type = new_menu_type;
+	// The row is shorter when the system menu bar holds the menus.
+	callable_mp(this, &EditorNode::_titlebar_resized).call_deferred();
 
 	// Update menu items.
 	bool dark_mode = DisplaySystem::get_singleton()->is_dark_mode_supported() && DisplaySystem::get_singleton()->is_dark_mode();
