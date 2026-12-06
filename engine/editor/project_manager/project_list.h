@@ -5,6 +5,7 @@
 
 #include "core/io/config_file.h"
 #include "scene/ui/box_container.h"
+#include "scene/ui/panel_container.h"
 #include "scene/ui/scroll_container.h"
 
 class AcceptDialog;
@@ -12,12 +13,13 @@ class Button;
 class HFlowContainer;
 class Label;
 class PopupMenu;
+class ProjectHero;
 class ProjectList;
 class TextureButton;
 class TextureRect;
 
-class ProjectListItemControl : public HBoxContainer {
-	ORBLIT_CLASS(ProjectListItemControl, HBoxContainer)
+class ProjectListItemControl : public PanelContainer {
+	ORBLIT_CLASS(ProjectListItemControl, PanelContainer)
 
 	VBoxContainer *main_vbox = nullptr;
 	TextureButton *favorite_button = nullptr;
@@ -31,11 +33,9 @@ class ProjectListItemControl : public HBoxContainer {
 	TextureRect *project_unsupported_features = nullptr;
 	TextureRect *project_different_version = nullptr;
 	HFlowContainer *tag_container = nullptr;
-	Button *touch_menu_button = nullptr;
+	Button *menu_button = nullptr;
 
 	Color favorite_focus_color;
-
-	int project_title_index = -1;
 
 	bool project_is_missing = false;
 	bool icon_needs_reload = true;
@@ -66,12 +66,6 @@ class ProjectListItemControl : public HBoxContainer {
 	void _accessibility_action_focus(const Variant &p_data);
 	void _accessibility_action_blur(const Variant &p_data);
 
-private:
-	// Caches for resizing project titles.
-
-	int title_fullsize_cache = 0;
-	int tag_size_cache = 0;
-
 protected:
 	void _notification(int p_what);
 	static void register_members();
@@ -81,6 +75,7 @@ public:
 	void set_project_path(const String &p_path);
 	void set_tags(const PackedStringArray &p_tags, ProjectList *p_parent_list);
 	void set_project_icon(const Ref<Texture2D> &p_icon);
+	Ref<Texture2D> get_project_icon() const;
 	void set_last_edited_info(const String &p_info);
 	void set_project_version(const String &p_version);
 	void set_unsupported_features(PackedStringArray p_features);
@@ -92,9 +87,6 @@ public:
 	void set_is_favorite(bool p_favorite);
 	void set_is_missing(bool p_missing);
 	void set_is_grayed(bool p_grayed);
-	void set_project_title_autowrap();
-
-	void resize_project_title(const int p_title_size);
 
 	ProjectListItemControl();
 };
@@ -143,7 +135,8 @@ public:
 		bool missing = false;
 		bool recovery_mode = false;
 		int version = 0;
-		int project_title_index = -1;
+		// Passes the search filter. The featured project is listed but sits in the hero, not the grid.
+		bool listed = true;
 
 		ProjectListItemControl *control = nullptr;
 
@@ -192,9 +185,6 @@ public:
 		String get_last_edited_string() const;
 	};
 
-	int title_size_cache = 0;
-	int window_size_cache = 0;
-
 private:
 	String _config_path;
 	ConfigFile _config;
@@ -210,7 +200,9 @@ private:
 	HashSet<String> _selected_project_paths;
 	String _last_clicked; // Project key
 
-	VBoxContainer *project_list_vbox = nullptr;
+	HFlowContainer *project_list_flow = nullptr;
+	ProjectHero *hero = nullptr;
+	int _featured_index = -1;
 	PopupMenu *project_context_menu = nullptr;
 
 	// Projects scan.
@@ -250,7 +242,13 @@ private:
 	void _on_favorite_pressed(Entity *p_hb);
 	void _on_explore_pressed(const String &p_path);
 
+	int _find_featured_index() const;
+	void _update_hero();
+	void _open_featured();
+	void _open_featured_menu(const Vector2 &p_screen_position);
+
 	void _open_menu(const Vector2 &p_at, Control *p_hb);
+	void _popup_menu(int p_index, const Vector2 &p_screen_position);
 	void _menu_option(int p_option);
 	void _update_menu_icons();
 
@@ -310,10 +308,6 @@ public:
 	const HashSet<String> &get_selected_project_keys() const;
 	int get_single_selected_index() const;
 	void erase_selected_projects(bool p_delete_project_contents);
-
-	// Resize project titles.
-
-	void resize_project_titles();
 
 	// Missing projects.
 

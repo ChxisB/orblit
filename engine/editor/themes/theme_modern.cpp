@@ -129,6 +129,117 @@ static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &
 	}
 }
 
+static void _set_label_look(const Ref<EditorTheme> &p_theme, const StringName &p_type, const Color &p_color, const StringName &p_font, int p_size) {
+	p_theme->set_type_variation(p_type, "Label");
+	p_theme->set_color(SceneStringName(font_color), p_type, p_color);
+	p_theme->set_font(SceneStringName(font), p_type, p_theme->get_font(p_font, EditorStringName(EditorFonts)));
+	p_theme->set_font_size(SceneStringName(font_size), p_type, EDSCALE_RND(p_size));
+}
+
+// The text of the launcher pages.
+static void _shape_launcher_text(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	_set_label_look(p_theme, "LauncherHeading", p_palette.text, "bold", 42);
+	_set_label_look(p_theme, "LauncherPageHeading", p_palette.text, "bold", 32);
+	_set_label_look(p_theme, "LauncherHeroTitle", p_palette.text, "bold", 26);
+	_set_label_look(p_theme, "LauncherLead", p_palette.text_soft, "main", 15);
+	_set_label_look(p_theme, "LauncherSection", p_palette.text_dim, "bold", 11);
+	_set_label_look(p_theme, "LauncherCardTitle", p_palette.text, "bold", 15);
+	_set_label_look(p_theme, "LauncherCardLine", p_palette.text_soft, "main", 13);
+}
+
+static void _set_color_set(const Ref<EditorTheme> &p_theme, const StringName &p_type, const Vector<StringName> &p_names, const Color &p_color) {
+	for (const StringName &name : p_names) {
+		p_theme->set_color(name, p_type, p_color);
+	}
+}
+
+// The launcher buttons: a filled accent button, an outlined one, a nav item and a small icon badge.
+static void _shape_launcher_buttons(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(10);
+	const Color clear(0, 0, 0, 0);
+
+	Ref<StyleBoxFlat> accent = _box(p_palette.accent, clear, radius, 18);
+	Ref<StyleBoxFlat> accent_hover = _box(p_palette.accent.lightened(0.12), clear, radius, 18);
+	p_theme->set_type_variation("LauncherAccentButton", "Button");
+	_set_button_states(p_theme, "LauncherAccentButton", accent, accent_hover, accent_hover);
+	_set_color_set(p_theme, "LauncherAccentButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, p_palette.window);
+
+	p_theme->set_type_variation("LauncherOutlineButton", "Button");
+	_set_button_states(p_theme, "LauncherOutlineButton", _box(clear, p_palette.control_edge, radius, 18), _box(p_palette.raised, p_palette.control_edge_lit, radius, 18), _box(p_palette.raised, p_palette.control_edge_lit, radius, 18));
+	_set_color_set(p_theme, "LauncherOutlineButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_palette.text);
+
+	const int pill = EDSCALE_RND(8);
+	p_theme->set_type_variation("LauncherNavButton", "Button");
+	_set_button_states(p_theme, "LauncherNavButton", _box(clear, clear, pill, 12), _box(p_palette.raised, clear, pill, 12), _box(p_palette.lifted, clear, pill, 12));
+	_set_color_set(p_theme, "LauncherNavButton", { "font_pressed_color", "font_hover_pressed_color", "font_hover_color", "font_focus_color" }, p_palette.text);
+	_set_color_set(p_theme, "LauncherNavButton", { "icon_pressed_color", "icon_hover_pressed_color" }, p_palette.accent);
+	p_theme->set_constant("h_separation", "LauncherNavButton", EDSCALE_RND(12));
+
+	p_theme->set_type_variation("LauncherBadge", "Button");
+	Ref<StyleBoxFlat> badge = _box(p_palette.accent_tint_fill, p_palette.accent_tint_edge, pill, 8);
+	_set_button_states(p_theme, "LauncherBadge", badge, badge, badge);
+	_set_color_set(p_theme, "LauncherBadge", { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_disabled_color" }, p_palette.accent);
+
+	p_theme->set_type_variation("LauncherWordmark", "Button");
+	_set_button_states(p_theme, "LauncherWordmark", _box(clear, clear, pill, 8), _box(clear, clear, pill, 8), _box(clear, clear, pill, 8));
+	p_theme->set_font(SceneStringName(font), "LauncherWordmark", p_theme->get_font("bold", EditorStringName(EditorFonts)));
+	p_theme->set_font_size(SceneStringName(font_size), "LauncherWordmark", EDSCALE_RND(20));
+	p_theme->set_constant("h_separation", "LauncherWordmark", EDSCALE_RND(6));
+	_set_color_set(p_theme, "LauncherWordmark", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_palette.text);
+
+	p_theme->set_type_variation("LauncherGuideLink", "LinkButton");
+	_set_color_set(p_theme, "LauncherGuideLink", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_palette.accent);
+}
+
+// A project is a card. The hover, selected and focus styles draw over its resting box.
+static void _shape_project_cards(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(12);
+	const Color clear(0, 0, 0, 0);
+
+	Ref<StyleBoxFlat> card = _box(p_palette.panel.lerp(p_palette.raised, 0.45), p_palette.line, radius, 12);
+	card->set_content_margin_all(EDSCALE_RND(12));
+	p_theme->set_type_variation("LauncherProjectCard", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "LauncherProjectCard", card);
+
+	Ref<StyleBoxFlat> thumbnail = _box(p_palette.field, clear, EDSCALE_RND(10), 8);
+	thumbnail->set_content_margin_all(EDSCALE_RND(8));
+	p_theme->set_type_variation("LauncherThumbnail", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "LauncherThumbnail", thumbnail);
+
+	const Ref<StyleBoxFlat> chip = _box(Color(p_palette.window, 0.75), p_palette.line, EDSCALE_RND(8), 6);
+	p_theme->set_type_variation("LauncherCardMenu", "Button");
+	_set_button_states(p_theme, "LauncherCardMenu", chip, _box(p_palette.raised, p_palette.control_edge, EDSCALE_RND(8), 6), _box(p_palette.lifted, p_palette.control_edge, EDSCALE_RND(8), 6));
+	_set_color_set(p_theme, "LauncherCardMenu", { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, p_palette.text_soft);
+
+	Ref<StyleBoxFlat> selected = _box(p_palette.accent_tint_fill, p_palette.accent_tint_edge, radius, 0);
+	p_theme->set_stylebox("hovered", "ProjectList", _box(Color(1, 1, 1, 0.04), p_palette.control_edge, radius, 0));
+	p_theme->set_stylebox("selected", "ProjectList", selected);
+	p_theme->set_stylebox("hover_pressed", "ProjectList", selected);
+	p_theme->set_stylebox("focus", "ProjectList", _box(clear, p_palette.accent, radius, 0));
+}
+
+// The launcher is a sidebar island next to a page island. A card sits a little above the page.
+static void _shape_launcher(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(12);
+	const Color clear(0, 0, 0, 0);
+
+	p_theme->set_type_variation("LauncherSidebar", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "LauncherSidebar", _box(p_palette.panel, clear, radius, 14));
+
+	p_theme->set_type_variation("LauncherCard", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "LauncherCard", _box(p_palette.panel.lerp(p_palette.raised, 0.45), p_palette.line, radius, 16));
+
+	Ref<StyleBoxFlat> page = _box(p_palette.panel, clear, radius, 28);
+	page->set_content_margin(SIDE_TOP, EDSCALE_RND(28));
+	page->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(28));
+	p_theme->set_stylebox("panel_container", "ProjectManager", page);
+	p_theme->set_stylebox("project_list", "ProjectManager", _box(clear, clear, 0, 0));
+
+	_shape_launcher_text(p_theme, p_palette);
+	_shape_launcher_buttons(p_theme, p_palette);
+	_shape_project_cards(p_theme, p_palette);
+}
+
 // The design board draws each dock as an island: 12 px apart, rounded, with a pill for the open tab.
 // It runs last, so it restyles what the standard and editor styles built.
 static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeManager::ThemeConfiguration &p_config) {
@@ -3058,5 +3169,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 	if (p_config.palette != nullptr) {
 		_shape_islands(p_theme, p_config);
 		_shape_header(p_theme, *p_config.palette);
+		_shape_launcher(p_theme, *p_config.palette);
 	}
 }
