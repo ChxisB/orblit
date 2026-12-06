@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "crouch_math.h"
 #include "movement_motor.h"
 #include "view_angles.h"
 
@@ -30,18 +31,28 @@ public:
 	};
 
 	static constexpr float DEFAULT_HEIGHT = 1.8f;
+	// Below this a crouch would squash the body to a sliver.
+	static constexpr float MIN_CROUCH_HEIGHT_SCALE = 0.2f;
 
 private:
 	MotorSettings settings;
 	MotorState motor_state;
+	CrouchSettings crouch;
 	ViewAngles view;
 	CharacterBody3D *body = nullptr;
 	// The capsule this controller resized. A shape shared with another body is copied once, so each body keeps its own height.
 	Ref<CapsuleShape3D> fitted_shape;
+	// The capsule radius over the standing height, read once from the capsule as authored.
+	float capsule_radius_ratio = 0.0f;
 	float pitch_limit = ViewAngles::PITCH_LIMIT;
 	float height = DEFAULT_HEIGHT;
 	bool active = true;
 	bool frozen = false;
+	// What the player asked for, apart from what a low ceiling allows.
+	bool crouch_wanted = false;
+	bool crouching = false;
+	// From zero (standing) to one (fully crouched).
+	float crouch_amount = 0.0f;
 
 	Vector2 move;
 	uint8_t pushed_buttons = 0;
@@ -51,6 +62,9 @@ private:
 
 	CharacterBody3D *_find_body() const;
 	void _fit_shape();
+	bool _is_ceiling_low() const;
+	void _update_crouch(const ControlInput &p_input, float p_step_time);
+	void _reset_crouch();
 	ControlInput _build_input() const;
 	void _consume_input();
 
@@ -67,13 +81,13 @@ protected:
 	virtual void after_move(float p_delta) {}
 
 	CharacterBody3D *get_body() const { return body; }
-	// Eyes sit a little below the top of the head.
-	float get_eye_height() const { return height * 0.9f; }
+	// Eyes sit a little below the top of the head, and drop with a crouch.
+	float get_eye_height() const { return get_current_height() * 0.9f; }
 
 public:
 	void tick(double p_delta);
 
-	void set_input(const Vector2 &p_move, bool p_jump, bool p_sprint);
+	void set_input(const Vector2 &p_move, bool p_jump, bool p_sprint, bool p_crouch = false);
 	void look(const Vector2 &p_delta);
 
 	void activate();
@@ -88,6 +102,11 @@ public:
 
 	void set_height(float p_height);
 	float get_height() const { return height; }
+	// The standing height shrunk by the crouch, which is the height the capsule has now.
+	float get_current_height() const { return CrouchMath::height_at(crouch, height, crouch_amount); }
+	float get_crouch_amount() const { return crouch_amount; }
+	// True while the player holds the crouch or a low ceiling keeps the body down.
+	bool is_crouching() const { return crouching; }
 	void set_height_preset(HeightPreset p_preset);
 	HeightPreset get_height_preset() const;
 
@@ -110,6 +129,14 @@ public:
 	float get_coyote_time() const { return settings.coyote_time; }
 	void set_jump_buffer_time(float p_time) { settings.jump_buffer_time = MAX(p_time, 0.0f); }
 	float get_jump_buffer_time() const { return settings.jump_buffer_time; }
+	void set_crouch_height_scale(float p_scale) { crouch.height_scale = CLAMP(p_scale, MIN_CROUCH_HEIGHT_SCALE, 1.0f); }
+	float get_crouch_height_scale() const { return crouch.height_scale; }
+	void set_crouch_speed_scale(float p_scale) { settings.crouch_scale = MAX(p_scale, 0.0f); }
+	float get_crouch_speed_scale() const { return settings.crouch_scale; }
+	void set_crouch_time(float p_time) { crouch.transition_time = MAX(p_time, 0.0f); }
+	float get_crouch_time() const { return crouch.transition_time; }
+	void set_crouch_toggle(bool p_toggle) { crouch.toggle = p_toggle; }
+	bool is_crouch_toggle() const { return crouch.toggle; }
 
 	PackedStringArray get_configuration_warnings() const override;
 };
