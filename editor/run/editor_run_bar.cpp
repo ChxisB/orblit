@@ -596,7 +596,8 @@ EditorRunBar::EditorRunBar() {
 
 	play_button = memnew(Button);
 	main_hbox->add_child(play_button);
-	play_button->set_theme_type_variation("RunBarButton");
+	play_button->set_theme_type_variation("RunBarPlayButton");
+	play_button->set_text(TTRC("Play"));
 	play_button->set_toggle_mode(true);
 	play_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	ED_SHORTCUT_AND_COMMAND("editor/run_project", TTRC("Run Project"), Key::F5);
