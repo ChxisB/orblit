@@ -261,7 +261,7 @@ void CanvasItemEditor::shortcut_input(const Ref<InputEvent> &p_ev) {
 
 	Ref<InputEventKey> k = p_ev;
 
-	if (!is_visible_in_stage()) {
+	if (!is_visible_in_stage() || EditorMainScreen::is_focus_in_other_view(EditorNode::get_editor_main_screen(), this)) {
 		return;
 	}
 
