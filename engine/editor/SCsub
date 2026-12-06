@@ -63,6 +63,7 @@ if env.editor_build:
     env.add_source_files(env.editor_sources, gen_exporters)
     env.add_source_files(env.editor_sources, extractable_cpp)
 
+    SConscript("ai/SCsub")
     SConscript("animation/SCsub")
     SConscript("audio/SCsub")
     SConscript("debugger/SCsub")
