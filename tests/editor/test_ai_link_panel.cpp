@@ -7,7 +7,6 @@ TEST_FORCE_LINK(test_ai_link_panel)
 
 #ifdef TOOLS_ENABLED
 
-#include "core/containers/hash_map.h"
 #include "core/io/dir_access.h"
 #include "core/object/message_queue.h"
 #include "editor/ai/ai_catalogue.h"
@@ -18,46 +17,26 @@ TEST_FORCE_LINK(test_ai_link_panel)
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/check_button.h"
-#include "tests/display_system_mock.h"
+#include "tests/ai_memory_store.h"
+#include "tests/click_helpers.h"
 #include "tests/test_utils.h"
 
 namespace TestAiLinkPanel {
 
-static CheckButton *find_switch(const Entity *p_from) {
-	CheckButton *self = const_cast<CheckButton *>(Object::cast_to<CheckButton>(p_from));
-	if (self != nullptr) {
-		return self;
-	}
-	for (int i = 0; i < p_from->get_child_count(); i++) {
-		CheckButton *found = find_switch(p_from->get_child(i));
-		if (found != nullptr) {
-			return found;
-		}
-	}
-	return nullptr;
-}
-
-static void click(const Point2 &p_at) {
-	SEND_GUI_MOUSE_MOTION_EVENT(p_at, MouseButtonMask::NONE, Key::NONE);
-	SEND_GUI_MOUSE_BUTTON_EVENT(p_at, MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
-	SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(p_at, MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
-}
+using TestClicks::click;
+using TestClicks::find_first;
 
 TEST_CASE("[Stage][Editor][AiLink] A click on the link switch turns the link on and off") {
 	const String folder = TestUtils::get_temp_path("ai_link_panel");
 	DirAccess::make_dir_recursive_absolute(folder);
 	AiUndo undo([](const AiStep &) {});
 	AiCatalogue catalog(undo);
-	HashMap<String, String> values;
+	AiMemoryStore memory;
 	AiLinkSetup setup;
 	setup.version = "1";
 	setup.record_file = folder.path_join("link.json");
 	AiLinkRecord::remove(setup.record_file);
-	setup.store.get = [&values](const String &p_key) { return values.has(p_key) ? values[p_key] : String(); };
-	setup.store.set = [&values](const String &p_key, const String &p_value) {
-		values[p_key] = p_value;
-		return OK;
-	};
+	setup.store = memory.get_store();
 	setup.get_time = []() { return String("12:00:00"); };
 	AiLinkService service(catalog, setup);
 	AiClientConfig clients(folder.path_join("home"), folder.path_join("settings"), "orblit", folder.path_join("project"));
@@ -70,7 +49,7 @@ TEST_CASE("[Stage][Editor][AiLink] A click on the link switch turns the link on 
 	panel->set_size(Size2(320, 400));
 	MessageQueue::get_singleton()->flush();
 
-	CheckButton *on_switch = find_switch(panel);
+	CheckButton *on_switch = find_first<CheckButton>(panel);
 	REQUIRE(on_switch != nullptr);
 	const Point2 switch_at = on_switch->get_global_rect().get_center();
 	CHECK(panel->get_state() == AiLinkState::OFF);
