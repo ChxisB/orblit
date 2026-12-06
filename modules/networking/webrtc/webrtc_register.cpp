@@ -22,7 +22,7 @@ void initialize_webrtc_module(ModuleInitializationLevel p_level) {
 	ORBLIT_REGISTER_CLASS(WebRTCPeerConnectionExtension);
 
 	ORBLIT_REGISTER_ABSTRACT_CLASS(WebRTCDataChannel);
-	ORBLIT_REGISTER_CLASS(WebRTCDataChannelExtension);
+	ORBLIT_REGISTER_VIRTUAL_CLASS(WebRTCDataChannelExtension);
 
 	ORBLIT_REGISTER_CLASS(WebRTCMultiplayerPeer);
 }
