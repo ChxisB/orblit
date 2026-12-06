@@ -6,6 +6,7 @@
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/themes/editor_theme_manager.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
@@ -16,6 +17,11 @@ namespace {
 // How many title tints a category picks from.
 constexpr int TINT_COUNT = 5;
 
+// The pale tints and port colors read on a dark panel. A light panel needs them darker.
+Color _fit_to_panel(const Color &p_pale) {
+	return EditorThemeManager::is_dark_theme() ? p_pale : p_pale.darkened(0.5);
+}
+
 // A flow port is near white. A data port takes a hue from its type, so one type looks the same on every step.
 // A row can have a port on one side only, and the other side is an empty dictionary that no slot shows.
 Color _get_port_color(const Dictionary &p_port) {
@@ -23,13 +29,13 @@ Color _get_port_color(const Dictionary &p_port) {
 		return Color();
 	}
 	if (String(p_port["sort"]) == "flow") {
-		return Color(0.93, 0.93, 0.93);
+		return _fit_to_panel(Color(0.93, 0.93, 0.93));
 	}
 	const int type = p_port["type"];
 	if (type == Variant::NIL) {
-		return Color(0.62, 0.62, 0.66);
+		return _fit_to_panel(Color(0.62, 0.62, 0.66));
 	}
-	return Color::from_hsv(float(type) / float(Variant::VARIANT_MAX), 0.55, 0.95);
+	return _fit_to_panel(Color::from_hsv(float(type) / float(Variant::VARIANT_MAX), 0.55, 0.95));
 }
 
 // Slot types only have to differ between flow and data. The script refuses a wire that does not fit.
@@ -63,9 +69,9 @@ void GraphStepNode::_notification(int p_what) {
 	}
 	const Color tints[TINT_COUNT] = {
 		get_theme_color(SNAME("accent_color"), EditorStringName(Editor)),
-		Color::hex(0x8DB8FFFF),
-		Color::hex(0x7FD4C1FF),
-		Color::hex(0xC792EAFF),
+		_fit_to_panel(Color::hex(0x8DB8FFFF)),
+		_fit_to_panel(Color::hex(0x7FD4C1FF)),
+		_fit_to_panel(Color::hex(0xC792EAFF)),
 		get_theme_color(SNAME("font_color"), EditorStringName(Editor)),
 	};
 	// The title is a child of the title bar, so a colour set on it does not set the theme off again.
