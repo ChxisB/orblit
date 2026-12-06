@@ -7,14 +7,6 @@
 		A fixed point value is an [int] that counts in steps of 1/65536. The value [constant ONE] stands for [code]1.0[/code]. Integer math gives the same answer on every CPU. Float math does not promise that, so a game that rolls back keeps its positions and speeds in this form.
 		Adding and subtracting need no method. Use [code]+[/code] and [code]-[/code] on the values. Use [method mul], [method div] and [method sqrt] for the rest.
 		Every value that [method mul], [method div] and [method sqrt] take or return is held within [constant LIMIT] of zero, so none of them overflows. Keep sums in range with [method saturate]. The range is a little under 32768 on each side.
-		[codeblocks]
-		[csharp]
-		long speed = FixedPoint.FromFloat(1.5);
-		long drag = FixedPoint.FromFloat(0.98);
-		speed = FixedPoint.Mul(speed, drag);
-		Orb.Print(FixedPoint.ToFloat(speed));
-		[/csharp]
-		[/codeblocks]
 		Convert with [method from_float] when you set up the game, and with [method to_float] when you draw it. A rule that reads a float can give a different answer on another machine.
 	</description>
 	<tutorials>
