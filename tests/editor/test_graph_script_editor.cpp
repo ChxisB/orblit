@@ -12,10 +12,14 @@ TEST_FORCE_LINK(test_graph_script_editor)
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
+#include "editor/script/graph_find_bar.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_editor.h"
+#include "editor/script/graph_step_node.h"
+#include "editor/settings/editor_settings.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "scene/ui/graph_edit.h"
 #include "scene/ui/line_edit.h"
 #include "tests/click_helpers.h"
 #include "tests/test_utils.h"
@@ -128,6 +132,264 @@ TEST_CASE("[Stage][Editor][GraphScript] Clicks on Add step, Undo and Redo change
 
 	memdelete(tab);
 	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
+}
+
+static GraphStepNode *find_node(const Entity *p_from, int p_id) {
+	return TestClicks::find_where<GraphStepNode>(p_from, [p_id](const GraphStepNode *p_node) { return p_node->get_step_id() == p_id; });
+}
+
+// The keys differ by platform, so the event is the one the shortcut has.
+static void press(const String &p_shortcut) {
+	const Ref<InputEventKey> key = ED_GET_SHORTCUT(p_shortcut)->get_events()[0];
+	REQUIRE(key.is_valid());
+	SEND_GUI_KEY_EVENT(key->get_keycode_with_modifiers());
+}
+
+static LineEdit *find_box(const GraphFindBar *p_bar, const String &p_placeholder) {
+	return TestClicks::find_where<LineEdit>(p_bar, [&p_placeholder](const LineEdit *p_edit) { return p_edit->get_placeholder() == p_placeholder; });
+}
+
+// A function with a print at 10, a branch at 11 and a print far to the right at 12.
+static Ref<Resource> make_found_script() {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		return script;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	const char *const kinds[] = { "print", "branch", "print" };
+	const float xs[] = { 0, 300, 3000 };
+	for (int i = 0; i < 3; i++) {
+		REQUIRE(int(script->call("add_step", "run", 10 + i, kinds[i])) == OK);
+		REQUIRE(int(script->call("move_step", "run", 10 + i, xs[i], 40.0f)) == OK);
+	}
+	return script;
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] The find bar finds a step by name, goes to one by number and says when there is none") {
+	Ref<Resource> script = make_found_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(1500, 700));
+	MessageQueue::get_singleton()->flush();
+
+	GraphFindBar *bar = TestClicks::find_first<GraphFindBar>(tab);
+	REQUIRE(bar != nullptr);
+	LineEdit *find_text = find_box(bar, "Find a step");
+	LineEdit *goto_text = find_box(bar, "Step number");
+	REQUIRE(find_text != nullptr);
+	REQUIRE(goto_text != nullptr);
+	CHECK_FALSE(bar->is_visible());
+
+	TestClicks::click(TestClicks::find_button(tab, "Find"));
+	MessageQueue::get_singleton()->flush();
+	CHECK(bar->is_visible());
+	CHECK(find_text->has_focus());
+
+	SUBCASE("Next and Previous walk the matches in reading order and wrap round") {
+		find_text->set_text("print");
+		Button *next = TestClicks::find_button(bar, "Next");
+		Button *previous = TestClicks::find_button(bar, "Previous");
+		REQUIRE(next != nullptr);
+		REQUIRE(previous != nullptr);
+
+		TestClicks::click(next);
+		CHECK(bar->get_status() == "Step 10. Match 1 of 2.");
+		CHECK(find_node(tab, 10)->is_selected());
+
+		TestClicks::click(next);
+		CHECK(bar->get_status() == "Step 12. Match 2 of 2.");
+		CHECK(find_node(tab, 12)->is_selected());
+		CHECK_FALSE(find_node(tab, 10)->is_selected());
+
+		TestClicks::click(next);
+		CHECK(find_node(tab, 10)->is_selected());
+
+		TestClicks::click(previous);
+		CHECK(find_node(tab, 12)->is_selected());
+	}
+
+	SUBCASE("a step far off the canvas is scrolled into view") {
+		GraphEdit *graph = TestClicks::find_first<GraphEdit>(tab);
+		REQUIRE(graph != nullptr);
+		find_text->set_text("12");
+		TestClicks::click(TestClicks::find_button(bar, "Next"));
+		MessageQueue::get_singleton()->flush();
+
+		CHECK(graph->get_global_rect().has_point(find_node(tab, 12)->get_global_rect().get_center()));
+	}
+
+	SUBCASE("text that no step shows says so and keeps the selection") {
+		find_text->set_text("print");
+		TestClicks::click(TestClicks::find_button(bar, "Next"));
+		find_text->set_text("zebra");
+		TestClicks::click(TestClicks::find_button(bar, "Next"));
+
+		CHECK(bar->get_status() == "No step shows \"zebra\".");
+		CHECK(find_node(tab, 10)->is_selected());
+	}
+
+	SUBCASE("a step number goes to that step, and a number that is not a step is refused") {
+		Button *go = TestClicks::find_button(bar, "Go to");
+		REQUIRE(go != nullptr);
+
+		goto_text->set_text("11");
+		TestClicks::click(go);
+		CHECK(bar->get_status() == "Step 11.");
+		CHECK(find_node(tab, 11)->is_selected());
+
+		goto_text->set_text("99");
+		TestClicks::click(go);
+		CHECK(bar->get_status() == "This function has no step 99.");
+		CHECK(find_node(tab, 11)->is_selected());
+
+		goto_text->set_text("print");
+		TestClicks::click(go);
+		CHECK(bar->get_status() == "\"print\" is not a step number.");
+	}
+
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] Bookmarks mark steps, keep their mark through an edit and lose it with the step") {
+	Ref<Resource> script = make_found_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(1500, 700));
+	MessageQueue::get_singleton()->flush();
+	GraphFindBar *bar = TestClicks::find_first<GraphFindBar>(tab);
+	REQUIRE(bar != nullptr);
+	LineEdit *goto_text = find_box(bar, "Step number");
+	REQUIRE(goto_text != nullptr);
+	TestClicks::click(TestClicks::find_button(tab, "Find"));
+	MessageQueue::get_singleton()->flush();
+
+	Button *mark = TestClicks::find_button(bar, "Bookmark");
+	Button *next = TestClicks::find_button(bar, "Next bookmark");
+	Button *previous = TestClicks::find_button(bar, "Previous bookmark");
+	Button *go = TestClicks::find_button(bar, "Go to");
+	REQUIRE(mark != nullptr);
+	REQUIRE(next != nullptr);
+	REQUIRE(previous != nullptr);
+	REQUIRE(go != nullptr);
+
+	TestClicks::click(mark);
+	CHECK(bar->get_status() == "Select a step to bookmark first.");
+	TestClicks::click(next);
+	CHECK(bar->get_status() == "No bookmarks in this function.");
+
+	for (const char *number : { "10", "12" }) {
+		goto_text->set_text(number);
+		TestClicks::click(go);
+		TestClicks::click(mark);
+	}
+	CHECK(bar->get_status() == "Bookmarks in this function: 2.");
+	CHECK(find_node(tab, 10)->is_bookmarked());
+	CHECK(find_node(tab, 12)->is_bookmarked());
+	CHECK_FALSE(find_node(tab, 11)->is_bookmarked());
+
+	SUBCASE("Next and Previous go from bookmark to bookmark and wrap round") {
+		TestClicks::click(next);
+		CHECK(bar->get_status() == "Bookmark 1 of 2.");
+		CHECK(find_node(tab, 10)->is_selected());
+
+		TestClicks::click(previous);
+		CHECK(bar->get_status() == "Bookmark 2 of 2.");
+		CHECK(find_node(tab, 12)->is_selected());
+	}
+
+	SUBCASE("a second press on a marked step takes the mark off") {
+		TestClicks::click(mark);
+		CHECK_FALSE(find_node(tab, 12)->is_bookmarked());
+		CHECK(find_node(tab, 10)->is_bookmarked());
+	}
+
+	SUBCASE("the mark stays when the step is moved and goes when the step is removed") {
+		REQUIRE(int(script->call("move_step", "run", 10, 20.0f, 20.0f)) == OK);
+		MessageQueue::get_singleton()->flush();
+		CHECK(find_node(tab, 10)->is_bookmarked());
+
+		REQUIRE(int(script->call("remove_step", "run", 10)) == OK);
+		MessageQueue::get_singleton()->flush();
+		TestClicks::click(next);
+		CHECK(bar->get_status() == "Bookmark 1 of 1.");
+		CHECK(find_node(tab, 12)->is_selected());
+	}
+
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] The keys of the find bar work while the canvas has focus") {
+	GraphScriptEditor::register_shortcuts();
+	Ref<Resource> script = make_found_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(1500, 700));
+	MessageQueue::get_singleton()->flush();
+	GraphFindBar *bar = TestClicks::find_first<GraphFindBar>(tab);
+	REQUIRE(bar != nullptr);
+	LineEdit *find_text = find_box(bar, "Find a step");
+	LineEdit *goto_text = find_box(bar, "Step number");
+	REQUIRE(find_text != nullptr);
+	REQUIRE(goto_text != nullptr);
+
+	SUBCASE("a key with the focus outside the editor does nothing") {
+		press("graph_script_editor/find");
+		CHECK_FALSE(bar->is_visible());
+	}
+
+	tab->ensure_focus();
+
+	SUBCASE("find opens the bar at the find box, and Escape closes it") {
+		press("graph_script_editor/find");
+		CHECK(bar->is_visible());
+		CHECK(find_text->has_focus());
+
+		SEND_GUI_KEY_EVENT(Key::ESCAPE);
+		CHECK_FALSE(bar->is_visible());
+	}
+
+	SUBCASE("go to opens the bar at the step number box") {
+		press("graph_script_editor/goto_step");
+		CHECK(bar->is_visible());
+		CHECK(goto_text->has_focus());
+	}
+
+	SUBCASE("find next opens the bar when nothing is typed, then walks the matches, and the shift key goes back") {
+		press("graph_script_editor/find_next");
+		CHECK(bar->is_visible());
+		CHECK(find_text->has_focus());
+
+		find_text->set_text("print");
+		tab->ensure_focus();
+		press("graph_script_editor/find_next");
+		CHECK(bar->get_status() == "Step 10. Match 1 of 2.");
+
+		press("graph_script_editor/find_previous");
+		CHECK(bar->get_status() == "Step 12. Match 2 of 2.");
+	}
+
+	SUBCASE("the bookmark key marks the selected step") {
+		find_node(tab, 11)->set_selected(true);
+		press("graph_script_editor/toggle_bookmark");
+		CHECK(find_node(tab, 11)->is_bookmarked());
+	}
+
+	memdelete(tab);
 }
 
 } // namespace TestGraphScriptEditor
