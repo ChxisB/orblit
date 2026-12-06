@@ -152,6 +152,13 @@ void EditorCommandPalette::_notification(int p_what) {
 				}
 			}
 		} break;
+
+		case NOTIFICATION_PREDELETE: {
+			// A test frees the palette it made, and the next test makes its own.
+			if (singleton == this) {
+				singleton = nullptr;
+			}
+		} break;
 	}
 }
 
