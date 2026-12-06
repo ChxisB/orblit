@@ -259,6 +259,32 @@ TEST_CASE("[Editor][AiLink] Connecting a client keeps its other entries as they 
 	CHECK(Dictionary(_parse(FileAccess::get_file_as_string(file))["mcpServers"]).has("other"));
 }
 
+#ifndef WINDOWS_ENABLED
+// The editor turns this on, and it writes a file under a temporary name first.
+TEST_CASE("[Editor][AiLink] Owner only files stay owner only when saves go through a temporary file") {
+	const bool was_on = FileAccess::is_backup_save_enabled();
+	FileAccess::set_backup_save(true);
+
+	const String file = _fresh_file(TestUtils::get_temp_path("ai_link_backup"), "link.json");
+	const Error recorded = AiLinkRecord(4242, "t").write(file);
+
+	const String home = TestUtils::get_temp_path("ai_link_backup_home");
+	AiClientConfig config(home, home, "/apps/orblit", "/projects/a");
+	const AiClient client = _find_client("Cursor");
+	const String client_file = _fresh_file(home.path_join(".cursor"), "mcp.json");
+	_write_text(client_file, "{}");
+	const Error closed = FileAccess::set_unix_permissions(client_file, FileAccess::UNIX_READ_OWNER | FileAccess::UNIX_WRITE_OWNER);
+	const String fault = config.connect(client);
+
+	FileAccess::set_backup_save(was_on);
+	REQUIRE(recorded == OK);
+	REQUIRE(closed == OK);
+	CHECK(fault.is_empty());
+	CHECK(int(FileAccess::get_unix_permissions(file)) == 0600);
+	CHECK(int(FileAccess::get_unix_permissions(client_file)) == 0600);
+}
+#endif
+
 TEST_CASE("[Editor][AiLink] A file that is not plain JSON is left alone") {
 	const String home = TestUtils::get_temp_path("ai_link_odd");
 	AiClientConfig config(home, home, "/apps/orblit", "/projects/a");
