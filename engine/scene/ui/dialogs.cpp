@@ -463,6 +463,8 @@ AcceptDialog::AcceptDialog() {
 
 	buttons_hbox->add_spacer();
 	ok_button = memnew(Button);
+	// The editor theme draws this as the primary action. A theme without the variation falls back to Button.
+	ok_button->set_theme_type_variation("DialogOkButton");
 	set_default_ok_text(ETR("OK"));
 	buttons_hbox->add_child(ok_button);
 	// Ensure hiding OK button will hide one of the initial spacers.
