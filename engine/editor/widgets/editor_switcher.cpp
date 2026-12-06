@@ -4,6 +4,7 @@
 #include "editor_switcher.h"
 
 #include "core/input/shortcut.h"
+#include "core/io/config_file.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
@@ -34,6 +35,12 @@ static const PlaceSpec PLACE_SPECS[] = {
 	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr }, false },
 	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr }, false },
 };
+
+// Keeps each side of the Both screen wide enough to use.
+static constexpr int BOTH_GAP = 8;
+static constexpr int BOTH_LEAST = 256;
+static const char *const BOTH_LEFT_KEY = "both_left_screen";
+static const char *const BOTH_RATIO_KEY = "both_ratio";
 
 static const PlaceSpec *_get_spec(const String &p_screen) {
 	for (const PlaceSpec &spec : PLACE_SPECS) {
@@ -150,8 +157,39 @@ void EditorSwitcher::_open_screen(int p_screen) {
 void EditorSwitcher::_open_both(int p_left, int p_right) {
 	popup->hide();
 	tabs->set_current_tab(p_right);
-	tabs->set_side_tab(p_left, EDSCALE_RND(8));
+	_show_pair(p_left);
+}
+
+void EditorSwitcher::_show_pair(int p_left) {
+	tabs->set_side_tab(p_left, EDSCALE_RND(BOTH_GAP), EDSCALE_RND(BOTH_LEAST));
 	_update_header();
+}
+
+void EditorSwitcher::save_both_to_config(Ref<ConfigFile> p_config, const String &p_section) const {
+	p_config->set_value(p_section, BOTH_RATIO_KEY, tabs->get_side_ratio());
+	const int left = tabs->get_side_tab();
+	if (left >= 0) {
+		p_config->set_value(p_section, BOTH_LEFT_KEY, String(tabs->get_tab_control(left)->get_name()));
+	} else if (p_config->has_section_key(p_section, BOTH_LEFT_KEY)) {
+		p_config->erase_section_key(p_section, BOTH_LEFT_KEY);
+	}
+}
+
+// Only the screens of the place that the current screen belongs to can pair.
+void EditorSwitcher::load_both_from_config(Ref<ConfigFile> p_config, const String &p_section) {
+	tabs->set_side_ratio(p_config->get_value(p_section, BOTH_RATIO_KEY, 0.5));
+	const String left = p_config->get_value(p_section, BOTH_LEFT_KEY, String());
+	const int current = tabs->get_current_tab();
+	for (const Place &place : _get_places()) {
+		if (!place.pairs || !place.screens.has(current)) {
+			continue;
+		}
+		for (const int screen : place.screens) {
+			if (screen != current && String(tabs->get_tab_control(screen)->get_name()) == left) {
+				_show_pair(screen);
+			}
+		}
+	}
 }
 
 void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {

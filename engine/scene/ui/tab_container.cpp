@@ -3,6 +3,7 @@
 
 #include "tab_container.h"
 
+#include "core/input/input_event.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "scene/theme/theme_db.h"
@@ -129,6 +130,10 @@ void TabContainer::_notification(int p_what) {
 		case NOTIFICATION_START:
 		case NOTIFICATION_RESIZED: {
 			_update_margins();
+			if (_get_side_control()) {
+				// The least width on each side is held at the new size.
+				_repaint();
+			}
 		} break;
 
 		case NOTIFICATION_DRAW: {
@@ -335,23 +340,79 @@ Control *TabContainer::_get_side_control() const {
 	return side;
 }
 
+// The ratio is held so that each side keeps its least width. A width too narrow for both shares evenly.
+float TabContainer::_get_fitted_side_ratio(float p_ratio) const {
+	const float width = get_size().width;
+	if (width <= 0) {
+		return 0.5;
+	}
+	const float edge = (side_least + side_gap / 2.0f) / width;
+	return edge >= 0.5f ? 0.5f : CLAMP(p_ratio, edge, 1.0f - edge);
+}
+
 // The current control keeps the offsets it was given, so the two share the width by anchors.
 void TabContainer::_fit_side_by_side(Control *p_current, Control *p_side) const {
+	const float split = _get_fitted_side_ratio(side_ratio);
 	p_side->show();
 	p_side->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
 	for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_BOTTOM }) {
 		p_side->set_offset(side, p_current->get_offset(side));
 	}
-	p_side->set_anchor_and_offset(SIDE_RIGHT, 0.5, -side_gap / 2.0);
-	p_current->set_anchor_and_offset(SIDE_LEFT, 0.5, side_gap / 2.0);
+	p_side->set_anchor_and_offset(SIDE_RIGHT, split, -side_gap / 2.0);
+	p_current->set_anchor_and_offset(SIDE_LEFT, split, side_gap / 2.0);
 }
 
-void TabContainer::set_side_tab(int p_tab, int p_gap) {
+bool TabContainer::_is_in_side_gap(const Point2 &p_pos) const {
+	const Control *side = _get_side_control();
+	if (!side || side_gap <= 0) {
+		return false;
+	}
+	const float center = _get_fitted_side_ratio(side_ratio) * get_size().width;
+	return Rect2(center - side_gap / 2.0f, side->get_position().y, side_gap, side->get_size().height).has_point(p_pos);
+}
+
+void TabContainer::set_side_tab(int p_tab, int p_gap, int p_least) {
 	ERR_FAIL_COND(p_tab < -1 || p_tab >= get_tab_count());
 	Control *control = p_tab >= 0 ? get_tab_control(p_tab) : nullptr;
 	side_control_id = control ? control->get_instance_id() : ObjectID();
 	side_gap = p_gap;
+	side_least = p_least;
 	_repaint();
+}
+
+void TabContainer::set_side_ratio(float p_ratio) {
+	side_ratio = CLAMP(p_ratio, 0.0f, 1.0f);
+	if (_get_side_control()) {
+		_repaint();
+	}
+}
+
+float TabContainer::get_side_ratio() const {
+	return side_ratio;
+}
+
+void TabContainer::gui_input(const Ref<InputEvent> &p_event) {
+	ERR_FAIL_COND(p_event.is_null());
+
+	const Ref<InputEventMouseButton> mb = p_event;
+	if (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT) {
+		if (mb->is_pressed() ? _is_in_side_gap(mb->get_position()) : dragging_side) {
+			dragging_side = mb->is_pressed();
+			accept_event();
+		}
+		return;
+	}
+
+	const Ref<InputEventMouseMotion> mm = p_event;
+	if (mm.is_valid() && dragging_side && get_size().width > 0) {
+		// The stored share is the one on screen, so a drag past the least width does not hide in the number.
+		set_side_ratio(_get_fitted_side_ratio(mm->get_position().x / get_size().width));
+		accept_event();
+	}
+}
+
+Control::CursorShape TabContainer::get_cursor_shape(const Point2 &p_pos) const {
+	return _is_in_side_gap(p_pos) ? CURSOR_HSPLIT : Container::get_cursor_shape(p_pos);
 }
 
 int TabContainer::get_side_tab() const {
