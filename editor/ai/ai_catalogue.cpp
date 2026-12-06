@@ -80,7 +80,7 @@ AiResult AiCatalogue::_check_for_batch(const String &in_name_arg, const Dictiona
 		return AiResult::fail("unknown_tool", vformat("There is no tool named %s. The tool list has the names.", in_name_arg));
 	}
 	const AiTool &tool = tools[in_name_arg];
-	if (tool.kind == AiKind::FILE || tool.kind == AiKind::GRAPH || in_name_arg == BATCH_TOOL) {
+	if (tool.kind == AiKind::WRITES_FILE || tool.kind == AiKind::GRAPH || in_name_arg == BATCH_TOOL) {
 		return AiResult::fail("refused", vformat("%s cannot run inside a batch, because it cannot be taken back.", in_name_arg));
 	}
 	*out_tool = &tool;
