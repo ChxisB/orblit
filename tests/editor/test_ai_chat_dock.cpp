@@ -16,6 +16,7 @@ TEST_FORCE_LINK(test_ai_chat_dock)
 #include "editor/ai/ai_link_record.h"
 #include "editor/ai/ai_link_service.h"
 #include "editor/ai/ai_status_dot.h"
+#include "editor/settings/editor_command_palette.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/check_button.h"
@@ -75,7 +76,11 @@ struct Chat {
 		gear = find_where<Button>(dock, [](const Button *in_button) { return in_button->get_tooltip_text() == "Chat settings"; });
 	}
 
-	~Chat() { heap_delete(dock); }
+	~Chat() {
+		heap_delete(dock);
+		// The dock registers its shortcut as a command, which makes the palette. Nothing else frees it here.
+		heap_delete(EditorCommandPalette::get_singleton());
+	}
 };
 
 TEST_CASE("[Stage][Editor][AiChat] A click on Send without a key says so and keeps the words") {
