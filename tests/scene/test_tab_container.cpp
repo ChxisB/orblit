@@ -946,6 +946,65 @@ TEST_CASE("[Stage][TabContainer] side tab") {
 		CHECK(right->is_visible());
 	}
 
+	SUBCASE("[TabContainer] the ratio is the share of the width the side tab takes") {
+		tab_container->set_side_tab(0, 10);
+		CHECK(tab_container->get_side_ratio() == doctest::Approx(0.5));
+		tab_container->set_side_ratio(0.3);
+		CHECK(left->get_size().x == doctest::Approx(115));
+		CHECK(right->get_size().x == doctest::Approx(275));
+	}
+
+	SUBCASE("[TabContainer] each side keeps its least width") {
+		tab_container->set_side_tab(0, 10, 100);
+		tab_container->set_side_ratio(0.05);
+		CHECK(left->get_size().x == doctest::Approx(100));
+		tab_container->set_side_ratio(0.99);
+		CHECK(right->get_size().x == doctest::Approx(100));
+	}
+
+	SUBCASE("[TabContainer] a width too narrow for both least widths shares evenly") {
+		tab_container->set_side_tab(0, 10, 100);
+		tab_container->set_side_ratio(0.2);
+		tab_container->set_size(Size2(150, 300));
+		CHECK(left->get_size().x == doctest::Approx(right->get_size().x));
+	}
+
+	SUBCASE("[TabContainer] a drag on the gap moves the split") {
+		tab_container->set_side_tab(0, 10, 100);
+		const float y = left->get_global_position().y + 10;
+		CHECK(tab_container->get_cursor_shape(Point2(200, y)) == Control::CURSOR_HSPLIT);
+		CHECK(tab_container->get_cursor_shape(Point2(100, y)) != Control::CURSOR_HSPLIT);
+
+		SEND_GUI_MOUSE_BUTTON_EVENT(Point2(200, y), MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
+		SEND_GUI_MOUSE_MOTION_EVENT(Point2(160, y), MouseButtonMask::LEFT, Key::NONE);
+		SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(Point2(160, y), MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
+		CHECK(tab_container->get_side_ratio() == doctest::Approx(0.4));
+		CHECK(left->get_size().x == doctest::Approx(155));
+
+		// The motion after the release is not a drag.
+		SEND_GUI_MOUSE_MOTION_EVENT(Point2(300, y), MouseButtonMask::NONE, Key::NONE);
+		CHECK(tab_container->get_side_ratio() == doctest::Approx(0.4));
+	}
+
+	SUBCASE("[TabContainer] a drag past the least width stops there") {
+		tab_container->set_side_tab(0, 10, 100);
+		const float y = left->get_global_position().y + 10;
+		SEND_GUI_MOUSE_BUTTON_EVENT(Point2(200, y), MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
+		SEND_GUI_MOUSE_MOTION_EVENT(Point2(10, y), MouseButtonMask::LEFT, Key::NONE);
+		SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(Point2(10, y), MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
+		CHECK(left->get_size().x == doctest::Approx(100));
+		CHECK(tab_container->get_side_ratio() == doctest::Approx(0.2625));
+	}
+
+	SUBCASE("[TabContainer] a press away from the gap does not drag") {
+		tab_container->set_side_tab(0, 10, 100);
+		const float y = left->get_global_position().y + 10;
+		SEND_GUI_MOUSE_BUTTON_EVENT(Point2(100, y), MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
+		SEND_GUI_MOUSE_MOTION_EVENT(Point2(150, y), MouseButtonMask::LEFT, Key::NONE);
+		SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(Point2(150, y), MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
+		CHECK(tab_container->get_side_ratio() == doctest::Approx(0.5));
+	}
+
 	memdelete(tab_container);
 }
 
