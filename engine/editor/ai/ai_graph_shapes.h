@@ -7,7 +7,6 @@
 #include "core/string/ustring.h"
 #include "core/variant/array.h"
 #include "core/variant/dictionary.h"
-#include "core/variant/variant.h"
 
 // Writes the parts of a graph script document as the JSON an assistant reads. A type is its name and a wire names
 // its ports, so what a read shows can be given back to a wire tool as it is.
