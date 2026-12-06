@@ -8,6 +8,7 @@
 
 #include "editor/docks/editor_dock.h"
 
+class AiLinkPanel;
 class Button;
 class LineEdit;
 class OptionButton;
@@ -21,7 +22,8 @@ class InputEvent;
 class VScrollBar;
 
 // The chat with an AI service, which builds and edits the open scene through the same tools the tool server offers.
-// The dock owns the network and the conversation. The keys and the choice belong to the editor.
+// The dock owns the network and the conversation. The keys and the choice belong to the editor. The link panel is
+// made by the editor and shown on the settings page.
 class AiChatDock : public EditorDock {
 	ORBLIT_CLASS(AiChatDock, EditorDock);
 
@@ -48,11 +50,14 @@ class AiChatDock : public EditorDock {
 	Button *send_button = nullptr;
 	Button *stop_button = nullptr;
 
+	ScrollContainer *settings_scroll = nullptr;
 	VBoxContainer *settings_page = nullptr;
+	AiLinkPanel *link_panel = nullptr;
 	OptionButton *service_picker = nullptr;
 	LineEdit *model_edit = nullptr;
 	Vector<KeyRow> key_rows;
 	Label *settings_fault = nullptr;
+	Label *settings_note = nullptr;
 
 	// The number of session lines already drawn.
 	int shown = 0;
@@ -70,6 +75,7 @@ class AiChatDock : public EditorDock {
 	Control *_make_assistant_line(const String &p_text) const;
 	Control *_make_tool_line(const AiChatLine &p_line) const;
 	Label *_make_note(const String &p_text, const StringName &p_color) const;
+	void _paint_notes();
 	void _on_session_changed();
 	void _on_scroll_range_changed();
 	void _on_scroll_value_changed(double p_value);
@@ -97,5 +103,5 @@ protected:
 	void _notification(int p_what);
 
 public:
-	AiChatDock(AiCatalogue &p_catalogue, AiKeys &p_keys, AiChoice &p_choice);
+	AiChatDock(AiCatalogue &p_catalogue, AiKeys &p_keys, AiChoice &p_choice, AiLinkPanel *p_link_panel);
 };
