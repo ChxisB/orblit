@@ -1,0 +1,68 @@
+/**************************************************************************/
+/*  test_editor_header.cpp                                                */
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_editor_header)
+
+#ifdef TOOLS_ENABLED
+
+#include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_palette.h"
+#include "editor/themes/editor_scale.h"
+#include "editor/themes/editor_theme_manager.h"
+#include "scene/resources/style_box_flat.h"
+#include "scene/scene_string_names.h"
+
+namespace TestEditorHeader {
+
+static const char *const palette_names[] = { "Ember", "Graphite", "Orchid", "Tide" };
+
+static Ref<StyleBoxFlat> menu_box(const Ref<EditorTheme> &p_theme, const StringName &p_state) {
+	return p_theme->get_stylebox(p_state, "MainMenuBar");
+}
+
+TEST_CASE("[Editor][EditorHeader] A menu is a pill lit by the palette") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> normal = menu_box(theme, "normal");
+		const Ref<StyleBoxFlat> hover = menu_box(theme, "hover");
+		const Ref<StyleBoxFlat> open = menu_box(theme, "pressed");
+		REQUIRE(normal.is_valid());
+		REQUIRE(hover.is_valid());
+		REQUIRE(open.is_valid());
+
+		CHECK_MESSAGE(normal->get_bg_color().a == 0, name);
+		CHECK_MESSAGE(hover->get_bg_color() == palette->raised, name);
+		CHECK_MESSAGE(open->get_bg_color() == palette->accent_tint_fill, name);
+		CHECK_MESSAGE(menu_box(theme, "hover_pressed")->get_bg_color() == palette->accent_tint_fill, name);
+
+		// A pill is as round as its height allows. 15 is half of 30.
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) >= EDSCALE_RND(15), name);
+		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) >= EDSCALE_RND(15), name);
+
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(16), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(16), name);
+
+		const Ref<Font> font = theme->get_font(SceneStringName(font), "MainMenuBar");
+		const int font_size = theme->get_font_size(SceneStringName(font_size), "MainMenuBar");
+		const real_t height = font->get_height(font_size) + normal->get_minimum_size().y;
+		CHECK_MESSAGE(Math::abs(height - EDSCALE_RND(30)) <= 1, name);
+
+		CHECK_MESSAGE(theme->get_constant("h_separation", "MainMenuBar") == EDSCALE_RND(4), name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
+} // namespace TestEditorHeader
+
+#endif // TOOLS_ENABLED
