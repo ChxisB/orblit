@@ -9172,6 +9172,14 @@ EditorNode::EditorNode() {
 	ED_SHORTCUT_OVERRIDE("editor/editor_script", "macos", KeyModifierMask::META | KeyModifierMask::CTRL | Key::KEY_3);
 	ED_SHORTCUT_OVERRIDE("editor/editor_game", "macos", KeyModifierMask::META | KeyModifierMask::CTRL | Key::KEY_4);
 
+	// The 3D editor takes Ctrl+1 to Ctrl+3 for its viewport layouts, so the places add Alt. macOS keeps plain Ctrl.
+	ED_SHORTCUT_AND_COMMAND("editor/place_world", TTRC("Open World"), KeyModifierMask::CTRL | KeyModifierMask::ALT | Key::KEY_1);
+	ED_SHORTCUT_AND_COMMAND("editor/place_logic", TTRC("Open Logic"), KeyModifierMask::CTRL | KeyModifierMask::ALT | Key::KEY_2);
+	ED_SHORTCUT_AND_COMMAND("editor/place_game", TTRC("Open Game"), KeyModifierMask::CTRL | KeyModifierMask::ALT | Key::KEY_3);
+	ED_SHORTCUT_OVERRIDE("editor/place_world", "macos", KeyModifierMask::CTRL | Key::KEY_1);
+	ED_SHORTCUT_OVERRIDE("editor/place_logic", "macos", KeyModifierMask::CTRL | Key::KEY_2);
+	ED_SHORTCUT_OVERRIDE("editor/place_game", "macos", KeyModifierMask::CTRL | Key::KEY_3);
+
 	ED_SHORTCUT_AND_COMMAND("editor/editor_next", TTRC("Open the next Editor"));
 	ED_SHORTCUT_AND_COMMAND("editor/editor_prev", TTRC("Open the previous Editor"));
 

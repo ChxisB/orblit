@@ -3,55 +3,241 @@
 
 #include "editor_switcher.h"
 
+#include "core/input/shortcut.h"
 #include "core/object/callable_mp.h"
+#include "editor/editor_string_names.h"
+#include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
-#include "scene/ui/popup_menu.h"
+#include "scene/ui/box_container.h"
+#include "scene/ui/label.h"
+#include "scene/ui/margin_container.h"
+#include "scene/ui/panel_container.h"
+#include "scene/ui/popup.h"
 #include "scene/ui/tab_container.h"
+#include "scene/ui/texture_rect.h"
 
-// The design groups the 2D and 3D screens under World and the script screen under Logic.
-// A screen with no entry here shows under its own name. The dock name is not translated,
-// so the table does not depend on the language.
-static String _group_of(const String &p_dock_name) {
-	if (p_dock_name == "2D" || p_dock_name == "3D") {
-		return "World";
+// The design groups the screens into places. The dock name is not translated, so
+// the table does not depend on the language. A screen with no entry gets a place
+// of its own, named after its tab.
+struct PlaceSpec {
+	const char *title;
+	const char *subtitle;
+	const char *shortcut;
+	const char *icon;
+	const char *screens[2];
+};
+
+static const PlaceSpec PLACE_SPECS[] = {
+	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" } },
+	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr } },
+	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr } },
+};
+
+static const PlaceSpec *_get_spec(const String &p_screen) {
+	for (const PlaceSpec &spec : PLACE_SPECS) {
+		for (const char *screen : spec.screens) {
+			if (screen != nullptr && p_screen == screen) {
+				return &spec;
+			}
+		}
 	}
-	if (p_dock_name == "Script") {
-		return "Logic";
-	}
-	return String();
+	return nullptr;
 }
 
-String EditorSwitcher::_get_label(int p_index) const {
-	const String title = tabs->get_tab_title(p_index);
-	const String group = _group_of(tabs->get_tab_control(p_index)->get_name());
-	return group.is_empty() ? title : vformat(U"%s \u00b7 %s", TTR(group), title);
+static Label *_make_label(const String &p_text, const StringName &p_variation) {
+	Label *label = memnew(Label(p_text));
+	label->set_theme_type_variation(p_variation);
+	label->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
+	label->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	return label;
 }
 
-void EditorSwitcher::_update_label() {
-	const int current = tabs->get_current_tab();
-	set_text(current < 0 ? String() : _get_label(current));
+// A button draws no children of its own, so the row of content fills it by anchors.
+static HBoxContainer *_fill_with_row(Control *p_host, int p_pad) {
+	MarginContainer *margin = memnew(MarginContainer);
+	margin->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	margin->add_theme_constant_override("margin_left", EDSCALE_RND(p_pad));
+	margin->add_theme_constant_override("margin_right", EDSCALE_RND(p_pad));
+	p_host->add_child(margin);
+	margin->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+
+	HBoxContainer *row = memnew(HBoxContainer);
+	row->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	row->add_theme_constant_override("separation", EDSCALE_RND(10));
+	margin->add_child(row);
+	return row;
 }
 
-void EditorSwitcher::_fill_popup() {
-	PopupMenu *menu = get_popup();
-	menu->clear();
+static TextureRect *_make_icon(const Ref<Texture2D> &p_icon, const Color &p_tint) {
+	TextureRect *icon = memnew(TextureRect);
+	icon->set_texture(p_icon);
+	icon->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
+	icon->set_self_modulate(p_tint);
+	icon->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	return icon;
+}
+
+Vector<EditorSwitcher::Place> EditorSwitcher::_get_places() const {
+	Vector<Place> places;
 	for (int i = 0; i < tabs->get_tab_count(); i++) {
 		if (tabs->is_tab_hidden(i)) {
 			continue;
 		}
-		menu->add_icon_item(tabs->get_tab_icon(i), _get_label(i), i);
-		menu->set_item_disabled(-1, tabs->is_tab_disabled(i));
+		const PlaceSpec *spec = _get_spec(tabs->get_tab_control(i)->get_name());
+		const String title = spec != nullptr ? TTR(spec->title) : tabs->get_tab_title(i);
+		int at = 0;
+		while (at < places.size() && places[at].title != title) {
+			at++;
+		}
+		if (at == places.size()) {
+			Place place;
+			place.title = title;
+			place.icon = spec != nullptr ? get_editor_theme_icon(spec->icon) : tabs->get_tab_icon(i);
+			if (spec != nullptr) {
+				place.subtitle = TTR(spec->subtitle);
+				place.shortcut = spec->shortcut;
+			}
+			places.push_back(place);
+		}
+		places.write[at].screens.push_back(i);
+	}
+	return places;
+}
+
+int EditorSwitcher::_get_target(const Place &p_place) const {
+	const int *last = last_screen.getptr(p_place.title);
+	return last != nullptr && p_place.screens.has(*last) ? *last : p_place.screens[0];
+}
+
+void EditorSwitcher::_update_header() {
+	const int current = tabs->get_current_tab();
+	Place place;
+	for (const Place &candidate : _get_places()) {
+		if (candidate.screens.has(current)) {
+			place = candidate;
+		}
+	}
+	const bool has_modes = place.screens.size() > 1;
+	place_icon->set_texture(place.icon);
+	place_icon->set_self_modulate(get_theme_color(SNAME("accent_color"), EditorStringName(Editor)));
+	place_title->set_text(place.title);
+	mode_title->set_text(has_modes ? vformat(U"· %s", tabs->get_tab_title(current)) : String());
+	chevron->set_texture(get_editor_theme_icon(SNAME("GuiDropdown")));
+}
+
+void EditorSwitcher::_on_tab_changed() {
+	const int current = tabs->get_current_tab();
+	for (const Place &place : _get_places()) {
+		if (place.screens.has(current)) {
+			last_screen[place.title] = current;
+		}
+	}
+	_update_header();
+}
+
+void EditorSwitcher::_open_screen(int p_screen) {
+	popup->hide();
+	tabs->set_current_tab(p_screen);
+}
+
+void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {
+	if (p_place.screens.size() < 2) {
+		return;
+	}
+	PanelContainer *group = memnew(PanelContainer);
+	group->set_theme_type_variation("SwitcherSegments");
+	group->set_v_size_flags(SIZE_SHRINK_CENTER);
+	p_row->add_child(group);
+	HBoxContainer *segments = memnew(HBoxContainer);
+	group->add_child(segments);
+
+	for (const int screen : p_place.screens) {
+		Button *segment = memnew(Button);
+		segment->set_theme_type_variation("SwitcherSegment");
+		segment->set_toggle_mode(true);
+		segment->set_pressed_no_signal(screen == p_current);
+		segment->set_text(tabs->get_tab_title(screen));
+		segment->set_button_icon(tabs->get_tab_icon(screen));
+		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_screen).bind(screen));
+		segments->add_child(segment);
 	}
 }
 
-void EditorSwitcher::_on_id_pressed(int p_index) {
-	tabs->set_current_tab(p_index);
+Button *EditorSwitcher::_make_row(const Place &p_place, int p_current) {
+	const bool is_current = p_place.screens.has(p_current);
+	Button *row = memnew(Button);
+	row->set_theme_type_variation("SwitcherRow");
+	row->set_toggle_mode(true);
+	row->set_pressed_no_signal(is_current);
+	row->set_custom_minimum_size(Size2(0, 52) * EDSCALE);
+	row->set_accessibility_name(p_place.title);
+	row->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_screen).bind(_get_target(p_place)));
+
+	HBoxContainer *content = _fill_with_row(row, 12);
+	const Color tint = is_current ? get_theme_color(SNAME("accent_color"), EditorStringName(Editor)) : get_theme_color(SceneStringName(font_color), SNAME("SwitcherRow"));
+	content->add_child(_make_icon(p_place.icon, tint));
+
+	VBoxContainer *words = memnew(VBoxContainer);
+	words->set_h_size_flags(SIZE_EXPAND_FILL);
+	words->set_alignment(BoxContainer::ALIGNMENT_CENTER);
+	words->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	words->add_theme_constant_override("separation", 0);
+	words->add_child(_make_label(p_place.title, "SwitcherTitle"));
+	words->add_child(_make_label(p_place.subtitle, "SwitcherNote"));
+	content->add_child(words);
+
+	_add_segments(content, p_place, p_current);
+
+	const String hint = p_place.shortcut.is_empty() ? String() : ED_GET_SHORTCUT(p_place.shortcut)->get_as_text();
+	Label *key = _make_label(hint, "SwitcherKey");
+	key->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
+	key->set_custom_minimum_size(Size2(40, 0) * EDSCALE);
+	content->add_child(key);
+	return row;
+}
+
+// The list is built each time it opens, so a screen a plugin adds or hides shows at once.
+void EditorSwitcher::_fill_rows() {
+	while (rows->get_child_count() > 0) {
+		Entity *old = rows->get_child(0);
+		rows->remove_child(old);
+		old->queue_destroy();
+	}
+	const int current = tabs->get_current_tab();
+	for (const Place &place : _get_places()) {
+		rows->add_child(_make_row(place, current));
+	}
+}
+
+void EditorSwitcher::pressed() {
+	if (popup->is_visible()) {
+		popup->hide();
+		return;
+	}
+	_fill_rows();
+	const int width = EDSCALE_RND(520);
+	const Rect2 host = get_global_rect();
+	popup->set_min_size(Size2i(width, 0));
+	popup->popup_on_parent(Rect2i(int(host.position.x + (host.size.x - width) / 2), int(host.get_end().y) + EDSCALE_RND(6), width, 0));
+}
+
+void EditorSwitcher::shortcut_input(const Ref<InputEvent> &p_event) {
+	if (!p_event->is_pressed() || p_event->is_echo()) {
+		return;
+	}
+	for (const Place &place : _get_places()) {
+		if (!place.shortcut.is_empty() && ED_IS_SHORTCUT(place.shortcut, p_event)) {
+			_open_screen(_get_target(place));
+			get_viewport()->set_input_as_handled();
+			return;
+		}
+	}
 }
 
 void EditorSwitcher::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			set_button_icon(get_editor_theme_icon(SNAME("GuiDropdown")));
+			_update_header();
 		} break;
 	}
 }
@@ -59,13 +245,34 @@ void EditorSwitcher::_notification(int p_what) {
 EditorSwitcher::EditorSwitcher(TabContainer *p_tabs) :
 		tabs(p_tabs) {
 	set_theme_type_variation("HeaderSwitcher");
-	set_flat(false);
+	set_toggle_mode(true);
+	set_action_mode(ACTION_MODE_BUTTON_PRESS);
+	set_focus_mode(FOCUS_ACCESSIBILITY);
 	set_custom_minimum_size(Size2(240, 38) * EDSCALE);
-	set_icon_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	set_accessibility_name(TTRC("Main screen"));
+	set_shortcut_input_enabled(true);
 
-	tabs->connect("tab_changed", callable_mp(this, &EditorSwitcher::_update_label).unbind(1));
-	get_popup()->connect("about_to_popup", callable_mp(this, &EditorSwitcher::_fill_popup));
-	get_popup()->connect(SceneStringName(id_pressed), callable_mp(this, &EditorSwitcher::_on_id_pressed));
+	HBoxContainer *content = _fill_with_row(this, 14);
+	content->add_theme_constant_override("separation", EDSCALE_RND(6));
+	place_icon = _make_icon(Ref<Texture2D>(), Color(1, 1, 1));
+	place_title = _make_label(String(), "SwitcherPlace");
+	mode_title = _make_label(String(), "SwitcherMode");
+	mode_title->set_h_size_flags(SIZE_EXPAND_FILL);
+	chevron = _make_icon(Ref<Texture2D>(), Color(1, 1, 1));
+	content->add_child(place_icon);
+	content->add_child(place_title);
+	content->add_child(mode_title);
+	content->add_child(chevron);
+
+	popup = memnew(PopupPanel);
+	popup->set_theme_type_variation("SwitcherPopup");
+	add_child(popup);
+	rows = memnew(VBoxContainer);
+	rows->add_theme_constant_override("separation", EDSCALE_RND(4));
+	popup->add_child(rows);
+
+	popup->connect("popup_hide", callable_mp(static_cast<BaseButton *>(this), &BaseButton::set_pressed).bind(false));
+	// The dock code restores the saved screen with the container's signals blocked, so listen to the bar.
+	tabs->get_tab_bar()->connect("tab_changed", callable_mp(this, &EditorSwitcher::_on_tab_changed).unbind(1));
 }
