@@ -102,6 +102,12 @@ static void _set_button_states(const Ref<EditorTheme> &in_theme, const StringNam
 	in_theme->set_stylebox("focus", in_type_arg, in_hover);
 }
 
+static void _set_color_set(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Vector<StringName> &in_names, const Color &in_color) {
+	for (const StringName &name : in_names) {
+		in_theme->set_color(name, in_type_arg, in_color);
+	}
+}
+
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const int radius = EDSCALE_RND(10);
@@ -244,12 +250,14 @@ static void _shape_header_sheet(const Ref<EditorTheme> &in_theme, const EditorPa
 	for (const StringName &label : { CACHED_NAME("CrumbProject"), CACHED_NAME("CrumbScene"), CACHED_NAME("CrumbUnsaved") }) {
 		in_theme->set_stylebox(CoreStringName(normal), label, in_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
 	}
-}
 
-static void _set_color_set(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Vector<StringName> &in_names, const Color &in_color) {
-	for (const StringName &name : in_names) {
-		in_theme->set_color(name, in_type_arg, in_color);
-	}
+	// The assistant stays quiet beside Play. It only takes a fill under the pointer.
+	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(9), 0);
+	const Ref<StyleBoxFlat> quiet_hover = _box(in_palette.raised, Color(0, 0, 0, 0), EDSCALE_RND(9), 0);
+	in_theme->set_type_variation("HeaderAssistantButton", "Button");
+	_set_button_states(in_theme, "HeaderAssistantButton", quiet, quiet_hover, quiet_hover);
+	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_normal_color", "icon_focus_color" }, in_palette.text_soft);
+	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.text);
 }
 
 // The launcher buttons: a filled accent button, an outlined one, a nav item and a small icon badge.
