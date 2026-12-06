@@ -3458,10 +3458,7 @@ Entity3DEditor::Entity3DEditor() {
 	tool_button[TOOL_RULER]->set_accessibility_name(TTRC("Ruler Mode"));
 	tool_button[TOOL_RULER]->set_button_icon(EditorIconManager::get_icon(SNAME("Ruler")));
 
-	main_flow->add_child(memnew(VSeparator));
-
-	HBoxContainer *lock_group_hbox = memnew(HBoxContainer);
-	main_flow->add_child(lock_group_hbox);
+	HBoxContainer *lock_group_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_button[TOOL_LOCK_SELECTED] = memnew(Button);
 	lock_group_hbox->add_child(tool_button[TOOL_LOCK_SELECTED]);
@@ -3503,10 +3500,7 @@ Entity3DEditor::Entity3DEditor() {
 	tool_button[TOOL_UNGROUP_SELECTED]->set_accessibility_name(TTRC("Ungroup"));
 	tool_button[TOOL_UNGROUP_SELECTED]->set_button_icon(EditorIconManager::get_icon(SNAME("Ungroup")));
 
-	main_flow->add_child(memnew(VSeparator));
-
-	HBoxContainer *misc_hbox = memnew(HBoxContainer);
-	main_flow->add_child(misc_hbox);
+	HBoxContainer *misc_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_option_button[TOOL_OPT_LOCAL_COORDS] = memnew(Button);
 	misc_hbox->add_child(tool_option_button[TOOL_OPT_LOCAL_COORDS]);
@@ -3538,8 +3532,6 @@ Entity3DEditor::Entity3DEditor() {
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_accessibility_name(TTRC("Preserve Children Transform"));
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_tooltip_text(TTRC("When enabled, transforming a node will preserve the global transform of its children.\nThis also applies when editing transform properties in the Inspector."));
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_button_icon(EditorIconManager::get_icon(SNAME("Pin")));
-
-	main_flow->add_child(memnew(VSeparator));
 
 	HBoxContainer *snap_hbox = EditorToolbarGroup::create(main_flow);
 
@@ -3576,8 +3568,6 @@ Entity3DEditor::Entity3DEditor() {
 	snap_p->add_shortcut(ED_SHORTCUT("spatial_editor/configure_snap", TTRC("Configure Snap...")), MENU_TRANSFORM_CONFIGURE_SNAP);
 	snap_p->connect(SceneStringName(id_pressed), callable_mp(this, &Entity3DEditor::_menu_item_pressed));
 
-	main_flow->add_child(memnew(VSeparator));
-
 	HBoxContainer *environment_hbox = EditorToolbarGroup::create(main_flow);
 
 	sun_button = memnew(Button);
@@ -3612,10 +3602,7 @@ Entity3DEditor::Entity3DEditor() {
 
 	environment_hbox->add_child(sun_environ_settings);
 
-	main_flow->add_child(memnew(VSeparator));
-
-	HBoxContainer *transform_view_hbox = memnew(HBoxContainer);
-	main_flow->add_child(transform_view_hbox);
+	HBoxContainer *transform_view_hbox = EditorToolbarGroup::create(main_flow);
 
 	// Drag and drop support;
 	preview_node = memnew(Entity3D);
@@ -3676,7 +3663,6 @@ Entity3DEditor::Entity3DEditor() {
 	view_layout_menu->set_switch_on_hover(true);
 	view_layout_menu->set_shortcut_context(this);
 	transform_view_hbox->add_child(view_layout_menu);
-	transform_view_hbox->add_child(memnew(VSeparator));
 
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 	textures_button = memnew(Button);

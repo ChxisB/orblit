@@ -12,6 +12,7 @@
 #include "core/version.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/project_manager/project_hero.h"
 #include "editor/project_manager/project_manager.h"
 #include "editor/project_manager/project_tag.h"
 #include "editor/settings/editor_settings.h"
@@ -27,7 +28,6 @@
 #include "scene/ui/texture_button.h"
 #include "scene/ui/texture_rect.h"
 #include "systems/display/accessibility_system.h"
-#include "systems/display/display_system.h"
 
 void ProjectListItemControl::_notification(int p_what) {
 	switch (p_what) {
@@ -80,9 +80,7 @@ void ProjectListItemControl::_notification(int p_what) {
 				explore_button->set_button_icon(get_editor_theme_icon(SNAME("Load")));
 #endif
 			}
-			if (touch_menu_button) {
-				touch_menu_button->set_button_icon(get_editor_theme_icon(SNAME("GuiTabMenuHl")));
-			}
+			menu_button->set_button_icon(get_editor_theme_icon(SNAME("GuiTabMenuHl")));
 		} break;
 
 		case NOTIFICATION_MOUSE_ENTER: {
@@ -146,10 +144,6 @@ void ProjectListItemControl::_notification(int p_what) {
 
 			draw_line(Point2(0, get_size().y + 1), Point2(get_size().x, get_size().y + 1), get_theme_color(SNAME("guide_color"), SNAME("ProjectList")));
 		} break;
-
-		case NOTIFICATION_START: {
-			set_project_title_autowrap();
-		} break;
 	}
 }
 
@@ -157,7 +151,7 @@ ProjectList *ProjectListItemControl::get_list() const {
 	if (!is_inside_stage()) {
 		return nullptr;
 	}
-	ProjectList *pl = Object::cast_to<ProjectList>(get_parent()->get_parent());
+	ProjectList *pl = Object::cast_to<ProjectList>(get_parent()->get_parent()->get_parent());
 	return pl;
 }
 
@@ -216,7 +210,7 @@ void ProjectListItemControl::_explore_button_pressed() {
 }
 
 void ProjectListItemControl::_request_menu() {
-	emit_signal(SNAME("request_menu"), Vector2(touch_menu_button->get_position()));
+	emit_signal(SNAME("request_menu"), Vector2(menu_button->get_global_position() - get_global_position()));
 }
 
 void ProjectListItemControl::set_project_title(const String &p_title) {
@@ -243,12 +237,16 @@ void ProjectListItemControl::set_project_icon(const Ref<Texture2D> &p_icon) {
 	icon_needs_reload = false;
 
 	// The default project icon is 128×128 to look crisp on hiDPI displays,
-	// but we want the actual displayed size to be 64×64 on loDPI displays.
+	// but we want the actual displayed size to be 96×96 on loDPI displays.
 	project_icon->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
-	project_icon->set_custom_minimum_size(Size2(64, 64) * EDSCALE);
+	project_icon->set_custom_minimum_size(Size2(96, 96) * EDSCALE);
 	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
 
 	project_icon->set_texture(p_icon);
+}
+
+Ref<Texture2D> ProjectListItemControl::get_project_icon() const {
+	return project_icon->get_texture();
 }
 
 void ProjectListItemControl::set_last_edited_info(const String &p_info) {
@@ -397,60 +395,6 @@ void ProjectListItemControl::set_is_grayed(bool p_grayed) {
 	}
 }
 
-void ProjectListItemControl::set_project_title_autowrap() {
-	ProjectList *pl = get_list();
-
-	title_fullsize_cache = project_title->get_size().x;
-	pl->window_size_cache = get_window()->get_size().x;
-
-	int tag_maxsize = 0;
-	int tag_size = 0;
-	for (Entity *child : tag_container->iterate_children()) {
-		ProjectTag *tag = Object::cast_to<ProjectTag>(child);
-
-		tag_size += tag->get_size().x;
-
-		if (tag_maxsize == 0) {
-			tag_maxsize = tag->get_custom_maximum_size().x;
-		}
-	}
-	tag_size_cache = MIN(tag_size, tag_maxsize);
-
-	int &title_size = pl->title_size_cache;
-	const int size_check = 800 * EDSCALE;
-	if (title_size == 0) {
-		title_size = size_check;
-	}
-
-	if (title_fullsize_cache > size_check - tag_size_cache) {
-		resize_project_title(title_size);
-	}
-}
-
-void ProjectListItemControl::resize_project_title(const int p_title_size) {
-	bool autowrap = project_title->get_autowrap_mode() != TextSystem::AUTOWRAP_OFF;
-	if (autowrap && p_title_size >= title_fullsize_cache + tag_size_cache) {
-		project_title->set_custom_maximum_size(Vector2(-1, -1));
-		project_title->set_custom_minimum_size(Vector2(0, 0));
-		project_title->set_autowrap_mode(TextSystem::AUTOWRAP_OFF);
-
-		return;
-	}
-
-	int abs_minsize = (200 * EDSCALE);
-	if (title_fullsize_cache > abs_minsize && p_title_size < title_fullsize_cache + tag_size_cache) {
-		ProjectTag *tag = memnew(ProjectTag("dummy"));
-		int tag_maxsize = tag->get_custom_maximum_size().x;
-		memdelete(tag);
-		int title_maxsize = p_title_size - tag_size_cache;
-		int title_minsize = abs_minsize + tag_maxsize - tag_size_cache;
-
-		project_title->set_custom_maximum_size(Vector2(MAX(title_maxsize, title_minsize), -1));
-		project_title->set_custom_minimum_size(Vector2(MAX(title_maxsize, title_minsize), 0));
-		project_title->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
-	}
-}
-
 void ProjectListItemControl::register_members() {
 	ADD_SIGNAL(MethodInfo("favorite_pressed"));
 	ADD_SIGNAL(MethodInfo("explore_pressed"));
@@ -460,13 +404,30 @@ void ProjectListItemControl::register_members() {
 ProjectListItemControl::ProjectListItemControl() {
 	set_focus_mode(FocusMode::FOCUS_ALL);
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	set_theme_type_variation("LauncherProjectCard");
+	set_custom_minimum_size(Size2(300, 0) * EDSCALE);
 
-	// Left spacer.
-	add_child(memnew(Control));
+	main_vbox = memnew(VBoxContainer);
+	add_child(main_vbox);
 
-	VBoxContainer *favorite_box = memnew(VBoxContainer);
-	favorite_box->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	add_child(favorite_box);
+	// The thumbnail holds the icon, with the favorite and menu buttons on top of it.
+	PanelContainer *thumbnail = memnew(PanelContainer);
+	thumbnail->set_theme_type_variation("LauncherThumbnail");
+	thumbnail->set_custom_minimum_size(Size2(0, 150) * EDSCALE);
+	thumbnail->set_mouse_filter(MOUSE_FILTER_PASS);
+	main_vbox->add_child(thumbnail);
+
+	project_icon = memnew(TextureRect);
+	project_icon->set_name("ProjectIcon");
+	project_icon->set_h_size_flags(SIZE_SHRINK_CENTER);
+	project_icon->set_v_size_flags(SIZE_SHRINK_CENTER);
+	project_icon->set_mouse_filter(MOUSE_FILTER_PASS);
+	thumbnail->add_child(project_icon);
+
+	HBoxContainer *overlay = memnew(HBoxContainer);
+	overlay->set_v_size_flags(SIZE_SHRINK_BEGIN);
+	overlay->set_mouse_filter(MOUSE_FILTER_PASS);
+	thumbnail->add_child(overlay);
 
 	favorite_button = memnew(TextureButton);
 	favorite_button->set_name("FavoriteButton");
@@ -474,105 +435,88 @@ ProjectListItemControl::ProjectListItemControl() {
 	favorite_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
 	// This makes the project's "hover" style display correctly when hovering the favorite icon.
 	favorite_button->set_mouse_filter(MOUSE_FILTER_PASS);
-	favorite_box->add_child(favorite_button);
+	overlay->add_child(favorite_button);
 	favorite_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectListItemControl::_favorite_button_pressed));
 	favorite_button->connect(SceneStringName(focus_entered), callable_mp(this, &ProjectListItemControl::_update_favorite_button_focus_color));
 	favorite_button->connect(SceneStringName(focus_exited), callable_mp(this, &ProjectListItemControl::_update_favorite_button_focus_color));
 
-	project_icon = memnew(TextureRect);
-	project_icon->set_name("ProjectIcon");
-	project_icon->set_v_size_flags(SIZE_SHRINK_CENTER);
-	add_child(project_icon);
+	Control *overlay_gap = memnew(Control);
+	overlay_gap->set_h_size_flags(SIZE_EXPAND_FILL);
+	overlay_gap->set_mouse_filter(MOUSE_FILTER_PASS);
+	overlay->add_child(overlay_gap);
 
-	main_vbox = memnew(VBoxContainer);
-	main_vbox->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	add_child(main_vbox);
+	menu_button = memnew(Button);
+	menu_button->set_theme_type_variation("LauncherCardMenu");
+	menu_button->set_tooltip_text(TTRC("Project actions"));
+	menu_button->set_mouse_filter(MOUSE_FILTER_PASS);
+	overlay->add_child(menu_button);
+	menu_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectListItemControl::_request_menu));
 
-	Control *ec = memnew(Control);
-	ec->set_custom_minimum_size(Size2(0, 1));
-	ec->set_mouse_filter(MOUSE_FILTER_PASS);
-	main_vbox->add_child(ec);
+	// Title, version and the warnings about it.
+	HBoxContainer *title_hb = memnew(HBoxContainer);
+	main_vbox->add_child(title_hb);
 
-	// Top half, title, tags and unsupported features labels.
-	{
-		HBoxContainer *title_hb = memnew(HBoxContainer);
-		main_vbox->add_child(title_hb);
+	project_title = memnew(Label);
+	project_title->set_focus_mode(FOCUS_ACCESSIBILITY);
+	project_title->set_name("ProjectName");
+	project_title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	project_title->set_clip_text(true);
+	project_title->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
+	title_hb->add_child(project_title);
 
-		project_title = memnew(Label);
-		project_title->set_focus_mode(FOCUS_ACCESSIBILITY);
-		project_title->set_name("ProjectName");
-		project_title->set_h_size_flags(Control::SIZE_FILL);
-		title_hb->add_child(project_title);
+	project_unsupported_features = memnew(TextureRect);
+	project_unsupported_features->set_name("ProjectUnsupportedFeatures");
+	project_unsupported_features->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
+	title_hb->add_child(project_unsupported_features);
+	project_unsupported_features->hide();
 
-		tag_container = memnew(HFlowContainer);
-		tag_container->set_alignment(FlowContainer::ALIGNMENT_END);
-		tag_container->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		title_hb->add_child(tag_container);
-	}
+	project_different_version = memnew(TextureRect);
+	project_different_version->set_name("ProjectDifferentVersion");
+	project_different_version->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
+	title_hb->add_child(project_different_version);
+	project_different_version->hide();
 
-	// Bottom half, containing the path and view folder button.
-	{
-		HBoxContainer *path_hb = memnew(HBoxContainer);
-		path_hb->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		main_vbox->add_child(path_hb);
+	project_version = memnew(Label);
+	project_version->set_focus_mode(FOCUS_ACCESSIBILITY);
+	project_version->set_name("ProjectVersion");
+	project_version->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	project_version->set_modulate(Color(1, 1, 1, 0.5));
+	title_hb->add_child(project_version);
 
-		explore_button = memnew(Button);
-		explore_button->set_name("ExploreButton");
-		explore_button->set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
-		explore_button->set_mouse_filter(MOUSE_FILTER_PASS);
-		explore_button->set_tooltip_text(TTRC("Open in file manager"));
-		explore_button->set_flat(true);
-		path_hb->add_child(explore_button);
-		explore_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectListItemControl::_explore_button_pressed));
+	// The path and the button that shows it in the file manager.
+	HBoxContainer *path_hb = memnew(HBoxContainer);
+	main_vbox->add_child(path_hb);
 
-		project_path = memnew(Label);
-		project_path->set_name("ProjectPath");
-		project_path->set_focus_mode(FOCUS_ACCESSIBILITY);
-		project_path->set_structured_text_bidi_override(TextSystem::STRUCTURED_TEXT_FILE);
-		project_path->set_clip_text(true);
-		project_path->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		project_path->set_modulate(Color(1, 1, 1, 0.5));
-		path_hb->add_child(project_path);
+	explore_button = memnew(Button);
+	explore_button->set_name("ExploreButton");
+	explore_button->set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
+	explore_button->set_mouse_filter(MOUSE_FILTER_PASS);
+	explore_button->set_tooltip_text(TTRC("Open in file manager"));
+	explore_button->set_flat(true);
+	path_hb->add_child(explore_button);
+	explore_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectListItemControl::_explore_button_pressed));
 
-		project_unsupported_features = memnew(TextureRect);
-		project_unsupported_features->set_name("ProjectUnsupportedFeatures");
-		project_unsupported_features->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
-		path_hb->add_child(project_unsupported_features);
-		project_unsupported_features->hide();
+	project_path = memnew(Label);
+	project_path->set_name("ProjectPath");
+	project_path->set_focus_mode(FOCUS_ACCESSIBILITY);
+	project_path->set_structured_text_bidi_override(TextSystem::STRUCTURED_TEXT_FILE);
+	project_path->set_clip_text(true);
+	project_path->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
+	project_path->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	project_path->set_modulate(Color(1, 1, 1, 0.5));
+	path_hb->add_child(project_path);
 
-		project_different_version = memnew(TextureRect);
-		project_different_version->set_name("ProjectDifferentVersion");
-		project_different_version->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
-		path_hb->add_child(project_different_version);
-		project_different_version->hide();
+	last_edited_info = memnew(Label);
+	last_edited_info->set_focus_mode(FOCUS_ACCESSIBILITY);
+	last_edited_info->set_name("LastEditedInfo");
+	last_edited_info->set_mouse_filter(Control::MOUSE_FILTER_PASS);
+	last_edited_info->set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
+	last_edited_info->set_tooltip_text(TTRC("Last edited timestamp"));
+	last_edited_info->set_modulate(Color(1, 1, 1, 0.5));
+	main_vbox->add_child(last_edited_info);
 
-		project_version = memnew(Label);
-		project_version->set_focus_mode(FOCUS_ACCESSIBILITY);
-		project_version->set_name("ProjectVersion");
-		project_version->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-		path_hb->add_child(project_version);
-
-		last_edited_info = memnew(Label);
-		last_edited_info->set_focus_mode(FOCUS_ACCESSIBILITY);
-		last_edited_info->set_name("LastEditedInfo");
-		last_edited_info->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-		last_edited_info->set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
-		last_edited_info->set_tooltip_text(TTRC("Last edited timestamp"));
-		last_edited_info->set_modulate(Color(1, 1, 1, 0.5));
-		path_hb->add_child(last_edited_info);
-	}
-
-	if (DisplaySystem::get_singleton()->is_touchscreen_available()) {
-		touch_menu_button = memnew(Button);
-		touch_menu_button->set_theme_type_variation(SceneStringName(FlatButton));
-		touch_menu_button->set_v_size_flags(SIZE_SHRINK_CENTER);
-		add_child(touch_menu_button);
-		touch_menu_button->set_mouse_filter(MOUSE_FILTER_PASS);
-		touch_menu_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectListItemControl::_request_menu));
-	}
-
-	// Right spacer.
-	add_child(memnew(Control));
+	tag_container = memnew(HFlowContainer);
+	main_vbox->add_child(tag_container);
 }
 
 struct ProjectListComparator {
@@ -623,6 +567,7 @@ void ProjectList::_notification(int p_what) {
 				for (const Item &item : _projects) {
 					_update_project_control_translatable_fields(item);
 				}
+				_update_hero();
 				update_dock_menu();
 			}
 		} break;
@@ -884,6 +829,9 @@ void ProjectList::_load_project_icon(int p_index) {
 	}
 
 	item.control->set_project_icon(icon);
+	if (p_index == _featured_index) {
+		hero->set_project_icon(icon);
+	}
 }
 
 // Project list updates.
@@ -948,6 +896,8 @@ void ProjectList::sort_projects() {
 		}
 	}
 
+	_featured_index = _find_featured_index();
+
 	for (int i = 0; i < _projects.size(); ++i) {
 		Item &item = _projects.write[i];
 
@@ -974,13 +924,15 @@ void ProjectList::sort_projects() {
 			item_visible = !missing_tags && (search_term.is_empty() || item.project_name.containsn(search_term) || search_path.containsn(search_term));
 		}
 
-		item.control->set_visible(item_visible);
+		item.listed = item_visible;
+		item.control->set_visible(item_visible && i != _featured_index);
 	}
 
 	for (int i = 0; i < _projects.size(); ++i) {
 		Item &item = _projects.write[i];
 		item.control->get_parent()->move_child(item.control, i);
 	}
+	_update_hero();
 
 	// Rewind the coroutine because order of projects changed
 	_update_icons_async();
@@ -1089,14 +1041,10 @@ int ProjectList::refresh_project(const String &dir_path) {
 
 	bool was_selected = _selected_project_paths.has(dir_path);
 
-	int temp_title_index = -1;
-
 	// Remove item in any case
 	for (int i = 0; i < _projects.size(); ++i) {
 		const Item &existing_item = _projects[i];
 		if (existing_item.path == dir_path) {
-			temp_title_index = existing_item.project_title_index;
-
 			_remove_project(i, false);
 			break;
 		}
@@ -1108,7 +1056,6 @@ int ProjectList::refresh_project(const String &dir_path) {
 
 		Item item = load_project_data(dir_path, is_favorite);
 
-		item.project_title_index = temp_title_index;
 		_projects.push_back(item);
 		_create_project_item_control(_projects.size() - 1);
 
@@ -1140,22 +1087,23 @@ int ProjectList::get_index(const ProjectListItemControl *p_control) const {
 }
 
 void ProjectList::ensure_project_visible(int p_index) {
-	const Item &item = _projects[p_index];
+	if (p_index == _featured_index) {
+		hero->grab_open_focus();
+		return;
+	}
 	// Since follow focus is enabled.
-	item.control->grab_focus(true);
+	_projects[p_index].control->grab_focus(true);
 }
 
 void ProjectList::_create_project_item_control(int p_index) {
 	// Will be added last in the list, so make sure indexes match
-	ERR_FAIL_COND(p_index != project_list_vbox->get_child_count());
+	ERR_FAIL_COND(p_index != project_list_flow->get_child_count());
 
 	Item &item = _projects.write[p_index];
 	ERR_FAIL_COND(item.control != nullptr); // Already created
 
 	ProjectListItemControl *hb = memnew(ProjectListItemControl);
 	item.control = hb;
-
-	hb->add_theme_constant_override("separation", 10 * EDSCALE);
 
 	_update_project_control_translatable_fields(item);
 
@@ -1176,7 +1124,7 @@ void ProjectList::_create_project_item_control(int p_index) {
 #endif
 	hb->connect("request_menu", callable_mp(this, &ProjectList::_open_menu).bind(hb));
 
-	project_list_vbox->add_child(hb);
+	project_list_flow->add_child(hb);
 }
 
 void ProjectList::_update_project_control_translatable_fields(const Item &item) {
@@ -1318,9 +1266,50 @@ void ProjectList::_on_explore_pressed(const String &p_path) {
 	OS::get_singleton()->shell_show_in_file_manager(p_path, true);
 }
 
+int ProjectList::_find_featured_index() const {
+	// The hero stays out of the way while a search narrows the list.
+	if (!_search_term.is_empty()) {
+		return -1;
+	}
+	int featured = -1;
+	for (int i = 0; i < _projects.size(); ++i) {
+		if (!_projects[i].missing && (featured < 0 || _projects[i].last_edited > _projects[featured].last_edited)) {
+			featured = i;
+		}
+	}
+	return featured;
+}
+
+void ProjectList::_update_hero() {
+	hero->set_visible(_featured_index >= 0);
+	if (_featured_index < 0) {
+		return;
+	}
+	const Item &item = _projects[_featured_index];
+	hero->show_project(item.project_name, item.path, item.get_last_edited_string());
+	hero->set_project_icon(item.control->get_project_icon());
+}
+
+void ProjectList::_open_featured() {
+	select_project(_featured_index, true);
+	emit_signal(SNAME(SIGNAL_SELECTION_CHANGED));
+	if (!project_opening_initiated) {
+		emit_signal(SNAME(SIGNAL_PROJECT_ASK_OPEN));
+	}
+}
+
+void ProjectList::_open_featured_menu(const Vector2 &p_screen_position) {
+	select_project(_featured_index, true);
+	emit_signal(SNAME(SIGNAL_SELECTION_CHANGED));
+	_popup_menu(_featured_index, p_screen_position);
+}
+
 void ProjectList::_open_menu(const Vector2 &p_at, Control *p_hb) {
-	int clicked_index = p_hb->get_index();
-	const Item &clicked_project = _projects[clicked_index];
+	_popup_menu(p_hb->get_index(), p_hb->get_screen_position() + p_at);
+}
+
+void ProjectList::_popup_menu(int p_index, const Vector2 &p_screen_position) {
+	const Item &clicked_project = _projects[p_index];
 
 	if (!project_context_menu) {
 		project_context_menu = memnew(PopupMenu);
@@ -1342,7 +1331,9 @@ void ProjectList::_open_menu(const Vector2 &p_at, Control *p_hb) {
 		project_context_menu->connect(SceneStringName(id_pressed), callable_mp(this, &ProjectList::_menu_option));
 		_update_menu_icons();
 	}
-	clicked_project.control->grab_focus(true);
+	if (clicked_project.control->is_visible_in_stage()) {
+		clicked_project.control->grab_focus(true);
+	}
 
 	for (int id : Vector<int>{
 				 MENU_EDIT,
@@ -1358,7 +1349,7 @@ void ProjectList::_open_menu(const Vector2 &p_at, Control *p_hb) {
 		project_context_menu->set_item_disabled(project_context_menu->get_item_index(id), clicked_project.missing);
 	}
 
-	project_context_menu->set_position(p_hb->get_screen_position() + p_at);
+	project_context_menu->set_position(p_screen_position);
 	project_context_menu->reset_size();
 	project_context_menu->popup();
 }
@@ -1439,7 +1430,7 @@ void ProjectList::select_first_visible_project() {
 	_clear_project_selection();
 
 	for (int i = 0; i < _projects.size(); i++) {
-		if (_projects[i].control->is_visible()) {
+		if (_projects[i].listed) {
 			_select_project_nocheck(i);
 			break;
 		}
@@ -1448,7 +1439,7 @@ void ProjectList::select_first_visible_project() {
 
 void ProjectList::deselect_all_visible_projects() {
 	for (int i = 0; i < _projects.size(); i++) {
-		if (_projects[i].control->is_visible()) {
+		if (_projects[i].listed) {
 			_deselect_project_nocheck(i);
 		}
 	}
@@ -1456,7 +1447,7 @@ void ProjectList::deselect_all_visible_projects() {
 
 void ProjectList::select_all_visible_projects() {
 	for (int i = 0; i < _projects.size(); i++) {
-		if (_projects[i].control->is_visible()) {
+		if (_projects[i].listed) {
 			_select_project_nocheck(i);
 		}
 	}
@@ -1512,7 +1503,7 @@ void ProjectList::erase_selected_projects(bool p_delete_project_contents) {
 
 	for (int i = 0; i < _projects.size(); ++i) {
 		Item &item = _projects.write[i];
-		if (_selected_project_paths.has(item.path) && item.control->is_visible()) {
+		if (_selected_project_paths.has(item.path) && item.listed) {
 			_config.erase_section(item.path);
 
 			// Comment out for now until we have a better warning system to
@@ -1532,22 +1523,6 @@ void ProjectList::erase_selected_projects(bool p_delete_project_contents) {
 	_last_clicked = "";
 
 	update_dock_menu();
-}
-
-// Resize project titles.
-
-void ProjectList::resize_project_titles() {
-	if (window_size_cache == 0) {
-		return;
-	}
-	const int window_size = get_window()->get_size().x;
-	const int difference = window_size - window_size_cache;
-	window_size_cache = window_size;
-
-	title_size_cache += difference;
-	for (Item &item : _projects) {
-		item.control->resize_project_title(title_size_cache);
-	}
 }
 
 // Missing projects.
@@ -1679,9 +1654,22 @@ void ProjectList::register_members() {
 ProjectList::ProjectList() {
 	set_follow_focus(true);
 
-	project_list_vbox = memnew(VBoxContainer);
-	project_list_vbox->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	add_child(project_list_vbox);
+	VBoxContainer *content = memnew(VBoxContainer);
+	content->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	content->add_theme_constant_override("separation", 16 * EDSCALE);
+	add_child(content);
+
+	hero = memnew(ProjectHero);
+	hero->hide();
+	hero->connect("open_pressed", callable_mp(this, &ProjectList::_open_featured));
+	hero->connect("menu_pressed", callable_mp(this, &ProjectList::_open_featured_menu));
+	content->add_child(hero);
+
+	project_list_flow = memnew(HFlowContainer);
+	project_list_flow->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	project_list_flow->add_theme_constant_override("h_separation", 16 * EDSCALE);
+	project_list_flow->add_theme_constant_override("v_separation", 16 * EDSCALE);
+	content->add_child(project_list_flow);
 
 	_config_path = EditorPaths::get_singleton()->get_data_dir().path_join("projects.cfg");
 	_migrate_config();

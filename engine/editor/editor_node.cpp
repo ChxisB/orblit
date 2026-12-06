@@ -123,6 +123,7 @@
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_icon_manager.h"
 #include "editor/widgets/editor_quick_open_dialog.h"
+#include "editor/widgets/editor_switcher.h"
 #include "editor/widgets/editor_title_bar.h"
 #include "editor/widgets/editor_toaster.h"
 #include "editor/widgets/progress_dialog.h"
@@ -361,7 +362,8 @@ void EditorNode::_version_control_menu_option(int p_idx) {
 
 void EditorNode::_update_title() {
 	const String appname = GLOBAL_GET("application/config/name");
-	String title = (appname.is_empty() ? TTR("Unnamed Project") : appname);
+	const String project_name = appname.is_empty() ? TTR("Unnamed Project") : appname;
+	String title = project_name;
 	const String edited = editor_data.get_edited_scene_root() ? editor_data.get_edited_scene_root()->get_scene_file_path() : String();
 	if (!edited.is_empty()) {
 		// Display the edited scene name before the program name so that it can be seen in the OS task bar.
@@ -372,8 +374,9 @@ void EditorNode::_update_title() {
 		title = vformat("(*) %s", title);
 	}
 	DisplaySystem::get_singleton()->window_set_title(title + String(" - ") + ORBLIT_VERSION_NAME);
+	// The header names the project. The scene and the unsaved mark are in the tab and the window title.
 	if (project_title) {
-		project_title->set_text(title);
+		project_title->set_text(project_name);
 	}
 }
 
@@ -8989,10 +8992,14 @@ EditorNode::EditorNode() {
 	top_split->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	top_split->set_collapsed(true);
 
+	PanelContainer *center_island = memnew(PanelContainer);
+	center_island->set_theme_type_variation("CenterIsland");
+	center_island->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	top_split->add_child(center_island);
+
 	VBoxContainer *srt = memnew(VBoxContainer);
-	srt->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	srt->add_theme_constant_override("separation", 0);
-	top_split->add_child(srt);
+	center_island->add_child(srt);
 
 	scene_tabs = memnew(EditorSceneTabs);
 	srt->add_child(scene_tabs);
@@ -9165,6 +9172,14 @@ EditorNode::EditorNode() {
 	ED_SHORTCUT_OVERRIDE("editor/editor_script", "macos", KeyModifierMask::META | KeyModifierMask::CTRL | Key::KEY_3);
 	ED_SHORTCUT_OVERRIDE("editor/editor_game", "macos", KeyModifierMask::META | KeyModifierMask::CTRL | Key::KEY_4);
 
+	// The 3D editor takes Ctrl+1 to Ctrl+3 for its viewport layouts, so the places add Alt. macOS keeps plain Ctrl.
+	ED_SHORTCUT_AND_COMMAND("editor/place_world", TTRC("Open World"), KeyModifierMask::CTRL | KeyModifierMask::ALT | Key::KEY_1);
+	ED_SHORTCUT_AND_COMMAND("editor/place_logic", TTRC("Open Logic"), KeyModifierMask::CTRL | KeyModifierMask::ALT | Key::KEY_2);
+	ED_SHORTCUT_AND_COMMAND("editor/place_game", TTRC("Open Game"), KeyModifierMask::CTRL | KeyModifierMask::ALT | Key::KEY_3);
+	ED_SHORTCUT_OVERRIDE("editor/place_world", "macos", KeyModifierMask::CTRL | Key::KEY_1);
+	ED_SHORTCUT_OVERRIDE("editor/place_logic", "macos", KeyModifierMask::CTRL | Key::KEY_2);
+	ED_SHORTCUT_OVERRIDE("editor/place_game", "macos", KeyModifierMask::CTRL | Key::KEY_3);
+
 	ED_SHORTCUT_AND_COMMAND("editor/editor_next", TTRC("Open the next Editor"));
 	ED_SHORTCUT_AND_COMMAND("editor/editor_prev", TTRC("Open the previous Editor"));
 
@@ -9245,7 +9260,23 @@ EditorNode::EditorNode() {
 	right_menu_hb->set_mouse_filter(Control::MOUSE_FILTER_STOP);
 	title_bar->add_child(right_menu_hb);
 
-	title_bar->move_child(editor_main_screen->get_internal_container(), left_spacer->get_index());
+	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
+	editor_main_screen->get_internal_container()->hide();
+	EditorSwitcher *main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
+	title_bar->add_child(main_screen_switcher);
+	title_bar->set_center_control(main_screen_switcher);
+	title_bar->move_child(main_screen_switcher, left_spacer->get_index() + 1);
+
+	Button *search_button = memnew(Button);
+	search_button->set_theme_type_variation("HeaderSearchButton");
+	search_button->set_text(TTRC("Search"));
+	search_button->set_shortcut(ED_GET_SHORTCUT("editor/command_palette"));
+	search_button->set_shortcut_in_tooltip(true);
+	search_button->set_button_icon(theme->get_icon(SNAME("Search"), EditorStringName(EditorIcons)));
+	search_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
+	title_bar->add_child(search_button);
+	title_bar->move_child(search_button, project_run_bar->get_index());
 
 	renderer = memnew(OptionButton);
 	renderer->set_flat(true);

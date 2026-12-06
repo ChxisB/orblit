@@ -56,16 +56,23 @@ private:
 		// Force usage of set method since it has functionality built-in.
 		int message_count = 0;
 		bool active = true;
+		// The chip shows this word before the count.
+		String label;
+
+		String _chip_text() const {
+			return vformat("%s %d", TTR(label), message_count);
+		}
 
 	public:
 		MessageType type;
 		Button *toggle_button = nullptr;
 
-		void initialize_button(const String &p_name, const String &p_tooltip, Callable p_toggled_callback) {
+		void initialize_button(const String &p_label, const String &p_name, const String &p_tooltip, Callable p_toggled_callback) {
+			label = p_label;
 			toggle_button = memnew(Button);
 			toggle_button->set_toggle_mode(true);
 			toggle_button->set_pressed(true);
-			toggle_button->set_text(itos(message_count));
+			toggle_button->set_text(_chip_text());
 			toggle_button->set_accessibility_name(p_name);
 			toggle_button->set_tooltip_text(p_tooltip);
 			toggle_button->set_focus_mode(FOCUS_ACCESSIBILITY);
@@ -78,9 +85,14 @@ private:
 			return message_count;
 		}
 
+		// The widest text the chip shows, so it does not resize as the count grows.
+		String get_wide_text() const {
+			return vformat("%s 0000", TTR(label));
+		}
+
 		void set_message_count(int p_count) {
 			message_count = p_count;
-			toggle_button->set_text(itos(message_count));
+			toggle_button->set_text(_chip_text());
 		}
 
 		bool is_active() {
