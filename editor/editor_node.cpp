@@ -3,9 +3,6 @@
 
 #include "editor_node.h"
 
-#include "editor/ai/ai_chat_dock.h"
-#include "editor/ai/ai_editor_host.h"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
@@ -25,6 +22,9 @@
 #include "core/string/print_string.h"
 #include "core/string/translation_system.h"
 #include "core/version.h"
+#include "editor/ai/ai_chat_dock.h"
+#include "editor/ai/ai_editor_host.h"
+#include "editor/ai/ai_link_panel.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/audio/audio_stream_editor_plugin.h"
 #include "editor/audio/audio_stream_preview.h"
@@ -9397,7 +9397,8 @@ EditorNode::EditorNode() {
 	editor_dock_manager->add_dock(heap_new(TodoDock));
 
 	ai_host = heap_new(AiEditorHost);
-	editor_dock_manager->add_dock(heap_new(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice())));
+	AiLinkPanel *link_panel = heap_new(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
+	editor_dock_manager->add_dock(heap_new(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
 
 	center_split->connect(SCENE_NAME(resized), member_callable(this, &EditorNode::_vp_resized));
 
