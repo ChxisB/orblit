@@ -58,18 +58,20 @@ class ProjectManager : public Control {
 
 	EditorTitleBar *title_bar = nullptr;
 	Control *left_menu_spacer = nullptr;
-	Control *left_spacer = nullptr;
 	Control *right_menu_spacer = nullptr;
-	Control *right_spacer = nullptr;
 	Button *title_bar_logo = nullptr;
-	HBoxContainer *main_view_toggles = nullptr;
+	VBoxContainer *main_view_toggles = nullptr;
 	Button *quick_settings_button = nullptr;
+	Button *learn_button = nullptr;
 	VBoxContainer *project_list_sidebar = nullptr;
 
 	int compact_mode_threshold = 0;
 	void _update_compact_mode(bool p_reset_threshold = false);
+	void _build_sidebar(Control *p_parent);
+	Button *_add_nav_button(VBoxContainer *p_column, const String &p_text, const String &p_tooltip, const Callable &p_pressed);
 
 	enum MainViewTab {
+		MAIN_VIEW_START,
 		MAIN_VIEW_PROJECTS,
 		MAIN_VIEW_MAX
 	};
@@ -90,6 +92,7 @@ class ProjectManager : public Control {
 	EditorAbout *about_dialog = nullptr;
 
 	void _show_about();
+	void _open_guide();
 	void _project_list_menu_option(int p_option);
 
 	AcceptDialog *error_dialog = nullptr;
