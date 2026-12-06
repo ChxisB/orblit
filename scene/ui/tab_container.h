@@ -41,6 +41,10 @@ private:
 	// Shown at the left of the current tab, so two tabs can be seen together.
 	ObjectID side_control_id;
 	int side_gap = 0;
+	int side_least = 0;
+	// The share of the width the side control takes.
+	float side_ratio = 0.5;
+	bool dragging_side = false;
 
 	struct ThemeCache {
 		int side_margin = 0;
@@ -113,6 +117,8 @@ private:
 	Vector<Control *> _get_tab_controls() const;
 	Control *_get_side_control() const;
 	void _fit_side_by_side(Control *in_current, Control *in_side) const;
+	float _get_fitted_side_ratio(float in_ratio) const;
+	bool _is_in_side_gap(const Point2 &in_pos_arg) const;
 	void _on_theme_changed();
 	void _repaint_call_deferred();
 	void _repaint();
@@ -221,9 +227,14 @@ public:
 	Control *get_tab_control(int in_idx_arg) const;
 	Control *get_current_tab_control() const;
 
-	// shortcut: the pair splits the width evenly, add a ratio when a drag line is needed.
-	void set_side_tab(int in_tab, int in_gap = 0);
+	// The gap between the pair is a drag line. Each side keeps at least in_least pixels while the width allows.
+	void set_side_tab(int in_tab, int in_gap = 0, int in_least = 0);
 	int get_side_tab() const;
+	void set_side_ratio(float in_ratio);
+	float get_side_ratio() const;
+
+	virtual void gui_input(const Ref<InputEvent> &in_event) override;
+	virtual CursorShape get_cursor_shape(const Point2 &in_pos_arg = Point2i()) const override;
 
 	virtual Size2 get_minimum_size() const override;
 	virtual Size2 get_inner_combined_maximum_size() const override;
