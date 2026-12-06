@@ -131,6 +131,31 @@ static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &
 	}
 }
 
+// A menu in the header is a pill, 30 px high, lit by the palette while it is open.
+static void _shape_menu_bar(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const Color clear(0, 0, 0, 0);
+	const int radius = EDSCALE_RND(99);
+	const int font_size = EDSCALE_RND(14);
+	// The font sets the text height, so the margins make up the rest of the 30 px.
+	const int text_height = int(p_theme->get_font("main", EditorStringName(EditorFonts))->get_height(font_size));
+	const int pad_v = MAX(0, (EDSCALE_RND(30) - text_height) / 2);
+
+	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 16);
+	const Ref<StyleBoxFlat> hover = _box(p_palette.raised, clear, radius, 16);
+	const Ref<StyleBoxFlat> open = _box(p_palette.accent_tint_fill, clear, radius, 16);
+	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
+		box->set_content_margin(SIDE_TOP, pad_v);
+		box->set_content_margin(SIDE_BOTTOM, pad_v);
+	}
+	_set_button_states(p_theme, "MainMenuBar", normal, hover, open);
+
+	p_theme->set_font_size(SceneStringName(font_size), "MainMenuBar", font_size);
+	p_theme->set_constant("h_separation", "MainMenuBar", EDSCALE_RND(4));
+	for (const StringName &color : { SNAME("font_color"), SNAME("font_hover_color"), SNAME("font_pressed_color"), SNAME("font_hover_pressed_color"), SNAME("font_focus_color") }) {
+		p_theme->set_color(color, "MainMenuBar", p_palette.text);
+	}
+}
+
 static void _set_label_look(const Ref<EditorTheme> &p_theme, const StringName &p_type, const Color &p_color, const StringName &p_font, int p_size) {
 	p_theme->set_type_variation(p_type, "Label");
 	p_theme->set_color(SceneStringName(font_color), p_type, p_color);
@@ -3325,6 +3350,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 	if (p_config.palette != nullptr) {
 		_shape_islands(p_theme, p_config);
 		_shape_header(p_theme, *p_config.palette);
+		_shape_menu_bar(p_theme, *p_config.palette);
 		_shape_switcher(p_theme, *p_config.palette);
 		_shape_toolbar_groups(p_theme, *p_config.palette);
 		_shape_log_chips(p_theme, *p_config.palette);
