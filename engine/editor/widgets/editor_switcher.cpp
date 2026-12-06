@@ -25,12 +25,14 @@ struct PlaceSpec {
 	const char *shortcut;
 	const char *icon;
 	const char *screens[2];
+	// A place that pairs its two screens also offers them side by side.
+	bool pairs;
 };
 
 static const PlaceSpec PLACE_SPECS[] = {
-	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" } },
-	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr } },
-	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr } },
+	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" }, true },
+	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr }, false },
+	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr }, false },
 };
 
 static const PlaceSpec *_get_spec(const String &p_screen) {
@@ -96,6 +98,7 @@ Vector<EditorSwitcher::Place> EditorSwitcher::_get_places() const {
 			if (spec != nullptr) {
 				place.subtitle = TTR(spec->subtitle);
 				place.shortcut = spec->shortcut;
+				place.pairs = spec->pairs;
 			}
 			places.push_back(place);
 		}
@@ -121,7 +124,8 @@ void EditorSwitcher::_update_header() {
 	place_icon->set_texture(place.icon);
 	place_icon->set_self_modulate(get_theme_color(SNAME("accent_color"), EditorStringName(Editor)));
 	place_title->set_text(place.title);
-	mode_title->set_text(has_modes ? vformat(U"· %s", tabs->get_tab_title(current)) : String());
+	const String mode = tabs->get_side_tab() >= 0 ? TTR("Both") : tabs->get_tab_title(current);
+	mode_title->set_text(has_modes ? vformat(U"· %s", mode) : String());
 	chevron->set_texture(get_editor_theme_icon(SNAME("GuiDropdown")));
 }
 
@@ -137,7 +141,17 @@ void EditorSwitcher::_on_tab_changed() {
 
 void EditorSwitcher::_open_screen(int p_screen) {
 	popup->hide();
+	tabs->set_side_tab(-1);
 	tabs->set_current_tab(p_screen);
+	_update_header();
+}
+
+// The first screen of the place goes on the left and the second on the right.
+void EditorSwitcher::_open_both(int p_left, int p_right) {
+	popup->hide();
+	tabs->set_current_tab(p_right);
+	tabs->set_side_tab(p_left, EDSCALE_RND(8));
+	_update_header();
 }
 
 void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {
@@ -151,15 +165,26 @@ void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, i
 	HBoxContainer *segments = memnew(HBoxContainer);
 	group->add_child(segments);
 
+	const bool is_paired = tabs->get_side_tab() >= 0;
 	for (const int screen : p_place.screens) {
 		Button *segment = memnew(Button);
 		segment->set_theme_type_variation("SwitcherSegment");
 		segment->set_toggle_mode(true);
-		segment->set_pressed_no_signal(screen == p_current);
+		segment->set_pressed_no_signal(screen == p_current && !is_paired);
 		segment->set_text(tabs->get_tab_title(screen));
 		segment->set_button_icon(tabs->get_tab_icon(screen));
 		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_screen).bind(screen));
 		segments->add_child(segment);
+	}
+	if (p_place.pairs) {
+		Button *both = memnew(Button);
+		both->set_theme_type_variation("SwitcherSegment");
+		both->set_toggle_mode(true);
+		both->set_pressed_no_signal(p_place.screens.has(p_current) && is_paired);
+		both->set_text(TTRC("Both"));
+		both->set_button_icon(get_editor_theme_icon(SNAME("Panels2")));
+		both->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_both).bind(p_place.screens[0], p_place.screens[1]));
+		segments->add_child(both);
 	}
 }
 
@@ -215,7 +240,7 @@ void EditorSwitcher::pressed() {
 		return;
 	}
 	_fill_rows();
-	const int width = EDSCALE_RND(520);
+	const int width = EDSCALE_RND(584);
 	const Rect2 host = get_global_rect();
 	popup->set_min_size(Size2i(width, 0));
 	popup->popup_on_parent(Rect2i(int(host.position.x + (host.size.x - width) / 2), int(host.get_end().y) + EDSCALE_RND(6), width, 0));
