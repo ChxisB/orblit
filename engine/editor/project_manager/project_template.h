@@ -27,6 +27,9 @@ public:
 		Tone tone;
 	};
 
+	// The template that is a finished scene to explore, not a blank start.
+	static constexpr const char *SAMPLE_ID = "lantern_cove";
+
 	static int get_count();
 	static const Entry &get_entry(int p_index);
 	// Returns -1 for an id that no template has.
