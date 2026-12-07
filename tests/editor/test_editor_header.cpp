@@ -130,6 +130,39 @@ TEST_CASE("[Editor][EditorHeader] The assistant button has no fill until it is h
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][EditorHeader] Play is one pill in two halves that tint together") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> button = theme->get_stylebox("normal", "RunBarPlayButton");
+		const Ref<StyleBoxFlat> menu = theme->get_stylebox("normal", "RunBarPlayMenu");
+		const Ref<StyleBoxFlat> playing = theme->get_stylebox("normal", "RunBarPlayMenuActive");
+		REQUIRE(button.is_valid());
+		REQUIRE(menu.is_valid());
+		REQUIRE(playing.is_valid());
+
+		const int radius = EDSCALE_RND(10);
+		CHECK_MESSAGE(button->get_corner_radius(CORNER_TOP_LEFT) == radius, name);
+		CHECK_MESSAGE(button->get_corner_radius(CORNER_TOP_RIGHT) == 0, name);
+		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == 0, name);
+		CHECK_MESSAGE(menu->get_corner_radius(CORNER_BOTTOM_RIGHT) == radius, name);
+		CHECK_MESSAGE(button->get_bg_color() == palette->accent, name);
+		CHECK_MESSAGE(menu->get_bg_color() == palette->accent, name);
+		// While a game runs, the menu half takes the tint of the button half.
+		CHECK_MESSAGE(playing->get_bg_color() == palette->accent_tint_fill, name);
+		CHECK_MESSAGE(theme->get_stylebox("pressed", "RunBarPlayButton")->get_class() == "StyleBoxFlat", name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
 TEST_CASE("[Editor][EditorHeader] The menu row is 44 px with pills and 36 px without") {
 	CHECK(EditorTitleBar::get_row_height(true, 0) == EDSCALE_RND(44));
 	CHECK(EditorTitleBar::get_row_height(false, 0) == EDSCALE_RND(36));

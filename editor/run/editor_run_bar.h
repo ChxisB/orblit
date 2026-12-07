@@ -33,6 +33,14 @@ class EditorRunBar : public MarginContainer {
 		ON = 1,
 	};
 
+	enum PlayMenuItem {
+		PLAY_MENU_MAIN,
+		PLAY_MENU_CURRENT,
+		PLAY_MENU_CUSTOM,
+		PLAY_MENU_CURRENT_XR,
+		PLAY_MENU_CUSTOM_XR,
+	};
+
 	PanelContainer *main_panel = nullptr;
 	HBoxContainer *main_hbox = nullptr;
 	HBoxContainer *outer_hbox = nullptr;
@@ -45,10 +53,9 @@ class EditorRunBar : public MarginContainer {
 	AcceptDialog *recovery_mode_popup = nullptr;
 
 	Button *play_button = nullptr;
+	MenuButton *play_menu_button = nullptr;
 	Button *pause_button = nullptr;
 	Button *stop_button = nullptr;
-	Button *play_scene_button = nullptr;
-	Button *play_custom_scene_button = nullptr;
 
 	EditorRun editor_run;
 	EditorRunNative *run_native = nullptr;
@@ -73,6 +80,9 @@ class EditorRunBar : public MarginContainer {
 	void _write_movie_toggled(bool p_enabled);
 	void _quick_run_selected(const String &p_file_path, int p_menu_item = RunXRModeMenuItem::INVALID);
 
+	void _add_play_menu_items();
+	void _play_pressed();
+	void _play_menu_selected(int p_id);
 	void _play_current_pressed(int p_menu_item = RunXRModeMenuItem::INVALID);
 	void _play_custom_pressed(int p_menu_item = RunXRModeMenuItem::INVALID);
 

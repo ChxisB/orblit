@@ -131,6 +131,42 @@ static void _set_color_set(const Ref<EditorTheme> &p_theme, const StringName &p_
 	}
 }
 
+// One half of the Play pill. Its inner corners are square, and it has no inner edge.
+static Ref<StyleBoxFlat> _play_half(const Color &p_fill, const Color &p_edge, bool p_left, int p_pad_h) {
+	const int radius = EDSCALE_RND(10);
+	Ref<StyleBoxFlat> box = _box(p_fill, p_edge, radius, p_pad_h);
+	if (p_left) {
+		box->set_corner_radius_individual(radius, 0, 0, radius);
+		box->set_border_width(SIDE_RIGHT, 0);
+	} else {
+		box->set_corner_radius_individual(0, radius, radius, 0);
+		box->set_border_width(SIDE_LEFT, 0);
+	}
+	return box;
+}
+
+static void _shape_play_half(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette, const StringName &p_type, bool p_left, bool p_playing) {
+	const Color clear(0, 0, 0, 0);
+	const int pad_h = p_left ? 16 : 8;
+	const Ref<StyleBoxFlat> play = _play_half(p_palette.accent, clear, p_left, pad_h);
+	const Ref<StyleBoxFlat> play_hover = _play_half(p_palette.accent.lightened(0.12), clear, p_left, pad_h);
+	const Ref<StyleBoxFlat> tint = _play_half(p_palette.accent_tint_fill, p_palette.accent_tint_edge, p_left, pad_h);
+
+	p_theme->set_type_variation(p_type, "FlatMenuButton");
+	// While a game runs, the whole pill takes the accent tint.
+	_set_button_states(p_theme, p_type, p_playing ? tint : play, p_playing ? tint : play_hover, tint);
+	p_theme->set_stylebox("disabled", p_type, p_playing ? tint : play);
+	_set_color_set(p_theme, p_type, { SNAME("font_color"), SNAME("font_hover_color"), SNAME("icon_normal_color"), SNAME("icon_hover_color") }, p_playing ? p_palette.accent : p_palette.window);
+	_set_color_set(p_theme, p_type, { SNAME("font_pressed_color"), SNAME("font_hover_pressed_color"), SNAME("icon_pressed_color"), SNAME("icon_hover_pressed_color") }, p_palette.accent);
+}
+
+// Play is a button and a menu side by side. The button is the left half and the menu the right.
+static void _shape_play_split(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	_shape_play_half(p_theme, p_palette, "RunBarPlayButton", true, false);
+	_shape_play_half(p_theme, p_palette, "RunBarPlayMenu", false, false);
+	_shape_play_half(p_theme, p_palette, "RunBarPlayMenuActive", false, true);
+}
+
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const int radius = EDSCALE_RND(10);
@@ -148,18 +184,7 @@ static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &
 	_set_button_states(p_theme, "HeaderSearchButton", search, field_hover, field_hover);
 	p_theme->set_color(SceneStringName(font_color), "HeaderSearchButton", p_palette.text_soft);
 
-	const Ref<StyleBoxFlat> play = _box(p_palette.accent, Color(0, 0, 0, 0), radius, 16);
-	const Ref<StyleBoxFlat> play_hover = _box(p_palette.accent.lightened(0.12), Color(0, 0, 0, 0), radius, 16);
-	const Ref<StyleBoxFlat> playing = _box(p_palette.accent_tint_fill, p_palette.accent_tint_edge, radius, 16);
-	p_theme->set_type_variation("RunBarPlayButton", "FlatMenuButton");
-	_set_button_states(p_theme, "RunBarPlayButton", play, play_hover, playing);
-	p_theme->set_stylebox("disabled", "RunBarPlayButton", play);
-	for (const StringName &color : { SNAME("font_color"), SNAME("font_hover_color"), SNAME("icon_normal_color"), SNAME("icon_hover_color") }) {
-		p_theme->set_color(color, "RunBarPlayButton", p_palette.window);
-	}
-	for (const StringName &color : { SNAME("font_pressed_color"), SNAME("font_hover_pressed_color"), SNAME("icon_pressed_color"), SNAME("icon_hover_pressed_color") }) {
-		p_theme->set_color(color, "RunBarPlayButton", p_palette.accent);
-	}
+	_shape_play_split(p_theme, p_palette);
 }
 
 // A menu in the header is a pill, 30 px high, lit by the palette while it is open.
