@@ -11,6 +11,7 @@ class CheckBox;
 class CheckButton;
 class EditorFileDialog;
 class LineEdit;
+class ProjectTemplateCard;
 class TextureRect;
 struct RendererOption;
 
@@ -29,8 +30,9 @@ public:
 		MODE_DUPLICATE,
 	};
 
-	// A new project takes three steps. The other modes show one page.
+	// A new project takes four steps. The other modes show one page.
 	enum Step {
+		STEP_TEMPLATE,
 		STEP_DETAILS,
 		STEP_RENDERER,
 		STEP_CREATE,
@@ -56,7 +58,7 @@ private:
 	};
 
 	Mode mode = MODE_NEW;
-	int step = STEP_DETAILS;
+	int step = STEP_TEMPLATE;
 	bool is_folder_empty = true;
 	ConfirmationDialog *nonempty_confirmation = nullptr;
 
@@ -66,6 +68,10 @@ private:
 	VBoxContainer *name_container = nullptr;
 	VBoxContainer *project_path_container = nullptr;
 	VBoxContainer *install_path_container = nullptr;
+
+	VBoxContainer *template_container = nullptr;
+	Vector<ProjectTemplateCard *> template_cards;
+	Ref<ButtonGroup> template_button_group;
 
 	VBoxContainer *renderer_container = nullptr;
 	Vector<TextureRect *> renderer_icons;
@@ -83,7 +89,7 @@ private:
 	TextureRect *install_status_rect = nullptr;
 
 	VBoxContainer *summary_container = nullptr;
-	Label *summary_values[4] = {};
+	Label *summary_values[5] = {};
 
 	CheckBox *edit_check_box = nullptr;
 
@@ -103,6 +109,7 @@ private:
 	void _fail_submit(const String &p_msg);
 	void _show_step(int p_step);
 	void _fill_summary();
+	void _build_template_step();
 	void _build_renderer_step();
 	Button *_add_renderer_card(HBoxContainer *p_row, const RendererOption &p_option);
 	void _build_summary();
@@ -153,6 +160,8 @@ public:
 	void set_duplicate_can_edit(bool p_duplicate_can_edit);
 
 	int get_step() const;
+	// The id of the template the first step has chosen.
+	String get_template_id() const;
 	// True when the checks of the current step pass, so the host can offer its action.
 	bool is_ready() const;
 	String get_dialog_title() const;

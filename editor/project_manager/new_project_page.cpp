@@ -26,6 +26,7 @@ struct StepText {
 };
 
 static const StepText step_texts[ProjectForm::STEP_COUNT] = {
+	{ TTRC("Pick a template"), TTRC("Start close to your idea. You can change anything later."), TTRC("Next: Details") },
 	{ TTRC("Name your project"), TTRC("Choose where it lives."), TTRC("Next: Renderer") },
 	{ TTRC("Pick a renderer"), TTRC("You can change this later in Project settings."), TTRC("Next: Create") },
 	{ TTRC("Check and create"), TTRC("One last look before Orblit makes the folder."), TTRC("Create project") },
@@ -40,7 +41,7 @@ void NewProjectPage::_update() {
 	heading->set_text(step_texts[step].heading);
 	lead->set_text(step_texts[step].lead);
 
-	const bool first = step == ProjectForm::STEP_DETAILS;
+	const bool first = step == ProjectForm::STEP_TEMPLATE;
 	left_button->set_text(first ? TTRC("Cancel") : TTRC("Back"));
 	left_button->set_button_icon(themed && !first ? get_editor_theme_icon(SNAME("ChevronLeft")) : Ref<Texture2D>());
 
@@ -49,7 +50,9 @@ void NewProjectPage::_update() {
 	next_button->set_text(step_texts[step].action);
 	next_button->set_icon_alignment(last ? HORIZONTAL_ALIGNMENT_LEFT : HORIZONTAL_ALIGNMENT_RIGHT);
 	next_button->set_button_icon(themed ? get_editor_theme_icon(last ? SNAME("Check") : SNAME("ChevronRight")) : Ref<Texture2D>());
-	form_card->set_theme_type_variation(step == ProjectForm::STEP_RENDERER ? "ProjectFormBare" : "ProjectFormCard");
+	// The templates and the renderers are cards of their own, so they sit straight on the page.
+	const bool cards = step == ProjectForm::STEP_TEMPLATE || step == ProjectForm::STEP_RENDERER;
+	form_card->set_theme_type_variation(cards ? "ProjectFormBare" : "ProjectFormCard");
 	next_button->set_disabled(!form->is_ready());
 }
 
@@ -67,7 +70,7 @@ void NewProjectPage::_content_resized() {
 }
 
 void NewProjectPage::_left_pressed() {
-	if (form->get_step() == ProjectForm::STEP_DETAILS) {
+	if (form->get_step() == ProjectForm::STEP_TEMPLATE) {
 		close();
 	} else {
 		form->back();
@@ -172,6 +175,7 @@ NewProjectPage::NewProjectPage() {
 	column->add_child(gap);
 
 	PackedStringArray step_names;
+	step_names.push_back(TTRC("Template"));
 	step_names.push_back(TTRC("Details"));
 	step_names.push_back(TTRC("Renderer"));
 	step_names.push_back(TTRC("Create"));

@@ -444,6 +444,18 @@ static void _shape_project_steps(const Ref<EditorTheme> &p_theme, const EditorPa
 	_set_label_look(p_theme, "RendererCardDetail", p_palette.text_soft, "main", 13);
 	_set_label_space(p_theme, "RendererCardDetail", 0, 0);
 
+	// A template card shares the renderer card's box. Its text sits under a picture that runs edge to edge.
+	p_theme->set_type_variation("TemplateCardText", "MarginContainer");
+	for (const char *margin : { "margin_left", "margin_right" }) {
+		p_theme->set_constant(margin, "TemplateCardText", EDSCALE_RND(12));
+	}
+	p_theme->set_constant("margin_top", "TemplateCardText", EDSCALE_RND(10));
+	p_theme->set_constant("margin_bottom", "TemplateCardText", EDSCALE_RND(14));
+	_set_label_look(p_theme, "TemplateCardTitle", p_palette.text, "bold", 13);
+	_set_label_space(p_theme, "TemplateCardTitle", 0, 3);
+	_set_label_look(p_theme, "TemplateCardBlurb", p_palette.text_soft, "main", 12);
+	_set_label_space(p_theme, "TemplateCardBlurb", 0, 0);
+
 	// Cancel and Back are quiet beside the filled button for the next step.
 	p_theme->set_type_variation("PageGhostButton", "Button");
 	_set_button_states(p_theme, "PageGhostButton", _box(clear, clear, EDSCALE_RND(10), 13), _box(p_palette.raised, clear, EDSCALE_RND(10), 13), _box(p_palette.lifted, clear, EDSCALE_RND(10), 13));
