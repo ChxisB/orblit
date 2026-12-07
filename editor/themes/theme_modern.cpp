@@ -131,6 +131,42 @@ static void _set_color_set(const Ref<EditorTheme> &in_theme, const StringName &i
 	}
 }
 
+// One half of the Play pill. Its inner corners are square, and it has no inner edge.
+static Ref<StyleBoxFlat> _play_half(const Color &in_fill, const Color &in_edge, bool in_left_arg, int in_pad_h) {
+	const int radius = EDSCALE_RND(10);
+	Ref<StyleBoxFlat> box = _box(in_fill, in_edge, radius, in_pad_h);
+	if (in_left_arg) {
+		box->set_corner_radius_individual(radius, 0, 0, radius);
+		box->set_border_width(SIDE_RIGHT, 0);
+	} else {
+		box->set_corner_radius_individual(0, radius, radius, 0);
+		box->set_border_width(SIDE_LEFT, 0);
+	}
+	return box;
+}
+
+static void _shape_play_half(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette, const StringName &in_type_arg, bool in_left_arg, bool in_playing) {
+	const Color clear(0, 0, 0, 0);
+	const int pad_h = in_left_arg ? 16 : 8;
+	const Ref<StyleBoxFlat> play = _play_half(in_palette.accent, clear, in_left_arg, pad_h);
+	const Ref<StyleBoxFlat> play_hover = _play_half(in_palette.accent.lightened(0.12), clear, in_left_arg, pad_h);
+	const Ref<StyleBoxFlat> tint = _play_half(in_palette.accent_tint_fill, in_palette.accent_tint_edge, in_left_arg, pad_h);
+
+	in_theme->set_type_variation(in_type_arg, "FlatMenuButton");
+	// While a game runs, the whole pill takes the accent tint.
+	_set_button_states(in_theme, in_type_arg, in_playing ? tint : play, in_playing ? tint : play_hover, tint);
+	in_theme->set_stylebox("disabled", in_type_arg, in_playing ? tint : play);
+	_set_color_set(in_theme, in_type_arg, { CACHED_NAME("font_color"), CACHED_NAME("font_hover_color"), CACHED_NAME("icon_normal_color"), CACHED_NAME("icon_hover_color") }, in_playing ? in_palette.accent : in_palette.window);
+	_set_color_set(in_theme, in_type_arg, { CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color"), CACHED_NAME("icon_pressed_color"), CACHED_NAME("icon_hover_pressed_color") }, in_palette.accent);
+}
+
+// Play is a button and a menu side by side. The button is the left half and the menu the right.
+static void _shape_play_split(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	_shape_play_half(in_theme, in_palette, "RunBarPlayButton", true, false);
+	_shape_play_half(in_theme, in_palette, "RunBarPlayMenu", false, false);
+	_shape_play_half(in_theme, in_palette, "RunBarPlayMenuActive", false, true);
+}
+
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const int radius = EDSCALE_RND(10);
@@ -148,18 +184,7 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	_set_button_states(in_theme, "HeaderSearchButton", search, field_hover, field_hover);
 	in_theme->set_color(SCENE_NAME(font_color), "HeaderSearchButton", in_palette.text_soft);
 
-	const Ref<StyleBoxFlat> play = _box(in_palette.accent, Color(0, 0, 0, 0), radius, 16);
-	const Ref<StyleBoxFlat> play_hover = _box(in_palette.accent.lightened(0.12), Color(0, 0, 0, 0), radius, 16);
-	const Ref<StyleBoxFlat> playing = _box(in_palette.accent_tint_fill, in_palette.accent_tint_edge, radius, 16);
-	in_theme->set_type_variation("RunBarPlayButton", "FlatMenuButton");
-	_set_button_states(in_theme, "RunBarPlayButton", play, play_hover, playing);
-	in_theme->set_stylebox("disabled", "RunBarPlayButton", play);
-	for (const StringName &color : { CACHED_NAME("font_color"), CACHED_NAME("font_hover_color"), CACHED_NAME("icon_normal_color"), CACHED_NAME("icon_hover_color") }) {
-		in_theme->set_color(color, "RunBarPlayButton", in_palette.window);
-	}
-	for (const StringName &color : { CACHED_NAME("font_pressed_color"), CACHED_NAME("font_hover_pressed_color"), CACHED_NAME("icon_pressed_color"), CACHED_NAME("icon_hover_pressed_color") }) {
-		in_theme->set_color(color, "RunBarPlayButton", in_palette.accent);
-	}
+	_shape_play_split(in_theme, in_palette);
 }
 
 // A menu in the header is a pill, 30 px high, lit by the palette while it is open.
