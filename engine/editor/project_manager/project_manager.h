@@ -18,6 +18,7 @@ class MarginContainer;
 class MenuButton;
 class NewProjectPage;
 class OptionButton;
+class ProjectClone;
 class ProjectDialog;
 class ProjectForm;
 class ProjectList;
@@ -121,6 +122,7 @@ class ProjectManager : public Control {
 	MenuButton *more_button = nullptr;
 	Button *new_project_button = nullptr;
 	Button *open_project_button = nullptr;
+	Button *clone_project_button = nullptr;
 
 	VBoxContainer *empty_list_placeholder = nullptr;
 	TextureRect *empty_list_icon = nullptr;
@@ -152,6 +154,7 @@ class ProjectManager : public Control {
 	ConfirmationDialog *open_recovery_mode_ask = nullptr;
 
 	ProjectDialog *project_dialog = nullptr;
+	ProjectClone *project_clone = nullptr;
 	NewProjectPage *new_project_page = nullptr;
 
 	void _scan_projects();
@@ -164,6 +167,8 @@ class ProjectManager : public Control {
 
 	void _install_project(const String &p_zip_path, const String &p_title);
 	void _import_project();
+	void _clone_project();
+	void _on_project_cloned(const String &p_path);
 	// An empty template id opens the page on its first template.
 	void _new_project(const String &p_template_id);
 	void _new_project_closed();
