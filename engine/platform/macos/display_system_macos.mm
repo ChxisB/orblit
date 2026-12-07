@@ -3291,10 +3291,7 @@ void DisplaySystemMacOS::_process_events(bool p_pump) {
 		}
 	}
 
-	if (dock_progress) {
-		dock_progress.needsDisplay = true;
-		[NSApp.dockTile display];
-	}
+	[dock_progress tick];
 
 	_THREAD_SAFE_UNLOCK_
 }
