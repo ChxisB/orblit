@@ -524,6 +524,8 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	selected->set_border_width_all(0);
 	selected->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
 	selected->set_border_color(palette.accent);
+	// The board pads a tab 12 px across and 6 px down. More tabs then fit in the narrow bottom bar.
+	selected->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(6), EDSCALE_RND(12), EDSCALE_RND(6));
 	Ref<StyleBoxFlat> idle = selected->duplicate();
 	idle->set_border_width_all(0);
 	Ref<StyleBoxFlat> hovered = idle->duplicate();
