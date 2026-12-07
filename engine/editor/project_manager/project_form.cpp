@@ -11,13 +11,17 @@
 #include "core/version.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/project_manager/project_template.h"
+#include "editor/project_manager/project_template_card.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_icons.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/version_control/editor_vcs_interface.h"
 #include "editor/widgets/editor_file_dialog.h"
+#include "scene/ui/box_container.h"
 #include "scene/ui/check_box.h"
 #include "scene/ui/check_button.h"
+#include "scene/ui/flow_container.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/margin_container.h"
 #include "scene/ui/panel.h"
@@ -64,7 +68,13 @@ bool ProjectForm::is_ready() const {
 	BitField<InvalidStateFlag> blocking = invalid_state_flags;
 	if (mode == MODE_NEW && step != STEP_CREATE) {
 		// A step is held up only by its own checks, so Back never lands on a page that cannot go on.
-		blocking.clear_flag(step == STEP_DETAILS ? INVALID_STATE_FLAG_RENDERER_SELECT : INVALID_STATE_FLAG_PATH_INPUT);
+		// The template step has none, because one card is always chosen.
+		if (step != STEP_DETAILS) {
+			blocking.clear_flag(INVALID_STATE_FLAG_PATH_INPUT);
+		}
+		if (step != STEP_RENDERER) {
+			blocking.clear_flag(INVALID_STATE_FLAG_RENDERER_SELECT);
+		}
 	}
 	return blocking.is_empty();
 }
@@ -76,6 +86,7 @@ void ProjectForm::_show_step(int p_step) {
 	const bool details = step == STEP_DETAILS;
 
 	start_git->set_visible(stepped && details);
+	template_container->set_visible(stepped && step == STEP_TEMPLATE);
 	renderer_container->set_visible(stepped && step == STEP_RENDERER);
 	summary_container->set_visible(stepped && step == STEP_CREATE);
 	project_path_container->set_visible(!stepped || details);
@@ -92,15 +103,27 @@ void ProjectForm::_show_step(int p_step) {
 
 void ProjectForm::_fill_summary() {
 	const Button *renderer = Object::cast_to<Button>(renderer_button_group->get_pressed_button());
-	summary_values[0]->set_text(project_name->get_text().strip_edges());
-	summary_values[1]->set_text(project_path->get_text());
-	summary_values[1]->set_tooltip_text(project_path->get_text());
-	summary_values[2]->set_text(renderer ? atr(String(renderer->get_meta(SNAME("title")))) : String());
-	summary_values[3]->set_text(start_git->is_pressed() ? TTR("On") : TTR("Off"));
+	const int template_index = ProjectTemplates::find_index(get_template_id());
+	summary_values[0]->set_text(template_index < 0 ? String() : atr(ProjectTemplates::get_entry(template_index).title));
+	summary_values[1]->set_text(project_name->get_text().strip_edges());
+	summary_values[2]->set_text(project_path->get_text());
+	summary_values[2]->set_tooltip_text(project_path->get_text());
+	summary_values[3]->set_text(renderer ? atr(String(renderer->get_meta(SNAME("title")))) : String());
+	summary_values[4]->set_text(start_git->is_pressed() ? TTR("On") : TTR("Off"));
 }
 
 int ProjectForm::get_step() const {
 	return step;
+}
+
+String ProjectForm::get_template_id() const {
+	const ProjectTemplateCard *chosen = nullptr;
+	for (const ProjectTemplateCard *card : template_cards) {
+		if (card->get_button()->is_pressed()) {
+			chosen = card;
+		}
+	}
+	return chosen ? String(chosen->get_id()) : String();
 }
 
 void ProjectForm::back() {
@@ -648,7 +671,13 @@ void ProjectForm::submit() {
 			initial_settings[extra_setting.key] = extra_setting.value;
 		}
 
-		Error err = ProjectSettings::get_singleton()->save_custom(path.path_join("project.orblit"), initial_settings, Vector<String>(), false);
+		Error err = ProjectTemplates::apply(get_template_id(), path, initial_settings);
+		if (err != OK) {
+			_fail_submit(TTRC("Couldn't create the first scene in project path."));
+			return;
+		}
+
+		err = ProjectSettings::get_singleton()->save_custom(path.path_join("project.orblit"), initial_settings, Vector<String>(), false);
 		if (err != OK) {
 			_fail_submit(TTRC("Couldn't create project.orblit in project path."));
 			return;
@@ -999,7 +1028,8 @@ void ProjectForm::prepare(bool p_reset_name) {
 		}
 	}
 
-	_show_step(STEP_DETAILS);
+	template_cards[0]->get_button()->set_pressed(true);
+	_show_step(STEP_TEMPLATE);
 	_validate_path();
 }
 
@@ -1121,6 +1151,24 @@ Button *ProjectForm::_add_renderer_card(HBoxContainer *p_row, const RendererOpti
 	return card;
 }
 
+void ProjectForm::_build_template_step() {
+	template_container = memnew(VBoxContainer);
+	add_child(template_container);
+	template_button_group.instantiate();
+
+	HFlowContainer *grid = memnew(HFlowContainer);
+	grid->add_theme_constant_override("h_separation", EDSCALE_RND(12));
+	grid->add_theme_constant_override("v_separation", EDSCALE_RND(12));
+	template_container->add_child(grid);
+
+	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
+		ProjectTemplateCard *card = memnew(ProjectTemplateCard(ProjectTemplates::get_entry(i), template_button_group));
+		grid->add_child(card);
+		template_cards.push_back(card);
+	}
+	template_cards[0]->get_button()->set_pressed(true);
+}
+
 void ProjectForm::_build_renderer_step() {
 	renderer_container = memnew(VBoxContainer);
 	add_child(renderer_container);
@@ -1196,12 +1244,12 @@ void ProjectForm::_build_summary() {
 	summary_container->add_theme_constant_override("separation", 0);
 	add_child(summary_container);
 
-	const char *summary_keys[] = { TTRC("Name"), TTRC("Location"), TTRC("Renderer"), TTRC("Git") };
-	for (int i = 0; i < 4; i++) {
+	const char *summary_keys[] = { TTRC("Template"), TTRC("Name"), TTRC("Location"), TTRC("Renderer"), TTRC("Git") };
+	for (int i = 0; i < 5; i++) {
 		HBoxContainer *row = _add_summary_row(i, summary_keys[i]);
 
 		Label *value = memnew(Label);
-		value->set_theme_type_variation(i == 1 ? "ProjectSummaryPath" : "ProjectSummaryValue");
+		value->set_theme_type_variation(i == 2 ? "ProjectSummaryPath" : "ProjectSummaryValue");
 		value->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 		value->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 		value->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
@@ -1298,6 +1346,7 @@ ProjectForm::ProjectForm() {
 	start_git->set_pressed(true);
 	add_child(start_git);
 
+	_build_template_step();
 	_build_renderer_step();
 	_build_summary();
 

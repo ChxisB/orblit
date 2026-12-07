@@ -90,6 +90,15 @@ TEST_CASE("[Editor][ProjectTemplate] Third person holds a body, a boom, a camera
 	}
 }
 
+TEST_CASE("[Editor][ProjectTemplate] First person holds a body, a camera on it and a controller aimed at that camera") {
+	Written written("first_person");
+	CHECK(count_class(written.scene, "CharacterBody3D") == 1);
+	CHECK(count_class(written.scene, "FirstPersonController3D") == 1);
+	CHECK(count_class(written.scene, "DeviceSampler") == 1);
+	CHECK(count_class(written.scene, "Camera3D") == 1);
+	CHECK(written.settings.has("input/move_forward"));
+}
+
 TEST_CASE("[Editor][ProjectTemplate] An unknown id writes nothing") {
 	ProjectSettings::CustomMap settings;
 	ERR_PRINT_OFF;

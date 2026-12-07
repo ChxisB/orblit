@@ -7,12 +7,15 @@ TEST_FORCE_LINK(test_editor_new_project)
 
 #ifdef TOOLS_ENABLED
 
+#include "core/io/config_file.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "editor/editor_string_names.h"
 #include "editor/project_manager/new_project_page.h"
 #include "editor/project_manager/project_form.h"
 #include "editor/project_manager/project_stepper.h"
+#include "editor/project_manager/project_template.h"
+#include "editor/project_manager/project_template_card.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
@@ -33,7 +36,9 @@ public:
 	static void show_step(ProjectForm *p_form, int p_step) { p_form->_show_step(p_step); }
 	static void set_path_invalid(ProjectForm *p_form, bool p_invalid) { _set(p_form, ProjectForm::INVALID_STATE_FLAG_PATH_INPUT, p_invalid); }
 	static void set_renderer_invalid(ProjectForm *p_form, bool p_invalid) { _set(p_form, ProjectForm::INVALID_STATE_FLAG_RENDERER_SELECT, p_invalid); }
+	static bool is_template_visible(ProjectForm *p_form) { return p_form->template_container->is_visible(); }
 	static bool is_renderer_visible(ProjectForm *p_form) { return p_form->renderer_container->is_visible(); }
+	static void choose_template(ProjectForm *p_form, int p_index) { p_form->template_cards[p_index]->get_button()->set_pressed(true); }
 	static bool is_summary_visible(ProjectForm *p_form) { return p_form->summary_container->is_visible(); }
 	static bool is_path_visible(ProjectForm *p_form) { return p_form->project_path_container->is_visible(); }
 	static String summary_value(ProjectForm *p_form, int p_row) { return p_form->summary_values[p_row]->get_text(); }
@@ -96,34 +101,61 @@ TEST_CASE("[Editor][NewProject] The stepper keeps its current step inside the st
 }
 
 // The form stays out of the stage here, because entering it needs the editor's theme.
-TEST_CASE("[Editor][NewProject] A new project goes through details, renderer and create") {
+TEST_CASE("[Editor][NewProject] A new project goes through template, details, renderer and create") {
 	ProjectForm *form = memnew(ProjectForm);
 	form->set_mode(ProjectForm::MODE_NEW);
-	TestProjectFormAccessor::show_step(form, 0);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_TEMPLATE);
 
-	CHECK(form->get_step() == 0);
+	CHECK(form->get_step() == ProjectForm::STEP_TEMPLATE);
+	CHECK(TestProjectFormAccessor::is_template_visible(form));
+	CHECK_FALSE(TestProjectFormAccessor::is_path_visible(form));
+
+	form->next();
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK_FALSE(TestProjectFormAccessor::is_template_visible(form));
 	CHECK(TestProjectFormAccessor::is_path_visible(form));
 	CHECK_FALSE(TestProjectFormAccessor::is_renderer_visible(form));
 	CHECK_FALSE(TestProjectFormAccessor::is_summary_visible(form));
 
 	form->next();
-	CHECK(form->get_step() == 1);
+	CHECK(form->get_step() == ProjectForm::STEP_RENDERER);
 	CHECK(TestProjectFormAccessor::is_renderer_visible(form));
 	CHECK_FALSE(TestProjectFormAccessor::is_path_visible(form));
 
 	TestProjectFormAccessor::set_name(form, "Harbour Lights");
 	form->next();
-	CHECK(form->get_step() == 2);
+	CHECK(form->get_step() == ProjectForm::STEP_CREATE);
 	CHECK(TestProjectFormAccessor::is_summary_visible(form));
 	CHECK_FALSE(TestProjectFormAccessor::is_renderer_visible(form));
-	CHECK(TestProjectFormAccessor::summary_value(form, 0) == "Harbour Lights");
+	CHECK(TestProjectFormAccessor::summary_value(form, 1) == "Harbour Lights");
 
 	form->back();
-	CHECK(form->get_step() == 1);
+	CHECK(form->get_step() == ProjectForm::STEP_RENDERER);
 	form->back();
-	CHECK(form->get_step() == 0);
 	form->back();
-	CHECK(form->get_step() == 0);
+	CHECK(form->get_step() == ProjectForm::STEP_TEMPLATE);
+	form->back();
+	CHECK(form->get_step() == ProjectForm::STEP_TEMPLATE);
+
+	memdelete(form);
+}
+
+TEST_CASE("[Editor][NewProject] The chosen template is the one the summary and the project use") {
+	ProjectForm *form = memnew(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	CHECK_MESSAGE(form->get_template_id() == ProjectTemplates::get_entry(0).id, "The first card is chosen before anything is clicked.");
+
+	const int last = ProjectTemplates::get_count() - 1;
+	TestProjectFormAccessor::choose_template(form, last);
+	CHECK(form->get_template_id() == ProjectTemplates::get_entry(last).id);
+	CHECK_MESSAGE(String(ProjectTemplates::get_entry(0).id) != form->get_template_id(), "Choosing one card lets go of the other.");
+
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+	CHECK(TestProjectFormAccessor::summary_value(form, 0) == String(ProjectTemplates::get_entry(last).title));
+
+	form->prepare();
+	CHECK_MESSAGE(form->get_template_id() == ProjectTemplates::get_entry(0).id, "A new page starts on the first card again.");
+	CHECK(form->get_step() == ProjectForm::STEP_TEMPLATE);
 
 	memdelete(form);
 }
@@ -131,24 +163,27 @@ TEST_CASE("[Editor][NewProject] A new project goes through details, renderer and
 TEST_CASE("[Editor][NewProject] A step is held up only by its own checks") {
 	ProjectForm *form = memnew(ProjectForm);
 	form->set_mode(ProjectForm::MODE_NEW);
-	TestProjectFormAccessor::show_step(form, 0);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_TEMPLATE);
 
 	TestProjectFormAccessor::set_path_invalid(form, true);
-	CHECK_FALSE(form->is_ready());
+	TestProjectFormAccessor::set_renderer_invalid(form, true);
+	CHECK_MESSAGE(form->is_ready(), "Neither check stops the template step.");
 	form->next();
-	CHECK_MESSAGE(form->get_step() == 0, "A bad path stops the first step.");
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK_MESSAGE(!form->is_ready(), "A bad path stops the details step.");
+	form->next();
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
 
 	TestProjectFormAccessor::set_path_invalid(form, false);
-	TestProjectFormAccessor::set_renderer_invalid(form, true);
-	CHECK_MESSAGE(form->is_ready(), "A bad renderer does not stop the first step.");
+	CHECK_MESSAGE(form->is_ready(), "A bad renderer does not stop the details step.");
 	form->next();
-	CHECK(form->get_step() == 1);
-	CHECK_MESSAGE(!form->is_ready(), "A bad renderer stops the second step.");
+	CHECK(form->get_step() == ProjectForm::STEP_RENDERER);
+	CHECK_MESSAGE(!form->is_ready(), "A bad renderer stops the renderer step.");
 	form->next();
-	CHECK(form->get_step() == 1);
+	CHECK(form->get_step() == ProjectForm::STEP_RENDERER);
 
 	form->back();
-	CHECK(form->get_step() == 0);
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
 
 	memdelete(form);
 }
@@ -194,12 +229,41 @@ TEST_CASE("[Editor][NewProject] Enter does nothing while a check of the page fai
 	DirAccess::remove_file_or_error(blocker);
 }
 
+TEST_CASE("[Editor][NewProject] A project made from a template holds the template's scene") {
+	const String folder = TestUtils::get_temp_path("new_project_template");
+	DirAccess::make_dir_recursive_absolute(folder);
+
+	ProjectForm *form = memnew(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	TestProjectFormAccessor::choose_template(form, ProjectTemplates::find_index("third_person"));
+	TestProjectFormAccessor::set_name(form, "Harbour Lights");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+
+	form->next();
+	CHECK(FileAccess::exists(folder.path_join("project.orblit")));
+	CHECK(FileAccess::exists(folder.path_join("main.oscn")));
+
+	Ref<ConfigFile> config;
+	config.instantiate();
+	REQUIRE(config->load(folder.path_join("project.orblit")) == OK);
+	CHECK(String(config->get_value("application", "run/main_scene")) == "res://main.oscn");
+	CHECK(config->has_section_key("input", "jump"));
+
+	memdelete(form);
+	for (const char *file : { "project.orblit", "main.oscn", "icon.svg", ".editorconfig" }) {
+		DirAccess::remove_file_or_error(folder.path_join(file));
+	}
+	DirAccess::remove_absolute(folder);
+}
+
 TEST_CASE("[Editor][NewProject] The other modes show one page") {
 	ProjectForm *form = memnew(ProjectForm);
 	form->set_mode(ProjectForm::MODE_RENAME);
-	TestProjectFormAccessor::show_step(form, 2);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
 
-	CHECK(form->get_step() == 0);
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK_FALSE(TestProjectFormAccessor::is_template_visible(form));
 	CHECK_FALSE(TestProjectFormAccessor::is_renderer_visible(form));
 	CHECK_FALSE(TestProjectFormAccessor::is_summary_visible(form));
 	CHECK(TestProjectFormAccessor::is_path_visible(form));
@@ -216,23 +280,30 @@ TEST_CASE("[Editor][NewProject] The page names each step and what its buttons do
 	NewProjectPage *page = memnew(NewProjectPage);
 	ProjectForm *form = page->get_form();
 	form->set_mode(ProjectForm::MODE_NEW);
-	TestProjectFormAccessor::show_step(form, 0);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_TEMPLATE);
 
-	CHECK(TestNewProjectPageAccessor::heading(page)->get_text() == "Name your project");
+	CHECK(TestNewProjectPageAccessor::heading(page)->get_text() == "Pick a template");
 	CHECK(TestNewProjectPageAccessor::left_button(page)->get_text() == "Cancel");
-	CHECK(TestNewProjectPageAccessor::next_button(page)->get_text() == "Next: Renderer");
-	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == 0);
-	CHECK(TestNewProjectPageAccessor::form_card(page)->get_theme_type_variation() == "ProjectFormCard");
+	CHECK(TestNewProjectPageAccessor::next_button(page)->get_text() == "Next: Details");
+	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == ProjectForm::STEP_TEMPLATE);
+	// The template cards sit straight on the page, not inside another card.
+	CHECK(TestNewProjectPageAccessor::form_card(page)->get_theme_type_variation() == "ProjectFormBare");
 	CHECK(TestNewProjectPageAccessor::next_button(page)->get_icon_alignment() == HORIZONTAL_ALIGNMENT_RIGHT);
 
 	TestNewProjectPageAccessor::press_next(page);
-	CHECK(form->get_step() == 1);
-	// The renderer cards sit straight on the page, not inside another card.
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK(TestNewProjectPageAccessor::heading(page)->get_text() == "Name your project");
+	CHECK(TestNewProjectPageAccessor::left_button(page)->get_text() == "Back");
+	CHECK(TestNewProjectPageAccessor::next_button(page)->get_text() == "Next: Renderer");
+	CHECK(TestNewProjectPageAccessor::form_card(page)->get_theme_type_variation() == "ProjectFormCard");
+	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == ProjectForm::STEP_DETAILS);
+
+	TestNewProjectPageAccessor::press_next(page);
+	CHECK(form->get_step() == ProjectForm::STEP_RENDERER);
 	CHECK(TestNewProjectPageAccessor::form_card(page)->get_theme_type_variation() == "ProjectFormBare");
 	CHECK(TestNewProjectPageAccessor::heading(page)->get_text() == "Pick a renderer");
-	CHECK(TestNewProjectPageAccessor::left_button(page)->get_text() == "Back");
 	CHECK(TestNewProjectPageAccessor::next_button(page)->get_text() == "Next: Create");
-	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == 1);
+	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == ProjectForm::STEP_RENDERER);
 
 	TestNewProjectPageAccessor::press_next(page);
 	CHECK(TestNewProjectPageAccessor::heading(page)->get_text() == "Check and create");
@@ -240,11 +311,11 @@ TEST_CASE("[Editor][NewProject] The page names each step and what its buttons do
 	CHECK(TestNewProjectPageAccessor::form_card(page)->get_theme_type_variation() == "ProjectFormCard");
 	// The tick comes before the words on the last step.
 	CHECK(TestNewProjectPageAccessor::next_button(page)->get_icon_alignment() == HORIZONTAL_ALIGNMENT_LEFT);
-	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == 2);
+	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == ProjectForm::STEP_CREATE);
 
 	TestNewProjectPageAccessor::press_left(page);
-	CHECK(form->get_step() == 1);
-	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == 1);
+	CHECK(form->get_step() == ProjectForm::STEP_RENDERER);
+	CHECK(TestNewProjectPageAccessor::stepper(page)->get_current() == ProjectForm::STEP_RENDERER);
 
 	memdelete(page);
 }
@@ -253,14 +324,14 @@ TEST_CASE("[Editor][NewProject] The page leaves only from its first step") {
 	NewProjectPage *page = memnew(NewProjectPage);
 	ProjectForm *form = page->get_form();
 	form->set_mode(ProjectForm::MODE_NEW);
-	TestProjectFormAccessor::show_step(form, 1);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_DETAILS);
 	page->show();
 
 	SIGNAL_WATCH(page, "closed");
 	TestNewProjectPageAccessor::press_left(page);
 	SIGNAL_CHECK_FALSE("closed");
 	CHECK(page->is_visible());
-	CHECK(form->get_step() == 0);
+	CHECK(form->get_step() == ProjectForm::STEP_TEMPLATE);
 
 	TestNewProjectPageAccessor::press_left(page);
 	SIGNAL_CHECK("closed", { {} });
@@ -304,7 +375,7 @@ TEST_CASE("[Editor][NewProject] The next button waits for the checks of its step
 	NewProjectPage *page = memnew(NewProjectPage);
 	ProjectForm *form = page->get_form();
 	form->set_mode(ProjectForm::MODE_NEW);
-	TestProjectFormAccessor::show_step(form, 0);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_DETAILS);
 	CHECK_FALSE(TestNewProjectPageAccessor::next_button(page)->is_disabled());
 
 	TestProjectFormAccessor::set_path_invalid(form, true);
@@ -367,6 +438,11 @@ TEST_CASE("[Editor][NewProject] The steps are drawn from the palette") {
 		CHECK_MESSAGE(theme->get_color("font_color", "RendererCardTitle") == palette->text, name);
 		CHECK_MESSAGE(theme->get_color("font_color", "RendererCardDetail") == palette->text_soft, name);
 
+		// A template card draws its text from the same palette as a renderer card.
+		CHECK_MESSAGE(theme->get_color("font_color", "TemplateCardTitle") == palette->text, name);
+		CHECK_MESSAGE(theme->get_color("font_color", "TemplateCardBlurb") == palette->text_soft, name);
+		CHECK_MESSAGE(theme->get_constant("margin_left", "TemplateCardText") == EDSCALE_RND(12), name);
+
 		// The details and the summary sit on a card of the same box.
 		const Ref<StyleBoxFlat> card = theme->get_stylebox("panel", "ProjectFormCard");
 		REQUIRE(card.is_valid());
@@ -405,13 +481,17 @@ TEST_CASE("[Editor][Launcher] The page headings follow the Start and Projects bo
 	EditorThemeManager::finalize();
 }
 
-TEST_CASE("[Editor][NewProject] The renderer icons exist") {
+TEST_CASE("[Editor][NewProject] The renderer and template icons exist") {
 	EditorThemeManager::initialize();
 	const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
 	for (const char *icon : { "RendererForward", "RendererMobile", "RendererCompatibility", "Check" }) {
 		const Ref<Texture2D> texture = theme->get_icon(icon, EditorStringName(EditorIcons));
 		CHECK_MESSAGE(texture.is_valid(), icon);
+	}
+	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
+		const char *icon = ProjectTemplates::get_entry(i).icon;
+		CHECK_MESSAGE(theme->get_icon(icon, EditorStringName(EditorIcons)).is_valid(), icon);
 	}
 
 	EditorThemeManager::finalize();

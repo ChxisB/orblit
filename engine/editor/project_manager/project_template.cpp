@@ -132,18 +132,19 @@ Entity *build_empty_2d() {
 	return root;
 }
 
-Entity *build_third_person() {
-	Entity3D *root = memnew(Entity3D);
-	root->set_name("Main");
-	add_daylight(root);
-	add_block(root, "Ground", Vector3(60, 1, 60), Vector3(0, -0.5f, 0));
-	add_block(root, "Step low", Vector3(4, 0.5f, 4), Vector3(6, 0.25f, -4));
-	add_block(root, "Step high", Vector3(4, 1.0f, 4), Vector3(10, 0.5f, -4));
-	add_block(root, "Wall", Vector3(12, 3, 1), Vector3(-6, 1.5f, -10));
+// The sky, a ground, two steps and a wall, so a body has something to walk on.
+void add_level(Entity3D *p_root) {
+	add_daylight(p_root);
+	add_block(p_root, "Ground", Vector3(60, 1, 60), Vector3(0, -0.5f, 0));
+	add_block(p_root, "Step low", Vector3(4, 0.5f, 4), Vector3(6, 0.25f, -4));
+	add_block(p_root, "Step high", Vector3(4, 1.0f, 4), Vector3(10, 0.5f, -4));
+	add_block(p_root, "Wall", Vector3(12, 3, 1), Vector3(-6, 1.5f, -10));
+}
 
+CharacterBody3D *add_player(Entity3D *p_root) {
 	CharacterBody3D *player = memnew(CharacterBody3D);
 	player->set_name("Player");
-	root->add_child(player);
+	p_root->add_child(player);
 	player->set_position(Vector3(0, 1, 0));
 
 	Ref<CapsuleShape3D> shape;
@@ -152,6 +153,24 @@ Entity *build_third_person() {
 	hull->set_name("Shape");
 	hull->set_shape(shape);
 	player->add_child(hull);
+	return player;
+}
+
+// The sampler reads the keys and the mouse and hands them to the controller.
+Entity *add_controller(CharacterBody3D *p_player, const char *p_class) {
+	Entity *controller = make_from_module(p_class, "Controller");
+	p_player->add_child(controller);
+	Entity *sampler = make_from_module("DeviceSampler", "Input");
+	sampler->set("controller", EntityPath("../Controller"));
+	p_player->add_child(sampler);
+	return controller;
+}
+
+Entity *build_third_person() {
+	Entity3D *root = memnew(Entity3D);
+	root->set_name("Main");
+	add_level(root);
+	CharacterBody3D *player = add_player(root);
 
 	Ref<CapsuleMesh> capsule;
 	capsule.instantiate();
@@ -167,12 +186,22 @@ Entity *build_third_person() {
 	eye->set_name("Camera");
 	boom->add_child(eye);
 
-	Entity *controller = make_from_module("ThirdPersonController3D", "Controller");
-	controller->set("boom", EntityPath("../Boom"));
-	player->add_child(controller);
-	Entity *sampler = make_from_module("DeviceSampler", "Input");
-	sampler->set("controller", EntityPath("../Controller"));
-	player->add_child(sampler);
+	add_controller(player, "ThirdPersonController3D")->set("boom", EntityPath("../Boom"));
+	return root;
+}
+
+// No body mesh: the camera sits inside the capsule at eye height.
+Entity *build_first_person() {
+	Entity3D *root = memnew(Entity3D);
+	root->set_name("Main");
+	add_level(root);
+	CharacterBody3D *player = add_player(root);
+
+	Camera3D *eye = memnew(Camera3D);
+	eye->set_name("Camera");
+	player->add_child(eye);
+
+	add_controller(player, "FirstPersonController3D")->set("camera", EntityPath("../Camera"));
 	return root;
 }
 
@@ -239,11 +268,12 @@ void add_movement_actions(ProjectSettings::CustomMap &r_settings) {
 
 const Recipe *get_recipes(int &r_count) {
 	static const Recipe recipes[] = {
-		{ { "empty_3d", TTRC("Empty 3D"), TTRC("An Entity3D root and a camera."), "Entity3D", ProjectTemplates::TONE_ACCENT }, build_empty_3d, nullptr },
-		{ { "empty_2d", TTRC("Empty 2D"), TTRC("An Entity2D root and a camera."), "Entity2D", ProjectTemplates::TONE_INFO }, build_empty_2d, nullptr },
-		{ { "third_person", TTRC("Third person"), TTRC("A character, a camera and a small level."), "CharacterBody3D", ProjectTemplates::TONE_SUCCESS }, build_third_person, add_movement_actions },
-		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "Control", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr },
-		{ { "lantern_cove", TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera3D", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr },
+		{ { "empty_3d", TTRC("Empty 3D"), TTRC("An Entity3D root and a camera."), "3D", ProjectTemplates::TONE_ACCENT }, build_empty_3d, nullptr },
+		{ { "empty_2d", TTRC("Empty 2D"), TTRC("An Entity2D root and a camera."), "2D", ProjectTemplates::TONE_INFO }, build_empty_2d, nullptr },
+		{ { "third_person", TTRC("Third person"), TTRC("A character, a camera and a small level."), "BoneMapHumanBody", ProjectTemplates::TONE_SUCCESS }, build_third_person, add_movement_actions },
+		{ { "first_person", TTRC("First person"), TTRC("Walk and look around a small level."), "GuiVisibilityVisible", ProjectTemplates::TONE_INFO }, build_first_person, add_movement_actions },
+		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr },
+		{ { "lantern_cove", TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr },
 	};
 	r_count = sizeof(recipes) / sizeof(recipes[0]);
 	return recipes;
