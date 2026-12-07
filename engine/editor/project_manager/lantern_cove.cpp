@@ -277,14 +277,6 @@ void add_camera(Entity3D *p_root) {
 	camera->set_transform(Transform3D(Basis(), Vector3(-18, 4.2f, 22)).looking_at(Vector3(4, 5, -4)));
 }
 
-void adopt(Entity *p_root, Entity *p_node) {
-	for (int i = 0; i < p_node->get_child_count(); i++) {
-		Entity *child = p_node->get_child(i);
-		child->set_owner(p_root);
-		adopt(p_root, child);
-	}
-}
-
 } //namespace
 
 Entity *LanternCove::build() {
@@ -299,6 +291,5 @@ Entity *LanternCove::build() {
 	add_quay(root);
 	add_boats(root);
 	add_camera(root);
-	adopt(root, root);
 	return root;
 }
