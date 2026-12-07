@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsUnit3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One unit or structure of a strategy match.
+	</brief_description>
+	<description>
+		The [member definition] gives the unit its health, size and sight. The [member team] says whose it is. The unit joins its [RtsMatch] when it enters the stage and leaves it when it exits or dies.
+		Make units with [method RtsMatch.spawn_unit], which also instances the prefab of the definition as the body. A unit placed by hand in the editor works the same way when it sits below a match.
+		When health reaches zero the unit emits [signal died], tells the match, and is freed at the end of the step.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_health" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the health the unit has left.
+			</description>
+		</method>
+		<method name="get_match" qualifiers="const">
+			<return type="RtsMatch" />
+			<description>
+				Returns the match this unit joined, or [code]null[/code] when it has none.
+			</description>
+		</method>
+		<method name="get_max_health" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the health the definition gives, or [code]100[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="get_radius" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the radius of the definition, or [code]0.5[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="get_sight_range" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far the unit sees, in meters, or [code]0[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="is_alive" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]false[/code] once the unit has died.
+			</description>
+		</method>
+		<method name="take_damage">
+			<return type="void" />
+			<param index="0" name="amount" type="float" />
+			<description>
+				Takes [param amount] from the health. Does nothing for a dead unit or for an amount that is not above zero. At zero health the unit dies.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="definition" type="RtsUnitDefinition" setter="set_definition" getter="get_definition">
+			The numbers of the unit. Setting it refills the health.
+		</member>
+		<member name="team" type="int" setter="set_team" getter="get_team" default="0">
+			The team that owns the unit, from [code]0[/code]. A team the match does not have is refused when the unit joins.
+		</member>
+	</members>
+	<signals>
+		<signal name="died">
+			<description>
+				Emitted once, when the health reaches zero.
+			</description>
+		</signal>
+		<signal name="health_changed">
+			<param index="0" name="health" type="float" />
+			<param index="1" name="max_health" type="float" />
+			<description>
+				Emitted when damage lowers the health.
+			</description>
+		</signal>
+	</signals>
+</class>

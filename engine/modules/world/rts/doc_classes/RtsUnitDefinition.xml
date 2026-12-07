@@ -6,7 +6,7 @@
 	<description>
 		A definition is an ordinary resource. Save one as an [code].ores[/code] file for each kind of unit and share it between every match and structure that uses it. A match spawns a unit from its definition. A structure lists the definitions it can produce in [member produces], and the production queue pays [member cost] over [member build_time].
 		A definition with a [member footprint] of zero is a mobile unit. A definition with a footprint of at least one on both axes is a structure, and a controller places it on the grid.
-		The [member prefab] is what the match instances for the body. Give it an [Entity3D] root. The match adds the unit logic to the instance, so the prefab holds only the look, collision and animation.
+		The [member prefab] is the body of the unit. [method RtsMatch.spawn_unit] makes an [RtsUnit3D] and instances the prefab as its child, so the prefab holds only the look, collision and animation.
 		A unit with an [member attack_range] of zero is unarmed.
 	</description>
 	<tutorials>
@@ -48,7 +48,7 @@
 			The [member unit_name] of each kind of unit a team must own before a structure can produce this one.
 		</member>
 		<member name="prefab" type="Prefab" setter="set_prefab" getter="get_prefab">
-			The scene the match instances for the body of the unit.
+			The scene that becomes the body of the unit, instanced under the [RtsUnit3D].
 		</member>
 		<member name="produces" type="RtsUnitDefinition[]" setter="set_produces" getter="get_produces" default="[]">
 			The definitions a structure can queue. An empty slot is skipped.
