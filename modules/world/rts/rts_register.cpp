@@ -4,6 +4,7 @@
 #include "rts_register.h"
 
 #include "rts_camera_3d.h"
+#include "rts_controller_3d.h"
 #include "rts_match.h"
 #include "rts_unit_3d.h"
 #include "rts_unit_definition.h"
@@ -17,6 +18,7 @@ void initialize_rts_module(ModuleInitializationLevel p_level) {
 	ORBLIT_REGISTER_CLASS(RtsUnitDefinition);
 	ORBLIT_REGISTER_CLASS(RtsCamera3D);
 	ORBLIT_REGISTER_CLASS(RtsUnit3D);
+	ORBLIT_REGISTER_CLASS(RtsController3D);
 	ORBLIT_REGISTER_CLASS(RtsMatch);
 }
 

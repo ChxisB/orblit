@@ -33,9 +33,9 @@ class RtsUnit3D final : public Entity3D {
 	RtsProductionQueue production;
 	Vector3 rally_point;
 	bool has_rally = false;
+	bool selected = false;
 
 	void _die();
-	[[nodiscard]] bool _can_move() const;
 	[[nodiscard]] RtsEconomy *_get_economy() const;
 	[[nodiscard]] NavigationAgent3D *_get_agent() const;
 	[[nodiscard]] RtsUnit3D *_get_target(const RtsCommand &p_order) const;
@@ -54,7 +54,7 @@ class RtsUnit3D final : public Entity3D {
 	void _run_patrol(const RtsCommand &p_order, float p_delta);
 	void _step_production(float p_delta);
 	void _spawn_product(int p_index);
-	[[nodiscard]] Vector3 _get_exit_point(const RtsMatch *p_match, float p_radius) const;
+	[[nodiscard]] Vector3 _get_exit_point(float p_radius) const;
 
 protected:
 	void _notification(int p_what);
@@ -66,10 +66,17 @@ public:
 	// The radius of the definition, or half a meter for a unit with none.
 	[[nodiscard]] float get_radius() const;
 	[[nodiscard]] float get_max_health() const;
+	// Half the width of the footprint for a structure, else the radius. Picking a unit by a point on the ground uses it.
+	[[nodiscard]] float get_extent() const;
+	// False for a structure and for a unit with no definition.
+	[[nodiscard]] bool can_move() const;
 	// How far the unit sees, or zero for a unit with no definition.
 	[[nodiscard]] float get_sight_range() const;
 	float get_health() const { return health; }
 	bool is_alive() const { return alive; }
+	// The controller sets it. A game can show a ring or a tint when selection_changed says so.
+	void set_selected(bool p_selected);
+	bool is_selected() const { return selected; }
 	// Does nothing to a dead unit or for an amount that is not above zero. At zero health the unit dies.
 	void take_damage(float p_amount);
 
