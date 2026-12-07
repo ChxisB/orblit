@@ -592,6 +592,61 @@ static void _shape_toolbar_groups(const Ref<EditorTheme> &p_theme, const EditorP
 	p_theme->set_stylebox("separator", "VSeparatorButtonGroup", divider);
 }
 
+// A floating dock is a card over the viewport. The rail beside it is a dark pill of round buttons.
+static void _shape_floating_docks(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const Color clear(0, 0, 0, 0);
+	const Color shadow(0, 0, 0, 0.35f);
+
+	Ref<StyleBoxFlat> card = _box(p_palette.panel, p_palette.control_edge_lit, EDSCALE_RND(16), 0);
+	card->set_content_margin_all(0);
+	card->set_shadow_color(shadow);
+	card->set_shadow_size(EDSCALE_RND(14));
+	card->set_shadow_offset(Vector2(0, EDSCALE_RND(4)));
+	p_theme->set_type_variation("DockCard", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "DockCard", card);
+
+	Ref<StyleBoxFlat> header = _box(clear, p_palette.line, 0, 0);
+	header->set_border_width_all(0);
+	header->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
+	header->set_content_margin_individual(EDSCALE_RND(14), EDSCALE_RND(8), EDSCALE_RND(8), EDSCALE_RND(8));
+	p_theme->set_type_variation("DockCardHeader", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "DockCardHeader", header);
+
+	_set_label_look(p_theme, "DockCardTitle", p_palette.text, "bold", 13);
+	_set_label_space(p_theme, "DockCardTitle", 0, 0);
+
+	const int small_radius = EDSCALE_RND(8);
+	const Ref<StyleBoxFlat> quiet = _box(clear, clear, small_radius, 0);
+	const Ref<StyleBoxFlat> quiet_hover = _box(p_palette.raised, clear, small_radius, 0);
+	p_theme->set_type_variation("DockCardButton", "Button");
+	p_theme->set_constant("align_to_largest_stylebox", "DockCardButton", 0);
+	_set_button_states(p_theme, "DockCardButton", quiet, quiet_hover, quiet_hover);
+	p_theme->set_type_variation("DockCardMenu", "FlatMenuButton");
+	_set_button_states(p_theme, "DockCardMenu", quiet, quiet_hover, quiet_hover);
+	for (const StringName &type : { SNAME("DockCardButton"), SNAME("DockCardMenu") }) {
+		_set_color_set(p_theme, type, { "icon_normal_color", "icon_focus_color" }, p_palette.text_dim);
+		_set_color_set(p_theme, type, { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, p_palette.text);
+	}
+
+	Ref<StyleBoxFlat> rail = _box(p_palette.field, p_palette.line, EDSCALE_RND(26), 0);
+	rail->set_content_margin_all(EDSCALE_RND(6));
+	rail->set_shadow_color(shadow);
+	rail->set_shadow_size(EDSCALE_RND(12));
+	rail->set_shadow_offset(Vector2(0, EDSCALE_RND(3)));
+	p_theme->set_type_variation("DockRail", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "DockRail", rail);
+
+	// The open dock takes the accent tint, as the selected tool does.
+	const int button_radius = EDSCALE_RND(14);
+	const Ref<StyleBoxFlat> lit = _box(p_palette.accent_tint_fill, p_palette.accent_tint_edge, button_radius, 0);
+	p_theme->set_type_variation("DockRailButton", "Button");
+	p_theme->set_constant("align_to_largest_stylebox", "DockRailButton", 0);
+	_set_button_states(p_theme, "DockRailButton", _box(clear, clear, button_radius, 0), _box(p_palette.raised, clear, button_radius, 0), lit);
+	_set_color_set(p_theme, "DockRailButton", { "icon_normal_color", "icon_focus_color" }, p_palette.text_soft);
+	_set_color_set(p_theme, "DockRailButton", { "icon_hover_color" }, p_palette.text);
+	_set_color_set(p_theme, "DockRailButton", { "icon_pressed_color", "icon_hover_pressed_color" }, p_palette.accent);
+}
+
 // A log filter is a chip. It is lit while its kind of message shows and outlined only while hidden.
 static void _shape_log_chips(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const int radius = EDSCALE_RND(12);
@@ -3658,6 +3713,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		_shape_switcher(p_theme, *p_config.palette);
 		_shape_header_sheet(p_theme, *p_config.palette);
 		_shape_toolbar_groups(p_theme, *p_config.palette);
+		_shape_floating_docks(p_theme, *p_config.palette);
 		_shape_log_chips(p_theme, *p_config.palette);
 		_shape_buttons(p_theme, *p_config.palette);
 		_shape_inputs(p_theme, *p_config.palette);
