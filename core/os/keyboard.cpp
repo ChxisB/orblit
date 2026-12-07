@@ -386,6 +386,21 @@ String keycode_get_string(Key in_code_arg) {
 	return String("+").join(keycode_string);
 }
 
+String keycode_compact_text(const String &in_text) {
+	if (!OS::prefer_meta_over_ctrl()) {
+		return in_text;
+	}
+	static const struct {
+		Key key;
+		const char32_t *glyph;
+	} GLYPHS[] = { { Key::CTRL, U"⌃" }, { Key::ALT, U"⌥" }, { Key::SHIFT, U"⇧" }, { Key::META, U"⌘" } };
+	String text = in_text;
+	for (const auto &entry : GLYPHS) {
+		text = text.replace(String(find_keycode_name(entry.key)) + "+", entry.glyph);
+	}
+	return text;
+}
+
 Key find_keycode(const String &in_codestr) {
 	Key keycode = Key::NONE;
 	Vector<String> code_parts = in_codestr.split("+");
