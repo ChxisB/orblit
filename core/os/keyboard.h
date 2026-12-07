@@ -314,6 +314,9 @@ String keycode_get_string(Key in_code_arg);
 bool keycode_has_unicode(Key in_keycode);
 Key find_keycode(const String &in_codestr);
 const char *find_keycode_name(Key in_keycode);
+// A Mac prints its modifiers as the glyphs on its keys, which also keeps the text short.
+// Other platforms get the text back unchanged.
+String keycode_compact_text(const String &in_text);
 int keycode_get_count();
 int keycode_get_value_by_index(int in_index);
 const char *keycode_get_name_by_index(int in_index);

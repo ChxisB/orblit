@@ -177,9 +177,9 @@ NativeMenu::SystemMenus PopupMenu::get_system_menu() const {
 
 String PopupMenu::_get_accel_text(const Item &in_item) const {
 	if (in_item.shortcut.is_valid()) {
-		return in_item.shortcut->get_as_text();
+		return keycode_compact_text(in_item.shortcut->get_as_text());
 	} else if (in_item.accel != Key::NONE) {
-		return keycode_get_string(in_item.accel);
+		return keycode_compact_text(keycode_get_string(in_item.accel));
 	}
 	return String();
 }
