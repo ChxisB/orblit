@@ -27,6 +27,7 @@ class ProjectClone final : public ConfirmationDialog {
 	String git_output;
 	int exit_code = 0;
 	bool cloning = false;
+	bool abandoned = false;
 
 	void _update();
 	void _browse();
@@ -36,6 +37,7 @@ class ProjectClone final : public ConfirmationDialog {
 	void _set_message(const String &p_text, bool p_error);
 
 	void ok_pressed() override;
+	void cancel_pressed() override;
 
 protected:
 	static void register_members();

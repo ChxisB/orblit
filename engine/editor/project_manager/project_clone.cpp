@@ -17,12 +17,13 @@
 
 String ProjectClone::name_from_url(const String &p_url) {
 	String text = p_url.strip_edges();
-	while (text.ends_with("/")) {
-		text = text.trim_suffix("/");
+	while (text.ends_with("/") || text.ends_with("\\")) {
+		text = text.substr(0, text.length() - 1);
 	}
 	text = text.trim_suffix(".git");
 	// Both "host/user/repo" and "git@host:user/repo" end in the name after the last separator.
-	const int cut = MAX(text.rfind_char('/'), text.rfind_char(':'));
+	// A Windows path uses a backslash.
+	const int cut = MAX(MAX(text.rfind_char('/'), text.rfind_char(':')), text.rfind_char('\\'));
 	return text.substr(cut + 1);
 }
 
@@ -102,6 +103,10 @@ void ProjectClone::_finished() {
 	cloning = false;
 	url->set_editable(true);
 	folder->set_editable(true);
+	// A dialog closed mid-clone must not open a project or show a message the user cannot see.
+	if (abandoned) {
+		return;
+	}
 	if (exit_code == 0) {
 		hide();
 		emit_signal(SNAME("project_cloned"), target);
@@ -118,8 +123,13 @@ void ProjectClone::_finished() {
 	_update();
 }
 
+void ProjectClone::cancel_pressed() {
+	abandoned = cloning;
+}
+
 void ProjectClone::ok_pressed() {
 	cloning = true;
+	abandoned = false;
 	clone_url = url->get_text().strip_edges();
 	target = folder->get_text().path_join(name_from_url(clone_url));
 	git_output.clear();
