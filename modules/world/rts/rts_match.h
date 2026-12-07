@@ -6,7 +6,9 @@
 #include "rts_economy.h"
 #include "rts_fog_grid.h"
 #include "rts_placement.h"
+#include "rts_roster.h"
 #include "rts_unit_definition.h"
+#include "rts_unit_grid.h"
 
 #include "core/containers/hash_map.h"
 #include "core/containers/local_vector.h"
@@ -21,10 +23,12 @@ inline StringName matches() {
 } // namespace RtsGroups
 
 // One game of strategy. It owns what the teams share: a stock of resources for each team, the fog, the grid that
-// structures sit on and the roster of living units. Units join it when they enter the stage, so it never scans the tree.
+// structures sit on and the living units, kept in one roster for each team and in a grid of buckets by place. Units join
+// it when they enter the stage, so it never scans the tree. A unit leaves the roster and the grid the moment it dies.
 // A team is an enemy of every team it is not allied with, and allies share what they see.
-// shortcut: queries scan the roster, so a few hundred units are fine, add a grid of buckets when a profile asks.
-// shortcut: vision refreshes every physics step, throttle it when many units make it show up in a profile.
+// shortcut: finding a drop off, a finished need or a unit by name scans one team's roster, add a grid for each of them when a profile asks.
+// shortcut: vision clears the whole map and lights a disc for every unit ten times a second, so a crowd that stands
+// still pays as much as one that marches, count the cells each unit lights and update only units that cross a cell when a profile asks.
 class RtsMatch final : public Entity {
 	ORBLIT_CLASS(RtsMatch, Entity);
 
@@ -46,17 +50,29 @@ class RtsMatch final : public Entity {
 	LocalVector<uint8_t> allies;
 	RtsFogGrid fog;
 	RtsPlacement placement;
-	LocalVector<ObjectID> roster;
+	// One roster for each team the match can ever have, so a team count that shrinks and grows again keeps its units.
+	LocalVector<RtsRoster> rosters;
+	RtsUnitGrid unit_grid;
 	HashMap<ObjectID, Footprint> footprints;
 	bool has_started = false;
+	// Starts full, so the first step lights the fog.
+	float vision_clock = VISION_INTERVAL;
+
+	// A bucket of the unit grid is this many fog cells wide.
+	static constexpr float BUCKET_CELLS = 4.0f;
+	// The step notification refreshes the fog this often, in seconds. A game that needs it sooner calls refresh_vision.
+	static constexpr float VISION_INTERVAL = 0.1f;
 
 	void _rebuild_grids();
+	void _rebuild_unit_grid();
 	void _start();
 	void _fund(int p_first_team);
 	void _apply_caps();
 	void _occupy_footprints();
 	[[nodiscard]] Vector2i _get_cell(const Vector3 &p_point) const;
 	[[nodiscard]] bool _is_team(int p_team) const { return p_team >= 0 && p_team < team_count; }
+	[[nodiscard]] bool _has_roster(int p_team) const { return p_team >= 0 && p_team < RtsFogGrid::MAX_TEAMS; }
+	[[nodiscard]] uint32_t _get_enemy_mask(int p_team) const;
 	[[nodiscard]] RtsUnit3D *_get_unit(const ObjectID &p_id) const;
 	[[nodiscard]] bool _has_finished(int p_team, const StringName &p_unit_name) const;
 	void _reveal(const RtsUnit3D *p_unit);
@@ -82,10 +98,17 @@ public:
 	// Where the structure would stand for a point, snapped to the grid.
 	[[nodiscard]] Vector3 get_structure_center(const Ref<RtsUnitDefinition> &p_definition, const Vector3 &p_point) const;
 
-	// Units call these as they enter the stage, leave it and die.
+	// Units call these as they enter the stage, leave it and die. A dying unit leaves first and is announced after.
 	void register_unit(RtsUnit3D *p_unit);
 	void unregister_unit(RtsUnit3D *p_unit);
 	void report_death(RtsUnit3D *p_unit);
+	// A unit that changes team or definition takes itself out of the roster and grid, and puts itself back after the
+	// change. A unit that is not in the match, or whose team does not exist, is not put back.
+	void index_unit(const RtsUnit3D *p_unit);
+	void unindex_unit(const RtsUnit3D *p_unit);
+	// A unit calls this after it walks, so the grid knows where it stands. A unit that something else moves shows in
+	// the grid at the next transform flush, which is the end of the frame.
+	void move_unit(const RtsUnit3D *p_unit);
 
 	[[nodiscard]] Array get_units(int p_team) const;
 	// Counts the living units of a team. An empty name counts them all.
@@ -111,7 +134,9 @@ public:
 	// Takes all of the cost or none of it.
 	void spend(int p_team, const Dictionary &p_cost);
 
-	// Clears what is visible, then lets every living unit reveal the disc it sees. The step notification calls it.
+	// Adds the seconds of one physics step and refreshes the vision when VISION_INTERVAL has gone by. The step notification calls it.
+	void step_vision(float p_delta);
+	// Clears what is visible, then lets every living unit reveal the disc it sees.
 	void refresh_vision();
 	[[nodiscard]] bool is_visible(int p_team, const Vector3 &p_point) const;
 	[[nodiscard]] bool is_explored(int p_team, const Vector3 &p_point) const;
