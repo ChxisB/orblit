@@ -248,6 +248,7 @@ private:
 	PopupMenu *display_submenu = nullptr;
 
 	Control *surface = nullptr;
+	Control *overlay = nullptr;
 	SubViewport *viewport = nullptr;
 	Camera3D *camera = nullptr;
 	bool transforming = false;
@@ -551,6 +552,9 @@ public:
 	SubViewport *get_viewport_node() { return viewport; }
 	Camera3D *get_camera_3d() { return camera; } // return the default camera object.
 	Control *get_surface() { return surface; }
+
+	// Moves the corner items in from one side, so a toolbar floating over that side leaves them clear.
+	void set_dock_inset(Side p_side, int p_inset);
 	Ref<View3DController> get_controller() { return view_3d_controller; }
 
 	Entity3DEditorViewport(Entity3DEditor *p_spatial_editor, int p_index);

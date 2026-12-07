@@ -5,19 +5,25 @@
 
 #include "scene/ui/panel_container.h"
 
-class HBoxContainer;
+class BoxContainer;
 
 class EditorToolbarGroup : public PanelContainer {
 	ORBLIT_CLASS(EditorToolbarGroup, PanelContainer);
 
-	HBoxContainer *hbox = nullptr;
+	BoxContainer *box = nullptr;
+	bool vertical = false;
+
+	void _fit_thickness();
 
 public:
 	EditorToolbarGroup();
 
-	static HBoxContainer *create(Control *p_parent);
+	static BoxContainer *create(Control *p_parent);
 
-	HBoxContainer *get_hbox() const { return hbox; }
+	BoxContainer *get_box() const { return box; }
+
+	// A vertical group stacks its tools for a toolbar that runs down a side.
+	void set_vertical(bool p_vertical);
 
 protected:
 	void _notification(int p_what);

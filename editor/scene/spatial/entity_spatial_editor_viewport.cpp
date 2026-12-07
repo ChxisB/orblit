@@ -6894,6 +6894,13 @@ void Entity3DEditorViewport::_load_viewport_inputs() {
 	register_shortcut_action("spatial_editor/freelook_slow_modifier", TTRC("Freelook Slow Modifier"), Key::ALT);
 }
 
+void Entity3DEditorViewport::set_dock_inset(Side p_side, int p_inset) {
+	overlay->set_offset(SIDE_LEFT, p_side == SIDE_LEFT ? p_inset : 0);
+	overlay->set_offset(SIDE_TOP, p_side == SIDE_TOP ? p_inset : 0);
+	overlay->set_offset(SIDE_RIGHT, p_side == SIDE_RIGHT ? -p_inset : 0);
+	overlay->set_offset(SIDE_BOTTOM, p_side == SIDE_BOTTOM ? -p_inset : 0);
+}
+
 Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor, int p_index) {
 	cpu_time_history_index = 0;
 	gpu_time_history_index = 0;
@@ -6941,8 +6948,14 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	surface->connect(SceneStringName(focus_entered), callable_mp(this, &Entity3DEditorViewport::_surface_focus_enter));
 	surface->connect(SceneStringName(focus_exited), callable_mp(this, &Entity3DEditorViewport::_surface_focus_exit));
 
+	// The corner items sit in this layer. Its edges move in from the side a toolbar floats over.
+	overlay = memnew(Control);
+	overlay->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	overlay->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	surface->add_child(overlay);
+
 	VBoxContainer *vbox = memnew(VBoxContainer);
-	surface->add_child(vbox);
+	overlay->add_child(vbox);
 	vbox->set_offset(SIDE_LEFT, 10 * EDSCALE);
 	vbox->set_offset(SIDE_TOP, 10 * EDSCALE);
 
@@ -7133,7 +7146,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	bottom_center_vbox->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, -10 * EDSCALE);
 	bottom_center_vbox->set_h_grow_direction(GROW_DIRECTION_BOTH);
 	bottom_center_vbox->set_v_grow_direction(GROW_DIRECTION_BEGIN);
-	surface->add_child(bottom_center_vbox);
+	overlay->add_child(bottom_center_vbox);
 
 	info_panel = memnew(PanelContainer);
 	info_panel->set_anchor_and_offset(SIDE_LEFT, ANCHOR_END, -90 * EDSCALE);
@@ -7143,7 +7156,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	info_panel->set_h_grow_direction(GROW_DIRECTION_BEGIN);
 	info_panel->set_v_grow_direction(GROW_DIRECTION_BEGIN);
 	info_panel->set_mouse_filter(MOUSE_FILTER_IGNORE);
-	surface->add_child(info_panel);
+	overlay->add_child(info_panel);
 	info_panel->hide();
 
 	info_label = memnew(Label);
@@ -7155,7 +7168,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	cinema_label->set_h_grow_direction(GROW_DIRECTION_END);
 	cinema_label->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
 	cinema_label->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	surface->add_child(cinema_label);
+	overlay->add_child(cinema_label);
 	cinema_label->set_text(TTRC("Cinematic Preview"));
 	cinema_label->hide();
 	previewing_cinema = false;
@@ -7211,7 +7224,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	position_control->set_anchor_and_offset(SIDE_RIGHT, ANCHOR_BEGIN, navigation_control_size * EDSCALE);
 	position_control->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, 0);
 	position_control->set_viewport(this);
-	surface->add_child(position_control);
+	overlay->add_child(position_control);
 
 	look_control = memnew(ViewportNavigationControl);
 	look_control->set_navigation_mode(View3DController::NAV_MODE_LOOK);
@@ -7222,7 +7235,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	look_control->set_anchor_and_offset(SIDE_RIGHT, ANCHOR_END, 0);
 	look_control->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, 0);
 	look_control->set_viewport(this);
-	surface->add_child(look_control);
+	overlay->add_child(look_control);
 
 	rotation_control = memnew(ViewportRotationControl);
 	rotation_control->set_custom_minimum_size(Size2(80, 80) * EDSCALE);
@@ -7249,7 +7262,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 	fps_label = memnew(Label);
 	frame_time_vbox->add_child(fps_label);
 
-	surface->add_child(top_right_vbox);
+	overlay->add_child(top_right_vbox);
 
 	accept = nullptr;
 
