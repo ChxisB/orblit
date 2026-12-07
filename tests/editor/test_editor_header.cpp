@@ -93,8 +93,11 @@ TEST_CASE("[Editor][EditorHeader] The header is one row of the panel colour over
 		CHECK_MESSAGE(sheet->get_border_color() == palette->control_edge_lit, name);
 		CHECK_MESSAGE(sheet->get_border_width(SIDE_TOP) == 1, name);
 		CHECK_MESSAGE(sheet->get_border_width(SIDE_BOTTOM) == 0, name);
-		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(22), name);
-		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_RIGHT) == EDSCALE_RND(22), name);
+		// The first island sits one margin inside the sheet, so its curve is concentric when the radii differ by that margin.
+		const int margin = theme->get_constant("window_border_margin", EditorStringName(Editor));
+		const int island_radius = theme->get_constant("island_radius", EditorStringName(Editor));
+		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_LEFT) == island_radius + margin, name);
+		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_TOP_RIGHT) == island_radius + margin, name);
 		CHECK_MESSAGE(sheet->get_corner_radius(CORNER_BOTTOM_LEFT) == 0, name);
 		// The first island must clear the curve, so the sheet keeps the window border margin.
 		CHECK_MESSAGE(sheet->get_content_margin(SIDE_LEFT) == theme->get_constant("window_border_margin", EditorStringName(Editor)), name);
