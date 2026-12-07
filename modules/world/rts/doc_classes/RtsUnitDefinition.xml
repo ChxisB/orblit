@@ -8,10 +8,24 @@
 		A definition with a [member footprint] of zero is a mobile unit. A definition with a footprint of at least one on both axes is a structure, and a controller places it on the grid.
 		The [member prefab] is the body of the unit. [method RtsMatch.spawn_unit] makes an [RtsUnit3D] and instances the prefab as its child, so the prefab holds only the look, collision and animation.
 		A unit with an [member attack_range] of zero is unarmed.
+		A unit with a [member gather_rate] above zero is a worker. It can harvest an [RtsResourceNode3D] and carry up to [member carry_capacity] of it to a structure that lists the resource in [member accepts].
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="can_gather" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the unit can walk, has a [member gather_rate] above zero and a [member carry_capacity] above zero.
+			</description>
+		</method>
+		<method name="is_drop_off_for" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="resource" type="StringName" />
+			<description>
+				Returns [code]true[/code] when this is a structure that lists [param resource] in [member accepts].
+			</description>
+		</method>
 		<method name="is_structure" qualifiers="const">
 			<return type="bool" />
 			<description>
@@ -20,6 +34,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="accepts" type="PackedStringArray" setter="set_accepts" getter="get_accepts" default="PackedStringArray()">
+			The resources a structure takes in from workers, such as [code]"gold"[/code]. A worker pays a load into the stock of its team at the nearest own structure that lists the resource.
+		</member>
 		<member name="attack_cooldown" type="float" setter="set_attack_cooldown" getter="get_attack_cooldown" default="1.0">
 			The time between two hits, in seconds. It is at least [code]0.05[/code].
 		</member>
@@ -32,11 +49,17 @@
 		<member name="build_time" type="float" setter="set_build_time" getter="get_build_time" default="10.0">
 			How long a structure takes to make this unit, in seconds. Zero finishes it in one step.
 		</member>
+		<member name="carry_capacity" type="float" setter="set_carry_capacity" getter="get_carry_capacity" default="10.0">
+			How much a worker carries before it goes to a drop-off, in resource units. A worker carries one resource at a time.
+		</member>
 		<member name="cost" type="Dictionary" setter="set_cost" getter="get_cost" default="{}">
 			What one unit costs, as resource names mapped to amounts. For example [code]{"wood": 50, "gold": 25}[/code]. A key that is not a name, and an amount that is not above zero, are ignored.
 		</member>
 		<member name="footprint" type="Vector2i" setter="set_footprint" getter="get_footprint" default="Vector2i(0, 0)">
 			The cells a structure covers on the placement grid. It stays between zero and sixteen on each axis. A footprint of zero is a mobile unit.
+		</member>
+		<member name="gather_rate" type="float" setter="set_gather_rate" getter="get_gather_rate" default="0.0">
+			How much a worker takes from a node each second. Zero means the unit is not a worker.
 		</member>
 		<member name="max_health" type="float" setter="set_max_health" getter="get_max_health" default="100.0">
 			The health a new unit starts with. It is at least [code]1[/code].
