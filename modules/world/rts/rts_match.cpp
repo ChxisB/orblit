@@ -3,6 +3,7 @@
 
 #include "rts_match.h"
 
+#include "rts_steering.h"
 #include "rts_unit_3d.h"
 
 #include "core/config/engine.h"
@@ -201,7 +202,7 @@ RtsUnit3D *RtsMatch::get_nearest_enemy(int in_team, const Vector3 &in_from, floa
 		if (unit == nullptr || !unit->is_alive() || unit->get_team() == in_team) {
 			continue;
 		}
-		const float reach = in_from.distance_to(unit->get_global_position()) - unit->get_radius();
+		const float reach = RtsSteering::get_flat_distance(in_from, unit->get_global_position()) - unit->get_radius();
 		if (reach <= best && is_visible(in_team, unit->get_global_position())) {
 			best = reach;
 			nearest = unit;
