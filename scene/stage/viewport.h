@@ -14,10 +14,19 @@ class AudioStreamPlayer;
 class Camera2D;
 class CanvasItem;
 class CanvasLayer;
+class CollisionObject2D;
 class Control;
+class InputEventGesture;
+class InputEventMouse;
+class InputEventMouseButton;
+class InputEventMouseMotion;
+class InputEventScreenDrag;
+class InputEventScreenTouch;
 class Label;
+class PhysicsDirectSpaceState2D;
 class StageTimer;
 class StyleBoxFlat;
+class SubViewportContainer;
 class Viewport;
 class Window;
 class World2D;
@@ -40,6 +49,7 @@ class ViewportTexture : public Texture2D {
 	bool vp_changed = false;
 
 	void _setup_local_to_scene(const Entity *in_loc_scene);
+	void _leave_viewport();
 	void _err_print_viewport_not_set() const;
 
 	mutable RID proxy_ph;
@@ -342,7 +352,6 @@ private:
 		Window *window = nullptr;
 		RID canvas_item;
 		Rect2i parent_safe_rect;
-		bool pending_window_update = false;
 	};
 
 	// VRS
@@ -413,7 +422,6 @@ private:
 	bool disable_input_override = false;
 
 	void _gui_call_input(Control *in_control, const Ref<InputEvent> &in_input);
-	void _gui_call_notification(Control *in_control, int in_what);
 
 	void _gui_sort_roots();
 	Control *_gui_find_control_at_pos(CanvasItem *in_node_arg, const Point2 &in_global, const Transform2D &in_xform);
@@ -436,7 +444,6 @@ private:
 	String _gui_get_tooltip(Control *in_control, const Vector2 &in_pos_arg, Control **out_tooltip_owner = nullptr);
 	void _gui_cancel_tooltip();
 	void _gui_show_tooltip();
-	void _gui_show_tooltip_at(const Point2i &in_pos_arg);
 	Rect2 _gui_tooltip_rect_at_cursor(const Size2 &in_size_arg, const Rect2i &in_visible, real_t in_scale) const;
 	Rect2 _gui_tooltip_rect_pointing(Control *in_owner, const Size2 &in_size_arg, const Rect2i &in_visible, const Ref<StyleBoxFlat> &in_style);
 
@@ -459,6 +466,131 @@ private:
 	void _gui_accept_event();
 
 	bool _gui_drop(Control *in_at_control, Point2 in_at_pos, bool in_just_check);
+
+	// Steps of the embedded window functions.
+	void _sub_window_create_canvas();
+	void _sub_window_raise(Window *in_window_arg);
+	void _sub_window_raise_on_top_windows();
+	void _sub_window_raise_exclusive_children();
+	void _sub_window_draw_frame(Window *in_window_arg, const RID &in_item, const Rect2i &in_rect_arg);
+	void _sub_window_draw_title(Window *in_window_arg, const RID &in_item, const Rect2i &in_rect_arg, real_t in_space);
+	void _sub_window_draw_content(Window *in_window_arg, const RID &in_item, const Rect2i &in_rect_arg);
+	void _sub_window_refocus(Window *in_window_arg);
+	void _sub_window_release_focus();
+	void _sub_window_announce_focus_loss();
+	void _sub_window_pass_focus_on(Window *in_window_arg);
+	void _sub_window_handle_press(const Ref<InputEvent> &in_event);
+	bool _try_press_subwindow(Window *in_window_arg, const Point2 &in_mouse);
+	bool _try_press_title_bar(Window *in_window_arg, const Point2 &in_mouse, const Rect2i &in_rect_arg);
+	bool _try_press_resize_edge(Window *in_window_arg, const Point2 &in_mouse, const Rect2i &in_rect_arg);
+	bool _try_show_resize_cursor(const Ref<InputEvent> &in_event);
+	bool _try_drive_subwindow_drag(const Ref<InputEvent> &in_event);
+	void _continue_subwindow_drag(const Vector2 &in_mouse);
+	void _finish_subwindow_drag(const Point2 &in_mouse);
+	void _move_dragged_subwindow(const Vector2 &in_mouse);
+	void _resize_dragged_subwindow(const Vector2 &in_mouse);
+	void _sub_window_send_input(Window *in_window_arg, const Ref<InputEvent> &in_event);
+	bool _try_send_to_unfocusable_subwindow(const Ref<InputEvent> &in_event);
+	void _keep_sub_windows_inside();
+
+	// Stage entry and exit.
+	void _enter_viewport_stage();
+	void _exit_viewport_stage();
+	void _make_first_3d_current();
+	void _create_contact_debug_2d();
+	void _create_contact_debug_3d();
+	void _draw_contact_debug_2d();
+	void _draw_contact_debug_3d();
+	void _free_contact_debug();
+
+	// Child window queries.
+	bool _embeds_descendant_of(const Entity *in_ancestor) const;
+	bool _has_window_shown_elsewhere() const;
+	void _queue_sub_window_updates();
+
+	// Construction and size.
+	void _init_default_texture();
+	void _init_shadow_atlas();
+	void _init_input_group_names();
+	void _apply_project_scaling_settings();
+	float _get_oversampling_for(bool in_stretches, const Size2 &in_scale) const;
+	void _set_font_oversampling(float in_oversampling);
+
+	// Pointer input to controls.
+	void _gui_press_mouse(const Ref<InputEventMouseButton> &in_button);
+	void _gui_release_mouse(const Ref<InputEventMouseButton> &in_button);
+	bool _try_take_mouse_focus(const Ref<InputEventMouseButton> &in_button);
+	void _focus_clicked_control(Control *in_control);
+	void _gui_handle_motion(const Ref<InputEventMouseMotion> &in_motion);
+	void _deliver_motion(Control *in_over, const Ref<InputEventMouseMotion> &in_motion, DisplaySystemEnums::CursorShape &io_cursor);
+	DisplaySystemEnums::CursorShape _get_cursor_shape_at(Control *in_control, Point2 in_local) const;
+	bool _try_keep_tooltip(Control *in_over, const Point2 &in_mouse);
+	void _schedule_tooltip(Control *in_over, const Point2 &in_local);
+	bool _try_deliver_touch_input(const Ref<InputEvent> &in_event);
+	bool _try_deliver_touch(const Ref<InputEventScreenTouch> &in_touch);
+	bool _try_deliver_gesture(const Ref<InputEventGesture> &in_gesture);
+	bool _try_deliver_screen_drag(const Ref<InputEventScreenDrag> &in_drag);
+
+	// Drag and drop.
+	void _start_drag_if_far_enough(const Ref<InputEventMouseMotion> &in_motion, Viewport *in_section_root);
+	void _ask_for_drag_data(const Point2 &in_origin, Viewport *in_section_root);
+	bool _try_take_drag_data(Control *in_control, const Point2 &in_origin, Viewport *in_section_root);
+	void _move_drag(const Point2 &in_mouse, const Viewport *in_section_root, DisplaySystemEnums::CursorShape &io_cursor);
+	void _delete_drag_preview();
+
+	// Actions and keyboard focus.
+	void _gui_handle_action(const Ref<InputEvent> &in_event);
+	bool _try_cancel_with_escape(const Ref<InputEvent> &in_event);
+	Control *_find_first_root_control() const;
+	void _navigate_focus(Control *in_from, const Ref<InputEvent> &in_event);
+
+	// Hit testing and hover.
+	Control *_gui_find_control_in_children(CanvasItem *in_node_arg, const Point2 &in_global, const Transform2D &in_xform);
+	bool _gui_takes_point(const Control *in_control, const Point2 &in_local);
+	struct HoverChange;
+	void _plan_hover_change(CanvasItem *in_over, HoverChange &out_change) const;
+	void _send_hover_change(CanvasItem *in_over, const HoverChange &in_change);
+	void _forget_hover_of(Control *in_control);
+	bool _try_move_hover(Control *in_over);
+	Control *_collect_hover_chain(Control *in_over, LocalVector<ObjectID> &out_entering) const;
+	void _enter_hover(const ObjectID &in_over, const LocalVector<ObjectID> &in_entering);
+	void _exit_hover_above(const Control *in_until_control);
+	void _update_mouse_over_inside(SubViewportContainer *in_container, const Point2 &in_point, bool in_entered);
+	void _leave_inner_viewports(const SubViewportContainer *in_container);
+	Window *_find_subwindow_at(const Point2 &in_point) const;
+	void _hover_subwindow(Window *in_window_arg, const Point2 &in_point);
+	void _leave_subwindow_over();
+
+	// Tooltip popup.
+	Label *_make_tooltip_label(const Control *in_owner) const;
+	void _build_tooltip_popup(Control *in_owner, Control *in_content);
+	void _place_tooltip_popup(Control *in_owner);
+
+	// Handled state and shortcuts.
+	void _reset_input_handled();
+	Viewport *_get_shortcut_parent(const Ref<InputEvent> &in_event) const;
+
+#if !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
+	struct PickEvent;
+	bool _is_rendering_stereo() const;
+	bool _needs_passive_hover() const;
+	Ref<InputEvent> _make_passive_hover_event() const;
+	void _drain_picking_events();
+#endif // !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
+#ifndef PHYSICS_PLANAR_DISABLED
+	void _pick_2d(PhysicsDirectSpaceState2D *in_space, const PickEvent &in_pick);
+	void _pick_canvas_2d(PhysicsDirectSpaceState2D *in_space, const CanvasLayer *in_layer, const PickEvent &in_pick, uint64_t in_frame);
+	void _mark_hover_2d(CollisionObject2D *in_object, const ObjectID &in_id, int in_shape, uint64_t in_frame);
+#endif // PHYSICS_PLANAR_DISABLED
+#ifndef PHYSICS_SPATIAL_DISABLED
+	struct Pick3D;
+	void _pick_3d(const PickEvent &in_pick, Pick3D &io_state);
+	void _update_pick_capture(CollisionObject3D *in_captured, const PickEvent &in_pick, Pick3D &io_state);
+	void _repeat_pick_3d(const PickEvent &in_pick, Pick3D &io_state);
+	void _ray_pick_3d(const PickEvent &in_pick, CollisionObject3D *in_captured, Pick3D &io_state);
+	void _capture_on_press(const CollisionObject3D *in_object, const PickEvent &in_pick, const ObjectID &in_id);
+	void _move_physics_object_over(CollisionObject3D *in_object, const ObjectID &in_id);
+#endif // PHYSICS_SPATIAL_DISABLED
 
 	friend class CanvasLayer;
 	void _canvas_layer_add(CanvasLayer *in_canvas_layer);
@@ -833,8 +965,10 @@ private:
 	Ref<World3D> world_3d;
 	Ref<World3D> own_world_3d;
 	void _own_world_3d_changed();
-	void _propagate_enter_world_3d(Entity *in_node_arg);
-	void _propagate_exit_world_3d(Entity *in_node_arg);
+	void _propagate_world_3d(Entity *in_node_arg, int in_what);
+	void _leave_world_3d();
+	void _enter_world_3d();
+	void _make_own_world_3d();
 
 public:
 	AudioListener3D *get_audio_listener_3d() const;
