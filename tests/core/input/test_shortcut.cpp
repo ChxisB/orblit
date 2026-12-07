@@ -197,6 +197,13 @@ TEST_CASE("[Shortcut] Compact text prints Mac modifiers as glyphs and leaves oth
 		CHECK(keycode_compact_text(chord) == chord);
 	}
 	CHECK(keycode_compact_text("K") == "K");
+
+	const String comma = String(find_keycode_name(Key::SHIFT)) + "+" + find_keycode_name(Key::META) + "+" + find_keycode_name(Key::COMMA);
+	if (OS::prefer_meta_over_ctrl()) {
+		CHECK(keycode_compact_text(comma) == U"⇧⌘,");
+	} else {
+		CHECK(keycode_compact_text(comma) == comma);
+	}
 }
 
 } // namespace TestShortcut
