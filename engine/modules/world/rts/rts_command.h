@@ -15,6 +15,7 @@ enum class RtsCommandKind : uint8_t {
 	HOLD,
 	PATROL,
 	GATHER,
+	BUILD,
 };
 
 // One order for a unit. Its values are fixed when it is made. A point that is not a number is the

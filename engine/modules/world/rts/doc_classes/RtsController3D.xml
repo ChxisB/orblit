@@ -6,10 +6,10 @@
 	<description>
 		Add the controller under an [RtsMatch] and set [member camera] to an [RtsCamera3D]. It owns the pick, the control groups and the structure ghost, and it sends orders to the units of its [member team].
 		Every action is a method. [method select_at], [method select_in_rect], [method command_at], [method attack_move_at], [method stop], [method hold] and [method begin_placement] all take screen points in pixels, so a touch screen, a gamepad cursor or a script can drive them. With [member use_default_input] on, the controller also reads the usual mouse and keys and calls those methods for you. Turn it off to wire your own input and call [method handle_input] only when you want the defaults for one event.
-		The default input is: left click picks, left drag draws a box, a double click picks every unit of that kind on screen, and shift adds to the pick. Right click orders. It attacks an enemy the team can see, sends workers to a resource node, walks to open ground, or sets the rally point of a structure that makes units. Shift queues the order. [code]A[/code] then a left click attack-moves. [code]S[/code] stops, [code]H[/code] holds, and Escape or a right click puts a held command down. The wheel zooms and the middle button turns the view. The arrow keys and the screen edge scroll. A digit recalls a control group, and Ctrl or Cmd with a digit stores it.
+		The default input is: left click picks, left drag draws a box, a double click picks every unit of that kind on screen, and shift adds to the pick. Right click orders. It attacks an enemy the team can see, sends builders to an unfinished or hurt structure of the team, sends workers to a resource node, walks to open ground, or sets the rally point of a structure that makes units. Shift queues the order. [code]A[/code] then a left click attack-moves. [code]S[/code] stops, [code]H[/code] holds, and Escape or a right click puts a held command down. The wheel zooms and the middle button turns the view. The arrow keys and the screen edge scroll. A digit recalls a control group, and Ctrl or Cmd with a digit stores it.
 		Orders to several units spread them over the slots of the [member formation] around the clicked point. Each unit takes the slot nearest to it.
 		The controller draws nothing. A box, a ghost and selection rings belong to the game. Read [method get_drag_rect], [method get_placement_point] and [method is_placement_valid] in a HUD, and listen to [signal RtsUnit3D.selection_changed] for rings.
-		Picking uses the ground point under the cursor. A unit is picked when that point is within [member pick_slack] of its footprint. Enemies hidden by the fog of the team cannot be picked or attacked.
+		Picking uses the ground point under the cursor. A unit is picked when that point is within [member pick_slack] of its footprint. An enemy is a unit of a team that is not allied with the team. Enemies hidden by the fog of the team cannot be picked or attacked.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -53,7 +53,7 @@
 			<param index="0" name="screen_point" type="Vector2" />
 			<param index="1" name="queued" type="bool" default="false" />
 			<description>
-				Gives the picked units the order that suits [param screen_point]. An enemy that the team can see there means attack. A resource node the team has explored means gather, for the workers in the pick. Other units ignore the node. Open ground means walk, in formation. A picked structure that makes units sets its rally point instead of walking. With [param queued] the order goes after the orders the units already have.
+				Gives the picked units the order that suits [param screen_point]. An enemy that the team can see there means attack. An unfinished or hurt structure of the team means build or repair, for the builders in the pick. A resource node the team has explored means gather, for the workers in the pick. Other units ignore the node. Open ground means walk, in formation. A picked structure that makes units sets its rally point instead of walking. With [param queued] the order goes after the orders the units already have.
 			</description>
 		</method>
 		<method name="confirm_placement">
@@ -61,7 +61,7 @@
 			<param index="0" name="screen_point" type="Vector2" />
 			<param index="1" name="keep_placing" type="bool" default="false" />
 			<description>
-				Places the structure at [param screen_point] and returns it, or returns [code]null[/code] when it does not fit or the team cannot pay. Placing ends unless [param keep_placing] is [code]true[/code]. Emits [signal structure_placed] on success.
+				Places the structure at [param screen_point] and returns it, or returns [code]null[/code] when it does not fit or the team cannot pay. The picked builders go to raise it. Placing ends unless [param keep_placing] is [code]true[/code], and while it goes on each new structure is queued for the builders after the last. Emits [signal structure_placed] on success.
 			</description>
 		</method>
 		<method name="focus_selection">

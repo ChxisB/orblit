@@ -67,14 +67,14 @@ Array RtsController3D::get_selected() const {
 	return units;
 }
 
-// The unit with the smallest gap between the point and its edge, among units the click reaches. Enemies hidden in the
-// fog cannot be picked.
+// The unit with the smallest gap between the point and its edge, among units the click reaches. Of the units that are
+// not of this team, only enemies can be picked, and not when they are hidden in the fog.
 RtsUnit3D *RtsController3D::_pick(const Vector3 &p_point, bool p_enemy) const {
 	const RtsMatch *match = _get_match();
 	RtsUnit3D *best = nullptr;
 	float best_gap = pick_slack;
 	for (int other = 0; match != nullptr && other < match->get_team_count(); other++) {
-		if ((other != team) != p_enemy) {
+		if (p_enemy ? !match->is_enemy(team, other) : other != team) {
 			continue;
 		}
 		const Array units = match->get_units(other);
@@ -89,6 +89,12 @@ RtsUnit3D *RtsController3D::_pick(const Vector3 &p_point, bool p_enemy) const {
 		}
 	}
 	return best;
+}
+
+// An own structure under the point that a builder could work on.
+RtsUnit3D *RtsController3D::_pick_site(const Vector3 &p_point) const {
+	RtsUnit3D *own = _pick(p_point, false);
+	return own != nullptr && own->needs_work() ? own : nullptr;
 }
 
 // A node counts once the team has seen its ground, so the fog hides what is under it.
@@ -286,6 +292,10 @@ void RtsController3D::command_at(const Vector2 &p_screen, bool p_queued) {
 		for (RtsUnit3D *unit : _get_selected()) {
 			unit->attack(target, p_queued);
 		}
+	} else if (RtsUnit3D *site = _pick_site(ground)) {
+		for (RtsUnit3D *unit : _get_selected()) {
+			unit->work_on(site, p_queued);
+		}
 	} else if (RtsResourceNode3D *node = _pick_node(ground)) {
 		for (RtsUnit3D *unit : _get_selected()) {
 			unit->gather(node, p_queued);
@@ -325,6 +335,7 @@ void RtsController3D::cancel_placement() {
 	placement.unref();
 	placement_valid = false;
 	attack_move_armed = false;
+	chain_builds = false;
 }
 
 void RtsController3D::update_placement(const Vector2 &p_screen) {
@@ -347,8 +358,12 @@ RtsUnit3D *RtsController3D::confirm_placement(const Vector2 &p_screen, bool p_ke
 	if (unit == nullptr) {
 		return nullptr;
 	}
+	for (RtsUnit3D *builder : _get_selected()) {
+		builder->work_on(unit, chain_builds);
+	}
 	emit_signal(SNAME("structure_placed"), unit);
 	if (p_keep_placing) {
+		chain_builds = true;
 		update_placement(p_screen);
 	} else {
 		cancel_placement();

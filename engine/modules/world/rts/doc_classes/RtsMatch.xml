@@ -9,11 +9,20 @@
 		[member starting_resources] is paid to every team once, when the match first enters the stage, and [member resource_caps] limit how much a team can hold.
 		Structures stand on a grid of [member cell_size] meters that covers [member map_rect]. [method place_structure] checks that the footprint fits and that the team can pay, then charges the team and fills the cells. The cells are free again when the structure dies.
 		The fog uses the same grid. Each physics step every living unit reveals the disc it sees for its own team. [method get_nearest_enemy] only returns enemies that the team can see.
-		A team is defeated when it has fielded at least one unit and none are left alive. A game that wants another rule can listen to [signal unit_died].
+		Teams are enemies unless they are allied. [method set_allied] makes two teams allies, [member alliances] lists them, and allies do not target each other and share what they see. A team is its own ally.
+		A team is defeated when it has fielded at least one unit and none are left alive, whoever else stands. A game that wants another rule can listen to [signal unit_died].
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="are_allied" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="other" type="int" />
+			<description>
+				Returns [code]true[/code] when the two teams are allies, and for a team and itself. Returns [code]false[/code] when either team does not exist.
+			</description>
+		</method>
 		<method name="can_afford" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="team" type="int" />
@@ -70,7 +79,7 @@
 			<param index="1" name="from" type="Vector3" />
 			<param index="2" name="range" type="float" />
 			<description>
-				Returns the closest living enemy of [param team] within [param range] of [param from], measured over the ground to the edge of its body. The body is its radius for a unit and its footprint for a structure. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
+				Returns the closest living enemy of [param team], never an ally, within [param range] of [param from], measured over the ground to the edge of its body. The body is its radius for a unit and its footprint for a structure. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
 			</description>
 		</method>
 		<method name="get_structure_center" qualifiers="const">
@@ -104,6 +113,14 @@
 				Returns [code]true[/code] when the team has a living unit for every name in [member RtsUnitDefinition.needs]. A team that does not exist has none.
 			</description>
 		</method>
+		<method name="is_enemy" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="other" type="int" />
+			<description>
+				Returns [code]true[/code] when both teams exist and are not allied. A team is never its own enemy.
+			</description>
+		</method>
 		<method name="is_explored" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="team" type="int" />
@@ -133,13 +150,22 @@
 			<param index="1" name="team" type="int" />
 			<param index="2" name="point" type="Vector3" />
 			<description>
-				Charges the team, fills the cells of the footprint and spawns the structure on them. The footprint is centered on the cells nearest [param point]. Returns [code]null[/code], and charges nothing, when it does not fit, the team cannot pay or the definition is not a structure.
+				Charges the team, fills the cells of the footprint and spawns the structure on them. A definition with a [member RtsUnitDefinition.construction_time] above zero starts unfinished, and a builder has to raise it. The footprint is centered on the cells nearest [param point]. Returns [code]null[/code], and charges nothing, when it does not fit, the team cannot pay or the definition is not a structure.
 			</description>
 		</method>
 		<method name="refresh_vision">
 			<return type="void" />
 			<description>
 				Clears what is visible, then lets every living unit reveal the disc it sees for its team. The match calls this every physics step.
+			</description>
+		</method>
+		<method name="set_allied">
+			<return type="void" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="other" type="int" />
+			<param index="2" name="allied" type="bool" />
+			<description>
+				Makes the two teams allies, or enemies again. An alliance runs both ways. It is ignored for a team and itself and for a team that does not exist. Allies see through each other's units from the next [method refresh_vision]. Cells one team already explored stay explored for that team only.
 			</description>
 		</method>
 		<method name="spawn_unit">
@@ -161,6 +187,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="alliances" type="Array" setter="set_alliances" getter="get_alliances" default="[]">
+			The allied pairs, each a [Vector2i] of two team numbers. Setting it clears every alliance first, and skips an entry that is not a pair of teams. Reading it gives each pair once, with the lower team first.
+		</member>
 		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="2.0">
 			The side of a grid cell in meters, at least [code]0.25[/code]. The fog and the structure grid share it. A grid is at most 2048 cells on a side, so a map that needs more raises this value until it fits.
 		</member>

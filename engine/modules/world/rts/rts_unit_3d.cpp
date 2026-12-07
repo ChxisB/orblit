@@ -65,6 +65,35 @@ float RtsUnit3D::get_sight_range() const {
 	return definition.is_valid() ? definition->get_sight_range() : 0.0f;
 }
 
+bool RtsUnit3D::needs_work() const {
+	const bool is_site = alive && definition.is_valid() && definition->is_structure();
+	return is_site && (!is_complete() || health < get_max_health());
+}
+
+void RtsUnit3D::begin_construction() {
+	if (definition.is_valid() && definition->get_construction_time() > 0.0f) {
+		construction = 0.0f;
+	}
+}
+
+void RtsUnit3D::add_work(float p_seconds) {
+	if (!alive || is_complete() || definition.is_null()) {
+		return;
+	}
+	construction = MIN(construction + RtsConstruction::get_progress_gain(p_seconds, definition->get_construction_time()), 1.0f);
+	if (is_complete()) {
+		emit_signal(SNAME("construction_finished"));
+	}
+}
+
+void RtsUnit3D::repair(float p_amount) {
+	if (!alive || !Math::is_finite(p_amount) || p_amount <= 0.0f || health >= get_max_health()) {
+		return;
+	}
+	health = MIN(health + p_amount, get_max_health());
+	emit_signal(SNAME("health_changed"), health, get_max_health());
+}
+
 void RtsUnit3D::take_damage(float p_amount) {
 	if (!alive || !Math::is_finite(p_amount) || p_amount <= 0.0f) {
 		return;
@@ -133,8 +162,13 @@ NavigationAgent3D *RtsUnit3D::_get_agent() const {
 // The target of an attack order, or null when it is gone, dead or no longer an enemy.
 RtsUnit3D *RtsUnit3D::_get_target(const RtsCommand &p_order) const {
 	RtsUnit3D *target = Object::cast_to<RtsUnit3D>(ObjectRegistry::get_instance(p_order.get_target()));
-	const bool usable = target != nullptr && target->is_alive() && target->get_team() != team;
+	const bool usable = target != nullptr && target->is_alive() && _is_enemy(target);
 	return usable ? target : nullptr;
+}
+
+bool RtsUnit3D::_is_enemy(const RtsUnit3D *p_other) const {
+	const RtsMatch *match = get_match();
+	return match != nullptr ? match->is_enemy(team, p_other->get_team()) : team != p_other->get_team();
 }
 
 // What an order that roams, such as attack move, goes after: the nearest enemy the team can see within sight.
@@ -330,6 +364,41 @@ RtsEconomy *RtsUnit3D::_get_economy() const {
 	return match != nullptr ? match->get_economy(team) : nullptr;
 }
 
+RtsConstruction::View RtsUnit3D::_get_build_view(const RtsUnit3D *p_site) const {
+	RtsConstruction::View view;
+	if (p_site == nullptr || p_site->get_team() != team || !p_site->needs_work()) {
+		return view;
+	}
+	view.needs_building = !p_site->is_complete() && definition->get_build_rate() > 0.0f;
+	view.needs_repair = p_site->is_complete() && definition->get_repair_rate() > 0.0f;
+	view.in_reach = _is_beside(p_site->get_global_position(), p_site->get_extent());
+	return view;
+}
+
+void RtsUnit3D::_run_build(const RtsCommand &p_order, float p_delta) {
+	if (!_can_do(RtsCommandKind::BUILD)) {
+		orders.drop_front();
+		return;
+	}
+	RtsUnit3D *site = Object::cast_to<RtsUnit3D>(ObjectRegistry::get_instance(p_order.get_target()));
+	switch (RtsConstruction::decide(_get_build_view(site))) {
+		case RtsConstruction::Action::GO_TO_SITE:
+			_walk_beside(site->get_global_position(), site->get_extent(), p_delta);
+			break;
+		case RtsConstruction::Action::BUILD:
+			_face(site->get_global_position());
+			site->add_work(definition->get_build_rate() * p_delta);
+			break;
+		case RtsConstruction::Action::REPAIR:
+			_face(site->get_global_position());
+			site->repair(definition->get_repair_rate() * p_delta);
+			break;
+		case RtsConstruction::Action::FINISH:
+			orders.drop_front();
+			break;
+	}
+}
+
 void RtsUnit3D::_step_production(float p_delta) {
 	RtsEconomy *economy = _get_economy();
 	if (economy == nullptr || production.is_empty()) {
@@ -383,7 +452,7 @@ Ref<RtsUnitDefinition> RtsUnit3D::get_product(int p_index) const {
 bool RtsUnit3D::can_queue(int p_index) const {
 	const Ref<RtsUnitDefinition> product = get_product(p_index);
 	const RtsMatch *match = get_match();
-	if (!alive || match == nullptr || product.is_null() || product->is_structure() || production.is_full()) {
+	if (!alive || !is_complete() || match == nullptr || product.is_null() || product->is_structure() || production.is_full()) {
 		return false;
 	}
 	return match->has_requirements(team, product);
@@ -410,7 +479,7 @@ void RtsUnit3D::set_rally_point(const Vector3 &p_point) {
 }
 
 void RtsUnit3D::step_orders(float p_delta) {
-	if (!alive) {
+	if (!alive || !is_complete()) {
 		return;
 	}
 	weapon.tick(p_delta);
@@ -441,6 +510,9 @@ void RtsUnit3D::step_orders(float p_delta) {
 		case RtsCommandKind::GATHER:
 			_run_gather(order, p_delta);
 			break;
+		case RtsCommandKind::BUILD:
+			_run_build(order, p_delta);
+			break;
 	}
 }
 
@@ -455,6 +527,8 @@ bool RtsUnit3D::_can_do(RtsCommandKind p_kind) const {
 			return weapon.is_armed();
 		case RtsCommandKind::GATHER:
 			return definition.is_valid() && definition->can_gather();
+		case RtsCommandKind::BUILD:
+			return definition.is_valid() && definition->can_build();
 		case RtsCommandKind::HOLD:
 			return true;
 	}
@@ -477,7 +551,7 @@ void RtsUnit3D::attack_move_to(const Vector3 &p_point, bool p_queued) {
 
 void RtsUnit3D::attack(RtsUnit3D *p_target, bool p_queued) {
 	ERR_FAIL_NULL_MSG(p_target, "An attack order needs a target.");
-	if (!p_target->is_alive() || p_target->get_team() == team) {
+	if (!p_target->is_alive() || !_is_enemy(p_target)) {
 		return;
 	}
 	issue(RtsCommand(RtsCommandKind::ATTACK, p_target->get_global_position(), p_target->get_instance_id()), p_queued);
@@ -493,6 +567,18 @@ void RtsUnit3D::gather(RtsResourceNode3D *p_node, bool p_queued) {
 	if (!p_node->is_depleted()) {
 		issue(RtsCommand(RtsCommandKind::GATHER, p_node->get_global_position(), p_node->get_instance_id()), p_queued);
 	}
+}
+
+void RtsUnit3D::work_on(RtsUnit3D *p_site, bool p_queued) {
+	ERR_FAIL_NULL_MSG(p_site, "A build order needs a structure.");
+	if (p_site->get_team() == team && p_site->needs_work()) {
+		issue(RtsCommand(RtsCommandKind::BUILD, p_site->get_global_position(), p_site->get_instance_id()), p_queued);
+	}
+}
+
+bool RtsUnit3D::is_working_on(const RtsUnit3D *p_site) const {
+	const RtsCommand *front = orders.get_front();
+	return front != nullptr && front->get_kind() == RtsCommandKind::BUILD && front->get_target() == p_site->get_instance_id();
 }
 
 void RtsUnit3D::hold_position() {
@@ -518,6 +604,10 @@ void RtsUnit3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("patrol_to", "point", "queued"), &RtsUnit3D::patrol_to, DEFVAL(false));
 	ClassRegistry::bind_method(D_METHOD("hold_position"), &RtsUnit3D::hold_position);
 	ClassRegistry::bind_method(D_METHOD("gather", "node", "queued"), &RtsUnit3D::gather, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("work_on", "site", "queued"), &RtsUnit3D::work_on, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("is_complete"), &RtsUnit3D::is_complete);
+	ClassRegistry::bind_method(D_METHOD("get_construction_progress"), &RtsUnit3D::get_construction_progress);
+	ClassRegistry::bind_method(D_METHOD("needs_work"), &RtsUnit3D::needs_work);
 	ClassRegistry::bind_method(D_METHOD("get_carried_resource"), &RtsUnit3D::get_carried_resource);
 	ClassRegistry::bind_method(D_METHOD("get_carried_amount"), &RtsUnit3D::get_carried_amount);
 	ClassRegistry::bind_method(D_METHOD("stop"), &RtsUnit3D::stop);
@@ -549,5 +639,6 @@ void RtsUnit3D::register_members() {
 	ADD_SIGNAL(MethodInfo("selection_changed", PropertyInfo(Variant::BOOL, "selected")));
 	ADD_SIGNAL(MethodInfo("produced", PropertyInfo(Variant::OBJECT, "unit", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
 	ADD_SIGNAL(MethodInfo("gather_blocked"));
+	ADD_SIGNAL(MethodInfo("construction_finished"));
 	ADD_SIGNAL(MethodInfo("died"));
 }

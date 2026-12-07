@@ -44,6 +44,8 @@ class RtsController3D final : public Entity {
 	Vector3 placement_point;
 	bool placement_valid = false;
 	bool attack_move_armed = false;
+	// Set while a held key keeps placing, so the builders take each new structure after the last.
+	bool chain_builds = false;
 	bool dragging = false;
 	Vector2 drag_start;
 	Vector2 drag_current;
@@ -54,6 +56,7 @@ class RtsController3D final : public Entity {
 	[[nodiscard]] bool _get_ground(const Vector2 &p_screen, Vector3 &r_point) const;
 	[[nodiscard]] LocalVector<RtsUnit3D *> _get_selected() const;
 	[[nodiscard]] RtsUnit3D *_pick(const Vector3 &p_point, bool p_enemy) const;
+	[[nodiscard]] RtsUnit3D *_pick_site(const Vector3 &p_point) const;
 	[[nodiscard]] RtsResourceNode3D *_pick_node(const Vector3 &p_point) const;
 	[[nodiscard]] bool _is_on_screen(const RtsUnit3D *p_unit) const;
 	void _selection_changed();
@@ -90,8 +93,9 @@ public:
 	void assign_group(int p_group);
 	void recall_group(int p_group);
 
-	// An enemy under the point is attacked. A resource node the team has seen is gathered by the units that can gather,
-	// and the others ignore it. Else units that walk go to slots of a formation around the point, and structures that
+	// An enemy under the point is attacked. A structure of the team that is unfinished or hurt is built or repaired by
+	// the units that can, and the others ignore it. A resource node the team has seen is gathered by the units that can
+	// gather, and the others ignore it. Else units that walk go to slots of a formation around the point, and structures that
 	// make units set their rally point. A queued order goes after the orders a unit has.
 	void command_at(const Vector2 &p_screen, bool p_queued = false);
 	void attack_move_at(const Vector2 &p_screen, bool p_queued = false);
@@ -103,8 +107,9 @@ public:
 	void begin_placement(const Ref<RtsUnitDefinition> &p_definition);
 	void cancel_placement();
 	void update_placement(const Vector2 &p_screen);
-	// Places the structure where the point is and ends the placement unless it is told to go on. Null when it does
-	// not fit or the team cannot pay.
+	// Places the structure where the point is and ends the placement unless it is told to go on. The selected units that
+	// can build start on it, and when placing goes on each new structure joins their line. Null when it does not fit or
+	// the team cannot pay.
 	RtsUnit3D *confirm_placement(const Vector2 &p_screen, bool p_keep_placing = false);
 	[[nodiscard]] bool is_placing() const { return placement.is_valid(); }
 	[[nodiscard]] Vector3 get_placement_point() const { return placement_point; }

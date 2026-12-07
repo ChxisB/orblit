@@ -7,7 +7,8 @@
 		The [member definition] gives the unit its health, size and sight. The [member team] says whose it is. The unit joins its [RtsMatch] when it enters the stage and leaves it when it exits or dies.
 		Make units with [method RtsMatch.spawn_unit], which also instances the prefab of the definition as the body. A unit placed by hand in the editor works the same way when it sits below a match.
 		When health reaches zero the unit emits [signal died], tells the match, and is freed at the end of the step.
-		Each physics step the unit works on the first order in its line. [method move_to], [method attack_move_to], [method attack], [method patrol_to] and [method gather] give orders. A plain order replaces the line, and passing [code]queued[/code] puts the order at the back. A unit with no order shoots what comes into its range and does not move, and so does a structure. A unit stops walking for nothing except a new order.
+		Each physics step the unit works on the first order in its line. [method move_to], [method attack_move_to], [method attack], [method patrol_to], [method gather] and [method work_on] give orders. A plain order replaces the line, and passing [code]queued[/code] puts the order at the back. A unit with no order shoots what comes into its range and does not move, and so does a structure. A unit stops walking for nothing except a new order.
+		A structure that is still being raised does nothing. It cannot make units, shoot or take a drop-off, and it does not meet the [member RtsUnitDefinition.needs] of another definition. It keeps its full health while it is built, and a destroyed one gives nothing back.
 		The unit walks straight over the ground and keeps its height. If a [NavigationAgent3D] is a child of the unit, the unit follows the path of the agent instead, and walks straight when the agent has none. Hits land the moment the weapon fires, and [signal attacked] is the hook for a muzzle flash or an animation.
 	</description>
 	<tutorials>
@@ -74,6 +75,12 @@
 			<return type="StringName" />
 			<description>
 				Returns the name of the resource the unit carries, or an empty name when it has never carried one.
+			</description>
+		</method>
+		<method name="get_construction_progress" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much of the structure stands, from [code]0.0[/code] to [code]1.0[/code]. A unit and a finished structure return [code]1.0[/code].
 			</description>
 		</method>
 		<method name="get_extent" qualifiers="const">
@@ -167,6 +174,12 @@
 				Returns [code]false[/code] once the unit has died.
 			</description>
 		</method>
+		<method name="is_complete" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] for a unit and for a structure that is finished.
+			</description>
+		</method>
 		<method name="is_production_stalled" qualifiers="const">
 			<return type="bool" />
 			<description>
@@ -185,6 +198,12 @@
 			<param index="1" name="queued" type="bool" default="false" />
 			<description>
 				Walks to [param point] on the ground and does not stop for enemies. A unit that cannot move, such as a structure, ignores it.
+			</description>
+		</method>
+		<method name="needs_work" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] for a living structure that is unfinished or below its maximum health.
 			</description>
 		</method>
 		<method name="patrol_to">
@@ -229,6 +248,15 @@
 				Takes [param amount] from the health. Does nothing for a dead unit or for an amount that is not above zero. At zero health the unit dies.
 			</description>
 		</method>
+		<method name="work_on">
+			<return type="void" />
+			<param index="0" name="site" type="RtsUnit3D" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks up to [param site], a structure of the same team, and works on it. An unfinished structure is raised at the [member RtsUnitDefinition.build_rate] of the unit, and a finished one that is hurt is mended at its [member RtsUnitDefinition.repair_rate]. The order ends when there is nothing left to do, or when the structure is destroyed.
+				The order is ignored when the unit is not a builder, when [param site] is of another team, and when [param site] needs no work. Several builders on one structure add up.
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="definition" type="RtsUnitDefinition" setter="set_definition" getter="get_definition">
@@ -243,6 +271,11 @@
 			<param index="0" name="target" type="RtsUnit3D" />
 			<description>
 				Emitted each time the weapon fires at [param target], just before the damage lands.
+			</description>
+		</signal>
+		<signal name="construction_finished">
+			<description>
+				Emitted once, when the last of the work raises an unfinished structure to full.
 			</description>
 		</signal>
 		<signal name="died">

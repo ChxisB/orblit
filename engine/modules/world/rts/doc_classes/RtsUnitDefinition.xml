@@ -8,11 +8,18 @@
 		A definition with a [member footprint] of zero is a mobile unit. A definition with a footprint of at least one on both axes is a structure, and a controller places it on the grid.
 		The [member prefab] is the body of the unit. [method RtsMatch.spawn_unit] makes an [RtsUnit3D] and instances the prefab as its child, so the prefab holds only the look, collision and animation.
 		A unit with an [member attack_range] of zero is unarmed.
+		A unit with a [member build_rate] or a [member repair_rate] above zero is a builder. [method RtsUnit3D.work_on] sends it to raise or mend a structure, and a structure with a [member construction_time] above zero starts unfinished until builders raise it.
 		A unit with a [member gather_rate] above zero is a worker. It can harvest an [RtsResourceNode3D] and carry up to [member carry_capacity] of it to a structure that lists the resource in [member accepts].
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="can_build" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the unit can walk and has a [member build_rate] or a [member repair_rate] above zero.
+			</description>
+		</method>
 		<method name="can_gather" qualifiers="const">
 			<return type="bool" />
 			<description>
@@ -46,11 +53,17 @@
 		<member name="attack_range" type="float" setter="set_attack_range" getter="get_attack_range" default="0.0">
 			How far from its target the unit can hit, in meters, edge to edge. Zero means the unit cannot attack.
 		</member>
+		<member name="build_rate" type="float" setter="set_build_rate" getter="get_build_rate" default="0.0">
+			How many seconds of building a builder adds to a structure each second. Two builders raise it twice as fast. Zero means the unit does not build.
+		</member>
 		<member name="build_time" type="float" setter="set_build_time" getter="get_build_time" default="10.0">
 			How long a structure takes to make this unit, in seconds. Zero finishes it in one step.
 		</member>
 		<member name="carry_capacity" type="float" setter="set_carry_capacity" getter="get_carry_capacity" default="10.0">
 			How much a worker carries before it goes to a drop-off, in resource units. A worker carries one resource at a time.
+		</member>
+		<member name="construction_time" type="float" setter="set_construction_time" getter="get_construction_time" default="0.0">
+			For a structure, how many seconds of building raise it from nothing. Zero means it stands finished the moment it is placed.
 		</member>
 		<member name="cost" type="Dictionary" setter="set_cost" getter="get_cost" default="{}">
 			What one unit costs, as resource names mapped to amounts. For example [code]{"wood": 50, "gold": 25}[/code]. A key that is not a name, and an amount that is not above zero, are ignored.
@@ -78,6 +91,9 @@
 		</member>
 		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.5">
 			The size of the unit for crowding and for weapon range, in meters. It is at least [code]0.05[/code].
+		</member>
+		<member name="repair_rate" type="float" setter="set_repair_rate" getter="get_repair_rate" default="0.0">
+			How much health a builder gives back to a hurt structure each second. Repair is free. Zero means the unit does not repair.
 		</member>
 		<member name="sight_range" type="float" setter="set_sight_range" getter="get_sight_range" default="12.0">
 			How far the unit sees, in meters. The match reveals this disc of the fog every step.

@@ -22,7 +22,7 @@ inline StringName matches() {
 
 // One game of strategy. It owns what the teams share: a stock of resources for each team, the fog, the grid that
 // structures sit on and the roster of living units. Units join it when they enter the stage, so it never scans the tree.
-// Every team is an enemy of every other team.
+// A team is an enemy of every team it is not allied with, and allies share what they see.
 // shortcut: queries scan the roster, so a few hundred units are fine, add a grid of buckets when a profile asks.
 // shortcut: vision refreshes every physics step, throttle it when many units make it show up in a profile.
 class RtsMatch final : public Entity {
@@ -42,6 +42,8 @@ class RtsMatch final : public Entity {
 	LocalVector<RtsEconomy> economies;
 	// One flag per team, set once the team has had a unit, so a team is not defeated before it starts.
 	LocalVector<uint8_t> has_fielded;
+	// One bit mask per team. Bit b of the mask of team a is set when the two are allied.
+	LocalVector<uint8_t> allies;
 	RtsFogGrid fog;
 	RtsPlacement placement;
 	LocalVector<ObjectID> roster;
@@ -56,6 +58,8 @@ class RtsMatch final : public Entity {
 	[[nodiscard]] Vector2i _get_cell(const Vector3 &p_point) const;
 	[[nodiscard]] bool _is_team(int p_team) const { return p_team >= 0 && p_team < team_count; }
 	[[nodiscard]] RtsUnit3D *_get_unit(const ObjectID &p_id) const;
+	[[nodiscard]] bool _has_finished(int p_team, const StringName &p_unit_name) const;
+	void _reveal(const RtsUnit3D *p_unit);
 	void _release_footprint(const ObjectID &p_id);
 
 protected:
@@ -70,8 +74,9 @@ public:
 
 	// Makes a unit under the match and puts it at the position. Null for a team that does not exist.
 	RtsUnit3D *spawn_unit(const Ref<RtsUnitDefinition> &p_definition, int p_team, const Vector3 &p_position);
-	// Pays for a structure and puts it on the grid, centered on the cells nearest the point. Null when it does not fit,
-	// the team cannot pay, or the definition is not a structure.
+	// Pays for a structure and puts it on the grid, centered on the cells nearest the point. A definition with a
+	// construction time makes an unfinished structure that builders raise. Null when it does not fit, the team cannot
+	// pay, or the definition is not a structure.
 	RtsUnit3D *place_structure(const Ref<RtsUnitDefinition> &p_definition, int p_team, const Vector3 &p_point);
 	[[nodiscard]] bool can_place(const Ref<RtsUnitDefinition> &p_definition, int p_team, const Vector3 &p_point) const;
 	// Where the structure would stand for a point, snapped to the grid.
@@ -85,12 +90,17 @@ public:
 	[[nodiscard]] Array get_units(int p_team) const;
 	// Counts the living units of a team. An empty name counts them all.
 	[[nodiscard]] int get_unit_count(int p_team, const StringName &p_unit_name = StringName()) const;
+	// Allies never fight each other and see through each other's eyes. A team is allied with itself. Teams that do not
+	// exist are allied with no one.
+	void set_allied(int p_team, int p_other, bool p_allied);
+	[[nodiscard]] bool are_allied(int p_team, int p_other) const;
+	[[nodiscard]] bool is_enemy(int p_team, int p_other) const;
 	// The closest living enemy that the team can see within the range, or null.
 	[[nodiscard]] RtsUnit3D *get_nearest_enemy(int p_team, const Vector3 &p_from, float p_range) const;
 	// The closest living structure of the team that takes the resource as a drop off, or null.
 	[[nodiscard]] RtsUnit3D *get_nearest_drop_off(int p_team, const StringName &p_resource, const Vector3 &p_from) const;
 	[[nodiscard]] bool is_team_defeated(int p_team) const;
-	// True when the team has a living unit of every name in the needs of the definition.
+	// True when the team has a finished, living unit of every name in the needs of the definition.
 	[[nodiscard]] bool has_requirements(int p_team, const Ref<RtsUnitDefinition> &p_definition) const;
 
 	// Null for a team that does not exist.
@@ -116,6 +126,9 @@ public:
 	float get_cell_size() const { return cell_size; }
 	void set_starting_resources(const Dictionary &p_resources) { starting_resources = p_resources; }
 	Dictionary get_starting_resources() const { return starting_resources; }
+	// Pairs of allied teams, each a Vector2i. Setting them clears every alliance first.
+	void set_alliances(const Array &p_pairs);
+	Array get_alliances() const;
 	void set_resource_caps(const Dictionary &p_caps);
 	Dictionary get_resource_caps() const { return resource_caps; }
 };
