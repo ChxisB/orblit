@@ -132,21 +132,22 @@ bool VoxelTerrain3D::refresh_views() {
 MeshInstance3D *VoxelTerrain3D::make_mesh_instance(const Vector3 &in_position, const VoxelMesher::Output &in_mesh) {
 	PackedVector3Array vertices;
 	PackedVector3Array normals;
-	PackedColorArray colors;
 	PackedInt32Array indices;
 	vertices.resize(in_mesh.vertices.size());
 	normals.resize(in_mesh.normals.size());
-	colors.resize(in_mesh.colors.size());
 	indices.resize(in_mesh.indices.size());
 	memcpy(vertices.ptrw(), in_mesh.vertices.ptr(), in_mesh.vertices.size() * sizeof(Vector3));
 	memcpy(normals.ptrw(), in_mesh.normals.ptr(), in_mesh.normals.size() * sizeof(Vector3));
-	memcpy(colors.ptrw(), in_mesh.colors.ptr(), in_mesh.colors.size() * sizeof(Color));
 	memcpy(indices.ptrw(), in_mesh.indices.ptr(), in_mesh.indices.size() * sizeof(int32_t));
 	Array arrays;
 	arrays.resize(Mesh::ARRAY_MAX);
 	arrays[Mesh::ARRAY_VERTEX] = vertices;
 	arrays[Mesh::ARRAY_NORMAL] = normals;
-	if (!colors.is_empty()) {
+	// A smooth mesh has no colors, and an empty copy would pass a null pointer to memcpy.
+	if (!in_mesh.colors.is_empty()) {
+		PackedColorArray colors;
+		colors.resize(in_mesh.colors.size());
+		memcpy(colors.ptrw(), in_mesh.colors.ptr(), in_mesh.colors.size() * sizeof(Color));
 		arrays[Mesh::ARRAY_COLOR] = colors;
 	}
 	arrays[Mesh::ARRAY_INDEX] = indices;

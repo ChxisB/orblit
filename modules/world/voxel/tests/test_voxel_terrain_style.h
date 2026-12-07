@@ -390,6 +390,17 @@ static void run_style_leak_round() {
 	free_terrain(terrain);
 }
 
+TEST_CASE("[Stage][VoxelTerrain3D] A gradient that outlives its terrain keeps no connection to it") {
+	const Ref<Gradient> gradient = make_two_bands(GRASS, ROCK);
+	VoxelTerrain3D *terrain = make_low_poly_terrain();
+	terrain->set_palette(gradient);
+	CHECK(gradient->has_connections(CoreStringName(changed)));
+	free_terrain(terrain);
+	CHECK_FALSE(gradient->has_connections(CoreStringName(changed)));
+	// A later edit finds nothing to call.
+	gradient->set_colors(Vector<Color>{ ROCK, GRASS });
+}
+
 TEST_CASE("[Stage][VoxelTerrain3D] Changing the style and the palette and freeing a terrain leaks nothing") {
 	// The first round may create engine singletons that live to exit.
 	run_style_leak_round();
