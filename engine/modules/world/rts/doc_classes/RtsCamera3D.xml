@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsCamera3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A top-down strategy camera that pans, zooms and turns over the ground.
+	</brief_description>
+	<description>
+		The rig keeps a [member focus] on the ground, a [member yaw] and a [member zoom]. Each frame it places itself above and behind the focus and looks at it. A [Camera3D] child at the identity transform rides along with the rig, so give it no offset of its own.
+		The rig does not read input. Call [method pan] with a direction, [method zoom_by] with wheel notches, [method rotate_view] with an angle and [method focus_on] to jump to a point. [method get_edge_intent] turns a mouse spot into a pan direction for edge scrolling. An [RtsController3D] does all of this for you.
+		Zoom changes the height and the pitch together. At zoom [code]0[/code] the camera is low and looks along the ground. At zoom [code]1[/code] it is high and looks almost straight down. The pan speed grows with the height, so a far camera crosses more ground.
+		[member bounds] holds the focus inside a rectangle on x and z. Pan, zoom and turn change a goal pose, and the shown pose eases toward it at [member smooth_speed], so the view stays smooth at any frame rate.
+		The ground is the flat plane at the height of the focus. [method get_ground_point] uses it, so picking is exact on flat maps.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="focus_on">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<description>
+				Moves the focus to [param point], held inside [member bounds]. A point that is not finite is ignored. The view eases there.
+			</description>
+		</method>
+		<method name="get_edge_intent" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="mouse" type="Vector2" />
+			<param index="1" name="viewport_size" type="Vector2" />
+			<description>
+				Returns the pan direction that a mouse spot asks for. [code]x[/code] runs right and [code]y[/code] runs forward, so the top edge is forward. The result is zero inside the [member edge_margin] and one at the edge. A viewport with no area returns zero.
+			</description>
+		</method>
+		<method name="get_ground_point" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<description>
+				Returns the ground point under [param screen_point], in pixels. Returns the focus when there is no [Camera3D] child, when the camera is not in the stage, or when the ray points away from the ground.
+			</description>
+		</method>
+		<method name="pan">
+			<return type="void" />
+			<param index="0" name="intent" type="Vector2" />
+			<param index="1" name="delta" type="float" />
+			<description>
+				Moves the focus over the ground for [param delta] seconds. [param intent] runs from [code]-1[/code] to [code]1[/code] on each axis, [code]x[/code] right and [code]y[/code] forward. Forward follows [member yaw], so it is always up the screen. A diagonal is no faster than a straight line. The focus stops at [member bounds].
+			</description>
+		</method>
+		<method name="rotate_view">
+			<return type="void" />
+			<param index="0" name="radians" type="float" />
+			<description>
+				Turns the view around the focus by [param radians]. A positive angle turns the camera to its left.
+			</description>
+		</method>
+		<method name="update_view">
+			<return type="void" />
+			<param index="0" name="delta" type="float" />
+			<description>
+				Eases the shown pose toward the goal and moves the rig. The frame notification calls this, so call it yourself only in a test or in the editor. The first call lands on the goal at once.
+			</description>
+		</method>
+		<method name="zoom_by">
+			<return type="void" />
+			<param index="0" name="steps" type="float" />
+			<description>
+				Changes the zoom by [param steps] wheel notches. A positive number zooms in. Each notch covers [member zoom_step] of the range, and the result stays between [code]0[/code] and [code]1[/code].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="bounds" type="Rect2" setter="set_bounds" getter="get_bounds" default="Rect2(0, 0, 0, 0)">
+			The ground rectangle the focus stays in, on x and z, in meters. A rectangle with no area means no limit.
+		</member>
+		<member name="edge_margin" type="float" setter="set_edge_margin" getter="get_edge_margin" default="0.03">
+			The share of the screen, from each edge, where the mouse starts to scroll the view. Zero turns edge scrolling off.
+		</member>
+		<member name="far_pitch" type="float" setter="set_far_pitch" getter="get_far_pitch" default="1.22">
+			The angle below the horizon that the camera looks at when fully zoomed out, in radians. It stays between [code]0.1[/code] and [code]1.5[/code].
+		</member>
+		<member name="focus" type="Vector3" setter="set_focus" getter="get_focus" default="Vector3(0, 0, 0)">
+			The ground point the camera looks at, in meters. Setting it holds the point inside [member bounds]. Reading it returns the goal, not the point the camera has reached.
+		</member>
+		<member name="max_height" type="float" setter="set_max_height" getter="get_max_height" default="50.0">
+			The camera height above the focus when fully zoomed out, in meters. It is never lower than [member min_height].
+		</member>
+		<member name="min_height" type="float" setter="set_min_height" getter="get_min_height" default="8.0">
+			The camera height above the focus when fully zoomed in, in meters. It is at least [code]0.5[/code]. Raising it above [member max_height] raises that too.
+		</member>
+		<member name="near_pitch" type="float" setter="set_near_pitch" getter="get_near_pitch" default="0.61">
+			The angle below the horizon that the camera looks at when fully zoomed in, in radians. It stays between [code]0.1[/code] and [code]1.5[/code].
+		</member>
+		<member name="pan_rate" type="float" setter="set_pan_rate" getter="get_pan_rate" default="1.0">
+			How many camera heights the focus moves each second at full intent. A far camera therefore crosses more ground.
+		</member>
+		<member name="smooth_speed" type="float" setter="set_smooth_speed" getter="get_smooth_speed" default="10.0">
+			How fast the shown pose catches up with the goal, per second. Zero moves it at once.
+		</member>
+		<member name="yaw" type="float" setter="set_yaw" getter="get_yaw" default="0.0">
+			The turn of the view around the up axis, in radians. At zero the camera looks along [code]-Z[/code].
+		</member>
+		<member name="zoom" type="float" setter="set_zoom" getter="get_zoom" default="0.5">
+			How far out the camera is, from [code]0[/code] (nearest) to [code]1[/code] (farthest).
+		</member>
+		<member name="zoom_step" type="float" setter="set_zoom_step" getter="get_zoom_step" default="0.1">
+			The share of the zoom range that one wheel notch covers.
+		</member>
+	</members>
+</class>

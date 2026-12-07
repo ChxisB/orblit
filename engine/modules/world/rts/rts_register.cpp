@@ -3,10 +3,15 @@
 
 #include "rts_register.h"
 
+#include "rts_camera_3d.h"
+
+#include "core/object/class_registry.h"
+
 void initialize_rts_module(ModuleInitializationLevel p_level) {
 	if (p_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
+	ORBLIT_REGISTER_CLASS(RtsCamera3D);
 }
 
 void uninitialize_rts_module(ModuleInitializationLevel p_level) {

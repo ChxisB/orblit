@@ -131,4 +131,29 @@ TEST_CASE("[RtsCamera] A smooth speed of zero snaps to the goal") {
 	CHECK(near(pose.focus, goal.focus));
 }
 
+TEST_CASE("[RtsCamera] A ray down the view meets the ground at the focus") {
+	RtsCameraSettings settings;
+	RtsCameraPose pose;
+	pose.focus = Vector3(4, 0, -6);
+	pose.yaw = 0.7f;
+	const Transform3D view = RtsCameraMath::get_transform(settings, pose);
+	Vector3 hit;
+	CHECK(RtsCameraMath::get_ground_hit(view.origin, -view.basis.get_column(2), 0.0f, hit));
+	CHECK(near(hit, pose.focus));
+}
+
+TEST_CASE("[RtsCamera] A ray that runs level or skyward hits no ground") {
+	Vector3 hit;
+	CHECK_FALSE(RtsCameraMath::get_ground_hit(Vector3(0, 5, 0), Vector3(1, 0, 0), 0.0f, hit));
+	CHECK_FALSE(RtsCameraMath::get_ground_hit(Vector3(0, 5, 0), Vector3(0, 1, 0), 0.0f, hit));
+	CHECK_FALSE(RtsCameraMath::get_ground_hit(Vector3(0, 5, 0), Vector3(Math::NaN, -1, 0), 0.0f, hit));
+}
+
+TEST_CASE("[RtsCamera] The ground can sit above zero") {
+	Vector3 hit;
+	CHECK(RtsCameraMath::get_ground_hit(Vector3(0, 10, 0), Vector3(0, -1, 1).normalized(), 4.0f, hit));
+	CHECK(Math::is_equal_approx(hit.y, 4.0f));
+	CHECK(Math::is_equal_approx(hit.z, 6.0f));
+}
+
 } // namespace TestRtsCamera
