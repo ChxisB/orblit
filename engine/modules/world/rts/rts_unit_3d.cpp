@@ -4,13 +4,19 @@
 #include "rts_unit_3d.h"
 
 #include "rts_match.h"
+#include "rts_steering.h"
 
+#include "core/config/engine.h"
 #include "core/object/class_registry.h"
+#include "scene/spatial/navigation/navigation_agent_spatial.h"
 #include "scene/stage/stage.h"
 
 namespace {
 constexpr float DEFAULT_HEALTH = 100.0f;
 constexpr float DEFAULT_RADIUS = 0.5f;
+// A chasing unit stops a little inside its range, so a small shuffle of the target does not put it out of reach.
+constexpr float CHASE_STOP_FRACTION = 0.9f;
+constexpr float ARRIVE_DISTANCE = 0.1f;
 } // namespace
 
 void RtsUnit3D::_notification(int p_what) {
@@ -20,12 +26,19 @@ void RtsUnit3D::_notification(int p_what) {
 				match_id = match->get_instance_id();
 				match->register_unit(this);
 			}
+			if (!Engine::get_singleton()->is_editor_hint()) {
+				set_step_enabled(true);
+			}
 		} break;
 		case NOTIFICATION_EXIT_STAGE: {
+			set_step_enabled(false);
 			if (RtsMatch *match = get_match()) {
 				match->unregister_unit(this);
 			}
 			match_id = ObjectID();
+		} break;
+		case NOTIFICATION_STEP: {
+			step_orders(get_step_delta());
 		} break;
 	}
 }
@@ -60,6 +73,7 @@ void RtsUnit3D::take_damage(float p_amount) {
 // The match hears of the death while the unit is still whole, so a handler can read its team and place.
 void RtsUnit3D::_die() {
 	alive = false;
+	orders.clear();
 	emit_signal(SNAME("died"));
 	if (RtsMatch *match = get_match()) {
 		match->report_death(this);
@@ -72,15 +86,225 @@ void RtsUnit3D::_die() {
 void RtsUnit3D::set_definition(const Ref<RtsUnitDefinition> &p_definition) {
 	definition = p_definition;
 	health = get_max_health();
+	weapon = definition.is_valid() ? RtsWeapon(definition->get_attack_range(), definition->get_attack_damage(), definition->get_attack_cooldown()) : RtsWeapon();
+}
+
+bool RtsUnit3D::_can_move() const {
+	return definition.is_valid() && definition->get_move_speed() > 0.0f;
+}
+
+NavigationAgent3D *RtsUnit3D::_get_agent() const {
+	for (int i = 0; i < get_child_count(); i++) {
+		if (NavigationAgent3D *agent = Object::cast_to<NavigationAgent3D>(get_child(i))) {
+			return agent;
+		}
+	}
+	return nullptr;
+}
+
+// The target of an attack order, or null when it is gone, dead or no longer an enemy.
+RtsUnit3D *RtsUnit3D::_get_target(const RtsCommand &p_order) const {
+	RtsUnit3D *target = Object::cast_to<RtsUnit3D>(ObjectRegistry::get_instance(p_order.get_target()));
+	const bool usable = target != nullptr && target->is_alive() && target->get_team() != team;
+	return usable ? target : nullptr;
+}
+
+// What an order that roams, such as attack move, goes after: the nearest enemy the team can see within sight.
+RtsUnit3D *RtsUnit3D::_find_target() const {
+	RtsMatch *match = get_match();
+	if (match == nullptr || !weapon.is_armed()) {
+		return nullptr;
+	}
+	return match->get_nearest_enemy(team, get_global_position(), get_sight_range());
+}
+
+float RtsUnit3D::_get_reach(const RtsUnit3D *p_target) const {
+	return RtsSteering::get_flat_distance(get_global_position(), p_target->get_global_position()) - p_target->get_radius();
+}
+
+bool RtsUnit3D::_is_at(const Vector3 &p_point) const {
+	return RtsSteering::get_flat_distance(get_global_position(), p_point) <= ARRIVE_DISTANCE;
+}
+
+// A unit that cannot walk only fights what is already in reach.
+bool RtsUnit3D::_can_engage(const RtsUnit3D *p_target) const {
+	return weapon.is_armed() && (_can_move() || weapon.can_reach(_get_reach(p_target)));
+}
+
+void RtsUnit3D::_face(const Vector3 &p_point) {
+	const Vector3 offset = p_point - get_global_position();
+	if (Vector2(offset.x, offset.z).length_squared() > CMP_EPSILON2) {
+		set_rotation(Vector3(0, Math::atan2(-offset.x, -offset.z), 0));
+	}
+}
+
+// With a navigation agent below the unit it follows the path of the agent. With none, or when the agent has no
+// path to follow, it walks straight at the point.
+void RtsUnit3D::_walk_to(const Vector3 &p_point, float p_stop_distance, float p_delta) {
+	const Vector3 from = get_global_position();
+	if (!_can_move() || RtsSteering::get_flat_distance(from, p_point) <= p_stop_distance) {
+		return;
+	}
+	NavigationAgent3D *agent = _get_agent();
+	if (agent != nullptr && agent->get_target_position() != p_point) {
+		agent->set_target_position(p_point);
+	}
+	Vector3 goal = p_point;
+	if (agent != nullptr && !agent->is_navigation_finished()) {
+		const Vector3 next = agent->get_next_path_position();
+		goal = RtsSteering::get_flat_distance(from, next) > ARRIVE_DISTANCE ? next : p_point;
+	}
+	_face(goal);
+	set_global_position(RtsSteering::get_step(from, goal, definition->get_move_speed(), p_delta, 0.0f));
+}
+
+void RtsUnit3D::_shoot(RtsUnit3D *p_target) {
+	_face(p_target->get_global_position());
+	if (!weapon.is_ready()) {
+		return;
+	}
+	weapon.fire();
+	emit_signal(SNAME("attacked"), p_target);
+	p_target->take_damage(weapon.get_damage());
+}
+
+void RtsUnit3D::_shoot_nearest() {
+	RtsMatch *match = get_match();
+	if (match == nullptr || !weapon.is_armed()) {
+		return;
+	}
+	if (RtsUnit3D *target = match->get_nearest_enemy(team, get_global_position(), weapon.get_range())) {
+		_shoot(target);
+	}
+}
+
+void RtsUnit3D::_engage(RtsUnit3D *p_target, float p_delta) {
+	if (weapon.can_reach(_get_reach(p_target))) {
+		_shoot(p_target);
+	} else if (_can_move()) {
+		_walk_to(p_target->get_global_position(), (weapon.get_range() + p_target->get_radius()) * CHASE_STOP_FRACTION, p_delta);
+	}
+}
+
+void RtsUnit3D::_run_move(const RtsCommand &p_order, float p_delta) {
+	_walk_to(p_order.get_point(), 0.0f, p_delta);
+	if (_is_at(p_order.get_point())) {
+		orders.drop_front();
+	}
+}
+
+void RtsUnit3D::_run_attack_move(const RtsCommand &p_order, float p_delta) {
+	if (RtsUnit3D *target = _find_target()) {
+		_engage(target, p_delta);
+		return;
+	}
+	_run_move(p_order, p_delta);
+}
+
+void RtsUnit3D::_run_attack(const RtsCommand &p_order, float p_delta) {
+	RtsUnit3D *target = _get_target(p_order);
+	if (target == nullptr || !_can_engage(target)) {
+		orders.drop_front();
+		return;
+	}
+	_engage(target, p_delta);
+}
+
+// At each end the order turns around by joining the back of the line with the other end as its point.
+void RtsUnit3D::_run_patrol(const RtsCommand &p_order, float p_delta) {
+	if (RtsUnit3D *target = _find_target()) {
+		_engage(target, p_delta);
+		return;
+	}
+	_walk_to(p_order.get_point(), 0.0f, p_delta);
+	if (_is_at(p_order.get_point())) {
+		orders.drop_front();
+		orders.issue(RtsCommand(RtsCommandKind::PATROL, patrol_home), true);
+		patrol_home = p_order.get_point();
+	}
+}
+
+void RtsUnit3D::step_orders(float p_delta) {
+	if (!alive) {
+		return;
+	}
+	weapon.tick(p_delta);
+	const RtsCommand *front = orders.get_front();
+	if (front == nullptr) {
+		_shoot_nearest();
+		return;
+	}
+	// A copy, because finishing the order drops it from the line.
+	const RtsCommand order = *front;
+	switch (order.get_kind()) {
+		case RtsCommandKind::MOVE:
+			_run_move(order, p_delta);
+			break;
+		case RtsCommandKind::ATTACK_MOVE:
+			_run_attack_move(order, p_delta);
+			break;
+		case RtsCommandKind::ATTACK:
+			_run_attack(order, p_delta);
+			break;
+		case RtsCommandKind::HOLD:
+			_shoot_nearest();
+			break;
+		case RtsCommandKind::PATROL:
+			_run_patrol(order, p_delta);
+			break;
+	}
+}
+
+void RtsUnit3D::issue(const RtsCommand &p_command, bool p_queued) {
+	const RtsCommandKind kind = p_command.get_kind();
+	const bool walks = kind == RtsCommandKind::MOVE || kind == RtsCommandKind::ATTACK_MOVE || kind == RtsCommandKind::PATROL;
+	if (!alive || (walks && !_can_move()) || (kind == RtsCommandKind::ATTACK && !weapon.is_armed())) {
+		return;
+	}
+	orders.issue(p_command, p_queued);
+}
+
+void RtsUnit3D::move_to(const Vector3 &p_point, bool p_queued) {
+	issue(RtsCommand(RtsCommandKind::MOVE, p_point), p_queued);
+}
+
+void RtsUnit3D::attack_move_to(const Vector3 &p_point, bool p_queued) {
+	issue(RtsCommand(RtsCommandKind::ATTACK_MOVE, p_point), p_queued);
+}
+
+void RtsUnit3D::attack(RtsUnit3D *p_target, bool p_queued) {
+	ERR_FAIL_NULL_MSG(p_target, "An attack order needs a target.");
+	if (!p_target->is_alive() || p_target->get_team() == team) {
+		return;
+	}
+	issue(RtsCommand(RtsCommandKind::ATTACK, p_target->get_global_position(), p_target->get_instance_id()), p_queued);
+}
+
+void RtsUnit3D::patrol_to(const Vector3 &p_point, bool p_queued) {
+	patrol_home = get_global_position();
+	issue(RtsCommand(RtsCommandKind::PATROL, p_point), p_queued);
+}
+
+void RtsUnit3D::hold_position() {
+	issue(RtsCommand(RtsCommandKind::HOLD, get_global_position()), false);
 }
 
 void RtsUnit3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_match"), &RtsUnit3D::get_match);
 	ClassRegistry::bind_method(D_METHOD("get_radius"), &RtsUnit3D::get_radius);
 	ClassRegistry::bind_method(D_METHOD("get_max_health"), &RtsUnit3D::get_max_health);
+	ClassRegistry::bind_method(D_METHOD("get_sight_range"), &RtsUnit3D::get_sight_range);
 	ClassRegistry::bind_method(D_METHOD("get_health"), &RtsUnit3D::get_health);
 	ClassRegistry::bind_method(D_METHOD("is_alive"), &RtsUnit3D::is_alive);
 	ClassRegistry::bind_method(D_METHOD("take_damage", "amount"), &RtsUnit3D::take_damage);
+
+	ClassRegistry::bind_method(D_METHOD("move_to", "point", "queued"), &RtsUnit3D::move_to, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("attack_move_to", "point", "queued"), &RtsUnit3D::attack_move_to, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("attack", "target", "queued"), &RtsUnit3D::attack, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("patrol_to", "point", "queued"), &RtsUnit3D::patrol_to, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("hold_position"), &RtsUnit3D::hold_position);
+	ClassRegistry::bind_method(D_METHOD("stop"), &RtsUnit3D::stop);
+	ClassRegistry::bind_method(D_METHOD("get_order_count"), &RtsUnit3D::get_order_count);
 
 	ClassRegistry::bind_method(D_METHOD("set_team", "team"), &RtsUnit3D::set_team);
 	ClassRegistry::bind_method(D_METHOD("get_team"), &RtsUnit3D::get_team);
@@ -91,5 +315,6 @@ void RtsUnit3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "definition", PROPERTY_HINT_RESOURCE_TYPE, "RtsUnitDefinition"), "set_definition", "get_definition");
 
 	ADD_SIGNAL(MethodInfo("health_changed", PropertyInfo(Variant::FLOAT, "health"), PropertyInfo(Variant::FLOAT, "max_health")));
+	ADD_SIGNAL(MethodInfo("attacked", PropertyInfo(Variant::OBJECT, "target", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
 	ADD_SIGNAL(MethodInfo("died"));
 }

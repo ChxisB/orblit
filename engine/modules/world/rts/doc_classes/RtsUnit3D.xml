@@ -7,10 +7,28 @@
 		The [member definition] gives the unit its health, size and sight. The [member team] says whose it is. The unit joins its [RtsMatch] when it enters the stage and leaves it when it exits or dies.
 		Make units with [method RtsMatch.spawn_unit], which also instances the prefab of the definition as the body. A unit placed by hand in the editor works the same way when it sits below a match.
 		When health reaches zero the unit emits [signal died], tells the match, and is freed at the end of the step.
+		Each physics step the unit works on the first order in its line. [method move_to], [method attack_move_to], [method attack] and [method patrol_to] give orders. A plain order replaces the line, and passing [code]queued[/code] puts the order at the back. A unit with no order shoots what comes into its range and does not move, and so does a structure. A unit stops walking for nothing except a new order.
+		The unit walks straight over the ground and keeps its height. If a [NavigationAgent3D] is a child of the unit, the unit follows the path of the agent instead, and walks straight when the agent has none. Hits land the moment the weapon fires, and [signal attacked] is the hook for a muzzle flash or an animation.
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="attack">
+			<return type="void" />
+			<param index="0" name="target" type="RtsUnit3D" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks up to [param target] and shoots it until it dies. The order ends when the target is gone. It is ignored when [param target] is dead or on the same team, and when this unit has no weapon.
+			</description>
+		</method>
+		<method name="attack_move_to">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks to [param point] and stops to fight the nearest enemy the team can see within sight, then carries on. A unit with no weapon just walks.
+			</description>
+		</method>
 		<method name="get_health" qualifiers="const">
 			<return type="float" />
 			<description>
@@ -29,6 +47,12 @@
 				Returns the health the definition gives, or [code]100[/code] when there is no definition.
 			</description>
 		</method>
+		<method name="get_order_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many orders are waiting, including the one being done.
+			</description>
+		</method>
 		<method name="get_radius" qualifiers="const">
 			<return type="float" />
 			<description>
@@ -41,10 +65,38 @@
 				Returns how far the unit sees, in meters, or [code]0[/code] when there is no definition.
 			</description>
 		</method>
+		<method name="hold_position">
+			<return type="void" />
+			<description>
+				Stands where it is and shoots what comes into range until given another order. The order never ends by itself.
+			</description>
+		</method>
 		<method name="is_alive" qualifiers="const">
 			<return type="bool" />
 			<description>
 				Returns [code]false[/code] once the unit has died.
+			</description>
+		</method>
+		<method name="move_to">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks to [param point] on the ground and does not stop for enemies. A unit that cannot move, such as a structure, ignores it.
+			</description>
+		</method>
+		<method name="patrol_to">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks to [param point] and back to where the unit stood, over and over, and fights enemies it sees. It ends when the unit is given another order. A queued patrol walks back to where the unit stood when the order was given.
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Clears every order. The unit stays where it is.
 			</description>
 		</method>
 		<method name="take_damage">
@@ -64,6 +116,12 @@
 		</member>
 	</members>
 	<signals>
+		<signal name="attacked">
+			<param index="0" name="target" type="RtsUnit3D" />
+			<description>
+				Emitted each time the weapon fires at [param target], just before the damage lands.
+			</description>
+		</signal>
 		<signal name="died">
 			<description>
 				Emitted once, when the health reaches zero.

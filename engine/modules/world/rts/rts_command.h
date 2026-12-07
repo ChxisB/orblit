@@ -14,8 +14,6 @@ enum class RtsCommandKind : uint8_t {
 	ATTACK,
 	HOLD,
 	PATROL,
-	BUILD,
-	GATHER,
 };
 
 // One order for a unit. Its values are fixed when it is made. A point that is not a number is the
@@ -23,23 +21,19 @@ enum class RtsCommandKind : uint8_t {
 class RtsCommand {
 	RtsCommandKind kind = RtsCommandKind::MOVE;
 	Vector3 point;
-	// The unit, the resource node or the structure the order is about. Empty for a plain move.
+	// The unit the order is about. Empty for a plain move.
 	ObjectID target;
-	// For a build order, the index of the structure in the builder's list of what it can build.
-	int amount = 0;
 
 public:
 	RtsCommand() = default;
-	RtsCommand(RtsCommandKind p_kind, const Vector3 &p_point, ObjectID p_target = ObjectID(), int p_amount = 0) :
+	RtsCommand(RtsCommandKind p_kind, const Vector3 &p_point, ObjectID p_target = ObjectID()) :
 			kind(p_kind),
 			point(p_point.is_finite() ? p_point : Vector3()),
-			target(p_target),
-			amount(MAX(p_amount, 0)) {}
+			target(p_target) {}
 
 	RtsCommandKind get_kind() const { return kind; }
 	const Vector3 &get_point() const { return point; }
 	ObjectID get_target() const { return target; }
-	int get_amount() const { return amount; }
 };
 
 // The orders a unit has not done yet, oldest first. A plain order replaces the line and a queued

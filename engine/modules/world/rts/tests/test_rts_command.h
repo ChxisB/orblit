@@ -18,20 +18,17 @@ static RtsCommand move_to(float p_x) {
 }
 
 TEST_CASE("[RtsCommand] A command keeps what it was made with") {
-	const RtsCommand command(RtsCommandKind::ATTACK, Vector3(1, 2, 3), id(9), 4);
+	const RtsCommand command(RtsCommandKind::ATTACK, Vector3(1, 2, 3), id(9));
 	CHECK(command.get_kind() == RtsCommandKind::ATTACK);
 	CHECK(command.get_point() == Vector3(1, 2, 3));
 	CHECK(command.get_target() == id(9));
-	CHECK_EQ(command.get_amount(), 4);
 }
 
-TEST_CASE("[RtsCommand] A point that is not a number is the origin and an amount below zero is zero") {
+TEST_CASE("[RtsCommand] A point that is not a number is the origin") {
 	const RtsCommand nan_point(RtsCommandKind::MOVE, Vector3(Math::NaN, 1, 1));
 	CHECK(nan_point.get_point() == Vector3());
 	const RtsCommand infinite(RtsCommandKind::MOVE, Vector3(1, Math::INF, 1));
 	CHECK(infinite.get_point() == Vector3());
-	const RtsCommand negative(RtsCommandKind::BUILD, Vector3(), ObjectID(), -3);
-	CHECK_EQ(negative.get_amount(), 0);
 }
 
 TEST_CASE("[RtsCommand] A plain order replaces every order in the line") {
