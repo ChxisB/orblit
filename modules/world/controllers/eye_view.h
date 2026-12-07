@@ -20,3 +20,12 @@ inline void make_eye_current(Entity *p_eye) {
 		shot->set_enabled(true);
 	}
 }
+
+// Widens or narrows the view of a camera or a shot by some degrees, held inside the range a camera accepts.
+inline void add_eye_fov(Entity *p_eye, float p_degrees) {
+	if (Camera3D *camera = Object::cast_to<Camera3D>(p_eye)) {
+		camera->set_fov(CLAMP(float(camera->get_fov()) + p_degrees, 1.0f, 179.0f));
+	} else if (VirtualCamera3D *shot = Object::cast_to<VirtualCamera3D>(p_eye)) {
+		shot->set_fov(shot->get_fov() + p_degrees);
+	}
+}

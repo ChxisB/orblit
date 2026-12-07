@@ -80,7 +80,12 @@ ControlInput BodyController3D::_build_input() const {
 	if (frozen) {
 		return ControlInput();
 	}
-	return ControlInput(move, uint8_t(pushed_buttons | latched_presses), last_tick_buttons);
+	uint8_t held = uint8_t(pushed_buttons | latched_presses);
+	// A spent body cannot sprint, however long the button stays down.
+	if (stamina.exhausted) {
+		held = uint8_t(held & ~ControlInput::BUTTON_SPRINT);
+	}
+	return ControlInput(move, held, last_tick_buttons);
 }
 
 void BodyController3D::_consume_input() {
@@ -136,6 +141,34 @@ void BodyController3D::_reset_crouch() {
 	crouch_amount = 0.0f;
 }
 
+void BodyController3D::_update_stamina(const ControlInput &p_input, float p_step_time) {
+	sprinting = p_input.is_held(ControlInput::BUTTON_SPRINT) && !p_input.get_move().is_zero_approx() && crouch_amount < MAX_SPRINT_CROUCH;
+	stamina = StaminaPool::step(stamina_settings, stamina, sprinting, p_step_time);
+	if (stamina.became_exhausted) {
+		emit_signal(SNAME("exhausted"));
+	}
+	if (stamina.recovered) {
+		emit_signal(SNAME("recovered"));
+	}
+}
+
+void BodyController3D::_track_landing(bool p_was_on_floor, float p_fall_speed) {
+	const bool landed = !p_was_on_floor && body->is_on_floor() && p_fall_speed >= MIN_LANDING_SPEED;
+	landing_speed = landed ? p_fall_speed : 0.0f;
+	if (landed) {
+		emit_signal(SNAME("landed"), p_fall_speed);
+	}
+}
+
+float BodyController3D::get_current_noise_radius() const {
+	if (body == nullptr || settings.walk_speed <= 0.0f) {
+		return 0.0f;
+	}
+	const Vector3 velocity = body->get_velocity();
+	const float speed_ratio = Vector2(velocity.x, velocity.z).length() / settings.walk_speed;
+	return NoiseModel::radius(walk_noise_radius, speed_ratio, sprinting, crouching);
+}
+
 void BodyController3D::tick(double p_delta) {
 	if (!active || body == nullptr) {
 		return;
@@ -146,12 +179,16 @@ void BodyController3D::tick(double p_delta) {
 	if (!frozen) {
 		_update_crouch(input, float(p_delta));
 	}
+	_update_stamina(input, float(p_delta));
 
 	const MotorFrame frame{ input, get_wish_direction(input), body->is_on_floor(), float(p_delta), crouch_amount };
 	motor_state = MovementMotor::step(settings, motor_state, frame);
+	// The fall speed is read before the move, because the floor takes it away.
+	const float fall_speed = -motor_state.velocity.y;
 	body->set_velocity(motor_state.velocity);
 	body->move_and_slide();
 	motor_state.velocity = body->get_velocity();
+	_track_landing(frame.on_floor, fall_speed);
 	after_move(float(p_delta));
 }
 
@@ -263,6 +300,15 @@ void BodyController3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_crouch_time"), &BodyController3D::get_crouch_time);
 	ClassRegistry::bind_method(D_METHOD("set_crouch_toggle", "toggle"), &BodyController3D::set_crouch_toggle);
 	ClassRegistry::bind_method(D_METHOD("is_crouch_toggle"), &BodyController3D::is_crouch_toggle);
+	ClassRegistry::bind_method(D_METHOD("set_sprint_seconds", "seconds"), &BodyController3D::set_sprint_seconds);
+	ClassRegistry::bind_method(D_METHOD("get_sprint_seconds"), &BodyController3D::get_sprint_seconds);
+	ClassRegistry::bind_method(D_METHOD("set_sprint_refill_seconds", "seconds"), &BodyController3D::set_sprint_refill_seconds);
+	ClassRegistry::bind_method(D_METHOD("get_sprint_refill_seconds"), &BodyController3D::get_sprint_refill_seconds);
+	ClassRegistry::bind_method(D_METHOD("set_walk_noise_radius", "radius"), &BodyController3D::set_walk_noise_radius);
+	ClassRegistry::bind_method(D_METHOD("get_walk_noise_radius"), &BodyController3D::get_walk_noise_radius);
+	ClassRegistry::bind_method(D_METHOD("is_sprinting"), &BodyController3D::is_sprinting);
+	ClassRegistry::bind_method(D_METHOD("get_stamina_ratio"), &BodyController3D::get_stamina_ratio);
+	ClassRegistry::bind_method(D_METHOD("get_current_noise_radius"), &BodyController3D::get_current_noise_radius);
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "height", PROPERTY_HINT_RANGE, "0.3,3,0.01,or_greater,suffix:m"), "set_height", "get_height");
 	// Not stored, because the preset is read back from the height.
@@ -281,10 +327,18 @@ void BodyController3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crouch_speed_scale", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater"), "set_crouch_speed_scale", "get_crouch_speed_scale");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "crouch_time", PROPERTY_HINT_RANGE, "0,2,0.01,or_greater,suffix:s"), "set_crouch_time", "get_crouch_time");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "crouch_toggle"), "set_crouch_toggle", "is_crouch_toggle");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sprint_seconds", PROPERTY_HINT_RANGE, "0,60,0.1,or_greater,suffix:s"), "set_sprint_seconds", "get_sprint_seconds");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sprint_refill_seconds", PROPERTY_HINT_RANGE, "0,60,0.1,or_greater,suffix:s"), "set_sprint_refill_seconds", "get_sprint_refill_seconds");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "walk_noise_radius", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater,suffix:m"), "set_walk_noise_radius", "get_walk_noise_radius");
+
+	ADD_SIGNAL(MethodInfo("exhausted"));
+	ADD_SIGNAL(MethodInfo("recovered"));
+	ADD_SIGNAL(MethodInfo("landed", PropertyInfo(Variant::FLOAT, "fall_speed")));
 
 	// Without these the doctool reads an abstract class's defaults from one subclass, which has its own pitch limit.
 	const MotorSettings motor;
 	const CrouchSettings crouch_defaults;
+	const StaminaSettings stamina_defaults;
 	ADD_PROPERTY_DEFAULT("height", DEFAULT_HEIGHT);
 	ADD_PROPERTY_DEFAULT("height_preset", int(HEIGHT_CUSTOM));
 	ADD_PROPERTY_DEFAULT("frozen", false);
@@ -301,6 +355,9 @@ void BodyController3D::register_members() {
 	ADD_PROPERTY_DEFAULT("crouch_speed_scale", motor.crouch_scale);
 	ADD_PROPERTY_DEFAULT("crouch_time", crouch_defaults.transition_time);
 	ADD_PROPERTY_DEFAULT("crouch_toggle", crouch_defaults.toggle);
+	ADD_PROPERTY_DEFAULT("sprint_seconds", stamina_defaults.sprint_seconds);
+	ADD_PROPERTY_DEFAULT("sprint_refill_seconds", stamina_defaults.refill_seconds);
+	ADD_PROPERTY_DEFAULT("walk_noise_radius", 0.0f);
 
 	BIND_ENUM_CONSTANT(HEIGHT_CUSTOM);
 	BIND_ENUM_CONSTANT(HEIGHT_THREE_FEET);

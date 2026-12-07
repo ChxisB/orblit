@@ -5,6 +5,8 @@
 
 #include "crouch_math.h"
 #include "movement_motor.h"
+#include "noise_model.h"
+#include "stamina_pool.h"
 #include "view_angles.h"
 
 #include "scene/resources/spatial/capsule_shape_spatial.h"
@@ -33,11 +35,21 @@ public:
 	static constexpr float DEFAULT_HEIGHT = 1.8f;
 	// Below this a crouch would squash the body to a sliver.
 	static constexpr float MIN_CROUCH_HEIGHT_SCALE = 0.2f;
+	// A slower drop is a step, not a landing.
+	static constexpr float MIN_LANDING_SPEED = 2.0f;
+	// Past this share of a crouch the body is too low to sprint.
+	static constexpr float MAX_SPRINT_CROUCH = 0.5f;
 
 private:
 	MotorSettings settings;
 	MotorState motor_state;
 	CrouchSettings crouch;
+	StaminaSettings stamina_settings;
+	StaminaState stamina;
+	float walk_noise_radius = 0.0f;
+	bool sprinting = false;
+	// The speed of the fall the last tick ended, or zero if it ended none.
+	float landing_speed = 0.0f;
 	ViewAngles view;
 	CharacterBody3D *body = nullptr;
 	// The capsule this controller resized. A shape shared with another body is copied once, so each body keeps its own height.
@@ -65,6 +77,8 @@ private:
 	bool _is_ceiling_low() const;
 	void _update_crouch(const ControlInput &p_input, float p_step_time);
 	void _reset_crouch();
+	void _update_stamina(const ControlInput &p_input, float p_step_time);
+	void _track_landing(bool p_was_on_floor, float p_fall_speed);
 	ControlInput _build_input() const;
 	void _consume_input();
 
@@ -83,6 +97,8 @@ protected:
 	CharacterBody3D *get_body() const { return body; }
 	// Eyes sit a little below the top of the head, and drop with a crouch.
 	float get_eye_height() const { return get_current_height() * 0.9f; }
+	// The speed of the fall that the last tick ended on the floor. Zero when it ended none.
+	float get_landing_speed() const { return landing_speed; }
 
 public:
 	void tick(double p_delta);
@@ -137,6 +153,20 @@ public:
 	float get_crouch_time() const { return crouch.transition_time; }
 	void set_crouch_toggle(bool p_toggle) { crouch.toggle = p_toggle; }
 	bool is_crouch_toggle() const { return crouch.toggle; }
+
+	void set_sprint_seconds(float p_seconds) { stamina_settings.sprint_seconds = MAX(p_seconds, 0.0f); }
+	float get_sprint_seconds() const { return stamina_settings.sprint_seconds; }
+	void set_sprint_refill_seconds(float p_seconds) { stamina_settings.refill_seconds = MAX(p_seconds, 0.0f); }
+	float get_sprint_refill_seconds() const { return stamina_settings.refill_seconds; }
+	void set_walk_noise_radius(float p_radius) { walk_noise_radius = MAX(p_radius, 0.0f); }
+	float get_walk_noise_radius() const { return walk_noise_radius; }
+
+	// True while the body moves with the sprint button held and enough stamina left.
+	bool is_sprinting() const { return sprinting; }
+	// From zero (spent) to one (full).
+	float get_stamina_ratio() const { return stamina.amount; }
+	// How far the body can be heard right now, in meters.
+	float get_current_noise_radius() const;
 
 	PackedStringArray get_configuration_warnings() const override;
 };

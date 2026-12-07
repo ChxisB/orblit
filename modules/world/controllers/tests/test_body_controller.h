@@ -11,6 +11,7 @@
 #include "scene/spatial/physics/static_body_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
 
 namespace TestBodyController {
@@ -421,6 +422,187 @@ TEST_CASE("[Stage][BodyController] A controller with no body above it warns") {
 
 	Fixture fixture;
 	CHECK(fixture.controller->get_configuration_warnings().is_empty());
+}
+
+// A body that reaches full speed in one tick, so a test reads the speed the controller reports.
+static void make_snappy(BodyController3D *p_controller) {
+	p_controller->set_ground_acceleration(1000.0f);
+	p_controller->set_air_acceleration(1000.0f);
+}
+
+TEST_CASE("[Stage][BodyController] Without a sprint limit the pool never empties") {
+	Fixture fixture;
+	SIGNAL_WATCH(fixture.controller, "exhausted");
+	fixture.controller->set_input(Vector2(0, -1), false, true);
+	fixture.tick(600);
+	CHECK(fixture.controller->is_sprinting());
+	CHECK(fixture.controller->get_stamina_ratio() == 1.0f);
+	SIGNAL_CHECK_FALSE("exhausted");
+	SIGNAL_UNWATCH(fixture.controller, "exhausted");
+}
+
+TEST_CASE("[Stage][BodyController] A held sprint drains the pool, empties it and drops to a walk") {
+	Fixture fixture;
+	make_snappy(fixture.controller);
+	fixture.controller->set_sprint_seconds(1.0f);
+	SIGNAL_WATCH(fixture.controller, "exhausted");
+	fixture.controller->set_input(Vector2(0, -1), false, true);
+
+	fixture.tick(30);
+	CHECK(fixture.controller->get_stamina_ratio() == doctest::Approx(0.5f).epsilon(0.05));
+	const float sprint_speed = Vector2(fixture.body->get_velocity().x, fixture.body->get_velocity().z).length();
+	CHECK(sprint_speed == doctest::Approx(fixture.controller->get_walk_speed() * fixture.controller->get_sprint_scale()));
+
+	fixture.tick(40);
+	SIGNAL_CHECK("exhausted", { {} });
+	CHECK_FALSE(fixture.controller->is_sprinting());
+	const float tired_speed = Vector2(fixture.body->get_velocity().x, fixture.body->get_velocity().z).length();
+	CHECK(tired_speed == doctest::Approx(fixture.controller->get_walk_speed()));
+	SIGNAL_UNWATCH(fixture.controller, "exhausted");
+}
+
+TEST_CASE("[Stage][BodyController] Sprint comes back once the pool refills past the recovery level") {
+	Fixture fixture;
+	fixture.controller->set_sprint_seconds(0.5f);
+	fixture.controller->set_sprint_refill_seconds(1.0f);
+	fixture.controller->set_input(Vector2(0, -1), false, true);
+	fixture.tick(35);
+	REQUIRE_FALSE(fixture.controller->is_sprinting());
+
+	SIGNAL_WATCH(fixture.controller, "recovered");
+	fixture.controller->set_input(Vector2(0, -1), false, false);
+	fixture.tick(40);
+	SIGNAL_CHECK_FALSE("recovered");
+	fixture.tick(60);
+	SIGNAL_CHECK("recovered", { {} });
+
+	fixture.controller->set_input(Vector2(0, -1), false, true);
+	fixture.tick();
+	CHECK(fixture.controller->is_sprinting());
+	SIGNAL_UNWATCH(fixture.controller, "recovered");
+}
+
+TEST_CASE("[Stage][BodyController] Holding sprint without moving, or while crouched, does not drain") {
+	Fixture fixture;
+	fixture.controller->set_sprint_seconds(1.0f);
+
+	fixture.controller->set_input(Vector2(), false, true);
+	fixture.tick(60);
+	CHECK_FALSE(fixture.controller->is_sprinting());
+	CHECK(fixture.controller->get_stamina_ratio() == 1.0f);
+
+	fixture.controller->set_input(Vector2(), false, false, true);
+	fixture.tick(CROUCH_TICKS);
+	fixture.controller->set_input(Vector2(0, -1), false, true, true);
+	fixture.tick(CROUCH_TICKS);
+	CHECK_FALSE(fixture.controller->is_sprinting());
+	CHECK(fixture.controller->get_stamina_ratio() == 1.0f);
+}
+
+TEST_CASE("[Stage][BodyController] Sprint settings are held in range") {
+	Fixture fixture;
+	fixture.controller->set_sprint_seconds(-3.0f);
+	CHECK(fixture.controller->get_sprint_seconds() == 0.0f);
+	fixture.controller->set_sprint_refill_seconds(-3.0f);
+	CHECK(fixture.controller->get_sprint_refill_seconds() == 0.0f);
+	fixture.controller->set_walk_noise_radius(-3.0f);
+	CHECK(fixture.controller->get_walk_noise_radius() == 0.0f);
+}
+
+TEST_CASE("[Stage][BodyController] The noise radius follows the pace and is zero until a radius is set") {
+	Fixture fixture;
+	make_snappy(fixture.controller);
+	fixture.controller->set_input(Vector2(0, -1), false, false);
+	fixture.tick();
+	CHECK(fixture.controller->get_current_noise_radius() == 0.0f);
+
+	fixture.controller->set_walk_noise_radius(10.0f);
+	CHECK(fixture.controller->get_current_noise_radius() == doctest::Approx(10.0f));
+
+	fixture.controller->set_input(Vector2(0, -1), false, true);
+	fixture.tick();
+	const float sprint_ratio = fixture.controller->get_sprint_scale();
+	CHECK(fixture.controller->get_current_noise_radius() == doctest::Approx(10.0f * sprint_ratio * NoiseModel::SPRINT_SCALE));
+
+	fixture.controller->set_input(Vector2(), false, false);
+	fixture.tick();
+	CHECK(fixture.controller->get_current_noise_radius() == doctest::Approx(0.0f).epsilon(0.001));
+}
+
+TEST_CASE("[Stage][BodyController] A crouched body is quieter than a walking one") {
+	Fixture fixture;
+	make_snappy(fixture.controller);
+	fixture.controller->set_walk_noise_radius(10.0f);
+	fixture.controller->set_input(Vector2(0, -1), false, false);
+	fixture.tick(CROUCH_TICKS);
+	const float walking = fixture.controller->get_current_noise_radius();
+
+	fixture.controller->set_input(Vector2(0, -1), false, false, true);
+	fixture.tick(CROUCH_TICKS);
+	CHECK(fixture.controller->get_current_noise_radius() < 0.5f * walking);
+}
+
+// A body only moves when the stage reports a frame time, and a test has no loop to report one.
+struct FrameClock {
+	FrameClock() { Stage::get_singleton()->process(1.0 / 60.0); }
+	~FrameClock() { Stage::get_singleton()->process(0.0); }
+};
+
+// A slab whose top face is at the given height, under the body.
+static StaticBody3D *add_floor(float p_top) {
+	StaticBody3D *floor = memnew(StaticBody3D);
+	CollisionShape3D *slab = memnew(CollisionShape3D);
+	Ref<BoxShape3D> box;
+	box.instantiate();
+	box->set_size(Vector3(8, 1, 8));
+	slab->set_shape(box);
+	floor->add_child(slab);
+	floor->set_position(Vector3(0, p_top - 0.5f, 0));
+	Stage::get_singleton()->get_root()->add_child(floor);
+	return floor;
+}
+
+TEST_CASE("[Stage][BodyController] A fall that ends on the floor reports the landing speed once") {
+	FrameClock clock;
+	HeightRig rig;
+	rig.enter();
+	StaticBody3D *floor = add_floor(-2.5f);
+	SIGNAL_WATCH(rig.controller, "landed");
+
+	for (int i = 0; i < 90; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK(rig.body->is_on_floor());
+	// Gravity over a 2.5 m drop is about ten meters a second.
+	CHECK(rig.controller->landing_seen > 8.0f);
+	CHECK(rig.controller->landing_seen < 12.0f);
+
+	SIGNAL_CHECK("landed", { { rig.controller->landing_seen } });
+
+	SIGNAL_DISCARD("landed");
+	for (int i = 0; i < 30; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	SIGNAL_CHECK_FALSE("landed");
+	SIGNAL_UNWATCH(rig.controller, "landed");
+	memdelete(floor);
+}
+
+TEST_CASE("[Stage][BodyController] A step down too small to hurt does not report a landing") {
+	FrameClock clock;
+	HeightRig rig;
+	rig.enter();
+	StaticBody3D *floor = add_floor(-0.05f);
+	SIGNAL_WATCH(rig.controller, "landed");
+
+	for (int i = 0; i < 30; i++) {
+		rig.controller->tick(1.0 / 60.0);
+	}
+	CHECK(rig.body->is_on_floor());
+	CHECK(rig.controller->landing_seen == 0.0f);
+	SIGNAL_CHECK_FALSE("landed");
+	SIGNAL_UNWATCH(rig.controller, "landed");
+	memdelete(floor);
 }
 
 } // namespace TestBodyController
