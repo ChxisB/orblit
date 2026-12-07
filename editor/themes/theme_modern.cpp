@@ -569,8 +569,8 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	Ref<StyleBoxFlat> tab_bar = p_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
 	tab_bar->set_bg_color(palette.panel);
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
-	// The menu button is the last thing in the bar, so a small right margin keeps it near the island edge.
-	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(2), 0);
+	// The left margin clears the rounded corner. The menu button is last in the bar, so its right margin is smaller.
+	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(6), EDSCALE_RND(6), 0);
 	tab_bar->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
 	tab_bar->set_border_color(palette.line);
 	p_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
@@ -580,10 +580,12 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	Ref<StyleBoxFlat> panel = p_theme->get_stylebox(SceneStringName(panel), "TabContainer")->duplicate();
 	panel->set_bg_color(palette.panel);
 	panel->set_corner_radius_individual(0, 0, island_radius, island_radius);
+	// Content sits 8 px in from every edge, so rows and highlights stay clear of the rounded bottom corners.
+	panel->set_content_margin_all(EDSCALE_RND(8));
 	p_theme->set_stylebox(SceneStringName(panel), "TabContainer", panel);
 
 	// The center column is one island. Its viewport sits inside a margin so the square corners stay hidden.
-	Ref<StyleBoxFlat> center = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 6);
+	Ref<StyleBoxFlat> center = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);
 	center->set_content_margin(SIDE_TOP, 0);
 	p_theme->set_type_variation("CenterIsland", "PanelContainer");
 	p_theme->set_stylebox(SceneStringName(panel), "CenterIsland", center);
@@ -603,8 +605,8 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	selected->set_border_width_all(0);
 	selected->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
 	selected->set_border_color(palette.accent);
-	// A tab is padded 10 px across and 6 px down, so the three tabs of the Inspector dock fit its default width.
-	selected->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(6), EDSCALE_RND(10), EDSCALE_RND(6));
+	// A tab is padded 10 px across and 8 px down, so the three tabs of the Inspector dock fit its default width.
+	selected->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(8), EDSCALE_RND(10), EDSCALE_RND(8));
 	Ref<StyleBoxFlat> idle = selected->duplicate();
 	idle->set_border_width_all(0);
 	Ref<StyleBoxFlat> hovered = idle->duplicate();
@@ -616,6 +618,14 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 		p_theme->set_stylebox("tab_unselected", type, idle);
 		p_theme->set_stylebox("tab_disabled", type, idle);
 	}
+}
+
+// Rows in a dock or a toolbar get one more pixel above and below their text, and toolbar rows that wrap sit 6 px apart.
+static void _shape_island_rows(const Ref<EditorTheme> &p_theme, const EditorThemeManager::ThemeConfiguration &p_config) {
+	const int row_margin = EDSCALE_RND(p_config.base_margin);
+	p_theme->set_constant("inner_item_margin_top", "Tree", row_margin);
+	p_theme->set_constant("inner_item_margin_bottom", "Tree", row_margin);
+	p_theme->set_constant("v_separation", "HFlowContainer", EDSCALE_RND(6));
 }
 
 // A toolbar group is a dark pill with a hairline edge. The board puts one pill around each run of related tools.
@@ -3688,6 +3698,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 
 	if (p_config.palette != nullptr) {
 		_shape_islands(p_theme, p_config);
+		_shape_island_rows(p_theme, p_config);
 		_hide_scrollbars(p_theme);
 		_shape_header(p_theme, *p_config.palette);
 		_shape_menu_bar(p_theme, *p_config.palette);
