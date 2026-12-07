@@ -64,8 +64,6 @@ private:
 	BitField<DockLayout> available_layouts = DOCK_LAYOUT_VERTICAL | DOCK_LAYOUT_FLOATING;
 
 	bool is_open = false;
-	// An unpinned dock is open in a floating card and not in a tab of its slot.
-	bool unpinned = false;
 	bool enabled = true;
 	int previous_tab_index = -1;
 	WindowWrapper *dock_window = nullptr;
