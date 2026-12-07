@@ -8826,7 +8826,7 @@ EditorNode::EditorNode() {
 #endif
 
 	// A rounded sheet below the menu row holds the crumb, the switcher and the run controls.
-	header_sheet = heap_new(PanelContainer);
+	PanelContainer *header_sheet = heap_new(PanelContainer);
 	header_sheet->set_theme_type_variation("HeaderSheet");
 	header_sheet->set_custom_minimum_size(Size2(0, EDSCALE_RND(SHEET_HEIGHT)));
 	header_rows->add_child(header_sheet);
