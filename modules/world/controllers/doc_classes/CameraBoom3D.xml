@@ -6,11 +6,19 @@
 	<description>
 		The boom sits at the pivot, usually the character's head, and holds its first [Entity3D] child, usually a [Camera3D], at a point behind the pivot. The arm runs along the boom's own +Z axis. [member shoulder_offset] moves the end of the arm sideways and up.
 		A third person controller calls the boom once a frame after the pivot has moved. The boom sweeps a small sphere along the whole path from the pivot to the end of the arm. It stops the camera in front of the first thing it meets, so the near plane never ends up inside a wall. The camera moves in at once and eases back out at [member ease_speed].
+		[method add_trauma] shakes the camera for a scare, and [member camera_lag] lets it trail a body that moves fast. [member swap_shoulder] eases the camera to the other shoulder.
 		Every [CollisionObject3D] above the boom is left out of the sweep, so the character's own body never stops the arm. A pivot that is already inside a collider does not pull the camera in.
 	</description>
 	<tutorials>
 	</tutorials>
 	<methods>
+		<method name="add_trauma">
+			<return type="void" />
+			<param index="0" name="amount" type="float" />
+			<description>
+				Adds to the camera shake. The total is held between [code]0.0[/code] and [code]1.0[/code] and falls by one each second. The shake turns the held node by up to [member shake_angle] times the square of the total, on top of any turn it already has. A negative amount is ignored. Nothing shakes while [member shake_angle] is zero.
+			</description>
+		</method>
 		<method name="get_hit_length" qualifiers="const">
 			<return type="float" />
 			<description>
@@ -19,6 +27,9 @@
 		</method>
 	</methods>
 	<members>
+		<member name="camera_lag" type="float" setter="set_camera_lag" getter="get_camera_lag" default="0.0">
+			How long the camera takes to catch up with a pivot that moves, in seconds. Zero keeps the camera rigid. The sweep still starts at the pivot, so a trailing camera is kept out of walls. The default is [code]0.0[/code].
+		</member>
 		<member name="collision_mask" type="int" setter="set_collision_mask" getter="get_collision_mask" default="1">
 			The physics layers the sweep stops at. The default is [code]1[/code].
 		</member>
@@ -34,8 +45,17 @@
 		<member name="probe_radius" type="float" setter="set_probe_radius" getter="get_probe_radius" default="0.2">
 			The radius of the swept sphere, in meters. Make it at least as large as the camera's near plane needs. The default is [code]0.2[/code].
 		</member>
+		<member name="shake_angle" type="float" setter="set_shake_angle" getter="get_shake_angle" default="0.0">
+			The largest shake at full trauma, in radians. The editor shows degrees. Keep it under about ten degrees. Zero turns the shake off. The default is [code]0.0[/code].
+		</member>
 		<member name="shoulder_offset" type="Vector2" setter="set_shoulder_offset" getter="get_shoulder_offset" default="Vector2(0, 0)">
 			Moves the end of the arm right and up from the pivot, in meters. [code]x[/code] is right and [code]y[/code] is up. The default is [code](0, 0)[/code].
+		</member>
+		<member name="shoulder_swap_speed" type="float" setter="set_shoulder_swap_speed" getter="get_shoulder_swap_speed" default="8.0">
+			How fast the camera crosses to the other shoulder. Zero crosses at once. The default is [code]8.0[/code].
+		</member>
+		<member name="swap_shoulder" type="bool" setter="set_swap_shoulder" getter="is_swap_shoulder" default="false">
+			If [code]true[/code], the sideways part of [member shoulder_offset] is mirrored, so a camera over the right shoulder moves over the left. The height stays. A boom that starts swapped does not slide across on the first frame. The default is [code]false[/code].
 		</member>
 	</members>
 </class>

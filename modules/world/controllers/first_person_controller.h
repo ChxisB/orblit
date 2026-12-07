@@ -46,7 +46,7 @@ protected:
 	Vector3 get_wish_direction(const ControlInput &p_input) const override;
 	void apply_view() override;
 	void on_activate() override;
-	void after_move(float p_delta) override;
+	void after_move(const ControlInput &, float) override;
 
 public:
 	FirstPersonController3D();

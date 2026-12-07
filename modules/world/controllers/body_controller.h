@@ -92,7 +92,7 @@ protected:
 	// Called when the controller becomes the active one, so it can take the camera.
 	virtual void on_activate() {}
 	// Called after the body has moved, with the velocity the move left it.
-	virtual void after_move(float p_delta) {}
+	virtual void after_move(const ControlInput &, float) {}
 
 	CharacterBody3D *get_body() const { return body; }
 	// Eyes sit a little below the top of the head, and drop with a crouch.

@@ -189,7 +189,7 @@ void BodyController3D::tick(double p_delta) {
 	body->move_and_slide();
 	motor_state.velocity = body->get_velocity();
 	_track_landing(frame.on_floor, fall_speed);
-	after_move(float(p_delta));
+	after_move(input, float(p_delta));
 }
 
 void BodyController3D::set_input(const Vector2 &p_move, bool p_jump, bool p_sprint, bool p_crouch) {
