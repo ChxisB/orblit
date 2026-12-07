@@ -225,6 +225,11 @@ void EditorRunBar::_add_play_menu_items() {
 		popup->add_separator();
 		popup->add_item(TTRC("Play current scene in XR mode"), PLAY_MENU_CURRENT_XR);
 		popup->add_item(TTRC("Play custom scene in XR mode..."), PLAY_MENU_CUSTOM_XR);
+		// With XR on offer the two shortcuts start on the XR items, as the old buttons had them.
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CURRENT), Ref<Shortcut>());
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CUSTOM), Ref<Shortcut>());
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CURRENT_XR), ED_GET_SHORTCUT("editor/run_current_scene"));
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CUSTOM_XR), ED_GET_SHORTCUT("editor/run_specific_scene"));
 	}
 #endif // XR_DISABLED
 
