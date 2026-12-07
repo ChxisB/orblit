@@ -394,7 +394,18 @@ String keycode_compact_text(const String &p_text) {
 		Key key;
 		const char32_t *glyph;
 	} GLYPHS[] = { { Key::CTRL, U"⌃" }, { Key::ALT, U"⌥" }, { Key::SHIFT, U"⇧" }, { Key::META, U"⌘" } };
+	// Mac keycaps show punctuation as the mark, not the word.
+	static const struct {
+		Key key;
+		const char32_t *mark;
+	} MARKS[] = { { Key::COMMA, U"," }, { Key::PERIOD, U"." }, { Key::SLASH, U"/" }, { Key::BACKSLASH, U"\\" }, { Key::BRACKETLEFT, U"[" }, { Key::BRACKETRIGHT, U"]" } };
 	String text = p_text;
+	for (const auto &entry : MARKS) {
+		const String suffix = String("+") + find_keycode_name(entry.key);
+		if (text.ends_with(suffix)) {
+			text = text.substr(0, text.length() - suffix.length()) + "+" + entry.mark;
+		}
+	}
 	for (const auto &entry : GLYPHS) {
 		text = text.replace(String(find_keycode_name(entry.key)) + "+", entry.glyph);
 	}
