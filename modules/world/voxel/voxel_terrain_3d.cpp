@@ -623,9 +623,8 @@ void VoxelTerrain3D::set_palette(const Ref<Gradient> &p_gradient) {
 	if (p_gradient.is_valid()) {
 		p_gradient->connect_changed(on_changed);
 	}
-	// A palette gained or lost changes the material that is drawn, even when the style stays.
+	// A palette gained or lost changes the material drawn, and a low poly restyle swaps it.
 	palette_changed();
-	apply_material();
 }
 
 void VoxelTerrain3D::set_palette_min_height(float p_meters) {
