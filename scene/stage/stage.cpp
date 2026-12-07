@@ -130,9 +130,8 @@ StageGroup *Stage::add_to_group(const StringName &in_group_arg, Entity *in_node_
 		E = group_map.insert(in_group_arg, StageGroup());
 	}
 
-	RETURN_VALUE_IF_MSG(E->value.nodes.has(in_node_arg), &E->value, "Already in group: " + in_group_arg + ".");
-	E->value.nodes.push_back(in_node_arg);
-	E->value.changed = true;
+	const bool added = E->value.nodes.add(in_node_arg);
+	RETURN_VALUE_IF_MSG(!added, &E->value, "Already in group: " + in_group_arg + ".");
 	return &E->value;
 }
 
@@ -142,7 +141,7 @@ void Stage::remove_from_group(const StringName &in_group_arg, Entity *in_node_ar
 	HashMap<StringName, StageGroup>::Iterator E = group_map.find(in_group_arg);
 	RETURN_IF(!E);
 
-	E->value.nodes.erase(in_node_arg);
+	E->value.nodes.remove(in_node_arg);
 	if (E->value.nodes.is_empty()) {
 		group_map.remove(E);
 	}
@@ -288,23 +287,6 @@ void Stage::_flush_ugc() {
 	ugc_locked = false;
 }
 
-void Stage::_update_group_order(StageGroup &g) {
-	if (!g.changed) {
-		return;
-	}
-	if (g.nodes.is_empty()) {
-		return;
-	}
-
-	Entity **gr_nodes = g.nodes.ptrw();
-	int gr_node_count = g.nodes.size();
-
-	SortArray<Entity *, Entity::Comparator> node_sort;
-	node_sort.sort(gr_nodes, gr_node_count);
-
-	g.changed = false;
-}
-
 RequiredResult<Window> Stage::get_root() const {
 	return root;
 }
@@ -344,8 +326,7 @@ void Stage::call_group_flagsp(uint32_t in_call_flags, const StringName &in_group
 			return;
 		}
 
-		_update_group_order(g);
-		nodes_copy = g.nodes;
+		nodes_copy = g.nodes.get_ordered<Entity::Comparator>();
 	}
 
 	Entity **gr_nodes = nodes_copy.ptrw();
@@ -415,9 +396,7 @@ void Stage::notify_group_flags(uint32_t in_call_flags, const StringName &in_grou
 			return;
 		}
 
-		_update_group_order(g);
-
-		nodes_copy = g.nodes;
+		nodes_copy = g.nodes.get_ordered<Entity::Comparator>();
 	}
 
 	Entity **gr_nodes = nodes_copy.ptrw();
@@ -478,9 +457,7 @@ void Stage::set_group_flags(uint32_t in_call_flags, const StringName &in_group_a
 			return;
 		}
 
-		_update_group_order(g);
-
-		nodes_copy = g.nodes;
+		nodes_copy = g.nodes.get_ordered<Entity::Comparator>();
 	}
 	Entity **gr_nodes = nodes_copy.ptrw();
 	int gr_node_count = nodes_copy.size();
@@ -1127,32 +1104,27 @@ void Stage::_process_group(ProcessGroup *in_group_arg, bool in_physics) {
 
 	in_group_arg->call_queue.flush(); // Flush messages before processing.
 
-	Vector<Entity *> &nodes = in_physics ? in_group_arg->physics_nodes : in_group_arg->nodes;
+	EntityList &nodes = in_physics ? in_group_arg->physics_nodes : in_group_arg->nodes;
 	if (nodes.is_empty()) {
 		return;
 	}
 
 	if (in_physics) {
-		if (in_group_arg->physics_node_order_dirty) {
-			nodes.sort_custom<Entity::ComparatorWithPhysicsPriority>();
-			in_group_arg->physics_node_order_dirty = false;
-		}
+		nodes.sort<Entity::ComparatorWithPhysicsPriority>();
 	} else {
-		if (in_group_arg->node_order_dirty) {
-			nodes.sort_custom<Entity::ComparatorWithPriority>();
-			in_group_arg->node_order_dirty = false;
-		}
+		nodes.sort<Entity::ComparatorWithPriority>();
 	}
 
 	// Make a copy, so if nodes are added/removed from process, this does not break
-	Vector<Entity *> nodes_copy = nodes;
+	Vector<Entity *> nodes_copy = nodes.get_slots();
 
 	uint32_t node_count = nodes_copy.size();
 	Entity **nodes_ptr = (Entity **)nodes_copy.ptr(); // Force cast, pointer will not change.
 
 	for (uint32_t i = 0; i < node_count; i++) {
 		Entity *n = nodes_ptr[i];
-		if (nodes_removed_on_group_call.has(n)) {
+		// A null slot is a hole left by a removal.
+		if (n == nullptr || nodes_removed_on_group_call.has(n)) {
 			// Entity may have been removed during process, skip it.
 			// Keep in mind removals can only happen on the main thread.
 			continue;
@@ -1349,12 +1321,12 @@ void Stage::_remove_node_from_process_group(Entity *in_node_arg, Entity *in_owne
 	ProcessGroup *pg = in_owner ? (ProcessGroup *)in_owner->data.process_group : &default_process_group;
 
 	if (in_node_arg->is_frame_enabled() || in_node_arg->is_internal_frame_enabled()) {
-		bool found = pg->nodes.erase(in_node_arg);
+		bool found = pg->nodes.remove(in_node_arg);
 		RETURN_IF(!found);
 	}
 
 	if (in_node_arg->is_step_enabled() || in_node_arg->is_internal_step_enabled()) {
-		bool found = pg->physics_nodes.erase(in_node_arg);
+		bool found = pg->physics_nodes.remove(in_node_arg);
 		RETURN_IF(!found);
 	}
 }
@@ -1364,13 +1336,11 @@ void Stage::_add_node_to_process_group(Entity *in_node_arg, Entity *in_owner) {
 	ProcessGroup *pg = in_owner ? (ProcessGroup *)in_owner->data.process_group : &default_process_group;
 
 	if (in_node_arg->is_frame_enabled() || in_node_arg->is_internal_frame_enabled()) {
-		pg->nodes.push_back(in_node_arg);
-		pg->node_order_dirty = true;
+		pg->nodes.add(in_node_arg);
 	}
 
 	if (in_node_arg->is_step_enabled() || in_node_arg->is_internal_step_enabled()) {
-		pg->physics_nodes.push_back(in_node_arg);
-		pg->physics_node_order_dirty = true;
+		pg->physics_nodes.add(in_node_arg);
 	}
 }
 
@@ -1388,11 +1358,9 @@ void Stage::_call_input_pause(const StringName &in_group_arg, CallInputType in_c
 			return;
 		}
 
-		_update_group_order(g);
-
 		//copy, so copy on write happens in case something is removed from process while being called
 		//performance is not lost because only if something is added/removed the vector is copied.
-		nodes_copy = g.nodes;
+		nodes_copy = g.nodes.get_ordered<Entity::Comparator>();
 	}
 
 	int gr_node_count = nodes_copy.size();
@@ -1511,17 +1479,16 @@ TypedArray<Entity> Stage::_get_nodes_in_group(const StringName &in_group_arg) {
 		return ret;
 	}
 
-	_update_group_order(E->value); //update order just in case
-	int nc = E->value.nodes.size();
+	const Vector<Entity *> &ordered = E->value.nodes.get_ordered<Entity::Comparator>();
+	int nc = ordered.size();
 	if (nc == 0) {
 		return ret;
 	}
 
 	ret.resize(nc);
 
-	Entity **ptr = E->value.nodes.ptrw();
 	for (int i = 0; i < nc; i++) {
-		ret[i] = ptr[i];
+		ret[i] = ordered[i];
 	}
 
 	return ret;
@@ -1549,13 +1516,8 @@ Entity *Stage::get_first_entity_in_group(const StringName &in_group_arg) {
 		return nullptr; // No group.
 	}
 
-	_update_group_order(E->value); // Update order just in case.
-
-	if (E->value.nodes.is_empty()) {
-		return nullptr;
-	}
-
-	return E->value.nodes[0];
+	const Vector<Entity *> &ordered = E->value.nodes.get_ordered<Entity::Comparator>();
+	return ordered.is_empty() ? nullptr : ordered[0];
 }
 
 Vector<Entity *> Stage::get_entities_in_group(const StringName &in_group_arg) {
@@ -1565,13 +1527,7 @@ Vector<Entity *> Stage::get_entities_in_group(const StringName &in_group_arg) {
 		return {};
 	}
 
-	_update_group_order(E->value); //update order just in case
-	int nc = E->value.nodes.size();
-	if (nc == 0) {
-		return {};
-	}
-
-	return E->value.nodes;
+	return E->value.nodes.get_ordered<Entity::Comparator>();
 }
 
 void Stage::_flush_delete_queue() {
