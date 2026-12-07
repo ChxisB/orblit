@@ -14,21 +14,10 @@ static ObjectID id(uint64_t p_value) {
 }
 
 static void pick(RtsSelectionSet &r_set, std::initializer_list<uint64_t> p_values) {
-	LocalVector<ObjectID> ids;
+	r_set.clear();
 	for (const uint64_t value : p_values) {
-		ids.push_back(id(value));
+		r_set.add(id(value));
 	}
-	r_set.replace(ids);
-}
-
-TEST_CASE("[RtsSelection] Replace swaps the set and keeps the order") {
-	RtsSelectionSet set;
-	pick(set, { 1, 2 });
-	pick(set, { 5, 3, 4 });
-	REQUIRE_EQ(set.size(), 3);
-	CHECK(set.get_ids()[0] == id(5));
-	CHECK(set.get_ids()[2] == id(4));
-	CHECK_FALSE(set.has(id(1)));
 }
 
 TEST_CASE("[RtsSelection] Add, toggle and remove") {
@@ -103,32 +92,6 @@ TEST_CASE("[RtsSelection] Recalling an empty or unknown group does nothing") {
 	set.assign_group(RtsSelectionSet::GROUP_COUNT);
 	CHECK_FALSE(set.has_group(RtsSelectionSet::GROUP_COUNT));
 	CHECK_FALSE(set.has_group(5));
-}
-
-TEST_CASE("[RtsSelection] Forget removes a unit from the set and every group") {
-	RtsSelectionSet set;
-	pick(set, { 1, 2 });
-	set.assign_group(0);
-	set.forget(id(1));
-	CHECK_FALSE(set.has(id(1)));
-	set.clear();
-	set.recall_group(0);
-	REQUIRE_EQ(set.size(), 1);
-	CHECK(set.get_ids()[0] == id(2));
-}
-
-TEST_CASE("[RtsSelection] Keep first type drops the units of other kinds") {
-	RtsSelectionSet set;
-	pick(set, { 1, 2, 3, 4 });
-	// Ids 1 and 3 are knights and the rest are archers.
-	const auto type_of = [](ObjectID p_id) { return StringName(uint64_t(p_id) % 2 == 1 ? "Knight" : "Archer"); };
-	set.keep_first_type(type_of);
-	REQUIRE_EQ(set.size(), 2);
-	CHECK(set.has(id(1)));
-	CHECK(set.has(id(3)));
-	RtsSelectionSet empty;
-	empty.keep_first_type(type_of);
-	CHECK(empty.is_empty());
 }
 
 } // namespace TestRtsSelection

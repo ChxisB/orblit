@@ -180,6 +180,18 @@ TEST_CASE("[Stage][RtsUnit] An attack order chases the target and fights until i
 	SIGNAL_UNWATCH(rig.match, "team_defeated");
 }
 
+TEST_CASE("[Stage][RtsUnit] A ranged unit stops at the edge of a structure and shoots it from outside the footprint") {
+	Rig rig;
+	RtsUnit3D *archer = rig.spawn(make_fighter(), 0, Vector3());
+	RtsUnit3D *tower = rig.spawn(make_tower(), 1, Vector3(14, 0, 0));
+	archer->attack(tower);
+
+	rig.run(4.0f);
+	// The tower is two cells of two meters wide, so its edge is two meters from its center.
+	CHECK(archer->get_global_position().distance_to(tower->get_global_position()) > tower->get_extent());
+	CHECK(tower->get_health() < 100.0f);
+}
+
 TEST_CASE("[Stage][RtsUnit] The weapon waits out its cooldown between shots") {
 	Rig rig;
 	RtsUnit3D *shooter = rig.spawn(make_fighter(), 0, Vector3());

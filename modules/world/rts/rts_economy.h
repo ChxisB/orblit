@@ -18,7 +18,7 @@ using RtsCost = LocalVector<RtsAmount>;
 
 // What one team holds of each resource, keyed by name. An unknown resource is zero. A cap stops income from filling past
 // a limit, such as a store that is full.
-class RtsEconomy {
+class RtsEconomy final {
 	HashMap<StringName, float> stock;
 	HashMap<StringName, float> caps;
 

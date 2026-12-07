@@ -12,7 +12,7 @@
 // The ground a structure can stand on, as a grid of cells that are free or taken. A footprint is a number of cells
 // across and along, and its origin cell is the corner with the smallest x and z. The grid starts at p_origin on the
 // ground plane, in world x and z.
-class RtsPlacement {
+class RtsPlacement final {
 public:
 	static constexpr int MAX_SIDE = 2048;
 
@@ -72,25 +72,6 @@ public:
 			}
 		}
 		return true;
-	}
-
-	// The ground under the footprint is no steeper than p_max_slope, an angle in radians. p_get_height gives the ground
-	// height at a world x and z. It is read at the four corners, so a bump in the middle is not seen.
-	template <typename GetHeight>
-	bool is_level(const Vector2i &p_cell, const Vector2i &p_footprint, GetHeight &&p_get_height, float p_max_slope) const {
-		const float x0 = origin.x + p_cell.x * cell_size;
-		const float z0 = origin.y + p_cell.y * cell_size;
-		const float x1 = x0 + p_footprint.x * cell_size;
-		const float z1 = z0 + p_footprint.y * cell_size;
-		const float heights[4] = { p_get_height(x0, z0), p_get_height(x1, z0), p_get_height(x0, z1), p_get_height(x1, z1) };
-		float low = heights[0];
-		float high = heights[0];
-		for (const float h : heights) {
-			low = MIN(low, h);
-			high = MAX(high, h);
-		}
-		const float run = MAX(p_footprint.x, p_footprint.y) * cell_size;
-		return high - low <= Math::tan(CLAMP(p_max_slope, 0.0f, 1.5f)) * run;
 	}
 
 	// Cells off the grid are skipped.

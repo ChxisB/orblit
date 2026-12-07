@@ -7,7 +7,7 @@
 
 // What a unit shoots with. Pure, so a test runs it with no scene. Reach is the distance to the edge of the target.
 // The numbers are fixed when it is made, and a value that is not a number or is below zero becomes zero.
-class RtsWeapon {
+class RtsWeapon final {
 	float range = 0.0f;
 	float damage = 0.0f;
 	float cooldown = 0.0f;

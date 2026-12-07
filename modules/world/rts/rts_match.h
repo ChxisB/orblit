@@ -50,7 +50,9 @@ class RtsMatch final : public Entity {
 
 	void _rebuild_grids();
 	void _start();
+	void _fund(int p_first_team);
 	void _apply_caps();
+	void _occupy_footprints();
 	[[nodiscard]] Vector2i _get_cell(const Vector3 &p_point) const;
 	[[nodiscard]] bool _is_team(int p_team) const { return p_team >= 0 && p_team < team_count; }
 	[[nodiscard]] RtsUnit3D *_get_unit(const ObjectID &p_id) const;
