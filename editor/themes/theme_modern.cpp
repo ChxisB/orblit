@@ -456,7 +456,6 @@ static void _shape_launcher(const Ref<EditorTheme> &p_theme, const EditorPalette
 static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeManager::ThemeConfiguration &p_config) {
 	const EditorPalette &palette = *p_config.palette;
 	const int island_radius = EDSCALE_RND(12);
-	const int pill_radius = EDSCALE_RND(8);
 	const int gap = EDSCALE_RND(12);
 
 	p_theme->set_constant("window_border_margin", EditorStringName(Editor), gap);
@@ -469,7 +468,9 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	Ref<StyleBoxFlat> tab_bar = p_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
 	tab_bar->set_bg_color(palette.panel);
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
-	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(8), EDSCALE_RND(2));
+	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(8), 0);
+	tab_bar->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
+	tab_bar->set_border_color(palette.line);
 	p_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
 
 	Ref<StyleBoxFlat> panel = p_theme->get_stylebox(SceneStringName(panel), "TabContainer")->duplicate();
@@ -491,13 +492,18 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	p_theme->set_stylebox(SceneStringName(panel), "BottomPanel", bottom_open);
 	p_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), bottom_open);
 
+	// A tab is text over a rule. The open tab takes a two pixel accent rule and a hovered tab takes the raised fill.
 	Ref<StyleBoxFlat> selected = p_theme->get_stylebox("tab_selected", "TabContainer")->duplicate();
-	selected->set_bg_color(palette.lifted);
-	selected->set_corner_radius_all(pill_radius);
-	Ref<StyleBoxFlat> hovered = selected->duplicate();
-	hovered->set_bg_color(palette.raised);
+	selected->set_draw_center(false);
+	selected->set_corner_radius_all(0);
+	selected->set_border_width_all(0);
+	selected->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
+	selected->set_border_color(palette.accent);
 	Ref<StyleBoxFlat> idle = selected->duplicate();
-	idle->set_draw_center(false);
+	idle->set_border_width_all(0);
+	Ref<StyleBoxFlat> hovered = idle->duplicate();
+	hovered->set_draw_center(true);
+	hovered->set_bg_color(palette.raised);
 	for (const StringName &type : { SNAME("TabContainer"), SNAME("TabBar"), SNAME("BottomPanel") }) {
 		p_theme->set_stylebox("tab_selected", type, selected);
 		p_theme->set_stylebox("tab_hovered", type, hovered);
