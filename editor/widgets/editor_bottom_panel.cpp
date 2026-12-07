@@ -257,6 +257,12 @@ void EditorBottomPanel::_on_button_visibility_changed(Button *p_button, EditorDo
 	}
 }
 
+void EditorBottomPanel::add_status_control(Control *p_control) {
+	bottom_hbox->add_child(p_control);
+	// The first child is the separator before the toaster, so the control sits left of it.
+	bottom_hbox->move_child(p_control, 0);
+}
+
 EditorBottomPanel::EditorBottomPanel() :
 		DockTabContainer(EditorDock::DOCK_SLOT_BOTTOM) {
 	layout = EditorDock::DOCK_LAYOUT_HORIZONTAL;

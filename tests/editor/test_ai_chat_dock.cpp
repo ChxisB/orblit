@@ -16,7 +16,6 @@ TEST_FORCE_LINK(test_ai_chat_dock)
 #include "editor/ai/ai_link_record.h"
 #include "editor/ai/ai_link_service.h"
 #include "editor/ai/ai_status_dot.h"
-#include "editor/settings/editor_command_palette.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/check_button.h"
@@ -78,8 +77,6 @@ struct Chat {
 
 	~Chat() {
 		memdelete(dock);
-		// The dock registers its shortcut as a command, which makes the palette. Nothing else frees it here.
-		memdelete(EditorCommandPalette::get_singleton());
 	}
 };
 

@@ -14,7 +14,6 @@
 typedef void (*EditorNodeInitCallback)();
 typedef void (*EditorPluginInitializeCallback)();
 
-class AiChatDock;
 class AiEditorHost;
 
 #ifndef ANDROID_ENABLED
@@ -244,7 +243,6 @@ private:
 	EditorQuickOpenDialog *quick_open_dialog = nullptr;
 	EditorExport *editor_export = nullptr;
 	AiEditorHost *ai_host = nullptr;
-	AiChatDock *chat_dock = nullptr;
 	Button *assistant_button = nullptr;
 	EditorLog *log = nullptr;
 	EditorNativeShaderSourceVisualizer *native_shader_source_visualizer = nullptr;
@@ -598,7 +596,6 @@ private:
 
 	void _quick_opened(const String &p_file_path);
 	void _open_command_palette();
-	void _open_chat_dock();
 
 	void _project_run_started();
 	void _project_run_stopped();
