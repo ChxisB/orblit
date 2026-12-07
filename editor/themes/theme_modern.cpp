@@ -689,6 +689,14 @@ static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &
 	in_theme->set_color("font_separator_color", "PopupMenu", in_palette.text_dim);
 	in_theme->set_color("font_hover_color", "PopupMenu", in_palette.text);
 	in_theme->set_constant("v_separation", "PopupMenu", EDSCALE_RND(10));
+
+	// A checked row carries a bare accent tick and an unchecked row carries nothing. Radio rows keep their dots.
+	const Ref<Texture2D> tick = in_theme->get_icon(CACHED_NAME("GuiMenuChecked"), EditorStringName(EditorIcons));
+	const Ref<Texture2D> blank = heap_new(ImageTexture);
+	in_theme->set_icon("checked", "PopupMenu", tick);
+	in_theme->set_icon("checked_disabled", "PopupMenu", tick);
+	in_theme->set_icon("unchecked", "PopupMenu", blank);
+	in_theme->set_icon("unchecked_disabled", "PopupMenu", blank);
 }
 
 // A tooltip is a small panel card. It stays dark because documentation tooltips draw their own light text on it.
