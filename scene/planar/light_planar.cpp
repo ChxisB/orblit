@@ -5,6 +5,7 @@
 
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
+#include "scene/resources/image_texture.h"
 #include "scene/stage/stage.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -367,6 +368,8 @@ Rect2 PointLight2D::get_anchorable_rect() const {
 }
 
 void PointLight2D::set_texture(const Ref<Texture2D> &p_texture) {
+	// The renderer still holds the old texture until the new one is set, so keep it alive to the end of this call.
+	const Ref<Texture2D> previous = texture;
 	texture = p_texture;
 	if (texture.is_valid()) {
 #ifdef DEBUG_ENABLED
@@ -447,6 +450,92 @@ void PointLight2D::register_members() {
 PointLight2D::PointLight2D() {
 	RS::get_singleton()->canvas_light_set_mode(_get_light(), RSE::CANVAS_LIGHT_MODE_POINT);
 	set_hide_clip_children(true);
+}
+
+//////////
+
+Ref<Image> SpotLight2D::make_cone_image(real_t p_cone_angle, real_t p_softness) {
+	// A cosine compare avoids an atan2 for each pixel.
+	const real_t half_angle = Math::deg_to_rad(p_cone_angle) / 2.0;
+	const real_t cos_outer = Math::cos(half_angle);
+	const real_t sin_outer = Math::sin(half_angle);
+	const real_t cos_inner = Math::cos(half_angle * (1.0 - p_softness));
+	const real_t center = CONE_TEXTURE_SIZE / 2.0;
+
+	Ref<Image> image = Image::create_empty(CONE_TEXTURE_SIZE, CONE_TEXTURE_SIZE, false, Image::FORMAT_RGBA8);
+	for (int y = 0; y < CONE_TEXTURE_SIZE; y++) {
+		for (int x = 0; x < CONE_TEXTURE_SIZE; x++) {
+			const Vector2 from_centre = Vector2(x + 0.5 - center, y + 0.5 - center) / center;
+			const real_t reach = CLAMP(1.0 - from_centre.length(), 0.0, 1.0);
+			// A hard edge still fades over about one texel, or it steps when scaled up.
+			const real_t fade = MAX(cos_inner - cos_outer, sin_outer / MAX(from_centre.length() * center, 1.0));
+			real_t cone = CLAMP((from_centre.normalized().x - cos_outer) / fade, 0.0, 1.0);
+			cone = cone * cone * (3.0 - 2.0 * cone);
+			image->set_pixel(x, y, Color(1, 1, 1, reach * cone));
+		}
+	}
+	return image;
+}
+
+void SpotLight2D::_update_texture() {
+	set_texture(ImageTexture::create_from_image(make_cone_image(cone_angle, softness)));
+}
+
+void SpotLight2D::_rebuild_texture_if_built() {
+	// A scene sets both settings before the light enters the stage. Building only then makes one texture, not three.
+	if (get_texture().is_valid()) {
+		_update_texture();
+	}
+}
+
+void SpotLight2D::_notification(int p_what) {
+	if (p_what == NOTIFICATION_ENTER_CANVAS && get_texture().is_null()) {
+		_update_texture();
+	}
+}
+
+void SpotLight2D::set_cone_angle(real_t p_degrees) {
+	const real_t clamped = CLAMP(p_degrees, 1.0, 180.0);
+	if (clamped == cone_angle) {
+		return;
+	}
+	cone_angle = clamped;
+	_rebuild_texture_if_built();
+}
+
+real_t SpotLight2D::get_cone_angle() const {
+	return cone_angle;
+}
+
+void SpotLight2D::set_softness(real_t p_softness) {
+	const real_t clamped = CLAMP(p_softness, 0.0, 1.0);
+	if (clamped == softness) {
+		return;
+	}
+	softness = clamped;
+	_rebuild_texture_if_built();
+}
+
+real_t SpotLight2D::get_softness() const {
+	return softness;
+}
+
+void SpotLight2D::_validate_property(PropertyInfo &p_property) const {
+	// The texture is built from the two properties, so it is not stored.
+	if (p_property.name == "texture") {
+		p_property.usage = PROPERTY_USAGE_NONE;
+	}
+}
+
+void SpotLight2D::register_members() {
+	ClassRegistry::bind_method(D_METHOD("set_cone_angle", "degrees"), &SpotLight2D::set_cone_angle);
+	ClassRegistry::bind_method(D_METHOD("get_cone_angle"), &SpotLight2D::get_cone_angle);
+
+	ClassRegistry::bind_method(D_METHOD("set_softness", "softness"), &SpotLight2D::set_softness);
+	ClassRegistry::bind_method(D_METHOD("get_softness"), &SpotLight2D::get_softness);
+
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cone_angle", PROPERTY_HINT_RANGE, "1,180,1,degrees"), "set_cone_angle", "get_cone_angle");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "softness", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_softness", "get_softness");
 }
 
 //////////
