@@ -50,7 +50,7 @@ TEST_CASE("[Editor][EditorDocks] A tab is text over a rule with an accent rule u
 		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
 		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
-		for (const char *type : { "TabContainer", "TabBar", "BottomPanel" }) {
+		for (const char *type : { "TabContainer", "TabContainerOdd", "TabBar", "BottomPanel" }) {
 			const Ref<StyleBoxFlat> open = theme->get_stylebox("tab_selected", type);
 			const Ref<StyleBoxFlat> idle = theme->get_stylebox("tab_unselected", type);
 			const Ref<StyleBoxFlat> hover = theme->get_stylebox("tab_hovered", type);
@@ -66,9 +66,11 @@ TEST_CASE("[Editor][EditorDocks] A tab is text over a rule with an accent rule u
 			CHECK_MESSAGE(hover->get_border_width(SIDE_BOTTOM) == 0, type);
 		}
 
-		const Ref<StyleBoxFlat> tab_bar = theme->get_stylebox("tabbar_background", "TabContainer");
-		CHECK_MESSAGE(tab_bar->get_border_width(SIDE_BOTTOM) >= 1, name);
-		CHECK_MESSAGE(tab_bar->get_border_color() == palette->line, name);
+		for (const char *type : { "TabContainer", "TabContainerOdd" }) {
+			const Ref<StyleBoxFlat> tab_bar = theme->get_stylebox("tabbar_background", type);
+			CHECK_MESSAGE(tab_bar->get_border_width(SIDE_BOTTOM) >= 1, type);
+			CHECK_MESSAGE(tab_bar->get_border_color() == palette->line, type);
+		}
 	}
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
