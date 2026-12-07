@@ -37,11 +37,14 @@ struct View {
 
 // The share of a structure that in_work seconds of building raise. A structure that takes no time is raised at once. A
 // value that is not a number adds nothing.
+// MSVC reports a divide by 0 here after inlining a time it cannot see is positive.
+ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(4723)
 [[nodiscard]] inline float get_progress_gain(float in_work, float in_time) {
 	if (!Math::is_finite(in_work) || !Math::is_finite(in_time) || in_work <= 0.0f) {
 		return 0.0f;
 	}
 	return in_time > 0.0f ? in_work / in_time : 1.0f;
 }
+ORBLIT_MSVC_WARNING_POP
 
 } // namespace RtsConstruction
