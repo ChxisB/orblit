@@ -10,20 +10,20 @@ class CheckBox;
 class EditorAbout;
 class EditorFileDialog;
 class EditorTitleBar;
+class Entity;
 class HBoxContainer;
 class HFlowContainer;
 class LineEdit;
 class MarginContainer;
+class MenuButton;
 class NewProjectPage;
 class OptionButton;
-class PanelContainer;
-class PopupMenu;
 class ProjectDialog;
 class ProjectForm;
 class ProjectList;
 class QuickSettingsDialog;
-class RichTextLabel;
 class TabContainer;
+class TextureRect;
 class VBoxContainer;
 
 class ProjectManager : public Control {
@@ -49,6 +49,13 @@ class ProjectManager : public Control {
 
 	// Main layout.
 
+	// The picture is shown only when the window is wide enough for it and the project list together.
+	static constexpr int ART_MIN_WINDOW_WIDTH = 960;
+	static constexpr int MIN_TITLE_CLEARANCE = 14;
+	static constexpr int COLUMN_MARGIN = 44;
+	static constexpr float ART_SHARE = 46;
+	static constexpr float START_SHARE = 54;
+
 	Ref<Theme> theme;
 
 	void _update_size_limits();
@@ -57,41 +64,31 @@ class ProjectManager : public Control {
 
 	MarginContainer *root_container = nullptr;
 	Panel *background_panel = nullptr;
-	VBoxContainer *main_vbox = nullptr;
 	HBoxContainer *body = nullptr;
+	Control *art = nullptr;
+	// Holds the New project page below the title bar while it is open.
+	VBoxContainer *new_project_holder = nullptr;
 
 	EditorTitleBar *title_bar = nullptr;
 	Control *left_menu_spacer = nullptr;
 	Control *right_menu_spacer = nullptr;
 	Button *title_bar_logo = nullptr;
-	VBoxContainer *main_view_toggles = nullptr;
 	Button *quick_settings_button = nullptr;
 	Button *learn_button = nullptr;
-	VBoxContainer *project_list_sidebar = nullptr;
+	// Each column keeps its first row clear of the title bar and the window buttons.
+	Vector<Control *> title_clearances;
 
-	int compact_mode_threshold = 0;
-	void _update_compact_mode(bool in_reset_threshold = false);
-	void _build_sidebar(Control *in_parent);
-	Button *_add_nav_button(VBoxContainer *in_column, const String &in_text, const String &in_tooltip, const Callable &in_pressed);
-
-	enum MainViewTab {
-		MAIN_VIEW_START,
-		MAIN_VIEW_PROJECTS,
-		MAIN_VIEW_MAX
-	};
-
-	MainViewTab current_main_view = MAIN_VIEW_PROJECTS;
-	HashMap<MainViewTab, Control *> main_view_map;
-	HashMap<MainViewTab, Button *> main_view_toggle_map;
-
-	PanelContainer *main_view_container = nullptr;
-	Ref<ButtonGroup> main_view_toggles_group;
-
-	Button *_add_main_view(MainViewTab in_id_arg, const String &in_name_arg, const Ref<Texture2D> &in_icon, Control *in_view_control);
-	void _set_main_view_icon(MainViewTab in_id_arg, const Ref<Texture2D> &in_icon);
-	void _select_main_view(int in_id_arg);
-
-	VBoxContainer *local_projects_vb = nullptr;
+	Control *_add_title_clearance(Entity *in_parent);
+	void _update_compact_mode();
+	void _build_title_bar(bool in_can_expand, Entity *in_parent);
+	void _build_art(Entity *in_parent);
+	void _build_start_column(Entity *in_parent);
+	void _build_header(Entity *in_parent);
+	void _build_filter_row(Entity *in_parent);
+	void _build_project_list(Entity *in_parent);
+	void _build_empty_state(Entity *in_parent);
+	void _build_footer(Entity *in_parent);
+	void _register_shortcuts();
 
 	EditorAbout *about_dialog = nullptr;
 
@@ -113,36 +110,34 @@ class ProjectManager : public Control {
 
 	// Project list.
 
-	VBoxContainer *empty_list_placeholder = nullptr;
-	RichTextLabel *empty_list_message = nullptr;
-	Button *empty_list_create_project = nullptr;
-	Button *empty_list_import_project = nullptr;
+	enum MoreItem {
+		MORE_SCAN,
+		MORE_REMOVE_MISSING,
+		MORE_ABOUT,
+	};
 
+	Label *page_heading = nullptr;
+	HBoxContainer *filter_row = nullptr;
+	MenuButton *more_button = nullptr;
+	Button *new_project_button = nullptr;
+	Button *open_project_button = nullptr;
+
+	VBoxContainer *empty_list_placeholder = nullptr;
+	TextureRect *empty_list_icon = nullptr;
+	Button *empty_list_create_project = nullptr;
+	Button *empty_list_open_sample = nullptr;
+
+	// The heading and the parts that need projects follow the project count.
 	void _update_list_placeholder();
+	void _update_more_menu();
+	void _on_more_selected(int in_id_arg);
 
 	ProjectList *project_list = nullptr;
 	bool initialized = false;
 
 	LineEdit *search_box = nullptr;
 	Label *loading_label = nullptr;
-	Label *sort_label = nullptr;
 	OptionButton *filter_option = nullptr;
-	PanelContainer *project_list_panel = nullptr;
-
-	Button *create_btn = nullptr;
-	Button *import_btn = nullptr;
-	Button *scan_btn = nullptr;
-	Button *open_btn = nullptr;
-	Button *open_options_btn = nullptr;
-	Button *run_btn = nullptr;
-	Button *rename_btn = nullptr;
-	Button *duplicate_btn = nullptr;
-	Button *manage_tags_btn = nullptr;
-	Button *erase_btn = nullptr;
-	Button *erase_missing_btn = nullptr;
-
-	HBoxContainer *open_btn_container = nullptr;
-	PopupMenu *open_options_popup = nullptr;
 
 	EditorFileDialog *scan_dir = nullptr;
 
@@ -169,7 +164,8 @@ class ProjectManager : public Control {
 
 	void _install_project(const String &in_zip_path, const String &in_title);
 	void _import_project();
-	void _new_project();
+	// An empty template id opens the page on its first template.
+	void _new_project(const String &in_template_id);
 	void _new_project_closed();
 	void _connect_form(ProjectForm *in_form);
 	void _rename_project();
@@ -180,14 +176,11 @@ class ProjectManager : public Control {
 	void _erase_missing_projects();
 	void _erase_project_confirm();
 	void _erase_missing_projects_confirm();
-	void _update_project_buttons();
-	void _open_options_popup();
 	void _open_recovery_mode_ask(bool manual = false);
 
 	void _on_project_created(const String &dir, bool edit);
 	void _on_project_duplicated(const String &in_original_path, const String &in_duplicate_path, bool in_edit);
 	void _on_projects_updated();
-	void _on_open_options_selected(int in_option);
 	void _on_recovery_mode_popup_open_normal();
 	void _on_recovery_mode_popup_open_recovery();
 
@@ -232,6 +225,10 @@ class ProjectManager : public Control {
 	// Input and I/O.
 
 	virtual void shortcut_input(const Ref<InputEvent> &in_ev) override;
+
+	// True when the selection has a project and every project in it is one the action can use.
+	bool _can_act_on_selection(bool in_allow_missing, bool in_single_only) const;
+	bool _handle_selection_shortcut(const Ref<InputEvent> &in_ev);
 
 	void _files_dropped(PackedStringArray in_files_arg);
 
