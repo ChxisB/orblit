@@ -1,0 +1,74 @@
+/**************************************************************************/
+/*  rts_unit_definition.h                                                 */
+
+#pragma once
+
+#include "rts_economy.h"
+
+#include "core/io/resource.h"
+#include "core/variant/dictionary.h"
+#include "core/variant/typed_array.h"
+#include "scene/resources/prefab.h"
+
+// One kind of unit or structure, written in the inspector. A match spawns it by definition, and a structure lists the
+// definitions it can produce. A footprint of zero means a mobile unit.
+// shortcut: weapons are three numbers on the unit, split them into a weapon resource when a unit needs two.
+class RtsUnitDefinition final : public Resource {
+	ORBLIT_CLASS(RtsUnitDefinition, Resource);
+
+	StringName unit_name;
+	Ref<Prefab> prefab;
+	float move_speed = 4.0f;
+	float radius = 0.5f;
+	float max_health = 100.0f;
+	float sight_range = 12.0f;
+	float attack_range = 0.0f;
+	float attack_damage = 0.0f;
+	float attack_cooldown = 1.0f;
+	Dictionary cost;
+	float build_time = 10.0f;
+	Vector2i footprint;
+	TypedArray<RtsUnitDefinition> produces;
+	PackedStringArray needs;
+
+protected:
+	static void register_members();
+
+public:
+	// True for a building, which has a footprint on the placement grid.
+	[[nodiscard]] bool is_structure() const { return footprint.x > 0 && footprint.y > 0; }
+	// One entry per resource in the cost dictionary. A key that is not a name, or an amount that is not a number
+	// above zero, is left out.
+	[[nodiscard]] RtsCost get_cost_amounts() const;
+	// The produced definitions that are set. An empty slot in the inspector is skipped.
+	[[nodiscard]] LocalVector<Ref<RtsUnitDefinition>> get_products() const;
+
+	void set_unit_name(const StringName &p_name) { unit_name = p_name; }
+	StringName get_unit_name() const { return unit_name; }
+	void set_prefab(const Ref<Prefab> &p_prefab) { prefab = p_prefab; }
+	Ref<Prefab> get_prefab() const { return prefab; }
+	void set_move_speed(float p_speed) { move_speed = MAX(p_speed, 0.0f); }
+	float get_move_speed() const { return move_speed; }
+	void set_radius(float p_radius) { radius = MAX(p_radius, 0.05f); }
+	float get_radius() const { return radius; }
+	void set_max_health(float p_health) { max_health = MAX(p_health, 1.0f); }
+	float get_max_health() const { return max_health; }
+	void set_sight_range(float p_range) { sight_range = MAX(p_range, 0.0f); }
+	float get_sight_range() const { return sight_range; }
+	void set_attack_range(float p_range) { attack_range = MAX(p_range, 0.0f); }
+	float get_attack_range() const { return attack_range; }
+	void set_attack_damage(float p_damage) { attack_damage = MAX(p_damage, 0.0f); }
+	float get_attack_damage() const { return attack_damage; }
+	void set_attack_cooldown(float p_cooldown) { attack_cooldown = MAX(p_cooldown, 0.05f); }
+	float get_attack_cooldown() const { return attack_cooldown; }
+	void set_cost(const Dictionary &p_cost) { cost = p_cost; }
+	Dictionary get_cost() const { return cost; }
+	void set_build_time(float p_time) { build_time = MAX(p_time, 0.0f); }
+	float get_build_time() const { return build_time; }
+	void set_footprint(const Vector2i &p_footprint) { footprint = p_footprint.clamp(Vector2i(), Vector2i(16, 16)); }
+	Vector2i get_footprint() const { return footprint; }
+	void set_produces(const TypedArray<RtsUnitDefinition> &p_produces) { produces = p_produces; }
+	TypedArray<RtsUnitDefinition> get_produces() const { return produces; }
+	void set_needs(const PackedStringArray &p_needs) { needs = p_needs; }
+	PackedStringArray get_needs() const { return needs; }
+};
