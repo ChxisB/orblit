@@ -17,6 +17,7 @@ class CanvasLayer;
 class Control;
 class Label;
 class StageTimer;
+class StyleBoxFlat;
 class Viewport;
 class Window;
 class World2D;
@@ -436,6 +437,8 @@ private:
 	void _gui_cancel_tooltip();
 	void _gui_show_tooltip();
 	void _gui_show_tooltip_at(const Point2i &in_pos_arg);
+	Rect2 _gui_tooltip_rect_at_cursor(const Size2 &in_size_arg, const Rect2i &in_visible, real_t in_scale) const;
+	Rect2 _gui_tooltip_rect_pointing(Control *in_owner, const Size2 &in_size_arg, const Rect2i &in_visible, const Ref<StyleBoxFlat> &in_style);
 
 	void _gui_remove_control(Control *in_control);
 	void _gui_hide_control(Control *in_control);
