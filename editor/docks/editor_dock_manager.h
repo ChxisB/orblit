@@ -11,6 +11,7 @@ class Button;
 class ConfigFile;
 class Control;
 class EditorDock;
+class FloatingDocks;
 class PopupMenu;
 class TabBar;
 class TabContainer;
@@ -81,6 +82,7 @@ private:
 	PopupMenu *docks_menu = nullptr;
 	LocalVector<EditorDock *> docks_menu_docks;
 	Control *closed_dock_parent = nullptr;
+	FloatingDocks *floating_docks = nullptr;
 
 	EditorDock *_get_dock_tab_dragged();
 	void _dock_drag_stopped();
@@ -101,6 +103,7 @@ private:
 	void _update_dirty_dock_tabs();
 
 	void _register_split(DockSplitContainer **p_var, DockSplitContainer *p_split);
+	void _save_dock_slot(Ref<ConfigFile> p_layout, const String &p_section, const EditorDock *p_dock) const;
 
 public:
 	static EditorDockManager *get_singleton() { return singleton; }
@@ -131,6 +134,13 @@ public:
 	void focus_dock(EditorDock *p_dock);
 	void force_focus_dock(EditorDock *p_dock); // Ignore can_switch_dock().
 	void make_dock_floating(EditorDock *p_dock);
+
+	void set_floating_docks(FloatingDocks *p_floating_docks) { floating_docks = p_floating_docks; }
+	bool can_unpin_dock(const EditorDock *p_dock) const;
+	bool is_dock_unpinned(const EditorDock *p_dock) const;
+	void unpin_dock(EditorDock *p_dock);
+	void pin_dock(EditorDock *p_dock);
+	void unpin_side_docks();
 
 	void set_docks_visible(bool p_show);
 	bool are_docks_visible() const;
@@ -174,6 +184,7 @@ class DockContextPopup : public PopupPanel {
 private:
 	VBoxContainer *dock_select_popup_vb = nullptr;
 
+	Button *unpin_button = nullptr;
 	Button *make_float_button = nullptr;
 	Button *tab_move_left_button = nullptr;
 	Button *tab_move_right_button = nullptr;
@@ -190,6 +201,7 @@ private:
 	void _tab_move_right();
 	void _close_dock();
 	void _float_dock();
+	void _unpin_dock();
 
 	void _update_buttons();
 

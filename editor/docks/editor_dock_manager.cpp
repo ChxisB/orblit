@@ -6,6 +6,7 @@
 #include "core/object/callable_mp.h"
 #include "editor/docks/dock_tab_container.h"
 #include "editor/docks/editor_dock.h"
+#include "editor/docks/floating_docks.h"
 #include "editor/editor_main_screen.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
@@ -350,6 +351,11 @@ void EditorDockManager::_move_dock(EditorDock *p_dock, Control *p_target, int p_
 		}
 	}
 
+	if (p_dock->unpinned) {
+		p_dock->unpinned = false;
+		floating_docks->remove_dock(p_dock);
+	}
+
 	if (!p_target) {
 		p_dock->is_open = false;
 		return;
@@ -401,6 +407,19 @@ void EditorDockManager::_update_dirty_dock_tabs() {
 	}
 }
 
+void EditorDockManager::_save_dock_slot(Ref<ConfigFile> p_layout, const String &p_section, const EditorDock *p_dock) const {
+	const String config_key = DockTabContainer::get_config_key(p_dock->dock_slot_index);
+	const String name = p_dock->get_effective_layout_key();
+
+	String names = p_layout->get_value(p_section, config_key, "");
+	if (names.is_empty()) {
+		names = name;
+	} else {
+		names += "," + name;
+	}
+	p_layout->set_value(p_section, config_key, names);
+}
+
 void EditorDockManager::save_docks_to_config(Ref<ConfigFile> p_layout, const String &p_section) const {
 	// Save docks by dock slot.
 	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
@@ -432,18 +451,25 @@ void EditorDockManager::save_docks_to_config(Ref<ConfigFile> p_layout, const Str
 		}
 
 		// Append to regular dock section so we know where to restore it to.
-		int dock_slot_id = dock->dock_slot_index;
-		String config_key = DockTabContainer::get_config_key(dock_slot_id);
-
-		String names = p_layout->get_value(p_section, config_key, "");
-		if (names.is_empty()) {
-			names = name;
-		} else {
-			names += "," + name;
-		}
-		p_layout->set_value(p_section, config_key, names);
+		_save_dock_slot(p_layout, p_section, dock);
 	}
 	p_layout->set_value(p_section, "dock_floating", floating_docks_dump);
+
+	// An unpinned dock is listed in its slot too, so it comes back to the slot when it is pinned.
+	Array unpinned_dump;
+	Array shown_dump;
+	for (const EditorDock *dock : all_docks) {
+		if (!dock->unpinned) {
+			continue;
+		}
+		_save_dock_slot(p_layout, p_section, dock);
+		unpinned_dump.push_back(dock->get_effective_layout_key());
+		if (floating_docks->is_dock_shown(dock)) {
+			shown_dump.push_back(dock->get_effective_layout_key());
+		}
+	}
+	p_layout->set_value(p_section, "dock_unpinned", unpinned_dump);
+	p_layout->set_value(p_section, "dock_unpinned_shown", shown_dump);
 
 	Array closed_docks_dump;
 	for (const EditorDock *dock : all_docks) {
@@ -460,16 +486,7 @@ void EditorDockManager::save_docks_to_config(Ref<ConfigFile> p_layout, const Str
 			closed_docks_dump.push_back(name);
 		}
 
-		int dock_slot_id = dock->dock_slot_index;
-		String config_key = DockTabContainer::get_config_key(dock_slot_id);
-
-		String names = p_layout->get_value(p_section, config_key, "");
-		if (names.is_empty()) {
-			names = name;
-		} else {
-			names += "," + name;
-		}
-		p_layout->set_value(p_section, config_key, names);
+		_save_dock_slot(p_layout, p_section, dock);
 	}
 	p_layout->set_value(p_section, "dock_closed", closed_docks_dump);
 
@@ -570,6 +587,25 @@ void EditorDockManager::load_docks_from_config(Ref<ConfigFile> p_layout, const S
 	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
 		int selected_tab_idx = p_layout->get_value(p_section, DockTabContainer::get_config_key(i) + "_selected_tab_idx", -1);
 		dock_slots[i]->load_selected_tab(selected_tab_idx);
+	}
+
+	if (p_layout->has_section_key(p_section, "dock_unpinned")) {
+		Array unpinned = p_layout->get_value(p_section, "dock_unpinned", Array());
+		Array shown = p_layout->get_value(p_section, "dock_unpinned_shown", Array());
+		for (int i = 0; i < unpinned.size(); i++) {
+			const String name = unpinned[i];
+			if (!dock_map.has(name)) {
+				continue;
+			}
+			EditorDock *dock = dock_map[name];
+			unpin_dock(dock);
+			if (dock->unpinned && shown.has(name)) {
+				floating_docks->show_dock(dock);
+			}
+		}
+	} else {
+		// A layout saved before the floating layout has every dock pinned. It floats once.
+		unpin_side_docks();
 	}
 
 	// Load SplitContainer offsets.
@@ -702,6 +738,11 @@ void EditorDockManager::_make_dock_visible(EditorDock *p_dock, bool p_grab_focus
 		return;
 	}
 
+	if (p_dock->unpinned) {
+		floating_docks->show_dock(p_dock);
+		return;
+	}
+
 	DockTabContainer *tab_container = p_dock->get_parent_container();
 	if (!tab_container || (!forced_focus && !tab_container->can_switch_dock())) {
 		return;
@@ -770,11 +811,65 @@ void EditorDockManager::remove_dock(EditorDock *p_dock) {
 	_update_layout();
 }
 
+bool EditorDockManager::can_unpin_dock(const EditorDock *p_dock) const {
+	// Only the side docks float. The bottom ones stay in the bar under the viewport.
+	return p_dock->is_open && !p_dock->unpinned && !p_dock->dock_window && p_dock->get_parent_container() &&
+			p_dock->dock_slot_index >= EditorDock::DOCK_SLOT_LEFT_UL && p_dock->dock_slot_index <= EditorDock::DOCK_SLOT_RIGHT_BR;
+}
+
+bool EditorDockManager::is_dock_unpinned(const EditorDock *p_dock) const {
+	return p_dock->unpinned;
+}
+
+void EditorDockManager::unpin_dock(EditorDock *p_dock) {
+	ERR_FAIL_NULL(p_dock);
+	ERR_FAIL_COND_MSG(!all_docks.has(p_dock), vformat("Cannot unpin unknown dock '%s'.", p_dock->get_display_title()));
+	if (!can_unpin_dock(p_dock)) {
+		return;
+	}
+
+	Control *holder = floating_docks->add_dock(p_dock, p_dock->dock_slot_index >= EditorDock::DOCK_SLOT_RIGHT_UL);
+	_move_dock(p_dock, holder);
+	p_dock->unpinned = true;
+	p_dock->show();
+	_update_layout();
+}
+
+void EditorDockManager::pin_dock(EditorDock *p_dock) {
+	ERR_FAIL_NULL(p_dock);
+	ERR_FAIL_COND_MSG(!all_docks.has(p_dock), vformat("Cannot pin unknown dock '%s'.", p_dock->get_display_title()));
+	if (!p_dock->unpinned) {
+		return;
+	}
+
+	DockTabContainer *slot = dock_slots[p_dock->dock_slot_index];
+	const int tab_index = p_dock->previous_tab_index < 0 ? slot->get_tab_count() : p_dock->previous_tab_index;
+	_move_dock(p_dock, slot, tab_index, slot->can_switch_dock());
+	_update_layout();
+}
+
+void EditorDockManager::unpin_side_docks() {
+	// The dock in front on the right stays open, as the Inspector does in the design.
+	EditorDock *front = nullptr;
+	for (int i = EditorDock::DOCK_SLOT_RIGHT_UL; i <= EditorDock::DOCK_SLOT_RIGHT_BR && !front; i++) {
+		const int current = dock_slots[i]->get_current_tab();
+		front = current >= 0 ? dock_slots[i]->get_dock(current) : nullptr;
+	}
+
+	for (EditorDock *dock : all_docks) {
+		unpin_dock(dock);
+	}
+	if (front && front->unpinned) {
+		floating_docks->show_dock(front);
+	}
+}
+
 void EditorDockManager::set_docks_visible(bool p_show) {
 	if (docks_visible == p_show) {
 		return;
 	}
 	docks_visible = p_show;
+	floating_docks->set_visible(p_show);
 	for (int i = 0; i < EditorDock::DOCK_SLOT_MAX; i++) {
 		// Show and hide in reverse order due to the SplitContainer prioritizing the last split offset.
 		dock_slots[docks_visible ? i : EditorDock::DOCK_SLOT_MAX - i - 1]->update_visibility();
@@ -905,12 +1000,19 @@ void DockContextPopup::_close_dock() {
 	dock_manager->close_dock(context_dock);
 }
 
+void DockContextPopup::_unpin_dock() {
+	hide();
+	dock_manager->unpin_dock(context_dock);
+}
+
 void DockContextPopup::_float_dock() {
 	hide();
 	dock_manager->_open_dock_in_window(context_dock);
 }
 
 void DockContextPopup::_update_buttons() {
+	unpin_button->set_disabled(!dock_manager->can_unpin_dock(context_dock));
+	unpin_button->set_tooltip_text(unpin_button->is_disabled() ? TTRC("This dock stays in its bar.") : TTRC("Float this dock over the viewport."));
 	if (context_dock->global || context_dock->closable) {
 		close_button->set_tooltip_text(TTRC("Close this dock."));
 		close_button->set_disabled(false);
@@ -989,6 +1091,13 @@ DockContextPopup::DockContextPopup() {
 	Control *separator = memnew(Control);
 	separator->set_custom_minimum_size(Vector2(0, 8 * EDSCALE));
 	dock_select_popup_vb->add_child(separator);
+
+	unpin_button = memnew(Button);
+	unpin_button->set_text(TTRC("Unpin"));
+	unpin_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	unpin_button->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	unpin_button->connect(SceneStringName(pressed), callable_mp(this, &DockContextPopup::_unpin_dock));
+	dock_select_popup_vb->add_child(unpin_button);
 
 	make_float_button = memnew(Button);
 	make_float_button->set_text(TTRC("Make Floating"));
