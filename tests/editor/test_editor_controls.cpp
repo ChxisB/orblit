@@ -146,6 +146,16 @@ TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled prima
 		CHECK_MESSAGE(box(theme, "embedded_border", "Window")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(16), name);
 		CHECK_MESSAGE(theme->get_constant("buttons_min_height", "AcceptDialog") == EDSCALE_RND(32), name);
 
+		// The board's footer is the midpoint of the window and panel colors, with a rule on top.
+		const Ref<StyleBoxFlat> footer = box(theme, "footer", "AcceptDialog");
+		CHECK_MESSAGE(footer->get_bg_color().is_equal_approx(palette->window.lerp(palette->panel, 0.5)), name);
+		CHECK_MESSAGE(footer->get_border_color() == palette->line, name);
+		CHECK_MESSAGE(footer->get_border_width(SIDE_TOP) == 1, name);
+		CHECK_MESSAGE(footer->get_border_width(SIDE_BOTTOM) == 0, name);
+		CHECK_MESSAGE(footer->get_content_margin(SIDE_LEFT) == EDSCALE_RND(18), name);
+		CHECK_MESSAGE(footer->get_content_margin(SIDE_TOP) == EDSCALE_RND(13), name);
+		CHECK_MESSAGE(footer->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(12), name);
+
 		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_bg_color() == palette->accent, name);
 		const Ref<StyleBoxFlat> cancel = box(theme, "normal", "DialogCancelButton");
 		CHECK_MESSAGE(cancel->get_bg_color().a == 0, name);
