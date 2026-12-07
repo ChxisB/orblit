@@ -120,4 +120,17 @@ constexpr float MAX_PITCH = 1.5f;
 	return Transform3D(basis, p_pose.focus + basis.get_column(2) * distance);
 }
 
+// Where a ray meets the flat ground at p_height. False when the ray runs level or points away from the ground.
+[[nodiscard]] inline bool get_ground_hit(const Vector3 &p_origin, const Vector3 &p_direction, float p_height, Vector3 &r_point) {
+	if (!p_origin.is_finite() || !p_direction.is_finite() || Math::abs(p_direction.y) < CMP_EPSILON) {
+		return false;
+	}
+	const float along = (p_height - p_origin.y) / p_direction.y;
+	if (along < 0.0f) {
+		return false;
+	}
+	r_point = p_origin + p_direction * along;
+	return true;
+}
+
 } // namespace RtsCameraMath
