@@ -558,12 +558,14 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	p_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
 
 	// The docks sit on a sheet in the window colour. Its rounded top corners and lit edge separate it from the
-	// header, and its margin keeps the first islands inside the curve.
+	// header, and its margin keeps the first islands inside the curve. The curve is the island's radius plus
+	// that margin, so the band between the lit edge and the first island has one width all the way round.
+	const int sheet_radius = island_radius + p_config.window_border_margin;
 	Ref<StyleBoxFlat> sheet = _box(palette.window, palette.control_edge_lit, 0, 0);
 	sheet->set_border_width_all(0);
 	sheet->set_border_width(SIDE_TOP, 1);
-	sheet->set_corner_radius(CORNER_TOP_LEFT, EDSCALE_RND(22));
-	sheet->set_corner_radius(CORNER_TOP_RIGHT, EDSCALE_RND(22));
+	sheet->set_corner_radius(CORNER_TOP_LEFT, sheet_radius);
+	sheet->set_corner_radius(CORNER_TOP_RIGHT, sheet_radius);
 	sheet->set_content_margin_all(p_config.window_border_margin);
 	p_theme->set_type_variation("ContentSheet", "PanelContainer");
 	p_theme->set_stylebox(SceneStringName(panel), "ContentSheet", sheet);
