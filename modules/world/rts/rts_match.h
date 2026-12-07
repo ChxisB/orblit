@@ -86,6 +86,8 @@ public:
 	// The closest living enemy that the team can see within the range, or null.
 	[[nodiscard]] RtsUnit3D *get_nearest_enemy(int in_team, const Vector3 &in_from, float in_range_arg) const;
 	[[nodiscard]] bool is_team_defeated(int in_team) const;
+	// True when the team has a living unit of every name in the needs of the definition.
+	[[nodiscard]] bool has_requirements(int in_team, const Ref<RtsUnitDefinition> &in_definition) const;
 
 	// Null for a team that does not exist.
 	[[nodiscard]] RtsEconomy *get_economy(int in_team);
