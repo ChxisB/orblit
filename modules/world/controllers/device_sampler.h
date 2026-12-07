@@ -19,14 +19,21 @@ class DeviceSampler final : public Entity {
 	StringName action_sprint = "sprint";
 	// Optional, so a project made before the crouch keeps working without the action.
 	StringName action_crouch = "crouch";
+	// Optional like the crouch. Only a first person controller leans.
+	StringName action_lean_left = "lean_left";
+	StringName action_lean_right = "lean_right";
 	float sensitivity = 0.003f;
 	float stick_look_speed = 3.0f;
 	// Reading a missing action prints an error on every tick, so a sampler with a gap reads nothing.
 	bool actions_ready = false;
 	bool was_driving = false;
+	bool was_leaning = false;
 
 	bool _has_all_actions() const;
+	// True when the action exists and is held. A missing action reads as not held, without an error.
+	static bool _is_optional_held(const StringName &in_action_arg);
 	void _push_input();
+	void _push_lean();
 	void _resolve();
 
 protected:
@@ -58,6 +65,10 @@ public:
 	StringName get_action_sprint() const { return action_sprint; }
 	void set_action_crouch(const StringName &in_action_arg) { action_crouch = in_action_arg; }
 	StringName get_action_crouch() const { return action_crouch; }
+	void set_action_lean_left(const StringName &in_action_arg) { action_lean_left = in_action_arg; }
+	StringName get_action_lean_left() const { return action_lean_left; }
+	void set_action_lean_right(const StringName &in_action_arg) { action_lean_right = in_action_arg; }
+	StringName get_action_lean_right() const { return action_lean_right; }
 
 	void set_sensitivity(float in_sensitivity) { sensitivity = MAX(in_sensitivity, 0.0f); }
 	float get_sensitivity() const { return sensitivity; }
