@@ -60,6 +60,8 @@
 #include "scene/ui/texture_rect.h"
 #include "systems/display/display_system.h"
 
+#include <iterator>
+
 void ScriptEditorQuickOpen::popup_dialog(const Vector<String> &p_functions, bool p_dontclear) {
 	popup_centered_ratio(0.6);
 	if (p_dontclear) {
@@ -1003,7 +1005,8 @@ Control *DocumentEditorContainer::_make_mode_area() {
 	column->add_child(buttons);
 
 	mode_area_new = memnew(Button);
-	mode_area_new->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_create_for_mode));
+	mode_area_new->set_text(TTRC("New Script..."));
+	mode_area_new->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_menu_option).bind(FILE_MENU_NEW));
 	buttons->add_child(mode_area_new);
 
 	Button *open = memnew(Button);
@@ -1023,30 +1026,33 @@ void DocumentEditorContainer::_update_mode_area() {
 
 	const bool code = mode_selected == MODE_CODE;
 	mode_area_title->set_text(code ? TTR("No code file is open.") : TTR("No graph script is open."));
-	mode_area_new->set_text(code ? TTR("New Code File...") : TTR("New Script..."));
 }
 
-// Orblit has no text script language, so Code creates a C or C++ file for a native extension.
-void DocumentEditorContainer::_new_code_file() {
-	static const char *const code_extensions[] = { "cpp", "h", "c", "hpp" };
+// Orblit has no text script language, so a code script is a C or C++ file for a native extension.
+struct CodeScriptType {
+	const char *label;
+	const char *extension;
+};
+
+static const CodeScriptType code_script_kinds[] = {
+	{ TTRC("C++ Source (.cpp)"), "cpp" },
+	{ TTRC("C++ Header (.h)"), "h" },
+	{ TTRC("C++ Header (.hpp)"), "hpp" },
+	{ TTRC("C Source (.c)"), "c" },
+};
+
+void DocumentEditorContainer::_new_code_script(int p_type) {
+	const CodeScriptType &kind = code_script_kinds[p_type];
+	const String extension = kind.extension;
 	file_dialog->set_file_mode(EditorFileDialog::FILE_MODE_SAVE_FILE);
 	file_dialog->set_access(EditorFileDialog::ACCESS_FILESYSTEM);
 	// The save action is the same as for a text file.
 	file_dialog_option = FILE_MENU_NEW_TEXTFILE;
 	file_dialog->clear_filters();
-	for (const char *extension : code_extensions) {
-		file_dialog->add_filter(String("*.") + extension, String(extension).to_upper());
-	}
-	file_dialog->set_title(TTRC("New Code File..."));
+	file_dialog->add_filter("*." + extension, TTR(kind.label));
+	file_dialog->set_title(TTRC("New Script..."));
 	file_dialog->popup_file_dialog();
-}
-
-void DocumentEditorContainer::_create_for_mode() {
-	if (mode_selected == MODE_CODE) {
-		_new_code_file();
-	} else {
-		_menu_option(FILE_MENU_NEW_SCRIPT);
-	}
+	file_dialog->set_current_file("new_script." + extension);
 }
 
 // One place changes the selected mode, so the area and the header never disagree with it.
@@ -1888,6 +1894,13 @@ void DocumentEditorContainer::_menu_option(int p_option) {
 	ScriptEditorBase *seb = Object::cast_to<ScriptEditorBase>(current_editor);
 	EditorHelp *eh = Object::cast_to<EditorHelp>(current_editor);
 	switch (p_option) {
+		case FILE_MENU_NEW: {
+			if (mode_selected == MODE_CODE) {
+				code_script_types->popup_centered();
+			} else {
+				_menu_option(FILE_MENU_NEW_SCRIPT);
+			}
+		} break;
 		case FILE_MENU_NEW_SCRIPT: {
 			script_create_dialog->config("Entity", "new_script", false, false);
 			script_create_dialog->popup_centered();
@@ -4197,8 +4210,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	theme_submenu->add_shortcut(ED_SHORTCUT("script_editor/save_theme_as", TTRC("Save Theme As...")), THEME_SAVE_AS);
 
 	if (is_main_editor) {
-		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_script", TTRC("New Script..."), KeyModifierMask::CMD_OR_CTRL | Key::N), FILE_MENU_NEW_SCRIPT);
-		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_textfile", TTRC("New Text File..."), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::N), FILE_MENU_NEW_TEXTFILE);
+		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_script", TTRC("New Script..."), KeyModifierMask::CMD_OR_CTRL | Key::N), FILE_MENU_NEW);
 		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/open", TTRC("Open...")), FILE_MENU_OPEN);
 	} else {
 		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_shader", TTRC("New Shader..."), KeyModifierMask::CMD_OR_CTRL | Key::N), FILE_MENU_NEW_SHADER);
@@ -4327,6 +4339,17 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	file_dialog = memnew(EditorFileDialog);
 	add_child(file_dialog);
 	file_dialog->connect("file_selected", callable_mp(this, &DocumentEditorContainer::_file_dialog_action));
+
+	// The File menu and the Code area both ask for the kind of script first.
+	if (is_main_editor) {
+		code_script_types = memnew(PopupMenu);
+		code_script_types->add_separator(TTRC("Script type"));
+		for (int i = 0; i < int(std::size(code_script_kinds)); i++) {
+			code_script_types->add_item(TTR(code_script_kinds[i].label), i);
+		}
+		code_script_types->connect(SceneStringName(id_pressed), callable_mp(this, &DocumentEditorContainer::_new_code_script));
+		add_child(code_script_types);
+	}
 
 	shader_create_dialog = memnew(ShaderCreateDialog);
 	shader_create_dialog->connect("shader_created", callable_mp(this, &DocumentEditorContainer::_resource_created));
