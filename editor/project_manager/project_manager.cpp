@@ -17,6 +17,7 @@
 #include "editor/inspector/editor_inspector.h"
 #include "editor/project_manager/launcher_art.h"
 #include "editor/project_manager/new_project_page.h"
+#include "editor/project_manager/project_clone.h"
 #include "editor/project_manager/project_dialog.h"
 #include "editor/project_manager/project_form.h"
 #include "editor/project_manager/project_list.h"
@@ -232,6 +233,7 @@ void ProjectManager::_update_theme(bool in_skip_creation) {
 		search_box->set_right_icon(get_editor_theme_icon("Search"));
 		new_project_button->set_button_icon(get_editor_theme_icon("Add"));
 		open_project_button->set_button_icon(get_editor_theme_icon("Load"));
+		clone_project_button->set_button_icon(get_editor_theme_icon("Download"));
 		more_button->set_button_icon(get_editor_theme_icon("GuiEllipsis"));
 		learn_button->set_button_icon(get_editor_theme_icon("Help"));
 		quick_settings_button->set_button_icon(get_editor_theme_icon("Tools"));
@@ -389,6 +391,10 @@ void ProjectManager::_build_header(Entity *in_parent) {
 	open_project_button->set_tooltip_text(TTRC("Open a folder that already holds a project."));
 	open_project_button->set_shortcut(ED_SHORTCUT("project_manager/import_project", TTRC("Import Project"), KeyModifierMask::CMD_OR_CTRL | Key::I));
 	row->add_child(open_project_button);
+
+	clone_project_button = _make_button(TTRC("Clone"), "LauncherOutlineButton", member_callable(this, &ProjectManager::_clone_project));
+	clone_project_button->set_tooltip_text(TTRC("Copy a project from a Git address."));
+	row->add_child(clone_project_button);
 }
 
 void ProjectManager::_build_filter_row(Entity *in_parent) {
@@ -904,6 +910,18 @@ void ProjectManager::_install_project(const String &in_zip_path, const String &i
 void ProjectManager::_import_project() {
 	project_dialog->get_form()->set_mode(ProjectForm::MODE_IMPORT);
 	project_dialog->ask_for_path_and_show();
+}
+
+void ProjectManager::_clone_project() {
+	project_clone->show_dialog();
+}
+
+void ProjectManager::_on_project_cloned(const String &in_path) {
+	if (!FileAccess::exists(in_path.path_join("project.orblit"))) {
+		_show_error(vformat(TTR("The folder \"%s\" was copied, but it holds no Orblit project."), in_path));
+		return;
+	}
+	_on_project_created(in_path, false);
 }
 
 void ProjectManager::_new_project(const String &in_template_id) {
@@ -1685,6 +1703,10 @@ ProjectManager::ProjectManager() {
 		project_dialog = heap_new(ProjectDialog);
 		_connect_form(project_dialog->get_form());
 		add_child(project_dialog);
+
+		project_clone = heap_new(ProjectClone);
+		project_clone->connect("project_cloned", member_callable(this, &ProjectManager::_on_project_cloned));
+		add_child(project_clone);
 
 		error_dialog = heap_new(AcceptDialog);
 		error_dialog->set_title(TTRC("Error"));
