@@ -9,6 +9,7 @@
 #include "core/object/ref_counted.h"
 #include "core/os/main_loop.h"
 #include "core/os/thread_safe.h"
+#include "scene/stage/entity_list.h"
 #include "scene/stage/stage_fti.h"
 
 #include <cstdlib>
@@ -58,8 +59,7 @@ public:
 };
 
 struct StageGroup {
-	Vector<Entity *> nodes;
-	bool changed = false;
+	EntityList nodes;
 };
 
 class Stage : public MainLoop {
@@ -75,10 +75,8 @@ private:
 
 	struct ProcessGroup {
 		CallQueue call_queue;
-		Vector<Entity *> nodes;
-		Vector<Entity *> physics_nodes;
-		bool node_order_dirty = true;
-		bool physics_node_order_dirty = true;
+		EntityList nodes;
+		EntityList physics_nodes;
 		bool removed = false;
 		Entity *owner = nullptr;
 		uint64_t last_pass = 0;
@@ -164,8 +162,6 @@ private:
 	HashMap<UGCall, Vector<Variant>, UGCall> unique_group_calls;
 	bool ugc_locked = false;
 	void _flush_ugc();
-
-	_FORCE_INLINE_ void _update_group_order(StageGroup &g);
 
 	TypedArray<Entity> _get_nodes_in_group(const StringName &p_group);
 
