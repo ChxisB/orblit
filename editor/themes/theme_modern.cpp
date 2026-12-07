@@ -642,6 +642,14 @@ static void _shape_dialogs(const Ref<EditorTheme> &p_theme, const EditorPalette 
 	p_theme->set_constant("buttons_min_height", "AcceptDialog", EDSCALE_RND(32));
 	p_theme->set_constant("buttons_min_width", "AcceptDialog", 0);
 
+	// The buttons sit at the right end of a strip a little darker than the body, closed off by a rule.
+	Ref<StyleBoxFlat> footer = _box(p_palette.window.lerp(p_palette.panel, 0.5), p_palette.line, 0, 18);
+	footer->set_border_width_all(0);
+	footer->set_border_width(SIDE_TOP, 1);
+	footer->set_content_margin(SIDE_TOP, EDSCALE_RND(13));
+	footer->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(12));
+	p_theme->set_stylebox("footer", "AcceptDialog", footer);
+
 	// A window the editor embeds draws its own title strip. It takes the body colour so the two read as one card.
 	Ref<StyleBoxFlat> frame = p_theme->get_stylebox("embedded_border", "Window")->duplicate();
 	frame->set_bg_color(p_palette.panel);
