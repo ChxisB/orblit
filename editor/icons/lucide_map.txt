@@ -131,8 +131,11 @@ CenterView focus #e0e0e0
 ChainIK3D bone #b56d6d
 CharacterBody2D person-standing #8da5f3
 CharacterBody3D person-standing #fc7f7f
+Check check #e0e0e0
 CheckBox square-check #8eef97
 CheckButton toggle-right #8eef97
+ChevronLeft chevron-left #e0e0e0
+ChevronRight chevron-right #e0e0e0
 CircleShape2D circle #5fb2ff
 ClassList list-tree #e0e0e0
 Clear eraser #e0e0e0
@@ -684,6 +687,9 @@ RemoteTransform3D radio #fc7f7f
 Remove minus #e0e0e0
 RemoveInternal minus #e0e0e0
 Rename pencil-line #e0e0e0
+RendererCompatibility globe #e0e0e0
+RendererForward sparkles #e0e0e0
+RendererMobile smartphone #e0e0e0
 Reparent corner-down-right #5fff97
 ReparentToNewNode corner-down-right #5fff97
 ReplaceText replace #e0e0e0
