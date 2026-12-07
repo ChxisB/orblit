@@ -20,7 +20,6 @@ TEST_FORCE_LINK(test_scale_bench)
 #include "scene/resources/prefab.h"
 #include "scene/resources/spatial/mesh_library.h"
 #include "scene/resources/spatial/primitive_meshes.h"
-#include "scene/spatial/entity_spatial.h"
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
@@ -45,6 +44,10 @@ TEST_FORCE_LINK(test_scale_bench)
 #include "scene/spatial/navigation/navigation_region_spatial.h"
 #include "systems/navigation_spatial/navigation_system_spatial.h"
 #endif // MODULE_NAVIGATION_SPATIAL_ENABLED
+
+#ifndef SPATIAL_DISABLED
+#include "scene/spatial/entity_spatial.h"
+#endif // SPATIAL_DISABLED
 
 #ifndef PHYSICS_SPATIAL_DISABLED
 #include "scene/resources/spatial/sphere_shape_spatial.h"
@@ -432,6 +435,7 @@ static uint64_t run_one_step(int p_count) {
 	return now() - mark;
 }
 
+#ifndef SPATIAL_DISABLED
 static void fill_spatial(Rig &p_rig, int p_count) {
 	for (int i = 0; i < p_count; i++) {
 		Entity3D *child = memnew(Entity3D);
@@ -467,6 +471,7 @@ static uint64_t move_spatial_parent(int p_count) {
 	memdelete(root);
 	return took;
 }
+#endif // SPATIAL_DISABLED
 
 static uint64_t duplicate_flat_tree(int p_count) {
 	Rig rig;
@@ -949,6 +954,7 @@ static uint64_t set_grid_cells(int p_count) {
 }
 #endif // MODULE_GRIDMAP_ENABLED
 
+#ifndef SPATIAL_DISABLED
 // One second long, moves a node a unit along x.
 static Ref<Animation> unit_slide_animation() {
 	Ref<Animation> animation;
@@ -1013,6 +1019,7 @@ static uint64_t run_frame_of_animation_players(int p_count) {
 	CHECK(targets[0]->get_position().x > before);
 	return took;
 }
+#endif // SPATIAL_DISABLED
 
 #ifdef MODULE_NAVIGATION_SPATIAL_ENABLED
 // A map of its own, so the rows do not depend on what the stage's world made.
@@ -1133,8 +1140,10 @@ static const Entry SCENARIOS[] = {
 	{ "run a frame after one free", run_frame_after_one_free },
 	{ "ask a group after one join", ask_group_after_one_join },
 	{ "run one step", run_one_step },
+#ifndef SPATIAL_DISABLED
 	{ "move spatial children", move_spatial_children },
 	{ "move a spatial parent", move_spatial_parent },
+#endif // SPATIAL_DISABLED
 	{ "duplicate a flat tree", duplicate_flat_tree },
 	{ "pack a prefab", pack_prefab },
 	{ "instantiate a prefab", instantiate_prefab },
@@ -1160,8 +1169,10 @@ static const Entry SCENARIOS[] = {
 	{ "free tree items", free_tree_items, 64000 },
 	{ "add list items", add_list_items, 64000 },
 	{ "move planar children", move_planar_children },
+#ifndef SPATIAL_DISABLED
 	{ "start animation players", start_animation_players, 64000 },
 	{ "run a frame of animation players", run_frame_of_animation_players, 64000 },
+#endif // SPATIAL_DISABLED
 #ifdef MODULE_NAVIGATION_SPATIAL_ENABLED
 	{ "add navigation regions", add_navigation_regions, 16000 },
 	{ "build a navigation map", build_navigation_map, 16000 },

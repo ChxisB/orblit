@@ -35,7 +35,6 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 
 #ifndef SPATIAL_DISABLED
 #include "scene/resources/spatial/world_spatial.h"
-#include "scene/spatial/entity_spatial.h"
 #endif // SPATIAL_DISABLED
 
 #ifndef PHYSICS_PLANAR_DISABLED

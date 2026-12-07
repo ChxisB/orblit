@@ -430,6 +430,7 @@ def generate_scu_files(max_includes_per_scu):
             "/core/threads",
             "/core/variant",
             "/editor",
+            "/scale",
             "/scene",
             "/startup",
             "/systems",
