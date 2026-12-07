@@ -25,6 +25,21 @@ static Color _get_base_color(EditorThemeManager::ThemeConfiguration &in_config, 
 
 // The palette fixes the tones that the base colour and contrast would otherwise mix. It runs after those are
 // derived, so it also pushes again the ones already stored in the theme.
+// Every palette shares one set of status colors. Each reads on all four window colors.
+static void _apply_status_colors(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
+	in_config.info_color = Color::hex(0x8DB8FFff);
+	in_config.success_color = Color::hex(0x4CC38Aff);
+	in_config.warning_color = Color::hex(0xFFC81Eff);
+	in_config.error_color = Color::hex(0xFF8FA3ff);
+
+	in_theme->set_color("success_color", EditorStringName(Editor), in_config.success_color);
+	in_theme->set_color("warning_color", EditorStringName(Editor), in_config.warning_color);
+	in_theme->set_color("error_color", EditorStringName(Editor), in_config.error_color);
+	in_theme->set_color("success_color_dark_background", EditorStringName(Editor), in_config.success_color);
+	in_theme->set_color("warning_color_dark_background", EditorStringName(Editor), in_config.warning_color);
+	in_theme->set_color("error_color_dark_background", EditorStringName(Editor), in_config.error_color);
+}
+
 static void _apply_palette(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	const EditorPalette &palette = *in_config.palette;
 
@@ -86,6 +101,8 @@ static void _apply_palette(const Ref<EditorTheme> &in_theme, EditorThemeManager:
 	in_config.icon_pressed_color = palette.accent_text * 1.15;
 	in_config.icon_pressed_color.a = 1.0;
 	in_theme->set_color("icon_pressed_color", EditorStringName(Editor), in_config.icon_pressed_color);
+
+	_apply_status_colors(in_theme, in_config);
 }
 
 static Ref<StyleBoxFlat> _box(const Color &in_fill, const Color &in_edge, int in_radius, int in_pad_h) {
