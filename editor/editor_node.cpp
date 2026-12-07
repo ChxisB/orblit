@@ -1705,7 +1705,7 @@ void EditorNode::_titlebar_resized() {
 	const int right_edge = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
 	right_menu_spacer->set_custom_minimum_size(Size2(right_edge + EDSCALE_RND(MENU_ROW_PAD_RIGHT), 0));
 	if (title_bar) {
-		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(menu_type != MENU_TYPE_GLOBAL, margin.z - title_bar->get_global_position().y)));
+		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(menu_type == MENU_TYPE_FULL, margin.z - title_bar->get_global_position().y)));
 	}
 }
 
