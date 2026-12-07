@@ -349,6 +349,16 @@ TEST_CASE("[Editor][NewProject] The steps are drawn from the palette") {
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][Launcher] The page headings follow the Start and Projects boards") {
+	EditorThemeManager::initialize();
+	const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+	CHECK(theme->get_font_size("font_size", "LauncherHeading") == EDSCALE_RND(40));
+	CHECK(theme->get_font_size("font_size", "LauncherPageHeading") == EDSCALE_RND(26));
+
+	EditorThemeManager::finalize();
+}
+
 TEST_CASE("[Editor][NewProject] The renderer icons exist") {
 	EditorThemeManager::initialize();
 	const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
