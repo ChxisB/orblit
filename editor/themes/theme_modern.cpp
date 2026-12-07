@@ -663,6 +663,17 @@ static void _shape_tooltips(const Ref<EditorTheme> &in_theme, const EditorPalett
 	in_theme->set_color(SCENE_NAME(font_color), "TooltipLabel", in_palette.text);
 }
 
+// A number field of a vector is a sunk field of its own. The axis letters use one colour set on every palette.
+static void _shape_inspector(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> field = _box(in_palette.field, in_palette.line, EDSCALE_RND(10), 0);
+	in_theme->set_stylebox("flat_bg", "EditorSpinSlider", field);
+	in_theme->set_stylebox("label_bg", "EditorSpinSlider", heap_new(StyleBoxEmpty));
+
+	in_theme->set_color("property_color_x", EditorStringName(Editor), Color::html("#FF8FA3"));
+	in_theme->set_color("property_color_y", EditorStringName(Editor), Color::html("#4CC38A"));
+	in_theme->set_color("property_color_z", EditorStringName(Editor), Color::html("#8DB8FF"));
+}
+
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	// Colors.
 	{
@@ -3549,6 +3560,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_dialogs(in_theme, *in_config.palette);
 		_shape_menus(in_theme, *in_config.palette);
 		_shape_tooltips(in_theme, *in_config.palette);
+		_shape_inspector(in_theme, *in_config.palette);
 		_shape_launcher(in_theme, *in_config.palette);
 	}
 }
