@@ -55,7 +55,7 @@ Entity *make_from_module(const char *p_class, const String &p_name) {
 	return node;
 }
 
-Ref<StandardMaterial3D> paint(const Color &p_albedo) {
+Ref<StandardMaterial3D> matte(const Color &p_albedo) {
 	Ref<StandardMaterial3D> material;
 	material.instantiate();
 	material->set_albedo(p_albedo);
@@ -76,7 +76,7 @@ StaticBody3D *add_block(Entity3D *p_root, const String &p_name, const Vector3 &p
 	MeshInstance3D *look = memnew(MeshInstance3D);
 	look->set_name("Mesh");
 	look->set_mesh(mesh);
-	look->set_material_override(paint(Color(0.55f, 0.58f, 0.62f)));
+	look->set_material_override(matte(Color(0.55f, 0.58f, 0.62f)));
 	block->add_child(look);
 
 	Ref<BoxShape3D> shape;
@@ -177,7 +177,7 @@ Entity *build_third_person() {
 	MeshInstance3D *look = memnew(MeshInstance3D);
 	look->set_name("Mesh");
 	look->set_mesh(capsule);
-	look->set_material_override(paint(Color(0.9f, 0.5f, 0.2f)));
+	look->set_material_override(matte(Color(0.9f, 0.5f, 0.2f)));
 	player->add_child(look);
 
 	Entity *boom = make_from_module("CameraBoom3D", "Boom");
