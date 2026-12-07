@@ -6,6 +6,7 @@
 #include "../rts_match.h"
 #include "../rts_unit_3d.h"
 
+#include "core/object/callable_mp.h"
 #include "scene/stage/stage.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
@@ -386,6 +387,162 @@ TEST_CASE("[Stage][RtsMatch] A team added after the start is paid the starting r
 	CHECK(rig.match->get_amount(2, "wood") == 100.0f);
 	CHECK(rig.match->get_amount(1, "wood") == 100.0f);
 	CHECK(rig.match->get_amount(0, "wood") == 125.0f);
+}
+
+static RtsUnit3D *unit_at(const Array &p_units, int p_index) {
+	return Object::cast_to<RtsUnit3D>(p_units[p_index]);
+}
+
+TEST_CASE("[Stage][RtsMatch] Units come back in the order they joined, minus the dead") {
+	Rig rig;
+	const Ref<RtsUnitDefinition> definition = make_definition("grunt", 10.0f, 10.0f);
+	RtsUnit3D *units[5];
+	for (int i = 0; i < 5; i++) {
+		units[i] = rig.match->spawn_unit(definition, 0, Vector3(float(i), 0, 0));
+	}
+	units[1]->take_damage(100.0f);
+	units[3]->take_damage(100.0f);
+	CHECK(rig.match->get_unit_count(0) == 3);
+	CHECK(rig.match->get_unit_count(0, "grunt") == 3);
+	const Array alive = rig.match->get_units(0);
+	REQUIRE(alive.size() == 3);
+	CHECK(unit_at(alive, 0) == units[0]);
+	CHECK(unit_at(alive, 1) == units[2]);
+	CHECK(unit_at(alive, 2) == units[4]);
+}
+
+TEST_CASE("[Stage][RtsMatch] A crowd of two thousand comes and goes and the team is defeated by the last death") {
+	Rig rig;
+	SIGNAL_WATCH(rig.match, "team_defeated");
+	const Ref<RtsUnitDefinition> definition = make_definition("grunt", 2.0f, 10.0f);
+	LocalVector<RtsUnit3D *> units;
+	for (int i = 0; i < 2000; i++) {
+		units.push_back(rig.match->spawn_unit(definition, i % 2, Vector3(float(i % 40) - 20.0f, 0, float(i / 40 % 40) - 20.0f)));
+	}
+	CHECK(rig.match->get_unit_count(0) == 1000);
+	CHECK(rig.match->get_unit_count(1) == 1000);
+	CHECK(rig.match->get_units(1).size() == 1000);
+	for (int i = 0; i < 2000; i += 2) {
+		units[i]->take_damage(100.0f);
+	}
+	CHECK(rig.match->get_unit_count(0) == 0);
+	CHECK(rig.match->get_unit_count(1) == 1000);
+	CHECK(rig.match->is_team_defeated(0));
+	CHECK_FALSE(rig.match->is_team_defeated(1));
+	SIGNAL_CHECK("team_defeated", one_emit(0));
+	SIGNAL_UNWATCH(rig.match, "team_defeated");
+}
+
+TEST_CASE("[Stage][RtsMatch] A unit that changes team or definition moves in the counts and in targeting") {
+	Rig rig;
+	const Ref<RtsUnitDefinition> definition = make_definition("grunt", 10.0f);
+	rig.match->spawn_unit(definition, 1, Vector3());
+	RtsUnit3D *mover = rig.match->spawn_unit(definition, 0, Vector3(4, 0, 0));
+	rig.match->refresh_vision();
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(), 20.0f) == mover);
+
+	mover->set_team(1);
+	rig.match->refresh_vision();
+	CHECK(rig.match->get_unit_count(0) == 0);
+	CHECK(rig.match->get_unit_count(1) == 2);
+	CHECK(rig.match->get_units(1).size() == 2);
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(), 20.0f) == nullptr);
+
+	mover->set_team(0);
+	rig.match->refresh_vision();
+	CHECK(rig.match->get_unit_count(0) == 1);
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(), 20.0f) == mover);
+
+	CHECK(rig.match->get_unit_count(0, "grunt") == 1);
+	mover->set_definition(make_definition("archer", 10.0f));
+	CHECK(rig.match->get_unit_count(0, "grunt") == 0);
+	CHECK(rig.match->get_unit_count(0, "archer") == 1);
+	CHECK(rig.match->get_unit_count(0) == 1);
+}
+
+TEST_CASE("[Stage][RtsMatch] A unit moved from outside is found where it stands once the transform settles") {
+	Rig rig;
+	rig.match->spawn_unit(make_definition("watcher", 30.0f), 1, Vector3());
+	RtsUnit3D *enemy = rig.match->spawn_unit(make_definition("grunt", 1.0f), 0, Vector3(15, 0, 15));
+	rig.match->refresh_vision();
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(-15, 0, -15), 5.0f) == nullptr);
+
+	enemy->set_global_position(Vector3(-15, 0, -14));
+	enemy->force_update_transform();
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(-15, 0, -15), 5.0f) == enemy);
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(15, 0, 15), 5.0f) == nullptr);
+}
+
+class DeathProbe : public Object {
+	ORBLIT_CLASS(DeathProbe, Object);
+
+public:
+	RtsMatch *match = nullptr;
+	int count_seen = -1;
+	RtsUnit3D *nearest_seen = nullptr;
+
+	void on_died(Object *p_unit) {
+		count_seen = match->get_unit_count(0);
+		nearest_seen = match->get_nearest_enemy(1, Vector3(), 40.0f);
+	}
+};
+
+TEST_CASE("[Stage][RtsMatch] A handler of unit_died sees the unit already gone") {
+	Rig rig;
+	const Ref<RtsUnitDefinition> definition = make_definition("grunt", 10.0f, 10.0f);
+	rig.match->spawn_unit(make_definition("watcher", 30.0f), 1, Vector3());
+	RtsUnit3D *dying = rig.match->spawn_unit(definition, 0, Vector3(4, 0, 0));
+	RtsUnit3D *standing = rig.match->spawn_unit(definition, 0, Vector3(8, 0, 0));
+	rig.match->refresh_vision();
+	DeathProbe *probe = memnew(DeathProbe);
+	probe->match = rig.match;
+	rig.match->connect("unit_died", callable_mp(probe, &DeathProbe::on_died));
+
+	dying->take_damage(100.0f);
+	CHECK(probe->count_seen == 1);
+	CHECK(probe->nearest_seen == standing);
+	memdelete(probe);
+}
+
+TEST_CASE("[Stage][RtsMatch] Units at the same reach go to the one that joined later") {
+	Rig rig;
+	const Ref<RtsUnitDefinition> definition = make_definition("grunt", 1.0f);
+	rig.match->spawn_unit(make_definition("watcher", 12.0f), 1, Vector3());
+	rig.match->spawn_unit(definition, 0, Vector3(5, 0, 0));
+	RtsUnit3D *later = rig.match->spawn_unit(definition, 0, Vector3(-5, 0, 0));
+	rig.match->refresh_vision();
+	CHECK(rig.match->get_nearest_enemy(1, Vector3(), 10.0f) == later);
+}
+
+TEST_CASE("[Stage][RtsMatch] A dead unit that changes team does not rejoin the match") {
+	Rig rig;
+	const Ref<RtsUnitDefinition> definition = make_definition("grunt", 10.0f, 10.0f);
+	RtsUnit3D *unit = rig.match->spawn_unit(definition, 0, Vector3(3, 0, 0));
+	unit->take_damage(100.0f);
+	unit->set_team(1);
+	unit->set_definition(make_definition("archer", 10.0f, 10.0f));
+	CHECK(rig.match->get_unit_count(0) == 0);
+	CHECK(rig.match->get_unit_count(1) == 0);
+	CHECK(rig.match->get_units(1).size() == 0);
+	rig.match->spawn_unit(make_definition("watcher", 12.0f), 0, Vector3());
+	rig.match->refresh_vision();
+	CHECK(rig.match->get_nearest_enemy(0, Vector3(), 20.0f) == nullptr);
+}
+
+TEST_CASE("[Stage][RtsMatch] The vision refreshes at once on the first step and then once each interval") {
+	Rig rig;
+	RtsUnit3D *scout = rig.match->spawn_unit(make_definition("scout", 6.0f), 0, Vector3());
+	CHECK_FALSE(rig.match->is_visible(0, Vector3(4, 0, 0)));
+	rig.match->step_vision(0.016f);
+	CHECK(rig.match->is_visible(0, Vector3(4, 0, 0)));
+
+	scout->set_position(Vector3(-15, 0, 0));
+	rig.match->step_vision(0.05f);
+	CHECK(rig.match->is_visible(0, Vector3(4, 0, 0)));
+	CHECK_FALSE(rig.match->is_visible(0, Vector3(-14, 0, 0)));
+	rig.match->step_vision(0.06f);
+	CHECK_FALSE(rig.match->is_visible(0, Vector3(4, 0, 0)));
+	CHECK(rig.match->is_visible(0, Vector3(-14, 0, 0)));
 }
 
 } // namespace TestRtsMatch

@@ -22,6 +22,7 @@ RtsMatch::RtsMatch() {
 	economies.resize(team_count);
 	has_fielded.resize_initialized(team_count);
 	allies.resize_initialized(team_count);
+	rosters.resize(RtsFogGrid::MAX_TEAMS);
 	_rebuild_grids();
 }
 
@@ -37,7 +38,7 @@ void RtsMatch::_notification(int p_what) {
 			set_step_enabled(false);
 		} break;
 		case NOTIFICATION_STEP: {
-			refresh_vision();
+			step_vision(float(get_step_delta()));
 		} break;
 	}
 }
@@ -51,6 +52,20 @@ void RtsMatch::_rebuild_grids() {
 	fog = RtsFogGrid(width, height);
 	placement = RtsPlacement(width, height, cell_size, map_rect.position);
 	_occupy_footprints();
+	_rebuild_unit_grid();
+}
+
+// The units go back in roster order, team by team, so units of equal reach on two enemy teams may swap places in a
+// tie after a resize.
+void RtsMatch::_rebuild_unit_grid() {
+	unit_grid = RtsUnitGrid(map_rect, cell_size * BUCKET_CELLS);
+	for (const RtsRoster &roster : rosters) {
+		for (const ObjectID &id : roster) {
+			if (const RtsUnit3D *unit = _get_unit(id)) {
+				unit_grid.add(id, unit->get_global_position(), unit->get_extent(), unit->get_team());
+			}
+		}
+	}
 }
 
 // A new grid starts empty, so the structures that stand are put back on it where they stand now.
@@ -172,23 +187,41 @@ RtsUnit3D *RtsMatch::place_structure(const Ref<RtsUnitDefinition> &p_definition,
 
 void RtsMatch::register_unit(RtsUnit3D *p_unit) {
 	ERR_FAIL_COND_MSG(!_is_team(p_unit->get_team()), vformat("A unit of team %d cannot join a match of %d teams.", p_unit->get_team(), team_count));
-	if (roster.has(p_unit->get_instance_id())) {
+	if (unit_grid.has(p_unit->get_instance_id())) {
 		return;
 	}
-	roster.push_back(p_unit->get_instance_id());
+	index_unit(p_unit);
 	has_fielded[p_unit->get_team()] = 1;
 	emit_signal(SNAME("unit_spawned"), p_unit);
 }
 
 void RtsMatch::unregister_unit(RtsUnit3D *p_unit) {
-	roster.erase(p_unit->get_instance_id());
+	unindex_unit(p_unit);
 	_release_footprint(p_unit->get_instance_id());
+}
+
+void RtsMatch::index_unit(const RtsUnit3D *p_unit) {
+	if (p_unit->is_alive() && _is_team(p_unit->get_team())) {
+		rosters[p_unit->get_team()].add(p_unit->get_instance_id());
+		unit_grid.add(p_unit->get_instance_id(), p_unit->get_global_position(), p_unit->get_extent(), p_unit->get_team());
+	}
+}
+
+void RtsMatch::unindex_unit(const RtsUnit3D *p_unit) {
+	const int team = unit_grid.get_team(p_unit->get_instance_id());
+	if (_has_roster(team)) {
+		rosters[team].remove(p_unit->get_instance_id());
+	}
+	unit_grid.remove(p_unit->get_instance_id());
+}
+
+void RtsMatch::move_unit(const RtsUnit3D *p_unit) {
+	unit_grid.move(p_unit->get_instance_id(), p_unit->get_global_position());
 }
 
 // The team loses with its last unit. A game that wants a different rule listens to unit_died instead.
 void RtsMatch::report_death(RtsUnit3D *p_unit) {
 	const int team = p_unit->get_team();
-	unregister_unit(p_unit);
 	emit_signal(SNAME("unit_died"), p_unit);
 	if (_is_team(team) && is_team_defeated(team)) {
 		emit_signal(SNAME("team_defeated"), team);
@@ -197,9 +230,11 @@ void RtsMatch::report_death(RtsUnit3D *p_unit) {
 
 Array RtsMatch::get_units(int p_team) const {
 	Array units;
-	for (const ObjectID &id : roster) {
-		RtsUnit3D *unit = _get_unit(id);
-		if (unit != nullptr && unit->is_alive() && unit->get_team() == p_team) {
+	if (!_has_roster(p_team)) {
+		return units;
+	}
+	for (const ObjectID &id : rosters[p_team]) {
+		if (RtsUnit3D *unit = _get_unit(id)) {
 			units.push_back(unit);
 		}
 	}
@@ -207,42 +242,48 @@ Array RtsMatch::get_units(int p_team) const {
 }
 
 int RtsMatch::get_unit_count(int p_team, const StringName &p_unit_name) const {
+	if (!_has_roster(p_team)) {
+		return 0;
+	}
+	if (p_unit_name.is_empty()) {
+		return rosters[p_team].size();
+	}
 	int count = 0;
-	for (const ObjectID &id : roster) {
+	for (const ObjectID &id : rosters[p_team]) {
 		const RtsUnit3D *unit = _get_unit(id);
-		if (unit == nullptr || !unit->is_alive() || unit->get_team() != p_team) {
+		if (unit == nullptr) {
 			continue;
 		}
 		const Ref<RtsUnitDefinition> definition = unit->get_definition();
-		const bool named = p_unit_name.is_empty() || (definition.is_valid() && definition->get_unit_name() == p_unit_name);
-		count += named ? 1 : 0;
+		count += definition.is_valid() && definition->get_unit_name() == p_unit_name ? 1 : 0;
 	}
 	return count;
 }
 
-RtsUnit3D *RtsMatch::get_nearest_enemy(int p_team, const Vector3 &p_from, float p_range) const {
-	RtsUnit3D *nearest = nullptr;
-	float best = p_range;
-	for (const ObjectID &id : roster) {
-		RtsUnit3D *unit = _get_unit(id);
-		if (unit == nullptr || !unit->is_alive() || !is_enemy(p_team, unit->get_team())) {
-			continue;
-		}
-		const float reach = RtsSteering::get_flat_distance(p_from, unit->get_global_position()) - unit->get_extent();
-		if (reach <= best && is_visible(p_team, unit->get_global_position())) {
-			best = reach;
-			nearest = unit;
-		}
+uint32_t RtsMatch::_get_enemy_mask(int p_team) const {
+	uint32_t mask = 0;
+	for (int team = 0; team < team_count; team++) {
+		mask |= is_enemy(p_team, team) ? 1u << team : 0u;
 	}
-	return nearest;
+	return mask;
+}
+
+RtsUnit3D *RtsMatch::get_nearest_enemy(int p_team, const Vector3 &p_from, float p_range) const {
+	const ObjectID nearest = unit_grid.find_nearest(p_from, p_range, _get_enemy_mask(p_team), [&](const ObjectID &, const Vector3 &p_at) {
+		return is_visible(p_team, p_at);
+	});
+	return _get_unit(nearest);
 }
 
 RtsUnit3D *RtsMatch::get_nearest_drop_off(int p_team, const StringName &p_resource, const Vector3 &p_from) const {
 	RtsUnit3D *nearest = nullptr;
 	float best = Math::INF;
-	for (const ObjectID &id : roster) {
+	if (!_has_roster(p_team)) {
+		return nearest;
+	}
+	for (const ObjectID &id : rosters[p_team]) {
 		RtsUnit3D *unit = _get_unit(id);
-		if (unit == nullptr || !unit->is_alive() || !unit->is_complete() || unit->get_team() != p_team) {
+		if (unit == nullptr || !unit->is_complete()) {
 			continue;
 		}
 		const Ref<RtsUnitDefinition> definition = unit->get_definition();
@@ -262,9 +303,12 @@ bool RtsMatch::is_team_defeated(int p_team) const {
 
 // A structure that is still going up does not meet a need.
 bool RtsMatch::_has_finished(int p_team, const StringName &p_unit_name) const {
-	for (const ObjectID &id : roster) {
+	if (!_has_roster(p_team)) {
+		return false;
+	}
+	for (const ObjectID &id : rosters[p_team]) {
 		const RtsUnit3D *unit = _get_unit(id);
-		if (unit == nullptr || !unit->is_alive() || !unit->is_complete() || unit->get_team() != p_team) {
+		if (unit == nullptr || !unit->is_complete()) {
 			continue;
 		}
 		const Ref<RtsUnitDefinition> definition = unit->get_definition();
@@ -367,12 +411,21 @@ void RtsMatch::_reveal(const RtsUnit3D *p_unit) {
 	}
 }
 
+void RtsMatch::step_vision(float p_delta) {
+	vision_clock += p_delta;
+	if (vision_clock >= VISION_INTERVAL) {
+		vision_clock = 0.0f;
+		refresh_vision();
+	}
+}
+
 void RtsMatch::refresh_vision() {
 	fog.clear_visible();
-	for (const ObjectID &id : roster) {
-		const RtsUnit3D *unit = _get_unit(id);
-		if (unit != nullptr && unit->is_alive()) {
-			_reveal(unit);
+	for (const RtsRoster &roster : rosters) {
+		for (const ObjectID &id : roster) {
+			if (const RtsUnit3D *unit = _get_unit(id)) {
+				_reveal(unit);
+			}
 		}
 	}
 }

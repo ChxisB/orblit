@@ -157,7 +157,8 @@ public:
 	[[nodiscard]] bool has_rally_point() const { return has_rally; }
 	[[nodiscard]] Vector3 get_rally_point() const { return rally_point; }
 
-	void set_team(int p_team) { team = MAX(p_team, 0); }
+	// A unit in a match moves to the roster of the new team at once.
+	void set_team(int p_team);
 	int get_team() const { return team; }
 	void set_definition(const Ref<RtsUnitDefinition> &p_definition);
 	Ref<RtsUnitDefinition> get_definition() const { return definition; }

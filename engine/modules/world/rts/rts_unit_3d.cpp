@@ -32,8 +32,15 @@ void RtsUnit3D::_notification(int p_what) {
 				match_id = match->get_instance_id();
 				match->register_unit(this);
 			}
+			// The match keeps the place of every unit, so a move by any other hand tells it too.
+			set_notify_transform(true);
 			if (!Engine::get_singleton()->is_editor_hint()) {
 				set_step_enabled(true);
+			}
+		} break;
+		case NOTIFICATION_TRANSFORM_CHANGED: {
+			if (RtsMatch *match = get_match()) {
+				match->move_unit(this);
 			}
 		} break;
 		case NOTIFICATION_EXIT_STAGE: {
@@ -105,9 +112,14 @@ void RtsUnit3D::take_damage(float p_amount) {
 	}
 }
 
-// The match hears of the death while the unit is still whole, so a handler can read its team and place.
+// The unit leaves the match first, so a handler that counts or searches never sees it. The match hears of the death
+// while the unit is still whole, so a handler can read its team and place.
 void RtsUnit3D::_die() {
 	alive = false;
+	RtsMatch *match = get_match();
+	if (match != nullptr) {
+		match->unregister_unit(this);
+	}
 	orders.clear();
 	if (RtsEconomy *economy = _get_economy()) {
 		while (!production.is_empty()) {
@@ -115,7 +127,7 @@ void RtsUnit3D::_die() {
 		}
 	}
 	emit_signal(SNAME("died"));
-	if (RtsMatch *match = get_match()) {
+	if (match != nullptr) {
 		match->report_death(this);
 	}
 	if (is_inside_stage()) {
@@ -123,8 +135,26 @@ void RtsUnit3D::_die() {
 	}
 }
 
+void RtsUnit3D::set_team(int p_team) {
+	RtsMatch *match = get_match();
+	if (match != nullptr) {
+		match->unindex_unit(this);
+	}
+	team = MAX(p_team, 0);
+	if (match != nullptr) {
+		match->index_unit(this);
+	}
+}
+
 void RtsUnit3D::set_definition(const Ref<RtsUnitDefinition> &p_definition) {
+	RtsMatch *match = get_match();
+	if (match != nullptr) {
+		match->unindex_unit(this);
+	}
 	definition = p_definition;
+	if (match != nullptr) {
+		match->index_unit(this);
+	}
 	health = get_max_health();
 	weapon = definition.is_valid() ? RtsWeapon(definition->get_attack_range(), definition->get_attack_damage(), definition->get_attack_cooldown()) : RtsWeapon();
 }
@@ -218,6 +248,9 @@ void RtsUnit3D::_walk_to(const Vector3 &p_point, float p_stop_distance, float p_
 	}
 	_face(goal);
 	set_global_position(RtsSteering::get_step(from, goal, definition->get_move_speed() * p_delta, 0.0f));
+	if (RtsMatch *match = get_match()) {
+		match->move_unit(this);
+	}
 }
 
 void RtsUnit3D::_shoot(RtsUnit3D *p_target) {
