@@ -51,6 +51,8 @@ TEST_CASE("[Editor][ProjectClone] The folder name comes from the last part of th
 	CHECK(ProjectClone::name_from_url("git@github.com:user/project.git") == "project");
 	CHECK(ProjectClone::name_from_url("/home/me/projects/harbour") == "harbour");
 	CHECK(ProjectClone::name_from_url("project.git") == "project");
+	CHECK(ProjectClone::name_from_url("C:\\Users\\me\\harbour") == "harbour");
+	CHECK(ProjectClone::name_from_url("C:\\Users\\me\\harbour\\") == "harbour");
 }
 
 TEST_CASE("[Editor][ProjectClone] Only an address git can read is valid") {
@@ -137,6 +139,38 @@ TEST_CASE("[Editor][ProjectClone] A clone from a local repository lands in the f
 	Array expected;
 	expected.push_back(expected_args);
 	SIGNAL_CHECK("project_cloned", expected);
+	SIGNAL_UNWATCH(clone, "project_cloned");
+	memdelete(clone);
+}
+
+TEST_CASE("[Editor][ProjectClone] A dialog closed mid-clone does not open the project") {
+	if (!run_git(args_of({ "--version" }))) {
+		MESSAGE("Git is not installed, so this check does nothing.");
+		return;
+	}
+	const String root = TestUtils::get_temp_path("project_clone_abandon");
+	const String source = root.path_join("source");
+	const String parent = root.path_join("into");
+	DirAccess::make_dir_recursive_absolute(source);
+	DirAccess::make_dir_recursive_absolute(parent);
+	REQUIRE(run_git(args_of({ "init", "-q", source })));
+	REQUIRE(run_git(args_of({ "-C", source, "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "--allow-empty", "-m", "first" })));
+
+	ProjectClone *clone = memnew(ProjectClone);
+	SIGNAL_WATCH(clone, "project_cloned");
+	TestProjectCloneAccessor::folder(clone)->set_text(parent);
+	TestProjectCloneAccessor::url(clone)->set_text(source);
+	TestProjectCloneAccessor::url(clone)->emit_signal(SceneStringName(text_changed), source);
+	REQUIRE_FALSE(clone->get_ok_button()->is_disabled());
+
+	clone->get_ok_button()->emit_signal(SceneStringName(pressed));
+	clone->get_cancel_button()->emit_signal(SceneStringName(pressed));
+	for (int i = 0; i < 100; i++) {
+		MessageQueue::get_singleton()->flush();
+		OS::get_singleton()->delay_usec(50000);
+	}
+
+	SIGNAL_CHECK_FALSE("project_cloned");
 	SIGNAL_UNWATCH(clone, "project_cloned");
 	memdelete(clone);
 }
