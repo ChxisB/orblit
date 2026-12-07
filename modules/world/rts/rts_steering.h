@@ -14,14 +14,12 @@ namespace RtsSteering {
 	return Vector2(in_to.x - in_from.x, in_to.z - in_from.z).length();
 }
 
-// The spot after one step toward a point. The mover stops once it is within the stop distance, and never steps past it.
-// A target or a speed that is not finite leaves the mover where it is.
-[[nodiscard]] inline Vector3 get_step(const Vector3 &in_from, const Vector3 &in_to, float in_speed, float in_delta_arg, float in_stop_distance) {
+// The spot after moving in_travel meters toward a point. The mover stops once it is within the stop distance, and never
+// steps past it. A target or a travel that is not finite leaves the mover where it is.
+[[nodiscard]] inline Vector3 get_step(const Vector3 &in_from, const Vector3 &in_to, float in_travel, float in_stop_distance) {
 	const float distance = get_flat_distance(in_from, in_to);
-	const float stop = MAX(in_stop_distance, 0.0f);
-	const float step = in_speed * in_delta_arg;
-	const float travel = MIN(step, distance - stop);
-	if (!Math::is_finite(distance) || !Math::is_finite(step) || travel <= 0.0f) {
+	const float travel = MIN(in_travel, distance - MAX(in_stop_distance, 0.0f));
+	if (!Math::is_finite(distance) || !Math::is_finite(in_travel) || travel <= 0.0f) {
 		return in_from;
 	}
 	const float along = travel / distance;

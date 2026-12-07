@@ -34,25 +34,42 @@ void RtsMatch::_notification(int in_what) {
 	}
 }
 
-// The fog and the placement grid share one cell size, so a cell of one is a cell of the other.
+// The fog and the placement grid share one cell size, so a cell of one is a cell of the other. A grid side is capped,
+// so a map too big for the cell size gets bigger cells and no part of the map falls off the grid.
 void RtsMatch::_rebuild_grids() {
+	cell_size = MAX(cell_size, MAX(map_rect.size.x, map_rect.size.y) / RtsFogGrid::MAX_SIDE);
 	const int width = int(Math::ceil(map_rect.size.x / cell_size));
 	const int height = int(Math::ceil(map_rect.size.y / cell_size));
 	fog = RtsFogGrid(width, height);
 	placement = RtsPlacement(width, height, cell_size, map_rect.position);
+	_occupy_footprints();
 }
 
-// Caps first, so a start above a cap is clipped the same way later income is.
+// A new grid starts empty, so the structures that stand are put back on it where they stand now.
+void RtsMatch::_occupy_footprints() {
+	for (KeyValue<ObjectID, Footprint> &entry : footprints) {
+		if (const RtsUnit3D *structure = _get_unit(entry.key)) {
+			entry.value.cell = placement.get_origin_cell(structure->get_global_position(), entry.value.size);
+			placement.occupy(entry.value.cell, entry.value.size);
+		}
+	}
+}
+
 void RtsMatch::_start() {
 	if (has_started) {
 		return;
 	}
 	has_started = true;
+	_fund(0);
+}
+
+// Caps first, so a start above a cap is clipped the same way later income is.
+void RtsMatch::_fund(int in_first_team) {
 	_apply_caps();
 	const RtsCost start = RtsUnitDefinition::get_amounts(starting_resources);
-	for (RtsEconomy &economy : economies) {
+	for (int team = in_first_team; team < economies.size(); team++) {
 		for (const RtsAmount &entry : start) {
-			economy.deposit(entry.resource, entry.amount);
+			economies[team].deposit(entry.resource, entry.amount);
 		}
 	}
 }
@@ -121,7 +138,7 @@ bool RtsMatch::can_place(const Ref<RtsUnitDefinition> &in_definition, int in_tea
 		return false;
 	}
 	const Vector2i size = in_definition->get_footprint();
-	return placement.fits(placement.get_origin_cell(in_point, size), size) && can_afford(in_team, in_definition->get_cost());
+	return has_requirements(in_team, in_definition) && can_afford(in_team, in_definition->get_cost()) && placement.fits(placement.get_origin_cell(in_point, size), size);
 }
 
 Vector3 RtsMatch::get_structure_center(const Ref<RtsUnitDefinition> &in_definition, const Vector3 &in_point) const {
@@ -202,7 +219,7 @@ RtsUnit3D *RtsMatch::get_nearest_enemy(int in_team, const Vector3 &in_from, floa
 		if (unit == nullptr || !unit->is_alive() || unit->get_team() == in_team) {
 			continue;
 		}
-		const float reach = RtsSteering::get_flat_distance(in_from, unit->get_global_position()) - unit->get_radius();
+		const float reach = RtsSteering::get_flat_distance(in_from, unit->get_global_position()) - unit->get_extent();
 		if (reach <= best && is_visible(in_team, unit->get_global_position())) {
 			best = reach;
 			nearest = unit;
@@ -293,9 +310,13 @@ bool RtsMatch::is_explored(int in_team, const Vector3 &in_point) const {
 }
 
 void RtsMatch::set_team_count(int in_count) {
+	const int before = economies.size();
 	team_count = CLAMP(in_count, 1, RtsFogGrid::MAX_TEAMS);
 	economies.resize(team_count);
 	has_fielded.resize_initialized(team_count);
+	if (has_started) {
+		_fund(before);
+	}
 }
 
 // Before the match starts the caps wait for _start. After it, a new cap takes effect at once.

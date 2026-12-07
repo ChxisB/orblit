@@ -10,7 +10,7 @@
 
 // What each team can see. Every cell has one bit per team for "seen right now" and one for "seen at some time", so
 // up to eight teams share two bytes a cell. Cells are whole numbers. The match turns world spots into cells.
-class RtsFogGrid {
+class RtsFogGrid final {
 public:
 	static constexpr int MAX_TEAMS = 8;
 	static constexpr int MAX_SIDE = 2048;

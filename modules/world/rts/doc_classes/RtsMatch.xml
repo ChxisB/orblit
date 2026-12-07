@@ -28,7 +28,7 @@
 			<param index="1" name="team" type="int" />
 			<param index="2" name="point" type="Vector3" />
 			<description>
-				Returns [code]true[/code] when [method place_structure] would succeed: the definition is a structure, the footprint fits on free cells inside the map and the team can pay.
+				Returns [code]true[/code] when [method place_structure] would succeed: the definition is a structure, the team owns the units that [member RtsUnitDefinition.needs] lists, the team can pay and the footprint fits on free cells inside the map.
 			</description>
 		</method>
 		<method name="deposit">
@@ -70,7 +70,7 @@
 			<param index="1" name="from" type="Vector3" />
 			<param index="2" name="range" type="float" />
 			<description>
-				Returns the closest living enemy of [param team] within [param range] of [param from], measured over the ground to the edge of its radius. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
+				Returns the closest living enemy of [param team] within [param range] of [param from], measured over the ground to the edge of its body. The body is its radius for a unit and its footprint for a structure. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
 			</description>
 		</method>
 		<method name="get_structure_center" qualifiers="const">
@@ -162,7 +162,7 @@
 	</methods>
 	<members>
 		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="2.0">
-			The side of a grid cell in meters, at least [code]0.25[/code]. The fog and the structure grid share it.
+			The side of a grid cell in meters, at least [code]0.25[/code]. The fog and the structure grid share it. A grid is at most 2048 cells on a side, so a map that needs more raises this value until it fits.
 		</member>
 		<member name="map_rect" type="Rect2" setter="set_map_rect" getter="get_map_rect" default="Rect2(-64, -64, 128, 128)">
 			The area of the ground the fog and the structure grid cover, in meters on x and z. A rectangle with no area is ignored.
@@ -174,7 +174,7 @@
 			What every team receives when the match first enters the stage, keyed by resource name.
 		</member>
 		<member name="team_count" type="int" setter="set_team_count" getter="get_team_count" default="2">
-			How many teams play, from [code]1[/code] to [code]8[/code]. Teams are numbered from [code]0[/code].
+			How many teams play, from [code]1[/code] to [code]8[/code]. Teams are numbered from [code]0[/code]. A team added after the match started gets [member starting_resources] at once.
 		</member>
 	</members>
 	<signals>
