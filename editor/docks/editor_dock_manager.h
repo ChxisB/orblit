@@ -137,7 +137,6 @@ public:
 
 	void set_floating_docks(FloatingDocks *in_floating_docks) { floating_docks = in_floating_docks; }
 	bool can_unpin_dock(const EditorDock *in_dock) const;
-	bool is_dock_unpinned(const EditorDock *in_dock) const;
 	void unpin_dock(EditorDock *in_dock);
 	void pin_dock(EditorDock *in_dock);
 	void unpin_side_docks();
