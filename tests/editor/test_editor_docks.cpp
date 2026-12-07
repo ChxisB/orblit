@@ -63,6 +63,12 @@ TEST_CASE("[Editor][EditorDocks] A tab is text over a rule with an accent rule u
 			CHECK_MESSAGE(!idle->is_draw_center_enabled(), type);
 			CHECK_MESSAGE(idle->get_border_width(SIDE_BOTTOM) == 0, type);
 			CHECK_MESSAGE(hover->get_bg_color() == palette->raised, type);
+			for (const Ref<StyleBoxFlat> &tab : { open, idle, hover }) {
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_LEFT) == EDSCALE_RND(12), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(12), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_TOP) == EDSCALE_RND(6), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(6), type);
+			}
 			CHECK_MESSAGE(hover->get_border_width(SIDE_BOTTOM) == 0, type);
 		}
 
