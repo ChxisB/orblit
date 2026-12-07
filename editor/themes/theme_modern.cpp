@@ -612,6 +612,12 @@ static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	focus->set_shadow_size(EDSCALE_RND(3));
 	in_theme->set_stylebox("focus", "LineEdit", focus);
 
+	// A text area is a taller field. A code editor inherits from it, so it keeps the stock surface first.
+	for (const char *name : { "normal", "focus", "read_only" }) {
+		in_theme->set_stylebox(name, "CodeEdit", in_theme->get_stylebox(name, "TextEdit"));
+		in_theme->set_stylebox(name, "TextEdit", in_theme->get_stylebox(name, "LineEdit"));
+	}
+
 	// A drop-down is a field with an arrow, so it takes the field's fill and edges.
 	const Ref<StyleBoxFlat> normal = _box(in_palette.field, in_palette.line, radius, 10);
 	const Ref<StyleBoxFlat> hover = _box(in_palette.field, in_palette.control_edge_lit, radius, 10);
