@@ -202,6 +202,25 @@ TEST_CASE("[Editor][EditorControls] A vector number is a sunk field and the axis
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][EditorControls] Every palette shares the board's four status colors") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		CHECK_MESSAGE(theme->get_color("success_color", EditorStringName(Editor)) == Color::html("#4CC38A"), name);
+		CHECK_MESSAGE(theme->get_color("warning_color", EditorStringName(Editor)) == Color::html("#FFC81E"), name);
+		CHECK_MESSAGE(theme->get_color("error_color", EditorStringName(Editor)) == Color::html("#FF8FA3"), name);
+		CHECK_MESSAGE(theme->get_color("note_color", "EditorHelp") == Color::html("#8DB8FF"), name);
+		CHECK_MESSAGE(theme->get_color("error_color_dark_background", EditorStringName(Editor)) == Color::html("#FF8FA3"), name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
 } // namespace TestEditorControls
 
 #endif // TOOLS_ENABLED
