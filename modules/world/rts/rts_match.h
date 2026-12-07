@@ -1,0 +1,115 @@
+/**************************************************************************/
+/*  rts_match.h                                                           */
+
+#pragma once
+
+#include "rts_economy.h"
+#include "rts_fog_grid.h"
+#include "rts_placement.h"
+#include "rts_unit_definition.h"
+
+#include "core/containers/hash_map.h"
+#include "core/containers/local_vector.h"
+#include "scene/stage/entity.h"
+
+class RtsUnit3D;
+
+namespace RtsGroups {
+inline StringName matches() {
+	return CACHED_NAME("orblit_rts_matches");
+}
+} // namespace RtsGroups
+
+// One game of strategy. It owns what the teams share: a stock of resources for each team, the fog, the grid that
+// structures sit on and the roster of living units. Units join it when they enter the stage, so it never scans the tree.
+// Every team is an enemy of every other team.
+// shortcut: queries scan the roster, so a few hundred units are fine, add a grid of buckets when a profile asks.
+// shortcut: vision refreshes every physics step, throttle it when many units make it show up in a profile.
+class RtsMatch final : public Entity {
+	ORBLIT_CLASS(RtsMatch, Entity);
+
+	struct Footprint {
+		Vector2i cell;
+		Vector2i size;
+	};
+
+	int team_count = 2;
+	Rect2 map_rect = Rect2(-64, -64, 128, 128);
+	float cell_size = 2.0f;
+	Dictionary starting_resources;
+	Dictionary resource_caps;
+
+	LocalVector<RtsEconomy> economies;
+	// One flag per team, set once the team has had a unit, so a team is not defeated before it starts.
+	LocalVector<uint8_t> has_fielded;
+	RtsFogGrid fog;
+	RtsPlacement placement;
+	LocalVector<ObjectID> roster;
+	HashMap<ObjectID, Footprint> footprints;
+	bool has_started = false;
+
+	void _rebuild_grids();
+	void _start();
+	void _apply_caps();
+	[[nodiscard]] Vector2i _get_cell(const Vector3 &in_point) const;
+	[[nodiscard]] bool _is_team(int in_team) const { return in_team >= 0 && in_team < team_count; }
+	[[nodiscard]] RtsUnit3D *_get_unit(const ObjectID &in_id_arg) const;
+	void _release_footprint(const ObjectID &in_id_arg);
+
+protected:
+	void _notification(int in_what);
+	static void register_members();
+
+public:
+	RtsMatch();
+
+	// The match a unit or controller belongs to: the nearest one above it, else the first in the stage.
+	[[nodiscard]] static RtsMatch *find_for(const Entity *in_from);
+
+	// Makes a unit under the match and puts it at the position. Null for a team that does not exist.
+	RtsUnit3D *spawn_unit(const Ref<RtsUnitDefinition> &in_definition, int in_team, const Vector3 &in_position);
+	// Pays for a structure and puts it on the grid, centered on the cells nearest the point. Null when it does not fit,
+	// the team cannot pay, or the definition is not a structure.
+	RtsUnit3D *place_structure(const Ref<RtsUnitDefinition> &in_definition, int in_team, const Vector3 &in_point);
+	[[nodiscard]] bool can_place(const Ref<RtsUnitDefinition> &in_definition, int in_team, const Vector3 &in_point) const;
+	// Where the structure would stand for a point, snapped to the grid.
+	[[nodiscard]] Vector3 get_structure_center(const Ref<RtsUnitDefinition> &in_definition, const Vector3 &in_point) const;
+
+	// Units call these as they enter the stage, leave it and die.
+	void register_unit(RtsUnit3D *in_unit);
+	void unregister_unit(RtsUnit3D *in_unit);
+	void report_death(RtsUnit3D *in_unit);
+
+	[[nodiscard]] Array get_units(int in_team) const;
+	// Counts the living units of a team. An empty name counts them all.
+	[[nodiscard]] int get_unit_count(int in_team, const StringName &in_unit_name = StringName()) const;
+	// The closest living enemy that the team can see within the range, or null.
+	[[nodiscard]] RtsUnit3D *get_nearest_enemy(int in_team, const Vector3 &in_from, float in_range_arg) const;
+	[[nodiscard]] bool is_team_defeated(int in_team) const;
+
+	// Null for a team that does not exist.
+	[[nodiscard]] RtsEconomy *get_economy(int in_team);
+	[[nodiscard]] float get_amount(int in_team, const StringName &in_resource) const;
+	void deposit(int in_team, const StringName &in_resource, float in_amount);
+	[[nodiscard]] bool can_afford(int in_team, const Dictionary &in_cost) const;
+	// Takes all of the cost or none of it.
+	void spend(int in_team, const Dictionary &in_cost);
+
+	// Clears what is visible, then lets every living unit reveal the disc it sees. The step notification calls it.
+	void refresh_vision();
+	[[nodiscard]] bool is_visible(int in_team, const Vector3 &in_point) const;
+	[[nodiscard]] bool is_explored(int in_team, const Vector3 &in_point) const;
+	// Red is what the team sees now and green is what it has seen, one pixel for each cell of the map.
+	[[nodiscard]] Ref<Image> get_fog_image(int in_team) const { return fog.get_image(in_team); }
+
+	void set_team_count(int in_count);
+	int get_team_count() const { return team_count; }
+	void set_map_rect(const Rect2 &in_rect_arg);
+	Rect2 get_map_rect() const { return map_rect; }
+	void set_cell_size(float in_size_arg);
+	float get_cell_size() const { return cell_size; }
+	void set_starting_resources(const Dictionary &in_resources) { starting_resources = in_resources; }
+	Dictionary get_starting_resources() const { return starting_resources; }
+	void set_resource_caps(const Dictionary &in_caps);
+	Dictionary get_resource_caps() const { return resource_caps; }
+};
