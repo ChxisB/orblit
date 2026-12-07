@@ -830,7 +830,7 @@ ToolPan hand #e0e0e0
 ToolRotate rotate-3d #e0e0e0
 ToolScale scaling #e0e0e0
 ToolSelect mouse-pointer-2 #e0e0e0
-ToolTransform axis-3d #e08de0
+ToolTransform axis-3d #e0e0e0
 ToolTriangle triangle #e0e0e0
 Tools wrench #e0e0e0
 TorusMesh torus #ffca5f
