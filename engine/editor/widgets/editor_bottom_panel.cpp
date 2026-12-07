@@ -14,7 +14,6 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_toaster.h"
-#include "editor/widgets/editor_version_button.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/separator.h"
@@ -284,12 +283,6 @@ EditorBottomPanel::EditorBottomPanel() :
 	progress_indicator->set_v_size_flags(SIZE_SHRINK_CENTER);
 	progress_indicator->hide();
 	bottom_hbox->add_child(progress_indicator);
-
-	EditorVersionButton *version_btn = memnew(EditorVersionButton(EditorVersionButton::FORMAT_BASIC));
-	// Fade out the version label to be less prominent, but still readable.
-	version_btn->set_self_modulate(Color(1, 1, 1, 0.65));
-	version_btn->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
-	bottom_hbox->add_child(version_btn);
 
 	// Add a dummy control node for horizontal spacing.
 	Control *h_spacer = memnew(Control);
