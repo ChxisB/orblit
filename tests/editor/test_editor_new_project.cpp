@@ -506,8 +506,19 @@ TEST_CASE("[Editor][Launcher] The page headings follow the Start and Projects bo
 	EditorThemeManager::initialize();
 	const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
-	CHECK(theme->get_font_size("font_size", "LauncherHeading") == EDSCALE_RND(40));
+	CHECK(theme->get_font_size("font_size", "LauncherArtHeading") == EDSCALE_RND(38));
 	CHECK(theme->get_font_size("font_size", "LauncherPageHeading") == EDSCALE_RND(26));
+	CHECK_MESSAGE(theme->get_constant("line_spacing", "LauncherArtHeading") < 0, "A wrapped headline is set tight.");
+
+	for (const char *label : { "LauncherPageHeading", "LauncherArtHeading", "LauncherArtLead", "LauncherCardTitle", "LauncherCardLine" }) {
+		const Ref<StyleBox> box = theme->get_stylebox("normal", label);
+		REQUIRE_MESSAGE(box.is_valid(), label);
+		CHECK_MESSAGE(box->get_minimum_size() == Size2(), label);
+	}
+
+	for (const char *wordmark : { "LauncherWordmark", "LauncherArtWordmark" }) {
+		CHECK_MESSAGE(theme->get_constant("align_to_largest_stylebox", wordmark) == 0, "The name sits on the margin, with no padding from the disabled box.");
+	}
 
 	EditorThemeManager::finalize();
 }
