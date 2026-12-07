@@ -10,7 +10,7 @@
 
 // The units the player has picked, in the order they were picked, plus ten control groups. It holds ids and never the
 // units, so a freed unit is dropped by prune() and nothing here points at freed memory.
-class RtsSelectionSet {
+class RtsSelectionSet final {
 public:
 	static constexpr int GROUP_COUNT = 10;
 
@@ -25,13 +25,6 @@ public:
 	void add(ObjectID p_id) {
 		if (p_id.is_valid() && !ids.has(p_id)) {
 			ids.push_back(p_id);
-		}
-	}
-
-	void replace(Span<ObjectID> p_ids) {
-		ids.clear();
-		for (const ObjectID &id : p_ids) {
-			add(id);
 		}
 	}
 
@@ -58,21 +51,6 @@ public:
 		}
 	}
 
-	// Keeps only the ids whose type name is the type of the first one picked. That is how a double click picks every
-	// unit of a kind among the units on screen.
-	template <typename GetType>
-	void keep_first_type(GetType &&p_get_type) {
-		if (ids.is_empty()) {
-			return;
-		}
-		const StringName type = p_get_type(ids[0]);
-		for (uint32_t i = ids.size(); i > 1; i--) {
-			if (p_get_type(ids[i - 1]) != type) {
-				ids.remove_at(i - 1);
-			}
-		}
-	}
-
 	bool has(ObjectID p_id) const { return ids.has(p_id); }
 	bool is_empty() const { return ids.is_empty(); }
 	int size() const { return ids.size(); }
@@ -91,14 +69,6 @@ public:
 	void recall_group(int p_group) {
 		if (has_group(p_group)) {
 			ids = groups[p_group];
-		}
-	}
-
-	// Removes a unit from every group when it is gone, so recalling never brings back a dead id.
-	void forget(ObjectID p_id) {
-		remove(p_id);
-		for (LocalVector<ObjectID> &group : groups) {
-			group.erase(p_id);
 		}
 	}
 };

@@ -50,7 +50,8 @@ class RtsController3D final : public Entity {
 
 	[[nodiscard]] RtsCamera3D *_get_camera() const;
 	[[nodiscard]] RtsMatch *_get_match() const;
-	[[nodiscard]] Vector3 _get_ground(const Vector2 &p_screen) const;
+	// False when there is no camera to read the ground from, so an order never lands on the origin by accident.
+	[[nodiscard]] bool _get_ground(const Vector2 &p_screen, Vector3 &r_point) const;
 	[[nodiscard]] LocalVector<RtsUnit3D *> _get_selected() const;
 	[[nodiscard]] RtsUnit3D *_pick(const Vector3 &p_point, bool p_enemy) const;
 	[[nodiscard]] RtsResourceNode3D *_pick_node(const Vector3 &p_point) const;

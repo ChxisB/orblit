@@ -64,24 +64,24 @@ TEST_CASE("[RtsWeapon] Reach is inside or on the range") {
 }
 
 TEST_CASE("[RtsSteering] A step moves toward the point and keeps the height") {
-	const Vector3 spot = RtsSteering::get_step(Vector3(0, 2, 0), Vector3(10, 9, 0), 4.0f, 0.5f, 0.0f);
+	const Vector3 spot = RtsSteering::get_step(Vector3(0, 2, 0), Vector3(10, 9, 0), 2.0f, 0.0f);
 	CHECK(spot.is_equal_approx(Vector3(2, 2, 0)));
 }
 
 TEST_CASE("[RtsSteering] A step never passes the point or the stop distance") {
 	const Vector3 from(0, 0, 0);
 	const Vector3 to(0, 0, 10);
-	CHECK(RtsSteering::get_step(from, to, 100.0f, 1.0f, 0.0f).is_equal_approx(to));
-	CHECK(RtsSteering::get_step(from, to, 100.0f, 1.0f, 3.0f).is_equal_approx(Vector3(0, 0, 7)));
-	CHECK(RtsSteering::get_step(Vector3(0, 0, 8), to, 100.0f, 1.0f, 3.0f).is_equal_approx(Vector3(0, 0, 8)));
+	CHECK(RtsSteering::get_step(from, to, 100.0f, 0.0f).is_equal_approx(to));
+	CHECK(RtsSteering::get_step(from, to, 100.0f, 3.0f).is_equal_approx(Vector3(0, 0, 7)));
+	CHECK(RtsSteering::get_step(Vector3(0, 0, 8), to, 100.0f, 3.0f).is_equal_approx(Vector3(0, 0, 8)));
 }
 
-TEST_CASE("[RtsSteering] A point that is not finite or a speed that is not finite does not move the mover") {
+TEST_CASE("[RtsSteering] A point or a travel that is not finite does not move the mover") {
 	const Vector3 from(1, 2, 3);
-	CHECK(RtsSteering::get_step(from, Vector3(Math::NaN, 0, 0), 4.0f, 1.0f, 0.0f) == from);
-	CHECK(RtsSteering::get_step(from, Vector3(9, 0, 9), Math::NaN, 1.0f, 0.0f) == from);
-	CHECK(RtsSteering::get_step(from, Vector3(9, 0, 9), 4.0f, -1.0f, 0.0f) == from);
-	CHECK(RtsSteering::get_step(from, from, 4.0f, 1.0f, 0.0f) == from);
+	CHECK(RtsSteering::get_step(from, Vector3(Math::NaN, 0, 0), 4.0f, 0.0f) == from);
+	CHECK(RtsSteering::get_step(from, Vector3(9, 0, 9), Math::NaN, 0.0f) == from);
+	CHECK(RtsSteering::get_step(from, Vector3(9, 0, 9), -4.0f, 0.0f) == from);
+	CHECK(RtsSteering::get_step(from, from, 4.0f, 0.0f) == from);
 }
 
 } // namespace TestRtsWeapon

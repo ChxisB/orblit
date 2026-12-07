@@ -147,7 +147,7 @@ RtsUnit3D *RtsUnit3D::_find_target() const {
 }
 
 float RtsUnit3D::_get_reach(const RtsUnit3D *p_target) const {
-	return RtsSteering::get_flat_distance(get_global_position(), p_target->get_global_position()) - p_target->get_radius();
+	return RtsSteering::get_flat_distance(get_global_position(), p_target->get_global_position()) - p_target->get_extent();
 }
 
 bool RtsUnit3D::_is_at(const Vector3 &p_point) const {
@@ -183,7 +183,7 @@ void RtsUnit3D::_walk_to(const Vector3 &p_point, float p_stop_distance, float p_
 		goal = RtsSteering::get_flat_distance(from, next) > ARRIVE_DISTANCE ? next : p_point;
 	}
 	_face(goal);
-	set_global_position(RtsSteering::get_step(from, goal, definition->get_move_speed(), p_delta, 0.0f));
+	set_global_position(RtsSteering::get_step(from, goal, definition->get_move_speed() * p_delta, 0.0f));
 }
 
 void RtsUnit3D::_shoot(RtsUnit3D *p_target) {
@@ -210,7 +210,7 @@ void RtsUnit3D::_engage(RtsUnit3D *p_target, float p_delta) {
 	if (weapon.can_reach(_get_reach(p_target))) {
 		_shoot(p_target);
 	} else if (can_move()) {
-		_walk_to(p_target->get_global_position(), (weapon.get_range() + p_target->get_radius()) * CHASE_STOP_FRACTION, p_delta);
+		_walk_to(p_target->get_global_position(), (weapon.get_range() + p_target->get_extent()) * CHASE_STOP_FRACTION, p_delta);
 	}
 }
 

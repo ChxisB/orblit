@@ -19,7 +19,7 @@ enum class RtsCommandKind : uint8_t {
 
 // One order for a unit. Its values are fixed when it is made. A point that is not a number is the
 // origin, so a unit never walks toward NaN.
-class RtsCommand {
+class RtsCommand final {
 	RtsCommandKind kind = RtsCommandKind::MOVE;
 	Vector3 point;
 	// The unit the order is about. Empty for a plain move.
@@ -39,7 +39,7 @@ public:
 
 // The orders a unit has not done yet, oldest first. A plain order replaces the line and a queued
 // order joins the back of it.
-class RtsCommandQueue {
+class RtsCommandQueue final {
 public:
 	static constexpr int MAX_COMMANDS = 32;
 
@@ -66,6 +66,5 @@ public:
 	}
 	void clear() { commands.clear(); }
 	bool is_empty() const { return commands.is_empty(); }
-	bool is_full() const { return commands.size() >= MAX_COMMANDS; }
 	int size() const { return commands.size(); }
 };

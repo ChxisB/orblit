@@ -331,4 +331,61 @@ TEST_CASE("[Stage][RtsMatch] The map and the cell size reshape the grids and ign
 	memdelete(match);
 }
 
+TEST_CASE("[Stage][RtsMatch] A structure that needs a unit is refused until the team owns one") {
+	Dictionary start;
+	start["wood"] = 100;
+	Rig rig(start);
+	const Ref<RtsUnitDefinition> keep = make_structure("keep", 2, 10.0f);
+	PackedStringArray needs;
+	needs.push_back("hall");
+	keep->set_needs(needs);
+
+	CHECK_FALSE(rig.match->can_place(keep, 0, Vector3(10, 0, 10)));
+	CHECK(rig.match->place_structure(keep, 0, Vector3(10, 0, 10)) == nullptr);
+	CHECK(rig.match->get_amount(0, "wood") == 100.0f);
+
+	rig.match->spawn_unit(make_definition("hall"), 0, Vector3());
+	CHECK(rig.match->can_place(keep, 0, Vector3(10, 0, 10)));
+	CHECK(rig.match->place_structure(keep, 0, Vector3(10, 0, 10)) != nullptr);
+}
+
+TEST_CASE("[Stage][RtsMatch] A map too big for its cell size gets bigger cells and keeps every point on the grid") {
+	Dictionary start;
+	start["wood"] = 100;
+	Rig rig(start);
+	rig.match->set_map_rect(Rect2(0, 0, 8192, 8192));
+	rig.match->set_cell_size(0.25f);
+	CHECK(rig.match->get_cell_size() >= 8192.0f / RtsFogGrid::MAX_SIDE);
+
+	const Ref<RtsUnitDefinition> hut = make_structure("hut", 1, 10.0f);
+	CHECK(rig.match->can_place(hut, 0, Vector3(8000, 0, 8000)));
+	CHECK(rig.match->place_structure(hut, 0, Vector3(8000, 0, 8000)) != nullptr);
+}
+
+TEST_CASE("[Stage][RtsMatch] A structure keeps its cells when the grid is rebuilt around it") {
+	Dictionary start;
+	start["wood"] = 100;
+	Rig rig(start);
+	const Ref<RtsUnitDefinition> hut = make_structure("hut", 2, 10.0f);
+	REQUIRE(rig.match->place_structure(hut, 0, Vector3(0.5f, 0, 0.5f)) != nullptr);
+	CHECK_FALSE(rig.match->can_place(hut, 0, Vector3(0.5f, 0, 0.5f)));
+
+	rig.match->set_cell_size(1.0f);
+	CHECK_FALSE(rig.match->can_place(hut, 0, Vector3(0.5f, 0, 0.5f)));
+	rig.match->set_map_rect(Rect2(-30, -30, 60, 60));
+	CHECK_FALSE(rig.match->can_place(hut, 0, Vector3(0.5f, 0, 0.5f)));
+	CHECK(rig.match->can_place(hut, 0, Vector3(10, 0, 10)));
+}
+
+TEST_CASE("[Stage][RtsMatch] A team added after the start is paid the starting resources at once") {
+	Dictionary start;
+	start["wood"] = 100;
+	Rig rig(start);
+	rig.match->deposit(0, "wood", 25.0f);
+	rig.match->set_team_count(3);
+	CHECK(rig.match->get_amount(2, "wood") == 100.0f);
+	CHECK(rig.match->get_amount(1, "wood") == 100.0f);
+	CHECK(rig.match->get_amount(0, "wood") == 125.0f);
+}
+
 } // namespace TestRtsMatch

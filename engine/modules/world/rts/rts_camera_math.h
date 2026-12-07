@@ -28,7 +28,7 @@ struct RtsCameraSettings {
 	Rect2 bounds;
 };
 
-// Where the camera wants to be. The focus is the ground point it looks at. Zoom runs from zero (nearest) to one.
+// Where the camera wants to be. The focus is the ground point it looks at. Zoom runs from zero at the nearest to one at the farthest.
 struct RtsCameraPose {
 	Vector3 focus;
 	float yaw = 0.0f;

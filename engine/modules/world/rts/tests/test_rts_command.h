@@ -60,7 +60,6 @@ TEST_CASE("[RtsCommand] The line stops at its cap and keeps the oldest orders") 
 		queue.issue(move_to(float(i)), i > 0);
 	}
 	CHECK_EQ(queue.size(), RtsCommandQueue::MAX_COMMANDS);
-	CHECK(queue.is_full());
 	CHECK(queue.get_front()->get_point() == Vector3(0, 0, 0));
 }
 

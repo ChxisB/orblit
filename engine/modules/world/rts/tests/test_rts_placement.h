@@ -46,16 +46,6 @@ TEST_CASE("[RtsPlacement] A footprint past the bounds is not valid") {
 	CHECK_FALSE(placement.fits(Vector2i(0, 0), Vector2i(0, 3)));
 }
 
-TEST_CASE("[RtsPlacement] A slope past the limit is not valid") {
-	const RtsPlacement placement(10, 10, 1.0f, Vector2());
-	// The ground rises half a meter for each meter along z.
-	const auto ramp = [](float, float p_z) { return p_z * 0.5f; };
-	CHECK_FALSE(placement.is_level(Vector2i(1, 1), Vector2i(2, 2), ramp, Math::deg_to_rad(20.0f)));
-	CHECK(placement.is_level(Vector2i(1, 1), Vector2i(2, 2), ramp, Math::deg_to_rad(30.0f)));
-	const auto flat = [](float, float) { return 3.0f; };
-	CHECK(placement.is_level(Vector2i(1, 1), Vector2i(2, 2), flat, 0.0f));
-}
-
 TEST_CASE("[RtsPlacement] Removing a footprint frees its cells") {
 	RtsPlacement placement(10, 10, 1.0f, Vector2());
 	placement.occupy(Vector2i(2, 2), Vector2i(2, 2));

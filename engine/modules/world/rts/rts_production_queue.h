@@ -9,7 +9,7 @@
 // and the work waits while the team is short. A cancel gives back what was paid so far.
 //
 // An item is a number the caller gives meaning to, such as an index into the list of what a structure can make.
-class RtsProductionQueue {
+class RtsProductionQueue final {
 public:
 	static constexpr int MAX_ITEMS = 5;
 

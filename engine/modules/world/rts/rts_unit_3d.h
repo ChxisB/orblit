@@ -77,7 +77,7 @@ public:
 	// The radius of the definition, or half a meter for a unit with none.
 	[[nodiscard]] float get_radius() const;
 	[[nodiscard]] float get_max_health() const;
-	// Half the width of the footprint for a structure, else the radius. Picking a unit by a point on the ground uses it.
+	// Half the width of the footprint for a structure, else the radius. Picking a unit by a point on the ground and the reach of a weapon use it.
 	[[nodiscard]] float get_extent() const;
 	// False for a structure and for a unit with no definition.
 	[[nodiscard]] bool can_move() const;

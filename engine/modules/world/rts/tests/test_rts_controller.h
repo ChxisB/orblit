@@ -404,4 +404,16 @@ TEST_CASE("[Stage][RtsController] A controller with no camera does nothing and w
 	memdelete(controller);
 }
 
+TEST_CASE("[Stage][RtsController] A controller that lost its camera gives no orders") {
+	Rig rig;
+	RtsUnit3D *soldier = rig.spawn(make_fighter(), 0, Vector3());
+	rig.controller->select_at(rig.screen(Vector3()));
+	REQUIRE(rig.controller->get_selection_count() == 1);
+
+	rig.controller->set_camera(EntityPath("../Missing"));
+	rig.controller->command_at(Vector2(10, 10));
+	rig.controller->attack_move_at(Vector2(10, 10));
+	CHECK(soldier->get_order_count() == 0);
+}
+
 } // namespace TestRtsController
