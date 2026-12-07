@@ -9552,6 +9552,7 @@ EditorNode::EditorNode() {
 	add_editor_plugin(memnew(CanvasItemEditorPlugin));
 	add_editor_plugin(memnew(Entity3DEditorPlugin));
 	add_editor_plugin(memnew(ScriptEditorPlugin));
+	main_screen_switcher->set_logic_modes(ScriptEditor::get_singleton()->get_script_container());
 
 	if (!Engine::get_singleton()->is_recovery_mode_hint()) {
 		add_editor_plugin(get_game_view_plugin());

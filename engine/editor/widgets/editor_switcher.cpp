@@ -29,12 +29,14 @@ struct PlaceSpec {
 	const char *screens[2];
 	// A place that pairs its two screens also offers them side by side.
 	bool pairs;
+	// A place whose one screen holds a visual and a code editor offers a toggle for them.
+	bool script_modes;
 };
 
 static const PlaceSpec PLACE_SPECS[] = {
-	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" }, true },
-	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr }, false },
-	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr }, false },
+	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" }, true, false },
+	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr }, false, true },
+	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr }, false, false },
 };
 
 // Keeps each side of the Both screen wide enough to use.
@@ -107,6 +109,7 @@ Vector<EditorSwitcher::Place> EditorSwitcher::_get_places() const {
 				place.subtitle = TTR(spec->subtitle);
 				place.shortcut = spec->shortcut;
 				place.pairs = spec->pairs;
+				place.script_modes = spec->script_modes;
 			}
 			places.push_back(place);
 		}
@@ -193,34 +196,59 @@ void EditorSwitcher::load_both_from_config(Ref<ConfigFile> p_config, const Strin
 	}
 }
 
-void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {
-	if (p_place.screens.size() < 2) {
-		return;
-	}
+void EditorSwitcher::_open_logic(int p_screen, int p_mode) {
+	_open_screen(p_screen);
+	logic_modes->show_mode(LogicModes::Mode(p_mode));
+}
+
+static HBoxContainer *_make_segment_group(HBoxContainer *p_row) {
 	PanelContainer *group = memnew(PanelContainer);
 	group->set_theme_type_variation("SwitcherSegments");
-	group->set_v_size_flags(SIZE_SHRINK_CENTER);
+	group->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
 	p_row->add_child(group);
 	HBoxContainer *segments = memnew(HBoxContainer);
 	group->add_child(segments);
+	return segments;
+}
+
+static Button *_make_segment(const String &p_text, bool p_lit) {
+	Button *segment = memnew(Button);
+	segment->set_theme_type_variation("SwitcherSegment");
+	segment->set_toggle_mode(true);
+	segment->set_pressed_no_signal(p_lit);
+	segment->set_text(p_text);
+	return segment;
+}
+
+void EditorSwitcher::_add_script_modes(HBoxContainer *p_row, const Place &p_place, int p_current) {
+	HBoxContainer *segments = _make_segment_group(p_row);
+	const bool here = p_place.screens.has(p_current);
+	for (const LogicModes::Mode mode : { LogicModes::MODE_VISUAL, LogicModes::MODE_CODE }) {
+		Button *segment = _make_segment(mode == LogicModes::MODE_VISUAL ? TTR("Visual") : TTR("Code"), here && logic_modes->get_mode() == mode);
+		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_logic).bind(_get_target(p_place), mode));
+		segments->add_child(segment);
+	}
+}
+
+void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {
+	if (p_place.script_modes && logic_modes != nullptr) {
+		_add_script_modes(p_row, p_place, p_current);
+		return;
+	}
+	if (p_place.screens.size() < 2) {
+		return;
+	}
+	HBoxContainer *segments = _make_segment_group(p_row);
 
 	const bool is_paired = tabs->get_side_tab() >= 0;
 	for (const int screen : p_place.screens) {
-		Button *segment = memnew(Button);
-		segment->set_theme_type_variation("SwitcherSegment");
-		segment->set_toggle_mode(true);
-		segment->set_pressed_no_signal(screen == p_current && !is_paired);
-		segment->set_text(tabs->get_tab_title(screen));
+		Button *segment = _make_segment(tabs->get_tab_title(screen), screen == p_current && !is_paired);
 		segment->set_button_icon(tabs->get_tab_icon(screen));
 		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_screen).bind(screen));
 		segments->add_child(segment);
 	}
 	if (p_place.pairs) {
-		Button *both = memnew(Button);
-		both->set_theme_type_variation("SwitcherSegment");
-		both->set_toggle_mode(true);
-		both->set_pressed_no_signal(p_place.screens.has(p_current) && is_paired);
-		both->set_text(TTRC("Both"));
+		Button *both = _make_segment(TTRC("Both"), p_place.screens.has(p_current) && is_paired);
 		both->set_button_icon(get_editor_theme_icon(SNAME("Panels2")));
 		both->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_both).bind(p_place.screens[0], p_place.screens[1]));
 		segments->add_child(both);

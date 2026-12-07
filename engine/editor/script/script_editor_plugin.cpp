@@ -953,6 +953,41 @@ ScriptEditorBase *DocumentEditorContainer::_get_current_editor() const {
 	return Object::cast_to<ScriptEditorBase>(tab_container->get_current_tab_control());
 }
 
+// A tab that is no script, such as a help page, has no mode.
+int DocumentEditorContainer::_get_tab_mode(const Control *p_tab) {
+	if (Object::cast_to<GraphScriptEditor>(p_tab) != nullptr) {
+		return MODE_VISUAL;
+	}
+	return Object::cast_to<ScriptEditorBase>(p_tab) != nullptr ? MODE_CODE : -1;
+}
+
+Control *DocumentEditorContainer::_find_mode_tab(Mode p_mode) const {
+	Control *last = Object::cast_to<Control>(ObjectRegistry::get_instance(last_mode_tab[p_mode]));
+	if (last != nullptr && tab_container->get_tab_idx_from_control(last) >= 0) {
+		return last;
+	}
+	for (int i = 0; i < tab_container->get_tab_count(); i++) {
+		if (_get_tab_mode(tab_container->get_tab_control(i)) == p_mode) {
+			return tab_container->get_tab_control(i);
+		}
+	}
+	return nullptr;
+}
+
+LogicModes::Mode DocumentEditorContainer::get_mode() const {
+	return _get_tab_mode(tab_container->get_current_tab_control()) == MODE_VISUAL ? MODE_VISUAL : MODE_CODE;
+}
+
+void DocumentEditorContainer::show_mode(Mode p_mode) {
+	Control *tab = _find_mode_tab(p_mode);
+	if (tab != nullptr) {
+		tab_container->set_current_tab(tab_container->get_tab_idx_from_control(tab));
+	} else if (p_mode == MODE_VISUAL) {
+		script_create_dialog->select_language("GraphScript");
+		_menu_option(FILE_MENU_NEW_SCRIPT);
+	}
+}
+
 void DocumentEditorContainer::_update_history_arrows() {
 	script_back->set_disabled(history_pos <= 0);
 	script_forward->set_disabled(history_pos >= history.size() - 1);
@@ -2291,6 +2326,10 @@ void DocumentEditorContainer::ensure_select_current() {
 		return;
 	}
 	if (tab_container->get_current_tab() >= 0) {
+		const int mode = _get_tab_mode(tab_container->get_current_tab_control());
+		if (mode >= 0) {
+			last_mode_tab[mode] = tab_container->get_current_tab_control()->get_instance_id();
+		}
 		TextEditorBase *teb = Object::cast_to<TextEditorBase>(_get_current_editor());
 		if (teb) {
 			teb->enable_editor();
