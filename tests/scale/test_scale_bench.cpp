@@ -6,14 +6,26 @@
 TEST_FORCE_LINK(test_scale_bench)
 
 #include "core/containers/local_vector.h"
+#include "core/io/resource_loader.h"
+#include "core/io/resource_saver.h"
 #include "core/object/callable_mp.h"
+#include "core/object/message_queue.h"
 #include "core/os/os.h"
 #include "core/string/print_string.h"
+#include "scene/animation/tween.h"
 #include "scene/resources/prefab.h"
 #include "scene/spatial/entity_spatial.h"
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "tests/test_utils.h"
+
+#ifndef PHYSICS_SPATIAL_DISABLED
+#include "scene/resources/spatial/sphere_shape_spatial.h"
+#include "scene/spatial/physics/collision_shape_spatial.h"
+#include "scene/spatial/physics/rigid_body_spatial.h"
+#include "systems/physics_spatial/physics_system_spatial.h"
+#endif // PHYSICS_SPATIAL_DISABLED
 
 namespace TestScaleBench {
 
@@ -472,9 +484,292 @@ static uint64_t instantiate_prefab(int p_count) {
 	return took;
 }
 
+static LocalVector<Entity *> children_of(Entity *p_parent) {
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_parent->get_child_count(); i++) {
+		children.push_back(p_parent->get_child(i));
+	}
+	return children;
+}
+
+static uint64_t reparent_children(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const LocalVector<Entity *> children = children_of(rig.parent);
+	Entity *target = memnew(Entity);
+	target->set_name("Target");
+	rig.parent->add_child(target);
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		child->reparent(target, false);
+	}
+	return now() - mark;
+}
+
+static uint64_t move_children_to_front(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const LocalVector<Entity *> children = children_of(rig.parent);
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		rig.parent->move_child(child, 0);
+	}
+	return now() - mark;
+}
+
+static uint64_t rename_children(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const LocalVector<Entity *> children = children_of(rig.parent);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		children[i]->set_name(vformat("r%d", i));
+	}
+	return now() - mark;
+}
+
+static uint64_t find_children_by_pattern(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	CHECK(rig.parent->find_children("c1*", "", true, false).size() > 0);
+	return now() - mark;
+}
+
+static uint64_t join_own_group(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->add_to_group(vformat("g%d", i));
+	}
+	return now() - mark;
+}
+
+static uint64_t free_with_own_group(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->add_to_group(vformat("g%d", i));
+	}
+	const LocalVector<Entity *> children = children_of(rig.parent);
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t make_tweens(int p_count) {
+	LocalVector<Ref<Tween>> tweens;
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		Ref<Tween> tween = Stage::get_singleton()->create_tween();
+		tween->tween_interval(1000.0);
+		tweens.push_back(tween);
+	}
+	const uint64_t took = now() - mark;
+	for (Ref<Tween> &tween : tweens) {
+		tween->kill();
+	}
+	Stage::get_singleton()->process(0);
+	return took;
+}
+
+static uint64_t run_frame_with_tweens(int p_count) {
+	LocalVector<Ref<Tween>> tweens;
+	for (int i = 0; i < p_count; i++) {
+		Ref<Tween> tween = Stage::get_singleton()->create_tween();
+		tween->tween_interval(1000.0);
+		tweens.push_back(tween);
+	}
+	const uint64_t mark = now();
+	Stage::get_singleton()->process(0.016);
+	const uint64_t took = now() - mark;
+	for (Ref<Tween> &tween : tweens) {
+		tween->kill();
+	}
+	Stage::get_singleton()->process(0);
+	return took;
+}
+
+static uint64_t run_frame_with_timers(int p_count) {
+	for (int i = 0; i < p_count; i++) {
+		Stage::get_singleton()->create_timer(1000.0);
+	}
+	const uint64_t mark = now();
+	Stage::get_singleton()->process(0.016);
+	const uint64_t took = now() - mark;
+	Stage::get_singleton()->process(2000.0);
+	return took;
+}
+
+static uint64_t flush_deferred_calls(int p_count) {
+	Rig rig;
+	for (int i = 0; i < p_count; i++) {
+		callable_mp(rig.parent, &Entity::is_ready).call_deferred();
+	}
+	const uint64_t mark = now();
+	MessageQueue::get_singleton()->flush();
+	return now() - mark;
+}
+
+static uint64_t make_string_names(int p_count) {
+	LocalVector<StringName> names;
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		names.push_back(StringName(vformat("sn%d", i)));
+	}
+	return now() - mark;
+}
+
+static uint64_t dictionary_insert(int p_count) {
+	Dictionary dict;
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		dict[i] = i;
+	}
+	return now() - mark;
+}
+
+static uint64_t dictionary_erase_oldest(int p_count) {
+	Dictionary dict;
+	for (int i = 0; i < p_count; i++) {
+		dict[i] = i;
+	}
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		dict.erase(i);
+	}
+	return now() - mark;
+}
+
+static uint64_t array_pop_front(int p_count) {
+	Array queue;
+	queue.resize(p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		queue.pop_front();
+	}
+	return now() - mark;
+}
+
+static String prefab_path() {
+	return TestUtils::get_temp_path("scale_bench.oscn");
+}
+
+static Ref<Prefab> packed_flat_prefab(Rig &p_rig, int p_count) {
+	fill_unique(p_rig, p_count);
+	set_owners(p_rig);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	CHECK(prefab->pack(p_rig.parent) == OK);
+	return prefab;
+}
+
+static uint64_t save_prefab_text(int p_count) {
+	Rig rig;
+	const Ref<Prefab> prefab = packed_flat_prefab(rig, p_count);
+	const uint64_t mark = now();
+	CHECK(ResourceSaver::save(prefab, prefab_path()) == OK);
+	return now() - mark;
+}
+
+static uint64_t load_prefab_text(int p_count) {
+	Rig rig;
+	const Ref<Prefab> prefab = packed_flat_prefab(rig, p_count);
+	CHECK(ResourceSaver::save(prefab, prefab_path()) == OK);
+	const uint64_t mark = now();
+	const Ref<Resource> loaded = ResourceLoader::load(prefab_path(), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
+	const uint64_t took = now() - mark;
+	CHECK(loaded.is_valid());
+	return took;
+}
+
+#ifndef PHYSICS_SPATIAL_DISABLED
+// The default body limit of the physics system is 10240, so these sweeps stop at 8000.
+constexpr int MAX_BODY_COUNT = 8000;
+
+static void step_physics_frame() {
+	PhysicsSystem3D *physics = PhysicsSystem3D::get_singleton();
+	Stage::get_singleton()->flush_transform_notifications();
+	physics->end_sync();
+	physics->step(1.0 / 60.0);
+	physics->sync();
+	physics->flush_queries();
+}
+
+// Spheres on a grid three units apart, so none of them touches another.
+static LocalVector<RigidBody3D *> make_bodies(int p_count, bool p_asleep) {
+	Ref<SphereShape3D> sphere;
+	sphere.instantiate();
+	LocalVector<RigidBody3D *> bodies;
+	for (int i = 0; i < p_count; i++) {
+		RigidBody3D *body = memnew(RigidBody3D);
+		CollisionShape3D *shape = memnew(CollisionShape3D);
+		shape->set_shape(sphere);
+		body->add_child(shape);
+		body->set_position(Vector3(3 * (i % 20), 3 * ((i / 20) % 20), 3 * (i / 400)));
+		body->set_sleeping(p_asleep);
+		bodies.push_back(body);
+	}
+	return bodies;
+}
+
+static uint64_t add_rigid_bodies(int p_count) {
+	Rig rig;
+	const LocalVector<RigidBody3D *> bodies = make_bodies(p_count, false);
+	const uint64_t mark = now();
+	for (RigidBody3D *body : bodies) {
+		rig.parent->add_child(body);
+	}
+	const uint64_t took = now() - mark;
+	step_physics_frame();
+	return took;
+}
+
+static uint64_t step_falling_bodies(int p_count) {
+	Rig rig;
+	for (RigidBody3D *body : make_bodies(p_count, false)) {
+		rig.parent->add_child(body);
+	}
+	step_physics_frame();
+	const uint64_t mark = now();
+	step_physics_frame();
+	return now() - mark;
+}
+
+static uint64_t step_sleeping_bodies(int p_count) {
+	Rig rig;
+	for (RigidBody3D *body : make_bodies(p_count, true)) {
+		rig.parent->add_child(body);
+	}
+	step_physics_frame();
+	step_physics_frame();
+	const uint64_t mark = now();
+	step_physics_frame();
+	return now() - mark;
+}
+
+static uint64_t free_rigid_bodies(int p_count) {
+	Rig rig;
+	const LocalVector<RigidBody3D *> bodies = make_bodies(p_count, false);
+	for (RigidBody3D *body : bodies) {
+		rig.parent->add_child(body);
+	}
+	step_physics_frame();
+	const uint64_t mark = now();
+	for (RigidBody3D *body : bodies) {
+		memdelete(body);
+	}
+	return now() - mark;
+}
+#endif // PHYSICS_SPATIAL_DISABLED
+
 struct Entry {
 	const char *name;
 	Scenario run;
+	int max_count = MAX_COUNT;
 };
 
 static const Entry SCENARIOS[] = {
@@ -509,6 +804,28 @@ static const Entry SCENARIOS[] = {
 	{ "duplicate a flat tree", duplicate_flat_tree },
 	{ "pack a prefab", pack_prefab },
 	{ "instantiate a prefab", instantiate_prefab },
+	{ "reparent children", reparent_children },
+	{ "move children to the front", move_children_to_front },
+	{ "rename children", rename_children },
+	{ "find children by pattern", find_children_by_pattern },
+	{ "join a group of its own", join_own_group },
+	{ "free with a group of its own", free_with_own_group },
+	{ "make tweens", make_tweens },
+	{ "run a frame with tweens", run_frame_with_tweens },
+	{ "run a frame with timers", run_frame_with_timers },
+	{ "flush deferred calls", flush_deferred_calls },
+	{ "make string names", make_string_names },
+	{ "dictionary insert", dictionary_insert },
+	{ "dictionary erase oldest", dictionary_erase_oldest },
+	{ "array pop_front", array_pop_front },
+	{ "save a prefab as text", save_prefab_text },
+	{ "load a prefab from text", load_prefab_text },
+#ifndef PHYSICS_SPATIAL_DISABLED
+	{ "add rigid bodies", add_rigid_bodies, MAX_BODY_COUNT },
+	{ "step falling bodies", step_falling_bodies, MAX_BODY_COUNT },
+	{ "step sleeping bodies", step_sleeping_bodies, MAX_BODY_COUNT },
+	{ "free rigid bodies", free_rigid_bodies, MAX_BODY_COUNT },
+#endif // PHYSICS_SPATIAL_DISABLED
 };
 
 // Prints microseconds for each item at every size, then how many times longer the last run took than the one before
@@ -517,7 +834,7 @@ static void sweep(const Entry &p_entry) {
 	String row = vformat("%-30s", p_entry.name);
 	uint64_t last = 0;
 	uint64_t before = 0;
-	for (int count = FIRST_COUNT; count <= MAX_COUNT; count *= 2) {
+	for (int count = FIRST_COUNT; count <= p_entry.max_count; count *= 2) {
 		before = last;
 		last = p_entry.run(count);
 		row += vformat(" %8.3f", double(last) / count);
@@ -533,7 +850,7 @@ static void sweep(const Entry &p_entry) {
 
 // Run it with --no-skip --test-case="*ScaleBench*". It checks nothing about speed, so it stays out of the normal suite.
 // Compare two builds back to back, never against an older table.
-TEST_CASE("[Stage][ScaleBench] What the scene costs at each size" * doctest::skip()) {
+TEST_CASE("[Stage][ScaleBench] What the engine costs at each size" * doctest::skip()) {
 	print_line("us per item at 1000, 2000, 4000 and so on, then the growth of the last doubling");
 	for (const Entry &entry : SCENARIOS) {
 		sweep(entry);
