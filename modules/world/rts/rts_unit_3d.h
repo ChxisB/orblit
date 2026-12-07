@@ -4,6 +4,7 @@
 #pragma once
 
 #include "rts_command.h"
+#include "rts_construction.h"
 #include "rts_gather.h"
 #include "rts_production_queue.h"
 #include "rts_unit_definition.h"
@@ -19,6 +20,7 @@ class RtsResourceNode3D;
 // match when it enters the stage and leaves when it dies.
 // Each physics step it works on the first order in its line. With no order it shoots whatever comes into range and
 // never moves, and a structure behaves the same way. Hits land the moment the weapon fires.
+// A structure that a builder is raising does nothing until it is finished. It cannot make units, shoot or take a drop off.
 // shortcut: a unit keeps its height and does not steer around other units, add a sampler and avoidance when maps need them.
 class RtsUnit3D final : public Entity3D {
 	ORBLIT_CLASS(RtsUnit3D, Entity3D);
@@ -38,11 +40,14 @@ class RtsUnit3D final : public Entity3D {
 	bool selected = false;
 	// What a worker holds. A load of one resource is dropped when the worker starts on another.
 	RtsAmount carrying;
+	// How much of the structure stands, from 0 to 1. A unit and a finished structure are at 1.
+	float construction = 1.0f;
 
 	void _die();
 	[[nodiscard]] RtsEconomy *_get_economy() const;
 	[[nodiscard]] NavigationAgent3D *_get_agent() const;
 	[[nodiscard]] RtsUnit3D *_get_target(const RtsCommand &p_order) const;
+	[[nodiscard]] bool _is_enemy(const RtsUnit3D *p_other) const;
 	[[nodiscard]] RtsUnit3D *_find_target() const;
 	[[nodiscard]] float _get_reach(const RtsUnit3D *p_target) const;
 	[[nodiscard]] bool _is_at(const Vector3 &p_point) const;
@@ -63,6 +68,8 @@ class RtsUnit3D final : public Entity3D {
 	void _harvest(RtsResourceNode3D *p_node, float p_delta);
 	void _deposit();
 	void _run_gather(const RtsCommand &p_order, float p_delta);
+	[[nodiscard]] RtsConstruction::View _get_build_view(const RtsUnit3D *p_site) const;
+	void _run_build(const RtsCommand &p_order, float p_delta);
 	void _step_production(float p_delta);
 	void _spawn_product(int p_index);
 	[[nodiscard]] Vector3 _get_exit_point(float p_radius) const;
@@ -97,7 +104,7 @@ public:
 	void move_to(const Vector3 &p_point, bool p_queued = false);
 	// Walks to the point and fights what it sees on the way.
 	void attack_move_to(const Vector3 &p_point, bool p_queued = false);
-	// Ignored for a target that is dead or on the same team.
+	// Ignored for a target that is dead or that is not an enemy.
 	void attack(RtsUnit3D *p_target, bool p_queued = false);
 	// Walks to the point and back again until given another order.
 	void patrol_to(const Vector3 &p_point, bool p_queued = false);
@@ -106,12 +113,29 @@ public:
 	// Walks to the node, fills up, carries the load to the nearest drop off and goes back until the node runs dry.
 	// Ignored by a unit that cannot gather and for a node that is empty.
 	void gather(RtsResourceNode3D *p_node, bool p_queued = false);
+	// Walks to a structure of the team and builds it if it is unfinished, or repairs it if it is hurt. The order ends when
+	// there is nothing left to do. Ignored by a unit that cannot build and for a structure that needs no work.
+	void work_on(RtsUnit3D *p_site, bool p_queued = false);
 	void stop() { orders.clear(); }
 	[[nodiscard]] int get_order_count() const { return orders.size(); }
 	[[nodiscard]] StringName get_carried_resource() const { return carrying.resource; }
 	[[nodiscard]] float get_carried_amount() const { return carrying.amount; }
+	// True when the first order is to work on the structure.
+	[[nodiscard]] bool is_working_on(const RtsUnit3D *p_site) const;
 	// Works on the first order for one physics step, and on the first item being made. The step notification calls it.
 	void step_orders(float p_delta);
+
+	// True for a unit and for a structure whose construction is done.
+	[[nodiscard]] bool is_complete() const { return construction >= 1.0f; }
+	[[nodiscard]] float get_construction_progress() const { return construction; }
+	// True for a living structure that is unfinished or hurt.
+	[[nodiscard]] bool needs_work() const;
+	// The match calls this as it places a structure. A definition with no construction time leaves it finished.
+	void begin_construction();
+	// Adds seconds of building. The structure finishes with the last of them.
+	void add_work(float p_seconds);
+	// Gives back health, never above the maximum.
+	void repair(float p_amount);
 
 	// What this structure can make is the products of its definition, in order, and an index points into that list.
 	[[nodiscard]] int get_product_count() const;

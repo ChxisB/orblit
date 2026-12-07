@@ -33,6 +33,9 @@ class RtsUnitDefinition final : public Resource {
 	float gather_rate = 0.0f;
 	float carry_capacity = 10.0f;
 	PackedStringArray accepts;
+	float construction_time = 0.0f;
+	float build_rate = 0.0f;
+	float repair_rate = 0.0f;
 
 protected:
 	static void register_members();
@@ -42,6 +45,8 @@ public:
 	[[nodiscard]] bool is_structure() const { return footprint.x > 0 && footprint.y > 0; }
 	// True for a unit that walks and has a gather rate and room to carry.
 	[[nodiscard]] bool can_gather() const { return move_speed > 0.0f && gather_rate > 0.0f && carry_capacity > 0.0f; }
+	// True for a unit that walks and has a build rate or a repair rate.
+	[[nodiscard]] bool can_build() const { return move_speed > 0.0f && (build_rate > 0.0f || repair_rate > 0.0f); }
 	// True for a structure that takes the resource as a drop off.
 	[[nodiscard]] bool is_drop_off_for(const StringName &p_resource) const { return is_structure() && accepts.has(String(p_resource)); }
 	// One entry per resource in a dictionary of names mapped to amounts. A key that is not a name, or an amount that
@@ -85,4 +90,10 @@ public:
 	float get_carry_capacity() const { return carry_capacity; }
 	void set_accepts(const PackedStringArray &p_accepts) { accepts = p_accepts; }
 	PackedStringArray get_accepts() const { return accepts; }
+	void set_construction_time(float p_time) { construction_time = Math::is_finite(p_time) ? MAX(p_time, 0.0f) : 0.0f; }
+	float get_construction_time() const { return construction_time; }
+	void set_build_rate(float p_rate) { build_rate = Math::is_finite(p_rate) ? MAX(p_rate, 0.0f) : 0.0f; }
+	float get_build_rate() const { return build_rate; }
+	void set_repair_rate(float p_rate) { repair_rate = Math::is_finite(p_rate) ? MAX(p_rate, 0.0f) : 0.0f; }
+	float get_repair_rate() const { return repair_rate; }
 };
