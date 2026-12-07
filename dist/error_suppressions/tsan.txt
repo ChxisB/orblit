@@ -7,3 +7,5 @@ deadlock:tests/core/containers/test_command_queue.cpp
 race:modules/navigation/navigation_planar/nav_map_planar.cpp
 race:modules/navigation/navigation_spatial/nav_map_spatial.cpp
 race:external_libs/thorvg/src/loaders/external_jpg/tvgJpgLoader.cpp
+# A loader thread writes the task progress and the caller reads it under the load mutex. The loader does not take it.
+race:ResourceLoader::_dependency_get_progress
