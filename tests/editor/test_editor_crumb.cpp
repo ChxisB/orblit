@@ -21,18 +21,18 @@ TEST_CASE("[Editor][EditorCrumb] The crumb names the project and the open scene"
 	}
 
 	SUBCASE("an open scene follows the name after a slash") {
-		crumb->set_location("Lantern Cove", "main.tscn", false);
-		CHECK(crumb->get_text() == "Lantern Cove / main.tscn");
+		crumb->set_location("Lantern Cove", "main.oscn", false);
+		CHECK(crumb->get_text() == "Lantern Cove / main.oscn");
 		CHECK_FALSE(crumb->is_unsaved_shown());
 	}
 
 	SUBCASE("unsaved changes show a dot after the scene") {
-		crumb->set_location("Lantern Cove", "main.tscn", true);
+		crumb->set_location("Lantern Cove", "main.oscn", true);
 		CHECK(crumb->is_unsaved_shown());
 	}
 
 	SUBCASE("closing the scene hides the slash and the dot") {
-		crumb->set_location("Lantern Cove", "main.tscn", true);
+		crumb->set_location("Lantern Cove", "main.oscn", true);
 		crumb->set_location("Lantern Cove", String(), false);
 		CHECK(crumb->get_text() == "Lantern Cove");
 		CHECK_FALSE(crumb->is_unsaved_shown());
@@ -40,7 +40,7 @@ TEST_CASE("[Editor][EditorCrumb] The crumb names the project and the open scene"
 
 	SUBCASE("a long name is cut with an ellipsis so the crumb keeps its width") {
 		const String long_name = String("n").repeat(60);
-		crumb->set_location(long_name, long_name + ".tscn", false);
+		crumb->set_location(long_name, long_name + ".oscn", false);
 		const String cut = String("n").repeat(27) + U"…";
 		CHECK(crumb->get_text() == vformat("%s / %s", cut, cut));
 	}
