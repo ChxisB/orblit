@@ -17,6 +17,7 @@
 #include "editor/inspector/editor_inspector.h"
 #include "editor/project_manager/launcher_art.h"
 #include "editor/project_manager/new_project_page.h"
+#include "editor/project_manager/project_clone.h"
 #include "editor/project_manager/project_dialog.h"
 #include "editor/project_manager/project_form.h"
 #include "editor/project_manager/project_list.h"
@@ -232,6 +233,7 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 		search_box->set_right_icon(get_editor_theme_icon("Search"));
 		new_project_button->set_button_icon(get_editor_theme_icon("Add"));
 		open_project_button->set_button_icon(get_editor_theme_icon("Load"));
+		clone_project_button->set_button_icon(get_editor_theme_icon("Download"));
 		more_button->set_button_icon(get_editor_theme_icon("GuiEllipsis"));
 		learn_button->set_button_icon(get_editor_theme_icon("Help"));
 		quick_settings_button->set_button_icon(get_editor_theme_icon("Tools"));
@@ -389,6 +391,10 @@ void ProjectManager::_build_header(Entity *p_parent) {
 	open_project_button->set_tooltip_text(TTRC("Open a folder that already holds a project."));
 	open_project_button->set_shortcut(ED_SHORTCUT("project_manager/import_project", TTRC("Import Project"), KeyModifierMask::CMD_OR_CTRL | Key::I));
 	row->add_child(open_project_button);
+
+	clone_project_button = _make_button(TTRC("Clone"), "LauncherOutlineButton", callable_mp(this, &ProjectManager::_clone_project));
+	clone_project_button->set_tooltip_text(TTRC("Copy a project from a Git address."));
+	row->add_child(clone_project_button);
 }
 
 void ProjectManager::_build_filter_row(Entity *p_parent) {
@@ -904,6 +910,18 @@ void ProjectManager::_install_project(const String &p_zip_path, const String &p_
 void ProjectManager::_import_project() {
 	project_dialog->get_form()->set_mode(ProjectForm::MODE_IMPORT);
 	project_dialog->ask_for_path_and_show();
+}
+
+void ProjectManager::_clone_project() {
+	project_clone->show_dialog();
+}
+
+void ProjectManager::_on_project_cloned(const String &p_path) {
+	if (!FileAccess::exists(p_path.path_join("project.orblit"))) {
+		_show_error(vformat(TTR("The folder \"%s\" was copied, but it holds no Orblit project."), p_path));
+		return;
+	}
+	_on_project_created(p_path, false);
 }
 
 void ProjectManager::_new_project(const String &p_template_id) {
@@ -1685,6 +1703,10 @@ ProjectManager::ProjectManager() {
 		project_dialog = memnew(ProjectDialog);
 		_connect_form(project_dialog->get_form());
 		add_child(project_dialog);
+
+		project_clone = memnew(ProjectClone);
+		project_clone->connect("project_cloned", callable_mp(this, &ProjectManager::_on_project_cloned));
+		add_child(project_clone);
 
 		error_dialog = memnew(AcceptDialog);
 		error_dialog->set_title(TTRC("Error"));
