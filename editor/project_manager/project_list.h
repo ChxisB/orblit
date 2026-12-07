@@ -76,7 +76,6 @@ public:
 	void set_project_path(const String &in_path);
 	void set_tags(const PackedStringArray &in_tags, ProjectList *in_parent_list);
 	void set_project_icon(const Ref<Texture2D> &in_icon);
-	Ref<Texture2D> get_project_icon() const;
 	void set_last_edited_info(const String &in_info);
 	void set_project_version(const String &in_version_arg);
 	void set_unsupported_features(PackedStringArray in_features);

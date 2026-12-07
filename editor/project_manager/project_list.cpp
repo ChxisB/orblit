@@ -202,10 +202,6 @@ void ProjectListItemControl::set_project_icon(const Ref<Texture2D> &in_icon) {
 	project_icon->set_texture(in_icon);
 }
 
-Ref<Texture2D> ProjectListItemControl::get_project_icon() const {
-	return project_icon->get_texture();
-}
-
 void ProjectListItemControl::set_last_edited_info(const String &in_info) {
 	last_edited_info->set_text(in_info);
 }
