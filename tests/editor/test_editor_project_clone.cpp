@@ -175,6 +175,33 @@ TEST_CASE("[Editor][ProjectClone] A dialog closed mid-clone does not open the pr
 	heap_delete(clone);
 }
 
+TEST_CASE("[Editor][ProjectClone] A failed clone keeps git's message and lets the user try again") {
+	if (!run_git(args_of({ "--version" }))) {
+		MESSAGE("Git is not installed, so this check does nothing.");
+		return;
+	}
+	const String root = TestUtils::get_temp_path("project_clone_fail");
+	const String parent = root.path_join("into");
+	DirAccess::make_dir_recursive_absolute(parent);
+	const String missing = root.path_join("no_such_repo");
+
+	ProjectClone *clone = heap_new(ProjectClone);
+	TestProjectCloneAccessor::folder(clone)->set_text(parent);
+	TestProjectCloneAccessor::url(clone)->set_text(missing);
+	TestProjectCloneAccessor::url(clone)->emit_signal(SCENE_NAME(text_changed), missing);
+	REQUIRE_FALSE(clone->get_ok_button()->is_disabled());
+
+	clone->get_ok_button()->emit_signal(SCENE_NAME(pressed));
+	for (int i = 0; i < 100 && TestProjectCloneAccessor::message(clone)->get_text().begins_with("Cloning"); i++) {
+		MessageQueue::get_singleton()->flush();
+		OS::get_singleton()->delay_usec(50000);
+	}
+
+	CHECK(TestProjectCloneAccessor::message(clone)->get_text().begins_with("Git stopped"));
+	CHECK_FALSE(clone->get_ok_button()->is_disabled());
+	heap_delete(clone);
+}
+
 } // namespace TestEditorProjectClone
 
 #endif // TOOLS_ENABLED
