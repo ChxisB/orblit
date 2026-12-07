@@ -320,7 +320,9 @@ static void _shape_header_chrome(const Ref<EditorTheme> &p_theme, const EditorPa
 	p_theme->set_type_variation("HeaderAssistantButton", "Button");
 	_set_button_states(p_theme, "HeaderAssistantButton", quiet, quiet_hover, quiet_hover);
 	_set_color_set(p_theme, "HeaderAssistantButton", { "icon_normal_color", "icon_focus_color" }, p_palette.text_soft);
-	_set_color_set(p_theme, "HeaderAssistantButton", { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, p_palette.text);
+	_set_color_set(p_theme, "HeaderAssistantButton", { "icon_hover_color" }, p_palette.text);
+	// The button holds the chat open, so it takes the accent while it is down.
+	_set_color_set(p_theme, "HeaderAssistantButton", { "icon_pressed_color", "icon_hover_pressed_color" }, p_palette.accent);
 }
 
 // The name in the corner is a button in plain clothes, so a press opens the about box.
@@ -589,6 +591,12 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	center->set_content_margin(SIDE_TOP, 0);
 	p_theme->set_type_variation("CenterIsland", "PanelContainer");
 	p_theme->set_stylebox(SceneStringName(panel), "CenterIsland", center);
+
+	// The chat is an island of its own at the far right. It has no tab bar, so all four corners are round.
+	Ref<StyleBoxFlat> chat = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 0);
+	chat->set_content_margin_all(EDSCALE_RND(12));
+	p_theme->set_type_variation("ChatIsland", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "ChatIsland", chat);
 
 	// The bottom bar is its own island. The open panel and the tab strip share the panel colour.
 	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);
