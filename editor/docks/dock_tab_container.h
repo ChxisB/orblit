@@ -29,6 +29,7 @@ class EditorDockDragHint : public Control {
 	int mouse_margin_target_slot = -1;
 	bool highlighted = false;
 
+	int _get_drop_radius() const;
 	void _drag_move_tab(int p_from_index, int p_to_index);
 	void _drag_move_tab_from(TabBar *p_from_tabbar, int p_from_index, int p_to_index);
 
