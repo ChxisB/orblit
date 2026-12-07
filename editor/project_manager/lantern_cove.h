@@ -10,7 +10,6 @@ class Entity;
 // ships with the editor.
 class LanternCove {
 public:
-	// The caller owns the returned tree. Every node is owned by the root, so
-	// the tree packs into a scene.
+	// The caller owns the returned tree.
 	static Entity *build();
 };
