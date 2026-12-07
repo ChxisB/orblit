@@ -139,7 +139,6 @@ TEST_CASE("[EyeMotion] A hard landing dips the eye and it recovers") {
 }
 
 TEST_CASE("[EyeMotion] A small drop does not dip and a longer fall dips deeper") {
-	const EyeSettings settings = full_settings();
 	CHECK(EyeMotion::land(EyeState(), 1.0f).dip_goal == 0.0f);
 
 	const float shallow = EyeMotion::land(EyeState(), 5.0f).dip_goal;
