@@ -85,6 +85,8 @@ public:
 	[[nodiscard]] int get_unit_count(int p_team, const StringName &p_unit_name = StringName()) const;
 	// The closest living enemy that the team can see within the range, or null.
 	[[nodiscard]] RtsUnit3D *get_nearest_enemy(int p_team, const Vector3 &p_from, float p_range) const;
+	// The closest living structure of the team that takes the resource as a drop off, or null.
+	[[nodiscard]] RtsUnit3D *get_nearest_drop_off(int p_team, const StringName &p_resource, const Vector3 &p_from) const;
 	[[nodiscard]] bool is_team_defeated(int p_team) const;
 	// True when the team has a living unit of every name in the needs of the definition.
 	[[nodiscard]] bool has_requirements(int p_team, const Ref<RtsUnitDefinition> &p_definition) const;

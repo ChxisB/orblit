@@ -4,6 +4,7 @@
 #include "rts_unit_3d.h"
 
 #include "rts_match.h"
+#include "rts_resource_node_3d.h"
 #include "rts_steering.h"
 
 #include "core/config/engine.h"
@@ -19,6 +20,9 @@ constexpr float CHASE_STOP_FRACTION = 0.9f;
 constexpr float ARRIVE_DISTANCE = 0.1f;
 // Space between the edge of a structure and a unit that has just come out of it.
 constexpr float EXIT_GAP = 0.5f;
+// A worker harvests or empties its hands when the gap to the edge is this small. It stops walking at half of it.
+constexpr float GATHER_REACH = 0.5f;
+constexpr float GATHER_STOP_FRACTION = 0.5f;
 } // namespace
 
 void RtsUnit3D::_notification(int p_what) {
@@ -248,6 +252,79 @@ void RtsUnit3D::_run_patrol(const RtsCommand &p_order, float p_delta) {
 	}
 }
 
+// How close the edge of this unit is to a point that has the given clearance around it.
+bool RtsUnit3D::_is_beside(const Vector3 &p_point, float p_clearance) const {
+	return RtsSteering::get_flat_distance(get_global_position(), p_point) <= p_clearance + get_radius() + GATHER_REACH;
+}
+
+void RtsUnit3D::_walk_beside(const Vector3 &p_point, float p_clearance, float p_delta) {
+	_walk_to(p_point, p_clearance + get_radius() + GATHER_REACH * GATHER_STOP_FRACTION, p_delta);
+}
+
+RtsGather::View RtsUnit3D::_get_gather_view(const RtsResourceNode3D *p_node, const RtsUnit3D *p_drop_off) const {
+	RtsGather::View view;
+	view.capacity = definition->get_carry_capacity();
+	view.node_has_stock = p_node != nullptr && !p_node->is_depleted();
+	if (view.node_has_stock) {
+		view.carried = carrying.resource == p_node->get_resource() ? carrying.amount : 0.0f;
+		view.node_in_reach = _is_beside(p_node->get_global_position(), p_node->get_radius());
+	} else {
+		view.carried = carrying.amount;
+	}
+	view.has_drop_off = p_drop_off != nullptr;
+	view.drop_off_in_reach = view.has_drop_off && _is_beside(p_drop_off->get_global_position(), p_drop_off->get_extent());
+	return view;
+}
+
+void RtsUnit3D::_harvest(RtsResourceNode3D *p_node, float p_delta) {
+	if (carrying.resource != p_node->get_resource()) {
+		carrying = RtsAmount{ p_node->get_resource(), 0.0f };
+	}
+	_face(p_node->get_global_position());
+	const float taken = RtsGather::get_harvest_amount(definition->get_gather_rate(), p_delta, definition->get_carry_capacity() - carrying.amount, p_node->get_amount());
+	p_node->remove(taken);
+	carrying.amount += taken;
+}
+
+void RtsUnit3D::_deposit() {
+	if (RtsEconomy *economy = _get_economy()) {
+		economy->deposit(carrying.resource, carrying.amount);
+	}
+	carrying.amount = 0.0f;
+}
+
+void RtsUnit3D::_run_gather(const RtsCommand &p_order, float p_delta) {
+	if (!_can_do(RtsCommandKind::GATHER)) {
+		orders.drop_front();
+		return;
+	}
+	RtsResourceNode3D *node = Object::cast_to<RtsResourceNode3D>(ObjectRegistry::get_instance(p_order.get_target()));
+	const bool has_stock = node != nullptr && !node->is_depleted();
+	RtsMatch *match = get_match();
+	const StringName resource = has_stock ? node->get_resource() : carrying.resource;
+	const RtsUnit3D *drop_off = match != nullptr ? match->get_nearest_drop_off(team, resource, get_global_position()) : nullptr;
+	switch (RtsGather::decide(_get_gather_view(node, drop_off))) {
+		case RtsGather::Action::GO_TO_NODE:
+			_walk_beside(node->get_global_position(), node->get_radius(), p_delta);
+			break;
+		case RtsGather::Action::HARVEST:
+			_harvest(node, p_delta);
+			break;
+		case RtsGather::Action::GO_TO_DROP_OFF:
+			_walk_beside(drop_off->get_global_position(), drop_off->get_extent(), p_delta);
+			break;
+		case RtsGather::Action::DEPOSIT:
+			_deposit();
+			break;
+		case RtsGather::Action::BLOCKED:
+			emit_signal(SNAME("gather_blocked"));
+			[[fallthrough]];
+		case RtsGather::Action::FINISH:
+			orders.drop_front();
+			break;
+	}
+}
+
 RtsEconomy *RtsUnit3D::_get_economy() const {
 	RtsMatch *match = get_match();
 	return match != nullptr ? match->get_economy(team) : nullptr;
@@ -361,16 +438,33 @@ void RtsUnit3D::step_orders(float p_delta) {
 		case RtsCommandKind::PATROL:
 			_run_patrol(order, p_delta);
 			break;
+		case RtsCommandKind::GATHER:
+			_run_gather(order, p_delta);
+			break;
 	}
 }
 
-void RtsUnit3D::issue(const RtsCommand &p_command, bool p_queued) {
-	const RtsCommandKind kind = p_command.get_kind();
-	const bool walks = kind == RtsCommandKind::MOVE || kind == RtsCommandKind::ATTACK_MOVE || kind == RtsCommandKind::PATROL;
-	if (!alive || (walks && !can_move()) || (kind == RtsCommandKind::ATTACK && !weapon.is_armed())) {
-		return;
+// A structure cannot walk, a unit with no weapon cannot attack and only a worker can gather.
+bool RtsUnit3D::_can_do(RtsCommandKind p_kind) const {
+	switch (p_kind) {
+		case RtsCommandKind::MOVE:
+		case RtsCommandKind::ATTACK_MOVE:
+		case RtsCommandKind::PATROL:
+			return can_move();
+		case RtsCommandKind::ATTACK:
+			return weapon.is_armed();
+		case RtsCommandKind::GATHER:
+			return definition.is_valid() && definition->can_gather();
+		case RtsCommandKind::HOLD:
+			return true;
 	}
-	orders.issue(p_command, p_queued);
+	return false;
+}
+
+void RtsUnit3D::issue(const RtsCommand &p_command, bool p_queued) {
+	if (alive && _can_do(p_command.get_kind())) {
+		orders.issue(p_command, p_queued);
+	}
 }
 
 void RtsUnit3D::move_to(const Vector3 &p_point, bool p_queued) {
@@ -392,6 +486,13 @@ void RtsUnit3D::attack(RtsUnit3D *p_target, bool p_queued) {
 void RtsUnit3D::patrol_to(const Vector3 &p_point, bool p_queued) {
 	patrol_home = get_global_position();
 	issue(RtsCommand(RtsCommandKind::PATROL, p_point), p_queued);
+}
+
+void RtsUnit3D::gather(RtsResourceNode3D *p_node, bool p_queued) {
+	ERR_FAIL_NULL_MSG(p_node, "A gather order needs a resource node.");
+	if (!p_node->is_depleted()) {
+		issue(RtsCommand(RtsCommandKind::GATHER, p_node->get_global_position(), p_node->get_instance_id()), p_queued);
+	}
 }
 
 void RtsUnit3D::hold_position() {
@@ -416,6 +517,9 @@ void RtsUnit3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("attack", "target", "queued"), &RtsUnit3D::attack, DEFVAL(false));
 	ClassRegistry::bind_method(D_METHOD("patrol_to", "point", "queued"), &RtsUnit3D::patrol_to, DEFVAL(false));
 	ClassRegistry::bind_method(D_METHOD("hold_position"), &RtsUnit3D::hold_position);
+	ClassRegistry::bind_method(D_METHOD("gather", "node", "queued"), &RtsUnit3D::gather, DEFVAL(false));
+	ClassRegistry::bind_method(D_METHOD("get_carried_resource"), &RtsUnit3D::get_carried_resource);
+	ClassRegistry::bind_method(D_METHOD("get_carried_amount"), &RtsUnit3D::get_carried_amount);
 	ClassRegistry::bind_method(D_METHOD("stop"), &RtsUnit3D::stop);
 	ClassRegistry::bind_method(D_METHOD("get_order_count"), &RtsUnit3D::get_order_count);
 
@@ -444,5 +548,6 @@ void RtsUnit3D::register_members() {
 	ADD_SIGNAL(MethodInfo("attacked", PropertyInfo(Variant::OBJECT, "target", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
 	ADD_SIGNAL(MethodInfo("selection_changed", PropertyInfo(Variant::BOOL, "selected")));
 	ADD_SIGNAL(MethodInfo("produced", PropertyInfo(Variant::OBJECT, "unit", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
+	ADD_SIGNAL(MethodInfo("gather_blocked"));
 	ADD_SIGNAL(MethodInfo("died"));
 }

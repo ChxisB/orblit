@@ -5,6 +5,7 @@
 
 #include "rts_camera_3d.h"
 #include "rts_match.h"
+#include "rts_resource_node_3d.h"
 #include "rts_steering.h"
 #include "rts_unit_3d.h"
 
@@ -84,6 +85,14 @@ RtsUnit3D *RtsController3D::_pick(const Vector3 &p_point, bool p_enemy) const {
 		}
 	}
 	return best;
+}
+
+// A node counts once the team has seen its ground, so the fog hides what is under it.
+RtsResourceNode3D *RtsController3D::_pick_node(const Vector3 &p_point) const {
+	const RtsMatch *match = _get_match();
+	RtsResourceNode3D *node = RtsResourceNode3D::find_near(this, p_point, pick_slack);
+	const bool is_known = node != nullptr && match != nullptr && match->is_explored(team, node->get_global_position());
+	return is_known ? node : nullptr;
 }
 
 void RtsController3D::_selection_changed() {
@@ -258,13 +267,16 @@ void RtsController3D::_order_move(const Vector3 &p_point, bool p_queued, bool p_
 
 void RtsController3D::command_at(const Vector2 &p_screen, bool p_queued) {
 	const Vector3 ground = _get_ground(p_screen);
-	RtsUnit3D *target = _pick(ground, true);
-	if (target == nullptr) {
+	if (RtsUnit3D *target = _pick(ground, true)) {
+		for (RtsUnit3D *unit : _get_selected()) {
+			unit->attack(target, p_queued);
+		}
+	} else if (RtsResourceNode3D *node = _pick_node(ground)) {
+		for (RtsUnit3D *unit : _get_selected()) {
+			unit->gather(node, p_queued);
+		}
+	} else {
 		_order_move(ground, p_queued, false);
-		return;
-	}
-	for (RtsUnit3D *unit : _get_selected()) {
-		unit->attack(target, p_queued);
 	}
 }
 

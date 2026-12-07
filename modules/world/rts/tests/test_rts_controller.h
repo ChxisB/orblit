@@ -5,6 +5,8 @@
 
 #include "../rts_camera_3d.h"
 #include "../rts_controller_3d.h"
+#include "../rts_resource_node_3d.h"
+#include "test_rts_gather.h"
 #include "test_rts_production.h"
 
 #include "scene/spatial/camera_spatial.h"
@@ -13,6 +15,9 @@
 
 namespace TestRtsController {
 
+using TestRtsGather::make_node;
+using TestRtsGather::make_store;
+using TestRtsGather::make_worker;
 using TestRtsProduction::make_barracks;
 using TestRtsProduction::make_product;
 using TestRtsUnit::make_fighter;
@@ -354,6 +359,39 @@ TEST_CASE("[Stage][RtsController] The default input places a structure and the w
 	const float zoom = rig.camera->get_zoom();
 	rig.controller->handle_input(rig.button(MouseButton::WHEEL_UP, true, Vector3()));
 	CHECK(rig.camera->get_zoom() < zoom);
+}
+
+TEST_CASE("[Stage][RtsController] An order on a resource node sends the workers to gather and leaves other units be") {
+	Rig rig;
+	rig.spawn(make_store("gold"), 0, Vector3(-6, 0, 0));
+	RtsResourceNode3D *node = make_node(rig, "gold", 100.0f, Vector3(6, 0, 0));
+	RtsUnit3D *worker = rig.spawn(make_worker(), 0, Vector3(1, 0, 3));
+	RtsUnit3D *soldier = rig.spawn(make_fighter(), 0, Vector3(1, 0, -3));
+	rig.match->refresh_vision();
+	rig.controller->select_in_rect(rig.around(Vector3(1, 0, -3), Vector3(1, 0, 3)));
+	CHECK(rig.controller->get_selection_count() == 2);
+	rig.controller->command_at(rig.screen(Vector3(6, 0, 0)));
+	CHECK(worker->get_order_count() == 1);
+	CHECK(soldier->get_order_count() == 0);
+
+	rig.run(30.0f);
+	CHECK(rig.match->get_amount(0, "gold") > 0.0f);
+	CHECK(node->get_amount() < 100.0f);
+	CHECK(soldier->get_carried_amount() == doctest::Approx(0.0f));
+}
+
+TEST_CASE("[Stage][RtsController] A node nobody has explored is only ground to walk over") {
+	Rig rig;
+	RtsResourceNode3D *node = make_node(rig, "gold", 100.0f, Vector3(30, 0, 0));
+	RtsUnit3D *worker = rig.spawn(make_worker(), 0, Vector3());
+	rig.match->refresh_vision();
+	rig.controller->select_at(rig.screen(Vector3()));
+	rig.controller->command_at(rig.screen(Vector3(30, 0, 0)));
+	CHECK(worker->get_order_count() == 1);
+	rig.run(12.0f);
+	// A walk order never harvests, so the node is untouched and the worker carries nothing.
+	CHECK(worker->get_carried_amount() == doctest::Approx(0.0f));
+	CHECK(node->get_amount() == doctest::Approx(100.0f));
 }
 
 TEST_CASE("[Stage][RtsController] A controller with no camera does nothing and warns") {

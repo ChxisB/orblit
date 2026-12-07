@@ -13,6 +13,7 @@
 
 class RtsCamera3D;
 class RtsMatch;
+class RtsResourceNode3D;
 class RtsUnit3D;
 
 // The player's hands in a strategy game. It picks units, gives them orders, places structures and drives an RtsCamera3D.
@@ -52,6 +53,7 @@ class RtsController3D final : public Entity {
 	[[nodiscard]] Vector3 _get_ground(const Vector2 &p_screen) const;
 	[[nodiscard]] LocalVector<RtsUnit3D *> _get_selected() const;
 	[[nodiscard]] RtsUnit3D *_pick(const Vector3 &p_point, bool p_enemy) const;
+	[[nodiscard]] RtsResourceNode3D *_pick_node(const Vector3 &p_point) const;
 	[[nodiscard]] bool _is_on_screen(const RtsUnit3D *p_unit) const;
 	void _selection_changed();
 	void _prune_dead();
@@ -87,8 +89,9 @@ public:
 	void assign_group(int p_group);
 	void recall_group(int p_group);
 
-	// An enemy under the point is attacked. Else units that walk go to slots of a formation around the point, and
-	// structures that make units set their rally point. A queued order goes after the orders a unit has.
+	// An enemy under the point is attacked. A resource node the team has seen is gathered by the units that can gather,
+	// and the others ignore it. Else units that walk go to slots of a formation around the point, and structures that
+	// make units set their rally point. A queued order goes after the orders a unit has.
 	void command_at(const Vector2 &p_screen, bool p_queued = false);
 	void attack_move_at(const Vector2 &p_screen, bool p_queued = false);
 	void stop();
