@@ -495,6 +495,8 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	tab_bar->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
 	tab_bar->set_border_color(palette.line);
 	p_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
+	// The odd variation sits in dialogs and copied the card tabs before this ran.
+	p_theme->set_stylebox("tabbar_background", "TabContainerOdd", tab_bar);
 
 	Ref<StyleBoxFlat> panel = p_theme->get_stylebox(SceneStringName(panel), "TabContainer")->duplicate();
 	panel->set_bg_color(palette.panel);
@@ -527,7 +529,7 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	Ref<StyleBoxFlat> hovered = idle->duplicate();
 	hovered->set_draw_center(true);
 	hovered->set_bg_color(palette.raised);
-	for (const StringName &type : { SNAME("TabContainer"), SNAME("TabBar"), SNAME("BottomPanel") }) {
+	for (const StringName &type : { SNAME("TabContainer"), SNAME("TabContainerOdd"), SNAME("TabBar"), SNAME("BottomPanel") }) {
 		p_theme->set_stylebox("tab_selected", type, selected);
 		p_theme->set_stylebox("tab_hovered", type, hovered);
 		p_theme->set_stylebox("tab_unselected", type, idle);
