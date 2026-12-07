@@ -41,23 +41,30 @@ static TooltipPlacement _place_on(Side p_side, const TooltipPlacement::Request &
 }
 
 TooltipPlacement TooltipPlacement::place(const Request &p_request) {
+	// The card keeps clear of the screen edge, unless it cannot fit that way.
+	Request request = p_request;
+	const Rect2 inner = p_request.visible.grow(-p_request.margin);
+	if (inner.size.x >= p_request.card.x && inner.size.y >= p_request.card.y) {
+		request.visible = inner;
+	}
+
 	// A target bigger than this box around the cursor counts as the part of it in the box.
 	static const Size2 near_cursor(96, 48);
-	const Rect2 cropped = p_request.target.intersection(Rect2(p_request.cursor - near_cursor, near_cursor * 2));
-	const Rect2 target = cropped.has_area() ? cropped : p_request.target;
+	const Rect2 cropped = request.target.intersection(Rect2(request.cursor - near_cursor, near_cursor * 2));
+	const Rect2 target = cropped.has_area() ? cropped : request.target;
 
 	// Below the target first, then above it, then to its right, then to its left.
 	static const Side order[] = { SIDE_TOP, SIDE_BOTTOM, SIDE_LEFT, SIDE_RIGHT };
 	for (const Side side : order) {
-		const TooltipPlacement placement = _place_on(side, p_request, target);
-		if (p_request.visible.encloses(placement.card)) {
+		const TooltipPlacement placement = _place_on(side, request, target);
+		if (request.visible.encloses(placement.card)) {
 			return placement;
 		}
 	}
 
 	// Nothing fits, so keep the card on screen even if it crowds the target.
-	TooltipPlacement placement = _place_on(SIDE_TOP, p_request, target);
-	placement.card.position = placement.card.position.clamp(p_request.visible.position, p_request.visible.get_end() - p_request.card);
+	TooltipPlacement placement = _place_on(SIDE_TOP, request, target);
+	placement.card.position = placement.card.position.clamp(request.visible.position, request.visible.get_end() - request.card);
 	return placement;
 }
 

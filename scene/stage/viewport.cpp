@@ -1612,6 +1612,9 @@ void Viewport::_gui_show_tooltip() {
 	_gui_show_tooltip_at(gui.last_mouse_pos);
 }
 
+// Space between a tooltip card and the screen edge, so the shadow and the card do not touch it.
+static constexpr int TOOLTIP_EDGE_MARGIN = 16;
+
 Rect2 Viewport::_gui_tooltip_rect_at_cursor(const Size2 &p_size, const Rect2i &p_visible, real_t p_scale) const {
 	Point2 tooltip_offset = GLOBAL_GET_CACHED(Point2, "display/mouse_cursor/tooltip_position_offset");
 	tooltip_offset *= p_scale;
@@ -1658,6 +1661,7 @@ Rect2 Viewport::_gui_tooltip_rect_pointing(Control *p_owner, const Size2 &p_size
 	request.visible = p_visible;
 	request.arrow = Math::ceil(TooltipArrow::get_height(p_style) * scale);
 	request.inset = request.arrow + Math::ceil(radius * scale);
+	request.margin = Math::ceil(TOOLTIP_EDGE_MARGIN * scale);
 	const TooltipPlacement placement = TooltipPlacement::place(request);
 
 	// The arrow draws in the popup's own units. The window scale enlarges it.

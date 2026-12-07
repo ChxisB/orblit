@@ -124,6 +124,29 @@ TEST_CASE("[Scene][TooltipArrow] The card never covers the target") {
 	}
 }
 
+TEST_CASE("[Scene][TooltipArrow] The card keeps its margin from the screen edge") {
+	// Below the target the card would end at 596 of 600. With a 12 margin it goes above instead.
+	TooltipPlacement::Request request = make_request(Rect2(300, 530, 28, 28));
+	request.margin = 12;
+	const TooltipPlacement placement = TooltipPlacement::place(request);
+
+	CHECK(placement.side == SIDE_BOTTOM);
+	CHECK(request.visible.grow(-12).encloses(placement.card));
+
+	request.target = Rect2(790, 100, 10, 10);
+	const TooltipPlacement right = TooltipPlacement::place(request);
+	CHECK(right.card.get_end().x <= 788);
+}
+
+TEST_CASE("[Scene][TooltipArrow] A card too big for the margin still stays on screen") {
+	TooltipPlacement::Request request = make_request(Rect2(40, 5, 20, 20));
+	request.visible = Rect2(0, 0, 110, 40);
+	request.margin = 12;
+	const TooltipPlacement placement = TooltipPlacement::place(request);
+
+	CHECK(request.visible.encloses(placement.card));
+}
+
 // A window placed over the cursor makes the platform report the mouse as gone, which hides the tooltip at once.
 TEST_CASE("[Stage][TooltipArrow] A tooltip window clears the control it describes") {
 	Window *root = Stage::get_singleton()->get_root();
