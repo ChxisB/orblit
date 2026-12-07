@@ -75,6 +75,15 @@ Vector3 RtsCamera3D::get_ground_point(const Vector2 &in_screen) const {
 	return point;
 }
 
+bool RtsCamera3D::get_screen_point(const Vector3 &in_world, Vector2 &out_screen) const {
+	const Camera3D *camera = _get_camera();
+	if (camera == nullptr || !camera->is_inside_stage() || camera->is_position_behind(in_world)) {
+		return false;
+	}
+	out_screen = camera->unproject_position(in_world);
+	return true;
+}
+
 Vector2 RtsCamera3D::get_edge_intent(const Vector2 &in_mouse, const Size2 &in_viewport_size) const {
 	if (in_viewport_size.x <= 0.0f || in_viewport_size.y <= 0.0f) {
 		return Vector2();

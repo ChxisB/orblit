@@ -29,6 +29,12 @@
 				Walks to [param point] and stops to fight the nearest enemy the team can see within sight, then carries on. A unit with no weapon just walks.
 			</description>
 		</method>
+		<method name="can_move" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the definition gives the unit a move speed above zero. A structure has none.
+			</description>
+		</method>
 		<method name="can_queue" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="index" type="int" />
@@ -47,6 +53,12 @@
 			<return type="void" />
 			<description>
 				Stops new units from walking anywhere as they come out.
+			</description>
+		</method>
+		<method name="get_extent" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far the body reaches from the center on the ground, in meters. A unit gives its radius. A structure gives half of its longest footprint side, measured in cells of the match.
 			</description>
 		</method>
 		<method name="get_health" qualifiers="const">
@@ -140,6 +152,12 @@
 				Returns [code]true[/code] when the last step could not pay for the first item and so made no progress.
 			</description>
 		</method>
+		<method name="is_selected" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while [method set_selected] last said yes. An [RtsController3D] sets it, so a ring or an outline can follow it.
+			</description>
+		</method>
 		<method name="move_to">
 			<return type="void" />
 			<param index="0" name="point" type="Vector3" />
@@ -168,6 +186,13 @@
 			<param index="0" name="point" type="Vector3" />
 			<description>
 				Sets where new units walk to as they come out. A point that is not finite is ignored.
+			</description>
+		</method>
+		<method name="set_selected">
+			<return type="void" />
+			<param index="0" name="selected" type="bool" />
+			<description>
+				Marks the unit as picked or not. Emits [signal selection_changed] only when the value changes. The unit does nothing else with the mark.
 			</description>
 		</method>
 		<method name="stop">
@@ -215,6 +240,12 @@
 			<param index="0" name="unit" type="RtsUnit3D" />
 			<description>
 				Emitted when this structure finishes a unit. [param unit] is the new unit.
+			</description>
+		</signal>
+		<signal name="selection_changed">
+			<param index="0" name="selected" type="bool" />
+			<description>
+				Emitted when [method set_selected] changes the mark.
 			</description>
 		</signal>
 	</signals>
