@@ -11,6 +11,7 @@
 #include "test_rts_production.h"
 
 #include "scene/spatial/camera_spatial.h"
+#include "scene/stage/window.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_tools.h"
 
@@ -275,7 +276,7 @@ TEST_CASE("[Stage][RtsController] Placement shows where a structure fits and pay
 
 	rig.controller->update_placement(rig.screen(Vector3(5, 0, 5)));
 	CHECK(rig.controller->is_placement_valid());
-	CHECK(Math::fmod(rig.controller->get_placement_point().x, 2.0f) == doctest::Approx(0.0f).epsilon(0.01));
+	CHECK(Math::fmod(rig.controller->get_placement_point().x, real_t(2)) == doctest::Approx(0.0f).epsilon(0.01));
 	RtsUnit3D *placed = rig.controller->confirm_placement(rig.screen(Vector3(5, 0, 5)));
 	REQUIRE(placed != nullptr);
 	CHECK(rig.match->get_amount(0, "gold") == doctest::Approx(40.0f));

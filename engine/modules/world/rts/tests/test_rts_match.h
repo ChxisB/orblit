@@ -8,6 +8,7 @@
 
 #include "core/object/callable_mp.h"
 #include "scene/stage/stage.h"
+#include "scene/stage/window.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
 #include "tests/test_tools.h"

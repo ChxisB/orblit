@@ -4,7 +4,6 @@
 #pragma once
 
 #include "core/containers/local_vector.h"
-#include "core/math/math_funcs.h"
 #include "core/math/vector3.h"
 #include "core/object/object_id.h"
 

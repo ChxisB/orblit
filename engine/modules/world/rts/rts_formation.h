@@ -99,8 +99,8 @@ struct Frame {
 }
 
 struct Ranked {
-	float across = 0.0f;
-	float along = 0.0f;
+	real_t across = 0.0f;
+	real_t along = 0.0f;
 	int index = 0;
 
 	bool operator<(const Ranked &p_other) const {

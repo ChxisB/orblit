@@ -6,7 +6,6 @@
 #include "core/containers/local_vector.h"
 #include "core/containers/span.h"
 #include "core/object/object_id.h"
-#include "core/string/string_name.h"
 
 // The units the player has picked, in the order they were picked, plus ten control groups. It holds ids and never the
 // units, so a freed unit is dropped by prune() and nothing here points at freed memory.
