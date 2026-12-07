@@ -54,6 +54,7 @@
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "scene/ui/center_container.h"
 #include "scene/ui/separator.h"
 #include "scene/ui/tab_container.h"
 #include "scene/ui/texture_rect.h"
@@ -974,16 +975,87 @@ Control *DocumentEditorContainer::_find_mode_tab(Mode in_mode) const {
 	return nullptr;
 }
 
-LogicModes::Mode DocumentEditorContainer::get_mode() const {
-	return _get_tab_mode(tab_container->get_current_tab_control());
+bool DocumentEditorContainer::wants_mode_area(Mode in_selected, const Control *in_current) {
+	if (in_current == nullptr) {
+		return true;
+	}
+	const Mode shown = _get_tab_mode(in_current);
+	return shown != MODE_NONE && shown != in_selected;
 }
 
-// A mode with no tab open leaves the screen as it is, so the user chooses what to create.
+// The area offers to create or open a file. It never opens a dialog by itself, so the user chooses.
+Control *DocumentEditorContainer::_make_mode_area() {
+	CenterContainer *area = heap_new(CenterContainer);
+	area->set_v_size_flags(SIZE_EXPAND_FILL);
+	area->set_h_size_flags(SIZE_EXPAND_FILL);
+
+	VBoxContainer *column = heap_new(VBoxContainer);
+	column->add_theme_constant_override("separation", 12 * EDSCALE);
+	area->add_child(column);
+
+	mode_area_title = heap_new(Label);
+	mode_area_title->set_theme_type_variation("HeaderSmall");
+	mode_area_title->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	column->add_child(mode_area_title);
+
+	HBoxContainer *buttons = heap_new(HBoxContainer);
+	buttons->set_alignment(BoxContainer::ALIGNMENT_CENTER);
+	column->add_child(buttons);
+
+	mode_area_new = heap_new(Button);
+	mode_area_new->connect(SCENE_NAME(pressed), member_callable(this, &DocumentEditorContainer::_create_for_mode));
+	buttons->add_child(mode_area_new);
+
+	Button *open = heap_new(Button);
+	open->set_text(TTRC("Open..."));
+	open->connect(SCENE_NAME(pressed), member_callable(this, &DocumentEditorContainer::_menu_option).bind(FILE_MENU_OPEN));
+	buttons->add_child(open);
+	return area;
+}
+
+void DocumentEditorContainer::_update_mode_area() {
+	if (mode_area == nullptr) {
+		return;
+	}
+	const bool shown = wants_mode_area(mode_selected, tab_container->get_current_tab_control());
+	mode_area->set_visible(shown);
+	tab_container->set_visible(!shown);
+
+	const bool code = mode_selected == MODE_CODE;
+	mode_area_title->set_text(code ? TTR("No code file is open.") : TTR("No graph script is open."));
+	mode_area_new->set_text(code ? TTR("New Shader...") : TTR("New Script..."));
+}
+
+// Shaders are the only code Orblit has besides graph scripts, so Code offers one rather than a plain text file.
+void DocumentEditorContainer::_create_for_mode() {
+	_menu_option(mode_selected == MODE_CODE ? FILE_MENU_NEW_SHADER : FILE_MENU_NEW_SCRIPT);
+}
+
+// One place changes the selected mode, so the area and the header never disagree with it.
+void DocumentEditorContainer::_select_mode(Mode in_mode) {
+	mode_selected = in_mode;
+	_update_mode_area();
+	if (mode_listener.is_valid()) {
+		mode_listener.call();
+	}
+}
+
+// The selection follows the tab the user goes to. A help page has no mode and leaves it as it was.
+void DocumentEditorContainer::_follow_current_tab() {
+	const Mode shown = _get_tab_mode(tab_container->get_current_tab_control());
+	_select_mode(shown == MODE_NONE ? mode_selected : shown);
+}
+
+// A mode with no tab open shows its area, so the user can create a file or leave.
 void DocumentEditorContainer::show_mode(Mode in_mode) {
-	Control *tab = in_mode == MODE_NONE ? nullptr : _find_mode_tab(in_mode);
+	if (in_mode == MODE_NONE) {
+		return;
+	}
+	Control *tab = _find_mode_tab(in_mode);
 	if (tab != nullptr) {
 		tab_container->set_current_tab(tab_container->get_tab_idx_from_control(tab));
 	}
+	_select_mode(in_mode);
 }
 
 void DocumentEditorContainer::_update_history_arrows() {
@@ -1124,6 +1196,7 @@ void DocumentEditorContainer::_go_to_tab(int in_idx_arg, bool in_save_history) {
 	}
 
 	tab_container->set_current_tab(in_idx_arg);
+	_follow_current_tab();
 
 	c = tab_container->get_current_tab_control();
 
@@ -1315,6 +1388,7 @@ void DocumentEditorContainer::_close_tab(int in_idx_arg, bool in_save) {
 			_go_to_tab(idx, true);
 		} else {
 			_update_history_arrows();
+			_update_mode_area();
 		}
 
 		_update_filenames();
@@ -2347,9 +2421,6 @@ void DocumentEditorContainer::ensure_select_current() {
 	document_outline->update_visibility();
 
 	_update_document_name_button();
-	if (mode_listener.is_valid()) {
-		mode_listener.call();
-	}
 }
 
 void DocumentEditorContainer::_connect_to_scene() {
@@ -4022,6 +4093,12 @@ DocumentEditorContainer::DocumentEditorContainer(bool in_is_main_editor, const S
 	tab_container->set_h_size_flags(SIZE_EXPAND_FILL);
 	tab_container->set_v_size_flags(SIZE_EXPAND_FILL);
 
+	// Only the Logic screen has modes. The shader panel keeps its tabs as they are.
+	if (is_main_editor) {
+		mode_area = _make_mode_area();
+		code_editor_container->add_child(mode_area);
+	}
+
 	find_replace_bar = heap_new(FindReplaceBar);
 	code_editor_container->add_child(find_replace_bar);
 	find_replace_bar->hide();
@@ -4212,6 +4289,8 @@ DocumentEditorContainer::DocumentEditorContainer(bool in_is_main_editor, const S
 	script_forward->connect(SCENE_NAME(pressed), member_callable(this, &DocumentEditorContainer::_history_forward));
 
 	tab_container->connect("tab_changed", member_callable(this, &DocumentEditorContainer::ensure_select_current).unbind(1));
+	tab_container->connect("tab_changed", member_callable(this, &DocumentEditorContainer::_follow_current_tab).unbind(1));
+	_update_mode_area();
 
 	erase_tab_confirm = heap_new(ConfirmationDialog);
 	erase_tab_confirm->set_flag(Window::FLAG_RESIZE_DISABLED, true);
