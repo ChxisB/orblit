@@ -9,6 +9,7 @@
 #include "editor/docks/editor_dock.h"
 #include "editor/plugins/editor_plugin.h"
 #include "editor/script/script_editor_base.h"
+#include "editor/widgets/editor_switcher.h"
 #include "scene/resources/text_file.h"
 #include "scene/ui/margin_container.h"
 
@@ -126,7 +127,7 @@ class FindInFiles;
 class TextFile;
 class ShaderCreateDialog;
 
-class DocumentEditorContainer : public MarginContainer {
+class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	ORBLIT_CLASS(DocumentEditorContainer, MarginContainer);
 
 	enum MenuOptions {
@@ -342,6 +343,11 @@ class DocumentEditorContainer : public MarginContainer {
 
 	ScriptEditorBase *_get_current_editor() const;
 
+	// The tab shown last in each mode, so a mode comes back to the script that was open in it.
+	ObjectID last_mode_tab[2];
+	static int _get_tab_mode(const Control *p_tab);
+	Control *_find_mode_tab(Mode p_mode) const;
+
 	Ref<ConfigFile> script_editor_cache;
 	String cache_path;
 
@@ -425,6 +431,9 @@ public:
 	Error close_file(const String &p_file);
 
 	void ensure_select_current();
+
+	virtual Mode get_mode() const override;
+	virtual void show_mode(Mode p_mode) override;
 
 	void set_handled_resource_types(const HashSet<String> &p_file_types) { handled_resource_types = p_file_types; }
 

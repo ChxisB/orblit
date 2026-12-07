@@ -16,6 +16,22 @@ class TabContainer;
 class TextureRect;
 class VBoxContainer;
 
+// What the Logic row needs from the script editor, which owns the open scripts.
+// The script editor implements it and the switcher only asks.
+class LogicModes {
+public:
+	enum Mode {
+		MODE_VISUAL,
+		MODE_CODE,
+	};
+
+	virtual Mode get_mode() const = 0;
+	// Shows the script last used in the mode. With no visual script open, offers a new one.
+	virtual void show_mode(Mode p_mode) = 0;
+
+	virtual ~LogicModes() = default;
+};
+
 // The one button in the header that picks the main screen. Its list groups
 // the screens into places, and a place with two screens shows a toggle for
 // them. It reads the tabs of the container it is given, and the tab strip
@@ -31,9 +47,12 @@ class EditorSwitcher : public Button {
 		// Indices of the tabs that belong to this place.
 		Vector<int> screens;
 		bool pairs = false;
+		// The place shows a Visual and Code toggle for the script editor.
+		bool script_modes = false;
 	};
 
 	TabContainer *tabs = nullptr;
+	LogicModes *logic_modes = nullptr;
 	PopupPanel *popup = nullptr;
 	VBoxContainer *rows = nullptr;
 	TextureRect *place_icon = nullptr;
@@ -50,9 +69,11 @@ class EditorSwitcher : public Button {
 	void _open_screen(int p_screen);
 	void _open_both(int p_left, int p_right);
 	void _show_pair(int p_left);
+	void _open_logic(int p_screen, int p_mode);
 	void _fill_rows();
 	Button *_make_row(const Place &p_place, int p_current);
 	void _add_segments(HBoxContainer *p_row, const Place &p_place, int p_current);
+	void _add_script_modes(HBoxContainer *p_row, const Place &p_place, int p_current);
 
 protected:
 	void _notification(int p_what);
@@ -64,6 +85,9 @@ public:
 	// depends on the plugins.
 	void save_both_to_config(Ref<ConfigFile> p_config, const String &p_section) const;
 	void load_both_from_config(Ref<ConfigFile> p_config, const String &p_section);
+
+	// Without it the Logic row has no toggle.
+	void set_logic_modes(LogicModes *p_modes) { logic_modes = p_modes; }
 
 	EditorSwitcher(TabContainer *p_tabs);
 };
