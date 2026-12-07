@@ -138,6 +138,35 @@ TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled prima
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards with a button edge") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> menu = box(theme, SceneStringName(panel), "PopupMenu");
+		CHECK_MESSAGE(menu->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(menu->get_border_color() == palette->control_edge_lit, name);
+		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(14), name);
+		CHECK_MESSAGE(menu->get_content_margin(SIDE_TOP) == EDSCALE_RND(5), name);
+		CHECK_MESSAGE(box(theme, "hover", "PopupMenu")->get_bg_color() == palette->accent_tint_fill, name);
+
+		const Ref<StyleBoxFlat> tooltip = box(theme, SceneStringName(panel), "TooltipPanel");
+		CHECK_MESSAGE(tooltip->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(tooltip->get_border_color() == palette->control_edge_lit, name);
+		CHECK_MESSAGE(tooltip->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_TOP) == EDSCALE_RND(6), name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
 } // namespace TestEditorControls
 
 #endif // TOOLS_ENABLED

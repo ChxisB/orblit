@@ -15,7 +15,6 @@ struct EditorPalette {
 	Color window;
 	Color field;
 	Color panel;
-	Color popover;
 	Color raised;
 	Color lifted;
 	Color lifted_lit;

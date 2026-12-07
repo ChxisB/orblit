@@ -33,7 +33,7 @@ static void _apply_palette(const Ref<EditorTheme> &p_theme, EditorThemeManager::
 	p_config.contrast_color_1 = palette.raised;
 	p_config.contrast_color_2 = palette.lifted;
 
-	p_config.surface_popup_color = palette.popover;
+	p_config.surface_popup_color = palette.panel;
 	p_config.surface_lowest_color = palette.window;
 	p_config.surface_lower_color = palette.field;
 	p_config.surface_low_color = palette.field.lerp(palette.panel, 0.5);
@@ -185,7 +185,7 @@ static void _shape_launcher_text(const Ref<EditorTheme> &p_theme, const EditorPa
 // The switcher list is a floating card of rows. A row is lit while it holds the open screen.
 static void _shape_switcher(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const Color clear(0, 0, 0, 0);
-	const Ref<StyleBoxFlat> card = _box(p_palette.popover, p_palette.line, EDSCALE_RND(14), 8);
+	const Ref<StyleBoxFlat> card = _box(p_palette.raised, p_palette.control_edge_lit, EDSCALE_RND(14), 8);
 	card->set_content_margin_all(EDSCALE_RND(8));
 	card->set_shadow_color(Color(0, 0, 0, 0.35));
 	card->set_shadow_size(EDSCALE_RND(16));
@@ -193,7 +193,7 @@ static void _shape_switcher(const Ref<EditorTheme> &p_theme, const EditorPalette
 	p_theme->set_stylebox(SceneStringName(panel), "SwitcherPopup", card);
 
 	const int row_radius = EDSCALE_RND(10);
-	const Ref<StyleBoxFlat> row_hover = _box(p_palette.raised, clear, row_radius, 12);
+	const Ref<StyleBoxFlat> row_hover = _box(p_palette.lifted, clear, row_radius, 12);
 	p_theme->set_type_variation("SwitcherRow", "Button");
 	_set_button_states(p_theme, "SwitcherRow", _box(clear, clear, row_radius, 12), row_hover, _box(p_palette.accent_tint_fill, clear, row_radius, 12));
 	p_theme->set_color(SceneStringName(font_color), "SwitcherRow", p_palette.text_soft);
@@ -534,11 +534,6 @@ static void _shape_log_chips(const Ref<EditorTheme> &p_theme, const EditorPalett
 	}
 }
 
-// The hairline of a dialog or a menu card. The board draws it between the line and the button edge.
-static Color _card_edge(const EditorPalette &p_palette) {
-	return p_palette.line.lerp(p_palette.control_edge_lit, 0.35);
-}
-
 // Keeps the margins of the stock style and gives it the board's shape.
 static Ref<StyleBoxFlat> _reshape(const Ref<EditorTheme> &p_theme, const StringName &p_name, const StringName &p_type, int p_radius, const Color &p_fill, const Color &p_edge) {
 	Ref<StyleBoxFlat> box = p_theme->get_stylebox(p_name, p_type)->duplicate();
@@ -633,19 +628,19 @@ static void _shape_dialogs(const Ref<EditorTheme> &p_theme, const EditorPalette 
 	_set_color_set(p_theme, "DialogCancelButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_palette.text_soft);
 }
 
-// A menu is a rounded card with a hairline. A row lights with the lifted surface and a heading is small.
+// A menu is a rounded panel card with a button edge. A row lights with the accent tint and a heading is small.
 static void _shape_menus(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
-	const Ref<StyleBoxFlat> card = _box(p_palette.popover, _card_edge(p_palette), EDSCALE_RND(14), 6);
-	card->set_content_margin_all(EDSCALE_RND(6));
-	card->set_shadow_color(Color(0, 0, 0, 0.35));
-	card->set_shadow_size(EDSCALE_RND(16));
+	const Ref<StyleBoxFlat> card = _box(p_palette.panel, p_palette.control_edge_lit, EDSCALE_RND(14), 5);
+	card->set_content_margin_all(EDSCALE_RND(5));
+	card->set_shadow_color(Color(0, 0, 0, 0.45));
+	card->set_shadow_size(EDSCALE_RND(24));
 	p_theme->set_stylebox(SceneStringName(panel), "PopupMenu", card);
 
 	Ref<StyleBoxFlat> popup = card->duplicate();
 	popup->set_content_margin_all(EDSCALE_RND(8));
 	p_theme->set_stylebox(SceneStringName(panel), "PopupPanel", popup);
 
-	p_theme->set_stylebox(SceneStringName(hover), "PopupMenu", _box(p_palette.lifted, Color(0, 0, 0, 0), EDSCALE_RND(8), 0));
+	p_theme->set_stylebox(SceneStringName(hover), "PopupMenu", _box(p_palette.accent_tint_fill, Color(0, 0, 0, 0), EDSCALE_RND(8), 0));
 	const Ref<StyleBoxLine> separator = EditorThemeManager::make_line_stylebox(p_palette.line, EDSCALE_RND(1), EDSCALE_RND(-6), EDSCALE_RND(-6));
 	for (const StringName &name : { SNAME("separator"), SNAME("labeled_separator_left"), SNAME("labeled_separator_right") }) {
 		p_theme->set_stylebox(name, "PopupMenu", separator);
@@ -655,6 +650,17 @@ static void _shape_menus(const Ref<EditorTheme> &p_theme, const EditorPalette &p
 	p_theme->set_color("font_separator_color", "PopupMenu", p_palette.text_dim);
 	p_theme->set_color("font_hover_color", "PopupMenu", p_palette.text);
 	p_theme->set_constant("v_separation", "PopupMenu", EDSCALE_RND(10));
+}
+
+// A tooltip is a small panel card. It stays dark because documentation tooltips draw their own light text on it.
+static void _shape_tooltips(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const Ref<StyleBoxFlat> card = _box(p_palette.panel, p_palette.control_edge_lit, EDSCALE_RND(10), 10);
+	card->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(6), EDSCALE_RND(10), EDSCALE_RND(6));
+	card->set_shadow_color(Color(0, 0, 0, 0.35));
+	card->set_shadow_size(EDSCALE_RND(12));
+	p_theme->set_stylebox(SceneStringName(panel), "TooltipPanel", card);
+	p_theme->set_font_size(SceneStringName(font_size), "TooltipLabel", EDSCALE_RND(12));
+	p_theme->set_color(SceneStringName(font_color), "TooltipLabel", p_palette.text);
 }
 
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, EditorThemeManager::ThemeConfiguration &p_config) {
@@ -3542,6 +3548,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		_shape_inputs(p_theme, *p_config.palette);
 		_shape_dialogs(p_theme, *p_config.palette);
 		_shape_menus(p_theme, *p_config.palette);
+		_shape_tooltips(p_theme, *p_config.palette);
 		_shape_launcher(p_theme, *p_config.palette);
 	}
 }
