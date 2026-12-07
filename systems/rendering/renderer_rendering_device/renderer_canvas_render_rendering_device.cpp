@@ -2337,6 +2337,10 @@ void RendererCanvasRenderRD::_record_item_commands(const Item *in_item, RenderTa
 
 		while (light) {
 			if (light->render_index_cache >= 0 && in_item->light_mask & light->item_mask && in_item->z_final >= light->z_min && in_item->z_final <= light->z_max && in_item->global_rect_cache.intersects(light->rect_cache)) {
+				if (light_count == MAX_LIGHTS_PER_ITEM - 1) {
+					PRINT_WARNING_ONCE(vformat("More than %d 2D lights reach one canvas item. The extra lights are ignored for that item.", MAX_LIGHTS_PER_ITEM - 1));
+					break;
+				}
 				uint32_t light_index = light->render_index_cache;
 				// TODO: consider making lights a per-batch property and then baking light operations in the shader for better performance.
 				template_instance.lights[light_count >> 2] |= light_index << ((light_count & 3) * 8);
@@ -2346,10 +2350,6 @@ void RendererCanvasRenderRD::_record_item_commands(const Item *in_item, RenderTa
 				}
 
 				light_count++;
-
-				if (light_count == MAX_LIGHTS_PER_ITEM - 1) {
-					break;
-				}
 			}
 			light = light->next_ptr;
 		}
