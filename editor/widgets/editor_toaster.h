@@ -11,6 +11,7 @@ class StyleBoxFlat;
 
 class EditorToaster : public HBoxContainer {
 	ORBLIT_CLASS(EditorToaster, HBoxContainer);
+	friend class TestEditorToasterAccessor;
 
 public:
 	enum Severity {
@@ -21,8 +22,6 @@ public:
 
 private:
 	ErrorHandlerList eh;
-
-	const int stylebox_radius = 3;
 
 	Ref<StyleBoxFlat> info_panel_style_background;
 	Ref<StyleBoxFlat> warning_panel_style_background;
