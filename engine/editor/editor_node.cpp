@@ -36,6 +36,7 @@
 #include "editor/doc/editor_help.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/docks/filesystem_dock.h"
+#include "editor/docks/floating_docks.h"
 #include "editor/docks/groups_dock.h"
 #include "editor/docks/history_dock.h"
 #include "editor/docks/import_dock.h"
@@ -6456,6 +6457,7 @@ void EditorNode::_load_editor_layout() {
 			ep.step(TTR("Loading docks..."), 1, true);
 			// Initialize some default values.
 			bottom_panel->load_layout_from_config(default_layout, EDITOR_NODE_CONFIG_SECTION);
+			editor_dock_manager->unpin_side_docks();
 		}
 	} else {
 		ep.step(TTR("Loading docks..."), 1, true);
@@ -9006,6 +9008,11 @@ EditorNode::EditorNode() {
 	VBoxContainer *srt = memnew(VBoxContainer);
 	srt->add_theme_constant_override("separation", 0);
 	center_island->add_child(srt);
+
+	// The rail and the cards of unpinned docks float over the viewport.
+	FloatingDocks *floating_docks = memnew(FloatingDocks);
+	center_island->add_child(floating_docks);
+	editor_dock_manager->set_floating_docks(floating_docks);
 
 	scene_tabs = memnew(EditorSceneTabs);
 	srt->add_child(scene_tabs);
