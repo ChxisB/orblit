@@ -126,7 +126,6 @@
 #include "editor/version_control/version_control_editor_plugin.h"
 #include "editor/widgets/editor_about.h"
 #include "editor/widgets/editor_bottom_panel.h"
-#include "editor/widgets/editor_crumb.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_icon_manager.h"
 #include "editor/widgets/editor_quick_open_dialog.h"
@@ -213,10 +212,9 @@ EditorNode *EditorNode::singleton = nullptr;
 
 static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
 
-// The menu row holds the pill menus. The sheet below it holds everything else.
+// One row holds the pill menus at the left and the view switcher, Search and Play at the right.
 static constexpr int MENU_ROW_PAD_LEFT = 20;
 static constexpr int MENU_ROW_PAD_RIGHT = 16;
-static constexpr int SHEET_HEIGHT = 52;
 static constexpr int ASSISTANT_SIZE = 36;
 
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
@@ -386,9 +384,6 @@ void EditorNode::_update_title() {
 		title = vformat("(*) %s", title);
 	}
 	DisplaySystem::get_singleton()->window_set_title(title + String(" - ") + ORBLIT_VERSION_NAME);
-	if (crumb) {
-		crumb->set_location(project_name, edited.get_file(), unsaved_cache);
-	}
 }
 
 void EditorNode::_update_unsaved_cache() {
@@ -779,7 +774,8 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 
 		gui_base->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Background"), EditorStringName(EditorStyles)));
 		main_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
-		main_vbox->add_theme_constant_override("separation", theme->get_constant(SNAME("top_bar_separation"), EditorStringName(Editor)));
+		// The header and the content sheet touch, so the sheet's rounded corners show the header colour.
+		main_vbox->add_theme_constant_override("separation", 0);
 
 		if (main_menu_button != nullptr) {
 			main_menu_button->set_button_icon(theme->get_icon(SNAME("TripleBar"), EditorStringName(EditorIcons)));
@@ -1707,6 +1703,26 @@ void EditorNode::_titlebar_resized() {
 	if (title_bar) {
 		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(menu_type == MENU_TYPE_FULL, margin.z - title_bar->get_global_position().y)));
 	}
+}
+
+// Define a minimum window size to prevent UI elements from overlapping or being cut off.
+// The header row is one line of menus and controls, so the window never gets narrower than it.
+void EditorNode::_update_window_minimum_size() {
+	Window *w = Object::cast_to<Window>(Stage::get_singleton()->get_root());
+	if (!w) {
+		return;
+	}
+	const Size2 display_size = DisplaySystem::get_singleton()->screen_get_usable_rect(DisplaySystemEnums::SCREEN_OF_MAIN_WINDOW).size;
+	Size2 editor_minimum_size = Size2(1024, 600) * EDSCALE;
+	if (title_bar) {
+		// The window border margin sits on both sides of the row.
+		const int border = 2 * theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor));
+		editor_minimum_size.x = MAX(editor_minimum_size.x, title_bar->get_combined_minimum_size().x + border);
+	}
+	// Each axis fits its own display axis. A wide, short display must not shrink the width below what the docks need.
+	const Size2 computed_minimum_size = editor_minimum_size.min(display_size);
+	w->set_min_size(computed_minimum_size); // Calling it this early doesn't sync the property with DS.
+	DisplaySystem::get_singleton()->window_set_min_size(computed_minimum_size);
 }
 
 void EditorNode::_update_undo_redo_allowed() {
@@ -8583,16 +8599,7 @@ EditorNode::EditorNode() {
 		}
 	}
 
-	// Define a minimum window size to prevent UI elements from overlapping or being cut off.
-	Window *w = Object::cast_to<Window>(Stage::get_singleton()->get_root());
-	if (w) {
-		const Size2 display_size = DisplaySystem::get_singleton()->screen_get_usable_rect(DisplaySystemEnums::SCREEN_OF_MAIN_WINDOW).size;
-		const Size2 editor_minimum_size = Size2(1024, 600) * EDSCALE;
-		// Each axis fits its own display axis. A wide, short display must not shrink the width below what the docks need.
-		const Size2 computed_minimum_size = editor_minimum_size.min(display_size);
-		w->set_min_size(computed_minimum_size); // Calling it this early doesn't sync the property with DS.
-		DisplaySystem::get_singleton()->window_set_min_size(computed_minimum_size);
-	}
+	_update_window_minimum_size();
 
 	FileDialog::set_default_show_hidden_files(EDITOR_GET("filesystem/file_dialog/show_hidden_files"));
 	FileDialog::set_default_display_mode(EDITOR_GET("filesystem/file_dialog/display_mode"));
@@ -8790,19 +8797,18 @@ EditorNode::EditorNode() {
 
 	main_vbox = memnew(VBoxContainer);
 
-	// Both header rows sit on one background, which also shows in the sheet's rounded corners.
+	// One row of the panel colour holds the menus and the controls.
 	PanelContainer *header_chrome = memnew(PanelContainer);
 	header_chrome->set_theme_type_variation("HeaderChrome");
-	VBoxContainer *header_rows = memnew(VBoxContainer);
-	header_rows->add_theme_constant_override("separation", 0);
-	header_chrome->add_child(header_rows);
+	title_bar = memnew(EditorTitleBar);
+	title_bar->connect(SceneStringName(minimum_size_changed), callable_mp(this, &EditorNode::_update_window_minimum_size));
+	header_chrome->add_child(title_bar);
 
 #ifdef ANDROID_ENABLED
 	base_vbox = memnew(VBoxContainer);
 	base_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
 
-	title_bar = memnew(EditorTitleBar);
-	base_vbox->add_child(title_bar);
+	base_vbox->add_child(header_chrome);
 
 	main_box = memnew(BoxContainer);
 	main_box->set_h_size_flags(Control::SIZE_EXPAND_FILL);
@@ -8820,23 +8826,23 @@ EditorNode::EditorNode() {
 	gui_base->add_child(base_vbox);
 #else
 	gui_base->add_child(main_vbox);
-
-	title_bar = memnew(EditorTitleBar);
-	header_rows->add_child(title_bar);
+	main_vbox->add_child(header_chrome);
 #endif
 
-	// A rounded sheet below the menu row holds the crumb, the switcher and the run controls.
-	PanelContainer *header_sheet = memnew(PanelContainer);
-	header_sheet->set_theme_type_variation("HeaderSheet");
-	header_sheet->set_custom_minimum_size(Size2(0, EDSCALE_RND(SHEET_HEIGHT)));
-	header_rows->add_child(header_sheet);
-	main_vbox->add_child(header_chrome);
+	// The header colour backs the sheet, so it shows in the sheet's rounded corners.
+	PanelContainer *content_backing = memnew(PanelContainer);
+	content_backing->set_theme_type_variation("HeaderChrome");
+	content_backing->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	main_vbox->add_child(content_backing);
+	PanelContainer *content_sheet = memnew(PanelContainer);
+	content_sheet->set_theme_type_variation("ContentSheet");
+	content_backing->add_child(content_sheet);
 
 	DockSplitContainer *main_vsplit = memnew(DockSplitContainer);
 	main_vsplit->set_name("DockVSplitMain");
 	main_vsplit->set_vertical(true);
 	main_vsplit->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-	main_vbox->add_child(main_vsplit);
+	content_sheet->add_child(main_vsplit);
 
 	main_hsplit = memnew(DockSplitContainer);
 	main_hsplit->set_name("DockHSplitMain");
@@ -9245,47 +9251,9 @@ EditorNode::EditorNode() {
 
 	right_menu_hb = memnew(HBoxContainer);
 	right_menu_hb->set_mouse_filter(Control::MOUSE_FILTER_STOP);
+	right_menu_hb->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	right_menu_hb->add_theme_constant_override("separation", EDSCALE_RND(8));
 	title_bar->add_child(right_menu_hb);
-
-	// The side groups share the free width, which keeps the switcher at the middle of the sheet.
-	HBoxContainer *sheet_row = memnew(HBoxContainer);
-	sheet_row->add_theme_constant_override("separation", EDSCALE_RND(16));
-	header_sheet->add_child(sheet_row);
-
-	crumb = memnew(EditorCrumb);
-	crumb->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	sheet_row->add_child(crumb);
-	_update_title();
-
-	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
-	editor_main_screen->get_internal_container()->hide();
-	main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
-	sheet_row->add_child(main_screen_switcher);
-
-	HBoxContainer *sheet_controls = memnew(HBoxContainer);
-	sheet_controls->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	sheet_controls->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
-	sheet_controls->set_alignment(BoxContainer::ALIGNMENT_END);
-	sheet_row->add_child(sheet_controls);
-
-	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
-	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
-	sheet_controls->add_child(search_button);
-
-	assistant_button = memnew(Button);
-	assistant_button->set_theme_type_variation("HeaderAssistantButton");
-	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
-	assistant_button->set_tooltip_text(TTRC("Open the assistant."));
-	assistant_button->set_accessibility_name(TTRC("Assistant"));
-	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-	assistant_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_chat_dock));
-	sheet_controls->add_child(assistant_button);
-
-	project_run_bar = memnew(EditorRunBar);
-	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
-	sheet_controls->add_child(project_run_bar);
-	project_run_bar->connect("play_pressed", callable_mp(this, &EditorNode::_project_run_started));
-	project_run_bar->connect("stop_pressed", callable_mp(this, &EditorNode::_project_run_stopped));
 
 	renderer = memnew(OptionButton);
 	renderer->set_flat(true);
@@ -9353,6 +9321,30 @@ EditorNode::EditorNode() {
 	p->add_item(TTRC("Hide Update Spinner"), SPINNER_UPDATE_SPINNER_HIDE);
 	_update_update_spinner();
 
+	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
+	editor_main_screen->get_internal_container()->hide();
+	main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
+	right_menu_hb->add_child(main_screen_switcher);
+
+	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
+	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
+	right_menu_hb->add_child(search_button);
+
+	assistant_button = memnew(Button);
+	assistant_button->set_theme_type_variation("HeaderAssistantButton");
+	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
+	assistant_button->set_tooltip_text(TTRC("Open the assistant."));
+	assistant_button->set_accessibility_name(TTRC("Assistant"));
+	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	assistant_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_chat_dock));
+	right_menu_hb->add_child(assistant_button);
+
+	project_run_bar = memnew(EditorRunBar);
+	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
+	right_menu_hb->add_child(project_run_bar);
+	project_run_bar->connect("play_pressed", callable_mp(this, &EditorNode::_project_run_started));
+	project_run_bar->connect("stop_pressed", callable_mp(this, &EditorNode::_project_run_stopped));
+
 	// Instantiate and place editor docks.
 
 	memnew(StageDock(scene_root, editor_selection, editor_data));
@@ -9402,6 +9394,8 @@ EditorNode::EditorNode() {
 	AiLinkPanel *link_panel = memnew(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
 	chat_dock = memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel));
 	editor_dock_manager->add_dock(chat_dock);
+	// The Assistant button opens Chat. Left open, it is a fourth tab and the Inspector tabs no longer fit.
+	editor_dock_manager->close_dock(chat_dock);
 
 	center_split->connect(SceneStringName(resized), callable_mp(this, &EditorNode::_vp_resized));
 
@@ -9806,7 +9800,12 @@ EditorNode::EditorNode() {
 		const String inspector_key = InspectorDock::get_singleton()->get_effective_layout_key();
 		const String signals_key = SignalsDock::get_singleton()->get_effective_layout_key();
 		const String groups_key = GroupsDock::get_singleton()->get_effective_layout_key();
-		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_RIGHT_UL), vformat("%s,%s,%s", inspector_key, signals_key, groups_key));
+		const String chat_key = chat_dock->get_effective_layout_key();
+		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_RIGHT_UL), vformat("%s,%s,%s,%s", inspector_key, signals_key, groups_key, chat_key));
+		// Layout > Default closes Chat again, to match the first start.
+		Array closed_docks;
+		closed_docks.push_back(chat_key);
+		default_layout->set_value(docks_section, "dock_closed", closed_docks);
 		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_RIGHT_UL) + "_selected_tab_idx", 0);
 	}
 	{

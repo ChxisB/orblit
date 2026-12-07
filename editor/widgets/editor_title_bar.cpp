@@ -9,7 +9,7 @@
 #include "scene/stage/window.h"
 #include "systems/display/display_system.h"
 
-static constexpr int PILL_ROW_HEIGHT = 44;
+static constexpr int PILL_ROW_HEIGHT = 52;
 static constexpr int STRIP_HEIGHT = 36;
 
 int EditorTitleBar::get_row_height(bool p_has_pills, int p_window_buttons_bottom) {

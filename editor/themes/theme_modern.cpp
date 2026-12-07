@@ -190,12 +190,12 @@ static void _hide_scrollbars(const Ref<EditorTheme> &p_theme) {
 static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const int radius = EDSCALE_RND(10);
 
-	// Both fields sit on the sheet, which is the window colour.
-	const Ref<StyleBoxFlat> switcher = _box(p_palette.window, p_palette.control_edge_lit, radius, 14);
-	const Ref<StyleBoxFlat> search = _box(p_palette.window, p_palette.line, radius, 14);
+	// The switcher is a button on the header colour. Search is a field, so it takes the field colour.
+	const Ref<StyleBoxFlat> switcher = _box(p_palette.panel, p_palette.control_edge_lit, radius, 14);
+	const Ref<StyleBoxFlat> search = _box(p_palette.field, p_palette.control_edge_lit, radius, 14);
 	const Ref<StyleBoxFlat> field_hover = _box(p_palette.raised, p_palette.control_edge_lit, radius, 14);
 	// The field takes an accent edge while its list is open.
-	const Ref<StyleBoxFlat> field_open = _box(p_palette.window, p_palette.accent, radius, 14);
+	const Ref<StyleBoxFlat> field_open = _box(p_palette.panel, p_palette.accent, radius, 14);
 	p_theme->set_type_variation("HeaderSwitcher", "Button");
 	_set_button_states(p_theme, "HeaderSwitcher", switcher, field_hover, field_open);
 
@@ -206,10 +206,10 @@ static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &
 	_shape_play_split(p_theme, p_palette);
 }
 
-// A menu in the header is a pill, 30 px high, lit by the palette while it is open.
+// A menu in the header is a 30 px button with the same corners as a field. The palette lights it while it is open.
 static void _shape_menu_bar(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const Color clear(0, 0, 0, 0);
-	const int radius = EDSCALE_RND(99);
+	const int radius = EDSCALE_RND(10);
 	const int font_size = EDSCALE_RND(14);
 	// The font sets the text height, so the margins make up the rest of the 30 px.
 	const int text_height = int(p_theme->get_font("main", EditorStringName(EditorFonts))->get_height(font_size));
@@ -306,29 +306,13 @@ static void _shape_switcher(const Ref<EditorTheme> &p_theme, const EditorPalette
 	}
 }
 
-// The header is two rows on the panel colour. The menus are the first row. The second row is a
-// sheet in the window colour with rounded top corners, which holds the crumb and the controls.
-static void _shape_header_sheet(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+// The header is one row on the panel colour. The menus sit at the left and the controls at the right.
+// The content sheet under it draws the edge between the two.
+static void _shape_header_chrome(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const Ref<StyleBoxFlat> chrome = _box(p_palette.panel, Color(0, 0, 0, 0), 0, 0);
 	chrome->set_content_margin_all(0);
 	p_theme->set_type_variation("HeaderChrome", "PanelContainer");
 	p_theme->set_stylebox(SceneStringName(panel), "HeaderChrome", chrome);
-
-	Ref<StyleBoxFlat> sheet = _box(p_palette.window, p_palette.control_edge_lit, 0, 0);
-	sheet->set_border_width_all(0);
-	sheet->set_border_width(SIDE_TOP, 1);
-	sheet->set_corner_radius(CORNER_TOP_LEFT, EDSCALE_RND(22));
-	sheet->set_corner_radius(CORNER_TOP_RIGHT, EDSCALE_RND(22));
-	sheet->set_content_margin_individual(EDSCALE_RND(28), EDSCALE_RND(7), EDSCALE_RND(16), EDSCALE_RND(7));
-	p_theme->set_type_variation("HeaderSheet", "PanelContainer");
-	p_theme->set_stylebox(SceneStringName(panel), "HeaderSheet", sheet);
-
-	_set_label_look(p_theme, "CrumbProject", p_palette.text, "bold", 14);
-	_set_label_look(p_theme, "CrumbScene", p_palette.text_soft, "main", 14);
-	_set_label_look(p_theme, "CrumbUnsaved", p_theme->get_color("warning_color", EditorStringName(Editor)), "bold", 14);
-	for (const StringName &label : { SNAME("CrumbProject"), SNAME("CrumbScene"), SNAME("CrumbUnsaved") }) {
-		p_theme->set_stylebox(CoreStringName(normal), label, p_theme->get_stylebox(CoreStringName(normal), "LabelNoMargin"));
-	}
 
 	// The assistant stays quiet beside Play. It only takes a fill under the pointer.
 	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(9), 0);
@@ -561,24 +545,32 @@ static void _shape_launcher(const Ref<EditorTheme> &p_theme, const EditorPalette
 	_shape_project_steps(p_theme, p_palette);
 }
 
-// The design board draws each dock as an island: 12 px apart, rounded, with a pill for the open tab.
-// It runs last, so it restyles what the standard and editor styles built.
+// The design board draws each dock as an island: rounded, with a pill for the open tab. The gaps keep the
+// base spacing, so docks sit as close as they always did. It runs last, so it restyles what the standard
+// and editor styles built.
 static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeManager::ThemeConfiguration &p_config) {
 	const EditorPalette &palette = *p_config.palette;
 	const int island_radius = EDSCALE_RND(12);
-	const int gap = EDSCALE_RND(12);
 
-	p_theme->set_constant("window_border_margin", EditorStringName(Editor), gap);
 	// The dock drop hint reads this, so its outline is as round as the dock under it.
 	p_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
-	for (const StringName &type : { SNAME("SplitContainer"), SNAME("HSplitContainer"), SNAME("VSplitContainer") }) {
-		p_theme->set_constant("separation", type, gap);
-	}
+
+	// The docks sit on a sheet in the window colour. Its rounded top corners and lit edge separate it from the
+	// header, and its margin keeps the first islands inside the curve.
+	Ref<StyleBoxFlat> sheet = _box(palette.window, palette.control_edge_lit, 0, 0);
+	sheet->set_border_width_all(0);
+	sheet->set_border_width(SIDE_TOP, 1);
+	sheet->set_corner_radius(CORNER_TOP_LEFT, EDSCALE_RND(22));
+	sheet->set_corner_radius(CORNER_TOP_RIGHT, EDSCALE_RND(22));
+	sheet->set_content_margin_all(p_config.window_border_margin);
+	p_theme->set_type_variation("ContentSheet", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "ContentSheet", sheet);
 
 	Ref<StyleBoxFlat> tab_bar = p_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
 	tab_bar->set_bg_color(palette.panel);
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
-	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(8), 0);
+	// The menu button is the last thing in the bar, so a small right margin keeps it near the island edge.
+	tab_bar->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(6), EDSCALE_RND(2), 0);
 	tab_bar->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
 	tab_bar->set_border_color(palette.line);
 	p_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
@@ -611,8 +603,8 @@ static void _shape_islands(const Ref<EditorTheme> &p_theme, const EditorThemeMan
 	selected->set_border_width_all(0);
 	selected->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
 	selected->set_border_color(palette.accent);
-	// The board pads a tab 12 px across and 6 px down. More tabs then fit in the narrow bottom bar.
-	selected->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(6), EDSCALE_RND(12), EDSCALE_RND(6));
+	// A tab is padded 10 px across and 6 px down, so the three tabs of the Inspector dock fit its default width.
+	selected->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(6), EDSCALE_RND(10), EDSCALE_RND(6));
 	Ref<StyleBoxFlat> idle = selected->duplicate();
 	idle->set_border_width_all(0);
 	Ref<StyleBoxFlat> hovered = idle->duplicate();
@@ -1028,7 +1020,6 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_constant("base_margin", EditorStringName(Editor), p_config.base_margin);
 		p_theme->set_constant("increased_margin", EditorStringName(Editor), p_config.increased_margin);
 		p_theme->set_constant("window_border_margin", EditorStringName(Editor), p_config.window_border_margin);
-		p_theme->set_constant("top_bar_separation", EditorStringName(Editor), p_config.top_bar_separation);
 
 		p_theme->set_constant("dark_theme", EditorStringName(Editor), p_config.dark_theme);
 	}
@@ -3688,7 +3679,6 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_type_variation("NoBorderAnimation", "MarginContainer");
 		p_theme->set_constant("margin_left", "NoBorderAnimation", margin);
 		p_theme->set_constant("margin_right", "NoBorderAnimation", margin);
-		_hide_scrollbars(p_theme);
 		p_theme->set_constant("margin_bottom", "NoBorderAnimation", -p_theme->get_stylebox(SceneStringName(panel), SNAME("AnimationTrackPanel"))->get_content_margin(SIDE_BOTTOM));
 
 		// Used in the OpenXR action map editor.
@@ -3698,10 +3688,11 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 
 	if (p_config.palette != nullptr) {
 		_shape_islands(p_theme, p_config);
+		_hide_scrollbars(p_theme);
 		_shape_header(p_theme, *p_config.palette);
 		_shape_menu_bar(p_theme, *p_config.palette);
 		_shape_switcher(p_theme, *p_config.palette);
-		_shape_header_sheet(p_theme, *p_config.palette);
+		_shape_header_chrome(p_theme, *p_config.palette);
 		_shape_toolbar_groups(p_theme, *p_config.palette);
 		_shape_log_chips(p_theme, *p_config.palette);
 		_shape_buttons(p_theme, *p_config.palette);

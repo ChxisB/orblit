@@ -312,7 +312,8 @@ EditorSwitcher::EditorSwitcher(TabContainer *p_tabs) :
 	set_toggle_mode(true);
 	set_action_mode(ACTION_MODE_BUTTON_PRESS);
 	set_focus_mode(FOCUS_ACCESSIBILITY);
-	set_custom_minimum_size(Size2(240, 38) * EDSCALE);
+	// Wide enough for the icon, "World · Both" and the chevron, so the header row stays short.
+	set_custom_minimum_size(Size2(170, 36) * EDSCALE);
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	set_accessibility_name(TTRC("Main screen"));
 	set_shortcut_input_enabled(true);

@@ -53,7 +53,6 @@ class EditorAbout;
 class EditorBuildProfileManager;
 class EditorBottomPanel;
 class EditorCommandPalette;
-class EditorCrumb;
 class EditorDockManager;
 class EditorExport;
 class EditorExportPreset;
@@ -274,7 +273,7 @@ private:
 	OptionButton *renderer = nullptr;
 
 #ifdef ANDROID_ENABLED
-	VBoxContainer *base_vbox = nullptr; // It only contains the title_bar, main_box, and vk_spacer.
+	VBoxContainer *base_vbox = nullptr; // It only contains the header chrome (which holds the title_bar), main_box, and vk_spacer.
 	BoxContainer *main_box = nullptr; // It only contains the touch_actions_panel and main_vbox.
 	TouchActionsPanel *touch_actions_panel = nullptr;
 	void _touch_actions_panel_mode_changed();
@@ -312,7 +311,6 @@ private:
 	VSplitContainer *top_split = nullptr;
 	Control *vp_base = nullptr;
 
-	EditorCrumb *crumb = nullptr;
 	Control *left_menu_spacer = nullptr;
 	Control *right_menu_spacer = nullptr;
 	EditorTitleBar *title_bar = nullptr;
@@ -573,6 +571,7 @@ private:
 	void _show_messages();
 	void _vp_resized();
 	void _titlebar_resized();
+	void _update_window_minimum_size();
 	void _viewport_resized();
 
 	void _update_undo_redo_allowed();
