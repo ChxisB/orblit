@@ -32,6 +32,8 @@ struct EditorPalette {
 	Color accent;
 	Color accent_tint_edge;
 	Color accent_tint_fill;
+	// Icons and text that sit on the tint fill, such as the selected tool.
+	Color accent_text;
 
 	// The palette with this name, or null when the name is not one of ours.
 	static const EditorPalette *find(const String &p_name);
