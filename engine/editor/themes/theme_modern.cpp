@@ -23,8 +23,6 @@ static Color _get_base_color(EditorThemeManager::ThemeConfiguration &p_config, f
 	return color;
 }
 
-// The palette fixes the tones that the base colour and contrast would otherwise mix. It runs after those are
-// derived, so it also pushes again the ones already stored in the theme.
 // Every palette shares one set of status colors. Each reads on all four window colors.
 static void _apply_status_colors(const Ref<EditorTheme> &p_theme, EditorThemeManager::ThemeConfiguration &p_config) {
 	p_config.info_color = Color::hex(0x8DB8FFff);
@@ -32,6 +30,7 @@ static void _apply_status_colors(const Ref<EditorTheme> &p_theme, EditorThemeMan
 	p_config.warning_color = Color::hex(0xFFC81Eff);
 	p_config.error_color = Color::hex(0xFF8FA3ff);
 
+	p_theme->set_color("info_color", EditorStringName(Editor), p_config.info_color);
 	p_theme->set_color("success_color", EditorStringName(Editor), p_config.success_color);
 	p_theme->set_color("warning_color", EditorStringName(Editor), p_config.warning_color);
 	p_theme->set_color("error_color", EditorStringName(Editor), p_config.error_color);
@@ -40,6 +39,8 @@ static void _apply_status_colors(const Ref<EditorTheme> &p_theme, EditorThemeMan
 	p_theme->set_color("error_color_dark_background", EditorStringName(Editor), p_config.error_color);
 }
 
+// The palette fixes the tones that the base colour and contrast would otherwise mix. It runs after those are
+// derived, so it also pushes again the ones already stored in the theme.
 static void _apply_palette(const Ref<EditorTheme> &p_theme, EditorThemeManager::ThemeConfiguration &p_config) {
 	const EditorPalette &palette = *p_config.palette;
 
@@ -755,6 +756,7 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_color("contrast_color_2", EditorStringName(Editor), p_config.contrast_color_2);
 		p_theme->set_color("highlight_color", EditorStringName(Editor), p_config.highlight_color);
 		p_theme->set_color("highlight_disabled_color", EditorStringName(Editor), p_config.highlight_disabled_color);
+		p_theme->set_color("info_color", EditorStringName(Editor), p_config.info_color);
 		p_theme->set_color("success_color", EditorStringName(Editor), p_config.success_color);
 		p_theme->set_color("warning_color", EditorStringName(Editor), p_config.warning_color);
 		p_theme->set_color("error_color", EditorStringName(Editor), p_config.error_color);
