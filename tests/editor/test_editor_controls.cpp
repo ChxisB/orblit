@@ -256,6 +256,32 @@ TEST_CASE("[Editor][EditorControls] Every palette shares the board's four status
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][EditorControls] Scroll bars draw nothing and take no room") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		for (const StringName &type : { CACHED_NAME("HScrollBar"), CACHED_NAME("VScrollBar") }) {
+			for (const StringName &state : { CACHED_NAME("scroll"), CACHED_NAME("grabber"), CACHED_NAME("grabber_highlight"), CACHED_NAME("grabber_pressed") }) {
+				const Ref<StyleBox> style = theme->get_stylebox(state, type);
+				CHECK_MESSAGE(style->get_class() == "StyleBoxEmpty", name);
+				CHECK_MESSAGE(style->get_minimum_size() == Size2(), name);
+			}
+			CHECK_MESSAGE(theme->get_icon("increment", type)->get_size() == Size2(), name);
+		}
+		CHECK_MESSAGE(theme->get_constant("padding_left", "VScrollBar") == 0, name);
+		CHECK_MESSAGE(theme->get_constant("padding_right", "VScrollBar") == 0, name);
+		CHECK_MESSAGE(theme->get_constant("padding_top", "HScrollBar") == 0, name);
+		CHECK_MESSAGE(theme->get_constant("padding_bottom", "HScrollBar") == 0, name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
 } // namespace TestEditorControls
 
 #endif // TOOLS_ENABLED

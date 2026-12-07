@@ -167,6 +167,25 @@ static void _shape_play_split(const Ref<EditorTheme> &in_theme, const EditorPale
 	_shape_play_half(in_theme, in_palette, "RunBarPlayMenuActive", false, true);
 }
 
+// Scroll bars draw nothing and take no room. The wheel and the trackpad still scroll.
+static void _hide_scrollbars(const Ref<EditorTheme> &in_theme) {
+	const Ref<Texture2D> no_icon = heap_new(ImageTexture);
+	for (const StringName &type : { CACHED_NAME("HScrollBar"), CACHED_NAME("VScrollBar") }) {
+		for (const StringName &state : { CACHED_NAME("scroll"), CACHED_NAME("scroll_focus"), CACHED_NAME("grabber"), CACHED_NAME("grabber_highlight"), CACHED_NAME("grabber_pressed") }) {
+			in_theme->set_stylebox(state, type, heap_new(StyleBoxEmpty));
+		}
+		for (const StringName &icon : { CACHED_NAME("increment"), CACHED_NAME("increment_highlight"), CACHED_NAME("increment_pressed"), CACHED_NAME("decrement"), CACHED_NAME("decrement_highlight"), CACHED_NAME("decrement_pressed") }) {
+			in_theme->set_icon(icon, type, no_icon);
+		}
+	}
+	for (const StringName &side : { CACHED_NAME("padding_top"), CACHED_NAME("padding_bottom") }) {
+		in_theme->set_constant(side, "HScrollBar", 0);
+	}
+	for (const StringName &side : { CACHED_NAME("padding_left"), CACHED_NAME("padding_right") }) {
+		in_theme->set_constant(side, "VScrollBar", 0);
+	}
+}
+
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const int radius = EDSCALE_RND(10);
@@ -3669,6 +3688,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		in_theme->set_type_variation("NoBorderAnimation", "MarginContainer");
 		in_theme->set_constant("margin_left", "NoBorderAnimation", margin);
 		in_theme->set_constant("margin_right", "NoBorderAnimation", margin);
+		_hide_scrollbars(in_theme);
 		in_theme->set_constant("margin_bottom", "NoBorderAnimation", -in_theme->get_stylebox(SCENE_NAME(panel), CACHED_NAME("AnimationTrackPanel"))->get_content_margin(SIDE_BOTTOM));
 
 		// Used in the OpenXR action map editor.
