@@ -8,7 +8,6 @@ TEST_FORCE_LINK(test_editor_project_list)
 #ifdef TOOLS_ENABLED
 
 #include "editor/project_manager/project_list.h"
-#include "editor/project_manager/project_tag.h"
 #include "scene/ui/label.h"
 
 namespace TestEditorProjectList {
