@@ -215,6 +215,7 @@ static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
 static constexpr int MENU_ROW_PAD_LEFT = 20;
 static constexpr int MENU_ROW_PAD_RIGHT = 16;
 static constexpr int ASSISTANT_SIZE = 36;
+static constexpr int CHAT_PANEL_WIDTH = 340;
 
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
 static const String REMOVE_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("Remove the \"%s\" directory manually, or enable automatic deletion in the Editor Settings (Export > Android > Build > Automatically Delete Build Directory) before attempting this operation again.");
@@ -1738,10 +1739,6 @@ void EditorNode::_node_renamed() {
 
 void EditorNode::_open_command_palette() {
 	command_palette->open_popup();
-}
-
-void EditorNode::_open_chat_dock() {
-	chat_dock->make_visible();
 }
 
 Error EditorNode::load_resource(const String &in_resource, bool in_ignore_broken_deps) {
@@ -8837,11 +8834,15 @@ EditorNode::EditorNode() {
 	content_sheet->set_theme_type_variation("ContentSheet");
 	content_backing->add_child(content_sheet);
 
+	HBoxContainer *content_row = heap_new(HBoxContainer);
+	content_sheet->add_child(content_row);
+
 	DockSplitContainer *main_vsplit = heap_new(DockSplitContainer);
 	main_vsplit->set_name("DockVSplitMain");
 	main_vsplit->set_vertical(true);
+	main_vsplit->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	main_vsplit->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-	content_sheet->add_child(main_vsplit);
+	content_row->add_child(main_vsplit);
 
 	main_hsplit = heap_new(DockSplitContainer);
 	main_hsplit->set_name("DockHSplitMain");
@@ -9308,18 +9309,6 @@ EditorNode::EditorNode() {
 	layout_dialog->set_size(Size2(225, 270) * EDSCALE);
 	layout_dialog->connect("name_confirmed", member_callable(this, &EditorNode::_dialog_action));
 
-	update_spinner = heap_new(MenuButton);
-	right_menu_hb->add_child(update_spinner);
-	update_spinner->set_button_icon(theme->get_icon(CACHED_NAME("Progress1"), EditorStringName(EditorIcons)));
-	update_spinner->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorNode::_menu_option));
-	update_spinner->set_accessibility_name(TTRC("Update Mode"));
-	PopupMenu *p = update_spinner->get_popup();
-	p->add_radio_check_item(TTRC("Update Continuously"), SPINNER_UPDATE_CONTINUOUSLY);
-	p->add_radio_check_item(TTRC("Update When Changed"), SPINNER_UPDATE_WHEN_CHANGED);
-	p->add_separator();
-	p->add_item(TTRC("Hide Update Spinner"), SPINNER_UPDATE_SPINNER_HIDE);
-	_update_update_spinner();
-
 	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
 	editor_main_screen->get_internal_container()->hide();
 	main_screen_switcher = heap_new(EditorSwitcher(editor_main_screen));
@@ -9329,20 +9318,21 @@ EditorNode::EditorNode() {
 	search_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorNode::_open_command_palette));
 	right_menu_hb->add_child(search_button);
 
-	assistant_button = heap_new(Button);
-	assistant_button->set_theme_type_variation("HeaderAssistantButton");
-	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
-	assistant_button->set_tooltip_text(TTRC("Open the assistant."));
-	assistant_button->set_accessibility_name(TTRC("Assistant"));
-	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-	assistant_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorNode::_open_chat_dock));
-	right_menu_hb->add_child(assistant_button);
-
 	project_run_bar = heap_new(EditorRunBar);
 	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
 	right_menu_hb->add_child(project_run_bar);
 	project_run_bar->connect("play_pressed", member_callable(this, &EditorNode::_project_run_started));
 	project_run_bar->connect("stop_pressed", member_callable(this, &EditorNode::_project_run_stopped));
+
+	// The chat panel is built with the docks below, and it listens to this button.
+	assistant_button = heap_new(Button);
+	assistant_button->set_theme_type_variation("HeaderAssistantButton");
+	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
+	assistant_button->set_toggle_mode(true);
+	assistant_button->set_shortcut(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")));
+	assistant_button->set_accessibility_name(TTRC("Chat"));
+	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	right_menu_hb->add_child(assistant_button);
 
 	// Instantiate and place editor docks.
 
@@ -9384,6 +9374,19 @@ EditorNode::EditorNode() {
 	center_split->add_child(bottom_panel);
 	center_split->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN);
 
+	update_spinner = heap_new(MenuButton);
+	update_spinner->set_theme_type_variation("BottomPanelButton");
+	bottom_panel->add_status_control(update_spinner);
+	update_spinner->set_button_icon(theme->get_icon(CACHED_NAME("Progress1"), EditorStringName(EditorIcons)));
+	update_spinner->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorNode::_menu_option));
+	update_spinner->set_accessibility_name(TTRC("Update Mode"));
+	PopupMenu *update_popup = update_spinner->get_popup();
+	update_popup->add_radio_check_item(TTRC("Update Continuously"), SPINNER_UPDATE_CONTINUOUSLY);
+	update_popup->add_radio_check_item(TTRC("Update When Changed"), SPINNER_UPDATE_WHEN_CHANGED);
+	update_popup->add_separator();
+	update_popup->add_item(TTRC("Hide Update Spinner"), SPINNER_UPDATE_SPINNER_HIDE);
+	_update_update_spinner();
+
 	log = heap_new(EditorLog);
 	editor_dock_manager->add_dock(log);
 
@@ -9391,10 +9394,15 @@ EditorNode::EditorNode() {
 
 	ai_host = heap_new(AiEditorHost);
 	AiLinkPanel *link_panel = heap_new(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
-	chat_dock = heap_new(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel));
-	editor_dock_manager->add_dock(chat_dock);
-	// The Assistant button opens Chat. Left open, it is a fourth tab and the Inspector tabs no longer fit.
-	editor_dock_manager->close_dock(chat_dock);
+	// The chat is one island at the far right, outside the dock slots, so it has no dock menu. The header
+	// button shows and hides it, and it starts hidden.
+	PanelContainer *chat_panel = heap_new(PanelContainer);
+	chat_panel->set_theme_type_variation("ChatIsland");
+	chat_panel->set_custom_minimum_size(Size2(CHAT_PANEL_WIDTH * EDSCALE, 0));
+	chat_panel->hide();
+	chat_panel->add_child(heap_new(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
+	content_row->add_child(chat_panel);
+	assistant_button->connect(SCENE_NAME(toggled), member_callable((CanvasItem *)chat_panel, &CanvasItem::set_visible));
 
 	center_split->connect(SCENE_NAME(resized), member_callable(this, &EditorNode::_vp_resized));
 
@@ -9799,12 +9807,7 @@ EditorNode::EditorNode() {
 		const String inspector_key = InspectorDock::get_singleton()->get_effective_layout_key();
 		const String signals_key = SignalsDock::get_singleton()->get_effective_layout_key();
 		const String groups_key = GroupsDock::get_singleton()->get_effective_layout_key();
-		const String chat_key = chat_dock->get_effective_layout_key();
-		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_RIGHT_UL), vformat("%s,%s,%s,%s", inspector_key, signals_key, groups_key, chat_key));
-		// Layout > Default closes Chat again, to match the first start.
-		Array closed_docks;
-		closed_docks.push_back(chat_key);
-		default_layout->set_value(docks_section, "dock_closed", closed_docks);
+		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_RIGHT_UL), vformat("%s,%s,%s", inspector_key, signals_key, groups_key));
 		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_RIGHT_UL) + "_selected_tab_idx", 0);
 	}
 	{
