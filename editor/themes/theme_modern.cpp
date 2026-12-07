@@ -265,14 +265,14 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 	const int radius = EDSCALE_RND(10);
 	const Color clear(0, 0, 0, 0);
 
-	Ref<StyleBoxFlat> accent = _box(in_palette.accent, clear, radius, 18);
-	Ref<StyleBoxFlat> accent_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 18);
+	Ref<StyleBoxFlat> accent = _box(in_palette.accent, clear, radius, 13);
+	Ref<StyleBoxFlat> accent_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 13);
 	in_theme->set_type_variation("LauncherAccentButton", "Button");
 	_set_button_states(in_theme, "LauncherAccentButton", accent, accent_hover, accent_hover);
 	_set_color_set(in_theme, "LauncherAccentButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_palette.window);
 
 	in_theme->set_type_variation("LauncherOutlineButton", "Button");
-	_set_button_states(in_theme, "LauncherOutlineButton", _box(clear, in_palette.control_edge, radius, 18), _box(in_palette.raised, in_palette.control_edge_lit, radius, 18), _box(in_palette.raised, in_palette.control_edge_lit, radius, 18));
+	_set_button_states(in_theme, "LauncherOutlineButton", _box(clear, in_palette.control_edge, radius, 13), _box(in_palette.raised, in_palette.control_edge_lit, radius, 13), _box(in_palette.raised, in_palette.control_edge_lit, radius, 13));
 	_set_color_set(in_theme, "LauncherOutlineButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text);
 
 	const int pill = EDSCALE_RND(8);
@@ -325,6 +325,109 @@ static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorP
 	in_theme->set_stylebox("focus", "ProjectList", _box(clear, in_palette.accent, radius, 0));
 }
 
+// A label that carries its own space above and below, since a box container gaps every child the same.
+static void _set_label_space(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, int in_top, int in_bottom) {
+	Ref<StyleBoxFlat> space = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0);
+	space->set_content_margin_individual(0, EDSCALE_RND(in_top), 0, EDSCALE_RND(in_bottom));
+	in_theme->set_stylebox(CoreStringName(normal), in_type_arg, space);
+}
+
+// The steps of the New project dialog: a numbered row, a heading, the renderer cards and the summary.
+static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	const int circle = EDSCALE_RND(99);
+
+	// A lit marker is the accent with the window colour on it. One that is still ahead is a dark ring.
+	const Ref<StyleBoxFlat> lit = _box(in_palette.accent, clear, circle, 0);
+	const Ref<StyleBoxFlat> ring = _box(in_palette.field, in_palette.control_edge_lit, circle, 0);
+	lit->set_content_margin_all(0);
+	ring->set_content_margin_all(0);
+	in_theme->set_type_variation("StepMarkerOn", "Button");
+	_set_button_states(in_theme, "StepMarkerOn", lit, lit, lit);
+	in_theme->set_type_variation("StepMarkerOff", "Button");
+	_set_button_states(in_theme, "StepMarkerOff", ring, ring, ring);
+	// The button sizes itself to its largest box, so a state left unset would bring the default margins.
+	in_theme->set_stylebox("disabled", "StepMarkerOn", lit);
+	in_theme->set_stylebox("disabled", "StepMarkerOff", ring);
+	for (const StringName &marker : { CACHED_NAME("StepMarkerOn"), CACHED_NAME("StepMarkerOff") }) {
+		in_theme->set_font(SCENE_NAME(font), marker, in_theme->get_font("bold", EditorStringName(EditorFonts)));
+		in_theme->set_font_size(SCENE_NAME(font_size), marker, EDSCALE_RND(12));
+		// A tick has no text beside it, and a capped icon keeps the marker a circle.
+		in_theme->set_constant("h_separation", marker, 0);
+		in_theme->set_constant("icon_max_width", marker, EDSCALE_RND(14));
+	}
+	_set_color_set(in_theme, "StepMarkerOn", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_palette.window);
+	_set_color_set(in_theme, "StepMarkerOff", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text_soft);
+
+	_set_label_look(in_theme, "StepLabel", in_palette.text_soft, "main", 13);
+	_set_label_look(in_theme, "StepLabelCurrent", in_palette.text, "bold", 13);
+	in_theme->set_type_variation("StepLine", "Panel");
+	in_theme->set_stylebox(SCENE_NAME(panel), "StepLine", _box(in_palette.control_edge_lit, clear, 0, 0));
+	in_theme->set_type_variation("StepLineDone", "Panel");
+	in_theme->set_stylebox(SCENE_NAME(panel), "StepLineDone", _box(in_palette.accent_tint_edge, clear, 0, 0));
+
+	_set_label_look(in_theme, "ProjectStepHeading", in_palette.text, "bold", 28);
+	_set_label_space(in_theme, "ProjectStepHeading", 30, 0);
+	_set_label_look(in_theme, "ProjectStepLead", in_palette.text_soft, "main", 13);
+	_set_label_space(in_theme, "ProjectStepLead", 4, 22);
+	_set_label_look(in_theme, "FieldLabel", in_palette.text_soft, "bold", 12);
+	_set_label_space(in_theme, "FieldLabel", 6, 2);
+	_set_label_look(in_theme, "ProjectSummaryKey", in_palette.text_dim, "main", 13);
+	_set_label_look(in_theme, "ProjectSummaryValue", in_palette.text, "bold", 13);
+	_set_label_look(in_theme, "ProjectSummaryPath", in_palette.text, "source", 13);
+	_set_label_look(in_theme, "ProjectFormMessage", in_palette.text_dim, "main", 13);
+	_set_label_space(in_theme, "ProjectFormMessage", 4, 0);
+
+	// A switch on a card lines up with the fields instead of sitting inside its own padding.
+	in_theme->set_type_variation("ProjectFormSwitch", "CheckButton");
+	const Ref<StyleBoxFlat> flush = _box(clear, clear, 0, 0);
+	for (const char *state : { "normal", "pressed", "disabled", "hover", "hover_pressed", "focus", "normal_mirrored", "pressed_mirrored", "disabled_mirrored", "hover_mirrored", "hover_pressed_mirrored" }) {
+		in_theme->set_stylebox(state, "ProjectFormSwitch", flush);
+	}
+
+	// The details and the summary sit on a card. The renderer step lays its own cards straight on the page.
+	const int card_radius = EDSCALE_RND(14);
+	const Ref<StyleBoxFlat> form_card = _box(in_palette.panel, in_palette.line, card_radius, 22);
+	// The first field label brings 6 more above itself, so the card pads less at the top.
+	form_card->set_content_margin(SIDE_TOP, EDSCALE_RND(16));
+	form_card->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(22));
+	in_theme->set_type_variation("ProjectFormCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "ProjectFormCard", form_card);
+	in_theme->set_type_variation("ProjectFormBare", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "ProjectFormBare", _box(clear, clear, 0, 0));
+
+	// A summary row ends in a hairline, and the last row has none.
+	in_theme->set_type_variation("SummaryRule", "Panel");
+	in_theme->set_stylebox(SCENE_NAME(panel), "SummaryRule", _box(in_palette.line, clear, 0, 0));
+
+	// A renderer is a card. The button under it draws the box and takes the click. The chosen card
+	// has an accent edge and a ring just outside it.
+	const Ref<StyleBoxFlat> idle = _box(in_palette.panel, in_palette.line, card_radius, 0);
+	const Ref<StyleBoxFlat> hover = _box(in_palette.panel, in_palette.control_edge_lit, card_radius, 0);
+	const Ref<StyleBoxFlat> chosen = _box(in_palette.panel, in_palette.accent, card_radius, 0);
+	chosen->set_shadow_color(in_palette.accent_tint_edge);
+	chosen->set_shadow_size(EDSCALE_RND(2));
+	in_theme->set_type_variation("RendererCard", "Button");
+	_set_button_states(in_theme, "RendererCard", idle, hover, chosen);
+	in_theme->set_stylebox("disabled", "RendererCard", _box(in_palette.field, in_palette.line, card_radius, 0));
+
+	in_theme->set_type_variation("RendererCardBody", "MarginContainer");
+	for (const char *margin : { "margin_left", "margin_top", "margin_right", "margin_bottom" }) {
+		in_theme->set_constant(margin, "RendererCardBody", EDSCALE_RND(20));
+	}
+	in_theme->set_color("icon_color", "RendererCardBody", in_palette.accent.lightened(0.22));
+	_set_label_look(in_theme, "RendererCardTitle", in_palette.text, "bold", 15);
+	_set_label_space(in_theme, "RendererCardTitle", 10, 4);
+	_set_label_look(in_theme, "RendererCardDetail", in_palette.text_soft, "main", 13);
+	_set_label_space(in_theme, "RendererCardDetail", 0, 0);
+
+	// Cancel and Back are quiet beside the filled button for the next step.
+	in_theme->set_type_variation("PageGhostButton", "Button");
+	_set_button_states(in_theme, "PageGhostButton", _box(clear, clear, EDSCALE_RND(10), 13), _box(in_palette.raised, clear, EDSCALE_RND(10), 13), _box(in_palette.lifted, clear, EDSCALE_RND(10), 13));
+	_set_color_set(in_theme, "PageGhostButton", { "font_color", "font_focus_color" }, in_palette.text_soft);
+	_set_color_set(in_theme, "PageGhostButton", { "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }, in_palette.text);
+}
+
 // The launcher is a sidebar island next to a page island. A card sits a little above the page.
 static void _shape_launcher(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const int radius = EDSCALE_RND(12);
@@ -345,6 +448,7 @@ static void _shape_launcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 	_shape_launcher_text(in_theme, in_palette);
 	_shape_launcher_buttons(in_theme, in_palette);
 	_shape_project_cards(in_theme, in_palette);
+	_shape_project_steps(in_theme, in_palette);
 }
 
 // The design board draws each dock as an island: 12 px apart, rounded, with a pill for the open tab.
