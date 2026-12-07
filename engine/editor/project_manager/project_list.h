@@ -10,10 +10,8 @@
 
 class AcceptDialog;
 class Button;
-class HFlowContainer;
 class Label;
 class PopupMenu;
-class ProjectHero;
 class ProjectList;
 class TextureButton;
 class TextureRect;
@@ -21,18 +19,18 @@ class TextureRect;
 class ProjectListItemControl : public PanelContainer {
 	ORBLIT_CLASS(ProjectListItemControl, PanelContainer)
 
-	VBoxContainer *main_vbox = nullptr;
+	HBoxContainer *main_row = nullptr;
 	TextureButton *favorite_button = nullptr;
-	Button *explore_button = nullptr;
 
 	TextureRect *project_icon = nullptr;
 	Label *project_title = nullptr;
 	Label *project_path = nullptr;
 	Label *last_edited_info = nullptr;
 	Label *project_version = nullptr;
+	Label *missing_pill = nullptr;
 	TextureRect *project_unsupported_features = nullptr;
-	TextureRect *project_different_version = nullptr;
-	HFlowContainer *tag_container = nullptr;
+	Label *project_different_version = nullptr;
+	HBoxContainer *tag_container = nullptr;
 	Button *menu_button = nullptr;
 
 	Color favorite_focus_color;
@@ -43,6 +41,8 @@ class ProjectListItemControl : public PanelContainer {
 	bool is_focus_hidden = false;
 	bool is_hovering = false;
 	bool is_favorite = false;
+
+	static constexpr int MAX_SHOWN_TAGS = 2;
 
 	enum class VersionMatchType {
 		PROJECT_USES_SAME,
@@ -55,9 +55,10 @@ class ProjectListItemControl : public PanelContainer {
 	VersionMatchType version_match_type = VersionMatchType::PROJECT_USES_SAME;
 
 	void _update_favorite_button_focus_color();
+	void _update_favorite_look();
 	void _favorite_button_pressed();
-	void _explore_button_pressed();
 	void _request_menu();
+	void _show_version_pill(const String &p_tooltip);
 
 	ProjectList *get_list() const;
 
@@ -135,9 +136,6 @@ public:
 		bool missing = false;
 		bool recovery_mode = false;
 		int version = 0;
-		// Passes the search filter. The featured project is listed but sits in the hero, not the grid.
-		bool listed = true;
-
 		ProjectListItemControl *control = nullptr;
 
 		Item() {}
@@ -200,9 +198,7 @@ private:
 	HashSet<String> _selected_project_paths;
 	String _last_clicked; // Project key
 
-	HFlowContainer *project_list_flow = nullptr;
-	ProjectHero *hero = nullptr;
-	int _featured_index = -1;
+	VBoxContainer *rows = nullptr;
 	PopupMenu *project_context_menu = nullptr;
 
 	// Projects scan.
@@ -242,11 +238,6 @@ private:
 	void _on_favorite_pressed(Entity *p_hb);
 	void _on_explore_pressed(const String &p_path);
 
-	int _find_featured_index() const;
-	void _update_hero();
-	void _open_featured();
-	void _open_featured_menu(const Vector2 &p_screen_position);
-
 	void _open_menu(const Vector2 &p_at, Control *p_hb);
 	void _popup_menu(int p_index, const Vector2 &p_screen_position);
 	void _menu_option(int p_option);
@@ -275,6 +266,7 @@ public:
 	static inline const char *SIGNAL_MENU_OPTION_SELECTED = "menu_option_selected";
 
 	static bool project_feature_looks_like_version(const String &p_feature);
+	static String describe_age(int64_t p_seconds);
 
 	// Initialization & loading.
 
