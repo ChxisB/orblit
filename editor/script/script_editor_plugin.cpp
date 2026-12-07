@@ -2360,10 +2360,8 @@ void DocumentEditorContainer::_update_online_doc() {
 	if (native_class_doc) {
 		String name = eh->get_class();
 		String tooltip = vformat(TTR("Open '%s' in Orblit online documentation."), name);
-		site_search->set_text(TTRC("Open in Online Docs"));
 		site_search->set_tooltip_text(tooltip);
 	} else {
-		site_search->set_text(TTRC("Online Docs"));
 		site_search->set_tooltip_text(TTRC("Open Orblit online documentation."));
 	}
 }
@@ -4147,7 +4145,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool in_is_main_editor, const S
 	if (is_main_editor) {
 		help_search = heap_new(Button);
 		help_search->set_theme_type_variation(SCENE_NAME(FlatButton));
-		help_search->set_text(TTRC("Search Help"));
+		help_search->set_accessibility_name(TTRC("Search Help"));
 		help_search->connect(SCENE_NAME(pressed), member_callable(this, &DocumentEditorContainer::_menu_option).bind(SEARCH_HELP));
 		menu_hb->add_child(help_search);
 		help_search->set_tooltip_text(TTRC("Search the reference documentation."));
