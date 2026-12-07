@@ -50,6 +50,16 @@ TEST_CASE("[Editor][EditorControls] A button is a rounded tile that takes the ac
 			CHECK_MESSAGE(pressed->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
 		}
 
+		// An icon is #e0e0e0, so the selected tool lands on the palette's accent text.
+		const Color icon_base(0.878, 0.878, 0.878);
+		for (const char *state : { "icon_pressed_color", "icon_hover_pressed_color" }) {
+			const Color drawn = (icon_base * theme->get_color(state, "Button")).clamp();
+			const Color expected = palette->accent_text;
+			CHECK_MESSAGE(Math::abs(drawn.r - expected.r) < 0.02, name);
+			CHECK_MESSAGE(Math::abs(drawn.g - expected.g) < 0.02, name);
+			CHECK_MESSAGE(Math::abs(drawn.b - expected.b) < 0.02, name);
+		}
+
 		CHECK_MESSAGE(box(theme, "disabled", "Button")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(box(theme, "focus", "Button")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
