@@ -6,6 +6,7 @@
 #include "../rts_camera_3d.h"
 #include "../rts_controller_3d.h"
 #include "../rts_resource_node_3d.h"
+#include "test_rts_construction.h"
 #include "test_rts_gather.h"
 #include "test_rts_production.h"
 
@@ -15,6 +16,8 @@
 
 namespace TestRtsController {
 
+using TestRtsConstruction::make_builder;
+using TestRtsConstruction::make_site;
 using TestRtsGather::make_node;
 using TestRtsGather::make_store;
 using TestRtsGather::make_worker;
@@ -414,6 +417,80 @@ TEST_CASE("[Stage][RtsController] A controller that lost its camera gives no ord
 	rig.controller->command_at(Vector2(10, 10));
 	rig.controller->attack_move_at(Vector2(10, 10));
 	CHECK(soldier->get_order_count() == 0);
+}
+
+TEST_CASE("[Stage][RtsController] A command on an unfinished structure of the team sends the builders and leaves other units be") {
+	Rig rig;
+	RtsUnit3D *site = rig.match->place_structure(make_site(5.0f), 0, Vector3(6, 0, 0));
+	REQUIRE(site != nullptr);
+	RtsUnit3D *builder = rig.spawn(make_builder(), 0, Vector3(-4, 0, 0));
+	RtsUnit3D *soldier = rig.spawn(make_fighter(), 0, Vector3(-4, 0, 3));
+	rig.match->refresh_vision();
+	rig.controller->select_in_rect(rig.around(Vector3(-4, 0, 0), Vector3(-4, 0, 3)));
+	REQUIRE(rig.controller->get_selection_count() == 2);
+
+	rig.controller->command_at(rig.screen(site->get_global_position()));
+	CHECK(builder->is_working_on(site));
+	CHECK(soldier->get_order_count() == 0);
+	rig.run(12.0f);
+	CHECK(site->get_construction_progress() > 0.0f);
+}
+
+TEST_CASE("[Stage][RtsController] A command on a finished structure that is not hurt is not a build order") {
+	Rig rig;
+	RtsUnit3D *site = rig.match->place_structure(make_site(0.0f), 0, Vector3(6, 0, 0));
+	REQUIRE(site != nullptr);
+	RtsUnit3D *builder = rig.spawn(make_builder(1.0f, 5.0f), 0, Vector3(-4, 0, 0));
+	rig.controller->select_at(rig.screen(Vector3(-4, 0, 0)));
+	rig.controller->command_at(rig.screen(site->get_global_position()));
+	CHECK_FALSE(builder->is_working_on(site));
+}
+
+TEST_CASE("[Stage][RtsController] Placing a structure sends the selected builders to raise it") {
+	Rig rig;
+	RtsUnit3D *builder = rig.spawn(make_builder(), 0, Vector3(-4, 0, 0));
+	rig.controller->select_at(rig.screen(Vector3(-4, 0, 0)));
+	rig.controller->begin_placement(make_site(5.0f));
+	RtsUnit3D *placed = rig.controller->confirm_placement(rig.screen(Vector3(8, 0, 0)));
+	REQUIRE(placed != nullptr);
+	CHECK_FALSE(placed->is_complete());
+	CHECK(builder->is_working_on(placed));
+}
+
+TEST_CASE("[Stage][RtsController] Placing again with shift held queues the builders on each new structure in turn") {
+	Rig rig;
+	RtsUnit3D *builder = rig.spawn(make_builder(), 0, Vector3(-4, 0, 0));
+	rig.controller->select_at(rig.screen(Vector3(-4, 0, 0)));
+	rig.controller->begin_placement(make_site(2.0f));
+	RtsUnit3D *first = rig.controller->confirm_placement(rig.screen(Vector3(8, 0, 0)), true);
+	REQUIRE(first != nullptr);
+	RtsUnit3D *second = rig.controller->confirm_placement(rig.screen(Vector3(8, 0, 6)), true);
+	REQUIRE(second != nullptr);
+	CHECK(builder->get_order_count() == 2);
+	RtsUnit3D *third = rig.controller->confirm_placement(rig.screen(Vector3(8, 0, -6)));
+	REQUIRE(third != nullptr);
+	CHECK(builder->get_order_count() == 3);
+
+	// A new placement run starts over and replaces the line.
+	rig.controller->begin_placement(make_site(2.0f));
+	RtsUnit3D *fourth = rig.controller->confirm_placement(rig.screen(Vector3(-8, 0, 8)));
+	REQUIRE(fourth != nullptr);
+	CHECK(builder->get_order_count() == 1);
+	CHECK(builder->is_working_on(fourth));
+}
+
+TEST_CASE("[Stage][RtsController] A command on a unit of an allied team walks and does not attack") {
+	Rig rig;
+	rig.match->set_allied(0, 1, true);
+	RtsUnit3D *unit = rig.spawn(make_fighter(), 0, Vector3(-6, 0, 0));
+	RtsUnit3D *ally = rig.spawn(make_peasant(50.0f), 1, Vector3(-2, 0, 0));
+	rig.match->refresh_vision();
+	rig.controller->select_at(rig.screen(Vector3(-6, 0, 0)));
+	rig.controller->command_at(rig.screen(Vector3(-2, 0, 0)));
+	CHECK(unit->get_order_count() == 1);
+	rig.run(5.0f);
+	CHECK(ally->get_health() == doctest::Approx(50.0f));
+	CHECK(unit->get_global_position().x > -6.0f);
 }
 
 } // namespace TestRtsController

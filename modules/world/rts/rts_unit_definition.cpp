@@ -34,6 +34,7 @@ LocalVector<Ref<RtsUnitDefinition>> RtsUnitDefinition::get_products() const {
 void RtsUnitDefinition::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_structure"), &RtsUnitDefinition::is_structure);
 	ClassRegistry::bind_method(D_METHOD("can_gather"), &RtsUnitDefinition::can_gather);
+	ClassRegistry::bind_method(D_METHOD("can_build"), &RtsUnitDefinition::can_build);
 	ClassRegistry::bind_method(D_METHOD("is_drop_off_for", "resource"), &RtsUnitDefinition::is_drop_off_for);
 
 	ClassRegistry::bind_method(D_METHOD("set_unit_name", "unit_name"), &RtsUnitDefinition::set_unit_name);
@@ -70,6 +71,12 @@ void RtsUnitDefinition::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_carry_capacity"), &RtsUnitDefinition::get_carry_capacity);
 	ClassRegistry::bind_method(D_METHOD("set_accepts", "accepts"), &RtsUnitDefinition::set_accepts);
 	ClassRegistry::bind_method(D_METHOD("get_accepts"), &RtsUnitDefinition::get_accepts);
+	ClassRegistry::bind_method(D_METHOD("set_construction_time", "time"), &RtsUnitDefinition::set_construction_time);
+	ClassRegistry::bind_method(D_METHOD("get_construction_time"), &RtsUnitDefinition::get_construction_time);
+	ClassRegistry::bind_method(D_METHOD("set_build_rate", "rate"), &RtsUnitDefinition::set_build_rate);
+	ClassRegistry::bind_method(D_METHOD("get_build_rate"), &RtsUnitDefinition::get_build_rate);
+	ClassRegistry::bind_method(D_METHOD("set_repair_rate", "rate"), &RtsUnitDefinition::set_repair_rate);
+	ClassRegistry::bind_method(D_METHOD("get_repair_rate"), &RtsUnitDefinition::get_repair_rate);
 
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "unit_name"), "set_unit_name", "get_unit_name");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "prefab", PROPERTY_HINT_RESOURCE_TYPE, "Prefab"), "set_prefab", "get_prefab");
@@ -92,4 +99,8 @@ void RtsUnitDefinition::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "gather_rate", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater,suffix:/s"), "set_gather_rate", "get_gather_rate");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "carry_capacity", PROPERTY_HINT_RANGE, "0,1000,1,or_greater"), "set_carry_capacity", "get_carry_capacity");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "accepts"), "set_accepts", "get_accepts");
+	ADD_GROUP("Building", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "construction_time", PROPERTY_HINT_RANGE, "0,300,0.5,or_greater,suffix:s"), "set_construction_time", "get_construction_time");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "build_rate", PROPERTY_HINT_RANGE, "0,10,0.1,or_greater"), "set_build_rate", "get_build_rate");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "repair_rate", PROPERTY_HINT_RANGE, "0,1000,0.5,or_greater,suffix:/s"), "set_repair_rate", "get_repair_rate");
 }
