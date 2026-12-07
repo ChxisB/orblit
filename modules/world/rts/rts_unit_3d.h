@@ -4,6 +4,7 @@
 #pragma once
 
 #include "rts_command.h"
+#include "rts_gather.h"
 #include "rts_production_queue.h"
 #include "rts_unit_definition.h"
 #include "rts_weapon.h"
@@ -12,6 +13,7 @@
 
 class NavigationAgent3D;
 class RtsMatch;
+class RtsResourceNode3D;
 
 // One unit or structure of a match. The definition gives its numbers and the team says whose it is. It joins its
 // match when it enters the stage and leaves when it dies.
@@ -34,6 +36,8 @@ class RtsUnit3D final : public Entity3D {
 	Vector3 rally_point;
 	bool has_rally = false;
 	bool selected = false;
+	// What a worker holds. A load of one resource is dropped when the worker starts on another.
+	RtsAmount carrying;
 
 	void _die();
 	[[nodiscard]] RtsEconomy *_get_economy() const;
@@ -43,6 +47,7 @@ class RtsUnit3D final : public Entity3D {
 	[[nodiscard]] float _get_reach(const RtsUnit3D *in_target) const;
 	[[nodiscard]] bool _is_at(const Vector3 &in_point) const;
 	[[nodiscard]] bool _can_engage(const RtsUnit3D *in_target) const;
+	[[nodiscard]] bool _can_do(RtsCommandKind in_kind) const;
 	void _face(const Vector3 &in_point);
 	void _walk_to(const Vector3 &in_point, float in_stop_distance, float in_delta_arg);
 	void _shoot(RtsUnit3D *in_target);
@@ -52,6 +57,12 @@ class RtsUnit3D final : public Entity3D {
 	void _run_attack_move(const RtsCommand &in_order_arg, float in_delta_arg);
 	void _run_attack(const RtsCommand &in_order_arg, float in_delta_arg);
 	void _run_patrol(const RtsCommand &in_order_arg, float in_delta_arg);
+	[[nodiscard]] bool _is_beside(const Vector3 &in_point, float in_clearance) const;
+	[[nodiscard]] RtsGather::View _get_gather_view(const RtsResourceNode3D *in_node_arg, const RtsUnit3D *in_drop_off) const;
+	void _walk_beside(const Vector3 &in_point, float in_clearance, float in_delta_arg);
+	void _harvest(RtsResourceNode3D *in_node_arg, float in_delta_arg);
+	void _deposit();
+	void _run_gather(const RtsCommand &in_order_arg, float in_delta_arg);
 	void _step_production(float in_delta_arg);
 	void _spawn_product(int in_index);
 	[[nodiscard]] Vector3 _get_exit_point(float in_radius) const;
@@ -92,8 +103,13 @@ public:
 	void patrol_to(const Vector3 &in_point, bool in_queued = false);
 	// Stands and shoots what comes into range until given another order.
 	void hold_position();
+	// Walks to the node, fills up, carries the load to the nearest drop off and goes back until the node runs dry.
+	// Ignored by a unit that cannot gather and for a node that is empty.
+	void gather(RtsResourceNode3D *in_node_arg, bool in_queued = false);
 	void stop() { orders.clear(); }
 	[[nodiscard]] int get_order_count() const { return orders.size(); }
+	[[nodiscard]] StringName get_carried_resource() const { return carrying.resource; }
+	[[nodiscard]] float get_carried_amount() const { return carrying.amount; }
 	// Works on the first order for one physics step, and on the first item being made. The step notification calls it.
 	void step_orders(float in_delta_arg);
 

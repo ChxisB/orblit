@@ -33,6 +33,8 @@ LocalVector<Ref<RtsUnitDefinition>> RtsUnitDefinition::get_products() const {
 
 void RtsUnitDefinition::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_structure"), &RtsUnitDefinition::is_structure);
+	ClassRegistry::bind_method(D_METHOD("can_gather"), &RtsUnitDefinition::can_gather);
+	ClassRegistry::bind_method(D_METHOD("is_drop_off_for", "resource"), &RtsUnitDefinition::is_drop_off_for);
 
 	ClassRegistry::bind_method(D_METHOD("set_unit_name", "unit_name"), &RtsUnitDefinition::set_unit_name);
 	ClassRegistry::bind_method(D_METHOD("get_unit_name"), &RtsUnitDefinition::get_unit_name);
@@ -62,6 +64,12 @@ void RtsUnitDefinition::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_produces"), &RtsUnitDefinition::get_produces);
 	ClassRegistry::bind_method(D_METHOD("set_needs", "needs"), &RtsUnitDefinition::set_needs);
 	ClassRegistry::bind_method(D_METHOD("get_needs"), &RtsUnitDefinition::get_needs);
+	ClassRegistry::bind_method(D_METHOD("set_gather_rate", "rate"), &RtsUnitDefinition::set_gather_rate);
+	ClassRegistry::bind_method(D_METHOD("get_gather_rate"), &RtsUnitDefinition::get_gather_rate);
+	ClassRegistry::bind_method(D_METHOD("set_carry_capacity", "capacity"), &RtsUnitDefinition::set_carry_capacity);
+	ClassRegistry::bind_method(D_METHOD("get_carry_capacity"), &RtsUnitDefinition::get_carry_capacity);
+	ClassRegistry::bind_method(D_METHOD("set_accepts", "accepts"), &RtsUnitDefinition::set_accepts);
+	ClassRegistry::bind_method(D_METHOD("get_accepts"), &RtsUnitDefinition::get_accepts);
 
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "unit_name"), "set_unit_name", "get_unit_name");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "prefab", PROPERTY_HINT_RESOURCE_TYPE, "Prefab"), "set_prefab", "get_prefab");
@@ -80,4 +88,8 @@ void RtsUnitDefinition::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2I, "footprint"), "set_footprint", "get_footprint");
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "produces", PROPERTY_HINT_ARRAY_TYPE, MAKE_RESOURCE_TYPE_HINT("RtsUnitDefinition")), "set_produces", "get_produces");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "needs"), "set_needs", "get_needs");
+	ADD_GROUP("Gathering", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "gather_rate", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater,suffix:/s"), "set_gather_rate", "get_gather_rate");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "carry_capacity", PROPERTY_HINT_RANGE, "0,1000,1,or_greater"), "set_carry_capacity", "get_carry_capacity");
+	ADD_PROPERTY(PropertyInfo(Variant::PACKED_STRING_ARRAY, "accepts"), "set_accepts", "get_accepts");
 }
