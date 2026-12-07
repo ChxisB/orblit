@@ -50,7 +50,8 @@ public:
 
 	ProjectForm *get_form() const;
 
-	void open();
+	// Starts a new project. A template id pre-chooses that template on the first step.
+	void open(const String &p_template_id = String());
 	void close();
 
 	NewProjectPage();

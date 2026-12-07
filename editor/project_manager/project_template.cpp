@@ -273,7 +273,7 @@ const Recipe *get_recipes(int &r_count) {
 		{ { "third_person", TTRC("Third person"), TTRC("A character, a camera and a small level."), "BoneMapHumanBody", ProjectTemplates::TONE_SUCCESS }, build_third_person, add_movement_actions },
 		{ { "first_person", TTRC("First person"), TTRC("Walk and look around a small level."), "GuiVisibilityVisible", ProjectTemplates::TONE_INFO }, build_first_person, add_movement_actions },
 		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr },
-		{ { "lantern_cove", TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr },
+		{ { ProjectTemplates::SAMPLE_ID, TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr },
 	};
 	r_count = sizeof(recipes) / sizeof(recipes[0]);
 	return recipes;

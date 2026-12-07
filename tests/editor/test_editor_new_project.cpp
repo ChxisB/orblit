@@ -160,6 +160,37 @@ TEST_CASE("[Editor][NewProject] The chosen template is the one the summary and t
 	memdelete(form);
 }
 
+TEST_CASE("[Editor][NewProject] A template can be chosen by its id") {
+	ProjectForm *form = memnew(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	const String first = ProjectTemplates::get_entry(0).id;
+
+	form->choose_template(ProjectTemplates::SAMPLE_ID);
+	CHECK(form->get_template_id() == ProjectTemplates::SAMPLE_ID);
+
+	form->choose_template("no_such_template");
+	CHECK_MESSAGE(form->get_template_id() == ProjectTemplates::SAMPLE_ID, "An id that names no card leaves the choice as it was.");
+	CHECK(form->get_template_id() != first);
+
+	memdelete(form);
+}
+
+TEST_CASE("[Editor][NewProject] The page opens on the template it is given") {
+	NewProjectPage *page = memnew(NewProjectPage);
+
+	page->open();
+	CHECK_MESSAGE(page->get_form()->get_template_id() == ProjectTemplates::get_entry(0).id, "With no id the first card is chosen.");
+
+	page->open(ProjectTemplates::SAMPLE_ID);
+	CHECK(page->get_form()->get_template_id() == ProjectTemplates::SAMPLE_ID);
+	CHECK(page->get_form()->get_step() == ProjectForm::STEP_TEMPLATE);
+
+	page->open();
+	CHECK_MESSAGE(page->get_form()->get_template_id() == ProjectTemplates::get_entry(0).id, "The next visit does not keep the last choice.");
+
+	memdelete(page);
+}
+
 TEST_CASE("[Editor][NewProject] A step is held up only by its own checks") {
 	ProjectForm *form = memnew(ProjectForm);
 	form->set_mode(ProjectForm::MODE_NEW);

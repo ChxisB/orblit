@@ -162,6 +162,8 @@ public:
 	int get_step() const;
 	// The id of the template the first step has chosen.
 	String get_template_id() const;
+	// Picks a template by id. An unknown id leaves the choice as it was.
+	void choose_template(const String &p_id);
 	// True when the checks of the current step pass, so the host can offer its action.
 	bool is_ready() const;
 	String get_dialog_title() const;
