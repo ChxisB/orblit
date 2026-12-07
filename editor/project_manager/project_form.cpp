@@ -126,6 +126,14 @@ String ProjectForm::get_template_id() const {
 	return chosen ? String(chosen->get_id()) : String();
 }
 
+void ProjectForm::choose_template(const String &in_id_arg) {
+	for (ProjectTemplateCard *card : template_cards) {
+		if (String(card->get_id()) == in_id_arg) {
+			card->get_button()->set_pressed(true);
+		}
+	}
+}
+
 void ProjectForm::back() {
 	_show_step(step - 1);
 }

@@ -126,9 +126,12 @@ ProjectForm *NewProjectPage::get_form() const {
 	return form;
 }
 
-void NewProjectPage::open() {
+void NewProjectPage::open(const String &in_template_id) {
 	form->set_mode(ProjectForm::MODE_NEW);
 	form->prepare();
+	if (!in_template_id.is_empty()) {
+		form->choose_template(in_template_id);
+	}
 	show();
 }
 
