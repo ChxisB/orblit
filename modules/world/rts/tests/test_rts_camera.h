@@ -27,7 +27,7 @@ TEST_CASE("[RtsCamera] Edge scroll is zero inside the margin and full at the edg
 
 TEST_CASE("[RtsCamera] Edge scroll grows through the margin and stays full past the edge") {
 	const Vector2 half = RtsCameraMath::get_edge_scroll(Vector2(0.05f, 0.5f), 0.1f);
-	CHECK(Math::is_equal_approx(half.x, -0.5f));
+	CHECK(Math::is_equal_approx(half.x, real_t(-0.5)));
 	CHECK(RtsCameraMath::get_edge_scroll(Vector2(-0.4f, 1.7f), 0.1f) == Vector2(-1, -1));
 	CHECK(RtsCameraMath::get_edge_scroll(Vector2(0.0f, 0.0f), 0.0f) == Vector2());
 	CHECK(RtsCameraMath::get_edge_scroll(Vector2(Math::NaN, 0.0f), 0.1f) == Vector2());
@@ -66,7 +66,7 @@ TEST_CASE("[RtsCamera] Bounds hold the focus on the ground and leave its height"
 }
 
 TEST_CASE("[RtsCamera] Zoom gives height and pitch on one curve") {
-	const RtsCameraSettings settings;
+	const RtsCameraSettings settings{};
 	CHECK(Math::is_equal_approx(RtsCameraMath::get_height(settings, 0.0f), settings.min_height));
 	CHECK(Math::is_equal_approx(RtsCameraMath::get_height(settings, 1.0f), settings.max_height));
 	CHECK(Math::is_equal_approx(RtsCameraMath::get_pitch(settings, 0.0f), settings.near_pitch));
@@ -77,7 +77,7 @@ TEST_CASE("[RtsCamera] Zoom gives height and pitch on one curve") {
 }
 
 TEST_CASE("[RtsCamera] The wheel zooms in and stops at both ends") {
-	const RtsCameraSettings settings;
+	const RtsCameraSettings settings{};
 	CHECK(Math::is_equal_approx(RtsCameraMath::get_zoom_after(settings, 0.5f, 1.0f), 0.4f));
 	CHECK(Math::is_equal_approx(RtsCameraMath::get_zoom_after(settings, 0.5f, -2.0f), 0.7f));
 	CHECK(RtsCameraMath::get_zoom_after(settings, 0.05f, 5.0f) == 0.0f);
@@ -93,13 +93,13 @@ TEST_CASE("[RtsCamera] The pitch stays off the ends so the distance stays finite
 }
 
 TEST_CASE("[RtsCamera] The camera sits at the zoom height and looks at the focus") {
-	const RtsCameraSettings settings;
+	const RtsCameraSettings settings{};
 	RtsCameraPose pose;
 	pose.focus = Vector3(4, 1, -6);
 	pose.yaw = 0.7f;
 	pose.zoom = 0.3f;
 	const Transform3D transform = RtsCameraMath::get_transform(settings, pose);
-	CHECK(Math::is_equal_approx(transform.origin.y - pose.focus.y, RtsCameraMath::get_height(settings, pose.zoom)));
+	CHECK(Math::is_equal_approx(transform.origin.y - pose.focus.y, real_t(RtsCameraMath::get_height(settings, pose.zoom))));
 	const Vector3 forward = -transform.basis.get_column(2);
 	const Vector3 to_focus = (pose.focus - transform.origin).normalized();
 	CHECK(is_same_place(forward, to_focus));
@@ -152,8 +152,8 @@ TEST_CASE("[RtsCamera] A ray that runs level or skyward hits no ground") {
 TEST_CASE("[RtsCamera] The ground can sit above zero") {
 	Vector3 hit;
 	CHECK(RtsCameraMath::get_ground_hit(Vector3(0, 10, 0), Vector3(0, -1, 1).normalized(), 4.0f, hit));
-	CHECK(Math::is_equal_approx(hit.y, 4.0f));
-	CHECK(Math::is_equal_approx(hit.z, 6.0f));
+	CHECK(Math::is_equal_approx(hit.y, real_t(4)));
+	CHECK(Math::is_equal_approx(hit.z, real_t(6)));
 }
 
 } // namespace TestRtsCamera

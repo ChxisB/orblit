@@ -8,6 +8,9 @@
 #include "test_rts_construction.h"
 #include "test_rts_gather.h"
 
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
+
 namespace TestRtsAi {
 
 using TestRtsConstruction::make_builder;

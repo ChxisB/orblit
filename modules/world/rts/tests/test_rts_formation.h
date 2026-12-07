@@ -57,7 +57,7 @@ TEST_CASE("[RtsFormation] A line of five is centered on the point and square to 
 		CHECK(Math::abs((slot - center).dot(facing)) < 0.001f);
 	}
 	for (uint32_t i = 1; i < slots.size(); i++) {
-		CHECK(Math::is_equal_approx((slots[i] - slots[i - 1]).length(), 2.0f));
+		CHECK(Math::is_equal_approx((slots[i] - slots[i - 1]).length(), real_t(2)));
 	}
 }
 
@@ -87,10 +87,10 @@ TEST_CASE("[RtsFormation] A ring has even spacing and one radius") {
 	const Vector3 center(3, 0, -4);
 	const LocalVector<Vector3> slots = RtsFormation::get_slots(center, 8, options(RtsFormationShape::RING, Vector3(0, 0, -1), 3.0f));
 	REQUIRE_EQ(slots.size(), 8u);
-	const float radius = (slots[0] - center).length();
+	const real_t radius = (slots[0] - center).length();
 	for (uint32_t i = 0; i < slots.size(); i++) {
 		CHECK(Math::is_equal_approx((slots[i] - center).length(), radius));
-		CHECK(Math::is_equal_approx((slots[i] - slots[(i + 1) % slots.size()]).length(), 3.0f));
+		CHECK(Math::is_equal_approx((slots[i] - slots[(i + 1) % slots.size()]).length(), real_t(3)));
 	}
 }
 
@@ -172,8 +172,8 @@ TEST_CASE("[RtsFormation] Assignment follows the facing") {
 	const LocalVector<Vector3> units(Span<Vector3>(units_data, 3));
 	const LocalVector<Vector3> slots = RtsFormation::get_slots(Vector3(), 3, options(RtsFormationShape::LINE, facing));
 	const LocalVector<int> assignment = RtsFormation::get_assignment(units, slots, facing);
-	CHECK(Math::is_equal_approx(slots[assignment[0]].z, 2.0f));
-	CHECK(Math::is_equal_approx(slots[assignment[1]].z, -2.0f));
+	CHECK(Math::is_equal_approx(slots[assignment[0]].z, real_t(2)));
+	CHECK(Math::is_equal_approx(slots[assignment[1]].z, real_t(-2)));
 	CHECK(Math::abs(slots[assignment[2]].z) < 0.001f);
 }
 
