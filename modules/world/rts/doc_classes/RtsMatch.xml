@@ -61,7 +61,7 @@
 			<param index="1" name="from" type="Vector3" />
 			<param index="2" name="range" type="float" />
 			<description>
-				Returns the closest living enemy of [param team] within [param range] of [param from], measured to the edge of its radius. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
+				Returns the closest living enemy of [param team] within [param range] of [param from], measured over the ground to the edge of its radius. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
 			</description>
 		</method>
 		<method name="get_structure_center" qualifiers="const">
