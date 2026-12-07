@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_editor_controls)
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
+#include "scene/scene_string_names.h"
 
 namespace TestEditorControls {
 
@@ -105,6 +106,35 @@ TEST_CASE("[Editor][EditorControls] A switch is 34 by 20 and a check box is 16 s
 		CHECK_MESSAGE(texture->get_width() == texture->get_height(), icon);
 	}
 
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled primary button and a ghost Cancel") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> body = box(theme, SceneStringName(panel), "AcceptDialog");
+		CHECK_MESSAGE(body->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(body->get_content_margin(SIDE_LEFT) == EDSCALE_RND(18), name);
+		CHECK_MESSAGE(box(theme, "embedded_border", "Window")->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(box(theme, "embedded_border", "Window")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(16), name);
+		CHECK_MESSAGE(theme->get_constant("buttons_min_height", "AcceptDialog") == EDSCALE_RND(32), name);
+
+		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_bg_color() == palette->accent, name);
+		const Ref<StyleBoxFlat> cancel = box(theme, "normal", "DialogCancelButton");
+		CHECK_MESSAGE(cancel->get_bg_color().a == 0, name);
+		CHECK_MESSAGE(cancel->get_border_width(SIDE_LEFT) == 0, name);
+		CHECK_MESSAGE(box(theme, "hover", "DialogCancelButton")->get_bg_color() == palette->raised, name);
+		CHECK_MESSAGE(theme->get_color("font_color", "DialogCancelButton") == palette->text_soft, name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
 	EditorThemeManager::finalize();
 }
 

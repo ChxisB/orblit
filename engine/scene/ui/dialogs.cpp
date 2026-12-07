@@ -348,6 +348,8 @@ Button *AcceptDialog::add_cancel_button(const String &p_cancel) {
 	}
 
 	Button *b = swap_cancel_ok ? add_button(c, true) : add_button(c);
+	// The editor theme draws this as a quiet action. A theme without the variation falls back to Button.
+	b->set_theme_type_variation("DialogCancelButton");
 
 	b->connect(SceneStringName(pressed), callable_mp(this, &AcceptDialog::_cancel_pressed));
 
