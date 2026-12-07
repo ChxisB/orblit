@@ -29,12 +29,15 @@ private:
 	int finished = -1;
 	bool stalled = false;
 
+	// MSVC reports a divide by 0 here after inlining a build time it cannot see is positive.
+	ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(4723)
 	static float get_share(const Item &p_item, float p_delta) {
 		const float remaining = 1.0f - p_item.progress;
 		const float wanted = p_item.build_time <= 0.0f ? remaining : MAX(p_delta, 0.0f) / p_item.build_time;
 		const float share = MIN(wanted, remaining);
 		return remaining - share < DONE_SLACK ? remaining : share;
 	}
+	ORBLIT_MSVC_WARNING_POP
 
 	static bool can_pay(const RtsCost &p_cost, float p_share, const RtsEconomy &p_economy) {
 		for (const RtsAmount &entry : p_cost) {

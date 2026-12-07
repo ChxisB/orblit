@@ -90,7 +90,7 @@ void RtsMatch::_start() {
 void RtsMatch::_fund(int p_first_team) {
 	_apply_caps();
 	const RtsCost start = RtsUnitDefinition::get_amounts(starting_resources);
-	for (int team = p_first_team; team < economies.size(); team++) {
+	for (int team = p_first_team; team < team_count; team++) {
 		for (const RtsAmount &entry : start) {
 			economies[team].deposit(entry.resource, entry.amount);
 		}
