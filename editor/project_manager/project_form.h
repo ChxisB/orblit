@@ -100,6 +100,7 @@ private:
 	BitField<InvalidStateFlag> invalid_state_flags = INVALID_STATE_FLAG_NONE;
 
 	void _set_message(const String &in_msg_arg, MessageType in_type_arg, InputType input_type = PROJECT_PATH);
+	void _fail_submit(const String &in_msg_arg);
 	void _show_step(int in_step_arg);
 	void _fill_summary();
 	void _build_renderer_step();
