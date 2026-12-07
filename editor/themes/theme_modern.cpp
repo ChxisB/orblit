@@ -167,6 +167,25 @@ static void _shape_play_split(const Ref<EditorTheme> &p_theme, const EditorPalet
 	_shape_play_half(p_theme, p_palette, "RunBarPlayMenuActive", false, true);
 }
 
+// Scroll bars draw nothing and take no room. The wheel and the trackpad still scroll.
+static void _hide_scrollbars(const Ref<EditorTheme> &p_theme) {
+	const Ref<Texture2D> no_icon = memnew(ImageTexture);
+	for (const StringName &type : { SNAME("HScrollBar"), SNAME("VScrollBar") }) {
+		for (const StringName &state : { SNAME("scroll"), SNAME("scroll_focus"), SNAME("grabber"), SNAME("grabber_highlight"), SNAME("grabber_pressed") }) {
+			p_theme->set_stylebox(state, type, memnew(StyleBoxEmpty));
+		}
+		for (const StringName &icon : { SNAME("increment"), SNAME("increment_highlight"), SNAME("increment_pressed"), SNAME("decrement"), SNAME("decrement_highlight"), SNAME("decrement_pressed") }) {
+			p_theme->set_icon(icon, type, no_icon);
+		}
+	}
+	for (const StringName &side : { SNAME("padding_top"), SNAME("padding_bottom") }) {
+		p_theme->set_constant(side, "HScrollBar", 0);
+	}
+	for (const StringName &side : { SNAME("padding_left"), SNAME("padding_right") }) {
+		p_theme->set_constant(side, "VScrollBar", 0);
+	}
+}
+
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const int radius = EDSCALE_RND(10);
@@ -3669,6 +3688,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		p_theme->set_type_variation("NoBorderAnimation", "MarginContainer");
 		p_theme->set_constant("margin_left", "NoBorderAnimation", margin);
 		p_theme->set_constant("margin_right", "NoBorderAnimation", margin);
+		_hide_scrollbars(p_theme);
 		p_theme->set_constant("margin_bottom", "NoBorderAnimation", -p_theme->get_stylebox(SceneStringName(panel), SNAME("AnimationTrackPanel"))->get_content_margin(SIDE_BOTTOM));
 
 		// Used in the OpenXR action map editor.
