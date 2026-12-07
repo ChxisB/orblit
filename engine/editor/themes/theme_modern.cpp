@@ -817,7 +817,8 @@ static void _shape_tooltips(const Ref<EditorTheme> &p_theme, const EditorPalette
 	const Ref<StyleBoxFlat> card = _box(p_palette.panel, p_palette.control_edge_lit, EDSCALE_RND(10), 10);
 	card->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(6), EDSCALE_RND(10), EDSCALE_RND(6));
 	card->set_shadow_color(Color(0, 0, 0, 0.35));
-	card->set_shadow_size(EDSCALE_RND(12));
+	// The shadow margin is where the arrow draws, so it is only as deep as the arrow is tall.
+	card->set_shadow_size(EDSCALE_RND(6));
 	p_theme->set_stylebox(SceneStringName(panel), "TooltipPanel", card);
 	p_theme->set_font_size(SceneStringName(font_size), "TooltipLabel", EDSCALE_RND(12));
 	p_theme->set_color(SceneStringName(font_color), "TooltipLabel", p_palette.text);
