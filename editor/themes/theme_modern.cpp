@@ -460,6 +460,8 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	const int gap = EDSCALE_RND(12);
 
 	in_theme->set_constant("window_border_margin", EditorStringName(Editor), gap);
+	// The dock drop hint reads this, so its outline is as round as the dock under it.
+	in_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
 	for (const StringName &type : { CACHED_NAME("SplitContainer"), CACHED_NAME("HSplitContainer"), CACHED_NAME("VSplitContainer") }) {
 		in_theme->set_constant("separation", type, gap);
 	}
