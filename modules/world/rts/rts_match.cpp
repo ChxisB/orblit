@@ -10,10 +10,18 @@
 #include "core/object/class_registry.h"
 #include "scene/stage/stage.h"
 
+namespace {
+uint8_t with_bit(uint8_t in_mask_arg, int in_bit, bool in_on) {
+	const uint8_t bit = uint8_t(1u << in_bit);
+	return in_on ? uint8_t(in_mask_arg | bit) : uint8_t(in_mask_arg & ~bit);
+}
+} // namespace
+
 RtsMatch::RtsMatch() {
 	add_to_group(RtsGroups::matches());
 	economies.resize(team_count);
 	has_fielded.resize_initialized(team_count);
+	allies.resize_initialized(team_count);
 	_rebuild_grids();
 }
 
@@ -157,6 +165,7 @@ RtsUnit3D *RtsMatch::place_structure(const Ref<RtsUnitDefinition> &in_definition
 	spend(in_team, in_definition->get_cost());
 	placement.occupy(cell, size);
 	RtsUnit3D *structure = spawn_unit(in_definition, in_team, get_structure_center(in_definition, in_point));
+	structure->begin_construction();
 	footprints[structure->get_instance_id()] = { cell, size };
 	return structure;
 }
@@ -216,7 +225,7 @@ RtsUnit3D *RtsMatch::get_nearest_enemy(int in_team, const Vector3 &in_from, floa
 	float best = in_range_arg;
 	for (const ObjectID &id : roster) {
 		RtsUnit3D *unit = _get_unit(id);
-		if (unit == nullptr || !unit->is_alive() || unit->get_team() == in_team) {
+		if (unit == nullptr || !unit->is_alive() || !is_enemy(in_team, unit->get_team())) {
 			continue;
 		}
 		const float reach = RtsSteering::get_flat_distance(in_from, unit->get_global_position()) - unit->get_extent();
@@ -233,7 +242,7 @@ RtsUnit3D *RtsMatch::get_nearest_drop_off(int in_team, const StringName &in_reso
 	float best = Math::INF;
 	for (const ObjectID &id : roster) {
 		RtsUnit3D *unit = _get_unit(id);
-		if (unit == nullptr || !unit->is_alive() || unit->get_team() != in_team) {
+		if (unit == nullptr || !unit->is_alive() || !unit->is_complete() || unit->get_team() != in_team) {
 			continue;
 		}
 		const Ref<RtsUnitDefinition> definition = unit->get_definition();
@@ -251,16 +260,74 @@ bool RtsMatch::is_team_defeated(int in_team) const {
 	return _is_team(in_team) && has_fielded[in_team] != 0 && get_unit_count(in_team) == 0;
 }
 
+// A structure that is still going up does not meet a need.
+bool RtsMatch::_has_finished(int in_team, const StringName &in_unit_name) const {
+	for (const ObjectID &id : roster) {
+		const RtsUnit3D *unit = _get_unit(id);
+		if (unit == nullptr || !unit->is_alive() || !unit->is_complete() || unit->get_team() != in_team) {
+			continue;
+		}
+		const Ref<RtsUnitDefinition> definition = unit->get_definition();
+		if (definition.is_valid() && definition->get_unit_name() == in_unit_name) {
+			return true;
+		}
+	}
+	return false;
+}
+
 bool RtsMatch::has_requirements(int in_team, const Ref<RtsUnitDefinition> &in_definition) const {
 	if (!_is_team(in_team) || in_definition.is_null()) {
 		return false;
 	}
 	for (const String &name : in_definition->get_needs()) {
-		if (get_unit_count(in_team, StringName(name)) == 0) {
+		if (!_has_finished(in_team, StringName(name))) {
 			return false;
 		}
 	}
 	return true;
+}
+
+void RtsMatch::set_allied(int in_team, int in_other, bool in_allied) {
+	if (!_is_team(in_team) || !_is_team(in_other) || in_team == in_other) {
+		return;
+	}
+	allies[in_team] = with_bit(allies[in_team], in_other, in_allied);
+	allies[in_other] = with_bit(allies[in_other], in_team, in_allied);
+}
+
+bool RtsMatch::are_allied(int in_team, int in_other) const {
+	if (!_is_team(in_team) || !_is_team(in_other)) {
+		return false;
+	}
+	return in_team == in_other || ((allies[in_team] >> in_other) & 1) != 0;
+}
+
+bool RtsMatch::is_enemy(int in_team, int in_other) const {
+	return _is_team(in_team) && _is_team(in_other) && !are_allied(in_team, in_other);
+}
+
+void RtsMatch::set_alliances(const Array &in_pairs) {
+	for (uint8_t &mask : allies) {
+		mask = 0;
+	}
+	for (int i = 0; i < in_pairs.size(); i++) {
+		if (in_pairs[i].get_type() == Variant::VECTOR2I) {
+			const Vector2i pair = in_pairs[i];
+			set_allied(pair.x, pair.y, true);
+		}
+	}
+}
+
+Array RtsMatch::get_alliances() const {
+	Array pairs;
+	for (int team = 0; team < team_count; team++) {
+		for (int other = team + 1; other < team_count; other++) {
+			if (are_allied(team, other)) {
+				pairs.push_back(Vector2i(team, other));
+			}
+		}
+	}
+	return pairs;
 }
 
 RtsEconomy *RtsMatch::get_economy(int in_team) {
@@ -289,12 +356,23 @@ void RtsMatch::spend(int in_team, const Dictionary &in_cost) {
 	}
 }
 
+// A unit lights the disc it sees for its own team and for every team allied with it.
+void RtsMatch::_reveal(const RtsUnit3D *in_unit) {
+	const Vector2i cell = _get_cell(in_unit->get_global_position());
+	const float range = in_unit->get_sight_range() / cell_size;
+	for (int team = 0; team < team_count; team++) {
+		if (are_allied(in_unit->get_team(), team)) {
+			fog.reveal(team, cell, range);
+		}
+	}
+}
+
 void RtsMatch::refresh_vision() {
 	fog.clear_visible();
 	for (const ObjectID &id : roster) {
 		const RtsUnit3D *unit = _get_unit(id);
 		if (unit != nullptr && unit->is_alive()) {
-			fog.reveal(unit->get_team(), _get_cell(unit->get_global_position()), unit->get_sight_range() / cell_size);
+			_reveal(unit);
 		}
 	}
 }
@@ -314,6 +392,11 @@ void RtsMatch::set_team_count(int in_count) {
 	team_count = CLAMP(in_count, 1, RtsFogGrid::MAX_TEAMS);
 	economies.resize(team_count);
 	has_fielded.resize_initialized(team_count);
+	allies.resize_initialized(team_count);
+	// A team that is gone takes its alliances with it, so it is not an ally again if the count grows back.
+	for (uint8_t &mask : allies) {
+		mask &= uint8_t((1u << team_count) - 1);
+	}
 	if (has_started) {
 		_fund(before);
 	}
@@ -351,6 +434,9 @@ void RtsMatch::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_structure_center", "definition", "point"), &RtsMatch::get_structure_center);
 	ClassRegistry::bind_method(D_METHOD("get_units", "team"), &RtsMatch::get_units);
 	ClassRegistry::bind_method(D_METHOD("get_unit_count", "team", "unit_name"), &RtsMatch::get_unit_count, DEFVAL(StringName()));
+	ClassRegistry::bind_method(D_METHOD("set_allied", "team", "other", "allied"), &RtsMatch::set_allied);
+	ClassRegistry::bind_method(D_METHOD("are_allied", "team", "other"), &RtsMatch::are_allied);
+	ClassRegistry::bind_method(D_METHOD("is_enemy", "team", "other"), &RtsMatch::is_enemy);
 	ClassRegistry::bind_method(D_METHOD("get_nearest_enemy", "team", "from", "range"), &RtsMatch::get_nearest_enemy);
 	ClassRegistry::bind_method(D_METHOD("get_nearest_drop_off", "team", "resource", "from"), &RtsMatch::get_nearest_drop_off);
 	ClassRegistry::bind_method(D_METHOD("is_team_defeated", "team"), &RtsMatch::is_team_defeated);
@@ -366,6 +452,8 @@ void RtsMatch::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("set_team_count", "count"), &RtsMatch::set_team_count);
 	ClassRegistry::bind_method(D_METHOD("get_team_count"), &RtsMatch::get_team_count);
+	ClassRegistry::bind_method(D_METHOD("set_alliances", "pairs"), &RtsMatch::set_alliances);
+	ClassRegistry::bind_method(D_METHOD("get_alliances"), &RtsMatch::get_alliances);
 	ClassRegistry::bind_method(D_METHOD("set_map_rect", "rect"), &RtsMatch::set_map_rect);
 	ClassRegistry::bind_method(D_METHOD("get_map_rect"), &RtsMatch::get_map_rect);
 	ClassRegistry::bind_method(D_METHOD("set_cell_size", "size"), &RtsMatch::set_cell_size);
@@ -376,6 +464,7 @@ void RtsMatch::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_resource_caps"), &RtsMatch::get_resource_caps);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "team_count", PROPERTY_HINT_RANGE, "1,8,1"), "set_team_count", "get_team_count");
+	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "alliances"), "set_alliances", "get_alliances");
 	ADD_PROPERTY(PropertyInfo(Variant::RECT2, "map_rect", PROPERTY_HINT_NONE, "suffix:m"), "set_map_rect", "get_map_rect");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cell_size", PROPERTY_HINT_RANGE, "0.25,16,0.25,or_greater,suffix:m"), "set_cell_size", "get_cell_size");
 	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "starting_resources"), "set_starting_resources", "get_starting_resources");
