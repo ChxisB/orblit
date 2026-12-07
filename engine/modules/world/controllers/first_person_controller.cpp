@@ -94,7 +94,7 @@ void FirstPersonController3D::on_activate() {
 	apply_view();
 }
 
-void FirstPersonController3D::after_move(float p_delta) {
+void FirstPersonController3D::after_move(const ControlInput &, float) {
 	pending_landing = MAX(pending_landing, get_landing_speed());
 }
 

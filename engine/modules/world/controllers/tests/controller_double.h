@@ -25,7 +25,7 @@ protected:
 
 	void apply_view() override { views_applied++; }
 
-	void after_move(float p_delta) override { landing_seen = MAX(landing_seen, get_landing_speed()); }
+	void after_move(const ControlInput &, float) override { landing_seen = MAX(landing_seen, get_landing_speed()); }
 };
 
 } // namespace TestBodyController
