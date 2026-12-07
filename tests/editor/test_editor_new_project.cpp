@@ -45,6 +45,7 @@ public:
 	static void set_name(ProjectForm *in_form, const String &in_name_arg) { in_form->project_name->set_text(in_name_arg); }
 	static void set_path(ProjectForm *in_form, const String &in_path) { in_form->project_path->set_text(in_path); }
 	static bool is_message_visible(ProjectForm *in_form) { return in_form->msg->is_visible(); }
+	static void validate(ProjectForm *in_form) { in_form->_validate_path(); }
 
 private:
 	static void _set(ProjectForm *in_form, ProjectForm::InvalidStateFlag p_flag, bool in_on) {
@@ -258,6 +259,31 @@ TEST_CASE("[Editor][NewProject] Enter does nothing while a check of the page fai
 
 	heap_delete(form);
 	DirAccess::remove_file_or_error(blocker);
+}
+
+TEST_CASE("[Editor][NewProject] A folder that already holds a main.oscn is refused") {
+	const String dir = TestUtils::get_temp_path("new_project_clash");
+	REQUIRE(DirAccess::make_dir_recursive_absolute(dir) == OK);
+	const String scene = dir.path_join("main.oscn");
+	Ref<FileAccess> file = FileAccess::open(scene, FileAccess::WRITE);
+	REQUIRE(file.is_valid());
+	file.unref();
+
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_DETAILS);
+	TestProjectFormAccessor::set_name(form, "Clash");
+	TestProjectFormAccessor::set_path(form, dir);
+
+	TestProjectFormAccessor::validate(form);
+	CHECK_FALSE(form->is_ready());
+
+	DirAccess::remove_file_or_error(scene);
+	TestProjectFormAccessor::validate(form);
+	CHECK(form->is_ready());
+
+	heap_delete(form);
+	DirAccess::remove_absolute(dir);
 }
 
 TEST_CASE("[Editor][NewProject] A project made from a template holds the template's scene") {
