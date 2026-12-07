@@ -120,7 +120,8 @@ void ProjectClone::_finished() {
 		}
 	}
 	_set_message(exit_code < 0 ? TTR("Git could not run. Install Git and try again.") : vformat(TTR("Git stopped: %s"), last_line), true);
-	_update();
+	// The fields did not change while cloning, so the button was valid before it. _update would clear the message.
+	get_ok_button()->set_disabled(false);
 }
 
 void ProjectClone::cancel_pressed() {
@@ -141,6 +142,12 @@ void ProjectClone::ok_pressed() {
 }
 
 void ProjectClone::show_dialog() {
+	if (cloning) {
+		// A clone is still running. Showing the dialog again follows it to its end.
+		abandoned = false;
+		popup_centered(Size2(520, 0) * EDSCALE);
+		return;
+	}
 	url->clear();
 	folder->set_text(EDITOR_GET("filesystem/directories/default_project_path"));
 	_set_message("", false);
