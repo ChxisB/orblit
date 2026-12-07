@@ -1,0 +1,543 @@
+/**************************************************************************/
+/*  test_scale_bench.cpp                                                  */
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_scale_bench)
+
+#include "core/containers/local_vector.h"
+#include "core/object/callable_mp.h"
+#include "core/os/os.h"
+#include "core/string/print_string.h"
+#include "scene/resources/prefab.h"
+#include "scene/spatial/entity_spatial.h"
+#include "scene/stage/entity.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
+
+namespace TestScaleBench {
+
+// A run that takes longer than this ends the sweep of its scenario, so a slow build still finishes.
+constexpr uint64_t BUDGET_USEC = 3000000;
+constexpr int FIRST_COUNT = 1000;
+constexpr int MAX_COUNT = 256000;
+constexpr const char *GROUP = "bench_group";
+
+static uint64_t now() {
+	return OS::get_singleton()->get_ticks_usec();
+}
+
+// The scene a scenario builds on, so every scenario pays the same in-tree costs a game does.
+struct Rig {
+	Entity *parent = memnew(Entity);
+
+	Rig() {
+		Stage::get_singleton()->get_root()->add_child(parent);
+	}
+	~Rig() {
+		memdelete(parent);
+	}
+};
+
+static void fill_unique(Rig &p_rig, int p_count) {
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = memnew(Entity);
+		child->set_name(vformat("c%d", i));
+		p_rig.parent->add_child(child);
+	}
+}
+
+// Each scenario builds its own state, times one phase of it and returns that time in microseconds.
+using Scenario = uint64_t (*)(int p_count);
+
+static uint64_t add_with_unique_names(int p_count) {
+	Rig rig;
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = memnew(Entity);
+		child->set_name(vformat("c%d", i));
+		children.push_back(child);
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		rig.parent->add_child(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t add_with_default_names(int p_count) {
+	Rig rig;
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		children.push_back(memnew(Entity));
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		rig.parent->add_child(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t add_with_same_name(int p_count) {
+	Rig rig;
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = memnew(Entity);
+		child->set_name("Same");
+		children.push_back(child);
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		rig.parent->add_child(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t get_child_by_index(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		CHECK(rig.parent->get_child(i) != nullptr);
+	}
+	return now() - mark;
+}
+
+static uint64_t get_child_by_path(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		CHECK(rig.parent->get_entity_or_null(EntityPath(vformat("c%d", i))) != nullptr);
+	}
+	return now() - mark;
+}
+
+static uint64_t remove_from_front(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		children.push_back(rig.parent->get_child(i));
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		rig.parent->remove_child(child);
+	}
+	const uint64_t took = now() - mark;
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return took;
+}
+
+static uint64_t remove_from_back(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	LocalVector<Entity *> children;
+	for (int i = p_count - 1; i >= 0; i--) {
+		children.push_back(rig.parent->get_child(i));
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		rig.parent->remove_child(child);
+	}
+	const uint64_t took = now() - mark;
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return took;
+}
+
+static uint64_t free_children_one_by_one(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		children.push_back(rig.parent->get_child(i));
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t free_whole_tree(int p_count) {
+	Entity *parent = memnew(Entity);
+	Stage::get_singleton()->get_root()->add_child(parent);
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = memnew(Entity);
+		child->set_name(vformat("c%d", i));
+		parent->add_child(child);
+	}
+	const uint64_t mark = now();
+	memdelete(parent);
+	return now() - mark;
+}
+
+static uint64_t queue_delete_and_flush(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		Stage::get_singleton()->queue_delete(rig.parent->get_child(i));
+	}
+	Stage::get_singleton()->process(0);
+	return now() - mark;
+}
+
+static uint64_t join_group(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->add_to_group(GROUP);
+	}
+	return now() - mark;
+}
+
+static uint64_t ask_group(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->add_to_group(GROUP);
+	}
+	const uint64_t mark = now();
+	CHECK(Stage::get_singleton()->get_entities_in_group(GROUP).size() == p_count);
+	return now() - mark;
+}
+
+static uint64_t leave_group_by_free(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = rig.parent->get_child(i);
+		child->add_to_group(GROUP);
+		children.push_back(child);
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t connect_listeners(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		CHECK(rig.parent->connect("started", callable_mp(rig.parent->get_child(i), &Entity::is_ready)) == OK);
+	}
+	return now() - mark;
+}
+
+static uint64_t emit_to_listeners(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->connect("started", callable_mp(rig.parent->get_child(i), &Entity::is_ready));
+	}
+	const uint64_t mark = now();
+	rig.parent->emit_signal("started");
+	return now() - mark;
+}
+
+static uint64_t free_listeners_one_by_one(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = rig.parent->get_child(i);
+		rig.parent->connect("started", callable_mp(child, &Entity::is_ready));
+		children.push_back(child);
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t free_source_with_listeners(int p_count) {
+	Entity *source = memnew(Entity);
+	Stage::get_singleton()->get_root()->add_child(source);
+	Entity *targets = memnew(Entity);
+	Stage::get_singleton()->get_root()->add_child(targets);
+	for (int i = 0; i < p_count; i++) {
+		Entity *target = memnew(Entity);
+		target->set_name(vformat("t%d", i));
+		targets->add_child(target);
+		source->connect("started", callable_mp(target, &Entity::is_ready));
+	}
+	const uint64_t mark = now();
+	memdelete(source);
+	const uint64_t took = now() - mark;
+	memdelete(targets);
+	return took;
+}
+
+static uint64_t enable_frame_callbacks(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->set_frame_enabled(true);
+	}
+	return now() - mark;
+}
+
+static void enable_frame(Rig &p_rig, int p_count) {
+	for (int i = 0; i < p_count; i++) {
+		p_rig.parent->get_child(i)->set_frame_enabled(true);
+	}
+}
+
+static uint64_t disable_frame_callbacks(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	enable_frame(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->set_frame_enabled(false);
+	}
+	return now() - mark;
+}
+
+static uint64_t free_processing_children(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	enable_frame(rig, p_count);
+	LocalVector<Entity *> children;
+	for (int i = 0; i < p_count; i++) {
+		children.push_back(rig.parent->get_child(i));
+	}
+	const uint64_t mark = now();
+	for (Entity *child : children) {
+		memdelete(child);
+	}
+	return now() - mark;
+}
+
+static uint64_t free_processing_tree(int p_count) {
+	Entity *parent = memnew(Entity);
+	Stage::get_singleton()->get_root()->add_child(parent);
+	for (int i = 0; i < p_count; i++) {
+		Entity *child = memnew(Entity);
+		child->set_name(vformat("c%d", i));
+		parent->add_child(child);
+		child->set_frame_enabled(true);
+	}
+	const uint64_t mark = now();
+	memdelete(parent);
+	return now() - mark;
+}
+
+static uint64_t run_one_frame(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	enable_frame(rig, p_count);
+	const uint64_t mark = now();
+	Stage::get_singleton()->process(0.016);
+	return now() - mark;
+}
+
+static uint64_t run_frame_after_one_spawn(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	enable_frame(rig, p_count);
+	Stage::get_singleton()->process(0.016);
+	Entity *spawned = memnew(Entity);
+	rig.parent->add_child(spawned);
+	spawned->set_frame_enabled(true);
+	const uint64_t mark = now();
+	Stage::get_singleton()->process(0.016);
+	return now() - mark;
+}
+
+static uint64_t run_frame_after_one_free(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	enable_frame(rig, p_count);
+	Stage::get_singleton()->process(0.016);
+	memdelete(rig.parent->get_child(0));
+	const uint64_t mark = now();
+	Stage::get_singleton()->process(0.016);
+	return now() - mark;
+}
+
+static uint64_t ask_group_after_one_join(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->add_to_group(GROUP);
+	}
+	CHECK(Stage::get_singleton()->get_entities_in_group(GROUP).size() == p_count);
+	Entity *joined = memnew(Entity);
+	rig.parent->add_child(joined);
+	joined->add_to_group(GROUP);
+	const uint64_t mark = now();
+	CHECK(Stage::get_singleton()->get_entities_in_group(GROUP).size() == p_count + 1);
+	return now() - mark;
+}
+
+static uint64_t run_one_step(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	for (int i = 0; i < p_count; i++) {
+		rig.parent->get_child(i)->set_step_enabled(true);
+	}
+	const uint64_t mark = now();
+	Stage::get_singleton()->physics_process(0.016);
+	return now() - mark;
+}
+
+static void fill_spatial(Rig &p_rig, int p_count) {
+	for (int i = 0; i < p_count; i++) {
+		Entity3D *child = memnew(Entity3D);
+		child->set_name(vformat("s%d", i));
+		p_rig.parent->add_child(child);
+	}
+}
+
+static uint64_t move_spatial_children(int p_count) {
+	Rig rig;
+	fill_spatial(rig, p_count);
+	const uint64_t mark = now();
+	for (int i = 0; i < p_count; i++) {
+		Object::cast_to<Entity3D>(rig.parent->get_child(i))->set_position(Vector3(i, 0, 0));
+	}
+	Stage::get_singleton()->process(0);
+	return now() - mark;
+}
+
+static uint64_t move_spatial_parent(int p_count) {
+	Entity3D *root = memnew(Entity3D);
+	Stage::get_singleton()->get_root()->add_child(root);
+	for (int i = 0; i < p_count; i++) {
+		Entity3D *child = memnew(Entity3D);
+		child->set_name(vformat("s%d", i));
+		root->add_child(child);
+	}
+	Stage::get_singleton()->process(0);
+	const uint64_t mark = now();
+	root->set_position(Vector3(1, 2, 3));
+	Stage::get_singleton()->process(0);
+	const uint64_t took = now() - mark;
+	memdelete(root);
+	return took;
+}
+
+static uint64_t duplicate_flat_tree(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	const uint64_t mark = now();
+	Entity *copy = rig.parent->duplicate();
+	const uint64_t took = now() - mark;
+	memdelete(copy);
+	return took;
+}
+
+static void set_owners(Rig &p_rig) {
+	for (int i = 0; i < p_rig.parent->get_child_count(); i++) {
+		p_rig.parent->get_child(i)->set_owner(p_rig.parent);
+	}
+}
+
+static uint64_t pack_prefab(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	set_owners(rig);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	const uint64_t mark = now();
+	CHECK(prefab->pack(rig.parent) == OK);
+	return now() - mark;
+}
+
+static uint64_t instantiate_prefab(int p_count) {
+	Rig rig;
+	fill_unique(rig, p_count);
+	set_owners(rig);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	CHECK(prefab->pack(rig.parent) == OK);
+	const uint64_t mark = now();
+	Entity *copy = prefab->instantiate();
+	const uint64_t took = now() - mark;
+	CHECK(copy != nullptr);
+	memdelete(copy);
+	return took;
+}
+
+struct Entry {
+	const char *name;
+	Scenario run;
+};
+
+static const Entry SCENARIOS[] = {
+	{ "add child, unique names", add_with_unique_names },
+	{ "add child, default names", add_with_default_names },
+	{ "add child, same name", add_with_same_name },
+	{ "get_child by index", get_child_by_index },
+	{ "get a child by path", get_child_by_path },
+	{ "remove from the front", remove_from_front },
+	{ "remove from the back", remove_from_back },
+	{ "free children one by one", free_children_one_by_one },
+	{ "free the whole tree", free_whole_tree },
+	{ "queue_delete and flush", queue_delete_and_flush },
+	{ "join a group", join_group },
+	{ "ask a group", ask_group },
+	{ "leave a group by free", leave_group_by_free },
+	{ "connect listeners", connect_listeners },
+	{ "emit to listeners", emit_to_listeners },
+	{ "free listeners one by one", free_listeners_one_by_one },
+	{ "free a source with listeners", free_source_with_listeners },
+	{ "enable frame callbacks", enable_frame_callbacks },
+	{ "disable frame callbacks", disable_frame_callbacks },
+	{ "free processing children", free_processing_children },
+	{ "free a processing tree", free_processing_tree },
+	{ "run one frame", run_one_frame },
+	{ "run a frame after one spawn", run_frame_after_one_spawn },
+	{ "run a frame after one free", run_frame_after_one_free },
+	{ "ask a group after one join", ask_group_after_one_join },
+	{ "run one step", run_one_step },
+	{ "move spatial children", move_spatial_children },
+	{ "move a spatial parent", move_spatial_parent },
+	{ "duplicate a flat tree", duplicate_flat_tree },
+	{ "pack a prefab", pack_prefab },
+	{ "instantiate a prefab", instantiate_prefab },
+};
+
+// Prints microseconds for each item at every size, then how many times longer the last run took than the one before
+// it. A cost that grows with the count shows near 2 when it is linear and near 4 when it is quadratic.
+static void sweep(const Entry &p_entry) {
+	String row = vformat("%-30s", p_entry.name);
+	uint64_t last = 0;
+	uint64_t before = 0;
+	for (int count = FIRST_COUNT; count <= MAX_COUNT; count *= 2) {
+		before = last;
+		last = p_entry.run(count);
+		row += vformat(" %8.3f", double(last) / count);
+		if (last > BUDGET_USEC) {
+			break;
+		}
+	}
+	if (before > 0) {
+		row += vformat("   x%.2f", double(last) / double(before));
+	}
+	print_line(row);
+}
+
+// Run it with --no-skip --test-case="*ScaleBench*". It checks nothing about speed, so it stays out of the normal suite.
+// Compare two builds back to back, never against an older table.
+TEST_CASE("[Stage][ScaleBench] What the scene costs at each size" * doctest::skip()) {
+	print_line("us per item at 1000, 2000, 4000 and so on, then the growth of the last doubling");
+	for (const Entry &entry : SCENARIOS) {
+		sweep(entry);
+	}
+}
+
+} // namespace TestScaleBench
