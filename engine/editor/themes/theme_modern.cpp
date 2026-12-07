@@ -210,14 +210,14 @@ static void _shape_header(const Ref<EditorTheme> &p_theme, const EditorPalette &
 static void _shape_menu_bar(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const Color clear(0, 0, 0, 0);
 	const int radius = EDSCALE_RND(10);
-	const int font_size = EDSCALE_RND(14);
+	const int font_size = EDSCALE_RND(13);
 	// The font sets the text height, so the margins make up the rest of the 30 px.
 	const int text_height = int(p_theme->get_font("main", EditorStringName(EditorFonts))->get_height(font_size));
 	const int pad_v = MAX(0, (EDSCALE_RND(30) - text_height) / 2);
 
-	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 16);
-	const Ref<StyleBoxFlat> hover = _box(p_palette.raised, clear, radius, 16);
-	const Ref<StyleBoxFlat> open = _box(p_palette.accent_tint_fill, clear, radius, 16);
+	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 10);
+	const Ref<StyleBoxFlat> hover = _box(p_palette.raised, clear, radius, 10);
+	const Ref<StyleBoxFlat> open = _box(p_palette.accent_tint_fill, clear, radius, 10);
 	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
 		box->set_content_margin(SIDE_TOP, pad_v);
 		box->set_content_margin(SIDE_BOTTOM, pad_v);

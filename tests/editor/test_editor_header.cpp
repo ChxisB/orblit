@@ -55,8 +55,8 @@ TEST_CASE("[Editor][EditorHeader] A menu is a button with field corners, lit by 
 		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
 
-		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(16), name);
-		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(16), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(10), name);
 
 		const Ref<Font> font = theme->get_font(SceneStringName(font), "MainMenuBar");
 		const int font_size = theme->get_font_size(SceneStringName(font_size), "MainMenuBar");
