@@ -13,6 +13,7 @@ TEST_FORCE_LINK(test_editor_controls)
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
+#include "scene/resources/texture.h"
 #include "scene/scene_string_names.h"
 
 namespace TestEditorControls {
@@ -180,6 +181,12 @@ TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards
 		CHECK_MESSAGE(tooltip->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_TOP) == EDSCALE_RND(6), name);
+
+		const Ref<Texture2D> tick = theme->get_icon(SNAME("GuiMenuChecked"), EditorStringName(EditorIcons));
+		REQUIRE_MESSAGE(tick.is_valid(), name);
+		CHECK_MESSAGE(theme->get_icon("checked", "PopupMenu") == tick, name);
+		CHECK_MESSAGE(theme->get_icon("unchecked", "PopupMenu")->get_width() == 0, name);
+		CHECK_MESSAGE(theme->get_icon("radio_unchecked", "PopupMenu")->get_width() > 0, name);
 	}
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
