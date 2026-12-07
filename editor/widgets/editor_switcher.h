@@ -5,6 +5,7 @@
 
 #include "core/containers/hash_map.h"
 #include "core/containers/vector.h"
+#include "core/variant/callable.h"
 #include "scene/resources/texture.h"
 #include "scene/ui/button.h"
 
@@ -23,11 +24,16 @@ public:
 	enum Mode {
 		MODE_VISUAL,
 		MODE_CODE,
+		// No script is shown, so no mode is lit.
+		MODE_NONE,
 	};
 
 	virtual Mode get_mode() const = 0;
-	// Shows the script last used in the mode. With no visual script open, offers a new one.
+	// Shows the script last used in the mode. With none open, offers a new graph or a new text file.
+	// MODE_NONE does nothing.
 	virtual void show_mode(Mode in_mode) = 0;
+	// The listener is called each time the shown script, and so the mode, may have changed.
+	virtual void set_mode_listener(const Callable &in_listener) = 0;
 
 	virtual ~LogicModes() = default;
 };
@@ -64,7 +70,7 @@ class EditorSwitcher : public Button {
 
 	Vector<Place> _get_places() const;
 	int _get_target(const Place &in_place_arg) const;
-	void _update_header();
+	String _get_mode_title(const Place &in_place_arg) const;
 	void _on_tab_changed();
 	void _open_screen(int in_screen);
 	void _open_both(int in_left_arg, int in_right_arg);
@@ -87,7 +93,10 @@ public:
 	void load_both_from_config(Ref<ConfigFile> in_config, const String &in_section);
 
 	// Without it the Logic row has no toggle.
-	void set_logic_modes(LogicModes *in_modes) { logic_modes = in_modes; }
+	void set_logic_modes(LogicModes *in_modes);
+
+	// Reads the shown screen and its mode into the header.
+	void update_header();
 
 	EditorSwitcher(TabContainer *in_tabs);
 };

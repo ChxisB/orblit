@@ -93,8 +93,6 @@ protected:
 	static void register_members();
 
 public:
-	// Picks the language by name, before config reads it. A name that is not there changes nothing.
-	void select_language(const String &in_name_arg);
 	void config(const String &in_base_name, const String &in_base_path, bool in_built_in_enabled = true, bool in_load_enabled = true);
 	void set_inheritance_base_type(const String &in_base);
 	ScriptCreateDialog();

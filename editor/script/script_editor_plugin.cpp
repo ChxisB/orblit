@@ -954,11 +954,11 @@ ScriptEditorBase *DocumentEditorContainer::_get_current_editor() const {
 }
 
 // A tab that is no script, such as a help page, has no mode.
-int DocumentEditorContainer::_get_tab_mode(const Control *in_tab) {
+LogicModes::Mode DocumentEditorContainer::_get_tab_mode(const Control *in_tab) {
 	if (Object::cast_to<GraphScriptEditor>(in_tab) != nullptr) {
 		return MODE_VISUAL;
 	}
-	return Object::cast_to<ScriptEditorBase>(in_tab) != nullptr ? MODE_CODE : -1;
+	return Object::cast_to<ScriptEditorBase>(in_tab) != nullptr ? MODE_CODE : MODE_NONE;
 }
 
 Control *DocumentEditorContainer::_find_mode_tab(Mode in_mode) const {
@@ -975,16 +975,14 @@ Control *DocumentEditorContainer::_find_mode_tab(Mode in_mode) const {
 }
 
 LogicModes::Mode DocumentEditorContainer::get_mode() const {
-	return _get_tab_mode(tab_container->get_current_tab_control()) == MODE_VISUAL ? MODE_VISUAL : MODE_CODE;
+	return _get_tab_mode(tab_container->get_current_tab_control());
 }
 
+// A mode with no tab open leaves the screen as it is, so the user chooses what to create.
 void DocumentEditorContainer::show_mode(Mode in_mode) {
-	Control *tab = _find_mode_tab(in_mode);
+	Control *tab = in_mode == MODE_NONE ? nullptr : _find_mode_tab(in_mode);
 	if (tab != nullptr) {
 		tab_container->set_current_tab(tab_container->get_tab_idx_from_control(tab));
-	} else if (in_mode == MODE_VISUAL) {
-		script_create_dialog->select_language("GraphScript");
-		_menu_option(FILE_MENU_NEW_SCRIPT);
 	}
 }
 
@@ -2326,8 +2324,8 @@ void DocumentEditorContainer::ensure_select_current() {
 		return;
 	}
 	if (tab_container->get_current_tab() >= 0) {
-		const int mode = _get_tab_mode(tab_container->get_current_tab_control());
-		if (mode >= 0) {
+		const Mode mode = _get_tab_mode(tab_container->get_current_tab_control());
+		if (mode != MODE_NONE) {
 			last_mode_tab[mode] = tab_container->get_current_tab_control()->get_instance_id();
 		}
 		TextEditorBase *teb = Object::cast_to<TextEditorBase>(_get_current_editor());
@@ -2349,6 +2347,9 @@ void DocumentEditorContainer::ensure_select_current() {
 	document_outline->update_visibility();
 
 	_update_document_name_button();
+	if (mode_listener.is_valid()) {
+		mode_listener.call();
+	}
 }
 
 void DocumentEditorContainer::_connect_to_scene() {

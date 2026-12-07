@@ -344,8 +344,9 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	ScriptEditorBase *_get_current_editor() const;
 
 	// The tab shown last in each mode, so a mode comes back to the script that was open in it.
-	ObjectID last_mode_tab[2];
-	static int _get_tab_mode(const Control *in_tab);
+	ObjectID last_mode_tab[MODE_NONE];
+	Callable mode_listener;
+	static Mode _get_tab_mode(const Control *in_tab);
 	Control *_find_mode_tab(Mode in_mode) const;
 
 	Ref<ConfigFile> script_editor_cache;
@@ -434,6 +435,7 @@ public:
 
 	virtual Mode get_mode() const override;
 	virtual void show_mode(Mode in_mode) override;
+	virtual void set_mode_listener(const Callable &in_listener) override { mode_listener = in_listener; }
 
 	void set_handled_resource_types(const HashSet<String> &in_file_types) { handled_resource_types = in_file_types; }
 
