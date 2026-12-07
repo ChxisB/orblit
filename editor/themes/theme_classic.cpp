@@ -1536,14 +1536,7 @@ void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &in_theme, Ed
 void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
 	// Project manager.
 	{
-		Ref<StyleBoxFlat> style_panel_container = in_theme->get_stylebox(SCENE_NAME(panel), CACHED_NAME("TabContainer"))->duplicate();
-		style_panel_container->set_corner_radius(CORNER_TOP_LEFT, style_panel_container->get_corner_radius(CORNER_BOTTOM_LEFT));
-		style_panel_container->set_corner_radius(CORNER_TOP_RIGHT, style_panel_container->get_corner_radius(CORNER_BOTTOM_RIGHT));
-
-		in_theme->set_stylebox("panel_container", "ProjectManager", style_panel_container);
-		in_theme->set_stylebox("project_list", "ProjectManager", in_config.tree_panel_style);
 		in_theme->set_stylebox("quick_settings_panel", "ProjectManager", in_config.tree_panel_style);
-		in_theme->set_constant("sidebar_button_icon_separation", "ProjectManager", int(EDSCALE_RND(6)));
 		in_theme->set_icon("browse_folder", "ProjectManager", in_theme->get_icon(CACHED_NAME("FolderBrowse"), EditorStringName(EditorIcons)));
 		in_theme->set_icon("browse_file", "ProjectManager", in_theme->get_icon(CACHED_NAME("FileBrowse"), EditorStringName(EditorIcons)));
 
