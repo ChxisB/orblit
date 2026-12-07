@@ -167,6 +167,31 @@ TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards
 	EditorThemeManager::finalize();
 }
 
+TEST_CASE("[Editor][EditorControls] A vector number is a sunk field and the axis letters share one colour set") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> field = box(theme, "flat_bg", "EditorSpinSlider");
+		CHECK_MESSAGE(field->get_bg_color() == palette->field, name);
+		CHECK_MESSAGE(field->get_border_color() == palette->line, name);
+		CHECK_MESSAGE(field->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(Object::cast_to<StyleBoxEmpty>(theme->get_stylebox("label_bg", "EditorSpinSlider").ptr()) != nullptr, name);
+
+		CHECK_MESSAGE(theme->get_color("property_color_x", EditorStringName(Editor)) == Color::html("#FF8FA3"), name);
+		CHECK_MESSAGE(theme->get_color("property_color_y", EditorStringName(Editor)) == Color::html("#4CC38A"), name);
+		CHECK_MESSAGE(theme->get_color("property_color_z", EditorStringName(Editor)) == Color::html("#8DB8FF"), name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
 } // namespace TestEditorControls
 
 #endif // TOOLS_ENABLED
