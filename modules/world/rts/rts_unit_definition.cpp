@@ -5,12 +5,12 @@
 
 #include "core/object/class_registry.h"
 
-RtsCost RtsUnitDefinition::get_cost_amounts() const {
+RtsCost RtsUnitDefinition::get_amounts(const Dictionary &p_amounts) {
 	RtsCost amounts;
-	const Array names = cost.keys();
+	const Array names = p_amounts.keys();
 	for (int i = 0; i < names.size(); i++) {
 		const Variant &key = names[i];
-		const Variant value = cost[key];
+		const Variant value = p_amounts[key];
 		const bool is_name = key.get_type() == Variant::STRING || key.get_type() == Variant::STRING_NAME;
 		const bool is_number = value.get_type() == Variant::FLOAT || value.get_type() == Variant::INT;
 		if (is_name && is_number && float(value) > 0.0f) {

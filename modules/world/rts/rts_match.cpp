@@ -1,0 +1,333 @@
+/**************************************************************************/
+/*  rts_match.cpp                                                         */
+
+#include "rts_match.h"
+
+#include "rts_unit_3d.h"
+
+#include "core/config/engine.h"
+#include "core/object/class_registry.h"
+#include "scene/stage/stage.h"
+
+RtsMatch::RtsMatch() {
+	add_to_group(RtsGroups::matches());
+	economies.resize(team_count);
+	has_fielded.resize_initialized(team_count);
+	_rebuild_grids();
+}
+
+void RtsMatch::_notification(int p_what) {
+	switch (p_what) {
+		case NOTIFICATION_ENTER_STAGE: {
+			_start();
+			if (!Engine::get_singleton()->is_editor_hint()) {
+				set_step_enabled(true);
+			}
+		} break;
+		case NOTIFICATION_EXIT_STAGE: {
+			set_step_enabled(false);
+		} break;
+		case NOTIFICATION_STEP: {
+			refresh_vision();
+		} break;
+	}
+}
+
+// The fog and the placement grid share one cell size, so a cell of one is a cell of the other.
+void RtsMatch::_rebuild_grids() {
+	const int width = int(Math::ceil(map_rect.size.x / cell_size));
+	const int height = int(Math::ceil(map_rect.size.y / cell_size));
+	fog = RtsFogGrid(width, height);
+	placement = RtsPlacement(width, height, cell_size, map_rect.position);
+}
+
+// Caps first, so a start above a cap is clipped the same way later income is.
+void RtsMatch::_start() {
+	if (has_started) {
+		return;
+	}
+	has_started = true;
+	_apply_caps();
+	const RtsCost start = RtsUnitDefinition::get_amounts(starting_resources);
+	for (RtsEconomy &economy : economies) {
+		for (const RtsAmount &entry : start) {
+			economy.deposit(entry.resource, entry.amount);
+		}
+	}
+}
+
+void RtsMatch::_apply_caps() {
+	const RtsCost caps = RtsUnitDefinition::get_amounts(resource_caps);
+	for (RtsEconomy &economy : economies) {
+		for (const RtsAmount &cap : caps) {
+			economy.set_cap(cap.resource, cap.amount);
+		}
+	}
+}
+
+Vector2i RtsMatch::_get_cell(const Vector3 &p_point) const {
+	if (!p_point.is_finite()) {
+		return Vector2i(-1, -1);
+	}
+	return Vector2i(int(Math::floor((p_point.x - map_rect.position.x) / cell_size)), int(Math::floor((p_point.z - map_rect.position.y) / cell_size)));
+}
+
+RtsUnit3D *RtsMatch::_get_unit(const ObjectID &p_id) const {
+	return Object::cast_to<RtsUnit3D>(ObjectRegistry::get_instance(p_id));
+}
+
+void RtsMatch::_release_footprint(const ObjectID &p_id) {
+	if (const Footprint *footprint = footprints.getptr(p_id)) {
+		placement.release(footprint->cell, footprint->size);
+		footprints.erase(p_id);
+	}
+}
+
+RtsMatch *RtsMatch::find_for(const Entity *p_from) {
+	for (Entity *ancestor = p_from->get_parent(); ancestor != nullptr; ancestor = ancestor->get_parent()) {
+		if (RtsMatch *match = Object::cast_to<RtsMatch>(ancestor)) {
+			return match;
+		}
+	}
+	if (!p_from->is_inside_stage()) {
+		return nullptr;
+	}
+	for (Entity *member : p_from->get_stage()->get_entities_in_group(RtsGroups::matches())) {
+		if (RtsMatch *match = Object::cast_to<RtsMatch>(member)) {
+			return match;
+		}
+	}
+	return nullptr;
+}
+
+RtsUnit3D *RtsMatch::spawn_unit(const Ref<RtsUnitDefinition> &p_definition, int p_team, const Vector3 &p_position) {
+	ERR_FAIL_COND_V_MSG(p_definition.is_null(), nullptr, "A unit needs a definition.");
+	ERR_FAIL_COND_V_MSG(!_is_team(p_team), nullptr, vformat("Team %d does not exist in a match of %d teams.", p_team, team_count));
+	RtsUnit3D *unit = memnew(RtsUnit3D);
+	unit->set_team(p_team);
+	unit->set_definition(p_definition);
+	unit->set_position(p_position);
+	const Ref<Prefab> prefab = p_definition->get_prefab();
+	if (prefab.is_valid() && prefab->can_instantiate()) {
+		unit->add_child(prefab->instantiate());
+	}
+	add_child(unit);
+	return unit;
+}
+
+bool RtsMatch::can_place(const Ref<RtsUnitDefinition> &p_definition, int p_team, const Vector3 &p_point) const {
+	if (p_definition.is_null() || !p_definition->is_structure() || !_is_team(p_team)) {
+		return false;
+	}
+	const Vector2i size = p_definition->get_footprint();
+	return placement.fits(placement.get_origin_cell(p_point, size), size) && can_afford(p_team, p_definition->get_cost());
+}
+
+Vector3 RtsMatch::get_structure_center(const Ref<RtsUnitDefinition> &p_definition, const Vector3 &p_point) const {
+	const Vector2i size = p_definition.is_valid() ? p_definition->get_footprint() : Vector2i();
+	Vector3 center = placement.get_center(placement.get_origin_cell(p_point, size), size);
+	center.y = p_point.y;
+	return center;
+}
+
+RtsUnit3D *RtsMatch::place_structure(const Ref<RtsUnitDefinition> &p_definition, int p_team, const Vector3 &p_point) {
+	if (!can_place(p_definition, p_team, p_point)) {
+		return nullptr;
+	}
+	const Vector2i size = p_definition->get_footprint();
+	const Vector2i cell = placement.get_origin_cell(p_point, size);
+	spend(p_team, p_definition->get_cost());
+	placement.occupy(cell, size);
+	RtsUnit3D *structure = spawn_unit(p_definition, p_team, get_structure_center(p_definition, p_point));
+	footprints[structure->get_instance_id()] = { cell, size };
+	return structure;
+}
+
+void RtsMatch::register_unit(RtsUnit3D *p_unit) {
+	ERR_FAIL_COND_MSG(!_is_team(p_unit->get_team()), vformat("A unit of team %d cannot join a match of %d teams.", p_unit->get_team(), team_count));
+	if (roster.has(p_unit->get_instance_id())) {
+		return;
+	}
+	roster.push_back(p_unit->get_instance_id());
+	has_fielded[p_unit->get_team()] = 1;
+	emit_signal(SNAME("unit_spawned"), p_unit);
+}
+
+void RtsMatch::unregister_unit(RtsUnit3D *p_unit) {
+	roster.erase(p_unit->get_instance_id());
+	_release_footprint(p_unit->get_instance_id());
+}
+
+// The team loses with its last unit. A game that wants a different rule listens to unit_died instead.
+void RtsMatch::report_death(RtsUnit3D *p_unit) {
+	const int team = p_unit->get_team();
+	unregister_unit(p_unit);
+	emit_signal(SNAME("unit_died"), p_unit);
+	if (_is_team(team) && is_team_defeated(team)) {
+		emit_signal(SNAME("team_defeated"), team);
+	}
+}
+
+Array RtsMatch::get_units(int p_team) const {
+	Array units;
+	for (const ObjectID &id : roster) {
+		RtsUnit3D *unit = _get_unit(id);
+		if (unit != nullptr && unit->is_alive() && unit->get_team() == p_team) {
+			units.push_back(unit);
+		}
+	}
+	return units;
+}
+
+int RtsMatch::get_unit_count(int p_team, const StringName &p_unit_name) const {
+	int count = 0;
+	for (const ObjectID &id : roster) {
+		const RtsUnit3D *unit = _get_unit(id);
+		if (unit == nullptr || !unit->is_alive() || unit->get_team() != p_team) {
+			continue;
+		}
+		const Ref<RtsUnitDefinition> definition = unit->get_definition();
+		const bool named = p_unit_name.is_empty() || (definition.is_valid() && definition->get_unit_name() == p_unit_name);
+		count += named ? 1 : 0;
+	}
+	return count;
+}
+
+RtsUnit3D *RtsMatch::get_nearest_enemy(int p_team, const Vector3 &p_from, float p_range) const {
+	RtsUnit3D *nearest = nullptr;
+	float best = p_range;
+	for (const ObjectID &id : roster) {
+		RtsUnit3D *unit = _get_unit(id);
+		if (unit == nullptr || !unit->is_alive() || unit->get_team() == p_team) {
+			continue;
+		}
+		const float reach = p_from.distance_to(unit->get_global_position()) - unit->get_radius();
+		if (reach <= best && is_visible(p_team, unit->get_global_position())) {
+			best = reach;
+			nearest = unit;
+		}
+	}
+	return nearest;
+}
+
+// A team that never fielded a unit has not lost anything yet.
+bool RtsMatch::is_team_defeated(int p_team) const {
+	return _is_team(p_team) && has_fielded[p_team] != 0 && get_unit_count(p_team) == 0;
+}
+
+RtsEconomy *RtsMatch::get_economy(int p_team) {
+	return _is_team(p_team) ? &economies[p_team] : nullptr;
+}
+
+float RtsMatch::get_amount(int p_team, const StringName &p_resource) const {
+	return _is_team(p_team) ? economies[p_team].get_amount(p_resource) : 0.0f;
+}
+
+void RtsMatch::deposit(int p_team, const StringName &p_resource, float p_amount) {
+	if (RtsEconomy *economy = get_economy(p_team)) {
+		economy->deposit(p_resource, p_amount);
+	}
+}
+
+bool RtsMatch::can_afford(int p_team, const Dictionary &p_cost) const {
+	const RtsCost cost = RtsUnitDefinition::get_amounts(p_cost);
+	return _is_team(p_team) && economies[p_team].can_afford(cost);
+}
+
+void RtsMatch::spend(int p_team, const Dictionary &p_cost) {
+	const RtsCost cost = RtsUnitDefinition::get_amounts(p_cost);
+	if (RtsEconomy *economy = get_economy(p_team)) {
+		economy->spend(cost);
+	}
+}
+
+void RtsMatch::refresh_vision() {
+	fog.clear_visible();
+	for (const ObjectID &id : roster) {
+		const RtsUnit3D *unit = _get_unit(id);
+		if (unit != nullptr && unit->is_alive()) {
+			fog.reveal(unit->get_team(), _get_cell(unit->get_global_position()), unit->get_sight_range() / cell_size);
+		}
+	}
+}
+
+bool RtsMatch::is_visible(int p_team, const Vector3 &p_point) const {
+	const Vector2i cell = _get_cell(p_point);
+	return fog.is_visible(p_team, cell.x, cell.y);
+}
+
+bool RtsMatch::is_explored(int p_team, const Vector3 &p_point) const {
+	const Vector2i cell = _get_cell(p_point);
+	return fog.is_explored(p_team, cell.x, cell.y);
+}
+
+void RtsMatch::set_team_count(int p_count) {
+	team_count = CLAMP(p_count, 1, RtsFogGrid::MAX_TEAMS);
+	economies.resize(team_count);
+	has_fielded.resize_initialized(team_count);
+}
+
+// Before the match starts the caps wait for _start. After it, a new cap takes effect at once.
+// shortcut: a resource dropped from the dictionary keeps its old cap, set its cap to -1 to lift it.
+void RtsMatch::set_resource_caps(const Dictionary &p_caps) {
+	resource_caps = p_caps;
+	if (has_started) {
+		_apply_caps();
+	}
+}
+
+void RtsMatch::set_map_rect(const Rect2 &p_rect) {
+	if (!p_rect.has_area() || !p_rect.position.is_finite() || !p_rect.size.is_finite()) {
+		return;
+	}
+	map_rect = p_rect;
+	_rebuild_grids();
+}
+
+void RtsMatch::set_cell_size(float p_size) {
+	if (!Math::is_finite(p_size)) {
+		return;
+	}
+	cell_size = MAX(p_size, 0.25f);
+	_rebuild_grids();
+}
+
+void RtsMatch::register_members() {
+	ClassRegistry::bind_method(D_METHOD("spawn_unit", "definition", "team", "position"), &RtsMatch::spawn_unit);
+	ClassRegistry::bind_method(D_METHOD("place_structure", "definition", "team", "point"), &RtsMatch::place_structure);
+	ClassRegistry::bind_method(D_METHOD("can_place", "definition", "team", "point"), &RtsMatch::can_place);
+	ClassRegistry::bind_method(D_METHOD("get_structure_center", "definition", "point"), &RtsMatch::get_structure_center);
+	ClassRegistry::bind_method(D_METHOD("get_units", "team"), &RtsMatch::get_units);
+	ClassRegistry::bind_method(D_METHOD("get_unit_count", "team", "unit_name"), &RtsMatch::get_unit_count, DEFVAL(StringName()));
+	ClassRegistry::bind_method(D_METHOD("get_nearest_enemy", "team", "from", "range"), &RtsMatch::get_nearest_enemy);
+	ClassRegistry::bind_method(D_METHOD("is_team_defeated", "team"), &RtsMatch::is_team_defeated);
+	ClassRegistry::bind_method(D_METHOD("get_amount", "team", "resource"), &RtsMatch::get_amount);
+	ClassRegistry::bind_method(D_METHOD("deposit", "team", "resource", "amount"), &RtsMatch::deposit);
+	ClassRegistry::bind_method(D_METHOD("can_afford", "team", "cost"), &RtsMatch::can_afford);
+	ClassRegistry::bind_method(D_METHOD("spend", "team", "cost"), &RtsMatch::spend);
+	ClassRegistry::bind_method(D_METHOD("refresh_vision"), &RtsMatch::refresh_vision);
+	ClassRegistry::bind_method(D_METHOD("is_visible", "team", "point"), &RtsMatch::is_visible);
+	ClassRegistry::bind_method(D_METHOD("is_explored", "team", "point"), &RtsMatch::is_explored);
+	ClassRegistry::bind_method(D_METHOD("get_fog_image", "team"), &RtsMatch::get_fog_image);
+
+	ClassRegistry::bind_method(D_METHOD("set_team_count", "count"), &RtsMatch::set_team_count);
+	ClassRegistry::bind_method(D_METHOD("get_team_count"), &RtsMatch::get_team_count);
+	ClassRegistry::bind_method(D_METHOD("set_map_rect", "rect"), &RtsMatch::set_map_rect);
+	ClassRegistry::bind_method(D_METHOD("get_map_rect"), &RtsMatch::get_map_rect);
+	ClassRegistry::bind_method(D_METHOD("set_cell_size", "size"), &RtsMatch::set_cell_size);
+	ClassRegistry::bind_method(D_METHOD("get_cell_size"), &RtsMatch::get_cell_size);
+	ClassRegistry::bind_method(D_METHOD("set_starting_resources", "resources"), &RtsMatch::set_starting_resources);
+	ClassRegistry::bind_method(D_METHOD("get_starting_resources"), &RtsMatch::get_starting_resources);
+	ClassRegistry::bind_method(D_METHOD("set_resource_caps", "caps"), &RtsMatch::set_resource_caps);
+	ClassRegistry::bind_method(D_METHOD("get_resource_caps"), &RtsMatch::get_resource_caps);
+
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "team_count", PROPERTY_HINT_RANGE, "1,8,1"), "set_team_count", "get_team_count");
+	ADD_PROPERTY(PropertyInfo(Variant::RECT2, "map_rect", PROPERTY_HINT_NONE, "suffix:m"), "set_map_rect", "get_map_rect");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cell_size", PROPERTY_HINT_RANGE, "0.25,16,0.25,or_greater,suffix:m"), "set_cell_size", "get_cell_size");
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "starting_resources"), "set_starting_resources", "get_starting_resources");
+	ADD_PROPERTY(PropertyInfo(Variant::DICTIONARY, "resource_caps"), "set_resource_caps", "get_resource_caps");
+
+	ADD_SIGNAL(MethodInfo("unit_spawned", PropertyInfo(Variant::OBJECT, "unit", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
+	ADD_SIGNAL(MethodInfo("unit_died", PropertyInfo(Variant::OBJECT, "unit", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
+	ADD_SIGNAL(MethodInfo("team_defeated", PropertyInfo(Variant::INT, "team")));
+}

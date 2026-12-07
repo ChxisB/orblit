@@ -37,9 +37,10 @@ protected:
 public:
 	// True for a building, which has a footprint on the placement grid.
 	[[nodiscard]] bool is_structure() const { return footprint.x > 0 && footprint.y > 0; }
-	// One entry per resource in the cost dictionary. A key that is not a name, or an amount that is not a number
-	// above zero, is left out.
-	[[nodiscard]] RtsCost get_cost_amounts() const;
+	// One entry per resource in a dictionary of names mapped to amounts. A key that is not a name, or an amount that
+	// is not a number above zero, is left out.
+	[[nodiscard]] static RtsCost get_amounts(const Dictionary &p_amounts);
+	[[nodiscard]] RtsCost get_cost_amounts() const { return get_amounts(cost); }
 	// The produced definitions that are set. An empty slot in the inspector is skipped.
 	[[nodiscard]] LocalVector<Ref<RtsUnitDefinition>> get_products() const;
 
