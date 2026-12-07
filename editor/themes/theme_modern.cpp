@@ -433,8 +433,46 @@ static Color _card_edge(const EditorPalette &p_palette) {
 	return p_palette.line.lerp(p_palette.control_edge_lit, 0.35);
 }
 
+// Keeps the margins of the stock style and gives it the board's shape.
+static Ref<StyleBoxFlat> _reshape(const Ref<EditorTheme> &p_theme, const StringName &p_name, const StringName &p_type, int p_radius, const Color &p_fill, const Color &p_edge) {
+	Ref<StyleBoxFlat> box = p_theme->get_stylebox(p_name, p_type)->duplicate();
+	box->set_corner_radius_all(p_radius);
+	box->set_bg_color(p_fill);
+	box->set_border_color(p_edge);
+	box->set_border_width_all(1);
+	return box;
+}
+
+// A button is a rounded tile. It lifts on hover and takes the accent tint when pressed.
+static void _shape_buttons(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(10);
+	const Ref<StyleBoxFlat> normal = _reshape(p_theme, CoreStringName(normal), "Button", radius, p_palette.panel, p_palette.control_edge_lit);
+	const Ref<StyleBoxFlat> hover = _reshape(p_theme, SceneStringName(hover), "Button", radius, p_palette.raised, p_palette.control_edge_lit);
+	const Ref<StyleBoxFlat> pressed = _reshape(p_theme, SceneStringName(pressed), "Button", radius, p_palette.accent_tint_fill, p_palette.accent_tint_edge);
+	for (const char *suffix : { "", "_mirrored" }) {
+		p_theme->set_stylebox(vformat("normal%s", suffix), "Button", normal);
+		p_theme->set_stylebox(vformat("hover%s", suffix), "Button", hover);
+		p_theme->set_stylebox(vformat("pressed%s", suffix), "Button", pressed);
+		p_theme->set_stylebox(vformat("hover_pressed%s", suffix), "Button", pressed);
+	}
+
+	// The keyboard ring and the disabled tile keep their look and take the new corner.
+	for (const char *name : { "focus", "disabled", "disabled_mirrored" }) {
+		Ref<StyleBoxFlat> box = p_theme->get_stylebox(name, "Button")->duplicate();
+		box->set_corner_radius_all(radius);
+		p_theme->set_stylebox(name, "Button", box);
+	}
+}
+
 // A focused field keeps its edge in the accent and gains a soft ring.
 static void _shape_inputs(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(10);
+	p_theme->set_stylebox(CoreStringName(normal), "LineEdit", _reshape(p_theme, CoreStringName(normal), "LineEdit", radius, p_palette.field, p_palette.line));
+	// A read-only field keeps its dimmer fill and takes the new corner.
+	Ref<StyleBoxFlat> read_only = p_theme->get_stylebox("read_only", "LineEdit")->duplicate();
+	read_only->set_corner_radius_all(radius);
+	p_theme->set_stylebox("read_only", "LineEdit", read_only);
+
 	Ref<StyleBoxFlat> focus = p_theme->get_stylebox(CoreStringName(normal), "LineEdit")->duplicate();
 	focus->set_draw_center(false);
 	focus->set_border_color(p_palette.accent);
@@ -443,9 +481,8 @@ static void _shape_inputs(const Ref<EditorTheme> &p_theme, const EditorPalette &
 	p_theme->set_stylebox("focus", "LineEdit", focus);
 
 	// A drop-down is a field with an arrow, so it takes the field's fill and edges.
-	const int radius = EDSCALE_RND(8);
-	const Ref<StyleBoxFlat> normal = _box(p_palette.field, p_palette.control_edge, radius, 10);
-	const Ref<StyleBoxFlat> hover = _box(p_palette.field, p_palette.text_dim, radius, 10);
+	const Ref<StyleBoxFlat> normal = _box(p_palette.field, p_palette.line, radius, 10);
+	const Ref<StyleBoxFlat> hover = _box(p_palette.field, p_palette.control_edge_lit, radius, 10);
 	const Ref<StyleBoxFlat> open = _box(p_palette.field, p_palette.accent, radius, 10);
 	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
 		box->set_content_margin(SIDE_TOP, EDSCALE_RND(5));
@@ -474,7 +511,7 @@ static void _shape_dialogs(const Ref<EditorTheme> &p_theme, const EditorPalette 
 	p_theme->set_stylebox("embedded_unfocused_border", "Window", frame);
 	p_theme->set_color("title_color", "Window", p_palette.text);
 
-	const int radius = EDSCALE_RND(8);
+	const int radius = EDSCALE_RND(10);
 	p_theme->set_type_variation("DialogOkButton", "Button");
 	const Ref<StyleBoxFlat> ok = _box(p_palette.accent, clear, radius, 16);
 	const Ref<StyleBoxFlat> ok_hover = _box(p_palette.accent.lightened(0.12), clear, radius, 16);
@@ -3390,6 +3427,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		_shape_header_sheet(p_theme, *p_config.palette);
 		_shape_toolbar_groups(p_theme, *p_config.palette);
 		_shape_log_chips(p_theme, *p_config.palette);
+		_shape_buttons(p_theme, *p_config.palette);
 		_shape_inputs(p_theme, *p_config.palette);
 		_shape_dialogs(p_theme, *p_config.palette);
 		_shape_menus(p_theme, *p_config.palette);

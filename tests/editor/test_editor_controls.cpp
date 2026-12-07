@@ -1,0 +1,113 @@
+/**************************************************************************/
+/*  test_editor_controls.cpp                                              */
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_editor_controls)
+
+#ifdef TOOLS_ENABLED
+
+#include "editor/editor_string_names.h"
+#include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_palette.h"
+#include "editor/themes/editor_scale.h"
+#include "editor/themes/editor_theme_manager.h"
+#include "scene/resources/style_box_flat.h"
+
+namespace TestEditorControls {
+
+static const char *const palette_names[] = { "Ember", "Graphite", "Orchid", "Tide" };
+
+static Ref<StyleBoxFlat> box(const Ref<EditorTheme> &p_theme, const StringName &p_state, const StringName &p_type) {
+	const Ref<StyleBoxFlat> result = p_theme->get_stylebox(p_state, p_type);
+	REQUIRE(result.is_valid());
+	return result;
+}
+
+TEST_CASE("[Editor][EditorControls] A button is a rounded tile that takes the accent tint when pressed") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		for (const char *suffix : { "", "_mirrored" }) {
+			const Ref<StyleBoxFlat> normal = box(theme, vformat("normal%s", suffix), "Button");
+			const Ref<StyleBoxFlat> hover = box(theme, vformat("hover%s", suffix), "Button");
+			const Ref<StyleBoxFlat> pressed = box(theme, vformat("pressed%s", suffix), "Button");
+
+			CHECK_MESSAGE(normal->get_bg_color() == palette->panel, name);
+			CHECK_MESSAGE(normal->get_border_color() == palette->control_edge_lit, name);
+			CHECK_MESSAGE(hover->get_bg_color() == palette->raised, name);
+			CHECK_MESSAGE(pressed->get_bg_color() == palette->accent_tint_fill, name);
+			CHECK_MESSAGE(pressed->get_border_color() == palette->accent_tint_edge, name);
+			CHECK_MESSAGE(box(theme, vformat("hover_pressed%s", suffix), "Button")->get_bg_color() == palette->accent_tint_fill, name);
+			CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+			CHECK_MESSAGE(pressed->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
+		}
+
+		CHECK_MESSAGE(box(theme, "disabled", "Button")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "focus", "Button")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorControls] A field is dark with a hairline and rings in the accent on focus") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = EDITOR_GET("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		const Ref<StyleBoxFlat> normal = box(theme, "normal", "LineEdit");
+		const Ref<StyleBoxFlat> focus = box(theme, "focus", "LineEdit");
+		CHECK_MESSAGE(normal->get_bg_color() == palette->field, name);
+		CHECK_MESSAGE(normal->get_border_color() == palette->line, name);
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(focus->get_border_color() == palette->accent, name);
+		CHECK_MESSAGE(focus->get_shadow_size() == EDSCALE_RND(3), name);
+		CHECK_MESSAGE(box(theme, "read_only", "LineEdit")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+
+		// A drop-down is a field with an arrow.
+		const Ref<StyleBoxFlat> option = box(theme, "normal", "OptionButton");
+		CHECK_MESSAGE(option->get_bg_color() == palette->field, name);
+		CHECK_MESSAGE(option->get_border_color() == palette->line, name);
+		CHECK_MESSAGE(option->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "hover", "OptionButton")->get_border_color() == palette->control_edge_lit, name);
+		CHECK_MESSAGE(box(theme, "pressed", "OptionButton")->get_border_color() == palette->accent, name);
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorControls] A switch is 34 by 20 and a check box is 16 square") {
+	EditorThemeManager::initialize();
+	const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+	for (const char *icon : { "GuiToggleOn", "GuiToggleOff", "GuiToggleOnMirrored", "GuiToggleOffDisabled" }) {
+		const Ref<Texture2D> texture = theme->get_icon(icon, EditorStringName(EditorIcons));
+		REQUIRE_MESSAGE(texture.is_valid(), icon);
+		CHECK_MESSAGE(texture->get_width() * 20 == texture->get_height() * 34, icon);
+	}
+	for (const char *icon : { "GuiChecked", "GuiUnchecked", "GuiIndeterminate" }) {
+		const Ref<Texture2D> texture = theme->get_icon(icon, EditorStringName(EditorIcons));
+		REQUIRE_MESSAGE(texture.is_valid(), icon);
+		CHECK_MESSAGE(texture->get_width() == texture->get_height(), icon);
+	}
+
+	EditorThemeManager::finalize();
+}
+
+} // namespace TestEditorControls
+
+#endif // TOOLS_ENABLED
