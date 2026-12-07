@@ -42,6 +42,7 @@ void Water3D::write_look() {
 	material->set_shader_parameter("clarity", clarity);
 	material->set_shader_parameter("refraction", refraction);
 	material->set_shader_parameter("foam_depth", foam_depth);
+	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
 }
 
 void Water3D::update_frame_processing() {
@@ -141,6 +142,17 @@ void Water3D::set_foam_depth(float p_depth) {
 	write_look();
 }
 
+void Water3D::set_style(Style p_style) {
+	ERR_FAIL_INDEX(int(p_style), int(STYLE_LOW_POLY) + 1);
+	style = p_style;
+	write_look();
+}
+
+void Water3D::set_color_steps(int p_steps) {
+	color_steps = MAX(p_steps, WaterShader::MIN_POLY_STEPS);
+	write_look();
+}
+
 void Water3D::set_time_scale(float p_scale) {
 	time_scale = p_scale;
 	update_frame_processing();
@@ -193,6 +205,10 @@ void Water3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_refraction"), &Water3D::get_refraction);
 	ClassRegistry::bind_method(D_METHOD("set_foam_depth", "meters"), &Water3D::set_foam_depth);
 	ClassRegistry::bind_method(D_METHOD("get_foam_depth"), &Water3D::get_foam_depth);
+	ClassRegistry::bind_method(D_METHOD("set_style", "style"), &Water3D::set_style);
+	ClassRegistry::bind_method(D_METHOD("get_style"), &Water3D::get_style);
+	ClassRegistry::bind_method(D_METHOD("set_color_steps", "steps"), &Water3D::set_color_steps);
+	ClassRegistry::bind_method(D_METHOD("get_color_steps"), &Water3D::get_color_steps);
 	ClassRegistry::bind_method(D_METHOD("set_time_scale", "scale"), &Water3D::set_time_scale);
 	ClassRegistry::bind_method(D_METHOD("get_time_scale"), &Water3D::get_time_scale);
 	ClassRegistry::bind_method(D_METHOD("set_time", "seconds"), &Water3D::set_time);
@@ -218,6 +234,11 @@ void Water3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clarity", PROPERTY_HINT_RANGE, "0.1,50,0.1,or_greater,suffix:m"), "set_clarity", "get_clarity");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "refraction", PROPERTY_HINT_RANGE, "0,0.5,0.001"), "set_refraction", "get_refraction");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "foam_depth", PROPERTY_HINT_RANGE, "0.01,5,0.01,suffix:m"), "set_foam_depth", "get_foam_depth");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "color_steps", PROPERTY_HINT_RANGE, "2,12,1,or_greater"), "set_color_steps", "get_color_steps");
+
+	BIND_ENUM_CONSTANT(STYLE_SMOOTH);
+	BIND_ENUM_CONSTANT(STYLE_LOW_POLY);
 }
 
 Water3D::Water3D() {

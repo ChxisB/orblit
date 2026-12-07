@@ -21,6 +21,10 @@ class Water3D final : public MeshInstance3D, public WaterSurface {
 
 public:
 	static constexpr int MAX_CELLS = 256;
+	enum Style {
+		STYLE_SMOOTH,
+		STYLE_LOW_POLY,
+	};
 
 private:
 	Vector2 size = Vector2(64, 64);
@@ -33,6 +37,8 @@ private:
 	float clarity = 2.5f;
 	float refraction = 0.05f;
 	float foam_depth = 0.35f;
+	Style style = STYLE_SMOOTH;
+	int color_steps = 4;
 
 	WaterWaves waves{ WaterWaveSettings(), 1 };
 	int terms = 1;
@@ -78,6 +84,14 @@ public:
 	void set_foam_depth(float p_depth);
 	float get_foam_depth() const { return foam_depth; }
 
+	// Low poly draws every face of the grid flat, bands the depth color and gives the foam a hard
+	// edge. A larger `cell_size` gives larger faces. The height lookup is the same in both styles.
+	void set_style(Style p_style);
+	Style get_style() const { return style; }
+	// How many bands the depth color has in the low poly style, at least 2.
+	void set_color_steps(int p_steps);
+	int get_color_steps() const { return color_steps; }
+
 	void set_time_scale(float p_scale);
 	float get_time_scale() const { return time_scale; }
 	void set_time(double p_seconds);
@@ -89,3 +103,5 @@ public:
 
 	Water3D();
 };
+
+VARIANT_ENUM_CAST(Water3D::Style);
