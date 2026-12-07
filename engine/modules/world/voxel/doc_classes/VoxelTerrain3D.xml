@@ -192,7 +192,7 @@
 			How high the hills rise above [member base_height], in voxels. [code]0[/code] gives flat ground. A negative value is set to [code]0[/code].
 		</member>
 		<member name="jitter" type="float" setter="set_jitter" getter="get_jitter" default="0.0">
-			How far a low poly vertex can move, as a fraction of a voxel, from [code]0[/code] to [code]1[/code]. The move comes from the position of the vertex in the world, so two chunks that share a vertex move it the same way, and the same terrain always has the same facets. A smooth terrain ignores it. A value that is not a number is ignored.
+			How far a low poly vertex can move, as a fraction of a voxel, from [code]0[/code] to [code]1[/code]. A value near [code]1[/code] can fold a facet over, and a folded facet is not drawn from the front. The move comes from the position of the vertex in the world, so two chunks that share a vertex move it the same way, and the same terrain always has the same facets. A smooth terrain ignores it. A value that is not a number is ignored.
 		</member>
 		<member name="lod_levels" type="int" setter="set_lod_levels" getter="get_lod_levels" default="0">
 			How many levels of coarser ground the terrain draws past the view, from [code]0[/code] to [code]3[/code]. Each level is twice as wide as the one before and is meshed from samples twice as far apart. A coarse cell comes from the generator and from any edited chunk, holds no samples of its own, and has no collision. Coarse cells are made once the chunks in view are complete, at most [member generate_per_frame] in a frame.
@@ -214,10 +214,10 @@
 			The colors of a low poly terrain by height, from [member palette_min_height] at offset [code]0[/code] to [member palette_max_height] at offset [code]1[/code]. A gradient with constant interpolation gives hard bands. With no gradient the faces have no color. The terrain meshes again when the gradient changes.
 		</member>
 		<member name="palette_max_height" type="float" setter="set_palette_max_height" getter="get_palette_max_height" default="64.0">
-			The height in meters that takes the last color of [member palette]. A height past either end takes the color at that end. A value that is not a number is ignored.
+			The height in meters, measured from the origin of the terrain, that takes the last color of [member palette]. A height past either end takes the color at that end. A value that is not a number is ignored.
 		</member>
 		<member name="palette_min_height" type="float" setter="set_palette_min_height" getter="get_palette_min_height" default="0.0">
-			The height in meters that takes the first color of [member palette]. A value that is not a number is ignored.
+			The height in meters, measured from the origin of the terrain, that takes the first color of [member palette]. A value that is not a number is ignored.
 		</member>
 		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="0">
 			The seed of the generator. The same seed and settings always give the same ground. Changing it makes the unedited chunks again.
