@@ -8,7 +8,9 @@ TEST_FORCE_LINK(test_editor_lantern_cove)
 #ifdef TOOLS_ENABLED
 
 #include "editor/project_manager/lantern_cove.h"
+#include "editor/project_manager/launcher_art.h"
 #include "scene/stage/entity.h"
+#include "scene/stage/viewport.h"
 
 namespace TestEditorLanternCove {
 
@@ -36,6 +38,19 @@ TEST_CASE("[Editor][LanternCove] The cove holds a lighthouse, huts, a quay, boat
 	CHECK(count_class(cove, "MeshInstance3D") > 30);
 
 	memdelete(cove);
+}
+
+TEST_CASE("[Editor][LanternCove] The launcher art holds the cove in a viewport that is drawn once") {
+	LauncherArt *art = memnew(LauncherArt);
+
+	CHECK(art->get_mouse_filter() == Control::MOUSE_FILTER_IGNORE);
+	SubViewport *viewport = Object::cast_to<SubViewport>(art->get_child(0));
+	REQUIRE(viewport != nullptr);
+	CHECK(viewport->get_update_mode() == SubViewport::UPDATE_DISABLED);
+	CHECK(viewport->get_child_count() == 1);
+	CHECK(viewport->get_child(0)->get_name() == "LanternCove");
+
+	memdelete(art);
 }
 
 } // namespace TestEditorLanternCove
