@@ -23,7 +23,7 @@ class RtsAiController final : public Entity {
 	ORBLIT_CLASS(RtsAiController, Entity);
 
 	// Far enough that the nearest resource node is always within reach.
-	static constexpr float FAR = 1.0e6f;
+	static constexpr float UNBOUNDED_RANGE = 1.0e6f;
 	// Eight spots to a ring, so this tries twelve rings.
 	static constexpr int SITE_TRIES = 96;
 

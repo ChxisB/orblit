@@ -180,7 +180,7 @@ void RtsAiController::_send_workers(const Roster &p_roster) {
 		if (worker->get_order_count() > 0 || !worker->get_definition()->can_gather()) {
 			continue;
 		}
-		RtsResourceNode3D *node = RtsResourceNode3D::find_near(this, worker->get_global_position(), FAR);
+		RtsResourceNode3D *node = RtsResourceNode3D::find_near(this, worker->get_global_position(), UNBOUNDED_RANGE);
 		if (node != nullptr) {
 			worker->gather(node);
 		}

@@ -9,7 +9,7 @@
 
 namespace TestRtsCamera {
 
-static bool near(const Vector3 &p_a, const Vector3 &p_b) {
+static bool is_same_place(const Vector3 &p_a, const Vector3 &p_b) {
 	return (p_a - p_b).length() < 0.001f;
 }
 
@@ -39,10 +39,10 @@ TEST_CASE("[RtsCamera] Pan follows the rotation") {
 	RtsCameraPose pose;
 	pose.zoom = 0.0f;
 	const float speed = settings.min_height;
-	CHECK(near(RtsCameraMath::get_pan_motion(settings, pose, Vector2(0, 1), 1.0f), Vector3(0, 0, -speed)));
-	CHECK(near(RtsCameraMath::get_pan_motion(settings, pose, Vector2(1, 0), 1.0f), Vector3(speed, 0, 0)));
+	CHECK(is_same_place(RtsCameraMath::get_pan_motion(settings, pose, Vector2(0, 1), 1.0f), Vector3(0, 0, -speed)));
+	CHECK(is_same_place(RtsCameraMath::get_pan_motion(settings, pose, Vector2(1, 0), 1.0f), Vector3(speed, 0, 0)));
 	pose.yaw = Math::PI * 0.5f;
-	CHECK(near(RtsCameraMath::get_pan_motion(settings, pose, Vector2(0, 1), 1.0f), Vector3(-speed, 0, 0)));
+	CHECK(is_same_place(RtsCameraMath::get_pan_motion(settings, pose, Vector2(0, 1), 1.0f), Vector3(-speed, 0, 0)));
 }
 
 TEST_CASE("[RtsCamera] A diagonal pan is no faster than a straight one and a far camera pans faster") {
@@ -59,10 +59,10 @@ TEST_CASE("[RtsCamera] A diagonal pan is no faster than a straight one and a far
 
 TEST_CASE("[RtsCamera] Bounds hold the focus on the ground and leave its height") {
 	const Rect2 bounds(Vector2(-10, -20), Vector2(30, 40));
-	CHECK(near(RtsCameraMath::clamp_focus(bounds, Vector3(100, 7, 100)), Vector3(20, 7, 20)));
-	CHECK(near(RtsCameraMath::clamp_focus(bounds, Vector3(-100, 7, -100)), Vector3(-10, 7, -20)));
-	CHECK(near(RtsCameraMath::clamp_focus(bounds, Vector3(1, 2, 3)), Vector3(1, 2, 3)));
-	CHECK(near(RtsCameraMath::clamp_focus(Rect2(), Vector3(500, 0, 500)), Vector3(500, 0, 500)));
+	CHECK(is_same_place(RtsCameraMath::clamp_focus(bounds, Vector3(100, 7, 100)), Vector3(20, 7, 20)));
+	CHECK(is_same_place(RtsCameraMath::clamp_focus(bounds, Vector3(-100, 7, -100)), Vector3(-10, 7, -20)));
+	CHECK(is_same_place(RtsCameraMath::clamp_focus(bounds, Vector3(1, 2, 3)), Vector3(1, 2, 3)));
+	CHECK(is_same_place(RtsCameraMath::clamp_focus(Rect2(), Vector3(500, 0, 500)), Vector3(500, 0, 500)));
 }
 
 TEST_CASE("[RtsCamera] Zoom gives height and pitch on one curve") {
@@ -102,7 +102,7 @@ TEST_CASE("[RtsCamera] The camera sits at the zoom height and looks at the focus
 	CHECK(Math::is_equal_approx(transform.origin.y - pose.focus.y, RtsCameraMath::get_height(settings, pose.zoom)));
 	const Vector3 forward = -transform.basis.get_column(2);
 	const Vector3 to_focus = (pose.focus - transform.origin).normalized();
-	CHECK(near(forward, to_focus));
+	CHECK(is_same_place(forward, to_focus));
 }
 
 TEST_CASE("[RtsCamera] Smoothing does not depend on the frame rate") {
@@ -117,7 +117,7 @@ TEST_CASE("[RtsCamera] Smoothing does not depend on the frame rate") {
 	for (int i = 0; i < 10; i++) {
 		fast = RtsCameraMath::get_smoothed(fast, goal, 6.0f, 0.01f);
 	}
-	CHECK(near(slow.focus, fast.focus));
+	CHECK(is_same_place(slow.focus, fast.focus));
 	CHECK(Math::is_equal_approx(slow.yaw, fast.yaw));
 	CHECK(Math::is_equal_approx(slow.zoom, fast.zoom));
 	CHECK(slow.focus.x > 0.0f);
@@ -128,7 +128,7 @@ TEST_CASE("[RtsCamera] A smooth speed of zero snaps to the goal") {
 	RtsCameraPose goal;
 	goal.focus = Vector3(3, 0, 3);
 	const RtsCameraPose pose = RtsCameraMath::get_smoothed(RtsCameraPose(), goal, 0.0f, 0.016f);
-	CHECK(near(pose.focus, goal.focus));
+	CHECK(is_same_place(pose.focus, goal.focus));
 }
 
 TEST_CASE("[RtsCamera] A ray down the view meets the ground at the focus") {
@@ -139,7 +139,7 @@ TEST_CASE("[RtsCamera] A ray down the view meets the ground at the focus") {
 	const Transform3D view = RtsCameraMath::get_transform(settings, pose);
 	Vector3 hit;
 	CHECK(RtsCameraMath::get_ground_hit(view.origin, -view.basis.get_column(2), 0.0f, hit));
-	CHECK(near(hit, pose.focus));
+	CHECK(is_same_place(hit, pose.focus));
 }
 
 TEST_CASE("[RtsCamera] A ray that runs level or skyward hits no ground") {
