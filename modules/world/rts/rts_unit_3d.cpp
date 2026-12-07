@@ -17,6 +17,8 @@ constexpr float DEFAULT_RADIUS = 0.5f;
 // A chasing unit stops a little inside its range, so a small shuffle of the target does not put it out of reach.
 constexpr float CHASE_STOP_FRACTION = 0.9f;
 constexpr float ARRIVE_DISTANCE = 0.1f;
+// Space between the edge of a structure and a unit that has just come out of it.
+constexpr float EXIT_GAP = 0.5f;
 } // namespace
 
 void RtsUnit3D::_notification(int p_what) {
@@ -74,6 +76,11 @@ void RtsUnit3D::take_damage(float p_amount) {
 void RtsUnit3D::_die() {
 	alive = false;
 	orders.clear();
+	if (RtsEconomy *economy = _get_economy()) {
+		while (!production.is_empty()) {
+			production.cancel(0, *economy);
+		}
+	}
 	emit_signal(SNAME("died"));
 	if (RtsMatch *match = get_match()) {
 		match->report_death(this);
@@ -133,7 +140,7 @@ bool RtsUnit3D::_can_engage(const RtsUnit3D *p_target) const {
 
 void RtsUnit3D::_face(const Vector3 &p_point) {
 	const Vector3 offset = p_point - get_global_position();
-	if (Vector2(offset.x, offset.z).length_squared() > CMP_EPSILON2) {
+	if (Vector2(offset.x, offset.z).length_squared() > CMP_EPSILON) {
 		set_rotation(Vector3(0, Math::atan2(-offset.x, -offset.z), 0));
 	}
 }
@@ -224,11 +231,98 @@ void RtsUnit3D::_run_patrol(const RtsCommand &p_order, float p_delta) {
 	}
 }
 
+RtsEconomy *RtsUnit3D::_get_economy() const {
+	RtsMatch *match = get_match();
+	return match != nullptr ? match->get_economy(team) : nullptr;
+}
+
+void RtsUnit3D::_step_production(float p_delta) {
+	RtsEconomy *economy = _get_economy();
+	if (economy == nullptr || production.is_empty()) {
+		return;
+	}
+	production.advance(*economy, p_delta);
+	if (production.get_finished() >= 0) {
+		_spawn_product(production.get_finished());
+	}
+}
+
+// The unit comes out on the side of the rally point, or on the +z side without one.
+Vector3 RtsUnit3D::_get_exit_point(const RtsMatch *p_match, float p_radius) const {
+	const Vector3 origin = get_global_position();
+	Vector3 direction(0, 0, 1);
+	const Vector3 to_rally(rally_point.x - origin.x, 0, rally_point.z - origin.z);
+	if (has_rally && to_rally.length_squared() > CMP_EPSILON) {
+		direction = to_rally.normalized();
+	}
+	const Vector2i footprint = definition.is_valid() ? definition->get_footprint() : Vector2i();
+	const float extent = MAX(footprint.x, footprint.y) * p_match->get_cell_size() * 0.5f;
+	return origin + direction * (extent + p_radius + EXIT_GAP);
+}
+
+void RtsUnit3D::_spawn_product(int p_index) {
+	RtsMatch *match = get_match();
+	const Ref<RtsUnitDefinition> product = get_product(p_index);
+	if (match == nullptr || product.is_null()) {
+		return;
+	}
+	RtsUnit3D *unit = match->spawn_unit(product, team, _get_exit_point(match, product->get_radius()));
+	if (unit == nullptr) {
+		return;
+	}
+	if (has_rally) {
+		unit->move_to(rally_point);
+	}
+	emit_signal(SNAME("produced"), unit);
+}
+
+int RtsUnit3D::get_product_count() const {
+	return definition.is_valid() ? int(definition->get_products().size()) : 0;
+}
+
+Ref<RtsUnitDefinition> RtsUnit3D::get_product(int p_index) const {
+	if (definition.is_null()) {
+		return Ref<RtsUnitDefinition>();
+	}
+	const LocalVector<Ref<RtsUnitDefinition>> products = definition->get_products();
+	return p_index >= 0 && p_index < int(products.size()) ? products[p_index] : Ref<RtsUnitDefinition>();
+}
+
+bool RtsUnit3D::can_queue(int p_index) const {
+	const Ref<RtsUnitDefinition> product = get_product(p_index);
+	const RtsMatch *match = get_match();
+	if (!alive || match == nullptr || product.is_null() || product->is_structure() || production.is_full()) {
+		return false;
+	}
+	return match->has_requirements(team, product);
+}
+
+void RtsUnit3D::queue_unit(int p_index) {
+	if (can_queue(p_index)) {
+		const Ref<RtsUnitDefinition> product = get_product(p_index);
+		production.enqueue(p_index, product->get_build_time(), product->get_cost_amounts());
+	}
+}
+
+void RtsUnit3D::cancel_queued(int p_index) {
+	if (RtsEconomy *economy = _get_economy()) {
+		production.cancel(p_index, *economy);
+	}
+}
+
+void RtsUnit3D::set_rally_point(const Vector3 &p_point) {
+	if (p_point.is_finite()) {
+		rally_point = p_point;
+		has_rally = true;
+	}
+}
+
 void RtsUnit3D::step_orders(float p_delta) {
 	if (!alive) {
 		return;
 	}
 	weapon.tick(p_delta);
+	_step_production(p_delta);
 	const RtsCommand *front = orders.get_front();
 	if (front == nullptr) {
 		_shoot_nearest();
@@ -306,6 +400,19 @@ void RtsUnit3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("stop"), &RtsUnit3D::stop);
 	ClassRegistry::bind_method(D_METHOD("get_order_count"), &RtsUnit3D::get_order_count);
 
+	ClassRegistry::bind_method(D_METHOD("get_product_count"), &RtsUnit3D::get_product_count);
+	ClassRegistry::bind_method(D_METHOD("get_product", "index"), &RtsUnit3D::get_product);
+	ClassRegistry::bind_method(D_METHOD("can_queue", "index"), &RtsUnit3D::can_queue);
+	ClassRegistry::bind_method(D_METHOD("queue_unit", "index"), &RtsUnit3D::queue_unit);
+	ClassRegistry::bind_method(D_METHOD("cancel_queued", "index"), &RtsUnit3D::cancel_queued);
+	ClassRegistry::bind_method(D_METHOD("get_queue_size"), &RtsUnit3D::get_queue_size);
+	ClassRegistry::bind_method(D_METHOD("get_production_progress"), &RtsUnit3D::get_production_progress);
+	ClassRegistry::bind_method(D_METHOD("is_production_stalled"), &RtsUnit3D::is_production_stalled);
+	ClassRegistry::bind_method(D_METHOD("set_rally_point", "point"), &RtsUnit3D::set_rally_point);
+	ClassRegistry::bind_method(D_METHOD("clear_rally_point"), &RtsUnit3D::clear_rally_point);
+	ClassRegistry::bind_method(D_METHOD("has_rally_point"), &RtsUnit3D::has_rally_point);
+	ClassRegistry::bind_method(D_METHOD("get_rally_point"), &RtsUnit3D::get_rally_point);
+
 	ClassRegistry::bind_method(D_METHOD("set_team", "team"), &RtsUnit3D::set_team);
 	ClassRegistry::bind_method(D_METHOD("get_team"), &RtsUnit3D::get_team);
 	ClassRegistry::bind_method(D_METHOD("set_definition", "definition"), &RtsUnit3D::set_definition);
@@ -316,5 +423,6 @@ void RtsUnit3D::register_members() {
 
 	ADD_SIGNAL(MethodInfo("health_changed", PropertyInfo(Variant::FLOAT, "health"), PropertyInfo(Variant::FLOAT, "max_health")));
 	ADD_SIGNAL(MethodInfo("attacked", PropertyInfo(Variant::OBJECT, "target", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
+	ADD_SIGNAL(MethodInfo("produced", PropertyInfo(Variant::OBJECT, "unit", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
 	ADD_SIGNAL(MethodInfo("died"));
 }

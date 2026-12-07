@@ -4,6 +4,7 @@
 #pragma once
 
 #include "rts_command.h"
+#include "rts_production_queue.h"
 #include "rts_unit_definition.h"
 #include "rts_weapon.h"
 
@@ -29,9 +30,13 @@ class RtsUnit3D final : public Entity3D {
 	RtsWeapon weapon;
 	// Where a patrol turns back to. A queued patrol walks back to where the unit stood when the order was given.
 	Vector3 patrol_home;
+	RtsProductionQueue production;
+	Vector3 rally_point;
+	bool has_rally = false;
 
 	void _die();
 	[[nodiscard]] bool _can_move() const;
+	[[nodiscard]] RtsEconomy *_get_economy() const;
 	[[nodiscard]] NavigationAgent3D *_get_agent() const;
 	[[nodiscard]] RtsUnit3D *_get_target(const RtsCommand &p_order) const;
 	[[nodiscard]] RtsUnit3D *_find_target() const;
@@ -47,6 +52,9 @@ class RtsUnit3D final : public Entity3D {
 	void _run_attack_move(const RtsCommand &p_order, float p_delta);
 	void _run_attack(const RtsCommand &p_order, float p_delta);
 	void _run_patrol(const RtsCommand &p_order, float p_delta);
+	void _step_production(float p_delta);
+	void _spawn_product(int p_index);
+	[[nodiscard]] Vector3 _get_exit_point(const RtsMatch *p_match, float p_radius) const;
 
 protected:
 	void _notification(int p_what);
@@ -79,8 +87,28 @@ public:
 	void hold_position();
 	void stop() { orders.clear(); }
 	[[nodiscard]] int get_order_count() const { return orders.size(); }
-	// Works on the first order for one physics step. The step notification calls it.
+	// Works on the first order for one physics step, and on the first item being made. The step notification calls it.
 	void step_orders(float p_delta);
+
+	// What this structure can make is the products of its definition, in order, and an index points into that list.
+	[[nodiscard]] int get_product_count() const;
+	[[nodiscard]] Ref<RtsUnitDefinition> get_product(int p_index) const;
+	// True when the product exists, is not a structure, the team has what it needs and the queue has room.
+	[[nodiscard]] bool can_queue(int p_index) const;
+	// Does nothing unless can_queue says yes. The team pays a little each step while the unit is made.
+	void queue_unit(int p_index);
+	// Gives back what the item has cost so far. An index that is not in the queue is ignored.
+	void cancel_queued(int p_index);
+	[[nodiscard]] int get_queue_size() const { return production.size(); }
+	// How far along the first item is, from 0 to 1.
+	[[nodiscard]] float get_production_progress() const { return production.get_progress(); }
+	// True when the last step could not pay and so made no progress.
+	[[nodiscard]] bool is_production_stalled() const { return production.is_stalled(); }
+	// New units walk to the rally point as they come out.
+	void set_rally_point(const Vector3 &p_point);
+	void clear_rally_point() { has_rally = false; }
+	[[nodiscard]] bool has_rally_point() const { return has_rally; }
+	[[nodiscard]] Vector3 get_rally_point() const { return rally_point; }
 
 	void set_team(int p_team) { team = MAX(p_team, 0); }
 	int get_team() const { return team; }

@@ -216,6 +216,18 @@ bool RtsMatch::is_team_defeated(int p_team) const {
 	return _is_team(p_team) && has_fielded[p_team] != 0 && get_unit_count(p_team) == 0;
 }
 
+bool RtsMatch::has_requirements(int p_team, const Ref<RtsUnitDefinition> &p_definition) const {
+	if (!_is_team(p_team) || p_definition.is_null()) {
+		return false;
+	}
+	for (const String &name : p_definition->get_needs()) {
+		if (get_unit_count(p_team, StringName(name)) == 0) {
+			return false;
+		}
+	}
+	return true;
+}
+
 RtsEconomy *RtsMatch::get_economy(int p_team) {
 	return _is_team(p_team) ? &economies[p_team] : nullptr;
 }
@@ -302,6 +314,7 @@ void RtsMatch::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_unit_count", "team", "unit_name"), &RtsMatch::get_unit_count, DEFVAL(StringName()));
 	ClassRegistry::bind_method(D_METHOD("get_nearest_enemy", "team", "from", "range"), &RtsMatch::get_nearest_enemy);
 	ClassRegistry::bind_method(D_METHOD("is_team_defeated", "team"), &RtsMatch::is_team_defeated);
+	ClassRegistry::bind_method(D_METHOD("has_requirements", "team", "definition"), &RtsMatch::has_requirements);
 	ClassRegistry::bind_method(D_METHOD("get_amount", "team", "resource"), &RtsMatch::get_amount);
 	ClassRegistry::bind_method(D_METHOD("deposit", "team", "resource", "amount"), &RtsMatch::deposit);
 	ClassRegistry::bind_method(D_METHOD("can_afford", "team", "cost"), &RtsMatch::can_afford);

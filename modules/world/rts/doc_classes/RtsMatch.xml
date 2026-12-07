@@ -87,6 +87,14 @@
 				Returns the living [RtsUnit3D] nodes of the team.
 			</description>
 		</method>
+		<method name="has_requirements" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="definition" type="RtsUnitDefinition" />
+			<description>
+				Returns [code]true[/code] when the team has a living unit for every name in [member RtsUnitDefinition.needs]. A team that does not exist has none.
+			</description>
+		</method>
 		<method name="is_explored" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="team" type="int" />

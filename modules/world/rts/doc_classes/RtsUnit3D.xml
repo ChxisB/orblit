@@ -29,6 +29,26 @@
 				Walks to [param point] and stops to fight the nearest enemy the team can see within sight, then carries on. A unit with no weapon just walks.
 			</description>
 		</method>
+		<method name="can_queue" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns [code]true[/code] when the unit can make the product at [param index]. The product must exist and not be a structure, the team must own every unit named in its needs, and the queue must have room.
+			</description>
+		</method>
+		<method name="cancel_queued">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Takes the item at [param index] out of the queue and gives back what it has cost so far. An index that is not in the queue is ignored.
+			</description>
+		</method>
+		<method name="clear_rally_point">
+			<return type="void" />
+			<description>
+				Stops new units from walking anywhere as they come out.
+			</description>
+		</method>
 		<method name="get_health" qualifiers="const">
 			<return type="float" />
 			<description>
@@ -53,16 +73,53 @@
 				Returns how many orders are waiting, including the one being done.
 			</description>
 		</method>
+		<method name="get_product" qualifiers="const">
+			<return type="RtsUnitDefinition" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns what this unit can make at [param index], counted over [member RtsUnitDefinition.produces] without the empty entries, or [code]null[/code] when there is none.
+			</description>
+		</method>
+		<method name="get_product_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many products this unit can make.
+			</description>
+		</method>
+		<method name="get_production_progress" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far along the first item is, from 0 to 1. It is 0 when the queue is empty.
+			</description>
+		</method>
+		<method name="get_queue_size" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many items are in the queue, including the one being made.
+			</description>
+		</method>
 		<method name="get_radius" qualifiers="const">
 			<return type="float" />
 			<description>
 				Returns the radius of the definition, or [code]0.5[/code] when there is no definition.
 			</description>
 		</method>
+		<method name="get_rally_point" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the rally point. It is meaningful only when [method has_rally_point] is [code]true[/code].
+			</description>
+		</method>
 		<method name="get_sight_range" qualifiers="const">
 			<return type="float" />
 			<description>
 				Returns how far the unit sees, in meters, or [code]0[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="has_rally_point" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when a rally point is set.
 			</description>
 		</method>
 		<method name="hold_position">
@@ -75,6 +132,12 @@
 			<return type="bool" />
 			<description>
 				Returns [code]false[/code] once the unit has died.
+			</description>
+		</method>
+		<method name="is_production_stalled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the last step could not pay for the first item and so made no progress.
 			</description>
 		</method>
 		<method name="move_to">
@@ -91,6 +154,20 @@
 			<param index="1" name="queued" type="bool" default="false" />
 			<description>
 				Walks to [param point] and back to where the unit stood, over and over, and fights enemies it sees. It ends when the unit is given another order. A queued patrol walks back to where the unit stood when the order was given.
+			</description>
+		</method>
+		<method name="queue_unit">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Adds the product at [param index] to the queue. Nothing happens unless [method can_queue] says yes. The team pays a little each step while the unit is made, and the work waits while the team is short.
+			</description>
+		</method>
+		<method name="set_rally_point">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<description>
+				Sets where new units walk to as they come out. A point that is not finite is ignored.
 			</description>
 		</method>
 		<method name="stop">
@@ -132,6 +209,12 @@
 			<param index="1" name="max_health" type="float" />
 			<description>
 				Emitted when damage lowers the health.
+			</description>
+		</signal>
+		<signal name="produced">
+			<param index="0" name="unit" type="RtsUnit3D" />
+			<description>
+				Emitted when this structure finishes a unit. [param unit] is the new unit.
 			</description>
 		</signal>
 	</signals>
