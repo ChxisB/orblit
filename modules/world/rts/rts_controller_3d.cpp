@@ -39,9 +39,13 @@ RtsMatch *RtsController3D::_get_match() const {
 	return RtsMatch::find_for(this);
 }
 
-Vector3 RtsController3D::_get_ground(const Vector2 &in_screen) const {
+bool RtsController3D::_get_ground(const Vector2 &in_screen, Vector3 &out_point) const {
 	const RtsCamera3D *camera = _get_camera();
-	return camera != nullptr ? camera->get_ground_point(in_screen) : Vector3();
+	if (camera == nullptr) {
+		return false;
+	}
+	out_point = camera->get_ground_point(in_screen);
+	return true;
 }
 
 LocalVector<RtsUnit3D *> RtsController3D::_get_selected() const {
@@ -133,7 +137,11 @@ void RtsController3D::_prefer_movers() {
 }
 
 void RtsController3D::select_at(const Vector2 &in_screen, bool in_additive) {
-	const RtsUnit3D *unit = _pick(_get_ground(in_screen), false);
+	Vector3 ground;
+	if (!_get_ground(in_screen, ground)) {
+		return;
+	}
+	const RtsUnit3D *unit = _pick(ground, false);
 	if (unit == nullptr) {
 		if (!in_additive) {
 			selection.clear();
@@ -181,9 +189,13 @@ bool RtsController3D::_is_on_screen(const RtsUnit3D *in_unit) const {
 }
 
 void RtsController3D::select_same_kind(const Vector2 &in_screen) {
-	const RtsUnit3D *picked = _pick(_get_ground(in_screen), false);
+	Vector3 ground;
 	const RtsMatch *match = _get_match();
-	if (picked == nullptr || match == nullptr || get_kind(picked).is_empty()) {
+	if (match == nullptr || !_get_ground(in_screen, ground)) {
+		return;
+	}
+	const RtsUnit3D *picked = _pick(ground, false);
+	if (picked == nullptr || get_kind(picked).is_empty()) {
 		return;
 	}
 	const StringName kind = get_kind(picked);
@@ -266,7 +278,10 @@ void RtsController3D::_order_move(const Vector3 &in_point, bool in_queued, bool 
 }
 
 void RtsController3D::command_at(const Vector2 &in_screen, bool in_queued) {
-	const Vector3 ground = _get_ground(in_screen);
+	Vector3 ground;
+	if (!_get_ground(in_screen, ground)) {
+		return;
+	}
 	if (RtsUnit3D *target = _pick(ground, true)) {
 		for (RtsUnit3D *unit : _get_selected()) {
 			unit->attack(target, in_queued);
@@ -281,7 +296,10 @@ void RtsController3D::command_at(const Vector2 &in_screen, bool in_queued) {
 }
 
 void RtsController3D::attack_move_at(const Vector2 &in_screen, bool in_queued) {
-	_order_move(_get_ground(in_screen), in_queued, true);
+	Vector3 ground;
+	if (_get_ground(in_screen, ground)) {
+		_order_move(ground, in_queued, true);
+	}
 }
 
 void RtsController3D::stop() {
@@ -311,17 +329,17 @@ void RtsController3D::cancel_placement() {
 
 void RtsController3D::update_placement(const Vector2 &in_screen) {
 	const RtsMatch *match = _get_match();
-	if (placement.is_null() || match == nullptr) {
+	Vector3 ground;
+	if (placement.is_null() || match == nullptr || !_get_ground(in_screen, ground)) {
 		return;
 	}
-	const Vector3 ground = _get_ground(in_screen);
 	placement_point = match->get_structure_center(placement, ground);
 	placement_valid = match->can_place(placement, team, ground);
 }
 
 RtsUnit3D *RtsController3D::confirm_placement(const Vector2 &in_screen, bool in_keep_placing) {
 	RtsMatch *match = _get_match();
-	if (placement.is_null() || match == nullptr) {
+	if (placement.is_null() || match == nullptr || _get_camera() == nullptr) {
 		return nullptr;
 	}
 	update_placement(in_screen);
