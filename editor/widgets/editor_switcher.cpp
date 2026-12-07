@@ -6,6 +6,7 @@
 #include "core/input/shortcut.h"
 #include "core/io/config_file.h"
 #include "core/object/callable_mp.h"
+#include "core/os/keyboard.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
@@ -251,7 +252,7 @@ Button *EditorSwitcher::_make_row(const Place &p_place, int p_current) {
 
 	_add_segments(content, p_place, p_current);
 
-	const String hint = p_place.shortcut.is_empty() ? String() : ED_GET_SHORTCUT(p_place.shortcut)->get_as_text();
+	const String hint = p_place.shortcut.is_empty() ? String() : keycode_compact_text(ED_GET_SHORTCUT(p_place.shortcut)->get_as_text());
 	Label *key = _make_label(hint, "SwitcherKey");
 	key->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
 	key->set_custom_minimum_size(Size2(40, 0) * EDSCALE);
