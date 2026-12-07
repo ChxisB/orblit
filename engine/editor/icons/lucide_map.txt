@@ -364,8 +364,8 @@ GuiScrollArrowRightHl arrow-right #e0e0e0
 GuiSpinboxDown chevron-down #e0e0e0
 GuiSpinboxUp chevron-up #e0e0e0
 GuiSpinboxUpdown arrow-up-down #e0e0e0
-GuiTabMenu menu #e0e0e0
-GuiTabMenuHl menu #e0e0e0
+GuiTabMenu ellipsis-vertical #e0e0e0
+GuiTabMenuHl ellipsis-vertical #e0e0e0
 GuiTabMenuHlDarkBackground menu #e0e0e0
 GuiTreeArrowDown chevron-down #e0e0e0
 GuiTreeArrowLeft arrow-left #e0e0e0
