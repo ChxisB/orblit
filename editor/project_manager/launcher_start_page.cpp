@@ -57,9 +57,9 @@ LauncherStartPage::LauncherStartPage(const Callable &p_on_new_project, const Cal
 	intro->add_theme_constant_override("separation", 10 * EDSCALE);
 	column->add_child(intro);
 
-	intro->add_child(make_label(TTRC("Let's make your first game."), "LauncherHeading", false));
+	intro->add_child(make_label(TTRC("Build worlds that move."), "LauncherHeading", false));
 
-	Label *lead = make_label(TTRC("A project holds your scenes, scripts and settings. Pick a start and give it a name. Orblit sets up the rest."), "LauncherLead", true);
+	Label *lead = make_label(TTRC("Water, voxels, networking and a visual scripter in one editor."), "LauncherLead", true);
 	lead->set_custom_minimum_size(Size2(540, 0) * EDSCALE);
 	lead->set_h_size_flags(SIZE_SHRINK_BEGIN);
 	intro->add_child(lead);

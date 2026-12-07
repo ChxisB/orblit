@@ -93,9 +93,9 @@ void ProjectManager::_notification(int p_what) {
 			// TRANSLATORS: This refers to the application where users manage their Orblit projects.
 			Stage::get_singleton()->get_root()->set_title(ORBLIT_VERSION_NAME + String(" - ") + TTR("Project Manager", "Application"));
 
-			const String line1 = TTR("You don't have any projects yet.");
-			const String line2 = TTR("Get started by creating a new one\nor importing one that exists.");
-			empty_list_message->set_text(vformat("[center][b]%s[/b] %s[/center]", line1, line2));
+			const String line1 = TTR("No projects yet");
+			const String line2 = TTR("Create a project or import one you already have.\nYour projects will list here.");
+			empty_list_message->set_text(vformat("[center][b]%s[/b]\n%s[/center]", line1, line2));
 
 			_titlebar_resized();
 
@@ -1523,7 +1523,7 @@ ProjectManager::ProjectManager() {
 		local_projects_vb->add_child(page_head);
 
 		Label *heading = memnew(Label);
-		heading->set_text(TTRC("Your projects"));
+		heading->set_text(TTRC("Projects"));
 		heading->set_theme_type_variation("LauncherPageHeading");
 		page_head->add_child(heading);
 
@@ -1634,7 +1634,7 @@ ProjectManager::ProjectManager() {
 				empty_list_placeholder->add_child(empty_list_actions);
 
 				empty_list_create_project = memnew(Button);
-				empty_list_create_project->set_text(TTRC("Create New Project"));
+				empty_list_create_project->set_text(TTRC("Create your first project"));
 				empty_list_create_project->set_theme_type_variation("PanelBackgroundButton");
 				empty_list_actions->add_child(empty_list_create_project);
 				empty_list_create_project->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_new_project));

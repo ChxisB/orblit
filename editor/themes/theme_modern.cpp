@@ -173,8 +173,8 @@ static void _set_label_look(const Ref<EditorTheme> &p_theme, const StringName &p
 
 // The text of the launcher pages.
 static void _shape_launcher_text(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
-	_set_label_look(p_theme, "LauncherHeading", p_palette.text, "bold", 42);
-	_set_label_look(p_theme, "LauncherPageHeading", p_palette.text, "bold", 32);
+	_set_label_look(p_theme, "LauncherHeading", p_palette.text, "bold", 40);
+	_set_label_look(p_theme, "LauncherPageHeading", p_palette.text, "bold", 26);
 	_set_label_look(p_theme, "LauncherHeroTitle", p_palette.text, "bold", 26);
 	_set_label_look(p_theme, "LauncherLead", p_palette.text_soft, "main", 15);
 	_set_label_look(p_theme, "LauncherSection", p_palette.text_dim, "bold", 11);
