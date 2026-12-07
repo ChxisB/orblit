@@ -89,6 +89,15 @@ TEST_CASE("[Editor][EditorControls] A field is dark with a hairline and rings in
 		CHECK_MESSAGE(focus->get_shadow_size() == EDSCALE_RND(3), name);
 		CHECK_MESSAGE(box(theme, "read_only", "LineEdit")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 
+		// A text area is a taller field. A code editor keeps the stock surface.
+		const Ref<StyleBoxFlat> area = box(theme, "normal", "TextEdit");
+		CHECK_MESSAGE(area->get_bg_color() == palette->field, name);
+		CHECK_MESSAGE(area->get_border_color() == palette->line, name);
+		CHECK_MESSAGE(area->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "focus", "TextEdit")->get_border_color() == palette->accent, name);
+		CHECK_MESSAGE(box(theme, "normal", "CodeEdit")->get_bg_color() != palette->field, name);
+		CHECK_MESSAGE(box(theme, "normal", "CodeEdit")->get_corner_radius(CORNER_TOP_LEFT) != EDSCALE_RND(10), name);
+
 		// A drop-down is a field with an arrow.
 		const Ref<StyleBoxFlat> option = box(theme, "normal", "OptionButton");
 		CHECK_MESSAGE(option->get_bg_color() == palette->field, name);
