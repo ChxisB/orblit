@@ -186,6 +186,7 @@ void EditorColorMap::create() {
 
 	// GUI
 	add_conversion_exception("GuiChecked");
+	add_conversion_exception("GuiMenuChecked");
 	add_conversion_exception("GuiRadioChecked");
 	add_conversion_exception("GuiIndeterminate");
 	add_conversion_exception("GuiCloseCustomizable");
