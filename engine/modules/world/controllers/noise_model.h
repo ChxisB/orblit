@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "core/math/math_funcs.h"
+#include "core/typedefs.h"
 
 // How far a guard can hear the body. A pure function of how the body moves, with no physics query, so a game
 // compares it to the distance to a listener.

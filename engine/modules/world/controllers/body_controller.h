@@ -5,7 +5,6 @@
 
 #include "crouch_math.h"
 #include "movement_motor.h"
-#include "noise_model.h"
 #include "stamina_pool.h"
 #include "view_angles.h"
 
