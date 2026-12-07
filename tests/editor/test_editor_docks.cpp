@@ -66,8 +66,8 @@ TEST_CASE("[Editor][EditorDocks] A tab is text over a rule with an accent rule u
 			for (const Ref<StyleBoxFlat> &tab : { open, idle, hover }) {
 				CHECK_MESSAGE(tab->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), type);
 				CHECK_MESSAGE(tab->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(10), type);
-				CHECK_MESSAGE(tab->get_content_margin(SIDE_TOP) == EDSCALE_RND(6), type);
-				CHECK_MESSAGE(tab->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(6), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_TOP) == EDSCALE_RND(8), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(8), type);
 			}
 			CHECK_MESSAGE(hover->get_border_width(SIDE_BOTTOM) == 0, type);
 		}
@@ -76,6 +76,13 @@ TEST_CASE("[Editor][EditorDocks] A tab is text over a rule with an accent rule u
 			const Ref<StyleBoxFlat> tab_bar = theme->get_stylebox("tabbar_background", type);
 			CHECK_MESSAGE(tab_bar->get_border_width(SIDE_BOTTOM) >= 1, type);
 			CHECK_MESSAGE(tab_bar->get_border_color() == palette->line, type);
+			// The first tab starts further in than the island's corner radius.
+			CHECK_MESSAGE(tab_bar->get_content_margin(SIDE_LEFT) >= EDSCALE_RND(12), type);
+		}
+
+		const Ref<StyleBoxFlat> panel = theme->get_stylebox("panel", "TabContainer");
+		for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
+			CHECK(panel->get_content_margin(side) == EDSCALE_RND(8));
 		}
 	}
 
