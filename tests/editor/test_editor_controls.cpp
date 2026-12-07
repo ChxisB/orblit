@@ -142,6 +142,15 @@ TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled prima
 		CHECK_MESSAGE(cancel->get_border_width(SIDE_LEFT) == 0, name);
 		CHECK_MESSAGE(box(theme, "hover", "DialogCancelButton")->get_bg_color() == palette->raised, name);
 		CHECK_MESSAGE(theme->get_color("font_color", "DialogCancelButton") == palette->text_soft, name);
+
+		const Ref<StyleBoxFlat> close = box(theme, "normal", "DialogCloseButton");
+		CHECK_MESSAGE(close->get_bg_color().a == 0, name);
+		CHECK_MESSAGE(close->get_border_color() == palette->control_edge_lit, name);
+		for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
+			CHECK_MESSAGE(close->get_border_width(side) == 1, name);
+		}
+		CHECK_MESSAGE(box(theme, "hover", "DialogCloseButton")->get_bg_color() == palette->raised, name);
+		CHECK_MESSAGE(theme->get_color("font_color", "DialogCloseButton") == palette->text, name);
 	}
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
