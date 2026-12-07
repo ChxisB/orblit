@@ -18,11 +18,13 @@ class AcceptDialog : public Window {
 	Window *parent_visible = nullptr;
 
 	Panel *bg_panel = nullptr;
+	Panel *footer_panel = nullptr;
 	Label *message_label = nullptr;
 	HBoxContainer *buttons_hbox = nullptr;
 	Button *ok_button = nullptr;
 
 	bool popped_up = false;
+	bool footer_themed = false;
 	String ok_text;
 	String default_ok_text;
 
@@ -31,6 +33,7 @@ class AcceptDialog : public Window {
 
 	struct ThemeCache {
 		Ref<StyleBox> panel_style;
+		Ref<StyleBox> footer_style;
 		int buttons_separation = 0;
 		int buttons_min_width = 0;
 		int buttons_min_height = 0;
@@ -39,6 +42,9 @@ class AcceptDialog : public Window {
 	void _custom_action(const String &p_action);
 	void _button_visibility_changed(Button *button);
 	void _update_child_rects();
+	void _place_buttons(const Size2 &p_dialog_size);
+	bool _has_footer() const;
+	float _get_footer_height() const;
 	void _update_ok_text();
 
 	inline static bool swap_cancel_ok = false;
