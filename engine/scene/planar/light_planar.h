@@ -5,6 +5,8 @@
 
 #include "scene/planar/entity_planar.h"
 
+class Image;
+
 class Light2D : public Entity2D {
 	ORBLIT_CLASS(Light2D, Entity2D);
 
@@ -148,6 +150,35 @@ public:
 	PackedStringArray get_configuration_warnings() const override;
 
 	PointLight2D();
+};
+
+class SpotLight2D : public PointLight2D {
+	ORBLIT_CLASS(SpotLight2D, PointLight2D);
+
+	// shortcut: 128 px, a hard cone edge blurs when texture_scale passes about 4, raise it if that shows.
+	// The back half stays empty so the apex sits on the node origin for any cone angle.
+	static constexpr int CONE_TEXTURE_SIZE = 128;
+
+	real_t cone_angle = 60.0;
+	real_t softness = 0.3;
+
+	void _update_texture();
+	void _rebuild_texture_if_built();
+
+protected:
+	void _notification(int p_what);
+	static void register_members();
+	void _validate_property(PropertyInfo &p_property) const;
+
+public:
+	// The cone points along the node's +X axis. Rotate the node to aim it.
+	static Ref<Image> make_cone_image(real_t p_cone_angle, real_t p_softness);
+
+	void set_cone_angle(real_t p_degrees);
+	real_t get_cone_angle() const;
+
+	void set_softness(real_t p_softness);
+	real_t get_softness() const;
 };
 
 class DirectionalLight2D : public Light2D {
