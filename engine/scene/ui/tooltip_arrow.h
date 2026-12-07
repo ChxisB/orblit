@@ -16,6 +16,7 @@ struct TooltipPlacement {
 		Rect2 visible; // Where the card may go.
 		int arrow = 0; // The arrow's height. The card stands this far from the target, plus a small clearance.
 		int inset = 0; // The least distance from a card corner to the arrow tip.
+		int margin = 0; // The least distance from the card to the edge of `visible`, when the card fits with it.
 	};
 
 	Rect2 card;
