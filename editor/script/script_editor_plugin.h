@@ -132,6 +132,7 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 
 	enum MenuOptions {
 		// File.
+		FILE_MENU_NEW,
 		FILE_MENU_NEW_SCRIPT,
 		FILE_MENU_NEW_TEXTFILE,
 		FILE_MENU_NEW_SHADER,
@@ -210,6 +211,7 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	LocalVector<ScriptEditorBase::EditMenusBase *> editor_menus;
 
 	PopupMenu *recent_scripts = nullptr;
+	PopupMenu *code_script_types = nullptr;
 	PopupMenu *theme_submenu = nullptr;
 
 	Button *help_search = nullptr;
@@ -357,8 +359,7 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	void _select_mode(Mode p_mode);
 	void _follow_current_tab();
 	void _update_mode_area();
-	void _new_code_file();
-	void _create_for_mode();
+	void _new_code_script(int p_type);
 
 	Ref<ConfigFile> script_editor_cache;
 	String cache_path;
