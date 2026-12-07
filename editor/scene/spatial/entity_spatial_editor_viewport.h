@@ -184,6 +184,7 @@ class Entity3DEditorViewport : public Control {
 		VIEW_LOCK_ROTATION,
 		VIEW_CINEMATIC_PREVIEW,
 		VIEW_AUTO_ORTHOGONAL,
+		VIEW_GUIDES,
 		VIEW_MAX
 	};
 
@@ -223,6 +224,10 @@ private:
 
 	int index;
 	void _menu_option(int p_option);
+	void _guides_option(int p_id);
+	void _set_guides(int p_flags, int p_frame);
+	real_t _get_guide_frame_ratio() const;
+	void _draw_guides();
 	Entity3D *preview_node = nullptr;
 	bool update_preview_node = false;
 	Point2 preview_node_viewport_pos;
@@ -246,6 +251,9 @@ private:
 
 	MenuButton *view_display_menu = nullptr;
 	PopupMenu *display_submenu = nullptr;
+	PopupMenu *guides_submenu = nullptr;
+	int guide_flags = 0; // A bit per CompositionGuides::Guide.
+	int guide_frame = 0; // 0 is no frame, 1 the project window, then CompositionGuides::FRAME_RATIOS.
 
 	Control *surface = nullptr;
 	SubViewport *viewport = nullptr;

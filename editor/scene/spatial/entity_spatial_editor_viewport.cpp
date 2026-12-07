@@ -24,6 +24,7 @@
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/plugins/editor_plugin_list.h"
 #include "editor/run/editor_run_bar.h"
+#include "editor/scene/spatial/composition_guides.h"
 #include "editor/scene/spatial/entity_spatial_editor_constants.h"
 #include "editor/scene/spatial/entity_spatial_editor_gizmos.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
@@ -3120,6 +3121,9 @@ void Entity3DEditorViewport::set_message(const String &p_message, float p_time) 
 }
 
 void Entity3DEditorViewport::_project_settings_changed() {
+	// The project window frame follows the project size.
+	surface->queue_redraw();
+
 	// Update shadow atlas if changed.
 	int shadowmap_size = GLOBAL_GET("rendering/lights_and_shadows/positional_shadow/atlas_size");
 	bool shadowmap_16_bits = GLOBAL_GET("rendering/lights_and_shadows/positional_shadow/atlas_16_bits");
@@ -4048,6 +4052,8 @@ void Entity3DEditorViewport::_draw() {
 				Math::round(EDSCALE));
 	}
 
+	_draw_guides();
+
 	RID ci = surface->get_canvas_item();
 
 	if (message_time > 0) {
@@ -4314,6 +4320,52 @@ void Entity3DEditorViewport::_apply_camera_transform_to_cursor() {
 		return;
 	}
 	_sync_cursor_from_transform(camera->get_camera_transform());
+}
+
+void Entity3DEditorViewport::_guides_option(int p_id) {
+	if (p_id < CompositionGuides::GUIDE_MAX) {
+		_set_guides(guide_flags ^ (1 << p_id), guide_frame);
+	} else {
+		_set_guides(guide_flags, p_id - CompositionGuides::GUIDE_MAX);
+	}
+}
+
+void Entity3DEditorViewport::_set_guides(int p_flags, int p_frame) {
+	guide_flags = p_flags & ((1 << CompositionGuides::GUIDE_MAX) - 1);
+	guide_frame = CLAMP(p_frame, 0, CompositionGuides::FRAME_CHOICE_COUNT - 1);
+	for (int i = 0; i < CompositionGuides::GUIDE_MAX; i++) {
+		guides_submenu->set_item_checked(guides_submenu->get_item_index(i), guide_flags & (1 << i));
+	}
+	for (int i = 0; i < CompositionGuides::FRAME_CHOICE_COUNT; i++) {
+		const int id = CompositionGuides::GUIDE_MAX + i;
+		guides_submenu->set_item_checked(guides_submenu->get_item_index(id), i == guide_frame);
+	}
+	surface->queue_redraw();
+}
+
+real_t Entity3DEditorViewport::_get_guide_frame_ratio() const {
+	if (guide_frame == CompositionGuides::FRAME_NONE) {
+		return 0;
+	}
+	if (guide_frame == CompositionGuides::FRAME_PROJECT) {
+		const real_t height = GLOBAL_GET("display/window/size/viewport_height");
+		return height > 0 ? real_t(GLOBAL_GET("display/window/size/viewport_width")) / height : 0;
+	}
+	return CompositionGuides::FRAME_RATIOS[guide_frame - CompositionGuides::FRAME_FIRST_RATIO].ratio;
+}
+
+void Entity3DEditorViewport::_draw_guides() {
+	const Size2 size = surface->get_size();
+	const Rect2 frame = CompositionGuides::get_frame(size, _get_guide_frame_ratio());
+	for (const Rect2 &area : CompositionGuides::get_mask(size, frame)) {
+		surface->draw_rect(area, Color(0, 0, 0, 0.6));
+	}
+	const Vector<Point2> lines = CompositionGuides::get_lines(frame, guide_flags);
+	for (int i = 0; i + 1 < lines.size(); i += 2) {
+		// A dark line under a light one keeps the guide visible on any scene.
+		surface->draw_line(lines[i], lines[i + 1], Color(0, 0, 0, 0.5), 2 * EDSCALE);
+		surface->draw_line(lines[i], lines[i + 1], Color(1, 1, 1, 0.8), EDSCALE);
+	}
 }
 
 void Entity3DEditorViewport::_menu_option(int p_option) {
@@ -5262,6 +5314,9 @@ void Entity3DEditorViewport::set_state(const Dictionary &p_state) {
 		view_display_menu->get_popup()->set_item_checked(idx, half_res);
 		_update_shrink();
 	}
+	if (p_state.has("guides")) {
+		_set_guides(p_state["guides"], p_state.get("guide_frame", 0));
+	}
 	if (p_state.has("cinematic_preview")) {
 		previewing_cinema = p_state["cinematic_preview"];
 
@@ -5338,6 +5393,8 @@ Dictionary Entity3DEditorViewport::get_state() const {
 	d["frame_time"] = view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_FRAME_TIME));
 	d["half_res"] = view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_HALF_RESOLUTION));
 	d["cinematic_preview"] = view_display_menu->get_popup()->is_item_checked(view_display_menu->get_popup()->get_item_index(VIEW_CINEMATIC_PREVIEW));
+	d["guides"] = guide_flags;
+	d["guide_frame"] = guide_frame;
 	if (previewing) {
 		d["previewing"] = EditorNode::get_singleton()->get_edited_scene()->get_path_to(previewing);
 	}
@@ -7063,6 +7120,22 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *p_spatial_editor,
 
 	view_display_menu->get_popup()->add_separator();
 	view_display_menu->get_popup()->add_check_shortcut(ED_SHORTCUT("spatial_editor/view_cinematic_preview", TTRC("Cinematic Preview")), VIEW_CINEMATIC_PREVIEW);
+
+	guides_submenu = memnew(PopupMenu);
+	guides_submenu->set_hide_on_checkable_item_selection(false);
+	guides_submenu->add_check_item(TTRC("Rule of Thirds"), CompositionGuides::GUIDE_THIRDS);
+	guides_submenu->add_check_item(TTRC("Center Lines"), CompositionGuides::GUIDE_CENTER);
+	guides_submenu->add_check_item(TTRC("Diagonals"), CompositionGuides::GUIDE_DIAGONALS);
+	guides_submenu->add_check_item(TTRC("Center Square"), CompositionGuides::GUIDE_SQUARE);
+	guides_submenu->add_separator();
+	guides_submenu->add_radio_check_item(TTRC("No Frame"), CompositionGuides::GUIDE_MAX + CompositionGuides::FRAME_NONE);
+	guides_submenu->add_radio_check_item(TTRC("Project Window Frame"), CompositionGuides::GUIDE_MAX + CompositionGuides::FRAME_PROJECT);
+	for (int i = 0; i < CompositionGuides::FRAME_RATIO_COUNT; i++) {
+		guides_submenu->add_radio_check_item(vformat(TTR("%s Frame"), String(CompositionGuides::FRAME_RATIOS[i].label)), CompositionGuides::GUIDE_MAX + CompositionGuides::FRAME_FIRST_RATIO + i);
+	}
+	guides_submenu->connect(SceneStringName(id_pressed), callable_mp(this, &Entity3DEditorViewport::_guides_option));
+	view_display_menu->get_popup()->add_submenu_entity_item(TTRC("Composition Guides..."), guides_submenu, VIEW_GUIDES);
+	_set_guides(0, 0);
 
 	view_display_menu->get_popup()->add_separator();
 	view_display_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("spatial_editor/focus_origin"), VIEW_CENTER_TO_ORIGIN);
