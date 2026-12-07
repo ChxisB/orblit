@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../body_controller.h"
+#include "../noise_model.h"
 #include "controller_double.h"
 
 #include "scene/resources/spatial/box_shape_spatial.h"
