@@ -9,6 +9,8 @@ TEST_FORCE_LINK(test_editor_switcher)
 
 #include "core/io/config_file.h"
 #include "editor/editor_main_screen.h"
+#include "editor/script/graph_script_editor.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_switcher.h"
 #include "scene/stage/stage.h"
@@ -305,6 +307,29 @@ TEST_CASE("[Stage][Editor] The Logic row offers Visual and Code") {
 
 	memdelete(switcher);
 	memdelete(tabs);
+}
+
+TEST_CASE("[Stage][Editor] A mode shows its area when the screen holds no tab of that mode") {
+	GraphScriptEditor *graph = memnew(GraphScriptEditor);
+	Control *help = memnew(Control);
+
+	SUBCASE("a screen with no tab shows the area of either mode") {
+		CHECK(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_VISUAL, nullptr));
+		CHECK(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_CODE, nullptr));
+	}
+
+	SUBCASE("a graph tab is the screen of Visual and hides the area of Code") {
+		CHECK_FALSE(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_VISUAL, graph));
+		CHECK(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_CODE, graph));
+	}
+
+	SUBCASE("a tab that is no script keeps its place in either mode") {
+		CHECK_FALSE(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_VISUAL, help));
+		CHECK_FALSE(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_CODE, help));
+	}
+
+	memdelete(help);
+	memdelete(graph);
 }
 
 } // namespace TestEditorSwitcher
