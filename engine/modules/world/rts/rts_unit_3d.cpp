@@ -96,8 +96,25 @@ void RtsUnit3D::set_definition(const Ref<RtsUnitDefinition> &p_definition) {
 	weapon = definition.is_valid() ? RtsWeapon(definition->get_attack_range(), definition->get_attack_damage(), definition->get_attack_cooldown()) : RtsWeapon();
 }
 
-bool RtsUnit3D::_can_move() const {
+bool RtsUnit3D::can_move() const {
 	return definition.is_valid() && definition->get_move_speed() > 0.0f;
+}
+
+float RtsUnit3D::get_extent() const {
+	if (definition.is_null() || !definition->is_structure()) {
+		return get_radius();
+	}
+	const Vector2i footprint = definition->get_footprint();
+	const RtsMatch *match = get_match();
+	const float cell = match != nullptr ? match->get_cell_size() : 1.0f;
+	return MAX(footprint.x, footprint.y) * cell * 0.5f;
+}
+
+void RtsUnit3D::set_selected(bool p_selected) {
+	if (selected != p_selected) {
+		selected = p_selected;
+		emit_signal(SNAME("selection_changed"), selected);
+	}
 }
 
 NavigationAgent3D *RtsUnit3D::_get_agent() const {
@@ -135,7 +152,7 @@ bool RtsUnit3D::_is_at(const Vector3 &p_point) const {
 
 // A unit that cannot walk only fights what is already in reach.
 bool RtsUnit3D::_can_engage(const RtsUnit3D *p_target) const {
-	return weapon.is_armed() && (_can_move() || weapon.can_reach(_get_reach(p_target)));
+	return weapon.is_armed() && (can_move() || weapon.can_reach(_get_reach(p_target)));
 }
 
 void RtsUnit3D::_face(const Vector3 &p_point) {
@@ -149,7 +166,7 @@ void RtsUnit3D::_face(const Vector3 &p_point) {
 // path to follow, it walks straight at the point.
 void RtsUnit3D::_walk_to(const Vector3 &p_point, float p_stop_distance, float p_delta) {
 	const Vector3 from = get_global_position();
-	if (!_can_move() || RtsSteering::get_flat_distance(from, p_point) <= p_stop_distance) {
+	if (!can_move() || RtsSteering::get_flat_distance(from, p_point) <= p_stop_distance) {
 		return;
 	}
 	NavigationAgent3D *agent = _get_agent();
@@ -188,7 +205,7 @@ void RtsUnit3D::_shoot_nearest() {
 void RtsUnit3D::_engage(RtsUnit3D *p_target, float p_delta) {
 	if (weapon.can_reach(_get_reach(p_target))) {
 		_shoot(p_target);
-	} else if (_can_move()) {
+	} else if (can_move()) {
 		_walk_to(p_target->get_global_position(), (weapon.get_range() + p_target->get_radius()) * CHASE_STOP_FRACTION, p_delta);
 	}
 }
@@ -248,16 +265,14 @@ void RtsUnit3D::_step_production(float p_delta) {
 }
 
 // The unit comes out on the side of the rally point, or on the +z side without one.
-Vector3 RtsUnit3D::_get_exit_point(const RtsMatch *p_match, float p_radius) const {
+Vector3 RtsUnit3D::_get_exit_point(float p_radius) const {
 	const Vector3 origin = get_global_position();
 	Vector3 direction(0, 0, 1);
 	const Vector3 to_rally(rally_point.x - origin.x, 0, rally_point.z - origin.z);
 	if (has_rally && to_rally.length_squared() > CMP_EPSILON) {
 		direction = to_rally.normalized();
 	}
-	const Vector2i footprint = definition.is_valid() ? definition->get_footprint() : Vector2i();
-	const float extent = MAX(footprint.x, footprint.y) * p_match->get_cell_size() * 0.5f;
-	return origin + direction * (extent + p_radius + EXIT_GAP);
+	return origin + direction * (get_extent() + p_radius + EXIT_GAP);
 }
 
 void RtsUnit3D::_spawn_product(int p_index) {
@@ -266,7 +281,7 @@ void RtsUnit3D::_spawn_product(int p_index) {
 	if (match == nullptr || product.is_null()) {
 		return;
 	}
-	RtsUnit3D *unit = match->spawn_unit(product, team, _get_exit_point(match, product->get_radius()));
+	RtsUnit3D *unit = match->spawn_unit(product, team, _get_exit_point(product->get_radius()));
 	if (unit == nullptr) {
 		return;
 	}
@@ -352,7 +367,7 @@ void RtsUnit3D::step_orders(float p_delta) {
 void RtsUnit3D::issue(const RtsCommand &p_command, bool p_queued) {
 	const RtsCommandKind kind = p_command.get_kind();
 	const bool walks = kind == RtsCommandKind::MOVE || kind == RtsCommandKind::ATTACK_MOVE || kind == RtsCommandKind::PATROL;
-	if (!alive || (walks && !_can_move()) || (kind == RtsCommandKind::ATTACK && !weapon.is_armed())) {
+	if (!alive || (walks && !can_move()) || (kind == RtsCommandKind::ATTACK && !weapon.is_armed())) {
 		return;
 	}
 	orders.issue(p_command, p_queued);
@@ -388,6 +403,10 @@ void RtsUnit3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_radius"), &RtsUnit3D::get_radius);
 	ClassRegistry::bind_method(D_METHOD("get_max_health"), &RtsUnit3D::get_max_health);
 	ClassRegistry::bind_method(D_METHOD("get_sight_range"), &RtsUnit3D::get_sight_range);
+	ClassRegistry::bind_method(D_METHOD("get_extent"), &RtsUnit3D::get_extent);
+	ClassRegistry::bind_method(D_METHOD("can_move"), &RtsUnit3D::can_move);
+	ClassRegistry::bind_method(D_METHOD("set_selected", "selected"), &RtsUnit3D::set_selected);
+	ClassRegistry::bind_method(D_METHOD("is_selected"), &RtsUnit3D::is_selected);
 	ClassRegistry::bind_method(D_METHOD("get_health"), &RtsUnit3D::get_health);
 	ClassRegistry::bind_method(D_METHOD("is_alive"), &RtsUnit3D::is_alive);
 	ClassRegistry::bind_method(D_METHOD("take_damage", "amount"), &RtsUnit3D::take_damage);
@@ -423,6 +442,7 @@ void RtsUnit3D::register_members() {
 
 	ADD_SIGNAL(MethodInfo("health_changed", PropertyInfo(Variant::FLOAT, "health"), PropertyInfo(Variant::FLOAT, "max_health")));
 	ADD_SIGNAL(MethodInfo("attacked", PropertyInfo(Variant::OBJECT, "target", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
+	ADD_SIGNAL(MethodInfo("selection_changed", PropertyInfo(Variant::BOOL, "selected")));
 	ADD_SIGNAL(MethodInfo("produced", PropertyInfo(Variant::OBJECT, "unit", PROPERTY_HINT_RESOURCE_TYPE, RtsUnit3D::get_static_class_name())));
 	ADD_SIGNAL(MethodInfo("died"));
 }

@@ -1,0 +1,214 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsController3D" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Turns mouse and keyboard input into picks, orders, structure placement and camera moves for one team.
+	</brief_description>
+	<description>
+		Add the controller under an [RtsMatch] and set [member camera] to an [RtsCamera3D]. It owns the pick, the control groups and the structure ghost, and it sends orders to the units of its [member team].
+		Every action is a method. [method select_at], [method select_in_rect], [method command_at], [method attack_move_at], [method stop], [method hold] and [method begin_placement] all take screen points in pixels, so a touch screen, a gamepad cursor or a script can drive them. With [member use_default_input] on, the controller also reads the usual mouse and keys and calls those methods for you. Turn it off to wire your own input and call [method handle_input] only when you want the defaults for one event.
+		The default input is: left click picks, left drag draws a box, a double click picks every unit of that kind on screen, and shift adds to the pick. Right click orders. It attacks an enemy the team can see, walks to open ground, or sets the rally point of a structure that makes units. Shift queues the order. [code]A[/code] then a left click attack-moves. [code]S[/code] stops, [code]H[/code] holds, and Escape or a right click puts a held command down. The wheel zooms and the middle button turns the view. The arrow keys and the screen edge scroll. A digit recalls a control group, and Ctrl or Cmd with a digit stores it.
+		Orders to several units spread them over the slots of the [member formation] around the clicked point. Each unit takes the slot nearest to it.
+		The controller draws nothing. A box, a ghost and selection rings belong to the game. Read [method get_drag_rect], [method get_placement_point] and [method is_placement_valid] in a HUD, and listen to [signal RtsUnit3D.selection_changed] for rings.
+		Picking uses the ground point under the cursor. A unit is picked when that point is within [member pick_slack] of its footprint. Enemies hidden by the fog of the team cannot be picked or attacked.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="assign_group">
+			<return type="void" />
+			<param index="0" name="group" type="int" />
+			<description>
+				Stores the living picked units as control group [param group]. A group outside [code]0[/code] to [code]9[/code] is ignored.
+			</description>
+		</method>
+		<method name="attack_move_at">
+			<return type="void" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Sends the picked mobile units to the ground under [param screen_point]. Each stops to fight the nearest enemy it can see on the way. A picked structure that makes units takes the point as its rally point. With [param queued] the order goes after the orders the units already have.
+			</description>
+		</method>
+		<method name="begin_placement">
+			<return type="void" />
+			<param index="0" name="definition" type="RtsUnitDefinition" />
+			<description>
+				Starts placing a structure. [param definition] must be a structure. A definition that is empty or is not a structure reports an error and starts nothing. Call [method update_placement] as the cursor moves, then [method confirm_placement].
+			</description>
+		</method>
+		<method name="cancel_placement">
+			<return type="void" />
+			<description>
+				Stops placing and puts down any armed attack-move.
+			</description>
+		</method>
+		<method name="clear_selection">
+			<return type="void" />
+			<description>
+				Drops every unit from the pick.
+			</description>
+		</method>
+		<method name="command_at">
+			<return type="void" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Gives the picked units the order that suits [param screen_point]. An enemy that the team can see there means attack. Open ground means walk, in formation. A picked structure that makes units sets its rally point instead of walking. With [param queued] the order goes after the orders the units already have.
+			</description>
+		</method>
+		<method name="confirm_placement">
+			<return type="RtsUnit3D" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<param index="1" name="keep_placing" type="bool" default="false" />
+			<description>
+				Places the structure at [param screen_point] and returns it, or returns [code]null[/code] when it does not fit or the team cannot pay. Placing ends unless [param keep_placing] is [code]true[/code]. Emits [signal structure_placed] on success.
+			</description>
+		</method>
+		<method name="focus_selection">
+			<return type="void" />
+			<description>
+				Moves the camera over the center of the picked units. Nothing happens when nothing is picked.
+			</description>
+		</method>
+		<method name="get_drag_rect" qualifiers="const">
+			<return type="Rect2" />
+			<description>
+				Returns the box a drag has drawn so far, in screen pixels. Meaningful while [method is_dragging] is [code]true[/code].
+			</description>
+		</method>
+		<method name="get_placement_point" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the center the structure would take, snapped to the cells of the match. It follows the last [method update_placement].
+			</description>
+		</method>
+		<method name="get_selected" qualifiers="const">
+			<return type="Array" />
+			<description>
+				Returns the living picked units as an array of [RtsUnit3D].
+			</description>
+		</method>
+		<method name="get_selection_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many units are in the pick, counting any that died since the last frame.
+			</description>
+		</method>
+		<method name="handle_input">
+			<return type="void" />
+			<param index="0" name="event" type="InputEvent" />
+			<description>
+				Reads one input event the way the default input does. Use it when [member use_default_input] is off and you want the defaults for some events.
+			</description>
+		</method>
+		<method name="hold">
+			<return type="void" />
+			<description>
+				Makes every picked unit hold its ground and fire at what comes into range.
+			</description>
+		</method>
+		<method name="is_attack_move_armed" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the next left click will attack-move.
+			</description>
+		</method>
+		<method name="is_dragging" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while a left drag is wider than a click.
+			</description>
+		</method>
+		<method name="is_placement_valid" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the structure fits at [method get_placement_point] and the team can pay for it.
+			</description>
+		</method>
+		<method name="is_placing" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] between [method begin_placement] and the end of placing.
+			</description>
+		</method>
+		<method name="recall_group">
+			<return type="void" />
+			<param index="0" name="group" type="int" />
+			<description>
+				Picks the living units of control group [param group]. An empty or unknown group leaves the pick as it is.
+			</description>
+		</method>
+		<method name="select_at">
+			<return type="void" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<param index="1" name="additive" type="bool" default="false" />
+			<description>
+				Picks the unit nearest to the ground under [param screen_point]. Bare ground clears the pick. With [param additive] the unit is added, or taken out when it is already picked, and bare ground changes nothing.
+			</description>
+		</method>
+		<method name="select_in_rect">
+			<return type="void" />
+			<param index="0" name="screen_rect" type="Rect2" />
+			<param index="1" name="additive" type="bool" default="false" />
+			<description>
+				Picks every unit of the team whose screen position falls inside [param screen_rect]. Structures are dropped when the box holds a unit that can move. With [param additive] the units join the current pick.
+			</description>
+		</method>
+		<method name="select_same_kind">
+			<return type="void" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<description>
+				Picks every unit on screen that has the same unit name as the one under [param screen_point].
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Clears the orders of every picked unit.
+			</description>
+		</method>
+		<method name="update_placement">
+			<return type="void" />
+			<param index="0" name="screen_point" type="Vector2" />
+			<description>
+				Moves the ghost to the ground under [param screen_point], snapped to the cells of the match, and works out whether it fits.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="camera" type="EntityPath" setter="set_camera" getter="get_camera" default="EntityPath(&quot;&quot;)">
+			The [RtsCamera3D] that turns screen points into ground points and takes the pan, zoom and turn.
+		</member>
+		<member name="edge_scroll" type="bool" setter="set_edge_scroll" getter="get_edge_scroll" default="true">
+			Scrolls the camera when the mouse is at the edge of the window. The arrow keys scroll either way.
+		</member>
+		<member name="formation" type="int" setter="set_formation" getter="get_formation" default="0">
+			The shape that orders spread units into: [code]0[/code] line, [code]1[/code] block, [code]2[/code] wedge, [code]3[/code] ring.
+		</member>
+		<member name="formation_spacing" type="float" setter="set_formation_spacing" getter="get_formation_spacing" default="2.0">
+			The gap between neighboring slots, in meters.
+		</member>
+		<member name="pick_slack" type="float" setter="set_pick_slack" getter="get_pick_slack" default="0.5">
+			How far from a footprint a click still picks the unit, in meters.
+		</member>
+		<member name="team" type="int" setter="set_team" getter="get_team" default="0">
+			The team this controller plays. It picks and orders only these units.
+		</member>
+		<member name="use_default_input" type="bool" setter="set_use_default_input" getter="get_use_default_input" default="true">
+			Reads the mouse and keys as the description lists. Turn it off to drive the controller with the methods alone.
+		</member>
+	</members>
+	<signals>
+		<signal name="selection_changed">
+			<description>
+				Emitted when the pick changes, by a click, a box, a group, a death or a clear.
+			</description>
+		</signal>
+		<signal name="structure_placed">
+			<param index="0" name="unit" type="RtsUnit3D" />
+			<description>
+				Emitted when [method confirm_placement] places a structure. [param unit] is the new structure.
+			</description>
+		</signal>
+	</signals>
+</class>

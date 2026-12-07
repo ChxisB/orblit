@@ -40,6 +40,8 @@ public:
 	// The ground point under a screen position, on the plane at the focus height. The focus when no camera child is there
 	// or the ray misses the ground.
 	[[nodiscard]] Vector3 get_ground_point(const Vector2 &p_screen) const;
+	// Where a world point lands on the screen. False when there is no camera child or the point is behind the camera.
+	[[nodiscard]] bool get_screen_point(const Vector3 &p_world, Vector2 &r_screen) const;
 	// The pan intent that the mouse spot asks for, from the edge margin of this camera.
 	[[nodiscard]] Vector2 get_edge_intent(const Vector2 &p_mouse, const Size2 &p_viewport_size) const;
 
