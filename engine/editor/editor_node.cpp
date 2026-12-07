@@ -8587,10 +8587,9 @@ EditorNode::EditorNode() {
 	Window *w = Object::cast_to<Window>(Stage::get_singleton()->get_root());
 	if (w) {
 		const Size2 display_size = DisplaySystem::get_singleton()->screen_get_usable_rect(DisplaySystemEnums::SCREEN_OF_MAIN_WINDOW).size;
-		const real_t smallest_display_dimension = display_size.width < display_size.height ? display_size.width : display_size.height;
 		const Size2 editor_minimum_size = Size2(1024, 600) * EDSCALE;
-		// Ensure the minimum size is not larger than the display size to avoid issues on smaller screens.
-		const Size2 computed_minimum_size = editor_minimum_size.minf(smallest_display_dimension);
+		// Each axis fits its own display axis. A wide, short display must not shrink the width below what the docks need.
+		const Size2 computed_minimum_size = editor_minimum_size.min(display_size);
 		w->set_min_size(computed_minimum_size); // Calling it this early doesn't sync the property with DS.
 		DisplaySystem::get_singleton()->window_set_min_size(computed_minimum_size);
 	}
