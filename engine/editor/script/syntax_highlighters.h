@@ -115,6 +115,24 @@ public:
 	EditorConfigFileSyntaxHighlighter() { highlighter.instantiate(); }
 };
 
+class EditorCppSyntaxHighlighter : public EditorSyntaxHighlighter {
+	ORBLIT_CLASS(EditorCppSyntaxHighlighter, EditorSyntaxHighlighter)
+
+private:
+	Ref<CodeHighlighter> highlighter;
+
+public:
+	virtual void _update_cache() override;
+	virtual Dictionary _get_line_syntax_highlighting_impl(int p_line) override { return highlighter->get_line_syntax_highlighting(p_line); }
+
+	virtual PackedStringArray _get_supported_languages() const override { return PackedStringArray{ "c", "h", "cpp", "hpp" }; }
+	virtual String _get_name() const override { return TTR("C++"); }
+
+	virtual Ref<EditorSyntaxHighlighter> _create() const override;
+
+	EditorCppSyntaxHighlighter() { highlighter.instantiate(); }
+};
+
 class GDShaderSyntaxHighlighter : public EditorSyntaxHighlighter {
 	ORBLIT_CLASS(GDShaderSyntaxHighlighter, EditorSyntaxHighlighter)
 

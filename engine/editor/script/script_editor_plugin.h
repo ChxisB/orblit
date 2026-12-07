@@ -357,6 +357,7 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	void _select_mode(Mode p_mode);
 	void _follow_current_tab();
 	void _update_mode_area();
+	void _new_code_file();
 	void _create_for_mode();
 
 	Ref<ConfigFile> script_editor_cache;
