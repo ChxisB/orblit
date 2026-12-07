@@ -7,6 +7,7 @@
 #include "voxel_generator.h"
 #include "voxel_lod.h"
 #include "voxel_mesher.h"
+#include "voxel_palette.h"
 
 #include "core/containers/hash_map.h"
 #include "core/containers/hash_set.h"
@@ -27,6 +28,8 @@ class StaticBody3D;
 // when the viewer has not moved to another chunk. Past the view, `lod_levels` levels of coarser
 // ground are drawn without collision. A coarse mesh comes from the generator and the edited chunks,
 // holds no chunk, and is made once the view is complete, `generate_per_frame` cells a frame.
+// `STYLE_LOW_POLY` draws every triangle flat, with a color from the palette, and `jitter` moves the
+// vertices so the facets are not on a grid. Collision follows the mesh that is drawn.
 // Do not scale the entity: use `voxel_size`.
 class VoxelTerrain3D final : public Entity3D {
 	ORBLIT_CLASS(VoxelTerrain3D, Entity3D);
@@ -35,6 +38,10 @@ public:
 	enum EditMode {
 		EDIT_ADD,
 		EDIT_CARVE,
+	};
+	enum Style {
+		STYLE_SMOOTH,
+		STYLE_LOW_POLY,
 	};
 	// A brush at most this many voxels across keeps the chunks one edit generates in the hundreds.
 	static constexpr float MAX_BRUSH_VOXELS = 64.0f;
@@ -58,6 +65,12 @@ private:
 	VoxelGeneratorSettings generator_settings;
 	VoxelGenerator generator{ VoxelGeneratorSettings() };
 	Ref<Material> material;
+	Ref<Material> drawn_material; // The material, or the vertex color one when a palette colors the faces.
+	Ref<StandardMaterial3D> vertex_color_material;
+	Style style = STYLE_SMOOTH;
+	float jitter = 0.0f;
+	VoxelPalette::Options palette_options;
+	VoxelPalette palette{ VoxelPalette::Options() };
 	HashMap<Vector3i, ChunkView> views; // A chunk with a view and no mesh has no surface.
 	HashSet<Vector3i> stale; // Chunks whose mesh no longer matches their samples.
 	LocalVector<Vector3i> view_order; // Offsets from the viewer, nearest first.
@@ -104,6 +117,12 @@ private:
 	bool refresh_lod();
 	bool needs_lod_refresh(const VoxelLodCell &p_cell) const;
 	void build_lod_cell(const VoxelLodCell &p_cell);
+	VoxelMeshStyle make_style(const Vector3i &p_cell_origin) const;
+	bool is_colored() const { return style == STYLE_LOW_POLY && palette_options.gradient.is_valid(); }
+	void apply_material();
+	void restyle();
+	void refresh_low_poly_look();
+	void palette_changed();
 	void apply_edit(const VoxelShape &p_shape, EditMode p_mode);
 	void step_history(LocalVector<VoxelEdit> &r_from, LocalVector<VoxelEdit> &r_to);
 	Vector3 to_voxels(const Vector3 &p_world) const;
@@ -135,6 +154,27 @@ public:
 	int get_lod_levels() const { return lod_levels; }
 	void set_material(const Ref<Material> &p_material);
 	Ref<Material> get_material() const { return material; }
+
+	// Smooth is the surface that is meshed from the field. Low poly flattens it into triangles.
+	void set_style(Style p_style);
+	Style get_style() const { return style; }
+	// How far low poly vertices move, in voxels, from 0 to 1. A value that is not finite is ignored.
+	void set_jitter(float p_voxels);
+	float get_jitter() const { return jitter; }
+	// The colors of a low poly terrain by height. With no gradient the faces have no color. The
+	// terrain meshes again when the gradient changes.
+	void set_palette(const Ref<Gradient> &p_gradient);
+	Ref<Gradient> get_palette() const { return palette_options.gradient; }
+	// A value that is not finite is ignored.
+	void set_palette_min_height(float p_meters);
+	float get_palette_min_height() const { return palette_options.min_height; }
+	void set_palette_max_height(float p_meters);
+	float get_palette_max_height() const { return palette_options.max_height; }
+	void set_cliff_color(const Color &p_color);
+	Color get_cliff_color() const { return palette_options.cliff_color; }
+	// The angle from level ground, 0 to 90 degrees, past which a face takes the cliff color.
+	void set_cliff_slope(float p_degrees);
+	float get_cliff_slope() const { return palette_options.cliff_slope; }
 
 	void set_seed(int p_seed);
 	int get_seed() const { return generator_settings.seed; }
@@ -184,3 +224,4 @@ public:
 };
 
 VARIANT_ENUM_CAST(VoxelTerrain3D::EditMode);
+VARIANT_ENUM_CAST(VoxelTerrain3D::Style);
