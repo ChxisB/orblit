@@ -357,6 +357,12 @@ void ProjectForm::_validate_path() {
 			}
 			d->list_dir_end();
 
+			// Every template writes main.oscn, so an existing one would be lost.
+			if (mode == MODE_NEW && d->file_exists("main.oscn")) {
+				_set_message(TTRC("The selected folder already has a main.oscn. Choose another folder."), MESSAGE_ERROR, target_path_input_type);
+				return;
+			}
+
 			if (!is_folder_empty) {
 				_set_message(TTRC("The selected path is not empty. Choosing an empty folder is highly recommended."), MESSAGE_WARNING, target_path_input_type);
 			}
