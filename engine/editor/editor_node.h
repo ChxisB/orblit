@@ -313,7 +313,6 @@ private:
 	Control *vp_base = nullptr;
 
 	EditorCrumb *crumb = nullptr;
-	PanelContainer *header_sheet = nullptr;
 	Control *left_menu_spacer = nullptr;
 	Control *right_menu_spacer = nullptr;
 	EditorTitleBar *title_bar = nullptr;

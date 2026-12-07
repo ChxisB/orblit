@@ -38,6 +38,13 @@ TEST_CASE("[Editor][EditorCrumb] The crumb names the project and the open scene"
 		CHECK_FALSE(crumb->is_unsaved_shown());
 	}
 
+	SUBCASE("a long name is cut with an ellipsis so the crumb keeps its width") {
+		const String long_name = String("n").repeat(60);
+		crumb->set_location(long_name, long_name + ".tscn", false);
+		const String cut = String("n").repeat(27) + U"…";
+		CHECK(crumb->get_text() == vformat("%s / %s", cut, cut));
+	}
+
 	memdelete(crumb);
 }
 

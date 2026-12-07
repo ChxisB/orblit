@@ -6,17 +6,25 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/label.h"
 
+// A long name would widen the crumb and push the switcher off the center. A trimmed label would
+// shrink to nothing in a box, so the text is cut here and keeps its width.
+static const int MAX_NAME_LENGTH = 28;
+
+static String _elide(const String &p_name) {
+	return p_name.length() > MAX_NAME_LENGTH ? p_name.left(MAX_NAME_LENGTH - 1) + U"…" : p_name;
+}
+
 static Label *_make_label(const char *p_variation) {
 	Label *label = memnew(Label);
 	label->set_theme_type_variation(p_variation);
-	// A trimmed label has no minimum width, so the box would shrink it to nothing.
+	// The labels fill the height of the row, so the text is centered in it.
 	label->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
 	return label;
 }
 
 void EditorCrumb::set_location(const String &p_project, const String &p_scene_file, bool p_unsaved) {
-	project->set_text(p_project);
-	scene->set_text(vformat("/ %s", p_scene_file));
+	project->set_text(_elide(p_project));
+	scene->set_text(vformat("/ %s", _elide(p_scene_file)));
 	scene->set_visible(!p_scene_file.is_empty());
 	unsaved->set_visible(p_unsaved);
 }
