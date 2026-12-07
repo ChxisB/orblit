@@ -4,9 +4,11 @@
 #pragma once
 
 #include "voxel_chunk.h"
+#include "voxel_palette.h"
 
 #include "core/containers/hash_set.h"
 #include "core/containers/local_vector.h"
+#include "core/math/color.h"
 #include "core/math/vector3.h"
 #include "core/math/vector3i.h"
 
@@ -20,6 +22,9 @@ struct VoxelMeshStyle {
 	// The global cell of the chunk's first cell, in cells of the mesh being built. It makes the
 	// jitter of a cell the same in every chunk that holds the cell.
 	Vector3i cell_origin;
+	// Colors the faces of a flat mesh by height and slope. A smooth mesh has no faces to color,
+	// so it ignores the palette.
+	const VoxelPalette *palette = nullptr;
 };
 
 // Builds the surface of one chunk from its 18 cubed padded samples with surface nets: one vertex
@@ -35,6 +40,8 @@ public:
 		LocalVector<Vector3> vertices;
 		LocalVector<Vector3> normals;
 		LocalVector<int32_t> indices;
+		// One color for each vertex, or none when the style has no palette.
+		LocalVector<Color> colors;
 		// The indices before any skirt, which are the surface itself.
 		uint32_t surface_index_count = 0;
 	};
@@ -71,6 +78,11 @@ public:
 	// face, so the indices run in order. A triangle with no area keeps the normal of its first
 	// vertex. The winding and `surface_index_count` stay.
 	static void flatten(const Output &p_source, Output &r_flat);
+
+	// Gives every vertex of a flat mesh the palette color of its face. `p_origin_height` is the
+	// height of the mesh's local zero. A skirt takes the color of level ground at the height it
+	// hangs from, so a wall at a seam does not show as a cliff.
+	static void color_faces(Output &r_flat, const VoxelPalette &p_palette, float p_origin_height);
 
 	// The offset of the vertex in a global cell, each axis from -0.5 up to 0.5 voxels. It is a
 	// function of the cell alone, so two chunks that hold the cell agree.

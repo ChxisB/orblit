@@ -142,6 +142,7 @@ void VoxelMesher::flatten(const Output &p_source, Output &r_flat) {
 	r_flat.vertices.clear();
 	r_flat.normals.clear();
 	r_flat.indices.clear();
+	r_flat.colors.clear();
 	r_flat.surface_index_count = p_source.surface_index_count;
 	for (uint32_t i = 0; i < p_source.indices.size(); i += 3) {
 		const Vector3 a = p_source.vertices[p_source.indices[i]];
@@ -154,6 +155,22 @@ void VoxelMesher::flatten(const Output &p_source, Output &r_flat) {
 			r_flat.indices.push_back(r_flat.vertices.size());
 			r_flat.vertices.push_back(corner);
 			r_flat.normals.push_back(normal);
+		}
+	}
+}
+
+void VoxelMesher::color_faces(Output &r_flat, const VoxelPalette &p_palette, float p_origin_height) {
+	r_flat.colors.resize(r_flat.vertices.size());
+	for (uint32_t i = 0; i < r_flat.indices.size(); i += 3) {
+		const Vector3 a = r_flat.vertices[r_flat.indices[i]];
+		const Vector3 b = r_flat.vertices[r_flat.indices[i + 1]];
+		const Vector3 c = r_flat.vertices[r_flat.indices[i + 2]];
+		const bool skirt = i >= r_flat.surface_index_count;
+		const float height = skirt ? MAX(a.y, MAX(b.y, c.y)) : (a.y + b.y + c.y) / 3.0f;
+		const Vector3 normal = skirt ? Vector3(0, 1, 0) : r_flat.normals[r_flat.indices[i]];
+		const Color color = p_palette.get_color(p_origin_height + height, normal);
+		for (uint32_t k = 0; k < 3; k++) {
+			r_flat.colors[r_flat.indices[i + k]] = color;
 		}
 	}
 }
@@ -190,5 +207,8 @@ const VoxelMesher::Output &VoxelMesher::build(const int16_t *p_padded, float p_v
 		return output;
 	}
 	flatten(output, flat);
+	if (p_style.palette != nullptr) {
+		color_faces(flat, *p_style.palette, p_style.cell_origin.y * p_voxel_size);
+	}
 	return flat;
 }
