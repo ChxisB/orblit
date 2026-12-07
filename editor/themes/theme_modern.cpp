@@ -81,6 +81,11 @@ static void _apply_palette(const Ref<EditorTheme> &in_theme, EditorThemeManager:
 	in_theme->set_color("font_disabled_color", EditorStringName(Editor), in_config.font_disabled_color);
 	in_theme->set_color("font_readonly_color", EditorStringName(Editor), in_config.font_readonly_color);
 	in_theme->set_color("font_placeholder_color", EditorStringName(Editor), in_config.font_placeholder_color);
+
+	// Icons are drawn in #e0e0e0, so the scale brings the product back to the accent text.
+	in_config.icon_pressed_color = palette.accent_text * 1.15;
+	in_config.icon_pressed_color.a = 1.0;
+	in_theme->set_color("icon_pressed_color", EditorStringName(Editor), in_config.icon_pressed_color);
 }
 
 static Ref<StyleBoxFlat> _box(const Color &in_fill, const Color &in_edge, int in_radius, int in_pad_h) {
