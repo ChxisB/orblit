@@ -42,6 +42,8 @@ namespace RtsCameraMath {
 constexpr float MIN_PITCH = 0.1f;
 constexpr float MAX_PITCH = 1.5f;
 
+// MSVC reports a divide by 0 here after inlining a margin it cannot see is positive.
+ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(4723)
 [[nodiscard]] inline float get_edge_axis(float in_ratio, float in_margin) {
 	if (in_margin <= 0.0f) {
 		return 0.0f;
@@ -54,6 +56,7 @@ constexpr float MAX_PITCH = 1.5f;
 	}
 	return 0.0f;
 }
+ORBLIT_MSVC_WARNING_POP
 
 // The pan intent from the mouse spot, as a share of the screen from zero to one on each axis. x runs right and y runs
 // forward, so the top edge is forward. Zero inside the margin, full at the edge, and full past it.
@@ -121,6 +124,8 @@ constexpr float MAX_PITCH = 1.5f;
 }
 
 // Where a ray meets the flat ground at in_height_arg. False when the ray runs level or points away from the ground.
+// MSVC reports a divide by 0 here after inlining a direction it cannot see is not level.
+ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(4723)
 [[nodiscard]] inline bool get_ground_hit(const Vector3 &in_origin, const Vector3 &in_direction, float in_height_arg, Vector3 &out_point) {
 	if (!in_origin.is_finite() || !in_direction.is_finite() || Math::abs(in_direction.y) < CMP_EPSILON) {
 		return false;
@@ -132,5 +137,6 @@ constexpr float MAX_PITCH = 1.5f;
 	out_point = in_origin + in_direction * along;
 	return true;
 }
+ORBLIT_MSVC_WARNING_POP
 
 } // namespace RtsCameraMath
