@@ -205,6 +205,56 @@ TEST_CASE("[Stage][FirstPersonHorror] A sprint widens the view, and letting go o
 	CHECK(rig.eye->get_fov() == doctest::Approx(75.0f).epsilon(0.0001));
 }
 
+TEST_CASE("[Stage][FirstPersonHorror] Leaving the stage mid sprint puts the view back") {
+	HorrorRig rig;
+	rig.enter();
+	rig.eye->set_fov(75.0f);
+	rig.controller->set_sprint_fov(10.0f);
+	rig.controller->set_input(Vector2(0, -1), false, true);
+	rig.step(180);
+	REQUIRE(rig.eye->get_fov() == doctest::Approx(85.0f).epsilon(0.005));
+
+	rig.body->remove_child(rig.controller);
+	CHECK(rig.eye->get_fov() == doctest::Approx(75.0f).epsilon(0.0001));
+	rig.body->add_child(rig.controller);
+}
+
+TEST_CASE("[Stage][FirstPersonHorror] A view held at its limit comes back to where it started") {
+	HorrorRig rig;
+	rig.enter();
+	rig.eye->set_fov(175.0f);
+	rig.controller->set_sprint_fov(10.0f);
+	rig.controller->set_input(Vector2(0, -1), false, true);
+	rig.step(180);
+	CHECK(rig.eye->get_fov() == doctest::Approx(179.0f));
+
+	rig.walk();
+	rig.step(180);
+	CHECK(rig.eye->get_fov() == doctest::Approx(175.0f).epsilon(0.0005));
+}
+
+TEST_CASE("[Stage][FirstPersonHorror] Changing the camera mid sprint puts the old one back and leaves the new one alone") {
+	HorrorRig rig;
+	rig.enter();
+	Camera3D *other = memnew(Camera3D);
+	other->set_name("Other");
+	rig.body->add_child(other);
+	rig.eye->set_fov(75.0f);
+	other->set_fov(60.0f);
+	rig.controller->set_sprint_fov(10.0f);
+	rig.controller->set_input(Vector2(0, -1), false, true);
+	rig.step(180);
+	REQUIRE(rig.eye->get_fov() == doctest::Approx(85.0f).epsilon(0.005));
+
+	rig.controller->set_camera(EntityPath("../Other"));
+	CHECK(rig.eye->get_fov() == doctest::Approx(75.0f).epsilon(0.0001));
+
+	rig.walk();
+	rig.step(180);
+	CHECK(other->get_fov() == doctest::Approx(60.0f).epsilon(0.002));
+	CHECK(rig.eye->get_fov() == doctest::Approx(75.0f).epsilon(0.0001));
+}
+
 TEST_CASE("[Stage][FirstPersonHorror] Look smoothing lags the shown turn and settles on the true view") {
 	HorrorRig rig;
 	rig.enter();

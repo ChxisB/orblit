@@ -21,6 +21,17 @@ inline void make_eye_current(Entity *p_eye) {
 	}
 }
 
+// The field of view of a camera or a shot, or zero for anything else.
+[[nodiscard]] inline float get_eye_fov(const Entity *p_eye) {
+	if (const Camera3D *camera = Object::cast_to<Camera3D>(p_eye)) {
+		return float(camera->get_fov());
+	}
+	if (const VirtualCamera3D *shot = Object::cast_to<VirtualCamera3D>(p_eye)) {
+		return shot->get_fov();
+	}
+	return 0.0f;
+}
+
 // Widens or narrows the view of a camera or a shot by some degrees, held inside the range a camera accepts.
 inline void add_eye_fov(Entity *p_eye, float p_degrees) {
 	if (Camera3D *camera = Object::cast_to<Camera3D>(p_eye)) {

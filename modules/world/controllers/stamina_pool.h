@@ -38,6 +38,7 @@ constexpr float RECOVERY_LEVEL = 0.25f;
 	p_state.recovered = false;
 	if (p_settings.sprint_seconds <= 0.0f) {
 		p_state.amount = 1.0f;
+		p_state.recovered = p_state.exhausted;
 		p_state.exhausted = false;
 		return p_state;
 	}
