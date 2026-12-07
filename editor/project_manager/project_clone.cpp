@@ -62,15 +62,15 @@ void ProjectClone::_update() {
 		return;
 	}
 	const String typed = url->get_text().strip_edges();
-	const String parent = folder->get_text();
+	const String parent_dir = folder->get_text();
 	String problem;
 	if (typed.is_empty()) {
 		problem = "";
 	} else if (!is_valid_url(typed)) {
 		problem = TTR("This does not look like a Git address.");
-	} else if (!DirAccess::dir_exists_absolute(parent)) {
+	} else if (!DirAccess::dir_exists_absolute(parent_dir)) {
 		problem = TTR("The folder does not exist.");
-	} else if (DirAccess::dir_exists_absolute(parent.path_join(name_from_url(typed)))) {
+	} else if (DirAccess::dir_exists_absolute(parent_dir.path_join(name_from_url(typed)))) {
 		problem = vformat(TTR("A folder named \"%s\" is already there."), name_from_url(typed));
 	}
 
