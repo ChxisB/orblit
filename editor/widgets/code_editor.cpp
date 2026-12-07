@@ -16,6 +16,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
+#include "editor/widgets/code_snippet_tool.h"
 #include "scene/resources/font.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/check_box.h"
@@ -910,6 +911,12 @@ void CodeTextEditor::input(const Ref<InputEvent> &event) {
 }
 
 void CodeTextEditor::_text_editor_gui_input(const Ref<InputEvent> &p_event) {
+	const Ref<InputEventKey> key = p_event;
+	if (key.is_valid() && snippet_tool->handle_key(key)) {
+		accept_event();
+		return;
+	}
+
 	Ref<InputEventMouseButton> mb = p_event;
 
 	if (mb.is_valid()) {
@@ -1935,6 +1942,8 @@ CodeTextEditor::CodeTextEditor() {
 
 	text_editor = memnew(CodeEdit);
 	add_child(text_editor);
+	snippet_tool = memnew(CodeSnippetTool(text_editor));
+	add_child(snippet_tool);
 	text_editor->set_v_size_flags(SIZE_EXPAND_FILL);
 	text_editor->set_structured_text_bidi_override(TextSystem::STRUCTURED_TEXT_SOURCE_CODE);
 	text_editor->set_draw_bookmarks_gutter(true);
