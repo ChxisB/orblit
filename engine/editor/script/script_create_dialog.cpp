@@ -91,7 +91,12 @@ void ScriptCreateDialog::_notification(int p_what) {
 		case NOTIFICATION_ENTER_STAGE: {
 			String last_language = EditorSettings::get_singleton()->get_project_metadata("script_setup", "last_selected_language", "");
 			if (!last_language.is_empty()) {
-				select_language(last_language);
+				for (int i = 0; i < language_menu->get_item_count(); i++) {
+					if (language_menu->get_item_text(i) == last_language) {
+						language_menu->select(i);
+						break;
+					}
+				}
 			} else {
 				// A default of -1 would clear the menu and leave no language to browse or create with.
 				language_menu->select(0);
@@ -167,15 +172,6 @@ String ScriptCreateDialog::_adjust_file_path(const String &p_base_path) const {
 	file_name = EditorNode::adjust_script_name_casing(file_name, language->preferred_file_name_casing());
 	String extension = language->get_extension();
 	return base_dir.path_join(file_name + "." + extension);
-}
-
-void ScriptCreateDialog::select_language(const String &p_name) {
-	for (int i = 0; i < language_menu->get_item_count(); i++) {
-		if (language_menu->get_item_text(i) == p_name) {
-			language_menu->select(i);
-			return;
-		}
-	}
 }
 
 void ScriptCreateDialog::config(const String &p_base_name, const String &p_base_path, bool p_built_in_enabled, bool p_load_enabled) {

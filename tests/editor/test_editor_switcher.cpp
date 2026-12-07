@@ -209,14 +209,17 @@ TEST_CASE("[Stage][Editor] The Both screen and its split are kept with the layou
 // The script editor owns the open scripts. The test stands in for it.
 class FakeLogicModes : public LogicModes {
 public:
-	Mode mode = MODE_CODE;
+	Mode mode = MODE_NONE;
 	int shown = -1;
+	Callable listener;
 
 	virtual Mode get_mode() const override { return mode; }
 	virtual void show_mode(Mode p_mode) override {
 		shown = p_mode;
 		mode = p_mode;
+		listener.call();
 	}
+	virtual void set_mode_listener(const Callable &p_listener) override { listener = p_listener; }
 };
 
 TEST_CASE("[Stage][Editor] The Logic row offers Visual and Code") {
@@ -274,6 +277,30 @@ TEST_CASE("[Stage][Editor] The Logic row offers Visual and Code") {
 		REQUIRE(popup->is_visible());
 		CHECK(find_button(popup, "Visual")->is_pressed());
 		CHECK_FALSE(find_button(popup, "Code")->is_pressed());
+	}
+
+	SUBCASE("the header names the mode while the Logic screen is shown") {
+		switcher->set_logic_modes(&modes);
+		CHECK(find_label(switcher, U"· Visual") == nullptr);
+		CHECK(find_label(switcher, U"· Code") == nullptr);
+
+		// With the Script screen shown and no script open, there is no mode to name.
+		tabs->set_current_tab(1);
+		MessageQueue::get_singleton()->flush();
+		CHECK(find_label(switcher, U"· Visual") == nullptr);
+		CHECK(find_label(switcher, U"· Code") == nullptr);
+
+		// The script editor reports a change in the shown script through the listener.
+		modes.show_mode(LogicModes::MODE_CODE);
+		CHECK(find_label(switcher, U"· Code") != nullptr);
+		modes.show_mode(LogicModes::MODE_VISUAL);
+		CHECK(find_label(switcher, U"· Visual") != nullptr);
+
+		// Another place never shows a script mode.
+		tabs->set_current_tab(0);
+		MessageQueue::get_singleton()->flush();
+		CHECK(find_label(switcher, U"· Visual") == nullptr);
+		CHECK(find_label(switcher, U"· Code") == nullptr);
 	}
 
 	memdelete(switcher);

@@ -123,7 +123,28 @@ int EditorSwitcher::_get_target(const Place &p_place) const {
 	return last != nullptr && p_place.screens.has(*last) ? *last : p_place.screens[0];
 }
 
-void EditorSwitcher::_update_header() {
+static String _get_script_mode_title(LogicModes::Mode p_mode) {
+	switch (p_mode) {
+		case LogicModes::MODE_VISUAL:
+			return TTR("Visual");
+		case LogicModes::MODE_CODE:
+			return TTR("Code");
+		default:
+			return String();
+	}
+}
+
+String EditorSwitcher::_get_mode_title(const Place &p_place) const {
+	if (p_place.script_modes && logic_modes != nullptr) {
+		return _get_script_mode_title(logic_modes->get_mode());
+	}
+	if (p_place.screens.size() < 2) {
+		return String();
+	}
+	return tabs->get_side_tab() >= 0 ? TTR("Both") : tabs->get_tab_title(tabs->get_current_tab());
+}
+
+void EditorSwitcher::update_header() {
 	const int current = tabs->get_current_tab();
 	Place place;
 	for (const Place &candidate : _get_places()) {
@@ -131,12 +152,11 @@ void EditorSwitcher::_update_header() {
 			place = candidate;
 		}
 	}
-	const bool has_modes = place.screens.size() > 1;
 	place_icon->set_texture(place.icon);
 	place_icon->set_self_modulate(get_theme_color(SNAME("accent_color"), EditorStringName(Editor)));
 	place_title->set_text(place.title);
-	const String mode = tabs->get_side_tab() >= 0 ? TTR("Both") : tabs->get_tab_title(current);
-	mode_title->set_text(has_modes ? vformat(U"· %s", mode) : String());
+	const String mode = _get_mode_title(place);
+	mode_title->set_text(mode.is_empty() ? String() : vformat(U"· %s", mode));
 	chevron->set_texture(get_editor_theme_icon(SNAME("GuiDropdown")));
 }
 
@@ -147,14 +167,14 @@ void EditorSwitcher::_on_tab_changed() {
 			last_screen[place.title] = current;
 		}
 	}
-	_update_header();
+	update_header();
 }
 
 void EditorSwitcher::_open_screen(int p_screen) {
 	popup->hide();
 	tabs->set_side_tab(-1);
 	tabs->set_current_tab(p_screen);
-	_update_header();
+	update_header();
 }
 
 // The first screen of the place goes on the left and the second on the right.
@@ -166,7 +186,7 @@ void EditorSwitcher::_open_both(int p_left, int p_right) {
 
 void EditorSwitcher::_show_pair(int p_left) {
 	tabs->set_side_tab(p_left, EDSCALE_RND(BOTH_GAP), EDSCALE_RND(BOTH_LEAST));
-	_update_header();
+	update_header();
 }
 
 void EditorSwitcher::save_both_to_config(Ref<ConfigFile> p_config, const String &p_section) const {
@@ -224,7 +244,7 @@ void EditorSwitcher::_add_script_modes(HBoxContainer *p_row, const Place &p_plac
 	HBoxContainer *segments = _make_segment_group(p_row);
 	const bool here = p_place.screens.has(p_current);
 	for (const LogicModes::Mode mode : { LogicModes::MODE_VISUAL, LogicModes::MODE_CODE }) {
-		Button *segment = _make_segment(mode == LogicModes::MODE_VISUAL ? TTR("Visual") : TTR("Code"), here && logic_modes->get_mode() == mode);
+		Button *segment = _make_segment(_get_script_mode_title(mode), here && logic_modes->get_mode() == mode);
 		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_logic).bind(_get_target(p_place), mode));
 		segments->add_child(segment);
 	}
@@ -326,10 +346,16 @@ void EditorSwitcher::shortcut_input(const Ref<InputEvent> &p_event) {
 	}
 }
 
+void EditorSwitcher::set_logic_modes(LogicModes *p_modes) {
+	logic_modes = p_modes;
+	logic_modes->set_mode_listener(callable_mp(this, &EditorSwitcher::update_header));
+	update_header();
+}
+
 void EditorSwitcher::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			_update_header();
+			update_header();
 		} break;
 	}
 }
