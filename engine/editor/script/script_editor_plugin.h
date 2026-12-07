@@ -346,8 +346,18 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	// The tab shown last in each mode, so a mode comes back to the script that was open in it.
 	ObjectID last_mode_tab[MODE_NONE];
 	Callable mode_listener;
+	// Logic opens on Visual, because graph scripts are the only script language.
+	Mode mode_selected = MODE_VISUAL;
+	Control *mode_area = nullptr;
+	Label *mode_area_title = nullptr;
+	Button *mode_area_new = nullptr;
 	static Mode _get_tab_mode(const Control *p_tab);
 	Control *_find_mode_tab(Mode p_mode) const;
+	Control *_make_mode_area();
+	void _select_mode(Mode p_mode);
+	void _follow_current_tab();
+	void _update_mode_area();
+	void _create_for_mode();
 
 	Ref<ConfigFile> script_editor_cache;
 	String cache_path;
@@ -433,7 +443,10 @@ public:
 
 	void ensure_select_current();
 
-	virtual Mode get_mode() const override;
+	// The selected mode shows its area when the screen holds no tab of that mode. A help page keeps its place.
+	static bool wants_mode_area(Mode p_selected, const Control *p_current);
+
+	virtual Mode get_mode() const override { return mode_selected; }
 	virtual void show_mode(Mode p_mode) override;
 	virtual void set_mode_listener(const Callable &p_listener) override { mode_listener = p_listener; }
 
