@@ -32,6 +32,7 @@ class OptionButton;
 class PanelContainer;
 class ProceduralSkyMaterial;
 class SpinBox;
+class ToolDock;
 class VSeparator;
 class VSplitContainer;
 class WorldEnvironment;
@@ -196,6 +197,8 @@ private:
 	MenuButton *snap_menu = nullptr;
 	MenuButton *transform_menu = nullptr;
 	PopupMenu *gizmos_menu = nullptr;
+	PopupMenu *toolbar_side_menu = nullptr;
+	ToolDock *tool_dock = nullptr;
 	MenuButton *view_layout_menu = nullptr;
 
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
@@ -234,6 +237,9 @@ private:
 	void _menu_item_pressed(int p_option);
 	void _menu_item_toggled(bool pressed, int p_option);
 	void _menu_gizmo_toggled(int p_option);
+	void _toolbar_side_chosen(int p_side);
+	void _apply_toolbar_side();
+	void _update_dock_inset();
 	// Used for secondary menu items which are displayed depending on the currently selected node
 	// (such as MeshInstance's "Mesh" menu).
 	PanelContainer *context_toolbar_panel = nullptr;
