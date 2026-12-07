@@ -33,6 +33,8 @@ constexpr float REFILL_DELAY = 1.0f;
 constexpr float RECOVERY_LEVEL = 0.25f;
 
 // Sprinting is true only while the body is sprinting, not while the button is held at rest.
+// MSVC reports a divide by 0 here after inlining settings it cannot see are positive.
+ORBLIT_MSVC_WARNING_PUSH_AND_IGNORE(4723)
 [[nodiscard]] inline StaminaState step(const StaminaSettings &p_settings, StaminaState p_state, bool p_sprinting, float p_delta) {
 	p_state.became_exhausted = false;
 	p_state.recovered = false;
@@ -62,5 +64,6 @@ constexpr float RECOVERY_LEVEL = 0.25f;
 	}
 	return p_state;
 }
+ORBLIT_MSVC_WARNING_POP
 
 } // namespace StaminaPool
