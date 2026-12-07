@@ -16,7 +16,9 @@
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/project_manager/launcher_start_page.h"
+#include "editor/project_manager/new_project_page.h"
 #include "editor/project_manager/project_dialog.h"
+#include "editor/project_manager/project_form.h"
 #include "editor/project_manager/project_list.h"
 #include "editor/project_manager/project_tag.h"
 #include "editor/project_manager/quick_settings_dialog.h"
@@ -752,20 +754,30 @@ void ProjectManager::_open_selected_projects_with_migration() {
 }
 
 void ProjectManager::_install_project(const String &p_zip_path, const String &p_title) {
-	project_dialog->set_mode(ProjectDialog::MODE_INSTALL);
-	project_dialog->set_zip_path(p_zip_path);
-	project_dialog->set_zip_title(p_title);
+	project_dialog->get_form()->set_mode(ProjectForm::MODE_INSTALL);
+	project_dialog->get_form()->set_zip_path(p_zip_path);
+	project_dialog->get_form()->set_zip_title(p_title);
 	project_dialog->show_dialog();
 }
 
 void ProjectManager::_import_project() {
-	project_dialog->set_mode(ProjectDialog::MODE_IMPORT);
+	project_dialog->get_form()->set_mode(ProjectForm::MODE_IMPORT);
 	project_dialog->ask_for_path_and_show();
 }
 
 void ProjectManager::_new_project() {
-	project_dialog->set_mode(ProjectDialog::MODE_NEW);
-	project_dialog->show_dialog();
+	body->hide();
+	new_project_page->open();
+}
+
+void ProjectManager::_new_project_closed() {
+	body->show();
+}
+
+void ProjectManager::_connect_form(ProjectForm *p_form) {
+	p_form->connect("projects_updated", callable_mp(this, &ProjectManager::_on_projects_updated));
+	p_form->connect("project_created", callable_mp(this, &ProjectManager::_on_project_created));
+	p_form->connect("project_duplicated", callable_mp(this, &ProjectManager::_on_project_duplicated));
 }
 
 void ProjectManager::_rename_project() {
@@ -776,9 +788,9 @@ void ProjectManager::_rename_project() {
 	}
 
 	for (const ProjectList::Item &E : selected_list) {
-		project_dialog->set_project_name(E.project_name);
-		project_dialog->set_project_path(E.path);
-		project_dialog->set_mode(ProjectDialog::MODE_RENAME);
+		project_dialog->get_form()->set_project_name(E.project_name);
+		project_dialog->get_form()->set_project_path(E.path);
+		project_dialog->get_form()->set_mode(ProjectForm::MODE_RENAME);
 		project_dialog->show_dialog();
 	}
 }
@@ -797,10 +809,10 @@ void ProjectManager::_duplicate_project_with_action(PostDuplicateAction p_post_a
 
 	const ProjectList::Item &project = selected_projects[0];
 
-	project_dialog->set_mode(ProjectDialog::MODE_DUPLICATE);
-	project_dialog->set_project_name(vformat("%s (%s)", project.project_name, p_post_action == POST_DUPLICATE_ACTION_NONE ? "Copy" : project.project_version));
-	project_dialog->set_original_project_path(project.path);
-	project_dialog->set_duplicate_can_edit(p_post_action == POST_DUPLICATE_ACTION_NONE);
+	project_dialog->get_form()->set_mode(ProjectForm::MODE_DUPLICATE);
+	project_dialog->get_form()->set_project_name(vformat("%s (%s)", project.project_name, p_post_action == POST_DUPLICATE_ACTION_NONE ? "Copy" : project.project_version));
+	project_dialog->get_form()->set_original_project_path(project.path);
+	project_dialog->get_form()->set_duplicate_can_edit(p_post_action == POST_DUPLICATE_ACTION_NONE);
 	project_dialog->show_dialog(false);
 }
 
@@ -1480,7 +1492,7 @@ ProjectManager::ProjectManager() {
 		}
 	}
 
-	HBoxContainer *body = memnew(HBoxContainer);
+	body = memnew(HBoxContainer);
 	body->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	main_vbox->add_child(body);
 
@@ -1489,6 +1501,11 @@ ProjectManager::ProjectManager() {
 	main_view_container = memnew(PanelContainer);
 	main_view_container->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	body->add_child(main_view_container);
+
+	new_project_page = memnew(NewProjectPage);
+	_connect_form(new_project_page->get_form());
+	new_project_page->connect("closed", callable_mp(this, &ProjectManager::_new_project_closed));
+	main_vbox->add_child(new_project_page);
 
 	// Start view.
 	_add_main_view(MAIN_VIEW_START, TTRC("Start"), Ref<Texture2D>(), memnew(LauncherStartPage(callable_mp(this, &ProjectManager::_new_project), callable_mp(this, &ProjectManager::_import_project))));
@@ -1786,9 +1803,7 @@ ProjectManager::ProjectManager() {
 		ask_update_settings->get_ok_button()->connect(SceneStringName(pressed), callable_mp(this, &ProjectManager::_open_selected_projects_with_migration));
 
 		project_dialog = memnew(ProjectDialog);
-		project_dialog->connect("projects_updated", callable_mp(this, &ProjectManager::_on_projects_updated));
-		project_dialog->connect("project_created", callable_mp(this, &ProjectManager::_on_project_created));
-		project_dialog->connect("project_duplicated", callable_mp(this, &ProjectManager::_on_project_duplicated));
+		_connect_form(project_dialog->get_form());
 		add_child(project_dialog);
 
 		error_dialog = memnew(AcceptDialog);

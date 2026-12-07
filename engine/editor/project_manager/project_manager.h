@@ -10,13 +10,16 @@ class CheckBox;
 class EditorAbout;
 class EditorFileDialog;
 class EditorTitleBar;
+class HBoxContainer;
 class HFlowContainer;
 class LineEdit;
 class MarginContainer;
+class NewProjectPage;
 class OptionButton;
 class PanelContainer;
 class PopupMenu;
 class ProjectDialog;
+class ProjectForm;
 class ProjectList;
 class QuickSettingsDialog;
 class RichTextLabel;
@@ -55,6 +58,7 @@ class ProjectManager : public Control {
 	MarginContainer *root_container = nullptr;
 	Panel *background_panel = nullptr;
 	VBoxContainer *main_vbox = nullptr;
+	HBoxContainer *body = nullptr;
 
 	EditorTitleBar *title_bar = nullptr;
 	Control *left_menu_spacer = nullptr;
@@ -153,6 +157,7 @@ class ProjectManager : public Control {
 	ConfirmationDialog *open_recovery_mode_ask = nullptr;
 
 	ProjectDialog *project_dialog = nullptr;
+	NewProjectPage *new_project_page = nullptr;
 
 	void _scan_projects();
 	void _run_project();
@@ -165,6 +170,8 @@ class ProjectManager : public Control {
 	void _install_project(const String &p_zip_path, const String &p_title);
 	void _import_project();
 	void _new_project();
+	void _new_project_closed();
+	void _connect_form(ProjectForm *p_form);
 	void _rename_project();
 	void _duplicate_project();
 	void _duplicate_project_with_action(PostDuplicateAction p_action);
