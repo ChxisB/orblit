@@ -8,6 +8,7 @@ def configure(env):
 
 def get_doc_classes():
     return [
+        "RtsAiController",
         "RtsCamera3D",
         "RtsController3D",
         "RtsMatch",
