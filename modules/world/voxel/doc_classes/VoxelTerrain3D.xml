@@ -12,6 +12,7 @@
 		All three renderers draw the terrain as ordinary triangles, so the renderer does not change how it looks. Chunks are meshed on the main thread, within the budget above, so a web export works the same way.
 		Do not scale the entity. Use [member voxel_size] to make the voxels larger or smaller. Moving and turning the entity is fine.
 		Every chunk in view is meshed at full detail. Set [member lod_levels] above [code]0[/code] to draw coarser ground past the view, so that [member view_distance] can stay small. Coarse ground has no collision.
+		Set [member style] to [constant STYLE_LOW_POLY] for faceted ground. Each triangle is flat, takes a color from [member palette] by its height, and takes [member cliff_color] where it leans past [member cliff_slope]. [member jitter] moves the vertices off the grid. The collision shape is the mesh that is drawn, so the player walks on the facets. A larger [member voxel_size] gives larger facets.
 		[method set_height_map] takes the ground height from a picture in place of noise, and [method raycast] finds where a ray meets the ground, for a brush that follows the mouse.
 	</description>
 	<tutorials>
@@ -175,6 +176,12 @@
 		<member name="cave_size" type="float" setter="set_cave_size" getter="get_cave_size" default="0.0">
 			How wide the tunnels under the ground are, from [code]0[/code] for none to [code]1[/code] for the widest. Changing it makes the unedited chunks again.
 		</member>
+		<member name="cliff_color" type="Color" setter="set_cliff_color" getter="get_cliff_color" default="Color(0.45, 0.42, 0.4, 1)">
+			The color of a face that leans past [member cliff_slope], at any height. Only a low poly terrain with a [member palette] uses it.
+		</member>
+		<member name="cliff_slope" type="float" setter="set_cliff_slope" getter="get_cliff_slope" default="50.0">
+			The angle in degrees between a face and level ground, past which the face takes [member cliff_color]. It is kept between [code]0[/code] and [code]90[/code]. A value that is not a number is ignored.
+		</member>
 		<member name="collision_distance" type="int" setter="set_collision_distance" getter="get_collision_distance" default="1">
 			How many chunks around the viewer have a collision body. [code]0[/code] gives no collision. It cannot go above 12. Each body is a triangle mesh built on the main thread, so a larger value costs more when the viewer moves.
 		</member>
@@ -184,12 +191,15 @@
 		<member name="height_scale" type="float" setter="set_height_scale" getter="get_height_scale" default="24.0">
 			How high the hills rise above [member base_height], in voxels. [code]0[/code] gives flat ground. A negative value is set to [code]0[/code].
 		</member>
+		<member name="jitter" type="float" setter="set_jitter" getter="get_jitter" default="0.0">
+			How far a low poly vertex can move, as a fraction of a voxel, from [code]0[/code] to [code]1[/code]. The move comes from the position of the vertex in the world, so two chunks that share a vertex move it the same way, and the same terrain always has the same facets. A smooth terrain ignores it. A value that is not a number is ignored.
+		</member>
 		<member name="lod_levels" type="int" setter="set_lod_levels" getter="get_lod_levels" default="0">
 			How many levels of coarser ground the terrain draws past the view, from [code]0[/code] to [code]3[/code]. Each level is twice as wide as the one before and is meshed from samples twice as far apart. A coarse cell comes from the generator and from any edited chunk, holds no samples of its own, and has no collision. Coarse cells are made once the chunks in view are complete, at most [member generate_per_frame] in a frame.
 			A wall of skirt hangs from the edge of each mesh to hide the crack where two levels meet. It hangs against the normal, so a seam through an overhang can show a thin gap. Level [code]0[/code] draws a box one chunk wider than [member view_distance] on some sides, so that each coarse cell sits wholly outside it.
 		</member>
 		<member name="material" type="Material" setter="set_material" getter="get_material">
-			The material every chunk uses. The mesh has positions and normals and no texture coordinates, so use a material that does not need them, such as a [ShaderMaterial] that shades by height and slope.
+			The material every chunk uses. The mesh has positions and normals and no texture coordinates, so use a material that does not need them, such as a [ShaderMaterial] that shades by height and slope. A low poly terrain with a [member palette] also has a color on each vertex. When this is [code]null[/code], the terrain draws a material that shows those colors. A material you set is drawn in its place and has to read the vertex color if you want the palette.
 		</member>
 		<member name="max_undo" type="int" setter="set_max_undo" getter="get_max_undo" default="32">
 			How many edits [method undo] can take back. The oldest edit goes first. Each edit keeps the chunks it changed, so a larger value costs memory. It is limited to 256.
@@ -200,8 +210,20 @@
 		<member name="noise_frequency" type="float" setter="set_noise_frequency" getter="get_noise_frequency" default="0.01">
 			How fast the hills change across the ground, as a fraction of a voxel. A smaller value gives wider hills. It is kept between [code]0.0001[/code] and [code]1[/code].
 		</member>
+		<member name="palette" type="Gradient" setter="set_palette" getter="get_palette">
+			The colors of a low poly terrain by height, from [member palette_min_height] at offset [code]0[/code] to [member palette_max_height] at offset [code]1[/code]. A gradient with constant interpolation gives hard bands. With no gradient the faces have no color. The terrain meshes again when the gradient changes.
+		</member>
+		<member name="palette_max_height" type="float" setter="set_palette_max_height" getter="get_palette_max_height" default="64.0">
+			The height in meters that takes the last color of [member palette]. A height past either end takes the color at that end. A value that is not a number is ignored.
+		</member>
+		<member name="palette_min_height" type="float" setter="set_palette_min_height" getter="get_palette_min_height" default="0.0">
+			The height in meters that takes the first color of [member palette]. A value that is not a number is ignored.
+		</member>
 		<member name="seed" type="int" setter="set_seed" getter="get_seed" default="0">
 			The seed of the generator. The same seed and settings always give the same ground. Changing it makes the unedited chunks again.
+		</member>
+		<member name="style" type="int" setter="set_style" getter="get_style" enum="VoxelTerrain3D.Style" default="0">
+			How the surface is drawn. Changing it makes every mesh again, near and coarse, a few each frame.
 		</member>
 		<member name="view_distance" type="int" setter="set_view_distance" getter="get_view_distance" default="4">
 			How many chunks the terrain meshes around the viewer on the ground plane. A chunk is 16 voxels across. It is kept between [code]1[/code] and [code]12[/code].
@@ -219,6 +241,12 @@
 		</constant>
 		<constant name="EDIT_CARVE" value="1" enum="EditMode">
 			The brush carves ground away where it reaches.
+		</constant>
+		<constant name="STYLE_SMOOTH" value="0" enum="Style">
+			The surface is smooth, with a normal on each vertex.
+		</constant>
+		<constant name="STYLE_LOW_POLY" value="1" enum="Style">
+			Every triangle is flat, with its own normal and, with a [member palette], its own color.
 		</constant>
 	</constants>
 </class>
