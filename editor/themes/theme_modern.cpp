@@ -321,38 +321,77 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 	_set_color_set(in_theme, "LauncherGuideLink", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.accent);
 }
 
-// A project is a card. The hover, selected and focus styles draw over its resting box.
-static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(12);
-	const Color clear(0, 0, 0, 0);
-
-	Ref<StyleBoxFlat> card = _box(in_palette.panel.lerp(in_palette.raised, 0.45), in_palette.line, radius, 12);
-	card->set_content_margin_all(EDSCALE_RND(12));
-	in_theme->set_type_variation("LauncherProjectCard", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherProjectCard", card);
-
-	Ref<StyleBoxFlat> thumbnail = _box(in_palette.field, clear, EDSCALE_RND(10), 8);
-	thumbnail->set_content_margin_all(EDSCALE_RND(8));
-	in_theme->set_type_variation("LauncherThumbnail", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherThumbnail", thumbnail);
-
-	const Ref<StyleBoxFlat> chip = _box(Color(in_palette.window, 0.75), in_palette.line, EDSCALE_RND(8), 6);
-	in_theme->set_type_variation("LauncherCardMenu", "Button");
-	_set_button_states(in_theme, "LauncherCardMenu", chip, _box(in_palette.raised, in_palette.control_edge, EDSCALE_RND(8), 6), _box(in_palette.lifted, in_palette.control_edge, EDSCALE_RND(8), 6));
-	_set_color_set(in_theme, "LauncherCardMenu", { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_palette.text_soft);
-
-	Ref<StyleBoxFlat> selected = _box(in_palette.accent_tint_fill, in_palette.accent_tint_edge, radius, 0);
-	in_theme->set_stylebox("hovered", "ProjectList", _box(Color(1, 1, 1, 0.04), in_palette.control_edge, radius, 0));
-	in_theme->set_stylebox("selected", "ProjectList", selected);
-	in_theme->set_stylebox("hover_pressed", "ProjectList", selected);
-	in_theme->set_stylebox("focus", "ProjectList", _box(clear, in_palette.accent, radius, 0));
-}
-
 // A label that carries its own space above and below, since a box container gaps every child the same.
 static void _set_label_space(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, int in_top, int in_bottom) {
 	Ref<StyleBoxFlat> space = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 0);
 	space->set_content_margin_individual(0, EDSCALE_RND(in_top), 0, EDSCALE_RND(in_bottom));
 	in_theme->set_stylebox(CoreStringName(normal), in_type_arg, space);
+}
+
+// A pill is a label in a round box. Quiet pills sit on the field colour, and the others take a status colour.
+static void _set_pill(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Color &in_fill, const Color &in_edge, const Color &in_text) {
+	_set_label_look(in_theme, in_type_arg, in_text, "bold", 11);
+	Ref<StyleBoxFlat> box = _box(in_fill, in_edge, EDSCALE_RND(99), 9);
+	box->set_content_margin_individual(EDSCALE_RND(9), EDSCALE_RND(3), EDSCALE_RND(9), EDSCALE_RND(3));
+	in_theme->set_stylebox(CoreStringName(normal), in_type_arg, box);
+}
+
+// A project is a flat row with a hairline under it. The hover, selected and focus styles draw over it.
+static void _shape_project_rows(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const int radius = EDSCALE_RND(10);
+	const Color clear(0, 0, 0, 0);
+
+	Ref<StyleBoxFlat> row = _box(clear, in_palette.line, 0, 12);
+	row->set_border_width_all(0);
+	row->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
+	row->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("LauncherProjectRow", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherProjectRow", row);
+
+	Ref<StyleBoxFlat> tile = _box(in_palette.field, clear, radius, 7);
+	tile->set_content_margin_all(EDSCALE_RND(7));
+	in_theme->set_type_variation("LauncherRowTile", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherRowTile", tile);
+
+	const int menu_radius = EDSCALE_RND(8);
+	in_theme->set_type_variation("LauncherRowMenu", "Button");
+	_set_button_states(in_theme, "LauncherRowMenu", _box(clear, clear, menu_radius, 6), _box(in_palette.raised, clear, menu_radius, 6), _box(in_palette.lifted, clear, menu_radius, 6));
+	_set_color_set(in_theme, "LauncherRowMenu", { "icon_normal_color", "icon_focus_color" }, in_palette.text_dim);
+	_set_color_set(in_theme, "LauncherRowMenu", { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.text);
+
+	_set_label_look(in_theme, "LauncherRowTitle", in_palette.text, "bold", 15);
+	_set_label_look(in_theme, "LauncherRowPath", in_palette.text_dim, "source", 12);
+	_set_label_look(in_theme, "LauncherRowMeta", in_palette.text_dim, "main", 13);
+	for (const StringName &label : { CACHED_NAME("LauncherRowTitle"), CACHED_NAME("LauncherRowPath"), CACHED_NAME("LauncherRowMeta") }) {
+		_set_label_space(in_theme, label, 0, 0);
+	}
+
+	const Color warning = in_theme->get_color("warning_color", EditorStringName(Editor));
+	const Color error = in_theme->get_color("error_color", EditorStringName(Editor));
+	_set_pill(in_theme, "LauncherPill", in_palette.field, in_palette.line, in_palette.text_soft);
+	_set_pill(in_theme, "LauncherPillWarn", Color(warning, 0.14), Color(warning, 0.4), warning);
+	_set_pill(in_theme, "LauncherPillError", Color(error, 0.14), Color(error, 0.4), error);
+
+	// A tag keeps the colored edge it has in the dialogs. Its body is a quiet pill.
+	const int tag_radius = EDSCALE_RND(8);
+	const auto set_tag = [&](const StringName &in_state_arg, const Color &in_fill) {
+		Ref<StyleBoxFlat> box = _box(in_fill, clear, 0, 8);
+		box->set_corner_radius_individual(0, tag_radius, tag_radius, 0);
+		box->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(3), EDSCALE_RND(8), EDSCALE_RND(3));
+		in_theme->set_stylebox(in_state_arg, "ProjectTagButton", box);
+	};
+	set_tag("normal", in_palette.field);
+	set_tag("hover", in_palette.raised);
+	set_tag("pressed", in_palette.lifted);
+	in_theme->set_font(SCENE_NAME(font), "ProjectTagButton", in_theme->get_font("bold", EditorStringName(EditorFonts)));
+	in_theme->set_font_size(SCENE_NAME(font_size), "ProjectTagButton", EDSCALE_RND(11));
+	_set_color_set(in_theme, "ProjectTagButton", { "font_color", "font_focus_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }, in_palette.text_soft);
+
+	Ref<StyleBoxFlat> selected = _box(in_palette.accent_tint_fill, in_palette.accent_tint_edge, radius, 0);
+	in_theme->set_stylebox("hovered", "ProjectList", _box(Color(1, 1, 1, 0.04), clear, radius, 0));
+	in_theme->set_stylebox("selected", "ProjectList", selected);
+	in_theme->set_stylebox("hover_pressed", "ProjectList", selected);
+	in_theme->set_stylebox("focus", "ProjectList", _box(clear, in_palette.accent, radius, 0));
 }
 
 // The steps of the New project dialog: a numbered row, a heading, the renderer cards and the summary.
@@ -482,7 +521,7 @@ static void _shape_launcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 
 	_shape_launcher_text(in_theme, in_palette);
 	_shape_launcher_buttons(in_theme, in_palette);
-	_shape_project_cards(in_theme, in_palette);
+	_shape_project_rows(in_theme, in_palette);
 	_shape_project_steps(in_theme, in_palette);
 }
 
