@@ -38,6 +38,7 @@ constexpr float RECOVERY_LEVEL = 0.25f;
 	in_state_arg.recovered = false;
 	if (in_settings.sprint_seconds <= 0.0f) {
 		in_state_arg.amount = 1.0f;
+		in_state_arg.recovered = in_state_arg.exhausted;
 		in_state_arg.exhausted = false;
 		return in_state_arg;
 	}
