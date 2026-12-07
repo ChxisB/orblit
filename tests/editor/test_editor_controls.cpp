@@ -200,6 +200,8 @@ TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards
 		CHECK_MESSAGE(tooltip->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_TOP) == EDSCALE_RND(6), name);
+		// The arrow draws in the shadow margin, so the margin must exist.
+		CHECK_MESSAGE(tooltip->get_shadow_size() > 0, name);
 
 		const Ref<Texture2D> tick = theme->get_icon(SNAME("GuiMenuChecked"), EditorStringName(EditorIcons));
 		REQUIRE_MESSAGE(tick.is_valid(), name);
