@@ -3,6 +3,8 @@
 
 #include "body_controller.h"
 
+#include "noise_model.h"
+
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
 #include "scene/spatial/physics/collision_shape_spatial.h"

@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "core/math/math_funcs.h"
+#include "core/typedefs.h"
 
 struct StaminaSettings {
 	// Seconds of sprint a full pool lasts. Zero means no limit.
