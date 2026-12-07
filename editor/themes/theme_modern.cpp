@@ -597,35 +597,40 @@ static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	_set_button_states(in_theme, "OptionButton", normal, hover, open);
 }
 
-// A dialog body is the popover surface. The primary button of a dialog is a filled accent button.
+// A dialog body is the panel surface. The primary button of a dialog is a filled accent button and Cancel is a ghost.
 static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	Ref<StyleBoxFlat> body = _box(in_palette.popover, clear, 0, 24);
+	Ref<StyleBoxFlat> body = _box(in_palette.panel, clear, 0, 18);
 	body->set_content_margin(SIDE_TOP, EDSCALE_RND(16));
-	body->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(20));
+	body->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(16));
 	in_theme->set_stylebox(SCENE_NAME(panel), "AcceptDialog", body);
 	in_theme->set_stylebox(SCENE_NAME(panel), "PopupDialog", body);
-	in_theme->set_constant("buttons_min_height", "AcceptDialog", EDSCALE_RND(36));
-	in_theme->set_constant("buttons_min_width", "AcceptDialog", EDSCALE_RND(80));
+	in_theme->set_constant("buttons_min_height", "AcceptDialog", EDSCALE_RND(32));
+	in_theme->set_constant("buttons_min_width", "AcceptDialog", 0);
 
 	// A window the editor embeds draws its own title strip. It takes the body colour so the two read as one card.
 	Ref<StyleBoxFlat> frame = in_theme->get_stylebox("embedded_border", "Window")->duplicate();
-	frame->set_bg_color(in_palette.popover);
-	frame->set_border_color(in_palette.popover);
-	frame->set_corner_radius_all(EDSCALE_RND(12));
+	frame->set_bg_color(in_palette.panel);
+	frame->set_border_color(in_palette.panel);
+	frame->set_corner_radius_all(EDSCALE_RND(16));
 	in_theme->set_stylebox("embedded_border", "Window", frame);
 	in_theme->set_stylebox("embedded_unfocused_border", "Window", frame);
 	in_theme->set_color("title_color", "Window", in_palette.text);
 
 	const int radius = EDSCALE_RND(10);
 	in_theme->set_type_variation("DialogOkButton", "Button");
-	const Ref<StyleBoxFlat> ok = _box(in_palette.accent, clear, radius, 16);
-	const Ref<StyleBoxFlat> ok_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 16);
-	_set_button_states(in_theme, "DialogOkButton", ok, ok_hover, _box(in_palette.accent.darkened(0.1), clear, radius, 16));
-	in_theme->set_stylebox("disabled", "DialogOkButton", _box(Color(in_palette.accent, 0.4), clear, radius, 16));
+	const Ref<StyleBoxFlat> ok = _box(in_palette.accent, clear, radius, 13);
+	const Ref<StyleBoxFlat> ok_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 13);
+	_set_button_states(in_theme, "DialogOkButton", ok, ok_hover, _box(in_palette.accent.darkened(0.1), clear, radius, 13));
+	in_theme->set_stylebox("disabled", "DialogOkButton", _box(Color(in_palette.accent, 0.4), clear, radius, 13));
 	in_theme->set_font(SCENE_NAME(font), "DialogOkButton", in_theme->get_font("bold", EditorStringName(EditorFonts)));
 	_set_color_set(in_theme, "DialogOkButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.window);
 	in_theme->set_color("font_disabled_color", "DialogOkButton", Color(in_palette.window, 0.6));
+
+	in_theme->set_type_variation("DialogCancelButton", "Button");
+	_set_button_states(in_theme, "DialogCancelButton", _box(clear, clear, radius, 13), _box(in_palette.raised, clear, radius, 13), _box(in_palette.lifted, clear, radius, 13));
+	in_theme->set_stylebox("disabled", "DialogCancelButton", _box(clear, clear, radius, 13));
+	_set_color_set(in_theme, "DialogCancelButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text_soft);
 }
 
 // A menu is a rounded card with a hairline. A row lights with the lifted surface and a heading is small.
