@@ -197,7 +197,6 @@ void ThemeClassic::populate_shared_styles(const Ref<EditorTheme> &p_theme, Edito
 		p_theme->set_constant("base_margin", EditorStringName(Editor), p_config.base_margin);
 		p_theme->set_constant("increased_margin", EditorStringName(Editor), p_config.increased_margin);
 		p_theme->set_constant("window_border_margin", EditorStringName(Editor), p_config.window_border_margin);
-		p_theme->set_constant("top_bar_separation", EditorStringName(Editor), p_config.top_bar_separation);
 
 		p_theme->set_constant("dark_theme", EditorStringName(Editor), p_config.dark_theme);
 	}
