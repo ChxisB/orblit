@@ -849,6 +849,7 @@ ProjectSettingsEditor::ProjectSettingsEditor(EditorData *p_data) {
 	add_child(timer);
 
 	set_ok_button_text(TTRC("Close"));
+	get_ok_button()->set_theme_type_variation("DialogCloseButton");
 	set_hide_on_ok(true);
 
 	bool use_advanced = EDITOR_DEF("_project_settings_advanced_mode", false);

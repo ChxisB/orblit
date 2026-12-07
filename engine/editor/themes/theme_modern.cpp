@@ -657,6 +657,14 @@ static void _shape_dialogs(const Ref<EditorTheme> &p_theme, const EditorPalette 
 	_set_button_states(p_theme, "DialogCancelButton", _box(clear, clear, radius, 13), _box(p_palette.raised, clear, radius, 13), _box(p_palette.lifted, clear, radius, 13));
 	p_theme->set_stylebox("disabled", "DialogCancelButton", _box(clear, clear, radius, 13));
 	_set_color_set(p_theme, "DialogCancelButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_palette.text_soft);
+
+	// A settings sheet saves as you type, so its Close only dismisses. It is an outline, not the accent action.
+	p_theme->set_type_variation("DialogCloseButton", "Button");
+	const Ref<StyleBoxFlat> close = _box(clear, p_palette.control_edge_lit, radius, 13);
+	_set_button_states(p_theme, "DialogCloseButton", close, _box(p_palette.raised, p_palette.control_edge_lit, radius, 13), _box(p_palette.lifted, p_palette.control_edge_lit, radius, 13));
+	p_theme->set_stylebox("disabled", "DialogCloseButton", close);
+	p_theme->set_font(SceneStringName(font), "DialogCloseButton", p_theme->get_font("bold", EditorStringName(EditorFonts)));
+	_set_color_set(p_theme, "DialogCloseButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_palette.text);
 }
 
 // A menu is a rounded panel card with a button edge. A row lights with the accent tint and a heading is small.
