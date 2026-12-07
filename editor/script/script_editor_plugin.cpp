@@ -1023,12 +1023,30 @@ void DocumentEditorContainer::_update_mode_area() {
 
 	const bool code = mode_selected == MODE_CODE;
 	mode_area_title->set_text(code ? TTR("No code file is open.") : TTR("No graph script is open."));
-	mode_area_new->set_text(code ? TTR("New Shader...") : TTR("New Script..."));
+	mode_area_new->set_text(code ? TTR("New Code File...") : TTR("New Script..."));
 }
 
-// Shaders are the only code Orblit has besides graph scripts, so Code offers one rather than a plain text file.
+// Orblit has no text script language, so Code creates a C or C++ file for a native extension.
+void DocumentEditorContainer::_new_code_file() {
+	static const char *const code_extensions[] = { "cpp", "h", "c", "hpp" };
+	file_dialog->set_file_mode(EditorFileDialog::FILE_MODE_SAVE_FILE);
+	file_dialog->set_access(EditorFileDialog::ACCESS_FILESYSTEM);
+	// The save action is the same as for a text file.
+	file_dialog_option = FILE_MENU_NEW_TEXTFILE;
+	file_dialog->clear_filters();
+	for (const char *extension : code_extensions) {
+		file_dialog->add_filter(String("*.") + extension, String(extension).to_upper());
+	}
+	file_dialog->set_title(TTRC("New Code File..."));
+	file_dialog->popup_file_dialog();
+}
+
 void DocumentEditorContainer::_create_for_mode() {
-	_menu_option(mode_selected == MODE_CODE ? FILE_MENU_NEW_SHADER : FILE_MENU_NEW_SCRIPT);
+	if (mode_selected == MODE_CODE) {
+		_new_code_file();
+	} else {
+		_menu_option(FILE_MENU_NEW_SCRIPT);
+	}
 }
 
 // One place changes the selected mode, so the area and the header never disagree with it.
@@ -4374,6 +4392,10 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	Ref<EditorConfigFileSyntaxHighlighter> config_file_syntax_highlighter;
 	config_file_syntax_highlighter.instantiate();
 	register_syntax_highlighter(config_file_syntax_highlighter);
+
+	Ref<EditorCppSyntaxHighlighter> cpp_syntax_highlighter;
+	cpp_syntax_highlighter.instantiate();
+	register_syntax_highlighter(cpp_syntax_highlighter);
 
 	Ref<GDShaderSyntaxHighlighter> gdshader_syntax_highlighter;
 	gdshader_syntax_highlighter.instantiate();
