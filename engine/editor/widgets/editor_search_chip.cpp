@@ -5,7 +5,6 @@
 
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
-#include "core/os/os.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/label.h"
 #include "scene/ui/margin_container.h"
@@ -18,22 +17,6 @@ static constexpr int KEY_PAD = 14;
 // Least space between the word and the key.
 static constexpr int KEY_GAP = 8;
 
-// A Mac prints its modifiers as the glyphs on its keys, which also keeps the key short.
-static String _get_compact_text(const String &p_text) {
-	if (!OS::prefer_meta_over_ctrl()) {
-		return p_text;
-	}
-	static const struct {
-		Key key;
-		const char32_t *glyph;
-	} GLYPHS[] = { { Key::CTRL, U"⌃" }, { Key::ALT, U"⌥" }, { Key::SHIFT, U"⇧" }, { Key::META, U"⌘" } };
-	String text = p_text;
-	for (const auto &entry : GLYPHS) {
-		text = text.replace(String(find_keycode_name(entry.key)) + "+", entry.glyph);
-	}
-	return text;
-}
-
 // The chip grows past its usual width when a long key would run into the word.
 void EditorSearchChip::_fit() {
 	// Sizes read the theme, which a chip outside the stage has not got. Entering the stage fits it.
@@ -45,7 +28,7 @@ void EditorSearchChip::_fit() {
 }
 
 void EditorSearchChip::_update_key() {
-	key->set_text(_get_compact_text(shortcut->get_as_text()));
+	key->set_text(keycode_compact_text(shortcut->get_as_text()));
 	_fit();
 }
 

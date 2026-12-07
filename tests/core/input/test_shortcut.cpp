@@ -9,6 +9,7 @@ TEST_FORCE_LINK(test_shortcut)
 #include "core/input/shortcut.h"
 #include "core/object/ref_counted.h"
 #include "core/os/keyboard.h"
+#include "core/os/os.h"
 
 namespace TestShortcut {
 
@@ -185,6 +186,17 @@ TEST_CASE("[Shortcut] Equal arrays should be recognized as such.") {
 	CHECK(s.is_event_array_equal(same, different1) == false);
 	CHECK(s.is_event_array_equal(same, different2) == false);
 	CHECK(s.is_event_array_equal(same, different3) == false);
+}
+
+TEST_CASE("[Shortcut] Compact text prints Mac modifiers as glyphs and leaves other platforms alone") {
+	const String chord = String(find_keycode_name(Key::SHIFT)) + "+" + find_keycode_name(Key::META) + "+N";
+
+	if (OS::prefer_meta_over_ctrl()) {
+		CHECK(keycode_compact_text(chord) == U"⇧⌘N");
+	} else {
+		CHECK(keycode_compact_text(chord) == chord);
+	}
+	CHECK(keycode_compact_text("K") == "K");
 }
 
 } // namespace TestShortcut
