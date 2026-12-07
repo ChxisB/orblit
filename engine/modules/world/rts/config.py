@@ -11,6 +11,7 @@ def get_doc_classes():
         "RtsCamera3D",
         "RtsController3D",
         "RtsMatch",
+        "RtsResourceNode3D",
         "RtsUnit3D",
         "RtsUnitDefinition",
     ]

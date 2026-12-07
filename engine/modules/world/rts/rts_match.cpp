@@ -211,6 +211,24 @@ RtsUnit3D *RtsMatch::get_nearest_enemy(int p_team, const Vector3 &p_from, float 
 	return nearest;
 }
 
+RtsUnit3D *RtsMatch::get_nearest_drop_off(int p_team, const StringName &p_resource, const Vector3 &p_from) const {
+	RtsUnit3D *nearest = nullptr;
+	float best = Math::INF;
+	for (const ObjectID &id : roster) {
+		RtsUnit3D *unit = _get_unit(id);
+		if (unit == nullptr || !unit->is_alive() || unit->get_team() != p_team) {
+			continue;
+		}
+		const Ref<RtsUnitDefinition> definition = unit->get_definition();
+		const float distance = RtsSteering::get_flat_distance(p_from, unit->get_global_position());
+		if (definition.is_valid() && definition->is_drop_off_for(p_resource) && distance < best) {
+			best = distance;
+			nearest = unit;
+		}
+	}
+	return nearest;
+}
+
 // A team that never fielded a unit has not lost anything yet.
 bool RtsMatch::is_team_defeated(int p_team) const {
 	return _is_team(p_team) && has_fielded[p_team] != 0 && get_unit_count(p_team) == 0;
@@ -313,6 +331,7 @@ void RtsMatch::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_units", "team"), &RtsMatch::get_units);
 	ClassRegistry::bind_method(D_METHOD("get_unit_count", "team", "unit_name"), &RtsMatch::get_unit_count, DEFVAL(StringName()));
 	ClassRegistry::bind_method(D_METHOD("get_nearest_enemy", "team", "from", "range"), &RtsMatch::get_nearest_enemy);
+	ClassRegistry::bind_method(D_METHOD("get_nearest_drop_off", "team", "resource", "from"), &RtsMatch::get_nearest_drop_off);
 	ClassRegistry::bind_method(D_METHOD("is_team_defeated", "team"), &RtsMatch::is_team_defeated);
 	ClassRegistry::bind_method(D_METHOD("has_requirements", "team", "definition"), &RtsMatch::has_requirements);
 	ClassRegistry::bind_method(D_METHOD("get_amount", "team", "resource"), &RtsMatch::get_amount);

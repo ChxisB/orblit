@@ -30,6 +30,9 @@ class RtsUnitDefinition final : public Resource {
 	Vector2i footprint;
 	TypedArray<RtsUnitDefinition> produces;
 	PackedStringArray needs;
+	float gather_rate = 0.0f;
+	float carry_capacity = 10.0f;
+	PackedStringArray accepts;
 
 protected:
 	static void register_members();
@@ -37,6 +40,10 @@ protected:
 public:
 	// True for a building, which has a footprint on the placement grid.
 	[[nodiscard]] bool is_structure() const { return footprint.x > 0 && footprint.y > 0; }
+	// True for a unit that walks and has a gather rate and room to carry.
+	[[nodiscard]] bool can_gather() const { return move_speed > 0.0f && gather_rate > 0.0f && carry_capacity > 0.0f; }
+	// True for a structure that takes the resource as a drop off.
+	[[nodiscard]] bool is_drop_off_for(const StringName &p_resource) const { return is_structure() && accepts.has(String(p_resource)); }
 	// One entry per resource in a dictionary of names mapped to amounts. A key that is not a name, or an amount that
 	// is not a number above zero, is left out.
 	[[nodiscard]] static RtsCost get_amounts(const Dictionary &p_amounts);
@@ -72,4 +79,10 @@ public:
 	TypedArray<RtsUnitDefinition> get_produces() const { return produces; }
 	void set_needs(const PackedStringArray &p_needs) { needs = p_needs; }
 	PackedStringArray get_needs() const { return needs; }
+	void set_gather_rate(float p_rate) { gather_rate = Math::is_finite(p_rate) ? MAX(p_rate, 0.0f) : 0.0f; }
+	float get_gather_rate() const { return gather_rate; }
+	void set_carry_capacity(float p_capacity) { carry_capacity = Math::is_finite(p_capacity) ? MAX(p_capacity, 0.0f) : 0.0f; }
+	float get_carry_capacity() const { return carry_capacity; }
+	void set_accepts(const PackedStringArray &p_accepts) { accepts = p_accepts; }
+	PackedStringArray get_accepts() const { return accepts; }
 };

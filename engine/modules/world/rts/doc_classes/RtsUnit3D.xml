@@ -7,7 +7,7 @@
 		The [member definition] gives the unit its health, size and sight. The [member team] says whose it is. The unit joins its [RtsMatch] when it enters the stage and leaves it when it exits or dies.
 		Make units with [method RtsMatch.spawn_unit], which also instances the prefab of the definition as the body. A unit placed by hand in the editor works the same way when it sits below a match.
 		When health reaches zero the unit emits [signal died], tells the match, and is freed at the end of the step.
-		Each physics step the unit works on the first order in its line. [method move_to], [method attack_move_to], [method attack] and [method patrol_to] give orders. A plain order replaces the line, and passing [code]queued[/code] puts the order at the back. A unit with no order shoots what comes into its range and does not move, and so does a structure. A unit stops walking for nothing except a new order.
+		Each physics step the unit works on the first order in its line. [method move_to], [method attack_move_to], [method attack], [method patrol_to] and [method gather] give orders. A plain order replaces the line, and passing [code]queued[/code] puts the order at the back. A unit with no order shoots what comes into its range and does not move, and so does a structure. A unit stops walking for nothing except a new order.
 		The unit walks straight over the ground and keeps its height. If a [NavigationAgent3D] is a child of the unit, the unit follows the path of the agent instead, and walks straight when the agent has none. Hits land the moment the weapon fires, and [signal attacked] is the hook for a muzzle flash or an animation.
 	</description>
 	<tutorials>
@@ -53,6 +53,27 @@
 			<return type="void" />
 			<description>
 				Stops new units from walking anywhere as they come out.
+			</description>
+		</method>
+		<method name="gather">
+			<return type="void" />
+			<param index="0" name="node" type="RtsResourceNode3D" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks up to [param node], harvests it until the unit is full, carries the load to the nearest drop-off of its team and goes back for more. The order ends when the node is empty and the last load is paid in.
+				The order is ignored when the unit is not a worker, and when [param node] is empty. A worker with a load and no drop-off for it emits [signal gather_blocked] and drops the order, and keeps the load. Starting on a resource other than the one it carries drops the old load.
+			</description>
+		</method>
+		<method name="get_carried_amount" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much the unit carries now.
+			</description>
+		</method>
+		<method name="get_carried_resource" qualifiers="const">
+			<return type="StringName" />
+			<description>
+				Returns the name of the resource the unit carries, or an empty name when it has never carried one.
 			</description>
 		</method>
 		<method name="get_extent" qualifiers="const">
@@ -227,6 +248,11 @@
 		<signal name="died">
 			<description>
 				Emitted once, when the health reaches zero.
+			</description>
+		</signal>
+		<signal name="gather_blocked">
+			<description>
+				Emitted when a worker has to take a load home and its team has no structure that accepts the resource. The gather order is dropped.
 			</description>
 		</signal>
 		<signal name="health_changed">

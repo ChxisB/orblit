@@ -55,6 +55,15 @@
 				Returns one pixel for each cell of the map. Red is what the team sees now and green is what it has seen. Show it as a texture to draw a minimap fog.
 			</description>
 		</method>
+		<method name="get_nearest_drop_off" qualifiers="const">
+			<return type="RtsUnit3D" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="resource" type="StringName" />
+			<param index="2" name="from" type="Vector3" />
+			<description>
+				Returns the closest living structure of [param team] that accepts [param resource], measured over the ground from [param from]. Returns [code]null[/code] when there is none. See [member RtsUnitDefinition.accepts].
+			</description>
+		</method>
 		<method name="get_nearest_enemy" qualifiers="const">
 			<return type="RtsUnit3D" />
 			<param index="0" name="team" type="int" />
