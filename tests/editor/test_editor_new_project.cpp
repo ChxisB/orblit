@@ -7,6 +7,8 @@ TEST_FORCE_LINK(test_editor_new_project)
 
 #ifdef TOOLS_ENABLED
 
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
 #include "editor/editor_string_names.h"
 #include "editor/project_manager/new_project_page.h"
 #include "editor/project_manager/project_form.h"
@@ -24,6 +26,7 @@ TEST_FORCE_LINK(test_editor_new_project)
 #include "scene/ui/panel_container.h"
 #include "scene/ui/scroll_container.h"
 #include "tests/signal_watcher.h"
+#include "tests/test_utils.h"
 
 class TestProjectFormAccessor {
 public:
@@ -35,6 +38,8 @@ public:
 	static bool is_path_visible(ProjectForm *p_form) { return p_form->project_path_container->is_visible(); }
 	static String summary_value(ProjectForm *p_form, int p_row) { return p_form->summary_values[p_row]->get_text(); }
 	static void set_name(ProjectForm *p_form, const String &p_name) { p_form->project_name->set_text(p_name); }
+	static void set_path(ProjectForm *p_form, const String &p_path) { p_form->project_path->set_text(p_path); }
+	static bool is_message_visible(ProjectForm *p_form) { return p_form->msg->is_visible(); }
 
 private:
 	static void _set(ProjectForm *p_form, ProjectForm::InvalidStateFlag p_flag, bool p_on) {
@@ -146,6 +151,47 @@ TEST_CASE("[Editor][NewProject] A step is held up only by its own checks") {
 	CHECK(form->get_step() == 0);
 
 	memdelete(form);
+}
+
+TEST_CASE("[Editor][NewProject] A project that cannot be written goes back to the page that shows why") {
+	// A folder cannot be made below a file, so the last step fails on any machine.
+	const String blocker = TestUtils::get_temp_path("new_project_blocker");
+	Ref<FileAccess> file = FileAccess::open(blocker, FileAccess::WRITE);
+	REQUIRE(file.is_valid());
+	file.unref();
+
+	ProjectForm *form = memnew(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	TestProjectFormAccessor::set_path(form, blocker.path_join("project"));
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+	CHECK_FALSE(TestProjectFormAccessor::is_message_visible(form));
+
+	form->next();
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK(TestProjectFormAccessor::is_message_visible(form));
+	CHECK_FALSE(form->is_ready());
+
+	memdelete(form);
+	DirAccess::remove_file_or_error(blocker);
+}
+
+TEST_CASE("[Editor][NewProject] Enter does nothing while a check of the page fails") {
+	const String blocker = TestUtils::get_temp_path("new_project_enter");
+	Ref<FileAccess> file = FileAccess::open(blocker, FileAccess::WRITE);
+	REQUIRE(file.is_valid());
+	file.unref();
+
+	ProjectForm *form = memnew(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	TestProjectFormAccessor::set_path(form, blocker.path_join("project"));
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+	TestProjectFormAccessor::set_path_invalid(form, true);
+
+	form->next();
+	CHECK_MESSAGE(form->get_step() == ProjectForm::STEP_CREATE, "A create that was tried would have failed and gone back.");
+
+	memdelete(form);
+	DirAccess::remove_file_or_error(blocker);
 }
 
 TEST_CASE("[Editor][NewProject] The other modes show one page") {

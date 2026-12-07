@@ -108,14 +108,23 @@ void ProjectForm::back() {
 }
 
 void ProjectForm::next() {
+	// Enter in a field comes here too, and it must not do what a disabled button would not.
+	if (!is_ready()) {
+		return;
+	}
 	if (mode == MODE_NEW && step != STEP_CREATE) {
-		// Next, or Enter in a field. The checks of the step decide whether it can go on.
-		if (is_ready()) {
-			_show_step(step + 1);
-		}
+		_show_step(step + 1);
 		return;
 	}
 	submit();
+}
+
+void ProjectForm::_fail_submit(const String &p_msg) {
+	_set_message(p_msg, MESSAGE_ERROR);
+	// Only the first step shows a message, so a new project goes back to where the person can read it.
+	if (mode == MODE_NEW) {
+		_show_step(STEP_DETAILS);
+	}
 }
 
 String ProjectForm::get_dialog_title() const {
@@ -155,6 +164,7 @@ static bool is_zip_file(Ref<DirAccess> p_d, const String &p_path) {
 	return p_path.get_extension() == "zip" && p_d->file_exists(p_path);
 }
 
+// Over the length limit on purpose: the checks run in order and each one stops the rest.
 void ProjectForm::_validate_path() {
 	_set_message("", MESSAGE_SUCCESS, PROJECT_PATH);
 	_set_message("", MESSAGE_SUCCESS, INSTALL_PATH);
@@ -576,6 +586,7 @@ void ProjectForm::_nonempty_confirmation_ok_pressed() {
 	submit();
 }
 
+// Over the length limit on purpose: each mode shares the early exits, and the ZIP paths have no tests to split it behind.
 void ProjectForm::submit() {
 	// Before we create a project, check that the target folder is empty.
 	// If not, we need to ask the user if they're sure they want to do this.
@@ -598,7 +609,7 @@ void ProjectForm::submit() {
 		if (create_dir->is_pressed()) {
 			Ref<DirAccess> d = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
 			if (!d->dir_exists(path) && d->make_dir(path) != OK) {
-				_set_message(TTRC("Couldn't create project directory, check permissions."), MESSAGE_ERROR);
+				_fail_submit(TTRC("Couldn't create project directory, check permissions."));
 				return;
 			}
 		}
@@ -639,14 +650,14 @@ void ProjectForm::submit() {
 
 		Error err = ProjectSettings::get_singleton()->save_custom(path.path_join("project.orblit"), initial_settings, Vector<String>(), false);
 		if (err != OK) {
-			_set_message(TTRC("Couldn't create project.orblit in project path."), MESSAGE_ERROR);
+			_fail_submit(TTRC("Couldn't create project.orblit in project path."));
 			return;
 		}
 
 		// Store default project icon in SVG format.
 		Ref<FileAccess> fa_icon = FileAccess::open(path.path_join("icon.svg"), FileAccess::WRITE, &err);
 		if (err != OK) {
-			_set_message(TTRC("Couldn't create icon.svg in project path."), MESSAGE_ERROR);
+			_fail_submit(TTRC("Couldn't create icon.svg in project path."));
 			return;
 		}
 		fa_icon->store_string(get_default_project_icon());
@@ -722,7 +733,7 @@ void ProjectForm::submit() {
 			}
 
 			if (ret == UNZ_END_OF_LIST_OF_FILE) {
-				_set_message(TTRC("Invalid \".zip\" project file; it doesn't contain a \"project.orblit\" file."), MESSAGE_ERROR);
+				_fail_submit(TTRC("Invalid \".zip\" project file; it doesn't contain a \"project.orblit\" file."));
 				unzClose(pkg);
 				return;
 			}
@@ -730,7 +741,7 @@ void ProjectForm::submit() {
 			if (create_dir->is_pressed()) {
 				Ref<DirAccess> d = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
 				if (!d->dir_exists(path) && d->make_dir(path) != OK) {
-					_set_message(TTRC("Couldn't create project directory, check permissions."), MESSAGE_ERROR);
+					_fail_submit(TTRC("Couldn't create project directory, check permissions."));
 					return;
 				}
 			}
@@ -1200,6 +1211,7 @@ void ProjectForm::_build_summary() {
 	}
 }
 
+// Over the length limit on purpose: it builds one widget tree and the order of the children is the layout.
 ProjectForm::ProjectForm() {
 	name_container = memnew(VBoxContainer);
 	add_child(name_container);
