@@ -22,6 +22,8 @@ void FirstPersonController3D::_notification(int p_what) {
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
+			// No frame comes after this, so the sprint widening comes off now.
+			_apply_fov(0.0f);
 			set_frame_enabled(false);
 		} break;
 
@@ -83,9 +85,12 @@ void FirstPersonController3D::_apply_fov(float p_degrees) {
 	if (Math::is_equal_approx(p_degrees, fov_offset)) {
 		return;
 	}
+	Entity3D *eye = camera.get();
+	const float before = get_eye_fov(eye);
 	// Only the change is applied, so a game that zooms the camera itself keeps its own value.
-	add_eye_fov(camera.get(), p_degrees - fov_offset);
-	fov_offset = p_degrees;
+	add_eye_fov(eye, p_degrees - fov_offset);
+	// A camera holds its view in range, so what it took can be less than what was asked.
+	fov_offset = eye == nullptr ? 0.0f : fov_offset + get_eye_fov(eye) - before;
 }
 
 void FirstPersonController3D::on_activate() {
@@ -158,6 +163,7 @@ void FirstPersonController3D::set_look_smoothing(float p_seconds) {
 void FirstPersonController3D::set_camera(const EntityPath &p_path) {
 	camera_path = p_path;
 	if (is_ready()) {
+		_apply_fov(0.0f);
 		_resolve_camera();
 		apply_view();
 	}

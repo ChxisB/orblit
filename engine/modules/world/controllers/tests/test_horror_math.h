@@ -107,6 +107,24 @@ TEST_CASE("[StaminaPool] Sprinting drains the pool and standing still does not")
 	CHECK(idle.amount == 1.0f);
 }
 
+TEST_CASE("[StaminaPool] Turning the limit off while spent reports that sprint is back") {
+	StaminaSettings settings;
+	settings.sprint_seconds = 1.0f;
+	StaminaState state;
+	for (int i = 0; i < 600 && !state.exhausted; i++) {
+		state = StaminaPool::step(settings, state, true, STEP);
+	}
+	REQUIRE(state.exhausted);
+
+	settings.sprint_seconds = 0.0f;
+	state = StaminaPool::step(settings, state, true, STEP);
+	CHECK(state.recovered);
+	CHECK_FALSE(state.exhausted);
+
+	state = StaminaPool::step(settings, state, true, STEP);
+	CHECK_FALSE(state.recovered);
+}
+
 TEST_CASE("[StaminaPool] The pool waits, then refills over the refill time") {
 	StaminaSettings settings;
 	settings.sprint_seconds = 4.0f;
