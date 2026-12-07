@@ -817,10 +817,6 @@ bool EditorDockManager::can_unpin_dock(const EditorDock *p_dock) const {
 			p_dock->dock_slot_index >= EditorDock::DOCK_SLOT_LEFT_UL && p_dock->dock_slot_index <= EditorDock::DOCK_SLOT_RIGHT_BR;
 }
 
-bool EditorDockManager::is_dock_unpinned(const EditorDock *p_dock) const {
-	return p_dock->unpinned;
-}
-
 void EditorDockManager::unpin_dock(EditorDock *p_dock) {
 	ERR_FAIL_NULL(p_dock);
 	ERR_FAIL_COND_MSG(!all_docks.has(p_dock), vformat("Cannot unpin unknown dock '%s'.", p_dock->get_display_title()));
