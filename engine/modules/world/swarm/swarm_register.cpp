@@ -3,7 +3,10 @@
 
 #include "swarm_register.h"
 
+#include "swarm_anchor.h"
+#include "swarm_schedule.h"
 #include "swarm_system.h"
+#include "swarm_template.h"
 #include "swarm_world.h"
 
 #include "core/object/class_registry.h"
@@ -14,6 +17,9 @@ void initialize_swarm_module(ModuleInitializationLevel p_level) {
 	}
 	ORBLIT_REGISTER_CLASS(SwarmWorld);
 	ORBLIT_REGISTER_CLASS(SwarmSystem);
+	ORBLIT_REGISTER_ABSTRACT_CLASS(SwarmSchedule);
+	ORBLIT_REGISTER_CLASS(SwarmTemplate);
+	ORBLIT_REGISTER_CLASS(SwarmAnchor);
 }
 
 void uninitialize_swarm_module(ModuleInitializationLevel p_level) {

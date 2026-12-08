@@ -38,6 +38,10 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "scene/spatial/entity_spatial.h"
 #endif // SPATIAL_DISABLED
 
+#ifdef MODULE_SWARM_ENABLED
+#include "modules/world/swarm/swarm_schedule.h"
+#endif
+
 #ifndef PHYSICS_PLANAR_DISABLED
 #include "systems/physics_planar/physics_system_planar.h"
 #endif // PHYSICS_PLANAR_DISABLED
@@ -45,6 +49,36 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #ifndef PHYSICS_SPATIAL_DISABLED
 #include "systems/physics_spatial/physics_system_spatial.h"
 #endif // PHYSICS_SPATIAL_DISABLED
+
+#ifdef MODULE_SWARM_ENABLED
+namespace {
+
+uint64_t get_swarm_usec() {
+	return OS::get_singleton()->get_ticks_usec();
+}
+
+} // namespace
+
+Ref<SwarmSchedule> Stage::get_swarm_schedule() {
+	if (swarm_schedule.is_null()) {
+		Ref<SwarmWorld> world;
+		world.instantiate();
+		swarm_schedule.instantiate(world, &get_swarm_usec);
+	}
+	return swarm_schedule;
+}
+
+Ref<SwarmWorld> Stage::get_swarm() {
+	return get_swarm_schedule()->get_world();
+}
+
+// A paused stage keeps its motes still, as it does its nodes.
+void Stage::_run_swarm(int p_phase, double p_delta) {
+	if (swarm_schedule.is_valid() && !paused) {
+		swarm_schedule->run_phase(SwarmPhase(p_phase), p_delta);
+	}
+}
+#endif // MODULE_SWARM_ENABLED
 
 void StageTimer::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_time_left", "time"), &StageTimer::set_time_left);
@@ -587,6 +621,10 @@ bool Stage::physics_process(double p_time) {
 
 	emit_signal(SNAME("physics_frame"));
 
+#ifdef MODULE_SWARM_ENABLED
+	_run_swarm(PHASE_PHYSICS, p_time);
+#endif
+
 #if !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
 	call_group(SNAME("_picking_viewports"), SNAME("_process_picking"));
 #endif // !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
@@ -648,7 +686,16 @@ bool Stage::process(double p_time) {
 
 	flush_transform_notifications();
 
+#ifdef MODULE_SWARM_ENABLED
+	_run_swarm(PHASE_PRE_UPDATE, p_time);
+	_run_swarm(PHASE_UPDATE, p_time);
+#endif
+
 	_process(false);
+
+#ifdef MODULE_SWARM_ENABLED
+	_run_swarm(PHASE_POST_UPDATE, p_time);
+#endif
 
 	_flush_ugc();
 	MessageQueue::get_singleton()->flush(); //small little hack
@@ -1922,6 +1969,11 @@ void Stage::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_multiplayer", "for_path"), &Stage::get_multiplayer, DEFVAL(EntityPath()));
 	ClassRegistry::bind_method(D_METHOD("set_multiplayer_poll_enabled", "enabled"), &Stage::set_multiplayer_poll_enabled);
 	ClassRegistry::bind_method(D_METHOD("is_multiplayer_poll_enabled"), &Stage::is_multiplayer_poll_enabled);
+
+#ifdef MODULE_SWARM_ENABLED
+	ClassRegistry::bind_method(D_METHOD("get_swarm"), &Stage::get_swarm);
+	ClassRegistry::bind_method(D_METHOD("get_swarm_schedule"), &Stage::get_swarm_schedule);
+#endif
 
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "auto_accept_quit"), "set_auto_accept_quit", "is_auto_accept_quit");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "quit_on_go_back"), "set_quit_on_go_back", "is_quit_on_go_back");

@@ -8,7 +8,10 @@ def configure(env):
 
 def get_doc_classes():
     return [
+        "SwarmAnchor",
+        "SwarmSchedule",
         "SwarmSystem",
+        "SwarmTemplate",
         "SwarmWorld",
     ]
 

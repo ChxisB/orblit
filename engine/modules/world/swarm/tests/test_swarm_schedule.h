@@ -35,9 +35,13 @@ struct Parts {
 	ComponentId velocity = INVALID_COMPONENT;
 };
 
-static Parts make_parts() {
+// The components go into `p_world`, or into a new world when it is null.
+static Parts make_parts(const Ref<SwarmWorld> &p_world = Ref<SwarmWorld>()) {
 	Parts parts;
-	parts.world.instantiate();
+	parts.world = p_world;
+	if (parts.world.is_null()) {
+		parts.world.instantiate();
+	}
 	parts.position = parts.world->register_schema("Position", { { "value", FIELD_VECTOR3 } });
 	parts.velocity = parts.world->register_schema("Velocity", { { "value", FIELD_VECTOR3 } });
 	return parts;
@@ -45,6 +49,11 @@ static Parts make_parts() {
 
 static MoteId make_mote(const Parts &p_parts, const LocalVector<ComponentId> &p_ids) {
 	return p_parts.world->create_mote(ComponentSet(p_ids));
+}
+
+// The tests name the schedule through a reference, as when it lived on the stack.
+static Ref<SwarmSchedule> make_schedule(const Ref<SwarmWorld> &p_world, SwarmClock p_clock = nullptr) {
+	return Ref<SwarmSchedule>(memnew(SwarmSchedule(p_world, p_clock)));
 }
 
 static bool add(SwarmSchedule &p_schedule, const Parts &p_parts, const StringName &p_name, SwarmPhase p_phase, const Ref<SwarmSystem> &p_system, const LocalVector<StringName> &p_after = {}) {
@@ -71,7 +80,8 @@ static String joined(const Vector<String> &p_log) {
 TEST_CASE("[SwarmSchedule] Each phase runs its own systems") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	Vector<String> log;
 	CHECK(add_logger(schedule, parts, log, "u", PHASE_UPDATE));
 	CHECK(add_logger(schedule, parts, log, "p", PHASE_PHYSICS));
@@ -89,7 +99,8 @@ TEST_CASE("[SwarmSchedule] Each phase runs its own systems") {
 TEST_CASE("[SwarmSchedule] Systems run in the order they were added") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	Vector<String> log;
 	for (const char *name : { "c", "a", "b" }) {
 		CHECK(add_logger(schedule, parts, log, name));
@@ -102,7 +113,8 @@ TEST_CASE("[SwarmSchedule] Systems run in the order they were added") {
 TEST_CASE("[SwarmSchedule] A system runs after the one it names, even when that one is added later") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	Vector<String> log;
 	CHECK(add_logger(schedule, parts, log, "b", PHASE_UPDATE, { "a" }));
 	CHECK(add_logger(schedule, parts, log, "a"));
@@ -114,7 +126,8 @@ TEST_CASE("[SwarmSchedule] A system runs after the one it names, even when that 
 TEST_CASE("[SwarmSchedule] A system that waits on itself, a loop or a later phase is refused") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	Vector<String> log;
 	ERR_PRINT_OFF;
 
@@ -138,7 +151,8 @@ TEST_CASE("[SwarmSchedule] A system that waits on itself, a loop or a later phas
 
 TEST_CASE("[SwarmSchedule] A system with no name, no body, a taken name or a bad query is refused") {
 	const Parts parts = make_parts();
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	Vector<String> log;
 	ERR_PRINT_OFF;
 	CHECK_FALSE(add_logger(schedule, parts, log, ""));
@@ -159,7 +173,8 @@ TEST_CASE("[SwarmSchedule] A system with no name, no body, a taken name or a bad
 TEST_CASE("[SwarmSchedule] A system gets the time step") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	double seen = 0.0;
 	CHECK(add(schedule, parts, "a", PHASE_UPDATE, make_system([&seen](const SwarmSpan &, double p_delta, CommandBuffer &) { seen = p_delta; })));
 	schedule.run_phase(PHASE_UPDATE, 0.25);
@@ -172,7 +187,8 @@ TEST_CASE("[SwarmSchedule] A pass sees each mote once when the system moves them
 	for (int i = 0; i < 50; i++) {
 		motes.push_back(make_mote(parts, { parts.position }));
 	}
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	const ComponentId velocity = parts.velocity;
 	Vector<uint64_t> seen;
 	CHECK(add(schedule, parts, "a", PHASE_UPDATE, make_system([&](const SwarmSpan &p_span, double, CommandBuffer &p_commands) {
@@ -199,7 +215,8 @@ TEST_CASE("[SwarmSchedule] A destroy inside a pass takes effect after the system
 	for (int i = 0; i < 20; i++) {
 		make_mote(parts, { parts.position });
 	}
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	uint32_t visited = 0;
 	CHECK(add(schedule, parts, "a", PHASE_UPDATE, make_system([&](const SwarmSpan &p_span, double, CommandBuffer &p_commands) {
 		CHECK(parts.world->get_mote_count() == 20);
@@ -216,7 +233,8 @@ TEST_CASE("[SwarmSchedule] A destroy inside a pass takes effect after the system
 TEST_CASE("[SwarmSchedule] The next system sees what the last one changed") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule schedule(parts.world);
+	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	const ComponentSet set(LocalVector<ComponentId>({ parts.position }));
 	uint32_t counted = 0;
 	CHECK(add(schedule, parts, "spawn", PHASE_UPDATE, make_system([&](const SwarmSpan &p_span, double, CommandBuffer &p_commands) {
@@ -238,8 +256,10 @@ static uint64_t fake_clock() {
 TEST_CASE("[SwarmSchedule] The time of each system is recorded from the clock it was given") {
 	const Parts parts = make_parts();
 	make_mote(parts, { parts.position });
-	SwarmSchedule timed(parts.world, fake_clock);
-	SwarmSchedule untimed(parts.world);
+	const Ref<SwarmSchedule> timed_ref = make_schedule(parts.world, fake_clock);
+	SwarmSchedule &timed = *timed_ref.ptr();
+	const Ref<SwarmSchedule> untimed_ref = make_schedule(parts.world);
+	SwarmSchedule &untimed = *untimed_ref.ptr();
 	const Ref<SwarmSystem> idle = make_system([](const SwarmSpan &, double, CommandBuffer &) {});
 	CHECK(add(timed, parts, "a", PHASE_UPDATE, idle));
 	CHECK(add(untimed, parts, "a", PHASE_UPDATE, idle));

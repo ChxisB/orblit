@@ -43,6 +43,15 @@ struct SwarmComponent {
 	LocalVector<uint8_t> defaults;
 
 	[[nodiscard]] bool is_tag() const { return size == 0; }
+	// The field with this name, or nullptr.
+	[[nodiscard]] const SwarmField *find_field(const StringName &p_name) const {
+		for (const SwarmField &field : fields) {
+			if (field.name == p_name) {
+				return &field;
+			}
+		}
+		return nullptr;
+	}
 };
 
 // Every component a world knows. A component is a named schema of typed fields, or a native struct that

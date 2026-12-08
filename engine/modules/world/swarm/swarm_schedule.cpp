@@ -3,11 +3,71 @@
 
 #include "swarm_schedule.h"
 
+#include "core/object/class_registry.h"
+
 namespace {
 
 const char *const PHASE_NAMES[PHASE_COUNT] = { "pre_update", "update", "post_update", "physics" };
 
+struct ScriptOptions {
+	SwarmPhase phase = PHASE_UPDATE;
+	PackedStringArray with;
+	PackedStringArray without;
+	PackedStringArray optional;
+	PackedStringArray after;
+};
+
+// Reads a list of names given as an Array or a PackedStringArray. False, with the reason printed, for any
+// other type or an element that is not text.
+bool read_script_names(const Variant &p_value, const String &p_key, PackedStringArray &r_names) {
+	if (p_value.get_type() == Variant::PACKED_STRING_ARRAY) {
+		r_names = p_value;
+		return true;
+	}
+	ERR_FAIL_COND_V_MSG(p_value.get_type() != Variant::ARRAY, false, vformat("The option \"%s\" needs an Array or a PackedStringArray of names.", p_key));
+	const Array names = p_value;
+	for (int i = 0; i < names.size(); i++) {
+		ERR_FAIL_COND_V_MSG(names[i].get_type() != Variant::STRING && names[i].get_type() != Variant::STRING_NAME, false, vformat("The option \"%s\" holds something that is not a name.", p_key));
+		r_names.push_back(names[i]);
+	}
+	return true;
+}
+
+PackedStringArray *find_names_option(const String &p_key, ScriptOptions &r_options) {
+	if (p_key == "with") {
+		return &r_options.with;
+	}
+	if (p_key == "without") {
+		return &r_options.without;
+	}
+	if (p_key == "optional") {
+		return &r_options.optional;
+	}
+	return p_key == "after" ? &r_options.after : nullptr;
+}
+
+bool read_script_option(const String &p_key, const Variant &p_value, ScriptOptions &r_options) {
+	if (p_key == "phase") {
+		ERR_FAIL_COND_V_MSG(p_value.get_type() != Variant::INT || int64_t(p_value) < 0 || int64_t(p_value) >= PHASE_COUNT, false, "The option \"phase\" needs one of the PHASE_ constants.");
+		r_options.phase = SwarmPhase(int64_t(p_value));
+		return true;
+	}
+	PackedStringArray *names = find_names_option(p_key, r_options);
+	ERR_FAIL_NULL_V_MSG(names, false, vformat("The option \"%s\" is not one of phase, with, without, optional or after.", p_key));
+	return read_script_names(p_value, p_key, *names);
+}
+
 } // namespace
+
+void SwarmSchedule::register_members() {
+	ClassRegistry::bind_method(D_METHOD("add_system", "name", "system", "options"), &SwarmSchedule::script_add_system, DEFVAL(Dictionary()));
+	ClassRegistry::bind_method(D_METHOD("get_system_count"), &SwarmSchedule::get_system_count);
+
+	BIND_CONSTANT(PHASE_PRE_UPDATE);
+	BIND_CONSTANT(PHASE_UPDATE);
+	BIND_CONSTANT(PHASE_POST_UPDATE);
+	BIND_CONSTANT(PHASE_PHYSICS);
+}
 
 SwarmSchedule::SwarmSchedule(const Ref<SwarmWorld> &p_world, SwarmClock p_clock) :
 		world(p_world), time_source(p_clock) {
@@ -94,6 +154,27 @@ bool SwarmSchedule::add_system(const SwarmSystemDesc &p_desc) {
 	}
 	names_checked = false;
 	return true;
+}
+
+bool SwarmSchedule::script_add_system(const StringName &p_name, const Ref<SwarmSystem> &p_system, const Dictionary &p_options) {
+	ScriptOptions options;
+	const Array keys = p_options.keys();
+	for (int i = 0; i < keys.size(); i++) {
+		if (!read_script_option(keys[i], p_options[keys[i]], options)) {
+			return false;
+		}
+	}
+	SwarmSystemDesc desc;
+	desc.name = p_name;
+	desc.system = p_system;
+	desc.phase = options.phase;
+	for (const String &name : options.after) {
+		desc.after.push_back(name);
+	}
+	if (!world->find_components(options.with, desc.terms.with) || !world->find_components(options.without, desc.terms.without) || !world->find_components(options.optional, desc.terms.optional)) {
+		return false;
+	}
+	return add_system(desc);
 }
 
 // A name that is not in the schedule by the first run is most likely a typo, and the order it was meant to

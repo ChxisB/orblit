@@ -94,7 +94,13 @@ struct Scene {
 TEST_CASE("[SwarmApi] The classes are registered for scripts") {
 	CHECK(ClassRegistry::class_exists("SwarmWorld"));
 	CHECK(ClassRegistry::class_exists("SwarmSystem"));
+	CHECK(ClassRegistry::class_exists("SwarmSchedule"));
+	CHECK(ClassRegistry::class_exists("SwarmTemplate"));
+	CHECK(ClassRegistry::class_exists("SwarmAnchor"));
 	CHECK(ClassRegistry::can_instantiate("SwarmWorld"));
+	CHECK_FALSE(ClassRegistry::can_instantiate("SwarmSchedule"));
+	CHECK(ClassRegistry::is_parent_class("SwarmAnchor", "Entity"));
+	CHECK(ClassRegistry::is_parent_class("SwarmTemplate", "Resource"));
 	CHECK(ClassRegistry::is_parent_class("SwarmSystem", "RefCounted"));
 }
 
@@ -313,7 +319,8 @@ TEST_CASE("[SwarmApi] The world is locked while a native system runs, and its co
 	const LocalVector<ComponentId> ids = { motion };
 	bool locked_inside = false;
 	bool refused = false;
-	SwarmSchedule schedule(scene.world);
+	const Ref<SwarmSchedule> schedule_ref = TestSwarmSchedule::make_schedule(scene.world);
+	SwarmSchedule &schedule = *schedule_ref.ptr();
 	SwarmSystemDesc desc;
 	desc.name = "grow";
 	desc.phase = PHASE_UPDATE;
@@ -335,6 +342,56 @@ TEST_CASE("[SwarmApi] The world is locked while a native system runs, and its co
 	CHECK(errors.count == 1);
 	CHECK_FALSE(scene.world->is_locked());
 	CHECK(scene.world->get_mote_count() == 3);
+}
+
+TEST_CASE("[SwarmApi] A script adds a system to a schedule with options") {
+	Scene scene;
+	const Ref<SwarmSchedule> schedule = TestSwarmSchedule::make_schedule(scene.world);
+	Ref<SwarmSystem> system;
+	system.instantiate();
+	Dictionary options;
+	options["phase"] = int(PHASE_PHYSICS);
+	options["with"] = names_of({ "Motion" });
+	CHECK(bool(schedule->call("add_system", "a", system, options)));
+	Array names;
+	names.push_back("Motion");
+	Dictionary later;
+	later["phase"] = int(PHASE_PHYSICS);
+	later["after"] = names_of({ "a" });
+	later["optional"] = names;
+	CHECK(bool(schedule->call("add_system", "b", system, later)));
+	CHECK(bool(schedule->call("add_system", "c", system)));
+	CHECK(int(schedule->call("get_system_count")) == 3);
+
+	Dictionary unknown_key;
+	unknown_key["speed"] = 1;
+	Dictionary phase_too_big;
+	phase_too_big["phase"] = int(PHASE_COUNT);
+	Dictionary phase_as_text;
+	phase_as_text["phase"] = "update";
+	Dictionary names_as_number;
+	names_as_number["with"] = 5;
+	Dictionary unknown_component;
+	unknown_component["with"] = names_of({ "Nope" });
+	Dictionary after_in_a_later_phase;
+	after_in_a_later_phase["after"] = names_of({ "a" });
+	Array not_a_name;
+	not_a_name.push_back(3);
+	Dictionary element_as_number;
+	element_as_number["with"] = not_a_name;
+	ErrorCounter errors;
+	ERR_PRINT_OFF;
+	CHECK_FALSE(bool(schedule->call("add_system", "a", system, Dictionary())));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, unknown_key)));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, phase_too_big)));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, phase_as_text)));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, names_as_number)));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, unknown_component)));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, after_in_a_later_phase)));
+	CHECK_FALSE(bool(schedule->call("add_system", "d", system, element_as_number)));
+	ERR_PRINT_ON;
+	CHECK(errors.count == 8);
+	CHECK(schedule->get_system_count() == 3);
 }
 
 TEST_CASE("[SwarmApi] A system with no _run leaves the values alone") {

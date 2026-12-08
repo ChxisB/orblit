@@ -6,6 +6,7 @@
 #include "swarm_system.h"
 
 #include "core/containers/hash_map.h"
+#include "core/object/ref_counted.h"
 #include "core/string/string_name.h"
 
 // The four points in a frame where systems run. The stage runs the first three from its process step and
@@ -34,7 +35,9 @@ struct SwarmSystemDesc {
 // Runs systems over a world. Inside a phase the order is the order they were added, moved only as far as
 // `after` needs, so two runs agree. A system changes the world's shape through a command buffer, and the
 // buffer is applied after each system, so no system sees a table change under its loop.
-class SwarmSchedule final {
+class SwarmSchedule final : public RefCounted {
+	ORBLIT_CLASS(SwarmSchedule, RefCounted);
+
 	struct Entry {
 		StringName name;
 		SwarmPhase phase;
@@ -60,12 +63,19 @@ class SwarmSchedule final {
 	[[nodiscard]] int64_t _find_ready(int p_phase, const LocalVector<bool> &p_done) const;
 	void _warn_unknown_dependencies();
 
+protected:
+	static void register_members();
+
 public:
 	explicit SwarmSchedule(const Ref<SwarmWorld> &p_world, SwarmClock p_clock = nullptr);
 
 	// Refused, with the reason printed, when the name is empty or taken, the query has a problem, a system
 	// waits on itself or on a later phase, or the systems would wait on each other in a loop.
 	bool add_system(const SwarmSystemDesc &p_desc);
+	// The script form: a name, the system, and `p_options`, which may hold "phase" (a PHASE_ constant),
+	// "with", "without", "optional" and "after" (each an Array or PackedStringArray of names).
+	bool script_add_system(const StringName &p_name, const Ref<SwarmSystem> &p_system, const Dictionary &p_options);
+	[[nodiscard]] const Ref<SwarmWorld> &get_world() const { return world; }
 	[[nodiscard]] uint32_t get_system_count() const { return entries.size(); }
 	[[nodiscard]] const StringName &get_system_name(uint32_t p_index) const { return entries[p_index].name; }
 	// How long the system took in the last phase it ran, or 0 when the schedule has no clock.

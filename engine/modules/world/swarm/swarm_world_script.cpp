@@ -33,15 +33,6 @@ constexpr MoteId mote_from_script(int64_t p_mote) {
 	return MoteId::from_bits(uint64_t(p_mote));
 }
 
-const SwarmField *find_field_named(const SwarmComponent &p_component, const StringName &p_name) {
-	for (const SwarmField &field : p_component.fields) {
-		if (field.name == p_name) {
-			return &field;
-		}
-	}
-	return nullptr;
-}
-
 } // namespace
 
 void SwarmWorld::register_members() {
@@ -68,7 +59,7 @@ void SwarmWorld::register_members() {
 	BIND_CONSTANT(FIELD_MOTE);
 }
 
-bool SwarmWorld::_find_components(const PackedStringArray &p_names, LocalVector<ComponentId> &r_ids) const {
+bool SwarmWorld::find_components(const PackedStringArray &p_names, LocalVector<ComponentId> &r_ids) const {
 	for (const String &name : p_names) {
 		const ComponentId id = find_component(name);
 		ERR_FAIL_COND_V_MSG(id == INVALID_COMPONENT, false, vformat("The component \"%s\" does not exist.", name));
@@ -80,7 +71,7 @@ bool SwarmWorld::_find_components(const PackedStringArray &p_names, LocalVector<
 uint8_t *SwarmWorld::_find_field_value(int64_t p_mote, const StringName &p_component, const StringName &p_field, const SwarmField *&r_field) {
 	const ComponentId id = find_component(p_component);
 	ERR_FAIL_COND_V_MSG(id == INVALID_COMPONENT, nullptr, vformat("The component \"%s\" does not exist.", p_component));
-	r_field = find_field_named(registry.get(id), p_field);
+	r_field = registry.get(id).find_field(p_field);
 	ERR_FAIL_NULL_V_MSG(r_field, nullptr, vformat("The component \"%s\" has no field \"%s\".", p_component, p_field));
 	uint8_t *value = get_component_data(mote_from_script(p_mote), id);
 	return value ? value + r_field->offset : nullptr;
@@ -96,7 +87,7 @@ int64_t SwarmWorld::script_define_component(const StringName &p_name, const Dict
 
 int64_t SwarmWorld::script_create_mote(const PackedStringArray &p_components) {
 	LocalVector<ComponentId> ids;
-	if (!_find_components(p_components, ids)) {
+	if (!find_components(p_components, ids)) {
 		return 0;
 	}
 	return int64_t(create_mote(ComponentSet(ids)).get_bits());
@@ -142,7 +133,7 @@ bool SwarmWorld::script_set_value(int64_t p_mote, const StringName &p_component,
 void SwarmWorld::script_run_query(const PackedStringArray &p_with, const PackedStringArray &p_without, const PackedStringArray &p_optional, const Callable &p_callback) {
 	ERR_FAIL_COND_MSG(p_callback.is_null(), "A query needs a callback to run on each table.");
 	SwarmQueryTerms terms;
-	if (!_find_components(p_with, terms.with) || !_find_components(p_without, terms.without) || !_find_components(p_optional, terms.optional)) {
+	if (!find_components(p_with, terms.with) || !find_components(p_without, terms.without) || !find_components(p_optional, terms.optional)) {
 		return;
 	}
 	SwarmQuery query(Ref<SwarmWorld>(this), terms);
