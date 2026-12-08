@@ -432,7 +432,7 @@ TEST_CASE("[Stage][GraphScript] The compile refuses steps whose parameters are w
 TEST_CASE("[Stage][GraphScript] The compile refuses an action or autoload the project lacks, and names the closest") {
 	ProjectSettings *settings = ProjectSettings::get_singleton();
 	settings->set_setting("input/graph_check_jump", Dictionary());
-	settings->set_setting("globals/GraphCheckHud", "*res://graph_check_hud.tscn");
+	settings->set_setting("globals/GraphCheckHud", "*res://graph_check_hud.oscn");
 	check_refused("input_action", { { "action", "\"graph_check_jumb\"" } }, 0, "Did you mean 'graph_check_jump'?");
 	check_refused("autoload", { { "name", "\"GraphCheckHd\"" } }, 0, "Did you mean 'GraphCheckHud'?");
 	check_refused("autoload", { { "name", "\"Zzz\"" } }, 0, "there is no autoload named 'Zzz'.");
@@ -526,7 +526,7 @@ TEST_CASE("[Stage][GraphScript] Entity at path finds a child and names the step 
 }
 
 TEST_CASE("[Stage][GraphScript] Self, Stage, Singleton and Autoload give their objects") {
-	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", "*res://graph_test_autoload.tscn");
+	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", "*res://graph_test_autoload.oscn");
 	Graph graph("go");
 	graph.add(1, "entry");
 	graph.add(2, "self");
