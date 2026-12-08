@@ -348,11 +348,18 @@ bool is_combining(const GraphStepKind &p_kind) {
 	return false;
 }
 
-// The inspector shows only the parameters a step holds, so a variable step starts with an empty
-// name to fill.
-Vector<GraphStepEntry> variable_entries(const GraphStepKind &p_kind) {
+// The inspector shows only the parameters a step holds, so a step starts with an empty name in
+// each parameter that holds one.
+Dictionary named_parameters(const GraphStepKind &p_kind) {
 	Dictionary named;
-	named["name"] = String();
+	for (int i = 0; i < p_kind.names.count; i++) {
+		named[p_kind.names.items[i].key] = String();
+	}
+	return named;
+}
+
+Vector<GraphStepEntry> variable_entries(const GraphStepKind &p_kind) {
+	const Dictionary named = named_parameters(p_kind);
 	Vector<GraphStepEntry> entries = { { p_kind.name, p_kind.category, title(p_kind.name), named } };
 	if (!is_combining(p_kind)) {
 		return entries;
@@ -373,7 +380,7 @@ Vector<GraphStepEntry> kind_entries(const GraphStepKind &p_kind) {
 	if (String(p_kind.category) == "Variables") {
 		return variable_entries(p_kind);
 	}
-	return { { p_kind.name, p_kind.category, title(p_kind.name), Dictionary() } };
+	return { { p_kind.name, p_kind.category, title(p_kind.name), named_parameters(p_kind) } };
 }
 
 Vector<GraphStepEntry> table_entries(const Matcher &p_matcher) {

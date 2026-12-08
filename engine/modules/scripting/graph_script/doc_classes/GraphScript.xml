@@ -95,6 +95,16 @@
 				Returns the first error found when the script was last compiled, or an empty string when it compiled with no error. The error names the function and the step. A function with an error does not run.
 			</description>
 		</method>
+		<method name="get_parameter_names" qualifiers="const">
+			<return type="PackedStringArray" />
+			<param index="0" name="function" type="String" />
+			<param index="1" name="step" type="int" />
+			<param index="2" name="parameter" type="String" />
+			<description>
+				Returns the names that [param parameter] of a step may hold, sorted. An Input action step lists the project's input actions. A Call method step lists the methods of the class it names, or of the base type when it names none. A Get step lists the variables of this script.
+				Returns an empty array for a parameter that takes any text, a path to a file, or a step that does not exist. The editor offers these names in a list, and a step still takes a name that is not in it.
+			</description>
+		</method>
 		<method name="get_payload" qualifiers="const">
 			<return type="String" />
 			<param index="0" name="function" type="String" />
