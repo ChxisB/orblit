@@ -77,6 +77,17 @@ TEST_CASE("[Editor][TodoScanner] A language with a hash comment is read by its d
 	CHECK(items[0].line == 1);
 }
 
+TEST_CASE("[Editor][TodoScanner] BUG, XXX and NOTE are markers and keep the dock order") {
+	const Vector<TodoItem> items = scan("// NOTE: a\n// XXX b\n// BUG: c\n");
+	REQUIRE(items.size() == 3);
+	CHECK(items[0].marker == "NOTE");
+	CHECK(items[1].marker == "XXX");
+	CHECK(items[2].marker == "BUG");
+	const Vector<String> markers = TodoScanner::get_markers();
+	CHECK(markers.find("BUG") < markers.find("HACK"));
+	CHECK(markers.find("HACK") < markers.find("NOTE"));
+}
+
 TEST_CASE("[Editor][TodoScanner] A language with no delimiters has no comments") {
 	CHECK(scan("// TODO: x\n", Vector<String>()).is_empty());
 }
