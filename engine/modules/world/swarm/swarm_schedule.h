@@ -129,6 +129,8 @@ public:
 	// How long the system took in the last phase it ran, or 0 when the schedule has no clock. A system in a
 	// batch reports the time of the whole batch, because its jobs run among the others.
 	[[nodiscard]] uint64_t get_system_usec(uint32_t p_index) const { return entries[p_index].usec; }
+	[[nodiscard]] SwarmPhase get_system_phase(uint32_t p_index) const { return entries[p_index].phase; }
+	[[nodiscard]] bool is_system_parallel(uint32_t p_index) const { return entries[p_index].parallel; }
 	// How many batches the systems of a phase make. A system that is not parallel is a batch of its own.
 	[[nodiscard]] uint32_t get_batch_count(SwarmPhase p_phase) const { return batches[p_phase].size(); }
 
