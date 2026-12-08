@@ -57,7 +57,7 @@ void write_position_2d(const uint8_t *p_value, float *r_row) {
 template <void (*Write)(const uint8_t *, float *)>
 uint32_t write_rows(SwarmQuery &p_query, const SwarmViewLayout &p_layout, float *r_buffer, uint32_t p_limit) {
 	uint32_t written = 0;
-	const SwarmViewSource &transform = p_layout.transform;
+	const SwarmSource &transform = p_layout.transform;
 	p_query.each([&](const SwarmSpan &p_span) {
 		const uint8_t *values = p_span.columns[transform.column] + transform.field_offset;
 		const uint8_t *colors = p_layout.color ? p_span.columns[p_layout.color->column] + p_layout.color->field_offset : nullptr;
@@ -82,47 +82,6 @@ uint32_t write_all(SwarmQuery &p_query, const SwarmViewLayout &p_layout, float *
 			return write_rows<write_position_2d>(p_query, p_layout, r_buffer, p_limit);
 	}
 	return 0;
-}
-
-// "Component.field" as its two names. False when either half is missing.
-bool split_source(const String &p_source, StringName &r_component, StringName &r_field) {
-	const int dot = p_source.find_char('.');
-	if (dot <= 0 || dot == p_source.length() - 1) {
-		return false;
-	}
-	r_component = p_source.substr(0, dot);
-	r_field = p_source.substr(dot + 1);
-	return true;
-}
-
-// Looks up a source, or says why it cannot be used. `p_accepted` has a bit for each field type that fits.
-String find_source(const SwarmWorld &p_world, const String &p_text, uint32_t p_accepted, SwarmViewSource &r_source) {
-	StringName component_name;
-	StringName field_name;
-	if (!split_source(p_text, component_name, field_name)) {
-		return vformat("\"%s\" is not a source. Write it as \"Component.field\".", p_text);
-	}
-	const ComponentId id = p_world.find_component(component_name);
-	if (id == INVALID_COMPONENT) {
-		return vformat("The component \"%s\" does not exist in the world yet.", component_name);
-	}
-	const SwarmComponent &info = p_world.get_component_info(id);
-	const SwarmField *field = info.find_field(field_name);
-	if (field == nullptr) {
-		return vformat("The component \"%s\" has no field \"%s\".", component_name, field_name);
-	}
-	if (!(p_accepted & (1u << field->type))) {
-		return vformat("The field \"%s\" has a type the view cannot draw from.", p_text);
-	}
-	r_source.component = id;
-	r_source.type = field->type;
-	r_source.component_size = info.size;
-	r_source.field_offset = field->offset;
-	return String();
-}
-
-constexpr uint32_t type_bit(SwarmFieldType p_type) {
-	return 1u << p_type;
 }
 
 // The kind and size of an instance for this MultiMesh and transform field.
@@ -198,8 +157,8 @@ String SwarmView::_read_layout(const SwarmWorld &p_world, SwarmViewLayout &r_lay
 		return "The view has no MultiMesh.";
 	}
 	const bool is_3d = multimesh->get_transform_format() == MultiMesh::TRANSFORM_3D;
-	const uint32_t accepted = is_3d ? type_bit(FIELD_TRANSFORM3D) : (type_bit(FIELD_TRANSFORM3D) | type_bit(FIELD_VECTOR2));
-	String problem = find_source(p_world, transform_source, accepted, r_layout.transform);
+	const uint32_t accepted = SwarmSource::type_bit(FIELD_TRANSFORM3D) | (is_3d ? 0 : SwarmSource::type_bit(FIELD_VECTOR2));
+	String problem = SwarmSource::find(p_world, transform_source, accepted, r_layout.transform);
 	if (!problem.is_empty()) {
 		return problem;
 	}
@@ -210,8 +169,8 @@ String SwarmView::_read_layout(const SwarmWorld &p_world, SwarmViewLayout &r_lay
 	if (!multimesh->is_using_colors()) {
 		return "The view has a color source, so its MultiMesh needs use_colors turned on.";
 	}
-	SwarmViewSource color;
-	problem = find_source(p_world, color_source, type_bit(FIELD_COLOR), color);
+	SwarmSource color;
+	problem = SwarmSource::find(p_world, color_source, SwarmSource::type_bit(FIELD_COLOR), color);
 	color.column = color.component == r_layout.transform.component ? 0 : 1;
 	r_layout.color = color;
 	return problem;
