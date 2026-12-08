@@ -142,6 +142,76 @@ TEST_CASE("[Stage][SwarmAnchor] An anchor makes its mote from the template on en
 	CHECK(shapes.world->get_mote_count() == 1);
 }
 
+// The "mote/..." properties of an anchor, as "name:type:usage" joined by commas.
+static String mote_properties(const SwarmAnchor &p_anchor) {
+	List<PropertyInfo> list;
+	p_anchor.get_property_list(&list);
+	Vector<String> found;
+	for (const PropertyInfo &info : list) {
+		if (info.name.begins_with("mote/")) {
+			found.push_back(vformat("%s:%d:%d", info.name, int(info.type), int(info.usage)));
+		}
+	}
+	return TestSwarmSchedule::joined(found);
+}
+
+TEST_CASE("[Stage][SwarmAnchor] An anchor lists the fields of its live mote from the schema, and none are saved") {
+	Shapes shapes(stage().get_swarm());
+	CHECK(shapes.world->register_schema("Marked", {}) != INVALID_COMPONENT);
+	CHECK(shapes.world->register_schema("With/slash", { { "value", FIELD_FLOAT } }) != INVALID_COMPONENT);
+	Dictionary components = shapes.tmpl->get_components();
+	components["Marked"] = Dictionary();
+	components["With/slash"] = Dictionary();
+	shapes.tmpl->set_components(components);
+	SwarmAnchor *anchor = memnew(SwarmAnchor);
+	anchor->set_template(shapes.tmpl);
+	CHECK(mote_properties(*anchor) == "");
+	stage().get_root()->add_child(anchor);
+
+	const String field = vformat(":%d:%d", int(Variant::VECTOR3), int(PROPERTY_USAGE_EDITOR));
+	const String tag = vformat(":%d:%d", int(Variant::BOOL), int(PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_READ_ONLY));
+	CHECK(mote_properties(*anchor) == "mote/Position/value" + field + ",mote/Velocity/value" + field + ",mote/Marked" + tag);
+
+	const MoteId mote = MoteId::from_bits(uint64_t(anchor->get_mote()));
+	CHECK(shapes.world->remove_component(mote, shapes.parts.velocity));
+	CHECK(mote_properties(*anchor) == "mote/Position/value" + field + ",mote/Marked" + tag);
+
+	stage().get_root()->remove_child(anchor);
+	CHECK(mote_properties(*anchor) == "");
+	memdelete(anchor);
+}
+
+TEST_CASE("[Stage][SwarmAnchor] A mote property reads and writes the value in the world") {
+	Shapes shapes(stage().get_swarm());
+	CHECK(shapes.world->register_schema("Marked", {}) != INVALID_COMPONENT);
+	Dictionary components = shapes.tmpl->get_components();
+	components["Marked"] = Dictionary();
+	shapes.tmpl->set_components(components);
+	SwarmAnchor *anchor = memnew(SwarmAnchor);
+	anchor->set_template(shapes.tmpl);
+	stage().get_root()->add_child(anchor);
+	const MoteId mote = MoteId::from_bits(uint64_t(anchor->get_mote()));
+
+	CHECK(anchor->get("mote/Position/value") == Variant(Vector3(1, 2, 3)));
+	CHECK(anchor->get("mote/Marked") == Variant(true));
+	anchor->set("mote/Position/value", Vector3(4, 5, 6));
+	CHECK(shapes.position_of(mote) == Vector3(4, 5, 6));
+
+	bool valid = true;
+	anchor->set("mote/Marked", false, &valid);
+	CHECK_FALSE(valid);
+	for (const char *name : { "mote/Position", "mote/Position/missing", "mote/Missing/value", "mote/Marked/value", "mote/" }) {
+		valid = true;
+		CHECK(anchor->get(name, &valid).get_type() == Variant::NIL);
+		CHECK_FALSE(valid);
+	}
+
+	CHECK(shapes.world->destroy_mote(mote));
+	valid = true;
+	CHECK(anchor->get("mote/Position/value", &valid).get_type() == Variant::NIL);
+	CHECK_FALSE(valid);
+}
+
 TEST_CASE("[Stage][SwarmAnchor] An anchor with no template makes a mote with no components") {
 	SwarmAnchor *anchor = memnew(SwarmAnchor);
 	stage().get_root()->add_child(anchor);

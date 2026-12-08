@@ -143,6 +143,10 @@ void unpack_column(const SwarmComponent &p_component, uint8_t *p_column, uint32_
 
 namespace SwarmBulk {
 
+Variant::Type get_held_type(SwarmFieldType p_type) {
+	return CODECS[p_type].held;
+}
+
 Variant read_field(SwarmFieldType p_type, const uint8_t *p_value) {
 	return CODECS[p_type].load(p_value);
 }

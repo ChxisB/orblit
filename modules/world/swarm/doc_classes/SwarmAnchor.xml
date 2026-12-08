@@ -7,6 +7,7 @@
 		An anchor makes a mote when it enters a stage and destroys it when it leaves, so a level designer can place one in a scene and a system can read the mote it makes. The mote is made in the stage's world, from [member template] if there is one and with no components if there is not.
 		A mote that a system destroyed earlier is left alone when the anchor leaves. A stage that only edits a scene makes no mote, so an anchor placed in the editor does not fill the editor's world.
 		The anchor does not copy values between the node and the mote. A system reads the mote through [method get_mote].
+		While the mote lives, the anchor lists what it holds as properties named [code]mote/Component/field[/code], typed from the component's schema. The inspector of a running game shows them under the anchor in the remote scene tree, and a change there is written to the world. A tag shows as a [code]true[/code] that cannot be changed. These properties are not saved with a scene.
 	</description>
 	<tutorials>
 	</tutorials>
