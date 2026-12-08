@@ -373,22 +373,20 @@ static void _set_pill(const Ref<EditorTheme> &in_theme, const StringName &in_typ
 	in_theme->set_stylebox(CoreStringName(normal), in_type_arg, box);
 }
 
-// A project is a flat row with a hairline under it. The hover, selected and focus styles draw over it.
-static void _shape_project_rows(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(10);
+// A project is a panel card with its picture on top. The hover, selected and focus styles draw over it.
+static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const int radius = EDSCALE_RND(14);
 	const Color clear(0, 0, 0, 0);
 
-	Ref<StyleBoxFlat> row = _box(clear, in_palette.line, 0, 12);
-	row->set_border_width_all(0);
-	row->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
-	row->set_content_margin_all(EDSCALE_RND(12));
-	in_theme->set_type_variation("LauncherProjectRow", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherProjectRow", row);
+	Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.line, radius, 0);
+	card->set_content_margin_all(EDSCALE_RND(10));
+	in_theme->set_type_variation("LauncherProjectCard", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherProjectCard", card);
 
-	Ref<StyleBoxFlat> tile = _box(in_palette.field, clear, radius, 7);
-	tile->set_content_margin_all(EDSCALE_RND(7));
-	in_theme->set_type_variation("LauncherRowTile", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherRowTile", tile);
+	Ref<StyleBoxFlat> picture = _box(in_palette.field, clear, EDSCALE_RND(8), 0);
+	picture->set_content_margin_all(0);
+	in_theme->set_type_variation("LauncherCardPicture", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherCardPicture", picture);
 
 	const int menu_radius = EDSCALE_RND(8);
 	in_theme->set_type_variation("LauncherRowMenu", "Button");
@@ -397,9 +395,8 @@ static void _shape_project_rows(const Ref<EditorTheme> &in_theme, const EditorPa
 	_set_color_set(in_theme, "LauncherRowMenu", { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.text);
 
 	_set_label_look(in_theme, "LauncherRowTitle", in_palette.text, "bold", 15);
-	_set_label_look(in_theme, "LauncherRowPath", in_palette.text_dim, "source", 12);
 	_set_label_look(in_theme, "LauncherRowMeta", in_palette.text_dim, "main", 13);
-	for (const StringName &label : { CACHED_NAME("LauncherRowTitle"), CACHED_NAME("LauncherRowPath"), CACHED_NAME("LauncherRowMeta") }) {
+	for (const StringName &label : { CACHED_NAME("LauncherRowTitle"), CACHED_NAME("LauncherRowMeta") }) {
 		_set_label_space(in_theme, label, 0, 0);
 	}
 
@@ -548,7 +545,7 @@ static void _shape_launcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 
 	_shape_launcher_text(in_theme, in_palette);
 	_shape_launcher_buttons(in_theme, in_palette);
-	_shape_project_rows(in_theme, in_palette);
+	_shape_project_cards(in_theme, in_palette);
 	_shape_project_steps(in_theme, in_palette);
 }
 
