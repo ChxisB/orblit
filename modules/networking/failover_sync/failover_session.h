@@ -18,7 +18,7 @@
 // The shadow keeps a warm copy of the match from the host's states and checks
 // each one against the inputs the host says it applied. When the host goes
 // quiet, a majority of the players agree and the shadow takes over without a
-// reload. The standby does the same when the host and the shadow are both gone.
+// reload. With two seats left it needs no vote, because nobody else can give one. The standby does the same when the host and the shadow are both gone.
 // The session owns no clock, socket or random source. Every call that needs
 // time takes it in milliseconds, and every packet goes out through the link.
 class FailoverSession final {
@@ -124,7 +124,7 @@ private:
 	void adopt_state(const FailoverStatePacket &in_packet, int64_t in_now_ms);
 	bool is_credible_claim(const FailoverHeader &in_header, int64_t in_now_ms) const;
 	bool is_newer_authority(const FailoverHeader &in_header, int64_t in_now_ms) const;
-	void count_foreign(const FailoverHeader &in_header, int64_t in_now_ms);
+	void record_foreign(const FailoverHeader &in_header, int64_t in_now_ms);
 	bool rebuild_envelope(const FailoverStatePacket &in_packet);
 	void sync_view(int64_t in_tick, const int64_t *in_envelope);
 	void replay_view(int64_t in_tick, const int64_t *in_envelope, int64_t in_target);
@@ -143,7 +143,7 @@ private:
 	void set_authority(int in_seat, int in_epoch_arg);
 
 public:
-	// `in_config` must pass `FailoverConfig::validate`.
+	// `in_config` must pass `FailoverConfig::validate`, or the program stops.
 	FailoverSession(const FailoverConfig &in_config, RollbackGame &in_game, RollbackLink &in_link);
 
 	// Sets a slot of the first state. Every peer must set the same values,
