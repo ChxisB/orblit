@@ -54,8 +54,6 @@ class SwarmWorld : public RefCounted {
 	[[nodiscard]] uint32_t _take_slot();
 	void _drop_row(uint32_t in_archetype, uint32_t in_row_arg);
 	void _move_to(uint32_t in_slot, uint32_t in_archetype);
-	// The ids of the named components. False, with the first missing name printed, when one does not exist.
-	[[nodiscard]] bool _find_components(const PackedStringArray &in_names, LocalVector<ComponentId> &out_ids) const;
 	// The value of a field, which is in the mote's table. nullptr, with the reason printed, for a bad mote, component or field.
 	[[nodiscard]] uint8_t *_find_field_value(int64_t in_mote, const StringName &in_component, const StringName &in_field, const SwarmField *&out_field);
 
@@ -71,6 +69,8 @@ public:
 	template <class T>
 	[[nodiscard]] ComponentId register_native(const StringName &in_name_arg, const LocalVector<SwarmField> &in_fields) { return registry.add_native<T>(in_name_arg, in_fields); }
 	[[nodiscard]] ComponentId find_component(const StringName &in_name_arg) const { return registry.find(in_name_arg); }
+	// Appends the ids of the named components. False, with the first missing name printed, when one does not exist.
+	[[nodiscard]] bool find_components(const PackedStringArray &in_names, LocalVector<ComponentId> &out_ids) const;
 	[[nodiscard]] const SwarmComponent &get_component_info(ComponentId in_component) const;
 	[[nodiscard]] uint32_t get_component_count() const { return registry.get_count(); }
 
