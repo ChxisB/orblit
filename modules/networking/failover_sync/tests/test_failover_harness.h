@@ -122,6 +122,7 @@ public:
 
 	void crash(int in_seat) { crashed[in_seat] = true; }
 	void block(int in_from, int in_to) { blocked[in_from][in_to] = true; }
+	void unblock(int in_from, int in_to) { blocked[in_from][in_to] = false; }
 	void watch(int in_seat) { watched = in_seat; }
 
 	void step_frame() {

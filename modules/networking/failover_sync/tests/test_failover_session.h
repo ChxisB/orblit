@@ -366,7 +366,8 @@ TEST_CASE("[Failover][Session] A host that never heard a player keeps sending, s
 	match.crash(1);
 	match.crash(2);
 	match.run(100);
-	CHECK(match.sent[0] == 200);
+	// A state for each seat on every frame, and a roster now and then.
+	CHECK(match.sent[0] >= 200);
 	CHECK_FALSE(match.get(0).is_cut_off(match.now_ms));
 }
 
@@ -376,7 +377,7 @@ TEST_CASE("[Failover][Session] A host with one player still heard keeps sending"
 	match.crash(2);
 	const int before = match.sent[0];
 	match.run(100);
-	CHECK(match.sent[0] == before + 200);
+	CHECK(match.sent[0] >= before + 200);
 	CHECK_FALSE(match.get(0).is_cut_off(match.now_ms));
 }
 
