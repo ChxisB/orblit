@@ -85,7 +85,7 @@ bool _marker_of(const String &in_comment_arg, const Vector<String> &in_markers, 
 } // namespace
 
 Vector<String> TodoScanner::get_markers() {
-	return { "TODO", "FIXME", "HACK" };
+	return { "TODO", "FIXME", "BUG", "HACK", "XXX", "NOTE" };
 }
 
 Vector<TodoItem> TodoScanner::scan_text(const String &in_path, const String &in_text, const Vector<String> &in_delimiters) {
