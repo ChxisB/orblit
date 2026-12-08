@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/object/editor_language.h"
+#include "editor/widgets/code_symbols.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/code_edit.h"
 #include "scene/ui/dialogs.h"
@@ -149,6 +150,12 @@ class CodeTextEditor : public VBoxContainer {
 	float idle_time = 0.0f;
 	float idle_time_with_errors = 0.0f;
 	bool code_complete_enabled = true;
+	bool show_indent_guides = true;
+	bool show_breadcrumbs = true;
+	HBoxContainer *breadcrumb_bar = nullptr;
+	Timer *symbols_timer = nullptr;
+	Vector<CodeSymbol> symbols;
+	Vector<int> breadcrumb_chain;
 	Timer *code_complete_timer = nullptr;
 	int code_complete_timer_line = 0;
 
@@ -162,6 +169,12 @@ class CodeTextEditor : public VBoxContainer {
 	Dictionary previous_state;
 
 	void _update_text_editor_theme();
+	void _draw_indent_guides();
+	void _queue_symbols_update();
+	void _update_symbols();
+	void _update_breadcrumbs();
+	void _rebuild_breadcrumbs(const Vector<int> &p_chain);
+	void _add_crumb(const String &p_text, int p_line);
 	void _update_font_ligatures();
 	void _complete_request();
 	Ref<Texture2D> _get_completion_icon(const EditorLanguage::CompletionOption &p_option);
