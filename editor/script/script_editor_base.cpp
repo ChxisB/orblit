@@ -12,6 +12,7 @@
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/widgets/code_snippet_tool.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/shader_include.h"
 #include "scene/ui/menu_button.h"
@@ -176,6 +177,9 @@ TextEditorBase::EditMenus::EditMenus(DocumentEditorContainer *p_document_editor_
 	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/duplicate_selection"), EDIT_DUPLICATE_SELECTION);
 	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/duplicate_lines"), EDIT_DUPLICATE_LINES);
 	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/toggle_word_wrap"), EDIT_TOGGLE_WORD_WRAP);
+	edit_menu->get_popup()->add_separator();
+	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/insert_snippet"), EDIT_INSERT_SNIPPET);
+	edit_menu->get_popup()->add_shortcut(ED_GET_SHORTCUT("script_text_editor/save_snippet"), EDIT_SAVE_SNIPPET);
 	edit_menu->get_popup()->add_separator();
 	{
 		edit_menu_line = memnew(PopupMenu);
@@ -387,6 +391,7 @@ bool TextEditorBase::_edit_option(int p_op) {
 		case EDIT_TOGGLE_WORD_WRAP:
 		case EDIT_UNFOLD_ALL_LINES:
 		case EDIT_EMOJI_AND_SYMBOL:
+		case EDIT_INSERT_SNIPPET:
 		case SEARCH_FIND_NEXT:
 		case SEARCH_FIND_PREV:
 		case BOOKMARK_TOGGLE:
@@ -505,6 +510,12 @@ bool TextEditorBase::_edit_option(int p_op) {
 		} break;
 		case EDIT_EMOJI_AND_SYMBOL: {
 			tx->show_emoji_and_symbol_picker();
+		} break;
+		case EDIT_INSERT_SNIPPET: {
+			code_editor->get_snippet_tool()->show_menu();
+		} break;
+		case EDIT_SAVE_SNIPPET: {
+			code_editor->get_snippet_tool()->ask_name();
 		} break;
 		case EDIT_TOGGLE_FOLD_LINE: {
 			tx->toggle_foldable_lines_at_carets();
