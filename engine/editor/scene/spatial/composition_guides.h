@@ -25,10 +25,10 @@ struct FrameRatio {
 };
 
 constexpr FrameRatio FRAME_RATIOS[] = {
-	{ "4:3", 4.0 / 3.0 },
-	{ "16:9", 16.0 / 9.0 },
-	{ "21:9", 21.0 / 9.0 },
-	{ "2.39:1", 2.39 },
+	{ "4:3", real_t(4.0 / 3.0) },
+	{ "16:9", real_t(16.0 / 9.0) },
+	{ "21:9", real_t(21.0 / 9.0) },
+	{ "2.39:1", real_t(2.39) },
 };
 
 constexpr int FRAME_RATIO_COUNT = sizeof(FRAME_RATIOS) / sizeof(FRAME_RATIOS[0]);
