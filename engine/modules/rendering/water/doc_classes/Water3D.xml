@@ -9,6 +9,7 @@
 		The waves are Gerstner waves. The table of waves is made once from the wave properties, so changing a property costs a small array write and no allocation. The renderer sets how many waves are summed: 8 on Forward+, 4 on Mobile and 3 on Compatibility. The wave table and the shader use the same count, so [method get_height_at] and the picture agree on every tier.
 		Water reads the depth of the screen and the colour of the screen, so it needs a renderer that gives both. The entity casts no shadows.
 		In a game the entity moves its clock each frame and writes one shader value. With [member time_scale] at [code]0[/code] the frame work is off and the water holds still. In the editor the water stays still.
+		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the cells of the grid, so a coarse [member cell_size] gives large facets, and a short [member wavelength] on a coarse grid looks jagged by design.
 		The mesh has at most 256 cells on a side, however large [member size] is. A wide sea needs a larger [member cell_size].
 		While the entity is in the stage, it is also known to [WaterSystem].
 	</description>
@@ -49,6 +50,9 @@
 		<member name="clarity" type="float" setter="set_clarity" getter="get_clarity" default="2.5">
 			The depth in meters at which the water is [member deep_color]. A small value gives murky water. It cannot go below [code]0.1[/code].
 		</member>
+		<member name="color_steps" type="int" setter="set_color_steps" getter="get_color_steps" default="4">
+			How many bands the depth color has when [member style] is [constant STYLE_LOW_POLY]. It cannot go below [code]2[/code]. The smooth style ignores it.
+		</member>
 		<member name="deep_color" type="Color" setter="set_deep_color" getter="get_deep_color" default="Color(0.02, 0.12, 0.25, 1)">
 			The colour of deep water.
 		</member>
@@ -67,6 +71,9 @@
 		<member name="steepness" type="float" setter="set_steepness" getter="get_steepness" default="0.5">
 			How sharp the crests are, from [code]0[/code] for round swells to [code]1[/code] for the sharpest crests that do not fold over. Values outside the range are clamped. The table of waves splits the value between its waves, so the sum never folds.
 		</member>
+		<member name="style" type="int" setter="set_style" getter="get_style" enum="Water3D.Style" default="0">
+			How the water is shaded. Low poly shades every face of the grid flat, bands the depth color in [member color_steps] steps and gives the foam a hard edge. The waves, [method get_height_at] and [WaterSystem] are the same in both styles.
+		</member>
 		<member name="time_scale" type="float" setter="set_time_scale" getter="get_time_scale" default="1.0">
 			How fast the clock runs. [code]0[/code] stops the clock and turns off the work each frame.
 		</member>
@@ -83,4 +90,12 @@
 			The direction the largest wave travels, in degrees on the XZ plane.
 		</member>
 	</members>
+	<constants>
+		<constant name="STYLE_SMOOTH" value="0" enum="Style">
+			The surface is smooth, with a normal that follows the waves.
+		</constant>
+		<constant name="STYLE_LOW_POLY" value="1" enum="Style">
+			Every face of the grid is flat. A larger [member cell_size] gives larger faces.
+		</constant>
+	</constants>
 </class>
