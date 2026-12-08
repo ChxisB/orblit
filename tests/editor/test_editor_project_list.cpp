@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_editor_project_list)
 
 #ifdef TOOLS_ENABLED
 
+#include "editor/file_system/project_card.h"
 #include "editor/project_manager/project_list.h"
 #include "scene/ui/label.h"
 
@@ -47,6 +48,24 @@ TEST_CASE("[Editor][ProjectList] A row shows two tags and counts the rest") {
 	CHECK(found_count);
 
 	memdelete(list);
+}
+
+TEST_CASE("[Editor][ProjectList] A card picture is the middle of the view at 16:9") {
+	for (const Size2i view : { Size2i(1600, 900), Size2i(2000, 450), Size2i(320, 1000), Size2i(3, 1) }) {
+		// Green in the middle 16:9 part of the view and blue outside it, so any blue in the card is a bad crop.
+		Ref<Image> image = Image::create_empty(view.x, view.y, false, Image::FORMAT_RGBA8);
+		image->fill(Color(0, 0, 1));
+		const Size2i middle = view.x * 9 > view.y * 16 ? Size2i(view.y * 16 / 9, view.y) : Size2i(view.x, view.x * 9 / 16);
+		image->fill_rect(Rect2i((view - middle) / 2, middle), Color(0, 1, 0));
+
+		const Ref<Image> card = ProjectCard::make_image(image);
+		CHECK(card->get_width() == ProjectCard::WIDTH);
+		CHECK(card->get_height() == ProjectCard::HEIGHT);
+		for (const Vector2i pixel : { Vector2i(0, 0), Vector2i(ProjectCard::WIDTH - 1, ProjectCard::HEIGHT - 1), Vector2i(ProjectCard::WIDTH / 2, ProjectCard::HEIGHT / 2) }) {
+			CHECK_MESSAGE(card->get_pixel(pixel.x, pixel.y).g > 0.9f, "The card keeps the middle of a ", view, " view.");
+			CHECK(card->get_pixel(pixel.x, pixel.y).b < 0.1f);
+		}
+	}
 }
 
 } // namespace TestEditorProjectList

@@ -58,6 +58,7 @@
 #include "editor/export/register_exporters.h"
 #include "editor/file_system/dependency_editor.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/file_system/project_card.h"
 #include "editor/import/audio_stream_import_settings.h"
 #include "editor/import/dynamic_font_import_settings.h"
 #include "editor/import/fbx_importer_manager.h"
@@ -2316,6 +2317,12 @@ void EditorNode::_find_node_types(Entity *p_node, int &count_2d, int &count_3d) 
 	}
 }
 
+// The card shows the game's main scene. A project with no main scene yet shows the scene saved last.
+static bool _is_card_scene(const String &p_file) {
+	const String main_scene = ResourceUID::ensure_path_nocheck(GLOBAL_GET("application/run/main_scene"));
+	return main_scene.is_empty() || main_scene == p_file;
+}
+
 void EditorNode::_save_scene_with_preview(String p_file, int p_idx) {
 	save_scene_progress = memnew(EditorProgress("save", TTR("Saving Scene"), 4));
 
@@ -2354,6 +2361,12 @@ void EditorNode::_save_scene_with_preview(String p_file, int p_idx) {
 
 		if (img.is_valid() && img->get_width() > 0 && img->get_height() > 0) {
 			img = img->duplicate();
+
+			// The view only shows the saved scene when it is the one on screen.
+			const bool on_screen = p_idx == -1 || p_idx == editor_data.get_edited_scene();
+			if (c2d + c3d > 0 && on_screen && _is_card_scene(p_file)) {
+				ProjectCard::make_image(img)->save_png(ProjectSettings::get_singleton()->get_project_data_path().path_join(ProjectCard::FILE_NAME));
+			}
 
 			save_scene_progress->step(TTR("Creating Thumbnail"), 3);
 
