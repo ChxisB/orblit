@@ -355,6 +355,8 @@ public:
 	// The stage's Swarm world and the schedule that runs its systems. Both are made on first use.
 	Ref<SwarmWorld> get_swarm();
 	Ref<SwarmSchedule> get_swarm_schedule();
+	// Whether either of them has been made, so a reader can look without making them.
+	bool has_swarm() const { return swarm_schedule.is_valid(); }
 #endif
 
 #ifdef DEBUG_ENABLED
