@@ -39,7 +39,7 @@ TEST_CASE("[Stage][Spacer] Space sets the minimum size") {
 	memdelete(spacer);
 }
 
-TEST_CASE("[Stage][Spacer] Pushes its neighbour along a box") {
+TEST_CASE("[Stage][Spacer] Pushes its neighbor along a box") {
 	VBoxContainer *vbox_container = memnew(VBoxContainer);
 	Stage::get_singleton()->get_root()->add_child(vbox_container);
 	vbox_container->set_size(Size2(100, 200));
