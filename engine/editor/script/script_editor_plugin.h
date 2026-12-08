@@ -125,6 +125,7 @@ public:
 class EditorScriptCodeCompletionCache;
 class FindInFiles;
 class TextFile;
+class CodeFileDialog;
 class ShaderCreateDialog;
 
 class DocumentEditorContainer : public MarginContainer, public LogicModes {
@@ -211,7 +212,6 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	LocalVector<ScriptEditorBase::EditMenusBase *> editor_menus;
 
 	PopupMenu *recent_scripts = nullptr;
-	PopupMenu *code_script_types = nullptr;
 	PopupMenu *theme_submenu = nullptr;
 
 	Button *help_search = nullptr;
@@ -230,6 +230,7 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 
 	EditorFileDialog *file_dialog = nullptr;
 	ScriptCreateDialog *script_create_dialog = nullptr;
+	CodeFileDialog *code_file_dialog = nullptr;
 	ShaderCreateDialog *shader_create_dialog = nullptr;
 
 	float zoom_factor = 1.0f;
@@ -359,7 +360,8 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	void _select_mode(Mode p_mode);
 	void _follow_current_tab();
 	void _update_mode_area();
-	void _new_code_script(int p_type);
+	void _code_files_created(const PackedStringArray &p_paths);
+	void _register_text_file(const String &p_file);
 
 	Ref<ConfigFile> script_editor_cache;
 	String cache_path;
