@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwfMovie" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A vector animation loaded from a [code].swf[/code] file.
+	</brief_description>
+	<description>
+		A movie holds the shapes, nested clips and timeline of a SWF file. Put a [code].swf[/code] file in the project and the editor loads it as a [SwfMovie]. Show it with a [SwfPlayer2D].
+		The movie reads FWS and CWS files. Shapes with solid fills and strokes are drawn, along with nested clips, placement, motion and colour changes. A gradient fill is drawn as one flat colour, the average of its stops. These are left out: bitmaps, text, morphs, masks, filters, blend modes, sound and ActionScript. A ZWS file needs LZMA, which the engine does not have, so it does not load.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_background_color" qualifiers="const">
+			<return type="Color" />
+			<description>
+				Returns the background colour set in the file.
+			</description>
+		</method>
+		<method name="get_frame_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many frames the main timeline has.
+			</description>
+		</method>
+		<method name="get_frame_rate" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the frames per second the file asks for.
+			</description>
+		</method>
+		<method name="get_stage_rect" qualifiers="const">
+			<return type="Rect2" />
+			<description>
+				Returns the stage of the file, in pixels. It is the area the author meant to show.
+			</description>
+		</method>
+		<method name="load_bytes">
+			<return type="int" enum="Error" />
+			<param index="0" name="bytes" type="PackedByteArray" />
+			<description>
+				Replaces the movie with the SWF file in [param bytes]. Returns [constant ERR_FILE_UNRECOGNIZED] if the bytes are not a SWF file, [constant ERR_UNAVAILABLE] for a ZWS file and [constant ERR_FILE_CORRUPT] for a file that is cut short or broken. A file that fails to load leaves the movie as it was.
+			</description>
+		</method>
+	</methods>
+</class>
