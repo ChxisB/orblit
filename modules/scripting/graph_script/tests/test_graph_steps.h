@@ -560,6 +560,37 @@ TEST_CASE("[Stage][GraphScript] Self, Stage, Singleton and Autoload give their o
 	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", Variant());
 }
 
+TEST_CASE("[Stage][GraphScript] In group asks an entity, and Entities in group lists the stage's") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "self");
+	graph.add(3, "in_group");
+	graph.set(3, "group", "\"graph_test_enemies\"");
+	graph.wire(2, OUT_PORT, 3, 0);
+	graph.add(4, "entities_in_group");
+	graph.set(4, "group", "\"graph_test_enemies\"");
+	graph.add(5, "make_array");
+	CHECK(graph.script->set_step_pins("go", 5, 2) == OK);
+	graph.wire(3, OUT_PORT, 5, 0);
+	graph.wire(4, OUT_PORT, 5, 1);
+	add_return(graph, 6, 5, OUT_PORT);
+	graph.wire(1, THEN, 6, RUN);
+
+	Entity *entity = attach(graph.script);
+	Stage::get_singleton()->get_root()->add_child(entity);
+	Array found = entity->call("go");
+	CHECK(found[0] == Variant(false));
+	CHECK(Array(found[1]).is_empty());
+
+	entity->add_to_group("graph_test_enemies");
+	found = entity->call("go");
+	CHECK(found[0] == Variant(true));
+	const Array members = found[1];
+	REQUIRE(members.size() == 1);
+	CHECK(members[0].get_validated_object() == entity);
+	memdelete(entity);
+}
+
 TEST_CASE("[Stage][GraphScript] Instantiate prefab returns a detached root") {
 	Graph graph("go");
 	graph.variable("source", Variant::OBJECT);

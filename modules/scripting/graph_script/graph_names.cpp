@@ -13,7 +13,7 @@
 namespace {
 
 // In the order of GraphNameSource.
-constexpr const char *SOURCE_NAMES[] = { "input_action", "autoload", "singleton", "class", "method", "property", "signal", "function", "variable", "local", "file" };
+constexpr const char *SOURCE_NAMES[] = { "input_action", "autoload", "group", "singleton", "class", "method", "property", "signal", "function", "variable", "local", "file" };
 static_assert(sizeof(SOURCE_NAMES) / sizeof(SOURCE_NAMES[0]) == size_t(GraphNameSource::FILE) + 1);
 
 // InputMap suggests an action at this similarity or more, so a graph does the same.
@@ -50,6 +50,14 @@ Vector<String> autoload_names() {
 	Vector<String> names;
 	for (const KeyValue<StringName, ProjectSettings::AutoloadInfo> &autoload : ProjectSettings::get_singleton()->get_autoload_list()) {
 		names.push_back(autoload.key);
+	}
+	return names;
+}
+
+Vector<String> group_names() {
+	Vector<String> names;
+	for (const KeyValue<StringName, String> &group : ProjectSettings::get_singleton()->get_global_groups_list()) {
+		names.push_back(group.key);
 	}
 	return names;
 }
@@ -179,6 +187,8 @@ PackedStringArray GraphNames::get_names(GraphNameSource p_source, const StringNa
 			return sorted(action_names());
 		case GraphNameSource::AUTOLOAD:
 			return sorted(autoload_names());
+		case GraphNameSource::GROUP:
+			return sorted(group_names());
 		case GraphNameSource::SINGLETON:
 			return sorted(singleton_names());
 		case GraphNameSource::CLASS:
