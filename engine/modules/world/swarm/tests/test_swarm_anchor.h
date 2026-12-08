@@ -233,6 +233,22 @@ TEST_CASE("[Stage][SwarmAnchor] An anchor that enters and leaves while a system 
 	memdelete(anchor);
 }
 
+TEST_CASE("[Stage][SwarmAnchor] An anchor freed before the end of the frame leaves no mote and no error") {
+	const Shapes shapes(stage().get_swarm());
+	SwarmAnchor *anchor = memnew(SwarmAnchor);
+	anchor->set_template(shapes.tmpl);
+	ErrorCounter errors;
+	{
+		const SwarmLock lock(*shapes.world.ptr());
+		stage().get_root()->add_child(anchor);
+		stage().get_root()->remove_child(anchor);
+		memdelete(anchor);
+	}
+	MessageQueue::get_singleton()->flush();
+	CHECK(shapes.world->get_mote_count() == 0);
+	CHECK(errors.count == 0);
+}
+
 TEST_CASE("[Stage][SwarmAnchor] An anchor with a template the world refuses is in the stage with no mote") {
 	const Shapes shapes(stage().get_swarm());
 	Dictionary components;
