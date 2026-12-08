@@ -38,6 +38,7 @@ class ProjectListItemControl : public PanelContainer {
 
 	bool project_is_missing = false;
 	bool icon_needs_reload = true;
+	uint32_t shape_seed = 0;
 	bool is_selected = false;
 	bool is_focus_hidden = false;
 	bool is_hovering = false;
@@ -56,6 +57,7 @@ class ProjectListItemControl : public PanelContainer {
 	VersionMatchType version_match_type = VersionMatchType::PROJECT_USES_SAME;
 
 	void _fit_picture();
+	void _draw_shapes();
 	void _update_favorite_button_focus_color();
 	void _update_favorite_look();
 	void _favorite_button_pressed();
@@ -76,8 +78,8 @@ protected:
 public:
 	void set_project_title(const String &p_title);
 	void set_tags(const PackedStringArray &p_tags, ProjectList *p_parent_list);
-	void set_project_icon(const Ref<Texture2D> &p_icon);
 	void set_project_picture(const Ref<Texture2D> &p_picture);
+	void set_shape_seed(uint32_t p_seed);
 	void set_last_edited_info(const String &p_info);
 	void set_project_version(const String &p_version);
 	void set_unsupported_features(PackedStringArray p_features);
@@ -128,7 +130,6 @@ public:
 		PackedStringArray tags;
 		String tag_sort_string;
 		String path;
-		String icon;
 		String main_scene;
 		PackedStringArray unsupported_features;
 		uint64_t last_edited = 0;
@@ -146,7 +147,6 @@ public:
 				const String &p_project_version,
 				const PackedStringArray &p_tags,
 				const String &p_path,
-				const String &p_icon,
 				const String &p_main_scene,
 				const PackedStringArray &p_unsupported_features,
 				uint64_t p_last_edited,
@@ -160,7 +160,6 @@ public:
 			project_version = p_project_version;
 			tags = p_tags;
 			path = p_path;
-			icon = p_icon;
 			main_scene = p_main_scene;
 			unsupported_features = p_unsupported_features;
 			last_edited = p_last_edited;
