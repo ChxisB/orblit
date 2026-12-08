@@ -2859,6 +2859,10 @@ void DocumentEditorContainer::save_current_script() {
 	}
 }
 
+void DocumentEditorContainer::save_current_script_as() {
+	_menu_option(FILE_MENU_SAVE_AS);
+}
+
 void DocumentEditorContainer::save_all_scripts() {
 	HashSet<String> scenes_to_save;
 
