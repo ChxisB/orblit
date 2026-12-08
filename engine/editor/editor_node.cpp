@@ -8817,7 +8817,7 @@ EditorNode::EditorNode() {
 
 	// One row of the panel colour holds the menus and the controls.
 	PanelContainer *header_chrome = memnew(PanelContainer);
-	header_chrome->set_theme_type_variation("HeaderChrome");
+	header_chrome->set_theme_type_variation("HeaderRow");
 	title_bar = memnew(EditorTitleBar);
 	title_bar->connect(SceneStringName(minimum_size_changed), callable_mp(this, &EditorNode::_update_window_minimum_size));
 	header_chrome->add_child(title_bar);
