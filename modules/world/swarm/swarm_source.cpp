@@ -16,6 +16,26 @@ bool split_source(const String &in_source, StringName &out_component, StringName
 	return true;
 }
 
+// The names a script sees, in the order of SwarmFieldType.
+constexpr const char *FIELD_TYPE_NAMES[] = { "bool", "int", "float", "Vector2", "Vector3", "Color", "Quaternion", "Transform3D", "Mote" };
+static_assert(sizeof(FIELD_TYPE_NAMES) / sizeof(FIELD_TYPE_NAMES[0]) == FIELD_TYPE_COUNT, "Name every field type.");
+
+// "Vector2, Vector3 or Transform3D" for the types in `in_types`, a mask of SwarmSource::type_bit.
+String list_types(uint32_t in_types) {
+	String list;
+	String last;
+	for (uint32_t i = 0; i < FIELD_TYPE_COUNT; i++) {
+		if (!(in_types & SwarmSource::type_bit(SwarmFieldType(i)))) {
+			continue;
+		}
+		if (!last.is_empty()) {
+			list += list.is_empty() ? last : ", " + last;
+		}
+		last = FIELD_TYPE_NAMES[i];
+	}
+	return list.is_empty() ? last : list + " or " + last;
+}
+
 } // namespace
 
 String SwarmSource::find(const SwarmWorld &in_world, const String &in_text, uint32_t in_accepted, SwarmSource &out_source) {
@@ -34,7 +54,7 @@ String SwarmSource::find(const SwarmWorld &in_world, const String &in_text, uint
 		return vformat("The component \"%s\" has no field \"%s\".", component_name, field_name);
 	}
 	if (!(in_accepted & type_bit(field->type))) {
-		return vformat("The field \"%s\" has a type that cannot be used here.", in_text);
+		return vformat("The field \"%s\" has the type %s. It must be %s.", in_text, FIELD_TYPE_NAMES[field->type], list_types(in_accepted));
 	}
 	out_source.component = id;
 	out_source.type = field->type;
