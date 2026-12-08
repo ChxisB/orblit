@@ -49,6 +49,7 @@ private:
 	StringName action_release;
 	StringName action_tap;
 	float threshold_ratio = 0.9f;
+	float response_curve = 1.0f;
 
 	struct ThemeCache {
 		Ref<StyleBox> normal_joystick;
@@ -73,7 +74,6 @@ private:
 	void _reset();
 	bool _in_active_region(const Point2 &in_pos_arg) const;
 	void _press(const Point2 &in_pos_arg, int in_index);
-	bool _past_threshold() const;
 	void _set_action(const StringName &in_action_arg, bool in_held);
 	void _pulse_action(const StringName &in_action_arg);
 
@@ -118,6 +118,7 @@ public:
 
 	Vector2 get_value() const;
 	bool is_active() const;
+	bool is_past_threshold() const;
 
 	void set_snap(SnapMode in_snap);
 	SnapMode get_snap() const;
@@ -143,6 +144,9 @@ public:
 	StringName get_action_tap() const;
 	void set_threshold_ratio(float in_ratio);
 	float get_threshold_ratio() const;
+
+	void set_response_curve(float in_curve);
+	float get_response_curve() const;
 };
 
 DECLARE_VARIANT_ENUM(VirtualJoystick::JoystickMode);
