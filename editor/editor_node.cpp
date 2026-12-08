@@ -3470,7 +3470,25 @@ static String _get_unsaved_scene_dialog_text(String in_scene_filename, uint64_t 
 	return unsaved_message;
 }
 
+bool EditorNode::_is_script_file_in_view() const {
+	ScriptEditor *scripts = ScriptEditor::get_singleton();
+	return scripts != nullptr && editor_main_screen->get_current_tab_control() == scripts && scripts->get_current_editor() != nullptr;
+}
+
 void EditorNode::_menu_option_confirm(int in_option, bool in_confirmed) {
+	// On the Logic screen the save commands act on the file in view, as in a code editor.
+	// The script editor saves the file in view, which a scene save does not do.
+	if (!in_confirmed && _is_script_file_in_view()) {
+		if (in_option == SCENE_SAVE_SCENE) {
+			ScriptEditor::get_singleton()->save_current_script();
+			return;
+		}
+		if (in_option == SCENE_SAVE_AS_SCENE) {
+			ScriptEditor::get_singleton()->save_current_script_as();
+			return;
+		}
+	}
+
 	if (!in_confirmed) { // FIXME: this may be a hack.
 		current_menu_option = (MenuOptions)in_option;
 	}
@@ -3656,6 +3674,9 @@ void EditorNode::_menu_option_confirm(int in_option, bool in_confirmed) {
 		} break;
 
 		case SCENE_SAVE_ALL_SCENES: {
+			if (!in_confirmed && _is_script_file_in_view()) {
+				ScriptEditor::get_singleton()->save_all_scripts();
+			}
 			_save_all_scenes();
 		} break;
 
