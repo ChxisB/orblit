@@ -340,7 +340,7 @@ static void _set_wordmark(const Ref<EditorTheme> &p_theme, const StringName &p_t
 	// No side padding, so the name lines up with the words beneath it. The inherited disabled box would otherwise set the padding.
 	p_theme->set_constant("align_to_largest_stylebox", p_type, 0);
 	_set_button_states(p_theme, p_type, _box(clear, clear, radius, 0), _box(clear, clear, radius, 0), _box(clear, clear, radius, 0));
-	// The wordmark picture is white and orange. Tinting it with the text colour turns it dark on a light page.
+	// The wordmark picture is white and orange. The tint matches its white letters to the page's text colour.
 	_set_color_set(p_theme, p_type, { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, p_color);
 }
 
