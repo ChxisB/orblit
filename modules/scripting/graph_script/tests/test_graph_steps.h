@@ -414,7 +414,7 @@ void check_refused(const char *p_kind, std::initializer_list<Param> p_parameters
 	ERR_PRINT_ON;
 }
 
-TEST_CASE("[GraphScript] The compile refuses steps whose parameters are wrong") {
+TEST_CASE("[Stage][GraphScript] The compile refuses steps whose parameters are wrong") {
 	check_refused("constant", { { "source", "\"nowhere\"" } }, 0, "source");
 	check_refused("constant", { { "source", "\"global\"" }, { "name", "\"NOT_A_CONSTANT\"" } }, 0, "NOT_A_CONSTANT");
 	check_refused("constant", { { "source", "\"type\"" }, { "type", "\"Vector3\"" }, { "name", "\"NOPE\"" } }, 0, "NOPE");
@@ -429,7 +429,33 @@ TEST_CASE("[GraphScript] The compile refuses steps whose parameters are wrong") 
 	check_refused("preload", { { "path", "\"res://no_such_file.tres\"" } }, 0, "no_such_file");
 }
 
-TEST_CASE("[GraphScript] A wire between types with no conversion stops the compile") {
+TEST_CASE("[Stage][GraphScript] The compile refuses an action or autoload the project lacks, and names the closest") {
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	settings->set_setting("input/graph_check_jump", Dictionary());
+	settings->set_setting("globals/GraphCheckHud", "*res://graph_check_hud.tscn");
+	check_refused("input_action", { { "action", "\"graph_check_jumb\"" } }, 0, "Did you mean 'graph_check_jump'?");
+	check_refused("autoload", { { "name", "\"GraphCheckHd\"" } }, 0, "Did you mean 'GraphCheckHud'?");
+	check_refused("autoload", { { "name", "\"Zzz\"" } }, 0, "there is no autoload named 'Zzz'.");
+
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "input_action");
+	graph.set(2, "action", "\"graph_check_jump\"");
+	graph.add(3, "autoload");
+	graph.set(3, "name", "\"GraphCheckHud\"");
+	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
+
+	// An action a game adds while it runs counts too.
+	InputMap::get_singleton()->add_action("graph_check_live");
+	graph.set(2, "action", "\"graph_check_live\"");
+	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
+	InputMap::get_singleton()->erase_action("graph_check_live");
+	settings->set_setting("input/graph_check_jump", Variant());
+	settings->set_setting("globals/GraphCheckHud", Variant());
+}
+
+TEST_CASE("[Stage][GraphScript] A wire between types with no conversion stops the compile") {
+	InputMap::get_singleton()->add_action("jump");
 	Graph graph("go");
 	graph.add(1, "entry");
 	graph.add(2, "input_action");
@@ -442,6 +468,7 @@ TEST_CASE("[GraphScript] A wire between types with no conversion stops the compi
 	CHECK(error.contains("step 3"));
 	CHECK(error.contains("bool"));
 	CHECK(error.contains("Array"));
+	InputMap::get_singleton()->erase_action("jump");
 }
 
 TEST_CASE("[GraphScript] Pins grow and shrink through one method") {
@@ -499,6 +526,7 @@ TEST_CASE("[Stage][GraphScript] Entity at path finds a child and names the step 
 }
 
 TEST_CASE("[Stage][GraphScript] Self, Stage, Singleton and Autoload give their objects") {
+	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", "*res://graph_test_autoload.tscn");
 	Graph graph("go");
 	graph.add(1, "entry");
 	graph.add(2, "self");
@@ -529,6 +557,7 @@ TEST_CASE("[Stage][GraphScript] Self, Stage, Singleton and Autoload give their o
 	CHECK(found[3].get_validated_object() == autoload);
 	memdelete(entity);
 	memdelete(autoload);
+	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", Variant());
 }
 
 TEST_CASE("[Stage][GraphScript] Instantiate prefab returns a detached root") {

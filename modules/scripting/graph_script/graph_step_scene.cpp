@@ -4,6 +4,7 @@
 #include "graph_step_scene.h"
 
 #include "graph_call.h"
+#include "graph_names.h"
 
 #include "core/config/engine.h"
 #include "core/input/input.h"
@@ -31,6 +32,13 @@ String require_text(const GraphCompiledStep &p_step, const char *p_parameter) {
 	return text.get_type() == Variant::NIL || String(text).is_empty() ? vformat("the step needs a '%s' parameter.", p_parameter) : String();
 }
 
+// Says the name is unknown, and names the closest known one so a typo shows its fix.
+String unknown_name(const char *p_what, const String &p_name, const PackedStringArray &p_names) {
+	const String problem = vformat("there is no %s named '%s'.", p_what, p_name);
+	const String closest = GraphNames::find_closest(p_name, p_names);
+	return closest.is_empty() ? problem : problem + vformat(" Did you mean '%s'?", closest);
+}
+
 struct ActionState {
 	const char *name;
 	bool (Input::*probe)(const StringName &p_action, bool p_exact) const;
@@ -45,6 +53,18 @@ constexpr ActionState ACTION_STATES[] = {
 	{ "just_pressed", &Input::is_action_just_pressed, false },
 	{ "just_released", &Input::is_action_just_released, false },
 };
+
+// Gives the place of a state in ACTION_STATES, or -1 when there is none.
+int find_action_state(const String &p_state) {
+	int index = 0;
+	for (const ActionState &candidate : ACTION_STATES) {
+		if (p_state == candidate.name) {
+			return index;
+		}
+		index++;
+	}
+	return -1;
+}
 
 } // namespace
 
@@ -117,7 +137,13 @@ String resolve_singleton(GraphCompiledStep &p_step, const Vector<StringName> &p_
 }
 
 String resolve_autoload(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
-	return require_text(p_step, "name");
+	const String problem = require_text(p_step, "name");
+	if (!problem.is_empty()) {
+		return problem;
+	}
+	const String name = p_step.parameters["name"];
+	const PackedStringArray names = GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName());
+	return names.has(name) ? String() : unknown_name("autoload", name, names);
 }
 
 String resolve_preload(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
@@ -148,15 +174,14 @@ String resolve_input_action(GraphCompiledStep &p_step, const Vector<StringName> 
 		return problem;
 	}
 	const String state = p_step.parameters.get("state", "pressed");
-	int index = 0;
-	for (const ActionState &candidate : ACTION_STATES) {
-		if (state == candidate.name) {
-			p_step.operation = index;
-			return String();
-		}
-		index++;
+	p_step.operation = find_action_state(state);
+	if (p_step.operation < 0) {
+		return vformat("the state '%s' is not known. Use pressed, released, just_pressed or just_released.", state);
 	}
-	return vformat("the state '%s' is not known. Use pressed, released, just_pressed or just_released.", state);
+	const String action = p_step.parameters["action"];
+	const PackedStringArray names = GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName());
+	// A game can add actions to the InputMap while it runs, so those count too.
+	return names.has(action) || InputMap::get_singleton()->has_action(action) ? String() : unknown_name("input action", action, names);
 }
 
 } // namespace GraphStepScene
