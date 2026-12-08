@@ -471,6 +471,7 @@ public:
 	PackedStringArray get_unsaved_scripts() const;
 	void save_current_script();
 	void save_all_scripts();
+	void save_current_script_as();
 	void update_script_times();
 	void sort_document_editors();
 
@@ -558,6 +559,7 @@ public:
 	PackedStringArray get_unsaved_files() const { return script_container->get_unsaved_files(); }
 	void save_current_script() { script_container->save_current_script(); }
 	void save_all_scripts() { script_container->save_all_scripts(); }
+	void save_current_script_as() { script_container->save_current_script_as(); }
 	void update_script_times() { script_container->update_script_times(); }
 
 	void set_scene_root_script(const Ref<Script> &p_script);
