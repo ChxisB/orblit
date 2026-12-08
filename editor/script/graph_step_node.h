@@ -25,6 +25,7 @@ struct GraphStepNodeCalls {
 
 // One step of a graph script, drawn from its entry in the script document. Each port is a slot.
 // An input with no wire shows the value it falls back on, and a change to it goes to the callback.
+// A problem and each warning about the step show as a note under its rows.
 class GraphStepNode : public GraphNode {
 	ORBLIT_CLASS(GraphStepNode, GraphNode);
 
@@ -41,7 +42,7 @@ class GraphStepNode : public GraphNode {
 	void _add_port_row(const Dictionary &in_input, const Dictionary &in_output, const Dictionary &in_parameters, bool in_input_wired);
 	void _add_parameter_row(const String &in_parameter, const String &in_text);
 	void _add_pin_row();
-	void _add_note_row(const String &in_text);
+	void _add_note_row(const String &in_text, const Color &in_color);
 	void _add_value_edit(HBoxContainer *in_row_arg, const String &in_parameter, const String &in_text);
 	void _commit(LineEdit *in_edit);
 	void _on_pins_pressed(int in_delta_arg);
@@ -61,5 +62,5 @@ public:
 	void set_bookmarked(bool in_bookmarked);
 	bool is_bookmarked() const;
 
-	GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const GraphStepNodeCalls &in_calls);
+	GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const PackedStringArray &in_warnings, const GraphStepNodeCalls &in_calls);
 };
