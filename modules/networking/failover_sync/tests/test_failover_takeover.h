@@ -155,6 +155,24 @@ TEST_CASE("[Failover][Takeover] The standby takes over when the host and the sha
 	}
 }
 
+TEST_CASE("[Failover][Takeover] With three seats the standby takes over on its own silence") {
+	// No player is left to ask, because the standby is the only one.
+	Match match(3);
+	match.run(SETTLE_FRAMES);
+	match.crash(0);
+	match.crash(1);
+	const int64_t crashed_at = match.now_ms;
+	int frames = 0;
+	while (match.get(2).get_role() != Role::HOST && frames < 200) {
+		match.step_frame();
+		frames++;
+	}
+	CHECK(match.get(2).get_role() == Role::HOST);
+	CHECK(match.get(2).get_epoch() == 1);
+	CHECK(match.now_ms - crashed_at >= 500 - 32);
+	CHECK(match.now_ms - crashed_at <= 900);
+}
+
 TEST_CASE("[Failover][Takeover] A hand-off gives the match to the shadow at once") {
 	Match match(3);
 	match.run(SETTLE_FRAMES);
