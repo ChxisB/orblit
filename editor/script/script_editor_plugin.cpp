@@ -32,6 +32,7 @@
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/run/editor_run_bar.h"
 #include "editor/scene/editor_scene_tabs.h"
+#include "editor/script/code_file_dialog.h"
 #include "editor/script/find_in_files.h"
 #include "editor/script/graph_script_editor.h"
 #include "editor/script/script_editor_base.h"
@@ -59,8 +60,6 @@
 #include "scene/ui/tab_container.h"
 #include "scene/ui/texture_rect.h"
 #include "systems/display/display_system.h"
-
-#include <iterator>
 
 void ScriptEditorQuickOpen::popup_dialog(const Vector<String> &in_functions, bool in_dontclear) {
 	popup_centered_ratio(0.6);
@@ -1028,31 +1027,17 @@ void DocumentEditorContainer::_update_mode_area() {
 	mode_area_title->set_text(code ? TTR("No code file is open.") : TTR("No graph script is open."));
 }
 
-// Orblit has no text script language, so a code script is a C or C++ file for a native extension.
-struct CodeScriptType {
-	const char *label;
-	const char *extension;
-};
+void DocumentEditorContainer::_register_text_file(const String &in_file) {
+	if (EditorFileSystem::get_singleton() && textfile_extensions.has(in_file.get_extension())) {
+		EditorFileSystem::get_singleton()->update_file(in_file);
+	}
+}
 
-static const CodeScriptType code_script_kinds[] = {
-	{ TTRC("C++ Source (.cpp)"), "cpp" },
-	{ TTRC("C++ Header (.h)"), "h" },
-	{ TTRC("C++ Header (.hpp)"), "hpp" },
-	{ TTRC("C Source (.c)"), "c" },
-};
-
-void DocumentEditorContainer::_new_code_script(int in_type_arg) {
-	const CodeScriptType &kind = code_script_kinds[in_type_arg];
-	const String extension = kind.extension;
-	file_dialog->set_file_mode(EditorFileDialog::FILE_MODE_SAVE_FILE);
-	file_dialog->set_access(EditorFileDialog::ACCESS_FILESYSTEM);
-	// The save action is the same as for a text file.
-	file_dialog_option = FILE_MENU_NEW_TEXTFILE;
-	file_dialog->clear_filters();
-	file_dialog->add_filter("*." + extension, TTR(kind.label));
-	file_dialog->set_title(TTRC("New Script..."));
-	file_dialog->popup_file_dialog();
-	file_dialog->set_current_file("new_script." + extension);
+void DocumentEditorContainer::_code_files_created(const PackedStringArray &in_paths) {
+	for (const String &path : in_paths) {
+		_register_text_file(path);
+		open_file(path);
+	}
 }
 
 // One place changes the selected mode, so the area and the header never disagree with it.
@@ -1825,11 +1810,7 @@ void DocumentEditorContainer::_file_dialog_action(const String &in_file) {
 				}
 			}
 
-			if (EditorFileSystem::get_singleton()) {
-				if (textfile_extensions.has(in_file.get_extension())) {
-					EditorFileSystem::get_singleton()->update_file(in_file);
-				}
-			}
+			_register_text_file(in_file);
 			[[fallthrough]];
 		}
 		case FILE_MENU_OPEN: {
@@ -1896,7 +1877,8 @@ void DocumentEditorContainer::_menu_option(int in_option) {
 	switch (in_option) {
 		case FILE_MENU_NEW: {
 			if (mode_selected == MODE_CODE) {
-				code_script_types->popup_centered();
+				code_file_dialog->config(FileSystemDock::get_singleton()->get_current_directory());
+				code_file_dialog->popup_centered();
 			} else {
 				_menu_option(FILE_MENU_NEW_SCRIPT);
 			}
@@ -4340,15 +4322,11 @@ DocumentEditorContainer::DocumentEditorContainer(bool in_is_main_editor, const S
 	add_child(file_dialog);
 	file_dialog->connect("file_selected", member_callable(this, &DocumentEditorContainer::_file_dialog_action));
 
-	// The File menu and the Code area both ask for the kind of script first.
+	// Only the main Script screen has a Code mode.
 	if (is_main_editor) {
-		code_script_types = heap_new(PopupMenu);
-		code_script_types->add_separator(TTRC("Script type"));
-		for (int i = 0; i < int(std::size(code_script_kinds)); i++) {
-			code_script_types->add_item(TTR(code_script_kinds[i].label), i);
-		}
-		code_script_types->connect(SCENE_NAME(id_pressed), member_callable(this, &DocumentEditorContainer::_new_code_script));
-		add_child(code_script_types);
+		code_file_dialog = heap_new(CodeFileDialog);
+		code_file_dialog->connect("files_created", member_callable(this, &DocumentEditorContainer::_code_files_created));
+		add_child(code_file_dialog);
 	}
 
 	shader_create_dialog = heap_new(ShaderCreateDialog);
