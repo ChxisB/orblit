@@ -96,7 +96,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="text" type="String" />
 			<description>
-				Replaces the whole table with the rows of JSON text. The text is either an object from row id to an object of values, or an array of objects that each have an [code]"id"[/code]. A column takes its type from its values: [code]bool[/code], [code]int[/code] for whole numbers, [code]float[/code], [code]String[/code], and any value for the rest. A missing or [code]null[/code] value is the default of its column.
+				Replaces the whole table with the rows of JSON text. The text is either an object from row id to an object of values, or an array of objects that each have an [code]"id"[/code]. A column takes its type from its values: [code skip-lint]bool[/code], [code skip-lint]int[/code] for whole numbers, [code skip-lint]float[/code], [code skip-lint]String[/code], and any value for the rest. A missing or [code]null[/code] value is the default of its column.
 				Returns [constant ERR_PARSE_ERROR] and leaves the table as it was if the text is not valid, and prints the place.
 			</description>
 		</method>
@@ -128,7 +128,7 @@
 			<param index="1" name="column" type="String" />
 			<param index="2" name="value" type="Variant" />
 			<description>
-				Sets one value. A number is converted to the type of the column, such as an [code]int[/code] into a [code]float[/code] column. A value that does not fit returns [constant ERR_INVALID_PARAMETER] and changes nothing. Returns [constant ERR_DOES_NOT_EXIST] if the row or the column is missing.
+				Sets one value. A number is converted to the type of the column, such as an [code skip-lint]int[/code] into a [code skip-lint]float[/code] column. A value that does not fit returns [constant ERR_INVALID_PARAMETER] and changes nothing. Returns [constant ERR_DOES_NOT_EXIST] if the row or the column is missing.
 			</description>
 		</method>
 		<method name="to_csv" qualifiers="const">
