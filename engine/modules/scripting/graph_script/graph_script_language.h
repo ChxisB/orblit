@@ -16,6 +16,8 @@ class GraphScriptLanguage final : public ScriptLanguage {
 	String last_error;
 #ifdef TOOLS_ENABLED
 	EditorLanguage editor_language;
+
+	void _on_settings_changed();
 #endif
 
 public:

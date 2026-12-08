@@ -7,6 +7,10 @@
 #include "graph_debug.h"
 #include "graph_script.h"
 
+#include "core/config/engine.h"
+#include "core/config/project_settings.h"
+#include "core/io/resource.h"
+#include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 
 GraphScriptLanguage *GraphScriptLanguage::singleton = nullptr;
@@ -23,7 +27,28 @@ void limit_values(List<Variant> *r_values, int p_max_subitems, int p_max_depth) 
 
 GraphScriptLanguage::GraphScriptLanguage() {
 	singleton = this;
+#ifdef TOOLS_ENABLED
+	ProjectSettings::get_singleton()->connect(SNAME("settings_changed"), callable_mp(this, &GraphScriptLanguage::_on_settings_changed));
+#endif
 }
+
+#ifdef TOOLS_ENABLED
+// The settings hold the names a graph checks, so the editor compiles each loaded graph again. A
+// running game does not, because a compile drops the calls its graphs wait on.
+void GraphScriptLanguage::_on_settings_changed() {
+	if (!Engine::get_singleton()->is_editor_hint()) {
+		return;
+	}
+	List<Ref<Resource>> cached;
+	ResourceCache::get_cached_resources(&cached);
+	for (const Ref<Resource> &resource : cached) {
+		const Ref<GraphScript> script = resource;
+		if (script.is_valid()) {
+			script->reload(true);
+		}
+	}
+}
+#endif
 
 GraphScriptLanguage::~GraphScriptLanguage() {
 	singleton = nullptr;

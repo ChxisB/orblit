@@ -6,11 +6,13 @@
 #include "../graph_script_instance.h"
 #include "test_graph_script_run.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/io/resource_loader.h"
 #include "core/math/random_number_generator.h"
+#include "core/object/message_queue.h"
 #include "core/os/keyboard.h"
 #include "core/string/print_string.h"
 #include "scene/resources/prefab.h"
@@ -443,6 +445,31 @@ TEST_CASE("[Stage][GraphScript] The compile refuses an action or autoload the pr
 	graph.set(2, "action", "\"graph_check_jump\"");
 	graph.add(3, "autoload");
 	graph.set(3, "name", "\"GraphCheckHud\"");
+#ifdef TOOLS_ENABLED
+TEST_CASE("[Stage][GraphScript] A settings change compiles loaded graphs again in the editor, and not in a game") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "autoload");
+	graph.set(2, "name", "\"GraphRecheckHud\"");
+	graph.script->set_path("res://graph_recheck.ograph");
+	REQUIRE(graph.script->reload() == ERR_COMPILATION_FAILED);
+
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	settings->set_setting("globals/GraphRecheckHud", "*res://graph_recheck_hud.oscn");
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(graph.script->get_error().is_empty());
+
+	Engine::get_singleton()->set_editor_hint(true);
+	settings->set_setting("input/graph_recheck_jump", Dictionary());
+	MessageQueue::get_singleton()->flush();
+	CHECK_MESSAGE(graph.script->get_error().is_empty(), graph.script->get_error().utf8().get_data());
+	Engine::get_singleton()->set_editor_hint(false);
+	settings->set_setting("globals/GraphRecheckHud", Variant());
+	settings->set_setting("input/graph_recheck_jump", Variant());
+	MessageQueue::get_singleton()->flush();
+}
+#endif // TOOLS_ENABLED
+
 	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
 
 	// An action a game adds while it runs counts too.
