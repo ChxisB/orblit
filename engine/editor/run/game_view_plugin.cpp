@@ -1584,7 +1584,7 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 
 	process_hb->add_child(memnew(VSeparator));
 
-	HBoxContainer *input_hb = EditorToolbarGroup::create(main_menu_fc);
+	BoxContainer *input_hb = EditorToolbarGroup::create(main_menu_fc);
 
 	node_group.instantiate();
 
@@ -1621,7 +1621,7 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 
 	main_menu_fc->add_child(memnew(VSeparator));
 
-	HBoxContainer *camera_hb = EditorToolbarGroup::create(main_menu_fc);
+	BoxContainer *camera_hb = EditorToolbarGroup::create(main_menu_fc);
 
 	camera_override_button = memnew(Button);
 	camera_hb->add_child(camera_override_button);
@@ -1685,7 +1685,7 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 
 	{
 		Button *button = _setup_button(SNAME("ToolSelect"), ci_group, ED_GET_SHORTCUT("canvas_item_editor/select_mode"));
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->set_pressed(true);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_SELECT));
 		ci_button[CanvasItemManipulator::TOOL_SELECT] = button;
@@ -1693,47 +1693,47 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 
 	VSeparator *vsep = memnew(VSeparator);
 	vsep->set_theme_type_variation("VSeparatorButtonGroup");
-	ci_etg->get_hbox()->add_child(vsep);
+	ci_etg->get_box()->add_child(vsep);
 
 	{
 		Button *button = _setup_button(SNAME("ToolMove"), ci_group, ED_GET_SHORTCUT("canvas_item_editor/move_mode"));
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_MOVE));
 		ci_button[CanvasItemManipulator::TOOL_MOVE] = button;
 	}
 	{
 		Button *button = _setup_button(SNAME("ToolRotate"), ci_group, ED_GET_SHORTCUT("canvas_item_editor/rotate_mode"));
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_ROTATE));
 		ci_button[CanvasItemManipulator::TOOL_ROTATE] = button;
 	}
 	{
 		Button *button = _setup_button(SNAME("ToolScale"), ci_group, ED_GET_SHORTCUT("canvas_item_editor/scale_mode"));
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_SCALE));
 		ci_button[CanvasItemManipulator::TOOL_SCALE] = button;
 	}
 
 	vsep = memnew(VSeparator);
 	vsep->set_theme_type_variation("VSeparatorButtonGroup");
-	ci_etg->get_hbox()->add_child(vsep);
+	ci_etg->get_box()->add_child(vsep);
 
 	{
 		Button *button = _setup_button(SNAME("ListSelect"), ci_group);
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_LIST_SELECT));
 		ci_button[CanvasItemManipulator::TOOL_LIST_SELECT] = button;
 	}
 	{
 		Button *button = _setup_button(SNAME("EditPivot"), ci_group);
 		button->set_disabled(true);
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_EDIT_PIVOT));
 		ci_button[CanvasItemManipulator::TOOL_EDIT_PIVOT] = button;
 	}
 	{
 		Button *button = _setup_button(SNAME("ToolPan"), ci_group, ED_GET_SHORTCUT("canvas_item_editor/pan_mode"));
-		ci_etg->get_hbox()->add_child(button);
+		ci_etg->get_box()->add_child(button);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_ci_tool).bind(CanvasItemManipulator::TOOL_PAN));
 		ci_button[CanvasItemManipulator::TOOL_PAN] = button;
 	}
@@ -1761,21 +1761,21 @@ GameView::GameView(Ref<GameViewDebugger> p_debugger, EmbeddedProcessBase *p_embe
 
 	{
 		Button *button = _setup_button(SNAME("ToolSelect"), n3d_group, ED_GET_SHORTCUT("spatial_editor/tool_select"));
-		n3d_bar->get_hbox()->add_child(button);
+		n3d_bar->get_box()->add_child(button);
 		button->set_pressed(true);
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_n3d_tool).bind(RuntimeEntitySelect::SELECT_MODE_SINGLE));
 		n3d_button[RuntimeEntitySelect::SELECT_MODE_SINGLE] = button;
 	}
 	{
 		Button *button = _setup_button(SNAME("ListSelect"), n3d_group);
-		n3d_bar->get_hbox()->add_child(button);
+		n3d_bar->get_box()->add_child(button);
 		button->set_tooltip_text(TTRC("Show list of selectable nodes at position clicked."));
 		button->connect(SceneStringName(pressed), callable_mp(*debugger, &GameViewDebugger::set_n3d_tool).bind(RuntimeEntitySelect::SELECT_MODE_LIST));
 		n3d_button[RuntimeEntitySelect::SELECT_MODE_LIST] = button;
 	}
 
 	n3d_options_menu = memnew(MenuButton);
-	n3d_bar->get_hbox()->add_child(n3d_options_menu);
+	n3d_bar->get_box()->add_child(n3d_options_menu);
 	n3d_options_menu->set_button_icon(EditorIconManager::get_icon(SNAME("GuiDropdown")));
 	n3d_options_menu->set_flat(false);
 	n3d_options_menu->set_theme_type_variation("FlatMenuButtonNoIconTint");

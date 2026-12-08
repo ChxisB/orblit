@@ -1605,6 +1605,7 @@ void ExportTemplateManager::stop_download() {
 ExportTemplateManager::ExportTemplateManager() {
 	set_title(TTRC("Export Template Manager"));
 	set_ok_button_text(TTRC("Close"));
+	get_ok_button()->set_theme_type_variation("DialogCloseButton");
 
 	VBoxContainer *main_vb = memnew(VBoxContainer);
 	add_child(main_vb);

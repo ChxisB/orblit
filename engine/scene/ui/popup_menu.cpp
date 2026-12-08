@@ -3,6 +3,7 @@
 
 #include "popup_menu.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
@@ -176,12 +177,14 @@ NativeMenu::SystemMenus PopupMenu::get_system_menu() const {
 }
 
 String PopupMenu::_get_accel_text(const Item &p_item) const {
+	String text;
 	if (p_item.shortcut.is_valid()) {
-		return p_item.shortcut->get_as_text();
+		text = p_item.shortcut->get_as_text();
 	} else if (p_item.accel != Key::NONE) {
-		return keycode_get_string(p_item.accel);
+		text = keycode_get_string(p_item.accel);
 	}
-	return String();
+	// Key glyphs are the editor's look. A game keeps the spelled out names, because its font may lack the glyphs.
+	return Engine::get_singleton()->is_editor_hint() ? keycode_compact_text(text) : text;
 }
 
 Size2 PopupMenu::_get_item_icon_size(int p_idx) const {

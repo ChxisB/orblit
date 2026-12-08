@@ -93,28 +93,22 @@ void EditorToaster::_notification(int p_what) {
 			}
 			disable_notifications_button->set_button_icon(get_editor_theme_icon(SNAME("NotificationDisabled")));
 
-			// Styleboxes background.
+			// A toast is a banner tinted by its severity, with a hairline in a stronger tone of the same color.
 			const Color base_color = get_theme_color(SNAME("base_color"), EditorStringName(Editor));
-			const Color bg_color = base_color.lerp(get_theme_color(SNAME("mono_color"), EditorStringName(Editor)), 0.08);
-
-			info_panel_style_background->set_bg_color(bg_color);
-
-			warning_panel_style_background->set_bg_color(bg_color);
-			warning_panel_style_background->set_border_color(get_theme_color(SNAME("warning_color"), EditorStringName(Editor)));
-
-			error_panel_style_background->set_bg_color(bg_color);
-			error_panel_style_background->set_border_color(get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
-
-			// Styleboxes progress.
-			const Color bg_progress_color = base_color.lerp(get_theme_color(SNAME("mono_color"), EditorStringName(Editor)), 0.135);
-
-			info_panel_style_progress->set_bg_color(bg_progress_color);
-
-			warning_panel_style_progress->set_bg_color(bg_progress_color);
-			warning_panel_style_progress->set_border_color(get_theme_color(SNAME("warning_color"), EditorStringName(Editor)));
-
-			error_panel_style_progress->set_bg_color(bg_progress_color);
-			error_panel_style_progress->set_border_color(get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
+			const Color severity_colors[] = {
+				get_theme_color(SNAME("info_color"), EditorStringName(Editor)),
+				get_theme_color(SNAME("warning_color"), EditorStringName(Editor)),
+				get_theme_color(SNAME("error_color"), EditorStringName(Editor)),
+			};
+			const Ref<StyleBoxFlat> backgrounds[] = { info_panel_style_background, warning_panel_style_background, error_panel_style_background };
+			const Ref<StyleBoxFlat> progresses[] = { info_panel_style_progress, warning_panel_style_progress, error_panel_style_progress };
+			for (int i = 0; i < 3; i++) {
+				const Color edge_color = base_color.lerp(severity_colors[i], 0.4);
+				backgrounds[i]->set_bg_color(base_color.lerp(severity_colors[i], 0.16));
+				backgrounds[i]->set_border_color(edge_color);
+				progresses[i]->set_bg_color(base_color.lerp(severity_colors[i], 0.26));
+				progresses[i]->set_border_color(edge_color);
+			}
 		} break;
 
 		case NOTIFICATION_TRANSFORM_CHANGED: {
@@ -553,36 +547,20 @@ EditorToaster::EditorToaster() {
 	vbox_container->connect(SceneStringName(resized), callable_mp(this, &EditorToaster::_update_vbox_position));
 	add_child(vbox_container);
 
-	Side border_side = is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT;
-
-	// Theming (background).
-	info_panel_style_background.instantiate();
-	info_panel_style_background->set_corner_radius_all(stylebox_radius * EDSCALE);
-
-	warning_panel_style_background.instantiate();
-	warning_panel_style_background->set_border_width(border_side, stylebox_radius * EDSCALE);
-	warning_panel_style_background->set_corner_radius_all(stylebox_radius * EDSCALE);
-
-	error_panel_style_background.instantiate();
-	error_panel_style_background->set_border_width(border_side, stylebox_radius * EDSCALE);
-	error_panel_style_background->set_corner_radius_all(stylebox_radius * EDSCALE);
-
-	Ref<StyleBoxFlat> boxes[] = { info_panel_style_background, warning_panel_style_background, error_panel_style_background };
-	for (int i = 0; i < 3; i++) {
-		boxes[i]->set_content_margin_individual(int(stylebox_radius * 2.5), 3, int(stylebox_radius * 2.5), 3);
+	Ref<StyleBoxFlat> *styles[] = {
+		&info_panel_style_background,
+		&warning_panel_style_background,
+		&error_panel_style_background,
+		&info_panel_style_progress,
+		&warning_panel_style_progress,
+		&error_panel_style_progress,
+	};
+	for (Ref<StyleBoxFlat> *style : styles) {
+		style->instantiate();
+		(*style)->set_corner_radius_all(EDSCALE_RND(10));
+		(*style)->set_border_width_all(1);
+		(*style)->set_content_margin_individual(EDSCALE_RND(14), EDSCALE_RND(4), EDSCALE_RND(14), EDSCALE_RND(4));
 	}
-
-	// Theming (progress).
-	info_panel_style_progress.instantiate();
-	info_panel_style_progress->set_corner_radius_all(stylebox_radius * EDSCALE);
-
-	warning_panel_style_progress.instantiate();
-	warning_panel_style_progress->set_border_width(border_side, stylebox_radius * EDSCALE);
-	warning_panel_style_progress->set_corner_radius_all(stylebox_radius * EDSCALE);
-
-	error_panel_style_progress.instantiate();
-	error_panel_style_progress->set_border_width(border_side, stylebox_radius * EDSCALE);
-	error_panel_style_progress->set_corner_radius_all(stylebox_radius * EDSCALE);
 
 	// Main button.
 	main_button = memnew(Button);

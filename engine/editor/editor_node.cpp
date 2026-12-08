@@ -212,6 +212,12 @@ EditorNode *EditorNode::singleton = nullptr;
 
 static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
 
+// One row holds the pill menus at the left and the view switcher, Search and Play at the right.
+static constexpr int MENU_ROW_PAD_LEFT = 20;
+static constexpr int MENU_ROW_PAD_RIGHT = 16;
+static constexpr int ASSISTANT_SIZE = 36;
+static constexpr int CHAT_PANEL_WIDTH = 340;
+
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
 static const String REMOVE_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("Remove the \"%s\" directory manually, or enable automatic deletion in the Editor Settings (Export > Android > Build > Automatically Delete Build Directory) before attempting this operation again.");
 static const String INSTALL_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("This will set up your project for gradle Android builds by installing the source template to \"%s\".\nNote that in order to make gradle builds instead of using pre-built APKs, the \"Use Gradle Build\" option should be enabled in the Android export preset.");
@@ -379,10 +385,6 @@ void EditorNode::_update_title() {
 		title = vformat("(*) %s", title);
 	}
 	DisplaySystem::get_singleton()->window_set_title(title + String(" - ") + ORBLIT_VERSION_NAME);
-	// The header names the project. The scene and the unsaved mark are in the tab and the window title.
-	if (project_title) {
-		project_title->set_text(project_name);
-	}
 }
 
 void EditorNode::_update_unsaved_cache() {
@@ -699,8 +701,6 @@ void EditorNode::_update_system_menu_icons(bool p_dark_mode) {
 	file_menu->set_item_icon(file_menu->get_item_index(SCENE_NEW_SCENE), get_editor_theme_native_menu_icon(SNAME("CreateNewSceneFrom"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 	file_menu->set_item_icon(file_menu->get_item_index(SCENE_OPEN_SCENE), get_editor_theme_native_menu_icon(SNAME("Prefab"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 	file_menu->set_item_icon(file_menu->get_item_index(SCENE_SAVE_SCENE), get_editor_theme_native_menu_icon(SNAME("Save"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
-	file_menu->set_item_icon(file_menu->get_item_index(SCENE_QUICK_OPEN), get_editor_theme_native_menu_icon(SNAME("Load"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
-	file_menu->set_item_icon(file_menu->get_item_index(SCENE_UNDO), get_editor_theme_native_menu_icon(SNAME("RotateLeft"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 	file_menu->set_item_icon(file_menu->get_item_index(SCENE_CLOSE), get_editor_theme_native_menu_icon(SNAME("CloseScene"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 #ifdef MACOS_ENABLED
 	if (menu_type != MENU_TYPE_GLOBAL) {
@@ -709,6 +709,9 @@ void EditorNode::_update_system_menu_icons(bool p_dark_mode) {
 #else
 	file_menu->set_item_icon(file_menu->get_item_index(SCENE_QUIT), get_editor_theme_native_menu_icon(SNAME("Close"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 #endif
+
+	edit_menu->set_item_icon(edit_menu->get_item_index(SCENE_UNDO), get_editor_theme_native_menu_icon(SNAME("RotateLeft"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
+	edit_menu->set_item_icon(edit_menu->get_item_index(SCENE_QUICK_OPEN), get_editor_theme_native_menu_icon(SNAME("Load"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 
 	project_menu->set_item_icon(project_menu->get_item_index(PROJECT_OPEN_SETTINGS), get_editor_theme_native_menu_icon(SNAME("ClassList"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
 	project_menu->set_item_icon(project_menu->get_item_index(PROJECT_EXPORT), get_editor_theme_native_menu_icon(SNAME("ResourcePreloader"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode));
@@ -772,7 +775,8 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 
 		gui_base->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Background"), EditorStringName(EditorStyles)));
 		main_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
-		main_vbox->add_theme_constant_override("separation", theme->get_constant(SNAME("top_bar_separation"), EditorStringName(Editor)));
+		// The header and the content sheet touch, so the sheet's rounded corners show the header colour.
+		main_vbox->add_theme_constant_override("separation", 0);
 
 		if (main_menu_button != nullptr) {
 			main_menu_button->set_button_icon(theme->get_icon(SNAME("TripleBar"), EditorStringName(EditorIcons)));
@@ -781,6 +785,7 @@ void EditorNode::_update_theme(bool p_skip_creation) {
 		editor_main_screen->add_theme_style_override(SceneStringName(panel), theme->get_stylebox(SNAME("Content"), EditorStringName(EditorStyles)));
 		bottom_panel->_theme_changed();
 		distraction_free->set_button_icon(theme->get_icon(SNAME("DistractionFree"), EditorStringName(EditorIcons)));
+		assistant_button->set_button_icon(theme->get_icon(SNAME("Assistant"), EditorStringName(EditorIcons)));
 		update_distraction_free_button_theme();
 
 		_update_system_menu_icons(dark_mode);
@@ -1692,23 +1697,39 @@ void EditorNode::_viewport_resized() {
 void EditorNode::_titlebar_resized() {
 	DisplaySystem::get_singleton()->window_set_window_buttons_offset(Vector2i(title_bar->get_global_position().y + title_bar->get_size().y / 2, title_bar->get_global_position().y + title_bar->get_size().y / 2), DisplaySystemEnums::MAIN_WINDOW_ID);
 	const Vector3i &margin = DisplaySystem::get_singleton()->window_get_safe_title_margins(DisplaySystemEnums::MAIN_WINDOW_ID);
-	if (left_menu_spacer) {
-		int w = (gui_base->is_layout_rtl()) ? margin.y : margin.x;
-		left_menu_spacer->set_custom_minimum_size(Size2(w, 0));
-	}
-	if (right_menu_spacer) {
-		int w = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
-		right_menu_spacer->set_custom_minimum_size(Size2(w, 0));
-	}
+	const int left_edge = (gui_base->is_layout_rtl()) ? margin.y : margin.x;
+	left_menu_spacer->set_custom_minimum_size(Size2(left_edge + EDSCALE_RND(MENU_ROW_PAD_LEFT), 0));
+	const int right_edge = (gui_base->is_layout_rtl()) ? margin.x : margin.y;
+	right_menu_spacer->set_custom_minimum_size(Size2(right_edge + EDSCALE_RND(MENU_ROW_PAD_RIGHT), 0));
 	if (title_bar) {
-		title_bar->set_custom_minimum_size(Size2(0, margin.z - title_bar->get_global_position().y));
+		title_bar->set_custom_minimum_size(Size2(0, EditorTitleBar::get_row_height(menu_type == MENU_TYPE_FULL, margin.z - title_bar->get_global_position().y)));
 	}
+}
+
+// Define a minimum window size to prevent UI elements from overlapping or being cut off.
+// The header row is one line of menus and controls, so the window never gets narrower than it.
+void EditorNode::_update_window_minimum_size() {
+	Window *w = Object::cast_to<Window>(Stage::get_singleton()->get_root());
+	if (!w) {
+		return;
+	}
+	const Size2 display_size = DisplaySystem::get_singleton()->screen_get_usable_rect(DisplaySystemEnums::SCREEN_OF_MAIN_WINDOW).size;
+	Size2 editor_minimum_size = Size2(1024, 600) * EDSCALE;
+	if (title_bar) {
+		// The window border margin sits on both sides of the row.
+		const int border = 2 * theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor));
+		editor_minimum_size.x = MAX(editor_minimum_size.x, title_bar->get_combined_minimum_size().x + border);
+	}
+	// Each axis fits its own display axis. A wide, short display must not shrink the width below what the docks need.
+	const Size2 computed_minimum_size = editor_minimum_size.min(display_size);
+	w->set_min_size(computed_minimum_size); // Calling it this early doesn't sync the property with DS.
+	DisplaySystem::get_singleton()->window_set_min_size(computed_minimum_size);
 }
 
 void EditorNode::_update_undo_redo_allowed() {
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	file_menu->set_item_disabled(file_menu->get_item_index(SCENE_UNDO), !undo_redo->has_undo());
-	file_menu->set_item_disabled(file_menu->get_item_index(SCENE_REDO), !undo_redo->has_redo());
+	edit_menu->set_item_disabled(edit_menu->get_item_index(SCENE_UNDO), !undo_redo->has_undo());
+	edit_menu->set_item_disabled(edit_menu->get_item_index(SCENE_REDO), !undo_redo->has_redo());
 }
 
 void EditorNode::_node_renamed() {
@@ -3450,7 +3471,25 @@ static String _get_unsaved_scene_dialog_text(String p_scene_filename, uint64_t p
 	return unsaved_message;
 }
 
+bool EditorNode::_is_script_file_in_view() const {
+	ScriptEditor *scripts = ScriptEditor::get_singleton();
+	return scripts != nullptr && editor_main_screen->get_current_tab_control() == scripts && scripts->get_current_editor() != nullptr;
+}
+
 void EditorNode::_menu_option_confirm(int p_option, bool p_confirmed) {
+	// On the Logic screen the save commands act on the file in view, as in a code editor.
+	// The script editor saves the file in view, which a scene save does not do.
+	if (!p_confirmed && _is_script_file_in_view()) {
+		if (p_option == SCENE_SAVE_SCENE) {
+			ScriptEditor::get_singleton()->save_current_script();
+			return;
+		}
+		if (p_option == SCENE_SAVE_AS_SCENE) {
+			ScriptEditor::get_singleton()->save_current_script_as();
+			return;
+		}
+	}
+
 	if (!p_confirmed) { // FIXME: this may be a hack.
 		current_menu_option = (MenuOptions)p_option;
 	}
@@ -3636,6 +3675,9 @@ void EditorNode::_menu_option_confirm(int p_option, bool p_confirmed) {
 		} break;
 
 		case SCENE_SAVE_ALL_SCENES: {
+			if (!p_confirmed && _is_script_file_in_view()) {
+				ScriptEditor::get_singleton()->save_all_scripts();
+			}
 			_save_all_scenes();
 		} break;
 
@@ -4357,7 +4399,6 @@ void EditorNode::_update_file_menu_opened() {
 		file_menu->set_item_disabled(file_menu->get_item_index(SCENE_SAVE_ALL_SCENES), true);
 		file_menu->set_item_tooltip(file_menu->get_item_index(SCENE_SAVE_ALL_SCENES), TTR("All scenes are already saved."));
 	}
-	_update_undo_redo_allowed();
 }
 
 void EditorNode::_palette_quick_open_dialog() {
@@ -8101,21 +8142,12 @@ void EditorNode::_build_file_menu(bool p_dark_mode) {
 	file_menu->add_shortcut(ED_GET_SHORTCUT("editor/save_all_scenes"), SCENE_SAVE_ALL_SCENES);
 	file_menu->add_separator();
 
-	file_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("Load"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("editor/quick_open"), SCENE_QUICK_OPEN);
-	file_menu->add_shortcut(ED_GET_SHORTCUT("editor/quick_open_scene"), SCENE_QUICK_OPEN_SCENE);
-	file_menu->add_shortcut(ED_GET_SHORTCUT("editor/quick_open_script"), SCENE_QUICK_OPEN_SCRIPT);
-	file_menu->add_separator();
-
 	if (!export_as_menu) {
 		export_as_menu = memnew(PopupMenu);
 		export_as_menu->add_shortcut(ED_GET_SHORTCUT("editor/export_as_mesh_library"), FILE_EXPORT_MESH_LIBRARY);
 		export_as_menu->connect("index_pressed", callable_mp(this, &EditorNode::_export_as_menu_option));
 	}
 	file_menu->add_submenu_entity_item(TTRC("Export As..."), export_as_menu, SCENE_EXPORT_AS);
-	file_menu->add_separator();
-
-	file_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("RotateLeft"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("ui_undo"), SCENE_UNDO, false, true);
-	file_menu->add_shortcut(ED_GET_SHORTCUT("ui_redo"), SCENE_REDO, false, true);
 	file_menu->add_separator();
 
 	file_menu->add_shortcut(ED_GET_SHORTCUT("editor/reload_saved_scene"), SCENE_RELOAD_SAVED_SCENE);
@@ -8133,6 +8165,28 @@ void EditorNode::_build_file_menu(bool p_dark_mode) {
 #endif
 }
 
+void EditorNode::_build_edit_menu(bool p_dark_mode) {
+	if (!edit_menu) {
+		return;
+	}
+	edit_menu->clear(false);
+
+	edit_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("RotateLeft"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("ui_undo"), SCENE_UNDO, false, true);
+	edit_menu->add_shortcut(ED_GET_SHORTCUT("ui_redo"), SCENE_REDO, false, true);
+	edit_menu->add_separator();
+
+	edit_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("Load"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("editor/quick_open"), SCENE_QUICK_OPEN);
+	edit_menu->add_shortcut(ED_GET_SHORTCUT("editor/quick_open_scene"), SCENE_QUICK_OPEN_SCENE);
+	edit_menu->add_shortcut(ED_GET_SHORTCUT("editor/quick_open_script"), SCENE_QUICK_OPEN_SCRIPT);
+	edit_menu->add_separator();
+
+	edit_menu->add_shortcut(ED_GET_SHORTCUT("editor/find_in_files"), PROJECT_FIND_IN_FILES);
+	edit_menu->add_shortcut(ED_GET_SHORTCUT("editor/replace_in_files"), PROJECT_REPLACE_IN_FILES);
+	edit_menu->add_separator();
+
+	edit_menu->add_shortcut(ED_GET_SHORTCUT("editor/command_palette"), EDITOR_COMMAND_PALETTE);
+}
+
 void EditorNode::_build_project_menu(bool p_dark_mode) {
 	if (!project_menu) {
 		return;
@@ -8140,8 +8194,6 @@ void EditorNode::_build_project_menu(bool p_dark_mode) {
 	project_menu->clear(false);
 
 	project_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("ClassList"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("editor/project_settings"), PROJECT_OPEN_SETTINGS);
-	project_menu->add_shortcut(ED_GET_SHORTCUT("editor/find_in_files"), PROJECT_FIND_IN_FILES);
-	project_menu->add_shortcut(ED_GET_SHORTCUT("editor/replace_in_files"), PROJECT_REPLACE_IN_FILES);
 	project_menu->add_separator();
 
 	project_menu->add_item(TTRC("Version Control"), PROJECT_VERSION_CONTROL);
@@ -8193,12 +8245,12 @@ void EditorNode::_build_settings_menu(bool p_dark_mode) {
 	if (menu_type != MENU_TYPE_GLOBAL) {
 		// On macOS "Settings" option is in the "app" menu.
 		settings_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("Tools"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("editor/editor_settings"), EDITOR_OPEN_SETTINGS);
+		settings_menu->add_separator();
 	}
 #else
 	settings_menu->add_icon_shortcut(get_editor_theme_native_menu_icon(SNAME("Tools"), menu_type == MENU_TYPE_GLOBAL, p_dark_mode), ED_GET_SHORTCUT("editor/editor_settings"), EDITOR_OPEN_SETTINGS);
-#endif
-	settings_menu->add_shortcut(ED_GET_SHORTCUT("editor/command_palette"), EDITOR_COMMAND_PALETTE);
 	settings_menu->add_separator();
+#endif
 
 	settings_menu->add_submenu_entity_item(TTRC("Editor Docks"), editor_dock_manager->get_docks_menu());
 
@@ -8271,7 +8323,6 @@ void EditorNode::_add_to_main_menu(const String &p_name, PopupMenu *p_menu) {
 }
 
 void EditorNode::_update_main_menu_type() {
-	bool can_expand = bool(EDITOR_GET("interface/editor/appearance/expand_to_title")) && DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_EXTEND_TO_TITLE);
 	bool use_menu_button = EDITOR_GET("interface/editor/appearance/collapse_main_menu");
 	bool global_menu = !bool(EDITOR_GET("interface/editor/appearance/use_embedded_menu")) && NativeMenu::get_singleton()->has_feature(NativeMenu::FEATURE_GLOBAL_MENU);
 	MenuType new_menu_type;
@@ -8287,10 +8338,13 @@ void EditorNode::_update_main_menu_type() {
 		return; // Nothing to do.
 	}
 	menu_type = new_menu_type;
+	// The row is shorter when the system menu bar holds the menus.
+	callable_mp(this, &EditorNode::_titlebar_resized).call_deferred();
 
 	// Update menu items.
 	bool dark_mode = DisplaySystem::get_singleton()->is_dark_mode_supported() && DisplaySystem::get_singleton()->is_dark_mode();
 	_build_file_menu(dark_mode);
+	_build_edit_menu(dark_mode);
 	_build_project_menu(dark_mode);
 	_build_settings_menu(dark_mode);
 	_build_help_menu(dark_mode);
@@ -8341,11 +8395,11 @@ void EditorNode::_update_main_menu_type() {
 		menu_btn_spacer = memnew(Control);
 		menu_btn_spacer->set_custom_minimum_size(Vector2(8, 0) * EDSCALE);
 		title_bar->add_child(menu_btn_spacer);
-		title_bar->move_child(menu_btn_spacer, left_menu_spacer ? left_menu_spacer->get_index() + 1 : 0);
+		title_bar->move_child(menu_btn_spacer, left_menu_spacer->get_index() + 1);
 #endif
 		title_bar->add_child(main_menu_button);
 		if (menu_btn_spacer == nullptr) {
-			title_bar->move_child(main_menu_button, left_menu_spacer ? left_menu_spacer->get_index() + 1 : 0);
+			title_bar->move_child(main_menu_button, left_menu_spacer->get_index() + 1);
 		} else {
 			title_bar->move_child(main_menu_button, menu_btn_spacer->get_index() + 1);
 		}
@@ -8365,12 +8419,7 @@ void EditorNode::_update_main_menu_type() {
 		}
 
 		title_bar->add_child(main_menu_bar);
-		title_bar->move_child(main_menu_bar, left_menu_spacer ? left_menu_spacer->get_index() + 1 : 0);
-	}
-
-	// Show/hide project title.
-	if (project_title) {
-		project_title->set_visible(can_expand && menu_type == MENU_TYPE_GLOBAL);
+		title_bar->move_child(main_menu_bar, left_menu_spacer->get_index() + 1);
 	}
 }
 
@@ -8568,17 +8617,7 @@ EditorNode::EditorNode() {
 		}
 	}
 
-	// Define a minimum window size to prevent UI elements from overlapping or being cut off.
-	Window *w = Object::cast_to<Window>(Stage::get_singleton()->get_root());
-	if (w) {
-		const Size2 display_size = DisplaySystem::get_singleton()->screen_get_usable_rect(DisplaySystemEnums::SCREEN_OF_MAIN_WINDOW).size;
-		const real_t smallest_display_dimension = display_size.width < display_size.height ? display_size.width : display_size.height;
-		const Size2 editor_minimum_size = Size2(1024, 600) * EDSCALE;
-		// Ensure the minimum size is not larger than the display size to avoid issues on smaller screens.
-		const Size2 computed_minimum_size = editor_minimum_size.minf(smallest_display_dimension);
-		w->set_min_size(computed_minimum_size); // Calling it this early doesn't sync the property with DS.
-		DisplaySystem::get_singleton()->window_set_min_size(computed_minimum_size);
-	}
+	_update_window_minimum_size();
 
 	FileDialog::set_default_show_hidden_files(EDITOR_GET("filesystem/file_dialog/show_hidden_files"));
 	FileDialog::set_default_display_mode(EDITOR_GET("filesystem/file_dialog/display_mode"));
@@ -8776,12 +8815,18 @@ EditorNode::EditorNode() {
 
 	main_vbox = memnew(VBoxContainer);
 
+	// One row of the panel colour holds the menus and the controls.
+	PanelContainer *header_chrome = memnew(PanelContainer);
+	header_chrome->set_theme_type_variation("HeaderChrome");
+	title_bar = memnew(EditorTitleBar);
+	title_bar->connect(SceneStringName(minimum_size_changed), callable_mp(this, &EditorNode::_update_window_minimum_size));
+	header_chrome->add_child(title_bar);
+
 #ifdef ANDROID_ENABLED
 	base_vbox = memnew(VBoxContainer);
 	base_vbox->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT, Control::PRESET_MODE_MINSIZE, theme->get_constant(SNAME("window_border_margin"), EditorStringName(Editor)));
 
-	title_bar = memnew(EditorTitleBar);
-	base_vbox->add_child(title_bar);
+	base_vbox->add_child(header_chrome);
 
 	main_box = memnew(BoxContainer);
 	main_box->set_h_size_flags(Control::SIZE_EXPAND_FILL);
@@ -8799,16 +8844,27 @@ EditorNode::EditorNode() {
 	gui_base->add_child(base_vbox);
 #else
 	gui_base->add_child(main_vbox);
-
-	title_bar = memnew(EditorTitleBar);
-	main_vbox->add_child(title_bar);
+	main_vbox->add_child(header_chrome);
 #endif
+
+	// The header colour backs the sheet, so it shows in the sheet's rounded corners.
+	PanelContainer *content_backing = memnew(PanelContainer);
+	content_backing->set_theme_type_variation("HeaderChrome");
+	content_backing->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	main_vbox->add_child(content_backing);
+	PanelContainer *content_sheet = memnew(PanelContainer);
+	content_sheet->set_theme_type_variation("ContentSheet");
+	content_backing->add_child(content_sheet);
+
+	HBoxContainer *content_row = memnew(HBoxContainer);
+	content_sheet->add_child(content_row);
 
 	DockSplitContainer *main_vsplit = memnew(DockSplitContainer);
 	main_vsplit->set_name("DockVSplitMain");
 	main_vsplit->set_vertical(true);
+	main_vsplit->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	main_vsplit->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-	main_vbox->add_child(main_vsplit);
+	content_row->add_child(main_vsplit);
 
 	main_hsplit = memnew(DockSplitContainer);
 	main_hsplit->set_name("DockHSplitMain");
@@ -9176,17 +9232,20 @@ EditorNode::EditorNode() {
 	}
 #endif
 
-	if (can_expand) {
-		// Add spacer to avoid other controls under window minimize/maximize/close buttons (left side).
-		left_menu_spacer = memnew(Control);
-		left_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-		title_bar->add_child(left_menu_spacer);
-	}
+	// Keeps the menus clear of the window buttons (left side) and gives the menu row its padding.
+	left_menu_spacer = memnew(Control);
+	left_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	title_bar->add_child(left_menu_spacer);
 
 	file_menu = memnew(PopupMenu);
 	file_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
 	file_menu->connect("about_to_popup", callable_mp(this, &EditorNode::_update_file_menu_opened));
-	_add_to_main_menu(TTRC("Scene"), file_menu);
+	_add_to_main_menu(TTRC("File"), file_menu);
+
+	edit_menu = memnew(PopupMenu);
+	edit_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
+	edit_menu->connect("about_to_popup", callable_mp(this, &EditorNode::_update_undo_redo_allowed));
+	_add_to_main_menu(TTRC("Edit"), edit_menu);
 
 	project_menu = memnew(PopupMenu);
 	project_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
@@ -9198,7 +9257,7 @@ EditorNode::EditorNode() {
 
 	settings_menu = memnew(PopupMenu);
 	settings_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
-	_add_to_main_menu(TTRC("Editor"), settings_menu);
+	_add_to_main_menu(TTRC("Settings"), settings_menu);
 
 	help_menu = memnew(PopupMenu);
 	help_menu->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
@@ -9206,49 +9265,17 @@ EditorNode::EditorNode() {
 
 	_update_main_menu_type();
 
-	// Spacer to center 2D / 3D / Script buttons.
-	left_spacer = memnew(HBoxContainer);
-	left_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	left_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	title_bar->add_child(left_spacer);
-
-	project_title = memnew(Label);
-	project_title->add_theme_font_override(SceneStringName(font), theme->get_font(SNAME("bold"), EditorStringName(EditorFonts)));
-	project_title->add_theme_font_size_override(SceneStringName(font_size), theme->get_font_size(SNAME("bold_size"), EditorStringName(EditorFonts)));
-	project_title->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
-	project_title->set_vertical_alignment(VERTICAL_ALIGNMENT_CENTER);
-	project_title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	project_title->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	project_title->set_visible(can_expand && menu_type == MENU_TYPE_GLOBAL);
-	left_spacer->add_child(project_title);
-
-	// Spacer to center 2D / 3D / Script buttons.
-	right_spacer = memnew(Control);
-	right_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	right_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	title_bar->add_child(right_spacer);
-
-	project_run_bar = memnew(EditorRunBar);
-	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
-	title_bar->add_child(project_run_bar);
-	project_run_bar->connect("play_pressed", callable_mp(this, &EditorNode::_project_run_started));
-	project_run_bar->connect("stop_pressed", callable_mp(this, &EditorNode::_project_run_stopped));
+	// Pushes the renderer to the right of the menu row.
+	Control *menu_row_spacer = memnew(Control);
+	menu_row_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	menu_row_spacer->set_h_size_flags(Control::SIZE_EXPAND_FILL);
+	title_bar->add_child(menu_row_spacer);
 
 	right_menu_hb = memnew(HBoxContainer);
 	right_menu_hb->set_mouse_filter(Control::MOUSE_FILTER_STOP);
+	right_menu_hb->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
+	right_menu_hb->add_theme_constant_override("separation", EDSCALE_RND(8));
 	title_bar->add_child(right_menu_hb);
-
-	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
-	editor_main_screen->get_internal_container()->hide();
-	main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
-	title_bar->add_child(main_screen_switcher);
-	title_bar->set_center_control(main_screen_switcher);
-	title_bar->move_child(main_screen_switcher, left_spacer->get_index() + 1);
-
-	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
-	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
-	title_bar->add_child(search_button);
-	title_bar->move_child(search_button, project_run_bar->get_index());
 
 	renderer = memnew(OptionButton);
 	renderer->set_flat(true);
@@ -9262,12 +9289,10 @@ EditorNode::EditorNode() {
 
 	right_menu_hb->add_child(renderer);
 
-	if (can_expand) {
-		// Add spacer to avoid other controls under the window minimize/maximize/close buttons (right side).
-		right_menu_spacer = memnew(Control);
-		right_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-		title_bar->add_child(right_menu_spacer);
-	}
+	// Keeps the renderer clear of the window buttons (right side) and gives the menu row its padding.
+	right_menu_spacer = memnew(Control);
+	right_menu_spacer->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	title_bar->add_child(right_menu_spacer);
 
 	const String current_renderer_ps = String(GLOBAL_GET("rendering/renderer/rendering_method")).to_lower();
 	const String current_renderer_os = OS::get_singleton()->get_current_rendering_method().to_lower();
@@ -9306,17 +9331,30 @@ EditorNode::EditorNode() {
 	layout_dialog->set_size(Size2(225, 270) * EDSCALE);
 	layout_dialog->connect("name_confirmed", callable_mp(this, &EditorNode::_dialog_action));
 
-	update_spinner = memnew(MenuButton);
-	right_menu_hb->add_child(update_spinner);
-	update_spinner->set_button_icon(theme->get_icon(SNAME("Progress1"), EditorStringName(EditorIcons)));
-	update_spinner->get_popup()->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
-	update_spinner->set_accessibility_name(TTRC("Update Mode"));
-	PopupMenu *p = update_spinner->get_popup();
-	p->add_radio_check_item(TTRC("Update Continuously"), SPINNER_UPDATE_CONTINUOUSLY);
-	p->add_radio_check_item(TTRC("Update When Changed"), SPINNER_UPDATE_WHEN_CHANGED);
-	p->add_separator();
-	p->add_item(TTRC("Hide Update Spinner"), SPINNER_UPDATE_SPINNER_HIDE);
-	_update_update_spinner();
+	// The tab strip stays in the tree because the dock code drives it. The switcher shows the same screens.
+	editor_main_screen->get_internal_container()->hide();
+	main_screen_switcher = memnew(EditorSwitcher(editor_main_screen));
+	right_menu_hb->add_child(main_screen_switcher);
+
+	EditorSearchChip *search_button = memnew(EditorSearchChip(ED_GET_SHORTCUT("editor/command_palette")));
+	search_button->connect(SceneStringName(pressed), callable_mp(this, &EditorNode::_open_command_palette));
+	right_menu_hb->add_child(search_button);
+
+	project_run_bar = memnew(EditorRunBar);
+	project_run_bar->set_mouse_filter(Control::MOUSE_FILTER_STOP);
+	right_menu_hb->add_child(project_run_bar);
+	project_run_bar->connect("play_pressed", callable_mp(this, &EditorNode::_project_run_started));
+	project_run_bar->connect("stop_pressed", callable_mp(this, &EditorNode::_project_run_stopped));
+
+	// The chat panel is built with the docks below, and it listens to this button.
+	assistant_button = memnew(Button);
+	assistant_button->set_theme_type_variation("HeaderAssistantButton");
+	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
+	assistant_button->set_toggle_mode(true);
+	assistant_button->set_shortcut(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")));
+	assistant_button->set_accessibility_name(TTRC("Chat"));
+	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	right_menu_hb->add_child(assistant_button);
 
 	// Instantiate and place editor docks.
 
@@ -9358,6 +9396,19 @@ EditorNode::EditorNode() {
 	center_split->add_child(bottom_panel);
 	center_split->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN);
 
+	update_spinner = memnew(MenuButton);
+	update_spinner->set_theme_type_variation("BottomPanelButton");
+	bottom_panel->add_status_control(update_spinner);
+	update_spinner->set_button_icon(theme->get_icon(SNAME("Progress1"), EditorStringName(EditorIcons)));
+	update_spinner->get_popup()->connect(SceneStringName(id_pressed), callable_mp(this, &EditorNode::_menu_option));
+	update_spinner->set_accessibility_name(TTRC("Update Mode"));
+	PopupMenu *update_popup = update_spinner->get_popup();
+	update_popup->add_radio_check_item(TTRC("Update Continuously"), SPINNER_UPDATE_CONTINUOUSLY);
+	update_popup->add_radio_check_item(TTRC("Update When Changed"), SPINNER_UPDATE_WHEN_CHANGED);
+	update_popup->add_separator();
+	update_popup->add_item(TTRC("Hide Update Spinner"), SPINNER_UPDATE_SPINNER_HIDE);
+	_update_update_spinner();
+
 	log = memnew(EditorLog);
 	editor_dock_manager->add_dock(log);
 
@@ -9365,7 +9416,15 @@ EditorNode::EditorNode() {
 
 	ai_host = memnew(AiEditorHost);
 	AiLinkPanel *link_panel = memnew(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
-	editor_dock_manager->add_dock(memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
+	// The chat is one island at the far right, outside the dock slots, so it has no dock menu. The header
+	// button shows and hides it, and it starts hidden.
+	PanelContainer *chat_panel = memnew(PanelContainer);
+	chat_panel->set_theme_type_variation("ChatIsland");
+	chat_panel->set_custom_minimum_size(Size2(CHAT_PANEL_WIDTH * EDSCALE, 0));
+	chat_panel->hide();
+	chat_panel->add_child(memnew(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
+	content_row->add_child(chat_panel);
+	assistant_button->connect(SceneStringName(toggled), callable_mp((CanvasItem *)chat_panel, &CanvasItem::set_visible));
 
 	center_split->connect(SceneStringName(resized), callable_mp(this, &EditorNode::_vp_resized));
 
@@ -9514,6 +9573,7 @@ EditorNode::EditorNode() {
 	add_editor_plugin(memnew(CanvasItemEditorPlugin));
 	add_editor_plugin(memnew(Entity3DEditorPlugin));
 	add_editor_plugin(memnew(ScriptEditorPlugin));
+	main_screen_switcher->set_logic_modes(ScriptEditor::get_singleton()->get_script_container());
 
 	if (!Engine::get_singleton()->is_recovery_mode_hint()) {
 		add_editor_plugin(get_game_view_plugin());

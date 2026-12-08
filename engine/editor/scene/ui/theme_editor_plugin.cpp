@@ -2054,6 +2054,7 @@ void ThemeItemEditorDialog::set_edited_theme(const Ref<Theme> &p_theme) {
 ThemeItemEditorDialog::ThemeItemEditorDialog(ThemeTypeEditor *p_theme_type_editor) {
 	set_title(TTRC("Manage Theme Items"));
 	set_ok_button_text(TTRC("Close"));
+	get_ok_button()->set_theme_type_variation("DialogCloseButton");
 	set_hide_on_ok(false); // Closing may require a confirmation in some cases.
 
 	theme_type_editor = p_theme_type_editor;

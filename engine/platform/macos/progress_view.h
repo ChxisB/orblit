@@ -15,4 +15,5 @@
 }
 - (void)setValue:(float)value;
 - (void)setState:(DisplaySystemEnums::ProgressState)state;
+- (void)tick;
 @end

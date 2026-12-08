@@ -3913,7 +3913,7 @@ CanvasItemEditor::CanvasItemEditor() {
 	// Main toolbars.
 	// Split into separate `HBoxContainer` so they can wrap onto multiple lines as the window width decreases (the parent is a `FlowContainer`).
 	// These are not grouped by any particular criteria. Only some of the end children are grouped separately, based on their separators.
-	HBoxContainer *input_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *input_hbox = EditorToolbarGroup::create(main_flow);
 
 	bottom_split = memnew(VSplitContainer);
 	main_vb->add_child(bottom_split);
@@ -4147,7 +4147,7 @@ CanvasItemEditor::CanvasItemEditor() {
 	ruler_button->set_shortcut_context(this);
 	ruler_button->set_accessibility_name(TTRC("Ruler Mode"));
 
-	HBoxContainer *selection_control_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *selection_control_hbox = EditorToolbarGroup::create(main_flow);
 
 	lock_button = memnew(Button);
 	lock_button->set_theme_type_variation(SceneStringName(FlatButton));
@@ -4186,7 +4186,7 @@ CanvasItemEditor::CanvasItemEditor() {
 	// Define the shortcut globally (without a context) so that it works if the Scene tree dock is currently focused.
 	ungroup_button->set_shortcut(ED_GET_SHORTCUT("editor/ungroup_selected_nodes"));
 
-	HBoxContainer *tool_button_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *tool_button_hbox = EditorToolbarGroup::create(main_flow);
 
 	local_space_button = memnew(Button);
 	local_space_button->set_theme_type_variation(SceneStringName(FlatButton));
@@ -4198,7 +4198,7 @@ CanvasItemEditor::CanvasItemEditor() {
 	local_space_button->set_shortcut_context(this);
 	local_space_button->set_accessibility_name(TTRC("Use Local Space"));
 
-	HBoxContainer *snap_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *snap_hbox = EditorToolbarGroup::create(main_flow);
 
 	smart_snap_button = memnew(Button);
 	smart_snap_button->set_theme_type_variation(SceneStringName(FlatButton));
@@ -4247,7 +4247,7 @@ CanvasItemEditor::CanvasItemEditor() {
 	p->add_separator();
 	p->add_shortcut(ED_SHORTCUT("canvas_item_editor/configure_snap", TTRC("Configure Snap...")), SNAP_CONFIGURE);
 
-	HBoxContainer *skeleton_menu_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *skeleton_menu_hbox = EditorToolbarGroup::create(main_flow);
 
 	skeleton_menu = memnew(MenuButton);
 	skeleton_menu->set_flat(false);
@@ -4264,7 +4264,7 @@ CanvasItemEditor::CanvasItemEditor() {
 	p->add_shortcut(ED_SHORTCUT("canvas_item_editor/skeleton_make_bones", TTRC("Make Bone2D Node(s) from Node(s)"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::B), SKELETON_MAKE_BONES);
 	p->connect(SceneStringName(id_pressed), callable_mp(this, &CanvasItemEditor::_popup_callback));
 
-	HBoxContainer *view_menu_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *view_menu_hbox = EditorToolbarGroup::create(main_flow);
 
 	view_menu = memnew(MenuButton);
 	view_menu->set_flat(false);

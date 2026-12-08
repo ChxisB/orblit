@@ -285,6 +285,65 @@ Ref<EditorSyntaxHighlighter> EditorConfigFileSyntaxHighlighter::_create() const 
 
 ////
 
+namespace {
+
+const char *const cpp_keywords[] = { "alignas", "alignof", "auto", "bool", "char", "class", "const", "consteval", "constexpr", "constinit", "const_cast", "decltype", "delete", "double", "dynamic_cast", "enum", "explicit", "export", "extern", "false", "final", "float", "friend", "inline", "int", "long", "mutable", "namespace", "new", "noexcept", "nullptr", "operator", "override", "private", "protected", "public", "register", "reinterpret_cast", "short", "signed", "sizeof", "static", "static_assert", "static_cast", "struct", "template", "this", "thread_local", "true", "typedef", "typeid", "typename", "union", "unsigned", "using", "virtual", "void", "volatile" };
+const char *const cpp_control_flow_keywords[] = { "break", "case", "catch", "continue", "default", "do", "else", "for", "goto", "if", "return", "switch", "throw", "try", "while" };
+
+} // namespace
+
+PackedStringArray EditorCppSyntaxHighlighter::get_keywords() {
+	PackedStringArray words;
+	for (const char *word : cpp_keywords) {
+		words.push_back(word);
+	}
+	for (const char *word : cpp_control_flow_keywords) {
+		words.push_back(word);
+	}
+	return words;
+}
+
+void EditorCppSyntaxHighlighter::_update_cache() {
+	highlighter->set_text_edit(text_edit);
+	highlighter->clear_keyword_colors();
+	highlighter->clear_member_keyword_colors();
+	highlighter->clear_color_regions();
+
+	highlighter->set_number_color(EDITOR_GET("text_editor/theme/highlighting/number_color"));
+	highlighter->set_symbol_color(EDITOR_GET("text_editor/theme/highlighting/symbol_color"));
+	highlighter->set_function_color(EDITOR_GET("text_editor/theme/highlighting/function_color"));
+	highlighter->set_member_variable_color(EDITOR_GET("text_editor/theme/highlighting/member_variable_color"));
+	highlighter->set_uint_suffix_enabled(true);
+
+	const Color keyword_color = EDITOR_GET("text_editor/theme/highlighting/keyword_color");
+	for (const char *word : cpp_keywords) {
+		highlighter->add_keyword_color(word, keyword_color);
+	}
+	const Color control_flow_color = EDITOR_GET("text_editor/theme/highlighting/control_flow_keyword_color");
+	for (const char *word : cpp_control_flow_keywords) {
+		highlighter->add_keyword_color(word, control_flow_color);
+	}
+
+	const Color comment_color = EDITOR_GET("text_editor/theme/highlighting/comment_color");
+	highlighter->add_color_region("/*", "*/", comment_color, false);
+	highlighter->add_color_region("//", "", comment_color, true);
+
+	const Color string_color = EDITOR_GET("text_editor/theme/highlighting/string_color");
+	highlighter->add_color_region("\"", "\"", string_color, false);
+	highlighter->add_color_region("'", "'", string_color, false);
+
+	// A directive owns its whole line, such as `#include "a.h"` or `#define N 4`.
+	highlighter->add_color_region("#", "", control_flow_color, true);
+}
+
+Ref<EditorSyntaxHighlighter> EditorCppSyntaxHighlighter::_create() const {
+	Ref<EditorCppSyntaxHighlighter> syntax_highlighter;
+	syntax_highlighter.instantiate();
+	return syntax_highlighter;
+}
+
+////
+
 void GDShaderSyntaxHighlighter::_update_cache() {
 	highlighter->set_text_edit(text_edit);
 	highlighter->clear_keyword_colors();

@@ -100,6 +100,7 @@ void editor_register_icons(const Ref<Theme> &p_theme, bool p_dark_theme, float p
 	}
 
 	accent_color_icons.insert("GuiChecked");
+	accent_color_icons.insert("GuiMenuChecked");
 	accent_color_icons.insert("GuiRadioChecked");
 	accent_color_icons.insert("GuiIndeterminate");
 	accent_color_icons.insert("GuiToggleOn");

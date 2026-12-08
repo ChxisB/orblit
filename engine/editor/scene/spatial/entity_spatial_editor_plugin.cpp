@@ -63,6 +63,7 @@
 #include "editor/widgets/editor_icon_manager.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "editor/widgets/editor_toolbar_group.h"
+#include "editor/widgets/tool_dock.h"
 #include "scene/resources/sky.h"
 #include "scene/resources/spatial/sky_material.h"
 #include "scene/resources/surface_tool.h"
@@ -2607,6 +2608,7 @@ void Entity3DEditor::_notification(int p_what) {
 				}
 
 				gizmo_view_rotation_scale = GIZMO_CIRCLE_SIZE * (float)EDITOR_GET("editors/spatial/view_plane_rotation_gizmo_scale");
+				_apply_toolbar_side();
 
 				// Update grid color by rebuilding grid.
 				_finish_grid();
@@ -2692,6 +2694,25 @@ void Entity3DEditor::remove_control_from_menu_panel(Control *p_control) {
 	memdelete(sep);
 
 	_update_context_toolbar();
+}
+
+void Entity3DEditor::_toolbar_side_chosen(int p_side) {
+	EditorSettings::get_singleton()->set_setting("editors/spatial/toolbar_position", p_side);
+	_apply_toolbar_side();
+}
+
+void Entity3DEditor::_apply_toolbar_side() {
+	const Side side = Side(int(EDITOR_GET("editors/spatial/toolbar_position")));
+	tool_dock->set_side(side);
+	for (int i = 0; i < toolbar_side_menu->get_item_count(); i++) {
+		toolbar_side_menu->set_item_checked(i, toolbar_side_menu->get_item_id(i) == side);
+	}
+}
+
+void Entity3DEditor::_update_dock_inset() {
+	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
+		viewports[i]->set_dock_inset(tool_dock->get_side(), tool_dock->get_inset());
+	}
 }
 
 void Entity3DEditor::_update_context_toolbar() {
@@ -3366,18 +3387,15 @@ Entity3DEditor::Entity3DEditor() {
 	editor_selection = EditorNode::get_singleton()->get_editor_selection();
 	editor_selection->add_editor_plugin(this);
 
-	MarginContainer *toolbar_margin = memnew(MarginContainer);
-	toolbar_margin->set_theme_type_variation("MainToolBarMargin");
-	vbc->add_child(toolbar_margin);
-
-	// A fluid container for all toolbars.
-	HFlowContainer *main_flow = memnew(HFlowContainer);
-	toolbar_margin->add_child(main_flow);
+	// The toolbars float over the viewports, against one side. They wrap as the space narrows.
+	tool_dock = memnew(ToolDock);
+	tool_dock->set_v_size_flags(SIZE_EXPAND_FILL);
+	FlowContainer *main_flow = tool_dock->get_flow();
 
 	// Main toolbars.
 	// Split into separate `HBoxContainer` so they can wrap onto multiple lines as the window width decreases (the parent is a `FlowContainer`).
 	// These are not grouped by any particular criteria. Only some of the end children are grouped separately, based on their separators.
-	HBoxContainer *tool_button_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *tool_button_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_button[TOOL_MODE_TRANSFORM] = memnew(Button);
 	tool_button_hbox->add_child(tool_button[TOOL_MODE_TRANSFORM]);
@@ -3435,12 +3453,10 @@ Entity3DEditor::Entity3DEditor() {
 	tool_button[TOOL_MODE_SELECT]->set_accessibility_name(TTRC("Select Mode"));
 	tool_button[TOOL_MODE_SELECT]->set_button_icon(EditorIconManager::get_icon(SNAME("ToolSelect")));
 
-	VSeparator *vsep = memnew(VSeparator);
-	vsep->set_theme_type_variation("VSeparatorButtonGroup");
-	tool_button_hbox->add_child(vsep);
+	BoxContainer *pick_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_button[TOOL_MODE_LIST_SELECT] = memnew(Button);
-	tool_button_hbox->add_child(tool_button[TOOL_MODE_LIST_SELECT]);
+	pick_hbox->add_child(tool_button[TOOL_MODE_LIST_SELECT]);
 	tool_button[TOOL_MODE_LIST_SELECT]->set_toggle_mode(true);
 	tool_button[TOOL_MODE_LIST_SELECT]->set_theme_type_variation(SceneStringName(FlatButton));
 	tool_button[TOOL_MODE_LIST_SELECT]->connect(SceneStringName(pressed), callable_mp(this, &Entity3DEditor::_menu_item_pressed).bind(MENU_TOOL_LIST_SELECT));
@@ -3449,7 +3465,7 @@ Entity3DEditor::Entity3DEditor() {
 	tool_button[TOOL_MODE_LIST_SELECT]->set_button_icon(EditorIconManager::get_icon(SNAME("ListSelect")));
 
 	tool_button[TOOL_RULER] = memnew(Button);
-	tool_button_hbox->add_child(tool_button[TOOL_RULER]);
+	pick_hbox->add_child(tool_button[TOOL_RULER]);
 	tool_button[TOOL_RULER]->set_toggle_mode(true);
 	tool_button[TOOL_RULER]->set_theme_type_variation(SceneStringName(FlatButton));
 	tool_button[TOOL_RULER]->connect(SceneStringName(pressed), callable_mp(this, &Entity3DEditor::_menu_item_pressed).bind(MENU_RULER));
@@ -3458,7 +3474,7 @@ Entity3DEditor::Entity3DEditor() {
 	tool_button[TOOL_RULER]->set_accessibility_name(TTRC("Ruler Mode"));
 	tool_button[TOOL_RULER]->set_button_icon(EditorIconManager::get_icon(SNAME("Ruler")));
 
-	HBoxContainer *lock_group_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *lock_group_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_button[TOOL_LOCK_SELECTED] = memnew(Button);
 	lock_group_hbox->add_child(tool_button[TOOL_LOCK_SELECTED]);
@@ -3500,7 +3516,7 @@ Entity3DEditor::Entity3DEditor() {
 	tool_button[TOOL_UNGROUP_SELECTED]->set_accessibility_name(TTRC("Ungroup"));
 	tool_button[TOOL_UNGROUP_SELECTED]->set_button_icon(EditorIconManager::get_icon(SNAME("Ungroup")));
 
-	HBoxContainer *misc_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *misc_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_option_button[TOOL_OPT_LOCAL_COORDS] = memnew(Button);
 	misc_hbox->add_child(tool_option_button[TOOL_OPT_LOCAL_COORDS]);
@@ -3533,7 +3549,7 @@ Entity3DEditor::Entity3DEditor() {
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_tooltip_text(TTRC("When enabled, transforming a node will preserve the global transform of its children.\nThis also applies when editing transform properties in the Inspector."));
 	tool_option_button[TOOL_OPT_PRESERVE_CHILDREN_TRANSFORM]->set_button_icon(EditorIconManager::get_icon(SNAME("Pin")));
 
-	HBoxContainer *snap_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *snap_hbox = EditorToolbarGroup::create(main_flow);
 
 	tool_option_button[TOOL_OPT_USE_SNAP] = memnew(Button);
 	snap_hbox->add_child(tool_option_button[TOOL_OPT_USE_SNAP]);
@@ -3568,7 +3584,7 @@ Entity3DEditor::Entity3DEditor() {
 	snap_p->add_shortcut(ED_SHORTCUT("spatial_editor/configure_snap", TTRC("Configure Snap...")), MENU_TRANSFORM_CONFIGURE_SNAP);
 	snap_p->connect(SceneStringName(id_pressed), callable_mp(this, &Entity3DEditor::_menu_item_pressed));
 
-	HBoxContainer *environment_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *environment_hbox = EditorToolbarGroup::create(main_flow);
 
 	sun_button = memnew(Button);
 	sun_button->set_tooltip_text(TTRC("Toggle preview sunlight.\nIf a DirectionalLight3D node is added to the scene, preview sunlight is disabled."));
@@ -3602,7 +3618,7 @@ Entity3DEditor::Entity3DEditor() {
 
 	environment_hbox->add_child(sun_environ_settings);
 
-	HBoxContainer *transform_view_hbox = EditorToolbarGroup::create(main_flow);
+	BoxContainer *transform_view_hbox = EditorToolbarGroup::create(main_flow);
 
 	// Drag and drop support;
 	preview_node = memnew(Entity3D);
@@ -3708,6 +3724,15 @@ Entity3DEditor::Entity3DEditor() {
 	p->add_submenu_entity_item(TTRC("Gizmos"), gizmos_menu);
 	gizmos_menu->connect(SceneStringName(id_pressed), callable_mp(this, &Entity3DEditor::_menu_gizmo_toggled));
 
+	// The ids are the `Side` values, which is also how the setting stores the choice.
+	toolbar_side_menu = memnew(PopupMenu);
+	toolbar_side_menu->add_radio_check_item(TTRC("Left"), SIDE_LEFT);
+	toolbar_side_menu->add_radio_check_item(TTRC("Top"), SIDE_TOP);
+	toolbar_side_menu->add_radio_check_item(TTRC("Right"), SIDE_RIGHT);
+	toolbar_side_menu->add_radio_check_item(TTRC("Bottom"), SIDE_BOTTOM);
+	p->add_submenu_entity_item(TTRC("Toolbar Position"), toolbar_side_menu);
+	toolbar_side_menu->connect(SceneStringName(id_pressed), callable_mp(this, &Entity3DEditor::_toolbar_side_chosen));
+
 	p->add_separator();
 	p->add_check_shortcut(ED_SHORTCUT("spatial_editor/view_origin", TTRC("View Origin")), MENU_VIEW_ORIGIN);
 	p->add_check_shortcut(ED_SHORTCUT("spatial_editor/view_grid", TTRC("View Grid"), Key::NUMBERSIGN), MENU_VIEW_GRID);
@@ -3737,8 +3762,8 @@ Entity3DEditor::Entity3DEditor() {
 	shader_split->set_h_size_flags(SIZE_EXPAND_FILL);
 	right_panel_split->add_child(shader_split);
 	viewport_base = memnew(Entity3DEditorViewportContainer);
-	shader_split->add_child(viewport_base);
-	viewport_base->set_v_size_flags(SIZE_EXPAND_FILL);
+	shader_split->add_child(tool_dock);
+	tool_dock->set_content(viewport_base);
 	for (uint32_t i = 0; i < VIEWPORTS_COUNT; i++) {
 		viewports[i] = memnew(Entity3DEditorViewport(this, i));
 		viewports[i]->connect("toggle_maximize_view", callable_mp(this, &Entity3DEditor::_toggle_maximize_view));
@@ -3749,6 +3774,8 @@ Entity3DEditor::Entity3DEditor() {
 		viewports[i]->set_custom_minimum_size(Size2(39, 39));
 		viewport_base->add_viewport(viewports[i], i);
 	}
+	tool_dock->connect(SceneStringName(sort_children), callable_mp(this, &Entity3DEditor::_update_dock_inset));
+	_apply_toolbar_side();
 
 	/* SNAP DIALOG */
 

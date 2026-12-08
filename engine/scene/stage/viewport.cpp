@@ -16,6 +16,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "scene/audio/audio_stream_player.h"
 #include "scene/resources/dpi_texture.h"
 #include "scene/resources/mesh.h"
+#include "scene/resources/style_box_flat.h"
 #include "scene/resources/text_line.h"
 #include "scene/resources/world_planar.h"
 #include "scene/stage/canvas_layer.h"
@@ -25,6 +26,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "scene/ui/label.h"
 #include "scene/ui/popup.h"
 #include "scene/ui/subviewport_container.h"
+#include "scene/ui/tooltip_arrow.h"
 #include "systems/audio/audio_system.h"
 #include "systems/display/display_system.h"
 #include "systems/rendering/rendering_system.h"
@@ -1602,11 +1604,69 @@ void Viewport::show_tooltip(Control *p_control) {
 		gui.tooltip_timer = Ref<StageTimer>();
 	}
 	gui.tooltip_control = p_control;
+	gui.tooltip_pos = p_control->get_screen_transform().xform(p_control->get_size() / 2);
 	_gui_show_tooltip_at(p_control->get_size() / 2);
 }
 
 void Viewport::_gui_show_tooltip() {
 	_gui_show_tooltip_at(gui.last_mouse_pos);
+}
+
+// Space between a tooltip card and the screen edge, so the shadow and the card do not touch it.
+static constexpr int TOOLTIP_EDGE_MARGIN = 16;
+
+Rect2 Viewport::_gui_tooltip_rect_at_cursor(const Size2 &p_size, const Rect2i &p_visible, real_t p_scale) const {
+	Point2 tooltip_offset = GLOBAL_GET_CACHED(Point2, "display/mouse_cursor/tooltip_position_offset");
+	tooltip_offset *= p_scale;
+	Rect2 r(gui.tooltip_pos + tooltip_offset, p_size);
+	const Rect2i &vr = p_visible;
+
+	if (!DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_SELF_FITTING_WINDOWS) || gui.tooltip_popup->is_embedded()) {
+		if (r.size.x + r.position.x > vr.size.x + vr.position.x) {
+			// Place it in the opposite direction. If it fails, just hug the border.
+			r.position.x = gui.tooltip_pos.x - r.size.x - tooltip_offset.x;
+
+			if (r.position.x < vr.position.x) {
+				r.position.x = vr.position.x + vr.size.x - r.size.x;
+			}
+		} else if (r.position.x < vr.position.x) {
+			r.position.x = vr.position.x;
+		}
+
+		if (r.size.y + r.position.y > vr.size.y + vr.position.y) {
+			// Same as above.
+			r.position.y = gui.tooltip_pos.y - r.size.y - tooltip_offset.y;
+
+			if (r.position.y < vr.position.y) {
+				r.position.y = vr.position.y + vr.size.y - r.size.y;
+			}
+		} else if (r.position.y < vr.position.y) {
+			r.position.y = vr.position.y;
+		}
+	}
+	return r;
+}
+
+Rect2 Viewport::_gui_tooltip_rect_pointing(Control *p_owner, const Size2 &p_size, const Rect2i &p_visible, const Ref<StyleBoxFlat> &p_style) {
+	const real_t scale = gui.tooltip_popup->content_scale_factor;
+	int radius = 0;
+	for (int corner = 0; corner < 4; corner++) {
+		radius = MAX(radius, p_style->get_corner_radius(Corner(corner)));
+	}
+
+	TooltipPlacement::Request request;
+	request.target = p_owner->get_screen_transform().xform(Rect2(Point2(), p_owner->get_size()));
+	request.cursor = gui.tooltip_pos;
+	request.card = p_size;
+	request.visible = p_visible;
+	request.arrow = Math::ceil(TooltipArrow::get_height(p_style) * scale);
+	request.inset = request.arrow + Math::ceil(radius * scale);
+	request.margin = Math::ceil(TOOLTIP_EDGE_MARGIN * scale);
+	const TooltipPlacement placement = TooltipPlacement::place(request);
+
+	// The arrow draws in the popup's own units. The window scale enlarges it.
+	gui.tooltip_popup->add_child(memnew(TooltipArrow(placement.side, placement.tip / scale, p_size / scale, p_style)));
+	return placement.card;
 }
 
 void Viewport::_gui_show_tooltip_at(const Point2i &p_pos) {
@@ -1683,9 +1743,6 @@ void Viewport::_gui_show_tooltip_at(const Point2i &p_pos) {
 	}
 	Size2 scale = get_popup_base_transform().get_scale();
 	real_t popup_scale = MIN(scale.x, scale.y);
-	Point2 tooltip_offset = GLOBAL_GET_CACHED(Point2, "display/mouse_cursor/tooltip_position_offset");
-	tooltip_offset *= popup_scale;
-	Rect2 r(gui.tooltip_pos + tooltip_offset, gui.tooltip_popup->get_contents_minimum_size());
 	Rect2i vr;
 	if (gui.tooltip_popup->is_embedded()) {
 		vr = gui.tooltip_popup->get_embedder()->get_visible_rect();
@@ -1693,33 +1750,13 @@ void Viewport::_gui_show_tooltip_at(const Point2i &p_pos) {
 		vr = window->get_usable_parent_rect();
 	}
 	panel->content_scale_factor = popup_scale;
-	r.size *= popup_scale;
-	r.size = r.size.ceil();
-	r.size = r.size.min(panel->get_max_size());
+	Size2 card_size = gui.tooltip_popup->get_contents_minimum_size() * popup_scale;
+	card_size = card_size.ceil().min(panel->get_max_size());
 
-	if (!DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_SELF_FITTING_WINDOWS) || gui.tooltip_popup->is_embedded()) {
-		if (r.size.x + r.position.x > vr.size.x + vr.position.x) {
-			// Place it in the opposite direction. If it fails, just hug the border.
-			r.position.x = gui.tooltip_pos.x - r.size.x - tooltip_offset.x;
-
-			if (r.position.x < vr.position.x) {
-				r.position.x = vr.position.x + vr.size.x - r.size.x;
-			}
-		} else if (r.position.x < vr.position.x) {
-			r.position.x = vr.position.x;
-		}
-
-		if (r.size.y + r.position.y > vr.size.y + vr.position.y) {
-			// Same as above.
-			r.position.y = gui.tooltip_pos.y - r.size.y - tooltip_offset.y;
-
-			if (r.position.y < vr.position.y) {
-				r.position.y = vr.position.y + vr.size.y - r.size.y;
-			}
-		} else if (r.position.y < vr.position.y) {
-			r.position.y = vr.position.y;
-		}
-	}
+	// A card style whose shadow leaves a margin has room for an arrow. A popup only keeps that margin when it can draw transparent.
+	const Ref<StyleBoxFlat> card_style = panel->get_theme_stylebox(SceneStringName(panel));
+	const bool has_arrow_room = TooltipArrow::get_height(card_style) > 0 && (DisplaySystem::get_singleton()->is_window_transparency_available() || panel->is_embedded());
+	const Rect2 r = has_arrow_room ? _gui_tooltip_rect_pointing(tooltip_owner, card_size, vr, card_style) : _gui_tooltip_rect_at_cursor(card_size, vr, popup_scale);
 
 	DisplaySystemEnums::WindowID active_popup = DisplaySystem::get_singleton()->window_get_active_popup();
 	if (active_popup == DisplaySystemEnums::INVALID_WINDOW_ID || active_popup == window->get_window_id()) {

@@ -9,6 +9,7 @@
 #include "editor/docks/editor_dock.h"
 #include "editor/plugins/editor_plugin.h"
 #include "editor/script/script_editor_base.h"
+#include "editor/widgets/editor_switcher.h"
 #include "scene/resources/text_file.h"
 #include "scene/ui/margin_container.h"
 
@@ -124,13 +125,15 @@ public:
 class EditorScriptCodeCompletionCache;
 class FindInFiles;
 class TextFile;
+class CodeFileDialog;
 class ShaderCreateDialog;
 
-class DocumentEditorContainer : public MarginContainer {
+class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	ORBLIT_CLASS(DocumentEditorContainer, MarginContainer);
 
 	enum MenuOptions {
 		// File.
+		FILE_MENU_NEW,
 		FILE_MENU_NEW_SCRIPT,
 		FILE_MENU_NEW_TEXTFILE,
 		FILE_MENU_NEW_SHADER,
@@ -227,6 +230,7 @@ class DocumentEditorContainer : public MarginContainer {
 
 	EditorFileDialog *file_dialog = nullptr;
 	ScriptCreateDialog *script_create_dialog = nullptr;
+	CodeFileDialog *code_file_dialog = nullptr;
 	ShaderCreateDialog *shader_create_dialog = nullptr;
 
 	float zoom_factor = 1.0f;
@@ -342,6 +346,23 @@ class DocumentEditorContainer : public MarginContainer {
 
 	ScriptEditorBase *_get_current_editor() const;
 
+	// The tab shown last in each mode, so a mode comes back to the script that was open in it.
+	ObjectID last_mode_tab[MODE_NONE];
+	Callable mode_listener;
+	// Logic opens on Visual, because graph scripts are the only script language.
+	Mode mode_selected = MODE_VISUAL;
+	Control *mode_area = nullptr;
+	Label *mode_area_title = nullptr;
+	Button *mode_area_new = nullptr;
+	static Mode _get_tab_mode(const Control *p_tab);
+	Control *_find_mode_tab(Mode p_mode) const;
+	Control *_make_mode_area();
+	void _select_mode(Mode p_mode);
+	void _follow_current_tab();
+	void _update_mode_area();
+	void _code_files_created(const PackedStringArray &p_paths);
+	void _register_text_file(const String &p_file);
+
 	Ref<ConfigFile> script_editor_cache;
 	String cache_path;
 
@@ -426,6 +447,13 @@ public:
 
 	void ensure_select_current();
 
+	// The selected mode shows its area when the screen holds no tab of that mode. A help page keeps its place.
+	static bool wants_mode_area(Mode p_selected, const Control *p_current);
+
+	virtual Mode get_mode() const override { return mode_selected; }
+	virtual void show_mode(Mode p_mode) override;
+	virtual void set_mode_listener(const Callable &p_listener) override { mode_listener = p_listener; }
+
 	void set_handled_resource_types(const HashSet<String> &p_file_types) { handled_resource_types = p_file_types; }
 
 	_FORCE_INLINE_ bool edit(const Ref<Resource> &p_resource, bool p_grab_focus = true) { return edit(p_resource, -1, 0, p_grab_focus); }
@@ -443,6 +471,7 @@ public:
 	PackedStringArray get_unsaved_scripts() const;
 	void save_current_script();
 	void save_all_scripts();
+	void save_current_script_as();
 	void update_script_times();
 	void sort_document_editors();
 
@@ -530,6 +559,7 @@ public:
 	PackedStringArray get_unsaved_files() const { return script_container->get_unsaved_files(); }
 	void save_current_script() { script_container->save_current_script(); }
 	void save_all_scripts() { script_container->save_all_scripts(); }
+	void save_current_script_as() { script_container->save_current_script_as(); }
 	void update_script_times() { script_container->update_script_times(); }
 
 	void set_scene_root_script(const Ref<Script> &p_script);

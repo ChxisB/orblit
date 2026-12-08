@@ -6,7 +6,7 @@
 #include "engine/editor/ai/ai_chat_session.h"
 #include "engine/editor/ai/ai_chat_settings.h"
 
-#include "editor/docks/editor_dock.h"
+#include "scene/ui/margin_container.h"
 
 class AiLinkPanel;
 class AiStatusDot;
@@ -25,8 +25,8 @@ class VScrollBar;
 // The chat with an AI service, which builds and edits the open scene through the same tools the tool server offers.
 // The dock owns the network and the conversation. The keys and the choice belong to the editor. The link panel is
 // made by the editor and shown on the settings page.
-class AiChatDock : public EditorDock {
-	ORBLIT_CLASS(AiChatDock, EditorDock);
+class AiChatDock : public MarginContainer {
+	ORBLIT_CLASS(AiChatDock, MarginContainer);
 
 	struct KeyRow {
 		String service;
