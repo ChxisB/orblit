@@ -14,7 +14,7 @@ struct TodoItem {
 	int line = 0;
 };
 
-// Finds the comments that start with a marker word: TODO, FIXME or HACK.
+// Finds the comments that start with a marker word: TODO, FIXME, BUG, HACK, XXX or NOTE.
 class TodoScanner {
 public:
 	// The marker words, in the order the dock lists them.
