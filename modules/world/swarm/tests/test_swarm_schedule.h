@@ -218,14 +218,16 @@ TEST_CASE("[SwarmSchedule] A destroy inside a pass takes effect after the system
 	const Ref<SwarmSchedule> schedule_ref = make_schedule(parts.world);
 	SwarmSchedule &schedule = *schedule_ref.ptr();
 	uint32_t visited = 0;
+	uint32_t count_inside = 0;
 	CHECK(add(schedule, parts, "a", PHASE_UPDATE, make_system([&](const SwarmSpan &p_span, double, CommandBuffer &p_commands) {
-		CHECK(parts.world->get_mote_count() == 20);
+		count_inside = parts.world->get_mote_count();
 		for (uint32_t i = 0; i < p_span.count; i++) {
 			visited++;
 			p_commands.destroy(p_span.motes[i]);
 		}
 	})));
 	schedule.run_phase(PHASE_UPDATE, 0.1);
+	CHECK(count_inside == 20);
 	CHECK(visited == 20);
 	CHECK(parts.world->get_mote_count() == 0);
 }
