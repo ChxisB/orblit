@@ -79,6 +79,7 @@ SwarmSpan SwarmQuery::get_span(uint32_t in_match) const {
 	RETURN_VALUE_IF_BAD_UNSIGNED_INDEX(in_match, matched.size(), SwarmSpan());
 	Archetype &table = world->get_archetype(matched[in_match]);
 	SwarmSpan span;
+	span.query = this;
 	span.count = table.get_count();
 	span.motes = table.get_motes();
 	const uint32_t column_count = get_column_count();
