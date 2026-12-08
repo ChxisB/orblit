@@ -10,6 +10,7 @@
 
 class AcceptDialog;
 class Button;
+class GridContainer;
 class Label;
 class PopupMenu;
 class ProjectList;
@@ -19,12 +20,12 @@ class TextureRect;
 class ProjectListItemControl : public PanelContainer {
 	ORBLIT_CLASS(ProjectListItemControl, PanelContainer)
 
-	HBoxContainer *main_row = nullptr;
+	VBoxContainer *body = nullptr;
 	TextureButton *favorite_button = nullptr;
 
+	PanelContainer *picture_box = nullptr;
 	TextureRect *project_icon = nullptr;
 	Label *project_title = nullptr;
-	Label *project_path = nullptr;
 	Label *last_edited_info = nullptr;
 	Label *project_version = nullptr;
 	Label *missing_pill = nullptr;
@@ -54,6 +55,7 @@ class ProjectListItemControl : public PanelContainer {
 
 	VersionMatchType version_match_type = VersionMatchType::PROJECT_USES_SAME;
 
+	void _fit_picture();
 	void _update_favorite_button_focus_color();
 	void _update_favorite_look();
 	void _favorite_button_pressed();
@@ -73,9 +75,9 @@ protected:
 
 public:
 	void set_project_title(const String &p_title);
-	void set_project_path(const String &p_path);
 	void set_tags(const PackedStringArray &p_tags, ProjectList *p_parent_list);
 	void set_project_icon(const Ref<Texture2D> &p_icon);
+	void set_project_picture(const Ref<Texture2D> &p_picture);
 	void set_last_edited_info(const String &p_info);
 	void set_project_version(const String &p_version);
 	void set_unsupported_features(PackedStringArray p_features);
@@ -197,7 +199,7 @@ private:
 	HashSet<String> _selected_project_paths;
 	String _last_clicked; // Project key
 
-	VBoxContainer *rows = nullptr;
+	GridContainer *rows = nullptr;
 	PopupMenu *project_context_menu = nullptr;
 
 	// Projects scan.
