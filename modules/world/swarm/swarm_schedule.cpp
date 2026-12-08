@@ -62,6 +62,9 @@ bool read_script_option(const String &in_key, const Variant &in_value, ScriptOpt
 
 void SwarmSchedule::register_members() {
 	ClassRegistry::bind_method(D_METHOD("add_system", "name", "system", "options"), &SwarmSchedule::script_add_system, DEFVAL(Dictionary()));
+	ClassRegistry::bind_method(D_METHOD("queue_destroy_mote", "mote"), &SwarmSchedule::queue_destroy_mote);
+	ClassRegistry::bind_method(D_METHOD("queue_add_component", "mote", "component"), &SwarmSchedule::queue_add_component);
+	ClassRegistry::bind_method(D_METHOD("queue_remove_component", "mote", "component"), &SwarmSchedule::queue_remove_component);
 	ClassRegistry::bind_method(D_METHOD("get_system_count"), &SwarmSchedule::get_system_count);
 
 	BIND_CONSTANT(PHASE_PRE_UPDATE);
@@ -147,6 +150,8 @@ String SwarmSchedule::_find_access_problem(const SwarmSystemDesc &in_desc_arg) c
 }
 
 bool SwarmSchedule::add_system(const SwarmSystemDesc &in_desc_arg) {
+	// The running phase holds references into the entries, which adding one would move.
+	RETURN_VALUE_IF_MSG(world->is_locked(), false, "A system cannot be added while a system runs.");
 	RETURN_VALUE_IF_MSG(in_desc_arg.name.is_empty(), false, "A system needs a name.");
 	RETURN_VALUE_IF_MSG(in_desc_arg.system.is_null(), false, vformat("The system \"%s\" has nothing to run.", in_desc_arg.name));
 	RETURN_VALUE_IF_BAD_INDEX(in_desc_arg.phase, PHASE_COUNT, false);
@@ -193,6 +198,39 @@ bool SwarmSchedule::script_add_system(const StringName &in_name_arg, const Ref<S
 		return false;
 	}
 	return add_system(desc);
+}
+
+void SwarmSchedule::_apply_queued_if_idle() {
+	if (!world->is_locked()) {
+		commands.apply(*world.ptr());
+	}
+}
+
+ComponentId SwarmSchedule::_find_queued_component(const StringName &in_component) const {
+	const ComponentId id = world->find_component(in_component);
+	RETURN_VALUE_IF_MSG(id == INVALID_COMPONENT, INVALID_COMPONENT, vformat("The component \"%s\" does not exist.", in_component));
+	return id;
+}
+
+void SwarmSchedule::queue_destroy_mote(int64_t in_mote) {
+	commands.destroy(MoteId::from_bits(uint64_t(in_mote)));
+	_apply_queued_if_idle();
+}
+
+void SwarmSchedule::queue_add_component(int64_t in_mote, const StringName &in_component) {
+	const ComponentId id = _find_queued_component(in_component);
+	if (id != INVALID_COMPONENT) {
+		commands.add(MoteId::from_bits(uint64_t(in_mote)), id);
+		_apply_queued_if_idle();
+	}
+}
+
+void SwarmSchedule::queue_remove_component(int64_t in_mote, const StringName &in_component) {
+	const ComponentId id = _find_queued_component(in_component);
+	if (id != INVALID_COMPONENT) {
+		commands.remove(MoteId::from_bits(uint64_t(in_mote)), id);
+		_apply_queued_if_idle();
+	}
 }
 
 // A name that is not in the schedule by the first run is most likely a typo, and the order it was meant to
