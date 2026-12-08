@@ -431,20 +431,20 @@ TEST_CASE("[Stage][GraphScript] The compile refuses steps whose parameters are w
 	check_refused("preload", { { "path", "\"res://no_such_file.tres\"" } }, 0, "no_such_file");
 }
 
-TEST_CASE("[Stage][GraphScript] The compile refuses an action or autoload the project lacks, and names the closest") {
+TEST_CASE("[Stage][GraphScript] The compile refuses an autoload the project lacks, and names the closest") {
 	ProjectSettings *settings = ProjectSettings::get_singleton();
-	settings->set_setting("input/graph_check_jump", Dictionary());
 	settings->set_setting("globals/GraphCheckHud", "*res://graph_check_hud.oscn");
-	check_refused("input_action", { { "action", "\"graph_check_jumb\"" } }, 0, "Did you mean 'graph_check_jump'?");
 	check_refused("autoload", { { "name", "\"GraphCheckHd\"" } }, 0, "Did you mean 'GraphCheckHud'?");
 	check_refused("autoload", { { "name", "\"Zzz\"" } }, 0, "there is no autoload named 'Zzz'.");
 
 	Graph graph("go");
 	graph.add(1, "entry");
-	graph.add(2, "input_action");
-	graph.set(2, "action", "\"graph_check_jump\"");
-	graph.add(3, "autoload");
-	graph.set(3, "name", "\"GraphCheckHud\"");
+	graph.add(2, "autoload");
+	graph.set(2, "name", "\"GraphCheckHud\"");
+	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
+	settings->set_setting("globals/GraphCheckHud", Variant());
+}
+
 #ifdef TOOLS_ENABLED
 TEST_CASE("[Stage][GraphScript] A settings change compiles loaded graphs again in the editor, and not in a game") {
 	Graph graph("go");
@@ -469,17 +469,6 @@ TEST_CASE("[Stage][GraphScript] A settings change compiles loaded graphs again i
 	MessageQueue::get_singleton()->flush();
 }
 #endif // TOOLS_ENABLED
-
-	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
-
-	// An action a game adds while it runs counts too.
-	InputMap::get_singleton()->add_action("graph_check_live");
-	graph.set(2, "action", "\"graph_check_live\"");
-	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
-	InputMap::get_singleton()->erase_action("graph_check_live");
-	settings->set_setting("input/graph_check_jump", Variant());
-	settings->set_setting("globals/GraphCheckHud", Variant());
-}
 
 TEST_CASE("[Stage][GraphScript] A wire between types with no conversion stops the compile") {
 	InputMap::get_singleton()->add_action("jump");
@@ -662,7 +651,7 @@ TEST_CASE("[Stage][GraphScript] Resource path gives its path and Preload loads a
 	memdelete(entity);
 }
 
-TEST_CASE("[Stage][GraphScript] Input action reads the pressed state") {
+TEST_CASE("[Stage][GraphScript] Input action reads the pressed state, and fails on an action the InputMap lacks") {
 	InputMap::get_singleton()->add_action("graph_test_jump");
 	Graph graph("go");
 	graph.add(1, "entry");
@@ -680,8 +669,15 @@ TEST_CASE("[Stage][GraphScript] Input action reads the pressed state") {
 	CHECK(entity->call("go") == Variant(false));
 	Input::get_singleton()->action_release("graph_test_jump");
 	CHECK(entity->call("go") == Variant(true));
-	memdelete(entity);
+
 	InputMap::get_singleton()->erase_action("graph_test_jump");
+	{
+		ERR_PRINT_OFF;
+		entity->call("go");
+		ERR_PRINT_ON;
+	}
+	CHECK(GraphScriptLanguage::get_singleton()->debug_get_error().contains("no input action named 'graph_test_jump'"));
+	memdelete(entity);
 }
 
 void collect_print(void *p_text, const String &p_string, bool p_error, bool p_rich) {

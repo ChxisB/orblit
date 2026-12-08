@@ -387,6 +387,35 @@ TEST_CASE("[GraphScript] A group that is not global is reported with the closest
 	ProjectSettings::get_singleton()->remove_global_group("graph_enemies");
 }
 
+TEST_CASE("[GraphScript] An action the project does not declare still compiles, and warns with the closest") {
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_crouch", Dictionary());
+	Graph graph("main");
+	graph.add(1, "entry");
+	graph.add(2, "input_action");
+	graph.set(2, "action", "\"graph_warn_crouh\"");
+	graph.add(3, "input_action");
+	graph.set(3, "action", "\"graph_warn_crouch\"");
+	graph.add(4, "print");
+	graph.wire(1, 0, 4, RUN);
+	graph.wire(2, 0, 4, 1);
+	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
+
+	Array warnings = graph.script->get_warnings();
+	CHECK(has_warning(warnings, "unknown_action", "graph_warn_crouh"));
+	CHECK_FALSE(has_warning(warnings, "unknown_action", "graph_warn_crouch"));
+	for (const Variant &value : warnings) {
+		const Dictionary warning = value;
+		if (warning["kind"] == Variant("unknown_action")) {
+			CHECK(warning["step"] == Variant(2));
+			CHECK(String(warning["text"]).contains("Did you mean 'graph_warn_crouch'?"));
+		}
+	}
+
+	graph.set(1, "ignored_warnings", "[\"unknown_action\"]");
+	CHECK_FALSE(has_warning(graph.script->get_warnings(), "unknown_action", "graph_warn_crouh"));
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_crouch", Variant());
+}
+
 TEST_CASE("[GraphScript] A step the start never reaches is reported, and the function flag turns it off") {
 	Graph graph("main");
 	graph.add(1, "entry");
