@@ -13,6 +13,6 @@ inline constexpr int WIDTH = 640;
 inline constexpr int HEIGHT = 360;
 
 // The middle of the view at 16:9, scaled to WIDTH by HEIGHT.
-Ref<Image> make_image(const Ref<Image> &p_view);
+[[nodiscard]] Ref<Image> make_image(const Ref<Image> &p_view);
 
 } // namespace ProjectCard
