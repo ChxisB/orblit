@@ -4,6 +4,8 @@
 #include "graph_script_sidebar.h"
 
 #include "core/object/callable_mp.h"
+#include "core/object/class_registry.h"
+#include "editor/script/graph_name_list.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/tree.h"
 
@@ -16,6 +18,25 @@ String _get_type_choices() {
 		names.push_back(Variant::get_type_name(Variant::Type(i)));
 	}
 	return String(",").join(names);
+}
+
+// The classes the inspector has a picker for: entities, which a drag from the scene sets, and resources.
+PackedStringArray _get_class_choices() {
+	PackedStringArray names;
+	for (const char *base : { "Entity", "Resource" }) {
+		names.push_back(base);
+		LocalVector<StringName> classes;
+		ClassRegistry::get_inheriters_from_class(base, classes);
+		for (const StringName &name : classes) {
+			names.push_back(name);
+		}
+	}
+	names.sort();
+	return names;
+}
+
+bool _is_class_hint(int p_hint) {
+	return p_hint == PROPERTY_HINT_ENTITY_TYPE || p_hint == PROPERTY_HINT_RESOURCE_TYPE;
 }
 
 } // namespace
@@ -63,6 +84,22 @@ void GraphScriptSidebar::_add_variable_items(TreeItem *p_group) {
 			item->set_editable(column, true);
 		}
 		item->add_button(NAME, get_editor_theme_icon(SNAME("Remove")), REMOVE, false, TTR("Remove"));
+		_add_class_cell(item, variable);
+	}
+}
+
+// Only an Object variable has a class. A click on the cell opens the list, and the button clears it.
+void GraphScriptSidebar::_add_class_cell(TreeItem *p_item, const Dictionary &p_variable) {
+	if (int(p_variable["type"]) != Variant::OBJECT) {
+		p_item->set_editable(CLASS, false);
+		return;
+	}
+	const bool has_class = _is_class_hint(int(p_variable.get("hint", int(PROPERTY_HINT_NONE))));
+	p_item->set_cell_mode(CLASS, TreeItem::CELL_MODE_CUSTOM);
+	p_item->set_text(CLASS, has_class ? String(p_variable.get("hint_string", String())) : TTR("Any"));
+	p_item->set_tooltip_text(CLASS, TTR("Pick a class"));
+	if (has_class) {
+		p_item->add_button(CLASS, get_editor_theme_icon(SNAME("Clear")), CLEAR_CLASS, false, TTR("Clear the class"));
 	}
 }
 
@@ -113,12 +150,18 @@ void GraphScriptSidebar::_add_to(const TreeItem *p_group) {
 }
 
 void GraphScriptSidebar::_on_button_clicked(TreeItem *p_item, int p_column, int p_id, int p_mouse_button) {
-	if (p_id == ADD) {
-		_add_to(p_item);
-		return;
-	}
 	static const char *const REMOVERS[] = { "remove_function", "remove_variable", "remove_signal" };
-	on_edit.call(REMOVERS[int(p_item->get_parent()->get_metadata(NAME))], Array{ p_item->get_metadata(NAME) });
+	switch (ButtonId(p_id)) {
+		case ADD:
+			_add_to(p_item);
+			break;
+		case REMOVE:
+			on_edit.call(REMOVERS[int(p_item->get_parent()->get_metadata(NAME))], Array{ p_item->get_metadata(NAME) });
+			break;
+		case CLEAR_CLASS:
+			on_edit.call("set_variable_hint", Array{ p_item->get_metadata(NAME), int(PROPERTY_HINT_NONE), String() });
+			break;
+	}
 }
 
 void GraphScriptSidebar::_on_variable_edited(const TreeItem *p_item, const String &p_name) {
@@ -136,6 +179,20 @@ void GraphScriptSidebar::_on_variable_edited(const TreeItem *p_item, const Strin
 			on_edit.call("set_variable_exported", Array{ p_name, p_item->is_checked(EXPORT) });
 			break;
 	}
+}
+
+void GraphScriptSidebar::_on_class_cell_clicked() {
+	const Rect2 cell = tree->get_custom_popup_rect();
+	// The cell is placed on the canvas, and the list is placed on the screen.
+	const Point2 below = tree->get_screen_position() + cell.position - tree->get_global_position() + Vector2(0, cell.size.y);
+	const String variable = tree->get_edited()->get_metadata(NAME);
+	class_list->show_names(_get_class_choices(), below, callable_mp(this, &GraphScriptSidebar::_on_class_picked).bind(variable));
+}
+
+// An entity class lets the inspector take a drag from the scene. Any other class in the list is a resource.
+void GraphScriptSidebar::_on_class_picked(const String &p_class, const String &p_variable) {
+	const int hint = ClassRegistry::is_parent_class(p_class, "Entity") ? PROPERTY_HINT_ENTITY_TYPE : PROPERTY_HINT_RESOURCE_TYPE;
+	on_edit.call("set_variable_hint", Array{ p_variable, hint, p_class });
 }
 
 void GraphScriptSidebar::_on_item_edited() {
@@ -184,13 +241,16 @@ GraphScriptSidebar::GraphScriptSidebar(const Callable &p_on_edit, const Callable
 	tree->set_v_size_flags(SIZE_EXPAND_FILL);
 	tree->set_column_expand(NAME, true);
 	// The name takes what the other columns leave, so a long name is cut and the value columns stay whole.
-	const int widths[COLUMN_COUNT] = { 0, 60, 44, 28 };
-	for (const Column column : { TYPE, DEFAULT, EXPORT }) {
+	const int widths[COLUMN_COUNT] = { 0, 60, 60, 44, 28 };
+	for (const Column column : { TYPE, CLASS, DEFAULT, EXPORT }) {
 		tree->set_column_expand(column, false);
 		tree->set_column_custom_minimum_width(column, widths[column] * EDSCALE);
 	}
 	tree->connect(SNAME("button_clicked"), callable_mp(this, &GraphScriptSidebar::_on_button_clicked));
 	tree->connect(SNAME("item_edited"), callable_mp(this, &GraphScriptSidebar::_on_item_edited));
 	tree->connect(SNAME("item_selected"), callable_mp(this, &GraphScriptSidebar::_on_item_selected));
+	tree->connect(SNAME("custom_popup_edited"), callable_mp(this, &GraphScriptSidebar::_on_class_cell_clicked).unbind(1));
 	add_child(tree);
+	class_list = memnew(GraphNameList);
+	add_child(class_list);
 }

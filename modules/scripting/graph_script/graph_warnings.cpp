@@ -3,6 +3,7 @@
 
 #include "graph_warnings.h"
 
+#include "graph_names.h"
 #include "graph_script.h"
 
 #include "core/containers/hash_set.h"
@@ -16,6 +17,8 @@ constexpr const char *UNREACHABLE_STEP = "unreachable_step";
 constexpr const char *SHADOWED_NAME = "shadowed_name";
 constexpr const char *SHADOWED_MEMBER = "shadowed_member";
 constexpr const char *UNWAITED_CALL = "unwaited_call";
+constexpr const char *UNKNOWN_GROUP = "unknown_group";
+constexpr const char *UNKNOWN_ACTION = "unknown_action";
 
 // A name that starts with an underscore says it is meant to go unused.
 bool is_quiet(const StringName &p_name) {
@@ -184,6 +187,35 @@ void find_unwaited_calls(const GraphCompiledFunction &p_function, const HashSet<
 	}
 }
 
+// Any entity can join a group by name, so a group that is not global is allowed. It is more often
+// a typo than a group made at run time, so it warns.
+void find_unknown_groups(const GraphCompiledFunction &p_function, const PackedStringArray &p_groups, Vector<GraphWarning> &r_found) {
+	if (is_ignored(p_function, UNKNOWN_GROUP)) {
+		return;
+	}
+	for (const GraphCompiledStep &step : p_function.steps) {
+		const String group = step.parameters.get("group", String());
+		if (GraphStepKinds::find_named(*step.kind, "group") && !p_groups.has(group)) {
+			const String text = vformat("Step %d of '%s' names the group '%s', which is not a global group.", step.id, p_function.name, group);
+			r_found.push_back({ UNKNOWN_GROUP, p_function.name, step.id, group, GraphNames::with_closest(text, group, p_groups) });
+		}
+	}
+}
+
+// A game can add an action while it runs, so an action the project does not declare only warns.
+void find_unknown_actions(const GraphCompiledFunction &p_function, const PackedStringArray &p_actions, Vector<GraphWarning> &r_found) {
+	if (is_ignored(p_function, UNKNOWN_ACTION)) {
+		return;
+	}
+	for (const GraphCompiledStep &step : p_function.steps) {
+		const String action = step.parameters.get("action", String());
+		if (GraphStepKinds::find_named(*step.kind, "action") && !p_actions.has(action)) {
+			const String text = vformat("Step %d of '%s' names the input action '%s', which the project does not declare.", step.id, p_function.name, action);
+			r_found.push_back({ UNKNOWN_ACTION, p_function.name, step.id, action, GraphNames::with_closest(text, action, p_actions) });
+		}
+	}
+}
+
 void find_unused_variables(const GraphScript &p_script, const HashSet<StringName> &p_used, Vector<GraphWarning> &r_found) {
 	for (const GraphVariable &variable : p_script.get_declared_variables()) {
 		// An exported variable is read by the inspector and the scene file.
@@ -204,6 +236,8 @@ Vector<GraphWarning> GraphWarnings::find(const GraphScript &p_script) {
 	bool variables_ignored = false;
 	bool members_ignored = false;
 	const HashSet<StringName> waiting = find_waiting_functions(p_script);
+	const PackedStringArray groups = GraphNames::get_names(GraphNameSource::GROUP, StringName());
+	const PackedStringArray actions = GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName());
 	for (const GraphCompiledFunction &function : p_script.get_compiled_functions()) {
 		const GraphFunction *source = p_script.get_function(function.name);
 		ERR_CONTINUE(!source);
@@ -216,6 +250,8 @@ Vector<GraphWarning> GraphWarnings::find(const GraphScript &p_script) {
 			find_unreachable_steps(function, found);
 			find_shadowed_names(p_script, function, found);
 			find_unwaited_calls(function, waiting, found);
+			find_unknown_groups(function, groups, found);
+			find_unknown_actions(function, actions, found);
 		}
 	}
 	if (!variables_ignored) {

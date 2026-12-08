@@ -69,7 +69,6 @@ class GraphFunction {
 	bool _ports_fit(const GraphStep &p_from, const GraphStep &p_to, const GraphWire &p_wire) const;
 	void _remove_broken_wires(int p_step);
 	Error _check_ports(const GraphStep &p_from, const GraphStep &p_to, const GraphWire &p_wire) const;
-	bool _acts_on_owner(const GraphStep &p_step, int p_target_port) const;
 	void _remove_wires_beyond(int p_step, GraphPinSide p_side, int p_port_count);
 
 	Error _load_steps(const Array &p_steps);
@@ -113,6 +112,9 @@ public:
 	// The name each step of the reference's kind holds in its parameter, for the steps that act on the
 	// owner. A name that two steps hold is listed twice.
 	Vector<StringName> get_references(const GraphReference &p_reference) const;
+	// False when a wire feeds the target input, or the step names another emitter by path.
+	// p_target_port is -1 for a step with no target input.
+	bool acts_on_owner(const GraphStep &p_step, int p_target_port) const;
 	// Adds copies of the steps and wires of p_source under new ids, with the upper left step at
 	// p_corner. r_ids gets the new ids in the order of the source steps.
 	void paste(const GraphFunction &p_source, const Vector2 &p_corner, Vector<int> &r_ids);

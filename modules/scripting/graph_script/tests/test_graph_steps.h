@@ -6,11 +6,13 @@
 #include "../graph_script_instance.h"
 #include "test_graph_script_run.h"
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/io/resource_loader.h"
 #include "core/math/random_number_generator.h"
+#include "core/object/message_queue.h"
 #include "core/os/keyboard.h"
 #include "core/string/print_string.h"
 #include "scene/resources/prefab.h"
@@ -414,7 +416,7 @@ void check_refused(const char *p_kind, std::initializer_list<Param> p_parameters
 	ERR_PRINT_ON;
 }
 
-TEST_CASE("[GraphScript] The compile refuses steps whose parameters are wrong") {
+TEST_CASE("[Stage][GraphScript] The compile refuses steps whose parameters are wrong") {
 	check_refused("constant", { { "source", "\"nowhere\"" } }, 0, "source");
 	check_refused("constant", { { "source", "\"global\"" }, { "name", "\"NOT_A_CONSTANT\"" } }, 0, "NOT_A_CONSTANT");
 	check_refused("constant", { { "source", "\"type\"" }, { "type", "\"Vector3\"" }, { "name", "\"NOPE\"" } }, 0, "NOPE");
@@ -429,7 +431,47 @@ TEST_CASE("[GraphScript] The compile refuses steps whose parameters are wrong") 
 	check_refused("preload", { { "path", "\"res://no_such_file.tres\"" } }, 0, "no_such_file");
 }
 
-TEST_CASE("[GraphScript] A wire between types with no conversion stops the compile") {
+TEST_CASE("[Stage][GraphScript] The compile refuses an autoload the project lacks, and names the closest") {
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	settings->set_setting("globals/GraphCheckHud", "*res://graph_check_hud.oscn");
+	check_refused("autoload", { { "name", "\"GraphCheckHd\"" } }, 0, "Did you mean 'GraphCheckHud'?");
+	check_refused("autoload", { { "name", "\"Zzz\"" } }, 0, "there is no autoload named 'Zzz'.");
+
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "autoload");
+	graph.set(2, "name", "\"GraphCheckHud\"");
+	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
+	settings->set_setting("globals/GraphCheckHud", Variant());
+}
+
+#ifdef TOOLS_ENABLED
+TEST_CASE("[Stage][GraphScript] A settings change compiles loaded graphs again in the editor, and not in a game") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "autoload");
+	graph.set(2, "name", "\"GraphRecheckHud\"");
+	graph.script->set_path("res://graph_recheck.ograph");
+	REQUIRE(graph.script->reload() == ERR_COMPILATION_FAILED);
+
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	settings->set_setting("globals/GraphRecheckHud", "*res://graph_recheck_hud.oscn");
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(graph.script->get_error().is_empty());
+
+	Engine::get_singleton()->set_editor_hint(true);
+	settings->set_setting("input/graph_recheck_jump", Dictionary());
+	MessageQueue::get_singleton()->flush();
+	CHECK_MESSAGE(graph.script->get_error().is_empty(), graph.script->get_error().utf8().get_data());
+	Engine::get_singleton()->set_editor_hint(false);
+	settings->set_setting("globals/GraphRecheckHud", Variant());
+	settings->set_setting("input/graph_recheck_jump", Variant());
+	MessageQueue::get_singleton()->flush();
+}
+#endif // TOOLS_ENABLED
+
+TEST_CASE("[Stage][GraphScript] A wire between types with no conversion stops the compile") {
+	InputMap::get_singleton()->add_action("jump");
 	Graph graph("go");
 	graph.add(1, "entry");
 	graph.add(2, "input_action");
@@ -442,6 +484,7 @@ TEST_CASE("[GraphScript] A wire between types with no conversion stops the compi
 	CHECK(error.contains("step 3"));
 	CHECK(error.contains("bool"));
 	CHECK(error.contains("Array"));
+	InputMap::get_singleton()->erase_action("jump");
 }
 
 TEST_CASE("[GraphScript] Pins grow and shrink through one method") {
@@ -499,6 +542,7 @@ TEST_CASE("[Stage][GraphScript] Entity at path finds a child and names the step 
 }
 
 TEST_CASE("[Stage][GraphScript] Self, Stage, Singleton and Autoload give their objects") {
+	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", "*res://graph_test_autoload.oscn");
 	Graph graph("go");
 	graph.add(1, "entry");
 	graph.add(2, "self");
@@ -529,6 +573,38 @@ TEST_CASE("[Stage][GraphScript] Self, Stage, Singleton and Autoload give their o
 	CHECK(found[3].get_validated_object() == autoload);
 	memdelete(entity);
 	memdelete(autoload);
+	ProjectSettings::get_singleton()->set_setting("globals/GraphTestAutoload", Variant());
+}
+
+TEST_CASE("[Stage][GraphScript] In group asks an entity, and Entities in group lists the stage's") {
+	Graph graph("go");
+	graph.add(1, "entry");
+	graph.add(2, "self");
+	graph.add(3, "in_group");
+	graph.set(3, "group", "\"graph_test_enemies\"");
+	graph.wire(2, OUT_PORT, 3, 0);
+	graph.add(4, "entities_in_group");
+	graph.set(4, "group", "\"graph_test_enemies\"");
+	graph.add(5, "make_array");
+	CHECK(graph.script->set_step_pins("go", 5, 2) == OK);
+	graph.wire(3, OUT_PORT, 5, 0);
+	graph.wire(4, OUT_PORT, 5, 1);
+	add_return(graph, 6, 5, OUT_PORT);
+	graph.wire(1, THEN, 6, RUN);
+
+	Entity *entity = attach(graph.script);
+	Stage::get_singleton()->get_root()->add_child(entity);
+	Array found = entity->call("go");
+	CHECK(found[0] == Variant(false));
+	CHECK(Array(found[1]).is_empty());
+
+	entity->add_to_group("graph_test_enemies");
+	found = entity->call("go");
+	CHECK(found[0] == Variant(true));
+	const Array members = found[1];
+	REQUIRE(members.size() == 1);
+	CHECK(members[0].get_validated_object() == entity);
+	memdelete(entity);
 }
 
 TEST_CASE("[Stage][GraphScript] Instantiate prefab returns a detached root") {
@@ -575,7 +651,7 @@ TEST_CASE("[Stage][GraphScript] Resource path gives its path and Preload loads a
 	memdelete(entity);
 }
 
-TEST_CASE("[Stage][GraphScript] Input action reads the pressed state") {
+TEST_CASE("[Stage][GraphScript] Input action reads the pressed state, and fails on an action the InputMap lacks") {
 	InputMap::get_singleton()->add_action("graph_test_jump");
 	Graph graph("go");
 	graph.add(1, "entry");
@@ -593,8 +669,15 @@ TEST_CASE("[Stage][GraphScript] Input action reads the pressed state") {
 	CHECK(entity->call("go") == Variant(false));
 	Input::get_singleton()->action_release("graph_test_jump");
 	CHECK(entity->call("go") == Variant(true));
-	memdelete(entity);
+
 	InputMap::get_singleton()->erase_action("graph_test_jump");
+	{
+		ERR_PRINT_OFF;
+		entity->call("go");
+		ERR_PRINT_ON;
+	}
+	CHECK(GraphScriptLanguage::get_singleton()->debug_get_error().contains("no input action named 'graph_test_jump'"));
+	memdelete(entity);
 }
 
 void collect_print(void *p_text, const String &p_string, bool p_error, bool p_rich) {

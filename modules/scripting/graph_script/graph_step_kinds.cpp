@@ -35,6 +35,11 @@ constexpr GraphPortList list(const GraphPortSpec (&p_ports)[N]) {
 	return { p_ports, N };
 }
 
+template <int N>
+constexpr GraphNamedList list(const GraphNamedParameter (&p_names)[N]) {
+	return { p_names, N };
+}
+
 constexpr GraphPortList NO_PORTS = { nullptr, 0 };
 
 constexpr GraphPortSpec RUN_IN[] = { flow("run") };
@@ -70,6 +75,8 @@ constexpr GraphPortSpec PRINT_IN[] = { flow("run"), data("text") };
 // A call with no target wired runs on the owner of the script.
 constexpr GraphPortSpec TARGET_IN[] = { optional_object("target") };
 constexpr GraphPortSpec TARGET_RUN_IN[] = { flow("run"), optional_object("target") };
+constexpr GraphPortSpec ENTITY_IN[] = { data("entity", Variant::OBJECT) };
+constexpr GraphPortSpec ENTITIES_OUT[] = { data("entities", Variant::ARRAY) };
 constexpr GraphPortSpec FREE_IN[] = { flow("run"), data("object", Variant::OBJECT) };
 constexpr GraphPortSpec CALL_FUNCTION_OUT[] = { flow("then"), data("result") };
 constexpr GraphPortSpec WAIT_IN[] = { flow("run"), data("seconds", Variant::FLOAT) };
@@ -90,7 +97,23 @@ constexpr GraphPinGrowth EXTRA_PINS = { GraphPinSide::INPUT, "extra", nullptr, G
 
 constexpr GraphPinGrowth CHOICE_PINS = { GraphPinSide::OUTPUT, "choice", nullptr, GraphPortSort::FLOW, Variant::NIL, 0, GraphStepDialogue::MAX_CHOICES };
 
-// Columns: name, category, inputs, outputs, eval, run, resolve, loop, growth, derive.
+constexpr GraphNamedParameter ACTION_NAME[] = { { "action", GraphNameSource::INPUT_ACTION } };
+constexpr GraphNamedParameter AUTOLOAD_NAME[] = { { "name", GraphNameSource::AUTOLOAD } };
+constexpr GraphNamedParameter GROUP_NAME[] = { { "group", GraphNameSource::GROUP } };
+constexpr GraphNamedParameter SINGLETON_NAME[] = { { "name", GraphNameSource::SINGLETON } };
+constexpr GraphNamedParameter FILE_NAME[] = { { "path", GraphNameSource::RESOURCE_PATH } };
+constexpr GraphNamedParameter VARIABLE_NAME[] = { { "name", GraphNameSource::VARIABLE } };
+constexpr GraphNamedParameter LOCAL_NAME[] = { { "name", GraphNameSource::LOCAL } };
+constexpr GraphNamedParameter FUNCTION_NAME[] = { { "function", GraphNameSource::FUNCTION } };
+constexpr GraphNamedParameter SIGNAL_NAME[] = { { "signal", GraphNameSource::SIGNAL } };
+constexpr GraphNamedParameter CLASS_NAME[] = { { "class", GraphNameSource::CLASS } };
+constexpr GraphNamedParameter METHOD_NAMES[] = { { "class", GraphNameSource::CLASS }, { "method", GraphNameSource::METHOD } };
+constexpr GraphNamedParameter PROPERTY_NAMES[] = { { "class", GraphNameSource::CLASS }, { "property", GraphNameSource::PROPERTY } };
+constexpr GraphNamedParameter CLASS_SIGNAL_NAMES[] = { { "class", GraphNameSource::CLASS }, { "signal", GraphNameSource::SIGNAL } };
+// The method is one of this script's functions, which the signal calls.
+constexpr GraphNamedParameter CONNECT_NAMES[] = { { "signal", GraphNameSource::SIGNAL }, { "method", GraphNameSource::FUNCTION } };
+
+// Columns: name, category, inputs, outputs, eval, run, resolve, loop, growth, derive, waits, names.
 constexpr GraphStepKind KINDS[] = {
 	{ "entry", "Events", NO_PORTS, list(THEN_OUT), nullptr, nullptr, nullptr, false, {}, GraphSignatures::derive_start },
 	{ "event", "Events", NO_PORTS, list(THEN_OUT), nullptr, nullptr, nullptr, false, {}, GraphSignatures::derive_start },
@@ -109,46 +132,48 @@ constexpr GraphStepKind KINDS[] = {
 	{ "switch", "Flow", list(SWITCH_IN), list(DEFAULT_OUT), nullptr, GraphStepFlow::run_switch, GraphStepFlow::resolve_switch, false, CASE_PINS },
 	{ "break", "Flow", list(RUN_IN), NO_PORTS, nullptr, GraphStepRun::run_break, nullptr, false },
 	{ "wait", "Flow", list(WAIT_IN), list(THEN_OUT), nullptr, GraphStepLatent::run_wait, nullptr, false, {}, nullptr, true },
-	{ "await_signal", "Flow", list(TARGET_RUN_IN), list(AWAIT_OUT), nullptr, GraphStepLatent::run_await_signal, GraphStepLatent::resolve_await_signal, false, {}, nullptr, true },
+	{ "await_signal", "Flow", list(TARGET_RUN_IN), list(AWAIT_OUT), nullptr, GraphStepLatent::run_await_signal, GraphStepLatent::resolve_await_signal, false, {}, nullptr, true, list(SIGNAL_NAME) },
 	{ "dialogue_message", "Dialogue", list(MESSAGE_IN), list(THEN_OUT), nullptr, GraphStepDialogue::run_message, nullptr, false, CHOICE_PINS, GraphStepDialogue::derive_message, true },
 	{ "dialogue_choice", "Dialogue", list(CHOICE_IN), list(CHOICE_OUT), GraphStepDialogue::eval_choice, nullptr, nullptr, false },
-	{ "get", "Variables", NO_PORTS, list(VALUE_OUT), GraphStepRun::eval_variable, nullptr, GraphStepRun::resolve_variable, false },
-	{ "set", "Variables", list(SET_IN), list(THEN_OUT), nullptr, GraphStepRun::run_set_variable, GraphStepRun::resolve_set_variable, false },
-	{ "local", "Variables", NO_PORTS, list(VALUE_OUT), GraphStepRun::eval_local, nullptr, GraphStepRun::resolve_local, false },
-	{ "set_local", "Variables", list(SET_IN), list(THEN_OUT), nullptr, GraphStepRun::run_set_local, GraphStepRun::resolve_set_local, false },
+	{ "get", "Variables", NO_PORTS, list(VALUE_OUT), GraphStepRun::eval_variable, nullptr, GraphStepRun::resolve_variable, false, {}, nullptr, false, list(VARIABLE_NAME) },
+	{ "set", "Variables", list(SET_IN), list(THEN_OUT), nullptr, GraphStepRun::run_set_variable, GraphStepRun::resolve_set_variable, false, {}, nullptr, false, list(VARIABLE_NAME) },
+	{ "local", "Variables", NO_PORTS, list(VALUE_OUT), GraphStepRun::eval_local, nullptr, GraphStepRun::resolve_local, false, {}, nullptr, false, list(LOCAL_NAME) },
+	{ "set_local", "Variables", list(SET_IN), list(THEN_OUT), nullptr, GraphStepRun::run_set_local, GraphStepRun::resolve_set_local, false, {}, nullptr, false, list(LOCAL_NAME) },
 	{ "constant", "Values", NO_PORTS, list(VALUE_OUT), GraphStepValues::eval_stored, nullptr, GraphStepValues::resolve_constant, false },
 	{ "make_array", "Values", NO_PORTS, list(ARRAY_OUT), GraphStepValues::eval_make_array, nullptr, nullptr, false, ITEM_PINS },
 	{ "make_dictionary", "Values", NO_PORTS, list(DICTIONARY_OUT), GraphStepValues::eval_make_dictionary, nullptr, nullptr, false, ENTRY_PINS },
 	{ "compose", "Values", NO_PORTS, list(VALUE_OUT), GraphStepValues::eval_compose, nullptr, GraphStepValues::resolve_compose, false, ARGUMENT_PINS },
 	{ "decompose", "Values", list(CONVERT_IN), NO_PORTS, GraphStepValues::eval_decompose, nullptr, GraphStepValues::resolve_decompose, false, PART_PINS },
 	{ "convert", "Values", list(CONVERT_IN), list(VALUE_OUT), GraphStepValues::eval_convert, nullptr, GraphStepValues::resolve_convert, false },
-	{ "cast", "Values", list(CONVERT_IN), list(CAST_OUT), GraphStepValues::eval_cast, nullptr, GraphStepValues::resolve_cast, false },
+	{ "cast", "Values", list(CONVERT_IN), list(CAST_OUT), GraphStepValues::eval_cast, nullptr, GraphStepValues::resolve_cast, false, {}, nullptr, false, list(CLASS_NAME) },
 	{ "self", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_self, nullptr, nullptr, false },
 	{ "stage", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_stage, nullptr, nullptr, false },
-	{ "singleton", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_singleton, nullptr, GraphStepScene::resolve_singleton, false },
-	{ "autoload", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_autoload, nullptr, GraphStepScene::resolve_autoload, false },
+	{ "singleton", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_singleton, nullptr, GraphStepScene::resolve_singleton, false, {}, nullptr, false, list(SINGLETON_NAME) },
+	{ "autoload", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_autoload, nullptr, GraphStepScene::resolve_autoload, false, {}, nullptr, false, list(AUTOLOAD_NAME) },
 	{ "entity_at_path", "Scene", list(PATH_IN), list(OBJECT_OUT), GraphStepScene::eval_entity_at_path, nullptr, nullptr, false },
+	{ "in_group", "Scene", list(ENTITY_IN), list(BOOL_OUT), GraphStepScene::eval_in_group, nullptr, GraphStepScene::resolve_group, false, {}, nullptr, false, list(GROUP_NAME) },
+	{ "entities_in_group", "Scene", NO_PORTS, list(ENTITIES_OUT), GraphStepScene::eval_entities_in_group, nullptr, GraphStepScene::resolve_group, false, {}, nullptr, false, list(GROUP_NAME) },
 	{ "instantiate_prefab", "Scene", list(INSTANTIATE_IN), list(INSTANTIATE_OUT), nullptr, GraphStepScene::run_instantiate_prefab, nullptr, false },
-	{ "preload", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepValues::eval_stored, nullptr, GraphStepScene::resolve_preload, false },
-	{ "resource_path", "Scene", NO_PORTS, list(PATH_OUT), GraphStepValues::eval_stored, nullptr, GraphStepScene::resolve_resource_path, false },
-	{ "input_action", "Input", NO_PORTS, list(BOOL_OUT), GraphStepScene::eval_input_action, nullptr, GraphStepScene::resolve_input_action, false },
+	{ "preload", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepValues::eval_stored, nullptr, GraphStepScene::resolve_preload, false, {}, nullptr, false, list(FILE_NAME) },
+	{ "resource_path", "Scene", NO_PORTS, list(PATH_OUT), GraphStepValues::eval_stored, nullptr, GraphStepScene::resolve_resource_path, false, {}, nullptr, false, list(FILE_NAME) },
+	{ "input_action", "Input", NO_PORTS, list(BOOL_OUT), GraphStepScene::eval_input_action, nullptr, GraphStepScene::resolve_input_action, false, {}, nullptr, false, list(ACTION_NAME) },
 	{ "print", "Debug", list(PRINT_IN), list(THEN_OUT), nullptr, GraphStepScene::run_print, nullptr, false },
 	{ "operator", "Operators", list(OPERATOR_IN), list(RESULT_OUT), GraphStepRun::eval_operator, nullptr, GraphStepRun::resolve_operator, false },
-	{ "call_method", "Calls", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_method, GraphStepReflect::resolve_method, false, EXTRA_PINS, GraphStepReflect::derive_method },
-	{ "query_method", "Calls", list(TARGET_IN), NO_PORTS, GraphStepReflect::eval_call_method, nullptr, GraphStepReflect::resolve_method, false, EXTRA_PINS, GraphStepReflect::derive_method },
-	{ "call_static", "Calls", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_static, GraphStepReflect::resolve_static, false, EXTRA_PINS, GraphStepReflect::derive_static },
-	{ "call_parent", "Calls", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_parent, GraphStepReflect::resolve_parent, false, {}, GraphStepReflect::derive_parent },
+	{ "call_method", "Calls", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_method, GraphStepReflect::resolve_method, false, EXTRA_PINS, GraphStepReflect::derive_method, false, list(METHOD_NAMES) },
+	{ "query_method", "Calls", list(TARGET_IN), NO_PORTS, GraphStepReflect::eval_call_method, nullptr, GraphStepReflect::resolve_method, false, EXTRA_PINS, GraphStepReflect::derive_method, false, list(METHOD_NAMES) },
+	{ "call_static", "Calls", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_static, GraphStepReflect::resolve_static, false, EXTRA_PINS, GraphStepReflect::derive_static, false, list(METHOD_NAMES) },
+	{ "call_parent", "Calls", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_parent, GraphStepReflect::resolve_parent, false, {}, GraphStepReflect::derive_parent, false, list(METHOD_NAMES) },
 	{ "call_builtin", "Calls", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_builtin, GraphStepReflect::resolve_builtin, false, EXTRA_PINS, GraphStepReflect::derive_builtin },
 	{ "query_builtin", "Calls", NO_PORTS, NO_PORTS, GraphStepReflect::eval_call_builtin, nullptr, GraphStepReflect::resolve_builtin, false, EXTRA_PINS, GraphStepReflect::derive_builtin },
 	{ "call_utility", "Calls", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_call_utility, GraphStepReflect::resolve_utility, false, EXTRA_PINS, GraphStepReflect::derive_utility },
 	{ "query_utility", "Calls", NO_PORTS, NO_PORTS, GraphStepReflect::eval_call_utility, nullptr, GraphStepReflect::resolve_utility, false, EXTRA_PINS, GraphStepReflect::derive_utility },
-	{ "call_function", "Calls", list(TARGET_RUN_IN), list(CALL_FUNCTION_OUT), nullptr, GraphStepReflect::run_call_function, GraphStepReflect::resolve_call_function, false, ARGUMENT_PINS },
-	{ "get_property", "Properties", list(TARGET_IN), NO_PORTS, GraphStepReflect::eval_get_property, nullptr, nullptr, false, {}, GraphStepReflect::derive_get_property },
-	{ "set_property", "Properties", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_set_property, nullptr, false, {}, GraphStepReflect::derive_set_property },
-	{ "emit", "Signals", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_emit, GraphStepReflect::resolve_emit, false, ARGUMENT_PINS },
-	{ "emit_on", "Signals", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_emit_on, nullptr, false, {}, GraphStepReflect::derive_emit_on },
-	{ "connect", "Signals", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_connect, GraphStepReflect::resolve_connect, false },
-	{ "new", "Objects", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_new, nullptr, false, {}, GraphStepReflect::derive_new },
+	{ "call_function", "Calls", list(TARGET_RUN_IN), list(CALL_FUNCTION_OUT), nullptr, GraphStepReflect::run_call_function, GraphStepReflect::resolve_call_function, false, ARGUMENT_PINS, nullptr, false, list(FUNCTION_NAME) },
+	{ "get_property", "Properties", list(TARGET_IN), NO_PORTS, GraphStepReflect::eval_get_property, nullptr, nullptr, false, {}, GraphStepReflect::derive_get_property, false, list(PROPERTY_NAMES) },
+	{ "set_property", "Properties", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_set_property, nullptr, false, {}, GraphStepReflect::derive_set_property, false, list(PROPERTY_NAMES) },
+	{ "emit", "Signals", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_emit, GraphStepReflect::resolve_emit, false, ARGUMENT_PINS, nullptr, false, list(SIGNAL_NAME) },
+	{ "emit_on", "Signals", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_emit_on, nullptr, false, {}, GraphStepReflect::derive_emit_on, false, list(CLASS_SIGNAL_NAMES) },
+	{ "connect", "Signals", list(TARGET_RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_connect, GraphStepReflect::resolve_connect, false, {}, nullptr, false, list(CONNECT_NAMES) },
+	{ "new", "Objects", list(RUN_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_new, nullptr, false, {}, GraphStepReflect::derive_new, false, list(CLASS_NAME) },
 	{ "free", "Objects", list(FREE_IN), list(THEN_OUT), nullptr, GraphStepReflect::run_free, nullptr, false },
 };
 
@@ -184,6 +209,15 @@ const GraphStepKind *GraphStepKinds::find(const StringName &p_name) {
 	for (const GraphStepKind &kind : KINDS) {
 		if (p_name == kind.name) {
 			return &kind;
+		}
+	}
+	return nullptr;
+}
+
+const GraphNamedParameter *GraphStepKinds::find_named(const GraphStepKind &p_kind, const String &p_parameter) {
+	for (int i = 0; i < p_kind.names.count; i++) {
+		if (p_parameter == p_kind.names.items[i].key) {
+			return &p_kind.names.items[i];
 		}
 	}
 	return nullptr;
