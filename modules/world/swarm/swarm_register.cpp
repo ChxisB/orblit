@@ -5,6 +5,8 @@
 
 #include "swarm_anchor.h"
 #include "swarm_debugger.h"
+#include "swarm_lifetime_system.h"
+#include "swarm_motion_system.h"
 #include "swarm_schedule.h"
 #include "swarm_system.h"
 #include "swarm_template.h"
@@ -22,6 +24,8 @@ void initialize_swarm_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
 		ORBLIT_REGISTER_CLASS(SwarmWorld);
 		ORBLIT_REGISTER_CLASS(SwarmSystem);
+		ORBLIT_REGISTER_CLASS(SwarmMotionSystem);
+		ORBLIT_REGISTER_CLASS(SwarmLifetimeSystem);
 		ORBLIT_REGISTER_ABSTRACT_CLASS(SwarmSchedule);
 		ORBLIT_REGISTER_CLASS(SwarmTemplate);
 		ORBLIT_REGISTER_CLASS(SwarmAnchor);

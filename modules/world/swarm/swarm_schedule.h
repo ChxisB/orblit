@@ -123,7 +123,7 @@ public:
 	bool add_system(const SwarmSystemDesc &p_desc);
 	// The script form: a name, the system, and `p_options`, which may hold "phase" (a PHASE_ constant),
 	// "with", "without", "optional" and "after" (each an Array or PackedStringArray of names). A system
-	// added this way is never parallel.
+	// added this way is parallel only when it is a native one that asks to be through `describe`.
 	bool script_add_system(const StringName &p_name, const Ref<SwarmSystem> &p_system, const Dictionary &p_options);
 	// The changes a script system may ask for while it runs. The world is locked then, so each one is recorded
 	// and applied when the system ends. When no system runs, there is nothing to wait for and it applies at
