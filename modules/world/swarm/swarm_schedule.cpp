@@ -156,18 +156,24 @@ bool SwarmSchedule::add_system(const SwarmSystemDesc &p_desc) {
 	ERR_FAIL_COND_V_MSG(p_desc.system.is_null(), false, vformat("The system \"%s\" has nothing to run.", p_desc.name));
 	ERR_FAIL_INDEX_V(p_desc.phase, PHASE_COUNT, false);
 	ERR_FAIL_COND_V_MSG(by_name.has(p_desc.name), false, vformat("The schedule already has a system named \"%s\".", p_desc.name));
-	Entry entry{ p_desc.name, p_desc.phase, LocalVector<StringName>(p_desc.after.span()), SwarmQuery(world, p_desc.terms), p_desc.system, p_desc.parallel, SwarmAccess(p_desc.terms, p_desc.writes) };
-	ERR_FAIL_COND_V_MSG(!entry.query.is_valid(), false, vformat("The system \"%s\" was not added because its query has a problem.", p_desc.name));
-	const String access_problem = _find_access_problem(p_desc);
+	// A stock system hands back a copy of itself bound to the world's columns, whichever way it was added.
+	SwarmSystemDesc desc = p_desc;
+	if (!p_desc.system->describe(*world.ptr(), desc)) {
+		return false;
+	}
+	ERR_FAIL_COND_V_MSG(desc.system != p_desc.system && p_desc.system->get_script_instance() != nullptr, false, vformat("The system \"%s\" runs a native loop, so its script would never run.", desc.name));
+	Entry entry{ desc.name, desc.phase, LocalVector<StringName>(desc.after.span()), SwarmQuery(world, desc.terms), desc.system, desc.parallel, SwarmAccess(desc.terms, desc.writes) };
+	ERR_FAIL_COND_V_MSG(!entry.query.is_valid(), false, vformat("The system \"%s\" was not added because its query has a problem.", desc.name));
+	const String access_problem = _find_access_problem(desc);
 	ERR_FAIL_COND_V_MSG(!access_problem.is_empty(), false, access_problem);
 
 	const uint32_t index = entries.size();
 	entries.push_back(std::move(entry));
-	by_name.insert(p_desc.name, index);
+	by_name.insert(desc.name, index);
 	LocalVector<uint32_t> next[PHASE_COUNT];
 	const String problem = _sort(next);
 	if (!problem.is_empty()) {
-		by_name.erase(p_desc.name);
+		by_name.erase(desc.name);
 		entries.remove_at(index);
 		ERR_FAIL_V_MSG(false, problem);
 	}
@@ -195,9 +201,6 @@ bool SwarmSchedule::script_add_system(const StringName &p_name, const Ref<SwarmS
 		desc.after.push_back(name);
 	}
 	if (!world->find_components(options.with, desc.terms.with) || !world->find_components(options.without, desc.terms.without) || !world->find_components(options.optional, desc.terms.optional)) {
-		return false;
-	}
-	if (p_system.is_valid() && !p_system->describe(*world.ptr(), desc)) {
 		return false;
 	}
 	return add_system(desc);

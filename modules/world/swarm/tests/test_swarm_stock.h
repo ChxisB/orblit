@@ -5,6 +5,7 @@
 
 #include "../swarm_lifetime_system.h"
 #include "../swarm_motion_system.h"
+#include "../swarm_source.h"
 #include "swarm_error_counter.h"
 #include "test_swarm_schedule.h"
 
@@ -120,6 +121,11 @@ TEST_CASE("[SwarmStock] A stock system with a source it cannot use is refused") 
 	}
 	ERR_PRINT_ON;
 	CHECK(schedule->get_system_count() == 0);
+
+	SwarmSource source;
+	const uint32_t placed = SwarmSource::type_bit(FIELD_VECTOR2) | SwarmSource::type_bit(FIELD_VECTOR3) | SwarmSource::type_bit(FIELD_TRANSFORM3D);
+	CHECK(SwarmSource::find(*parts.world.ptr(), "Life.left", placed, source) == "The field \"Life.left\" has the type float. It must be Vector2, Vector3 or Transform3D.");
+	CHECK(SwarmSource::find(*parts.world.ptr(), "Position.value", SwarmSource::type_bit(FIELD_FLOAT), source) == "The field \"Position.value\" has the type Vector3. It must be float.");
 }
 
 TEST_CASE("[SwarmStock] A schedule runs a copy, so one system added twice keeps both sets of sources") {
@@ -142,16 +148,19 @@ TEST_CASE("[SwarmStock] A schedule runs a copy, so one system added twice keeps 
 	CHECK(Vector2(parts.world->script_get_value(flat, "Body", "position")) == Vector2(0, 4));
 }
 
-TEST_CASE("[SwarmStock] A stock system given to a schedule with no sources found runs nothing") {
+TEST_CASE("[SwarmStock] A stock system added from native code finds its own columns") {
 	const Parts parts = make_parts();
 	const MoteId mote = make_mote(parts, { parts.position, parts.velocity });
-	*parts.world->get_component<Vector3>(mote, parts.velocity) = Vector3(1, 1, 1);
+	*parts.world->get_component<Vector3>(mote, parts.velocity) = Vector3(1, 2, 3);
 	const Ref<SwarmSchedule> schedule = make_schedule(parts.world);
+	// The helper names only Position in `with`, so Velocity comes from the system.
 	CHECK(TestSwarmSchedule::add(*schedule.ptr(), parts, "move", PHASE_UPDATE, make_motion("Position.value", "Velocity.value")));
-	CHECK(TestSwarmSchedule::add(*schedule.ptr(), parts, "end", PHASE_UPDATE, make_lifetime("Position.value")));
+	CHECK(schedule->is_system_parallel(0));
+	ERR_PRINT_OFF;
+	CHECK_FALSE(TestSwarmSchedule::add(*schedule.ptr(), parts, "end", PHASE_UPDATE, make_lifetime("Position.value")));
+	ERR_PRINT_ON;
 	schedule->run_phase(PHASE_UPDATE, 1.0);
-	CHECK(*parts.world->get_component<Vector3>(mote, parts.position) == Vector3());
-	CHECK(parts.world->is_alive(mote));
+	CHECK(*parts.world->get_component<Vector3>(mote, parts.position) == Vector3(1, 2, 3));
 }
 
 TEST_CASE("[SwarmStock] A lifetime system counts down and destroys a mote at zero") {
