@@ -108,6 +108,8 @@ private:
 	void _add_jobs(Entry &in_entry);
 	void _run_jobs(double in_delta_arg);
 	void _run_job(uint32_t in_index, double in_delta_arg);
+	[[nodiscard]] ComponentId _find_queued_component(const StringName &in_component) const;
+	void _apply_queued_if_idle();
 
 protected:
 	static void register_members();
@@ -115,7 +117,7 @@ protected:
 public:
 	explicit SwarmSchedule(const Ref<SwarmWorld> &in_world, SwarmClock in_clock = nullptr);
 
-	// Refused, with the reason printed, when the name is empty or taken, the query has a problem, a system
+	// Refused, with the reason printed, while a system runs, when the name is empty or taken, the query has a problem, a system
 	// waits on itself or on a later phase, the systems would wait on each other in a loop, a system writes a
 	// component that is not a column of its query, or a system with a script is parallel.
 	bool add_system(const SwarmSystemDesc &in_desc_arg);
@@ -123,6 +125,12 @@ public:
 	// "with", "without", "optional" and "after" (each an Array or PackedStringArray of names). A system
 	// added this way is never parallel.
 	bool script_add_system(const StringName &in_name_arg, const Ref<SwarmSystem> &in_system, const Dictionary &in_options);
+	// The changes a script system may ask for while it runs. The world is locked then, so each one is recorded
+	// and applied when the system ends. When no system runs, there is nothing to wait for and it applies at
+	// once. A mote that is already gone is skipped without a message.
+	void queue_destroy_mote(int64_t in_mote);
+	void queue_add_component(int64_t in_mote, const StringName &in_component);
+	void queue_remove_component(int64_t in_mote, const StringName &in_component);
 	[[nodiscard]] const Ref<SwarmWorld> &get_world() const { return world; }
 	[[nodiscard]] uint32_t get_system_count() const { return entries.size(); }
 	[[nodiscard]] const StringName &get_system_name(uint32_t in_index) const { return entries[in_index].name; }
