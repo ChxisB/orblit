@@ -257,3 +257,8 @@ String GraphNames::find_closest(const String &p_name, const PackedStringArray &p
 	}
 	return closest;
 }
+
+String GraphNames::with_closest(const String &p_text, const String &p_name, const PackedStringArray &p_names) {
+	const String closest = find_closest(p_name, p_names);
+	return closest.is_empty() ? p_text : p_text + vformat(" Did you mean '%s'?", closest);
+}

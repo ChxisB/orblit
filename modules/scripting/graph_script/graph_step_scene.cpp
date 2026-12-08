@@ -34,13 +34,6 @@ String require_text(const GraphCompiledStep &p_step, const char *p_parameter) {
 	return text.get_type() == Variant::NIL || String(text).is_empty() ? vformat("the step needs a '%s' parameter.", p_parameter) : String();
 }
 
-// Says the name is unknown, and names the closest known one so a typo shows its fix.
-String unknown_name(const char *p_what, const String &p_name, const PackedStringArray &p_names) {
-	const String problem = vformat("there is no %s named '%s'.", p_what, p_name);
-	const String closest = GraphNames::find_closest(p_name, p_names);
-	return closest.is_empty() ? problem : problem + vformat(" Did you mean '%s'?", closest);
-}
-
 struct ActionState {
 	const char *name;
 	bool (Input::*probe)(const StringName &p_action, bool p_exact) const;
@@ -168,7 +161,7 @@ String resolve_autoload(GraphCompiledStep &p_step, const Vector<StringName> &p_v
 	if (ProjectSettings::get_singleton()->has_autoload(name)) {
 		return String();
 	}
-	return unknown_name("autoload", name, GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName()));
+	return GraphNames::with_closest(vformat("there is no autoload named '%s'.", name), name, GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName()));
 }
 
 String resolve_preload(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
@@ -193,6 +186,8 @@ String resolve_resource_path(GraphCompiledStep &p_step, const Vector<StringName>
 	return problem;
 }
 
+// A game can add an action to the InputMap while it runs, so any name passes here. The warnings
+// point out a likely typo, and the step fails if the action is still missing when it runs.
 String resolve_input_action(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
 	const String problem = require_text(p_step, "action");
 	if (!problem.is_empty()) {
@@ -203,12 +198,7 @@ String resolve_input_action(GraphCompiledStep &p_step, const Vector<StringName> 
 	if (p_step.operation < 0) {
 		return vformat("the state '%s' is not known. Use pressed, released, just_pressed or just_released.", state);
 	}
-	const String action = p_step.parameters["action"];
-	// A game can add actions to the InputMap while it runs, so those count too.
-	if (ProjectSettings::get_singleton()->has_setting("input/" + action) || InputMap::get_singleton()->has_action(action)) {
-		return String();
-	}
-	return unknown_name("input action", action, GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName()));
+	return String();
 }
 
 // A group need not be global, so any name passes here and the warnings point out a likely typo.

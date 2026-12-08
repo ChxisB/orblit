@@ -100,6 +100,7 @@ using GraphDeriveFn = String (*)(const Dictionary &p_parameters, GraphDerivedPor
 
 // Where the names a parameter may hold come from, so the editor can offer them as a list.
 enum class GraphNameSource {
+	// A game can add an action while it runs, so this list warns and does not refuse.
 	INPUT_ACTION,
 	AUTOLOAD,
 	// The global groups. A step may still name any group, so this list warns and does not refuse.
