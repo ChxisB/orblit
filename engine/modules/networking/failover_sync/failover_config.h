@@ -17,6 +17,9 @@ struct FailoverConfig {
 	// A peer that jumps more epochs than this is never believed.
 	static constexpr int MAX_EPOCH_JUMP = 8;
 	static constexpr int MAX_EPOCH = 65000;
+	// A player that is out of line with the host goes back at most this many
+	// ticks to replay its own inputs. Past that, it syncs again.
+	static constexpr int MAX_RESIM = 60;
 
 	int players = 3;
 	// The seat of this peer. Seat 0 hosts first, seat 1 shadows and seat 2 stands by.
@@ -25,6 +28,12 @@ struct FailoverConfig {
 	int slots = 1;
 	// Length of one tick.
 	int tick_ms = 16;
+	// A player starts this many ticks ahead of the host's first state.
+	int lead_ticks = 8;
+	// The host should hold each player's input this many ticks before it needs
+	// it. A player that holds it less steps faster, and a player that holds
+	// it more than two ticks over steps slower.
+	int slack_ticks = 3;
 	// The authority is dead after this much silence, when players agree.
 	int detect_ms = 170;
 	// The host stops sending state this long before `detect_ms`, so it never speaks after the shadow decided.

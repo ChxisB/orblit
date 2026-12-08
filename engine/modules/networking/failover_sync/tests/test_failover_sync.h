@@ -34,6 +34,21 @@ TEST_CASE("[Failover][Config] A good config passes and a bad one is refused") {
 	CHECK(FailoverConfig::validate(config) == ERR_INVALID_PARAMETER);
 }
 
+TEST_CASE("[Failover][Config] The first lead and the slack must be sensible") {
+	FailoverConfig config;
+	config.lead_ticks = 0;
+	CHECK(FailoverConfig::validate(config) == ERR_INVALID_PARAMETER);
+	config = FailoverConfig();
+	config.lead_ticks = FailoverConfig::MAX_RESIM + 1;
+	CHECK(FailoverConfig::validate(config) == ERR_INVALID_PARAMETER);
+	config = FailoverConfig();
+	config.slack_ticks = -1;
+	CHECK(FailoverConfig::validate(config) == ERR_INVALID_PARAMETER);
+	config = FailoverConfig();
+	config.slack_ticks = config.lead_ticks + 1;
+	CHECK(FailoverConfig::validate(config) == ERR_INVALID_PARAMETER);
+}
+
 TEST_CASE("[Failover][Config] The host must have time to speak before it cuts off") {
 	FailoverConfig config;
 	config.cutoff_margin_ms = config.detect_ms;
