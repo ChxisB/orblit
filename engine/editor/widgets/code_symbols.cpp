@@ -3,7 +3,6 @@
 
 #include "code_symbols.h"
 
-#include "core/math/math_funcs.h"
 #include "core/string/char_utils.h"
 
 namespace {
