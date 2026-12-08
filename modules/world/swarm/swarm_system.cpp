@@ -20,3 +20,7 @@ void SwarmSystem::run(const SwarmSpan &in_span, double in_delta_arg, CommandBuff
 		SwarmBulk::unpack(in_span, columns);
 	}
 }
+
+bool SwarmSystem::describe(const SwarmWorld &, SwarmSystemDesc &) const {
+	return true;
+}
