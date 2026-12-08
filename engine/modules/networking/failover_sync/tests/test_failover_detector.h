@@ -105,4 +105,17 @@ TEST_CASE("[Failover][Detector] A report from a seat out of range or with a nega
 	CHECK(votes.yes == 0);
 }
 
+TEST_CASE("[Failover][Detector] A majority needs voters, more yes than no, and a fresh report") {
+	const FailoverConfig config;
+	FailoverDetector detector{ config };
+	CHECK_FALSE(detector.count_votes(100, THRESHOLD, FailoverDetector::Subject::HOST).has_majority());
+	detector.report(1, 100, 300, 0);
+	CHECK(detector.count_votes(100, THRESHOLD, FailoverDetector::Subject::HOST).has_majority());
+	detector.report(2, 100, 0, 0);
+	CHECK_FALSE(detector.count_votes(100, THRESHOLD, FailoverDetector::Subject::HOST).has_majority());
+	detector.report(0, 100, 300, 0);
+	CHECK(detector.count_votes(100, THRESHOLD, FailoverDetector::Subject::HOST).has_majority());
+	CHECK_FALSE(detector.count_votes(100 + config.hearing_ms, THRESHOLD, FailoverDetector::Subject::HOST).has_majority());
+}
+
 } // namespace TestFailoverDetector

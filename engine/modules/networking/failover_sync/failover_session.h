@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "failover_audit.h"
 #include "failover_detector.h"
 #include "failover_history.h"
 #include "failover_roster.h"
@@ -14,6 +15,10 @@
 // the host on its own inputs, and goes back to the host's state when the two
 // differ. A packet is believed for the seat of the link it came on, and never
 // for the seat it says.
+// The shadow keeps a warm copy of the match from the host's states and checks
+// each one against the inputs the host says it applied. When the host goes
+// quiet, a majority of the players agree and the shadow takes over without a
+// reload. The standby does the same when the host and the shadow are both gone.
 // The session owns no clock, socket or random source. Every call that needs
 // time takes it in milliseconds, and every packet goes out through the link.
 class FailoverSession final {
@@ -41,6 +46,8 @@ public:
 		int64_t predictions_missed = 0;
 		// A player started again from the host's tick.
 		int64_t syncs = 0;
+		// This peer became the host of a new epoch.
+		int64_t takeovers = 0;
 	};
 
 private:
@@ -48,15 +55,23 @@ private:
 	static constexpr int STEER_PERIOD = 4;
 	// A player slows down when its slack is this much over `slack_ticks`.
 	static constexpr int SLACK_BAND = 2;
+	// A shadow or standby runs its own copy once the host has been quiet this many ticks.
+	static constexpr int TRAIL_TICKS = 2;
+	// The host repeats the roster this often, so a peer that lost one gets it again.
+	static constexpr int ROSTER_PERIOD_MS = 1000;
 
 	FailoverConfig config;
 	RollbackLink &link;
 	FailoverRoster roster;
+	// The roster before the newest takeover. Two claims for one epoch are both
+	// judged against it, so every peer ends with the same roster.
+	FailoverRoster previous;
 	FailoverDetector detector;
-	// The match on the host.
+	// The match on the host. On the shadow and the standby, a copy of the host's newest state.
 	FailoverRunner core;
 	// What a player shows: the host's state with its own inputs run on top.
 	FailoverRunner view;
+	FailoverAudit audit;
 	// The states the host sent, to make a delta against.
 	FailoverHistory sent_states;
 	// The states a player got, to apply a delta to.
@@ -65,6 +80,8 @@ private:
 	FailoverHistory own_inputs;
 	// The hash of what the player had run at each tick.
 	FailoverHistory predicted_hashes;
+	// The inputs the host applied at each tick, for the shadow to check.
+	FailoverHistory applied_inputs;
 	LocalVector<int64_t> zeros;
 	LocalVector<int64_t> incoming;
 	// For each seat, the newest state it said it holds, and the newest input tick the host holds from it.
@@ -86,24 +103,44 @@ private:
 	void send_packet(int p_seat, const FailoverWriter &p_writer);
 
 	void advance_host(int64_t p_now_ms);
+	void step_core();
 	void send_states();
 	void send_state_to(int p_seat);
+	void fill_applied(FailoverStatePacket &r_packet) const;
 	void advance_follower(int64_t p_now_ms);
+	void trail(int64_t p_now_ms);
 	int get_steer_steps() const;
 	void step_view();
 	void send_input(int64_t p_now_ms);
+	bool is_input_recipient(int p_position, int64_t p_now_ms) const;
 	void fill_inputs(FailoverInputPacket &r_packet) const;
 	int get_silence_ms(int p_seat, int64_t p_now_ms) const;
+	bool is_successor() const;
 
 	void handle_input(const FailoverHeader &p_header, FailoverReader &r_reader, int64_t p_now_ms);
 	void take_ack(int p_seat, int64_t p_ack_tick);
 	void hold_inputs(int p_seat, const FailoverInputPacket &p_packet);
 	void handle_state(const FailoverHeader &p_header, FailoverReader &r_reader, int64_t p_now_ms);
+	void adopt_state(const FailoverStatePacket &p_packet, int64_t p_now_ms);
+	bool is_credible_claim(const FailoverHeader &p_header, int64_t p_now_ms) const;
+	bool is_newer_authority(const FailoverHeader &p_header, int64_t p_now_ms) const;
 	void count_foreign(const FailoverHeader &p_header, int64_t p_now_ms);
 	bool rebuild_envelope(const FailoverStatePacket &p_packet);
 	void sync_view(int64_t p_tick, const int64_t *p_envelope);
 	void replay_view(int64_t p_tick, const int64_t *p_envelope, int64_t p_target);
 	void resync_view(int64_t p_tick, const int64_t *p_envelope);
+
+	void handle_roster(const FailoverHeader &p_header, FailoverReader &r_reader);
+	void send_roster();
+	void tidy_roster(int64_t p_now_ms);
+	bool is_shadow_gone(int64_t p_silence_ms, int64_t p_now_ms) const;
+	void handle_handoff(const FailoverHeader &p_header, FailoverReader &r_reader, int64_t p_now_ms);
+	bool is_takeover_due(int64_t p_now_ms) const;
+	bool is_standby_due(int64_t p_host_silence_ms, int64_t p_now_ms) const;
+	void take_over(int64_t p_now_ms);
+	void catch_up(int64_t p_now_ms);
+	void follow(int p_seat, int p_epoch);
+	void set_authority(int p_seat, int p_epoch);
 
 public:
 	// `p_config` must pass `FailoverConfig::validate`.
@@ -133,5 +170,11 @@ public:
 	uint64_t get_confirmed_hash() const { return confirmed_hash; }
 	// True when the host has heard no player for so long that it stopped sending.
 	bool is_cut_off(int64_t p_now_ms) const;
+	// Gives the match to the shadow on purpose, and steps down. ERR_UNAVAILABLE
+	// unless this peer is the host and has another seat to give it to.
+	Error hand_off();
+	const FailoverRoster &get_roster() const { return roster; }
+	// What the shadow found when it checked the host.
+	const FailoverAudit &get_audit() const { return audit; }
 	const Counters &get_counters() const { return counters; }
 };
