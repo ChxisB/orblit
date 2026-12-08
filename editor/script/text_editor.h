@@ -24,7 +24,14 @@ protected:
 
 	virtual void _validate_script() override;
 
+private:
+	static void _code_complete_text(void *in_ud, const String &in_code_arg, List<EditorLanguage::CompletionOption> *out_options, bool &out_force);
+
 public:
+	// Offers the C++ keywords and the words already in in_code_arg that start like the one at the caret.
+	// in_code_arg holds the 0xFFFF sentinel at the caret, as CodeEdit::get_text_for_code_completion gives it.
+	static void collect_cpp_completions(const String &in_code_arg, List<EditorLanguage::CompletionOption> *out_options);
+
 	virtual void apply_code() override;
 
 	virtual EditMenusBase *create_edit_menu(DocumentEditorContainer *in_document_editor_container) override { return heap_new(EditMenusTEB(in_document_editor_container)); }

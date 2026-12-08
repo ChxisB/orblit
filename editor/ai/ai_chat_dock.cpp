@@ -9,7 +9,6 @@
 #include "editor/ai/ai_link_panel.h"
 #include "editor/ai/ai_status_dot.h"
 #include "editor/editor_string_names.h"
-#include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/stage/http_request.h"
@@ -408,8 +407,11 @@ void AiChatDock::_clear_key(const String &in_service) {
 
 void AiChatDock::_build_header(VBoxContainer *in_column) {
 	HBoxContainer *header = heap_new(HBoxContainer);
-	header->set_alignment(BoxContainer::ALIGNMENT_END);
 	in_column->add_child(header);
+	Label *title = heap_new(Label(TTRC("Chat")));
+	title->set_theme_type_variation("HeaderSmall");
+	title->set_h_size_flags(SIZE_EXPAND_FILL);
+	header->add_child(title);
 	new_button = heap_new(Button(TTRC("New chat")));
 	new_button->set_flat(true);
 	new_button->set_disabled(true);
@@ -445,10 +447,6 @@ void AiChatDock::_notification(int in_what) {
 AiChatDock::AiChatDock(AiCatalogue &in_catalogue, AiKeys &in_keys, AiChoice &in_choice, AiLinkPanel *in_link_panel) :
 		keys(in_keys), choice(in_choice), session(in_catalogue, _make_ports()), link_panel(in_link_panel) {
 	set_name(TTRC("Chat"));
-	set_icon_name("Edit");
-	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("docks/open_ai_chat", TTRC("Open Chat Dock")));
-	set_default_slot(EditorDock::DOCK_SLOT_RIGHT_UL);
-	set_available_layouts(EditorDock::DOCK_LAYOUT_VERTICAL | EditorDock::DOCK_LAYOUT_HORIZONTAL | EditorDock::DOCK_LAYOUT_FLOATING);
 
 	http = heap_new(HTTPRequest);
 	http->set_https_proxy(GET_EDITOR_SETTING("network/http_proxy/host"), GET_EDITOR_SETTING("network/http_proxy/port"));
