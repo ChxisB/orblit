@@ -30,8 +30,8 @@ protected:
 
 public:
 	virtual void run(const SwarmSpan &p_span, double p_delta, CommandBuffer &p_commands);
-	// Adds what the system needs to `r_desc`, which holds what the script asked for: its columns, whether it
+	// Adds what the system needs to `r_desc`, which holds what the caller asked for: its columns, whether it
 	// is parallel, what it writes, and the system to run when that is not this one. The schedule calls it
-	// when a script adds the system. False, with the reason printed, keeps the system out of the schedule.
+	// when the system is added. False, with the reason printed, keeps the system out of the schedule.
 	[[nodiscard]] virtual bool describe(const SwarmWorld &p_world, SwarmSystemDesc &r_desc) const;
 };

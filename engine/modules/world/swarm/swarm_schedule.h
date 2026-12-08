@@ -117,9 +117,11 @@ protected:
 public:
 	explicit SwarmSchedule(const Ref<SwarmWorld> &p_world, SwarmClock p_clock = nullptr);
 
-	// Refused, with the reason printed, while a system runs, when the name is empty or taken, the query has a problem, a system
-	// waits on itself or on a later phase, the systems would wait on each other in a loop, a system writes a
-	// component that is not a column of its query, or a system with a script is parallel.
+	// The system's `describe` runs first, so a stock system finds its own columns. Refused, with the reason
+	// printed, while a system runs, when the name is empty or taken, `describe` says no, a script sits on a
+	// system that runs a copy, the query has a problem, a system waits on itself or on a later phase, the
+	// systems would wait on each other in a loop, a system writes a component that is not a column of its
+	// query, or a system with a script is parallel.
 	bool add_system(const SwarmSystemDesc &p_desc);
 	// The script form: a name, the system, and `p_options`, which may hold "phase" (a PHASE_ constant),
 	// "with", "without", "optional" and "after" (each an Array or PackedStringArray of names). A system
