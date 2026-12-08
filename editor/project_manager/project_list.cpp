@@ -6,6 +6,7 @@
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/io/dir_access.h"
+#include "core/math/random_pcg.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
@@ -33,12 +34,6 @@
 void ProjectListItemControl::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			if (icon_needs_reload) {
-				// The project icon may not be loaded by the time the control is displayed,
-				// so use a loading placeholder.
-				project_icon->set_texture(get_editor_theme_icon(SNAME("ProjectIconLoading")));
-			}
-
 			project_unsupported_features->set_texture(get_editor_theme_icon(SNAME("NodeWarning")));
 
 			favorite_focus_color = get_theme_color(SNAME("accent_color"), EditorStringName(Editor));
@@ -194,16 +189,45 @@ void ProjectListItemControl::set_tags(const PackedStringArray &p_tags, ProjectLi
 	}
 }
 
-void ProjectListItemControl::set_project_icon(const Ref<Texture2D> &p_icon) {
-	icon_needs_reload = false;
-	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
-	project_icon->set_texture(p_icon);
-}
-
 void ProjectListItemControl::set_project_picture(const Ref<Texture2D> &p_picture) {
 	icon_needs_reload = false;
-	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_COVERED);
 	project_icon->set_texture(p_picture);
+}
+
+void ProjectListItemControl::set_shape_seed(uint32_t p_seed) {
+	shape_seed = p_seed;
+	project_icon->queue_redraw();
+}
+
+// A project with no picture gets a few flat shapes. The seed is its path, so it keeps the same shapes between launches.
+void ProjectListItemControl::_draw_shapes() {
+	if (project_icon->get_texture().is_valid()) {
+		return;
+	}
+	RandomPCG rng(shape_seed);
+	const Size2 size = project_icon->get_size();
+	const float hue = rng.randf();
+	project_icon->draw_rect(Rect2(Point2(), size), Color::from_hsv(hue, 0.45, 0.18));
+	for (int i = 0; i < 5; i++) {
+		const Color color = Color::from_hsv(Math::fposmod(hue + rng.random(-0.12f, 0.12f), 1.0f), rng.random(0.45f, 0.8f), rng.random(0.4f, 0.95f));
+		const Point2 center = size * Vector2(rng.randf(), rng.randf());
+		const real_t radius = size.y * rng.random(0.12f, 0.38f);
+		// Two sides stands for a circle.
+		const int sides = rng.random(2, 4);
+		const float turn = rng.randf() * Math::TAU;
+		if (sides == 2) {
+			project_icon->draw_circle(center, radius, color, true, -1, true);
+			continue;
+		}
+		Vector<Point2> points;
+		for (int corner = 0; corner < sides; corner++) {
+			points.push_back(center + Vector2(radius, 0).rotated(turn + Math::TAU * corner / sides));
+		}
+		project_icon->draw_colored_polygon(points, color);
+		// A filled polygon has hard edges. An outline in the same colour smooths them.
+		points.push_back(points[0]);
+		project_icon->draw_polyline(points, color, 1.0, true);
+	}
 }
 
 // The box takes the shape of a card picture at any card width.
@@ -370,9 +394,10 @@ ProjectListItemControl::ProjectListItemControl() {
 	project_icon = memnew(TextureRect);
 	project_icon->set_name("ProjectIcon");
 	project_icon->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
-	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
+	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_COVERED);
 	project_icon->set_mouse_filter(MOUSE_FILTER_PASS);
 	picture_box->add_child(project_icon);
+	project_icon->connect(SceneStringName(draw), callable_mp(this, &ProjectListItemControl::_draw_shapes));
 
 	HBoxContainer *title_hb = memnew(HBoxContainer);
 	title_hb->add_theme_constant_override("separation", 6 * EDSCALE);
@@ -688,21 +713,6 @@ ProjectList::Item ProjectList::load_project_data(const String &p_path, bool p_fa
 	const PackedStringArray tags = cf->get_value("application", "config/tags", PackedStringArray());
 	const String main_scene = cf->get_value("application", "run/main_scene", "");
 
-	String icon = cf->get_value("application", "config/icon", "");
-	if (icon.begins_with("uid://")) {
-		Error err;
-		Ref<FileAccess> file = FileAccess::open(p_path.path_join(".orblit/uid_cache.bin"), FileAccess::READ, &err);
-		if (err == OK) {
-			icon = ResourceUID::get_path_from_cache(file, icon);
-			if (icon.is_empty()) {
-				WARN_PRINT(vformat("Could not load icon from UID for project at path \"%s\". Make sure UID cache exists.", p_path));
-			}
-		} else {
-			// Cache does not exist yet, so ignore and fallback to default icon.
-			icon = "";
-		}
-	}
-
 	PackedStringArray project_features = cf->get_value("application", "config/features", PackedStringArray());
 	PackedStringArray unsupported_features = ProjectSettings::get_unsupported_features(project_features);
 
@@ -769,7 +779,7 @@ ProjectList::Item ProjectList::load_project_data(const String &p_path, bool p_fa
 	String recovery_mode_lock_file = OS::get_singleton()->get_user_data_dir(user_dir).path_join(".recovery_mode_lock");
 	recovery_mode = FileAccess::exists(recovery_mode_lock_file);
 
-	return Item(project_name, description, project_version, tags, p_path, icon, main_scene, unsupported_features, last_edited, p_favorite, grayed, missing, recovery_mode, config_version);
+	return Item(project_name, description, project_version, tags, p_path, main_scene, unsupported_features, last_edited, p_favorite, grayed, missing, recovery_mode, config_version);
 }
 
 void ProjectList::_update_icons_async() {
@@ -781,30 +791,15 @@ void ProjectList::_load_project_icon(int p_index) {
 	Item &item = _projects.write[p_index];
 
 	const String card_path = item.path.path_join(ProjectSettings::get_singleton()->get_project_data_dir_name()).path_join(ProjectCard::FILE_NAME);
+	// With no picture the card draws shapes.
+	Ref<Texture2D> picture;
 	if (FileAccess::exists(card_path)) {
 		const Ref<Image> card = Image::load_from_file(card_path);
 		if (card.is_valid()) {
-			item.control->set_project_picture(ImageTexture::create_from_image(card));
-			return;
+			picture = ImageTexture::create_from_image(card);
 		}
 	}
-
-	Ref<Texture2D> default_icon = get_editor_theme_icon(SNAME("DefaultProjectIcon"));
-	Ref<Texture2D> icon;
-	if (!item.icon.is_empty()) {
-		Ref<Image> img;
-		img.instantiate();
-		Error err = img->load(item.icon.replace_first("res://", item.path + "/"));
-		if (err == OK) {
-			img->resize(default_icon->get_width(), default_icon->get_height(), Image::INTERPOLATE_LANCZOS);
-			icon = ImageTexture::create_from_image(img);
-		}
-	}
-	if (icon.is_null()) {
-		icon = default_icon;
-	}
-
-	item.control->set_project_icon(icon);
+	item.control->set_project_picture(picture);
 }
 
 // Project list updates.
@@ -1075,6 +1070,7 @@ void ProjectList::_create_project_item_control(int p_index) {
 	// The card has no room for the path, so the tooltip carries it above the description.
 	hb->set_tooltip_text(item.description.is_empty() ? item.path : item.path + "\n" + item.description);
 	hb->set_tags(item.tags, this);
+	hb->set_shape_seed(item.path.hash());
 	hb->set_project_version(item.project_version);
 
 	hb->set_is_favorite(item.favorite);

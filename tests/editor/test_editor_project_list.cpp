@@ -9,10 +9,12 @@ TEST_FORCE_LINK(test_editor_project_list)
 
 #include "editor/file_system/project_card.h"
 #include "editor/project_manager/project_list.h"
+#include "scene/resources/image_texture.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/grid_container.h"
 #include "scene/ui/label.h"
+#include "scene/ui/texture_rect.h"
 
 namespace TestEditorProjectList {
 
@@ -115,6 +117,21 @@ TEST_CASE("[Editor][ProjectList] Cards sit two to a row with the name over the v
 	CHECK(first->get_size().x == second->get_size().x);
 
 	memdelete(list);
+}
+
+TEST_CASE("[Editor][ProjectList] A card with no picture shows shapes, not an icon") {
+	ProjectListItemControl *card = memnew(ProjectListItemControl);
+	Stage::get_singleton()->get_root()->add_child(card);
+	Stage::get_singleton()->process(0);
+	const TextureRect *picture = Object::cast_to<TextureRect>(card->find_child("ProjectIcon", true, false));
+	REQUIRE(picture != nullptr);
+	CHECK_MESSAGE(picture->get_texture().is_null(), "The shapes draw where a picture would go.");
+
+	Ref<Image> image = Image::create_empty(16, 9, false, Image::FORMAT_RGB8);
+	card->set_project_picture(ImageTexture::create_from_image(image));
+	CHECK(picture->get_texture().is_valid());
+
+	memdelete(card);
 }
 
 } // namespace TestEditorProjectList
