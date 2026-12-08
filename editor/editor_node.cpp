@@ -2362,8 +2362,9 @@ void EditorNode::_save_scene_with_preview(String p_file, int p_idx) {
 		if (img.is_valid() && img->get_width() > 0 && img->get_height() > 0) {
 			img = img->duplicate();
 
-			// The view only shows the saved scene when it is the one on screen.
-			const bool on_screen = p_idx == -1 || p_idx == editor_data.get_edited_scene();
+			// A view shows the saved scene only while its tab and its screen are open. A hidden view keeps an old frame.
+			const Control *view = c3d < c2d ? static_cast<Control *>(CanvasItemEditor::get_singleton()) : Entity3DEditor::get_singleton();
+			const bool on_screen = (p_idx == -1 || p_idx == editor_data.get_edited_scene()) && view->is_visible_in_stage();
 			if (c2d + c3d > 0 && on_screen && _is_card_scene(p_file)) {
 				ProjectCard::make_image(img)->save_png(ProjectSettings::get_singleton()->get_project_data_path().path_join(ProjectCard::FILE_NAME));
 			}
