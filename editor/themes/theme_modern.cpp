@@ -308,11 +308,18 @@ static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 
 // The header is one row on the panel colour. The menus sit at the left and the controls at the right.
 // The content sheet under it draws the edge between the two.
-static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette, int in_row_gap) {
 	const Ref<StyleBoxFlat> chrome = _box(in_palette.panel, Color(0, 0, 0, 0), 0, 0);
 	chrome->set_content_margin_all(0);
 	in_theme->set_type_variation("HeaderChrome", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderChrome", chrome);
+
+	// The switcher and the search field fill the row. The gap under it matches the one above, so they stay off
+	// the sheet's edge.
+	const Ref<StyleBoxFlat> row = chrome->duplicate();
+	row->set_content_margin(SIDE_BOTTOM, in_row_gap);
+	in_theme->set_type_variation("HeaderRow", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderRow", row);
 
 	// The assistant stays quiet beside Play. It only takes a fill under the pointer.
 	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(9), 0);
@@ -3714,7 +3721,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_header(in_theme, *in_config.palette);
 		_shape_menu_bar(in_theme, *in_config.palette);
 		_shape_switcher(in_theme, *in_config.palette);
-		_shape_header_chrome(in_theme, *in_config.palette);
+		_shape_header_chrome(in_theme, *in_config.palette, in_config.window_border_margin);
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
 		_shape_buttons(in_theme, *in_config.palette);
