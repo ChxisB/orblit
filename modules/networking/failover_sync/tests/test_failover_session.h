@@ -361,6 +361,15 @@ TEST_CASE("[Failover][Session] A host that has heard no player for a while stops
 	CHECK(match.sent[0] == quiet);
 }
 
+TEST_CASE("[Failover][Session] Only a host can be cut off") {
+	Match match(3);
+	match.run(60);
+	match.block(0, 2);
+	match.block(1, 2);
+	match.run(20);
+	CHECK_FALSE(match.get(2).is_cut_off(match.now_ms));
+}
+
 TEST_CASE("[Failover][Session] A host that never heard a player keeps sending, so a player can find it") {
 	Match match(3);
 	match.crash(1);

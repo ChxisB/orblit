@@ -28,6 +28,26 @@ void FailoverSync::Bridge::send(int p_player, const uint8_t *p_data, int p_size)
 	owner.multiplayer->send_bytes(packet, peer, MultiplayerPeer::TRANSFER_MODE_UNRELIABLE);
 }
 
+class FailoverSync::SessionCall final {
+	FailoverSync &owner;
+
+public:
+	explicit SessionCall(FailoverSync &p_owner) :
+			owner(p_owner) {
+		owner.calls_open++;
+	}
+	// A guard that holds a reference is never copied, so all five are settled: the destructor does the work and the copies are deleted.
+	SessionCall(const SessionCall &) = delete;
+	SessionCall &operator=(const SessionCall &) = delete;
+	~SessionCall() {
+		owner.calls_open--;
+		if (owner.calls_open == 0 && owner.stop_requested) {
+			owner.stop_requested = false;
+			owner.stop();
+		}
+	}
+};
+
 int64_t FailoverSync::get_now_ms() {
 	return int64_t(OS::get_singleton()->get_ticks_msec());
 }
@@ -45,12 +65,18 @@ bool FailoverSync::has_valid_players() const {
 void FailoverSync::on_packet(int p_from, const Vector<uint8_t> &p_bytes) {
 	const int seat = players.find(p_from);
 	if (session && seat >= 0) {
-		session->receive(seat, p_bytes.ptr(), p_bytes.size(), get_now_ms());
+		{
+			SessionCall call(*this);
+			session->receive(seat, p_bytes.ptr(), p_bytes.size(), get_now_ms());
+		}
 		report_changes();
 	}
 }
 
 void FailoverSync::report_changes() {
+	if (!session) {
+		return;
+	}
 	const Role role = get_role();
 	if (role != reported_role) {
 		reported_role = role;
@@ -108,6 +134,10 @@ Error FailoverSync::start() {
 
 void FailoverSync::stop() {
 	if (!session) {
+		return;
+	}
+	if (calls_open > 0) {
+		stop_requested = true;
 		return;
 	}
 	multiplayer->disconnect("peer_packet", callable_mp(this, &FailoverSync::on_packet));
@@ -185,7 +215,10 @@ void FailoverSync::run_tick() {
 	emit_signal(SNAME("input_requested"));
 	// A signal handler may have stopped the sync.
 	if (session) {
-		session->advance(get_now_ms(), local_input);
+		{
+			SessionCall call(*this);
+			session->advance(get_now_ms(), local_input);
+		}
 		report_changes();
 	}
 }
