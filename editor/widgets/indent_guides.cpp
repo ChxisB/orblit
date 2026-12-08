@@ -4,7 +4,6 @@
 #include "indent_guides.h"
 
 #include "core/error/error_macros.h"
-#include "core/math/math_funcs.h"
 
 Vector<int> IndentGuides::get_depths(const Vector<int> &in_indents_arg, int in_unit) {
 	RETURN_VALUE_IF(in_unit < 1, Vector<int>());
