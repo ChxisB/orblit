@@ -23,6 +23,7 @@ class SwarmAnchor final : public Entity {
 	MoteId mote;
 
 	void _make_mote();
+	void _spawn_mote();
 	void _destroy_mote();
 
 protected:
