@@ -461,7 +461,7 @@ static Label *find_label_with(const Entity *in_from, const String &in_text) {
 	return TestClicks::find_where<Label>(in_from, [&in_text](const Label *in_label) { return in_label->get_text().contains(in_text); });
 }
 
-TEST_CASE("[Stage][Editor][GraphScript] A step shows its warning, and a settings change clears a name that is fixed") {
+TEST_CASE("[Stage][Editor][GraphScript] A step shows its warning, and a settings change clears a name that is fixed but keeps a refusal") {
 	Ref<Resource> script = make_script();
 	if (script.is_null()) {
 		MESSAGE("The graph script module is not built, so this check does nothing.");
@@ -486,11 +486,19 @@ TEST_CASE("[Stage][Editor][GraphScript] A step shows its warning, and a settings
 	REQUIRE(int(script->call("add_step", "run", 3, "input_action")) == OK);
 	REQUIRE(int(script->call("set_step_parameter", "run", 3, "action", "\"graph_warn_jump\"")) == OK);
 	MessageQueue::get_singleton()->flush();
-	CHECK(find_label_with(tab, "no input action named 'graph_warn_jump'") != nullptr);
+	CHECK(find_label_with(find_node(tab, 3), "does not declare") != nullptr);
+
+	// Text that does not parse is refused, and the status says so.
+	LineEdit *action = TestClicks::find_where<LineEdit>(find_node(tab, 3), [](const LineEdit *in_edit) { return String(in_edit->get_meta("parameter", String())) == "action"; });
+	REQUIRE(action != nullptr);
+	action->set_text("\"graph_warn_");
+	action->emit_signal(SCENE_NAME(text_submitted), action->get_text());
+	CHECK(find_label_with(tab, "Refused:") != nullptr);
 
 	ProjectSettings::get_singleton()->set_setting("input/graph_warn_jump", Dictionary());
 	MessageQueue::get_singleton()->flush();
-	CHECK(find_label_with(tab, "no input action named") == nullptr);
+	CHECK(find_label_with(find_node(tab, 3), "does not declare") == nullptr);
+	CHECK(find_label_with(tab, "Refused:") != nullptr);
 
 	heap_delete(tab);
 	ProjectSettings::get_singleton()->set_setting("global_group/graph_warn_enemies", Variant());

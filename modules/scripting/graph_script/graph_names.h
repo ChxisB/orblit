@@ -27,4 +27,7 @@ PackedStringArray get_parameter_names(const GraphScript &in_script, const String
 // The name in the list most like in_name_arg, or an empty string when none is close enough.
 String find_closest(const String &in_name_arg, const PackedStringArray &in_names);
 
+// Adds the closest name to in_text as a question, so a typo shows its fix.
+String with_closest(const String &in_text, const String &in_name_arg, const PackedStringArray &in_names);
+
 } // namespace GraphNames

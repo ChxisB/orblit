@@ -231,8 +231,12 @@ void GraphScriptEditor::_on_settings_changed() {
 	if (edited_res.is_null()) {
 		return;
 	}
+	// A refusal is about an edit and not about the names, so it stays up.
+	const bool shows_error = status->get_text() == String(_find_function().get("error", String()));
 	edited_res->call("reload", true);
-	status->set_text(String());
+	if (shows_error) {
+		status->set_text(String());
+	}
 	_queue_rebuild();
 }
 
