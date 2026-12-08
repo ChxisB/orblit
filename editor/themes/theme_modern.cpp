@@ -340,10 +340,8 @@ static void _set_wordmark(const Ref<EditorTheme> &in_theme, const StringName &in
 	// No side padding, so the name lines up with the words beneath it. The inherited disabled box would otherwise set the padding.
 	in_theme->set_constant("align_to_largest_stylebox", in_type_arg, 0);
 	_set_button_states(in_theme, in_type_arg, _box(clear, clear, radius, 0), _box(clear, clear, radius, 0), _box(clear, clear, radius, 0));
-	in_theme->set_font(SCENE_NAME(font), in_type_arg, in_theme->get_font("bold", EditorStringName(EditorFonts)));
-	in_theme->set_font_size(SCENE_NAME(font_size), in_type_arg, EDSCALE_RND(20));
-	in_theme->set_constant("h_separation", in_type_arg, EDSCALE_RND(6));
-	_set_color_set(in_theme, in_type_arg, { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_color);
+	// The wordmark picture is white and orange. Tinting it with the text colour turns it dark on a light page.
+	_set_color_set(in_theme, in_type_arg, { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_color);
 }
 
 // The launcher buttons: a filled accent button, an outlined one and the wordmark.
