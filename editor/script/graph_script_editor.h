@@ -72,6 +72,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	String _get_snapshot() const;
 	Dictionary _find_function() const;
 	Dictionary _find_step(int p_step_id) const;
+	HashMap<int, PackedStringArray> _find_step_warnings() const;
 	GraphStepNode *_find_node(int p_step_id) const;
 	Array _get_steps() const;
 	Point2 _get_graph_position(const Point2 &p_local) const;
@@ -90,6 +91,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	void _update_history_buttons();
 
 	void _on_script_changed();
+	void _on_settings_changed();
 	void _queue_rebuild();
 	void _rebuild();
 	void _add_steps(const Array &p_steps, const Array &p_wires);
