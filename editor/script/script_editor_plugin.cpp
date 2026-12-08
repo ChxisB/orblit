@@ -4172,7 +4172,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	ED_SHORTCUT("script_editor/close_docs", TTRC("Close Docs"));
 
 	ED_SHORTCUT("script_editor/toggle_files_panel", TTRC("Toggle Files Panel"), KeyModifierMask::CMD_OR_CTRL | Key::BACKSLASH);
-	ED_SHORTCUT("script_editor/zen_mode", TTRC("Zen Mode"), KeyModifierMask::ALT | Key::Z);
+	ED_SHORTCUT("script_editor/zen_mode", TTRC("Zen Mode"), KeyModifierMask::ALT | KeyModifierMask::SHIFT | Key::Z);
 
 	set_input_enabled(true);
 	set_shortcut_input_enabled(true);
