@@ -716,9 +716,11 @@ Error GraphScript::set_variable_type(const String &in_name_arg, int in_type_arg)
 	if (variable.type != Variant::Type(in_type_arg)) {
 		variable.type = Variant::Type(in_type_arg);
 		variable.default_value = default_for_type(variable.type);
-		// A hint describes values of the old type, such as the class of an entity, so it would mislead the inspector.
-		variable.hint = PROPERTY_HINT_NONE;
-		variable.hint_string = String();
+		// A class hint names a class of Object, so it would mislead the inspector about another type.
+		if (variable.hint == PROPERTY_HINT_ENTITY_TYPE || variable.hint == PROPERTY_HINT_RESOURCE_TYPE) {
+			variable.hint = PROPERTY_HINT_NONE;
+			variable.hint_string = String();
+		}
 	}
 	return _commit(OK);
 }
