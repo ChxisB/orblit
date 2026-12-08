@@ -179,6 +179,9 @@ TEST_CASE("[Failover][Roster] Parsing refuses a bad roster") {
 	CHECK(FailoverRoster::parse(7, twice, 3, 3, roster) == ERR_INVALID_PARAMETER);
 	const uint8_t range[] = { 0, 1, 3 };
 	CHECK(FailoverRoster::parse(7, range, 3, 3, roster) == ERR_INVALID_PARAMETER);
+	// A seat byte far past the player count is refused before it is used as a shift.
+	const uint8_t wild[] = { 0, 1, 200 };
+	CHECK(FailoverRoster::parse(7, wild, 3, 3, roster) == ERR_INVALID_PARAMETER);
 	CHECK(FailoverRoster::parse(7, good, 0, 3, roster) == ERR_INVALID_PARAMETER);
 	CHECK(FailoverRoster::parse(7, good, 4, 3, roster) == ERR_INVALID_PARAMETER);
 	CHECK(FailoverRoster::parse(-1, good, 3, 3, roster) == ERR_INVALID_PARAMETER);

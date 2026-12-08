@@ -171,13 +171,13 @@ TEST_CASE("[Failover][Takeover] A hand-off gives the match to the shadow at once
 	CHECK(match.get(2).hand_off() == ERR_UNAVAILABLE);
 }
 
-TEST_CASE("[Failover][Takeover] Two seats alone never fail over by silence, only by hand-off") {
+TEST_CASE("[Failover][Takeover] With two seats the shadow takes over on its own silence") {
 	Match match(2);
 	match.run(SETTLE_FRAMES);
 	match.crash(0);
 	match.run(200);
-	CHECK(match.get(1).get_role() == Role::SHADOW);
-	CHECK(match.get(1).get_epoch() == 0);
+	CHECK(match.get(1).get_role() == Role::HOST);
+	CHECK(match.get(1).get_epoch() == 1);
 }
 
 TEST_CASE("[Failover][Takeover] A host that cheats is caught by the shadow, tick by tick") {

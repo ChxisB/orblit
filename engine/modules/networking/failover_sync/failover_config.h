@@ -18,7 +18,8 @@ struct FailoverConfig {
 	static constexpr int MAX_EPOCH_JUMP = 8;
 	static constexpr int MAX_EPOCH = 65000;
 	// A player that is out of line with the host goes back at most this many
-	// ticks to replay its own inputs. Past that, it syncs again.
+	// ticks to replay its own inputs. Past that, it stays that far behind the
+	// host's tick and the steering closes the gap.
 	static constexpr int MAX_RESIM = 60;
 
 	int players = 3;

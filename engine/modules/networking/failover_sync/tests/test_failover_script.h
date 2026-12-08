@@ -32,6 +32,8 @@ public:
 	int authority_events = 0;
 	int last_authority = 0;
 	int last_epoch = -1;
+	int64_t stop_at = -1;
+	int64_t read_after_stop = -1;
 
 	SyncRules(FailoverSync *p_sync, int p_local_player) :
 			sync(p_sync), local_player(p_local_player) {}
@@ -43,6 +45,11 @@ public:
 		sync->set_state(SLOT_TICKS, sync->get_state(SLOT_TICKS) + 1);
 		for (int player = 0; player < 2; player++) {
 			sync->set_state(SLOT_SUM, sync->get_state(SLOT_SUM) + sync->get_input(player) * (p_tick + 1));
+		}
+		if (p_tick == stop_at) {
+			sync->stop();
+			// The session is still running this step, so the state stays readable until it returns.
+			read_after_stop = sync->get_state(SLOT_TICKS);
 		}
 	}
 
@@ -170,6 +177,26 @@ TEST_CASE("[FailoverSync][Stage] A host with nobody to hear plays on and guards 
 	host.sync->stop();
 	CHECK_FALSE(host.sync->is_running());
 	CHECK_EQ(host.sync->get_tick(), 0);
+	host.free_all();
+}
+
+TEST_CASE("[FailoverSync][Stage] A step handler may stop the sync, and it stops when the step is over") {
+	SyncPeer host;
+	host.make(0);
+	host.rules->stop_at = 4;
+	host.begin(PackedInt32Array({ 1, 2 }));
+	for (int i = 0; i < 10; i++) {
+		host.tick();
+	}
+	CHECK_EQ(host.rules->read_after_stop, 5);
+	CHECK_FALSE(host.sync->is_running());
+	CHECK_EQ(host.sync->get_tick(), 0);
+
+	// It can start again after that.
+	host.rules->stop_at = -1;
+	host.begin(PackedInt32Array({ 1, 2 }));
+	host.tick();
+	CHECK_EQ(host.sync->get_tick(), 1);
 	host.free_all();
 }
 
