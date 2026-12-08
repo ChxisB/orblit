@@ -13,7 +13,8 @@ void GraphNameList::_refresh() {
 	list->clear();
 	const String filter = search->get_text();
 	for (const String &name : names) {
-		if (name.containsn(filter)) {
+		// An empty text is in no string, so with no search every name shows.
+		if (filter.is_empty() || name.containsn(filter)) {
 			list->add_item(name);
 		}
 	}
