@@ -11,6 +11,7 @@
 
 class Button;
 class CheckBox;
+class CodeSnippetTool;
 class CodeTextEditor;
 class Label;
 class LineEdit;
@@ -137,6 +138,7 @@ class CodeTextEditor : public VBoxContainer {
 
 	CodeEdit *text_editor = nullptr;
 	FindReplaceBar *find_replace_bar = nullptr;
+	CodeSnippetTool *snippet_tool = nullptr;
 	HBoxContainer *status_bar = nullptr;
 
 	Button *error_button = nullptr;
@@ -268,6 +270,7 @@ public:
 	Point2i get_pos_for_display(Point2i p_internal_position) const;
 	void update_line_and_column() { _line_col_changed(); }
 	CodeEdit *get_text_editor() { return text_editor; }
+	CodeSnippetTool *get_snippet_tool() { return snippet_tool; }
 	FindReplaceBar *get_find_replace_bar() { return find_replace_bar; }
 	void set_find_replace_bar(FindReplaceBar *p_bar);
 	void remove_find_replace_bar();

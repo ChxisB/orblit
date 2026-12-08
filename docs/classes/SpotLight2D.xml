@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SpotLight2D" inherits="PointLight2D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		2D light that shines in a cone.
+	</brief_description>
+	<description>
+		A [PointLight2D] that builds its own texture from a cone angle and a soft edge. The cone points along the node's +X axis. Rotate the node to aim it. Use [member PointLight2D.texture_scale] to set how far it reaches.
+		[b]Note:[/b] The texture is built from [member cone_angle] and [member softness] when the light enters the stage, so it is not stored in the scene. A texture you assign is replaced the next time one of them changes.
+	</description>
+	<tutorials>
+		<link title="2D lights and shadows">$DOCS_URL/tutorials/2d/2d_lights_and_shadows.html</link>
+	</tutorials>
+	<members>
+		<member name="cone_angle" type="float" setter="set_cone_angle" getter="get_cone_angle" default="60.0">
+			The full width of the cone, in degrees. From 1 to 180.
+		</member>
+		<member name="softness" type="float" setter="set_softness" getter="get_softness" default="0.3">
+			How much of the cone's edge fades out. [code]0.0[/code] is a hard edge. [code]1.0[/code] fades from the center line to the edge.
+		</member>
+	</members>
+</class>

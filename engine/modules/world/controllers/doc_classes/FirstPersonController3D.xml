@@ -6,14 +6,72 @@
 	<description>
 		The body turns with the yaw and the camera tilts with the pitch. A forward move goes where the view faces. Walking, sprinting, jumping, coyote time and the jump buffer come from [BodyController3D].
 		Make the camera a direct child of the body. The controller sets its position to the eye height, nine tenths of [member BodyController3D.height], and its rotation to the pitch. The body carries the yaw. A body placed with a turn in the scene keeps that turn.
+		Head motion is off until you set an amount. [member bob_amount], [member landing_dip], [member tilt_angle], [member lean_angle], [member sprint_fov], [member shake_angle] and [member look_smoothing] all start at zero, so a scene made before they existed looks the same. The effects run once a rendered frame. They only touch the camera, so the body and its collision never move with them. A shot used as the eye takes the same motion.
 		The default [member BodyController3D.pitch_limit] for this class is 85 degrees. Activating the controller makes its camera the current one. If the eye is a [VirtualCamera3D], activating the controller turns the shot on, so a [CameraDirector3D] blends to it.
 	</description>
 	<tutorials>
 	</tutorials>
+	<methods>
+		<method name="add_trauma">
+			<return type="void" />
+			<param index="0" name="amount" type="float" />
+			<description>
+				Adds to the camera shake. The total is held between [code]0.0[/code] and [code]1.0[/code] and falls by one each second. The shake is [member shake_angle] times the square of the total, so a few small scares stay mild and one big scare is violent. A negative amount is ignored.
+			</description>
+		</method>
+		<method name="get_lean" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the lean set by [method set_lean].
+			</description>
+		</method>
+		<method name="set_lean">
+			<return type="void" />
+			<param index="0" name="lean" type="float" />
+			<description>
+				Leans the head to the side, from [code]-1.0[/code] (left) to [code]1.0[/code] (right). The eye moves by [member lean_distance] and rolls by [member lean_angle] at a full lean, and eases there. Hold it while the player holds a lean input, and set [code]0.0[/code] to stand straight.
+			</description>
+		</method>
+	</methods>
 	<members>
+		<member name="bob_amount" type="float" setter="set_bob_amount" getter="get_bob_amount" default="0.0">
+			How far the eye drops at each foot down at a walk, in meters. A sprint swings it up to one and a half times as far. The eye never rises above its rest height. The bob eases out when the body stops or leaves the ground. The default is [code]0.0[/code].
+		</member>
+		<member name="bob_step_rate" type="float" setter="set_bob_step_rate" getter="get_bob_step_rate" default="2.0">
+			How many footsteps a second a walk makes. A faster ground speed makes more. It sets how often [signal footstep] is emitted, even when [member bob_amount] is zero. The default is [code]2.0[/code].
+		</member>
 		<member name="camera" type="EntityPath" setter="set_camera" getter="get_camera" default="EntityPath(&quot;&quot;)">
 			The path to the [Camera3D] or [VirtualCamera3D] that shows the view. It must be a direct child of the body. Any other kind of entity is left where it is. If it is empty, the body still turns and nothing tilts.
 		</member>
+		<member name="landing_dip" type="float" setter="set_landing_dip" getter="get_landing_dip" default="0.0">
+			How far the eye drops after a landing at full fall speed, in meters. A shorter fall dips less, and a fall slower than two meters per second does not dip. The eye then recovers. The default is [code]0.0[/code].
+		</member>
+		<member name="lean_angle" type="float" setter="set_lean_angle" getter="get_lean_angle" default="0.0">
+			How far the head rolls at a full lean, in radians. The editor shows degrees. The default is [code]0.0[/code].
+		</member>
+		<member name="lean_distance" type="float" setter="set_lean_distance" getter="get_lean_distance" default="0.0">
+			How far the eye moves sideways at a full lean, in meters. The body does not move, so a lean does not carry the player round a corner. The default is [code]0.0[/code].
+		</member>
+		<member name="look_smoothing" type="float" setter="set_look_smoothing" getter="get_look_smoothing" default="0.0">
+			How long the shown view takes to catch up with the view the player asked for, in seconds. Zero shows the view at once. Movement always follows the view the player asked for, so smoothing only softens what is seen. The default is [code]0.0[/code].
+		</member>
 		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" overrides="BodyController3D" default="1.4835298" />
+		<member name="shake_angle" type="float" setter="set_shake_angle" getter="get_shake_angle" default="0.0">
+			The largest camera shake at full trauma, in radians. The editor shows degrees. Zero turns the shake off. The default is [code]0.0[/code].
+		</member>
+		<member name="sprint_fov" type="float" setter="set_sprint_fov" getter="get_sprint_fov" default="0.0">
+			Degrees added to the field of view of the camera while the body sprints, easing in and out. Only the change is applied, so a game that sets the field of view itself keeps its own value. Switching to another controller takes the widening off. The default is [code]0.0[/code].
+		</member>
+		<member name="tilt_angle" type="float" setter="set_tilt_angle" getter="get_tilt_angle" default="0.0">
+			How far the head rolls against a full sideways walk, in radians. Walking right rolls the head right. The editor shows degrees. The default is [code]0.0[/code].
+		</member>
 	</members>
+	<signals>
+		<signal name="footstep">
+			<param index="0" name="speed_ratio" type="float" />
+			<description>
+				Emitted each time a foot comes down while the body walks on the floor. [param speed_ratio] is the ground speed over [member BodyController3D.walk_speed], so a sprint is above [code]1.0[/code]. Play a footfall sound from this.
+			</description>
+		</signal>
+	</signals>
 </class>

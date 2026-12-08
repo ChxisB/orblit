@@ -8,7 +8,6 @@
 #include "core/io/file_access.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
-#include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_validation_panel.h"

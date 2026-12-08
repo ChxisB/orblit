@@ -6,6 +6,7 @@
 	<description>
 		[Water3D] and [River3D] register with [WaterSystem] while they are in the stage. A script asks the singleton about a world point, and does not need to know which entity holds the water.
 		Where two surfaces cover the same point, the highest one answers. The answers come from the same wave table or flow bake that the shader draws, so a boat sits on the water the player sees. They cost a few multiplications for a lake and a scan of the bake for a river, and they allocate nothing.
+		The low poly style of [Water3D] and [River3D] changes only how the water is shaded. The answers are the same in both styles.
 		A lake is read as if it were level, so a [Water3D] that is tilted gives wrong heights.
 	</description>
 	<tutorials>

@@ -104,6 +104,7 @@
 #include "scene/ui/scroll_container.h"
 #include "scene/ui/separator.h"
 #include "scene/ui/slider.h"
+#include "scene/ui/spacer.h"
 #include "scene/ui/spin_box.h"
 #include "scene/ui/split_container.h"
 #include "scene/ui/subviewport_container.h"
@@ -474,6 +475,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(ColorRect);
 	ORBLIT_REGISTER_CLASS(NinePatchRect);
 	ORBLIT_REGISTER_CLASS(ReferenceRect);
+	ORBLIT_REGISTER_CLASS(Spacer);
 	ORBLIT_REGISTER_CLASS(AspectRatioContainer);
 	ORBLIT_REGISTER_CLASS(TabContainer);
 	ORBLIT_REGISTER_CLASS(TabBar);
@@ -804,6 +806,7 @@ void register_scene_types() {
 	ORBLIT_REGISTER_CLASS(Bone2D);
 	ORBLIT_REGISTER_ABSTRACT_CLASS(Light2D);
 	ORBLIT_REGISTER_CLASS(PointLight2D);
+	ORBLIT_REGISTER_CLASS(SpotLight2D);
 	ORBLIT_REGISTER_CLASS(DirectionalLight2D);
 	ORBLIT_REGISTER_CLASS(LightOccluder2D);
 	ORBLIT_REGISTER_CLASS(OccluderPolygon2D);

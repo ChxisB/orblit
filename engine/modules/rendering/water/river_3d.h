@@ -18,6 +18,13 @@
 class River3D final : public MeshInstance3D, public WaterSurface {
 	ORBLIT_CLASS(River3D, MeshInstance3D);
 
+public:
+	enum Style {
+		STYLE_SMOOTH,
+		STYLE_LOW_POLY,
+	};
+
+private:
 	Ref<Curve3D> curve;
 	float width = 4.0f;
 	float sample_step = 1.0f;
@@ -26,6 +33,8 @@ class River3D final : public MeshInstance3D, public WaterSurface {
 	Color shallow_color = Color(0.2f, 0.55f, 0.6f);
 	Color deep_color = Color(0.02f, 0.12f, 0.25f);
 	float clarity = 2.5f;
+	Style style = STYLE_SMOOTH;
+	int color_steps = 4;
 
 	RiverBake river;
 	bool rebuild_queued = false;
@@ -59,6 +68,14 @@ public:
 	void set_clarity(float p_clarity);
 	float get_clarity() const { return clarity; }
 
+	// Low poly draws every face of the strip flat, bands the depth color and gives the foam a hard
+	// edge. A larger `sample_step` gives larger faces. The lookup is the same in both styles.
+	void set_style(Style p_style);
+	Style get_style() const { return style; }
+	// How many bands the depth color has in the low poly style, at least 2.
+	void set_color_steps(int p_steps);
+	int get_color_steps() const { return color_steps; }
+
 	// Builds the strip and the flow map now.
 	void bake();
 	int get_sample_count() const { return river.get_sample_count(); }
@@ -68,3 +85,5 @@ public:
 
 	River3D();
 };
+
+VARIANT_ENUM_CAST(River3D::Style);

@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="FailoverSync" inherits="Entity" api_type="core" keywords="network, host migration, failover, peer to peer, anti cheat" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Keeps a peer to peer match alive when its host crashes or quits, and checks the host while it runs.
+	</brief_description>
+	<description>
+		A [FailoverSync] runs a fixed step game on every peer. One peer hosts. It runs the match and sends its state to the others. The other peers send only their inputs, and each one runs its own inputs ahead of the host so its controls feel instant. When the host's state arrives and differs from what the peer ran, the peer goes back to the host's state and runs its inputs again.
+		The order of [member players] sets who takes over. The first peer hosts. The second is the shadow. It keeps a warm copy of the match from the host's states. The third is the standby. It keeps the same copy for the case when the host and the shadow fail together. Every other peer is a player.
+		When the host goes quiet, the shadow waits until it has heard nothing from the host for about 170 ms and most players agree that they heard nothing either. With only two players there is nobody else to ask, so the shadow's own silence is enough. With three, the standby is the only player, so it has nobody to ask when both are gone, and its own silence is enough. Then it takes over from its warm copy. Nothing reloads and nobody reconnects. The standby takes over after about half a second when both are gone. A host that cannot hear any player stops sending before the shadow decides, so two hosts never speak at once. A host that comes back finds a newer epoch and steps down.
+		The rules of your game live in a [signal step_requested] handler. They read the inputs with [method get_input] and read and write the state with [method get_state] and [method set_state]. The state is a row of [int] slots, [member slot_count] long. Everything the rules read must be in it.
+		The handler runs on every peer, and again whenever a peer runs ticks a second time. It must give the same result for the same state and inputs. Do not read the clock, a float that differs between machines, or a random number from outside the state. Keep a seed in a slot and draw from it with integer arithmetic. Physics is not part of the state. A game that needs physics keeps its movement in the state.
+		The shadow checks the host. It runs the inputs the host says it applied on its own copy, and compares the result with the state the host sent. When they differ, the host is wrong or cheating, and [signal audit_failed] is emitted once. The check holds only for rules that give the same result on every machine. A rule that does not shows as an honest host that cheats.
+		Each tick the sync emits [signal input_requested]. Call [method set_local_input] in that handler. Set the same [member players] and [member slot_count] on every peer. The sync steps once for each internal step of the stage, so every peer must run the same physics tick rate. A tick of 10 to 1000 per second is accepted.
+		The sync sends its packets over a [SceneMultiplayer] as unreliable packets. A state is sent in full once, then as the slots that changed. A state of 8192 slots is the most it accepts. The sync does not poll the multiplayer. A [NetworkSession] already does, or call [method MultiplayerAPI.poll] yourself.
+		[method start] needs the multiplayer of the stage, or one given with [method use_multiplayer]. The local peer must be in [member players]. Every peer must call [method start] before the first tick of the match.
+		Not part of the sync: a peer that joins a running match, a host that comes back and keeps its seat after a long break, and a state that depends on physics.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_audit_slot" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns where the first host state that the shadow could not explain differed, or [code]-1[/code] when none did. The first values are the last input of each peer in [member players], and the state slots follow. So a value below the number of players is an input, and the state slot is the value minus that number. Only the shadow checks the host, and it checks only while the host is its authority.
+			</description>
+		</method>
+		<method name="get_audit_tick" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the tick of the first host state that the shadow could not explain, or [code]-1[/code] when none did. See [signal audit_failed].
+			</description>
+		</method>
+		<method name="get_authority" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the peer ID this peer takes to be the host, or [code]0[/code] when the sync is not running. It changes when the epoch changes.
+			</description>
+		</method>
+		<method name="get_confirmed_tick" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the newest tick that came from the host, or that this peer made as the host. It is [code]-1[/code] before one has. A player is ahead of this tick by about [code]8[/code] ticks, with its own inputs run on top.
+			</description>
+		</method>
+		<method name="get_epoch" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many times the match has changed hands. It starts at [code]0[/code] and rises by one for each takeover and each [method hand_off]. A peer always follows the highest epoch it has heard.
+			</description>
+		</method>
+		<method name="get_input" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="player" type="int" />
+			<description>
+				Returns the input of the player at position [param player] of [member players] for the tick that runs. Call it only inside a [signal step_requested] handler. A player whose input has not arrived plays its last one.
+			</description>
+		</method>
+		<method name="get_role" qualifiers="const">
+			<return type="int" enum="FailoverSync.Role" />
+			<description>
+				Returns what this peer does now. See [enum Role]. It is [constant ROLE_PLAYER] when the sync is not running.
+			</description>
+		</method>
+		<method name="get_state" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="slot" type="int" />
+			<description>
+				Returns the value of a state slot. Inside a [signal step_requested] handler it is the state being run. Anywhere else it is what to show: the match itself on the host, and the host's state with this peer's inputs run on top on any other peer. Check [method has_state] first on a player, because before the host's first state arrives every slot is [code]0[/code].
+			</description>
+		</method>
+		<method name="get_tick" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the tick this peer shows. On a player it runs ahead of [method get_confirmed_tick].
+			</description>
+		</method>
+		<method name="hand_off">
+			<return type="int" enum="Error" />
+			<description>
+				Gives the match to the shadow on purpose, so the host can quit without a break. The shadow takes over at once, with no wait for silence, and this peer becomes the shadow's follower. Returns [constant ERR_UNAVAILABLE] unless this peer is the host and has a shadow. Call it once the match has run for a moment, because a shadow that holds no state yet ignores the message. Returns [constant ERR_UNCONFIGURED] when the sync is not running. The message is sent once, so when it is lost the shadow takes over by silence instead.
+			</description>
+		</method>
+		<method name="has_state" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when this peer has a state to show. The host always has one. Any other peer has one once the first state of the host has come.
+			</description>
+		</method>
+		<method name="is_cut_off" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when this peer is the host and has heard no player for so long that it stopped sending. It does this so a host that lost its connection never speaks after the shadow has taken over. It sends again when a player is heard.
+			</description>
+		</method>
+		<method name="is_running" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] between [method start] and [method stop].
+			</description>
+		</method>
+		<method name="set_local_input">
+			<return type="void" />
+			<param index="0" name="input" type="int" />
+			<description>
+				Sets the input of this peer for the next tick. Call it in an [signal input_requested] handler. It is held until set again.
+			</description>
+		</method>
+		<method name="set_state">
+			<return type="void" />
+			<param index="0" name="slot" type="int" />
+			<param index="1" name="value" type="int" />
+			<description>
+				Sets a state slot. Inside a [signal step_requested] handler it changes the state being run. Before the first tick it sets the first state, and every peer must set the same values. Anywhere else it fails, because a value set outside the rules would differ from peer to peer.
+			</description>
+		</method>
+		<method name="start">
+			<return type="int" enum="Error" />
+			<description>
+				Starts the sync. Returns [constant ERR_UNCONFIGURED] when there is no multiplayer or the local peer is not in [member players]. Returns [constant ERR_INVALID_PARAMETER] when [member players] holds fewer than two or more than sixteen peers, an ID twice or an ID that is not above [code]0[/code], or when [member slot_count] or the physics tick rate is out of range. Returns [constant ERR_ALREADY_IN_USE] when it is already running.
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Stops the sync and frees its state. The settings can be changed again after it. Called from a [signal step_requested] handler, it takes effect when that step and the call that ran it return.
+			</description>
+		</method>
+		<method name="use_multiplayer">
+			<return type="void" />
+			<param index="0" name="multiplayer" type="SceneMultiplayer" />
+			<description>
+				Sets the multiplayer to send and read packets on. Without it, [method start] takes the multiplayer of the stage. Call it before [method start].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="players" type="PackedInt32Array" setter="set_players" getter="get_players" default="PackedInt32Array()">
+			The peer IDs of the players, from 2 to 16, each above [code]0[/code] and none twice. The order sets each player's number in [method get_input] and who takes over: the first hosts, the second shadows and the third stands by. It must be the same on every peer. It must hold the ID of the local peer. Put the peers that connect most reliably first.
+		</member>
+		<member name="slot_count" type="int" setter="set_slot_count" getter="get_slot_count" default="64">
+			The length of the state, in [int] slots, from [code]1[/code] to [code]8192[/code]. A state travels in one message, so keep it small.
+		</member>
+	</members>
+	<signals>
+		<signal name="audit_failed">
+			<param index="0" name="tick" type="int" />
+			<param index="1" name="slot" type="int" />
+			<description>
+				Emitted once after [method start], on the shadow, when a state that the host sent differs from what the inputs the host applied give. [param tick] is the tick of that state. [param slot] is the first value that differed, as in [method get_audit_slot]. The host is cheating, or the rules give a different result on this machine.
+			</description>
+		</signal>
+		<signal name="authority_changed">
+			<param index="0" name="peer" type="int" />
+			<param index="1" name="epoch" type="int" />
+			<description>
+				Emitted when this peer takes a new host. [param peer] is the ID of the new host and [param epoch] is its epoch. It is emitted on the new host too.
+			</description>
+		</signal>
+		<signal name="input_requested">
+			<description>
+				Emitted at the start of each tick. Call [method set_local_input] in the handler.
+			</description>
+		</signal>
+		<signal name="role_changed">
+			<param index="0" name="role" type="int" />
+			<description>
+				Emitted when what this peer does changes, for example when the shadow becomes the host. [param role] is the new one, see [enum Role].
+			</description>
+		</signal>
+		<signal name="step_requested">
+			<param index="0" name="tick" type="int" />
+			<description>
+				Emitted to run the rules for the tick [param tick]. It is emitted on every peer, and again for a tick that a peer runs a second time. Change the state only here, with the inputs from [method get_input].
+			</description>
+		</signal>
+	</signals>
+	<constants>
+		<constant name="ROLE_HOST" value="0" enum="Role">
+			Runs the match and sends its state to the others.
+		</constant>
+		<constant name="ROLE_SHADOW" value="1" enum="Role">
+			Keeps a warm copy of the match, checks the host and takes over first.
+		</constant>
+		<constant name="ROLE_STANDBY" value="2" enum="Role">
+			Keeps a copy of the match and takes over when the host and the shadow are both gone.
+		</constant>
+		<constant name="ROLE_PLAYER" value="3" enum="Role">
+			Sends its inputs and shows the host's state with its own inputs run on top.
+		</constant>
+	</constants>
+</class>

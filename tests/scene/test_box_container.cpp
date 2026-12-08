@@ -874,4 +874,65 @@ TEST_CASE("[Stage][BoxContainer] sorts again when a child becomes top level") {
 	memdelete(hbox_container);
 }
 
+TEST_CASE("[Stage][BoxContainer] gap spaces the children") {
+	HBoxContainer *hbox_container = memnew(HBoxContainer);
+	Stage::get_singleton()->get_root()->add_child(hbox_container);
+	hbox_container->set_size(Size2(200, 100));
+
+	Control *first = memnew(Control);
+	Control *second = memnew(Control);
+	first->set_custom_minimum_size(Size2(20, 20));
+	second->set_custom_minimum_size(Size2(20, 20));
+	hbox_container->add_child(first);
+	hbox_container->add_child(second);
+	Stage::get_singleton()->process(0);
+
+	SUBCASE("Default uses the theme separation") {
+		CHECK(hbox_container->get_gap() == -1);
+		const int separation = hbox_container->get_theme_constant("separation");
+		CHECK(second->get_position().x == doctest::Approx(20 + separation));
+	}
+
+	SUBCASE("A gap replaces the theme separation") {
+		hbox_container->set_gap(30);
+		Stage::get_singleton()->process(0);
+		CHECK(second->get_position().x == doctest::Approx(50));
+		CHECK(hbox_container->get_combined_minimum_size().width == doctest::Approx(70));
+	}
+
+	SUBCASE("A gap of zero packs the children") {
+		hbox_container->set_gap(0);
+		Stage::get_singleton()->process(0);
+		CHECK(second->get_position().x == doctest::Approx(20));
+	}
+
+	SUBCASE("A negative gap goes back to the theme") {
+		hbox_container->set_gap(30);
+		hbox_container->set_gap(-5);
+		CHECK(hbox_container->get_gap() == -1);
+	}
+
+	memdelete(hbox_container);
+}
+
+TEST_CASE("[Stage][BoxContainer] gap works in a VBoxContainer") {
+	VBoxContainer *vbox_container = memnew(VBoxContainer);
+	Stage::get_singleton()->get_root()->add_child(vbox_container);
+	vbox_container->set_size(Size2(100, 200));
+	vbox_container->set_gap(12);
+
+	Control *first = memnew(Control);
+	Control *second = memnew(Control);
+	first->set_custom_minimum_size(Size2(20, 20));
+	second->set_custom_minimum_size(Size2(20, 20));
+	vbox_container->add_child(first);
+	vbox_container->add_child(second);
+	Stage::get_singleton()->process(0);
+
+	CHECK(second->get_position().y == doctest::Approx(32));
+	CHECK(vbox_container->get_combined_minimum_size().height == doctest::Approx(52));
+
+	memdelete(vbox_container);
+}
+
 } // namespace TestBoxContainer

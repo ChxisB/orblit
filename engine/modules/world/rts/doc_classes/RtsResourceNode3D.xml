@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsResourceNode3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A deposit of one resource that workers harvest, such as a gold mine or a tree.
+	</brief_description>
+	<description>
+		Place a node anywhere in the stage and set its [member resource] and [member amount]. A worker ordered to [method RtsUnit3D.gather] from it walks up to its edge, takes [member RtsUnitDefinition.gather_rate] each second and carries the load to a structure that accepts the resource.
+		A node has no body of its own. Give it a mesh or a prefab as a child. [member radius] is how far from the center the node reaches, for picking it with a click and for where a worker stands.
+		When the last of the [member amount] is taken the node emits [signal depleted] and frees itself at the end of the step.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="is_depleted" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when nothing is left to take.
+			</description>
+		</method>
+		<method name="remove">
+			<return type="void" />
+			<param index="0" name="amount" type="float" />
+			<description>
+				Takes up to [param amount] out of the node. An amount that is not above zero, or is not a number, does nothing. The node never goes below zero.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="amount" type="float" setter="set_amount" getter="get_amount" default="500.0">
+			How much is left to take. It is never below zero.
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="1.0">
+			How far the node reaches from its center, in meters. It is at least [code]0.05[/code].
+		</member>
+		<member name="resource" type="StringName" setter="set_resource" getter="get_resource" default="&amp;&quot;&quot;">
+			The name of the resource this node holds, such as [code]"gold"[/code]. A drop-off lists the same name in [member RtsUnitDefinition.accepts].
+		</member>
+	</members>
+	<signals>
+		<signal name="depleted">
+			<description>
+				Emitted once, when the last of the [member amount] is taken.
+			</description>
+		</signal>
+	</signals>
+</class>

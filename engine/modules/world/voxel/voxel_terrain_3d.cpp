@@ -8,6 +8,7 @@
 #include "voxel_save.h"
 
 #include "core/io/file_access.h"
+#include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "scene/resources/mesh.h"
 #include "scene/resources/spatial/concave_polygon_shape_spatial.h"
@@ -142,13 +143,20 @@ MeshInstance3D *VoxelTerrain3D::make_mesh_instance(const Vector3 &p_position, co
 	arrays.resize(Mesh::ARRAY_MAX);
 	arrays[Mesh::ARRAY_VERTEX] = vertices;
 	arrays[Mesh::ARRAY_NORMAL] = normals;
+	// A smooth mesh has no colors, and an empty copy would pass a null pointer to memcpy.
+	if (!p_mesh.colors.is_empty()) {
+		PackedColorArray colors;
+		colors.resize(p_mesh.colors.size());
+		memcpy(colors.ptrw(), p_mesh.colors.ptr(), p_mesh.colors.size() * sizeof(Color));
+		arrays[Mesh::ARRAY_COLOR] = colors;
+	}
 	arrays[Mesh::ARRAY_INDEX] = indices;
 	Ref<ArrayMesh> mesh;
 	mesh.instantiate();
 	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
 	MeshInstance3D *instance = memnew(MeshInstance3D);
 	instance->set_mesh(mesh);
-	instance->set_material_override(material);
+	instance->set_material_override(drawn_material);
 	instance->set_position(p_position);
 	add_child(instance, false, INTERNAL_MODE_BACK);
 	return instance;
@@ -175,7 +183,7 @@ StaticBody3D *VoxelTerrain3D::make_body(const VoxelMesher::Output &p_mesh) {
 void VoxelTerrain3D::refresh_chunk(const Vector3i &p_chunk) {
 	field.copy_padded(p_chunk, padded.ptr());
 	// Skirts cover the crack to a coarser level, which can be one voxel of a coarser cell away.
-	const VoxelMesher::Output &mesh = mesher.build(padded.ptr(), voxel_size, lod_levels > 0 ? voxel_size * 2.0f : 0.0f);
+	const VoxelMesher::Output &mesh = mesher.build(padded.ptr(), voxel_size, lod_levels > 0 ? voxel_size * 2.0f : 0.0f, make_style(p_chunk * VoxelChunk::SIZE));
 	remove_view(p_chunk);
 	stale.erase(p_chunk);
 	ChunkView view;
@@ -313,7 +321,7 @@ void VoxelTerrain3D::build_lod_cell(const VoxelLodCell &p_cell) {
 	VoxelCoarse::fill(generator, field, p_cell, padded.ptr());
 	// Samples are a step apart, so a voxel of the mesh is a step wide.
 	const float step_size = voxel_size * float(1 << p_cell.level);
-	const VoxelMesher::Output &mesh = mesher.build(padded.ptr(), step_size, step_size * 2.0f);
+	const VoxelMesher::Output &mesh = mesher.build(padded.ptr(), step_size, step_size * 2.0f, make_style(p_cell.position * VoxelChunk::SIZE));
 	HashMap<Vector3i, ChunkView>::Iterator old = lod_views[slot].find(p_cell.position);
 	if (old != lod_views[slot].end()) {
 		free_view(old->value);
@@ -532,10 +540,116 @@ void VoxelTerrain3D::set_max_undo(int p_edits) {
 
 void VoxelTerrain3D::set_material(const Ref<Material> &p_material) {
 	material = p_material;
-	for (const KeyValue<Vector3i, ChunkView> &kv : views) {
-		if (kv.value.mesh) {
-			kv.value.mesh->set_material_override(material);
+	apply_material();
+}
+
+VoxelMeshStyle VoxelTerrain3D::make_style(const Vector3i &p_cell_origin) const {
+	VoxelMeshStyle mesh_style;
+	mesh_style.flat = style == STYLE_LOW_POLY;
+	mesh_style.jitter = mesh_style.flat ? jitter : 0.0f;
+	mesh_style.cell_origin = p_cell_origin;
+	mesh_style.palette = is_colored() ? &palette : nullptr;
+	return mesh_style;
+}
+
+void VoxelTerrain3D::apply_material() {
+	drawn_material = material;
+	if (drawn_material.is_null() && is_colored()) {
+		if (vertex_color_material.is_null()) {
+			vertex_color_material.instantiate();
+			vertex_color_material->set_flag(BaseMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
 		}
+		drawn_material = vertex_color_material;
+	}
+	const auto apply = [this](const ChunkView &p_view) {
+		if (p_view.mesh) {
+			p_view.mesh->set_material_override(drawn_material);
+		}
+	};
+	for (const KeyValue<Vector3i, ChunkView> &kv : views) {
+		apply(kv.value);
+	}
+	for (const HashMap<Vector3i, ChunkView> &level : lod_views) {
+		for (const KeyValue<Vector3i, ChunkView> &kv : level) {
+			apply(kv.value);
+		}
+	}
+}
+
+void VoxelTerrain3D::restyle() {
+	apply_material();
+	mark_all_stale();
+	settled = false;
+}
+
+void VoxelTerrain3D::refresh_low_poly_look() {
+	// A smooth terrain ignores the low poly settings, so they cost it nothing.
+	if (style == STYLE_LOW_POLY) {
+		restyle();
+	}
+}
+
+void VoxelTerrain3D::palette_changed() {
+	palette = VoxelPalette(palette_options);
+	refresh_low_poly_look();
+}
+
+void VoxelTerrain3D::set_style(Style p_style) {
+	ERR_FAIL_INDEX(int(p_style), int(STYLE_LOW_POLY) + 1);
+	if (p_style == style) {
+		return;
+	}
+	style = p_style;
+	restyle();
+}
+
+void VoxelTerrain3D::set_jitter(float p_voxels) {
+	if (!Math::is_finite(p_voxels)) {
+		return;
+	}
+	jitter = CLAMP(p_voxels, 0.0f, 1.0f);
+	refresh_low_poly_look();
+}
+
+void VoxelTerrain3D::set_palette(const Ref<Gradient> &p_gradient) {
+	if (p_gradient == palette_options.gradient) {
+		return;
+	}
+	const Callable on_changed = callable_mp(this, &VoxelTerrain3D::palette_changed);
+	if (palette_options.gradient.is_valid()) {
+		palette_options.gradient->disconnect_changed(on_changed);
+	}
+	palette_options.gradient = p_gradient;
+	if (p_gradient.is_valid()) {
+		p_gradient->connect_changed(on_changed);
+	}
+	// A palette gained or lost changes the material drawn, and a low poly restyle swaps it.
+	palette_changed();
+}
+
+void VoxelTerrain3D::set_palette_min_height(float p_meters) {
+	if (Math::is_finite(p_meters)) {
+		palette_options.min_height = p_meters;
+		palette_changed();
+	}
+}
+
+void VoxelTerrain3D::set_palette_max_height(float p_meters) {
+	if (Math::is_finite(p_meters)) {
+		palette_options.max_height = p_meters;
+		palette_changed();
+	}
+}
+
+void VoxelTerrain3D::set_cliff_color(const Color &p_color) {
+	palette_options.cliff_color = p_color;
+	palette_changed();
+}
+
+void VoxelTerrain3D::set_cliff_slope(float p_degrees) {
+	if (Math::is_finite(p_degrees)) {
+		palette_options.cliff_slope = CLAMP(p_degrees, 0.0f, 90.0f);
+		palette_changed();
 	}
 }
 
@@ -635,6 +749,20 @@ void VoxelTerrain3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_lod_levels"), &VoxelTerrain3D::get_lod_levels);
 	ClassRegistry::bind_method(D_METHOD("set_material", "material"), &VoxelTerrain3D::set_material);
 	ClassRegistry::bind_method(D_METHOD("get_material"), &VoxelTerrain3D::get_material);
+	ClassRegistry::bind_method(D_METHOD("set_style", "style"), &VoxelTerrain3D::set_style);
+	ClassRegistry::bind_method(D_METHOD("get_style"), &VoxelTerrain3D::get_style);
+	ClassRegistry::bind_method(D_METHOD("set_jitter", "voxels"), &VoxelTerrain3D::set_jitter);
+	ClassRegistry::bind_method(D_METHOD("get_jitter"), &VoxelTerrain3D::get_jitter);
+	ClassRegistry::bind_method(D_METHOD("set_palette", "gradient"), &VoxelTerrain3D::set_palette);
+	ClassRegistry::bind_method(D_METHOD("get_palette"), &VoxelTerrain3D::get_palette);
+	ClassRegistry::bind_method(D_METHOD("set_palette_min_height", "meters"), &VoxelTerrain3D::set_palette_min_height);
+	ClassRegistry::bind_method(D_METHOD("get_palette_min_height"), &VoxelTerrain3D::get_palette_min_height);
+	ClassRegistry::bind_method(D_METHOD("set_palette_max_height", "meters"), &VoxelTerrain3D::set_palette_max_height);
+	ClassRegistry::bind_method(D_METHOD("get_palette_max_height"), &VoxelTerrain3D::get_palette_max_height);
+	ClassRegistry::bind_method(D_METHOD("set_cliff_color", "color"), &VoxelTerrain3D::set_cliff_color);
+	ClassRegistry::bind_method(D_METHOD("get_cliff_color"), &VoxelTerrain3D::get_cliff_color);
+	ClassRegistry::bind_method(D_METHOD("set_cliff_slope", "degrees"), &VoxelTerrain3D::set_cliff_slope);
+	ClassRegistry::bind_method(D_METHOD("get_cliff_slope"), &VoxelTerrain3D::get_cliff_slope);
 
 	ClassRegistry::bind_method(D_METHOD("set_seed", "seed"), &VoxelTerrain3D::set_seed);
 	ClassRegistry::bind_method(D_METHOD("get_seed"), &VoxelTerrain3D::get_seed);
@@ -687,9 +815,19 @@ void VoxelTerrain3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "max_undo", PROPERTY_HINT_RANGE, "0,256,1"), "set_max_undo", "get_max_undo");
 	ADD_GROUP("Look", "");
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "material", PROPERTY_HINT_RESOURCE_TYPE, "BaseMaterial3D,ShaderMaterial"), "set_material", "get_material");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");
+	ADD_GROUP("Low Poly", "");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "jitter", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_jitter", "get_jitter");
+	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "palette", PROPERTY_HINT_RESOURCE_TYPE, "Gradient"), "set_palette", "get_palette");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "palette_min_height", PROPERTY_HINT_RANGE, "-1000,1000,0.1,or_greater,or_less,suffix:m"), "set_palette_min_height", "get_palette_min_height");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "palette_max_height", PROPERTY_HINT_RANGE, "-1000,1000,0.1,or_greater,or_less,suffix:m"), "set_palette_max_height", "get_palette_max_height");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "cliff_color"), "set_cliff_color", "get_cliff_color");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cliff_slope", PROPERTY_HINT_RANGE, U"0,90,0.1,suffix:°"), "set_cliff_slope", "get_cliff_slope");
 
 	BIND_ENUM_CONSTANT(EDIT_ADD);
 	BIND_ENUM_CONSTANT(EDIT_CARVE);
+	BIND_ENUM_CONSTANT(STYLE_SMOOTH);
+	BIND_ENUM_CONSTANT(STYLE_LOW_POLY);
 }
 
 VoxelTerrain3D::VoxelTerrain3D() {

@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RemoteInterpolator" inherits="RefCounted" api_type="core" keywords="network, interpolation, smoothing, remote, entity" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Draws a remote entity a little in the past, so it glides between network updates.
+	</brief_description>
+	<description>
+		A [RemoteInterpolator] smooths the position of an entity that another peer moves. Updates arrive a few times a second, and an entity that jumps to each one looks jerky. Call [method push] with every position you hear and the time you heard it. Each frame, call [method sample] with the time now. It returns the position [member delay] seconds before now. That moment lies between two positions you heard, so the entity moves along the line between them.
+		The interpolator reads no clock. Use any time base you like, in seconds, as long as [method push] and [method sample] use the same one. [method NetworkClock.get_time] is a good choice, because every peer agrees on it. A time that is not after the newest pushed time is dropped, so a late or repeated update changes nothing. A time that goes back, as after a match passes to a new host, is dropped too, until the new times catch up.
+		The delay is the price of smoothness. Pick one a little longer than the gap between updates. With a gap of 50 ms, [code]0.1[/code] seconds keeps two updates in range, and a single lost update does not stop the entity. Until the oldest update is as old as the delay, [method sample] holds that position. Once the newest update is older than the delay, it holds that one. It never guesses past what it heard.
+		A move of more than [member snap_distance] between two updates counts as a teleport. The interpolator forgets the older positions, and the entity appears at the new place at once.
+		It holds the last 32 positions. A position is a [Vector3]. For a 2D game, use a [code]z[/code] of [code]0[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="clear">
+			<return type="void" />
+			<description>
+				Forgets every position.
+			</description>
+		</method>
+		<method name="get_sample_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many positions are held, at most 32.
+			</description>
+		</method>
+		<method name="is_empty" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when no position is held.
+			</description>
+		</method>
+		<method name="push">
+			<return type="void" />
+			<param index="0" name="position" type="Vector3" />
+			<param index="1" name="time" type="float" />
+			<description>
+				Adds a heard position and the time it was heard, in seconds. It does nothing when [param time] is not after the newest time held. It logs an error and does nothing when the position or the time is not finite.
+			</description>
+		</method>
+		<method name="sample" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="now" type="float" />
+			<description>
+				Returns the position at [param now] minus [member delay]. It returns the oldest position when that moment is before the first one, and the newest when it is after the last one. It returns [code]Vector3(0, 0, 0)[/code] while no position is held.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="delay" type="float" setter="set_delay" getter="get_delay" default="0.1">
+			Seconds in the past that [method sample] draws. From 0 to 5. A delay of 0 draws the newest position.
+		</member>
+		<member name="snap_distance" type="float" setter="set_snap_distance" getter="get_snap_distance" default="10.0">
+			The move between two updates that counts as a teleport, in world units. It must be above 0.
+		</member>
+	</members>
+</class>

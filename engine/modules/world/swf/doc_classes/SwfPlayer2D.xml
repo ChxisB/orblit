@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwfPlayer2D" inherits="Entity2D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Plays a [SwfMovie].
+	</brief_description>
+	<description>
+		Draws the frame of a [SwfMovie] that matches the playhead, and moves the playhead at the frame rate of the file. The movie is drawn with its stage origin at the node's origin. Nested clips play on their own, even when the main timeline is one frame.
+		In the editor the playhead does not move. Set [member frame] to look at any frame.
+		[codeblock]
+		$Player.movie = load("res://art/intro.swf")
+		$Player.looping = false
+		$Player.finished.connect(_on_intro_finished)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="advance">
+			<return type="void" />
+			<param index="0" name="seconds" type="float" />
+			<description>
+				Moves the playhead on by [param seconds], scaled by [member speed_scale]. The player calls this every frame while it plays. Call it yourself to step a paused player.
+			</description>
+		</method>
+		<method name="get_frame" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the frame of the main timeline on show.
+			</description>
+		</method>
+		<method name="pause">
+			<return type="void" />
+			<description>
+				Stops the playhead where it is.
+			</description>
+		</method>
+		<method name="play">
+			<return type="void" />
+			<description>
+				Starts the playhead. A movie that is not looping and has finished starts again from the first frame.
+			</description>
+		</method>
+		<method name="seek">
+			<return type="void" />
+			<param index="0" name="frame" type="int" />
+			<description>
+				Moves the playhead to [param frame], counted from [code]0[/code]. A frame outside the movie becomes the nearest one inside it.
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Stops the playhead and moves it to the first frame.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="frame" type="int" setter="seek" getter="get_frame" default="0">
+			The frame of the main timeline on show. Setting it calls [method seek].
+		</member>
+		<member name="looping" type="bool" setter="set_looping" getter="is_looping" default="true">
+			If [code]true[/code], the main timeline starts again after its last frame. If [code]false[/code], it stops on the last frame and sends [signal finished] once. Nested clips always loop.
+		</member>
+		<member name="movie" type="SwfMovie" setter="set_movie" getter="get_movie">
+			The movie to play. Setting it moves the playhead to the first frame.
+		</member>
+		<member name="playing" type="bool" setter="set_playing" getter="is_playing" default="true">
+			If [code]true[/code], the playhead moves while the game runs. Setting it calls [method play] or [method pause].
+		</member>
+		<member name="speed_scale" type="float" setter="set_speed_scale" getter="get_speed_scale" default="1.0">
+			How fast the playhead moves. [code]1.0[/code] is the frame rate of the file and [code]0.0[/code] holds it still.
+		</member>
+	</members>
+	<signals>
+		<signal name="finished">
+			<description>
+				Sent once when a movie that is not looping reaches its last frame. A movie of one frame sends it on the first step, and its clips keep playing.
+			</description>
+		</signal>
+	</signals>
+</class>
