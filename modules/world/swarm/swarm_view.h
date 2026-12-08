@@ -3,23 +3,12 @@
 
 #pragma once
 
-#include "swarm_query.h"
+#include "swarm_source.h"
 
 #include "scene/resources/multimesh.h"
 #include "scene/stage/entity.h"
 
 #include <optional>
-
-// Where a value sits in the columns of a span. The view's own bookkeeping, in a header so the fill code in the
-// source file can name it.
-struct SwarmViewSource {
-	ComponentId component = INVALID_COMPONENT;
-	SwarmFieldType type = FIELD_FLOAT;
-	// The column of the value in a span.
-	uint32_t column = 0;
-	uint32_t component_size = 0;
-	uint32_t field_offset = 0;
-};
 
 // How a mote becomes one instance of the buffer, worked out once so a frame only loops.
 struct SwarmViewLayout {
@@ -34,8 +23,8 @@ struct SwarmViewLayout {
 	uint32_t stride = 0;
 	// The floats the transform takes. The color follows them.
 	uint32_t transform_floats = 0;
-	SwarmViewSource transform;
-	std::optional<SwarmViewSource> color;
+	SwarmSource transform;
+	std::optional<SwarmSource> color;
 };
 
 // Draws the motes that have a transform with one MultiMesh, so a million motes cost one draw and no nodes.
