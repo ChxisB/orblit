@@ -74,7 +74,6 @@ public:
 		int separation_margin = 4;
 		int popup_margin = 12;
 		int window_border_margin = 8;
-		int top_bar_separation = 8;
 		int forced_even_separation = 0;
 
 		Color mono_color;

@@ -16,6 +16,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "scene/audio/audio_stream_player.h"
 #include "scene/resources/dpi_texture.h"
 #include "scene/resources/mesh.h"
+#include "scene/resources/style_box_flat.h"
 #include "scene/resources/text_line.h"
 #include "scene/resources/world_planar.h"
 #include "scene/stage/canvas_layer.h"
@@ -25,6 +26,7 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "scene/ui/label.h"
 #include "scene/ui/popup.h"
 #include "scene/ui/subviewport_container.h"
+#include "scene/ui/tooltip_arrow.h"
 #include "systems/audio/audio_system.h"
 #include "systems/display/display_system.h"
 #include "systems/rendering/rendering_system.h"
@@ -60,42 +62,35 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "systems/xr/xr_system.h"
 #endif // XR_DISABLED
 
-void ViewportTexture::setup_local_to_scene() {
-	// For the same target viewport, setup is only allowed once to prevent multiple free or multiple creations.
-	if (!vp_changed) {
-		return;
-	}
-
-	if (vp_pending) {
-		return;
-	}
-
-	Entity *loc_scene = get_local_scene();
-	if (!loc_scene) {
-		return;
-	}
-
+void ViewportTexture::_leave_viewport() {
 	if (vp) {
 		vp->viewport_textures.erase(this);
 		vp = nullptr;
 	}
+}
 
-	if (loc_scene->is_ready()) {
-		_setup_local_to_scene(loc_scene);
-	} else {
-		loc_scene->connect(SCENE_NAME(started), member_callable(this, &ViewportTexture::_setup_local_to_scene).bind(loc_scene), CONNECT_ONE_SHOT);
-		vp_pending = true;
+// Finds the viewport in the scene this texture is local to, once per change.
+void ViewportTexture::setup_local_to_scene() {
+	Entity *scene = get_local_scene();
+	if (!vp_changed || vp_pending || !scene) {
+		return;
 	}
+	_leave_viewport();
+
+	// The path only resolves once the whole scene has started.
+	if (scene->is_ready()) {
+		_setup_local_to_scene(scene);
+		return;
+	}
+	scene->connect(SCENE_NAME(started), member_callable(this, &ViewportTexture::_setup_local_to_scene).bind(scene), CONNECT_ONE_SHOT);
+	vp_pending = true;
 }
 
 void ViewportTexture::reset_local_to_scene() {
 	vp_changed = true;
+	_leave_viewport();
 
-	if (vp) {
-		vp->viewport_textures.erase(this);
-		vp = nullptr;
-	}
-
+	// Users of the proxy see a placeholder until the next setup.
 	if (proxy.is_valid() && proxy_ph.is_null()) {
 		proxy_ph = RS::get_singleton()->texture_2d_placeholder_create();
 		RS::get_singleton()->texture_proxy_update(proxy, proxy_ph);
@@ -106,19 +101,16 @@ void ViewportTexture::set_viewport_path_in_scene(const EntityPath &in_path) {
 	if (path == in_path) {
 		return;
 	}
-
 	path = in_path;
-
 	reset_local_to_scene();
 
 	if (get_local_scene() && !path.is_empty()) {
 		setup_local_to_scene();
-	} else {
-		if (path.is_empty()) {
-			vp_changed = false;
-		}
-		emit_changed();
+		return;
 	}
+	// An empty path leaves nothing to set up.
+	vp_changed = vp_changed && !path.is_empty();
+	emit_changed();
 }
 
 EntityPath ViewportTexture::get_viewport_path_in_scene() const {
@@ -155,8 +147,8 @@ Size2 ViewportTexture::get_size() const {
 	if (vp->is_sub_viewport()) {
 		return vp->size;
 	}
-	Size2 scale = vp->get_stretch_transform().get_scale();
-	return Size2(vp->size.width * scale.width, vp->size.height * scale.height).ceil();
+	// A window renders at its stretched size.
+	return (Size2(vp->size) * vp->get_stretch_transform().get_scale()).ceil();
 }
 
 RID ViewportTexture::get_rid() const {
@@ -186,14 +178,13 @@ void ViewportTexture::_err_print_viewport_not_set() const {
 }
 
 void ViewportTexture::_setup_local_to_scene(const Entity *in_loc_scene) {
-	// Always reset this, even if this call fails with an error.
+	// A failed lookup must not leave the texture waiting.
 	vp_pending = false;
 
-	Entity *vpn = in_loc_scene->get_entity_or_null(path);
-	RETURN_IF_NULL_MSG(vpn, "Path to node is invalid: '" + String(path) + "'.");
-	vp = Object::cast_to<Viewport>(vpn);
+	Entity *found = in_loc_scene->get_entity_or_null(path);
+	RETURN_IF_NULL_MSG(found, "Path to node is invalid: '" + String(path) + "'.");
+	vp = Object::cast_to<Viewport>(found);
 	RETURN_IF_NULL_MSG(vp, "Path to node does not point to a viewport: '" + String(path) + "'.");
-
 	vp->viewport_textures.insert(this);
 
 	RETURN_IF_NULL(RenderingSystem::get_singleton());
@@ -202,11 +193,11 @@ void ViewportTexture::_setup_local_to_scene(const Entity *in_loc_scene) {
 		RS::get_singleton()->free_rid(proxy_ph);
 		proxy_ph = RID();
 	} else {
-		RETURN_IF(proxy.is_valid()); // Should be invalid.
+		// Without a placeholder there is no proxy yet either.
+		RETURN_IF(proxy.is_valid());
 		proxy = RS::get_singleton()->texture_proxy_create(vp->texture_rid);
 	}
 	vp_changed = false;
-
 	emit_changed();
 }
 
@@ -222,12 +213,9 @@ ViewportTexture::ViewportTexture() {
 }
 
 ViewportTexture::~ViewportTexture() {
-	if (vp) {
-		vp->viewport_textures.erase(this);
-	}
+	_leave_viewport();
 
 	RETURN_IF_NULL(RenderingSystem::get_singleton());
-
 	if (proxy_ph.is_valid()) {
 		RS::get_singleton()->free_rid(proxy_ph);
 	}
@@ -236,29 +224,71 @@ ViewportTexture::~ViewportTexture() {
 	}
 }
 
+static void update_draw_order(Entity *in_node) {
+	CanvasItem *item = Object::cast_to<CanvasItem>(in_node);
+	if (item) {
+		item->update_draw_order();
+		return;
+	}
+	CanvasLayer *layer = Object::cast_to<CanvasLayer>(in_node);
+	if (layer) {
+		layer->update_draw_order();
+	}
+}
+
+// Runs once a frame for parents whose children were reordered.
 void Viewport::_process_dirty_canvas_parent_orders() {
 	for (const ObjectID &id : gui.canvas_parents_with_dirty_order) {
-		Object *obj = ObjectRegistry::get_instance(id);
-		if (!obj) {
-			continue; // May have been deleted.
+		Entity *owner = static_cast<Entity *>(ObjectRegistry::get_instance(id));
+		// It can be deleted after it was marked.
+		if (!owner) {
+			continue;
 		}
-
-		Entity *n = static_cast<Entity *>(obj);
-		for (int i = 0; i < n->get_child_count(); i++) {
-			Entity *c = n->get_child(i);
-			CanvasItem *ci = Object::cast_to<CanvasItem>(c);
-			if (ci) {
-				ci->update_draw_order();
-				continue;
-			}
-			CanvasLayer *cl = Object::cast_to<CanvasLayer>(c);
-			if (cl) {
-				cl->update_draw_order();
-			}
+		for (int i = 0; i < owner->get_child_count(); i++) {
+			update_draw_order(owner->get_child(i));
 		}
 	}
-
 	gui.canvas_parents_with_dirty_order.clear();
+}
+
+// A window stays on top through its own flag, or as the blocking child of one
+// that does.
+static bool stays_on_top(const Window *in_window) {
+	const Window *owner = in_window->get_parent_visible_window();
+	const bool owner_on_top = owner != nullptr && owner->get_flag(Window::FLAG_ALWAYS_ON_TOP);
+	return in_window->get_flag(Window::FLAG_ALWAYS_ON_TOP) || (owner_on_top && in_window->is_exclusive());
+}
+
+void Viewport::_sub_window_raise_on_top_windows() {
+	// Walks from the front so that windows already raised keep their order.
+	int slot = gui.sub_windows.size() - 1;
+	for (int index = slot; index >= 0; index--) {
+		const SubWindow sub = gui.sub_windows[index];
+		if (!stays_on_top(sub.window)) {
+			continue;
+		}
+		if (index != slot) {
+			gui.sub_windows.remove_at(index);
+			gui.sub_windows.insert(slot, sub);
+		}
+		slot--;
+	}
+}
+
+// A window that blocks its parent has to be drawn in front of it.
+void Viewport::_sub_window_raise_exclusive_children() {
+	for (int owner = 0; owner < gui.sub_windows.size(); owner++) {
+		Window *blocker = gui.sub_windows[owner].window->get_exclusive_child();
+		if (blocker == nullptr || !blocker->is_visible()) {
+			continue;
+		}
+		const int index = _sub_window_find(blocker);
+		if (index >= 0 && index < owner) {
+			const SubWindow sub = gui.sub_windows[index];
+			gui.sub_windows.remove_at(index);
+			gui.sub_windows.insert(owner, sub);
+		}
+	}
 }
 
 void Viewport::_sub_window_update_order() {
@@ -266,221 +296,206 @@ void Viewport::_sub_window_update_order() {
 		return;
 	}
 
-	// Reorder 'always on top' windows.
-	int last_index = gui.sub_windows.size() - 1;
-	for (int index = last_index, insert_index = last_index; index >= 0; index--) {
-		SubWindow sw = gui.sub_windows[index];
-		Window *parent_window = sw.window->get_parent_visible_window();
-		bool parent_is_always_on_top = (parent_window != nullptr) && parent_window->get_flag(Window::FLAG_ALWAYS_ON_TOP);
-		if (sw.window->get_flag(Window::FLAG_ALWAYS_ON_TOP) || (parent_is_always_on_top && sw.window->is_exclusive())) {
-			if (index != insert_index) {
-				gui.sub_windows.remove_at(index);
-				gui.sub_windows.insert(insert_index, sw);
-			}
-			insert_index--;
-		}
-	}
-
-	// Reorder exclusive children.
-	for (int parent_index = 0; parent_index < gui.sub_windows.size(); parent_index++) {
-		Window *exclusive_child = gui.sub_windows[parent_index].window->get_exclusive_child();
-		if (exclusive_child != nullptr && exclusive_child->is_visible()) {
-			int child_index = _sub_window_find(exclusive_child);
-			if (child_index < parent_index) {
-				SubWindow sw = gui.sub_windows[child_index];
-				gui.sub_windows.remove_at(child_index);
-				gui.sub_windows.insert(parent_index, sw);
-			}
-		}
-	}
+	_sub_window_raise_on_top_windows();
+	_sub_window_raise_exclusive_children();
 
 	for (int i = 0; i < gui.sub_windows.size(); i++) {
 		RS::get_singleton()->canvas_item_set_draw_index(gui.sub_windows[i].canvas_item, i);
 	}
 }
 
+void Viewport::_sub_window_raise(Window *in_window_arg) {
+	const int index = _sub_window_find(in_window_arg);
+	RETURN_IF(index == -1);
+
+	const SubWindow sub = gui.sub_windows[index];
+	gui.sub_windows.remove_at(index);
+	gui.sub_windows.push_back(sub);
+	_sub_window_update_order();
+}
+
+// Embedded windows draw on a canvas of their own, above everything else.
+void Viewport::_sub_window_create_canvas() {
+	subwindow_canvas = RS::get_singleton()->canvas_create();
+	RS::get_singleton()->viewport_attach_canvas(viewport, subwindow_canvas);
+	RS::get_singleton()->viewport_set_canvas_stacking(viewport, subwindow_canvas, SUBWINDOW_CANVAS_LAYER, 0);
+}
+
 void Viewport::_sub_window_register(Window *in_window_arg) {
 	RETURN_IF(!is_inside_stage());
-	for (int i = 0; i < gui.sub_windows.size(); i++) {
-		RETURN_IF(gui.sub_windows[i].window == in_window_arg);
-	}
+	RETURN_IF(_sub_window_find(in_window_arg) != -1);
 
 	if (gui.sub_windows.is_empty()) {
-		subwindow_canvas = RS::get_singleton()->canvas_create();
-		RS::get_singleton()->viewport_attach_canvas(viewport, subwindow_canvas);
-		RS::get_singleton()->viewport_set_canvas_stacking(viewport, subwindow_canvas, SUBWINDOW_CANVAS_LAYER, 0);
+		_sub_window_create_canvas();
 	}
-	SubWindow sw;
-	sw.canvas_item = RS::get_singleton()->canvas_item_create();
-	RS::get_singleton()->canvas_item_set_parent(sw.canvas_item, subwindow_canvas);
-	sw.window = in_window_arg;
-	gui.sub_windows.push_back(sw);
+	SubWindow sub;
+	sub.canvas_item = RS::get_singleton()->canvas_item_create();
+	RS::get_singleton()->canvas_item_set_parent(sub.canvas_item, subwindow_canvas);
+	sub.window = in_window_arg;
+	gui.sub_windows.push_back(sub);
 
-	if (gui.subwindow_drag == SUB_WINDOW_DRAG_DISABLED) {
-		if (in_window_arg->get_flag(Window::FLAG_NO_FOCUS)) {
-			_sub_window_update_order();
-		} else {
-			_sub_window_grab_focus(in_window_arg);
-		}
-	} else {
-		int index = _sub_window_find(gui.currently_dragged_subwindow);
-		sw = gui.sub_windows[index];
-		gui.sub_windows.remove_at(index);
-		gui.sub_windows.push_back(sw);
+	if (gui.subwindow_drag != SUB_WINDOW_DRAG_DISABLED) {
+		// The window in the middle of a drag stays in front.
+		_sub_window_raise(gui.currently_dragged_subwindow);
+	} else if (in_window_arg->get_flag(Window::FLAG_NO_FOCUS)) {
 		_sub_window_update_order();
+	} else {
+		_sub_window_grab_focus(in_window_arg);
 	}
 
 	RenderingSystem::get_singleton()->viewport_set_parent_viewport(in_window_arg->viewport, viewport);
 }
 
-void Viewport::_sub_window_update(Window *in_window_arg) {
-	int index = _sub_window_find(in_window_arg);
+void Viewport::_sub_window_draw_title(Window *in_window_arg, const RID &in_item, const Rect2i &in_rect_arg, real_t in_space) {
+	const auto &theme = in_window_arg->theme_cache;
+	TextLine title = TextLine(in_window_arg->get_displayed_title(), theme.title_font, theme.title_font_size);
+	title.set_width(in_space);
+	title.set_direction(in_window_arg->is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR);
 
-	// _sub_window_update is sometimes called deferred, and the window may have been closed since then.
-	// For example, when the user resizes the game window.
-	// In that case, _sub_window_find will not find it, which is expected.
+	// Centered in the title bar, which sits above the window.
+	const int x = (in_rect_arg.size.width - title.get_size().x) / 2;
+	const int y = (-theme.title_height - title.get_size().y) / 2;
+	const Point2 position = in_rect_arg.position + Point2(x, y);
+
+	if (theme.title_outline_size > 0 && theme.title_outline_modulate.a > 0) {
+		title.draw_outline(in_item, position, theme.title_outline_size, theme.title_outline_modulate);
+	}
+	title.draw(in_item, position, theme.title_color);
+}
+
+// The border, the title and the close button of a window that has them.
+void Viewport::_sub_window_draw_frame(Window *in_window_arg, const RID &in_item, const Rect2i &in_rect_arg) {
+	TextSystem::set_current_drawn_item_oversampling(get_oversampling());
+
+	const auto &theme = in_window_arg->theme_cache;
+	const Ref<StyleBox> border = gui.subwindow_focused == in_window_arg ? theme.embedded_border : theme.embedded_unfocused_border;
+	border->draw(in_item, in_rect_arg);
+
+	const real_t title_space = in_rect_arg.size.width - border->get_minimum_size().x - theme.close_h_offset;
+	if (title_space > 0) {
+		_sub_window_draw_title(in_window_arg, in_item, in_rect_arg, title_space);
+	}
+
+	const bool pressed = gui.subwindow_focused == in_window_arg && gui.subwindow_drag == SUB_WINDOW_DRAG_CLOSE && gui.subwindow_drag_close_inside;
+	const Ref<Texture2D> icon = pressed ? theme.close_pressed : theme.close;
+	icon->draw(in_item, in_rect_arg.position + Vector2(in_rect_arg.size.width - theme.close_h_offset, -theme.close_v_offset));
+
+	TextSystem::set_current_drawn_item_oversampling(0.0);
+}
+
+void Viewport::_sub_window_draw_content(Window *in_window_arg, const RID &in_item, const Rect2i &in_rect_arg) {
+	const Transform2D xform = in_window_arg->window_transform * in_window_arg->stretch_transform;
+	Rect2 content = xform.xform(in_window_arg->get_visible_rect());
+	content.position += in_window_arg->get_position();
+
+	// Black bars fill whatever the content leaves empty.
+	if (content != in_rect_arg) {
+		RS::get_singleton()->canvas_item_add_rect(in_item, in_rect_arg, Color());
+	}
+	RS::get_singleton()->canvas_item_add_texture_rect(in_item, content, in_window_arg->get_texture()->get_rid());
+}
+
+void Viewport::_sub_window_update(Window *in_window_arg) {
+	const int index = _sub_window_find(in_window_arg);
+	// A deferred update can arrive after the window has closed.
 	if (index == -1) {
 		return;
 	}
 
-	SubWindow &sw = gui.sub_windows.write[index];
-	sw.pending_window_update = false;
+	const RID item = gui.sub_windows[index].canvas_item;
 
-	RS::get_singleton()->canvas_item_clear(sw.canvas_item);
-	const Rect2i r = Rect2i(in_window_arg->get_position(), in_window_arg->get_size());
-
+	RS::get_singleton()->canvas_item_clear(item);
+	const Rect2i rect = Rect2i(in_window_arg->get_position(), in_window_arg->get_size());
 	if (!in_window_arg->get_flag(Window::FLAG_BORDERLESS)) {
-		TextSystem::set_current_drawn_item_oversampling(get_oversampling());
-
-		Ref<StyleBox> panel = gui.subwindow_focused == in_window_arg ? in_window_arg->theme_cache.embedded_border : in_window_arg->theme_cache.embedded_unfocused_border;
-		panel->draw(sw.canvas_item, r);
-
-		// Draw the title bar text.
-		Ref<Font> title_font = in_window_arg->theme_cache.title_font;
-		int font_size = in_window_arg->theme_cache.title_font_size;
-		Color title_color = in_window_arg->theme_cache.title_color;
-		int title_height = in_window_arg->theme_cache.title_height;
-		int close_h_ofs = in_window_arg->theme_cache.close_h_offset;
-		int close_v_ofs = in_window_arg->theme_cache.close_v_offset;
-
-		const real_t title_space = r.size.width - panel->get_minimum_size().x - close_h_ofs;
-		if (title_space > 0) {
-			TextLine title_text = TextLine(in_window_arg->get_displayed_title(), title_font, font_size);
-			title_text.set_width(title_space);
-			title_text.set_direction(in_window_arg->is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR);
-			int x = (r.size.width - title_text.get_size().x) / 2;
-			int y = (-title_height - title_text.get_size().y) / 2;
-
-			Color font_outline_color = in_window_arg->theme_cache.title_outline_modulate;
-			int outline_size = in_window_arg->theme_cache.title_outline_size;
-			if (outline_size > 0 && font_outline_color.a > 0) {
-				title_text.draw_outline(sw.canvas_item, r.position + Point2(x, y), outline_size, font_outline_color);
-			}
-			title_text.draw(sw.canvas_item, r.position + Point2(x, y), title_color);
-		}
-
-		bool pressed = gui.subwindow_focused == sw.window && gui.subwindow_drag == SUB_WINDOW_DRAG_CLOSE && gui.subwindow_drag_close_inside;
-		Ref<Texture2D> close_icon = pressed ? in_window_arg->theme_cache.close_pressed : in_window_arg->theme_cache.close;
-		close_icon->draw(sw.canvas_item, r.position + Vector2(r.size.width - close_h_ofs, -close_v_ofs));
-
-		TextSystem::set_current_drawn_item_oversampling(0.0);
+		_sub_window_draw_frame(in_window_arg, item, rect);
 	}
-
-	const Transform2D xform = sw.window->window_transform * sw.window->stretch_transform;
-	Rect2 vr = xform.xform(sw.window->get_visible_rect());
-	vr.position += in_window_arg->get_position();
-	if (vr != r) {
-		RS::get_singleton()->canvas_item_add_rect(sw.canvas_item, r, Color());
-	}
-	RS::get_singleton()->canvas_item_add_texture_rect(sw.canvas_item, vr, sw.window->get_texture()->get_rid());
+	_sub_window_draw_content(in_window_arg, item, rect);
 }
 
-void Viewport::_sub_window_grab_focus(Window *in_window_arg) {
-	if (in_window_arg == nullptr) {
-		// Release current focus.
-		if (gui.subwindow_focused) {
-			gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
-			gui.subwindow_focused = nullptr;
-			gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
-		}
-
-		Window *this_window = Object::cast_to<Window>(this);
-		if (this_window) {
-			this_window->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN);
-		}
-
+void Viewport::_sub_window_release_focus() {
+	if (!gui.subwindow_focused) {
 		return;
 	}
+	gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
+	gui.subwindow_focused = nullptr;
+	gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
+}
 
-	// The index needs to be update before every usage in case an event callback changed the window list.
-	int index = _sub_window_find(in_window_arg);
-	RETURN_IF(index == -1);
-
-	if (in_window_arg->get_flag(Window::FLAG_NO_FOCUS)) {
-		// Release current focus.
-		if (gui.subwindow_focused) {
-			gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
-			gui.subwindow_focused = nullptr;
-			gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
-		}
-		// Can only move to foreground, but no focus granted.
-		index = _sub_window_find(in_window_arg);
-		RETURN_IF(index == -1);
-		SubWindow sw = gui.sub_windows[index];
-		gui.sub_windows.remove_at(index);
-		gui.sub_windows.push_back(sw);
-		_sub_window_update_order();
-		return;
-	}
-
+// Tells whoever holds the focus that it is about to move.
+void Viewport::_sub_window_announce_focus_loss() {
 	if (gui.subwindow_focused) {
-		if (gui.subwindow_focused == in_window_arg) {
-			return; // Nothing to do.
-		}
 		gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
 		gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
-	} else {
-		Window *this_window = Object::cast_to<Window>(this);
-		if (this_window) {
-			this_window->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
+		return;
+	}
+
+	Window *own = Object::cast_to<Window>(this);
+	if (own) {
+		own->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
+	}
+}
+
+// A null window hands the focus back to this viewport's own window.
+void Viewport::_sub_window_grab_focus(Window *in_window_arg) {
+	if (in_window_arg == nullptr) {
+		_sub_window_release_focus();
+		Window *own = Object::cast_to<Window>(this);
+		if (own) {
+			own->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN);
 		}
+		return;
 	}
 
-	Window *old_focus = gui.subwindow_focused;
+	RETURN_IF(_sub_window_find(in_window_arg) == -1);
 
+	if (in_window_arg->get_flag(Window::FLAG_NO_FOCUS)) {
+		// It can only come to the front.
+		_sub_window_release_focus();
+		_sub_window_raise(in_window_arg);
+		return;
+	}
+
+	if (gui.subwindow_focused == in_window_arg) {
+		return;
+	}
+	_sub_window_announce_focus_loss();
+
+	Window *previous = gui.subwindow_focused;
 	gui.subwindow_focused = in_window_arg;
-
 	gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN);
+	_sub_window_raise(in_window_arg);
 
-	{ // Move to foreground.
-		index = _sub_window_find(in_window_arg);
-		RETURN_IF(index == -1);
-		SubWindow sw = gui.sub_windows[index];
-		gui.sub_windows.remove_at(index);
-		gui.sub_windows.push_back(sw);
-		index = gui.sub_windows.size() - 1;
-		_sub_window_update_order();
+	// Both borders change with the focus.
+	if (previous) {
+		_sub_window_update(previous);
 	}
-
-	if (old_focus) {
-		_sub_window_update(old_focus);
-	}
-
 	_sub_window_update(in_window_arg);
 }
 
-void Viewport::_sub_window_remove(Window *in_window_arg) {
-	int index = _sub_window_find(in_window_arg);
-	RETURN_IF(index == -1);
+// The focus of a closing window goes to its parent, or else to this window.
+void Viewport::_sub_window_pass_focus_on(Window *in_window_arg) {
+	Window *owner = in_window_arg->get_parent_visible_window();
 
+	gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
+
+	Window *heir = owner ? owner : Object::cast_to<Window>(this);
+	// This viewport's own window is not an embedded one, so none is focused.
+	gui.subwindow_focused = heir && _sub_window_find(heir) != -1 ? heir : nullptr;
+	if (heir) {
+		heir->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN);
+	}
+}
+
+void Viewport::_sub_window_remove(Window *in_window_arg) {
+	const int index = _sub_window_find(in_window_arg);
+	RETURN_IF(index == -1);
 	RETURN_IF_NULL(RenderingSystem::get_singleton());
 
-	SubWindow sw = gui.sub_windows[index];
-	if (gui.subwindow_over == sw.window) {
-		sw.window->_mouse_leave_viewport();
-		gui.subwindow_over = nullptr;
+	const SubWindow sub = gui.sub_windows[index];
+	if (gui.subwindow_over == sub.window) {
+		_leave_subwindow_over();
 	}
-	RS::get_singleton()->free_rid(sw.canvas_item);
+	RS::get_singleton()->free_rid(sub.canvas_item);
 	gui.sub_windows.remove_at(index);
 
 	if (gui.sub_windows.is_empty()) {
@@ -492,31 +507,8 @@ void Viewport::_sub_window_remove(Window *in_window_arg) {
 		gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
 		gui.currently_dragged_subwindow = nullptr;
 	}
-
 	if (gui.subwindow_focused == in_window_arg) {
-		Window *new_focused_window;
-		Window *parent_visible = in_window_arg->get_parent_visible_window();
-
-		gui.subwindow_focused->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_OUT);
-
-		if (parent_visible) {
-			new_focused_window = parent_visible;
-		} else {
-			new_focused_window = Object::cast_to<Window>(this);
-		}
-
-		if (new_focused_window) {
-			int new_focused_index = _sub_window_find(new_focused_window);
-			if (new_focused_index != -1) {
-				gui.subwindow_focused = new_focused_window;
-			} else {
-				gui.subwindow_focused = nullptr;
-			}
-
-			new_focused_window->_event_callback(DisplaySystemEnums::WINDOW_EVENT_FOCUS_IN);
-		} else {
-			gui.subwindow_focused = nullptr;
-		}
+		_sub_window_pass_focus_on(in_window_arg);
 	}
 
 	RenderingSystem::get_singleton()->viewport_set_parent_viewport(in_window_arg->viewport, in_window_arg->parent ? in_window_arg->parent->viewport : RID());
@@ -549,126 +541,183 @@ bool Viewport::_can_hide_focus_state() {
 	return Engine::get_singleton()->is_editor_hint() || GET_PROJECT_SETTING_CACHED(int, "gui/common/show_focus_state_on_pointer_event") < 2;
 }
 
+// A focus ring hidden by a click comes back if the project stops hiding it.
 void Viewport::_on_settings_changed() {
-	if (!gui.hide_focus || _can_hide_focus_state()) {
-		return;
-	}
-
-	gui.hide_focus = false;
-	// Show previously hidden focus.
-	if (gui.key_focus) {
-		gui.key_focus->queue_redraw();
+	if (gui.hide_focus && !_can_hide_focus_state()) {
+		gui.hide_focus = false;
+		if (gui.key_focus) {
+			gui.key_focus->queue_redraw();
+		}
 	}
 }
 
+// The first in tree order, for when a scene names no current one.
+template <typename T>
+static void make_first_current(const HashSet<T *> &in_candidates) {
+	T *first = nullptr;
+	for (T *candidate : in_candidates) {
+		if (first == nullptr || first->is_greater_than(candidate)) {
+			first = candidate;
+		}
+	}
+	if (first) {
+		first->make_current();
+	}
+}
+
+void Viewport::_create_contact_debug_2d() {
+#ifndef PHYSICS_PLANAR_DISABLED
+	if (!PhysicsSystem2D::get_singleton()->debug_is_enabled()) {
+		return;
+	}
+	PhysicsSystem2D::get_singleton()->space_set_debug_contacts(find_world_2d()->get_space(), get_stage()->get_collision_debug_contact_count());
+	contact_2d_debug = RenderingSystem::get_singleton()->canvas_item_create();
+	RenderingSystem::get_singleton()->canvas_item_set_parent(contact_2d_debug, current_canvas);
+	set_internal_step_enabled(true);
+#endif // PHYSICS_PLANAR_DISABLED
+}
+
+void Viewport::_create_contact_debug_3d() {
+#ifndef PHYSICS_SPATIAL_DISABLED
+	if (!PhysicsSystem3D::get_singleton()->debug_is_enabled()) {
+		return;
+	}
+	const int capacity = get_stage()->get_collision_debug_contact_count();
+	PhysicsSystem3D::get_singleton()->space_set_debug_contacts(find_world_3d()->get_space(), capacity);
+
+	RenderingSystem *server = RenderingSystem::get_singleton();
+	contact_3d_debug_multimesh = server->multimesh_create();
+	server->multimesh_allocate_data(contact_3d_debug_multimesh, capacity, RenderingSystemEnums::MULTIMESH_TRANSFORM_3D, false);
+	server->multimesh_set_visible_instances(contact_3d_debug_multimesh, 0);
+	server->multimesh_set_mesh(contact_3d_debug_multimesh, get_stage()->get_debug_contact_mesh()->get_rid());
+	contact_3d_debug_instance = server->instance_create();
+	server->instance_set_base(contact_3d_debug_instance, contact_3d_debug_multimesh);
+	server->instance_set_scenario(contact_3d_debug_instance, find_world_3d()->get_scenario());
+	server->instance_geometry_set_flag(contact_3d_debug_instance, RenderingSystemEnums::INSTANCE_FLAG_DRAW_NEXT_FRAME_IF_VISIBLE, true);
+	set_internal_step_enabled(true);
+#endif // PHYSICS_SPATIAL_DISABLED
+}
+
+void Viewport::_free_contact_debug() {
+#ifndef PHYSICS_PLANAR_DISABLED
+	if (contact_2d_debug.is_valid()) {
+		RenderingSystem::get_singleton()->free_rid(contact_2d_debug);
+		contact_2d_debug = RID();
+	}
+#endif // PHYSICS_PLANAR_DISABLED
+#ifndef PHYSICS_SPATIAL_DISABLED
+	if (contact_3d_debug_multimesh.is_valid()) {
+		RenderingSystem::get_singleton()->free_rid(contact_3d_debug_multimesh);
+		RenderingSystem::get_singleton()->free_rid(contact_3d_debug_instance);
+		contact_3d_debug_instance = RID();
+		contact_3d_debug_multimesh = RID();
+	}
+#endif // PHYSICS_SPATIAL_DISABLED
+}
+
+void Viewport::_draw_contact_debug_2d() {
+#ifndef PHYSICS_PLANAR_DISABLED
+	if (!PhysicsSystem2D::get_singleton()->debug_is_enabled() || !contact_2d_debug.is_valid()) {
+		return;
+	}
+	RenderingSystem::get_singleton()->canvas_item_clear(contact_2d_debug);
+	// Above everything drawn by the scene.
+	RenderingSystem::get_singleton()->canvas_item_set_draw_index(contact_2d_debug, 0xFFFFF);
+
+	const Vector<Vector2> points = PhysicsSystem2D::get_singleton()->space_get_contacts(find_world_2d()->get_space());
+	const int count = PhysicsSystem2D::get_singleton()->space_get_contact_count(find_world_2d()->get_space());
+	const Color color = get_stage()->get_debug_collision_contact_color();
+	for (int i = 0; i < count; i++) {
+		RenderingSystem::get_singleton()->canvas_item_add_rect(contact_2d_debug, Rect2(points[i] - Vector2(2, 2), Vector2(5, 5)), color);
+	}
+#endif // PHYSICS_PLANAR_DISABLED
+}
+
+void Viewport::_draw_contact_debug_3d() {
+#ifndef PHYSICS_SPATIAL_DISABLED
+	if (!PhysicsSystem3D::get_singleton()->debug_is_enabled() || !contact_3d_debug_multimesh.is_valid()) {
+		return;
+	}
+	const Vector<Vector3> points = PhysicsSystem3D::get_singleton()->space_get_contacts(find_world_3d()->get_space());
+	const int count = PhysicsSystem3D::get_singleton()->space_get_contact_count(find_world_3d()->get_space());
+
+	RS::get_singleton()->multimesh_set_visible_instances(contact_3d_debug_multimesh, count);
+	for (int i = 0; i < count; i++) {
+		Transform3D placement;
+		placement.origin = points[i];
+		RS::get_singleton()->multimesh_instance_set_transform(contact_3d_debug_multimesh, i, placement);
+	}
+#endif // PHYSICS_SPATIAL_DISABLED
+}
+
+void Viewport::_enter_viewport_stage() {
+	_update_viewport_path();
+
+	RenderingSystem *server = RenderingSystem::get_singleton();
+	if (get_parent()) {
+		parent = get_parent()->get_viewport();
+		server->viewport_set_parent_viewport(viewport, parent->get_viewport_rid());
+	} else {
+		parent = nullptr;
+	}
+
+	current_canvas = find_world_2d()->get_canvas();
+	server->viewport_attach_canvas(viewport, current_canvas);
+	server->viewport_set_canvas_transform(viewport, current_canvas, canvas_transform);
+	server->viewport_set_canvas_cull_mask(viewport, canvas_cull_mask);
+	_update_audio_listener_2d();
+#ifndef SPATIAL_DISABLED
+	server->viewport_set_scenario(viewport, find_world_3d()->get_scenario());
+	_update_audio_listener_3d();
+#endif // SPATIAL_DISABLED
+
+	add_to_group("_viewports");
+	_create_contact_debug_2d();
+	_create_contact_debug_3d();
+	_update_texture_filter_changed(false);
+	_update_texture_repeat_changed(false);
+}
+
+void Viewport::_exit_viewport_stage() {
+	_gui_cancel_tooltip();
+
+	RenderingSystem::get_singleton()->viewport_set_scenario(viewport, RID());
+	RenderingSystem::get_singleton()->viewport_remove_canvas(viewport, current_canvas);
+	_free_contact_debug();
+
+	remove_from_group("_viewports");
+	set_internal_step_enabled(false);
+
+	RS::get_singleton()->viewport_set_active(viewport, false);
+	RenderingSystem::get_singleton()->viewport_set_parent_viewport(viewport, RID());
+}
+
+void Viewport::_make_first_3d_current() {
+#ifndef SPATIAL_DISABLED
+	if (audio_listener_3d_set.size() && !audio_listener_3d) {
+		make_first_current(audio_listener_3d_set);
+	}
+	if (camera_3d_set.size() && !camera_3d) {
+		make_first_current(camera_3d_set);
+	}
+#endif // SPATIAL_DISABLED
+}
+
+// Long but flat, with one case for each notification.
 void Viewport::_notification(int in_what) {
 	ERR_MAIN_THREAD_GUARD;
 
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {
-			_update_viewport_path();
-
-			if (get_parent()) {
-				parent = get_parent()->get_viewport();
-				RenderingSystem::get_singleton()->viewport_set_parent_viewport(viewport, parent->get_viewport_rid());
-			} else {
-				parent = nullptr;
-			}
-
-			current_canvas = find_world_2d()->get_canvas();
-			RenderingSystem::get_singleton()->viewport_attach_canvas(viewport, current_canvas);
-			RenderingSystem::get_singleton()->viewport_set_canvas_transform(viewport, current_canvas, canvas_transform);
-			RenderingSystem::get_singleton()->viewport_set_canvas_cull_mask(viewport, canvas_cull_mask);
-			_update_audio_listener_2d();
-#ifndef SPATIAL_DISABLED
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, find_world_3d()->get_scenario());
-			_update_audio_listener_3d();
-#endif // SPATIAL_DISABLED
-
-			add_to_group("_viewports");
-#ifndef PHYSICS_PLANAR_DISABLED
-			if (PhysicsSystem2D::get_singleton()->debug_is_enabled()) {
-				PhysicsSystem2D::get_singleton()->space_set_debug_contacts(find_world_2d()->get_space(), get_stage()->get_collision_debug_contact_count());
-				contact_2d_debug = RenderingSystem::get_singleton()->canvas_item_create();
-				RenderingSystem::get_singleton()->canvas_item_set_parent(contact_2d_debug, current_canvas);
-				set_internal_step_enabled(true);
-			}
-#endif // PHYSICS_PLANAR_DISABLED
-#ifndef PHYSICS_SPATIAL_DISABLED
-			if (PhysicsSystem3D::get_singleton()->debug_is_enabled()) {
-				PhysicsSystem3D::get_singleton()->space_set_debug_contacts(find_world_3d()->get_space(), get_stage()->get_collision_debug_contact_count());
-				contact_3d_debug_multimesh = RenderingSystem::get_singleton()->multimesh_create();
-				RenderingSystem::get_singleton()->multimesh_allocate_data(contact_3d_debug_multimesh, get_stage()->get_collision_debug_contact_count(), RenderingSystemEnums::MULTIMESH_TRANSFORM_3D, false);
-				RenderingSystem::get_singleton()->multimesh_set_visible_instances(contact_3d_debug_multimesh, 0);
-				RenderingSystem::get_singleton()->multimesh_set_mesh(contact_3d_debug_multimesh, get_stage()->get_debug_contact_mesh()->get_rid());
-				contact_3d_debug_instance = RenderingSystem::get_singleton()->instance_create();
-				RenderingSystem::get_singleton()->instance_set_base(contact_3d_debug_instance, contact_3d_debug_multimesh);
-				RenderingSystem::get_singleton()->instance_set_scenario(contact_3d_debug_instance, find_world_3d()->get_scenario());
-				RenderingSystem::get_singleton()->instance_geometry_set_flag(contact_3d_debug_instance, RenderingSystemEnums::INSTANCE_FLAG_DRAW_NEXT_FRAME_IF_VISIBLE, true);
-				set_internal_step_enabled(true);
-			}
-#endif // PHYSICS_SPATIAL_DISABLED
-			_update_texture_filter_changed(false);
-			_update_texture_repeat_changed(false);
+			_enter_viewport_stage();
 		} break;
 
 		case NOTIFICATION_START: {
-#ifndef SPATIAL_DISABLED
-			if (audio_listener_3d_set.size() && !audio_listener_3d) {
-				AudioListener3D *first = nullptr;
-				for (AudioListener3D *E : audio_listener_3d_set) {
-					if (first == nullptr || first->is_greater_than(E)) {
-						first = E;
-					}
-				}
-
-				if (first) {
-					first->make_current();
-				}
-			}
-
-			if (camera_3d_set.size() && !camera_3d) {
-				// There are cameras but no current camera, pick first in tree and make it current.
-				Camera3D *first = nullptr;
-				for (Camera3D *E : camera_3d_set) {
-					if (first == nullptr || first->is_greater_than(E)) {
-						first = E;
-					}
-				}
-
-				if (first) {
-					first->make_current();
-				}
-			}
-#endif // SPATIAL_DISABLED
+			_make_first_3d_current();
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
-			_gui_cancel_tooltip();
-
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, RID());
-			RenderingSystem::get_singleton()->viewport_remove_canvas(viewport, current_canvas);
-#ifndef PHYSICS_PLANAR_DISABLED
-			if (contact_2d_debug.is_valid()) {
-				RenderingSystem::get_singleton()->free_rid(contact_2d_debug);
-				contact_2d_debug = RID();
-			}
-#endif // PHYSICS_PLANAR_DISABLED
-
-#ifndef PHYSICS_SPATIAL_DISABLED
-			if (contact_3d_debug_multimesh.is_valid()) {
-				RenderingSystem::get_singleton()->free_rid(contact_3d_debug_multimesh);
-				RenderingSystem::get_singleton()->free_rid(contact_3d_debug_instance);
-				contact_3d_debug_instance = RID();
-				contact_3d_debug_multimesh = RID();
-			}
-#endif // PHYSICS_SPATIAL_DISABLED
-
-			remove_from_group("_viewports");
-			set_internal_step_enabled(false);
-
-			RS::get_singleton()->viewport_set_active(viewport, false);
-			RenderingSystem::get_singleton()->viewport_set_parent_viewport(viewport, RID());
+			_exit_viewport_stage();
 		} break;
 
 		case NOTIFICATION_PATH_RENAMED: {
@@ -677,9 +726,7 @@ void Viewport::_notification(int in_what) {
 
 #ifndef XR_DISABLED
 		case NOTIFICATION_INTERNAL_FRAME: {
-			// Note: internal process should only be enabled if use_xr is true,
-			// but we check anyway to be future proof.
-			// This is currently a polling approach.
+			// XR decides the size and has no signal for it, so it is polled.
 			if (use_xr) {
 				_check_xr_size();
 			}
@@ -688,38 +735,10 @@ void Viewport::_notification(int in_what) {
 
 #if !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
 		case NOTIFICATION_INTERNAL_STEP: {
-			if (!get_stage()) {
-				return;
+			if (get_stage()) {
+				_draw_contact_debug_2d();
+				_draw_contact_debug_3d();
 			}
-
-#ifndef PHYSICS_PLANAR_DISABLED
-			if (PhysicsSystem2D::get_singleton()->debug_is_enabled() && contact_2d_debug.is_valid()) {
-				RenderingSystem::get_singleton()->canvas_item_clear(contact_2d_debug);
-				RenderingSystem::get_singleton()->canvas_item_set_draw_index(contact_2d_debug, 0xFFFFF); //very high index
-
-				Vector<Vector2> points = PhysicsSystem2D::get_singleton()->space_get_contacts(find_world_2d()->get_space());
-				int point_count = PhysicsSystem2D::get_singleton()->space_get_contact_count(find_world_2d()->get_space());
-				Color ccol = get_stage()->get_debug_collision_contact_color();
-
-				for (int i = 0; i < point_count; i++) {
-					RenderingSystem::get_singleton()->canvas_item_add_rect(contact_2d_debug, Rect2(points[i] - Vector2(2, 2), Vector2(5, 5)), ccol);
-				}
-			}
-#endif // PHYSICS_PLANAR_DISABLED
-#ifndef PHYSICS_SPATIAL_DISABLED
-			if (PhysicsSystem3D::get_singleton()->debug_is_enabled() && contact_3d_debug_multimesh.is_valid()) {
-				Vector<Vector3> points = PhysicsSystem3D::get_singleton()->space_get_contacts(find_world_3d()->get_space());
-				int point_count = PhysicsSystem3D::get_singleton()->space_get_contact_count(find_world_3d()->get_space());
-
-				RS::get_singleton()->multimesh_set_visible_instances(contact_3d_debug_multimesh, point_count);
-
-				for (int i = 0; i < point_count; i++) {
-					Transform3D point_transform;
-					point_transform.origin = points[i];
-					RS::get_singleton()->multimesh_instance_set_transform(contact_3d_debug_multimesh, i, point_transform);
-				}
-			}
-#endif // PHYSICS_SPATIAL_DISABLED
 		} break;
 #endif // !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
 
@@ -728,21 +747,18 @@ void Viewport::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_VP_MOUSE_EXIT: {
+			// A held button keeps its control, so a scrollbar can be dragged
+			// past the edge.
 			gui.mouse_in_viewport = false;
 			_drop_physics_mouseover();
-			// When the mouse exits the viewport, we don't want to end
-			// mouse_focus, because, for example, we want to continue
-			// dragging a scrollbar even if the mouse has left the viewport.
 		} break;
 
 		case NOTIFICATION_WM_WINDOW_FOCUS_OUT: {
+			// The held button ends here. Hover stays until the operating system
+			// reports that the mouse left.
 			_gui_cancel_tooltip();
 			_drop_physics_mouseover();
 			_drop_mouse_focus();
-			// When the window focus changes, we want to end mouse_focus, but
-			// not the mouse_over. Note: The OS will trigger a separate mouse
-			// exit event if the change in focus results in the mouse exiting
-			// the window.
 		} break;
 
 		case NOTIFICATION_PREDELETE: {
@@ -753,312 +769,343 @@ void Viewport::_notification(int in_what) {
 		} break;
 	}
 }
+// The viewport that keeps the handled flag for a whole chain of sub viewports.
+static Viewport *find_window_viewport(Viewport *in_viewport) {
+	while (!Object::cast_to<Window>(in_viewport) && in_viewport->get_parent()) {
+		in_viewport = in_viewport->get_parent()->get_viewport();
+	}
+	return in_viewport;
+}
+
+void Viewport::_reset_input_handled() {
+	local_input_handled = false;
+	if (!handle_input_locally) {
+		find_window_viewport(this)->local_input_handled = false;
+	}
+}
+
+static bool is_left_button(const Ref<InputEvent> &in_event, bool in_pressed) {
+	const Ref<InputEventMouseButton> button = in_event;
+	return button.is_valid() && button->get_button_index() == MouseButton::LEFT && button->is_pressed() == in_pressed;
+}
 
 #if !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
-void Viewport::_process_picking() {
-	if (!is_inside_stage()) {
+// One event waiting to be matched against the physics objects under it.
+struct Viewport::PickEvent {
+	Ref<InputEvent> event;
+	Vector2 position;
+	bool is_mouse = false;
+
+	explicit PickEvent(const Ref<InputEvent> &in_event) :
+			event(in_event) {
+		const Ref<InputEventMouse> mouse = in_event;
+		if (mouse.is_valid()) {
+			position = mouse->get_position();
+			is_mouse = true;
+		}
+		const Ref<InputEventScreenDrag> drag = in_event;
+		if (drag.is_valid()) {
+			position = drag->get_position();
+		}
+		const Ref<InputEventScreenTouch> touch = in_event;
+		if (touch.is_valid()) {
+			position = touch->get_position();
+		}
+	}
+
+	// A motion the engine made up, because objects can move under a still mouse.
+	bool is_synthetic_motion() const {
+		const Ref<InputEventMouseMotion> motion = event;
+		return motion.is_valid() && motion->get_device() == InputEvent::DEVICE_ID_INTERNAL;
+	}
+};
+
+#ifndef PHYSICS_PLANAR_DISABLED
+// Front to back: the higher z index first, then the later one in the tree.
+struct CollisionObjectFrontFirst {
+	bool operator()(const PS2DT::ShapeResult &in_a_arg, const PS2DT::ShapeResult &in_b_arg) const {
+		if (!in_a_arg.collider_id.is_valid() || !in_b_arg.collider_id.is_valid()) {
+			return false;
+		}
+		CollisionObject2D *a = ObjectRegistry::get_instance<CollisionObject2D>(in_a_arg.collider_id);
+		CollisionObject2D *b = ObjectRegistry::get_instance<CollisionObject2D>(in_b_arg.collider_id);
+		if (!a || !b) {
+			return false;
+		}
+		const int z_a = a->get_effective_z_index();
+		const int z_b = b->get_effective_z_index();
+		if (z_a != z_b) {
+			return z_b < z_a;
+		}
+		return a->is_greater_than(b);
+	}
+};
+
+// Records that the mouse is over a shape and announces it the first time.
+void Viewport::_mark_hover_2d(CollisionObject2D *in_object, const ObjectID &in_id, int in_shape, uint64_t in_frame) {
+	HashMap<ObjectID, uint64_t>::Iterator object = physics_2d_mouseover.find(in_id);
+	if (!object) {
+		physics_2d_mouseover.insert(in_id, in_frame);
+		in_object->_mouse_enter();
+	} else {
+		object->value = in_frame;
+	}
+
+	HashMap<Pair<ObjectID, int>, uint64_t>::Iterator shape = physics_2d_shape_mouseover.find(Pair(in_id, in_shape));
+	if (!shape) {
+		physics_2d_shape_mouseover.insert(Pair(in_id, in_shape), in_frame);
+		in_object->_mouse_shape_enter(in_shape);
+	} else {
+		shape->value = in_frame;
+	}
+}
+
+// Delivers the event to the shapes under it on one canvas layer. A null layer
+// is this viewport's own canvas.
+void Viewport::_pick_canvas_2d(PhysicsDirectSpaceState2D *in_space, const CanvasLayer *in_layer, const PickEvent &in_pick, uint64_t in_frame) {
+	const Transform2D transform = in_layer ? in_layer->get_final_transform() : get_canvas_transform();
+
+	PS2DT::PointParameters query;
+	query.position = transform.affine_inverse().xform(in_pick.position);
+	query.canvas_instance_id = in_layer ? in_layer->get_instance_id() : ObjectID();
+	query.collide_with_areas = true;
+	query.pick_point = true;
+
+	PS2DT::ShapeResult hits[64];
+	const int count = in_space->intersect_point(query, hits, 64);
+	if (physics_object_picking_sort) {
+		SortArray<PS2DT::ShapeResult, CollisionObjectFrontFirst> sorter;
+		sorter.sort(hits, count);
+	}
+
+	for (int i = 0; i < count && !is_input_handled(); i++) {
+		CollisionObject2D *object = ObjectRegistry::get_instance<CollisionObject2D>(hits[i].collider_id);
+		if (!object || !object->can_run()) {
+			continue;
+		}
+		// A made up motion only matters to an object the mouse is new to.
+		const bool send = !(in_pick.is_synthetic_motion() && physics_2d_mouseover.has(hits[i].collider_id));
+		if (in_pick.is_mouse) {
+			_mark_hover_2d(object, hits[i].collider_id, hits[i].shape, in_frame);
+		}
+		if (send) {
+			object->_input_event_call(this, in_pick.event, hits[i].shape);
+		}
+		if (physics_object_picking_first_only) {
+			return;
+		}
+	}
+}
+
+void Viewport::_pick_2d(PhysicsDirectSpaceState2D *in_space, const PickEvent &in_pick) {
+	const uint64_t frame = get_stage()->get_frame();
+	for (const CanvasLayer *layer : canvas_layers) {
+		_pick_canvas_2d(in_space, layer, in_pick, frame);
+	}
+	// Whatever this mouse event did not reach is no longer hovered.
+	if (in_pick.is_mouse) {
+		_cleanup_mouseover_colliders(false, false, frame);
+	}
+}
+#endif // PHYSICS_PLANAR_DISABLED
+
+#ifndef PHYSICS_SPATIAL_DISABLED
+// What one frame of picking remembers, so events at one point cast one ray.
+struct Viewport::Pick3D {
+	Vector2 last_position = Vector2(1e20, 1e20);
+	CollisionObject3D *last_object = nullptr;
+	ObjectID last_id;
+	PS3DT::RayResult result;
+};
+
+// A captured object keeps receiving events until the left button is released.
+void Viewport::_update_pick_capture(CollisionObject3D *in_captured, const PickEvent &in_pick, Pick3D &io_state) {
+	if (!physics_object_capture.is_valid()) {
 		return;
 	}
-	if (!physics_object_picking) {
+	if (!in_captured || !in_captured->is_inside_stage() || !camera_3d || is_left_button(in_pick.event, false)) {
+		physics_object_capture = ObjectID();
+		return;
+	}
+	io_state.last_id = physics_object_capture;
+	io_state.last_object = in_captured;
+}
+
+void Viewport::_capture_on_press(const CollisionObject3D *in_object, const PickEvent &in_pick, const ObjectID &in_id) {
+	if (in_object->get_capture_input_on_drag() && is_left_button(in_pick.event, true)) {
+		physics_object_capture = in_id;
+	}
+}
+
+void Viewport::_move_physics_object_over(CollisionObject3D *in_object, const ObjectID &in_id) {
+	if (physics_object_over.is_valid()) {
+		CollisionObject3D *previous = ObjectRegistry::get_instance<CollisionObject3D>(physics_object_over);
+		if (previous && previous->is_inside_stage()) {
+			previous->_mouse_exit();
+		}
+	}
+	if (in_id.is_valid()) {
+		ASSERT_IN_DEV_BUILD(in_object);
+		in_object->_mouse_enter();
+	}
+	physics_object_over = in_id;
+}
+
+// The mouse has not moved, so the last hit still stands.
+void Viewport::_repeat_pick_3d(const PickEvent &in_pick, Pick3D &io_state) {
+	if (!io_state.last_id.is_valid()) {
+		return;
+	}
+	CollisionObject3D *object = ObjectRegistry::get_instance<CollisionObject3D>(io_state.last_id);
+	if (!object || object != io_state.last_object || !object->is_inside_stage()) {
+		io_state.last_id = ObjectID();
+		io_state.last_object = nullptr;
+		return;
+	}
+	_collision_object_3d_input_event(object, camera_3d, in_pick.event, io_state.result.position, io_state.result.normal, io_state.result.shape);
+	_capture_on_press(object, in_pick, io_state.last_id);
+}
+
+void Viewport::_ray_pick_3d(const PickEvent &in_pick, CollisionObject3D *in_captured, Pick3D &io_state) {
+	PhysicsDirectSpaceState3D *space = PhysicsSystem3D::get_singleton()->space_get_direct_state(find_world_3d()->get_space());
+	if (!space) {
+		return;
+	}
+
+	PS3DT::RayParameters query;
+	query.from = camera_3d->project_ray_origin(in_pick.position);
+	query.to = query.from + camera_3d->project_ray_normal(in_pick.position) * camera_3d->get_far();
+	query.collide_with_areas = true;
+	query.pick_ray = true;
+
+	PS3DT::RayResult &result = io_state.result;
+	const bool hit = space->intersect_ray(query, result);
+	CollisionObject3D *object = hit && result.collider_id.is_valid() ? ObjectRegistry::get_instance<CollisionObject3D>(result.collider_id) : nullptr;
+	ObjectID found;
+	if (object && object->can_run()) {
+		found = result.collider_id;
+		if (!in_captured) {
+			io_state.last_object = object;
+			io_state.last_id = found;
+			_capture_on_press(object, in_pick, found);
+		}
+	}
+
+	if (in_pick.is_mouse && found != physics_object_over) {
+		_move_physics_object_over(object, found);
+	}
+	CollisionObject3D *receiver = in_captured ? in_captured : (found.is_valid() ? object : nullptr);
+	if (receiver) {
+		_collision_object_3d_input_event(receiver, camera_3d, in_pick.event, result.position, result.normal, result.shape);
+	}
+}
+
+void Viewport::_pick_3d(const PickEvent &in_pick, Pick3D &io_state) {
+	CollisionObject3D *captured = physics_object_capture.is_valid() ? ObjectRegistry::get_instance<CollisionObject3D>(physics_object_capture) : nullptr;
+	_update_pick_capture(captured, in_pick, io_state);
+
+	if (in_pick.position == io_state.last_position) {
+		_repeat_pick_3d(in_pick, io_state);
+	} else if (camera_3d) {
+		_ray_pick_3d(in_pick, captured, io_state);
+		io_state.last_position = in_pick.position;
+	}
+}
+#endif // PHYSICS_SPATIAL_DISABLED
+
+bool Viewport::_is_rendering_stereo() const {
+#ifndef XR_DISABLED
+	if (use_xr && XRSystem::get_singleton() != nullptr) {
+		const Ref<XRInterface> xr = XRSystem::get_singleton()->get_primary_interface();
+		return xr.is_valid() && xr->is_initialized() && xr->get_view_count() > 1;
+	}
+#endif // XR_DISABLED
+	return false;
+}
+
+// Objects and the camera can move under a still mouse, so a frame with no mouse
+// event makes one up.
+bool Viewport::_needs_passive_hover() const {
+	// Nothing hovers through a control, or through a container told to ignore
+	// the mouse.
+	const SubViewportContainer *container = Object::cast_to<SubViewportContainer>(get_parent());
+	if (gui.mouse_over.is_valid() || (container && container->get_mouse_filter_with_override() == Control::MOUSE_FILTER_IGNORE)) {
+		return false;
+	}
+	for (const Ref<InputEvent> &event : physics_picking_events) {
+		if (Object::cast_to<InputEventMouse>(*event)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Unchanged positions are dropped later, so this does not flood any object.
+Ref<InputEvent> Viewport::_make_passive_hover_event() const {
+	Ref<InputEventMouseMotion> motion;
+	motion.instantiate();
+
+	Input *input = Input::get_singleton();
+	motion->set_device(InputEvent::DEVICE_ID_INTERNAL);
+	motion->set_position(get_mouse_position());
+	motion->set_global_position(motion->get_position());
+	motion->set_alt_pressed(input->is_key_pressed(Key::ALT));
+	motion->set_shift_pressed(input->is_key_pressed(Key::SHIFT));
+	motion->set_ctrl_pressed(input->is_key_pressed(Key::CTRL));
+	motion->set_meta_pressed(input->is_key_pressed(Key::META));
+	motion->set_button_mask(input->get_mouse_button_mask());
+	return motion;
+}
+
+void Viewport::_drain_picking_events() {
+#ifndef PHYSICS_PLANAR_DISABLED
+	PhysicsDirectSpaceState2D *space_2d = PhysicsSystem2D::get_singleton()->space_get_direct_state(find_world_2d()->get_space());
+#endif // PHYSICS_PLANAR_DISABLED
+#ifndef PHYSICS_SPATIAL_DISABLED
+	Pick3D state_3d;
+#endif // PHYSICS_SPATIAL_DISABLED
+
+	while (physics_picking_events.size()) {
+		_reset_input_handled();
+		const PickEvent pick(physics_picking_events.front()->get());
+		physics_picking_events.pop_front();
+
+#ifndef PHYSICS_PLANAR_DISABLED
+		if (space_2d) {
+			_pick_2d(space_2d, pick);
+		}
+#endif // PHYSICS_PLANAR_DISABLED
+#ifndef PHYSICS_SPATIAL_DISABLED
+		if (!(physics_object_picking_first_only && is_input_handled())) {
+			_pick_3d(pick, state_3d);
+		}
+#endif // PHYSICS_SPATIAL_DISABLED
+	}
+}
+
+void Viewport::_process_picking() {
+	if (!is_inside_stage() || !physics_object_picking) {
 		return;
 	}
 	if (Object::cast_to<Window>(this) && Input::get_singleton()->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED) {
 		return;
 	}
+	// Nothing is picked while the mouse is outside, or over an embedded window.
 	if (!gui.mouse_in_viewport || gui.subwindow_over) {
-		// Clear picking events if the mouse has left the viewport or is over an embedded window.
-		// These are locations, that are expected to not trigger physics picking.
 		physics_picking_events.clear();
 		return;
 	}
-#ifndef XR_DISABLED
-	if (use_xr) {
-		if (XRSystem::get_singleton() != nullptr) {
-			Ref<XRInterface> xr_interface = XRSystem::get_singleton()->get_primary_interface();
-			if (xr_interface.is_valid() && xr_interface->is_initialized() && xr_interface->get_view_count() > 1) {
-				PRINT_WARNING_ONCE("Object picking can't be used when stereo rendering, this will be turned off!");
-				physics_object_picking = false; // don't try again.
-				return;
-			}
-		}
+	if (_is_rendering_stereo()) {
+		PRINT_WARNING_ONCE("Object picking can't be used when stereo rendering, this will be turned off!");
+		physics_object_picking = false;
+		return;
 	}
-#endif // XR_DISABLED
 
 	_drop_physics_mouseover(true);
-
-#ifndef PHYSICS_SPATIAL_DISABLED
-	Vector2 last_pos(1e20, 1e20);
-	CollisionObject3D *last_object = nullptr;
-	ObjectID last_id;
-	PS3DT::RayResult result;
-#endif // PHYSICS_SPATIAL_DISABLED
-
-#ifndef PHYSICS_PLANAR_DISABLED
-	PhysicsDirectSpaceState2D *ss2d = PhysicsSystem2D::get_singleton()->space_get_direct_state(find_world_2d()->get_space());
-#endif // PHYSICS_PLANAR_DISABLED
-
-	SubViewportContainer *parent_svc = Object::cast_to<SubViewportContainer>(get_parent());
-	bool parent_ignore_mouse = (parent_svc && parent_svc->get_mouse_filter_with_override() == Control::MOUSE_FILTER_IGNORE);
-	bool create_passive_hover_event = true;
-	if (gui.mouse_over.is_valid() || parent_ignore_mouse) {
-		// When the mouse is over a Control node, passive hovering would cause input events for Colliders, that are behind Control nodes.
-		// When parent SubViewportContainer ignores mouse, that setting should be respected.
-		create_passive_hover_event = false;
-	} else {
-		for (const Ref<InputEvent> &e : physics_picking_events) {
-			Ref<InputEventMouse> m = e;
-			if (m.is_valid()) {
-				// A mouse event exists, so passive hovering isn't necessary.
-				create_passive_hover_event = false;
-				break;
-			}
-		}
+	if (_needs_passive_hover()) {
+		physics_picking_events.push_back(_make_passive_hover_event());
 	}
-
-	if (create_passive_hover_event) {
-		// Create a mouse motion event. This is necessary because objects or camera may have moved.
-		// While this extra event is sent, it is checked if both camera and last object and last ID did not move.
-		// If nothing changed, the event is discarded to avoid flooding with unnecessary motion events every frame.
-		Ref<InputEventMouseMotion> mm;
-		mm.instantiate();
-
-		mm->set_device(InputEvent::DEVICE_ID_INTERNAL);
-		mm->set_position(get_mouse_position());
-		mm->set_global_position(mm->get_position());
-		mm->set_alt_pressed(Input::get_singleton()->is_key_pressed(Key::ALT));
-		mm->set_shift_pressed(Input::get_singleton()->is_key_pressed(Key::SHIFT));
-		mm->set_ctrl_pressed(Input::get_singleton()->is_key_pressed(Key::CTRL));
-		mm->set_meta_pressed(Input::get_singleton()->is_key_pressed(Key::META));
-		mm->set_button_mask(Input::get_singleton()->get_mouse_button_mask());
-		physics_picking_events.push_back(mm);
-	}
-
-	while (physics_picking_events.size()) {
-		local_input_handled = false;
-		if (!handle_input_locally) {
-			Viewport *vp = this;
-			while (!Object::cast_to<Window>(vp) && vp->get_parent()) {
-				vp = vp->get_parent()->get_viewport();
-			}
-			vp->local_input_handled = false;
-		}
-
-		Ref<InputEvent> ev = physics_picking_events.front()->get();
-		physics_picking_events.pop_front();
-
-		Vector2 pos;
-		bool is_mouse = false;
-
-		Ref<InputEventMouseMotion> mm = ev;
-
-		if (mm.is_valid()) {
-			pos = mm->get_position();
-			is_mouse = true;
-		}
-
-		Ref<InputEventMouseButton> mb = ev;
-
-		if (mb.is_valid()) {
-			pos = mb->get_position();
-			is_mouse = true;
-		}
-
-		Ref<InputEventScreenDrag> sd = ev;
-
-		if (sd.is_valid()) {
-			pos = sd->get_position();
-		}
-
-		Ref<InputEventScreenTouch> st = ev;
-
-		if (st.is_valid()) {
-			pos = st->get_position();
-		}
-
-		// Avoid unused variable warning if 2D and 3D are both disabled.
-		(void)is_mouse;
-#ifndef PHYSICS_PLANAR_DISABLED
-		if (ss2d) {
-			// Send to 2D.
-
-			uint64_t frame = get_stage()->get_frame();
-
-			PS2DT::ShapeResult res[64];
-			for (const CanvasLayer *E : canvas_layers) {
-				Transform2D canvas_layer_transform;
-				ObjectID canvas_layer_id;
-				if (E) {
-					// A descendant CanvasLayer.
-					canvas_layer_transform = E->get_final_transform();
-					canvas_layer_id = E->get_instance_id();
-				} else {
-					// This Viewport's builtin canvas.
-					canvas_layer_transform = get_canvas_transform();
-					canvas_layer_id = ObjectID();
-				}
-
-				Vector2 point = canvas_layer_transform.affine_inverse().xform(pos);
-
-				PS2DT::PointParameters point_params;
-				point_params.position = point;
-				point_params.canvas_instance_id = canvas_layer_id;
-				point_params.collide_with_areas = true;
-				point_params.pick_point = true;
-
-				int rc = ss2d->intersect_point(point_params, res, 64);
-				if (physics_object_picking_sort) {
-					struct ComparatorCollisionObjects {
-						bool operator()(const PS2DT::ShapeResult &in_a_arg, const PS2DT::ShapeResult &in_b_arg) const {
-							if (!in_a_arg.collider_id.is_valid() || !in_b_arg.collider_id.is_valid()) {
-								return false;
-							}
-							CollisionObject2D *a = ObjectRegistry::get_instance<CollisionObject2D>(in_a_arg.collider_id);
-							CollisionObject2D *b = ObjectRegistry::get_instance<CollisionObject2D>(in_b_arg.collider_id);
-							if (!a || !b) {
-								return false;
-							}
-							int za = a->get_effective_z_index();
-							int zb = b->get_effective_z_index();
-							if (za != zb) {
-								return zb < za;
-							}
-							return a->is_greater_than(b);
-						}
-					};
-					SortArray<PS2DT::ShapeResult, ComparatorCollisionObjects> sorter;
-					sorter.sort(res, rc);
-				}
-				for (int i = 0; i < rc; i++) {
-					if (is_input_handled()) {
-						break;
-					}
-					if (res[i].collider_id.is_valid()) {
-						CollisionObject2D *co = ObjectRegistry::get_instance<CollisionObject2D>(res[i].collider_id);
-						if (co && co->can_run()) {
-							bool send_event = true;
-							if (is_mouse) {
-								HashMap<ObjectID, uint64_t>::Iterator F = physics_2d_mouseover.find(res[i].collider_id);
-								if (!F) {
-									physics_2d_mouseover.insert(res[i].collider_id, frame);
-									co->_mouse_enter();
-								} else {
-									F->value = frame;
-									// It was already hovered, so don't send the event if it's faked.
-									if (mm.is_valid() && mm->get_device() == InputEvent::DEVICE_ID_INTERNAL) {
-										send_event = false;
-									}
-								}
-								HashMap<Pair<ObjectID, int>, uint64_t>::Iterator SF = physics_2d_shape_mouseover.find(Pair(res[i].collider_id, res[i].shape));
-								if (!SF) {
-									physics_2d_shape_mouseover.insert(Pair(res[i].collider_id, res[i].shape), frame);
-									co->_mouse_shape_enter(res[i].shape);
-								} else {
-									SF->value = frame;
-								}
-							}
-
-							if (send_event) {
-								co->_input_event_call(this, ev, res[i].shape);
-							}
-
-							if (physics_object_picking_first_only) {
-								break;
-							}
-						}
-					}
-				}
-			}
-
-			if (is_mouse) {
-				_cleanup_mouseover_colliders(false, false, frame);
-			}
-		}
-#endif // PHYSICS_PLANAR_DISABLED
-
-#ifndef PHYSICS_SPATIAL_DISABLED
-		if (physics_object_picking_first_only && is_input_handled()) {
-			continue;
-		}
-
-		CollisionObject3D *capture_object = nullptr;
-		if (physics_object_capture.is_valid()) {
-			capture_object = ObjectRegistry::get_instance<CollisionObject3D>(physics_object_capture);
-			if (!capture_object || !capture_object->is_inside_stage() || !camera_3d || (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && !mb->is_pressed())) {
-				physics_object_capture = ObjectID();
-			} else {
-				last_id = physics_object_capture;
-				last_object = capture_object;
-			}
-		}
-
-		if (pos == last_pos) {
-			if (last_id.is_valid()) {
-				CollisionObject3D *current_last_object = ObjectRegistry::get_instance<CollisionObject3D>(last_id);
-				if (current_last_object && current_last_object == last_object && current_last_object->is_inside_stage()) {
-					_collision_object_3d_input_event(current_last_object, camera_3d, ev, result.position, result.normal, result.shape);
-					if (current_last_object->get_capture_input_on_drag() && mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && mb->is_pressed()) {
-						physics_object_capture = last_id;
-					}
-				} else {
-					last_id = ObjectID();
-					last_object = nullptr;
-				}
-			}
-		} else {
-			if (camera_3d) {
-				Vector3 from = camera_3d->project_ray_origin(pos);
-				Vector3 dir = camera_3d->project_ray_normal(pos);
-				real_t depth_far = camera_3d->get_far();
-
-				PhysicsDirectSpaceState3D *space = PhysicsSystem3D::get_singleton()->space_get_direct_state(find_world_3d()->get_space());
-				if (space) {
-					PS3DT::RayParameters ray_params;
-					ray_params.from = from;
-					ray_params.to = from + dir * depth_far;
-					ray_params.collide_with_areas = true;
-					ray_params.pick_ray = true;
-
-					bool col = space->intersect_ray(ray_params, result);
-					ObjectID new_collider;
-					CollisionObject3D *co = col && result.collider_id.is_valid() ? ObjectRegistry::get_instance<CollisionObject3D>(result.collider_id) : nullptr;
-					if (co && co->can_run()) {
-						new_collider = result.collider_id;
-						if (!capture_object) {
-							last_object = co;
-							last_id = result.collider_id;
-							if (co->get_capture_input_on_drag() && mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && mb->is_pressed()) {
-								physics_object_capture = last_id;
-							}
-						}
-					}
-
-					if (is_mouse && new_collider != physics_object_over) {
-						if (physics_object_over.is_valid()) {
-							CollisionObject3D *previous_co = ObjectRegistry::get_instance<CollisionObject3D>(physics_object_over);
-							if (previous_co && previous_co->is_inside_stage()) {
-								previous_co->_mouse_exit();
-							}
-						}
-
-						if (new_collider.is_valid()) {
-							ASSERT_IN_DEV_BUILD(co);
-							co->_mouse_enter();
-						}
-
-						physics_object_over = new_collider;
-					}
-					if (capture_object) {
-						_collision_object_3d_input_event(capture_object, camera_3d, ev, result.position, result.normal, result.shape);
-					} else if (new_collider.is_valid()) {
-						_collision_object_3d_input_event(co, camera_3d, ev, result.position, result.normal, result.shape);
-					}
-				}
-
-				last_pos = pos;
-			}
-		}
-#endif // PHYSICS_SPATIAL_DISABLED
-	}
+	_drain_picking_events();
 }
 #endif // !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
 
@@ -1067,20 +1114,24 @@ RID Viewport::get_viewport_rid() const {
 	return viewport;
 }
 
+// Embedded windows redraw their frames after the frame's other changes.
+void Viewport::_queue_sub_window_updates() {
+	for (int i = 0; i < gui.sub_windows.size(); i++) {
+		Window *window = gui.sub_windows[i].window;
+		if (window) {
+			window->_update_viewport_size();
+			member_callable(this, &Viewport::_sub_window_update).call_deferred(window);
+		}
+	}
+}
+
 void Viewport::update_canvas_items() {
 	ERR_MAIN_THREAD_GUARD;
 	if (!is_inside_stage()) {
 		return;
 	}
-
 	if (is_embedding_subwindows()) {
-		for (Viewport::SubWindow w : gui.sub_windows) {
-			if (w.window && !w.pending_window_update) {
-				w.pending_window_update = true;
-				w.window->_update_viewport_size();
-				member_callable(this, &Viewport::_sub_window_update).call_deferred(w.window);
-			}
-		}
+		_queue_sub_window_updates();
 	}
 	_update_canvas_items(this);
 }
@@ -1113,45 +1164,72 @@ float Viewport::get_oversampling_override() const {
 	return font_oversampling_override;
 }
 
-bool Viewport::_set_size(const Size2i &in_size_arg, const int in_view_count, const Size2 &in_size_2d_override, bool in_allocated) {
-	Transform2D stretch_transform_new = Transform2D();
-	float new_font_oversampling = 1.0;
-	if (is_size_2d_override_stretch_enabled() && in_size_2d_override.width > 0 && in_size_2d_override.height > 0) {
-		Size2 scale = Size2(in_size_arg) / in_size_2d_override;
-		stretch_transform_new.scale(scale);
-
-		if (use_font_oversampling) {
-			if (font_oversampling_override <= 0.0) {
-				new_font_oversampling = MAX(scale.x, scale.y);
-			} else {
-				new_font_oversampling = font_oversampling_override;
-			}
-		} else {
-			new_font_oversampling = 1.0;
-		}
-	} else if (use_font_oversampling && font_oversampling_override > 0.0) {
-		new_font_oversampling = font_oversampling_override;
+// Fonts and vector textures are rasterized at the scale they end up on screen.
+float Viewport::_get_oversampling_for(bool in_stretches, const Size2 &in_scale) const {
+	if (!use_font_oversampling) {
+		return 1.0;
 	}
+	if (font_oversampling_override > 0.0) {
+		return font_oversampling_override;
+	}
+	return in_stretches ? MAX(in_scale.x, in_scale.y) : 1.0;
+}
 
-	Size2i new_size = in_size_arg.maxi(2);
-	if (size == new_size && view_count == in_view_count && size_allocated == in_allocated && stretch_transform == stretch_transform_new && in_size_2d_override == size_2d_override && new_font_oversampling == font_oversampling) {
+void Viewport::_set_font_oversampling(float in_oversampling) {
+	if (in_oversampling == font_oversampling) {
+		return;
+	}
+	TS->reference_oversampling_level(in_oversampling);
+	TS->unreference_oversampling_level(font_oversampling);
+	DPITexture::reference_scaling_level(in_oversampling);
+	DPITexture::unreference_scaling_level(font_oversampling);
+	font_oversampling = in_oversampling;
+}
+
+void Viewport::_keep_sub_windows_inside() {
+	const Rect2i limit = get_visible_rect();
+	for (int i = 0; i < gui.sub_windows.size(); ++i) {
+		Window *window = gui.sub_windows[i].window;
+#ifdef TOOLS_ENABLED
+		if (!is_part_of_edited_scene() && window->is_part_of_edited_scene()) {
+			continue;
+		}
+#endif
+		if (!window->is_clamped_to_embedder()) {
+			continue;
+		}
+		const Rect2i current = Rect2i(window->position, window->size);
+		const Rect2i fitted = window->fit_rect_in_parent(current, limit);
+		if (fitted != current) {
+			window->set_position(fitted.position);
+			window->set_size(fitted.size);
+		}
+	}
+}
+
+bool Viewport::_set_size(const Size2i &in_size_arg, const int in_view_count, const Size2 &in_size_2d_override, bool in_allocated) {
+	const bool stretches = is_size_2d_override_stretch_enabled() && in_size_2d_override.width > 0 && in_size_2d_override.height > 0;
+	Size2 scale = Size2(1, 1);
+	Transform2D stretch;
+	if (stretches) {
+		scale = Size2(in_size_arg) / in_size_2d_override;
+		stretch.scale(scale);
+	}
+	const float oversampling = _get_oversampling_for(stretches, scale);
+
+	const Size2i new_size = in_size_arg.maxi(2);
+	const bool same_target = size == new_size && view_count == in_view_count && size_allocated == in_allocated;
+	const bool same_scale = stretch_transform == stretch && in_size_2d_override == size_2d_override && oversampling == font_oversampling;
+	if (same_target && same_scale) {
 		return false;
 	}
 
-	if (new_font_oversampling != font_oversampling) {
-		TS->reference_oversampling_level(new_font_oversampling);
-		TS->unreference_oversampling_level(font_oversampling);
-
-		DPITexture::reference_scaling_level(new_font_oversampling);
-		DPITexture::unreference_scaling_level(font_oversampling);
-	}
-
+	_set_font_oversampling(oversampling);
 	size = new_size;
 	view_count = in_view_count;
 	size_allocated = in_allocated;
 	size_2d_override = in_size_2d_override;
-	stretch_transform = stretch_transform_new;
-	font_oversampling = new_font_oversampling;
+	stretch_transform = stretch;
 
 	if (in_allocated) {
 		RS::get_singleton()->viewport_set_size(viewport, size.width, size.height, view_count);
@@ -1161,33 +1239,14 @@ bool Viewport::_set_size(const Size2i &in_size_arg, const int in_view_count, con
 
 	_update_global_transform();
 	update_configuration_warnings();
-
 	update_canvas_items();
 
-	for (ViewportTexture *E : viewport_textures) {
-		E->emit_changed();
+	for (ViewportTexture *texture : viewport_textures) {
+		texture->emit_changed();
 	}
-
 	emit_signal(CACHED_NAME("size_changed"));
 
-	Rect2i limit = get_visible_rect();
-	for (int i = 0; i < gui.sub_windows.size(); ++i) {
-		Window *sw = gui.sub_windows[i].window;
-#ifdef TOOLS_ENABLED
-		if (!is_part_of_edited_scene() && sw->is_part_of_edited_scene()) {
-			continue;
-		}
-#endif
-		if (!sw->is_clamped_to_embedder()) {
-			continue;
-		}
-		Rect2i rect = Rect2i(sw->position, sw->size);
-		Rect2i new_rect = sw->fit_rect_in_parent(rect, limit);
-		if (new_rect != rect) {
-			sw->set_position(new_rect.position);
-			sw->set_size(new_rect.size);
-		}
-	}
+	_keep_sub_windows_inside();
 	return true;
 }
 
@@ -1228,19 +1287,14 @@ bool Viewport::_is_size_allocated() const {
 
 Rect2 Viewport::get_visible_rect() const {
 	ERR_READ_THREAD_GUARD_V(Rect2());
-	Rect2 r;
-
-	if (size == Size2()) {
-		r = Rect2(Point2(), DisplaySystem::get_singleton()->window_get_size());
-	} else {
-		r = Rect2(Point2(), size);
-	}
-
 	if (size_2d_override != Size2()) {
-		r.size = size_2d_override;
+		return Rect2(Point2(), size_2d_override);
 	}
-
-	return r;
+	// Without a size of its own a viewport covers the window.
+	if (size == Size2i()) {
+		return Rect2(Point2(), DisplaySystem::get_singleton()->window_get_size());
+	}
+	return Rect2(Point2(), size);
 }
 
 void Viewport::canvas_parent_mark_dirty(Entity *in_node_arg) {
@@ -1317,56 +1371,50 @@ void Viewport::set_world_2d(const Ref<World2D> &in_world_2d) {
 	if (world_2d == in_world_2d) {
 		return;
 	}
-
 	if (is_inside_stage()) {
 		RenderingSystem::get_singleton()->viewport_remove_canvas(viewport, current_canvas);
 	}
-
-	if (world_2d.is_valid()) {
+	const bool had_world = world_2d.is_valid();
+	if (had_world) {
 		world_2d->remove_viewport(this);
 	}
 
-	if (in_world_2d.is_valid()) {
-		bool do_propagate = world_2d.is_valid() && is_inside_stage();
-		world_2d = in_world_2d;
-		if (do_propagate) {
-			_propagate_world_2d_changed(this);
-		}
-	} else {
+	if (in_world_2d.is_null()) {
 		PRINT_WARNING("Invalid world_2d");
 		world_2d.instantiate();
+	} else {
+		world_2d = in_world_2d;
+		if (had_world && is_inside_stage()) {
+			_propagate_world_2d_changed(this);
+		}
 	}
 
 	world_2d->register_viewport(this);
 	_update_audio_listener_2d();
-
 	if (is_inside_stage()) {
 		current_canvas = find_world_2d()->get_canvas();
 		RenderingSystem::get_singleton()->viewport_attach_canvas(viewport, current_canvas);
 	}
 }
 
+// A viewport without a world of its own shares the one around it.
 Ref<World2D> Viewport::find_world_2d() const {
 	ERR_READ_THREAD_GUARD_V(Ref<World2D>());
-	if (world_2d.is_valid()) {
+	if (world_2d.is_valid() || !parent) {
 		return world_2d;
-	} else if (parent) {
-		return parent->find_world_2d();
-	} else {
-		return Ref<World2D>();
 	}
+	return parent->find_world_2d();
 }
 
+// Reaches the whole subtree, except a sub viewport that no container shows.
 void Viewport::_propagate_drag_notification(Entity *in_node_arg, int in_what) {
-	// Send notification to in_node_arg and all children and descendant nodes of in_node_arg, except to SubViewports which are not children of a SubViewportContainer.
 	in_node_arg->notification(in_what);
-	bool is_svc = Object::cast_to<SubViewportContainer>(in_node_arg);
+	const bool is_container = Object::cast_to<SubViewportContainer>(in_node_arg);
 	for (int i = 0; i < in_node_arg->get_child_count(); i++) {
-		Entity *c = in_node_arg->get_child(i);
-		if (!is_svc && Object::cast_to<SubViewport>(c)) {
-			continue;
+		Entity *child = in_node_arg->get_child(i);
+		if (is_container || !Object::cast_to<SubViewport>(child)) {
+			_propagate_drag_notification(child, in_what);
 		}
-		Viewport::_propagate_drag_notification(c, in_what);
 	}
 }
 
@@ -1457,78 +1505,57 @@ Viewport::PositionalShadowAtlasQuadrantSubdiv Viewport::get_positional_shadow_at
 
 Ref<InputEvent> Viewport::_make_input_local(const Ref<InputEvent> &ev) {
 	if (ev.is_null()) {
-		return ev; // No transformation defined for null event
+		return ev;
 	}
-
-	Transform2D ai = get_final_transform().affine_inverse();
-	Ref<InputEventMouse> me = ev;
-	if (me.is_valid()) {
-		me = me->xformed_by(ai);
-		// For InputEventMouse, the global position is not adjusted by ev->xformed_by() and needs to be set separately.
-		me->set_global_position(me->get_position());
-		return me;
+	const Transform2D to_local = get_final_transform().affine_inverse();
+	Ref<InputEventMouse> mouse = ev;
+	if (mouse.is_null()) {
+		return ev->xformed_by(to_local);
 	}
-	return ev->xformed_by(ai);
+	mouse = mouse->xformed_by(to_local);
+	// Transforming leaves the global position alone.
+	mouse->set_global_position(mouse->get_position());
+	return mouse;
 }
 
 Vector2 Viewport::get_mouse_position() const {
 	ERR_READ_THREAD_GUARD_V(Vector2());
+	// Away from the main window only the last event says where the mouse is.
 	if (get_section_root_viewport() != Stage::get_singleton()->get_root()) {
-		// Rely on the most recent mouse coordinate from an InputEventMouse in push_input.
-		// In this case get_screen_transform is not applicable, because it is ambiguous.
 		return gui.last_mouse_pos;
-	} else if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_MOUSE) && !DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_EMBEDDED)) {
-		Transform2D xform = get_screen_transform_internal(true);
-		if (xform.determinant() == 0) {
-			// Screen transform can be non-invertible when the Window is minimized.
-			return Vector2();
-		}
-		return xform.affine_inverse().xform(DisplaySystem::get_singleton()->mouse_get_position());
-	} else {
-		// Fallback to Input for getting mouse position in case of emulated mouse.
+	}
+
+	const DisplaySystem *display = DisplaySystem::get_singleton();
+	if (!display->has_feature(DisplaySystemEnums::FEATURE_MOUSE) || display->has_feature(DisplaySystemEnums::FEATURE_EMBEDDED)) {
+		// An emulated mouse exists only in Input.
 		return get_screen_transform_internal().affine_inverse().xform(Input::get_singleton()->get_mouse_position());
 	}
+	const Transform2D to_screen = get_screen_transform_internal(true);
+	// A minimized window has no way back from the screen.
+	return to_screen.determinant() == 0 ? Vector2() : to_screen.affine_inverse().xform(display->mouse_get_position());
 }
 
 void Viewport::warp_mouse(const Vector2 &in_position) {
 	ERR_MAIN_THREAD_GUARD;
-	Transform2D xform = get_screen_transform_internal();
-	Vector2 gpos = xform.xform(in_position);
-	Input::get_singleton()->warp_mouse(gpos);
+	Input::get_singleton()->warp_mouse(get_screen_transform_internal().xform(in_position));
 }
 
+// Undoes the jump of an earlier warp in one axis of a relative motion. Warps
+// keep no state, so motion over half the length is taken to be that jump.
+static real_t unwrap_motion(real_t in_moved, real_t in_length) {
+	const real_t half = (in_moved >= 0.0f ? 1 : -1) * in_length * 0.5f;
+	return Math::fmod(in_moved + half, in_length) - half;
+}
+
+// Keeps the mouse inside a rectangle by jumping it to the other side. Returns
+// the motion without the jump. Everything is in viewport coordinates.
 Point2 Viewport::wrap_mouse_in_rect(const Vector2 &in_relative, const Rect2 &in_rect_arg) {
-	// Move the mouse cursor from its current position to a location bounded by `in_rect_arg`
-	// in accordance with a heuristic that takes the traveled distance `in_relative` of the mouse
-	// into account.
-
-	// All parameters are in viewport coordinates.
-	// in_relative denotes the distance to the previous mouse position.
-	// in_rect_arg denotes the area, in which the mouse should be confined in.
-
-	// The relative distance reported for the next event after a warp is in the boundaries of the
-	// size of the rect on that axis, but it may be greater, in which case there's no problem as
-	// fmod() will warp it, but if the pointer has moved in the opposite direction between the
-	// pointer relocation and the subsequent event, the reported relative distance will be less
-	// than the size of the rect and thus fmod() will be disabled for handling the situation.
-	// And due to this mouse warping mechanism being stateless, we need to apply some heuristics
-	// to detect the warp: if the relative distance is greater than the half of the size of the
-	// relevant rect (checked per each axis), it will be considered as the consequence of a former
-	// pointer warp.
-
-	const Point2 rel_sign(in_relative.x >= 0.0f ? 1 : -1, in_relative.y >= 0.0 ? 1 : -1);
-	const Size2 warp_margin = in_rect_arg.size * 0.5f;
-	const Point2 rel_warped(
-			Math::fmod(in_relative.x + rel_sign.x * warp_margin.x, in_rect_arg.size.x) - rel_sign.x * warp_margin.x,
-			Math::fmod(in_relative.y + rel_sign.y * warp_margin.y, in_rect_arg.size.y) - rel_sign.y * warp_margin.y);
-
-	const Point2 pos_local = get_mouse_position() - in_rect_arg.position;
-	const Point2 pos_warped(Math::fposmod(pos_local.x, in_rect_arg.size.x), Math::fposmod(pos_local.y, in_rect_arg.size.y));
-	if (pos_warped != pos_local) {
-		warp_mouse(pos_warped + in_rect_arg.position);
+	const Point2 inside = get_mouse_position() - in_rect_arg.position;
+	const Point2 wrapped(Math::fposmod(inside.x, in_rect_arg.size.x), Math::fposmod(inside.y, in_rect_arg.size.y));
+	if (wrapped != inside) {
+		warp_mouse(wrapped + in_rect_arg.position);
 	}
-
-	return rel_warped;
+	return Point2(unwrap_motion(in_relative.x, in_rect_arg.size.x), unwrap_motion(in_relative.y, in_rect_arg.size.y));
 }
 
 void Viewport::_gui_sort_roots() {
@@ -1602,67 +1629,81 @@ void Viewport::show_tooltip(Control *in_control) {
 		gui.tooltip_timer = Ref<StageTimer>();
 	}
 	gui.tooltip_control = in_control;
-	_gui_show_tooltip_at(in_control->get_size() / 2);
+	gui.tooltip_pos = in_control->get_screen_transform().xform(in_control->get_size() / 2);
+	_gui_show_tooltip();
 }
 
-void Viewport::_gui_show_tooltip() {
-	_gui_show_tooltip_at(gui.last_mouse_pos);
+// Space between a tooltip card and the screen edge, so the shadow and the card do not touch it.
+static constexpr int TOOLTIP_EDGE_MARGIN = 16;
+
+// Keeps one axis of a tooltip on screen. A tooltip past the far edge goes to
+// the other side of the cursor, or against the edge when that does not fit.
+static real_t fit_tooltip_axis(const Rect2 &in_rect_arg, const Rect2i &in_screen, real_t in_flipped, int in_axis) {
+	const real_t start = in_screen.position[in_axis];
+	const real_t end = in_screen.position[in_axis] + in_screen.size[in_axis];
+	if (in_rect_arg.size[in_axis] + in_rect_arg.position[in_axis] > end) {
+		return in_flipped < start ? end - in_rect_arg.size[in_axis] : in_flipped;
+	}
+	return MAX(in_rect_arg.position[in_axis], start);
 }
 
-void Viewport::_gui_show_tooltip_at(const Point2i &in_pos_arg) {
-	if (!gui.tooltip_control) {
-		return;
+Rect2 Viewport::_gui_tooltip_rect_at_cursor(const Size2 &in_size_arg, const Rect2i &in_visible, real_t in_scale) const {
+	Point2 offset = GET_PROJECT_SETTING_CACHED(Point2, "display/mouse_cursor/tooltip_position_offset");
+	offset *= in_scale;
+	Rect2 rect(gui.tooltip_pos + offset, in_size_arg);
+
+	// A native popup that fits itself needs no help.
+	if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_SELF_FITTING_WINDOWS) && !gui.tooltip_popup->is_embedded()) {
+		return rect;
+	}
+	const Point2 flipped = gui.tooltip_pos - rect.size - offset;
+	rect.position.x = fit_tooltip_axis(rect, in_visible, flipped.x, Vector2::AXIS_X);
+	rect.position.y = fit_tooltip_axis(rect, in_visible, flipped.y, Vector2::AXIS_Y);
+	return rect;
+}
+
+Rect2 Viewport::_gui_tooltip_rect_pointing(Control *in_owner, const Size2 &in_size_arg, const Rect2i &in_visible, const Ref<StyleBoxFlat> &in_style) {
+	const real_t scale = gui.tooltip_popup->content_scale_factor;
+	int radius = 0;
+	for (int corner = 0; corner < 4; corner++) {
+		radius = MAX(radius, in_style->get_corner_radius(Corner(corner)));
 	}
 
-	// Get the Control under cursor and the relevant tooltip text, if any.
-	Control *tooltip_owner = nullptr;
-	gui.tooltip_text = _gui_get_tooltip(
-			gui.tooltip_control,
-			gui.tooltip_control->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos),
-			&tooltip_owner);
-	gui.tooltip_text = gui.tooltip_text.strip_edges();
+	TooltipPlacement::Request request;
+	request.target = in_owner->get_screen_transform().xform(Rect2(Point2(), in_owner->get_size()));
+	request.cursor = gui.tooltip_pos;
+	request.card = in_size_arg;
+	request.visible = in_visible;
+	request.arrow = Math::ceil(TooltipArrow::get_height(in_style) * scale);
+	request.inset = request.arrow + Math::ceil(radius * scale);
+	request.margin = Math::ceil(TOOLTIP_EDGE_MARGIN * scale);
+	const TooltipPlacement placement = TooltipPlacement::place(request);
 
-	// Controls can implement `make_custom_tooltip` to provide their own tooltip.
-	// This should be a Control node which will be added as child to a TooltipPanel.
-	Control *base_tooltip = tooltip_owner->make_custom_tooltip(gui.tooltip_text);
+	// The arrow draws in the popup's own units. The window scale enlarges it.
+	gui.tooltip_popup->add_child(heap_new(TooltipArrow(placement.side, placement.tip / scale, in_size_arg / scale, in_style)));
+	return placement.card;
+}
 
-	// When the custom control is not visible, don't show any tooltip.
-	// This way, the custom tooltip from `ConnectionsDockTree` can create
-	// its own tooltip without conflicting with the default one, even an empty tooltip.
-	if (base_tooltip && !base_tooltip->is_visible()) {
-		heap_delete(base_tooltip);
-		return;
-	}
+Label *Viewport::_make_tooltip_label(const Control *in_owner) const {
+	Label *label = heap_new(Label);
+	label->set_theme_type_variation(CACHED_NAME("TooltipLabel"));
+	label->set_text(gui.tooltip_text);
+	const Point2 local = in_owner->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
+	label->set_auto_translate_mode(in_owner->get_tooltip_auto_translate_mode_at(local));
+	return label;
+}
 
-	if (gui.tooltip_text.is_empty() && !base_tooltip) {
-		return; // Nothing to show.
-	}
-
-	// Remove previous popup if we change something.
-	if (gui.tooltip_popup) {
-		heap_delete(gui.tooltip_popup);
-		gui.tooltip_popup = nullptr;
-	}
-
-	if (!tooltip_owner) {
-		return;
-	}
-
-	// Popup window which houses the tooltip content.
+// The popup window that holds the tooltip content. A null content gets a label.
+void Viewport::_build_tooltip_popup(Control *in_owner, Control *in_content) {
 	PopupPanel *panel = heap_new(PopupPanel);
 	panel->set_theme_type_variation(CACHED_NAME("TooltipPanel"));
 
-	// If no custom tooltip is given, use a default implementation.
-	if (!base_tooltip) {
-		gui.tooltip_label = heap_new(Label);
-		gui.tooltip_label->set_theme_type_variation(CACHED_NAME("TooltipLabel"));
-		gui.tooltip_label->set_text(gui.tooltip_text);
-		gui.tooltip_label->set_auto_translate_mode(tooltip_owner->get_tooltip_auto_translate_mode_at(tooltip_owner->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos)));
-		base_tooltip = gui.tooltip_label;
+	if (!in_content) {
+		gui.tooltip_label = _make_tooltip_label(in_owner);
+		in_content = gui.tooltip_label;
 		panel->connect(SCENE_NAME(mouse_entered), member_callable(this, &Viewport::_gui_cancel_tooltip));
 	}
-
-	base_tooltip->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
+	in_content->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
 
 	panel->set_flag(Window::FLAG_NO_FOCUS, true);
 	panel->set_flag(Window::FLAG_POPUP, false);
@@ -1670,761 +1711,687 @@ void Viewport::_gui_show_tooltip_at(const Point2i &in_pos_arg) {
 	panel->set_wrap_controls(true);
 	panel->set_default_canvas_item_texture_filter(get_default_canvas_item_texture_filter());
 	panel->set_default_canvas_item_texture_repeat(get_default_canvas_item_texture_repeat());
-	panel->add_child(base_tooltip);
+	panel->add_child(in_content);
 	panel->gui_parent = this;
 
 	gui.tooltip_popup = panel;
+	in_owner->add_child(panel);
+}
 
-	tooltip_owner->add_child(gui.tooltip_popup);
-
-	Window *window = Object::cast_to<Window>(gui.tooltip_popup->get_embedder());
-	if (!window) { // Not embedded.
-		window = gui.tooltip_popup->get_parent_visible_window();
+void Viewport::_place_tooltip_popup(Control *in_owner) {
+	Window *popup = gui.tooltip_popup;
+	Window *window = Object::cast_to<Window>(popup->get_embedder());
+	if (!window) {
+		window = popup->get_parent_visible_window();
 	}
-	Size2 scale = get_popup_base_transform().get_scale();
-	real_t popup_scale = MIN(scale.x, scale.y);
-	Point2 tooltip_offset = GET_PROJECT_SETTING_CACHED(Point2, "display/mouse_cursor/tooltip_position_offset");
-	tooltip_offset *= popup_scale;
-	Rect2 r(gui.tooltip_pos + tooltip_offset, gui.tooltip_popup->get_contents_minimum_size());
-	Rect2i vr;
-	if (gui.tooltip_popup->is_embedded()) {
-		vr = gui.tooltip_popup->get_embedder()->get_visible_rect();
+
+	const Size2 base_scale = get_popup_base_transform().get_scale();
+	const real_t scale = MIN(base_scale.x, base_scale.y);
+	Rect2i visible;
+	if (popup->is_embedded()) {
+		visible = popup->get_embedder()->get_visible_rect();
 	} else {
-		vr = window->get_usable_parent_rect();
+		visible = window->get_usable_parent_rect();
 	}
-	panel->content_scale_factor = popup_scale;
-	r.size *= popup_scale;
-	r.size = r.size.ceil();
-	r.size = r.size.min(panel->get_max_size());
+	popup->content_scale_factor = scale;
+	Size2 card_size = popup->get_contents_minimum_size() * scale;
+	card_size = card_size.ceil().min(popup->get_max_size());
 
-	if (!DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_SELF_FITTING_WINDOWS) || gui.tooltip_popup->is_embedded()) {
-		if (r.size.x + r.position.x > vr.size.x + vr.position.x) {
-			// Place it in the opposite direction. If it fails, just hug the border.
-			r.position.x = gui.tooltip_pos.x - r.size.x - tooltip_offset.x;
+	// A card style whose shadow leaves a margin has room for an arrow. A popup
+	// only keeps that margin when it can draw transparent.
+	const Ref<StyleBoxFlat> card_style = popup->get_theme_stylebox(SCENE_NAME(panel));
+	const bool has_arrow_room = TooltipArrow::get_height(card_style) > 0 && (DisplaySystem::get_singleton()->is_window_transparency_available() || popup->is_embedded());
+	const Rect2 rect = has_arrow_room ? _gui_tooltip_rect_pointing(in_owner, card_size, visible, card_style) : _gui_tooltip_rect_at_cursor(card_size, visible, scale);
 
-			if (r.position.x < vr.position.x) {
-				r.position.x = vr.position.x + vr.size.x - r.size.x;
-			}
-		} else if (r.position.x < vr.position.x) {
-			r.position.x = vr.position.x;
-		}
-
-		if (r.size.y + r.position.y > vr.size.y + vr.position.y) {
-			// Same as above.
-			r.position.y = gui.tooltip_pos.y - r.size.y - tooltip_offset.y;
-
-			if (r.position.y < vr.position.y) {
-				r.position.y = vr.position.y + vr.size.y - r.size.y;
-			}
-		} else if (r.position.y < vr.position.y) {
-			r.position.y = vr.position.y;
-		}
-	}
-
-	DisplaySystemEnums::WindowID active_popup = DisplaySystem::get_singleton()->window_get_active_popup();
+	const DisplaySystemEnums::WindowID active_popup = DisplaySystem::get_singleton()->window_get_active_popup();
 	if (active_popup == DisplaySystemEnums::INVALID_WINDOW_ID || active_popup == window->get_window_id()) {
-		gui.tooltip_popup->popup(r);
+		popup->popup(rect);
 	}
-	gui.tooltip_popup->child_controls_changed();
+	popup->child_controls_changed();
 }
 
+void Viewport::_gui_show_tooltip() {
+	if (!gui.tooltip_control) {
+		return;
+	}
+
+	Control *owner = nullptr;
+	const Point2 local = gui.tooltip_control->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
+	gui.tooltip_text = _gui_get_tooltip(gui.tooltip_control, local, &owner).strip_edges();
+
+	// A control can build its own content. A hidden one means it shows its own
+	// tooltip some other way.
+	Control *content = owner->make_custom_tooltip(gui.tooltip_text);
+	if (content && !content->is_visible()) {
+		heap_delete(content);
+		return;
+	}
+	if (!content && gui.tooltip_text.is_empty()) {
+		return;
+	}
+
+	if (gui.tooltip_popup) {
+		heap_delete(gui.tooltip_popup);
+		gui.tooltip_popup = nullptr;
+	}
+	_build_tooltip_popup(owner, content);
+	_place_tooltip_popup(owner);
+}
+
+// Input that lands on a point, so a mouse filter can stop it.
+static bool is_pointer_input(const Ref<InputEvent> &in_event) {
+	return Object::cast_to<InputEventMouse>(*in_event) || Object::cast_to<InputEventScreenDrag>(*in_event) || Object::cast_to<InputEventScreenTouch>(*in_event);
+}
+
+static bool is_wheel_turn(const Ref<InputEvent> &in_event) {
+	const Ref<InputEventMouseButton> button = in_event;
+	if (button.is_null()) {
+		return false;
+	}
+	const MouseButton index = button->get_button_index();
+	return index == MouseButton::WHEEL_UP || index == MouseButton::WHEEL_DOWN || index == MouseButton::WHEEL_LEFT || index == MouseButton::WHEEL_RIGHT;
+}
+
+// Offers the event to the control and then to its ancestors, until one stops it.
 void Viewport::_gui_call_input(Control *in_control, const Ref<InputEvent> &in_input) {
-	Ref<InputEvent> ev = in_input;
+	const bool is_pointer = is_pointer_input(in_input);
+	const bool is_wheel = is_wheel_turn(in_input);
+	Ref<InputEvent> event = in_input;
 
-	// Returns true if an event should be impacted by a control's mouse filter.
-	bool is_pointer_event = Ref<InputEventMouse>(in_input).is_valid() || Ref<InputEventScreenDrag>(in_input).is_valid() || Ref<InputEventScreenTouch>(in_input).is_valid();
-
-	Ref<InputEventMouseButton> mb = in_input;
-	bool is_scroll_event = mb.is_valid() &&
-			(mb->get_button_index() == MouseButton::WHEEL_DOWN ||
-					mb->get_button_index() == MouseButton::WHEEL_UP ||
-					mb->get_button_index() == MouseButton::WHEEL_LEFT ||
-					mb->get_button_index() == MouseButton::WHEEL_RIGHT);
-
-	CanvasItem *ci = in_control;
-	while (ci) {
-		Control *control = Object::cast_to<Control>(ci);
+	for (CanvasItem *item = in_control; item; item = item->get_parent_item()) {
+		Control *control = Object::cast_to<Control>(item);
 		if (control) {
 			if (control->get_mouse_filter_with_override() != Control::MOUSE_FILTER_IGNORE) {
-				control->_call_gui_input(ev);
+				control->_call_gui_input(event);
 			}
-
 			if (!control->is_inside_stage() || control->is_set_as_top_level()) {
-				break;
+				return;
 			}
-			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP && is_pointer_event && !(is_scroll_event && control->data.force_pass_scroll_events)) {
-				// Mouse, ScreenDrag and ScreenTouch events are stopped by default with MOUSE_FILTER_STOP, unless we have a scroll event and force_pass_scroll_events set to true
+			// A stopping control ends pointer input. It can let the wheel through.
+			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP && is_pointer && !(is_wheel && control->data.force_pass_scroll_events)) {
 				set_input_as_handled();
-				break;
+				return;
 			}
 		}
-
-		if (is_input_handled()) {
-			// Break when the event is set to handled in a child Control node or after physics picking in SubViewport.
-			break;
+		// A child control, or picking in a sub viewport, may have taken it.
+		if (is_input_handled() || item->is_set_as_top_level()) {
+			return;
 		}
-
-		if (ci->is_set_as_top_level()) {
-			break;
-		}
-
-		ev = ev->xformed_by(ci->get_transform()); // Transform event upwards.
-		ci = ci->get_parent_item();
+		event = event->xformed_by(item->get_transform());
 	}
 }
 
-void Viewport::_gui_call_notification(Control *in_control, int in_what) {
-	CanvasItem *ci = in_control;
-	while (ci) {
-		Control *control = Object::cast_to<Control>(ci);
-		if (control) {
-			if (control->get_mouse_filter_with_override() != Control::MOUSE_FILTER_IGNORE) {
-				control->notification(in_what);
-			}
-
-			if (!control->is_inside_stage()) {
-				break;
-			}
-
-			if (!control->is_inside_stage() || control->is_set_as_top_level()) {
-				break;
-			}
-			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-				break;
-			}
-		}
-
-		if (ci->is_set_as_top_level()) {
-			break;
-		}
-
-		ci = ci->get_parent_item();
-	}
-}
-
-// `gui_find_control` doesn't take embedded windows into account. So the caller of this function
-// needs to make sure, that there is no embedded window at the specified position.
+// Looks at this viewport's own controls. The caller first rules out an
+// embedded window at the point.
 Control *Viewport::gui_find_control(const Point2 &in_global) {
 	ERR_MAIN_THREAD_GUARD_V(nullptr);
 
 	_gui_sort_roots();
 
-	for (List<Control *>::Element *E = gui.roots.back(); E; E = E->prev()) {
-		Control *sw = E->get();
-		if (!sw->is_visible_in_stage()) {
+	// The last root draws on top, so it is asked first.
+	for (List<Control *>::Element *element = gui.roots.back(); element; element = element->prev()) {
+		Control *root = element->get();
+		if (!root->is_visible_in_stage()) {
 			continue;
 		}
-
-		Transform2D xform;
-		CanvasItem *pci = sw->get_parent_item();
-		if (pci) {
-			xform = pci->get_global_transform_with_canvas();
-		} else {
-			xform = sw->get_canvas_transform();
-		}
-
-		Control *ret = _gui_find_control_at_pos(sw, in_global, xform);
-		if (ret) {
-			return ret;
+		const CanvasItem *above = root->get_parent_item();
+		const Transform2D base = above ? above->get_global_transform_with_canvas() : root->get_canvas_transform();
+		Control *found = _gui_find_control_at_pos(root, in_global, base);
+		if (found) {
+			return found;
 		}
 	}
-
 	return nullptr;
+}
+
+Control *Viewport::_gui_find_control_in_children(CanvasItem *in_node_arg, const Point2 &in_global, const Transform2D &in_xform) {
+	for (int i = in_node_arg->get_child_count() - 1; i >= 0; i--) {
+		CanvasItem *child = Object::cast_to<CanvasItem>(in_node_arg->get_child(i));
+		if (!child || child->is_set_as_top_level()) {
+			continue;
+		}
+		Control *found = _gui_find_control_at_pos(child, in_global, in_xform);
+		if (found) {
+			return found;
+		}
+	}
+	return nullptr;
+}
+
+// Whether the control itself takes the point. The drag preview never does.
+bool Viewport::_gui_takes_point(const Control *in_control, const Point2 &in_local) {
+	if (in_control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_IGNORE || !in_control->has_point(in_local)) {
+		return false;
+	}
+	const Control *preview = _gui_get_drag_preview();
+	return !preview || (in_control != preview && !preview->is_ancestor_of(in_control));
 }
 
 Control *Viewport::_gui_find_control_at_pos(CanvasItem *in_node_arg, const Point2 &in_global, const Transform2D &in_xform) {
 	if (!in_node_arg->is_visible()) {
-		return nullptr; // Canvas item hidden, discard.
+		return nullptr;
 	}
-
-	Transform2D matrix = in_xform * in_node_arg->get_transform();
-	// matrix.determinant() == 0.0f implies that node does not exist on scene
+	const Transform2D matrix = in_xform * in_node_arg->get_transform();
+	// A collapsed transform has no inside to hit.
 	if (matrix.determinant() == 0.0f) {
 		return nullptr;
 	}
 
-	Control *c = Object::cast_to<Control>(in_node_arg);
-
-	if (!c || !c->is_clipping_contents() || c->has_point(matrix.affine_inverse().xform(in_global))) {
-		for (int i = in_node_arg->get_child_count() - 1; i >= 0; i--) {
-			CanvasItem *ci = Object::cast_to<CanvasItem>(in_node_arg->get_child(i));
-			if (!ci || ci->is_set_as_top_level()) {
-				continue;
-			}
-
-			Control *ret = _gui_find_control_at_pos(ci, in_global, matrix);
-			if (ret) {
-				return ret;
-			}
+	Control *control = Object::cast_to<Control>(in_node_arg);
+	if (!control || !control->is_clipping_contents() || control->has_point(matrix.affine_inverse().xform(in_global))) {
+		Control *found = _gui_find_control_in_children(in_node_arg, in_global, matrix);
+		if (found) {
+			return found;
 		}
 	}
-
-	if (!c || c->get_mouse_filter_with_override() == Control::MOUSE_FILTER_IGNORE) {
-		return nullptr;
-	}
-
-	matrix.affine_invert();
-	if (!c->has_point(matrix.xform(in_global))) {
-		return nullptr;
-	}
-
-	Control *drag_preview = _gui_get_drag_preview();
-	if (!drag_preview || (c != drag_preview && !drag_preview->is_ancestor_of(c))) {
-		return c;
-	}
-
-	return nullptr;
+	return control && _gui_takes_point(control, matrix.affine_inverse().xform(in_global)) ? control : nullptr;
 }
 
 bool Viewport::_gui_drop(Control *in_at_control, Point2 in_at_pos, bool in_just_check) {
-	// Attempt drop, try parent controls too.
-	CanvasItem *ci = in_at_control;
-	Viewport *section_root = get_section_root_viewport();
-	while (ci) {
-		Control *control = Object::cast_to<Control>(ci);
-		if (control) {
-			if (control->can_drop_data(in_at_pos, section_root->gui.drag_data)) {
-				if (!in_just_check) {
-					control->drop_data(in_at_pos, section_root->gui.drag_data);
-				}
+	const Viewport *section_root = get_section_root_viewport();
 
-				return true;
+	// The control under the mouse is asked first, then its ancestors.
+	for (CanvasItem *item = in_at_control; item; item = item->get_parent_item()) {
+		Control *control = Object::cast_to<Control>(item);
+		if (control && control->can_drop_data(in_at_pos, section_root->gui.drag_data)) {
+			if (!in_just_check) {
+				control->drop_data(in_at_pos, section_root->gui.drag_data);
 			}
-
-			if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-				break;
-			}
+			return true;
 		}
-
-		in_at_pos = ci->get_transform().xform(in_at_pos);
-
-		if (ci->is_set_as_top_level()) {
-			break;
+		if (control && control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
+			return false;
 		}
+		in_at_pos = item->get_transform().xform(in_at_pos);
+		if (item->is_set_as_top_level()) {
+			return false;
+		}
+	}
+	return false;
+}
 
-		ci = ci->get_parent_item();
+// A copy of a positioned event, in the coordinates of the control it goes to.
+template <typename T>
+static Ref<T> copy_for_control(const Ref<T> &in_event, const Control *in_control) {
+	Ref<T> copy = in_event->xformed_by(Transform2D());
+	copy->set_position(in_control->get_global_transform_with_canvas().affine_inverse().xform(in_event->get_position()));
+	return copy;
+}
+
+// A held stick reports motion again and again. Only its first report counts.
+static bool is_fresh_press(const Ref<InputEvent> &in_event, const StringName &in_action) {
+	if (Object::cast_to<InputEventJoypadMotion>(*in_event)) {
+		return in_event->is_action_pressed(in_action) && Input::get_singleton()->is_action_just_pressed_by_event(in_action, in_event);
+	}
+	return in_event->is_action_pressed(in_action, true, true);
+}
+
+static void report_click_to_debugger(const Control *in_control) {
+#ifdef DEBUG_ENABLED
+	if (EngineDebugger::get_singleton()) {
+		const Array clicked = { in_control->get_path(), in_control->get_class() };
+		EngineDebugger::get_singleton()->send_message("scene:click_ctrl", clicked);
+	}
+#endif
+}
+
+// Gives the press to a control. The control under the first button keeps every
+// later button until all of them are up.
+bool Viewport::_try_take_mouse_focus(const Ref<InputEventMouseButton> &in_button) {
+	const MouseButtonMask bit = mouse_button_to_mask(in_button->get_button_index());
+	if (!gui.mouse_focus_mask.is_empty() && !gui.mouse_focus_mask.has_flag(bit)) {
+		if (!gui.mouse_focus) {
+			return false;
+		}
+		gui.mouse_focus_mask.set_flag(bit);
+		return true;
 	}
 
+	gui.mouse_focus = gui_find_control(in_button->get_position());
+	const bool is_left = in_button->get_button_index() == MouseButton::LEFT;
+	if (!gui.mouse_focus) {
+		// A click hides the focus ring even when the focus stays where it is.
+		if (gui.key_focus && is_left && _can_hide_focus_state()) {
+			gui.hide_focus = true;
+			gui.key_focus->queue_redraw();
+		}
+		return false;
+	}
+
+	gui.mouse_focus_mask.set_flag(bit);
+	if (is_left) {
+		gui.drag_accum = Vector2();
+		gui.drag_attempted = false;
+	}
+	return true;
+}
+
+// Focus goes to the clicked control, or to the first ancestor that takes it.
+void Viewport::_focus_clicked_control(Control *in_control) {
+	for (CanvasItem *item = in_control; item; item = item->get_parent_item()) {
+		Control *control = Object::cast_to<Control>(item);
+		if (control && control->_is_focusable()) {
+			// Focusing a control the mouse does not hover breaks drags that have
+			// another button down.
+			if (gui.mouse_over_hierarchy.has(control->get_instance_id())) {
+				// A click makes no sound and shows no focus ring.
+				control->grab_focus(true);
+			}
+			return;
+		}
+		if ((control && control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) || item->is_set_as_top_level()) {
+			return;
+		}
+	}
+}
+
+void Viewport::_gui_press_mouse(const Ref<InputEventMouseButton> &in_button) {
+	const MouseButton index = in_button->get_button_index();
+	if (gui.dragging && index == MouseButton::RIGHT) {
+		_perform_drop();
+		set_input_as_handled();
+		return;
+	}
+	if (!_try_take_mouse_focus(in_button)) {
+		return;
+	}
+	ASSERT_IN_DEV_BUILD(gui.mouse_focus);
+
+	const Ref<InputEventMouseButton> local = copy_for_control(in_button, gui.mouse_focus);
+	report_click_to_debugger(gui.mouse_focus);
+	if (index == MouseButton::LEFT) {
+		_focus_clicked_control(gui.mouse_focus);
+	}
+
+	// Taking the focus can hide the control, which drops the mouse focus.
+	if (gui.mouse_focus && gui.mouse_focus->can_run()) {
+		_gui_call_input(gui.mouse_focus, local);
+	}
+	// A forced drag is dropped by a click.
+	if (gui.dragging && index == MouseButton::LEFT) {
+		_perform_drop(gui.mouse_focus);
+	}
+	_gui_cancel_tooltip();
+}
+
+void Viewport::_gui_release_mouse(const Ref<InputEventMouseButton> &in_button) {
+	if (gui.dragging && in_button->get_button_index() == MouseButton::LEFT) {
+		_perform_drop(gui.drag_mouse_over);
+	}
+	gui.mouse_focus_mask.clear_flag(mouse_button_to_mask(in_button->get_button_index()));
+
+	// Only a press that reached a control has a release to send.
+	Control *receiver = gui.mouse_focus;
+	if (!receiver) {
+		return;
+	}
+	const Ref<InputEventMouseButton> local = copy_for_control(in_button, receiver);
+	// Let go before the call, or a popup opened by the press never sees it end.
+	if (gui.mouse_focus_mask.is_empty()) {
+		gui.mouse_focus = nullptr;
+	}
+	if (receiver->can_run()) {
+		_gui_call_input(receiver, local);
+	}
+}
+
+bool Viewport::_try_take_drag_data(Control *in_control, const Point2 &in_origin, Viewport *in_section_root) {
+	in_section_root->gui.global_dragging = true;
+	in_section_root->gui.drag_data = in_control->get_drag_data(in_control->get_global_transform_with_canvas().affine_inverse().xform(in_origin));
+	if (in_section_root->gui.drag_data.get_type() != Variant::NIL) {
+		gui.mouse_focus = nullptr;
+		gui.mouse_focus_mask.clear();
+		gui.dragging = true;
+		return true;
+	}
+
+	if (_gui_get_drag_preview()) {
+		PRINT_ERROR("Don't set a drag preview and return null data. Preview was deleted and drag request ignored.");
+		_delete_drag_preview();
+	}
+	in_section_root->gui.global_dragging = false;
 	return false;
+}
+
+// Asks the pressed control and then its ancestors for something to drag.
+void Viewport::_ask_for_drag_data(const Point2 &in_origin, Viewport *in_section_root) {
+	for (CanvasItem *item = gui.mouse_focus; item; item = item->get_parent_item()) {
+		Control *control = Object::cast_to<Control>(item);
+		if (control) {
+			if (_try_take_drag_data(control, in_origin, in_section_root) || control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
+				return;
+			}
+		}
+		if (item->is_set_as_top_level()) {
+			return;
+		}
+	}
+}
+
+// Moving the held left button far enough starts a drag, once per press.
+void Viewport::_start_drag_if_far_enough(const Ref<InputEventMouseMotion> &in_motion, Viewport *in_section_root) {
+	if (gui.drag_attempted || !gui.mouse_focus || !in_section_root || in_section_root->gui.global_dragging || !in_motion->get_button_mask().has_flag(MouseButtonMask::LEFT)) {
+		return;
+	}
+	gui.drag_accum += in_motion->get_relative();
+	if (gui.drag_accum.length() <= gui.drag_threshold) {
+		return;
+	}
+
+	_ask_for_drag_data(in_motion->get_position() - gui.drag_accum, in_section_root);
+	gui.drag_attempted = true;
+	if (gui.dragging) {
+		Viewport::_propagate_drag_notification(in_section_root, NOTIFICATION_DRAG_BEGIN);
+	}
+}
+
+// A shown tooltip stays up while the text under the mouse stays the same.
+bool Viewport::_try_keep_tooltip(Control *in_over, const Point2 &in_mouse) {
+	if (gui.tooltip_control) {
+		const Point2 local = gui.tooltip_control->get_global_transform_with_canvas().affine_inverse().xform(in_mouse);
+		if (_gui_get_tooltip(in_over, local).strip_edges() == gui.tooltip_text) {
+			return true;
+		}
+	}
+	_gui_cancel_tooltip();
+	return false;
+}
+
+// Restarts the wait when the mouse reaches a new control or moves over 5 pixels.
+void Viewport::_schedule_tooltip(Control *in_over, const Point2 &in_local) {
+	const Vector2 on_screen = in_over->get_screen_transform().xform(in_local);
+	if (in_over == gui.tooltip_control && gui.tooltip_pos.distance_squared_to(on_screen) <= 25) {
+		return;
+	}
+	if (gui.tooltip_timer.is_valid()) {
+		gui.tooltip_timer->release_connections();
+	}
+	gui.tooltip_control = in_over;
+	gui.tooltip_pos = on_screen;
+	gui.tooltip_timer = get_stage()->create_timer(gui.tooltip_delay);
+	gui.tooltip_timer->set_ignore_time_scale(true);
+	gui.tooltip_timer->connect("timeout", member_callable(this, &Viewport::_gui_show_tooltip));
+}
+
+// The first shape other than the arrow that a control or an ancestor asks for.
+DisplaySystemEnums::CursorShape Viewport::_get_cursor_shape_at(Control *in_control, Point2 in_local) const {
+	for (Control *control = in_control; control; control = control->get_parent_control()) {
+		Control::CursorShape shape = Control::CURSOR_ARROW;
+		if (!gui.mouse_focus_mask.is_empty() || control->has_point(in_local)) {
+			shape = control->get_cursor_shape(in_local);
+		}
+		in_local = control->get_transform().xform(in_local);
+		if (shape != Control::CURSOR_ARROW || control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP || control->is_set_as_top_level()) {
+			return (DisplaySystemEnums::CursorShape)shape;
+		}
+	}
+	return DisplaySystemEnums::CURSOR_ARROW;
+}
+
+// Moves the preview and asks the control under it whether it takes the data.
+void Viewport::_move_drag(const Point2 &in_mouse, const Viewport *in_section_root, DisplaySystemEnums::CursorShape &io_cursor) {
+	Control *preview = _gui_get_drag_preview();
+	if (preview) {
+		preview->set_position(preview->get_canvas_transform().affine_inverse().xform(in_mouse));
+	}
+
+	gui.drag_mouse_over = in_section_root->gui.target_control;
+	if (!gui.drag_mouse_over) {
+		return;
+	}
+	if (!_gui_drop(gui.drag_mouse_over, gui.drag_mouse_over->get_local_mouse_position(), true)) {
+		gui.drag_mouse_over = nullptr;
+	}
+	io_cursor = gui.drag_mouse_over ? DisplaySystemEnums::CURSOR_CAN_DROP : DisplaySystemEnums::CURSOR_FORBIDDEN;
+}
+
+// Sends the motion to the control under the mouse, and reads its cursor shape.
+void Viewport::_deliver_motion(Control *in_over, const Ref<InputEventMouseMotion> &in_motion, DisplaySystemEnums::CursorShape &io_cursor) {
+	const Transform2D localizer = in_over->get_global_transform_with_canvas().affine_inverse();
+	const Point2 mouse = in_motion->get_position();
+	const Point2 local_pos = localizer.xform(mouse);
+
+	const Ref<InputEventMouseMotion> local = in_motion->xformed_by(Transform2D());
+	local->set_global_position(mouse);
+	local->set_velocity(localizer.basis_xform(in_motion->get_velocity()));
+	local->set_relative(localizer.basis_xform(in_motion->get_relative()));
+	local->set_position(local_pos);
+
+	// Tooltips only come up while no button is down.
+	if (local->get_button_mask().is_empty()) {
+		const bool kept = gui.tooltip_popup && _try_keep_tooltip(in_over, mouse);
+		if (!kept && in_over->can_run()) {
+			_schedule_tooltip(in_over, local_pos);
+		}
+	}
+
+	io_cursor = _get_cursor_shape_at(in_over, local_pos);
+	if (in_over->can_run()) {
+		_gui_call_input(in_over, local);
+	}
+}
+
+void Viewport::_gui_handle_motion(const Ref<InputEventMouseMotion> &in_motion) {
+	const Point2 mouse = in_motion->get_position();
+	Viewport *section_root = get_section_root_viewport();
+	_start_drag_if_far_enough(in_motion, section_root);
+
+	// A held button keeps the motion with its control.
+	Control *over = gui.mouse_focus;
+	if (!over && gui.mouse_in_viewport) {
+		over = gui_find_control(mouse);
+	}
+
+	DisplaySystemEnums::CursorShape cursor = (DisplaySystemEnums::CursorShape)Input::get_singleton()->get_default_cursor_shape();
+	if (over) {
+		_deliver_motion(over, in_motion, cursor);
+	}
+	// The viewport where the drag started drives it.
+	if (gui.dragging) {
+		_move_drag(mouse, section_root, cursor);
+	}
+
+	// A container leaves the cursor to the viewport inside it.
+	const bool owns_cursor = gui.dragging || (!section_root->gui.global_dragging && !Object::cast_to<SubViewportContainer>(over));
+	if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_CURSOR_SHAPE) && owns_cursor) {
+		DisplaySystem::get_singleton()->cursor_set_shape(cursor);
+	}
+}
+
+// Returns whether the touch is used up. A finger stays with the control it
+// first landed on.
+bool Viewport::_try_deliver_touch(const Ref<InputEventScreenTouch> &in_touch) {
+	const int finger = in_touch->get_index();
+	if (in_touch->is_pressed()) {
+		Control *over = gui_find_control(in_touch->get_position());
+		if (!over) {
+			return false;
+		}
+		gui.touch_focus[finger] = over->get_instance_id();
+		if (over->can_run()) {
+			_gui_call_input(over, copy_for_control(in_touch, over));
+		}
+		return true;
+	}
+
+	const ObjectID held = gui.touch_focus[finger];
+	Control *over = held.is_valid() ? ObjectRegistry::get_instance<Control>(held) : nullptr;
+	if (over && over->can_run()) {
+		_gui_call_input(over, copy_for_control(in_touch, over));
+	}
+	gui.touch_focus.erase(finger);
+	return true;
+}
+
+bool Viewport::_try_deliver_gesture(const Ref<InputEventGesture> &in_gesture) {
+	_gui_cancel_tooltip();
+
+	Control *over = gui_find_control(in_gesture->get_position());
+	if (!over) {
+		return false;
+	}
+	if (over->can_run()) {
+		_gui_call_input(over, copy_for_control(in_gesture, over));
+	}
+	return true;
+}
+
+bool Viewport::_try_deliver_screen_drag(const Ref<InputEventScreenDrag> &in_drag) {
+	const ObjectID held = gui.touch_focus[in_drag->get_index()];
+	Control *over = held.is_valid() ? ObjectRegistry::get_instance<Control>(held) : nullptr;
+	if (!over) {
+		over = gui_find_control(in_drag->get_position());
+	}
+	if (!over) {
+		return false;
+	}
+	if (over->can_run()) {
+		const Transform2D localizer = over->get_global_transform_with_canvas().affine_inverse();
+		const Ref<InputEventScreenDrag> local = copy_for_control(in_drag, over);
+		local->set_velocity(localizer.basis_xform(in_drag->get_velocity()));
+		local->set_relative(localizer.basis_xform(in_drag->get_relative()));
+		_gui_call_input(over, local);
+	}
+	return true;
+}
+
+// Touches, gestures and screen drags. Returns whether a control used it.
+bool Viewport::_try_deliver_touch_input(const Ref<InputEvent> &in_event) {
+	const Ref<InputEventScreenTouch> touch = in_event;
+	if (touch.is_valid()) {
+		return _try_deliver_touch(touch);
+	}
+	const Ref<InputEventGesture> gesture = in_event;
+	if (gesture.is_valid()) {
+		return _try_deliver_gesture(gesture);
+	}
+	const Ref<InputEventScreenDrag> drag = in_event;
+	return drag.is_valid() && _try_deliver_screen_drag(drag);
+}
+
+// Escape cancels a drag first, then a tooltip. Returns whether that used it up.
+bool Viewport::_try_cancel_with_escape(const Ref<InputEvent> &in_event) {
+	if (!in_event->is_action_pressed(CACHED_NAME("ui_cancel"))) {
+		return false;
+	}
+	if (gui.dragging && Input::get_singleton()->is_action_just_pressed(CACHED_NAME("ui_cancel"))) {
+		_perform_drop();
+		set_input_as_handled();
+		return true;
+	}
+
+	Control *tooltip_control = gui.tooltip_control;
+	_gui_cancel_tooltip();
+	if (!gui.tooltip_popup) {
+		return false;
+	}
+	// Some platforms report a motion when the popup goes. Remembering the
+	// control keeps that motion from starting the tooltip again.
+	gui.tooltip_control = tooltip_control;
+	// Nothing else reacts, so Escape over a tooltip does not also deselect.
+	set_input_as_handled();
+	return true;
+}
+
+// The control keyboard navigation starts from while none has the focus.
+Control *Viewport::_find_first_root_control() const {
+	for (int i = 0; i < get_child_count(true); i++) {
+		Control *control = Object::cast_to<Control>(get_child(i, true));
+		if (control && control->is_visible_in_stage() && !control->is_set_as_top_level()) {
+			return control;
+		}
+	}
+	return nullptr;
+}
+
+void Viewport::_navigate_focus(Control *in_from, const Ref<InputEvent> &in_event) {
+	Control *next = nullptr;
+	bool is_navigation = false;
+	if (is_fresh_press(in_event, CACHED_NAME("ui_focus_next"))) {
+		next = in_from->find_next_valid_focus();
+		is_navigation = true;
+	}
+	if (is_fresh_press(in_event, CACHED_NAME("ui_focus_prev"))) {
+		next = in_from->find_prev_valid_focus();
+		is_navigation = true;
+	}
+	if (is_fresh_press(in_event, CACHED_NAME("ui_accessibility_drag_and_drop"))) {
+		if (gui_is_dragging()) {
+			in_from->accessibility_drop();
+		} else {
+			in_from->accessibility_drag();
+		}
+	}
+
+	const struct {
+		StringName action;
+		Side side;
+	} directions[] = {
+		{ CACHED_NAME("ui_up"), SIDE_TOP },
+		{ CACHED_NAME("ui_left"), SIDE_LEFT },
+		{ CACHED_NAME("ui_right"), SIDE_RIGHT },
+		{ CACHED_NAME("ui_down"), SIDE_BOTTOM },
+	};
+	for (const auto &direction : directions) {
+		if (is_fresh_press(in_event, direction.action)) {
+			next = in_from->_get_focus_neighbor(direction.side);
+			is_navigation = true;
+		}
+	}
+
+	if (next) {
+		play_theme_sound(next->get_theme_sound(CACHED_NAME("focus_sound")));
+		next->grab_focus();
+		set_input_as_handled();
+	} else if (is_navigation && gui.hide_focus && gui.key_focus) {
+		// Nowhere to go, so show where the focus already is.
+		gui.hide_focus = false;
+		gui.key_focus->queue_redraw();
+	}
+}
+
+// Keys, pad buttons and other actions go to the focused control, then move it.
+void Viewport::_gui_handle_action(const Ref<InputEvent> &in_event) {
+	if (_try_cancel_with_escape(in_event)) {
+		return;
+	}
+	if (gui.key_focus && !gui.key_focus->is_visible_in_stage()) {
+		gui.key_focus->release_focus();
+	}
+	if (gui.key_focus) {
+		if (gui.key_focus->can_run()) {
+			gui.key_focus->_call_gui_input(in_event);
+		}
+		if (is_input_handled()) {
+			return;
+		}
+	}
+
+	Control *from = gui.key_focus ? gui.key_focus : _find_first_root_control();
+	if (from && in_event->is_pressed()) {
+		_navigate_focus(from, in_event);
+	}
 }
 
 void Viewport::_gui_input_event(Ref<InputEvent> in_event) {
 	RETURN_IF(in_event.is_null());
 
-	Ref<InputEventMouseButton> mb = in_event;
-	if (mb.is_valid()) {
-		Point2 mpos = mb->get_position();
-		if (mb->is_pressed()) {
-			if (gui.dragging && mb->get_button_index() == MouseButton::RIGHT) {
-				_perform_drop();
-				set_input_as_handled();
-				return;
-			}
-			MouseButtonMask button_mask = mouse_button_to_mask(mb->get_button_index());
-			if (!gui.mouse_focus_mask.is_empty() && !gui.mouse_focus_mask.has_flag(button_mask)) {
-				if (!gui.mouse_focus) {
-					return;
-				}
-
-				// Do not steal mouse focus and stuff while a focus mask without the current mouse button exists.
-				gui.mouse_focus_mask.set_flag(button_mask);
-			} else {
-				gui.mouse_focus = gui_find_control(mpos);
-
-				if (!gui.mouse_focus) {
-					// Focus should be hidden on click even if the focus holder didn't change.
-					if (gui.key_focus && mb->get_button_index() == MouseButton::LEFT && _can_hide_focus_state()) {
-						gui.hide_focus = true;
-						gui.key_focus->queue_redraw();
-					}
-
-					return;
-				}
-
-				gui.mouse_focus_mask.set_flag(mouse_button_to_mask(mb->get_button_index()));
-
-				if (mb->get_button_index() == MouseButton::LEFT) {
-					gui.drag_accum = Vector2();
-					gui.drag_attempted = false;
-				}
-			}
-			ASSERT_IN_DEV_BUILD(gui.mouse_focus);
-
-			mb = mb->xformed_by(Transform2D()); // Make a copy of the event.
-
-			Point2 pos = gui.mouse_focus->get_global_transform_with_canvas().affine_inverse().xform(mpos);
-			mb->set_position(pos);
-
-#ifdef DEBUG_ENABLED
-			if (EngineDebugger::get_singleton()) {
-				Array arr = { gui.mouse_focus->get_path(), gui.mouse_focus->get_class() };
-				EngineDebugger::get_singleton()->send_message("scene:click_ctrl", arr);
-			}
-#endif
-
-			if (mb->get_button_index() == MouseButton::LEFT) { // Assign focus.
-				CanvasItem *ci = gui.mouse_focus;
-				while (ci) {
-					Control *control = Object::cast_to<Control>(ci);
-					if (control) {
-						if (control->_is_focusable()) {
-							// Grabbing unhovered focus can cause issues when mouse is dragged
-							// with another button held down.
-							if (gui.mouse_over_hierarchy.has(control->get_instance_id())) {
-								// Don't play a sound when the focus comes from a click.
-								// Also, hide the focus when it comes from a click.
-								control->grab_focus(true);
-							}
-							break;
-						}
-
-						if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-							break;
-						}
-					}
-
-					if (ci->is_set_as_top_level()) {
-						break;
-					}
-
-					ci = ci->get_parent_item();
-				}
-			}
-
-			if (gui.mouse_focus && gui.mouse_focus->can_run()) {
-				_gui_call_input(gui.mouse_focus, mb);
-			}
-
-			if (gui.dragging && mb->get_button_index() == MouseButton::LEFT) {
-				// Alternate drop use (when using force_drag(), as proposed by #5342).
-				_perform_drop(gui.mouse_focus);
-			}
-
-			_gui_cancel_tooltip();
+	const Ref<InputEventMouseButton> button = in_event;
+	if (button.is_valid()) {
+		if (button->is_pressed()) {
+			_gui_press_mouse(button);
 		} else {
-			if (gui.dragging && mb->get_button_index() == MouseButton::LEFT) {
-				_perform_drop(gui.drag_mouse_over);
-			}
-
-			gui.mouse_focus_mask.clear_flag(mouse_button_to_mask(mb->get_button_index())); // Remove from mask.
-
-			if (!gui.mouse_focus) {
-				// Release event is only sent if a mouse focus (previously pressed button) exists.
-				return;
-			}
-
-			mb = mb->xformed_by(Transform2D()); // Make a copy.
-			Point2 pos = gui.mouse_focus->get_global_transform_with_canvas().affine_inverse().xform(mpos);
-			mb->set_position(pos);
-
-			Control *mouse_focus = gui.mouse_focus;
-
-			// Disable mouse focus if needed before calling input,
-			// this makes popups on mouse press event work better,
-			// as the release will never be received otherwise.
-			if (gui.mouse_focus_mask.is_empty()) {
-				gui.mouse_focus = nullptr;
-			}
-
-			if (mouse_focus && mouse_focus->can_run()) {
-				_gui_call_input(mouse_focus, mb);
-			}
+			_gui_release_mouse(button);
 		}
+		return;
 	}
-
-	Ref<InputEventMouseMotion> mm = in_event;
-	if (mm.is_valid()) {
-		Point2 mpos = mm->get_position();
-
-		// Drag & drop.
-		Viewport *section_root = get_section_root_viewport();
-		if (!gui.drag_attempted && gui.mouse_focus && section_root && !section_root->gui.global_dragging && (mm->get_button_mask().has_flag(MouseButtonMask::LEFT))) {
-			gui.drag_accum += mm->get_relative();
-			real_t len = gui.drag_accum.length();
-			if (len > gui.drag_threshold) {
-				{ // Attempt grab, try parent controls too.
-					CanvasItem *ci = gui.mouse_focus;
-					while (ci) {
-						Control *control = Object::cast_to<Control>(ci);
-						if (control) {
-							section_root->gui.global_dragging = true;
-							section_root->gui.drag_data = control->get_drag_data(control->get_global_transform_with_canvas().affine_inverse().xform(mpos - gui.drag_accum));
-							if (section_root->gui.drag_data.get_type() != Variant::NIL) {
-								gui.mouse_focus = nullptr;
-								gui.mouse_focus_mask.clear();
-								gui.dragging = true;
-								break;
-							} else {
-								Control *drag_preview = _gui_get_drag_preview();
-								if (drag_preview) {
-									PRINT_ERROR("Don't set a drag preview and return null data. Preview was deleted and drag request ignored.");
-									heap_delete(drag_preview);
-									gui.drag_preview_id = ObjectID();
-								}
-								section_root->gui.global_dragging = false;
-							}
-
-							if (control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-								break;
-							}
-						}
-
-						if (ci->is_set_as_top_level()) {
-							break;
-						}
-
-						ci = ci->get_parent_item();
-					}
-				}
-
-				gui.drag_attempted = true;
-				if (gui.dragging) {
-					Viewport::_propagate_drag_notification(section_root, NOTIFICATION_DRAG_BEGIN);
-				}
-			}
-		}
-
-		Control *over = nullptr;
-		if (gui.mouse_focus) {
-			over = gui.mouse_focus;
-		} else if (gui.mouse_in_viewport) {
-			over = gui_find_control(mpos);
-		}
-
-		DisplaySystemEnums::CursorShape ds_cursor_shape = (DisplaySystemEnums::CursorShape)Input::get_singleton()->get_default_cursor_shape();
-
-		if (over) {
-			Transform2D localizer = over->get_global_transform_with_canvas().affine_inverse();
-			Size2 pos = localizer.xform(mpos);
-			Vector2 velocity = localizer.basis_xform(mm->get_velocity());
-			Vector2 rel = localizer.basis_xform(mm->get_relative());
-
-			mm = mm->xformed_by(Transform2D()); // Make a copy.
-
-			mm->set_global_position(mpos);
-			mm->set_velocity(velocity);
-			mm->set_relative(rel);
-
-			// Nothing pressed.
-			if (mm->get_button_mask().is_empty()) {
-				bool is_tooltip_shown = false;
-
-				if (gui.tooltip_popup) {
-					if (gui.tooltip_control) {
-						String tooltip = _gui_get_tooltip(over, gui.tooltip_control->get_global_transform_with_canvas().affine_inverse().xform(mpos));
-						tooltip = tooltip.strip_edges();
-
-						if (tooltip != gui.tooltip_text) {
-							_gui_cancel_tooltip();
-						} else {
-							is_tooltip_shown = true;
-						}
-					} else {
-						_gui_cancel_tooltip();
-					}
-				}
-
-				// Reset the timer if the mouse has moved more than 5 pixels or has entered a new control.
-				if (!is_tooltip_shown && over->can_run()) {
-					Vector2 new_tooltip_pos = over->get_screen_transform().xform(pos);
-					if (over != gui.tooltip_control || gui.tooltip_pos.distance_squared_to(new_tooltip_pos) > 25) {
-						if (gui.tooltip_timer.is_valid()) {
-							gui.tooltip_timer->release_connections();
-						}
-						gui.tooltip_control = over;
-						gui.tooltip_pos = new_tooltip_pos;
-						gui.tooltip_timer = get_stage()->create_timer(gui.tooltip_delay);
-						gui.tooltip_timer->set_ignore_time_scale(true);
-						gui.tooltip_timer->connect("timeout", member_callable(this, &Viewport::_gui_show_tooltip));
-					}
-				}
-			}
-
-			mm->set_position(pos);
-
-			Control::CursorShape cursor_shape = Control::CURSOR_ARROW;
-			{
-				Control *c = over;
-				Vector2 cpos = pos;
-				while (c) {
-					if (!gui.mouse_focus_mask.is_empty() || c->has_point(cpos)) {
-						cursor_shape = c->get_cursor_shape(cpos);
-					} else {
-						cursor_shape = Control::CURSOR_ARROW;
-					}
-					cpos = c->get_transform().xform(cpos);
-					if (cursor_shape != Control::CURSOR_ARROW) {
-						break;
-					}
-					if (c->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-						break;
-					}
-					if (c->is_set_as_top_level()) {
-						break;
-					}
-					c = c->get_parent_control();
-				}
-			}
-
-			ds_cursor_shape = (DisplaySystemEnums::CursorShape)cursor_shape;
-
-			if (over->can_run()) {
-				_gui_call_input(over, mm);
-			}
-		}
-
-		if (gui.dragging) {
-			// Handle drag & drop. This happens in the viewport where dragging started.
-
-			Control *drag_preview = _gui_get_drag_preview();
-			if (drag_preview) {
-				Vector2 pos = drag_preview->get_canvas_transform().affine_inverse().xform(mpos);
-				drag_preview->set_position(pos);
-			}
-
-			gui.drag_mouse_over = section_root->gui.target_control;
-			if (gui.drag_mouse_over) {
-				if (!_gui_drop(gui.drag_mouse_over, gui.drag_mouse_over->get_local_mouse_position(), true)) {
-					gui.drag_mouse_over = nullptr;
-				}
-				if (gui.drag_mouse_over) {
-					ds_cursor_shape = DisplaySystemEnums::CURSOR_CAN_DROP;
-				} else {
-					ds_cursor_shape = DisplaySystemEnums::CURSOR_FORBIDDEN;
-				}
-			}
-		}
-
-		if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_CURSOR_SHAPE) && (gui.dragging || (!section_root->gui.global_dragging && !Object::cast_to<SubViewportContainer>(over)))) {
-			// If dragging is active, then set the cursor shape only from the Viewport where dragging started.
-			// If dragging is inactive, then set the cursor shape only when not over a SubViewportContainer.
-			DisplaySystem::get_singleton()->cursor_set_shape(ds_cursor_shape);
-		}
+	const Ref<InputEventMouseMotion> motion = in_event;
+	if (motion.is_valid()) {
+		_gui_handle_motion(motion);
+		return;
 	}
-
-	Ref<InputEventScreenTouch> touch_event = in_event;
-	if (touch_event.is_valid()) {
-		Size2 pos = touch_event->get_position();
-		const int touch_index = touch_event->get_index();
-		if (touch_event->is_pressed()) {
-			Control *over = gui_find_control(pos);
-			if (over) {
-				gui.touch_focus[touch_index] = over->get_instance_id();
-				if (over->can_run()) {
-					touch_event = touch_event->xformed_by(Transform2D()); // Make a copy.
-					pos = over->get_global_transform_with_canvas().affine_inverse().xform(pos);
-					touch_event->set_position(pos);
-					_gui_call_input(over, touch_event);
-				}
-				return;
-			}
-		} else {
-			ObjectID control_id = gui.touch_focus[touch_index];
-			Control *over = control_id.is_valid() ? ObjectRegistry::get_instance<Control>(control_id) : nullptr;
-			if (over && over->can_run()) {
-				touch_event = touch_event->xformed_by(Transform2D()); // Make a copy.
-				pos = over->get_global_transform_with_canvas().affine_inverse().xform(pos);
-				touch_event->set_position(pos);
-
-				_gui_call_input(over, touch_event);
-			}
-			gui.touch_focus.erase(touch_index);
-			return;
-		}
-	}
-
-	Ref<InputEventGesture> gesture_event = in_event;
-	if (gesture_event.is_valid()) {
-		_gui_cancel_tooltip();
-
-		Size2 pos = gesture_event->get_position();
-
-		Control *over = gui_find_control(pos);
-		if (over) {
-			if (over->can_run()) {
-				gesture_event = gesture_event->xformed_by(Transform2D()); // Make a copy.
-				pos = over->get_global_transform_with_canvas().affine_inverse().xform(pos);
-				gesture_event->set_position(pos);
-				_gui_call_input(over, gesture_event);
-			}
-			return;
-		}
-	}
-
-	Ref<InputEventScreenDrag> drag_event = in_event;
-	if (drag_event.is_valid()) {
-		const int drag_event_index = drag_event->get_index();
-		ObjectID control_id = gui.touch_focus[drag_event_index];
-		Control *over = control_id.is_valid() ? ObjectRegistry::get_instance<Control>(control_id) : nullptr;
-		if (!over) {
-			over = gui_find_control(drag_event->get_position());
-		}
-		if (over) {
-			if (over->can_run()) {
-				Transform2D localizer = over->get_global_transform_with_canvas().affine_inverse();
-				Size2 pos = localizer.xform(drag_event->get_position());
-				Vector2 velocity = localizer.basis_xform(drag_event->get_velocity());
-				Vector2 rel = localizer.basis_xform(drag_event->get_relative());
-
-				drag_event = drag_event->xformed_by(Transform2D()); // Make a copy.
-
-				drag_event->set_velocity(velocity);
-				drag_event->set_relative(rel);
-				drag_event->set_position(pos);
-
-				_gui_call_input(over, drag_event);
-			}
-
-			return;
-		}
-	}
-
-	if (mm.is_null() && mb.is_null() && in_event->is_action_type()) {
-		if (gui.dragging && in_event->is_action_pressed(CACHED_NAME("ui_cancel")) && Input::get_singleton()->is_action_just_pressed(CACHED_NAME("ui_cancel"))) {
-			_perform_drop();
-			set_input_as_handled();
-			return;
-		}
-
-		if (in_event->is_action_pressed(CACHED_NAME("ui_cancel"))) {
-			// Cancel tooltip timer or hide tooltip when pressing Escape (this is standard behavior in most applications).
-			Control *tooltip_control = gui.tooltip_control;
-			_gui_cancel_tooltip();
-			if (gui.tooltip_popup) {
-				// Some platforms send a mouse motion event when the tooltip is destroyed under the cursor.
-				// Remember the tooltip control, so that the tooltip timer is not immediately restarted
-				// by a mouse event triggered upon the tooltip closing.
-				gui.tooltip_control = tooltip_control;
-				// If a tooltip was hidden, prevent other actions associated with `ui_cancel` from occurring.
-				// For instance, this prevents the node from being deselected when pressing Escape
-				// to hide a documentation tooltip in the inspector.
-				set_input_as_handled();
-				return;
-			}
-		}
-
-		if (gui.key_focus && !gui.key_focus->is_visible_in_stage()) {
-			gui.key_focus->release_focus();
-		}
-
-		if (gui.key_focus) {
-			if (gui.key_focus->can_run()) {
-				gui.key_focus->_call_gui_input(in_event);
-			}
-
-			if (is_input_handled()) {
-				return;
-			}
-		}
-
-		Control *from = gui.key_focus ? gui.key_focus : nullptr;
-		if (!from) {
-			for (int i = 0; i < get_child_count(true); i++) {
-				Control *c = Object::cast_to<Control>(get_child(i, true));
-				if (!c || !c->is_visible_in_stage() || c->is_set_as_top_level()) {
-					continue;
-				}
-
-				from = c;
-				break;
-			}
-		}
-
-		if (from && in_event->is_pressed()) {
-			Control *next = nullptr;
-			bool show_focus = false;
-
-			Ref<InputEventJoypadMotion> joypadmotion_event = in_event;
-			if (joypadmotion_event.is_valid()) {
-				Input *input = Input::get_singleton();
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_focus_next")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_focus_next"), in_event)) {
-					next = from->find_next_valid_focus();
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_focus_prev")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_focus_prev"), in_event)) {
-					next = from->find_prev_valid_focus();
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_accessibility_drag_and_drop")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_accessibility_drag_and_drop"), in_event)) {
-					if (gui_is_dragging()) {
-						from->accessibility_drop();
-					} else {
-						from->accessibility_drag();
-					}
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_up")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_up"), in_event)) {
-					next = from->_get_focus_neighbor(SIDE_TOP);
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_left")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_left"), in_event)) {
-					next = from->_get_focus_neighbor(SIDE_LEFT);
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_right")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_right"), in_event)) {
-					next = from->_get_focus_neighbor(SIDE_RIGHT);
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_down")) && input->is_action_just_pressed_by_event(CACHED_NAME("ui_down"), in_event)) {
-					next = from->_get_focus_neighbor(SIDE_BOTTOM);
-					show_focus = true;
-				}
-			} else {
-				if (in_event->is_action_pressed(CACHED_NAME("ui_focus_next"), true, true)) {
-					next = from->find_next_valid_focus();
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_focus_prev"), true, true)) {
-					next = from->find_prev_valid_focus();
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_accessibility_drag_and_drop"), true, true)) {
-					if (gui_is_dragging()) {
-						from->accessibility_drop();
-					} else {
-						from->accessibility_drag();
-					}
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_up"), true, true)) {
-					next = from->_get_focus_neighbor(SIDE_TOP);
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_left"), true, true)) {
-					next = from->_get_focus_neighbor(SIDE_LEFT);
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_right"), true, true)) {
-					next = from->_get_focus_neighbor(SIDE_RIGHT);
-					show_focus = true;
-				}
-
-				if (in_event->is_action_pressed(CACHED_NAME("ui_down"), true, true)) {
-					next = from->_get_focus_neighbor(SIDE_BOTTOM);
-					show_focus = true;
-				}
-			}
-
-			if (next) {
-				play_theme_sound(next->get_theme_sound(CACHED_NAME("focus_sound")));
-				next->grab_focus();
-				set_input_as_handled();
-			} else if (show_focus && gui.hide_focus && gui.key_focus) {
-				// Show focus even it the holder didn't change, as visual feedback.
-				gui.hide_focus = false;
-				gui.key_focus->queue_redraw();
-			}
-		}
+	if (!_try_deliver_touch_input(in_event) && in_event->is_action_type()) {
+		_gui_handle_action(in_event);
 	}
 }
 
@@ -2432,39 +2399,37 @@ void Viewport::_perform_drop(Control *in_control) {
 	gui_perform_drop_at(in_control ? in_control->get_local_mouse_position() : Vector2(), in_control);
 }
 
-void Viewport::gui_perform_drop_at(const Point2 &in_pos_arg, Control *in_control) {
-	// Without any arguments, simply cancel Drag and Drop.
-	if (in_control) {
-		gui.drag_successful = _gui_drop(in_control, in_pos_arg, false);
-	} else {
-		gui.drag_successful = false;
-	}
-
-	Control *drag_preview = _gui_get_drag_preview();
-	if (drag_preview) {
-		heap_delete(drag_preview);
+void Viewport::_delete_drag_preview() {
+	Control *preview = _gui_get_drag_preview();
+	if (preview) {
+		heap_delete(preview);
 		gui.drag_preview_id = ObjectID();
 	}
+}
+
+// Without a control the drag is only cancelled.
+void Viewport::gui_perform_drop_at(const Point2 &in_pos_arg, Control *in_control) {
+	gui.drag_successful = in_control && _gui_drop(in_control, in_pos_arg, false);
+	_delete_drag_preview();
 
 	Viewport *section_root = get_section_root_viewport();
 	section_root->gui.drag_data = Variant();
+	section_root->gui.global_dragging = false;
 	gui.dragging = false;
 	gui.drag_description = String();
-	section_root->gui.global_dragging = false;
 	gui.drag_mouse_over = nullptr;
 	Viewport::_propagate_drag_notification(section_root, NOTIFICATION_DRAG_END);
-	// Display the new cursor shape instantly.
+	// The cursor shape changes without waiting for the mouse to move.
 	update_mouse_cursor_state();
 }
 
+// A release handled before the controls saw it still frees its button.
 void Viewport::_gui_cleanup_internal_state(Ref<InputEvent> in_event) {
 	RETURN_IF(in_event.is_null());
 
-	Ref<InputEventMouseButton> mb = in_event;
-	if (mb.is_valid()) {
-		if (!mb->is_pressed()) {
-			gui.mouse_focus_mask.clear_flag(mouse_button_to_mask(mb->get_button_index())); // Remove from mask.
-		}
+	const Ref<InputEventMouseButton> button = in_event;
+	if (button.is_valid() && !button->is_pressed()) {
+		gui.mouse_focus_mask.clear_flag(mouse_button_to_mask(button->get_button_index()));
 	}
 }
 
@@ -2510,11 +2475,10 @@ void Viewport::_gui_set_drag_preview(Control *in_base, Control *in_control) {
 	RETURN_IF(in_control->is_inside_stage());
 	RETURN_IF(in_control->get_parent() != nullptr);
 
-	Control *drag_preview = _gui_get_drag_preview();
-	heap_delete(drag_preview);
+	_delete_drag_preview();
 	in_control->set_as_top_level(true);
 	in_control->set_position(gui.last_mouse_pos);
-	in_base->get_root_parent_control()->add_child(in_control); // Add as child of viewport.
+	in_base->get_root_parent_control()->add_child(in_control);
 	in_control->move_to_front();
 
 	gui.drag_preview_id = in_control->get_instance_id();
@@ -2543,26 +2507,30 @@ void Viewport::_gui_unfocus_control(Control *in_control) {
 	}
 }
 
-void Viewport::_gui_hide_control(Control *in_control) {
-	if (gui.mouse_focus == in_control) {
-		_drop_mouse_focus();
-	}
-
-	if (gui.key_focus == in_control) {
-		gui_release_focus();
-	}
-	ObjectID over_id = in_control ? in_control->get_instance_id() : ObjectID();
-	if (gui.mouse_over == over_id || gui.mouse_over_hierarchy.has(over_id)) {
+void Viewport::_forget_hover_of(Control *in_control) {
+	const ObjectID id = in_control->get_instance_id();
+	if (gui.mouse_over == id || gui.mouse_over_hierarchy.has(id)) {
 		_drop_mouse_over(in_control->get_parent_control());
 	}
 	if (gui.drag_mouse_over == in_control) {
 		gui.drag_mouse_over = nullptr;
 	}
+}
+
+void Viewport::_gui_hide_control(Control *in_control) {
+	if (gui.mouse_focus == in_control) {
+		_drop_mouse_focus();
+	}
+	if (gui.key_focus == in_control) {
+		gui_release_focus();
+	}
+	_forget_hover_of(in_control);
 	if (gui.tooltip_control == in_control) {
 		_gui_cancel_tooltip();
 	}
 }
 
+// Unlike hiding, this tells the leaving control nothing about button or focus.
 void Viewport::_gui_remove_control(Control *in_control) {
 	if (gui.mouse_focus == in_control) {
 		gui.mouse_focus = nullptr;
@@ -2571,13 +2539,7 @@ void Viewport::_gui_remove_control(Control *in_control) {
 	if (gui.key_focus == in_control) {
 		gui.key_focus = nullptr;
 	}
-	ObjectID over_id = in_control ? in_control->get_instance_id() : ObjectID();
-	if (gui.mouse_over == over_id || gui.mouse_over_hierarchy.has(over_id)) {
-		_drop_mouse_over(in_control->get_parent_control());
-	}
-	if (gui.drag_mouse_over == in_control) {
-		gui.drag_mouse_over = nullptr;
-	}
+	_forget_hover_of(in_control);
 	if (gui.tooltip_control == in_control) {
 		gui.tooltip_control = nullptr;
 	}
@@ -2596,110 +2558,130 @@ void Viewport::canvas_item_top_level_changed() {
 	_gui_update_mouse_over();
 }
 
+static void send_mouse_enter(Control *in_control) {
+	in_control->notification(Control::NOTIFICATION_MOUSE_ENTER);
+	in_control->emit_signal(SCENE_NAME(mouse_entered));
+}
+
+static void send_mouse_exit(Control *in_control) {
+	in_control->notification(Control::NOTIFICATION_MOUSE_EXIT);
+	in_control->emit_signal(SCENE_NAME(mouse_exited));
+}
+
+// How the chain of hovered controls changes when filters or parents change
+// under a still mouse. Filled from the hovered control upward.
+struct Viewport::HoverChange {
+	LocalVector<ObjectID> chain;
+	LocalVector<ObjectID> entering;
+	LocalVector<int> exiting;
+	bool cut = false; // Something below no longer lets hover through.
+	bool reached_top = false; // The walk has passed the oldest hovered control.
+	bool done = false;
+
+	void stop_chain() {
+		if (reached_top) {
+			done = true;
+		} else {
+			cut = true;
+		}
+	}
+
+	void visit(const Control *in_control, const LocalVector<ObjectID> &in_hovered) {
+		const ObjectID id = in_control->get_instance_id();
+		const Control::MouseFilter filter = in_control->get_mouse_filter_with_override();
+		const bool ignores = filter == Control::MOUSE_FILTER_IGNORE;
+		const int found = in_hovered.find(id);
+		if (found >= 0 && (cut || ignores)) {
+			exiting.push_back(found);
+		}
+		if (found == 0) {
+			if (cut) {
+				done = true;
+				return;
+			}
+			reached_top = true;
+		}
+		if (!cut && !ignores) {
+			chain.push_back(id);
+			if (found < 0) {
+				entering.push_back(id);
+			}
+		}
+		if (filter == Control::MOUSE_FILTER_STOP) {
+			stop_chain();
+		}
+	}
+};
+
+void Viewport::_plan_hover_change(CanvasItem *in_over, HoverChange &out_change) const {
+	CanvasItem *item = in_over;
+	while (item && !out_change.done) {
+		const Control *control = Object::cast_to<Control>(item);
+		if (control) {
+			out_change.visit(control, gui.mouse_over_hierarchy);
+		}
+		if (!out_change.done && item->is_set_as_top_level()) {
+			out_change.stop_chain();
+			item = Object::cast_to<CanvasItem>(item->get_parent());
+		} else {
+			item = item->get_parent_item();
+		}
+	}
+}
+
+void Viewport::_send_hover_change(CanvasItem *in_over, const HoverChange &in_change) {
+	gui.sending_mouse_enter_exit_notifications = true;
+
+	// The control under the mouse is the last one in the hovered chain.
+	if (in_over && !in_change.exiting.is_empty() && in_change.exiting[0] == (int)gui.mouse_over_hierarchy.size() - 1) {
+		in_over->notification(Control::NOTIFICATION_MOUSE_EXIT_SELF);
+		gui.mouse_over = ObjectID();
+	}
+	for (int index : in_change.exiting) {
+		Control *control = ObjectRegistry::get_instance<Control>(gui.mouse_over_hierarchy[index]);
+		if (control) {
+			send_mouse_exit(control);
+		}
+	}
+
+	// The stored chain runs from the oldest ancestor down.
+	const int count = in_change.chain.size();
+	gui.mouse_over_hierarchy.resize(count);
+	for (int i = 0; i < count; i++) {
+		gui.mouse_over_hierarchy[i] = in_change.chain[count - 1 - i];
+	}
+
+	for (int i = (int)in_change.entering.size() - 1; i >= 0; i--) {
+		Control *control = ObjectRegistry::get_instance<Control>(in_change.entering[i]);
+		if (control) {
+			send_mouse_enter(control);
+		}
+	}
+
+	gui.sending_mouse_enter_exit_notifications = false;
+}
+
+// Refreshes hover after a filter or the tree changes under a still mouse.
 void Viewport::_gui_update_mouse_over() {
 	if (gui.mouse_over.is_null() || gui.mouse_over_hierarchy.is_empty()) {
 		return;
 	}
 
 	if (gui.sending_mouse_enter_exit_notifications) {
-		// If notifications are already being sent, delay call to next frame.
-		if (get_stage() && !get_stage()->is_connected(CACHED_NAME("process_frame"), member_callable(this, &Viewport::_gui_update_mouse_over))) {
-			get_stage()->connect(CACHED_NAME("process_frame"), member_callable(this, &Viewport::_gui_update_mouse_over), CONNECT_ONE_SHOT);
+		// A callback caused this, so it waits for the next frame.
+		const Callable again = member_callable(this, &Viewport::_gui_update_mouse_over);
+		if (get_stage() && !get_stage()->is_connected(CACHED_NAME("process_frame"), again)) {
+			get_stage()->connect(CACHED_NAME("process_frame"), again, CONNECT_ONE_SHOT);
 		}
 		return;
 	}
-
-	// Rebuild the mouse over hierarchy.
-	LocalVector<ObjectID> new_mouse_over_hierarchy;
-	LocalVector<ObjectID> needs_enter;
-	LocalVector<int> needs_exit;
 
 	CanvasItem *over = ObjectRegistry::get_instance<CanvasItem>(gui.mouse_over);
-	CanvasItem *ancestor = over;
-	bool removing = false;
-	bool reached_top = false;
-	while (ancestor) {
-		Control *ancestor_control = Object::cast_to<Control>(ancestor);
-		if (ancestor_control) {
-			ObjectID ancestor_control_id = ancestor_control->get_instance_id();
-			int found = gui.mouse_over_hierarchy.find(ancestor_control_id);
-			if (found >= 0) {
-				// Remove the node if the propagation chain has been broken or it is now MOUSE_FILTER_IGNORE.
-				if (removing || ancestor_control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_IGNORE) {
-					needs_exit.push_back(found);
-				}
-			}
-			if (found == 0) {
-				if (removing) {
-					// Stop if the chain has been broken and the top of the hierarchy has been reached.
-					break;
-				}
-				reached_top = true;
-			}
-			if (!removing && ancestor_control->get_mouse_filter_with_override() != Control::MOUSE_FILTER_IGNORE) {
-				new_mouse_over_hierarchy.push_back(ancestor_control_id);
-				// Add the node if it was not found and it is now not MOUSE_FILTER_IGNORE.
-				if (found < 0) {
-					needs_enter.push_back(ancestor_control_id);
-				}
-			}
-			if (ancestor_control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-				// MOUSE_FILTER_STOP breaks the propagation chain.
-				if (reached_top) {
-					break;
-				}
-				removing = true;
-			}
-		}
-		if (ancestor->is_set_as_top_level()) {
-			// Top level breaks the propagation chain.
-			if (reached_top) {
-				break;
-			} else {
-				removing = true;
-				ancestor = Object::cast_to<CanvasItem>(ancestor->get_parent());
-				continue;
-			}
-		}
-		ancestor = ancestor->get_parent_item();
+	HoverChange change;
+	_plan_hover_change(over, change);
+	if (!change.exiting.is_empty() || !change.entering.is_empty()) {
+		_send_hover_change(over, change);
 	}
-	if (needs_exit.is_empty() && needs_enter.is_empty()) {
-		return;
-	}
-
-	gui.sending_mouse_enter_exit_notifications = true;
-
-	// Send Mouse Exit Self notification.
-	if (over && !needs_exit.is_empty() && needs_exit[0] == (int)gui.mouse_over_hierarchy.size() - 1) {
-		over->notification(Control::NOTIFICATION_MOUSE_EXIT_SELF);
-		gui.mouse_over = ObjectID();
-	}
-
-	// Send Mouse Exit notifications.
-	for (int exit_control_index : needs_exit) {
-		Control *ctrl = ObjectRegistry::get_instance<Control>(gui.mouse_over_hierarchy[exit_control_index]);
-		if (ctrl) {
-			ctrl->notification(Control::NOTIFICATION_MOUSE_EXIT);
-			ctrl->emit_signal(SCENE_NAME(mouse_exited));
-		}
-	}
-
-	// Update the mouse over hierarchy.
-	gui.mouse_over_hierarchy.resize(new_mouse_over_hierarchy.size());
-	for (int i = 0; i < (int)new_mouse_over_hierarchy.size(); i++) {
-		gui.mouse_over_hierarchy[i] = new_mouse_over_hierarchy[new_mouse_over_hierarchy.size() - 1 - i];
-	}
-
-	// Send Mouse Enter notifications.
-	for (int i = (int)needs_enter.size() - 1; i >= 0; i--) {
-		Control *ctrl = ObjectRegistry::get_instance<Control>(needs_enter[i]);
-		if (ctrl) {
-			ctrl->notification(Control::NOTIFICATION_MOUSE_ENTER);
-			ctrl->emit_signal(SCENE_NAME(mouse_entered));
-		}
-	}
-
-	gui.sending_mouse_enter_exit_notifications = false;
 }
 
 Window *Viewport::get_base_window() {
@@ -2754,26 +2736,33 @@ void Viewport::_gui_accept_event() {
 	}
 }
 
+// A button event the engine makes up to start or end a press on a control.
+static Ref<InputEventMouseButton> make_internal_button(int in_bit, const Point2 &in_position, bool in_pressed) {
+	Ref<InputEventMouseButton> button;
+	button.instantiate();
+	button->set_position(in_position);
+	button->set_button_index(MouseButton(in_bit + 1));
+	button->set_pressed(in_pressed);
+	button->set_device(InputEvent::DEVICE_ID_INTERNAL);
+	return button;
+}
+
+// Ends every held button on the control that has them.
 void Viewport::_drop_mouse_focus() {
-	Control *c = gui.mouse_focus;
-	BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
+	Control *control = gui.mouse_focus;
+	const BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
 	gui.mouse_focus = nullptr;
 	gui.mouse_focus_mask.clear();
 
-	if (!c) {
+	if (!control) {
 		return;
 	}
-
+	// Left, right and middle.
 	for (int i = 0; i < 3; i++) {
 		if ((int)mask & (1 << i)) {
-			Ref<InputEventMouseButton> mb;
-			mb.instantiate();
-			mb->set_position(c->get_local_mouse_position());
-			mb->set_global_position(c->get_local_mouse_position());
-			mb->set_button_index(MouseButton(i + 1));
-			mb->set_pressed(false);
-			mb->set_device(InputEvent::DEVICE_ID_INTERNAL);
-			c->_call_gui_input(mb);
+			const Ref<InputEventMouseButton> release = make_internal_button(i, control->get_local_mouse_position(), false);
+			release->set_global_position(control->get_local_mouse_position());
+			control->_call_gui_input(release);
 		}
 	}
 }
@@ -2805,53 +2794,32 @@ void Viewport::_gui_grab_click_focus(Control *in_control) {
 	member_callable(this, &Viewport::_post_gui_grab_click_focus).call_deferred();
 }
 
+// Moves a held press from one control to the one that asked for it.
 void Viewport::_post_gui_grab_click_focus() {
-	Control *focus_grabber = gui.mouse_click_grabber;
-	if (!focus_grabber) {
-		// Redundant grab requests were made.
+	Control *grabber = gui.mouse_click_grabber;
+	// An earlier call has already served the request.
+	if (!grabber) {
 		return;
 	}
 	gui.mouse_click_grabber = nullptr;
 
-	if (gui.mouse_focus) {
-		if (gui.mouse_focus == focus_grabber) {
-			return;
+	if (!gui.mouse_focus || gui.mouse_focus == grabber) {
+		return;
+	}
+	const BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
+
+	const Point2 left_at = gui.mouse_focus->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
+	for (int i = 0; i < 3; i++) {
+		if ((int)mask & (1 << i)) {
+			gui.mouse_focus->_call_gui_input(make_internal_button(i, left_at, false));
 		}
+	}
 
-		BitField<MouseButtonMask> mask = gui.mouse_focus_mask;
-		Point2 click = gui.mouse_focus->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
-
-		for (int i = 0; i < 3; i++) {
-			if ((int)mask & (1 << i)) {
-				Ref<InputEventMouseButton> mb;
-				mb.instantiate();
-
-				// Send unclick.
-
-				mb->set_position(click);
-				mb->set_button_index(MouseButton(i + 1));
-				mb->set_pressed(false);
-				mb->set_device(InputEvent::DEVICE_ID_INTERNAL);
-				gui.mouse_focus->_call_gui_input(mb);
-			}
-		}
-
-		gui.mouse_focus = focus_grabber;
-		click = gui.mouse_focus->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
-
-		for (int i = 0; i < 3; i++) {
-			if ((int)mask & (1 << i)) {
-				Ref<InputEventMouseButton> mb;
-				mb.instantiate();
-
-				// Send click.
-
-				mb->set_position(click);
-				mb->set_button_index(MouseButton(i + 1));
-				mb->set_pressed(true);
-				mb->set_device(InputEvent::DEVICE_ID_INTERNAL);
-				member_callable(gui.mouse_focus, &Control::_call_gui_input).call_deferred(mb);
-			}
+	gui.mouse_focus = grabber;
+	const Point2 entered_at = gui.mouse_focus->get_global_transform_with_canvas().affine_inverse().xform(gui.last_mouse_pos);
+	for (int i = 0; i < 3; i++) {
+		if ((int)mask & (1 << i)) {
+			member_callable(gui.mouse_focus, &Control::_call_gui_input).call_deferred(make_internal_button(i, entered_at, true));
 		}
 	}
 }
@@ -2874,562 +2842,520 @@ void Viewport::push_text_input(const String &in_text) {
 	_push_text_input(in_text, false);
 }
 
+// How far a coordinate lies outside a span. Negative before it, positive after.
+static int get_distance_past(real_t in_value, int in_start, int in_length) {
+	if (in_value < in_start) {
+		return int(in_value - in_start);
+	}
+	if (in_value > in_start + in_length) {
+		return int(in_value - (in_start + in_length));
+	}
+	return 0;
+}
+
 Viewport::SubWindowResize Viewport::_sub_window_get_resize_margin(Window *in_subwindow, const Point2 &in_point) {
 	if (in_subwindow->get_flag(Window::FLAG_BORDERLESS) || in_subwindow->get_flag(Window::FLAG_RESIZE_DISABLED)) {
 		return SUB_WINDOW_RESIZE_DISABLED;
 	}
 
-	Rect2i r = Rect2i(in_subwindow->get_position(), in_subwindow->get_size());
-
-	int title_height = in_subwindow->theme_cache.title_height;
-
-	r.position.y -= title_height;
-	r.size.y += title_height;
-
-	if (r.has_point(in_point)) {
-		return SUB_WINDOW_RESIZE_DISABLED; // It's inside, so no resize.
-	}
-
-	int dist_x = in_point.x < r.position.x ? (in_point.x - r.position.x) : (in_point.x > (r.position.x + r.size.x) ? (in_point.x - (r.position.x + r.size.x)) : 0);
-	int dist_y = in_point.y < r.position.y ? (in_point.y - r.position.y) : (in_point.y > (r.position.y + r.size.y) ? (in_point.y - (r.position.y + r.size.y)) : 0);
-
-	int limit = in_subwindow->theme_cache.resize_margin;
-
-	if (Math::abs(dist_x) > limit) {
+	// The window and its title bar.
+	Rect2i rect = Rect2i(in_subwindow->get_position(), in_subwindow->get_size());
+	const int title_height = in_subwindow->theme_cache.title_height;
+	rect.position.y -= title_height;
+	rect.size.y += title_height;
+	if (rect.has_point(in_point)) {
 		return SUB_WINDOW_RESIZE_DISABLED;
 	}
 
-	if (Math::abs(dist_y) > limit) {
+	const int past_x = get_distance_past(in_point.x, rect.position.x, rect.size.x);
+	const int past_y = get_distance_past(in_point.y, rect.position.y, rect.size.y);
+	const int margin = in_subwindow->theme_cache.resize_margin;
+	if (Math::abs(past_x) > margin || Math::abs(past_y) > margin) {
 		return SUB_WINDOW_RESIZE_DISABLED;
 	}
 
-	if (dist_x < 0 && dist_y < 0) {
-		return SUB_WINDOW_RESIZE_TOP_LEFT;
-	}
-
-	if (dist_x == 0 && dist_y < 0) {
-		return SUB_WINDOW_RESIZE_TOP;
-	}
-
-	if (dist_x > 0 && dist_y < 0) {
-		return SUB_WINDOW_RESIZE_TOP_RIGHT;
-	}
-
-	if (dist_x < 0 && dist_y == 0) {
-		return SUB_WINDOW_RESIZE_LEFT;
-	}
-
-	if (dist_x > 0 && dist_y == 0) {
-		return SUB_WINDOW_RESIZE_RIGHT;
-	}
-
-	if (dist_x < 0 && dist_y > 0) {
-		return SUB_WINDOW_RESIZE_BOTTOM_LEFT;
-	}
-
-	if (dist_x == 0 && dist_y > 0) {
-		return SUB_WINDOW_RESIZE_BOTTOM;
-	}
-
-	if (dist_x > 0 && dist_y > 0) {
-		return SUB_WINDOW_RESIZE_BOTTOM_RIGHT;
-	}
-
-	return SUB_WINDOW_RESIZE_DISABLED;
+	// Rows run top to bottom and columns left to right.
+	static constexpr SubWindowResize EDGES[3][3] = {
+		{ SUB_WINDOW_RESIZE_TOP_LEFT, SUB_WINDOW_RESIZE_TOP, SUB_WINDOW_RESIZE_TOP_RIGHT },
+		{ SUB_WINDOW_RESIZE_LEFT, SUB_WINDOW_RESIZE_DISABLED, SUB_WINDOW_RESIZE_RIGHT },
+		{ SUB_WINDOW_RESIZE_BOTTOM_LEFT, SUB_WINDOW_RESIZE_BOTTOM, SUB_WINDOW_RESIZE_BOTTOM_RIGHT },
+	};
+	return EDGES[SIGN(past_y) + 1][SIGN(past_x) + 1];
 }
 
-bool Viewport::_sub_windows_forward_input(const Ref<InputEvent> &in_event) {
-	if (gui.subwindow_drag != SUB_WINDOW_DRAG_DISABLED) {
-		RETURN_VALUE_IF_NULL(gui.currently_dragged_subwindow, false);
-
-		Ref<InputEventMouseButton> mb = in_event;
-		if (mb.is_valid() && !mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) {
-			if (gui.subwindow_drag == SUB_WINDOW_DRAG_CLOSE) {
-				if (gui.subwindow_drag_close_rect.has_point(mb->get_position())) {
-					// Close window.
-					gui.currently_dragged_subwindow->_event_callback(DisplaySystemEnums::WINDOW_EVENT_CLOSE_REQUEST);
-				}
-			}
-			gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
-			if (gui.currently_dragged_subwindow != nullptr) { // May have been erased.
-				_sub_window_update(gui.currently_dragged_subwindow);
-				gui.currently_dragged_subwindow = nullptr;
-			}
-		}
-
-		Ref<InputEventMouseMotion> mm = in_event;
-		if (mm.is_valid()) {
-			if (gui.subwindow_drag == SUB_WINDOW_DRAG_MOVE) {
-				Vector2 diff = mm->get_position() - gui.subwindow_drag_from;
-				Rect2i new_rect(gui.subwindow_drag_pos + diff, gui.currently_dragged_subwindow->get_size());
-
-				if (gui.currently_dragged_subwindow->is_clamped_to_embedder()) {
-					new_rect = gui.currently_dragged_subwindow->fit_rect_in_parent(new_rect, get_visible_rect());
-				}
-
-				gui.currently_dragged_subwindow->_rect_changed_callback(new_rect);
-
-				if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_CURSOR_SHAPE)) {
-					DisplaySystem::get_singleton()->cursor_set_shape(DisplaySystemEnums::CURSOR_MOVE);
-				}
-			}
-			if (gui.subwindow_drag == SUB_WINDOW_DRAG_CLOSE) {
-				gui.subwindow_drag_close_inside = gui.subwindow_drag_close_rect.has_point(mm->get_position());
-			}
-			if (gui.subwindow_drag == SUB_WINDOW_DRAG_RESIZE) {
-				Vector2i diff = mm->get_position() - gui.subwindow_drag_from;
-				Size2i min_size = gui.currently_dragged_subwindow->get_min_size();
-				Size2i min_size_clamped = gui.currently_dragged_subwindow->get_clamped_minimum_size();
-
-				min_size_clamped = min_size_clamped.maxi(1);
-
-				Rect2i r = gui.subwindow_resize_from_rect;
-
-				Size2i limit = r.size - min_size_clamped;
-
-				switch (gui.subwindow_resize_mode) {
-					case SUB_WINDOW_RESIZE_TOP_LEFT: {
-						diff.x = MIN(diff.x, limit.x);
-						diff.y = MIN(diff.y, limit.y);
-						r.position += diff;
-						r.size -= diff;
-					} break;
-					case SUB_WINDOW_RESIZE_TOP: {
-						diff.x = 0;
-						diff.y = MIN(diff.y, limit.y);
-						r.position += diff;
-						r.size -= diff;
-					} break;
-					case SUB_WINDOW_RESIZE_TOP_RIGHT: {
-						diff.x = MAX(diff.x, -limit.x);
-						diff.y = MIN(diff.y, limit.y);
-						r.position.y += diff.y;
-						r.size.y -= diff.y;
-						r.size.x += diff.x;
-					} break;
-					case SUB_WINDOW_RESIZE_LEFT: {
-						diff.x = MIN(diff.x, limit.x);
-						diff.y = 0;
-						r.position += diff;
-						r.size -= diff;
-
-					} break;
-					case SUB_WINDOW_RESIZE_RIGHT: {
-						diff.x = MAX(diff.x, -limit.x);
-						r.size.x += diff.x;
-					} break;
-					case SUB_WINDOW_RESIZE_BOTTOM_LEFT: {
-						diff.x = MIN(diff.x, limit.x);
-						diff.y = MAX(diff.y, -limit.y);
-						r.position.x += diff.x;
-						r.size.x -= diff.x;
-						r.size.y += diff.y;
-
-					} break;
-					case SUB_WINDOW_RESIZE_BOTTOM: {
-						diff.y = MAX(diff.y, -limit.y);
-						r.size.y += diff.y;
-					} break;
-					case SUB_WINDOW_RESIZE_BOTTOM_RIGHT: {
-						diff.x = MAX(diff.x, -limit.x);
-						diff.y = MAX(diff.y, -limit.y);
-						r.size += diff;
-
-					} break;
-					default: {
-					}
-				}
-
-				Size2i max_size = gui.currently_dragged_subwindow->get_max_size();
-				if ((max_size.x > 0 || max_size.y > 0) && (max_size.x >= min_size.x && max_size.y >= min_size.y)) {
-					max_size = max_size.maxi(1);
-
-					if (r.size.x > max_size.x) {
-						r.size.x = max_size.x;
-					}
-					if (r.size.y > max_size.y) {
-						r.size.y = max_size.y;
-					}
-				}
-
-				gui.currently_dragged_subwindow->_rect_changed_callback(r);
-			}
-
-			if (gui.currently_dragged_subwindow) { // May have been erased.
-				_sub_window_update(gui.currently_dragged_subwindow);
-			}
-		}
-
-		return true; // Handled.
+void Viewport::_sub_window_refocus(Window *in_window_arg) {
+	if (gui.subwindow_focused != in_window_arg) {
+		_sub_window_grab_focus(in_window_arg);
 	}
-	Ref<InputEventMouseButton> mb = in_event;
-	// If the event is a mouse button, we need to check whether another window was clicked.
+}
 
-	if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::LEFT) {
-		Window *click_on_window = nullptr;
-		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
-			SubWindow sw = gui.sub_windows.write[i];
-
-			// Clicked inside window?
-
-			Rect2i r = Rect2i(sw.window->get_position(), sw.window->get_size());
-
-			if (!sw.window->get_flag(Window::FLAG_BORDERLESS)) {
-				// Check top bar.
-				int title_height = sw.window->theme_cache.title_height;
-				Rect2i title_bar = r;
-				title_bar.position.y -= title_height;
-				title_bar.size.y = title_height;
-
-				if (title_bar.size.y > 0 && title_bar.has_point(mb->get_position())) {
-					click_on_window = sw.window;
-
-					int close_h_ofs = sw.window->theme_cache.close_h_offset;
-					int close_v_ofs = sw.window->theme_cache.close_v_offset;
-					bool pressed = gui.subwindow_focused == sw.window && gui.subwindow_drag == SUB_WINDOW_DRAG_CLOSE && gui.subwindow_drag_close_inside;
-					Ref<Texture2D> close_icon = pressed ? sw.window->theme_cache.close_pressed : sw.window->theme_cache.close;
-
-					Rect2 close_rect;
-					close_rect.position = Vector2(r.position.x + r.size.x - close_h_ofs, r.position.y - close_v_ofs);
-					close_rect.size = close_icon->get_size();
-
-					if (gui.subwindow_focused != sw.window) {
-						// Refocus.
-						_sub_window_grab_focus(sw.window);
-					}
-
-					if (close_rect.has_point(mb->get_position())) {
-						gui.subwindow_drag = SUB_WINDOW_DRAG_CLOSE;
-						gui.subwindow_drag_close_inside = true; // Starts inside.
-						gui.subwindow_drag_close_rect = close_rect;
-					} else {
-						gui.subwindow_drag = SUB_WINDOW_DRAG_MOVE;
-					}
-
-					gui.subwindow_drag_from = mb->get_position();
-					gui.subwindow_drag_pos = sw.window->get_position();
-
-					_sub_window_update(sw.window);
-				} else {
-					gui.subwindow_resize_mode = _sub_window_get_resize_margin(sw.window, mb->get_position());
-					if (gui.subwindow_resize_mode != SUB_WINDOW_RESIZE_DISABLED) {
-						if (gui.subwindow_focused != sw.window) {
-							// Refocus.
-							_sub_window_grab_focus(sw.window);
-						}
-
-						gui.subwindow_resize_from_rect = r;
-						gui.subwindow_drag_from = mb->get_position();
-						gui.subwindow_drag = SUB_WINDOW_DRAG_RESIZE;
-						click_on_window = sw.window;
-					}
-				}
-			}
-			if (!click_on_window && r.has_point(mb->get_position())) {
-				// Clicked, see if it needs to fetch focus.
-				if (gui.subwindow_focused != sw.window) {
-					// Refocus.
-					_sub_window_grab_focus(sw.window);
-				}
-
-				click_on_window = sw.window;
-			}
-
-			if (click_on_window) {
-				break;
-			}
-		}
-
-		gui.currently_dragged_subwindow = click_on_window;
-
-		if (!click_on_window && gui.subwindow_focused) {
-			// No window found and clicked, remove focus.
-			_sub_window_grab_focus(nullptr);
-		}
+void Viewport::_move_dragged_subwindow(const Vector2 &in_mouse) {
+	Window *window = gui.currently_dragged_subwindow;
+	const Vector2 moved = in_mouse - gui.subwindow_drag_from;
+	Rect2i rect(gui.subwindow_drag_pos + moved, window->get_size());
+	if (window->is_clamped_to_embedder()) {
+		rect = window->fit_rect_in_parent(rect, get_visible_rect());
 	}
 
-	if (gui.subwindow_focused) {
-		Ref<InputEventMouseMotion> mm = in_event;
-		if (mm.is_valid()) {
-			SubWindowResize resize = _sub_window_get_resize_margin(gui.subwindow_focused, mm->get_position());
-			if (resize != SUB_WINDOW_RESIZE_DISABLED) {
-				DisplaySystemEnums::CursorShape shapes[SUB_WINDOW_RESIZE_MAX] = {
-					DisplaySystemEnums::CURSOR_ARROW,
-					DisplaySystemEnums::CURSOR_FDIAGSIZE,
-					DisplaySystemEnums::CURSOR_VSIZE,
-					DisplaySystemEnums::CURSOR_BDIAGSIZE,
-					DisplaySystemEnums::CURSOR_HSIZE,
-					DisplaySystemEnums::CURSOR_HSIZE,
-					DisplaySystemEnums::CURSOR_BDIAGSIZE,
-					DisplaySystemEnums::CURSOR_VSIZE,
-					DisplaySystemEnums::CURSOR_FDIAGSIZE
-				};
+	window->_rect_changed_callback(rect);
 
-				if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_CURSOR_SHAPE)) {
-					DisplaySystem::get_singleton()->cursor_set_shape(shapes[resize]);
-				}
+	if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_CURSOR_SHAPE)) {
+		DisplaySystem::get_singleton()->cursor_set_shape(DisplaySystemEnums::CURSOR_MOVE);
+	}
+}
 
-				return true; // Reserved for showing the resize cursor.
-			}
-		}
+// Moves one pair of edges. A negative pull drags the near edge, a positive one
+// the far edge. Neither can shrink the side by more than the slack.
+static void pull_edge(int &io_position, int &io_length, int in_moved, int in_slack, int in_pull) {
+	if (in_pull < 0) {
+		const int step = MIN(in_moved, in_slack);
+		io_position += step;
+		io_length -= step;
+	} else if (in_pull > 0) {
+		io_length += MAX(in_moved, -in_slack);
+	}
+}
+
+void Viewport::_resize_dragged_subwindow(const Vector2 &in_mouse) {
+	// Across and down, for each resize edge in the order of the enum.
+	static constexpr int PULLS[SUB_WINDOW_RESIZE_MAX][2] = {
+		{ 0, 0 },
+		{ -1, -1 },
+		{ 0, -1 },
+		{ 1, -1 },
+		{ -1, 0 },
+		{ 1, 0 },
+		{ -1, 1 },
+		{ 0, 1 },
+		{ 1, 1 },
+	};
+
+	Window *window = gui.currently_dragged_subwindow;
+	const Vector2i moved = in_mouse - gui.subwindow_drag_from;
+	const Size2i min_size = window->get_min_size();
+	const Size2i smallest = Size2i(window->get_clamped_minimum_size()).maxi(1);
+
+	Rect2i rect = gui.subwindow_resize_from_rect;
+	const Size2i slack = rect.size - smallest;
+	const int *pull = PULLS[gui.subwindow_resize_mode];
+	pull_edge(rect.position.x, rect.size.x, moved.x, slack.x, pull[0]);
+	pull_edge(rect.position.y, rect.size.y, moved.y, slack.y, pull[1]);
+
+	// A maximum smaller than the minimum is not a maximum.
+	const Size2i max_size = window->get_max_size();
+	if ((max_size.x > 0 || max_size.y > 0) && max_size.x >= min_size.x && max_size.y >= min_size.y) {
+		rect.size = rect.size.min(max_size.maxi(1));
 	}
 
-	if (gui.subwindow_drag != SUB_WINDOW_DRAG_DISABLED) {
-		return true; // Dragging, don't pass the event.
+	window->_rect_changed_callback(rect);
+}
+
+void Viewport::_finish_subwindow_drag(const Point2 &in_mouse) {
+	if (gui.subwindow_drag == SUB_WINDOW_DRAG_CLOSE && gui.subwindow_drag_close_rect.has_point(in_mouse)) {
+		gui.currently_dragged_subwindow->_event_callback(DisplaySystemEnums::WINDOW_EVENT_CLOSE_REQUEST);
+	}
+	gui.subwindow_drag = SUB_WINDOW_DRAG_DISABLED;
+	// Closing can erase the window.
+	if (gui.currently_dragged_subwindow != nullptr) {
+		_sub_window_update(gui.currently_dragged_subwindow);
+		gui.currently_dragged_subwindow = nullptr;
+	}
+}
+
+void Viewport::_continue_subwindow_drag(const Vector2 &in_mouse) {
+	switch (gui.subwindow_drag) {
+		case SUB_WINDOW_DRAG_MOVE: {
+			_move_dragged_subwindow(in_mouse);
+		} break;
+		case SUB_WINDOW_DRAG_CLOSE: {
+			gui.subwindow_drag_close_inside = gui.subwindow_drag_close_rect.has_point(in_mouse);
+		} break;
+		case SUB_WINDOW_DRAG_RESIZE: {
+			_resize_dragged_subwindow(in_mouse);
+		} break;
+		case SUB_WINDOW_DRAG_DISABLED: {
+		} break;
 	}
 
-	if (!gui.subwindow_focused) {
-		// No window focus, check for unfocusable windows under the cursor.
-		Ref<InputEventMouse> me = in_event;
-		if (me.is_valid()) {
-			for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
-				const SubWindow &sw = gui.sub_windows[i];
-				if (!sw.window->get_flag(Window::FLAG_NO_FOCUS) || sw.window->get_flag(Window::FLAG_MOUSE_PASSTHROUGH)) {
-					continue;
-				}
-				Rect2i r = Rect2i(sw.window->get_position(), sw.window->get_size());
-				if (r.has_point(me->get_position())) {
-					Transform2D window_ofs;
-					window_ofs.set_origin(-sw.window->get_position());
-					Ref<InputEvent> ev = in_event->xformed_by(window_ofs);
-					sw.window->_window_input(ev);
-					return true;
-				}
-			}
-		}
+	if (gui.currently_dragged_subwindow) {
+		_sub_window_update(gui.currently_dragged_subwindow);
+	}
+}
+
+// A drag of a window takes every event until the left button comes up.
+bool Viewport::_try_drive_subwindow_drag(const Ref<InputEvent> &in_event) {
+	RETURN_VALUE_IF_NULL(gui.currently_dragged_subwindow, false);
+
+	if (is_left_button(in_event, false)) {
+		const Ref<InputEventMouseButton> button = in_event;
+		_finish_subwindow_drag(button->get_position());
+	}
+	const Ref<InputEventMouseMotion> motion = in_event;
+	if (motion.is_valid()) {
+		_continue_subwindow_drag(motion->get_position());
+	}
+	return true;
+}
+
+bool Viewport::_try_press_title_bar(Window *in_window_arg, const Point2 &in_mouse, const Rect2i &in_rect_arg) {
+	const auto &theme = in_window_arg->theme_cache;
+	const Rect2i title_bar(in_rect_arg.position.x, in_rect_arg.position.y - theme.title_height, in_rect_arg.size.x, theme.title_height);
+	if (title_bar.size.y <= 0 || !title_bar.has_point(in_mouse)) {
 		return false;
 	}
 
-	Transform2D window_ofs;
-	window_ofs.set_origin(-gui.subwindow_focused->get_position());
+	Rect2 close_rect;
+	close_rect.position = Vector2(in_rect_arg.position.x + in_rect_arg.size.x - theme.close_h_offset, in_rect_arg.position.y - theme.close_v_offset);
+	close_rect.size = theme.close->get_size();
+	_sub_window_refocus(in_window_arg);
 
-	Ref<InputEvent> ev = in_event->xformed_by(window_ofs);
+	if (close_rect.has_point(in_mouse)) {
+		gui.subwindow_drag = SUB_WINDOW_DRAG_CLOSE;
+		gui.subwindow_drag_close_inside = true;
+		gui.subwindow_drag_close_rect = close_rect;
+	} else {
+		gui.subwindow_drag = SUB_WINDOW_DRAG_MOVE;
+	}
+	gui.subwindow_drag_from = in_mouse;
+	gui.subwindow_drag_pos = in_window_arg->get_position();
+	_sub_window_update(in_window_arg);
+	return true;
+}
 
-	gui.subwindow_focused->_window_input(ev);
+bool Viewport::_try_press_resize_edge(Window *in_window_arg, const Point2 &in_mouse, const Rect2i &in_rect_arg) {
+	gui.subwindow_resize_mode = _sub_window_get_resize_margin(in_window_arg, in_mouse);
+	if (gui.subwindow_resize_mode == SUB_WINDOW_RESIZE_DISABLED) {
+		return false;
+	}
+	_sub_window_refocus(in_window_arg);
+	gui.subwindow_resize_from_rect = in_rect_arg;
+	gui.subwindow_drag_from = in_mouse;
+	gui.subwindow_drag = SUB_WINDOW_DRAG_RESIZE;
+	return true;
+}
 
+// Starts whatever a left press on this window starts. Returns false when the
+// press is not on it.
+bool Viewport::_try_press_subwindow(Window *in_window_arg, const Point2 &in_mouse) {
+	const Rect2i rect = Rect2i(in_window_arg->get_position(), in_window_arg->get_size());
+	if (!in_window_arg->get_flag(Window::FLAG_BORDERLESS)) {
+		if (_try_press_title_bar(in_window_arg, in_mouse, rect) || _try_press_resize_edge(in_window_arg, in_mouse, rect)) {
+			return true;
+		}
+	}
+	if (!rect.has_point(in_mouse)) {
+		return false;
+	}
+	_sub_window_refocus(in_window_arg);
+	return true;
+}
+
+// A left press picks the front window under it, or takes focus off all of them.
+void Viewport::_sub_window_handle_press(const Ref<InputEvent> &in_event) {
+	if (!is_left_button(in_event, true)) {
+		return;
+	}
+	const Ref<InputEventMouseButton> button = in_event;
+
+	Window *pressed = nullptr;
+	for (int i = gui.sub_windows.size() - 1; i >= 0 && !pressed; i--) {
+		Window *window = gui.sub_windows[i].window;
+		if (_try_press_subwindow(window, button->get_position())) {
+			pressed = window;
+		}
+	}
+	gui.currently_dragged_subwindow = pressed;
+
+	if (!pressed && gui.subwindow_focused) {
+		_sub_window_grab_focus(nullptr);
+	}
+}
+
+// Keeps the motion near an edge of the focused window, to show what it resizes.
+bool Viewport::_try_show_resize_cursor(const Ref<InputEvent> &in_event) {
+	const Ref<InputEventMouseMotion> motion = in_event;
+	if (!gui.subwindow_focused || motion.is_null()) {
+		return false;
+	}
+	const SubWindowResize edge = _sub_window_get_resize_margin(gui.subwindow_focused, motion->get_position());
+	if (edge == SUB_WINDOW_RESIZE_DISABLED) {
+		return false;
+	}
+
+	static constexpr DisplaySystemEnums::CursorShape SHAPES[SUB_WINDOW_RESIZE_MAX] = {
+		DisplaySystemEnums::CURSOR_ARROW,
+		DisplaySystemEnums::CURSOR_FDIAGSIZE,
+		DisplaySystemEnums::CURSOR_VSIZE,
+		DisplaySystemEnums::CURSOR_BDIAGSIZE,
+		DisplaySystemEnums::CURSOR_HSIZE,
+		DisplaySystemEnums::CURSOR_HSIZE,
+		DisplaySystemEnums::CURSOR_BDIAGSIZE,
+		DisplaySystemEnums::CURSOR_VSIZE,
+		DisplaySystemEnums::CURSOR_FDIAGSIZE
+	};
+	if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_CURSOR_SHAPE)) {
+		DisplaySystem::get_singleton()->cursor_set_shape(SHAPES[edge]);
+	}
+	return true;
+}
+
+void Viewport::_sub_window_send_input(Window *in_window_arg, const Ref<InputEvent> &in_event) {
+	Transform2D to_window;
+	to_window.set_origin(-in_window_arg->get_position());
+	in_window_arg->_window_input(in_event->xformed_by(to_window));
+}
+
+// Windows that never take focus still get the mouse events over them.
+bool Viewport::_try_send_to_unfocusable_subwindow(const Ref<InputEvent> &in_event) {
+	const Ref<InputEventMouse> mouse = in_event;
+	if (mouse.is_null()) {
+		return false;
+	}
+	for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
+		Window *window = gui.sub_windows[i].window;
+		if (!window->get_flag(Window::FLAG_NO_FOCUS) || window->get_flag(Window::FLAG_MOUSE_PASSTHROUGH)) {
+			continue;
+		}
+		if (Rect2i(window->get_position(), window->get_size()).has_point(mouse->get_position())) {
+			_sub_window_send_input(window, in_event);
+			return true;
+		}
+	}
+	return false;
+}
+
+// Returns whether an embedded window used the event.
+bool Viewport::_sub_windows_forward_input(const Ref<InputEvent> &in_event) {
+	if (gui.subwindow_drag != SUB_WINDOW_DRAG_DISABLED) {
+		return _try_drive_subwindow_drag(in_event);
+	}
+
+	_sub_window_handle_press(in_event);
+	if (_try_show_resize_cursor(in_event)) {
+		return true;
+	}
+	// The press has just started a drag.
+	if (gui.subwindow_drag != SUB_WINDOW_DRAG_DISABLED) {
+		return true;
+	}
+
+	if (!gui.subwindow_focused) {
+		return _try_send_to_unfocusable_subwindow(in_event);
+	}
+	_sub_window_send_input(gui.subwindow_focused, in_event);
 	return true;
 }
 
 void Viewport::_window_start_drag(Window *in_window_arg) {
-	int index = _sub_window_find(in_window_arg);
-	RETURN_IF(index == -1);
+	RETURN_IF(_sub_window_find(in_window_arg) == -1);
 
-	SubWindow sw = gui.sub_windows.write[index];
-
-	if (gui.subwindow_focused != sw.window) {
-		// Refocus.
-		_sub_window_grab_focus(sw.window);
-	}
-
+	_sub_window_refocus(in_window_arg);
 	gui.subwindow_drag = SUB_WINDOW_DRAG_MOVE;
 	gui.subwindow_drag_from = get_mouse_position();
-	gui.subwindow_drag_pos = sw.window->get_position();
-	gui.currently_dragged_subwindow = sw.window;
-
-	_sub_window_update(sw.window);
+	gui.subwindow_drag_pos = in_window_arg->get_position();
+	gui.currently_dragged_subwindow = in_window_arg;
+	_sub_window_update(in_window_arg);
 }
 
 void Viewport::_window_start_resize(SubWindowResize in_edge, Window *in_window_arg) {
-	int index = _sub_window_find(in_window_arg);
-	RETURN_IF(index == -1);
+	RETURN_IF(_sub_window_find(in_window_arg) == -1);
+	const Rect2i rect = Rect2i(in_window_arg->get_position(), in_window_arg->get_size());
 
-	SubWindow sw = gui.sub_windows.write[index];
-	Rect2i r = Rect2i(sw.window->get_position(), sw.window->get_size());
-
-	if (gui.subwindow_focused != sw.window) {
-		// Refocus.
-		_sub_window_grab_focus(sw.window);
-	}
-
+	_sub_window_refocus(in_window_arg);
 	gui.subwindow_drag = SUB_WINDOW_DRAG_RESIZE;
 	gui.subwindow_resize_mode = in_edge;
-	gui.subwindow_resize_from_rect = r;
+	gui.subwindow_resize_from_rect = rect;
 	gui.subwindow_drag_from = get_mouse_position();
-	gui.subwindow_drag_pos = sw.window->get_position();
-	gui.currently_dragged_subwindow = sw.window;
-
-	_sub_window_update(sw.window);
+	gui.subwindow_drag_pos = in_window_arg->get_position();
+	gui.currently_dragged_subwindow = in_window_arg;
+	_sub_window_update(in_window_arg);
 }
 
+// Finds the hovered control in every viewport and sends the enter and exit
+// notifications that follow.
 void Viewport::_update_mouse_over(const Ref<InputEventMouse> &in_mm_arg) {
-	// Update gui.mouse_over and gui.subwindow_over in all Viewports.
-	// Send necessary mouse_enter/mouse_exit signals and the MOUSE_ENTER/MOUSE_EXIT notifications for every Viewport in the Stage.
-
+	// A viewport inside a container is updated by the viewport around it.
 	if (is_attached_in_viewport()) {
-		// Execute this function only, when it is processed by a native Window or a SubViewport, that has no SubViewportContainer as parent.
 		return;
 	}
 
-	if (get_stage()->get_root()->is_embedding_subwindows() || is_sub_viewport()) {
-		// Use embedder logic for calculating mouse position.
+	Window *root = get_stage()->get_root();
+	if (root->is_embedding_subwindows() || is_sub_viewport()) {
 		_update_mouse_over(in_mm_arg->get_position());
+		return;
+	}
+
+	// With native windows the display system knows where the mouse is.
+	Window *receiver = root->gui.windowmanager_window_over;
+	if (!receiver) {
+		return;
+	}
+	Vector2 position = in_mm_arg->get_position();
+	if (receiver->get_window_id() != in_mm_arg->get_window_id()) {
+		position = DisplaySystem::get_singleton()->mouse_get_position() - receiver->get_position();
+		position = receiver->get_final_transform().affine_inverse().xform(position);
+	}
+	receiver->_update_mouse_over(position);
+}
+
+void Viewport::_leave_subwindow_over() {
+	if (gui.subwindow_over) {
+		gui.subwindow_over->_mouse_leave_viewport();
+		gui.subwindow_over = nullptr;
+	}
+}
+
+// The front embedded window whose content or border covers the point.
+Window *Viewport::_find_subwindow_at(const Point2 &in_point) const {
+	for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
+		Window *window = gui.sub_windows[i].window;
+		Rect2 rect = Rect2(window->get_position(), window->get_size());
+		if (!window->get_flag(Window::FLAG_BORDERLESS)) {
+			const int title_height = window->theme_cache.title_height;
+			const int margin = window->theme_cache.resize_margin;
+			rect.position -= Vector2(margin, title_height + margin);
+			rect.size += Vector2(margin * 2, title_height + margin * 2);
+		}
+		if (rect.has_point(in_point)) {
+			return window;
+		}
+	}
+	return nullptr;
+}
+
+// Nothing below an embedded window is hovered while the mouse is on it.
+void Viewport::_hover_subwindow(Window *in_window_arg, const Point2 &in_point) {
+	const bool on_content = Rect2(in_window_arg->get_position(), in_window_arg->get_size()).has_point(in_point);
+	if (gui.mouse_over.is_valid()) {
+		_drop_mouse_over();
+	} else if (!gui.subwindow_over) {
+		_drop_physics_mouseover();
+	}
+
+	if (!on_content) {
+		_leave_subwindow_over();
+		return;
+	}
+	if (in_window_arg != gui.subwindow_over) {
+		_leave_subwindow_over();
+		gui.subwindow_over = in_window_arg;
+	}
+	if (!in_window_arg->is_input_disabled()) {
+		in_window_arg->_update_mouse_over(in_window_arg->get_final_transform().affine_inverse().xform(in_point - in_window_arg->get_position()));
+	}
+}
+
+// Collects the controls hover newly reaches, from the one under the mouse up.
+// Returns the first ancestor that is hovered already.
+Control *Viewport::_collect_hover_chain(Control *in_over, LocalVector<ObjectID> &out_entering) const {
+	for (CanvasItem *item = in_over; item; item = item->get_parent_item()) {
+		Control *control = Object::cast_to<Control>(item);
+		// Anything but a control lets hover pass.
+		const Control::MouseFilter filter = control ? control->get_mouse_filter_with_override() : Control::MOUSE_FILTER_PASS;
+		if (control && filter != Control::MOUSE_FILTER_IGNORE) {
+			const int found = gui.mouse_over_hierarchy.find(control->get_instance_id());
+			if (found >= 0) {
+				return ObjectRegistry::get_instance<Control>(gui.mouse_over_hierarchy[found]);
+			}
+			out_entering.push_back(control->get_instance_id());
+		}
+		if (filter == Control::MOUSE_FILTER_STOP || item->is_set_as_top_level()) {
+			return nullptr;
+		}
+	}
+	return nullptr;
+}
+
+void Viewport::_enter_hover(const ObjectID &in_over, const LocalVector<ObjectID> &in_entering) {
+	gui.mouse_over = in_over;
+	gui.mouse_over_hierarchy.reserve(gui.mouse_over_hierarchy.size() + in_entering.size());
+
+	gui.sending_mouse_enter_exit_notifications = true;
+	// Parents hear first.
+	for (int i = (int)in_entering.size() - 1; i >= 0; i--) {
+		Control *control = ObjectRegistry::get_instance<Control>(in_entering[i]);
+		if (control) {
+			gui.mouse_over_hierarchy.push_back(in_entering[i]);
+			send_mouse_enter(control);
+		}
+	}
+	CanvasItem *item = ObjectRegistry::get_instance<CanvasItem>(gui.mouse_over);
+	if (item) {
+		item->notification(Control::NOTIFICATION_MOUSE_ENTER_SELF);
+	}
+	gui.sending_mouse_enter_exit_notifications = false;
+}
+
+// Returns whether the mouse has reached a new control.
+bool Viewport::_try_move_hover(Control *in_over) {
+	const ObjectID over_id = in_over ? in_over->get_instance_id() : ObjectID();
+	if (over_id == gui.mouse_over && (in_over || gui.mouse_over_hierarchy.is_empty())) {
+		return false;
+	}
+
+	Control *common = nullptr;
+	LocalVector<ObjectID> entering;
+	if (in_over) {
+		common = _collect_hover_chain(in_over, entering);
+	}
+	if (gui.mouse_over.is_valid() || !gui.mouse_over_hierarchy.is_empty()) {
+		_drop_mouse_over(common);
 	} else {
-		// Native Window: Use DisplaySystem logic for calculating mouse position.
-		Window *receiving_window = get_stage()->get_root()->gui.windowmanager_window_over;
-		if (!receiving_window) {
-			return;
+		_drop_physics_mouseover();
+	}
+
+	if (!in_over) {
+		return false;
+	}
+	_enter_hover(over_id, entering);
+	return true;
+}
+
+void Viewport::_update_mouse_over_inside(SubViewportContainer *in_container, const Point2 &in_point, bool in_entered) {
+	Vector2 local = in_container->get_global_transform_with_canvas().affine_inverse().xform(in_point);
+	if (in_container->is_stretch_enabled()) {
+		local /= in_container->get_stretch_shrink();
+	}
+
+	for (int i = 0; i < in_container->get_child_count(); i++) {
+		SubViewport *view = Object::cast_to<SubViewport>(in_container->get_child(i));
+		if (!view || view->is_input_disabled()) {
+			continue;
 		}
-		if (receiving_window->get_window_id() != in_mm_arg->get_window_id()) {
-			Vector2 pos = DisplaySystem::get_singleton()->mouse_get_position() - receiving_window->get_position();
-			pos = receiving_window->get_final_transform().affine_inverse().xform(pos);
-			receiving_window->_update_mouse_over(pos);
-		} else {
-			receiving_window->_update_mouse_over(in_mm_arg->get_position());
+		if (in_entered) {
+			view->notification(NOTIFICATION_VP_MOUSE_ENTER);
 		}
+		view->_update_mouse_over(view->get_final_transform().affine_inverse().xform(local));
 	}
 }
 
 void Viewport::_update_mouse_over(Vector2 in_pos_arg) {
-	gui.last_mouse_pos = in_pos_arg; // Necessary, because mouse cursor can be over Viewports that are not reached by the InputEvent.
-	// Look for embedded windows at mouse position.
+	// Kept here because the event itself may never reach this viewport.
+	gui.last_mouse_pos = in_pos_arg;
+
 	if (is_embedding_subwindows()) {
-		for (int i = gui.sub_windows.size() - 1; i >= 0; i--) {
-			Window *sw = gui.sub_windows[i].window;
-			Rect2 swrect = Rect2(sw->get_position(), sw->get_size());
-			Rect2 swrect_border = swrect;
-
-			if (!sw->get_flag(Window::FLAG_BORDERLESS)) {
-				int title_height = sw->theme_cache.title_height;
-				int margin = sw->theme_cache.resize_margin;
-				swrect_border.position.y -= title_height + margin;
-				swrect_border.size.y += title_height + margin * 2;
-				swrect_border.position.x -= margin;
-				swrect_border.size.x += margin * 2;
-			}
-
-			if (swrect_border.has_point(in_pos_arg)) {
-				if (gui.mouse_over.is_valid()) {
-					_drop_mouse_over();
-				} else if (!gui.subwindow_over) {
-					_drop_physics_mouseover();
-				}
-				if (swrect.has_point(in_pos_arg)) {
-					if (sw != gui.subwindow_over) {
-						if (gui.subwindow_over) {
-							gui.subwindow_over->_mouse_leave_viewport();
-						}
-						gui.subwindow_over = sw;
-					}
-					if (!sw->is_input_disabled()) {
-						sw->_update_mouse_over(sw->get_final_transform().affine_inverse().xform(in_pos_arg - sw->get_position()));
-					}
-				} else {
-					if (gui.subwindow_over) {
-						gui.subwindow_over->_mouse_leave_viewport();
-						gui.subwindow_over = nullptr;
-					}
-				}
-				return;
-			}
-		}
-
-		if (gui.subwindow_over) {
-			// Take care of moving mouse out of any embedded Window.
-			gui.subwindow_over->_mouse_leave_viewport();
-			gui.subwindow_over = nullptr;
-		}
-	}
-
-	// Look for Controls at mouse position.
-	Control *over = gui_find_control(in_pos_arg);
-	ObjectID over_id = over ? over->get_instance_id() : ObjectID();
-	get_section_root_viewport()->gui.target_control = over;
-	bool notify_embedded_viewports = false;
-	if (over_id != gui.mouse_over || (!over && !gui.mouse_over_hierarchy.is_empty())) {
-		// Find the common ancestor of `gui.mouse_over` and `over`.
-		Control *common_ancestor = nullptr;
-		LocalVector<ObjectID> over_ancestors;
-
-		if (over) {
-			// Get all ancestors that the mouse is currently over and need an enter signal.
-			CanvasItem *ancestor = over;
-			while (ancestor) {
-				Control *ancestor_control = Object::cast_to<Control>(ancestor);
-				if (ancestor_control) {
-					if (ancestor_control->get_mouse_filter_with_override() != Control::MOUSE_FILTER_IGNORE) {
-						int found = gui.mouse_over_hierarchy.find(ancestor_control->get_instance_id());
-						if (found >= 0) {
-							common_ancestor = ObjectRegistry::get_instance<Control>(gui.mouse_over_hierarchy[found]);
-							break;
-						}
-						over_ancestors.push_back(ancestor_control->get_instance_id());
-					}
-					if (ancestor_control->get_mouse_filter_with_override() == Control::MOUSE_FILTER_STOP) {
-						// MOUSE_FILTER_STOP breaks the propagation chain.
-						break;
-					}
-				}
-				if (ancestor->is_set_as_top_level()) {
-					// Top level breaks the propagation chain.
-					break;
-				}
-				ancestor = ancestor->get_parent_item();
-			}
-		}
-
-		if (gui.mouse_over.is_valid() || !gui.mouse_over_hierarchy.is_empty()) {
-			// Send Mouse Exit Self and Mouse Exit notifications.
-			_drop_mouse_over(common_ancestor);
-		} else {
-			_drop_physics_mouseover();
-		}
-
-		if (over) {
-			gui.mouse_over = over_id;
-			gui.mouse_over_hierarchy.reserve(gui.mouse_over_hierarchy.size() + over_ancestors.size());
-
-			gui.sending_mouse_enter_exit_notifications = true;
-
-			// Send Mouse Enter notifications to parents first.
-			for (int i = (int)over_ancestors.size() - 1; i >= 0; i--) {
-				Control *ctrl = ObjectRegistry::get_instance<Control>(over_ancestors[i]);
-				if (ctrl) {
-					gui.mouse_over_hierarchy.push_back(over_ancestors[i]);
-					ctrl->notification(Control::NOTIFICATION_MOUSE_ENTER);
-					ctrl->emit_signal(SCENE_NAME(mouse_entered));
-				}
-			}
-
-			// Send Mouse Enter Self notification.
-			CanvasItem *ctrl = ObjectRegistry::get_instance<CanvasItem>(gui.mouse_over);
-			if (ctrl) {
-				ctrl->notification(Control::NOTIFICATION_MOUSE_ENTER_SELF);
-			}
-
-			gui.sending_mouse_enter_exit_notifications = false;
-
-			notify_embedded_viewports = true;
-		}
-	}
-
-	if (over) {
-		SubViewportContainer *c = Object::cast_to<SubViewportContainer>(over);
-		if (!c) {
+		Window *covering = _find_subwindow_at(in_pos_arg);
+		if (covering) {
+			_hover_subwindow(covering, in_pos_arg);
 			return;
 		}
-		Vector2 pos = c->get_global_transform_with_canvas().affine_inverse().xform(in_pos_arg);
-		if (c->is_stretch_enabled()) {
-			pos /= c->get_stretch_shrink();
-		}
+		_leave_subwindow_over();
+	}
 
-		for (int i = 0; i < c->get_child_count(); i++) {
-			SubViewport *v = Object::cast_to<SubViewport>(c->get_child(i));
-			if (!v || v->is_input_disabled()) {
-				continue;
-			}
-			if (notify_embedded_viewports) {
-				v->notification(NOTIFICATION_VP_MOUSE_ENTER);
-			}
-			v->_update_mouse_over(v->get_final_transform().affine_inverse().xform(pos));
-		}
+	Control *over = gui_find_control(in_pos_arg);
+	get_section_root_viewport()->gui.target_control = over;
+	const bool entered = _try_move_hover(over);
 
-		Viewport *section_root = get_section_root_viewport();
-		if (section_root && c->is_mouse_target_enabled()) {
-			// Evaluating `mouse_target` and adjusting target_control needs to happen
-			// after `_update_mouse_over` in the SubViewports, because otherwise physics picking
-			// would not work inside SubViewports.
-			section_root->gui.target_control = over;
-		}
+	SubViewportContainer *container = Object::cast_to<SubViewportContainer>(over);
+	if (!container) {
+		return;
+	}
+	_update_mouse_over_inside(container, in_pos_arg, entered);
+
+	// Set after the inner viewports, or picking inside them would not work.
+	Viewport *section_root = get_section_root_viewport();
+	if (section_root && container->is_mouse_target_enabled()) {
+		section_root->gui.target_control = over;
 	}
 }
 
@@ -3438,32 +3364,46 @@ void Viewport::_mouse_leave_viewport() {
 		return;
 	}
 	if (gui.subwindow_over) {
-		gui.subwindow_over->_mouse_leave_viewport();
-		gui.subwindow_over = nullptr;
+		_leave_subwindow_over();
 	} else if (gui.mouse_over.is_valid()) {
 		_drop_mouse_over();
 	}
 	notification(NOTIFICATION_VP_MOUSE_EXIT);
 }
 
+void Viewport::_leave_inner_viewports(const SubViewportContainer *in_container) {
+	if (!in_container) {
+		return;
+	}
+	for (int i = 0; i < in_container->get_child_count(); i++) {
+		SubViewport *view = Object::cast_to<SubViewport>(in_container->get_child(i));
+		if (view) {
+			view->_mouse_leave_viewport();
+		}
+	}
+}
+
+// Sends exits from the newest hovered control up to the one to keep.
+void Viewport::_exit_hover_above(const Control *in_until_control) {
+	const int kept = in_until_control ? gui.mouse_over_hierarchy.find(in_until_control->get_instance_id()) + 1 : 0;
+	for (int i = gui.mouse_over_hierarchy.size() - 1; i >= kept; i--) {
+		Control *control = ObjectRegistry::get_instance<Control>(gui.mouse_over_hierarchy[i]);
+		if (control && control->is_inside_stage()) {
+			send_mouse_exit(control);
+		}
+	}
+	gui.mouse_over_hierarchy.resize(kept);
+}
+
+// Ends hover up to, and not including, the given control.
 void Viewport::_drop_mouse_over(Control *in_until_control) {
 	if (gui.sending_mouse_enter_exit_notifications) {
-		// If notifications are already being sent, defer call.
 		member_callable(this, &Viewport::_drop_mouse_over).call_deferred(in_until_control);
 		return;
 	}
 
 	_gui_cancel_tooltip();
-	SubViewportContainer *c = ObjectRegistry::get_instance<SubViewportContainer>(gui.mouse_over);
-	if (c) {
-		for (int i = 0; i < c->get_child_count(); i++) {
-			SubViewport *v = Object::cast_to<SubViewport>(c->get_child(i));
-			if (!v) {
-				continue;
-			}
-			v->_mouse_leave_viewport();
-		}
-	}
+	_leave_inner_viewports(ObjectRegistry::get_instance<SubViewportContainer>(gui.mouse_over));
 
 	gui.sending_mouse_enter_exit_notifications = true;
 	CanvasItem *over = ObjectRegistry::get_instance<CanvasItem>(gui.mouse_over);
@@ -3476,87 +3416,83 @@ void Viewport::_drop_mouse_over(Control *in_until_control) {
 	}
 	gui.mouse_over = ObjectID();
 
-	// Send Mouse Exit notifications to children first. Don't send to in_until_control or above.
-	int notification_until = in_until_control ? gui.mouse_over_hierarchy.find(in_until_control->get_instance_id()) + 1 : 0;
-	for (int i = gui.mouse_over_hierarchy.size() - 1; i >= notification_until; i--) {
-		Control *ctrl = ObjectRegistry::get_instance<Control>(gui.mouse_over_hierarchy[i]);
-		if (ctrl && ctrl->is_inside_stage()) {
-			ctrl->notification(Control::NOTIFICATION_MOUSE_EXIT);
-			ctrl->emit_signal(SCENE_NAME(mouse_exited));
-		}
-	}
-	gui.mouse_over_hierarchy.resize(notification_until);
+	_exit_hover_above(in_until_control);
 	gui.sending_mouse_enter_exit_notifications = false;
 }
 
+// The editor shows a scene without letting it react to input.
+static bool is_in_edited_scene(const Viewport *in_viewport) {
+	if (!Engine::get_singleton()->is_editor_hint()) {
+		return false;
+	}
+	const Entity *edited = in_viewport->get_stage()->get_edited_scene_root();
+	return edited && edited->is_ancestor_of(in_viewport);
+}
+
+// Order is scene input, then controls, then unhandled input.
 void Viewport::push_input(RequiredParam<InputEvent> in_event, bool in_local_coords_arg) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!is_inside_stage());
 	EXTRACT_PARAM_OR_FAIL(event, in_event);
 
-	if (disable_input || disable_input_override) {
+	if (disable_input || disable_input_override || is_in_edited_scene(this)) {
 		return;
 	}
+	_reset_input_handled();
 
-	if (Engine::get_singleton()->is_editor_hint() && get_stage()->get_edited_scene_root() && get_stage()->get_edited_scene_root()->is_ancestor_of(this)) {
-		return;
+	const Ref<InputEvent> local = in_local_coords_arg ? Ref<InputEvent>(event) : _make_input_local(event);
+	const Ref<InputEventMouse> mouse = local;
+	if (mouse.is_valid()) {
+		_update_mouse_over(mouse);
 	}
-
-	local_input_handled = false;
-	if (!handle_input_locally) {
-		Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp) || !vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		vp->local_input_handled = false;
-	}
-
-	Ref<InputEvent> ev;
-	if (!in_local_coords_arg) {
-		ev = _make_input_local(event);
-	} else {
-		ev = event;
-	}
-
-	Ref<InputEventMouse> me = ev;
-	if (me.is_valid()) {
-		_update_mouse_over(me);
-	}
-
-	if (is_embedding_subwindows() && _sub_windows_forward_input(ev)) {
+	if (is_embedding_subwindows() && _sub_windows_forward_input(local)) {
 		set_input_as_handled();
 		return;
 	}
-
 	if (!_can_consume_input_events()) {
 		return;
 	}
 
 	if (!is_input_handled()) {
 		RETURN_IF(!is_inside_stage());
-		get_stage()->_call_input_pause(input_group, Stage::CALL_INPUT_TYPE_INPUT, ev, this); //not a bug, must happen before GUI, order is _input -> gui input -> _unhandled input
+		get_stage()->_call_input_pause(input_group, Stage::CALL_INPUT_TYPE_INPUT, local, this);
 	}
-
 	if (!is_input_handled()) {
 		RETURN_IF(!is_inside_stage());
-		_gui_input_event(ev);
+		_gui_input_event(local);
 	} else {
-		// Cleanup internal GUI state after accepting event during _input().
-		_gui_cleanup_internal_state(ev);
+		_gui_cleanup_internal_state(local);
 	}
-
 	if (!is_input_handled()) {
-		_push_unhandled_input_internal(ev);
+		_push_unhandled_input_internal(local);
 	}
-
 	event_count++;
 }
 
+static bool can_be_shortcut(const Ref<InputEvent> &in_event) {
+	return Object::cast_to<InputEventKey>(*in_event) || Object::cast_to<InputEventShortcut>(*in_event) || Object::cast_to<InputEventJoypadButton>(*in_event);
+}
+
+// The viewport that also gets a shortcut nobody here used, or null.
+Viewport *Viewport::_get_shortcut_parent(const Ref<InputEvent> &in_event) const {
+	// An event with no window goes to every window. The parent has seen it.
+	const Ref<InputEventFromWindow> from_window = in_event;
+	if (from_window.is_null() || from_window->get_window_id() == DisplaySystemEnums::INVALID_WINDOW_ID) {
+		return nullptr;
+	}
+
+	Viewport *above = get_parent_viewport();
+	if (!above || above->disable_input || above->disable_input_override || is_in_edited_scene(above)) {
+		return nullptr;
+	}
+	if (!above->handle_input_locally || above->is_embedding_subwindows()) {
+		return nullptr;
+	}
+	return above->_can_consume_input_events() ? above : nullptr;
+}
+
 void Viewport::_push_shortcut_input_internal(const Ref<InputEvent> &in_event) {
-	if (Object::cast_to<InputEventKey>(*in_event) == nullptr && Object::cast_to<InputEventShortcut>(*in_event) == nullptr && Object::cast_to<InputEventJoypadButton>(*in_event) == nullptr) {
+	if (!can_be_shortcut(in_event)) {
 		return;
 	}
 	RETURN_IF(!is_inside_stage());
@@ -3565,66 +3501,38 @@ void Viewport::_push_shortcut_input_internal(const Ref<InputEvent> &in_event) {
 	if (!propagate_shortcuts_to_parent || is_input_handled()) {
 		return;
 	}
-	// The display system sends an event with no window to every window. The parent
-	// has seen it already, so passing it up would run it twice.
-	const Ref<InputEventFromWindow> from_window = in_event;
-	if (from_window.is_null() || from_window->get_window_id() == DisplaySystemEnums::INVALID_WINDOW_ID) {
+	Viewport *above = _get_shortcut_parent(in_event);
+	if (!above) {
 		return;
 	}
 
-	Viewport *parent_viewport = get_parent_viewport();
-	if (!parent_viewport) {
-		return;
-	}
-	if (parent_viewport->disable_input || parent_viewport->disable_input_override) {
-		return;
-	}
-	if (Engine::get_singleton()->is_editor_hint() && get_stage()->get_edited_scene_root() && get_stage()->get_edited_scene_root()->is_ancestor_of(parent_viewport)) {
-		return;
-	}
-	if (!parent_viewport->handle_input_locally || parent_viewport->is_embedding_subwindows()) {
-		return;
-	}
-	if (!parent_viewport->_can_consume_input_events()) {
-		return;
-	}
-
-	parent_viewport->local_input_handled = false;
-	parent_viewport->shortcut_use_focus_owner = false;
-	parent_viewport->_push_shortcut_input_internal(in_event);
-	parent_viewport->shortcut_use_focus_owner = true;
-	if (parent_viewport->is_input_handled()) {
+	above->local_input_handled = false;
+	above->shortcut_use_focus_owner = false;
+	above->_push_shortcut_input_internal(in_event);
+	above->shortcut_use_focus_owner = true;
+	if (above->is_input_handled()) {
 		set_input_as_handled();
 	}
 }
 
 void Viewport::_push_unhandled_input_internal(const Ref<InputEvent> &in_event) {
-	// Shortcut Input.
 	_push_shortcut_input_internal(in_event);
 
-	// Unhandled key Input - Used for performance reasons - This is called a lot less than _unhandled_input since it ignores MouseMotion, and to handle Unicode input with Alt / Ctrl modifiers after handling shortcuts.
-	if (!is_input_handled() && (Object::cast_to<InputEventKey>(*in_event) != nullptr)) {
+	// Scripts that only care about keys listen here, and are spared the motion.
+	if (!is_input_handled() && Object::cast_to<InputEventKey>(*in_event)) {
 		RETURN_IF(!is_inside_stage());
 		get_stage()->_call_input_pause(unhandled_key_input_group, Stage::CALL_INPUT_TYPE_UNHANDLED_KEY_INPUT, in_event, this);
 	}
-
-	// Unhandled Input.
 	if (!is_input_handled()) {
 		RETURN_IF(!is_inside_stage());
 		get_stage()->_call_input_pause(unhandled_input_group, Stage::CALL_INPUT_TYPE_UNHANDLED_INPUT, in_event, this);
 	}
 
 #if !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
-	if (physics_object_picking && !is_input_handled()) {
-		if (Input::get_singleton()->get_mouse_mode() != Input::MouseMode::MOUSE_MODE_CAPTURED &&
-				(Object::cast_to<InputEventMouse>(*in_event) ||
-						Object::cast_to<InputEventScreenDrag>(*in_event) ||
-						Object::cast_to<InputEventScreenTouch>(*in_event)
-
-								)) {
-			physics_picking_events.push_back(in_event);
-			set_input_as_handled();
-		}
+	// What is left is matched against physics objects on the next physics step.
+	if (physics_object_picking && !is_input_handled() && Input::get_singleton()->get_mouse_mode() != Input::MouseMode::MOUSE_MODE_CAPTURED && is_pointer_input(in_event)) {
+		physics_picking_events.push_back(in_event);
+		set_input_as_handled();
 	}
 #endif // !defined(PHYSICS_PLANAR_DISABLED) || !defined(PHYSICS_SPATIAL_DISABLED)
 }
@@ -3765,12 +3673,13 @@ int Viewport::gui_get_canvas_sort_index() {
 
 void Viewport::gui_release_focus() {
 	ERR_MAIN_THREAD_GUARD;
-	if (gui.key_focus) {
-		Control *f = gui.key_focus;
-		gui.key_focus = nullptr;
-		f->notification(Control::NOTIFICATION_FOCUS_EXIT, true);
-		f->queue_redraw();
+	Control *focused = gui.key_focus;
+	if (!focused) {
+		return;
 	}
+	gui.key_focus = nullptr;
+	focused->notification(Control::NOTIFICATION_FOCUS_EXIT, true);
+	focused->queue_redraw();
 }
 
 Control *Viewport::gui_get_focus_owner() const {
@@ -3953,22 +3862,12 @@ void Viewport::set_input_as_handled() {
 	ERR_MAIN_THREAD_GUARD;
 	if (!handle_input_locally) {
 		RETURN_IF(!is_inside_stage());
-		Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp)) {
-				break;
-			}
-			if (!vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		if (vp != this) {
-			vp->set_input_as_handled();
+		Viewport *window_viewport = find_window_viewport(this);
+		if (window_viewport != this) {
+			window_viewport->set_input_as_handled();
 			return;
 		}
 	}
-
 	local_input_handled = true;
 }
 
@@ -3976,18 +3875,9 @@ bool Viewport::is_input_handled() const {
 	ERR_READ_THREAD_GUARD_V(false);
 	if (!handle_input_locally) {
 		RETURN_VALUE_IF(!is_inside_stage(), false);
-		const Viewport *vp = this;
-		while (true) {
-			if (Object::cast_to<Window>(vp)) {
-				break;
-			}
-			if (!vp->get_parent()) {
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-		}
-		if (vp != this) {
-			return vp->is_input_handled();
+		const Viewport *window_viewport = find_window_viewport(const_cast<Viewport *>(this));
+		if (window_viewport != this) {
+			return window_viewport->is_input_handled();
 		}
 	}
 	return local_input_handled;
@@ -4059,20 +3949,18 @@ void Viewport::_update_texture_filter_changed(bool in_propagate) {
 	}
 	_refresh_texture_filter_cache();
 	RS::get_singleton()->viewport_set_default_canvas_item_texture_filter(viewport, default_canvas_item_texture_filter_cache);
-
-	if (in_propagate) {
-		for (Entity *c : iterate_children()) {
-			CanvasItem *child_ci = Object::cast_to<CanvasItem>(c);
-			if (child_ci) {
-				if (child_ci->texture_filter == CanvasItem::TEXTURE_FILTER_PARENT_NODE) {
-					child_ci->_update_texture_filter_changed(true);
-				}
-				continue;
-			}
-			Viewport *child_vp = Object::cast_to<Viewport>(c);
-			if (child_vp && child_vp->default_canvas_item_texture_filter == Viewport::DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_PARENT_NODE) {
-				child_vp->_update_texture_filter_changed(true);
-			}
+	if (!in_propagate) {
+		return;
+	}
+	// Only children that inherit the filter need to hear of it.
+	for (Entity *child : iterate_children()) {
+		CanvasItem *item = Object::cast_to<CanvasItem>(child);
+		if (item && item->texture_filter == CanvasItem::TEXTURE_FILTER_PARENT_NODE) {
+			item->_update_texture_filter_changed(true);
+		}
+		Viewport *inner = Object::cast_to<Viewport>(child);
+		if (inner && inner->default_canvas_item_texture_filter == DEFAULT_CANVAS_ITEM_TEXTURE_FILTER_PARENT_NODE) {
+			inner->_update_texture_filter_changed(true);
 		}
 	}
 }
@@ -4142,20 +4030,17 @@ void Viewport::_update_texture_repeat_changed(bool in_propagate) {
 	}
 	_refresh_texture_repeat_cache();
 	RS::get_singleton()->viewport_set_default_canvas_item_texture_repeat(viewport, default_canvas_item_texture_repeat_cache);
-
-	if (in_propagate) {
-		for (Entity *c : iterate_children()) {
-			CanvasItem *child_ci = Object::cast_to<CanvasItem>(c);
-			if (child_ci) {
-				if (child_ci->texture_repeat == CanvasItem::TEXTURE_REPEAT_PARENT_NODE) {
-					child_ci->_update_texture_repeat_changed(true);
-				}
-				continue;
-			}
-			Viewport *child_vp = Object::cast_to<Viewport>(c);
-			if (child_vp && child_vp->default_canvas_item_texture_repeat == Viewport::DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_PARENT_NODE) {
-				child_vp->_update_texture_repeat_changed(true);
-			}
+	if (!in_propagate) {
+		return;
+	}
+	for (Entity *child : iterate_children()) {
+		CanvasItem *item = Object::cast_to<CanvasItem>(child);
+		if (item && item->texture_repeat == CanvasItem::TEXTURE_REPEAT_PARENT_NODE) {
+			item->_update_texture_repeat_changed(true);
+		}
+		Viewport *inner = Object::cast_to<Viewport>(child);
+		if (inner && inner->default_canvas_item_texture_repeat == DEFAULT_CANVAS_ITEM_TEXTURE_REPEAT_PARENT_NODE) {
+			inner->_update_texture_repeat_changed(true);
 		}
 	}
 }
@@ -4234,7 +4119,7 @@ void Viewport::set_vrs_texture(Ref<Texture2D> in_texture) {
 	ERR_MAIN_THREAD_GUARD;
 	vrs_texture = in_texture;
 
-	// TODO need to add something here in case the RID changes
+	// The RID is read once here, so a texture that later changes it is not seen.
 	RID tex = in_texture.is_valid() ? in_texture->get_rid() : RID();
 	RS::get_singleton()->viewport_set_vrs_texture(viewport, tex);
 }
@@ -4259,58 +4144,44 @@ Viewport *Viewport::get_parent_viewport() const {
 	return get_parent()->get_viewport();
 }
 
+bool Viewport::_embeds_descendant_of(const Entity *in_ancestor) const {
+	for (int i = 0; i < gui.sub_windows.size(); i++) {
+		if (in_ancestor->is_ancestor_of(gui.sub_windows[i].window)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Whether a window below is shown by a viewport above, or as a native window.
+bool Viewport::_has_window_shown_elsewhere() const {
+	for (const Viewport *above = this; above->get_parent();) {
+		above = above->get_parent()->get_viewport();
+		if (above->is_embedding_subwindows() && above->_embeds_descendant_of(this)) {
+			return true;
+		}
+	}
+	for (const DisplaySystemEnums::WindowID &id : DisplaySystem::get_singleton()->get_window_list()) {
+		const Window *window = Window::get_from_id(id);
+		if (window && is_ancestor_of(window)) {
+			return true;
+		}
+	}
+	return false;
+}
+
 void Viewport::set_embedding_subwindows(bool in_embed) {
 	RETURN_IF_WRONG_THREAD;
 	if (gui.embed_subwindows_hint == in_embed) {
 		return;
 	}
-
-	bool allow_change = true;
-
-	if (!is_inside_stage()) {
-		// Change can happen since no child window is displayed.
-	} else if (gui.embed_subwindows_hint) {
-		if (!gui.sub_windows.is_empty()) {
-			// Prevent change when this viewport has embedded windows.
-			allow_change = false;
-		}
-	} else {
-		Viewport *vp = this;
-		while (true) {
-			if (!vp->get_parent()) {
-				// Root window reached.
-				break;
-			}
-			vp = vp->get_parent()->get_viewport();
-			if (vp->is_embedding_subwindows()) {
-				for (int i = 0; i < vp->gui.sub_windows.size(); i++) {
-					if (is_ancestor_of(vp->gui.sub_windows[i].window)) {
-						// Prevent change when this viewport has child windows that are displayed in an ancestor viewport.
-						allow_change = false;
-						break;
-					}
-				}
-			}
-		}
-
-		if (allow_change) {
-			Vector<DisplaySystemEnums::WindowID> wl = DisplaySystem::get_singleton()->get_window_list();
-			for (const DisplaySystemEnums::WindowID &window_id : wl) {
-				const Window *w = Window::get_from_id(window_id);
-				if (w && is_ancestor_of(w)) {
-					// Prevent change when this viewport has child windows that are displayed as native windows.
-					allow_change = false;
-					break;
-				}
-			}
-		}
-	}
-
-	if (allow_change) {
-		gui.embed_subwindows_hint = in_embed;
-	} else {
+	// A window that is already shown would be stranded by the change.
+	const bool shown = is_inside_stage() && (gui.embed_subwindows_hint ? !gui.sub_windows.is_empty() : _has_window_shown_elsewhere());
+	if (shown) {
 		PRINT_WARNING("Can't change \"gui_embed_subwindows\" while a child window is displayed. Consider hiding all child windows before changing this value.");
+		return;
 	}
+	gui.embed_subwindows_hint = in_embed;
 }
 
 bool Viewport::is_embedding_subwindows() const {
@@ -4469,73 +4340,68 @@ void Viewport::_camera_2d_set(Camera2D *in_camera_2d) {
 }
 
 #ifndef PHYSICS_PLANAR_DISABLED
+static ObjectID hovered_collider(const ObjectID &in_key) {
+	return in_key;
+}
+
+static ObjectID hovered_collider(const Pair<ObjectID, int> &in_key) {
+	return in_key.first;
+}
+
+// Which hovers to end. A sweep of all of them can spare the ones still running.
+struct HoverSweep {
+	bool all_frames = false;
+	bool paused_only = false;
+	uint64_t frame = 0;
+};
+
+// Lists the hovers to drop, and among them the ones whose collider must hear it.
+template <typename Key>
+static void list_stale_hovers(const HashMap<Key, uint64_t> &in_hovered, const HoverSweep &in_sweep, LocalVector<Key> &out_stale, LocalVector<Key> &out_exited) {
+	for (const KeyValue<Key, uint64_t> &entry : in_hovered) {
+		if (!in_sweep.all_frames && entry.value == in_sweep.frame) {
+			continue;
+		}
+		CollisionObject2D *object = Object::cast_to<CollisionObject2D>(ObjectRegistry::get_instance(hovered_collider(entry.key)));
+		if (object && object->is_inside_stage()) {
+			if (in_sweep.all_frames && in_sweep.paused_only && object->can_run()) {
+				continue;
+			}
+			out_exited.push_back(entry.key);
+		}
+		out_stale.push_back(entry.key);
+	}
+}
+
 void Viewport::_cleanup_mouseover_colliders(bool in_clean_all_frames, bool in_paused_only, uint64_t in_frame_reference) {
-	List<ObjectID> to_erase;
-	List<ObjectID> to_mouse_exit;
+	const HoverSweep sweep = { in_clean_all_frames, in_paused_only, in_frame_reference };
 
-	for (const KeyValue<ObjectID, uint64_t> &E : physics_2d_mouseover) {
-		if (!in_clean_all_frames && E.value == in_frame_reference) {
-			continue;
+	LocalVector<ObjectID> stale;
+	LocalVector<ObjectID> exited;
+	list_stale_hovers(physics_2d_mouseover, sweep, stale, exited);
+	for (const ObjectID &id : stale) {
+		physics_2d_mouseover.erase(id);
+	}
+
+	LocalVector<Pair<ObjectID, int>> stale_shapes;
+	LocalVector<Pair<ObjectID, int>> exited_shapes;
+	list_stale_hovers(physics_2d_shape_mouseover, sweep, stale_shapes, exited_shapes);
+	for (const Pair<ObjectID, int> &shape : stale_shapes) {
+		physics_2d_shape_mouseover.erase(shape);
+	}
+
+	// Callbacks run once both maps are settled. One can free another collider.
+	for (const ObjectID &id : exited) {
+		CollisionObject2D *object = Object::cast_to<CollisionObject2D>(ObjectRegistry::get_instance(id));
+		if (object) {
+			object->_mouse_exit();
 		}
-
-		Object *o = ObjectRegistry::get_instance(E.key);
-		if (o) {
-			CollisionObject2D *co = Object::cast_to<CollisionObject2D>(o);
-			if (co && co->is_inside_stage()) {
-				if (in_clean_all_frames && in_paused_only && co->can_run()) {
-					continue;
-				}
-				to_mouse_exit.push_back(E.key);
-			}
+	}
+	for (const Pair<ObjectID, int> &shape : exited_shapes) {
+		CollisionObject2D *object = Object::cast_to<CollisionObject2D>(ObjectRegistry::get_instance(shape.first));
+		if (object) {
+			object->_mouse_shape_exit(shape.second);
 		}
-		to_erase.push_back(E.key);
-	}
-
-	while (to_erase.size()) {
-		physics_2d_mouseover.erase(to_erase.front()->get());
-		to_erase.pop_front();
-	}
-
-	// Per-shape.
-	List<Pair<ObjectID, int>> shapes_to_erase;
-	List<Pair<ObjectID, int>> shapes_to_mouse_exit;
-
-	for (KeyValue<Pair<ObjectID, int>, uint64_t> &E : physics_2d_shape_mouseover) {
-		if (!in_clean_all_frames && E.value == in_frame_reference) {
-			continue;
-		}
-
-		Object *o = ObjectRegistry::get_instance(E.key.first);
-		if (o) {
-			CollisionObject2D *co = Object::cast_to<CollisionObject2D>(o);
-			if (co && co->is_inside_stage()) {
-				if (in_clean_all_frames && in_paused_only && co->can_run()) {
-					continue;
-				}
-				shapes_to_mouse_exit.push_back(E.key);
-			}
-		}
-		shapes_to_erase.push_back(E.key);
-	}
-
-	while (shapes_to_erase.size()) {
-		physics_2d_shape_mouseover.erase(shapes_to_erase.front()->get());
-		shapes_to_erase.pop_front();
-	}
-
-	while (to_mouse_exit.size()) {
-		Object *o = ObjectRegistry::get_instance(to_mouse_exit.front()->get());
-		CollisionObject2D *co = Object::cast_to<CollisionObject2D>(o);
-		co->_mouse_exit();
-		to_mouse_exit.pop_front();
-	}
-
-	while (shapes_to_mouse_exit.size()) {
-		Pair<ObjectID, int> e = shapes_to_mouse_exit.front()->get();
-		Object *o = ObjectRegistry::get_instance(e.first);
-		CollisionObject2D *co = Object::cast_to<CollisionObject2D>(o);
-		co->_mouse_shape_exit(e.second);
-		shapes_to_mouse_exit.pop_front();
 	}
 }
 #endif // PHYSICS_PLANAR_DISABLED
@@ -4567,22 +4433,17 @@ Camera2D *Viewport::get_camera_2d() const {
 
 void Viewport::assign_next_enabled_camera_2d(const StringName &in_camera_group) {
 	ERR_MAIN_THREAD_GUARD;
-	Vector<Entity *> camera_list = get_stage()->get_entities_in_group(in_camera_group);
-
-	Camera2D *new_camera = nullptr;
-	for (Entity *E : camera_list) {
-		Camera2D *cam = Object::cast_to<Camera2D>(E);
-		if (!cam) {
-			continue; // Non-camera node.
-		}
-
-		if (cam->is_enabled()) {
-			new_camera = cam;
+	Camera2D *next = nullptr;
+	for (Entity *member : get_stage()->get_entities_in_group(in_camera_group)) {
+		Camera2D *camera = Object::cast_to<Camera2D>(member);
+		if (camera && camera->is_enabled()) {
+			next = camera;
 			break;
 		}
 	}
 
-	_camera_2d_set(new_camera);
+	_camera_2d_set(next);
+	// Without a camera the view goes back to the origin.
 	if (!camera_2d) {
 		set_canvas_transform(Transform2D());
 	}
@@ -4672,25 +4533,20 @@ void Viewport::_audio_listener_3d_remove(AudioListener3D *in_listener) {
 }
 
 void Viewport::_audio_listener_3d_make_next_current(AudioListener3D *in_exclude) {
-	if (audio_listener_3d_set.size() > 0) {
-		for (AudioListener3D *E : audio_listener_3d_set) {
-			if (in_exclude == E) {
-				continue;
-			}
-			if (!E->is_inside_stage()) {
-				continue;
-			}
-			if (audio_listener_3d != nullptr) {
-				return;
-			}
-
-			E->make_current();
-		}
-	} else {
-		// Attempt to reset listener to the camera position.
+	// With no listener left the camera hears again.
+	if (audio_listener_3d_set.is_empty()) {
 		if (camera_3d != nullptr) {
 			_update_audio_listener_3d();
 			_camera_3d_transform_changed_notify();
+		}
+		return;
+	}
+	for (AudioListener3D *listener : audio_listener_3d_set) {
+		if (audio_listener_3d != nullptr) {
+			return;
+		}
+		if (listener != in_exclude && listener->is_inside_stage()) {
+			listener->make_current();
 		}
 	}
 }
@@ -4734,7 +4590,6 @@ void Viewport::_camera_3d_set(Camera3D *in_camera) {
 	if (camera_3d == in_camera) {
 		return;
 	}
-
 #if DEBUG_ENABLED
 	if (is_camera_3d_override_enabled()) {
 		camera_3d_override.set_overridden_camera(in_camera);
@@ -4745,19 +4600,11 @@ void Viewport::_camera_3d_set(Camera3D *in_camera) {
 	if (camera_3d) {
 		camera_3d->notification(Camera3D::NOTIFICATION_LOST_CURRENT);
 	}
-
 	camera_3d = in_camera;
-
-	if (camera_3d) {
-		RenderingSystem::get_singleton()->viewport_attach_camera(viewport, camera_3d->get_camera());
-	} else {
-		RenderingSystem::get_singleton()->viewport_attach_camera(viewport, RID());
-	}
-
+	RenderingSystem::get_singleton()->viewport_attach_camera(viewport, camera_3d ? camera_3d->get_camera() : RID());
 	if (camera_3d) {
 		camera_3d->notification(Camera3D::NOTIFICATION_BECAME_CURRENT);
 	}
-
 	_update_audio_listener_3d();
 	_camera_3d_transform_changed_notify();
 }
@@ -4775,18 +4622,13 @@ void Viewport::_camera_3d_remove(Camera3D *in_camera) {
 }
 
 void Viewport::_camera_3d_make_next_current(Camera3D *in_exclude) {
-	for (Camera3D *E : camera_3d_set) {
-		if (in_exclude == E) {
-			continue;
-		}
-		if (!E->is_inside_stage()) {
-			continue;
-		}
+	for (Camera3D *camera : camera_3d_set) {
 		if (camera_3d != nullptr) {
 			return;
 		}
-
-		E->make_current();
+		if (camera != in_exclude && camera->is_inside_stage()) {
+			camera->make_current();
+		}
 	}
 }
 
@@ -4839,13 +4681,36 @@ Ref<World3D> Viewport::find_world_3d() const {
 	ERR_READ_THREAD_GUARD_V(Ref<World3D>());
 	if (own_world_3d.is_valid()) {
 		return own_world_3d;
-	} else if (world_3d.is_valid()) {
-		return world_3d;
-	} else if (parent) {
-		return parent->find_world_3d();
-	} else {
-		return Ref<World3D>();
 	}
+	if (world_3d.is_valid() || !parent) {
+		return world_3d;
+	}
+	return parent->find_world_3d();
+}
+
+void Viewport::_leave_world_3d() {
+	if (is_inside_stage()) {
+		_propagate_world_3d(this, Entity3D::NOTIFICATION_EXIT_WORLD);
+	}
+}
+
+void Viewport::_enter_world_3d() {
+	if (is_inside_stage()) {
+		_propagate_world_3d(this, Entity3D::NOTIFICATION_ENTER_WORLD);
+		const Ref<World3D> found = find_world_3d();
+		RenderingSystem::get_singleton()->viewport_set_scenario(viewport, found.is_valid() ? found->get_scenario() : RID());
+	}
+	_update_audio_listener_3d();
+}
+
+// The own world is a copy of the assigned one that follows its changes.
+void Viewport::_make_own_world_3d() {
+	if (world_3d.is_null()) {
+		own_world_3d.instantiate();
+		return;
+	}
+	own_world_3d = world_3d->duplicate();
+	world_3d->connect_changed(member_callable(this, &Viewport::_own_world_3d_changed));
 }
 
 void Viewport::set_world_3d(const Ref<World3D> &in_world_3d) {
@@ -4853,66 +4718,25 @@ void Viewport::set_world_3d(const Ref<World3D> &in_world_3d) {
 	if (world_3d == in_world_3d) {
 		return;
 	}
-
-	if (is_inside_stage()) {
-		_propagate_exit_world_3d(this);
-	}
+	_leave_world_3d();
 
 	if (own_world_3d.is_valid() && world_3d.is_valid()) {
 		world_3d->disconnect_changed(member_callable(this, &Viewport::_own_world_3d_changed));
 	}
-
 	world_3d = in_world_3d;
-
 	if (own_world_3d.is_valid()) {
-		if (world_3d.is_valid()) {
-			own_world_3d = world_3d->duplicate();
-			world_3d->connect_changed(member_callable(this, &Viewport::_own_world_3d_changed));
-		} else {
-			own_world_3d.instantiate();
-		}
+		_make_own_world_3d();
 	}
-
-	if (is_inside_stage()) {
-		_propagate_enter_world_3d(this);
-	}
-
-	if (is_inside_stage()) {
-		const Ref<World3D> found_world_3d = find_world_3d();
-		if (found_world_3d.is_valid()) {
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, found_world_3d->get_scenario());
-		} else {
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, RID());
-		}
-	}
-
-	_update_audio_listener_3d();
+	_enter_world_3d();
 }
 
 void Viewport::_own_world_3d_changed() {
 	RETURN_IF(world_3d.is_null());
 	RETURN_IF(own_world_3d.is_null());
 
-	if (is_inside_stage()) {
-		_propagate_exit_world_3d(this);
-	}
-
+	_leave_world_3d();
 	own_world_3d = world_3d->duplicate();
-
-	if (is_inside_stage()) {
-		_propagate_enter_world_3d(this);
-	}
-
-	if (is_inside_stage()) {
-		const Ref<World3D> found_world_3d = find_world_3d();
-		if (found_world_3d.is_valid()) {
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, found_world_3d->get_scenario());
-		} else {
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, RID());
-		}
-	}
-
-	_update_audio_listener_3d();
+	_enter_world_3d();
 }
 
 void Viewport::set_use_own_world_3d(bool in_use_own_world_3d) {
@@ -4920,39 +4744,17 @@ void Viewport::set_use_own_world_3d(bool in_use_own_world_3d) {
 	if (in_use_own_world_3d == own_world_3d.is_valid()) {
 		return;
 	}
-
-	if (is_inside_stage()) {
-		_propagate_exit_world_3d(this);
-	}
+	_leave_world_3d();
 
 	if (in_use_own_world_3d) {
-		if (world_3d.is_valid()) {
-			own_world_3d = world_3d->duplicate();
-			world_3d->connect_changed(member_callable(this, &Viewport::_own_world_3d_changed));
-		} else {
-			own_world_3d.instantiate();
-		}
+		_make_own_world_3d();
 	} else {
 		own_world_3d = Ref<World3D>();
 		if (world_3d.is_valid()) {
 			world_3d->disconnect_changed(member_callable(this, &Viewport::_own_world_3d_changed));
 		}
 	}
-
-	if (is_inside_stage()) {
-		_propagate_enter_world_3d(this);
-	}
-
-	if (is_inside_stage()) {
-		const Ref<World3D> found_world_3d = find_world_3d();
-		if (found_world_3d.is_valid()) {
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, found_world_3d->get_scenario());
-		} else {
-			RenderingSystem::get_singleton()->viewport_set_scenario(viewport, RID());
-		}
-	}
-
-	_update_audio_listener_3d();
+	_enter_world_3d();
 }
 
 bool Viewport::is_using_own_world_3d() const {
@@ -4960,83 +4762,51 @@ bool Viewport::is_using_own_world_3d() const {
 	return own_world_3d.is_valid();
 }
 
-void Viewport::_propagate_enter_world_3d(Entity *in_node_arg) {
+// Tells every 3D node below about the world, down to viewports with their own.
+void Viewport::_propagate_world_3d(Entity *in_node_arg, int in_what) {
 	if (in_node_arg != this) {
-		if (!in_node_arg->is_inside_stage()) { //may not have entered scene yet
+		// Entering and leaving the stage can be half done.
+		if (!in_node_arg->is_inside_stage()) {
 			return;
 		}
-
 		if (Object::cast_to<Entity3D>(in_node_arg) || Object::cast_to<WorldEnvironment>(in_node_arg)) {
-			in_node_arg->notification(Entity3D::NOTIFICATION_ENTER_WORLD);
+			in_node_arg->notification(in_what);
 		} else {
-			Viewport *v = Object::cast_to<Viewport>(in_node_arg);
-			if (v) {
-				if (v->world_3d.is_valid() || v->own_world_3d.is_valid()) {
-					return;
-				}
+			const Viewport *inner = Object::cast_to<Viewport>(in_node_arg);
+			if (inner && (inner->world_3d.is_valid() || inner->own_world_3d.is_valid())) {
+				return;
 			}
 		}
 	}
-
 	for (int i = 0; i < in_node_arg->get_child_count(); i++) {
-		_propagate_enter_world_3d(in_node_arg->get_child(i));
-	}
-}
-
-void Viewport::_propagate_exit_world_3d(Entity *in_node_arg) {
-	if (in_node_arg != this) {
-		if (!in_node_arg->is_inside_stage()) { //may have exited scene already
-			return;
-		}
-
-		if (Object::cast_to<Entity3D>(in_node_arg) || Object::cast_to<WorldEnvironment>(in_node_arg)) {
-			in_node_arg->notification(Entity3D::NOTIFICATION_EXIT_WORLD);
-		} else {
-			Viewport *v = Object::cast_to<Viewport>(in_node_arg);
-			if (v) {
-				if (v->world_3d.is_valid() || v->own_world_3d.is_valid()) {
-					return;
-				}
-			}
-		}
-	}
-
-	for (int i = 0; i < in_node_arg->get_child_count(); i++) {
-		_propagate_exit_world_3d(in_node_arg->get_child(i));
+		_propagate_world_3d(in_node_arg->get_child(i), in_what);
 	}
 }
 
 #ifndef XR_DISABLED
 void Viewport::set_use_xr(bool in_use_xr) {
 	ERR_MAIN_THREAD_GUARD;
-
-	if (use_xr != in_use_xr) {
-		use_xr = in_use_xr;
-		RS::get_singleton()->viewport_set_use_xr(viewport, use_xr);
-
-#ifndef XR_DISABLED
-		if (use_xr) {
-			// Note: use_xr is ONLY used for the primary XR viewport.
-			// Any additional (sub)viewports for composition layers and
-			// other purposes should not have use_xr set.
-			_check_xr_size();
-
-			// Enable internal process as we need to check for recommended size changes each frame
-			// (though size changes should only happen sporadically).
-			set_internal_frame_enabled(true);
-		} else
-#endif // XR_DISABLED
-		{
-			// No longer check for recommended size changes in internal process.
-			set_internal_frame_enabled(false);
-
-			// Reset render target override textures.
-			RID rt = RS::get_singleton()->viewport_get_render_target(viewport);
-			RSG::texture_storage->render_target_set_override(rt, RID(), RID(), RID(), RID());
-		}
-
-		notify_property_list_changed();
+	if (use_xr == in_use_xr) {
+		return;
 	}
+	use_xr = in_use_xr;
+	RS::get_singleton()->viewport_set_use_xr(viewport, use_xr);
+
+	bool polls_size = false;
+#ifndef XR_DISABLED
+	// Only the main XR viewport has this on. Its size follows the headset.
+	if (use_xr) {
+		_check_xr_size();
+		polls_size = true;
+	}
+#endif // XR_DISABLED
+	set_internal_frame_enabled(polls_size);
+	if (!polls_size) {
+		// Hand back the textures the headset was rendering into.
+		const RID target = RS::get_singleton()->viewport_get_render_target(viewport);
+		RSG::texture_storage->render_target_set_override(target, RID(), RID(), RID(), RID());
+	}
+	notify_property_list_changed();
 }
 
 bool Viewport::is_using_xr() const {
@@ -5131,15 +4901,12 @@ void Viewport::_propagate_world_2d_changed(Entity *in_node_arg) {
 		if (Object::cast_to<CanvasItem>(in_node_arg)) {
 			in_node_arg->notification(CanvasItem::NOTIFICATION_WORLD_2D_CHANGED);
 		} else {
-			Viewport *v = Object::cast_to<Viewport>(in_node_arg);
-			if (v) {
-				if (v->world_2d.is_valid()) {
-					return;
-				}
+			const Viewport *inner = Object::cast_to<Viewport>(in_node_arg);
+			if (inner && inner->world_2d.is_valid()) {
+				return;
 			}
 		}
 	}
-
 	for (int i = 0; i < in_node_arg->get_child_count(); ++i) {
 		_propagate_world_2d_changed(in_node_arg->get_child(i));
 	}
@@ -5538,41 +5305,35 @@ void Viewport::_validate_property(PropertyInfo &in_property) const {
 	}
 }
 
-Viewport::Viewport() {
-	world_2d.instantiate();
-	world_2d->register_viewport(this);
-
-	viewport = RenderingSystem::get_singleton()->viewport_create();
-	texture_rid = RenderingSystem::get_singleton()->viewport_get_texture(viewport);
-
+void Viewport::_init_default_texture() {
 	default_texture.instantiate();
 	default_texture->vp = this;
 	viewport_textures.insert(default_texture.ptr());
 	default_texture->proxy = RS::get_singleton()->texture_proxy_create(texture_rid);
+}
 
-	canvas_layers.insert(nullptr); // This eases picking code (interpreted as the canvas of the Viewport).
-
+void Viewport::_init_shadow_atlas() {
 	set_positional_shadow_atlas_size(positional_shadow_atlas_size);
-
 	for (int i = 0; i < 4; i++) {
 		positional_shadow_atlas_quadrant_subdiv[i] = SHADOW_ATLAS_QUADRANT_SUBDIV_MAX;
 	}
+	// Two coarse quadrants for near lights and finer ones for the rest.
 	set_positional_shadow_atlas_quadrant_subdiv(0, SHADOW_ATLAS_QUADRANT_SUBDIV_4);
 	set_positional_shadow_atlas_quadrant_subdiv(1, SHADOW_ATLAS_QUADRANT_SUBDIV_4);
 	set_positional_shadow_atlas_quadrant_subdiv(2, SHADOW_ATLAS_QUADRANT_SUBDIV_16);
 	set_positional_shadow_atlas_quadrant_subdiv(3, SHADOW_ATLAS_QUADRANT_SUBDIV_64);
+}
 
-	set_mesh_lod_threshold(mesh_lod_threshold);
-
-	String id = itos(get_instance_id());
+// Each viewport has input groups of its own, so input stays inside it.
+void Viewport::_init_input_group_names() {
+	const String id = itos(get_instance_id());
 	input_group = "_vp_input" + id;
 	unhandled_input_group = "_vp_unhandled_input" + id;
 	shortcut_input_group = "_vp_shortcut_input" + id;
 	unhandled_key_input_group = "_vp_unhandled_key_input" + id;
+}
 
-	// Window tooltip.
-	gui.tooltip_delay = GET_PROJECT_SETTING("gui/timers/tooltip_delay_sec");
-
+void Viewport::_apply_project_scaling_settings() {
 #ifndef SPATIAL_DISABLED
 	set_scaling_3d_mode((Viewport::Scaling3DMode)(int)GET_PROJECT_SETTING("rendering/scaling_spatial/mode"));
 	set_scaling_3d_scale(GET_PROJECT_SETTING("rendering/scaling_spatial/scale"));
@@ -5580,14 +5341,28 @@ Viewport::Viewport() {
 	set_texture_mipmap_bias((float)GET_PROJECT_SETTING("rendering/textures/default_filters/texture_mipmap_bias"));
 	set_anisotropic_filtering_level((Viewport::AnisotropicFiltering)(int)GET_PROJECT_SETTING("rendering/textures/default_filters/anisotropic_filtering_level"));
 #endif // SPATIAL_DISABLED
+}
 
-	set_sdf_oversize(sdf_oversize); // Set to server.
+Viewport::Viewport() {
+	world_2d.instantiate();
+	world_2d->register_viewport(this);
 
-	// Physics interpolation mode for viewports is a special case.
-	// Typically viewports will be housed within Controls,
-	// and Controls default to PHYSICS_INTERPOLATION_MODE_OFF.
-	// Viewports can thus inherit physics interpolation OFF, which is unexpected.
-	// Setting to ON allows each viewport to have a fresh interpolation state.
+	viewport = RenderingSystem::get_singleton()->viewport_create();
+	texture_rid = RenderingSystem::get_singleton()->viewport_get_texture(viewport);
+	_init_default_texture();
+
+	// The null layer stands for the viewport's own canvas when picking.
+	canvas_layers.insert(nullptr);
+
+	_init_shadow_atlas();
+	set_mesh_lod_threshold(mesh_lod_threshold);
+	_init_input_group_names();
+	gui.tooltip_delay = GET_PROJECT_SETTING("gui/timers/tooltip_delay_sec");
+	_apply_project_scaling_settings();
+	set_sdf_oversize(sdf_oversize);
+
+	// A viewport usually sits in a control, and controls turn interpolation off.
+	// Turning it back on gives the scene inside its own state.
 	set_physics_interpolation_mode(Entity::PHYSICS_INTERPOLATION_MODE_ON);
 
 	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &Viewport::_on_settings_changed));
@@ -5729,15 +5504,15 @@ Transform2D SubViewport::get_popup_base_transform() const {
 	if (is_embedding_subwindows()) {
 		return Transform2D();
 	}
-	SubViewportContainer *c = Object::cast_to<SubViewportContainer>(get_parent());
-	if (!c) {
+	const SubViewportContainer *container = Object::cast_to<SubViewportContainer>(get_parent());
+	if (!container) {
 		return get_final_transform();
 	}
-	Transform2D container_transform;
-	if (c->is_stretch_enabled()) {
-		container_transform.scale(Vector2(c->get_stretch_shrink(), c->get_stretch_shrink()));
+	Transform2D shrink;
+	if (container->is_stretch_enabled()) {
+		shrink.scale(Vector2(container->get_stretch_shrink(), container->get_stretch_shrink()));
 	}
-	return c->get_screen_transform() * container_transform * get_final_transform();
+	return container->get_screen_transform() * shrink * get_final_transform();
 }
 
 Viewport *SubViewport::get_section_root_viewport() const {
@@ -5808,23 +5583,24 @@ void SubViewport::register_members() {
 	BIND_ENUM_VALUE(UPDATE_ALWAYS);
 }
 
+// Marks the sizes the editor must not change, since something else sets them.
 void SubViewport::_validate_property(PropertyInfo &in_property) const {
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
+	const bool is_size = in_property.name == "size";
 #ifndef XR_DISABLED
-	if (is_using_xr() && (in_property.name == "size" || in_property.name == "size_2d_override" || in_property.name == "size_2d_override_stretch" || in_property.name == "view_count")) {
-		in_property.usage = PROPERTY_USAGE_NONE; // Managed by XR
-	} else if (in_property.name == "size") {
-#else
-	if (in_property.name == "size") {
-#endif
-		SubViewportContainer *parent_svc = Object::cast_to<SubViewportContainer>(get_parent());
-		if (parent_svc && parent_svc->is_stretch_enabled()) {
-			in_property.usage = PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY;
-		} else {
-			in_property.usage = PROPERTY_USAGE_DEFAULT;
-		}
+	// The headset sets all of these.
+	if (is_using_xr() && (is_size || in_property.name == "size_2d_override" || in_property.name == "size_2d_override_stretch" || in_property.name == "view_count")) {
+		in_property.usage = PROPERTY_USAGE_NONE;
+		return;
+	}
+#endif // XR_DISABLED
+	if (is_size) {
+		// A stretching container sets the size.
+		const SubViewportContainer *container = Object::cast_to<SubViewportContainer>(get_parent());
+		const bool stretched = container && container->is_stretch_enabled();
+		in_property.usage = stretched ? PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY : PROPERTY_USAGE_DEFAULT;
 	}
 }
 

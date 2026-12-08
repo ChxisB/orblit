@@ -66,6 +66,7 @@ public:
 
 	Button *add_item(String in_text, Control *in_item, const Ref<Shortcut> &in_shortcut = nullptr, bool in_at_front = false);
 	void remove_item(Control *in_item);
+	void add_status_control(Control *in_control);
 	void make_item_visible(Control *in_item, bool in_visible = true, bool in_ignore_lock = false);
 	void hide_bottom_panel();
 	void toggle_last_opened_bottom_panel();

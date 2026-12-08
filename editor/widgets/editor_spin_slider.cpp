@@ -10,7 +10,6 @@
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
 #include "core/string/translation_system.h"
-#include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/theme/theme_db.h"
@@ -317,7 +316,9 @@ void EditorSpinSlider::_draw_spin_slider() {
 	Vector2 size = get_size();
 
 	Ref<StyleBox> sb = read_only ? theme_cache.read_only : theme_cache.normal;
-	if (!flat) {
+	if (flat) {
+		draw_style_box(theme_cache.flat_bg, Rect2(Vector2(), size));
+	} else {
 		draw_style_box(sb, Rect2(Vector2(), size));
 	}
 	Ref<Font> font = theme_cache.font;
@@ -752,6 +753,7 @@ void EditorSpinSlider::register_members() {
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_STYLEBOX, EditorSpinSlider, read_only, "read_only", "LineEdit");
 	BIND_THEME_ITEM_EXT(Theme::DATA_TYPE_STYLEBOX, EditorSpinSlider, focus, "focus", "LineEdit");
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, EditorSpinSlider, label_bg);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, EditorSpinSlider, flat_bg);
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, EditorSpinSlider, updown_icon, "updown");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, EditorSpinSlider, updown_disabled_icon, "updown_disabled");
