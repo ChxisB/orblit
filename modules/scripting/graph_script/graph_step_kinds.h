@@ -98,6 +98,35 @@ using GraphResolveFn = String (*)(GraphCompiledStep &in_step_arg, const Vector<S
 // class, or an empty string. A step with a problem has no ports of this kind.
 using GraphDeriveFn = String (*)(const Dictionary &in_parameters, GraphDerivedPorts &out_ports);
 
+// Where the names a parameter may hold come from, so the editor can offer them as a list.
+enum class GraphNameSource {
+	INPUT_ACTION,
+	AUTOLOAD,
+	SINGLETON,
+	CLASS,
+	// The members of the class the step names, or of the base type of the script.
+	METHOD,
+	PROPERTY,
+	SIGNAL,
+	// What the script declares.
+	FUNCTION,
+	VARIABLE,
+	LOCAL,
+	// A resource path. The editor offers a file dialog, not a list.
+	FILE,
+};
+
+// A parameter that holds a name, and where its names come from.
+struct GraphNamedParameter {
+	const char *key;
+	GraphNameSource source;
+};
+
+struct GraphNamedList {
+	const GraphNamedParameter *items;
+	int count;
+};
+
 struct GraphStepKind {
 	const char *name;
 	const char *category;
@@ -114,6 +143,7 @@ struct GraphStepKind {
 	GraphDeriveFn derive = nullptr;
 	// A run of this kind can set its call aside until something happens, as a Wait does.
 	bool waits = false;
+	GraphNamedList names = {};
 
 	bool is_pure() const { return eval != nullptr; }
 	// Starts a function. It has no input to run from and nothing to run itself.
@@ -124,6 +154,9 @@ namespace GraphStepKinds {
 
 // Returns null for a name this build does not know.
 const GraphStepKind *find(const StringName &in_name_arg);
+
+// Null when the parameter is free text.
+const GraphNamedParameter *find_named(const GraphStepKind &in_kind, const String &in_parameter);
 
 // The table, so the catalog can list it.
 int get_kind_count();
