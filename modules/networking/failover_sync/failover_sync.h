@@ -47,11 +47,16 @@ private:
 		virtual void send(int in_player, const uint8_t *in_data_arg, int in_size_arg) override;
 	};
 
+	// Marks a call into the session. A stop from a handler inside one waits until it returns.
+	class SessionCall;
+
 	Bridge bridge{ *this };
 	Ref<SceneMultiplayer> multiplayer;
 	PackedInt32Array players;
 	int slot_count = 64;
 	std::unique_ptr<FailoverSession> session;
+	int calls_open = 0;
+	bool stop_requested = false;
 
 	int64_t local_input = 0;
 	// Set only while a step runs, so the state is written nowhere else.

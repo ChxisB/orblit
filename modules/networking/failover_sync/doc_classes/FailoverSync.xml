@@ -6,7 +6,7 @@
 	<description>
 		A [FailoverSync] runs a fixed step game on every peer. One peer hosts. It runs the match and sends its state to the others. The other peers send only their inputs, and each one runs its own inputs ahead of the host so its controls feel instant. When the host's state arrives and differs from what the peer ran, the peer goes back to the host's state and runs its inputs again.
 		The order of [member players] sets who takes over. The first peer hosts. The second is the shadow. It keeps a warm copy of the match from the host's states. The third is the standby. It keeps the same copy for the case when the host and the shadow fail together. Every other peer is a player.
-		When the host goes quiet, the shadow waits until it has heard nothing from the host for about 170 ms and most players agree that they heard nothing either. Then it takes over from its warm copy. Nothing reloads and nobody reconnects. The standby takes over after about half a second when both are gone. A host that cannot hear any player stops sending before the shadow decides, so two hosts never speak at once. A host that comes back finds a newer epoch and steps down.
+		When the host goes quiet, the shadow waits until it has heard nothing from the host for about 170 ms and most players agree that they heard nothing either. With only two players there is nobody else to ask, so the shadow's own silence is enough. Then it takes over from its warm copy. Nothing reloads and nobody reconnects. The standby takes over after about half a second when both are gone. A host that cannot hear any player stops sending before the shadow decides, so two hosts never speak at once. A host that comes back finds a newer epoch and steps down.
 		The rules of your game live in a [signal step_requested] handler. They read the inputs with [method get_input] and read and write the state with [method get_state] and [method set_state]. The state is a row of [int] slots, [member slot_count] long. Everything the rules read must be in it.
 		The handler runs on every peer, and again whenever a peer runs ticks a second time. It must give the same result for the same state and inputs. Do not read the clock, a float that differs between machines, or a random number from outside the state. Keep a seed in a slot and draw from it with integer arithmetic. Physics is not part of the state. A game that needs physics keeps its movement in the state.
 		The shadow checks the host. It runs the inputs the host says it applied on its own copy, and compares the result with the state the host sent. When they differ, the host is wrong or cheating, and [signal audit_failed] is emitted once. The check holds only for rules that give the same result on every machine. A rule that does not shows as an honest host that cheats.
@@ -122,7 +122,7 @@
 		<method name="stop">
 			<return type="void" />
 			<description>
-				Stops the sync and frees its state. The settings can be changed again after it.
+				Stops the sync and frees its state. The settings can be changed again after it. Called from a [signal step_requested] handler, it takes effect when that step and the call that ran it return.
 			</description>
 		</method>
 		<method name="use_multiplayer">

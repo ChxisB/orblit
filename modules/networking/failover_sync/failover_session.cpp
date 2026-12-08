@@ -3,8 +3,14 @@
 
 #include "failover_session.h"
 
+// A config out of range would index past the fixed seat arrays, so it stops the program here.
+static const FailoverConfig &checked(const FailoverConfig &in_config) {
+	CRASH_IF_MSG(FailoverConfig::validate(in_config) != OK, "FailoverSession needs a config that passes FailoverConfig::validate.");
+	return in_config;
+}
+
 FailoverSession::FailoverSession(const FailoverConfig &in_config, RollbackGame &in_game, RollbackLink &in_link) :
-		config(in_config),
+		config(checked(in_config)),
 		link(in_link),
 		roster(in_config.players),
 		previous(in_config.players),
@@ -110,6 +116,9 @@ void FailoverSession::step_core() {
 }
 
 bool FailoverSession::is_cut_off(int64_t in_now_ms) const {
+	if (get_role() != Role::HOST) {
+		return false;
+	}
 	int64_t quietest = FailoverDetector::NEVER_HEARD;
 	for (int position = 0; position < roster.get_count(); position++) {
 		const int seat = roster.get_seat(position);
@@ -342,7 +351,7 @@ void FailoverSession::handle_state(const FailoverHeader &in_header, FailoverRead
 	const bool from_authority = in_header.epoch == roster.get_epoch() && in_header.sender == roster.get_host();
 	if (!from_authority) {
 		if (!is_newer_authority(in_header, in_now_ms)) {
-			count_foreign(in_header, in_now_ms);
+			record_foreign(in_header, in_now_ms);
 			return;
 		}
 		follow(in_header.sender, in_header.epoch);
@@ -382,7 +391,7 @@ bool FailoverSession::is_newer_authority(const FailoverHeader &in_header, int64_
 	return FailoverRoster::outranks(in_header.epoch, in_header.sender, roster.get_epoch(), roster.get_host()) && is_credible_claim(in_header, in_now_ms);
 }
 
-void FailoverSession::count_foreign(const FailoverHeader &in_header, int64_t in_now_ms) {
+void FailoverSession::record_foreign(const FailoverHeader &in_header, int64_t in_now_ms) {
 	const bool older = in_header.epoch < roster.get_epoch();
 	if (older || is_credible_claim(in_header, in_now_ms)) {
 		counters.ignored++;
@@ -520,7 +529,8 @@ bool FailoverSession::is_takeover_due(int64_t in_now_ms) const {
 	const int64_t host_ms = detector.get_silence(roster.get_host(), in_now_ms);
 	switch (get_role()) {
 		case Role::SHADOW:
-			return host_ms >= config.detect_ms && detector.count_votes(in_now_ms, config.detect_ms, FailoverDetector::Subject::HOST).has_majority();
+			// With two seats left there is no player to ask, so the shadow's own silence decides.
+			return host_ms >= config.detect_ms && (roster.get_count() <= 2 || detector.count_votes(in_now_ms, config.detect_ms, FailoverDetector::Subject::HOST).has_majority());
 		case Role::STANDBY:
 			return is_standby_due(host_ms, in_now_ms);
 		default:

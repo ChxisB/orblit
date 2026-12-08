@@ -17,8 +17,11 @@ Error FailoverRoster::parse(int in_epoch_arg, const uint8_t *in_order_arg, int i
 	}
 	uint32_t seen = 0;
 	for (int i = 0; i < in_count; i++) {
+		if (in_order_arg[i] >= in_players) {
+			return ERR_INVALID_PARAMETER;
+		}
 		const uint32_t bit = uint32_t(1) << in_order_arg[i];
-		if (in_order_arg[i] >= in_players || (seen & bit) != 0) {
+		if ((seen & bit) != 0) {
 			return ERR_INVALID_PARAMETER;
 		}
 		seen |= bit;
