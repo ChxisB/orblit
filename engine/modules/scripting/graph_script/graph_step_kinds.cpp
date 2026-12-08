@@ -75,6 +75,8 @@ constexpr GraphPortSpec PRINT_IN[] = { flow("run"), data("text") };
 // A call with no target wired runs on the owner of the script.
 constexpr GraphPortSpec TARGET_IN[] = { optional_object("target") };
 constexpr GraphPortSpec TARGET_RUN_IN[] = { flow("run"), optional_object("target") };
+constexpr GraphPortSpec ENTITY_IN[] = { data("entity", Variant::OBJECT) };
+constexpr GraphPortSpec ENTITIES_OUT[] = { data("entities", Variant::ARRAY) };
 constexpr GraphPortSpec FREE_IN[] = { flow("run"), data("object", Variant::OBJECT) };
 constexpr GraphPortSpec CALL_FUNCTION_OUT[] = { flow("then"), data("result") };
 constexpr GraphPortSpec WAIT_IN[] = { flow("run"), data("seconds", Variant::FLOAT) };
@@ -97,6 +99,7 @@ constexpr GraphPinGrowth CHOICE_PINS = { GraphPinSide::OUTPUT, "choice", nullptr
 
 constexpr GraphNamedParameter ACTION_NAME[] = { { "action", GraphNameSource::INPUT_ACTION } };
 constexpr GraphNamedParameter AUTOLOAD_NAME[] = { { "name", GraphNameSource::AUTOLOAD } };
+constexpr GraphNamedParameter GROUP_NAME[] = { { "group", GraphNameSource::GROUP } };
 constexpr GraphNamedParameter SINGLETON_NAME[] = { { "name", GraphNameSource::SINGLETON } };
 constexpr GraphNamedParameter FILE_NAME[] = { { "path", GraphNameSource::FILE } };
 constexpr GraphNamedParameter VARIABLE_NAME[] = { { "name", GraphNameSource::VARIABLE } };
@@ -148,6 +151,8 @@ constexpr GraphStepKind KINDS[] = {
 	{ "singleton", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_singleton, nullptr, GraphStepScene::resolve_singleton, false, {}, nullptr, false, list(SINGLETON_NAME) },
 	{ "autoload", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepScene::eval_autoload, nullptr, GraphStepScene::resolve_autoload, false, {}, nullptr, false, list(AUTOLOAD_NAME) },
 	{ "entity_at_path", "Scene", list(PATH_IN), list(OBJECT_OUT), GraphStepScene::eval_entity_at_path, nullptr, nullptr, false },
+	{ "in_group", "Scene", list(ENTITY_IN), list(BOOL_OUT), GraphStepScene::eval_in_group, nullptr, GraphStepScene::resolve_group, false, {}, nullptr, false, list(GROUP_NAME) },
+	{ "entities_in_group", "Scene", NO_PORTS, list(ENTITIES_OUT), GraphStepScene::eval_entities_in_group, nullptr, GraphStepScene::resolve_group, false, {}, nullptr, false, list(GROUP_NAME) },
 	{ "instantiate_prefab", "Scene", list(INSTANTIATE_IN), list(INSTANTIATE_OUT), nullptr, GraphStepScene::run_instantiate_prefab, nullptr, false },
 	{ "preload", "Scene", NO_PORTS, list(OBJECT_OUT), GraphStepValues::eval_stored, nullptr, GraphStepScene::resolve_preload, false, {}, nullptr, false, list(FILE_NAME) },
 	{ "resource_path", "Scene", NO_PORTS, list(PATH_OUT), GraphStepValues::eval_stored, nullptr, GraphStepScene::resolve_resource_path, false, {}, nullptr, false, list(FILE_NAME) },

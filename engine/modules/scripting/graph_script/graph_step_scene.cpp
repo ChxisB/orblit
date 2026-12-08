@@ -25,6 +25,7 @@ constexpr int PATH = 0;
 constexpr int PREFAB = 1;
 constexpr int MADE = 1;
 constexpr int MESSAGE = 1;
+constexpr int ENTITY = 0;
 
 // Asks for a text parameter and says so when it is missing or empty.
 String require_text(const GraphCompiledStep &p_step, const char *p_parameter) {
@@ -112,6 +113,27 @@ Variant eval_input_action(GraphCall &p_call, const GraphCompiledStep &p_step) {
 	return (Input::get_singleton()->*state.probe)(action, false) != state.negate;
 }
 
+Variant eval_in_group(GraphCall &p_call, const GraphCompiledStep &p_step) {
+	const Entity *entity = Object::cast_to<Entity>(p_call.input(p_step, ENTITY).get_validated_object());
+	if (!entity) {
+		p_call.fail(p_step, "the entity input holds no entity.");
+		return false;
+	}
+	return entity->is_in_group(p_step.parameters["group"]);
+}
+
+Variant eval_entities_in_group(GraphCall &p_call, const GraphCompiledStep &p_step) {
+	Array found;
+	Stage *stage = Stage::get_singleton();
+	if (!stage) {
+		return found;
+	}
+	for (Entity *entity : stage->get_entities_in_group(p_step.parameters["group"])) {
+		found.push_back(entity);
+	}
+	return found;
+}
+
 int run_instantiate_prefab(GraphCall &p_call, const GraphCompiledStep &p_step) {
 	const Ref<Prefab> prefab = p_call.input(p_step, PREFAB);
 	if (prefab.is_null() || !prefab->can_instantiate()) {
@@ -182,6 +204,11 @@ String resolve_input_action(GraphCompiledStep &p_step, const Vector<StringName> 
 	const PackedStringArray names = GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName());
 	// A game can add actions to the InputMap while it runs, so those count too.
 	return names.has(action) || InputMap::get_singleton()->has_action(action) ? String() : unknown_name("input action", action, names);
+}
+
+// A group need not be global, so any name passes here and the warnings point out a likely typo.
+String resolve_group(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
+	return require_text(p_step, "group");
 }
 
 } // namespace GraphStepScene

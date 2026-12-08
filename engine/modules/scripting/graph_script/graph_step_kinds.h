@@ -102,6 +102,8 @@ using GraphDeriveFn = String (*)(const Dictionary &p_parameters, GraphDerivedPor
 enum class GraphNameSource {
 	INPUT_ACTION,
 	AUTOLOAD,
+	// The global groups. A step may still name any group, so this list warns and does not refuse.
+	GROUP,
 	SINGLETON,
 	CLASS,
 	// The members of the class the step names, or of the base type of the script.

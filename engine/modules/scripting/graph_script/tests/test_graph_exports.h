@@ -6,6 +6,7 @@
 #include "test_graph_functions.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/script_language.h"
@@ -301,6 +302,34 @@ TEST_CASE("[GraphScript] A local that no step uses is reported, and the function
 
 	graph.set(1, "ignored_warnings", "[\"unused_local\"]");
 	CHECK_FALSE(has_warning(graph.script->get_warnings(), "unused_local", "temp"));
+}
+
+TEST_CASE("[GraphScript] A group that is not global is reported with the closest, and the function flag turns it off") {
+	ProjectSettings::get_singleton()->add_global_group("graph_enemies", "");
+	Graph graph("main");
+	graph.add(1, "entry");
+	graph.add(2, "entities_in_group");
+	graph.set(2, "group", "\"graph_enemy\"");
+	graph.add(3, "entities_in_group");
+	graph.set(3, "group", "\"graph_enemies\"");
+	graph.add(4, "print");
+	graph.wire(1, 0, 4, RUN);
+	graph.wire(2, 0, 4, 1);
+
+	Array warnings = graph.script->get_warnings();
+	CHECK(has_warning(warnings, "unknown_group", "graph_enemy"));
+	CHECK_FALSE(has_warning(warnings, "unknown_group", "graph_enemies"));
+	for (const Variant &value : warnings) {
+		const Dictionary warning = value;
+		if (warning["kind"] == Variant("unknown_group")) {
+			CHECK(warning["step"] == Variant(2));
+			CHECK(String(warning["text"]).contains("Did you mean 'graph_enemies'?"));
+		}
+	}
+
+	graph.set(1, "ignored_warnings", "[\"unknown_group\"]");
+	CHECK_FALSE(has_warning(graph.script->get_warnings(), "unknown_group", "graph_enemy"));
+	ProjectSettings::get_singleton()->remove_global_group("graph_enemies");
 }
 
 TEST_CASE("[GraphScript] A step the start never reaches is reported, and the function flag turns it off") {

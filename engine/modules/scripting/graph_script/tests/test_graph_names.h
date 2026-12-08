@@ -39,6 +39,13 @@ TEST_CASE("[GraphScript] Project names list the input actions and autoloads the 
 	CHECK_FALSE(GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName()).has("GraphNamesHud"));
 }
 
+TEST_CASE("[GraphScript] Group names list the global groups") {
+	ProjectSettings::get_singleton()->add_global_group("graph_names_enemies", "");
+	CHECK(GraphNames::get_names(GraphNameSource::GROUP, StringName()).has("graph_names_enemies"));
+	ProjectSettings::get_singleton()->remove_global_group("graph_names_enemies");
+	CHECK_FALSE(GraphNames::get_names(GraphNameSource::GROUP, StringName()).has("graph_names_enemies"));
+}
+
 TEST_CASE("[GraphScript] Engine names list singletons, classes and the members of a class") {
 	CHECK(GraphNames::get_names(GraphNameSource::SINGLETON, StringName()).has("ProjectSettings"));
 	const PackedStringArray classes = GraphNames::get_names(GraphNameSource::CLASS, StringName());
