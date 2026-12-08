@@ -46,7 +46,7 @@ TEST_CASE("[Editor][GraphScript] A step node is named after its step and has a s
 	const Dictionary step = find_step(script, 7);
 	REQUIRE_FALSE(step.is_empty());
 
-	GraphStepNode *node = memnew(GraphStepNode(step, HashSet<int>(), Callable(), Callable()));
+	GraphStepNode *node = memnew(GraphStepNode(step, HashSet<int>(), GraphStepNodeCalls()));
 
 	CHECK(node->get_name() == "s7");
 	CHECK(GraphStepNode::get_step_id_of(node->get_name()) == 7);
@@ -75,9 +75,9 @@ TEST_CASE("[Editor][GraphScript] A flow port is darker on a light editor than on
 
 	const Variant old_base = EDITOR_GET("interface/theme/base_color");
 	EditorSettings::get_singleton()->set_manually("interface/theme/base_color", Color(0.1, 0.1, 0.1));
-	GraphStepNode *on_dark = memnew(GraphStepNode(step, HashSet<int>(), Callable(), Callable()));
+	GraphStepNode *on_dark = memnew(GraphStepNode(step, HashSet<int>(), GraphStepNodeCalls()));
 	EditorSettings::get_singleton()->set_manually("interface/theme/base_color", Color(0.9, 0.9, 0.9));
-	GraphStepNode *on_light = memnew(GraphStepNode(step, HashSet<int>(), Callable(), Callable()));
+	GraphStepNode *on_light = memnew(GraphStepNode(step, HashSet<int>(), GraphStepNodeCalls()));
 	EditorSettings::get_singleton()->set_manually("interface/theme/base_color", old_base);
 
 	CHECK(on_dark->get_slot_color_left(0).get_luminance() > on_light->get_slot_color_left(0).get_luminance());

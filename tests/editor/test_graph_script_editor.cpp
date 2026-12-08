@@ -9,10 +9,12 @@ TEST_FORCE_LINK(test_graph_script_editor)
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
+#include "core/io/json.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "editor/script/graph_find_bar.h"
+#include "editor/script/graph_name_list.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_editor.h"
 #include "editor/script/graph_step_node.h"
@@ -136,6 +138,60 @@ TEST_CASE("[Stage][Editor][GraphScript] Clicks on Add step, Undo and Redo change
 
 static GraphStepNode *find_node(const Entity *p_from, int p_id) {
 	return TestClicks::find_where<GraphStepNode>(p_from, [p_id](const GraphStepNode *p_node) { return p_node->get_step_id() == p_id; });
+}
+
+static String find_parameter(const Ref<Resource> &p_script, int p_id, const String &p_parameter) {
+	const Dictionary document = JSON::parse_string(String(p_script->call("get_document")));
+	const Dictionary function = Array(document["functions"])[0];
+	for (const Variant &entry : Array(function["steps"])) {
+		const Dictionary step = entry;
+		if (int(step["id"]) == p_id) {
+			return Dictionary(step["parameters"]).get(p_parameter, String());
+		}
+	}
+	return String();
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] A name picked from a step's list sets the parameter as one undo") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	ProjectSettings::get_singleton()->set_setting("input/graph_pick_jump", Dictionary());
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 2, "input_action")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 2, "action", "\"\"")) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	const String before = script->call("get_snapshot");
+
+	GraphStepNode *node = find_node(tab, 2);
+	REQUIRE(node != nullptr);
+	Button *pick = TestClicks::find_where<Button>(node, [](const Button *p_button) { return p_button->get_tooltip_text() == "Pick a name"; });
+	REQUIRE(pick != nullptr);
+	pick->emit_signal(SceneStringName(pressed));
+	GraphNameList *list = TestClicks::find_first<GraphNameList>(tab);
+	REQUIRE(list != nullptr);
+	CHECK(list->is_visible());
+
+	LineEdit *search = TestClicks::find_first<LineEdit>(list);
+	REQUIRE(search != nullptr);
+	search->set_text("graph_pick");
+	search->emit_signal(SceneStringName(text_changed), search->get_text());
+	search->emit_signal(SceneStringName(text_submitted), search->get_text());
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_parameter(script, 2, "action") == "\"graph_pick_jump\"");
+	CHECK_FALSE(list->is_visible());
+
+	TestClicks::click(TestClicks::find_button(tab, "Undo"));
+	CHECK(String(script->call("get_snapshot")) == before);
+
+	memdelete(tab);
+	ProjectSettings::get_singleton()->set_setting("input/graph_pick_jump", Variant());
 }
 
 // The keys differ by platform, so the event is the one the shortcut has.

@@ -7,8 +7,11 @@
 #include "core/io/json.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
+#include "core/variant/variant_parser.h"
+#include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/script/graph_find_bar.h"
+#include "editor/script/graph_name_list.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_sidebar.h"
 #include "editor/script/graph_step_node.h"
@@ -16,6 +19,7 @@
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/editor_quick_open_dialog.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/graph_edit.h"
@@ -241,11 +245,14 @@ void GraphScriptEditor::_add_steps(const Array &p_steps, const Array &p_wires) {
 		const Dictionary wire = entry;
 		wired[int(wire["to_step"])].insert(int(wire["to_port"]));
 	}
+	const GraphStepNodeCalls calls = {
+		callable_mp(this, &GraphScriptEditor::_on_parameter_edited),
+		callable_mp(this, &GraphScriptEditor::_on_pins_requested),
+		callable_mp(this, &GraphScriptEditor::_on_pick_requested),
+	};
 	for (const Variant &entry : p_steps) {
 		const Dictionary step = entry;
-		graph->add_child(memnew(GraphStepNode(step, wired[int(step["id"])],
-				callable_mp(this, &GraphScriptEditor::_on_parameter_edited),
-				callable_mp(this, &GraphScriptEditor::_on_pins_requested))));
+		graph->add_child(memnew(GraphStepNode(step, wired[int(step["id"])], calls)));
 	}
 }
 
@@ -417,6 +424,24 @@ void GraphScriptEditor::_on_parameter_edited(int p_step_id, const String &p_para
 
 void GraphScriptEditor::_on_pins_requested(int p_step_id, int p_count) {
 	_run_function_edit("set_step_pins", Array{ p_step_id, p_count });
+}
+
+// A path comes from the project's files. Any other name comes from the list the script gives.
+void GraphScriptEditor::_on_pick_requested(int p_step_id, const String &p_parameter, const Point2i &p_at) {
+	const Callable on_picked = callable_mp(this, &GraphScriptEditor::_on_name_picked).bind(p_step_id, p_parameter);
+	const Dictionary names = _find_step(p_step_id).get("names", Dictionary());
+	if (String(names.get(p_parameter, String())) == "file") {
+		EditorNode::get_singleton()->get_quick_open_dialog()->popup_dialog({ "Resource" }, on_picked);
+		return;
+	}
+	name_list->show_names(edited_res->call("get_parameter_names", function, p_step_id, p_parameter), p_at, on_picked);
+}
+
+// A parameter holds the text of a value, so the name goes in quoted.
+void GraphScriptEditor::_on_name_picked(const String &p_name, int p_step_id, const String &p_parameter) {
+	String text;
+	VariantWriter::write_to_string(p_name, text);
+	_on_parameter_edited(p_step_id, p_parameter, text);
 }
 
 void GraphScriptEditor::_on_connection_request(const StringName &p_from, int p_from_port, const StringName &p_to, int p_to_port) {
@@ -694,5 +719,7 @@ GraphScriptEditor::GraphScriptEditor() {
 
 	palette = memnew(GraphPalette(callable_mp(this, &GraphScriptEditor::_on_palette_picked)));
 	add_child(palette);
+	name_list = memnew(GraphNameList);
+	add_child(name_list);
 	set_shortcut_input_enabled(true);
 }
