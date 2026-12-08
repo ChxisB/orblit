@@ -14,6 +14,8 @@ struct SwarmQueryTerms {
 	LocalVector<ComponentId> optional;
 };
 
+class SwarmQuery;
+
 // The motes of one table, laid out for a loop. `columns[i]` is the first value of the i-th `with` or
 // `optional` component, so a loop over `count` rows reads each one in order. It is nullptr for a tag and
 // for an optional component the table lacks. The pointers are good until a mote is created, destroyed or
@@ -21,6 +23,9 @@ struct SwarmQueryTerms {
 struct SwarmSpan {
 	static constexpr uint32_t MAX_COLUMNS = 16;
 
+	// The query that made the span, which says what each column holds. Good until the schedule that owns
+	// the query adds a system.
+	const SwarmQuery *query = nullptr;
 	uint32_t count = 0;
 	const MoteId *motes = nullptr;
 	uint8_t *columns[MAX_COLUMNS] = {};
@@ -48,6 +53,8 @@ public:
 	SwarmQuery(const Ref<SwarmWorld> &p_world, const SwarmQueryTerms &p_terms);
 
 	[[nodiscard]] bool is_valid() const { return valid; }
+	[[nodiscard]] const Ref<SwarmWorld> &get_world() const { return world; }
+	[[nodiscard]] const SwarmQueryTerms &get_terms() const { return terms; }
 	// How many columns each span carries.
 	[[nodiscard]] uint32_t get_column_count() const { return terms.with.size() + terms.optional.size(); }
 

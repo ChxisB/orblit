@@ -36,6 +36,8 @@ class SwarmWorld : public RefCounted {
 	// The slots of destroyed motes. The last one freed is the first one reused.
 	LocalVector<uint32_t> free_slots;
 	uint32_t mote_count = 0;
+	// How many passes are walking the tables. While it is above zero the tables must not change shape.
+	uint32_t lock_depth = 0;
 
 	[[nodiscard]] static uint64_t _edge_key(uint32_t p_archetype, ComponentId p_component) {
 		return (uint64_t(p_archetype) << 32) | p_component;
@@ -52,6 +54,10 @@ class SwarmWorld : public RefCounted {
 	[[nodiscard]] uint32_t _take_slot();
 	void _drop_row(uint32_t p_archetype, uint32_t p_row);
 	void _move_to(uint32_t p_slot, uint32_t p_archetype);
+	// The ids of the named components. False, with the first missing name printed, when one does not exist.
+	[[nodiscard]] bool _find_components(const PackedStringArray &p_names, LocalVector<ComponentId> &r_ids) const;
+	// The value of a field, which is in the mote's table. nullptr, with the reason printed, for a bad mote, component or field.
+	[[nodiscard]] uint8_t *_find_field_value(int64_t p_mote, const StringName &p_component, const StringName &p_field, const SwarmField *&r_field);
 
 protected:
 	static void register_members();
@@ -75,6 +81,12 @@ public:
 	[[nodiscard]] bool is_alive(MoteId p_mote) const { return _find_slot(p_mote) >= 0; }
 	[[nodiscard]] uint32_t get_mote_count() const { return mote_count; }
 
+	// While locked, creating, destroying, adding and removing are refused with an error, because a pass
+	// over a table holds pointers that those would move. Setting a value is still allowed. Use `SwarmLock`.
+	void lock() { lock_depth++; }
+	void unlock() { lock_depth--; }
+	[[nodiscard]] bool is_locked() const { return lock_depth > 0; }
+
 	// Adding a component the mote has, or removing one it lacks, does nothing and returns true. Both
 	// return false when the mote is dead or the component is unknown.
 	bool add_component(MoteId p_mote, ComponentId p_component);
@@ -96,7 +108,32 @@ public:
 		return reinterpret_cast<T *>(get_component_data(p_mote, p_component));
 	}
 
+	// The calls a script makes. A component is named, and a mote is an int that holds its id. A mote id from
+	// a script that is not a live mote is refused, never read, so a stale or made up number is safe.
+	int64_t script_define_component(const StringName &p_name, const Dictionary &p_fields);
+	int64_t script_create_mote(const PackedStringArray &p_components);
+	bool script_destroy_mote(int64_t p_mote);
+	[[nodiscard]] bool script_is_alive(int64_t p_mote) const;
+	bool script_add_component(int64_t p_mote, const StringName &p_component);
+	bool script_remove_component(int64_t p_mote, const StringName &p_component);
+	[[nodiscard]] bool script_has_component(int64_t p_mote, const StringName &p_component) const;
+	[[nodiscard]] Variant script_get_value(int64_t p_mote, const StringName &p_component, const StringName &p_field);
+	bool script_set_value(int64_t p_mote, const StringName &p_component, const StringName &p_field, const Variant &p_value);
+	void script_run_query(const PackedStringArray &p_with, const PackedStringArray &p_without, const PackedStringArray &p_optional, const Callable &p_callback);
+
 	[[nodiscard]] uint32_t get_archetype_count() const { return archetypes.size(); }
 	[[nodiscard]] Archetype &get_archetype(uint32_t p_index) { return archetypes[p_index]; }
 	[[nodiscard]] const Archetype &get_archetype(uint32_t p_index) const { return archetypes[p_index]; }
+};
+
+// Holds a world locked for the length of a scope.
+class SwarmLock final {
+	SwarmWorld &world;
+
+public:
+	explicit SwarmLock(SwarmWorld &p_world) :
+			world(p_world) { world.lock(); }
+	~SwarmLock() { world.unlock(); }
+	SwarmLock(const SwarmLock &) = delete;
+	SwarmLock &operator=(const SwarmLock &) = delete;
 };
