@@ -1,0 +1,229 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsMatch" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One game of strategy: the teams, their resources, the fog and the grid that structures stand on.
+	</brief_description>
+	<description>
+		A match owns what the teams share. Each team has a stock of resources, a view of the map through the fog and a roster of living units. Every team is an enemy of every other team.
+		Put the match above the units in the stage. An [RtsUnit3D] joins the nearest match above it, or the first match in the stage, when it enters the stage. Use [method spawn_unit] to make one from an [RtsUnitDefinition].
+		[member starting_resources] is paid to every team once, when the match first enters the stage, and [member resource_caps] limit how much a team can hold.
+		Structures stand on a grid of [member cell_size] meters that covers [member map_rect]. [method place_structure] checks that the footprint fits and that the team can pay, then charges the team and fills the cells. The cells are free again when the structure dies.
+		The fog uses the same grid. Each physics step every living unit reveals the disc it sees for its own team. [method get_nearest_enemy] only returns enemies that the team can see.
+		Teams are enemies unless they are allied. [method set_allied] makes two teams allies, [member alliances] lists them, and allies do not target each other and share what they see. A team is its own ally.
+		A team is defeated when it has fielded at least one unit and none are left alive, whoever else stands. A game that wants another rule can listen to [signal unit_died].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="are_allied" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="other" type="int" />
+			<description>
+				Returns [code]true[/code] when the two teams are allies, and for a team and itself. Returns [code]false[/code] when either team does not exist.
+			</description>
+		</method>
+		<method name="can_afford" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="cost" type="Dictionary" />
+			<description>
+				Returns [code]true[/code] when the team holds at least every amount in [param cost]. [param cost] maps a resource name to an amount. A team that does not exist can afford nothing.
+			</description>
+		</method>
+		<method name="can_place" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="definition" type="RtsUnitDefinition" />
+			<param index="1" name="team" type="int" />
+			<param index="2" name="point" type="Vector3" />
+			<description>
+				Returns [code]true[/code] when [method place_structure] would succeed: the definition is a structure, the team owns the units that [member RtsUnitDefinition.needs] lists, the team can pay and the footprint fits on free cells inside the map.
+			</description>
+		</method>
+		<method name="deposit">
+			<return type="void" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="resource" type="StringName" />
+			<param index="2" name="amount" type="float" />
+			<description>
+				Adds [param amount] of [param resource] to the team, up to its cap. Does nothing for a team that does not exist.
+			</description>
+		</method>
+		<method name="get_amount" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="resource" type="StringName" />
+			<description>
+				Returns how much of [param resource] the team holds. A resource it never received is [code]0[/code].
+			</description>
+		</method>
+		<method name="get_fog_image" qualifiers="const">
+			<return type="Image" />
+			<param index="0" name="team" type="int" />
+			<description>
+				Returns one pixel for each cell of the map. Red is what the team sees now and green is what it has seen. Show it as a texture to draw a minimap fog.
+			</description>
+		</method>
+		<method name="get_nearest_drop_off" qualifiers="const">
+			<return type="RtsUnit3D" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="resource" type="StringName" />
+			<param index="2" name="from" type="Vector3" />
+			<description>
+				Returns the closest living structure of [param team] that accepts [param resource], measured over the ground from [param from]. Returns [code]null[/code] when there is none. See [member RtsUnitDefinition.accepts].
+			</description>
+		</method>
+		<method name="get_nearest_enemy" qualifiers="const">
+			<return type="RtsUnit3D" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="from" type="Vector3" />
+			<param index="2" name="range" type="float" />
+			<description>
+				Returns the closest living enemy of [param team], never an ally, within [param range] of [param from], measured over the ground to the edge of its body. The body is its radius for a unit and its footprint for a structure. Enemies in fog the team cannot see are skipped. Returns [code]null[/code] when there is none.
+			</description>
+		</method>
+		<method name="get_structure_center" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="definition" type="RtsUnitDefinition" />
+			<param index="1" name="point" type="Vector3" />
+			<description>
+				Returns where the structure would stand for [param point], snapped to the grid. The height is the height of [param point]. Use it to place a ghost under the mouse.
+			</description>
+		</method>
+		<method name="get_unit_count" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="unit_name" type="StringName" default="&amp;&quot;&quot;" />
+			<description>
+				Returns how many living units the team has. Pass a [member RtsUnitDefinition.unit_name] to count only that kind.
+			</description>
+		</method>
+		<method name="get_units" qualifiers="const">
+			<return type="Array" />
+			<param index="0" name="team" type="int" />
+			<description>
+				Returns the living [RtsUnit3D] nodes of the team.
+			</description>
+		</method>
+		<method name="has_requirements" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="definition" type="RtsUnitDefinition" />
+			<description>
+				Returns [code]true[/code] when the team has a living unit for every name in [member RtsUnitDefinition.needs]. A team that does not exist has none.
+			</description>
+		</method>
+		<method name="is_enemy" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="other" type="int" />
+			<description>
+				Returns [code]true[/code] when both teams exist and are not allied. A team is never its own enemy.
+			</description>
+		</method>
+		<method name="is_explored" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="point" type="Vector3" />
+			<description>
+				Returns [code]true[/code] when the team has ever seen the cell under [param point].
+			</description>
+		</method>
+		<method name="is_team_defeated" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<description>
+				Returns [code]true[/code] when the team has fielded a unit and has none alive. A team that has not fielded a unit yet is not defeated.
+			</description>
+		</method>
+		<method name="is_visible" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="point" type="Vector3" />
+			<description>
+				Returns [code]true[/code] when a unit of the team sees the cell under [param point] right now.
+			</description>
+		</method>
+		<method name="place_structure">
+			<return type="RtsUnit3D" />
+			<param index="0" name="definition" type="RtsUnitDefinition" />
+			<param index="1" name="team" type="int" />
+			<param index="2" name="point" type="Vector3" />
+			<description>
+				Charges the team, fills the cells of the footprint and spawns the structure on them. A definition with a [member RtsUnitDefinition.construction_time] above zero starts unfinished, and a builder has to raise it. The footprint is centered on the cells nearest [param point]. Returns [code]null[/code], and charges nothing, when it does not fit, the team cannot pay or the definition is not a structure.
+			</description>
+		</method>
+		<method name="refresh_vision">
+			<return type="void" />
+			<description>
+				Clears what is visible, then lets every living unit reveal the disc it sees for its team. The match calls this every physics step.
+			</description>
+		</method>
+		<method name="set_allied">
+			<return type="void" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="other" type="int" />
+			<param index="2" name="allied" type="bool" />
+			<description>
+				Makes the two teams allies, or enemies again. An alliance runs both ways. It is ignored for a team and itself and for a team that does not exist. Allies see through each other's units from the next [method refresh_vision]. Cells one team already explored stay explored for that team only.
+			</description>
+		</method>
+		<method name="spawn_unit">
+			<return type="RtsUnit3D" />
+			<param index="0" name="definition" type="RtsUnitDefinition" />
+			<param index="1" name="team" type="int" />
+			<param index="2" name="position" type="Vector3" />
+			<description>
+				Makes an [RtsUnit3D] under the match, instances the [member RtsUnitDefinition.prefab] as its body and puts it at [param position]. Returns [code]null[/code] for a missing definition or a team that does not exist.
+			</description>
+		</method>
+		<method name="spend">
+			<return type="void" />
+			<param index="0" name="team" type="int" />
+			<param index="1" name="cost" type="Dictionary" />
+			<description>
+				Takes every amount in [param cost] from the team, or nothing when the team cannot pay it all. Check [method can_afford] first when you need to know.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="alliances" type="Array" setter="set_alliances" getter="get_alliances" default="[]">
+			The allied pairs, each a [Vector2i] of two team numbers. Setting it clears every alliance first, and skips an entry that is not a pair of teams. Reading it gives each pair once, with the lower team first.
+		</member>
+		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="2.0">
+			The side of a grid cell in meters, at least [code]0.25[/code]. The fog and the structure grid share it. A grid is at most 2048 cells on a side, so a map that needs more raises this value until it fits.
+		</member>
+		<member name="map_rect" type="Rect2" setter="set_map_rect" getter="get_map_rect" default="Rect2(-64, -64, 128, 128)">
+			The area of the ground the fog and the structure grid cover, in meters on x and z. A rectangle with no area is ignored.
+		</member>
+		<member name="resource_caps" type="Dictionary" setter="set_resource_caps" getter="get_resource_caps" default="{}">
+			The most each team can hold of a resource, keyed by name. A resource with no entry has no cap.
+		</member>
+		<member name="starting_resources" type="Dictionary" setter="set_starting_resources" getter="get_starting_resources" default="{}">
+			What every team receives when the match first enters the stage, keyed by resource name.
+		</member>
+		<member name="team_count" type="int" setter="set_team_count" getter="get_team_count" default="2">
+			How many teams play, from [code]1[/code] to [code]8[/code]. Teams are numbered from [code]0[/code]. A team added after the match started gets [member starting_resources] at once.
+		</member>
+	</members>
+	<signals>
+		<signal name="team_defeated">
+			<param index="0" name="team" type="int" />
+			<description>
+				Emitted when the last living unit of a team dies and the team had fielded at least one.
+			</description>
+		</signal>
+		<signal name="unit_died">
+			<param index="0" name="unit" type="RtsUnit3D" />
+			<description>
+				Emitted when a unit dies, before it is freed.
+			</description>
+		</signal>
+		<signal name="unit_spawned">
+			<param index="0" name="unit" type="RtsUnit3D" />
+			<description>
+				Emitted when a unit joins the roster, which is when it enters the stage.
+			</description>
+		</signal>
+	</signals>
+</class>

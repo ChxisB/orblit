@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsUnit3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		One unit or structure of a strategy match.
+	</brief_description>
+	<description>
+		The [member definition] gives the unit its health, size and sight. The [member team] says whose it is. The unit joins its [RtsMatch] when it enters the stage and leaves it when it exits or dies.
+		Make units with [method RtsMatch.spawn_unit], which also instances the prefab of the definition as the body. A unit placed by hand in the editor works the same way when it sits below a match.
+		When health reaches zero the unit emits [signal died], tells the match, and is freed at the end of the step.
+		Each physics step the unit works on the first order in its line. [method move_to], [method attack_move_to], [method attack], [method patrol_to], [method gather] and [method work_on] give orders. A plain order replaces the line, and passing [code]queued[/code] puts the order at the back. A unit with no order shoots what comes into its range and does not move, and so does a structure. A unit stops walking for nothing except a new order.
+		A structure that is still being raised does nothing. It cannot make units, shoot or take a drop-off, and it does not meet the [member RtsUnitDefinition.needs] of another definition. It keeps its full health while it is built, and a destroyed one gives nothing back.
+		The unit walks straight over the ground and keeps its height. If a [NavigationAgent3D] is a child of the unit, the unit follows the path of the agent instead, and walks straight when the agent has none. Hits land the moment the weapon fires, and [signal attacked] is the hook for a muzzle flash or an animation.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="attack">
+			<return type="void" />
+			<param index="0" name="target" type="RtsUnit3D" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks up to [param target] and shoots it until it dies. The order ends when the target is gone. It is ignored when [param target] is dead or on the same team, and when this unit has no weapon.
+			</description>
+		</method>
+		<method name="attack_move_to">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks to [param point] and stops to fight the nearest enemy the team can see within sight, then carries on. A unit with no weapon just walks.
+			</description>
+		</method>
+		<method name="can_move" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the definition gives the unit a move speed above zero. A structure has none.
+			</description>
+		</method>
+		<method name="can_queue" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns [code]true[/code] when the unit can make the product at [param index]. The product must exist and not be a structure, the team must own every unit named in its needs, and the queue must have room.
+			</description>
+		</method>
+		<method name="cancel_queued">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Takes the item at [param index] out of the queue and gives back what it has cost so far. An index that is not in the queue is ignored.
+			</description>
+		</method>
+		<method name="clear_rally_point">
+			<return type="void" />
+			<description>
+				Stops new units from walking anywhere as they come out.
+			</description>
+		</method>
+		<method name="gather">
+			<return type="void" />
+			<param index="0" name="node" type="RtsResourceNode3D" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks up to [param node], harvests it until the unit is full, carries the load to the nearest drop-off of its team and goes back for more. The order ends when the node is empty and the last load is paid in.
+				The order is ignored when the unit is not a worker, and when [param node] is empty. A worker with a load and no drop-off for it emits [signal gather_blocked] and drops the order, and keeps the load. Starting on a resource other than the one it carries drops the old load.
+			</description>
+		</method>
+		<method name="get_carried_amount" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much the unit carries now.
+			</description>
+		</method>
+		<method name="get_carried_resource" qualifiers="const">
+			<return type="StringName" />
+			<description>
+				Returns the name of the resource the unit carries, or an empty name when it has never carried one.
+			</description>
+		</method>
+		<method name="get_construction_progress" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much of the structure stands, from [code]0.0[/code] to [code]1.0[/code]. A unit and a finished structure return [code]1.0[/code].
+			</description>
+		</method>
+		<method name="get_extent" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far the body reaches from the center on the ground, in meters. A unit gives its radius. A structure gives half of its longest footprint side, measured in cells of the match.
+			</description>
+		</method>
+		<method name="get_health" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the health the unit has left.
+			</description>
+		</method>
+		<method name="get_match" qualifiers="const">
+			<return type="RtsMatch" />
+			<description>
+				Returns the match this unit joined, or [code]null[/code] when it has none.
+			</description>
+		</method>
+		<method name="get_max_health" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the health the definition gives, or [code]100[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="get_order_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many orders are waiting, including the one being done.
+			</description>
+		</method>
+		<method name="get_product" qualifiers="const">
+			<return type="RtsUnitDefinition" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns what this unit can make at [param index], counted over [member RtsUnitDefinition.produces] without the empty entries, or [code]null[/code] when there is none.
+			</description>
+		</method>
+		<method name="get_product_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many products this unit can make.
+			</description>
+		</method>
+		<method name="get_production_progress" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far along the first item is, from 0 to 1. It is 0 when the queue is empty.
+			</description>
+		</method>
+		<method name="get_queue_size" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many items are in the queue, including the one being made.
+			</description>
+		</method>
+		<method name="get_radius" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the radius of the definition, or [code]0.5[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="get_rally_point" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the rally point. It is meaningful only when [method has_rally_point] is [code]true[/code].
+			</description>
+		</method>
+		<method name="get_sight_range" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far the unit sees, in meters, or [code]0[/code] when there is no definition.
+			</description>
+		</method>
+		<method name="has_rally_point" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when a rally point is set.
+			</description>
+		</method>
+		<method name="hold_position">
+			<return type="void" />
+			<description>
+				Stands where it is and shoots what comes into range until given another order. The order never ends by itself.
+			</description>
+		</method>
+		<method name="is_alive" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]false[/code] once the unit has died.
+			</description>
+		</method>
+		<method name="is_complete" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] for a unit and for a structure that is finished.
+			</description>
+		</method>
+		<method name="is_production_stalled" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the last step could not pay for the first item and so made no progress.
+			</description>
+		</method>
+		<method name="is_selected" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while [method set_selected] last said yes. An [RtsController3D] sets it, so a ring or an outline can follow it.
+			</description>
+		</method>
+		<method name="move_to">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks to [param point] on the ground and does not stop for enemies. A unit that cannot move, such as a structure, ignores it.
+			</description>
+		</method>
+		<method name="needs_work" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] for a living structure that is unfinished or below its maximum health.
+			</description>
+		</method>
+		<method name="patrol_to">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks to [param point] and back to where the unit stood, over and over, and fights enemies it sees. It ends when the unit is given another order. A queued patrol walks back to where the unit stood when the order was given.
+			</description>
+		</method>
+		<method name="queue_unit">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Adds the product at [param index] to the queue. Nothing happens unless [method can_queue] says yes. The team pays a little each step while the unit is made, and the work waits while the team is short.
+			</description>
+		</method>
+		<method name="set_rally_point">
+			<return type="void" />
+			<param index="0" name="point" type="Vector3" />
+			<description>
+				Sets where new units walk to as they come out. A point that is not finite is ignored.
+			</description>
+		</method>
+		<method name="set_selected">
+			<return type="void" />
+			<param index="0" name="selected" type="bool" />
+			<description>
+				Marks the unit as picked or not. Emits [signal selection_changed] only when the value changes. The unit does nothing else with the mark.
+			</description>
+		</method>
+		<method name="stop">
+			<return type="void" />
+			<description>
+				Clears every order. The unit stays where it is.
+			</description>
+		</method>
+		<method name="take_damage">
+			<return type="void" />
+			<param index="0" name="amount" type="float" />
+			<description>
+				Takes [param amount] from the health. Does nothing for a dead unit or for an amount that is not above zero. At zero health the unit dies.
+			</description>
+		</method>
+		<method name="work_on">
+			<return type="void" />
+			<param index="0" name="site" type="RtsUnit3D" />
+			<param index="1" name="queued" type="bool" default="false" />
+			<description>
+				Walks up to [param site], a structure of the same team, and works on it. An unfinished structure is raised at the [member RtsUnitDefinition.build_rate] of the unit, and a finished one that is hurt is mended at its [member RtsUnitDefinition.repair_rate]. The order ends when there is nothing left to do, or when the structure is destroyed.
+				The order is ignored when the unit is not a builder, when [param site] is of another team, and when [param site] needs no work. Several builders on one structure add up.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="definition" type="RtsUnitDefinition" setter="set_definition" getter="get_definition">
+			The numbers of the unit. Setting it refills the health.
+		</member>
+		<member name="team" type="int" setter="set_team" getter="get_team" default="0">
+			The team that owns the unit, from [code]0[/code]. A team the match does not have is refused when the unit joins.
+		</member>
+	</members>
+	<signals>
+		<signal name="attacked">
+			<param index="0" name="target" type="RtsUnit3D" />
+			<description>
+				Emitted each time the weapon fires at [param target], just before the damage lands.
+			</description>
+		</signal>
+		<signal name="construction_finished">
+			<description>
+				Emitted once, when the last of the work raises an unfinished structure to full.
+			</description>
+		</signal>
+		<signal name="died">
+			<description>
+				Emitted once, when the health reaches zero.
+			</description>
+		</signal>
+		<signal name="gather_blocked">
+			<description>
+				Emitted when a worker has to take a load home and its team has no structure that accepts the resource. The gather order is dropped.
+			</description>
+		</signal>
+		<signal name="health_changed">
+			<param index="0" name="health" type="float" />
+			<param index="1" name="max_health" type="float" />
+			<description>
+				Emitted when damage lowers the health.
+			</description>
+		</signal>
+		<signal name="produced">
+			<param index="0" name="unit" type="RtsUnit3D" />
+			<description>
+				Emitted when this structure finishes a unit. [param unit] is the new unit.
+			</description>
+		</signal>
+		<signal name="selection_changed">
+			<param index="0" name="selected" type="bool" />
+			<description>
+				Emitted when [method set_selected] changes the mark.
+			</description>
+		</signal>
+	</signals>
+</class>

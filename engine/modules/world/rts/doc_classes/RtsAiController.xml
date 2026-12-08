@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="RtsAiController" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		An opponent that plays one team of an [RtsMatch].
+	</brief_description>
+	<description>
+		Put the controller in the stage and set [member team] to the team it plays. Every [member think_interval] seconds it plays one round with [method think]. It sends each idle worker to the nearest resource node, raises the next structure of [member build_order] beside its base, makes workers until the team has [member worker_target] of them and soldiers after that, and sends its idle soldiers to attack once [member wave_size] of them are waiting.
+		It gives orders the way a player does, with [method RtsUnit3D.gather], [method RtsUnit3D.work_on], [method RtsUnit3D.queue_unit], [method RtsUnit3D.attack_move_to] and [method RtsMatch.place_structure]. It never reads the units of another team, so it does not see through the fog. It does not know where the enemy is, so a wave attack-moves to [member attack_point], which the game sets. Soldiers fight whatever they see on the way.
+		A worker is a unit that can gather or build. A soldier is a unit that moves, does damage and is not a worker. A structure of the build order needs a worker that can build, unless its definition has no construction time. The controller raises one structure at a time. It does not save for a structure, repair, retreat or scout.
+		[codeblock]
+		var ai = RtsAiController.new()
+		ai.team = 1
+		ai.build_order = [house, barracks, barracks]
+		ai.attack_point = Vector3(40, 0, 40)
+		match.add_child(ai)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="think">
+			<return type="void" />
+			<description>
+				Plays one round now. The controller calls it every [member think_interval] seconds while the game runs. Does nothing when there is no [RtsMatch] for the controller.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="attack_point" type="Vector3" setter="set_attack_point" getter="get_attack_point" default="Vector3(0, 0, 0)">
+			Where a wave of soldiers attack-moves to, in meters.
+		</member>
+		<member name="build_order" type="RtsUnitDefinition[]" setter="set_build_order" getter="get_build_order" default="[]">
+			The structures to raise, in order. An entry is wanted when the team has fewer structures of its name than the entries up to it, so two entries of one definition make two structures. An entry that is empty or that is not a structure is skipped.
+		</member>
+		<member name="team" type="int" setter="set_team" getter="get_team" default="1">
+			The team the controller plays. A value below zero becomes zero.
+		</member>
+		<member name="think_interval" type="float" setter="set_think_interval" getter="get_think_interval" default="1.0">
+			Seconds between rounds. A value below 0.1 becomes 0.1, and a value that is not a number becomes 1.
+		</member>
+		<member name="wave_size" type="int" setter="set_wave_size" getter="get_wave_size" default="6">
+			How many idle soldiers it takes to send a wave. A value below one becomes one.
+		</member>
+		<member name="worker_target" type="int" setter="set_worker_target" getter="get_worker_target" default="5">
+			How many workers the team keeps. Structures make workers while the team has fewer, and soldiers otherwise.
+		</member>
+	</members>
+</class>
