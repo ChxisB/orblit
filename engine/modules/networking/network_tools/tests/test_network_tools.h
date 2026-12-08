@@ -7,6 +7,7 @@
 #include "../network_clock.h"
 #include "../network_condition.h"
 #include "../network_simulator.h"
+#include "../remote_interpolator.h"
 
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
@@ -637,6 +638,161 @@ TEST_CASE("[NetworkTools][Clock] Packets of another kind are ignored") {
 	client_clock->stop();
 	memdelete(client_clock);
 	link.close();
+}
+
+Ref<RemoteInterpolator> make_interpolator(double p_delay) {
+	Ref<RemoteInterpolator> interpolator;
+	interpolator.instantiate();
+	interpolator->set_delay(p_delay);
+	return interpolator;
+}
+
+TEST_CASE("[NetworkTools][Interpolator] The settings are checked") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.1);
+	CHECK_EQ(interpolator->get_delay(), doctest::Approx(0.1));
+	CHECK_EQ(interpolator->get_snap_distance(), doctest::Approx(10.0));
+
+	ERR_PRINT_OFF;
+	interpolator->set_delay(-0.001);
+	interpolator->set_delay(5.001);
+	interpolator->set_delay(Math::NaN);
+	interpolator->set_snap_distance(0.0);
+	interpolator->set_snap_distance(-1.0);
+	interpolator->set_snap_distance(Math::INF);
+	ERR_PRINT_ON;
+	CHECK_EQ(interpolator->get_delay(), doctest::Approx(0.1));
+	CHECK_EQ(interpolator->get_snap_distance(), doctest::Approx(10.0));
+
+	interpolator->set_delay(0.0);
+	interpolator->set_delay(RemoteInterpolator::MAX_DELAY);
+	interpolator->set_snap_distance(0.5);
+	CHECK_EQ(interpolator->get_delay(), doctest::Approx(RemoteInterpolator::MAX_DELAY));
+	CHECK_EQ(interpolator->get_snap_distance(), doctest::Approx(0.5));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] It draws the position the delay ago, between two heard ones") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.1);
+	CHECK(interpolator->is_empty());
+	CHECK_EQ(interpolator->sample(5.0), Vector3());
+
+	interpolator->push(Vector3(0, 0, 0), 1.0);
+	interpolator->push(Vector3(4, 2, -2), 1.2);
+	interpolator->push(Vector3(8, 2, -2), 1.4);
+	CHECK_EQ(interpolator->get_sample_count(), 3);
+
+	// 1.2 minus the delay of 0.1 is halfway between the first two.
+	const Vector3 half = interpolator->sample(1.2);
+	CHECK(half.is_equal_approx(Vector3(2, 1, -1)));
+	// A heard time is drawn exactly, one delay later.
+	CHECK(interpolator->sample(1.3).is_equal_approx(Vector3(4, 2, -2)));
+	CHECK(interpolator->sample(1.4).is_equal_approx(Vector3(6, 2, -2)));
+	// The glide is the same whatever the gaps are.
+	interpolator->push(Vector3(8, 2, 6), 2.4);
+	CHECK(interpolator->sample(2.0).is_equal_approx(Vector3(8, 2, 2)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] It holds the ends and never guesses past what it heard") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.1);
+	interpolator->push(Vector3(1, 0, 0), 2.0);
+	interpolator->push(Vector3(3, 0, 0), 2.2);
+
+	CHECK(interpolator->sample(0.0).is_equal_approx(Vector3(1, 0, 0)));
+	CHECK(interpolator->sample(2.1).is_equal_approx(Vector3(1, 0, 0)));
+	CHECK(interpolator->sample(2.3).is_equal_approx(Vector3(3, 0, 0)));
+	CHECK(interpolator->sample(60.0).is_equal_approx(Vector3(3, 0, 0)));
+
+	// With no delay the newest position is drawn at once.
+	interpolator->set_delay(0.0);
+	CHECK(interpolator->sample(2.2).is_equal_approx(Vector3(3, 0, 0)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] A late or repeated update changes nothing") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.0);
+	interpolator->push(Vector3(1, 0, 0), 1.0);
+	interpolator->push(Vector3(2, 0, 0), 2.0);
+	interpolator->push(Vector3(9, 0, 0), 2.0);
+	interpolator->push(Vector3(9, 0, 0), 1.5);
+	interpolator->push(Vector3(9, 0, 0), -4.0);
+	CHECK_EQ(interpolator->get_sample_count(), 2);
+	CHECK(interpolator->sample(2.0).is_equal_approx(Vector3(2, 0, 0)));
+	CHECK(interpolator->sample(1.5).is_equal_approx(Vector3(1.5, 0, 0)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] A position or time that is not finite is refused") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.0);
+	interpolator->push(Vector3(1, 0, 0), 1.0);
+
+	ERR_PRINT_OFF;
+	interpolator->push(Vector3(real_t(Math::NaN), 0, 0), 2.0);
+	interpolator->push(Vector3(0, real_t(Math::INF), 0), 2.0);
+	interpolator->push(Vector3(2, 0, 0), Math::NaN);
+	interpolator->push(Vector3(2, 0, 0), Math::INF);
+	const Vector3 held = interpolator->sample(Math::NaN);
+	ERR_PRINT_ON;
+	CHECK_EQ(interpolator->get_sample_count(), 1);
+	CHECK(held.is_equal_approx(Vector3(1, 0, 0)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] A jump past the snap distance is a teleport") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.1);
+	interpolator->set_snap_distance(5.0);
+	interpolator->push(Vector3(0, 0, 0), 1.0);
+	interpolator->push(Vector3(4, 0, 0), 1.2);
+	// Exactly the snap distance is a move, not a teleport.
+	interpolator->push(Vector3(9, 0, 0), 1.4);
+	CHECK_EQ(interpolator->get_sample_count(), 3);
+
+	interpolator->push(Vector3(100, 0, 0), 1.6);
+	CHECK_EQ(interpolator->get_sample_count(), 1);
+	// It shows the new place at once and does not slide there.
+	CHECK(interpolator->sample(1.4).is_equal_approx(Vector3(100, 0, 0)));
+	CHECK(interpolator->sample(1.6).is_equal_approx(Vector3(100, 0, 0)));
+
+	interpolator->push(Vector3(102, 0, 0), 1.8);
+	CHECK(interpolator->sample(1.8).is_equal_approx(Vector3(101, 0, 0)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] The oldest position goes when the ring is full") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.0);
+	const int total = RemoteInterpolator::CAPACITY * 2 + 5;
+	for (int i = 0; i < total; i++) {
+		interpolator->push(Vector3(real_t(i), 0, 0), double(i));
+	}
+	CHECK_EQ(interpolator->get_sample_count(), RemoteInterpolator::CAPACITY);
+	// The ring wrapped twice. The oldest position held is the one that came CAPACITY pushes ago.
+	const int oldest = total - RemoteInterpolator::CAPACITY;
+	CHECK(interpolator->sample(0.0).is_equal_approx(Vector3(real_t(oldest), 0, 0)));
+	CHECK(interpolator->sample(double(oldest) + 0.5).is_equal_approx(Vector3(real_t(oldest) + 0.5f, 0, 0)));
+	CHECK(interpolator->sample(double(total) - 1.5).is_equal_approx(Vector3(real_t(total) - 1.5f, 0, 0)));
+	CHECK(interpolator->sample(1000.0).is_equal_approx(Vector3(real_t(total - 1), 0, 0)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] Clearing forgets every position and the ring starts again") {
+	Ref<RemoteInterpolator> interpolator = make_interpolator(0.0);
+	for (int i = 0; i < 40; i++) {
+		interpolator->push(Vector3(real_t(i), 0, 0), double(i));
+	}
+	interpolator->clear();
+	CHECK(interpolator->is_empty());
+	CHECK_EQ(interpolator->sample(10.0), Vector3());
+
+	// An older time is welcome again, because nothing newer is held.
+	interpolator->push(Vector3(7, 0, 0), 0.5);
+	CHECK_EQ(interpolator->get_sample_count(), 1);
+	CHECK(interpolator->sample(0.5).is_equal_approx(Vector3(7, 0, 0)));
+}
+
+TEST_CASE("[NetworkTools][Interpolator] A script can use it") {
+	Ref<RemoteInterpolator> interpolator = Object::cast_to<RemoteInterpolator>(ClassRegistry::instantiate("RemoteInterpolator"));
+	REQUIRE(interpolator.is_valid());
+	interpolator->call("set_delay", 0.0);
+	interpolator->call("push", Vector3(0, 0, 0), 0.0);
+	interpolator->call("push", Vector3(2, 0, 0), 1.0);
+	const Vector3 position = interpolator->call("sample", 0.5);
+	CHECK(position.is_equal_approx(Vector3(1, 0, 0)));
+	CHECK_EQ(int(interpolator->call("get_sample_count")), 2);
+	CHECK_FALSE(bool(interpolator->call("is_empty")));
+	CHECK_EQ(double(interpolator->get("delay")), doctest::Approx(0.0));
 }
 
 } // namespace TestNetworkTools
