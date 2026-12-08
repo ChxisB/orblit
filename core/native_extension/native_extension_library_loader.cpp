@@ -311,8 +311,8 @@ Error NativeExtensionLibraryLoader::parse_native_extension_file(const String &p_
 		return ERR_INVALID_DATA;
 	}
 
-	if (compatibility_minimum[0] < 4 || (compatibility_minimum[0] == 4 && compatibility_minimum[1] == 0)) {
-		ERR_PRINT(vformat("NativeExtension's compatibility_minimum (%d.%d.%d) must be at least 4.1.0: %s", compatibility_minimum[0], compatibility_minimum[1], compatibility_minimum[2], p_path));
+	if (compatibility_minimum[0] < 1) {
+		ERR_PRINT(vformat("NativeExtension's compatibility_minimum (%d.%d.%d) must be at least 1.0.0: %s", compatibility_minimum[0], compatibility_minimum[1], compatibility_minimum[2], p_path));
 		return ERR_INVALID_DATA;
 	}
 
