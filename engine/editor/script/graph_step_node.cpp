@@ -19,6 +19,10 @@ namespace {
 // How many title tints a category picks from.
 constexpr int TINT_COUNT = 5;
 
+// The theme is not ready before the node is in the tree, so the note colors are fixed.
+constexpr Color PROBLEM_COLOR = Color(0.95, 0.42, 0.36);
+constexpr Color WARNING_COLOR = Color(0.95, 0.75, 0.32);
+
 // The pale tints and port colors read on a dark panel. A light panel needs them darker.
 Color _fit_to_panel(const Color &p_pale) {
 	return EditorThemeManager::is_dark_theme() ? p_pale : p_pale.darkened(0.5);
@@ -170,12 +174,11 @@ void GraphStepNode::_add_pin_row() {
 	add_child(row);
 }
 
-void GraphStepNode::_add_note_row(const String &p_text) {
+void GraphStepNode::_add_note_row(const String &p_text, const Color &p_color) {
 	Label *note = _make_label(p_text);
 	note->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
 	note->set_custom_minimum_size(Size2(180, 0) * EDSCALE);
-	// The theme is not ready before the node is in the tree, so the colour is fixed.
-	note->add_theme_color_override(SNAME("font_color"), Color(0.95, 0.42, 0.36));
+	note->add_theme_color_override(SNAME("font_color"), p_color);
 	add_child(note);
 }
 
@@ -218,7 +221,7 @@ void GraphStepNode::_on_pick_pressed(Button *p_pick, const String &p_parameter) 
 	calls.on_pick_requested.call(step_id, p_parameter, below);
 }
 
-GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wired_inputs, const GraphStepNodeCalls &p_calls) {
+GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wired_inputs, const PackedStringArray &p_warnings, const GraphStepNodeCalls &p_calls) {
 	step_id = p_step["id"];
 	growth = p_step["growth"];
 	named_parameters = p_step.get("names", Dictionary());
@@ -241,12 +244,15 @@ GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wir
 	set_ignore_invalid_connection_type(true);
 
 	if (!bool(p_step["known"])) {
-		_add_note_row(TTR("This build does not know this step."));
+		_add_note_row(TTR("This build does not know this step."), PROBLEM_COLOR);
 	}
 	_add_port_rows(p_step, p_wired_inputs);
 	_add_parameter_rows(p_step);
 	_add_pin_row();
 	if (!String(p_step["problem"]).is_empty()) {
-		_add_note_row(p_step["problem"]);
+		_add_note_row(p_step["problem"], PROBLEM_COLOR);
+	}
+	for (const String &warning : p_warnings) {
+		_add_note_row(warning, WARNING_COLOR);
 	}
 }

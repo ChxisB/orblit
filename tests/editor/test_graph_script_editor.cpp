@@ -22,6 +22,7 @@ TEST_FORCE_LINK(test_graph_script_editor)
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/graph_edit.h"
+#include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 #include "tests/click_helpers.h"
 #include "tests/test_utils.h"
@@ -446,6 +447,46 @@ TEST_CASE("[Stage][Editor][GraphScript] The keys of the find bar work while the 
 	}
 
 	memdelete(tab);
+}
+
+static Label *find_label_with(const Entity *p_from, const String &p_text) {
+	return TestClicks::find_where<Label>(p_from, [&p_text](const Label *p_label) { return p_label->get_text().contains(p_text); });
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] A step shows its warning, and a settings change clears a name that is fixed") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	// Only a function that compiles is checked for warnings, so it has a start step.
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 2, "entities_in_group")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 2, "group", "\"graph_warn_enemies\"")) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(find_node(tab, 2), "is not a global group") != nullptr);
+
+	ProjectSettings::get_singleton()->set_setting("global_group/graph_warn_enemies", "");
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(find_node(tab, 2), "is not a global group") == nullptr);
+
+	REQUIRE(int(script->call("add_step", "run", 3, "input_action")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 3, "action", "\"graph_warn_jump\"")) == OK);
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(tab, "no input action named 'graph_warn_jump'") != nullptr);
+
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_jump", Dictionary());
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(tab, "no input action named") == nullptr);
+
+	memdelete(tab);
+	ProjectSettings::get_singleton()->set_setting("global_group/graph_warn_enemies", Variant());
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_jump", Variant());
 }
 
 } // namespace TestGraphScriptEditor

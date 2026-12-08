@@ -3,6 +3,7 @@
 
 #include "graph_script_editor.h"
 
+#include "core/config/project_settings.h"
 #include "core/error/error_list.h"
 #include "core/io/json.h"
 #include "core/io/resource_loader.h"
@@ -95,6 +96,19 @@ Dictionary GraphScriptEditor::_find_step(int p_step_id) const {
 		}
 	}
 	return Dictionary();
+}
+
+// The warnings of the open function that are about one step, by step id.
+HashMap<int, PackedStringArray> GraphScriptEditor::_find_step_warnings() const {
+	HashMap<int, PackedStringArray> found;
+	const Array warnings = document.get("warnings", Array());
+	for (const Variant &entry : warnings) {
+		const Dictionary warning = entry;
+		if (String(warning.get("function", String())) == function && int(warning.get("step", -1)) >= 0) {
+			found[int(warning["step"])].push_back(warning["text"]);
+		}
+	}
+	return found;
 }
 
 GraphStepNode *GraphScriptEditor::_find_node(int p_step_id) const {
@@ -212,6 +226,16 @@ void GraphScriptEditor::_on_script_changed() {
 	_queue_rebuild();
 }
 
+// The settings hold the names a graph checks, so the script compiles again and an error a new name fixes goes away.
+void GraphScriptEditor::_on_settings_changed() {
+	if (edited_res.is_null()) {
+		return;
+	}
+	edited_res->call("reload", true);
+	status->set_text(String());
+	_queue_rebuild();
+}
+
 // Several calls make one edit and each one reports a change, so the canvas is drawn once after them.
 void GraphScriptEditor::_queue_rebuild() {
 	if (rebuild_queued) {
@@ -245,6 +269,7 @@ void GraphScriptEditor::_add_steps(const Array &p_steps, const Array &p_wires) {
 		const Dictionary wire = entry;
 		wired[int(wire["to_step"])].insert(int(wire["to_port"]));
 	}
+	HashMap<int, PackedStringArray> warnings = _find_step_warnings();
 	const GraphStepNodeCalls calls = {
 		callable_mp(this, &GraphScriptEditor::_on_parameter_edited),
 		callable_mp(this, &GraphScriptEditor::_on_pins_requested),
@@ -252,7 +277,8 @@ void GraphScriptEditor::_add_steps(const Array &p_steps, const Array &p_wires) {
 	};
 	for (const Variant &entry : p_steps) {
 		const Dictionary step = entry;
-		graph->add_child(memnew(GraphStepNode(step, wired[int(step["id"])], calls)));
+		const int id = step["id"];
+		graph->add_child(memnew(GraphStepNode(step, wired[id], warnings[id], calls)));
 	}
 }
 
@@ -721,5 +747,6 @@ GraphScriptEditor::GraphScriptEditor() {
 	add_child(palette);
 	name_list = memnew(GraphNameList);
 	add_child(name_list);
+	ProjectSettings::get_singleton()->connect(SNAME("settings_changed"), callable_mp(this, &GraphScriptEditor::_on_settings_changed));
 	set_shortcut_input_enabled(true);
 }
