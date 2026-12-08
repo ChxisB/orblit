@@ -12,6 +12,8 @@ struct FailoverConfig {
 	static constexpr int MAX_PLAYERS = 16;
 	// A full state is one message, so the state is kept small.
 	static constexpr int MAX_SLOTS = 8192;
+	// The most ticks ahead of its own tick that a runner keeps an input for.
+	static constexpr int MAX_LEAD = 240;
 	// A peer that jumps more epochs than this is never believed.
 	static constexpr int MAX_EPOCH_JUMP = 8;
 	static constexpr int MAX_EPOCH = 65000;
