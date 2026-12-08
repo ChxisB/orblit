@@ -225,11 +225,11 @@ TEST_CASE("[Failover][Session] A forged seat, a forged authority and a far input
 	CHECK(attacked.get(2).get_counters().forged == 3);
 
 	// Seat 1 signs an input for a tick too far ahead, and acks a state that never was.
-	FailoverInputPacket far;
-	far.ack_tick = 40000;
-	far.first_tick = attacked.get(0).get_tick() + 5000;
-	far.values.push_back(1000);
-	give(attacked, 0, 1, input_bytes(1, 0, far));
+	FailoverInputPacket ahead;
+	ahead.ack_tick = 40000;
+	ahead.first_tick = attacked.get(0).get_tick() + 5000;
+	ahead.values.push_back(1000);
+	give(attacked, 0, 1, input_bytes(1, 0, ahead));
 	CHECK(attacked.get(0).get_counters().rejected_inputs == 1);
 
 	const uint8_t garbage[5] = { FailoverWire::MAGIC, 1, 9, 9, 9 };
