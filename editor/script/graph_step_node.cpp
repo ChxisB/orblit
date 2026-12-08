@@ -19,6 +19,10 @@ namespace {
 // How many title tints a category picks from.
 constexpr int TINT_COUNT = 5;
 
+// The theme is not ready before the node is in the tree, so the note colors are fixed.
+constexpr Color PROBLEM_COLOR = Color(0.95, 0.42, 0.36);
+constexpr Color WARNING_COLOR = Color(0.95, 0.75, 0.32);
+
 // The pale tints and port colors read on a dark panel. A light panel needs them darker.
 Color _fit_to_panel(const Color &in_pale) {
 	return EditorThemeManager::is_dark_theme() ? in_pale : in_pale.darkened(0.5);
@@ -170,12 +174,11 @@ void GraphStepNode::_add_pin_row() {
 	add_child(row);
 }
 
-void GraphStepNode::_add_note_row(const String &in_text) {
+void GraphStepNode::_add_note_row(const String &in_text, const Color &in_color) {
 	Label *note = _make_label(in_text);
 	note->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
 	note->set_custom_minimum_size(Size2(180, 0) * EDSCALE);
-	// The theme is not ready before the node is in the tree, so the colour is fixed.
-	note->add_theme_color_override(CACHED_NAME("font_color"), Color(0.95, 0.42, 0.36));
+	note->add_theme_color_override(CACHED_NAME("font_color"), in_color);
 	add_child(note);
 }
 
@@ -218,7 +221,7 @@ void GraphStepNode::_on_pick_pressed(Button *in_pick, const String &in_parameter
 	calls.on_pick_requested.call(step_id, in_parameter, below);
 }
 
-GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const GraphStepNodeCalls &in_calls) {
+GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const PackedStringArray &in_warnings, const GraphStepNodeCalls &in_calls) {
 	step_id = in_step_arg["id"];
 	growth = in_step_arg["growth"];
 	named_parameters = in_step_arg.get("names", Dictionary());
@@ -241,12 +244,15 @@ GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &
 	set_ignore_invalid_connection_type(true);
 
 	if (!bool(in_step_arg["known"])) {
-		_add_note_row(TTR("This build does not know this step."));
+		_add_note_row(TTR("This build does not know this step."), PROBLEM_COLOR);
 	}
 	_add_port_rows(in_step_arg, in_wired_inputs);
 	_add_parameter_rows(in_step_arg);
 	_add_pin_row();
 	if (!String(in_step_arg["problem"]).is_empty()) {
-		_add_note_row(in_step_arg["problem"]);
+		_add_note_row(in_step_arg["problem"], PROBLEM_COLOR);
+	}
+	for (const String &warning : in_warnings) {
+		_add_note_row(warning, WARNING_COLOR);
 	}
 }
