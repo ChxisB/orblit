@@ -5,6 +5,7 @@
 
 #include "graph_compiler.h"
 #include "graph_document.h"
+#include "graph_names.h"
 #include "graph_script_instance.h"
 #include "graph_script_language.h"
 #include "graph_step_catalogue.h"
@@ -715,6 +716,11 @@ Error GraphScript::set_variable_type(const String &p_name, int p_type) {
 	if (variable.type != Variant::Type(p_type)) {
 		variable.type = Variant::Type(p_type);
 		variable.default_value = default_for_type(variable.type);
+		// A class hint names a class of Object, so it would mislead the inspector about another type.
+		if (variable.hint == PROPERTY_HINT_ENTITY_TYPE || variable.hint == PROPERTY_HINT_RESOURCE_TYPE) {
+			variable.hint = PROPERTY_HINT_NONE;
+			variable.hint_string = String();
+		}
 	}
 	return _commit(OK);
 }
@@ -1012,6 +1018,10 @@ String GraphScript::find_overrides() const {
 	return GraphDocument::write_entries(GraphStepCatalogue::find_overrides(base_type == StringName() ? StringName("Object") : base_type));
 }
 
+PackedStringArray GraphScript::get_parameter_names(const String &p_function, int p_step, const String &p_parameter) const {
+	return GraphNames::get_parameter_names(*this, p_function, p_step, p_parameter);
+}
+
 void GraphScript::reload_from_file() {
 	// The language reloads a script by calling this, so it must not call back into the language.
 	Resource::reload_from_file();
@@ -1239,6 +1249,7 @@ void GraphScript::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_document"), &GraphScript::get_document);
 	ClassRegistry::bind_method(D_METHOD("find_steps", "text", "dragged_side", "type", "sort"), &GraphScript::find_steps);
 	ClassRegistry::bind_method(D_METHOD("find_overrides"), &GraphScript::find_overrides);
+	ClassRegistry::bind_method(D_METHOD("get_parameter_names", "function", "step", "parameter"), &GraphScript::get_parameter_names);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "functions", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_functions", "get_functions");
 	ADD_PROPERTY(PropertyInfo(Variant::ARRAY, "variables", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR), "set_variables", "get_variables");

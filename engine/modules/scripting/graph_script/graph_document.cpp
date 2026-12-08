@@ -3,6 +3,7 @@
 
 #include "graph_document.h"
 
+#include "graph_names.h"
 #include "graph_script.h"
 #include "graph_warnings.h"
 
@@ -65,6 +66,16 @@ Dictionary growth_of(const GraphStepKind *p_kind, const Dictionary &p_parameters
 	return growth;
 }
 
+// Each parameter that holds a name, and where its names come from.
+Dictionary names_of(const GraphStepKind *p_kind) {
+	Dictionary names;
+	for (int i = 0; p_kind && i < p_kind->names.count; i++) {
+		const GraphNamedParameter &named = p_kind->names.items[i];
+		names[named.key] = GraphNames::get_source_name(named.source);
+	}
+	return names;
+}
+
 Dictionary step_to_dictionary(const GraphStep &p_step) {
 	const GraphStepKind *kind = GraphStepKinds::find(p_step.kind);
 	Dictionary entry;
@@ -80,6 +91,7 @@ Dictionary step_to_dictionary(const GraphStep &p_step) {
 	entry["inputs"] = kind ? ports_of(*kind, p_step.parameters, GraphPinSide::INPUT) : Array();
 	entry["outputs"] = kind ? ports_of(*kind, p_step.parameters, GraphPinSide::OUTPUT) : Array();
 	entry["growth"] = growth_of(kind, p_step.parameters);
+	entry["names"] = names_of(kind);
 	return entry;
 }
 

@@ -6,9 +6,12 @@
 #include "test_graph_functions.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/script_language.h"
+#include "scene/resources/prefab.h"
+#include "scene/spatial/entity_spatial.h"
 #include "tests/test_utils.h"
 
 namespace TestGraphExports {
@@ -114,6 +117,59 @@ TEST_CASE("[Stage][GraphScript] The hint, group and description of a variable ar
 	CHECK(loaded->get_variable("speed")->category == "Movement");
 	CHECK(loaded->get_variable("speed")->description == "How fast it goes.");
 	CHECK(loaded->get_variable("speed")->hint_string == "0,10");
+}
+
+TEST_CASE("[Stage][GraphScript] A variable typed as an entity class keeps its link through a prefab") {
+	Ref<GraphScript> script;
+	script.instantiate();
+	CHECK(script->add_variable("target", Variant::OBJECT) == OK);
+	CHECK(script->set_variable_exported("target", true) == OK);
+	CHECK(script->set_variable_hint("target", PROPERTY_HINT_ENTITY_TYPE, "Entity3D") == OK);
+	List<PropertyInfo> properties;
+	script->get_script_property_list(&properties);
+	REQUIRE(find_property(properties, "target") >= 0);
+	for (const PropertyInfo &property : properties) {
+		if (property.name == "target") {
+			CHECK(property.hint == PROPERTY_HINT_ENTITY_TYPE);
+			CHECK(property.hint_string == "Entity3D");
+		}
+	}
+
+	Entity *root = attach(script);
+	Entity3D *target = memnew(Entity3D);
+	target->set_name("Target");
+	root->add_child(target);
+	target->set_owner(root);
+	root->set("target", target);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(root) == OK);
+	Entity *copy = prefab->instantiate();
+	REQUIRE(copy != nullptr);
+	const Object *linked = copy->get("target");
+	CHECK(linked == copy->get_entity(EntityPath("Target")));
+	CHECK(linked != target);
+	memdelete(copy);
+	memdelete(root);
+}
+
+TEST_CASE("[GraphScript] A new type drops the class of a variable and keeps another hint") {
+	Ref<GraphScript> script;
+	script.instantiate();
+	CHECK(script->add_variable("look", Variant::OBJECT) == OK);
+	CHECK(script->set_variable_hint("look", PROPERTY_HINT_RESOURCE_TYPE, "Material") == OK);
+	CHECK(script->set_variable_type("look", Variant::OBJECT) == OK);
+	CHECK(script->get_variable("look")->hint_string == "Material");
+
+	CHECK(script->set_variable_type("look", Variant::INT) == OK);
+	CHECK(script->get_variable("look")->hint == PROPERTY_HINT_NONE);
+	CHECK(script->get_variable("look")->hint_string.is_empty());
+
+	CHECK(script->add_variable("speed", Variant::INT) == OK);
+	CHECK(script->set_variable_hint("speed", PROPERTY_HINT_RANGE, "0,10") == OK);
+	CHECK(script->set_variable_type("speed", Variant::FLOAT) == OK);
+	CHECK(script->get_variable("speed")->hint == PROPERTY_HINT_RANGE);
+	CHECK(script->get_variable("speed")->hint_string == "0,10");
 }
 
 // A placeholder exists only in an editor build.
@@ -301,6 +357,63 @@ TEST_CASE("[GraphScript] A local that no step uses is reported, and the function
 
 	graph.set(1, "ignored_warnings", "[\"unused_local\"]");
 	CHECK_FALSE(has_warning(graph.script->get_warnings(), "unused_local", "temp"));
+}
+
+TEST_CASE("[GraphScript] A group that is not global is reported with the closest, and the function flag turns it off") {
+	ProjectSettings::get_singleton()->add_global_group("graph_enemies", "");
+	Graph graph("main");
+	graph.add(1, "entry");
+	graph.add(2, "entities_in_group");
+	graph.set(2, "group", "\"graph_enemy\"");
+	graph.add(3, "entities_in_group");
+	graph.set(3, "group", "\"graph_enemies\"");
+	graph.add(4, "print");
+	graph.wire(1, 0, 4, RUN);
+	graph.wire(2, 0, 4, 1);
+
+	Array warnings = graph.script->get_warnings();
+	CHECK(has_warning(warnings, "unknown_group", "graph_enemy"));
+	CHECK_FALSE(has_warning(warnings, "unknown_group", "graph_enemies"));
+	for (const Variant &value : warnings) {
+		const Dictionary warning = value;
+		if (warning["kind"] == Variant("unknown_group")) {
+			CHECK(warning["step"] == Variant(2));
+			CHECK(String(warning["text"]).contains("Did you mean 'graph_enemies'?"));
+		}
+	}
+
+	graph.set(1, "ignored_warnings", "[\"unknown_group\"]");
+	CHECK_FALSE(has_warning(graph.script->get_warnings(), "unknown_group", "graph_enemy"));
+	ProjectSettings::get_singleton()->remove_global_group("graph_enemies");
+}
+
+TEST_CASE("[GraphScript] An action the project does not declare still compiles, and warns with the closest") {
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_crouch", Dictionary());
+	Graph graph("main");
+	graph.add(1, "entry");
+	graph.add(2, "input_action");
+	graph.set(2, "action", "\"graph_warn_crouh\"");
+	graph.add(3, "input_action");
+	graph.set(3, "action", "\"graph_warn_crouch\"");
+	graph.add(4, "print");
+	graph.wire(1, 0, 4, RUN);
+	graph.wire(2, 0, 4, 1);
+	CHECK_MESSAGE(graph.script->reload() == OK, graph.script->get_error().utf8().get_data());
+
+	Array warnings = graph.script->get_warnings();
+	CHECK(has_warning(warnings, "unknown_action", "graph_warn_crouh"));
+	CHECK_FALSE(has_warning(warnings, "unknown_action", "graph_warn_crouch"));
+	for (const Variant &value : warnings) {
+		const Dictionary warning = value;
+		if (warning["kind"] == Variant("unknown_action")) {
+			CHECK(warning["step"] == Variant(2));
+			CHECK(String(warning["text"]).contains("Did you mean 'graph_warn_crouch'?"));
+		}
+	}
+
+	graph.set(1, "ignored_warnings", "[\"unknown_action\"]");
+	CHECK_FALSE(has_warning(graph.script->get_warnings(), "unknown_action", "graph_warn_crouh"));
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_crouch", Variant());
 }
 
 TEST_CASE("[GraphScript] A step the start never reaches is reported, and the function flag turns it off") {

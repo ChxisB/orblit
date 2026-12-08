@@ -4,8 +4,10 @@
 #include "graph_step_scene.h"
 
 #include "graph_call.h"
+#include "graph_names.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/io/resource_loader.h"
@@ -24,6 +26,7 @@ constexpr int PATH = 0;
 constexpr int PREFAB = 1;
 constexpr int MADE = 1;
 constexpr int MESSAGE = 1;
+constexpr int ENTITY = 0;
 
 // Asks for a text parameter and says so when it is missing or empty.
 String require_text(const GraphCompiledStep &p_step, const char *p_parameter) {
@@ -45,6 +48,18 @@ constexpr ActionState ACTION_STATES[] = {
 	{ "just_pressed", &Input::is_action_just_pressed, false },
 	{ "just_released", &Input::is_action_just_released, false },
 };
+
+// Gives the place of a state in ACTION_STATES, or -1 when there is none.
+int find_action_state(const String &p_state) {
+	int index = 0;
+	for (const ActionState &candidate : ACTION_STATES) {
+		if (p_state == candidate.name) {
+			return index;
+		}
+		index++;
+	}
+	return -1;
+}
 
 } // namespace
 
@@ -92,6 +107,27 @@ Variant eval_input_action(GraphCall &p_call, const GraphCompiledStep &p_step) {
 	return (Input::get_singleton()->*state.probe)(action, false) != state.negate;
 }
 
+Variant eval_in_group(GraphCall &p_call, const GraphCompiledStep &p_step) {
+	const Entity *entity = Object::cast_to<Entity>(p_call.input(p_step, ENTITY).get_validated_object());
+	if (!entity) {
+		p_call.fail(p_step, "the entity input holds no entity.");
+		return false;
+	}
+	return entity->is_in_group(p_step.parameters["group"]);
+}
+
+Variant eval_entities_in_group(GraphCall &p_call, const GraphCompiledStep &p_step) {
+	Array found;
+	Stage *stage = Stage::get_singleton();
+	if (!stage) {
+		return found;
+	}
+	for (Entity *entity : stage->get_entities_in_group(p_step.parameters["group"])) {
+		found.push_back(entity);
+	}
+	return found;
+}
+
 int run_instantiate_prefab(GraphCall &p_call, const GraphCompiledStep &p_step) {
 	const Ref<Prefab> prefab = p_call.input(p_step, PREFAB);
 	if (prefab.is_null() || !prefab->can_instantiate()) {
@@ -117,7 +153,15 @@ String resolve_singleton(GraphCompiledStep &p_step, const Vector<StringName> &p_
 }
 
 String resolve_autoload(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
-	return require_text(p_step, "name");
+	const String problem = require_text(p_step, "name");
+	if (!problem.is_empty()) {
+		return problem;
+	}
+	const String name = p_step.parameters["name"];
+	if (ProjectSettings::get_singleton()->has_autoload(name)) {
+		return String();
+	}
+	return GraphNames::with_closest(vformat("there is no autoload named '%s'.", name), name, GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName()));
 }
 
 String resolve_preload(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
@@ -142,21 +186,24 @@ String resolve_resource_path(GraphCompiledStep &p_step, const Vector<StringName>
 	return problem;
 }
 
+// A game can add an action to the InputMap while it runs, so any name passes here. The warnings
+// point out a likely typo, and the step fails if the action is still missing when it runs.
 String resolve_input_action(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
 	const String problem = require_text(p_step, "action");
 	if (!problem.is_empty()) {
 		return problem;
 	}
 	const String state = p_step.parameters.get("state", "pressed");
-	int index = 0;
-	for (const ActionState &candidate : ACTION_STATES) {
-		if (state == candidate.name) {
-			p_step.operation = index;
-			return String();
-		}
-		index++;
+	p_step.operation = find_action_state(state);
+	if (p_step.operation < 0) {
+		return vformat("the state '%s' is not known. Use pressed, released, just_pressed or just_released.", state);
 	}
-	return vformat("the state '%s' is not known. Use pressed, released, just_pressed or just_released.", state);
+	return String();
+}
+
+// A group need not be global, so any name passes here and the warnings point out a likely typo.
+String resolve_group(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
+	return require_text(p_step, "group");
 }
 
 } // namespace GraphStepScene

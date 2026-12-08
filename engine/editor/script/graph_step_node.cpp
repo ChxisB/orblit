@@ -19,6 +19,10 @@ namespace {
 // How many title tints a category picks from.
 constexpr int TINT_COUNT = 5;
 
+// The theme is not ready before the node is in the tree, so the note colors are fixed.
+constexpr Color PROBLEM_COLOR = Color(0.95, 0.42, 0.36);
+constexpr Color WARNING_COLOR = Color(0.95, 0.75, 0.32);
+
 // The pale tints and port colors read on a dark panel. A light panel needs them darker.
 Color _fit_to_panel(const Color &p_pale) {
 	return EditorThemeManager::is_dark_theme() ? p_pale : p_pale.darkened(0.5);
@@ -100,7 +104,7 @@ void GraphStepNode::_add_port_row(const Dictionary &p_input, const Dictionary &p
 		const String parameter = p_input["parameter"];
 		// A flow input has no value to fall back on, and a wired input takes the value from its wire.
 		if (!parameter.is_empty() && !p_input_wired && String(p_input["sort"]) == "data") {
-			row->add_child(_make_value_edit(parameter, p_parameters.get(parameter, String())));
+			_add_value_edit(row, parameter, p_parameters.get(parameter, String()));
 		}
 	}
 	Control *spacer = memnew(Control);
@@ -149,7 +153,7 @@ void GraphStepNode::_add_parameter_row(const String &p_parameter, const String &
 	Control *spacer = memnew(Control);
 	spacer->set_h_size_flags(SIZE_EXPAND_FILL);
 	row->add_child(spacer);
-	row->add_child(_make_value_edit(p_parameter, p_text));
+	_add_value_edit(row, p_parameter, p_text);
 	add_child(row);
 }
 
@@ -170,16 +174,16 @@ void GraphStepNode::_add_pin_row() {
 	add_child(row);
 }
 
-void GraphStepNode::_add_note_row(const String &p_text) {
+void GraphStepNode::_add_note_row(const String &p_text, const Color &p_color) {
 	Label *note = _make_label(p_text);
 	note->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
 	note->set_custom_minimum_size(Size2(180, 0) * EDSCALE);
-	// The theme is not ready before the node is in the tree, so the colour is fixed.
-	note->add_theme_color_override(SNAME("font_color"), Color(0.95, 0.42, 0.36));
+	note->add_theme_color_override(SNAME("font_color"), p_color);
 	add_child(note);
 }
 
-LineEdit *GraphStepNode::_make_value_edit(const String &p_parameter, const String &p_text) {
+// A parameter that holds a name gets a button that lists the names that fit. Typing still works.
+void GraphStepNode::_add_value_edit(HBoxContainer *p_row, const String &p_parameter, const String &p_text) {
 	LineEdit *edit = memnew(LineEdit);
 	edit->set_custom_minimum_size(Size2(96, 0) * EDSCALE);
 	edit->set_text(p_text);
@@ -187,7 +191,15 @@ LineEdit *GraphStepNode::_make_value_edit(const String &p_parameter, const Strin
 	edit->set_meta("shown", p_text);
 	edit->connect(SceneStringName(text_submitted), callable_mp(this, &GraphStepNode::_commit).bind(edit).unbind(1));
 	edit->connect(SceneStringName(focus_exited), callable_mp(this, &GraphStepNode::_commit).bind(edit));
-	return edit;
+	p_row->add_child(edit);
+	if (!named_parameters.has(p_parameter)) {
+		return;
+	}
+	Button *pick = memnew(Button);
+	pick->set_text("...");
+	pick->set_tooltip_text(TTR("Pick a name"));
+	pick->connect(SceneStringName(pressed), callable_mp(this, &GraphStepNode::_on_pick_pressed).bind(pick, p_parameter));
+	p_row->add_child(pick);
 }
 
 // Enter and leaving the field both commit, so a value is sent once.
@@ -197,18 +209,23 @@ void GraphStepNode::_commit(LineEdit *p_edit) {
 		return;
 	}
 	p_edit->set_meta("shown", text);
-	on_parameter_edited.call(step_id, p_edit->get_meta("parameter"), text);
+	calls.on_parameter_edited.call(step_id, p_edit->get_meta("parameter"), text);
 }
 
 void GraphStepNode::_on_pins_pressed(int p_delta) {
-	on_pins_requested.call(step_id, int(growth["count"]) + p_delta);
+	calls.on_pins_requested.call(step_id, int(growth["count"]) + p_delta);
 }
 
-GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wired_inputs, const Callable &p_on_parameter_edited, const Callable &p_on_pins_requested) {
+void GraphStepNode::_on_pick_pressed(Button *p_pick, const String &p_parameter) {
+	const Point2i below = p_pick->get_screen_position() + Vector2(0, p_pick->get_size().y);
+	calls.on_pick_requested.call(step_id, p_parameter, below);
+}
+
+GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wired_inputs, const PackedStringArray &p_warnings, const GraphStepNodeCalls &p_calls) {
 	step_id = p_step["id"];
 	growth = p_step["growth"];
-	on_parameter_edited = p_on_parameter_edited;
-	on_pins_requested = p_on_pins_requested;
+	named_parameters = p_step.get("names", Dictionary());
+	calls = p_calls;
 
 	const String category = p_step["category"];
 	int letters = 0;
@@ -227,12 +244,15 @@ GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wir
 	set_ignore_invalid_connection_type(true);
 
 	if (!bool(p_step["known"])) {
-		_add_note_row(TTR("This build does not know this step."));
+		_add_note_row(TTR("This build does not know this step."), PROBLEM_COLOR);
 	}
 	_add_port_rows(p_step, p_wired_inputs);
 	_add_parameter_rows(p_step);
 	_add_pin_row();
 	if (!String(p_step["problem"]).is_empty()) {
-		_add_note_row(p_step["problem"]);
+		_add_note_row(p_step["problem"], PROBLEM_COLOR);
+	}
+	for (const String &warning : p_warnings) {
+		_add_note_row(warning, WARNING_COLOR);
 	}
 }
