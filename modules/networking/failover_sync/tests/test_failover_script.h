@@ -43,7 +43,8 @@ public:
 	// Counts the ticks, and adds what each player pressed.
 	void step(int64_t p_tick) {
 		sync->set_state(SLOT_TICKS, sync->get_state(SLOT_TICKS) + 1);
-		for (int player = 0; player < 2; player++) {
+		const int player_count = sync->get_players().size();
+		for (int player = 0; player < player_count; player++) {
 			sync->set_state(SLOT_SUM, sync->get_state(SLOT_SUM) + sync->get_input(player) * (p_tick + 1));
 		}
 		if (p_tick == stop_at) {
