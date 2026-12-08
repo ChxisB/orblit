@@ -11,6 +11,7 @@
 class Button;
 class GraphEdit;
 class GraphFindBar;
+class GraphNameList;
 class GraphPalette;
 class GraphScriptSidebar;
 class GraphStepNode;
@@ -47,6 +48,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	GraphEdit *graph = nullptr;
 	GraphScriptSidebar *sidebar = nullptr;
 	GraphPalette *palette = nullptr;
+	GraphNameList *name_list = nullptr;
 	GraphFindBar *find_bar = nullptr;
 	Button *undo_button = nullptr;
 	Button *redo_button = nullptr;
@@ -70,6 +72,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	String _get_snapshot() const;
 	Dictionary _find_function() const;
 	Dictionary _find_step(int in_step_id) const;
+	HashMap<int, PackedStringArray> _find_step_warnings() const;
 	GraphStepNode *_find_node(int in_step_id) const;
 	Array _get_steps() const;
 	Point2 _get_graph_position(const Point2 &in_local) const;
@@ -88,6 +91,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	void _update_history_buttons();
 
 	void _on_script_changed();
+	void _on_settings_changed();
 	void _queue_rebuild();
 	void _rebuild();
 	void _add_steps(const Array &in_steps, const Array &in_wires);
@@ -106,6 +110,8 @@ class GraphScriptEditor : public ScriptEditorBase {
 	void _on_function_picked(const String &in_function);
 	void _on_parameter_edited(int in_step_id, const String &in_parameter, const String &in_text);
 	void _on_pins_requested(int in_step_id, int in_count);
+	void _on_pick_requested(int in_step_id, const String &in_parameter, const Point2i &in_at);
+	void _on_name_picked(const String &in_name_arg, int in_step_id, const String &in_parameter);
 
 	void _on_connection_request(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port);
 	void _on_disconnection_request(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port);

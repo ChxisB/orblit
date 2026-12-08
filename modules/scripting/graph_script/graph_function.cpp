@@ -114,7 +114,7 @@ bool holds_name(const Dictionary &in_parameters, const char *in_parameter, const
 
 } // namespace
 
-bool GraphFunction::_acts_on_owner(const GraphStep &in_step_arg, int in_target_port) const {
+bool GraphFunction::acts_on_owner(const GraphStep &in_step_arg, int in_target_port) const {
 	if (in_target_port >= 0 && _is_input_wired(in_step_arg.id, in_target_port)) {
 		return false;
 	}
@@ -126,7 +126,7 @@ bool GraphFunction::_acts_on_owner(const GraphStep &in_step_arg, int in_target_p
 void GraphFunction::rename_references(const GraphReference &in_reference, const StringName &in_old, const StringName &in_new) {
 	for (int i = 0; i < steps.size(); i++) {
 		const GraphStep &step = steps[i];
-		if (step.kind == in_reference.kind && holds_name(step.parameters, in_reference.parameter, in_old) && _acts_on_owner(step, in_reference.target_port)) {
+		if (step.kind == in_reference.kind && holds_name(step.parameters, in_reference.parameter, in_old) && acts_on_owner(step, in_reference.target_port)) {
 			steps.write[i].parameters[in_reference.parameter] = String(in_new);
 		}
 	}
@@ -157,7 +157,7 @@ Vector<StringName> GraphFunction::get_references(const GraphReference &in_refere
 		const Variant value = step.parameters.get(in_reference.parameter, Variant());
 		const bool is_text = value.get_type() == Variant::STRING || value.get_type() == Variant::STRING_NAME;
 		const StringName referenced_name = is_text ? StringName(String(value)) : StringName();
-		if (step.kind == in_reference.kind && referenced_name != StringName() && _acts_on_owner(step, in_reference.target_port)) {
+		if (step.kind == in_reference.kind && referenced_name != StringName() && acts_on_owner(step, in_reference.target_port)) {
 			names.push_back(referenced_name);
 		}
 	}
