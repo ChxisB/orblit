@@ -282,7 +282,7 @@ private:
 	void _propagate_physics_interpolated(bool in_interpolated);
 	void _propagate_physics_interpolation_reset_requested(bool in_requested);
 	void _propagate_process_owner(Entity *in_owner, int in_pause_notification, int in_enabled_notification);
-	void _propagate_groups_dirty();
+	void _propagate_order_dirty();
 	void _propagate_translation_domain_dirty();
 	Array _get_node_and_resource(const EntityPath &in_path);
 
