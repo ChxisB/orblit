@@ -5,873 +5,327 @@
 
 TEST_FORCE_LINK(test_box_container)
 
-#include "scene/stage/stage.h"
-#include "scene/stage/window.h"
 #include "scene/ui/box_container.h"
-#include "scene/ui/control.h"
+#include "tests/scene/container_rig.h"
 #include "tests/scene/mock_control.h"
 
 namespace TestBoxContainer {
 
-TEST_CASE("[Stage][BoxContainer] HBoxContainer") {
-	HBoxContainer *hbox_container = heap_new(HBoxContainer);
-	Window *root = Stage::get_singleton()->get_root();
-	root->add_child(hbox_container);
+using container_rig::has_size;
+using container_rig::is_at;
 
-	hbox_container->set_size(Size2(100, 100));
-	Stage::get_singleton()->process(0);
+// Both box orientations behave alike with the roles of x and y swapped. A
+// test states every distance along the box and across it, and the axis turns
+// the pair into a point for the orientation under test.
+struct Axis {
+	bool vertical;
+	const char *name;
 
-	SUBCASE("Default behavior") {
-		Control *child_control = heap_new(Control);
-		hbox_container->add_child(child_control);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_alignment() == BoxContainer::ALIGNMENT_BEGIN,
-				"HBoxContainer alignment is set to ALIGNMENT_BEGIN by default.");
-
-		CHECK_MESSAGE(
-				!hbox_container->is_vertical(),
-				"HBoxContainer orientation is horizontal.");
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left in ALIGNMENT_BEGIN mode.");
-
-		CHECK_MESSAGE(
-				child_control->get_h_size_flags() == Control::SIZE_FILL,
-				"Child control horizontal size flags are set to SIZE_FILL by default.");
-
-		CHECK_MESSAGE(
-				child_control->get_v_size_flags() == Control::SIZE_FILL,
-				"Child control vertical size flags are set to SIZE_FILL by default.");
-
-		CHECK_MESSAGE(
-				child_control->get_size().is_equal_approx(Size2(0, 100)),
-				"Child control takes up minimum horizontal space and matches container height by default.");
-
-		heap_delete(child_control);
+	Vector2 at(real_t p_along, real_t p_across) const {
+		return vertical ? Vector2(p_across, p_along) : Vector2(p_along, p_across);
 	}
 
-	SUBCASE("Child Horizontal Size Flags") {
-		Control *child_control = heap_new(Control);
-		hbox_container->add_child(child_control);
-		child_control->set_custom_minimum_size(Size2(20, 20));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left by default with SIZE_FILL.");
-
-		child_control->set_h_size_flags(Control::SIZE_SHRINK_BEGIN);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left of in SIZE_SHRINK_BEGIN horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_SHRINK_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left of in SIZE_SHRINK_CENTER horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_SHRINK_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left of in SIZE_SHRINK_END horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_BEGIN);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left in SIZE_EXPAND | SIZE_SHRINK_BEGIN horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(40, 0)),
-				"Child control is aligned to the center in SIZE_EXPAND | SIZE_SHRINK_CENTER horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(80, 0)),
-				"Child control is aligned to the right in SIZE_EXPAND | SIZE_SHRINK_END horizontal size flag mode.");
-
-		heap_delete(child_control);
+	BoxContainer *make_box() const {
+		return vertical ? static_cast<BoxContainer *>(heap_new(VBoxContainer)) : heap_new(HBoxContainer);
 	}
 
-	SUBCASE("Child Vertical Size Flags") {
-		Control *child_control = heap_new(Control);
-		hbox_container->add_child(child_control);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top by default with SIZE_FILL.");
-
-		child_control->set_v_size_flags(Control::SIZE_SHRINK_BEGIN);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top of in SIZE_SHRINK_BEGIN vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 50)),
-				"Child control is aligned to the center of in SIZE_SHRINK_CENTER vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_SHRINK_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 100)),
-				"Child control is aligned to the bottom of in SIZE_SHRINK_END vertical size flag mode.");
-
-		heap_delete(child_control);
+	void set_flags_along(Control *p_child, int p_flags) const {
+		vertical ? p_child->set_v_size_flags(p_flags) : p_child->set_h_size_flags(p_flags);
 	}
 
-	SUBCASE("Child Alignment") {
-		Control *child_control = heap_new(Control);
-		hbox_container->add_child(child_control);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left in ALIGNMENT_BEGIN mode by default.");
-
-		hbox_container->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(50, 0)),
-				"Child control is aligned to the center in ALIGNMENT_CENTER mode.");
-
-		hbox_container->set_alignment(BoxContainer::ALIGNMENT_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(100, 0)),
-				"Child control is aligned to the right in ALIGNMENT_END mode.");
-
-		heap_delete(child_control);
+	void set_flags_across(Control *p_child, int p_flags) const {
+		vertical ? p_child->set_h_size_flags(p_flags) : p_child->set_v_size_flags(p_flags);
 	}
+};
 
-	SUBCASE("Child Alignment RTL") {
-		Control *child_control = heap_new(Control);
-		hbox_container->add_child(child_control);
-		hbox_container->set_layout_direction(Control::LAYOUT_DIRECTION_RTL);
-		Stage::get_singleton()->process(0);
+const Axis AXES[] = { { false, "horizontal" }, { true, "vertical" } };
 
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(100, 0)),
-				"Child control is aligned to the right in RTL ALIGNMENT_BEGIN mode by default.");
+// Size flags to give the lone child, and how far from the start it ends up.
+struct FlagStep {
+	int flags;
+	real_t offset;
+	const char *what;
+};
 
-		hbox_container->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-		Stage::get_singleton()->process(0);
+struct AlignmentStep {
+	BoxContainer::AlignmentMode mode;
+	real_t offset;
+	const char *what;
+};
 
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(50, 0)),
-				"Child control is aligned to the center in RTL ALIGNMENT_CENTER mode.");
+const FlagStep FLAGS_ALONG[] = {
+	{ Control::SIZE_FILL, 0, "A filling child sits at the start of the box." },
+	{ Control::SIZE_SHRINK_BEGIN, 0, "A child that does not expand gets no spare room, so shrink begin sits at the start." },
+	{ Control::SIZE_SHRINK_CENTER, 0, "A child that does not expand gets no spare room, so shrink center sits at the start." },
+	{ Control::SIZE_SHRINK_END, 0, "A child that does not expand gets no spare room, so shrink end sits at the start." },
+	{ Control::SIZE_EXPAND | Control::SIZE_SHRINK_BEGIN, 0, "An expanding child with shrink begin sits at the start." },
+	{ Control::SIZE_EXPAND | Control::SIZE_SHRINK_CENTER, 40, "An expanding child with shrink center sits in the middle of its share." },
+	{ Control::SIZE_EXPAND | Control::SIZE_SHRINK_END, 80, "An expanding child with shrink end sits at the end of its share." },
+};
 
-		hbox_container->set_alignment(BoxContainer::ALIGNMENT_END);
-		Stage::get_singleton()->process(0);
+const FlagStep FLAGS_ACROSS[] = {
+	{ Control::SIZE_FILL, 0, "A filling child sits at the near edge across the box." },
+	{ Control::SIZE_SHRINK_BEGIN, 0, "Shrink begin sits at the near edge across the box." },
+	{ Control::SIZE_SHRINK_CENTER, 50, "Shrink center sits in the middle across the box." },
+	{ Control::SIZE_SHRINK_END, 100, "Shrink end sits at the far edge across the box." },
+};
 
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the right in RTL ALIGNMENT_END mode.");
+const AlignmentStep ALIGNMENTS[] = {
+	{ BoxContainer::ALIGNMENT_BEGIN, 0, "Alignment begin packs the child at the start." },
+	{ BoxContainer::ALIGNMENT_CENTER, 50, "Alignment center packs the child in the middle." },
+	{ BoxContainer::ALIGNMENT_END, 100, "Alignment end packs the child at the end." },
+};
 
-		heap_delete(child_control);
+TEST_CASE("[Stage][BoxContainer] defaults") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		Control *child = rig.add();
+		rig.settle();
+
+		CHECK_MESSAGE(rig->get_alignment() == BoxContainer::ALIGNMENT_BEGIN, "A box packs its children at the start by default.");
+		CHECK_MESSAGE(rig->is_vertical() == axis.vertical, "The box has the orientation it was made with.");
+		CHECK_MESSAGE(is_at(child, Point2(0, 0)), "The first child sits at the start.");
+		CHECK_MESSAGE(child->get_h_size_flags() == Control::SIZE_FILL, "Children fill horizontally by default.");
+		CHECK_MESSAGE(child->get_v_size_flags() == Control::SIZE_FILL, "Children fill vertically by default.");
+		CHECK_MESSAGE(has_size(child, axis.at(0, 100)), "A child takes its minimum size along the box and the full size across it.");
 	}
-
-	SUBCASE("Child Separation") {
-		Control *child_control_1 = heap_new(Control);
-		Control *child_control_2 = heap_new(Control);
-		hbox_container->add_child(child_control_1);
-		hbox_container->add_child(child_control_2);
-
-		hbox_container->add_theme_constant_override("separation", 10);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(10, 0)),
-				"Child controls are separated by the specified separation value.");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
-	}
-
-	SUBCASE("Spacers") {
-		Control *child_control_1 = heap_new(Control);
-		Control *child_control_2 = heap_new(Control);
-		hbox_container->add_child(child_control_1);
-		hbox_container->add_spacer();
-		hbox_container->add_child(child_control_2);
-		hbox_container->add_theme_constant_override("separation", 0);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(100, 0)),
-				"Spacer pushes child controls apart.");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
-	}
-
-	SUBCASE("Expanding children") {
-		Control *child_control_1 = heap_new(Control);
-		Control *child_control_2 = heap_new(Control);
-		hbox_container->add_child(child_control_1);
-		hbox_container->add_child(child_control_2);
-		hbox_container->add_theme_constant_override("separation", 0);
-
-		child_control_1->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(100, 100)),
-				"One child control expands to fill available space.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(0, 100)),
-				"The non-expanding child control remains at minimum size.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"Expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(100, 0)),
-				"Non-expanding child control is positioned after the expanding child control.");
-
-		child_control_2->set_custom_minimum_size(Size2(20, 0));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(80, 100)),
-				"Expanding child control shrinks to accommodate the custom minimum size of the other child.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(20, 100)),
-				"The non-expanding child control respects its custom minimum size.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"Expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(80, 0)),
-				"Non-expanding child control is positioned after the expanding child control.");
-
-		child_control_2->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(50, 100)),
-				"Both child controls expand equally to fill available space.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(50, 100)),
-				"Both child controls expand equally to fill available space.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"First expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(50, 0)),
-				"Second expanding child control is positioned after the first expanding child control.");
-
-		child_control_2->set_stretch_ratio(3);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(25, 100)),
-				"Child control with lower stretch ratio takes less space.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(75, 100)),
-				"Child control with higher stretch ratio takes more space.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"First expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(25, 0)),
-				"Second expanding child control is positioned after the first expanding child control.");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
-	}
-
-	SUBCASE("Desired size children") {
-		MockControl *child_control_1 = heap_new(MockControl);
-		MockControl *child_control_2 = heap_new(MockControl);
-		hbox_container->add_child(child_control_1);
-		hbox_container->add_child(child_control_2);
-
-		child_control_1->set_desired_size(Size2(50, 0));
-		child_control_2->set_desired_size(Size2(50, 0));
-
-		// Set a custom maximum size to ensure the container does not expand to accommodate children in "a + b > c" case at first.
-		// It is also necessary to set max size propagation to false to prevent children's bound desired sizes from being capped in "a + b > c" case.
-		hbox_container->set_size(Size2());
-		hbox_container->set_custom_maximum_size(Size2(100, 100));
-		hbox_container->set_propagate_maximum_size(false);
-		hbox_container->add_theme_constant_override("separation", 0);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(100, 0)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b = c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(50, 0)) && child_control_2->get_size().is_equal_approx(Size2(50, 0))),
-				"Children control with equal desired sizes take equal space. Case: a + b = c");
-
-		hbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(200, 0));
-		child_control_2->set_desired_size(Size2(200, 0));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(100, 0)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b > c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(50, 0)) && child_control_2->get_size().is_equal_approx(Size2(50, 0))),
-				"Children control with equal desired sizes take equal space. Case: a + b > c");
-
-		hbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(10, 0));
-		child_control_2->set_desired_size(Size2(10, 0));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(20, 0)),
-				"Container only expands as much as needed to accommodate children. Case: a + b < c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(10, 0)) && child_control_2->get_size().is_equal_approx(Size2(10, 0))),
-				"Children control with equal desired sizes take equal space. Case: a + b < c");
-
-		hbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(75, 0));
-		child_control_2->set_desired_size(Size2(25, 0));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(100, 0)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b = c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(75, 0)) && child_control_2->get_size().is_equal_approx(Size2(25, 0))),
-				"Children control with different desired sizes take different space. Case: a + b = c");
-
-		hbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(300, 0));
-		child_control_2->set_desired_size(Size2(100, 0));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(100, 0)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b > c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(75, 0)) && child_control_2->get_size().is_equal_approx(Size2(25, 0))),
-				"Children control with different desired sizes take different space. Case: a + b > c");
-
-		hbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(40, 0));
-		child_control_2->set_desired_size(Size2(20, 0));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(60, 0)),
-				"Container only expands as much as needed to accommodate children. Case: a + b < c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(40, 0)) && child_control_2->get_size().is_equal_approx(Size2(20, 0))),
-				"Children control with different desired sizes take different space. Case: a + b < c");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
-	}
-
-	SUBCASE("Desired size takes priority over expanding children") {
-		MockControl *child_control_1 = heap_new(MockControl);
-		MockControl *child_control_2 = heap_new(MockControl);
-		Control *child_control_3 = heap_new(Control);
-		hbox_container->add_child(child_control_1);
-		hbox_container->add_child(child_control_2);
-		hbox_container->add_child(child_control_3);
-
-		child_control_1->set_desired_size(Size2(50, 0));
-		child_control_2->set_desired_size(Size2(50, 0));
-		child_control_3->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-
-		hbox_container->set_size(Size2());
-		hbox_container->set_custom_maximum_size(Size2(100, 100));
-		hbox_container->set_propagate_maximum_size(false);
-		hbox_container->add_theme_constant_override("separation", 0);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				hbox_container->get_size().is_equal_approx(Size2(100, 0)),
-				"Container desired sizes take priority over expanding children.");
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(50, 0)) &&
-						child_control_2->get_size().is_equal_approx(Size2(50, 0)) &&
-						child_control_3->get_size().is_equal_approx(Size2(0, 0))),
-				"Expanding children do not take space from children with desired sizes.");
-
-		heap_delete(child_control_3);
-		heap_delete(child_control_2);
-		heap_delete(child_control_1);
-	}
-
-	heap_delete(hbox_container);
 }
 
-TEST_CASE("[Stage][BoxContainer] VBoxContainer") {
-	VBoxContainer *vbox_container = heap_new(VBoxContainer);
-	Window *root = Stage::get_singleton()->get_root();
-	root->add_child(vbox_container);
+TEST_CASE("[Stage][BoxContainer] size flags along the box") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		Control *child = rig.add(Size2(20, 20));
 
-	vbox_container->set_size(Size2(100, 100));
-	Stage::get_singleton()->process(0);
-
-	SUBCASE("Default behavior") {
-		Control *child_control = heap_new(Control);
-		vbox_container->add_child(child_control);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_alignment() == BoxContainer::ALIGNMENT_BEGIN,
-				"HBoxContainer alignment is set to ALIGNMENT_BEGIN by default.");
-
-		CHECK_MESSAGE(
-				vbox_container->is_vertical(),
-				"VBoxContainer orientation is vertical.");
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left in ALIGNMENT_BEGIN mode.");
-
-		CHECK_MESSAGE(
-				child_control->get_h_size_flags() == Control::SIZE_FILL,
-				"Child control horizontal size flags are set to SIZE_FILL by default.");
-
-		CHECK_MESSAGE(
-				child_control->get_v_size_flags() == Control::SIZE_FILL,
-				"Child control vertical size flags are set to SIZE_FILL by default.");
-
-		CHECK_MESSAGE(
-				child_control->get_size().is_equal_approx(Size2(100, 0)),
-				"Child control takes up minimum vertical space and matches container width by default.");
-
-		heap_delete(child_control);
+		for (const FlagStep &step : FLAGS_ALONG) {
+			axis.set_flags_along(child, step.flags);
+			rig.settle();
+			CHECK_MESSAGE(is_at(child, axis.at(step.offset, 0)), step.what);
+		}
 	}
+}
 
-	SUBCASE("Child Size Flags") {
-		Control *child_control = heap_new(Control);
-		vbox_container->add_child(child_control);
-		child_control->set_custom_minimum_size(Size2(20, 20));
-		Stage::get_singleton()->process(0);
+TEST_CASE("[Stage][BoxContainer] size flags across the box") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		Control *child = rig.add();
 
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top by default with SIZE_FILL.");
-
-		child_control->set_v_size_flags(Control::SIZE_SHRINK_BEGIN);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top of in SIZE_SHRINK_BEGIN vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top of in SIZE_SHRINK_CENTER vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_SHRINK_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top of in SIZE_SHRINK_END vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_BEGIN);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top in SIZE_EXPAND | SIZE_SHRINK_BEGIN vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 40)),
-				"Child control is aligned to the center in SIZE_EXPAND | SIZE_SHRINK_CENTER vertical size flag mode.");
-
-		child_control->set_v_size_flags(Control::SIZE_EXPAND | Control::SIZE_SHRINK_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 80)),
-				"Child control is aligned to the bottom in SIZE_EXPAND | SIZE_SHRINK_END vertical size flag mode.");
-
-		heap_delete(child_control);
+		for (const FlagStep &step : FLAGS_ACROSS) {
+			axis.set_flags_across(child, step.flags);
+			rig.settle();
+			CHECK_MESSAGE(is_at(child, axis.at(0, step.offset)), step.what);
+		}
 	}
+}
 
-	SUBCASE("Child Horizontal Size Flags") {
-		Control *child_control = heap_new(Control);
-		vbox_container->add_child(child_control);
-		Stage::get_singleton()->process(0);
+TEST_CASE("[Stage][BoxContainer] alignment") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		Control *child = rig.add();
 
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left by default with SIZE_FILL.");
-
-		child_control->set_h_size_flags(Control::SIZE_SHRINK_BEGIN);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the left of in SIZE_SHRINK_BEGIN horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_SHRINK_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(50, 0)),
-				"Child control is aligned to the center of in SIZE_SHRINK_CENTER horizontal size flag mode.");
-
-		child_control->set_h_size_flags(Control::SIZE_SHRINK_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(100, 0)),
-				"Child control is aligned to the right of in SIZE_SHRINK_END horizontal size flag mode.");
-
-		heap_delete(child_control);
+		for (const AlignmentStep &step : ALIGNMENTS) {
+			rig->set_alignment(step.mode);
+			rig.settle();
+			CHECK_MESSAGE(is_at(child, axis.at(step.offset, 0)), step.what);
+		}
 	}
+}
 
-	SUBCASE("Child Alignment") {
-		Control *child_control = heap_new(Control);
-		vbox_container->add_child(child_control);
-		Stage::get_singleton()->process(0);
+TEST_CASE("[Stage][BoxContainer] alignment mirrors in a right to left layout") {
+	const AlignmentStep mirrored[] = {
+		{ BoxContainer::ALIGNMENT_BEGIN, 100, "Alignment begin packs the child at the right edge." },
+		{ BoxContainer::ALIGNMENT_CENTER, 50, "Alignment center still packs the child in the middle." },
+		{ BoxContainer::ALIGNMENT_END, 0, "Alignment end packs the child at the left edge." },
+	};
+	ContainerRig<HBoxContainer> rig(heap_new(HBoxContainer), Size2(100, 100));
+	Control *child = rig.add();
+	rig->set_layout_direction(Control::LAYOUT_DIRECTION_RTL);
 
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 0)),
-				"Child control is aligned to the top in ALIGNMENT_BEGIN mode by default.");
-
-		vbox_container->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 50)),
-				"Child control is aligned to the center in ALIGNMENT_CENTER mode.");
-
-		vbox_container->set_alignment(BoxContainer::ALIGNMENT_END);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control->get_position().is_equal_approx(Point2(0, 100)),
-				"Child control is aligned to the bottom in ALIGNMENT_END mode.");
-
-		heap_delete(child_control);
+	for (const AlignmentStep &step : mirrored) {
+		rig->set_alignment(step.mode);
+		rig.settle();
+		CHECK_MESSAGE(is_at(child, Point2(step.offset, 0)), step.what);
 	}
+}
 
-	SUBCASE("Child Separation") {
-		Control *child_control_1 = heap_new(Control);
-		Control *child_control_2 = heap_new(Control);
-		vbox_container->add_child(child_control_1);
-		vbox_container->add_child(child_control_2);
+TEST_CASE("[Stage][BoxContainer] children are separated and spaced apart") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
 
-		vbox_container->add_theme_constant_override("separation", 10);
-		Stage::get_singleton()->process(0);
+		ContainerRig<BoxContainer> separated(axis.make_box(), Size2(100, 100));
+		separated.add();
+		Control *after_gap = separated.add();
+		separated->add_theme_constant_override("separation", 10);
+		separated.settle();
+		CHECK_MESSAGE(is_at(after_gap, axis.at(10, 0)), "Children are separated by the separation value.");
 
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(0, 10)),
-				"Child controls are separated by the specified separation value.");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
+		ContainerRig<BoxContainer> spaced(axis.make_box(), Size2(100, 100));
+		spaced.add();
+		spaced->add_spacer();
+		Control *after_spacer = spaced.add();
+		spaced->add_theme_constant_override("separation", 0);
+		spaced.settle();
+		CHECK_MESSAGE(is_at(after_spacer, axis.at(100, 0)), "A spacer pushes the children apart.");
 	}
+}
 
-	SUBCASE("Spacers") {
-		Control *child_control_1 = heap_new(Control);
-		Control *child_control_2 = heap_new(Control);
-		vbox_container->add_child(child_control_1);
-		vbox_container->add_spacer();
-		vbox_container->add_child(child_control_2);
-		vbox_container->add_theme_constant_override("separation", 0);
-		Stage::get_singleton()->process(0);
+TEST_CASE("[Stage][BoxContainer] expanding children share the spare room") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		Control *first = rig.add();
+		Control *second = rig.add();
+		rig->add_theme_constant_override("separation", 0);
+		axis.set_flags_along(first, Control::SIZE_EXPAND_FILL);
 
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(0, 100)),
-				"Spacer pushes child controls apart.");
+		// The second child follows the first, so its offset is the first child's length.
+		const auto check_split = [&](real_t p_first, real_t p_second, const char *p_what) {
+			rig.settle();
+			CHECK_MESSAGE(has_size(first, axis.at(p_first, 100)), p_what);
+			CHECK_MESSAGE(has_size(second, axis.at(p_second, 100)), p_what);
+			CHECK_MESSAGE(is_at(first, axis.at(0, 0)), p_what);
+			CHECK_MESSAGE(is_at(second, axis.at(p_first, 0)), p_what);
+		};
 
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
+		check_split(100, 0, "One expanding child takes all the room and the other keeps its minimum.");
+
+		second->set_custom_minimum_size(axis.at(20, 0));
+		check_split(80, 20, "The expanding child gives up room for the minimum size of the other.");
+
+		axis.set_flags_along(second, Control::SIZE_EXPAND_FILL);
+		check_split(50, 50, "Two expanding children share the room equally.");
+
+		second->set_stretch_ratio(3);
+		check_split(25, 75, "Room is shared in proportion to the stretch ratios.");
 	}
+}
 
-	SUBCASE("Expanding children") {
-		Control *child_control_1 = heap_new(Control);
-		Control *child_control_2 = heap_new(Control);
-		vbox_container->add_child(child_control_1);
-		vbox_container->add_child(child_control_2);
-		vbox_container->add_theme_constant_override("separation", 0);
+struct DesiredSizeStep {
+	real_t first_desired;
+	real_t second_desired;
+	real_t box_length;
+	real_t first_length;
+	real_t second_length;
+	const char *relation;
+};
 
-		child_control_1->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-		Stage::get_singleton()->process(0);
+// The box may grow to 100 along its axis. The relation names how the two
+// desired sizes compare with that limit.
+const DesiredSizeStep DESIRED_SIZES[] = {
+	{ 50, 50, 100, 50, 50, "a + b = c, equal sizes" },
+	{ 200, 200, 100, 50, 50, "a + b > c, equal sizes" },
+	{ 10, 10, 20, 10, 10, "a + b < c, equal sizes" },
+	{ 75, 25, 100, 75, 25, "a + b = c, different sizes" },
+	{ 300, 100, 100, 75, 25, "a + b > c, different sizes" },
+	{ 40, 20, 60, 40, 20, "a + b < c, different sizes" },
+};
 
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(100, 100)),
-				"One child control expands to fill available space.");
+TEST_CASE("[Stage][BoxContainer] children share the room by desired size") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		MockControl *first = rig.add<MockControl>();
+		MockControl *second = rig.add<MockControl>();
+		rig->set_custom_maximum_size(Size2(100, 100));
+		// Without this a child's desired size is capped by the box's maximum, which hides the over-limit cases.
+		rig->set_propagate_maximum_size(false);
+		rig->add_theme_constant_override("separation", 0);
 
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(100, 0)),
-				"The non-expanding child control remains at minimum size.");
+		for (const DesiredSizeStep &step : DESIRED_SIZES) {
+			CAPTURE(step.relation);
+			first->set_desired_size(axis.at(step.first_desired, 0));
+			second->set_desired_size(axis.at(step.second_desired, 0));
+			rig->set_size(Size2());
+			rig.settle();
 
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"Expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(0, 100)),
-				"Non-expanding child control is positioned after the expanding child control.");
-
-		child_control_2->set_custom_minimum_size(Size2(0, 20));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(100, 80)),
-				"Expanding child control shrinks to accommodate the custom minimum size of the other child.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(100, 20)),
-				"The non-expanding child control respects its custom minimum size.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"Expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(0, 80)),
-				"Non-expanding child control is positioned after the expanding child control.");
-
-		child_control_2->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(100, 50)),
-				"Both child controls expand equally to fill available space.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(100, 50)),
-				"Both child controls expand equally to fill available space.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"First expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(0, 50)),
-				"Second expanding child control is positioned after the first expanding child control.");
-
-		child_control_2->set_stretch_ratio(3);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				child_control_1->get_size().is_equal_approx(Size2(100, 25)),
-				"Child control with lower stretch ratio takes less space.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_size().is_equal_approx(Size2(100, 75)),
-				"Child control with higher stretch ratio takes more space.");
-
-		CHECK_MESSAGE(
-				child_control_1->get_position().is_equal_approx(Point2(0, 0)),
-				"First expanding child control is aligned to the left.");
-
-		CHECK_MESSAGE(
-				child_control_2->get_position().is_equal_approx(Point2(0, 25)),
-				"Second expanding child control is positioned after the first expanding child control.");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
+			CHECK_MESSAGE(rig->get_size().is_equal_approx(axis.at(step.box_length, 0)), "The box grows to fit its children, up to its maximum size.");
+			CHECK_MESSAGE((has_size(first, axis.at(step.first_length, 0)) && has_size(second, axis.at(step.second_length, 0))), "Each child takes its desired size, scaled down together when they do not fit.");
+		}
 	}
+}
 
-	SUBCASE("Desired size children") {
-		MockControl *child_control_1 = heap_new(MockControl);
-		MockControl *child_control_2 = heap_new(MockControl);
-		vbox_container->add_child(child_control_1);
-		vbox_container->add_child(child_control_2);
+TEST_CASE("[Stage][BoxContainer] desired size wins over expanding") {
+	for (const Axis &axis : AXES) {
+		CAPTURE(axis.name);
+		ContainerRig<BoxContainer> rig(axis.make_box(), Size2(100, 100));
+		MockControl *first = rig.add<MockControl>();
+		MockControl *second = rig.add<MockControl>();
+		Control *expanding = rig.add();
+		first->set_desired_size(axis.at(50, 0));
+		second->set_desired_size(axis.at(50, 0));
+		axis.set_flags_along(expanding, Control::SIZE_EXPAND_FILL);
+		rig->set_size(Size2());
+		rig->set_custom_maximum_size(Size2(100, 100));
+		rig->set_propagate_maximum_size(false);
+		rig->add_theme_constant_override("separation", 0);
+		rig.settle();
 
-		child_control_1->set_desired_size(Size2(0, 50));
-		child_control_2->set_desired_size(Size2(0, 50));
-
-		// Set a custom maximum size to ensure the container does not expand to accommodate children in "a + b > c" case at first.
-		// It is also necessary to set max size propagation to false to prevent children's bound desired sizes from being capped in "a + b > c" case.
-		vbox_container->set_size(Size2());
-		vbox_container->set_custom_maximum_size(Size2(100, 100));
-		vbox_container->set_propagate_maximum_size(false);
-		vbox_container->add_theme_constant_override("separation", 0);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 100)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b = c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 50)) && child_control_2->get_size().is_equal_approx(Size2(0, 50))),
-				"Children control with equal desired sizes take equal space. Case: a + b = c");
-
-		vbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(0, 200));
-		child_control_2->set_desired_size(Size2(0, 200));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 100)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b > c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 50)) && child_control_2->get_size().is_equal_approx(Size2(0, 50))),
-				"Children control with equal desired sizes take equal space. Case: a + b > c");
-
-		vbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(0, 10));
-		child_control_2->set_desired_size(Size2(0, 10));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 20)),
-				"Container only expands as much as needed to accommodate children. Case: a + b < c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 10)) && child_control_2->get_size().is_equal_approx(Size2(0, 10))),
-				"Children control with equal desired sizes take equal space. Case: a + b < c");
-
-		vbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(0, 75));
-		child_control_2->set_desired_size(Size2(0, 25));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 100)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b = c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 75)) && child_control_2->get_size().is_equal_approx(Size2(0, 25))),
-				"Children control with different desired sizes take different space. Case: a + b = c");
-
-		vbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(0, 300));
-		child_control_2->set_desired_size(Size2(0, 100));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 100)),
-				"Container expands to accommodate children up to its maximum size. Case: a + b > c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 75)) && child_control_2->get_size().is_equal_approx(Size2(0, 25))),
-				"Children control with different desired sizes take different space. Case: a + b > c");
-
-		vbox_container->set_size(Size2());
-		child_control_1->set_desired_size(Size2(0, 40));
-		child_control_2->set_desired_size(Size2(0, 20));
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 60)),
-				"Container only expands as much as needed to accommodate children. Case: a + b < c");
-
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 40)) && child_control_2->get_size().is_equal_approx(Size2(0, 20))),
-				"Children control with different desired sizes take different space. Case: a + b < c");
-
-		heap_delete(child_control_1);
-		heap_delete(child_control_2);
+		CHECK_MESSAGE(rig->get_size().is_equal_approx(axis.at(100, 0)), "Desired sizes take priority over expanding children.");
+		CHECK_MESSAGE((has_size(first, axis.at(50, 0)) && has_size(second, axis.at(50, 0)) && has_size(expanding, Size2(0, 0))), "An expanding child takes no room from children with desired sizes.");
 	}
-
-	SUBCASE("Desired size takes priority over expanding children") {
-		MockControl *child_control_1 = heap_new(MockControl);
-		MockControl *child_control_2 = heap_new(MockControl);
-		Control *child_control_3 = heap_new(Control);
-		vbox_container->add_child(child_control_1);
-		vbox_container->add_child(child_control_2);
-		vbox_container->add_child(child_control_3);
-
-		child_control_1->set_desired_size(Size2(0, 50));
-		child_control_2->set_desired_size(Size2(0, 50));
-		child_control_3->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-
-		vbox_container->set_size(Size2());
-		vbox_container->set_custom_maximum_size(Size2(100, 100));
-		vbox_container->set_propagate_maximum_size(false);
-		vbox_container->add_theme_constant_override("separation", 0);
-		Stage::get_singleton()->process(0);
-
-		CHECK_MESSAGE(
-				vbox_container->get_size().is_equal_approx(Size2(0, 100)),
-				"Container desired sizes take priority over expanding children.");
-		CHECK_MESSAGE(
-				(child_control_1->get_size().is_equal_approx(Size2(0, 50)) &&
-						child_control_2->get_size().is_equal_approx(Size2(0, 50)) &&
-						child_control_3->get_size().is_equal_approx(Size2(0, 0))),
-				"Expanding children do not take space from children with desired sizes.");
-
-		heap_delete(child_control_3);
-		heap_delete(child_control_2);
-		heap_delete(child_control_1);
-	}
-
-	heap_delete(vbox_container);
 }
 
 TEST_CASE("[Stage][BoxContainer] sorts again when a child becomes top level") {
-	HBoxContainer *hbox_container = heap_new(HBoxContainer);
-	Stage::get_singleton()->get_root()->add_child(hbox_container);
-	hbox_container->set_size(Size2(100, 100));
-
-	Control *first = heap_new(Control);
-	Control *second = heap_new(Control);
-	first->set_custom_minimum_size(Size2(20, 20));
-	second->set_custom_minimum_size(Size2(20, 20));
-	hbox_container->add_child(first);
-	hbox_container->add_child(second);
-	Stage::get_singleton()->process(0);
+	ContainerRig<HBoxContainer> rig(heap_new(HBoxContainer), Size2(100, 100));
+	Control *first = rig.add(Size2(20, 20));
+	Control *second = rig.add(Size2(20, 20));
+	rig.settle();
 	REQUIRE(second->get_position().x > 0);
 
 	// The container skips a top level child, so the second child takes its place.
 	first->set_as_top_level(true);
-	Stage::get_singleton()->process(0);
+	rig.settle();
 	CHECK(second->get_position().x == 0);
 
 	first->set_as_top_level(false);
-	Stage::get_singleton()->process(0);
+	rig.settle();
 	CHECK(second->get_position().x > 0);
+}
 
-	heap_delete(hbox_container);
+TEST_CASE("[Stage][BoxContainer] gap spaces the children") {
+	ContainerRig<HBoxContainer> rig(heap_new(HBoxContainer), Size2(200, 100));
+	rig.add(Size2(20, 20));
+	Control *second = rig.add(Size2(20, 20));
+	rig.settle();
+
+	SUBCASE("Default uses the theme separation") {
+		CHECK(rig->get_gap() == -1);
+		const int separation = rig->get_theme_constant("separation");
+		CHECK(second->get_position().x == doctest::Approx(20 + separation));
+	}
+
+	SUBCASE("A gap replaces the theme separation") {
+		rig->set_gap(30);
+		rig.settle();
+		CHECK(second->get_position().x == doctest::Approx(50));
+		CHECK(rig->get_combined_minimum_size().width == doctest::Approx(70));
+	}
+
+	SUBCASE("A gap of zero packs the children") {
+		rig->set_gap(0);
+		rig.settle();
+		CHECK(second->get_position().x == doctest::Approx(20));
+	}
+
+	SUBCASE("A negative gap goes back to the theme") {
+		rig->set_gap(30);
+		rig->set_gap(-5);
+		CHECK(rig->get_gap() == -1);
+	}
+}
+
+TEST_CASE("[Stage][BoxContainer] gap works in a VBoxContainer") {
+	ContainerRig<VBoxContainer> rig(heap_new(VBoxContainer), Size2(100, 200));
+	rig->set_gap(12);
+	rig.add(Size2(20, 20));
+	Control *second = rig.add(Size2(20, 20));
+	rig.settle();
+
+	CHECK(second->get_position().y == doctest::Approx(32));
+	CHECK(rig->get_combined_minimum_size().height == doctest::Approx(52));
 }
 
 } // namespace TestBoxContainer

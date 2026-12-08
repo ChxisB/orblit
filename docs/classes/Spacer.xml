@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Spacer" inherits="Control" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		An empty control that takes up a set amount of room.
+	</brief_description>
+	<description>
+		An empty control with a width and a height. Put it between menu buttons or other controls to leave a gap. It ignores the mouse, so clicks pass through it.
+		In a [BoxContainer], set its size flags to [constant Control.SIZE_EXPAND_FILL] to let it take up all the spare room. To space every child by the same amount, use [member BoxContainer.gap] instead.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="space" type="Vector2" setter="set_space" getter="get_space" default="Vector2(0, 0)">
+			The width and height of the room the [Spacer] takes up, in pixels. Negative values count as [code]0[/code].
+		</member>
+	</members>
+</class>
