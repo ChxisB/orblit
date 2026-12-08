@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "swarm_access.h"
 #include "swarm_system.h"
 
 #include "core/containers/hash_map.h"
@@ -29,22 +30,53 @@ struct SwarmSystemDesc {
 	// Systems of the same phase that must have run before this one. A name may be added to the schedule
 	// after the system that waits on it.
 	LocalVector<StringName> after;
+	// A parallel system runs on many threads, each on a slice of a table, and may write only the columns in
+	// `writes`. It overrides `run` and treats each row alone, because a slice is a part of a table and two
+	// slices run at once. A system that is not parallel runs alone on the thread that runs the phase.
+	bool parallel = false;
+	LocalVector<ComponentId> writes;
 	Ref<SwarmSystem> system;
 };
 
 // Runs systems over a world. Inside a phase the order is the order they were added, moved only as far as
 // `after` needs, so two runs agree. A system changes the world's shape through a command buffer, and the
 // buffer is applied after each system, so no system sees a table change under its loop.
+//
+// Parallel systems that touch no column in common, and do not wait on each other, form a batch. A batch
+// starts together, and the command buffers of its jobs are applied afterwards in the order of the systems,
+// then the tables, then the rows. So a batch gives the same world whether it ran on one thread or many, and
+// whether the project setting allows threads or not.
 class SwarmSchedule final : public RefCounted {
 	ORBLIT_CLASS(SwarmSchedule, RefCounted);
 
+public:
+	// The project setting that lets parallel systems use the worker threads. Turn it off to pin one thread.
+	static constexpr const char *PARALLEL_SETTING = "swarm/threading/parallel_systems";
+	// The most rows one job covers. A table with more is split, so one large table still uses every thread.
+	static constexpr uint32_t JOB_ROWS = 4096;
+
+private:
 	struct Entry {
 		StringName name;
 		SwarmPhase phase;
 		LocalVector<StringName> after;
 		SwarmQuery query;
 		Ref<SwarmSystem> system;
+		bool parallel = false;
+		SwarmAccess access;
 		uint64_t usec = 0;
+	};
+
+	// The systems `order[phase][first]` to `order[phase][first + count - 1]`.
+	struct Batch {
+		uint32_t first;
+		uint32_t count;
+	};
+
+	// One slice of one table for one system.
+	struct Job {
+		Entry *entry;
+		SwarmSpan span;
 	};
 
 	Ref<SwarmWorld> world;
@@ -53,8 +85,13 @@ class SwarmSchedule final : public RefCounted {
 	HashMap<StringName, uint32_t> by_name;
 	// Entry indices for each phase, in the order they run.
 	LocalVector<uint32_t> order[PHASE_COUNT];
+	LocalVector<Batch> batches[PHASE_COUNT];
 	CommandBuffer commands;
+	// Kept between batches so a frame does not allocate.
+	LocalVector<Job> jobs;
+	LocalVector<CommandBuffer> job_commands;
 	bool names_checked = true;
+	bool parallel_enabled = true;
 
 	// What stops the systems from running in some order, or an empty string. Fills `r_order` when it passes.
 	[[nodiscard]] String _sort(LocalVector<uint32_t> (&r_order)[PHASE_COUNT]) const;
@@ -62,6 +99,15 @@ class SwarmSchedule final : public RefCounted {
 	[[nodiscard]] bool _is_ready(const Entry &p_entry, const LocalVector<bool> &p_done) const;
 	[[nodiscard]] int64_t _find_ready(int p_phase, const LocalVector<bool> &p_done) const;
 	void _warn_unknown_dependencies();
+	[[nodiscard]] String _find_access_problem(const SwarmSystemDesc &p_desc) const;
+	[[nodiscard]] bool _waits_on(const Entry &p_entry, const Entry &p_other) const;
+	[[nodiscard]] bool _can_join(const Batch &p_batch, int p_phase, const Entry &p_entry) const;
+	void _make_batches();
+	void _run_alone(Entry &p_entry, double p_delta);
+	void _run_batch(int p_phase, const Batch &p_batch, double p_delta);
+	void _add_jobs(Entry &p_entry);
+	void _run_jobs(double p_delta);
+	void _run_job(uint32_t p_index, double p_delta);
 
 protected:
 	static void register_members();
@@ -70,16 +116,26 @@ public:
 	explicit SwarmSchedule(const Ref<SwarmWorld> &p_world, SwarmClock p_clock = nullptr);
 
 	// Refused, with the reason printed, when the name is empty or taken, the query has a problem, a system
-	// waits on itself or on a later phase, or the systems would wait on each other in a loop.
+	// waits on itself or on a later phase, the systems would wait on each other in a loop, a system writes a
+	// component that is not a column of its query, or a system with a script is parallel.
 	bool add_system(const SwarmSystemDesc &p_desc);
 	// The script form: a name, the system, and `p_options`, which may hold "phase" (a PHASE_ constant),
-	// "with", "without", "optional" and "after" (each an Array or PackedStringArray of names).
+	// "with", "without", "optional" and "after" (each an Array or PackedStringArray of names). A system
+	// added this way is never parallel.
 	bool script_add_system(const StringName &p_name, const Ref<SwarmSystem> &p_system, const Dictionary &p_options);
 	[[nodiscard]] const Ref<SwarmWorld> &get_world() const { return world; }
 	[[nodiscard]] uint32_t get_system_count() const { return entries.size(); }
 	[[nodiscard]] const StringName &get_system_name(uint32_t p_index) const { return entries[p_index].name; }
-	// How long the system took in the last phase it ran, or 0 when the schedule has no clock.
+	// How long the system took in the last phase it ran, or 0 when the schedule has no clock. A system in a
+	// batch reports the time of the whole batch, because its jobs run among the others.
 	[[nodiscard]] uint64_t get_system_usec(uint32_t p_index) const { return entries[p_index].usec; }
+	// How many batches the systems of a phase make. A system that is not parallel is a batch of its own.
+	[[nodiscard]] uint32_t get_batch_count(SwarmPhase p_phase) const { return batches[p_phase].size(); }
+
+	// Whether parallel systems may use the worker threads. Off, they run their jobs one after another on the
+	// calling thread and give the same result.
+	void set_parallel_enabled(bool p_enabled) { parallel_enabled = p_enabled; }
+	[[nodiscard]] bool is_parallel_enabled() const { return parallel_enabled; }
 
 	void run_phase(SwarmPhase p_phase, double p_delta);
 };

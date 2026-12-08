@@ -64,6 +64,7 @@ Ref<SwarmSchedule> Stage::get_swarm_schedule() {
 		Ref<SwarmWorld> world;
 		world.instantiate();
 		swarm_schedule.instantiate(world, &get_swarm_usec);
+		swarm_schedule->set_parallel_enabled(GLOBAL_GET(SwarmSchedule::PARALLEL_SETTING));
 	}
 	return swarm_schedule;
 }
