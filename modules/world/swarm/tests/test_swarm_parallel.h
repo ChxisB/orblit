@@ -260,4 +260,34 @@ TEST_CASE("[SwarmParallel] A system that is not parallel still sees the commands
 	CHECK(seen == 2);
 }
 
+// Timings print and nothing is asserted. Run with --test --test-case="*SwarmBench*" --no-skip.
+static double bench_move(uint32_t p_count, bool p_threads) {
+	const Parts parts = make_parts();
+	const ComponentSet set(LocalVector<ComponentId>({ parts.position, parts.velocity }));
+	for (uint32_t i = 0; i < p_count; i++) {
+		*parts.world->get_component<Vector3>(parts.world->create_mote(set), parts.velocity) = Vector3(1, 1, 1);
+	}
+	const Ref<SwarmSchedule> schedule = TestSwarmSchedule::make_schedule(parts.world);
+	schedule->set_parallel_enabled(p_threads);
+	CHECK(add_parallel(*schedule.ptr(), "move", { parts.position, parts.velocity }, { parts.position }, make_system([](const SwarmSpan &p_span, double p_delta, CommandBuffer &) {
+		Vector3 *positions = reinterpret_cast<Vector3 *>(p_span.columns[0]);
+		const Vector3 *velocities = reinterpret_cast<const Vector3 *>(p_span.columns[1]);
+		for (uint32_t i = 0; i < p_span.count; i++) {
+			positions[i] += velocities[i] * real_t(p_delta);
+		}
+	})));
+	constexpr int PASSES = 10;
+	const uint64_t start = OS::get_singleton()->get_ticks_usec();
+	for (int pass = 0; pass < PASSES; pass++) {
+		schedule->run_phase(PHASE_UPDATE, 0.016);
+	}
+	return (OS::get_singleton()->get_ticks_usec() - start) * 1000.0 / (double(p_count) * PASSES);
+}
+
+TEST_CASE("[SwarmBench] Parallel pass at 1000000 motes" * doctest::skip(true)) {
+	const double one = bench_move(1000000, false);
+	const double many = bench_move(1000000, true);
+	print_line(vformat("SwarmBench 1000000 motes: one thread %.2f ns a mote, %d threads %.2f ns a mote", one, WorkerThreadPool::get_singleton()->get_thread_count(), many));
+}
+
 } // namespace TestSwarmParallel
