@@ -545,7 +545,8 @@ bool FailoverSession::is_standby_due(int64_t in_host_silence_ms, int64_t in_now_
 	if (in_host_silence_ms < wait || shadow_ms < wait) {
 		return false;
 	}
-	return detector.count_votes(in_now_ms, wait, FailoverDetector::Subject::HOST_AND_SHADOW).has_majority();
+	// With three seats the standby is the only player, so there is nobody to ask and its own silence decides.
+	return roster.get_count() <= 3 || detector.count_votes(in_now_ms, wait, FailoverDetector::Subject::HOST_AND_SHADOW).has_majority();
 }
 
 void FailoverSession::take_over(int64_t in_now_ms) {
