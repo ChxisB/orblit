@@ -25,6 +25,7 @@ constexpr int PATH = 0;
 constexpr int PREFAB = 1;
 constexpr int MADE = 1;
 constexpr int MESSAGE = 1;
+constexpr int ENTITY = 0;
 
 // Asks for a text parameter and says so when it is missing or empty.
 String require_text(const GraphCompiledStep &in_step_arg, const char *in_parameter) {
@@ -112,6 +113,27 @@ Variant eval_input_action(GraphCall &in_call, const GraphCompiledStep &in_step_a
 	return (Input::get_singleton()->*state.probe)(action, false) != state.negate;
 }
 
+Variant eval_in_group(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
+	const Entity *entity = Object::cast_to<Entity>(in_call.input(in_step_arg, ENTITY).get_validated_object());
+	if (!entity) {
+		in_call.fail(in_step_arg, "the entity input holds no entity.");
+		return false;
+	}
+	return entity->is_in_group(in_step_arg.parameters["group"]);
+}
+
+Variant eval_entities_in_group(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
+	Array found;
+	Stage *stage = Stage::get_singleton();
+	if (!stage) {
+		return found;
+	}
+	for (Entity *entity : stage->get_entities_in_group(in_step_arg.parameters["group"])) {
+		found.push_back(entity);
+	}
+	return found;
+}
+
 int run_instantiate_prefab(GraphCall &in_call, const GraphCompiledStep &in_step_arg) {
 	const Ref<Prefab> prefab = in_call.input(in_step_arg, PREFAB);
 	if (prefab.is_null() || !prefab->can_instantiate()) {
@@ -182,6 +204,11 @@ String resolve_input_action(GraphCompiledStep &in_step_arg, const Vector<StringN
 	const PackedStringArray names = GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName());
 	// A game can add actions to the InputMap while it runs, so those count too.
 	return names.has(action) || InputMap::get_singleton()->has_action(action) ? String() : unknown_name("input action", action, names);
+}
+
+// A group need not be global, so any name passes here and the warnings point out a likely typo.
+String resolve_group(GraphCompiledStep &in_step_arg, const Vector<StringName> &in_variables) {
+	return require_text(in_step_arg, "group");
 }
 
 } // namespace GraphStepScene
