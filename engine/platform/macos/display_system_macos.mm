@@ -2522,6 +2522,10 @@ void DisplaySystemMacOS::window_set_flag(DisplaySystemEnums::WindowFlags p_flag,
 		} break;
 		case DisplaySystemEnums::WINDOW_FLAG_EXTEND_TO_TITLE: {
 			NSRect rect = [wd.window_object frame];
+			// The reported window size and position are those of the content view. Switching the style moves the
+			// view edge by the title bar height, so a saved layout would grow by that much on every launch.
+			const bool keep_view = !wd.fullscreen && !NSEqualRects(rect, [[wd.window_object screen] visibleFrame]);
+			const NSRect view_rect = [wd.window_object convertRectToScreen:[wd.window_view frame]];
 			wd.extend_to_title = p_enabled;
 			if (p_enabled) {
 				[wd.window_object setStyleMask:[wd.window_object styleMask] | NSWindowStyleMaskFullSizeContentView];
@@ -2535,6 +2539,9 @@ void DisplaySystemMacOS::window_set_flag(DisplaySystemEnums::WindowFlags p_flag,
 				if (!wd.fullscreen) {
 					window_set_custom_window_buttons(wd, false);
 				}
+			}
+			if (keep_view) {
+				rect = p_enabled ? view_rect : [wd.window_object frameRectForContentRect:view_rect];
 			}
 			[wd.window_object setFrame:rect display:YES];
 			send_window_event(wd, DisplaySystemEnums::WINDOW_EVENT_TITLEBAR_CHANGE);
