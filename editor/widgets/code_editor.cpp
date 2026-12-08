@@ -16,6 +16,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
+#include "editor/widgets/indent_guides.h"
 #include "scene/resources/font.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/check_box.h"
@@ -1147,7 +1148,107 @@ void CodeTextEditor::update_editor_settings() {
 		text_editor->set_line_length_guidelines(TypedArray<int>());
 	}
 
+	show_indent_guides = GET_EDITOR_SETTING("text_editor/appearance/guidelines/show_indent_guides");
+	text_editor->queue_redraw();
+
+	show_breadcrumbs = GET_EDITOR_SETTING("text_editor/appearance/breadcrumbs/show_breadcrumbs");
+	_rebuild_breadcrumbs(breadcrumb_chain);
+
 	set_zoom_factor(zoom_factor);
+}
+
+void CodeTextEditor::_queue_symbols_update() {
+	if (is_inside_stage()) {
+		symbols_timer->start();
+	} else {
+		_update_symbols();
+	}
+}
+
+void CodeTextEditor::_update_symbols() {
+	symbols = CodeSymbols::scan(text_editor->get_text());
+	_rebuild_breadcrumbs(CodeSymbols::get_chain(symbols, text_editor->get_caret_line()));
+}
+
+void CodeTextEditor::_update_breadcrumbs() {
+	const Vector<int> chain = CodeSymbols::get_chain(symbols, text_editor->get_caret_line());
+	if (chain != breadcrumb_chain) {
+		_rebuild_breadcrumbs(chain);
+	}
+}
+
+void CodeTextEditor::_add_crumb(const String &in_text, int in_line) {
+	Button *crumb = heap_new(Button(in_text));
+	crumb->set_flat(true);
+	crumb->set_focus_mode(FOCUS_NONE);
+	crumb->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	crumb->add_theme_font_size_override(SCENE_NAME(font_size), get_theme_font_size(CACHED_NAME("status_source_size"), EditorStringName(EditorFonts)));
+	crumb->connect(SCENE_NAME(pressed), member_callable(this, &CodeTextEditor::goto_line_centered).bind(in_line, 0));
+	breadcrumb_bar->add_child(crumb);
+}
+
+void CodeTextEditor::_rebuild_breadcrumbs(const Vector<int> &in_chain) {
+	breadcrumb_chain = in_chain;
+	for (int i = breadcrumb_bar->get_child_count() - 1; i >= 0; i--) {
+		Entity *child = breadcrumb_bar->get_child(i);
+		breadcrumb_bar->remove_child(child);
+		child->queue_destroy();
+	}
+	breadcrumb_bar->set_visible(show_breadcrumbs && !symbols.is_empty());
+	for (int i = 0; i < in_chain.size(); i++) {
+		if (i > 0) {
+			Label *separator = heap_new(Label(U"\u203A"));
+			separator->set_modulate(Color(1, 1, 1, 0.5));
+			breadcrumb_bar->add_child(separator);
+		}
+		_add_crumb(symbols[in_chain[i]].name, symbols[in_chain[i]].line);
+	}
+}
+
+// Lines past the screen edge that are read so a blank line there still gets its depth.
+// shortcut: a blank run longer than this is cut at the edge, so its guides may end early.
+static constexpr int INDENT_GUIDE_CONTEXT_LINES = 100;
+
+void CodeTextEditor::_draw_indent_guides() {
+	if (!show_indent_guides) {
+		return;
+	}
+	const int first = MAX(0, text_editor->get_first_visible_line() - INDENT_GUIDE_CONTEXT_LINES);
+	const int last = MIN(text_editor->get_line_count() - 1, text_editor->get_last_full_visible_line() + INDENT_GUIDE_CONTEXT_LINES);
+	Vector<int> indents;
+	for (int line = first; line <= last; line++) {
+		const bool blank = text_editor->get_first_non_whitespace_column(line) >= text_editor->get_line(line).length();
+		indents.push_back(blank ? -1 : text_editor->get_indent_level(line));
+	}
+	const Vector<int> depths = IndentGuides::get_depths(indents, text_editor->get_indent_size());
+	const IndentGuides::Span active = IndentGuides::get_active_span(depths, text_editor->get_caret_line() - first);
+
+	const Ref<Font> font = text_editor->get_theme_font(SCENE_NAME(font));
+	const float unit_width = text_editor->get_indent_size() * font->get_char_size(' ', text_editor->get_theme_font_size(SCENE_NAME(font_size))).width;
+	const float left = text_editor->get_total_gutter_width();
+	const float origin = left + text_editor->get_line_start_margin() - text_editor->get_h_scroll();
+	Color color = text_editor->get_theme_color(SCENE_NAME(font_color));
+	color.a = 0.15;
+	Color active_color = color;
+	active_color.a = 0.4;
+
+	for (int i = 0; i < depths.size(); i++) {
+		const int line = first + i;
+		// A line hidden by a fold or off screen has no position.
+		const Rect2i row = text_editor->get_rect_at_line_column(line, text_editor->get_first_non_whitespace_column(line));
+		if (row.position.x == -1) {
+			continue;
+		}
+		const float top = row.position.y;
+		const float bottom = top + text_editor->get_line_height() * (text_editor->get_line_wrap_count(line) + 1);
+		for (int level = 0; level < depths[i]; level++) {
+			const float x = origin + level * unit_width;
+			const bool is_active = level == active.level && i >= active.first && i <= active.last;
+			if (x >= left) {
+				text_editor->draw_line(Point2(x, top), Point2(x, bottom), is_active ? active_color : color, (is_active ? 2 : 1) * EDSCALE);
+			}
+		}
+	}
 }
 
 void CodeTextEditor::set_find_replace_bar(FindReplaceBar *in_bar) {
@@ -1933,6 +2034,16 @@ CodeTextEditor::CodeTextEditor() {
 	ED_SHORTCUT_ARRAY("script_editor/reset_zoom", TTRC("Reset Zoom"),
 			{ int32_t(KeyModifierMask::CMD_OR_CTRL | Key::KEY_0), int32_t(KeyModifierMask::CMD_OR_CTRL | Key::KP_0) });
 
+	breadcrumb_bar = heap_new(HBoxContainer);
+	breadcrumb_bar->set_clip_contents(true);
+	breadcrumb_bar->hide();
+	add_child(breadcrumb_bar);
+
+	symbols_timer = heap_new(Timer);
+	symbols_timer->set_one_shot(true);
+	symbols_timer->set_wait_time(0.3);
+	add_child(symbols_timer);
+
 	text_editor = heap_new(CodeEdit);
 	add_child(text_editor);
 	text_editor->set_v_size_flags(SIZE_EXPAND_FILL);
@@ -2042,7 +2153,12 @@ CodeTextEditor::CodeTextEditor() {
 	indentation_txt->set_mouse_filter(MOUSE_FILTER_STOP);
 
 	text_editor->connect(SCENE_NAME(gui_input), member_callable(this, &CodeTextEditor::_text_editor_gui_input));
+	text_editor->connect(SCENE_NAME(draw), member_callable(this, &CodeTextEditor::_draw_indent_guides));
 	text_editor->connect("caret_changed", member_callable(this, &CodeTextEditor::_line_col_changed));
+	text_editor->connect("caret_changed", member_callable(this, &CodeTextEditor::_update_breadcrumbs));
+	text_editor->connect("text_set", member_callable(this, &CodeTextEditor::_queue_symbols_update));
+	text_editor->connect(SCENE_NAME(text_changed), member_callable(this, &CodeTextEditor::_queue_symbols_update));
+	symbols_timer->connect("timeout", member_callable(this, &CodeTextEditor::_update_symbols));
 	text_editor->connect(SCENE_NAME(text_changed), member_callable(this, &CodeTextEditor::_text_changed));
 	text_editor->connect("code_completion_requested", member_callable(this, &CodeTextEditor::_complete_request));
 	TypedArray<String> cs = { ".", ",", "(", "=", "$", "@", "\"", "\'" };
