@@ -166,13 +166,28 @@ StringName member_class(const GraphScript &p_script, const GraphStepKind &p_kind
 	return p_script.get_base_type() == StringName() ? StringName("Object") : p_script.get_base_type();
 }
 
-// The owner of the script has its own signals as well as those of its base type.
-Vector<String> signal_names_of(const GraphScript &p_script, const GraphStepKind &p_kind, const Dictionary &p_parameters) {
-	Vector<String> names = member_names(GraphNameSource::SIGNAL, member_class(p_script, p_kind, p_parameters));
-	if (!names_class(p_kind)) {
-		for (const GraphSignal &signal : p_script.get_declared_signals()) {
-			names.push_back(signal.name);
+// The input named "target", or -1 for a step with none.
+int find_target_port(const GraphStepKind &p_kind, const Dictionary &p_parameters) {
+	for (int i = 0; i < GraphStepKinds::get_port_count(p_kind, p_parameters, GraphPinSide::INPUT); i++) {
+		if (GraphStepKinds::get_port(p_kind, p_parameters, GraphPinSide::INPUT, i).name == "target") {
+			return i;
 		}
+	}
+	return -1;
+}
+
+// The owner of the script has its own signals as well as those of its base type. A step that acts
+// on another object lists none, because the type of that object is only known when it runs.
+Vector<String> signal_names_of(const GraphScript &p_script, const GraphFunction &p_function, const GraphStep &p_step, const GraphStepKind &p_kind) {
+	if (names_class(p_kind)) {
+		return member_names(GraphNameSource::SIGNAL, member_class(p_script, p_kind, p_step.parameters));
+	}
+	if (!p_function.acts_on_owner(p_step, find_target_port(p_kind, p_step.parameters))) {
+		return Vector<String>();
+	}
+	Vector<String> names = member_names(GraphNameSource::SIGNAL, member_class(p_script, p_kind, p_step.parameters));
+	for (const GraphSignal &signal : p_script.get_declared_signals()) {
+		names.push_back(signal.name);
 	}
 	return names;
 }
@@ -224,7 +239,7 @@ PackedStringArray GraphNames::get_parameter_names(const GraphScript &p_script, c
 		case GraphNameSource::LOCAL:
 			return sorted(local_names(p_script, p_function));
 		case GraphNameSource::SIGNAL:
-			return sorted(signal_names_of(p_script, *kind, step->parameters));
+			return sorted(signal_names_of(p_script, *function, *step, *kind));
 		default:
 			return get_names(named->source, member_class(p_script, *kind, step->parameters));
 	}

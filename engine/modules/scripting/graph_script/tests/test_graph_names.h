@@ -99,6 +99,12 @@ TEST_CASE("[Stage][GraphScript] A step parameter lists the names of its source")
 	CHECK(script->get_parameter_names("main", 7, "method").is_empty());
 	CHECK(script->get_parameter_names("main", 5, "action").has("graph_names_jump"));
 	CHECK(script->get_parameter_names("main", 6, "method").has("heal"));
+	CHECK(script->get_parameter_names("main", 6, "signal").has("hurt"));
+	// A wired target is another object, whose signals are not the owner's.
+	graph.add(8, "entity_at_path");
+	graph.wire(8, 0, 6, 1);
+	CHECK(script->get_parameter_names("main", 6, "signal").is_empty());
+	CHECK(script->get_parameter_names("main", 6, "method").has("heal"));
 	CHECK(script->get_parameter_names("main", 5, "state").is_empty());
 	CHECK(script->get_parameter_names("main", 99, "action").is_empty());
 	CHECK(script->get_parameter_names("other", 5, "action").is_empty());
