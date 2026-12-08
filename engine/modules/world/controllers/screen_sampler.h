@@ -25,6 +25,7 @@ class ScreenSampler final : public Entity {
 	EntityRef<BaseButton> sprint_button;
 	EntityRef<BaseButton> crouch_button;
 	float look_speed = 3.0f;
+	bool sprint_past_threshold = false;
 	bool was_driving = false;
 
 	void _resolve();
@@ -55,6 +56,8 @@ public:
 
 	void set_look_speed(float p_speed) { look_speed = MAX(p_speed, 0.0f); }
 	float get_look_speed() const { return look_speed; }
+	void set_sprint_past_threshold(bool p_sprint) { sprint_past_threshold = p_sprint; }
+	bool is_sprint_past_threshold() const { return sprint_past_threshold; }
 
 	PackedStringArray get_configuration_warnings() const override;
 };

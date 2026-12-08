@@ -32,5 +32,8 @@
 		<member name="sprint_button" type="EntityPath" setter="set_sprint_button" getter="get_sprint_button" default="EntityPath(&quot;&quot;)">
 			The path to the [BaseButton] that sprints while it is held.
 		</member>
+		<member name="sprint_past_threshold" type="bool" setter="set_sprint_past_threshold" getter="is_sprint_past_threshold" default="false">
+			If [code]true[/code], the body sprints while [member move_stick] is past its [member VirtualJoystick.threshold_ratio], as well as while [member sprint_button] is held. A phone then needs no sprint button. The default is [code]false[/code].
+		</member>
 	</members>
 </class>

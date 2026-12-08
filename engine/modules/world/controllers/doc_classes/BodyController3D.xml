@@ -25,6 +25,18 @@
 				Returns the height of the body now, in meters. It is [member height] while standing and falls toward [member height] times [member crouch_height_scale] while crouching.
 			</description>
 		</method>
+		<method name="get_current_noise_radius" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how far the body can be heard right now, in meters. It is [member walk_noise_radius] scaled by the ground speed over [member walk_speed]. A sprint carries one and a half times as far and a crouch carries half as far. A body that stands still is silent, and so is any body while [member walk_noise_radius] is zero. A game compares this to the distance to a listener.
+			</description>
+		</method>
+		<method name="get_stamina_ratio" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns how much sprint is left, from [code]0.0[/code] (spent) to [code]1.0[/code] (full). It stays at [code]1.0[/code] while [member sprint_seconds] is zero.
+			</description>
+		</method>
 		<method name="is_active" qualifiers="const">
 			<return type="bool" />
 			<description>
@@ -35,6 +47,12 @@
 			<return type="bool" />
 			<description>
 				Returns [code]true[/code] while the body is going down or is held down by a low ceiling.
+			</description>
+		</method>
+		<method name="is_sprinting" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the body moves with the sprint input held and stamina left. It is [code]false[/code] at rest, while crouched and once the stamina is spent.
 			</description>
 		</method>
 		<method name="look">
@@ -98,13 +116,40 @@
 		<member name="pitch_limit" type="float" setter="set_pitch_limit" getter="get_pitch_limit" default="1.5607964">
 			The largest pitch up or down, in radians. The editor shows degrees. The default is [code]1.5608[/code].
 		</member>
+		<member name="sprint_refill_seconds" type="float" setter="set_sprint_refill_seconds" getter="get_sprint_refill_seconds" default="4.0">
+			How long an empty pool takes to fill, in seconds. The refill starts one second after the last sprint. The default is [code]4.0[/code].
+		</member>
 		<member name="sprint_scale" type="float" setter="set_sprint_scale" getter="get_sprint_scale" default="1.6">
 			The factor applied to [member walk_speed] while sprint is held. The default is [code]1.6[/code].
+		</member>
+		<member name="sprint_seconds" type="float" setter="set_sprint_seconds" getter="get_sprint_seconds" default="0.0">
+			How long a full pool of stamina lasts at a sprint, in seconds. Zero means sprint never runs out. When the pool empties, [signal exhausted] is emitted and the body walks until the pool refills past a quarter, which emits [signal recovered]. The default is [code]0.0[/code].
+		</member>
+		<member name="walk_noise_radius" type="float" setter="set_walk_noise_radius" getter="get_walk_noise_radius" default="0.0">
+			How far the body can be heard at a walk, in meters. Zero turns the noise off. Read the result with [method get_current_noise_radius]. The default is [code]0.0[/code].
 		</member>
 		<member name="walk_speed" type="float" setter="set_walk_speed" getter="get_walk_speed" default="5.0">
 			The top horizontal speed on foot, in meters per second. The default is [code]5.0[/code].
 		</member>
 	</members>
+	<signals>
+		<signal name="exhausted">
+			<description>
+				Emitted when a sprint spends the last of the stamina. The body walks until [signal recovered].
+			</description>
+		</signal>
+		<signal name="landed">
+			<param index="0" name="fall_speed" type="float" />
+			<description>
+				Emitted when the body reaches the floor after a fall. [param fall_speed] is the downward speed on impact, in meters per second. A fall slower than two meters per second is a step and does not emit this.
+			</description>
+		</signal>
+		<signal name="recovered">
+			<description>
+				Emitted when the stamina has refilled enough for the body to sprint again after [signal exhausted].
+			</description>
+		</signal>
+	</signals>
 	<constants>
 		<constant name="HEIGHT_CUSTOM" value="0" enum="HeightPreset">
 			[member height] matches none of the presets.
