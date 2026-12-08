@@ -13,7 +13,6 @@ static const EditorPalette palettes[] = {
 			_hex(0x0C0908), // window
 			_hex(0x100C0A), // field
 			_hex(0x17120F), // panel
-			_hex(0x1C1612), // popover
 			_hex(0x221B16), // raised
 			_hex(0x2F251F), // lifted
 			_hex(0x3A2E26), // lifted_lit
@@ -26,13 +25,13 @@ static const EditorPalette palettes[] = {
 			_hex(0xFF7A00), // accent
 			_hex(0x6B3A10), // accent_tint_edge
 			_hex(0x2B1A0C), // accent_tint_fill
+			_hex(0xFF9A3D), // accent_text
 	},
 	{
 			"Graphite",
 			_hex(0x090A0A), // window
 			_hex(0x0C0C0D), // field
 			_hex(0x131314), // panel
-			_hex(0x171718), // popover
 			_hex(0x1C1D1E), // raised
 			_hex(0x272729), // lifted
 			_hex(0x2F3132), // lifted_lit
@@ -45,13 +44,13 @@ static const EditorPalette palettes[] = {
 			_hex(0xE4E7EC), // accent
 			_hex(0x5A616C), // accent_tint_edge
 			_hex(0x242830), // accent_tint_fill
+			_hex(0xF1F3F6), // accent_text
 	},
 	{
 			"Orchid",
 			_hex(0x0B090C), // window
 			_hex(0x0F0B12), // field
 			_hex(0x16111A), // panel
-			_hex(0x1B151F), // popover
 			_hex(0x211A26), // raised
 			_hex(0x2D2334), // lifted
 			_hex(0x382B40), // lifted_lit
@@ -64,13 +63,13 @@ static const EditorPalette palettes[] = {
 			_hex(0xBE86FF), // accent
 			_hex(0x5E279C), // accent_tint_edge
 			_hex(0x291242), // accent_tint_fill
+			_hex(0xCC9EFF), // accent_text
 	},
 	{
 			"Tide",
 			_hex(0x080A0C), // window
 			_hex(0x0B0D11), // field
 			_hex(0x101318), // panel
-			_hex(0x13171D), // popover
 			_hex(0x171C23), // raised
 			_hex(0x202830), // lifted
 			_hex(0x28313D), // lifted_lit
@@ -83,6 +82,7 @@ static const EditorPalette palettes[] = {
 			_hex(0x1BA7FF), // accent
 			_hex(0x1A4A69), // accent_tint_edge
 			_hex(0x0C202C), // accent_tint_fill
+			_hex(0x4FBCFF), // accent_text
 	},
 };
 

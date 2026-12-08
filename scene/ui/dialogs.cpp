@@ -68,6 +68,9 @@ void AcceptDialog::_notification(int p_what) {
 
 		case NOTIFICATION_THEME_CHANGED: {
 			bg_panel->add_theme_style_override(SceneStringName(panel), theme_cache.panel_style);
+			footer_panel->add_theme_style_override(SceneStringName(panel), theme_cache.footer_style);
+			// A theme without the item answers with an empty box, so ask for the item itself.
+			footer_themed = has_theme_stylebox(SNAME("footer"), SNAME("AcceptDialog"));
 
 			child_controls_changed();
 			if (is_visible()) {
@@ -201,38 +204,62 @@ void AcceptDialog::_update_child_rects() {
 	bg_panel->set_position(Point2());
 	bg_panel->set_size(dlg_size);
 
-	for (int i = 0; i < buttons_hbox->get_child_count(); i++) {
-		Button *b = Object::cast_to<Button>(buttons_hbox->get_child(i));
-		if (!b) {
-			continue;
-		}
+	_place_buttons(dlg_size);
 
-		b->set_custom_minimum_size(Size2(theme_cache.buttons_min_width, theme_cache.buttons_min_height));
-	}
-
-	// Place the buttons from the bottom edge to their minimum required size.
-	Size2 buttons_minsize = buttons_hbox->get_bound_minimum_size();
-	Size2 buttons_size = Size2(dlg_size.x - h_margins, buttons_minsize.y);
-	Point2 buttons_position = Point2(theme_cache.panel_style->get_margin(SIDE_LEFT), dlg_size.y - theme_cache.panel_style->get_margin(SIDE_BOTTOM) - buttons_size.y);
-	buttons_hbox->set_position(buttons_position);
-	buttons_hbox->set_size(buttons_size);
-
-	// Place the content from the top to fill the rest of the space (minus the separation).
+	// Place the content from the top to fill the rest of the space.
 	Point2 content_position = Point2(theme_cache.panel_style->get_margin(SIDE_LEFT), theme_cache.panel_style->get_margin(SIDE_TOP));
-	Size2 content_size = Size2(dlg_size.x - h_margins, dlg_size.y - v_margins - buttons_size.y - theme_cache.buttons_separation);
+	Size2 content_size = Size2(dlg_size.x - h_margins, dlg_size.y - v_margins - _get_footer_height());
 
 	for (int i = 0; i < get_child_count(); i++) {
 		Control *c = Object::cast_to<Control>(get_child(i));
 		if (!c) {
 			continue;
 		}
-		if (c == buttons_hbox || c == bg_panel || c->is_set_as_top_level()) {
+		if (c == buttons_hbox || c == bg_panel || c == footer_panel || c->is_set_as_top_level()) {
 			continue;
 		}
 
 		c->set_position(content_position);
 		c->set_size(content_size);
 	}
+}
+
+void AcceptDialog::_place_buttons(const Size2 &p_dialog_size) {
+	const bool has_footer = _has_footer();
+	footer_panel->set_visible(has_footer);
+
+	// A footer packs the row to the end, so no spacer may grow.
+	for (int i = 0; i < buttons_hbox->get_child_count(); i++) {
+		Control *c = Object::cast_to<Control>(buttons_hbox->get_child(i));
+		if (Button *b = Object::cast_to<Button>(c)) {
+			b->set_custom_minimum_size(Size2(theme_cache.buttons_min_width, theme_cache.buttons_min_height));
+		} else if (c) {
+			c->set_h_size_flags(has_footer ? Control::SIZE_FILL : Control::SIZE_EXPAND_FILL);
+		}
+	}
+	buttons_hbox->set_alignment(has_footer ? BoxContainer::ALIGNMENT_END : BoxContainer::ALIGNMENT_BEGIN);
+
+	// Place the buttons from the bottom edge to their minimum required size.
+	const Ref<StyleBox> &frame = has_footer ? theme_cache.footer_style : theme_cache.panel_style;
+	const float buttons_height = buttons_hbox->get_bound_minimum_size().y;
+	// The spacer after the last button adds one separation that the row must not show at its end.
+	const float trailing = has_footer ? buttons_hbox->get_theme_constant(SNAME("separation")) : 0;
+	const float margins = frame->get_margin(SIDE_LEFT) + frame->get_margin(SIDE_RIGHT);
+	buttons_hbox->set_position(Point2(frame->get_margin(SIDE_LEFT), p_dialog_size.y - frame->get_margin(SIDE_BOTTOM) - buttons_height));
+	buttons_hbox->set_size(Size2(p_dialog_size.x - margins + trailing, buttons_height));
+
+	footer_panel->set_position(Point2(0, p_dialog_size.y - _get_footer_height()));
+	footer_panel->set_size(Size2(p_dialog_size.x, _get_footer_height()));
+}
+
+// The footer is a full-width strip behind the buttons. It needs the theme to give one and a button to show.
+bool AcceptDialog::_has_footer() const {
+	return footer_themed && buttons_hbox->get_bound_minimum_size().y > 0;
+}
+
+float AcceptDialog::_get_footer_height() const {
+	const float buttons_height = buttons_hbox->get_bound_minimum_size().y;
+	return buttons_height + (_has_footer() ? theme_cache.footer_style->get_minimum_size().y : theme_cache.buttons_separation);
 }
 
 void AcceptDialog::_update_ok_text() {
@@ -266,7 +293,7 @@ Size2 AcceptDialog::_get_contents_minimum_size() const {
 
 		// Buttons will be included afterwards.
 		// The panel only displays the stylebox and doesn't contribute to the size.
-		if (c == buttons_hbox || c == bg_panel || c->is_set_as_top_level()) {
+		if (c == buttons_hbox || c == bg_panel || c == footer_panel || c->is_set_as_top_level()) {
 			continue;
 		}
 
@@ -275,12 +302,14 @@ Size2 AcceptDialog::_get_contents_minimum_size() const {
 	}
 
 	// Then we add buttons. Horizontally we're interested in whichever
-	// value is the biggest. Vertically buttons add to the overall size.
-	Size2 buttons_minsize = buttons_hbox->get_bound_minimum_size();
-	content_minsize.x = MAX(buttons_minsize.x, content_minsize.x);
-	content_minsize.y += buttons_minsize.y;
-	// Plus there is a separation size added on top.
-	content_minsize.y += theme_cache.buttons_separation;
+	// value is the biggest. Vertically the footer adds to the overall size.
+	float buttons_width = buttons_hbox->get_bound_minimum_size().x;
+	if (_has_footer()) {
+		// The row is padded by the footer margins, not the panel margins added below.
+		buttons_width += theme_cache.footer_style->get_minimum_size().x - theme_cache.panel_style->get_minimum_size().x;
+	}
+	content_minsize.x = MAX(buttons_width, content_minsize.x);
+	content_minsize.y += _get_footer_height();
 
 	// Then we take the background panel as it provides the offsets,
 	// which are always added to the minimum size.
@@ -348,6 +377,8 @@ Button *AcceptDialog::add_cancel_button(const String &p_cancel) {
 	}
 
 	Button *b = swap_cancel_ok ? add_button(c, true) : add_button(c);
+	// A theme may style the cancel action apart from the confirm action. Without the variation it falls back to Button.
+	b->set_theme_type_variation("DialogCancelButton");
 
 	b->connect(SceneStringName(pressed), callable_mp(this, &AcceptDialog::_cancel_pressed));
 
@@ -416,6 +447,7 @@ void AcceptDialog::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "dialog_autowrap"), "set_autowrap", "has_autowrap");
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, AcceptDialog, panel_style, "panel");
+	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, AcceptDialog, footer_style, "footer");
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, AcceptDialog, buttons_separation);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, AcceptDialog, buttons_min_width);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, AcceptDialog, buttons_min_height);
@@ -450,6 +482,9 @@ AcceptDialog::AcceptDialog() {
 
 	bg_panel = memnew(Panel);
 	add_child(bg_panel, false, INTERNAL_MODE_FRONT);
+
+	footer_panel = memnew(Panel);
+	add_child(footer_panel, false, INTERNAL_MODE_FRONT);
 
 	buttons_hbox = memnew(HBoxContainer);
 

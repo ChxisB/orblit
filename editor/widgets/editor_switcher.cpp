@@ -6,6 +6,7 @@
 #include "core/input/shortcut.h"
 #include "core/io/config_file.h"
 #include "core/object/callable_mp.h"
+#include "core/os/keyboard.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
@@ -28,12 +29,14 @@ struct PlaceSpec {
 	const char *screens[2];
 	// A place that pairs its two screens also offers them side by side.
 	bool pairs;
+	// A place whose one screen holds a visual and a code editor offers a toggle for them.
+	bool script_modes;
 };
 
 static const PlaceSpec PLACE_SPECS[] = {
-	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" }, true },
-	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr }, false },
-	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr }, false },
+	{ TTRC("World"), TTRC("Build and arrange your world, in 2D or 3D."), "editor/place_world", "Environment", { "2D", "3D" }, true, false },
+	{ TTRC("Logic"), TTRC("Write the rules of your game."), "editor/place_logic", "Script", { "Script", nullptr }, false, true },
+	{ TTRC("Game"), TTRC("Play the game and watch it while it runs."), "editor/place_game", "Game", { "Game", nullptr }, false, false },
 };
 
 // Keeps each side of the Both screen wide enough to use.
@@ -106,6 +109,7 @@ Vector<EditorSwitcher::Place> EditorSwitcher::_get_places() const {
 				place.subtitle = TTR(spec->subtitle);
 				place.shortcut = spec->shortcut;
 				place.pairs = spec->pairs;
+				place.script_modes = spec->script_modes;
 			}
 			places.push_back(place);
 		}
@@ -119,7 +123,28 @@ int EditorSwitcher::_get_target(const Place &p_place) const {
 	return last != nullptr && p_place.screens.has(*last) ? *last : p_place.screens[0];
 }
 
-void EditorSwitcher::_update_header() {
+static String _get_script_mode_title(LogicModes::Mode p_mode) {
+	switch (p_mode) {
+		case LogicModes::MODE_VISUAL:
+			return TTR("Visual");
+		case LogicModes::MODE_CODE:
+			return TTR("Code");
+		default:
+			return String();
+	}
+}
+
+String EditorSwitcher::_get_mode_title(const Place &p_place) const {
+	if (p_place.script_modes && logic_modes != nullptr) {
+		return _get_script_mode_title(logic_modes->get_mode());
+	}
+	if (p_place.screens.size() < 2) {
+		return String();
+	}
+	return tabs->get_side_tab() >= 0 ? TTR("Both") : tabs->get_tab_title(tabs->get_current_tab());
+}
+
+void EditorSwitcher::update_header() {
 	const int current = tabs->get_current_tab();
 	Place place;
 	for (const Place &candidate : _get_places()) {
@@ -127,12 +152,11 @@ void EditorSwitcher::_update_header() {
 			place = candidate;
 		}
 	}
-	const bool has_modes = place.screens.size() > 1;
 	place_icon->set_texture(place.icon);
 	place_icon->set_self_modulate(get_theme_color(SNAME("accent_color"), EditorStringName(Editor)));
 	place_title->set_text(place.title);
-	const String mode = tabs->get_side_tab() >= 0 ? TTR("Both") : tabs->get_tab_title(current);
-	mode_title->set_text(has_modes ? vformat(U"· %s", mode) : String());
+	const String mode = _get_mode_title(place);
+	mode_title->set_text(mode.is_empty() ? String() : vformat(U"· %s", mode));
 	chevron->set_texture(get_editor_theme_icon(SNAME("GuiDropdown")));
 }
 
@@ -143,14 +167,14 @@ void EditorSwitcher::_on_tab_changed() {
 			last_screen[place.title] = current;
 		}
 	}
-	_update_header();
+	update_header();
 }
 
 void EditorSwitcher::_open_screen(int p_screen) {
 	popup->hide();
 	tabs->set_side_tab(-1);
 	tabs->set_current_tab(p_screen);
-	_update_header();
+	update_header();
 }
 
 // The first screen of the place goes on the left and the second on the right.
@@ -162,7 +186,7 @@ void EditorSwitcher::_open_both(int p_left, int p_right) {
 
 void EditorSwitcher::_show_pair(int p_left) {
 	tabs->set_side_tab(p_left, EDSCALE_RND(BOTH_GAP), EDSCALE_RND(BOTH_LEAST));
-	_update_header();
+	update_header();
 }
 
 void EditorSwitcher::save_both_to_config(Ref<ConfigFile> p_config, const String &p_section) const {
@@ -192,34 +216,59 @@ void EditorSwitcher::load_both_from_config(Ref<ConfigFile> p_config, const Strin
 	}
 }
 
-void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {
-	if (p_place.screens.size() < 2) {
-		return;
-	}
+void EditorSwitcher::_open_logic(int p_screen, int p_mode) {
+	_open_screen(p_screen);
+	logic_modes->show_mode(LogicModes::Mode(p_mode));
+}
+
+static HBoxContainer *_make_segment_group(HBoxContainer *p_row) {
 	PanelContainer *group = memnew(PanelContainer);
 	group->set_theme_type_variation("SwitcherSegments");
-	group->set_v_size_flags(SIZE_SHRINK_CENTER);
+	group->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
 	p_row->add_child(group);
 	HBoxContainer *segments = memnew(HBoxContainer);
 	group->add_child(segments);
+	return segments;
+}
+
+static Button *_make_segment(const String &p_text, bool p_lit) {
+	Button *segment = memnew(Button);
+	segment->set_theme_type_variation("SwitcherSegment");
+	segment->set_toggle_mode(true);
+	segment->set_pressed_no_signal(p_lit);
+	segment->set_text(p_text);
+	return segment;
+}
+
+void EditorSwitcher::_add_script_modes(HBoxContainer *p_row, const Place &p_place, int p_current) {
+	HBoxContainer *segments = _make_segment_group(p_row);
+	const bool here = p_place.screens.has(p_current);
+	for (const LogicModes::Mode mode : { LogicModes::MODE_VISUAL, LogicModes::MODE_CODE }) {
+		Button *segment = _make_segment(_get_script_mode_title(mode), here && logic_modes->get_mode() == mode);
+		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_logic).bind(_get_target(p_place), mode));
+		segments->add_child(segment);
+	}
+}
+
+void EditorSwitcher::_add_segments(HBoxContainer *p_row, const Place &p_place, int p_current) {
+	if (p_place.script_modes && logic_modes != nullptr) {
+		_add_script_modes(p_row, p_place, p_current);
+		return;
+	}
+	if (p_place.screens.size() < 2) {
+		return;
+	}
+	HBoxContainer *segments = _make_segment_group(p_row);
 
 	const bool is_paired = tabs->get_side_tab() >= 0;
 	for (const int screen : p_place.screens) {
-		Button *segment = memnew(Button);
-		segment->set_theme_type_variation("SwitcherSegment");
-		segment->set_toggle_mode(true);
-		segment->set_pressed_no_signal(screen == p_current && !is_paired);
-		segment->set_text(tabs->get_tab_title(screen));
+		Button *segment = _make_segment(tabs->get_tab_title(screen), screen == p_current && !is_paired);
 		segment->set_button_icon(tabs->get_tab_icon(screen));
 		segment->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_screen).bind(screen));
 		segments->add_child(segment);
 	}
 	if (p_place.pairs) {
-		Button *both = memnew(Button);
-		both->set_theme_type_variation("SwitcherSegment");
-		both->set_toggle_mode(true);
-		both->set_pressed_no_signal(p_place.screens.has(p_current) && is_paired);
-		both->set_text(TTRC("Both"));
+		Button *both = _make_segment(TTRC("Both"), p_place.screens.has(p_current) && is_paired);
 		both->set_button_icon(get_editor_theme_icon(SNAME("Panels2")));
 		both->connect(SceneStringName(pressed), callable_mp(this, &EditorSwitcher::_open_both).bind(p_place.screens[0], p_place.screens[1]));
 		segments->add_child(both);
@@ -251,7 +300,7 @@ Button *EditorSwitcher::_make_row(const Place &p_place, int p_current) {
 
 	_add_segments(content, p_place, p_current);
 
-	const String hint = p_place.shortcut.is_empty() ? String() : ED_GET_SHORTCUT(p_place.shortcut)->get_as_text();
+	const String hint = p_place.shortcut.is_empty() ? String() : keycode_compact_text(ED_GET_SHORTCUT(p_place.shortcut)->get_as_text());
 	Label *key = _make_label(hint, "SwitcherKey");
 	key->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
 	key->set_custom_minimum_size(Size2(40, 0) * EDSCALE);
@@ -297,10 +346,16 @@ void EditorSwitcher::shortcut_input(const Ref<InputEvent> &p_event) {
 	}
 }
 
+void EditorSwitcher::set_logic_modes(LogicModes *p_modes) {
+	logic_modes = p_modes;
+	logic_modes->set_mode_listener(callable_mp(this, &EditorSwitcher::update_header));
+	update_header();
+}
+
 void EditorSwitcher::_notification(int p_what) {
 	switch (p_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			_update_header();
+			update_header();
 		} break;
 	}
 }
@@ -311,7 +366,8 @@ EditorSwitcher::EditorSwitcher(TabContainer *p_tabs) :
 	set_toggle_mode(true);
 	set_action_mode(ACTION_MODE_BUTTON_PRESS);
 	set_focus_mode(FOCUS_ACCESSIBILITY);
-	set_custom_minimum_size(Size2(240, 38) * EDSCALE);
+	// Wide enough for the icon, "World · Both" and the chevron, so the header row stays short.
+	set_custom_minimum_size(Size2(170, 36) * EDSCALE);
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	set_accessibility_name(TTRC("Main screen"));
 	set_shortcut_input_enabled(true);

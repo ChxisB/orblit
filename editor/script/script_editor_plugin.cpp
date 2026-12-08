@@ -32,6 +32,7 @@
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/run/editor_run_bar.h"
 #include "editor/scene/editor_scene_tabs.h"
+#include "editor/script/code_file_dialog.h"
 #include "editor/script/find_in_files.h"
 #include "editor/script/graph_script_editor.h"
 #include "editor/script/script_editor_base.h"
@@ -54,6 +55,7 @@
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "scene/ui/center_container.h"
 #include "scene/ui/separator.h"
 #include "scene/ui/tab_container.h"
 #include "scene/ui/texture_rect.h"
@@ -953,6 +955,118 @@ ScriptEditorBase *DocumentEditorContainer::_get_current_editor() const {
 	return Object::cast_to<ScriptEditorBase>(tab_container->get_current_tab_control());
 }
 
+// A tab that is no script, such as a help page, has no mode.
+LogicModes::Mode DocumentEditorContainer::_get_tab_mode(const Control *p_tab) {
+	if (Object::cast_to<GraphScriptEditor>(p_tab) != nullptr) {
+		return MODE_VISUAL;
+	}
+	return Object::cast_to<ScriptEditorBase>(p_tab) != nullptr ? MODE_CODE : MODE_NONE;
+}
+
+Control *DocumentEditorContainer::_find_mode_tab(Mode p_mode) const {
+	Control *last = Object::cast_to<Control>(ObjectRegistry::get_instance(last_mode_tab[p_mode]));
+	if (last != nullptr && tab_container->get_tab_idx_from_control(last) >= 0) {
+		return last;
+	}
+	for (int i = 0; i < tab_container->get_tab_count(); i++) {
+		if (_get_tab_mode(tab_container->get_tab_control(i)) == p_mode) {
+			return tab_container->get_tab_control(i);
+		}
+	}
+	return nullptr;
+}
+
+bool DocumentEditorContainer::wants_mode_area(Mode p_selected, const Control *p_current) {
+	if (p_current == nullptr) {
+		return true;
+	}
+	const Mode shown = _get_tab_mode(p_current);
+	return shown != MODE_NONE && shown != p_selected;
+}
+
+// The area offers to create or open a file. It never opens a dialog by itself, so the user chooses.
+Control *DocumentEditorContainer::_make_mode_area() {
+	CenterContainer *area = memnew(CenterContainer);
+	area->set_v_size_flags(SIZE_EXPAND_FILL);
+	area->set_h_size_flags(SIZE_EXPAND_FILL);
+
+	VBoxContainer *column = memnew(VBoxContainer);
+	column->add_theme_constant_override("separation", 12 * EDSCALE);
+	area->add_child(column);
+
+	mode_area_title = memnew(Label);
+	mode_area_title->set_theme_type_variation("HeaderSmall");
+	mode_area_title->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	column->add_child(mode_area_title);
+
+	HBoxContainer *buttons = memnew(HBoxContainer);
+	buttons->set_alignment(BoxContainer::ALIGNMENT_CENTER);
+	column->add_child(buttons);
+
+	mode_area_new = memnew(Button);
+	mode_area_new->set_text(TTRC("New Script..."));
+	mode_area_new->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_menu_option).bind(FILE_MENU_NEW));
+	buttons->add_child(mode_area_new);
+
+	Button *open = memnew(Button);
+	open->set_text(TTRC("Open..."));
+	open->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_menu_option).bind(FILE_MENU_OPEN));
+	buttons->add_child(open);
+	return area;
+}
+
+void DocumentEditorContainer::_update_mode_area() {
+	if (mode_area == nullptr) {
+		return;
+	}
+	const bool shown = wants_mode_area(mode_selected, tab_container->get_current_tab_control());
+	mode_area->set_visible(shown);
+	tab_container->set_visible(!shown);
+
+	const bool code = mode_selected == MODE_CODE;
+	mode_area_title->set_text(code ? TTR("No code file is open.") : TTR("No graph script is open."));
+}
+
+void DocumentEditorContainer::_register_text_file(const String &p_file) {
+	if (EditorFileSystem::get_singleton() && textfile_extensions.has(p_file.get_extension())) {
+		EditorFileSystem::get_singleton()->update_file(p_file);
+	}
+}
+
+void DocumentEditorContainer::_code_files_created(const PackedStringArray &p_paths) {
+	for (const String &path : p_paths) {
+		_register_text_file(path);
+		open_file(path);
+	}
+}
+
+// One place changes the selected mode, so the area and the header never disagree with it.
+void DocumentEditorContainer::_select_mode(Mode p_mode) {
+	mode_selected = p_mode;
+	_update_mode_area();
+	if (mode_listener.is_valid()) {
+		mode_listener.call();
+	}
+}
+
+// The selection follows the tab the user goes to. A help page has no mode and leaves it as it was.
+void DocumentEditorContainer::_follow_current_tab() {
+	const Mode shown = _get_tab_mode(tab_container->get_current_tab_control());
+	_select_mode(shown == MODE_NONE ? mode_selected : shown);
+}
+
+// A mode with no tab open shows its area, so the user can create a file or leave.
+void DocumentEditorContainer::show_mode(Mode p_mode) {
+	if (p_mode == MODE_NONE) {
+		return;
+	}
+	Control *tab = _find_mode_tab(p_mode);
+	if (tab != nullptr) {
+		tab_container->set_current_tab(tab_container->get_tab_idx_from_control(tab));
+	}
+	_select_mode(p_mode);
+}
+
 void DocumentEditorContainer::_update_history_arrows() {
 	script_back->set_disabled(history_pos <= 0);
 	script_forward->set_disabled(history_pos >= history.size() - 1);
@@ -1091,6 +1205,7 @@ void DocumentEditorContainer::_go_to_tab(int p_idx, bool p_save_history) {
 	}
 
 	tab_container->set_current_tab(p_idx);
+	_follow_current_tab();
 
 	c = tab_container->get_current_tab_control();
 
@@ -1282,6 +1397,7 @@ void DocumentEditorContainer::_close_tab(int p_idx, bool p_save) {
 			_go_to_tab(idx, true);
 		} else {
 			_update_history_arrows();
+			_update_mode_area();
 		}
 
 		_update_filenames();
@@ -1694,11 +1810,7 @@ void DocumentEditorContainer::_file_dialog_action(const String &p_file) {
 				}
 			}
 
-			if (EditorFileSystem::get_singleton()) {
-				if (textfile_extensions.has(p_file.get_extension())) {
-					EditorFileSystem::get_singleton()->update_file(p_file);
-				}
-			}
+			_register_text_file(p_file);
 			[[fallthrough]];
 		}
 		case FILE_MENU_OPEN: {
@@ -1763,6 +1875,14 @@ void DocumentEditorContainer::_menu_option(int p_option) {
 	ScriptEditorBase *seb = Object::cast_to<ScriptEditorBase>(current_editor);
 	EditorHelp *eh = Object::cast_to<EditorHelp>(current_editor);
 	switch (p_option) {
+		case FILE_MENU_NEW: {
+			if (mode_selected == MODE_CODE) {
+				code_file_dialog->config(FileSystemDock::get_singleton()->get_current_directory());
+				code_file_dialog->popup_centered();
+			} else {
+				_menu_option(FILE_MENU_NEW_SCRIPT);
+			}
+		} break;
 		case FILE_MENU_NEW_SCRIPT: {
 			script_create_dialog->config("Entity", "new_script", false, false);
 			script_create_dialog->popup_centered();
@@ -2291,6 +2411,10 @@ void DocumentEditorContainer::ensure_select_current() {
 		return;
 	}
 	if (tab_container->get_current_tab() >= 0) {
+		const Mode mode = _get_tab_mode(tab_container->get_current_tab_control());
+		if (mode != MODE_NONE) {
+			last_mode_tab[mode] = tab_container->get_current_tab_control()->get_instance_id();
+		}
 		TextEditorBase *teb = Object::cast_to<TextEditorBase>(_get_current_editor());
 		if (teb) {
 			teb->enable_editor();
@@ -2360,10 +2484,8 @@ void DocumentEditorContainer::_update_online_doc() {
 	if (native_class_doc) {
 		String name = eh->get_class();
 		String tooltip = vformat(TTR("Open '%s' in Orblit online documentation."), name);
-		site_search->set_text(TTRC("Open in Online Docs"));
 		site_search->set_tooltip_text(tooltip);
 	} else {
-		site_search->set_text(TTRC("Online Docs"));
 		site_search->set_tooltip_text(TTRC("Open Orblit online documentation."));
 	}
 }
@@ -2735,6 +2857,10 @@ void DocumentEditorContainer::save_current_script() {
 	if (scr.is_valid()) {
 		update_docs_from_script(scr);
 	}
+}
+
+void DocumentEditorContainer::save_current_script_as() {
+	_menu_option(FILE_MENU_SAVE_AS);
 }
 
 void DocumentEditorContainer::save_all_scripts() {
@@ -3984,6 +4110,12 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	tab_container->set_h_size_flags(SIZE_EXPAND_FILL);
 	tab_container->set_v_size_flags(SIZE_EXPAND_FILL);
 
+	// Only the Logic screen has modes. The shader panel keeps its tabs as they are.
+	if (is_main_editor) {
+		mode_area = _make_mode_area();
+		code_editor_container->add_child(mode_area);
+	}
+
 	find_replace_bar = memnew(FindReplaceBar);
 	code_editor_container->add_child(find_replace_bar);
 	find_replace_bar->hide();
@@ -4064,8 +4196,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	theme_submenu->add_shortcut(ED_SHORTCUT("script_editor/save_theme_as", TTRC("Save Theme As...")), THEME_SAVE_AS);
 
 	if (is_main_editor) {
-		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_script", TTRC("New Script..."), KeyModifierMask::CMD_OR_CTRL | Key::N), FILE_MENU_NEW_SCRIPT);
-		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_textfile", TTRC("New Text File..."), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::N), FILE_MENU_NEW_TEXTFILE);
+		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_script", TTRC("New Script..."), KeyModifierMask::CMD_OR_CTRL | Key::N), FILE_MENU_NEW);
 		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/open", TTRC("Open...")), FILE_MENU_OPEN);
 	} else {
 		file_menu->get_popup()->add_shortcut(ED_SHORTCUT("script_editor/new_shader", TTRC("New Shader..."), KeyModifierMask::CMD_OR_CTRL | Key::N), FILE_MENU_NEW_SHADER);
@@ -4147,7 +4278,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	if (is_main_editor) {
 		help_search = memnew(Button);
 		help_search->set_theme_type_variation(SceneStringName(FlatButton));
-		help_search->set_text(TTRC("Search Help"));
+		help_search->set_accessibility_name(TTRC("Search Help"));
 		help_search->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_menu_option).bind(SEARCH_HELP));
 		menu_hb->add_child(help_search);
 		help_search->set_tooltip_text(TTRC("Search the reference documentation."));
@@ -4174,6 +4305,8 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	script_forward->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_history_forward));
 
 	tab_container->connect("tab_changed", callable_mp(this, &DocumentEditorContainer::ensure_select_current).unbind(1));
+	tab_container->connect("tab_changed", callable_mp(this, &DocumentEditorContainer::_follow_current_tab).unbind(1));
+	_update_mode_area();
 
 	erase_tab_confirm = memnew(ConfirmationDialog);
 	erase_tab_confirm->set_flag(Window::FLAG_RESIZE_DISABLED, true);
@@ -4192,6 +4325,13 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	file_dialog = memnew(EditorFileDialog);
 	add_child(file_dialog);
 	file_dialog->connect("file_selected", callable_mp(this, &DocumentEditorContainer::_file_dialog_action));
+
+	// Only the main Script screen has a Code mode.
+	if (is_main_editor) {
+		code_file_dialog = memnew(CodeFileDialog);
+		code_file_dialog->connect("files_created", callable_mp(this, &DocumentEditorContainer::_code_files_created));
+		add_child(code_file_dialog);
+	}
 
 	shader_create_dialog = memnew(ShaderCreateDialog);
 	shader_create_dialog->connect("shader_created", callable_mp(this, &DocumentEditorContainer::_resource_created));
@@ -4257,6 +4397,10 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	Ref<EditorConfigFileSyntaxHighlighter> config_file_syntax_highlighter;
 	config_file_syntax_highlighter.instantiate();
 	register_syntax_highlighter(config_file_syntax_highlighter);
+
+	Ref<EditorCppSyntaxHighlighter> cpp_syntax_highlighter;
+	cpp_syntax_highlighter.instantiate();
+	register_syntax_highlighter(cpp_syntax_highlighter);
 
 	Ref<GDShaderSyntaxHighlighter> gdshader_syntax_highlighter;
 	gdshader_syntax_highlighter.instantiate();

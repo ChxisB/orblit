@@ -14,7 +14,6 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_toaster.h"
-#include "editor/widgets/editor_version_button.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/separator.h"
@@ -258,6 +257,12 @@ void EditorBottomPanel::_on_button_visibility_changed(Button *p_button, EditorDo
 	}
 }
 
+void EditorBottomPanel::add_status_control(Control *p_control) {
+	bottom_hbox->add_child(p_control);
+	// The first child is the separator before the toaster, so the control sits left of it.
+	bottom_hbox->move_child(p_control, 0);
+}
+
 EditorBottomPanel::EditorBottomPanel() :
 		DockTabContainer(EditorDock::DOCK_SLOT_BOTTOM) {
 	layout = EditorDock::DOCK_LAYOUT_HORIZONTAL;
@@ -284,12 +289,6 @@ EditorBottomPanel::EditorBottomPanel() :
 	progress_indicator->set_v_size_flags(SIZE_SHRINK_CENTER);
 	progress_indicator->hide();
 	bottom_hbox->add_child(progress_indicator);
-
-	EditorVersionButton *version_btn = memnew(EditorVersionButton(EditorVersionButton::FORMAT_BASIC));
-	// Fade out the version label to be less prominent, but still readable.
-	version_btn->set_self_modulate(Color(1, 1, 1, 0.65));
-	version_btn->set_v_size_flags(Control::SIZE_SHRINK_CENTER);
-	bottom_hbox->add_child(version_btn);
 
 	// Add a dummy control node for horizontal spacing.
 	Control *h_spacer = memnew(Control);

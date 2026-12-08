@@ -238,6 +238,7 @@ void QuickSettingsDialog::register_members() {
 QuickSettingsDialog::QuickSettingsDialog() {
 	set_title(TTRC("Quick Settings"));
 	set_ok_button_text(TTRC("Close"));
+	get_ok_button()->set_theme_type_variation("DialogCloseButton");
 
 	VBoxContainer *main_vbox = memnew(VBoxContainer);
 	add_child(main_vbox);

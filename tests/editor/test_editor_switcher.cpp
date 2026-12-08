@@ -9,6 +9,8 @@ TEST_FORCE_LINK(test_editor_switcher)
 
 #include "core/io/config_file.h"
 #include "editor/editor_main_screen.h"
+#include "editor/script/graph_script_editor.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_switcher.h"
 #include "scene/stage/stage.h"
@@ -204,6 +206,130 @@ TEST_CASE("[Stage][Editor] The Both screen and its split are kept with the layou
 
 	memdelete(switcher);
 	memdelete(tabs);
+}
+
+// The script editor owns the open scripts. The test stands in for it.
+class FakeLogicModes : public LogicModes {
+public:
+	Mode mode = MODE_NONE;
+	int shown = -1;
+	Callable listener;
+
+	virtual Mode get_mode() const override { return mode; }
+	virtual void show_mode(Mode p_mode) override {
+		shown = p_mode;
+		mode = p_mode;
+		listener.call();
+	}
+	virtual void set_mode_listener(const Callable &p_listener) override { listener = p_listener; }
+};
+
+TEST_CASE("[Stage][Editor] The Logic row offers Visual and Code") {
+	ED_SHORTCUT("editor/place_world", "Open World", Key::KEY_1);
+	ED_SHORTCUT("editor/place_logic", "Open Logic", Key::KEY_2);
+	ED_SHORTCUT("editor/place_game", "Open Game", Key::KEY_3);
+	TabContainer *tabs = memnew(TabContainer);
+	for (const char *name : { "3D", "Script" }) {
+		Control *screen = memnew(Control);
+		screen->set_name(name);
+		screen->set_custom_minimum_size(Size2(100, 50));
+		tabs->add_child(screen);
+	}
+	FakeLogicModes modes;
+	EditorSwitcher *switcher = memnew(EditorSwitcher(tabs));
+	Stage::get_singleton()->get_root()->add_child(tabs);
+	Stage::get_singleton()->get_root()->add_child(switcher);
+	switcher->set_position(Point2(0, 300));
+	switcher->set_size(Size2(300, 40));
+	tabs->set_current_tab(0);
+	MessageQueue::get_singleton()->flush();
+
+	PopupPanel *popup = nullptr;
+	for (int i = 0; i < switcher->get_child_count(); i++) {
+		popup = Object::cast_to<PopupPanel>(switcher->get_child(i));
+		if (popup != nullptr) {
+			break;
+		}
+	}
+	REQUIRE(popup != nullptr);
+
+	SUBCASE("without the script editor the row has no toggle") {
+		click(switcher->get_global_rect().get_center());
+		REQUIRE(popup->is_visible());
+		CHECK(find_button(popup, "Visual") == nullptr);
+		CHECK(find_button(popup, "Code") == nullptr);
+	}
+
+	SUBCASE("a click on Visual opens the Script screen in that mode, and the segment stays lit") {
+		switcher->set_logic_modes(&modes);
+		click(switcher->get_global_rect().get_center());
+		REQUIRE(popup->is_visible());
+		Button *visual = find_button(popup, "Visual");
+		REQUIRE(visual != nullptr);
+		REQUIRE(find_button(popup, "Code") != nullptr);
+		// The current screen is 3D, so neither mode is lit.
+		CHECK_FALSE(visual->is_pressed());
+		CHECK_FALSE(find_button(popup, "Code")->is_pressed());
+
+		click(popup->get_position() + visual->get_global_rect().get_center());
+		CHECK(modes.shown == LogicModes::MODE_VISUAL);
+		CHECK(tabs->get_current_tab() == 1);
+
+		click(switcher->get_global_rect().get_center());
+		REQUIRE(popup->is_visible());
+		CHECK(find_button(popup, "Visual")->is_pressed());
+		CHECK_FALSE(find_button(popup, "Code")->is_pressed());
+	}
+
+	SUBCASE("the header names the mode while the Logic screen is shown") {
+		switcher->set_logic_modes(&modes);
+		CHECK(find_label(switcher, U"· Visual") == nullptr);
+		CHECK(find_label(switcher, U"· Code") == nullptr);
+
+		// With the Script screen shown and no script open, there is no mode to name.
+		tabs->set_current_tab(1);
+		MessageQueue::get_singleton()->flush();
+		CHECK(find_label(switcher, U"· Visual") == nullptr);
+		CHECK(find_label(switcher, U"· Code") == nullptr);
+
+		// The script editor reports a change in the shown script through the listener.
+		modes.show_mode(LogicModes::MODE_CODE);
+		CHECK(find_label(switcher, U"· Code") != nullptr);
+		modes.show_mode(LogicModes::MODE_VISUAL);
+		CHECK(find_label(switcher, U"· Visual") != nullptr);
+
+		// Another place never shows a script mode.
+		tabs->set_current_tab(0);
+		MessageQueue::get_singleton()->flush();
+		CHECK(find_label(switcher, U"· Visual") == nullptr);
+		CHECK(find_label(switcher, U"· Code") == nullptr);
+	}
+
+	memdelete(switcher);
+	memdelete(tabs);
+}
+
+TEST_CASE("[Stage][Editor] A mode shows its area when the screen holds no tab of that mode") {
+	GraphScriptEditor *graph = memnew(GraphScriptEditor);
+	Control *help = memnew(Control);
+
+	SUBCASE("a screen with no tab shows the area of either mode") {
+		CHECK(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_VISUAL, nullptr));
+		CHECK(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_CODE, nullptr));
+	}
+
+	SUBCASE("a graph tab is the screen of Visual and hides the area of Code") {
+		CHECK_FALSE(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_VISUAL, graph));
+		CHECK(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_CODE, graph));
+	}
+
+	SUBCASE("a tab that is no script keeps its place in either mode") {
+		CHECK_FALSE(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_VISUAL, help));
+		CHECK_FALSE(DocumentEditorContainer::wants_mode_area(LogicModes::MODE_CODE, help));
+	}
+
+	memdelete(help);
+	memdelete(graph);
 }
 
 } // namespace TestEditorSwitcher

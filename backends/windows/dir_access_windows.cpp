@@ -340,6 +340,10 @@ Error DirAccessWindows::remove(String p_path) {
 	if ((fileAttr & FILE_ATTRIBUTE_DIRECTORY)) {
 		return RemoveDirectoryW((LPCWSTR)(path_utf16.get_data())) != 0 ? OK : FAILED;
 	} else {
+		// Git writes its objects read-only. Other platforms delete such a file, so this one does too.
+		if (fileAttr & FILE_ATTRIBUTE_READONLY) {
+			SetFileAttributesW((LPCWSTR)(path_utf16.get_data()), fileAttr & ~FILE_ATTRIBUTE_READONLY);
+		}
 		return DeleteFileW((LPCWSTR)(path_utf16.get_data())) != 0 ? OK : FAILED;
 	}
 }

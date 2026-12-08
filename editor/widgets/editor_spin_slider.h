@@ -85,6 +85,7 @@ private:
 		Ref<StyleBox> read_only;
 		Ref<StyleBox> focus;
 		Ref<StyleBox> label_bg;
+		Ref<StyleBox> flat_bg;
 
 		Ref<Texture2D> updown_icon;
 		Ref<Texture2D> updown_disabled_icon;

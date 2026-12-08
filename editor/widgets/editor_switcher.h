@@ -5,6 +5,7 @@
 
 #include "core/containers/hash_map.h"
 #include "core/containers/vector.h"
+#include "core/variant/callable.h"
 #include "scene/resources/texture.h"
 #include "scene/ui/button.h"
 
@@ -15,6 +16,27 @@ class PopupPanel;
 class TabContainer;
 class TextureRect;
 class VBoxContainer;
+
+// What the Logic row needs from the script editor, which owns the open scripts.
+// The script editor implements it and the switcher only asks.
+class LogicModes {
+public:
+	enum Mode {
+		MODE_VISUAL,
+		MODE_CODE,
+		// No script is shown, so no mode is lit.
+		MODE_NONE,
+	};
+
+	virtual Mode get_mode() const = 0;
+	// Shows the script last used in the mode. With none open, offers a new graph or a new text file.
+	// MODE_NONE does nothing.
+	virtual void show_mode(Mode p_mode) = 0;
+	// The listener is called each time the shown script, and so the mode, may have changed.
+	virtual void set_mode_listener(const Callable &p_listener) = 0;
+
+	virtual ~LogicModes() = default;
+};
 
 // The one button in the header that picks the main screen. Its list groups
 // the screens into places, and a place with two screens shows a toggle for
@@ -31,9 +53,12 @@ class EditorSwitcher : public Button {
 		// Indices of the tabs that belong to this place.
 		Vector<int> screens;
 		bool pairs = false;
+		// The place shows a Visual and Code toggle for the script editor.
+		bool script_modes = false;
 	};
 
 	TabContainer *tabs = nullptr;
+	LogicModes *logic_modes = nullptr;
 	PopupPanel *popup = nullptr;
 	VBoxContainer *rows = nullptr;
 	TextureRect *place_icon = nullptr;
@@ -45,14 +70,16 @@ class EditorSwitcher : public Button {
 
 	Vector<Place> _get_places() const;
 	int _get_target(const Place &p_place) const;
-	void _update_header();
+	String _get_mode_title(const Place &p_place) const;
 	void _on_tab_changed();
 	void _open_screen(int p_screen);
 	void _open_both(int p_left, int p_right);
 	void _show_pair(int p_left);
+	void _open_logic(int p_screen, int p_mode);
 	void _fill_rows();
 	Button *_make_row(const Place &p_place, int p_current);
 	void _add_segments(HBoxContainer *p_row, const Place &p_place, int p_current);
+	void _add_script_modes(HBoxContainer *p_row, const Place &p_place, int p_current);
 
 protected:
 	void _notification(int p_what);
@@ -64,6 +91,12 @@ public:
 	// depends on the plugins.
 	void save_both_to_config(Ref<ConfigFile> p_config, const String &p_section) const;
 	void load_both_from_config(Ref<ConfigFile> p_config, const String &p_section);
+
+	// Without it the Logic row has no toggle.
+	void set_logic_modes(LogicModes *p_modes);
+
+	// Reads the shown screen and its mode into the header.
+	void update_header();
 
 	EditorSwitcher(TabContainer *p_tabs);
 };

@@ -121,7 +121,7 @@ public:
 	};
 
 	enum MenuOptions {
-		// Scene menu.
+		// File menu. The Undo, Redo and Quick Open ids belong to the Edit menu.
 		SCENE_NEW_SCENE,
 		SCENE_NEW_INHERITED_SCENE,
 		SCENE_OPEN_SCENE,
@@ -144,7 +144,7 @@ public:
 
 		FILE_EXPORT_MESH_LIBRARY,
 
-		// Project menu.
+		// Project menu. The Find in Files ids belong to the Edit menu.
 		PROJECT_OPEN_SETTINGS,
 		PROJECT_FIND_IN_FILES,
 		PROJECT_REPLACE_IN_FILES,
@@ -166,7 +166,7 @@ public:
 		VCS_METADATA,
 		VCS_SETTINGS,
 
-		// Editor menu.
+		// Settings menu. The Command Palette id belongs to the Edit menu.
 		EDITOR_OPEN_SETTINGS,
 		EDITOR_COMMAND_PALETTE,
 		EDITOR_TAKE_SCREENSHOT,
@@ -243,6 +243,7 @@ private:
 	EditorQuickOpenDialog *quick_open_dialog = nullptr;
 	EditorExport *editor_export = nullptr;
 	AiEditorHost *ai_host = nullptr;
+	Button *assistant_button = nullptr;
 	EditorLog *log = nullptr;
 	EditorNativeShaderSourceVisualizer *native_shader_source_visualizer = nullptr;
 	EditorPluginList *editor_plugins_force_input_forwarding = nullptr;
@@ -270,7 +271,7 @@ private:
 	OptionButton *renderer = nullptr;
 
 #ifdef ANDROID_ENABLED
-	VBoxContainer *base_vbox = nullptr; // It only contains the title_bar, main_box, and vk_spacer.
+	VBoxContainer *base_vbox = nullptr; // It only contains the header chrome (which holds the title_bar), main_box, and vk_spacer.
 	BoxContainer *main_box = nullptr; // It only contains the touch_actions_panel and main_vbox.
 	TouchActionsPanel *touch_actions_panel = nullptr;
 	void _touch_actions_panel_mode_changed();
@@ -308,16 +309,11 @@ private:
 	VSplitContainer *top_split = nullptr;
 	Control *vp_base = nullptr;
 
-	Label *project_title = nullptr;
 	Control *left_menu_spacer = nullptr;
 	Control *right_menu_spacer = nullptr;
 	EditorTitleBar *title_bar = nullptr;
 	EditorRunBar *project_run_bar = nullptr;
 	HBoxContainer *right_menu_hb = nullptr;
-
-	// Spacers to center 2D / 3D / Script buttons.
-	HBoxContainer *left_spacer = nullptr;
-	Control *right_spacer = nullptr;
 
 	Control *menu_btn_spacer = nullptr;
 	MenuButton *main_menu_button = nullptr;
@@ -325,6 +321,7 @@ private:
 
 	PopupMenu *apple_menu = nullptr;
 	PopupMenu *file_menu = nullptr;
+	PopupMenu *edit_menu = nullptr;
 	PopupMenu *project_menu = nullptr;
 	PopupMenu *debug_menu = nullptr;
 	PopupMenu *settings_menu = nullptr;
@@ -531,6 +528,7 @@ private:
 	void _menu_option(int p_option);
 	void _menu_confirm_current();
 	void _menu_option_confirm(int p_option, bool p_confirmed);
+	bool _is_script_file_in_view() const;
 
 	void _android_build_source_selected(const String &p_file);
 	void _android_export_preset_selected(int p_index);
@@ -572,6 +570,7 @@ private:
 	void _show_messages();
 	void _vp_resized();
 	void _titlebar_resized();
+	void _update_window_minimum_size();
 	void _viewport_resized();
 
 	void _update_undo_redo_allowed();
@@ -713,6 +712,7 @@ private:
 	Vector<PopupMenu *> main_menu_items;
 
 	void _build_file_menu(bool p_dark_mode);
+	void _build_edit_menu(bool p_dark_mode);
 	void _build_project_menu(bool p_dark_mode);
 	void _build_settings_menu(bool p_dark_mode);
 	void _build_help_menu(bool p_dark_mode);

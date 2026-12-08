@@ -1094,6 +1094,7 @@ EditorSettingsDialog::EditorSettingsDialog() {
 	add_child(timer);
 	EditorSettings::get_singleton()->connect("settings_changed", callable_mp(this, &EditorSettingsDialog::_settings_changed));
 	set_ok_button_text(TTRC("Close"));
+	get_ok_button()->set_theme_type_variation("DialogCloseButton");
 
 	Ref<EditorSettingsInspectorPlugin> plugin;
 	plugin.instantiate();

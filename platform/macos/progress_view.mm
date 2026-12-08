@@ -13,12 +13,26 @@
 	return self;
 }
 
+- (void)redraw {
+	self.needsDisplay = YES;
+	[NSApp.dockTile display];
+}
+
 - (void)setValue:(float)value {
 	pr_value = value;
+	[self redraw];
 }
 
 - (void)setState:(DisplaySystemEnums::ProgressState)state {
 	pr_state = state;
+	[self redraw];
+}
+
+// Only the indeterminate bar moves between changes. Drawing the tile every loop kept an idle editor busy.
+- (void)tick {
+	if (pr_state == DisplaySystemEnums::PROGRESS_STATE_INDETERMINATE) {
+		[self redraw];
+	}
 }
 
 - (void)drawRect:(NSRect)dirtyRect {

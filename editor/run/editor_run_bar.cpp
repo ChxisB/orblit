@@ -25,6 +25,7 @@
 #include "scene/ui/button.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel_container.h"
+#include "scene/ui/popup_menu.h"
 
 #ifndef XR_DISABLED
 #include "systems/xr/xr_system.h"
@@ -99,13 +100,13 @@ void EditorRunBar::_reset_play_buttons() {
 	play_button->set_button_icon(get_editor_theme_icon(SNAME("MainPlay")));
 	play_button->set_tooltip_text(TTRC("Run the project's main scene."));
 
-	play_scene_button->set_pressed(false);
-	play_scene_button->set_button_icon(get_editor_theme_icon(SNAME("PlayScene")));
-	play_scene_button->set_tooltip_text(TTRC("Play the currently edited scene."));
+	play_menu_button->set_theme_type_variation("RunBarPlayMenu");
+	play_menu_button->set_button_icon(get_editor_theme_icon(SNAME("GuiDropdown")));
 
-	play_custom_scene_button->set_pressed(false);
-	play_custom_scene_button->set_button_icon(get_editor_theme_icon(SNAME("PlayCustom")));
-	play_custom_scene_button->set_tooltip_text(TTRC("Play a custom scene."));
+	// Pause and Stop only show while something runs, so an idle bar is one Play button.
+	const bool running = is_playing() || is_native;
+	pause_button->set_visible(running);
+	stop_button->set_visible(running);
 }
 
 void EditorRunBar::_update_play_buttons() {
@@ -118,22 +119,17 @@ void EditorRunBar::_update_play_buttons() {
 		return;
 	}
 
-	Button *active_button = nullptr;
 	if (current_mode == RUN_CURRENT) {
-		active_button = play_scene_button;
-		active_button->set_tooltip_text(TTRC("Reload the played scene that was being edited."));
+		play_button->set_tooltip_text(TTRC("Reload the played scene that was being edited."));
 	} else if (current_mode == RUN_CUSTOM) {
-		active_button = play_custom_scene_button;
-		active_button->set_tooltip_text(TTRC("Reload the played custom scene."));
+		play_button->set_tooltip_text(TTRC("Reload the played custom scene."));
 	} else {
-		active_button = play_button;
-		active_button->set_tooltip_text(TTRC("Reload the played main scene."));
+		play_button->set_tooltip_text(TTRC("Reload the played main scene."));
 	}
 
-	if (active_button) {
-		active_button->set_pressed(true);
-		active_button->set_button_icon(get_editor_theme_icon(SNAME("Reload")));
-	}
+	play_button->set_pressed(true);
+	play_button->set_button_icon(get_editor_theme_icon(SNAME("Reload")));
+	play_menu_button->set_theme_type_variation("RunBarPlayMenuActive");
 }
 
 void EditorRunBar::_movie_maker_item_pressed(int p_id) {
@@ -182,20 +178,10 @@ void EditorRunBar::_quick_run_selected(const String &p_file_path, int p_menu_ite
 }
 
 void EditorRunBar::_play_custom_pressed(int p_menu_item) {
-	if (p_menu_item != RunXRModeMenuItem::INVALID) {
-		MenuButton *menu_button = Object::cast_to<MenuButton>(play_custom_scene_button);
-		if (menu_button && menu_button->get_popup()) {
-			// Set the shortcut to the last selected option.
-			menu_button->get_popup()->set_item_shortcut(RunXRModeMenuItem::OFF, p_menu_item == RunXRModeMenuItem::OFF ? ED_GET_SHORTCUT("editor/run_specific_scene") : Ref<Shortcut>());
-			menu_button->get_popup()->set_item_shortcut(RunXRModeMenuItem::ON, p_menu_item == RunXRModeMenuItem::ON ? ED_GET_SHORTCUT("editor/run_specific_scene") : Ref<Shortcut>());
-		}
-	}
-
 	if (editor_run.get_status() == EditorRun::STATUS_STOP || current_mode != RunMode::RUN_CUSTOM) {
 		stop_playing();
 
 		EditorNode::get_singleton()->get_quick_open_dialog()->popup_dialog({ "Prefab" }, callable_mp(this, &EditorRunBar::_quick_run_selected).bind(p_menu_item));
-		play_custom_scene_button->set_pressed(false);
 	} else {
 		Vector<String> play_args = _get_xr_mode_play_args(static_cast<RunXRModeMenuItem>(p_menu_item));
 
@@ -206,15 +192,6 @@ void EditorRunBar::_play_custom_pressed(int p_menu_item) {
 }
 
 void EditorRunBar::_play_current_pressed(int p_menu_item) {
-	if (p_menu_item != RunXRModeMenuItem::INVALID) {
-		MenuButton *menu_button = Object::cast_to<MenuButton>(play_scene_button);
-		if (menu_button && menu_button->get_popup()) {
-			// Set the shortcut to the last selected option.
-			menu_button->get_popup()->set_item_shortcut(RunXRModeMenuItem::OFF, p_menu_item == RunXRModeMenuItem::OFF ? ED_GET_SHORTCUT("editor/run_current_scene") : Ref<Shortcut>());
-			menu_button->get_popup()->set_item_shortcut(RunXRModeMenuItem::ON, p_menu_item == RunXRModeMenuItem::ON ? ED_GET_SHORTCUT("editor/run_current_scene") : Ref<Shortcut>());
-		}
-	}
-
 	Vector<String> play_args = _get_xr_mode_play_args(static_cast<RunXRModeMenuItem>(p_menu_item));
 
 	if (editor_run.get_status() == EditorRun::STATUS_STOP || current_mode != RunMode::RUN_CURRENT) {
@@ -222,6 +199,78 @@ void EditorRunBar::_play_current_pressed(int p_menu_item) {
 	} else {
 		// Reload if already running the current scene.
 		play_current_scene(true, play_args);
+	}
+}
+
+void EditorRunBar::_add_play_menu_items() {
+	ED_SHORTCUT_AND_COMMAND("editor/run_project", TTRC("Run Project"), Key::F5);
+	ED_SHORTCUT_OVERRIDE("editor/run_project", "macos", KeyModifierMask::META | Key::B);
+	ED_SHORTCUT_AND_COMMAND("editor/run_current_scene", TTRC("Run Current Scene"), Key::F6);
+	ED_SHORTCUT_OVERRIDE("editor/run_current_scene", "macos", KeyModifierMask::META | Key::R);
+	ED_SHORTCUT_AND_COMMAND("editor/run_specific_scene", TTRC("Run Specific Scene"), KeyModifierMask::CTRL | KeyModifierMask::SHIFT | Key::F5);
+	ED_SHORTCUT_OVERRIDE("editor/run_specific_scene", "macos", KeyModifierMask::META | KeyModifierMask::SHIFT | Key::R);
+
+	// The shortcuts sit on the menu items, because a shortcut needs its button on screen and the menu always is.
+	PopupMenu *popup = play_menu_button->get_popup();
+	popup->add_item(TTRC("Play main scene"), PLAY_MENU_MAIN);
+	popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_MAIN), ED_GET_SHORTCUT("editor/run_project"));
+	popup->add_item(TTRC("Play current scene"), PLAY_MENU_CURRENT);
+	popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CURRENT), ED_GET_SHORTCUT("editor/run_current_scene"));
+	popup->add_item(TTRC("Play custom scene..."), PLAY_MENU_CUSTOM);
+	popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CUSTOM), ED_GET_SHORTCUT("editor/run_specific_scene"));
+
+#ifndef XR_DISABLED
+	if (XRSystem::get_xr_mode() == XRSystem::XRMODE_ON ||
+			(XRSystem::get_xr_mode() == XRSystem::XRMODE_DEFAULT && GLOBAL_GET("xr/openxr/enabled"))) {
+		popup->add_separator();
+		popup->add_item(TTRC("Play current scene in XR mode"), PLAY_MENU_CURRENT_XR);
+		popup->add_item(TTRC("Play custom scene in XR mode..."), PLAY_MENU_CUSTOM_XR);
+		// With XR on offer the two shortcuts start on the XR items, as the old buttons had them.
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CURRENT), Ref<Shortcut>());
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CUSTOM), Ref<Shortcut>());
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CURRENT_XR), ED_GET_SHORTCUT("editor/run_current_scene"));
+		popup->set_item_shortcut(popup->get_item_index(PLAY_MENU_CUSTOM_XR), ED_GET_SHORTCUT("editor/run_specific_scene"));
+	}
+#endif // XR_DISABLED
+
+	popup->connect(SceneStringName(id_pressed), callable_mp(this, &EditorRunBar::_play_menu_selected));
+}
+
+void EditorRunBar::_play_pressed() {
+	// While a game runs, Play reloads what is running. Idle, it plays the main scene.
+	switch (current_mode) {
+		case RunMode::RUN_CURRENT: {
+			_play_current_pressed();
+		} break;
+		case RunMode::RUN_CUSTOM: {
+			_play_custom_pressed();
+		} break;
+		default: {
+			play_main_scene();
+		} break;
+	}
+}
+
+void EditorRunBar::_play_menu_selected(int p_id) {
+	// With XR on offer, the plain items force regular mode, as the old buttons did.
+	const bool xr_offered = play_menu_button->get_popup()->get_item_index(PLAY_MENU_CURRENT_XR) >= 0;
+	const int regular = xr_offered ? RunXRModeMenuItem::OFF : RunXRModeMenuItem::INVALID;
+	switch (p_id) {
+		case PLAY_MENU_MAIN: {
+			play_main_scene();
+		} break;
+		case PLAY_MENU_CURRENT: {
+			_play_current_pressed(regular);
+		} break;
+		case PLAY_MENU_CUSTOM: {
+			_play_custom_pressed(regular);
+		} break;
+		case PLAY_MENU_CURRENT_XR: {
+			_play_current_pressed(RunXRModeMenuItem::ON);
+		} break;
+		case PLAY_MENU_CUSTOM_XR: {
+			_play_custom_pressed(RunXRModeMenuItem::ON);
+		} break;
 	}
 }
 
@@ -358,6 +407,7 @@ void EditorRunBar::_run_native(const Ref<EditorExportPreset> &p_preset) {
 		}
 
 		is_native = true;
+		_reset_play_buttons();
 
 		EditorDebuggerNode::get_singleton()->start(p_preset->get_platform()->get_debug_protocol());
 		emit_signal(SNAME("play_pressed"));
@@ -594,17 +644,28 @@ EditorRunBar::EditorRunBar() {
 		return;
 	}
 
+	// Play is one pill in two parts, so it gets its own row with a hairline between the parts.
+	HBoxContainer *play_split = memnew(HBoxContainer);
+	play_split->add_theme_constant_override("separation", EDSCALE_RND(1));
+	main_hbox->add_child(play_split);
+
 	play_button = memnew(Button);
-	main_hbox->add_child(play_button);
+	play_split->add_child(play_button);
 	play_button->set_theme_type_variation("RunBarPlayButton");
 	play_button->set_text(TTRC("Play"));
 	play_button->set_toggle_mode(true);
 	play_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-	ED_SHORTCUT_AND_COMMAND("editor/run_project", TTRC("Run Project"), Key::F5);
-	ED_SHORTCUT_OVERRIDE("editor/run_project", "macos", KeyModifierMask::META | Key::B);
-	play_button->set_shortcut(ED_GET_SHORTCUT("editor/run_project"));
 	play_button->set_tooltip_text(TTRC("Run the project's main scene."));
-	play_button->connect(SceneStringName(pressed), callable_mp(this, &EditorRunBar::play_main_scene).bind(false, Vector<String>()));
+	play_button->connect(SceneStringName(pressed), callable_mp(this, &EditorRunBar::_play_pressed));
+
+	play_menu_button = memnew(MenuButton);
+	play_split->add_child(play_menu_button);
+	play_menu_button->set_theme_type_variation("RunBarPlayMenu");
+	play_menu_button->set_flat(false);
+	play_menu_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	play_menu_button->set_tooltip_text(TTRC("Choose which scene to play."));
+	play_menu_button->set_accessibility_name(TTRC("Play options"));
+	_add_play_menu_items();
 
 	pause_button = memnew(Button);
 	main_hbox->add_child(pause_button);
@@ -633,63 +694,6 @@ EditorRunBar::EditorRunBar() {
 	run_native = memnew(EditorRunNative);
 	main_hbox->add_child(run_native);
 	run_native->connect("native_run", callable_mp(this, &EditorRunBar::_run_native));
-
-	bool add_play_xr_mode_options = false;
-#ifndef XR_DISABLED
-	if (XRSystem::get_xr_mode() == XRSystem::XRMODE_ON ||
-			(XRSystem::get_xr_mode() == XRSystem::XRMODE_DEFAULT && GLOBAL_GET("xr/openxr/enabled"))) {
-		// If OpenXR is enabled, we turn the `play_scene_button` and
-		// `play_custom_scene_button` into MenuButtons to provide the option to start a scene in
-		// either regular mode or XR mode.
-		add_play_xr_mode_options = true;
-	}
-#endif // XR_DISABLED
-
-	ED_SHORTCUT_AND_COMMAND("editor/run_current_scene", TTRC("Run Current Scene"), Key::F6);
-	ED_SHORTCUT_OVERRIDE("editor/run_current_scene", "macos", KeyModifierMask::META | Key::R);
-
-	if (add_play_xr_mode_options) {
-		MenuButton *menu_button = memnew(MenuButton);
-		PopupMenu *popup = menu_button->get_popup();
-		popup->add_item(TTRC("Run Scene in Regular Mode"), RunXRModeMenuItem::OFF);
-		popup->add_item(TTRC("Run Scene in XR Mode"), RunXRModeMenuItem::ON);
-		popup->connect(SceneStringName(id_pressed), callable_mp(this, &EditorRunBar::_play_current_pressed));
-		popup->set_item_shortcut(RunXRModeMenuItem::ON, ED_GET_SHORTCUT("editor/run_current_scene"));
-		play_scene_button = menu_button;
-	} else {
-		play_scene_button = memnew(Button);
-		play_scene_button->set_toggle_mode(true);
-		play_scene_button->connect(SceneStringName(pressed), callable_mp(this, &EditorRunBar::_play_current_pressed).bind(RunXRModeMenuItem::INVALID));
-		play_scene_button->set_shortcut(ED_GET_SHORTCUT("editor/run_current_scene"));
-	}
-	main_hbox->add_child(play_scene_button);
-
-	play_scene_button->set_tooltip_text(TTRC("Play the currently edited scene."));
-	play_scene_button->set_theme_type_variation("RunBarButton");
-	play_scene_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-
-	ED_SHORTCUT_AND_COMMAND("editor/run_specific_scene", TTRC("Run Specific Scene"), KeyModifierMask::CTRL | KeyModifierMask::SHIFT | Key::F5);
-	ED_SHORTCUT_OVERRIDE("editor/run_specific_scene", "macos", KeyModifierMask::META | KeyModifierMask::SHIFT | Key::R);
-
-	if (add_play_xr_mode_options) {
-		MenuButton *menu_button = memnew(MenuButton);
-		PopupMenu *popup = menu_button->get_popup();
-		popup->add_item(TTRC("Run in Regular Mode"), RunXRModeMenuItem::OFF);
-		popup->add_item(TTRC("Run in XR Mode"), RunXRModeMenuItem::ON);
-		popup->connect(SceneStringName(id_pressed), callable_mp(this, &EditorRunBar::_play_custom_pressed));
-		popup->set_item_shortcut(RunXRModeMenuItem::ON, ED_GET_SHORTCUT("editor/run_specific_scene"));
-		play_custom_scene_button = menu_button;
-	} else {
-		play_custom_scene_button = memnew(Button);
-		play_custom_scene_button->set_toggle_mode(true);
-		play_custom_scene_button->connect(SceneStringName(pressed), callable_mp(this, &EditorRunBar::_play_custom_pressed).bind(RunXRModeMenuItem::INVALID));
-		play_custom_scene_button->set_shortcut(ED_GET_SHORTCUT("editor/run_specific_scene"));
-	}
-	main_hbox->add_child(play_custom_scene_button);
-
-	play_custom_scene_button->set_tooltip_text(TTRC("Play a custom scene."));
-	play_custom_scene_button->set_theme_type_variation("RunBarButton");
-	play_custom_scene_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 
 	write_movie_panel = memnew(PanelContainer);
 	main_hbox->add_child(write_movie_panel);
