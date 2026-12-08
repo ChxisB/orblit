@@ -8,335 +8,289 @@
 #include "scene/ui/label.h"
 #include "scene/ui/margin_container.h"
 
-struct _MinSizeCache {
+struct BoxContainer::AxisSlot {
+	Control *control = nullptr;
 	int min_size = 0;
 	int desired_size = 0;
-	int max_size = -1;
+	int max_size = -1; // Negative means no limit.
 	real_t stretch_ratio = 0;
-	bool will_stretch = false;
-	int final_size = 0;
+	bool stretches = false;
+	float share = 0; // Last offer from the pool, before it is cut to whole pixels.
+	int size = 0;
 };
 
-void BoxContainer::_resort() {
-	Size2i new_size = get_size();
-	Size2i combined_max_size = get_combined_maximum_size();
-	bool propagating_max_size = vertical ? is_propagating_maximum_size() && combined_max_size.height >= 0 : is_propagating_maximum_size() && combined_max_size.width >= 0;
+// Splits the length of the main axis between the slots in three steps.
+// Every slot starts at its minimum. Slots that want more than their minimum
+// then grow towards their desired size. Slots that expand finally split the
+// pool by stretch ratio, and a slot that cannot take its share is pinned to
+// its limit so the others can take the difference.
+class BoxContainer::AxisSplit final {
+	LocalVector<AxisSlot> &slots;
+	const int room;
+	int free_room = 0;
+	int sum_of_extra_desire = 0;
+	// Everything the expanding slots may share: their minimums and the free room.
+	int pool = 0;
+	float ratio_sum = 0;
 
-	bool rtl = is_layout_rtl();
+	void grow_toward_desired_sizes();
+	void share_pool_by_ratio();
+	void assign_shares();
+	AxisSlot *find_slot_outside_limits();
+	void pin_to_limit(AxisSlot &in_slot);
 
-	bool first = true;
-	int children_count = 0;
-	int combined_min = 0;
-	int stretch_space = 0;
-	float stretch_ratio_total = 0.0;
-	int desired_extra_space = 0;
-	HashMap<Control *, _MinSizeCache> min_size_cache;
-	const int cross_axis = vertical ? 0 : 1;
+public:
+	explicit AxisSplit(LocalVector<AxisSlot> &in_slots, int in_room);
 
-	for (int i = 0; i < get_child_count(); i++) {
-		Control *c = as_sortable_control(get_child(i));
-		if (!c) {
-			continue;
+	void run();
+	int unused_room() const;
+};
+
+BoxContainer::AxisSplit::AxisSplit(LocalVector<AxisSlot> &in_slots, int in_room) :
+		slots(in_slots), room(in_room) {
+	int sum_of_minimums = 0;
+	for (AxisSlot &slot : slots) {
+		slot.size = slot.min_size;
+		sum_of_minimums += slot.min_size;
+		sum_of_extra_desire += slot.desired_size - slot.min_size;
+		if (slot.stretches) {
+			pool += slot.min_size;
+			ratio_sum += slot.stretch_ratio;
 		}
-
-		Rect2 child_rect = c->get_rect();
-		if (child_rect.size[cross_axis] > new_size[cross_axis]) {
-			child_rect.size[cross_axis] = new_size[cross_axis];
-			fit_child_in_rect(c, child_rect);
-		}
-
-		Size2i min_size = c->get_bound_minimum_size().ceil();
-		Size2i desired_size = c->get_bound_desired_size().ceil();
-		Size2i max_size = c->get_combined_maximum_size().floor();
-		_MinSizeCache msc;
-
-		if (vertical) { /* VERTICAL */
-			msc.min_size = min_size.height;
-			msc.desired_size = desired_size.height;
-			msc.max_size = max_size.height;
-			msc.will_stretch = c->get_v_size_flags().has_flag(SIZE_EXPAND);
-
-		} else { /* HORIZONTAL */
-			msc.min_size = min_size.width;
-			msc.desired_size = desired_size.width;
-			msc.max_size = max_size.width;
-			msc.will_stretch = c->get_h_size_flags().has_flag(SIZE_EXPAND);
-		}
-
-		if (msc.will_stretch) {
-			stretch_space += msc.min_size;
-			msc.stretch_ratio = c->get_stretch_ratio();
-			if (vertical) { /* VERTICAL */
-				if (c->get_v_size_flags().has_flag(SIZE_MAXIMIZE)) {
-					msc.stretch_ratio *= MAXIMIZE_STRETCH_FACTOR;
-				}
-			} else { /* HORIZONTAL */
-				if (c->get_h_size_flags().has_flag(SIZE_MAXIMIZE)) {
-					msc.stretch_ratio *= MAXIMIZE_STRETCH_FACTOR;
-				}
-			}
-			stretch_ratio_total += msc.stretch_ratio;
-		}
-
-		combined_min += msc.min_size;
-		desired_extra_space += msc.desired_size - msc.min_size;
-
-		msc.final_size = msc.min_size;
-		min_size_cache[c] = msc;
-		children_count++;
 	}
+	free_room = MAX(room - sum_of_minimums, 0);
+	pool += free_room;
+}
 
-	if (children_count == 0) {
+void BoxContainer::AxisSplit::run() {
+	grow_toward_desired_sizes();
+	share_pool_by_ratio();
+}
+
+int BoxContainer::AxisSplit::unused_room() const {
+	int used = 0;
+	for (const AxisSlot &slot : slots) {
+		used += slot.size;
+	}
+	return MAX(room - used, 0);
+}
+
+void BoxContainer::AxisSplit::grow_toward_desired_sizes() {
+	if (free_room <= 0 || sum_of_extra_desire <= 0) {
 		return;
 	}
 
-	int max_space = (vertical ? new_size.height : new_size.width);
-	if (propagating_max_size) {
-		max_space = MIN(max_space, vertical ? combined_max_size.height : combined_max_size.width);
-	}
-	max_space -= theme_cache.separation * (children_count - 1);
-	int stretch_diff = max_space - combined_min;
-	if (stretch_diff < 0) {
-		//avoid negative stretch space
-		stretch_diff = 0;
-	}
-
-	stretch_space += stretch_diff; //available stretch space.
-
-	// First, allocate extra space to Controls which have a desired size larger than their minimum size, up to their desired size, in proportion to how much extra space they want.
-	if (stretch_diff > 0 && desired_extra_space > 0) {
-		real_t space_available_ratio = MIN(real_t(stretch_diff) / real_t(desired_extra_space), 1.0);
-
-		for (Entity *child : iterate_children()) {
-			Control *c = as_sortable_control(child, SortableVisibilityMode::VISIBLE);
-			if (!c) {
-				continue;
-			}
-
-			_MinSizeCache &msc = min_size_cache[c];
-
-			if (msc.desired_size > msc.min_size) {
-				int desired_size_increase = floor((msc.desired_size - msc.min_size) * space_available_ratio);
-
-				if (msc.will_stretch) {
-					// Increase the minimum size to reflect the desired size allocation, so that the SIZE_EXPAND allocation does not shrink them back down.
-					msc.min_size += desired_size_increase;
-					combined_min += desired_size_increase;
-				} else {
-					// If the Control isn't stretchable
-					stretch_space -= desired_size_increase;
-				}
-
-				msc.final_size += desired_size_increase;
-			}
-		}
-	}
-
-	// Second, allocate stretch space to Controls with the SIZE_EXPAND flag, in proportion to their stretch ratio.
-	while (stretch_ratio_total > 0) {
-		bool refit_successful = true;
-		float error = 0.0; // Keep track of accumulated error in pixels
-
-		for (int i = 0; i < get_child_count(); i++) {
-			Control *c = as_sortable_control(get_child(i));
-			if (!c) {
-				continue;
-			}
-
-			RETURN_IF(!min_size_cache.has(c));
-			_MinSizeCache &msc = min_size_cache[c];
-
-			if (msc.will_stretch) {
-				float final_pixel_size = stretch_space * msc.stretch_ratio / stretch_ratio_total;
-
-				// Add leftover fractional pixels to error accumulator and dump if greater than 1.
-				error += final_pixel_size - (int)final_pixel_size;
-				if (error >= 1) {
-					final_pixel_size += 1;
-					error -= 1;
-				}
-
-				if (final_pixel_size < msc.min_size) {
-					// If stretching would make the Control smaller than its minimum size, cap it and redistribute its unused share.
-					msc.will_stretch = false;
-					stretch_ratio_total -= msc.stretch_ratio;
-					refit_successful = false;
-					stretch_space -= msc.min_size;
-					msc.final_size = msc.min_size;
-					break;
-				} else if (msc.max_size >= 0 && final_pixel_size > msc.max_size) {
-					// If stretching would exceed the Control's maximum size, cap it and redistribute its unused share.
-					msc.will_stretch = false;
-					stretch_ratio_total -= msc.stretch_ratio;
-					refit_successful = false;
-					stretch_space -= msc.max_size;
-					msc.final_size = msc.max_size;
-					break;
-				} else {
-					msc.final_size = final_pixel_size;
-				}
-			}
-		}
-
-		if (refit_successful) { //uf refit went well, break
-			break;
-		}
-	}
-
-	/** Final pass, draw and stretch elements **/
-
-	int ofs = 0;
-	int final_stretch_diff = max_space - combined_min;
-	for (int i = 0; i < get_child_count(); i++) {
-		Control *c = as_sortable_control(get_child(i));
-		if (!c) {
+	// Slots get the same fraction of what they ask for, so none is favored
+	// when the free room cannot cover every wish.
+	const real_t fraction = MIN(real_t(free_room) / real_t(sum_of_extra_desire), 1.0);
+	for (AxisSlot &slot : slots) {
+		if (slot.desired_size <= slot.min_size) {
 			continue;
 		}
-
-		RETURN_IF(!min_size_cache.has(c));
-		_MinSizeCache &msc = min_size_cache[c];
-		final_stretch_diff -= msc.final_size - msc.min_size;
-	}
-
-	if (final_stretch_diff < 0) {
-		final_stretch_diff = 0;
-	}
-
-	if (!vertical) {
-		switch (alignment) {
-			case ALIGNMENT_BEGIN:
-				if (rtl) {
-					ofs = final_stretch_diff;
-				}
-				break;
-			case ALIGNMENT_CENTER:
-				ofs = final_stretch_diff / 2;
-				break;
-			case ALIGNMENT_END:
-				if (!rtl) {
-					ofs = final_stretch_diff;
-				}
-				break;
-		}
-	} else {
-		switch (alignment) {
-			case ALIGNMENT_BEGIN:
-				break;
-			case ALIGNMENT_CENTER:
-				ofs = final_stretch_diff / 2;
-				break;
-			case ALIGNMENT_END:
-				ofs = final_stretch_diff;
-				break;
-		}
-	}
-
-	first = true;
-	int idx = 0;
-
-	int start;
-	int end;
-	int delta;
-
-	if ((rtl && !vertical) != reverse_sort) {
-		start = get_child_count() - 1;
-		end = -1;
-		delta = -1;
-	} else {
-		start = 0;
-		end = get_child_count();
-		delta = +1;
-	}
-
-	for (int i = start; i != end; i += delta) {
-		Control *c = as_sortable_control(get_child(i));
-		if (!c) {
-			continue;
-		}
-
-		_MinSizeCache &msc = min_size_cache[c];
-
-		if (first) {
-			first = false;
+		const int growth = Math::floor((slot.desired_size - slot.min_size) * fraction);
+		if (slot.stretches) {
+			// Raise the minimum so the later ratio split cannot shrink the slot again.
+			slot.min_size += growth;
 		} else {
-			ofs += theme_cache.separation;
+			pool -= growth;
 		}
-
-		int from = ofs;
-		int to = ofs + msc.final_size;
-
-		if (msc.will_stretch && idx == children_count - 1) {
-			//adjust so the last one always fits perfect
-			//compensating for numerical imprecision
-
-			to = vertical ? new_size.height : new_size.width;
-		}
-
-		int size = to - from;
-
-		Rect2 rect;
-
-		if (vertical) {
-			rect = Rect2(0, from, new_size.width, size);
-		} else {
-			rect = Rect2(from, 0, size, new_size.height);
-		}
-
-		fit_child_in_rect(c, rect);
-
-		ofs = to;
-		idx++;
+		slot.size += growth;
 	}
 }
 
-Size2 BoxContainer::_get_minimum_size(bool in_use_desired_sizes) const {
-	const int axis = vertical ? 1 : 0;
-	const int other_axis = vertical ? 0 : 1;
+void BoxContainer::AxisSplit::share_pool_by_ratio() {
+	while (ratio_sum > 0) {
+		assign_shares();
+		AxisSlot *outside = find_slot_outside_limits();
+		if (!outside) {
+			for (AxisSlot &slot : slots) {
+				if (slot.stretches) {
+					slot.size = slot.share;
+				}
+			}
+			return;
+		}
+		pin_to_limit(*outside);
+	}
+}
 
-	Size2 minimum;
-
-	List<Control *> children;
-	for (Entity *child : iterate_children()) {
-		Control *c = as_sortable_control(child, SortableVisibilityMode::VISIBLE);
-		if (!c) {
+void BoxContainer::AxisSplit::assign_shares() {
+	// Whole pixels only. The fractions lost on the way are carried along and
+	// paid out as one extra pixel each time they add up to a full pixel.
+	float carried_fraction = 0;
+	for (AxisSlot &slot : slots) {
+		if (!slot.stretches) {
 			continue;
 		}
-		children.push_back(c);
+		float share = pool * slot.stretch_ratio / ratio_sum;
+		carried_fraction += share - (int)share;
+		if (carried_fraction >= 1) {
+			share += 1;
+			carried_fraction -= 1;
+		}
+		slot.share = share;
+	}
+}
+
+BoxContainer::AxisSlot *BoxContainer::AxisSplit::find_slot_outside_limits() {
+	for (AxisSlot &slot : slots) {
+		if (!slot.stretches) {
+			continue;
+		}
+		if (slot.share < slot.min_size || (slot.max_size >= 0 && slot.share > slot.max_size)) {
+			return &slot;
+		}
+	}
+	return nullptr;
+}
+
+void BoxContainer::AxisSplit::pin_to_limit(AxisSlot &in_slot) {
+	// The share was either below the minimum or above the maximum.
+	const int limit = in_slot.share < in_slot.min_size ? in_slot.min_size : in_slot.max_size;
+	in_slot.stretches = false;
+	in_slot.size = limit;
+	ratio_sum -= in_slot.stretch_ratio;
+	pool -= limit;
+}
+
+int BoxContainer::effective_gap() const {
+	return gap >= 0 ? gap : theme_cache.separation;
+}
+
+void BoxContainer::limit_cross_size(Control &in_child, const Size2i &in_box_size) {
+	// A child wider (or taller) than the box is cut back before it is measured,
+	// because its own size would otherwise feed back into its minimum.
+	Rect2 rect = in_child.get_rect();
+	if (rect.size[cross_axis()] > in_box_size[cross_axis()]) {
+		rect.size[cross_axis()] = in_box_size[cross_axis()];
+		fit_child_in_rect(&in_child, rect);
+	}
+}
+
+BoxContainer::AxisSlot BoxContainer::measure_slot(Control &in_child) const {
+	const int main = main_axis();
+	const Size2i min_size = in_child.get_bound_minimum_size().ceil();
+	const Size2i desired_size = in_child.get_bound_desired_size().ceil();
+	const Size2i max_size = in_child.get_combined_maximum_size().floor();
+	const BitField<SizeFlags> flags = vertical ? in_child.get_v_size_flags() : in_child.get_h_size_flags();
+
+	AxisSlot slot;
+	slot.control = &in_child;
+	slot.min_size = min_size[main];
+	slot.desired_size = desired_size[main];
+	slot.max_size = max_size[main];
+	slot.stretches = flags.has_flag(SIZE_EXPAND);
+	if (slot.stretches) {
+		slot.stretch_ratio = in_child.get_stretch_ratio();
+		if (flags.has_flag(SIZE_MAXIMIZE)) {
+			// A maximizing child takes everything the other children leave.
+			slot.stretch_ratio *= MAXIMIZE_STRETCH_FACTOR;
+		}
+	}
+	return slot;
+}
+
+int BoxContainer::start_offset(int in_unused_room) const {
+	// A row that reads right to left starts at its right edge, so begin and end swap.
+	AlignmentMode effective = alignment;
+	if (!vertical && is_layout_rtl() && alignment != ALIGNMENT_CENTER) {
+		effective = alignment == ALIGNMENT_BEGIN ? ALIGNMENT_END : ALIGNMENT_BEGIN;
 	}
 
-	for (Control *c : children) {
-		const Size2 min_size = in_use_desired_sizes ? c->get_bound_desired_size().ceil() : c->get_bound_minimum_size().ceil();
-		const Size2 max_size = c->get_custom_maximum_size();
+	switch (effective) {
+		case ALIGNMENT_CENTER:
+			return in_unused_room / 2;
+		case ALIGNMENT_END:
+			return in_unused_room;
+		default:
+			return 0;
+	}
+}
 
-		const bool maximize_axis = vertical ? c->get_v_size_flags().has_flag(SIZE_MAXIMIZE) : c->get_h_size_flags().has_flag(SIZE_MAXIMIZE);
-		const bool maximize_other_axis = vertical ? c->get_h_size_flags().has_flag(SIZE_MAXIMIZE) : c->get_v_size_flags().has_flag(SIZE_MAXIMIZE);
+void BoxContainer::place_slots(LocalVector<AxisSlot> &in_slots, const Size2i &in_box_size, int in_first_offset) {
+	const int main = main_axis();
+	const int cross = cross_axis();
+	const int count = in_slots.size();
+	const bool reversed = (is_layout_rtl() && !vertical) != reverse_sort;
 
-		const real_t axis_size = maximize_axis && max_size[axis] >= 0 ? max_size[axis] : min_size[axis];
-		const real_t other_axis_size = maximize_other_axis && max_size[other_axis] >= 0 ? max_size[other_axis] : min_size[other_axis];
+	int offset = in_first_offset;
+	for (int visit = 0; visit < count; visit++) {
+		const AxisSlot &slot = in_slots[reversed ? count - 1 - visit : visit];
+		if (visit > 0) {
+			offset += effective_gap();
+		}
 
-		minimum[axis] += axis_size;
-		minimum[other_axis] = MAX(minimum[other_axis], other_axis_size);
+		int end = offset + slot.size;
+		if (slot.stretches && visit == count - 1) {
+			// The last expanding child ends at the container edge, which hides
+			// any pixel lost to rounding.
+			end = in_box_size[main];
+		}
+
+		Point2 position;
+		position[main] = offset;
+		Size2 size;
+		size[main] = end - offset;
+		size[cross] = in_box_size[cross];
+		fit_child_in_rect(slot.control, Rect2(position, size));
+
+		offset = end;
+	}
+}
+
+void BoxContainer::lay_out_children() {
+	const Size2i box_size = get_size();
+	const Size2i maximum_size = get_combined_maximum_size();
+	const int main = main_axis();
+	const bool is_capped = is_propagating_maximum_size() && maximum_size[main] >= 0;
+
+	LocalVector<AxisSlot> slots;
+	for (Control *child : get_sortable_children()) {
+		limit_cross_size(*child, box_size);
+		slots.push_back(measure_slot(*child));
+	}
+	if (slots.is_empty()) {
+		return;
 	}
 
-	if (children.size() > 0) {
-		minimum[axis] += theme_cache.separation * (children.size() - 1);
+	int length = is_capped ? MIN(box_size[main], maximum_size[main]) : box_size[main];
+	length -= effective_gap() * (int(slots.size()) - 1);
+
+	AxisSplit split(slots, length);
+	split.run();
+	place_slots(slots, box_size, start_offset(split.unused_room()));
+}
+
+Size2 BoxContainer::measure_children(Size2 (Control::*in_measure)() const) const {
+	const int main = main_axis();
+	const int cross = cross_axis();
+
+	Size2 minimum;
+	const LocalVector<Control *> children = get_sortable_children(SortableVisibilityMode::VISIBLE);
+	for (Control *child : children) {
+		const Size2 measured = (child->*in_measure)().ceil();
+		minimum[main] += get_claimed_extent(*child, measured, main);
+		minimum[cross] = MAX(minimum[cross], get_claimed_extent(*child, measured, cross));
 	}
 
+	if (!children.is_empty()) {
+		minimum[main] += effective_gap() * (int(children.size()) - 1);
+	}
 	return minimum;
 }
 
 Size2 BoxContainer::get_minimum_size() const {
-	return _get_minimum_size(false);
+	return measure_children(&Control::get_bound_minimum_size);
 }
 
 Size2 BoxContainer::get_desired_size() const {
-	return _get_minimum_size(true);
+	return measure_children(&Control::get_bound_desired_size);
 }
 
 void BoxContainer::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_SORT_CHILDREN: {
-			_resort();
+			lay_out_children();
 		} break;
 
 		case NOTIFICATION_THEME_CHANGED: {
@@ -361,22 +315,14 @@ void BoxContainer::set_alignment(AlignmentMode in_alignment) {
 		return;
 	}
 	alignment = in_alignment;
-	_resort();
-}
-
-BoxContainer::AlignmentMode BoxContainer::get_alignment() const {
-	return alignment;
+	lay_out_children();
 }
 
 void BoxContainer::set_vertical(bool in_vertical) {
 	RETURN_IF_MSG(is_fixed, "Can't change orientation of " + get_class() + ".");
 	vertical = in_vertical;
 	update_minimum_size();
-	_resort();
-}
-
-bool BoxContainer::is_vertical() const {
-	return vertical;
+	lay_out_children();
 }
 
 void BoxContainer::set_reverse_sort(bool in_reverse_sort) {
@@ -387,59 +333,60 @@ void BoxContainer::set_reverse_sort(bool in_reverse_sort) {
 	queue_sort();
 }
 
-bool BoxContainer::is_reverse_sort() const {
-	return reverse_sort;
+void BoxContainer::set_gap(int in_gap) {
+	in_gap = MAX(in_gap, -1);
+	if (gap == in_gap) {
+		return;
+	}
+	gap = in_gap;
+	update_minimum_size();
+	queue_sort();
 }
 
 Control *BoxContainer::add_spacer(bool in_begin) {
-	Control *c = heap_new(Control);
-	c->set_mouse_filter(MOUSE_FILTER_PASS); //allow spacer to pass mouse events
+	Control *spacer = heap_new(Control);
+	// A spacer is invisible, so mouse events must reach what lies behind it.
+	spacer->set_mouse_filter(MOUSE_FILTER_PASS);
 
 	if (vertical) {
-		c->set_v_size_flags(SIZE_EXPAND_FILL);
+		spacer->set_v_size_flags(SIZE_EXPAND_FILL);
 	} else {
-		c->set_h_size_flags(SIZE_EXPAND_FILL);
+		spacer->set_h_size_flags(SIZE_EXPAND_FILL);
 	}
 
-	add_child(c);
+	add_child(spacer);
 	if (in_begin) {
-		move_child(c, 0);
+		move_child(spacer, 0);
 	}
-
-	return c;
+	return spacer;
 }
 
-Vector<int> BoxContainer::get_allowed_size_flags_horizontal() const {
+namespace box_container_flags {
+// Only the main axis may expand.
+Vector<int> allowed(bool in_may_expand) {
 	Vector<int> flags;
-	flags.append(SIZE_FILL);
-	if (!vertical) {
-		flags.append(SIZE_EXPAND);
+	flags.append(Control::SIZE_FILL);
+	if (in_may_expand) {
+		flags.append(Control::SIZE_EXPAND);
 	}
-	flags.append(SIZE_SHRINK_BEGIN);
-	flags.append(SIZE_SHRINK_CENTER);
-	flags.append(SIZE_SHRINK_END);
-	flags.append(SIZE_MAXIMIZE);
+	flags.append(Control::SIZE_SHRINK_BEGIN);
+	flags.append(Control::SIZE_SHRINK_CENTER);
+	flags.append(Control::SIZE_SHRINK_END);
+	flags.append(Control::SIZE_MAXIMIZE);
 	return flags;
+}
+} //namespace box_container_flags
+
+Vector<int> BoxContainer::get_allowed_size_flags_horizontal() const {
+	return box_container_flags::allowed(!vertical);
 }
 
 Vector<int> BoxContainer::get_allowed_size_flags_vertical() const {
-	Vector<int> flags;
-	flags.append(SIZE_FILL);
-	if (vertical) {
-		flags.append(SIZE_EXPAND);
-	}
-	flags.append(SIZE_SHRINK_BEGIN);
-	flags.append(SIZE_SHRINK_CENTER);
-	flags.append(SIZE_SHRINK_END);
-	flags.append(SIZE_MAXIMIZE);
-	return flags;
-}
-
-BoxContainer::BoxContainer(bool in_vertical) {
-	vertical = in_vertical;
+	return box_container_flags::allowed(vertical);
 }
 
 void BoxContainer::register_members() {
+	// The order of these calls is the order of the methods in the API dump.
 	ClassRegistry::bind_method(D_METHOD("add_spacer", "begin"), &BoxContainer::add_spacer);
 	ClassRegistry::bind_method(D_METHOD("set_alignment", "alignment"), &BoxContainer::set_alignment);
 	ClassRegistry::bind_method(D_METHOD("get_alignment"), &BoxContainer::get_alignment);
@@ -447,6 +394,8 @@ void BoxContainer::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_vertical"), &BoxContainer::is_vertical);
 	ClassRegistry::bind_method(D_METHOD("set_reverse_sort", "reverse_sort"), &BoxContainer::set_reverse_sort);
 	ClassRegistry::bind_method(D_METHOD("is_reverse_sort"), &BoxContainer::is_reverse_sort);
+	ClassRegistry::bind_method(D_METHOD("set_gap", "gap"), &BoxContainer::set_gap);
+	ClassRegistry::bind_method(D_METHOD("get_gap"), &BoxContainer::get_gap);
 
 	BIND_ENUM_VALUE(ALIGNMENT_BEGIN);
 	BIND_ENUM_VALUE(ALIGNMENT_CENTER);
@@ -455,22 +404,23 @@ void BoxContainer::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "alignment", PROPERTY_HINT_ENUM, "Begin,Center,End"), "set_alignment", "get_alignment");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "vertical"), "set_vertical", "is_vertical");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reverse_sort"), "set_reverse_sort", "is_reverse_sort");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "gap", PROPERTY_HINT_RANGE, "-1,256,1,or_greater,suffix:px"), "set_gap", "get_gap");
 
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, BoxContainer, separation);
 }
 
 MarginContainer *VBoxContainer::add_margin_child(const String &in_label, Control *in_control, bool in_expand) {
-	Label *l = heap_new(Label);
-	l->set_theme_type_variation("HeaderSmall");
-	l->set_text(in_label);
-	add_child(l);
-	MarginContainer *mc = heap_new(MarginContainer);
-	mc->add_child(in_control, true);
-	add_child(mc);
+	Label *caption = heap_new(Label);
+	caption->set_theme_type_variation("HeaderSmall");
+	caption->set_text(in_label);
+	add_child(caption);
+
+	MarginContainer *margin = heap_new(MarginContainer);
+	margin->add_child(in_control, true);
+	add_child(margin);
 	if (in_expand) {
-		mc->set_v_size_flags(SIZE_EXPAND_FILL);
+		margin->set_v_size_flags(SIZE_EXPAND_FILL);
 	}
 	in_control->set_accessibility_name(in_label);
-
-	return mc;
+	return margin;
 }
