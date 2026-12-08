@@ -22,6 +22,7 @@ TEST_FORCE_LINK(test_graph_script_editor)
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/graph_edit.h"
+#include "scene/ui/item_list.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 #include "tests/click_helpers.h"
@@ -178,6 +179,7 @@ TEST_CASE("[Stage][Editor][GraphScript] A name picked from a step's list sets th
 	GraphNameList *list = TestClicks::find_first<GraphNameList>(tab);
 	REQUIRE(list != nullptr);
 	CHECK(list->is_visible());
+	CHECK(TestClicks::find_first<ItemList>(list)->get_item_count() > 0);
 
 	LineEdit *search = TestClicks::find_first<LineEdit>(list);
 	REQUIRE(search != nullptr);
