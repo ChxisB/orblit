@@ -3,8 +3,6 @@
 
 #include "swarm_world.h"
 
-#include "core/object/class_registry.h"
-
 SwarmWorld::SwarmWorld() {
 	archetypes.push_back(Archetype(ComponentSet(), registry));
 	archetype_by_set.insert(ComponentSet(), 0);
