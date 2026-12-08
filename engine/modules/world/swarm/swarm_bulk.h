@@ -11,6 +11,9 @@
 // so it pays for a table and not for each mote.
 namespace SwarmBulk {
 
+// The Variant type a script passes for a field of this type.
+[[nodiscard]] Variant::Type get_held_type(SwarmFieldType p_type);
+
 // The value of one field as a Variant. `p_value` points at the field inside a column.
 [[nodiscard]] Variant read_field(SwarmFieldType p_type, const uint8_t *p_value);
 
