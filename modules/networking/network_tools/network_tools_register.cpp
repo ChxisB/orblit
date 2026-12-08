@@ -5,6 +5,7 @@
 
 #include "network_clock.h"
 #include "network_simulator.h"
+#include "remote_interpolator.h"
 
 #include "core/object/class_registry.h"
 
@@ -14,6 +15,7 @@ void initialize_network_tools_module(ModuleInitializationLevel p_level) {
 	}
 	ORBLIT_REGISTER_CLASS(NetworkSimulator);
 	ORBLIT_REGISTER_CLASS(NetworkClock);
+	ORBLIT_REGISTER_CLASS(RemoteInterpolator);
 }
 
 void uninitialize_network_tools_module(ModuleInitializationLevel p_level) {
