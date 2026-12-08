@@ -20,8 +20,11 @@ public:
 	int64_t cheat_tick = -1;
 	int64_t cheat_slot = SLOT_SUM;
 	int players = 3;
+	// How many ticks this game ran, to see how many a peer runs in one frame.
+	int64_t steps = 0;
 
 	virtual void step(int64_t *p_state, const int64_t *p_inputs, int64_t p_tick) override {
+		steps++;
 		int64_t weighted = 0;
 		for (int seat = 0; seat < players; seat++) {
 			p_state[SLOT_SUM] += p_inputs[seat];

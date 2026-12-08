@@ -21,6 +21,10 @@ public:
 		int voters = 0;
 		// The newest counted report is young enough to decide on.
 		bool fresh = false;
+
+		// More than half of the voters say yes, and the newest report is fresh.
+		// No voters is not a majority, because nothing is fresh, and a tie is not one either.
+		bool has_majority() const { return fresh && yes * 2 > voters; }
 	};
 
 	// The silence of a seat that was never heard. It is larger than any real one.
