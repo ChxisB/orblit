@@ -3,7 +3,6 @@
 
 #pragma once
 
-#include "../swarm_bulk.h"
 #include "../swarm_schedule.h"
 #include "../swarm_system.h"
 #include "swarm_error_counter.h"
