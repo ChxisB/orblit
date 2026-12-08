@@ -2351,6 +2351,21 @@ void DocumentEditorContainer::_toggle_files_pressed(bool p_pressed) {
 	EditorSettings::get_singleton()->set_project_metadata("show_files_panel", config_section, list_split->is_visible());
 }
 
+// Zen hides the header and the files panel on top of the editor's own distraction-free mode.
+// It is never saved, so the next launch opens with the panels back.
+void DocumentEditorContainer::_toggle_zen_mode() {
+	zen_mode = !zen_mode;
+	EditorNode *editor_node = EditorNode::get_singleton();
+	if (zen_mode) {
+		zen_was_distraction_free = editor_node->is_distraction_free_mode_enabled();
+		editor_node->set_distraction_free_mode(true);
+	} else {
+		editor_node->set_distraction_free_mode(zen_was_distraction_free);
+	}
+	menu_hb->set_visible(!zen_mode);
+	list_split->set_visible(!zen_mode && toggle_files_button->is_pressed());
+}
+
 void DocumentEditorContainer::edited_scene_changed() {
 	_update_modified_scripts_for_external_editor();
 }
@@ -3406,6 +3421,12 @@ void DocumentEditorContainer::shortcut_input(const Ref<InputEvent> &p_event) {
 		return;
 	}
 
+	if (is_main_editor && ED_IS_SHORTCUT("script_editor/zen_mode", p_event)) {
+		_toggle_zen_mode();
+		accept_event();
+		return;
+	}
+
 	if (ED_IS_SHORTCUT("script_editor/next_script", p_event)) {
 		document_list->goto_next_document();
 		accept_event();
@@ -4151,6 +4172,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	ED_SHORTCUT("script_editor/close_docs", TTRC("Close Docs"));
 
 	ED_SHORTCUT("script_editor/toggle_files_panel", TTRC("Toggle Files Panel"), KeyModifierMask::CMD_OR_CTRL | Key::BACKSLASH);
+	ED_SHORTCUT("script_editor/zen_mode", TTRC("Zen Mode"), KeyModifierMask::ALT | Key::Z);
 
 	set_input_enabled(true);
 	set_shortcut_input_enabled(true);
