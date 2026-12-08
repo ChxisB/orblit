@@ -7,7 +7,6 @@
 #include "test_failover_game.h"
 
 #include "core/containers/hash_map.h"
-#include "tests/test_macros.h"
 
 #include "modules/networking/network_tools/network_condition.h"
 

@@ -7,7 +7,7 @@ def configure(env):
 
 
 def get_doc_classes():
-    return []
+    return ["FailoverSync"]
 
 
 def get_doc_path():
