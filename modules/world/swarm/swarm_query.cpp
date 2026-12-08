@@ -89,3 +89,17 @@ SwarmSpan SwarmQuery::get_span(uint32_t in_match) const {
 	}
 	return span;
 }
+
+SwarmSpan SwarmQuery::slice(const SwarmSpan &in_span, uint32_t in_first, uint32_t in_count) const {
+	SwarmSpan part = in_span;
+	part.count = in_count;
+	part.motes += in_first;
+	const uint32_t with_count = terms.with.size();
+	for (uint32_t i = 0; i < get_column_count(); i++) {
+		if (part.columns[i] != nullptr) {
+			const ComponentId id = i < with_count ? terms.with[i] : terms.optional[i - with_count];
+			part.columns[i] += size_t(in_first) * world->get_component_info(id).size;
+		}
+	}
+	return part;
+}

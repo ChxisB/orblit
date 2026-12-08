@@ -4,6 +4,7 @@
 #include "swarm_schedule.h"
 
 #include "core/object/class_registry.h"
+#include "core/object/worker_thread_pool.h"
 
 namespace {
 
@@ -131,13 +132,29 @@ String SwarmSchedule::_sort(LocalVector<uint32_t> (&out_order)[PHASE_COUNT]) con
 	return String();
 }
 
+String SwarmSchedule::_find_access_problem(const SwarmSystemDesc &in_desc_arg) const {
+	if (!in_desc_arg.parallel) {
+		return in_desc_arg.writes.is_empty() ? String() : vformat("The system \"%s\" lists the components it writes, so it needs to be parallel.", in_desc_arg.name);
+	}
+	if (in_desc_arg.system->get_script_instance() != nullptr) {
+		return vformat("The system \"%s\" has a script, which cannot run on a worker thread.", in_desc_arg.name);
+	}
+	const ComponentId stray = SwarmAccess::find_stray_write(in_desc_arg.terms, in_desc_arg.writes);
+	if (stray != INVALID_COMPONENT) {
+		return vformat("The system \"%s\" writes the component \"%s\", which is not one of its columns.", in_desc_arg.name, world->get_component_info(stray).name);
+	}
+	return String();
+}
+
 bool SwarmSchedule::add_system(const SwarmSystemDesc &in_desc_arg) {
 	RETURN_VALUE_IF_MSG(in_desc_arg.name.is_empty(), false, "A system needs a name.");
 	RETURN_VALUE_IF_MSG(in_desc_arg.system.is_null(), false, vformat("The system \"%s\" has nothing to run.", in_desc_arg.name));
 	RETURN_VALUE_IF_BAD_INDEX(in_desc_arg.phase, PHASE_COUNT, false);
 	RETURN_VALUE_IF_MSG(by_name.has(in_desc_arg.name), false, vformat("The schedule already has a system named \"%s\".", in_desc_arg.name));
-	Entry entry{ in_desc_arg.name, in_desc_arg.phase, LocalVector<StringName>(in_desc_arg.after.span()), SwarmQuery(world, in_desc_arg.terms), in_desc_arg.system };
+	Entry entry{ in_desc_arg.name, in_desc_arg.phase, LocalVector<StringName>(in_desc_arg.after.span()), SwarmQuery(world, in_desc_arg.terms), in_desc_arg.system, in_desc_arg.parallel, SwarmAccess(in_desc_arg.terms, in_desc_arg.writes) };
 	RETURN_VALUE_IF_MSG(!entry.query.is_valid(), false, vformat("The system \"%s\" was not added because its query has a problem.", in_desc_arg.name));
+	const String access_problem = _find_access_problem(in_desc_arg);
+	RETURN_VALUE_IF_MSG(!access_problem.is_empty(), false, access_problem);
 
 	const uint32_t index = entries.size();
 	entries.push_back(std::move(entry));
@@ -152,6 +169,7 @@ bool SwarmSchedule::add_system(const SwarmSystemDesc &in_desc_arg) {
 	for (int phase = 0; phase < PHASE_COUNT; phase++) {
 		order[phase] = std::move(next[phase]);
 	}
+	_make_batches();
 	names_checked = false;
 	return true;
 }
@@ -193,17 +211,113 @@ void SwarmSchedule::_warn_unknown_dependencies() {
 	}
 }
 
+bool SwarmSchedule::_waits_on(const Entry &in_entry, const Entry &in_other) const {
+	for (const StringName &name : in_entry.after) {
+		if (name == in_other.name) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// A system joins the batch when everything in the batch is parallel, none of it conflicts with the system and
+// the system waits on none of it.
+bool SwarmSchedule::_can_join(const Batch &in_batch, int in_phase, const Entry &in_entry) const {
+	if (!in_entry.parallel) {
+		return false;
+	}
+	for (uint32_t i = in_batch.first; i < in_batch.first + in_batch.count; i++) {
+		const Entry &member = entries[order[in_phase][i]];
+		if (!member.parallel || member.access.conflicts_with(in_entry.access) || _waits_on(in_entry, member)) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Batches are runs of neighbors in `order`, so the order of the systems stays as sorted.
+void SwarmSchedule::_make_batches() {
+	for (int phase = 0; phase < PHASE_COUNT; phase++) {
+		batches[phase].clear();
+		for (uint32_t i = 0; i < order[phase].size(); i++) {
+			if (!batches[phase].is_empty() && _can_join(batches[phase][batches[phase].size() - 1], phase, entries[order[phase][i]])) {
+				batches[phase][batches[phase].size() - 1].count++;
+			} else {
+				batches[phase].push_back({ i, 1 });
+			}
+		}
+	}
+}
+
+void SwarmSchedule::_run_alone(Entry &in_entry, double in_delta_arg) {
+	{
+		const SwarmLock lock(*world.ptr());
+		in_entry.query.each([&](const SwarmSpan &in_span) { in_entry.system->run(in_span, in_delta_arg, commands); });
+	}
+	commands.apply(*world.ptr());
+}
+
+void SwarmSchedule::_add_jobs(Entry &in_entry) {
+	in_entry.query.refresh();
+	for (uint32_t match = 0; match < in_entry.query.get_match_count(); match++) {
+		const SwarmSpan span = in_entry.query.get_span(match);
+		for (uint32_t first = 0; first < span.count; first += JOB_ROWS) {
+			jobs.push_back({ &in_entry, in_entry.query.slice(span, first, MIN(JOB_ROWS, span.count - first)) });
+		}
+	}
+}
+
+// Each job records into a buffer of its own, so the threads share nothing but the columns they were given.
+void SwarmSchedule::_run_job(uint32_t in_index, double in_delta_arg) {
+	const Job &job = jobs[in_index];
+	job.entry->system->run(job.span, in_delta_arg, job_commands[in_index]);
+}
+
+void SwarmSchedule::_run_jobs(double in_delta_arg) {
+#ifdef THREADS_ENABLED
+	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
+	if (parallel_enabled && jobs.size() > 1 && pool != nullptr && pool->get_thread_count() > 1) {
+		const WorkerThreadPool::GroupID group = pool->add_template_group_task(this, &SwarmSchedule::_run_job, in_delta_arg, int(jobs.size()), -1, false, "SwarmSchedule");
+		pool->wait_for_group_task_completion(group);
+		return;
+	}
+#endif
+	for (uint32_t i = 0; i < jobs.size(); i++) {
+		_run_job(i, in_delta_arg);
+	}
+}
+
+void SwarmSchedule::_run_batch(int in_phase, const Batch &in_batch, double in_delta_arg) {
+	jobs.clear();
+	for (uint32_t i = in_batch.first; i < in_batch.first + in_batch.count; i++) {
+		_add_jobs(entries[order[in_phase][i]]);
+	}
+	if (job_commands.size() < jobs.size()) {
+		job_commands.resize(jobs.size());
+	}
+	{
+		const SwarmLock lock(*world.ptr());
+		_run_jobs(in_delta_arg);
+	}
+	for (uint32_t i = 0; i < jobs.size(); i++) {
+		job_commands[i].apply(*world.ptr());
+	}
+}
+
 void SwarmSchedule::run_phase(SwarmPhase in_phase, double in_delta_arg) {
 	RETURN_IF_BAD_INDEX(in_phase, PHASE_COUNT);
 	_warn_unknown_dependencies();
-	for (const uint32_t index : order[in_phase]) {
-		Entry &entry = entries[index];
+	for (const Batch &batch : batches[in_phase]) {
 		const uint64_t start = time_source ? time_source() : 0;
-		{
-			const SwarmLock lock(*world.ptr());
-			entry.query.each([&](const SwarmSpan &in_span) { entry.system->run(in_span, in_delta_arg, commands); });
+		Entry &first = entries[order[in_phase][batch.first]];
+		if (first.parallel) {
+			_run_batch(in_phase, batch, in_delta_arg);
+		} else {
+			_run_alone(first, in_delta_arg);
 		}
-		commands.apply(*world.ptr());
-		entry.usec = time_source ? time_source() - start : 0;
+		const uint64_t usec = time_source ? time_source() - start : 0;
+		for (uint32_t i = batch.first; i < batch.first + batch.count; i++) {
+			entries[order[in_phase][i]].usec = usec;
+		}
 	}
 }
