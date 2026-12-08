@@ -9,18 +9,24 @@ TEST_FORCE_LINK(test_graph_script_editor)
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
+#include "core/io/json.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "editor/script/graph_find_bar.h"
+#include "editor/script/graph_name_list.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_editor.h"
+#include "editor/script/graph_script_sidebar.h"
 #include "editor/script/graph_step_node.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/graph_edit.h"
+#include "scene/ui/item_list.h"
+#include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
+#include "scene/ui/tree.h"
 #include "tests/click_helpers.h"
 #include "tests/test_utils.h"
 
@@ -136,6 +142,65 @@ TEST_CASE("[Stage][Editor][GraphScript] Clicks on Add step, Undo and Redo change
 
 static GraphStepNode *find_node(const Entity *in_from, int in_id_arg) {
 	return TestClicks::find_where<GraphStepNode>(in_from, [in_id_arg](const GraphStepNode *in_node_arg) { return in_node_arg->get_step_id() == in_id_arg; });
+}
+
+// The canvas and the sidebar each have a list, and only the one in use is open.
+static GraphNameList *find_open_list(const Entity *in_from) {
+	return TestClicks::find_where<GraphNameList>(in_from, [](const GraphNameList *in_list_arg) { return in_list_arg->is_visible(); });
+}
+
+static String find_parameter(const Ref<Resource> &in_script, int in_id_arg, const String &in_parameter) {
+	const Dictionary document = JSON::parse_string(String(in_script->call("get_document")));
+	const Dictionary function = Array(document["functions"])[0];
+	for (const Variant &entry : Array(function["steps"])) {
+		const Dictionary step = entry;
+		if (int(step["id"]) == in_id_arg) {
+			return Dictionary(step["parameters"]).get(in_parameter, String());
+		}
+	}
+	return String();
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] A name picked from a step's list sets the parameter as one undo") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	ProjectSettings::get_singleton()->set_setting("input/graph_pick_jump", Dictionary());
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 2, "input_action")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 2, "action", "\"\"")) == OK);
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	const String before = script->call("get_snapshot");
+
+	GraphStepNode *node = find_node(tab, 2);
+	REQUIRE(node != nullptr);
+	Button *pick = TestClicks::find_where<Button>(node, [](const Button *in_button) { return in_button->get_tooltip_text() == "Pick a name"; });
+	REQUIRE(pick != nullptr);
+	pick->emit_signal(SCENE_NAME(pressed));
+	GraphNameList *list = find_open_list(tab);
+	REQUIRE(list != nullptr);
+	CHECK(TestClicks::find_first<ItemList>(list)->get_item_count() > 0);
+
+	LineEdit *search = TestClicks::find_first<LineEdit>(list);
+	REQUIRE(search != nullptr);
+	search->set_text("graph_pick");
+	search->emit_signal(SCENE_NAME(text_changed), search->get_text());
+	search->emit_signal(SCENE_NAME(text_submitted), search->get_text());
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_parameter(script, 2, "action") == "\"graph_pick_jump\"");
+	CHECK_FALSE(list->is_visible());
+
+	TestClicks::click(TestClicks::find_button(tab, "Undo"));
+	CHECK(String(script->call("get_snapshot")) == before);
+
+	heap_delete(tab);
+	ProjectSettings::get_singleton()->set_setting("input/graph_pick_jump", Variant());
 }
 
 // The keys differ by platform, so the event is the one the shortcut has.
@@ -388,6 +453,126 @@ TEST_CASE("[Stage][Editor][GraphScript] The keys of the find bar work while the 
 		press("graph_script_editor/toggle_bookmark");
 		CHECK(find_node(tab, 11)->is_bookmarked());
 	}
+
+	heap_delete(tab);
+}
+
+static Label *find_label_with(const Entity *in_from, const String &in_text) {
+	return TestClicks::find_where<Label>(in_from, [&in_text](const Label *in_label) { return in_label->get_text().contains(in_text); });
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] A step shows its warning, and a settings change clears a name that is fixed but keeps a refusal") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	// Only a function that compiles is checked for warnings, so it has a start step.
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 2, "entities_in_group")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 2, "group", "\"graph_warn_enemies\"")) == OK);
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(find_node(tab, 2), "is not a global group") != nullptr);
+
+	ProjectSettings::get_singleton()->set_setting("global_group/graph_warn_enemies", "");
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(find_node(tab, 2), "is not a global group") == nullptr);
+
+	REQUIRE(int(script->call("add_step", "run", 3, "input_action")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 3, "action", "\"graph_warn_jump\"")) == OK);
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(find_node(tab, 3), "does not declare") != nullptr);
+
+	// Text that does not parse is refused, and the status says so.
+	LineEdit *action = TestClicks::find_where<LineEdit>(find_node(tab, 3), [](const LineEdit *in_edit) { return String(in_edit->get_meta("parameter", String())) == "action"; });
+	REQUIRE(action != nullptr);
+	action->set_text("\"graph_warn_");
+	action->emit_signal(SCENE_NAME(text_submitted), action->get_text());
+	CHECK(find_label_with(tab, "Refused:") != nullptr);
+
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_jump", Dictionary());
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_label_with(find_node(tab, 3), "does not declare") == nullptr);
+	CHECK(find_label_with(tab, "Refused:") != nullptr);
+
+	heap_delete(tab);
+	ProjectSettings::get_singleton()->set_setting("global_group/graph_warn_enemies", Variant());
+	ProjectSettings::get_singleton()->set_setting("input/graph_warn_jump", Variant());
+}
+
+static TreeItem *find_variable_item(const Tree *in_tree_arg, const String &in_name_arg) {
+	for (TreeItem *group = in_tree_arg->get_root()->get_first_child(); group; group = group->get_next()) {
+		for (TreeItem *item = group->get_first_child(); item; item = item->get_next()) {
+			if (item->get_text(0) == in_name_arg) {
+				return item;
+			}
+		}
+	}
+	return nullptr;
+}
+
+static int find_column_with_tooltip(const TreeItem *in_item, const String &in_tooltip) {
+	for (int column = 0; column < in_item->get_tree()->get_columns(); column++) {
+		if (in_item->get_tooltip_text(column) == in_tooltip) {
+			return column;
+		}
+	}
+	return -1;
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] An Object variable picks an entity class in the sidebar, and the class can be cleared") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_variable", "target", int(Variant::OBJECT))) == OK);
+	REQUIRE(int(script->call("add_variable", "count", int(Variant::INT))) == OK);
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	Tree *tree = TestClicks::find_first<Tree>(TestClicks::find_first<GraphScriptSidebar>(tab));
+	REQUIRE(tree != nullptr);
+	TreeItem *count = find_variable_item(tree, "count");
+	REQUIRE(count != nullptr);
+	CHECK(find_column_with_tooltip(count, "Pick a class") < 0);
+
+	TreeItem *target = find_variable_item(tree, "target");
+	REQUIRE(target != nullptr);
+	const int column = find_column_with_tooltip(target, "Pick a class");
+	REQUIRE(column >= 0);
+	target->select(column);
+	tree->edit_selected(true);
+	GraphNameList *list = find_open_list(tab);
+	REQUIRE(list != nullptr);
+	ItemList *names = TestClicks::find_first<ItemList>(list);
+	int picked = -1;
+	for (int i = 0; i < names->get_item_count(); i++) {
+		picked = names->get_item_text(i) == "Entity3D" ? i : picked;
+	}
+	REQUIRE(picked >= 0);
+	names->select(picked);
+	names->emit_signal(CACHED_NAME("item_activated"), picked);
+	MessageQueue::get_singleton()->flush();
+	Dictionary variable = Array(script->call("get_variables"))[0];
+	CHECK(int(variable.get("hint", 0)) == PROPERTY_HINT_ENTITY_TYPE);
+	CHECK(variable.get("hint_string", String()) == "Entity3D");
+
+	target = find_variable_item(tree, "target");
+	REQUIRE(target != nullptr);
+	CHECK(target->get_text(column) == "Entity3D");
+	REQUIRE(target->get_button_count(column) == 1);
+	tree->emit_signal(CACHED_NAME("button_clicked"), target, column, target->get_button_id(column, 0), int(MouseButton::LEFT));
+	MessageQueue::get_singleton()->flush();
+	variable = Array(script->call("get_variables"))[0];
+	CHECK_FALSE(variable.has("hint"));
 
 	heap_delete(tab);
 }

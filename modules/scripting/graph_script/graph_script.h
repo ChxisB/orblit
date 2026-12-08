@@ -160,6 +160,8 @@ public:
 	// here because the editor bridge calls methods on an object.
 	String find_steps(const String &in_text, const String &in_dragged_side, int in_type_arg, const String &in_sort) const;
 	String find_overrides() const;
+	// The names a step parameter may hold, such as the input actions of the project, sorted.
+	PackedStringArray get_parameter_names(const String &in_function, int in_step_arg, const String &in_parameter) const;
 
 	virtual void reload_from_file() override;
 	virtual bool can_instantiate() const override;
