@@ -197,6 +197,9 @@ bool SwarmSchedule::script_add_system(const StringName &in_name_arg, const Ref<S
 	if (!world->find_components(options.with, desc.terms.with) || !world->find_components(options.without, desc.terms.without) || !world->find_components(options.optional, desc.terms.optional)) {
 		return false;
 	}
+	if (in_system.is_valid() && !in_system->describe(*world.ptr(), desc)) {
+		return false;
+	}
 	return add_system(desc);
 }
 
