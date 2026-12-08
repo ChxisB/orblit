@@ -653,7 +653,6 @@ ProgressBar loader #8eef97
 ProgressRing loader-circle #e0e0e0
 ProjectDowngrade circle-arrow-down #ffdd65
 ProjectDowngradeMajor circle-arrow-down #ffdd65
-ProjectIconLoading hourglass #e0e0e0
 ProjectList folder-tree #e0e0e0
 ProjectUpgrade circle-arrow-up #699ce8
 ProjectUpgradeMajor circle-arrow-up #699ce8
