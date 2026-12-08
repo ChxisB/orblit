@@ -167,3 +167,19 @@ const uint8_t *SwarmWorld::get_component_data(MoteId in_mote, ComponentId in_com
 	RETURN_VALUE_IF_MSG(column < 0, nullptr, "The mote does not have the component.");
 	return archetype.get_value(column, slot.row);
 }
+
+bool SwarmWorld::set_component_data(MoteId in_mote, ComponentId in_component, const void *in_data_arg, uint32_t in_size_arg) {
+	const int64_t index = _find_slot_to_change(in_mote, in_component);
+	if (index < 0) {
+		return false;
+	}
+	RETURN_VALUE_IF_MSG(registry.get(in_component).size != in_size_arg, false, vformat("The component \"%s\" is not %d bytes.", registry.get(in_component).name, in_size_arg));
+	const Slot &slot = slots[index];
+	Archetype &archetype = archetypes[slot.archetype];
+	const int column = archetype.find_column(in_component);
+	RETURN_VALUE_IF_MSG(column < 0, false, "The mote does not have the component.");
+	if (in_size_arg > 0) {
+		memcpy(archetype.get_value(column, slot.row), in_data_arg, in_size_arg);
+	}
+	return true;
+}

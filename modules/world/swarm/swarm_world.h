@@ -84,6 +84,9 @@ public:
 	// The value of a component, or nullptr for a tag. nullptr and an error when the mote lacks it.
 	[[nodiscard]] uint8_t *get_component_data(MoteId in_mote, ComponentId in_component);
 	[[nodiscard]] const uint8_t *get_component_data(MoteId in_mote, ComponentId in_component) const;
+	// Copies `in_size_arg` bytes into the value of a component. Refused, with the reason printed, when the mote
+	// is dead or lacks the component, or when `in_size_arg` is not the size the component was registered with.
+	bool set_component_data(MoteId in_mote, ComponentId in_component, const void *in_data_arg, uint32_t in_size_arg);
 	// The same value as a native struct. Refused when `T` is not the size or the alignment it was registered with.
 	template <class T>
 	[[nodiscard]] T *get_component(MoteId in_mote, ComponentId in_component) {
