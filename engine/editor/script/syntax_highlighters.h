@@ -130,6 +130,9 @@ public:
 
 	virtual Ref<EditorSyntaxHighlighter> _create() const override;
 
+	// Every word the highlighter colors as a keyword, so completion offers the same words.
+	static PackedStringArray get_keywords();
+
 	EditorCppSyntaxHighlighter() { highlighter.instantiate(); }
 };
 
