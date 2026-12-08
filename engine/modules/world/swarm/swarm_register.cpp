@@ -10,6 +10,7 @@
 #include "swarm_view.h"
 #include "swarm_world.h"
 
+#include "core/config/project_settings.h"
 #include "core/object/class_registry.h"
 
 void initialize_swarm_module(ModuleInitializationLevel p_level) {
@@ -22,6 +23,8 @@ void initialize_swarm_module(ModuleInitializationLevel p_level) {
 	ORBLIT_REGISTER_CLASS(SwarmTemplate);
 	ORBLIT_REGISTER_CLASS(SwarmAnchor);
 	ORBLIT_REGISTER_CLASS(SwarmView);
+
+	GLOBAL_DEF(PropertyInfo(Variant::BOOL, SwarmSchedule::PARALLEL_SETTING), true);
 }
 
 void uninitialize_swarm_module(ModuleInitializationLevel p_level) {

@@ -63,6 +63,8 @@ public:
 	[[nodiscard]] uint32_t get_match_count() const { return matched.size(); }
 	// The span of one match. Tables with no rows give a span with a count of zero.
 	[[nodiscard]] SwarmSpan get_span(uint32_t p_match) const;
+	// The `p_count` rows of `p_span` from row `p_first`, as a span of their own.
+	[[nodiscard]] SwarmSpan slice(const SwarmSpan &p_span, uint32_t p_first, uint32_t p_count) const;
 
 	// Calls `p_fn(const SwarmSpan &)` for every table that has rows.
 	template <class F>
