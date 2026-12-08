@@ -26,7 +26,7 @@ bool is_sorted(const PackedStringArray &p_names) {
 TEST_CASE("[GraphScript] Project names list the input actions and autoloads the settings hold") {
 	ProjectSettings *settings = ProjectSettings::get_singleton();
 	settings->set_setting(ACTION, Dictionary());
-	settings->set_setting(AUTOLOAD, "*res://hud.tscn");
+	settings->set_setting(AUTOLOAD, "*res://hud.oscn");
 
 	const PackedStringArray actions = GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName());
 	CHECK(actions.has("graph_names_jump"));
