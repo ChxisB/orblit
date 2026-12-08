@@ -316,7 +316,7 @@ void register_core_types() {
 	_engine_debugger = memnew(ScriptApi::EngineDebugger);
 
 	ORBLIT_REGISTER_NATIVE_STRUCT(ObjectID, "uint64_t id = 0");
-	ORBLIT_REGISTER_NATIVE_STRUCT(ScriptLanguageExtensionProfilingInfo, "StringName signature;uint64_t call_count;uint64_t total_time;uint64_t self_time");
+	ORBLIT_REGISTER_NATIVE_STRUCT(ScriptLanguageExtensionProfilingInfo, "StringName signature;uint64_t call_count;uint64_t total_time;uint64_t self_time;uint64_t internal_time");
 
 	worker_thread_pool = memnew(WorkerThreadPool);
 
