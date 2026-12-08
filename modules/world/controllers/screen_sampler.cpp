@@ -63,7 +63,8 @@ void ScreenSampler::_push_input() {
 	const VirtualJoystick *stick = move_stick.get();
 	const Vector2 move = stick == nullptr ? Vector2() : stick->get_value();
 	const bool jump = _is_held(jump_button);
-	const bool sprint = _is_held(sprint_button);
+	// A full push on the move stick sprints, so a phone needs no sprint button.
+	const bool sprint = _is_held(sprint_button) || (sprint_past_threshold && stick != nullptr && stick->is_past_threshold());
 	const bool crouch = _is_held(crouch_button);
 	const bool driving = move != Vector2() || jump || sprint || crouch;
 	// An idle pad stays silent so it cannot wipe the move of a device sampler. One last push says it stopped.
@@ -105,6 +106,8 @@ void ScreenSampler::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_crouch_button"), &ScreenSampler::get_crouch_button);
 	ClassRegistry::bind_method(D_METHOD("set_look_speed", "speed"), &ScreenSampler::set_look_speed);
 	ClassRegistry::bind_method(D_METHOD("get_look_speed"), &ScreenSampler::get_look_speed);
+	ClassRegistry::bind_method(D_METHOD("set_sprint_past_threshold", "sprint"), &ScreenSampler::set_sprint_past_threshold);
+	ClassRegistry::bind_method(D_METHOD("is_sprint_past_threshold"), &ScreenSampler::is_sprint_past_threshold);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "controller", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "BodyController3D"), "set_controller", "get_controller");
 	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "move_stick", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "VirtualJoystick"), "set_move_stick", "get_move_stick");
@@ -113,4 +116,5 @@ void ScreenSampler::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "sprint_button", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "BaseButton"), "set_sprint_button", "get_sprint_button");
 	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "crouch_button", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "BaseButton"), "set_crouch_button", "get_crouch_button");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "look_speed", PROPERTY_HINT_RANGE, "0,20,0.01,or_greater,suffix:rad/s"), "set_look_speed", "get_look_speed");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "sprint_past_threshold"), "set_sprint_past_threshold", "is_sprint_past_threshold");
 }

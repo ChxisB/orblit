@@ -14,6 +14,8 @@ class TestController final : public BodyController3D {
 public:
 	mutable ControlInput last_input;
 	int views_applied = 0;
+	// The hardest landing seen after a move, since the controller clears it on the next tick.
+	float landing_seen = 0.0f;
 
 protected:
 	Vector3 get_wish_direction(const ControlInput &p_input) const override {
@@ -22,6 +24,8 @@ protected:
 	}
 
 	void apply_view() override { views_applied++; }
+
+	void after_move(const ControlInput &, float) override { landing_seen = MAX(landing_seen, get_landing_speed()); }
 };
 
 } // namespace TestBodyController

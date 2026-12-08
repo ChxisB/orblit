@@ -104,10 +104,6 @@ void VirtualJoystick::_press(const Point2 &p_pos, int p_index) {
 	_update_joystick(p_pos);
 }
 
-bool VirtualJoystick::_past_threshold() const {
-	return has_input && input_vector.length() >= threshold_ratio;
-}
-
 void VirtualJoystick::_set_action(const StringName &p_action, bool p_held) {
 	// An empty name leaves the trigger unused. The editor has no project actions.
 	if (p_action.is_empty() || Engine::get_singleton()->is_editor_hint()) {
@@ -193,6 +189,7 @@ void VirtualJoystick::_update_joystick(const Vector2 &p_pos) {
 	if (length > deadzone_ratio * clampzone_radius) {
 		has_input = true;
 		float scaled = Math::inverse_lerp(deadzone_ratio * clampzone_radius, clampzone_radius, length);
+		scaled = Math::pow(scaled, response_curve);
 		input_vector = snap_direction(direction, snap) * scaled;
 	} else {
 		has_input = false;
@@ -206,7 +203,7 @@ void VirtualJoystick::_update_joystick(const Vector2 &p_pos) {
 		is_flick_canceled = false;
 	}
 
-	_set_action(action_threshold, _past_threshold());
+	_set_action(action_threshold, is_past_threshold());
 	_handle_input_actions();
 
 	queue_redraw();
@@ -313,11 +310,14 @@ void VirtualJoystick::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("set_threshold_ratio", "ratio"), &VirtualJoystick::set_threshold_ratio);
 	ClassRegistry::bind_method(D_METHOD("get_threshold_ratio"), &VirtualJoystick::get_threshold_ratio);
+	ClassRegistry::bind_method(D_METHOD("set_response_curve", "curve"), &VirtualJoystick::set_response_curve);
+	ClassRegistry::bind_method(D_METHOD("get_response_curve"), &VirtualJoystick::get_response_curve);
 
 	ClassRegistry::bind_method(D_METHOD("set_visibility_mode", "mode"), &VirtualJoystick::set_visibility_mode);
 	ClassRegistry::bind_method(D_METHOD("get_visibility_mode"), &VirtualJoystick::get_visibility_mode);
 
 	ClassRegistry::bind_method(D_METHOD("get_value"), &VirtualJoystick::get_value);
+	ClassRegistry::bind_method(D_METHOD("is_past_threshold"), &VirtualJoystick::is_past_threshold);
 	ClassRegistry::bind_method(D_METHOD("is_active"), &VirtualJoystick::is_active);
 
 	ClassRegistry::bind_method(D_METHOD("set_snap", "snap"), &VirtualJoystick::set_snap);
@@ -340,6 +340,7 @@ void VirtualJoystick::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "tip_size", PROPERTY_HINT_RANGE, "5,250,1"), "set_tip_size", "get_tip_size");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "deadzone_ratio", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_deadzone_ratio", "get_deadzone_ratio");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clampzone_ratio", PROPERTY_HINT_RANGE, "0,2,0.01"), "set_clampzone_ratio", "get_clampzone_ratio");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "response_curve", PROPERTY_HINT_RANGE, "0.25,4,0.01"), "set_response_curve", "get_response_curve");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "initial_offset_ratio", PROPERTY_HINT_RANGE, "0,1,0.01"), "set_initial_offset_ratio", "get_initial_offset_ratio");
 
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_left", PROPERTY_HINT_INPUT_NAME, "show_builtin,loose_mode"), "set_action_left", "get_action_left");
@@ -500,6 +501,10 @@ bool VirtualJoystick::is_active() const {
 	return is_pressed;
 }
 
+bool VirtualJoystick::is_past_threshold() const {
+	return has_input && input_vector.length() >= threshold_ratio;
+}
+
 void VirtualJoystick::set_snap(SnapMode p_snap) {
 	snap = p_snap;
 }
@@ -579,4 +584,12 @@ void VirtualJoystick::set_threshold_ratio(float p_ratio) {
 
 float VirtualJoystick::get_threshold_ratio() const {
 	return threshold_ratio;
+}
+
+void VirtualJoystick::set_response_curve(float p_curve) {
+	response_curve = CLAMP(p_curve, 0.25f, 4.0f);
+}
+
+float VirtualJoystick::get_response_curve() const {
+	return response_curve;
 }

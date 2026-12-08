@@ -6,7 +6,7 @@
 	<description>
 		Each physics step the sampler reads the move, jump, sprint and crouch actions and passes them to the controller with [method BodyController3D.set_input]. It runs before the controller, so the controller sees the input of the same step. While no key or button is held, it stays silent after one last report, so a [ScreenSampler] can feed the same controller.
 		Mouse motion turns the view only while the mouse is captured. The right stick of the first gamepad turns the view once it passes a deadzone of [code]0.2[/code].
-		The move, jump and sprint actions must exist in the Input Map. If one is missing, the sampler reads nothing and shows a warning in the inspector. The crouch action is optional, so a project made before it existed keeps working. Without it the body never crouches.
+		The move, jump and sprint actions must exist in the Input Map. If one is missing, the sampler reads nothing and shows a warning in the inspector. The crouch and lean actions are optional, so a project made before they existed keeps working. Without them the body never crouches or leans. A lean reaches the controller only when it is a [FirstPersonController3D]. A sampler that is not leaning stays silent after one last report, so it does not undo a lean the game sets.
 	</description>
 	<tutorials>
 	</tutorials>
@@ -22,6 +22,12 @@
 		</member>
 		<member name="action_jump" type="StringName" setter="set_action_jump" getter="get_action_jump" default="&amp;&quot;jump&quot;">
 			The action that jumps. The default is [code]"jump"[/code].
+		</member>
+		<member name="action_lean_left" type="StringName" setter="set_action_lean_left" getter="get_action_lean_left" default="&amp;&quot;lean_left&quot;">
+			The action that leans the head left. It only reaches a [FirstPersonController3D], through [method FirstPersonController3D.set_lean]. Holding both lean actions cancels. The default is [code]"lean_left"[/code].
+		</member>
+		<member name="action_lean_right" type="StringName" setter="set_action_lean_right" getter="get_action_lean_right" default="&amp;&quot;lean_right&quot;">
+			The action that leans the head right. The default is [code]"lean_right"[/code].
 		</member>
 		<member name="action_left" type="StringName" setter="set_action_left" getter="get_action_left" default="&amp;&quot;move_left&quot;">
 			The action that moves left. The default is [code]"move_left"[/code].
