@@ -14,7 +14,7 @@ namespace {
 
 // In the order of GraphNameSource.
 constexpr const char *SOURCE_NAMES[] = { "input_action", "autoload", "group", "singleton", "class", "method", "property", "signal", "function", "variable", "local", "file" };
-static_assert(sizeof(SOURCE_NAMES) / sizeof(SOURCE_NAMES[0]) == size_t(GraphNameSource::FILE) + 1);
+static_assert(sizeof(SOURCE_NAMES) / sizeof(SOURCE_NAMES[0]) == size_t(GraphNameSource::RESOURCE_PATH) + 1);
 
 // InputMap suggests an action at this similarity or more, so a graph does the same.
 constexpr float CLOSE_ENOUGH = 0.4f;
@@ -217,7 +217,7 @@ PackedStringArray GraphNames::get_names(GraphNameSource p_source, const StringNa
 		case GraphNameSource::FUNCTION:
 		case GraphNameSource::VARIABLE:
 		case GraphNameSource::LOCAL:
-		case GraphNameSource::FILE:
+		case GraphNameSource::RESOURCE_PATH:
 			return PackedStringArray();
 	}
 	return PackedStringArray();
