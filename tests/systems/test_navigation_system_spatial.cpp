@@ -771,6 +771,63 @@ TEST_SUITE("[Navigation3D]") {
 		Vector<Vector3> simplified_path = NavigationSystem3D::get_singleton()->simplify_path(source_path, simplify_epsilon);
 		CHECK_EQ(simplified_path.size(), 4);
 	}
+
+	// Each square is a region of its own, so only the edge connection margin can join them.
+	struct SquareRowResult {
+		int connections = 0;
+		real_t distance_to_target = 0.0;
+	};
+
+	static SquareRowResult connect_square_row(int p_count, const Vector3 &p_step) {
+		NavigationSystem3D *navigation_system = NavigationSystem3D::get_singleton();
+		Ref<NavigationMesh> square = memnew(NavigationMesh);
+		square->set_vertices(Vector<Vector3>({ Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(1, 0, 1), Vector3(0, 0, 1) }));
+		square->add_polygon(Vector<int>({ 0, 1, 2, 3 }));
+
+		RID map = navigation_system->map_create();
+		navigation_system->map_set_active(map, true);
+		navigation_system->map_set_use_async_iterations(map, false);
+		Vector<RID> regions;
+		for (int i = 0; i < p_count; i++) {
+			RID region = navigation_system->region_create();
+			navigation_system->region_set_use_async_iterations(region, false);
+			navigation_system->region_set_map(region, map);
+			navigation_system->region_set_transform(region, Transform3D(Basis(), p_step * i));
+			navigation_system->region_set_navigation_mesh(region, square);
+			regions.push_back(region);
+		}
+		navigation_system->physics_process(0.0); // Give server some cycles to commit.
+
+		const Vector3 target = p_step * (p_count - 1) + Vector3(0.5, 0, 0.5);
+		const Vector<Vector3> path = navigation_system->map_get_path(map, Vector3(0.5, 0, 0.5), target, true);
+		SquareRowResult result;
+		result.connections = navigation_system->get_process_info(NavigationSystem3D::INFO_EDGE_CONNECTION_COUNT);
+		result.distance_to_target = path.is_empty() ? 1e9 : path[path.size() - 1].distance_to(target);
+
+		for (const RID &region : regions) {
+			navigation_system->free_rid(region);
+		}
+		navigation_system->free_rid(map);
+		navigation_system->physics_process(0.0); // Give server some cycles to commit.
+		return result;
+	}
+
+	TEST_CASE("[NavigationSystem3D] Regions across a gap under the margin connect along any axis") {
+		// The default margin is 0.25. The path reaching the far square shows every neighbor pair joined.
+		const SquareRowResult along_x = connect_square_row(5, Vector3(1.1, 0, 0));
+		CHECK_GT(along_x.connections, 0);
+		CHECK_LT(along_x.distance_to_target, 0.1);
+
+		const SquareRowResult along_z = connect_square_row(5, Vector3(0, 0, 1.1));
+		CHECK_GT(along_z.connections, 0);
+		CHECK_LT(along_z.distance_to_target, 0.1);
+	}
+
+	TEST_CASE("[NavigationSystem3D] Regions across a gap over the margin stay apart") {
+		const SquareRowResult apart = connect_square_row(5, Vector3(2.0, 0, 0));
+		CHECK_EQ(apart.connections, 0);
+		CHECK_GT(apart.distance_to_target, 1.0);
+	}
 }
 
 } // namespace TestNavigationSystem3D
