@@ -153,7 +153,7 @@ TEST_CASE("[Stage][GraphScript] A variable typed as an entity class keeps its li
 	memdelete(root);
 }
 
-TEST_CASE("[GraphScript] A new type drops the hint of a variable") {
+TEST_CASE("[GraphScript] A new type drops the class of a variable and keeps another hint") {
 	Ref<GraphScript> script;
 	script.instantiate();
 	CHECK(script->add_variable("look", Variant::OBJECT) == OK);
@@ -164,6 +164,12 @@ TEST_CASE("[GraphScript] A new type drops the hint of a variable") {
 	CHECK(script->set_variable_type("look", Variant::INT) == OK);
 	CHECK(script->get_variable("look")->hint == PROPERTY_HINT_NONE);
 	CHECK(script->get_variable("look")->hint_string.is_empty());
+
+	CHECK(script->add_variable("speed", Variant::INT) == OK);
+	CHECK(script->set_variable_hint("speed", PROPERTY_HINT_RANGE, "0,10") == OK);
+	CHECK(script->set_variable_type("speed", Variant::FLOAT) == OK);
+	CHECK(script->get_variable("speed")->hint == PROPERTY_HINT_RANGE);
+	CHECK(script->get_variable("speed")->hint_string == "0,10");
 }
 
 // A placeholder exists only in an editor build.

@@ -83,6 +83,7 @@ TEST_CASE("[Stage][GraphScript] A step parameter lists the names of its source")
 	graph.set(4, "class", "\"Entity\"");
 	graph.add(5, "input_action");
 	graph.add(6, "connect");
+	graph.add(7, "call_method");
 	ProjectSettings::get_singleton()->set_setting(ACTION, Dictionary());
 
 	const Ref<GraphScript> &script = graph.script;
@@ -95,6 +96,7 @@ TEST_CASE("[Stage][GraphScript] A step parameter lists the names of its source")
 	const PackedStringArray methods = script->get_parameter_names("main", 4, "method");
 	CHECK(methods.has("add_child"));
 	CHECK_FALSE(methods.has("translate"));
+	CHECK(script->get_parameter_names("main", 7, "method").is_empty());
 	CHECK(script->get_parameter_names("main", 5, "action").has("graph_names_jump"));
 	CHECK(script->get_parameter_names("main", 6, "method").has("heal"));
 	CHECK(script->get_parameter_names("main", 5, "state").is_empty());

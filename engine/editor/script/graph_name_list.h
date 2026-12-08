@@ -10,7 +10,7 @@ class ItemList;
 class LineEdit;
 
 // A search box over the names a step parameter may hold. A pick goes to the callback given with the names.
-class GraphNameList : public PopupPanel {
+class GraphNameList final : public PopupPanel {
 	ORBLIT_CLASS(GraphNameList, PopupPanel);
 
 	PackedStringArray names;

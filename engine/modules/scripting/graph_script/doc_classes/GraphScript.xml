@@ -101,7 +101,7 @@
 			<param index="1" name="step" type="int" />
 			<param index="2" name="parameter" type="String" />
 			<description>
-				Returns the names that [param parameter] of a step may hold, sorted. An Input action step lists the project's input actions. A Call method step lists the methods of the class it names, or of the base type when it names none. A Get step lists the variables of this script.
+				Returns the names that [param parameter] of a step may hold, sorted. An Input action step lists the project's input actions. A Call method step lists the methods of the class it names, and nothing until it names one. A Get step lists the variables of this script.
 				Returns an empty array for a parameter that takes any text, a path to a file, or a step that does not exist. The editor offers these names in a list, and a step still takes a name that is not in it.
 			</description>
 		</method>

@@ -7,6 +7,7 @@
 #include "graph_names.h"
 
 #include "core/config/engine.h"
+#include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
 #include "core/io/resource_loader.h"
@@ -164,8 +165,10 @@ String resolve_autoload(GraphCompiledStep &p_step, const Vector<StringName> &p_v
 		return problem;
 	}
 	const String name = p_step.parameters["name"];
-	const PackedStringArray names = GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName());
-	return names.has(name) ? String() : unknown_name("autoload", name, names);
+	if (ProjectSettings::get_singleton()->has_autoload(name)) {
+		return String();
+	}
+	return unknown_name("autoload", name, GraphNames::get_names(GraphNameSource::AUTOLOAD, StringName()));
 }
 
 String resolve_preload(GraphCompiledStep &p_step, const Vector<StringName> &p_variables) {
@@ -201,9 +204,11 @@ String resolve_input_action(GraphCompiledStep &p_step, const Vector<StringName> 
 		return vformat("the state '%s' is not known. Use pressed, released, just_pressed or just_released.", state);
 	}
 	const String action = p_step.parameters["action"];
-	const PackedStringArray names = GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName());
 	// A game can add actions to the InputMap while it runs, so those count too.
-	return names.has(action) || InputMap::get_singleton()->has_action(action) ? String() : unknown_name("input action", action, names);
+	if (ProjectSettings::get_singleton()->has_setting("input/" + action) || InputMap::get_singleton()->has_action(action)) {
+		return String();
+	}
+	return unknown_name("input action", action, GraphNames::get_names(GraphNameSource::INPUT_ACTION, StringName()));
 }
 
 // A group need not be global, so any name passes here and the warnings point out a likely typo.
