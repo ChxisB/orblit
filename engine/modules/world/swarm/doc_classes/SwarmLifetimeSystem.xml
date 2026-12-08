@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwarmLifetimeSystem" inherits="SwarmSystem" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A stock system that destroys motes when their time runs out, in native code on the worker threads.
+	</brief_description>
+	<description>
+		Each time its phase runs, the system takes the frame time off a [float] field of every mote that has it. A mote whose field reaches zero is destroyed when the system ends. It suits shots, sparks and anything else that expires.
+		Set [member remaining_source], then pass the system to [method SwarmSchedule.add_system]. The system finds its component itself, so the options need no [code]with[/code]. The component must exist in the world before the system is added. A source that cannot be used prints why, and the system is not added.
+		The schedule reads the source when the system is added and runs a copy. A change to the source after that does nothing. A script that extends this class does not change what the system does.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="remaining_source" type="String" setter="set_remaining_source" getter="get_remaining_source" default="&quot;&quot;">
+			The [float] field that holds the seconds a mote has left, as [code]"Component.field"[/code].
+		</member>
+	</members>
+</class>
