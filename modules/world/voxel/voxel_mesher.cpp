@@ -3,6 +3,8 @@
 
 #include "voxel_mesher.h"
 
+#include "core/containers/hashfuncs.h"
+
 // Corners of a cell number x as bit 0, y as bit 1 and z as bit 2. The first four edges run
 // along x, the next four along y and the last four along z.
 static constexpr int EDGES[12][2] = {
@@ -13,6 +15,19 @@ static constexpr int EDGES[12][2] = {
 
 static Vector3 corner_position(int in_corner) {
 	return Vector3(in_corner & 1, (in_corner >> 1) & 1, (in_corner >> 2) & 1);
+}
+
+Vector3 VoxelMesher::jitter_offset(const Vector3i &in_cell) {
+	uint32_t h = hash_murmur3_one_32(uint32_t(in_cell.x));
+	h = hash_murmur3_one_32(uint32_t(in_cell.y), h);
+	h = hash_murmur3_one_32(uint32_t(in_cell.z), h);
+	Vector3 offset;
+	for (int axis = 0; axis < 3; axis++) {
+		h = hash_fmix32(h + 0x9E3779B9u);
+		// The top 24 bits fill a float exactly, so the result is in [-0.5, 0.5).
+		offset[axis] = float(h >> 8) / float(1 << 24) - 0.5f;
+	}
+	return offset;
 }
 
 void VoxelMesher::add_cell_vertex(int in_x_arg, int in_y_arg, int in_z) {
@@ -40,8 +55,12 @@ void VoxelMesher::add_cell_vertex(int in_x_arg, int in_y_arg, int in_z) {
 	}
 	// The padded grid starts one sample before the chunk.
 	const Vector3 cell(in_x_arg - 1, in_y_arg - 1, in_z - 1);
+	Vector3 position = (cell + sum / float(crossings)) * scale;
+	if (style.jitter != 0.0f) {
+		position += jitter_offset(style.cell_origin + Vector3i(in_x_arg - 1, in_y_arg - 1, in_z - 1)) * (style.jitter * scale);
+	}
 	cell_vertex[cell_index(in_x_arg, in_y_arg, in_z)] = output.vertices.size();
-	output.vertices.push_back((cell + sum / float(crossings)) * scale);
+	output.vertices.push_back(position);
 	output.normals.push_back(gradient.length_squared() > 0.0f ? gradient.normalized() : Vector3(0, 1, 0));
 }
 
@@ -119,9 +138,47 @@ void VoxelMesher::add_skirts(float in_depth) {
 	}
 }
 
-const VoxelMesher::Output &VoxelMesher::build(const int16_t *in_padded, float in_voxel_size, float in_skirt_depth) {
+void VoxelMesher::flatten(const Output &in_source, Output &out_flat_arg) {
+	out_flat_arg.vertices.clear();
+	out_flat_arg.normals.clear();
+	out_flat_arg.indices.clear();
+	out_flat_arg.colors.clear();
+	out_flat_arg.surface_index_count = in_source.surface_index_count;
+	for (uint32_t i = 0; i < in_source.indices.size(); i += 3) {
+		const Vector3 a = in_source.vertices[in_source.indices[i]];
+		const Vector3 b = in_source.vertices[in_source.indices[i + 1]];
+		const Vector3 c = in_source.vertices[in_source.indices[i + 2]];
+		// Clockwise winding, so this is the normal that points out of the face.
+		const Vector3 face = (a - c).cross(a - b);
+		const Vector3 normal = face.length_squared() > 0.0f ? face.normalized() : in_source.normals[in_source.indices[i]];
+		for (const Vector3 &corner : { a, b, c }) {
+			out_flat_arg.indices.push_back(out_flat_arg.vertices.size());
+			out_flat_arg.vertices.push_back(corner);
+			out_flat_arg.normals.push_back(normal);
+		}
+	}
+}
+
+void VoxelMesher::color_faces(Output &out_flat_arg, const VoxelPalette &in_palette, float in_origin_height) {
+	out_flat_arg.colors.resize(out_flat_arg.vertices.size());
+	for (uint32_t i = 0; i < out_flat_arg.indices.size(); i += 3) {
+		const Vector3 a = out_flat_arg.vertices[out_flat_arg.indices[i]];
+		const Vector3 b = out_flat_arg.vertices[out_flat_arg.indices[i + 1]];
+		const Vector3 c = out_flat_arg.vertices[out_flat_arg.indices[i + 2]];
+		const bool skirt = i >= out_flat_arg.surface_index_count;
+		const float height = skirt ? MAX(a.y, MAX(b.y, c.y)) : (a.y + b.y + c.y) / 3.0f;
+		const Vector3 normal = skirt ? Vector3(0, 1, 0) : out_flat_arg.normals[out_flat_arg.indices[i]];
+		const Color color = in_palette.get_color(in_origin_height + height, normal);
+		for (uint32_t k = 0; k < 3; k++) {
+			out_flat_arg.colors[out_flat_arg.indices[i + k]] = color;
+		}
+	}
+}
+
+const VoxelMesher::Output &VoxelMesher::build(const int16_t *in_padded, float in_voxel_size, float in_skirt_depth, const VoxelMeshStyle &in_style) {
 	grid = in_padded;
 	scale = in_voxel_size;
+	style = in_style;
 	output.vertices.clear();
 	output.normals.clear();
 	output.indices.clear();
@@ -146,5 +203,12 @@ const VoxelMesher::Output &VoxelMesher::build(const int16_t *in_padded, float in
 	if (in_skirt_depth > 0.0f) {
 		add_skirts(in_skirt_depth);
 	}
-	return output;
+	if (!in_style.flat) {
+		return output;
+	}
+	flatten(output, flat);
+	if (in_style.palette != nullptr) {
+		color_faces(flat, *in_style.palette, in_style.cell_origin.y * in_voxel_size);
+	}
+	return flat;
 }
