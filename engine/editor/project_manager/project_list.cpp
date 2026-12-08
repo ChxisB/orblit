@@ -20,6 +20,7 @@
 #include "scene/resources/image_texture.h"
 #include "scene/ui/button.h"
 #include "scene/ui/dialogs.h"
+#include "scene/ui/flow_container.h"
 #include "scene/ui/grid_container.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
@@ -412,8 +413,10 @@ ProjectListItemControl::ProjectListItemControl() {
 	title_hb->add_child(menu_button);
 	menu_button->connect(SceneStringName(pressed), callable_mp(this, &ProjectListItemControl::_request_menu));
 
-	HBoxContainer *pill_hb = memnew(HBoxContainer);
-	pill_hb->add_theme_constant_override("separation", 6 * EDSCALE);
+	// Pills that do not fit wrap onto a new line, so one card cannot widen its column.
+	HFlowContainer *pill_hb = memnew(HFlowContainer);
+	pill_hb->add_theme_constant_override("h_separation", 6 * EDSCALE);
+	pill_hb->add_theme_constant_override("v_separation", 6 * EDSCALE);
 	body->add_child(pill_hb);
 
 	missing_pill = memnew(Label);

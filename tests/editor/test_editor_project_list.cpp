@@ -108,6 +108,12 @@ TEST_CASE("[Editor][ProjectList] Cards sit two to a row with the name over the v
 	CHECK(second->get_position().y == first->get_position().y);
 	CHECK(second->get_position().x > first->get_position().x + first->get_size().x);
 
+	first->set_tags(PackedStringArray({ "multiplayer prototype", "procedural terrain" }), list);
+	first->set_last_edited_info("Monday 8 December 2026 at 14:32");
+	Stage::get_singleton()->process(0);
+	CHECK_MESSAGE(grid->get_size().x <= list->get_size().x, "Long tags and a long date wrap instead of widening the grid.");
+	CHECK(first->get_size().x == second->get_size().x);
+
 	memdelete(list);
 }
 
