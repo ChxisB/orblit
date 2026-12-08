@@ -267,8 +267,8 @@ void register_system_types() {
 	ORBLIT_REGISTER_ABSTRACT_CLASS(PhysicsDirectSpaceState2D);
 	ORBLIT_REGISTER_VIRTUAL_CLASS(PhysicsDirectSpaceState2DExtension);
 
-	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem2DExtensionRayResult, "Vector2 position;Vector2 normal;RID rid;ObjectID collider_id;Object *collider;int shape");
-	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem2DExtensionShapeResult, "RID rid;ObjectID collider_id;Object *collider;int shape");
+	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem2DExtensionRayResult, "Vector2 position;Vector2 normal;RID rid;ObjectID collider_id;int shape");
+	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem2DExtensionShapeResult, "RID rid;ObjectID collider_id;int shape");
 	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem2DExtensionShapeRestInfo, "Vector2 point;Vector2 normal;RID rid;ObjectID collider_id;int shape;Vector2 linear_velocity");
 	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem2DExtensionMotionResult, "Vector2 travel;Vector2 remainder;Vector2 collision_point;Vector2 collision_normal;Vector2 collider_velocity;real_t collision_depth;real_t collision_safe_fraction;real_t collision_unsafe_fraction;int collision_local_shape;ObjectID collider_id;RID collider;int collider_shape");
 
@@ -315,8 +315,8 @@ void register_system_types() {
 	ORBLIT_REGISTER_VIRTUAL_CLASS(PhysicsDirectSpaceState3DExtension)
 	ORBLIT_REGISTER_VIRTUAL_CLASS(PhysicsSystem3DRenderingSystemHandler)
 
-	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionRayResult, "Vector3 position;Vector3 normal;RID rid;ObjectID collider_id;Object *collider;int shape;int face_index");
-	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionShapeResult, "RID rid;ObjectID collider_id;Object *collider;int shape");
+	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionRayResult, "Vector3 position;Vector3 normal;RID rid;ObjectID collider_id;int shape;int face_index");
+	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionShapeResult, "RID rid;ObjectID collider_id;int shape");
 	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionShapeRestInfo, "Vector3 point;Vector3 normal;RID rid;ObjectID collider_id;int shape;Vector3 linear_velocity");
 	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionMotionCollision, "Vector3 position;Vector3 normal;Vector3 collider_velocity;Vector3 collider_angular_velocity;real_t depth;int local_shape;ObjectID collider_id;RID collider;int collider_shape");
 	ORBLIT_REGISTER_NATIVE_STRUCT(PhysicsSystem3DExtensionMotionResult, "Vector3 travel;Vector3 remainder;real_t collision_depth;real_t collision_safe_fraction;real_t collision_unsafe_fraction;PhysicsSystem3DExtensionMotionCollision collisions[32];int collision_count");
