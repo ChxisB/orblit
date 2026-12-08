@@ -14,6 +14,9 @@ namespace WaterShader {
 // The lake needs a table of waves as long as the renderer draws. The river needs no table.
 constexpr const char *TERMS_MARK = "%TERMS%";
 
+// The fewest depth bands a low poly surface can have. One band would be a flat color.
+constexpr int MIN_POLY_STEPS = 2;
+
 constexpr const char *COMMON = R"GLSL(
 uniform float time = 0.0;
 uniform vec3 shallow_color : source_color = vec3(0.2, 0.55, 0.6);
@@ -21,6 +24,9 @@ uniform vec3 deep_color : source_color = vec3(0.02, 0.12, 0.25);
 uniform float clarity = 2.5;
 uniform float refraction = 0.05;
 uniform float foam_depth = 0.35;
+// Zero draws smooth water. A step count draws flat faces, bands the depth color in that many
+// steps and gives the foam a hard edge.
+uniform float poly_steps = 0.0;
 // The compatibility renderer keeps depth from -1 to 1. The others keep it from 0 to 1.
 uniform float depth_is_signed = 0.0;
 uniform sampler2D depth_texture : hint_depth_texture, repeat_disable, filter_nearest;
@@ -36,9 +42,13 @@ float water_depth(vec2 screen_uv, float surface_z, mat4 inv_projection) {
 }
 
 void shade(vec2 screen_uv, float depth, vec3 normal, float extra_foam, out vec3 albedo, out vec3 emission, out float roughness) {
+	bool poly = poly_steps > 0.0;
 	float deep = clamp(depth / clarity, 0.0, 1.0);
-	float shore = 1.0 - smoothstep(0.0, foam_depth, depth);
-	float foam = clamp(shore * (0.65 + 0.35 * sin(time * 1.7 + depth * 9.0)) + extra_foam, 0.0, 1.0);
+	deep = poly ? floor(deep * poly_steps) / poly_steps : deep;
+	float shore = poly ? 1.0 - step(foam_depth, depth) : 1.0 - smoothstep(0.0, foam_depth, depth);
+	float pulse = poly ? 1.0 : 0.65 + 0.35 * sin(time * 1.7 + depth * 9.0);
+	float foam = clamp(shore * pulse + extra_foam, 0.0, 1.0);
+	foam = poly ? step(0.5, foam) : foam;
 	vec3 behind = textureLod(screen_texture, screen_uv + normal.xy * refraction * (1.0 - deep), 0.0).rgb;
 	float body = mix(0.1, 1.0, deep);
 	albedo = mix(mix(shallow_color, deep_color, deep) * body, vec3(0.9), foam);
@@ -73,6 +83,9 @@ void vertex() {
 }
 
 void fragment() {
+	if (poly_steps > 0.0) {
+		NORMAL = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	}
 	float depth = water_depth(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX);
 	vec3 albedo;
 	vec3 emitted;
@@ -109,6 +122,9 @@ void fragment() {
 	vec2 travel = direction * (2.0 / tile_size);
 	float wobble = mix(ripple(UV - travel * phase_a), ripple(UV - travel * phase_b), blend);
 	vec3 normal = normalize(NORMAL + vec3(wobble, 0.0, wobble * 0.5) * ripple_strength);
+	if (poly_steps > 0.0) {
+		normal = normalize(cross(dFdx(VERTEX), dFdy(VERTEX)));
+	}
 	float depth = water_depth(SCREEN_UV, VERTEX.z, INV_PROJECTION_MATRIX);
 	vec3 albedo;
 	vec3 emitted;

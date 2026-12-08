@@ -9,6 +9,7 @@
 		Changing [member curve], [member width] or [member sample_step] queues one bake for the end of the frame. Many changes in one frame cost one bake. A bake of the largest river took about two milliseconds in a test on an Apple M-series CPU.
 		The width is the same along the whole river. The bake does not look at other bodies, so water does not stop at rocks.
 		While the entity is in the stage, [WaterSystem] reads the river for height and flow. The strip is level across, and the height is the Y of the curve point in the entity frame. The flow is multiplied by [member flow_speed].
+		Set [member style] to [constant STYLE_LOW_POLY] for faceted water. The faces are the quads of the strip, so a bend shows as steps and a larger [member sample_step] gives longer faces. The ripples are off in that style.
 		The river has no mesh of its own to edit. Do not set [member MeshInstance3D.mesh] or [member GeometryInstance3D.material_override], because the entity writes both.
 	</description>
 	<tutorials>
@@ -37,6 +38,9 @@
 		<member name="clarity" type="float" setter="set_clarity" getter="get_clarity" default="2.5">
 			The depth in meters at which the water is [member deep_color]. It cannot go below [code]0.1[/code].
 		</member>
+		<member name="color_steps" type="int" setter="set_color_steps" getter="get_color_steps" default="4">
+			How many bands the depth color has when [member style] is [constant STYLE_LOW_POLY]. It cannot go below [code]2[/code]. The smooth style ignores it.
+		</member>
 		<member name="curve" type="Curve3D" setter="set_curve" getter="get_curve">
 			The path of the river. A river with no curve gets a straight curve of two points that runs 24 meters down [code]-Z[/code] when it enters the stage. The entity bakes again each time the curve changes.
 		</member>
@@ -52,8 +56,19 @@
 		<member name="shallow_color" type="Color" setter="set_shallow_color" getter="get_shallow_color" default="Color(0.2, 0.55, 0.6, 1)">
 			The colour of shallow water.
 		</member>
+		<member name="style" type="int" setter="set_style" getter="get_style" enum="River3D.Style" default="0">
+			How the water is shaded. Low poly shades every face of the strip flat, bands the depth color in [member color_steps] steps and gives the foam a hard edge. The flow and the height that [WaterSystem] reads are the same in both styles.
+		</member>
 		<member name="width" type="float" setter="set_width" getter="get_width" default="4.0">
 			The width of the river in meters. It cannot go below [code]0.1[/code].
 		</member>
 	</members>
+	<constants>
+		<constant name="STYLE_SMOOTH" value="0" enum="Style">
+			The surface is smooth, with ripples that follow the flow.
+		</constant>
+		<constant name="STYLE_LOW_POLY" value="1" enum="Style">
+			Every face of the strip is flat. A larger [member sample_step] gives longer faces.
+		</constant>
+	</constants>
 </class>
