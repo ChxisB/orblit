@@ -7,7 +7,7 @@ def configure(env):
 
 
 def get_doc_classes():
-    return ["NetworkSimulator", "NetworkClock"]
+    return ["NetworkSimulator", "NetworkClock", "RemoteInterpolator"]
 
 
 def get_doc_path():

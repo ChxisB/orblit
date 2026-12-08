@@ -4,10 +4,28 @@
 #pragma once
 
 #include "voxel_chunk.h"
+#include "voxel_palette.h"
 
 #include "core/containers/hash_set.h"
 #include "core/containers/local_vector.h"
+#include "core/math/color.h"
 #include "core/math/vector3.h"
+#include "core/math/vector3i.h"
+
+// How a mesh looks beyond the shape of the surface. The default is the smooth mesh.
+struct VoxelMeshStyle {
+	// Gives each triangle its own three vertices and the normal of its face.
+	bool flat = false;
+	// Moves each vertex by up to half of this many voxels along each axis, from a hash of its
+	// global cell. Zero leaves the vertices where the samples put them.
+	float jitter = 0.0f;
+	// The global cell of the chunk's first cell, in cells of the mesh being built. It makes the
+	// jitter of a cell the same in every chunk that holds the cell.
+	Vector3i cell_origin;
+	// Colors the faces of a flat mesh by height and slope. A smooth mesh has no faces to color,
+	// so it ignores the palette.
+	const VoxelPalette *palette = nullptr;
+};
 
 // Builds the surface of one chunk from its 18 cubed padded samples with surface nets: one vertex
 // in each cell the surface crosses, one quad for each grid edge it crosses. A chunk makes the
@@ -22,6 +40,8 @@ public:
 		LocalVector<Vector3> vertices;
 		LocalVector<Vector3> normals;
 		LocalVector<int32_t> indices;
+		// One color for each vertex, or none when the style has no palette.
+		LocalVector<Color> colors;
 		// The indices before any skirt, which are the surface itself.
 		uint32_t surface_index_count = 0;
 	};
@@ -34,8 +54,10 @@ private:
 	LocalVector<int32_t> skirt_vertex; // Skirt vertex of each vertex, or -1.
 	HashSet<uint64_t> edges; // Directed edges of the surface.
 	Output output;
+	Output flat;
 	const int16_t *grid = nullptr;
 	float scale = 1.0f;
+	VoxelMeshStyle style;
 
 	int16_t sample(int p_x, int p_y, int p_z) const { return grid[(p_z * P + p_y) * P + p_x]; }
 	static int cell_index(int p_x, int p_y, int p_z) { return (p_z * CELLS + p_y) * CELLS + p_x; }
@@ -50,5 +72,19 @@ public:
 	// `p_voxel_size` is the size of a voxel in the units of the vertices. A skirt depth above zero
 	// hangs a wall of that depth from every open edge of the surface, against the normal, which
 	// hides the crack where this chunk meets a chunk of another level of detail.
-	const Output &build(const int16_t *p_padded, float p_voxel_size, float p_skirt_depth = 0.0f);
+	const Output &build(const int16_t *p_padded, float p_voxel_size, float p_skirt_depth = 0.0f, const VoxelMeshStyle &p_style = VoxelMeshStyle());
+
+	// Unwelds every triangle of `p_source` into three vertices that carry the normal of the
+	// face, so the indices run in order. A triangle with no area keeps the normal of its first
+	// vertex. The winding and `surface_index_count` stay.
+	static void flatten(const Output &p_source, Output &r_flat);
+
+	// Gives every vertex of a flat mesh the palette color of its face. `p_origin_height` is the
+	// height of the mesh's local zero. A skirt takes the color of level ground at the height it
+	// hangs from, so a wall at a seam does not show as a cliff.
+	static void color_faces(Output &r_flat, const VoxelPalette &p_palette, float p_origin_height);
+
+	// The offset of the vertex in a global cell, each axis from -0.5 up to 0.5 voxels. It is a
+	// function of the cell alone, so two chunks that hold the cell agree.
+	static Vector3 jitter_offset(const Vector3i &p_cell);
 };

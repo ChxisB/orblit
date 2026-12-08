@@ -59,12 +59,30 @@ float CameraBoom3D::_get_reach(const Vector3 &p_pivot, const Vector3 &p_target) 
 	return MAX(float(safe) * path - margin, 0.0f);
 }
 
+// The shake is a turn on the held node, added to whatever turn the node already has.
+// shortcut: the swap subtracts Euler angles, which is exact only for the small turns a shake makes. Keep the shake under about 10 degrees.
+void CameraBoom3D::_shake_held(float p_delta) {
+	trauma = CameraTrauma::step(trauma, p_delta);
+	Entity3D *camera = get_held();
+	if (camera == nullptr) {
+		return;
+	}
+	const Vector3 shake = shake_angle > 0.0f ? CameraTrauma::shake(shake_angle, trauma) : Vector3();
+	if (shake != applied_shake) {
+		camera->set_rotation(camera->get_rotation() - applied_shake + shake);
+		applied_shake = shake;
+	}
+}
+
 void CameraBoom3D::follow(float p_delta) {
 	if (!is_inside_stage()) {
 		return;
 	}
 	const Vector3 pivot = get_global_position();
-	const Vector3 target = boom_target(pivot, get_global_basis(), shoulder_offset, length);
+	trailing_pivot = has_followed ? trail_pivot(trailing_pivot, pivot, camera_lag, p_delta) : pivot;
+	shoulder_side = has_followed ? ease_side(shoulder_side, swap_shoulder, shoulder_swap_speed, p_delta) : (swap_shoulder ? -1.0f : 1.0f);
+	// The sweep still starts at the real pivot, so a trailing camera does not start inside a wall behind the player.
+	const Vector3 target = boom_target(pivot, get_global_basis(), Vector2(shoulder_offset.x * shoulder_side, shoulder_offset.y), length) + (trailing_pivot - pivot);
 	const Vector3 path = target - pivot;
 	if (path.length_squared() <= CMP_EPSILON2) {
 		hit_length = 0.0f;
@@ -77,6 +95,7 @@ void CameraBoom3D::follow(float p_delta) {
 	if (Entity3D *camera = get_held()) {
 		camera->set_global_position(pivot + path.normalized() * hit_length);
 	}
+	_shake_held(p_delta);
 }
 
 void CameraBoom3D::set_probe_radius(float p_radius) {
@@ -90,6 +109,7 @@ void CameraBoom3D::set_mask(uint32_t p_mask) {
 }
 
 void CameraBoom3D::register_members() {
+	ClassRegistry::bind_method(D_METHOD("add_trauma", "amount"), &CameraBoom3D::add_trauma);
 	ClassRegistry::bind_method(D_METHOD("get_hit_length"), &CameraBoom3D::get_hit_length);
 
 	ClassRegistry::bind_method(D_METHOD("set_length", "length"), &CameraBoom3D::set_length);
@@ -104,6 +124,14 @@ void CameraBoom3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_margin"), &CameraBoom3D::get_margin);
 	ClassRegistry::bind_method(D_METHOD("set_ease_speed", "speed"), &CameraBoom3D::set_ease_speed);
 	ClassRegistry::bind_method(D_METHOD("get_ease_speed"), &CameraBoom3D::get_ease_speed);
+	ClassRegistry::bind_method(D_METHOD("set_swap_shoulder", "swap"), &CameraBoom3D::set_swap_shoulder);
+	ClassRegistry::bind_method(D_METHOD("is_swap_shoulder"), &CameraBoom3D::is_swap_shoulder);
+	ClassRegistry::bind_method(D_METHOD("set_shoulder_swap_speed", "speed"), &CameraBoom3D::set_shoulder_swap_speed);
+	ClassRegistry::bind_method(D_METHOD("get_shoulder_swap_speed"), &CameraBoom3D::get_shoulder_swap_speed);
+	ClassRegistry::bind_method(D_METHOD("set_camera_lag", "lag"), &CameraBoom3D::set_camera_lag);
+	ClassRegistry::bind_method(D_METHOD("get_camera_lag"), &CameraBoom3D::get_camera_lag);
+	ClassRegistry::bind_method(D_METHOD("set_shake_angle", "angle"), &CameraBoom3D::set_shake_angle);
+	ClassRegistry::bind_method(D_METHOD("get_shake_angle"), &CameraBoom3D::get_shake_angle);
 
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "length", PROPERTY_HINT_RANGE, "0,20,0.1,or_greater,suffix:m"), "set_length", "get_length");
 	ADD_PROPERTY(PropertyInfo(Variant::VECTOR2, "shoulder_offset", PROPERTY_HINT_RANGE, "-3,3,0.05,or_less,or_greater,suffix:m"), "set_shoulder_offset", "get_shoulder_offset");
@@ -111,4 +139,8 @@ void CameraBoom3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_mask", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_collision_mask", "get_collision_mask");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "margin", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:m"), "set_margin", "get_margin");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "ease_speed", PROPERTY_HINT_RANGE, "0,30,0.1,or_greater"), "set_ease_speed", "get_ease_speed");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "swap_shoulder"), "set_swap_shoulder", "is_swap_shoulder");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "shoulder_swap_speed", PROPERTY_HINT_RANGE, "0,30,0.1,or_greater"), "set_shoulder_swap_speed", "get_shoulder_swap_speed");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "camera_lag", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater,suffix:s"), "set_camera_lag", "get_camera_lag");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "shake_angle", PROPERTY_HINT_RANGE, "0,10,0.1,radians_as_degrees"), "set_shake_angle", "get_shake_angle");
 }

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "../device_sampler.h"
+#include "../first_person_controller.h"
 #include "../screen_sampler.h"
 #include "controller_double.h"
 
@@ -41,7 +42,7 @@ struct Rig {
 
 // The input state outlives an erased action, so every rig adds fresh names.
 struct DeviceActions {
-	StringName left, right, forward, back, jump, sprint;
+	StringName left, right, forward, back, jump, sprint, lean_left, lean_right;
 
 	DeviceActions() {
 		static int serial = 0;
@@ -52,10 +53,12 @@ struct DeviceActions {
 		back = add(prefix + "back");
 		jump = add(prefix + "jump");
 		sprint = add(prefix + "sprint");
+		lean_left = add(prefix + "lean_left");
+		lean_right = add(prefix + "lean_right");
 	}
 
 	~DeviceActions() {
-		for (const StringName &action : { left, right, forward, back, jump, sprint }) {
+		for (const StringName &action : { left, right, forward, back, jump, sprint, lean_left, lean_right }) {
 			InputMap::get_singleton()->erase_action(action);
 		}
 	}
@@ -72,6 +75,8 @@ struct DeviceActions {
 		p_sampler->set_action_back(back);
 		p_sampler->set_action_jump(jump);
 		p_sampler->set_action_sprint(sprint);
+		p_sampler->set_action_lean_left(lean_left);
+		p_sampler->set_action_lean_right(lean_right);
 	}
 };
 
@@ -153,6 +158,83 @@ TEST_CASE("[Stage][DeviceSampler] A project with no crouch action still walks") 
 	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
 	CHECK(sampler->get_configuration_warnings().is_empty());
 	Input::get_singleton()->action_release(actions.forward);
+}
+
+// A first person controller beside the test controller, for the actions only a head can take.
+static FirstPersonController3D *add_head(Rig &p_rig) {
+	FirstPersonController3D *head = memnew(FirstPersonController3D);
+	head->set_name("Head");
+	p_rig.body->add_child(head);
+	return head;
+}
+
+TEST_CASE("[Stage][DeviceSampler] Lean actions lean a first person controller and both together cancel") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	sampler->set_controller(EntityPath("../Body/Head"));
+	FirstPersonController3D *head = add_head(rig);
+	rig.enter();
+	Input *input = Input::get_singleton();
+
+	input->action_press(actions.lean_right);
+	rig.step();
+	CHECK(head->get_lean() == 1.0f);
+
+	input->action_press(actions.lean_left);
+	rig.step();
+	CHECK(head->get_lean() == 0.0f);
+
+	input->action_release(actions.lean_right);
+	rig.step();
+	CHECK(head->get_lean() == -1.0f);
+
+	input->action_release(actions.lean_left);
+	rig.step();
+	CHECK(head->get_lean() == 0.0f);
+}
+
+TEST_CASE("[Stage][DeviceSampler] An idle lean pair leaves a lean the game set") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	sampler->set_controller(EntityPath("../Body/Head"));
+	FirstPersonController3D *head = add_head(rig);
+	head->set_lean(1.0f);
+	rig.enter();
+
+	rig.step();
+	rig.step();
+	CHECK(head->get_lean() == 1.0f);
+}
+
+TEST_CASE("[Stage][DeviceSampler] A project with no lean actions does not lean and raises no warning") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	sampler->set_controller(EntityPath("../Body/Head"));
+	sampler->set_action_lean_left("sampler_test_no_such_lean_left");
+	sampler->set_action_lean_right("sampler_test_no_such_lean_right");
+	FirstPersonController3D *head = add_head(rig);
+	rig.enter();
+
+	Input::get_singleton()->action_press(actions.forward);
+	rig.step();
+	CHECK(head->get_lean() == 0.0f);
+	CHECK(sampler->get_configuration_warnings().is_empty());
+	Input::get_singleton()->action_release(actions.forward);
+}
+
+TEST_CASE("[Stage][DeviceSampler] A lean action on a controller that cannot lean does nothing") {
+	Rig rig;
+	DeviceActions actions;
+	add_device_sampler(rig, actions);
+	rig.enter();
+
+	Input::get_singleton()->action_press(actions.lean_left);
+	rig.step();
+	CHECK(rig.controller->last_input.get_move() == Vector2());
+	Input::get_singleton()->action_release(actions.lean_left);
 }
 
 TEST_CASE("[Stage][DeviceSampler] Mouse motion turns the view by the sensitivity") {
@@ -333,6 +415,27 @@ TEST_CASE("[Stage][ScreenSampler] A held crouch button reads as a crouch and no 
 	crouch->set_pressed(false);
 	rig.step();
 	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_CROUCH));
+}
+
+TEST_CASE("[Stage][ScreenSampler] A stick past its threshold sprints only when asked to") {
+	Rig rig;
+	add_stick(rig, "MoveStick");
+	ScreenSampler *sampler = add_screen_sampler(rig);
+	rig.enter();
+	CHECK_FALSE(sampler->is_sprint_past_threshold());
+
+	push_stick(Vector2(50, 0));
+	rig.step();
+	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_SPRINT));
+
+	sampler->set_sprint_past_threshold(true);
+	rig.step();
+	CHECK(rig.controller->last_input.is_held(ControlInput::BUTTON_SPRINT));
+
+	push_stick(Vector2(25, 0));
+	rig.step();
+	CHECK_FALSE(rig.controller->last_input.is_held(ControlInput::BUTTON_SPRINT));
+	release_stick();
 }
 
 TEST_CASE("[Stage][ScreenSampler] The look stick turns the view by the frame time") {

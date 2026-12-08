@@ -308,4 +308,56 @@ TEST_CASE("[Stage][VirtualJoystick] An empty or missing action name changes noth
 	memdelete(stick);
 }
 
+TEST_CASE("[Stage][VirtualJoystick] The response curve bends the length and keeps the direction") {
+	VirtualJoystick *stick = make_joystick();
+	CHECK(stick->get_response_curve() == doctest::Approx(1.0));
+
+	const Vector2 drag_offset = Vector2::from_angle(Math::deg_to_rad(30.0f)) * 25;
+	drag_from_centre(drag_offset);
+	CHECK(stick->get_value().is_equal_approx(drag_offset / 50));
+	touch(Point2(100, 100), false);
+
+	stick->set_response_curve(2.0);
+	drag_from_centre(drag_offset);
+	CHECK(stick->get_value().length() == doctest::Approx(0.25));
+	CHECK(stick->get_value().normalized().is_equal_approx(drag_offset.normalized()));
+	drag(Point2(150, 100));
+	CHECK(stick->get_value().length() == doctest::Approx(1.0));
+	touch(Point2(150, 100), false);
+
+	stick->set_response_curve(0.5);
+	drag_from_centre(Vector2(12.5, 0));
+	CHECK(stick->get_value().length() == doctest::Approx(0.5));
+	touch(Point2(112.5, 100), false);
+
+	memdelete(stick);
+}
+
+TEST_CASE("[Stage][VirtualJoystick] The response curve is clamped to its range") {
+	VirtualJoystick *stick = make_joystick();
+	stick->set_response_curve(0.0);
+	CHECK(stick->get_response_curve() == doctest::Approx(0.25));
+	stick->set_response_curve(10.0);
+	CHECK(stick->get_response_curve() == doctest::Approx(4.0));
+	memdelete(stick);
+}
+
+TEST_CASE("[Stage][VirtualJoystick] The threshold reads the bent length") {
+	VirtualJoystick *stick = make_joystick();
+	stick->set_threshold_ratio(0.5);
+	CHECK_FALSE(stick->is_past_threshold());
+
+	drag_from_centre(Vector2(30, 0));
+	CHECK(stick->is_past_threshold());
+	stick->set_response_curve(2.0);
+	drag(Point2(130, 100));
+	CHECK_FALSE(stick->is_past_threshold());
+	drag(Point2(140, 100));
+	CHECK(stick->is_past_threshold());
+	touch(Point2(140, 100), false);
+	CHECK_FALSE(stick->is_past_threshold());
+
+	memdelete(stick);
+}
+
 } // namespace TestVirtualJoystick

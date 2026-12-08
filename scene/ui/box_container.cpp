@@ -17,6 +17,10 @@ struct _MinSizeCache {
 	int final_size = 0;
 };
 
+int BoxContainer::_get_gap() const {
+	return gap >= 0 ? gap : theme_cache.separation;
+}
+
 void BoxContainer::_resort() {
 	Size2i new_size = get_size();
 	Size2i combined_max_size = get_combined_maximum_size();
@@ -94,7 +98,7 @@ void BoxContainer::_resort() {
 	if (propagating_max_size) {
 		max_space = MIN(max_space, vertical ? combined_max_size.height : combined_max_size.width);
 	}
-	max_space -= theme_cache.separation * (children_count - 1);
+	max_space -= _get_gap() * (children_count - 1);
 	int stretch_diff = max_space - combined_min;
 	if (stretch_diff < 0) {
 		//avoid negative stretch space
@@ -259,7 +263,7 @@ void BoxContainer::_resort() {
 		if (first) {
 			first = false;
 		} else {
-			ofs += theme_cache.separation;
+			ofs += _get_gap();
 		}
 
 		int from = ofs;
@@ -319,7 +323,7 @@ Size2 BoxContainer::_get_minimum_size(bool p_use_desired_sizes) const {
 	}
 
 	if (children.size() > 0) {
-		minimum[axis] += theme_cache.separation * (children.size() - 1);
+		minimum[axis] += _get_gap() * (children.size() - 1);
 	}
 
 	return minimum;
@@ -391,6 +395,20 @@ bool BoxContainer::is_reverse_sort() const {
 	return reverse_sort;
 }
 
+void BoxContainer::set_gap(int p_gap) {
+	p_gap = MAX(p_gap, -1);
+	if (gap == p_gap) {
+		return;
+	}
+	gap = p_gap;
+	update_minimum_size();
+	queue_sort();
+}
+
+int BoxContainer::get_gap() const {
+	return gap;
+}
+
 Control *BoxContainer::add_spacer(bool p_begin) {
 	Control *c = memnew(Control);
 	c->set_mouse_filter(MOUSE_FILTER_PASS); //allow spacer to pass mouse events
@@ -447,6 +465,8 @@ void BoxContainer::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_vertical"), &BoxContainer::is_vertical);
 	ClassRegistry::bind_method(D_METHOD("set_reverse_sort", "reverse_sort"), &BoxContainer::set_reverse_sort);
 	ClassRegistry::bind_method(D_METHOD("is_reverse_sort"), &BoxContainer::is_reverse_sort);
+	ClassRegistry::bind_method(D_METHOD("set_gap", "gap"), &BoxContainer::set_gap);
+	ClassRegistry::bind_method(D_METHOD("get_gap"), &BoxContainer::get_gap);
 
 	BIND_ENUM_CONSTANT(ALIGNMENT_BEGIN);
 	BIND_ENUM_CONSTANT(ALIGNMENT_CENTER);
@@ -455,6 +475,7 @@ void BoxContainer::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "alignment", PROPERTY_HINT_ENUM, "Begin,Center,End"), "set_alignment", "get_alignment");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "vertical"), "set_vertical", "is_vertical");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "reverse_sort"), "set_reverse_sort", "is_reverse_sort");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "gap", PROPERTY_HINT_RANGE, "-1,256,1,or_greater,suffix:px"), "set_gap", "get_gap");
 
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, BoxContainer, separation);
 }

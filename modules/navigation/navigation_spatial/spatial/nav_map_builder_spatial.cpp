@@ -11,6 +11,131 @@
 
 using namespace Nav3D;
 
+namespace {
+
+struct EdgeSpan {
+	real_t low = 0.0;
+	real_t high = 0.0;
+	uint32_t index = 0;
+
+	bool operator<(const EdgeSpan &p_other) const {
+		return low < p_other.low || (low == p_other.low && index < p_other.index);
+	}
+};
+
+// Finds the free edges that can reach one another. They are sorted along the widest axis of the map, so an edge only meets the edges whose span along that axis is within the margin. A map with many regions has thousands of free edges and comparing every pair is quadratic.
+class FreeEdgeIndex {
+	LocalVector<EdgeSpan> sorted;
+	LocalVector<Vector2> spans;
+	real_t window = 0.0;
+	real_t longest = 0.0;
+
+	static int widest_axis(const LocalVector<Connection> &p_edges, real_t &r_largest_coordinate) {
+		Vector3 low = p_edges[0].pathway_start;
+		Vector3 high = low;
+		for (const Connection &edge : p_edges) {
+			low = low.min(edge.pathway_start).min(edge.pathway_end);
+			high = high.max(edge.pathway_start).max(edge.pathway_end);
+		}
+		r_largest_coordinate = MAX(MAX(Math::abs(low.x), Math::abs(low.y)), MAX(Math::abs(low.z), MAX(Math::abs(high.x), MAX(Math::abs(high.y), Math::abs(high.z)))));
+		return (high - low).max_axis_index();
+	}
+
+	uint32_t first_with_low_at_least(real_t p_low) const {
+		uint32_t begin = 0;
+		uint32_t end = sorted.size();
+		while (begin < end) {
+			const uint32_t middle = (begin + end) / 2;
+			if (sorted[middle].low < p_low) {
+				begin = middle + 1;
+			} else {
+				end = middle;
+			}
+		}
+		return begin;
+	}
+
+public:
+	FreeEdgeIndex(const LocalVector<Connection> &p_edges, real_t p_margin) {
+		if (p_edges.is_empty()) {
+			return;
+		}
+		real_t largest_coordinate = 0.0;
+		const int axis = widest_axis(p_edges, largest_coordinate);
+		// The span test is a superset of the distance test. The padding covers rounding in the distance test.
+		window = p_margin + (largest_coordinate + 1.0) * 1e-5;
+		sorted.resize(p_edges.size());
+		spans.resize(p_edges.size());
+		for (uint32_t i = 0; i < p_edges.size(); i++) {
+			const real_t start = p_edges[i].pathway_start[axis];
+			const real_t end = p_edges[i].pathway_end[axis];
+			spans[i] = Vector2(MIN(start, end), MAX(start, end));
+			sorted[i] = { spans[i].x, spans[i].y, i };
+			longest = MAX(longest, spans[i].y - spans[i].x);
+		}
+		sorted.sort();
+	}
+
+	// Writes the other edges that may connect to p_edge, in the order they are stored.
+	void find_near(uint32_t p_edge, LocalVector<uint32_t> &r_near) const {
+		r_near.clear();
+		const Vector2 span = spans[p_edge];
+		const real_t last_low = span.y + window;
+		for (uint32_t at = first_with_low_at_least(span.x - window - longest); at < sorted.size() && sorted[at].low <= last_low; at++) {
+			if (sorted[at].index != p_edge && sorted[at].high >= span.x - window) {
+				r_near.push_back(sorted[at].index);
+			}
+		}
+		r_near.sort();
+	}
+};
+
+// Two edges connect when the part of the other edge that lies beside this one is closer than the margin at both ends.
+bool try_connect_edges(const Connection &p_edge, const Connection &p_other, real_t p_margin_squared, Connection &r_connection) {
+	const Vector3 &edge_p1 = p_edge.pathway_start;
+	const Vector3 &edge_p2 = p_edge.pathway_end;
+	const Vector3 &other_edge_p1 = p_other.pathway_start;
+	const Vector3 &other_edge_p2 = p_other.pathway_end;
+
+	// Compute the projection of the opposite edge on the current one
+	const Vector3 edge_vector = edge_p2 - edge_p1;
+	const real_t projected_p1_ratio = edge_vector.dot(other_edge_p1 - edge_p1) / (edge_vector.length_squared());
+	const real_t projected_p2_ratio = edge_vector.dot(other_edge_p2 - edge_p1) / (edge_vector.length_squared());
+	if ((projected_p1_ratio < 0.0 && projected_p2_ratio < 0.0) || (projected_p1_ratio > 1.0 && projected_p2_ratio > 1.0)) {
+		return false;
+	}
+
+	// Check if the two edges are close to each other enough and compute a pathway between the two regions.
+	const Vector3 self1 = edge_vector * CLAMP(projected_p1_ratio, 0.0, 1.0) + edge_p1;
+	Vector3 other1;
+	if (projected_p1_ratio >= 0.0 && projected_p1_ratio <= 1.0) {
+		other1 = other_edge_p1;
+	} else {
+		other1 = other_edge_p1.lerp(other_edge_p2, (1.0 - projected_p1_ratio) / (projected_p2_ratio - projected_p1_ratio));
+	}
+	if (other1.distance_squared_to(self1) > p_margin_squared) {
+		return false;
+	}
+
+	const Vector3 self2 = edge_vector * CLAMP(projected_p2_ratio, 0.0, 1.0) + edge_p1;
+	Vector3 other2;
+	if (projected_p2_ratio >= 0.0 && projected_p2_ratio <= 1.0) {
+		other2 = other_edge_p2;
+	} else {
+		other2 = other_edge_p1.lerp(other_edge_p2, (0.0 - projected_p1_ratio) / (projected_p2_ratio - projected_p1_ratio));
+	}
+	if (other2.distance_squared_to(self2) > p_margin_squared) {
+		return false;
+	}
+
+	r_connection = p_other;
+	r_connection.pathway_start = (self1 + other1) / 2.0;
+	r_connection.pathway_end = (self2 + other2) / 2.0;
+	return true;
+}
+
+} // namespace
+
 PointKey NavMapBuilder3D::get_point_key(const Vector3 &p_pos, const Vector3 &p_cell_size) {
 	const int x = static_cast<int>(Math::floor(p_pos.x / p_cell_size.x));
 	const int y = static_cast<int>(Math::floor(p_pos.y / p_cell_size.y));
@@ -182,56 +307,18 @@ void NavMapBuilder3D::_build_step_edge_connection_margin_connections(NavMapItera
 
 	const real_t edge_connection_margin_squared = edge_connection_margin * edge_connection_margin;
 
+	const FreeEdgeIndex index(free_edges, edge_connection_margin);
+	LocalVector<uint32_t> near_edges;
+
 	for (uint32_t i = 0; i < free_edges.size(); i++) {
 		const Connection &free_edge = free_edges[i];
-		const Vector3 &edge_p1 = free_edge.pathway_start;
-		const Vector3 &edge_p2 = free_edge.pathway_end;
+		index.find_near(i, near_edges);
 
-		for (uint32_t j = 0; j < free_edges.size(); j++) {
-			const Connection &other_edge = free_edges[j];
-			if (i == j || free_edge.polygon->owner == other_edge.polygon->owner) {
+		for (const uint32_t j : near_edges) {
+			Connection new_connection;
+			if (free_edge.polygon->owner == free_edges[j].polygon->owner || !try_connect_edges(free_edge, free_edges[j], edge_connection_margin_squared, new_connection)) {
 				continue;
 			}
-
-			const Vector3 &other_edge_p1 = other_edge.pathway_start;
-			const Vector3 &other_edge_p2 = other_edge.pathway_end;
-
-			// Compute the projection of the opposite edge on the current one
-			Vector3 edge_vector = edge_p2 - edge_p1;
-			real_t projected_p1_ratio = edge_vector.dot(other_edge_p1 - edge_p1) / (edge_vector.length_squared());
-			real_t projected_p2_ratio = edge_vector.dot(other_edge_p2 - edge_p1) / (edge_vector.length_squared());
-			if ((projected_p1_ratio < 0.0 && projected_p2_ratio < 0.0) || (projected_p1_ratio > 1.0 && projected_p2_ratio > 1.0)) {
-				continue;
-			}
-
-			// Check if the two edges are close to each other enough and compute a pathway between the two regions.
-			Vector3 self1 = edge_vector * CLAMP(projected_p1_ratio, 0.0, 1.0) + edge_p1;
-			Vector3 other1;
-			if (projected_p1_ratio >= 0.0 && projected_p1_ratio <= 1.0) {
-				other1 = other_edge_p1;
-			} else {
-				other1 = other_edge_p1.lerp(other_edge_p2, (1.0 - projected_p1_ratio) / (projected_p2_ratio - projected_p1_ratio));
-			}
-			if (other1.distance_squared_to(self1) > edge_connection_margin_squared) {
-				continue;
-			}
-
-			Vector3 self2 = edge_vector * CLAMP(projected_p2_ratio, 0.0, 1.0) + edge_p1;
-			Vector3 other2;
-			if (projected_p2_ratio >= 0.0 && projected_p2_ratio <= 1.0) {
-				other2 = other_edge_p2;
-			} else {
-				other2 = other_edge_p1.lerp(other_edge_p2, (0.0 - projected_p1_ratio) / (projected_p2_ratio - projected_p1_ratio));
-			}
-			if (other2.distance_squared_to(self2) > edge_connection_margin_squared) {
-				continue;
-			}
-
-			// The edges can now be connected.
-			Connection new_connection = other_edge;
-			new_connection.pathway_start = (self1 + other1) / 2.0;
-			new_connection.pathway_end = (self2 + other2) / 2.0;
-			//free_edge.polygon->connections.push_back(new_connection);
 
 			// Add the connection to the region_connection map.
 			region_external_connections[free_edge.polygon->owner].push_back(new_connection);

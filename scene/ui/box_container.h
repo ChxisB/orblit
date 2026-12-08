@@ -24,7 +24,9 @@ private:
 	} theme_cache;
 
 	bool reverse_sort = false;
+	int gap = -1;
 
+	int _get_gap() const;
 	void _resort();
 	Size2 _get_minimum_size(bool p_use_desired_sizes) const;
 
@@ -46,6 +48,9 @@ public:
 
 	void set_reverse_sort(bool p_reverse_sort);
 	bool is_reverse_sort() const;
+
+	void set_gap(int p_gap);
+	int get_gap() const;
 
 	virtual Size2 get_minimum_size() const override;
 	virtual Size2 get_desired_size() const override;

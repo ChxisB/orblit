@@ -16,6 +16,7 @@
 #include "editor/script/syntax_highlighters.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/code_snippet_tool.h"
 #include "scene/resources/shader.h"
 #include "scene/resources/sky.h"
 #include "scene/resources/style_box_flat.h"
@@ -1373,6 +1374,7 @@ void ShaderTextEditor::register_editor() {
 }
 
 ShaderTextEditor::ShaderTextEditor() {
+	code_editor->get_snippet_tool()->set_group("shader");
 	_update_warnings(false);
 
 	ProjectSettings::get_singleton()->connect("settings_changed", callable_mp(this, &ShaderTextEditor::_update_warnings).bind(true));

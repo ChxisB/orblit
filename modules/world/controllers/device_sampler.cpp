@@ -3,6 +3,8 @@
 
 #include "device_sampler.h"
 
+#include "first_person_controller.h"
+
 #include "core/config/engine.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
@@ -63,6 +65,11 @@ bool DeviceSampler::_has_all_actions() const {
 	return true;
 }
 
+bool DeviceSampler::_is_optional_held(const StringName &p_action) {
+	// Reading a missing action prints an error, and an optional one may be missing.
+	return InputMap::get_singleton()->has_action(p_action) && Input::get_singleton()->is_action_pressed(p_action);
+}
+
 void DeviceSampler::_resolve() {
 	controller.resolve(this, controller_path);
 	actions_ready = _has_all_actions();
@@ -87,14 +94,28 @@ void DeviceSampler::_push_input() {
 	const Vector2 move = device_input->get_vector(action_left, action_right, action_forward, action_back);
 	const bool jump = device_input->is_action_pressed(action_jump);
 	const bool sprint = device_input->is_action_pressed(action_sprint);
-	// Reading a missing action prints an error, and this one may be missing.
-	const bool crouch = InputMap::get_singleton()->has_action(action_crouch) && device_input->is_action_pressed(action_crouch);
+	const bool crouch = _is_optional_held(action_crouch);
 	const bool driving = move != Vector2() || jump || sprint || crouch;
 	// An idle keyboard stays silent so it cannot wipe the move of a screen sampler. One last push says it stopped.
 	if (driving || was_driving) {
 		target->set_input(move, jump, sprint, crouch);
 	}
 	was_driving = driving;
+	_push_lean();
+}
+
+// Left and right together cancel. An idle pair stays silent, so it cannot wipe a lean set by the game. One last push says it stopped.
+void DeviceSampler::_push_lean() {
+	FirstPersonController3D *head = Object::cast_to<FirstPersonController3D>(controller.get());
+	if (head == nullptr) {
+		return;
+	}
+	const float lean = (_is_optional_held(action_lean_right) ? 1.0f : 0.0f) - (_is_optional_held(action_lean_left) ? 1.0f : 0.0f);
+	const bool leaning = lean != 0.0f;
+	if (leaning || was_leaning) {
+		head->set_lean(lean);
+	}
+	was_leaning = leaning;
 }
 
 void DeviceSampler::turn(const Vector2 &p_relative) {
@@ -146,6 +167,10 @@ void DeviceSampler::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_action_sprint"), &DeviceSampler::get_action_sprint);
 	ClassRegistry::bind_method(D_METHOD("set_action_crouch", "action"), &DeviceSampler::set_action_crouch);
 	ClassRegistry::bind_method(D_METHOD("get_action_crouch"), &DeviceSampler::get_action_crouch);
+	ClassRegistry::bind_method(D_METHOD("set_action_lean_left", "action"), &DeviceSampler::set_action_lean_left);
+	ClassRegistry::bind_method(D_METHOD("get_action_lean_left"), &DeviceSampler::get_action_lean_left);
+	ClassRegistry::bind_method(D_METHOD("set_action_lean_right", "action"), &DeviceSampler::set_action_lean_right);
+	ClassRegistry::bind_method(D_METHOD("get_action_lean_right"), &DeviceSampler::get_action_lean_right);
 	ClassRegistry::bind_method(D_METHOD("set_sensitivity", "sensitivity"), &DeviceSampler::set_sensitivity);
 	ClassRegistry::bind_method(D_METHOD("get_sensitivity"), &DeviceSampler::get_sensitivity);
 	ClassRegistry::bind_method(D_METHOD("set_stick_look_speed", "speed"), &DeviceSampler::set_stick_look_speed);
@@ -159,6 +184,8 @@ void DeviceSampler::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_jump"), "set_action_jump", "get_action_jump");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_sprint"), "set_action_sprint", "get_action_sprint");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_crouch"), "set_action_crouch", "get_action_crouch");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_lean_left"), "set_action_lean_left", "get_action_lean_left");
+	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_lean_right"), "set_action_lean_right", "get_action_lean_right");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sensitivity", PROPERTY_HINT_RANGE, "0,0.1,0.0001,or_greater,suffix:rad/px"), "set_sensitivity", "get_sensitivity");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stick_look_speed", PROPERTY_HINT_RANGE, "0,20,0.01,or_greater,suffix:rad/s"), "set_stick_look_speed", "get_stick_look_speed");
 }

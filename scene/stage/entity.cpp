@@ -555,20 +555,26 @@ void Entity::_move_child(Entity *p_child, int p_index, bool p_ignore_end) {
 	move_child_notify(p_child);
 	notification(NOTIFICATION_CHILD_ORDER_CHANGED);
 	emit_signal(SNAME("child_order_changed"));
-	p_child->_propagate_groups_dirty();
+	p_child->_propagate_order_dirty();
 
 	data.blocked--;
 }
 
-void Entity::_propagate_groups_dirty() {
+void Entity::_propagate_order_dirty() {
 	for (const KeyValue<StringName, GroupData> &E : data.grouped) {
 		if (E.value.group) {
-			E.value.group->changed = true;
+			E.value.group->nodes.set_unsorted();
 		}
 	}
 
+	// A process list is sorted by tree order within a priority. Joining it again puts the entity back in place.
+	if (is_inside_stage() && _is_any_processing()) {
+		_remove_from_run_thread_group();
+		_add_to_run_thread_group();
+	}
+
 	for (KeyValue<StringName, Entity *> &K : data.children) {
-		K.value->_propagate_groups_dirty();
+		K.value->_propagate_order_dirty();
 	}
 }
 
