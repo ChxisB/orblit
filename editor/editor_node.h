@@ -528,6 +528,7 @@ private:
 	void _menu_option(int in_option);
 	void _menu_confirm_current();
 	void _menu_option_confirm(int in_option, bool in_confirmed);
+	bool _is_script_file_in_view() const;
 
 	void _android_build_source_selected(const String &in_file);
 	void _android_export_preset_selected(int in_index);
