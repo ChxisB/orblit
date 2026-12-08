@@ -28,7 +28,7 @@ bool SwarmLifetimeSystem::describe(const SwarmWorld &in_world, SwarmSystemDesc &
 }
 
 void SwarmLifetimeSystem::run(const SwarmSpan &in_span, double in_delta_arg, CommandBuffer &in_commands) {
-	// Native code can hand a schedule the system as it is, with no source found and no column to trust.
+	// Only the copy that `describe` binds has a column. This one, run by hand, has none to trust.
 	if (remaining.component == INVALID_COMPONENT) {
 		return;
 	}

@@ -30,8 +30,8 @@ protected:
 
 public:
 	virtual void run(const SwarmSpan &in_span, double in_delta_arg, CommandBuffer &in_commands);
-	// Adds what the system needs to `out_desc_arg`, which holds what the script asked for: its columns, whether it
+	// Adds what the system needs to `out_desc_arg`, which holds what the caller asked for: its columns, whether it
 	// is parallel, what it writes, and the system to run when that is not this one. The schedule calls it
-	// when a script adds the system. False, with the reason printed, keeps the system out of the schedule.
+	// when the system is added. False, with the reason printed, keeps the system out of the schedule.
 	[[nodiscard]] virtual bool describe(const SwarmWorld &in_world, SwarmSystemDesc &out_desc_arg) const;
 };

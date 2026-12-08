@@ -71,7 +71,7 @@ bool SwarmMotionSystem::describe(const SwarmWorld &in_world, SwarmSystemDesc &ou
 }
 
 void SwarmMotionSystem::run(const SwarmSpan &in_span, double in_delta_arg, CommandBuffer &) {
-	// Native code can hand a schedule the system as it is, with no sources found and no columns to trust.
+	// Only the copy that `describe` binds has columns. This one, run by hand, has none to trust.
 	if (position.component == INVALID_COMPONENT) {
 		return;
 	}
