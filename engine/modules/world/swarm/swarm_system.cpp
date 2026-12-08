@@ -5,7 +5,7 @@
 
 #include "swarm_bulk.h"
 
-#include "core/object/class_registry.h"
+#include "core/object/class_registry.h" // IWYU pragma: keep. `ORBLIT_VIRTUAL_BIND` macro.
 
 void SwarmSystem::register_members() {
 	ORBLIT_VIRTUAL_BIND(_run, "columns", "delta");

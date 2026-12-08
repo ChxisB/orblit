@@ -9,6 +9,7 @@
 
 #include "core/object/message_queue.h"
 #include "scene/stage/stage.h"
+#include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestSwarmAnchor {

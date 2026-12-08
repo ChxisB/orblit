@@ -7,6 +7,7 @@
 #include "swarm_error_counter.h"
 
 #include "scene/stage/stage.h"
+#include "scene/stage/window.h"
 #include "tests/test_macros.h"
 
 namespace TestSwarmView {
