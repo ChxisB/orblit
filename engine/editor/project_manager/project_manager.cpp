@@ -228,7 +228,7 @@ void ProjectManager::_update_theme(bool p_skip_creation) {
 	{
 		background_panel->add_theme_style_override(SceneStringName(panel), get_theme_stylebox("Background", EditorStringName(EditorStyles)));
 
-		title_bar_logo->set_button_icon(get_editor_theme_icon("Orblit"));
+		title_bar_logo->set_button_icon(get_editor_theme_icon("OrblitWordmark"));
 		loading_label->add_theme_font_override(SceneStringName(font), get_theme_font("bold", EditorStringName(EditorFonts)));
 		search_box->set_right_icon(get_editor_theme_icon("Search"));
 		new_project_button->set_button_icon(get_editor_theme_icon("Add"));
@@ -332,7 +332,8 @@ void ProjectManager::_build_art(Entity *p_parent) {
 
 	_add_title_clearance(column);
 
-	title_bar_logo = _make_button("Orblit", "LauncherArtWordmark", callable_mp(this, &ProjectManager::_show_about));
+	title_bar_logo = _make_button("", "LauncherArtWordmark", callable_mp(this, &ProjectManager::_show_about));
+	title_bar_logo->set_accessibility_name("Orblit");
 	title_bar_logo->set_tooltip_text(TTR("About Orblit"));
 	title_bar_logo->set_h_size_flags(Control::SIZE_SHRINK_BEGIN);
 	column->add_child(title_bar_logo);
