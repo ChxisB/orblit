@@ -174,7 +174,7 @@ class ShapeBuilder {
 		}
 		if (type >= 0x40 && type <= 0x43) {
 			reader.u16();
-			reader.matrix();
+			(void)reader.matrix(); // Skip the bitmap matrix. Bitmap fills draw clear.
 			return Color(0, 0, 0, 0);
 		}
 		reader.fail();
@@ -182,7 +182,7 @@ class ShapeBuilder {
 	}
 
 	Color _read_gradient(uint8_t p_type, bool p_alpha) {
-		reader.matrix();
+		(void)reader.matrix(); // Skip the gradient matrix. The fill is the mean color.
 		const int count = reader.u8() & 0x0f;
 		Color sum(0, 0, 0, 0);
 		for (int i = 0; i < count && reader.ok(); i++) {

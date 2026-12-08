@@ -84,11 +84,11 @@ void SwfPlayer2D::_notification(int p_what) {
 			if (movie.is_null() || movie->get_frame_count() == 0) {
 				return;
 			}
-			const SwfData &data = movie->get_data();
+			const SwfData &swf = movie->get_data();
 			int frame = 0;
-			const int ticks = data.root.resolve(int(position), looping, frame);
-			Pass pass{ get_canvas_item(), data };
-			draw_frame(pass, data.root.frames[frame], ticks, Pose());
+			const int ticks = swf.root.resolve(int(position), looping, frame);
+			Pass pass{ get_canvas_item(), swf };
+			draw_frame(pass, swf.root.frames[frame], ticks, Pose());
 		} break;
 	}
 }
@@ -158,7 +158,7 @@ int SwfPlayer2D::get_frame() const {
 		return 0;
 	}
 	int frame = 0;
-	movie->get_data().root.resolve(int(position), looping, frame);
+	(void)movie->get_data().root.resolve(int(position), looping, frame); // Only the frame is needed.
 	return frame;
 }
 
