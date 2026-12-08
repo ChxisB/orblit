@@ -39,6 +39,11 @@ static Ref<Curve3D> bent_curve() {
 	return curve;
 }
 
+static float read_steps(const MeshInstance3D *p_water) {
+	const Ref<ShaderMaterial> material = p_water->get_material_override();
+	return material->get_shader_parameter("poly_steps");
+}
+
 static void check_compiles(const String &p_code) {
 	ShaderLanguage language;
 	ShaderLanguage::ShaderCompileInfo info;
@@ -100,6 +105,14 @@ TEST_CASE("[WaterShader] The lake and river shaders compile") {
 		check_compiles(WaterShader::lake_code(count));
 	}
 	check_compiles(WaterShader::river_code());
+}
+
+TEST_CASE("[WaterShader] Both shaders read the step count and are smooth with none") {
+	// The style is a uniform, so one compile covers both styles.
+	CHECK(WaterShader::lake_code(4).contains("uniform float poly_steps = 0.0;"));
+	CHECK(WaterShader::river_code().contains("uniform float poly_steps = 0.0;"));
+	CHECK(WaterShader::lake_code(4).contains("dFdx(VERTEX)"));
+	CHECK(WaterShader::river_code().contains("dFdx(VERTEX)"));
 }
 
 TEST_CASE("[WaterShader] The lake table is as long as the renderer draws") {
@@ -237,6 +250,64 @@ TEST_CASE("[Stage][River3D] A river keeps the curve it was given when it enters 
 	memdelete(river);
 }
 
+TEST_CASE("[Stage][Water3D] A lake is smooth until it is given the low poly style") {
+	Water3D *lake = memnew(Water3D);
+	CHECK(lake->get_style() == Water3D::STYLE_SMOOTH);
+	CHECK_EQ(read_steps(lake), 0.0f);
+	lake->set_style(Water3D::STYLE_LOW_POLY);
+	CHECK_GT(lake->get_color_steps(), 1);
+	CHECK_EQ(read_steps(lake), float(lake->get_color_steps()));
+	lake->set_color_steps(7);
+	CHECK_EQ(read_steps(lake), 7.0f);
+	lake->set_color_steps(-3);
+	CHECK_EQ(lake->get_color_steps(), 2);
+	CHECK_EQ(read_steps(lake), 2.0f);
+	lake->set_style(Water3D::STYLE_SMOOTH);
+	CHECK_EQ(read_steps(lake), 0.0f);
+	CHECK_EQ(lake->get_color_steps(), 2);
+	memdelete(lake);
+}
+
+TEST_CASE("[Stage][Water3D] The low poly style and a coarse grid leave the height of the water as it was") {
+	Water3D *lake = memnew(Water3D);
+	lake->set_size(Vector2(50, 50));
+	lake->set_time(5.0);
+	Stage::get_singleton()->get_root()->add_child(lake);
+	const float smooth = lake->get_height_at(Vector3(2, 0, 3));
+	lake->set_style(Water3D::STYLE_LOW_POLY);
+	lake->set_cell_size(8.0f);
+	CHECK(lake->get_height_at(Vector3(2, 0, 3)) == doctest::Approx(smooth));
+	Stage::get_singleton()->get_root()->remove_child(lake);
+	memdelete(lake);
+}
+
+TEST_CASE("[Stage][River3D] A river is smooth until it is given the low poly style") {
+	River3D *river = memnew(River3D);
+	CHECK(river->get_style() == River3D::STYLE_SMOOTH);
+	CHECK_EQ(read_steps(river), 0.0f);
+	river->set_style(River3D::STYLE_LOW_POLY);
+	CHECK_GT(river->get_color_steps(), 1);
+	CHECK_EQ(read_steps(river), float(river->get_color_steps()));
+	river->set_color_steps(0);
+	CHECK_EQ(river->get_color_steps(), 2);
+	CHECK_EQ(read_steps(river), 2.0f);
+	river->set_style(River3D::STYLE_SMOOTH);
+	CHECK_EQ(read_steps(river), 0.0f);
+	memdelete(river);
+}
+
+TEST_CASE("[Stage][River3D] The low poly style leaves the flow and the height of the river as they were") {
+	River3D *river = memnew(River3D);
+	river->set_flow_speed(2.0f);
+	Stage::get_singleton()->get_root()->add_child(river);
+	const Vector3 flow = WaterSystem::get_singleton()->get_flow_at(Vector3(0, 0, -10));
+	river->set_style(River3D::STYLE_LOW_POLY);
+	CHECK(WaterSystem::get_singleton()->get_flow_at(Vector3(0, 0, -10)).is_equal_approx(flow));
+	CHECK(WaterSystem::get_singleton()->get_height_at(Vector3(0, 7, -10)) == doctest::Approx(0.0f));
+	Stage::get_singleton()->get_root()->remove_child(river);
+	memdelete(river);
+}
+
 // The editor keeps one default for each property until exit, after the renderer is gone.
 static void check_no_object_default(Entity *p_entity) {
 	List<PropertyInfo> properties;
@@ -319,6 +390,8 @@ TEST_CASE("[Stage][Water3D] Adding, baking and freeing water leaks nothing") {
 		river->set_curve(bent_curve());
 		river->bake();
 		lake->set_wave_height(1.0f);
+		lake->set_style(Water3D::STYLE_LOW_POLY);
+		river->set_style(River3D::STYLE_LOW_POLY);
 		Stage::get_singleton()->get_root()->remove_child(lake);
 		Stage::get_singleton()->get_root()->remove_child(river);
 		memdelete(lake);
