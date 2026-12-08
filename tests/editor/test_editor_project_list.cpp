@@ -9,6 +9,9 @@ TEST_FORCE_LINK(test_editor_project_list)
 
 #include "editor/file_system/project_card.h"
 #include "editor/project_manager/project_list.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
+#include "scene/ui/grid_container.h"
 #include "scene/ui/label.h"
 
 namespace TestEditorProjectList {
@@ -66,6 +69,46 @@ TEST_CASE("[Editor][ProjectList] A card picture is the middle of the view at 16:
 			CHECK(card->get_pixel(pixel.x, pixel.y).b < 0.1f);
 		}
 	}
+}
+
+TEST_CASE("[Editor][ProjectList] Cards sit two to a row with the name over the version and the last edit") {
+	ProjectList *list = memnew(ProjectList);
+	// The sizes of a control are only kept once it is in the stage.
+	Stage::get_singleton()->get_root()->add_child(list);
+	list->set_size(Size2(1000, 800));
+	GridContainer *grid = Object::cast_to<GridContainer>(list->get_child(0));
+	REQUIRE(grid != nullptr);
+
+	ProjectListItemControl *first = memnew(ProjectListItemControl);
+	grid->add_child(first);
+	first->set_project_title("Moon base");
+	first->set_project_version("2.1");
+	first->set_last_edited_info("Yesterday");
+	// The picture box takes its height from its width, so the grid sorts twice.
+	Stage::get_singleton()->process(0);
+	Stage::get_singleton()->process(0);
+	CHECK_MESSAGE(Math::abs(first->get_size().x - grid->get_size().x / 2) <= 1, "A lone card keeps to its half of the grid.");
+
+	const Control *picture = Object::cast_to<Control>(first->find_child("ProjectIcon", true, false));
+	const Control *name = Object::cast_to<Control>(first->find_child("ProjectName", true, false));
+	const Control *version = Object::cast_to<Control>(first->find_child("ProjectVersion", true, false));
+	const Label *edited = Object::cast_to<Label>(first->find_child("LastEditedInfo", true, false));
+	REQUIRE((picture && name && version && edited));
+	CHECK(picture->get_size().y > 0);
+	CHECK(picture->get_size().y == Math::round(picture->get_size().x * 9 / 16));
+	CHECK(picture->get_global_position().y < name->get_global_position().y);
+	CHECK(name->get_global_position().y < version->get_global_position().y);
+	CHECK(version->get_global_position().y == edited->get_global_position().y);
+	CHECK(version->get_global_position().x < edited->get_global_position().x);
+	CHECK(edited->get_horizontal_alignment() == HORIZONTAL_ALIGNMENT_RIGHT);
+
+	ProjectListItemControl *second = memnew(ProjectListItemControl);
+	grid->add_child(second);
+	Stage::get_singleton()->process(0);
+	CHECK(second->get_position().y == first->get_position().y);
+	CHECK(second->get_position().x > first->get_position().x + first->get_size().x);
+
+	memdelete(list);
 }
 
 } // namespace TestEditorProjectList
