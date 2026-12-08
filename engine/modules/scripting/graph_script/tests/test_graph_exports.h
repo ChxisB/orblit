@@ -10,6 +10,8 @@
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/script_language.h"
+#include "scene/resources/prefab.h"
+#include "scene/spatial/entity_spatial.h"
 #include "tests/test_utils.h"
 
 namespace TestGraphExports {
@@ -115,6 +117,53 @@ TEST_CASE("[Stage][GraphScript] The hint, group and description of a variable ar
 	CHECK(loaded->get_variable("speed")->category == "Movement");
 	CHECK(loaded->get_variable("speed")->description == "How fast it goes.");
 	CHECK(loaded->get_variable("speed")->hint_string == "0,10");
+}
+
+TEST_CASE("[Stage][GraphScript] A variable typed as an entity class keeps its link through a prefab") {
+	Ref<GraphScript> script;
+	script.instantiate();
+	CHECK(script->add_variable("target", Variant::OBJECT) == OK);
+	CHECK(script->set_variable_exported("target", true) == OK);
+	CHECK(script->set_variable_hint("target", PROPERTY_HINT_ENTITY_TYPE, "Entity3D") == OK);
+	List<PropertyInfo> properties;
+	script->get_script_property_list(&properties);
+	REQUIRE(find_property(properties, "target") >= 0);
+	for (const PropertyInfo &property : properties) {
+		if (property.name == "target") {
+			CHECK(property.hint == PROPERTY_HINT_ENTITY_TYPE);
+			CHECK(property.hint_string == "Entity3D");
+		}
+	}
+
+	Entity *root = attach(script);
+	Entity3D *target = memnew(Entity3D);
+	target->set_name("Target");
+	root->add_child(target);
+	target->set_owner(root);
+	root->set("target", target);
+	Ref<Prefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->pack(root) == OK);
+	Entity *copy = prefab->instantiate();
+	REQUIRE(copy != nullptr);
+	const Object *linked = copy->get("target");
+	CHECK(linked == copy->get_entity(EntityPath("Target")));
+	CHECK(linked != target);
+	memdelete(copy);
+	memdelete(root);
+}
+
+TEST_CASE("[GraphScript] A new type drops the hint of a variable") {
+	Ref<GraphScript> script;
+	script.instantiate();
+	CHECK(script->add_variable("look", Variant::OBJECT) == OK);
+	CHECK(script->set_variable_hint("look", PROPERTY_HINT_RESOURCE_TYPE, "Material") == OK);
+	CHECK(script->set_variable_type("look", Variant::OBJECT) == OK);
+	CHECK(script->get_variable("look")->hint_string == "Material");
+
+	CHECK(script->set_variable_type("look", Variant::INT) == OK);
+	CHECK(script->get_variable("look")->hint == PROPERTY_HINT_NONE);
+	CHECK(script->get_variable("look")->hint_string.is_empty());
 }
 
 // A placeholder exists only in an editor build.
