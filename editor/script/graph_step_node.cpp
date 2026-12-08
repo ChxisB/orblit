@@ -100,7 +100,7 @@ void GraphStepNode::_add_port_row(const Dictionary &in_input, const Dictionary &
 		const String parameter = in_input["parameter"];
 		// A flow input has no value to fall back on, and a wired input takes the value from its wire.
 		if (!parameter.is_empty() && !in_input_wired && String(in_input["sort"]) == "data") {
-			row->add_child(_make_value_edit(parameter, in_parameters.get(parameter, String())));
+			_add_value_edit(row, parameter, in_parameters.get(parameter, String()));
 		}
 	}
 	Control *spacer = heap_new(Control);
@@ -149,7 +149,7 @@ void GraphStepNode::_add_parameter_row(const String &in_parameter, const String 
 	Control *spacer = heap_new(Control);
 	spacer->set_h_size_flags(SIZE_EXPAND_FILL);
 	row->add_child(spacer);
-	row->add_child(_make_value_edit(in_parameter, in_text));
+	_add_value_edit(row, in_parameter, in_text);
 	add_child(row);
 }
 
@@ -179,7 +179,8 @@ void GraphStepNode::_add_note_row(const String &in_text) {
 	add_child(note);
 }
 
-LineEdit *GraphStepNode::_make_value_edit(const String &in_parameter, const String &in_text) {
+// A parameter that holds a name gets a button that lists the names that fit. Typing still works.
+void GraphStepNode::_add_value_edit(HBoxContainer *in_row_arg, const String &in_parameter, const String &in_text) {
 	LineEdit *edit = heap_new(LineEdit);
 	edit->set_custom_minimum_size(Size2(96, 0) * EDSCALE);
 	edit->set_text(in_text);
@@ -187,7 +188,15 @@ LineEdit *GraphStepNode::_make_value_edit(const String &in_parameter, const Stri
 	edit->set_meta("shown", in_text);
 	edit->connect(SCENE_NAME(text_submitted), member_callable(this, &GraphStepNode::_commit).bind(edit).unbind(1));
 	edit->connect(SCENE_NAME(focus_exited), member_callable(this, &GraphStepNode::_commit).bind(edit));
-	return edit;
+	in_row_arg->add_child(edit);
+	if (!named_parameters.has(in_parameter)) {
+		return;
+	}
+	Button *pick = heap_new(Button);
+	pick->set_text("...");
+	pick->set_tooltip_text(TTR("Pick a name"));
+	pick->connect(SCENE_NAME(pressed), member_callable(this, &GraphStepNode::_on_pick_pressed).bind(pick, in_parameter));
+	in_row_arg->add_child(pick);
 }
 
 // Enter and leaving the field both commit, so a value is sent once.
@@ -197,18 +206,23 @@ void GraphStepNode::_commit(LineEdit *in_edit) {
 		return;
 	}
 	in_edit->set_meta("shown", text);
-	on_parameter_edited.call(step_id, in_edit->get_meta("parameter"), text);
+	calls.on_parameter_edited.call(step_id, in_edit->get_meta("parameter"), text);
 }
 
 void GraphStepNode::_on_pins_pressed(int in_delta_arg) {
-	on_pins_requested.call(step_id, int(growth["count"]) + in_delta_arg);
+	calls.on_pins_requested.call(step_id, int(growth["count"]) + in_delta_arg);
 }
 
-GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const Callable &in_on_parameter_edited, const Callable &in_on_pins_requested) {
+void GraphStepNode::_on_pick_pressed(Button *in_pick, const String &in_parameter) {
+	const Point2i below = in_pick->get_screen_position() + Vector2(0, in_pick->get_size().y);
+	calls.on_pick_requested.call(step_id, in_parameter, below);
+}
+
+GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const GraphStepNodeCalls &in_calls) {
 	step_id = in_step_arg["id"];
 	growth = in_step_arg["growth"];
-	on_parameter_edited = in_on_parameter_edited;
-	on_pins_requested = in_on_pins_requested;
+	named_parameters = in_step_arg.get("names", Dictionary());
+	calls = in_calls;
 
 	const String category = in_step_arg["category"];
 	int letters = 0;
