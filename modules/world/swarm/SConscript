@@ -8,3 +8,6 @@ env_swarm = env_modules.Clone()
 
 # Orblit source files
 env_swarm.add_source_files(env.modules_sources, "*.cpp")
+
+if env.editor_build:
+    env_swarm.add_source_files(env.modules_sources, "editor/*.cpp")
