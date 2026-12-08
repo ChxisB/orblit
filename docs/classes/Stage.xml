@@ -138,6 +138,18 @@
 				Returns an [Array] of currently existing [Tween]s in the tree, including paused tweens.
 			</description>
 		</method>
+		<method name="get_swarm">
+			<return type="SwarmWorld" />
+			<description>
+				Returns the stage's [SwarmWorld], which stores motes. It is made the first time it is asked for, so a game that never asks pays nothing. It is freed with the stage.
+			</description>
+		</method>
+		<method name="get_swarm_schedule">
+			<return type="SwarmSchedule" />
+			<description>
+				Returns the [SwarmSchedule] that runs the systems of [method get_swarm]. It is made with the world. The stage runs it each frame, and does not run it while [member paused] is [code]true[/code].
+			</description>
+		</method>
 		<method name="has_group" qualifiers="const">
 			<return type="bool" />
 			<param index="0" name="name" type="StringName" />

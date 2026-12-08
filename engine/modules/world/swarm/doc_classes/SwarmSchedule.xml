@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwarmSchedule" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Runs systems over a world, in four phases, in a fixed order.
+	</brief_description>
+	<description>
+		A schedule holds the systems of one world and runs them each frame. [method Stage.get_swarm_schedule] returns the one the stage runs.
+		A frame runs the phases in this order. [constant PHASE_PRE_UPDATE] and [constant PHASE_UPDATE] run before the nodes are processed, and [constant PHASE_POST_UPDATE] runs after. [constant PHASE_PHYSICS] runs in the physics step. Inside a phase, systems run in the order they were added, moved only as far as their [code]after[/code] lists need. Two runs of the same schedule give the same order.
+		A paused stage does not run its systems.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_system">
+			<return type="bool" />
+			<param index="0" name="name" type="StringName" />
+			<param index="1" name="system" type="SwarmSystem" />
+			<param index="2" name="options" type="Dictionary" default="{}" />
+			<description>
+				Adds a system and returns [code]true[/code]. Returns [code]false[/code] and prints why while a system runs, when the name is empty or already used, when a component does not exist, when a stock system has a source it cannot use or a script of its own, when a system waits on itself or on a later phase, or when the systems would wait on each other in a loop. Nothing is added then. A system with a script runs on the thread that runs the phase. A stock system, such as [SwarmMotionSystem] or [SwarmLifetimeSystem], finds its own components, so it needs no [code]with[/code], and it runs on the worker threads. A script cannot extend a stock system, because its loop is native.
+				[param options] may hold these keys. [code]phase[/code] is one of the [code]PHASE_[/code] constants, and defaults to [constant PHASE_UPDATE]. [code]with[/code], [code]without[/code] and [code]optional[/code] are lists of component names, as an [Array] or a [PackedStringArray]. The system runs on the motes that have every [code]with[/code] component and none of the [code]without[/code] ones. [code]after[/code] is a list of system names in the same phase that must run first. A name that is still not in the schedule when it first runs prints a warning. Any other key is an error.
+			</description>
+		</method>
+		<method name="get_system_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of systems in the schedule.
+			</description>
+		</method>
+		<method name="queue_add_component">
+			<return type="void" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<description>
+				Adds a component to a mote when the running system ends. A script system calls this because the world is locked while it runs. Outside a system it adds the component at once. A mote that is already gone is skipped.
+			</description>
+		</method>
+		<method name="queue_destroy_mote">
+			<return type="void" />
+			<param index="0" name="mote" type="int" />
+			<description>
+				Destroys a mote when the running system ends. A script system calls this because the world is locked while it runs. Outside a system it destroys the mote at once. A mote that is already gone is skipped.
+			</description>
+		</method>
+		<method name="queue_remove_component">
+			<return type="void" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<description>
+				Removes a component from a mote when the running system ends. A script system calls this because the world is locked while it runs. Outside a system it removes the component at once. A mote that is already gone is skipped.
+			</description>
+		</method>
+	</methods>
+	<constants>
+		<constant name="PHASE_PRE_UPDATE" value="0">
+			Runs first in a frame, before the nodes are processed.
+		</constant>
+		<constant name="PHASE_UPDATE" value="1">
+			Runs after [constant PHASE_PRE_UPDATE], before the nodes are processed. The default phase.
+		</constant>
+		<constant name="PHASE_POST_UPDATE" value="2">
+			Runs after the nodes are processed, so it sees what they changed this frame.
+		</constant>
+		<constant name="PHASE_PHYSICS" value="3">
+			Runs in the physics step, before the physics nodes are processed.
+		</constant>
+	</constants>
+</class>

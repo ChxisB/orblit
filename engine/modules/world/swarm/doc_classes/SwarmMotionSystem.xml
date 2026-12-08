@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwarmMotionSystem" inherits="SwarmSystem" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A stock system that moves motes by their velocity, in native code on the worker threads.
+	</brief_description>
+	<description>
+		Each time its phase runs, the system adds the velocity times the frame time to the position of every mote that has both. The loop is native and runs on the worker threads, so a game with many moving things needs no system written in a script.
+		Set [member position_source] and [member velocity_source], then pass the system to [method SwarmSchedule.add_system]. The system finds its two components itself, so the options need no [code]with[/code]. The other options work as usual. For example, [code]without[/code] leaves out the motes that have a tag.
+		The position is a [Vector2], a [Vector3], or a [Transform3D] whose origin moves. The velocity is a [Vector2] for a [Vector2] position and a [Vector3] for the others. Both components must exist in the world before the system is added. A source that cannot be used prints why, and the system is not added.
+		The schedule reads the sources when the system is added and runs a copy. A change to the sources after that does nothing, and one system can be added again under another name with other sources. A script that extends this class does not change what the system does.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="position_source" type="String" setter="set_position_source" getter="get_position_source" default="&quot;&quot;">
+			The field that moves, as [code]"Component.field"[/code].
+		</member>
+		<member name="velocity_source" type="String" setter="set_velocity_source" getter="get_velocity_source" default="&quot;&quot;">
+			The field that holds the speed in units a second, as [code]"Component.field"[/code]. It may be in the same component as the position.
+		</member>
+	</members>
+</class>

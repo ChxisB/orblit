@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwarmView" inherits="Entity" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		Draws the motes of a stage's world with one [MultiMesh].
+	</brief_description>
+	<description>
+		A view copies the transform of every mote that has one, and its color when asked, from the world into [member multimesh] each frame. A million motes cost one draw and no nodes. A [MultiMeshInstance3D] or [MultiMeshInstance2D] shows the [MultiMesh] as usual.
+		A source is written [code]"Component.field"[/code]. A 3D [MultiMesh] reads a [Transform3D] field. A 2D [MultiMesh] reads a [Vector2] field as a position, or a [Transform3D] field for its x and y axes and origin. A color source reads a [Color] field and needs [member MultiMesh.use_colors] turned on.
+		The view fills the [MultiMesh] after the pre-update and update phases of the frame, so a mote that changes in the post-update phase shows a frame later. A world with more than 16,777,216 matching motes draws the first ones.
+		A problem with a source is printed once. The view tries again each frame, so a component that is registered later is picked up.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_drawn_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns how many instances the last refresh drew.
+			</description>
+		</method>
+		<method name="refresh">
+			<return type="void" />
+			<description>
+				Fills the [MultiMesh] now. The view does it every frame it is in a stage, so call this only after a script changed the world and wants it drawn at once.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="color_source" type="String" setter="set_color_source" getter="get_color_source" default="&quot;&quot;">
+			The [Color] field that tints each instance, as [code]"Component.field"[/code]. Leave it empty for no colors.
+		</member>
+		<member name="multimesh" type="MultiMesh" setter="set_multimesh" getter="get_multimesh">
+			The [MultiMesh] the view fills. Its transform format and its use of colors are set before the view first draws.
+		</member>
+		<member name="transform_source" type="String" setter="set_transform_source" getter="get_transform_source" default="&quot;&quot;">
+			The field that places each instance, as [code]"Component.field"[/code]. A mote without its component is not drawn.
+		</member>
+		<member name="without" type="PackedStringArray" setter="set_without" getter="get_without" default="PackedStringArray()">
+			The names of components a mote must not have to be drawn.
+		</member>
+	</members>
+</class>

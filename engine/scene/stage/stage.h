@@ -12,6 +12,8 @@
 #include "scene/stage/entity_list.h"
 #include "scene/stage/stage_fti.h"
 
+#include "modules/modules_enabled.gen.h"
+
 #include <cstdlib>
 
 class ArrayMesh;
@@ -26,6 +28,13 @@ class Prefab;
 class Tween;
 class Viewport;
 class Window;
+
+// The stage owns the world by design: its schedule runs inside the frame loop, and a hook interface would be
+// a layer that only this one module uses.
+#ifdef MODULE_SWARM_ENABLED
+class SwarmSchedule;
+class SwarmWorld;
+#endif
 
 #ifndef SPATIAL_DISABLED
 class Entity3D;
@@ -110,6 +119,12 @@ private:
 #endif
 	bool paused = false;
 	bool suspended = false;
+
+#ifdef MODULE_SWARM_ENABLED
+	// Made the first time a game asks for it, so a game that never does pays nothing.
+	Ref<SwarmSchedule> swarm_schedule;
+	void _run_swarm(int p_phase, double p_delta);
+#endif
 
 	HashMap<StringName, StageGroup> group_map;
 	bool _quit = false;
@@ -333,6 +348,16 @@ public:
 	bool is_paused() const;
 	void set_suspend(bool p_enabled);
 	bool is_suspended() const;
+
+#ifdef MODULE_SWARM_ENABLED
+	// The stage's Swarm world and the schedule that runs its systems. Both are made on first use, so these
+	// getters create as well as answer: scripts reach the world through them, and the stage must run its
+	// phases in the frame loop it already owns.
+	Ref<SwarmWorld> get_swarm();
+	Ref<SwarmSchedule> get_swarm_schedule();
+	// Whether either of them has been made, so a reader can look without making them.
+	bool has_swarm() const { return swarm_schedule.is_valid(); }
+#endif
 
 #ifdef DEBUG_ENABLED
 	void set_debug_collisions_hint(bool p_enabled);

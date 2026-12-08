@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwarmTemplate" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A recipe for a mote.
+	</brief_description>
+	<description>
+		A template names components and the values that differ from their defaults. It saves in the resource format, so a scene can hold one, and a [SwarmAnchor] uses it to make its mote.
+		[member components] maps a component name to a [Dictionary] of field name to value. Use an empty [Dictionary] for a tag, or for a component that keeps its defaults.
+		[codeblock]
+		var tmpl = SwarmTemplate.new()
+		tmpl.components = {
+		    "Position": { "value": Vector3(1, 2, 3) },
+		    "Enemy": {},
+		}
+		var motes = tmpl.spawn(world, 1000)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="spawn" qualifiers="const">
+			<return type="PackedInt64Array" />
+			<param index="0" name="world" type="SwarmWorld" />
+			<param index="1" name="count" type="int" default="1" />
+			<description>
+				Makes [param count] motes in [param world] and returns their ids. The names and values are checked once, not for each mote. Returns an empty array and prints why, with nothing made, when a component or field does not exist, a value has the wrong type, [param count] is below 0 or above 16,777,216, or the world is locked because a system is running.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="components" type="Dictionary" setter="set_components" getter="get_components" default="{}">
+			The components of the mote, as described above.
+		</member>
+	</members>
+</class>
