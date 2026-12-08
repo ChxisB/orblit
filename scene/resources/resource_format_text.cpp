@@ -383,33 +383,55 @@ Ref<Prefab> ResourceLoaderText::_parse_node_tag(const Ref<Prefab> &in_current_sc
 	}
 }
 
+static int64_t skip_blanks(const uint8_t *in_text, int64_t in_size_arg, int64_t in_at) {
+	while (in_at < in_size_arg && (in_text[in_at] == ' ' || in_text[in_at] == '\t')) {
+		in_at++;
+	}
+	return in_at;
+}
+
+static int64_t next_line_start(const uint8_t *in_text, int64_t in_size_arg, int64_t in_at) {
+	while (in_at < in_size_arg && in_text[in_at] != '\n' && in_text[in_at] != '\r') {
+		in_at++;
+	}
+	return in_at + 1;
+}
+
+static bool has_prefix_at(const uint8_t *in_text, int64_t in_size_arg, int64_t in_at, const char *in_prefix) {
+	const int64_t length = strlen(in_prefix);
+	return in_at + length <= in_size_arg && memcmp(in_text + in_at, in_prefix, length) == 0;
+}
+
+// Each sub resource counts one. The nodes parse together into one Prefab, so they and the main resource count one between them. Ext resources load apart and do not count.
+static int count_progress_units(const Vector<uint8_t> &in_text) {
+	const uint8_t *text = in_text.ptr();
+	const int64_t size = in_text.size();
+
+	int total = 0;
+	bool has_main_resource = false;
+	int64_t at = 0;
+	while (at < size) {
+		const int64_t start = skip_blanks(text, size, at);
+		if (has_prefix_at(text, size, start, "[sub_resource ")) {
+			total++;
+		} else if (!has_main_resource && (has_prefix_at(text, size, start, "[resource]") || has_prefix_at(text, size, start, "[node "))) {
+			total++;
+			has_main_resource = true;
+		}
+		at = next_line_start(text, size, start);
+	}
+	return total;
+}
+
 void ResourceLoaderText::_count_resources() {
 	Ref<FileAccess> scan_f = FileAccess::open(f->get_path(), FileAccess::READ);
 	if (scan_f.is_null()) {
 		return;
 	}
 
-	resources_total = 0;
+	// A line reader costs a locked stdio call for every byte, so the file is read once.
+	resources_total = count_progress_units(scan_f->get_buffer(scan_f->get_length()));
 	resource_current = 0;
-
-	bool has_main_resource = false;
-	while (!scan_f->eof_reached()) {
-		String line = scan_f->get_line().strip_edges();
-
-		// Only count resources that contribute to progress
-		// (ext_resources are loaded asynchronously and don't count).
-		// Note: nodes are all parsed together as part of the main resource (Prefab),
-		// so they only contribute 1 to the progress count, not one per node.
-		if (line.begins_with("[sub_resource ")) {
-			resources_total++;
-		} else if (line.begins_with("[resource]") || line.begins_with("[node ")) {
-			// Main resource or scene with nodes - only count once.
-			if (!has_main_resource) {
-				resources_total++;
-				has_main_resource = true;
-			}
-		}
-	}
 }
 
 Error ResourceLoaderText::load() {
@@ -894,8 +916,8 @@ void ResourceLoaderText::set_translation_remapped(bool in_remapped) {
 	translation_remapped = in_remapped;
 }
 
-ResourceLoaderText::ResourceLoaderText() :
-		stream(false), format_version(FORMAT_VERSION) {}
+ResourceLoaderText::ResourceLoaderText(bool in_readahead) :
+		stream(in_readahead), format_version(FORMAT_VERSION) {}
 
 void ResourceLoaderText::get_dependencies(Ref<FileAccess> in_f, List<String> *in_dependencies, bool in_add_types) {
 	open(in_f);
@@ -1553,7 +1575,8 @@ Error ResourceFormatLoaderText::rename_dependencies(const String &in_path, const
 			RETURN_VALUE_AFTER_ERROR(ERR_CANT_OPEN);
 		}
 
-		ResourceLoaderText loader;
+		// The rewrite copies the rest of the file from the file's own position, so the stream must not read ahead.
+		ResourceLoaderText loader(false);
 		loader.local_path = ProjectSettings::get_singleton()->localize_path(in_path);
 		loader.res_path = loader.local_path;
 		err = loader.rename_dependencies(f, in_path, in_map);

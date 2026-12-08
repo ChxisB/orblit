@@ -116,7 +116,7 @@ public:
 	Error rename_dependencies(Ref<FileAccess> in_f, const String &in_path, const HashMap<String, String> &in_map);
 	Error get_classes_used(HashSet<StringName> *out_classes);
 
-	ResourceLoaderText();
+	explicit ResourceLoaderText(bool in_readahead = true);
 };
 
 class ResourceFormatLoaderText : public ResourceFormatLoader {
