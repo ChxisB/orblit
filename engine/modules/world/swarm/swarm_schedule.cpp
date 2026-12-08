@@ -118,7 +118,10 @@ void SwarmSchedule::run_phase(SwarmPhase p_phase, double p_delta) {
 	for (const uint32_t index : order[p_phase]) {
 		Entry &entry = entries[index];
 		const uint64_t start = time_source ? time_source() : 0;
-		entry.query.each([&](const SwarmSpan &p_span) { entry.system->run(p_span, p_delta, commands); });
+		{
+			const SwarmLock lock(*world.ptr());
+			entry.query.each([&](const SwarmSpan &p_span) { entry.system->run(p_span, p_delta, commands); });
+		}
 		commands.apply(*world.ptr());
 		entry.usec = time_source ? time_source() - start : 0;
 	}

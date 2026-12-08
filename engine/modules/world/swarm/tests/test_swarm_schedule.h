@@ -5,11 +5,14 @@
 
 #include "../command_buffer.h"
 #include "../swarm_schedule.h"
+#include "swarm_error_counter.h"
 
 #include "core/containers/hash_set.h"
 #include "tests/test_macros.h"
 
 namespace TestSwarmSchedule {
+
+using TestSwarmSupport::ErrorCounter;
 
 template <class F>
 class FnSystem final : public SwarmSystem {
@@ -285,18 +288,6 @@ TEST_CASE("[CommandBuffer] Add, remove and set change a live mote") {
 	CHECK_FALSE(parts.world->has_component(mote, parts.position));
 	CHECK(*parts.world->get_component<Vector3>(mote, parts.velocity) == Vector3(7, 8, 9));
 }
-
-struct ErrorCounter {
-	int count = 0;
-	ErrorHandlerList handler;
-
-	ErrorCounter() {
-		handler.errfunc = [](void *p_self, const char *, const char *, int, const char *, const char *, bool, ErrorHandlerType) { static_cast<ErrorCounter *>(p_self)->count++; };
-		handler.userdata = this;
-		add_error_handler(&handler);
-	}
-	~ErrorCounter() { remove_error_handler(&handler); }
-};
 
 TEST_CASE("[CommandBuffer] A command for a mote destroyed earlier is skipped without an error") {
 	const Parts parts = make_parts();

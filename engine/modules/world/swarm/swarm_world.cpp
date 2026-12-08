@@ -10,9 +10,6 @@ SwarmWorld::SwarmWorld() {
 	archetype_by_set.insert(ComponentSet(), 0);
 }
 
-void SwarmWorld::register_members() {
-}
-
 const SwarmComponent &SwarmWorld::get_component_info(ComponentId p_component) const {
 	CRASH_BAD_UNSIGNED_INDEX(p_component, registry.get_count());
 	return registry.get(p_component);
@@ -102,6 +99,7 @@ void SwarmWorld::_move_to(uint32_t p_slot, uint32_t p_archetype) {
 }
 
 MoteId SwarmWorld::create_mote(const ComponentSet &p_set) {
+	ERR_FAIL_COND_V_MSG(is_locked(), MoteId(), "The world is locked while a system runs. Record the change in a command buffer instead.");
 	const uint32_t archetype = _archetype_for(p_set);
 	ERR_FAIL_COND_V(archetype == NO_ARCHETYPE, MoteId());
 	const uint32_t index = _take_slot();
@@ -114,6 +112,7 @@ MoteId SwarmWorld::create_mote(const ComponentSet &p_set) {
 }
 
 bool SwarmWorld::destroy_mote(MoteId p_mote) {
+	ERR_FAIL_COND_V_MSG(is_locked(), false, "The world is locked while a system runs. Record the change in a command buffer instead.");
 	const int64_t index = _find_slot(p_mote);
 	ERR_FAIL_COND_V_MSG(index < 0, false, "The mote does not exist.");
 	Slot &slot = slots[index];
@@ -126,6 +125,7 @@ bool SwarmWorld::destroy_mote(MoteId p_mote) {
 }
 
 bool SwarmWorld::add_component(MoteId p_mote, ComponentId p_component) {
+	ERR_FAIL_COND_V_MSG(is_locked(), false, "The world is locked while a system runs. Record the change in a command buffer instead.");
 	const int64_t index = _find_slot_to_change(p_mote, p_component);
 	if (index < 0) {
 		return false;
@@ -138,6 +138,7 @@ bool SwarmWorld::add_component(MoteId p_mote, ComponentId p_component) {
 }
 
 bool SwarmWorld::remove_component(MoteId p_mote, ComponentId p_component) {
+	ERR_FAIL_COND_V_MSG(is_locked(), false, "The world is locked while a system runs. Record the change in a command buffer instead.");
 	const int64_t index = _find_slot_to_change(p_mote, p_component);
 	if (index < 0) {
 		return false;

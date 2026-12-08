@@ -1,0 +1,135 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SwarmWorld" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../../docs/class.xsd">
+	<brief_description>
+		A store of motes, the cheap things that Swarm keeps beside the node tree.
+	</brief_description>
+	<description>
+		A mote is an id that has components and no behavior. A component is a named set of typed fields. Motes that have the same components sit together in one table, with one packed column for each component, so a pass over a million motes reads memory in order.
+		A mote is held as an [int]. The id carries a generation, so an id of a mote that was destroyed never reaches the mote that took its place. [method is_alive] tells whether an id is still good.
+		Define each component once with [method define_component]. Make motes with [method create_mote], and change one with [method set_value]. To change many motes at once, call [method run_query] and write into the arrays it hands to the callback. That costs one call for a table of motes, where [method set_value] costs one call for each.
+		While a query or a system runs, the world is locked. [method create_mote], [method destroy_mote], [method add_component] and [method remove_component] print an error and do nothing. [method set_value] and [method get_value] still work.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_component">
+			<return type="bool" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<description>
+				Gives a mote a component with its default value. Adding one the mote has does nothing and returns [code]true[/code]. Returns [code]false[/code] and prints an error when the mote is dead or the component does not exist.
+			</description>
+		</method>
+		<method name="create_mote">
+			<return type="int" />
+			<param index="0" name="components" type="PackedStringArray" default="PackedStringArray()" />
+			<description>
+				Makes a mote with each of [param components] at its default value and returns its id. Returns [code]0[/code], which is never a live mote, and prints an error when a name is not a component.
+			</description>
+		</method>
+		<method name="define_component">
+			<return type="int" />
+			<param index="0" name="name" type="StringName" />
+			<param index="1" name="fields" type="Dictionary" />
+			<description>
+				Defines a component and returns its id, or [code]-1[/code] with an error printed. [param fields] maps each field name to one of the [code]FIELD_[/code] constants. A new value holds zero in every field, except a Color, a Quaternion and a Transform3D, which hold the default of their type. An empty [param fields] makes a tag, which marks a mote and holds no value.
+				Defining a name again with the same fields returns the first id. Defining it with other fields is an error.
+			</description>
+		</method>
+		<method name="destroy_mote">
+			<return type="bool" />
+			<param index="0" name="mote" type="int" />
+			<description>
+				Removes a mote and its values. Returns [code]false[/code] and prints an error when the mote is dead.
+			</description>
+		</method>
+		<method name="get_mote_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				The number of motes that are alive.
+			</description>
+		</method>
+		<method name="get_value">
+			<return type="Variant" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<param index="2" name="field" type="StringName" />
+			<description>
+				The value of one field. Returns [code]null[/code] and prints an error when the mote is dead, lacks the component, or the component has no such field.
+			</description>
+		</method>
+		<method name="has_component" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<description>
+				Whether a live mote has a component.
+			</description>
+		</method>
+		<method name="is_alive" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="mote" type="int" />
+			<description>
+				Whether [param mote] is a mote that has not been destroyed.
+			</description>
+		</method>
+		<method name="remove_component">
+			<return type="bool" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<description>
+				Takes a component and its value from a mote. Removing one the mote lacks does nothing and returns [code]true[/code]. Returns [code]false[/code] and prints an error when the mote is dead or the component does not exist.
+			</description>
+		</method>
+		<method name="run_query">
+			<return type="void" />
+			<param index="0" name="with" type="PackedStringArray" />
+			<param index="1" name="without" type="PackedStringArray" />
+			<param index="2" name="optional" type="PackedStringArray" />
+			<param index="3" name="callback" type="Callable" />
+			<description>
+				Calls [param callback] once for each table of motes that has every component in [param with] and none of [param without]. A component in [param optional] is read when the table has it and does not change what matches.
+				The callback gets the same [Dictionary] as [method SwarmSystem._run]. Values written into its arrays are copied back after it returns.
+			</description>
+		</method>
+		<method name="set_value">
+			<return type="bool" />
+			<param index="0" name="mote" type="int" />
+			<param index="1" name="component" type="StringName" />
+			<param index="2" name="field" type="StringName" />
+			<param index="3" name="value" type="Variant" />
+			<description>
+				Sets one field. Returns [code]false[/code] and prints an error when the mote is dead, lacks the component, the component has no such field, or [param value] is not the type the field holds.
+			</description>
+		</method>
+	</methods>
+	<constants>
+		<constant name="FIELD_BOOL" value="0">
+			A [bool].
+		</constant>
+		<constant name="FIELD_INT" value="1">
+			A 64 bit [int].
+		</constant>
+		<constant name="FIELD_FLOAT" value="2">
+			A [float], stored in 32 bits.
+		</constant>
+		<constant name="FIELD_VECTOR2" value="3">
+			A [Vector2].
+		</constant>
+		<constant name="FIELD_VECTOR3" value="4">
+			A [Vector3].
+		</constant>
+		<constant name="FIELD_COLOR" value="5">
+			A [Color].
+		</constant>
+		<constant name="FIELD_QUATERNION" value="6">
+			A [Quaternion].
+		</constant>
+		<constant name="FIELD_TRANSFORM3D" value="7">
+			A [Transform3D].
+		</constant>
+		<constant name="FIELD_MOTE" value="8">
+			The id of a mote, held as an [int]. The id is not checked when it is stored. Use [method is_alive] before relying on it.
+		</constant>
+	</constants>
+</class>

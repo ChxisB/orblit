@@ -79,6 +79,7 @@ SwarmSpan SwarmQuery::get_span(uint32_t p_match) const {
 	ERR_FAIL_UNSIGNED_INDEX_V(p_match, matched.size(), SwarmSpan());
 	Archetype &table = world->get_archetype(matched[p_match]);
 	SwarmSpan span;
+	span.query = this;
 	span.count = table.get_count();
 	span.motes = table.get_motes();
 	const uint32_t column_count = get_column_count();
