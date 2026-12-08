@@ -118,9 +118,9 @@ Error read_tags(SwfReader &r_reader, Context &r_context, SwfTimeline &r_timeline
 
 Error read_define_shape(SwfReader &r_tag, int p_version, Context &r_context) {
 	const int id = r_tag.u16();
-	r_tag.rect();
+	(void)r_tag.rect(); // Skip the shape bounds.
 	if (p_version == 4) {
-		r_tag.rect();
+		(void)r_tag.rect(); // Skip the edge bounds.
 		r_tag.u8();
 	}
 	SwfShape shape;
