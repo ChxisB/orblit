@@ -1,0 +1,107 @@
+/**************************************************************************/
+/*  failover_roster.cpp                                                   */
+
+#include "failover_roster.h"
+
+FailoverRoster::FailoverRoster(int p_players) {
+	count = CLAMP(p_players, 1, FailoverConfig::MAX_PLAYERS);
+	for (int i = 0; i < count; i++) {
+		order[i] = uint8_t(i);
+	}
+}
+
+Error FailoverRoster::parse(int p_epoch, const uint8_t *p_order, int p_count, int p_players, FailoverRoster &r_roster) {
+	const bool size_ok = p_count >= 1 && p_count <= p_players && p_players <= FailoverConfig::MAX_PLAYERS;
+	if (!size_ok || p_epoch < 0 || p_epoch > FailoverConfig::MAX_EPOCH) {
+		return ERR_INVALID_PARAMETER;
+	}
+	uint32_t seen = 0;
+	for (int i = 0; i < p_count; i++) {
+		if (p_order[i] >= p_players) {
+			return ERR_INVALID_PARAMETER;
+		}
+		const uint32_t bit = uint32_t(1) << p_order[i];
+		if ((seen & bit) != 0) {
+			return ERR_INVALID_PARAMETER;
+		}
+		seen |= bit;
+	}
+	FailoverRoster roster(1);
+	roster.epoch = p_epoch;
+	roster.count = p_count;
+	memcpy(roster.order, p_order, size_t(p_count));
+	r_roster = roster;
+	return OK;
+}
+
+bool FailoverRoster::outranks(int p_epoch, int p_seat, int p_other_epoch, int p_other_seat) {
+	return p_epoch > p_other_epoch || (p_epoch == p_other_epoch && p_seat < p_other_seat);
+}
+
+int FailoverRoster::get_seat(int p_position) const {
+	return p_position >= 0 && p_position < count ? order[p_position] : -1;
+}
+
+int FailoverRoster::find_position(int p_seat) const {
+	for (int i = 0; i < count; i++) {
+		if (order[i] == p_seat) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+bool FailoverRoster::can_claim(int p_epoch, int p_seat, bool p_authority_silent) const {
+	const int jump = p_epoch - epoch;
+	if (jump < 1 || jump > FailoverConfig::MAX_EPOCH_JUMP || p_epoch > FailoverConfig::MAX_EPOCH) {
+		return false;
+	}
+	const int position = find_position(p_seat);
+	if (position < 1 || position > 2 * jump) {
+		return false;
+	}
+	return jump == 1 || p_authority_silent;
+}
+
+FailoverRoster FailoverRoster::promoted(int p_seat, int p_epoch) const {
+	FailoverRoster next = *this;
+	const int position = find_position(p_seat);
+	if (position < 0) {
+		return next;
+	}
+	next.epoch = p_epoch;
+	int out = 0;
+	for (int i = position; i < count; i++) {
+		next.order[out++] = order[i];
+	}
+	for (int i = 0; i < position; i++) {
+		next.order[out++] = order[i];
+	}
+	return next;
+}
+
+FailoverRoster FailoverRoster::demoted(int p_seat) const {
+	FailoverRoster next = *this;
+	const int position = find_position(p_seat);
+	if (position < 0) {
+		return next;
+	}
+	for (int i = position; i + 1 < count; i++) {
+		next.order[i] = order[i + 1];
+	}
+	next.order[count - 1] = uint8_t(p_seat);
+	return next;
+}
+
+FailoverRoster FailoverRoster::removed(int p_seat) const {
+	FailoverRoster next = *this;
+	const int position = find_position(p_seat);
+	if (position < 0 || count == 1) {
+		return next;
+	}
+	for (int i = position; i + 1 < count; i++) {
+		next.order[i] = order[i + 1];
+	}
+	next.count = count - 1;
+	return next;
+}
