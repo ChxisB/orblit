@@ -29,6 +29,7 @@ void River3D::write_look() {
 	material->set_shader_parameter("deep_color", deep_color);
 	material->set_shader_parameter("clarity", clarity);
 	material->set_shader_parameter("flow_speed", flow_speed);
+	material->set_shader_parameter("poly_steps", style == STYLE_LOW_POLY ? float(color_steps) : 0.0f);
 }
 
 void River3D::update_frame_processing() {
@@ -128,6 +129,17 @@ void River3D::set_clarity(float in_clarity) {
 	write_look();
 }
 
+void River3D::set_style(Style in_style) {
+	RETURN_IF_BAD_INDEX(int(in_style), int(STYLE_LOW_POLY) + 1);
+	style = in_style;
+	write_look();
+}
+
+void River3D::set_color_steps(int in_steps) {
+	color_steps = MAX(in_steps, WaterShader::MIN_POLY_STEPS);
+	write_look();
+}
+
 void River3D::bake() {
 	rebuild_queued = false;
 	river = curve.is_valid() ? RiverBake(**curve, width, sample_step) : RiverBake();
@@ -195,6 +207,10 @@ void River3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_deep_color"), &River3D::get_deep_color);
 	ClassRegistry::bind_method(D_METHOD("set_clarity", "meters"), &River3D::set_clarity);
 	ClassRegistry::bind_method(D_METHOD("get_clarity"), &River3D::get_clarity);
+	ClassRegistry::bind_method(D_METHOD("set_style", "style"), &River3D::set_style);
+	ClassRegistry::bind_method(D_METHOD("get_style"), &River3D::get_style);
+	ClassRegistry::bind_method(D_METHOD("set_color_steps", "steps"), &River3D::set_color_steps);
+	ClassRegistry::bind_method(D_METHOD("get_color_steps"), &River3D::get_color_steps);
 	ClassRegistry::bind_method(D_METHOD("bake"), &River3D::bake);
 	ClassRegistry::bind_method(D_METHOD("get_sample_count"), &River3D::get_sample_count);
 	ClassRegistry::bind_method(D_METHOD("get_flow_map"), &River3D::get_flow_map);
@@ -208,6 +224,11 @@ void River3D::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "shallow_color"), "set_shallow_color", "get_shallow_color");
 	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "deep_color"), "set_deep_color", "get_deep_color");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "clarity", PROPERTY_HINT_RANGE, "0.1,50,0.1,or_greater,suffix:m"), "set_clarity", "get_clarity");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "style", PROPERTY_HINT_ENUM, "Smooth,Low Poly"), "set_style", "get_style");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "color_steps", PROPERTY_HINT_RANGE, "2,12,1,or_greater"), "set_color_steps", "get_color_steps");
+
+	BIND_ENUM_VALUE(STYLE_SMOOTH);
+	BIND_ENUM_VALUE(STYLE_LOW_POLY);
 }
 
 River3D::River3D() {

@@ -22,6 +22,12 @@
 				Returns [code]true[/code] while a touch holds the stick. A touch that starts outside [member active_region_ratio] does not count.
 			</description>
 		</method>
+		<method name="is_past_threshold" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] while the stick is at least [member threshold_ratio] long. It reads the length after [member response_curve]. It does not need [member action_threshold].
+			</description>
+		</method>
 	</methods>
 	<members>
 		<member name="action_down" type="StringName" setter="set_action_down" getter="get_action_down" default="&amp;&quot;ui_down&quot;">
@@ -81,11 +87,14 @@
 		<member name="joystick_size" type="float" setter="set_joystick_size" getter="get_joystick_size" default="100.0">
 			The size of the joystick in pixels.
 		</member>
+		<member name="response_curve" type="float" setter="set_response_curve" getter="get_response_curve" default="1.0">
+			Bends the length of the stick after the deadzone. The length is raised to this power. [code]1.0[/code] leaves it as it is. A value above [code]1.0[/code] makes small pushes smaller, so a thumb can creep without a jump to a walk. A value below [code]1.0[/code] does the opposite. The direction does not change. The value is kept from [code]0.25[/code] to [code]4.0[/code].
+		</member>
 		<member name="snap" type="int" setter="set_snap" getter="get_snap" enum="VirtualJoystick.SnapMode" default="0">
 			Turns the direction of the stick to the nearest axis or diagonal and keeps its length. It acts like a D-pad. It changes [method get_value], the four actions and the signals together.
 		</member>
 		<member name="threshold_ratio" type="float" setter="set_threshold_ratio" getter="get_threshold_ratio" default="0.9">
-			How far the stick must go to hold [member action_threshold], as a fraction of its full value. A drag back below it lets the action go.
+			How far the stick must go to hold [member action_threshold], as a fraction of its full value after [member response_curve]. A drag back below it lets the action go.
 		</member>
 		<member name="tip_size" type="float" setter="set_tip_size" getter="get_tip_size" default="50.0">
 			The size of the joystick tip in pixels.
