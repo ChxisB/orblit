@@ -59,7 +59,7 @@ TEST_CASE("[GraphScript] Engine names list singletons, classes and the members o
 	CHECK(properties.has("position"));
 	CHECK(properties.has("name"));
 	CHECK(GraphNames::get_names(GraphNameSource::SIGNAL, "Object").has("script_changed"));
-	CHECK(GraphNames::get_names(GraphNameSource::FILE, StringName()).is_empty());
+	CHECK(GraphNames::get_names(GraphNameSource::RESOURCE_PATH, StringName()).is_empty());
 }
 
 TEST_CASE("[GraphScript] The closest name is the most alike one, or none below the threshold") {

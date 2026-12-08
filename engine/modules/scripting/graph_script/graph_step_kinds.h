@@ -116,7 +116,7 @@ enum class GraphNameSource {
 	VARIABLE,
 	LOCAL,
 	// A resource path. The editor offers a file dialog, not a list.
-	FILE,
+	RESOURCE_PATH,
 };
 
 // A parameter that holds a name, and where its names come from.
