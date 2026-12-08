@@ -15,7 +15,7 @@
 //
 // Pointers into a table are good until a mote is created, destroyed or changed in structure. A system
 // that needs to do that while it runs queues the change and applies it at a sync point.
-class SwarmWorld : public RefCounted {
+class SwarmWorld final : public RefCounted {
 	ORBLIT_CLASS(SwarmWorld, RefCounted);
 
 	static constexpr uint32_t NO_ARCHETYPE = UINT32_MAX;

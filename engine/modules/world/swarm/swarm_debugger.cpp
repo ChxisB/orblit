@@ -50,7 +50,9 @@ Array make_systems(const SwarmSchedule &p_schedule) {
 
 Error capture(void *, const String &p_message, const Array &, bool &r_captured) {
 	r_captured = p_message == "snapshot";
-	ERR_FAIL_COND_V(!r_captured, ERR_SKIP);
+	if (!r_captured) {
+		return ERR_SKIP;
+	}
 	Stage *stage = Stage::get_singleton();
 	const bool has_world = stage != nullptr && stage->has_swarm();
 	EngineDebugger::get_singleton()->send_message("swarm:snapshot", has_world ? SwarmDebugger::make_snapshot(*stage->get_swarm_schedule().ptr()) : Array());

@@ -337,4 +337,62 @@ TEST_CASE("[CommandBuffer] A value of the wrong size is refused and leaves the o
 	CHECK(*parts.world->get_component<Vector3>(mote, parts.position) == Vector3(1, 1, 1));
 }
 
+TEST_CASE("[SwarmSchedule] A system cannot be added while a system runs") {
+	const Parts parts = make_parts();
+	make_mote(parts, { parts.position });
+	const Ref<SwarmSchedule> schedule = make_schedule(parts.world);
+	bool added_inside = true;
+	ErrorCounter errors;
+	CHECK(add(*schedule.ptr(), parts, "outer", PHASE_UPDATE, make_system([&](const SwarmSpan &, double, CommandBuffer &) {
+		ERR_PRINT_OFF;
+		added_inside = add(*schedule.ptr(), parts, "inner", PHASE_UPDATE, make_system([](const SwarmSpan &, double, CommandBuffer &) {}));
+		ERR_PRINT_ON;
+	})));
+	schedule->run_phase(PHASE_UPDATE, 0.1);
+	CHECK_FALSE(added_inside);
+	CHECK(errors.count == 1);
+	CHECK(schedule->get_system_count() == 1);
+	CHECK(add(*schedule.ptr(), parts, "after", PHASE_UPDATE, make_system([](const SwarmSpan &, double, CommandBuffer &) {})));
+}
+
+TEST_CASE("[SwarmSchedule] A system asks for changes that apply when it ends") {
+	const Parts parts = make_parts();
+	const MoteId doomed = make_mote(parts, { parts.position });
+	const MoteId changed = make_mote(parts, { parts.position });
+	const Ref<SwarmSchedule> schedule = make_schedule(parts.world);
+	bool still_alive_inside = false;
+	ErrorCounter errors;
+	CHECK(add(*schedule.ptr(), parts, "queue", PHASE_UPDATE, make_system([&](const SwarmSpan &p_span, double, CommandBuffer &) {
+		if (p_span.motes[0] != doomed) {
+			return;
+		}
+		schedule->queue_destroy_mote(int64_t(doomed.get_bits()));
+		schedule->queue_add_component(int64_t(changed.get_bits()), "Velocity");
+		still_alive_inside = parts.world->is_alive(doomed);
+	})));
+	schedule->run_phase(PHASE_UPDATE, 0.1);
+	CHECK(still_alive_inside);
+	CHECK_FALSE(parts.world->is_alive(doomed));
+	CHECK(parts.world->has_component(changed, parts.velocity));
+	CHECK(errors.count == 0);
+}
+
+TEST_CASE("[SwarmSchedule] A queued change outside a run applies at once, and a bad one prints an error") {
+	const Parts parts = make_parts();
+	const MoteId mote = make_mote(parts, { parts.position, parts.velocity });
+	const Ref<SwarmSchedule> schedule = make_schedule(parts.world);
+	schedule->queue_remove_component(int64_t(mote.get_bits()), "Velocity");
+	CHECK_FALSE(parts.world->has_component(mote, parts.velocity));
+	schedule->queue_destroy_mote(int64_t(mote.get_bits()));
+	CHECK(parts.world->get_mote_count() == 0);
+
+	ErrorCounter errors;
+	schedule->queue_destroy_mote(int64_t(mote.get_bits()));
+	CHECK(errors.count == 0);
+	ERR_PRINT_OFF;
+	schedule->queue_add_component(int64_t(mote.get_bits()), "Nope");
+	ERR_PRINT_ON;
+	CHECK(errors.count == 1);
+}
+
 } // namespace TestSwarmSchedule

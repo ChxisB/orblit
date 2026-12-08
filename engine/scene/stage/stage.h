@@ -28,6 +28,8 @@ class Tween;
 class Viewport;
 class Window;
 
+// The stage owns the world by design: its schedule runs inside the frame loop, and a hook interface would be
+// a layer that only this one module uses.
 #ifdef MODULE_SWARM_ENABLED
 class SwarmSchedule;
 class SwarmWorld;
@@ -352,7 +354,9 @@ public:
 	bool is_suspended() const;
 
 #ifdef MODULE_SWARM_ENABLED
-	// The stage's Swarm world and the schedule that runs its systems. Both are made on first use.
+	// The stage's Swarm world and the schedule that runs its systems. Both are made on first use, so these
+	// getters create as well as answer: scripts reach the world through them, and the stage must run its
+	// phases in the frame loop it already owns.
 	Ref<SwarmWorld> get_swarm();
 	Ref<SwarmSchedule> get_swarm_schedule();
 	// Whether either of them has been made, so a reader can look without making them.

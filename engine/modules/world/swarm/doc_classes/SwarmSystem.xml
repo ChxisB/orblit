@@ -12,7 +12,7 @@
 		[code]columns[/code] maps each component name to a [Dictionary] that maps each field name to a packed array. The array holds one value for each mote, in the same order as [code]motes[/code]. A bool field is a [PackedByteArray], an int or mote field is a [PackedInt64Array], and a float field is a [PackedFloat32Array]. A Vector2, Vector3 and Color field are the matching packed arrays. A Quaternion field is a [PackedVector4Array]. A Transform3D field is a [PackedVector3Array] with four entries for each mote: the three rows of the basis, then the origin.
 		A tag has no entry, and neither does an optional component that the table lacks.
 		Change a value by writing into its array. The arrays are copied back into the world after [method _run] returns. Do not change the length of an array, and do not replace it with another type. Either one is refused with an error and that field is not written back.
-		The world is locked while a system runs, so [method SwarmWorld.create_mote], [method SwarmWorld.destroy_mote], [method SwarmWorld.add_component] and [method SwarmWorld.remove_component] print an error. [method SwarmWorld.set_value] works.
+		The world is locked while a system runs, so [method SwarmWorld.create_mote], [method SwarmWorld.destroy_mote], [method SwarmWorld.add_component] and [method SwarmWorld.remove_component] print an error. [method SwarmWorld.set_value] works. To change the shape of the world from a system, call [method SwarmSchedule.queue_destroy_mote], [method SwarmSchedule.queue_add_component] or [method SwarmSchedule.queue_remove_component]. The schedule applies them when the system ends. A system cannot create a mote this way. Make it from a node, between the phases.
 	</description>
 	<tutorials>
 	</tutorials>

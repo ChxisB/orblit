@@ -7,6 +7,7 @@
 #include "swarm_error_counter.h"
 #include "test_swarm_schedule.h"
 
+#include "core/object/message_queue.h"
 #include "scene/stage/stage.h"
 #include "tests/test_macros.h"
 
@@ -177,6 +178,59 @@ TEST_CASE("[Stage][SwarmAnchor] Finalizing the stage drops the motes of every an
 	stage().finalize();
 	CHECK(shapes.world->get_mote_count() == 0);
 	CHECK(errors.count == 0);
+}
+
+TEST_CASE("[Stage][SwarmAnchor] An anchor that leaves while a system runs loses its mote at the end of the frame") {
+	const Shapes shapes(stage().get_swarm());
+	SwarmAnchor *anchor = memnew(SwarmAnchor);
+	anchor->set_template(shapes.tmpl);
+	stage().get_root()->add_child(anchor);
+	const MoteId mote = MoteId::from_bits(uint64_t(anchor->get_mote()));
+
+	ErrorCounter errors;
+	{
+		const SwarmLock lock(*shapes.world.ptr());
+		stage().get_root()->remove_child(anchor);
+		CHECK(anchor->get_mote() == 0);
+		CHECK(shapes.world->is_alive(mote));
+	}
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(shapes.world->is_alive(mote));
+	CHECK(shapes.world->get_mote_count() == 0);
+	CHECK(errors.count == 0);
+	memdelete(anchor);
+}
+
+TEST_CASE("[Stage][SwarmAnchor] An anchor that enters while a system runs gets its mote at the end of the frame") {
+	const Shapes shapes(stage().get_swarm());
+	SwarmAnchor *anchor = memnew(SwarmAnchor);
+	anchor->set_template(shapes.tmpl);
+
+	ErrorCounter errors;
+	{
+		const SwarmLock lock(*shapes.world.ptr());
+		stage().get_root()->add_child(anchor);
+		CHECK(anchor->get_mote() == 0);
+	}
+	MessageQueue::get_singleton()->flush();
+	CHECK(shapes.world->is_alive(MoteId::from_bits(uint64_t(anchor->get_mote()))));
+	CHECK(shapes.world->get_mote_count() == 1);
+	CHECK(errors.count == 0);
+}
+
+TEST_CASE("[Stage][SwarmAnchor] An anchor that enters and leaves while a system runs makes no mote") {
+	const Shapes shapes(stage().get_swarm());
+	SwarmAnchor *anchor = memnew(SwarmAnchor);
+	anchor->set_template(shapes.tmpl);
+	{
+		const SwarmLock lock(*shapes.world.ptr());
+		stage().get_root()->add_child(anchor);
+		stage().get_root()->remove_child(anchor);
+	}
+	MessageQueue::get_singleton()->flush();
+	CHECK(anchor->get_mote() == 0);
+	CHECK(shapes.world->get_mote_count() == 0);
+	memdelete(anchor);
 }
 
 TEST_CASE("[Stage][SwarmAnchor] An anchor with a template the world refuses is in the stage with no mote") {
