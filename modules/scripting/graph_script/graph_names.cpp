@@ -153,26 +153,28 @@ Vector<String> local_names(const GraphScript &p_script, const String &p_function
 	return names;
 }
 
-// A step with a class parameter acts on that class. One without acts on the owner of the script,
-// which has its own signals as well as those of its base type.
-Vector<String> signal_names_of(const GraphScript &p_script, const StringName &p_class, const Dictionary &p_parameters) {
-	if (p_parameters.has("class")) {
-		return member_names(GraphNameSource::SIGNAL, p_class);
-	}
-	Vector<String> names = member_names(GraphNameSource::SIGNAL, p_class);
-	for (const GraphSignal &signal : p_script.get_declared_signals()) {
-		names.push_back(signal.name);
-	}
-	return names;
+bool names_class(const GraphStepKind &p_kind) {
+	return GraphStepKinds::find_named(p_kind, "class") != nullptr;
 }
 
-// The class whose members a step names: its class parameter, or the base type of the script.
-StringName member_class(const GraphScript &p_script, const Dictionary &p_parameters) {
-	const String named = p_parameters.get("class", String());
-	if (!named.is_empty()) {
-		return named;
+// The class whose members a step names. A step with a class parameter cannot compile without a
+// class, so an empty one lists nothing. A step without one acts on the owner of the script.
+StringName member_class(const GraphScript &p_script, const GraphStepKind &p_kind, const Dictionary &p_parameters) {
+	if (names_class(p_kind)) {
+		return String(p_parameters.get("class", String()));
 	}
 	return p_script.get_base_type() == StringName() ? StringName("Object") : p_script.get_base_type();
+}
+
+// The owner of the script has its own signals as well as those of its base type.
+Vector<String> signal_names_of(const GraphScript &p_script, const GraphStepKind &p_kind, const Dictionary &p_parameters) {
+	Vector<String> names = member_names(GraphNameSource::SIGNAL, member_class(p_script, p_kind, p_parameters));
+	if (!names_class(p_kind)) {
+		for (const GraphSignal &signal : p_script.get_declared_signals()) {
+			names.push_back(signal.name);
+		}
+	}
+	return names;
 }
 
 } // namespace
@@ -222,9 +224,9 @@ PackedStringArray GraphNames::get_parameter_names(const GraphScript &p_script, c
 		case GraphNameSource::LOCAL:
 			return sorted(local_names(p_script, p_function));
 		case GraphNameSource::SIGNAL:
-			return sorted(signal_names_of(p_script, member_class(p_script, step->parameters), step->parameters));
+			return sorted(signal_names_of(p_script, *kind, step->parameters));
 		default:
-			return get_names(named->source, member_class(p_script, step->parameters));
+			return get_names(named->source, member_class(p_script, *kind, step->parameters));
 	}
 }
 
