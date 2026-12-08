@@ -1,0 +1,149 @@
+/**************************************************************************/
+/*  swarm_world_script.cpp                                                */
+
+#include "swarm_bulk.h"
+#include "swarm_query.h"
+#include "swarm_world.h"
+
+#include "core/object/class_registry.h"
+
+namespace {
+
+// Reads a script's `{ "name": FIELD_TYPE }` into fields. Returns what is wrong, or an empty string.
+String read_script_fields(const Dictionary &p_fields, LocalVector<SwarmField> &r_fields) {
+	const Array names = p_fields.keys();
+	for (int i = 0; i < names.size(); i++) {
+		const Variant &name = names[i];
+		const Variant &type = p_fields[name];
+		if (name.get_type() != Variant::STRING && name.get_type() != Variant::STRING_NAME) {
+			return "A field name must be a String or a StringName.";
+		}
+		if (type.get_type() != Variant::INT || int64_t(type) < 0 || int64_t(type) >= FIELD_TYPE_COUNT) {
+			return vformat("The field \"%s\" needs one of the FIELD_ constants as its type.", name);
+		}
+		SwarmField field;
+		field.name = name;
+		field.type = SwarmFieldType(int64_t(type));
+		r_fields.push_back(field);
+	}
+	return String();
+}
+
+constexpr MoteId mote_from_script(int64_t p_mote) {
+	return MoteId::from_bits(uint64_t(p_mote));
+}
+
+} // namespace
+
+void SwarmWorld::register_members() {
+	ClassRegistry::bind_method(D_METHOD("define_component", "name", "fields"), &SwarmWorld::script_define_component);
+	ClassRegistry::bind_method(D_METHOD("create_mote", "components"), &SwarmWorld::script_create_mote, DEFVAL(PackedStringArray()));
+	ClassRegistry::bind_method(D_METHOD("destroy_mote", "mote"), &SwarmWorld::script_destroy_mote);
+	ClassRegistry::bind_method(D_METHOD("is_alive", "mote"), &SwarmWorld::script_is_alive);
+	ClassRegistry::bind_method(D_METHOD("add_component", "mote", "component"), &SwarmWorld::script_add_component);
+	ClassRegistry::bind_method(D_METHOD("remove_component", "mote", "component"), &SwarmWorld::script_remove_component);
+	ClassRegistry::bind_method(D_METHOD("has_component", "mote", "component"), &SwarmWorld::script_has_component);
+	ClassRegistry::bind_method(D_METHOD("get_value", "mote", "component", "field"), &SwarmWorld::script_get_value);
+	ClassRegistry::bind_method(D_METHOD("set_value", "mote", "component", "field", "value"), &SwarmWorld::script_set_value);
+	ClassRegistry::bind_method(D_METHOD("run_query", "with", "without", "optional", "callback"), &SwarmWorld::script_run_query);
+	ClassRegistry::bind_method(D_METHOD("get_mote_count"), &SwarmWorld::get_mote_count);
+
+	BIND_CONSTANT(FIELD_BOOL);
+	BIND_CONSTANT(FIELD_INT);
+	BIND_CONSTANT(FIELD_FLOAT);
+	BIND_CONSTANT(FIELD_VECTOR2);
+	BIND_CONSTANT(FIELD_VECTOR3);
+	BIND_CONSTANT(FIELD_COLOR);
+	BIND_CONSTANT(FIELD_QUATERNION);
+	BIND_CONSTANT(FIELD_TRANSFORM3D);
+	BIND_CONSTANT(FIELD_MOTE);
+}
+
+bool SwarmWorld::find_components(const PackedStringArray &p_names, LocalVector<ComponentId> &r_ids) const {
+	for (const String &name : p_names) {
+		const ComponentId id = find_component(name);
+		ERR_FAIL_COND_V_MSG(id == INVALID_COMPONENT, false, vformat("The component \"%s\" does not exist.", name));
+		r_ids.push_back(id);
+	}
+	return true;
+}
+
+uint8_t *SwarmWorld::_find_field_value(int64_t p_mote, const StringName &p_component, const StringName &p_field, const SwarmField *&r_field) {
+	const ComponentId id = find_component(p_component);
+	ERR_FAIL_COND_V_MSG(id == INVALID_COMPONENT, nullptr, vformat("The component \"%s\" does not exist.", p_component));
+	r_field = registry.get(id).find_field(p_field);
+	ERR_FAIL_NULL_V_MSG(r_field, nullptr, vformat("The component \"%s\" has no field \"%s\".", p_component, p_field));
+	uint8_t *value = get_component_data(mote_from_script(p_mote), id);
+	return value ? value + r_field->offset : nullptr;
+}
+
+int64_t SwarmWorld::script_define_component(const StringName &p_name, const Dictionary &p_fields) {
+	LocalVector<SwarmField> fields;
+	const String problem = read_script_fields(p_fields, fields);
+	ERR_FAIL_COND_V_MSG(!problem.is_empty(), -1, problem);
+	const ComponentId id = register_schema(p_name, fields);
+	return id == INVALID_COMPONENT ? -1 : int64_t(id);
+}
+
+int64_t SwarmWorld::script_create_mote(const PackedStringArray &p_components) {
+	LocalVector<ComponentId> ids;
+	if (!find_components(p_components, ids)) {
+		return 0;
+	}
+	return int64_t(create_mote(ComponentSet(ids)).get_bits());
+}
+
+bool SwarmWorld::script_destroy_mote(int64_t p_mote) {
+	return destroy_mote(mote_from_script(p_mote));
+}
+
+bool SwarmWorld::script_is_alive(int64_t p_mote) const {
+	return is_alive(mote_from_script(p_mote));
+}
+
+bool SwarmWorld::script_add_component(int64_t p_mote, const StringName &p_component) {
+	const ComponentId id = find_component(p_component);
+	ERR_FAIL_COND_V_MSG(id == INVALID_COMPONENT, false, vformat("The component \"%s\" does not exist.", p_component));
+	return add_component(mote_from_script(p_mote), id);
+}
+
+bool SwarmWorld::script_remove_component(int64_t p_mote, const StringName &p_component) {
+	const ComponentId id = find_component(p_component);
+	ERR_FAIL_COND_V_MSG(id == INVALID_COMPONENT, false, vformat("The component \"%s\" does not exist.", p_component));
+	return remove_component(mote_from_script(p_mote), id);
+}
+
+bool SwarmWorld::script_has_component(int64_t p_mote, const StringName &p_component) const {
+	const ComponentId id = find_component(p_component);
+	return id != INVALID_COMPONENT && has_component(mote_from_script(p_mote), id);
+}
+
+Variant SwarmWorld::script_get_value(int64_t p_mote, const StringName &p_component, const StringName &p_field) {
+	const SwarmField *field = nullptr;
+	const uint8_t *value = _find_field_value(p_mote, p_component, p_field, field);
+	return value ? SwarmBulk::read_field(field->type, value) : Variant();
+}
+
+bool SwarmWorld::script_set_value(int64_t p_mote, const StringName &p_component, const StringName &p_field, const Variant &p_value) {
+	const SwarmField *field = nullptr;
+	uint8_t *value = _find_field_value(p_mote, p_component, p_field, field);
+	return value && SwarmBulk::write_field(field->type, p_value, value);
+}
+
+void SwarmWorld::script_run_query(const PackedStringArray &p_with, const PackedStringArray &p_without, const PackedStringArray &p_optional, const Callable &p_callback) {
+	ERR_FAIL_COND_MSG(p_callback.is_null(), "A query needs a callback to run on each table.");
+	SwarmQueryTerms terms;
+	if (!find_components(p_with, terms.with) || !find_components(p_without, terms.without) || !find_components(p_optional, terms.optional)) {
+		return;
+	}
+	SwarmQuery query(Ref<SwarmWorld>(this), terms);
+	if (!query.is_valid()) {
+		return;
+	}
+	const SwarmLock lock(*this);
+	query.each([&](const SwarmSpan &p_span) {
+		Dictionary columns = SwarmBulk::pack(p_span);
+		p_callback.call(columns);
+		SwarmBulk::unpack(p_span, columns);
+	});
+}
