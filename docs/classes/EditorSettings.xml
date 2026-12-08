@@ -1348,6 +1348,9 @@
 		<member name="run/window_placement/screen" type="int" setter="" getter="">
 			The monitor to display the project on when starting the project from the editor.
 		</member>
+		<member name="text_editor/appearance/breadcrumbs/show_breadcrumbs" type="bool" setter="" getter="">
+			If [code]true[/code], shows the types and functions around the caret as a path above the code editor. Click a name to jump to it. The path is read from braces, so it suits C, C++ and shader files.
+		</member>
 		<member name="text_editor/appearance/caret/caret_blink" type="bool" setter="" getter="">
 			If [code]true[/code], makes the caret blink according to [member text_editor/appearance/caret/caret_blink_interval]. Disabling this setting can improve battery life on laptops if you spend long amounts of time in the script editor, since it will reduce the frequency at which the editor needs to be redrawn.
 		</member>
@@ -1374,6 +1377,9 @@
 		</member>
 		<member name="text_editor/appearance/guidelines/line_length_guideline_soft_column" type="int" setter="" getter="">
 			The column at which to display a [i]very[/i] subtle line as a line length guideline for scripts. This should generally be lower than [member text_editor/appearance/guidelines/line_length_guideline_hard_column].
+		</member>
+		<member name="text_editor/appearance/guidelines/show_indent_guides" type="bool" setter="" getter="">
+			If [code]true[/code], draws a faint vertical line through each indent level in the code editor. The block that holds the caret is drawn brighter.
 		</member>
 		<member name="text_editor/appearance/guidelines/show_line_length_guidelines" type="bool" setter="" getter="">
 			If [code]true[/code], displays line length guidelines to help you keep line lengths in check. See also [member text_editor/appearance/guidelines/line_length_guideline_soft_column] and [member text_editor/appearance/guidelines/line_length_guideline_hard_column].

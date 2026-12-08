@@ -280,6 +280,9 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	int edit_pass = 0;
 
 	bool is_main_editor = false;
+	bool zen_mode = false;
+	// The distraction-free state before Zen mode, so leaving Zen puts the docks back as they were.
+	bool zen_was_distraction_free = false;
 
 	void _menu_option(int p_option);
 	void _theme_option(int p_option);
@@ -430,6 +433,7 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	void _close_builtin_scripts_from_scene(const String &p_scene);
 
 	void _toggle_files_pressed(bool p_pressed);
+	void _toggle_zen_mode();
 
 protected:
 	void _notification(int p_what);

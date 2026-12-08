@@ -71,10 +71,10 @@ void TodoDock::_collect(const String &p_dir, const HashMap<String, Vector<String
 }
 
 Color TodoDock::_get_marker_color(const String &p_marker) const {
-	if (p_marker == "FIXME") {
+	if (p_marker == "FIXME" || p_marker == "BUG") {
 		return get_theme_color(SNAME("error_color"), EditorStringName(Editor));
 	}
-	if (p_marker == "HACK") {
+	if (p_marker == "HACK" || p_marker == "XXX") {
 		return get_theme_color(SNAME("warning_color"), EditorStringName(Editor));
 	}
 	return get_theme_color(SNAME("accent_color"), EditorStringName(Editor));
@@ -202,7 +202,7 @@ TodoDock::TodoDock() {
 	heading->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
 	empty_state->add_child(heading);
 
-	Label *hint = memnew(Label(TTRC("A comment that starts with TODO, FIXME or HACK is listed here.")));
+	Label *hint = memnew(Label(TTRC("A comment that starts with TODO, FIXME, BUG, HACK, XXX or NOTE is listed here.")));
 	hint->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
 	empty_state->add_child(hint);
 }
