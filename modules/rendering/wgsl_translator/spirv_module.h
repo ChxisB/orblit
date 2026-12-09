@@ -83,6 +83,7 @@ private:
 
 	bool parse_instruction(const SpirvInstruction &in_inst, String &out_error_arg);
 	bool parse_function_instruction(const SpirvInstruction &in_inst, String &out_error_arg);
+	bool set_def(uint32_t in_id_arg, const SpirvInstruction &in_inst, String &out_error_arg);
 	void parse_entry_point(const SpirvInstruction &in_inst);
 	void parse_execution_mode(const SpirvInstruction &in_inst);
 };
