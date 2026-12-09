@@ -252,6 +252,7 @@ void ShaderGLES3::_get_uniform_locations(Version::Specialization &spec, Version 
 	glUseProgram(spec.id);
 
 	spec.uniform_location.resize(uniform_count);
+	spec.uniform_value.resize(uniform_count);
 	for (int i = 0; i < uniform_count; i++) {
 		spec.uniform_location[i] = glGetUniformLocation(spec.id, uniform_names[i]);
 	}
