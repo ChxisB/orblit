@@ -44,6 +44,9 @@ void with_vertex_size(uint32_t in_vertex_size, F &&in_work) {
 	}
 }
 
+// The table below holds a quarter more slots than vertices, rounded up to a power of two that must fit 32 bits.
+constexpr uint64_t MAX_REMAP_VERTICES = uint64_t(1) << 30;
+
 // Open addressing over vertex indices, keyed on each vertex's bytes.
 template <uint32_t Size>
 class VertexTable final {
@@ -163,7 +166,7 @@ float get_vertex_score(uint32_t in_position, uint32_t in_live) {
 	return SCORE_BY_POSITION[in_position] + SCORE_BY_VALENCE[MIN(in_live, MAX_SCORED_VALENCE)];
 }
 
-struct VertexState {
+struct VertexState final {
 	// Every triangle at this vertex, a run in CacheOrder::triangles. Drawn triangles stay in the run.
 	uint32_t count = 0;
 	uint32_t start = 0;
@@ -174,7 +177,7 @@ struct VertexState {
 
 // A triangle with a corner in the modeled cache. The low two bits of key count its cached corners, the rest is the triangle.
 // The corners are copied in and packed with the key into two words, so a scan reads one packed list.
-struct Candidate {
+struct Candidate final {
 	// Corner 0 in the low half, corner 1 in the high half.
 	uint64_t corners;
 	// Corner 2 in the low half, the key in the high half.
@@ -269,6 +272,7 @@ class CacheOrder final {
 
 	// Each corner not in the cache comes in ahead of the ring's front. As in FIFO hardware, a later corner ends up
 	// nearer the front. A degenerate triangle names a vertex twice, and it comes in once.
+	// Returns the count of corners that came in, as only the entering tells a vertex named twice from two misses.
 	uint32_t enter_missed(const uint32_t *in_corners) {
 		uint32_t missed = 0;
 		for (uint32_t i = 0; i < 3; i++) {
@@ -410,6 +414,13 @@ public:
 	}
 };
 
+// Marks every vertex unused. An empty remap has a null pointer, which memset must not be given.
+void clear_remap(uint32_t *out_remap, uint64_t in_vertex_count) {
+	if (in_vertex_count > 0) {
+		memset(out_remap, 0xff, in_vertex_count * sizeof(uint32_t));
+	}
+}
+
 // One pass with no branch vectorizes, so the loops that then use the indices need no check of their own.
 bool are_indices_below(Span<uint32_t> in_indices_arg, uint32_t in_limit) {
 	uint32_t largest = 0;
@@ -435,13 +446,14 @@ _FORCE_INLINE_ void number_first_use(uint32_t *out_remap, uint32_t in_vertex, ui
 
 // Numbers each vertex not yet numbered in the order of its first use, from in_used_count on.
 // Inlined, the count is kept in memory, as the compiler takes the hinted branch to be colder than it is.
+// Returns the new count. A count passed by reference could alias the remap, and would be read again after each store.
 _NO_INLINE_ uint32_t number_first_uses(uint32_t *out_remap, Span<uint32_t> in_indices_arg, uint32_t in_used_count) {
 	uint32_t used_count = in_used_count;
 	const uint32_t *index = in_indices_arg.ptr();
 	const uint32_t *const end = index + in_indices_arg.size();
 	// A store to the remap could change an index read after it, so the compiler reads each index late and alone.
 	// Copied out first, the indices load in pairs. One loop branch serves the whole group.
-	for (; end - index >= FETCH_GROUP; index += FETCH_GROUP) {
+	for (; size_t(end - index) >= FETCH_GROUP; index += FETCH_GROUP) {
 		uint32_t group[FETCH_GROUP];
 		memcpy(group, index, sizeof(group));
 		// Written out, as not every compiler unrolls a loop over the group.
@@ -464,7 +476,8 @@ _NO_INLINE_ uint32_t number_first_uses(uint32_t *out_remap, Span<uint32_t> in_in
 
 uint32_t generate_vertex_remap(uint32_t *out_remap, Span<uint32_t> in_indices_arg, Span<uint8_t> in_vertices, uint32_t in_vertex_size) {
 	RETURN_VALUE_IF(in_vertex_size == 0 || in_vertices.size() % in_vertex_size != 0, 0);
-	memset(out_remap, 0xff, in_vertices.size() / in_vertex_size * sizeof(uint32_t));
+	RETURN_VALUE_IF(in_vertices.size() / in_vertex_size > MAX_REMAP_VERTICES, 0);
+	clear_remap(out_remap, in_vertices.size() / in_vertex_size);
 	uint32_t unique_count = 0;
 	with_vertex_size(in_vertex_size, [&](auto in_size_arg) {
 		unique_count = build_remap<decltype(in_size_arg)::value>(out_remap, in_indices_arg, in_vertices, in_vertex_size);
@@ -474,7 +487,10 @@ uint32_t generate_vertex_remap(uint32_t *out_remap, Span<uint32_t> in_indices_ar
 
 void remap_vertices(uint8_t *out_destination, Span<uint8_t> in_vertices, uint32_t in_vertex_size, Span<uint32_t> in_remap) {
 	RETURN_IF(in_vertices.size() != size_t(in_remap.size()) * in_vertex_size);
-	LocalVector<uint8_t> copy;
+	if (in_vertices.is_empty()) {
+		return;
+	}
+	LocalVector<uint8_t, uint64_t> copy;
 	const uint8_t *source = in_vertices.ptr();
 	if (source == out_destination) {
 		// A vertex can move to a place whose vertex is not yet read.
@@ -498,6 +514,9 @@ void remap_indices(uint32_t *out_destination, Span<uint32_t> in_indices_arg, Spa
 void optimize_vertex_cache(uint32_t *out_destination, Span<uint32_t> in_indices_arg, uint32_t in_vertex_count) {
 	RETURN_IF(in_indices_arg.size() % 3 != 0 || in_indices_arg.size() / 3 > MAX_TRIANGLES);
 	RETURN_IF(!are_indices_below(in_indices_arg, in_vertex_count));
+	if (in_indices_arg.is_empty()) {
+		return;
+	}
 	LocalVector<uint32_t> copy;
 	if (in_indices_arg.ptr() == out_destination) {
 		// Triangles are read in the order they are picked, after earlier ones are written over them.
@@ -517,12 +536,12 @@ void optimize_vertex_cache(uint32_t *out_destination, Span<uint32_t> in_indices_
 }
 
 uint32_t optimize_vertex_fetch_remap(uint32_t *out_remap, Span<uint32_t> in_indices_arg, uint32_t in_vertex_count) {
-	memset(out_remap, 0xff, in_vertex_count * sizeof(uint32_t));
+	clear_remap(out_remap, in_vertex_count);
 	uint32_t used_count = 0;
 	for (uint64_t at = 0; at < in_indices_arg.size(); at += FETCH_CHUNK) {
 		const Span<uint32_t> chunk(in_indices_arg.ptr() + at, MIN(FETCH_CHUNK, in_indices_arg.size() - at));
 		if (!are_indices_below(chunk, in_vertex_count)) {
-			memset(out_remap, 0xff, in_vertex_count * sizeof(uint32_t));
+			clear_remap(out_remap, in_vertex_count);
 			RETURN_VALUE_AFTER_ERROR_MSG(0, "An index names a vertex past the last.");
 		}
 		used_count = number_first_uses(out_remap, chunk, used_count);
