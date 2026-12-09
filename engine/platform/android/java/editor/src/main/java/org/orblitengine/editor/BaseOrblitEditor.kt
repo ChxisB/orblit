@@ -46,7 +46,6 @@ import org.orblitengine.orblit.error.Error
 import org.orblitengine.orblit.utils.DialogUtils
 import org.orblitengine.orblit.utils.PermissionsUtil
 import org.orblitengine.orblit.utils.ProcessPhoenix
-import org.godotengine.openxr.vendors.utils.*
 import java.io.File
 import kotlin.math.min
 import kotlin.text.indexOf
@@ -645,7 +644,7 @@ abstract class BaseOrblitEditor : OrblitActivity(), GameMenuFragment.GameMenuLis
 			val gameInfo = if (xrMode == XR_MODE_ON) {
 				XR_RUN_GAME_INFO
 			} else if ((xrMode == XR_MODE_DEFAULT && OrblitLib.getGlobal("xr/openxr/enabled").toBoolean())) {
-				if (getHybridAppLaunchMode() == HybridLaunchMode.PANEL) {
+				if (isHybridAppPanelLaunch()) {
 					getRunGameInfoForInstance(runInstance)
 				} else {
 					XR_RUN_GAME_INFO

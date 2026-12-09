@@ -87,8 +87,8 @@
         <!-- Supported Meta devices -->
         <meta-data
             android:name="com.oculus.supportedDevices"
-            android:value="quest2|quest3|questpro|quest3s"
-            tools:replace="android:value" />
+            android:value="quest2|quest3|questpro|quest3s" />
+        <meta-data android:name="com.oculus.vr.focusaware" android:value="true" />
 
         <!-- Enable system splash screen -->
         <meta-data android:name="com.oculus.ossplash" android:value="true"/>
