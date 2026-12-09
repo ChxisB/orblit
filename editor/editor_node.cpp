@@ -57,6 +57,7 @@
 #include "editor/export/register_exporters.h"
 #include "editor/file_system/dependency_editor.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/file_system/project_card.h"
 #include "editor/import/audio_stream_import_settings.h"
 #include "editor/import/dynamic_font_import_settings.h"
 #include "editor/import/fbx_importer_manager.h"
@@ -2315,6 +2316,12 @@ void EditorNode::_find_node_types(Entity *in_node_arg, int &count_2d, int &count
 	}
 }
 
+// The card shows the game's main scene. A project with no main scene yet shows the scene saved last.
+static bool _is_card_scene(const String &in_file) {
+	const String main_scene = ResourceUID::ensure_path_nocheck(GET_PROJECT_SETTING("application/run/main_scene"));
+	return main_scene.is_empty() || main_scene == in_file;
+}
+
 void EditorNode::_save_scene_with_preview(String in_file, int in_idx_arg) {
 	save_scene_progress = heap_new(EditorProgress("save", TTR("Saving Scene"), 4));
 
@@ -2353,6 +2360,13 @@ void EditorNode::_save_scene_with_preview(String in_file, int in_idx_arg) {
 
 		if (img.is_valid() && img->get_width() > 0 && img->get_height() > 0) {
 			img = img->duplicate();
+
+			// A view shows the saved scene only while its tab and its screen are open. A hidden view keeps an old frame.
+			const Control *view = c3d < c2d ? static_cast<Control *>(CanvasItemEditor::get_singleton()) : Entity3DEditor::get_singleton();
+			const bool on_screen = (in_idx_arg == -1 || in_idx_arg == editor_data.get_edited_scene()) && view->is_visible_in_stage();
+			if (c2d + c3d > 0 && on_screen && _is_card_scene(in_file)) {
+				ProjectCard::make_image(img)->save_png(ProjectSettings::get_singleton()->get_project_data_path().path_join(ProjectCard::FILE_NAME));
+			}
 
 			save_scene_progress->step(TTR("Creating Thumbnail"), 3);
 

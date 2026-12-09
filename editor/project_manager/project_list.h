@@ -4,93 +4,19 @@
 #pragma once
 
 #include "core/io/config_file.h"
+#include "editor/project_manager/project_list_item.h"
+#include "editor/project_manager/project_list_item_control.h"
+#include "editor/project_manager/project_scan.h"
 #include "scene/ui/box_container.h"
-#include "scene/ui/panel_container.h"
 #include "scene/ui/scroll_container.h"
 
 class AcceptDialog;
-class Button;
-class Label;
+class GridContainer;
+class InputEventKey;
+class InputEventMouseButton;
 class PopupMenu;
-class ProjectList;
-class TextureButton;
-class TextureRect;
 
-class ProjectListItemControl : public PanelContainer {
-	ORBLIT_CLASS(ProjectListItemControl, PanelContainer)
-
-	HBoxContainer *main_row = nullptr;
-	TextureButton *favorite_button = nullptr;
-
-	TextureRect *project_icon = nullptr;
-	Label *project_title = nullptr;
-	Label *project_path = nullptr;
-	Label *last_edited_info = nullptr;
-	Label *project_version = nullptr;
-	Label *missing_pill = nullptr;
-	TextureRect *project_unsupported_features = nullptr;
-	Label *project_different_version = nullptr;
-	HBoxContainer *tag_container = nullptr;
-	Button *menu_button = nullptr;
-
-	Color favorite_focus_color;
-
-	bool project_is_missing = false;
-	bool icon_needs_reload = true;
-	bool is_selected = false;
-	bool is_focus_hidden = false;
-	bool is_hovering = false;
-	bool is_favorite = false;
-
-	static constexpr int MAX_SHOWN_TAGS = 2;
-
-	enum class VersionMatchType {
-		PROJECT_USES_SAME,
-		PROJECT_USES_OLDER_MAJOR,
-		PROJECT_USES_OLDER_MINOR,
-		PROJECT_USES_NEWER_MAJOR,
-		PROJECT_USES_NEWER_MINOR,
-	};
-
-	VersionMatchType version_match_type = VersionMatchType::PROJECT_USES_SAME;
-
-	void _update_favorite_button_focus_color();
-	void _update_favorite_look();
-	void _favorite_button_pressed();
-	void _request_menu();
-	void _show_version_pill(const String &in_tooltip);
-
-	ProjectList *get_list() const;
-
-	void _accessibility_action_open(const Variant &in_data_arg);
-	void _accessibility_action_scroll_into_view(const Variant &in_data_arg);
-	void _accessibility_action_focus(const Variant &in_data_arg);
-	void _accessibility_action_blur(const Variant &in_data_arg);
-
-protected:
-	void _notification(int in_what);
-	static void register_members();
-
-public:
-	void set_project_title(const String &in_title);
-	void set_project_path(const String &in_path);
-	void set_tags(const PackedStringArray &in_tags, ProjectList *in_parent_list);
-	void set_project_icon(const Ref<Texture2D> &in_icon);
-	void set_last_edited_info(const String &in_info);
-	void set_project_version(const String &in_version_arg);
-	void set_unsupported_features(PackedStringArray in_features);
-
-	bool should_load_project_icon() const;
-	bool is_older_version() const { return version_match_type == VersionMatchType::PROJECT_USES_OLDER_MAJOR || version_match_type == VersionMatchType::PROJECT_USES_OLDER_MINOR; }
-	void set_selected(bool in_selected, bool in_hide_focus = false);
-
-	void set_is_favorite(bool in_favorite);
-	void set_is_missing(bool in_missing);
-	void set_is_grayed(bool in_grayed);
-
-	ProjectListItemControl();
-};
-
+// The cards of every known project, two to a row, with their selection and the menu that acts on one.
 class ProjectList : public ScrollContainer {
 	ORBLIT_CLASS(ProjectList, ScrollContainer)
 
@@ -98,6 +24,8 @@ class ProjectList : public ScrollContainer {
 	friend class ProjectListItemControl;
 
 public:
+	using Item = ProjectListItem;
+
 	enum FilterOption {
 		EDIT_DATE,
 		NAME,
@@ -118,76 +46,11 @@ public:
 		MENU_REMOVE,
 	};
 
-	// Can often be passed by copy.
-	struct Item {
-		String project_name;
-		String description;
-		String project_version;
-		PackedStringArray tags;
-		String tag_sort_string;
-		String path;
-		String icon;
-		String main_scene;
-		PackedStringArray unsupported_features;
-		uint64_t last_edited = 0;
-		bool favorite = false;
-		bool grayed = false;
-		bool missing = false;
-		bool recovery_mode = false;
-		int version = 0;
-		ProjectListItemControl *control = nullptr;
-
-		Item() {}
-
-		Item(const String &in_name_arg,
-				const String &in_description,
-				const String &in_project_version,
-				const PackedStringArray &in_tags,
-				const String &in_path,
-				const String &in_icon,
-				const String &in_main_scene,
-				const PackedStringArray &in_unsupported_features,
-				uint64_t in_last_edited,
-				bool in_favorite,
-				bool in_grayed,
-				bool in_missing,
-				bool in_recovery_mode,
-				int in_version_arg) {
-			project_name = in_name_arg;
-			description = in_description;
-			project_version = in_project_version;
-			tags = in_tags;
-			path = in_path;
-			icon = in_icon;
-			main_scene = in_main_scene;
-			unsupported_features = in_unsupported_features;
-			last_edited = in_last_edited;
-			favorite = in_favorite;
-			grayed = in_grayed;
-			missing = in_missing;
-			recovery_mode = in_recovery_mode;
-			version = in_version_arg;
-
-			control = nullptr;
-
-			PackedStringArray sorted_tags = tags;
-			sorted_tags.sort();
-			tag_sort_string = String().join(sorted_tags);
-		}
-
-		_FORCE_INLINE_ bool operator==(const Item &l) const {
-			return path == l.path;
-		}
-
-		String get_last_edited_string() const;
-	};
-
 private:
 	String _config_path;
 	ConfigFile _config;
 
 	Vector<Item> _projects;
-	static inline HashMap<String, int> modified_time_cache;
 
 	int _icon_load_index = 0;
 	bool project_opening_initiated = false;
@@ -197,62 +60,58 @@ private:
 	HashSet<String> _selected_project_paths;
 	String _last_clicked; // Project key
 
-	VBoxContainer *rows = nullptr;
+	GridContainer *rows = nullptr;
 	PopupMenu *project_context_menu = nullptr;
 
-	// Projects scan.
-
-	struct ScanData {
-		Thread *thread = nullptr;
-		PackedStringArray paths_to_scan;
-		List<String> found_projects;
-		SafeFlag scan_in_progress;
-	};
-	ScanData *scan_data = nullptr;
+	ProjectScan scan;
 	AcceptDialog *scan_progress = nullptr;
 
-	static void _scan_thread(void *in_scan_data);
+	void _build_scan_progress();
 	void _scan_finished();
+	void _step_background_work();
 
-	// Initialization & loading.
+	// Loading.
 
 	void _migrate_config();
-
-	static Item load_project_data(const String &in_property_key, bool in_favorite);
+	void _migrate_setting(const String &in_setting);
+	void _reload_items();
 	void _update_icons_async();
 	void _load_project_icon(int in_index);
 
-	// Project list updates.
-
-	static void _scan_folder_recursive(const String &in_path, List<String> *out_projects, const SafeFlag &in_scan_active);
-
-	// Project list items.
+	// Cards.
 
 	void _create_project_item_control(int in_index);
 	void _update_project_control_translatable_fields(const Item &item);
-	void _toggle_project(int in_index);
-	void _remove_project(int in_index, bool in_update_settings);
+	[[nodiscard]] int _find_project(const String &in_path) const;
+	void _remove_project(int in_index, bool in_update_config);
 
-	void _list_item_input(const Ref<InputEvent> &in_ev, Control *in_hb);
-	void _on_favorite_pressed(Entity *in_hb);
-	void _on_explore_pressed(const String &in_path);
+	// Input.
 
-	void _open_menu(const Vector2 &in_at, Control *in_hb);
+	void _list_item_input(const Ref<InputEvent> &in_ev, Control *in_card);
+	void _handle_click(const Ref<InputEventMouseButton> &in_click, Control *in_card);
+	void _select_by_click(const Ref<InputEventMouseButton> &in_click, int in_index);
+	void _handle_key(const Ref<InputEventKey> &in_key, Control *in_card);
+	void _ask_open();
+	void _on_favorite_pressed(Entity *in_card);
+
+	// Menus.
+
+	void _open_menu(const Vector2 &in_at, Control *in_card);
 	void _popup_menu(int in_index, const Vector2 &in_screen_position);
+	void _build_menu();
 	void _menu_option(int in_option);
 	void _update_menu_icons();
-
-	// Project list selection.
-
-	void _clear_project_selection();
-	void _select_project_nocheck(int in_index, bool in_hide_focus = false);
-	void _deselect_project_nocheck(int in_index);
-	void _select_project_range(int in_begin, int in_end_arg);
-
-	// Global menu integration.
-
 	void _global_menu_new_window(const Variant &in_tag);
 	void _global_menu_open_project(const Variant &in_tag);
+
+	// Selection.
+
+	void _clear_project_selection();
+	void _toggle_project(int in_index);
+	void _select_project_nocheck(int in_index, bool in_hide_focus = false);
+	void _deselect_project_nocheck(int in_index);
+	void _select_project_range(int in_from, int in_to);
+	[[nodiscard]] LocalVector<int> _get_visible_indices() const;
 
 protected:
 	void _notification(int in_what);
@@ -264,54 +123,53 @@ public:
 	static inline const char *SIGNAL_PROJECT_ASK_OPEN = "project_ask_open";
 	static inline const char *SIGNAL_MENU_OPTION_SELECTED = "menu_option_selected";
 
-	static bool project_feature_looks_like_version(const String &in_feature);
-	static String describe_age(int64_t in_seconds);
-
-	// Initialization & loading.
+	[[nodiscard]] static bool project_feature_looks_like_version(const String &in_feature);
+	// Empty for an age of a week or more, which reads better as a date.
+	[[nodiscard]] static String describe_age(int64_t in_seconds);
 
 	void save_config();
 
-	// Project list updates.
+	// Updates.
 
 	void load_project_list();
 	void update_project_list();
 	void sort_projects();
-	int get_project_count() const;
+	[[nodiscard]] int get_project_count() const;
 
 	void find_projects(const String &in_path);
 	void find_projects_multiple(const PackedStringArray &in_paths);
 
-	// Project list items.
+	// Cards.
 
-	void add_project(const String &dir_path, bool favorite);
-	int refresh_project(const String &dir_path);
+	void add_project(const String &in_dir_path, bool in_favorite);
+	int refresh_project(const String &in_dir_path);
 	void ensure_project_visible(int in_index);
-	int get_index(const ProjectListItemControl *in_control) const;
+	[[nodiscard]] int get_index(const ProjectListItemControl *in_control) const;
 
-	// Project list selection.
+	// Selection.
 
 	void select_project(int in_index, bool in_hide_focus = false);
 	void deselect_project(int in_index);
 	void select_first_visible_project();
 	void select_all_visible_projects();
 	void deselect_all_visible_projects();
-	Vector<Item> get_selected_projects() const;
-	const HashSet<String> &get_selected_project_keys() const;
-	int get_single_selected_index() const;
+	[[nodiscard]] Vector<Item> get_selected_projects() const;
+	[[nodiscard]] const HashSet<String> &get_selected_project_keys() const;
+	[[nodiscard]] int get_single_selected_index() const;
 	void erase_selected_projects(bool in_delete_project_contents);
 
 	// Missing projects.
 
-	bool is_any_project_missing() const;
+	[[nodiscard]] bool is_any_project_missing() const;
 	void erase_missing_projects();
 
-	// Project list sorting and filtering.
+	// Sorting and filtering.
 
-	void set_search_term(String in_search_term);
+	void set_search_term(const String &in_search_term);
 	void add_search_tag(const String &in_tag);
 	void set_order_option(int in_option, bool in_save);
 
-	// Global menu integration.
+	// Global menu.
 
 	void update_dock_menu();
 

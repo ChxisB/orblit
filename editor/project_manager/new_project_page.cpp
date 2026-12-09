@@ -92,7 +92,7 @@ void NewProjectPage::shortcut_input(const Ref<InputEvent> &in_event) {
 void NewProjectPage::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			wordmark->set_button_icon(get_editor_theme_icon(CACHED_NAME("Orblit")));
+			wordmark->set_button_icon(get_editor_theme_icon(CACHED_NAME("OrblitWordmark")));
 			_update();
 		} break;
 		case NOTIFICATION_RESIZED: {
@@ -164,9 +164,9 @@ NewProjectPage::NewProjectPage() {
 	column->add_theme_constant_override("separation", 0);
 	content->add_child(column);
 
-	// A label in a button's clothes, so the wordmark matches the one on the start screen.
+	// A picture in a button's clothes, so the wordmark matches the one on the start screen.
 	wordmark = heap_new(Button);
-	wordmark->set_text("Orblit");
+	wordmark->set_accessibility_name("Orblit");
 	wordmark->set_theme_type_variation("LauncherWordmark");
 	wordmark->set_h_size_flags(SIZE_SHRINK_BEGIN);
 	wordmark->set_focus_mode(FOCUS_NONE);
