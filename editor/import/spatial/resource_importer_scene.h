@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "core/containers/hash_set.h"
+#include "core/containers/local_vector.h"
 #include "core/error/error_macros.h"
 #include "core/io/resource_importer.h"
 #include "core/variant/dictionary.h"
@@ -128,6 +130,20 @@ DECLARE_VARIANT_ENUM(EditorScenePostImportPlugin::InternalImportCategory)
 class ResourceImporterScene : public ResourceImporter {
 	ORBLIT_CLASS(ResourceImporterScene, ResourceImporter);
 
+public:
+	struct MeshJob {
+		Ref<ImporterMesh> mesh;
+		Array skin_pose_transforms;
+		String save_to_file;
+		float normal_merge_angle = 20.0f;
+		bool generate_lods = false;
+		bool create_shadow_mesh = false;
+	};
+
+	// LODs, the shadow mesh and index order read and write only their own mesh, so meshes run on the worker pool.
+	static void process_mesh_jobs(LocalVector<MeshJob> &in_jobs);
+
+private:
 	static Vector<Ref<EditorSceneFormatImporter>> scene_importers;
 	static Vector<Ref<EditorScenePostImportPlugin>> post_importer_plugins;
 
@@ -184,7 +200,27 @@ class ResourceImporterScene : public ResourceImporter {
 	static Error _check_resource_save_paths(ResourceUID::ID in_source_id, const String &in_hash_suffix, const Dictionary &in_data_arg);
 	Array _get_skinned_pose_transforms(ImporterMeshInstance3D *in_src_mesh_node);
 	void _replace_owner(Entity *in_node_arg, Entity *in_scene_arg, Entity *in_new_owner);
-	Entity *_generate_meshes(Entity *in_node_arg, const Dictionary &in_mesh_data, bool in_generate_lods, bool in_create_shadow_meshes, LightBakeMode in_light_bake_mode, float in_lightmap_texel_size, const Vector<uint8_t> &in_src_lightmap_cache, Vector<Vector<uint8_t>> &out_lightmap_caches);
+	struct MeshGenerateOptions {
+		Dictionary mesh_data;
+		Vector<uint8_t> src_lightmap_cache;
+		LightBakeMode light_bake_mode = LIGHT_BAKE_DISABLED;
+		float lightmap_texel_size = 0.2f;
+		bool generate_lods = false;
+		bool create_shadow_meshes = false;
+	};
+	struct MeshJobs {
+		LocalVector<MeshJob> list;
+		// A shared mesh gets one job, from the first node that holds it.
+		HashSet<const ImporterMesh *> meshes;
+		Vector<Vector<uint8_t>> lightmap_caches;
+	};
+	static void _process_mesh_job(void *in_jobs, uint32_t in_index);
+	static void _apply_mesh_override(const Dictionary &in_mesh_settings, const String &in_key, bool &out_value_arg);
+	void _collect_mesh_jobs(Entity *in_node_arg, const MeshGenerateOptions &in_options, MeshJobs &out_jobs);
+	void _add_mesh_job(ImporterMeshInstance3D *in_node_arg, const MeshGenerateOptions &in_options, MeshJobs &out_jobs);
+	static void _unwrap_lightmap(ImporterMeshInstance3D *in_node_arg, const MeshGenerateOptions &in_options, Vector<Vector<uint8_t>> &out_lightmap_caches);
+	static void _save_meshes(const LocalVector<MeshJob> &in_jobs);
+	Entity *_generate_meshes(Entity *in_node_arg, LightBakeMode in_light_bake_mode);
 	void _add_shapes(Entity *in_node_arg, const Vector<Ref<Shape3D>> &in_shapes);
 	void _copy_meta(Object *in_src_object, Object *in_dst_object);
 	Entity *_replace_node_with_type_and_script(Entity *in_node_arg, String in_node_type, Ref<Script> in_script);
