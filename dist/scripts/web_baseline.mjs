@@ -35,7 +35,12 @@ const probe = (mode) => `(() => {
   };
   const repeats = (k, ctx, a) => {
     if (k === 'activeTexture') { const r = unit === a[0]; unit = a[0]; return r; }
-    if (k === 'bindTexture') return same('t' + unit + ':' + a[0], a[1]);
+    if (k === 'bindTexture') {
+      const r = same('t' + unit + ':' + a[0], a[1]), u = unit - 33984;
+      m.calls['~all@' + u] = (m.calls['~all@' + u] ?? 0) + 1;
+      if (r) m.calls['~same@' + u] = (m.calls['~same@' + u] ?? 0) + 1;
+      return r;
+    }
     if (k === 'useProgram' || k === 'bindVertexArray') return same(k, a[0]);
     if (k === 'bindBuffer') return same('b' + a[0], a[1]);
     if (k === 'blendEquation' || k === 'blendFuncSeparate') return same(k, a.join());
