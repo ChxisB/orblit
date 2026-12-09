@@ -309,7 +309,6 @@ public:
 	}}
 
 	/* clang-format off */
-#define TRY_GET_UNIFORM(var_name) int var_name = version_get_uniform(p_uniform, p_version, p_variant, p_specialization); if (var_name < 0) return
 #define TRY_SET_UNIFORM(var_name, value) int var_name = _version_begin_uniform_write(p_uniform, p_version, p_variant, p_specialization, value, sizeof(value)); if (var_name < 0) return
 	/* clang-format on */
 
@@ -410,10 +409,9 @@ public:
 	}}
 
 	_FORCE_INLINE_ void version_set_uniform(Uniforms p_uniform, const Transform3D &p_transform, RID p_version, ShaderVariant p_variant{defvariant}, uint64_t p_specialization = {defspec}) {{
-		TRY_GET_UNIFORM(uniform_location);
 		const Transform3D &tr = p_transform;
 
-		GLfloat matrix[16] = {{ /* build a 16x16 matrix */
+		const GLfloat matrix[16] = {{ /* build a 16x16 matrix */
 			(GLfloat)tr.basis.rows[0][0],
 			(GLfloat)tr.basis.rows[1][0],
 			(GLfloat)tr.basis.rows[2][0],
@@ -432,14 +430,14 @@ public:
 			(GLfloat)1
 		}};
 
+		TRY_SET_UNIFORM(uniform_location, matrix);
 		glUniformMatrix4fv(uniform_location, 1, false, matrix);
 	}}
 
 	_FORCE_INLINE_ void version_set_uniform(Uniforms p_uniform, const Transform2D &p_transform, RID p_version, ShaderVariant p_variant{defvariant}, uint64_t p_specialization = {defspec}) {{
-		TRY_GET_UNIFORM(uniform_location);
 		const Transform2D &tr = p_transform;
 
-		GLfloat matrix[16] = {{ /* build a 16x16 matrix */
+		const GLfloat matrix[16] = {{ /* build a 16x16 matrix */
 			(GLfloat)tr.columns[0][0],
 			(GLfloat)tr.columns[0][1],
 			(GLfloat)0,
@@ -458,11 +456,11 @@ public:
 			(GLfloat)1
 		}};
 
+		TRY_SET_UNIFORM(uniform_location, matrix);
 		glUniformMatrix4fv(uniform_location, 1, false, matrix);
 	}}
 
 	_FORCE_INLINE_ void version_set_uniform(Uniforms p_uniform, const Projection &p_matrix, RID p_version, ShaderVariant p_variant{defvariant}, uint64_t p_specialization = {defspec}) {{
-		TRY_GET_UNIFORM(uniform_location);
 		GLfloat matrix[16];
 
 		for (int i = 0; i < 4; i++) {{
@@ -471,10 +469,10 @@ public:
 			}}
 		}}
 
+		TRY_SET_UNIFORM(uniform_location, matrix);
 		glUniformMatrix4fv(uniform_location, 1, false, matrix);
 	}}
 
-#undef TRY_GET_UNIFORM
 #undef TRY_SET_UNIFORM
 
 """)
