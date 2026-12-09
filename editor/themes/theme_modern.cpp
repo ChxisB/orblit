@@ -340,10 +340,8 @@ static void _set_wordmark(const Ref<EditorTheme> &p_theme, const StringName &p_t
 	// No side padding, so the name lines up with the words beneath it. The inherited disabled box would otherwise set the padding.
 	p_theme->set_constant("align_to_largest_stylebox", p_type, 0);
 	_set_button_states(p_theme, p_type, _box(clear, clear, radius, 0), _box(clear, clear, radius, 0), _box(clear, clear, radius, 0));
-	p_theme->set_font(SceneStringName(font), p_type, p_theme->get_font("bold", EditorStringName(EditorFonts)));
-	p_theme->set_font_size(SceneStringName(font_size), p_type, EDSCALE_RND(20));
-	p_theme->set_constant("h_separation", p_type, EDSCALE_RND(6));
-	_set_color_set(p_theme, p_type, { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, p_color);
+	// The wordmark picture is white and orange. The tint matches its white letters to the page's text colour.
+	_set_color_set(p_theme, p_type, { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, p_color);
 }
 
 // The launcher buttons: a filled accent button, an outlined one and the wordmark.
@@ -375,22 +373,20 @@ static void _set_pill(const Ref<EditorTheme> &p_theme, const StringName &p_type,
 	p_theme->set_stylebox(CoreStringName(normal), p_type, box);
 }
 
-// A project is a flat row with a hairline under it. The hover, selected and focus styles draw over it.
-static void _shape_project_rows(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
-	const int radius = EDSCALE_RND(10);
+// A project is a panel card with its picture on top. The hover, selected and focus styles draw over it.
+static void _shape_project_cards(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(14);
 	const Color clear(0, 0, 0, 0);
 
-	Ref<StyleBoxFlat> row = _box(clear, p_palette.line, 0, 12);
-	row->set_border_width_all(0);
-	row->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
-	row->set_content_margin_all(EDSCALE_RND(12));
-	p_theme->set_type_variation("LauncherProjectRow", "PanelContainer");
-	p_theme->set_stylebox(SceneStringName(panel), "LauncherProjectRow", row);
+	Ref<StyleBoxFlat> card = _box(p_palette.panel, p_palette.line, radius, 0);
+	card->set_content_margin_all(EDSCALE_RND(10));
+	p_theme->set_type_variation("LauncherProjectCard", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "LauncherProjectCard", card);
 
-	Ref<StyleBoxFlat> tile = _box(p_palette.field, clear, radius, 7);
-	tile->set_content_margin_all(EDSCALE_RND(7));
-	p_theme->set_type_variation("LauncherRowTile", "PanelContainer");
-	p_theme->set_stylebox(SceneStringName(panel), "LauncherRowTile", tile);
+	Ref<StyleBoxFlat> picture = _box(p_palette.field, clear, EDSCALE_RND(8), 0);
+	picture->set_content_margin_all(0);
+	p_theme->set_type_variation("LauncherCardPicture", "PanelContainer");
+	p_theme->set_stylebox(SceneStringName(panel), "LauncherCardPicture", picture);
 
 	const int menu_radius = EDSCALE_RND(8);
 	p_theme->set_type_variation("LauncherRowMenu", "Button");
@@ -399,9 +395,8 @@ static void _shape_project_rows(const Ref<EditorTheme> &p_theme, const EditorPal
 	_set_color_set(p_theme, "LauncherRowMenu", { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, p_palette.text);
 
 	_set_label_look(p_theme, "LauncherRowTitle", p_palette.text, "bold", 15);
-	_set_label_look(p_theme, "LauncherRowPath", p_palette.text_dim, "source", 12);
 	_set_label_look(p_theme, "LauncherRowMeta", p_palette.text_dim, "main", 13);
-	for (const StringName &label : { SNAME("LauncherRowTitle"), SNAME("LauncherRowPath"), SNAME("LauncherRowMeta") }) {
+	for (const StringName &label : { SNAME("LauncherRowTitle"), SNAME("LauncherRowMeta") }) {
 		_set_label_space(p_theme, label, 0, 0);
 	}
 
@@ -550,7 +545,7 @@ static void _shape_launcher(const Ref<EditorTheme> &p_theme, const EditorPalette
 
 	_shape_launcher_text(p_theme, p_palette);
 	_shape_launcher_buttons(p_theme, p_palette);
-	_shape_project_rows(p_theme, p_palette);
+	_shape_project_cards(p_theme, p_palette);
 	_shape_project_steps(p_theme, p_palette);
 }
 
