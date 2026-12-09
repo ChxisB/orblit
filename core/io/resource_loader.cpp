@@ -1398,19 +1398,29 @@ ResourceUID::ID ResourceLoader::get_resource_uid(const String &p_path) {
 		return ResourceUID::get_singleton()->get_path_id(local_path);
 	}
 
+	bool recognized = false;
 	for (int i = 0; i < loader_count; i++) {
 		// Each loader without its own uid support opens a .uid file, so skipping strangers saves a file open each.
 		if (!loader[i]->recognize_path(local_path)) {
 			continue;
 		}
 
+		recognized = true;
 		ResourceUID::ID id = loader[i]->get_resource_uid(local_path);
 		if (id != ResourceUID::INVALID_ID) {
 			return id;
 		}
 	}
+	if (recognized) {
+		return ResourceUID::INVALID_ID;
+	}
 
-	return ResourceUID::INVALID_ID;
+	// A .uid file still names a resource no loader knows, as when its extension is off.
+	Ref<FileAccess> file = FileAccess::open(local_path + ".uid", FileAccess::READ);
+	if (file.is_null()) {
+		return ResourceUID::INVALID_ID;
+	}
+	return ResourceUID::get_singleton()->text_to_id(file->get_line());
 }
 
 bool ResourceLoader::should_create_uid_file(const String &p_path) {
