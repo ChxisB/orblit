@@ -135,16 +135,28 @@ Corpus make_shared_grid(uint32_t in_size_arg) {
 	return corpus;
 }
 
+// The flipped quads repeat every five columns, a pattern that a CPU learns to predict.
+bool is_flipped_in_pattern(uint32_t in_x_arg, uint32_t in_y_arg) {
+	return (in_x_arg * 7 + in_y_arg * 13) % 5 < 2;
+}
+
+// The flipped quads follow a hash, so nothing repeats and the CPU mispredicts as it does on a scanned mesh.
+bool is_flipped_by_hash(uint32_t in_x_arg, uint32_t in_y_arg) {
+	uint32_t hash = (in_x_arg * 73856093u) ^ (in_y_arg * 19349663u);
+	hash = (hash ^ (hash >> 13)) * 0x5bd1e995u;
+	return (hash >> 15) & 1;
+}
+
 // A shared grid whose quads split along either diagonal, so vertices have four to eight triangles as in a sculpted mesh.
-Corpus make_mixed_grid(uint32_t in_size_arg) {
+Corpus make_mixed_grid(uint32_t in_size_arg, const char *in_name_arg, bool (*in_is_flipped)(uint32_t in_x_arg, uint32_t in_y_arg)) {
 	Corpus corpus = make_shared_grid(in_size_arg);
-	corpus.name = "mixed grid";
+	corpus.name = in_name_arg;
 	corpus.indices.clear();
 	const uint32_t row = in_size_arg + 1;
 	for (uint32_t y = 0; y < in_size_arg; y++) {
 		for (uint32_t x = 0; x < in_size_arg; x++) {
 			const uint32_t corner = y * row + x;
-			if ((x * 7 + y * 13) % 5 < 2) {
+			if (in_is_flipped(x, y)) {
 				const uint32_t corners[6] = { corner, corner + row, corner + row + 1, corner, corner + row + 1, corner + 1 };
 				for (const uint32_t index : corners) {
 					corpus.indices.push_back(index);
@@ -195,7 +207,8 @@ LocalVector<Corpus> make_corpus() {
 	corpus.push_back(make_grid(8));
 	corpus.push_back(make_shared_grid(32));
 	corpus.push_back(make_scattered(corpus[4]));
-	corpus.push_back(make_mixed_grid(32));
+	corpus.push_back(make_mixed_grid(32, "mixed grid", is_flipped_in_pattern));
+	corpus.push_back(make_mixed_grid(32, "irregular grid", is_flipped_by_hash));
 	corpus.push_back(make_degenerate_strip());
 	Corpus empty;
 	empty.name = "empty";
@@ -533,7 +546,8 @@ TEST_CASE("[MeshTools][Bench] Cache and fetch order against the library" * docte
 	const Corpus grid = make_shared_grid(512);
 	bench_cache_order(grid, 3);
 	bench_cache_order(make_scattered(grid), 3);
-	bench_cache_order(make_mixed_grid(512), 3);
+	bench_cache_order(make_mixed_grid(512, "mixed grid", is_flipped_in_pattern), 3);
+	bench_cache_order(make_mixed_grid(512, "irregular grid", is_flipped_by_hash), 3);
 	bench_cache_order(make_sphere(128, 256), 10);
 	bench_cache_order(make_box(), 50000);
 	bench_fetch_remap(grid, 50);

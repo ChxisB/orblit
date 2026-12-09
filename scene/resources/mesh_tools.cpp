@@ -143,8 +143,6 @@ constexpr uint32_t MAX_SCORED_VALENCE = 12;
 constexpr uint32_t NO_TRIANGLE = UINT32_MAX;
 constexpr uint32_t NO_SLOT = UINT32_MAX;
 constexpr uint32_t DRAWN = UINT32_MAX - 1;
-// The candidates of a regular mesh fit in this many.
-constexpr uint32_t MAX_RESERVED_CANDIDATES = 256;
 // A candidate packs its triangle above two bits of cached corner count.
 constexpr uint64_t MAX_TRIANGLES = UINT32_MAX >> 2;
 
@@ -166,139 +164,157 @@ float get_vertex_score(uint32_t in_position, uint32_t in_live) {
 }
 
 struct VertexState {
-	// The triangles not yet drawn at this vertex, a run in CacheOrder::triangles.
-	uint32_t live = 0;
+	// Every triangle at this vertex, a run in CacheOrder::triangles. Drawn triangles stay in the run.
+	uint32_t count = 0;
 	uint32_t start = 0;
+	// How many of them are not yet drawn.
+	uint32_t live = 0;
 	uint32_t position = NOT_CACHED;
 };
 
 // A triangle with a corner in the modeled cache. The low two bits of key count its cached corners, the rest is the triangle.
-// The corners are copied in so a scan reads one packed list.
+// The corners are copied in and packed with the key into two words, so a scan reads one packed list.
 struct Candidate {
-	uint32_t corners[3];
-	uint32_t key;
+	// Corner 0 in the low half, corner 1 in the high half.
+	uint64_t corners;
+	// Corner 2 in the low half, the key in the high half.
+	uint64_t corner_and_key;
+
+	uint32_t get_key() const { return corner_and_key >> 32; }
 };
+constexpr uint64_t ONE_CACHED_CORNER = uint64_t(1) << 32;
 
 // Picks triangles one at a time, each the best scored triangle with a corner in the modeled cache.
 class CacheOrder final {
+	// The cache is a ring of this many entries plus one. It holds the modeled cache and the three corners a draw adds.
+	static constexpr uint32_t CACHE_MASK = 31;
+
 	const uint32_t *indices = nullptr;
 	uint32_t triangle_count = 0;
-	LocalVector<VertexState> vertices;
-	LocalVector<float> scores;
-	LocalVector<uint32_t> triangles;
+	// Every array below is part of one block that the caller owns, so a small mesh pays for one allocation.
+	// A member that owned memory would have its address taken, and the compiler then keeps the whole order
+	// in memory and reloads each pointer as it goes.
+	VertexState *vertices = nullptr;
+	float *scores = nullptr;
+	uint32_t *triangles = nullptr;
 	// Each triangle's place in candidates, or NO_SLOT, or DRAWN.
-	LocalVector<uint32_t> slots;
-	LocalVector<Candidate> candidates;
+	uint32_t *slots = nullptr;
+	// Room for every triangle and one entry more, so the list never grows. enter() writes each triangle past the end first.
+	Candidate *candidates = nullptr;
+	uint32_t candidate_count = 0;
 	uint32_t first_undrawn = 0;
 	// Vertices that fell off the cache with triangles left, the latest last. The top always has triangles left.
-	LocalVector<uint32_t> dropped;
-	uint32_t cache[MODELED_CACHE] = {};
+	// A vertex falls off at most once for each of its triangles, so there is room for every index.
+	uint32_t *dropped = nullptr;
+	uint32_t dropped_count = 0;
+	// A miss moves no entry. Position p is at cache[(cache_head + p) & CACHE_MASK].
+	uint32_t *cache = nullptr;
+	uint32_t cache_head = 0;
 	uint32_t cache_size = 0;
 
-	Span<uint32_t> get_live(uint32_t in_vertex) const {
-		const VertexState &vertex = vertices.ptr()[in_vertex];
-		return Span<uint32_t>(triangles.ptr() + vertex.start, vertex.live);
+	Span<uint32_t> get_triangles(uint32_t in_vertex) const {
+		const VertexState &vertex = vertices[in_vertex];
+		return Span<uint32_t>(triangles + vertex.start, vertex.count);
 	}
 
+	float get_candidate_score(const Candidate &in_candidate) const {
+		return scores[uint32_t(in_candidate.corners)] + scores[in_candidate.corners >> 32] + scores[uint32_t(in_candidate.corner_and_key)];
+	}
 	float get_triangle_score(const uint32_t *in_corners) const {
-		const float *score = scores.ptr();
-		return score[in_corners[0]] + score[in_corners[1]] + score[in_corners[2]];
-	}
-
-	void remove_live(uint32_t in_vertex, uint32_t in_triangle) {
-		VertexState &vertex = vertices.ptr()[in_vertex];
-		uint32_t *live = triangles.ptr() + vertex.start;
-		for (uint32_t i = 0; i < vertex.live; i++) {
-			if (live[i] == in_triangle) {
-				live[i] = live[--vertex.live];
-				return;
-			}
-		}
+		return scores[in_corners[0]] + scores[in_corners[1]] + scores[in_corners[2]];
 	}
 
 	void rescore(uint32_t in_vertex) {
-		const VertexState &vertex = vertices.ptr()[in_vertex];
-		scores.ptr()[in_vertex] = get_vertex_score(vertex.position, vertex.live);
+		const VertexState &vertex = vertices[in_vertex];
+		scores[in_vertex] = get_vertex_score(vertex.position, vertex.live);
 	}
 
 	// Moves the last candidate into in_slot. The caller then sets the slot of the dropped triangle,
 	// which also covers the case where the dropped candidate was the last.
 	void drop_candidate(uint32_t in_slot) {
-		const Candidate last = candidates.ptr()[candidates.size() - 1];
-		candidates.ptr()[in_slot] = last;
-		slots.ptr()[last.key >> 2] = in_slot;
-		candidates.resize(candidates.size() - 1);
+		const Candidate last = candidates[--candidate_count];
+		candidates[in_slot] = last;
+		slots[last.get_key() >> 2] = in_slot;
 	}
 
-	// in_vertex has just come into the cache, so each of its triangles gains a cached corner.
+	// in_vertex has just come into the cache, so each of its triangles not yet drawn gains a cached corner.
 	void enter(uint32_t in_vertex) {
-		for (const uint32_t triangle : get_live(in_vertex)) {
-			uint32_t &slot = slots.ptr()[triangle];
-			if (slot != NO_SLOT) {
-				candidates.ptr()[slot].key++;
-				continue;
-			}
-			slot = candidates.size();
+		uint32_t count = candidate_count;
+		for (const uint32_t triangle : get_triangles(in_vertex)) {
+			const uint32_t slot = slots[triangle];
 			const uint32_t *corners = indices + triangle * 3;
-			candidates.push_back({ { corners[0], corners[1], corners[2] }, (triangle << 2) | 1 });
+			// Whether a triangle is listed, new or drawn is hard to predict, so no branch asks.
+			// Each is written past the end of the list as a new candidate. Only a new one is then counted in.
+			candidates[count] = { corners[0] | uint64_t(corners[1]) << 32, corners[2] | uint64_t(triangle) << 34 };
+			candidates[slot < DRAWN ? slot : count].corner_and_key += ONE_CACHED_CORNER;
+			slots[triangle] = slot == NO_SLOT ? count : slot;
+			count += slot == NO_SLOT;
 		}
+		candidate_count = count;
 	}
-
 	// in_vertex has just fallen off the cache, so each of its triangles loses a cached corner.
 	void leave(uint32_t in_vertex) {
-		for (const uint32_t triangle : get_live(in_vertex)) {
-			uint32_t &slot = slots.ptr()[triangle];
-			if ((--candidates.ptr()[slot].key & 3) == 0) {
+		for (const uint32_t triangle : get_triangles(in_vertex)) {
+			uint32_t &slot = slots[triangle];
+			if (slot == DRAWN) {
+				continue;
+			}
+			candidates[slot].corner_and_key -= ONE_CACHED_CORNER;
+			if ((candidates[slot].get_key() & 3) == 0) {
 				drop_candidate(slot);
 				slot = NO_SLOT;
 			}
 		}
 	}
 
-	// Each corner not in the cache comes in. A degenerate triangle names a vertex twice, and it comes in once.
-	uint32_t enter_missed(const uint32_t *in_corners, uint32_t *out_next) {
+	// Each corner not in the cache comes in ahead of the ring's front. As in FIFO hardware, a later corner ends up
+	// nearer the front. A degenerate triangle names a vertex twice, and it comes in once.
+	uint32_t enter_missed(const uint32_t *in_corners) {
 		uint32_t missed = 0;
 		for (uint32_t i = 0; i < 3; i++) {
 			const uint32_t corner = in_corners[i];
-			uint32_t &position = vertices.ptr()[corner].position;
+			uint32_t &position = vertices[corner].position;
 			if (position == NOT_CACHED) {
 				position = 0;
-				out_next[missed++] = corner;
+				cache[(cache_head - 1 - missed) & CACHE_MASK] = corner;
+				missed++;
 				enter(corner);
 			}
 		}
 		return missed;
 	}
 
-	// As in FIFO hardware, missed corners go in at the front and push the oldest entries off the end.
-	void shift_cache(uint32_t *in_next, uint32_t in_missed) {
-		memcpy(in_next + in_missed, cache, cache_size * sizeof(uint32_t));
+	// The missed corners become the front, which pushes the oldest entries off the end.
+	void shift_cache(uint32_t in_missed) {
+		cache_head -= in_missed;
 		const uint32_t total = in_missed + cache_size;
 		cache_size = MIN(total, MODELED_CACHE);
 		for (uint32_t i = 0; i < cache_size; i++) {
-			vertices.ptr()[in_next[i]].position = i;
-			rescore(in_next[i]);
+			const uint32_t vertex = cache[(cache_head + i) & CACHE_MASK];
+			VertexState &state = vertices[vertex];
+			state.position = i;
+			scores[vertex] = get_vertex_score(i, state.live);
 		}
 		for (uint32_t i = cache_size; i < total; i++) {
-			const uint32_t vertex = in_next[i];
-			vertices.ptr()[vertex].position = NOT_CACHED;
+			const uint32_t vertex = cache[(cache_head + i) & CACHE_MASK];
+			vertices[vertex].position = NOT_CACHED;
 			rescore(vertex);
-			leave(vertex);
-			if (vertices.ptr()[vertex].live > 0) {
-				dropped.push_back(vertex);
+			// A vertex with no triangles left has no candidate to update.
+			if (vertices[vertex].live > 0) {
+				leave(vertex);
+				dropped[dropped_count++] = vertex;
 			}
 		}
-		memcpy(cache, in_next, cache_size * sizeof(uint32_t));
 	}
 
 	uint32_t find_best_candidate() const {
 		uint32_t best = NO_TRIANGLE;
 		float best_score = -FLT_MAX;
-		for (const Candidate &candidate : candidates) {
-			const float score = get_triangle_score(candidate.corners) + SCORE_BY_CACHED_CORNERS[candidate.key & 3];
+		for (const Candidate &candidate : Span<Candidate>(candidates, candidate_count)) {
+			const float score = get_candidate_score(candidate) + SCORE_BY_CACHED_CORNERS[candidate.get_key() & 3];
 			// Selects without a branch, as which candidate wins is hard to predict.
 			const bool better = score > best_score;
-			best = better ? candidate.key >> 2 : best;
+			best = better ? candidate.get_key() >> 2 : best;
 			best_score = better ? score : best_score;
 		}
 		return best;
@@ -307,9 +323,9 @@ class CacheOrder final {
 	uint32_t find_best_at(uint32_t in_vertex) const {
 		uint32_t best = NO_TRIANGLE;
 		float best_score = -FLT_MAX;
-		for (const uint32_t triangle : get_live(in_vertex)) {
+		for (const uint32_t triangle : get_triangles(in_vertex)) {
 			const float score = get_triangle_score(indices + triangle * 3);
-			if (score > best_score) {
+			if (slots[triangle] != DRAWN && score > best_score) {
 				best = triangle;
 				best_score = score;
 			}
@@ -318,57 +334,65 @@ class CacheOrder final {
 	}
 
 public:
-	CacheOrder(Span<uint32_t> in_indices_arg, uint32_t in_vertex_count) :
+	// Pages of out_storage that a large mesh never touches cost nothing.
+	CacheOrder(Span<uint32_t> in_indices_arg, uint32_t in_vertex_count, LocalVector<uint32_t, uint64_t> &out_storage) :
 			indices(in_indices_arg.ptr()), triangle_count(in_indices_arg.size() / 3) {
-		vertices.resize(in_vertex_count);
+		constexpr uint64_t VERTEX_WORDS = (sizeof(VertexState) + sizeof(float)) / sizeof(uint32_t);
+		constexpr uint64_t CANDIDATE_WORDS = sizeof(Candidate) / sizeof(uint32_t);
+		constexpr uint64_t TRIANGLE_WORDS = 3 + 1 + 3 + CANDIDATE_WORDS;
+		out_storage.resize_uninitialized(in_vertex_count * VERTEX_WORDS + triangle_count * TRIANGLE_WORDS + CANDIDATE_WORDS + CACHE_MASK + 1);
+		// The candidates come first, as the block starts aligned for their 64 bit words.
+		candidates = reinterpret_cast<Candidate *>(out_storage.ptr());
+		vertices = reinterpret_cast<VertexState *>(candidates + triangle_count + 1);
+		scores = reinterpret_cast<float *>(vertices + in_vertex_count);
+		triangles = reinterpret_cast<uint32_t *>(scores + in_vertex_count);
+		slots = triangles + in_indices_arg.size();
+		cache = slots + triangle_count;
+		dropped = cache + CACHE_MASK + 1;
+		for (uint32_t i = 0; i < in_vertex_count; i++) {
+			vertices[i] = VertexState();
+		}
 		for (const uint32_t index : in_indices_arg) {
-			vertices.ptr()[index].live++;
+			vertices[index].count++;
 		}
 		// Each start is first the end of its vertex's run, then counts down as the run fills.
 		uint32_t end = 0;
-		for (VertexState &vertex : vertices) {
-			end += vertex.live;
-			vertex.start = end;
-		}
-		triangles.resize(in_indices_arg.size());
-		for (uint32_t i = 0; i < in_indices_arg.size(); i++) {
-			triangles.ptr()[--vertices.ptr()[in_indices_arg.ptr()[i]].start] = i / 3;
-		}
-		scores.resize(in_vertex_count);
 		for (uint32_t i = 0; i < in_vertex_count; i++) {
+			vertices[i].live = vertices[i].count;
+			end += vertices[i].count;
+			vertices[i].start = end;
 			rescore(i);
 		}
-		slots.resize(triangle_count);
-		memset(slots.ptr(), 0xff, triangle_count * sizeof(uint32_t));
-		// Growing the list from empty costs more than the order itself on a small mesh.
-		candidates.reserve(MIN(triangle_count, MAX_RESERVED_CANDIDATES));
+		for (uint32_t i = 0; i < in_indices_arg.size(); i++) {
+			triangles[--vertices[in_indices_arg.ptr()[i]].start] = i / 3;
+		}
+		memset(slots, 0xff, triangle_count * sizeof(uint32_t));
 	}
 
 	void draw(uint32_t in_triangle) {
-		uint32_t &slot = slots.ptr()[in_triangle];
+		uint32_t &slot = slots[in_triangle];
 		if (slot != NO_SLOT) {
 			drop_candidate(slot);
 		}
 		slot = DRAWN;
-		while (first_undrawn < triangle_count && slots.ptr()[first_undrawn] == DRAWN) {
+		while (first_undrawn < triangle_count && slots[first_undrawn] == DRAWN) {
 			first_undrawn++;
 		}
 		const uint32_t *corners = indices + in_triangle * 3;
 		for (uint32_t i = 0; i < 3; i++) {
-			remove_live(corners[i], in_triangle);
+			vertices[corners[i]].live--;
 		}
-		uint32_t next[MODELED_CACHE + 3];
-		const uint32_t missed = enter_missed(corners, next);
+		const uint32_t missed = enter_missed(corners);
 		if (missed > 0) {
-			shift_cache(next, missed);
+			shift_cache(missed);
 		} else {
 			// A hit moves no entry, so only the corners change score.
 			for (uint32_t i = 0; i < 3; i++) {
 				rescore(corners[i]);
 			}
 		}
-		while (!dropped.is_empty() && vertices.ptr()[dropped.ptr()[dropped.size() - 1]].live == 0) {
-			dropped.resize(dropped.size() - 1);
+		while (dropped_count > 0 && vertices[dropped[dropped_count - 1]].live == 0) {
+			dropped_count--;
 		}
 	}
 
@@ -379,8 +403,8 @@ public:
 		if (cached != NO_TRIANGLE) {
 			return cached;
 		}
-		if (!dropped.is_empty()) {
-			return find_best_at(dropped.ptr()[dropped.size() - 1]);
+		if (dropped_count > 0) {
+			return find_best_at(dropped[dropped_count - 1]);
 		}
 		return first_undrawn;
 	}
@@ -393,6 +417,47 @@ bool are_indices_below(Span<uint32_t> in_indices_arg, uint32_t in_limit) {
 		largest = MAX(largest, index);
 	}
 	return in_indices_arg.is_empty() || largest < in_limit;
+}
+
+// Fetch remap checks this many indices, then numbers them while they are still in the L1 cache.
+constexpr uint64_t FETCH_CHUNK = 4096;
+
+// Fetch remap reads this many indices before it numbers any of them.
+constexpr uint32_t FETCH_GROUP = 8;
+
+// Gives in_vertex the next number if it has none.
+_FORCE_INLINE_ void number_first_use(uint32_t *out_remap, uint32_t in_vertex, uint32_t &out_used_count) {
+	// Most indices name a vertex already numbered. The hint keeps that path free of taken branches.
+	if (unlikely(out_remap[in_vertex] == UNUSED_VERTEX)) {
+		out_remap[in_vertex] = out_used_count++;
+	}
+}
+
+// Numbers each vertex not yet numbered in the order of its first use, from in_used_count on.
+// Inlined, the count is kept in memory, as the compiler takes the hinted branch to be colder than it is.
+_NO_INLINE_ uint32_t number_first_uses(uint32_t *out_remap, Span<uint32_t> in_indices_arg, uint32_t in_used_count) {
+	uint32_t used_count = in_used_count;
+	const uint32_t *index = in_indices_arg.ptr();
+	const uint32_t *const end = index + in_indices_arg.size();
+	// A store to the remap could change an index read after it, so the compiler reads each index late and alone.
+	// Copied out first, the indices load in pairs. One loop branch serves the whole group.
+	for (; end - index >= FETCH_GROUP; index += FETCH_GROUP) {
+		uint32_t group[FETCH_GROUP];
+		memcpy(group, index, sizeof(group));
+		// Written out, as not every compiler unrolls a loop over the group.
+		number_first_use(out_remap, group[0], used_count);
+		number_first_use(out_remap, group[1], used_count);
+		number_first_use(out_remap, group[2], used_count);
+		number_first_use(out_remap, group[3], used_count);
+		number_first_use(out_remap, group[4], used_count);
+		number_first_use(out_remap, group[5], used_count);
+		number_first_use(out_remap, group[6], used_count);
+		number_first_use(out_remap, group[7], used_count);
+	}
+	for (; index != end; index++) {
+		number_first_use(out_remap, *index, used_count);
+	}
+	return used_count;
 }
 
 } // namespace
@@ -440,7 +505,8 @@ void optimize_vertex_cache(uint32_t *out_destination, Span<uint32_t> in_indices_
 		memcpy(copy.ptr(), in_indices_arg.ptr(), in_indices_arg.size() * sizeof(uint32_t));
 		in_indices_arg = copy;
 	}
-	CacheOrder order(in_indices_arg, in_vertex_count);
+	LocalVector<uint32_t, uint64_t> storage;
+	CacheOrder order(in_indices_arg, in_vertex_count, storage);
 	const uint32_t triangle_count = in_indices_arg.size() / 3;
 	uint32_t triangle = 0;
 	for (uint32_t i = 0; i < triangle_count; i++) {
@@ -452,12 +518,14 @@ void optimize_vertex_cache(uint32_t *out_destination, Span<uint32_t> in_indices_
 
 uint32_t optimize_vertex_fetch_remap(uint32_t *out_remap, Span<uint32_t> in_indices_arg, uint32_t in_vertex_count) {
 	memset(out_remap, 0xff, in_vertex_count * sizeof(uint32_t));
-	RETURN_VALUE_IF(!are_indices_below(in_indices_arg, in_vertex_count), 0);
 	uint32_t used_count = 0;
-	for (const uint32_t index : in_indices_arg) {
-		if (out_remap[index] == UNUSED_VERTEX) {
-			out_remap[index] = used_count++;
+	for (uint64_t at = 0; at < in_indices_arg.size(); at += FETCH_CHUNK) {
+		const Span<uint32_t> chunk(in_indices_arg.ptr() + at, MIN(FETCH_CHUNK, in_indices_arg.size() - at));
+		if (!are_indices_below(chunk, in_vertex_count)) {
+			memset(out_remap, 0xff, in_vertex_count * sizeof(uint32_t));
+			RETURN_VALUE_AFTER_ERROR_MSG(0, "An index names a vertex past the last.");
 		}
+		used_count = number_first_uses(out_remap, chunk, used_count);
 	}
 	return used_count;
 }
