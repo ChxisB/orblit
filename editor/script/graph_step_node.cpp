@@ -198,7 +198,7 @@ void GraphStepNode::_add_value_edit(HBoxContainer *p_row, const String &p_parame
 	Button *pick = memnew(Button);
 	pick->set_text("...");
 	pick->set_tooltip_text(TTR("Pick a name"));
-	pick->connect(SceneStringName(pressed), callable_mp(this, &GraphStepNode::_on_pick_pressed).bind(pick, p_parameter));
+	pick->connect(SceneStringName(pressed), callable_mp(this, &GraphStepNode::_on_pick_pressed).bind(p_parameter));
 	p_row->add_child(pick);
 }
 
@@ -216,9 +216,8 @@ void GraphStepNode::_on_pins_pressed(int p_delta) {
 	calls.on_pins_requested.call(step_id, int(growth["count"]) + p_delta);
 }
 
-void GraphStepNode::_on_pick_pressed(Button *p_pick, const String &p_parameter) {
-	const Point2i below = p_pick->get_screen_position() + Vector2(0, p_pick->get_size().y);
-	calls.on_pick_requested.call(step_id, p_parameter, below);
+void GraphStepNode::_on_pick_pressed(const String &p_parameter) {
+	calls.on_pick_requested.call(step_id, p_parameter);
 }
 
 GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wired_inputs, const PackedStringArray &p_warnings, const GraphStepNodeCalls &p_calls) {
