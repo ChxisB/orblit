@@ -478,6 +478,7 @@ private:
 		GLES3::SceneShaderData::BlendMode current_blend_mode = GLES3::SceneShaderData::BLEND_MODE_MIX;
 		RSE::CullMode cull_mode = RSE::CULL_MODE_BACK;
 		GLenum current_depth_function = GL_GEQUAL;
+		GLenum current_blend_equation = GL_FUNC_ADD;
 
 		bool current_blend_enabled = false;
 		bool current_depth_draw_enabled = false;
@@ -525,6 +526,13 @@ private:
 					glCullFace(p_mode == RSE::CULL_MODE_FRONT ? GL_FRONT : GL_BACK);
 				}
 				cull_mode = p_mode;
+			}
+		}
+
+		void set_gl_blend_equation(GLenum p_equation) {
+			if (current_blend_equation != p_equation) {
+				glBlendEquation(p_equation);
+				current_blend_equation = p_equation;
 			}
 		}
 
