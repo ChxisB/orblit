@@ -1917,6 +1917,14 @@ void MaterialStorage::_material_queue_update(GLES3::Material *material, bool p_u
 	material_update_list.add(&material->update_element);
 }
 
+void MaterialStorage::warm_shaders() {
+	shaders.scene_shader.warm_step();
+	shaders.canvas_shader.warm_step();
+	shaders.sky_shader.warm_step();
+	shaders.particles_process_shader.warm_step();
+	shaders.tex_blit_shader.warm_step();
+}
+
 void MaterialStorage::_update_queued_materials() {
 	while (material_update_list.first()) {
 		Material *material = material_update_list.first()->self();
