@@ -1,5 +1,5 @@
 // Serves an exported Web build and records start-up and frame numbers in headless Chrome.
-// Usage: node web_baseline.mjs <export dir> <page name> [--frames 600] [--runs 3] [--min-draws 30] [--timeout 240] [--mode frames|calls|profile|load] [--shot out.png]
+// Usage: node web_baseline.mjs <export dir> <page name> [--frames 600] [--runs 3] [--min-draws 30] [--mbit 0] [--timeout 240] [--mode frames|calls|profile|load] [--shot out.png]
 // frames wraps only the draw calls. calls counts every GL call. profile samples the CPU and splits engine, glue and browser time.
 // load does the same from page start to the first scene frame, so idle there is time spent waiting.
 import { spawn } from 'node:child_process';
@@ -187,6 +187,10 @@ async function runOnce(url, o) {
   await cdp.send('Log.enable');
   await cdp.send('Page.enable');
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: probe(o.mode) });
+  if (o.mbit) {
+    await cdp.send('Network.enable');
+    await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 40, downloadThroughput: o.mbit * 125000, uploadThroughput: o.mbit * 125000 });
+  }
   if (o.mode === 'load') {
     await cdp.send('Profiler.enable');
     await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
@@ -240,7 +244,7 @@ async function runOnce(url, o) {
 const [dir, page, ...rest] = process.argv.slice(2);
 const opt = (name, def) => Number(rest[rest.indexOf(`--${name}`) + 1] || def);
 const mode = rest.includes('--mode') ? rest[rest.indexOf('--mode') + 1] : 'frames';
-const o = { frames: opt('frames', 600), minDraws: opt('min-draws', 30), timeoutMs: opt('timeout', 240) * 1000, mode, shot: rest.includes('--shot') ? rest[rest.indexOf('--shot') + 1] : undefined };
+const o = { frames: opt('frames', 600), minDraws: opt('min-draws', 30), mbit: opt('mbit', 0), timeoutMs: opt('timeout', 240) * 1000, mode, shot: rest.includes('--shot') ? rest[rest.indexOf('--shot') + 1] : undefined };
 const runs = opt('runs', 3);
 const root = normalize(dir);
 const server = await serve(root);
