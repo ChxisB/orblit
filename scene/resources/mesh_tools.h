@@ -21,4 +21,12 @@ void remap_vertices(uint8_t *out_destination, Span<uint8_t> in_vertices, uint32_
 // out_destination may be in_indices_arg itself.
 void remap_indices(uint32_t *out_destination, Span<uint32_t> in_indices_arg, Span<uint32_t> in_remap);
 
+// Writes the triangles of in_indices_arg to out_destination in an order that reuses vertices still in the GPU's post transform cache.
+// out_destination may be in_indices_arg itself.
+void optimize_vertex_cache(uint32_t *out_destination, Span<uint32_t> in_indices_arg, uint32_t in_vertex_count);
+
+// Fills out_remap, in_vertex_count long, with each vertex's place in the order the indices first name it, so the GPU reads vertices in order.
+// A vertex no index names gets UNUSED_VERTEX. Returns the count of used vertices.
+[[nodiscard]] uint32_t optimize_vertex_fetch_remap(uint32_t *out_remap, Span<uint32_t> in_indices_arg, uint32_t in_vertex_count);
+
 } // namespace MeshTools
