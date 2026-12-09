@@ -5,6 +5,8 @@
 
 TEST_FORCE_LINK(test_resource)
 
+#include "core/config/engine.h"
+#include "core/io/file_access.h"
 #include "core/io/resource.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
@@ -657,6 +659,20 @@ TEST_CASE("[ResourceLoader] Loads started from a pool task release their tokens"
 		OS::get_singleton()->delay_usec(10000);
 	}
 	CHECK(ObjectRegistry::get_object_count() == baseline);
+}
+
+TEST_CASE("[ResourceLoader] A uid file counts only for a path a loader recognizes") {
+	const String shader_path = TestUtils::get_temp_path("uid_lookup.oshader");
+	const String stray_path = TestUtils::get_temp_path("uid_lookup.notaresource");
+	FileAccess::open(shader_path + ".uid", FileAccess::WRITE)->store_line("uid://dm3rdgs30kfci");
+	FileAccess::open(stray_path + ".uid", FileAccess::WRITE)->store_line("uid://dm3rdgs30kfci");
+
+	// Outside the editor the lookup reads only the uid cache, never the files.
+	const bool was_editor = Engine::get_singleton()->is_editor_hint();
+	Engine::get_singleton()->set_editor_hint(true);
+	CHECK(ResourceLoader::get_resource_uid(shader_path) == 8060368642360689600);
+	CHECK(ResourceLoader::get_resource_uid(stray_path) == ResourceUID::INVALID_ID);
+	Engine::get_singleton()->set_editor_hint(was_editor);
 }
 
 } // namespace TestResource
