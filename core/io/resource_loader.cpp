@@ -1399,6 +1399,11 @@ ResourceUID::ID ResourceLoader::get_resource_uid(const String &p_path) {
 	}
 
 	for (int i = 0; i < loader_count; i++) {
+		// Each loader without its own uid support opens a .uid file, so skipping strangers saves a file open each.
+		if (!loader[i]->recognize_path(local_path)) {
+			continue;
+		}
+
 		ResourceUID::ID id = loader[i]->get_resource_uid(local_path);
 		if (id != ResourceUID::INVALID_ID) {
 			return id;
