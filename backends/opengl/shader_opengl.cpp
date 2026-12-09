@@ -620,6 +620,15 @@ void ShaderGLES3::_save_to_cache(Version *in_version_arg) {
 }
 
 void ShaderGLES3::_clear_version(Version *in_version_arg) {
+	for (Version::Specialization &spec : in_version_arg->warming) {
+		if (spec.id != 0) {
+			glDeleteShader(spec.vert_id);
+			glDeleteShader(spec.frag_id);
+			glDeleteProgram(spec.id);
+		}
+	}
+	in_version_arg->warming.clear();
+
 	// Variants not compiled yet, just return
 	if (in_version_arg->variants.is_empty()) {
 		return;
@@ -638,25 +647,84 @@ void ShaderGLES3::_clear_version(Version *in_version_arg) {
 	in_version_arg->variants.clear();
 }
 
+void ShaderGLES3::_issue_version(Version *in_version_arg) {
+	in_version_arg->warming.resize(variant_count);
+	for (int i = 0; i < variant_count; i++) {
+		_issue_specialization(in_version_arg->warming[i], { (uint32_t)i, specialization_default_mask }, in_version_arg);
+	}
+}
+
+void ShaderGLES3::_finish_version(Version *in_version_arg) {
+	in_version_arg->variants.reserve(variant_count);
+	for (int i = 0; i < variant_count; i++) {
+		_finish_specialization(in_version_arg->warming[i], { (uint32_t)i, specialization_default_mask }, in_version_arg);
+		in_version_arg->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
+		in_version_arg->variants[i].insert(specialization_default_mask, in_version_arg->warming[i]);
+	}
+	in_version_arg->warming.clear();
+}
+
 void ShaderGLES3::_initialize_version(Version *in_version_arg) {
 	RETURN_IF(in_version_arg->variants.size() > 0);
 	bool use_cache = shader_cache_dir_valid && !(feedback_count > 0 && GLES3::Config::get_singleton()->disable_transform_feedback_shader_cache);
 	if (use_cache && _load_from_cache(in_version_arg)) {
 		return;
 	}
-	LocalVector<Version::Specialization> specs;
-	specs.resize(variant_count);
-	for (int i = 0; i < variant_count; i++) {
-		_issue_specialization(specs[i], { (uint32_t)i, specialization_default_mask }, in_version_arg);
+	if (in_version_arg->warming.is_empty()) {
+		_issue_version(in_version_arg);
 	}
-	in_version_arg->variants.reserve(variant_count);
-	for (int i = 0; i < variant_count; i++) {
-		_finish_specialization(specs[i], { (uint32_t)i, specialization_default_mask }, in_version_arg);
-		in_version_arg->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
-		in_version_arg->variants[i].insert(specialization_default_mask, specs[i]);
-	}
+	_finish_version(in_version_arg);
 	if (use_cache) {
 		_save_to_cache(in_version_arg);
+	}
+}
+
+#ifndef GL_COMPLETION_STATUS_KHR
+#define GL_COMPLETION_STATUS_KHR 0x91B1
+#endif
+
+bool ShaderGLES3::_is_version_compiled(const Version *in_version_arg) const {
+	for (const Version::Specialization &spec : in_version_arg->warming) {
+		GLint done = GL_FALSE;
+		glGetProgramiv(spec.id, GL_COMPLETION_STATUS_KHR, &done);
+		if (done == GL_FALSE) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ShaderGLES3::_can_warm() const {
+#ifndef WEB_ENABLED // WebGL cannot load program binaries, so its cache never answers.
+	// The cache path loads a program binary, which is already quick.
+	if (shader_cache_dir_valid) {
+		return false;
+	}
+#endif
+	return GLES3::Config::get_singleton()->extensions.has("GL_KHR_parallel_shader_compile");
+}
+
+void ShaderGLES3::warm_step() {
+	if (!_can_warm()) {
+		return;
+	}
+	Version *current = version_owner.get_or_null(warm_current);
+	if (current && !current->warming.is_empty()) {
+		if (!_is_version_compiled(current)) {
+			return;
+		}
+		_finish_version(current);
+	}
+	warm_current = RID();
+	while (!warm_queue.is_empty()) {
+		const RID next = warm_queue.front()->get();
+		warm_queue.pop_front();
+		Version *version = version_owner.get_or_null(next);
+		if (version && version->variants.is_empty() && version->warming.is_empty()) {
+			_issue_version(version);
+			warm_current = next;
+			return;
+		}
 	}
 }
 
@@ -682,6 +750,8 @@ void ShaderGLES3::version_set_code(RID in_version_arg, const HashMap<String, Str
 
 	if (in_initialize) {
 		_initialize_version(version);
+	} else if (_can_warm()) {
+		warm_queue.push_back(in_version_arg);
 	}
 }
 
