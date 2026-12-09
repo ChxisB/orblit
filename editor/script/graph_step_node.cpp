@@ -234,6 +234,7 @@ GraphStepNode::GraphStepNode(const Dictionary &p_step, const HashSet<int> &p_wir
 	tint_index = letters % TINT_COUNT;
 
 	set_name(get_node_name(step_id));
+	set_theme_type_variation(SNAME("GraphStepNode"));
 	set_title(GraphStepSearch::get_title(p_step));
 	bookmark_mark = memnew(TextureRect);
 	bookmark_mark->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
