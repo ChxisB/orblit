@@ -1,0 +1,319 @@
+/**************************************************************************/
+/*  test_spirv_to_wgsl.h                                                  */
+
+#pragma once
+
+#include "../spirv_to_wgsl.h"
+
+#include "tests/test_macros.h"
+
+#ifdef MODULE_GLSLANG_ENABLED
+
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
+#include "core/os/os.h"
+#include "systems/rendering/rendering_device_binds.h"
+
+#include "modules/rendering/glslang/shader_compile.h"
+
+namespace TestSpirvToWgsl {
+
+using Stage = RenderingDeviceCommons::ShaderStage;
+
+static WgslResult translate_glsl(Stage p_stage, const String &p_source) {
+	String error;
+	const Vector<uint8_t> spirv = compile_glslang_shader(p_stage, p_source, RenderingDeviceCommons::SHADER_LANGUAGE_VULKAN_VERSION_1_1, RenderingDeviceCommons::SHADER_SPIRV_VERSION_1_3, &error);
+	REQUIRE_MESSAGE(error.is_empty(), error.utf8().get_data());
+	return spirv_to_wgsl(spirv, WgslOptions());
+}
+
+static const char *COMPUTE_DOUBLE = R"(
+#version 450
+layout(local_size_x = 8, local_size_y = 4, local_size_z = 1) in;
+layout(set = 0, binding = 1, std430) buffer Data { float values[]; } data;
+void main() {
+	uint i = gl_GlobalInvocationID.x;
+	data.values[i] = data.values[i] * 2.0;
+}
+)";
+
+static const char *VERTEX_SCALE = R"(
+#version 450
+layout(location = 0) in vec3 vertex;
+layout(location = 1) in vec2 uv;
+layout(location = 0) out vec2 uv_interp;
+layout(set = 0, binding = 0, std140) uniform Globals { mat4 projection; } globals;
+layout(push_constant, std430) uniform Params { float scale; } params;
+void main() {
+	uv_interp = uv;
+	gl_Position = globals.projection * vec4(vertex * params.scale, 1.0);
+}
+)";
+
+static const char *FRAGMENT_SAMPLE = R"(
+#version 450
+layout(location = 0) in vec2 uv_interp;
+layout(location = 0) out vec4 frag_color;
+layout(set = 0, binding = 1) uniform sampler2D tex;
+void main() {
+	frag_color = texture(tex, uv_interp);
+}
+)";
+
+static const char *COMPUTE_FLOW = R"(
+#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer Out { int result[]; } o;
+layout(push_constant, std430) uniform P { int n; } p;
+void main() {
+	int sum = 0;
+	for (int i = 0; i < p.n; i++) {
+		if ((i & 1) == 0) {
+			sum += i;
+		} else {
+			sum -= 1;
+		}
+		if (sum > 100) {
+			break;
+		}
+	}
+	switch (sum & 3) {
+		case 0:
+			sum += 1;
+			break;
+		case 1:
+		case 2:
+			sum += 2;
+			break;
+		default:
+			sum = 0;
+	}
+	int j = 0;
+	do {
+		j++;
+		sum += j;
+	} while (j < 4);
+	o.result[gl_GlobalInvocationID.x] = sum;
+}
+)";
+
+static const char *COMPUTE_ATOMIC = R"(
+#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 0, std430) buffer B { uint v; } b;
+void main() {
+	atomicAdd(b.v, 1u);
+}
+)";
+
+static const char *VERTEX_READS_BUFFER = R"(
+#version 450
+layout(set = 0, binding = 1, std430) buffer Cells { vec4 positions[]; } cells;
+void main() {
+	gl_Position = cells.positions[gl_VertexIndex];
+}
+)";
+
+static const char *VERTEX_NO_POSITION = R"(
+#version 450
+void main() {
+}
+)";
+
+TEST_CASE("[WGSL] A compute shader keeps its workgroup size and its buffer binding") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_DOUBLE);
+	CHECK_MESSAGE(r.ok(), r.error.utf8().get_data());
+	CHECK(r.code.contains("@compute"));
+	CHECK(r.code.contains("@workgroup_size(8, 4, 1)"));
+	CHECK(r.code.contains("@group(0) @binding(2)"));
+	CHECK(r.code.contains("var<storage, read_write>"));
+}
+
+TEST_CASE("[WGSL] A vertex shader gets a uniform buffer and the push constant block at the option place") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_VERTEX, VERTEX_SCALE);
+	CHECK_MESSAGE(r.ok(), r.error.utf8().get_data());
+	CHECK(r.code.contains("@vertex"));
+	CHECK(r.code.contains("@group(0) @binding(0)"));
+	CHECK(r.code.contains("@group(0) @binding(999) var<storage, read>"));
+	CHECK(r.code.contains("@builtin(position)"));
+}
+
+TEST_CASE("[WGSL] Matrix arithmetic, negation, transpose and narrowing translate") {
+	const char *bodies[] = {
+		"mat4 p = c.m * c.f;",
+		"mat4 p = c.m + c.n;",
+		"mat4 p = -c.m;",
+		"mat4 p = c.m * c.n; p = transpose(p);",
+		"mat4 p = mat4(mat3(c.m));",
+	};
+	for (const char *body : bodies) {
+		const String source = String("#version 450\nlayout(location = 0) in vec3 vertex;\n") +
+				"layout(push_constant, std430) uniform C { mat4 m; mat4 n; float f; } c;\n" +
+				"void main() { " + body + " gl_Position = p * vec4(vertex, 1.0); }\n";
+		const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_VERTEX, source);
+		CHECK_MESSAGE(r.ok(), vformat("%s: %s", body, r.error).utf8().get_data());
+	}
+}
+
+TEST_CASE("[WGSL] A buffer that nothing writes is read only, so a vertex stage can use it") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_VERTEX, VERTEX_READS_BUFFER);
+	CHECK_MESSAGE(r.ok(), r.error.utf8().get_data());
+	CHECK(r.code.contains("var<storage, read>"));
+	CHECK(!r.code.contains("read_write"));
+}
+
+TEST_CASE("[WGSL] A vertex shader that never writes a position is an error") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_VERTEX, VERTEX_NO_POSITION);
+	CHECK(!r.ok());
+	CHECK(r.error.contains("position"));
+}
+
+TEST_CASE("[WGSL] The push constant place and the vertex flip come from the options") {
+	String error;
+	const Vector<uint8_t> spirv = compile_glslang_shader(RenderingDeviceCommons::SHADER_STAGE_VERTEX, VERTEX_SCALE, RenderingDeviceCommons::SHADER_LANGUAGE_VULKAN_VERSION_1_1, RenderingDeviceCommons::SHADER_SPIRV_VERSION_1_3, &error);
+	WgslOptions options;
+	options.push_constant_group = 3;
+	options.push_constant_binding = 7;
+	const WgslResult placed = spirv_to_wgsl(spirv, options);
+	CHECK(placed.code.contains("@group(3) @binding(7)"));
+	options.flip_vertex_y = false;
+	const WgslResult flat = spirv_to_wgsl(spirv, options);
+	CHECK(placed.code != flat.code);
+}
+
+TEST_CASE("[WGSL] A combined image sampler becomes a texture and a sampler on neighboring bindings") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, FRAGMENT_SAMPLE);
+	CHECK_MESSAGE(r.ok(), r.error.utf8().get_data());
+	CHECK(r.code.contains("@fragment"));
+	CHECK(r.code.contains("@group(0) @binding(2)"));
+	CHECK(r.code.contains("@group(0) @binding(3)"));
+	CHECK(r.code.contains("textureSample("));
+}
+
+TEST_CASE("[WGSL] Loops, branches and a switch translate to structured WGSL") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_FLOW);
+	CHECK_MESSAGE(r.ok(), r.error.utf8().get_data());
+	CHECK(r.code.contains("loop {"));
+	CHECK(r.code.contains("switch ("));
+}
+
+TEST_CASE("[WGSL] The same input always gives the same text") {
+	const WgslResult a = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_FLOW);
+	const WgslResult b = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_FLOW);
+	CHECK(a.code == b.code);
+}
+
+TEST_CASE("[WGSL] A feature outside the subset is an error that names it, with no text") {
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_ATOMIC);
+	CHECK_FALSE(r.ok());
+	CHECK(r.error.contains("Atomic"));
+	CHECK(r.code.is_empty());
+}
+
+TEST_CASE("[WGSL] Input that is not SPIR-V is an error") {
+	CHECK_FALSE(spirv_to_wgsl(Vector<uint8_t>(), WgslOptions()).ok());
+
+	Vector<uint8_t> wrong_magic;
+	wrong_magic.resize(20);
+	wrong_magic.fill(0);
+	CHECK_FALSE(spirv_to_wgsl(wrong_magic, WgslOptions()).ok());
+
+	String error;
+	Vector<uint8_t> truncated = compile_glslang_shader(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_DOUBLE, RenderingDeviceCommons::SHADER_LANGUAGE_VULKAN_VERSION_1_1, RenderingDeviceCommons::SHADER_SPIRV_VERSION_1_3, &error);
+	truncated.resize(truncated.size() - 6);
+	CHECK_FALSE(spirv_to_wgsl(truncated, WgslOptions()).ok());
+}
+
+// The sweep below is a report on the engine's own shaders. It runs when WGSL_SHADER_DIR names a folder of
+// .glsl files, and it writes one .wgsl per stage to WGSL_DUMP_DIR when that is set.
+static String read_include(const String &p_include, void *p_base) {
+	return FileAccess::get_file_as_string(static_cast<String *>(p_base)->path_join(p_include).simplify_path());
+}
+
+static void collect_shaders(const String &p_dir, Vector<String> &r_files) {
+	Ref<DirAccess> dir = DirAccess::open(p_dir);
+	if (dir.is_null()) {
+		return;
+	}
+	for (const String &name : dir->get_directories()) {
+		collect_shaders(p_dir.path_join(name), r_files);
+	}
+	for (const String &name : dir->get_files()) {
+		if (name.ends_with(".glsl") && !name.ends_with("_inc.glsl")) {
+			r_files.push_back(p_dir.path_join(name));
+		}
+	}
+}
+
+struct SweepTotals {
+	int translated = 0;
+	int failed = 0;
+	int not_compiled = 0;
+	HashMap<String, int> reasons;
+	String report;
+};
+
+static void sweep_stage(const String &p_label, const Vector<uint8_t> &p_spirv, const String &p_dump_dir, SweepTotals &r_totals) {
+	const WgslResult r = spirv_to_wgsl(p_spirv, WgslOptions());
+	if (!r.ok()) {
+		r_totals.failed++;
+		r_totals.reasons[r.error]++;
+		r_totals.report += p_label + ": " + r.error + "\n";
+		return;
+	}
+	r_totals.translated++;
+	if (!p_dump_dir.is_empty()) {
+		Ref<FileAccess> file = FileAccess::open(p_dump_dir.path_join(p_label + ".wgsl"), FileAccess::WRITE);
+		REQUIRE(file.is_valid());
+		file->store_string(r.code);
+	}
+}
+
+static void sweep_file(const String &p_root, const String &p_path, const String &p_dump_dir, SweepTotals &r_totals) {
+	String base = p_path.get_base_dir();
+	Ref<RDShaderFile> file;
+	file.instantiate();
+	file->parse_versions_from_text(FileAccess::get_file_as_string(p_path), String(), read_include, &base);
+	const String stem = p_path.trim_prefix(p_root).trim_prefix("/").trim_suffix(".glsl").replace("/", "_");
+	for (const Variant &version : file->get_version_list()) {
+		const Ref<RDShaderSPIRV> spirv = file->get_spirv(StringName(version));
+		for (int stage = 0; stage < RenderingDeviceCommons::SHADER_STAGE_MAX; stage++) {
+			const Vector<uint8_t> bytes = spirv->get_stage_bytecode(Stage(stage));
+			const String label = stem + "_" + String(version) + "_" + itos(stage);
+			if (!bytes.is_empty()) {
+				sweep_stage(label, bytes, p_dump_dir, r_totals);
+			} else if (!spirv->get_stage_compile_error(Stage(stage)).is_empty()) {
+				r_totals.not_compiled++;
+				r_totals.report += label + ": glslang: " + spirv->get_stage_compile_error(Stage(stage)).get_slice("\n", 1) + "\n";
+			}
+		}
+	}
+}
+
+TEST_CASE("[WGSL] Report: how many of the engine's own shaders translate") {
+	const String root = OS::get_singleton()->get_environment("WGSL_SHADER_DIR");
+	if (root.is_empty()) {
+		return;
+	}
+	const String dump = OS::get_singleton()->get_environment("WGSL_DUMP_DIR");
+	Vector<String> files;
+	collect_shaders(root, files);
+	SweepTotals totals;
+	for (const String &path : files) {
+		sweep_file(root, path, dump, totals);
+	}
+	print_line(vformat("WGSL sweep: %d translated, %d failed, %d did not compile in glslang, over %d files.", totals.translated, totals.failed, totals.not_compiled, files.size()));
+	for (const KeyValue<String, int> &reason : totals.reasons) {
+		print_line(vformat("  %d x %s", reason.value, reason.key));
+	}
+	if (!dump.is_empty()) {
+		Ref<FileAccess> report = FileAccess::open(dump.path_join("report.txt"), FileAccess::WRITE);
+		REQUIRE(report.is_valid());
+		report->store_string(totals.report);
+	}
+	CHECK(totals.translated > 0);
+}
+
+} // namespace TestSpirvToWgsl
+
+#endif // MODULE_GLSLANG_ENABLED
