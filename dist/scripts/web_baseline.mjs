@@ -1,6 +1,7 @@
 // Serves an exported Web build and records start-up and frame numbers in headless Chrome.
-// Usage: node web_baseline.mjs <export dir> <page name> [--frames 600] [--runs 3] [--min-draws 30] [--timeout 240] [--mode frames|calls|profile] [--shot out.png]
+// Usage: node web_baseline.mjs <export dir> <page name> [--frames 600] [--runs 3] [--min-draws 30] [--timeout 240] [--mode frames|calls|profile|load] [--shot out.png]
 // frames wraps only the draw calls. calls counts every GL call. profile samples the CPU and splits engine, glue and browser time.
+// load does the same from page start to the first scene frame, so idle there is time spent waiting.
 import { spawn } from 'node:child_process';
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -184,6 +185,11 @@ async function runOnce(url, o) {
   await cdp.send('Log.enable');
   await cdp.send('Page.enable');
   await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: probe(o.mode) });
+  if (o.mode === 'load') {
+    await cdp.send('Profiler.enable');
+    await cdp.send('Profiler.setSamplingInterval', { interval: 200 });
+    await cdp.send('Profiler.start');
+  }
   await cdp.send('Page.navigate', { url });
   const deadline = Date.now() + o.timeoutMs;
   const read = async () => JSON.parse((await evaluate(cdp, 'JSON.stringify(window.__m)')) ?? 'null');
@@ -195,9 +201,12 @@ async function runOnce(url, o) {
       await sleep(250);
     }
   };
-  let m = await waitFor((x) => sceneFrame(x) >= 0 && x.frames.length - sceneFrame(x) >= WARMUP_FRAMES);
+  const loading = o.mode === 'load';
+  let m = await waitFor((x) => sceneFrame(x) >= 0 && (loading || x.frames.length - sceneFrame(x) >= WARMUP_FRAMES));
   let extra = {};
-  if (!errors.length && sceneFrame(m) >= 0 && o.mode !== 'frames') {
+  if (loading) {
+    extra = { profile: splitProfile((await cdp.send('Profiler.stop')).result.profile) };
+  } else if (!errors.length && sceneFrame(m) >= 0 && o.mode !== 'frames') {
     const before = m;
     if (o.mode === 'profile') {
       await cdp.send('Profiler.enable');
