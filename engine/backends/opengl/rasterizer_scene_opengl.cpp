@@ -2830,6 +2830,7 @@ void RasterizerSceneGLES3::render_scene(const Ref<RenderSceneBuffers> &p_render_
 		}
 
 		glBlendEquation(GL_FUNC_ADD);
+		scene_state.current_blend_equation = GL_FUNC_ADD;
 		if (render_data.transparent_bg) {
 			glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 			scene_state.enable_gl_blend(true);
@@ -3494,7 +3495,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 				if (desired_blend_mode != scene_state.current_blend_mode) {
 					switch (desired_blend_mode) {
 						case GLES3::SceneShaderData::BLEND_MODE_MIX: {
-							glBlendEquation(GL_FUNC_ADD);
+							scene_state.set_gl_blend_equation(GL_FUNC_ADD);
 							if (p_render_data->transparent_bg) {
 								glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA, GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 							} else {
@@ -3503,7 +3504,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 
 						} break;
 						case GLES3::SceneShaderData::BLEND_MODE_ADD: {
-							glBlendEquation(GL_FUNC_ADD);
+							scene_state.set_gl_blend_equation(GL_FUNC_ADD);
 							if (p_render_data->transparent_bg) {
 								glBlendFunc(p_pass_mode == PASS_MODE_COLOR_TRANSPARENT ? GL_SRC_ALPHA : GL_ONE, GL_ONE);
 							} else {
@@ -3512,7 +3513,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 
 						} break;
 						case GLES3::SceneShaderData::BLEND_MODE_SUB: {
-							glBlendEquation(GL_FUNC_REVERSE_SUBTRACT);
+							scene_state.set_gl_blend_equation(GL_FUNC_REVERSE_SUBTRACT);
 							if (p_render_data->transparent_bg) {
 								glBlendFuncSeparate(GL_SRC_ALPHA, GL_ONE, GL_SRC_ALPHA, GL_ONE);
 							} else {
@@ -3521,7 +3522,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 
 						} break;
 						case GLES3::SceneShaderData::BLEND_MODE_MUL: {
-							glBlendEquation(GL_FUNC_ADD);
+							scene_state.set_gl_blend_equation(GL_FUNC_ADD);
 							if (p_render_data->transparent_bg) {
 								glBlendFuncSeparate(GL_DST_COLOR, GL_ZERO, GL_DST_ALPHA, GL_ZERO);
 							} else {
@@ -3530,7 +3531,7 @@ void RasterizerSceneGLES3::_render_list_template(RenderListParameters *p_params,
 
 						} break;
 						case GLES3::SceneShaderData::BLEND_MODE_PREMULT_ALPHA: {
-							glBlendEquation(GL_FUNC_ADD);
+							scene_state.set_gl_blend_equation(GL_FUNC_ADD);
 							glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
 
 						} break;
