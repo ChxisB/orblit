@@ -72,6 +72,8 @@ private:
 			LocalVector<GLint> uniform_location;
 			// A program keeps its uniforms between draws, so a write of the same value can be dropped.
 			LocalVector<UniformValue> uniform_value;
+			// Values over 16 bytes, such as matrices, are kept here. Their UniformValue holds the offset in words.
+			LocalVector<uint32_t> wide_value;
 			LocalVector<GLint> texture_uniform_locations;
 			bool build_queued = false;
 			bool ok = false;
@@ -229,11 +231,19 @@ protected:
 			return -1;
 		}
 		Version::UniformValue &held = spec->uniform_value[in_which];
-		ASSERT_IN_DEV_BUILD(in_size_arg <= sizeof(held.words));
-		if (held.size == in_size_arg && memcmp(held.words, in_data_arg, in_size_arg) == 0) {
+		uint32_t *words = held.words;
+		if (in_size_arg > sizeof(held.words)) {
+			if (held.size != in_size_arg) {
+				held.words[0] = spec->wide_value.size();
+				held.size = 0;
+				spec->wide_value.resize(spec->wide_value.size() + in_size_arg / sizeof(uint32_t));
+			}
+			words = spec->wide_value.ptr() + held.words[0];
+		}
+		if (held.size == in_size_arg && memcmp(words, in_data_arg, in_size_arg) == 0) {
 			return -1;
 		}
-		memcpy(held.words, in_data_arg, in_size_arg);
+		memcpy(words, in_data_arg, in_size_arg);
 		held.size = in_size_arg;
 		return location;
 	}

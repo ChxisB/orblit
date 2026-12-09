@@ -134,7 +134,6 @@ def _write_uniform_setters(file, defvariant, defspec):
 	}}
 
 	/* clang-format off */
-#define TRY_GET_UNIFORM(var_name) int var_name = version_get_uniform(in_uniform, in_version_arg, in_variant, in_specialization); if (var_name < 0) return
 #define TRY_SET_UNIFORM(var_name, value) int var_name = _version_begin_uniform_write(in_uniform, in_version_arg, in_variant, in_specialization, value, sizeof(value)); if (var_name < 0) return
 	/* clang-format on */
 
@@ -235,10 +234,9 @@ def _write_uniform_setters(file, defvariant, defspec):
 	}}
 
 	_FORCE_INLINE_ void version_set_uniform(Uniforms in_uniform, const Transform3D &in_transform, RID in_version_arg, ShaderVariant in_variant{defvariant}, uint64_t in_specialization = {defspec}) {{
-		TRY_GET_UNIFORM(uniform_location);
 		const Transform3D &tr = in_transform;
 
-		GLfloat matrix[16] = {{ /* build a 16x16 matrix */
+		const GLfloat matrix[16] = {{ /* build a 16x16 matrix */
 			(GLfloat)tr.basis.rows[0][0],
 			(GLfloat)tr.basis.rows[1][0],
 			(GLfloat)tr.basis.rows[2][0],
@@ -257,14 +255,14 @@ def _write_uniform_setters(file, defvariant, defspec):
 			(GLfloat)1
 		}};
 
+		TRY_SET_UNIFORM(uniform_location, matrix);
 		glUniformMatrix4fv(uniform_location, 1, false, matrix);
 	}}
 
 	_FORCE_INLINE_ void version_set_uniform(Uniforms in_uniform, const Transform2D &in_transform, RID in_version_arg, ShaderVariant in_variant{defvariant}, uint64_t in_specialization = {defspec}) {{
-		TRY_GET_UNIFORM(uniform_location);
 		const Transform2D &tr = in_transform;
 
-		GLfloat matrix[16] = {{ /* build a 16x16 matrix */
+		const GLfloat matrix[16] = {{ /* build a 16x16 matrix */
 			(GLfloat)tr.columns[0][0],
 			(GLfloat)tr.columns[0][1],
 			(GLfloat)0,
@@ -283,11 +281,11 @@ def _write_uniform_setters(file, defvariant, defspec):
 			(GLfloat)1
 		}};
 
+		TRY_SET_UNIFORM(uniform_location, matrix);
 		glUniformMatrix4fv(uniform_location, 1, false, matrix);
 	}}
 
 	_FORCE_INLINE_ void version_set_uniform(Uniforms in_uniform, const Projection &in_matrix, RID in_version_arg, ShaderVariant in_variant{defvariant}, uint64_t in_specialization = {defspec}) {{
-		TRY_GET_UNIFORM(uniform_location);
 		GLfloat matrix[16];
 
 		for (int i = 0; i < 4; i++) {{
@@ -296,10 +294,10 @@ def _write_uniform_setters(file, defvariant, defspec):
 			}}
 		}}
 
+		TRY_SET_UNIFORM(uniform_location, matrix);
 		glUniformMatrix4fv(uniform_location, 1, false, matrix);
 	}}
 
-#undef TRY_GET_UNIFORM
 #undef TRY_SET_UNIFORM
 
 """)
