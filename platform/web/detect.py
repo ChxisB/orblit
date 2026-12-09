@@ -82,6 +82,7 @@ def get_opts():
             False,
         ),
         BoolVariable("wasm_simd", "Use WebAssembly SIMD to improve CPU performance", True),
+        BoolVariable("webgpu", "Compile the WebGPU binding", False),
     ]
 
 
