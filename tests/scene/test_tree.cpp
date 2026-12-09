@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_tree)
 
 #ifndef ADVANCED_GUI_DISABLED
 
+#include "scene/resources/image_texture.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/tree.h"
@@ -340,6 +341,26 @@ TEST_CASE("[Stage][Tree] scroll to item stops below the sticky rows") {
 	tree->scroll_to_item(above);
 	tree->notification(Control::NOTIFICATION_DRAW);
 	CHECK(tree->get_item_rect(above).position.y >= parent_height);
+
+	memdelete(tree);
+}
+
+TEST_CASE("[Stage][Tree] a cell that runs on to the right stops at a cell with buttons") {
+	Tree *tree = memnew(Tree);
+	Stage::get_singleton()->get_root()->add_child(tree);
+	tree->set_size(Size2(300, 200));
+	tree->set_columns(2);
+	tree->set_hide_root(true);
+	TreeItem *item = tree->create_item(tree->create_item());
+	item->set_text(0, "name");
+	item->set_expand_right(0, true);
+	item->add_button(1, ImageTexture::create_from_image(Image::create_empty(16, 16, false, Image::FORMAT_RGBA8)), 7);
+	MessageQueue::get_singleton()->flush();
+
+	// The empty second cell keeps its button, so a click on it presses the button.
+	const Point2 button = tree->get_item_rect(item, 1, 0).get_center();
+	CHECK(tree->get_button_id_at_position(button) == 7);
+	CHECK(tree->get_column_at_position(button) == 1);
 
 	memdelete(tree);
 }

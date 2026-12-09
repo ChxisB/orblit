@@ -1749,6 +1749,9 @@ Size2 TreeItem::get_minimum_size(int p_column) {
 			Size2i icon_size = icon->get_size();
 			size.width += icon_size.width + parent_tree->theme_cache.h_separation;
 			content_height = MAX(content_height, icon_size.height);
+		} else if (cell.mode == CELL_MODE_CUSTOM && cell.editable) {
+			// An editable custom cell draws an arrow at its right edge.
+			size.width += parent_tree->theme_cache.select_arrow->get_width();
 		}
 		if (cell.icon.is_valid()) {
 			Size2i icon_size = parent_tree->_get_cell_icon_size(cell);
@@ -2343,9 +2346,11 @@ int Tree::draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 
 				item_width -= theme_cache.h_separation;
 			}
 
+			int merged_width = 0;
 			if (p_item->cells[i].expand_right) {
 				int plus = 1;
-				while (i + plus < columns.size() && !p_item->cells[i + plus].editable && p_item->cells[i + plus].mode == TreeItem::CELL_MODE_STRING && p_item->cells[i + plus].xl_text.is_empty() && p_item->cells[i + plus].icon.is_null()) {
+				while (i + plus < columns.size() && !p_item->cells[i + plus].editable && p_item->cells[i + plus].mode == TreeItem::CELL_MODE_STRING && p_item->cells[i + plus].xl_text.is_empty() && p_item->cells[i + plus].icon.is_null() && p_item->cells[i + plus].buttons.is_empty()) {
+					merged_width += get_column_width(i + plus);
 					item_width += get_column_width(i + plus);
 					plus++;
 					skip2++;
@@ -2381,6 +2386,11 @@ int Tree::draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 
 			int text_width = item_width - theme_cache.inner_item_margin_left - theme_cache.inner_item_margin_right;
 			if (p_item->cells[i].mode == TreeItem::CELL_MODE_CHECK) {
 				text_width -= theme_cache.checked->get_width() + theme_cache.check_h_separation;
+			}
+			// A choice cell and an editable custom cell draw an arrow at the right edge, so their text trims before it.
+			const bool has_choices = p_item->cells[i].mode == TreeItem::CELL_MODE_RANGE && !p_item->cells[i].text.is_empty();
+			if (p_item->cells[i].editable && (has_choices || p_item->cells[i].mode == TreeItem::CELL_MODE_CUSTOM)) {
+				text_width -= theme_cache.select_arrow->get_width();
 			}
 			if (p_item->cells[i].icon.is_valid()) {
 				text_width -= _get_cell_icon_size(p_item->cells[i]).x + theme_cache.icon_h_separation;
@@ -2716,7 +2726,8 @@ int Tree::draw_item(const Point2i &p_pos, const Point2 &p_draw_ofs, const Size2 
 			}
 
 			if (i == 0) {
-				ofs = get_column_width(0);
+				// The next cell starts after the columns this one ran on over.
+				ofs = get_column_width(0) + merged_width;
 			} else {
 				ofs += item_width + buttons_width;
 			}
@@ -7041,7 +7052,7 @@ Tree::FindColumnButtonResult Tree::_find_column_and_button_at_pos(int p_x, const
 
 		if (p_item->cells[i].expand_right) {
 			int plus = 1;
-			while (i + plus < columns.size() && !p_item->cells[i + plus].editable && p_item->cells[i + plus].mode == TreeItem::CELL_MODE_STRING && p_item->cells[i + plus].text.is_empty() && p_item->cells[i + plus].icon.is_null()) {
+			while (i + plus < columns.size() && !p_item->cells[i + plus].editable && p_item->cells[i + plus].mode == TreeItem::CELL_MODE_STRING && p_item->cells[i + plus].text.is_empty() && p_item->cells[i + plus].icon.is_null() && p_item->cells[i + plus].buttons.is_empty()) {
 				col_width += theme_cache.h_separation;
 				col_width += get_column_width(i + plus);
 				plus++;
