@@ -2767,9 +2767,29 @@ void ResourceImporterScene::process_mesh_jobs(LocalVector<MeshJob> &in_jobs) {
 	if (in_jobs.is_empty()) {
 		return;
 	}
+	if (jobs_share_arrays(in_jobs)) {
+		for (uint32_t i = 0; i < in_jobs.size(); i++) {
+			_process_mesh_job(in_jobs.ptr(), i);
+		}
+		return;
+	}
 	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
 	const WorkerThreadPool::GroupID group = pool->add_native_group_task(&_process_mesh_job, in_jobs.ptr(), in_jobs.size(), -1, true, "Generate mesh LODs");
 	pool->wait_for_group_task_completion(group);
+}
+
+bool ResourceImporterScene::jobs_share_arrays(const LocalVector<MeshJob> &in_jobs) {
+	HashSet<const void *> seen;
+	for (const MeshJob &job : in_jobs) {
+		for (int i = 0; i < job.mesh->get_surface_count(); i++) {
+			const void *arrays = job.mesh->get_surface_arrays(i).id();
+			if (seen.has(arrays)) {
+				return true;
+			}
+			seen.insert(arrays);
+		}
+	}
+	return false;
 }
 
 void ResourceImporterScene::_process_mesh_job(void *in_jobs, uint32_t in_index) {
@@ -2838,6 +2858,8 @@ void ResourceImporterScene::_apply_mesh_settings(ImporterMeshInstance3D *in_node
 	for (int i = 0; i < post_importer_plugins.size(); i++) {
 		post_importer_plugins.write[i]->internal_process(EditorScenePostImportPlugin::INTERNAL_IMPORT_CATEGORY_MESH, nullptr, in_node_arg, out_job.mesh, out_mesh_settings);
 	}
+	// The node is rebuilt from the mesh the plugins were given, so a mesh a plugin sets on the node is not used.
+	in_node_arg->set_mesh(out_job.mesh);
 }
 
 void ResourceImporterScene::_add_mesh_job(ImporterMeshInstance3D *in_node_arg, const MeshGenerateOptions &in_options, MeshJobs &out_jobs) {
@@ -2908,6 +2930,9 @@ void ResourceImporterScene::_save_meshes(const LocalVector<MeshJob> &in_jobs) {
 			existing->reset_state();
 		}
 		Ref<ArrayMesh> mesh = job.mesh->get_mesh(existing);
+		if (mesh.is_null()) {
+			continue;
+		}
 
 		Error err = ResourceSaver::save(mesh, save_res_path); //override
 		if (err != OK) {

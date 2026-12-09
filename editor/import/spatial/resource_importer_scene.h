@@ -131,7 +131,7 @@ class ResourceImporterScene : public ResourceImporter {
 	ORBLIT_CLASS(ResourceImporterScene, ResourceImporter);
 
 public:
-	struct MeshJob {
+	struct MeshJob final {
 		Ref<ImporterMesh> mesh;
 		Array skin_pose_transforms;
 		String save_to_file;
@@ -141,7 +141,9 @@ public:
 	};
 
 	// LODs, the shadow mesh and index order read and write only their own mesh, so meshes run on the worker pool.
+	// Index order writes into the surface arrays, so jobs run one at a time when two meshes share an array.
 	static void process_mesh_jobs(LocalVector<MeshJob> &in_jobs);
+	[[nodiscard]] static bool jobs_share_arrays(const LocalVector<MeshJob> &in_jobs);
 
 private:
 	static Vector<Ref<EditorSceneFormatImporter>> scene_importers;
@@ -200,7 +202,7 @@ private:
 	static Error _check_resource_save_paths(ResourceUID::ID in_source_id, const String &in_hash_suffix, const Dictionary &in_data_arg);
 	Array _get_skinned_pose_transforms(ImporterMeshInstance3D *in_src_mesh_node);
 	void _replace_owner(Entity *in_node_arg, Entity *in_scene_arg, Entity *in_new_owner);
-	struct MeshGenerateOptions {
+	struct MeshGenerateOptions final {
 		Dictionary mesh_data;
 		Vector<uint8_t> src_lightmap_cache;
 		LightBakeMode light_bake_mode = LIGHT_BAKE_DISABLED;
@@ -208,7 +210,7 @@ private:
 		bool generate_lods = false;
 		bool create_shadow_meshes = false;
 	};
-	struct MeshJobs {
+	struct MeshJobs final {
 		LocalVector<MeshJob> list;
 		// A shared mesh gets one job, from the first node that holds it.
 		HashSet<const ImporterMesh *> meshes;
