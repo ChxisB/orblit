@@ -20,6 +20,8 @@
 
 #include "modules/image_formats/svg/image_loader_svg.h"
 
+#include <zlib.h>
+
 Error EditorExportPlatformWeb::_extract_template(const String &in_template, const String &in_dir_arg, const String &in_name_arg, bool pwa) {
 	Ref<FileAccess> io_fa;
 	zlib_filefunc_def io = zipio_create_io(&io_fa);
@@ -84,6 +86,54 @@ Error EditorExportPlatformWeb::_write_or_error(const uint8_t *in_content_arg, in
 	}
 	f->store_buffer(in_content_arg, in_size_arg);
 	return OK;
+}
+
+// One gzip member, because a browser's stream decoder reads one, and streamed so a large pack never sits in memory.
+static Error _gzip_stream(FileAccess &in_src, FileAccess &in_dst) {
+	constexpr int CHUNK = 1 << 20;
+	z_stream strm = {};
+	if (deflateInit2(&strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
+		return FAILED;
+	}
+	Vector<uint8_t> in;
+	Vector<uint8_t> out;
+	in.resize(CHUNK);
+	out.resize(CHUNK);
+	int flush = Z_NO_FLUSH;
+	while (flush != Z_FINISH) {
+		const uint64_t got = in_src.get_buffer(in.ptrw(), CHUNK);
+		flush = got < static_cast<uint64_t>(CHUNK) ? Z_FINISH : Z_NO_FLUSH;
+		strm.next_in = in.ptrw();
+		strm.avail_in = static_cast<uInt>(got);
+		do {
+			strm.next_out = out.ptrw();
+			strm.avail_out = CHUNK;
+			deflate(&strm, flush);
+			in_dst.store_buffer(out.ptr(), CHUNK - strm.avail_out);
+		} while (strm.avail_out == 0);
+	}
+	deflateEnd(&strm);
+	return in_dst.get_error();
+}
+
+Error EditorExportPlatformWeb::_gzip_in_place(const String &in_path) {
+	const String tmp_path = in_path + ".gz.tmp";
+	Error err = OK;
+	{
+		Ref<FileAccess> src = FileAccess::open(in_path, FileAccess::READ, &err);
+		Ref<FileAccess> dst = err == OK ? FileAccess::open(tmp_path, FileAccess::WRITE, &err) : Ref<FileAccess>();
+		if (err == OK) {
+			err = _gzip_stream(**src, **dst);
+		}
+	}
+	if (err == OK) {
+		err = DirAccess::rename_absolute(tmp_path, in_path);
+	}
+	if (err != OK) {
+		DirAccess::remove_absolute(tmp_path);
+		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not compress file: \"%s\"."), in_path.get_file()));
+	}
+	return err;
 }
 
 void EditorExportPlatformWeb::_replace_strings(const HashMap<String, String> &in_replaces, Vector<uint8_t> &out_template) {
@@ -349,6 +399,7 @@ void EditorExportPlatformWeb::get_export_options(List<ExportOption> *out_options
 	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "vram_texture_compression/for_mobile"), false)); // ETC or ETC2, depending on renderer
 
 	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "html/export_icon"), true));
+	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "html/compress_download"), true)); // Needs the browser's DecompressionStream.
 	out_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "html/custom_html_shell", PROPERTY_HINT_FILE, "*.html"), ""));
 	out_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "html/head_include", PROPERTY_HINT_MULTILINE_TEXT, "monospace,no_wrap"), ""));
 	out_options->push_back(ExportOption(PropertyInfo(Variant::INT, "html/canvas_resize_policy", PROPERTY_HINT_ENUM, "None,Project,Adaptive"), 2));
@@ -512,6 +563,17 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &in_
 	if (error) {
 		// Message is supplied by the subroutine method.
 		return error;
+	}
+
+	// The loader decodes both files in the page, so the sizes below are the bytes that cross the network.
+	if (in_preset->get("html/compress_download")) {
+		error = _gzip_in_place(base_path + ".wasm");
+		if (error == OK) {
+			error = _gzip_in_place(pck_path);
+		}
+		if (error != OK) {
+			return error;
+		}
 	}
 
 	// Parse generated file sizes (pck and wasm, to help show a meaningful loading bar).
