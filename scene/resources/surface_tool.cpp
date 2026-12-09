@@ -5,28 +5,26 @@
 
 #include "core/containers/a_hash_map.h"
 #include "core/object/class_registry.h"
+#include "scene/resources/mesh_tools.h"
 
 #define EQ_VERTEX_DIST 0.00001
 
-SurfaceTool::OptimizeVertexCacheFunc SurfaceTool::optimize_vertex_cache_func = nullptr;
-SurfaceTool::OptimizeVertexFetchRemapFunc SurfaceTool::optimize_vertex_fetch_remap_func = nullptr;
 SurfaceTool::SimplifyFunc SurfaceTool::simplify_func = nullptr;
 SurfaceTool::SimplifyWithAttribFunc SurfaceTool::simplify_with_attrib_func = nullptr;
 SurfaceTool::SimplifyScaleFunc SurfaceTool::simplify_scale_func = nullptr;
-SurfaceTool::GenerateRemapFunc SurfaceTool::generate_remap_func = nullptr;
-SurfaceTool::RemapVertexFunc SurfaceTool::remap_vertex_func = nullptr;
-SurfaceTool::RemapIndexFunc SurfaceTool::remap_index_func = nullptr;
 SurfaceTool::GenerateTangentsFunc SurfaceTool::generate_tangents_func = nullptr;
 
 void SurfaceTool::strip_mesh_arrays(PackedVector3Array &out_vertices, PackedInt32Array &out_indices) {
-	RETURN_IF_MSG(!generate_remap_func || !remap_vertex_func || !remap_index_func, "Meshoptimizer library is not initialized.");
-
 	Vector<uint32_t> remap;
 	remap.resize(out_vertices.size());
-	uint32_t new_vertex_count = generate_remap_func(remap.ptrw(), (unsigned int *)out_indices.ptr(), out_indices.size(), out_vertices.ptr(), out_vertices.size(), sizeof(Vector3));
-	remap_vertex_func(out_vertices.ptrw(), out_vertices.ptr(), out_vertices.size(), sizeof(Vector3), remap.ptr());
+	uint8_t *vertex_bytes = (uint8_t *)out_vertices.ptrw();
+	const Span<uint8_t> vertices(vertex_bytes, out_vertices.size() * sizeof(Vector3));
+	uint32_t *index_words = (uint32_t *)out_indices.ptrw();
+	const Span<uint32_t> indices(index_words, out_indices.size());
+	uint32_t new_vertex_count = MeshTools::generate_vertex_remap(remap.ptrw(), indices, vertices, sizeof(Vector3));
+	MeshTools::remap_vertices(vertex_bytes, vertices, sizeof(Vector3), remap);
 	out_vertices.resize(new_vertex_count);
-	remap_index_func((unsigned int *)out_indices.ptrw(), (unsigned int *)out_indices.ptr(), out_indices.size(), remap.ptr());
+	MeshTools::remap_indices(index_words, indices, remap);
 
 	AHashMap<const int *, bool, TriangleHasher, TriangleHasher> found_triangles;
 	int *idx_ptr = out_indices.ptrw();
@@ -1235,14 +1233,12 @@ SurfaceTool::CustomFormat SurfaceTool::get_custom_format(int in_channel_index) c
 	return last_custom_format[in_channel_index];
 }
 void SurfaceTool::optimize_indices_for_cache() {
-	RETURN_IF_NULL(optimize_vertex_cache_func);
 	RETURN_IF(index_array.is_empty());
 	RETURN_IF(primitive != Mesh::PRIMITIVE_TRIANGLES);
 	RETURN_IF(index_array.size() % 3 != 0);
 
-	LocalVector<int> old_index_array(index_array);
-	memset(index_array.ptr(), 0, index_array.size() * sizeof(int));
-	optimize_vertex_cache_func((unsigned int *)index_array.ptr(), (unsigned int *)old_index_array.ptr(), old_index_array.size(), vertex_array.size());
+	uint32_t *indices = (uint32_t *)index_array.ptr();
+	MeshTools::optimize_vertex_cache(indices, Span<uint32_t>(indices, index_array.size()), vertex_array.size());
 }
 
 AABB SurfaceTool::get_aabb() const {
