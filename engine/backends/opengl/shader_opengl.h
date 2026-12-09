@@ -7,6 +7,7 @@
 
 #include "core/containers/a_hash_map.h"
 #include "core/containers/hash_map.h"
+#include "core/containers/list.h"
 #include "core/containers/local_vector.h"
 #include "core/containers/rid_owner.h"
 #include "systems/rendering/rendering_system_types.h"
@@ -85,6 +86,8 @@ private:
 		};
 
 		LocalVector<AHashMap<uint64_t, Specialization>> variants;
+		// Programs sent to the compiler before any draw asked for them. Empty once they move into variants.
+		LocalVector<Specialization> warming;
 	};
 
 	void _get_uniform_locations(Version::Specialization &spec, Version *p_version);
@@ -92,6 +95,10 @@ private:
 
 	void _clear_version(Version *p_version);
 	void _initialize_version(Version *p_version);
+	void _issue_version(Version *p_version);
+	void _finish_version(Version *p_version);
+	[[nodiscard]] bool _is_version_compiled(const Version *p_version) const;
+	[[nodiscard]] bool _can_warm() const;
 
 	RID_Owner<Version, true> version_owner;
 
@@ -261,7 +268,15 @@ protected:
 
 	virtual void _init() = 0;
 
+	// Versions that no draw has needed yet, oldest first.
+	List<RID> warm_queue;
+	RID warm_current;
+
 public:
+	// Sends one queued version to the compiler per call and builds it once the browser has finished, so no
+	// draw has to wait. Does nothing where the platform cannot report that a compile has finished.
+	void warm_step();
+
 	RID version_create();
 
 	void version_set_code(RID p_version, const HashMap<String, String> &p_code, const String &p_uniforms, const String &p_vertex_globals, const String &p_fragment_globals, const Vector<String> &p_custom_defines, const LocalVector<ShaderGLES3::TextureUniformData> &p_texture_uniforms, bool p_initialize = false);

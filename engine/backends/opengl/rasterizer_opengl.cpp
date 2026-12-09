@@ -86,6 +86,8 @@ void RasterizerGLES3::begin_frame(double frame_step) {
 	GLES3::Utilities *utils = GLES3::Utilities::get_singleton();
 	utils->_capture_timestamps_begin();
 
+	GLES3::MaterialStorage::get_singleton()->warm_shaders();
+
 	//scene->iteration();
 }
 
