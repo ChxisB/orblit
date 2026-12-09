@@ -40,27 +40,25 @@ void push_quad(LocalVector<uint32_t> &r_indices, uint32_t p_corner, uint32_t p_r
 }
 
 // A textured UV sphere. The seam and the poles repeat positions with different UVs.
-Corpus make_sphere() {
-	const uint32_t rings = 8;
-	const uint32_t segments = 12;
+Corpus make_sphere(uint32_t p_rings, uint32_t p_segments) {
 	Corpus corpus;
 	corpus.name = "sphere";
 	corpus.vertex_size = sizeof(Vector3) + sizeof(Vector2);
-	for (uint32_t ring = 0; ring <= rings; ring++) {
-		for (uint32_t segment = 0; segment <= segments; segment++) {
-			const double theta = Math::PI * ring / rings;
-			const double phi = Math::TAU * (segment % segments) / segments;
+	for (uint32_t ring = 0; ring <= p_rings; ring++) {
+		for (uint32_t segment = 0; segment <= p_segments; segment++) {
+			const double theta = Math::PI * ring / p_rings;
+			const double phi = Math::TAU * (segment % p_segments) / p_segments;
 			Vector3 position(Math::sin(theta) * Math::cos(phi), Math::cos(theta), Math::sin(theta) * Math::sin(phi));
-			if (ring == 0 || ring == rings) {
+			if (ring == 0 || ring == p_rings) {
 				position = Vector3(0, ring == 0 ? 1 : -1, 0);
 			}
 			push_bytes(corpus.vertices, position);
-			push_bytes(corpus.vertices, Vector2(float(segment) / segments, float(ring) / rings));
+			push_bytes(corpus.vertices, Vector2(float(segment) / p_segments, float(ring) / p_rings));
 		}
 	}
-	for (uint32_t ring = 0; ring < rings; ring++) {
-		for (uint32_t segment = 0; segment < segments; segment++) {
-			push_quad(corpus.indices, ring * (segments + 1) + segment, segments + 1);
+	for (uint32_t ring = 0; ring < p_rings; ring++) {
+		for (uint32_t segment = 0; segment < p_segments; segment++) {
+			push_quad(corpus.indices, ring * (p_segments + 1) + segment, p_segments + 1);
 		}
 	}
 	return corpus;
@@ -119,6 +117,59 @@ Corpus make_grid(uint32_t p_size) {
 	return corpus;
 }
 
+// Neighboring quads share their corners, as most meshes do.
+Corpus make_shared_grid(uint32_t p_size) {
+	Corpus corpus;
+	corpus.name = "shared grid";
+	corpus.vertex_size = sizeof(Vector3);
+	for (uint32_t y = 0; y <= p_size; y++) {
+		for (uint32_t x = 0; x <= p_size; x++) {
+			push_bytes(corpus.vertices, Vector3(x, 0, y));
+		}
+	}
+	for (uint32_t y = 0; y < p_size; y++) {
+		for (uint32_t x = 0; x < p_size; x++) {
+			push_quad(corpus.indices, y * (p_size + 1) + x, p_size + 1);
+		}
+	}
+	return corpus;
+}
+
+// A shared grid whose quads split along either diagonal, so vertices have four to eight triangles as in a sculpted mesh.
+Corpus make_mixed_grid(uint32_t p_size) {
+	Corpus corpus = make_shared_grid(p_size);
+	corpus.name = "mixed grid";
+	corpus.indices.clear();
+	const uint32_t row = p_size + 1;
+	for (uint32_t y = 0; y < p_size; y++) {
+		for (uint32_t x = 0; x < p_size; x++) {
+			const uint32_t corner = y * row + x;
+			if ((x * 7 + y * 13) % 5 < 2) {
+				const uint32_t corners[6] = { corner, corner + row, corner + row + 1, corner, corner + row + 1, corner + 1 };
+				for (const uint32_t index : corners) {
+					corpus.indices.push_back(index);
+				}
+			} else {
+				push_quad(corpus.indices, corner, row);
+			}
+		}
+	}
+	return corpus;
+}
+
+// The same triangles in a scattered order, so the input order gives the cache little to reuse.
+Corpus make_scattered(const Corpus &p_corpus) {
+	Corpus corpus = p_corpus;
+	corpus.name = "scattered grid";
+	const uint32_t triangle_count = corpus.indices.size() / 3;
+	for (uint32_t i = 0; i < triangle_count; i++) {
+		// A prime step visits every triangle once while the count is not a multiple of it.
+		const uint32_t from = uint64_t(i) * 7919 % triangle_count;
+		memcpy(corpus.indices.ptr() + i * 3, p_corpus.indices.ptr() + from * 3, 3 * sizeof(uint32_t));
+	}
+	return corpus;
+}
+
 // Zero area triangles over 14 byte vertices. Vertices 5 to 9 repeat 0 to 4, and no index names vertex 10.
 Corpus make_degenerate_strip() {
 	Corpus corpus;
@@ -138,10 +189,13 @@ Corpus make_degenerate_strip() {
 
 LocalVector<Corpus> make_corpus() {
 	LocalVector<Corpus> corpus;
-	corpus.push_back(make_sphere());
+	corpus.push_back(make_sphere(8, 12));
 	corpus.push_back(get_positions(corpus[0]));
 	corpus.push_back(make_box());
 	corpus.push_back(make_grid(8));
+	corpus.push_back(make_shared_grid(32));
+	corpus.push_back(make_scattered(corpus[4]));
+	corpus.push_back(make_mixed_grid(32));
 	corpus.push_back(make_degenerate_strip());
 	Corpus empty;
 	empty.name = "empty";
@@ -182,7 +236,7 @@ uint32_t remap_by_hash(const Corpus &p_corpus, LocalVector<uint32_t> &r_remap) {
 
 TEST_CASE("[MeshTools] Vertex remap keeps the first of each set of equal vertices") {
 	for (const Corpus &corpus : make_corpus()) {
-		INFO(corpus.name);
+		INFO(String(corpus.name));
 		LocalVector<uint32_t> expected;
 		const uint32_t expected_count = remap_by_search(corpus, expected);
 		LocalVector<uint32_t> remap;
@@ -193,8 +247,8 @@ TEST_CASE("[MeshTools] Vertex remap keeps the first of each set of equal vertice
 
 TEST_CASE("[MeshTools] Vertex remap counts the unique vertices") {
 	LocalVector<uint32_t> remap;
-	CHECK(remap_by_hash(make_sphere(), remap) == 9 * 13);
-	CHECK(remap_by_hash(get_positions(make_sphere()), remap) == 2 + 7 * 12);
+	CHECK(remap_by_hash(make_sphere(8, 12), remap) == 9 * 13);
+	CHECK(remap_by_hash(get_positions(make_sphere(8, 12)), remap) == 2 + 7 * 12);
 	CHECK(remap_by_hash(make_box(), remap) == 24);
 	CHECK(remap_by_hash(make_grid(8), remap) == 9 * 9);
 	CHECK(remap_by_hash(make_degenerate_strip(), remap) == 5);
@@ -203,7 +257,7 @@ TEST_CASE("[MeshTools] Vertex remap counts the unique vertices") {
 
 TEST_CASE("[MeshTools] Remapped indices name the same vertex bytes") {
 	for (const Corpus &corpus : make_corpus()) {
-		INFO(corpus.name);
+		INFO(String(corpus.name));
 		LocalVector<uint32_t> remap;
 		const uint32_t count = remap_by_hash(corpus, remap);
 		LocalVector<uint8_t> vertices;
@@ -242,16 +296,30 @@ TEST_CASE("[MeshTools] Remap in place matches remap to a new array") {
 TEST_CASE("[MeshTools] An index past the last vertex is refused") {
 	Corpus corpus = make_grid(1);
 	corpus.indices.push_back(4);
+	corpus.indices.push_back(0);
+	corpus.indices.push_back(1);
 	LocalVector<uint32_t> remap;
+	LocalVector<uint32_t> ordered;
+	ordered.resize(corpus.indices.size());
+	for (uint32_t &index : ordered) {
+		index = UNUSED_VERTEX;
+	}
 	ERR_PRINT_OFF;
 	CHECK(remap_by_hash(corpus, remap) == 0);
+	CHECK(MeshTools::optimize_vertex_fetch_remap(remap.ptr(), corpus.indices, corpus.get_vertex_count()) == 0);
+	MeshTools::optimize_vertex_cache(ordered.ptr(), corpus.indices, corpus.get_vertex_count());
 	ERR_PRINT_ON;
+	bool untouched = true;
+	for (const uint32_t index : ordered) {
+		untouched = untouched && index == UNUSED_VERTEX;
+	}
+	CHECK(untouched);
 }
 
 TEST_CASE("[MeshTools] Vertex remap matches the library") {
 	REQUIRE(SurfaceTool::generate_remap_func != nullptr);
 	for (const Corpus &corpus : make_corpus()) {
-		INFO(corpus.name);
+		INFO(String(corpus.name));
 		LocalVector<uint32_t> ours;
 		const uint32_t count = remap_by_hash(corpus, ours);
 		LocalVector<uint32_t> theirs;
@@ -275,6 +343,117 @@ TEST_CASE("[MeshTools] Vertex remap matches the library") {
 		SurfaceTool::remap_index_func(their_indices.ptr(), corpus.indices.ptr(), corpus.indices.size(), theirs.ptr());
 		CHECK(our_indices.span() == their_indices.span());
 	}
+}
+
+// Vertex reads per triangle through a first in first out cache of p_cache_size vertices.
+double get_cache_miss_ratio(Span<uint32_t> p_indices, uint32_t p_vertex_count, uint32_t p_cache_size = 16) {
+	if (p_indices.is_empty()) {
+		return 0.0;
+	}
+	// The miss count when each vertex last entered the cache. It leaves after p_cache_size more misses.
+	LocalVector<uint32_t> entered;
+	entered.resize(p_vertex_count);
+	for (uint32_t &entry : entered) {
+		entry = UINT32_MAX;
+	}
+	uint32_t misses = 0;
+	for (const uint32_t index : p_indices) {
+		if (entered[index] == UINT32_MAX || misses - entered[index] >= p_cache_size) {
+			entered[index] = misses++;
+		}
+	}
+	return double(misses) / (p_indices.size() / 3);
+}
+
+LocalVector<Vector3i> get_sorted_triangles(Span<uint32_t> p_indices) {
+	LocalVector<Vector3i> triangles;
+	for (uint64_t i = 0; i < p_indices.size(); i += 3) {
+		triangles.push_back(Vector3i(p_indices[i], p_indices[i + 1], p_indices[i + 2]));
+	}
+	triangles.sort();
+	return triangles;
+}
+
+LocalVector<uint32_t> order_for_cache(const Corpus &p_corpus) {
+	LocalVector<uint32_t> indices;
+	indices.resize(p_corpus.indices.size());
+	MeshTools::optimize_vertex_cache(indices.ptr(), p_corpus.indices, p_corpus.get_vertex_count());
+	return indices;
+}
+
+TEST_CASE("[MeshTools] Cache order keeps every triangle") {
+	for (const Corpus &corpus : make_corpus()) {
+		INFO(String(corpus.name));
+		CHECK(get_sorted_triangles(order_for_cache(corpus)).span() == get_sorted_triangles(corpus.indices).span());
+	}
+}
+
+TEST_CASE("[MeshTools] Cache order misses no more than the library") {
+	REQUIRE(SurfaceTool::optimize_vertex_cache_func != nullptr);
+	// GPUs hold 16 to 32 vertices. At 16 each mesh is within 1% of the library.
+	// Past 16 an irregular mesh can lose a little to the library, so the bar there is the mean over the corpus.
+	for (const uint32_t cache_size : { 16u, 20u, 24u, 32u }) {
+		INFO(cache_size);
+		double ratio_sum = 0.0;
+		uint32_t mesh_count = 0;
+		for (const Corpus &corpus : make_corpus()) {
+			INFO(String(corpus.name));
+			const uint32_t vertex_count = corpus.get_vertex_count();
+			LocalVector<uint32_t> theirs;
+			theirs.resize(corpus.indices.size());
+			SurfaceTool::optimize_vertex_cache_func(theirs.ptr(), corpus.indices.ptr(), corpus.indices.size(), vertex_count);
+			const double their_ratio = get_cache_miss_ratio(theirs, vertex_count, cache_size);
+			const double our_ratio = get_cache_miss_ratio(order_for_cache(corpus), vertex_count, cache_size);
+			if (their_ratio == 0.0) {
+				// An empty mesh misses nothing either way.
+				continue;
+			}
+			ratio_sum += our_ratio / their_ratio;
+			mesh_count++;
+			if (cache_size == 16) {
+				CHECK(our_ratio <= their_ratio * 1.01);
+			}
+		}
+		CHECK(ratio_sum / mesh_count <= 1.0);
+	}
+}
+
+TEST_CASE("[MeshTools] Cache order misses less than a scattered order") {
+	const Corpus corpus = make_scattered(make_shared_grid(32));
+	const uint32_t vertex_count = corpus.get_vertex_count();
+	CHECK(get_cache_miss_ratio(order_for_cache(corpus), vertex_count) < get_cache_miss_ratio(corpus.indices, vertex_count) / 2);
+}
+
+TEST_CASE("[MeshTools] Cache order in place matches a new array") {
+	Corpus corpus = make_scattered(make_shared_grid(8));
+	const LocalVector<uint32_t> apart = order_for_cache(corpus);
+	MeshTools::optimize_vertex_cache(corpus.indices.ptr(), corpus.indices, corpus.get_vertex_count());
+	CHECK(apart.span() == corpus.indices.span());
+}
+
+TEST_CASE("[MeshTools] Fetch remap matches the library") {
+	REQUIRE(SurfaceTool::optimize_vertex_fetch_remap_func != nullptr);
+	for (const Corpus &corpus : make_corpus()) {
+		INFO(String(corpus.name));
+		const uint32_t vertex_count = corpus.get_vertex_count();
+		LocalVector<uint32_t> ours;
+		ours.resize(vertex_count);
+		const uint32_t count = MeshTools::optimize_vertex_fetch_remap(ours.ptr(), corpus.indices, vertex_count);
+		LocalVector<uint32_t> theirs;
+		theirs.resize(vertex_count);
+		CHECK(SurfaceTool::optimize_vertex_fetch_remap_func(theirs.ptr(), corpus.indices.ptr(), corpus.indices.size(), vertex_count) == count);
+		CHECK(ours.span() == theirs.span());
+	}
+}
+
+TEST_CASE("[MeshTools] Fetch remap leaves out a vertex no index names") {
+	const Corpus corpus = make_degenerate_strip();
+	LocalVector<uint32_t> remap;
+	remap.resize(corpus.get_vertex_count());
+	CHECK(MeshTools::optimize_vertex_fetch_remap(remap.ptr(), corpus.indices, corpus.get_vertex_count()) == 10);
+	CHECK(remap[0] == 0);
+	CHECK(remap[9] == 9);
+	CHECK(remap[10] == UNUSED_VERTEX);
 }
 
 // Runs p_run p_repeats times, three rounds, and returns the fastest round in microseconds.
@@ -316,11 +495,56 @@ void bench_remap(const Corpus &p_corpus, uint32_t p_repeats) {
 	print_line(vformat("%s, %d vertices, %d runs: ours %.2f ms, library %.2f ms", p_corpus.name, vertex_count, p_repeats, ours / 1000.0, theirs / 1000.0));
 }
 
+void bench_cache_order(const Corpus &p_corpus, uint32_t p_repeats) {
+	const uint32_t vertex_count = p_corpus.get_vertex_count();
+	LocalVector<uint32_t> ours;
+	ours.resize(p_corpus.indices.size());
+	const uint64_t our_time = time_fastest(p_repeats, [&]() {
+		MeshTools::optimize_vertex_cache(ours.ptr(), p_corpus.indices, vertex_count);
+	});
+	LocalVector<uint32_t> theirs;
+	theirs.resize(p_corpus.indices.size());
+	const uint64_t their_time = time_fastest(p_repeats, [&]() {
+		SurfaceTool::optimize_vertex_cache_func(theirs.ptr(), p_corpus.indices.ptr(), p_corpus.indices.size(), vertex_count);
+	});
+	print_line(vformat("%s, %d triangles, %d runs: ours %.2f ms, library %.2f ms, misses per triangle ours %.4f, library %.4f, input %.4f",
+			p_corpus.name, p_corpus.indices.size() / 3, p_repeats, our_time / 1000.0, their_time / 1000.0,
+			get_cache_miss_ratio(ours, vertex_count), get_cache_miss_ratio(theirs, vertex_count), get_cache_miss_ratio(p_corpus.indices, vertex_count)));
+}
+
+void bench_fetch_remap(const Corpus &p_corpus, uint32_t p_repeats) {
+	const uint32_t vertex_count = p_corpus.get_vertex_count();
+	LocalVector<uint32_t> remap;
+	remap.resize(vertex_count);
+	uint64_t our_count = 0;
+	const uint64_t ours = time_fastest(p_repeats, [&]() {
+		our_count += MeshTools::optimize_vertex_fetch_remap(remap.ptr(), p_corpus.indices, vertex_count);
+	});
+	uint64_t their_count = 0;
+	const uint64_t theirs = time_fastest(p_repeats, [&]() {
+		their_count += SurfaceTool::optimize_vertex_fetch_remap_func(remap.ptr(), p_corpus.indices.ptr(), p_corpus.indices.size(), vertex_count);
+	});
+	CHECK(our_count == their_count);
+	print_line(vformat("%s, %d vertices, %d runs: fetch remap ours %.2f ms, library %.2f ms", p_corpus.name, vertex_count, p_repeats, ours / 1000.0, theirs / 1000.0));
+}
+
+TEST_CASE("[MeshTools][Bench] Cache and fetch order against the library" * doctest::skip()) {
+	REQUIRE(SurfaceTool::optimize_vertex_cache_func != nullptr);
+	const Corpus grid = make_shared_grid(512);
+	bench_cache_order(grid, 3);
+	bench_cache_order(make_scattered(grid), 3);
+	bench_cache_order(make_mixed_grid(512), 3);
+	bench_cache_order(make_sphere(128, 256), 10);
+	bench_cache_order(make_box(), 50000);
+	bench_fetch_remap(grid, 50);
+	bench_fetch_remap(make_scattered(grid), 50);
+}
+
 TEST_CASE("[MeshTools][Bench] Vertex remap against the library" * doctest::skip()) {
 	REQUIRE(SurfaceTool::generate_remap_func != nullptr);
 	bench_remap(make_grid(700), 5);
-	bench_remap(get_positions(make_sphere()), 20000);
-	bench_remap(make_sphere(), 20000);
+	bench_remap(get_positions(make_sphere(8, 12)), 20000);
+	bench_remap(make_sphere(8, 12), 20000);
 	bench_remap(make_box(), 50000);
 }
 
