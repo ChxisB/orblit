@@ -13,6 +13,7 @@ const OrblitWebGPU = {
 		free: [],
 		live: 0,
 		device: null,
+		opening: null,
 		queue: null,
 		errors: 0,
 		last_error: '',
@@ -67,7 +68,8 @@ const OrblitWebGPU = {
 			const f = { state: 0, result: 0, message: '' };
 			const id = OrblitWebGPU.add('future', f);
 			promise.then(function (value) {
-				f.result = kind && value ? OrblitWebGPU.add(kind, value) : 0;
+				// A future the engine released before it settled has nobody to take the result.
+				f.result = kind && value && OrblitWebGPU.objects[id] === f ? OrblitWebGPU.add(kind, value) : 0;
 				f.state = 1;
 			}, function (e) {
 				f.message = String(e && e.message ? e.message : e);
@@ -85,7 +87,20 @@ const OrblitWebGPU = {
 			return HEAPU32.subarray(ptr >> 2, (ptr >> 2) + count);
 		},
 
-		request: async function (names, mins) {
+		// One device serves the page. A second request gets the first one, so handles made from it stay valid.
+		// A failed request is forgotten, so a later one can try again.
+		request: function (names, mins) {
+			const w = OrblitWebGPU;
+			if (!w.opening) {
+				w.opening = w.open(names, mins);
+				w.opening.catch(function () {
+					w.opening = null;
+				});
+			}
+			return w.opening;
+		},
+
+		open: async function (names, mins) {
 			if (typeof navigator === 'undefined' || !navigator.gpu) {
 				throw new Error('This browser has no WebGPU.');
 			}
@@ -290,7 +305,7 @@ const OrblitWebGPU = {
 		return OrblitWebGPU.add('shader', OrblitWebGPU.device.createShaderModule({ code: UTF8ToString(p_wgsl) }));
 	},
 
-	// The future ends ready with the error count, and its message holds the first error.
+	// The future ends ready when there is no error. Otherwise it fails and its message holds the count and the first error.
 	orblit_js_gpu_shader_module_check__proxy: 'sync',
 	orblit_js_gpu_shader_module_check__sig: 'ii',
 	orblit_js_gpu_shader_module_check: function (p_module) {

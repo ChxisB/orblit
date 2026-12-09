@@ -18,7 +18,7 @@ const keep = args.includes('--keep') ? args[args.indexOf('--keep') + 1] : null;
 const out = keep ?? mkdtempSync(join(tmpdir(), 'webgpu-test-'));
 
 const build = spawnSync('em++', [
-  '-std=c++17', '-O1', '-Wall', '-Wextra', '-sALLOW_MEMORY_GROWTH=1',
+  '-std=c++17', '-O1', '-Wall', '-Wextra', '-sALLOW_MEMORY_GROWTH=1', `-I${resolve(here, '../..')}`,
   '--js-library', library,
   ...(closure ? ['--closure', '1'] : []),
   join(src, 'webgpu_binding.cpp'), join(src, 'test/binding_test.cpp'),

@@ -82,6 +82,11 @@ bool SpirvModule::parse(const Vector<uint8_t> &p_bytes, String &r_error) {
 		return false;
 	}
 	bound = words[3];
+	// Every id a module defines costs at least two words, so a bound far beyond the size is a hostile header.
+	if (bound > uint32_t(words.size()) * 2) {
+		r_error = "Broken SPIR-V: the id bound is larger than the module can use.";
+		return false;
+	}
 	defs.resize(bound);
 	uint32_t cursor = 5;
 	while (cursor < uint32_t(words.size())) {
@@ -135,9 +140,8 @@ bool SpirvModule::parse_instruction(const SpirvInstruction &p_inst, String &r_er
 		case spv::Op::OpFunction:
 			functions.push_back(SpirvFunction());
 			functions[functions.size() - 1].id = p_inst.operand(1);
-			defs[p_inst.operand(1)] = p_inst;
 			function_open = true;
-			return true;
+			return set_def(p_inst.operand(1), p_inst, r_error);
 		case spv::Op::OpDecorationGroup:
 		case spv::Op::OpGroupDecorate:
 		case spv::Op::OpGroupMemberDecorate:
@@ -154,6 +158,15 @@ bool SpirvModule::parse_instruction(const SpirvInstruction &p_inst, String &r_er
 	return true;
 }
 
+bool SpirvModule::set_def(uint32_t p_id, const SpirvInstruction &p_inst, String &r_error) {
+	if (p_id >= bound) {
+		r_error = String("Broken SPIR-V: the id ") + itos(p_id) + " is not below the bound " + itos(bound) + ".";
+		return false;
+	}
+	defs[p_id] = p_inst;
+	return true;
+}
+
 bool SpirvModule::parse_function_instruction(const SpirvInstruction &p_inst, String &r_error) {
 	SpirvFunction &fn = functions[functions.size() - 1];
 	if (p_inst.op == spv::Op::OpFunctionEnd) {
@@ -162,15 +175,13 @@ bool SpirvModule::parse_function_instruction(const SpirvInstruction &p_inst, Str
 	}
 	if (p_inst.op == spv::Op::OpFunctionParameter) {
 		fn.params.push_back(p_inst);
-		defs[p_inst.operand(1)] = p_inst;
-		return true;
+		return set_def(p_inst.operand(1), p_inst, r_error);
 	}
 	if (p_inst.op == spv::Op::OpLabel) {
 		SpirvBlock block;
 		block.label = p_inst.operand(0);
 		fn.blocks.push_back(block);
-		defs[block.label] = p_inst;
-		return true;
+		return set_def(block.label, p_inst, r_error);
 	}
 	if (fn.blocks.is_empty()) {
 		r_error = String("Broken SPIR-V: ") + spv::OpToString(p_inst.op) + " before the first label.";
@@ -183,8 +194,7 @@ bool SpirvModule::parse_function_instruction(const SpirvInstruction &p_inst, Str
 			return true;
 		case spv::Op::OpPhi:
 			block.phis.push_back(p_inst);
-			defs[p_inst.operand(1)] = p_inst;
-			return true;
+			return set_def(p_inst.operand(1), p_inst, r_error);
 		case spv::Op::OpSelectionMerge:
 			block.merge = p_inst.operand(0);
 			return true;
