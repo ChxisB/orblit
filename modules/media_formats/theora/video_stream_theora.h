@@ -3,101 +3,44 @@
 
 #pragma once
 
-#include "core/io/file_access.h"
-#include "core/io/resource_loader.h"
-#include "core/os/thread.h"
-#include "scene/resources/video_stream.h"
+#include "theora_media.h"
 
-#include <theora/theoradec.h>
-#include <vorbis/codec.h>
+#include "core/io/resource_loader.h"
 
 class ImageTexture;
 
 class VideoStreamPlaybackTheora : public VideoStreamPlayback {
 	ORBLIT_CLASS(VideoStreamPlaybackTheora, VideoStreamPlayback);
 
-	Image::Format format = Image::Format::FORMAT_L8;
+	// The picture being decoded and when it is due. A seek starts it over.
+	struct Progress {
+		bool picture_ready = false;
+		bool picture_repeats = false;
+		bool video_done = false;
+		bool audio_done = false;
+		double next_time = 0;
+		double shown_time = -1;
+	};
+
+	TheoraMedia media;
+	Progress progress;
+	Ref<ImageTexture> texture;
 	Vector<uint8_t> frame_data;
-	int frames_pending = 0;
-	Ref<FileAccess> file;
-	String file_name;
-	Point2i size;
 	Rect2i region;
-
-	float *audio_buffer = nullptr;
-	int audio_buffer_size = 0;
-	int audio_ptr_start = 0;
-	int audio_ptr_end = 0;
-
-	int buffer_data();
-	int queue_page(ogg_page *page);
-	int read_page(ogg_page *page);
-	int feed_pages();
-	double get_page_time(ogg_page *page);
-	int64_t seek_streams(double in_time, int64_t &video_granulepos, int64_t &audio_granulepos);
-	void find_streams(th_setup_info *&ts);
-	void read_headers(th_setup_info *&ts);
-	void video_write(th_ycbcr_buffer yuv);
-	double get_time() const;
-
-	bool theora_eos = false;
-	bool vorbis_eos = false;
-
-	ogg_sync_state oy;
-	ogg_stream_state vo;
-	ogg_stream_state to;
-	th_info ti;
-	th_comment tc;
-	th_dec_ctx *td = nullptr;
-	vorbis_info vi = {};
-	vorbis_dsp_state vd;
-	vorbis_block vb;
-	vorbis_comment vc;
-	th_pixel_fmt px_fmt;
-	double frame_duration = 0;
-	double stream_length = 0;
-	int64_t stream_data_offset = 0;
-	int64_t stream_data_size = 0;
-
-	int pp_level_max = 0;
-	int pp_level = 0;
-	int pp_inc = 0;
-
+	double time = 0;
+	double delay_compensation = 0;
+	int audio_track = 0;
 	bool playing = false;
 	bool paused = false;
 
-	bool dup_frame = false;
-	bool has_video = false;
-	bool has_audio = false;
-	bool video_ready = false;
-	bool video_done = false;
-	bool audio_done = false;
-
-	double time = 0;
-	double next_frame_time = 0;
-	double current_frame_time = 0;
-	double delay_compensation = 0;
-
-	Ref<ImageTexture> texture;
-
-	int audio_track = 0;
-
-protected:
-	void clear();
-
-	_FORCE_INLINE_ bool send_audio() {
-		if (audio_ptr_end > 0) {
-			int mixed = mix_callback(mix_udata, &audio_buffer[audio_ptr_start * vi.channels], audio_ptr_end - audio_ptr_start);
-			audio_ptr_start += mixed;
-			if (audio_ptr_start == audio_ptr_end) {
-				audio_ptr_start = 0;
-				audio_ptr_end = 0;
-			} else {
-				return false;
-			}
-		}
-		return true;
-	}
+	void _restart_progress();
+	void _prepare_picture();
+	void _decode_until(double in_clock);
+	bool _mix_audio();
+	void _decode_video(double in_clock);
+	void _show_due_picture(double in_clock);
+	void _draw_picture();
+	double get_time() const;
 
 public:
 	virtual void play() override;
@@ -123,26 +66,13 @@ public:
 	virtual void set_audio_track(int in_idx_arg) override;
 
 	VideoStreamPlaybackTheora();
-	~VideoStreamPlaybackTheora();
 };
 
 class VideoStreamTheora : public VideoStream {
 	ORBLIT_CLASS(VideoStreamTheora, VideoStream);
 
-protected:
-	static void register_members();
-
 public:
-	Ref<VideoStreamPlayback> instantiate_playback() override {
-		Ref<VideoStreamPlaybackTheora> pb = heap_new(VideoStreamPlaybackTheora);
-		pb->set_audio_track(audio_track);
-		pb->set_file(file);
-		return pb;
-	}
-
-	void set_audio_track(int in_track) override { audio_track = in_track; }
-
-	VideoStreamTheora() { audio_track = 0; }
+	Ref<VideoStreamPlayback> instantiate_playback() override;
 };
 
 class ResourceFormatLoaderTheora : public ResourceFormatLoader {

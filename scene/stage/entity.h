@@ -28,20 +28,16 @@ class Entity : public Object {
 	ORBLIT_CLASS(Entity, Object);
 
 protected:
-	// During group processing, these are thread-safe.
-	// Outside group processing, these avoid the cost of sync by working as plain primitive types.
+	// Thread groups share these, so they go through `mt` while groups run.
+	// The rest of the time `st` reads the same bytes without the cost of a sync.
 	union MTFlag {
-		SafeFlag mt;
+		SafeFlag mt{};
 		bool st;
-		MTFlag() :
-				mt{} {}
 	};
 	template <typename T>
 	union MTNumeric {
-		SafeNumeric<T> mt;
+		SafeNumeric<T> mt{};
 		T st;
-		MTNumeric() :
-				mt{} {}
 	};
 
 public:
@@ -119,28 +115,8 @@ public:
 
 	void _update_process(bool in_enable, bool in_for_children);
 
-	struct ChildrenIterator {
-		_FORCE_INLINE_ Entity *&operator*() const { return *_ptr; }
-		_FORCE_INLINE_ Entity **operator->() const { return _ptr; }
-		_FORCE_INLINE_ ChildrenIterator &operator++() {
-			_ptr++;
-			return *this;
-		}
-		_FORCE_INLINE_ ChildrenIterator &operator--() {
-			_ptr--;
-			return *this;
-		}
-
-		_FORCE_INLINE_ bool operator==(const ChildrenIterator &b) const { return _ptr == b._ptr; }
-		_FORCE_INLINE_ bool operator!=(const ChildrenIterator &b) const { return _ptr != b._ptr; }
-
-		ChildrenIterator(Entity **in_ptr_arg) { _ptr = in_ptr_arg; }
-		ChildrenIterator() {}
-		ChildrenIterator(const ChildrenIterator &in_it) { _ptr = in_it._ptr; }
-
-	private:
-		Entity **_ptr = nullptr;
-	};
+	// The children cache is contiguous, so a pointer walks it.
+	using ChildrenIterator = Entity **;
 
 private:
 	struct GroupData {
@@ -168,177 +144,250 @@ private:
 		bool operator()(const Entity *in_a_arg, const Entity *in_b_arg) const { return in_b_arg->data.run_physics_priority == in_a_arg->data.run_physics_priority ? in_b_arg->is_greater_than(in_a_arg) : in_b_arg->data.run_physics_priority > in_a_arg->data.run_physics_priority; }
 	};
 
-	// This Data struct is to avoid namespace pollution in derived classes.
+	// Held in one struct so that derived classes see none of these names.
 	struct Data {
+		Stage *tree = nullptr;
+		Viewport *viewport = nullptr;
+		Entity *parent = nullptr;
+		StringName name;
+		int32_t depth = -1;
+		int32_t unique_scene_id = UNIQUE_SCENE_ID_UNASSIGNED;
+		mutable EntityPath *path_cache = nullptr; // Built on first use, dropped on rename and on exit.
+
+		// The map keeps insertion order. The cache is the sorted view, rebuilt only when asked for.
+		HashMap<StringName, Entity *> children;
+		mutable LocalVector<Entity *> children_cache;
+		mutable bool children_cache_dirty = false;
+		// The cache holds internal front children, then ordinary ones, then internal back ones.
+		mutable int internal_children_front_count_cache = 0;
+		mutable int external_children_count_cache = 0;
+		mutable int internal_children_back_count_cache = 0;
+		mutable int index = -1; // Counted from the start of its own section.
+		InternalMode internal_mode = INTERNAL_MODE_DISABLED;
+		int blocked = 0; // Above zero, the child list must not change.
+
+		// Ownership decides what a scene saves.
+		Entity *owner = nullptr;
+		List<Entity *>::Element *OW = nullptr; // This entity's place in `owner->data.owned`.
+		List<Entity *> owned;
+		bool unique_name_in_owner = false;
+		HashMap<StringName, Entity *> owned_unique_nodes;
+
+		// What the scene file said.
 		String scene_file_path;
 		Ref<SceneState> instance_state;
 		Ref<SceneState> inherited_state;
-
-		Entity *parent = nullptr;
-		Entity *owner = nullptr;
-		HashMap<StringName, Entity *> children;
-		mutable bool children_cache_dirty = false;
-		mutable LocalVector<Entity *> children_cache;
-		HashMap<StringName, Entity *> owned_unique_nodes;
-		bool unique_name_in_owner = false;
-		InternalMode internal_mode = INTERNAL_MODE_DISABLED;
-		mutable int internal_children_front_count_cache = 0;
-		mutable int internal_children_back_count_cache = 0;
-		mutable int external_children_count_cache = 0;
-		mutable int index = -1; // relative to front, normal or back.
-		int32_t depth = -1;
-		int blocked = 0; // Safeguard that throws an error when attempting to modify the tree in a harmful way while being traversed.
-		StringName name;
-		Stage *tree = nullptr;
-
 		String editor_description;
 
-		Viewport *viewport = nullptr;
-
+		HashMap<StringName, GroupData> grouped;
+		int multiplayer_authority = 1; // The server.
+		Variant rpc_config;
 		mutable RID accessibility_element;
 
-		HashMap<StringName, GroupData> grouped;
-		List<Entity *>::Element *OW = nullptr; // Owned element.
-		List<Entity *> owned;
-
+		// The two owners are resolved when the entity enters the stage.
 		Entity *process_owner = nullptr;
-		RunThreadGroup run_thread_group = RUN_THREAD_GROUP_INHERIT;
 		Entity *run_thread_group_owner = nullptr;
-		int run_thread_group_order = 0;
+		void *process_group = nullptr; // A `Stage::ProcessGroup`, which is private to the stage.
+		RunThreadGroup run_thread_group = RUN_THREAD_GROUP_INHERIT;
 		BitField<RunThreadMessages> run_thread_messages = {};
-		void *process_group = nullptr; // to avoid cyclic dependency
-
-		int multiplayer_authority = 1; // Server by default.
-		Variant rpc_config;
-
-		// Variables used to properly sort the node when processing, ignored otherwise.
+		int run_thread_group_order = 0;
 		int run_priority = 0;
 		int run_physics_priority = 0;
 
-		// Keep bitpacked values together to get better packing.
+		// Bit fields stay together so that they pack. The constructor sets them.
 		RunMode run_mode : 3;
 		PhysicsInterpolationMode physics_interpolation_mode : 2;
 		AutoTranslateMode auto_translate_mode : 2;
 
-		bool physics_process : 1;
 		bool process : 1;
-
-		bool physics_process_internal : 1;
 		bool process_internal : 1;
+		bool physics_process : 1;
+		bool physics_process_internal : 1;
 
 		bool input : 1;
 		bool shortcut_input : 1;
 		bool unhandled_input : 1;
 		bool unhandled_key_input : 1;
 
-		// Physics interpolation can be turned on and off on a per node basis.
-		// This only takes effect when the Stage (or project setting) physics interpolation
-		// is switched on.
-		bool physics_interpolated : 1;
-
-		// We can auto-reset physics interpolation when e.g. adding a node for the first time.
-		bool physics_interpolation_reset_requested : 1;
-
-		// For certain nodes (e.g. CPU particles in global mode)
-		// it can be useful to not send the instance transform to the
-		// RenderingSystem, and specify the mesh in world space.
-		bool use_identity_transform : 1;
+		bool ready_first : 1; // `_start` is still owed.
+		bool ready_notified : 1; // Later children ready themselves.
 
 		bool use_placeholder : 1;
-
-		bool display_folded : 1;
 		bool editable_instance : 1;
+		bool display_folded : 1;
 
-		bool ready_notified : 1;
-		bool ready_first : 1;
+		// Only counts while the stage has physics interpolation switched on.
+		bool physics_interpolated : 1;
+		// A new or moved entity has no older transform to blend from.
+		bool physics_interpolation_reset_requested : 1;
+		// The transform is in world space already, so none is sent for the instance.
+		bool use_identity_transform : 1;
 
+		// Looked up from the ancestors on first use and kept until something above changes.
 		mutable bool is_auto_translating : 1;
 		mutable bool is_auto_translate_dirty : 1;
-
 		mutable bool is_translation_domain_inherited : 1;
 		mutable bool is_translation_domain_dirty : 1;
-
-		int32_t unique_scene_id = UNIQUE_SCENE_ID_UNASSIGNED;
-
-		mutable EntityPath *path_cache = nullptr;
-
 	} data;
-
-	String _get_entity_tree_string_pretty(const String &in_prefix, bool in_last);
-	String _get_entity_tree_string(const Entity *in_node_arg);
-
-	Entity *_get_child_by_name(const StringName &in_name_arg) const;
-	void _find_children_into(const String &in_pattern, const String &in_type_arg, bool in_recursive, bool in_owned, TypedArray<Entity> &out_found) const;
-
-	void _replace_connections_target(Entity *in_new_target);
-
-	void _validate_child_name(Entity *in_child, bool in_force_human_readable = false);
-	void _generate_serial_child_name(const Entity *in_child, StringName &name) const;
-
-	void _propagate_enter_tree();
-	void _propagate_ready();
-	void _propagate_exit_tree();
-	void _propagate_after_exit_tree();
-	void _propagate_physics_interpolated(bool in_interpolated);
-	void _propagate_physics_interpolation_reset_requested(bool in_requested);
-	void _propagate_process_owner(Entity *in_owner, int in_pause_notification, int in_enabled_notification);
-	void _propagate_order_dirty();
-	void _propagate_translation_domain_dirty();
-	Array _get_node_and_resource(const EntityPath &in_path);
-
-	void _duplicate_scripts(const Entity *in_original, Entity *in_copy, int in_flags_arg) const;
-	void _duplicate_properties(const Entity *in_root, const Entity *in_original, Entity *in_copy, int in_flags_arg) const;
-	void _duplicate_signals(const Entity *in_original, Entity *in_copy) const;
-	Entity *_duplicate(int in_flags_arg, HashMap<const Entity *, Entity *> *out_duplimap = nullptr) const;
-
-	TypedArray<StringName> _get_groups() const;
-
-	Error _rpc_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
-	Error _rpc_id_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
 
 	friend class Stage;
 
-	void _set_tree(Stage *in_tree_arg);
-	void _propagate_pause_notification(bool in_enable);
-	void _propagate_suspend_notification(bool in_enable);
-
-	_FORCE_INLINE_ bool _can_run(bool in_paused) const;
-	_FORCE_INLINE_ bool _is_enabled() const;
-
-	void _release_unique_name_in_owner();
-	void _acquire_unique_name_in_owner();
-
-	void _clean_up_owner();
-
-	_FORCE_INLINE_ void _update_children_cache() const {
-		if (unlikely(data.children_cache_dirty)) {
-			_update_children_cache_impl();
-		}
-	}
-
-	void _update_children_cache_impl() const;
-
-	// Process group management
-	void _add_process_group();
-	void _remove_process_group();
-	void _add_to_run_thread_group();
-	void _remove_from_run_thread_group();
-	void _remove_tree_from_run_thread_group();
-	void _add_tree_to_run_thread_group(Entity *in_owner);
-
 	static thread_local Entity *current_run_thread_group;
 
-	Variant _call_deferred_thread_group_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
-	Variant _call_thread_safe_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
+	// The members below are grouped by the file that defines them.
 
-	// Editor only signal to keep the StageEditor in sync.
+	// entity.cpp
+	void _free_accessibility_element();
+	void _update_accessibility_element();
+	void _notify_accessibility_change(bool in_removed);
+	void _resolve_process_owner();
+	void _join_thread_group();
+	void _apply_input_groups(bool in_listening);
+	void _on_stage_entered();
+	void _clear_path_cache();
+	void _on_stage_exiting();
+	void _enable_overridden_callbacks();
+	void _release_relations();
+	void _on_predelete();
+	// Only the editor listens for this.
 #ifdef TOOLS_ENABLED
 	void _emit_editor_state_changed();
 #else
 	void _emit_editor_state_changed() {}
 #endif
 
+	// entity_tree.cpp
+	void _set_tree(Stage *in_tree_arg);
+	void _attach_to_stage();
+	void _detach_from_stage();
+	void _emit_on_parent(const StringName &in_signal);
+	void _call_if_present(const StringName &in_method, const Array &in_args);
+	void _propagate_enter_tree();
+	void _propagate_ready();
+	void _propagate_exit_tree();
+	void _propagate_after_exit_tree();
+
+	// Runs `in_visit` on each child in the order added, with structural edits refused meanwhile.
+	template <typename Visit>
+	_FORCE_INLINE_ void _visit_children_blocked(Visit &&in_visit) {
+		data.blocked++;
+		for (const KeyValue<StringName, Entity *> &entry : data.children) {
+			in_visit(entry.value);
+		}
+		data.blocked--;
+	}
+
+	template <typename Visit>
+	_FORCE_INLINE_ void _visit_children_blocked_reversed(Visit &&in_visit) {
+		data.blocked++;
+		for (HashMap<StringName, Entity *>::Iterator I = data.children.last(); I; --I) {
+			in_visit(I->value);
+		}
+		data.blocked--;
+	}
+
+	// entity_processing.cpp
+	RunMode _effective_run_mode() const;
+	_FORCE_INLINE_ bool _can_run(bool in_paused) const;
+	_FORCE_INLINE_ bool _is_enabled() const;
+	template <typename Change>
+	void _change_while_listed(Change &&in_change);
+	void _add_process_group();
+	void _remove_process_group();
+	void _add_to_run_thread_group();
+	void _remove_from_run_thread_group();
+	void _add_tree_to_run_thread_group(Entity *in_owner);
+	void _remove_tree_from_run_thread_group();
+	void _propagate_process_owner(Entity *in_owner, int in_pause_notification, int in_enabled_notification);
+	void _propagate_pause_notification(bool in_enable);
+	void _propagate_suspend_notification(bool in_enable);
+
+	// entity_children.cpp and entity_queries.cpp
+	_FORCE_INLINE_ int _section_start(InternalMode in_mode) const {
+		switch (in_mode) {
+			case INTERNAL_MODE_FRONT:
+				return 0;
+			case INTERNAL_MODE_DISABLED:
+				return data.internal_children_front_count_cache;
+			case INTERNAL_MODE_BACK:
+				return data.internal_children_front_count_cache + data.external_children_count_cache;
+		}
+		return -1;
+	}
+	int _section_end(InternalMode in_mode) const;
+	int *_section_count(InternalMode in_mode) const;
+	bool _is_last_section(InternalMode in_mode) const;
+	void _forget_cached_child(const Entity *in_child);
+	void _collect_branch_owned_by(const Entity *in_owner, LocalVector<Entity *> &out_owned);
+	void _propagate_order_dirty();
+	_FORCE_INLINE_ void _update_children_cache() const {
+		if (unlikely(data.children_cache_dirty)) {
+			_update_children_cache_impl();
+		}
+	}
+	void _update_children_cache_impl() const;
+	void _find_children_into(const String &in_pattern, const String &in_type_arg, bool in_recursive, bool in_owned, TypedArray<Entity> &out_found) const;
+
+	// entity_lookup.cpp
+	Entity *_get_child_by_name(const StringName &in_name_arg) const;
+	Entity *_resolve_path_step(const StringName &in_name) const;
+	const Entity *_ancestor_at_depth(int in_depth) const;
+	Array _get_node_and_resource(const EntityPath &in_path);
+
+	// entity_names.cpp
+	void _validate_child_name(Entity *in_child, bool in_force_human_readable = false);
+	void _generate_serial_child_name(const Entity *in_child, StringName &name) const;
+
+	// entity_ownership.cpp
+	void _clean_up_owner();
+	void _acquire_unique_name_in_owner();
+	void _release_unique_name_in_owner();
+	void _add_groups_to(Entity *in_node) const;
+	void _hand_children_to(Entity *in_node);
+	void _replace_connections_target(Entity *in_new_target);
+
+	// entity_input.cpp
+	void _set_input_group(bool in_listening, const char *in_prefix);
+	bool _can_take_input() const;
+
+	// entity_interpolation.cpp and entity_translation.cpp
+	bool _inherited_physics_interpolation() const;
+	void _propagate_physics_interpolated(bool in_interpolated);
+	void _propagate_physics_interpolation_reset_requested(bool in_requested);
+	void _propagate_translation_domain_dirty();
+
+	// entity_network.cpp
+	Error _rpc_forward(int in_peer_id, const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
+	Error _rpc_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
+	Error _rpc_id_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
+
+	// entity_thread_calls.cpp
+	Variant _call_deferred_thread_group_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
+	Variant _call_thread_safe_bind(const Variant **in_args, int in_argcount, Callable::CallError &out_error_arg);
+
+	// entity_groups.cpp and entity_debug.cpp
+	TypedArray<StringName> _get_groups() const;
+	String _get_entity_tree_string_pretty(const String &in_prefix, bool in_last);
+	String _get_entity_tree_string(const Entity *in_node_arg);
+
+	// entity_duplicate.cpp
+	Entity *_duplicate(int in_flags_arg, HashMap<const Entity *, Entity *> *out_duplimap = nullptr) const;
+	Entity *_create_duplicate_shell(int in_flags_arg, bool &r_instantiated) const;
+	void _survey_instance(LocalVector<const Entity *> &r_members, LocalVector<const Entity *> &r_strays) const;
+	void _copy_editable_flags(Entity *in_copy, const LocalVector<const Entity *> &in_members) const;
+	void _copy_groups_to_duplicate(Entity *in_copy, int in_flags_arg) const;
+	[[nodiscard]] bool _duplicate_children_into(Entity *in_copy, bool in_instantiated, int in_flags_arg, HashMap<const Entity *, Entity *> *out_duplimap) const;
+	[[nodiscard]] bool _duplicate_strays_into(Entity *in_copy, const LocalVector<const Entity *> &in_strays, int in_flags_arg, HashMap<const Entity *, Entity *> *out_duplimap) const;
+	void _copy_scripts_and_properties(Entity *in_copy, int in_flags_arg) const;
+	void _duplicate_scripts(const Entity *in_original, Entity *in_copy, int in_flags_arg) const;
+	void _duplicate_properties(const Entity *in_root, const Entity *in_original, Entity *in_copy, int in_flags_arg) const;
+	void _duplicate_signals(const Entity *in_original, Entity *in_copy) const;
+#ifdef TOOLS_ENABLED
+	void _remap_resource_property(Entity *in_node_arg, const StringName &in_property, Entity *in_local_scene, HashMap<Entity *, HashMap<Ref<Resource>, Ref<Resource>>> &in_resource_remap) const;
+#endif
+
 protected:
+	// A blocked entity refuses changes to its child list, for code that walks it.
 	void _block() { data.blocked++; }
 	void _unblock() { data.blocked--; }
 
@@ -369,7 +418,7 @@ protected:
 	bool _is_using_identity_transform() const { return data.use_identity_transform; }
 	int32_t _get_scene_tree_depth() const { return data.depth; }
 
-	//call from Stage
+	// `Stage` delivers input through these.
 	void _call_input(const Ref<InputEvent> &in_event);
 	void _call_shortcut_input(const Ref<InputEvent> &in_event);
 	void _call_unhandled_input(const Ref<InputEvent> &in_event);
@@ -411,7 +460,7 @@ protected:
 
 public:
 	enum {
-		// You can make your own, but don't use the same numbers as other notifications in other nodes.
+		// Derived classes add their own. Each number must be unique among all a node can get.
 		NOTIFICATION_ENTER_STAGE = 10,
 		NOTIFICATION_EXIT_STAGE = 11,
 		NOTIFICATION_START = 13,
@@ -431,8 +480,7 @@ public:
 		NOTIFICATION_POST_ENTER_STAGE = 27,
 		NOTIFICATION_DISABLED = 28,
 		NOTIFICATION_ENABLED = 29,
-		NOTIFICATION_RESET_PHYSICS_INTERPOLATION = 2001, // A OrblitSpace Odyssey.
-		// Keep these linked to Entity.
+		NOTIFICATION_RESET_PHYSICS_INTERPOLATION = 2001,
 
 		NOTIFICATION_ACCESSIBILITY_UPDATE = 3000,
 		NOTIFICATION_ACCESSIBILITY_INVALIDATE = 3001,
@@ -450,7 +498,7 @@ public:
 		NOTIFICATION_WM_POSITION_CHANGED = 1012,
 		NOTIFICATION_WM_OUTPUT_MAX_LINEAR_VALUE_CHANGED = 1013,
 
-		// Keep these in sync with MainLoop.
+		// `MainLoop` sends these under the same numbers.
 		NOTIFICATION_OS_MEMORY_WARNING = 2009,
 		NOTIFICATION_TRANSLATION_CHANGED = 2010,
 		NOTIFICATION_WM_ABOUT = 2011,
@@ -464,14 +512,14 @@ public:
 		NOTIFICATION_APPLICATION_PIP_MODE_ENTERED = 2019,
 		NOTIFICATION_APPLICATION_PIP_MODE_EXITED = 2020,
 
-		// Editor specific node notifications.
+		// Saving and suspending.
 		NOTIFICATION_EDITOR_PRE_SAVE = 9001,
 		NOTIFICATION_EDITOR_POST_SAVE = 9002,
 		NOTIFICATION_SUSPENDED = 9003,
 		NOTIFICATION_UNSUSPENDED = 9004
 	};
 
-	/* NODE/TREE */
+	// Node and tree.
 
 	StringName get_name() const;
 	String get_description(bool in_show_not_in_tree = false) const;
@@ -483,10 +531,8 @@ public:
 	void add_sibling(RequiredParam<Entity> in_sibling, bool in_force_readable_name = false);
 	void remove_child(RequiredParam<Entity> in_child);
 
-	/// Optimal way to iterate the children of this node.
-	/// The caller is responsible to ensure:
-	/// - The thread has the rights to access the node (is_accessible_from_caller_thread() == true).
-	/// - No children are inserted, removed, or have their index changed during iteration.
+	// Walks the children without copying them. The caller needs thread access to this entity,
+	// and must not add, remove or move children during the walk.
 	template <bool in_include_internal = true>
 	Iterable<ChildrenIterator> iterate_children() const;
 
@@ -549,30 +595,19 @@ public:
 	void set_unique_name_in_owner(bool in_enabled);
 	bool is_unique_name_in_owner() const;
 
+	// The position among all children, or among those of this entity's own section.
 	_FORCE_INLINE_ int get_index(bool in_include_internal = true) const {
-		// in_include_internal = false doesn't make sense if the node is internal.
+		// An internal child has no position among the ordinary ones.
 		RETURN_VALUE_IF_MSG(!in_include_internal && data.internal_mode != INTERNAL_MODE_DISABLED, -1, "Entity is internal. Can't get index with 'include_internal' being false.");
 		if (!data.parent) {
 			return data.index;
 		}
 		data.parent->_update_children_cache();
-
 		if (!in_include_internal) {
 			return data.index;
-		} else {
-			switch (data.internal_mode) {
-				case INTERNAL_MODE_DISABLED: {
-					return data.parent->data.internal_children_front_count_cache + data.index;
-				} break;
-				case INTERNAL_MODE_FRONT: {
-					return data.index;
-				} break;
-				case INTERNAL_MODE_BACK: {
-					return data.parent->data.internal_children_front_count_cache + data.parent->data.external_children_count_cache + data.index;
-				} break;
-			}
-			return -1;
 		}
+		const int start = data.parent->_section_start(data.internal_mode);
+		return start < 0 ? -1 : start + data.index;
 	}
 
 	RequiredResult<Tween> create_tween();
@@ -602,13 +637,13 @@ public:
 #endif
 	void get_storable_properties(HashSet<StringName> &out_storable_properties) const;
 
-	/* NOTIFICATIONS */
+	// Notifications.
 
 	void propagate_notification(int in_notification);
 
 	void propagate_call(const StringName &in_method, const Array &in_args = Array(), const bool in_parent_first = false);
 
-	/* PROCESSING */
+	// Processing.
 
 	void set_step_enabled(bool in_process);
 	double get_step_delta() const;
@@ -648,28 +683,18 @@ public:
 	_FORCE_INLINE_ bool _is_any_processing() const {
 		return data.process || data.process_internal || data.physics_process || data.physics_process_internal;
 	}
+	// A thread group may touch only its own entities. Outside groups, a detached entity is free
+	// to use and one in a stage needs a thread that is safe for nodes.
 	_FORCE_INLINE_ bool is_accessible_from_caller_thread() const {
-		if (current_run_thread_group == nullptr) {
-			// No thread processing.
-			// Only accessible if node is outside the scene tree
-			// or access will happen from a node-safe thread.
-			return !data.tree || is_current_thread_safe_for_nodes();
-		} else {
-			// Thread processing.
+		if (current_run_thread_group) {
 			return current_run_thread_group == data.run_thread_group_owner;
 		}
+		return !data.tree || is_current_thread_safe_for_nodes();
 	}
 
+	// Every thread group may read every entity.
 	_FORCE_INLINE_ bool is_readable_from_caller_thread() const {
-		if (current_run_thread_group == nullptr) {
-			// No thread processing.
-			// Only accessible if node is outside the scene tree
-			// or access will happen from a node-safe thread.
-			return is_current_thread_safe_for_nodes() || unlikely(!data.tree);
-		} else {
-			// Thread processing.
-			return true;
-		}
+		return current_run_thread_group || is_current_thread_safe_for_nodes() || unlikely(!data.tree);
 	}
 
 	_FORCE_INLINE_ static bool is_group_processing() { return current_run_thread_group; }
@@ -743,10 +768,8 @@ public:
 
 	void queue_destroy();
 
-	//hacks for speed
+	// Runs once at startup, before any entity is named.
 	static void init_node_hrcr();
-
-	bool is_owned_by_parent() const;
 
 	void clear_internal_tree_resource_paths();
 
@@ -759,13 +782,13 @@ public:
 	void set_display_folded(bool in_folded);
 	bool is_displayed_folded() const;
 
-	/* NETWORK */
+	// Network.
 
 	virtual void set_multiplayer_authority(int in_peer_id, bool in_recursive = true);
 	int get_multiplayer_authority() const;
 	bool is_multiplayer_authority() const;
 
-	void rpc_config(const StringName &in_method, const Variant &in_config); // config a local method for RPC
+	void rpc_config(const StringName &in_method, const Variant &in_config); // How a method may be called over the network.
 	const Variant get_entity_rpc_config() const;
 
 	template <typename... VarArgs>
@@ -778,7 +801,7 @@ public:
 
 	Ref<MultiplayerAPI> get_multiplayer() const;
 
-	/* INTERNATIONALIZATION */
+	// Internationalization.
 
 	void set_auto_translate_mode(AutoTranslateMode in_mode);
 	AutoTranslateMode get_auto_translate_mode() const;
@@ -798,7 +821,7 @@ public:
 		return in_n == 1 ? in_message : String(in_message_plural);
 	}
 
-	/* THREADING */
+	// Threading.
 
 	void call_deferred_thread_groupp(const StringName &in_method, const Variant **in_args, int in_argcount, bool in_show_error = false);
 	template <typename... VarArgs>
@@ -826,7 +849,7 @@ public:
 	void set_thread_safe(const StringName &in_property, const Variant &in_value);
 	void notify_thread_safe(int in_notification);
 
-	/* HELPER */
+	// Helpers.
 
 	bool is_instance() const { return !data.scene_file_path.is_empty(); }
 
@@ -870,8 +893,7 @@ DECLARE_VARIANT_ENUM(Entity::AutoTranslateMode);
 
 typedef HashSet<Entity *, Entity::Comparator> NodeSet;
 
-// Template definitions must be in the header so they are always fully initialized before their usage.
-// See this StackOverflow question for more information: https://stackoverflow.com/questions/495021/why-can-templates-only-be-implemented-in-the-header-file
+// Defined here so that every caller can instantiate them.
 
 template <typename... VarArgs>
 Error Entity::rpc(const StringName &in_method, VarArgs... in_args) {
@@ -904,5 +926,5 @@ Error Entity::rpc_id(int in_peer_id, const StringName &in_method, VarArgs... in_
 #define ERR_READ_THREAD_GUARD_V(m_ret)
 #endif
 
-// Add these macro to your class's 'get_configuration_warnings' function to have warnings show up in the scene tree inspector.
+// For `get_configuration_warnings()`. The warning then shows in the scene tree.
 #define EXPERIMENTAL_NODE_WARNING warnings.push_back(RTR("This node is marked as experimental and may be subject to removal or major changes in future versions."));

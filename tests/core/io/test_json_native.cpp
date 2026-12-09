@@ -183,4 +183,14 @@ TEST_CASE("[JSON][Native] Conversion between native and JSON formats") {
 	test(pv4arr, R"({"type":"PackedVector4Array","args":[1.0,2.0,3.0,4.0,5.0,6.0,7.0,8.0,9.0,10.0,11.0,12.0]})");
 }
 
+TEST_CASE("[JSON][Native] A refused script leaves no object behind") {
+	const int objects_before = ObjectRegistry::get_object_count();
+
+	MUTE_ERROR_PRINTING;
+	CHECK(decode(R"({"type":"Entity","props":["script","s:user://other.gd"]})", true) == Variant());
+	UNMUTE_ERROR_PRINTING;
+
+	CHECK(ObjectRegistry::get_object_count() == objects_before);
+}
+
 } // namespace TestJSONNative

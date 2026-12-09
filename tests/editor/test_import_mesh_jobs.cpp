@@ -71,6 +71,22 @@ TEST_CASE("[Editor][ImportMeshJobs] An empty job list does nothing") {
 	CHECK(jobs.is_empty());
 }
 
+TEST_CASE("[Editor][ImportMeshJobs] Meshes that share a surface array are found") {
+	Ref<ImporterMesh> first = make_sphere(8);
+	Ref<ImporterMesh> second;
+	second.instantiate();
+	second->add_surface(Mesh::PRIMITIVE_TRIANGLES, first->get_surface_arrays(0));
+
+	LocalVector<ResourceImporterScene::MeshJob> jobs;
+	jobs.resize(2);
+	jobs[0].mesh = first;
+	jobs[1].mesh = second;
+	CHECK(ResourceImporterScene::jobs_share_arrays(jobs));
+
+	jobs[1].mesh = make_sphere(8);
+	CHECK_FALSE(ResourceImporterScene::jobs_share_arrays(jobs));
+}
+
 } // namespace TestImportMeshJobs
 
 #endif // TOOLS_ENABLED
