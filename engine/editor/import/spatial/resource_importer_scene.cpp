@@ -9,6 +9,7 @@
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
+#include "core/object/worker_thread_pool.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_node.h"
 #include "editor/import/spatial/scene_import_settings.h"
@@ -2762,7 +2763,165 @@ Array ResourceImporterScene::_get_skinned_pose_transforms(ImporterMeshInstance3D
 	return skin_pose_transform_array;
 }
 
-Entity *ResourceImporterScene::_generate_meshes(Entity *p_node, const Dictionary &p_mesh_data, bool p_generate_lods, bool p_create_shadow_meshes, LightBakeMode p_light_bake_mode, float p_lightmap_texel_size, const Vector<uint8_t> &p_src_lightmap_cache, Vector<Vector<uint8_t>> &r_lightmap_caches) {
+void ResourceImporterScene::process_mesh_jobs(LocalVector<MeshJob> &p_jobs) {
+	if (p_jobs.is_empty()) {
+		return;
+	}
+	WorkerThreadPool *pool = WorkerThreadPool::get_singleton();
+	const WorkerThreadPool::GroupID group = pool->add_native_group_task(&_process_mesh_job, p_jobs.ptr(), p_jobs.size(), -1, true, "Generate mesh LODs");
+	pool->wait_for_group_task_completion(group);
+}
+
+void ResourceImporterScene::_process_mesh_job(void *p_jobs, uint32_t p_index) {
+	MeshJob &job = static_cast<MeshJob *>(p_jobs)[p_index];
+	if (job.generate_lods) {
+		job.mesh->generate_lods(job.normal_merge_angle, job.skin_pose_transforms);
+	}
+	if (job.create_shadow_mesh) {
+		job.mesh->create_shadow_mesh();
+	}
+	job.mesh->optimize_indices();
+}
+
+void ResourceImporterScene::_collect_mesh_jobs(Entity *p_node, const MeshGenerateOptions &p_options, MeshJobs &r_jobs) {
+	ImporterMeshInstance3D *src_mesh_node = Object::cast_to<ImporterMeshInstance3D>(p_node);
+	if (src_mesh_node) {
+		Ref<ImporterMesh> importer_mesh = src_mesh_node->get_mesh();
+		if (importer_mesh.is_valid() && !importer_mesh->has_mesh() && !r_jobs.meshes.has(importer_mesh.ptr())) {
+			r_jobs.meshes.insert(importer_mesh.ptr());
+			_add_mesh_job(src_mesh_node, p_options, r_jobs);
+		}
+	}
+
+	for (int i = 0; i < p_node->get_child_count(); i++) {
+		_collect_mesh_jobs(p_node->get_child(i), p_options, r_jobs);
+	}
+}
+
+void ResourceImporterScene::_apply_mesh_override(const Dictionary &p_mesh_settings, const String &p_key, bool &r_value) {
+	if (!p_mesh_settings.has(p_key)) {
+		return;
+	}
+	const int value = p_mesh_settings[p_key];
+	if (value == MESH_OVERRIDE_ENABLE) {
+		r_value = true;
+	} else if (value == MESH_OVERRIDE_DISABLE) {
+		r_value = false;
+	}
+}
+
+void ResourceImporterScene::_add_mesh_job(ImporterMeshInstance3D *p_node, const MeshGenerateOptions &p_options, MeshJobs &r_jobs) {
+	MeshJob job;
+	job.mesh = p_node->get_mesh();
+	job.generate_lods = p_options.generate_lods;
+	job.create_shadow_mesh = p_options.create_shadow_meshes;
+	bool bake_lightmaps = p_options.light_bake_mode == LIGHT_BAKE_STATIC_LIGHTMAPS;
+
+	String mesh_id = job.mesh->get_meta("import_id", job.mesh->get_name());
+
+	if (!mesh_id.is_empty() && p_options.mesh_data.has(mesh_id)) {
+		Dictionary mesh_settings = p_options.mesh_data[mesh_id];
+		{
+			//fill node settings for this node with default values
+			List<ImportOption> iopts;
+			get_internal_import_options(INTERNAL_IMPORT_CATEGORY_MESH, &iopts);
+			for (const ImportOption &E : iopts) {
+				if (!mesh_settings.has(E.option.name)) {
+					mesh_settings[E.option.name] = E.default_value;
+				}
+			}
+		}
+
+		_apply_mesh_override(mesh_settings, "generate/shadow_meshes", job.create_shadow_mesh);
+		_apply_mesh_override(mesh_settings, "generate/lightmap_uv", bake_lightmaps);
+		_apply_mesh_override(mesh_settings, "generate/lods", job.generate_lods);
+
+		if (mesh_settings.has("lods/normal_merge_angle")) {
+			job.normal_merge_angle = mesh_settings["lods/normal_merge_angle"];
+		}
+
+		if (bool(mesh_settings.get("save_to_file/enabled", false))) {
+			job.save_to_file = mesh_settings.get("save_to_file/path", String());
+			if (!ResourceUID::ensure_path(job.save_to_file).is_resource_file()) {
+				job.save_to_file = "";
+			}
+		}
+
+		for (int i = 0; i < post_importer_plugins.size(); i++) {
+			post_importer_plugins.write[i]->internal_process(EditorScenePostImportPlugin::INTERNAL_IMPORT_CATEGORY_MESH, nullptr, p_node, job.mesh, mesh_settings);
+		}
+	}
+
+	if (bake_lightmaps) {
+		_unwrap_lightmap(p_node, p_options, r_jobs.lightmap_caches);
+	}
+
+	if (job.generate_lods) {
+		job.skin_pose_transforms = _get_skinned_pose_transforms(p_node);
+	}
+
+	r_jobs.list.push_back(job);
+}
+
+void ResourceImporterScene::_unwrap_lightmap(ImporterMeshInstance3D *p_node, const MeshGenerateOptions &p_options, Vector<Vector<uint8_t>> &r_lightmap_caches) {
+	Transform3D xf;
+	Entity3D *n = p_node;
+	while (n) {
+		xf = n->get_transform() * xf;
+		n = n->get_parent_entity_3d();
+	}
+
+	Vector<uint8_t> lightmap_cache;
+	p_node->get_mesh()->lightmap_unwrap_cached(xf, p_options.lightmap_texel_size, p_options.src_lightmap_cache, lightmap_cache);
+
+	if (lightmap_cache.is_empty()) {
+		return;
+	}
+
+	// MD5 is stored at the beginning of the cache data
+	const String new_md5 = String::md5(lightmap_cache.ptr());
+
+	for (int i = 0; i < r_lightmap_caches.size(); i++) {
+		String md5 = String::md5(r_lightmap_caches[i].ptr());
+		if (new_md5 < md5) {
+			r_lightmap_caches.insert(i, lightmap_cache);
+			return;
+		}
+
+		if (new_md5 == md5) {
+			return;
+		}
+	}
+	r_lightmap_caches.push_back(lightmap_cache);
+}
+
+void ResourceImporterScene::_save_meshes(const LocalVector<MeshJob> &p_jobs) {
+	for (const MeshJob &job : p_jobs) {
+		if (job.save_to_file.is_empty()) {
+			continue;
+		}
+		String save_res_path = ResourceUID::ensure_path(job.save_to_file);
+		Ref<Mesh> existing = ResourceCache::get_ref(save_res_path);
+		if (existing.is_valid()) {
+			//if somehow an existing one is useful, create
+			existing->reset_state();
+		}
+		Ref<ArrayMesh> mesh = job.mesh->get_mesh(existing);
+
+		Error err = ResourceSaver::save(mesh, save_res_path); //override
+		if (err != OK) {
+			WARN_PRINT(vformat("Failed to save mesh %s to '%s'.", mesh->get_name(), save_res_path));
+		}
+		if (err == OK && job.save_to_file.begins_with("uid://")) {
+			// slow
+			ResourceSaver::set_uid(save_res_path, ResourceUID::get_singleton()->text_to_id(job.save_to_file));
+		}
+
+		mesh->set_path(save_res_path, true); //takeover existing, if needed
+	}
+}
+
+Entity *ResourceImporterScene::_generate_meshes(Entity *p_node, LightBakeMode p_light_bake_mode) {
 	ImporterMeshInstance3D *src_mesh_node = Object::cast_to<ImporterMeshInstance3D>(p_node);
 	if (src_mesh_node) {
 		//is mesh
@@ -2775,146 +2934,7 @@ Entity *ResourceImporterScene::_generate_meshes(Entity *p_node, const Dictionary
 
 		Ref<ImporterMesh> importer_mesh = src_mesh_node->get_mesh();
 		if (importer_mesh.is_valid()) {
-			Ref<ArrayMesh> mesh;
-			if (!importer_mesh->has_mesh()) {
-				//do mesh processing
-
-				bool generate_lods = p_generate_lods;
-				float merge_angle = 20.0f;
-				bool create_shadow_meshes = p_create_shadow_meshes;
-				bool bake_lightmaps = p_light_bake_mode == LIGHT_BAKE_STATIC_LIGHTMAPS;
-				String save_to_file;
-
-				String mesh_id = importer_mesh->get_meta("import_id", importer_mesh->get_name());
-
-				if (!mesh_id.is_empty() && p_mesh_data.has(mesh_id)) {
-					Dictionary mesh_settings = p_mesh_data[mesh_id];
-					{
-						//fill node settings for this node with default values
-						List<ImportOption> iopts;
-						get_internal_import_options(INTERNAL_IMPORT_CATEGORY_MESH, &iopts);
-						for (const ImportOption &E : iopts) {
-							if (!mesh_settings.has(E.option.name)) {
-								mesh_settings[E.option.name] = E.default_value;
-							}
-						}
-					}
-
-					if (mesh_settings.has("generate/shadow_meshes")) {
-						int shadow_meshes = mesh_settings["generate/shadow_meshes"];
-						if (shadow_meshes == MESH_OVERRIDE_ENABLE) {
-							create_shadow_meshes = true;
-						} else if (shadow_meshes == MESH_OVERRIDE_DISABLE) {
-							create_shadow_meshes = false;
-						}
-					}
-
-					if (mesh_settings.has("generate/lightmap_uv")) {
-						int lightmap_uv = mesh_settings["generate/lightmap_uv"];
-						if (lightmap_uv == MESH_OVERRIDE_ENABLE) {
-							bake_lightmaps = true;
-						} else if (lightmap_uv == MESH_OVERRIDE_DISABLE) {
-							bake_lightmaps = false;
-						}
-					}
-
-					if (mesh_settings.has("generate/lods")) {
-						int lods = mesh_settings["generate/lods"];
-						if (lods == MESH_OVERRIDE_ENABLE) {
-							generate_lods = true;
-						} else if (lods == MESH_OVERRIDE_DISABLE) {
-							generate_lods = false;
-						}
-					}
-
-					if (mesh_settings.has("lods/normal_merge_angle")) {
-						merge_angle = mesh_settings["lods/normal_merge_angle"];
-					}
-
-					if (bool(mesh_settings.get("save_to_file/enabled", false))) {
-						save_to_file = mesh_settings.get("save_to_file/path", String());
-						if (!ResourceUID::ensure_path(save_to_file).is_resource_file()) {
-							save_to_file = "";
-						}
-					}
-
-					for (int i = 0; i < post_importer_plugins.size(); i++) {
-						post_importer_plugins.write[i]->internal_process(EditorScenePostImportPlugin::INTERNAL_IMPORT_CATEGORY_MESH, nullptr, src_mesh_node, importer_mesh, mesh_settings);
-					}
-				}
-
-				if (bake_lightmaps) {
-					Transform3D xf;
-					Entity3D *n = src_mesh_node;
-					while (n) {
-						xf = n->get_transform() * xf;
-						n = n->get_parent_entity_3d();
-					}
-
-					Vector<uint8_t> lightmap_cache;
-					importer_mesh->lightmap_unwrap_cached(xf, p_lightmap_texel_size, p_src_lightmap_cache, lightmap_cache);
-
-					if (!lightmap_cache.is_empty()) {
-						// MD5 is stored at the beginning of the cache data
-						const String new_md5 = String::md5(lightmap_cache.ptr());
-
-						bool handled = false;
-						for (int i = 0; i < r_lightmap_caches.size(); i++) {
-							String md5 = String::md5(r_lightmap_caches[i].ptr());
-							if (new_md5 < md5) {
-								r_lightmap_caches.insert(i, lightmap_cache);
-								handled = true;
-								break;
-							}
-
-							if (new_md5 == md5) {
-								handled = true;
-								break;
-							}
-						}
-						if (!handled) {
-							r_lightmap_caches.push_back(lightmap_cache);
-						}
-					}
-				}
-
-				if (generate_lods) {
-					Array skin_pose_transform_array = _get_skinned_pose_transforms(src_mesh_node);
-					importer_mesh->generate_lods(merge_angle, skin_pose_transform_array);
-				}
-
-				if (create_shadow_meshes) {
-					importer_mesh->create_shadow_mesh();
-				}
-
-				importer_mesh->optimize_indices();
-
-				if (!save_to_file.is_empty()) {
-					String save_res_path = ResourceUID::ensure_path(save_to_file);
-					Ref<Mesh> existing = ResourceCache::get_ref(save_res_path);
-					if (existing.is_valid()) {
-						//if somehow an existing one is useful, create
-						existing->reset_state();
-					}
-					mesh = importer_mesh->get_mesh(existing);
-
-					Error err = ResourceSaver::save(mesh, save_res_path); //override
-					if (err != OK) {
-						WARN_PRINT(vformat("Failed to save mesh %s to '%s'.", mesh->get_name(), save_res_path));
-					}
-					if (err == OK && save_to_file.begins_with("uid://")) {
-						// slow
-						ResourceSaver::set_uid(save_res_path, ResourceUID::get_singleton()->text_to_id(save_to_file));
-					}
-
-					mesh->set_path(save_res_path, true); //takeover existing, if needed
-
-				} else {
-					mesh = importer_mesh->get_mesh();
-				}
-			} else {
-				mesh = importer_mesh->get_mesh();
-			}
+			Ref<ArrayMesh> mesh = importer_mesh->get_mesh();
 
 			if (mesh.is_valid()) {
 				_copy_meta(importer_mesh.ptr(), mesh.ptr());
@@ -2957,7 +2977,7 @@ Entity *ResourceImporterScene::_generate_meshes(Entity *p_node, const Dictionary
 	}
 
 	for (int i = 0; i < p_node->get_child_count(); i++) {
-		_generate_meshes(p_node->get_child(i), p_mesh_data, p_generate_lods, p_create_shadow_meshes, p_light_bake_mode, p_lightmap_texel_size, p_src_lightmap_cache, r_lightmap_caches);
+		_generate_meshes(p_node->get_child(i), p_light_bake_mode);
 	}
 
 	return p_node;
@@ -3412,7 +3432,6 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 	float lightmap_texel_size = MAX(0.001, texel_size);
 
 	Vector<uint8_t> src_lightmap_cache;
-	Vector<Vector<uint8_t>> mesh_lightmap_caches;
 
 	{
 		src_lightmap_cache = FileAccess::get_file_as_bytes(p_source_file + ".unwrap_cache", &err);
@@ -3421,7 +3440,20 @@ Error ResourceImporterScene::import(ResourceUID::ID p_source_id, const String &p
 		}
 	}
 
-	scene = _generate_meshes(scene, mesh_data, gen_lods, create_shadow_meshes, LightBakeMode(light_bake_mode), lightmap_texel_size, src_lightmap_cache, mesh_lightmap_caches);
+	MeshGenerateOptions mesh_options;
+	mesh_options.mesh_data = mesh_data;
+	mesh_options.src_lightmap_cache = src_lightmap_cache;
+	mesh_options.light_bake_mode = LightBakeMode(light_bake_mode);
+	mesh_options.lightmap_texel_size = lightmap_texel_size;
+	mesh_options.generate_lods = gen_lods;
+	mesh_options.create_shadow_meshes = create_shadow_meshes;
+
+	MeshJobs mesh_jobs;
+	_collect_mesh_jobs(scene, mesh_options, mesh_jobs);
+	process_mesh_jobs(mesh_jobs.list);
+	_save_meshes(mesh_jobs.list);
+	scene = _generate_meshes(scene, LightBakeMode(light_bake_mode));
+	const Vector<Vector<uint8_t>> &mesh_lightmap_caches = mesh_jobs.lightmap_caches;
 
 	if (mesh_lightmap_caches.size()) {
 		Ref<FileAccess> f = FileAccess::open(p_source_file + ".unwrap_cache", FileAccess::WRITE);
