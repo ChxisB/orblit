@@ -217,6 +217,7 @@ private:
 	static void _process_mesh_job(void *p_jobs, uint32_t p_index);
 	static void _apply_mesh_override(const Dictionary &p_mesh_settings, const String &p_key, bool &r_value);
 	void _collect_mesh_jobs(Entity *p_node, const MeshGenerateOptions &p_options, MeshJobs &r_jobs);
+	void _apply_mesh_settings(ImporterMeshInstance3D *p_node, Dictionary &r_mesh_settings, MeshJob &r_job, bool &r_bake_lightmaps);
 	void _add_mesh_job(ImporterMeshInstance3D *p_node, const MeshGenerateOptions &p_options, MeshJobs &r_jobs);
 	static void _unwrap_lightmap(ImporterMeshInstance3D *p_node, const MeshGenerateOptions &p_options, Vector<Vector<uint8_t>> &r_lightmap_caches);
 	static void _save_meshes(const LocalVector<MeshJob> &p_jobs);
