@@ -133,6 +133,17 @@ private:
 
 	StageTemplate stage_templates[STAGE_TYPE_MAX];
 
+	struct SpecializationKey {
+		uint32_t variant;
+		uint64_t specialization;
+	};
+
+	String _get_stage_source(const SpecializationKey &p_key, Version *p_version, StageType p_stage);
+	GLuint _issue_stage(const SpecializationKey &p_key, Version *p_version, StageType p_stage);
+	void _issue_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version);
+	void _finish_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version);
+	void _discard_specialization(Version::Specialization &spec, const String &p_error, const String &p_code);
+
 	void _build_variant_code(StringBuilder &p_builder, uint32_t p_variant, const Version *p_version, StageType p_stage_type, uint64_t p_specialization);
 
 	void _add_stage(const char *p_code, StageType p_stage_type);
