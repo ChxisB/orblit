@@ -60,11 +60,18 @@ private:
 		HashMap<StringName, CharString> code_sections;
 		Vector<CharString> custom_defines;
 
+		struct UniformValue {
+			uint32_t words[4] = {};
+			uint32_t size = 0; // In bytes. Zero until the first write.
+		};
+
 		struct Specialization {
 			GLuint id;
 			GLuint vert_id;
 			GLuint frag_id;
 			LocalVector<GLint> uniform_location;
+			// A program keeps its uniforms between draws, so a write of the same value can be dropped.
+			LocalVector<UniformValue> uniform_value;
 			LocalVector<GLint> texture_uniform_locations;
 			bool build_queued = false;
 			bool ok = false;
@@ -196,15 +203,39 @@ protected:
 		return true;
 	}
 
+	_FORCE_INLINE_ Version::Specialization *_version_get_specialization(RID in_version_arg, int in_variant, uint64_t in_specialization) {
+		Version *version = version_owner.get_or_null(in_version_arg);
+		RETURN_VALUE_IF_NULL(version, nullptr);
+		RETURN_VALUE_IF_BAD_INDEX(in_variant, int(version->variants.size()), nullptr);
+		return version->variants[in_variant].getptr(in_specialization);
+	}
+
 	_FORCE_INLINE_ int _version_get_uniform(int in_which, RID in_version_arg, int in_variant, uint64_t in_specialization) {
 		RETURN_VALUE_IF_BAD_INDEX(in_which, uniform_count, -1);
-		Version *version = version_owner.get_or_null(in_version_arg);
-		RETURN_VALUE_IF_NULL(version, -1);
-		RETURN_VALUE_IF_BAD_INDEX(in_variant, int(version->variants.size()), -1);
-		Version::Specialization *spec = version->variants[in_variant].getptr(in_specialization);
+		Version::Specialization *spec = _version_get_specialization(in_version_arg, in_variant, in_specialization);
 		RETURN_VALUE_IF_NULL(spec, -1);
 		RETURN_VALUE_IF_BAD_INDEX(in_which, int(spec->uniform_location.size()), -1);
 		return spec->uniform_location[in_which];
+	}
+
+	// Records the value and returns the location to write, or -1 when there is nothing to write.
+	_FORCE_INLINE_ int _version_begin_uniform_write(int in_which, RID in_version_arg, int in_variant, uint64_t in_specialization, const void *in_data_arg, uint32_t in_size_arg) {
+		RETURN_VALUE_IF_BAD_INDEX(in_which, uniform_count, -1);
+		Version::Specialization *spec = _version_get_specialization(in_version_arg, in_variant, in_specialization);
+		RETURN_VALUE_IF_NULL(spec, -1);
+		RETURN_VALUE_IF_BAD_INDEX(in_which, int(spec->uniform_location.size()), -1);
+		GLint location = spec->uniform_location[in_which];
+		if (location < 0) {
+			return -1;
+		}
+		Version::UniformValue &held = spec->uniform_value[in_which];
+		ASSERT_IN_DEV_BUILD(in_size_arg <= sizeof(held.words));
+		if (held.size == in_size_arg && memcmp(held.words, in_data_arg, in_size_arg) == 0) {
+			return -1;
+		}
+		memcpy(held.words, in_data_arg, in_size_arg);
+		held.size = in_size_arg;
+		return location;
 	}
 
 	virtual void _init() = 0;
