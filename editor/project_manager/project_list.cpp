@@ -6,12 +6,14 @@
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/io/dir_access.h"
+#include "core/math/random_pcg.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "core/os/time.h"
 #include "core/version.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/file_system/project_card.h"
 #include "editor/project_manager/project_manager.h"
 #include "editor/project_manager/project_tag.h"
 #include "editor/settings/editor_settings.h"
@@ -19,6 +21,8 @@
 #include "scene/resources/image_texture.h"
 #include "scene/ui/button.h"
 #include "scene/ui/dialogs.h"
+#include "scene/ui/flow_container.h"
+#include "scene/ui/grid_container.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/popup_menu.h"
@@ -30,12 +34,6 @@
 void ProjectListItemControl::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			if (icon_needs_reload) {
-				// The project icon may not be loaded by the time the control is displayed,
-				// so use a loading placeholder.
-				project_icon->set_texture(get_editor_theme_icon(CACHED_NAME("ProjectIconLoading")));
-			}
-
 			project_unsupported_features->set_texture(get_editor_theme_icon(CACHED_NAME("NodeWarning")));
 
 			favorite_focus_color = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
@@ -174,14 +172,8 @@ void ProjectListItemControl::set_project_title(const String &in_title) {
 	queue_accessibility_update();
 }
 
-void ProjectListItemControl::set_project_path(const String &in_path) {
-	project_path->set_text(in_path);
-	project_path->set_accessibility_name(TTRC("Project Path"));
-	queue_accessibility_update();
-}
-
 void ProjectListItemControl::set_tags(const PackedStringArray &in_tags, ProjectList *in_parent_list) {
-	// A row has room for two tags. The rest sit in the tooltip of a "+N" pill.
+	// A card has room for two tags. The rest sit in the tooltip of a "+N" pill.
 	for (int i = 0; i < in_tags.size() && i < MAX_SHOWN_TAGS; i++) {
 		ProjectTag *tag_control = heap_new(ProjectTag(in_tags[i]));
 		tag_container->add_child(tag_control);
@@ -197,9 +189,50 @@ void ProjectListItemControl::set_tags(const PackedStringArray &in_tags, ProjectL
 	}
 }
 
-void ProjectListItemControl::set_project_icon(const Ref<Texture2D> &in_icon) {
+void ProjectListItemControl::set_project_picture(const Ref<Texture2D> &in_picture) {
 	icon_needs_reload = false;
-	project_icon->set_texture(in_icon);
+	project_icon->set_texture(in_picture);
+}
+
+void ProjectListItemControl::set_shape_seed(uint32_t in_seed) {
+	shape_seed = in_seed;
+	project_icon->queue_redraw();
+}
+
+// A project with no picture gets a few flat shapes. The seed is its path, so it keeps the same shapes between launches.
+void ProjectListItemControl::_draw_shapes() {
+	if (project_icon->get_texture().is_valid()) {
+		return;
+	}
+	RandomPCG rng(shape_seed);
+	const Size2 size = project_icon->get_size();
+	const float hue = rng.randf();
+	project_icon->draw_rect(Rect2(Point2(), size), Color::from_hsv(hue, 0.45, 0.18));
+	for (int i = 0; i < 5; i++) {
+		const Color color = Color::from_hsv(Math::fposmod(hue + rng.random(-0.12f, 0.12f), 1.0f), rng.random(0.45f, 0.8f), rng.random(0.4f, 0.95f));
+		const Point2 center = size * Vector2(rng.randf(), rng.randf());
+		const real_t radius = size.y * rng.random(0.12f, 0.38f);
+		// Two sides stands for a circle.
+		const int sides = rng.random(2, 4);
+		const float turn = rng.randf() * Math::TAU;
+		if (sides == 2) {
+			project_icon->draw_circle(center, radius, color, true, -1, true);
+			continue;
+		}
+		Vector<Point2> points;
+		for (int corner = 0; corner < sides; corner++) {
+			points.push_back(center + Vector2(radius, 0).rotated(turn + Math::TAU * corner / sides));
+		}
+		project_icon->draw_colored_polygon(points, color);
+		// A filled polygon has hard edges. An outline in the same colour smooths them.
+		points.push_back(points[0]);
+		project_icon->draw_polyline(points, color, 1.0, true);
+	}
+}
+
+// The box takes the shape of a card picture at any card width.
+void ProjectListItemControl::_fit_picture() {
+	project_icon->set_custom_minimum_size(Size2(0, Math::round(picture_box->get_size().x * ProjectCard::HEIGHT / ProjectCard::WIDTH)));
 }
 
 void ProjectListItemControl::set_last_edited_info(const String &in_info) {
@@ -332,7 +365,7 @@ void ProjectListItemControl::set_is_missing(bool in_missing) {
 }
 
 void ProjectListItemControl::set_is_grayed(bool in_grayed) {
-	main_row->set_modulate(Color(1, 1, 1, in_grayed ? 0.5 : 1.0));
+	body->set_modulate(Color(1, 1, 1, in_grayed ? 0.5 : 1.0));
 }
 
 void ProjectListItemControl::register_members() {
@@ -343,37 +376,32 @@ void ProjectListItemControl::register_members() {
 ProjectListItemControl::ProjectListItemControl() {
 	set_focus_mode(FocusMode::FOCUS_ALL);
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-	set_theme_type_variation("LauncherProjectRow");
+	set_theme_type_variation("LauncherProjectCard");
+	set_h_size_flags(SIZE_EXPAND_FILL);
 
-	main_row = heap_new(HBoxContainer);
-	main_row->add_theme_constant_override("separation", 14 * EDSCALE);
-	add_child(main_row);
+	body = heap_new(VBoxContainer);
+	body->add_theme_constant_override("separation", 10 * EDSCALE);
+	add_child(body);
 
-	PanelContainer *tile = heap_new(PanelContainer);
-	tile->set_theme_type_variation("LauncherRowTile");
-	tile->set_v_size_flags(SIZE_SHRINK_CENTER);
-	tile->set_mouse_filter(MOUSE_FILTER_PASS);
-	main_row->add_child(tile);
+	picture_box = heap_new(PanelContainer);
+	picture_box->set_theme_type_variation("LauncherCardPicture");
+	// Cuts the picture to the rounded corners of the box.
+	picture_box->set_clip_children_mode(CLIP_CHILDREN_AND_DRAW);
+	picture_box->set_mouse_filter(MOUSE_FILTER_PASS);
+	body->add_child(picture_box);
+	picture_box->connect(SCENE_NAME(resized), member_callable(this, &ProjectListItemControl::_fit_picture));
 
 	project_icon = heap_new(TextureRect);
 	project_icon->set_name("ProjectIcon");
-	project_icon->set_custom_minimum_size(Size2(26, 26) * EDSCALE);
-	// The default icon is 128 px so it stays crisp on hiDPI. The tile shows it small.
 	project_icon->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
-	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_CENTERED);
+	project_icon->set_stretch_mode(TextureRect::STRETCH_KEEP_ASPECT_COVERED);
 	project_icon->set_mouse_filter(MOUSE_FILTER_PASS);
-	tile->add_child(project_icon);
-
-	VBoxContainer *text_vb = heap_new(VBoxContainer);
-	text_vb->set_h_size_flags(SIZE_EXPAND_FILL);
-	text_vb->set_v_size_flags(SIZE_SHRINK_CENTER);
-	text_vb->add_theme_constant_override("separation", 2 * EDSCALE);
-	text_vb->set_mouse_filter(MOUSE_FILTER_PASS);
-	main_row->add_child(text_vb);
+	picture_box->add_child(project_icon);
+	project_icon->connect(SCENE_NAME(draw), member_callable(this, &ProjectListItemControl::_draw_shapes));
 
 	HBoxContainer *title_hb = heap_new(HBoxContainer);
 	title_hb->add_theme_constant_override("separation", 6 * EDSCALE);
-	text_vb->add_child(title_hb);
+	body->add_child(title_hb);
 
 	project_title = heap_new(Label);
 	project_title->set_theme_type_variation("LauncherRowTitle");
@@ -390,20 +418,31 @@ ProjectListItemControl::ProjectListItemControl() {
 	title_hb->add_child(project_unsupported_features);
 	project_unsupported_features->hide();
 
-	project_path = heap_new(Label);
-	project_path->set_theme_type_variation("LauncherRowPath");
-	project_path->set_name("ProjectPath");
-	project_path->set_focus_mode(FOCUS_ACCESSIBILITY);
-	project_path->set_structured_text_bidi_override(TextSystem::STRUCTURED_TEXT_FILE);
-	project_path->set_clip_text(true);
-	project_path->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
-	project_path->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	text_vb->add_child(project_path);
+	favorite_button = heap_new(TextureButton);
+	favorite_button->set_name("FavoriteButton");
+	favorite_button->set_tooltip_text(TTRC("Toggle Favorite"));
+	favorite_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
+	favorite_button->set_v_size_flags(SIZE_SHRINK_CENTER);
+	// This makes the card's hover style display correctly when hovering the favorite icon.
+	favorite_button->set_mouse_filter(MOUSE_FILTER_PASS);
+	title_hb->add_child(favorite_button);
+	favorite_button->connect(SCENE_NAME(pressed), member_callable(this, &ProjectListItemControl::_favorite_button_pressed));
+	favorite_button->connect(SCENE_NAME(focus_entered), member_callable(this, &ProjectListItemControl::_update_favorite_button_focus_color));
+	favorite_button->connect(SCENE_NAME(focus_exited), member_callable(this, &ProjectListItemControl::_update_favorite_button_focus_color));
 
-	HBoxContainer *pill_hb = heap_new(HBoxContainer);
-	pill_hb->set_v_size_flags(SIZE_SHRINK_CENTER);
-	pill_hb->add_theme_constant_override("separation", 6 * EDSCALE);
-	main_row->add_child(pill_hb);
+	menu_button = heap_new(Button);
+	menu_button->set_theme_type_variation("LauncherRowMenu");
+	menu_button->set_v_size_flags(SIZE_SHRINK_CENTER);
+	menu_button->set_tooltip_text(TTRC("Project actions"));
+	menu_button->set_mouse_filter(MOUSE_FILTER_PASS);
+	title_hb->add_child(menu_button);
+	menu_button->connect(SCENE_NAME(pressed), member_callable(this, &ProjectListItemControl::_request_menu));
+
+	// Pills that do not fit wrap onto a new line, so one card cannot widen its column.
+	HFlowContainer *pill_hb = heap_new(HFlowContainer);
+	pill_hb->add_theme_constant_override("h_separation", 6 * EDSCALE);
+	pill_hb->add_theme_constant_override("v_separation", 6 * EDSCALE);
+	body->add_child(pill_hb);
 
 	missing_pill = heap_new(Label);
 	missing_pill->set_theme_type_variation("LauncherPillError");
@@ -438,33 +477,13 @@ ProjectListItemControl::ProjectListItemControl() {
 	last_edited_info->set_theme_type_variation("LauncherRowMeta");
 	last_edited_info->set_focus_mode(FOCUS_ACCESSIBILITY);
 	last_edited_info->set_name("LastEditedInfo");
-	last_edited_info->set_custom_minimum_size(Size2(104, 0) * EDSCALE);
+	last_edited_info->set_h_size_flags(SIZE_EXPAND_FILL);
 	last_edited_info->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
 	last_edited_info->set_v_size_flags(SIZE_SHRINK_CENTER);
 	last_edited_info->set_mouse_filter(Control::MOUSE_FILTER_PASS);
 	last_edited_info->set_tooltip_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
 	last_edited_info->set_tooltip_text(TTRC("Last edited timestamp"));
-	main_row->add_child(last_edited_info);
-
-	favorite_button = heap_new(TextureButton);
-	favorite_button->set_name("FavoriteButton");
-	favorite_button->set_tooltip_text(TTRC("Toggle Favorite"));
-	favorite_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_ALWAYS);
-	favorite_button->set_v_size_flags(SIZE_SHRINK_CENTER);
-	// This makes the row's hover style display correctly when hovering the favorite icon.
-	favorite_button->set_mouse_filter(MOUSE_FILTER_PASS);
-	main_row->add_child(favorite_button);
-	favorite_button->connect(SCENE_NAME(pressed), member_callable(this, &ProjectListItemControl::_favorite_button_pressed));
-	favorite_button->connect(SCENE_NAME(focus_entered), member_callable(this, &ProjectListItemControl::_update_favorite_button_focus_color));
-	favorite_button->connect(SCENE_NAME(focus_exited), member_callable(this, &ProjectListItemControl::_update_favorite_button_focus_color));
-
-	menu_button = heap_new(Button);
-	menu_button->set_theme_type_variation("LauncherRowMenu");
-	menu_button->set_v_size_flags(SIZE_SHRINK_CENTER);
-	menu_button->set_tooltip_text(TTRC("Project actions"));
-	menu_button->set_mouse_filter(MOUSE_FILTER_PASS);
-	main_row->add_child(menu_button);
-	menu_button->connect(SCENE_NAME(pressed), member_callable(this, &ProjectListItemControl::_request_menu));
+	pill_hb->add_child(last_edited_info);
 }
 
 struct ProjectListComparator {
@@ -694,21 +713,6 @@ ProjectList::Item ProjectList::load_project_data(const String &in_path, bool in_
 	const PackedStringArray tags = cf->get_value("application", "config/tags", PackedStringArray());
 	const String main_scene = cf->get_value("application", "run/main_scene", "");
 
-	String icon = cf->get_value("application", "config/icon", "");
-	if (icon.begins_with("uid://")) {
-		Error err;
-		Ref<FileAccess> file = FileAccess::open(in_path.path_join(".orblit/uid_cache.bin"), FileAccess::READ, &err);
-		if (err == OK) {
-			icon = ResourceUID::get_path_from_cache(file, icon);
-			if (icon.is_empty()) {
-				PRINT_WARNING(vformat("Could not load icon from UID for project at path \"%s\". Make sure UID cache exists.", in_path));
-			}
-		} else {
-			// Cache does not exist yet, so ignore and fallback to default icon.
-			icon = "";
-		}
-	}
-
 	PackedStringArray project_features = cf->get_value("application", "config/features", PackedStringArray());
 	PackedStringArray unsupported_features = ProjectSettings::get_unsupported_features(project_features);
 
@@ -775,7 +779,7 @@ ProjectList::Item ProjectList::load_project_data(const String &in_path, bool in_
 	String recovery_mode_lock_file = OS::get_singleton()->get_user_data_dir(user_dir).path_join(".recovery_mode_lock");
 	recovery_mode = FileAccess::exists(recovery_mode_lock_file);
 
-	return Item(project_name, description, project_version, tags, in_path, icon, main_scene, unsupported_features, last_edited, in_favorite, grayed, missing, recovery_mode, config_version);
+	return Item(project_name, description, project_version, tags, in_path, main_scene, unsupported_features, last_edited, in_favorite, grayed, missing, recovery_mode, config_version);
 }
 
 void ProjectList::_update_icons_async() {
@@ -786,22 +790,16 @@ void ProjectList::_update_icons_async() {
 void ProjectList::_load_project_icon(int in_index) {
 	Item &item = _projects.write[in_index];
 
-	Ref<Texture2D> default_icon = get_editor_theme_icon(CACHED_NAME("DefaultProjectIcon"));
-	Ref<Texture2D> icon;
-	if (!item.icon.is_empty()) {
-		Ref<Image> img;
-		img.instantiate();
-		Error err = img->load(item.icon.replace_first("res://", item.path + "/"));
-		if (err == OK) {
-			img->resize(default_icon->get_width(), default_icon->get_height(), Image::INTERPOLATE_LANCZOS);
-			icon = ImageTexture::create_from_image(img);
+	const String card_path = item.path.path_join(ProjectSettings::get_singleton()->get_project_data_dir_name()).path_join(ProjectCard::FILE_NAME);
+	// With no picture the card draws shapes.
+	Ref<Texture2D> picture;
+	if (FileAccess::exists(card_path)) {
+		const Ref<Image> card = Image::load_from_file(card_path);
+		if (card.is_valid()) {
+			picture = ImageTexture::create_from_image(card);
 		}
 	}
-	if (icon.is_null()) {
-		icon = default_icon;
-	}
-
-	item.control->set_project_icon(icon);
+	item.control->set_project_picture(picture);
 }
 
 // Project list updates.
@@ -1069,9 +1067,10 @@ void ProjectList::_create_project_item_control(int in_index) {
 
 	_update_project_control_translatable_fields(item);
 
-	hb->set_project_path(item.path);
-	hb->set_tooltip_text(item.description);
+	// The card has no room for the path, so the tooltip carries it above the description.
+	hb->set_tooltip_text(item.description.is_empty() ? item.path : item.path + "\n" + item.description);
 	hb->set_tags(item.tags, this);
+	hb->set_shape_seed(item.path.hash());
 	hb->set_project_version(item.project_version);
 
 	hb->set_is_favorite(item.favorite);
@@ -1575,9 +1574,12 @@ void ProjectList::register_members() {
 ProjectList::ProjectList() {
 	set_follow_focus(true);
 
-	rows = heap_new(VBoxContainer);
+	rows = heap_new(GridContainer);
+	// An empty column counts as expanded, so a lone card keeps to its half of the grid.
+	rows->set_columns(2);
 	rows->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	rows->add_theme_constant_override("separation", 0);
+	rows->add_theme_constant_override("h_separation", 14 * EDSCALE);
+	rows->add_theme_constant_override("v_separation", 14 * EDSCALE);
 	add_child(rows);
 
 	_config_path = EditorPaths::get_singleton()->get_data_dir().path_join("projects.cfg");

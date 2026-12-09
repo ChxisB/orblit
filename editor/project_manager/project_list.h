@@ -10,6 +10,7 @@
 
 class AcceptDialog;
 class Button;
+class GridContainer;
 class Label;
 class PopupMenu;
 class ProjectList;
@@ -19,12 +20,12 @@ class TextureRect;
 class ProjectListItemControl : public PanelContainer {
 	ORBLIT_CLASS(ProjectListItemControl, PanelContainer)
 
-	HBoxContainer *main_row = nullptr;
+	VBoxContainer *body = nullptr;
 	TextureButton *favorite_button = nullptr;
 
+	PanelContainer *picture_box = nullptr;
 	TextureRect *project_icon = nullptr;
 	Label *project_title = nullptr;
-	Label *project_path = nullptr;
 	Label *last_edited_info = nullptr;
 	Label *project_version = nullptr;
 	Label *missing_pill = nullptr;
@@ -37,6 +38,7 @@ class ProjectListItemControl : public PanelContainer {
 
 	bool project_is_missing = false;
 	bool icon_needs_reload = true;
+	uint32_t shape_seed = 0;
 	bool is_selected = false;
 	bool is_focus_hidden = false;
 	bool is_hovering = false;
@@ -54,6 +56,8 @@ class ProjectListItemControl : public PanelContainer {
 
 	VersionMatchType version_match_type = VersionMatchType::PROJECT_USES_SAME;
 
+	void _fit_picture();
+	void _draw_shapes();
 	void _update_favorite_button_focus_color();
 	void _update_favorite_look();
 	void _favorite_button_pressed();
@@ -73,9 +77,9 @@ protected:
 
 public:
 	void set_project_title(const String &in_title);
-	void set_project_path(const String &in_path);
 	void set_tags(const PackedStringArray &in_tags, ProjectList *in_parent_list);
-	void set_project_icon(const Ref<Texture2D> &in_icon);
+	void set_project_picture(const Ref<Texture2D> &in_picture);
+	void set_shape_seed(uint32_t in_seed);
 	void set_last_edited_info(const String &in_info);
 	void set_project_version(const String &in_version_arg);
 	void set_unsupported_features(PackedStringArray in_features);
@@ -126,7 +130,6 @@ public:
 		PackedStringArray tags;
 		String tag_sort_string;
 		String path;
-		String icon;
 		String main_scene;
 		PackedStringArray unsupported_features;
 		uint64_t last_edited = 0;
@@ -144,7 +147,6 @@ public:
 				const String &in_project_version,
 				const PackedStringArray &in_tags,
 				const String &in_path,
-				const String &in_icon,
 				const String &in_main_scene,
 				const PackedStringArray &in_unsupported_features,
 				uint64_t in_last_edited,
@@ -158,7 +160,6 @@ public:
 			project_version = in_project_version;
 			tags = in_tags;
 			path = in_path;
-			icon = in_icon;
 			main_scene = in_main_scene;
 			unsupported_features = in_unsupported_features;
 			last_edited = in_last_edited;
@@ -197,7 +198,7 @@ private:
 	HashSet<String> _selected_project_paths;
 	String _last_clicked; // Project key
 
-	VBoxContainer *rows = nullptr;
+	GridContainer *rows = nullptr;
 	PopupMenu *project_context_menu = nullptr;
 
 	// Projects scan.

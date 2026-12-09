@@ -84,6 +84,7 @@ void editor_register_icons(const Ref<Theme> &in_theme, bool in_dark_theme, float
 	saturation_exceptions.insert("DefaultProjectIcon");
 	saturation_exceptions.insert("Orblit");
 	saturation_exceptions.insert("OrblitFile");
+	saturation_exceptions.insert("OrblitWordmark");
 	saturation_exceptions.insert("Logo");
 	saturation_exceptions.insert("TitleBarLogo");
 
