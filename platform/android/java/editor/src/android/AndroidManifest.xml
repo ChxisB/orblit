@@ -4,6 +4,10 @@
     <uses-feature
         android:name="android.software.xr.api.openxr"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.vr.headtracking"
+        android:required="false"
+        android:version="1" />
 
     <!-- 6dof motion controllers -->
     <uses-feature android:name="android.hardware.xr.input.controller" android:required="false" />
