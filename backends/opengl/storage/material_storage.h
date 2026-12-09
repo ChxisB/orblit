@@ -538,6 +538,9 @@ public:
 	MaterialStorage();
 	virtual ~MaterialStorage();
 
+	// Lets each shader send one waiting version to the compiler without blocking a frame.
+	void warm_shaders();
+
 	static _FORCE_INLINE_ void store_transform(const Transform3D &in_mtx, float *in_array) {
 		in_array[0] = in_mtx.basis.rows[0][0];
 		in_array[1] = in_mtx.basis.rows[1][0];
