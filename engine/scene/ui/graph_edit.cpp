@@ -825,13 +825,13 @@ void GraphEdit::_notification(int p_what) {
 			v_scrollbar->set_anchor_and_offset(SIDE_TOP, ANCHOR_BEGIN, 0);
 			v_scrollbar->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, 0);
 		} break;
+		case NOTIFICATION_FOCUS_ENTER:
+		case NOTIFICATION_FOCUS_EXIT: {
+			top_layer->queue_redraw();
+		} break;
 		case NOTIFICATION_DRAW: {
 			// Draw background fill.
 			draw_style_box(theme_cache.panel, Rect2(Point2(), get_size()));
-
-			if (has_focus(true)) {
-				draw_style_box(theme_cache.panel_focus, Rect2(Point2(), get_size()));
-			}
 
 			// Draw background grid.
 			if (show_grid) {
@@ -1696,6 +1696,10 @@ void GraphEdit::_update_connections() {
 }
 
 void GraphEdit::_top_layer_draw() {
+	// The focus frame draws above the nodes, so a node at the edge does not cover it.
+	if (has_focus(true)) {
+		top_layer->draw_style_box(theme_cache.panel_focus, Rect2(Point2(), top_layer->get_size()));
+	}
 	if (!box_selecting) {
 		return;
 	}
