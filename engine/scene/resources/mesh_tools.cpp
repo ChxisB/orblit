@@ -44,6 +44,9 @@ void with_vertex_size(uint32_t p_vertex_size, F &&p_work) {
 	}
 }
 
+// The table below holds a quarter more slots than vertices, rounded up to a power of two that must fit 32 bits.
+constexpr uint64_t MAX_REMAP_VERTICES = uint64_t(1) << 30;
+
 // Open addressing over vertex indices, keyed on each vertex's bytes.
 template <uint32_t Size>
 class VertexTable final {
@@ -163,7 +166,7 @@ float get_vertex_score(uint32_t p_position, uint32_t p_live) {
 	return SCORE_BY_POSITION[p_position] + SCORE_BY_VALENCE[MIN(p_live, MAX_SCORED_VALENCE)];
 }
 
-struct VertexState {
+struct VertexState final {
 	// Every triangle at this vertex, a run in CacheOrder::triangles. Drawn triangles stay in the run.
 	uint32_t count = 0;
 	uint32_t start = 0;
@@ -174,7 +177,7 @@ struct VertexState {
 
 // A triangle with a corner in the modeled cache. The low two bits of key count its cached corners, the rest is the triangle.
 // The corners are copied in and packed with the key into two words, so a scan reads one packed list.
-struct Candidate {
+struct Candidate final {
 	// Corner 0 in the low half, corner 1 in the high half.
 	uint64_t corners;
 	// Corner 2 in the low half, the key in the high half.
@@ -269,6 +272,7 @@ class CacheOrder final {
 
 	// Each corner not in the cache comes in ahead of the ring's front. As in FIFO hardware, a later corner ends up
 	// nearer the front. A degenerate triangle names a vertex twice, and it comes in once.
+	// Returns the count of corners that came in, as only the entering tells a vertex named twice from two misses.
 	uint32_t enter_missed(const uint32_t *p_corners) {
 		uint32_t missed = 0;
 		for (uint32_t i = 0; i < 3; i++) {
@@ -410,6 +414,13 @@ public:
 	}
 };
 
+// Marks every vertex unused. An empty remap has a null pointer, which memset must not be given.
+void clear_remap(uint32_t *r_remap, uint64_t p_vertex_count) {
+	if (p_vertex_count > 0) {
+		memset(r_remap, 0xff, p_vertex_count * sizeof(uint32_t));
+	}
+}
+
 // One pass with no branch vectorizes, so the loops that then use the indices need no check of their own.
 bool are_indices_below(Span<uint32_t> p_indices, uint32_t p_limit) {
 	uint32_t largest = 0;
@@ -435,13 +446,14 @@ _FORCE_INLINE_ void number_first_use(uint32_t *r_remap, uint32_t p_vertex, uint3
 
 // Numbers each vertex not yet numbered in the order of its first use, from p_used_count on.
 // Inlined, the count is kept in memory, as the compiler takes the hinted branch to be colder than it is.
+// Returns the new count. A count passed by reference could alias the remap, and would be read again after each store.
 _NO_INLINE_ uint32_t number_first_uses(uint32_t *r_remap, Span<uint32_t> p_indices, uint32_t p_used_count) {
 	uint32_t used_count = p_used_count;
 	const uint32_t *index = p_indices.ptr();
 	const uint32_t *const end = index + p_indices.size();
 	// A store to the remap could change an index read after it, so the compiler reads each index late and alone.
 	// Copied out first, the indices load in pairs. One loop branch serves the whole group.
-	for (; end - index >= FETCH_GROUP; index += FETCH_GROUP) {
+	for (; size_t(end - index) >= FETCH_GROUP; index += FETCH_GROUP) {
 		uint32_t group[FETCH_GROUP];
 		memcpy(group, index, sizeof(group));
 		// Written out, as not every compiler unrolls a loop over the group.
@@ -464,7 +476,8 @@ _NO_INLINE_ uint32_t number_first_uses(uint32_t *r_remap, Span<uint32_t> p_indic
 
 uint32_t generate_vertex_remap(uint32_t *r_remap, Span<uint32_t> p_indices, Span<uint8_t> p_vertices, uint32_t p_vertex_size) {
 	ERR_FAIL_COND_V(p_vertex_size == 0 || p_vertices.size() % p_vertex_size != 0, 0);
-	memset(r_remap, 0xff, p_vertices.size() / p_vertex_size * sizeof(uint32_t));
+	ERR_FAIL_COND_V(p_vertices.size() / p_vertex_size > MAX_REMAP_VERTICES, 0);
+	clear_remap(r_remap, p_vertices.size() / p_vertex_size);
 	uint32_t unique_count = 0;
 	with_vertex_size(p_vertex_size, [&](auto p_size) {
 		unique_count = build_remap<decltype(p_size)::value>(r_remap, p_indices, p_vertices, p_vertex_size);
@@ -474,7 +487,10 @@ uint32_t generate_vertex_remap(uint32_t *r_remap, Span<uint32_t> p_indices, Span
 
 void remap_vertices(uint8_t *r_destination, Span<uint8_t> p_vertices, uint32_t p_vertex_size, Span<uint32_t> p_remap) {
 	ERR_FAIL_COND(p_vertices.size() != size_t(p_remap.size()) * p_vertex_size);
-	LocalVector<uint8_t> copy;
+	if (p_vertices.is_empty()) {
+		return;
+	}
+	LocalVector<uint8_t, uint64_t> copy;
 	const uint8_t *source = p_vertices.ptr();
 	if (source == r_destination) {
 		// A vertex can move to a place whose vertex is not yet read.
@@ -498,6 +514,9 @@ void remap_indices(uint32_t *r_destination, Span<uint32_t> p_indices, Span<uint3
 void optimize_vertex_cache(uint32_t *r_destination, Span<uint32_t> p_indices, uint32_t p_vertex_count) {
 	ERR_FAIL_COND(p_indices.size() % 3 != 0 || p_indices.size() / 3 > MAX_TRIANGLES);
 	ERR_FAIL_COND(!are_indices_below(p_indices, p_vertex_count));
+	if (p_indices.is_empty()) {
+		return;
+	}
 	LocalVector<uint32_t> copy;
 	if (p_indices.ptr() == r_destination) {
 		// Triangles are read in the order they are picked, after earlier ones are written over them.
@@ -517,12 +536,12 @@ void optimize_vertex_cache(uint32_t *r_destination, Span<uint32_t> p_indices, ui
 }
 
 uint32_t optimize_vertex_fetch_remap(uint32_t *r_remap, Span<uint32_t> p_indices, uint32_t p_vertex_count) {
-	memset(r_remap, 0xff, p_vertex_count * sizeof(uint32_t));
+	clear_remap(r_remap, p_vertex_count);
 	uint32_t used_count = 0;
 	for (uint64_t at = 0; at < p_indices.size(); at += FETCH_CHUNK) {
 		const Span<uint32_t> chunk(p_indices.ptr() + at, MIN(FETCH_CHUNK, p_indices.size() - at));
 		if (!are_indices_below(chunk, p_vertex_count)) {
-			memset(r_remap, 0xff, p_vertex_count * sizeof(uint32_t));
+			clear_remap(r_remap, p_vertex_count);
 			ERR_FAIL_V_MSG(0, "An index names a vertex past the last.");
 		}
 		used_count = number_first_uses(r_remap, chunk, used_count);
