@@ -1129,6 +1129,8 @@ DisplaySystemWeb::DisplaySystemWeb(const String &p_rendering_driver, DisplaySyst
 		if (!emscripten_webgl_enable_extension(webgl_ctx, "OVR_multiview2")) {
 			print_verbose("Failed to enable WebXR extension.");
 		}
+		// The shader warm-up polls a program's completion status, which needs the extension enabled.
+		emscripten_webgl_enable_extension(webgl_ctx, "KHR_parallel_shader_compile");
 		RasterizerGLES3::make_current(false);
 
 	} else {

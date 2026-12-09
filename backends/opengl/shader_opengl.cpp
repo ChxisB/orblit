@@ -374,6 +374,8 @@ void ShaderGLES3::_discard_specialization(Version::Specialization &spec, const S
 	glDeleteShader(spec.vert_id);
 	glDeleteProgram(spec.id);
 	spec.id = 0;
+	spec.vert_id = 0;
+	spec.frag_id = 0;
 }
 
 void ShaderGLES3::_finish_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version) {
@@ -695,13 +697,11 @@ bool ShaderGLES3::_is_version_compiled(const Version *p_version) const {
 }
 
 bool ShaderGLES3::_can_warm() const {
-#ifndef WEB_ENABLED // WebGL cannot load program binaries, so its cache never answers.
-	// The cache path loads a program binary, which is already quick.
-	if (shader_cache_dir_valid) {
-		return false;
-	}
-#endif
+#ifdef WEB_ENABLED // Only the browser build is measured, and WebGL cannot load program binaries.
 	return GLES3::Config::get_singleton()->extensions.has("GL_KHR_parallel_shader_compile");
+#else
+	return false;
+#endif
 }
 
 void ShaderGLES3::warm_step() {
