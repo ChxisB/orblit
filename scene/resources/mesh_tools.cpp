@@ -314,6 +314,10 @@ class CacheOrder final {
 	uint32_t find_best_candidate() const {
 		uint32_t best = NO_TRIANGLE;
 		float best_score = -FLT_MAX;
+		// On an Apple M4 the whole order runs a quarter slower when this loop starts 16 bytes into a 64 byte line.
+#if ORBLIT_HAS_CPP_ATTRIBUTE(clang::code_align)
+		[[clang::code_align(64)]]
+#endif
 		for (const Candidate &candidate : Span<Candidate>(candidates, candidate_count)) {
 			const float score = get_candidate_score(candidate) + SCORE_BY_CACHED_CORNERS[candidate.get_key() & 3];
 			// Selects without a branch, as which candidate wins is hard to predict.
