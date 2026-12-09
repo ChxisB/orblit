@@ -224,6 +224,24 @@ TEST_CASE("[WGSL] Input that is not SPIR-V is an error") {
 	CHECK_FALSE(spirv_to_wgsl(truncated, WgslOptions()).ok());
 }
 
+static Vector<uint8_t> module_of_words(const Vector<uint32_t> &p_words) {
+	Vector<uint8_t> bytes;
+	bytes.resize(p_words.size() * 4);
+	memcpy(bytes.ptrw(), p_words.ptr(), bytes.size());
+	return bytes;
+}
+
+TEST_CASE("[WGSL] An id at or above the bound is an error, not a write past the table") {
+	const uint32_t function_op = (5u << 16) | 54u;
+	const Vector<uint32_t> id_past_bound = { 0x07230203, 0x00010300, 0, 2, 0, function_op, 1, 100, 0, 1 };
+	const WgslResult past = spirv_to_wgsl(module_of_words(id_past_bound), WgslOptions());
+	CHECK_FALSE(past.ok());
+	CHECK(past.error.contains("bound"));
+
+	const Vector<uint32_t> huge_bound = { 0x07230203, 0x00010300, 0, 0xffffffffu, 0, function_op, 1, 2, 0, 1 };
+	CHECK_FALSE(spirv_to_wgsl(module_of_words(huge_bound), WgslOptions()).ok());
+}
+
 // The sweep below is a report on the engine's own shaders. It runs when WGSL_SHADER_DIR names a folder of
 // .glsl files, and it writes one .wgsl per stage to WGSL_DUMP_DIR when that is set.
 static String read_include(const String &p_include, void *p_base) {

@@ -100,7 +100,8 @@ static Error _gzip_stream(FileAccess &p_src, FileAccess &p_dst) {
 	in.resize(CHUNK);
 	out.resize(CHUNK);
 	int flush = Z_NO_FLUSH;
-	while (flush != Z_FINISH) {
+	int status = Z_OK;
+	while (flush != Z_FINISH && status == Z_OK) {
 		const uint64_t got = p_src.get_buffer(in.ptrw(), CHUNK);
 		flush = got < static_cast<uint64_t>(CHUNK) ? Z_FINISH : Z_NO_FLUSH;
 		strm.next_in = in.ptrw();
@@ -108,12 +109,13 @@ static Error _gzip_stream(FileAccess &p_src, FileAccess &p_dst) {
 		do {
 			strm.next_out = out.ptrw();
 			strm.avail_out = CHUNK;
-			deflate(&strm, flush);
+			status = deflate(&strm, flush);
 			p_dst.store_buffer(out.ptr(), CHUNK - strm.avail_out);
-		} while (strm.avail_out == 0);
+		} while (status == Z_OK && strm.avail_out == 0);
 	}
 	deflateEnd(&strm);
-	return p_dst.get_error();
+	// Z_STREAM_END only comes with the last flush, so any other status left a truncated file.
+	return status == Z_STREAM_END ? p_dst.get_error() : FAILED;
 }
 
 Error EditorExportPlatformWeb::_gzip_in_place(const String &p_path) {
