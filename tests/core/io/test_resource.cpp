@@ -661,6 +661,8 @@ TEST_CASE("[ResourceLoader] Loads started from a pool task release their tokens"
 	CHECK(ObjectRegistry::get_object_count() == baseline);
 }
 
+// A template build has no editor hint, so its uid lookup never asks the loaders.
+#ifdef TOOLS_ENABLED
 class UidCountingLoader final : public ResourceFormatLoader {
 public:
 	mutable int uid_asks = 0;
@@ -695,5 +697,6 @@ TEST_CASE("[ResourceLoader] A uid lookup asks only loaders that recognize the pa
 	Engine::get_singleton()->set_editor_hint(was_editor);
 	ResourceLoader::remove_resource_format_loader(counter);
 }
+#endif // TOOLS_ENABLED
 
 } // namespace TestResource
