@@ -132,6 +132,8 @@ function summarize(m, frames, minDraws) {
     compileMs: m.compileMs,
     firstFrameMs: m.frames.find((f) => f.draws > 0).at,
     sceneFrameMs: m.frames[first].at,
+    sceneFrameWorkMs: m.frames[first].work,
+    longestFrameMs: Math.max(...m.frames.slice(0, first + frames).map((f) => f.work)),
     workMedianMs: pct(work, 0.5), workP99Ms: pct(work, 0.99),
     gapMedianMs: pct(gaps, 0.5), gapP99Ms: pct(gaps, 0.99),
     callsPerFrame: steady.reduce((a, f) => a + f.calls, 0) / steady.length,
