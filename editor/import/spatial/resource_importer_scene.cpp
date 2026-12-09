@@ -2810,6 +2810,36 @@ void ResourceImporterScene::_apply_mesh_override(const Dictionary &in_mesh_setti
 	}
 }
 
+void ResourceImporterScene::_apply_mesh_settings(ImporterMeshInstance3D *in_node_arg, Dictionary &out_mesh_settings, MeshJob &out_job, bool &out_bake_lightmaps) {
+	// The import file stores only changed options, and post import plugins read them all.
+	List<ImportOption> iopts;
+	get_internal_import_options(INTERNAL_IMPORT_CATEGORY_MESH, &iopts);
+	for (const ImportOption &E : iopts) {
+		if (!out_mesh_settings.has(E.option.name)) {
+			out_mesh_settings[E.option.name] = E.default_value;
+		}
+	}
+
+	_apply_mesh_override(out_mesh_settings, "generate/shadow_meshes", out_job.create_shadow_mesh);
+	_apply_mesh_override(out_mesh_settings, "generate/lightmap_uv", out_bake_lightmaps);
+	_apply_mesh_override(out_mesh_settings, "generate/lods", out_job.generate_lods);
+
+	if (out_mesh_settings.has("lods/normal_merge_angle")) {
+		out_job.normal_merge_angle = out_mesh_settings["lods/normal_merge_angle"];
+	}
+
+	if (bool(out_mesh_settings.get("save_to_file/enabled", false))) {
+		out_job.save_to_file = out_mesh_settings.get("save_to_file/path", String());
+		if (!ResourceUID::ensure_path(out_job.save_to_file).is_resource_file()) {
+			out_job.save_to_file = "";
+		}
+	}
+
+	for (int i = 0; i < post_importer_plugins.size(); i++) {
+		post_importer_plugins.write[i]->internal_process(EditorScenePostImportPlugin::INTERNAL_IMPORT_CATEGORY_MESH, nullptr, in_node_arg, out_job.mesh, out_mesh_settings);
+	}
+}
+
 void ResourceImporterScene::_add_mesh_job(ImporterMeshInstance3D *in_node_arg, const MeshGenerateOptions &in_options, MeshJobs &out_jobs) {
 	MeshJob job;
 	job.mesh = in_node_arg->get_mesh();
@@ -2818,38 +2848,9 @@ void ResourceImporterScene::_add_mesh_job(ImporterMeshInstance3D *in_node_arg, c
 	bool bake_lightmaps = in_options.light_bake_mode == LIGHT_BAKE_STATIC_LIGHTMAPS;
 
 	String mesh_id = job.mesh->get_meta("import_id", job.mesh->get_name());
-
 	if (!mesh_id.is_empty() && in_options.mesh_data.has(mesh_id)) {
 		Dictionary mesh_settings = in_options.mesh_data[mesh_id];
-		{
-			//fill node settings for this node with default values
-			List<ImportOption> iopts;
-			get_internal_import_options(INTERNAL_IMPORT_CATEGORY_MESH, &iopts);
-			for (const ImportOption &E : iopts) {
-				if (!mesh_settings.has(E.option.name)) {
-					mesh_settings[E.option.name] = E.default_value;
-				}
-			}
-		}
-
-		_apply_mesh_override(mesh_settings, "generate/shadow_meshes", job.create_shadow_mesh);
-		_apply_mesh_override(mesh_settings, "generate/lightmap_uv", bake_lightmaps);
-		_apply_mesh_override(mesh_settings, "generate/lods", job.generate_lods);
-
-		if (mesh_settings.has("lods/normal_merge_angle")) {
-			job.normal_merge_angle = mesh_settings["lods/normal_merge_angle"];
-		}
-
-		if (bool(mesh_settings.get("save_to_file/enabled", false))) {
-			job.save_to_file = mesh_settings.get("save_to_file/path", String());
-			if (!ResourceUID::ensure_path(job.save_to_file).is_resource_file()) {
-				job.save_to_file = "";
-			}
-		}
-
-		for (int i = 0; i < post_importer_plugins.size(); i++) {
-			post_importer_plugins.write[i]->internal_process(EditorScenePostImportPlugin::INTERNAL_IMPORT_CATEGORY_MESH, nullptr, in_node_arg, job.mesh, mesh_settings);
-		}
+		_apply_mesh_settings(in_node_arg, mesh_settings, job, bake_lightmaps);
 	}
 
 	if (bake_lightmaps) {
