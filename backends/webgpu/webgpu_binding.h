@@ -339,6 +339,7 @@ void buffer_unmap(const Buffer &in_buffer_arg);
 [[nodiscard]] Future shader_module_check(const ShaderModule &in_module);
 
 [[nodiscard]] BindGroupLayout bind_group_layout_create(const BindGroupLayoutEntry *in_entries, int in_count);
+// An invalid handle when in_count is above MAX_BIND_GROUPS. This file takes no engine headers, so it cannot print why.
 [[nodiscard]] PipelineLayout pipeline_layout_create(const BindGroupLayout *const *in_layouts, int in_count);
 [[nodiscard]] BindGroup bind_group_create(const BindGroupLayout &in_layout, const BindGroupEntry *in_entries, int in_count);
 [[nodiscard]] Future compute_pipeline_create(const PipelineLayout &in_layout, const ShaderModule &in_module, const char *in_entry);
