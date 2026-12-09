@@ -1,7 +1,8 @@
 // Serves an exported Web build and records start-up and frame numbers in headless Chrome.
-// Usage: node web_baseline.mjs <export dir> <page name> [--frames 600] [--runs 3] [--min-draws 30] [--timeout 240]
+// Usage: node web_baseline.mjs <export dir> <page name> [--frames 600] [--runs 3] [--min-draws 30] [--timeout 240] [--mode frames|calls|profile] [--shot out.png]
+// frames wraps only the draw calls. calls counts every GL call. profile samples the CPU and splits engine, glue and browser time.
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, statSync } from 'node:fs';
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { extname, join, normalize } from 'node:path';
@@ -10,9 +11,11 @@ import { gzipSync } from 'node:zlib';
 const CHROME = process.env.CHROME ?? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.wasm': 'application/wasm', '.json': 'application/json' };
 
-// Runs before the page's own scripts. A wrapped GL call costs a little itself, so glMs is an upper bound.
-const PROBE = `(() => {
-  const m = { frames: [], glMs: 0, draws: 0, compileMs: 0 };
+// Runs before the page's own scripts. Wrapping a GL call costs time of its own, so frames mode wraps
+// only the draw calls and calls mode counts without reading the clock.
+const probe = (mode) => `(() => {
+  const mode = ${JSON.stringify(mode)};
+  const m = { frames: [], draws: 0, compileMs: 0, calls: {}, blockMs: {} };
   window.__m = m;
   const instantiate = WebAssembly.instantiateStreaming.bind(WebAssembly);
   WebAssembly.instantiateStreaming = async (...a) => {
@@ -23,20 +26,26 @@ const PROBE = `(() => {
     for (const k of Object.getOwnPropertyNames(proto)) {
       const f = Object.getOwnPropertyDescriptor(proto, k).value;
       if (typeof f !== 'function' || k === 'constructor') continue;
+      const draw = /^(draw|multiDraw)/.test(k);
+      if (!draw && mode !== 'calls') continue;
       proto[k] = function (...a) {
+        if (draw) m.draws++;
+        if (mode !== 'calls') return f.apply(this, a);
+        const key = k.startsWith('get') ? k + '(' + a[0] + ')' : k;
+        m.calls[key] = (m.calls[key] ?? 0) + 1;
+        if (!/^(get|finish|flush|readPixels|clientWait|waitSync)/.test(k)) return f.apply(this, a);
         const s = performance.now();
         const r = f.apply(this, a);
-        m.glMs += performance.now() - s;
-        if (k.startsWith('draw')) m.draws++;
+        m.blockMs[key] = (m.blockMs[key] ?? 0) + performance.now() - s;
         return r;
       };
     }
   }
   const raf = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = (cb) => raf((t) => {
-    const s = performance.now(), gl = m.glMs, d = m.draws;
+    const s = performance.now(), d = m.draws;
     cb(t);
-    m.frames.push({ at: s, work: performance.now() - s, gl: m.glMs - gl, draws: m.draws - d });
+    m.frames.push({ at: s, work: performance.now() - s, draws: m.draws - d, calls: mode === 'calls' ? Object.values(m.calls).reduce((a, b) => a + b, 0) : 0 });
   });
 })();`;
 
@@ -96,12 +105,40 @@ function summarize(m, frames, minDraws) {
     sceneFrameMs: m.frames[first].at,
     workMedianMs: pct(work, 0.5), workP99Ms: pct(work, 0.99),
     gapMedianMs: pct(gaps, 0.5), gapP99Ms: pct(gaps, 0.99),
-    glShare: steady.reduce((a, f) => a + f.gl, 0) / work.reduce((a, b) => a + b, 0),
+    callsPerFrame: steady.reduce((a, f) => a + f.calls, 0) / steady.length,
     drawsPerFrame: steady.reduce((a, f) => a + f.draws, 0) / steady.length,
   };
 }
 
-async function runOnce(url, frames, minDraws, timeoutMs) {
+const WARMUP_FRAMES = 60;
+
+// Self time per category from a V8 CPU profile. Wasm is the engine, js is Emscripten glue and page code,
+// native is the browser's own code such as WebGL calls, idle is time between frames.
+function splitProfile(profile) {
+  const byId = new Map(profile.nodes.map((n) => [n.id, n]));
+  const self = new Map();
+  profile.samples.forEach((id, i) => self.set(id, (self.get(id) ?? 0) + (profile.timeDeltas[i] ?? 0)));
+  const total = { wasm: 0, js: 0, native: 0, idle: 0, gc: 0 };
+  const top = new Map();
+  for (const [id, us] of self) {
+    const { functionName: fn, url } = byId.get(id).callFrame;
+    let cat = 'native';
+    if (url.startsWith('wasm://')) cat = 'wasm';
+    else if (url) cat = 'js';
+    else if (fn === '(idle)') cat = 'idle';
+    else if (fn === '(garbage collector)') cat = 'gc';
+    total[cat] += us / 1000;
+    const key = `${cat}:${fn || '(anonymous)'}`;
+    top.set(key, (top.get(key) ?? 0) + us / 1000);
+  }
+  const busy = total.wasm + total.js + total.native + total.gc;
+  const rows = [...top].sort((a, b) => b[1] - a[1]).slice(0, 25).map(([k, ms]) => [k, Number((ms / busy).toFixed(4))]);
+  return { totalMs: busy, share: Object.fromEntries(Object.entries(total).map(([k, v]) => [k, Number((v / busy).toFixed(4))])), top: rows };
+}
+
+const evaluate = async (cdp, expression) => (await cdp.send('Runtime.evaluate', { expression, returnByValue: true })).result?.result?.value;
+
+async function runOnce(url, o) {
   const { chrome, port } = launchChrome();
   const cdp = await connect(await port);
   const errors = [];
@@ -118,31 +155,54 @@ async function runOnce(url, frames, minDraws, timeoutMs) {
   await cdp.send('Runtime.enable');
   await cdp.send('Log.enable');
   await cdp.send('Page.enable');
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: PROBE });
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', { source: probe(o.mode) });
   await cdp.send('Page.navigate', { url });
-  const deadline = Date.now() + timeoutMs;
-  let m;
-  for (;;) {
-    m = (await cdp.send('Runtime.evaluate', { expression: 'JSON.stringify(window.__m)', returnByValue: true })).result?.result?.value;
-    m = m && JSON.parse(m);
-    const first = m ? m.frames.findIndex((f) => f.draws >= minDraws) : -1;
-    if (errors.length || (first >= 0 && m.frames.length - first >= frames)) break;
-    if (Date.now() > deadline) break;
-    await sleep(500);
+  const deadline = Date.now() + o.timeoutMs;
+  const read = async () => JSON.parse((await evaluate(cdp, 'JSON.stringify(window.__m)')) ?? 'null');
+  const sceneFrame = (m) => (m ? m.frames.findIndex((f) => f.draws >= o.minDraws) : -1);
+  const waitFor = async (done) => {
+    for (;;) {
+      const m = await read();
+      if (errors.length || (m && done(m)) || Date.now() > deadline) return m;
+      await sleep(250);
+    }
+  };
+  let m = await waitFor((x) => sceneFrame(x) >= 0 && x.frames.length - sceneFrame(x) >= WARMUP_FRAMES);
+  let extra = {};
+  if (!errors.length && sceneFrame(m) >= 0 && o.mode !== 'frames') {
+    const before = m;
+    if (o.mode === 'profile') {
+      await cdp.send('Profiler.enable');
+      await cdp.send('Profiler.setSamplingInterval', { interval: 100 });
+      await cdp.send('Profiler.start');
+    }
+    m = await waitFor((x) => x.frames.length - before.frames.length >= o.frames);
+    if (o.mode === 'profile') extra = { profile: splitProfile((await cdp.send('Profiler.stop')).result.profile) };
+    else {
+      const n = m.frames.length - before.frames.length;
+      const per = Object.entries(m.calls).map(([k, v]) => [k, (v - (before.calls[k] ?? 0)) / n]).filter(([, v]) => v > 0.01);
+      const blocked = Object.fromEntries(Object.entries(m.blockMs).map(([k, v]) => [k, Number(((v - (before.blockMs[k] ?? 0)) / n).toFixed(3))]));
+      extra = { blockedMsPerFrame: blocked, callsPerFrame: Object.fromEntries(per.sort((a, b) => b[1] - a[1]).slice(0, 70).map(([k, v]) => [k, Number(v.toFixed(2))])) };
+    }
+  } else if (!errors.length) {
+    m = await waitFor((x) => sceneFrame(x) >= 0 && x.frames.length - sceneFrame(x) >= o.frames);
   }
+  if (o.shot) writeFileSync(o.shot, Buffer.from((await cdp.send('Page.captureScreenshot')).result.data, 'base64'));
   cdp.close();
   chrome.kill();
   if (errors.length) throw new Error(`the page logged an engine error: ${errors[0]}`);
-  if (!m || m.frames.findIndex((f) => f.draws >= minDraws) < 0) {
+  if (!m || sceneFrame(m) < 0) {
     const most = m ? Math.max(0, ...m.frames.map((f) => f.draws)) : 0;
     throw new Error(`the page drew no scene frame (${m?.frames.length ?? 0} frames, at most ${most} draws in one). Last log: ${logs.slice(-6).join(' | ')}`);
   }
-  return summarize(m, frames, minDraws);
+  return { ...summarize(m, o.frames, o.minDraws), ...extra };
 }
 
 const [dir, page, ...rest] = process.argv.slice(2);
 const opt = (name, def) => Number(rest[rest.indexOf(`--${name}`) + 1] || def);
-const frames = opt('frames', 600), runs = opt('runs', 3), minDraws = opt('min-draws', 30), timeoutMs = opt('timeout', 240) * 1000;
+const mode = rest.includes('--mode') ? rest[rest.indexOf('--mode') + 1] : 'frames';
+const o = { frames: opt('frames', 600), minDraws: opt('min-draws', 30), timeoutMs: opt('timeout', 240) * 1000, mode, shot: rest.includes('--shot') ? rest[rest.indexOf('--shot') + 1] : undefined };
+const runs = opt('runs', 3);
 const root = normalize(dir);
 const server = await serve(root);
 const base = page.replace(/\.html$/, '');
@@ -155,7 +215,7 @@ const sizes = Object.fromEntries(['wasm', 'opack'].flatMap((ext) => {
 const results = [];
 let failed = false;
 for (let i = 0; i < runs && !failed; i++) {
-  try { results.push(await runOnce(`http://127.0.0.1:${server.address().port}/${page}`, frames, minDraws, timeoutMs)); } catch (e) { console.error(e.message); failed = true; }
+  try { results.push(await runOnce(`http://127.0.0.1:${server.address().port}/${page}`, o)); } catch (e) { console.error(e.message); failed = true; }
 }
 server.close();
 console.log(JSON.stringify({ sizes, results }, null, 2));
