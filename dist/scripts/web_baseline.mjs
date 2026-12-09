@@ -22,6 +22,28 @@ const probe = (mode) => `(() => {
     const s = performance.now();
     try { return await instantiate(...a); } finally { m.compileMs += performance.now() - s; }
   };
+  // A key starting with ~ counts the calls that repeat what the context already holds.
+  const held = new Map(), loc = new WeakMap();
+  let unit = 0;
+  const same = (key, v) => { const r = held.get(key) === v; held.set(key, v); return r; };
+  // Emscripten passes the whole heap view with an offset and a length, so compare only that slice.
+  const uniformBits = (a) => {
+    const i = a.findIndex((x, n) => n > 0 && typeof x === 'object');
+    if (i < 0) return a.slice(1).join('|');
+    const len = a[i + 2], view = len ? a[i].subarray(a[i + 1] ?? 0, (a[i + 1] ?? 0) + len) : a[i];
+    return a.slice(1, i).join('|') + '|' + Array.from(view).join();
+  };
+  const repeats = (k, ctx, a) => {
+    if (k === 'activeTexture') { const r = unit === a[0]; unit = a[0]; return r; }
+    if (k === 'bindTexture') return same('t' + unit + ':' + a[0], a[1]);
+    if (k === 'useProgram' || k === 'bindVertexArray') return same(k, a[0]);
+    if (k === 'bindBuffer') return same('b' + a[0], a[1]);
+    if (k === 'blendEquation' || k === 'blendFuncSeparate') return same(k, a.join());
+    if (k === 'enable' || k === 'disable') return same('e' + a[0], k);
+    if (!k.startsWith('uniform') || !a[0]) return false;
+    const v = uniformBits(a);
+    const r = loc.get(a[0]) === v; loc.set(a[0], v); return r;
+  };
   for (const proto of [WebGLRenderingContext.prototype, WebGL2RenderingContext.prototype]) {
     for (const k of Object.getOwnPropertyNames(proto)) {
       const f = Object.getOwnPropertyDescriptor(proto, k).value;
@@ -33,6 +55,7 @@ const probe = (mode) => `(() => {
         if (mode !== 'calls') return f.apply(this, a);
         const key = k.startsWith('get') ? k + '(' + a[0] + ')' : k;
         m.calls[key] = (m.calls[key] ?? 0) + 1;
+        if (repeats(k, this, a)) m.calls['~' + k] = (m.calls['~' + k] ?? 0) + 1;
         if (!/^(get|finish|flush|readPixels|clientWait|waitSync)/.test(k)) return f.apply(this, a);
         const s = performance.now();
         const r = f.apply(this, a);
@@ -45,7 +68,7 @@ const probe = (mode) => `(() => {
   window.requestAnimationFrame = (cb) => raf((t) => {
     const s = performance.now(), d = m.draws;
     cb(t);
-    m.frames.push({ at: s, work: performance.now() - s, draws: m.draws - d, calls: mode === 'calls' ? Object.values(m.calls).reduce((a, b) => a + b, 0) : 0 });
+    m.frames.push({ at: s, work: performance.now() - s, draws: m.draws - d, calls: mode === 'calls' ? Object.entries(m.calls).reduce((a, [k, v]) => a + (k[0] === '~' ? 0 : v), 0) : 0 });
   });
 })();`;
 
