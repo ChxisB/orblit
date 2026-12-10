@@ -10,7 +10,7 @@
 #define collision_solver sat_calculate_penetration
 //#define collision_solver gjk_epa_calculate_penetration
 
-bool OrblitCollisionSolver3D::solve_static_world_boundary(const OrblitShape3D *p_shape_A, const Transform3D &p_transform_A, const OrblitShape3D *p_shape_B, const Transform3D &p_transform_B, CallbackResult p_result_callback, void *p_userdata, bool p_swap_result, real_t p_margin) {
+bool OrblitCollisionSolver3D::solve_static_world_boundary(const OrblitShape3D *p_shape_A, const Transform3D &p_transform_A, const OrblitShape3D *p_shape_B, const Transform3D &p_transform_B, CallbackResult p_result_callback, void *p_userdata, bool p_swap_result, real_t p_margin, real_t p_plane_margin) {
 	const OrblitWorldBoundaryShape3D *world_boundary = static_cast<const OrblitWorldBoundaryShape3D *>(p_shape_A);
 	if (p_shape_B->get_type() == PS3DE::SHAPE_WORLD_BOUNDARY) {
 		return false;
@@ -42,14 +42,14 @@ bool OrblitCollisionSolver3D::solve_static_world_boundary(const OrblitShape3D *p
 	bool found = false;
 
 	for (int i = 0; i < support_count; i++) {
-		supports[i] += p_margin * supports[i].normalized();
-		supports[i] = p_transform_B.xform(supports[i]);
+		// The margins grow each side toward the other, so the reported points sit the margin deeper than the shapes.
+		supports[i] = p_transform_B.xform(supports[i]) - p.normal * p_margin;
 		if (p.distance_to(supports[i]) >= 0) {
 			continue;
 		}
 		found = true;
 
-		Vector3 support_A = p.project(supports[i]);
+		Vector3 support_A = p.project(supports[i]) + p.normal * p_plane_margin;
 
 		if (p_result_callback) {
 			if (p_swap_result) {
@@ -359,9 +359,9 @@ bool OrblitCollisionSolver3D::solve_static(const OrblitShape3D *p_shape_A, const
 		}
 
 		if (swap) {
-			return solve_static_world_boundary(p_shape_B, p_transform_B, p_shape_A, p_transform_A, p_result_callback, p_userdata, true, p_margin_A);
+			return solve_static_world_boundary(p_shape_B, p_transform_B, p_shape_A, p_transform_A, p_result_callback, p_userdata, true, p_margin_A, p_margin_B);
 		} else {
-			return solve_static_world_boundary(p_shape_A, p_transform_A, p_shape_B, p_transform_B, p_result_callback, p_userdata, false, p_margin_B);
+			return solve_static_world_boundary(p_shape_A, p_transform_A, p_shape_B, p_transform_B, p_result_callback, p_userdata, false, p_margin_B, p_margin_A);
 		}
 
 	} else if (type_A == PS3DE::SHAPE_SEPARATION_RAY) {

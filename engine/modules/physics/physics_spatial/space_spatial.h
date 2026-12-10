@@ -138,7 +138,7 @@ public:
 	_FORCE_INLINE_ real_t get_body_angular_velocity_sleep_threshold() const { return body_angular_velocity_sleep_threshold; }
 	_FORCE_INLINE_ real_t get_body_time_to_sleep() const { return body_time_to_sleep; }
 
-	void update();
+	void update(OrblitCrew3D &p_crew);
 	void setup();
 	void call_queries();
 

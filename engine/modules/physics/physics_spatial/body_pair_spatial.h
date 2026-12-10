@@ -4,7 +4,9 @@
 #pragma once
 
 #include "body_spatial.h"
+#include "box_box_spatial.h"
 #include "constraint_spatial.h"
+#include "contact_solver_spatial.h"
 #include "soft_body_spatial.h"
 
 #include "core/containers/local_vector.h"
@@ -66,20 +68,76 @@ class OrblitBodyPair3D : public OrblitBodyContact3D {
 
 	Vector3 offset_B; //use local A coordinates to avoid numerical issues on collision detection
 
-	Contact contacts[MAX_CONTACTS];
+	using Row = OrblitContactSolver3D::Row;
+	using Friction = OrblitContactSolver3D::Friction;
+
+	struct PairContact : Contact {
+		Row normal_row;
+		real_t lever = 0.0; // Distance from the friction center. It sets the contact's share of the twist limit.
+		Vector3 normal_B; // The normal in B's frame, so it turns with B while the narrow phase is skipped.
+	};
+
+	// Where B sat in A's frame when the narrow phase last ran. While B has not moved past Jolt's limits in that
+	// frame since, the contacts still hold and the narrow phase is skipped. A pile that settles as a whole moves
+	// every body but keeps most pairs still in this frame.
+	// Setup reads these for every pair, touching or not, so they sit ahead of the contacts in the same cache lines
+	// as the bodies.
+	Vector3 cached_offset;
+	Basis cached_turn;
+	uint32_t cached_version_A = 0;
+	uint32_t cached_version_B = 0;
+	bool cache_valid = false;
+	// The axis that last parted two boxes. Any axis is a fair first guess.
+	uint8_t box_separating_axis = 0;
 	int contact_count = 0;
+
+	real_t inv_mass_A = 0.0;
+	real_t inv_mass_B = 0.0;
+	real_t friction = 0.0;
+
+	// The whole pair grips once, at the center of its contacts. See OrblitContactSolver3D::Friction.
+	Friction central;
+	PairContact contacts[MAX_CONTACTS];
+
+	static constexpr real_t CACHE_MAX_TRAVEL_SQ = 0.001 * 0.001;
+	// A turn by angle a moves a basis by 4 (1 - cos a) squared, against 3 for the whole basis at any scale. This
+	// is 2 degrees.
+	static constexpr real_t CACHE_MAX_TURN = (4.0 / 3.0) * (1.0 - 0.9993908270190958);
+
+	[[nodiscard]] static bool _is_turn_near(const Basis &p_from, const Basis &p_to);
+	[[nodiscard]] bool _is_cache_fresh() const;
+	void _turn_normals();
+
+	// The points one narrow phase pass reports, before they are cut down to the contacts.
+	struct Candidates;
 
 	static void _contact_added_callback(const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B, const Vector3 &normal, void *p_userdata);
 
-	void contact_added_callback(const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B, const Vector3 &normal);
+	void contact_added_callback(Candidates &p_found, const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B);
+	void add_box_contacts(Candidates &r_found, const OrblitBoxBox3D::Manifold &p_manifold) const;
+	void merge_contacts(const Candidates &p_found);
 
 	void validate_contacts();
+	void find_contacts();
+	void prepare_contacts();
+	// The impulse each contact reports and the speed each must part at. It reads the bodies only, so setup runs it.
+	void prepare_response(real_t p_step);
+	void build_row(Row &r_row, const Vector3 &p_direction, const Vector3 &p_rA, const Vector3 &p_rB) const;
+	void build_friction(const Vector3 &p_normal, const Vector3 &p_rA, const Vector3 &p_rB);
+	[[nodiscard]] Vector3 get_friction_impulse() const;
 	bool _test_ccd(real_t p_step, OrblitBody3D *p_A, int p_shape_A, const Transform3D &p_xform_A, OrblitBody3D *p_B, int p_shape_B, const Transform3D &p_xform_B);
 
 public:
 	virtual bool setup(real_t p_step) override;
 	virtual bool pre_solve(real_t p_step) override;
-	virtual void solve(real_t p_step) override;
+	// The contact solver solves every body pair, so there is nothing left to do here.
+	virtual void solve(real_t p_step) override {}
+	virtual OrblitBodyPair3D *get_body_pair() override { return this; }
+
+	// Copies the contacts out for the contact solver, which fills in the velocity slots.
+	void write_contacts(OrblitContactSolver3D::Pair &r_pair) const;
+	// Takes back the impulses the contact solver found.
+	void read_contacts(const OrblitContactSolver3D::Pair &p_pair);
 
 	OrblitBodyPair3D(OrblitBody3D *p_A, int p_shape_A, OrblitBody3D *p_B, int p_shape_B);
 	~OrblitBodyPair3D();
