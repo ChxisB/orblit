@@ -5,9 +5,9 @@
 
 namespace WebGPU {
 
-static_assert(sizeof(TextureDesc) == 8 * sizeof(uint32_t), "The JavaScript side reads eight values.");
+static_assert(sizeof(TextureDesc) == 9 * sizeof(uint32_t), "The JavaScript side reads nine values.");
 static_assert(sizeof(TextureViewDesc) == 6 * sizeof(uint32_t), "The JavaScript side reads six values.");
-static_assert(sizeof(SamplerDesc) == 7 * sizeof(uint32_t), "The JavaScript side reads seven values.");
+static_assert(sizeof(SamplerDesc) == 10 * sizeof(uint32_t), "The JavaScript side reads ten values.");
 static_assert(sizeof(BindGroupLayoutEntry) == 6 * sizeof(uint32_t), "The JavaScript side reads six values an entry.");
 static_assert(sizeof(BindGroupEntry) == 6 * sizeof(uint32_t), "The JavaScript side reads six values an entry.");
 static_assert(sizeof(BufferCopy) == 3 * sizeof(uint32_t), "The JavaScript side reads three values.");
@@ -41,6 +41,14 @@ int error_count() {
 
 int last_error(char *out_buf_arg, int in_cap) {
 	return orblit_js_gpu_last_error(out_buf_arg, in_cap);
+}
+
+uint32_t device_limit(const char *in_name_arg) {
+	return static_cast<uint32_t>(orblit_js_gpu_device_limit(in_name_arg));
+}
+
+bool device_has_feature(const char *in_feature) {
+	return orblit_js_gpu_device_has_feature(in_feature) != 0;
 }
 
 Buffer buffer_create(uint32_t in_size_arg, uint32_t in_usage, bool in_mapped_at_creation) {
