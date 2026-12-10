@@ -527,6 +527,8 @@ PhysicsSystem3D::PhysicsSystem3D() {
 	// PhysicsSystem3D
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/sleep_threshold_linear", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m/s"), 0.1);
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/sleep_threshold_angular", PROPERTY_HINT_RANGE, U"0,90,0.1,radians_as_degrees,suffix:°/s"), Math::deg_to_rad(8.0));
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/max_linear_velocity", PROPERTY_HINT_RANGE, "1,10000,0.1,or_greater,suffix:m/s"), 500.0);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/max_angular_velocity", PROPERTY_HINT_RANGE, U"1,1000,0.1,or_greater,suffix:rad/s"), 15.0 * Math::PI);
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/time_before_sleep", PROPERTY_HINT_RANGE, "0,5,0.01,or_greater,suffix:s"), 0.5);
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "physics/spatial/solver/solver_iterations", PROPERTY_HINT_RANGE, "1,32,1,or_greater"), 16);
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_recycle_radius", PROPERTY_HINT_RANGE, "0,0.1,0.001,or_greater,suffix:m"), 0.01);
