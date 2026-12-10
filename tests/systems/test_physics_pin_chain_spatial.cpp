@@ -118,14 +118,15 @@ static Vector3 first_chain_end(int p_chain_count) {
 	const RID link_shape = system->box_shape_create();
 	system->shape_set_data(link_shape, Vector3(0.1, LINK_HALF, 0.1));
 
-	LocalVector<RID> rids;
+	LocalVector<RID> bodies;
+	LocalVector<RID> joints;
 	auto add_body = [&](RID p_shape, const Vector3 &p_at, PS3DE::BodyMode p_mode) {
 		const RID body = system->body_create();
 		system->body_set_mode(body, p_mode);
 		system->body_set_space(body, space);
 		system->body_add_shape(body, p_shape);
 		system->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), p_at));
-		rids.push_back(body);
+		bodies.push_back(body);
 		return body;
 	};
 
@@ -138,7 +139,7 @@ static Vector3 first_chain_end(int p_chain_count) {
 			const RID link = add_body(link_shape, Vector3(x, 9.75 - 2 * LINK_HALF * i, 0), PS3DE::BODY_MODE_RIGID);
 			const RID joint = system->joint_create();
 			system->joint_make_pin(joint, above, hold, link, Vector3(0, LINK_HALF, 0));
-			rids.push_back(joint);
+			joints.push_back(joint);
 			hold = Vector3(0, -LINK_HALF, 0);
 			above = link;
 		}
@@ -154,8 +155,12 @@ static Vector3 first_chain_end(int p_chain_count) {
 	}
 	const Vector3 end = Transform3D(system->body_get_state(first_end, PS3DE::BODY_STATE_TRANSFORM)).origin;
 
-	for (const RID &rid : rids) {
-		system->free_rid(rid);
+	// A joint goes before the bodies it joins.
+	for (const RID &joint : joints) {
+		system->free_rid(joint);
+	}
+	for (const RID &body : bodies) {
+		system->free_rid(body);
 	}
 	system->free_rid(link_shape);
 	system->free_rid(anchor_shape);
