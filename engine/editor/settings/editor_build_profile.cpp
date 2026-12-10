@@ -49,7 +49,6 @@ const char *EditorBuildProfile::build_option_identifiers[BUILD_OPTION_MAX] = {
 	"module_physics_planar_enabled",
 	"disable_physics_spatial",
 	"module_physics_spatial_enabled",
-	"module_jolt_physics_enabled",
 	"module_text_system_fallback_enabled",
 	"module_text_system_advanced_enabled",
 	"module_freetype_enabled",
@@ -83,7 +82,6 @@ const bool EditorBuildProfile::build_option_disabled_by_default[BUILD_OPTION_MAX
 	false, // PHYSICS_ORBLIT_2D
 	false, // PHYSICS_3D
 	false, // PHYSICS_ORBLIT_3D
-	false, // PHYSICS_JOLT
 	true, // TEXT_SYSTEM_FALLBACK
 	false, // TEXT_SYSTEM_ADVANCED
 	false, // DYNAMIC_FONTS
@@ -117,7 +115,6 @@ const bool EditorBuildProfile::build_option_disable_values[BUILD_OPTION_MAX] = {
 	false, // PHYSICS_ORBLIT_2D
 	true, // PHYSICS_3D
 	false, // PHYSICS_ORBLIT_3D
-	false, // PHYSICS_JOLT
 	false, // TEXT_SYSTEM_FALLBACK
 	false, // TEXT_SYSTEM_ADVANCED
 	false, // DYNAMIC_FONTS
@@ -151,7 +148,6 @@ const bool EditorBuildProfile::build_option_explicit_use[BUILD_OPTION_MAX] = {
 	false, // PHYSICS_ORBLIT_2D
 	false, // PHYSICS_3D
 	false, // PHYSICS_ORBLIT_3D
-	false, // PHYSICS_JOLT
 	false, // TEXT_SYSTEM_FALLBACK
 	false, // TEXT_SYSTEM_ADVANCED
 	false, // DYNAMIC_FONTS
@@ -184,7 +180,6 @@ const EditorBuildProfile::BuildOptionCategory EditorBuildProfile::build_option_c
 	BUILD_OPTION_CATEGORY_PHYSICS, // PHYSICS_ORBLIT_2D
 	BUILD_OPTION_CATEGORY_PHYSICS, // PHYSICS_3D
 	BUILD_OPTION_CATEGORY_PHYSICS, // PHYSICS_ORBLIT_3D
-	BUILD_OPTION_CATEGORY_PHYSICS, // PHYSICS_JOLT
 	BUILD_OPTION_CATEGORY_TEXT_SYSTEM, // TEXT_SYSTEM_FALLBACK
 	BUILD_OPTION_CATEGORY_TEXT_SYSTEM, // TEXT_SYSTEM_ADVANCED
 	BUILD_OPTION_CATEGORY_TEXT_SYSTEM, // DYNAMIC_FONTS
@@ -224,9 +219,6 @@ const HashMap<EditorBuildProfile::BuildOption, LocalVector<EditorBuildProfile::B
 			BUILD_OPTION_PHYSICS_PLANAR,
 	} },
 	{ BUILD_OPTION_PHYSICS_ORBLIT_SPATIAL, {
-			BUILD_OPTION_PHYSICS_SPATIAL,
-	} },
-	{ BUILD_OPTION_PHYSICS_JOLT, {
 			BUILD_OPTION_PHYSICS_SPATIAL,
 	} },
 	{ BUILD_OPTION_DYNAMIC_FONTS, {
@@ -416,7 +408,6 @@ String EditorBuildProfile::get_build_option_name(BuildOption p_build_option) {
 		TTRC("Orblit Physics (2D)"),
 		TTRC("Physics Server (3D)"),
 		TTRC("Orblit Physics (3D)"),
-		TTRC("Jolt Physics"),
 		TTRC("Text Server: Fallback"),
 		TTRC("Text Server: Advanced"),
 		TTRC("TTF, OTF, Type 1, WOFF1 Fonts"),
@@ -454,7 +445,6 @@ String EditorBuildProfile::get_build_option_description(BuildOption p_build_opti
 		TTRC("Orblit Physics backend (2D)."),
 		TTRC("PhysicsServer and capabilities for 3D."),
 		TTRC("Orblit Physics backend (3D)."),
-		TTRC("Jolt Physics backend (3D only)."),
 		TTRC("Fallback implementation of Text Server\nSupports basic text layouts."),
 		TTRC("Text Server implementation powered by ICU and HarfBuzz libraries.\nSupports complex text layouts, BiDi, and contextual OpenType font features."),
 		TTRC("TrueType, OpenType, Type 1, and WOFF1 font format support using FreeType library (if disabled, WOFF2 support is also disabled)."),
@@ -627,7 +617,6 @@ void EditorBuildProfile::register_members() {
 	BIND_ENUM_CONSTANT(BUILD_OPTION_PHYSICS_ORBLIT_PLANAR);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_PHYSICS_SPATIAL);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_PHYSICS_ORBLIT_SPATIAL);
-	BIND_ENUM_CONSTANT(BUILD_OPTION_PHYSICS_JOLT);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_TEXT_SYSTEM_FALLBACK);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_TEXT_SYSTEM_ADVANCED);
 	BIND_ENUM_CONSTANT(BUILD_OPTION_DYNAMIC_FONTS);
@@ -709,11 +698,6 @@ EditorBuildProfile::EditorBuildProfile() {
 		{ "physics/spatial/physics_engine", { "DEFAULT", PhysicsSystem3DManager::ORBLIT_PHYSICS_3D_NAME } },
 	};
 	build_option_settings.insert(BUILD_OPTION_PHYSICS_ORBLIT_SPATIAL, settings_phy_orblit_3d);
-
-	HashMap<String, LocalVector<Variant>> settings_jolt = {
-		{ "physics/spatial/physics_engine", { PhysicsSystem3DManager::JOLT_PHYSICS_NAME } },
-	};
-	build_option_settings.insert(BUILD_OPTION_PHYSICS_JOLT, settings_jolt);
 
 	HashMap<String, LocalVector<Variant>> settings_msdfgen = {
 		{ "gui/theme/default_font_multichannel_signed_distance_field", { true } },

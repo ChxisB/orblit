@@ -44,7 +44,6 @@ protected:
 public:
 	static const String setting_property_name;
 	static constexpr const char *ORBLIT_PHYSICS_3D_NAME = "OrblitPhysics3D";
-	static constexpr const char *JOLT_PHYSICS_NAME = "Jolt Physics";
 
 	static PhysicsSystem3DManager *get_singleton();
 

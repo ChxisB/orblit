@@ -167,7 +167,6 @@
 #include "systems/display/display_system_enums.h"
 #include "systems/navigation_planar/navigation_system_planar.h"
 #include "systems/navigation_spatial/navigation_system_spatial.h"
-#include "systems/physics_spatial/physics_system_spatial_manager.h"
 #include "systems/rendering/rendering_device.h"
 #include "systems/rendering/rendering_system.h"
 
@@ -8503,7 +8502,6 @@ HashMap<String, Variant> EditorNode::get_initial_settings() {
 	settings["display/window/stretch/mode"] = "canvas_items";
 	settings["gui/common/auto_focus_strategy"] = Control::AutoFocusStrategy::STRATEGY_BALLOON;
 	settings["input_devices/joypads/ignore_joypad_on_unfocused_application"] = true;
-	settings["physics/spatial/physics_engine"] = PhysicsSystem3DManager::JOLT_PHYSICS_NAME;
 	settings["rendering/rendering_device/driver.windows"] = "d3d12";
 	settings["rendering/lights_and_shadows/multi_bounce_occlusion/enabled"] = true;
 	return settings;
