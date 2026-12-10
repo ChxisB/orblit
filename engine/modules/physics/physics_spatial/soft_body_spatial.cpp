@@ -656,8 +656,6 @@ void OrblitSoftBody3D::reoptimize_link_order() {
 	uint32_t i;
 	Link *lr;
 	int ar, br;
-	Node *node0 = &(nodes[0]);
-	Node *node1 = &(nodes[1]);
 	LinkDepsPtr link_dep;
 	int ready_list_head, ready_list_tail, link_num, link_dep_frees, dep_link;
 
@@ -686,8 +684,8 @@ void OrblitSoftBody3D::reoptimize_link_order() {
 	for (i = 0; i < link_count; i++) {
 		// Note which prior link calculations we are dependent upon & build up dependence lists.
 		lr = &(links[i]);
-		ar = (lr->n[0] - node0) / (node1 - node0);
-		br = (lr->n[1] - node0) / (node1 - node0);
+		ar = lr->n[0]->index;
+		br = lr->n[1]->index;
 		if (node_written_at[ar] > reop_not_dependent) {
 			link_dep_A[i] = node_written_at[ar];
 			link_dep = &link_dep_free_list[link_dep_frees++];
