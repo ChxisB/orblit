@@ -29,6 +29,37 @@ struct Body {
 	Variant data;
 };
 
+// A static shape for the bodies to slide over, and where its body sits.
+struct Ground {
+	PS3DE::ShapeType type = PS3DE::SHAPE_CONCAVE_POLYGON;
+	Dictionary data;
+	Vector3 origin;
+};
+
+static Ground mesh_ground(const PackedVector3Array &p_faces) {
+	Ground ground;
+	ground.data["faces"] = p_faces;
+	ground.data["backface_collision"] = true;
+	return ground;
+}
+
+// The map is centered on its body, so the body moves to the middle of the grid the mesh covers.
+static Ground heightmap_ground(real_t (*p_height_at)(int p_column)) {
+	Vector<real_t> heights;
+	for (int row = 0; row <= CELLS; row++) {
+		for (int col = 0; col <= CELLS; col++) {
+			heights.push_back(p_height_at(col));
+		}
+	}
+	Ground ground;
+	ground.type = PS3DE::SHAPE_HEIGHTMAP;
+	ground.data["width"] = CELLS + 1;
+	ground.data["depth"] = CELLS + 1;
+	ground.data["heights"] = heights;
+	ground.origin = Vector3(CELLS * CELL / 2, 0, CELLS * CELL / 2);
+	return ground;
+}
+
 static Dictionary round_data(real_t p_radius) {
 	Dictionary data;
 	data["radius"] = p_radius;
@@ -96,20 +127,18 @@ static PackedVector3Array ramp_faces() {
 
 // A body slides along x over the mesh with no friction and no damping. Every bit of speed it loses, and every hop it
 // takes, comes from an edge in the mesh.
-static Slide slide_over(const PackedVector3Array &p_faces, const Body &p_body, real_t p_offset) {
+static Slide slide_over(const Ground &p_ground, const Body &p_body, real_t p_offset) {
 	PhysicsSystem3D *system = PhysicsSystem3D::get_singleton();
 	const RID space = system->space_create();
 	system->space_set_active(space, true);
 
-	const RID ground_shape = system->concave_polygon_shape_create();
-	Dictionary ground_data;
-	ground_data["faces"] = p_faces;
-	ground_data["backface_collision"] = true;
-	system->shape_set_data(ground_shape, ground_data);
+	const RID ground_shape = system->shape_create(p_ground.type);
+	system->shape_set_data(ground_shape, p_ground.data);
 	const RID ground = system->body_create();
 	system->body_set_mode(ground, PS3DE::BODY_MODE_STATIC);
 	system->body_set_space(ground, space);
 	system->body_add_shape(ground, ground_shape);
+	system->body_set_state(ground, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), p_ground.origin));
 	system->body_set_param(ground, PS3DE::BODY_PARAM_FRICTION, 0.0);
 
 	const RID shape = system->shape_create(p_body.type);
@@ -148,10 +177,10 @@ static Slide slide_over(const PackedVector3Array &p_faces, const Body &p_body, r
 	return slide;
 }
 
-static void check_flat_grid(const PackedVector3Array &p_faces) {
+static void check_flat_grid(const Ground &p_ground) {
 	for (const Body &body : bodies()) {
 		for (const real_t offset : { 0.0, 0.13, 0.3, 0.5, 0.77 }) {
-			const Slide slide = slide_over(p_faces, body, offset);
+			const Slide slide = slide_over(p_ground, body, offset);
 			CHECK_MESSAGE(slide.speed_lost < 0.05, vformat("shape %d offset %s lost %s m/s", (int)body.type, offset, slide.speed_lost));
 			CHECK_MESSAGE(slide.highest_hop < 0.002, vformat("shape %d offset %s hopped %s m", (int)body.type, offset, slide.highest_hop));
 		}
@@ -159,29 +188,49 @@ static void check_flat_grid(const PackedVector3Array &p_faces) {
 }
 
 TEST_CASE("[Stage][PhysicsSystem3D] Bodies keep their speed over a flat triangle grid") {
-	check_flat_grid(flat_grid_faces());
+	check_flat_grid(mesh_ground(flat_grid_faces()));
 }
 
 TEST_CASE("[Stage][PhysicsSystem3D] Bodies keep their speed over the back of a flat triangle grid") {
 	PackedVector3Array faces = flat_grid_faces();
 	faces.reverse();
-	check_flat_grid(faces);
+	check_flat_grid(mesh_ground(faces));
 }
 
 TEST_CASE("[Stage][PhysicsSystem3D] Bodies still fall off the corner of a ledge") {
-	const PackedVector3Array faces = ledge_faces();
+	const Ground ground = mesh_ground(ledge_faces());
 	for (const Body &body : bodies()) {
-		const Slide slide = slide_over(faces, body, 0.0);
+		const Slide slide = slide_over(ground, body, 0.0);
 		CHECK_MESSAGE(slide.lowest < -2.0, vformat("shape %d only fell to %s m", (int)body.type, slide.lowest));
 	}
 }
 
 TEST_CASE("[Stage][PhysicsSystem3D] Bodies still climb a ramp over the valley at its foot") {
-	const PackedVector3Array faces = ramp_faces();
+	const Ground ground = mesh_ground(ramp_faces());
 	for (const Body &body : bodies()) {
-		const Slide slide = slide_over(faces, body, 0.0);
+		const Slide slide = slide_over(ground, body, 0.0);
 		CHECK_MESSAGE(slide.lowest > -0.05, vformat("shape %d sank to %s m", (int)body.type, slide.lowest));
 		CHECK_MESSAGE(slide.highest_hop > 0.25, vformat("shape %d only climbed %s m", (int)body.type, slide.highest_hop));
+	}
+}
+
+static real_t flat_height(int) {
+	return 0.0;
+}
+
+static real_t cliff_height(int p_column) {
+	return p_column <= 4 ? 0.0 : -4.0;
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] Bodies keep their speed over a flat height map") {
+	check_flat_grid(heightmap_ground(flat_height));
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] Bodies still fall off the edge of a height map cliff") {
+	const Ground ground = heightmap_ground(cliff_height);
+	for (const Body &body : bodies()) {
+		const Slide slide = slide_over(ground, body, 0.0);
+		CHECK_MESSAGE(slide.lowest < -2.0, vformat("shape %d only fell to %s m", (int)body.type, slide.lowest));
 	}
 }
 
