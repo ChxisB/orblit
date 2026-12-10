@@ -65,6 +65,7 @@ public:
 		// Zero for a body the pair must not push, so the solve needs no branch for it.
 		real_t inv_mass_A = 0.0, inv_mass_B = 0.0;
 		real_t friction = 0.0;
+		float push_scale = 1.0f; // Times the rate the pair closes an overlap at.
 		uint32_t slot_A = 0, slot_B = 0;
 		uint32_t point_count = 0;
 		Friction central;
