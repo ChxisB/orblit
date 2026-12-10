@@ -764,7 +764,6 @@
 			<param index="0" name="joint" type="RID" />
 			<description>
 				Returns the target angular orientation of a generic 6DOF joint as a body-space quaternion describing the desired orientation of body B relative to body A.
-				[b]Note:[/b] OrblitPhysics3D does not support this and returns the identity quaternion.
 			</description>
 		</method>
 		<method name="generic_6dof_joint_get_flag" qualifiers="const">
@@ -791,7 +790,6 @@
 			<param index="1" name="target_rotation" type="Quaternion" />
 			<description>
 				Sets the target angular orientation of a generic 6DOF joint as a body-space quaternion describing the desired orientation of body B relative to body A.
-				[b]Note:[/b] OrblitPhysics3D ignores this value.
 			</description>
 		</method>
 		<method name="generic_6dof_joint_set_flag">
@@ -1654,12 +1652,10 @@
 		<constant name="G6DOF_JOINT_LINEAR_DRIVE_FORCE_LIMIT" value="20" enum="G6DOFJointAxisParam">
 			The maximum force the joint can apply along this linear axis.
 			Used by both the spring drive and the linear motor.
-			[b]Note:[/b] OrblitPhysics3D ignores this value.
 		</constant>
 		<constant name="G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT" value="21" enum="G6DOFJointAxisParam">
 			The maximum torque the joint can apply around this angular axis.
 			Used by both the spring drive and the angular motor.
-			[b]Note:[/b] OrblitPhysics3D ignores this value.
 		</constant>
 		<constant name="G6DOF_JOINT_MAX" value="22" enum="G6DOFJointAxisParam">
 			Represents the size of the [enum G6DOFJointAxisParam] enum.

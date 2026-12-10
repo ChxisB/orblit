@@ -237,6 +237,89 @@ TEST_CASE("[Stage][PhysicsSystem3D] A six degree of freedom angular limit holds 
 	CHECK(rig.shoulder_gap() < 0.02);
 }
 
+// Joins the arm to the anchor at the origin so it can only turn.
+static void make_pivot(const Rig &p_rig, const Transform3D &p_frame_a, const Transform3D &p_frame_b) {
+	p_rig.get_system()->body_set_state(p_rig.arm, PS3DE::BODY_STATE_TRANSFORM, Transform3D());
+	p_rig.get_system()->joint_make_generic_6dof(p_rig.joint, p_rig.get_anchor(), p_frame_a, p_rig.arm, p_frame_b);
+}
+
+static void spring_every_turn(const Rig &p_rig, real_t p_stiffness, real_t p_damping) {
+	PhysicsSystem3D *system = p_rig.get_system();
+	for (const Vector3::Axis axis : { Vector3::AXIS_X, Vector3::AXIS_Y, Vector3::AXIS_Z }) {
+		system->generic_6dof_joint_set_flag(p_rig.joint, axis, PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING, true);
+		system->generic_6dof_joint_set_param(p_rig.joint, axis, PS3DE::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS, p_stiffness);
+		system->generic_6dof_joint_set_param(p_rig.joint, axis, PS3DE::G6DOF_JOINT_ANGULAR_SPRING_DAMPING, p_damping);
+	}
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A six degree of freedom quaternion target turns the arm to that orientation") {
+	const Quaternion target(Vector3(0.3, 1, -0.2).normalized(), 0.8);
+	Transform3D frame_a;
+	Transform3D frame_b;
+	SUBCASE("Joint frames that match the bodies") {
+	}
+	SUBCASE("Joint frames turned away from the bodies") {
+		frame_a = Transform3D(Basis(Vector3(0, 0, 1), 0.5));
+		frame_b = Transform3D(Basis(Vector3(1, 0, 0), -0.4));
+	}
+
+	Rig rig(0.0);
+	make_pivot(rig, frame_a, frame_b);
+	spring_every_turn(rig, 20, 3);
+	rig.get_system()->generic_6dof_joint_set_angular_target_rotation(rig.joint, target);
+	rig.step(300);
+
+	CHECK(rig.transform().basis.get_rotation_quaternion().angle_to(target) < 0.03);
+	CHECK(rig.get_system()->generic_6dof_joint_get_angular_target_rotation(rig.joint).is_equal_approx(target));
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A six degree of freedom equilibrium point takes the arm back from a quaternion target") {
+	Rig rig(0.0);
+	make_pivot(rig, Transform3D(), Transform3D());
+	spring_every_turn(rig, 20, 3);
+	rig.get_system()->generic_6dof_joint_set_angular_target_rotation(rig.joint, Quaternion(Vector3(0, 1, 0), 0.8));
+	rig.get_system()->generic_6dof_joint_set_param(rig.joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT, 0.0);
+	rig.step(300);
+
+	CHECK(rig.transform().basis.get_rotation_quaternion().angle_to(Quaternion()) < 0.03);
+	CHECK(rig.get_system()->generic_6dof_joint_get_angular_target_rotation(rig.joint).is_equal_approx(Quaternion()));
+}
+
+// The speed the arm has after a second of a motor that asks for eight turns a second.
+static real_t motor_spin(real_t p_torque_limit) {
+	Rig rig(0.0);
+	make_pivot(rig, Transform3D(), Transform3D());
+	PhysicsSystem3D *system = rig.get_system();
+	system->generic_6dof_joint_set_flag(rig.joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_MOTOR, true);
+	system->generic_6dof_joint_set_param(rig.joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY, 8.0);
+	system->generic_6dof_joint_set_param(rig.joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT, p_torque_limit);
+	rig.step(60);
+	return Math::abs(rig.angular_velocity().y);
+}
+
+// The speed the arm has after a second of a motor that asks for five meters a second.
+static real_t motor_slide(real_t p_force_limit) {
+	Rig rig(0.0);
+	make_pivot(rig, Transform3D(), Transform3D());
+	PhysicsSystem3D *system = rig.get_system();
+	system->generic_6dof_joint_set_flag(rig.joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT, false);
+	system->generic_6dof_joint_set_flag(rig.joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR, true);
+	system->generic_6dof_joint_set_param(rig.joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY, 5.0);
+	system->generic_6dof_joint_set_param(rig.joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_LINEAR_DRIVE_FORCE_LIMIT, p_force_limit);
+	rig.step(60);
+	return rig.linear_velocity().x;
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A six degree of freedom torque limit caps the angular motor") {
+	CHECK(motor_spin(1e9) > 6.0);
+	CHECK(motor_spin(0.5) < 3.0);
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A six degree of freedom force limit caps the linear motor") {
+	CHECK(motor_slide(1e9) > 4.0);
+	CHECK(motor_slide(2.0) < 3.0);
+}
+
 } // namespace TestPhysicsJointsSpatial
 
 #endif // MODULE_PHYSICS_SPATIAL_ENABLED

@@ -66,9 +66,18 @@ OrblitGeneric6DOFJoint3D::Axis OrblitGeneric6DOFJoint3D::_angular_axis(const Pos
 	axis.speed = -param[PS3DE::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY];
 	axis.stiffness = param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS];
 	axis.damping = param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_DAMPING];
-	axis.equilibrium = -param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT];
+	axis.equilibrium = has_target ? axis.position - _target_error(p_pose.relative, p_index) : -param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT];
 	axis.limit = param[PS3DE::G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT];
 	return axis;
+}
+
+real_t OrblitGeneric6DOFJoint3D::_target_error(const Quaternion &p_relative, uint32_t p_index) const {
+	// The turn that takes the target to where the frames are, in the axes of frame A. The short way round.
+	Quaternion error = p_relative * target_in_frames.inverse();
+	if (error.w < 0.0) {
+		error = -error;
+	}
+	return 2.0 * Math::atan2(error[p_index], error.w);
 }
 
 bool OrblitGeneric6DOFJoint3D::_is_active(const Axis &p_axis) {
@@ -158,6 +167,10 @@ void OrblitGeneric6DOFJoint3D::set_param(Vector3::Axis p_axis, PS3DE::G6DOFJoint
 	ERR_FAIL_INDEX(p_axis, 3);
 	ERR_FAIL_INDEX(p_param, PS3DE::G6DOF_JOINT_MAX);
 	params[p_axis][p_param] = p_value;
+	if (p_param == PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT) {
+		has_target = false;
+		target = Quaternion();
+	}
 }
 
 real_t OrblitGeneric6DOFJoint3D::get_param(Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param) const {
@@ -176,4 +189,11 @@ bool OrblitGeneric6DOFJoint3D::get_flag(Vector3::Axis p_axis, PS3DE::G6DOFJointA
 	ERR_FAIL_INDEX_V(p_axis, 3, false);
 	ERR_FAIL_INDEX_V(p_flag, PS3DE::G6DOF_JOINT_FLAG_MAX, false);
 	return flags[p_axis][p_flag];
+}
+
+void OrblitGeneric6DOFJoint3D::set_target(const Quaternion &p_target) {
+	ERR_FAIL_COND_MSG(!p_target.is_finite() || p_target.length_squared() <= CMP_EPSILON, "Angular target rotation must be a finite, non-zero quaternion.");
+	target = p_target.normalized();
+	target_in_frames = (frames[0].basis.get_rotation_quaternion().inverse() * target * frames[1].basis.get_rotation_quaternion()).normalized();
+	has_target = true;
 }
