@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "backends/webgpu/rendering_context_driver_webgpu.h"
 #include "backends/webgpu/rendering_shader_container_webgpu.h"
 #include "backends/webgpu/webgpu_binding.h"
 #include "backends/webgpu/webgpu_pass_bindings.h"
@@ -19,8 +20,8 @@
 #include <vector>
 
 // The driver reaches the browser only through webgpu_binding.h. It records commands into a word stream and the
-// queue submit runs the stream in one call. The swap chain is not here yet, so the class is still abstract.
-class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
+// queue submit runs the stream in one call. The canvas is the swap chain, and the browser presents it.
+class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 	ORBLIT_SOFTCLASS(RenderingDeviceDriverWebGPU, RenderingDeviceDriver);
 
 	// WebGPU has no mapped memory a render thread can keep. The shadow is the memory RenderingDevice writes.
@@ -149,6 +150,16 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		uint32_t height = 0;
 	};
 
+	// The browser hands out a new canvas texture every frame, so the framebuffer keeps one backbuffer record and
+	// swaps the texture under it. RenderingDevice never frees this framebuffer.
+	struct SwapChainInfo {
+		RenderingContextDriverWebGPU::Surface *surface = nullptr;
+		WebGPU::Format gpu_format = WebGPU::Format::RGBA8_UNORM;
+		RenderPassID render_pass;
+		TextureInfo backbuffer;
+		FramebufferInfo framebuffer;
+	};
+
 	struct PipelineInfo {
 		WebGPU::RenderPipeline render;
 		// A strip topology needs the index format in the pipeline. These are the two a draw can pick.
@@ -219,6 +230,7 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	PagedAllocator<UniformSetInfo, true> uniform_sets;
 	PagedAllocator<RenderPassInfo, true> render_passes;
 	PagedAllocator<FramebufferInfo, true> framebuffers;
+	PagedAllocator<SwapChainInfo, true> swap_chains;
 	PagedAllocator<PipelineInfo, true> pipelines;
 	PagedAllocator<CommandBufferInfo, true> command_buffers;
 	PagedAllocator<CommandPoolInfo, true> command_pools;
@@ -345,6 +357,15 @@ public:
 	bool command_buffer_begin_secondary(CommandBufferID in_cmd_buffer, RenderPassID in_render_pass, uint32_t in_subpass, FramebufferID in_framebuffer) override;
 	void command_buffer_end(CommandBufferID in_cmd_buffer) override;
 	void command_buffer_execute_secondary(CommandBufferID in_cmd_buffer, VectorView<CommandBufferID> in_secondary_cmd_buffers) override;
+
+	SwapChainID swap_chain_create(RenderingContextDriver::SurfaceID in_surface) override;
+	Error swap_chain_resize(CommandQueueID in_cmd_queue, SwapChainID in_swap_chain, uint32_t in_desired_framebuffer_count) override;
+	FramebufferID swap_chain_acquire_framebuffer(CommandQueueID in_cmd_queue, SwapChainID in_swap_chain, bool &out_resize_required) override;
+	RenderPassID swap_chain_get_render_pass(SwapChainID in_swap_chain) override;
+	DataFormat swap_chain_get_format(SwapChainID in_swap_chain) override;
+	ColorSpace swap_chain_get_color_space(SwapChainID in_swap_chain) override;
+	bool swap_chain_get_hdr_output_supported(SwapChainID in_swap_chain) override;
+	void swap_chain_free(SwapChainID in_swap_chain) override;
 
 	bool pipeline_cache_create(const Vector<uint8_t> &in_data_arg) override;
 	void pipeline_cache_free() override;
