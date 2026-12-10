@@ -140,6 +140,8 @@ public:
 	[[nodiscard]] int size() const { return static_cast<int>(words.size()); }
 	[[nodiscard]] bool is_empty() const { return words.empty(); }
 	void clear() { words.clear(); }
+	// A secondary command buffer is a list of whole ops, so the primary runs it by taking the words.
+	void append(const CommandStream &in_other) { words.insert(words.end(), in_other.words.begin(), in_other.words.end()); }
 
 	void begin_render_pass(const ColorAttachment *in_colors, uint32_t in_color_count, const DepthStencilAttachment *in_depth);
 	void end_render_pass() { op(Op::RENDER_PASS_END); }
@@ -157,8 +159,10 @@ public:
 	}
 	void set_bind_group_handle(uint32_t in_index, int in_group_arg, const uint32_t *in_offsets, uint32_t in_offset_count);
 	// A size of zero binds the rest of the buffer.
-	void set_vertex_buffer(uint32_t in_slot, const Buffer &in_buffer_arg, uint32_t in_offset_arg = 0, uint32_t in_size_arg = 0);
-	void set_index_buffer(const Buffer &in_buffer_arg, IndexFormat in_format_arg, uint32_t in_offset_arg = 0, uint32_t in_size_arg = 0);
+	void set_vertex_buffer(uint32_t in_slot, const Buffer &in_buffer_arg, uint32_t in_offset_arg = 0, uint32_t in_size_arg = 0) { set_vertex_buffer_handle(in_slot, in_buffer_arg.get(), in_offset_arg, in_size_arg); }
+	void set_vertex_buffer_handle(uint32_t in_slot, int in_buffer_arg, uint32_t in_offset_arg, uint32_t in_size_arg);
+	void set_index_buffer(const Buffer &in_buffer_arg, IndexFormat in_format_arg, uint32_t in_offset_arg = 0, uint32_t in_size_arg = 0) { set_index_buffer_handle(in_buffer_arg.get(), in_format_arg, in_offset_arg, in_size_arg); }
+	void set_index_buffer_handle(int in_buffer_arg, IndexFormat in_format_arg, uint32_t in_offset_arg, uint32_t in_size_arg);
 
 	void draw(uint32_t in_vertices, uint32_t in_instances = 1, uint32_t in_first_vertex = 0, uint32_t in_first_instance = 0);
 	void draw_indexed(uint32_t in_indices_arg, uint32_t in_instances = 1, uint32_t in_first_index = 0, int32_t in_base_vertex = 0, uint32_t in_first_instance = 0);
@@ -221,17 +225,17 @@ inline void CommandStream::set_bind_group_handle(uint32_t in_index, int in_group
 	}
 }
 
-inline void CommandStream::set_vertex_buffer(uint32_t in_slot, const Buffer &in_buffer_arg, uint32_t in_offset_arg, uint32_t in_size_arg) {
+inline void CommandStream::set_vertex_buffer_handle(uint32_t in_slot, int in_buffer_arg, uint32_t in_offset_arg, uint32_t in_size_arg) {
 	op(Op::SET_VERTEX_BUFFER);
 	push(in_slot);
-	push(static_cast<uint32_t>(in_buffer_arg.get()));
+	push(static_cast<uint32_t>(in_buffer_arg));
 	push(in_offset_arg);
 	push(in_size_arg);
 }
 
-inline void CommandStream::set_index_buffer(const Buffer &in_buffer_arg, IndexFormat in_format_arg, uint32_t in_offset_arg, uint32_t in_size_arg) {
+inline void CommandStream::set_index_buffer_handle(int in_buffer_arg, IndexFormat in_format_arg, uint32_t in_offset_arg, uint32_t in_size_arg) {
 	op(Op::SET_INDEX_BUFFER);
-	push(static_cast<uint32_t>(in_buffer_arg.get()));
+	push(static_cast<uint32_t>(in_buffer_arg));
 	push(static_cast<uint32_t>(in_format_arg));
 	push(in_offset_arg);
 	push(in_size_arg);

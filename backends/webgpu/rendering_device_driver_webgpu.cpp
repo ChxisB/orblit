@@ -206,6 +206,7 @@ RenderingDeviceDriver::BufferID RenderingDeviceDriverWebGPU::buffer_create(uint6
 	info->gpu = WebGPU::buffer_create(static_cast<uint32_t>(total), buffer_usage_flags(in_usage, readback));
 	info->size = size;
 	info->dynamic = dynamic;
+	info->upload = in_allocation_type == MEMORY_ALLOCATION_TYPE_CPU && in_usage.has_flag(BUFFER_USAGE_TRANSFER_FROM_BIT);
 	info->shadow.resize_initialized(total);
 	memory_used += total;
 	return BufferID(info);
@@ -234,7 +235,20 @@ uint8_t *RenderingDeviceDriverWebGPU::buffer_map(BufferID in_buffer_arg) {
 
 void RenderingDeviceDriverWebGPU::buffer_unmap(BufferID in_buffer_arg) {
 	const BufferInfo *info = reinterpret_cast<const BufferInfo *>(in_buffer_arg.id);
-	WebGPU::buffer_write(info->gpu, 0, info->shadow.ptr(), static_cast<uint32_t>(info->shadow.size()));
+	// RenderingDevice maps a whole staging block to fill a few bytes. The copy out of it sends only those bytes.
+	if (!info->upload) {
+		WebGPU::buffer_write(info->gpu, 0, info->shadow.ptr(), static_cast<uint32_t>(info->shadow.size()));
+	}
+}
+
+void RenderingDeviceDriverWebGPU::_upload_range(const BufferInfo &in_buffer_arg, uint64_t in_offset_arg, uint64_t in_size_arg) const {
+	if (!in_buffer_arg.upload) {
+		return;
+	}
+	// The write needs a multiple of four for both ends.
+	const uint64_t begin = in_offset_arg & ~(BUFFER_ALIGNMENT - 1);
+	const uint64_t end = MIN(aligned_size(in_offset_arg + in_size_arg, BUFFER_ALIGNMENT), in_buffer_arg.shadow.size());
+	WebGPU::buffer_write(in_buffer_arg.gpu, static_cast<uint32_t>(begin), in_buffer_arg.shadow.ptr() + begin, static_cast<uint32_t>(end - begin));
 }
 
 uint8_t *RenderingDeviceDriverWebGPU::buffer_persistent_map_advance(BufferID in_buffer_arg, uint64_t in_frames_drawn) {
@@ -310,6 +324,12 @@ RenderingDeviceDriver::TextureID RenderingDeviceDriverWebGPU::texture_create(con
 	desc.mips = in_format_arg.mipmaps;
 	desc.samples = TEXTURE_SAMPLES_COUNT[in_format_arg.samples];
 	desc.usage = texture_usage_flags(in_format_arg.usage_bits);
+	// A clear draws an empty pass, which needs the render attachment usage. Only a clear asks for a copy target.
+	const bool renderable = WebGPU::format_is_renderable(desc.format) || WebGPU::format_has_depth(desc.format) || WebGPU::format_has_stencil(desc.format);
+	const bool can_clear = (in_format_arg.usage_bits & TEXTURE_USAGE_CAN_COPY_TO_BIT) && renderable && in_format_arg.texture_type != TEXTURE_TYPE_1D && in_format_arg.texture_type != TEXTURE_TYPE_3D;
+	if (can_clear) {
+		desc.usage |= WebGPU::TextureUsage::RENDER_ATTACHMENT;
+	}
 	for (const DataFormat &shareable : in_format_arg.shareable_formats) {
 		WebGPU::Format other;
 		if (WebGPU::texture_format_from_data(shareable, other) && other != desc.format) {
@@ -387,9 +407,12 @@ void RenderingDeviceDriverWebGPU::texture_get_copyable_layout(TextureID in_textu
 	get_compressed_image_format_block_dimensions(info->rd_format, block_w, block_h);
 	uint32_t rows_w = 0;
 	uint32_t rows_h = 0;
+	const uint64_t tight_size = get_image_format_required_size(info->rd_format, w, h, d, 1, &rows_w, &rows_h);
+	const uint64_t rows = (rows_h / block_h) * d;
+	// A copy of more than one row needs a pitch that is a multiple of 256 bytes.
 	*out_layout = {};
-	out_layout->size = get_image_format_required_size(info->rd_format, w, h, d, 1, &rows_w, &rows_h);
-	out_layout->row_pitch = out_layout->size / ((rows_h / block_h) * d);
+	out_layout->row_pitch = STEPIFY(tight_size / rows, 256);
+	out_layout->size = out_layout->row_pitch * rows;
 }
 
 Vector<uint8_t> RenderingDeviceDriverWebGPU::texture_get_data(TextureID in_texture, uint32_t in_layer) {

@@ -92,6 +92,9 @@ bool RenderingDeviceDriverWebGPU::_shader_layouts_create(ShaderInfo &out_info_ar
 	std::vector<const WebGPU::BindGroupLayout *> layouts;
 	for (ShaderSetInfo &set : out_info_arg.sets) {
 		set.layout = WebGPU::bind_group_layout_create(set.entries.data(), static_cast<int>(set.entries.size()));
+		if (set.entries.empty()) {
+			set.empty_group = WebGPU::bind_group_create(set.layout, nullptr, 0);
+		}
 		layouts.push_back(&set.layout);
 	}
 	out_info_arg.pipeline_layout = WebGPU::pipeline_layout_create(layouts.data(), static_cast<int>(layouts.size()));
