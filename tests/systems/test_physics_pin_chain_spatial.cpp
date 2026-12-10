@@ -106,6 +106,70 @@ TEST_CASE("[Stage][PhysicsSystem3D] More solver iterations do not widen a chain 
 	CHECK(many <= few + 0.002);
 }
 
+// Hangs the given number of short chains side by side, pushes the last link of each and steps them. Returns where the
+// last link of the first chain ends up. The chains share no body, so the count must not change the answer.
+static Vector3 first_chain_end(int p_chain_count) {
+	constexpr int LINKS = 6;
+	PhysicsSystem3D *system = PhysicsSystem3D::get_singleton();
+	const RID space = system->space_create();
+	system->space_set_active(space, true);
+	const RID anchor_shape = system->box_shape_create();
+	system->shape_set_data(anchor_shape, Vector3(0.2, 0.2, 0.2));
+	const RID link_shape = system->box_shape_create();
+	system->shape_set_data(link_shape, Vector3(0.1, LINK_HALF, 0.1));
+
+	LocalVector<RID> rids;
+	auto add_body = [&](RID p_shape, const Vector3 &p_at, PS3DE::BodyMode p_mode) {
+		const RID body = system->body_create();
+		system->body_set_mode(body, p_mode);
+		system->body_set_space(body, space);
+		system->body_add_shape(body, p_shape);
+		system->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), p_at));
+		rids.push_back(body);
+		return body;
+	};
+
+	RID first_end;
+	for (int chain = 0; chain < p_chain_count; chain++) {
+		const real_t x = 3 * chain;
+		RID above = add_body(anchor_shape, Vector3(x, 10, 0), PS3DE::BODY_MODE_STATIC);
+		Vector3 hold;
+		for (int i = 0; i < LINKS; i++) {
+			const RID link = add_body(link_shape, Vector3(x, 9.75 - 2 * LINK_HALF * i, 0), PS3DE::BODY_MODE_RIGID);
+			const RID joint = system->joint_create();
+			system->joint_make_pin(joint, above, hold, link, Vector3(0, LINK_HALF, 0));
+			rids.push_back(joint);
+			hold = Vector3(0, -LINK_HALF, 0);
+			above = link;
+		}
+		system->body_apply_central_impulse(above, Vector3(2, 0, 0));
+		first_end = chain == 0 ? above : first_end;
+	}
+
+	for (int i = 0; i < 60; i++) {
+		system->end_sync();
+		system->step(1.0 / 60.0);
+		system->sync();
+		system->flush_queries();
+	}
+	const Vector3 end = Transform3D(system->body_get_state(first_end, PS3DE::BODY_STATE_TRANSFORM)).origin;
+
+	for (const RID &rid : rids) {
+		system->free_rid(rid);
+	}
+	system->free_rid(link_shape);
+	system->free_rid(anchor_shape);
+	system->free_rid(space);
+	return end;
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] Joints solved on many threads move a chain as a lone chain moves") {
+	const Vector3 alone = first_chain_end(1);
+	const Vector3 crowd = first_chain_end(120);
+	CHECK(alone.distance_to(crowd) < 1e-5);
+	CHECK(alone.x > 0.01);
+}
+
 } // namespace TestPhysicsPinChainSpatial
 
 #endif // MODULE_PHYSICS_SPATIAL_ENABLED

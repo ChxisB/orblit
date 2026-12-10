@@ -39,7 +39,6 @@ constexpr uint32_t COPY_BLOCKS = 16;
 constexpr float JOINT_HERTZ = 60.0f;
 constexpr float JOINT_HERTZ_PER_SUBSTEP_RATE = 0.25f;
 constexpr float JOINT_DAMPING_RATIO = 2.0f;
-constexpr uint32_t JOINT_PUSH_SWEEPS = 2;
 
 #if defined(ORBLIT_LANES_NEON)
 
@@ -764,30 +763,17 @@ void OrblitContactSolver3D::_order_by_colour() {
 	}
 }
 
-void OrblitContactSolver3D::_place_in_blocks() {
+uint32_t OrblitContactSolver3D::_blocks_of(uint32_t p_colour) const {
 	// A colour takes a block per four pairs. The tail takes a block per pair, because its pairs may share bodies.
+	return p_colour == TAIL ? colour_count[p_colour] : (colour_count[p_colour] + LANES - 1) / LANES;
+}
+
+void OrblitContactSolver3D::_place_in_blocks() {
 	uint32_t block_start[MAX_COLOURS + 1];
 	uint32_t block_count = 0;
-	chunks.clear();
-	widest_colour = 0;
-	// The joints run first in every pass, as an empty chunk that every colour waits for.
-	if (!joints.is_empty()) {
-		chunks.push_back({ 0, 0, 0 });
-	}
 	for (uint32_t colour = 0; colour <= MAX_COLOURS; colour++) {
-		const uint32_t colour_blocks = colour == TAIL ? colour_count[colour] : (colour_count[colour] + LANES - 1) / LANES;
-		// The tail runs as one chunk, so one thread keeps its order.
-		const uint32_t step = colour == TAIL ? MAX(colour_blocks, 1u) : uint32_t(CHUNK_BLOCKS);
-		const uint32_t first = chunks.size();
-		const uint32_t end = block_count + colour_blocks;
-		for (uint32_t begin = block_count; begin < end; begin += step) {
-			chunks.push_back({ begin, MIN(begin + step, end), first });
-		}
 		block_start[colour] = block_count;
-		block_count = end;
-		if (colour < TAIL) {
-			widest_colour = MAX(widest_colour, colour_count[colour]);
-		}
+		block_count += _blocks_of(colour);
 	}
 
 	blocks.resize(block_count);
@@ -816,6 +802,99 @@ void OrblitContactSolver3D::_place_in_blocks() {
 	}
 }
 
+void OrblitContactSolver3D::_level_joints() {
+	const uint32_t dynamic_count = dynamic_bodies.size();
+	body_levels.resize(dynamic_count);
+	for (uint32_t &level : body_levels) {
+		level = 0;
+	}
+	level_ends.clear();
+	for (JointSlots &joint : joints) {
+		const uint32_t level_A = joint.slot_A < dynamic_count ? body_levels[joint.slot_A] : 0;
+		const uint32_t level_B = joint.slot_B < dynamic_count ? body_levels[joint.slot_B] : 0;
+		joint.level = MAX(level_A, level_B);
+		if (joint.slot_A < dynamic_count) {
+			body_levels[joint.slot_A] = joint.level + 1;
+		}
+		if (joint.slot_B < dynamic_count) {
+			body_levels[joint.slot_B] = joint.level + 1;
+		}
+		if (joint.level == level_ends.size()) {
+			level_ends.push_back(0);
+		}
+		level_ends[joint.level]++;
+	}
+	_order_by_level();
+}
+
+void OrblitContactSolver3D::_order_by_level() {
+	// Counts become starts, and placing the joints turns each start into its level's end.
+	widest_level = 0;
+	uint32_t start = 0;
+	for (uint32_t &count : level_ends) {
+		widest_level = MAX(widest_level, count);
+		const uint32_t next = start + count;
+		count = start;
+		start = next;
+	}
+	joint_order.resize(joints.size());
+	for (uint32_t index = 0; index < joints.size(); index++) {
+		joint_order[level_ends[joints[index].level]++] = index;
+	}
+}
+
+void OrblitContactSolver3D::_plan_joint_chunks() {
+	if (joints.is_empty()) {
+		return;
+	}
+	// A narrow joint stage is one chunk each way, so one thread keeps its order.
+	const bool wide = widest_level >= 2 * JOINTS_PER_THREAD;
+	for (const Part part : { Part::JOINTS, Part::JOINTS_BACK }) {
+		if (wide) {
+			_plan_level_chunks(part);
+		} else {
+			chunks.push_back({ 0, uint32_t(joint_order.size()), uint32_t(chunks.size()), part });
+		}
+	}
+	const uint32_t first = chunks.size();
+	for (uint32_t begin = 0; begin < joint_movers.size(); begin += MOVER_CHUNK) {
+		chunks.push_back({ begin, MIN(begin + MOVER_CHUNK, uint32_t(joint_movers.size())), first, Part::MOVERS });
+	}
+}
+
+void OrblitContactSolver3D::_plan_level_chunks(Part p_part) {
+	const uint32_t level_count = level_ends.size();
+	for (uint32_t n = 0; n < level_count; n++) {
+		const uint32_t level = p_part == Part::JOINTS ? n : level_count - 1 - n;
+		const uint32_t end = level_ends[level];
+		const uint32_t first = chunks.size();
+		for (uint32_t begin = level == 0 ? 0 : level_ends[level - 1]; begin < end; begin += JOINT_CHUNK) {
+			chunks.push_back({ begin, MIN(begin + JOINT_CHUNK, end), first, p_part });
+		}
+	}
+}
+
+void OrblitContactSolver3D::_plan_chunks() {
+	chunks.clear();
+	widest_colour = 0;
+	_plan_joint_chunks();
+	uint32_t block_count = 0;
+	for (uint32_t colour = 0; colour <= MAX_COLOURS; colour++) {
+		const uint32_t colour_blocks = _blocks_of(colour);
+		// The tail runs as one chunk, so one thread keeps its order.
+		const uint32_t step = colour == TAIL ? MAX(colour_blocks, 1u) : uint32_t(CHUNK_BLOCKS);
+		const uint32_t first = chunks.size();
+		const uint32_t end = block_count + colour_blocks;
+		for (uint32_t begin = block_count; begin < end; begin += step) {
+			chunks.push_back({ begin, MIN(begin + step, end), first, Part::BLOCKS });
+		}
+		block_count = end;
+		if (colour < TAIL) {
+			widest_colour = MAX(widest_colour, colour_count[colour]);
+		}
+	}
+}
+
 void OrblitContactSolver3D::_find_joint_movers() {
 	joint_movers.clear();
 	const uint32_t dynamic_count = dynamic_bodies.size();
@@ -832,40 +911,54 @@ void OrblitContactSolver3D::_find_joint_movers() {
 	}
 }
 
-void OrblitContactSolver3D::_run_joints(uint32_t p_pass) {
-	if (joints.is_empty() || p_pass == bounce_pass) {
-		return;
-	}
-	const bool push = p_pass != WARM_PASS && p_pass % 2 == 1;
+bool OrblitContactSolver3D::_is_push(uint32_t p_pass) const {
+	return p_pass != WARM_PASS && p_pass != bounce_pass && p_pass % 2 == 1;
+}
+
+OrblitContactSolver3D::JointStep OrblitContactSolver3D::_joint_step(bool p_push) const {
 	JointStep step;
 	step.length = substep.length;
 	step.inv_length = substep.inv_length;
 	step.delta = real_t(substep.length) * substep.count;
 	step.count = substep.count;
-	step.softness = push ? substep.joint : Softness();
+	step.softness = p_push ? substep.joint : Softness();
+	return step;
+}
 
-	JointBodies bodies;
-	// A forward then a backward sweep carries a correction down a chain in
-	// one pass. One sweep leaves a long chain with a heavy end whipping.
-	const uint32_t sweeps = push ? JOINT_PUSH_SWEEPS : 1;
-	for (uint32_t sweep = 0; sweep < sweeps; sweep++) {
-		for (uint32_t n = 0; n < joints.size(); n++) {
-			const JointSlots &joint = joints[(sweep & 1) ? joints.size() - 1 - n : n];
-			_read_body(slots[joint.slot_A], bodies, 0);
-			_read_body(slots[joint.slot_B], bodies, 1);
-			if (p_pass == WARM_PASS) {
-				joint.joint->warm_start(bodies);
-			} else {
-				joint.joint->solve_substep(bodies, step);
-			}
-			_write_body(bodies, 0, slots[joint.slot_A]);
-			_write_body(bodies, 1, slots[joint.slot_B]);
-		}
+void OrblitContactSolver3D::_solve_joints(uint32_t p_begin, uint32_t p_end, uint32_t p_pass, bool p_backward) {
+	if (p_pass == bounce_pass) {
+		return;
 	}
-	if (push) {
-		for (const uint32_t slot : joint_movers) {
-			_move(slots[slot], substep.length);
+	const JointStep step = _joint_step(_is_push(p_pass));
+	JointBodies bodies;
+	for (uint32_t n = p_begin; n < p_end; n++) {
+		const JointSlots &joint = joints[joint_order[p_backward ? p_begin + p_end - 1 - n : n]];
+		_read_body(slots[joint.slot_A], bodies, 0);
+		_read_body(slots[joint.slot_B], bodies, 1);
+		if (p_pass == WARM_PASS) {
+			joint.joint->warm_start(bodies);
+		} else {
+			joint.joint->solve_substep(bodies, step);
 		}
+		_write_body(bodies, 0, slots[joint.slot_A]);
+		_write_body(bodies, 1, slots[joint.slot_B]);
+	}
+}
+
+void OrblitContactSolver3D::_move_joint_bodies(uint32_t p_begin, uint32_t p_end) {
+	for (uint32_t n = p_begin; n < p_end; n++) {
+		_move(slots[joint_movers[n]], substep.length);
+	}
+}
+
+void OrblitContactSolver3D::_run_joints(uint32_t p_pass) {
+	const uint32_t count = joint_order.size();
+	_solve_joints(0, count, p_pass, false);
+	// A forward then a backward sweep carries a correction down a chain in one pass. One sweep leaves a long chain
+	// with a heavy end whipping.
+	if (_is_push(p_pass)) {
+		_solve_joints(0, count, p_pass, true);
+		_move_joint_bodies(0, joint_movers.size());
 	}
 }
 
@@ -961,12 +1054,27 @@ void OrblitContactSolver3D::_wait_for(uint32_t p_done) const {
 void OrblitContactSolver3D::_run_chunk(uint32_t p_index) {
 	const uint32_t per_pass = chunks.size();
 	const Chunk &chunk = chunks[p_index % per_pass];
+	const uint32_t pass = p_index / per_pass;
 	// The crew claims chunks in order, so every chunk before this colour is running or done, and the wait ends.
 	_wait_for(p_index - p_index % per_pass + chunk.colour_first);
-	if (p_index % per_pass == 0) {
-		_run_joints(p_index / per_pass);
+	switch (chunk.part) {
+		case Part::JOINTS:
+			_solve_joints(chunk.begin, chunk.end, pass, false);
+			break;
+		case Part::JOINTS_BACK:
+			if (_is_push(pass)) {
+				_solve_joints(chunk.begin, chunk.end, pass, true);
+			}
+			break;
+		case Part::MOVERS:
+			if (_is_push(pass)) {
+				_move_joint_bodies(chunk.begin, chunk.end);
+			}
+			break;
+		case Part::BLOCKS:
+			_run_pass(chunk.begin, chunk.end, pass);
+			break;
 	}
-	_run_pass(chunk.begin, chunk.end, p_index / per_pass);
 	done_chunks.fetch_add(1, std::memory_order_release);
 }
 
@@ -978,9 +1086,11 @@ void OrblitContactSolver3D::solve(real_t p_delta, int p_iterations, OrblitCrew3D
 	}
 
 	joints.sort();
+	_level_joints();
 	_order_by_colour();
 	_place_in_blocks();
 	_find_joint_movers();
+	_plan_chunks();
 	const uint32_t dynamic_count = dynamic_bodies.size();
 	for (uint32_t node = 0; node < dynamic_count; node++) {
 		if (last_lane[node]) {
@@ -996,9 +1106,11 @@ void OrblitContactSolver3D::solve(real_t p_delta, int p_iterations, OrblitCrew3D
 	p_crew.run(OrblitCrew3D::job_of<&OrblitContactSolver3D::_copy_in>(this), copy_tasks, copy_helpers);
 	pass_count = bounce_pass + (bouncing.load(std::memory_order_relaxed) ? 1 : 0);
 
-	if (parallel && widest_colour >= 2 * PAIRS_PER_THREAD) {
+	const uint32_t pair_helpers = parallel && widest_colour >= 2 * PAIRS_PER_THREAD ? widest_colour / PAIRS_PER_THREAD - 1 : 0;
+	const uint32_t joint_helpers = widest_level >= 2 * JOINTS_PER_THREAD ? widest_level / JOINTS_PER_THREAD - 1 : 0;
+	if (pair_helpers > 0 || joint_helpers > 0) {
 		done_chunks.store(0, std::memory_order_relaxed);
-		p_crew.run(OrblitCrew3D::job_of<&OrblitContactSolver3D::_run_chunk>(this), chunks.size() * pass_count, widest_colour / PAIRS_PER_THREAD - 1);
+		p_crew.run(OrblitCrew3D::job_of<&OrblitContactSolver3D::_run_chunk>(this), chunks.size() * pass_count, MAX(pair_helpers, joint_helpers));
 	} else {
 		for (uint32_t pass = WARM_PASS; pass < pass_count; pass++) {
 			_run_joints(pass);
