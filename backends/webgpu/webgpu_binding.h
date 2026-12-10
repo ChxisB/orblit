@@ -24,6 +24,10 @@ extern void orblit_js_gpu_buffer_mapped_read(int p_buffer, uint32_t p_offset, ui
 extern void orblit_js_gpu_buffer_unmap(int p_buffer);
 extern int orblit_js_gpu_texture_create(const void *p_desc);
 extern int orblit_js_gpu_texture_view_create(int p_texture, const void *p_desc);
+extern int orblit_js_gpu_canvas_create();
+extern int orblit_js_gpu_canvas_preferred_format();
+extern void orblit_js_gpu_canvas_configure(int p_canvas, uint32_t p_width, uint32_t p_height, uint32_t p_format);
+extern int orblit_js_gpu_canvas_acquire(int p_canvas);
 extern int orblit_js_gpu_sampler_create(const void *p_desc);
 extern int orblit_js_gpu_shader_module_create(const char *p_wgsl);
 extern int orblit_js_gpu_shader_module_check(int p_module);
@@ -66,6 +70,7 @@ enum class Kind : uint8_t {
 	FUTURE,
 	RENDER_PIPELINE,
 	RENDER_BUNDLE,
+	CANVAS,
 };
 
 // Owns one entry of the JavaScript table and releases it in the destructor.
@@ -120,6 +125,7 @@ using CommandBuffer = Owner<Kind::COMMAND_BUFFER>;
 using Future = Owner<Kind::FUTURE>;
 using RenderPipeline = Owner<Kind::RENDER_PIPELINE>;
 using RenderBundle = Owner<Kind::RENDER_BUNDLE>;
+using Canvas = Owner<Kind::CANVAS>;
 
 enum class FutureState : uint8_t {
 	PENDING,
@@ -439,6 +445,15 @@ void buffer_unmap(const Buffer &p_buffer);
 // For a texture a shared one only names.
 [[nodiscard]] TextureView texture_view_create(int p_texture, const TextureViewDesc &p_desc);
 [[nodiscard]] Sampler sampler_create(const SamplerDesc &p_desc);
+
+// The page's canvas as a WebGPU context. The handle is invalid when the page has no canvas or no WebGPU.
+[[nodiscard]] Canvas canvas_create();
+// The format the browser presents fastest, one of the two eight bit formats.
+[[nodiscard]] Format canvas_preferred_format();
+// Sizes the canvas and configures the context. Call it again after every resize.
+void canvas_configure(const Canvas &p_canvas, uint32_t p_width, uint32_t p_height, Format p_format);
+// The texture to draw this frame. It is valid until the frame is presented, so a new one comes every frame.
+[[nodiscard]] Texture canvas_acquire(const Canvas &p_canvas);
 
 [[nodiscard]] ShaderModule shader_module_create(const char *p_wgsl);
 // Ready when the browser reports no error. Failed carries the first message.
