@@ -3,9 +3,10 @@
 
 #include "step_spatial.h"
 
+#include "body_pair_spatial.h"
 #include "constraint_spatial.h"
+#include "joint_spatial.h"
 
-#include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 
 #define BODY_ISLAND_COUNT_RESERVE 128
@@ -13,97 +14,164 @@
 #define ISLAND_COUNT_RESERVE 128
 #define ISLAND_SIZE_RESERVE 512
 #define CONSTRAINT_COUNT_RESERVE 1024
+// A pair setup takes about a microsecond, so claiming one at a time costs as much as running it.
+#define SETUP_CHUNK_SIZE 16
+// A body moves in about a tenth of a microsecond.
+#define MOVE_CHUNK_SIZE 64
 
-void OrblitStep3D::_populate_island(OrblitBody3D *in_body, LocalVector<OrblitBody3D *> &in_body_island, LocalVector<OrblitConstraint3D *> &in_constraint_island) {
-	in_body->set_island_step(_step);
-
+void OrblitStep3D::_gather_body(OrblitBody3D *in_body) {
+	// Only rigid bodies become island nodes. Static and kinematic bodies never link two islands.
 	if (in_body->get_mode() > PS3DE::BODY_MODE_KINEMATIC) {
-		// Only rigid bodies are tested for activation.
-		in_body_island.push_back(in_body);
+		in_body->set_island_step(_step);
+		in_body->set_island_node(island_parent.size());
+		island_parent.push_back(island_parent.size());
+		node_bodies.push_back(in_body);
 	}
-
-	for (const KeyValue<OrblitConstraint3D *, int> &E : in_body->get_constraint_map()) {
-		OrblitConstraint3D *constraint = E.key;
-		if (constraint->get_island_step() == _step) {
-			continue; // Already processed.
-		}
-		constraint->set_island_step(_step);
-		in_constraint_island.push_back(constraint);
-
-		all_constraints.push_back(constraint);
-
-		// Find connected rigid bodies.
-		for (int i = 0; i < constraint->get_body_count(); i++) {
-			if (i == E.value) {
-				continue;
-			}
-			OrblitBody3D *other_body = constraint->get_body_ptr()[i];
-			if (other_body->get_island_step() == _step) {
-				continue; // Already processed.
-			}
-			if (other_body->get_mode() == PS3DE::BODY_MODE_STATIC) {
-				continue; // Static bodies don't connect islands.
-			}
-			_populate_island(other_body, in_body_island, in_constraint_island);
-		}
-
-		// Find connected soft bodies.
-		for (int i = 0; i < constraint->get_soft_body_count(); i++) {
-			OrblitSoftBody3D *soft_body = constraint->get_soft_body_ptr(i);
-			if (soft_body->get_island_step() == _step) {
-				continue; // Already processed.
-			}
-			_populate_island_soft_body(soft_body, in_body_island, in_constraint_island);
-		}
+	for (OrblitConstraint3D *constraint : in_body->get_constraints()) {
+		_gather_constraint(constraint);
 	}
 }
 
-void OrblitStep3D::_populate_island_soft_body(OrblitSoftBody3D *in_soft_body, LocalVector<OrblitBody3D *> &in_body_island, LocalVector<OrblitConstraint3D *> &in_constraint_island) {
+void OrblitStep3D::_gather_soft_body(OrblitSoftBody3D *in_soft_body) {
 	in_soft_body->set_island_step(_step);
+	in_soft_body->set_island_node(island_parent.size());
+	island_parent.push_back(island_parent.size());
+	node_bodies.push_back(nullptr);
+	for (OrblitConstraint3D *constraint : in_soft_body->get_constraints()) {
+		_gather_constraint(constraint);
+	}
+}
 
-	for (OrblitConstraint3D *E : in_soft_body->get_constraints()) {
-		OrblitConstraint3D *constraint = E;
-		if (constraint->get_island_step() == _step) {
-			continue; // Already processed.
+void OrblitStep3D::_gather_constraint(OrblitConstraint3D *in_constraint) {
+	if (in_constraint->get_island_step() != _step) {
+		in_constraint->set_island_step(_step);
+		all_constraints.push_back(in_constraint);
+	}
+}
+
+// A sleeping body joins the step once a constraint touches it, so a whole touching pile wakes together.
+void OrblitStep3D::_gather_touched_bodies(const OrblitConstraint3D *in_constraint) {
+	for (int i = 0; i < in_constraint->get_body_count(); i++) {
+		OrblitBody3D *body = in_constraint->get_body_ptr()[i];
+		if (body->get_mode() > PS3DE::BODY_MODE_KINEMATIC && body->get_island_step() != _step) {
+			_gather_body(body);
 		}
-		constraint->set_island_step(_step);
-		in_constraint_island.push_back(constraint);
-
-		all_constraints.push_back(constraint);
-
-		// Find connected rigid bodies.
-		for (int i = 0; i < constraint->get_body_count(); i++) {
-			OrblitBody3D *body = constraint->get_body_ptr()[i];
-			if (body->get_island_step() == _step) {
-				continue; // Already processed.
-			}
-			if (body->get_mode() == PS3DE::BODY_MODE_STATIC) {
-				continue; // Static bodies don't connect islands.
-			}
-			_populate_island(body, in_body_island, in_constraint_island);
+	}
+	for (int i = 0; i < in_constraint->get_soft_body_count(); i++) {
+		OrblitSoftBody3D *soft_body = in_constraint->get_soft_body_ptr(i);
+		if (soft_body->get_island_step() != _step) {
+			_gather_soft_body(soft_body);
 		}
 	}
 }
 
-void OrblitStep3D::_setup_constraint(uint32_t in_constraint_index, void *in_userdata) {
-	OrblitConstraint3D *constraint = all_constraints[in_constraint_index];
-	constraint->setup(delta);
-}
-
-void OrblitStep3D::_pre_solve_island(LocalVector<OrblitConstraint3D *> &in_constraint_island) const {
-	uint32_t constraint_count = in_constraint_island.size();
-	uint32_t valid_constraint_count = 0;
-	for (uint32_t constraint_index = 0; constraint_index < constraint_count; ++constraint_index) {
-		OrblitConstraint3D *constraint = in_constraint_island[constraint_index];
-		if (in_constraint_island[constraint_index]->pre_solve(delta)) {
-			// Keep this constraint for solving.
-			in_constraint_island[valid_constraint_count++] = constraint;
+uint32_t OrblitStep3D::_get_constraint_node(const OrblitConstraint3D *in_constraint) const {
+	for (int i = 0; i < in_constraint->get_body_count(); i++) {
+		const OrblitBody3D *body = in_constraint->get_body_ptr()[i];
+		if (body->get_mode() > PS3DE::BODY_MODE_KINEMATIC) {
+			return body->get_island_node();
 		}
 	}
-	in_constraint_island.resize(valid_constraint_count);
+	if (in_constraint->get_soft_body_count() > 0) {
+		return in_constraint->get_soft_body_ptr(0)->get_island_node();
+	}
+	return UINT32_MAX;
 }
 
-void OrblitStep3D::_solve_island(uint32_t in_island_index, void *in_userdata) {
+uint32_t OrblitStep3D::_find_root(uint32_t in_node_arg) {
+	while (island_parent[in_node_arg] != in_node_arg) {
+		// Path halving keeps later finds short.
+		island_parent[in_node_arg] = island_parent[island_parent[in_node_arg]];
+		in_node_arg = island_parent[in_node_arg];
+	}
+	return in_node_arg;
+}
+
+void OrblitStep3D::_link_constraint(const OrblitConstraint3D *in_constraint) {
+	const uint32_t first = _get_constraint_node(in_constraint);
+	if (first == UINT32_MAX) {
+		return;
+	}
+	const uint32_t root = _find_root(first);
+	for (int i = 0; i < in_constraint->get_body_count(); i++) {
+		const OrblitBody3D *body = in_constraint->get_body_ptr()[i];
+		if (body->get_mode() > PS3DE::BODY_MODE_KINEMATIC) {
+			island_parent[_find_root(body->get_island_node())] = root;
+		}
+	}
+	for (int i = 0; i < in_constraint->get_soft_body_count(); i++) {
+		island_parent[_find_root(in_constraint->get_soft_body_ptr(i)->get_island_node())] = root;
+	}
+}
+
+uint32_t OrblitStep3D::_build_islands() {
+	for (const OrblitConstraint3D *constraint : kept_constraints) {
+		_link_constraint(constraint);
+	}
+
+	const uint32_t node_count = island_parent.size();
+	node_islands.resize(node_count);
+	uint32_t island_count = 0;
+	for (uint32_t node = 0; node < node_count; ++node) {
+		if (island_parent[node] == node) {
+			node_islands[node] = island_count++;
+		}
+	}
+	for (uint32_t node = 0; node < node_count; ++node) {
+		node_islands[node] = node_islands[_find_root(node)];
+	}
+
+	if (body_islands.size() < island_count) {
+		body_islands.resize(island_count);
+		constraint_islands.resize(island_count);
+	}
+	for (uint32_t island = 0; island < island_count; ++island) {
+		body_islands[island].clear();
+		constraint_islands[island].clear();
+	}
+	for (uint32_t node = 0; node < node_count; ++node) {
+		if (node_bodies[node]) {
+			body_islands[node_islands[node]].push_back(node_bodies[node]);
+		}
+	}
+	// A constraint with no rigid or soft body, such as an area pair, has nothing to solve.
+	for (OrblitConstraint3D *constraint : kept_constraints) {
+		const uint32_t node = _get_constraint_node(constraint);
+		if (node != UINT32_MAX) {
+			constraint_islands[node_islands[node]].push_back(constraint);
+		}
+	}
+	return island_count;
+}
+
+void OrblitStep3D::_setup_constraints(uint32_t in_chunk_index) {
+	const uint32_t begin = setup_begin + in_chunk_index * SETUP_CHUNK_SIZE;
+	const uint32_t end = MIN(begin + SETUP_CHUNK_SIZE, all_constraints.size());
+	for (uint32_t index = begin; index < end; ++index) {
+		OrblitConstraint3D *constraint = all_constraints[index];
+		if (!constraint->setup(delta)) {
+			setup_kept[index] = SETUP_DROPPED;
+		} else {
+			setup_kept[index] = constraint->is_pre_solve_needed() ? SETUP_PRE_SOLVE : SETUP_KEPT;
+		}
+	}
+}
+
+void OrblitStep3D::_route_island(LocalVector<OrblitConstraint3D *> &out_island) {
+	uint32_t kept = 0;
+	for (OrblitConstraint3D *constraint : out_island) {
+		if (OrblitBodyPair3D *pair = constraint->get_body_pair()) {
+			contact_solver.add(pair);
+		} else if (OrblitJoint3D *joint = constraint->get_joint()) {
+			contact_solver.add_joint(joint, constraint->get_body_ptr()[0], constraint->get_body_ptr()[1], constraint->get_priority());
+		} else {
+			out_island[kept++] = constraint;
+		}
+	}
+	out_island.resize(kept);
+}
+
+void OrblitStep3D::_solve_island(uint32_t in_island_index) {
 	LocalVector<OrblitConstraint3D *> &constraint_island = constraint_islands[in_island_index];
 
 	int current_priority = 1;
@@ -131,6 +199,36 @@ void OrblitStep3D::_solve_island(uint32_t in_island_index, void *in_userdata) {
 	}
 }
 
+void OrblitStep3D::_move_bodies(uint32_t in_chunk_index) {
+	const uint32_t begin = in_chunk_index * MOVE_CHUNK_SIZE;
+	const uint32_t end = MIN(begin + MOVE_CHUNK_SIZE, moving_bodies.size());
+	for (uint32_t index = begin; index < end; ++index) {
+		moving_bodies[index]->integrate_velocities(delta);
+	}
+}
+
+void OrblitStep3D::_integrate_velocities(const SelfList<OrblitBody3D>::List *in_body_list) {
+	moving_bodies.clear();
+	const SelfList<OrblitBody3D> *b = in_body_list->first();
+	while (b) {
+		OrblitBody3D *body = b->self();
+		// A kinematic body may leave the list as it moves, so take the next one first.
+		b = b->next();
+		if (body->get_mode() > PS3DE::BODY_MODE_KINEMATIC) {
+			moving_bodies.push_back(body);
+		} else {
+			body->integrate_velocities(delta);
+			body->commit_move();
+		}
+	}
+
+	const uint32_t chunk_count = (moving_bodies.size() + MOVE_CHUNK_SIZE - 1) / MOVE_CHUNK_SIZE;
+	crew.run(OrblitCrew3D::job_of<&OrblitStep3D::_move_bodies>(this), chunk_count, crew.get_helper_limit());
+	for (OrblitBody3D *body : moving_bodies) {
+		body->commit_move();
+	}
+}
+
 void OrblitStep3D::_check_suspend(const LocalVector<OrblitBody3D *> &in_body_island) const {
 	bool can_sleep = true;
 
@@ -151,6 +249,11 @@ void OrblitStep3D::_check_suspend(const LocalVector<OrblitBody3D *> &in_body_isl
 
 		if (active == can_sleep) {
 			body->set_active(!can_sleep);
+		}
+		// A sleeping body is still, so it reads no speed and wakes from rest rather than with the drift it fell asleep with.
+		if (can_sleep) {
+			body->set_linear_velocity(Vector3());
+			body->set_angular_velocity(Vector3());
 		}
 	}
 }
@@ -193,120 +296,34 @@ void OrblitStep3D::step(OrblitSpace3D *in_space, real_t in_delta_arg) {
 	}
 
 	in_space->set_active_objects(active_count);
-
 	// Update the broadphase to register collision pairs.
-	in_space->update();
-
+	in_space->update(crew);
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();
 		in_space->set_elapsed_time(OrblitSpace3D::ELAPSED_TIME_INTEGRATE_FORCES, profile_endtime - profile_begtime);
 		profile_begtime = profile_endtime;
 	}
 
-	/* GENERATE CONSTRAINT ISLANDS FOR MOVING AREAS */
+	/* GATHER CONSTRAINTS OF MOVED AREAS AND ACTIVE BODIES */
 
-	uint32_t island_count = 0;
+	island_parent.clear();
+	node_bodies.clear();
+	kept_constraints.clear();
 
 	const SelfList<OrblitArea3D>::List &aml = in_space->get_moved_area_list();
-
 	while (aml.first()) {
-		for (OrblitConstraint3D *E : aml.first()->self()->get_constraints()) {
-			OrblitConstraint3D *constraint = E;
-			if (constraint->get_island_step() == _step) {
-				continue;
-			}
-			constraint->set_island_step(_step);
-
-			// Each constraint can be on a separate island for areas as there's no solving phase.
-			++island_count;
-			if (constraint_islands.size() < island_count) {
-				constraint_islands.resize(island_count);
-			}
-			LocalVector<OrblitConstraint3D *> &constraint_island = constraint_islands[island_count - 1];
-			constraint_island.clear();
-
-			all_constraints.push_back(constraint);
-			constraint_island.push_back(constraint);
+		for (OrblitConstraint3D *constraint : aml.first()->self()->get_constraints()) {
+			_gather_constraint(constraint);
 		}
 		in_space->area_remove_from_moved_list((SelfList<OrblitArea3D> *)aml.first()); //faster to remove here
 	}
 
-	/* GENERATE CONSTRAINT ISLANDS FOR ACTIVE RIGID BODIES */
-
-	b = body_list->first();
-
-	uint32_t body_island_count = 0;
-
-	while (b) {
-		OrblitBody3D *body = b->self();
-
-		if (body->get_island_step() != _step) {
-			++body_island_count;
-			if (body_islands.size() < body_island_count) {
-				body_islands.resize(body_island_count);
-			}
-			LocalVector<OrblitBody3D *> &body_island = body_islands[body_island_count - 1];
-			body_island.clear();
-			body_island.reserve(BODY_ISLAND_SIZE_RESERVE);
-
-			++island_count;
-			if (constraint_islands.size() < island_count) {
-				constraint_islands.resize(island_count);
-			}
-			LocalVector<OrblitConstraint3D *> &constraint_island = constraint_islands[island_count - 1];
-			constraint_island.clear();
-			constraint_island.reserve(ISLAND_SIZE_RESERVE);
-
-			_populate_island(body, body_island, constraint_island);
-
-			if (body_island.is_empty()) {
-				--body_island_count;
-			}
-
-			if (constraint_island.is_empty()) {
-				--island_count;
-			}
-		}
-		b = b->next();
+	for (b = body_list->first(); b; b = b->next()) {
+		_gather_body(b->self());
 	}
-
-	/* GENERATE CONSTRAINT ISLANDS FOR ACTIVE SOFT BODIES */
-
-	sb = soft_body_list->first();
-	while (sb) {
-		OrblitSoftBody3D *soft_body = sb->self();
-
-		if (soft_body->get_island_step() != _step) {
-			++body_island_count;
-			if (body_islands.size() < body_island_count) {
-				body_islands.resize(body_island_count);
-			}
-			LocalVector<OrblitBody3D *> &body_island = body_islands[body_island_count - 1];
-			body_island.clear();
-			body_island.reserve(BODY_ISLAND_SIZE_RESERVE);
-
-			++island_count;
-			if (constraint_islands.size() < island_count) {
-				constraint_islands.resize(island_count);
-			}
-			LocalVector<OrblitConstraint3D *> &constraint_island = constraint_islands[island_count - 1];
-			constraint_island.clear();
-			constraint_island.reserve(ISLAND_SIZE_RESERVE);
-
-			_populate_island_soft_body(soft_body, body_island, constraint_island);
-
-			if (body_island.is_empty()) {
-				--body_island_count;
-			}
-
-			if (constraint_island.is_empty()) {
-				--island_count;
-			}
-		}
-		sb = sb->next();
+	for (sb = soft_body_list->first(); sb; sb = sb->next()) {
+		_gather_soft_body(sb->self());
 	}
-
-	in_space->set_island_count((int)island_count);
 
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();
@@ -314,11 +331,27 @@ void OrblitStep3D::step(OrblitSpace3D *in_space, real_t in_delta_arg) {
 		profile_begtime = profile_endtime;
 	}
 
-	/* SETUP CONSTRAINTS / PROCESS COLLISIONS */
+	/* SETUP AND PRE-SOLVE CONSTRAINTS, PULLING IN TOUCHED SLEEPING BODIES */
 
-	uint32_t total_constraint_count = all_constraints.size();
-	WorkerThreadPool::GroupID group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &OrblitStep3D::_setup_constraint, nullptr, total_constraint_count, -1, true, CACHED_NAME("Physics3DConstraintSetup"));
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+	setup_begin = 0;
+	while (setup_begin < all_constraints.size()) {
+		const uint32_t wave_end = all_constraints.size();
+		const uint32_t setup_chunk_count = (wave_end - setup_begin + SETUP_CHUNK_SIZE - 1) / SETUP_CHUNK_SIZE;
+		setup_kept.resize(wave_end);
+		crew.run(OrblitCrew3D::job_of<&OrblitStep3D::_setup_constraints>(this), setup_chunk_count, crew.get_helper_limit());
+
+		// Pre-solve runs on one thread, because it reports contacts to the bodies. A joint between two static bodies
+		// still answers yes, but it joins no island.
+		for (uint32_t index = setup_begin; index < wave_end; ++index) {
+			const uint8_t kept = setup_kept[index];
+			OrblitConstraint3D *constraint = all_constraints[index];
+			if (kept == SETUP_KEPT || (kept == SETUP_PRE_SOLVE && constraint->pre_solve(delta))) {
+				kept_constraints.push_back(constraint);
+				_gather_touched_bodies(constraint);
+			}
+		}
+		setup_begin = wave_end;
+	}
 
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();
@@ -326,20 +359,28 @@ void OrblitStep3D::step(OrblitSpace3D *in_space, real_t in_delta_arg) {
 		profile_begtime = profile_endtime;
 	}
 
-	/* PRE-SOLVE CONSTRAINT ISLANDS */
-
-	// WARNING: This doesn't run on threads, because it involves thread-unsafe processing.
-	for (uint32_t island_index = 0; island_index < island_count; ++island_index) {
-		_pre_solve_island(constraint_islands[island_index]);
-	}
+	const uint32_t island_count = _build_islands();
+	const uint32_t body_island_count = island_count;
+	in_space->set_island_count((int)island_count);
 
 	/* SOLVE CONSTRAINT ISLANDS */
 
-	// WARNING: `_solve_island` modifies the constraint islands for optimization purpose,
-	// their content is not reliable after these calls and shouldn't be used anymore.
-	group_task = WorkerThreadPool::get_singleton()->add_template_group_task(this, &OrblitStep3D::_solve_island, nullptr, island_count, -1, true, CACHED_NAME("Physics3DConstraintSolveIslands"));
-	WorkerThreadPool::get_singleton()->wait_for_group_task_completion(group_task);
+	// Body pairs and joints go to the contact solver. It runs first, because it hands back the velocity of every
+	// dynamic body in the step, so nothing else may change one while it solves.
+	contact_solver.begin(node_bodies);
+	bool islands_left = false;
+	for (uint32_t island_index = 0; island_index < island_count; ++island_index) {
+		_route_island(constraint_islands[island_index]);
+		islands_left |= !constraint_islands[island_index].is_empty();
+	}
+	contact_solver.solve(delta, iterations, crew);
 
+	// Soft body pairs are all that is left. `_solve_island` reorders the constraint islands, so nothing reads them
+	// after this. Handing out a group costs about 0.05 ms, which a pile spends for nothing once the contact solver
+	// has taken every island.
+	if (islands_left) {
+		crew.run(OrblitCrew3D::job_of<&OrblitStep3D::_solve_island>(this), island_count, crew.get_helper_limit());
+	}
 	{ //profile
 		profile_endtime = OS::get_singleton()->get_ticks_usec();
 		in_space->set_elapsed_time(OrblitSpace3D::ELAPSED_TIME_SOLVE_CONSTRAINTS, profile_endtime - profile_begtime);
@@ -348,12 +389,8 @@ void OrblitStep3D::step(OrblitSpace3D *in_space, real_t in_delta_arg) {
 
 	/* INTEGRATE VELOCITIES */
 
-	b = body_list->first();
-	while (b) {
-		const SelfList<OrblitBody3D> *n = b->next();
-		b->self()->integrate_velocities(in_delta_arg);
-		b = n;
-	}
+	_integrate_velocities(body_list);
+	crew.finish();
 
 	/* SLEEP / WAKE UP ISLANDS */
 

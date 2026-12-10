@@ -84,6 +84,7 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 	VSet<RID> exceptions;
 
 	uint64_t island_step = 0;
+	uint32_t island_node = 0;
 
 	_FORCE_INLINE_ Vector3 _compute_area_windforce(const OrblitArea3D *in_area, const Face *in_face);
 
@@ -107,6 +108,8 @@ public:
 
 	_FORCE_INLINE_ uint64_t get_island_step() const { return island_step; }
 	_FORCE_INLINE_ void set_island_step(uint64_t in_step_arg) { island_step = in_step_arg; }
+	_FORCE_INLINE_ uint32_t get_island_node() const { return island_node; }
+	_FORCE_INLINE_ void set_island_node(uint32_t in_node_arg) { island_node = in_node_arg; }
 
 	_FORCE_INLINE_ void add_area(OrblitArea3D *in_area) {
 		int index = areas.find(AreaCMP(in_area));
