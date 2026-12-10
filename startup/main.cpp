@@ -2255,6 +2255,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool in_second_p
 		DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::STRING, "rendering/rendering_device/driver.ios", PROPERTY_HINT_ENUM, "metal,vulkan"), "metal");
 		DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::STRING, "rendering/rendering_device/driver.visionos", PROPERTY_HINT_ENUM, "metal"), "metal");
 		DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::STRING, "rendering/rendering_device/driver.macos", PROPERTY_HINT_ENUM, "metal,vulkan"), "metal");
+		DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::STRING, "rendering/rendering_device/driver.web", PROPERTY_HINT_ENUM, "webgpu"), "webgpu");
 
 		DEFINE_PROJECT_SETTING_RESTART("rendering/rendering_device/fallback_to_vulkan", true);
 		DEFINE_PROJECT_SETTING_RESTART("rendering/rendering_device/fallback_to_d3d12", true);
@@ -2462,6 +2463,9 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool in_second_p
 #ifdef METAL_ENABLED
 			available_drivers.push_back("metal");
 #endif
+#ifdef WEBGPU_ENABLED
+			available_drivers.push_back("webgpu");
+#endif
 		}
 #endif // RD_ENABLED
 
@@ -2503,7 +2507,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool in_second_p
 	default_renderer = renderer_hints.get_slicec(',', 0);
 	DEFINE_PROJECT_SETTING_RESTART_BASIC(PropertyInfo(Variant::STRING, "rendering/renderer/rendering_method", PROPERTY_HINT_ENUM, renderer_hints), default_renderer);
 	DEFINE_PROJECT_SETTING_RESTART_BASIC("rendering/renderer/rendering_method.mobile", default_renderer_mobile);
-	DEFINE_PROJECT_SETTING_RESTART_BASIC(PropertyInfo(Variant::STRING, "rendering/renderer/rendering_method.web", PROPERTY_HINT_ENUM, "gl_compatibility"), "gl_compatibility"); // This is a bit of a hack until we have WebGPU support.
+	DEFINE_PROJECT_SETTING_RESTART_BASIC(PropertyInfo(Variant::STRING, "rendering/renderer/rendering_method.web", PROPERTY_HINT_ENUM, "gl_compatibility,mobile"), "gl_compatibility"); // Mobile needs a template built with WebGPU.
 
 	// Default to ProjectSettings default if nothing set on the command line.
 	if (rendering_method.is_empty()) {

@@ -159,6 +159,9 @@ RenderingDeviceDriver::RenderPassID RenderingDeviceDriverWebGPU::render_pass_cre
 		for (const AttachmentReference &resolve : in_subpasses[i].resolve_references) {
 			subpass.resolves.push_back(resolve.attachment);
 		}
+		for (const AttachmentReference &input : in_subpasses[i].input_references) {
+			subpass.inputs.push_back(input.attachment);
+		}
 		subpass.depth = in_subpasses[i].depth_stencil_reference.attachment;
 		subpass.depth_read_only = in_subpasses[i].depth_stencil_reference.layout == TEXTURE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 		info->subpasses.push_back(std::move(subpass));
