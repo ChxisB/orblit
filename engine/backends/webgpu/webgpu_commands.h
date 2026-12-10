@@ -140,6 +140,8 @@ public:
 	[[nodiscard]] int size() const { return static_cast<int>(words.size()); }
 	[[nodiscard]] bool is_empty() const { return words.empty(); }
 	void clear() { words.clear(); }
+	// A secondary command buffer is a list of whole ops, so the primary runs it by taking the words.
+	void append(const CommandStream &p_other) { words.insert(words.end(), p_other.words.begin(), p_other.words.end()); }
 
 	void begin_render_pass(const ColorAttachment *p_colors, uint32_t p_color_count, const DepthStencilAttachment *p_depth);
 	void end_render_pass() { op(Op::RENDER_PASS_END); }
@@ -157,8 +159,10 @@ public:
 	}
 	void set_bind_group_handle(uint32_t p_index, int p_group, const uint32_t *p_offsets, uint32_t p_offset_count);
 	// A size of zero binds the rest of the buffer.
-	void set_vertex_buffer(uint32_t p_slot, const Buffer &p_buffer, uint32_t p_offset = 0, uint32_t p_size = 0);
-	void set_index_buffer(const Buffer &p_buffer, IndexFormat p_format, uint32_t p_offset = 0, uint32_t p_size = 0);
+	void set_vertex_buffer(uint32_t p_slot, const Buffer &p_buffer, uint32_t p_offset = 0, uint32_t p_size = 0) { set_vertex_buffer_handle(p_slot, p_buffer.get(), p_offset, p_size); }
+	void set_vertex_buffer_handle(uint32_t p_slot, int p_buffer, uint32_t p_offset, uint32_t p_size);
+	void set_index_buffer(const Buffer &p_buffer, IndexFormat p_format, uint32_t p_offset = 0, uint32_t p_size = 0) { set_index_buffer_handle(p_buffer.get(), p_format, p_offset, p_size); }
+	void set_index_buffer_handle(int p_buffer, IndexFormat p_format, uint32_t p_offset, uint32_t p_size);
 
 	void draw(uint32_t p_vertices, uint32_t p_instances = 1, uint32_t p_first_vertex = 0, uint32_t p_first_instance = 0);
 	void draw_indexed(uint32_t p_indices, uint32_t p_instances = 1, uint32_t p_first_index = 0, int32_t p_base_vertex = 0, uint32_t p_first_instance = 0);
@@ -221,17 +225,17 @@ inline void CommandStream::set_bind_group_handle(uint32_t p_index, int p_group, 
 	}
 }
 
-inline void CommandStream::set_vertex_buffer(uint32_t p_slot, const Buffer &p_buffer, uint32_t p_offset, uint32_t p_size) {
+inline void CommandStream::set_vertex_buffer_handle(uint32_t p_slot, int p_buffer, uint32_t p_offset, uint32_t p_size) {
 	op(Op::SET_VERTEX_BUFFER);
 	push(p_slot);
-	push(static_cast<uint32_t>(p_buffer.get()));
+	push(static_cast<uint32_t>(p_buffer));
 	push(p_offset);
 	push(p_size);
 }
 
-inline void CommandStream::set_index_buffer(const Buffer &p_buffer, IndexFormat p_format, uint32_t p_offset, uint32_t p_size) {
+inline void CommandStream::set_index_buffer_handle(int p_buffer, IndexFormat p_format, uint32_t p_offset, uint32_t p_size) {
 	op(Op::SET_INDEX_BUFFER);
-	push(static_cast<uint32_t>(p_buffer.get()));
+	push(static_cast<uint32_t>(p_buffer));
 	push(static_cast<uint32_t>(p_format));
 	push(p_offset);
 	push(p_size);

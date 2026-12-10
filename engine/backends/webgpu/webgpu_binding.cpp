@@ -76,7 +76,11 @@ Texture texture_create(const TextureDesc &p_desc) {
 }
 
 TextureView texture_view_create(const Texture &p_texture, const TextureViewDesc &p_desc) {
-	return TextureView(orblit_js_gpu_texture_view_create(p_texture.get(), &p_desc));
+	return texture_view_create(p_texture.get(), p_desc);
+}
+
+TextureView texture_view_create(int p_texture, const TextureViewDesc &p_desc) {
+	return TextureView(orblit_js_gpu_texture_view_create(p_texture, &p_desc));
 }
 
 Sampler sampler_create(const SamplerDesc &p_desc) {

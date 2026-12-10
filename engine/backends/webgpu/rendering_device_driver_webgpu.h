@@ -6,6 +6,7 @@
 
 #include "backends/webgpu/rendering_shader_container_webgpu.h"
 #include "backends/webgpu/webgpu_binding.h"
+#include "backends/webgpu/webgpu_pass_bindings.h"
 #include "backends/webgpu/webgpu_render_state.h"
 #include "backends/webgpu/webgpu_state_cache.h"
 #include "backends/webgpu/wgsl_bindings.h"
@@ -13,12 +14,12 @@
 #include "core/containers/paged_allocator.h"
 #include "systems/rendering/rendering_device_driver.h"
 
+#include <algorithm>
 #include <optional>
 #include <vector>
 
-// The driver reaches the browser only through webgpu_binding.h. The resource half is here.
-// The command half comes with the shader container, so the class is still abstract and cannot be created.
-// Stubs for the rest would be overrides that fail.
+// The driver reaches the browser only through webgpu_binding.h. It records commands into a word stream and the
+// queue submit runs the stream in one call. The swap chain is not here yet, so the class is still abstract.
 class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	ORBLIT_SOFTCLASS(RenderingDeviceDriverWebGPU, RenderingDeviceDriver);
 
@@ -30,6 +31,8 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		uint64_t size = 0;
 		uint32_t slice = 0;
 		bool dynamic = false;
+		// A staging buffer. A copy out of it writes the copied range from the shadow, not the whole buffer.
+		bool upload = false;
 	};
 
 	struct TextureInfo {
@@ -80,6 +83,8 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	struct ShaderSetInfo {
 		WebGPU::BindGroupLayout layout;
 		std::vector<WebGPU::BindGroupLayoutEntry> entries;
+		// WebGPU wants every group of a pipeline bound, so a set the shader leaves out gets an empty one.
+		WebGPU::BindGroup empty_group;
 	};
 
 	struct ShaderInfo {
@@ -112,6 +117,11 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		// The attachment each color output resolves to, or AttachmentReference::UNUSED.
 		std::vector<uint32_t> resolves;
 		uint32_t depth = AttachmentReference::UNUSED;
+		bool depth_read_only = false;
+
+		[[nodiscard]] bool uses(uint32_t p_attachment) const {
+			return depth == p_attachment || std::find(colors.begin(), colors.end(), p_attachment) != colors.end() || std::find(resolves.begin(), resolves.end(), p_attachment) != resolves.end();
+		}
 	};
 
 	// WebGPU orders passes itself, so the dependencies of a render pass are not kept.
@@ -119,6 +129,16 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		std::vector<Attachment> attachments;
 		std::vector<WebGPU::Format> formats;
 		std::vector<RenderSubpassInfo> subpasses;
+
+		// Whether a subpass from p_from up to p_to uses the attachment.
+		[[nodiscard]] bool used_between(uint32_t p_from, uint32_t p_to, uint32_t p_attachment) const {
+			for (uint32_t i = p_from; i < p_to && i < subpasses.size(); i++) {
+				if (subpasses[i].uses(p_attachment)) {
+					return true;
+				}
+			}
+			return false;
+		}
 	};
 
 	struct FramebufferInfo {
@@ -131,6 +151,9 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 
 	struct PipelineInfo {
 		WebGPU::RenderPipeline render;
+		// A strip topology needs the index format in the pipeline. These are the two a draw can pick.
+		WebGPU::RenderPipeline strip16;
+		WebGPU::RenderPipeline strip32;
 		WebGPU::ComputePipeline compute;
 		const ShaderInfo *shader = nullptr;
 		// WebGPU sets these on the pass, not the pipeline. A bind replays the value a static pipeline was made with.
@@ -138,6 +161,54 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		float blend_constant[4] = {};
 		bool bakes_stencil_reference = false;
 		uint32_t stencil_reference = 0;
+	};
+
+	struct CommandBufferInfo {
+		WebGPU::CommandStream stream;
+		WebGPU::PassBindings bindings;
+		const RenderPassInfo *render_pass = nullptr;
+		const FramebufferInfo *framebuffer = nullptr;
+		uint32_t subpass = 0;
+		LocalVector<RenderPassClearValue> clear_values;
+		const PipelineInfo *pipeline = nullptr;
+		WebGPU::IndexFormat index_format = WebGPU::IndexFormat::UINT16;
+		// The latest push constants and where the ring holds them.
+		uint32_t push_data[PUSH_CONSTANT_SIZE / sizeof(uint32_t)] = {};
+		uint32_t ring_offset = 0;
+		bool ring_dirty = false;
+		// Set 0 as RenderingDevice bound it, when it holds the ring. A new offset rebinds it.
+		const UniformSetInfo *ring_set = nullptr;
+		uint32_t ring_set_offsets[WebGPU::PassBindings::MAX_OFFSETS] = {};
+		uint32_t ring_set_offset_count = 0;
+		// Views a clear or a resolve makes. The stream names them, so they live until the next begin.
+		std::vector<WebGPU::TextureView> transient_views;
+
+		void reset() {
+			stream.clear();
+			bindings.reset();
+			render_pass = nullptr;
+			framebuffer = nullptr;
+			subpass = 0;
+			clear_values.clear();
+			pipeline = nullptr;
+			index_format = WebGPU::IndexFormat::UINT16;
+			ring_offset = 0;
+			ring_dirty = false;
+			ring_set = nullptr;
+			ring_set_offset_count = 0;
+			transient_views.clear();
+		}
+	};
+
+	// A buffer and texture copy region as WebGPU takes it.
+	struct BufferTextureRegion {
+		WebGPU::TexelCopy texel;
+		WebGPU::BufferLayout layout;
+		WebGPU::Extent extent;
+	};
+
+	struct CommandPoolInfo {
+		std::vector<CommandBufferInfo *> buffers;
 	};
 
 	PagedAllocator<BufferInfo, true> buffers;
@@ -149,6 +220,8 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	PagedAllocator<RenderPassInfo, true> render_passes;
 	PagedAllocator<FramebufferInfo, true> framebuffers;
 	PagedAllocator<PipelineInfo, true> pipelines;
+	PagedAllocator<CommandBufferInfo, true> command_buffers;
+	PagedAllocator<CommandPoolInfo, true> command_pools;
 	RenderingShaderContainerFormatWebGPU shader_container_format;
 	std::optional<WebGPU::UniformRing> ring;
 
@@ -167,6 +240,22 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	[[nodiscard]] bool _depth_stencil_state(const RenderPassInfo &p_pass, const RenderSubpassInfo &p_subpass, const PipelineRasterizationState &p_rasterization, const PipelineDepthStencilState &p_depth_stencil, WebGPU::DepthStencilState &r_state) const;
 	void _bake_pass_state(PipelineInfo &r_info, const PipelineColorBlendState &p_blend, const PipelineDepthStencilState &p_depth_stencil, BitField<PipelineDynamicStateFlags> p_dynamic_state) const;
 	[[nodiscard]] TextureID _texture_shared_create(const TextureInfo &p_original, const TextureView &p_view, const WebGPU::TextureViewDesc &p_desc);
+
+	void _pass_begin(CommandBufferInfo &r_cb);
+	void _pass_color_attachments(CommandBufferInfo &r_cb, std::vector<WebGPU::ColorAttachment> &r_colors);
+	[[nodiscard]] bool _pass_depth_attachment(CommandBufferInfo &r_cb, WebGPU::DepthStencilAttachment &r_depth);
+	void _prepare_draw(CommandBufferInfo &r_cb, bool p_indexed);
+	void _prepare_dispatch(CommandBufferInfo &r_cb);
+	// Writes the latest push constants to the ring when they changed, and rebinds group 0 with their offset.
+	void _sync_ring(CommandBufferInfo &r_cb, const ShaderInfo &p_shader);
+	void _bind_ring_set(CommandBufferInfo &r_cb);
+	void _bind_sets(CommandBufferInfo &r_cb, VectorView<UniformSetID> p_uniform_sets, uint32_t p_first_set_index, uint32_t p_dynamic_offsets);
+	// A render attachment view takes one mip and one layer, so a texture with more gets a view of its first.
+	[[nodiscard]] int _attachment_view(CommandBufferInfo &r_cb, const TextureInfo &p_texture);
+	[[nodiscard]] int _transient_view(CommandBufferInfo &r_cb, const TextureInfo &p_texture, uint32_t p_mip, uint32_t p_layer);
+	void _empty_pass(CommandBufferInfo &r_cb, const WebGPU::ColorAttachment *p_color, const WebGPU::DepthStencilAttachment *p_depth);
+	void _upload_range(const BufferInfo &p_buffer, uint64_t p_offset, uint64_t p_size) const;
+	[[nodiscard]] BufferTextureRegion _buffer_texture_region(const TextureInfo &p_texture, const BufferTextureCopyRegion &p_region) const;
 
 public:
 	Error initialize(uint32_t p_device_index, uint32_t p_frame_count) override;
@@ -234,4 +323,96 @@ public:
 	String get_api_version() const override;
 	String get_pipeline_cache_uuid() const override;
 	const Capabilities &get_capabilities() const override;
+
+	void command_pipeline_barrier(CommandBufferID p_cmd_buffer, BitField<PipelineStageBits> p_src_stages, BitField<PipelineStageBits> p_dst_stages, VectorView<MemoryAccessBarrier> p_memory_barriers, VectorView<BufferBarrier> p_buffer_barriers, VectorView<TextureBarrier> p_texture_barriers, VectorView<AccelerationStructureBarrier> p_acceleration_structure_barriers) override;
+
+	FenceID fence_create() override;
+	Error fence_wait(FenceID p_fence) override;
+	void fence_free(FenceID p_fence) override;
+	SemaphoreID semaphore_create() override;
+	void semaphore_free(SemaphoreID p_semaphore) override;
+
+	CommandQueueFamilyID command_queue_family_get(BitField<CommandQueueFamilyBits> p_cmd_queue_family_bits, RenderingContextDriver::SurfaceID p_surface) override;
+	CommandQueueID command_queue_create(CommandQueueFamilyID p_cmd_queue_family, bool p_identify_as_main_queue) override;
+	Error command_queue_execute_and_present(CommandQueueID p_cmd_queue, VectorView<SemaphoreID> p_wait_semaphores, VectorView<CommandBufferID> p_cmd_buffers, VectorView<SemaphoreID> p_cmd_semaphores, FenceID p_cmd_fence, VectorView<SwapChainID> p_swap_chains) override;
+	void command_queue_free(CommandQueueID p_cmd_queue) override;
+
+	CommandPoolID command_pool_create(CommandQueueFamilyID p_cmd_queue_family, CommandBufferType p_cmd_buffer_type) override;
+	bool command_pool_reset(CommandPoolID p_cmd_pool) override;
+	void command_pool_free(CommandPoolID p_cmd_pool) override;
+	CommandBufferID command_buffer_create(CommandPoolID p_cmd_pool) override;
+	bool command_buffer_begin(CommandBufferID p_cmd_buffer) override;
+	bool command_buffer_begin_secondary(CommandBufferID p_cmd_buffer, RenderPassID p_render_pass, uint32_t p_subpass, FramebufferID p_framebuffer) override;
+	void command_buffer_end(CommandBufferID p_cmd_buffer) override;
+	void command_buffer_execute_secondary(CommandBufferID p_cmd_buffer, VectorView<CommandBufferID> p_secondary_cmd_buffers) override;
+
+	bool pipeline_cache_create(const Vector<uint8_t> &p_data) override;
+	void pipeline_cache_free() override;
+	size_t pipeline_cache_query_size() override;
+	Vector<uint8_t> pipeline_cache_serialize() override;
+
+	void command_clear_buffer(CommandBufferID p_cmd_buffer, BufferID p_buffer, uint64_t p_offset, uint64_t p_size) override;
+	void command_copy_buffer(CommandBufferID p_cmd_buffer, BufferID p_src_buffer, BufferID p_dst_buffer, VectorView<BufferCopyRegion> p_regions) override;
+	void command_copy_texture(CommandBufferID p_cmd_buffer, TextureID p_src_texture, TextureLayout p_src_texture_layout, TextureID p_dst_texture, TextureLayout p_dst_texture_layout, VectorView<TextureCopyRegion> p_regions) override;
+	void command_resolve_texture(CommandBufferID p_cmd_buffer, TextureID p_src_texture, TextureLayout p_src_texture_layout, uint32_t p_src_layer, uint32_t p_src_mipmap, TextureID p_dst_texture, TextureLayout p_dst_texture_layout, uint32_t p_dst_layer, uint32_t p_dst_mipmap) override;
+	void command_clear_color_texture(CommandBufferID p_cmd_buffer, TextureID p_texture, TextureLayout p_texture_layout, const Color &p_color, const TextureSubresourceRange &p_subresources) override;
+	void command_clear_depth_stencil_texture(CommandBufferID p_cmd_buffer, TextureID p_texture, TextureLayout p_texture_layout, float p_depth, uint8_t p_stencil, const TextureSubresourceRange &p_subresources) override;
+	void command_copy_buffer_to_texture(CommandBufferID p_cmd_buffer, BufferID p_src_buffer, TextureID p_dst_texture, TextureLayout p_dst_texture_layout, VectorView<BufferTextureCopyRegion> p_regions) override;
+	void command_copy_texture_to_buffer(CommandBufferID p_cmd_buffer, TextureID p_src_texture, TextureLayout p_src_texture_layout, BufferID p_dst_buffer, VectorView<BufferTextureCopyRegion> p_regions) override;
+
+	void command_bind_push_constants(CommandBufferID p_cmd_buffer, ShaderID p_shader, uint32_t p_first_index, VectorView<uint32_t> p_data) override;
+
+	void command_begin_render_pass(CommandBufferID p_cmd_buffer, RenderPassID p_render_pass, FramebufferID p_framebuffer, CommandBufferType p_cmd_buffer_type, const Rect2i &p_rect, VectorView<RenderPassClearValue> p_clear_values) override;
+	void command_end_render_pass(CommandBufferID p_cmd_buffer) override;
+	void command_next_render_subpass(CommandBufferID p_cmd_buffer, CommandBufferType p_cmd_buffer_type) override;
+	void command_render_set_viewport(CommandBufferID p_cmd_buffer, VectorView<Rect2i> p_viewports) override;
+	void command_render_set_scissor(CommandBufferID p_cmd_buffer, VectorView<Rect2i> p_scissors) override;
+	void command_render_clear_attachments(CommandBufferID p_cmd_buffer, VectorView<AttachmentClear> p_attachment_clears, VectorView<Rect2i> p_rects) override;
+	void command_bind_render_pipeline(CommandBufferID p_cmd_buffer, PipelineID p_pipeline) override;
+	void command_bind_render_uniform_sets(CommandBufferID p_cmd_buffer, VectorView<UniformSetID> p_uniform_sets, ShaderID p_shader, uint32_t p_first_set_index, uint32_t p_set_count, uint32_t p_dynamic_offsets) override;
+	void command_render_draw(CommandBufferID p_cmd_buffer, uint32_t p_vertex_count, uint32_t p_instance_count, uint32_t p_base_vertex, uint32_t p_first_instance) override;
+	void command_render_draw_indexed(CommandBufferID p_cmd_buffer, uint32_t p_index_count, uint32_t p_instance_count, uint32_t p_first_index, int32_t p_vertex_offset, uint32_t p_first_instance) override;
+	void command_render_draw_indexed_indirect(CommandBufferID p_cmd_buffer, BufferID p_indirect_buffer, uint64_t p_offset, uint32_t p_draw_count, uint32_t p_stride) override;
+	void command_render_draw_indexed_indirect_count(CommandBufferID p_cmd_buffer, BufferID p_indirect_buffer, uint64_t p_offset, BufferID p_count_buffer, uint64_t p_count_buffer_offset, uint32_t p_max_draw_count, uint32_t p_stride) override;
+	void command_render_draw_indirect(CommandBufferID p_cmd_buffer, BufferID p_indirect_buffer, uint64_t p_offset, uint32_t p_draw_count, uint32_t p_stride) override;
+	void command_render_draw_indirect_count(CommandBufferID p_cmd_buffer, BufferID p_indirect_buffer, uint64_t p_offset, BufferID p_count_buffer, uint64_t p_count_buffer_offset, uint32_t p_max_draw_count, uint32_t p_stride) override;
+	void command_render_bind_vertex_buffers(CommandBufferID p_cmd_buffer, uint32_t p_binding_count, const BufferID *p_buffers, const uint64_t *p_offsets, uint64_t p_dynamic_offsets) override;
+	void command_render_bind_index_buffer(CommandBufferID p_cmd_buffer, BufferID p_buffer, IndexBufferFormat p_format, uint64_t p_offset) override;
+	void command_render_set_blend_constants(CommandBufferID p_cmd_buffer, const Color &p_constants) override;
+	void command_render_set_line_width(CommandBufferID p_cmd_buffer, float p_width) override;
+
+	void command_begin_compute_pass(CommandBufferID p_cmd_buffer) override;
+	void command_end_compute_pass(CommandBufferID p_cmd_buffer) override;
+	void command_bind_compute_pipeline(CommandBufferID p_cmd_buffer, PipelineID p_pipeline) override;
+	void command_bind_compute_uniform_sets(CommandBufferID p_cmd_buffer, VectorView<UniformSetID> p_uniform_sets, ShaderID p_shader, uint32_t p_first_set_index, uint32_t p_set_count, uint32_t p_dynamic_offsets) override;
+	void command_compute_dispatch(CommandBufferID p_cmd_buffer, uint32_t p_x_groups, uint32_t p_y_groups, uint32_t p_z_groups) override;
+	void command_compute_dispatch_indirect(CommandBufferID p_cmd_buffer, BufferID p_indirect_buffer, uint64_t p_offset) override;
+
+	QueryPoolID timestamp_query_pool_create(uint32_t p_query_count) override;
+	void timestamp_query_pool_free(QueryPoolID p_pool_id) override;
+	void timestamp_query_pool_get_results(QueryPoolID p_pool_id, uint32_t p_query_count, uint64_t *r_results) override;
+	uint64_t timestamp_query_result_to_time(uint64_t p_result) override;
+	void command_timestamp_query_pool_reset(CommandBufferID p_cmd_buffer, QueryPoolID p_pool_id, uint32_t p_query_count) override;
+	void command_timestamp_write(CommandBufferID p_cmd_buffer, QueryPoolID p_pool_id, uint32_t p_index) override;
+
+	void command_begin_label(CommandBufferID p_cmd_buffer, const char *p_label_name, const Color &p_color) override;
+	void command_end_label(CommandBufferID p_cmd_buffer) override;
+	void command_insert_breadcrumb(CommandBufferID p_cmd_buffer, uint32_t p_data) override;
+
+	void begin_segment(uint32_t p_frame_index, uint32_t p_frames_drawn) override;
+	void end_segment() override;
+
+	AccelerationStructureID blas_create(VectorView<AccelerationStructureGeometry> p_geometries, BitField<AccelerationStructureFlagBits> p_flags) override;
+	AccelerationStructureID tlas_create(uint32_t p_max_instance_count, BitField<AccelerationStructureFlagBits> p_flags) override;
+	void acceleration_structure_instance_write(uint8_t *r_driver_instance, const AccelerationStructureInstance &p_instance) override;
+	void acceleration_structure_free(AccelerationStructureID p_acceleration_structure) override;
+	uint32_t acceleration_structure_get_scratch_size_bytes(AccelerationStructureID p_acceleration_structure) override;
+	RaytracingPipelineID raytracing_pipeline_create(VectorView<PipelineShader> p_shaders, VectorView<uint32_t> p_raygen_shader_indices, VectorView<uint32_t> p_miss_shader_indices, VectorView<HitGroup> p_hit_groups, uint32_t p_max_trace_recursion_depth, ShaderID p_layout_defining_shader) override;
+	void raytracing_pipeline_free(RaytracingPipelineID p_pipeline) override;
+	bool raytracing_pipeline_get_shader_group_handles(RaytracingPipelineID p_pipeline, uint32_t p_group_index_offset, VectorView<uint32_t> p_group_indices, uint8_t *r_data, uint32_t p_data_stride_bytes) override;
+	void command_build_blas(CommandBufferID p_cmd_buffer, AccelerationStructureID p_acceleration_structure, BufferID p_scratch_buffer) override;
+	void command_build_tlas(CommandBufferID p_cmd_buffer, AccelerationStructureID p_acceleration_structure, BufferID p_scratch_buffer, BufferID p_instance_buffer, uint32_t p_instance_offset, uint32_t p_instance_count) override;
+	void command_bind_raytracing_pipeline(CommandBufferID p_cmd_buffer, RaytracingPipelineID p_pipeline) override;
+	void command_bind_raytracing_uniform_set(CommandBufferID p_cmd_buffer, UniformSetID p_uniform_set, ShaderID p_shader, uint32_t p_set_index) override;
+	void command_trace_rays(CommandBufferID p_cmd_buffer, const ShaderBindingTable &p_raygen_sbt, const ShaderBindingTable &p_miss_sbt, const ShaderBindingTable &p_hit_sbt, uint32_t p_width, uint32_t p_height, uint32_t p_depth) override;
 };
