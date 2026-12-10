@@ -18,6 +18,9 @@ const probe = (mode) => `(() => {
   const mode = ${JSON.stringify(mode)};
   const m = { frames: [], draws: 0, compileMs: 0, calls: {}, blockMs: {} };
   window.__m = m;
+  // Wasm memory only grows, so its size at the end is the peak the allocator asked the browser for.
+  window.__mems = [];
+  WebAssembly.Memory = new Proxy(WebAssembly.Memory, { construct(target, args) { const mem = new target(...args); window.__mems.push(mem); return mem; } });
   const instantiate = WebAssembly.instantiateStreaming.bind(WebAssembly);
   WebAssembly.instantiateStreaming = async (...a) => {
     const s = performance.now();
@@ -230,6 +233,7 @@ async function runOnce(url, o) {
   } else if (!errors.length) {
     m = await waitFor((x) => sceneFrame(x) >= 0 && x.frames.length - sceneFrame(x) >= o.frames);
   }
+  const memoryMb = (await evaluate(cdp, 'Math.max(0, ...window.__mems.map((x) => x.buffer.byteLength)) / 1048576')) ?? 0;
   if (o.shot) writeFileSync(o.shot, Buffer.from((await cdp.send('Page.captureScreenshot')).result.data, 'base64'));
   cdp.close();
   chrome.kill();
@@ -238,7 +242,7 @@ async function runOnce(url, o) {
     const most = m ? Math.max(0, ...m.frames.map((f) => f.draws)) : 0;
     throw new Error(`the page drew no scene frame (${m?.frames.length ?? 0} frames, at most ${most} draws in one). Last log: ${logs.slice(-6).join(' | ')}`);
   }
-  return { ...summarize(m, o.frames, o.minDraws), ...extra };
+  return { ...summarize(m, o.frames, o.minDraws), memoryMb, ...extra };
 }
 
 const [dir, page, ...rest] = process.argv.slice(2);
