@@ -1400,6 +1400,7 @@ bool OrblitConcavePolygonShape3D::_cull(int p_idx, _CullParams *p_params) const 
 		face->vertex[0] = p_params->vertices[f->indices[0]];
 		face->vertex[1] = p_params->vertices[f->indices[1]];
 		face->vertex[2] = p_params->vertices[f->indices[2]];
+		face->active_features = f->active_features;
 		if (p_params->callback(p_params->userdata, face)) {
 			return true;
 		}
@@ -1567,6 +1568,119 @@ void OrblitConcavePolygonShape3D::_fill_bvh(_Volume_BVH *p_bvh_tree, BVH *p_bvh_
 	memdelete(p_bvh_tree);
 }
 
+namespace {
+
+// One edge of one face. Its ends are vertex numbers, ordered so that the same edge of the next face reads the same.
+struct SeamEdge {
+	int from = 0;
+	int to = 0;
+	int slot = 0; // Face number times three, plus the edge number.
+};
+
+struct SeamEdgeOrder {
+	const Vector3 *vertices = nullptr;
+
+	bool operator()(const SeamEdge &p_a, const SeamEdge &p_b) const {
+		const Vector3 &a_from = vertices[p_a.from];
+		const Vector3 &b_from = vertices[p_b.from];
+		if (a_from != b_from) {
+			return a_from < b_from;
+		}
+		return vertices[p_a.to] < vertices[p_b.to];
+	}
+
+	bool same_edge(const SeamEdge &p_a, const SeamEdge &p_b) const {
+		return vertices[p_a.from] == vertices[p_b.from] && vertices[p_a.to] == vertices[p_b.to];
+	}
+};
+
+// A real edge is one where the surface bends away or folds back. A concave bend or a nearly flat one is a seam.
+bool is_real_edge(const Vector3 &p_normal_a, const Vector3 &p_normal_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) {
+	constexpr real_t FLAT_COS = 0.9962; // Five degrees.
+	constexpr real_t FOLDED_COS = -0.99;
+	const real_t cos_angle = p_normal_a.dot(p_normal_b);
+	if (cos_angle < FOLDED_COS) {
+		return true;
+	}
+	const bool convex = (p_far_b - p_on_edge).dot(p_normal_a) < 0.0;
+	return convex && cos_angle < FLAT_COS;
+}
+
+} // namespace
+
+void OrblitConcavePolygonShape3D::_find_seams() {
+	const Vector3 *vertex = vertices.ptr();
+	LocalVector<SeamEdge> edges;
+	for (int face = 0; face < faces.size(); face++) {
+		for (int edge = 0; edge < 3; edge++) {
+			SeamEdge found;
+			found.from = faces[face].indices[edge];
+			found.to = faces[face].indices[(edge + 1) % 3];
+			found.slot = face * 3 + edge;
+			if (vertex[found.to] < vertex[found.from]) {
+				SWAP(found.from, found.to);
+			}
+			edges.push_back(found);
+		}
+	}
+
+	SortArray<SeamEdge, SeamEdgeOrder> sorter;
+	sorter.compare.vertices = vertex;
+	sorter.sort(edges.ptr(), edges.size());
+
+	// shortcut: only an edge of exactly two faces can be a seam, and the match is on exact vertex positions, so a
+	// mesh that is not welded keeps every edge, weld it in the importer if that shows.
+	Face *face_data = faces.ptrw();
+	uint32_t at = 0;
+	while (at < edges.size()) {
+		uint32_t end = at + 1;
+		while (end < edges.size() && sorter.compare.same_edge(edges[at], edges[end])) {
+			end++;
+		}
+		if (end - at == 2) {
+			const SeamEdge &a = edges[at];
+			const SeamEdge &b = edges[at + 1];
+			const Face &face_a = face_data[a.slot / 3];
+			const Face &face_b = face_data[b.slot / 3];
+			const Vector3 &far_b = vertex[face_b.indices[(b.slot % 3 + 2) % 3]];
+			if (!is_real_edge(face_a.normal, face_b.normal, vertex[a.from], far_b)) {
+				face_data[a.slot / 3].active_features &= uint8_t(~(1 << (a.slot % 3)));
+				face_data[b.slot / 3].active_features &= uint8_t(~(1 << (b.slot % 3)));
+			}
+		}
+		at = end;
+	}
+
+	_find_seam_corners();
+}
+
+// A corner is a seam when no real edge of any face touches it. One face can see only its own two edges at a corner,
+// and the real edge may belong to its neighbor.
+void OrblitConcavePolygonShape3D::_find_seam_corners() {
+	const Vector3 *vertex = vertices.ptr();
+	Vector<Vector3> real_corners;
+	for (const Face &face : faces) {
+		for (int edge = 0; edge < 3; edge++) {
+			if (face.active_features & (1 << edge)) {
+				real_corners.push_back(vertex[face.indices[edge]]);
+				real_corners.push_back(vertex[face.indices[(edge + 1) % 3]]);
+			}
+		}
+	}
+	real_corners.sort();
+
+	Face *face_data = faces.ptrw();
+	for (int face = 0; face < faces.size(); face++) {
+		for (int corner = 0; corner < 3; corner++) {
+			const Vector3 &position = vertex[face_data[face].indices[corner]];
+			const int found = real_corners.bsearch(position, true);
+			if (found == real_corners.size() || real_corners[found] != position) {
+				face_data[face].active_features &= uint8_t(~(1 << (3 + corner)));
+			}
+		}
+	}
+}
+
 void OrblitConcavePolygonShape3D::_setup(const Vector<Vector3> &p_faces, bool p_backface_collision) {
 	int src_face_count = p_faces.size();
 	if (src_face_count == 0) {
@@ -1623,6 +1737,7 @@ void OrblitConcavePolygonShape3D::_setup(const Vector<Vector3> &p_faces, bool p_
 	_fill_bvh(bvh_tree, bvh_arrayw2, idx);
 
 	backface_collision = p_backface_collision;
+	_find_seams();
 
 	configure(_aabb); // this type of shape has no margin
 }

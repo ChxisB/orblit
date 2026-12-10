@@ -286,6 +286,9 @@ struct OrblitConcavePolygonShape3D : public OrblitConcaveShape3D {
 	struct Face {
 		Vector3 normal;
 		int indices[3] = {};
+		// Bit i is set when edge i, from vertex i to vertex i + 1, is real. Bit 3 + i is set when vertex i is real.
+		// A clear bit is a seam of a flat surface that no body can catch on.
+		uint8_t active_features = 0b111111;
 	};
 
 	Vector<Face> faces;
@@ -335,6 +338,8 @@ struct OrblitConcavePolygonShape3D : public OrblitConcaveShape3D {
 	void _fill_bvh(_Volume_BVH *p_bvh_tree, BVH *p_bvh_array, int &p_idx);
 
 	void _setup(const Vector<Vector3> &p_faces, bool p_backface_collision);
+	void _find_seams();
+	void _find_seam_corners();
 
 public:
 	Vector<Vector3> get_faces() const;
@@ -425,6 +430,7 @@ public:
 struct OrblitFaceShape3D : public OrblitShape3D {
 	Vector3 normal; //cache
 	Vector3 vertex[3];
+	uint8_t active_features = 0b111111; // The same bits as the face of the mesh it comes from.
 	bool backface_collision = false;
 	bool invert_backface_collision = false;
 
