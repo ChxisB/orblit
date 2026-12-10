@@ -128,6 +128,14 @@ void OrblitSoftBody3D::set_mesh(RID in_mesh) {
 	}
 }
 
+void OrblitSoftBody3D::set_trimesh(const Vector<int> &in_indices_arg, const Vector<Vector3> &in_vertices) {
+	destroy();
+
+	if (!create_from_trimesh(in_indices_arg, in_vertices)) {
+		destroy();
+	}
+}
+
 void OrblitSoftBody3D::update_rendering_system(PhysicsSystem3DRenderingSystemHandler *in_rendering_system_handler) {
 	if (soft_mesh.is_null()) {
 		return;
@@ -266,7 +274,7 @@ void OrblitSoftBody3D::update_link_constants() {
 }
 
 void OrblitSoftBody3D::apply_nodes_transform(const Transform3D &in_transform) {
-	if (soft_mesh.is_null()) {
+	if (nodes.is_empty()) {
 		return;
 	}
 
@@ -294,7 +302,7 @@ void OrblitSoftBody3D::apply_nodes_transform(const Transform3D &in_transform) {
 Vector3 OrblitSoftBody3D::get_vertex_position(int in_index) const {
 	RETURN_VALUE_IF(in_index < 0, Vector3());
 
-	if (soft_mesh.is_null()) {
+	if (nodes.is_empty()) {
 		return Vector3();
 	}
 
@@ -308,7 +316,7 @@ Vector3 OrblitSoftBody3D::get_vertex_position(int in_index) const {
 void OrblitSoftBody3D::set_vertex_position(int in_index, const Vector3 &in_position) {
 	RETURN_IF(in_index < 0);
 
-	if (soft_mesh.is_null()) {
+	if (nodes.is_empty()) {
 		return;
 	}
 
@@ -330,7 +338,7 @@ void OrblitSoftBody3D::pin_vertex(int in_index) {
 
 	pinned_vertices.push_back(in_index);
 
-	if (!soft_mesh.is_null()) {
+	if (!nodes.is_empty()) {
 		RETURN_IF(in_index >= (int)map_visual_to_physics.size());
 		uint32_t node_index = map_visual_to_physics[in_index];
 
@@ -348,7 +356,7 @@ void OrblitSoftBody3D::unpin_vertex(int in_index) {
 		if (in_index == pinned_vertices[i]) {
 			pinned_vertices.remove_at(i);
 
-			if (!soft_mesh.is_null()) {
+			if (!nodes.is_empty()) {
 				RETURN_IF(in_index >= (int)map_visual_to_physics.size());
 				uint32_t node_index = map_visual_to_physics[in_index];
 
@@ -365,7 +373,7 @@ void OrblitSoftBody3D::unpin_vertex(int in_index) {
 }
 
 void OrblitSoftBody3D::unpin_all_vertices() {
-	if (!soft_mesh.is_null()) {
+	if (!nodes.is_empty()) {
 		real_t inv_node_mass = nodes.size() * inv_total_mass;
 		uint32_t pinned_count = pinned_vertices.size();
 		for (uint32_t i = 0; i < pinned_count; ++i) {
