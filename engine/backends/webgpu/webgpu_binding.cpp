@@ -83,6 +83,23 @@ TextureView texture_view_create(int p_texture, const TextureViewDesc &p_desc) {
 	return TextureView(orblit_js_gpu_texture_view_create(p_texture, &p_desc));
 }
 
+Canvas canvas_create() {
+	return Canvas(orblit_js_gpu_canvas_create());
+}
+
+Format canvas_preferred_format() {
+	const int index = orblit_js_gpu_canvas_preferred_format();
+	return index == static_cast<int>(Format::BGRA8_UNORM) ? Format::BGRA8_UNORM : Format::RGBA8_UNORM;
+}
+
+void canvas_configure(const Canvas &p_canvas, uint32_t p_width, uint32_t p_height, Format p_format) {
+	orblit_js_gpu_canvas_configure(p_canvas.get(), p_width, p_height, static_cast<uint32_t>(p_format));
+}
+
+Texture canvas_acquire(const Canvas &p_canvas) {
+	return Texture(orblit_js_gpu_canvas_acquire(p_canvas.get()));
+}
+
 Sampler sampler_create(const SamplerDesc &p_desc) {
 	return Sampler(orblit_js_gpu_sampler_create(&p_desc));
 }

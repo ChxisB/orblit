@@ -5,6 +5,7 @@
 // dist/scripts/webgpu_binding_test.mjs builds it with Emscripten and runs it in Chrome.
 
 #include "engine/backends/webgpu/test/cache_test.h"
+#include "engine/backends/webgpu/test/canvas_test.h"
 #include "engine/backends/webgpu/test/format_test.h"
 #include "engine/backends/webgpu/test/render_test.h"
 #include "engine/backends/webgpu/test/wgsl_bindings_test.h"
@@ -212,6 +213,8 @@ static void on_render() {
 		return;
 	}
 	failures += render_test_failures();
+	failures += canvas_test_run();
+	check(live_count() == 0, "no handle is left after the canvas test");
 	wgsl_bindings_test_start();
 	run.step = Step::WAIT_WGSL;
 }

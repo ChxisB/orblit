@@ -654,6 +654,38 @@ const OrblitWebGPU = {
 		return OrblitWebGPU.add('view', view);
 	},
 
+	// The page's canvas as a WebGPU context. Zero when the page has no canvas or the browser has no WebGPU.
+	orblit_js_gpu_canvas_create__proxy: 'sync',
+	orblit_js_gpu_canvas_create__sig: 'i',
+	orblit_js_gpu_canvas_create: function () {
+		const context = Module['canvas']?.getContext('webgpu');
+		return context ? OrblitWebGPU.add('canvas', context) : 0;
+	},
+
+	orblit_js_gpu_canvas_preferred_format__proxy: 'sync',
+	orblit_js_gpu_canvas_preferred_format__sig: 'i',
+	orblit_js_gpu_canvas_preferred_format: function () {
+		return OrblitWebGPU.formats.indexOf(navigator.gpu.getPreferredCanvasFormat());
+	},
+
+	// Sizing the canvas and configuring the context are one step, because a configure follows every resize.
+	orblit_js_gpu_canvas_configure__proxy: 'sync',
+	orblit_js_gpu_canvas_configure__sig: 'viiii',
+	orblit_js_gpu_canvas_configure: function (p_canvas, p_width, p_height, p_format) {
+		const context = OrblitWebGPU.get(p_canvas);
+		context.canvas.width = p_width;
+		context.canvas.height = p_height;
+		// 0x10 is GPUTextureUsage.RENDER_ATTACHMENT. A plain attachment lets the browser present the texture directly.
+		context.configure({ device: OrblitWebGPU.device, format: OrblitWebGPU.formats[p_format], usage: 0x10, alphaMode: 'opaque' });
+	},
+
+	// The page owns this texture and replaces it every frame, so releasing the entry never destroys it.
+	orblit_js_gpu_canvas_acquire__proxy: 'sync',
+	orblit_js_gpu_canvas_acquire__sig: 'ii',
+	orblit_js_gpu_canvas_acquire: function (p_canvas) {
+		return OrblitWebGPU.add('canvas_texture', OrblitWebGPU.get(p_canvas).getCurrentTexture());
+	},
+
 	orblit_js_gpu_sampler_create__proxy: 'sync',
 	orblit_js_gpu_sampler_create__sig: 'ip',
 	orblit_js_gpu_sampler_create: function (p_desc) {
