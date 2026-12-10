@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  collision_solver_spatial_sat.h                                             */
+/*  collision_solver_spatial_sat.h                                        */
 
 #pragma once
 
