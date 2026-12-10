@@ -3262,20 +3262,19 @@ RasterizerSceneGLES3::ElementShader RasterizerSceneGLES3::_get_element_shader(co
 		element.shader = in_surface->shader_shadow;
 		element.material_data = in_surface->material_shadow;
 		element.mesh_surface = in_surface->surface_shadow;
-		return element;
-	}
-
-	if (unlikely(get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_OVERDRAW)) {
-		element.material_data = overdraw_material_data_ptr;
-		element.shader = element.material_data->shader_data;
-	} else if (unlikely(get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_LIGHTING)) {
-		element.material_data = default_material_data_ptr;
-		element.shader = element.material_data->shader_data;
 	} else {
-		element.shader = in_surface->shader;
-		element.material_data = in_surface->material;
+		if (unlikely(get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_OVERDRAW)) {
+			element.material_data = overdraw_material_data_ptr;
+			element.shader = element.material_data->shader_data;
+		} else if (unlikely(get_debug_draw_mode() == RenderingSystemEnums::VIEWPORT_DEBUG_DRAW_LIGHTING)) {
+			element.material_data = default_material_data_ptr;
+			element.shader = element.material_data->shader_data;
+		} else {
+			element.shader = in_surface->shader;
+			element.material_data = in_surface->material;
+		}
+		element.mesh_surface = in_surface->surface;
 	}
-	element.mesh_surface = in_surface->surface;
 	return element;
 }
 
