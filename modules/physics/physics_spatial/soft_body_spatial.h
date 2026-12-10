@@ -48,9 +48,21 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 		uint32_t index = 0;
 	};
 
+	// A surface a node must stay above. The pair of a static or kinematic body and this soft body makes one for
+	// each contact, and the substeps push the node out of it.
+	// shortcut: the plane is fixed for the step and a kinematic body moves on after it is made, so a fast platform is
+	// one step ahead of its planes, move the plane with the body when that shows.
+	struct NodePlane {
+		uint32_t node = 0;
+		Vector3 normal;
+		real_t offset = 0.0; // The node's position along the normal must not drop below this.
+		real_t friction = 0.0;
+	};
+
 	LocalVector<Node> nodes;
 	LocalVector<Link> links;
 	LocalVector<Face> faces;
+	LocalVector<NodePlane> planes;
 
 	DynamicBVH face_tree;
 
@@ -183,6 +195,8 @@ public:
 	void set_drag_coefficient(real_t in_val);
 	_FORCE_INLINE_ real_t get_drag_coefficient() const { return drag_coefficient; }
 
+	void add_node_plane(uint32_t in_node_arg, const Vector3 &in_normal, real_t in_offset_arg, real_t in_friction);
+
 	void predict_motion(real_t in_delta_arg);
 	void solve_constraints(real_t in_delta_arg);
 
@@ -219,6 +233,7 @@ private:
 	void append_face(uint32_t in_node1, uint32_t in_node2, uint32_t in_node3);
 
 	void solve_links();
+	void project_planes();
 
 	void initialize_face_tree();
 
