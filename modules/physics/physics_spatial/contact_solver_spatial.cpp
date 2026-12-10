@@ -953,7 +953,7 @@ void OrblitContactSolver3D::_wait_for(uint32_t p_done) const {
 	uint32_t spins = 0;
 	while (done_chunks.load(std::memory_order_acquire) < p_done) {
 		if (++spins > SPINS_BEFORE_YIELD) {
-			Thread::yield();
+			OrblitCrew3D::yield_slice();
 		}
 	}
 }

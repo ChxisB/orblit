@@ -32,7 +32,7 @@ void OrblitCrew3D::run(const Job &p_job, uint32_t p_count, uint32_t p_helpers) {
 	uint32_t spins = 0;
 	while (done_items.load(std::memory_order_acquire) < p_count) {
 		if (++spins > SPINS_BEFORE_YIELD) {
-			Thread::yield();
+			OrblitCrew3D::yield_slice();
 		}
 	}
 
@@ -40,7 +40,7 @@ void OrblitCrew3D::run(const Job &p_job, uint32_t p_count, uint32_t p_helpers) {
 	// inside, means no helper still reads this part when the next one is written.
 	state.store(generation + 1);
 	while (inside.load() != 0) {
-		Thread::yield();
+		OrblitCrew3D::yield_slice();
 	}
 }
 
@@ -82,7 +82,7 @@ uint64_t OrblitCrew3D::_await_part(uint64_t p_seen) const {
 			return now;
 		}
 		if (++spins > SPINS_BEFORE_YIELD) {
-			Thread::yield();
+			OrblitCrew3D::yield_slice();
 		}
 	}
 }
