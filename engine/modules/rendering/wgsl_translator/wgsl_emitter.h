@@ -15,6 +15,8 @@ struct WgslImageInfo {
 	bool depth = false;
 	bool arrayed = false;
 	bool multisampled = false;
+	// A subpass input. It is a plain 2D texture here, read at the position of the fragment.
+	bool subpass = false;
 	uint32_t sampled = 0;
 	spv::ImageFormat format = spv::ImageFormat::Unknown;
 };
@@ -124,6 +126,8 @@ private:
 	// Calls that pass an image or a sampler, so the kind a callee needs reaches the caller's variable.
 	LocalVector<const SpirvInstruction *> resource_calls;
 	bool uses_derivatives = false;
+	// Whether the module reads a subpass input, so the fragment stage has to keep its own position.
+	bool reads_subpass_input = false;
 	bool uses_float_bits = false;
 	// Bit N is set when a matrix of N columns is inverted. WGSL has no inverse built-in.
 	uint32_t inverse_sizes = 0;
@@ -132,6 +136,8 @@ private:
 	// Global variables that any instruction stores to. WGSL forbids a writable storage buffer in a vertex stage, so a buffer nothing writes is declared read only.
 	HashMap<uint32_t, uint32_t> pointer_roots;
 	HashSet<uint32_t> written_variables;
+	// Global variables that any instruction names. A resource a stage never names is left out of that stage's module.
+	HashSet<uint32_t> used_variables;
 	// WGSL types a value that an atomic touches as atomic<T>, so the declaration has to know before anything is written.
 	// A pointer to one member of a struct is keyed by the id of its access chain.
 	HashMap<uint32_t, uint64_t> member_pointers;
@@ -183,6 +189,7 @@ private:
 	// wgsl_globals.cpp
 	void scan_resources();
 	void scan_instruction(const SpirvInstruction &p_inst);
+	void note_used_variables(const SpirvInstruction &p_inst);
 	void scan_load(const SpirvInstruction &p_inst);
 	void scan_access_chain(const SpirvInstruction &p_inst);
 	void scan_call(const SpirvInstruction &p_inst);
@@ -194,6 +201,7 @@ private:
 	[[nodiscard]] uint32_t resource_type(uint32_t p_var) const;
 	[[nodiscard]] uint32_t resource_count(uint32_t p_var);
 	[[nodiscard]] bool is_resource_pointer(uint32_t p_id) const;
+	[[nodiscard]] bool is_unused_resource(uint32_t p_id) const;
 	[[nodiscard]] WgslOrigin resource_origin(uint32_t p_var, uint32_t p_index) const;
 	[[nodiscard]] String sampler_type(uint32_t p_var_id) const { return comparison_samplers.has(p_var_id) ? "sampler_comparison" : "sampler"; }
 	[[nodiscard]] String resource_parameters(uint32_t p_id);
@@ -216,6 +224,8 @@ private:
 	[[nodiscard]] String entry_inputs(const String &p_prefix, const LocalVector<WgslIoEntry> &p_inputs, bool p_fragment, String &r_copies);
 	[[nodiscard]] String entry_outputs(const String &p_prefix, const LocalVector<WgslIoEntry> &p_outputs, bool p_vertex, String &r_writes);
 	void collect_io(const SpirvEntryPoint &p_entry, spv::StorageClass p_class, LocalVector<WgslIoEntry> &r_entries);
+	[[nodiscard]] String add_subpass_position(LocalVector<WgslIoEntry> &r_inputs);
+	[[nodiscard]] uint32_t float4_type();
 	void add_io_entry(uint32_t p_owner, int p_member, uint32_t p_type, const String &p_place, LocalVector<WgslIoEntry> &r_entries);
 	void add_io_array(uint32_t p_id, uint32_t p_array_type, LocalVector<WgslIoEntry> &r_entries);
 	[[nodiscard]] String io_member(const WgslIoEntry &p_entry, const String &p_name, bool p_vertex_output, bool p_fragment_input);
@@ -264,6 +274,7 @@ private:
 	[[nodiscard]] WgslTarget target_of(const WgslOrigin &p_origin, uint32_t p_element) const;
 	[[nodiscard]] WgslImageOperands image_operands(const SpirvInstruction &p_inst, uint32_t p_mask_index);
 	[[nodiscard]] String sample_arguments(const SpirvInstruction &p_inst, const WgslTarget &p_target, const WgslImageOperands &p_operands);
+	[[nodiscard]] String depth_read_expr(const SpirvInstruction &p_inst, const WgslTarget &p_target, const WgslImageOperands &p_operands);
 	[[nodiscard]] String image_sample_expr(const SpirvInstruction &p_inst, const WgslTarget &p_target);
 	[[nodiscard]] String sample_extra(const SpirvInstruction &p_inst, const WgslImageOperands &p_operands, const WgslTarget &p_target);
 	[[nodiscard]] String projected_coordinates(const WgslImageInfo &p_info, uint32_t p_coord);

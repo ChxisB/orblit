@@ -24,6 +24,12 @@
 #include "backends/opengl/rasterizer_opengl.h"
 #endif
 
+#ifdef WEBGPU_ENABLED
+#include "backends/webgpu/rendering_context_driver_webgpu.h"
+#include "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
+#include "systems/rendering/rendering_device.h"
+#endif
+
 #include <emscripten.h>
 #include <png.h>
 
@@ -45,6 +51,11 @@ bool DisplaySystemWeb::check_size_force_redraw() {
 		Variant size = Rect2i(Point2i(), window_size); // TODO use window_get_position if implemented.
 		rect_changed_callback.call(size);
 		emscripten_set_canvas_element_size(canvas_id, window_size.x, window_size.y);
+#ifdef WEBGPU_ENABLED
+		if (rendering_context) {
+			rendering_context->window_set_size(DisplaySystemEnums::MAIN_WINDOW_ID, window_size.x, window_size.y);
+		}
+#endif
 	}
 	return size_changed;
 }
@@ -985,6 +996,9 @@ Vector<String> DisplaySystemWeb::get_rendering_drivers_func() {
 #ifdef GLES3_ENABLED
 	drivers.push_back("opengl3");
 #endif
+#ifdef WEBGPU_ENABLED
+	drivers.push_back("webgpu");
+#endif
 	return drivers;
 }
 
@@ -1089,27 +1103,7 @@ void DisplaySystemWeb::_dispatch_input_event(const Ref<InputEvent> &p_event) {
 	}
 }
 
-DisplaySystem *DisplaySystemWeb::create_func(const String &p_rendering_driver, DisplaySystemEnums::WindowMode p_window_mode, DisplaySystemEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Point2i *p_position, const Size2i &p_resolution, int p_screen, DisplaySystemEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
-	return memnew(DisplaySystemWeb(p_rendering_driver, p_window_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, p_parent_window, r_error));
-}
-
-DisplaySystemWeb::DisplaySystemWeb(const String &p_rendering_driver, DisplaySystemEnums::WindowMode p_window_mode, DisplaySystemEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Point2i *p_position, const Size2i &p_resolution, int p_screen, DisplaySystemEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
-	r_error = OK; // Always succeeds for now.
-
-	native_menu = memnew(NativeMenu); // Dummy native menu.
-
-	// Ensure the canvas ID.
-	orblit_js_config_canvas_id_get(canvas_id, 256);
-
-	// Handle contextmenu, webglcontextlost
-	orblit_js_display_setup_canvas(p_resolution.x, p_resolution.y, (p_window_mode == DisplaySystemEnums::WINDOW_MODE_FULLSCREEN || p_window_mode == DisplaySystemEnums::WINDOW_MODE_EXCLUSIVE_FULLSCREEN), OS::get_singleton()->is_hidpi_allowed() ? 1 : 0);
-
-	// Check if it's windows.
-	swap_cancel_ok = orblit_js_display_is_swap_ok_cancel() == 1;
-
-	// Expose method for requesting quit.
-	orblit_js_os_request_quit_cb(request_quit_callback);
-
+void DisplaySystemWeb::init_webgl2() {
 #ifdef GLES3_ENABLED
 	bool webgl2_inited = false;
 	if (orblit_js_display_has_webgl(2)) {
@@ -1143,6 +1137,64 @@ DisplaySystemWeb::DisplaySystemWeb(const String &p_rendering_driver, DisplaySyst
 #else
 	RasterizerDummy::make_current();
 #endif
+}
+
+#ifdef WEBGPU_ENABLED
+Error DisplaySystemWeb::init_webgpu(const Size2i &p_size) {
+	rendering_context = memnew(RenderingContextDriverWebGPU);
+	// The page loader opened the browser device before main, so a failure here has no WebGL 2 way out.
+	if (rendering_context->initialize() != OK || rendering_context->window_create(DisplaySystemEnums::MAIN_WINDOW_ID, nullptr) != OK) {
+		memdelete(rendering_context);
+		rendering_context = nullptr;
+		return ERR_UNAVAILABLE;
+	}
+	rendering_context->window_set_size(DisplaySystemEnums::MAIN_WINDOW_ID, p_size.x, p_size.y);
+	rendering_device = memnew(RenderingDevice);
+	if (rendering_device->initialize(rendering_context, DisplaySystemEnums::MAIN_WINDOW_ID) != OK) {
+		memdelete(rendering_device);
+		rendering_device = nullptr;
+		memdelete(rendering_context);
+		rendering_context = nullptr;
+		return ERR_UNAVAILABLE;
+	}
+	rendering_device->screen_create(DisplaySystemEnums::MAIN_WINDOW_ID);
+	RendererCompositorRD::make_current();
+	return OK;
+}
+#endif
+
+DisplaySystem *DisplaySystemWeb::create_func(const String &p_rendering_driver, DisplaySystemEnums::WindowMode p_window_mode, DisplaySystemEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Point2i *p_position, const Size2i &p_resolution, int p_screen, DisplaySystemEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
+	return memnew(DisplaySystemWeb(p_rendering_driver, p_window_mode, p_vsync_mode, p_flags, p_position, p_resolution, p_screen, p_context, p_parent_window, r_error));
+}
+
+DisplaySystemWeb::DisplaySystemWeb(const String &p_rendering_driver, DisplaySystemEnums::WindowMode p_window_mode, DisplaySystemEnums::VSyncMode p_vsync_mode, uint32_t p_flags, const Point2i *p_position, const Size2i &p_resolution, int p_screen, DisplaySystemEnums::Context p_context, int64_t p_parent_window, Error &r_error) {
+	r_error = OK;
+
+	native_menu = memnew(NativeMenu); // Dummy native menu.
+
+	// Ensure the canvas ID.
+	orblit_js_config_canvas_id_get(canvas_id, 256);
+
+	// Handle contextmenu, webglcontextlost
+	orblit_js_display_setup_canvas(p_resolution.x, p_resolution.y, (p_window_mode == DisplaySystemEnums::WINDOW_MODE_FULLSCREEN || p_window_mode == DisplaySystemEnums::WINDOW_MODE_EXCLUSIVE_FULLSCREEN), OS::get_singleton()->is_hidpi_allowed() ? 1 : 0);
+
+	// Check if it's windows.
+	swap_cancel_ok = orblit_js_display_is_swap_ok_cancel() == 1;
+
+	// Expose method for requesting quit.
+	orblit_js_os_request_quit_cb(request_quit_callback);
+
+#ifdef WEBGPU_ENABLED
+	if (p_rendering_driver == "webgpu") {
+		r_error = init_webgpu(p_resolution);
+		if (r_error != OK) {
+			return;
+		}
+	} else
+#endif
+	{
+		init_webgl2();
+	}
 
 	// JS Input interface (js/libs/library_input.js)
 	orblit_js_input_mouse_button_cb(&DisplaySystemWeb::mouse_button_callback);
@@ -1173,6 +1225,14 @@ DisplaySystemWeb::~DisplaySystemWeb() {
 		memdelete(native_menu);
 		native_menu = nullptr;
 	}
+#ifdef WEBGPU_ENABLED
+	if (rendering_device) {
+		memdelete(rendering_device);
+	}
+	if (rendering_context) {
+		memdelete(rendering_context);
+	}
+#endif
 #ifdef GLES3_ENABLED
 	if (webgl_ctx) {
 #ifdef PROXY_TO_PTHREAD_ENABLED

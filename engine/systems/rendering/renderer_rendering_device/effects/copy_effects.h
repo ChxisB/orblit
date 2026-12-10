@@ -331,6 +331,8 @@ private:
 	static CopyEffects *singleton;
 
 public:
+	// The raster filter shader is built per quality mode, so the shader baker needs the same list.
+	[[nodiscard]] static Vector<String> get_octmap_filter_raster_modes();
 	static CopyEffects *get_singleton();
 
 	CopyEffects(BitField<RasterEffects> p_raster_effects);

@@ -185,6 +185,8 @@
 #ifdef METAL_ENABLED
 #include "editor/shader/shader_baker/shader_baker_export_plugin_platform_metal.h"
 #endif
+
+#include "editor/shader/shader_baker/shader_baker_export_plugin_platform_webgpu.h"
 #endif // RD_ENABLED
 
 #ifndef PHYSICS_PLANAR_DISABLED
@@ -9710,6 +9712,10 @@ EditorNode::EditorNode() {
 	shader_baker_export_plugin_platform_metal.instantiate();
 	shader_baker_export_plugin->add_platform(shader_baker_export_plugin_platform_metal);
 #endif
+
+	Ref<ShaderBakerExportPluginPlatformWebGPU> shader_baker_export_plugin_platform_webgpu;
+	shader_baker_export_plugin_platform_webgpu.instantiate();
+	shader_baker_export_plugin->add_platform(shader_baker_export_plugin_platform_webgpu);
 
 	EditorExport::get_singleton()->add_export_plugin(shader_baker_export_plugin);
 #endif // RD_ENABLED

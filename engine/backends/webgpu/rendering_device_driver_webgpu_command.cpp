@@ -269,34 +269,38 @@ void RenderingDeviceDriverWebGPU::_bind_ring_set(CommandBufferInfo &r_cb) {
 	r_cb.bindings.set_group(r_cb.stream, RenderingShaderContainerWebGPU::RING_GROUP, r_cb.ring_set->group.get(), r_cb.ring_set_offsets, r_cb.ring_set_offset_count + 1);
 }
 
-void RenderingDeviceDriverWebGPU::_bind_sets(CommandBufferInfo &r_cb, VectorView<UniformSetID> p_uniform_sets, uint32_t p_first_set_index, uint32_t p_dynamic_offsets) {
+void RenderingDeviceDriverWebGPU::_bind_sets(CommandBufferInfo &r_cb, VectorView<UniformSetID> p_uniform_sets, ShaderID p_shader, uint32_t p_first_set_index, uint32_t p_dynamic_offsets) {
 	uint32_t shift = 0;
 	for (uint32_t i = 0; i < p_uniform_sets.size(); i++) {
-		const UniformSetInfo &set = *reinterpret_cast<const UniformSetInfo *>(p_uniform_sets[i].id);
+		UniformSetInfo &set = *reinterpret_cast<UniformSetInfo *>(p_uniform_sets[i].id);
+		const SetGroup *group = _set_group(set, *reinterpret_cast<const ShaderInfo *>(p_shader.id), p_first_set_index + i);
+		if (group == nullptr) {
+			continue;
+		}
 		uint32_t offsets[WebGPU::PassBindings::MAX_OFFSETS];
 		uint32_t count = 0;
-		for (const BufferInfo *buffer : set.dynamic_buffers) {
+		for (const BufferInfo *buffer : group->dynamic_buffers) {
 			// Four bits a buffer, the slice that is current. uniform_sets_get_dynamic_offsets packs them.
 			offsets[count++] = static_cast<uint32_t>(((p_dynamic_offsets >> shift) & 0xF) * buffer->size);
 			shift += 4;
 		}
-		if (set.has_ring) {
+		if (group->has_ring) {
 			std::copy(offsets, offsets + count, r_cb.ring_set_offsets);
 			r_cb.ring_set_offset_count = count;
-			r_cb.ring_set = &set;
+			r_cb.ring_set = group;
 			_bind_ring_set(r_cb);
 		} else {
-			r_cb.bindings.set_group(r_cb.stream, p_first_set_index + i, set.group.get(), offsets, count);
+			r_cb.bindings.set_group(r_cb.stream, p_first_set_index + i, group->group.get(), offsets, count);
 		}
 	}
 }
 
 void RenderingDeviceDriverWebGPU::command_bind_render_uniform_sets(CommandBufferID p_cmd_buffer, VectorView<UniformSetID> p_uniform_sets, ShaderID p_shader, uint32_t p_first_set_index, uint32_t p_set_count, uint32_t p_dynamic_offsets) {
-	_bind_sets(*reinterpret_cast<CommandBufferInfo *>(p_cmd_buffer.id), p_uniform_sets, p_first_set_index, p_dynamic_offsets);
+	_bind_sets(*reinterpret_cast<CommandBufferInfo *>(p_cmd_buffer.id), p_uniform_sets, p_shader, p_first_set_index, p_dynamic_offsets);
 }
 
 void RenderingDeviceDriverWebGPU::command_bind_compute_uniform_sets(CommandBufferID p_cmd_buffer, VectorView<UniformSetID> p_uniform_sets, ShaderID p_shader, uint32_t p_first_set_index, uint32_t p_set_count, uint32_t p_dynamic_offsets) {
-	_bind_sets(*reinterpret_cast<CommandBufferInfo *>(p_cmd_buffer.id), p_uniform_sets, p_first_set_index, p_dynamic_offsets);
+	_bind_sets(*reinterpret_cast<CommandBufferInfo *>(p_cmd_buffer.id), p_uniform_sets, p_shader, p_first_set_index, p_dynamic_offsets);
 }
 
 void RenderingDeviceDriverWebGPU::command_bind_push_constants(CommandBufferID p_cmd_buffer, ShaderID p_shader, uint32_t p_first_index, VectorView<uint32_t> p_data) {

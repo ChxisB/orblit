@@ -172,7 +172,15 @@ const Engine = (function () {
 						return Promise.reject(new Error('NativeExtension libraries are not supported by this engine version. '
 							+ 'Enable "Extensions Support" for your export preset and/or build your custom template with "dlink_enabled=yes".'));
 					}
-					return new Promise(function (resolve, reject) {
+					// The engine cannot wait for a promise once it runs, so the WebGPU device is opened before main.
+					// A browser or template without it runs the project through WebGL 2 instead.
+					// The WebGPU driver takes its canvas from the module.
+					me.rtenv['canvas'] = me.config.canvas;
+					const gpu = me.config.webgpu && me.rtenv['openWebGPU'] ? me.rtenv['openWebGPU']() : Promise.resolve(false);
+					return gpu.then(function (hasDevice) {
+						if (me.config.webgpu && !hasDevice) {
+							me.config.args = ['--rendering-method', 'gl_compatibility', '--rendering-driver', 'opengl3'].concat(me.config.args);
+						}
 						for (const file of preloader.preloadedFiles) {
 							me.rtenv['copyToFS'](file.path, file.buffer);
 						}
@@ -180,7 +188,6 @@ const Engine = (function () {
 						me.rtenv['callMain'](me.config.args);
 						initPromise = null;
 						me.installServiceWorker();
-						resolve();
 					});
 				});
 			},

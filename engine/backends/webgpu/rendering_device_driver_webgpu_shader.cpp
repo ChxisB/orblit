@@ -85,15 +85,19 @@ bool RenderingDeviceDriverWebGPU::_shader_layouts_create(ShaderInfo &r_info, con
 	for (const WebGPU::StageBinding &merged : p_merged) {
 		const WebGPU::WgslBinding &binding = merged.binding;
 		ERR_FAIL_COND_V_MSG(binding.group >= set_count, false, vformat("The module uses group %d, which the shader has no uniform set for.", binding.group));
-		r_info.sets[binding.group].entries.push_back(WebGPU::wgsl_layout_entry(binding, merged.stages, is_dynamic_binding(p_reflection, binding.group, binding.slot), filtering));
+		const bool is_ring = binding.group == RenderingShaderContainerWebGPU::RING_GROUP && binding.slot == RenderingShaderContainerWebGPU::RING_BINDING;
+		r_info.sets[binding.group].entries.push_back(WebGPU::wgsl_layout_entry(binding, merged.stages, is_ring || is_dynamic_binding(p_reflection, binding.group, binding.slot), filtering));
 	}
-	if (r_info.has_ring) {
+	// A module that reads its push constants declares the ring itself. One that does not still gets the entry.
+	if (r_info.has_ring && !has_slot(r_info.sets[RenderingShaderContainerWebGPU::RING_GROUP].entries, RenderingShaderContainerWebGPU::RING_BINDING)) {
 		const uint32_t stages = webgpu_stages(p_reflection.push_constant_stages);
 		r_info.sets[RenderingShaderContainerWebGPU::RING_GROUP].entries.push_back(WebGPU::BindGroupLayoutEntry::buffer(RenderingShaderContainerWebGPU::RING_BINDING, stages, WebGPU::BufferBindingType::READ_ONLY_STORAGE, true));
 	}
 
 	std::vector<const WebGPU::BindGroupLayout *> layouts;
 	for (ShaderSetInfo &set : r_info.sets) {
+		std::sort(set.entries.begin(), set.entries.end(), [](const WebGPU::BindGroupLayoutEntry &p_a, const WebGPU::BindGroupLayoutEntry &p_b) { return p_a.binding < p_b.binding; });
+		set.layout_id = _set_layout_id(set.entries);
 		set.layout = WebGPU::bind_group_layout_create(set.entries.data(), static_cast<int>(set.entries.size()));
 		if (set.entries.empty()) {
 			set.empty_group = WebGPU::bind_group_create(set.layout, nullptr, 0);
@@ -113,7 +117,7 @@ bool RenderingDeviceDriverWebGPU::_shader_layouts_create(ShaderInfo &r_info, con
 }
 
 RDD::ShaderID RenderingDeviceDriverWebGPU::shader_create_from_container(const Ref<RenderingShaderContainer> &p_shader_container, const Vector<ImmutableSampler> &p_immutable_samplers) {
-	ERR_FAIL_COND_V_MSG(!p_immutable_samplers.is_empty(), ShaderID(), "WebGPU has no immutable samplers.");
+	// RenderingDevice still lists an immutable sampler in the uniform set, so the bind group carries it like any other.
 	const RenderingShaderContainerWebGPU *container = Object::cast_to<RenderingShaderContainerWebGPU>(p_shader_container.ptr());
 	ERR_FAIL_NULL_V_MSG(container, ShaderID(), "The shader container is not a WebGPU one.");
 	const ShaderReflection reflection = container->get_shader_reflection();
@@ -149,7 +153,7 @@ bool RenderingDeviceDriverWebGPU::_uniform_buffer_entry(const BoundUniform &p_un
 	return true;
 }
 
-bool RenderingDeviceDriverWebGPU::_uniform_entries(const BoundUniform &p_uniform, const ShaderSetInfo &p_set, LocalVector<SetEntry> &r_entries) const {
+bool RenderingDeviceDriverWebGPU::_uniform_entries(const BoundUniform &p_uniform, LocalVector<SetEntry> &r_entries) const {
 	const uint32_t slot = p_uniform.binding * 2;
 	switch (p_uniform.type) {
 		case UNIFORM_TYPE_UNIFORM_BUFFER:
@@ -168,11 +172,14 @@ bool RenderingDeviceDriverWebGPU::_uniform_entries(const BoundUniform &p_uniform
 			r_entries.push_back({ WebGPU::BindGroupEntry::view(slot, reinterpret_cast<const TextureInfo *>(p_uniform.ids[1].id)->view), nullptr });
 			return true;
 		case UNIFORM_TYPE_TEXTURE:
+		case UNIFORM_TYPE_INPUT_ATTACHMENT:
 		case UNIFORM_TYPE_IMAGE: {
-			// One image has the plain slot. An array of images has one slot an element, and so does an array of one.
-			const bool arrayed = p_uniform.ids.size() > 1 || !has_slot(p_set.entries, slot);
+			// One image takes the plain slot, or the slot of an array of one. A set keeps only the slots its shader declares.
+			if (p_uniform.ids.size() == 1) {
+				r_entries.push_back({ WebGPU::BindGroupEntry::view(slot, reinterpret_cast<const TextureInfo *>(p_uniform.ids[0].id)->view), nullptr });
+			}
 			for (uint32_t i = 0; i < p_uniform.ids.size(); i++) {
-				const uint32_t element_slot = arrayed ? WebGPU::ARRAY_BINDING_BASE + p_uniform.binding * WebGPU::ARRAY_BINDING_STRIDE + i : slot;
+				const uint32_t element_slot = WebGPU::ARRAY_BINDING_BASE + p_uniform.binding * WebGPU::ARRAY_BINDING_STRIDE + i;
 				r_entries.push_back({ WebGPU::BindGroupEntry::view(element_slot, reinterpret_cast<const TextureInfo *>(p_uniform.ids[i].id)->view), nullptr });
 			}
 			return true;
@@ -182,36 +189,64 @@ bool RenderingDeviceDriverWebGPU::_uniform_entries(const BoundUniform &p_uniform
 	}
 }
 
+uint32_t RenderingDeviceDriverWebGPU::_set_layout_id(const std::vector<WebGPU::BindGroupLayoutEntry> &p_entries) {
+	const auto found = std::find(set_layouts.begin(), set_layouts.end(), p_entries);
+	if (found != set_layouts.end()) {
+		return static_cast<uint32_t>(found - set_layouts.begin());
+	}
+	set_layouts.push_back(p_entries);
+	return static_cast<uint32_t>(set_layouts.size() - 1);
+}
+
+const RenderingDeviceDriverWebGPU::SetGroup *RenderingDeviceDriverWebGPU::_set_group(UniformSetInfo &r_set, const ShaderInfo &p_shader, uint32_t p_set_index) const {
+	ERR_FAIL_COND_V_MSG(p_set_index >= p_shader.sets.size(), nullptr, vformat("The shader has no uniform set %d.", p_set_index));
+	const ShaderSetInfo &target = p_shader.sets[p_set_index];
+	for (const SetGroup &known : r_set.groups) {
+		if (known.layout_id == target.layout_id) {
+			return &known;
+		}
+	}
+
+	// The module of a stage leaves out a resource it never names. Shaders of one family then take different parts of a set, and each part needs a group of its own.
+	SetGroup made;
+	std::vector<WebGPU::BindGroupEntry> group_entries;
+	for (const SetEntry &set_entry : r_set.entries) {
+		if (!has_slot(target.entries, set_entry.entry.binding)) {
+			continue;
+		}
+		group_entries.push_back(set_entry.entry);
+		if (set_entry.dynamic != nullptr) {
+			made.dynamic_buffers.push_back(set_entry.dynamic);
+		}
+	}
+	ERR_FAIL_COND_V_MSG(group_entries.size() != target.entries.size(), nullptr, vformat("Uniform set %d binds %d resources. The shader declares %d.", p_set_index, static_cast<int>(group_entries.size()), static_cast<int>(target.entries.size())));
+	ERR_FAIL_COND_V_MSG(made.dynamic_buffers.size() > MAX_DYNAMIC_BUFFERS, nullptr, vformat("A uniform set takes at most %d dynamic buffers.", MAX_DYNAMIC_BUFFERS));
+
+	made.layout_id = target.layout_id;
+	made.has_ring = p_set_index == RenderingShaderContainerWebGPU::RING_GROUP && has_slot(target.entries, RenderingShaderContainerWebGPU::RING_BINDING);
+	made.group = WebGPU::bind_group_create(target.layout, group_entries.data(), static_cast<int>(group_entries.size()));
+	return &r_set.groups.emplace_back(std::move(made));
+}
+
 RDD::UniformSetID RenderingDeviceDriverWebGPU::uniform_set_create(VectorView<BoundUniform> p_uniforms, ShaderID p_shader, uint32_t p_set_index, int p_linear_pool_index) {
 	const ShaderInfo *shader = reinterpret_cast<const ShaderInfo *>(p_shader.id);
 	ERR_FAIL_COND_V_MSG(p_set_index >= shader->sets.size(), UniformSetID(), vformat("The shader has no uniform set %d.", p_set_index));
-	const ShaderSetInfo &set = shader->sets[p_set_index];
-	const bool has_ring = shader->has_ring && p_set_index == RenderingShaderContainerWebGPU::RING_GROUP;
-
-	LocalVector<SetEntry> entries;
-	for (uint32_t i = 0; i < p_uniforms.size(); i++) {
-		ERR_FAIL_COND_V(!_uniform_entries(p_uniforms[i], set, entries), UniformSetID());
-	}
-	if (has_ring) {
-		entries.push_back({ WebGPU::BindGroupEntry::buffer(RenderingShaderContainerWebGPU::RING_BINDING, ring->get_buffer(), 0, PUSH_CONSTANT_SIZE), nullptr });
-	}
-	std::sort(entries.ptr(), entries.ptr() + entries.size(), [](const SetEntry &p_a, const SetEntry &p_b) { return p_a.entry.binding < p_b.entry.binding; });
-
-	std::vector<WebGPU::BindGroupEntry> group_entries;
-	std::vector<const BufferInfo *> dynamic_buffers;
-	for (const SetEntry &set_entry : entries) {
-		group_entries.push_back(set_entry.entry);
-		if (set_entry.dynamic != nullptr) {
-			dynamic_buffers.push_back(set_entry.dynamic);
-		}
-	}
-	ERR_FAIL_COND_V_MSG(group_entries.size() != set.entries.size(), UniformSetID(), vformat("Uniform set %d binds %d resources. The shader declares %d.", p_set_index, static_cast<int>(group_entries.size()), static_cast<int>(set.entries.size())));
-	ERR_FAIL_COND_V_MSG(dynamic_buffers.size() > MAX_DYNAMIC_BUFFERS, UniformSetID(), vformat("A uniform set takes at most %d dynamic buffers.", MAX_DYNAMIC_BUFFERS));
 
 	UniformSetInfo *info = uniform_sets.alloc();
-	info->group = WebGPU::bind_group_create(set.layout, group_entries.data(), static_cast<int>(group_entries.size()));
-	info->dynamic_buffers = std::move(dynamic_buffers);
-	info->has_ring = has_ring;
+	bool made = true;
+	for (uint32_t i = 0; made && i < p_uniforms.size(); i++) {
+		made = _uniform_entries(p_uniforms[i], info->entries);
+	}
+	if (made && shader->has_ring && p_set_index == RenderingShaderContainerWebGPU::RING_GROUP) {
+		info->entries.push_back({ WebGPU::BindGroupEntry::buffer(RenderingShaderContainerWebGPU::RING_BINDING, ring->get_buffer(), 0, PUSH_CONSTANT_SIZE), nullptr });
+	}
+	std::sort(info->entries.ptr(), info->entries.ptr() + info->entries.size(), [](const SetEntry &p_a, const SetEntry &p_b) { return p_a.entry.binding < p_b.entry.binding; });
+
+	// The first bind makes the groups of other layouts. The shader the set is made for checks it binds what that shader declares.
+	if (!made || _set_group(*info, *shader, p_set_index) == nullptr) {
+		uniform_sets.free(info);
+		return UniformSetID();
+	}
 	return UniformSetID(info);
 }
 
@@ -223,8 +258,12 @@ uint32_t RenderingDeviceDriverWebGPU::uniform_sets_get_dynamic_offsets(VectorVie
 	uint32_t mask = 0;
 	uint32_t shift = 0;
 	for (uint32_t i = 0; i < p_set_count; i++) {
-		const UniformSetInfo *set = reinterpret_cast<const UniformSetInfo *>(p_uniform_sets[i].id);
-		for (const BufferInfo *buffer : set->dynamic_buffers) {
+		UniformSetInfo *set = reinterpret_cast<UniformSetInfo *>(p_uniform_sets[i].id);
+		const SetGroup *group = _set_group(*set, *reinterpret_cast<const ShaderInfo *>(p_shader.id), p_first_set_index + i);
+		if (group == nullptr) {
+			continue;
+		}
+		for (const BufferInfo *buffer : group->dynamic_buffers) {
 			mask |= buffer->slice << shift;
 			shift += 4;
 		}
