@@ -169,7 +169,18 @@ const ExtInstOp GLSL_STD_450[] = {
 	{ 81, "clamp", "" },
 };
 
+const ExtInstOp *find_ext_inst(uint32_t p_code) {
+	for (const ExtInstOp &candidate : GLSL_STD_450) {
+		if (candidate.code == p_code) {
+			return &candidate;
+		}
+	}
+	return nullptr;
+}
+
 constexpr uint32_t EXT_LDEXP = 53;
+constexpr uint32_t EXT_MATRIX_INVERSE = 34;
+constexpr uint32_t EXT_MODF_STRUCT = 36;
 constexpr uint32_t UNDEFINED_COMPONENT = 0xFFFFFFFF;
 const char COMPONENTS[] = "xyzw";
 
@@ -199,6 +210,36 @@ bool is_distance_builtin(const SpirvModule &p_module, uint32_t p_struct, uint32_
 }
 
 } // namespace
+
+// A compare and exchange is left out. WGSL's returns a struct and may fail without cause, so a loop has to wrap it.
+const char *atomic_function(spv::Op p_op) {
+	switch (p_op) {
+		case spv::Op::OpAtomicLoad:
+			return "atomicLoad";
+		case spv::Op::OpAtomicStore:
+			return "atomicStore";
+		case spv::Op::OpAtomicExchange:
+			return "atomicExchange";
+		case spv::Op::OpAtomicIAdd:
+			return "atomicAdd";
+		case spv::Op::OpAtomicISub:
+			return "atomicSub";
+		case spv::Op::OpAtomicSMin:
+		case spv::Op::OpAtomicUMin:
+			return "atomicMin";
+		case spv::Op::OpAtomicSMax:
+		case spv::Op::OpAtomicUMax:
+			return "atomicMax";
+		case spv::Op::OpAtomicAnd:
+			return "atomicAnd";
+		case spv::Op::OpAtomicOr:
+			return "atomicOr";
+		case spv::Op::OpAtomicXor:
+			return "atomicXor";
+		default:
+			return nullptr;
+	}
+}
 
 void WgslEmitter::emit_value(const SpirvInstruction &p_inst, const String &p_expr) {
 	const uint32_t id = p_inst.operand(1);
@@ -287,6 +328,14 @@ void WgslEmitter::emit_instruction(const SpirvInstruction &p_inst) {
 		emit_image(p_inst);
 		return;
 	}
+	if (p_inst.op == spv::Op::OpExtInst && p_inst.operand(3) == EXT_MODF_STRUCT) {
+		emit_modf(p_inst);
+		return;
+	}
+	if (atomic_function(p_inst.op) != nullptr) {
+		emit_atomic(p_inst);
+		return;
+	}
 	const String expr = pure_expr(p_inst);
 	if (expr.is_empty()) {
 		fail(describe(p_inst) + " is not supported.");
@@ -295,15 +344,43 @@ void WgslEmitter::emit_instruction(const SpirvInstruction &p_inst) {
 	emit_value(p_inst, expr);
 }
 
+// An atomic works on the value in memory, so it is its own statement and never folds into an expression.
+void WgslEmitter::emit_atomic(const SpirvInstruction &p_inst) {
+	const bool store = p_inst.op == spv::Op::OpAtomicStore;
+	const uint32_t pointer = p_inst.operand(store ? 0 : 2);
+	String args = "&" + place(pointer);
+	if (store || p_inst.count > 5) {
+		args += ", " + operand_as(p_inst.operand(store ? 3 : 5), scalar_name(pointee(value_type(pointer))));
+	}
+	const String call = String(atomic_function(p_inst.op)) + "(" + args + ")";
+	if (store) {
+		line(call + ";");
+	} else {
+		emit_value(p_inst, call);
+	}
+}
+
+// The WGSL built-in returns a struct of its own, so its two members fill the one SPIR-V declared.
+void WgslEmitter::emit_modf(const SpirvInstruction &p_inst) {
+	const String parts = "_" + number(p_inst.operand(1)) + "_modf";
+	line("let " + parts + " = modf(" + value(p_inst.operand(4)) + ");");
+	emit_value(p_inst, type_name(p_inst.operand(0)) + "(" + parts + ".fract, " + parts + ".whole)");
+}
+
 void WgslEmitter::emit_memory(const SpirvInstruction &p_inst) {
 	switch (p_inst.op) {
 		case spv::Op::OpLoad:
 			if (!origins.has(p_inst.operand(1))) {
-				emit_value(p_inst, place(p_inst.operand(2)));
+				const String source = place(p_inst.operand(2));
+				emit_value(p_inst, is_atomic_pointer(p_inst.operand(2)) ? "atomicLoad(&" + source + ")" : source);
 			}
 			return;
 		case spv::Op::OpStore:
-			line(place(p_inst.operand(0)) + " = " + value(p_inst.operand(1)) + ";");
+			if (is_atomic_pointer(p_inst.operand(0))) {
+				line("atomicStore(&" + place(p_inst.operand(0)) + ", " + value(p_inst.operand(1)) + ");");
+			} else {
+				line(place(p_inst.operand(0)) + " = " + value(p_inst.operand(1)) + ";");
+			}
 			return;
 		case spv::Op::OpCopyMemory:
 			line(place(p_inst.operand(0)) + " = " + place(p_inst.operand(1)) + ";");
@@ -351,18 +428,65 @@ void WgslEmitter::emit_access_chain(const SpirvInstruction &p_inst) {
 	places[p_inst.operand(1)] = place(base) + member_path(pointee(value_type(base)), p_inst, 3, false);
 }
 
-void WgslEmitter::emit_call(const SpirvInstruction &p_inst) {
+// The element of an image array that a call passes along, when the index is not a constant.
+const WgslOrigin *WgslEmitter::dynamic_element_argument(const SpirvInstruction &p_inst) const {
+	for (uint32_t i = 3; i < p_inst.count; i++) {
+		const WgslOrigin *element = element_pointers.getptr(p_inst.operand(i));
+		if (element != nullptr && module.op_of(element->index) != spv::Op::OpConstant) {
+			return element;
+		}
+	}
+	return nullptr;
+}
+
+// An element of an image array is a binding of its own, so the call names it. `p_switched` is the
+// id of the index that the surrounding switch has resolved to `p_element`, or zero outside a switch.
+String WgslEmitter::call_text(const SpirvInstruction &p_inst, uint32_t p_element, uint32_t p_switched) {
 	String args;
 	for (uint32_t i = 3; i < p_inst.count; i++) {
 		const uint32_t id = p_inst.operand(i);
-		append_argument(args, module.op_of(value_type(id)) == spv::Op::OpTypePointer ? pointer_argument(id) : value(id));
+		const WgslOrigin *element = element_pointers.getptr(id);
+		if (element != nullptr) {
+			const bool fixed = module.op_of(element->index) == spv::Op::OpConstant;
+			if (!fixed && element->index != p_switched) {
+				fail("A call that passes two image array elements with different dynamic indexes is not supported.");
+			}
+			const WgslTarget target = target_of(*element, fixed ? module.defs[element->index].operand(2) : p_element);
+			append_argument(args, element->sampler == 0 ? target.texture : target.texture + ", " + target.sampler);
+		} else if (is_resource_pointer(id)) {
+			append_argument(args, resource_arguments(id));
+		} else {
+			append_argument(args, module.op_of(value_type(id)) == spv::Op::OpTypePointer ? pointer_argument(id) : value(id));
+		}
 	}
-	const String call = ident("f", p_inst.operand(2)) + "(" + args + ")";
-	if (module.op_of(p_inst.operand(0)) == spv::Op::OpTypeVoid) {
-		line(call + ";");
-	} else {
-		emit_value(p_inst, call);
+	return ident("f", p_inst.operand(2)) + "(" + args + ")";
+}
+
+void WgslEmitter::emit_call(const SpirvInstruction &p_inst) {
+	const WgslOrigin *dynamic = dynamic_element_argument(p_inst);
+	const bool returns = module.op_of(p_inst.operand(0)) != spv::Op::OpTypeVoid;
+	if (dynamic == nullptr) {
+		const String call = call_text(p_inst, 0, 0);
+		if (returns) {
+			emit_value(p_inst, call);
+		} else {
+			line(call + ";");
+		}
+		return;
 	}
+	// The same switch as an image operation uses. The last element also takes an index out of range.
+	const String result = "_" + number(p_inst.operand(1));
+	if (returns && !hoisted.has(p_inst.operand(1))) {
+		line("var " + result + ": " + type_name(p_inst.operand(0)) + ";");
+	}
+	const uint32_t count = resource_count(dynamic->image);
+	open("switch (" + operand_as(dynamic->index, "u32") + ") {");
+	for (uint32_t i = 0; i < count; i++) {
+		open(i + 1 == count ? String("default: {") : "case " + number(i) + "u: {");
+		line((returns ? result + " = " : String()) + call_text(p_inst, i, dynamic->index) + ";");
+		close();
+	}
+	close();
 }
 
 // WGSL has no functional insert, so the result is a copy that one part is written into.
@@ -438,6 +562,9 @@ String WgslEmitter::conversion_expr(const SpirvInstruction &p_inst) {
 			return type_name(type) + "(" + operand_as(source, "i32") + ")";
 		case spv::Op::OpConvertUToF:
 			return type_name(type) + "(" + operand_as(source, "u32") + ")";
+		case spv::Op::OpFConvert:
+			// A 16 bit float and a 32 bit one share a WGSL type.
+			return value(source);
 		case spv::Op::OpBitcast:
 			return type_name(type) == type_name(value_type(source)) ? value(source) : "bitcast<" + type_name(type) + ">(" + value(source) + ")";
 		default:
@@ -448,15 +575,16 @@ String WgslEmitter::conversion_expr(const SpirvInstruction &p_inst) {
 // A shift amount is always unsigned in WGSL. A logical right shift needs an unsigned base and an arithmetic one a signed base.
 String WgslEmitter::shift_expr(const SpirvInstruction &p_inst) {
 	const uint32_t type = p_inst.operand(0);
-	String symbol = "<<";
-	String scalar = scalar_name(component_type(type));
+	String symbol = ">>";
+	String scalar;
 	if (p_inst.op == spv::Op::OpShiftRightLogical) {
-		symbol = ">>";
 		scalar = "u32";
 	} else if (p_inst.op == spv::Op::OpShiftRightArithmetic) {
-		symbol = ">>";
 		scalar = "i32";
-	} else if (p_inst.op != spv::Op::OpShiftLeftLogical) {
+	} else if (p_inst.op == spv::Op::OpShiftLeftLogical) {
+		symbol = "<<";
+		scalar = scalar_name(component_type(type));
+	} else {
 		return String();
 	}
 	const String expr = "(" + operand_as(p_inst.operand(2), scalar) + " " + symbol + " " + operand_as(p_inst.operand(3), "u32") + ")";
@@ -483,6 +611,13 @@ String WgslEmitter::unary_expr(const SpirvInstruction &p_inst) {
 			return "(!" + value(a) + ")";
 		case spv::Op::OpDot:
 			return "dot(" + value(a) + ", " + value(p_inst.operand(3)) + ")";
+		case spv::Op::OpIsNan:
+		case spv::Op::OpIsInf:
+			return float_class_expr(p_inst);
+		case spv::Op::OpSMod:
+			return signed_mod_expr(p_inst);
+		case spv::Op::OpCopyLogical:
+			return logical_copy_expr(value(a), type, value_type(a));
 		case spv::Op::OpFMod:
 			// GLSL mod takes the sign of the divisor, WGSL % takes the sign of the dividend.
 			return "(" + value(a) + " - " + value(p_inst.operand(3)) + " * floor(" + value(a) + " / " + value(p_inst.operand(3)) + "))";
@@ -491,6 +626,47 @@ String WgslEmitter::unary_expr(const SpirvInstruction &p_inst) {
 		default:
 			return String();
 	}
+}
+
+// WGSL has no isnan or isinf, so the exponent bits are tested.
+String WgslEmitter::float_class_expr(const SpirvInstruction &p_inst) {
+	const uint32_t count = component_count(p_inst.operand(0));
+	const String bits = count == 1 ? String("u32") : "vec" + number(count) + "<u32>";
+	const String magnitude = "(bitcast<" + bits + ">(" + value(p_inst.operand(2)) + ") & " + bits + "(0x7fffffffu))";
+	return "(" + magnitude + (p_inst.op == spv::Op::OpIsNan ? " > " : " == ") + bits + "(0x7f800000u))";
+}
+
+// Two types with the same members and different decorations are two structs in WGSL, so a copy goes member by member.
+String WgslEmitter::logical_copy_expr(const String &p_source, uint32_t p_to, uint32_t p_from) {
+	if (type_name(p_to) == type_name(p_from)) {
+		return p_source;
+	}
+	const SpirvInstruction &to = module.defs[p_to];
+	const SpirvInstruction &from = module.defs[p_from];
+	String args;
+	if (to.op == spv::Op::OpTypeStruct) {
+		for (uint32_t i = 0; i + 1 < to.count; i++) {
+			append_argument(args, logical_copy_expr(p_source + "." + member_name(p_from, i), to.operand(1 + i), from.operand(1 + i)));
+		}
+	} else if (to.op == spv::Op::OpTypeArray) {
+		for (uint32_t i = 0; i < array_length(to.operand(2)); i++) {
+			append_argument(args, logical_copy_expr(p_source + "[" + number(i) + "]", to.operand(1), from.operand(1)));
+		}
+	} else {
+		fail("A logical copy between these types is not supported.");
+		return p_source;
+	}
+	return type_name(p_to) + "(" + args + ")";
+}
+
+// WGSL % takes the sign of the dividend and SMod takes the sign of the divisor.
+String WgslEmitter::signed_mod_expr(const SpirvInstruction &p_inst) {
+	const uint32_t count = component_count(p_inst.operand(0));
+	const String type = count == 1 ? String("i32") : "vec" + number(count) + "<i32>";
+	const String divisor = operand_as(p_inst.operand(3), "i32");
+	const String rem = "(" + operand_as(p_inst.operand(2), "i32") + " % " + divisor + ")";
+	const String differs = "((" + rem + " != " + type + "()) & ((" + rem + " ^ " + divisor + ") < " + type + "()))";
+	return retype("select(" + rem + ", " + rem + " + " + divisor + ", " + differs + ")", p_inst.operand(0), "i32");
 }
 
 // The offset and the count of a bit field are unsigned in WGSL.
@@ -556,6 +732,12 @@ String WgslEmitter::swizzle_expr(const SpirvInstruction &p_inst) {
 	return type_name(p_inst.operand(0)) + "(" + list + ")";
 }
 
+String WgslEmitter::matrix_inverse_expr(const SpirvInstruction &p_inst) {
+	const uint32_t size = module.defs[p_inst.operand(0)].operand(2);
+	inverse_sizes |= 1u << size;
+	return "inverse_mat" + number(size) + "(" + value(p_inst.operand(4)) + ")";
+}
+
 String WgslEmitter::ext_inst_expr(const SpirvInstruction &p_inst) {
 	const String *set = module.imports.getptr(p_inst.operand(2));
 	if (set == nullptr || *set != "GLSL.std.450") {
@@ -563,10 +745,10 @@ String WgslEmitter::ext_inst_expr(const SpirvInstruction &p_inst) {
 		return String();
 	}
 	const uint32_t code = p_inst.operand(3);
-	const ExtInstOp *entry = nullptr;
-	for (const ExtInstOp &candidate : GLSL_STD_450) {
-		entry = candidate.code == code ? &candidate : entry;
+	if (code == EXT_MATRIX_INVERSE) {
+		return matrix_inverse_expr(p_inst);
 	}
+	const ExtInstOp *entry = find_ext_inst(code);
 	if (entry == nullptr) {
 		fail("The GLSL.std.450 instruction " + number(code) + " is not supported.");
 		return String();

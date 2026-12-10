@@ -97,12 +97,12 @@ void main() {
 }
 )";
 
-static const char *COMPUTE_ATOMIC = R"(
+static const char *COMPUTE_COMPARE_EXCHANGE = R"(
 #version 450
 layout(local_size_x = 1) in;
 layout(set = 0, binding = 0, std430) buffer B { uint v; } b;
 void main() {
-	atomicAdd(b.v, 1u);
+	atomicCompSwap(b.v, 0u, 1u);
 }
 )";
 
@@ -204,7 +204,7 @@ TEST_CASE("[WGSL] The same input always gives the same text") {
 }
 
 TEST_CASE("[WGSL] A feature outside the subset is an error that names it, with no text") {
-	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_ATOMIC);
+	const WgslResult r = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_COMPARE_EXCHANGE);
 	CHECK_FALSE(r.ok());
 	CHECK(r.error.contains("Atomic"));
 	CHECK(r.code.is_empty());
@@ -242,8 +242,148 @@ TEST_CASE("[WGSL] An id at or above the bound is an error, not a write past the 
 	CHECK_FALSE(spirv_to_wgsl(module_of_words(huge_bound), WgslOptions()).ok());
 }
 
-// The sweep below is a report on the engine's own shaders. It runs when WGSL_SHADER_DIR names a folder of
-// .glsl files, and it writes one .wgsl per stage to WGSL_DUMP_DIR when that is set.
+// One GLSL source per translator feature. Each must translate, contain every `present` text and none of the `absent` ones.
+struct FeatureCase {
+	const char *name;
+	Stage stage;
+	const char *source;
+	const char *present[3];
+	const char *absent;
+};
+
+static const FeatureCase FEATURE_CASES[] = {
+	{ "a derivative turns the uniformity check off", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, FRAGMENT_SAMPLE, { "diagnostic(off, derivative_uniformity);", nullptr, nullptr }, nullptr },
+	{ "a float built from bits is a call, which WGSL does not fold", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(location = 0) out vec4 color;
+const float infinity = 1.0 / 0.0;
+void main() { color = vec4(infinity); }
+)",
+			{ "float_from_bits(2139095040u)", "fn float_from_bits(", nullptr }, nullptr },
+	{ "isnan and isinf test the exponent bits", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(location = 0) in float v;
+layout(location = 0) out vec4 color;
+void main() { color = vec4(isnan(v) ? 1.0 : 0.0, isinf(v) ? 1.0 : 0.0, 0.0, 1.0); }
+)",
+			{ "0x7fffffffu", "0x7f800000u", nullptr }, nullptr },
+	{ "a matrix inverse becomes a helper for its size and no other", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(push_constant, std430) uniform C { mat4 m; mat3 n; } c;
+layout(location = 0) in vec4 v;
+layout(location = 0) out vec4 color;
+void main() { color = inverse(c.m) * v + vec4(inverse(c.n) * v.xyz, 0.0); }
+)",
+			{ "fn inverse_mat4(", "fn inverse_mat3(", nullptr }, "inverse_mat2" },
+	{ "an atomic makes its struct member and its workgroup variable atomic types", RenderingDeviceCommons::SHADER_STAGE_COMPUTE, R"(
+#version 450
+layout(local_size_x = 4) in;
+layout(set = 0, binding = 0, std430) buffer Counts { int count; uint peak; } counts;
+shared uint hits;
+void main() {
+	hits = 0u;
+	barrier();
+	atomicAdd(hits, 1u);
+	int before = atomicAdd(counts.count, 1);
+	atomicMax(counts.peak, uint(before));
+	counts.peak += hits;
+}
+)",
+			{ "count: atomic<i32>", "hits: atomic<u32>", "atomicAdd(&" }, nullptr },
+	{ "a storage image takes its format from the layout", RenderingDeviceCommons::SHADER_STAGE_COMPUTE, R"(
+#version 450
+layout(local_size_x = 1) in;
+layout(set = 0, binding = 1, rg8ui) uniform writeonly uimage2D img;
+void main() { imageStore(img, ivec2(0), uvec4(1u)); }
+)",
+			{ "texture_storage_2d<rg8uint, write>", nullptr, nullptr }, nullptr },
+	{ "an array of images gives each element a binding and a constant index picks one", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 3) uniform texture2D tex[4];
+layout(set = 0, binding = 4) uniform sampler smp;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+void main() { color = texture(sampler2D(tex[2], smp), uv); }
+)",
+			{ "@group(0) @binding(150)", "@group(0) @binding(151)", nullptr }, "switch" },
+	{ "a dynamic index into an array of images becomes a switch", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 3) uniform texture2D tex[4];
+layout(set = 0, binding = 4) uniform sampler smp;
+layout(push_constant, std430) uniform C { int i; } c;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+void main() { color = texture(sampler2D(tex[c.i], smp), uv); }
+)",
+			{ "switch (", "default: {", nullptr }, nullptr },
+	{ "an image passed to a function becomes a texture and a sampler parameter", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 1) uniform sampler2D tex;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+vec4 fetch(sampler2D s, vec2 p) { return texture(s, p); }
+void main() { color = fetch(tex, uv); }
+)",
+			{ ": texture_2d<f32>", ": sampler", nullptr }, nullptr },
+	{ "an element of an image array passed to a function names its binding", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 1) uniform sampler2D tex[3];
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+vec4 fetch(sampler2D s, vec2 p) { return texture(s, p); }
+void main() { color = fetch(tex[1], uv); }
+)",
+			{ "_1, ", nullptr, nullptr }, "switch" },
+	{ "an input array takes one location for each element", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(location = 0) in vec4 colors[2];
+layout(location = 0) out vec4 color;
+void main() { color = colors[0] + colors[1]; }
+)",
+			{ "@location(0)", "@location(1)", nullptr }, nullptr },
+	{ "modf fills a struct from the two parts of the built-in", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(location = 0) in float v;
+layout(location = 0) out vec4 color;
+void main() { float whole; float fraction = modf(v, whole); color = vec4(whole, fraction, 0.0, 1.0); }
+)",
+			{ "modf(", ".fract", ".whole" }, nullptr },
+	{ "a half float is computed as a float", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : enable
+layout(location = 0) in float v;
+layout(location = 0) out vec4 color;
+void main() { float16_t h = float16_t(v) * float16_t(2.5); color = vec4(float(h)); }
+)",
+			{ "2.5f", nullptr, nullptr }, "f16" },
+	{ "a projective compare divides the coordinates and the reference by q", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 1) uniform sampler2DShadow shadow;
+layout(location = 0) in vec4 p;
+layout(location = 0) out vec4 color;
+void main() { color = vec4(textureProj(shadow, p)); }
+)",
+			{ "textureSampleCompare(", ".xy / ", nullptr }, nullptr },
+};
+
+TEST_CASE("[WGSL] Each translator feature gives the expected WGSL") {
+	for (const FeatureCase &feature : FEATURE_CASES) {
+		const String name = feature.name;
+		const WgslResult r = translate_glsl(feature.stage, feature.source);
+		CHECK_MESSAGE(r.ok(), name << ": " << r.error);
+		for (const char *text : feature.present) {
+			const bool found = text == nullptr || r.code.contains(text);
+			CHECK_MESSAGE(found, name << ": missing " << String(text) << "\n"
+									  << r.code);
+		}
+		const bool clean = feature.absent == nullptr || !r.code.contains(feature.absent);
+		CHECK_MESSAGE(clean, name << ": has " << String(feature.absent) << "\n"
+								  << r.code);
+	}
+}
+
+// The sweeps below are reports on the engine's own shaders. They write one .wgsl per stage to WGSL_DUMP_DIR
+// when that is set. This one runs when WGSL_SHADER_DIR names a folder of .glsl files.
 static String read_include(const String &p_include, void *p_base) {
 	return FileAccess::get_file_as_string(static_cast<String *>(p_base)->path_join(p_include).simplify_path());
 }
@@ -308,28 +448,53 @@ static void sweep_file(const String &p_root, const String &p_path, const String 
 	}
 }
 
+static void finish_sweep(const SweepTotals &p_totals, const String &p_dump_dir, const String &p_what) {
+	print_line(vformat("WGSL sweep: %d translated, %d failed, %d did not compile in glslang, over %s.", p_totals.translated, p_totals.failed, p_totals.not_compiled, p_what));
+	for (const KeyValue<String, int> &reason : p_totals.reasons) {
+		print_line(vformat("  %d x %s", reason.value, reason.key));
+	}
+	if (!p_dump_dir.is_empty()) {
+		Ref<FileAccess> report = FileAccess::open(p_dump_dir.path_join("report.txt"), FileAccess::WRITE);
+		REQUIRE(report.is_valid());
+		report->store_string(p_totals.report);
+	}
+	CHECK(p_totals.translated > 0);
+}
+
 TEST_CASE("[WGSL] Report: how many of the engine's own shaders translate") {
 	const String root = OS::get_singleton()->get_environment("WGSL_SHADER_DIR");
 	if (root.is_empty()) {
 		return;
 	}
-	const String dump = OS::get_singleton()->get_environment("WGSL_DUMP_DIR");
 	Vector<String> files;
 	collect_shaders(root, files);
 	SweepTotals totals;
+	const String dump = OS::get_singleton()->get_environment("WGSL_DUMP_DIR");
 	for (const String &path : files) {
 		sweep_file(root, path, dump, totals);
 	}
-	print_line(vformat("WGSL sweep: %d translated, %d failed, %d did not compile in glslang, over %d files.", totals.translated, totals.failed, totals.not_compiled, files.size()));
-	for (const KeyValue<String, int> &reason : totals.reasons) {
-		print_line(vformat("  %d x %s", reason.value, reason.key));
+	finish_sweep(totals, dump, vformat("%d files", files.size()));
+}
+
+// The scene shaders need material code, per pipeline defines and nested includes, which only ShaderRD adds.
+// A live run dumps their SPIR-V as .spv files, and this report translates each one.
+TEST_CASE("[WGSL] Report: how many dumped SPIR-V files translate") {
+	const String root = OS::get_singleton()->get_environment("WGSL_SPIRV_DIR");
+	if (root.is_empty()) {
+		return;
 	}
-	if (!dump.is_empty()) {
-		Ref<FileAccess> report = FileAccess::open(dump.path_join("report.txt"), FileAccess::WRITE);
-		REQUIRE(report.is_valid());
-		report->store_string(totals.report);
+	Ref<DirAccess> dir = DirAccess::open(root);
+	REQUIRE(dir.is_valid());
+	SweepTotals totals;
+	const String dump = OS::get_singleton()->get_environment("WGSL_DUMP_DIR");
+	int count = 0;
+	for (const String &name : dir->get_files()) {
+		if (name.ends_with(".spv")) {
+			count++;
+			sweep_stage(name.get_basename(), FileAccess::get_file_as_bytes(root.path_join(name)), dump, totals);
+		}
 	}
-	CHECK(totals.translated > 0);
+	finish_sweep(totals, dump, vformat("%d files", count));
 }
 
 } // namespace TestSpirvToWgsl
