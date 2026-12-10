@@ -1572,6 +1572,7 @@ namespace {
 
 // One edge of one face. Its ends are vertex numbers, ordered so that the same edge of the next face reads the same.
 struct SeamEdge {
+	uint64_t key = 0; // Hash of both ends. Most comparisons end here and never read a vertex.
 	int from = 0;
 	int to = 0;
 	int slot = 0; // Face number times three, plus the edge number.
@@ -1581,6 +1582,9 @@ struct SeamEdgeOrder {
 	const Vector3 *vertices = nullptr;
 
 	bool operator()(const SeamEdge &p_a, const SeamEdge &p_b) const {
+		if (p_a.key != p_b.key) {
+			return p_a.key < p_b.key;
+		}
 		const Vector3 &a_from = vertices[p_a.from];
 		const Vector3 &b_from = vertices[p_b.from];
 		if (a_from != b_from) {
@@ -1590,7 +1594,7 @@ struct SeamEdgeOrder {
 	}
 
 	bool same_edge(const SeamEdge &p_a, const SeamEdge &p_b) const {
-		return vertices[p_a.from] == vertices[p_b.from] && vertices[p_a.to] == vertices[p_b.to];
+		return p_a.key == p_b.key && vertices[p_a.from] == vertices[p_b.from] && vertices[p_a.to] == vertices[p_b.to];
 	}
 };
 
@@ -1611,6 +1615,7 @@ bool is_real_edge(const Vector3 &p_normal_a, const Vector3 &p_normal_b, const Ve
 void OrblitConcavePolygonShape3D::_find_seams() {
 	const Vector3 *vertex = vertices.ptr();
 	LocalVector<SeamEdge> edges;
+	edges.reserve(faces.size() * 3);
 	for (int face = 0; face < faces.size(); face++) {
 		for (int edge = 0; edge < 3; edge++) {
 			SeamEdge found;
@@ -1620,6 +1625,7 @@ void OrblitConcavePolygonShape3D::_find_seams() {
 			if (vertex[found.to] < vertex[found.from]) {
 				SWAP(found.from, found.to);
 			}
+			found.key = (uint64_t(vertex[found.from].hash()) << 32) | vertex[found.to].hash();
 			edges.push_back(found);
 		}
 	}
@@ -1631,6 +1637,7 @@ void OrblitConcavePolygonShape3D::_find_seams() {
 	// shortcut: only an edge of exactly two faces can be a seam, and the match is on exact vertex positions, so a
 	// mesh that is not welded keeps every edge, weld it in the importer if that shows.
 	Face *face_data = faces.ptrw();
+	bool found_seam = false;
 	uint32_t at = 0;
 	while (at < edges.size()) {
 		uint32_t end = at + 1;
@@ -1646,24 +1653,28 @@ void OrblitConcavePolygonShape3D::_find_seams() {
 			if (!is_real_edge(face_a.normal, face_b.normal, vertex[a.from], far_b)) {
 				face_data[a.slot / 3].active_features &= uint8_t(~(1 << (a.slot % 3)));
 				face_data[b.slot / 3].active_features &= uint8_t(~(1 << (b.slot % 3)));
+				found_seam = true;
 			}
 		}
 		at = end;
 	}
 
-	_find_seam_corners();
+	// Without a seam every corner keeps a real edge.
+	if (found_seam) {
+		_find_seam_corners();
+	}
 }
 
 // A corner is a seam when no real edge of any face touches it. One face can see only its own two edges at a corner,
-// and the real edge may belong to its neighbor.
+// and the real edge may belong to its neighbor. Corners are matched by hash. A clash only keeps a corner real.
 void OrblitConcavePolygonShape3D::_find_seam_corners() {
 	const Vector3 *vertex = vertices.ptr();
-	Vector<Vector3> real_corners;
+	Vector<uint32_t> real_corners;
 	for (const Face &face : faces) {
 		for (int edge = 0; edge < 3; edge++) {
 			if (face.active_features & (1 << edge)) {
-				real_corners.push_back(vertex[face.indices[edge]]);
-				real_corners.push_back(vertex[face.indices[(edge + 1) % 3]]);
+				real_corners.push_back(vertex[face.indices[edge]].hash());
+				real_corners.push_back(vertex[face.indices[(edge + 1) % 3]].hash());
 			}
 		}
 	}
@@ -1672,9 +1683,9 @@ void OrblitConcavePolygonShape3D::_find_seam_corners() {
 	Face *face_data = faces.ptrw();
 	for (int face = 0; face < faces.size(); face++) {
 		for (int corner = 0; corner < 3; corner++) {
-			const Vector3 &position = vertex[face_data[face].indices[corner]];
-			const int found = real_corners.bsearch(position, true);
-			if (found == real_corners.size() || real_corners[found] != position) {
+			const uint32_t hash = vertex[face_data[face].indices[corner]].hash();
+			const int found = real_corners.bsearch(hash, true);
+			if (found == real_corners.size() || real_corners[found] != hash) {
 				face_data[face].active_features &= uint8_t(~(1 << (3 + corner)));
 			}
 		}
@@ -2152,8 +2163,12 @@ void OrblitHeightMapShape3D::cull(const AABB &p_local_aabb, QueryCallback p_call
 			_get_point(x + 1, z, p10);
 			_get_point(x, z + 1, p01);
 			_get_point(x + 1, z + 1, p11);
-			if (_cull_height_map_triangle(face, p00, p10, p01, p_callback, p_userdata) ||
-					_cull_height_map_triangle(face, p10, p11, p01, p_callback, p_userdata)) {
+			face.active_features = _get_face_features(x, z, false);
+			if (_cull_height_map_triangle(face, p00, p10, p01, p_callback, p_userdata)) {
+				return;
+			}
+			face.active_features = _get_face_features(x, z, true);
+			if (_cull_height_map_triangle(face, p10, p11, p01, p_callback, p_userdata)) {
 				return;
 			}
 		}
@@ -2168,6 +2183,127 @@ Vector3 OrblitHeightMapShape3D::get_moment_of_inertia(real_t p_mass) const {
 			(p_mass / 3.0) * (extents.y * extents.y + extents.z * extents.z),
 			(p_mass / 3.0) * (extents.x * extents.x + extents.z * extents.z),
 			(p_mass / 3.0) * (extents.x * extents.x + extents.y * extents.y));
+}
+
+namespace {
+
+constexpr uint8_t FEATURE_EDGE_X = 1 << 0;
+constexpr uint8_t FEATURE_EDGE_Z = 1 << 1;
+constexpr uint8_t FEATURE_DIAGONAL = 1 << 2;
+constexpr uint8_t FEATURE_CORNER = 1 << 3;
+
+struct FeatureSource {
+	int dx;
+	int dz;
+	uint8_t bit;
+};
+
+// Where each of the six feature bits of a face comes from: three edges in order, then three corners.
+constexpr FeatureSource LOWER_FEATURES[6] = { { 0, 0, FEATURE_EDGE_X }, { 0, 0, FEATURE_DIAGONAL }, { 0, 0, FEATURE_EDGE_Z }, { 0, 0, FEATURE_CORNER }, { 1, 0, FEATURE_CORNER }, { 0, 1, FEATURE_CORNER } };
+constexpr FeatureSource UPPER_FEATURES[6] = { { 1, 0, FEATURE_EDGE_Z }, { 0, 1, FEATURE_EDGE_X }, { 0, 0, FEATURE_DIAGONAL }, { 1, 0, FEATURE_CORNER }, { 1, 1, FEATURE_CORNER }, { 0, 1, FEATURE_CORNER } };
+
+// The edges and diagonals that meet at a point, as offsets of the point that stores them.
+constexpr FeatureSource POINT_EDGES[6] = { { 0, 0, FEATURE_EDGE_X }, { -1, 0, FEATURE_EDGE_X }, { 0, 0, FEATURE_EDGE_Z }, { 0, -1, FEATURE_EDGE_Z }, { -1, 0, FEATURE_DIAGONAL }, { 0, -1, FEATURE_DIAGONAL } };
+
+// An edge next to a hole or the rim of the grid is always real.
+bool is_real_grid_edge(const OrblitHeightMapShape3D::Triangle &p_a, const OrblitHeightMapShape3D::Triangle &p_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) {
+	return !p_a.valid || !p_b.valid || is_real_edge(p_a.normal, p_b.normal, p_on_edge, p_far_b);
+}
+
+} // namespace
+
+// The lower triangle of a cell is p00, p10, p01 and the upper one is p10, p11, p01, as in cull.
+OrblitHeightMapShape3D::Triangle OrblitHeightMapShape3D::_get_triangle(int p_x, int p_z, bool p_upper) const {
+	Triangle triangle;
+	if (p_x < 0 || p_z < 0 || p_x >= width - 1 || p_z >= depth - 1) {
+		return triangle;
+	}
+	constexpr int LOWER[3][2] = { { 0, 0 }, { 1, 0 }, { 0, 1 } };
+	constexpr int UPPER[3][2] = { { 1, 0 }, { 1, 1 }, { 0, 1 } };
+	const int (*corners)[2] = p_upper ? UPPER : LOWER;
+	triangle.valid = true;
+	for (int i = 0; i < 3; i++) {
+		_get_point(p_x + corners[i][0], p_z + corners[i][1], triangle.vertex[i]);
+		triangle.valid = triangle.valid && triangle.vertex[i].is_finite();
+	}
+	if (triangle.valid) {
+		triangle.normal = Plane(triangle.vertex[0], triangle.vertex[1], triangle.vertex[2]).normal;
+	}
+	return triangle;
+}
+
+void OrblitHeightMapShape3D::_fill_row(int p_z, CellRow &r_row) const {
+	r_row.lower.resize(width + 1);
+	r_row.upper.resize(width + 1);
+	for (int x = 0; x < width; x++) {
+		r_row.lower[x + 1] = _get_triangle(x, p_z, false);
+		r_row.upper[x + 1] = _get_triangle(x, p_z, true);
+	}
+}
+
+uint8_t OrblitHeightMapShape3D::_get_edge_bits(int p_x, const CellRow &p_row, const CellRow &p_below) const {
+	const Triangle &lower = p_row.lower[p_x + 1];
+	const Triangle &upper = p_row.upper[p_x + 1];
+	const Triangle &under = p_below.upper[p_x + 1];
+	const Triangle &left = p_row.upper[p_x];
+	uint8_t bits = 0;
+	if (is_real_grid_edge(lower, under, lower.vertex[0], under.vertex[0])) {
+		bits |= FEATURE_EDGE_X;
+	}
+	if (is_real_grid_edge(lower, left, lower.vertex[0], left.vertex[2])) {
+		bits |= FEATURE_EDGE_Z;
+	}
+	if (is_real_grid_edge(lower, upper, lower.vertex[1], upper.vertex[1])) {
+		bits |= FEATURE_DIAGONAL;
+	}
+	return bits;
+}
+
+// A point off the grid counts as real, so the rim of the map keeps its corners.
+bool OrblitHeightMapShape3D::_has_real_feature(int p_x, int p_z, uint8_t p_bit) const {
+	if (p_x < 0 || p_z < 0 || p_x >= width || p_z >= depth) {
+		return true;
+	}
+	return (real_features[p_z * width + p_x] & p_bit) != 0;
+}
+
+void OrblitHeightMapShape3D::_find_seams() {
+	real_features.resize(width * depth);
+	uint8_t *bits = real_features.ptrw();
+	// Each triangle is built once. The row under the first row is off the grid, so it stays invalid.
+	CellRow rows[2];
+	rows[1].lower.resize(width + 1);
+	rows[1].upper.resize(width + 1);
+	for (int z = 0; z < depth; z++) {
+		CellRow &row = rows[z % 2];
+		_fill_row(z, row);
+		for (int x = 0; x < width; x++) {
+			bits[z * width + x] = _get_edge_bits(x, row, rows[(z + 1) % 2]);
+		}
+	}
+	// A corner is a seam when no real edge touches it.
+	for (int z = 0; z < depth; z++) {
+		for (int x = 0; x < width; x++) {
+			for (const FeatureSource &edge : POINT_EDGES) {
+				if (_has_real_feature(x + edge.dx, z + edge.dz, edge.bit)) {
+					bits[z * width + x] |= FEATURE_CORNER;
+					break;
+				}
+			}
+		}
+	}
+}
+
+uint8_t OrblitHeightMapShape3D::_get_face_features(int p_x, int p_z, bool p_upper) const {
+	const FeatureSource *sources = p_upper ? UPPER_FEATURES : LOWER_FEATURES;
+	uint8_t features = 0;
+	for (int i = 0; i < 6; i++) {
+		const uint8_t stored = real_features[(p_z + sources[i].dz) * width + p_x + sources[i].dx];
+		if ((stored & sources[i].bit) != 0) {
+			features |= uint8_t(1 << i);
+		}
+	}
+	return features;
 }
 
 void OrblitHeightMapShape3D::_build_accelerator() {
@@ -2256,6 +2392,7 @@ void OrblitHeightMapShape3D::_setup(const Vector<real_t> &p_heights, int p_width
 	aabb_new.position -= local_origin;
 
 	_build_accelerator();
+	_find_seams();
 
 	configure(aabb_new);
 }
