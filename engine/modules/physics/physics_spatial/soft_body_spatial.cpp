@@ -599,23 +599,23 @@ void OrblitSoftBody3D::generate_bending_constraints() {
 	for (uint32_t j = 0; j < node_count; ++j) {
 		const uint32_t mark = j + 1;
 		stamp[j] = mark;
-		for (const uint32_t near : neighbors[j]) {
-			stamp[near] = mark;
+		for (const uint32_t next_door : neighbors[j]) {
+			stamp[next_door] = mark;
 		}
 
 		ahead.clear();
-		for (const uint32_t near : neighbors[j]) {
-			for (const uint32_t far : neighbors[near]) {
-				if (far > j && stamp[far] != mark) {
-					stamp[far] = mark;
-					ahead.push_back(far);
+		for (const uint32_t next_door : neighbors[j]) {
+			for (const uint32_t two_away : neighbors[next_door]) {
+				if (two_away > j && stamp[two_away] != mark) {
+					stamp[two_away] = mark;
+					ahead.push_back(two_away);
 				}
 			}
 		}
 
 		ahead.sort();
-		for (const uint32_t far : ahead) {
-			append_link(far, j);
+		for (const uint32_t two_away : ahead) {
+			append_link(two_away, j);
 		}
 	}
 }
