@@ -151,4 +151,20 @@ Future queue_on_done() {
 	return Future(orblit_js_gpu_queue_on_done());
 }
 
+RenderPipeline render_pipeline_create(const uint32_t *in_words, int in_count) {
+	return RenderPipeline(orblit_js_gpu_render_pipeline_create(in_words, in_count));
+}
+
+Future render_pipeline_create_async(const uint32_t *in_words, int in_count) {
+	return Future(orblit_js_gpu_render_pipeline_create_async(in_words, in_count));
+}
+
+void encode(const CommandEncoder &in_encoder, const uint32_t *in_words, int in_count) {
+	orblit_js_gpu_encode(in_encoder.get(), in_words, in_count);
+}
+
+RenderBundle bundle_record(const uint32_t *in_desc_arg, int in_desc_count, const uint32_t *in_words, int in_count) {
+	return RenderBundle(orblit_js_gpu_bundle_record(in_desc_arg, in_desc_count, in_words, in_count));
+}
+
 } //namespace WebGPU
