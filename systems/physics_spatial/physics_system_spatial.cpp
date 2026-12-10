@@ -546,6 +546,10 @@ PhysicsSystem3D::PhysicsSystem3D() {
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::INT, "physics/spatial/motion_queries/recovery_iterations", PROPERTY_HINT_RANGE, "1,16,1,or_greater"), 4);
 	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/motion_queries/recovery_amount", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.4);
 	DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::BOOL, "physics/spatial/collisions/internal_edge_removal"), true);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/bounce_threshold", PROPERTY_HINT_RANGE, "0,100,0.01,or_greater,suffix:m/s"), 1.0);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/continuous/movement_threshold", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater"), 0.3);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/continuous/penetration", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater"), 0.01);
+	DEFINE_PROJECT_SETTING(PropertyInfo(Variant::FLOAT, "physics/spatial/soft_body/point_radius", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m"), 0.05);
 	DEFINE_PROJECT_SETTING_RESTART(PropertyInfo(Variant::FLOAT, "physics/spatial/collisions/active_edge_threshold", PROPERTY_HINT_RANGE, U"0,90,0.01,radians_as_degrees,suffix:°"), Math::deg_to_rad(5.0));
 }
 
