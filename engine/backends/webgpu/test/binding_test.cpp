@@ -5,6 +5,7 @@
 // dist/scripts/webgpu_binding_test.mjs builds it with Emscripten and runs it in Chrome.
 
 #include "engine/backends/webgpu/webgpu_binding.h"
+#include "engine/backends/webgpu/test/render_test.h"
 
 #include <emscripten.h>
 
@@ -66,6 +67,7 @@ enum class Step {
 	WAIT_DEVICE,
 	WAIT_PIPELINE,
 	WAIT_MAP,
+	WAIT_RENDER,
 	WAIT_ERROR,
 	DONE,
 };
@@ -185,6 +187,15 @@ static void on_map() {
 	check(live_count() == 0, "no handle is left after 1000 create and free cycles");
 
 	check(error_count() == 0, "no validation error so far");
+	render_test_start();
+	run.step = Step::WAIT_RENDER;
+}
+
+static void on_render() {
+	if (render_test_step()) {
+		return;
+	}
+	failures += render_test_failures();
 	static_cast<void>(buffer_create(16, 0));
 	// The browser reports the error once the queue has been flushed, as a frame's submit does.
 	queue_submit(command_encoder_finish(command_encoder_create()));
@@ -229,6 +240,9 @@ static void loop() {
 			break;
 		case Step::WAIT_MAP:
 			on_map();
+			break;
+		case Step::WAIT_RENDER:
+			on_render();
 			break;
 		case Step::WAIT_ERROR:
 			on_error();

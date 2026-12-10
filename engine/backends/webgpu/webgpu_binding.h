@@ -39,6 +39,10 @@ extern void orblit_js_gpu_copy_buffer_to_buffer(int p_encoder, int p_src, int p_
 extern int orblit_js_gpu_command_encoder_finish(int p_encoder);
 extern void orblit_js_gpu_queue_submit(const int *p_commands, int p_count);
 extern int orblit_js_gpu_queue_on_done();
+extern int orblit_js_gpu_render_pipeline_create(const uint32_t *p_desc, int p_count);
+extern int orblit_js_gpu_render_pipeline_create_async(const uint32_t *p_desc, int p_count);
+extern void orblit_js_gpu_encode(int p_encoder, const uint32_t *p_words, int p_count);
+extern int orblit_js_gpu_bundle_record(const uint32_t *p_desc, int p_desc_count, const uint32_t *p_words, int p_count);
 }
 
 namespace WebGPU {
@@ -57,6 +61,8 @@ enum class Kind : uint8_t {
 	COMPUTE_PASS,
 	COMMAND_BUFFER,
 	FUTURE,
+	RENDER_PIPELINE,
+	RENDER_BUNDLE,
 };
 
 // Owns one entry of the JavaScript table and releases it in the destructor.
@@ -109,6 +115,8 @@ using CommandEncoder = Owner<Kind::COMMAND_ENCODER>;
 using ComputePass = Owner<Kind::COMPUTE_PASS>;
 using CommandBuffer = Owner<Kind::COMMAND_BUFFER>;
 using Future = Owner<Kind::FUTURE>;
+using RenderPipeline = Owner<Kind::RENDER_PIPELINE>;
+using RenderBundle = Owner<Kind::RENDER_BUNDLE>;
 
 enum class FutureState : uint8_t {
 	PENDING,
@@ -251,8 +259,9 @@ struct BindGroupLayoutEntry {
 	uint32_t b = 0;
 	uint32_t c = 0;
 
-	[[nodiscard]] static BindGroupLayoutEntry buffer(uint32_t p_binding, uint32_t p_stages, BufferBindingType p_type) {
-		return { p_binding, p_stages, Kind::BUFFER, static_cast<uint32_t>(p_type), 0, 0 };
+	// A dynamic buffer takes its offset when the group is bound, so one group serves a ring of slots.
+	[[nodiscard]] static BindGroupLayoutEntry buffer(uint32_t p_binding, uint32_t p_stages, BufferBindingType p_type, bool p_dynamic = false) {
+		return { p_binding, p_stages, Kind::BUFFER, static_cast<uint32_t>(p_type), p_dynamic ? 1u : 0u, 0 };
 	}
 };
 
@@ -354,5 +363,14 @@ void copy_buffer_to_buffer(const CommandEncoder &p_encoder, const Buffer &p_src,
 [[nodiscard]] CommandBuffer command_encoder_finish(CommandEncoder &&p_encoder);
 void queue_submit(CommandBuffer &&p_commands);
 [[nodiscard]] Future queue_on_done();
+
+// The words come from render_pipeline_words in webgpu_render_state.h.
+[[nodiscard]] RenderPipeline render_pipeline_create(const uint32_t *p_words, int p_count);
+// The result is a RenderPipeline, taken with take_result.
+[[nodiscard]] Future render_pipeline_create_async(const uint32_t *p_words, int p_count);
+// Runs the ops of a CommandStream on the encoder in one call into JavaScript.
+void encode(const CommandEncoder &p_encoder, const uint32_t *p_words, int p_count);
+// Records draw ops once. The browser validates them once and replays them with an execute bundles op.
+[[nodiscard]] RenderBundle bundle_record(const uint32_t *p_desc, int p_desc_count, const uint32_t *p_words, int p_count);
 
 } //namespace WebGPU
