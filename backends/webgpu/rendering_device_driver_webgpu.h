@@ -9,7 +9,7 @@
 #include "backends/webgpu/webgpu_binding.h"
 #include "backends/webgpu/webgpu_pass_bindings.h"
 #include "backends/webgpu/webgpu_render_state.h"
-#include "backends/webgpu/webgpu_state_cache.h"
+#include "backends/webgpu/webgpu_uniform_ring.h"
 #include "backends/webgpu/wgsl_bindings.h"
 #include "core/containers/local_vector.h"
 #include "core/containers/paged_allocator.h"
