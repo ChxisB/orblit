@@ -436,6 +436,8 @@ void buffer_unmap(const Buffer &p_buffer);
 
 [[nodiscard]] Texture texture_create(const TextureDesc &p_desc);
 [[nodiscard]] TextureView texture_view_create(const Texture &p_texture, const TextureViewDesc &p_desc);
+// For a texture a shared one only names.
+[[nodiscard]] TextureView texture_view_create(int p_texture, const TextureViewDesc &p_desc);
 [[nodiscard]] Sampler sampler_create(const SamplerDesc &p_desc);
 
 [[nodiscard]] ShaderModule shader_module_create(const char *p_wgsl);
