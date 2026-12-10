@@ -209,8 +209,9 @@ protected:
 				}
 			}
 		} else if (spec->build_queued) {
-			// Still queued, wait
-			spec = version->variants[p_variant].getptr(specialization_default_mask);
+			// Sent to the compiler by version_issue, so only the wait is left.
+			spec->build_queued = false;
+			_finish_specialization(*spec, { (uint32_t)p_variant, p_specialization }, version);
 		}
 
 		if (!spec || !spec->ok) {
@@ -276,6 +277,12 @@ public:
 	// Sends one queued version to the compiler per call and builds it once the browser has finished, so no
 	// draw has to wait. Does nothing where the platform cannot report that a compile has finished.
 	void warm_step();
+
+	// True when a draw that asks for this specialization would have to build it first.
+	[[nodiscard]] bool version_needs_compile(RID p_version, int p_variant, uint64_t p_specialization);
+
+	// Sends a specialization to the compiler without waiting for it. The first draw that binds it waits.
+	void version_issue(RID p_version, int p_variant, uint64_t p_specialization);
 
 	RID version_create();
 

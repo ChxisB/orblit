@@ -728,6 +728,25 @@ void ShaderGLES3::warm_step() {
 	}
 }
 
+bool ShaderGLES3::version_needs_compile(RID p_version, int p_variant, uint64_t p_specialization) {
+	const Version *version = version_owner.get_or_null(p_version);
+	if (!version || p_variant < 0 || p_variant >= int(version->variants.size())) {
+		return false;
+	}
+	return !version->variants[p_variant].has(p_specialization) && _can_warm();
+}
+
+void ShaderGLES3::version_issue(RID p_version, int p_variant, uint64_t p_specialization) {
+	Version *version = version_owner.get_or_null(p_version);
+	if (!version || p_variant < 0 || p_variant >= int(version->variants.size()) || version->variants[p_variant].has(p_specialization)) {
+		return;
+	}
+	Version::Specialization spec;
+	_issue_specialization(spec, { (uint32_t)p_variant, p_specialization }, version);
+	spec.build_queued = true;
+	version->variants[p_variant].insert(p_specialization, spec);
+}
+
 void ShaderGLES3::version_set_code(RID p_version, const HashMap<String, String> &p_code, const String &p_uniforms, const String &p_vertex_globals, const String &p_fragment_globals, const Vector<String> &p_custom_defines, const LocalVector<ShaderGLES3::TextureUniformData> &p_texture_uniforms, bool p_initialize) {
 	Version *version = version_owner.get_or_null(p_version);
 	ERR_FAIL_NULL(version);
