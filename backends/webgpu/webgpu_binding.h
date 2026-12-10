@@ -7,6 +7,7 @@
 
 // The JavaScript side keeps the objects. C++ holds integer handles into its table.
 extern "C" {
+// A count of zero asks for the floor that the JS library holds.
 extern int orblit_js_gpu_request_device(const char *const *p_names, const uint32_t *p_mins, int p_count);
 extern int orblit_js_gpu_future_state(int p_future);
 extern int orblit_js_gpu_future_result(int p_future);
@@ -360,6 +361,10 @@ struct BindGroupLayoutEntry {
 	uint32_t b = 0;
 	uint32_t c = 0;
 
+	[[nodiscard]] bool operator==(const BindGroupLayoutEntry &p_other) const {
+		return binding == p_other.binding && stages == p_other.stages && kind == p_other.kind && a == p_other.a && b == p_other.b && c == p_other.c;
+	}
+
 	// A dynamic buffer takes its offset when the group is bound, so one group serves a ring of slots.
 	[[nodiscard]] static BindGroupLayoutEntry buffer(uint32_t p_binding, uint32_t p_stages, BufferBindingType p_type, bool p_dynamic = false) {
 		return { p_binding, p_stages, Kind::BUFFER, static_cast<uint32_t>(p_type), p_dynamic ? 1u : 0u, 0 };
@@ -394,29 +399,6 @@ struct BufferCopy {
 
 constexpr int MAX_BIND_GROUPS = 8;
 
-// A limit the renderer needs. A device below it is refused with a message naming it.
-struct Limit {
-	const char *name;
-	uint32_t minimum;
-};
-
-// The floor every adapter must meet. Raise an entry when the renderer needs more.
-constexpr Limit REQUIRED_LIMITS[] = {
-	{ "maxTextureDimension2D", 8192 },
-	{ "maxBindGroups", 4 },
-	{ "maxUniformBuffersPerShaderStage", 12 },
-	{ "maxStorageBuffersPerShaderStage", 8 },
-	{ "maxSampledTexturesPerShaderStage", 16 },
-	{ "maxSamplersPerShaderStage", 16 },
-	{ "maxUniformBufferBindingSize", 65536 },
-	{ "maxStorageBufferBindingSize", 134217728 },
-	{ "maxBufferSize", 268435456 },
-	{ "maxVertexBuffers", 8 },
-	{ "maxVertexAttributes", 16 },
-	{ "maxColorAttachments", 8 },
-	{ "maxComputeInvocationsPerWorkgroup", 256 },
-};
-
 // Futures. Poll the state once a frame.
 [[nodiscard]] FutureState future_state(const Future &p_future);
 // Copies the failure message, cut to p_cap, and returns the bytes written.
@@ -427,7 +409,8 @@ template <Kind K>
 	return Owner<K>(orblit_js_gpu_future_result(p_future.get()));
 }
 
-// Asks for an adapter and a device that meet REQUIRED_LIMITS. The result is the device itself.
+// Asks for an adapter and a device that meet the limits in the JS library. The result is the device itself.
+// The page loader normally has the device ready before main, and then this returns it at once.
 [[nodiscard]] Future request_device();
 
 [[nodiscard]] int live_count();

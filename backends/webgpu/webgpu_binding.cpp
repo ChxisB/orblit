@@ -21,14 +21,7 @@ int future_message(const Future &p_future, char *r_buf, int p_cap) {
 }
 
 Future request_device() {
-	constexpr int COUNT = sizeof(REQUIRED_LIMITS) / sizeof(REQUIRED_LIMITS[0]);
-	const char *names[COUNT];
-	uint32_t minimums[COUNT];
-	for (int i = 0; i < COUNT; i++) {
-		names[i] = REQUIRED_LIMITS[i].name;
-		minimums[i] = REQUIRED_LIMITS[i].minimum;
-	}
-	return Future(orblit_js_gpu_request_device(names, minimums, COUNT));
+	return Future(orblit_js_gpu_request_device(nullptr, nullptr, 0));
 }
 
 int live_count() {

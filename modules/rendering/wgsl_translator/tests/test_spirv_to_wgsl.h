@@ -7,6 +7,7 @@
 
 #include "../spirv_to_wgsl.h"
 
+#include "backends/webgpu/rendering_shader_container_webgpu.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/os/os.h"
@@ -196,6 +197,33 @@ TEST_CASE("[WGSL] Loops, branches and a switch translate to structured WGSL") {
 	CHECK(r.code.contains("switch ("));
 }
 
+static RenderingDeviceCommons::ShaderStageSPIRVData compile_stage(Stage p_stage, const char *p_source) {
+	String error;
+	RenderingDeviceCommons::ShaderStageSPIRVData data;
+	data.shader_stage = p_stage;
+	data.spirv = compile_glslang_shader(p_stage, p_source, RenderingDeviceCommons::SHADER_LANGUAGE_VULKAN_VERSION_1_1, RenderingDeviceCommons::SHADER_SPIRV_VERSION_1_3, &error);
+	REQUIRE_MESSAGE(error.is_empty(), error.utf8().get_data());
+	return data;
+}
+
+// The export bakes WGSL into the container and the template reads it back without a translator.
+TEST_CASE("[WGSL] The shader baker keeps the WGSL of each stage in the container bytes") {
+	const RenderingShaderContainerFormatWebGPU format;
+	Ref<RenderingShaderContainer> baked = format.create_container();
+	Vector<RenderingDeviceCommons::ShaderStageSPIRVData> stages;
+	stages.push_back(compile_stage(RenderingDeviceCommons::SHADER_STAGE_VERTEX, VERTEX_SCALE));
+	stages.push_back(compile_stage(RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, FRAGMENT_SAMPLE));
+	REQUIRE(baked->set_code_from_spirv("bake_test", stages));
+
+	Ref<RenderingShaderContainer> loaded = format.create_container();
+	REQUIRE(loaded->from_bytes(baked->to_bytes()));
+	const RenderingShaderContainerWebGPU *webgpu = Object::cast_to<RenderingShaderContainerWebGPU>(loaded.ptr());
+	REQUIRE(webgpu != nullptr);
+	CHECK(webgpu->get_stage_source(RenderingDeviceCommons::SHADER_STAGE_VERTEX).contains("@vertex"));
+	CHECK(webgpu->get_stage_source(RenderingDeviceCommons::SHADER_STAGE_FRAGMENT).contains("@fragment"));
+	CHECK(webgpu->get_stage_source(RenderingDeviceCommons::SHADER_STAGE_COMPUTE).is_empty());
+}
+
 TEST_CASE("[WGSL] The same input always gives the same text") {
 	const WgslResult a = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_FLOW);
 	const WgslResult b = translate_glsl(RenderingDeviceCommons::SHADER_STAGE_COMPUTE, COMPUTE_FLOW);
@@ -302,6 +330,28 @@ struct FeatureCase {
 };
 
 static const FeatureCase FEATURE_CASES[] = {
+	{ "a subpass input is a texture read at the fragment position", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(input_attachment_index = 0, set = 0, binding = 0) uniform subpassInput input_color;
+layout(location = 0) out vec4 color;
+void main() { color = subpassLoad(input_color) * 0.5; }
+)",
+			{ "texture_2d<f32>", "textureLoad(t", "@builtin(position)" }, nullptr },
+	{ "a subpass input shares the position input the shader already has", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(input_attachment_index = 0, set = 0, binding = 0) uniform subpassInput input_color;
+layout(location = 0) out vec4 color;
+void main() { color = subpassLoad(input_color) + vec4(gl_FragCoord.x * 0.001); }
+)",
+			{ "subpass_position = g", "textureLoad(t", nullptr }, nullptr },
+	{ "a resource the stage never names is not declared", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 0) uniform sampler2D unused_texture;
+layout(set = 0, binding = 1) uniform sampler2D used_texture;
+layout(location = 0) out vec4 color;
+void main() { color = texture(used_texture, vec2(0.5)); }
+)",
+			{ "used_texture", nullptr, nullptr }, "unused_texture" },
 	{ "a derivative turns the uniformity check off", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, FRAGMENT_SAMPLE, { "diagnostic(off, derivative_uniformity);", nullptr, nullptr }, nullptr },
 	{ "a float built from bits is a call, which WGSL does not fold", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
 #version 450
@@ -432,6 +482,16 @@ layout(location = 0) out vec4 color;
 void main() { color = vec4(textureProj(shadow, p)); }
 )",
 			{ "textureSampleCompare(", ".xy / ", nullptr }, nullptr },
+	{ "a plain read of a depth texture is a texel load", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 1) uniform texture2D depth_tex;
+layout(set = 0, binding = 2) uniform sampler plain;
+layout(set = 0, binding = 3) uniform samplerShadow compare;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+void main() { color = texture(sampler2D(depth_tex, plain), uv) + vec4(texture(sampler2DShadow(depth_tex, compare), vec3(uv, 0.5))); }
+)",
+			{ "textureLoad(", "textureDimensions(", "textureSampleCompare(" }, "textureSample(" },
 };
 
 TEST_CASE("[WGSL] Each translator feature gives the expected WGSL") {

@@ -162,6 +162,9 @@ RDD::RenderPassID RenderingDeviceDriverWebGPU::render_pass_create(VectorView<Att
 		for (const AttachmentReference &resolve : p_subpasses[i].resolve_references) {
 			subpass.resolves.push_back(resolve.attachment);
 		}
+		for (const AttachmentReference &input : p_subpasses[i].input_references) {
+			subpass.inputs.push_back(input.attachment);
+		}
 		subpass.depth = p_subpasses[i].depth_stencil_reference.attachment;
 		subpass.depth_read_only = p_subpasses[i].depth_stencil_reference.layout == TEXTURE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 		info->subpasses.push_back(std::move(subpass));

@@ -289,11 +289,33 @@ String WgslEmitter::sample_arguments(const SpirvInstruction &p_inst, const WgslT
 	return args;
 }
 
+// WebGPU does not let a filtering sampler read a depth texture. A plain depth read takes the nearest texel, so textureLoad does the same job.
+// The sampler addressing mode is dropped. The texel is clamped to the edge.
+String WgslEmitter::depth_read_expr(const SpirvInstruction &p_inst, const WgslTarget &p_target, const WgslImageOperands &p_operands) {
+	String layer;
+	const String coordinates = is_projective(p_inst.op) ? projected_coordinates(p_target.info, p_inst.operand(3)) : texture_coordinates(p_target.info, p_inst.operand(3), layer);
+	const String level = p_operands.lod != 0 ? "i32(" + value(p_operands.lod) + ")" : String("0i");
+	const String size = "textureDimensions(" + p_target.texture + ", " + level + ")";
+	String texel = "vec2<i32>(floor(" + coordinates + " * vec2<f32>(" + size + ")))";
+	if (p_operands.offset != 0) {
+		texel = "(" + texel + " + " + constant_operand(p_operands.offset) + ")";
+	}
+	String args = p_target.texture + ", clamp(" + texel + ", vec2<i32>(0), vec2<i32>(" + size + ") - vec2<i32>(1))";
+	if (!layer.is_empty()) {
+		append_argument(args, layer);
+	}
+	append_argument(args, level);
+	return "vec4<f32>(textureLoad(" + args + ")" + READ_DEPTH_TAIL;
+}
+
 String WgslEmitter::image_sample_expr(const SpirvInstruction &p_inst, const WgslTarget &p_target) {
 	const bool is_depth = p_target.depth;
 	const bool dref = is_dref(p_inst.op);
 	const bool gather = is_gather(p_inst.op);
 	const WgslImageOperands operands = image_operands(p_inst, dref || gather ? 5 : 4);
+	if (is_depth && !dref && !gather && p_target.info.dim == spv::Dim::Dim2D) {
+		return depth_read_expr(p_inst, p_target, operands);
+	}
 	const String args = sample_arguments(p_inst, p_target, operands);
 	// A color gather names its component first. A depth gather has no component.
 	const String component = p_inst.op == spv::Op::OpImageGather && !is_depth ? constant_operand(p_inst.operand(4)) + ", " : String();
@@ -306,7 +328,8 @@ String WgslEmitter::image_texel_expr(const SpirvInstruction &p_inst, const WgslT
 	const WgslImageInfo &info = p_target.info;
 	const WgslImageOperands operands = image_operands(p_inst, 4);
 	String layer;
-	String args = p_target.texture + ", " + texture_coordinates(info, p_inst.operand(3), layer);
+	// The coordinates of a subpass read are always zero. The texel is the one under the fragment.
+	String args = p_target.texture + ", " + (info.subpass ? String("vec2<i32>(subpass_position.xy)") : texture_coordinates(info, p_inst.operand(3), layer));
 	if (!layer.is_empty()) {
 		append_argument(args, layer);
 	}

@@ -7,6 +7,7 @@
 // Sizes and offsets are 32 bit, which is the whole wasm32 address space.
 const OrblitWebGPU = {
 	$OrblitWebGPU__deps: ['$UTF8ToString', '$stringToUTF8', '$lengthBytesUTF8'],
+	$OrblitWebGPU__postset: 'Module["openWebGPU"] = OrblitWebGPU.prepare;',
 	$OrblitWebGPU: {
 		SLOT_MASK: 0xfffff,
 		objects: [null],
@@ -163,12 +164,47 @@ const OrblitWebGPU = {
 			return HEAPU32.subarray(ptr >> 2, (ptr >> 2) + count);
 		},
 
+		// The floor every adapter must meet. Raise an entry when the renderer needs more.
+		required_limits: {
+			maxTextureDimension2D: 8192,
+			maxBindGroups: 4,
+			maxUniformBuffersPerShaderStage: 12,
+			maxStorageBuffersPerShaderStage: 8,
+			maxSampledTexturesPerShaderStage: 16,
+			maxSamplersPerShaderStage: 16,
+			maxUniformBufferBindingSize: 65536,
+			maxStorageBufferBindingSize: 134217728,
+			maxBufferSize: 268435456,
+			maxVertexBuffers: 8,
+			maxVertexAttributes: 16,
+			maxColorAttachments: 8,
+			maxComputeInvocationsPerWorkgroup: 256,
+		},
+
+		// What the engine shaders use when the adapter allows it. A weaker adapter keeps the floor above.
+		wanted_limits: {
+			maxStorageBuffersPerShaderStage: 16,
+			maxSampledTexturesPerShaderStage: 48,
+		},
+
+		// The loader calls this before main, because the engine cannot wait for a promise once it runs.
+		// It resolves to true when the page has a device. Otherwise it prints why and resolves to false,
+		// and the loader falls back to WebGL 2.
+		prepare: function () {
+			return OrblitWebGPU.request(null).then(function () {
+				return true;
+			}, function (e) {
+				console.warn(e.message);
+				return false;
+			});
+		},
+
 		// One device serves the page. A second request gets the first one, so handles made from it stay valid.
-		// A failed request is forgotten, so a later one can try again.
-		request: function (names, mins) {
+		// A failed request is forgotten, so a later one can try again. No limits means the floor above.
+		request: function (limits) {
 			const w = OrblitWebGPU;
 			if (!w.opening) {
-				w.opening = w.open(names, mins, w.optional_features);
+				w.opening = w.open(limits || w.required_limits, w.optional_features);
 				w.opening.catch(function () {
 					w.opening = null;
 				});
@@ -176,7 +212,7 @@ const OrblitWebGPU = {
 			return w.opening;
 		},
 
-		open: async function (names, mins, optional) {
+		open: async function (limits, optional) {
 			if (typeof navigator === 'undefined' || !navigator.gpu) {
 				throw new Error('This browser has no WebGPU.');
 			}
@@ -184,19 +220,21 @@ const OrblitWebGPU = {
 			if (!adapter) {
 				throw new Error('WebGPU found no adapter on this device.');
 			}
-			const required = {};
-			for (let i = 0; i < names.length; i++) {
-				const have = adapter.limits[names[i]];
-				if (have < mins[i]) {
-					throw new Error(`The adapter limit ${names[i]} is ${have} and the renderer needs ${mins[i]}.`);
+			for (const name in limits) {
+				const have = adapter.limits[name];
+				if (have < limits[name]) {
+					throw new Error(`The adapter limit ${name} is ${have} and the renderer needs ${limits[name]}.`);
 				}
-				required[names[i]] = mins[i];
 			}
 			// Every optional feature the adapter has is switched on. A format or an operation then works wherever the hardware allows it.
 			const requiredFeatures = optional.filter(function (f) {
 				return adapter.features.has(f);
 			});
-			const device = await adapter.requestDevice({ requiredLimits: required, requiredFeatures });
+			const requiredLimits = Object.assign({}, limits);
+			for (const name in OrblitWebGPU.wanted_limits) {
+				requiredLimits[name] = Math.max(requiredLimits[name] ?? 0, Math.min(adapter.limits[name], OrblitWebGPU.wanted_limits[name]));
+			}
+			const device = await adapter.requestDevice({ requiredLimits, requiredFeatures });
 			device.onuncapturederror = function (e) {
 				OrblitWebGPU.errors++;
 				OrblitWebGPU.last_error = e.error.message;
@@ -528,13 +566,14 @@ const OrblitWebGPU = {
 	orblit_js_gpu_request_device__proxy: 'sync',
 	orblit_js_gpu_request_device__sig: 'ippi',
 	orblit_js_gpu_request_device: function (p_names, p_mins, p_count) {
-		const names = [];
-		const mins = [];
-		for (let i = 0; i < p_count; i++) {
-			names.push(UTF8ToString(HEAPU32[(p_names >> 2) + i]));
-			mins.push(HEAPU32[(p_mins >> 2) + i]);
+		let limits = null;
+		if (p_count > 0) {
+			limits = {};
+			for (let i = 0; i < p_count; i++) {
+				limits[UTF8ToString(HEAPU32[(p_names >> 2) + i])] = HEAPU32[(p_mins >> 2) + i];
+			}
 		}
-		return OrblitWebGPU.future(OrblitWebGPU.request(names, mins), '');
+		return OrblitWebGPU.future(OrblitWebGPU.request(limits), '');
 	},
 
 	orblit_js_gpu_future_state__proxy: 'sync',
@@ -651,9 +690,14 @@ const OrblitWebGPU = {
 	orblit_js_gpu_texture_view_create: function (p_texture, p_desc) {
 		// format, view dimension, base mip, mip count, base layer, layer count, aspect
 		const w = OrblitWebGPU.words(p_desc, 7);
+		const texture = OrblitWebGPU.get(p_texture);
 		// A depth only view takes the format of its aspect, so it leaves the format to the browser.
-		const view = OrblitWebGPU.get(p_texture).createView({
-			format: w[6] ? undefined : OrblitWebGPU.formats[w[0]],
+		const format = w[6] ? undefined : OrblitWebGPU.formats[w[0]];
+		// An sRGB format cannot be a storage binding, so a view in one leaves that usage out.
+		const storage_binding = 0x8;
+		const view = texture.createView({
+			format,
+			usage: format?.endsWith('-srgb') ? texture.usage & ~storage_binding : texture.usage,
 			dimension: OrblitWebGPU.view_dimensions[w[1]],
 			baseMipLevel: w[2],
 			mipLevelCount: w[3],

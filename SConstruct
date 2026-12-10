@@ -698,6 +698,7 @@ if web_gpu:
     # operations that the WGSL translator does not write yet.
     env["rendering_device"] = True
     env["forward_plus_renderer"] = False
+    env.Append(CPPDEFINES=["WEBGPU_ENABLED"])
 if env["rendering_device"]:
     if env["platform"] == "web" and not web_gpu:
         # The Web template draws through WebGL 2 unless the WebGPU driver is built.

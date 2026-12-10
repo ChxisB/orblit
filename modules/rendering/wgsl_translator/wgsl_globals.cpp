@@ -13,6 +13,7 @@ void WgslEmitter::scan_resources() {
 	for (const SpirvFunction &function : module.functions) {
 		for (const SpirvBlock &block : function.blocks) {
 			for (const SpirvInstruction &inst : block.body) {
+				note_used_variables(inst);
 				scan_instruction(inst);
 			}
 		}
@@ -73,6 +74,29 @@ WgslOrigin WgslEmitter::resource_origin(uint32_t p_var, uint32_t p_index) const 
 	origin.sampler = kind == spv::Op::OpTypeImage ? 0 : p_var;
 	origin.index = p_index;
 	return origin;
+}
+
+// A literal that equals a variable id marks it used too. That keeps a declaration it could have left out, which is safe.
+void WgslEmitter::note_used_variables(const SpirvInstruction &p_inst) {
+	for (uint32_t i = 0; i < p_inst.count; i++) {
+		if (module.op_of(p_inst.operand(i)) == spv::Op::OpVariable) {
+			used_variables.insert(p_inst.operand(i));
+		}
+	}
+}
+
+// WGSL counts every declaration against the limits of a stage. A sampler that one stage compares with and another
+// never touches would also be two types for one binding. So a stage declares only the resources it names.
+bool WgslEmitter::is_unused_resource(uint32_t p_id) const {
+	switch (spv::StorageClass(module.defs[p_id].operand(2))) {
+		case spv::StorageClass::UniformConstant:
+		case spv::StorageClass::Uniform:
+		case spv::StorageClass::StorageBuffer:
+		case spv::StorageClass::PushConstant:
+			return !used_variables.has(p_id);
+		default:
+			return false;
+	}
 }
 
 // Finds which variable an image or sampler value was loaded from. WGSL needs to know the use
@@ -217,12 +241,17 @@ WgslImageInfo WgslEmitter::image_info(uint32_t p_image_type) const {
 	info.multisampled = t.operand(5) != 0;
 	info.sampled = t.operand(6);
 	info.format = spv::ImageFormat(t.operand(7));
+	if (info.dim == spv::Dim::SubpassData) {
+		info.subpass = true;
+		info.dim = spv::Dim::Dim2D;
+		info.sampled = 1;
+	}
 	return info;
 }
 
 void WgslEmitter::declare_globals() {
 	for (const uint32_t id : module.globals) {
-		if (module.op_of(id) == spv::Op::OpVariable) {
+		if (module.op_of(id) == spv::Op::OpVariable && !is_unused_resource(id)) {
 			declare_global(id);
 		}
 	}
@@ -378,6 +407,10 @@ String WgslEmitter::resource_error(uint32_t p_id, spv::Op p_kind, bool p_arrayed
 }
 
 void WgslEmitter::declare_images(uint32_t p_id, const WgslImageInfo &p_info, bool p_arrayed) {
+	if (p_info.subpass && !reads_subpass_input) {
+		reads_subpass_input = true;
+		globals += "var<private> subpass_position: vec4<f32>;\n";
+	}
 	const uint32_t count = resource_count(p_id);
 	for (uint32_t i = 0; i < count; i++) {
 		const String name = p_arrayed ? texture_name(p_id) + "_" + number(i) : texture_name(p_id);
@@ -672,6 +705,38 @@ String WgslEmitter::entry_outputs(const String &p_prefix, const LocalVector<Wgsl
 	return text + "};\n\n";
 }
 
+// The vector type of four floats that a subpass read returns.
+uint32_t WgslEmitter::float4_type() {
+	for (const uint32_t id : module.globals) {
+		if (module.op_of(id) != spv::Op::OpTypeVector || module.defs[id].operand(2) != 4) {
+			continue;
+		}
+		const SpirvInstruction &component = module.defs[module.defs[id].operand(1)];
+		if (component.op == spv::Op::OpTypeFloat && component.operand(1) == 32) {
+			return id;
+		}
+	}
+	fail("A subpass input needs a vector of four floats.");
+	return 0;
+}
+
+// WGSL has no subpass input, so a fragment stage reads the texel under its own position. The reads use a private copy of that position.
+// The copy statement comes back when the shader already takes the position. A second position input is not allowed.
+String WgslEmitter::add_subpass_position(LocalVector<WgslIoEntry> &r_inputs) {
+	for (const WgslIoEntry &input : r_inputs) {
+		if (input.is_builtin && input.builtin == spv::BuiltIn::FragCoord) {
+			return "\tsubpass_position = " + input.place + ";\n";
+		}
+	}
+	WgslIoEntry entry;
+	entry.place = "subpass_position";
+	entry.type = float4_type();
+	entry.is_builtin = true;
+	entry.builtin = spv::BuiltIn::FragCoord;
+	r_inputs.push_back(entry);
+	return String();
+}
+
 void WgslEmitter::emit_entry_point(uint32_t p_index) {
 	const SpirvEntryPoint &entry = module.entry_points[p_index];
 	const bool vertex = entry.model == spv::ExecutionModel::Vertex;
@@ -684,6 +749,7 @@ void WgslEmitter::emit_entry_point(uint32_t p_index) {
 	LocalVector<WgslIoEntry> outputs;
 	collect_io(entry, spv::StorageClass::Input, inputs);
 	collect_io(entry, spv::StorageClass::Output, outputs);
+	const String subpass_copy = fragment && reads_subpass_input ? add_subpass_position(inputs) : String();
 	if (vertex && !writes_position(outputs)) {
 		fail("The vertex stage never writes a position.");
 		return;
@@ -697,6 +763,7 @@ void WgslEmitter::emit_entry_point(uint32_t p_index) {
 	String copies;
 	String writes;
 	String text = entry_inputs(prefix, inputs, fragment, copies) + entry_outputs(prefix, outputs, vertex, writes);
+	copies += subpass_copy;
 	const String stage = vertex ? "@vertex" : (fragment ? "@fragment" : "@compute " + workgroup_size(entry));
 	const String parameter = inputs.is_empty() ? String() : "in: " + prefix + "In";
 	const String result = outputs.is_empty() ? String() : " -> " + prefix + "Out";
