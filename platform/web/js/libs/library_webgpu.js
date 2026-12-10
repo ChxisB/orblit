@@ -396,6 +396,10 @@ const OrblitWebGPU = {
 
 		attachment: function (u, f, a) {
 			const o = OrblitWebGPU;
+			if (!u[a]) {
+				// A hole lets the fragment shader skip an output.
+				return null;
+			}
 			const att = { view: o.get(u[a]), loadOp: o.load_ops[u[a + 2]], storeOp: o.store_ops[u[a + 3]], clearValue: [f[a + 4], f[a + 5], f[a + 6], f[a + 7]] };
 			if (u[a + 1]) {
 				att.resolveTarget = o.get(u[a + 1]);

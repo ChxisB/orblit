@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cstring>
 #include <iterator>
+#include <utility>
 
 namespace {
 
@@ -159,6 +160,7 @@ RenderingDeviceDriver::RenderPassID RenderingDeviceDriverWebGPU::render_pass_cre
 			subpass.resolves.push_back(resolve.attachment);
 		}
 		subpass.depth = in_subpasses[i].depth_stencil_reference.attachment;
+		subpass.depth_read_only = in_subpasses[i].depth_stencil_reference.layout == TEXTURE_LAYOUT_DEPTH_STENCIL_READ_ONLY_OPTIMAL;
 		info->subpasses.push_back(std::move(subpass));
 	}
 	return RenderPassID(info);
@@ -266,6 +268,14 @@ RenderingDeviceDriver::PipelineID RenderingDeviceDriverWebGPU::render_pipeline_c
 	if (!info->render.is_valid()) {
 		pipelines.free(info);
 		RETURN_VALUE_AFTER_ERROR_MSG(PipelineID(), "The browser made no render pipeline.");
+	}
+	if (desc.topology == WebGPU::Topology::LINE_STRIP || desc.topology == WebGPU::Topology::TRIANGLE_STRIP) {
+		// The index format a strip is drawn with is part of the pipeline, and only the draw knows it.
+		for (const auto &variant : { std::make_pair(1u, &info->strip16), std::make_pair(2u, &info->strip32) }) {
+			desc.strip_index_format = variant.first;
+			const std::vector<uint32_t> strip_words = WebGPU::render_pipeline_words(desc);
+			*variant.second = WebGPU::render_pipeline_create(strip_words.data(), static_cast<int>(strip_words.size()));
+		}
 	}
 	info->shader = shader;
 	_bake_pass_state(*info, in_blend_state, in_depth_stencil_state, in_dynamic_state);
