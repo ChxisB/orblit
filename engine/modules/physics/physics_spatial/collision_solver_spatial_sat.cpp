@@ -603,6 +603,14 @@ class SeparatorAxisTest {
 public:
 	Vector3 best_axis;
 
+	// The way out of a plane that moves the first shape least. A flat contact leaves by the side the body is on.
+	_FORCE_INLINE_ Vector3 get_shallow_exit(const Vector3 &p_normal, const Vector3 &p_point_on_plane) const {
+		real_t min_A, max_A;
+		shape_A->project_range(p_normal, *transform_A, min_A, max_A);
+		const real_t plane = p_normal.dot(p_point_on_plane);
+		return plane - min_A <= max_A - plane ? p_normal : -p_normal;
+	}
+
 	_FORCE_INLINE_ bool test_previous_axis() {
 		if (callback && callback->prev_axis && *callback->prev_axis != Vector3()) {
 			return test_axis(*callback->prev_axis);
@@ -1018,7 +1026,7 @@ static void generate_face_contacts(Separator &p_separator, const OrblitFaceShape
 	}
 
 	if (is_seam_axis(p_face, p_transform.basis.xform_inv(p_separator.best_axis).normalized())) {
-		p_separator.best_axis = p_separator.best_axis.dot(p_normal) < 0.0 ? -p_normal : p_normal;
+		p_separator.best_axis = p_separator.get_shallow_exit(p_normal, p_transform.xform(p_face->vertex[0]));
 	}
 
 	p_separator.generate_contacts();
