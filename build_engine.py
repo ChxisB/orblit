@@ -692,9 +692,15 @@ if env["scu_build"]:
 
     methods.set_scu_folders(unity_build.generate_scu_files(max_includes_per_scu))
 
+web_gpu = env["platform"] == "web" and env.get("webgpu")
+if web_gpu:
+    # The WebGPU driver is the only rendering device on the web. Forward+ needs subgroup
+    # operations that the WGSL translator does not write yet.
+    env["rendering_device"] = True
+    env["forward_plus_renderer"] = False
 if env["rendering_device"]:
-    if env["platform"] == "web":
-        # Not available in the web platform.
+    if env["platform"] == "web" and not web_gpu:
+        # The Web template draws through WebGL 2 unless the WebGPU driver is built.
         env["rendering_device"] = False
     else:
         env.Append(CPPDEFINES=["RD_ENABLED"])
@@ -703,7 +709,7 @@ if env["rendering_device"]:
         if env["forward_plus_renderer"]:
             env.Append(CPPDEFINES=["FORWARD_RD_ENABLED"])
 # These need to be set before platform detection.
-if not env["rendering_device"] or not (env["forward_mobile_renderer"] or env["forward_plus_renderer"]):
+if web_gpu or not env["rendering_device"] or not (env["forward_mobile_renderer"] or env["forward_plus_renderer"]):
     env["d3d12"] = False
     env["metal"] = False
     env["vulkan"] = False
