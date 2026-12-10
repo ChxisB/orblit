@@ -280,6 +280,16 @@ public:
 struct _Volume_BVH;
 struct OrblitFaceShape3D;
 
+// Tells a real edge, where a surface bends away or folds back, from a seam. A concave bend or a nearly flat one is a
+// seam. The project settings can turn the removal off, then every edge is real.
+struct OrblitSeamRule3D {
+	bool enabled = true;
+	real_t flat_cos = 1.0; // The cosine of the angle under which a bend is flat.
+
+	[[nodiscard]] static OrblitSeamRule3D from_settings();
+	[[nodiscard]] bool is_real_edge(const Vector3 &in_normal_a, const Vector3 &in_normal_b, const Vector3 &in_on_edge, const Vector3 &in_far_b) const;
+};
+
 struct OrblitConcavePolygonShape3D : public OrblitConcaveShape3D {
 	// always a trimesh
 
@@ -416,7 +426,7 @@ struct OrblitHeightMapShape3D : public OrblitConcaveShape3D {
 
 	[[nodiscard]] Triangle _get_triangle(int in_x_arg, int in_z, bool in_upper) const;
 	void _fill_row(int in_z, CellRow &out_row_arg) const;
-	[[nodiscard]] uint8_t _get_edge_bits(int in_x_arg, const CellRow &in_row_arg, const CellRow &in_below) const;
+	[[nodiscard]] uint8_t _get_edge_bits(int in_x_arg, const CellRow &in_row_arg, const CellRow &in_below, const OrblitSeamRule3D &in_rule) const;
 	[[nodiscard]] bool _has_real_feature(int in_x_arg, int in_z, uint8_t in_bit) const;
 	[[nodiscard]] uint8_t _get_face_features(int in_x_arg, int in_z, bool in_upper) const;
 	void _find_seams();

@@ -9,6 +9,7 @@ TEST_FORCE_LINK(test_physics_internal_edges_spatial)
 
 #ifdef MODULE_PHYSICS_SPATIAL_ENABLED
 
+#include "core/config/project_settings.h"
 #include "systems/physics_spatial/physics_system_spatial.h"
 
 namespace TestPhysicsInternalEdgesSpatial {
@@ -195,6 +196,23 @@ TEST_CASE("[Stage][PhysicsSystem3D] Bodies keep their speed over the back of a f
 	PackedVector3Array faces = flat_grid_faces();
 	faces.reverse();
 	check_flat_grid(mesh_ground(faces));
+}
+
+// The edges are only marked when a shape is built, so the setting goes in before the mesh does.
+TEST_CASE("[Stage][PhysicsSystem3D] Bodies catch on the edges of a flat triangle grid when edge removal is off") {
+	const String setting = "physics/spatial/collisions/internal_edge_removal";
+	const Variant original = ProjectSettings::get_singleton()->get_setting(setting);
+	ProjectSettings::get_singleton()->set_setting(setting, false);
+	const Ground ground = mesh_ground(flat_grid_faces());
+	int caught = 0;
+	for (const Body &body : bodies()) {
+		for (const real_t offset : { 0.0, 0.13, 0.3, 0.5, 0.77 }) {
+			const Slide slide = slide_over(ground, body, offset);
+			caught += (slide.speed_lost >= 0.05 || slide.highest_hop >= 0.002) ? 1 : 0;
+		}
+	}
+	ProjectSettings::get_singleton()->set_setting(setting, original);
+	CHECK(caught > 0);
 }
 
 TEST_CASE("[Stage][PhysicsSystem3D] Bodies still fall off the corner of a ledge") {
