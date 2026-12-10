@@ -362,6 +362,13 @@ real_t combine_friction(OrblitBody3D *A, OrblitBody3D *B) {
 	return Math::abs(MIN(A->get_friction(), B->get_friction()));
 }
 
+// Cloth slides over a surface far more easily than the default body friction of one allows. At one a node
+// stuck to a box corner and the sheet stretched half as long again around it.
+static real_t combine_soft_body_friction(const OrblitBody3D *p_body) {
+	constexpr real_t SOFT_BODY_FRICTION = 0.2;
+	return MIN(p_body->get_friction(), SOFT_BODY_FRICTION);
+}
+
 // How fast the pair pushes an overlap apart, against the default bias. Two shapes that set their own bias settle on the
 // mean. One that sets it decides alone, because the other has left it to the space.
 real_t combine_bias(const OrblitSpace3D *p_space, const OrblitShape3D *p_A, const OrblitShape3D *p_B) {
@@ -908,6 +915,13 @@ bool OrblitBodySoftBodyPair3D::pre_solve(real_t p_step) {
 		Vector3 axis = global_A - global_B;
 		real_t depth = axis.dot(c.normal);
 
+		// The soft body keeps the node out of this surface in every substep, so a node that
+		// moves into it after this point is still stopped. A body that moves gets no push back
+		// from that, so it keeps the impulse contact below.
+		if (soft_body_collides && body_inv_mass == 0.0) {
+			soft_body->add_node_plane(c.index_B, c.normal, (global_A - c.local_B).dot(c.normal), combine_soft_body_friction(body));
+		}
+
 		if (depth <= 0.0) {
 			continue;
 		}
@@ -1064,7 +1078,7 @@ void OrblitBodySoftBodyPair3D::solve(real_t p_step) {
 		}
 
 		// Friction impulse.
-		real_t friction = body->get_friction();
+		real_t friction = combine_soft_body_friction(body);
 
 		Vector3 lvA = body->get_linear_velocity() + body->get_angular_velocity().cross(c.rA);
 		Vector3 lvB = soft_body->get_node_velocity(c.index_B);
