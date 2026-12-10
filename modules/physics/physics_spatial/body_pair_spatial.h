@@ -100,12 +100,7 @@ class OrblitBodyPair3D : public OrblitBodyContact3D {
 	Friction central;
 	PairContact contacts[MAX_CONTACTS];
 
-	static constexpr real_t CACHE_MAX_TRAVEL_SQ = 0.001 * 0.001;
-	// A turn by angle a moves a basis by 4 (1 - cos a) squared, against 3 for the whole basis at any scale. This
-	// is 2 degrees.
-	static constexpr real_t CACHE_MAX_TURN = (4.0 / 3.0) * (1.0 - 0.9993908270190958);
-
-	[[nodiscard]] static bool _is_turn_near(const Basis &p_from, const Basis &p_to);
+	[[nodiscard]] bool _is_turn_near(const Basis &p_from, const Basis &p_to) const;
 	[[nodiscard]] bool _is_cache_fresh() const;
 	void _turn_normals();
 

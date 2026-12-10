@@ -11,10 +11,6 @@
 #define MIN_VELOCITY 0.0001
 #define MAX_BIAS_ROTATION (Math::PI / 8)
 
-// Shapes closer than this get a contact that only limits how fast they may close the gap. A resting body then keeps
-// its support without having to sink into what it rests on first.
-static constexpr real_t SPECULATIVE_DISTANCE = 0.02;
-
 // The default of physics/spatial/solver/default_contact_bias. The solver's push-out rate is tuned at this value.
 static constexpr real_t REFERENCE_BIAS = 0.8;
 
@@ -156,9 +152,9 @@ void OrblitBodyPair3D::contact_added_callback(Candidates &p_found, const Vector3
 
 	Candidates::Point point;
 	point.normal = axis / axis_length;
-	point.depth = axis_length - SPECULATIVE_DISTANCE;
+	point.depth = axis_length - space->get_speculative_distance();
 	point.position = p_point_B;
-	point.local_A = A->get_inv_transform().basis.xform(p_point_A - point.normal * SPECULATIVE_DISTANCE);
+	point.local_A = A->get_inv_transform().basis.xform(p_point_A - point.normal * space->get_speculative_distance());
 	point.local_B = B->get_inv_transform().basis.xform(p_point_B - offset_B);
 	point.index_A = p_index_A;
 	point.index_B = p_index_B;
@@ -383,14 +379,14 @@ real_t combine_bias(const OrblitSpace3D *p_space, const OrblitShape3D *p_A, cons
 	return bias / REFERENCE_BIAS;
 }
 
-bool OrblitBodyPair3D::_is_turn_near(const Basis &p_from, const Basis &p_to) {
+bool OrblitBodyPair3D::_is_turn_near(const Basis &p_from, const Basis &p_to) const {
 	real_t turn = 0.0;
 	real_t size = 0.0;
 	for (int i = 0; i < 3; i++) {
 		turn += (p_to.rows[i] - p_from.rows[i]).length_squared();
 		size += p_from.rows[i].length_squared();
 	}
-	return turn <= CACHE_MAX_TURN * size;
+	return turn <= space->get_contact_cache_turn() * size;
 }
 
 bool OrblitBodyPair3D::_is_cache_fresh() const {
@@ -398,7 +394,7 @@ bool OrblitBodyPair3D::_is_cache_fresh() const {
 		return false;
 	}
 	// In world units, so a scaled body does not stretch the limit.
-	if ((offset_B - A->get_transform().basis.xform(cached_offset)).length_squared() > CACHE_MAX_TRAVEL_SQ) {
+	if ((offset_B - A->get_transform().basis.xform(cached_offset)).length_squared() > space->get_contact_cache_travel_squared()) {
 		return false;
 	}
 	return _is_turn_near(cached_turn, A->get_inv_transform().basis * B->get_transform().basis);
@@ -422,7 +418,7 @@ void OrblitBodyPair3D::find_contacts() {
 
 	// The broadphase pairs fat boxes, so most pairs in a pile are near but apart. The shapes' own boxes rule those
 	// out for a fraction of the shape test.
-	if (!A->get_shape_aabb(shape_A).grow(SPECULATIVE_DISTANCE).intersects(B->get_shape_aabb(shape_B))) {
+	if (!A->get_shape_aabb(shape_A).grow(space->get_speculative_distance()).intersects(B->get_shape_aabb(shape_B))) {
 		collided = false;
 		return;
 	}
@@ -447,13 +443,13 @@ void OrblitBodyPair3D::find_contacts() {
 		solved = box_A.is_orthogonal() && box_B.is_orthogonal();
 		if (solved) {
 			OrblitBoxBox3D::Manifold manifold;
-			OrblitBoxBox3D::collide(box_A, box_B, SPECULATIVE_DISTANCE, box_separating_axis, manifold);
+			OrblitBoxBox3D::collide(box_A, box_B, space->get_speculative_distance(), box_separating_axis, manifold);
 			collided = manifold.touching;
 			add_box_contacts(found, manifold);
 		}
 	}
 	if (!solved) {
-		collided = OrblitCollisionSolver3D::solve_static(shape_A_ptr, xform_A, shape_B_ptr, xform_B, _contact_added_callback, &found, &sep_axis, SPECULATIVE_DISTANCE, 0.0);
+		collided = OrblitCollisionSolver3D::solve_static(shape_A_ptr, xform_A, shape_B_ptr, xform_B, _contact_added_callback, &found, &sep_axis, space->get_speculative_distance(), 0.0);
 	}
 	if (found.count > 0) {
 		merge_contacts(found);
@@ -582,7 +578,7 @@ void OrblitBodyPair3D::prepare_contacts() {
 
 		// A point near the edge of the speculative band barely grips, so it barely moves the center. box3d weighs
 		// its points the same way.
-		const real_t weight = CLAMP(2.0 + c.depth / SPECULATIVE_DISTANCE, 1e-10, 1.0);
+		const real_t weight = CLAMP(2.0 + c.depth / space->get_speculative_distance(), 1e-10, 1.0);
 		normal += c.normal * weight;
 		centre_A += c.rA * weight;
 		centre_B += c.rB * weight;

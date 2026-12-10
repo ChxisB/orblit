@@ -7,6 +7,7 @@
 #include "body_spatial.h"
 #include "broad_phase_spatial.h"
 #include "collision_object_spatial.h"
+#include "contact_solver_spatial.h"
 #include "soft_body_spatial.h"
 
 #include "core/typedefs.h"
@@ -68,6 +69,16 @@ private:
 	real_t contact_max_separation = 0.0;
 	real_t contact_max_allowed_penetration = 0.0;
 	real_t contact_bias = 0.0;
+
+	OrblitContactSolver3D::Springs solver_springs;
+	// Shapes closer than this get a contact that only limits how fast they may close the gap. A resting body then
+	// keeps its support without having to sink into what it rests on first.
+	real_t speculative_distance = 0.0;
+	// A pair keeps its contacts while its bodies move and turn less than this. The turn is a squared change of basis.
+	real_t contact_cache_travel_squared = 0.0;
+	real_t contact_cache_turn = 0.0;
+	int recovery_iterations = 0;
+	real_t recovery_amount = 0.0;
 
 	enum {
 		INTERSECTION_QUERY_MAX = 2048
@@ -136,6 +147,10 @@ public:
 	_FORCE_INLINE_ real_t get_contact_max_separation() const { return contact_max_separation; }
 	_FORCE_INLINE_ real_t get_contact_max_allowed_penetration() const { return contact_max_allowed_penetration; }
 	_FORCE_INLINE_ real_t get_contact_bias() const { return contact_bias; }
+	_FORCE_INLINE_ const OrblitContactSolver3D::Springs &get_solver_springs() const { return solver_springs; }
+	_FORCE_INLINE_ real_t get_speculative_distance() const { return speculative_distance; }
+	_FORCE_INLINE_ real_t get_contact_cache_travel_squared() const { return contact_cache_travel_squared; }
+	_FORCE_INLINE_ real_t get_contact_cache_turn() const { return contact_cache_turn; }
 	_FORCE_INLINE_ real_t get_body_linear_velocity_sleep_threshold() const { return body_linear_velocity_sleep_threshold; }
 	_FORCE_INLINE_ real_t get_body_angular_velocity_sleep_threshold() const { return body_angular_velocity_sleep_threshold; }
 	_FORCE_INLINE_ real_t get_body_time_to_sleep() const { return body_time_to_sleep; }
