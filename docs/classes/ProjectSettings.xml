@@ -2421,6 +2421,12 @@
 			During each physics tick, Orblit will multiply the linear velocity of RigidBodies by [code]1.0 - combined_damp / physics_ticks_per_second[/code]. By default, bodies combine damp factors: [code]combined_damp[/code] is the sum of the damp value of the body and this value or the area's value the body is in. See [enum RigidBody3D.DampMode].
 			[b]Warning:[/b] Orblit's damping calculations are simulation tick rate dependent. Changing [member physics/common/physics_ticks_per_second] may significantly change the outcomes and feel of your simulation. This is true for the entire range of damping values greater than 0. To get back to a similar feel, you also need to change your damp values. This needed change is not proportional and differs from case to case.
 		</member>
+		<member name="physics/spatial/max_angular_velocity" type="float" setter="" getter="" default="47.12389">
+			Fastest rotation, in radians per second, a 3D rigid body keeps. A body spun faster is cut to this speed before each step. Fast spin tunnels through thin shapes and makes contacts unstable.
+		</member>
+		<member name="physics/spatial/max_linear_velocity" type="float" setter="" getter="" default="500.0">
+			Fastest speed, in meters per second, a 3D rigid body keeps. A body thrown faster is cut to this speed before each step. Fast bodies tunnel through thin shapes and make contacts unstable.
+		</member>
 		<member name="physics/spatial/physics_engine" type="String" setter="" getter="" default="&quot;DEFAULT&quot;" keywords="orblitphysics">
 			Sets which physics engine to use for 3D physics.
 			[b]DEFAULT[/b] is currently equivalent to [b]OrblitPhysics3D[/b], but may change in future releases. Select an explicit implementation if you want to ensure that your project stays on the same engine.

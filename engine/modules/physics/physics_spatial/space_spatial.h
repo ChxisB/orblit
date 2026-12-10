@@ -79,6 +79,8 @@ private:
 	real_t body_linear_velocity_sleep_threshold = 0.0;
 	real_t body_angular_velocity_sleep_threshold = 0.0;
 	real_t body_time_to_sleep = 0.0;
+	real_t max_linear_velocity = 0.0;
+	real_t max_angular_velocity = 0.0;
 
 	bool locked = false;
 
@@ -137,6 +139,8 @@ public:
 	_FORCE_INLINE_ real_t get_body_linear_velocity_sleep_threshold() const { return body_linear_velocity_sleep_threshold; }
 	_FORCE_INLINE_ real_t get_body_angular_velocity_sleep_threshold() const { return body_angular_velocity_sleep_threshold; }
 	_FORCE_INLINE_ real_t get_body_time_to_sleep() const { return body_time_to_sleep; }
+	_FORCE_INLINE_ real_t get_max_linear_velocity() const { return max_linear_velocity; }
+	_FORCE_INLINE_ real_t get_max_angular_velocity() const { return max_angular_velocity; }
 
 	void update(OrblitCrew3D &p_crew);
 	void setup();
