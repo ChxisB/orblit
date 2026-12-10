@@ -281,8 +281,7 @@ bool OrblitBodyPair3D::_test_ccd(real_t p_step, OrblitBody3D *p_A, int p_shape_A
 	shape_A_ptr->project_range(mnormal, p_xform_A, min, max);
 
 	// Did it move enough in this direction to even attempt raycast?
-	// Let's say it should move more than 1/3 the size of the object in that axis.
-	bool fast_object = mlen > (max - min) * 0.3;
+	bool fast_object = mlen > (max - min) * space->get_continuous_movement_threshold();
 	if (!fast_object) {
 		return false; // moving slow enough that there's no chance of tunneling.
 	}
@@ -340,9 +339,9 @@ bool OrblitBodyPair3D::_test_ccd(real_t p_step, OrblitBody3D *p_A, int p_shape_A
 	Vector3 hitpos = predicted_xform_B.xform(segment_hit_local);
 
 	real_t newlen = hitpos.distance_to(supports_A[segment_support_idx]);
-	// Adding 1% of body length to the distance between collision and support point
+	// Adding a share of body length to the distance between collision and support point
 	// should cause body A's support point to arrive just within B's collider next frame.
-	newlen += (max - min) * 0.01;
+	newlen += (max - min) * space->get_continuous_penetration();
 	// FIXME: This doesn't always work well when colliding with a triangle face of a trimesh shape.
 
 	p_A->set_linear_velocity((mnormal * newlen) / p_step);
@@ -352,6 +351,11 @@ bool OrblitBodyPair3D::_test_ccd(real_t p_step, OrblitBody3D *p_A, int p_shape_A
 
 real_t combine_bounce(OrblitBody3D *A, OrblitBody3D *B) {
 	return CLAMP(A->get_bounce() + B->get_bounce(), 0, 1);
+}
+
+// A negative approach closes the pair. One slower than the threshold is at rest and does not bounce.
+static _FORCE_INLINE_ real_t bounce_approach(real_t p_approach, real_t p_threshold) {
+	return p_approach < -p_threshold ? p_approach : real_t(0.0);
 }
 
 real_t combine_friction(OrblitBody3D *A, OrblitBody3D *B) {
@@ -624,7 +628,7 @@ void OrblitBodyPair3D::prepare_response(real_t p_step) {
 			const Vector3 crA = A->get_prev_angular_velocity().cross(c.rA);
 			const Vector3 crB = B->get_prev_angular_velocity().cross(c.rB);
 			const Vector3 dv = B->get_prev_linear_velocity() + crB - A->get_prev_linear_velocity() - crA;
-			approach = dv.dot(c.normal);
+			approach = bounce_approach(dv.dot(c.normal), space->get_bounce_threshold());
 			c.bounce = bounce * approach;
 		}
 
@@ -974,7 +978,7 @@ bool OrblitBodySoftBodyPair3D::pre_solve(real_t p_step) {
 			Vector3 dv = soft_body->get_node_velocity(c.index_B) - body->get_linear_velocity() - crA;
 
 			// Normal impulse.
-			c.bounce = c.bounce * dv.dot(c.normal);
+			c.bounce = c.bounce * bounce_approach(dv.dot(c.normal), space->get_bounce_threshold());
 		}
 	}
 

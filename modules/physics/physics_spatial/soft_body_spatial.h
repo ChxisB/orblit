@@ -69,9 +69,13 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 	LocalVector<uint32_t> map_visual_to_physics;
 
 	AABB bounds;
+	// The node bounds the broadphase box was last built from. A node outside it needs a new box, however
+	// slowly it got there, so a slow fall cannot leave the box behind.
+	AABB shape_bounds;
 	real_t step_delta = 0.0; // The last step, which sets how far a node reaches.
 
-	real_t collision_margin = 0.05;
+	// Every node collides as a sphere of this radius, so a node rests this far from a surface.
+	const real_t point_radius;
 
 	real_t total_mass = 1.0;
 	real_t inv_total_mass = 1.0;
@@ -177,8 +181,7 @@ public:
 	_FORCE_INLINE_ real_t get_total_mass() const { return total_mass; }
 	_FORCE_INLINE_ real_t get_total_inv_mass() const { return inv_total_mass; }
 
-	void set_collision_margin(real_t p_val);
-	_FORCE_INLINE_ real_t get_collision_margin() const { return collision_margin; }
+	_FORCE_INLINE_ real_t get_point_radius() const { return point_radius; }
 
 	void set_linear_stiffness(real_t p_val);
 	_FORCE_INLINE_ real_t get_linear_stiffness() const { return linear_stiffness; }

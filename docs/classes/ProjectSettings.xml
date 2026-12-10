@@ -2407,6 +2407,12 @@
 			If [code]true[/code], a mesh or height map marks the joins between its flat faces, so a body slides over them without catching. If [code]false[/code], every edge is real. Shapes then build faster, but bodies catch on the joins.
 			The value is read when a shape is built, so a change applies to shapes built after it.
 		</member>
+		<member name="physics/spatial/continuous/movement_threshold" type="float" setter="" getter="" default="0.3">
+			How far a body with continuous collision detection must move in one step before the engine checks that it will not pass through a collider. It is a share of the body's extent along its motion. A lower value checks more bodies and costs more.
+		</member>
+		<member name="physics/spatial/continuous/penetration" type="float" setter="" getter="" default="0.01">
+			How far into a collider a fast body is stopped, as a share of its extent along its motion. The solver then pushes it out. A larger value holds it more surely and shows more overlap for a step.
+		</member>
 		<member name="physics/spatial/default_angular_damp" type="float" setter="" getter="" default="0.1">
 			The default rotational motion damping in 3D. Damping is used to gradually slow down physical objects over time. RigidBodies will fall back to this value when combining their own damping values and no area damping value is present.
 			Suggested values are in the range [code]0[/code] to [code]30[/code]. At value [code]0[/code] objects will keep moving with the same velocity. Greater values will stop the object faster. A value equal to or greater than the physics tick rate ([member physics/common/physics_ticks_per_second]) will bring the object to a stop in one iteration.
@@ -2463,6 +2469,13 @@
 		</member>
 		<member name="physics/spatial/sleep_threshold_linear" type="float" setter="" getter="" default="0.1">
 			Threshold linear velocity under which a 3D physics body will be considered inactive. See [constant PhysicsSystem3D.SPACE_PARAM_BODY_LINEAR_VELOCITY_SLEEP_THRESHOLD].
+		</member>
+		<member name="physics/spatial/soft_body/point_radius" type="float" setter="" getter="" default="0.05">
+			The radius in meters of each node of a [SoftBody3D] when it meets a body. A node rests this far from a surface, so a larger value keeps a cloth further off what it lies on and a smaller one lets it lie closer.
+			The value is read when a soft body is created.
+		</member>
+		<member name="physics/spatial/solver/bounce_threshold" type="float" setter="" getter="" default="1.0">
+			The speed in meters per second under which two bodies that meet do not bounce. A body that settles on a floor then comes to rest and does not twitch. Bodies that meet faster bounce by their [member PhysicsMaterial.bounce].
 		</member>
 		<member name="physics/spatial/solver/contact_cache_angle" type="float" setter="" getter="" default="0.034906585">
 			The angle the bodies of a pair may turn against each other before the pair finds its contacts again. A lower value is more exact and costs more.
