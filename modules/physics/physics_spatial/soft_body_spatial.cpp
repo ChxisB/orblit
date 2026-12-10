@@ -981,34 +981,64 @@ void OrblitSoftBody3D::predict_motion(real_t in_delta_arg) {
 	}
 
 	step_delta = in_delta_arg;
+	planes.clear();
 	update_bounds();
 }
 
 void OrblitSoftBody3D::solve_constraints(real_t in_delta_arg) {
-	const real_t inv_delta = 1.0 / in_delta_arg;
+	// Short substeps with one pass over the links each. The passes are the same count as before,
+	// but each one sees a small error, so the body stays stiff under its own weight.
+	const int substeps = MAX(iteration_count, 1);
+	const real_t substep_delta = in_delta_arg / substeps;
+	const real_t keep = Math::pow(real_t(1.0) - damping_coefficient, real_t(1.0) / substeps) / substep_delta;
 
-	// Solve velocities.
-	for (Node &node : nodes) {
-		node.x = node.q + node.v * in_delta_arg;
-	}
-
-	// Solve positions.
-	for (int isolve = 0; isolve < iteration_count; ++isolve) {
+	for (int substep = 0; substep < substeps; ++substep) {
+		for (Node &node : nodes) {
+			node.x = node.q + node.v * substep_delta;
+		}
 		solve_links();
+		project_planes();
+		for (Node &node : nodes) {
+			node.v = (node.x - node.q) * keep;
+			node.q = node.x;
+		}
 	}
-	const real_t vc = (1.0 - damping_coefficient) * inv_delta;
+
+	// The bias moves the nodes and is not kept as speed, so a node pushed out of a surface does not hop.
 	for (Node &node : nodes) {
 		node.x += node.bv * in_delta_arg;
-		node.bv = Vector3();
-
-		node.v = (node.x - node.q) * vc;
-
 		node.q = node.x;
+		node.bv = Vector3();
 	}
 
 	// The ray tree holds the old positions. query_ray builds it again when it is asked.
 	face_tree.clear();
 	update_normals_and_centroids();
+}
+
+void OrblitSoftBody3D::project_planes() {
+	for (const NodePlane &plane : planes) {
+		Node &node = nodes[plane.node];
+		const real_t depth = plane.offset - plane.normal.dot(node.x);
+		if (depth <= 0.0) {
+			continue;
+		}
+
+		node.x += plane.normal * depth;
+
+		// Coulomb friction. The slide in this substep shrinks by what the push can hold.
+		const Vector3 move = node.x - node.q;
+		const Vector3 slide = move - plane.normal * plane.normal.dot(move);
+		const real_t slide_length = slide.length();
+		if (slide_length > CMP_EPSILON) {
+			node.x -= slide * MIN(real_t(1.0), plane.friction * depth / slide_length);
+		}
+	}
+}
+
+void OrblitSoftBody3D::add_node_plane(uint32_t in_node_arg, const Vector3 &in_normal, real_t in_offset_arg, real_t in_friction) {
+	RETURN_IF_BAD_UNSIGNED_INDEX(in_node_arg, nodes.size());
+	planes.push_back({ in_node_arg, in_normal, in_offset_arg, in_friction });
 }
 
 void OrblitSoftBody3D::solve_links() {
