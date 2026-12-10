@@ -61,6 +61,9 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 
 	// The vertex, fragment and compute stage, in the order of SHADER_STAGES in the shader file.
 	static constexpr uint32_t SHADER_STAGE_COUNT = 3;
+	static constexpr uint32_t VERTEX_STAGE = 0;
+	static constexpr uint32_t FRAGMENT_STAGE = 1;
+	static constexpr uint32_t COMPUTE_STAGE = 2;
 	// RenderingDevice packs the frame of each dynamic buffer of a bind into four bits of a 32 bit mask.
 	static constexpr uint32_t MAX_DYNAMIC_BUFFERS = 8;
 	// Room for the push constants of 8192 draws a frame.
@@ -103,12 +106,49 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		const BufferInfo *dynamic = nullptr;
 	};
 
+	struct RenderSubpassInfo {
+		// The render pass attachment each color output draws to, or AttachmentReference::UNUSED.
+		std::vector<uint32_t> colors;
+		// The attachment each color output resolves to, or AttachmentReference::UNUSED.
+		std::vector<uint32_t> resolves;
+		uint32_t depth = AttachmentReference::UNUSED;
+	};
+
+	// WebGPU orders passes itself, so the dependencies of a render pass are not kept.
+	struct RenderPassInfo {
+		std::vector<Attachment> attachments;
+		std::vector<WebGPU::Format> formats;
+		std::vector<RenderSubpassInfo> subpasses;
+	};
+
+	struct FramebufferInfo {
+		const RenderPassInfo *render_pass = nullptr;
+		// RenderingDevice owns the textures. A swap chain texture changes under its pointer every frame.
+		std::vector<const TextureInfo *> attachments;
+		uint32_t width = 0;
+		uint32_t height = 0;
+	};
+
+	struct PipelineInfo {
+		WebGPU::RenderPipeline render;
+		WebGPU::ComputePipeline compute;
+		const ShaderInfo *shader = nullptr;
+		// WebGPU sets these on the pass, not the pipeline. A bind replays the value a static pipeline was made with.
+		bool bakes_blend_constant = false;
+		float blend_constant[4] = {};
+		bool bakes_stencil_reference = false;
+		uint32_t stencil_reference = 0;
+	};
+
 	PagedAllocator<BufferInfo, true> buffers;
 	PagedAllocator<TextureInfo, true> textures;
 	PagedAllocator<SamplerInfo, true> samplers;
 	PagedAllocator<VertexFormatInfo, true> vertex_formats;
 	PagedAllocator<ShaderInfo, true> shaders;
 	PagedAllocator<UniformSetInfo, true> uniform_sets;
+	PagedAllocator<RenderPassInfo, true> render_passes;
+	PagedAllocator<FramebufferInfo, true> framebuffers;
+	PagedAllocator<PipelineInfo, true> pipelines;
 	RenderingShaderContainerFormatWebGPU shader_container_format;
 	std::optional<WebGPU::UniformRing> ring;
 
@@ -123,6 +163,9 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	[[nodiscard]] bool _shader_layouts_create(ShaderInfo &out_info_arg, const ShaderReflection &in_reflection, const std::vector<WebGPU::StageBinding> &in_merged);
 	[[nodiscard]] bool _uniform_entries(const BoundUniform &in_uniform, const ShaderSetInfo &in_set_arg, LocalVector<SetEntry> &out_entries) const;
 	[[nodiscard]] bool _uniform_buffer_entry(const BoundUniform &in_uniform, bool in_dynamic, LocalVector<SetEntry> &out_entries) const;
+	[[nodiscard]] std::optional<std::vector<WebGPU::ColorTarget>> _color_targets(const RenderPassInfo &in_pass, const RenderSubpassInfo &in_subpass, VectorView<int32_t> in_slots, const PipelineColorBlendState &in_blend) const;
+	[[nodiscard]] bool _depth_stencil_state(const RenderPassInfo &in_pass, const RenderSubpassInfo &in_subpass, const PipelineRasterizationState &in_rasterization, const PipelineDepthStencilState &in_depth_stencil, WebGPU::DepthStencilState &out_state_arg) const;
+	void _bake_pass_state(PipelineInfo &out_info_arg, const PipelineColorBlendState &in_blend, const PipelineDepthStencilState &in_depth_stencil, BitField<PipelineDynamicStateFlags> in_dynamic_state) const;
 	[[nodiscard]] TextureID _texture_shared_create(const TextureInfo &in_original, const TextureView &in_view, const WebGPU::TextureViewDesc &in_desc_arg);
 
 public:
@@ -167,6 +210,15 @@ public:
 	void command_uniform_set_prepare_for_use(CommandBufferID in_cmd_buffer, UniformSetID in_uniform_set, ShaderID in_shader, uint32_t in_set_index) override;
 
 	const RenderingShaderContainerFormat &get_shader_container_format() const override;
+
+	RenderPassID render_pass_create(VectorView<Attachment> in_attachments, VectorView<Subpass> in_subpasses, VectorView<SubpassDependency> in_subpass_dependencies, uint32_t in_view_count, AttachmentReference in_fragment_density_map_attachment) override;
+	void render_pass_free(RenderPassID in_render_pass) override;
+	FramebufferID framebuffer_create(RenderPassID in_render_pass, VectorView<TextureID> in_attachments, uint32_t in_width_arg, uint32_t in_height_arg) override;
+	void framebuffer_free(FramebufferID in_framebuffer) override;
+
+	PipelineID render_pipeline_create(ShaderID in_shader, VertexFormatID in_vertex_format, RenderPrimitive in_render_primitive, PipelineRasterizationState in_rasterization_state, PipelineMultisampleState in_multisample_state, PipelineDepthStencilState in_depth_stencil_state, PipelineColorBlendState in_blend_state, VectorView<int32_t> in_color_attachments, BitField<PipelineDynamicStateFlags> in_dynamic_state, RenderPassID in_render_pass, uint32_t in_render_subpass, VectorView<PipelineSpecializationConstant> in_specialization_constants) override;
+	PipelineID compute_pipeline_create(ShaderID in_shader, VectorView<PipelineSpecializationConstant> in_specialization_constants) override;
+	void pipeline_free(PipelineID in_pipeline) override;
 
 	void set_object_name(ObjectType in_type_arg, ID in_driver_id, const String &in_name_arg) override;
 	uint64_t get_resource_native_handle(DriverResource in_type_arg, ID in_driver_id) override;
