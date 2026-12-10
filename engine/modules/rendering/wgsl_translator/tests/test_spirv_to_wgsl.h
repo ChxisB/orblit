@@ -3,16 +3,15 @@
 
 #pragma once
 
-#include "../spirv_to_wgsl.h"
-
-#include "tests/test_macros.h"
-
 #ifdef MODULE_GLSLANG_ENABLED
+
+#include "../spirv_to_wgsl.h"
 
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/os/os.h"
 #include "systems/rendering/rendering_device_binds.h"
+#include "tests/test_macros.h"
 
 #include "modules/rendering/glslang/shader_compile.h"
 

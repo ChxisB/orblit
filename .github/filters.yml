@@ -19,7 +19,7 @@ cpp:
   - "**/*.{h,hpp,hxx,hh,c,cpp,cxx,cc}"
   - "!**/external_libs/**"
   - "!**/*-so_wrap.{h,c}"
-  - "!engine/backends/{apple*,core*,d3d12,metal,wasapi,windows,winmidi,xaudio2}/**"
+  - "!engine/backends/{apple*,core*,d3d12,metal,wasapi,webgpu,windows,winmidi,xaudio2}/**"
   - "!engine/editor/shader/shader_baker/shader_baker_export_plugin_platform_{d3d12,metal}.{h,cpp}"
   - "!engine/modules/camera/camera_{android,macos,win}.{h,cpp}"
   - "!engine/modules/xr/openxr/extensions/platform/openxr_{android,metal}_extension.{h,cpp}"
