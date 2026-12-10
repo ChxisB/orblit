@@ -194,7 +194,7 @@ const OrblitWebGPU = {
 			return OrblitWebGPU.request(null).then(function () {
 				return true;
 			}, function (e) {
-				console.warn(e.message);
+				console.warn(e.message); // eslint-disable-line no-console
 				return false;
 			});
 		},
@@ -220,7 +220,7 @@ const OrblitWebGPU = {
 			if (!adapter) {
 				throw new Error('WebGPU found no adapter on this device.');
 			}
-			for (const name in limits) {
+			for (const name of Object.keys(limits)) {
 				const have = adapter.limits[name];
 				if (have < limits[name]) {
 					throw new Error(`The adapter limit ${name} is ${have} and the renderer needs ${limits[name]}.`);
@@ -230,8 +230,8 @@ const OrblitWebGPU = {
 			const requiredFeatures = optional.filter(function (f) {
 				return adapter.features.has(f);
 			});
-			const requiredLimits = Object.assign({}, limits);
-			for (const name in OrblitWebGPU.wanted_limits) {
+			const requiredLimits = { ...limits };
+			for (const name of Object.keys(OrblitWebGPU.wanted_limits)) {
 				requiredLimits[name] = Math.max(requiredLimits[name] ?? 0, Math.min(adapter.limits[name], OrblitWebGPU.wanted_limits[name]));
 			}
 			const device = await adapter.requestDevice({ requiredLimits, requiredFeatures });
@@ -243,8 +243,8 @@ const OrblitWebGPU = {
 				OrblitWebGPU.errors++;
 				OrblitWebGPU.last_error = `The WebGPU device was lost (${info.reason}). ${info.message}`;
 			});
-			OrblitWebGPU.device = device;
-			OrblitWebGPU.queue = device.queue;
+			// request() hands out one opening at a time, so no other call can interleave here.
+			Object.assign(OrblitWebGPU, { device, queue: device.queue });
 			return device;
 		},
 
