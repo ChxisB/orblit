@@ -1577,7 +1577,7 @@ void OrblitPhysicsSystem3D::generic_6dof_joint_set_angular_target_rotation(RID i
 	OrblitJoint3D *joint = joint_owner.get_or_null(in_joint);
 	RETURN_IF_NULL(joint);
 	RETURN_IF(joint->get_type() != PS3DE::JOINT_TYPE_6DOF);
-	PRINT_WARNING_ONCE("Quaternion angular target rotations for Generic6DOFJoint3D are only supported by Jolt Physics. This value will be ignored by OrblitPhysics3D.");
+	PRINT_WARNING_ONCE("Quaternion angular target rotations for Generic6DOFJoint3D are not supported by OrblitPhysics3D. This value will be ignored.");
 }
 
 Quaternion OrblitPhysicsSystem3D::generic_6dof_joint_get_angular_target_rotation(RID in_joint) const {
@@ -1586,7 +1586,7 @@ Quaternion OrblitPhysicsSystem3D::generic_6dof_joint_get_angular_target_rotation
 	RETURN_VALUE_IF(joint->get_type() != PS3DE::JOINT_TYPE_6DOF, Quaternion());
 
 	// OrblitPhysics3D does not apply angular spring equilibrium points, so there is no body-space target to return.
-	PRINT_WARNING_ONCE("Quaternion angular target rotations for Generic6DOFJoint3D are only supported by Jolt Physics. OrblitPhysics3D returns the identity quaternion.");
+	PRINT_WARNING_ONCE("Quaternion angular target rotations for Generic6DOFJoint3D are not supported by OrblitPhysics3D. It returns the identity quaternion.");
 	return Quaternion();
 }
 
