@@ -4,12 +4,16 @@
 
 #pragma once
 
+#include "backends/webgpu/rendering_shader_container_webgpu.h"
 #include "backends/webgpu/webgpu_binding.h"
 #include "backends/webgpu/webgpu_render_state.h"
+#include "backends/webgpu/webgpu_state_cache.h"
+#include "backends/webgpu/wgsl_bindings.h"
 #include "core/containers/local_vector.h"
 #include "core/containers/paged_allocator.h"
 #include "systems/rendering/rendering_device_driver.h"
 
+#include <optional>
 #include <vector>
 
 // The driver reaches the browser only through webgpu_binding.h. The resource half is here.
@@ -55,10 +59,58 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 		std::vector<WebGPU::VertexBufferLayout> layouts;
 	};
 
+	// The vertex, fragment and compute stage, in the order of SHADER_STAGES in the shader file.
+	static constexpr uint32_t SHADER_STAGE_COUNT = 3;
+	// RenderingDevice packs the frame of each dynamic buffer of a bind into four bits of a 32 bit mask.
+	static constexpr uint32_t MAX_DYNAMIC_BUFFERS = 8;
+	// Room for the push constants of 8192 draws a frame.
+	// The uniform ring hands each draw this many bytes of push constant data.
+	static constexpr uint32_t PUSH_CONSTANT_SIZE = 128;
+	static constexpr uint32_t RING_CAPACITY = 8192 * WebGPU::UniformRing::ALIGNMENT;
+
+	struct ShaderStageInfo {
+		WebGPU::ShaderModule module;
+		// A pipeline may only set an override constant its own module declares.
+		std::vector<uint32_t> override_ids;
+	};
+
+	struct ShaderSetInfo {
+		WebGPU::BindGroupLayout layout;
+		std::vector<WebGPU::BindGroupLayoutEntry> entries;
+	};
+
+	struct ShaderInfo {
+		ShaderStageInfo stages[SHADER_STAGE_COUNT];
+		std::vector<ShaderSetInfo> sets;
+		WebGPU::PipelineLayout pipeline_layout;
+		// Push constants sit in a ring buffer at the last binding of group 0.
+		bool has_ring = false;
+		// Group 0 of a shader that has push constants and nothing else in set 0.
+		WebGPU::BindGroup ring_group;
+	};
+
+	struct UniformSetInfo {
+		WebGPU::BindGroup group;
+		// In binding order, the order WebGPU takes dynamic offsets in.
+		std::vector<const BufferInfo *> dynamic_buffers;
+		// The ring is a dynamic entry too. It has the last binding, so its offset comes after the others.
+		bool has_ring = false;
+	};
+
+	// One entry of a bind group, with the buffer when the entry is a dynamic one.
+	struct SetEntry {
+		WebGPU::BindGroupEntry entry;
+		const BufferInfo *dynamic = nullptr;
+	};
+
 	PagedAllocator<BufferInfo, true> buffers;
 	PagedAllocator<TextureInfo, true> textures;
 	PagedAllocator<SamplerInfo, true> samplers;
 	PagedAllocator<VertexFormatInfo, true> vertex_formats;
+	PagedAllocator<ShaderInfo, true> shaders;
+	PagedAllocator<UniformSetInfo, true> uniform_sets;
+	RenderingShaderContainerFormatWebGPU shader_container_format;
+	std::optional<WebGPU::UniformRing> ring;
 
 	uint32_t frame_count = 1;
 	uint64_t memory_used = 0;
@@ -67,6 +119,10 @@ class RenderingDeviceDriverWebGPU : public RenderingDeviceDriver {
 	FragmentShadingRateCapabilities fragment_shading_rate_capabilities;
 	FragmentDensityMapCapabilities fragment_density_map_capabilities;
 
+	[[nodiscard]] bool _shader_stages_create(ShaderInfo &r_info, const RenderingShaderContainerWebGPU &p_container, std::vector<WebGPU::StageBinding> &r_merged);
+	[[nodiscard]] bool _shader_layouts_create(ShaderInfo &r_info, const ShaderReflection &p_reflection, const std::vector<WebGPU::StageBinding> &p_merged);
+	[[nodiscard]] bool _uniform_entries(const BoundUniform &p_uniform, const ShaderSetInfo &p_set, LocalVector<SetEntry> &r_entries) const;
+	[[nodiscard]] bool _uniform_buffer_entry(const BoundUniform &p_uniform, bool p_dynamic, LocalVector<SetEntry> &r_entries) const;
 	[[nodiscard]] TextureID _texture_shared_create(const TextureInfo &p_original, const TextureView &p_view, const WebGPU::TextureViewDesc &p_desc);
 
 public:
@@ -100,6 +156,17 @@ public:
 
 	VertexFormatID vertex_format_create(Span<VertexAttribute> p_vertex_attribs, const VertexAttributeBindingsMap &p_vertex_bindings) override;
 	void vertex_format_free(VertexFormatID p_vertex_format) override;
+
+	ShaderID shader_create_from_container(const Ref<RenderingShaderContainer> &p_shader_container, const Vector<ImmutableSampler> &p_immutable_samplers) override;
+	void shader_free(ShaderID p_shader) override;
+	void shader_destroy_modules(ShaderID p_shader) override;
+
+	UniformSetID uniform_set_create(VectorView<BoundUniform> p_uniforms, ShaderID p_shader, uint32_t p_set_index, int p_linear_pool_index) override;
+	void uniform_set_free(UniformSetID p_uniform_set) override;
+	uint32_t uniform_sets_get_dynamic_offsets(VectorView<UniformSetID> p_uniform_sets, ShaderID p_shader, uint32_t p_first_set_index, uint32_t p_set_count) const override;
+	void command_uniform_set_prepare_for_use(CommandBufferID p_cmd_buffer, UniformSetID p_uniform_set, ShaderID p_shader, uint32_t p_set_index) override;
+
+	const RenderingShaderContainerFormat &get_shader_container_format() const override;
 
 	void set_object_name(ObjectType p_type, ID p_driver_id, const String &p_name) override;
 	uint64_t get_resource_native_handle(DriverResource p_type, ID p_driver_id) override;

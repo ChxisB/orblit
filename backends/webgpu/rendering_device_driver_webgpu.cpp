@@ -55,8 +55,6 @@ constexpr LimitName LIMIT_NAMES[] = {
 	{ RDC::LIMIT_MAX_SHADER_VARYINGS, "maxInterStageShaderVariables" },
 };
 
-// The uniform ring hands out this many bytes of push constant data to a draw.
-constexpr uint64_t PUSH_CONSTANT_SIZE = 128;
 // Two bits of the dynamic offset word hold a frame slice.
 constexpr uint32_t MAX_FRAMES = 4;
 // Buffer sizes and copies in WebGPU come in multiples of four.
@@ -187,6 +185,7 @@ Error RenderingDeviceDriverWebGPU::initialize(uint32_t p_device_index, uint32_t 
 	// The device is asked for before the driver is made, because the browser answers late.
 	ERR_FAIL_COND_V_MSG(WebGPU::device_limit("maxBindGroups") == 0, ERR_UNAVAILABLE, "The WebGPU device is not ready.");
 	frame_count = p_frame_count;
+	ring.emplace(RING_CAPACITY);
 	capabilities.device_family = DEVICE_WEBGPU;
 	capabilities.version_major = 1;
 	capabilities.version_minor = 0;

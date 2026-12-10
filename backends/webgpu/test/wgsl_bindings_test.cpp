@@ -140,6 +140,22 @@ void check_override_ids() {
 	check(wgsl_parse_override_ids(ALL_KINDS).empty(), "a module with no overrides has no ids");
 }
 
+// A binding both stages declare is one entry seen by both. A binding they declare differently is refused.
+void check_merge_bindings() {
+	std::vector<WgslBinding> vertex, fragment;
+	std::string error;
+	check(parse("@group(0) @binding(0) var<uniform> a : A;\n@group(0) @binding(2) var<uniform> b : B;", vertex), "the vertex module parses");
+	check(parse("@group(0) @binding(0) var<uniform> a : A;\n@group(1) @binding(0) var t : texture_2d<f32>;", fragment), "the fragment module parses");
+	std::vector<StageBinding> merged;
+	check(wgsl_merge_bindings(vertex, ShaderStage::VERTEX, merged, error) && wgsl_merge_bindings(fragment, ShaderStage::FRAGMENT, merged, error), "stages that agree merge");
+	check(merged.size() == 3, "a shared binding is one entry");
+	check(merged[0].stages == (ShaderStage::VERTEX | ShaderStage::FRAGMENT), "a shared binding is visible to both stages");
+	check(merged[1].stages == ShaderStage::VERTEX && merged[2].stages == ShaderStage::FRAGMENT, "a binding of one stage stays with it");
+	std::vector<WgslBinding> clash;
+	check(parse("@group(0) @binding(0) var<storage, read> a : A;", clash), "the clashing module parses");
+	check(!wgsl_merge_bindings(clash, ShaderStage::COMPUTE, merged, error) && !error.empty(), "stages that disagree are refused");
+}
+
 PipelineConstant float_constant(uint32_t p_id, float p_value) {
 	PipelineConstant constant;
 	constant.id = p_id;
@@ -207,6 +223,7 @@ void wgsl_bindings_test_start() {
 	module = shader_module_create(ALL_KINDS);
 	pipeline_future = compute_pipeline_create(pipeline_layout, module, "main");
 	check_override_ids();
+	check_merge_bindings();
 	make_override_pipelines();
 }
 
