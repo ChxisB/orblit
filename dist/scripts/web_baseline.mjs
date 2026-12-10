@@ -233,7 +233,8 @@ async function runOnce(url, o) {
   } else if (!errors.length) {
     m = await waitFor((x) => sceneFrame(x) >= 0 && x.frames.length - sceneFrame(x) >= o.frames);
   }
-  const memoryMb = (await evaluate(cdp, 'Math.max(0, ...window.__mems.map((x) => x.buffer.byteLength)) / 1048576')) ?? 0;
+  // Null when no memory was created, so a missing reading never shows as zero megabytes.
+  const memoryMb = await evaluate(cdp, 'window.__mems.length ? Math.max(...window.__mems.map((x) => x.buffer.byteLength)) / 1048576 : null');
   if (o.shot) writeFileSync(o.shot, Buffer.from((await cdp.send('Page.captureScreenshot')).result.data, 'base64'));
   cdp.close();
   chrome.kill();

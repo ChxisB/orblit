@@ -327,6 +327,13 @@ String WgslEmitter::zero(uint32_t in_type_arg) {
 	return type_name(in_type_arg) + "()";
 }
 
+// A call is not a const-expression, and a bitcast to infinity is an error there too, so a module scope declaration cannot start from a non-finite value.
+void WgslEmitter::check_module_initializer(const String &in_expr, const String &in_name_arg) {
+	if (in_expr.contains("float_from_bits(")) {
+		fail("The initial value of " + in_name_arg + " is infinity or NaN, which WGSL cannot write in a module scope declaration.");
+	}
+}
+
 String WgslEmitter::const_expr(uint32_t in_id_arg) {
 	const String *cached = const_cache.getptr(in_id_arg);
 	if (cached != nullptr) {
@@ -367,6 +374,7 @@ String WgslEmitter::build_const_expr(const SpirvInstruction &in_const) {
 			String initial = in_const.op == spv::Op::OpSpecConstantTrue ? "true" : "false";
 			if (in_const.op == spv::Op::OpSpecConstant) {
 				initial = constant_literal(in_const);
+				check_module_initializer(initial, name);
 			}
 			const String attribute = module.has_decoration(id, spv::Decoration::SpecId) ? "@id(" + number(module.decoration_argument(id, spv::Decoration::SpecId)) + ") " : String();
 			consts += attribute + "override " + name + ": " + type_name(in_const.operand(0)) + " = " + initial + ";\n";

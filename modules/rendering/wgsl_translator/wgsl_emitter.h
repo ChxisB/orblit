@@ -175,6 +175,7 @@ private:
 	[[nodiscard]] String constant_literal(const SpirvInstruction &in_const);
 	[[nodiscard]] String const_expr(uint32_t in_id_arg);
 	[[nodiscard]] String build_const_expr(const SpirvInstruction &in_const);
+	void check_module_initializer(const String &in_expr, const String &in_name_arg);
 	[[nodiscard]] String zero(uint32_t in_type_arg);
 	[[nodiscard]] String value(uint32_t in_id_arg);
 	[[nodiscard]] bool is_constant(uint32_t in_id_arg) const;
@@ -231,6 +232,7 @@ private:
 	[[nodiscard]] String call_text(const SpirvInstruction &in_inst, uint32_t in_element, uint32_t in_switched);
 	void emit_insert(const SpirvInstruction &in_inst);
 	void emit_barrier(const SpirvInstruction &in_inst);
+	[[nodiscard]] bool is_glsl_instruction(const SpirvInstruction &in_inst, uint32_t in_code_arg) const;
 	void emit_modf(const SpirvInstruction &in_inst);
 	void emit_atomic(const SpirvInstruction &in_inst);
 	[[nodiscard]] String pure_expr(const SpirvInstruction &in_inst);

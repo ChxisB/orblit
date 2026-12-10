@@ -210,6 +210,57 @@ TEST_CASE("[WGSL] A feature outside the subset is an error that names it, with n
 	CHECK(r.code.is_empty());
 }
 
+// A source that the translator must refuse, and a word the error has to contain.
+struct RefusedCase {
+	const char *name;
+	Stage stage;
+	const char *source;
+	const char *error;
+};
+
+static const RefusedCase REFUSED_CASES[] = {
+	{ "infinity cannot be the default of a specialization constant", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(constant_id = 0) const float limit = 1.0 / 0.0;
+layout(location = 0) out vec4 color;
+void main() { color = vec4(limit); }
+)",
+			"infinity or NaN" },
+	{ "a matrix cannot be an interface variable", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(location = 0) in mat3 m;
+layout(location = 0) out vec4 color;
+void main() { color = vec4(m[0], 1.0); }
+)",
+			"matrix" },
+	{ "an array of matrices cannot be an interface variable", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(location = 0) in mat3 m[2];
+layout(location = 0) out vec4 color;
+void main() { color = vec4(m[1][0], 1.0); }
+)",
+			"matrix" },
+	{ "an array of combined image samplers is refused", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 1) uniform sampler2D tex[3];
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+void main() { color = texture(tex[1], uv); }
+)",
+			"combined image samplers" },
+};
+
+TEST_CASE("[WGSL] A shape that WGSL cannot hold is an error with no text") {
+	for (const RefusedCase &refused : REFUSED_CASES) {
+		const String name = refused.name;
+		const WgslResult r = translate_glsl(refused.stage, refused.source);
+		CHECK_MESSAGE(!r.ok(), name << ": translated\n"
+									<< r.code);
+		CHECK_MESSAGE(r.error.contains(refused.error), name << ": " << r.error);
+		CHECK_MESSAGE(r.code.is_empty(), name);
+	}
+}
+
 TEST_CASE("[WGSL] Input that is not SPIR-V is an error") {
 	CHECK_FALSE(spirv_to_wgsl(Vector<uint8_t>(), WgslOptions()).ok());
 
@@ -327,13 +378,31 @@ void main() { color = fetch(tex, uv); }
 			{ ": texture_2d<f32>", ": sampler", nullptr }, nullptr },
 	{ "an element of an image array passed to a function names its binding", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
 #version 450
-layout(set = 0, binding = 1) uniform sampler2D tex[3];
+layout(set = 0, binding = 1) uniform texture2D tex[3];
+layout(set = 0, binding = 2) uniform sampler smp;
 layout(location = 0) in vec2 uv;
 layout(location = 0) out vec4 color;
-vec4 fetch(sampler2D s, vec2 p) { return texture(s, p); }
-void main() { color = fetch(tex[1], uv); }
+vec4 fetch(texture2D t, sampler s, vec2 p) { return texture(sampler2D(t, s), p); }
+void main() { color = fetch(tex[1], smp, uv); }
 )",
 			{ "_1, ", nullptr, nullptr }, "switch" },
+	{ "a dynamic image index that a loop body reads gets its switch inside the loop", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
+#version 450
+layout(set = 0, binding = 3) uniform texture2D tex[4];
+layout(set = 0, binding = 4) uniform sampler smp;
+layout(push_constant, std430) uniform C { int i; } c;
+layout(location = 0) in vec2 uv;
+layout(location = 0) out vec4 color;
+void main() {
+	int j = c.i * 2 + 1;
+	vec4 sum = vec4(0.0);
+	for (int n = 0; n < 2; n++) {
+		sum += texture(sampler2D(tex[j], smp), uv);
+	}
+	color = sum;
+}
+)",
+			{ "switch (", "default: {", nullptr }, nullptr },
 	{ "an input array takes one location for each element", RenderingDeviceCommons::SHADER_STAGE_FRAGMENT, R"(
 #version 450
 layout(location = 0) in vec4 colors[2];

@@ -328,7 +328,7 @@ void WgslEmitter::emit_instruction(const SpirvInstruction &in_inst) {
 		emit_image(in_inst);
 		return;
 	}
-	if (in_inst.op == spv::Op::OpExtInst && in_inst.operand(3) == EXT_MODF_STRUCT) {
+	if (is_glsl_instruction(in_inst, EXT_MODF_STRUCT)) {
 		emit_modf(in_inst);
 		return;
 	}
@@ -358,6 +358,11 @@ void WgslEmitter::emit_atomic(const SpirvInstruction &in_inst) {
 	} else {
 		emit_value(in_inst, call);
 	}
+}
+
+bool WgslEmitter::is_glsl_instruction(const SpirvInstruction &in_inst, uint32_t in_code_arg) const {
+	const String *set = in_inst.op == spv::Op::OpExtInst ? module.imports.getptr(in_inst.operand(2)) : nullptr;
+	return set != nullptr && *set == "GLSL.std.450" && in_inst.operand(3) == in_code_arg;
 }
 
 // The WGSL built-in returns a struct of its own, so its two members fill the one SPIR-V declared.
