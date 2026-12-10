@@ -1171,6 +1171,13 @@ void OrblitPhysicsSystem3D::soft_body_set_mesh(RID in_body, RID in_mesh) {
 	soft_body->set_mesh(in_mesh);
 }
 
+void OrblitPhysicsSystem3D::soft_body_set_trimesh(RID in_body, const Vector<int> &in_indices_arg, const Vector<Vector3> &in_vertices) {
+	OrblitSoftBody3D *soft_body = soft_body_owner.get_or_null(in_body);
+	RETURN_IF_NULL(soft_body);
+
+	soft_body->set_trimesh(in_indices_arg, in_vertices);
+}
+
 AABB OrblitPhysicsSystem3D::soft_body_get_bounds(RID in_body) const {
 	OrblitSoftBody3D *soft_body = soft_body_owner.get_or_null(in_body);
 	RETURN_VALUE_IF_NULL(soft_body, AABB());
@@ -1798,8 +1805,15 @@ void OrblitPhysicsSystem3D::_shape_col_cbk(const Vector3 &in_point_A, int in_ind
 
 OrblitPhysicsSystem3D *OrblitPhysicsSystem3D::orblit_singleton = nullptr;
 OrblitPhysicsSystem3D::OrblitPhysicsSystem3D(bool in_using_threads) {
+	previous_singleton = orblit_singleton;
 	orblit_singleton = this;
 	OrblitBroadPhase3D::create_func = OrblitBroadPhase3DTree::_create;
 
 	using_threads = in_using_threads;
+}
+
+OrblitPhysicsSystem3D::~OrblitPhysicsSystem3D() {
+	if (orblit_singleton == this) {
+		orblit_singleton = previous_singleton;
+	}
 }

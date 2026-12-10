@@ -133,6 +133,8 @@ public:
 	virtual void set_space(OrblitSpace3D *in_space) override;
 
 	void set_mesh(RID in_mesh);
+	// Builds the body from triangles with no render mesh. Tests and tools use it.
+	void set_trimesh(const Vector<int> &in_indices_arg, const Vector<Vector3> &in_vertices);
 
 	void update_rendering_system(PhysicsSystem3DRenderingSystemHandler *in_rendering_system_handler);
 
