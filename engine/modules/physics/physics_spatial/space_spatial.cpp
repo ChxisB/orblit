@@ -1242,6 +1242,9 @@ OrblitSpace3D::OrblitSpace3D() {
 	contact_cache_turn = (4.0 / 3.0) * (1.0 - Math::cos(real_t(GLOBAL_GET("physics/spatial/solver/contact_cache_angle"))));
 	recovery_iterations = MAX(int(GLOBAL_GET("physics/spatial/motion_queries/recovery_iterations")), 1);
 	recovery_amount = GLOBAL_GET("physics/spatial/motion_queries/recovery_amount");
+	bounce_threshold = MAX(real_t(GLOBAL_GET("physics/spatial/solver/bounce_threshold")), 0.0);
+	continuous_movement_threshold = GLOBAL_GET("physics/spatial/continuous/movement_threshold");
+	continuous_penetration = GLOBAL_GET("physics/spatial/continuous/penetration");
 
 	broadphase = OrblitBroadPhase3D::create_func();
 	broadphase->set_pair_callback(_broadphase_pair, this);

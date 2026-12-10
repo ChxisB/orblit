@@ -9,6 +9,8 @@ TEST_FORCE_LINK(test_physics_soft_body_spatial)
 
 #ifdef MODULE_PHYSICS_SPATIAL_ENABLED
 
+#include "tests/systems/physics_setting_override.h"
+
 #include "modules/physics/physics_spatial/physics_system_spatial.h"
 
 namespace TestPhysicsSoftBodySpatial {
@@ -199,6 +201,26 @@ TEST_CASE("[Stage][PhysicsSystem3D] A sheet on a box comes to rest") {
 		fastest = MAX(fastest, (double)before[i].distance_to(scene.point(cloth, i)) * 60.0);
 	}
 	CHECK(fastest < 0.25);
+}
+
+// The height of the middle of a sheet that has settled on a box, for a point radius.
+static double resting_height(real_t p_point_radius) {
+	const PhysicsSettingOverride radius("physics/spatial/soft_body/point_radius", p_point_radius);
+	Scene scene;
+	add_static_box(scene.system, scene.space, Vector3(40, 0.5, 40), Vector3(0, -0.5, 0), scene.owned);
+	add_static_box(scene.system, scene.space, Vector3(0.5, BOX_TOP / 2, 0.5), Vector3(0, BOX_TOP / 2, 0), scene.owned);
+	const Basis lay_flat(Vector3(1, 0, 0), -Math::PI / 2);
+	const RID cloth = scene.add_sheet(Transform3D(lay_flat, Vector3(-SIZE / 2, 1.5, -SIZE / 2)));
+	scene.run(360);
+	return scene.point(cloth, (SIDE / 2) * SIDE + SIDE / 2).y;
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A sheet rests a point radius above the box under it") {
+	const double thin = resting_height(0.02);
+	const double thick = resting_height(0.12);
+
+	CHECK(thin == doctest::Approx(BOX_TOP + 0.02).epsilon(0.1));
+	CHECK(thick - thin == doctest::Approx(0.1).epsilon(0.3));
 }
 
 // The sheet is pinned all round, like a drum skin. A body that moves gets the impulse contact, which only holds a ball

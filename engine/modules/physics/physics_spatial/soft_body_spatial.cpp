@@ -5,6 +5,7 @@
 
 #include "space_spatial.h"
 
+#include "core/config/project_settings.h"
 #include "core/math/geometry_spatial.h"
 #include "systems/physics_spatial/physics_system_spatial_rendering_system_handler.h"
 #include "systems/rendering/rendering_system.h"
@@ -29,6 +30,7 @@ subject to the following restrictions:
 
 OrblitSoftBody3D::OrblitSoftBody3D() :
 		OrblitCollisionObject3D(TYPE_SOFT_BODY),
+		point_radius(MAX(real_t(GLOBAL_GET("physics/spatial/soft_body/point_radius")), 0.0)),
 		active_list(this) {
 	_set_static(false);
 }
@@ -175,9 +177,6 @@ void OrblitSoftBody3D::update_normals_and_centroids() {
 }
 
 void OrblitSoftBody3D::update_bounds() {
-	AABB prev_bounds = bounds;
-	prev_bounds.grow_by(collision_margin);
-
 	bounds = AABB();
 
 	const uint32_t nodes_count = nodes.size();
@@ -190,7 +189,7 @@ void OrblitSoftBody3D::update_bounds() {
 	bool moved = false;
 	for (uint32_t node_index = 0; node_index < nodes_count; ++node_index) {
 		const Node &node = nodes[node_index];
-		if (!prev_bounds.has_point(node.x)) {
+		if (!shape_bounds.has_point(node.x)) {
 			moved = true;
 		}
 		if (first) {
@@ -818,10 +817,6 @@ void OrblitSoftBody3D::set_total_mass(real_t p_val) {
 	update_constants();
 }
 
-void OrblitSoftBody3D::set_collision_margin(real_t p_val) {
-	collision_margin = p_val;
-}
-
 void OrblitSoftBody3D::set_linear_stiffness(real_t p_val) {
 	linear_stiffness = p_val;
 }
@@ -1064,7 +1059,7 @@ void OrblitSoftBody3D::query_aabb(const AABB &p_aabb, OrblitSoftBody3D::QueryRes
 	for (const Node &node : nodes) {
 		AABB node_aabb(node.x, Vector3());
 		node_aabb.expand_to(node.x + node.v * step_delta);
-		node_aabb.grow_by(collision_margin);
+		node_aabb.grow_by(point_radius);
 		if (node_aabb.intersects(p_aabb) && p_result_callback(node.index, p_userdata)) {
 			return;
 		}
@@ -1103,7 +1098,7 @@ void OrblitSoftBody3D::initialize_face_tree() {
 		face_aabb.expand_to(face.n[1]->x);
 		face_aabb.expand_to(face.n[2]->x);
 
-		face_aabb.grow_by(collision_margin);
+		face_aabb.grow_by(point_radius);
 
 		face.leaf = face_tree.insert(face_aabb, &face);
 	}
@@ -1116,7 +1111,10 @@ void OrblitSoftBody3D::initialize_shape(bool p_force_move) {
 	} else if (p_force_move) {
 		OrblitSoftBodyShape3D *soft_body_shape = static_cast<OrblitSoftBodyShape3D *>(get_shape(0));
 		soft_body_shape->update_bounds();
+	} else {
+		return;
 	}
+	shape_bounds = bounds;
 }
 
 void OrblitSoftBody3D::deinitialize_shape() {
@@ -1146,7 +1144,7 @@ void OrblitSoftBodyShape3D::update_bounds() {
 	ERR_FAIL_NULL(soft_body);
 
 	AABB collision_aabb = soft_body->get_bounds();
-	collision_aabb.grow_by(soft_body->get_collision_margin());
+	collision_aabb.grow_by(soft_body->get_point_radius());
 	configure(collision_aabb);
 }
 
