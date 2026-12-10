@@ -167,7 +167,9 @@ TEST_CASE("[Stage][PhysicsSystem3D] Joints solved on many threads move a chain a
 	const Vector3 alone = first_chain_end(1);
 	const Vector3 crowd = first_chain_end(120);
 	CHECK(alone.distance_to(crowd) < 1e-5);
-	CHECK(alone.x > 0.01);
+	// The swing is past its first turn by now, so which side the end is on depends on the platform's rounding. Hanging
+	// straight down puts it at zero, so any other value shows the push moved the chain.
+	CHECK(Math::abs(alone.x) > 0.01);
 }
 
 } // namespace TestPhysicsPinChainSpatial
