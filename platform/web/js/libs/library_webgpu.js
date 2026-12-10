@@ -33,6 +33,27 @@ const OrblitWebGPU = {
 		filters: ['nearest', 'linear'],
 		address_modes: ['clamp-to-edge', 'repeat', 'mirror-repeat'],
 		compare: ['never', 'less', 'equal', 'less-equal', 'greater', 'not-equal', 'greater-equal', 'always'],
+		topologies: ['point-list', 'line-list', 'line-strip', 'triangle-list', 'triangle-strip'],
+		index_formats: ['uint16', 'uint32'],
+		front_faces: ['ccw', 'cw'],
+		cull_modes: ['none', 'front', 'back'],
+		stencil_ops: ['keep', 'zero', 'replace', 'invert', 'increment-clamp', 'decrement-clamp', 'increment-wrap', 'decrement-wrap'],
+		blend_ops: ['add', 'subtract', 'reverse-subtract', 'min', 'max'],
+		blend_factors: [
+			'zero', 'one', 'src', 'one-minus-src', 'src-alpha', 'one-minus-src-alpha', 'dst', 'one-minus-dst',
+			'dst-alpha', 'one-minus-dst-alpha', 'src-alpha-saturated', 'constant', 'one-minus-constant',
+		],
+		step_modes: ['vertex', 'instance'],
+		aspects: ['all', 'depth-only', 'stencil-only'],
+		load_ops: ['load', 'clear'],
+		store_ops: ['store', 'discard'],
+		// Index order matches WebGPU::VertexFormat in webgpu_binding.h.
+		vertex_formats: [
+			'uint8x2', 'uint8x4', 'sint8x2', 'sint8x4', 'unorm8x2', 'unorm8x4', 'snorm8x2', 'snorm8x4',
+			'uint16x2', 'uint16x4', 'sint16x2', 'sint16x4', 'unorm16x2', 'unorm16x4', 'snorm16x2', 'snorm16x4',
+			'float16x2', 'float16x4', 'float32', 'float32x2', 'float32x3', 'float32x4',
+			'uint32', 'uint32x2', 'uint32x3', 'uint32x4', 'sint32', 'sint32x2', 'sint32x3', 'sint32x4', 'unorm10-10-10-2',
+		],
 
 		add: function (kind, obj) {
 			const w = OrblitWebGPU;
@@ -154,6 +175,258 @@ const OrblitWebGPU = {
 				return { binding: w[i], resource: { buffer: res, offset: w[i + 3], size: w[i + 4] || undefined } };
 			default:
 				return { binding: w[i], resource: res };
+			}
+		},
+
+		// Fields of the render pipeline descriptor, in the order WebGPU::render_pipeline_words writes them.
+		stencil_face: function (bits) {
+			const o = OrblitWebGPU;
+			return {
+				compare: o.compare[bits & 15],
+				failOp: o.stencil_ops[(bits >> 4) & 15],
+				depthFailOp: o.stencil_ops[(bits >> 8) & 15],
+				passOp: o.stencil_ops[(bits >> 12) & 15],
+			};
+		},
+
+		color_target: function (w, i) {
+			const o = OrblitWebGPU;
+			if (!w[i]) {
+				return null;
+			}
+			const target = { format: o.formats[w[i] - 1], writeMask: w[i + 8] };
+			if (w[i + 1]) {
+				target.blend = {
+					color: { operation: o.blend_ops[w[i + 2]], srcFactor: o.blend_factors[w[i + 3]], dstFactor: o.blend_factors[w[i + 4]] },
+					alpha: { operation: o.blend_ops[w[i + 5]], srcFactor: o.blend_factors[w[i + 6]], dstFactor: o.blend_factors[w[i + 7]] },
+				};
+			}
+			return target;
+		},
+
+		vertex_buffer: function (w, at) {
+			const o = OrblitWebGPU;
+			const count = w[at + 2];
+			const attributes = [];
+			for (let k = 0; k < count; k++) {
+				const a = at + 3 + k * 3;
+				attributes.push({ format: o.vertex_formats[w[a]], offset: w[a + 1], shaderLocation: w[a + 2] });
+			}
+			return { arrayStride: w[at], stepMode: o.step_modes[w[at + 1]], attributes: attributes };
+		},
+
+		render_pipeline_desc: function (p_desc, p_count) {
+			const o = OrblitWebGPU;
+			// 23 fixed words, then the color targets of 9 words each, then the vertex buffers.
+			const w = o.words(p_desc, p_count);
+			const colors = [];
+			let at = 23;
+			for (let k = 0; k < w[21]; k++, at += 9) {
+				colors.push(o.color_target(w, at));
+			}
+			const buffers = [];
+			for (let k = 0; k < w[22]; k++) {
+				buffers.push(o.vertex_buffer(w, at));
+				at += 3 + w[at + 2] * 3;
+			}
+			const desc = {
+				layout: o.get(w[0]),
+				vertex: { module: o.get(w[1]), entryPoint: UTF8ToString(w[2]), buffers: buffers },
+				primitive: { topology: o.topologies[w[5]], frontFace: o.front_faces[w[7]], cullMode: o.cull_modes[w[8]] },
+				multisample: { count: w[19], alphaToCoverageEnabled: w[20] !== 0 },
+			};
+			if (w[6]) {
+				desc.primitive.stripIndexFormat = o.index_formats[w[6] - 1];
+			}
+			if (w[3]) {
+				desc.fragment = { module: o.get(w[3]), entryPoint: UTF8ToString(w[4]), targets: colors };
+			}
+			if (w[9]) {
+				desc.depthStencil = {
+					format: o.formats[w[9] - 1],
+					depthWriteEnabled: w[10] !== 0,
+					depthCompare: o.compare[w[11]],
+					stencilFront: o.stencil_face(w[12]),
+					stencilBack: o.stencil_face(w[13]),
+					stencilReadMask: w[14],
+					stencilWriteMask: w[15],
+					depthBias: w[16] | 0,
+					depthBiasSlopeScale: HEAPF32[(p_desc >> 2) + 17],
+					depthBiasClamp: HEAPF32[(p_desc >> 2) + 18],
+				};
+			}
+			return desc;
+		},
+
+		// Ops shared by render passes and render bundles. Returns the index after the op, or 0 when the op is not a draw op.
+		// Word 0 of every op is its number. The numbers match WebGPU::Op in webgpu_commands.h.
+		draw_op: function (pass, base, i) {
+			const o = OrblitWebGPU;
+			const u = HEAPU32;
+			const f = HEAPF32;
+			const a = base + i;
+			switch (u[a]) {
+			case 3:
+				pass.setPipeline(o.get(u[a + 1]));
+				return i + 2;
+			case 4:
+				pass.setBindGroup(u[a + 1], o.get(u[a + 2]), u, a + 4, u[a + 3]);
+				return i + 4 + u[a + 3];
+			case 5:
+				pass.setVertexBuffer(u[a + 1], o.get(u[a + 2]), u[a + 3], u[a + 4] || undefined);
+				return i + 5;
+			case 6:
+				pass.setIndexBuffer(o.get(u[a + 1]), o.index_formats[u[a + 2]], u[a + 3], u[a + 4] || undefined);
+				return i + 5;
+			case 7:
+				pass.draw(u[a + 1], u[a + 2], u[a + 3], u[a + 4]);
+				return i + 5;
+			case 8:
+				pass.drawIndexed(u[a + 1], u[a + 2], u[a + 3], u[a + 4] | 0, u[a + 5]);
+				return i + 6;
+			case 9:
+				pass.drawIndirect(o.get(u[a + 1]), u[a + 2]);
+				return i + 3;
+			case 10:
+				pass.drawIndexedIndirect(o.get(u[a + 1]), u[a + 2]);
+				return i + 3;
+			case 11:
+				pass.setViewport(f[a + 1], f[a + 2], f[a + 3], f[a + 4], f[a + 5], f[a + 6]);
+				return i + 7;
+			case 12:
+				pass.setScissorRect(u[a + 1], u[a + 2], u[a + 3], u[a + 4]);
+				return i + 5;
+			case 13:
+				pass.setBlendConstant([f[a + 1], f[a + 2], f[a + 3], f[a + 4]]);
+				return i + 5;
+			case 14:
+				pass.setStencilReference(u[a + 1]);
+				return i + 2;
+			case 15:
+				pass.executeBundles(Array.from(u.subarray(a + 2, a + 2 + u[a + 1]), function (id) {
+					return o.get(id);
+				}));
+				return i + 2 + u[a + 1];
+			default:
+				return 0;
+			}
+		},
+
+		attachment: function (u, f, a) {
+			const o = OrblitWebGPU;
+			const att = { view: o.get(u[a]), loadOp: o.load_ops[u[a + 2]], storeOp: o.store_ops[u[a + 3]], clearValue: [f[a + 4], f[a + 5], f[a + 6], f[a + 7]] };
+			if (u[a + 1]) {
+				att.resolveTarget = o.get(u[a + 1]);
+			}
+			return att;
+		},
+
+		render_pass_desc: function (base, i) {
+			const o = OrblitWebGPU;
+			const u = HEAPU32;
+			const f = HEAPF32;
+			const a = base + i;
+			const desc = { colorAttachments: [] };
+			for (let k = 0; k < u[a + 1]; k++) {
+				desc.colorAttachments.push(o.attachment(u, f, a + 3 + k * 8));
+			}
+			let end = a + 3 + u[a + 1] * 8;
+			if (u[a + 2]) {
+				// view, depth load, depth store, depth clear, depth read only, stencil load, stencil store, stencil clear, stencil read only
+				const d = { view: o.get(u[end]) };
+				if (u[end + 4]) {
+					d.depthReadOnly = true;
+				} else {
+					d.depthLoadOp = o.load_ops[u[end + 1]];
+					d.depthStoreOp = o.store_ops[u[end + 2]];
+					d.depthClearValue = f[end + 3];
+				}
+				if (u[end + 9] && u[end + 8]) {
+					d.stencilReadOnly = true;
+				} else if (u[end + 9]) {
+					d.stencilLoadOp = o.load_ops[u[end + 5]];
+					d.stencilStoreOp = o.store_ops[u[end + 6]];
+					d.stencilClearValue = u[end + 7];
+				}
+				desc.depthStencilAttachment = d;
+				end += 10;
+			}
+			return { desc: desc, next: end - base };
+		},
+
+		texel_copy: function (u, a) {
+			// texture, mip, x, y, z, aspect
+			const o = OrblitWebGPU;
+			return { texture: o.get(u[a]), mipLevel: u[a + 1], origin: [u[a + 2], u[a + 3], u[a + 4]], aspect: o.aspects[u[a + 5]] };
+		},
+
+		// Runs the ops of one command buffer against the encoder. Pass state lives in this call.
+		encode: function (encoder, base, count) {
+			const o = OrblitWebGPU;
+			const u = HEAPU32;
+			let pass = null;
+			let i = 0;
+			while (i < count) {
+				const a = base + i;
+				const op = u[a];
+				if (pass) {
+					const next = o.draw_op(pass, base, i);
+					if (next) {
+						i = next;
+						continue;
+					}
+				}
+				switch (op) {
+				case 1: {
+					const r = o.render_pass_desc(base, i);
+					pass = encoder.beginRenderPass(r.desc);
+					i = r.next;
+					break;
+				}
+				case 2:
+				case 17:
+					pass.end();
+					pass = null;
+					i += 1;
+					break;
+				case 16:
+					pass = encoder.beginComputePass();
+					i += 1;
+					break;
+				case 18:
+					pass.dispatchWorkgroups(u[a + 1], u[a + 2], u[a + 3]);
+					i += 4;
+					break;
+				case 19:
+					pass.dispatchWorkgroupsIndirect(o.get(u[a + 1]), u[a + 2]);
+					i += 3;
+					break;
+				case 20:
+					encoder.copyBufferToBuffer(o.get(u[a + 1]), u[a + 2], o.get(u[a + 3]), u[a + 4], u[a + 5]);
+					i += 6;
+					break;
+				case 21:
+					// buffer, offset, bytes per row, rows per image, texel copy (6), width, height, depth
+					encoder.copyBufferToTexture({ buffer: o.get(u[a + 1]), offset: u[a + 2], bytesPerRow: u[a + 3], rowsPerImage: u[a + 4] },
+						o.texel_copy(u, a + 5), [u[a + 11], u[a + 12], u[a + 13]]);
+					i += 14;
+					break;
+				case 22:
+					encoder.copyTextureToBuffer(o.texel_copy(u, a + 5),
+						{ buffer: o.get(u[a + 1]), offset: u[a + 2], bytesPerRow: u[a + 3], rowsPerImage: u[a + 4] }, [u[a + 11], u[a + 12], u[a + 13]]);
+					i += 14;
+					break;
+				case 23:
+					encoder.copyTextureToTexture(o.texel_copy(u, a + 1), o.texel_copy(u, a + 7), [u[a + 13], u[a + 14], u[a + 15]]);
+					i += 16;
+					break;
+				case 24:
+					encoder.clearBuffer(o.get(u[a + 1]), u[a + 2], u[a + 3] || undefined);
+					i += 4;
+					break;
+				default:
+					throw new Error(`WebGPU command op ${op} at word ${i} is unknown.`);
+				}
 			}
 		},
 	},
@@ -429,6 +702,52 @@ const OrblitWebGPU = {
 			return OrblitWebGPU.get(id);
 		}));
 		ids.forEach(OrblitWebGPU.release);
+	},
+
+	orblit_js_gpu_render_pipeline_create__proxy: 'sync',
+	orblit_js_gpu_render_pipeline_create__sig: 'ipi',
+	orblit_js_gpu_render_pipeline_create: function (p_desc, p_count) {
+		return OrblitWebGPU.add('render_pipeline', OrblitWebGPU.device.createRenderPipeline(OrblitWebGPU.render_pipeline_desc(p_desc, p_count)));
+	},
+
+	// Compiles off the calling path. The future holds the pipeline when it is ready.
+	orblit_js_gpu_render_pipeline_create_async__proxy: 'sync',
+	orblit_js_gpu_render_pipeline_create_async__sig: 'ipi',
+	orblit_js_gpu_render_pipeline_create_async: function (p_desc, p_count) {
+		return OrblitWebGPU.future(OrblitWebGPU.device.createRenderPipelineAsync(OrblitWebGPU.render_pipeline_desc(p_desc, p_count)), 'render_pipeline');
+	},
+
+	// One call runs a whole command buffer of ops, so the cost of leaving wasm is paid once.
+	orblit_js_gpu_encode__proxy: 'sync',
+	orblit_js_gpu_encode__sig: 'vipi',
+	orblit_js_gpu_encode: function (p_encoder, p_words, p_count) {
+		OrblitWebGPU.encode(OrblitWebGPU.get(p_encoder), p_words >> 2, p_count);
+	},
+
+	// A bundle is a draw sequence the browser validates once and replays. The description is the
+	// color format count, the depth format, the sample count, then the color formats.
+	orblit_js_gpu_bundle_record__proxy: 'sync',
+	orblit_js_gpu_bundle_record__sig: 'ipipi',
+	orblit_js_gpu_bundle_record: function (p_desc, p_desc_count, p_words, p_count) {
+		const o = OrblitWebGPU;
+		const d = o.words(p_desc, p_desc_count);
+		const desc = { colorFormats: [], sampleCount: d[2] };
+		for (let k = 0; k < d[0]; k++) {
+			desc.colorFormats.push(d[3 + k] ? o.formats[d[3 + k] - 1] : null);
+		}
+		if (d[1]) {
+			desc.depthStencilFormat = o.formats[d[1] - 1];
+		}
+		const bundle = o.device.createRenderBundleEncoder(desc);
+		const base = p_words >> 2;
+		for (let i = 0; i < p_count;) {
+			const next = o.draw_op(bundle, base, i);
+			if (!next) {
+				throw new Error(`WebGPU op ${HEAPU32[base + i]} cannot go in a render bundle.`);
+			}
+			i = next;
+		}
+		return o.add('bundle', bundle.finish());
 	},
 
 	orblit_js_gpu_queue_on_done__proxy: 'sync',
