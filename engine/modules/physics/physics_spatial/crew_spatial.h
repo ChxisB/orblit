@@ -32,6 +32,12 @@ public:
 	void finish();
 	// How many helpers a part can ask for.
 	[[nodiscard]] uint32_t get_helper_limit() const;
+	// Gives the processor to another thread. A build without threads never starts a helper, so it has none to give to.
+	static void yield_slice() {
+#ifdef THREADS_ENABLED
+		Thread::yield();
+#endif
+	}
 
 private:
 	enum {
