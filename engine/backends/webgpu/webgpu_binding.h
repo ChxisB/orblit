@@ -31,6 +31,7 @@ extern int orblit_js_gpu_bind_group_layout_create(const void *p_entries, int p_c
 extern int orblit_js_gpu_pipeline_layout_create(const int *p_layouts, int p_count);
 extern int orblit_js_gpu_bind_group_create(int p_layout, const void *p_entries, int p_count);
 extern int orblit_js_gpu_compute_pipeline_create(int p_layout, int p_module, const char *p_entry, const uint32_t *p_constants);
+extern int orblit_js_gpu_compute_pipeline_create_async(int p_layout, int p_module, const char *p_entry, const uint32_t *p_constants);
 extern int orblit_js_gpu_command_encoder_create();
 extern int orblit_js_gpu_compute_pass_begin(int p_encoder);
 extern void orblit_js_gpu_compute_pass_set_pipeline(int p_pass, int p_pipeline);
@@ -446,7 +447,9 @@ void buffer_unmap(const Buffer &p_buffer);
 [[nodiscard]] PipelineLayout pipeline_layout_create(const BindGroupLayout *const *p_layouts, int p_count);
 [[nodiscard]] BindGroup bind_group_create(const BindGroupLayout &p_layout, const BindGroupEntry *p_entries, int p_count);
 // p_constants is the output of constant_words, or null for none.
-[[nodiscard]] Future compute_pipeline_create(const PipelineLayout &p_layout, const ShaderModule &p_module, const char *p_entry, const uint32_t *p_constants = nullptr);
+[[nodiscard]] ComputePipeline compute_pipeline_create(const PipelineLayout &p_layout, const ShaderModule &p_module, const char *p_entry, const uint32_t *p_constants = nullptr);
+// The result is a ComputePipeline, taken with take_result.
+[[nodiscard]] Future compute_pipeline_create_async(const PipelineLayout &p_layout, const ShaderModule &p_module, const char *p_entry, const uint32_t *p_constants = nullptr);
 
 [[nodiscard]] CommandEncoder command_encoder_create();
 [[nodiscard]] ComputePass compute_pass_begin(const CommandEncoder &p_encoder);

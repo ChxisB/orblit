@@ -250,6 +250,13 @@ const OrblitWebGPU = {
 			return out;
 		},
 
+		compute_pipeline_desc: function (p_layout, p_module, p_entry, p_constants) {
+			return {
+				layout: OrblitWebGPU.get(p_layout),
+				compute: { module: OrblitWebGPU.get(p_module), entryPoint: UTF8ToString(p_entry), constants: OrblitWebGPU.constants(p_constants, 0) },
+			};
+		},
+
 		// Fields of the render pipeline descriptor, in the order WebGPU::render_pipeline_words writes them.
 		stencil_face: function (bits) {
 			const o = OrblitWebGPU;
@@ -725,11 +732,13 @@ const OrblitWebGPU = {
 	orblit_js_gpu_compute_pipeline_create__proxy: 'sync',
 	orblit_js_gpu_compute_pipeline_create__sig: 'iiipp',
 	orblit_js_gpu_compute_pipeline_create: function (p_layout, p_module, p_entry, p_constants) {
-		const promise = OrblitWebGPU.device.createComputePipelineAsync({
-			layout: OrblitWebGPU.get(p_layout),
-			compute: { module: OrblitWebGPU.get(p_module), entryPoint: UTF8ToString(p_entry), constants: OrblitWebGPU.constants(p_constants, 0) },
-		});
-		return OrblitWebGPU.future(promise, 'compute_pipeline');
+		return OrblitWebGPU.add('compute_pipeline', OrblitWebGPU.device.createComputePipeline(OrblitWebGPU.compute_pipeline_desc(p_layout, p_module, p_entry, p_constants)));
+	},
+
+	orblit_js_gpu_compute_pipeline_create_async__proxy: 'sync',
+	orblit_js_gpu_compute_pipeline_create_async__sig: 'iiipp',
+	orblit_js_gpu_compute_pipeline_create_async: function (p_layout, p_module, p_entry, p_constants) {
+		return OrblitWebGPU.future(OrblitWebGPU.device.createComputePipelineAsync(OrblitWebGPU.compute_pipeline_desc(p_layout, p_module, p_entry, p_constants)), 'compute_pipeline');
 	},
 
 	orblit_js_gpu_command_encoder_create__proxy: 'sync',

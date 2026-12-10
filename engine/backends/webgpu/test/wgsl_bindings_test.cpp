@@ -67,6 +67,7 @@ int frames = 0;
 Future pipeline_future;
 Future override_future;
 Future refused_future;
+ComputePipeline sync_pipeline;
 ShaderModule module;
 ShaderModule override_module;
 BindGroupLayout override_layout;
@@ -180,8 +181,9 @@ void make_override_pipelines() {
 	override_pipeline_layout = pipeline_layout_create(&pointer, 1);
 	const std::vector<uint32_t> good = constant_words({ integer_constant(5, 3), float_constant(7, 2.5f), integer_constant(9, 1) });
 	const std::vector<uint32_t> bad = constant_words({ integer_constant(99, 1) });
-	override_future = compute_pipeline_create(override_pipeline_layout, override_module, "main", good.data());
-	refused_future = compute_pipeline_create(override_pipeline_layout, override_module, "main", bad.data());
+	override_future = compute_pipeline_create_async(override_pipeline_layout, override_module, "main", good.data());
+	refused_future = compute_pipeline_create_async(override_pipeline_layout, override_module, "main", bad.data());
+	sync_pipeline = compute_pipeline_create(override_pipeline_layout, override_module, "main", good.data());
 }
 
 // A layout per group with the entries of that group. A sampler in the module means a filtering one.
@@ -221,7 +223,7 @@ void wgsl_bindings_test_start() {
 	check_unknown_declarations();
 	make_layouts(bindings);
 	module = shader_module_create(ALL_KINDS);
-	pipeline_future = compute_pipeline_create(pipeline_layout, module, "main");
+	pipeline_future = compute_pipeline_create_async(pipeline_layout, module, "main");
 	check_override_ids();
 	check_merge_bindings();
 	make_override_pipelines();
@@ -234,6 +236,7 @@ bool wgsl_bindings_test_step() {
 	}
 	check(future_state(override_future) == FutureState::READY, "a pipeline takes integer, float and boolean constants");
 	check(future_state(refused_future) == FutureState::FAILED, "a constant the module does not declare is refused");
+	check(sync_pipeline.is_valid(), "a pipeline made without waiting has a handle");
 	if (future_state(override_future) == FutureState::READY) {
 		const ComputePipeline pipeline = take_result<Kind::COMPUTE_PIPELINE>(override_future);
 	}
@@ -247,6 +250,7 @@ bool wgsl_bindings_test_step() {
 	pipeline_future.reset();
 	override_future.reset();
 	refused_future.reset();
+	sync_pipeline.reset();
 	override_module.reset();
 	override_pipeline_layout.reset();
 	override_layout.reset();
