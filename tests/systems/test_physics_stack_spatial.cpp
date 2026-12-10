@@ -87,6 +87,53 @@ TEST_CASE("[Stage][PhysicsSystem3D] A dropped pile of small cubes falls asleep")
 	CHECK(settle(0.25, starts, 480).asleep);
 }
 
+// A cube that starts a little way into the floor, and how far it has risen after a few steps. The floor shape
+// carries the shape bias and the space carries its default.
+static real_t rise_from_overlap(real_t p_space_bias, real_t p_floor_shape_bias) {
+	constexpr real_t HALF = 0.5;
+	constexpr real_t OVERLAP = 0.01;
+	PhysicsSystem3D *system = PhysicsSystem3D::get_singleton();
+	const RID space = system->space_create();
+	system->space_set_active(space, true);
+	system->space_set_param(space, PS3DE::SPACE_PARAM_CONTACT_DEFAULT_BIAS, p_space_bias);
+	const RID floor_shape = system->box_shape_create();
+	system->shape_set_data(floor_shape, Vector3(40, 0.5, 40));
+	system->shape_set_custom_solver_bias(floor_shape, p_floor_shape_bias);
+	const RID box_shape = system->box_shape_create();
+	system->shape_set_data(box_shape, Vector3(HALF, HALF, HALF));
+
+	const RID floor = add_box(system, space, floor_shape, Transform3D(Basis(), Vector3(0, -0.5, 0)));
+	system->body_set_mode(floor, PS3DE::BODY_MODE_STATIC);
+	const RID box = add_box(system, space, box_shape, Transform3D(Basis(), Vector3(0, HALF - OVERLAP, 0)));
+	for (int i = 0; i < 4; i++) {
+		system->end_sync();
+		system->step(1.0 / 60.0);
+		system->sync();
+		system->flush_queries();
+	}
+	const real_t rise = Transform3D(system->body_get_state(box, PS3DE::BODY_STATE_TRANSFORM)).origin.y - (HALF - OVERLAP);
+
+	system->free_rid(box);
+	system->free_rid(floor);
+	system->free_rid(box_shape);
+	system->free_rid(floor_shape);
+	system->free_rid(space);
+	return rise;
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A larger contact bias pushes a sunk cube out faster") {
+	const real_t none = rise_from_overlap(0.0, 0.0);
+	const real_t soft = rise_from_overlap(0.2, 0.0);
+	const real_t tuned = rise_from_overlap(0.8, 0.0);
+	CHECK(none < 0.001);
+	CHECK(soft > none + 0.001);
+	CHECK(tuned > soft + 0.001);
+
+	SUBCASE("A shape that sets its own bias overrides the space") {
+		CHECK(rise_from_overlap(0.0, 0.8) == doctest::Approx(tuned));
+	}
+}
+
 } // namespace TestPhysicsStackSpatial
 
 #endif // MODULE_PHYSICS_SPATIAL_ENABLED

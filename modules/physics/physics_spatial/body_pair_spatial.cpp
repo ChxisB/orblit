@@ -15,6 +15,9 @@
 // its support without having to sink into what it rests on first.
 static constexpr real_t SPECULATIVE_DISTANCE = 0.02;
 
+// The default of physics/spatial/solver/default_contact_bias. The solver's push-out rate is tuned at this value.
+static constexpr real_t REFERENCE_BIAS = 0.8;
+
 struct OrblitBodyPair3D::Candidates {
 	struct Point {
 		Vector3 local_A, local_B;
@@ -359,6 +362,20 @@ real_t combine_friction(OrblitBody3D *A, OrblitBody3D *B) {
 	return Math::abs(MIN(A->get_friction(), B->get_friction()));
 }
 
+// How fast the pair pushes an overlap apart, against the default bias. Two shapes that set their own bias settle on the
+// mean. One that sets it decides alone, because the other has left it to the space.
+real_t combine_bias(const OrblitSpace3D *p_space, const OrblitShape3D *p_A, const OrblitShape3D *p_B) {
+	const real_t bias_A = p_A->get_custom_bias();
+	const real_t bias_B = p_B->get_custom_bias();
+	real_t bias = p_space->get_contact_bias();
+	if (bias_A && bias_B) {
+		bias = 0.5 * (bias_A + bias_B);
+	} else if (bias_A || bias_B) {
+		bias = bias_A + bias_B;
+	}
+	return bias / REFERENCE_BIAS;
+}
+
 bool OrblitBodyPair3D::_is_turn_near(const Basis &p_from, const Basis &p_to) {
 	real_t turn = 0.0;
 	real_t size = 0.0;
@@ -533,6 +550,7 @@ void OrblitBodyPair3D::prepare_contacts() {
 	inv_mass_A = collide_A ? A->get_inv_mass() : 0.0;
 	inv_mass_B = collide_B ? B->get_inv_mass() : 0.0;
 	friction = combine_friction(A, B);
+	push_scale = combine_bias(space, A->get_shape(shape_A), B->get_shape(shape_B));
 
 	const Basis &basis_A = A->get_transform().basis;
 	const Basis &basis_B = B->get_transform().basis;
@@ -689,6 +707,7 @@ void OrblitBodyPair3D::write_contacts(OrblitContactSolver3D::Pair &r_pair) const
 	r_pair.inv_mass_A = inv_mass_A;
 	r_pair.inv_mass_B = inv_mass_B;
 	r_pair.friction = friction;
+	r_pair.push_scale = float(push_scale);
 	r_pair.point_count = contact_count;
 	r_pair.central = central;
 

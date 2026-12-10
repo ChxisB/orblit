@@ -996,7 +996,9 @@ void OrblitContactSolver3D::_copy_in(uint32_t p_index) {
 			sources[source]->write_contacts(pair);
 			pair.slot_A = source_slots[source * 2];
 			pair.slot_B = source_slots[source * 2 + 1];
-			bounces |= _write_lane(block, lane, pair, _softness_of(pair, substep));
+			Solver::Softness softness = _softness_of(pair, substep);
+			softness.bias_rate *= pair.push_scale;
+			bounces |= _write_lane(block, lane, pair, softness);
 			block.point_count = MAX(block.point_count, pair.point_count);
 			// A slot past the dynamic bodies belongs to this pair alone.
 			const uint32_t key = index * LANES + lane + 1;
