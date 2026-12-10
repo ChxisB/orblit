@@ -150,12 +150,10 @@ static Slide slide_over(const PackedVector3Array &p_faces, const Body &p_body, r
 
 static void check_flat_grid(const PackedVector3Array &p_faces) {
 	for (const Body &body : bodies()) {
-		// shortcut: a cylinder still rocks up to about 0.11 m over the first seams, where the others stay flat. Chase it when a cylinder needs to roll over welded meshes.
-		const double hop_limit = body.type == PS3DE::SHAPE_CYLINDER ? 0.15 : 0.002;
 		for (const real_t offset : { 0.0, 0.13, 0.3, 0.5, 0.77 }) {
 			const Slide slide = slide_over(p_faces, body, offset);
 			CHECK_MESSAGE(slide.speed_lost < 0.05, vformat("shape %d offset %s lost %s m/s", (int)body.type, offset, slide.speed_lost));
-			CHECK_MESSAGE(slide.highest_hop < hop_limit, vformat("shape %d offset %s hopped %s m", (int)body.type, offset, slide.highest_hop));
+			CHECK_MESSAGE(slide.highest_hop < 0.002, vformat("shape %d offset %s hopped %s m", (int)body.type, offset, slide.highest_hop));
 		}
 	}
 }
