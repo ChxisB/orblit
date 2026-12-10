@@ -1222,6 +1222,8 @@ OrblitSpace3D::OrblitSpace3D() {
 	body_linear_velocity_sleep_threshold = GLOBAL_GET("physics/spatial/sleep_threshold_linear");
 	body_angular_velocity_sleep_threshold = GLOBAL_GET("physics/spatial/sleep_threshold_angular");
 	body_time_to_sleep = GLOBAL_GET("physics/spatial/time_before_sleep");
+	max_linear_velocity = GLOBAL_GET("physics/spatial/max_linear_velocity");
+	max_angular_velocity = GLOBAL_GET("physics/spatial/max_angular_velocity");
 	solver_iterations = GLOBAL_GET("physics/spatial/solver/solver_iterations");
 	contact_recycle_radius = GLOBAL_GET("physics/spatial/solver/contact_recycle_radius");
 	contact_max_separation = GLOBAL_GET("physics/spatial/solver/contact_max_separation");
