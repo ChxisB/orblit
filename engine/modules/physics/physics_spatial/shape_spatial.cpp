@@ -3,6 +3,7 @@
 
 #include "shape_spatial.h"
 
+#include "core/config/project_settings.h"
 #include "core/containers/sort_array.h"
 #include "core/io/image.h"
 #include "core/math/convex_hull.h"
@@ -1598,21 +1599,30 @@ struct SeamEdgeOrder {
 	}
 };
 
-// A real edge is one where the surface bends away or folds back. A concave bend or a nearly flat one is a seam.
-bool is_real_edge(const Vector3 &p_normal_a, const Vector3 &p_normal_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) {
-	constexpr real_t FLAT_COS = 0.9962; // Five degrees.
+} // namespace
+
+OrblitSeamRule3D OrblitSeamRule3D::from_settings() {
+	OrblitSeamRule3D rule;
+	rule.enabled = GLOBAL_GET("physics/spatial/collisions/internal_edge_removal");
+	rule.flat_cos = Math::cos(real_t(GLOBAL_GET("physics/spatial/collisions/active_edge_threshold")));
+	return rule;
+}
+
+bool OrblitSeamRule3D::is_real_edge(const Vector3 &p_normal_a, const Vector3 &p_normal_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) const {
 	constexpr real_t FOLDED_COS = -0.99;
 	const real_t cos_angle = p_normal_a.dot(p_normal_b);
 	if (cos_angle < FOLDED_COS) {
 		return true;
 	}
 	const bool convex = (p_far_b - p_on_edge).dot(p_normal_a) < 0.0;
-	return convex && cos_angle < FLAT_COS;
+	return convex && cos_angle < flat_cos;
 }
 
-} // namespace
-
 void OrblitConcavePolygonShape3D::_find_seams() {
+	const OrblitSeamRule3D rule = OrblitSeamRule3D::from_settings();
+	if (!rule.enabled) {
+		return;
+	}
 	const Vector3 *vertex = vertices.ptr();
 	LocalVector<SeamEdge> edges;
 	edges.reserve(faces.size() * 3);
@@ -1650,7 +1660,7 @@ void OrblitConcavePolygonShape3D::_find_seams() {
 			const Face &face_a = face_data[a.slot / 3];
 			const Face &face_b = face_data[b.slot / 3];
 			const Vector3 &far_b = vertex[face_b.indices[(b.slot % 3 + 2) % 3]];
-			if (!is_real_edge(face_a.normal, face_b.normal, vertex[a.from], far_b)) {
+			if (!rule.is_real_edge(face_a.normal, face_b.normal, vertex[a.from], far_b)) {
 				face_data[a.slot / 3].active_features &= uint8_t(~(1 << (a.slot % 3)));
 				face_data[b.slot / 3].active_features &= uint8_t(~(1 << (b.slot % 3)));
 				found_seam = true;
@@ -2205,11 +2215,6 @@ constexpr FeatureSource UPPER_FEATURES[6] = { { 1, 0, FEATURE_EDGE_Z }, { 0, 1, 
 // The edges and diagonals that meet at a point, as offsets of the point that stores them.
 constexpr FeatureSource POINT_EDGES[6] = { { 0, 0, FEATURE_EDGE_X }, { -1, 0, FEATURE_EDGE_X }, { 0, 0, FEATURE_EDGE_Z }, { 0, -1, FEATURE_EDGE_Z }, { -1, 0, FEATURE_DIAGONAL }, { 0, -1, FEATURE_DIAGONAL } };
 
-// An edge next to a hole or the rim of the grid is always real.
-bool is_real_grid_edge(const OrblitHeightMapShape3D::Triangle &p_a, const OrblitHeightMapShape3D::Triangle &p_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) {
-	return !p_a.valid || !p_b.valid || is_real_edge(p_a.normal, p_b.normal, p_on_edge, p_far_b);
-}
-
 } // namespace
 
 // The lower triangle of a cell is p00, p10, p01 and the upper one is p10, p11, p01, as in cull.
@@ -2241,7 +2246,11 @@ void OrblitHeightMapShape3D::_fill_row(int p_z, CellRow &r_row) const {
 	}
 }
 
-uint8_t OrblitHeightMapShape3D::_get_edge_bits(int p_x, const CellRow &p_row, const CellRow &p_below) const {
+uint8_t OrblitHeightMapShape3D::_get_edge_bits(int p_x, const CellRow &p_row, const CellRow &p_below, const OrblitSeamRule3D &p_rule) const {
+	// An edge next to a hole or the rim of the grid is always real.
+	const auto is_real_grid_edge = [&p_rule](const Triangle &p_a, const Triangle &p_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) {
+		return !p_a.valid || !p_b.valid || p_rule.is_real_edge(p_a.normal, p_b.normal, p_on_edge, p_far_b);
+	};
 	const Triangle &lower = p_row.lower[p_x + 1];
 	const Triangle &upper = p_row.upper[p_x + 1];
 	const Triangle &under = p_below.upper[p_x + 1];
@@ -2268,7 +2277,12 @@ bool OrblitHeightMapShape3D::_has_real_feature(int p_x, int p_z, uint8_t p_bit) 
 }
 
 void OrblitHeightMapShape3D::_find_seams() {
+	const OrblitSeamRule3D rule = OrblitSeamRule3D::from_settings();
 	real_features.resize(width * depth);
+	if (!rule.enabled) {
+		real_features.fill(0xFF);
+		return;
+	}
 	uint8_t *bits = real_features.ptrw();
 	// Each triangle is built once. The row under the first row is off the grid, so it stays invalid.
 	CellRow rows[2];
@@ -2278,7 +2292,7 @@ void OrblitHeightMapShape3D::_find_seams() {
 		CellRow &row = rows[z % 2];
 		_fill_row(z, row);
 		for (int x = 0; x < width; x++) {
-			bits[z * width + x] = _get_edge_bits(x, row, rows[(z + 1) % 2]);
+			bits[z * width + x] = _get_edge_bits(x, row, rows[(z + 1) % 2], rule);
 		}
 	}
 	// A corner is a seam when no real edge touches it.

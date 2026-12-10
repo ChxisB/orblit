@@ -373,7 +373,7 @@ void OrblitStep3D::step(OrblitSpace3D *p_space, real_t p_delta) {
 		_route_island(constraint_islands[island_index]);
 		islands_left |= !constraint_islands[island_index].is_empty();
 	}
-	contact_solver.solve(delta, iterations, crew);
+	contact_solver.solve(delta, iterations, p_space->get_solver_springs(), crew);
 
 	// Soft body pairs are all that is left. `_solve_island` reorders the constraint islands, so nothing reads them
 	// after this. Handing out a group costs about 0.05 ms, which a pile spends for nothing once the contact solver
