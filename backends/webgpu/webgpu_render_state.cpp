@@ -68,6 +68,17 @@ void push_depth_stencil(std::vector<uint32_t> &r_words, const RenderPipelineDesc
 
 } //namespace
 
+std::vector<uint32_t> constant_words(const std::vector<PipelineConstant> &p_constants) {
+	std::vector<uint32_t> w;
+	w.push_back(static_cast<uint32_t>(p_constants.size()));
+	for (const PipelineConstant &c : p_constants) {
+		w.push_back(c.id);
+		w.push_back(c.bits);
+		w.push_back(c.is_float ? 1 : 0);
+	}
+	return w;
+}
+
 std::vector<uint32_t> render_pipeline_words(const RenderPipelineDesc &p_desc) {
 	std::vector<uint32_t> w;
 	w.push_back(static_cast<uint32_t>(p_desc.layout));
@@ -89,6 +100,10 @@ std::vector<uint32_t> render_pipeline_words(const RenderPipelineDesc &p_desc) {
 	}
 	for (const VertexBufferLayout &v : p_desc.vertex_buffers) {
 		push_vertex_buffer(w, v);
+	}
+	for (const std::vector<PipelineConstant> *stage : { &p_desc.vertex_constants, &p_desc.fragment_constants }) {
+		const std::vector<uint32_t> block = constant_words(*stage);
+		w.insert(w.end(), block.begin(), block.end());
 	}
 	return w;
 }

@@ -49,6 +49,10 @@ struct WgslBinding {
 // Returns false and names the line for a resource it does not know.
 [[nodiscard]] bool wgsl_parse_bindings(std::string_view p_wgsl, std::vector<WgslBinding> &r_bindings, std::string &r_error);
 
+// The ids of the override constants a module declares, one to a line: @id(n) override name: type = value;
+// A pipeline may only set a constant its module declares, so each stage gets the ones its own module has.
+[[nodiscard]] std::vector<uint32_t> wgsl_parse_override_ids(std::string_view p_wgsl);
+
 // The layout entry for a binding. p_filtering is true when the shader samples with a filtering sampler, which
 // needs a float texture the sampler can filter. p_dynamic only applies to a buffer.
 [[nodiscard]] BindGroupLayoutEntry wgsl_layout_entry(const WgslBinding &p_binding, uint32_t p_stages, bool p_dynamic, bool p_filtering);
