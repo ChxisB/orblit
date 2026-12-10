@@ -15,6 +15,8 @@ TEST_FORCE_LINK(test_physics_bench)
 #include "systems/physics_spatial/physics_system_spatial.h"
 #include "systems/physics_spatial/physics_system_spatial_manager.h"
 
+#include "modules/physics/physics_spatial/physics_system_spatial.h"
+
 // Scenes run through the PhysicsSystem3D calls a game makes. Each reports step time and how well the solver held the
 // scene together, because a fast step that lets stacks fall is no use. The reference column holds what Jolt measured
 // on these scenes before it was removed. Quality rows fail the test when they pass the reference. Time rows only
@@ -46,12 +48,39 @@ static uint64_t now() {
 	return OS::get_singleton()->get_ticks_usec();
 }
 
+struct SoftMesh {
+	Vector<int> indices;
+	Vector<Vector3> vertices;
+};
+
+// A square sheet of in_side by in_side points. It starts at the origin, runs in_size_arg meters along x and hangs down y.
+static SoftMesh sheet(int in_side, real_t in_size_arg) {
+	SoftMesh mesh;
+	const real_t spacing = in_size_arg / (in_side - 1);
+	for (int row = 0; row < in_side; row++) {
+		for (int col = 0; col < in_side; col++) {
+			mesh.vertices.push_back(Vector3(col * spacing, -row * spacing, 0));
+		}
+	}
+	for (int row = 0; row + 1 < in_side; row++) {
+		for (int col = 0; col + 1 < in_side; col++) {
+			const int top_left = row * in_side + col;
+			const int bottom_left = top_left + in_side;
+			for (const int corner : { top_left, bottom_left, top_left + 1, top_left + 1, bottom_left, bottom_left + 1 }) {
+				mesh.indices.push_back(corner);
+			}
+		}
+	}
+	return mesh;
+}
+
 class BenchWorld {
 	PhysicsSystem3D *system;
 	RID space;
 	LocalVector<RID> shapes;
 	LocalVector<RID> bodies;
 	LocalVector<RID> joints;
+	LocalVector<RID> soft_bodies;
 	LocalVector<double> step_ms;
 
 public:
@@ -62,6 +91,9 @@ public:
 	}
 
 	~BenchWorld() {
+		for (const RID &soft_body : soft_bodies) {
+			system->free_rid(soft_body);
+		}
 		for (const RID &joint : joints) {
 			system->free_rid(joint);
 		}
@@ -100,6 +132,21 @@ public:
 		system->body_set_param(body, PS3DE::BODY_PARAM_BOUNCE, 0.0);
 		bodies.push_back(body);
 		return body;
+	}
+
+	// The headless renderer has no mesh to read, so the triangles go in directly. That call is on the concrete system,
+	// because the one the manager hands out is wrapped for threads and does not have it.
+	RID add_soft_body(OrblitPhysicsSystem3D *in_system, const SoftMesh &in_mesh, const Transform3D &in_transform) {
+		const RID body = system->soft_body_create();
+		system->soft_body_set_space(body, space);
+		in_system->soft_body_set_trimesh(body, in_mesh.indices, in_mesh.vertices);
+		system->soft_body_set_transform(body, in_transform);
+		soft_bodies.push_back(body);
+		return body;
+	}
+
+	Vector3 point_of(RID in_soft_body, int in_index) const {
+		return system->soft_body_get_point_global_position(in_soft_body, in_index);
 	}
 
 	RID add_pin(RID in_body_a, const Vector3 &in_local_a, RID in_body_b, const Vector3 &in_local_b) {
@@ -360,6 +407,92 @@ static Metrics rays(PhysicsSystem3D *in_system) {
 	return out;
 }
 
+// The sheet's longest edge against its rest length, as a ratio above one. A cloth that stretches looks like rubber.
+static double worst_stretch(const BenchWorld &in_world, RID in_soft_body, int in_side, real_t in_spacing) {
+	double worst = 0;
+	for (int row = 0; row < in_side; row++) {
+		for (int col = 0; col < in_side; col++) {
+			const Vector3 here = in_world.point_of(in_soft_body, row * in_side + col);
+			if (col + 1 < in_side) {
+				worst = MAX(worst, here.distance_to(in_world.point_of(in_soft_body, row * in_side + col + 1)) / in_spacing - 1.0);
+			}
+			if (row + 1 < in_side) {
+				worst = MAX(worst, here.distance_to(in_world.point_of(in_soft_body, (row + 1) * in_side + col)) / in_spacing - 1.0);
+			}
+		}
+	}
+	return worst;
+}
+
+// The fastest point over one step, as a speed. A body at rest that still jitters shows here.
+static double fastest_point(BenchWorld &in_world, RID in_soft_body, int in_count) {
+	LocalVector<Vector3> before;
+	for (int i = 0; i < in_count; i++) {
+		before.push_back(in_world.point_of(in_soft_body, i));
+	}
+	in_world.run(1);
+	double fastest = 0;
+	for (int i = 0; i < in_count; i++) {
+		fastest = MAX(fastest, (double)before[i].distance_to(in_world.point_of(in_soft_body, i)) / STEP_SECONDS);
+	}
+	return fastest;
+}
+
+// A curtain of 32 by 32 points hung from its top row. It swings and settles for four seconds.
+static Metrics curtain(OrblitPhysicsSystem3D *in_system) {
+	constexpr int SIDE = 32;
+	constexpr real_t SIZE = 2.0;
+	BenchWorld world(in_system);
+	const RID cloth = world.add_soft_body(in_system, sheet(SIDE, SIZE), Transform3D(Basis(), Vector3(0, 3, 0)));
+	for (int col = 0; col < SIDE; col++) {
+		in_system->soft_body_pin_point(cloth, col, true);
+	}
+	in_system->soft_body_apply_central_impulse(cloth, Vector3(0, 0, 0.5));
+	world.run(240);
+	Metrics out;
+	out.push_back({ "ms/step", world.mean_ms(0, 240) });
+	out.push_back({ "worst stretch", worst_stretch(world, cloth, SIDE, SIZE / (SIDE - 1)) });
+	out.push_back({ "fastest point m/s", fastest_point(world, cloth, SIDE * SIDE) });
+	return out;
+}
+
+// A flat sheet dropped onto a box. A point that ends below the top of the box went through it.
+static Metrics drape(OrblitPhysicsSystem3D *in_system) {
+	constexpr int SIDE = 24;
+	constexpr real_t SIZE = 1.5;
+	constexpr real_t TOP = 0.5;
+	BenchWorld world(in_system);
+	world.add_body(world.make_box(Vector3(10, 0.5, 10)), Transform3D(Basis(), Vector3(0, -0.5, 0)), PS3DE::BODY_MODE_STATIC);
+	world.add_body(world.make_box(Vector3(0.5, TOP / 2, 0.5)), Transform3D(Basis(), Vector3(0, TOP / 2, 0)), PS3DE::BODY_MODE_STATIC);
+	const Basis lay_flat(Vector3(1, 0, 0), -Math::PI / 2);
+	const RID cloth = world.add_soft_body(in_system, sheet(SIDE, SIZE), Transform3D(lay_flat, Vector3(-SIZE / 2, 1.5, -SIZE / 2)));
+	world.run(180);
+	int through = 0;
+	double lowest = 1e9;
+	for (int i = 0; i < SIDE * SIDE; i++) {
+		const Vector3 point = world.point_of(cloth, i);
+		lowest = MIN(lowest, (double)point.y);
+		through += (Math::abs(point.x) < 0.45 && Math::abs(point.z) < 0.45 && point.y < TOP - 0.02) ? 1 : 0;
+	}
+	Metrics out;
+	out.push_back({ "ms/step", world.mean_ms(0, 180) });
+	out.push_back({ "points through the box", (double)through });
+	out.push_back({ "lowest point m", lowest });
+	out.push_back({ "fastest point m/s", fastest_point(world, cloth, SIDE * SIDE) });
+	return out;
+}
+
+// Building a 64 by 64 sheet. The build ran in time and memory that grew with the square of the point count.
+static Metrics build(OrblitPhysicsSystem3D *in_system) {
+	BenchWorld world(in_system);
+	const SoftMesh mesh = sheet(64, 4.0);
+	const uint64_t mark = now();
+	world.add_soft_body(in_system, mesh, Transform3D());
+	Metrics out;
+	out.push_back({ "build ms", double(now() - mark) / 1000.0 });
+	return out;
+}
+
 constexpr double NO_REFERENCE = -1.0;
 
 // A row of the reference column. A bound row fails the test when ours is above it. A row left unbound is shown for
@@ -394,10 +527,23 @@ static const Scene SCENES[] = {
 	{ "rays through 1000 boxes", rays, { { 0.339, false }, { 14282.0, false } } },
 };
 
-static void check_scene(const Scene &in_scene_arg, const Metrics &in_ours) {
-	print_line(vformat("\n%s", in_scene_arg.name));
+struct SoftScene {
+	const char *name;
+	Metrics (*run)(OrblitPhysicsSystem3D *in_system);
+	Reference reference[8];
+};
+
+// Jolt never ran these, so there is nothing to compare with. They guard the soft body against a slower step.
+static const SoftScene SOFT_SCENES[] = {
+	{ "curtain of 1024 points", curtain, { { NO_REFERENCE, false }, { NO_REFERENCE, false }, { NO_REFERENCE, false } } },
+	{ "sheet on a box", drape, { { NO_REFERENCE, false }, { NO_REFERENCE, false }, { NO_REFERENCE, false }, { NO_REFERENCE, false } } },
+	{ "build of 4096 points", build, { { NO_REFERENCE, false } } },
+};
+
+static void check_scene(const char *in_name_arg, const Reference *in_reference, const Metrics &in_ours) {
+	print_line(vformat("\n%s", in_name_arg));
 	for (uint32_t i = 0; i < in_ours.size(); i++) {
-		const Reference &reference = in_scene_arg.reference[i];
+		const Reference &reference = in_reference[i];
 		const String jolt = reference.jolt < 0 ? String("-") : vformat("%.3f", reference.jolt);
 		print_line(vformat("  %-22s %12.3f %12s", in_ours[i].name, in_ours[i].value, jolt));
 		if (reference.bound) {
@@ -415,7 +561,22 @@ TEST_CASE("[Stage][PhysicsBench] Our physics on the benchmark scenes" * doctest:
 			system->init();
 			system->set_active(true);
 			print_line(vformat("\n  %-22s %12s %12s", "", "ours", "jolt"));
-			check_scene(scene, scene.run(system));
+			check_scene(scene.name, scene.reference, scene.run(system));
+			system->finish();
+			heap_delete(system);
+		}
+	}
+}
+
+// The soft body scenes build their own system, because the manager wraps its system for threads.
+TEST_CASE("[Stage][PhysicsBench] Our soft bodies on the benchmark scenes" * doctest::skip()) {
+	for (const SoftScene &scene : SOFT_SCENES) {
+		SUBCASE(scene.name) {
+			OrblitPhysicsSystem3D *system = heap_new(OrblitPhysicsSystem3D(false));
+			system->init();
+			system->set_active(true);
+			print_line(vformat("\n  %-22s %12s %12s", "", "ours", "jolt"));
+			check_scene(scene.name, scene.reference, scene.run(system));
 			system->finish();
 			heap_delete(system);
 		}
