@@ -35,11 +35,17 @@ class OrblitGeneric6DOFJoint3D final : public OrblitJoint3D {
 	bool flags[3][PS3DE::G6DOF_JOINT_FLAG_MAX];
 	// The three linear axes, then the three angular ones.
 	real_t held[6][SLOT_MAX] = {};
+	// The body-space orientation of B in A the angular springs pull toward, and the same turn in the joint frames.
+	Quaternion target;
+	Quaternion target_in_frames;
+	bool has_target = false;
 
 	[[nodiscard]] Axis _linear_axis(const Pose &in_pose, uint32_t in_index) const;
 	[[nodiscard]] Axis _angular_axis(const Pose &in_pose, uint32_t in_index) const;
 	[[nodiscard]] static bool _is_active(const Axis &in_axis);
 	[[nodiscard]] static Aim _lock_aim(const Step &in_step_arg, const Axis &in_axis);
+	// How far the angular spring has to turn about one frame axis to reach the target.
+	[[nodiscard]] real_t _target_error(const Quaternion &in_relative, uint32_t in_index) const;
 	[[nodiscard]] static Aim _drive_aim(const Step &in_step_arg, const Row &in_row_arg, const Axis &in_axis);
 
 	void _solve_axis(const Solve &in_solve, const Row &in_row_arg, const Axis &in_axis, real_t (&out_held)[SLOT_MAX]) const;
@@ -57,6 +63,11 @@ public:
 
 	void set_flag(Vector3::Axis in_axis, PS3DE::G6DOFJointAxisFlag p_flag, bool in_value);
 	bool get_flag(Vector3::Axis in_axis, PS3DE::G6DOFJointAxisFlag p_flag) const;
+
+	// Takes over the angular springs from their equilibrium points. Setting an equilibrium point takes it back.
+	void set_target(const Quaternion &in_target);
+	// The identity when no target is set.
+	Quaternion get_target() const { return target; }
 
 	OrblitGeneric6DOFJoint3D(OrblitBody3D *in_body_a, OrblitBody3D *in_body_b, const Transform3D &in_frame_a, const Transform3D &in_frame_b);
 };
