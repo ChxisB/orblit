@@ -221,6 +221,18 @@ bool wgsl_parse_bindings(std::string_view in_wgsl, std::vector<WgslBinding> &out
 	return true;
 }
 
+std::vector<uint32_t> wgsl_parse_override_ids(std::string_view in_wgsl) {
+	std::vector<uint32_t> ids;
+	while (!in_wgsl.empty()) {
+		std::string_view line = take_until(in_wgsl, '\n');
+		uint32_t id = 0;
+		if (consume(line, "@id(") && read_number(line, id) && consume(line, ") override ")) {
+			ids.push_back(id);
+		}
+	}
+	return ids;
+}
+
 BindGroupLayoutEntry wgsl_layout_entry(const WgslBinding &in_binding, uint32_t in_stages, bool in_dynamic, bool in_filtering) {
 	const uint32_t slot = in_binding.slot;
 	const uint32_t dimension = static_cast<uint32_t>(in_binding.dimension);

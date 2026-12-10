@@ -30,7 +30,7 @@ extern int orblit_js_gpu_shader_module_check(int in_module);
 extern int orblit_js_gpu_bind_group_layout_create(const void *in_entries, int in_count);
 extern int orblit_js_gpu_pipeline_layout_create(const int *in_layouts, int in_count);
 extern int orblit_js_gpu_bind_group_create(int in_layout, const void *in_entries, int in_count);
-extern int orblit_js_gpu_compute_pipeline_create(int in_layout, int in_module, const char *in_entry);
+extern int orblit_js_gpu_compute_pipeline_create(int in_layout, int in_module, const char *in_entry, const uint32_t *in_constants);
 extern int orblit_js_gpu_command_encoder_create();
 extern int orblit_js_gpu_compute_pass_begin(int in_encoder);
 extern void orblit_js_gpu_compute_pass_set_pipeline(int in_pass, int in_pipeline);
@@ -445,7 +445,8 @@ void buffer_unmap(const Buffer &in_buffer_arg);
 // An invalid handle when in_count is above MAX_BIND_GROUPS. This file takes no engine headers, so it cannot print why.
 [[nodiscard]] PipelineLayout pipeline_layout_create(const BindGroupLayout *const *in_layouts, int in_count);
 [[nodiscard]] BindGroup bind_group_create(const BindGroupLayout &in_layout, const BindGroupEntry *in_entries, int in_count);
-[[nodiscard]] Future compute_pipeline_create(const PipelineLayout &in_layout, const ShaderModule &in_module, const char *in_entry);
+// in_constants is the output of constant_words, or null for none.
+[[nodiscard]] Future compute_pipeline_create(const PipelineLayout &in_layout, const ShaderModule &in_module, const char *in_entry, const uint32_t *in_constants = nullptr);
 
 [[nodiscard]] CommandEncoder command_encoder_create();
 [[nodiscard]] ComputePass compute_pass_begin(const CommandEncoder &in_encoder);
