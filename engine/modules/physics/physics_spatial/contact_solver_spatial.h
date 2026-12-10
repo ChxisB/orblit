@@ -23,7 +23,9 @@ class OrblitBodyPair3D;
 // spring, moves them, then relaxes the push out of their velocity. The spring stays stable at any step size, and
 // only the move keeps what the push did, so a stack sits still.
 //
-// Joints solve on one thread at the start of every pass, before the pairs, and soften the same way.
+// Joints solve at the start of every pass, before the pairs, and soften the same way. A joint takes a level one past
+// the highest level of any earlier joint on its bodies, so joints of one level share no body and solve at once on all
+// threads, and joints that share a body still solve in the order they came in.
 //
 // The solve works in float in every build. Only positions need double precision.
 class OrblitContactSolver3D final {
@@ -183,6 +185,10 @@ private:
 		MIN_PARALLEL_PAIRS = 512,
 		// Past this many pairs per thread in the widest colour, the hand-offs cost more than they save.
 		PAIRS_PER_THREAD = 128,
+		// The same two limits for the joints of the widest level. A joint costs more than a pair.
+		JOINTS_PER_THREAD = 32,
+		JOINT_CHUNK = 16,
+		MOVER_CHUNK = 64,
 		SPINS_BEFORE_YIELD = 20000,
 		// The first pass over the blocks warm starts them. Each substep then takes a push pass and a relax pass. A
 		// bounce pass ends the step when a pair bounces.
@@ -199,14 +205,24 @@ private:
 		uint32_t slot_A = 0, slot_B = 0;
 		// Priority, then the order the joints came in. A joint of higher priority solves later, so it has the last word.
 		uint64_t order = 0;
+		uint32_t level = 0;
 		bool operator<(const JointSlots &p_other) const { return order < p_other.order; }
+	};
+
+	// What a chunk of a pass runs. A pass lists its parts in the order they must finish.
+	enum class Part : uint8_t {
+		JOINTS, // A range of the joint order, solved forward.
+		JOINTS_BACK, // The same range, solved backward. Push passes only.
+		MOVERS, // A range of the joint movers. Push passes only.
+		BLOCKS, // A range of the pair blocks.
 	};
 
 	struct Chunk {
 		uint32_t begin = 0;
 		uint32_t end = 0;
-		// Index of the first chunk of this chunk's colour. The colour waits for every chunk before it.
+		// Index of the first chunk of this chunk's colour or level. It waits for every chunk before it.
 		uint32_t colour_first = 0;
+		Part part = Part::BLOCKS;
 	};
 
 	// Dynamic bodies sit at their island node. A body that never moves gets a slot per pair after them.
@@ -217,6 +233,12 @@ private:
 	LocalVector<uint32_t> last_lane;
 
 	LocalVector<JointSlots> joints;
+	// The joints by level, and in the order they came in within a level. Level n ends at level_ends[n].
+	LocalVector<uint32_t> joint_order;
+	LocalVector<uint32_t> level_ends;
+	// Per dynamic body, the level the next joint on it takes.
+	LocalVector<uint32_t> body_levels;
+	uint32_t widest_level = 0;
 	// The slots no pair moves. The joint stage moves them after a push.
 	LocalVector<uint32_t> joint_movers;
 
@@ -241,7 +263,17 @@ private:
 	void _assign_colour(uint32_t p_slot_A, uint32_t p_slot_B);
 	void _order_by_colour();
 	void _place_in_blocks();
+	[[nodiscard]] uint32_t _blocks_of(uint32_t p_colour) const;
 	void _find_joint_movers();
+	void _level_joints();
+	void _order_by_level();
+	void _plan_chunks();
+	void _plan_joint_chunks();
+	void _plan_level_chunks(Part p_part);
+	[[nodiscard]] bool _is_push(uint32_t p_pass) const;
+	[[nodiscard]] JointStep _joint_step(bool p_push) const;
+	void _solve_joints(uint32_t p_begin, uint32_t p_end, uint32_t p_pass, bool p_backward);
+	void _move_joint_bodies(uint32_t p_begin, uint32_t p_end);
 	void _run_joints(uint32_t p_pass);
 	void _plan_passes(real_t p_delta, int p_iterations);
 	void _run_pass(uint32_t p_begin, uint32_t p_end, uint32_t p_pass);

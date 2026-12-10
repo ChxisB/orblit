@@ -292,6 +292,44 @@ static Metrics chain(PhysicsSystem3D *p_system) {
 	return out;
 }
 
+// Four hundred separate chains of ten links, each pushed once. Every pass has 4000 joints to solve, so this
+// measures the joint stage on its own. No reference exists, because Jolt never ran it.
+static Metrics crowd(PhysicsSystem3D *p_system) {
+	constexpr int CHAINS = 400;
+	constexpr int LINKS = 10;
+	BenchWorld world(p_system);
+	const RID anchor_shape = world.make_box(Vector3(0.1, 0.1, 0.1));
+	const RID link_shape = world.make_box(Vector3(0.05, 0.25, 0.05));
+	LocalVector<RID> links;
+	for (int chain_index = 0; chain_index < CHAINS; chain_index++) {
+		const Vector3 top(3 * (chain_index % 20), 6, 3 * (chain_index / 20));
+		RID upper = world.add_body(anchor_shape, Transform3D(Basis(), top), PS3DE::BODY_MODE_STATIC);
+		Vector3 upper_local;
+		for (int i = 0; i < LINKS; i++) {
+			const RID link = world.add_body(link_shape, Transform3D(Basis(), top + Vector3(0, -0.25 - 0.5 * i, 0)), PS3DE::BODY_MODE_RIGID);
+			p_system->body_set_param(link, PS3DE::BODY_PARAM_MASS, 0.5);
+			world.add_pin(upper, upper_local, link, Vector3(0, 0.25, 0));
+			upper = link;
+			upper_local = Vector3(0, -0.25, 0);
+			links.push_back(link);
+		}
+		p_system->body_apply_central_impulse(upper, Vector3(2, 0, 0));
+	}
+	world.run(120);
+	double gap = 0;
+	for (int i = 0; i + 1 < (int)links.size(); i++) {
+		if (i % LINKS != LINKS - 1) {
+			const Vector3 low_end = world.transform_of(links[i]).xform(Vector3(0, -0.25, 0));
+			const Vector3 high_end = world.transform_of(links[i + 1]).xform(Vector3(0, 0.25, 0));
+			gap = MAX(gap, (double)low_end.distance_to(high_end));
+		}
+	}
+	Metrics out;
+	out.push_back({ "ms/step", world.mean_ms(0, 120) });
+	out.push_back({ "worst joint gap m", gap });
+	return out;
+}
+
 // A thousand static boxes on a grid and a ray cast through them, so the broad phase and the ray walk are measured.
 static Metrics rays(PhysicsSystem3D *p_system) {
 	BenchWorld world(p_system);
@@ -322,7 +360,11 @@ static Metrics rays(PhysicsSystem3D *p_system) {
 	return out;
 }
 
-// A row of the reference column. A bound row fails the test when ours is above it.
+constexpr double NO_REFERENCE = -1.0;
+
+// A row of the reference column. A bound row fails the test when ours is above it. A row left unbound is shown for
+// comparison only: timings move with the machine, and the speed of a pile still falling depends on the order boxes
+// land in.
 struct Reference {
 	double jolt;
 	bool bound;
@@ -348,6 +390,7 @@ static const Scene SCENES[] = {
 	{ "ten stacks of ten", stacks, { { 0.042, false }, { 0.054, true }, { 0.014, true } } },
 	{ "bullets at a thin wall", bullets, { { 0.267, false }, { 0.0, true } } },
 	{ "heavy pendulum chain", chain, { { 0.216, false }, { 0.014, true } } },
+	{ "crowd of 400 chains", crowd, { { NO_REFERENCE, false }, { NO_REFERENCE, false } } },
 	{ "rays through 1000 boxes", rays, { { 0.339, false }, { 14282.0, false } } },
 };
 
@@ -355,7 +398,8 @@ static void check_scene(const Scene &p_scene, const Metrics &p_ours) {
 	print_line(vformat("\n%s", p_scene.name));
 	for (uint32_t i = 0; i < p_ours.size(); i++) {
 		const Reference &reference = p_scene.reference[i];
-		print_line(vformat("  %-22s %12.3f %12.3f", p_ours[i].name, p_ours[i].value, reference.jolt));
+		const String jolt = reference.jolt < 0 ? String("-") : vformat("%.3f", reference.jolt);
+		print_line(vformat("  %-22s %12.3f %12s", p_ours[i].name, p_ours[i].value, jolt));
 		if (reference.bound) {
 			CHECK_MESSAGE(p_ours[i].value <= reference.jolt, p_ours[i].name);
 		}
