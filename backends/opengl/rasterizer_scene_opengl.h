@@ -749,6 +749,39 @@ private:
 	void _render_shadow_pass(RID p_light, RID p_shadow_atlas, int p_pass, const PagedArray<RenderGeometryInstance *> &p_instances, float p_lod_distance_multiplier = 0, float p_screen_mesh_lod_threshold = 0.0, RenderingSystemTypes::RenderInfo *p_render_info = nullptr, const Size2i &p_viewport_size = Size2i(1, 1), const Transform3D &p_main_cam_transform = Transform3D());
 	void _render_post_processing(const RenderDataGLES3 *p_render_data);
 
+	struct ElementShader {
+		GLES3::SceneShaderData *shader = nullptr;
+		GLES3::SceneMaterialData *material_data = nullptr;
+		void *mesh_surface = nullptr;
+	};
+
+	struct ElementPass {
+		const GeometryInstanceGLES3 *inst = nullptr;
+		int32_t pass = 0;
+		bool additive = false;
+	};
+
+	struct IssueRange {
+		uint32_t from = 0;
+		uint32_t to = 0;
+		uint64_t base_spec_constants = 0;
+		SceneShaderGLES3::ShaderVariant variant = SceneShaderGLES3::MODE_COLOR;
+	};
+
+	[[nodiscard]] bool _is_additive_lit(const RenderDataGLES3 *p_render_data, const GeometryInstanceGLES3 *p_inst, const GLES3::SceneShaderData *p_shader) const;
+	void _add_lightmap_spec_constants(const GeometryInstanceGLES3 *p_inst, uint64_t &r_spec) const;
+	void _add_base_pass_spec_constants(const RenderDataGLES3 *p_render_data, const GeometryInstanceGLES3 *p_inst, uint64_t &r_spec) const;
+	void _add_extra_pass_spec_constants(const GeometryInstanceGLES3 *p_inst, int32_t p_pass, uint64_t &r_spec) const;
+	void _add_directional_additive_spec_constants(const GeometryInstanceGLES3 *p_inst, int32_t p_pass, uint64_t &r_spec) const;
+	void _add_additive_spec_constants(const GeometryInstanceGLES3 *p_inst, int32_t p_pass, uint64_t &r_spec) const;
+	[[nodiscard]] uint64_t _get_color_spec_constants(const RenderDataGLES3 *p_render_data, const ElementPass &p_element, uint64_t p_base_spec_constants) const;
+
+	template <PassMode p_pass_mode>
+	[[nodiscard]] ElementShader _get_element_shader(const GeometryInstanceSurface *p_surface) const;
+
+	template <PassMode p_pass_mode>
+	void _issue_specializations(const RenderListParameters *p_params, const RenderDataGLES3 *p_render_data, const IssueRange &p_range);
+
 	template <PassMode p_pass_mode>
 	_FORCE_INLINE_ void _render_list_template(RenderListParameters *p_params, const RenderDataGLES3 *p_render_data, uint32_t p_from_element, uint32_t p_to_element, bool p_alpha_pass = false);
 
