@@ -14,6 +14,12 @@ struct WgslOptions {
 	bool flip_vertex_y = true;
 };
 
+// An array of images has no single WGSL binding, so element i of the array at SPIR-V binding b takes the
+// binding WGSL_ARRAY_BINDING_BASE + b * WGSL_ARRAY_BINDING_STRIDE + i. The elements share one sampler at
+// binding b * 2 + 1. A WebGPU device allows bindings below 1000, so b stays below 56.
+constexpr uint32_t WGSL_ARRAY_BINDING_BASE = 100;
+constexpr uint32_t WGSL_ARRAY_BINDING_STRIDE = 16;
+
 struct WgslResult {
 	String code;
 	// Empty when the translation worked. Otherwise it names the instruction or feature and what it was in.

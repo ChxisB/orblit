@@ -3,6 +3,7 @@
 
 #include "wgsl_emitter.h"
 
+#include "core/math/math_funcs.h"
 #include "core/string/char_utils.h"
 
 #include <cmath>
@@ -70,7 +71,8 @@ String WgslEmitter::scalar_name(uint32_t p_scalar_type) {
 	if (t.op == spv::Op::OpTypeInt && t.operand(1) == 32) {
 		return t.operand(2) != 0 ? "i32" : "u32";
 	}
-	if (t.op == spv::Op::OpTypeFloat && t.operand(1) == 32) {
+	// WGSL has f16 only behind a device feature. The shaders that ask for it do so to save work, so it is computed as f32.
+	if (t.op == spv::Op::OpTypeFloat && (t.operand(1) == 32 || t.operand(1) == 16)) {
 		return "f32";
 	}
 	fail(String("Only 32 bit scalars are supported, found ") + describe(t) + " of width " + number(t.operand(1)) + ".");
@@ -176,6 +178,9 @@ WgslLayout WgslEmitter::layout_of(uint32_t p_type) {
 	switch (t.op) {
 		case spv::Op::OpTypeInt:
 		case spv::Op::OpTypeFloat:
+			if (t.operand(1) != 32) {
+				fail("A buffer member that is not 32 bits wide is not supported.");
+			}
 			layout.size = 4;
 			layout.align = 4;
 			break;
@@ -248,7 +253,8 @@ String WgslEmitter::declare_struct(uint32_t p_id) {
 				}
 			}
 		}
-		body += "\t" + attribute + member_name(p_id, i) + ": " + type_name(member_type) + ",\n";
+		const String type = type_name(member_type);
+		body += "\t" + attribute + member_name(p_id, i) + ": " + (atomic_members.has(member_key(p_id, i)) ? "atomic<" + type + ">" : type) + ",\n";
 	}
 	structs += "struct " + name + " {\n" + body + "};\n\n";
 	return name;
@@ -257,8 +263,11 @@ String WgslEmitter::declare_struct(uint32_t p_id) {
 // Floats print with nine digits so they read back to the same value.
 String WgslEmitter::float_literal(float p_value) {
 	if (!std::isfinite(p_value)) {
-		fail("A constant is infinite or not a number, WGSL cannot write one.");
-		return "0.0f";
+		// WGSL folds an infinity or a NaN written as a constant into an error. A call on the bits is not folded.
+		uint32_t bits;
+		memcpy(&bits, &p_value, sizeof(bits));
+		uses_float_bits = true;
+		return "float_from_bits(" + number(bits) + "u)";
 	}
 	char buffer[32];
 	snprintf(buffer, sizeof(buffer), "%.9g", double(p_value));
@@ -277,6 +286,9 @@ String WgslEmitter::constant_literal(const SpirvInstruction &p_const) {
 		float f;
 		memcpy(&f, &bits, sizeof(f));
 		return float_literal(f);
+	}
+	if (type.op == spv::Op::OpTypeFloat && type.operand(1) == 16) {
+		return float_literal(Math::half_to_float(uint16_t(bits)));
 	}
 	if (type.op == spv::Op::OpTypeInt && type.operand(1) == 32) {
 		if (type.operand(2) == 0) {
