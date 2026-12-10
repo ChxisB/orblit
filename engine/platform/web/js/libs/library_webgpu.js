@@ -25,6 +25,28 @@ const OrblitWebGPU = {
 			'rgba8unorm', 'rgba8unorm-srgb', 'bgra8unorm', 'bgra8unorm-srgb', 'r8unorm', 'rg8unorm',
 			'r16float', 'rg16float', 'rgba16float', 'r32float', 'rg32float', 'rgba32float', 'r32uint', 'rgba32uint',
 			'depth16unorm', 'depth24plus', 'depth24plus-stencil8', 'depth32float', 'rgb10a2unorm', 'rg11b10ufloat',
+			'r8snorm', 'r8uint', 'r8sint', 'rg8snorm', 'rg8uint', 'rg8sint', 'rgba8snorm', 'rgba8uint', 'rgba8sint',
+			'r16uint', 'r16sint', 'rg16uint', 'rg16sint', 'rgba16uint', 'rgba16sint', 'r32sint', 'rg32uint', 'rg32sint', 'rgba32sint',
+			'rgb10a2uint', 'rgb9e5ufloat', 'stencil8', 'depth32float-stencil8',
+			'r16unorm', 'r16snorm', 'rg16unorm', 'rg16snorm', 'rgba16unorm', 'rgba16snorm',
+			'bc1-rgba-unorm', 'bc1-rgba-unorm-srgb', 'bc2-rgba-unorm', 'bc2-rgba-unorm-srgb', 'bc3-rgba-unorm', 'bc3-rgba-unorm-srgb',
+			'bc4-r-unorm', 'bc4-r-snorm', 'bc5-rg-unorm', 'bc5-rg-snorm', 'bc6h-rgb-ufloat', 'bc6h-rgb-float', 'bc7-rgba-unorm', 'bc7-rgba-unorm-srgb',
+			'etc2-rgb8unorm', 'etc2-rgb8unorm-srgb', 'etc2-rgb8a1unorm', 'etc2-rgb8a1unorm-srgb', 'etc2-rgba8unorm', 'etc2-rgba8unorm-srgb',
+			'eac-r11unorm', 'eac-r11snorm', 'eac-rg11unorm', 'eac-rg11snorm',
+			'astc-4x4-unorm', 'astc-4x4-unorm-srgb',
+			'astc-5x4-unorm', 'astc-5x4-unorm-srgb',
+			'astc-5x5-unorm', 'astc-5x5-unorm-srgb',
+			'astc-6x5-unorm', 'astc-6x5-unorm-srgb',
+			'astc-6x6-unorm', 'astc-6x6-unorm-srgb',
+			'astc-8x5-unorm', 'astc-8x5-unorm-srgb',
+			'astc-8x6-unorm', 'astc-8x6-unorm-srgb',
+			'astc-8x8-unorm', 'astc-8x8-unorm-srgb',
+			'astc-10x5-unorm', 'astc-10x5-unorm-srgb',
+			'astc-10x6-unorm', 'astc-10x6-unorm-srgb',
+			'astc-10x8-unorm', 'astc-10x8-unorm-srgb',
+			'astc-10x10-unorm', 'astc-10x10-unorm-srgb',
+			'astc-12x10-unorm', 'astc-12x10-unorm-srgb',
+			'astc-12x12-unorm', 'astc-12x12-unorm-srgb',
 		],
 		dimensions: ['1d', '2d', '3d'],
 		view_dimensions: ['1d', '2d', '2d-array', 'cube', 'cube-array', '3d'],
@@ -116,6 +138,24 @@ const OrblitWebGPU = {
 			return OrblitWebGPU.future(Promise.reject(new Error(message)), '');
 		},
 
+		optional_features: [
+			'texture-compression-bc',
+			'texture-compression-bc-sliced-3d',
+			'texture-compression-etc2',
+			'texture-compression-astc',
+			'depth32float-stencil8',
+			'float32-filterable',
+			'rg11b10ufloat-renderable',
+			'bgra8unorm-storage',
+			'texture-formats-tier1',
+			'indirect-first-instance',
+			'shader-f16',
+			'dual-source-blending',
+			'clip-distances',
+			'subgroups',
+			'timestamp-query',
+		],
+
 		// The engine reads descriptors as arrays of 32 bit values in the wasm heap.
 		words: function (ptr, count) {
 			return HEAPU32.subarray(ptr >> 2, (ptr >> 2) + count);
@@ -126,7 +166,7 @@ const OrblitWebGPU = {
 		request: function (names, mins) {
 			const w = OrblitWebGPU;
 			if (!w.opening) {
-				w.opening = w.open(names, mins);
+				w.opening = w.open(names, mins, w.optional_features);
 				w.opening.catch(function () {
 					w.opening = null;
 				});
@@ -134,7 +174,7 @@ const OrblitWebGPU = {
 			return w.opening;
 		},
 
-		open: async function (names, mins) {
+		open: async function (names, mins, optional) {
 			if (typeof navigator === 'undefined' || !navigator.gpu) {
 				throw new Error('This browser has no WebGPU.');
 			}
@@ -150,7 +190,11 @@ const OrblitWebGPU = {
 				}
 				required[names[i]] = mins[i];
 			}
-			const device = await adapter.requestDevice({ requiredLimits: required });
+			// Every optional feature the adapter has is switched on. A format or an operation then works wherever the hardware allows it.
+			const requiredFeatures = optional.filter(function (f) {
+				return adapter.features.has(f);
+			});
+			const device = await adapter.requestDevice({ requiredLimits: required, requiredFeatures });
 			device.onuncapturederror = function (e) {
 				OrblitWebGPU.errors++;
 				OrblitWebGPU.last_error = e.error.message;
@@ -501,6 +545,19 @@ const OrblitWebGPU = {
 		return stringToUTF8(OrblitWebGPU.last_error, p_buf, p_cap);
 	},
 
+	// A limit above what a 32 bit result holds is cut to the largest value that fits.
+	orblit_js_gpu_device_limit__proxy: 'sync',
+	orblit_js_gpu_device_limit__sig: 'ip',
+	orblit_js_gpu_device_limit: function (p_name) {
+		return Math.min(OrblitWebGPU.device.limits[UTF8ToString(p_name)] ?? 0, 0xffffffff) | 0;
+	},
+
+	orblit_js_gpu_device_has_feature__proxy: 'sync',
+	orblit_js_gpu_device_has_feature__sig: 'ip',
+	orblit_js_gpu_device_has_feature: function (p_name) {
+		return OrblitWebGPU.device.features.has(UTF8ToString(p_name)) ? 1 : 0;
+	},
+
 	orblit_js_gpu_buffer_create__proxy: 'sync',
 	orblit_js_gpu_buffer_create__sig: 'iiii',
 	orblit_js_gpu_buffer_create: function (p_size, p_usage, p_mapped) {
@@ -536,17 +593,20 @@ const OrblitWebGPU = {
 	orblit_js_gpu_texture_create__proxy: 'sync',
 	orblit_js_gpu_texture_create__sig: 'ip',
 	orblit_js_gpu_texture_create: function (p_desc) {
-		// width, height, depth or layers, mips, samples, dimension, format, usage
-		const w = OrblitWebGPU.words(p_desc, 8);
-		const texture = OrblitWebGPU.device.createTexture({
+		// width, height, depth or layers, mips, samples, dimension, format, usage, view format (the format count for none)
+		const w = OrblitWebGPU.words(p_desc, 9);
+		const desc = {
 			size: [w[0], w[1], w[2]],
 			mipLevelCount: w[3],
 			sampleCount: w[4],
 			dimension: OrblitWebGPU.dimensions[w[5]],
 			format: OrblitWebGPU.formats[w[6]],
 			usage: w[7],
-		});
-		return OrblitWebGPU.add('texture', texture);
+		};
+		if (w[8] < OrblitWebGPU.formats.length) {
+			desc.viewFormats = [OrblitWebGPU.formats[w[8]]];
+		}
+		return OrblitWebGPU.add('texture', OrblitWebGPU.device.createTexture(desc));
 	},
 
 	orblit_js_gpu_texture_view_create__proxy: 'sync',
@@ -568,8 +628,8 @@ const OrblitWebGPU = {
 	orblit_js_gpu_sampler_create__proxy: 'sync',
 	orblit_js_gpu_sampler_create__sig: 'ip',
 	orblit_js_gpu_sampler_create: function (p_desc) {
-		// min filter, mag filter, mip filter, address u, v, w, compare (0 none, else 1 + function)
-		const w = OrblitWebGPU.words(p_desc, 7);
+		// min filter, mag filter, mip filter, address u, v, w, compare (0 none, else 1 + function), anisotropy, lod min, lod max
+		const w = OrblitWebGPU.words(p_desc, 10);
 		const o = OrblitWebGPU;
 		const desc = {
 			minFilter: o.filters[w[0]],
@@ -578,6 +638,9 @@ const OrblitWebGPU = {
 			addressModeU: o.address_modes[w[3]],
 			addressModeV: o.address_modes[w[4]],
 			addressModeW: o.address_modes[w[5]],
+			maxAnisotropy: w[7],
+			lodMinClamp: HEAPF32[(p_desc >> 2) + 8],
+			lodMaxClamp: HEAPF32[(p_desc >> 2) + 9],
 		};
 		if (w[6]) {
 			desc.compare = o.compare[w[6] - 1];

@@ -5,6 +5,7 @@
 // dist/scripts/webgpu_binding_test.mjs builds it with Emscripten and runs it in Chrome.
 
 #include "engine/backends/webgpu/test/cache_test.h"
+#include "engine/backends/webgpu/test/format_test.h"
 #include "engine/backends/webgpu/test/render_test.h"
 #include "engine/backends/webgpu/webgpu_binding.h"
 
@@ -68,6 +69,7 @@ enum class Step {
 	WAIT_DEVICE,
 	WAIT_PIPELINE,
 	WAIT_MAP,
+	WAIT_FORMATS,
 	WAIT_RENDER,
 	WAIT_ERROR,
 	DONE,
@@ -190,6 +192,15 @@ static void on_map() {
 	check(error_count() == 0, "no validation error so far");
 	failures += cache_test_run();
 	check(live_count() == 0, "no handle is left after the cache test");
+	format_test_start();
+	run.step = Step::WAIT_FORMATS;
+}
+
+static void on_formats() {
+	if (format_test_step()) {
+		return;
+	}
+	failures += format_test_failures();
 	render_test_start();
 	run.step = Step::WAIT_RENDER;
 }
@@ -243,6 +254,9 @@ static void loop() {
 			break;
 		case Step::WAIT_MAP:
 			on_map();
+			break;
+		case Step::WAIT_FORMATS:
+			on_formats();
 			break;
 		case Step::WAIT_RENDER:
 			on_render();

@@ -15,6 +15,8 @@ extern void orblit_js_gpu_release(int p_id);
 extern int orblit_js_gpu_live_count();
 extern int orblit_js_gpu_error_count();
 extern int orblit_js_gpu_last_error(char *r_buf, int p_cap);
+extern int orblit_js_gpu_device_limit(const char *p_name);
+extern int orblit_js_gpu_device_has_feature(const char *p_name);
 extern int orblit_js_gpu_buffer_create(uint32_t p_size, uint32_t p_usage, int p_mapped);
 extern void orblit_js_gpu_buffer_write(int p_buffer, uint32_t p_offset, const void *p_src, uint32_t p_size);
 extern int orblit_js_gpu_buffer_map_async(int p_buffer, uint32_t p_mode, uint32_t p_offset, uint32_t p_size);
@@ -177,6 +179,88 @@ enum class Format : uint32_t {
 	DEPTH32_FLOAT,
 	RGB10A2_UNORM,
 	RG11B10_UFLOAT,
+	R8_SNORM,
+	R8_UINT,
+	R8_SINT,
+	RG8_SNORM,
+	RG8_UINT,
+	RG8_SINT,
+	RGBA8_SNORM,
+	RGBA8_UINT,
+	RGBA8_SINT,
+	R16_UINT,
+	R16_SINT,
+	RG16_UINT,
+	RG16_SINT,
+	RGBA16_UINT,
+	RGBA16_SINT,
+	R32_SINT,
+	RG32_UINT,
+	RG32_SINT,
+	RGBA32_SINT,
+	RGB10A2_UINT,
+	RGB9E5_UFLOAT,
+	STENCIL8,
+	DEPTH32_FLOAT_STENCIL8,
+	R16_UNORM,
+	R16_SNORM,
+	RG16_UNORM,
+	RG16_SNORM,
+	RGBA16_UNORM,
+	RGBA16_SNORM,
+	BC1_RGBA_UNORM,
+	BC1_RGBA_UNORM_SRGB,
+	BC2_RGBA_UNORM,
+	BC2_RGBA_UNORM_SRGB,
+	BC3_RGBA_UNORM,
+	BC3_RGBA_UNORM_SRGB,
+	BC4_R_UNORM,
+	BC4_R_SNORM,
+	BC5_RG_UNORM,
+	BC5_RG_SNORM,
+	BC6H_RGB_UFLOAT,
+	BC6H_RGB_FLOAT,
+	BC7_RGBA_UNORM,
+	BC7_RGBA_UNORM_SRGB,
+	ETC2_RGB8_UNORM,
+	ETC2_RGB8_UNORM_SRGB,
+	ETC2_RGB8A1_UNORM,
+	ETC2_RGB8A1_UNORM_SRGB,
+	ETC2_RGBA8_UNORM,
+	ETC2_RGBA8_UNORM_SRGB,
+	EAC_R11_UNORM,
+	EAC_R11_SNORM,
+	EAC_RG11_UNORM,
+	EAC_RG11_SNORM,
+	ASTC_4X4_UNORM,
+	ASTC_4X4_UNORM_SRGB,
+	ASTC_5X4_UNORM,
+	ASTC_5X4_UNORM_SRGB,
+	ASTC_5X5_UNORM,
+	ASTC_5X5_UNORM_SRGB,
+	ASTC_6X5_UNORM,
+	ASTC_6X5_UNORM_SRGB,
+	ASTC_6X6_UNORM,
+	ASTC_6X6_UNORM_SRGB,
+	ASTC_8X5_UNORM,
+	ASTC_8X5_UNORM_SRGB,
+	ASTC_8X6_UNORM,
+	ASTC_8X6_UNORM_SRGB,
+	ASTC_8X8_UNORM,
+	ASTC_8X8_UNORM_SRGB,
+	ASTC_10X5_UNORM,
+	ASTC_10X5_UNORM_SRGB,
+	ASTC_10X6_UNORM,
+	ASTC_10X6_UNORM_SRGB,
+	ASTC_10X8_UNORM,
+	ASTC_10X8_UNORM_SRGB,
+	ASTC_10X10_UNORM,
+	ASTC_10X10_UNORM_SRGB,
+	ASTC_12X10_UNORM,
+	ASTC_12X10_UNORM_SRGB,
+	ASTC_12X12_UNORM,
+	ASTC_12X12_UNORM_SRGB,
+	FORMAT_COUNT,
 };
 
 enum class Dimension : uint32_t {
@@ -204,6 +288,8 @@ struct TextureDesc {
 	Dimension dimension = Dimension::D2;
 	Format format = Format::RGBA8_UNORM;
 	uint32_t usage = 0;
+	// The one other format a view may read the texture as. WebGPU allows the sRGB twin of the format.
+	Format view_format = Format::FORMAT_COUNT;
 };
 
 struct TextureViewDesc {
@@ -235,6 +321,10 @@ struct SamplerDesc {
 	AddressMode address_w = AddressMode::CLAMP_TO_EDGE;
 	// Zero is no comparison. Otherwise one plus the function, never to always.
 	uint32_t compare = 0;
+	// Above one the filters must all be linear.
+	uint32_t anisotropy = 1;
+	float lod_min = 0.0f;
+	float lod_max = 32.0f;
 };
 
 enum class BufferBindingType : uint32_t {
@@ -332,6 +422,10 @@ template <Kind K>
 [[nodiscard]] int live_count();
 [[nodiscard]] int error_count();
 int last_error(char *r_buf, int p_cap);
+
+// The value the device was created with, cut to 32 bits. Zero for a name the device does not have.
+[[nodiscard]] uint32_t device_limit(const char *p_name);
+[[nodiscard]] bool device_has_feature(const char *p_feature);
 
 [[nodiscard]] Buffer buffer_create(uint32_t p_size, uint32_t p_usage, bool p_mapped_at_creation = false);
 void buffer_write(const Buffer &p_buffer, uint32_t p_offset, const void *p_src, uint32_t p_size);
