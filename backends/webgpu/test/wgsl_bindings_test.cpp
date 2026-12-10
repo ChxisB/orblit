@@ -133,12 +133,14 @@ void check_unknown_declarations() {
 	check(!parse("@group(0) @binding(0) var t : texture_storage_2d<rgba8unorm, sideways>;", bindings), "an unknown storage access is refused");
 	check(!parse("@group(0) @binding(0) var t : binding_array<sampler, 4>;", bindings), "a binding array is refused");
 	check(parse("fn main() {}\n// @group(0) is only text here\n", bindings) && bindings.empty(), "a module with no resources is empty");
+	check(parse("\t@group(2) @binding(4) var<uniform> x : i32;", bindings) && bindings.size() == 1 && bindings[0].group == 2, "an indented declaration is read");
 }
 
 void check_override_ids() {
 	const std::vector<uint32_t> ids = wgsl_parse_override_ids(OVERRIDES);
 	check(ids.size() == 3 && ids[0] == 5 && ids[1] == 7 && ids[2] == 9, "the override ids of a module are read in order");
 	check(wgsl_parse_override_ids(ALL_KINDS).empty(), "a module with no overrides has no ids");
+	check(wgsl_parse_override_ids("  @id(3) override x : f32 = 1.0;").size() == 1, "an indented override is read");
 }
 
 // A binding both stages declare is one entry seen by both. A binding they declare differently is refused.

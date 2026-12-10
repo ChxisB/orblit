@@ -6,7 +6,7 @@
 namespace WebGPU {
 
 static_assert(sizeof(TextureDesc) == 9 * sizeof(uint32_t), "The JavaScript side reads nine values.");
-static_assert(sizeof(TextureViewDesc) == 6 * sizeof(uint32_t), "The JavaScript side reads six values.");
+static_assert(sizeof(TextureViewDesc) == 7 * sizeof(uint32_t), "The JavaScript side reads seven values.");
 static_assert(sizeof(SamplerDesc) == 10 * sizeof(uint32_t), "The JavaScript side reads ten values.");
 static_assert(sizeof(BindGroupLayoutEntry) == 6 * sizeof(uint32_t), "The JavaScript side reads six values an entry.");
 static_assert(sizeof(BindGroupEntry) == 6 * sizeof(uint32_t), "The JavaScript side reads six values an entry.");
@@ -194,10 +194,6 @@ Future render_pipeline_create_async(const uint32_t *in_words, int in_count) {
 
 void encode(const CommandEncoder &in_encoder, const uint32_t *in_words, int in_count) {
 	orblit_js_gpu_encode(in_encoder.get(), in_words, in_count);
-}
-
-RenderBundle bundle_record(const uint32_t *in_desc_arg, int in_desc_count, const uint32_t *in_words, int in_count) {
-	return RenderBundle(orblit_js_gpu_bundle_record(in_desc_arg, in_desc_count, in_words, in_count));
 }
 
 } //namespace WebGPU
