@@ -398,6 +398,29 @@ struct OrblitHeightMapShape3D : public OrblitConcaveShape3D {
 
 	void _build_accelerator();
 
+	// One byte per grid point. Bit 0 is the edge toward +x, bit 1 the edge toward +z, bit 2 the diagonal of the cell
+	// at the point and bit 3 the point itself. A set bit is a real feature. A clear bit is a seam of a flat surface.
+	Vector<uint8_t> real_features;
+
+	struct Triangle {
+		Vector3 vertex[3];
+		Vector3 normal;
+		bool valid = false;
+	};
+
+	// The triangles of one row of cells. Entry x + 1 is the cell at x and entry 0 is the cell off the grid.
+	struct CellRow {
+		LocalVector<Triangle> lower;
+		LocalVector<Triangle> upper;
+	};
+
+	[[nodiscard]] Triangle _get_triangle(int in_x_arg, int in_z, bool in_upper) const;
+	void _fill_row(int in_z, CellRow &out_row_arg) const;
+	[[nodiscard]] uint8_t _get_edge_bits(int in_x_arg, const CellRow &in_row_arg, const CellRow &in_below) const;
+	[[nodiscard]] bool _has_real_feature(int in_x_arg, int in_z, uint8_t in_bit) const;
+	[[nodiscard]] uint8_t _get_face_features(int in_x_arg, int in_z, bool in_upper) const;
+	void _find_seams();
+
 	template <typename ProcessFunction>
 	bool _intersect_grid_segment(ProcessFunction &in_process, const Vector3 &in_begin, const Vector3 &in_end_arg, int in_width_arg, int in_depth, const Vector3 &offset, Vector3 &out_point, Vector3 &out_normal) const;
 
