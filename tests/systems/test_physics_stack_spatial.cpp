@@ -1,0 +1,92 @@
+/**************************************************************************/
+/*  test_physics_stack_spatial.cpp                                        */
+
+#include "tests/test_macros.h"
+
+TEST_FORCE_LINK(test_physics_stack_spatial)
+
+#include "modules/modules_enabled.gen.h" // For physics 3D.
+
+#ifdef MODULE_PHYSICS_SPATIAL_ENABLED
+
+#include "systems/physics_spatial/physics_system_spatial.h"
+
+namespace TestPhysicsStackSpatial {
+
+struct Settled {
+	double top_height = 0.0;
+	bool asleep = true;
+};
+
+static RID add_box(PhysicsSystem3D *p_system, const RID &p_space, const RID &p_shape, const Transform3D &p_at) {
+	const RID box = p_system->body_create();
+	p_system->body_set_mode(box, PS3DE::BODY_MODE_RIGID);
+	p_system->body_set_space(box, p_space);
+	p_system->body_add_shape(box, p_shape);
+	p_system->body_set_state(box, PS3DE::BODY_STATE_TRANSFORM, p_at);
+	return box;
+}
+
+// Places cubes of the given half size over a floor, then steps them.
+static Settled settle(real_t p_half, const LocalVector<Transform3D> &p_starts, int p_steps) {
+	PhysicsSystem3D *system = PhysicsSystem3D::get_singleton();
+	const RID space = system->space_create();
+	system->space_set_active(space, true);
+	const RID floor_shape = system->box_shape_create();
+	system->shape_set_data(floor_shape, Vector3(40, 0.5, 40));
+	const RID box_shape = system->box_shape_create();
+	system->shape_set_data(box_shape, Vector3(p_half, p_half, p_half));
+
+	const RID floor = add_box(system, space, floor_shape, Transform3D(Basis(), Vector3(0, -0.5, 0)));
+	system->body_set_mode(floor, PS3DE::BODY_MODE_STATIC);
+	LocalVector<RID> boxes;
+	for (const Transform3D &start : p_starts) {
+		boxes.push_back(add_box(system, space, box_shape, start));
+	}
+	for (int i = 0; i < p_steps; i++) {
+		system->end_sync();
+		system->step(1.0 / 60.0);
+		system->sync();
+		system->flush_queries();
+	}
+
+	Settled settled;
+	for (const RID &box : boxes) {
+		const Transform3D at = system->body_get_state(box, PS3DE::BODY_STATE_TRANSFORM);
+		settled.top_height = MAX(settled.top_height, at.origin.y + p_half);
+		settled.asleep = settled.asleep && bool(system->body_get_state(box, PS3DE::BODY_STATE_SLEEPING));
+		system->free_rid(box);
+	}
+	system->free_rid(floor);
+	system->free_rid(box_shape);
+	system->free_rid(floor_shape);
+	system->free_rid(space);
+	return settled;
+}
+
+TEST_CASE("[Stage][PhysicsSystem3D] A tower of ten cubes keeps its height") {
+	LocalVector<Transform3D> starts;
+	for (int i = 0; i < 10; i++) {
+		starts.push_back(Transform3D(Basis(), Vector3(0, 0.5 + i, 0)));
+	}
+	const real_t height = settle(0.5, starts, 600).top_height;
+	CHECK(height > 10.0 - 0.014);
+	CHECK(height < 10.0 + 0.001);
+}
+
+// Small boxes dropped from a loose lattice tumble into short columns. A spring stiff enough for every pair keeps those
+// columns shaking, so the pile never sleeps.
+TEST_CASE("[Stage][PhysicsSystem3D] A dropped pile of small cubes falls asleep") {
+	LocalVector<Transform3D> starts;
+	for (int i = 0; i < 500; i++) {
+		// Each box sits a little off the lattice, so the layers do not land square on each other.
+		const real_t nudge_x = 0.01 * ((i * 7) % 11 - 5);
+		const real_t nudge_z = 0.01 * ((i * 5) % 11 - 5);
+		starts.push_back(Transform3D(Basis(), Vector3(-3.6 + 0.8 * (i % 10) + nudge_x, 1.0 + 0.8 * (i / 100), -3.6 + 0.8 * ((i / 10) % 10) + nudge_z)));
+	}
+	CHECK(settle(0.25, starts, 480).asleep);
+}
+
+} // namespace TestPhysicsStackSpatial
+
+#endif // MODULE_PHYSICS_SPATIAL_ENABLED

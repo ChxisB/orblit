@@ -1,646 +1,179 @@
 /**************************************************************************/
 /*  generic_6dof_joint_spatial.cpp                                             */
 
-/*
-Adapted to Orblit from the Bullet library.
-*/
-
-/*
-Bullet Continuous Collision Detection and Physics Library
-Copyright (c) 2003-2006 Erwin Coumans  http://continuousphysics.com/Bullet/
-
-This software is provided 'as-is', without any express or implied warranty.
-In no event will the authors be held liable for any damages arising from the use of this software.
-Permission is granted to anyone to use this software for any purpose,
-including commercial applications, and to alter it and redistribute it freely,
-subject to the following restrictions:
-
-1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
-2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
-3. This notice may not be removed or altered from any source distribution.
-*/
-
-/*
-2007-09-09
-OrblitGeneric6DOFJoint3D Refactored by Francisco Le?n
-email: projectileman@yahoo.com
-http://gimpact.sf.net
-*/
-
 #include "generic_6dof_joint_spatial.h"
 
-#define GENERIC_D6_DISABLE_WARMSTARTING 1
+#include <cstring>
 
-//////////////////////////// OrblitG6DOFRotationalLimitMotor3D ////////////////////////////////////
+namespace {
 
-int OrblitG6DOFRotationalLimitMotor3D::testLimitValue(real_t test_value) {
-	if (m_loLimit > m_hiLimit) {
-		m_currentLimit = 0; //Free from violation
-		return 0;
-	}
+// A stop this far out can never be reached. Skipping it keeps the huge default range out of the solve.
+constexpr real_t UNBOUNDED = 1e29;
 
-	if (test_value < m_loLimit) {
-		m_currentLimit = 1; //low limit violation
-		m_currentLimitError = test_value - m_loLimit;
-		return 1;
-	} else if (test_value > m_hiLimit) {
-		m_currentLimit = 2; //High limit violation
-		m_currentLimitError = test_value - m_hiLimit;
-		return 2;
-	};
+// In the order of the parameter enum.
+constexpr real_t DEFAULT_PARAMS[PS3DE::G6DOF_JOINT_MAX] = {
+	0.0, 0.0, 0.7, 0.5, 1.0, 0.0, 0.0, 0.0, 0.0, // Linear: stops, softness, restitution, damping, motor, spring.
+	-1e30, 1e30, 0.5, 1.0, 0.0, 300.0, 0.5, 0.0, 0.0, 0.0, 0.0, // Angular, the same and the force limit and ERP.
+	FLT_MAX, FLT_MAX // The linear force limit and the angular torque limit of the drives.
+};
 
-	m_currentLimit = 0; //Free from violation
-	return 0;
-}
+// In the order of the flag enum.
+constexpr bool DEFAULT_FLAGS[PS3DE::G6DOF_JOINT_FLAG_MAX] = { true, false, false, false, false, false };
 
-real_t OrblitG6DOFRotationalLimitMotor3D::solveAngularLimits(
-		real_t timeStep, Vector3 &axis, real_t jacDiagABInv,
-		OrblitBody3D *body0, OrblitBody3D *body1, bool p_body0_dynamic, bool p_body1_dynamic) {
-	if (!needApplyTorques()) {
-		return 0.0f;
-	}
+} // namespace
 
-	real_t target_velocity = m_targetVelocity;
-	real_t maxMotorForce = m_maxMotorForce;
-
-	//current error correction
-	if (m_currentLimit != 0) {
-		target_velocity = -m_ERP * m_currentLimitError / (timeStep);
-		maxMotorForce = m_maxLimitForce;
-	}
-
-	maxMotorForce *= timeStep;
-
-	// current velocity difference
-	Vector3 vel_diff = body0->get_angular_velocity();
-	if (body1) {
-		vel_diff -= body1->get_angular_velocity();
-	}
-
-	real_t rel_vel = axis.dot(vel_diff);
-
-	// correction velocity
-	real_t motor_relvel = m_limitSoftness * (target_velocity - m_damping * rel_vel);
-
-	if (Math::is_zero_approx(motor_relvel)) {
-		return 0.0f; //no need for applying force
-	}
-
-	// correction impulse
-	real_t unclippedMotorImpulse = (1 + m_bounce) * motor_relvel * jacDiagABInv;
-
-	// clip correction impulse
-	real_t clippedMotorImpulse;
-
-	///@todo: should clip against accumulated impulse
-	if (unclippedMotorImpulse > 0.0f) {
-		clippedMotorImpulse = unclippedMotorImpulse > maxMotorForce ? maxMotorForce : unclippedMotorImpulse;
-	} else {
-		clippedMotorImpulse = unclippedMotorImpulse < -maxMotorForce ? -maxMotorForce : unclippedMotorImpulse;
-	}
-
-	// sort with accumulated impulses
-	real_t lo = real_t(-1e30);
-	real_t hi = real_t(1e30);
-
-	real_t oldaccumImpulse = m_accumulatedImpulse;
-	real_t sum = oldaccumImpulse + clippedMotorImpulse;
-	m_accumulatedImpulse = sum > hi ? real_t(0.) : (sum < lo ? real_t(0.) : sum);
-
-	clippedMotorImpulse = m_accumulatedImpulse - oldaccumImpulse;
-
-	Vector3 motorImp = clippedMotorImpulse * axis;
-
-	if (p_body0_dynamic) {
-		body0->apply_torque_impulse(motorImp);
-	}
-	if (body1 && p_body1_dynamic) {
-		body1->apply_torque_impulse(-motorImp);
-	}
-
-	return clippedMotorImpulse;
-}
-
-//////////////////////////// OrblitG6DOFTranslationalLimitMotor3D ////////////////////////////////////
-
-real_t OrblitG6DOFTranslationalLimitMotor3D::solveLinearAxis(
-		real_t timeStep,
-		real_t jacDiagABInv,
-		OrblitBody3D *body1, const Vector3 &pointInA,
-		OrblitBody3D *body2, const Vector3 &pointInB,
-		bool p_body1_dynamic, bool p_body2_dynamic,
-		int limit_index,
-		const Vector3 &axis_normal_on_a,
-		const Vector3 &anchorPos) {
-	///find relative velocity
-	//    Vector3 rel_pos1 = pointInA - body1->get_transform().origin;
-	//    Vector3 rel_pos2 = pointInB - body2->get_transform().origin;
-	Vector3 rel_pos1 = anchorPos - body1->get_transform().origin;
-	Vector3 rel_pos2 = anchorPos - body2->get_transform().origin;
-
-	Vector3 vel1 = body1->get_velocity_in_local_point(rel_pos1);
-	Vector3 vel2 = body2->get_velocity_in_local_point(rel_pos2);
-	Vector3 vel = vel1 - vel2;
-
-	real_t rel_vel = axis_normal_on_a.dot(vel);
-
-	/// apply displacement correction
-
-	//positional error (zeroth order error)
-	real_t depth = -(pointInA - pointInB).dot(axis_normal_on_a);
-	real_t lo = real_t(-1e30);
-	real_t hi = real_t(1e30);
-
-	real_t minLimit = m_lowerLimit[limit_index];
-	real_t maxLimit = m_upperLimit[limit_index];
-
-	//handle the limits
-	if (minLimit < maxLimit) {
-		{
-			if (depth > maxLimit) {
-				depth -= maxLimit;
-				lo = real_t(0.);
-
-			} else {
-				if (depth < minLimit) {
-					depth -= minLimit;
-					hi = real_t(0.);
-				} else {
-					return 0.0f;
-				}
-			}
-		}
-	}
-
-	real_t normalImpulse = m_limitSoftness[limit_index] * (m_restitution[limit_index] * depth / timeStep - m_damping[limit_index] * rel_vel) * jacDiagABInv;
-
-	real_t oldNormalImpulse = m_accumulatedImpulse[limit_index];
-	real_t sum = oldNormalImpulse + normalImpulse;
-	m_accumulatedImpulse[limit_index] = sum > hi ? real_t(0.) : (sum < lo ? real_t(0.) : sum);
-	normalImpulse = m_accumulatedImpulse[limit_index] - oldNormalImpulse;
-
-	Vector3 impulse_vector = axis_normal_on_a * normalImpulse;
-	if (p_body1_dynamic) {
-		body1->apply_impulse(impulse_vector, rel_pos1);
-	}
-	if (p_body2_dynamic) {
-		body2->apply_impulse(-impulse_vector, rel_pos2);
-	}
-	return normalImpulse;
-}
-
-//////////////////////////// OrblitGeneric6DOFJoint3D ////////////////////////////////////
-
-OrblitGeneric6DOFJoint3D::OrblitGeneric6DOFJoint3D(OrblitBody3D *rbA, OrblitBody3D *rbB, const Transform3D &frameInA, const Transform3D &frameInB, bool useLinearReferenceFrameA) :
-		OrblitJoint3D(_arr, 2),
-		m_frameInA(frameInA),
-		m_frameInB(frameInB),
-		m_useLinearReferenceFrameA(useLinearReferenceFrameA) {
-	A = rbA;
-	B = rbB;
-	A->add_constraint(this, 0);
-	B->add_constraint(this, 1);
-}
-
-void OrblitGeneric6DOFJoint3D::calculateAngleInfo() {
-	Basis relative_frame = m_calculatedTransformB.basis.inverse() * m_calculatedTransformA.basis;
-
-	m_calculatedAxisAngleDiff = relative_frame.get_euler(EulerOrder::XYZ);
-
-	// in euler angle mode we do not actually constrain the angular velocity
-	// along the axes axis[0] and axis[2] (although we do use axis[1]) :
-	//
-	//    to get			constrain w2-w1 along		...not
-	//    ------			---------------------		------
-	//    d(angle[0])/dt = 0	ax[1] x ax[2]			ax[0]
-	//    d(angle[1])/dt = 0	ax[1]
-	//    d(angle[2])/dt = 0	ax[0] x ax[1]			ax[2]
-	//
-	// constraining w2-w1 along an axis 'a' means that a'*(w2-w1)=0.
-	// to prove the result for angle[0], write the expression for angle[0] from
-	// GetInfo1 then take the derivative. to prove this for angle[2] it is
-	// easier to take the euler rate expression for d(angle[2])/dt with respect
-	// to the components of w and set that to 0.
-
-	Vector3 axis0 = m_calculatedTransformB.basis.get_column(0);
-	Vector3 axis2 = m_calculatedTransformA.basis.get_column(2);
-
-	m_calculatedAxis[1] = axis2.cross(axis0);
-	m_calculatedAxis[0] = m_calculatedAxis[1].cross(axis2);
-	m_calculatedAxis[2] = axis0.cross(m_calculatedAxis[1]);
-
-	/*
-	if(m_debugDrawer)
-	{
-		char buff[300];
-		sprintf(buff,"\n X: %.2f ; Y: %.2f ; Z: %.2f ",
-		m_calculatedAxisAngleDiff[0],
-		m_calculatedAxisAngleDiff[1],
-		m_calculatedAxisAngleDiff[2]);
-		m_debugDrawer->reportErrorWarning(buff);
-	}
-	*/
-}
-
-void OrblitGeneric6DOFJoint3D::calculateTransforms() {
-	m_calculatedTransformA = A->get_transform() * m_frameInA;
-	m_calculatedTransformB = B->get_transform() * m_frameInB;
-
-	calculateAngleInfo();
-}
-
-void OrblitGeneric6DOFJoint3D::buildLinearJacobian(
-		OrblitJacobianEntry3D &jacLinear, const Vector3 &normalWorld,
-		const Vector3 &pivotAInW, const Vector3 &pivotBInW) {
-	memnew_placement(
-			&jacLinear,
-			OrblitJacobianEntry3D(
-					A->get_principal_inertia_axes().transposed(),
-					B->get_principal_inertia_axes().transposed(),
-					pivotAInW - A->get_transform().origin - A->get_center_of_mass(),
-					pivotBInW - B->get_transform().origin - B->get_center_of_mass(),
-					normalWorld,
-					A->get_inv_inertia(),
-					A->get_inv_mass(),
-					B->get_inv_inertia(),
-					B->get_inv_mass()));
-}
-
-void OrblitGeneric6DOFJoint3D::buildAngularJacobian(
-		OrblitJacobianEntry3D &jacAngular, const Vector3 &jointAxisW) {
-	memnew_placement(
-			&jacAngular,
-			OrblitJacobianEntry3D(
-					jointAxisW,
-					A->get_principal_inertia_axes().transposed(),
-					B->get_principal_inertia_axes().transposed(),
-					A->get_inv_inertia(),
-					B->get_inv_inertia()));
-}
-
-bool OrblitGeneric6DOFJoint3D::testAngularLimitMotor(int axis_index) {
-	real_t angle = m_calculatedAxisAngleDiff[axis_index];
-
-	//test limits
-	m_angularLimits[axis_index].testLimitValue(angle);
-	return m_angularLimits[axis_index].needApplyTorques();
-}
-
-bool OrblitGeneric6DOFJoint3D::setup(real_t p_timestep) {
-	dynamic_A = (A->get_mode() > PS3DE::BODY_MODE_KINEMATIC);
-	dynamic_B = (B->get_mode() > PS3DE::BODY_MODE_KINEMATIC);
-
-	if (!dynamic_A && !dynamic_B) {
-		return false;
-	}
-
-	// Clear accumulated impulses for the next simulation step
-	m_linearLimits.m_accumulatedImpulse = Vector3(real_t(0.), real_t(0.), real_t(0.));
-	int i;
-	for (i = 0; i < 3; i++) {
-		m_angularLimits[i].m_accumulatedImpulse = real_t(0.);
-	}
-	//calculates transform
-	calculateTransforms();
-
-	//  const Vector3& pivotAInW = m_calculatedTransformA.origin;
-	//  const Vector3& pivotBInW = m_calculatedTransformB.origin;
-	calcAnchorPos();
-	Vector3 pivotAInW = m_AnchorPos;
-	Vector3 pivotBInW = m_AnchorPos;
-
-	// not used here
-	//    Vector3 rel_pos1 = pivotAInW - A->get_transform().origin;
-	//    Vector3 rel_pos2 = pivotBInW - B->get_transform().origin;
-
-	Vector3 normalWorld;
-	//linear part
-	for (i = 0; i < 3; i++) {
-		if (m_linearLimits.enable_limit[i] && m_linearLimits.isLimited(i)) {
-			if (m_useLinearReferenceFrameA) {
-				normalWorld = m_calculatedTransformA.basis.get_column(i);
-			} else {
-				normalWorld = m_calculatedTransformB.basis.get_column(i);
-			}
-
-			buildLinearJacobian(
-					m_jacLinear[i], normalWorld,
-					pivotAInW, pivotBInW);
-		}
-	}
-
-	// angular part
-	for (i = 0; i < 3; i++) {
-		//calculates error angle
-		if (m_angularLimits[i].m_enableLimit && testAngularLimitMotor(i)) {
-			normalWorld = getAxis(i);
-			// Create angular atom
-			buildAngularJacobian(m_jacAng[i], normalWorld);
-		}
-	}
-
-	return true;
-}
-
-void OrblitGeneric6DOFJoint3D::solve(real_t p_timestep) {
-	m_timeStep = p_timestep;
-
-	//calculateTransforms();
-
-	int i;
-
-	// linear
-
-	Vector3 pointInA = m_calculatedTransformA.origin;
-	Vector3 pointInB = m_calculatedTransformB.origin;
-
-	real_t jacDiagABInv;
-	Vector3 linear_axis;
-	for (i = 0; i < 3; i++) {
-		if (m_linearLimits.enable_limit[i] && m_linearLimits.isLimited(i)) {
-			jacDiagABInv = real_t(1.) / m_jacLinear[i].getDiagonal();
-
-			if (m_useLinearReferenceFrameA) {
-				linear_axis = m_calculatedTransformA.basis.get_column(i);
-			} else {
-				linear_axis = m_calculatedTransformB.basis.get_column(i);
-			}
-
-			m_linearLimits.solveLinearAxis(
-					m_timeStep,
-					jacDiagABInv,
-					A, pointInA,
-					B, pointInB,
-					dynamic_A, dynamic_B,
-					i, linear_axis, m_AnchorPos);
-		}
-	}
-
-	// angular
-	Vector3 angular_axis;
-	real_t angularJacDiagABInv;
-	for (i = 0; i < 3; i++) {
-		if (m_angularLimits[i].m_enableLimit && m_angularLimits[i].needApplyTorques()) {
-			// get axis
-			angular_axis = getAxis(i);
-
-			angularJacDiagABInv = real_t(1.) / m_jacAng[i].getDiagonal();
-
-			m_angularLimits[i].solveAngularLimits(m_timeStep, angular_axis, angularJacDiagABInv, A, B, dynamic_A, dynamic_B);
-		}
+OrblitGeneric6DOFJoint3D::OrblitGeneric6DOFJoint3D(OrblitBody3D *p_body_a, OrblitBody3D *p_body_b, const Transform3D &p_frame_a, const Transform3D &p_frame_b) :
+		OrblitJoint3D(p_body_a, p_body_b, p_frame_a, p_frame_b) {
+	for (uint32_t axis = 0; axis < 3; axis++) {
+		memcpy(params[axis], DEFAULT_PARAMS, sizeof(DEFAULT_PARAMS));
+		memcpy(flags[axis], DEFAULT_FLAGS, sizeof(DEFAULT_FLAGS));
 	}
 }
 
-void OrblitGeneric6DOFJoint3D::updateRHS(real_t timeStep) {
-	(void)timeStep;
-}
-
-Vector3 OrblitGeneric6DOFJoint3D::getAxis(int axis_index) const {
-	return m_calculatedAxis[axis_index];
-}
-
-real_t OrblitGeneric6DOFJoint3D::getAngle(int axis_index) const {
-	return m_calculatedAxisAngleDiff[axis_index];
-}
-
-void OrblitGeneric6DOFJoint3D::calcAnchorPos() {
-	real_t imA = A->get_inv_mass();
-	real_t imB = B->get_inv_mass();
-	real_t weight;
-	if (imB == real_t(0.0)) {
-		weight = real_t(1.0);
-	} else {
-		weight = imA / (imA + imB);
+OrblitGeneric6DOFJoint3D::Axis OrblitGeneric6DOFJoint3D::_linear_axis(const Pose &p_pose, uint32_t p_index) const {
+	const real_t *param = params[p_index];
+	const bool *flag = flags[p_index];
+	Axis axis;
+	axis.position = p_pose.separation.dot(_axis_of(p_pose.frame[0], p_index));
+	if (flag[PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT]) {
+		axis.lower = param[PS3DE::G6DOF_JOINT_LINEAR_LOWER_LIMIT];
+		axis.upper = param[PS3DE::G6DOF_JOINT_LINEAR_UPPER_LIMIT];
 	}
-	const Vector3 &pA = m_calculatedTransformA.origin;
-	const Vector3 &pB = m_calculatedTransformB.origin;
-	m_AnchorPos = pA * weight + pB * (real_t(1.0) - weight);
+	axis.motor = flag[PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR];
+	axis.spring = flag[PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING] && (param[PS3DE::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS] > 0.0 || param[PS3DE::G6DOF_JOINT_LINEAR_SPRING_DAMPING] > 0.0);
+	axis.speed = param[PS3DE::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY];
+	axis.stiffness = param[PS3DE::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS];
+	axis.damping = param[PS3DE::G6DOF_JOINT_LINEAR_SPRING_DAMPING];
+	axis.equilibrium = param[PS3DE::G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT];
+	axis.limit = param[PS3DE::G6DOF_JOINT_LINEAR_DRIVE_FORCE_LIMIT];
+	return axis;
+}
+
+OrblitGeneric6DOFJoint3D::Axis OrblitGeneric6DOFJoint3D::_angular_axis(const Pose &p_pose, uint32_t p_index) const {
+	const real_t *param = params[p_index];
+	const bool *flag = flags[p_index];
+	Axis axis;
+	// The scene's angle is the opposite of the right-handed turn, so every angle the caller gives is negated here.
+	// shortcut: the angle about one frame axis is read from that axis alone, which is exact only while the turn
+	// about the other two is small. Upgrade to a swing and twist split when a joint needs two wide limits at once.
+	axis.position = 2.0 * Math::atan2(p_pose.relative[p_index], p_pose.relative.w);
+	if (flag[PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT]) {
+		axis.lower = -param[PS3DE::G6DOF_JOINT_ANGULAR_UPPER_LIMIT];
+		axis.upper = -param[PS3DE::G6DOF_JOINT_ANGULAR_LOWER_LIMIT];
+	}
+	axis.motor = flag[PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_MOTOR];
+	axis.spring = flag[PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING] && (param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS] > 0.0 || param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_DAMPING] > 0.0);
+	axis.speed = -param[PS3DE::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY];
+	axis.stiffness = param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS];
+	axis.damping = param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_DAMPING];
+	axis.equilibrium = -param[PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT];
+	axis.limit = param[PS3DE::G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT];
+	return axis;
+}
+
+bool OrblitGeneric6DOFJoint3D::_is_active(const Axis &p_axis) {
+	return p_axis.lower <= p_axis.upper || p_axis.motor || p_axis.spring;
+}
+
+OrblitJoint3D::Aim OrblitGeneric6DOFJoint3D::_lock_aim(const Step &p_step, const Axis &p_axis) {
+	Aim aim;
+	aim.error = p_axis.position - p_axis.lower;
+	aim.soft = p_step.softness;
+	return aim;
+}
+
+OrblitJoint3D::Aim OrblitGeneric6DOFJoint3D::_drive_aim(const Step &p_step, const Row &p_row, const Axis &p_axis) {
+	Aim aim;
+	// The limit is a rate, so the whole step's impulse may hold the limit for the whole step.
+	const real_t most = MIN(p_axis.limit * p_step.delta, FLT_MAX);
+	aim.min_held = -most;
+	aim.max_held = most;
+	if (p_axis.motor) {
+		aim.speed = p_axis.speed;
+	}
+	if (p_axis.spring) {
+		aim.error = p_axis.position - p_axis.equilibrium;
+		aim.soft = _spring_of(p_axis.stiffness, p_axis.damping, p_row, p_step);
+	}
+	return aim;
+}
+
+void OrblitGeneric6DOFJoint3D::_solve_axis(const Solve &p_solve, const Row &p_row, const Axis &p_axis, real_t (&r_held)[SLOT_MAX]) const {
+	if (p_axis.motor || p_axis.spring) {
+		_solve_row(p_solve, p_row, _drive_aim(p_solve.step, p_row, p_axis), r_held[SLOT_DRIVE]);
+	}
+	if (p_axis.lower > p_axis.upper) {
+		return;
+	}
+	if (p_axis.lower == p_axis.upper) {
+		_solve_row(p_solve, p_row, _lock_aim(p_solve.step, p_axis), r_held[SLOT_LOWER]);
+		return;
+	}
+	if (p_axis.lower > -UNBOUNDED) {
+		_solve_row(p_solve, p_row, _stop_aim(p_solve.step, p_axis.position - p_axis.lower), r_held[SLOT_LOWER]);
+	}
+	if (p_axis.upper < UNBOUNDED) {
+		_solve_row(p_solve, _reversed(p_row), _stop_aim(p_solve.step, p_axis.upper - p_axis.position), r_held[SLOT_UPPER]);
+	}
+}
+
+void OrblitGeneric6DOFJoint3D::_solve_linear(const Solve &p_solve, uint32_t p_index) {
+	const Axis axis = _linear_axis(p_solve.pose, p_index);
+	if (_is_active(axis)) {
+		const Row row = _line_row(p_solve.pose, _axis_of(p_solve.pose.frame[0], p_index));
+		_solve_axis(p_solve, row, axis, held[p_index]);
+	}
+}
+
+void OrblitGeneric6DOFJoint3D::_solve_angular(const Solve &p_solve, uint32_t p_index) {
+	const Axis axis = _angular_axis(p_solve.pose, p_index);
+	if (_is_active(axis)) {
+		const Row row = _turn_row(_axis_of(p_solve.pose.frame[0], p_index));
+		_solve_axis(p_solve, row, axis, held[3 + p_index]);
+	}
+}
+
+void OrblitGeneric6DOFJoint3D::warm_start(Bodies &r_bodies) {
+	const Pose pose = _pose(r_bodies);
+	for (uint32_t index = 0; index < 3; index++) {
+		const Vector3 direction = _axis_of(pose.frame[0], index);
+		const real_t(&linear)[SLOT_MAX] = held[index];
+		const real_t(&angular)[SLOT_MAX] = held[3 + index];
+		_push(_line_row(pose, direction), linear[SLOT_LOWER] - linear[SLOT_UPPER] + linear[SLOT_DRIVE], r_bodies);
+		_push(_turn_row(direction), angular[SLOT_LOWER] - angular[SLOT_UPPER] + angular[SLOT_DRIVE], r_bodies);
+	}
+}
+
+void OrblitGeneric6DOFJoint3D::solve_substep(Bodies &r_bodies, const Step &p_step) {
+	const Solve solve = _begin(r_bodies, p_step);
+	for (uint32_t index = 0; index < 3; index++) {
+		_solve_angular(solve, index);
+	}
+	for (uint32_t index = 0; index < 3; index++) {
+		_solve_linear(solve, index);
+	}
 }
 
 void OrblitGeneric6DOFJoint3D::set_param(Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param, real_t p_value) {
 	ERR_FAIL_INDEX(p_axis, 3);
-	switch (p_param) {
-		case PS3DE::G6DOF_JOINT_LINEAR_LOWER_LIMIT: {
-			m_linearLimits.m_lowerLimit[p_axis] = p_value;
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_UPPER_LIMIT: {
-			m_linearLimits.m_upperLimit[p_axis] = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_LIMIT_SOFTNESS: {
-			m_linearLimits.m_limitSoftness[p_axis] = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_RESTITUTION: {
-			m_linearLimits.m_restitution[p_axis] = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_DAMPING: {
-			m_linearLimits.m_damping[p_axis] = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_LOWER_LIMIT: {
-			m_angularLimits[p_axis].m_loLimit = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_UPPER_LIMIT: {
-			m_angularLimits[p_axis].m_hiLimit = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_LIMIT_SOFTNESS: {
-			m_angularLimits[p_axis].m_limitSoftness = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_DAMPING: {
-			m_angularLimits[p_axis].m_damping = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_RESTITUTION: {
-			m_angularLimits[p_axis].m_bounce = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_FORCE_LIMIT: {
-			m_angularLimits[p_axis].m_maxLimitForce = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_ERP: {
-			m_angularLimits[p_axis].m_ERP = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY: {
-			m_angularLimits[p_axis].m_targetVelocity = p_value;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_SPRING_DAMPING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_SPRING_DAMPING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_DRIVE_FORCE_LIMIT: {
-			m_linearDriveForceLimit[p_axis] = p_value;
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT: {
-			m_angularDriveTorqueLimit[p_axis] = p_value;
-		} break;
-		case PS3DE::G6DOF_JOINT_MAX:
-			break; // Can't happen, but silences warning
-	}
+	ERR_FAIL_INDEX(p_param, PS3DE::G6DOF_JOINT_MAX);
+	params[p_axis][p_param] = p_value;
 }
 
 real_t OrblitGeneric6DOFJoint3D::get_param(Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param) const {
-	ERR_FAIL_INDEX_V(p_axis, 3, 0);
-	switch (p_param) {
-		case PS3DE::G6DOF_JOINT_LINEAR_LOWER_LIMIT: {
-			return m_linearLimits.m_lowerLimit[p_axis];
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_UPPER_LIMIT: {
-			return m_linearLimits.m_upperLimit[p_axis];
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_LIMIT_SOFTNESS: {
-			return m_linearLimits.m_limitSoftness[p_axis];
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_RESTITUTION: {
-			return m_linearLimits.m_restitution[p_axis];
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_DAMPING: {
-			return m_linearLimits.m_damping[p_axis];
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_LOWER_LIMIT: {
-			return m_angularLimits[p_axis].m_loLimit;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_UPPER_LIMIT: {
-			return m_angularLimits[p_axis].m_hiLimit;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_LIMIT_SOFTNESS: {
-			return m_angularLimits[p_axis].m_limitSoftness;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_DAMPING: {
-			return m_angularLimits[p_axis].m_damping;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_RESTITUTION: {
-			return m_angularLimits[p_axis].m_bounce;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_FORCE_LIMIT: {
-			return m_angularLimits[p_axis].m_maxLimitForce;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_ERP: {
-			return m_angularLimits[p_axis].m_ERP;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_MOTOR_TARGET_VELOCITY: {
-			return m_angularLimits[p_axis].m_targetVelocity;
-
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_SPRING_DAMPING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_SPRING_EQUILIBRIUM_POINT: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_SPRING_STIFFNESS: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_SPRING_DAMPING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_SPRING_EQUILIBRIUM_POINT: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_LINEAR_DRIVE_FORCE_LIMIT: {
-			return m_linearDriveForceLimit[p_axis];
-		} break;
-		case PS3DE::G6DOF_JOINT_ANGULAR_DRIVE_TORQUE_LIMIT: {
-			return m_angularDriveTorqueLimit[p_axis];
-		} break;
-		case PS3DE::G6DOF_JOINT_MAX:
-			break; // Can't happen, but silences warning
-	}
-	return 0;
+	ERR_FAIL_INDEX_V(p_axis, 3, 0.0);
+	ERR_FAIL_INDEX_V(p_param, PS3DE::G6DOF_JOINT_MAX, 0.0);
+	return params[p_axis][p_param];
 }
 
 void OrblitGeneric6DOFJoint3D::set_flag(Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag, bool p_value) {
 	ERR_FAIL_INDEX(p_axis, 3);
-
-	switch (p_flag) {
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT: {
-			m_linearLimits.enable_limit[p_axis] = p_value;
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT: {
-			m_angularLimits[p_axis].m_enableLimit = p_value;
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_MOTOR: {
-			m_angularLimits[p_axis].m_enableMotor = p_value;
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_MAX:
-			break; // Can't happen, but silences warning
-	}
+	ERR_FAIL_INDEX(p_flag, PS3DE::G6DOF_JOINT_FLAG_MAX);
+	flags[p_axis][p_flag] = p_value;
 }
 
 bool OrblitGeneric6DOFJoint3D::get_flag(Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag) const {
 	ERR_FAIL_INDEX_V(p_axis, 3, false);
-	switch (p_flag) {
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT: {
-			return m_linearLimits.enable_limit[p_axis];
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT: {
-			return m_angularLimits[p_axis].m_enableLimit;
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_MOTOR: {
-			return m_angularLimits[p_axis].m_enableMotor;
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_SPRING: {
-			// Not implemented in OrblitPhysics3D backend
-		} break;
-		case PS3DE::G6DOF_JOINT_FLAG_MAX:
-			break; // Can't happen, but silences warning
-	}
-
-	return false;
+	ERR_FAIL_INDEX_V(p_flag, PS3DE::G6DOF_JOINT_FLAG_MAX, false);
+	return flags[p_axis][p_flag];
 }

@@ -1608,6 +1608,9 @@ void JoltPhysicsSystem3D::finish() {
 	}
 
 	if (job_system != nullptr) {
+		// Finished jobs wait on a list that every job system shares. Drain it, or the next system pops pointers into
+		// this one's freed storage.
+		job_system->post_step();
 		delete job_system;
 		job_system = nullptr;
 	}
