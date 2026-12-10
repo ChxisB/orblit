@@ -24,6 +24,9 @@
 			- [b]Project:[/b] The size of the canvas is dependent on the [ProjectSettings].
 			- [b]Adaptive:[/b] The canvas is automatically resized to fit as much of the web page as possible.
 		</member>
+		<member name="html/compress_download" type="bool" setter="" getter="">
+			If [code]true[/code], the [code].wasm[/code] and [code].opack[/code] files are written gzip compressed under their usual names, and the page decodes them with the browser's [code]DecompressionStream[/code]. This halves the download on any static host. A custom HTML shell that fetches either file itself must handle the compressed bytes, or turn this off.
+		</member>
 		<member name="html/custom_html_shell" type="String" setter="" getter="">
 			The custom HTML page that wraps the exported web build. If left empty, the default HTML shell is used.
 			For more information, see the [url=$DOCS_URL/tutorials/platform/web/customizing_html5_shell.html]Customizing HTML5 Shell[/url] tutorial.
