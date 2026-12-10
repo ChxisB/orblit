@@ -29,17 +29,14 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 		Vector3 n; // Normal
 		real_t area = 0.0; // Area
 		real_t im = 0.0; // 1/mass
-		DynamicBVH::ID leaf; // Leaf data
 		uint32_t index = 0;
 	};
 
 	struct Link {
-		Vector3 c3; // gradient
 		Node *n[2] = { nullptr, nullptr }; // Node pointers
 		real_t rl = 0.0; // Rest length
 		real_t c0 = 0.0; // (ima+imb)*kLST
 		real_t c1 = 0.0; // rl^2
-		real_t c2 = 0.0; // |gradient|^2/c0
 	};
 
 	struct Face {
@@ -55,12 +52,12 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 	LocalVector<Link> links;
 	LocalVector<Face> faces;
 
-	DynamicBVH node_tree;
 	DynamicBVH face_tree;
 
 	LocalVector<uint32_t> map_visual_to_physics;
 
 	AABB bounds;
+	real_t step_delta = 0.0; // The last step, which sets how far a node reaches.
 
 	real_t collision_margin = 0.05;
 
@@ -189,7 +186,6 @@ public:
 	void predict_motion(real_t p_delta);
 	void solve_constraints(real_t p_delta);
 
-	_FORCE_INLINE_ uint32_t get_node_index(void *p_node) const { return static_cast<Node *>(p_node)->index; }
 	_FORCE_INLINE_ uint32_t get_face_index(void *p_face) const { return static_cast<Face *>(p_face)->index; }
 
 	// Return true to stop the query.
@@ -217,15 +213,14 @@ private:
 	void apply_forces(const LocalVector<OrblitArea3D *> &p_wind_areas);
 
 	bool create_from_trimesh(const Vector<int> &p_indices, const Vector<Vector3> &p_vertices);
-	void generate_bending_constraints(int p_distance);
+	void generate_bending_constraints();
 	void reoptimize_link_order();
 	void append_link(uint32_t p_node1, uint32_t p_node2);
 	void append_face(uint32_t p_node1, uint32_t p_node2, uint32_t p_node3);
 
-	void solve_links(real_t kst, real_t ti);
+	void solve_links();
 
 	void initialize_face_tree();
-	void update_face_tree(real_t p_delta);
 
 	void initialize_shape(bool p_force_move = true);
 	void deinitialize_shape();
