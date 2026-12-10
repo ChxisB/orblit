@@ -10,7 +10,7 @@
 #define collision_solver sat_calculate_penetration
 //#define collision_solver gjk_epa_calculate_penetration
 
-bool OrblitCollisionSolver3D::solve_static_world_boundary(const OrblitShape3D *in_shape_A, const Transform3D &in_transform_A, const OrblitShape3D *in_shape_B, const Transform3D &in_transform_B, CallbackResult in_result_callback, void *in_userdata, bool in_swap_result, real_t in_margin) {
+bool OrblitCollisionSolver3D::solve_static_world_boundary(const OrblitShape3D *in_shape_A, const Transform3D &in_transform_A, const OrblitShape3D *in_shape_B, const Transform3D &in_transform_B, CallbackResult in_result_callback, void *in_userdata, bool in_swap_result, real_t in_margin, real_t in_plane_margin) {
 	const OrblitWorldBoundaryShape3D *world_boundary = static_cast<const OrblitWorldBoundaryShape3D *>(in_shape_A);
 	if (in_shape_B->get_type() == PS3DE::SHAPE_WORLD_BOUNDARY) {
 		return false;
@@ -42,14 +42,14 @@ bool OrblitCollisionSolver3D::solve_static_world_boundary(const OrblitShape3D *i
 	bool found = false;
 
 	for (int i = 0; i < support_count; i++) {
-		supports[i] += in_margin * supports[i].normalized();
-		supports[i] = in_transform_B.xform(supports[i]);
+		// The margins grow each side toward the other, so the reported points sit the margin deeper than the shapes.
+		supports[i] = in_transform_B.xform(supports[i]) - p.normal * in_margin;
 		if (p.distance_to(supports[i]) >= 0) {
 			continue;
 		}
 		found = true;
 
-		Vector3 support_A = p.project(supports[i]);
+		Vector3 support_A = p.project(supports[i]) + p.normal * in_plane_margin;
 
 		if (in_result_callback) {
 			if (in_swap_result) {
@@ -359,9 +359,9 @@ bool OrblitCollisionSolver3D::solve_static(const OrblitShape3D *in_shape_A, cons
 		}
 
 		if (swap) {
-			return solve_static_world_boundary(in_shape_B, in_transform_B, in_shape_A, in_transform_A, in_result_callback, in_userdata, true, in_margin_A);
+			return solve_static_world_boundary(in_shape_B, in_transform_B, in_shape_A, in_transform_A, in_result_callback, in_userdata, true, in_margin_A, in_margin_B);
 		} else {
-			return solve_static_world_boundary(in_shape_A, in_transform_A, in_shape_B, in_transform_B, in_result_callback, in_userdata, false, in_margin_B);
+			return solve_static_world_boundary(in_shape_A, in_transform_A, in_shape_B, in_transform_B, in_result_callback, in_userdata, false, in_margin_B, in_margin_A);
 		}
 
 	} else if (type_A == PS3DE::SHAPE_SEPARATION_RAY) {

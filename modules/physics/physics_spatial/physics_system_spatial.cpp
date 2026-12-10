@@ -4,7 +4,7 @@
 #include "physics_system_spatial.h"
 
 #include "body_direct_state_spatial.h"
-#include "broad_phase_spatial_bvh.h"
+#include "broad_phase_spatial_tree.h"
 #include "joints/cone_twist_joint_spatial.h"
 #include "joints/generic_6dof_joint_spatial.h"
 #include "joints/hinge_joint_spatial.h"
@@ -435,7 +435,7 @@ void OrblitPhysicsSystem3D::body_set_space(RID in_body, RID in_space) {
 		return; //pointless
 	}
 
-	body->clear_constraint_map();
+	body->clear_constraints();
 	body->set_space(space);
 }
 
@@ -1532,7 +1532,7 @@ void OrblitPhysicsSystem3D::joint_make_generic_6dof(RID in_joint, RID in_body_A,
 	OrblitJoint3D *prev_joint = joint_owner.get_or_null(in_joint);
 	RETURN_IF_NULL(prev_joint);
 
-	OrblitJoint3D *joint = heap_new(OrblitGeneric6DOFJoint3D(body_A, body_B, in_local_frame_A, in_local_frame_B, true));
+	OrblitJoint3D *joint = heap_new(OrblitGeneric6DOFJoint3D(body_A, body_B, in_local_frame_A, in_local_frame_B));
 
 	joint->copy_settings_from(prev_joint);
 	joint_owner.replace(in_joint, joint);
@@ -1804,7 +1804,7 @@ void OrblitPhysicsSystem3D::_shape_col_cbk(const Vector3 &in_point_A, int in_ind
 OrblitPhysicsSystem3D *OrblitPhysicsSystem3D::orblit_singleton = nullptr;
 OrblitPhysicsSystem3D::OrblitPhysicsSystem3D(bool in_using_threads) {
 	orblit_singleton = this;
-	OrblitBroadPhase3D::create_func = OrblitBroadPhase3DBVH::_create;
+	OrblitBroadPhase3D::create_func = OrblitBroadPhase3DTree::_create;
 
 	using_threads = in_using_threads;
 }
