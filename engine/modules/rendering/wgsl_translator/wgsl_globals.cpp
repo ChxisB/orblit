@@ -370,8 +370,9 @@ String WgslEmitter::resource_error(uint32_t p_id, spv::Op p_kind, bool p_arrayed
 	if (p_kind != spv::Op::OpTypeSampledImage && p_kind != spv::Op::OpTypeImage && p_kind != spv::Op::OpTypeSampler) {
 		return "A resource of this type is not supported: " + module.name(p_id);
 	}
-	if (p_arrayed && (p_kind == spv::Op::OpTypeSampler || resource_count(p_id) > WGSL_ARRAY_BINDING_STRIDE)) {
-		return "An array of samplers, or of more than " + number(WGSL_ARRAY_BINDING_STRIDE) + " images, is not supported: " + module.name(p_id);
+	// Each element of a combined array would need a sampler binding of its own, and the binding map has no room for one.
+	if (p_arrayed && (p_kind != spv::Op::OpTypeImage || resource_count(p_id) > WGSL_ARRAY_BINDING_STRIDE)) {
+		return "An array of samplers or combined image samplers, or of more than " + number(WGSL_ARRAY_BINDING_STRIDE) + " images, is not supported: " + module.name(p_id);
 	}
 	return String();
 }
@@ -462,6 +463,7 @@ void WgslEmitter::declare_plain(uint32_t p_id) {
 	String initial;
 	if (var.count > 3 && storage == spv::StorageClass::Private) {
 		initial = " = " + const_expr(var.operand(3));
+		check_module_initializer(initial, global_names[p_id]);
 	} else if (var.count > 3 && workgroup) {
 		fail("A workgroup variable cannot have an initializer in WGSL: " + module.name(p_id));
 	}
@@ -530,8 +532,10 @@ void WgslEmitter::add_io_entry(uint32_t p_owner, int p_member, uint32_t p_type, 
 	if (module.has_decoration(p_owner, spv::Decoration::Component, p_member) || module.has_decoration(p_owner, spv::Decoration::Index, p_member)) {
 		fail("A component or dual source index on an interface variable is not supported: " + p_place);
 	}
+	const spv::Op shape = module.op_of(p_type);
 	const spv::Op kind = module.op_of(component_type(p_type));
-	if (module.op_of(p_type) != spv::Op::OpTypeVector && kind != spv::Op::OpTypeInt && kind != spv::Op::OpTypeFloat) {
+	const bool plain = shape == spv::Op::OpTypeVector || shape == spv::Op::OpTypeInt || shape == spv::Op::OpTypeFloat;
+	if (!plain || (kind != spv::Op::OpTypeInt && kind != spv::Op::OpTypeFloat)) {
 		fail("An interface variable that is a matrix, array, struct or bool is not supported: " + p_place);
 	}
 	entry.location = module.decoration_argument(p_owner, spv::Decoration::Location, p_member);
