@@ -203,6 +203,10 @@ bool parse_declaration(std::string_view p_line, WgslBinding &r_binding) {
 	return buffer || parse_type(trim_leading(take_until(p_line, ';')), r_binding);
 }
 
+bool same_resource(const WgslBinding &p_a, const WgslBinding &p_b) {
+	return p_a.kind == p_b.kind && p_a.dimension == p_b.dimension && p_a.multisampled == p_b.multisampled && p_a.access == p_b.access && p_a.storage_format == p_b.storage_format;
+}
+
 } //namespace
 
 bool wgsl_parse_bindings(std::string_view p_wgsl, std::vector<WgslBinding> &r_bindings, std::string &r_error) {
@@ -217,6 +221,27 @@ bool wgsl_parse_bindings(std::string_view p_wgsl, std::vector<WgslBinding> &r_bi
 			return false;
 		}
 		r_bindings.push_back(binding);
+	}
+	return true;
+}
+
+bool wgsl_merge_bindings(const std::vector<WgslBinding> &p_stage_bindings, uint32_t p_stage, std::vector<StageBinding> &r_merged, std::string &r_error) {
+	for (const WgslBinding &binding : p_stage_bindings) {
+		StageBinding *found = nullptr;
+		for (StageBinding &merged : r_merged) {
+			if (merged.binding.group == binding.group && merged.binding.slot == binding.slot) {
+				found = &merged;
+				break;
+			}
+		}
+		if (found == nullptr) {
+			r_merged.push_back({ binding, p_stage });
+		} else if (same_resource(found->binding, binding)) {
+			found->stages |= p_stage;
+		} else {
+			r_error = "Two stages declare @group(" + std::to_string(binding.group) + ") @binding(" + std::to_string(binding.slot) + ") as different types.";
+			return false;
+		}
 	}
 	return true;
 }
