@@ -39,11 +39,9 @@ void OrblitSoftBody3D::_shapes_changed() {
 void OrblitSoftBody3D::set_state(PS3DE::BodyState p_state, const Variant &p_variant) {
 	switch (p_state) {
 		case PS3DE::BODY_STATE_TRANSFORM: {
-			_set_transform(p_variant);
-			_set_inv_transform(get_transform().inverse());
-
-			apply_nodes_transform(get_transform());
-
+			// The nodes live in world space. The object keeps an identity transform, so its broadphase box is the node
+			// bounds as they are and not the bounds moved a second time.
+			apply_nodes_transform(p_variant);
 		} break;
 		case PS3DE::BODY_STATE_LINEAR_VELOCITY: {
 			// Not supported.
@@ -1004,7 +1002,7 @@ void OrblitSoftBody3D::predict_motion(real_t p_delta) {
 				PS3DE::AreaSpaceOverrideMode area_gravity_mode = (PS3DE::AreaSpaceOverrideMode)(int)aa[i].area->get_param(PS3DE::AREA_PARAM_GRAVITY_OVERRIDE_MODE);
 				if (area_gravity_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED) {
 					Vector3 area_gravity;
-					aa[i].area->compute_gravity(get_transform().get_origin(), area_gravity);
+					aa[i].area->compute_gravity(bounds.get_center(), area_gravity);
 					switch (area_gravity_mode) {
 						case PS3DE::AREA_SPACE_OVERRIDE_COMBINE:
 						case PS3DE::AREA_SPACE_OVERRIDE_COMBINE_REPLACE: {
@@ -1034,7 +1032,7 @@ void OrblitSoftBody3D::predict_motion(real_t p_delta) {
 		ERR_FAIL_NULL(default_area);
 
 		Vector3 default_gravity;
-		default_area->compute_gravity(get_transform().get_origin(), default_gravity);
+		default_area->compute_gravity(bounds.get_center(), default_gravity);
 		gravity += default_gravity;
 	}
 
