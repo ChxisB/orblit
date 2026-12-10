@@ -7,6 +7,7 @@
 #include "engine/backends/webgpu/test/cache_test.h"
 #include "engine/backends/webgpu/test/format_test.h"
 #include "engine/backends/webgpu/test/render_test.h"
+#include "engine/backends/webgpu/test/wgsl_bindings_test.h"
 #include "engine/backends/webgpu/webgpu_binding.h"
 
 #include <emscripten.h>
@@ -71,6 +72,7 @@ enum class Step {
 	WAIT_MAP,
 	WAIT_FORMATS,
 	WAIT_RENDER,
+	WAIT_WGSL,
 	WAIT_ERROR,
 	DONE,
 };
@@ -210,6 +212,15 @@ static void on_render() {
 		return;
 	}
 	failures += render_test_failures();
+	wgsl_bindings_test_start();
+	run.step = Step::WAIT_WGSL;
+}
+
+static void on_wgsl() {
+	if (wgsl_bindings_test_step()) {
+		return;
+	}
+	failures += wgsl_bindings_test_failures();
 	static_cast<void>(buffer_create(16, 0));
 	// The browser reports the error once the queue has been flushed, as a frame's submit does.
 	queue_submit(command_encoder_finish(command_encoder_create()));
@@ -260,6 +271,9 @@ static void loop() {
 			break;
 		case Step::WAIT_RENDER:
 			on_render();
+			break;
+		case Step::WAIT_WGSL:
+			on_wgsl();
 			break;
 		case Step::WAIT_ERROR:
 			on_error();
