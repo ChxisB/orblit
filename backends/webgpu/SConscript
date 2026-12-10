@@ -7,5 +7,8 @@ env_webgpu = env.Clone()
 
 driver_obj = []
 
-env_webgpu.add_source_files(driver_obj, "*.cpp")
+if env.get("webgpu"):
+    env_webgpu.add_source_files(driver_obj, "*.cpp")
+else:
+    env_webgpu.add_source_files(driver_obj, "rendering_shader_container_webgpu.cpp")
 env.backend_sources += driver_obj

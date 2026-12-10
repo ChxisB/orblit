@@ -207,6 +207,10 @@ bool same_resource(const WgslBinding &in_a_arg, const WgslBinding &in_b_arg) {
 	return in_a_arg.kind == in_b_arg.kind && in_a_arg.dimension == in_b_arg.dimension && in_a_arg.multisampled == in_b_arg.multisampled && in_a_arg.access == in_b_arg.access && in_a_arg.storage_format == in_b_arg.storage_format;
 }
 
+std::string describe(const WgslBinding &in_binding) {
+	return "kind " + std::to_string(static_cast<int>(in_binding.kind)) + " dimension " + std::to_string(static_cast<int>(in_binding.dimension)) + " multisampled " + std::to_string(in_binding.multisampled) + " access " + std::to_string(static_cast<int>(in_binding.access)) + " format " + std::to_string(static_cast<int>(in_binding.storage_format));
+}
+
 } //namespace
 
 bool wgsl_parse_bindings(std::string_view in_wgsl, std::vector<WgslBinding> &out_bindings, std::string &out_error_arg) {
@@ -239,7 +243,7 @@ bool wgsl_merge_bindings(const std::vector<WgslBinding> &in_stage_bindings, uint
 		} else if (same_resource(found->binding, binding)) {
 			found->stages |= in_stage;
 		} else {
-			out_error_arg = "Two stages declare @group(" + std::to_string(binding.group) + ") @binding(" + std::to_string(binding.slot) + ") as different types.";
+			out_error_arg = "Two stages declare @group(" + std::to_string(binding.group) + ") @binding(" + std::to_string(binding.slot) + ") as different types. " + describe(found->binding) + " against " + describe(binding) + ".";
 			return false;
 		}
 	}

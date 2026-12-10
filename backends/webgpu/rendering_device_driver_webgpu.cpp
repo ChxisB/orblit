@@ -195,7 +195,6 @@ Error RenderingDeviceDriverWebGPU::initialize(uint32_t in_device_index, uint32_t
 /*****************/
 
 RenderingDeviceDriver::BufferID RenderingDeviceDriverWebGPU::buffer_create(uint64_t in_size_arg, BitField<BufferUsageBits> in_usage, MemoryAllocationType in_allocation_type, uint64_t in_frames_drawn) {
-	RETURN_VALUE_IF_MSG(in_usage.has_flag(BUFFER_USAGE_TEXEL_BIT), BufferID(), "WebGPU has no texel buffers.");
 	const bool dynamic = in_usage.has_flag(BUFFER_USAGE_DYNAMIC_PERSISTENT_BIT);
 	const uint64_t size = aligned_size(in_size_arg, dynamic ? DYNAMIC_ALIGNMENT : BUFFER_ALIGNMENT);
 	const uint64_t total = size * (dynamic ? frame_count : 1);
@@ -213,8 +212,8 @@ RenderingDeviceDriver::BufferID RenderingDeviceDriverWebGPU::buffer_create(uint6
 }
 
 bool RenderingDeviceDriverWebGPU::buffer_set_texel_format(BufferID in_buffer_arg, DataFormat in_format_arg) {
-	// RenderingDevice calls this only for a texel buffer, and buffer_create refuses to make one.
-	return false;
+	// The engine makes one texel buffer that no shader reads. A shader that does read one fails to translate.
+	return true;
 }
 
 void RenderingDeviceDriverWebGPU::buffer_free(BufferID in_buffer_arg) {

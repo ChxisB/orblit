@@ -16,6 +16,7 @@
 #include "systems/rendering/rendering_device_driver.h"
 
 #include <algorithm>
+#include <deque>
 #include <optional>
 #include <vector>
 
@@ -84,6 +85,8 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 	struct ShaderSetInfo {
 		WebGPU::BindGroupLayout layout;
 		std::vector<WebGPU::BindGroupLayoutEntry> entries;
+		// Sets with equal entries share an id. A uniform set keeps one bind group for each id it meets.
+		uint32_t layout_id = 0;
 		// WebGPU wants every group of a pipeline bound, so a set the shader leaves out gets an empty one.
 		WebGPU::BindGroup empty_group;
 	};
@@ -98,7 +101,15 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 		WebGPU::BindGroup ring_group;
 	};
 
-	struct UniformSetInfo {
+	// One entry of a bind group, with the buffer when the entry is a dynamic one.
+	struct SetEntry {
+		WebGPU::BindGroupEntry entry;
+		const BufferInfo *dynamic = nullptr;
+	};
+
+	// The bind group of a uniform set for one layout.
+	struct SetGroup {
+		uint32_t layout_id = 0;
 		WebGPU::BindGroup group;
 		// In binding order, the order WebGPU takes dynamic offsets in.
 		std::vector<const BufferInfo *> dynamic_buffers;
@@ -106,10 +117,11 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 		bool has_ring = false;
 	};
 
-	// One entry of a bind group, with the buffer when the entry is a dynamic one.
-	struct SetEntry {
-		WebGPU::BindGroupEntry entry;
-		const BufferInfo *dynamic = nullptr;
+	struct UniformSetInfo {
+		// Every resource of the set in binding order. A shader that names only some of them takes a group made from those.
+		LocalVector<SetEntry> entries;
+		// A deque, because the command buffer keeps a pointer to a group while later binds add more.
+		std::deque<SetGroup> groups;
 	};
 
 	struct RenderSubpassInfo {
@@ -117,11 +129,13 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 		std::vector<uint32_t> colors;
 		// The attachment each color output resolves to, or AttachmentReference::UNUSED.
 		std::vector<uint32_t> resolves;
+		// The attachments the subpass reads as input. A shader reads them as plain textures.
+		std::vector<uint32_t> inputs;
 		uint32_t depth = AttachmentReference::UNUSED;
 		bool depth_read_only = false;
 
 		[[nodiscard]] bool uses(uint32_t in_attachment) const {
-			return depth == in_attachment || std::find(colors.begin(), colors.end(), in_attachment) != colors.end() || std::find(resolves.begin(), resolves.end(), in_attachment) != resolves.end();
+			return depth == in_attachment || std::find(colors.begin(), colors.end(), in_attachment) != colors.end() || std::find(resolves.begin(), resolves.end(), in_attachment) != resolves.end() || std::find(inputs.begin(), inputs.end(), in_attachment) != inputs.end();
 		}
 	};
 
@@ -188,7 +202,7 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 		uint32_t ring_offset = 0;
 		bool ring_dirty = false;
 		// Set 0 as RenderingDevice bound it, when it holds the ring. A new offset rebinds it.
-		const UniformSetInfo *ring_set = nullptr;
+		const SetGroup *ring_set = nullptr;
 		uint32_t ring_set_offsets[WebGPU::PassBindings::MAX_OFFSETS] = {};
 		uint32_t ring_set_offset_count = 0;
 		// Views a clear or a resolve makes. The stream names them, so they live until the next begin.
@@ -236,6 +250,8 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 	PagedAllocator<CommandPoolInfo, true> command_pools;
 	RenderingShaderContainerFormatWebGPU shader_container_format;
 	std::optional<WebGPU::UniformRing> ring;
+	// The distinct set layouts the shaders made, by ShaderSetInfo::layout_id.
+	std::vector<std::vector<WebGPU::BindGroupLayoutEntry>> set_layouts;
 
 	uint32_t frame_count = 1;
 	uint64_t memory_used = 0;
@@ -246,7 +262,7 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 
 	[[nodiscard]] bool _shader_stages_create(ShaderInfo &out_info_arg, const RenderingShaderContainerWebGPU &in_container_arg, std::vector<WebGPU::StageBinding> &out_merged);
 	[[nodiscard]] bool _shader_layouts_create(ShaderInfo &out_info_arg, const ShaderReflection &in_reflection, const std::vector<WebGPU::StageBinding> &in_merged);
-	[[nodiscard]] bool _uniform_entries(const BoundUniform &in_uniform, const ShaderSetInfo &in_set_arg, LocalVector<SetEntry> &out_entries) const;
+	[[nodiscard]] bool _uniform_entries(const BoundUniform &in_uniform, LocalVector<SetEntry> &out_entries) const;
 	[[nodiscard]] bool _uniform_buffer_entry(const BoundUniform &in_uniform, bool in_dynamic, LocalVector<SetEntry> &out_entries) const;
 	[[nodiscard]] std::optional<std::vector<WebGPU::ColorTarget>> _color_targets(const RenderPassInfo &in_pass, const RenderSubpassInfo &in_subpass, VectorView<int32_t> in_slots, const PipelineColorBlendState &in_blend) const;
 	[[nodiscard]] bool _depth_stencil_state(const RenderPassInfo &in_pass, const RenderSubpassInfo &in_subpass, const PipelineRasterizationState &in_rasterization, const PipelineDepthStencilState &in_depth_stencil, WebGPU::DepthStencilState &out_state_arg) const;
@@ -261,7 +277,10 @@ class RenderingDeviceDriverWebGPU final : public RenderingDeviceDriver {
 	// Writes the latest push constants to the ring when they changed, and rebinds group 0 with their offset.
 	void _sync_ring(CommandBufferInfo &out_cb, const ShaderInfo &in_shader);
 	void _bind_ring_set(CommandBufferInfo &out_cb);
-	void _bind_sets(CommandBufferInfo &out_cb, VectorView<UniformSetID> in_uniform_sets, uint32_t in_first_set_index, uint32_t in_dynamic_offsets);
+	void _bind_sets(CommandBufferInfo &out_cb, VectorView<UniformSetID> in_uniform_sets, ShaderID in_shader, uint32_t in_first_set_index, uint32_t in_dynamic_offsets);
+	[[nodiscard]] uint32_t _set_layout_id(const std::vector<WebGPU::BindGroupLayoutEntry> &in_entries);
+	// The group of a set for the layout a shader has at the set index. It is made on the first bind.
+	[[nodiscard]] const SetGroup *_set_group(UniformSetInfo &out_set, const ShaderInfo &in_shader, uint32_t in_set_index) const;
 	// A render attachment view takes one mip and one layer, so a texture with more gets a view of its first.
 	[[nodiscard]] int _attachment_view(CommandBufferInfo &out_cb, const TextureInfo &in_texture);
 	[[nodiscard]] int _transient_view(CommandBufferInfo &out_cb, const TextureInfo &in_texture, uint32_t in_mip, uint32_t in_layer);

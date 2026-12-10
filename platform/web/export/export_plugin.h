@@ -91,6 +91,7 @@ public:
 
 	virtual void get_export_options(List<ExportOption> *out_options) const override;
 	virtual bool get_export_option_visibility(const EditorExportPreset *in_preset, const String &in_option) const override;
+	virtual String get_export_option_warning(const EditorExportPreset *in_preset, const StringName &in_name_arg) const override;
 
 	virtual String get_name() const override;
 	virtual String get_os_name() const override;
