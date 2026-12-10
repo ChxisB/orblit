@@ -77,8 +77,8 @@ class OrblitBodyPair3D : public OrblitBodyContact3D {
 		Vector3 normal_B; // The normal in B's frame, so it turns with B while the narrow phase is skipped.
 	};
 
-	// Where B sat in A's frame when the narrow phase last ran. While B has not moved past Jolt's limits in that
-	// frame since, the contacts still hold and the narrow phase is skipped. A pile that settles as a whole moves
+	// Where B sat in A's frame when the narrow phase last ran. While B has not moved or turned past the cache limits in
+	// that frame since, the contacts still hold and the narrow phase is skipped. A pile that settles as a whole moves
 	// every body but keeps most pairs still in this frame.
 	// Setup reads these for every pair, touching or not, so they sit ahead of the contacts in the same cache lines
 	// as the bodies.
