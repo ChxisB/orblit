@@ -100,9 +100,10 @@ public:
 	static constexpr uint32_t ALIGNMENT = 256;
 	static constexpr uint32_t FULL = UINT32_MAX;
 
-	// p_capacity is rounded up to the alignment.
+	// p_capacity is rounded up to the alignment. The translator writes a push constant block as a read only
+	// storage buffer, so the ring is one.
 	explicit UniformRing(uint32_t p_capacity) :
-			buffer(buffer_create(align_up(p_capacity), BufferUsage::UNIFORM | BufferUsage::COPY_DST)),
+			buffer(buffer_create(align_up(p_capacity), BufferUsage::STORAGE | BufferUsage::COPY_DST)),
 			staging(align_up(p_capacity)) {}
 
 	[[nodiscard]] static constexpr uint32_t align_up(uint32_t p_size) { return (p_size + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT; }

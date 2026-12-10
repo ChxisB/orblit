@@ -20,12 +20,13 @@ namespace {
 constexpr uint32_t SIZE = 64;
 constexpr uint32_t DRAWS = 2000;
 constexpr int FRAMES = 20;
-// A dynamic uniform offset must be a multiple of 256.
+// A dynamic offset must be a multiple of 256.
 constexpr uint32_t SLOT = 256;
 
 const char *WGSL = R"(
 struct Tint { color : vec4<f32> };
-@group(0) @binding(0) var<uniform> tint : Tint;
+// A read only storage buffer, as the translator writes the push constant block that the ring carries.
+@group(0) @binding(0) var<storage, read> tint : Tint;
 
 @vertex fn vs_full(@builtin(vertex_index) i : u32) -> @builtin(position) vec4<f32> {
 	var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
@@ -116,14 +117,14 @@ void create_pipelines() {
 
 void create_resources() {
 	s.module = shader_module_create(WGSL);
-	const BindGroupLayoutEntry entry = BindGroupLayoutEntry::buffer(0, ShaderStage::FRAGMENT, BufferBindingType::UNIFORM, true);
+	const BindGroupLayoutEntry entry = BindGroupLayoutEntry::buffer(0, ShaderStage::FRAGMENT, BufferBindingType::READ_ONLY_STORAGE, true);
 	s.layout = bind_group_layout_create(&entry, 1);
 	const BindGroupLayout *layouts[] = { &s.layout };
 	s.pipeline_layout = pipeline_layout_create(layouts, 1);
 
 	const float red[4] = { 1, 0, 0, 1 };
 	const float blue[4] = { 0, 0, 1, 1 };
-	s.uniforms = buffer_create(2 * SLOT, BufferUsage::UNIFORM | BufferUsage::COPY_DST);
+	s.uniforms = buffer_create(2 * SLOT, BufferUsage::STORAGE | BufferUsage::COPY_DST);
 	buffer_write(s.uniforms, 0, red, sizeof(red));
 	buffer_write(s.uniforms, SLOT, blue, sizeof(blue));
 	const BindGroupEntry bind = BindGroupEntry::buffer(0, s.uniforms, 0, 16);

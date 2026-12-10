@@ -61,9 +61,11 @@ constexpr uint64_t PUSH_CONSTANT_SIZE = 128;
 constexpr uint32_t MAX_FRAMES = 4;
 // Buffer sizes and copies in WebGPU come in multiples of four.
 constexpr uint64_t BUFFER_ALIGNMENT = 4;
+// A dynamic offset is a multiple of 256 on every adapter, and a frame slice is bound by its offset.
+constexpr uint64_t DYNAMIC_ALIGNMENT = 256;
 
-uint64_t aligned_size(uint64_t p_size) {
-	return (p_size + BUFFER_ALIGNMENT - 1) & ~(BUFFER_ALIGNMENT - 1);
+uint64_t aligned_size(uint64_t p_size, uint64_t p_alignment) {
+	return (p_size + p_alignment - 1) & ~(p_alignment - 1);
 }
 
 uint32_t buffer_usage_flags(BitField<RDD::BufferUsageBits> p_usage, bool p_readback) {
@@ -198,7 +200,7 @@ Error RenderingDeviceDriverWebGPU::initialize(uint32_t p_device_index, uint32_t 
 RDD::BufferID RenderingDeviceDriverWebGPU::buffer_create(uint64_t p_size, BitField<BufferUsageBits> p_usage, MemoryAllocationType p_allocation_type, uint64_t p_frames_drawn) {
 	ERR_FAIL_COND_V_MSG(p_usage.has_flag(BUFFER_USAGE_TEXEL_BIT), BufferID(), "WebGPU has no texel buffers.");
 	const bool dynamic = p_usage.has_flag(BUFFER_USAGE_DYNAMIC_PERSISTENT_BIT);
-	const uint64_t size = aligned_size(p_size);
+	const uint64_t size = aligned_size(p_size, dynamic ? DYNAMIC_ALIGNMENT : BUFFER_ALIGNMENT);
 	const uint64_t total = size * (dynamic ? frame_count : 1);
 	ERR_FAIL_COND_V_MSG(total > WebGPU::device_limit("maxBufferSize"), BufferID(), vformat("A buffer of %d bytes is over the device limit.", total));
 	const bool readback = p_allocation_type == MEMORY_ALLOCATION_TYPE_CPU && p_usage.has_flag(BUFFER_USAGE_TRANSFER_TO_BIT) && !p_usage.has_flag(BUFFER_USAGE_TRANSFER_FROM_BIT);
