@@ -5,11 +5,13 @@
 
 #include "engine/backends/webgpu/webgpu_commands.h"
 #include "engine/backends/webgpu/webgpu_render_state.h"
+#include "engine/backends/webgpu/webgpu_state_cache.h"
 
 #include <emscripten.h>
 
 #include <cstdio>
 #include <cstring>
+#include <memory>
 
 using namespace WebGPU;
 
@@ -43,6 +45,7 @@ enum class Stage {
 	WAIT_DIRECT,
 	WAIT_BUNDLE,
 	WAIT_FINAL,
+	WAIT_RING,
 	DONE,
 };
 
@@ -63,6 +66,8 @@ struct State {
 	RenderPipeline full_pipeline;
 	RenderPipeline buffer_pipeline;
 	RenderBundle bundle;
+	std::unique_ptr<UniformRing> ring;
+	BindGroup ring_group;
 	double batch_start = 0;
 	double direct_cpu = 0;
 	double direct_total = 0;
@@ -295,6 +300,51 @@ void on_bundle() {
 	s.stage = Stage::WAIT_FINAL;
 }
 
+// Two draws take their colour from slots of one ring. One flush sends both.
+void start_ring() {
+	s.ring = std::make_unique<UniformRing>(1024);
+	const float red[4] = { 1, 0, 0, 1 };
+	const float blue[4] = { 0, 0, 1, 1 };
+	const uint32_t first = s.ring->push(red, sizeof(red));
+	const uint32_t second = s.ring->push(blue, sizeof(blue));
+	check(first == 0 && second == UniformRing::ALIGNMENT, "the ring hands out slots one alignment apart");
+	s.ring->flush();
+	const BindGroupEntry bind = BindGroupEntry::buffer(0, s.ring->get_buffer(), 0, 16);
+	s.ring_group = bind_group_create(s.layout, &bind, 1);
+
+	const ColorAttachment color = green_clear();
+	CommandStream stream;
+	stream.begin_render_pass(&color, 1, nullptr);
+	stream.set_pipeline(s.full_pipeline);
+	stream.set_bind_group(0, s.ring_group, &first, 1);
+	stream.set_scissor(0, 0, 32, 64);
+	stream.draw(3);
+	stream.set_bind_group(0, s.ring_group, &second, 1);
+	stream.set_scissor(32, 0, 32, 64);
+	stream.draw(3);
+	stream.end_render_pass();
+	copy_target_out(stream);
+	submit(stream);
+	start_readback();
+	s.stage = Stage::WAIT_RING;
+}
+
+void on_ring() {
+	if (future_state(s.future) == FutureState::PENDING) {
+		return;
+	}
+	finish_readback();
+	const uint8_t red[4] = { 255, 0, 0, 255 };
+	const uint8_t blue[4] = { 0, 0, 255, 255 };
+	check(pixel_is(8, 32, red) && pixel_is(56, 32, blue), "the shader read both colors from the ring");
+	check(error_count() == 0, "the ring raised no validation error");
+	const int failures = s.failures;
+	s = State();
+	s.failures = failures;
+	check(live_count() == 0, "no handle is left after the render test");
+	s.stage = Stage::DONE;
+}
+
 void on_final() {
 	if (future_state(s.future) == FutureState::PENDING) {
 		return;
@@ -306,11 +356,7 @@ void on_final() {
 	printf("direct: %.3f ms a frame to encode, %.1f ms until the queue is done\n", s.direct_cpu, s.direct_total);
 	printf("bundle: %.3f ms a frame to encode, %.1f ms until the queue is done, %.3f ms to record once\n", s.bundle_cpu, s.bundle_total, s.bundle_record);
 	check(error_count() == 0, "the render path raised no validation error");
-	const int failures = s.failures;
-	s = State();
-	s.failures = failures;
-	check(live_count() == 0, "no handle is left after the render test");
-	s.stage = Stage::DONE;
+	start_ring();
 }
 
 } //namespace
@@ -336,6 +382,9 @@ bool render_test_step() {
 			break;
 		case Stage::WAIT_FINAL:
 			on_final();
+			break;
+		case Stage::WAIT_RING:
+			on_ring();
 			break;
 		case Stage::DONE:
 			break;
