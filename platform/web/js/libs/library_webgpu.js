@@ -8,8 +8,10 @@
 const OrblitWebGPU = {
 	$OrblitWebGPU__deps: ['$UTF8ToString', '$stringToUTF8', '$lengthBytesUTF8'],
 	$OrblitWebGPU: {
+		SLOT_MASK: 0xfffff,
 		objects: [null],
 		kinds: [''],
+		generations: [0],
 		free: [],
 		live: 0,
 		device: null,
@@ -55,32 +57,43 @@ const OrblitWebGPU = {
 			'uint32', 'uint32x2', 'uint32x3', 'uint32x4', 'sint32', 'sint32x2', 'sint32x3', 'sint32x4', 'unorm10-10-10-2',
 		],
 
+		// An id is the table slot in the low 20 bits and the slot's generation above them. A slot that
+		// is freed and reused gets a new id, so a cache keyed by ids never matches a resource that is gone.
 		add: function (kind, obj) {
 			const w = OrblitWebGPU;
-			const id = w.free.length ? w.free.pop() : w.objects.length;
-			w.objects[id] = obj;
-			w.kinds[id] = kind;
+			const slot = w.free.length ? w.free.pop() : w.objects.length;
+			if (slot > w.SLOT_MASK) {
+				throw new Error('The WebGPU handle table is full.');
+			}
+			w.objects[slot] = obj;
+			w.kinds[slot] = kind;
+			w.generations[slot] ||= 0;
 			w.live++;
-			return id;
+			return (w.generations[slot] << 20) | slot;
 		},
 
+		// A stale id answers undefined, which the callers fail on at once.
 		get: function (id) {
-			return OrblitWebGPU.objects[id];
+			const w = OrblitWebGPU;
+			const slot = id & w.SLOT_MASK;
+			return w.generations[slot] === id >>> 20 ? w.objects[slot] : undefined;
 		},
 
 		release: function (id) {
 			const w = OrblitWebGPU;
-			const obj = w.objects[id];
+			const obj = w.get(id);
 			if (!obj) {
 				return;
 			}
-			const kind = w.kinds[id];
+			const slot = id & w.SLOT_MASK;
+			const kind = w.kinds[slot];
 			if (kind === 'buffer' || kind === 'texture') {
 				obj.destroy();
 			}
-			w.objects[id] = null;
-			w.kinds[id] = '';
-			w.free.push(id);
+			w.objects[slot] = null;
+			w.kinds[slot] = '';
+			w.generations[slot] = (w.generations[slot] + 1) & 0x7ff;
+			w.free.push(slot);
 			w.live--;
 		},
 
@@ -90,7 +103,7 @@ const OrblitWebGPU = {
 			const id = OrblitWebGPU.add('future', f);
 			promise.then(function (value) {
 				// A future the engine released before it settled has nobody to take the result.
-				f.result = kind && value && OrblitWebGPU.objects[id] === f ? OrblitWebGPU.add(kind, value) : 0;
+				f.result = kind && value && OrblitWebGPU.get(id) === f ? OrblitWebGPU.add(kind, value) : 0;
 				f.state = 1;
 			}, function (e) {
 				f.message = String(e && e.message ? e.message : e);

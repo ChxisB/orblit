@@ -21,7 +21,7 @@ const build = spawnSync('em++', [
   '-std=c++17', '-O1', '-Wall', '-Wextra', '-sALLOW_MEMORY_GROWTH=1', `-I${resolve(here, '../..')}`,
   '--js-library', library,
   ...(closure ? ['--closure', '1'] : []),
-  join(src, 'webgpu_binding.cpp'), join(src, 'webgpu_render_state.cpp'), join(src, 'test/binding_test.cpp'), join(src, 'test/render_test.cpp'),
+  join(src, 'webgpu_binding.cpp'), join(src, 'webgpu_render_state.cpp'), join(src, 'test/binding_test.cpp'), join(src, 'test/render_test.cpp'), join(src, 'test/cache_test.cpp'),
   '-o', join(out, 'index.html'),
 ], { encoding: 'utf8' });
 if (build.status !== 0) {
