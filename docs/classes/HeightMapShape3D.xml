@@ -9,7 +9,7 @@
 		Due to the nature of the heightmap, it cannot be used to model overhangs or caves, which would require multiple vertices at the same vertical location. Holes can be punched through the collision by assigning [code]NaN[/code] to the height of the desired vertices. You could then insert meshes with their own separate collision to provide overhangs, caves, and so on.
 		[b]Performance:[/b] [HeightMapShape3D] is faster to check collisions against than [ConcavePolygonShape3D], but it is significantly slower than primitive shapes like [BoxShape3D].
 		A heightmap collision shape can also be built by using an [Image] reference:
-		[b]Note:[/b] If you need to use a spacing different than 1 unit, you can adjust the [member Entity3D.scale] of the shape. However, keep in mind that OrblitPhysics3D does not support non-uniform scaling: you'll need to scale the Y axis by the same amount as the X and Z axes, which means the values in [member map_data] will need to be pre-scaled by the inverse of that scale. Also note that OrblitPhysics3D does not support scaling at all for dynamic bodies (that is, non-frozen [RigidBody3D] nodes); to use a scaled [HeightMapShape3D] with those, you will need to use Jolt Physics.
+		[b]Note:[/b] If you need to use a spacing different than 1 unit, you can adjust the [member Entity3D.scale] of the shape. However, keep in mind that OrblitPhysics3D does not support non-uniform scaling: you'll need to scale the Y axis by the same amount as the X and Z axes, which means the values in [member map_data] will need to be pre-scaled by the inverse of that scale. Also note that OrblitPhysics3D does not support scaling at all for dynamic bodies (that is, non-frozen [RigidBody3D] nodes).
 	</description>
 	<tutorials>
 	</tutorials>
