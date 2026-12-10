@@ -474,6 +474,10 @@ bool format_has_stencil(Format p_format) {
 	return p_format == Format::DEPTH24_PLUS_STENCIL8 || p_format == Format::DEPTH32_FLOAT_STENCIL8 || p_format == Format::STENCIL8;
 }
 
+ViewAspect sampled_aspect(Format p_format) {
+	return format_has_depth(p_format) && format_has_stencil(p_format) ? ViewAspect::DEPTH_ONLY : ViewAspect::ALL;
+}
+
 bool format_is_renderable(Format p_format) {
 	switch (p_format) {
 		case Format::RGBA8_UNORM:

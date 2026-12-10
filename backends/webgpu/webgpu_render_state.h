@@ -200,17 +200,7 @@ struct RenderPipelineDesc {
 constexpr uint32_t PIPELINE_FIXED_WORDS = 23;
 constexpr uint32_t COLOR_TARGET_WORDS = 9;
 
-// The form the JavaScript side reads. A cache key is built from the same words.
+// The form the JavaScript side reads.
 [[nodiscard]] std::vector<uint32_t> render_pipeline_words(const RenderPipelineDesc &p_desc);
-
-// The color and depth formats of the passes a bundle can run in.
-struct BundleDesc {
-	std::vector<ColorTarget> colors;
-	bool has_depth = false;
-	Format depth_format = Format::DEPTH32_FLOAT;
-	uint32_t samples = 1;
-};
-
-[[nodiscard]] std::vector<uint32_t> bundle_words(const BundleDesc &p_desc);
 
 } //namespace WebGPU

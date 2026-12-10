@@ -16,7 +16,7 @@ namespace WebGPU {
 
 static_assert(sizeof(uintptr_t) == 4, "The descriptors carry string pointers as 32 bit values.");
 
-// The numbers are the cases of draw_op and encode in library_webgpu.js.
+// The numbers are the cases of draw_op and encode in library_webgpu.js. Number 15 is unused.
 enum class Op : uint32_t {
 	RENDER_PASS_BEGIN = 1,
 	RENDER_PASS_END = 2,
@@ -32,7 +32,6 @@ enum class Op : uint32_t {
 	SET_SCISSOR = 12,
 	SET_BLEND_CONSTANT = 13,
 	SET_STENCIL_REFERENCE = 14,
-	EXECUTE_BUNDLES = 15,
 	COMPUTE_PASS_BEGIN = 16,
 	COMPUTE_PASS_END = 17,
 	DISPATCH = 18,
@@ -173,7 +172,6 @@ public:
 	void set_scissor(uint32_t p_x, uint32_t p_y, uint32_t p_width, uint32_t p_height);
 	void set_blend_constant(const float (&p_color)[4]);
 	void set_stencil_reference(uint32_t p_value);
-	void execute_bundles(const RenderBundle *const *p_bundles, uint32_t p_count);
 
 	void dispatch(uint32_t p_x, uint32_t p_y, uint32_t p_z);
 	void dispatch_indirect(const Buffer &p_args, uint32_t p_offset);
@@ -295,14 +293,6 @@ inline void CommandStream::set_blend_constant(const float (&p_color)[4]) {
 inline void CommandStream::set_stencil_reference(uint32_t p_value) {
 	op(Op::SET_STENCIL_REFERENCE);
 	push(p_value);
-}
-
-inline void CommandStream::execute_bundles(const RenderBundle *const *p_bundles, uint32_t p_count) {
-	op(Op::EXECUTE_BUNDLES);
-	push(p_count);
-	for (uint32_t i = 0; i < p_count; i++) {
-		push(static_cast<uint32_t>(p_bundles[i]->get()));
-	}
 }
 
 inline void CommandStream::dispatch(uint32_t p_x, uint32_t p_y, uint32_t p_z) {

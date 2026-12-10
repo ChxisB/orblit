@@ -186,7 +186,7 @@ bool parse_space(std::string_view &r_text, WgslBinding &r_binding) {
 }
 
 std::string_view trim_leading(std::string_view p_text) {
-	const size_t first = p_text.find_first_not_of(' ');
+	const size_t first = p_text.find_first_not_of(" \t");
 	return first == std::string_view::npos ? std::string_view() : p_text.substr(first);
 }
 
@@ -211,7 +211,7 @@ bool same_resource(const WgslBinding &p_a, const WgslBinding &p_b) {
 
 bool wgsl_parse_bindings(std::string_view p_wgsl, std::vector<WgslBinding> &r_bindings, std::string &r_error) {
 	while (!p_wgsl.empty()) {
-		const std::string_view line = take_until(p_wgsl, '\n');
+		const std::string_view line = trim_leading(take_until(p_wgsl, '\n'));
 		if (line.substr(0, 7) != "@group(") {
 			continue;
 		}
@@ -249,7 +249,7 @@ bool wgsl_merge_bindings(const std::vector<WgslBinding> &p_stage_bindings, uint3
 std::vector<uint32_t> wgsl_parse_override_ids(std::string_view p_wgsl) {
 	std::vector<uint32_t> ids;
 	while (!p_wgsl.empty()) {
-		std::string_view line = take_until(p_wgsl, '\n');
+		std::string_view line = trim_leading(take_until(p_wgsl, '\n'));
 		uint32_t id = 0;
 		if (consume(line, "@id(") && read_number(line, id) && consume(line, ") override ")) {
 			ids.push_back(id);
