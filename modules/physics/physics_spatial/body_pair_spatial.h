@@ -94,6 +94,7 @@ class OrblitBodyPair3D : public OrblitBodyContact3D {
 	real_t inv_mass_A = 0.0;
 	real_t inv_mass_B = 0.0;
 	real_t friction = 0.0;
+	real_t push_scale = 1.0; // See combine_bias.
 
 	// The whole pair grips once, at the center of its contacts. See OrblitContactSolver3D::Friction.
 	Friction central;
