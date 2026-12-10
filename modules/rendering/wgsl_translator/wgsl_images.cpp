@@ -11,8 +11,10 @@ constexpr uint32_t OPERAND_GRAD = uint32_t(spv::ImageOperandsMask::Grad);
 constexpr uint32_t OPERAND_CONST_OFFSET = uint32_t(spv::ImageOperandsMask::ConstOffset);
 constexpr uint32_t OPERAND_OFFSET = uint32_t(spv::ImageOperandsMask::Offset);
 constexpr uint32_t OPERAND_SAMPLE = uint32_t(spv::ImageOperandsMask::Sample);
+// SignExtend and ZeroExtend widen a texel to 32 bits, which WGSL does by itself. They take no operand.
+constexpr uint32_t OPERAND_EXTEND = uint32_t(spv::ImageOperandsMask::SignExtend) | uint32_t(spv::ImageOperandsMask::ZeroExtend);
 // ConstOffsets and MinLod have no WGSL form, so they are left out and fail as an unknown mask.
-constexpr uint32_t OPERANDS_KNOWN = OPERAND_BIAS | OPERAND_LOD | OPERAND_GRAD | OPERAND_CONST_OFFSET | OPERAND_OFFSET | OPERAND_SAMPLE;
+constexpr uint32_t OPERANDS_KNOWN = OPERAND_BIAS | OPERAND_LOD | OPERAND_GRAD | OPERAND_CONST_OFFSET | OPERAND_OFFSET | OPERAND_SAMPLE | OPERAND_EXTEND;
 
 // The swizzle that cuts the spatial part off an arrayed coordinate, and the letter of the layer, by spatial size.
 const char *const SPATIAL[] = { "", ".x", ".xy", ".xyz" };
@@ -32,7 +34,12 @@ uint32_t spatial_components(spv::Dim in_dim) {
 }
 
 bool is_dref(spv::Op in_op) {
-	return in_op == spv::Op::OpImageSampleDrefImplicitLod || in_op == spv::Op::OpImageSampleDrefExplicitLod || in_op == spv::Op::OpImageDrefGather;
+	return in_op == spv::Op::OpImageSampleDrefImplicitLod || in_op == spv::Op::OpImageSampleDrefExplicitLod || in_op == spv::Op::OpImageDrefGather ||
+			in_op == spv::Op::OpImageSampleProjDrefImplicitLod || in_op == spv::Op::OpImageSampleProjDrefExplicitLod;
+}
+
+bool is_projective(spv::Op in_op) {
+	return in_op >= spv::Op::OpImageSampleProjImplicitLod && in_op <= spv::Op::OpImageSampleProjDrefExplicitLod;
 }
 
 bool is_gather(spv::Op in_op) {
@@ -46,8 +53,10 @@ const char *sample_function(spv::Op in_op, const WgslImageOperands &in_operands)
 		case spv::Op::OpImageDrefGather:
 			return "textureGatherCompare";
 		case spv::Op::OpImageSampleDrefImplicitLod:
+		case spv::Op::OpImageSampleProjDrefImplicitLod:
 			return "textureSampleCompare";
 		case spv::Op::OpImageSampleDrefExplicitLod:
+		case spv::Op::OpImageSampleProjDrefExplicitLod:
 			return "textureSampleCompareLevel";
 		default:
 			break;
@@ -64,45 +73,98 @@ const char *sample_function(spv::Op in_op, const WgslImageOperands &in_operands)
 } // namespace
 
 void WgslEmitter::emit_image(const SpirvInstruction &in_inst) {
-	String expr;
-	switch (in_inst.op) {
-		case spv::Op::OpImageWrite: {
-			const WgslOrigin *origin = origin_of(in_inst.operand(0));
-			if (origin == nullptr) {
-				return;
+	const WgslOrigin *origin = origin_of(in_inst.operand(in_inst.op == spv::Op::OpImageWrite ? 0 : 2));
+	if (origin == nullptr) {
+		return;
+	}
+	if (origin->index != 0 && module.op_of(origin->index) != spv::Op::OpConstant) {
+		emit_switched_image(in_inst, *origin);
+		return;
+	}
+	const WgslTarget target = target_of(*origin, origin->index == 0 ? 0 : module.defs[origin->index].operand(2));
+	if (in_inst.op == spv::Op::OpImageWrite) {
+		line(image_store_text(in_inst, target));
+		return;
+	}
+	const String expr = image_text(in_inst, target);
+	if (expr.is_empty()) {
+		fail(describe(in_inst) + " is not supported.");
+		return;
+	}
+	emit_value(in_inst, expr);
+}
+
+// WGSL has no array of textures that an index can pick from, so each element is a binding of its own.
+// An index that is not a constant becomes a switch. The last element also takes an index out of range.
+void WgslEmitter::emit_switched_image(const SpirvInstruction &in_inst, const WgslOrigin &in_origin) {
+	const bool store = in_inst.op == spv::Op::OpImageWrite;
+	const String result = "_" + number(in_inst.operand(1));
+	if (!store && !hoisted.has(in_inst.operand(1))) {
+		line("var " + result + ": " + type_name(in_inst.operand(0)) + ";");
+	}
+	const uint32_t count = resource_count(in_origin.image);
+	open("switch (" + operand_as(in_origin.index, "u32") + ") {");
+	for (uint32_t i = 0; i < count; i++) {
+		const WgslTarget target = target_of(in_origin, i);
+		open(i + 1 == count ? String("default: {") : "case " + number(i) + "u: {");
+		if (store) {
+			line(image_store_text(in_inst, target));
+		} else {
+			const String expr = image_text(in_inst, target);
+			if (expr.is_empty()) {
+				fail(describe(in_inst) + " is not supported.");
 			}
-			String layer;
-			String args = texture_name(origin->image) + ", " + texture_coordinates(var_image_info(origin->image), in_inst.operand(1), layer);
-			if (!layer.is_empty()) {
-				append_argument(args, layer);
-			}
-			append_argument(args, value(in_inst.operand(2)));
-			line("textureStore(" + args + ");");
-			return;
+			line(result + " = " + expr + ";");
 		}
+		close();
+	}
+	close();
+}
+
+String WgslEmitter::image_store_text(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
+	String layer;
+	String args = in_target.texture + ", " + texture_coordinates(in_target.info, in_inst.operand(1), layer);
+	if (!layer.is_empty()) {
+		append_argument(args, layer);
+	}
+	append_argument(args, value(in_inst.operand(2)));
+	return "textureStore(" + args + ");";
+}
+
+// The expression for an instruction that yields a value. An empty string means the instruction is not an image one.
+String WgslEmitter::image_text(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
+	switch (in_inst.op) {
 		case spv::Op::OpImageSampleImplicitLod:
 		case spv::Op::OpImageSampleExplicitLod:
 		case spv::Op::OpImageSampleDrefImplicitLod:
 		case spv::Op::OpImageSampleDrefExplicitLod:
+		case spv::Op::OpImageSampleProjImplicitLod:
+		case spv::Op::OpImageSampleProjExplicitLod:
+		case spv::Op::OpImageSampleProjDrefImplicitLod:
+		case spv::Op::OpImageSampleProjDrefExplicitLod:
 		case spv::Op::OpImageGather:
 		case spv::Op::OpImageDrefGather:
-			expr = image_sample_expr(in_inst);
-			break;
+			return image_sample_expr(in_inst, in_target);
 		case spv::Op::OpImageFetch:
 		case spv::Op::OpImageRead:
-			expr = image_texel_expr(in_inst);
-			break;
+			return image_texel_expr(in_inst, in_target);
 		case spv::Op::OpImageQuerySizeLod:
 		case spv::Op::OpImageQuerySize:
 		case spv::Op::OpImageQueryLevels:
 		case spv::Op::OpImageQuerySamples:
-			expr = image_query_expr(in_inst);
-			break;
+			return image_query_expr(in_inst, in_target);
 		default:
-			fail(describe(in_inst) + " is not supported.");
-			return;
+			return String();
 	}
-	emit_value(in_inst, expr);
+}
+
+WgslTarget WgslEmitter::target_of(const WgslOrigin &in_origin, uint32_t in_element) const {
+	WgslTarget target;
+	target.texture = texture_name(in_origin.image) + (in_origin.index == 0 ? String() : "_" + number(in_element));
+	target.sampler = sampler_name(in_origin.sampler);
+	target.info = var_image_info(in_origin.image);
+	target.depth = is_depth_texture(in_origin.image, target.info);
+	return target;
 }
 
 // Reads the optional operands in the order SPIR-V stores them, which is the order of their mask bits.
@@ -142,7 +204,7 @@ const WgslOrigin *WgslEmitter::origin_of(uint32_t in_id_arg) {
 }
 
 WgslImageInfo WgslEmitter::var_image_info(uint32_t in_var_arg) const {
-	const uint32_t type = pointee(value_type(in_var_arg));
+	const uint32_t type = resource_type(in_var_arg);
 	return image_info(module.op_of(type) == spv::Op::OpTypeSampledImage ? module.defs[type].operand(1) : type);
 }
 
@@ -167,20 +229,33 @@ String WgslEmitter::texture_coordinates(const WgslImageInfo &in_info, uint32_t i
 	return coord + SPATIAL[spatial];
 }
 
+// A projective sample divides the coordinates and the reference by the component after the coordinates. An array texture has no projective form.
+String WgslEmitter::projected_coordinates(const WgslImageInfo &in_info, uint32_t in_coord) {
+	const uint32_t spatial = spatial_components(in_info.dim);
+	return "(" + value(in_coord) + SPATIAL[spatial] + " / " + value(in_coord) + LAYER[spatial] + ")";
+}
+
+String WgslEmitter::projected_reference(const WgslImageInfo &in_info, const SpirvInstruction &in_inst) {
+	return "(" + value(in_inst.operand(4)) + " / " + value(in_inst.operand(3)) + LAYER[spatial_components(in_info.dim)] + ")";
+}
+
 // The operand that sits between the layer and the offset: the bias, the reference, the level or the two gradients.
-String WgslEmitter::sample_extra(const SpirvInstruction &in_inst, const WgslImageOperands &in_operands, bool in_depth) {
+String WgslEmitter::sample_extra(const SpirvInstruction &in_inst, const WgslImageOperands &in_operands, const WgslTarget &in_target) {
 	switch (in_inst.op) {
 		case spv::Op::OpImageGather:
 			return String();
 		case spv::Op::OpImageDrefGather:
 		case spv::Op::OpImageSampleDrefImplicitLod:
 			return value(in_inst.operand(4));
+		case spv::Op::OpImageSampleProjDrefImplicitLod:
+			return projected_reference(in_target.info, in_inst);
+		case spv::Op::OpImageSampleProjDrefExplicitLod:
 		case spv::Op::OpImageSampleDrefExplicitLod:
 			// WGSL compare sampling always reads the base level.
 			if (module.op_of(in_operands.lod) != spv::Op::OpConstant || module.defs[in_operands.lod].operand(2) != 0) {
 				fail("A compare sample with a level other than zero is not supported.");
 			}
-			return value(in_inst.operand(4));
+			return in_inst.op == spv::Op::OpImageSampleProjDrefExplicitLod ? projected_reference(in_target.info, in_inst) : value(in_inst.operand(4));
 		default:
 			break;
 	}
@@ -193,31 +268,33 @@ String WgslEmitter::sample_extra(const SpirvInstruction &in_inst, const WgslImag
 	if (in_operands.lod == 0) {
 		return String();
 	}
-	return in_depth ? "i32(" + value(in_operands.lod) + ")" : value(in_operands.lod);
+	return in_target.depth ? "i32(" + value(in_operands.lod) + ")" : value(in_operands.lod);
 }
 
-String WgslEmitter::image_sample_expr(const SpirvInstruction &in_inst) {
-	const WgslOrigin *origin = origin_of(in_inst.operand(2));
-	if (origin == nullptr) {
-		return "0";
-	}
-	const WgslImageInfo info = var_image_info(origin->image);
-	const bool depth = is_depth_texture(origin->image, info);
-	const bool dref = is_dref(in_inst.op);
-	const bool gather = is_gather(in_inst.op);
-	const WgslImageOperands operands = image_operands(in_inst, dref || gather ? 5 : 4);
+// The texture, the sampler, the coordinates and then whatever the operands add, in the order WGSL wants them.
+String WgslEmitter::sample_arguments(const SpirvInstruction &in_inst, const WgslTarget &in_target, const WgslImageOperands &in_operands) {
 	String layer;
-	String args = texture_name(origin->image) + ", " + sampler_name(origin->sampler) + ", " + texture_coordinates(info, in_inst.operand(3), layer);
+	const String coordinates = is_projective(in_inst.op) ? projected_coordinates(in_target.info, in_inst.operand(3)) : texture_coordinates(in_target.info, in_inst.operand(3), layer);
+	String args = in_target.texture + ", " + in_target.sampler + ", " + coordinates;
 	if (!layer.is_empty()) {
 		append_argument(args, layer);
 	}
-	const String extra = sample_extra(in_inst, operands, depth);
+	const String extra = sample_extra(in_inst, in_operands, in_target);
 	if (!extra.is_empty()) {
 		append_argument(args, extra);
 	}
-	if (operands.offset != 0) {
-		append_argument(args, constant_operand(operands.offset));
+	if (in_operands.offset != 0) {
+		append_argument(args, constant_operand(in_operands.offset));
 	}
+	return args;
+}
+
+String WgslEmitter::image_sample_expr(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
+	const bool depth = in_target.depth;
+	const bool dref = is_dref(in_inst.op);
+	const bool gather = is_gather(in_inst.op);
+	const WgslImageOperands operands = image_operands(in_inst, dref || gather ? 5 : 4);
+	const String args = sample_arguments(in_inst, in_target, operands);
 	// A color gather names its component first. A depth gather has no component.
 	const String component = in_inst.op == spv::Op::OpImageGather && !depth ? constant_operand(in_inst.operand(4)) + ", " : String();
 	const String call = String(sample_function(in_inst.op, operands)) + "(" + component + args + ")";
@@ -225,15 +302,11 @@ String WgslEmitter::image_sample_expr(const SpirvInstruction &in_inst) {
 	return depth && !dref && !gather ? "vec4<f32>(" + call + READ_DEPTH_TAIL : call;
 }
 
-String WgslEmitter::image_texel_expr(const SpirvInstruction &in_inst) {
-	const WgslOrigin *origin = origin_of(in_inst.operand(2));
-	if (origin == nullptr) {
-		return "0";
-	}
-	const WgslImageInfo info = var_image_info(origin->image);
+String WgslEmitter::image_texel_expr(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
+	const WgslImageInfo &info = in_target.info;
 	const WgslImageOperands operands = image_operands(in_inst, 4);
 	String layer;
-	String args = texture_name(origin->image) + ", " + texture_coordinates(info, in_inst.operand(3), layer);
+	String args = in_target.texture + ", " + texture_coordinates(info, in_inst.operand(3), layer);
 	if (!layer.is_empty()) {
 		append_argument(args, layer);
 	}
@@ -243,16 +316,11 @@ String WgslEmitter::image_texel_expr(const SpirvInstruction &in_inst) {
 		append_argument(args, index != 0 ? value(index) : String("0i"));
 	}
 	const String call = "textureLoad(" + args + ")";
-	return is_depth_texture(origin->image, info) ? "vec4<f32>(" + call + READ_DEPTH_TAIL : call;
+	return in_target.depth ? "vec4<f32>(" + call + READ_DEPTH_TAIL : call;
 }
 
-String WgslEmitter::image_query_expr(const SpirvInstruction &in_inst) {
-	const WgslOrigin *origin = origin_of(in_inst.operand(2));
-	if (origin == nullptr) {
-		return "0";
-	}
-	const WgslImageInfo info = var_image_info(origin->image);
-	const String texture = texture_name(origin->image);
+String WgslEmitter::image_query_expr(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
+	const String &texture = in_target.texture;
 	const String result = type_name(in_inst.operand(0));
 	switch (in_inst.op) {
 		case spv::Op::OpImageQueryLevels:
@@ -263,7 +331,7 @@ String WgslEmitter::image_query_expr(const SpirvInstruction &in_inst) {
 			break;
 	}
 	String dimensions = "textureDimensions(" + texture + (in_inst.op == spv::Op::OpImageQuerySizeLod ? ", " + value(in_inst.operand(3)) : String()) + ")";
-	if (info.arrayed) {
+	if (in_target.info.arrayed) {
 		dimensions = "vec" + number(component_count(in_inst.operand(0))) + "<u32>(" + dimensions + ", textureNumLayers(" + texture + "))";
 	}
 	return result + "(" + dimensions + ")";

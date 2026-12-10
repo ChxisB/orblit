@@ -17,35 +17,88 @@ void WgslEmitter::scan_resources() {
 			}
 		}
 	}
+	propagate_resource_kinds();
 }
 
-// Finds which global an image or sampler value was loaded from. WGSL needs to know the use
+namespace {
+
+// Implicit level of detail and derivatives need uniform control flow in WGSL. GLSL does not ask for it.
+bool needs_derivatives(spv::Op in_op) {
+	switch (in_op) {
+		case spv::Op::OpImageSampleImplicitLod:
+		case spv::Op::OpImageSampleDrefImplicitLod:
+		case spv::Op::OpImageSampleProjImplicitLod:
+		case spv::Op::OpImageSampleProjDrefImplicitLod:
+		case spv::Op::OpDPdx:
+		case spv::Op::OpDPdy:
+		case spv::Op::OpFwidth:
+		case spv::Op::OpDPdxFine:
+		case spv::Op::OpDPdyFine:
+		case spv::Op::OpFwidthFine:
+		case spv::Op::OpDPdxCoarse:
+		case spv::Op::OpDPdyCoarse:
+		case spv::Op::OpFwidthCoarse:
+			return true;
+		default:
+			return false;
+	}
+}
+
+} // namespace
+
+uint32_t WgslEmitter::resource_type(uint32_t in_var_arg) const {
+	const uint32_t type = pointee(value_type(in_var_arg));
+	return module.op_of(type) == spv::Op::OpTypeArray ? module.defs[type].operand(1) : type;
+}
+
+uint32_t WgslEmitter::resource_count(uint32_t in_var_arg) {
+	const uint32_t type = pointee(value_type(in_var_arg));
+	return module.op_of(type) == spv::Op::OpTypeArray ? array_length(module.defs[type].operand(2)) : 1;
+}
+
+// A variable or a parameter that holds an image or a sampler. WGSL has no pointer to one, so it passes by value.
+bool WgslEmitter::is_resource_pointer(uint32_t in_id_arg) const {
+	const spv::Op op = module.op_of(in_id_arg);
+	if (op != spv::Op::OpVariable && op != spv::Op::OpFunctionParameter) {
+		return false;
+	}
+	const SpirvInstruction &type = module.defs[value_type(in_id_arg)];
+	return type.op == spv::Op::OpTypePointer && spv::StorageClass(type.operand(1)) == spv::StorageClass::UniformConstant;
+}
+
+WgslOrigin WgslEmitter::resource_origin(uint32_t in_var_arg, uint32_t in_index) const {
+	const spv::Op kind = module.op_of(resource_type(in_var_arg));
+	WgslOrigin origin;
+	origin.image = kind == spv::Op::OpTypeSampler ? 0 : in_var_arg;
+	origin.sampler = kind == spv::Op::OpTypeImage ? 0 : in_var_arg;
+	origin.index = in_index;
+	return origin;
+}
+
+// Finds which variable an image or sampler value was loaded from. WGSL needs to know the use
 // up front, because a sampler used for comparison is a different type.
 void WgslEmitter::scan_instruction(const SpirvInstruction &in_inst) {
+	uses_derivatives = uses_derivatives || needs_derivatives(in_inst.op);
 	WgslOrigin origin;
 	switch (in_inst.op) {
-		case spv::Op::OpLoad: {
-			const uint32_t var = in_inst.operand(2);
-			if (module.op_of(var) != spv::Op::OpVariable || spv::StorageClass(module.defs[var].operand(2)) != spv::StorageClass::UniformConstant) {
-				return;
-			}
-			const spv::Op kind = module.op_of(pointee(value_type(var)));
-			origin.image = kind == spv::Op::OpTypeSampler ? 0 : var;
-			origin.sampler = kind == spv::Op::OpTypeImage ? 0 : var;
-			origins[in_inst.operand(1)] = origin;
+		case spv::Op::OpLoad:
+			scan_load(in_inst);
 			return;
-		}
 		case spv::Op::OpSampledImage:
 			origin.image = origins[in_inst.operand(2)].image;
+			origin.index = origins[in_inst.operand(2)].index;
 			origin.sampler = origins[in_inst.operand(3)].sampler;
 			origins[in_inst.operand(1)] = origin;
 			return;
 		case spv::Op::OpImage:
 			origin.image = origins[in_inst.operand(2)].image;
+			origin.index = origins[in_inst.operand(2)].index;
 			origins[in_inst.operand(1)] = origin;
 			return;
 		case spv::Op::OpImageSampleDrefImplicitLod:
 		case spv::Op::OpImageSampleDrefExplicitLod:
+		case spv::Op::OpImageSampleProjDrefImplicitLod:
+		case spv::Op::OpImageSampleProjDrefExplicitLod:
 		case spv::Op::OpImageDrefGather:
 			origin = origins[in_inst.operand(2)];
 			depth_textures.insert(origin.image);
@@ -53,22 +106,104 @@ void WgslEmitter::scan_instruction(const SpirvInstruction &in_inst) {
 			return;
 		case spv::Op::OpAccessChain:
 		case spv::Op::OpInBoundsAccessChain:
-			pointer_roots[in_inst.operand(1)] = pointer_roots.has(in_inst.operand(2)) ? pointer_roots[in_inst.operand(2)] : in_inst.operand(2);
+			scan_access_chain(in_inst);
 			return;
 		case spv::Op::OpStore:
 		case spv::Op::OpCopyMemory:
 			note_written(in_inst.operand(0));
 			return;
 		case spv::Op::OpFunctionCall:
-			// A callee can store through any pointer it is given.
-			for (uint32_t i = 3; i < in_inst.count; i++) {
-				if (module.op_of(value_type(in_inst.operand(i))) == spv::Op::OpTypePointer) {
-					note_written(in_inst.operand(i));
-				}
-			}
+			scan_call(in_inst);
 			return;
 		default:
+			if (atomic_function(in_inst.op) != nullptr) {
+				scan_atomic(in_inst);
+			}
 			return;
+	}
+}
+
+// Only a variable, or one member of a struct, can be atomic in this translator. The rest is an error.
+void WgslEmitter::scan_atomic(const SpirvInstruction &in_inst) {
+	const uint32_t pointer = in_inst.operand(in_inst.op == spv::Op::OpAtomicStore ? 0 : 2);
+	const uint64_t *member = member_pointers.getptr(pointer);
+	if (member != nullptr) {
+		atomic_members.insert(*member);
+	} else if (module.op_of(pointer) == spv::Op::OpVariable) {
+		atomic_variables.insert(pointer);
+	} else {
+		fail(describe(in_inst) + " is only supported on a variable or on one member of a struct.");
+	}
+	note_written(pointer);
+}
+
+bool WgslEmitter::is_atomic_pointer(uint32_t in_id_arg) const {
+	const uint64_t *member = member_pointers.getptr(in_id_arg);
+	return atomic_variables.has(in_id_arg) || (member != nullptr && atomic_members.has(*member));
+}
+
+void WgslEmitter::scan_load(const SpirvInstruction &in_inst) {
+	const WgslOrigin *element = element_pointers.getptr(in_inst.operand(2));
+	if (element != nullptr) {
+		origins[in_inst.operand(1)] = *element;
+	} else if (is_resource_pointer(in_inst.operand(2))) {
+		origins[in_inst.operand(1)] = resource_origin(in_inst.operand(2), 0);
+	}
+}
+
+void WgslEmitter::scan_access_chain(const SpirvInstruction &in_inst) {
+	pointer_roots[in_inst.operand(1)] = pointer_roots.has(in_inst.operand(2)) ? pointer_roots[in_inst.operand(2)] : in_inst.operand(2);
+	if (is_resource_pointer(in_inst.operand(2)) && in_inst.count == 4) {
+		element_pointers[in_inst.operand(1)] = resource_origin(in_inst.operand(2), in_inst.operand(3));
+	}
+	const uint32_t base_type = pointee(value_type(in_inst.operand(2)));
+	if (in_inst.count == 4 && module.op_of(base_type) == spv::Op::OpTypeStruct && module.op_of(in_inst.operand(3)) == spv::Op::OpConstant) {
+		member_pointers[in_inst.operand(1)] = member_key(base_type, module.defs[in_inst.operand(3)].operand(2));
+	}
+}
+
+// A callee can store through any pointer it is given.
+void WgslEmitter::scan_call(const SpirvInstruction &in_inst) {
+	for (uint32_t i = 3; i < in_inst.count; i++) {
+		if (module.op_of(value_type(in_inst.operand(i))) == spv::Op::OpTypePointer) {
+			note_written(in_inst.operand(i));
+		}
+		if (is_resource_pointer(in_inst.operand(i)) || element_pointers.has(in_inst.operand(i))) {
+			resource_calls.push_back(&in_inst);
+		}
+	}
+}
+
+// A sampler that a callee uses for comparison is one in the caller too, and so is the depth texture beside it.
+bool WgslEmitter::propagate_call(const SpirvInstruction &in_call) {
+	const SpirvFunction *callee = nullptr;
+	for (const SpirvFunction &candidate : module.functions) {
+		callee = candidate.id == in_call.operand(2) ? &candidate : callee;
+	}
+	bool changed = false;
+	for (uint32_t i = 0; callee != nullptr && i < callee->params.size(); i++) {
+		const uint32_t param = callee->params[i].operand(1);
+		const WgslOrigin *element = element_pointers.getptr(in_call.operand(3 + i));
+		const uint32_t argument = element != nullptr ? element->image : in_call.operand(3 + i);
+		if (depth_textures.has(param) && !depth_textures.has(argument)) {
+			depth_textures.insert(argument);
+			changed = true;
+		}
+		if (comparison_samplers.has(param) && !comparison_samplers.has(argument)) {
+			comparison_samplers.insert(argument);
+			changed = true;
+		}
+	}
+	return changed;
+}
+
+void WgslEmitter::propagate_resource_kinds() {
+	bool changed = true;
+	while (changed) {
+		changed = false;
+		for (const SpirvInstruction *call : resource_calls) {
+			changed = propagate_call(*call) || changed;
+		}
 	}
 }
 
@@ -117,13 +252,15 @@ void WgslEmitter::declare_global(uint32_t in_id_arg) {
 }
 
 // A resource at SPIR-V binding b takes WGSL binding 2b. The sampler half of a combined sampler takes 2b + 1.
-String WgslEmitter::binding_attributes(uint32_t in_id_arg, uint32_t in_half) {
+// An element of an array of images takes the place that WGSL_ARRAY_BINDING_BASE describes.
+String WgslEmitter::binding_attributes(uint32_t in_id_arg, uint32_t in_half, int in_element) {
 	if (!module.has_decoration(in_id_arg, spv::Decoration::DescriptorSet) || !module.has_decoration(in_id_arg, spv::Decoration::Binding)) {
 		fail(module.name(in_id_arg) + " has no descriptor set and binding.");
 	}
 	const uint32_t set = module.decoration_argument(in_id_arg, spv::Decoration::DescriptorSet);
 	const uint32_t binding = module.decoration_argument(in_id_arg, spv::Decoration::Binding);
-	return "@group(" + number(set) + ") @binding(" + number(binding * 2 + in_half) + ") ";
+	const uint32_t slot = in_element < 0 ? binding * 2 + in_half : WGSL_ARRAY_BINDING_BASE + binding * WGSL_ARRAY_BINDING_STRIDE + uint32_t(in_element);
+	return "@group(" + number(set) + ") @binding(" + number(slot) + ") ";
 }
 
 String WgslEmitter::storage_access(uint32_t in_var_id) {
@@ -143,6 +280,16 @@ static const char *storage_format(spv::ImageFormat in_format_arg) {
 			return "rg8unorm";
 		case spv::ImageFormat::R8ui:
 			return "r8uint";
+		case spv::ImageFormat::Rg8ui:
+			return "rg8uint";
+		case spv::ImageFormat::R16ui:
+			return "r16uint";
+		case spv::ImageFormat::Rg16i:
+			return "rg16sint";
+		case spv::ImageFormat::R16Snorm:
+			return "r16snorm";
+		case spv::ImageFormat::Rgb10A2:
+			return "rgb10a2unorm";
 		case spv::ImageFormat::R16f:
 			return "r16float";
 		case spv::ImageFormat::Rg16f:
@@ -219,21 +366,69 @@ String WgslEmitter::texture_type(uint32_t in_var_id, const WgslImageInfo &in_inf
 	return String("texture_") + (in_info.multisampled ? "multisampled_" : "") + suffix + "<" + scalar_name(in_info.sampled_type) + ">";
 }
 
+String WgslEmitter::resource_error(uint32_t in_id_arg, spv::Op in_kind, bool in_arrayed) {
+	if (in_kind != spv::Op::OpTypeSampledImage && in_kind != spv::Op::OpTypeImage && in_kind != spv::Op::OpTypeSampler) {
+		return "A resource of this type is not supported: " + module.name(in_id_arg);
+	}
+	if (in_arrayed && (in_kind == spv::Op::OpTypeSampler || resource_count(in_id_arg) > WGSL_ARRAY_BINDING_STRIDE)) {
+		return "An array of samplers, or of more than " + number(WGSL_ARRAY_BINDING_STRIDE) + " images, is not supported: " + module.name(in_id_arg);
+	}
+	return String();
+}
+
+void WgslEmitter::declare_images(uint32_t in_id_arg, const WgslImageInfo &in_info, bool in_arrayed) {
+	const uint32_t count = resource_count(in_id_arg);
+	for (uint32_t i = 0; i < count; i++) {
+		const String name = in_arrayed ? texture_name(in_id_arg) + "_" + number(i) : texture_name(in_id_arg);
+		globals += binding_attributes(in_id_arg, 0, in_arrayed ? int(i) : -1) + "var " + name + ": " + texture_type(in_id_arg, in_info) + ";\n";
+	}
+}
+
 void WgslEmitter::declare_resource(uint32_t in_id_arg) {
-	const uint32_t type = pointee(value_type(in_id_arg));
-	const SpirvInstruction &t = module.defs[type];
-	const bool combined = t.op == spv::Op::OpTypeSampledImage;
-	if (combined || t.op == spv::Op::OpTypeImage) {
-		const WgslImageInfo info = image_info(combined ? t.operand(1) : type);
-		globals += binding_attributes(in_id_arg, 0) + "var " + texture_name(in_id_arg) + ": " + texture_type(in_id_arg, info) + ";\n";
+	const uint32_t type = resource_type(in_id_arg);
+	const spv::Op kind = module.op_of(type);
+	const bool arrayed = module.op_of(pointee(value_type(in_id_arg))) == spv::Op::OpTypeArray;
+	const bool combined = kind == spv::Op::OpTypeSampledImage;
+	const String error = resource_error(in_id_arg, kind, arrayed);
+	if (!error.is_empty()) {
+		fail(error);
+		return;
 	}
-	if (combined || t.op == spv::Op::OpTypeSampler) {
-		const String kind = comparison_samplers.has(in_id_arg) ? "sampler_comparison" : "sampler";
-		globals += binding_attributes(in_id_arg, combined ? 1 : 0) + "var " + sampler_name(in_id_arg) + ": " + kind + ";\n";
+	if (combined || kind == spv::Op::OpTypeImage) {
+		declare_images(in_id_arg, image_info(combined ? module.defs[type].operand(1) : type), arrayed);
 	}
-	if (!combined && t.op != spv::Op::OpTypeImage && t.op != spv::Op::OpTypeSampler) {
-		fail("An array of images or samplers is not supported: " + module.name(in_id_arg));
+	if (combined || kind == spv::Op::OpTypeSampler) {
+		globals += binding_attributes(in_id_arg, combined ? 1 : 0) + "var " + sampler_name(in_id_arg) + ": " + sampler_type(in_id_arg) + ";\n";
 	}
+}
+
+String WgslEmitter::resource_parameters(uint32_t in_id_arg) {
+	const uint32_t type = resource_type(in_id_arg);
+	const bool combined = module.op_of(type) == spv::Op::OpTypeSampledImage;
+	String list;
+	if (combined || module.op_of(type) == spv::Op::OpTypeImage) {
+		append_argument(list, texture_name(in_id_arg) + ": " + texture_type(in_id_arg, image_info(combined ? module.defs[type].operand(1) : type)));
+	}
+	if (combined || module.op_of(type) == spv::Op::OpTypeSampler) {
+		append_argument(list, sampler_name(in_id_arg) + ": " + sampler_type(in_id_arg));
+	}
+	return list;
+}
+
+String WgslEmitter::resource_arguments(uint32_t in_id_arg) {
+	if (!is_resource_pointer(in_id_arg)) {
+		fail("An image or sampler is passed to a function from somewhere that is not a variable or a parameter.");
+		return "0";
+	}
+	const spv::Op kind = module.op_of(resource_type(in_id_arg));
+	String list;
+	if (kind != spv::Op::OpTypeSampler) {
+		append_argument(list, texture_name(in_id_arg));
+	}
+	if (kind != spv::Op::OpTypeImage) {
+		append_argument(list, sampler_name(in_id_arg));
+	}
+	return list;
 }
 
 void WgslEmitter::declare_block(uint32_t in_id_arg) {
@@ -270,7 +465,8 @@ void WgslEmitter::declare_plain(uint32_t in_id_arg) {
 	} else if (var.count > 3 && workgroup) {
 		fail("A workgroup variable cannot have an initializer in WGSL: " + module.name(in_id_arg));
 	}
-	globals += String(workgroup ? "var<workgroup> " : "var<private> ") + global_names[in_id_arg] + ": " + type_name(pointee(var.operand(0))) + initial + ";\n";
+	const String type = type_name(pointee(var.operand(0)));
+	globals += String(workgroup ? "var<workgroup> " : "var<private> ") + global_names[in_id_arg] + ": " + (atomic_variables.has(in_id_arg) ? "atomic<" + type + ">" : type) + initial + ";\n";
 }
 
 // Struct members and entry point interface members are named the same way, so a place can be written down.
@@ -355,12 +551,28 @@ void WgslEmitter::add_io_entry(uint32_t in_owner, int in_member, uint32_t in_typ
 	out_entries.push_back(entry);
 }
 
+// WGSL stage interfaces take no arrays, so each element becomes a member on the next location.
+void WgslEmitter::add_io_array(uint32_t in_id_arg, uint32_t in_array_type, LocalVector<WgslIoEntry> &out_entries) {
+	const uint32_t count = array_length(module.defs[in_array_type].operand(2));
+	for (uint32_t i = 0; i < count; i++) {
+		const uint32_t before = out_entries.size();
+		add_io_entry(in_id_arg, -1, module.defs[in_array_type].operand(1), global_names[in_id_arg] + "[" + number(i) + "]", out_entries);
+		for (uint32_t e = before; e < out_entries.size(); e++) {
+			out_entries[e].location += i;
+		}
+	}
+}
+
 void WgslEmitter::collect_io(const SpirvEntryPoint &in_entry, spv::StorageClass in_class, LocalVector<WgslIoEntry> &out_entries) {
 	for (const uint32_t id : in_entry.interface) {
 		if (module.op_of(id) != spv::Op::OpVariable || spv::StorageClass(module.defs[id].operand(2)) != in_class) {
 			continue;
 		}
 		const uint32_t type = pointee(value_type(id));
+		if (module.op_of(type) == spv::Op::OpTypeArray) {
+			add_io_array(id, type, out_entries);
+			continue;
+		}
 		if (module.op_of(type) != spv::Op::OpTypeStruct) {
 			add_io_entry(id, -1, type, global_names[id], out_entries);
 			continue;

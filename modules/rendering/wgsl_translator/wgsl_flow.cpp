@@ -114,6 +114,10 @@ void WgslEmitter::emit_function(const SpirvFunction &in_function) {
 	}
 	String params;
 	for (const SpirvInstruction &param : in_function.params) {
+		if (is_resource_pointer(param.operand(1))) {
+			append_argument(params, resource_parameters(param.operand(1)));
+			continue;
+		}
 		const bool pointer = module.op_of(param.operand(0)) == spv::Op::OpTypePointer;
 		append_argument(params, String(pointer ? "p" : "a") + number(param.operand(1)) + ": " + type_name(param.operand(0)));
 	}
