@@ -984,6 +984,46 @@ static void _collision_sphere_convex_polygon(const OrblitShape3D *in_a_arg, cons
 	separator.generate_contacts();
 }
 
+// A triangle edge or corner that its neighbors leave nearly flat is a seam of the mesh and not a surface.
+static bool is_seam_axis(const OrblitFaceShape3D *in_face, const Vector3 &in_local_axis) {
+	Vector3 supports[3];
+	int count = 0;
+	OrblitShape3D::FeatureType type = OrblitShape3D::FEATURE_FACE;
+	in_face->get_supports(in_local_axis, 3, supports, count, type);
+	if (type == OrblitShape3D::FEATURE_FACE) {
+		return false;
+	}
+
+	int corner = 0;
+	while (corner < 2 && in_face->vertex[corner] != supports[0]) {
+		corner++;
+	}
+	// An edge starts at its support corner. A corner has bits of its own after the three edge bits.
+	const int bit = type == OrblitShape3D::FEATURE_EDGE ? corner : 3 + corner;
+	return (in_face->active_features & (1 << bit)) == 0;
+}
+
+// A body that touches a seam gets the face normal, as it would from the neighbor, so it does not catch on the seam.
+template <class Separator>
+static void generate_face_contacts(Separator &in_separator, const OrblitFaceShape3D *in_face, const Transform3D &in_transform, const Vector3 &in_normal) {
+	if (!in_face->backface_collision) {
+		if (in_separator.best_axis.dot(in_normal) < _BACKFACE_NORMAL_THRESHOLD) {
+			if (in_face->invert_backface_collision) {
+				in_separator.best_axis = in_separator.best_axis.bounce(in_normal);
+			} else {
+				// Just ignore backface collision.
+				return;
+			}
+		}
+	}
+
+	if (is_seam_axis(in_face, in_transform.basis.xform_inv(in_separator.best_axis).normalized())) {
+		in_separator.best_axis = in_separator.best_axis.dot(in_normal) < 0.0 ? -in_normal : in_normal;
+	}
+
+	in_separator.generate_contacts();
+}
+
 static void _collision_sphere_face(const OrblitShape3D *in_a_arg, const Transform3D &in_transform_a, const OrblitShape3D *in_b_arg, const Transform3D &in_transform_b, _CollectorCallback *in_collector, bool in_with_margin, real_t in_margin_a, real_t in_margin_b) {
 	const OrblitSphereShape3D *sphere_A = static_cast<const OrblitSphereShape3D *>(in_a_arg);
 	const OrblitFaceShape3D *face_B = static_cast<const OrblitFaceShape3D *>(in_b_arg);
@@ -1025,18 +1065,7 @@ static void _collision_sphere_face(const OrblitShape3D *in_a_arg, const Transfor
 		}
 	}
 
-	if (!face_B->backface_collision) {
-		if (separator.best_axis.dot(normal) < _BACKFACE_NORMAL_THRESHOLD) {
-			if (face_B->invert_backface_collision) {
-				separator.best_axis = separator.best_axis.bounce(normal);
-			} else {
-				// Just ignore backface collision.
-				return;
-			}
-		}
-	}
-
-	separator.generate_contacts();
+	generate_face_contacts(separator, face_B, in_transform_b, normal);
 }
 
 static void _collision_box_box(const OrblitShape3D *in_a_arg, const Transform3D &in_transform_a, const OrblitShape3D *in_b_arg, const Transform3D &in_transform_b, _CollectorCallback *in_collector, bool in_with_margin, real_t in_margin_a, real_t in_margin_b) {
@@ -1581,18 +1610,7 @@ static void _collision_box_face(const OrblitShape3D *in_a_arg, const Transform3D
 		}
 	}
 
-	if (!face_B->backface_collision) {
-		if (separator.best_axis.dot(normal) < _BACKFACE_NORMAL_THRESHOLD) {
-			if (face_B->invert_backface_collision) {
-				separator.best_axis = separator.best_axis.bounce(normal);
-			} else {
-				// Just ignore backface collision.
-				return;
-			}
-		}
-	}
-
-	separator.generate_contacts();
+	generate_face_contacts(separator, face_B, in_transform_b, normal);
 }
 
 static void _collision_capsule_capsule(const OrblitShape3D *in_a_arg, const Transform3D &in_transform_a, const OrblitShape3D *in_b_arg, const Transform3D &in_transform_b, _CollectorCallback *in_collector, bool in_with_margin, real_t in_margin_a, real_t in_margin_b) {
@@ -1787,18 +1805,7 @@ static void _collision_capsule_face(const OrblitShape3D *in_a_arg, const Transfo
 		}
 	}
 
-	if (!face_B->backface_collision) {
-		if (separator.best_axis.dot(normal) < _BACKFACE_NORMAL_THRESHOLD) {
-			if (face_B->invert_backface_collision) {
-				separator.best_axis = separator.best_axis.bounce(normal);
-			} else {
-				// Just ignore backface collision.
-				return;
-			}
-		}
-	}
-
-	separator.generate_contacts();
+	generate_face_contacts(separator, face_B, in_transform_b, normal);
 }
 
 static void _collision_cylinder_cylinder(const OrblitShape3D *in_a_arg, const Transform3D &in_transform_a, const OrblitShape3D *in_b_arg, const Transform3D &in_transform_b, _CollectorCallback *in_collector, bool in_with_margin, real_t in_margin_a, real_t in_margin_b) {
@@ -1971,18 +1978,7 @@ static void _collision_cylinder_face(const OrblitShape3D *in_a_arg, const Transf
 		}
 	}
 
-	if (!face_B->backface_collision) {
-		if (separator.best_axis.dot(normal) < _BACKFACE_NORMAL_THRESHOLD) {
-			if (face_B->invert_backface_collision) {
-				separator.best_axis = separator.best_axis.bounce(normal);
-			} else {
-				// Just ignore backface collision.
-				return;
-			}
-		}
-	}
-
-	separator.generate_contacts();
+	generate_face_contacts(separator, face_B, in_transform_b, normal);
 }
 
 static _FORCE_INLINE_ bool is_minkowski_face(const Vector3 &A, const Vector3 &B, const Vector3 &B_x_A, const Vector3 &C, const Vector3 &D, const Vector3 &D_x_C) {
@@ -2233,18 +2229,7 @@ static void _collision_convex_polygon_face(const OrblitShape3D *in_a_arg, const 
 		}
 	}
 
-	if (!face_B->backface_collision) {
-		if (separator.best_axis.dot(normal) < _BACKFACE_NORMAL_THRESHOLD) {
-			if (face_B->invert_backface_collision) {
-				separator.best_axis = separator.best_axis.bounce(normal);
-			} else {
-				// Just ignore backface collision.
-				return;
-			}
-		}
-	}
-
-	separator.generate_contacts();
+	generate_face_contacts(separator, face_B, in_transform_b, normal);
 }
 
 bool sat_calculate_penetration(const OrblitShape3D *in_shape_A, const Transform3D &in_transform_A, const OrblitShape3D *in_shape_B, const Transform3D &in_transform_B, OrblitCollisionSolver3D::CallbackResult in_result_callback, void *in_userdata, bool in_swap, Vector3 *out_prev_axis, real_t in_margin_a, real_t in_margin_b) {
