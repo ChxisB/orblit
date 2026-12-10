@@ -122,7 +122,7 @@ int RenderingDeviceDriverWebGPU::_transient_view(CommandBufferInfo &r_cb, const 
 }
 
 int RenderingDeviceDriverWebGPU::_attachment_view(CommandBufferInfo &r_cb, const TextureInfo &p_texture) {
-	if (p_texture.mipmaps == 1 && p_texture.layers == 1) {
+	if (p_texture.mipmaps == 1 && p_texture.layers == 1 && WebGPU::sampled_aspect(p_texture.format) == WebGPU::ViewAspect::ALL) {
 		return p_texture.view.get();
 	}
 	return _transient_view(r_cb, p_texture, 0, 0);

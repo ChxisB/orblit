@@ -5,7 +5,7 @@
 
 #include "engine/backends/webgpu/webgpu_commands.h"
 #include "engine/backends/webgpu/webgpu_render_state.h"
-#include "engine/backends/webgpu/webgpu_state_cache.h"
+#include "engine/backends/webgpu/webgpu_uniform_ring.h"
 
 #include <emscripten.h>
 
@@ -57,7 +57,6 @@ enum class Stage {
 	WAIT_PIPELINE,
 	WAIT_PIXELS,
 	WAIT_DIRECT,
-	WAIT_BUNDLE,
 	WAIT_FINAL,
 	WAIT_RING,
 	WAIT_CONSTANTS,
@@ -83,15 +82,11 @@ struct State {
 	ShaderModule constants_module;
 	PipelineLayout constants_layout;
 	RenderPipeline constants_pipeline;
-	RenderBundle bundle;
 	std::unique_ptr<UniformRing> ring;
 	BindGroup ring_group;
 	double batch_start = 0;
 	double direct_cpu = 0;
 	double direct_total = 0;
-	double bundle_record = 0;
-	double bundle_cpu = 0;
-	double bundle_total = 0;
 };
 
 State s;
@@ -232,36 +227,20 @@ void add_draws(CommandStream &r_stream) {
 	}
 }
 
-void record_bundle() {
-	CommandStream stream;
-	add_draws(stream);
-	BundleDesc desc;
-	desc.colors.push_back(ColorTarget());
-	const std::vector<uint32_t> words = bundle_words(desc);
-	const double start = emscripten_get_now();
-	s.bundle = bundle_record(words.data(), static_cast<int>(words.size()), stream.data(), stream.size());
-	s.bundle_record = emscripten_get_now() - start;
-}
-
-void frame_commands(CommandStream &r_stream, bool p_bundle) {
+void frame_commands(CommandStream &r_stream) {
 	const ColorAttachment color = green_clear();
 	r_stream.clear();
 	r_stream.begin_render_pass(&color, 1, nullptr);
-	if (p_bundle) {
-		const RenderBundle *bundles[] = { &s.bundle };
-		r_stream.execute_bundles(bundles, 1);
-	} else {
-		add_draws(r_stream);
-	}
+	add_draws(r_stream);
 	r_stream.end_render_pass();
 }
 
 // Returns the CPU milliseconds a frame takes to build, encode and submit.
-double run_frames(bool p_bundle) {
+double run_frames() {
 	CommandStream stream;
 	s.batch_start = emscripten_get_now();
 	for (int f = 0; f < FRAMES; f++) {
-		frame_commands(stream, p_bundle);
+		frame_commands(stream);
 		submit(stream);
 	}
 	return (emscripten_get_now() - s.batch_start) / FRAMES;
@@ -289,7 +268,7 @@ void on_pixels() {
 	check(pixel_is(8, 56, green), "the clear colour stayed where no draw reached");
 	check(pixel_is(56, 8, blue), "the indexed draw with a dynamic offset painted the right half blue");
 	check(pixel_is(56, 56, blue), "the indexed draw reached the bottom right");
-	s.direct_cpu = run_frames(false);
+	s.direct_cpu = run_frames();
 	s.future = queue_on_done();
 	s.stage = Stage::WAIT_DIRECT;
 }
@@ -299,19 +278,8 @@ void on_direct() {
 		return;
 	}
 	s.direct_total = emscripten_get_now() - s.batch_start;
-	record_bundle();
-	s.bundle_cpu = run_frames(true);
-	s.future = queue_on_done();
-	s.stage = Stage::WAIT_BUNDLE;
-}
-
-void on_bundle() {
-	if (future_state(s.future) == FutureState::PENDING) {
-		return;
-	}
-	s.bundle_total = emscripten_get_now() - s.batch_start;
 	CommandStream stream;
-	frame_commands(stream, true);
+	frame_commands(stream);
 	copy_target_out(stream);
 	submit(stream);
 	start_readback();
@@ -414,10 +382,9 @@ void on_final() {
 	}
 	finish_readback();
 	const uint8_t blue[4] = { 0, 0, 255, 255 };
-	check(pixel_is(0, 0, blue) && pixel_is(32, 32, blue) && pixel_is(63, 63, blue), "the replayed bundle ended on the blue slot");
+	check(pixel_is(0, 0, blue) && pixel_is(32, 32, blue) && pixel_is(63, 63, blue), "the last draw of the frame ended on the blue slot");
 	printf("%u draws a frame, %d frames\n", DRAWS, FRAMES);
 	printf("direct: %.3f ms a frame to encode, %.1f ms until the queue is done\n", s.direct_cpu, s.direct_total);
-	printf("bundle: %.3f ms a frame to encode, %.1f ms until the queue is done, %.3f ms to record once\n", s.bundle_cpu, s.bundle_total, s.bundle_record);
 	check(error_count() == 0, "the render path raised no validation error");
 	start_ring();
 }
@@ -439,9 +406,6 @@ bool render_test_step() {
 			break;
 		case Stage::WAIT_DIRECT:
 			on_direct();
-			break;
-		case Stage::WAIT_BUNDLE:
-			on_bundle();
 			break;
 		case Stage::WAIT_FINAL:
 			on_final();

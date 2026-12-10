@@ -123,19 +123,21 @@ const OrblitWebGPU = {
 		future: function (promise, kind) {
 			const f = { state: 0, result: 0, message: '' };
 			const id = OrblitWebGPU.add('future', f);
-			promise.then(function (value) {
-				// A future the engine released before it settled has nobody to take the result.
-				f.result = kind && value && OrblitWebGPU.get(id) === f ? OrblitWebGPU.add(kind, value) : 0;
-				f.state = 1;
-			}, function (e) {
+			const fail = function (e) {
 				f.message = String(e && e.message ? e.message : e);
 				f.state = 2;
-			});
+			};
+			promise.then(function (value) {
+				try {
+					// A future the engine released before it settled has nobody to take the result.
+					f.result = kind && value && OrblitWebGPU.get(id) === f ? OrblitWebGPU.add(kind, value) : 0;
+					f.state = 1;
+				} catch (e) {
+					// A full handle table must fail the future, not leave it pending.
+					fail(e);
+				}
+			}, fail);
 			return id;
-		},
-
-		fail: function (message) {
-			return OrblitWebGPU.future(Promise.reject(new Error(message)), '');
 		},
 
 		optional_features: [
@@ -199,6 +201,10 @@ const OrblitWebGPU = {
 				OrblitWebGPU.errors++;
 				OrblitWebGPU.last_error = e.error.message;
 			};
+			device.lost.then(function (info) {
+				OrblitWebGPU.errors++;
+				OrblitWebGPU.last_error = `The WebGPU device was lost (${info.reason}). ${info.message}`;
+			});
 			OrblitWebGPU.device = device;
 			OrblitWebGPU.queue = device.queue;
 			return device;
@@ -340,7 +346,7 @@ const OrblitWebGPU = {
 			return desc;
 		},
 
-		// Ops shared by render passes and render bundles. Returns the index after the op, or 0 when the op is not a draw op.
+		// Ops that only a render pass takes. Returns the index after the op, or 0 when the op is not one of them.
 		// Word 0 of every op is its number. The numbers match WebGPU::Op in webgpu_commands.h.
 		draw_op: function (pass, base, i) {
 			const o = OrblitWebGPU;
@@ -384,11 +390,6 @@ const OrblitWebGPU = {
 			case 14:
 				pass.setStencilReference(u[a + 1]);
 				return i + 2;
-			case 15:
-				pass.executeBundles(Array.from(u.subarray(a + 2, a + 2 + u[a + 1]), function (id) {
-					return o.get(id);
-				}));
-				return i + 2 + u[a + 1];
 			default:
 				return 0;
 			}
@@ -446,6 +447,11 @@ const OrblitWebGPU = {
 			return { texture: o.get(u[a]), mipLevel: u[a + 1], origin: [u[a + 2], u[a + 3], u[a + 4]], aspect: o.aspects[u[a + 5]] };
 		},
 
+		// Ops 2 to 14 draw or end a render pass. Ops 17 to 19 end or dispatch a compute pass.
+		needs_pass: function (op) {
+			return (op >= 2 && op <= 14) || (op >= 17 && op <= 19);
+		},
+
 		// Runs the ops of one command buffer against the encoder. Pass state lives in this call.
 		encode: function (encoder, base, count) {
 			const o = OrblitWebGPU;
@@ -461,6 +467,8 @@ const OrblitWebGPU = {
 						i = next;
 						continue;
 					}
+				} else if (o.needs_pass(op)) {
+					throw new Error(`WebGPU command op ${op} at word ${i} needs an open pass.`);
 				}
 				switch (op) {
 				case 1: {
@@ -641,15 +649,17 @@ const OrblitWebGPU = {
 	orblit_js_gpu_texture_view_create__proxy: 'sync',
 	orblit_js_gpu_texture_view_create__sig: 'iip',
 	orblit_js_gpu_texture_view_create: function (p_texture, p_desc) {
-		// format, view dimension, base mip, mip count, base layer, layer count
-		const w = OrblitWebGPU.words(p_desc, 6);
+		// format, view dimension, base mip, mip count, base layer, layer count, aspect
+		const w = OrblitWebGPU.words(p_desc, 7);
+		// A depth only view takes the format of its aspect, so it leaves the format to the browser.
 		const view = OrblitWebGPU.get(p_texture).createView({
-			format: OrblitWebGPU.formats[w[0]],
+			format: w[6] ? undefined : OrblitWebGPU.formats[w[0]],
 			dimension: OrblitWebGPU.view_dimensions[w[1]],
 			baseMipLevel: w[2],
 			mipLevelCount: w[3],
 			baseArrayLayer: w[4],
 			arrayLayerCount: w[5],
+			aspect: OrblitWebGPU.aspects[w[6]],
 		});
 		return OrblitWebGPU.add('view', view);
 	},
@@ -861,32 +871,6 @@ const OrblitWebGPU = {
 	orblit_js_gpu_encode__sig: 'vipi',
 	orblit_js_gpu_encode: function (p_encoder, p_words, p_count) {
 		OrblitWebGPU.encode(OrblitWebGPU.get(p_encoder), p_words >> 2, p_count);
-	},
-
-	// A bundle is a draw sequence the browser validates once and replays. The description is the
-	// color format count, the depth format, the sample count, then the color formats.
-	orblit_js_gpu_bundle_record__proxy: 'sync',
-	orblit_js_gpu_bundle_record__sig: 'ipipi',
-	orblit_js_gpu_bundle_record: function (p_desc, p_desc_count, p_words, p_count) {
-		const o = OrblitWebGPU;
-		const d = o.words(p_desc, p_desc_count);
-		const desc = { colorFormats: [], sampleCount: d[2] };
-		for (let k = 0; k < d[0]; k++) {
-			desc.colorFormats.push(d[3 + k] ? o.formats[d[3 + k] - 1] : null);
-		}
-		if (d[1]) {
-			desc.depthStencilFormat = o.formats[d[1] - 1];
-		}
-		const bundle = o.device.createRenderBundleEncoder(desc);
-		const base = p_words >> 2;
-		for (let i = 0; i < p_count;) {
-			const next = o.draw_op(bundle, base, i);
-			if (!next) {
-				throw new Error(`WebGPU op ${HEAPU32[base + i]} cannot go in a render bundle.`);
-			}
-			i = next;
-		}
-		return o.add('bundle', bundle.finish());
 	},
 
 	orblit_js_gpu_queue_on_done__proxy: 'sync',

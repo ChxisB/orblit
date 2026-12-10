@@ -49,7 +49,6 @@ extern int orblit_js_gpu_queue_on_done();
 extern int orblit_js_gpu_render_pipeline_create(const uint32_t *p_desc, int p_count);
 extern int orblit_js_gpu_render_pipeline_create_async(const uint32_t *p_desc, int p_count);
 extern void orblit_js_gpu_encode(int p_encoder, const uint32_t *p_words, int p_count);
-extern int orblit_js_gpu_bundle_record(const uint32_t *p_desc, int p_desc_count, const uint32_t *p_words, int p_count);
 }
 
 namespace WebGPU {
@@ -69,7 +68,6 @@ enum class Kind : uint8_t {
 	COMMAND_BUFFER,
 	FUTURE,
 	RENDER_PIPELINE,
-	RENDER_BUNDLE,
 	CANVAS,
 };
 
@@ -124,7 +122,6 @@ using ComputePass = Owner<Kind::COMPUTE_PASS>;
 using CommandBuffer = Owner<Kind::COMMAND_BUFFER>;
 using Future = Owner<Kind::FUTURE>;
 using RenderPipeline = Owner<Kind::RENDER_PIPELINE>;
-using RenderBundle = Owner<Kind::RENDER_BUNDLE>;
 using Canvas = Owner<Kind::CANVAS>;
 
 enum class FutureState : uint8_t {
@@ -299,6 +296,12 @@ struct TextureDesc {
 	Format view_format = Format::FORMAT_COUNT;
 };
 
+// The index is the position in the aspects table of library_webgpu.js.
+enum class ViewAspect : uint32_t {
+	ALL,
+	DEPTH_ONLY,
+};
+
 struct TextureViewDesc {
 	Format format = Format::RGBA8_UNORM;
 	ViewDimension dimension = ViewDimension::D2;
@@ -306,6 +309,7 @@ struct TextureViewDesc {
 	uint32_t mip_count = 1;
 	uint32_t base_layer = 0;
 	uint32_t layer_count = 1;
+	ViewAspect aspect = ViewAspect::ALL;
 };
 
 enum class Filter : uint32_t {
@@ -485,7 +489,5 @@ void queue_submit(CommandBuffer &&p_commands);
 [[nodiscard]] Future render_pipeline_create_async(const uint32_t *p_words, int p_count);
 // Runs the ops of a CommandStream on the encoder in one call into JavaScript.
 void encode(const CommandEncoder &p_encoder, const uint32_t *p_words, int p_count);
-// Records draw ops once. The browser validates them once and replays them with an execute bundles op.
-[[nodiscard]] RenderBundle bundle_record(const uint32_t *p_desc, int p_desc_count, const uint32_t *p_words, int p_count);
 
 } //namespace WebGPU

@@ -4,10 +4,10 @@
 // A page test for the WebGPU binding. It runs on its own, with no engine around it.
 // dist/scripts/webgpu_binding_test.mjs builds it with Emscripten and runs it in Chrome.
 
-#include "engine/backends/webgpu/test/cache_test.h"
 #include "engine/backends/webgpu/test/canvas_test.h"
 #include "engine/backends/webgpu/test/format_test.h"
 #include "engine/backends/webgpu/test/render_test.h"
+#include "engine/backends/webgpu/test/ring_test.h"
 #include "engine/backends/webgpu/test/wgsl_bindings_test.h"
 #include "engine/backends/webgpu/webgpu_binding.h"
 
@@ -193,8 +193,8 @@ static void on_map() {
 	check(live_count() == 0, "no handle is left after 1000 create and free cycles");
 
 	check(error_count() == 0, "no validation error so far");
-	failures += cache_test_run();
-	check(live_count() == 0, "no handle is left after the cache test");
+	failures += ring_test_run();
+	check(live_count() == 0, "no handle is left after the ring test");
 	format_test_start();
 	run.step = Step::WAIT_FORMATS;
 }

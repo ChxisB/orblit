@@ -108,15 +108,4 @@ std::vector<uint32_t> render_pipeline_words(const RenderPipelineDesc &p_desc) {
 	return w;
 }
 
-std::vector<uint32_t> bundle_words(const BundleDesc &p_desc) {
-	std::vector<uint32_t> w;
-	w.push_back(static_cast<uint32_t>(p_desc.colors.size()));
-	w.push_back(p_desc.has_depth ? format_word(p_desc.depth_format) : 0);
-	w.push_back(p_desc.samples);
-	for (const ColorTarget &c : p_desc.colors) {
-		w.push_back(c.present ? format_word(c.format) : 0);
-	}
-	return w;
-}
-
 } //namespace WebGPU

@@ -294,6 +294,7 @@ RDD::TextureID RenderingDeviceDriverWebGPU::_texture_shared_create(const Texture
 	WebGPU::TextureViewDesc desc = p_desc;
 	desc.format = p_original.format;
 	ERR_FAIL_COND_V_MSG(!view_format(p_view, desc.format), TextureID(), "WebGPU has no texture format for this view.");
+	desc.aspect = WebGPU::sampled_aspect(desc.format);
 
 	TextureInfo *info = textures.alloc();
 	info->view = WebGPU::texture_view_create(p_original.texture, desc);
@@ -318,6 +319,7 @@ RDD::TextureID RenderingDeviceDriverWebGPU::texture_create(const TextureFormat &
 	ERR_FAIL_COND_V_MSG(feature != nullptr && !WebGPU::device_has_feature(feature), TextureID(), vformat("The format %s needs the device feature %s.", FORMAT_NAMES[p_format.format], feature));
 	view_desc.format = desc.format;
 	ERR_FAIL_COND_V_MSG(!view_format(p_view, view_desc.format), TextureID(), "WebGPU has no texture format for this view.");
+	view_desc.aspect = WebGPU::sampled_aspect(view_desc.format);
 
 	const bool is_3d = p_format.texture_type == TEXTURE_TYPE_3D;
 	desc.width = p_format.width;
