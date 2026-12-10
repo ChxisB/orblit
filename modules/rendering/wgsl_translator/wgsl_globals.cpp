@@ -390,9 +390,9 @@ void WgslEmitter::declare_resource(uint32_t in_id_arg) {
 	const spv::Op kind = module.op_of(type);
 	const bool arrayed = module.op_of(pointee(value_type(in_id_arg))) == spv::Op::OpTypeArray;
 	const bool combined = kind == spv::Op::OpTypeSampledImage;
-	const String error = resource_error(in_id_arg, kind, arrayed);
-	if (!error.is_empty()) {
-		fail(error);
+	const String problem = resource_error(in_id_arg, kind, arrayed);
+	if (!problem.is_empty()) {
+		fail(problem);
 		return;
 	}
 	if (combined || kind == spv::Op::OpTypeImage) {

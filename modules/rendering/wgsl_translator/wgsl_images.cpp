@@ -290,16 +290,16 @@ String WgslEmitter::sample_arguments(const SpirvInstruction &in_inst, const Wgsl
 }
 
 String WgslEmitter::image_sample_expr(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
-	const bool depth = in_target.depth;
+	const bool is_depth = in_target.depth;
 	const bool dref = is_dref(in_inst.op);
 	const bool gather = is_gather(in_inst.op);
 	const WgslImageOperands operands = image_operands(in_inst, dref || gather ? 5 : 4);
 	const String args = sample_arguments(in_inst, in_target, operands);
 	// A color gather names its component first. A depth gather has no component.
-	const String component = in_inst.op == spv::Op::OpImageGather && !depth ? constant_operand(in_inst.operand(4)) + ", " : String();
+	const String component = in_inst.op == spv::Op::OpImageGather && !is_depth ? constant_operand(in_inst.operand(4)) + ", " : String();
 	const String call = String(sample_function(in_inst.op, operands)) + "(" + component + args + ")";
 	// A depth texture yields one float where SPIR-V expects four.
-	return depth && !dref && !gather ? "vec4<f32>(" + call + READ_DEPTH_TAIL : call;
+	return is_depth && !dref && !gather ? "vec4<f32>(" + call + READ_DEPTH_TAIL : call;
 }
 
 String WgslEmitter::image_texel_expr(const SpirvInstruction &in_inst, const WgslTarget &in_target) {
