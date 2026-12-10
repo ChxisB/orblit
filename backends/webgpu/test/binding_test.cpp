@@ -133,7 +133,7 @@ static void setup() {
 	run.pipeline_layout = pipeline_layout_create(layouts, 1);
 	const BindGroupEntry bind = BindGroupEntry::buffer(0, run.storage, 0, 0);
 	run.group = bind_group_create(run.layout, &bind, 1);
-	run.future = compute_pipeline_create(run.pipeline_layout, run.module, "main");
+	run.future = compute_pipeline_create_async(run.pipeline_layout, run.module, "main");
 	run.step = Step::WAIT_PIPELINE;
 }
 
