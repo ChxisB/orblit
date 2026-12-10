@@ -370,8 +370,9 @@ String WgslEmitter::resource_error(uint32_t in_id_arg, spv::Op in_kind, bool in_
 	if (in_kind != spv::Op::OpTypeSampledImage && in_kind != spv::Op::OpTypeImage && in_kind != spv::Op::OpTypeSampler) {
 		return "A resource of this type is not supported: " + module.name(in_id_arg);
 	}
-	if (in_arrayed && (in_kind == spv::Op::OpTypeSampler || resource_count(in_id_arg) > WGSL_ARRAY_BINDING_STRIDE)) {
-		return "An array of samplers, or of more than " + number(WGSL_ARRAY_BINDING_STRIDE) + " images, is not supported: " + module.name(in_id_arg);
+	// Each element of a combined array would need a sampler binding of its own, and the binding map has no room for one.
+	if (in_arrayed && (in_kind != spv::Op::OpTypeImage || resource_count(in_id_arg) > WGSL_ARRAY_BINDING_STRIDE)) {
+		return "An array of samplers or combined image samplers, or of more than " + number(WGSL_ARRAY_BINDING_STRIDE) + " images, is not supported: " + module.name(in_id_arg);
 	}
 	return String();
 }
@@ -462,6 +463,7 @@ void WgslEmitter::declare_plain(uint32_t in_id_arg) {
 	String initial;
 	if (var.count > 3 && storage == spv::StorageClass::Private) {
 		initial = " = " + const_expr(var.operand(3));
+		check_module_initializer(initial, global_names[in_id_arg]);
 	} else if (var.count > 3 && workgroup) {
 		fail("A workgroup variable cannot have an initializer in WGSL: " + module.name(in_id_arg));
 	}
@@ -530,8 +532,10 @@ void WgslEmitter::add_io_entry(uint32_t in_owner, int in_member, uint32_t in_typ
 	if (module.has_decoration(in_owner, spv::Decoration::Component, in_member) || module.has_decoration(in_owner, spv::Decoration::Index, in_member)) {
 		fail("A component or dual source index on an interface variable is not supported: " + in_place_arg);
 	}
+	const spv::Op shape = module.op_of(in_type_arg);
 	const spv::Op kind = module.op_of(component_type(in_type_arg));
-	if (module.op_of(in_type_arg) != spv::Op::OpTypeVector && kind != spv::Op::OpTypeInt && kind != spv::Op::OpTypeFloat) {
+	const bool plain = shape == spv::Op::OpTypeVector || shape == spv::Op::OpTypeInt || shape == spv::Op::OpTypeFloat;
+	if (!plain || (kind != spv::Op::OpTypeInt && kind != spv::Op::OpTypeFloat)) {
 		fail("An interface variable that is a matrix, array, struct or bool is not supported: " + in_place_arg);
 	}
 	entry.location = module.decoration_argument(in_owner, spv::Decoration::Location, in_member);
