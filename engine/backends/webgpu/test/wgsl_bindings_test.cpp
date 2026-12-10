@@ -4,9 +4,11 @@
 
 #include "engine/backends/webgpu/test/wgsl_bindings_test.h"
 
+#include "engine/backends/webgpu/webgpu_render_state.h"
 #include "engine/backends/webgpu/wgsl_bindings.h"
 
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 using namespace WebGPU;
@@ -44,12 +46,31 @@ fn main() {
 }
 )";
 
+// Override constants as the translator writes a specialization constant, and one entry point that reads them.
+const char *OVERRIDES = R"(
+@id(5) override count : u32 = 1u;
+@id(7) override scale : f32 = 1.0;
+@id(9) override enabled : bool = false;
+@group(0) @binding(0) var<storage, read_write> data : array<f32>;
+@compute @workgroup_size(1)
+fn main() {
+	if (enabled) {
+		data[0] = scale * f32(count);
+	}
+}
+)";
+
 constexpr int SETTLE_FRAMES = 10;
 
 int failures = 0;
 int frames = 0;
 Future pipeline_future;
+Future override_future;
+Future refused_future;
 ShaderModule module;
+ShaderModule override_module;
+BindGroupLayout override_layout;
+PipelineLayout override_pipeline_layout;
 std::vector<BindGroupLayout> layouts;
 PipelineLayout pipeline_layout;
 
@@ -113,6 +134,40 @@ void check_unknown_declarations() {
 	check(parse("fn main() {}\n// @group(0) is only text here\n", bindings) && bindings.empty(), "a module with no resources is empty");
 }
 
+void check_override_ids() {
+	const std::vector<uint32_t> ids = wgsl_parse_override_ids(OVERRIDES);
+	check(ids.size() == 3 && ids[0] == 5 && ids[1] == 7 && ids[2] == 9, "the override ids of a module are read in order");
+	check(wgsl_parse_override_ids(ALL_KINDS).empty(), "a module with no overrides has no ids");
+}
+
+PipelineConstant float_constant(uint32_t p_id, float p_value) {
+	PipelineConstant constant;
+	constant.id = p_id;
+	constant.is_float = true;
+	std::memcpy(&constant.bits, &p_value, sizeof(float));
+	return constant;
+}
+
+PipelineConstant integer_constant(uint32_t p_id, uint32_t p_value) {
+	PipelineConstant constant;
+	constant.id = p_id;
+	constant.bits = p_value;
+	return constant;
+}
+
+// One pipeline sets all three kinds of constant. The other names an id the module does not have.
+void make_override_pipelines() {
+	override_module = shader_module_create(OVERRIDES);
+	const BindGroupLayoutEntry entry = BindGroupLayoutEntry::buffer(0, ShaderStage::COMPUTE, BufferBindingType::STORAGE);
+	override_layout = bind_group_layout_create(&entry, 1);
+	const BindGroupLayout *pointer = &override_layout;
+	override_pipeline_layout = pipeline_layout_create(&pointer, 1);
+	const std::vector<uint32_t> good = constant_words({ integer_constant(5, 3), float_constant(7, 2.5f), integer_constant(9, 1) });
+	const std::vector<uint32_t> bad = constant_words({ integer_constant(99, 1) });
+	override_future = compute_pipeline_create(override_pipeline_layout, override_module, "main", good.data());
+	refused_future = compute_pipeline_create(override_pipeline_layout, override_module, "main", bad.data());
+}
+
 // A layout per group with the entries of that group. A sampler in the module means a filtering one.
 void make_layouts(const std::vector<WgslBinding> &p_bindings) {
 	bool filtering = false;
@@ -151,11 +206,19 @@ void wgsl_bindings_test_start() {
 	make_layouts(bindings);
 	module = shader_module_create(ALL_KINDS);
 	pipeline_future = compute_pipeline_create(pipeline_layout, module, "main");
+	check_override_ids();
+	make_override_pipelines();
 }
 
 bool wgsl_bindings_test_step() {
-	if (future_state(pipeline_future) == FutureState::PENDING || ++frames < SETTLE_FRAMES) {
+	const bool waiting = future_state(pipeline_future) == FutureState::PENDING || future_state(override_future) == FutureState::PENDING || future_state(refused_future) == FutureState::PENDING;
+	if (waiting || ++frames < SETTLE_FRAMES) {
 		return true;
+	}
+	check(future_state(override_future) == FutureState::READY, "a pipeline takes integer, float and boolean constants");
+	check(future_state(refused_future) == FutureState::FAILED, "a constant the module does not declare is refused");
+	if (future_state(override_future) == FutureState::READY) {
+		const ComputePipeline pipeline = take_result<Kind::COMPUTE_PIPELINE>(override_future);
 	}
 	const bool made = future_state(pipeline_future) == FutureState::READY;
 	check(made, "a pipeline takes the layouts built from the module");
@@ -165,6 +228,11 @@ bool wgsl_bindings_test_step() {
 	}
 	check(error_count() == 0, "the browser reports no validation error for those layouts");
 	pipeline_future.reset();
+	override_future.reset();
+	refused_future.reset();
+	override_module.reset();
+	override_pipeline_layout.reset();
+	override_layout.reset();
 	module.reset();
 	pipeline_layout.reset();
 	layouts.clear();

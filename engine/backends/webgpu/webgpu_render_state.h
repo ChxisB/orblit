@@ -163,6 +163,17 @@ struct DepthStencilState {
 	float bias_clamp = 0.0f;
 };
 
+// A pipeline-overridable constant, which is what a SPIR-V specialization constant becomes in WGSL. An integer or a
+// boolean is the integer in bits. A float is the bits of the float.
+struct PipelineConstant {
+	uint32_t id = 0;
+	uint32_t bits = 0;
+	bool is_float = false;
+};
+
+// The form the JavaScript side reads: a count, then an id, the bits and a float flag for each.
+[[nodiscard]] std::vector<uint32_t> constant_words(const std::vector<PipelineConstant> &p_constants);
+
 struct RenderPipelineDesc {
 	int layout = 0;
 	int vertex_module = 0;
@@ -181,6 +192,9 @@ struct RenderPipelineDesc {
 	bool alpha_to_coverage = false;
 	std::vector<ColorTarget> colors;
 	std::vector<VertexBufferLayout> vertex_buffers;
+	// A constant goes to the stage whose module declares it. The browser refuses one a module does not have.
+	std::vector<PipelineConstant> vertex_constants;
+	std::vector<PipelineConstant> fragment_constants;
 };
 
 constexpr uint32_t PIPELINE_FIXED_WORDS = 23;

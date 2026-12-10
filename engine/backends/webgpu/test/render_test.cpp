@@ -40,6 +40,19 @@ struct Tint { color : vec4<f32> };
 }
 )";
 
+// One override constant for each stage. The module's defaults draw nothing, so a pixel shows both constants arrived.
+const char *CONSTANTS_WGSL = R"(
+@id(1) override fragment_red : f32 = 0.0;
+@id(2) override vertex_scale : f32 = 0.0;
+@vertex fn vs_scaled(@builtin(vertex_index) i : u32) -> @builtin(position) vec4<f32> {
+	var p = array<vec2<f32>, 3>(vec2<f32>(-1.0, -1.0), vec2<f32>(3.0, -1.0), vec2<f32>(-1.0, 3.0));
+	return vec4<f32>(p[i] * vertex_scale, 0.0, 1.0);
+}
+@fragment fn fs_constant() -> @location(0) vec4<f32> {
+	return vec4<f32>(fragment_red, 0.0, 0.0, 1.0);
+}
+)";
+
 enum class Stage {
 	WAIT_PIPELINE,
 	WAIT_PIXELS,
@@ -47,6 +60,7 @@ enum class Stage {
 	WAIT_BUNDLE,
 	WAIT_FINAL,
 	WAIT_RING,
+	WAIT_CONSTANTS,
 	DONE,
 };
 
@@ -66,6 +80,9 @@ struct State {
 	BindGroup group;
 	RenderPipeline full_pipeline;
 	RenderPipeline buffer_pipeline;
+	ShaderModule constants_module;
+	PipelineLayout constants_layout;
+	RenderPipeline constants_pipeline;
 	RenderBundle bundle;
 	std::unique_ptr<UniformRing> ring;
 	BindGroup ring_group;
@@ -330,6 +347,40 @@ void start_ring() {
 	s.stage = Stage::WAIT_RING;
 }
 
+PipelineConstant float_constant(uint32_t p_id, float p_value) {
+	PipelineConstant constant;
+	constant.id = p_id;
+	constant.is_float = true;
+	memcpy(&constant.bits, &p_value, sizeof(float));
+	return constant;
+}
+
+// A pipeline whose stages each take one constant draws a red screen. With the module's defaults it draws nothing.
+void start_constants() {
+	s.constants_module = shader_module_create(CONSTANTS_WGSL);
+	s.constants_layout = pipeline_layout_create(nullptr, 0);
+	RenderPipelineDesc desc = pipeline_desc("vs_scaled");
+	desc.layout = s.constants_layout.get();
+	desc.vertex_module = s.constants_module.get();
+	desc.fragment_module = s.constants_module.get();
+	desc.fragment_entry = "fs_constant";
+	desc.vertex_constants.push_back(float_constant(2, 1.0f));
+	desc.fragment_constants.push_back(float_constant(1, 1.0f));
+	const std::vector<uint32_t> words = render_pipeline_words(desc);
+	s.constants_pipeline = render_pipeline_create(words.data(), static_cast<int>(words.size()));
+
+	const ColorAttachment color = green_clear();
+	CommandStream stream;
+	stream.begin_render_pass(&color, 1, nullptr);
+	stream.set_pipeline(s.constants_pipeline);
+	stream.draw(3);
+	stream.end_render_pass();
+	copy_target_out(stream);
+	submit(stream);
+	start_readback();
+	s.stage = Stage::WAIT_CONSTANTS;
+}
+
 void on_ring() {
 	if (future_state(s.future) == FutureState::PENDING) {
 		return;
@@ -339,6 +390,17 @@ void on_ring() {
 	const uint8_t blue[4] = { 0, 0, 255, 255 };
 	check(pixel_is(8, 32, red) && pixel_is(56, 32, blue), "the shader read both colors from the ring");
 	check(error_count() == 0, "the ring raised no validation error");
+	start_constants();
+}
+
+void on_constants() {
+	if (future_state(s.future) == FutureState::PENDING) {
+		return;
+	}
+	finish_readback();
+	const uint8_t red[4] = { 255, 0, 0, 255 };
+	check(pixel_is(32, 32, red), "a vertex and a fragment constant both reached their stage");
+	check(error_count() == 0, "the constants raised no validation error");
 	const int failures = s.failures;
 	s = State();
 	s.failures = failures;
@@ -386,6 +448,9 @@ bool render_test_step() {
 			break;
 		case Stage::WAIT_RING:
 			on_ring();
+			break;
+		case Stage::WAIT_CONSTANTS:
+			on_constants();
 			break;
 		case Stage::DONE:
 			break;

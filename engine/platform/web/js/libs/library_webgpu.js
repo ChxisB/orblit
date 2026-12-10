@@ -235,6 +235,21 @@ const OrblitWebGPU = {
 			}
 		},
 
+		// The override constants of one stage, as WebGPU::constant_words writes them: a count, then an id, the
+		// value bits and a float flag for each. A null pointer is no constants.
+		constants: function (ptr, at) {
+			const out = {};
+			if (!ptr) {
+				return out;
+			}
+			const index = (ptr >> 2) + at;
+			for (let k = 0; k < HEAPU32[index]; k++) {
+				const e = index + 1 + k * 3;
+				out[HEAPU32[e]] = HEAPU32[e + 2] ? HEAPF32[e + 1] : HEAPU32[e + 1] | 0;
+			}
+			return out;
+		},
+
 		// Fields of the render pipeline descriptor, in the order WebGPU::render_pipeline_words writes them.
 		stencil_face: function (bits) {
 			const o = OrblitWebGPU;
@@ -286,9 +301,12 @@ const OrblitWebGPU = {
 				buffers.push(o.vertex_buffer(w, at));
 				at += 3 + w[at + 2] * 3;
 			}
+			// The constants of the vertex stage follow the buffers, then those of the fragment stage.
+			const vertex_constants = o.constants(p_desc, at);
+			at += 1 + w[at] * 3;
 			const desc = {
 				layout: o.get(w[0]),
-				vertex: { module: o.get(w[1]), entryPoint: UTF8ToString(w[2]), buffers: buffers },
+				vertex: { module: o.get(w[1]), entryPoint: UTF8ToString(w[2]), buffers: buffers, constants: vertex_constants },
 				primitive: { topology: o.topologies[w[5]], frontFace: o.front_faces[w[7]], cullMode: o.cull_modes[w[8]] },
 				multisample: { count: w[19], alphaToCoverageEnabled: w[20] !== 0 },
 			};
@@ -296,7 +314,7 @@ const OrblitWebGPU = {
 				desc.primitive.stripIndexFormat = o.index_formats[w[6] - 1];
 			}
 			if (w[3]) {
-				desc.fragment = { module: o.get(w[3]), entryPoint: UTF8ToString(w[4]), targets: colors };
+				desc.fragment = { module: o.get(w[3]), entryPoint: UTF8ToString(w[4]), targets: colors, constants: o.constants(p_desc, at) };
 			}
 			if (w[9]) {
 				desc.depthStencil = {
@@ -705,11 +723,11 @@ const OrblitWebGPU = {
 	},
 
 	orblit_js_gpu_compute_pipeline_create__proxy: 'sync',
-	orblit_js_gpu_compute_pipeline_create__sig: 'iiip',
-	orblit_js_gpu_compute_pipeline_create: function (p_layout, p_module, p_entry) {
+	orblit_js_gpu_compute_pipeline_create__sig: 'iiipp',
+	orblit_js_gpu_compute_pipeline_create: function (p_layout, p_module, p_entry, p_constants) {
 		const promise = OrblitWebGPU.device.createComputePipelineAsync({
 			layout: OrblitWebGPU.get(p_layout),
-			compute: { module: OrblitWebGPU.get(p_module), entryPoint: UTF8ToString(p_entry) },
+			compute: { module: OrblitWebGPU.get(p_module), entryPoint: UTF8ToString(p_entry), constants: OrblitWebGPU.constants(p_constants, 0) },
 		});
 		return OrblitWebGPU.future(promise, 'compute_pipeline');
 	},

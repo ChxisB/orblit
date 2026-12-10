@@ -110,8 +110,8 @@ BindGroup bind_group_create(const BindGroupLayout &p_layout, const BindGroupEntr
 	return BindGroup(orblit_js_gpu_bind_group_create(p_layout.get(), p_entries, p_count));
 }
 
-Future compute_pipeline_create(const PipelineLayout &p_layout, const ShaderModule &p_module, const char *p_entry) {
-	return Future(orblit_js_gpu_compute_pipeline_create(p_layout.get(), p_module.get(), p_entry));
+Future compute_pipeline_create(const PipelineLayout &p_layout, const ShaderModule &p_module, const char *p_entry, const uint32_t *p_constants) {
+	return Future(orblit_js_gpu_compute_pipeline_create(p_layout.get(), p_module.get(), p_entry, p_constants));
 }
 
 CommandEncoder command_encoder_create() {
