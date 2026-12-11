@@ -4,6 +4,9 @@
 #pragma once
 
 #include "core/containers/rb_map.h"
+#include "core/object/undo_redo.h"
+#include "editor/animation/animation_marker_rules.h"
+#include "editor/animation/animation_track_overlays.h"
 #include "editor/editor_data.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/property_selector.h"
@@ -15,13 +18,25 @@
 #include "scene/ui/tree.h"
 
 #include <cfloat> // FLT_MAX
+#include <functional>
 
 class AnimationMarkerEdit;
+class AudioStream;
+class EditorUndoRedoManager;
+namespace AnimationInsertRules {
+struct InsertSummary;
+} //namespace AnimationInsertRules
+namespace AnimationKeyOps {
+struct EaseSettings;
+struct KeySnapshot;
+} //namespace AnimationKeyOps
+
 class AnimationTrackEditor;
 class AnimationTrackEdit;
 class CheckBox;
 class ColorPickerButton;
 class EditorSpinSlider;
+class HFlowContainer;
 class HSlider;
 class OptionButton;
 class PanelContainer;
@@ -30,6 +45,14 @@ class SpinBox;
 class TextureRect;
 class ViewPanner;
 class EditorValidationPanel;
+
+constexpr double FPS_DECIMAL = 1.0;
+constexpr double SECOND_DECIMAL = 0.0001;
+
+namespace AnimationKeyEditSupport {
+struct KeyRef;
+struct SimpleSetter;
+} //namespace AnimationKeyEditSupport
 
 class AnimationTrackKeyEdit : public Object {
 	ORBLIT_CLASS(AnimationTrackKeyEdit, Object);
@@ -61,6 +84,8 @@ public:
 protected:
 	static void register_members();
 	void _fix_node_path(Variant &value);
+	bool _set_method_key(int in_key, const String &in_name, const Variant &in_value);
+	bool _set_handle_mode(int in_key, const Variant &in_mode);
 	void _update_obj(const Ref<Animation> &in_anim);
 	void _key_ofs_changed(const Ref<Animation> &in_anim, float from, float to);
 	bool _set(const StringName &in_name_arg, const Variant &in_value);
@@ -99,6 +124,18 @@ public:
 protected:
 	static void register_members();
 	void _fix_node_path(Variant &value, EntityPath &base);
+
+	// One inspector edit, applied to every selected key inside a single undo action.
+	struct PendingEdit {
+		String name;
+		Variant value;
+		bool update_inspector = false;
+		bool rebuild_inspector = false;
+	};
+	void _open_action(const String &in_title, UndoRedo::MergeMode in_merge, Object *in_context = nullptr);
+	void _queue_simple_change(const AnimationKeyEditSupport::SimpleSetter &in_setter, const AnimationKeyEditSupport::KeyRef &in_target, const PendingEdit &in_edit);
+	bool _queue_method_change(const AnimationKeyEditSupport::KeyRef &in_target, PendingEdit &io_edit);
+	bool _queue_key_change(const AnimationKeyEditSupport::KeyRef &in_target, PendingEdit &io_edit);
 	void _update_obj(const Ref<Animation> &in_anim);
 	void _key_ofs_changed(const Ref<Animation> &in_anim, float from, float to);
 	bool _set(const StringName &in_name_arg, const Variant &in_value);
@@ -222,6 +259,26 @@ class AnimationTimelineEdit : public Range {
 	void _commit_timeline_resize();
 	void _stop_dragging();
 	void _track_added(int in_track);
+	void _on_filter_text_changed(const String &in_text);
+
+	struct RulerStyle;
+	RulerStyle _load_ruler_style() const;
+	void _update_theme_items();
+	void _update_panning_setup();
+	void _layout_buttons();
+	void _layout_name_column();
+	void _update_scroll_range(int in_view_px, float in_scale);
+	void _draw_timeline();
+	void _draw_time_area(const RulerStyle &in_style, float in_scale);
+	void _draw_tick(int in_x, const String &in_label, bool in_secondary, const RulerStyle &in_style);
+	void _draw_frame_ticks(const RulerStyle &in_style, float in_scale);
+	void _draw_second_ticks(const RulerStyle &in_style, float in_scale);
+	void _press_left(const Point2 &in_pos, bool in_alt);
+	void _handle_button(const Ref<InputEventMouseButton> &in_button);
+	void _handle_motion(const Ref<InputEventMouseMotion> &in_motion);
+	void _release_drag();
+	void _build_add_track_row();
+	void _build_length_row();
 
 	float _get_zoom_scale(double in_zoom_value) const;
 	void _scroll_to_start();
@@ -298,6 +355,35 @@ class AnimationMarkerEdit : public Control {
 	bool _try_select_at_ui_pos(const Point2 &in_pos_arg, bool in_aggregate, bool in_deselectable);
 	bool _is_ui_pos_in_current_section(const Point2 &in_pos_arg);
 
+	struct LabelStyle;
+	AnimationMarkerRules::MarkerView _get_marker_view() const;
+	AnimationTrackOverlays::TimeView _get_time_view() const;
+	bool _is_in_key_area(float in_x) const;
+	bool _is_in_time_area(float in_x) const;
+	bool _find_marker_at(const Point2 &in_pos, bool in_reverse, StringName &out_name) const;
+	void _load_icons();
+	void _draw_markers();
+	void _draw_marker(const AnimationTrackOverlays::TimeView &in_view, const LabelStyle &in_style, const StringName &in_name);
+	void _begin_aggregate_selection(const StringName &in_name, float in_x, bool in_deselectable);
+	void _begin_single_selection(const StringName &in_name, float in_x);
+	void _handle_shortcuts(const Ref<InputEvent> &in_event);
+	void _handle_button(const Ref<InputEventMouseButton> &in_button);
+	void _handle_motion(const Ref<InputEventMouseMotion> &in_motion);
+	void _handle_left_press(const Ref<InputEventMouseButton> &in_button);
+	void _open_context_menu(const Ref<InputEventMouseButton> &in_button);
+	void _fill_context_menu(bool in_has_selection);
+	void _handle_selection_gesture(const Ref<InputEventMouseButton> &in_button);
+	void _finish_marker_click(const Ref<InputEventMouseButton> &in_button);
+	void _finish_single_click(const Ref<InputEventMouseButton> &in_button);
+	void _update_hover(const Point2 &in_pos);
+	void _drag_markers(float in_x);
+	void _sync_player_section();
+	void _queue_marker_move(EditorUndoRedoManager *in_history, const StringName &in_name);
+	void _queue_section_update(EditorUndoRedoManager *in_history);
+	void _build_menu();
+	void _build_insert_dialog();
+	void _build_rename_dialog();
+
 	float insert_at_pos = 0.0f;
 	bool moving_selection_attempt = false;
 	bool moving_selection_effective = false;
@@ -318,6 +404,7 @@ class AnimationMarkerEdit : public Control {
 
 	void _insert_marker(float in_ofs);
 	void _rename_marker(const StringName &in_name_arg);
+	void _apply_marker_rename(const StringName &in_prev_name, const StringName &in_new_name);
 	void _delete_selected_markers();
 
 	ConfirmationDialog *marker_insert_confirm = nullptr;
@@ -484,6 +571,48 @@ class AnimationTrackEdit : public Control {
 	bool in_group = false;
 	AnimationTrackEditor *editor = nullptr;
 
+	struct RowStyle;
+	struct ButtonParts {
+		bool show_icon = false;
+		bool show_arrow = false;
+	};
+
+	RowStyle _load_row_style() const;
+	void _draw_row();
+	void _draw_row_background();
+	AnimationTrackOverlays::TimeView _get_time_view(const RowStyle &in_style) const;
+	void _draw_name_column(const RowStyle &in_style);
+	void _draw_keys(const RowStyle &in_style);
+	void _draw_buttons(const RowStyle &in_style);
+	Rect2 _place_button(const RowStyle &in_style, int &io_ofs, const Ref<Texture2D> &in_icon, const ButtonParts &in_parts);
+	void _draw_update_button(const RowStyle &in_style, int &io_ofs);
+	void _draw_interpolation_button(const RowStyle &in_style, int &io_ofs);
+	void _draw_loop_wrap_button(const RowStyle &in_style, int &io_ofs);
+	void _draw_remove_button(const RowStyle &in_style, int in_ofs);
+	void _draw_row_edges(const RowStyle &in_style);
+	Ref<Texture2D> _pick_key_icon(int in_index, bool in_selected) const;
+	void _draw_method_label(int in_index, int in_x, int in_icon_width, int in_clip_right);
+
+	int _find_key_at(const Point2 &in_pos);
+	String _describe_key(int in_key) const;
+
+	void _handle_shortcuts(const Ref<InputEvent> &in_event);
+	void _ensure_menu();
+	void _popup_menu_below(const Rect2 &in_anchor);
+	bool _is_angle_property() const;
+	void _open_update_mode_menu();
+	void _open_interpolation_menu();
+	void _open_loop_wrap_menu();
+	void _toggle_track_enabled();
+	bool _press_row_controls(const Point2 &in_pos);
+	void _on_left_press(const Ref<InputEventMouseButton> &in_button);
+	void _on_right_press(const Ref<InputEventMouseButton> &in_button);
+	void _on_left_release();
+	void _open_path_editor();
+	void _update_key_hover(const Point2 &in_pos);
+	void _drag_selected_keys(const Point2 &in_pos);
+	bool _accepts_track_drop(const Dictionary &in_data) const;
+
 protected:
 	static void register_members();
 	void _notification(int in_what);
@@ -562,6 +691,19 @@ class AnimationTrackEditGroup : public Control {
 	LocalVector<AnimationTrackEdit *> track_edits;
 	void _zoom_changed();
 
+	struct HeaderStyle;
+	HeaderStyle _load_header_style() const;
+	Ref<Texture2D> _get_fold_icon() const;
+	AnimationTrackOverlays::TimeView _get_time_view(const HeaderStyle &in_style) const;
+	void _draw_header();
+	void _draw_hover_feedback();
+	void _draw_borders(const HeaderStyle &in_style);
+	void _draw_title(const HeaderStyle &in_style);
+	void _draw_play_position(const HeaderStyle &in_style);
+	void _draw_folded_keys(const HeaderStyle &in_style);
+	void _toggle_fold();
+	void _press_at(const Point2 &in_pos);
+
 protected:
 	void _notification(int in_what);
 
@@ -601,6 +743,34 @@ class AnimationTrackEditor : public VBoxContainer {
 
 	MarginContainer *timeline_mc = nullptr;
 	void _update_timeline_margins();
+
+	void _build_main_panel();
+	void _build_timeline();
+	void _build_curve_and_marker_views();
+	void _build_track_scroll();
+	void _build_status_row(HFlowContainer *in_bar);
+	void _build_view_tools(HFlowContainer *in_bar);
+	void _build_snap_tools(HFlowContainer *in_bar);
+	void _build_zoom_tools(HFlowContainer *in_bar);
+	void _add_track_menu_items(PopupMenu *in_menu);
+	void _add_key_menu_items(PopupMenu *in_menu);
+	void _add_navigation_menu_items(PopupMenu *in_menu);
+	void _add_animation_menu_items(PopupMenu *in_menu);
+	void _build_edit_menu();
+	void _build_pickers();
+	void _build_insert_dialog();
+	void _build_optimize_dialog();
+	void _build_cleanup_dialog();
+	void _build_scale_dialog();
+	void _build_ease_dialog();
+	void _build_bake_dialog();
+	void _build_track_copy_dialog();
+
+	void _apply_panning_settings();
+	void _apply_button_icons();
+	void _apply_theme();
+	void _apply_translations();
+	void _connect_editor_signals();
 
 	VBoxContainer *info_message_vbox = nullptr;
 	Label *info_message = nullptr;
@@ -644,6 +814,21 @@ class AnimationTrackEditor : public VBoxContainer {
 	void _redraw_tracks();
 	void _redraw_groups();
 	void _check_bezier_exist();
+	void _release_track_focus();
+	void _set_animation_controls_enabled(bool in_enabled);
+	void _redraw_key_edit_track();
+	bool _rows_match_animation() const;
+	void _remove_unused_reset_track(int in_track, const Ref<Animation> &in_from_animation);
+
+	struct TrackGroups;
+	bool _is_animation_file_read_only() const;
+	bool _is_track_listed(int in_track) const;
+	AnimationTrackEdit *_create_value_track_edit(int in_track);
+	AnimationTrackEdit *_create_track_edit(int in_track);
+	AnimationTrackEditGroup *_create_track_group(const String &in_base_path, int in_track);
+	bool _add_to_track_group(TrackGroups &in_groups, AnimationTrackEdit *in_track_edit, int in_track);
+	void _connect_track_edit(AnimationTrackEdit *in_track_edit, int in_track);
+	void _place_track_rows(TrackGroups &in_groups);
 
 	void _name_limit_changed();
 	void _timeline_changed(float in_new_pos, bool in_timeline_only);
@@ -658,9 +843,20 @@ class AnimationTrackEditor : public VBoxContainer {
 	void _update_length(double in_new_len);
 	void _dropped_track(int in_from_track, int in_to_track);
 
+	// How a new track starts out: copied from the RESET animation, or guessed from the property type.
+	struct NewTrackOptions {
+		Animation::UpdateMode update_mode = Animation::UPDATE_DISCRETE;
+		Animation::InterpolationType interpolation = Animation::INTERPOLATION_LINEAR;
+		bool loop_wrap = true;
+	};
+
 	void _add_track(int in_type_arg);
 	void _new_track_node_selected(EntityPath in_path);
 	void _new_track_property_selected(const String &in_name_arg);
+	void _select_new_track_property(const EntityPath &in_path_to, const Vector<Variant::Type> &in_filter, Entity *in_node);
+	void _insert_plain_track(const EntityPath &in_path_to);
+	void _add_bezier_tracks(const String &in_full_path, const NewTrackOptions &in_options);
+	void _add_property_track(const String &in_name_arg, const NewTrackOptions &in_options);
 
 	void _update_step_spinbox();
 	void _store_snap_states();
@@ -691,6 +887,19 @@ class AnimationTrackEditor : public VBoxContainer {
 	List<InsertData> insert_data;
 
 	void _query_insert(const InsertData &in_id_arg);
+	bool _is_reset_blocked() const;
+	void _ask_insert_confirmation(const AnimationInsertRules::InsertSummary &in_summary, bool in_reset_allowed, bool in_confirm_setting);
+	String _make_transform_track_path(Entity3D *in_node, const String &in_sub) const;
+	int _find_last_track(const EntityPath &in_path, Animation::TrackType in_type) const;
+	int _find_animation_track(const String &in_path) const;
+	bool _queue_existing_track_inserts(const EntityPath &in_path, const String &in_property, const Variant &in_value, bool in_advance);
+	NewTrackOptions _get_new_track_options(const EntityPath &in_path);
+	PropertyInfo _probe_property_hint(const EntityPath &in_path);
+	void _queue_new_track(const InsertData &in_data, const NewTrackOptions &in_options);
+	Variant _make_insert_value(const InsertData &in_data, float in_time);
+	Variant _make_bezier_insert_value(const InsertData &in_data, float in_time);
+	void _queue_insert_key(const InsertData &in_data, float in_time, const Variant &in_value, bool in_track_is_new);
+	bool _queue_reset_track(const InsertData &in_data, const NewTrackOptions &in_options, int in_reset_track, const Ref<Animation> &in_reset_anim);
 	Ref<Animation> _create_and_get_reset_animation();
 	void _confirm_insert_list();
 	struct TrackIndices {
@@ -724,7 +933,7 @@ class AnimationTrackEditor : public VBoxContainer {
 	void _insert_key_from_track(float in_ofs, int in_track);
 	void _add_method_key(const String &in_method);
 
-	void _fetch_value_track_options(const EntityPath &in_path, Animation::UpdateMode *out_update_mode, Animation::InterpolationType *out_interpolation_type, bool *out_loop_wrap);
+	bool _read_new_key_value(int in_track, Entity *in_node, Variant &out_value);
 
 	void _clear_selection_for_anim(const Ref<Animation> &in_anim);
 	void _select_at_anim(const Ref<Animation> &in_anim, int in_track, float in_pos_arg);
@@ -886,6 +1095,66 @@ class AnimationTrackEditor : public VBoxContainer {
 	int nearest_fps = 0;
 	void _update_snap_unit();
 
+	// Where the selected keys go when they are moved or scaled.
+	struct KeyRelocation {
+		std::function<float(float)> land;
+		// Where a key that the moved key could overlap is looked up.
+		std::function<float(float)> probe;
+		// Keys that land before this time are not selected again.
+		float min_reselect_time = -FLT_MAX;
+	};
+	struct KeyPlacement;
+
+	bool _is_key_valid(int in_track, int in_key) const;
+	void _discard_key_edit(Object *in_edit);
+	void _show_single_key_edit();
+	void _show_multi_key_edit();
+	void _queue_selection_reselect(const KeyRelocation &in_plan);
+	void _queue_overlap_removal(const KeyRelocation &in_plan, Vector<AnimationKeyOps::KeySnapshot> &out_overlapped);
+	void _queue_key_relocation(const KeyRelocation &in_plan);
+	bool _find_selection_origin(int &out_top_track, float &out_top_time) const;
+	int _resolve_start_track(int in_track, int in_fallback);
+	float _resolve_key_insert_time(float in_ofs, bool in_ofs_valid);
+	void _commit_key_placements(const String &in_title, const Vector<KeyPlacement> &in_placements);
+	void _queue_cut_selection();
+	bool _is_value_track_compatible(int in_target_track_idx, Variant::Type in_source_value_type, Animation::TrackType in_source_track_type);
+
+	int _find_first_bezier_track() const;
+	void _set_bezier_mode(bool in_active);
+	void _set_box_selection_rect(Vector2 in_from, Vector2 in_to);
+	void _start_box_selection(const Ref<InputEventMouseButton> &in_press);
+	void _finish_box_selection(const Ref<InputEventMouseButton> &in_release);
+	void _update_box_selection(const Ref<InputEventMouseMotion> &in_motion);
+
+	void _add_track_copy_row(TreeItem *in_parent, int in_track);
+	void _fill_track_copy_dialog();
+	TrackClipboard _read_track_for_clipboard(int in_track, const EntityPath &in_full_path) const;
+	void _store_track_clipboard();
+	void _queue_track_paste(const TrackClipboard &in_clip, int in_new_track);
+	void _paste_track_clipboard();
+	void _open_scale_dialog(bool in_from_cursor);
+	bool _get_selection_time_bounds(float &out_first, float &out_last) const;
+	void _scale_selected_keys();
+	Ref<AudioStream> _get_selected_audio_stream(const SelectedKey &in_key) const;
+	void _set_start_offsets();
+	void _set_end_offsets();
+	void _queue_track_easing(EditorUndoRedoManager *in_history, int in_track, const Vector<int> &in_keys, const AnimationKeyOps::EaseSettings &in_settings);
+	void _make_easing_keys();
+	void _run_key_action(int in_option);
+	void _delete_selected_keys();
+	void _move_selection_to_cursor(float in_anchor_time);
+	void _move_first_key_to_cursor();
+	void _move_last_key_to_cursor();
+	void _queue_reset_key(const Ref<Animation> &in_reset, const SelectedKey &in_key, int &io_reset_tracks);
+	void _add_reset_keys();
+	bool _is_bakeable_track(int in_track) const;
+	void _queue_bake_track(EditorUndoRedoManager *in_history, int in_track, double in_length, double in_step);
+	void _bake_animation();
+	void _optimize_animation();
+	void _forget_undo_history();
+	bool _cleanup_track(Animation &in_anim, int in_track);
+	void _cleanup_animations();
+
 protected:
 	static void register_members();
 	void _notification(int in_what);
@@ -1017,6 +1286,8 @@ class AnimationTrackKeyEditEditor : public EditorProperty {
 	void _time_edit_spun();
 	void _time_edit_entered();
 	void _time_edit_exited();
+	void _queue_key_move(EditorUndoRedoManager *in_history, real_t in_new_time, int in_existing);
+	void _queue_reselect(EditorUndoRedoManager *in_history, real_t in_new_time);
 
 public:
 	AnimationTrackKeyEditEditor(Ref<Animation> in_animation, int in_track, real_t in_key_ofs, bool in_use_fps);
@@ -1034,6 +1305,7 @@ class AnimationMarkerKeyEditEditor : public EditorProperty {
 	EditorSpinSlider *spinner = nullptr;
 
 	void _time_edit_exited();
+	void _queue_marker_time_change(EditorUndoRedoManager *in_history, real_t in_new_time, real_t in_prev_time);
 
 public:
 	AnimationMarkerKeyEditEditor(Ref<Animation> in_animation, const StringName &in_name_arg, bool in_use_fps);

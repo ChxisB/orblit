@@ -31,33 +31,33 @@ STATIC_ASSERT_INCOMPLETE_TYPE(class, RenderingSystem);
 #include "editor/scene/ui/control_editor_plugin.h"
 #endif // TOOLS_ENABLED
 
-class LayoutRecheckCallable : public CallableCustom {
-private:
-	ObjectID owner_id;
+// Runs call_on_all_layout_pending_finished again once whatever was blocking it has moved on. Every
+// instance is distinct, so one signal can hold several for the same method.
+class LayoutRecheckCallable final : public CallableCustom {
+	ObjectID waiter;
 	Callable callback;
-	uint32_t h;
-
-	static bool compare_equal(const CallableCustom *in_a_arg, const CallableCustom *in_b_arg) { return in_a_arg == in_b_arg; }
-	static bool compare_less(const CallableCustom *in_a_arg, const CallableCustom *in_b_arg) { return in_a_arg < in_b_arg; }
+	uint32_t unique_hash;
 
 public:
-	virtual bool is_valid() const override { return callback.is_valid(); }
-	virtual uint32_t hash() const override { return h; }
-	virtual String get_as_text() const override { return "LayoutRecheckCallable"; }
-	virtual CompareEqualFunc get_compare_equal_func() const override { return compare_equal; }
-	virtual CompareLessFunc get_compare_less_func() const override { return compare_less; }
-	virtual ObjectID get_object() const override { return ObjectID(); }
-	virtual StringName get_method() const override { return StringName(); }
-	virtual void call(const Variant **in_arguments, int in_argcount, Variant &out_return_value, Callable::CallError &out_call_error) const override {
-		Control *owner = Object::cast_to<Control>(ObjectRegistry::get_instance(owner_id));
-		if (owner && !owner->is_queued_for_deletion()) {
-			owner->call_on_all_layout_pending_finished(callback);
+	LayoutRecheckCallable(ObjectID in_waiter, const Callable &in_callback) :
+			waiter(in_waiter), callback(in_callback), unique_hash((uint32_t)hash_murmur3_one_64((uint64_t)this)) {}
+
+	void call(const Variant **, int, Variant &, Callable::CallError &) const override {
+		Control *control = Object::cast_to<Control>(ObjectRegistry::get_instance(waiter));
+		if (control && !control->is_queued_for_deletion()) {
+			control->call_on_all_layout_pending_finished(callback);
 		}
 	}
-
-	LayoutRecheckCallable(ObjectID in_owner_id, const Callable &in_callback) :
-			owner_id(in_owner_id), callback(in_callback) {
-		h = (uint32_t)hash_murmur3_one_64((uint64_t)this);
+	bool is_valid() const override { return callback.is_valid(); }
+	ObjectID get_object() const override { return ObjectID(); }
+	StringName get_method() const override { return StringName(); }
+	String get_as_text() const override { return "LayoutRecheckCallable"; }
+	uint32_t hash() const override { return unique_hash; }
+	CompareEqualFunc get_compare_equal_func() const override {
+		return [](const CallableCustom *left, const CallableCustom *right) { return left == right; };
+	}
+	CompareLessFunc get_compare_less_func() const override {
+		return [](const CallableCustom *left, const CallableCustom *right) { return left < right; };
 	}
 };
 
@@ -76,24 +76,28 @@ static bool editor_keeps_anchors() {
 #endif // TOOLS_ENABLED
 }
 
-Dictionary Control::_edit_get_state() const {
-	Array anchors;
-	Array offsets;
+static bool control_anchors_moved(const Array &anchors) {
 	for (int side = 0; side < 4; side++) {
-		anchors.push_back(get_anchor(Side(side)));
-		offsets.push_back(get_offset(Side(side)));
+		if ((real_t)anchors[side] != 0.0) {
+			return true;
+		}
 	}
+	return false;
+}
 
-	Dictionary state;
-	state["rotation"] = get_rotation();
-	state["scale"] = get_scale();
-	state["pivot"] = get_pivot_offset();
-	state["pivot_ratio"] = get_pivot_offset_ratio();
-	state["anchors"] = anchors;
-	state["offsets"] = offsets;
-	state["layout_mode"] = _get_layout_mode();
-	state["anchors_layout_preset"] = _get_anchors_layout_preset();
-	return state;
+Dictionary Control::_edit_get_state() const {
+	const Array anchors{ get_anchor(SIDE_LEFT), get_anchor(SIDE_TOP), get_anchor(SIDE_RIGHT), get_anchor(SIDE_BOTTOM) };
+	const Array offsets{ get_offset(SIDE_LEFT), get_offset(SIDE_TOP), get_offset(SIDE_RIGHT), get_offset(SIDE_BOTTOM) };
+	return Dictionary{
+		{ "rotation", get_rotation() },
+		{ "scale", get_scale() },
+		{ "pivot", get_pivot_offset() },
+		{ "pivot_ratio", get_pivot_offset_ratio() },
+		{ "anchors", anchors },
+		{ "offsets", offsets },
+		{ "layout_mode", _get_layout_mode() },
+		{ "anchors_layout_preset", _get_anchors_layout_preset() },
+	};
 }
 
 void Control::_edit_set_state(const Dictionary &in_state_arg) {
@@ -110,10 +114,8 @@ void Control::_edit_set_state(const Dictionary &in_state_arg) {
 	const Array offsets = in_state_arg["offsets"];
 	LayoutMode mode = (LayoutMode)(int)in_state_arg["layout_mode"];
 	// Position mode cannot hold moved anchors, so such a state is restored as anchors mode.
-	for (int side = 0; side < 4 && mode == LayoutMode::LAYOUT_MODE_POSITION; side++) {
-		if ((real_t)anchors[side] != 0.0) {
-			mode = LayoutMode::LAYOUT_MODE_ANCHORS;
-		}
+	if (mode == LayoutMode::LAYOUT_MODE_POSITION && control_anchors_moved(anchors)) {
+		mode = LayoutMode::LAYOUT_MODE_ANCHORS;
 	}
 
 	_set_layout_mode(mode);
@@ -133,18 +135,6 @@ void Control::_edit_set_position(const Point2 &in_position) {
 	set_position(in_position, editor_keeps_anchors() && get_parent_control());
 }
 
-Point2 Control::_edit_get_position() const {
-	return get_position();
-}
-
-void Control::_edit_set_scale(const Size2 &in_scale) {
-	set_scale(in_scale);
-}
-
-Size2 Control::_edit_get_scale() const {
-	return data.scale;
-}
-
 void Control::_edit_set_rect(const Rect2 &in_edit_rect) {
 	// `position` is in the parent's space and `size` is local. A pivot ratio moves the transform with the
 	// size, so the new corner is found first and applied after the size.
@@ -154,55 +144,22 @@ void Control::_edit_set_rect(const Rect2 &in_edit_rect) {
 	set_position(corner - _get_internal_transform().get_origin(), keep_anchors);
 }
 
-void Control::_edit_set_rotation(real_t in_rotation) {
-	set_rotation(in_rotation);
-}
-
-real_t Control::_edit_get_rotation() const {
-	return get_rotation();
-}
-
-bool Control::_edit_use_rotation() const {
-	return true;
-}
-
 void Control::_edit_set_pivot(const Point2 &in_pivot) {
-	Vector2 delta_pivot = in_pivot - get_pivot_offset();
-	Vector2 move = Vector2((std::cos(data.rotation) - 1.0) * delta_pivot.x - std::sin(data.rotation) * delta_pivot.y, std::sin(data.rotation) * delta_pivot.x + (std::cos(data.rotation) - 1.0) * delta_pivot.y);
-	set_position(get_position() + move);
+	// Turning about a new point would shift the control, so move it back by the difference.
+	const Vector2 delta = in_pivot - get_pivot_offset();
+	set_position(get_position() + delta.rotated(data.rotation) - delta);
 	set_pivot_offset(in_pivot);
 	set_pivot_offset_ratio(Vector2());
-}
-
-Point2 Control::_edit_get_pivot() const {
-	return get_combined_pivot_offset();
-}
-
-bool Control::_edit_use_pivot() const {
-	return true;
-}
-
-Size2 Control::_edit_get_minimum_size() const {
-	return get_combined_minimum_size();
-}
-
-Rect2 Control::_edit_get_rect() const {
-	return Rect2(Point2(), get_size());
-}
-
-bool Control::_edit_use_rect() const {
-	return true;
 }
 #endif // DEBUG_ENABLED
 
 void Control::reparent(RequiredParam<Entity> in_parent, bool in_keep_global_transform) {
 	ERR_MAIN_THREAD_GUARD;
+	// Only the origin is carried over.
+	const Point2 old_origin = in_keep_global_transform ? get_global_transform().get_origin() : Point2();
+	Entity::reparent(in_parent);
 	if (in_keep_global_transform) {
-		Transform2D temp = get_global_transform();
-		Entity::reparent(in_parent);
-		set_global_position(temp.get_origin());
-	} else {
-		Entity::reparent(in_parent);
+		set_global_position(old_origin);
 	}
 }
 
@@ -227,21 +184,26 @@ static Theme::DataType theme_type_of_method(const String &method) {
 	return Theme::DATA_TYPE_MAX;
 }
 
+// Quoted names of this class's theme items of one kind, in alphabetical order.
+static void append_theme_item_names(const StringName &class_name, Theme::DataType type, List<String> *out_options) {
+	List<ThemeDB::ThemeItemBind> items;
+	ThemeDB::get_singleton()->get_class_items(class_name, &items, true, type);
+
+	LocalVector<StringName> names;
+	for (const ThemeDB::ThemeItemBind &item : items) {
+		names.push_back(item.item_name);
+	}
+	names.sort_custom<StringName::AlphCompare>();
+	for (const StringName &name : names) {
+		out_options->push_back(String(name).quote());
+	}
+}
+
 void Control::get_argument_options(const StringName &in_function, int in_idx_arg, List<String> *out_options) const {
 	ERR_READ_THREAD_GUARD;
 	const Theme::DataType type = in_idx_arg == 0 ? theme_type_of_method(in_function) : Theme::DATA_TYPE_MAX;
 	if (type != Theme::DATA_TYPE_MAX) {
-		List<ThemeDB::ThemeItemBind> items;
-		ThemeDB::get_singleton()->get_class_items(get_class_name(), &items, true, type);
-
-		List<StringName> names;
-		for (const ThemeDB::ThemeItemBind &item : items) {
-			names.push_back(item.item_name);
-		}
-		names.sort_custom<StringName::AlphCompare>();
-		for (const StringName &name : names) {
-			out_options->push_back(String(name).quote());
-		}
+		append_theme_item_names(get_class_name(), type, out_options);
 	}
 	CanvasItem::get_argument_options(in_function, in_idx_arg, out_options);
 }
@@ -251,10 +213,11 @@ PackedStringArray Control::get_configuration_warnings() const {
 	ERR_READ_THREAD_GUARD_V(PackedStringArray());
 	PackedStringArray warnings = CanvasItem::get_configuration_warnings();
 
-	if (data.mouse_filter == MOUSE_FILTER_IGNORE && !data.tooltip.is_empty()) {
+	// A control that ignores the mouse is never hovered, so its tooltip is never asked for.
+	const bool tooltip_unreachable = data.mouse_filter == MOUSE_FILTER_IGNORE && !data.tooltip.is_empty();
+	if (tooltip_unreachable) {
 		warnings.push_back(RTR("The Hint Tooltip won't be displayed as the control's Mouse Filter is set to \"Ignore\". To solve this, set the Mouse Filter to \"Stop\" or \"Pass\"."));
 	}
-
 	return warnings;
 }
 
@@ -294,30 +257,25 @@ PackedStringArray Control::get_accessibility_configuration_warnings() const {
 	return warnings;
 }
 
-bool Control::is_text_field() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	return false;
-}
-
 // Dynamic properties.
 
 // Nil when this control does not override the item.
 Variant Control::_get_theme_override(Theme::DataType type, const StringName &item) const {
 	switch (type) {
 		case Theme::DATA_TYPE_ICON:
-			return theme_override_or_nil(data.theme_icon_override, item);
+			return theme_override_or_nil(data.icons.overrides, item);
 		case Theme::DATA_TYPE_STYLEBOX:
-			return theme_override_or_nil(data.theme_style_override, item);
+			return theme_override_or_nil(data.styles.overrides, item);
 		case Theme::DATA_TYPE_FONT:
-			return theme_override_or_nil(data.theme_font_override, item);
+			return theme_override_or_nil(data.fonts.overrides, item);
 		case Theme::DATA_TYPE_FONT_SIZE:
-			return theme_override_or_nil(data.theme_font_size_override, item);
+			return theme_override_or_nil(data.font_sizes.overrides, item);
 		case Theme::DATA_TYPE_COLOR:
-			return theme_override_or_nil(data.theme_color_override, item);
+			return theme_override_or_nil(data.colors.overrides, item);
 		case Theme::DATA_TYPE_CONSTANT:
-			return theme_override_or_nil(data.theme_constant_override, item);
+			return theme_override_or_nil(data.constants.overrides, item);
 		case Theme::DATA_TYPE_SOUND:
-			return theme_override_or_nil(data.theme_sound_override, item);
+			return theme_override_or_nil(data.sounds.overrides, item);
 		default:
 			return Variant();
 	}
@@ -378,28 +336,12 @@ static bool is_anchor_detail(const String &name) {
 	return name.begins_with("anchor_") || name.begins_with("grow_") || (name.begins_with("offset_") && !name.begins_with("offset_transform_"));
 }
 
-// The properties a container sets on its children, which the inspector locks.
-static bool is_managed_by_container(const String &name) {
-	static const char *const managed[] = {
-		"offset_left",
-		"offset_top",
-		"offset_right",
-		"offset_bottom",
-		"anchor_left",
-		"anchor_top",
-		"anchor_right",
-		"anchor_bottom",
-		"position",
-		"rotation",
-		"scale",
-		"size"
-	};
-	for (const char *property : managed) {
-		if (name == property) {
-			return true;
-		}
-	}
-	return false;
+// The four anchors and the four offsets, which a container sets on its children. It sets the
+// transform and size too, and validate_contained_property locks those.
+static bool is_side_of_layout(const String &name) {
+	const String kind = name.get_slicec('_', 0);
+	const String side = name.get_slicec('_', 1);
+	return (kind == "anchor" || kind == "offset") && (side == "left" || side == "top" || side == "right" || side == "bottom");
 }
 
 // Offers the flags the container allows, in a fixed order whatever order it listed them in.
@@ -500,7 +442,7 @@ void Control::_validate_property(PropertyInfo &in_property) const {
 		validate_anchored_property(in_property, uses_anchors, _get_anchors_layout_preset() == -1);
 	}
 
-	if (editing && container && is_managed_by_container(in_property.name)) {
+	if (editing && container && is_side_of_layout(in_property.name)) {
 		in_property.usage |= PROPERTY_USAGE_READ_ONLY;
 	}
 }
@@ -510,44 +452,29 @@ bool Control::_property_can_revert(const StringName &in_name_arg) const {
 }
 
 bool Control::_property_get_revert(const StringName &in_name_arg, Variant &out_property) const {
-	if (in_name_arg == "layout_mode") {
-		out_property = _get_default_layout_mode();
-		return true;
-	} else if (in_name_arg == "anchors_preset") {
-		out_property = LayoutPreset::PRESET_TOP_LEFT;
-		return true;
+	if (!_property_can_revert(in_name_arg)) {
+		return false;
 	}
-
-	return false;
+	out_property = in_name_arg == "layout_mode" ? Variant(_get_default_layout_mode()) : Variant(LayoutPreset::PRESET_TOP_LEFT);
+	return true;
 }
 
 // Global relations.
 
-Control *Control::get_parent_control() const {
-	ERR_READ_THREAD_GUARD_V(nullptr);
-	return data.parent_control;
-}
-
-Window *Control::get_parent_window() const {
-	ERR_READ_THREAD_GUARD_V(nullptr);
-	return data.parent_window;
-}
-
 Control *Control::get_root_parent_control() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
-	const CanvasItem *ci = this;
-	const Control *root = this;
-
-	while (ci) {
-		const Control *c = Object::cast_to<Control>(ci);
-		if (c) {
-			root = c;
+	const Control *outermost = this;
+	for (const CanvasItem *item = get_parent_item(); item; item = item->get_parent_item()) {
+		if (const Control *control = Object::cast_to<Control>(item)) {
+			outermost = control;
 		}
-
-		ci = ci->get_parent_item();
 	}
+	return const_cast<Control *>(outermost);
+}
 
-	return const_cast<Control *>(root);
+Size2 Control::get_parent_area_size() const {
+	ERR_READ_THREAD_GUARD_V(Size2());
+	return get_parent_anchorable_rect().size;
 }
 
 Rect2 Control::get_parent_anchorable_rect() const {
@@ -569,46 +496,36 @@ Rect2 Control::get_parent_anchorable_rect() const {
 	return get_viewport()->get_visible_rect();
 }
 
-Size2 Control::get_parent_area_size() const {
-	ERR_READ_THREAD_GUARD_V(Size2());
-	return get_parent_anchorable_rect().size;
-}
-
 // Positioning and sizing.
 
+// Scale and rotation about the pivot, then the offset transform when it also moves input.
 Transform2D Control::_get_internal_transform() const {
-	// T(pivot_offset) * R(rotation) * S(scale) * T(-pivot_offset)
-	Transform2D xform(data.rotation, data.scale, 0.0f, get_combined_pivot_offset());
-	xform.translate_local(-get_combined_pivot_offset());
-
+	const Vector2 pivot = get_combined_pivot_offset();
+	Transform2D xform(data.rotation, data.scale, 0.0f, pivot);
+	xform.translate_local(-pivot);
 	if (is_offset_transform_enabled() && !data.offset_transform->visual_only) {
 		xform *= get_offset_transform();
 	}
-
 	return xform;
 }
 
 void Control::_update_canvas_item_transform() {
-	Transform2D xform = _get_internal_transform();
-	xform[2] += get_position();
+	Transform2D drawn = _get_internal_transform();
+	drawn[2] += get_position();
 
-	// We use a little workaround to avoid flickering when moving the pivot with _edit_set_pivot()
+	// Pixel snapping stops the shimmer while the editor drags the pivot. It only suits quarter turns.
 	if (is_inside_stage() && Math::abs(Math::sin(data.rotation * 4.0f)) < 0.00001f && get_viewport()->is_snap_controls_to_pixels_enabled()) {
-		xform[2] = (xform[2] + Vector2(0.5, 0.5)).floor();
+		drawn[2] = (drawn[2] + Vector2(0.5, 0.5)).floor();
 	}
-
 	if (is_offset_transform_enabled() && data.offset_transform->visual_only) {
-		xform *= get_offset_transform();
+		drawn *= get_offset_transform();
 	}
-
-	RenderingSystem::get_singleton()->canvas_item_set_transform(get_canvas_item(), xform);
+	RenderingSystem::get_singleton()->canvas_item_set_transform(get_canvas_item(), drawn);
 }
 
 Transform2D Control::get_transform() const {
 	ERR_READ_THREAD_GUARD_V(Transform2D());
-	Transform2D xform = _get_internal_transform();
-	xform[2] += get_position();
-	return xform;
+	return _get_internal_transform().translated(get_position());
 }
 
 void Control::_top_level_changed() {
@@ -620,55 +537,45 @@ void Control::_top_level_changed() {
 }
 
 void Control::_top_level_changed_on_parent() {
-	// Update root control status.
-	_notification(NOTIFICATION_EXIT_CANVAS);
-	_notification(NOTIFICATION_ENTER_CANVAS);
+	ERR_MAIN_THREAD_GUARD;
+	// Whether this is a root control depends on the parent's top level flag, so join the canvas again.
+	_exit_canvas();
+	_enter_canvas();
 }
 
-/// Anchors and offsets.
-
-void Control::_set_anchor(Side in_side, real_t in_anchor) {
-	set_anchor(in_side, in_anchor);
-}
+// Anchors and offsets.
 
 void Control::set_anchor(Side in_side, real_t in_anchor, bool in_keep_offset, bool in_push_opposite_anchor) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF_BAD_INDEX((int)in_side, 4);
 
-	Rect2 parent_rect = get_parent_anchorable_rect();
-	real_t parent_range = (in_side == SIDE_LEFT || in_side == SIDE_RIGHT) ? parent_rect.size.x : parent_rect.size.y;
-	real_t previous_pos = data.offset[in_side] + data.anchor[in_side] * parent_range;
-	real_t previous_opposite_pos = data.offset[(in_side + 2) % 4] + data.anchor[(in_side + 2) % 4] * parent_range;
+	const int side = in_side;
+	const int opposite = (side + 2) % 4;
+	const real_t parent_range = get_parent_anchorable_rect().size[side & 1];
+	const real_t edge = data.offset[side] + data.anchor[side] * parent_range;
+	const real_t opposite_edge = data.offset[opposite] + data.anchor[opposite] * parent_range;
 
-	data.anchor[in_side] = in_anchor;
-
-	if (((in_side == SIDE_LEFT || in_side == SIDE_TOP) && data.anchor[in_side] > data.anchor[(in_side + 2) % 4]) ||
-			((in_side == SIDE_RIGHT || in_side == SIDE_BOTTOM) && data.anchor[in_side] < data.anchor[(in_side + 2) % 4])) {
-		if (in_push_opposite_anchor) {
-			data.anchor[(in_side + 2) % 4] = data.anchor[in_side];
-		} else {
-			data.anchor[in_side] = data.anchor[(in_side + 2) % 4];
-		}
+	data.anchor[side] = in_anchor;
+	// A start anchor may not pass its end anchor. Either the other one moves along or this one stops.
+	const bool is_start = side == SIDE_LEFT || side == SIDE_TOP;
+	const bool crossed = is_start ? data.anchor[side] > data.anchor[opposite] : data.anchor[side] < data.anchor[opposite];
+	if (crossed && in_push_opposite_anchor) {
+		data.anchor[opposite] = data.anchor[side];
+	} else if (crossed) {
+		data.anchor[side] = data.anchor[opposite];
 	}
 
 	if (!in_keep_offset) {
-		data.offset[in_side] = previous_pos - data.anchor[in_side] * parent_range;
+		// Keep the edges where they were by absorbing the change into the offsets.
+		data.offset[side] = edge - data.anchor[side] * parent_range;
 		if (in_push_opposite_anchor) {
-			data.offset[(in_side + 2) % 4] = previous_opposite_pos - data.anchor[(in_side + 2) % 4] * parent_range;
+			data.offset[opposite] = opposite_edge - data.anchor[opposite] * parent_range;
 		}
 	}
 	if (is_inside_stage()) {
 		_size_changed();
 	}
-
 	queue_redraw();
-}
-
-real_t Control::get_anchor(Side in_side) const {
-	ERR_READ_THREAD_GUARD_V(0);
-	RETURN_VALUE_IF_BAD_INDEX(int(in_side), 4, 0.0);
-
-	return data.anchor[in_side];
 }
 
 void Control::set_offset(Side in_side, real_t in_value) {
@@ -677,16 +584,8 @@ void Control::set_offset(Side in_side, real_t in_value) {
 	if (data.offset[in_side] == in_value) {
 		return;
 	}
-
 	data.offset[in_side] = in_value;
 	_size_changed();
-}
-
-real_t Control::get_offset(Side in_side) const {
-	ERR_READ_THREAD_GUARD_V(0);
-	RETURN_VALUE_IF_BAD_INDEX((int)in_side, 4, 0);
-
-	return data.offset[in_side];
 }
 
 void Control::set_anchor_and_offset(Side in_side, real_t in_anchor, real_t in_pos_arg, bool in_push_opposite_anchor) {
@@ -695,16 +594,27 @@ void Control::set_anchor_and_offset(Side in_side, real_t in_anchor, real_t in_po
 	set_offset(in_side, in_pos_arg);
 }
 
+// `in_side` names the corner by its left or right side, whose top or bottom offset follows it.
+void Control::_set_corner_offsets(Side in_side, const Point2 &in_point) {
+	real_t &x = data.offset[in_side];
+	real_t &y = data.offset[in_side + 1];
+	if (x == in_point.x && y == in_point.y) {
+		return;
+	}
+	x = in_point.x;
+	y = in_point.y;
+	_size_changed();
+}
+
 void Control::set_begin(const Point2 &in_point) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!std::isfinite(in_point.x) || !std::isfinite(in_point.y));
-	if (data.offset[0] == in_point.x && data.offset[1] == in_point.y) {
-		return;
-	}
+	_set_corner_offsets(SIDE_LEFT, in_point);
+}
 
-	data.offset[0] = in_point.x;
-	data.offset[1] = in_point.y;
-	_size_changed();
+void Control::set_end(const Point2 &in_point) {
+	ERR_MAIN_THREAD_GUARD;
+	_set_corner_offsets(SIDE_RIGHT, in_point);
 }
 
 Point2 Control::get_begin() const {
@@ -712,54 +622,28 @@ Point2 Control::get_begin() const {
 	return Point2(data.offset[0], data.offset[1]);
 }
 
-void Control::set_end(const Point2 &in_point) {
-	ERR_MAIN_THREAD_GUARD;
-	if (data.offset[2] == in_point.x && data.offset[3] == in_point.y) {
-		return;
-	}
-
-	data.offset[2] = in_point.x;
-	data.offset[3] = in_point.y;
-	_size_changed();
-}
-
 Point2 Control::get_end() const {
 	ERR_READ_THREAD_GUARD_V(Point2());
 	return Point2(data.offset[2], data.offset[3]);
 }
 
-void Control::set_h_grow_direction(GrowDirection in_direction) {
-	ERR_MAIN_THREAD_GUARD;
-	if (data.h_grow == in_direction) {
+void Control::_change_grow_direction(GrowDirection &r_axis, GrowDirection in_direction) {
+	if (r_axis == in_direction) {
 		return;
 	}
-
 	RETURN_IF_BAD_INDEX((int)in_direction, 3);
-
-	data.h_grow = in_direction;
+	r_axis = in_direction;
 	_size_changed();
 }
 
-Control::GrowDirection Control::get_h_grow_direction() const {
-	ERR_READ_THREAD_GUARD_V(GROW_DIRECTION_BEGIN);
-	return data.h_grow;
+void Control::set_h_grow_direction(GrowDirection in_direction) {
+	ERR_MAIN_THREAD_GUARD;
+	_change_grow_direction(data.h_grow, in_direction);
 }
 
 void Control::set_v_grow_direction(GrowDirection in_direction) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.v_grow == in_direction) {
-		return;
-	}
-
-	RETURN_IF_BAD_INDEX((int)in_direction, 3);
-
-	data.v_grow = in_direction;
-	_size_changed();
-}
-
-Control::GrowDirection Control::get_v_grow_direction() const {
-	ERR_READ_THREAD_GUARD_V(GROW_DIRECTION_BEGIN);
-	return data.v_grow;
+	_change_grow_direction(data.v_grow, in_direction);
 }
 
 // How much of a size change moves the start edge: all of it, none of it or half.
@@ -774,6 +658,22 @@ static float grow_factor(Control::GrowDirection grow) {
 	}
 }
 
+// The corner that the anchors and offsets must reach for the control to sit at `rect`.
+Point2 Control::_layout_corner(const Rect2 &rect, real_t parent_width) const {
+	Point2 corner = rect.position;
+	if (_get_layout_mode() != LayoutMode::LAYOUT_MODE_CONTAINER) {
+		// A size change moves the start edge by the share the grow direction gives it.
+		const Size2 grown = rect.size - data.size_cache;
+		const float leading = grow_factor(data.h_grow);
+		corner.x -= grown.x * (is_layout_rtl() ? (1.0f - leading) : leading);
+		corner.y -= grown.y * grow_factor(data.v_grow);
+	}
+	if (is_layout_rtl()) {
+		corner.x = parent_width - corner.x - rect.size.x;
+	}
+	return corner;
+}
+
 // Solves for the offsets that put the control at `in_rect_arg`, or for the anchors when the offsets stay.
 void Control::_compute_layout_rect(Rect2 in_rect_arg, bool in_keep_offsets) {
 	const Size2 parent_size = get_parent_anchorable_rect().size;
@@ -783,75 +683,49 @@ void Control::_compute_layout_rect(Rect2 in_rect_arg, bool in_keep_offsets) {
 		RETURN_IF(parent_size.y == 0.0);
 	}
 
-	real_t x = in_rect_arg.position.x;
-	real_t y = in_rect_arg.position.y;
-	if (_get_layout_mode() != LayoutMode::LAYOUT_MODE_CONTAINER) {
-		const Size2 grown = in_rect_arg.size - data.size_cache;
-		const float left = grow_factor(data.h_grow);
-		x -= grown.x * (is_layout_rtl() ? (1.0f - left) : left);
-		y -= grown.y * grow_factor(data.v_grow);
-	}
-	if (is_layout_rtl()) {
-		x = parent_size.x - x - in_rect_arg.size.x;
-	}
-
-	const real_t edges[4] = { x, y, x + in_rect_arg.size.x, y + in_rect_arg.size.y };
+	const Point2 start = _layout_corner(in_rect_arg, parent_size.x);
+	const Point2 end = start + in_rect_arg.size;
 	for (int side = 0; side < 4; side++) {
+		const int axis = side & 1;
+		const real_t edge = side < 2 ? start[axis] : end[axis];
 		if (in_keep_offsets) {
-			data.anchor[side] = (edges[side] - data.offset[side]) / parent_size[side & 1];
+			data.anchor[side] = (edge - data.offset[side]) / parent_size[axis];
 		} else {
-			data.offset[side] = edges[side] - (data.anchor[side] * parent_size[side & 1]);
+			data.offset[side] = edge - (data.anchor[side] * parent_size[axis]);
 		}
 	}
 }
 
-/// Presets and layout modes.
+// Presets and layout modes.
 
+// The inspector shows different properties per mode, so a change of mode refreshes it.
 void Control::_update_layout_mode() {
-	LayoutMode computed_layout = _get_layout_mode();
-	if (data.stored_layout_mode != computed_layout) {
-		data.stored_layout_mode = computed_layout;
-		notify_property_list_changed();
+	const LayoutMode mode = _get_layout_mode();
+	if (data.stored_layout_mode == mode) {
+		return;
 	}
+	data.stored_layout_mode = mode;
+	notify_property_list_changed();
 }
 
-/// Manual positioning.
-
-void Control::_set_position(const Point2 &in_point) {
-	set_position(in_point);
-}
+// Manual positioning.
 
 void Control::set_position(const Point2 &in_point, bool in_keep_offsets) {
 	ERR_MAIN_THREAD_GUARD;
-
-#ifdef TOOLS_ENABLED
-	// Can't compute anchors, set position directly and return immediately.
-	if (saving && !is_inside_stage()) {
+	// While saving outside the stage there is no parent to solve against.
+	if (_is_saving_off_stage()) {
 		data.pos_cache = in_point;
 		return;
 	}
-#endif // TOOLS_ENABLED
-
 	_compute_layout_rect(Rect2(in_point, data.size_cache), in_keep_offsets);
 	_size_changed();
 }
 
-Size2 Control::get_position() const {
-	ERR_READ_THREAD_GUARD_V(Size2());
-	return data.pos_cache;
-}
-
-void Control::_set_global_position(const Point2 &in_point) {
-	set_global_position(in_point);
-}
-
 void Control::set_global_position(const Point2 &in_point, bool in_keep_offsets) {
 	ERR_MAIN_THREAD_GUARD;
-	// (parent_global_transform * T(new_position) * internal_transform).origin == new_global_position
-	// (T(new_position) * internal_transform).origin == new_position_in_parent_space
-	// new_position == new_position_in_parent_space - internal_transform.origin
-	Point2 position_in_parent_space = data.parent_canvas_item ? data.parent_canvas_item->get_global_transform().affine_inverse().xform(in_point) : in_point;
-	set_position(position_in_parent_space - _get_internal_transform().get_origin(), in_keep_offsets);
+	const Point2 local = data.parent_canvas_item ? data.parent_canvas_item->get_global_transform().affine_inverse().xform(in_point) : in_point;
+	// The global origin includes the internal transform's own origin, so take that off.
+	set_position(local - _get_internal_transform().get_origin(), in_keep_offsets);
 }
 
 Point2 Control::get_global_position() const {
@@ -888,67 +762,60 @@ static Size2 capped(Size2 size, const Size2 &maximum) {
 void Control::set_size(const Size2 &in_size_arg, bool in_keep_offsets) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!std::isfinite(in_size_arg.x) || !std::isfinite(in_size_arg.y));
-	const Size2 at_least = in_size_arg.max(get_combined_minimum_size());
-	const Size2 size = capped(at_least, get_combined_maximum_size());
-
-#ifdef TOOLS_ENABLED
-	// While saving outside the stage there is no parent to solve against.
-	if (saving && !is_inside_stage()) {
+	const Size2 size = capped(in_size_arg.max(get_combined_minimum_size()), get_combined_maximum_size());
+	if (_is_saving_off_stage()) {
 		data.size_cache = size;
 		return;
 	}
-#endif // TOOLS_ENABLED
-
 	data.expanded_by_desired_size = false;
 	_compute_layout_rect(Rect2(data.pos_cache, size), in_keep_offsets);
 	_size_changed();
 }
 
-Size2 Control::get_size() const {
-	ERR_READ_THREAD_GUARD_V(Size2());
-	return data.size_cache;
-}
-
-void Control::reset_size() {
-	ERR_MAIN_THREAD_GUARD;
-	set_size(Size2());
-}
-
 void Control::set_rect(const Rect2 &in_rect_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	for (int i = 0; i < 4; i++) {
-		data.anchor[i] = ANCHOR_BEGIN;
+	for (real_t &anchor : data.anchor) {
+		anchor = ANCHOR_BEGIN;
 	}
-
 	_compute_layout_rect(in_rect_arg);
 	if (is_inside_stage()) {
 		_size_changed();
 	}
 }
 
+static Rect2 control_rect_under(const Transform2D &xform, const Size2 &size) {
+	return Rect2(xform.get_origin(), xform.get_scale() * size);
+}
+
 Rect2 Control::get_rect() const {
 	ERR_READ_THREAD_GUARD_V(Rect2());
-	Transform2D xform = get_transform();
-	return Rect2(xform.get_origin(), xform.get_scale() * get_size());
+	return control_rect_under(get_transform(), get_size());
 }
 
 Rect2 Control::get_global_rect() const {
 	ERR_READ_THREAD_GUARD_V(Rect2());
-	Transform2D xform = get_global_transform();
-	return Rect2(xform.get_origin(), xform.get_scale() * get_size());
+	return control_rect_under(get_global_transform(), get_size());
 }
 
 Rect2 Control::get_screen_rect() const {
 	ERR_READ_THREAD_GUARD_V(Rect2());
 	RETURN_VALUE_IF(!is_inside_stage(), Rect2());
-
-	Transform2D xform = get_screen_transform();
-	return Rect2(xform.get_origin(), xform.get_scale() * get_size());
+	return control_rect_under(get_screen_transform(), get_size());
 }
 
-Rect2 Control::get_anchorable_rect() const {
-	ERR_READ_THREAD_GUARD_V(Rect2());
-	return Rect2(Point2(), get_size());
+void Control::_redraw_transformed() {
+	queue_redraw();
+	_notify_transform();
+	queue_accessibility_update();
+}
+
+template <typename T>
+void Control::_set_transform_part(T &r_part, const T &value) {
+	if (r_part == value) {
+		return;
+	}
+	r_part = value;
+	_redraw_transformed();
 }
 
 void Control::set_scale(const Vector2 &in_scale) {
@@ -960,75 +827,22 @@ void Control::set_scale(const Vector2 &in_scale) {
 	const real_t x = in_scale.x == 0 ? real_t(CMP_EPSILON) : in_scale.x;
 	const real_t y = in_scale.y == 0 ? real_t(CMP_EPSILON) : in_scale.y;
 	data.scale = Vector2(x, y);
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_scale() const {
-	ERR_READ_THREAD_GUARD_V(Vector2());
-	return data.scale;
+	_redraw_transformed();
 }
 
 void Control::set_rotation(real_t in_radians) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.rotation == in_radians) {
-		return;
-	}
-
-	data.rotation = in_radians;
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-void Control::set_rotation_degrees(real_t in_degrees) {
-	ERR_MAIN_THREAD_GUARD;
-	set_rotation(Math::deg_to_rad(in_degrees));
-}
-
-real_t Control::get_rotation() const {
-	ERR_READ_THREAD_GUARD_V(0);
-	return data.rotation;
-}
-
-real_t Control::get_rotation_degrees() const {
-	ERR_READ_THREAD_GUARD_V(0);
-	return Math::rad_to_deg(get_rotation());
+	_set_transform_part(data.rotation, in_radians);
 }
 
 void Control::set_pivot_offset_ratio(const Vector2 &in_ratio) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.pivot_offset_ratio == in_ratio) {
-		return;
-	}
-
-	data.pivot_offset_ratio = in_ratio;
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_pivot_offset_ratio() const {
-	ERR_READ_THREAD_GUARD_V(Vector2());
-	return data.pivot_offset_ratio;
+	_set_transform_part(data.pivot_offset_ratio, in_ratio);
 }
 
 void Control::set_pivot_offset(const Vector2 &in_pivot) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.pivot_offset == in_pivot) {
-		return;
-	}
-
-	data.pivot_offset = in_pivot;
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_pivot_offset() const {
-	ERR_READ_THREAD_GUARD_V(Vector2());
-	return data.pivot_offset;
+	_set_transform_part(data.pivot_offset, in_pivot);
 }
 
 Vector2 Control::get_combined_pivot_offset() const {
@@ -1036,120 +850,174 @@ Vector2 Control::get_combined_pivot_offset() const {
 	return data.pivot_offset + data.pivot_offset_ratio * get_size();
 }
 
-/// Sizes.
+// Sizes. Each of the three is cached, and listeners hear of a change once the frame's edits settle.
 
-void Control::set_propagate_maximum_size(bool in_propagate) {
-	ERR_MAIN_THREAD_GUARD;
-	if (data.propagate_maximum_size == in_propagate) {
-		return;
-	}
-	data.propagate_maximum_size = in_propagate;
-	update_maximum_size();
-}
-
-bool Control::is_propagating_maximum_size() {
-	ERR_READ_THREAD_GUARD_V(false);
-	return data.propagate_maximum_size;
-}
-
-void Control::_update_maximum_size() {
-	if (!is_inside_stage()) {
-		data.updating_last_maximum_size = false;
-		return;
-	}
-
-	Size2 maxsize = get_combined_maximum_size();
-	data.updating_last_maximum_size = false;
-
-	if (maxsize != data.last_maximum_size) {
-		data.last_maximum_size = maxsize;
-		_size_changed();
-		emit_signal(SCENE_NAME(maximum_size_changed));
-	}
-}
-
-// Hands each child that follows this control the limit it now sits under.
-void Control::_pass_maximum_size_to_children() {
-	Size2 limit = data.propagate_maximum_size ? get_inner_combined_maximum_size().min(get_combined_maximum_size()) : Size2(-1, -1);
-	limit = limit.maxf(-1.0f);
-	for (Entity *child : iterate_children()) {
-		Control *control = Object::cast_to<Control>(child);
-		if (control && !control->is_set_as_top_level() && control->data.parent_maximum_size_cache != limit) {
-			control->data.parent_maximum_size_cache = limit;
-			control->update_maximum_size();
+// Marks a cached size stale here and in every ancestor it can change. Both size caches share the walk,
+// because they follow the same chain of containment.
+void Control::_invalidate_upwards(CachedSize Data::*size) {
+	for (Control *node = this; node && (node->data.*size).valid; node = node->get_parent_control()) {
+		(node->data.*size).valid = false;
+		if (node->is_set_as_top_level()) {
+			break;
 		}
+		Window *host_window = node->get_parent_window();
+		if (host_window && host_window->is_wrapping_controls()) {
+			host_window->child_controls_changed();
+			break;
+		}
+	}
+}
+
+void Control::update_minimum_size() {
+	ERR_MAIN_THREAD_GUARD;
+	if (!is_inside_stage() || data.minimum.blocked) {
+		return;
+	}
+	_invalidate_upwards(&Data::minimum);
+
+	if (!is_visible_in_stage()) {
+		// A hidden control reports again once it is shown.
+		data.minimum.announced = Size2(-1, -1);
+	} else if (!data.minimum.announce_queued) {
+		data.minimum.announce_queued = true;
+		member_callable(this, &Control::_update_minimum_size).call_deferred();
+	}
+}
+
+void Control::update_desired_size() {
+	ERR_MAIN_THREAD_GUARD;
+	if (!is_inside_stage()) {
+		return;
+	}
+	_invalidate_upwards(&Data::desired);
+
+	if (!is_visible_in_stage()) {
+		data.desired.announced = Size2(-1, -1);
+	} else if (!data.desired.announce_queued) {
+		data.desired.announce_queued = true;
+		member_callable(this, &Control::_update_desired_size).call_deferred();
 	}
 }
 
 void Control::update_maximum_size() {
 	ERR_MAIN_THREAD_GUARD;
-	if (!is_inside_stage() || data.block_maximum_size_adjust) {
+	if (!is_inside_stage() || data.maximum.blocked) {
 		return;
 	}
-
-	data.maximum_size_valid = false;
+	data.maximum.valid = false;
 	_pass_maximum_size_to_children();
 
 	if (!is_visible_in_stage()) {
-		// A hidden control reports again once it is shown.
-		data.last_maximum_size = Size2(-1, -1);
+		// Reported again once shown, like the minimum.
+		data.maximum.announced = Size2(-1, -1);
 		return;
 	}
-	if (data.updating_last_maximum_size) {
+	if (data.maximum.announce_queued) {
 		return;
 	}
-	data.updating_last_maximum_size = true;
+	data.maximum.announce_queued = true;
 
 	// Parents lay out from the minimum and desired sizes too, so those report again as well.
-	if (!data.updating_last_minimum_size) {
-		data.updating_last_minimum_size = true;
+	if (!data.minimum.announce_queued) {
+		data.minimum.announce_queued = true;
 		member_callable(this, &Control::_update_minimum_size).call_deferred();
 	}
-	if (!data.updating_last_desired_size) {
+	if (!data.desired.announce_queued) {
 		update_desired_size();
 	}
 	member_callable(this, &Control::_update_maximum_size).call_deferred();
 }
 
-void Control::set_block_maximum_size_adjust(bool in_block_arg) {
-	ERR_MAIN_THREAD_GUARD;
-	data.block_maximum_size_adjust = in_block_arg;
+// Reports a size that settled since listeners last heard of it.
+void Control::_announce_size(CachedSize &size, const Size2 &now, const StringName &changed_signal) {
+	size.announce_queued = false;
+	if (now != size.announced) {
+		size.announced = now;
+		_size_changed();
+		emit_signal(changed_signal);
+	}
 }
 
-void Control::set_custom_maximum_size(const Size2 &in_custom) {
-	ERR_MAIN_THREAD_GUARD;
-	if (in_custom == data.custom_maximum_size) {
+void Control::_update_maximum_size() {
+	if (!is_inside_stage()) {
+		data.maximum.announce_queued = false;
 		return;
 	}
-
-	if (!in_custom.is_finite()) {
-		// Prevent infinite loop.
-		return;
-	}
-
-	Size2 normalized = in_custom;
-	if (normalized.x < 0) {
-		normalized.x = -1;
-	}
-	if (normalized.y < 0) {
-		normalized.y = -1;
-	}
-
-	data.custom_maximum_size = normalized;
-	update_maximum_size();
-	update_configuration_warnings();
+	_announce_size(data.maximum, get_combined_maximum_size(), SCENE_NAME(maximum_size_changed));
 }
 
-Size2 Control::get_custom_maximum_size() const {
+void Control::_update_minimum_size() {
+	if (!is_inside_stage()) {
+		data.minimum.announce_queued = false;
+		return;
+	}
+	_announce_size(data.minimum, get_combined_minimum_size(), SCENE_NAME(minimum_size_changed));
+}
+
+// A desired size grows the control itself instead of asking for a new layout.
+void Control::_update_desired_size() {
+	if (!is_inside_stage()) {
+		data.desired.announce_queued = false;
+		return;
+	}
+	const Size2 now = get_desired_size();
+	data.desired.announce_queued = false;
+	if (now != data.desired.announced) {
+		data.desired.announced = now;
+		grow_to_desired_size();
+		emit_signal("_desired_size_changed");
+	}
+}
+
+// What scripts and subclasses ask for.
+
+Size2 Control::get_minimum_size() const {
 	ERR_READ_THREAD_GUARD_V(Size2());
-	return data.custom_maximum_size;
+	Size2 scripted;
+	ORBLIT_VIRTUAL_CALL(_get_minimum_size, scripted);
+	return scripted;
 }
 
 Size2 Control::get_maximum_size() const {
 	ERR_READ_THREAD_GUARD_V(Size2());
-	Vector2 ms = Vector2(-1, -1);
-	ORBLIT_VIRTUAL_CALL(_get_maximum_size, ms);
-	return ms;
+	Size2 scripted(-1, -1);
+	ORBLIT_VIRTUAL_CALL(_get_maximum_size, scripted);
+	return scripted;
+}
+
+Size2 Control::get_desired_size() const {
+	return Size2();
+}
+
+void Control::set_custom_minimum_size(const Size2 &in_custom) {
+	ERR_MAIN_THREAD_GUARD;
+	// A size that is not finite would loop forever.
+	if (in_custom == data.custom_minimum_size || !in_custom.is_finite()) {
+		return;
+	}
+	data.custom_minimum_size = in_custom;
+	update_minimum_size();
+	update_configuration_warnings();
+}
+
+void Control::set_custom_maximum_size(const Size2 &in_custom) {
+	ERR_MAIN_THREAD_GUARD;
+	if (in_custom == data.custom_maximum_size || !in_custom.is_finite()) {
+		return;
+	}
+	// Any negative value means no limit on that axis.
+	data.custom_maximum_size = Size2(in_custom.x < 0 ? -1 : in_custom.x, in_custom.y < 0 ? -1 : in_custom.y);
+	update_maximum_size();
+	update_configuration_warnings();
+}
+
+// The caches.
+
+void Control::_update_minimum_size_cache() const {
+	data.minimum.value = get_minimum_size().max(data.custom_minimum_size);
+	data.minimum.valid = true;
+	// The desired size is never below the minimum, so it has to be worked out again.
+	data.desired.valid = false;
 }
 
 // Lowers a limit to `other`. Negative means no limit.
@@ -1166,161 +1034,48 @@ void Control::_update_maximum_size_cache() const {
 	tighten_limit(limit.x, data.parent_maximum_size_cache.x);
 	tighten_limit(limit.y, data.parent_maximum_size_cache.y);
 
-	data.maximum_size_cache = limit;
-	data.maximum_size_valid = true;
+	data.maximum.value = limit;
+	data.maximum.valid = true;
+}
+
+void Control::_update_desired_size_cache() const {
+	data.desired.value = get_desired_size();
+	data.desired.valid = true;
+}
+
+Size2 Control::get_combined_minimum_size() const {
+	ERR_READ_THREAD_GUARD_V(Size2());
+	if (!data.minimum.valid) {
+		_update_minimum_size_cache();
+	}
+	return data.minimum.value;
 }
 
 Size2 Control::get_combined_maximum_size() const {
 	ERR_READ_THREAD_GUARD_V(Size2());
-	if (!data.maximum_size_valid) {
+	if (!data.maximum.valid) {
 		_update_maximum_size_cache();
 	}
-	return data.maximum_size_cache;
+	return data.maximum.value;
 }
 
 Size2 Control::get_inner_combined_maximum_size() const {
 	return get_combined_maximum_size();
 }
 
-void Control::set_parent_maximum_size_cache(const Size2 &in_parent_max) {
-	const Size2 normalized = in_parent_max.maxf(-1.0f);
-	if (data.parent_maximum_size_cache == normalized) {
-		return;
-	}
-	data.parent_maximum_size_cache = normalized;
-	update_maximum_size();
-}
-
-void Control::_update_minimum_size() {
-	if (!is_inside_stage()) {
-		data.updating_last_minimum_size = false;
-		return;
-	}
-
-	Size2 minsize = get_combined_minimum_size();
-	data.updating_last_minimum_size = false;
-
-	if (minsize != data.last_minimum_size) {
-		data.last_minimum_size = minsize;
-		_size_changed();
-		emit_signal(SCENE_NAME(minimum_size_changed));
-	}
-}
-
-// Marks a cached size stale here and in every ancestor it can change. Both size caches share the walk,
-// because they follow the same chain of containment.
-void Control::_invalidate_upwards(bool Data::*valid) {
-	for (Control *node = this; node && node->data.*valid; node = node->get_parent_control()) {
-		node->data.*valid = false;
-		if (node->is_set_as_top_level()) {
-			break;
-		}
-		Window *host_window = node->get_parent_window();
-		if (host_window && host_window->is_wrapping_controls()) {
-			host_window->child_controls_changed();
-			break;
-		}
-	}
-}
-
-void Control::update_minimum_size() {
-	ERR_MAIN_THREAD_GUARD;
-	if (!is_inside_stage() || data.block_minimum_size_adjust) {
-		return;
-	}
-	_invalidate_upwards(&Data::minimum_size_valid);
-
-	if (!is_visible_in_stage()) {
-		// A hidden control reports again once it is shown.
-		data.last_minimum_size = Size2(-1, -1);
-	} else if (!data.updating_last_minimum_size) {
-		data.updating_last_minimum_size = true;
-		member_callable(this, &Control::_update_minimum_size).call_deferred();
-	}
-}
-
-void Control::set_block_minimum_size_adjust(bool in_block_arg) {
-	ERR_MAIN_THREAD_GUARD;
-	data.block_minimum_size_adjust = in_block_arg;
-}
-
-Size2 Control::get_minimum_size() const {
+Size2 Control::get_bound_minimum_size() const {
 	ERR_READ_THREAD_GUARD_V(Size2());
-	Vector2 ms;
-	ORBLIT_VIRTUAL_CALL(_get_minimum_size, ms);
-	return ms;
-}
-
-void Control::set_custom_minimum_size(const Size2 &in_custom) {
-	ERR_MAIN_THREAD_GUARD;
-	if (in_custom == data.custom_minimum_size) {
-		return;
-	}
-
-	if (!in_custom.is_finite()) {
-		// Prevent infinite loop.
-		return;
-	}
-
-	data.custom_minimum_size = in_custom;
-	update_minimum_size();
-	update_configuration_warnings();
-}
-
-Size2 Control::get_custom_minimum_size() const {
-	ERR_READ_THREAD_GUARD_V(Size2());
-	return data.custom_minimum_size;
-}
-
-void Control::_update_desired_size_cache() const {
-	Size2 desired_size = get_desired_size();
-
-	data.desired_size_cache = desired_size;
-	data.desired_size_valid = true;
-}
-
-void Control::_update_desired_size() {
-	if (!is_inside_stage()) {
-		data.updating_last_desired_size = false;
-		return;
-	}
-
-	Size2 desired_size = get_desired_size();
-	data.updating_last_desired_size = false;
-
-	if (desired_size != data.last_desired_size) {
-		data.last_desired_size = desired_size;
-		grow_to_desired_size();
-		emit_signal("_desired_size_changed");
-	}
-}
-
-void Control::update_desired_size() {
-	ERR_MAIN_THREAD_GUARD;
-	if (!is_inside_stage()) {
-		return;
-	}
-	_invalidate_upwards(&Data::desired_size_valid);
-
-	if (!is_visible_in_stage()) {
-		data.last_desired_size = Size2(-1, -1);
-	} else if (!data.updating_last_desired_size) {
-		data.updating_last_desired_size = true;
-		member_callable(this, &Control::_update_desired_size).call_deferred();
-	}
+	const Size2 minimum = get_combined_minimum_size();
+	return capped(minimum, get_combined_maximum_size());
 }
 
 Size2 Control::get_bound_desired_size() const {
 	ERR_READ_THREAD_GUARD_V(Size2());
-	if (!data.desired_size_valid) {
+	if (!data.desired.valid) {
 		_update_desired_size_cache();
 	}
-	const Size2 at_least = data.desired_size_cache.max(get_combined_minimum_size());
+	const Size2 at_least = data.desired.value.max(get_combined_minimum_size());
 	return capped(at_least, get_combined_maximum_size());
-}
-
-Size2 Control::get_desired_size() const {
-	return Size2();
 }
 
 void Control::grow_to_desired_size() {
@@ -1333,50 +1088,84 @@ void Control::grow_to_desired_size() {
 		return;
 	}
 	// A control already stretched this way follows the desired size in both directions.
-	if (data.expanded_by_desired_size || desired.x > get_size().x || desired.y > get_size().y) {
+	const Size2 current = get_size();
+	if (data.expanded_by_desired_size || desired.x > current.x || desired.y > current.y) {
 		set_size(desired);
 		data.expanded_by_desired_size = true;
 	}
 }
 
-bool Control::is_expanded_by_desired_size() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	return data.expanded_by_desired_size;
+// Maximum size passed down the tree.
+
+void Control::set_propagate_maximum_size(bool in_propagate) {
+	ERR_MAIN_THREAD_GUARD;
+	if (data.propagate_maximum_size == in_propagate) {
+		return;
+	}
+	data.propagate_maximum_size = in_propagate;
+	update_maximum_size();
+}
+
+void Control::set_parent_maximum_size_cache(const Size2 &in_parent_max) {
+	const Size2 normalized = in_parent_max.maxf(-1.0f);
+	if (data.parent_maximum_size_cache == normalized) {
+		return;
+	}
+	data.parent_maximum_size_cache = normalized;
+	update_maximum_size();
+}
+
+// The limit a child that follows this control sits under.
+Size2 Control::_child_size_limit() const {
+	return get_inner_combined_maximum_size().min(get_combined_maximum_size());
+}
+
+// Hands each child that follows this control the limit it now sits under.
+void Control::_pass_maximum_size_to_children() {
+	const Size2 limit = (data.propagate_maximum_size ? _child_size_limit() : Size2(-1, -1)).maxf(-1.0f);
+	for (Entity *child : iterate_children()) {
+		Control *control = Object::cast_to<Control>(child);
+		if (control && !control->is_set_as_top_level() && control->data.parent_maximum_size_cache != limit) {
+			control->data.parent_maximum_size_cache = limit;
+			control->update_maximum_size();
+		}
+	}
 }
 
 void Control::add_child_notify(Entity *in_child) {
 	CanvasItem::add_child_notify(in_child);
-
-	Control *child_control = Object::cast_to<Control>(in_child);
-	if (child_control && data.propagate_maximum_size) {
-		child_control->set_parent_maximum_size_cache(get_inner_combined_maximum_size().min(get_combined_maximum_size()));
+	Control *child = Object::cast_to<Control>(in_child);
+	if (child && data.propagate_maximum_size) {
+		child->set_parent_maximum_size_cache(_child_size_limit());
 	}
 }
 
 void Control::remove_child_notify(Entity *in_child) {
 	CanvasItem::remove_child_notify(in_child);
-
-	Control *child_control = Object::cast_to<Control>(in_child);
-	if (child_control) {
-		child_control->set_parent_maximum_size_cache(Size2(-1, -1));
+	if (Control *child = Object::cast_to<Control>(in_child)) {
+		child->set_parent_maximum_size_cache(Size2(-1, -1));
 	}
 }
+
+// Pending layout.
 
 bool Control::is_layout_pending() const {
 	ERR_MAIN_THREAD_GUARD_V(false);
 	return data.layout_pending || !is_inside_stage() || !is_visible_in_stage();
 }
 
+Control *Control::get_layout_pending_control_in_tree() const {
+	for (Control *node = const_cast<Control *>(this); node; node = node->get_parent_control()) {
+		if (node->is_layout_pending()) {
+			return node;
+		}
+	}
+	return nullptr;
+}
+
 bool Control::is_layout_pending_in_tree() const {
 	ERR_MAIN_THREAD_GUARD_V(false);
-	const Control *current_node = this;
-	while (current_node != nullptr) {
-		if (current_node->is_layout_pending()) {
-			return true;
-		}
-		current_node = current_node->get_parent_control();
-	}
-	return false;
+	return get_layout_pending_control_in_tree() != nullptr;
 }
 
 void Control::layout_pending_start() {
@@ -1390,34 +1179,17 @@ void Control::layout_pending_finish() {
 	emit_signal(CACHED_NAME("_layout_pending_finished"));
 }
 
-Control *Control::get_layout_pending_control_in_tree() const {
-	Control *current_node = const_cast<Control *>(this);
-	while (current_node != nullptr) {
-		if (current_node->is_layout_pending()) {
-			return current_node;
-		}
-		current_node = current_node->get_parent_control();
-	}
-	return nullptr;
+void Control::_recheck_after(Control *source, const StringName &signal, const Callable &callback) {
+	source->connect(signal, Callable(heap_new(LayoutRecheckCallable(get_instance_id(), callback))), CONNECT_ONE_SHOT);
 }
 
 void Control::call_on_all_layout_pending_finished(const Callable &in_callable) {
 	if (!is_inside_stage()) {
-		Callable recheck(heap_new(LayoutRecheckCallable(get_instance_id(), in_callable)));
-		connect(SCENE_NAME(stage_entered), recheck, CONNECT_ONE_SHOT);
-		return;
-	}
-
-	if (!is_visible_in_stage()) {
-		Callable recheck(heap_new(LayoutRecheckCallable(get_instance_id(), in_callable)));
-		connect(SCENE_NAME(visibility_changed), recheck, CONNECT_ONE_SHOT);
-		return;
-	}
-
-	Control *pending_control = get_layout_pending_control_in_tree();
-	if (pending_control != nullptr) {
-		Callable recheck(heap_new(LayoutRecheckCallable(get_instance_id(), in_callable)));
-		pending_control->connect(CACHED_NAME("_layout_pending_finished"), recheck, CONNECT_ONE_SHOT);
+		_recheck_after(this, SCENE_NAME(stage_entered), in_callable);
+	} else if (!is_visible_in_stage()) {
+		_recheck_after(this, SCENE_NAME(visibility_changed), in_callable);
+	} else if (Control *pending = get_layout_pending_control_in_tree()) {
+		_recheck_after(pending, CACHED_NAME("_layout_pending_finished"), in_callable);
 	} else if (in_callable.is_valid()) {
 		in_callable.call();
 	}
@@ -1426,31 +1198,6 @@ void Control::call_on_all_layout_pending_finished(const Callable &in_callable) {
 		PRINT_ERROR(vformat("Callable \"%s\" is invalid.", in_callable));
 	}
 #endif // DEBUG_ENABLED
-}
-
-void Control::_update_minimum_size_cache() const {
-	Size2 minsize = get_minimum_size();
-	minsize = minsize.max(data.custom_minimum_size);
-
-	data.minimum_size_cache = minsize;
-	data.minimum_size_valid = true;
-
-	// Keep the desired size cache in sync so it will update if needed when the minimum size changes. This is needed for get_bound_desired_size to work correctly.
-	data.desired_size_valid = false;
-}
-
-Size2 Control::get_combined_minimum_size() const {
-	ERR_READ_THREAD_GUARD_V(Size2());
-	if (!data.minimum_size_valid) {
-		_update_minimum_size_cache();
-	}
-	return data.minimum_size_cache;
-}
-
-Size2 Control::get_bound_minimum_size() const {
-	ERR_READ_THREAD_GUARD_V(Size2());
-	const Size2 minimum = get_combined_minimum_size();
-	return capped(minimum, get_combined_maximum_size());
 }
 
 // Where the anchors and offsets put the control, before any size limit.
@@ -1534,32 +1281,22 @@ void Control::_clear_size_warning() {
 
 // Container sizing.
 
-void Control::set_h_size_flags(BitField<SizeFlags> in_flags_arg) {
-	ERR_MAIN_THREAD_GUARD;
-	if ((int)data.h_size_flags == (int)in_flags_arg) {
+void Control::_set_size_flags(BitField<SizeFlags> &r_flags, BitField<SizeFlags> in_flags_arg) {
+	if ((int)r_flags == (int)in_flags_arg) {
 		return;
 	}
-	data.h_size_flags = in_flags_arg;
+	r_flags = in_flags_arg;
 	emit_signal(SCENE_NAME(size_flags_changed));
 }
 
-BitField<Control::SizeFlags> Control::get_h_size_flags() const {
-	ERR_READ_THREAD_GUARD_V(SIZE_EXPAND_FILL);
-	return data.h_size_flags;
+void Control::set_h_size_flags(BitField<SizeFlags> in_flags_arg) {
+	ERR_MAIN_THREAD_GUARD;
+	_set_size_flags(data.h_size_flags, in_flags_arg);
 }
 
 void Control::set_v_size_flags(BitField<SizeFlags> in_flags_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	if ((int)data.v_size_flags == (int)in_flags_arg) {
-		return;
-	}
-	data.v_size_flags = in_flags_arg;
-	emit_signal(SCENE_NAME(size_flags_changed));
-}
-
-BitField<Control::SizeFlags> Control::get_v_size_flags() const {
-	ERR_READ_THREAD_GUARD_V(SIZE_EXPAND_FILL);
-	return data.v_size_flags;
+	_set_size_flags(data.v_size_flags, in_flags_arg);
 }
 
 void Control::set_stretch_ratio(real_t in_ratio) {
@@ -1567,34 +1304,37 @@ void Control::set_stretch_ratio(real_t in_ratio) {
 	if (data.expand == in_ratio) {
 		return;
 	}
-
 	data.expand = in_ratio;
 	emit_signal(SCENE_NAME(size_flags_changed));
 }
 
-real_t Control::get_stretch_ratio() const {
-	ERR_READ_THREAD_GUARD_V(0);
-	return data.expand;
+// Offset transform. Nothing is stored until a value differs from its default.
+
+const Control::OffsetTransform &Control::_offset_transform_values() const {
+	static const OffsetTransform untouched{};
+	return data.offset_transform ? *data.offset_transform : untouched;
 }
 
-// Offset transform.
+template <typename T>
+void Control::_set_offset_transform_field(T OffsetTransform::*field, const T &value) {
+	if (_offset_transform_values().*field == value) {
+		return;
+	}
+	_ensure_allocated_offset_transform();
+	data.offset_transform->*field = value;
+	if (data.offset_transform->enabled) {
+		_redraw_transformed();
+	}
+}
 
 void Control::set_offset_transform_enabled(bool in_enabled) {
 	if (is_offset_transform_enabled() == in_enabled) {
 		return;
 	}
-
-	if (in_enabled) {
-		_ensure_allocated_offset_transform();
-		data.offset_transform->enabled = true;
-	} else {
-		// Never deallocate to not lose previously set values
-		data.offset_transform->enabled = false;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
+	// Disabling keeps the values set earlier.
+	_ensure_allocated_offset_transform();
+	data.offset_transform->enabled = in_enabled;
+	_redraw_transformed();
 }
 
 bool Control::is_offset_transform_enabled() const {
@@ -1602,213 +1342,102 @@ bool Control::is_offset_transform_enabled() const {
 }
 
 void Control::set_offset_transform_position(const Vector2 &in_offset_arg) {
-	if (get_offset_transform_position() == in_offset_arg) {
-		return;
-	}
-
-	_ensure_allocated_offset_transform();
-	data.offset_transform->translation_absolute = in_offset_arg;
-
-	if (!data.offset_transform->enabled) {
-		return;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_offset_transform_position() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_TRANSLATION_ABSOLUTE;
-	}
-
-	return data.offset_transform->translation_absolute;
+	_set_offset_transform_field(&OffsetTransform::translation_absolute, in_offset_arg);
 }
 
 void Control::set_offset_transform_position_ratio(const Vector2 &in_offset_arg) {
-	if (get_offset_transform_position_ratio() == in_offset_arg) {
-		return;
-	}
-
-	_ensure_allocated_offset_transform();
-	data.offset_transform->translation_relative = in_offset_arg;
-
-	if (!data.offset_transform->enabled) {
-		return;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_offset_transform_position_ratio() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_TRANSLATION_RELATIVE;
-	}
-
-	return data.offset_transform->translation_relative;
+	_set_offset_transform_field(&OffsetTransform::translation_relative, in_offset_arg);
 }
 
 void Control::set_offset_transform_scale(const Vector2 &in_scale) {
-	if (get_offset_transform_scale() == in_scale) {
-		return;
-	}
-
-	_ensure_allocated_offset_transform();
-	data.offset_transform->scale = in_scale;
-
-	if (!data.offset_transform->enabled) {
-		return;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_offset_transform_scale() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_SCALE;
-	}
-
-	return data.offset_transform->scale;
+	_set_offset_transform_field(&OffsetTransform::scale, in_scale);
 }
 
 void Control::set_offset_transform_rotation(real_t in_rotation) {
-	if (get_offset_transform_rotation() == in_rotation) {
-		return;
-	}
-
-	_ensure_allocated_offset_transform();
-	data.offset_transform->rotation = in_rotation;
-
-	if (!data.offset_transform->enabled) {
-		return;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-real_t Control::get_offset_transform_rotation() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_ROTATION;
-	}
-
-	return data.offset_transform->rotation;
+	_set_offset_transform_field(&OffsetTransform::rotation, in_rotation);
 }
 
 void Control::set_offset_transform_pivot(const Vector2 &in_pivot) {
-	if (get_offset_transform_pivot() == in_pivot) {
-		return;
-	}
-
-	_ensure_allocated_offset_transform();
-	data.offset_transform->pivot_absolute = in_pivot;
-
-	if (!data.offset_transform->enabled) {
-		return;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_offset_transform_pivot() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_PIVOT_ABSOLUTE;
-	}
-
-	return data.offset_transform->pivot_absolute;
+	_set_offset_transform_field(&OffsetTransform::pivot_absolute, in_pivot);
 }
 
 void Control::set_offset_transform_pivot_ratio(const Vector2 &in_pivot) {
-	if (get_offset_transform_pivot_ratio() == in_pivot) {
-		return;
-	}
-
-	_ensure_allocated_offset_transform();
-	data.offset_transform->pivot_relative = in_pivot;
-
-	if (!data.offset_transform->enabled) {
-		return;
-	}
-
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
-}
-
-Vector2 Control::get_offset_transform_pivot_ratio() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_PIVOT_RELATIVE;
-	}
-
-	return data.offset_transform->pivot_relative;
+	_set_offset_transform_field(&OffsetTransform::pivot_relative, in_pivot);
 }
 
 void Control::set_offset_transform_visual_only(bool in_enabled) {
-	if (is_offset_transform_visual_only() == in_enabled) {
-		return;
-	}
+	_set_offset_transform_field(&OffsetTransform::visual_only, in_enabled);
+}
 
-	_ensure_allocated_offset_transform();
-	data.offset_transform->visual_only = in_enabled;
+Vector2 Control::get_offset_transform_position() const {
+	return _offset_transform_values().translation_absolute;
+}
 
-	if (!data.offset_transform->enabled) {
-		return;
-	}
+Vector2 Control::get_offset_transform_position_ratio() const {
+	return _offset_transform_values().translation_relative;
+}
 
-	queue_redraw();
-	_notify_transform();
-	queue_accessibility_update();
+Vector2 Control::get_offset_transform_scale() const {
+	return _offset_transform_values().scale;
+}
+
+real_t Control::get_offset_transform_rotation() const {
+	return _offset_transform_values().rotation;
+}
+
+Vector2 Control::get_offset_transform_pivot() const {
+	return _offset_transform_values().pivot_absolute;
+}
+
+Vector2 Control::get_offset_transform_pivot_ratio() const {
+	return _offset_transform_values().pivot_relative;
 }
 
 bool Control::is_offset_transform_visual_only() const {
-	if (data.offset_transform == nullptr) {
-		return Data::OffsetTransform::DEFAULT_VISUAL_ONLY;
-	}
-
-	return data.offset_transform->visual_only;
+	return _offset_transform_values().visual_only;
 }
 
 Transform2D Control::get_offset_transform() const {
 	if (!is_offset_transform_enabled()) {
 		return Transform2D();
 	}
-	const auto &offset = *data.offset_transform;
-	const Vector2 move = offset.translation_absolute + offset.translation_relative * get_size();
-	const Vector2 pivot = offset.pivot_absolute + offset.pivot_relative * get_size();
+	const OffsetTransform &offset = *data.offset_transform;
+	const Size2 size = get_size();
+	const Vector2 move = offset.translation_absolute + offset.translation_relative * size;
+	const Vector2 pivot = offset.pivot_absolute + offset.pivot_relative * size;
 
-	Transform2D transform(offset.rotation, offset.scale, 0.0f, pivot + move);
-	transform.translate_local(-pivot);
-	return transform;
+	Transform2D xform(offset.rotation, offset.scale, 0.0f, pivot + move);
+	xform.translate_local(-pivot);
+	return xform;
 }
 
 // Input events.
 
-void Control::_call_gui_input(const Ref<InputEvent> &in_event) {
-	if (in_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
-		emit_signal(SCENE_NAME(gui_input), in_event); // Signal should be first, so it's possible to override an event (and then accept it).
-	}
-	if (!is_inside_stage() || get_viewport()->is_input_handled()) {
-		return; // Input was handled, abort.
-	}
+// True once a handler has taken the event, or has taken the control out of the stage.
+static bool control_input_ended(const Control &control) {
+	return !control.is_inside_stage() || control.get_viewport()->is_input_handled();
+}
 
-	if (in_event->get_device() != InputEvent::DEVICE_ID_INTERNAL) {
+void Control::_call_gui_input(const Ref<InputEvent> &in_event) {
+	// Events the engine makes for itself reach gui_input() only, not signals or scripts.
+	const bool internal = in_event->get_device() == InputEvent::DEVICE_ID_INTERNAL;
+	// The signal goes first, so that a handler can accept the event before the script sees it.
+	if (!internal) {
+		emit_signal(SCENE_NAME(gui_input), in_event);
+	}
+	if (control_input_ended(*this)) {
+		return;
+	}
+	if (!internal) {
 		ORBLIT_VIRTUAL_CALL(_gui_input, in_event);
 	}
-	if (!is_inside_stage() || get_viewport()->is_input_handled()) {
-		return; // Input was handled, abort.
+	if (control_input_ended(*this)) {
+		return;
 	}
 	gui_input(in_event);
 }
 
-void Control::gui_input(const Ref<InputEvent> &in_event) {
+void Control::gui_input(const Ref<InputEvent> &) {
 }
 
 void Control::accept_event() {
@@ -1820,41 +1449,46 @@ void Control::accept_event() {
 
 bool Control::has_point(const Point2 &in_point) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	bool ret;
-	if (ORBLIT_VIRTUAL_CALL(_has_point, in_point, ret)) {
-		return ret;
+	bool scripted = false;
+	if (ORBLIT_VIRTUAL_CALL(_has_point, in_point, scripted)) {
+		return scripted;
 	}
 	return Rect2(Point2(), get_size()).has_point(in_point);
 }
 
+void Control::warp_mouse(const Point2 &in_position) {
+	ERR_MAIN_THREAD_GUARD;
+	RETURN_IF(!is_inside_stage());
+	get_viewport()->warp_mouse(get_global_transform_with_canvas().xform(in_position));
+}
+
+// Mouse filtering. A control can switch the mouse off for everything under it.
+
 void Control::set_mouse_filter(MouseFilter in_filter) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF_BAD_INDEX(in_filter, 3);
-
 	if (data.mouse_filter == in_filter) {
 		return;
 	}
-
 	data.mouse_filter = in_filter;
 	notify_property_list_changed();
 	update_configuration_warnings();
-
-	if (get_viewport()) {
-		get_viewport()->_gui_update_mouse_over();
+	if (Viewport *viewport = get_viewport()) {
+		viewport->_gui_update_mouse_over();
 	}
-}
-
-Control::MouseFilter Control::get_mouse_filter() const {
-	ERR_READ_THREAD_GUARD_V(MOUSE_FILTER_IGNORE);
-	return data.mouse_filter;
 }
 
 Control::MouseFilter Control::get_mouse_filter_with_override() const {
 	ERR_READ_THREAD_GUARD_V(MOUSE_FILTER_IGNORE);
-	if (!_is_mouse_filter_enabled()) {
-		return MOUSE_FILTER_IGNORE;
+	return _is_mouse_filter_enabled() ? data.mouse_filter : MOUSE_FILTER_IGNORE;
+}
+
+bool Control::_is_mouse_filter_enabled() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	if (data.mouse_behavior_recursive != MOUSE_BEHAVIOR_INHERITED) {
+		return data.mouse_behavior_recursive == MOUSE_BEHAVIOR_ENABLED;
 	}
-	return data.mouse_filter;
+	return !data.parent_control || data.parent_mouse_behavior_recursive_enabled;
 }
 
 void Control::set_mouse_behavior_recursive(MouseBehaviorRecursive in_mouse_behavior_recursive) {
@@ -1867,34 +1501,15 @@ void Control::set_mouse_behavior_recursive(MouseBehaviorRecursive in_mouse_behav
 	_update_mouse_behavior_recursive();
 }
 
-Control::MouseBehaviorRecursive Control::get_mouse_behavior_recursive() const {
-	ERR_READ_THREAD_GUARD_V(MOUSE_BEHAVIOR_INHERITED);
-	return data.mouse_behavior_recursive;
-}
-
-bool Control::_is_mouse_filter_enabled() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	if (data.mouse_behavior_recursive == MOUSE_BEHAVIOR_INHERITED) {
-		if (data.parent_control) {
-			return data.parent_mouse_behavior_recursive_enabled;
-		}
-		return true;
-	}
-	return data.mouse_behavior_recursive == MOUSE_BEHAVIOR_ENABLED;
-}
-
+// Works the setting out for this control and for everything under it that inherits.
 void Control::_update_mouse_behavior_recursive() {
+	bool enabled = data.mouse_behavior_recursive == MOUSE_BEHAVIOR_ENABLED;
 	if (data.mouse_behavior_recursive == MOUSE_BEHAVIOR_INHERITED) {
-		if (data.parent_control) {
-			_propagate_mouse_behavior_recursive_recursively(data.parent_control->_is_mouse_filter_enabled(), false);
-		} else {
-			_propagate_mouse_behavior_recursive_recursively(true, false);
-		}
-	} else {
-		_propagate_mouse_behavior_recursive_recursively(data.mouse_behavior_recursive == MOUSE_BEHAVIOR_ENABLED, false);
+		enabled = !data.parent_control || data.parent_control->_is_mouse_filter_enabled();
 	}
-	if (get_viewport()) {
-		get_viewport()->_gui_update_mouse_over();
+	_propagate_mouse_behavior_recursive_recursively(enabled, false);
+	if (Viewport *viewport = get_viewport()) {
+		viewport->_gui_update_mouse_over();
 	}
 }
 
@@ -1902,12 +1517,10 @@ void Control::_propagate_mouse_behavior_recursive_recursively(bool in_enabled, b
 	if (in_skip_non_inherited && data.mouse_behavior_recursive != MOUSE_BEHAVIOR_INHERITED) {
 		return;
 	}
-
 	data.parent_mouse_behavior_recursive_enabled = in_enabled;
 	for (int i = 0; i < get_child_count(); i++) {
-		Control *control = Object::cast_to<Control>(get_child(i));
-		if (control) {
-			control->_propagate_mouse_behavior_recursive_recursively(in_enabled, true);
+		if (Control *child = Object::cast_to<Control>(get_child(i))) {
+			child->_propagate_mouse_behavior_recursive_recursively(in_enabled, true);
 		}
 	}
 }
@@ -1917,49 +1530,42 @@ void Control::set_force_pass_scroll_events(bool in_force_pass_scroll_events) {
 	data.force_pass_scroll_events = in_force_pass_scroll_events;
 }
 
-bool Control::is_force_pass_scroll_events() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	return data.force_pass_scroll_events;
-}
-
-void Control::warp_mouse(const Point2 &in_position) {
-	ERR_MAIN_THREAD_GUARD;
-	RETURN_IF(!is_inside_stage());
-	get_viewport()->warp_mouse(get_global_transform_with_canvas().xform(in_position));
-}
+// Shortcuts.
 
 void Control::set_shortcut_context(const Entity *in_node_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	if (in_node_arg != nullptr) {
-		data.shortcut_context = in_node_arg->get_instance_id();
-	} else {
-		data.shortcut_context = ObjectID();
-	}
+	data.shortcut_context = in_node_arg ? in_node_arg->get_instance_id() : ObjectID();
 }
 
 Entity *Control::get_shortcut_context() const {
 	ERR_READ_THREAD_GUARD_V(nullptr);
-	Object *ctx_obj = ObjectRegistry::get_instance(data.shortcut_context);
-	Entity *ctx_node = Object::cast_to<Entity>(ctx_obj);
-
-	return ctx_node;
+	return Object::cast_to<Entity>(ObjectRegistry::get_instance(data.shortcut_context));
 }
 
 bool Control::is_focus_owner_in_shortcut_context() const {
 	ERR_READ_THREAD_GUARD_V(false);
+	// Without a context the shortcut is global.
 	if (data.shortcut_context == ObjectID()) {
-		// No context, therefore global - always "in" context.
 		return true;
 	}
-
-	const Entity *ctx_node = get_shortcut_context();
-	const Control *vp_focus = (get_viewport() && get_viewport()->gui_shortcut_use_focus_owner()) ? get_viewport()->gui_get_focus_owner() : nullptr;
-
-	// If the context is valid and the viewport focus is valid, check if the context is the focus or is a parent of it.
-	return ctx_node && vp_focus && (ctx_node == vp_focus || ctx_node->is_ancestor_of(vp_focus));
+	const Entity *context = get_shortcut_context();
+	Viewport *viewport = get_viewport();
+	const Control *focused = viewport && viewport->gui_shortcut_use_focus_owner() ? viewport->gui_get_focus_owner() : nullptr;
+	return context && focused && (context == focused || context->is_ancestor_of(focused));
 }
 
-// Drag and drop handling.
+// Drag and drop.
+
+// Calls a method given to set_drag_forwarding. False when the call itself failed, with `error` saying why.
+static bool control_call_forwarded(const Callable &method, const Variant **arguments, int count, Variant &result, String &error) {
+	Callable::CallError call_error;
+	method.callp(arguments, count, result, call_error);
+	if (call_error.error == Callable::CallError::CALL_OK) {
+		return true;
+	}
+	error = Variant::get_callable_error_text(method, arguments, count, call_error) + ".";
+	return false;
+}
 
 void Control::set_drag_forwarding(const Callable &in_drag, const Callable &in_can_drop, const Callable &in_drop) {
 	ERR_MAIN_THREAD_GUARD;
@@ -1970,68 +1576,74 @@ void Control::set_drag_forwarding(const Callable &in_drag, const Callable &in_ca
 
 Variant Control::get_drag_data(const Point2 &in_point) {
 	ERR_READ_THREAD_GUARD_V(Variant());
-	Variant ret;
-	if (data.forward_drag.is_valid()) {
-		Variant p = in_point;
-		const Variant *vp[1] = { &p };
-		Callable::CallError ce;
-		data.forward_drag.callp((const Variant **)vp, 1, ret, ce);
-		if (ce.error != Callable::CallError::CALL_OK) {
-			RETURN_VALUE_AFTER_ERROR_MSG(Variant(), "Error calling forwarded method from 'get_drag_data': " + Variant::get_callable_error_text(data.forward_drag, (const Variant **)vp, 1, ce) + ".");
-		}
-		return ret;
+	Variant dragged;
+	if (!data.forward_drag.is_valid()) {
+		ORBLIT_VIRTUAL_CALL(_get_drag_data, in_point, dragged);
+		return dragged;
 	}
-
-	ORBLIT_VIRTUAL_CALL(_get_drag_data, in_point, ret);
-	return ret;
+	const Variant point = in_point;
+	const Variant *arguments[1] = { &point };
+	String error;
+	if (!control_call_forwarded(data.forward_drag, arguments, 1, dragged, error)) {
+		RETURN_VALUE_AFTER_ERROR_MSG(Variant(), "Error calling forwarded method from 'get_drag_data': " + error);
+	}
+	return dragged;
 }
 
 bool Control::can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (data.forward_can_drop.is_valid()) {
-		Variant ret;
-		Variant p = in_point;
-		const Variant *vp[2] = { &p, &in_data_arg };
-		Callable::CallError ce;
-		data.forward_can_drop.callp((const Variant **)vp, 2, ret, ce);
-		if (ce.error != Callable::CallError::CALL_OK) {
-			RETURN_VALUE_AFTER_ERROR_MSG(Variant(), "Error calling forwarded method from 'can_drop_data': " + Variant::get_callable_error_text(data.forward_can_drop, (const Variant **)vp, 2, ce) + ".");
-		}
-		return ret;
+	if (!data.forward_can_drop.is_valid()) {
+		bool allowed = false;
+		ORBLIT_VIRTUAL_CALL(_can_drop_data, in_point, in_data_arg, allowed);
+		return allowed;
 	}
-
-	bool ret = false;
-	ORBLIT_VIRTUAL_CALL(_can_drop_data, in_point, in_data_arg, ret);
-	return ret;
+	const Variant point = in_point;
+	const Variant *arguments[2] = { &point, &in_data_arg };
+	Variant allowed;
+	String error;
+	if (!control_call_forwarded(data.forward_can_drop, arguments, 2, allowed, error)) {
+		RETURN_VALUE_AFTER_ERROR_MSG(Variant(), "Error calling forwarded method from 'can_drop_data': " + error);
+	}
+	return allowed;
 }
 
 void Control::drop_data(const Point2 &in_point, const Variant &in_data_arg) {
 	ERR_READ_THREAD_GUARD;
-	if (data.forward_drop.is_valid()) {
-		Variant ret;
-		Variant p = in_point;
-		const Variant *vp[2] = { &p, &in_data_arg };
-		Callable::CallError ce;
-		data.forward_drop.callp((const Variant **)vp, 2, ret, ce);
-		if (ce.error != Callable::CallError::CALL_OK) {
-			RETURN_AFTER_ERROR_MSG("Error calling forwarded method from 'drop_data': " + Variant::get_callable_error_text(data.forward_drop, (const Variant **)vp, 2, ce) + ".");
-		}
+	if (!data.forward_drop.is_valid()) {
+		ORBLIT_VIRTUAL_CALL(_drop_data, in_point, in_data_arg);
 		return;
 	}
-
-	ORBLIT_VIRTUAL_CALL(_drop_data, in_point, in_data_arg);
+	const Variant point = in_point;
+	const Variant *arguments[2] = { &point, &in_data_arg };
+	Variant unused;
+	String error;
+	if (!control_call_forwarded(data.forward_drop, arguments, 2, unused, error)) {
+		RETURN_AFTER_ERROR_MSG("Error calling forwarded method from 'drop_data': " + error);
+	}
 }
 
 void Control::force_drag(const Variant &in_data_arg, Control *in_control) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!is_inside_stage());
 	RETURN_IF(in_data_arg.get_type() == Variant::NIL);
-
-	Viewport *vp = get_viewport();
-
-	vp->_gui_force_drag_start();
-	vp->_gui_force_drag(this, in_data_arg, in_control);
+	Viewport *viewport = get_viewport();
+	viewport->_gui_force_drag_start();
+	viewport->_gui_force_drag(this, in_data_arg, in_control);
 }
+
+void Control::set_drag_preview(Control *in_control) {
+	ERR_MAIN_THREAD_GUARD;
+	RETURN_IF(!is_inside_stage());
+	RETURN_IF(!get_viewport()->gui_is_dragging());
+	get_viewport()->_gui_set_drag_preview(this, in_control);
+}
+
+bool Control::is_drag_successful() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	return is_inside_stage() && get_viewport()->gui_is_drag_successful();
+}
+
+// Dragging with a screen reader, which has no pointer to drag with.
 
 void Control::accessibility_drag() {
 	ERR_MAIN_THREAD_GUARD;
@@ -2056,116 +1668,66 @@ void Control::accessibility_drop() {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!is_inside_stage());
 	RETURN_IF(!get_viewport()->gui_is_dragging());
-
 	get_viewport()->gui_perform_drop_at(Vector2(Math::INF, Math::INF), this);
-
 	queue_accessibility_update();
 }
 
-String Control::get_accessibility_container_name(const Entity *in_node_arg) const {
-	String ret;
-	if (ORBLIT_VIRTUAL_CALL(_get_accessibility_container_name, in_node_arg, ret)) {
-	} else if (data.parent_control) {
-		ret = data.parent_control->get_accessibility_container_name(this);
+// What a screen reader is told.
+
+template <typename T>
+static void control_store_accessibility(Control &control, T &r_field, const T &value) {
+	if (r_field != value) {
+		r_field = value;
+		control.queue_accessibility_update();
 	}
-	return ret;
+}
+
+String Control::get_accessibility_container_name(const Entity *in_node_arg) const {
+	String name;
+	const bool scripted = ORBLIT_VIRTUAL_CALL(_get_accessibility_container_name, in_node_arg, name);
+	if (!scripted && data.parent_control) {
+		name = data.parent_control->get_accessibility_container_name(this);
+	}
+	return name;
 }
 
 void Control::set_accessibility_name(const String &in_name_arg) {
 	RETURN_IF_WRONG_THREAD
-	if (data.accessibility_name != in_name_arg) {
-		data.accessibility_name = in_name_arg;
-		queue_accessibility_update();
-		update_configuration_warnings();
+	if (data.accessibility_name == in_name_arg) {
+		return;
 	}
-}
-
-String Control::get_accessibility_name() const {
-	return tr(data.accessibility_name);
+	control_store_accessibility(*this, data.accessibility_name, in_name_arg);
+	update_configuration_warnings();
 }
 
 void Control::set_accessibility_description(const String &in_description) {
 	RETURN_IF_WRONG_THREAD
-	if (data.accessibility_description != in_description) {
-		data.accessibility_description = in_description;
-		queue_accessibility_update();
-	}
-}
-
-String Control::get_accessibility_description() const {
-	return tr(data.accessibility_description);
+	control_store_accessibility(*this, data.accessibility_description, in_description);
 }
 
 void Control::set_accessibility_live(AccessibilitySystemEnums::AccessibilityLiveMode in_mode) {
 	RETURN_IF_WRONG_THREAD
-	if (data.accessibility_live != in_mode) {
-		data.accessibility_live = in_mode;
-		queue_accessibility_update();
-	}
-}
-
-AccessibilitySystemEnums::AccessibilityLiveMode Control::get_accessibility_live() const {
-	return data.accessibility_live;
+	control_store_accessibility(*this, data.accessibility_live, in_mode);
 }
 
 void Control::set_accessibility_controls_nodes(const TypedArray<EntityPath> &in_node_path) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.accessibility_controls_nodes != in_node_path) {
-		data.accessibility_controls_nodes = in_node_path;
-		queue_accessibility_update();
-	}
-}
-
-TypedArray<EntityPath> Control::get_accessibility_controls_nodes() const {
-	return data.accessibility_controls_nodes;
+	control_store_accessibility(*this, data.accessibility_controls_nodes, in_node_path);
 }
 
 void Control::set_accessibility_described_by_nodes(const TypedArray<EntityPath> &in_node_path) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.accessibility_described_by_nodes != in_node_path) {
-		data.accessibility_described_by_nodes = in_node_path;
-		queue_accessibility_update();
-	}
-}
-
-TypedArray<EntityPath> Control::get_accessibility_described_by_nodes() const {
-	return data.accessibility_described_by_nodes;
+	control_store_accessibility(*this, data.accessibility_described_by_nodes, in_node_path);
 }
 
 void Control::set_accessibility_labeled_by_nodes(const TypedArray<EntityPath> &in_node_path) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.accessibility_labeled_by_nodes != in_node_path) {
-		data.accessibility_labeled_by_nodes = in_node_path;
-		queue_accessibility_update();
-	}
-}
-
-TypedArray<EntityPath> Control::get_accessibility_labeled_by_nodes() const {
-	return data.accessibility_labeled_by_nodes;
+	control_store_accessibility(*this, data.accessibility_labeled_by_nodes, in_node_path);
 }
 
 void Control::set_accessibility_flow_to_nodes(const TypedArray<EntityPath> &in_node_path) {
 	ERR_MAIN_THREAD_GUARD;
-	if (data.accessibility_flow_to_nodes != in_node_path) {
-		data.accessibility_flow_to_nodes = in_node_path;
-		queue_accessibility_update();
-	}
-}
-
-TypedArray<EntityPath> Control::get_accessibility_flow_to_nodes() const {
-	return data.accessibility_flow_to_nodes;
-}
-
-void Control::set_drag_preview(Control *in_control) {
-	ERR_MAIN_THREAD_GUARD;
-	RETURN_IF(!is_inside_stage());
-	RETURN_IF(!get_viewport()->gui_is_dragging());
-	get_viewport()->_gui_set_drag_preview(this, in_control);
-}
-
-bool Control::is_drag_successful() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	return is_inside_stage() && get_viewport()->gui_is_drag_successful();
+	control_store_accessibility(*this, data.accessibility_flow_to_nodes, in_node_path);
 }
 
 // Focus.
@@ -2173,11 +1735,10 @@ bool Control::is_drag_successful() const {
 void Control::set_focus_mode(FocusMode in_focus_mode) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF_BAD_INDEX((int)in_focus_mode, 4);
-
-	if (is_inside_stage() && in_focus_mode == FOCUS_NONE && data.focus_mode != FOCUS_NONE && has_focus()) {
+	// Focus is let go first, so nothing sees a focused control that cannot be focused.
+	if (in_focus_mode == FOCUS_NONE && data.focus_mode != FOCUS_NONE && is_inside_stage() && has_focus()) {
 		release_focus();
 	}
-
 	if (data.focus_mode == in_focus_mode) {
 		return;
 	}
@@ -2185,17 +1746,27 @@ void Control::set_focus_mode(FocusMode in_focus_mode) {
 	queue_accessibility_update();
 }
 
-Control::FocusMode Control::get_focus_mode() const {
-	ERR_READ_THREAD_GUARD_V(FOCUS_NONE);
-	return data.focus_mode;
-}
-
 Control::FocusMode Control::get_focus_mode_with_override() const {
 	ERR_READ_THREAD_GUARD_V(FOCUS_NONE);
-	if (!_is_focus_mode_enabled()) {
-		return FOCUS_NONE;
+	return _is_focus_mode_enabled() ? data.focus_mode : FOCUS_NONE;
+}
+
+bool Control::_is_focusable() const {
+	if (!is_visible_in_stage()) {
+		return false;
 	}
-	return data.focus_mode;
+	const FocusMode mode = get_focus_mode_with_override();
+	if (mode == FOCUS_ACCESSIBILITY) {
+		return is_inside_stage() && get_stage()->is_accessibility_enabled();
+	}
+	return mode == FOCUS_ALL || mode == FOCUS_CLICK;
+}
+
+bool Control::_is_focus_mode_enabled() const {
+	if (data.focus_behavior_recursive != FOCUS_BEHAVIOR_INHERITED) {
+		return data.focus_behavior_recursive == FOCUS_BEHAVIOR_ENABLED;
+	}
+	return !data.parent_control || data.parent_focus_behavior_recursive_enabled;
 }
 
 void Control::set_focus_behavior_recursive(FocusBehaviorRecursive in_focus_behavior_recursive) {
@@ -2209,54 +1780,30 @@ void Control::set_focus_behavior_recursive(FocusBehaviorRecursive in_focus_behav
 	queue_accessibility_update();
 }
 
-Control::FocusBehaviorRecursive Control::get_focus_behavior_recursive() const {
-	ERR_READ_THREAD_GUARD_V(FOCUS_BEHAVIOR_INHERITED);
-	return data.focus_behavior_recursive;
-}
-
-bool Control::_is_focusable() const {
-	bool ac_enabled = is_inside_stage() && get_stage()->is_accessibility_enabled();
-	return (is_visible_in_stage() && ((get_focus_mode_with_override() == FOCUS_ALL) || (get_focus_mode_with_override() == FOCUS_CLICK) || (ac_enabled && get_focus_mode_with_override() == FOCUS_ACCESSIBILITY)));
-}
-
-bool Control::_is_focus_mode_enabled() const {
-	if (data.focus_behavior_recursive == FOCUS_BEHAVIOR_INHERITED) {
-		if (data.parent_control) {
-			return data.parent_focus_behavior_recursive_enabled;
-		}
-		return true;
-	}
-	return data.focus_behavior_recursive == FOCUS_BEHAVIOR_ENABLED;
-}
-
 void Control::_update_focus_behavior_recursive() {
+	bool enabled = data.focus_behavior_recursive == FOCUS_BEHAVIOR_ENABLED;
 	if (data.focus_behavior_recursive == FOCUS_BEHAVIOR_INHERITED) {
-		Control *parent = get_parent_control();
-		if (parent) {
-			_propagate_focus_behavior_recursive_recursively(parent->_is_focus_mode_enabled(), false);
-		} else {
-			_propagate_focus_behavior_recursive_recursively(true, false);
-		}
-	} else {
-		_propagate_focus_behavior_recursive_recursively(data.focus_behavior_recursive == FOCUS_BEHAVIOR_ENABLED, false);
+		const Control *parent = get_parent_control();
+		enabled = !parent || parent->_is_focus_mode_enabled();
 	}
+	_propagate_focus_behavior_recursive_recursively(enabled, false);
 }
 
 void Control::_propagate_focus_behavior_recursive_recursively(bool in_enabled, bool in_skip_non_inherited) {
-	if (is_inside_stage() && (data.focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED || (data.focus_behavior_recursive == FOCUS_BEHAVIOR_INHERITED && !in_enabled)) && has_focus()) {
+	const bool refused = data.focus_behavior_recursive == FOCUS_BEHAVIOR_DISABLED || (data.focus_behavior_recursive == FOCUS_BEHAVIOR_INHERITED && !in_enabled);
+	if (refused && is_inside_stage() && has_focus()) {
 		release_focus();
 	}
-
+	// Read again, because a focus_exited handler may have changed it.
 	if (in_skip_non_inherited && data.focus_behavior_recursive != FOCUS_BEHAVIOR_INHERITED) {
 		return;
 	}
-
 	data.parent_focus_behavior_recursive_enabled = in_enabled;
 
+	// By index, because a focus_exited handler may add or remove children.
 	for (int i = 0; i < get_child_count(); i++) {
-		Control *control = Object::cast_to<Control>(get_child(i));
-		if (control) {
-			control->_propagate_focus_behavior_recursive_recursively(in_enabled, true);
+		if (Control *child = Object::cast_to<Control>(get_child(i))) {
+			child->_propagate_focus_behavior_recursive_recursively(in_enabled, true);
 		}
 	}
 }
@@ -2270,37 +1817,37 @@ void Control::grab_focus(bool in_hide_focus) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!is_inside_stage());
 
-	if (get_focus_mode_with_override() == FOCUS_ACCESSIBILITY) {
-		if (!get_stage()->is_accessibility_enabled()) {
-			PRINT_WARNING("This control can grab focus only when screen reader is active. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus. Use get_stage().is_accessibility_enabled() to check screen-reader state.");
-			return;
-		}
+	const FocusMode mode = get_focus_mode_with_override();
+	if (mode == FOCUS_ACCESSIBILITY && !get_stage()->is_accessibility_enabled()) {
+		PRINT_WARNING("This control can grab focus only when screen reader is active. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus. Use get_stage().is_accessibility_enabled() to check screen-reader state.");
+		return;
 	}
-
-	if (get_focus_mode_with_override() == FOCUS_NONE) {
+	if (mode == FOCUS_NONE) {
 		PRINT_WARNING("This control can't grab focus. Use set_focus_mode() and set_focus_behavior_recursive() to allow a control to get focus.");
 		return;
 	}
-
 	get_viewport()->_gui_control_grab_focus(this, in_hide_focus);
 }
 
 void Control::grab_click_focus() {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!is_inside_stage());
-
 	get_viewport()->_gui_grab_click_focus(this);
 }
 
 void Control::release_focus() {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!is_inside_stage());
-
-	if (!has_focus()) {
-		return;
+	if (has_focus()) {
+		get_viewport()->gui_release_focus();
 	}
+}
 
-	get_viewport()->gui_release_focus();
+// True for a stream with nothing to play. Themes use an empty one to silence a control, and playing
+// it would report a failure.
+static bool control_is_silent_stream(const Ref<AudioStream> &stream) {
+	// A randomizer has no length of its own.
+	return !Object::cast_to<AudioStreamRandomizer>(stream.ptr()) && stream->get_length() == 0;
 }
 
 void Control::play_theme_sound(const Ref<AudioStream> &in_stream) {
@@ -2308,18 +1855,7 @@ void Control::play_theme_sound(const Ref<AudioStream> &in_stream) {
 	if (in_stream.is_null() || !get_stage()) {
 		return;
 	}
-
-	// Ignore playback attempt if the sound has no length, so that empty AudioStream resources
-	// can be used to disable sounds on specific controls using theme overrides.
-	// Without this check, no sound would be played, but a
-	// "Failed to instantiate playback." error would also be printed.
-	bool sound_no_length = false;
-	if (!Object::cast_to<AudioStreamRandomizer>(in_stream.ptr())) {
-		// AudioStreamRandomizer has no length defined.
-		sound_no_length = in_stream->get_length() == 0;
-	}
-
-	if (!sound_no_length) {
+	if (!control_is_silent_stream(in_stream)) {
 		get_stage()->play_theme_sound(in_stream);
 	}
 }
@@ -2797,11 +2333,6 @@ void Control::set_default_cursor_shape(CursorShape in_shape) {
 	get_viewport()->update_mouse_cursor_state();
 }
 
-Control::CursorShape Control::get_default_cursor_shape() const {
-	ERR_READ_THREAD_GUARD_V(CURSOR_ARROW);
-	return data.default_cursor;
-}
-
 Control::CursorShape Control::get_cursor_shape(const Point2 &in_pos_arg) const {
 	ERR_READ_THREAD_GUARD_V(CURSOR_ARROW);
 	int ret;
@@ -2820,11 +2351,6 @@ void Control::set_disable_visibility_clip(bool in_ignore) {
 	queue_redraw();
 }
 
-bool Control::is_visibility_clip_disabled() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	return data.disable_visibility_clip;
-}
-
 void Control::set_clip_contents(bool in_clip) {
 	ERR_MAIN_THREAD_GUARD;
 	if (data.clip_contents == in_clip) {
@@ -2832,11 +2358,6 @@ void Control::set_clip_contents(bool in_clip) {
 	}
 	data.clip_contents = in_clip;
 	queue_redraw();
-}
-
-bool Control::is_clipping_contents() {
-	ERR_READ_THREAD_GUARD_V(false);
-	return data.clip_contents;
 }
 
 // Theming.
@@ -2854,13 +2375,13 @@ void Control::_notify_theme_override_changed() {
 }
 
 void Control::_invalidate_theme_cache() {
-	data.theme_icon_cache.clear();
-	data.theme_style_cache.clear();
-	data.theme_font_cache.clear();
-	data.theme_font_size_cache.clear();
-	data.theme_color_cache.clear();
-	data.theme_constant_cache.clear();
-	data.theme_audio_cache.clear();
+	data.icons.cache.clear();
+	data.styles.cache.clear();
+	data.fonts.cache.clear();
+	data.font_sizes.cache.clear();
+	data.colors.cache.clear();
+	data.constants.cache.clear();
+	data.sounds.cache.clear();
 }
 
 void Control::_update_theme_item_cache() {
@@ -2919,11 +2440,6 @@ void Control::set_theme(const Ref<Theme> &in_theme) {
 	data.theme_owner->propagate_theme_changed(this, nullptr, is_inside_stage(), true);
 }
 
-Ref<Theme> Control::get_theme() const {
-	ERR_READ_THREAD_GUARD_V(Ref<Theme>());
-	return data.theme;
-}
-
 void Control::set_theme_type_variation(const StringName &in_theme_type) {
 	ERR_MAIN_THREAD_GUARD;
 	if (data.theme_type_variation == in_theme_type) {
@@ -2935,179 +2451,95 @@ void Control::set_theme_type_variation(const StringName &in_theme_type) {
 	}
 }
 
-StringName Control::get_theme_type_variation() const {
-	ERR_READ_THREAD_GUARD_V(StringName());
-	return data.theme_type_variation;
+// Theme lookup. An override on the control wins over the themes around it, but only for the
+// control's own theme type.
+
+static const char *const CONTROL_EARLY_THEME_READ = "Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED";
+
+bool Control::_is_own_theme_type(const StringName &theme_type) const {
+	return theme_type == StringName() || theme_type == get_class_name() || theme_type == data.theme_type_variation;
 }
 
-/// Theme property lookup.
-
-Ref<Texture2D> Control::get_theme_icon(const StringName &in_name_arg, const StringName &in_theme_type) const {
-	ERR_READ_THREAD_GUARD_V(Ref<Texture2D>());
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
+// A font size of zero or less leaves the choice to the theme. Other overrides always count.
+template <Theme::DataType DATA_TYPE, typename Item>
+static bool control_override_counts(const Item &item) {
+	if constexpr (DATA_TYPE == Theme::DATA_TYPE_FONT_SIZE) {
+		return item > 0;
+	} else {
+		return true;
 	}
+}
 
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const Ref<Texture2D> *tex = data.theme_icon_override.getptr(in_name_arg);
-		if (tex) {
-			return *tex;
+// A template so that each kind of item warns once about being read too early.
+template <Theme::DataType DATA_TYPE, typename Item>
+Item Control::_find_theme_item(const ThemeItems<HashMap<StringName, Item>> &items, const StringName &name, const StringName &theme_type) const {
+	if (!data.initialized) {
+		PRINT_WARNING_ONCE(vformat(CONTROL_EARLY_THEME_READ, get_description()));
+	}
+	const Item *own = _is_own_theme_type(theme_type) ? items.overrides.getptr(name) : nullptr;
+	if (own && control_override_counts<DATA_TYPE>(*own)) {
+		return *own;
+	}
+	if (const HashMap<StringName, Item> *known = items.cache.getptr(theme_type)) {
+		if (const Item *item = known->getptr(name)) {
+			return *item;
 		}
 	}
 
-	if (data.theme_icon_cache.has(in_theme_type) && data.theme_icon_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_icon_cache[in_theme_type][in_name_arg];
+	Vector<StringName> theme_types;
+	data.theme_owner->get_theme_type_dependencies(this, theme_type, theme_types);
+	const Item item = data.theme_owner->get_theme_item_in_types(DATA_TYPE, name, theme_types);
+	items.cache[theme_type][name] = item;
+	return item;
+}
+
+template <Theme::DataType DATA_TYPE, typename Item>
+bool Control::_theme_has_item(const ThemeItems<HashMap<StringName, Item>> &items, const StringName &name, const StringName &theme_type) const {
+	if (!data.initialized) {
+		PRINT_WARNING_ONCE(vformat(CONTROL_EARLY_THEME_READ, get_description()));
+	}
+	if (_is_own_theme_type(theme_type) && items.overrides.has(name)) {
+		return true;
 	}
 
 	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	Ref<Texture2D> icon = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_ICON, in_name_arg, theme_types);
-	data.theme_icon_cache[in_theme_type][in_name_arg] = icon;
-	return icon;
+	data.theme_owner->get_theme_type_dependencies(this, theme_type, theme_types);
+	return data.theme_owner->has_theme_item_in_types(DATA_TYPE, name, theme_types);
+}
+
+Ref<Texture2D> Control::get_theme_icon(const StringName &in_name_arg, const StringName &in_theme_type) const {
+	ERR_READ_THREAD_GUARD_V(Ref<Texture2D>());
+	return _find_theme_item<Theme::DATA_TYPE_ICON>(data.icons, in_name_arg, in_theme_type);
 }
 
 Ref<StyleBox> Control::get_theme_stylebox(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(Ref<StyleBox>());
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const Ref<StyleBox> *style = data.theme_style_override.getptr(in_name_arg);
-		if (style) {
-			return *style;
-		}
-	}
-
-	if (data.theme_style_cache.has(in_theme_type) && data.theme_style_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_style_cache[in_theme_type][in_name_arg];
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	Ref<StyleBox> style = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_STYLEBOX, in_name_arg, theme_types);
-	data.theme_style_cache[in_theme_type][in_name_arg] = style;
-	return style;
+	return _find_theme_item<Theme::DATA_TYPE_STYLEBOX>(data.styles, in_name_arg, in_theme_type);
 }
 
 Ref<Font> Control::get_theme_font(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(Ref<Font>());
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const Ref<Font> *font = data.theme_font_override.getptr(in_name_arg);
-		if (font) {
-			return *font;
-		}
-	}
-
-	if (data.theme_font_cache.has(in_theme_type) && data.theme_font_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_font_cache[in_theme_type][in_name_arg];
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	Ref<Font> font = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_FONT, in_name_arg, theme_types);
-	data.theme_font_cache[in_theme_type][in_name_arg] = font;
-	return font;
+	return _find_theme_item<Theme::DATA_TYPE_FONT>(data.fonts, in_name_arg, in_theme_type);
 }
 
 int Control::get_theme_font_size(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(0);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const int *font_size = data.theme_font_size_override.getptr(in_name_arg);
-		if (font_size && (*font_size) > 0) {
-			return *font_size;
-		}
-	}
-
-	if (data.theme_font_size_cache.has(in_theme_type) && data.theme_font_size_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_font_size_cache[in_theme_type][in_name_arg];
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	int font_size = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_FONT_SIZE, in_name_arg, theme_types);
-	data.theme_font_size_cache[in_theme_type][in_name_arg] = font_size;
-	return font_size;
+	return _find_theme_item<Theme::DATA_TYPE_FONT_SIZE>(data.font_sizes, in_name_arg, in_theme_type);
 }
 
 Color Control::get_theme_color(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(Color());
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const Color *color = data.theme_color_override.getptr(in_name_arg);
-		if (color) {
-			return *color;
-		}
-	}
-
-	if (data.theme_color_cache.has(in_theme_type) && data.theme_color_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_color_cache[in_theme_type][in_name_arg];
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	Color color = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_COLOR, in_name_arg, theme_types);
-	data.theme_color_cache[in_theme_type][in_name_arg] = color;
-	return color;
+	return _find_theme_item<Theme::DATA_TYPE_COLOR>(data.colors, in_name_arg, in_theme_type);
 }
 
 int Control::get_theme_constant(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(0);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const int *constant = data.theme_constant_override.getptr(in_name_arg);
-		if (constant) {
-			return *constant;
-		}
-	}
-
-	if (data.theme_constant_cache.has(in_theme_type) && data.theme_constant_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_constant_cache[in_theme_type][in_name_arg];
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	int constant = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_CONSTANT, in_name_arg, theme_types);
-	data.theme_constant_cache[in_theme_type][in_name_arg] = constant;
-	return constant;
+	return _find_theme_item<Theme::DATA_TYPE_CONSTANT>(data.constants, in_name_arg, in_theme_type);
 }
 
 Ref<AudioStream> Control::get_theme_sound(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(Ref<AudioStream>());
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		const Ref<AudioStream> *audio = data.theme_sound_override.getptr(in_name_arg);
-		if (audio) {
-			return *audio;
-		}
-	}
-
-	if (data.theme_audio_cache.has(in_theme_type) && data.theme_audio_cache[in_theme_type].has(in_name_arg)) {
-		return data.theme_audio_cache[in_theme_type][in_name_arg];
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	Ref<AudioStream> audio = data.theme_owner->get_theme_item_in_types(Theme::DATA_TYPE_SOUND, in_name_arg, theme_types);
-	data.theme_audio_cache[in_theme_type][in_name_arg] = audio;
-	return audio;
+	return _find_theme_item<Theme::DATA_TYPE_SOUND>(data.sounds, in_name_arg, in_theme_type);
 }
 
 Variant Control::get_theme_item(Theme::DataType in_data_type, const StringName &in_name_arg, const StringName &in_theme_type) const {
@@ -3133,47 +2565,36 @@ Variant Control::get_theme_item(Theme::DataType in_data_type, const StringName &
 	return Variant();
 }
 
+static bool control_has_theme_item(const Control &control, Theme::DataType type, const StringName &item) {
+	switch (type) {
+		case Theme::DATA_TYPE_ICON:
+			return control.has_theme_icon(item);
+		case Theme::DATA_TYPE_STYLEBOX:
+			return control.has_theme_stylebox(item);
+		case Theme::DATA_TYPE_FONT:
+			return control.has_theme_font(item);
+		case Theme::DATA_TYPE_FONT_SIZE:
+			return control.has_theme_font_size(item);
+		case Theme::DATA_TYPE_COLOR:
+			return control.has_theme_color(item);
+		case Theme::DATA_TYPE_CONSTANT:
+			return control.has_theme_constant(item);
+		case Theme::DATA_TYPE_SOUND:
+			return control.has_theme_sound(item);
+		case Theme::DATA_TYPE_MAX:
+			break;
+	}
+	return false;
+}
+
 Variant Control::get_used_theme_item(const String &in_full_name, const StringName &in_theme_type) const {
-	if (in_full_name.begins_with("theme_override_icons/")) {
-		String name = in_full_name.substr(strlen("theme_override_icons/"));
-		if (has_theme_icon(name)) { // Exclude cached and default ones.
-			return get_theme_icon(name);
-		}
-	} else if (in_full_name.begins_with("theme_override_styles/")) {
-		String name = in_full_name.substr(strlen("theme_override_styles/"));
-		if (has_theme_stylebox(name)) {
-			return get_theme_stylebox(name);
-		}
-	} else if (in_full_name.begins_with("theme_override_fonts/")) {
-		String name = in_full_name.substr(strlen("theme_override_fonts/"));
-		if (has_theme_font(name)) {
-			return get_theme_font(name);
-		}
-	} else if (in_full_name.begins_with("theme_override_font_sizes/")) {
-		String name = in_full_name.substr(strlen("theme_override_font_sizes/"));
-		if (has_theme_font_size(name)) {
-			return get_theme_font_size(name);
-		}
-	} else if (in_full_name.begins_with("theme_override_colors/")) {
-		String name = in_full_name.substr(strlen("theme_override_colors/"));
-		if (has_theme_color(name)) {
-			return get_theme_color(name);
-		}
-	} else if (in_full_name.begins_with("theme_override_constants/")) {
-		String name = in_full_name.substr(strlen("theme_override_constants/"));
-		if (has_theme_constant(name)) {
-			return get_theme_constant(name);
-		}
-	} else if (in_full_name.begins_with("theme_override_sounds/")) {
-		String name = in_full_name.substr(strlen("theme_override_sounds/"));
-		if (has_theme_sound(name)) {
-			return get_theme_sound(name);
-		}
-	} else {
+	const ThemeOverrideKind *kind = theme_override_kind_of_property(in_full_name);
+	if (!kind) {
 		RETURN_VALUE_AFTER_ERROR_MSG(Variant(), vformat("The property %s is not a theme item.", in_full_name));
 	}
-
-	return Variant();
+	const String item = in_full_name.substr(strlen(kind->folder) + 1);
+	// Cached and default values are left out.
+	return control_has_theme_item(*this, kind->type, item) ? get_theme_item(kind->type, item) : Variant();
 }
 
 #ifdef TOOLS_ENABLED
@@ -3184,124 +2605,38 @@ Ref<Texture2D> Control::get_editor_theme_icon(const StringName &in_name_arg) con
 
 bool Control::has_theme_icon(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_icon_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_ICON, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_ICON>(data.icons, in_name_arg, in_theme_type);
 }
 
 bool Control::has_theme_stylebox(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_stylebox_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_STYLEBOX, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_STYLEBOX>(data.styles, in_name_arg, in_theme_type);
 }
 
 bool Control::has_theme_font(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_font_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_FONT, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_FONT>(data.fonts, in_name_arg, in_theme_type);
 }
 
 bool Control::has_theme_font_size(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_font_size_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_FONT_SIZE, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_FONT_SIZE>(data.font_sizes, in_name_arg, in_theme_type);
 }
 
 bool Control::has_theme_color(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_color_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_COLOR, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_COLOR>(data.colors, in_name_arg, in_theme_type);
 }
 
 bool Control::has_theme_constant(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_constant_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_CONSTANT, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_CONSTANT>(data.constants, in_name_arg, in_theme_type);
 }
 
 bool Control::has_theme_sound(const StringName &in_name_arg, const StringName &in_theme_type) const {
 	ERR_READ_THREAD_GUARD_V(false);
-	if (!data.initialized) {
-		PRINT_WARNING_ONCE(vformat("Attempting to access theme items too early in %s; prefer NOTIFICATION_POSTINITIALIZE and NOTIFICATION_THEME_CHANGED", get_description()));
-	}
-
-	if (in_theme_type == StringName() || in_theme_type == get_class_name() || in_theme_type == data.theme_type_variation) {
-		if (has_theme_sound_override(in_name_arg)) {
-			return true;
-		}
-	}
-
-	Vector<StringName> theme_types;
-	data.theme_owner->get_theme_type_dependencies(this, in_theme_type, theme_types);
-	return data.theme_owner->has_theme_item_in_types(Theme::DATA_TYPE_SOUND, in_name_arg, theme_types);
+	return _theme_has_item<Theme::DATA_TYPE_SOUND>(data.sounds, in_name_arg, in_theme_type);
 }
-
-/// Local property overrides.
 
 // An override that holds a resource is watched, so editing the resource restyles the control.
 template <typename Map, typename Resource>
@@ -3327,123 +2662,81 @@ void Control::_erase_watched_override(Map &overrides, const StringName &name) {
 void Control::add_theme_icon_override(const StringName &in_name_arg, RequiredParam<Texture2D> in_icon) {
 	ERR_MAIN_THREAD_GUARD;
 	EXTRACT_PARAM_OR_FAIL(icon, in_icon);
-	_put_watched_override(data.theme_icon_override, in_name_arg, icon);
+	_put_watched_override(data.icons.overrides, in_name_arg, icon);
 }
 
 void Control::add_theme_style_override(const StringName &in_name_arg, RequiredParam<StyleBox> in_style) {
 	ERR_MAIN_THREAD_GUARD;
 	EXTRACT_PARAM_OR_FAIL(style, in_style);
-	_put_watched_override(data.theme_style_override, in_name_arg, style);
+	_put_watched_override(data.styles.overrides, in_name_arg, style);
 }
 
 void Control::add_theme_font_override(const StringName &in_name_arg, RequiredParam<Font> in_font) {
 	ERR_MAIN_THREAD_GUARD;
 	EXTRACT_PARAM_OR_FAIL(font, in_font);
-	_put_watched_override(data.theme_font_override, in_name_arg, font);
+	_put_watched_override(data.fonts.overrides, in_name_arg, font);
 }
 
 void Control::add_theme_font_size_override(const StringName &in_name_arg, int in_font_size) {
 	ERR_MAIN_THREAD_GUARD;
-	data.theme_font_size_override[in_name_arg] = in_font_size;
+	data.font_sizes.overrides[in_name_arg] = in_font_size;
 	_notify_theme_override_changed();
 }
 
 void Control::add_theme_color_override(const StringName &in_name_arg, const Color &in_color) {
 	ERR_MAIN_THREAD_GUARD;
-	data.theme_color_override[in_name_arg] = in_color;
+	data.colors.overrides[in_name_arg] = in_color;
 	_notify_theme_override_changed();
 }
 
 void Control::add_theme_constant_override(const StringName &in_name_arg, int in_constant) {
 	ERR_MAIN_THREAD_GUARD;
-	data.theme_constant_override[in_name_arg] = in_constant;
+	data.constants.overrides[in_name_arg] = in_constant;
 	_notify_theme_override_changed();
 }
 
 void Control::add_theme_sound_override(const StringName &in_name_arg, const Ref<AudioStream> &in_sound) {
 	ERR_MAIN_THREAD_GUARD;
 	RETURN_IF(!in_sound.is_valid());
-	_put_watched_override(data.theme_sound_override, in_name_arg, in_sound);
+	_put_watched_override(data.sounds.overrides, in_name_arg, in_sound);
 }
 
 void Control::remove_theme_icon_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	_erase_watched_override(data.theme_icon_override, in_name_arg);
+	_erase_watched_override(data.icons.overrides, in_name_arg);
 }
 
 void Control::remove_theme_style_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	_erase_watched_override(data.theme_style_override, in_name_arg);
+	_erase_watched_override(data.styles.overrides, in_name_arg);
 }
 
 void Control::remove_theme_font_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	_erase_watched_override(data.theme_font_override, in_name_arg);
+	_erase_watched_override(data.fonts.overrides, in_name_arg);
 }
 
 void Control::remove_theme_font_size_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	data.theme_font_size_override.erase(in_name_arg);
+	data.font_sizes.overrides.erase(in_name_arg);
 	_notify_theme_override_changed();
 }
 
 void Control::remove_theme_color_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	data.theme_color_override.erase(in_name_arg);
+	data.colors.overrides.erase(in_name_arg);
 	_notify_theme_override_changed();
 }
 
 void Control::remove_theme_constant_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	data.theme_constant_override.erase(in_name_arg);
+	data.constants.overrides.erase(in_name_arg);
 	_notify_theme_override_changed();
 }
 
 void Control::remove_theme_sound_override(const StringName &in_name_arg) {
 	ERR_MAIN_THREAD_GUARD;
-	_erase_watched_override(data.theme_sound_override, in_name_arg);
-}
-
-bool Control::has_theme_icon_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const Ref<Texture2D> *tex = data.theme_icon_override.getptr(in_name_arg);
-	return tex != nullptr;
-}
-
-bool Control::has_theme_stylebox_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const Ref<StyleBox> *style = data.theme_style_override.getptr(in_name_arg);
-	return style != nullptr;
-}
-
-bool Control::has_theme_font_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const Ref<Font> *font = data.theme_font_override.getptr(in_name_arg);
-	return font != nullptr;
-}
-
-bool Control::has_theme_font_size_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const int *font_size = data.theme_font_size_override.getptr(in_name_arg);
-	return font_size != nullptr;
-}
-
-bool Control::has_theme_color_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const Color *color = data.theme_color_override.getptr(in_name_arg);
-	return color != nullptr;
-}
-
-bool Control::has_theme_constant_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const int *constant = data.theme_constant_override.getptr(in_name_arg);
-	return constant != nullptr;
-}
-
-bool Control::has_theme_sound_override(const StringName &in_name_arg) const {
-	ERR_READ_THREAD_GUARD_V(false);
-	const Ref<AudioStream> *audio = data.theme_sound_override.getptr(in_name_arg);
-	return audio != nullptr;
+	_erase_watched_override(data.sounds.overrides, in_name_arg);
 }
 
 /// Default theme properties.
@@ -3501,11 +2794,6 @@ void Control::set_layout_direction(Control::LayoutDirection in_direction) {
 	data.layout_dir = in_direction;
 
 	propagate_notification(NOTIFICATION_LAYOUT_DIRECTION_CHANGED);
-}
-
-Control::LayoutDirection Control::get_layout_direction() const {
-	ERR_READ_THREAD_GUARD_V(LAYOUT_DIRECTION_INHERITED);
-	return data.layout_dir;
 }
 
 static bool project_forces_rtl() {
@@ -3568,6 +2856,11 @@ bool Control::_compute_layout_rtl() const {
 	}
 }
 
+bool Control::is_text_field() const {
+	ERR_READ_THREAD_GUARD_V(false);
+	return false;
+}
+
 bool Control::is_layout_rtl() const {
 	ERR_READ_THREAD_GUARD_V(false);
 	if (data.is_rtl_dirty) {
@@ -3589,19 +2882,9 @@ void Control::set_localize_numeral_system(bool in_enable) {
 	notification(MainLoop::NOTIFICATION_TRANSLATION_CHANGED);
 }
 
-bool Control::is_localizing_numeral_system() const {
-	ERR_READ_THREAD_GUARD_V(false);
-	return data.localize_numeral_system;
-}
-
 void Control::set_tooltip_auto_translate_mode(AutoTranslateMode in_mode) {
 	ERR_MAIN_THREAD_GUARD;
 	data.tooltip_auto_translate_mode = in_mode;
-}
-
-Entity::AutoTranslateMode Control::get_tooltip_auto_translate_mode() const {
-	ERR_READ_THREAD_GUARD_V(AUTO_TRANSLATE_MODE_INHERIT);
-	return data.tooltip_auto_translate_mode;
 }
 
 Entity::AutoTranslateMode Control::get_tooltip_auto_translate_mode_at(const Vector2 &in_at) const {
@@ -3621,19 +2904,9 @@ void Control::set_tooltip_text(const String &in_hint) {
 	update_configuration_warnings();
 }
 
-String Control::get_tooltip_text() const {
-	ERR_READ_THREAD_GUARD_V(String());
-	return data.tooltip;
-}
-
 void Control::set_translation_context(const StringName &in_context_arg) {
 	ERR_MAIN_THREAD_GUARD;
 	data.translation_context = in_context_arg;
-}
-
-StringName Control::get_translation_context() const {
-	ERR_READ_THREAD_GUARD_V(StringName());
-	return data.translation_context;
 }
 
 StringName Control::_get_translation_context_with_override(const StringName &in_context_arg) const {
@@ -3667,11 +2940,9 @@ Control *Control::make_custom_tooltip(const String &in_text) const {
 }
 
 void Control::_ensure_allocated_offset_transform() {
-	if (data.offset_transform != nullptr) {
-		return;
+	if (!data.offset_transform) {
+		data.offset_transform = heap_new(OffsetTransform);
 	}
-
-	data.offset_transform = heap_new(Data::OffsetTransform);
 }
 
 // Base object overrides.
@@ -3836,7 +3107,7 @@ void Control::_notification(int in_notification) {
 #ifdef TOOLS_ENABLED
 		case NOTIFICATION_EDITOR_PRE_SAVE:
 		case NOTIFICATION_EDITOR_POST_SAVE: {
-			saving = in_notification == NOTIFICATION_EDITOR_PRE_SAVE;
+			data.saving = in_notification == NOTIFICATION_EDITOR_PRE_SAVE;
 		} break;
 #endif // TOOLS_ENABLED
 
@@ -4462,8 +3733,8 @@ Control::~Control() {
 	heap_delete(data.offset_transform);
 
 	const Callable on_changed = member_callable(this, &Control::_notify_theme_override_changed);
-	unwatch_all(data.theme_icon_override, on_changed);
-	unwatch_all(data.theme_style_override, on_changed);
-	unwatch_all(data.theme_font_override, on_changed);
-	unwatch_all(data.theme_sound_override, on_changed);
+	unwatch_all(data.icons.overrides, on_changed);
+	unwatch_all(data.styles.overrides, on_changed);
+	unwatch_all(data.fonts.overrides, on_changed);
+	unwatch_all(data.sounds.overrides, on_changed);
 }

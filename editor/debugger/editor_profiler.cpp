@@ -3,417 +3,325 @@
 
 #include "editor_profiler.h"
 
-#include "core/io/image.h"
 #include "core/object/callable_mp.h"
 #include "core/string/translation_system.h"
+#include "editor/debugger/profiler_parts.h"
+#include "editor/debugger/profiler_rules.h"
 #include "editor/editor_string_names.h"
 #include "editor/run/editor_run_bar.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
-#include "scene/resources/image_texture.h"
-#include "scene/ui/check_box.h"
+#include "scene/stage/timer.h"
+#include "scene/ui/check_button.h"
 #include "scene/ui/color_rect.h"
 #include "scene/ui/flow_container.h"
-#include "scene/ui/label.h"
+#include "scene/ui/option_button.h"
+#include "scene/ui/spin_box.h"
+#include "scene/ui/split_container.h"
+#include "scene/ui/texture_rect.h"
 
-void EditorProfiler::_make_metric_ptrs(Metric &m) {
-	for (int i = 0; i < m.categories.size(); i++) {
-		m.category_ptrs[m.categories[i].signature] = &m.categories.write[i];
-		for (int j = 0; j < m.categories[i].items.size(); j++) {
-			m.item_ptrs[m.categories[i].items[j].signature] = &m.categories.write[i].items.write[j];
+namespace {
+
+// A drag with the middle or right button moves a zoomed graph.
+bool is_profiler_pan_drag(const Ref<InputEventMouseMotion> &in_motion) {
+	if (in_motion.is_null()) {
+		return false;
+	}
+	const BitField<MouseButtonMask> held = in_motion->get_button_mask();
+	return held.has_flag(MouseButtonMask::MIDDLE) || held.has_flag(MouseButtonMask::RIGHT);
+}
+
+} // namespace
+
+void EditorProfiler::Metric::index_signatures() {
+	Category *own_categories = categories.ptrw();
+	for (int i = 0; i < categories.size(); i++) {
+		Category &category = own_categories[i];
+		category_ptrs[category.signature] = &category;
+		Category::Item *own_items = category.items.ptrw();
+		for (int j = 0; j < category.items.size(); j++) {
+			item_ptrs[own_items[j].signature] = &own_items[j];
 		}
 	}
 }
 
+const EditorProfiler::Metric::Category *EditorProfiler::Metric::find_category(const StringName &in_signature) const {
+	const HashMap<StringName, Category *>::ConstIterator found = category_ptrs.find(in_signature);
+	return found ? found->value : nullptr;
+}
+
+const EditorProfiler::Metric::Category::Item *EditorProfiler::Metric::find_item(const StringName &in_signature) const {
+	const HashMap<StringName, Category::Item *>::ConstIterator found = item_ptrs.find(in_signature);
+	return found ? found->value : nullptr;
+}
+
+// Index 0 is the oldest stored frame.
 const EditorProfiler::Metric &EditorProfiler::_get_frame_metric(int index) const {
 	return frame_metrics[(frame_metrics.size() + last_metric - (total_metrics - 1) + index) % frame_metrics.size()];
 }
 
 void EditorProfiler::add_frame_metric(const Metric &in_metric, bool in_final) {
-	++last_metric;
-	if (last_metric >= frame_metrics.size()) {
-		last_metric = 0;
-	}
-
-	total_metrics++;
-	if (total_metrics > frame_metrics.size()) {
-		total_metrics = frame_metrics.size();
-	}
-
+	last_metric = last_metric + 1 < frame_metrics.size() ? last_metric + 1 : 0;
+	total_metrics = MIN(total_metrics + 1, int(frame_metrics.size()));
 	frame_metrics.write[last_metric] = in_metric;
-	_make_metric_ptrs(frame_metrics.write[last_metric]);
+	frame_metrics.write[last_metric].index_signatures();
 
-	updating_frame = true;
 	clear_button->set_disabled(false);
+	_follow_cursor(in_metric.frame_number);
+
+	// The last frame of a capture shows at once. A running one redraws slowly.
+	ProfilerParts::start_if_stopped(frame_delay, in_final ? 0.1 : 1);
+	ProfilerParts::start_if_stopped(plot_delay, 0.1);
+}
+
+// Widens the frame number box to the new frame and moves to it unless seeking.
+void EditorProfiler::_follow_cursor(int in_newest_frame) {
+	updating_frame = true;
 	cursor_metric_edit->set_editable(true);
-	cursor_metric_edit->set_max(in_metric.frame_number);
+	cursor_metric_edit->set_max(in_newest_frame);
 	cursor_metric_edit->set_min(_get_frame_metric(0).frame_number);
-
 	if (!seeking) {
-		cursor_metric_edit->set_value(in_metric.frame_number);
+		cursor_metric_edit->set_value(in_newest_frame);
 	}
-
 	updating_frame = false;
+}
 
-	if (frame_delay->is_stopped()) {
-		frame_delay->set_wait_time(in_final ? 0.1 : 1);
-		frame_delay->start();
-	}
-
-	if (plot_delay->is_stopped()) {
-		plot_delay->set_wait_time(0.1);
-		plot_delay->start();
-	}
+// The graph starts with the frame time lines ticked.
+void EditorProfiler::_plot_frame_times() {
+	plot_sigs.insert("physics_frame_time");
+	plot_sigs.insert("category_frame_time");
 }
 
 void EditorProfiler::clear() {
-	int metric_size = GET_EDITOR_SETTING("debugger/profiler_frame_history_size");
-	metric_size = CLAMP(metric_size, 60, 10000);
 	frame_metrics.clear();
-	frame_metrics.resize(metric_size);
+	frame_metrics.resize(ProfilerParts::history_size_setting());
 	total_metrics = 0;
 	last_metric = -1;
 	variables->clear();
 	plot_sigs.clear();
-	plot_sigs.insert("physics_frame_time");
-	plot_sigs.insert("category_frame_time");
+	_plot_frame_times();
 	display_internal_profiles->set_visible(GET_EDITOR_SETTING("debugger/profile_native_calls"));
 
 	updating_frame = true;
 	cursor_metric_edit->set_min(0);
-	cursor_metric_edit->set_max(100); // Doesn't make much sense, but we can't have min == max. Doesn't hurt.
+	cursor_metric_edit->set_max(100); // Any range works, as long as it is not empty.
 	cursor_metric_edit->set_value(0);
 	cursor_metric_edit->set_editable(false);
 	updating_frame = false;
 	hover_metric = -1;
 	seeking = false;
 
-	// Ensure button text (start, stop) is correct
 	_update_button_text();
 	emit_signal(CACHED_NAME("enable_profiling"), activate->is_pressed());
 }
 
-String EditorProfiler::_get_time_as_text(const Metric &m, float in_time, int in_calls) {
+String EditorProfiler::_get_share_as_text(float in_time, float in_whole) const {
 	const String &lang = _get_locale();
 	const TranslationSystem *ts = TranslationSystem::get_singleton();
+	const float whole = in_whole == 0 ? 0.00001 : in_whole;
+	return ts->format_number(String::num((in_time / whole) * 100, 1), lang) + ts->get_percent_sign(lang);
+}
 
+String EditorProfiler::_get_time_as_text(const Metric &in_metric, float in_time, int in_calls) {
 	switch (display_mode->get_selected()) {
-		case DISPLAY_FRAME_TIME: {
-			return ts->format_number(rtos(in_time * 1000).pad_decimals(2), lang) + " " + TTR("ms");
-		} break;
-
+		case DISPLAY_FRAME_TIME:
+			return ProfilerParts::milliseconds_text(rtos(in_time * 1000).pad_decimals(2), _get_locale());
 		case DISPLAY_AVERAGE_TIME: {
-			if (in_calls == 0) {
-				return ts->format_number("0.00", lang) + " " + TTR("ms");
-			}
-			return ts->format_number(rtos((in_time / in_calls) * 1000).pad_decimals(2), lang) + " " + TTR("ms");
-		} break;
-
-		case DISPLAY_FRAME_PERCENT: {
-			float total = m.frame_time == 0 ? 0.00001 : m.frame_time;
-			return ts->format_number(String::num((in_time / total) * 100, 1), lang) + ts->get_percent_sign(lang);
-		} break;
-
-		case DISPLAY_PHYSICS_FRAME_PERCENT: {
-			float total = m.physics_frame_time == 0 ? 0.00001 : m.physics_frame_time;
-			return ts->format_number(String::num((in_time / total) * 100, 1), lang) + ts->get_percent_sign(lang);
-		} break;
+			const String average = in_calls == 0 ? String("0.00") : rtos((in_time / in_calls) * 1000).pad_decimals(2);
+			return ProfilerParts::milliseconds_text(average, _get_locale());
+		}
+		case DISPLAY_FRAME_PERCENT:
+			return _get_share_as_text(in_time, in_metric.frame_time);
+		case DISPLAY_PHYSICS_FRAME_PERCENT:
+			return _get_share_as_text(in_time, in_metric.physics_frame_time);
 	}
-
 	return "err";
-}
-
-Color EditorProfiler::_get_color_from_signature(const StringName &in_signature) const {
-	Color bc = get_theme_color(CACHED_NAME("error_color"), EditorStringName(Editor));
-	double rot = Math::abs(double(in_signature.hash()) / double(0x7FFFFFFF));
-	Color c;
-	c.set_hsv(rot, bc.get_s(), bc.get_v());
-	return c.lerp(get_theme_color(CACHED_NAME("base_color"), EditorStringName(Editor)), 0.07);
-}
-
-int EditorProfiler::_get_zoom_left_border() const {
-	const int max_profiles_shown = frame_metrics.size() / Math::exp(graph_zoom);
-	return CLAMP(zoom_center - max_profiles_shown / 2, 0, frame_metrics.size() - max_profiles_shown);
 }
 
 void EditorProfiler::_item_edited() {
 	if (updating_frame) {
 		return;
 	}
-
 	TreeItem *item = variables->get_edited();
 	if (!item) {
 		return;
 	}
-	StringName signature = item->get_metadata(0);
-	bool checked = item->is_checked(0);
-
-	if (checked) {
+	const StringName signature = item->get_metadata(0);
+	if (item->is_checked(0)) {
 		plot_sigs.insert(signature);
 	} else {
 		plot_sigs.erase(signature);
 	}
+	_restart_frame_delay();
+	_update_plot();
+}
 
+void EditorProfiler::_restart_frame_delay() {
 	if (!frame_delay->is_frame_enabled()) {
 		frame_delay->set_wait_time(0.1);
 		frame_delay->start();
 	}
-
-	_update_plot();
 }
 
 void EditorProfiler::_item_collapsed(TreeItem *in_item) {
 	if (!in_item) {
 		return;
 	}
-	StringName signature = in_item->get_metadata(0);
-	bool collapsed = in_item->is_collapsed();
-
-	if (collapsed) {
+	const StringName signature = in_item->get_metadata(0);
+	if (in_item->is_collapsed()) {
 		collapsed_categories.insert(signature);
 	} else {
 		collapsed_categories.erase(signature);
 	}
 }
 
-void EditorProfiler::_update_plot() {
-	const int w = MAX(1, graph->get_size().width); // Clamp to 1 to prevent from crashing when profiler is autostarted.
-	const int h = MAX(1, graph->get_size().height);
-	bool reset_texture = false;
-	const int desired_len = w * h * 4;
+float EditorProfiler::_get_item_time(const Metric::Category::Item &in_item) const {
+	return display_time->get_selected() == DISPLAY_SELF_TIME ? in_item.self : in_item.total;
+}
 
-	if (graph_image.size() != desired_len) {
-		reset_texture = true;
-		graph_image.resize(desired_len);
-	}
-
-	uint8_t *wr = graph_image.ptrw();
-	const Color background_color = get_theme_color(CACHED_NAME("dark_color_2"), EditorStringName(Editor));
-
-	// Clear the previous frame and set the background color.
-	for (int i = 0; i < desired_len; i += 4) {
-		wr[i + 0] = Math::fast_ftoi(background_color.r * 255);
-		wr[i + 1] = Math::fast_ftoi(background_color.g * 255);
-		wr[i + 2] = Math::fast_ftoi(background_color.b * 255);
-		wr[i + 3] = Math::fast_ftoi(background_color.a * 255);
-	}
-
-	//find highest value
-
-	const bool use_self = display_time->get_selected() == DISPLAY_SELF_TIME;
-	float highest = 0;
-
+// The tallest value any ticked row reaches over the stored frames.
+float EditorProfiler::_get_plot_peak() const {
+	float peak = 0;
 	for (int i = 0; i < total_metrics; i++) {
-		const Metric &m = _get_frame_metric(i);
-
-		for (const StringName &E : plot_sigs) {
-			HashMap<StringName, Metric::Category *>::ConstIterator F = m.category_ptrs.find(E);
-			if (F) {
-				highest = MAX(F->value->total_time, highest);
+		const Metric &metric = _get_frame_metric(i);
+		for (const StringName &signature : plot_sigs) {
+			if (const Metric::Category *category = metric.find_category(signature)) {
+				peak = MAX(category->total_time, peak);
 			}
-
-			HashMap<StringName, Metric::Category::Item *>::ConstIterator G = m.item_ptrs.find(E);
-			if (G) {
-				if (use_self) {
-					highest = MAX(G->value->self, highest);
-				} else {
-					highest = MAX(G->value->total, highest);
-				}
+			if (const Metric::Category::Item *item = metric.find_item(signature)) {
+				peak = MAX(_get_item_time(*item), peak);
 			}
 		}
 	}
+	return peak;
+}
 
-	if (highest > 0) {
-		//means some data exists..
-		highest *= 1.2; //leave some upper room
-		graph_height = highest;
+// A signature can name a category and an item. The item wins.
+float EditorProfiler::_get_plot_value(const Metric &in_metric, const StringName &in_signature) const {
+	if (const Metric::Category::Item *item = in_metric.find_item(in_signature)) {
+		return _get_item_time(*item);
+	}
+	const Metric::Category *category = in_metric.find_category(in_signature);
+	return category ? category->total_time : 0;
+}
 
-		Vector<int> columnv;
-		columnv.resize(h * 4);
+void EditorProfiler::_paint_lines(float in_peak) {
+	const int w = graph_image.get_width();
+	const int h = graph_image.get_height();
+	const int shown = graph_zoom.shown(frame_metrics.size());
+	const int first = graph_zoom.first_shown(frame_metrics.size());
+	const int drawn = CLAMP(total_metrics - first, 0, shown);
+	const int pixel_cols = (drawn * w) / shown - 1;
 
-		int *column = columnv.ptrw();
-
-		HashMap<StringName, int> prev_plots;
-
-		const int max_profiles_shown = frame_metrics.size() / Math::exp(graph_zoom);
-		const int left_border = _get_zoom_left_border();
-		const int profiles_drawn = CLAMP(total_metrics - left_border, 0, max_profiles_shown);
-		const int pixel_cols = (profiles_drawn * w) / max_profiles_shown - 1;
-
-		for (int i = 0; i < pixel_cols; i++) {
-			for (int j = 0; j < h * 4; j++) {
-				column[j] = 0;
-			}
-
-			int current = (i * max_profiles_shown / w) + left_border;
-
-			for (const StringName &E : plot_sigs) {
-				const Metric &m = _get_frame_metric(current);
-
-				float value = 0;
-
-				HashMap<StringName, Metric::Category *>::ConstIterator F = m.category_ptrs.find(E);
-				if (F) {
-					value = F->value->total_time;
-				}
-
-				HashMap<StringName, Metric::Category::Item *>::ConstIterator G = m.item_ptrs.find(E);
-				if (G) {
-					if (use_self) {
-						value = G->value->self;
-					} else {
-						value = G->value->total;
-					}
-				}
-
-				int plot_pos = CLAMP(int(value * h / highest), 0, h - 1);
-
-				int prev_plot = plot_pos;
-				HashMap<StringName, int>::Iterator H = prev_plots.find(E);
-				if (H) {
-					prev_plot = H->value;
-					H->value = plot_pos;
-				} else {
-					prev_plots[E] = plot_pos;
-				}
-
-				plot_pos = h - plot_pos - 1;
-				prev_plot = h - prev_plot - 1;
-
-				if (prev_plot > plot_pos) {
-					SWAP(prev_plot, plot_pos);
-				}
-
-				Color col = _get_color_from_signature(E);
-
-				for (int j = prev_plot; j <= plot_pos; j++) {
-					column[j * 4 + 0] += Math::fast_ftoi(CLAMP(col.r * 255, 0, 255));
-					column[j * 4 + 1] += Math::fast_ftoi(CLAMP(col.g * 255, 0, 255));
-					column[j * 4 + 2] += Math::fast_ftoi(CLAMP(col.b * 255, 0, 255));
-					column[j * 4 + 3] += 1;
-				}
-			}
-
-			for (int j = 0; j < h * 4; j += 4) {
-				const int a = column[j + 3];
-				if (a > 0) {
-					column[j + 0] /= a;
-					column[j + 1] /= a;
-					column[j + 2] /= a;
-				}
-
-				const uint8_t red = uint8_t(column[j + 0]);
-				const uint8_t green = uint8_t(column[j + 1]);
-				const uint8_t blue = uint8_t(column[j + 2]);
-				const bool is_filled = red >= 1 || green >= 1 || blue >= 1;
-				const int widx = ((j >> 2) * w + i) * 4;
-
-				// If the pixel isn't filled by any profiler line, apply the background color instead.
-				wr[widx + 0] = is_filled ? red : Math::fast_ftoi(background_color.r * 255);
-				wr[widx + 1] = is_filled ? green : Math::fast_ftoi(background_color.g * 255);
-				wr[widx + 2] = is_filled ? blue : Math::fast_ftoi(background_color.b * 255);
-				wr[widx + 3] = is_filled ? 255 : Math::fast_ftoi(background_color.a * 255);
-			}
-		}
+	// Theme colors are looked up once, not once for every pixel column.
+	Vector<PlotLine> lines;
+	for (const StringName &signature : plot_sigs) {
+		lines.push_back({ signature, ProfilerParts::signature_color(*this, signature) });
 	}
 
-	Ref<Image> img = Image::create_from_data(w, h, false, Image::FORMAT_RGBA8, graph_image);
-
-	if (reset_texture) {
-		if (graph_texture.is_null()) {
-			graph_texture.instantiate();
+	ProfilerGraph::PlotColumn column(h);
+	for (int x = 0; x < pixel_cols; x++) {
+		const Metric &metric = _get_frame_metric((x * shown / w) + first);
+		column.clear();
+		for (PlotLine &line : lines) {
+			const int height = CLAMP(int(_get_plot_value(metric, line.signature) * h / in_peak), 0, h - 1);
+			// Joining to the column on the left keeps each line unbroken.
+			const int from = line.previous < 0 ? height : line.previous;
+			line.previous = height;
+			column.add_run(h - from - 1, h - height - 1, line.color);
 		}
-		graph_texture->set_image(img);
+		for (int y = 0; y < h; y++) {
+			graph_image.set_pixel(x, y, column.pixel(y, graph_image.get_background()));
+		}
 	}
+}
 
-	graph_texture->update(img);
+void EditorProfiler::_update_plot() {
+	// The graph has no size yet when the profiler autostarts.
+	const int w = MAX(1, graph->get_size().width);
+	const int h = MAX(1, graph->get_size().height);
+	graph_image.begin(w, h, get_theme_color(CACHED_NAME("dark_color_2"), EditorStringName(Editor)));
+	const float peak = _get_plot_peak();
+	if (peak > 0) {
+		_paint_lines(peak * 1.2); // Room above the tallest line.
+	}
+	graph_image.show_in(graph);
+}
 
-	graph->set_texture(graph_texture);
-	graph->queue_redraw();
+void EditorProfiler::_show_plot_state(TreeItem *in_row, const StringName &in_signature) {
+	if (plot_sigs.has(in_signature)) {
+		in_row->set_checked(0, true);
+		in_row->set_custom_color(0, ProfilerParts::signature_color(*this, in_signature));
+	}
+}
+
+void EditorProfiler::_add_item_row(const Metric &in_metric, const Metric::Category::Item &in_item, TreeItem *in_category) {
+	TreeItem *row = variables->create_item(in_category);
+	row->set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
+	row->set_editable(0, true);
+	row->set_text(0, in_item.name);
+	row->set_auto_translate_mode(0, AUTO_TRANSLATE_MODE_DISABLED);
+	row->set_metadata(0, in_item.signature);
+	row->set_metadata(1, in_item.script);
+	row->set_metadata(2, in_item.line);
+	row->set_text_alignment(2, HORIZONTAL_ALIGNMENT_RIGHT);
+	row->set_tooltip_text(0, in_item.name + "\n" + in_item.script + ":" + itos(in_item.line));
+
+	float time = _get_item_time(in_item);
+	// Hidden internal calls count as the caller's own time.
+	if (display_time->get_selected() == DISPLAY_SELF_TIME && !display_internal_profiles->is_pressed()) {
+		time += in_item.internal;
+	}
+	row->set_text(1, _get_time_as_text(in_metric, time, in_item.calls));
+	row->set_text(2, itos(in_item.calls));
+	_show_plot_state(row, in_item.signature);
+}
+
+void EditorProfiler::_add_category_row(const Metric &in_metric, const Metric::Category &in_category, TreeItem *in_root) {
+	TreeItem *row = variables->create_item(in_root);
+	row->set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
+	row->set_editable(0, true);
+	row->set_metadata(0, in_category.signature);
+	row->set_text(0, String(in_category.name));
+	row->set_auto_translate_mode(0, AUTO_TRANSLATE_MODE_DISABLED);
+	row->set_text(1, _get_time_as_text(in_metric, in_category.total_time, 1));
+	if (collapsed_categories.has(in_category.signature)) {
+		row->set_collapsed(true);
+	}
+	_show_plot_state(row, in_category.signature);
+
+	const bool hide_internal = !display_internal_profiles->is_pressed() && in_category.name == "Script Functions";
+	for (const Metric::Category::Item &item : in_category.items) {
+		// A function that only ran internal code is internal itself.
+		if (hide_internal && item.internal == item.total) {
+			continue;
+		}
+		_add_item_row(in_metric, item, row);
+	}
 }
 
 void EditorProfiler::_update_frame() {
-	int cursor_metric = cursor_metric_edit->get_value() - _get_frame_metric(0).frame_number;
+	const int cursor_metric = cursor_metric_edit->get_value() - _get_frame_metric(0).frame_number;
 
 	updating_frame = true;
 	variables->clear();
-
 	TreeItem *root = variables->create_item();
-	const Metric &m = _get_frame_metric(cursor_metric);
-
-	int dtime = display_time->get_selected();
-
-	for (int i = 0; i < m.categories.size(); i++) {
-		TreeItem *category = variables->create_item(root);
-		category->set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
-		category->set_editable(0, true);
-		category->set_metadata(0, m.categories[i].signature);
-		category->set_text(0, String(m.categories[i].name));
-		category->set_auto_translate_mode(0, AUTO_TRANSLATE_MODE_DISABLED);
-		category->set_text(1, _get_time_as_text(m, m.categories[i].total_time, 1));
-
-		if (collapsed_categories.has(m.categories[i].signature)) {
-			category->set_collapsed(true);
-		}
-
-		if (plot_sigs.has(m.categories[i].signature)) {
-			category->set_checked(0, true);
-			category->set_custom_color(0, _get_color_from_signature(m.categories[i].signature));
-		}
-
-		for (int j = 0; j < m.categories[i].items.size(); j++) {
-			const Metric::Category::Item &it = m.categories[i].items[j];
-
-			if (it.internal == it.total && !display_internal_profiles->is_pressed() && m.categories[i].name == "Script Functions") {
-				continue;
-			}
-			TreeItem *item = variables->create_item(category);
-			item->set_cell_mode(0, TreeItem::CELL_MODE_CHECK);
-			item->set_editable(0, true);
-			item->set_text(0, it.name);
-			item->set_auto_translate_mode(0, AUTO_TRANSLATE_MODE_DISABLED);
-			item->set_metadata(0, it.signature);
-			item->set_metadata(1, it.script);
-			item->set_metadata(2, it.line);
-			item->set_text_alignment(2, HORIZONTAL_ALIGNMENT_RIGHT);
-			item->set_tooltip_text(0, it.name + "\n" + it.script + ":" + itos(it.line));
-
-			float time = dtime == DISPLAY_SELF_TIME ? it.self : it.total;
-			if (dtime == DISPLAY_SELF_TIME && !display_internal_profiles->is_pressed()) {
-				time += it.internal;
-			}
-
-			item->set_text(1, _get_time_as_text(m, time, it.calls));
-
-			item->set_text(2, itos(it.calls));
-
-			if (plot_sigs.has(it.signature)) {
-				item->set_checked(0, true);
-				item->set_custom_color(0, _get_color_from_signature(it.signature));
-			}
-		}
+	const Metric &metric = _get_frame_metric(cursor_metric);
+	for (const Metric::Category &category : metric.categories) {
+		_add_category_row(metric, category, root);
 	}
-
 	updating_frame = false;
 }
 
 void EditorProfiler::_update_button_text() {
-	if (activate->is_pressed()) {
-		activate->set_button_icon(get_editor_theme_icon(CACHED_NAME("Stop")));
-		activate->set_text(TTRC("Stop"));
-	} else {
-		activate->set_button_icon(get_editor_theme_icon(CACHED_NAME("Play")));
-		activate->set_text(TTRC("Start"));
-	}
+	ProfilerParts::show_record_state(*this, activate);
 }
 
 void EditorProfiler::_activate_pressed() {
 	_update_button_text();
-
 	if (activate->is_pressed()) {
 		_clear_pressed();
 	}
-
 	emit_signal(CACHED_NAME("enable_profiling"), activate->is_pressed());
 }
 
@@ -432,6 +340,21 @@ void EditorProfiler::_autostart_toggled(bool in_toggled_on) {
 	EditorRunBar::get_singleton()->update_profiler_autostart_indicator();
 }
 
+void EditorProfiler::_update_theme() {
+	activate->set_button_icon(get_editor_theme_icon(CACHED_NAME("Play")));
+	clear_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Clear")));
+	graph_background->set_color(get_theme_color(CACHED_NAME("dark_color_1"), EditorStringName(Editor)));
+
+	seek_line_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
+	seek_line_color.a = 0.8;
+	seek_line_hover_color = seek_line_color;
+	seek_line_hover_color.a = 0.4;
+
+	if (total_metrics > 0) {
+		_update_plot();
+	}
+}
+
 void EditorProfiler::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_TRANSLATION_CHANGED: {
@@ -442,18 +365,7 @@ void EditorProfiler::_notification(int in_what) {
 		}
 		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED:
 		case NOTIFICATION_THEME_CHANGED: {
-			activate->set_button_icon(get_editor_theme_icon(CACHED_NAME("Play")));
-			clear_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Clear")));
-			graph_background->set_color(get_theme_color(CACHED_NAME("dark_color_1"), EditorStringName(Editor)));
-
-			theme_cache.seek_line_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
-			theme_cache.seek_line_color.a = 0.8;
-			theme_cache.seek_line_hover_color = theme_cache.seek_line_color;
-			theme_cache.seek_line_hover_color.a = 0.4;
-
-			if (total_metrics > 0) {
-				_update_plot();
-			}
+			_update_theme();
 		} break;
 	}
 }
@@ -462,16 +374,17 @@ void EditorProfiler::_graph_tex_draw() {
 	if (total_metrics == 0) {
 		return;
 	}
+	const Size2 size = graph->get_size();
 	if (seeking) {
-		int frame = cursor_metric_edit->get_value() - _get_frame_metric(0).frame_number;
-		frame = frame - _get_zoom_left_border() + 1;
-		int cur_x = (frame * graph->get_size().width * Math::exp(graph_zoom)) / frame_metrics.size();
-		cur_x = CLAMP(cur_x, 0, graph->get_size().width);
-		graph->draw_line(Vector2(cur_x, 0), Vector2(cur_x, graph->get_size().y), theme_cache.seek_line_color);
+		const int stored = cursor_metric_edit->get_value() - _get_frame_metric(0).frame_number;
+		const int frame = stored - graph_zoom.first_shown(frame_metrics.size()) + 1;
+		int x = (frame * size.width * graph_zoom.scale()) / frame_metrics.size();
+		x = CLAMP(x, 0, size.width);
+		graph->draw_line(Vector2(x, 0), Vector2(x, size.y), seek_line_color);
 	}
 	if (hover_metric > -1) {
-		int cur_x = (2 * hover_metric + 1) * graph->get_size().x / (2 * frame_metrics.size()) + 1;
-		graph->draw_line(Vector2(cur_x, 0), Vector2(cur_x, graph->get_size().y), theme_cache.seek_line_hover_color);
+		const int x = (2 * hover_metric + 1) * size.x / (2 * frame_metrics.size()) + 1;
+		graph->draw_line(Vector2(x, 0), Vector2(x, size.y), seek_line_hover_color);
 	}
 }
 
@@ -484,79 +397,76 @@ void EditorProfiler::_cursor_metric_changed(double) {
 	if (updating_frame) {
 		return;
 	}
-
 	graph->queue_redraw();
 	_update_frame();
+}
+
+// Stops at a stored frame and pauses the game so its values stay readable.
+void EditorProfiler::_seek(int in_index) {
+	updating_frame = true;
+	if (in_index < total_metrics) {
+		cursor_metric_edit->set_value(_get_frame_metric(in_index).frame_number);
+	}
+	updating_frame = false;
+
+	if (activate->is_pressed() && !seeking) {
+		emit_signal(CACHED_NAME("break_request"));
+	}
+	seeking = true;
+	_restart_frame_delay();
+}
+
+void EditorProfiler::_hover_graph(const Ref<InputEventMouse> &in_mouse, bool in_seek) {
+	const int pixel = in_mouse->get_position().x - 1;
+	hover_metric = pixel * frame_metrics.size() / graph->get_size().width;
+
+	int index = pixel * frame_metrics.size() / graph->get_size().width;
+	index = index / graph_zoom.scale() + graph_zoom.first_shown(frame_metrics.size());
+	index = CLAMP(index, 0, frame_metrics.size() - 1);
+	if (in_seek) {
+		_seek(index);
+	}
+}
+
+void EditorProfiler::_pan_graph(real_t in_pixels) {
+	const int shown = graph_zoom.shown(frame_metrics.size());
+	graph_zoom.drag((float)in_pixels * shown / graph->get_size().width);
+	if (graph_zoom.has_whole_frame()) {
+		graph_zoom.move_by_whole_frames(frame_metrics.size());
+		_update_plot();
+	}
+}
+
+void EditorProfiler::_zoom_graph(MouseButton in_button, const Ref<InputEventMouse> &in_mouse) {
+	if (in_button == MouseButton::WHEEL_DOWN) {
+		graph_zoom.zoom_out();
+		_update_plot();
+	} else if (in_button == MouseButton::WHEEL_UP) {
+		int center = in_mouse->get_position().x;
+		center = center * frame_metrics.size() / graph->get_size().width;
+		graph_zoom.zoom_in(center);
+		_update_plot();
+	}
 }
 
 void EditorProfiler::_graph_tex_input(const Ref<InputEvent> &in_ev) {
 	if (last_metric < 0) {
 		return;
 	}
+	const Ref<InputEventMouse> mouse = in_ev;
+	const Ref<InputEventMouseButton> mb = in_ev;
+	const Ref<InputEventMouseMotion> mm = in_ev;
+	const MouseButton button = mb.is_valid() ? mb->get_button_index() : MouseButton();
+	const bool clicked = mb.is_valid() && button == MouseButton::LEFT && mb->is_pressed();
 
-	Ref<InputEventMouse> me = in_ev;
-	Ref<InputEventMouseButton> mb = in_ev;
-	Ref<InputEventMouseMotion> mm = in_ev;
-	MouseButton button_idx = mb.is_valid() ? mb->get_button_index() : MouseButton();
-
-	if (
-			(mb.is_valid() && button_idx == MouseButton::LEFT && mb->is_pressed()) ||
-			(mm.is_valid())) {
-		int x = me->get_position().x - 1;
-		hover_metric = x * frame_metrics.size() / graph->get_size().width;
-
-		x = x * frame_metrics.size() / graph->get_size().width;
-		x = x / Math::exp(graph_zoom) + _get_zoom_left_border();
-		x = CLAMP(x, 0, frame_metrics.size() - 1);
-
-		if (mb.is_valid() || (mm->get_button_mask().has_flag(MouseButtonMask::LEFT))) {
-			updating_frame = true;
-
-			if (x < total_metrics) {
-				cursor_metric_edit->set_value(_get_frame_metric(x).frame_number);
-			}
-			updating_frame = false;
-
-			if (activate->is_pressed()) {
-				if (!seeking) {
-					emit_signal(CACHED_NAME("break_request"));
-				}
-			}
-
-			seeking = true;
-
-			if (!frame_delay->is_frame_enabled()) {
-				frame_delay->set_wait_time(0.1);
-				frame_delay->start();
-			}
-		}
+	// A click or a left drag seeks. Plain motion only moves the hover line.
+	if (clicked || mm.is_valid()) {
+		_hover_graph(mouse, mb.is_valid() || mm->get_button_mask().has_flag(MouseButtonMask::LEFT));
 	}
-
-	if (graph_zoom > 0 && mm.is_valid() && (mm->get_button_mask().has_flag(MouseButtonMask::MIDDLE) || mm->get_button_mask().has_flag(MouseButtonMask::RIGHT))) {
-		// Panning.
-		const int max_profiles_shown = frame_metrics.size() / Math::exp(graph_zoom);
-		pan_accumulator += (float)mm->get_relative().x * max_profiles_shown / graph->get_size().width;
-
-		if (Math::abs(pan_accumulator) > 1) {
-			zoom_center = CLAMP(zoom_center - (int)pan_accumulator, max_profiles_shown / 2, frame_metrics.size() - max_profiles_shown / 2);
-			pan_accumulator -= (int)pan_accumulator;
-			_update_plot();
-		}
+	if (graph_zoom.is_zoomed() && is_profiler_pan_drag(mm)) {
+		_pan_graph(mm->get_relative().x);
 	}
-
-	if (button_idx == MouseButton::WHEEL_DOWN) {
-		// Zooming.
-		graph_zoom = MAX(-0.05 + graph_zoom, 0);
-		_update_plot();
-	} else if (button_idx == MouseButton::WHEEL_UP) {
-		if (graph_zoom == 0) {
-			zoom_center = me->get_position().x;
-			zoom_center = zoom_center * frame_metrics.size() / graph->get_size().width;
-		}
-		graph_zoom = MIN(0.05 + graph_zoom, 2);
-		_update_plot();
-	}
-
+	_zoom_graph(button, mouse);
 	graph->queue_redraw();
 }
 
@@ -593,213 +503,68 @@ bool EditorProfiler::is_profiling() {
 }
 
 Vector<Vector<String>> EditorProfiler::get_data_as_csv() const {
-	Vector<Vector<String>> res;
-
-	if (frame_metrics.is_empty()) {
-		return res;
-	}
-
-	// Different metrics may contain different number of categories.
-	HashSet<StringName> possible_signatures;
-	for (int i = 0; i < frame_metrics.size(); i++) {
-		const Metric &m = frame_metrics[i];
-		if (!m.valid) {
-			continue;
-		}
-		for (const KeyValue<StringName, Metric::Category *> &E : m.category_ptrs) {
-			possible_signatures.insert(E.key);
-		}
-		for (const KeyValue<StringName, Metric::Category::Item *> &E : m.item_ptrs) {
-			possible_signatures.insert(E.key);
-		}
-	}
-
-	// Generate CSV header and cache indices.
-	HashMap<StringName, int> sig_map;
-	Vector<String> signatures;
-	signatures.resize(possible_signatures.size());
-	int sig_index = 0;
-	for (const StringName &E : possible_signatures) {
-		signatures.write[sig_index] = E;
-		sig_map[E] = sig_index;
-		sig_index++;
-	}
-	res.push_back(signatures);
-
-	// values
-	Vector<String> values;
-
-	int index = last_metric;
-
-	for (int i = 0; i < frame_metrics.size(); i++) {
-		++index;
-
-		if (index >= frame_metrics.size()) {
-			index = 0;
-		}
-
-		const Metric &m = frame_metrics[index];
-
-		if (!m.valid) {
-			continue;
-		}
-
-		// Don't keep old values since there may be empty cells.
-		values.clear();
-		values.resize(possible_signatures.size());
-
-		for (const KeyValue<StringName, Metric::Category *> &E : m.category_ptrs) {
-			values.write[sig_map[E.key]] = String::num_real(E.value->total_time);
-		}
-		for (const KeyValue<StringName, Metric::Category::Item *> &E : m.item_ptrs) {
-			values.write[sig_map[E.key]] = String::num_real(E.value->total);
-		}
-
-		res.push_back(values);
-	}
-
-	return res;
+	return ProfilerRules::script_csv(frame_metrics, last_metric);
 }
 
-EditorProfiler::EditorProfiler() {
-	HBoxContainer *hb = heap_new(HBoxContainer);
-	hb->add_theme_constant_override(CACHED_NAME("separation"), 8 * EDSCALE);
-	add_child(hb);
-
-	FlowContainer *container = heap_new(FlowContainer);
-	container->set_h_size_flags(SIZE_EXPAND_FILL);
-	container->add_theme_constant_override(CACHED_NAME("h_separation"), 8 * EDSCALE);
-	container->add_theme_constant_override(CACHED_NAME("v_separation"), 2 * EDSCALE);
-	hb->add_child(container);
-
-	activate = heap_new(Button);
-	activate->set_toggle_mode(true);
-	activate->set_disabled(true);
-	activate->set_text(TTRC("Start"));
-	activate->connect(SCENE_NAME(pressed), member_callable(this, &EditorProfiler::_activate_pressed));
-	container->add_child(activate);
-
-	clear_button = heap_new(Button);
-	clear_button->set_text(TTRC("Clear"));
-	clear_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorProfiler::_clear_pressed));
-	clear_button->set_disabled(true);
-	container->add_child(clear_button);
-
-	CheckBox *autostart_checkbox = heap_new(CheckBox);
-	autostart_checkbox->set_text(TTRC("Autostart"));
-	autostart_checkbox->set_pressed(EditorSettings::get_singleton()->get_project_metadata("debug_options", "autostart_profiler", false));
-	autostart_checkbox->connect(SCENE_NAME(toggled), member_callable(this, &EditorProfiler::_autostart_toggled));
-	container->add_child(autostart_checkbox);
-
-	HBoxContainer *hb_measure = heap_new(HBoxContainer);
-	hb_measure->add_theme_constant_override(CACHED_NAME("separation"), 2 * EDSCALE);
-	container->add_child(hb_measure);
-
-	hb_measure->add_child(heap_new(Label(TTRC("Measure:"))));
+void EditorProfiler::_build_toolbar() {
+	const ProfilerParts::Toolbar toolbar = ProfilerParts::add_toolbar(this);
+	activate = ProfilerParts::add_record_button(toolbar.controls, member_callable(this, &EditorProfiler::_activate_pressed));
+	clear_button = ProfilerParts::add_clear_button(toolbar.controls, member_callable(this, &EditorProfiler::_clear_pressed));
+	ProfilerParts::add_autostart_toggle(toolbar.controls, "autostart_profiler", member_callable(this, &EditorProfiler::_autostart_toggled));
 
 	display_mode = heap_new(OptionButton);
-	display_mode->set_accessibility_name(TTRC("Measure:"));
-	display_mode->add_item(TTRC("Frame Time (ms)"));
-	display_mode->add_item(TTRC("Average Time (ms)"));
-	display_mode->add_item(TTRC("Frame %"));
-	display_mode->add_item(TTRC("Physics Frame %"));
+	// In DisplayMode order.
+	for (const char *mode : { TTRC("Frame Time (ms)"), TTRC("Average Time (ms)"), TTRC("Frame %"), TTRC("Physics Frame %") }) {
+		display_mode->add_item(mode);
+	}
 	display_mode->connect(SCENE_NAME(item_selected), member_callable(this, &EditorProfiler::_combo_changed));
-
-	hb_measure->add_child(display_mode);
-
-	HBoxContainer *hb_time = heap_new(HBoxContainer);
-	hb_time->add_theme_constant_override(CACHED_NAME("separation"), 2 * EDSCALE);
-	container->add_child(hb_time);
-
-	hb_time->add_child(heap_new(Label(TTRC("Time:"))));
+	ProfilerParts::add_captioned(toolbar.controls, TTRC("Measure:"), display_mode);
 
 	display_time = heap_new(OptionButton);
-	display_time->set_accessibility_name(TTRC("Time:"));
-	// TRANSLATORS: This is an option in the profiler to display the time spent in a function, including the time spent in other functions called by that function.
+	// TRANSLATORS: Profiler option. A function's time includes the functions it calls.
 	display_time->add_item(TTRC("Inclusive"));
-	// TRANSLATORS: This is an option in the profiler to display the time spent in a function, exincluding the time spent in other functions called by that function.
+	// TRANSLATORS: Profiler option. A function's time leaves out the functions it calls.
 	display_time->add_item(TTRC("Self"));
 	display_time->set_tooltip_text(TTRC("Inclusive: Includes time from other functions called by this function.\nUse this to spot bottlenecks.\n\nSelf: Only count the time spent in the function itself, not in other functions called by that function.\nUse this to find individual functions to optimize."));
 	display_time->connect(SCENE_NAME(item_selected), member_callable(this, &EditorProfiler::_combo_changed));
-	hb_time->add_child(display_time);
+	ProfilerParts::add_captioned(toolbar.controls, TTRC("Time:"), display_time);
 
 	display_internal_profiles = heap_new(CheckButton(TTRC("Display internal functions")));
 	display_internal_profiles->set_visible(GET_EDITOR_SETTING("debugger/profile_native_calls"));
 	display_internal_profiles->set_pressed(false);
 	display_internal_profiles->connect(SCENE_NAME(pressed), member_callable(this, &EditorProfiler::_internal_profiles_pressed));
-	container->add_child(display_internal_profiles);
-
-	HBoxContainer *hb_frame = heap_new(HBoxContainer);
-	hb_frame->add_theme_constant_override(CACHED_NAME("separation"), 2 * EDSCALE);
-	hb_frame->set_v_size_flags(SIZE_SHRINK_BEGIN);
-	hb->add_child(hb_frame);
-
-	hb_frame->add_child(heap_new(Label(TTRC("Frame #:"))));
+	toolbar.controls->add_child(display_internal_profiles);
 
 	cursor_metric_edit = heap_new(SpinBox);
-	cursor_metric_edit->set_accessibility_name(TTRC("Frame #:"));
 	cursor_metric_edit->set_h_size_flags(SIZE_FILL);
 	cursor_metric_edit->set_value(0);
 	cursor_metric_edit->set_editable(false);
-	hb_frame->add_child(cursor_metric_edit);
+	ProfilerParts::add_captioned(toolbar.row, TTRC("Frame #:"), cursor_metric_edit)->set_v_size_flags(SIZE_SHRINK_BEGIN);
 	cursor_metric_edit->connect(SCENE_NAME(value_changed), member_callable(this, &EditorProfiler::_cursor_metric_changed));
+}
 
-	h_split = heap_new(HSplitContainer);
-	add_child(h_split);
-	h_split->set_v_size_flags(SIZE_EXPAND_FILL);
+void EditorProfiler::_build_body() {
+	HSplitContainer *split = heap_new(HSplitContainer);
+	add_child(split);
+	split->set_v_size_flags(SIZE_EXPAND_FILL);
 
-	variables = heap_new(Tree);
-	variables->set_custom_minimum_size(Size2(320, 0) * EDSCALE);
-	h_split->add_child(variables);
-	variables->set_hide_root(true);
-	variables->set_columns(3);
-	variables->set_column_titles_visible(true);
-	variables->set_column_title(0, TTRC("Name"));
-	variables->set_column_expand(0, true);
-	variables->set_column_clip_content(0, true);
-	variables->set_column_custom_minimum_width(0, 60);
-	variables->set_column_title(1, TTRC("Time"));
-	variables->set_column_expand(1, false);
-	variables->set_column_clip_content(1, true);
-	variables->set_column_custom_minimum_width(1, 75 * EDSCALE);
-	variables->set_column_title(2, TTRC("Calls"));
-	variables->set_column_expand(2, false);
-	variables->set_column_clip_content(2, true);
-	variables->set_column_custom_minimum_width(2, 50 * EDSCALE);
-	variables->set_theme_type_variation("TreeSecondary");
+	variables = ProfilerParts::add_timing_tree(split, 320, { TTRC("Time"), 75 }, { TTRC("Calls"), 50 });
 	variables->connect("item_edited", member_callable(this, &EditorProfiler::_item_edited));
 	variables->connect("item_collapsed", member_callable(this, &EditorProfiler::_item_collapsed));
 
-	graph_background = heap_new(ColorRect);
-	h_split->add_child(graph_background);
-
-	graph = heap_new(TextureRect);
-	graph->set_custom_minimum_size(Size2(250 * EDSCALE, 0));
-	graph->set_expand_mode(TextureRect::EXPAND_IGNORE_SIZE);
-	graph->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
-	graph->set_mouse_filter(MOUSE_FILTER_STOP);
+	const ProfilerParts::GraphView view = ProfilerParts::add_graph(split);
+	graph_background = view.background;
+	graph = view.view;
 	graph->connect(SCENE_NAME(draw), member_callable(this, &EditorProfiler::_graph_tex_draw));
 	graph->connect(SCENE_NAME(gui_input), member_callable(this, &EditorProfiler::_graph_tex_input));
 	graph->connect(SCENE_NAME(mouse_exited), member_callable(this, &EditorProfiler::_graph_tex_mouse_exit));
+}
 
-	graph_background->add_child(graph);
-	graph->set_h_size_flags(SIZE_EXPAND_FILL);
-
-	int metric_size = CLAMP(int(GET_EDITOR_SETTING("debugger/profiler_frame_history_size")), 60, 10000);
-	frame_metrics.resize(metric_size);
-
-	frame_delay = heap_new(Timer);
-	frame_delay->set_wait_time(0.1);
-	frame_delay->set_one_shot(true);
-	add_child(frame_delay);
-	frame_delay->connect("timeout", member_callable(this, &EditorProfiler::_update_frame));
-
-	plot_delay = heap_new(Timer);
-	plot_delay->set_wait_time(0.1);
-	plot_delay->set_one_shot(true);
-	add_child(plot_delay);
-	plot_delay->connect("timeout", member_callable(this, &EditorProfiler::_update_plot));
-
-	plot_sigs.insert("physics_frame_time");
-	plot_sigs.insert("category_frame_time");
+EditorProfiler::EditorProfiler() {
+	_build_toolbar();
+	_build_body();
+	frame_metrics.resize(ProfilerParts::history_size_setting());
+	frame_delay = ProfilerParts::add_delay_timer(this, member_callable(this, &EditorProfiler::_update_frame));
+	plot_delay = ProfilerParts::add_delay_timer(this, member_callable(this, &EditorProfiler::_update_plot));
+	_plot_frame_times();
 }

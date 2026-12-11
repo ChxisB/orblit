@@ -3,21 +3,26 @@
 
 #pragma once
 
+#include "core/containers/hash_map.h"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/plugins/editor_plugin.h"
+#include "editor/scene/texture/texture_region_geometry.h"
+#include "editor/scene/texture/texture_region_target.h"
 #include "scene/ui/dialogs.h"
+#include "scene/ui/panel.h"
 
-class AtlasTexture;
-class NinePatchRect;
-class OptionButton;
+class HBoxContainer;
 class PanelContainer;
-class Sprite2D;
-class Sprite3D;
-class StyleBoxTexture;
+class ScrollBar;
+class SpinBox;
+class VBoxContainer;
 class ViewPanner;
 
+// Lets the user drag a region, its grid and its nine patch margins over a texture.
 class TextureRegionEditor : public AcceptDialog {
 	ORBLIT_CLASS(TextureRegionEditor, AcceptDialog);
+
+	friend class TextureRegionEditorOverlay;
 
 	enum SnapMode {
 		SNAP_NONE,
@@ -26,124 +31,134 @@ class TextureRegionEditor : public AcceptDialog {
 		SNAP_AUTOSLICE
 	};
 
-	friend class TextureRegionEditorPlugin;
-	friend class TextureRegionEditorOverlay;
-	OptionButton *snap_mode_button = nullptr;
-	Button *zoom_in = nullptr;
-	Button *zoom_reset = nullptr;
-	Button *zoom_out = nullptr;
-	HBoxContainer *hb_grid = nullptr; //For showing/hiding the grid controls when changing the SnapMode
-	SpinBox *sb_step_y = nullptr;
-	SpinBox *sb_step_x = nullptr;
-	SpinBox *sb_off_y = nullptr;
-	SpinBox *sb_off_x = nullptr;
-	SpinBox *sb_sep_y = nullptr;
-	SpinBox *sb_sep_x = nullptr;
+	// The grid toolbar holds a pair of boxes for each of these.
+	enum SnapRow {
+		ROW_OFFSET,
+		ROW_STEP,
+		ROW_SEPARATION,
+		ROW_MAX
+	};
 
-	PanelContainer *texture_preview = nullptr;
-	Panel *texture_overlay = nullptr;
+	TextureRegionTarget target;
 
-	VScrollBar *vscroll = nullptr;
-	HScrollBar *hscroll = nullptr;
-
-	Vector2 draw_ofs;
-	float draw_zoom = 1.0;
-	float min_draw_zoom = 1.0;
-	float max_draw_zoom = 1.0;
-	bool updating_scroll = false;
+	PanelContainer *preview = nullptr;
+	Control *overlay = nullptr;
+	HBoxContainer *grid_toolbar = nullptr;
+	SpinBox *snap_boxes[ROW_MAX][2] = {};
+	Button *zoom_buttons[3] = {};
+	// Indexed by Vector2 axis.
+	ScrollBar *scroll_bars[2] = {};
+	Ref<ViewPanner> panner;
 
 	SnapMode snap_mode = SNAP_NONE;
-	Vector2 snap_offset;
-	Vector2 snap_step;
-	Vector2 snap_separation;
+	TextureRegionGeometry::SnapGrid grid;
 
-	Sprite2D *node_sprite_2d = nullptr;
-	Sprite3D *node_sprite_3d = nullptr;
-	NinePatchRect *node_ninepatch = nullptr;
-	Ref<StyleBoxTexture> res_stylebox;
-	Ref<AtlasTexture> res_atlas_texture;
+	Vector2 view_offset;
+	float zoom = 1.0;
+	float min_zoom = 1.0;
+	float max_zoom = 1.0;
+	bool updating_scroll = false;
+	bool center_requested = false;
 
-	Rect2 rect;
-	Rect2 rect_prev;
-	float prev_margin = 0.0f;
-	int edited_margin = -1;
-	HashMap<RID, List<Rect2>> cache_map;
-	List<Rect2> autoslice_cache;
-	bool autoslice_is_dirty = true;
-
-	bool drag = false;
+	Rect2 region;
+	Rect2 region_before;
+	float margin_before = 0.0f;
+	int dragged_margin = -1;
+	int dragged_handle = -1;
+	Vector2 drag_origin;
+	bool dragging = false;
 	bool creating = false;
 	bool moving = false;
-	Vector2 drag_from;
-	int drag_index = -1;
-	bool request_center = false;
 
-	Ref<ViewPanner> panner;
-	void _pan_callback(Vector2 in_scroll_vec, Ref<InputEvent> in_event);
-	void _zoom_callback(float in_zoom_factor, Vector2 in_origin, Ref<InputEvent> in_event);
-	void _scroll_changed(float);
-	Transform2D _get_offset_transform() const;
+	HashMap<RID, List<Rect2>> island_cache;
+	List<Rect2> islands;
+	bool islands_dirty = true;
 
-	void _set_snap_mode(int in_mode);
-	void _set_snap_off_x(float in_val);
-	void _set_snap_off_y(float in_val);
-	void _set_snap_step_x(float in_val);
-	void _set_snap_step_y(float in_val);
-	void _set_snap_sep_x(float in_val);
-	void _set_snap_sep_y(float in_val);
+	void _build_toolbar(VBoxContainer *p_parent);
+	void _build_snap_mode_menu(HBoxContainer *p_toolbar);
+	void _add_snap_row(int p_row, const String &p_title, const char *p_name_x, const char *p_name_y);
+	void _build_view(VBoxContainer *p_parent);
+	void _add_zoom_buttons();
+	void _add_scroll_bar(ScrollBar *p_bar, Control::LayoutPreset p_edge);
 
-	void _zoom_on_position(float in_zoom, Point2 in_position = Point2());
-	void _zoom_in();
-	void _zoom_reset();
-	void _zoom_out();
+	Vector2 &_get_snap_field(int p_row);
+	void _set_snap_value(float p_value, int p_row, int p_axis);
+	void _show_snap_values();
+	void _set_snap_clamping(bool p_enabled);
+	void _fit_snap_boxes(const Size2 &p_size);
+	void _set_snap_mode(int p_mode);
+	void _load_snap_settings();
+	void _save_snap_settings() const;
+	[[nodiscard]] Point2 _snap(const Point2 &p_point) const;
 
-	void _apply_rect(const Rect2 &in_rect_arg);
-	void _update_rect();
-	void _update_autoslice();
+	[[nodiscard]] Transform2D _get_view_transform() const;
+	void _draw_preview();
+	void _draw_overlay();
+	void _draw_grid(const Transform2D &p_view);
+	void _draw_islands(const Transform2D &p_view);
+	// Returns the area the scroll bars must cover.
+	Rect2 _draw_region_frame(const Transform2D &p_view, const Size2 &p_texture_size);
+	void _draw_margins(const Transform2D &p_view);
+	void _draw_dashed_line(const Point2 &p_from, const Point2 &p_to);
+	void _update_scrollbars(Rect2 p_area);
+	void _queue_redraws();
 
-	Ref<Texture2D> _get_edited_object_texture() const;
-	Rect2 _get_edited_object_region() const;
-	void _texture_changed();
-	void _node_removed(Entity *in_node_arg);
-
-	void _edit_region();
-	void _clear_edited_object();
-
-	void _draw_margin_line(Vector2 in_from, Vector2 in_to);
-
-	void _set_grid_parameters_clamping(bool in_enabled);
-
-	int _get_overlapping_selection_handle(const Point2 &in_mouse_pos);
-	int _get_overlapping_margin_line(const Point2 &in_mouse_pos, float *out_margin = nullptr);
-
+	[[nodiscard]] int _find_handle(const Point2 &p_position) const;
+	[[nodiscard]] int _find_margin(const Point2 &p_position) const;
+	[[nodiscard]] bool _asks_to_cancel(const Ref<InputEvent> &p_event) const;
+	void _on_overlay_input(const Ref<InputEvent> &p_event);
+	void _press(const Point2 &p_position);
+	void _press_margin(const Point2 &p_position);
+	void _press_inside(const Point2 &p_point);
+	void _pick_island(const Point2 &p_point);
+	void _drag(const Ref<InputEventMouseMotion> &p_motion);
+	void _drag_margin(const Point2 &p_position);
+	void _drag_move(const Point2 &p_position);
+	void _drag_corner(const Point2 &p_position);
 	void _commit_drag();
+	void _commit_action(EditorUndoRedoManager *p_undo_redo);
+	void _cancel_drag();
+	void _handle_gesture(const Ref<InputEvent> &p_event);
+
+	void _scroll_by(const Vector2 &p_delta);
+	void _scroll_changed(float p_value);
+	void _pan(Vector2 p_scroll, Ref<InputEvent> p_event);
+	void _zoom_gesture(float p_factor, Vector2 p_origin, Ref<InputEvent> p_event);
+	void _zoom_on_position(float p_zoom, const Point2 &p_anchor);
+	// Zooms out for -1, back to 100% for 0 and in for 1.
+	void _zoom_step(int p_direction);
+	void _apply_panning_settings();
+	void _apply_theme();
+
+	void _set_region(const Rect2 &p_region);
+	void _update_rect();
+	void _update_islands();
+	void _slice_if_needed();
+	void _load_islands(const Ref<Texture2D> &p_texture);
+	void _edit_region();
+	void _texture_changed();
+	void _release_target();
+	void _node_removed(Entity *p_node);
 
 protected:
-	void _notification(int in_what);
-	virtual void shortcut_input(const Ref<InputEvent> &in_event) override;
+	void _notification(int p_what);
 	static void register_members();
-
-	void _texture_preview_draw();
-	void _texture_overlay_draw();
-	void _texture_overlay_input(const Ref<InputEvent> &in_input);
-
-	virtual void _input_from_window(const Ref<InputEvent> &in_event) override;
-
-	Vector2 snap_point(Vector2 in_target) const;
+	void shortcut_input(const Ref<InputEvent> &p_event) override;
+	void _input_from_window(const Ref<InputEvent> &p_event) override;
 
 public:
-	void edit(Object *in_obj);
+	void edit(Object *p_object);
 
 	TextureRegionEditor();
 };
 
+// Draws over the preview and picks the cursor for whatever is under the mouse.
 class TextureRegionEditorOverlay : public Panel {
 	TextureRegionEditor *editor = nullptr;
 
 public:
-	void set_editor(TextureRegionEditor *in_editor_arg) { editor = in_editor_arg; }
-
-	virtual CursorShape get_cursor_shape(const Point2 &in_pos_arg) const override;
+	void set_editor(TextureRegionEditor *p_editor) { editor = p_editor; }
+	CursorShape get_cursor_shape(const Point2 &p_position) const override;
 };
 
 class EditorInspectorPluginTextureRegion : public EditorInspectorPlugin {
@@ -151,11 +166,11 @@ class EditorInspectorPluginTextureRegion : public EditorInspectorPlugin {
 
 	TextureRegionEditor *texture_region_editor = nullptr;
 
-	void _region_edit(Object *in_object);
+	void _region_edit(Object *p_object);
 
 public:
-	virtual bool can_handle(Object *in_object) override;
-	virtual bool parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide) override;
+	bool can_handle(Object *p_object) override;
+	bool parse_property(Object *p_object, const Variant::Type p_type, const String &p_path, const PropertyHint p_hint, const String &p_hint_text, const BitField<PropertyUsageFlags> p_usage, const bool p_wide) override;
 
 	EditorInspectorPluginTextureRegion();
 };
@@ -164,7 +179,7 @@ class TextureRegionEditorPlugin : public EditorPlugin {
 	ORBLIT_CLASS(TextureRegionEditorPlugin, EditorPlugin);
 
 public:
-	virtual String get_plugin_name() const override { return "TextureRegion"; }
+	String get_plugin_name() const override { return "TextureRegion"; }
 
 	TextureRegionEditorPlugin();
 };

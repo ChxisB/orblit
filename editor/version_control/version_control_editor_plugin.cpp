@@ -4,1180 +4,76 @@
 #include "version_control_editor_plugin.h"
 
 #include "core/config/project_settings.h"
+#include "core/io/dir_access.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
-#include "core/os/keyboard.h"
 #include "core/os/os.h"
-#include "core/os/time.h"
 #include "editor/docks/editor_dock.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_interface.h"
 #include "editor/editor_node.h"
-#include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
-#include "editor/widgets/editor_bottom_panel.h"
-#include "editor/widgets/editor_file_dialog.h"
-#include "scene/ui/flow_container.h"
-#include "scene/ui/line_edit.h"
+#include "editor/version_control/vcs_change_list.h"
+#include "editor/version_control/vcs_commit_box.h"
+#include "editor/version_control/vcs_diff_view.h"
+#include "editor/version_control/vcs_history_list.h"
+#include "editor/version_control/vcs_metadata_dialog.h"
+#include "editor/version_control/vcs_ref_bar.h"
+#include "editor/version_control/vcs_set_up_dialog.h"
+#include "scene/scene_string_names.h"
 #include "scene/ui/separator.h"
 
-#define CHECK_PLUGIN_INITIALIZED() \
-	RETURN_IF_NULL_MSG(EditorVCSInterface::get_singleton(), "No VCS plugin is initialized. Select a Version Control Plugin from Project menu.");
+// Every command needs a plugin, and there is none until one has been loaded.
+#define RETURN_WITHOUT_PLUGIN() \
+	RETURN_IF_NULL_MSG(EditorVCSInterface::get_singleton(), "No VCS plugin is initialized. Select a Version Control Plugin from Project menu.")
+
+static EditorVCSInterface *vcs_plugin_in_use() {
+	return EditorVCSInterface::get_singleton();
+}
 
 VersionControlEditorPlugin *VersionControlEditorPlugin::singleton = nullptr;
 
-void VersionControlEditorPlugin::register_members() {
-	// No binds required so far.
-}
-
-void VersionControlEditorPlugin::_create_vcs_metadata_files() {
-	String dir = "res://";
-	EditorVCSInterface::create_vcs_metadata_files(EditorVCSInterface::VCSMetadata(metadata_selection->get_selected_id()), dir);
-}
-
-void VersionControlEditorPlugin::_notification(int in_what) {
-	if (in_what == NOTIFICATION_START) {
-		String installed_plugin = GET_PROJECT_SETTING("editor/version_control/plugin_name");
-		bool has_autoload_enable = GET_PROJECT_SETTING("editor/version_control/autoload_on_startup");
-
-		if (installed_plugin != "" && has_autoload_enable) {
-			if (_load_plugin(installed_plugin)) {
-				_set_credentials();
-			}
-		}
-	}
-}
-
-void VersionControlEditorPlugin::_update_theme() {
-	change_type_to_color[EditorVCSInterface::CHANGE_TYPE_NEW] = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("success_color"), EditorStringName(Editor));
-	change_type_to_color[EditorVCSInterface::CHANGE_TYPE_MODIFIED] = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("warning_color"), EditorStringName(Editor));
-	change_type_to_color[EditorVCSInterface::CHANGE_TYPE_RENAMED] = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("warning_color"), EditorStringName(Editor));
-	change_type_to_color[EditorVCSInterface::CHANGE_TYPE_DELETED] = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("error_color"), EditorStringName(Editor));
-	change_type_to_color[EditorVCSInterface::CHANGE_TYPE_TYPECHANGE] = EditorNode::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), EditorStringName(Editor));
-	change_type_to_color[EditorVCSInterface::CHANGE_TYPE_UNMERGED] = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("warning_color"), EditorStringName(Editor));
-
-	change_type_to_icon[EditorVCSInterface::CHANGE_TYPE_NEW] = EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("StatusSuccess"), EditorStringName(EditorIcons));
-	change_type_to_icon[EditorVCSInterface::CHANGE_TYPE_MODIFIED] = EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("StatusWarning"), EditorStringName(EditorIcons));
-	change_type_to_icon[EditorVCSInterface::CHANGE_TYPE_RENAMED] = EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("StatusWarning"), EditorStringName(EditorIcons));
-	change_type_to_icon[EditorVCSInterface::CHANGE_TYPE_TYPECHANGE] = EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("StatusWarning"), EditorStringName(EditorIcons));
-	change_type_to_icon[EditorVCSInterface::CHANGE_TYPE_DELETED] = EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("StatusError"), EditorStringName(EditorIcons));
-	change_type_to_icon[EditorVCSInterface::CHANGE_TYPE_UNMERGED] = EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("StatusWarning"), EditorStringName(EditorIcons));
-
-	select_public_path_button->set_button_icon(EditorNode::get_singleton()->get_gui_base()->get_editor_theme_icon("Folder"));
-	select_private_path_button->set_button_icon(EditorNode::get_singleton()->get_gui_base()->get_editor_theme_icon("Folder"));
-	refresh_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("Reload"), EditorStringName(EditorIcons)));
-	discard_all_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("Close"), EditorStringName(EditorIcons)));
-	stage_all_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("MoveDown"), EditorStringName(EditorIcons)));
-	unstage_all_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("MoveUp"), EditorStringName(EditorIcons)));
-	fetch_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("Reload"), EditorStringName(EditorIcons)));
-	pull_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("MoveDown"), EditorStringName(EditorIcons)));
-	push_button->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("MoveUp"), EditorStringName(EditorIcons)));
-	extra_options->set_button_icon(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("GuiTabMenuHl"), EditorStringName(EditorIcons)));
-
-	if (EditorVCSInterface::get_singleton()) {
-		_refresh_stage_area();
-	}
-}
-
-void VersionControlEditorPlugin::_populate_available_vcs_names() {
-	set_up_choice->clear();
-	for (const StringName &available_plugin : available_plugins) {
-		set_up_choice->add_item(available_plugin);
-	}
-}
-
 VersionControlEditorPlugin *VersionControlEditorPlugin::get_singleton() {
 	return singleton ? singleton : heap_new(VersionControlEditorPlugin);
-}
-
-void VersionControlEditorPlugin::popup_vcs_metadata_dialog() {
-	metadata_dialog->popup_centered();
-}
-
-void VersionControlEditorPlugin::popup_vcs_set_up_dialog(const Control *in_gui_base) {
-	fetch_available_vcs_plugin_names();
-	if (!available_plugins.is_empty()) {
-		Size2 popup_size = Size2(400, 100);
-		Size2 window_size = in_gui_base->get_viewport_rect().size;
-		popup_size = popup_size.min(window_size * 0.5);
-
-		_populate_available_vcs_names();
-
-		set_up_dialog->popup_centered_clamped(popup_size * EDSCALE);
-	} else {
-		// TODO: Give info to user on how to fix this error.
-		EditorNode::get_singleton()->show_warning(TTR("No VCS plugins are available in the project. Install a VCS plugin to use VCS integration features."), TTR("Error"));
-	}
-}
-
-void VersionControlEditorPlugin::_initialize_vcs() {
-	RETURN_IF_MSG(EditorVCSInterface::get_singleton(), EditorVCSInterface::get_singleton()->get_vcs_name() + " is already active.");
-
-	const int id = set_up_choice->get_selected_id();
-	String selected_plugin = set_up_choice->get_item_text(id);
-
-	if (_load_plugin(selected_plugin)) {
-		ProjectSettings::get_singleton()->set("editor/version_control/autoload_on_startup", true);
-		ProjectSettings::get_singleton()->set("editor/version_control/plugin_name", selected_plugin);
-		ProjectSettings::get_singleton()->save();
-	}
-}
-
-void VersionControlEditorPlugin::_set_vcs_ui_state(bool in_enabled) {
-	set_up_dialog->get_ok_button()->set_disabled(!in_enabled);
-	set_up_choice->set_disabled(in_enabled);
-	toggle_vcs_choice->set_pressed_no_signal(in_enabled);
-}
-
-void VersionControlEditorPlugin::_set_credentials() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	String username = set_up_username->get_text();
-	String password = set_up_password->get_text();
-	String ssh_public_key = set_up_ssh_public_key_path->get_text();
-	String ssh_private_key = set_up_ssh_private_key_path->get_text();
-	String ssh_passphrase = set_up_ssh_passphrase->get_text();
-
-	EditorVCSInterface::get_singleton()->set_credentials(
-			username,
-			password,
-			ssh_public_key,
-			ssh_private_key,
-			ssh_passphrase);
-
-	EditorSettings::get_singleton()->set_setting("version_control/username", username);
-	EditorSettings::get_singleton()->set_setting("version_control/ssh_public_key_path", ssh_public_key);
-	EditorSettings::get_singleton()->set_setting("version_control/ssh_private_key_path", ssh_private_key);
-}
-
-bool VersionControlEditorPlugin::_load_plugin(const String &in_name_arg) {
-	Object *extension_instance = ClassRegistry::instantiate(in_name_arg);
-	RETURN_VALUE_IF_NULL_MSG(extension_instance, false, "Received a nullptr VCS extension instance during construction.");
-
-	EditorVCSInterface *vcs_plugin = Object::cast_to<EditorVCSInterface>(extension_instance);
-	RETURN_VALUE_IF_NULL_MSG(vcs_plugin, false, vformat("Could not cast VCS extension instance to %s.", EditorVCSInterface::get_static_class_name()));
-
-	String res_dir = OS::get_singleton()->get_resource_dir();
-
-	RETURN_VALUE_IF_MSG(!vcs_plugin->initialize(res_dir), false, "Could not initialize " + in_name_arg);
-
-	EditorVCSInterface::set_singleton(vcs_plugin);
-
-	register_editor();
-	EditorFileSystem::get_singleton()->connect(CACHED_NAME("filesystem_changed"), member_callable(this, &VersionControlEditorPlugin::_refresh_stage_area));
-
-	_refresh_stage_area();
-	_refresh_commit_list();
-	_refresh_branch_list();
-	_refresh_remote_list();
-
-	toggle_amend_commit->set_visible(EditorVCSInterface::get_singleton()->allow_amends());
-
-	return true;
-}
-
-void VersionControlEditorPlugin::_update_set_up_warning(const String &in_new_text) {
-	bool empty_settings = set_up_username->get_text().strip_edges().is_empty() &&
-			set_up_password->get_text().is_empty() &&
-			set_up_ssh_public_key_path->get_text().strip_edges().is_empty() &&
-			set_up_ssh_private_key_path->get_text().strip_edges().is_empty() &&
-			set_up_ssh_passphrase->get_text().is_empty();
-
-	if (empty_settings) {
-		set_up_warning_text->add_theme_color_override(SCENE_NAME(font_color), EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
-		set_up_warning_text->set_text(TTR("Remote settings are empty. VCS features that use the network may not work."));
-	} else {
-		set_up_warning_text->set_text("");
-	}
-}
-
-void VersionControlEditorPlugin::_refresh_branch_list() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	List<String> branch_list = EditorVCSInterface::get_singleton()->get_branch_list();
-	branch_select->clear();
-
-	branch_select->set_disabled(branch_list.is_empty());
-
-	String current_branch = EditorVCSInterface::get_singleton()->get_current_branch_name();
-
-	int i = 0;
-	for (List<String>::ConstIterator itr = branch_list.begin(); itr != branch_list.end(); ++itr, ++i) {
-		branch_select->add_icon_item(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("VcsBranches"), EditorStringName(EditorIcons)), *itr, i);
-
-		if (*itr == current_branch) {
-			branch_select->select(i);
-		}
-	}
-}
-
-String VersionControlEditorPlugin::_get_date_string_from(int64_t in_unix_timestamp, int64_t in_offset_minutes) const {
-	return vformat(
-			"%s %s",
-			Time::get_singleton()->get_datetime_string_from_unix_time(in_unix_timestamp + in_offset_minutes * 60, true),
-			Time::get_singleton()->get_offset_string_from_offset_minutes(in_offset_minutes));
-}
-
-void VersionControlEditorPlugin::_set_commit_list_size(int in_index) {
-	_refresh_commit_list();
-}
-
-void VersionControlEditorPlugin::_refresh_commit_list() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	commit_list->get_root()->clear_children();
-
-	List<EditorVCSInterface::Commit> commit_info_list = EditorVCSInterface::get_singleton()->get_previous_commits(commit_list_size_button->get_selected_metadata());
-
-	for (const EditorVCSInterface::Commit &commit : commit_info_list) {
-		TreeItem *item = commit_list->create_item();
-
-		// Only display the first line of a commit message
-		int line_ending = commit.msg.find_char('\n');
-		String commit_display_msg = commit.msg.substr(0, line_ending);
-		String commit_date_string = _get_date_string_from(commit.unix_timestamp, commit.offset_minutes);
-
-		Dictionary meta_data;
-		meta_data[CACHED_NAME("commit_id")] = commit.id;
-		meta_data[CACHED_NAME("commit_title")] = commit_display_msg;
-		meta_data[CACHED_NAME("commit_subtitle")] = commit.msg.substr(line_ending).strip_edges();
-		meta_data[CACHED_NAME("commit_unix_timestamp")] = commit.unix_timestamp;
-		meta_data[CACHED_NAME("commit_author")] = commit.author;
-		meta_data[CACHED_NAME("commit_date_string")] = commit_date_string;
-
-		item->set_text(0, commit_display_msg);
-		item->set_text(1, commit.author.strip_edges());
-		item->set_metadata(0, meta_data);
-	}
-
-	toggle_amend_commit->set_disabled(commit_info_list.size() == 0);
-
-	if (commit_info_list.size() > 0) {
-		amend_commit_message = commit_info_list.get(0).msg;
-		if (toggle_amend_commit->is_pressed()) {
-			commit_message->set_text(amend_commit_message);
-		}
-	} else {
-		amend_commit_message = "";
-	}
-}
-
-void VersionControlEditorPlugin::_refresh_remote_list() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	List<String> remotes = EditorVCSInterface::get_singleton()->get_remotes();
-
-	String current_remote = remote_select->get_selected_metadata();
-	remote_select->clear();
-
-	remote_select->set_disabled(remotes.is_empty());
-
-	int i = 0;
-	for (List<String>::ConstIterator itr = remotes.begin(); itr != remotes.end(); ++itr, ++i) {
-		remote_select->add_icon_item(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("ArrowUp"), EditorStringName(EditorIcons)), *itr, i);
-		remote_select->set_item_metadata(i, *itr);
-
-		if (*itr == current_remote) {
-			remote_select->select(i);
-		}
-	}
-}
-
-void VersionControlEditorPlugin::_commit() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	String msg = commit_message->get_text().strip_edges();
-
-	RETURN_IF_MSG(msg.is_empty(), "No commit message was provided.");
-
-	EditorVCSInterface::get_singleton()->commit(msg, toggle_amend_commit->is_pressed());
-
-	version_control_dock->close();
-
-	commit_message->release_focus();
-	commit_button->release_focus();
-	toggle_amend_commit->set_pressed_no_signal(false);
-	commit_message->set_text("");
-	previous_commit_message = "";
-
-	_refresh_stage_area();
-	_refresh_commit_list();
-	_refresh_branch_list();
-	_clear_diff();
-}
-
-void VersionControlEditorPlugin::_toggle_amend_commit(bool in_toggled) {
-	if (in_toggled) {
-		previous_commit_message = commit_message->get_text();
-		commit_message->set_text(amend_commit_message);
-	} else {
-		commit_message->set_text(previous_commit_message);
-		previous_commit_message = "";
-	}
-	_update_commit_button();
-}
-
-void VersionControlEditorPlugin::_branch_item_selected(int in_index) {
-	CHECK_PLUGIN_INITIALIZED();
-
-	String branch_name = branch_select->get_item_text(in_index);
-	EditorVCSInterface::get_singleton()->checkout_branch(branch_name);
-
-	EditorFileSystem::get_singleton()->scan_changes();
-	ScriptEditor::get_singleton()->reload_scripts();
-
-	_refresh_branch_list();
-	_refresh_commit_list();
-	_refresh_stage_area();
-	_clear_diff();
-
-	_update_opened_tabs();
-}
-
-void VersionControlEditorPlugin::_remote_selected(int in_index) {
-	_refresh_remote_list();
-}
-
-void VersionControlEditorPlugin::_ssh_public_key_selected(const String &in_path) {
-	set_up_ssh_public_key_path->set_text(in_path);
-}
-
-void VersionControlEditorPlugin::_ssh_private_key_selected(const String &in_path) {
-	set_up_ssh_private_key_path->set_text(in_path);
-}
-
-void VersionControlEditorPlugin::_popup_file_dialog(const Variant &in_file_dialog_variant) {
-	FileDialog *file_dialog = Object::cast_to<FileDialog>(in_file_dialog_variant);
-	RETURN_IF_NULL(file_dialog);
-
-	file_dialog->popup_centered_ratio();
-}
-
-void VersionControlEditorPlugin::_create_branch() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	String new_branch_name = branch_create_name_input->get_text().strip_edges();
-
-	EditorVCSInterface::get_singleton()->create_branch(new_branch_name);
-	EditorVCSInterface::get_singleton()->checkout_branch(new_branch_name);
-
-	branch_create_name_input->clear();
-	_refresh_branch_list();
-}
-
-void VersionControlEditorPlugin::_create_remote() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	String new_remote_name = remote_create_name_input->get_text().strip_edges();
-	String new_remote_url = remote_create_url_input->get_text().strip_edges();
-
-	EditorVCSInterface::get_singleton()->create_remote(new_remote_name, new_remote_url);
-
-	remote_create_name_input->clear();
-	remote_create_url_input->clear();
-	_refresh_remote_list();
-}
-
-void VersionControlEditorPlugin::_update_branch_create_button(const String &in_new_text) {
-	branch_create_ok->set_disabled(in_new_text.strip_edges().is_empty());
-}
-
-void VersionControlEditorPlugin::_update_remote_create_button(const String &in_new_text) {
-	remote_create_ok->set_disabled(in_new_text.strip_edges().is_empty());
-}
-
-int VersionControlEditorPlugin::_get_item_count(Tree *in_tree_arg) {
-	if (!in_tree_arg->get_root()) {
-		return 0;
-	}
-	return in_tree_arg->get_root()->get_children().size();
-}
-
-void VersionControlEditorPlugin::_refresh_stage_area() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	staged_files->get_root()->clear_children();
-	unstaged_files->get_root()->clear_children();
-
-	List<EditorVCSInterface::StatusFile> status_files = EditorVCSInterface::get_singleton()->get_modified_files_data();
-	for (const EditorVCSInterface::StatusFile &sf : status_files) {
-		if (sf.area == EditorVCSInterface::TREE_AREA_STAGED) {
-			_add_new_item(staged_files, sf.file_path, sf.change_type);
-		} else if (sf.area == EditorVCSInterface::TREE_AREA_UNSTAGED) {
-			_add_new_item(unstaged_files, sf.file_path, sf.change_type);
-		}
-	}
-
-	staged_files->queue_redraw();
-	unstaged_files->queue_redraw();
-
-	int total_changes = status_files.size();
-	String commit_tab_title = TTR("Commit") + (total_changes > 0 ? " (" + itos(total_changes) + ")" : "");
-	version_commit_dock->set_name(commit_tab_title);
-}
-
-void VersionControlEditorPlugin::_discard_file(const String &in_file_path, EditorVCSInterface::ChangeType in_change) {
-	CHECK_PLUGIN_INITIALIZED();
-
-	if (in_change == EditorVCSInterface::CHANGE_TYPE_NEW) {
-		Ref<DirAccess> dir = DirAccess::create(DirAccess::ACCESS_RESOURCES);
-		dir->remove(in_file_path);
-	} else {
-		CHECK_PLUGIN_INITIALIZED();
-		EditorVCSInterface::get_singleton()->discard_file(in_file_path);
-	}
-	// FIXIT: The project.orblit file shows weird behavior
-	EditorFileSystem::get_singleton()->update_file(in_file_path);
-}
-
-void VersionControlEditorPlugin::_confirm_discard_all() {
-	discard_all_confirm->popup_centered();
-}
-
-void VersionControlEditorPlugin::_discard_all() {
-	TreeItem *file_entry = unstaged_files->get_root()->get_first_child();
-	while (file_entry) {
-		String file_path = file_entry->get_meta(CACHED_NAME("file_path"));
-		EditorVCSInterface::ChangeType change = (EditorVCSInterface::ChangeType)(int)file_entry->get_meta(CACHED_NAME("change_type"));
-		_discard_file(file_path, change);
-
-		file_entry = file_entry->get_next();
-	}
-	_refresh_stage_area();
-}
-
-void VersionControlEditorPlugin::_add_new_item(Tree *in_tree_arg, const String &in_file_path, EditorVCSInterface::ChangeType in_change) {
-	String change_text = in_file_path + " (" + change_type_to_strings[in_change] + ")";
-
-	TreeItem *new_item = in_tree_arg->create_item();
-	new_item->set_text(0, change_text);
-	new_item->set_icon(0, change_type_to_icon[in_change]);
-	new_item->set_meta(CACHED_NAME("file_path"), in_file_path);
-	new_item->set_meta(CACHED_NAME("change_type"), in_change);
-	new_item->set_custom_color(0, change_type_to_color[in_change]);
-
-	new_item->add_button(0, EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("File"), EditorStringName(EditorIcons)), BUTTON_TYPE_OPEN, false, TTR("Open in editor"));
-	if (in_tree_arg == unstaged_files) {
-		new_item->add_button(0, EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("Close"), EditorStringName(EditorIcons)), BUTTON_TYPE_DISCARD, false, TTR("Discard changes"));
-	}
-}
-
-void VersionControlEditorPlugin::_fetch() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	EditorVCSInterface::get_singleton()->fetch(remote_select->get_selected_metadata());
-	_refresh_branch_list();
-}
-
-void VersionControlEditorPlugin::_pull() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	EditorVCSInterface::get_singleton()->pull(remote_select->get_selected_metadata());
-	_refresh_stage_area();
-	_refresh_branch_list();
-	_refresh_commit_list();
-	_clear_diff();
-	_update_opened_tabs();
-}
-
-void VersionControlEditorPlugin::_push() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	EditorVCSInterface::get_singleton()->push(remote_select->get_selected_metadata(), false);
-}
-
-void VersionControlEditorPlugin::_force_push() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	EditorVCSInterface::get_singleton()->push(remote_select->get_selected_metadata(), true);
-}
-
-void VersionControlEditorPlugin::_update_opened_tabs() {
-	Vector<EditorData::EditedScene> open_scenes = EditorNode::get_editor_data().get_edited_scenes();
-	for (int i = 0; i < open_scenes.size(); i++) {
-		if (open_scenes[i].root == nullptr) {
-			continue;
-		}
-		EditorNode::get_singleton()->reload_scene(open_scenes[i].path);
-	}
-}
-
-void VersionControlEditorPlugin::_move_all(Object *in_tree_arg) {
-	Tree *tree = Object::cast_to<Tree>(in_tree_arg);
-
-	TreeItem *file_entry = tree->get_root()->get_first_child();
-	while (file_entry) {
-		_move_item(tree, file_entry);
-
-		file_entry = file_entry->get_next();
-	}
-	_refresh_stage_area();
-}
-
-void VersionControlEditorPlugin::_load_diff(Object *in_tree_arg) {
-	CHECK_PLUGIN_INITIALIZED();
-
-	version_control_dock->make_visible();
-
-	Tree *tree = Object::cast_to<Tree>(in_tree_arg);
-	if (tree == staged_files) {
-		show_commit_diff_header = false;
-		String file_path = tree->get_selected()->get_meta(CACHED_NAME("file_path"));
-		diff_title->set_text(TTR("Staged Changes"));
-		diff_content = EditorVCSInterface::get_singleton()->get_diff(file_path, EditorVCSInterface::TREE_AREA_STAGED);
-	} else if (tree == unstaged_files) {
-		show_commit_diff_header = false;
-		String file_path = tree->get_selected()->get_meta(CACHED_NAME("file_path"));
-		diff_title->set_text(TTR("Unstaged Changes"));
-		diff_content = EditorVCSInterface::get_singleton()->get_diff(file_path, EditorVCSInterface::TREE_AREA_UNSTAGED);
-	} else if (tree == commit_list) {
-		show_commit_diff_header = true;
-		Dictionary meta_data = tree->get_selected()->get_metadata(0);
-		String commit_id = meta_data[CACHED_NAME("commit_id")];
-		String commit_title = meta_data[CACHED_NAME("commit_title")];
-		diff_title->set_text(commit_title);
-		diff_content = EditorVCSInterface::get_singleton()->get_diff(commit_id, EditorVCSInterface::TREE_AREA_COMMIT);
-	}
-	_display_diff(0);
-}
-
-void VersionControlEditorPlugin::_clear_diff() {
-	diff->clear();
-	diff_content.clear();
-	diff_title->set_text("");
-}
-
-void VersionControlEditorPlugin::_item_activated(Object *in_tree_arg) {
-	Tree *tree = Object::cast_to<Tree>(in_tree_arg);
-
-	_move_item(tree, tree->get_selected());
-	_refresh_stage_area();
-}
-
-void VersionControlEditorPlugin::_move_item(Tree *in_tree_arg, TreeItem *in_item) {
-	CHECK_PLUGIN_INITIALIZED();
-
-	if (in_tree_arg == staged_files) {
-		EditorVCSInterface::get_singleton()->unstage_file(in_item->get_meta(CACHED_NAME("file_path")));
-	} else {
-		EditorVCSInterface::get_singleton()->stage_file(in_item->get_meta(CACHED_NAME("file_path")));
-	}
-}
-
-void VersionControlEditorPlugin::_cell_button_pressed(Object *in_item, int in_column, int in_id_arg, int in_mouse_button_index) {
-	TreeItem *item = Object::cast_to<TreeItem>(in_item);
-	String file_path = item->get_meta(CACHED_NAME("file_path"));
-	EditorVCSInterface::ChangeType change = (EditorVCSInterface::ChangeType)(int)item->get_meta(CACHED_NAME("change_type"));
-
-	if (in_id_arg == BUTTON_TYPE_OPEN && change != EditorVCSInterface::CHANGE_TYPE_DELETED) {
-		Ref<DirAccess> dir = DirAccess::create(DirAccess::ACCESS_RESOURCES);
-		if (!dir->file_exists(file_path)) {
-			return;
-		}
-
-		file_path = "res://" + file_path;
-		if (ResourceLoader::get_resource_type(file_path) == "Prefab") {
-			EditorNode::get_singleton()->open_scene(file_path);
-		} else {
-			FileSystemDock::get_singleton()->navigate_to_path(file_path);
-		}
-
-	} else if (in_id_arg == BUTTON_TYPE_DISCARD) {
-		_discard_file(file_path, change);
-		_refresh_stage_area();
-	}
-}
-
-void VersionControlEditorPlugin::_display_diff(int in_idx_arg) {
-	DiffViewType diff_view = (DiffViewType)diff_view_type_select->get_selected();
-
-	diff->clear();
-
-	if (show_commit_diff_header) {
-		Dictionary meta_data = commit_list->get_selected()->get_metadata(0);
-		String commit_id = meta_data[CACHED_NAME("commit_id")];
-		String commit_subtitle = meta_data[CACHED_NAME("commit_subtitle")];
-		String commit_author = meta_data[CACHED_NAME("commit_author")];
-		String commit_date_string = meta_data[CACHED_NAME("commit_date_string")];
-
-		diff->push_font(EditorNode::get_singleton()->get_editor_theme()->get_font(CACHED_NAME("doc_bold"), EditorStringName(EditorFonts)));
-		diff->push_color(EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("accent_color"), EditorStringName(Editor)));
-		diff->add_text(TTR("Commit:") + " " + commit_id);
-		diff->add_newline();
-		diff->add_text(TTR("Author:") + " " + commit_author);
-		diff->add_newline();
-		diff->add_text(TTR("Date:") + " " + commit_date_string);
-		diff->add_newline();
-		if (!commit_subtitle.is_empty()) {
-			diff->add_text(TTR("Subtitle:") + " " + commit_subtitle);
-			diff->add_newline();
-		}
-		diff->add_newline();
-		diff->pop();
-		diff->pop();
-	}
-
-	for (const EditorVCSInterface::DiffFile &diff_file : diff_content) {
-		diff->push_font(EditorNode::get_singleton()->get_editor_theme()->get_font(CACHED_NAME("doc_bold"), EditorStringName(EditorFonts)));
-		diff->push_color(EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("accent_color"), EditorStringName(Editor)));
-		diff->add_text(TTR("File:") + " " + diff_file.new_file);
-		diff->pop();
-		diff->pop();
-
-		diff->push_font(EditorNode::get_singleton()->get_editor_theme()->get_font(CACHED_NAME("status_source"), EditorStringName(EditorFonts)));
-		for (EditorVCSInterface::DiffHunk hunk : diff_file.diff_hunks) {
-			String old_start = String::num_int64(hunk.old_start);
-			String new_start = String::num_int64(hunk.new_start);
-			String old_lines = String::num_int64(hunk.old_lines);
-			String new_lines = String::num_int64(hunk.new_lines);
-
-			diff->add_newline();
-			diff->append_text("[center]@@ " + old_start + "," + old_lines + " " + new_start + "," + new_lines + " @@[/center]");
-			diff->add_newline();
-
-			switch (diff_view) {
-				case DIFF_VIEW_TYPE_SPLIT:
-					_display_diff_split_view(hunk.diff_lines);
-					break;
-				case DIFF_VIEW_TYPE_UNIFIED:
-					_display_diff_unified_view(hunk.diff_lines);
-					break;
-			}
-			diff->add_newline();
-		}
-		diff->pop();
-
-		diff->add_newline();
-	}
-}
-
-void VersionControlEditorPlugin::_display_diff_split_view(List<EditorVCSInterface::DiffLine> &in_diff_content) {
-	LocalVector<EditorVCSInterface::DiffLine> parsed_diff;
-
-	for (EditorVCSInterface::DiffLine diff_line : in_diff_content) {
-		String line = diff_line.content.strip_edges(false, true);
-
-		if (diff_line.new_line_no >= 0 && diff_line.old_line_no >= 0) {
-			diff_line.new_text = line;
-			diff_line.old_text = line;
-			parsed_diff.push_back(diff_line);
-		} else if (diff_line.new_line_no == -1) {
-			diff_line.new_text = "";
-			diff_line.old_text = line;
-			parsed_diff.push_back(diff_line);
-		} else if (diff_line.old_line_no == -1) {
-			int32_t j = (int32_t)parsed_diff.size() - 1;
-			while (j >= 0 && parsed_diff[j].new_line_no == -1) {
-				j--;
-			}
-
-			if (j == (int32_t)parsed_diff.size() - 1) {
-				// no lines are modified
-				diff_line.new_text = line;
-				diff_line.old_text = "";
-				parsed_diff.push_back(diff_line);
-			} else {
-				// lines are modified
-				EditorVCSInterface::DiffLine modified_line = parsed_diff[j + 1];
-				modified_line.new_text = line;
-				modified_line.new_line_no = diff_line.new_line_no;
-				parsed_diff[j + 1] = modified_line;
-			}
-		}
-	}
-
-	diff->push_table(6);
-	/*
-		[cell]Old Line No[/cell]
-		[cell]prefix[/cell]
-		[cell]Old Code[/cell]
-
-		[cell]New Line No[/cell]
-		[cell]prefix[/cell]
-		[cell]New Line[/cell]
-	*/
-
-	diff->set_table_column_expand(2, true);
-	diff->set_table_column_expand(5, true);
-
-	for (uint32_t i = 0; i < parsed_diff.size(); i++) {
-		EditorVCSInterface::DiffLine diff_line = parsed_diff[i];
-
-		bool has_change = diff_line.status != " ";
-		static const Color red = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("error_color"), EditorStringName(Editor));
-		static const Color green = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("success_color"), EditorStringName(Editor));
-		static const Color white = EditorNode::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), CACHED_NAME("Label")) * Color(1, 1, 1, 0.6);
-
-		if (diff_line.old_line_no >= 0) {
-			diff->push_cell();
-			diff->push_color(has_change ? red : white);
-			diff->add_text(String::num_int64(diff_line.old_line_no));
-			diff->pop();
-			diff->pop();
-
-			diff->push_cell();
-			diff->push_color(has_change ? red : white);
-			diff->add_text(has_change ? "-|" : " |");
-			diff->pop();
-			diff->pop();
-
-			diff->push_cell();
-			diff->push_color(has_change ? red : white);
-			diff->add_text(diff_line.old_text);
-			diff->pop();
-			diff->pop();
-
-		} else {
-			diff->push_cell();
-			diff->pop();
-
-			diff->push_cell();
-			diff->pop();
-
-			diff->push_cell();
-			diff->pop();
-		}
-
-		if (diff_line.new_line_no >= 0) {
-			diff->push_cell();
-			diff->push_color(has_change ? green : white);
-			diff->add_text(String::num_int64(diff_line.new_line_no));
-			diff->pop();
-			diff->pop();
-
-			diff->push_cell();
-			diff->push_color(has_change ? green : white);
-			diff->add_text(has_change ? "+|" : " |");
-			diff->pop();
-			diff->pop();
-
-			diff->push_cell();
-			diff->push_color(has_change ? green : white);
-			diff->add_text(diff_line.new_text);
-			diff->pop();
-			diff->pop();
-		} else {
-			diff->push_cell();
-			diff->pop();
-
-			diff->push_cell();
-			diff->pop();
-
-			diff->push_cell();
-			diff->pop();
-		}
-	}
-	diff->pop();
-}
-
-void VersionControlEditorPlugin::_display_diff_unified_view(List<EditorVCSInterface::DiffLine> &in_diff_content) {
-	diff->push_table(4);
-	diff->set_table_column_expand(3, true);
-
-	/*
-		[cell]Old Line No[/cell]
-		[cell]New Line No[/cell]
-		[cell]status[/cell]
-		[cell]code[/cell]
-	*/
-	for (const EditorVCSInterface::DiffLine &diff_line : in_diff_content) {
-		String line = diff_line.content.strip_edges(false, true);
-
-		Color color;
-		if (diff_line.status == "+") {
-			color = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("success_color"), EditorStringName(Editor));
-		} else if (diff_line.status == "-") {
-			color = EditorNode::get_singleton()->get_editor_theme()->get_color(CACHED_NAME("error_color"), EditorStringName(Editor));
-		} else {
-			color = EditorNode::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), CACHED_NAME("Label"));
-			color *= Color(1, 1, 1, 0.6);
-		}
-
-		diff->push_cell();
-		diff->push_color(color);
-		diff->push_indent(1);
-		diff->add_text(diff_line.old_line_no >= 0 ? String::num_int64(diff_line.old_line_no) : "");
-		diff->pop();
-		diff->pop();
-		diff->pop();
-
-		diff->push_cell();
-		diff->push_color(color);
-		diff->push_indent(1);
-		diff->add_text(diff_line.new_line_no >= 0 ? String::num_int64(diff_line.new_line_no) : "");
-		diff->pop();
-		diff->pop();
-		diff->pop();
-
-		diff->push_cell();
-		diff->push_color(color);
-		diff->add_text(diff_line.status != "" ? diff_line.status + "|" : " |");
-		diff->pop();
-		diff->pop();
-
-		diff->push_cell();
-		diff->push_color(color);
-		diff->add_text(line);
-		diff->pop();
-		diff->pop();
-	}
-
-	diff->pop();
-}
-
-void VersionControlEditorPlugin::_update_commit_button() {
-	commit_button->set_disabled(commit_message->get_text().strip_edges().is_empty());
-	if (toggle_amend_commit->is_pressed()) {
-		commit_button->set_text(TTR("Amend Commit Changes"));
-	} else {
-		commit_button->set_text(TTR("Commit Changes"));
-	}
-}
-
-void VersionControlEditorPlugin::_remove_branch() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	EditorVCSInterface::get_singleton()->remove_branch(branch_to_remove);
-	branch_to_remove.clear();
-
-	_refresh_branch_list();
-}
-
-void VersionControlEditorPlugin::_remove_remote() {
-	CHECK_PLUGIN_INITIALIZED();
-
-	EditorVCSInterface::get_singleton()->remove_remote(remote_to_remove);
-	remote_to_remove.clear();
-
-	_refresh_remote_list();
-}
-
-void VersionControlEditorPlugin::_extra_option_selected(int in_index) {
-	CHECK_PLUGIN_INITIALIZED();
-
-	switch ((ExtraOption)in_index) {
-		case EXTRA_OPTION_FORCE_PUSH:
-			_force_push();
-			break;
-		case EXTRA_OPTION_CREATE_BRANCH:
-			branch_create_confirm->popup_centered();
-			break;
-		case EXTRA_OPTION_CREATE_REMOTE:
-			remote_create_confirm->popup_centered();
-			break;
-	}
-}
-
-void VersionControlEditorPlugin::_popup_branch_remove_confirm(int in_index) {
-	branch_to_remove = extra_options_remove_branch_list->get_item_text(in_index);
-
-	branch_remove_confirm->set_text(vformat(TTR("Do you want to remove the %s branch?"), branch_to_remove));
-	branch_remove_confirm->popup_centered();
-}
-
-void VersionControlEditorPlugin::_popup_remote_remove_confirm(int in_index) {
-	remote_to_remove = extra_options_remove_remote_list->get_item_text(in_index);
-
-	remote_remove_confirm->set_text(vformat(TTR("Do you want to remove the %s remote?"), branch_to_remove));
-	remote_remove_confirm->popup_centered();
-}
-
-void VersionControlEditorPlugin::_update_extra_options() {
-	extra_options_remove_branch_list->clear();
-	for (int i = 0; i < branch_select->get_item_count(); i++) {
-		extra_options_remove_branch_list->add_icon_item(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("VcsBranches"), EditorStringName(EditorIcons)), branch_select->get_item_text(branch_select->get_item_id(i)));
-	}
-	extra_options_remove_branch_list->update_canvas_items();
-
-	extra_options_remove_remote_list->clear();
-	for (int i = 0; i < remote_select->get_item_count(); i++) {
-		extra_options_remove_remote_list->add_icon_item(EditorNode::get_singleton()->get_editor_theme()->get_icon(CACHED_NAME("ArrowUp"), EditorStringName(EditorIcons)), remote_select->get_item_text(remote_select->get_item_id(i)));
-	}
-	extra_options_remove_remote_list->update_canvas_items();
-}
-
-bool VersionControlEditorPlugin::_is_staging_area_empty() {
-	return staged_files->get_root()->get_child_count() == 0;
-}
-
-void VersionControlEditorPlugin::_commit_message_gui_input(const Ref<InputEvent> &in_event) {
-	if (!commit_message->has_focus()) {
-		return;
-	}
-	if (commit_message->get_text().strip_edges().is_empty()) {
-		// Do not allow empty commit messages.
-		return;
-	}
-	const Ref<InputEventKey> k = in_event;
-
-	if (k.is_valid() && k->is_pressed()) {
-		if (ED_IS_SHORTCUT("version_control/commit", in_event)) {
-			if (_is_staging_area_empty()) {
-				// Stage all files only when no files were previously staged.
-				_move_all(unstaged_files);
-			}
-
-			_commit();
-
-			commit_message->accept_event();
-		}
-	}
-}
-
-void VersionControlEditorPlugin::_toggle_vcs_integration(bool in_toggled) {
-	if (in_toggled) {
-		_initialize_vcs();
-	} else {
-		shut_down();
-	}
-}
-
-void VersionControlEditorPlugin::fetch_available_vcs_plugin_names() {
-	available_plugins.clear();
-	ClassRegistry::get_direct_inheriters_from_class(EditorVCSInterface::get_static_class_name(), &available_plugins);
-}
-
-void VersionControlEditorPlugin::register_editor() {
-	EditorDockManager::get_singleton()->add_dock(version_commit_dock);
-	EditorDockManager::get_singleton()->add_dock(version_control_dock);
-	version_control_dock->close();
-
-	_set_vcs_ui_state(true);
-}
-
-void VersionControlEditorPlugin::shut_down() {
-	if (!EditorVCSInterface::get_singleton()) {
-		return;
-	}
-
-	if (EditorFileSystem::get_singleton()->is_connected(CACHED_NAME("filesystem_changed"), member_callable(this, &VersionControlEditorPlugin::_refresh_stage_area))) {
-		EditorFileSystem::get_singleton()->disconnect(CACHED_NAME("filesystem_changed"), member_callable(this, &VersionControlEditorPlugin::_refresh_stage_area));
-	}
-
-	EditorVCSInterface::get_singleton()->shut_down();
-	heap_delete(EditorVCSInterface::get_singleton());
-	EditorVCSInterface::set_singleton(nullptr);
-
-	EditorDockManager::get_singleton()->remove_dock(version_commit_dock);
-	EditorDockManager::get_singleton()->remove_dock(version_control_dock);
-
-	_set_vcs_ui_state(false);
 }
 
 VersionControlEditorPlugin::VersionControlEditorPlugin() {
 	singleton = this;
 
 	version_control_actions = heap_new(PopupMenu);
+	_build_dialogs();
+	_build_commit_dock();
+	_build_version_control_dock();
+	EditorNode::get_singleton()->get_gui_base()->connect(SCENE_NAME(theme_changed), member_callable(this, &VersionControlEditorPlugin::_update_theme));
+}
 
-	metadata_dialog = heap_new(ConfirmationDialog);
-	metadata_dialog->set_title(TTR("Create Version Control Metadata"));
-	metadata_dialog->set_min_size(Size2(200, 40));
+VersionControlEditorPlugin::~VersionControlEditorPlugin() {
+	shut_down();
+	heap_delete(version_commit_dock);
+	heap_delete(version_control_dock);
+	heap_delete(version_control_actions);
+}
+
+void VersionControlEditorPlugin::_build_dialogs() {
+	Control *base = EditorInterface::get_singleton()->get_base_control();
+
+	metadata_dialog = heap_new(VCSMetadataDialog);
 	metadata_dialog->get_ok_button()->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_create_vcs_metadata_files));
-	EditorInterface::get_singleton()->get_base_control()->add_child(metadata_dialog);
+	base->add_child(metadata_dialog);
 
-	VBoxContainer *metadata_vb = heap_new(VBoxContainer);
-	metadata_dialog->add_child(metadata_vb);
+	set_up_dialog = heap_new(VCSSetUpDialog);
+	base->add_child(set_up_dialog);
+	set_up_dialog->get_ok_button()->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_set_credentials));
+	set_up_dialog->connection_toggle()->connect(SCENE_NAME(toggled), member_callable(this, &VersionControlEditorPlugin::_toggle_vcs_integration));
+}
 
-	HBoxContainer *metadata_hb = heap_new(HBoxContainer);
-	metadata_hb->set_custom_minimum_size(Size2(200, 20));
-	metadata_vb->add_child(metadata_hb);
-
-	Label *l = heap_new(Label);
-	l->set_text(TTR("Create VCS metadata files for:"));
-	metadata_hb->add_child(l);
-
-	metadata_selection = heap_new(OptionButton);
-	metadata_selection->set_custom_minimum_size(Size2(100, 20));
-	metadata_selection->add_item("Git", (int)EditorVCSInterface::VCSMetadata::GIT);
-	metadata_selection->select(metadata_selection->get_item_index((int)EditorVCSInterface::VCSMetadata::GIT));
-	metadata_hb->add_child(metadata_selection);
-
-	l = heap_new(Label);
-	l->set_text(TTR("Existing VCS metadata files will be overwritten."));
-	metadata_vb->add_child(l);
-
-	set_up_dialog = heap_new(AcceptDialog);
-	set_up_dialog->set_title(TTR("Local Settings"));
-	set_up_dialog->set_min_size(Size2(600, 100));
-	set_up_dialog->add_cancel_button("Cancel");
-	set_up_dialog->set_hide_on_ok(true);
-	EditorInterface::get_singleton()->get_base_control()->add_child(set_up_dialog);
-
-	Button *set_up_apply_button = set_up_dialog->get_ok_button();
-	set_up_apply_button->set_text(TTR("Apply"));
-	set_up_apply_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_set_credentials));
-
-	set_up_vbc = heap_new(VBoxContainer);
-	set_up_vbc->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	set_up_dialog->add_child(set_up_vbc);
-
-	HBoxContainer *set_up_hbc = heap_new(HBoxContainer);
-	set_up_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_vbc->add_child(set_up_hbc);
-
-	Label *set_up_vcs_label = heap_new(Label);
-	set_up_vcs_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_vcs_label->set_text(TTR("VCS Provider"));
-	set_up_hbc->add_child(set_up_vcs_label);
-
-	set_up_choice = heap_new(OptionButton);
-	set_up_choice->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_hbc->add_child(set_up_choice);
-
-	HBoxContainer *toggle_vcs_hbc = heap_new(HBoxContainer);
-	toggle_vcs_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_vbc->add_child(toggle_vcs_hbc);
-
-	Label *toggle_vcs_label = heap_new(Label);
-	toggle_vcs_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	toggle_vcs_label->set_text(TTR("Connect to VCS"));
-	toggle_vcs_hbc->add_child(toggle_vcs_label);
-
-	toggle_vcs_choice = heap_new(CheckButton);
-	toggle_vcs_choice->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	toggle_vcs_choice->set_pressed_no_signal(false);
-	toggle_vcs_choice->connect(SCENE_NAME(toggled), member_callable(this, &VersionControlEditorPlugin::_toggle_vcs_integration));
-	toggle_vcs_hbc->add_child(toggle_vcs_choice);
-
-	set_up_vbc->add_child(heap_new(HSeparator));
-
-	set_up_settings_vbc = heap_new(VBoxContainer);
-	set_up_settings_vbc->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	set_up_vbc->add_child(set_up_settings_vbc);
-
-	Label *remote_login = heap_new(Label);
-	remote_login->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_login->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	remote_login->set_text(TTR("Remote Login"));
-	set_up_settings_vbc->add_child(remote_login);
-
-	HBoxContainer *set_up_username_input = heap_new(HBoxContainer);
-	set_up_username_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_settings_vbc->add_child(set_up_username_input);
-
-	Label *set_up_username_label = heap_new(Label);
-	set_up_username_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_username_label->set_text(TTR("Username"));
-	set_up_username_input->add_child(set_up_username_label);
-
-	set_up_username = heap_new(LineEdit);
-	set_up_username->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_username->set_text(GET_EDITOR_SETTING("version_control/username"));
-	set_up_username->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_set_up_warning));
-	set_up_username_input->add_child(set_up_username);
-
-	HBoxContainer *set_up_password_input = heap_new(HBoxContainer);
-	set_up_password_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_settings_vbc->add_child(set_up_password_input);
-
-	Label *set_up_password_label = heap_new(Label);
-	set_up_password_label->set_text(TTR("Password"));
-	set_up_password_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_password_input->add_child(set_up_password_label);
-
-	set_up_password = heap_new(LineEdit);
-	set_up_password->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_password->set_secret(true);
-	set_up_password->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_set_up_warning));
-	set_up_password_input->add_child(set_up_password);
-
-	const String home_dir = OS::get_singleton()->has_environment("HOME") ? OS::get_singleton()->get_environment("HOME") : OS::get_singleton()->get_system_dir(OS::SYSTEM_DIR_DOCUMENTS);
-
-	HBoxContainer *set_up_ssh_public_key_input = heap_new(HBoxContainer);
-	set_up_ssh_public_key_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_settings_vbc->add_child(set_up_ssh_public_key_input);
-
-	Label *set_up_ssh_public_key_label = heap_new(Label);
-	set_up_ssh_public_key_label->set_text(TTR("SSH Public Key Path"));
-	set_up_ssh_public_key_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_public_key_input->add_child(set_up_ssh_public_key_label);
-
-	HBoxContainer *set_up_ssh_public_key_input_hbc = heap_new(HBoxContainer);
-	set_up_ssh_public_key_input_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_public_key_input->add_child(set_up_ssh_public_key_input_hbc);
-
-	set_up_ssh_public_key_path = heap_new(LineEdit);
-	set_up_ssh_public_key_path->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_public_key_path->set_accessibility_name(TTRC("SSH Public Key Path"));
-	set_up_ssh_public_key_path->set_text(GET_EDITOR_SETTING("version_control/ssh_public_key_path"));
-	set_up_ssh_public_key_path->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_set_up_warning));
-	set_up_ssh_public_key_input_hbc->add_child(set_up_ssh_public_key_path);
-
-	set_up_ssh_public_key_file_dialog = heap_new(EditorFileDialog);
-	set_up_ssh_public_key_file_dialog->set_access(FileDialog::ACCESS_FILESYSTEM);
-	set_up_ssh_public_key_file_dialog->set_file_mode(FileDialog::FILE_MODE_OPEN_FILE);
-	set_up_ssh_public_key_file_dialog->set_show_hidden_files(true);
-	set_up_ssh_public_key_file_dialog->set_current_dir(home_dir);
-	set_up_ssh_public_key_file_dialog->connect(CACHED_NAME("file_selected"), member_callable(this, &VersionControlEditorPlugin::_ssh_public_key_selected));
-	set_up_ssh_public_key_input_hbc->add_child(set_up_ssh_public_key_file_dialog);
-
-	select_public_path_button = heap_new(Button);
-	select_public_path_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_popup_file_dialog).bind(set_up_ssh_public_key_file_dialog));
-	select_public_path_button->set_tooltip_text(TTR("Select SSH public key path"));
-	select_public_path_button->set_accessibility_name(TTRC("Select SSH public key path"));
-	set_up_ssh_public_key_input_hbc->add_child(select_public_path_button);
-
-	HBoxContainer *set_up_ssh_private_key_input = heap_new(HBoxContainer);
-	set_up_ssh_private_key_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_settings_vbc->add_child(set_up_ssh_private_key_input);
-
-	Label *set_up_ssh_private_key_label = heap_new(Label);
-	set_up_ssh_private_key_label->set_text(TTR("SSH Private Key Path"));
-	set_up_ssh_private_key_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_private_key_input->add_child(set_up_ssh_private_key_label);
-
-	HBoxContainer *set_up_ssh_private_key_input_hbc = heap_new(HBoxContainer);
-	set_up_ssh_private_key_input_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_private_key_input->add_child(set_up_ssh_private_key_input_hbc);
-
-	set_up_ssh_private_key_path = heap_new(LineEdit);
-	set_up_ssh_private_key_path->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_private_key_path->set_text(GET_EDITOR_SETTING("version_control/ssh_private_key_path"));
-	set_up_ssh_private_key_path->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_set_up_warning));
-	set_up_ssh_private_key_path->set_accessibility_name(TTRC("SSH Private Key Path"));
-	set_up_ssh_private_key_input_hbc->add_child(set_up_ssh_private_key_path);
-
-	set_up_ssh_private_key_file_dialog = heap_new(EditorFileDialog);
-	set_up_ssh_private_key_file_dialog->set_access(FileDialog::ACCESS_FILESYSTEM);
-	set_up_ssh_private_key_file_dialog->set_file_mode(FileDialog::FILE_MODE_OPEN_FILE);
-	set_up_ssh_private_key_file_dialog->set_show_hidden_files(true);
-	set_up_ssh_private_key_file_dialog->set_current_dir(home_dir);
-	set_up_ssh_private_key_file_dialog->connect("file_selected", member_callable(this, &VersionControlEditorPlugin::_ssh_private_key_selected));
-	set_up_ssh_private_key_input_hbc->add_child(set_up_ssh_private_key_file_dialog);
-
-	select_private_path_button = heap_new(Button);
-	select_private_path_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_popup_file_dialog).bind(set_up_ssh_private_key_file_dialog));
-	select_private_path_button->set_tooltip_text(TTR("Select SSH private key path"));
-	set_up_ssh_private_key_input_hbc->add_child(select_private_path_button);
-
-	HBoxContainer *set_up_ssh_passphrase_input = heap_new(HBoxContainer);
-	set_up_ssh_passphrase_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_settings_vbc->add_child(set_up_ssh_passphrase_input);
-
-	Label *set_up_ssh_passphrase_label = heap_new(Label);
-	set_up_ssh_passphrase_label->set_text(TTR("SSH Passphrase"));
-	set_up_ssh_passphrase_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_passphrase_input->add_child(set_up_ssh_passphrase_label);
-
-	set_up_ssh_passphrase = heap_new(LineEdit);
-	set_up_ssh_passphrase->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_ssh_passphrase->set_secret(true);
-	set_up_ssh_passphrase->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_set_up_warning));
-	set_up_ssh_passphrase->set_accessibility_name(TTRC("SSH Passphrase"));
-	set_up_ssh_passphrase_input->add_child(set_up_ssh_passphrase);
-
-	set_up_warning_text = heap_new(Label);
-	set_up_warning_text->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-	set_up_warning_text->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	set_up_warning_text->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	set_up_settings_vbc->add_child(set_up_warning_text);
-
+void VersionControlEditorPlugin::_build_commit_dock() {
 	version_commit_dock = heap_new(EditorDock);
 	version_commit_dock->set_visible(false);
 	version_commit_dock->set_name(TTRC("Commit"));
@@ -1186,31 +82,58 @@ VersionControlEditorPlugin::VersionControlEditorPlugin() {
 	version_commit_dock->set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("docks/open_version_control", TTRC("Open Version Control Dock")));
 	version_commit_dock->set_default_slot(EditorDock::DOCK_SLOT_RIGHT_UL);
 
-	VBoxContainer *dock_vb = heap_new(VBoxContainer);
-	version_commit_dock->add_child(dock_vb);
+	VBoxContainer *column = heap_new(VBoxContainer);
+	version_commit_dock->add_child(column);
+	_build_change_lists(column);
 
-	VBoxContainer *unstage_area = heap_new(VBoxContainer);
-	unstage_area->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-	unstage_area->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	dock_vb->add_child(unstage_area);
+	commit_box = heap_new(VCSCommitBox);
+	column->add_child(commit_box);
+	commit_box->message_edit()->connect(SCENE_NAME(gui_input), member_callable(this, &VersionControlEditorPlugin::_commit_message_gui_input));
+	commit_box->button()->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_commit));
 
-	HBoxContainer *unstage_title = heap_new(HBoxContainer);
-	unstage_area->add_child(unstage_title);
+	column->add_child(heap_new(HSeparator));
 
-	Label *unstage_label = heap_new(Label);
-	unstage_label->set_text(TTR("Unstaged Changes"));
-	unstage_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	unstage_title->add_child(unstage_label);
+	history = heap_new(VCSHistoryList);
+	column->add_child(history);
+	history->page_size_select()->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_refresh_commit_list).unbind(1));
+	history->commits()->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_load_diff).bind(history->commits()));
 
-	refresh_button = heap_new(Button);
-	refresh_button->set_tooltip_text(TTR("Detect new changes"));
-	refresh_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	refresh_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_stage_area));
-	refresh_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_commit_list));
-	refresh_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_branch_list));
-	refresh_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_remote_list));
-	unstage_title->add_child(refresh_button);
+	ref_bar = heap_new(VCSRefBar);
+	column->add_child(ref_bar);
+	_connect_ref_bar();
+}
 
+void VersionControlEditorPlugin::_build_change_lists(VBoxContainer *in_column) {
+	unstaged = heap_new(VCSChangeList(TTR("Unstaged Changes")));
+	in_column->add_child(unstaged);
+	Button *refresh = unstaged->add_header_button("Reload", TTR("Detect new changes"));
+	refresh->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_all));
+
+	_build_discard_confirm(in_column);
+	Button *discard_all = unstaged->add_header_button("Close", TTR("Discard all changes"));
+	discard_all->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_confirm_discard_all));
+
+	Button *stage_all = unstaged->add_header_button("MoveDown", TTR("Stage all changes"));
+	stage_all->set_accessibility_name(TTRC("Stage all changes"));
+	stage_all->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_move_all).bind(unstaged->files()));
+
+	staged = heap_new(VCSChangeList(TTR("Staged Changes")));
+	in_column->add_child(staged);
+	Button *unstage_all = staged->add_header_button("MoveUp", TTR("Unstage all changes"));
+	unstage_all->set_accessibility_name(TTRC("Unstage all changes"));
+	unstage_all->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_move_all).bind(staged->files()));
+
+	for (VCSChangeList *list : { unstaged, staged }) {
+		list->add_row_button("File", VCSChangeList::BUTTON_TYPE_OPEN, TTR("Open in editor"));
+		Tree *tree = list->files();
+		tree->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_load_diff).bind(tree));
+		tree->connect(CACHED_NAME("item_activated"), member_callable(this, &VersionControlEditorPlugin::_item_activated).bind(tree));
+		tree->connect(CACHED_NAME("button_clicked"), member_callable(this, &VersionControlEditorPlugin::_cell_button_pressed));
+	}
+	unstaged->add_row_button("Close", VCSChangeList::BUTTON_TYPE_DISCARD, TTR("Discard changes"));
+}
+
+void VersionControlEditorPlugin::_build_discard_confirm(VBoxContainer *in_column) {
 	discard_all_confirm = heap_new(AcceptDialog);
 	discard_all_confirm->set_flag(Window::FLAG_RESIZE_DISABLED, true);
 	discard_all_confirm->set_title(TTR("Discard all changes"));
@@ -1219,301 +142,29 @@ VersionControlEditorPlugin::VersionControlEditorPlugin() {
 	discard_all_confirm->set_hide_on_ok(true);
 	discard_all_confirm->set_ok_button_text(TTR("Permanentally delete my changes"));
 	discard_all_confirm->add_cancel_button();
-	dock_vb->add_child(discard_all_confirm);
-
+	in_column->add_child(discard_all_confirm);
 	discard_all_confirm->get_ok_button()->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_discard_all));
+}
 
-	discard_all_button = heap_new(Button);
-	discard_all_button->set_tooltip_text(TTR("Discard all changes"));
-	discard_all_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_confirm_discard_all));
-	discard_all_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	unstage_title->add_child(discard_all_button);
+void VersionControlEditorPlugin::_connect_ref_bar() {
+	VCSRefBarActions actions;
+	actions.branch_picked = member_callable(this, &VersionControlEditorPlugin::_branch_item_selected);
+	actions.option_picked = member_callable(this, &VersionControlEditorPlugin::_extra_option_selected);
+	actions.branch_removal_picked = member_callable(this, &VersionControlEditorPlugin::_popup_branch_remove_confirm);
+	actions.remote_removal_picked = member_callable(this, &VersionControlEditorPlugin::_popup_remote_remove_confirm);
+	actions.refresh_branches = member_callable(this, &VersionControlEditorPlugin::_refresh_branch_list);
+	actions.refresh_remotes = member_callable(this, &VersionControlEditorPlugin::_refresh_remote_list);
+	actions.fetch = member_callable(this, &VersionControlEditorPlugin::_fetch);
+	actions.pull = member_callable(this, &VersionControlEditorPlugin::_pull);
+	actions.push = member_callable(this, &VersionControlEditorPlugin::_push);
+	actions.create_branch = member_callable(this, &VersionControlEditorPlugin::_create_branch);
+	actions.create_remote = member_callable(this, &VersionControlEditorPlugin::_create_remote);
+	actions.remove_branch = member_callable(this, &VersionControlEditorPlugin::_remove_branch);
+	actions.remove_remote = member_callable(this, &VersionControlEditorPlugin::_remove_remote);
+	ref_bar->connect_actions(actions);
+}
 
-	stage_all_button = heap_new(Button);
-	stage_all_button->set_accessibility_name(TTRC("Stage all changes"));
-	stage_all_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	stage_all_button->set_tooltip_text(TTR("Stage all changes"));
-	unstage_title->add_child(stage_all_button);
-
-	unstaged_files = heap_new(Tree);
-	unstaged_files->set_select_mode(Tree::SELECT_ROW);
-	unstaged_files->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_load_diff).bind(unstaged_files));
-	unstaged_files->connect(CACHED_NAME("item_activated"), member_callable(this, &VersionControlEditorPlugin::_item_activated).bind(unstaged_files));
-	unstaged_files->connect(CACHED_NAME("button_clicked"), member_callable(this, &VersionControlEditorPlugin::_cell_button_pressed));
-	unstaged_files->create_item();
-	unstaged_files->set_hide_root(true);
-	unstaged_files->set_v_size_flags(Tree::SIZE_EXPAND_FILL);
-	unstaged_files->set_theme_type_variation("TreeSecondary");
-	unstage_area->add_child(unstaged_files);
-
-	VBoxContainer *stage_area = heap_new(VBoxContainer);
-	stage_area->set_v_size_flags(Control::SIZE_EXPAND_FILL);
-	stage_area->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	dock_vb->add_child(stage_area);
-
-	HBoxContainer *stage_title = heap_new(HBoxContainer);
-	stage_area->add_child(stage_title);
-
-	Label *stage_label = heap_new(Label);
-	stage_label->set_text(TTR("Staged Changes"));
-	stage_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	stage_title->add_child(stage_label);
-
-	unstage_all_button = heap_new(Button);
-	unstage_all_button->set_accessibility_name(TTRC("Unstage all changes"));
-	unstage_all_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	unstage_all_button->set_tooltip_text(TTR("Unstage all changes"));
-	stage_title->add_child(unstage_all_button);
-
-	staged_files = heap_new(Tree);
-	staged_files->set_select_mode(Tree::SELECT_ROW);
-	staged_files->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_load_diff).bind(staged_files));
-	staged_files->connect(CACHED_NAME("button_clicked"), member_callable(this, &VersionControlEditorPlugin::_cell_button_pressed));
-	staged_files->connect(CACHED_NAME("item_activated"), member_callable(this, &VersionControlEditorPlugin::_item_activated).bind(staged_files));
-	staged_files->create_item();
-	staged_files->set_hide_root(true);
-	staged_files->set_v_size_flags(Tree::SIZE_EXPAND_FILL);
-	staged_files->set_theme_type_variation("TreeSecondary");
-	stage_area->add_child(staged_files);
-
-	// Editor crashes if bind is null
-	unstage_all_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_move_all).bind(staged_files));
-	stage_all_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_move_all).bind(unstaged_files));
-
-	VBoxContainer *commit_area = heap_new(VBoxContainer);
-	dock_vb->add_child(commit_area);
-
-	Label *commit_label = heap_new(Label);
-	commit_label->set_text(TTR("Commit Message"));
-	commit_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	commit_area->add_child(commit_label);
-
-	commit_message = heap_new(TextEdit);
-	commit_message->set_accessibility_name(TTRC("Commit Message"));
-	commit_message->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	commit_message->set_h_grow_direction(Control::GrowDirection::GROW_DIRECTION_BEGIN);
-	commit_message->set_v_grow_direction(Control::GrowDirection::GROW_DIRECTION_END);
-	commit_message->set_custom_minimum_size(Size2(200, 100));
-	commit_message->set_line_wrapping_mode(TextEdit::LINE_WRAPPING_BOUNDARY);
-	commit_message->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_commit_button));
-	commit_message->connect(SCENE_NAME(gui_input), member_callable(this, &VersionControlEditorPlugin::_commit_message_gui_input));
-	commit_area->add_child(commit_message);
-
-	ED_SHORTCUT("version_control/commit", TTRC("Commit"), KeyModifierMask::CMD_OR_CTRL | Key::ENTER);
-
-	HBoxContainer *hbox = heap_new(HBoxContainer);
-	commit_area->add_child(hbox);
-
-	commit_button = heap_new(Button);
-	commit_button->set_h_size_flags(Tree::SIZE_EXPAND_FILL);
-	commit_button->set_text(TTR("Commit Changes"));
-	commit_button->set_disabled(true);
-	commit_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_commit));
-	hbox->add_child(commit_button);
-
-	toggle_amend_commit = heap_new(CheckButton);
-	toggle_amend_commit->set_text(TTR("Amend"));
-	toggle_amend_commit->set_pressed_no_signal(false);
-	toggle_amend_commit->connect(SCENE_NAME(toggled), member_callable(this, &VersionControlEditorPlugin::_toggle_amend_commit));
-	hbox->add_child(toggle_amend_commit);
-
-	dock_vb->add_child(heap_new(HSeparator));
-
-	HBoxContainer *commit_list_hbc = heap_new(HBoxContainer);
-	dock_vb->add_child(commit_list_hbc);
-
-	Label *commit_list_label = heap_new(Label);
-	commit_list_label->set_text(TTR("Commit List"));
-	commit_list_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	commit_list_hbc->add_child(commit_list_label);
-
-	commit_list_size_button = heap_new(OptionButton);
-	commit_list_size_button->set_tooltip_text(TTR("Commit list size"));
-	commit_list_size_button->add_item("10");
-	commit_list_size_button->set_item_metadata(0, 10);
-	commit_list_size_button->add_item("20");
-	commit_list_size_button->set_item_metadata(1, 20);
-	commit_list_size_button->add_item("30");
-	commit_list_size_button->set_item_metadata(2, 30);
-	commit_list_size_button->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_set_commit_list_size));
-	commit_list_hbc->add_child(commit_list_size_button);
-
-	commit_list = heap_new(Tree);
-	commit_list->set_custom_minimum_size(Size2(200, 160));
-	commit_list->create_item();
-	commit_list->set_hide_root(true);
-	commit_list->set_select_mode(Tree::SELECT_ROW);
-	commit_list->set_columns(2); // Commit message and author.
-	commit_list->set_column_custom_minimum_width(0, 40);
-	commit_list->set_column_custom_minimum_width(1, 20);
-	commit_list->set_theme_type_variation("TreeSecondary");
-	commit_list->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_load_diff).bind(commit_list));
-	dock_vb->add_child(commit_list);
-
-	HFlowContainer *menu_bar = heap_new(HFlowContainer);
-	menu_bar->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	menu_bar->set_v_size_flags(Control::SIZE_FILL);
-	dock_vb->add_child(menu_bar);
-
-	branch_select = heap_new(OptionButton);
-	branch_select->set_tooltip_text(TTR("Branches"));
-	branch_select->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	branch_select->set_clip_text(true);
-	branch_select->set_fit_to_longest_item(false);
-	branch_select->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_branch_item_selected));
-	branch_select->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_branch_list));
-	menu_bar->add_child(branch_select);
-
-	branch_create_confirm = heap_new(AcceptDialog);
-	branch_create_confirm->set_title(TTR("Create New Branch"));
-	branch_create_confirm->set_min_size(Size2(400, 100));
-	branch_create_confirm->set_hide_on_ok(true);
-	version_commit_dock->add_child(branch_create_confirm);
-
-	branch_create_ok = branch_create_confirm->get_ok_button();
-	branch_create_ok->set_text(TTR("Create"));
-	branch_create_ok->set_disabled(true);
-	branch_create_ok->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_create_branch));
-
-	branch_remove_confirm = heap_new(AcceptDialog);
-	branch_remove_confirm->set_flag(Window::FLAG_RESIZE_DISABLED, true);
-	branch_remove_confirm->set_title(TTR("Remove Branch"));
-	branch_remove_confirm->add_cancel_button();
-	version_commit_dock->add_child(branch_remove_confirm);
-
-	Button *branch_remove_ok = branch_remove_confirm->get_ok_button();
-	branch_remove_ok->set_text(TTR("Remove"));
-	branch_remove_ok->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_remove_branch));
-
-	VBoxContainer *branch_create_vbc = heap_new(VBoxContainer);
-	branch_create_vbc->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	branch_create_confirm->add_child(branch_create_vbc);
-
-	HBoxContainer *branch_create_hbc = heap_new(HBoxContainer);
-	branch_create_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	branch_create_vbc->add_child(branch_create_hbc);
-
-	Label *branch_create_name_label = heap_new(Label);
-	branch_create_name_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	branch_create_name_label->set_text(TTR("Branch Name"));
-	branch_create_hbc->add_child(branch_create_name_label);
-
-	branch_create_name_input = heap_new(LineEdit);
-	branch_create_name_input->set_accessibility_name(TTRC("Branch Name"));
-	branch_create_name_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	branch_create_name_input->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_branch_create_button));
-	branch_create_hbc->add_child(branch_create_name_input);
-
-	remote_select = heap_new(OptionButton);
-	remote_select->set_tooltip_text(TTR("Remotes"));
-	remote_select->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_select->set_clip_text(true);
-	remote_select->set_fit_to_longest_item(false);
-	remote_select->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_remote_selected));
-	remote_select->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_refresh_remote_list));
-	menu_bar->add_child(remote_select);
-
-	remote_create_confirm = heap_new(AcceptDialog);
-	remote_create_confirm->set_title(TTR("Create New Remote"));
-	remote_create_confirm->set_min_size(Size2(400, 100));
-	remote_create_confirm->set_hide_on_ok(true);
-	version_commit_dock->add_child(remote_create_confirm);
-
-	remote_create_ok = remote_create_confirm->get_ok_button();
-	remote_create_ok->set_text(TTR("Create"));
-	remote_create_ok->set_disabled(true);
-	remote_create_ok->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_create_remote));
-
-	remote_remove_confirm = heap_new(AcceptDialog);
-	remote_remove_confirm->set_flag(Window::FLAG_RESIZE_DISABLED, true);
-	remote_remove_confirm->set_title(TTR("Remove Remote"));
-	remote_remove_confirm->add_cancel_button();
-	version_commit_dock->add_child(remote_remove_confirm);
-
-	Button *remote_remove_ok = remote_remove_confirm->get_ok_button();
-	remote_remove_ok->set_text(TTR("Remove"));
-	remote_remove_ok->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_remove_remote));
-
-	VBoxContainer *remote_create_vbc = heap_new(VBoxContainer);
-	remote_create_vbc->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	remote_create_confirm->add_child(remote_create_vbc);
-
-	HBoxContainer *remote_create_name_hbc = heap_new(HBoxContainer);
-	remote_create_name_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_create_vbc->add_child(remote_create_name_hbc);
-
-	Label *remote_create_name_label = heap_new(Label);
-	remote_create_name_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_create_name_label->set_text(TTR("Remote Name"));
-	remote_create_name_hbc->add_child(remote_create_name_label);
-
-	remote_create_name_input = heap_new(LineEdit);
-	remote_create_name_input->set_accessibility_name(TTRC("Remote Name"));
-	remote_create_name_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_create_name_input->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_remote_create_button));
-	remote_create_name_hbc->add_child(remote_create_name_input);
-
-	HBoxContainer *remote_create_hbc = heap_new(HBoxContainer);
-	remote_create_hbc->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_create_vbc->add_child(remote_create_hbc);
-
-	Label *remote_create_url_label = heap_new(Label);
-	remote_create_url_label->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_create_url_label->set_text(TTR("Remote URL"));
-	remote_create_hbc->add_child(remote_create_url_label);
-
-	remote_create_url_input = heap_new(LineEdit);
-	remote_create_url_input->set_accessibility_name(TTRC("Remote URL"));
-	remote_create_url_input->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	remote_create_url_input->connect(SCENE_NAME(text_changed), member_callable(this, &VersionControlEditorPlugin::_update_remote_create_button));
-	remote_create_hbc->add_child(remote_create_url_input);
-
-	fetch_button = heap_new(Button);
-	fetch_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	fetch_button->set_tooltip_text(TTR("Fetch"));
-	fetch_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_fetch));
-	menu_bar->add_child(fetch_button);
-
-	pull_button = heap_new(Button);
-	pull_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	pull_button->set_tooltip_text(TTR("Pull"));
-	pull_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_pull));
-	menu_bar->add_child(pull_button);
-
-	push_button = heap_new(Button);
-	push_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	push_button->set_tooltip_text(TTR("Push"));
-	push_button->connect(SCENE_NAME(pressed), member_callable(this, &VersionControlEditorPlugin::_push));
-	menu_bar->add_child(push_button);
-
-	extra_options = heap_new(MenuButton);
-	extra_options->set_accessibility_name(TTRC("Extra options"));
-	extra_options->get_popup()->connect(CACHED_NAME("about_to_popup"), member_callable(this, &VersionControlEditorPlugin::_update_extra_options));
-	extra_options->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &VersionControlEditorPlugin::_extra_option_selected));
-	menu_bar->add_child(extra_options);
-
-	extra_options->get_popup()->add_item(TTR("Force Push"), EXTRA_OPTION_FORCE_PUSH);
-	extra_options->get_popup()->add_separator();
-	extra_options->get_popup()->add_item(TTR("Create New Branch"), EXTRA_OPTION_CREATE_BRANCH);
-
-	extra_options_remove_branch_list = heap_new(PopupMenu);
-	extra_options_remove_branch_list->connect(SCENE_NAME(id_pressed), member_callable(this, &VersionControlEditorPlugin::_popup_branch_remove_confirm));
-	extra_options->get_popup()->add_submenu_entity_item(TTR("Remove Branch"), extra_options_remove_branch_list);
-
-	extra_options->get_popup()->add_separator();
-	extra_options->get_popup()->add_item(TTR("Create New Remote"), EXTRA_OPTION_CREATE_REMOTE);
-
-	extra_options_remove_remote_list = heap_new(PopupMenu);
-	extra_options_remove_remote_list->connect(SCENE_NAME(id_pressed), member_callable(this, &VersionControlEditorPlugin::_popup_remote_remove_confirm));
-	extra_options->get_popup()->add_submenu_entity_item(TTR("Remove Remote"), extra_options_remove_remote_list);
-
-	change_type_to_strings[EditorVCSInterface::CHANGE_TYPE_NEW] = TTR("New");
-	change_type_to_strings[EditorVCSInterface::CHANGE_TYPE_MODIFIED] = TTR("Modified");
-	change_type_to_strings[EditorVCSInterface::CHANGE_TYPE_RENAMED] = TTR("Renamed");
-	change_type_to_strings[EditorVCSInterface::CHANGE_TYPE_DELETED] = TTR("Deleted");
-	change_type_to_strings[EditorVCSInterface::CHANGE_TYPE_TYPECHANGE] = TTR("Typechange");
-	change_type_to_strings[EditorVCSInterface::CHANGE_TYPE_UNMERGED] = TTR("Unmerged");
-
+void VersionControlEditorPlugin::_build_version_control_dock() {
 	version_control_dock = heap_new(EditorDock);
 	version_control_dock->set_name(TTRC("Version Control"));
 	version_control_dock->set_icon_name("VcsBranches");
@@ -1524,47 +175,426 @@ VersionControlEditorPlugin::VersionControlEditorPlugin() {
 	version_control_dock->set_transient(true);
 	version_control_dock->set_closable(true);
 	version_control_dock->set_custom_minimum_size(Size2(0, 300) * EDSCALE);
+	// The diff dock has nothing to show once the Commit dock is closed.
 	version_commit_dock->connect("closed", member_callable(EditorDockManager::get_singleton(), &EditorDockManager::close_dock).bind(version_control_dock));
 
-	VBoxContainer *vbc = heap_new(VBoxContainer);
-	version_control_dock->add_child(vbc);
-
-	HBoxContainer *diff_heading = heap_new(HBoxContainer);
-	diff_heading->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	diff_heading->set_tooltip_text(TTR("View file diffs before committing them to the latest version"));
-	vbc->add_child(diff_heading);
-
-	diff_title = heap_new(Label);
-	diff_title->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
-	diff_title->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	diff_heading->add_child(diff_title);
-
-	Label *view = heap_new(Label);
-	view->set_text(TTR("View:"));
-	diff_heading->add_child(view);
-
-	diff_view_type_select = heap_new(OptionButton);
-	diff_view_type_select->set_accessibility_name(TTRC("View:"));
-	diff_view_type_select->add_item(TTR("Split"), DIFF_VIEW_TYPE_SPLIT);
-	diff_view_type_select->add_item(TTR("Unified"), DIFF_VIEW_TYPE_UNIFIED);
-	diff_view_type_select->connect(SCENE_NAME(item_selected), member_callable(this, &VersionControlEditorPlugin::_display_diff));
-	diff_heading->add_child(diff_view_type_select);
-
-	diff = heap_new(RichTextLabel);
-	diff->set_h_size_flags(TextEdit::SIZE_EXPAND_FILL);
-	diff->set_v_size_flags(TextEdit::SIZE_EXPAND_FILL);
-	diff->set_use_bbcode(true);
-	diff->set_selection_enabled(true);
-	diff->set_context_menu_enabled(true);
-	vbc->add_child(diff);
-
-	_update_set_up_warning("");
-	EditorNode::get_singleton()->get_gui_base()->connect(SCENE_NAME(theme_changed), member_callable(this, &VersionControlEditorPlugin::_update_theme));
+	diff_view = heap_new(VCSDiffView);
+	version_control_dock->add_child(diff_view);
 }
 
-VersionControlEditorPlugin::~VersionControlEditorPlugin() {
-	shut_down();
-	heap_delete(version_commit_dock);
-	heap_delete(version_control_dock);
-	heap_delete(version_control_actions);
+void VersionControlEditorPlugin::_notification(int in_what) {
+	if (in_what != NOTIFICATION_START) {
+		return;
+	}
+	const String installed_plugin = GET_PROJECT_SETTING("editor/version_control/plugin_name");
+	const bool has_autoload_enable = GET_PROJECT_SETTING("editor/version_control/autoload_on_startup");
+	if (!installed_plugin.is_empty() && has_autoload_enable && _load_plugin(installed_plugin)) {
+		_set_credentials();
+	}
+}
+
+void VersionControlEditorPlugin::popup_vcs_metadata_dialog() {
+	metadata_dialog->popup_centered();
+}
+
+void VersionControlEditorPlugin::_create_vcs_metadata_files() {
+	String dir = "res://";
+	EditorVCSInterface::create_vcs_metadata_files(metadata_dialog->selected_type(), dir);
+}
+
+void VersionControlEditorPlugin::popup_vcs_set_up_dialog(const Control *in_gui_base) {
+	fetch_available_vcs_plugin_names();
+	if (available_plugins.is_empty()) {
+		EditorNode::get_singleton()->show_warning(TTR("No VCS plugins are available in the project. Install a VCS plugin to use VCS integration features."), TTR("Error"));
+		return;
+	}
+	const Size2 window_size = in_gui_base->get_viewport_rect().size;
+	const Size2 popup_size = Size2(400, 100).min(window_size * 0.5);
+	set_up_dialog->set_providers(available_plugins);
+	set_up_dialog->popup_centered_clamped(popup_size * EDSCALE);
+}
+
+void VersionControlEditorPlugin::fetch_available_vcs_plugin_names() {
+	available_plugins.clear();
+	ClassRegistry::get_direct_inheriters_from_class(EditorVCSInterface::get_static_class_name(), &available_plugins);
+}
+
+void VersionControlEditorPlugin::_toggle_vcs_integration(bool in_toggled) {
+	if (in_toggled) {
+		_initialize_vcs();
+	} else {
+		shut_down();
+	}
+}
+
+void VersionControlEditorPlugin::_initialize_vcs() {
+	RETURN_IF_MSG(EditorVCSInterface::get_singleton(), EditorVCSInterface::get_singleton()->get_vcs_name() + " is already active.");
+
+	const String selected_plugin = set_up_dialog->selected_provider();
+	if (!_load_plugin(selected_plugin)) {
+		return;
+	}
+	ProjectSettings *settings = ProjectSettings::get_singleton();
+	settings->set("editor/version_control/autoload_on_startup", true);
+	settings->set("editor/version_control/plugin_name", selected_plugin);
+	settings->save();
+}
+
+bool VersionControlEditorPlugin::_load_plugin(const String &in_name_arg) {
+	Object *extension_instance = ClassRegistry::instantiate(in_name_arg);
+	RETURN_VALUE_IF_NULL_MSG(extension_instance, false, "Received a nullptr VCS extension instance during construction.");
+
+	EditorVCSInterface *vcs_plugin = Object::cast_to<EditorVCSInterface>(extension_instance);
+	RETURN_VALUE_IF_NULL_MSG(vcs_plugin, false, vformat("Could not cast VCS extension instance to %s.", EditorVCSInterface::get_static_class_name()));
+
+	const String res_dir = OS::get_singleton()->get_resource_dir();
+	RETURN_VALUE_IF_MSG(!vcs_plugin->initialize(res_dir), false, "Could not initialize " + in_name_arg);
+
+	EditorVCSInterface::set_singleton(vcs_plugin);
+
+	register_editor();
+	EditorFileSystem::get_singleton()->connect(CACHED_NAME("filesystem_changed"), member_callable(this, &VersionControlEditorPlugin::_refresh_stage_area));
+	_refresh_all();
+	commit_box->set_amend_allowed(vcs_plugin->allow_amends());
+	return true;
+}
+
+void VersionControlEditorPlugin::register_editor() {
+	EditorDockManager::get_singleton()->add_dock(version_commit_dock);
+	EditorDockManager::get_singleton()->add_dock(version_control_dock);
+	version_control_dock->close();
+	set_up_dialog->set_vcs_active(true);
+}
+
+void VersionControlEditorPlugin::shut_down() {
+	if (!vcs_plugin_in_use()) {
+		return;
+	}
+	const Callable refresh = member_callable(this, &VersionControlEditorPlugin::_refresh_stage_area);
+	if (EditorFileSystem::get_singleton()->is_connected(CACHED_NAME("filesystem_changed"), refresh)) {
+		EditorFileSystem::get_singleton()->disconnect(CACHED_NAME("filesystem_changed"), refresh);
+	}
+
+	vcs_plugin_in_use()->shut_down();
+	heap_delete(vcs_plugin_in_use());
+	EditorVCSInterface::set_singleton(nullptr);
+
+	EditorDockManager::get_singleton()->remove_dock(version_commit_dock);
+	EditorDockManager::get_singleton()->remove_dock(version_control_dock);
+	set_up_dialog->set_vcs_active(false);
+}
+
+void VersionControlEditorPlugin::_set_credentials() {
+	RETURN_WITHOUT_PLUGIN();
+
+	const vcs_rules::Credentials login = set_up_dialog->credentials();
+	vcs_plugin_in_use()->set_credentials(login.username, login.password, login.public_key_path, login.private_key_path, login.passphrase);
+
+	// Passwords are never saved.
+	EditorSettings *settings = EditorSettings::get_singleton();
+	settings->set_setting("version_control/username", login.username);
+	settings->set_setting("version_control/ssh_public_key_path", login.public_key_path);
+	settings->set_setting("version_control/ssh_private_key_path", login.private_key_path);
+}
+
+void VersionControlEditorPlugin::_update_theme() {
+	change_style.apply_theme(EditorNode::get_singleton()->get_editor_theme());
+	set_up_dialog->refresh_icons();
+	unstaged->refresh_icons();
+	staged->refresh_icons();
+	ref_bar->refresh_icons();
+
+	if (vcs_plugin_in_use()) {
+		_refresh_stage_area();
+	}
+}
+
+void VersionControlEditorPlugin::_refresh_all() {
+	_refresh_stage_area();
+	_refresh_commit_list();
+	_refresh_branch_list();
+	_refresh_remote_list();
+}
+
+void VersionControlEditorPlugin::_refresh_stage_area() {
+	RETURN_WITHOUT_PLUGIN();
+
+	staged->clear_files();
+	unstaged->clear_files();
+	const List<EditorVCSInterface::StatusFile> changes = vcs_plugin_in_use()->get_modified_files_data();
+	for (const EditorVCSInterface::StatusFile &file : changes) {
+		if (file.area == EditorVCSInterface::TREE_AREA_STAGED) {
+			staged->add_file(file.file_path, file.change_type, change_style);
+		} else if (file.area == EditorVCSInterface::TREE_AREA_UNSTAGED) {
+			unstaged->add_file(file.file_path, file.change_type, change_style);
+		}
+	}
+	staged->files()->queue_redraw();
+	unstaged->files()->queue_redraw();
+	version_commit_dock->set_name(vcs_rules::commit_tab_title(changes.size()));
+}
+
+void VersionControlEditorPlugin::_refresh_commit_list() {
+	RETURN_WITHOUT_PLUGIN();
+
+	history->clear();
+	const List<EditorVCSInterface::Commit> commits = vcs_plugin_in_use()->get_previous_commits(history->page_size());
+	for (const EditorVCSInterface::Commit &commit : commits) {
+		history->add_commit(commit);
+	}
+	commit_box->offer_amend(commits.is_empty() ? nullptr : &commits.front()->get());
+}
+
+void VersionControlEditorPlugin::_refresh_branch_list() {
+	RETURN_WITHOUT_PLUGIN();
+
+	const List<String> branches = vcs_plugin_in_use()->get_branch_list();
+	ref_bar->set_branches(branches, vcs_plugin_in_use()->get_current_branch_name());
+}
+
+void VersionControlEditorPlugin::_refresh_remote_list() {
+	RETURN_WITHOUT_PLUGIN();
+
+	ref_bar->set_remotes(vcs_plugin_in_use()->get_remotes());
+}
+
+void VersionControlEditorPlugin::_update_opened_tabs() {
+	const Vector<EditorData::EditedScene> open_scenes = EditorNode::get_editor_data().get_edited_scenes();
+	for (const EditorData::EditedScene &scene : open_scenes) {
+		if (scene.root) {
+			EditorNode::get_singleton()->reload_scene(scene.path);
+		}
+	}
+}
+
+void VersionControlEditorPlugin::_move_item(const Tree *in_tree_arg, const TreeItem *in_item) {
+	RETURN_WITHOUT_PLUGIN();
+
+	if (in_tree_arg == staged->files()) {
+		vcs_plugin_in_use()->unstage_file(VCSChangeList::path_of(in_item));
+	} else {
+		vcs_plugin_in_use()->stage_file(VCSChangeList::path_of(in_item));
+	}
+}
+
+void VersionControlEditorPlugin::_move_all(Object *in_tree_arg) {
+	Tree *tree = Object::cast_to<Tree>(in_tree_arg);
+	for (TreeItem *entry = tree->get_root()->get_first_child(); entry; entry = entry->get_next()) {
+		_move_item(tree, entry);
+	}
+	_refresh_stage_area();
+}
+
+void VersionControlEditorPlugin::_item_activated(Object *in_tree_arg) {
+	Tree *tree = Object::cast_to<Tree>(in_tree_arg);
+	_move_item(tree, tree->get_selected());
+	_refresh_stage_area();
+}
+
+void VersionControlEditorPlugin::_cell_button_pressed(Object *in_item, int in_column, int in_id_arg, int in_mouse_button_index) {
+	const TreeItem *item = Object::cast_to<TreeItem>(in_item);
+	const String file_path = VCSChangeList::path_of(item);
+	const EditorVCSInterface::ChangeType change = VCSChangeList::change_of(item);
+
+	if (in_id_arg == VCSChangeList::BUTTON_TYPE_OPEN && change != EditorVCSInterface::CHANGE_TYPE_DELETED) {
+		_open_file(file_path);
+	} else if (in_id_arg == VCSChangeList::BUTTON_TYPE_DISCARD) {
+		_discard_file(file_path, change);
+		_refresh_stage_area();
+	}
+}
+
+void VersionControlEditorPlugin::_open_file(const String &in_file_path) {
+	Ref<DirAccess> dir = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+	if (!dir->file_exists(in_file_path)) {
+		return;
+	}
+	const String resource_path = "res://" + in_file_path;
+	if (ResourceLoader::get_resource_type(resource_path) == "Prefab") {
+		EditorNode::get_singleton()->open_scene(resource_path);
+	} else {
+		FileSystemDock::get_singleton()->navigate_to_path(resource_path);
+	}
+}
+
+void VersionControlEditorPlugin::_discard_file(const String &in_file_path, EditorVCSInterface::ChangeType in_change) {
+	RETURN_WITHOUT_PLUGIN();
+
+	if (in_change == EditorVCSInterface::CHANGE_TYPE_NEW) {
+		// The plugin does not track a new file yet, so delete it here.
+		Ref<DirAccess> dir = DirAccess::create(DirAccess::ACCESS_RESOURCES);
+		dir->remove(in_file_path);
+	} else {
+		vcs_plugin_in_use()->discard_file(in_file_path);
+	}
+	// The editor does not fully pick up a discarded project.orblit from this.
+	EditorFileSystem::get_singleton()->update_file(in_file_path);
+}
+
+void VersionControlEditorPlugin::_confirm_discard_all() {
+	discard_all_confirm->popup_centered();
+}
+
+void VersionControlEditorPlugin::_discard_all() {
+	for (TreeItem *entry = unstaged->files()->get_root()->get_first_child(); entry; entry = entry->get_next()) {
+		_discard_file(VCSChangeList::path_of(entry), VCSChangeList::change_of(entry));
+	}
+	_refresh_stage_area();
+}
+
+void VersionControlEditorPlugin::_load_diff(Object *in_tree_arg) {
+	RETURN_WITHOUT_PLUGIN();
+
+	version_control_dock->make_visible();
+
+	const Tree *tree = Object::cast_to<Tree>(in_tree_arg);
+	EditorVCSInterface *vcs = vcs_plugin_in_use();
+	if (tree == history->commits()) {
+		const vcs_rules::CommitHeader header = history->selected_header();
+		diff_view->show_commit(history->selected_title(), header, vcs->get_diff(header.id, EditorVCSInterface::TREE_AREA_COMMIT));
+		return;
+	}
+	const String file_path = VCSChangeList::path_of(tree->get_selected());
+	if (tree == staged->files()) {
+		diff_view->show_changes(TTR("Staged Changes"), vcs->get_diff(file_path, EditorVCSInterface::TREE_AREA_STAGED));
+	} else {
+		diff_view->show_changes(TTR("Unstaged Changes"), vcs->get_diff(file_path, EditorVCSInterface::TREE_AREA_UNSTAGED));
+	}
+}
+
+void VersionControlEditorPlugin::_commit() {
+	RETURN_WITHOUT_PLUGIN();
+
+	const String msg = commit_box->stripped_message();
+	RETURN_IF_MSG(msg.is_empty(), "No commit message was provided.");
+
+	vcs_plugin_in_use()->commit(msg, commit_box->is_amending());
+
+	version_control_dock->close();
+	commit_box->reset();
+
+	_refresh_stage_area();
+	_refresh_commit_list();
+	_refresh_branch_list();
+	diff_view->clear();
+}
+
+void VersionControlEditorPlugin::_commit_message_gui_input(const Ref<InputEvent> &in_event) {
+	if (!commit_box->is_submit_shortcut(in_event)) {
+		return;
+	}
+	// With nothing staged, the shortcut commits every change.
+	if (staged->is_empty()) {
+		_move_all(unstaged->files());
+	}
+	_commit();
+	commit_box->accept_message_event();
+}
+
+void VersionControlEditorPlugin::_branch_item_selected(int in_index) {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->checkout_branch(ref_bar->branch_name(in_index));
+
+	// The checkout changed files under the editor's feet.
+	EditorFileSystem::get_singleton()->scan_changes();
+	ScriptEditor::get_singleton()->reload_scripts();
+
+	_refresh_branch_list();
+	_refresh_commit_list();
+	_refresh_stage_area();
+	diff_view->clear();
+	_update_opened_tabs();
+}
+
+void VersionControlEditorPlugin::_extra_option_selected(int in_option) {
+	RETURN_WITHOUT_PLUGIN();
+
+	switch (VCSRefBar::ExtraOption(in_option)) {
+		case VCSRefBar::EXTRA_OPTION_FORCE_PUSH:
+			_force_push();
+			break;
+		case VCSRefBar::EXTRA_OPTION_CREATE_BRANCH:
+			ref_bar->ask_new_branch();
+			break;
+		case VCSRefBar::EXTRA_OPTION_CREATE_REMOTE:
+			ref_bar->ask_new_remote();
+			break;
+	}
+}
+
+void VersionControlEditorPlugin::_fetch() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->fetch(ref_bar->selected_remote());
+	_refresh_branch_list();
+}
+
+void VersionControlEditorPlugin::_pull() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->pull(ref_bar->selected_remote());
+	_refresh_stage_area();
+	_refresh_branch_list();
+	_refresh_commit_list();
+	diff_view->clear();
+	_update_opened_tabs();
+}
+
+void VersionControlEditorPlugin::_push() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->push(ref_bar->selected_remote(), false);
+}
+
+void VersionControlEditorPlugin::_force_push() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->push(ref_bar->selected_remote(), true);
+}
+
+void VersionControlEditorPlugin::_create_branch() {
+	RETURN_WITHOUT_PLUGIN();
+
+	const String name = ref_bar->new_branch_name();
+	vcs_plugin_in_use()->create_branch(name);
+	vcs_plugin_in_use()->checkout_branch(name);
+
+	ref_bar->clear_branch_form();
+	_refresh_branch_list();
+}
+
+void VersionControlEditorPlugin::_create_remote() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->create_remote(ref_bar->new_remote_name(), ref_bar->new_remote_url());
+
+	ref_bar->clear_remote_form();
+	_refresh_remote_list();
+}
+
+void VersionControlEditorPlugin::_popup_branch_remove_confirm(int in_index) {
+	branch_to_remove = ref_bar->removable_branch(in_index);
+	ref_bar->ask_remove_branch(vformat(TTR("Do you want to remove the %s branch?"), branch_to_remove));
+}
+
+void VersionControlEditorPlugin::_popup_remote_remove_confirm(int in_index) {
+	remote_to_remove = ref_bar->removable_remote(in_index);
+	ref_bar->ask_remove_remote(vformat(TTR("Do you want to remove the %s remote?"), remote_to_remove));
+}
+
+void VersionControlEditorPlugin::_remove_branch() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->remove_branch(branch_to_remove);
+	branch_to_remove.clear();
+	_refresh_branch_list();
+}
+
+void VersionControlEditorPlugin::_remove_remote() {
+	RETURN_WITHOUT_PLUGIN();
+
+	vcs_plugin_in_use()->remove_remote(remote_to_remove);
+	remote_to_remove.clear();
+	_refresh_remote_list();
 }

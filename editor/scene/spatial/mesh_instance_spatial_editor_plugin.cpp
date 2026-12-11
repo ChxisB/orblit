@@ -10,17 +10,10 @@
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/multi_entity_edit.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
+#include "editor/scene/spatial/mesh_uv_rules.h"
 #include "editor/themes/editor_scale.h"
-#include "scene/resources/spatial/box_shape_spatial.h"
-#include "scene/resources/spatial/capsule_shape_spatial.h"
-#include "scene/resources/spatial/concave_polygon_shape_spatial.h"
-#include "scene/resources/spatial/convex_polygon_shape_spatial.h"
-#include "scene/resources/spatial/cylinder_shape_spatial.h"
 #include "scene/resources/spatial/primitive_meshes.h"
-#include "scene/resources/spatial/sphere_shape_spatial.h"
 #include "scene/spatial/navigation/navigation_region_spatial.h"
-#include "scene/spatial/physics/collision_shape_spatial.h"
-#include "scene/spatial/physics/static_body_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/aspect_ratio_container.h"
 #include "scene/ui/box_container.h"
@@ -28,607 +21,173 @@
 #include "scene/ui/menu_button.h"
 #include "scene/ui/spin_box.h"
 
-void MeshInstance3DEditor::_node_removed(Entity *in_node_arg) {
-	if (in_node_arg == node) {
-		node = nullptr;
-		options->hide();
-	}
-}
-
 void MeshInstance3DEditor::edit(MeshInstance3D *in_mesh) {
 	node = in_mesh;
 }
 
-Vector<Ref<Shape3D>> MeshInstance3DEditor::create_shape_from_mesh(Ref<Mesh> in_mesh, int in_option, bool in_verbose) {
-	Vector<Ref<Shape3D>> shapes;
-	switch (in_option) {
-		case SHAPE_TYPE_TRIMESH: {
-			shapes.push_back(in_mesh->create_trimesh_shape());
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a Trimesh collision shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_SINGLE_CONVEX: {
-			shapes.push_back(in_mesh->create_convex_shape(true, false));
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a single collision shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_SIMPLIFIED_CONVEX: {
-			shapes.push_back(in_mesh->create_convex_shape(true, true));
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a simplified collision shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_MULTIPLE_CONVEX: {
-			Ref<MeshConvexDecompositionSettings> settings;
-			settings.instantiate();
-			settings->set_max_convex_hulls(32);
-			settings->set_max_concavity(0.001);
-
-			shapes = in_mesh->convex_decompose(settings);
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create any collision shapes."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_BOUNDING_BOX: {
-			const Ref<BoxMesh> box_mesh = in_mesh;
-			if (box_mesh.is_valid()) {
-				Ref<BoxShape3D> box_shape;
-				box_shape.instantiate();
-				box_shape->set_size(box_mesh->get_size().maxf(0.001));
-				shapes.push_back(box_shape);
-			} else {
-				Ref<BoxShape3D> box_shape;
-				box_shape.instantiate();
-				AABB mesh_aabb = in_mesh->get_aabb();
-				box_shape->set_size(mesh_aabb.get_size().maxf(0.001));
-				shapes.push_back(box_shape);
-				shape_offset_transform.origin = mesh_aabb.get_center();
-			}
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a bounding box shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_CAPSULE: {
-			const Ref<CapsuleMesh> capsule_mesh = in_mesh;
-			if (capsule_mesh.is_valid()) {
-				Ref<CapsuleShape3D> capsule_shape;
-				capsule_shape.instantiate();
-				capsule_shape->set_height(capsule_mesh->get_height());
-				capsule_shape->set_radius(MAX(capsule_mesh->get_radius(), 0.001));
-				shapes.push_back(capsule_shape);
-			} else {
-				// Use AABB to estimate shape.
-				Ref<CapsuleShape3D> capsule_shape;
-				capsule_shape.instantiate();
-				AABB mesh_aabb = in_mesh->get_aabb();
-				int axis = shape_axis->get_selected_id();
-				if (axis == (int)SHAPE_AXIS_LONGEST) {
-					axis = mesh_aabb.get_longest_axis_index();
-				}
-				int perpendicular_axis = axis == 0 ? 1 : 0;
-
-				capsule_shape->set_height(mesh_aabb.get_size()[axis]);
-				capsule_shape->set_radius(MAX(mesh_aabb.get_size()[perpendicular_axis] / 2.0, 0.001));
-				shapes.push_back(capsule_shape);
-
-				shape_offset_transform.origin = mesh_aabb.get_center();
-				if (axis == Vector3::AXIS_X) {
-					shape_offset_transform.rotate_basis(Vector3(0, 0, 1), Math::PI / 2.0);
-				} else if (axis == Vector3::AXIS_Z) {
-					shape_offset_transform.rotate_basis(Vector3(1, 0, 0), -Math::PI / 2.0);
-				}
-			}
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a capsule shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_CYLINDER: {
-			const Ref<CylinderMesh> cylinder_mesh = in_mesh;
-			if (cylinder_mesh.is_valid()) {
-				Ref<CylinderShape3D> cylinder_shape;
-				cylinder_shape.instantiate();
-				cylinder_shape->set_height(MAX(cylinder_mesh->get_height(), 0.001));
-				cylinder_shape->set_radius((cylinder_mesh->get_top_radius() + cylinder_mesh->get_bottom_radius()) / 2.0);
-				shapes.push_back(cylinder_shape);
-			} else {
-				// Use AABB to estimate shape.
-				Ref<CylinderShape3D> cylinder_shape;
-				cylinder_shape.instantiate();
-				AABB mesh_aabb = in_mesh->get_aabb();
-				int axis = shape_axis->get_selected_id();
-				if (axis == (int)SHAPE_AXIS_LONGEST) {
-					axis = mesh_aabb.get_longest_axis_index();
-				}
-				int perpendicular_axis = axis == 0 ? 1 : 0;
-
-				cylinder_shape->set_height(MAX(mesh_aabb.get_size()[axis], 0.001));
-				cylinder_shape->set_radius(mesh_aabb.get_size()[perpendicular_axis] / 2.0);
-				shapes.push_back(cylinder_shape);
-
-				shape_offset_transform.origin = mesh_aabb.get_center();
-				if (axis == Vector3::AXIS_X) {
-					shape_offset_transform.rotate_basis(Vector3(0, 0, 1), Math::PI / 2.0);
-				} else if (axis == Vector3::AXIS_Z) {
-					shape_offset_transform.rotate_basis(Vector3(1, 0, 0), -Math::PI / 2.0);
-				}
-			}
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a cylinder shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_SPHERE: {
-			const Ref<SphereMesh> sphere_mesh = in_mesh;
-			if (sphere_mesh.is_valid()) {
-				Ref<SphereShape3D> sphere_shape;
-				sphere_shape.instantiate();
-				sphere_shape->set_radius(MAX(sphere_mesh->get_radius(), 0.001));
-				shapes.push_back(sphere_shape);
-			} else {
-				// Use AABB to estimate shape.
-				Ref<SphereShape3D> sphere_shape;
-				sphere_shape.instantiate();
-				AABB mesh_aabb = in_mesh->get_aabb();
-				sphere_shape->set_radius(MAX(mesh_aabb.get_size()[mesh_aabb.get_size().max_axis_index()] / 2.0, 0.001));
-				shapes.push_back(sphere_shape);
-				shape_offset_transform.origin = mesh_aabb.get_center();
-			}
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a sphere shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		case SHAPE_TYPE_PRIMITIVE: {
-			const Ref<BoxMesh> box_mesh = in_mesh;
-			if (box_mesh.is_valid()) {
-				Ref<BoxShape3D> box_shape;
-				box_shape.instantiate();
-				box_shape->set_size(box_mesh->get_size().maxf(0.001));
-				shapes.push_back(box_shape);
-			}
-
-			const Ref<CapsuleMesh> capsule_mesh = in_mesh;
-			if (capsule_mesh.is_valid()) {
-				Ref<CapsuleShape3D> capsule_shape;
-				capsule_shape.instantiate();
-				capsule_shape->set_height(capsule_mesh->get_height());
-				capsule_shape->set_radius(MAX(capsule_mesh->get_radius(), 0.001));
-				shapes.push_back(capsule_shape);
-			}
-
-			const Ref<CylinderMesh> cylinder_mesh = in_mesh;
-			if (cylinder_mesh.is_valid()) {
-				Ref<CylinderShape3D> cylinder_shape;
-				cylinder_shape.instantiate();
-				cylinder_shape->set_height(MAX(cylinder_mesh->get_height(), 0.001));
-				cylinder_shape->set_radius((cylinder_mesh->get_top_radius() + cylinder_mesh->get_bottom_radius()) / 2.0);
-				shapes.push_back(cylinder_shape);
-			}
-
-			const Ref<SphereMesh> sphere_mesh = in_mesh;
-			if (sphere_mesh.is_valid()) {
-				Ref<SphereShape3D> sphere_shape;
-				sphere_shape.instantiate();
-				sphere_shape->set_radius(MAX(sphere_mesh->get_radius(), 0.001));
-				shapes.push_back(sphere_shape);
-			}
-
-			if (in_verbose && shapes.is_empty()) {
-				err_dialog->set_text(TTR("Couldn't create a primitive collision shape."));
-				err_dialog->popup_centered();
-			}
-		} break;
-
-		default:
-			break;
-	}
-	return shapes;
-}
-
-void MeshInstance3DEditor::_shape_dialog_about_to_popup() {
-	EditorSelection *editor_selection = EditorNode::get_singleton()->get_editor_selection();
-	List<Entity *> selection = editor_selection->get_top_selected_node_list();
-	if (selection.is_empty()) {
-		selection.push_back(node);
-	}
-
-	bool disable_primitive = true;
-	for (Entity *E : selection) {
-		MeshInstance3D *instance = Object::cast_to<MeshInstance3D>(E);
-		if (!instance) {
-			continue;
-		}
-		Ref<Mesh> m = instance->get_mesh();
-		if (m.is_null()) {
-			continue;
-		}
-		if (((Ref<BoxMesh>)m).is_valid() || ((Ref<CapsuleMesh>)m).is_valid() || ((Ref<CylinderMesh>)m).is_valid() || ((Ref<SphereMesh>)m).is_valid()) {
-			disable_primitive = false;
-			break;
-		}
-	}
-	if (disable_primitive && shape_type->get_selected() == SHAPE_TYPE_PRIMITIVE) {
-		shape_type->select(SHAPE_TYPE_TRIMESH);
-	}
-
-	shape_type->set_item_disabled(shape_type->get_popup()->get_item_index(SHAPE_TYPE_PRIMITIVE), disable_primitive);
-
-	ShapeType selected_shape_type = (ShapeType)shape_type->get_selected_id();
-	bool shape_axis_visible = selected_shape_type == SHAPE_TYPE_CAPSULE || selected_shape_type == SHAPE_TYPE_CYLINDER;
-	shape_axis->set_visible(shape_axis_visible);
-	shape_axis_label->set_visible(shape_axis_visible);
-}
-
-void MeshInstance3DEditor::_shape_type_selected(int in_option) {
-	bool shape_axis_visible = (ShapeType)in_option == SHAPE_TYPE_CAPSULE || (ShapeType)in_option == SHAPE_TYPE_CYLINDER;
-	shape_axis->set_visible(shape_axis_visible);
-	shape_axis_label->set_visible(shape_axis_visible);
-}
-
-void MeshInstance3DEditor::_create_collision_shape() {
-	int placement_option = shape_placement->get_selected();
-	int shape_type_option = shape_type->get_selected();
-
-	EditorSelection *editor_selection = EditorNode::get_singleton()->get_editor_selection();
-	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
-
-	String placement_action_name = placement_option == SHAPE_PLACEMENT_SIBLING ? TTR("Create %s Collision Shape Sibling") : TTR("Create %s Static Body Child");
-
-	switch (shape_type_option) {
-		case SHAPE_TYPE_TRIMESH: {
-			ur->create_action(vformat(placement_action_name, TTR("Trimesh")));
-		} break;
-		case SHAPE_TYPE_SINGLE_CONVEX: {
-			ur->create_action(vformat(placement_action_name, TTR("Single Convex")));
-		} break;
-		case SHAPE_TYPE_SIMPLIFIED_CONVEX: {
-			ur->create_action(vformat(placement_action_name, TTR("Simplified Convex")));
-		} break;
-		case SHAPE_TYPE_MULTIPLE_CONVEX: {
-			placement_action_name = placement_option == SHAPE_PLACEMENT_SIBLING ? TTR("Create %s Collision Shape Siblings") : TTR("Create %s Static Body Children");
-			ur->create_action(vformat(placement_action_name, TTR("Multiple Convex")));
-		} break;
-		case SHAPE_TYPE_BOUNDING_BOX: {
-			ur->create_action(vformat(placement_action_name, TTR("Bounding Box")));
-		} break;
-		case SHAPE_TYPE_CAPSULE: {
-			ur->create_action(vformat(placement_action_name, TTR("Capsule")));
-		} break;
-		case SHAPE_TYPE_CYLINDER: {
-			ur->create_action(vformat(placement_action_name, TTR("Cylinder")));
-		} break;
-		case SHAPE_TYPE_SPHERE: {
-			ur->create_action(vformat(placement_action_name, TTR("Sphere")));
-		} break;
-		case SHAPE_TYPE_PRIMITIVE: {
-			ur->create_action(vformat(placement_action_name, TTR("Primitive")));
-		} break;
-		default:
-			break;
-	}
-
-	List<Entity *> selection = editor_selection->get_top_selected_node_list();
-
-	bool verbose = false;
-	if (selection.is_empty()) {
-		selection.push_back(node);
-		verbose = true;
-	}
-
-	for (Entity *E : selection) {
-		if (placement_option == SHAPE_PLACEMENT_SIBLING && E == get_stage()->get_edited_scene_root()) {
-			err_dialog->set_text(TTR("Can't create a collision shape as sibling for the scene root."));
-			err_dialog->popup_centered();
-			continue;
-		}
-
-		MeshInstance3D *instance = Object::cast_to<MeshInstance3D>(E);
-		if (!instance) {
-			continue;
-		}
-
-		Ref<Mesh> m = instance->get_mesh();
-		if (m.is_null()) {
-			continue;
-		}
-
-		shape_offset_transform = Transform3D();
-		Vector<Ref<Shape3D>> shapes = create_shape_from_mesh(m, shape_type_option, verbose);
-		if (shapes.is_empty()) {
-			continue;
-		}
-
-		Entity *owner = get_stage()->get_edited_scene_root();
-		if (placement_option == SHAPE_PLACEMENT_STATIC_BODY_CHILD) {
-			StaticBody3D *body = heap_new(StaticBody3D);
-			body->set_transform(shape_offset_transform);
-
-			ur->add_do_method(instance, "add_child", body, true);
-			ur->add_do_method(body, "set_owner", owner);
-			ur->add_do_method(Entity3DEditor::get_singleton(), SCENE_NAME(_request_gizmo), body);
-
-			for (Ref<Shape3D> shape : shapes) {
-				CollisionShape3D *cshape = heap_new(CollisionShape3D);
-				cshape->set_shape(shape);
-				body->add_child(cshape, true);
-				ur->add_do_method(cshape, "set_owner", owner);
-				ur->add_do_method(Entity3DEditor::get_singleton(), SCENE_NAME(_request_gizmo), cshape);
-			}
-			ur->add_do_reference(body);
-			ur->add_undo_method(instance, "remove_child", body);
-		} else {
-			for (Ref<Shape3D> shape : shapes) {
-				CollisionShape3D *cshape = heap_new(CollisionShape3D);
-				cshape->set_shape(shape);
-				cshape->set_name("CollisionShape3D");
-				cshape->set_transform(instance->get_transform() * shape_offset_transform);
-				ur->add_do_method(E, "add_sibling", cshape, true);
-				ur->add_do_method(cshape, "set_owner", owner);
-				ur->add_do_method(Entity3DEditor::get_singleton(), SCENE_NAME(_request_gizmo), cshape);
-				ur->add_do_reference(cshape);
-				ur->add_undo_method(instance->get_parent(), "remove_child", cshape);
-			}
-		}
-	}
-
-	ur->commit_action();
+void MeshInstance3DEditor::_show_error(const String &in_message) {
+	err_dialog->set_text(in_message);
+	err_dialog->popup_centered();
 }
 
 void MeshInstance3DEditor::_menu_option(int in_option) {
-	Ref<Mesh> mesh = node->get_mesh();
-	if (mesh.is_null()) {
-		err_dialog->set_text(TTR("Mesh is empty!"));
-		err_dialog->popup_centered();
+	if (node->get_mesh().is_null()) {
+		_show_error(TTR("Mesh is empty!"));
 		return;
 	}
 
 	switch (in_option) {
-		case MENU_OPTION_CREATE_COLLISION_SHAPE: {
+		case MENU_OPTION_CREATE_COLLISION_SHAPE:
 			shape_dialog->popup_centered();
-		} break;
-
-		case MENU_OPTION_CREATE_NAVMESH: {
+			break;
+		case MENU_OPTION_CREATE_NAVMESH:
 			navigation_mesh_dialog->popup_centered(Vector2(200, 90));
-		} break;
-
-		case MENU_OPTION_CREATE_OUTLINE_MESH: {
+			break;
+		case MENU_OPTION_CREATE_OUTLINE_MESH:
 			outline_dialog->popup_centered(Vector2(200, 90));
-		} break;
-		case MENU_OPTION_CREATE_DEBUG_TANGENTS: {
-			EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
-			ur->create_action(TTR("Create Debug Tangents"));
-
-			MeshInstance3D *tangents = node->create_debug_tangents_node();
-
-			if (tangents) {
-				Entity *owner = get_stage()->get_edited_scene_root();
-
-				ur->add_do_reference(tangents);
-				ur->add_do_method(node, "add_child", tangents, true);
-				ur->add_do_method(tangents, "set_owner", owner);
-
-				ur->add_undo_method(node, "remove_child", tangents);
-			}
-
-			ur->commit_action();
-		} break;
-		case MENU_OPTION_CREATE_UV2: {
-			Ref<Mesh> mesh2 = node->get_mesh();
-			if (mesh2.is_null()) {
-				err_dialog->set_text(TTR("No mesh to unwrap."));
-				err_dialog->popup_centered();
-				return;
-			}
-
-			// Test if we are allowed to unwrap this mesh resource.
-			String path = mesh2->get_path();
-			int srpos = path.find("::");
-			if (srpos != -1) {
-				String base = path.substr(0, srpos);
-				if (ResourceLoader::get_resource_type(base) == "Prefab") {
-					if (!get_stage()->get_edited_scene_root() || get_stage()->get_edited_scene_root()->get_scene_file_path() != base) {
-						err_dialog->set_text(TTR("Mesh cannot unwrap UVs because it does not belong to the edited scene. Make it unique first."));
-						err_dialog->popup_centered();
-						return;
-					}
-				} else {
-					if (FileAccess::exists(path + ".import")) {
-						err_dialog->set_text(TTR("Mesh cannot unwrap UVs because it belongs to another resource which was imported from another file type. Make it unique first."));
-						err_dialog->popup_centered();
-						return;
-					}
-				}
-			} else {
-				if (FileAccess::exists(path + ".import")) {
-					err_dialog->set_text(TTR("Mesh cannot unwrap UVs because it was imported from another file type. Make it unique first."));
-					err_dialog->popup_centered();
-					return;
-				}
-			}
-
-			Ref<PrimitiveMesh> primitive_mesh = mesh2;
-			if (primitive_mesh.is_valid()) {
-				EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
-				ur->create_action(TTR("Unwrap UV2"));
-				ur->add_do_method(*primitive_mesh, "set_add_uv2", true);
-				ur->add_undo_method(*primitive_mesh, "set_add_uv2", primitive_mesh->get_add_uv2());
-				ur->commit_action();
-			} else {
-				Ref<ArrayMesh> array_mesh = mesh2;
-				if (array_mesh.is_null()) {
-					err_dialog->set_text(TTR("Contained Mesh is not of type ArrayMesh."));
-					err_dialog->popup_centered();
-					return;
-				}
-
-				// Preemptively evaluate common fail cases for lightmap unwrapping.
-				{
-					if (array_mesh->get_blend_shape_count() > 0) {
-						err_dialog->set_text(TTR("Can't unwrap mesh with blend shapes."));
-						err_dialog->popup_centered();
-						return;
-					}
-
-					for (int i = 0; i < array_mesh->get_surface_count(); i++) {
-						Mesh::PrimitiveType primitive = array_mesh->surface_get_primitive_type(i);
-
-						if (primitive != Mesh::PRIMITIVE_TRIANGLES) {
-							err_dialog->set_text(TTR("Only triangles are supported for lightmap unwrap."));
-							err_dialog->popup_centered();
-							return;
-						}
-
-						uint64_t format = array_mesh->surface_get_format(i);
-						if (!(format & Mesh::ArrayFormat::ARRAY_FORMAT_NORMAL)) {
-							err_dialog->set_text(TTR("Normals are required for lightmap unwrap."));
-							err_dialog->popup_centered();
-							return;
-						}
-					}
-				}
-
-				Ref<ArrayMesh> unwrapped_mesh = array_mesh->duplicate(false);
-
-				Error err = unwrapped_mesh->lightmap_unwrap(node->get_global_transform());
-				if (err != OK) {
-					err_dialog->set_text(TTR("UV Unwrap failed, mesh may not be manifold?"));
-					err_dialog->popup_centered();
-					return;
-				}
-
-				EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
-				ur->create_action(TTR("Unwrap UV2"));
-
-				ur->add_do_method(node, "set_mesh", unwrapped_mesh);
-				ur->add_do_reference(unwrapped_mesh.ptr());
-				ur->add_undo_method(node, "set_mesh", array_mesh);
-
-				ur->commit_action();
-			}
-		} break;
-		case MENU_OPTION_DEBUG_UV1: {
-			Ref<Mesh> mesh2 = node->get_mesh();
-			if (mesh2.is_null()) {
-				err_dialog->set_text(TTR("No mesh to debug."));
-				err_dialog->popup_centered();
-				return;
-			}
+			break;
+		case MENU_OPTION_CREATE_DEBUG_TANGENTS:
+			_create_debug_tangents();
+			break;
+		case MENU_OPTION_CREATE_UV2:
+			_unwrap_uv2();
+			break;
+		case MENU_OPTION_DEBUG_UV1:
 			_create_uv_lines(0);
-		} break;
-		case MENU_OPTION_DEBUG_UV2: {
-			Ref<Mesh> mesh2 = node->get_mesh();
-			if (mesh2.is_null()) {
-				err_dialog->set_text(TTR("No mesh to debug."));
-				err_dialog->popup_centered();
-				return;
-			}
+			break;
+		case MENU_OPTION_DEBUG_UV2:
 			_create_uv_lines(1);
-		} break;
+			break;
 	}
 }
 
-struct MeshInstance3DEditorEdgeSort {
-	Vector2 a;
-	Vector2 b;
+void MeshInstance3DEditor::_create_debug_tangents() {
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Create Debug Tangents"));
 
-	static uint32_t hash(const MeshInstance3DEditorEdgeSort &in_edge) {
-		uint32_t h = hash_murmur3_one_32(HashMapHasherDefault::hash(in_edge.a));
-		return hash_fmix32(hash_murmur3_one_32(HashMapHasherDefault::hash(in_edge.b), h));
+	MeshInstance3D *tangents = node->create_debug_tangents_node();
+	if (tangents) {
+		Entity *scene_root = get_stage()->get_edited_scene_root();
+		// The first object recorded picks the undo history. Keep this call first.
+		undo_redo->add_do_reference(tangents);
+		undo_redo->add_do_method(node, "add_child", tangents, true);
+		undo_redo->add_do_method(tangents, "set_owner", scene_root);
+		undo_redo->add_undo_method(node, "remove_child", tangents);
 	}
 
-	bool operator==(const MeshInstance3DEditorEdgeSort &in_b_arg) const {
-		return a == in_b_arg.a && b == in_b_arg.b;
-	}
+	undo_redo->commit_action();
+}
 
-	MeshInstance3DEditorEdgeSort() {}
-	MeshInstance3DEditorEdgeSort(const Vector2 &in_a_arg, const Vector2 &in_b_arg) {
-		if (in_a_arg < in_b_arg) {
-			a = in_a_arg;
-			b = in_b_arg;
-		} else {
-			b = in_a_arg;
-			a = in_b_arg;
+void MeshInstance3DEditor::_commit_child(const String &in_action, Entity *in_child) {
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(in_action);
+	undo_redo->add_do_method(node, "add_child", in_child, true);
+	_record_added(in_child);
+	undo_redo->add_do_reference(in_child);
+	undo_redo->add_undo_method(node, "remove_child", in_child);
+	undo_redo->commit_action();
+}
+
+String MeshInstance3DEditor::_get_unwrap_location_refusal(const String &in_path) const {
+	// A built-in resource is addressed as "file::id".
+	const int separator = in_path.find("::");
+	const String owner_file = separator == -1 ? String() : in_path.substr(0, separator);
+
+	if (separator != -1 && ResourceLoader::get_resource_type(owner_file) == "Prefab") {
+		const Entity *scene_root = get_stage()->get_edited_scene_root();
+		if (!scene_root || scene_root->get_scene_file_path() != owner_file) {
+			return TTR("Mesh cannot unwrap UVs because it does not belong to the edited scene. Make it unique first.");
 		}
+		return String();
 	}
-};
+
+	if (!FileAccess::exists(in_path + ".import")) {
+		return String();
+	}
+	if (separator != -1) {
+		return TTR("Mesh cannot unwrap UVs because it belongs to another resource which was imported from another file type. Make it unique first.");
+	}
+	return TTR("Mesh cannot unwrap UVs because it was imported from another file type. Make it unique first.");
+}
+
+void MeshInstance3DEditor::_unwrap_uv2() {
+	const Ref<Mesh> mesh = node->get_mesh();
+	if (mesh.is_null()) {
+		_show_error(TTR("No mesh to unwrap."));
+		return;
+	}
+
+	const String refusal = _get_unwrap_location_refusal(mesh->get_path());
+	if (!refusal.is_empty()) {
+		_show_error(refusal);
+		return;
+	}
+
+	const Ref<PrimitiveMesh> primitive_mesh = mesh;
+	if (primitive_mesh.is_valid()) {
+		_add_uv2(primitive_mesh);
+		return;
+	}
+
+	const Ref<ArrayMesh> array_mesh = mesh;
+	if (array_mesh.is_null()) {
+		_show_error(TTR("Contained Mesh is not of type ArrayMesh."));
+		return;
+	}
+	_unwrap_array_mesh(array_mesh);
+}
+
+// A primitive builds its own UV2 once asked to.
+void MeshInstance3DEditor::_add_uv2(const Ref<PrimitiveMesh> &in_mesh) {
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Unwrap UV2"));
+	undo_redo->add_do_method(*in_mesh, "set_add_uv2", true);
+	undo_redo->add_undo_method(*in_mesh, "set_add_uv2", in_mesh->get_add_uv2());
+	undo_redo->commit_action();
+}
+
+void MeshInstance3DEditor::_unwrap_array_mesh(const Ref<ArrayMesh> &in_mesh) {
+	const String refusal = MeshUVRules::get_unwrap_refusal(in_mesh);
+	if (!refusal.is_empty()) {
+		_show_error(refusal);
+		return;
+	}
+
+	// Unwrap a copy, so that undo can put the original back.
+	Ref<ArrayMesh> unwrapped = in_mesh->duplicate(false);
+	if (unwrapped->lightmap_unwrap(node->get_global_transform()) != OK) {
+		_show_error(TTR("UV Unwrap failed, mesh may not be manifold?"));
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Unwrap UV2"));
+	undo_redo->add_do_method(node, "set_mesh", unwrapped);
+	undo_redo->add_do_reference(unwrapped.ptr());
+	undo_redo->add_undo_method(node, "set_mesh", in_mesh);
+	undo_redo->commit_action();
+}
 
 void MeshInstance3DEditor::_create_uv_lines(int in_layer) {
-	Ref<Mesh> mesh = node->get_mesh();
-	RETURN_IF(mesh.is_null());
+	const Ref<Mesh> mesh = node->get_mesh();
+	if (mesh.is_null()) {
+		_show_error(TTR("No mesh to debug."));
+		return;
+	}
 
-	HashSet<MeshInstance3DEditorEdgeSort, MeshInstance3DEditorEdgeSort> edges;
+	MeshUVOutline outline;
 	uv_lines.clear();
-	for (int i = 0; i < mesh->get_surface_count(); i++) {
-		if (mesh->surface_get_primitive_type(i) != Mesh::PRIMITIVE_TRIANGLES) {
+	for (int surface = 0; surface < mesh->get_surface_count(); surface++) {
+		if (mesh->surface_get_primitive_type(surface) != Mesh::PRIMITIVE_TRIANGLES) {
 			continue;
 		}
-		Array a = mesh->surface_get_arrays(i);
-
-		Vector<Vector2> uv = a[in_layer == 0 ? Mesh::ARRAY_TEX_UV : Mesh::ARRAY_TEX_UV2];
+		const Array arrays = mesh->surface_get_arrays(surface);
+		const Vector<Vector2> uv = arrays[in_layer == 0 ? Mesh::ARRAY_TEX_UV : Mesh::ARRAY_TEX_UV2];
 		if (uv.is_empty()) {
-			err_dialog->set_text(vformat(TTR("Mesh has no UV in layer %d."), in_layer + 1));
-			err_dialog->popup_centered();
+			_show_error(vformat(TTR("Mesh has no UV in layer %d."), in_layer + 1));
 			return;
 		}
-
-		const Vector2 *r = uv.ptr();
-
-		Vector<int> indices = a[Mesh::ARRAY_INDEX];
-		const int *ri = nullptr;
-
-		int ic;
-
-		if (indices.size()) {
-			ic = indices.size();
-			ri = indices.ptr();
-		} else {
-			ic = uv.size();
-		}
-
-		for (int j = 0; j < ic; j += 3) {
-			for (int k = 0; k < 3; k++) {
-				MeshInstance3DEditorEdgeSort edge;
-				if (ri) {
-					edge.a = r[ri[j + k]];
-					edge.b = r[ri[j + ((k + 1) % 3)]];
-				} else {
-					edge.a = r[j + k];
-					edge.b = r[j + ((k + 1) % 3)];
-				}
-
-				if (edges.has(edge)) {
-					continue;
-				}
-
-				uv_lines.push_back(edge.a);
-				uv_lines.push_back(edge.b);
-				edges.insert(edge);
-			}
-		}
+		outline.add_surface(uv, arrays[Mesh::ARRAY_INDEX], uv_lines);
 	}
 
 	debug_uv_dialog->popup_centered();
@@ -639,135 +198,92 @@ void MeshInstance3DEditor::_debug_uv_draw() {
 		return;
 	}
 
+	const Size2 size = debug_uv->get_size();
+	const Color ink = get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor));
+	const Color guide = ink * Color(1, 1, 1, 0.125);
+	const float width = Math::round(EDSCALE);
+
 	debug_uv->set_clip_contents(true);
-	debug_uv->draw_rect(
-			Rect2(Vector2(), debug_uv->get_size()),
-			get_theme_color(CACHED_NAME("dark_color_3"), EditorStringName(Editor)));
-
-	// Draw an outline to represent the UV2's beginning and end area (useful on Black OLED theme).
-	// Top-left coordinate needs to be `(1, 1)` to prevent `clip_contents` from clipping the top and left lines.
-	debug_uv->draw_rect(
-			Rect2(Vector2(1, 1), debug_uv->get_size() - Vector2(1, 1)),
-			get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.125),
-			false,
-			Math::round(EDSCALE));
-
-	for (int x = 1; x <= 7; x++) {
-		debug_uv->draw_line(
-				Vector2(debug_uv->get_size().x * 0.125 * x, 0),
-				Vector2(debug_uv->get_size().x * 0.125 * x, debug_uv->get_size().y),
-				get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.125),
-				Math::round(EDSCALE));
+	debug_uv->draw_rect(Rect2(Vector2(), size), get_theme_color(CACHED_NAME("dark_color_3"), EditorStringName(Editor)));
+	// The UV square's border starts at (1, 1), or clipping would drop its top and left lines.
+	debug_uv->draw_rect(Rect2(Vector2(1, 1), size - Vector2(1, 1)), guide, false, width);
+	for (int eighth = 1; eighth < 8; eighth++) {
+		const Vector2 at = size * (0.125 * eighth);
+		debug_uv->draw_line(Vector2(at.x, 0), Vector2(at.x, size.y), guide, width);
+		debug_uv->draw_line(Vector2(0, at.y), Vector2(size.x, at.y), guide, width);
 	}
 
-	for (int y = 1; y <= 7; y++) {
-		debug_uv->draw_line(
-				Vector2(0, debug_uv->get_size().y * 0.125 * y),
-				Vector2(debug_uv->get_size().x, debug_uv->get_size().y * 0.125 * y),
-				get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.125),
-				Math::round(EDSCALE));
-	}
-
-	debug_uv->draw_set_transform(Vector2(), 0, debug_uv->get_size());
-
-	// Use a translucent color to allow overlapping triangles to be visible.
-	// Divide line width by the drawing scale set above, so that line width is consistent regardless of dialog size.
-	// Aspect ratio is preserved by the parent AspectRatioContainer, so we only need to check the X size which is always equal to Y.
-	debug_uv->draw_multiline(
-			uv_lines,
-			get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.5),
-			Math::round(EDSCALE) / debug_uv->get_size().x);
+	// Draw in UV units. The aspect ratio container keeps the control square, so one width scale fits both axes.
+	debug_uv->draw_set_transform(Vector2(), 0, size);
+	// Translucent, so that overlapping triangles stay visible.
+	debug_uv->draw_multiline(uv_lines, ink * Color(1, 1, 1, 0.5), width / size.x);
 }
 
 void MeshInstance3DEditor::_create_navigation_mesh() {
-	Ref<Mesh> mesh = node->get_mesh();
+	const Ref<Mesh> mesh = node->get_mesh();
 	if (mesh.is_null()) {
 		return;
 	}
 
-	Ref<NavigationMesh> nmesh = heap_new(NavigationMesh);
-
-	if (nmesh.is_null()) {
+	Ref<NavigationMesh> navigation_mesh = heap_new(NavigationMesh);
+	if (navigation_mesh.is_null()) {
 		return;
 	}
+	navigation_mesh->create_from_mesh(mesh);
 
-	nmesh->create_from_mesh(mesh);
-	NavigationRegion3D *nmi = heap_new(NavigationRegion3D);
-	nmi->set_navigation_mesh(nmesh);
-
-	Entity *owner = get_stage()->get_edited_scene_root();
-
-	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
-	ur->create_action(TTR("Create Navigation Mesh"));
-
-	ur->add_do_method(node, "add_child", nmi, true);
-	ur->add_do_method(nmi, "set_owner", owner);
-	ur->add_do_method(Entity3DEditor::get_singleton(), SCENE_NAME(_request_gizmo), nmi);
-
-	ur->add_do_reference(nmi);
-	ur->add_undo_method(node, "remove_child", nmi);
-	ur->commit_action();
+	NavigationRegion3D *region = heap_new(NavigationRegion3D);
+	region->set_navigation_mesh(navigation_mesh);
+	_commit_child(TTR("Create Navigation Mesh"), region);
 }
 
 void MeshInstance3DEditor::_create_outline_mesh() {
-	Ref<Mesh> mesh = node->get_mesh();
+	const Ref<Mesh> mesh = node->get_mesh();
 	if (mesh.is_null()) {
-		err_dialog->set_text(TTR("MeshInstance3D lacks a Mesh."));
-		err_dialog->popup_centered();
+		_show_error(TTR("MeshInstance3D lacks a Mesh."));
 		return;
 	}
-
 	if (mesh->get_surface_count() == 0) {
-		err_dialog->set_text(TTR("Mesh has no surface to create outlines from."));
-		err_dialog->popup_centered();
+		_show_error(TTR("Mesh has no surface to create outlines from."));
 		return;
-	} else if (mesh->get_surface_count() == 1 && mesh->surface_get_primitive_type(0) != Mesh::PRIMITIVE_TRIANGLES) {
-		err_dialog->set_text(TTR("Mesh primitive type is not PRIMITIVE_TRIANGLES."));
-		err_dialog->popup_centered();
+	}
+	if (mesh->get_surface_count() == 1 && mesh->surface_get_primitive_type(0) != Mesh::PRIMITIVE_TRIANGLES) {
+		_show_error(TTR("Mesh primitive type is not PRIMITIVE_TRIANGLES."));
 		return;
 	}
 
-	Ref<Mesh> mesho = mesh->create_outline(outline_size->get_value());
-
-	if (mesho.is_null()) {
-		err_dialog->set_text(TTR("Could not create outline."));
-		err_dialog->popup_centered();
+	const Ref<Mesh> outline_mesh = mesh->create_outline(outline_size->get_value());
+	if (outline_mesh.is_null()) {
+		_show_error(TTR("Could not create outline."));
 		return;
 	}
 
-	MeshInstance3D *mi = heap_new(MeshInstance3D);
-	mi->set_mesh(mesho);
+	MeshInstance3D *outline = heap_new(MeshInstance3D);
+	outline->set_mesh(outline_mesh);
 
-	Entity *skeleton = node->get_entity_or_null(node->get_skeleton_path());
+	// The outline sits one level below the mesh, so the skeleton path goes up once.
+	const Entity *skeleton = node->get_entity_or_null(node->get_skeleton_path());
 	if (skeleton && node->get_skin().is_valid()) {
-		mi->set_skin(node->get_skin());
-		mi->set_skeleton_path("../" + String(node->get_path_to(skeleton)));
+		outline->set_skin(node->get_skin());
+		outline->set_skeleton_path("../" + String(node->get_path_to(skeleton)));
 	}
 
-	Entity *owner = get_stage()->get_edited_scene_root();
-
-	EditorUndoRedoManager *ur = EditorUndoRedoManager::get_singleton();
-
-	ur->create_action(TTR("Create Outline"));
-
-	ur->add_do_method(node, "add_child", mi, true);
-	ur->add_do_method(mi, "set_owner", owner);
-	ur->add_do_method(Entity3DEditor::get_singleton(), SCENE_NAME(_request_gizmo), mi);
-
-	ur->add_do_reference(mi);
-	ur->add_undo_method(node, "remove_child", mi);
-	ur->commit_action();
+	_commit_child(TTR("Create Outline"), outline);
 }
 
 void MeshInstance3DEditor::_notification(int in_what) {
-	switch (in_what) {
-		case NOTIFICATION_THEME_CHANGED: {
-			options->set_button_icon(get_editor_theme_icon(CACHED_NAME("MeshInstance3D")));
-		} break;
+	if (in_what == NOTIFICATION_THEME_CHANGED) {
+		options->set_button_icon(get_editor_theme_icon(CACHED_NAME("MeshInstance3D")));
 	}
 }
 
-MeshInstance3DEditor::MeshInstance3DEditor() {
+ConfirmationDialog *MeshInstance3DEditor::_new_create_dialog(const String &in_title) const {
+	ConfirmationDialog *dialog = heap_new(ConfirmationDialog);
+	dialog->set_title(in_title);
+	dialog->set_ok_button_text(TTR("Create"));
+	return dialog;
+}
+
+void MeshInstance3DEditor::_add_menu() {
 	options = heap_new(MenuButton);
 	options->set_text(TTR("Mesh"));
 	options->set_switch_on_hover(true);
@@ -775,26 +291,23 @@ MeshInstance3DEditor::MeshInstance3DEditor() {
 	options->set_theme_type_variation("FlatMenuButtonNoIconTint");
 	Entity3DEditor::get_singleton()->add_control_to_menu_panel(options);
 
-	options->get_popup()->add_item(TTR("Create Collision Shape..."), MENU_OPTION_CREATE_COLLISION_SHAPE);
-	options->get_popup()->add_item(TTR("Create Navigation Mesh"), MENU_OPTION_CREATE_NAVMESH);
-	options->get_popup()->add_separator();
-	options->get_popup()->add_item(TTR("Create Outline Mesh..."), MENU_OPTION_CREATE_OUTLINE_MESH);
-	options->get_popup()->set_item_tooltip(options->get_popup()->get_item_count() - 1, TTR("Creates a static outline mesh. The outline mesh will have its normals flipped automatically.\nThis can be used instead of the StandardMaterial Grow property when using that property isn't possible."));
-	options->get_popup()->add_item(TTR("Create Debug Tangents"), MENU_OPTION_CREATE_DEBUG_TANGENTS);
-	options->get_popup()->add_separator();
-	options->get_popup()->add_item(TTR("View UV1"), MENU_OPTION_DEBUG_UV1);
-	options->get_popup()->add_item(TTR("View UV2"), MENU_OPTION_DEBUG_UV2);
-	options->get_popup()->add_item(TTR("Unwrap UV2 for Lightmap/AO"), MENU_OPTION_CREATE_UV2);
+	PopupMenu *popup = options->get_popup();
+	popup->add_item(TTR("Create Collision Shape..."), MENU_OPTION_CREATE_COLLISION_SHAPE);
+	popup->add_item(TTR("Create Navigation Mesh"), MENU_OPTION_CREATE_NAVMESH);
+	popup->add_separator();
+	popup->add_item(TTR("Create Outline Mesh..."), MENU_OPTION_CREATE_OUTLINE_MESH);
+	popup->set_item_tooltip(-1, TTR("Creates a static outline mesh. The outline mesh will have its normals flipped automatically.\nThis can be used instead of the StandardMaterial Grow property when using that property isn't possible."));
+	popup->add_item(TTR("Create Debug Tangents"), MENU_OPTION_CREATE_DEBUG_TANGENTS);
+	popup->add_separator();
+	popup->add_item(TTR("View UV1"), MENU_OPTION_DEBUG_UV1);
+	popup->add_item(TTR("View UV2"), MENU_OPTION_DEBUG_UV2);
+	popup->add_item(TTR("Unwrap UV2 for Lightmap/AO"), MENU_OPTION_CREATE_UV2);
+	popup->connect(SCENE_NAME(id_pressed), member_callable(this, &MeshInstance3DEditor::_menu_option));
+}
 
-	options->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &MeshInstance3DEditor::_menu_option));
-
-	outline_dialog = heap_new(ConfirmationDialog);
-	outline_dialog->set_title(TTR("Create Outline Mesh"));
-	outline_dialog->set_ok_button_text(TTR("Create"));
-
-	VBoxContainer *outline_dialog_vbc = heap_new(VBoxContainer);
-	outline_dialog->add_child(outline_dialog_vbc);
-	//outline_dialog->set_child_rect(outline_dialog_vbc);
+void MeshInstance3DEditor::_add_outline_dialog() {
+	outline_dialog = _new_create_dialog(TTR("Create Outline Mesh"));
+	outline_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &MeshInstance3DEditor::_create_outline_mesh));
 
 	outline_size = heap_new(SpinBox);
 	outline_size->set_accessibility_name(TTRC("Outline Size:"));
@@ -802,161 +315,106 @@ MeshInstance3DEditor::MeshInstance3DEditor() {
 	outline_size->set_max(1024);
 	outline_size->set_step(0.001);
 	outline_size->set_value(0.05);
-	outline_dialog_vbc->add_margin_child(TTR("Outline Size:"), outline_size);
 
+	VBoxContainer *rows = heap_new(VBoxContainer);
+	rows->add_margin_child(TTR("Outline Size:"), outline_size);
+	outline_dialog->add_child(rows);
+}
+
+void MeshInstance3DEditor::_add_uv_dialog() {
+	debug_uv_dialog = heap_new(AcceptDialog);
+	debug_uv_dialog->set_title(TTR("UV Channel Debug"));
+
+	AspectRatioContainer *square = heap_new(AspectRatioContainer);
+	debug_uv_dialog->add_child(square);
+
+	debug_uv = heap_new(Control);
+	debug_uv->set_custom_minimum_size(Size2(600, 600) * EDSCALE);
+	debug_uv->connect(SCENE_NAME(draw), member_callable(this, &MeshInstance3DEditor::_debug_uv_draw));
+	square->add_child(debug_uv);
+}
+
+void MeshInstance3DEditor::_add_navigation_mesh_dialog() {
+	navigation_mesh_dialog = _new_create_dialog(TTR("Create NavigationMesh"));
+	navigation_mesh_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &MeshInstance3DEditor::_create_navigation_mesh));
+
+	Label *warning = heap_new(Label);
+	warning->set_focus_mode(FOCUS_ACCESSIBILITY);
+	warning->set_text(TTR("Before converting a rendering mesh to a navigation mesh, please verify:\n\n- The mesh is two-dimensional.\n- The mesh has no surface overlap.\n- The mesh has no self-intersection.\n- The mesh surfaces have indices.\n\nIf the mesh does not fulfill these requirements, the pathfinding will be broken."));
+
+	VBoxContainer *rows = heap_new(VBoxContainer);
+	rows->add_child(warning);
+	navigation_mesh_dialog->add_child(rows);
+}
+
+MeshInstance3DEditor::MeshInstance3DEditor() {
+	_add_menu();
+
+	_add_outline_dialog();
 	add_child(outline_dialog);
-	outline_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &MeshInstance3DEditor::_create_outline_mesh));
 
-	shape_dialog = heap_new(ConfirmationDialog);
-	shape_dialog->set_title(TTR("Create Collision Shape"));
-	shape_dialog->set_ok_button_text(TTR("Create"));
-	shape_dialog->connect("about_to_popup", member_callable(this, &MeshInstance3DEditor::_shape_dialog_about_to_popup));
-
-	VBoxContainer *shape_dialog_vbc = heap_new(VBoxContainer);
-	shape_dialog->add_child(shape_dialog_vbc);
-
-	Label *l = heap_new(Label);
-	l->set_text(TTR("Collision Shape Placement"));
-	shape_dialog_vbc->add_child(l);
-
-	shape_placement = heap_new(OptionButton);
-	shape_placement->set_accessibility_name(TTRC("Collision Shape Placement"));
-	shape_placement->set_h_size_flags(SIZE_EXPAND_FILL);
-	shape_placement->add_item(TTR("Sibling"), SHAPE_PLACEMENT_SIBLING);
-	shape_placement->set_item_tooltip(-1, TTR("Creates collision shapes as Sibling."));
-	shape_placement->add_item(TTR("Static Body Child"), SHAPE_PLACEMENT_STATIC_BODY_CHILD);
-	shape_placement->set_item_tooltip(-1, TTR("Creates a StaticBody3D as child and assigns collision shapes to it."));
-	shape_dialog_vbc->add_child(shape_placement);
-
-	l = heap_new(Label);
-	l->set_text(TTR("Collision Shape Type"));
-	shape_dialog_vbc->add_child(l);
-
-	shape_type = heap_new(OptionButton);
-	shape_type->set_accessibility_name(TTRC("Collision Shape Type"));
-	shape_type->set_h_size_flags(SIZE_EXPAND_FILL);
-	shape_type->add_item(TTR("Trimesh"), SHAPE_TYPE_TRIMESH);
-	shape_type->set_item_tooltip(-1, TTR("Creates a polygon-based collision shape.\nThis is the most accurate (but slowest) option for collision detection."));
-	shape_type->add_item(TTR("Single Convex"), SHAPE_TYPE_SINGLE_CONVEX);
-	shape_type->set_item_tooltip(-1, TTR("Creates a single convex collision shape.\nThis is the faster than the trimesh or multiple convex option, but is less accurate for collision detection."));
-	shape_type->add_item(TTR("Simplified Convex"), SHAPE_TYPE_SIMPLIFIED_CONVEX);
-	shape_type->set_item_tooltip(-1, TTR("Creates a simplified convex collision shape.\nThis is similar to single collision shape, but can result in a simpler geometry in some cases, at the cost of accuracy."));
-	shape_type->add_item(TTR("Multiple Convex"), SHAPE_TYPE_MULTIPLE_CONVEX);
-	shape_type->set_item_tooltip(-1, TTR("Creates multiple convex collision shapes. These are decomposed from the original mesh.\nThis is a performance and accuracy middle-ground between a single convex collision and a polygon-based trimesh collision."));
-	shape_type->add_item(TTR("Bounding Box"), SHAPE_TYPE_BOUNDING_BOX);
-	shape_type->set_item_tooltip(-1, TTR("Creates an bounding box collision shape.\nThis will use the mesh's AABB if the shape is not a built-in BoxMesh.\nThis is faster than the convex collision shape option for collision detection."));
-	shape_type->add_item(TTR("Capsule"), SHAPE_TYPE_CAPSULE);
-	shape_type->set_item_tooltip(-1, TTR("Creates a capsule collision shape.\nThis will use the mesh's AABB if the shape is not a built-in CapsuleMesh.\nThis is faster than the convex collision shape option for collision detection."));
-	shape_type->add_item(TTR("Cylinder"), SHAPE_TYPE_CYLINDER);
-	shape_type->set_item_tooltip(-1, TTR("Creates a cylinder collision shape.\nThis will use the mesh's AABB if the shape is not a built-in CylinderMesh.\nThis is faster than the convex collision shape option for collision detection."));
-	shape_type->add_item(TTR("Sphere"), SHAPE_TYPE_SPHERE);
-	shape_type->set_item_tooltip(-1, TTR("Creates a sphere collision shape.\nThis will use the mesh's AABB if the shape is not a built-in SphereMesh.\nThis is faster than the convex collision shape option for collision detection."));
-	shape_type->add_item(TTR("Primitive"), SHAPE_TYPE_PRIMITIVE);
-	shape_type->set_item_tooltip(-1, TTR("Creates a box, capsule, cylinder, or sphere primitive collision shape if the mesh is a primitive.\nThe mesh must use the built-in BoxMesh, CapsuleMesh, CylinderMesh, or SphereMesh primitive.\nThis is faster than the convex collision shape option for collision detection."));
-	shape_dialog_vbc->add_child(shape_type);
-	shape_type->connect(SCENE_NAME(item_selected), member_callable(this, &MeshInstance3DEditor::_shape_type_selected));
-
-	shape_axis_label = heap_new(Label);
-	shape_axis_label->set_text(TTR("Alignment Axis"));
-	shape_dialog_vbc->add_child(shape_axis_label);
-
-	shape_axis = heap_new(OptionButton);
-	shape_axis->set_h_size_flags(SIZE_EXPAND_FILL);
-	shape_axis->add_item(TTR("Longest Axis"), SHAPE_AXIS_LONGEST);
-	shape_axis->set_item_tooltip(-1, TTR("Create the shape along the longest axis of the mesh's AABB."));
-	shape_axis->add_item(TTR("X-Axis"), SHAPE_AXIS_X);
-	shape_axis->set_item_tooltip(-1, TTR("Create the shape along the local X-Axis."));
-	shape_axis->add_item(TTR("Y-Axis"), SHAPE_AXIS_Y);
-	shape_axis->set_item_tooltip(-1, TTR("Create the shape along the local Y-Axis."));
-	shape_axis->add_item(TTR("Z-Axis"), SHAPE_AXIS_Z);
-	shape_axis->set_item_tooltip(-1, TTR("Create the shape along the local Z-Axis."));
-	shape_dialog_vbc->add_child(shape_axis);
-
+	_add_shape_dialog();
 	add_child(shape_dialog);
-	shape_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &MeshInstance3DEditor::_create_collision_shape));
 
 	err_dialog = heap_new(AcceptDialog);
 	err_dialog->set_flag(Window::FLAG_RESIZE_DISABLED, true);
 	add_child(err_dialog);
 
-	debug_uv_dialog = heap_new(AcceptDialog);
-	debug_uv_dialog->set_title(TTR("UV Channel Debug"));
+	_add_uv_dialog();
 	add_child(debug_uv_dialog);
 
-	debug_uv_arc = heap_new(AspectRatioContainer);
-	debug_uv_dialog->add_child(debug_uv_arc);
-
-	debug_uv = heap_new(Control);
-	debug_uv->set_custom_minimum_size(Size2(600, 600) * EDSCALE);
-	debug_uv->connect(SCENE_NAME(draw), member_callable(this, &MeshInstance3DEditor::_debug_uv_draw));
-	debug_uv_arc->add_child(debug_uv);
-
-	navigation_mesh_dialog = heap_new(ConfirmationDialog);
-	navigation_mesh_dialog->set_title(TTR("Create NavigationMesh"));
-	navigation_mesh_dialog->set_ok_button_text(TTR("Create"));
-
-	VBoxContainer *navigation_mesh_dialog_vbc = heap_new(VBoxContainer);
-	navigation_mesh_dialog->add_child(navigation_mesh_dialog_vbc);
-
-	Label *navigation_mesh_l = heap_new(Label);
-	navigation_mesh_l->set_focus_mode(FOCUS_ACCESSIBILITY);
-	navigation_mesh_l->set_text(TTR("Before converting a rendering mesh to a navigation mesh, please verify:\n\n- The mesh is two-dimensional.\n- The mesh has no surface overlap.\n- The mesh has no self-intersection.\n- The mesh surfaces have indices.\n\nIf the mesh does not fulfill these requirements, the pathfinding will be broken."));
-	navigation_mesh_dialog_vbc->add_child(navigation_mesh_l);
-
+	_add_navigation_mesh_dialog();
 	add_child(navigation_mesh_dialog);
-	navigation_mesh_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &MeshInstance3DEditor::_create_navigation_mesh));
+}
+
+// The single mesh selected, or the first of a multiple selection.
+static MeshInstance3D *find_edited_mesh(Object *in_object) {
+	MeshInstance3D *instance = Object::cast_to<MeshInstance3D>(in_object);
+	if (instance) {
+		return instance;
+	}
+
+	const Ref<MultiEntityEdit> multiple = Ref<MultiEntityEdit>(in_object);
+	Entity *edited_scene = EditorNode::get_singleton()->get_edited_scene();
+	if (multiple.is_null() || !edited_scene) {
+		return nullptr;
+	}
+	for (int i = 0; i < multiple->get_entity_count(); i++) {
+		instance = Object::cast_to<MeshInstance3D>(edited_scene->get_entity(multiple->get_entity(i)));
+		if (instance) {
+			return instance;
+		}
+	}
+	return nullptr;
+}
+
+static int count_selected_meshes(Object *in_object) {
+	const Ref<MultiEntityEdit> multiple = Ref<MultiEntityEdit>(in_object);
+	Entity *edited_scene = EditorNode::get_singleton()->get_edited_scene();
+	if (multiple.is_null() || !edited_scene) {
+		return 0;
+	}
+	int meshes = 0;
+	for (int i = 0; i < multiple->get_entity_count(); i++) {
+		if (Object::cast_to<MeshInstance3D>(edited_scene->get_entity(multiple->get_entity(i)))) {
+			meshes++;
+		}
+	}
+	return meshes;
 }
 
 void MeshInstance3DEditorPlugin::edit(Object *in_object) {
-	{
-		MeshInstance3D *mi = Object::cast_to<MeshInstance3D>(in_object);
-		if (mi) {
-			mesh_editor->edit(mi);
-			return;
-		}
-	}
-
-	Ref<MultiEntityEdit> mne = Ref<MultiEntityEdit>(in_object);
-	Entity *edited_scene = EditorNode::get_singleton()->get_edited_scene();
-	if (mne.is_valid() && edited_scene) {
-		for (int i = 0; i < mne->get_entity_count(); i++) {
-			MeshInstance3D *mi = Object::cast_to<MeshInstance3D>(edited_scene->get_entity(mne->get_entity(i)));
-			if (mi) {
-				mesh_editor->edit(mi);
-				return;
-			}
-		}
-	}
-	mesh_editor->edit(nullptr);
+	mesh_editor->edit(find_edited_mesh(in_object));
 }
 
 bool MeshInstance3DEditorPlugin::handles(Object *in_object) const {
-	if (Object::cast_to<MeshInstance3D>(in_object)) {
-		return true;
-	}
-
-	Ref<MultiEntityEdit> mne = Ref<MultiEntityEdit>(in_object);
-	Entity *edited_scene = EditorNode::get_singleton()->get_edited_scene();
-	if (mne.is_valid() && edited_scene) {
-		bool has_mesh = false;
-		for (int i = 0; i < mne->get_entity_count(); i++) {
-			if (Object::cast_to<MeshInstance3D>(edited_scene->get_entity(mne->get_entity(i)))) {
-				if (has_mesh) {
-					return true;
-				} else {
-					has_mesh = true;
-				}
-			}
-		}
-	}
-	return false;
+	// A multiple selection is only about meshes when it holds more than one.
+	return Object::cast_to<MeshInstance3D>(in_object) || count_selected_meshes(in_object) > 1;
 }
 
 void MeshInstance3DEditorPlugin::make_visible(bool in_visible) {
-	if (in_visible) {
-		mesh_editor->options->show();
-	} else {
-		mesh_editor->options->hide();
+	mesh_editor->options->set_visible(in_visible);
+	if (!in_visible) {
 		mesh_editor->edit(nullptr);
 	}
 }
@@ -964,6 +422,5 @@ void MeshInstance3DEditorPlugin::make_visible(bool in_visible) {
 MeshInstance3DEditorPlugin::MeshInstance3DEditorPlugin() {
 	mesh_editor = heap_new(MeshInstance3DEditor);
 	EditorNode::get_singleton()->get_gui_base()->add_child(mesh_editor);
-
 	mesh_editor->options->hide();
 }

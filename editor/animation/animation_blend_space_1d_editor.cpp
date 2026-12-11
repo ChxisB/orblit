@@ -3,257 +3,265 @@
 
 #include "animation_blend_space_1d_editor.h"
 
-#include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
-#include "editor/editor_undo_redo_manager.h"
-#include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_file_dialog.h"
-#include "scene/animation/animation_blend_tree.h"
 #include "scene/stage/timer.h"
+#include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
 #include "scene/ui/flow_container.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/option_button.h"
 #include "scene/ui/panel_container.h"
-#include "scene/ui/rich_text_label.h"
+#include "scene/ui/popup_menu.h"
 #include "scene/ui/separator.h"
 #include "scene/ui/spin_box.h"
 
-StringName AnimationNodeBlendSpace1DEditor::get_blend_position_path() const {
-	StringName path = AnimationTreeEditor::get_singleton()->get_base_path() + "blend_position";
-	return path;
+using namespace BlendSpaceEditing;
+
+AnimationNodeBlendSpace1DEditor *AnimationNodeBlendSpace1DEditor::singleton = nullptr;
+
+bool AnimationNodeBlendSpace1DEditor::can_edit(const Ref<AnimationNode> &p_node) {
+	return Object::cast_to<AnimationNodeBlendSpace1D>(p_node.ptr()) != nullptr;
 }
 
-void AnimationNodeBlendSpace1DEditor::_blend_space_gui_input(const Ref<InputEvent> &in_event) {
+void AnimationNodeBlendSpace1DEditor::edit(const Ref<AnimationNode> &p_node) {
+	blend_space = p_node;
+	read_only = false;
+
+	if (blend_space.is_valid()) {
+		read_only = EditorNode::get_singleton()->is_resource_read_only(blend_space);
+		_update_space();
+	}
+	_apply_read_only();
+}
+
+void AnimationNodeBlendSpace1DEditor::_apply_read_only() {
+	tool_create->set_disabled(read_only);
+	for (SpinBox *box : { edit_value, point_row.index, min_value, max_value }) {
+		box->set_editable(!read_only);
+	}
+	label_value->set_editable(!read_only);
+	mix.set_read_only(read_only);
+}
+
+StringName AnimationNodeBlendSpace1DEditor::get_blend_position_path() const {
+	return AnimationTreeEditor::get_singleton()->get_base_path() + "blend_position";
+}
+
+View1D AnimationNodeBlendSpace1DEditor::_view() const {
+	View1D view;
+	view.margin = POINT_MARGIN * EDSCALE;
+	view.size = surface.canvas->get_size() - Vector2(view.margin, view.margin) * 2;
+	view.min = blend_space->get_min_space();
+	view.max = blend_space->get_max_space();
+	return view;
+}
+
+Bounds1D AnimationNodeBlendSpace1DEditor::_bounds() const {
+	Bounds1D bounds;
+	bounds.min = blend_space->get_min_space();
+	bounds.max = blend_space->get_max_space();
+	bounds.step = blend_space->get_snap();
+	bounds.snapping = snap->is_pressed();
+	return bounds;
+}
+
+void AnimationNodeBlendSpace1DEditor::_blend_space_gui_input(const Ref<InputEvent> &p_event) {
 	AnimationTree *tree = AnimationTreeEditor::get_singleton()->get_animation_tree();
 	if (!tree) {
 		return;
 	}
 
-	Ref<InputEventKey> k = in_event;
+	const Ref<InputEventKey> key = p_event;
+	if (key.is_valid() && key->is_pressed() && !key->is_echo()) {
+		_key_pressed(key->get_keycode());
+	}
 
-	if (k.is_valid() && k->is_pressed() && !k->is_echo()) {
-		if (k->get_keycode() == Key::ESCAPE && editing_point != -1) {
-			_cancel_inline_edit();
-			accept_event();
-			return;
-		}
-
-		if (tool_select->is_pressed() && k->get_keycode() == Key::KEY_DELETE) {
-			if (selected_point != -1) {
-				if (!read_only) {
-					_erase_selected();
-				}
-				accept_event();
-			}
+	const Ref<InputEventMouseButton> button = p_event;
+	if (button.is_valid()) {
+		if (button->is_pressed()) {
+			_mouse_pressed(button, tree);
+		} else if (button->get_button_index() == MouseButton::LEFT) {
+			_mouse_released(button->get_position());
 		}
 	}
 
-	const float pm = POINT_MARGIN * EDSCALE;
+	const Ref<InputEventMouseMotion> motion = p_event;
+	if (motion.is_valid()) {
+		_mouse_moved(motion, tree);
+	}
+}
 
-	const Vector2 margin_ofs(pm, pm); // Offset all drawing into the inner area.
-	const Size2 inner_size = blend_space_draw->get_size() - margin_ofs * 2; // Inner size, for coordinate math.
+void AnimationNodeBlendSpace1DEditor::_key_pressed(Key p_key) {
+	if (p_key == Key::ESCAPE && name_editor.point != -1) {
+		_cancel_inline_edit();
+		accept_event();
+		return;
+	}
 
-	Ref<InputEventMouseButton> mb = in_event;
-
-	if (mb.is_valid() && mb->is_pressed() && ((tool_select->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) || (mb->get_button_index() == MouseButton::LEFT && tool_create->is_pressed()))) {
+	if (p_key == Key::KEY_DELETE && tool_select->is_pressed() && selected_point != -1) {
 		if (!read_only) {
-			menu->clear(false);
-			animations_menu->clear();
-			animations_to_add.clear();
-
-			LocalVector<StringName> classes;
-			ClassRegistry::get_inheriters_from_class(CACHED_NAME("AnimationRootNode"), classes);
-			classes.sort_custom<StringName::AlphCompare>();
-
-			menu->add_submenu_entity_item(TTR("Add Animation"), animations_menu);
-
-			const LocalVector<StringName> &animation_list = tree->get_sorted_animation_list();
-			if (animation_list.is_empty()) {
-				animations_menu->add_item(TTR("No available animations"));
-				animations_menu->set_item_disabled(-1, true);
-			} else {
-				for (const StringName &E : animation_list) {
-					animations_menu->add_icon_item(get_editor_theme_icon(CACHED_NAME("Animation")), E);
-					animations_to_add.push_back(E);
-				}
-			}
-
-			for (const StringName &E : classes) {
-				String name = String(E).replace_first("AnimationNode", "");
-				if (name == "Animation" || name == "StartState" || name == "EndState") {
-					continue;
-				}
-
-				int idx = menu->get_item_count();
-				menu->add_item(vformat(TTR("Add %s"), name), idx);
-				menu->set_item_metadata(idx, E);
-			}
-
-			Ref<AnimationNode> clipb = EditorSettings::get_singleton()->get_resource_clipboard();
-			if (clipb.is_valid()) {
-				menu->add_separator();
-				menu->add_item(TTR("Paste"), MENU_PASTE);
-			}
-			menu->add_separator();
-			menu->add_item(TTR("Load..."), MENU_LOAD_FILE);
-
-			menu->set_position(blend_space_draw->get_screen_position() + mb->get_position());
-			menu->reset_size();
-			menu->popup();
-
-			add_point_pos = ((mb->get_position() - margin_ofs) / inner_size).x;
-			add_point_pos *= (blend_space->get_max_space() - blend_space->get_min_space());
-			add_point_pos += blend_space->get_min_space();
-
-			if (snap->is_pressed()) {
-				add_point_pos = Math::snapped(add_point_pos, blend_space->get_snap());
-			}
+			_erase_selected();
 		}
+		accept_event();
 	}
+}
 
-	if (mb.is_valid() && mb->is_pressed() && tool_select->is_pressed() && !mb->is_shift_pressed() && !mb->is_command_or_control_pressed() && mb->get_button_index() == MouseButton::LEFT) {
-		blend_space_draw->queue_redraw(); // why not
-
-		// try to see if a point can be selected
-		_set_selected_point(-1);
-
-		// Check if clicking on text areas first.
-		for (int i = 0; i < text_rects.size(); i++) {
-			if (text_rects[i].has_point(mb->get_position())) {
-				_set_selected_point(i);
-
-				dragging_selected_attempt = true;
-				drag_from = mb->get_position();
-				_update_edited_point_name();
-				return;
-			}
-		}
-
-		// Then check point positions.
-		// points[] are stored in control-local space (margin-offset included).
-		for (int i = 0; i < points.size(); i++) {
-			if (Math::abs(float(points[i] - mb->get_position().x)) < 10 * EDSCALE) {
-				_set_selected_point(i);
-
-				Ref<AnimationNode> node = blend_space->get_blend_point_node(i);
-				if (mb->is_double_click() && AnimationTreeEditor::get_singleton()->can_edit(node)) {
-					_open_editor();
-					return;
-				}
-
-				dragging_selected_attempt = true;
-				drag_from = mb->get_position();
-				_update_edited_point_name();
-				return;
-			}
-		}
+void AnimationNodeBlendSpace1DEditor::_mouse_pressed(const Ref<InputEventMouseButton> &p_button, AnimationTree *p_tree) {
+	const MouseButton index = p_button->get_button_index();
+	const bool left = index == MouseButton::LEFT;
+	if ((index == MouseButton::RIGHT && tool_select->is_pressed()) || (left && tool_create->is_pressed())) {
+		_open_add_menu(p_button->get_position(), p_tree);
+	} else if (left) {
+		_left_pressed(p_button, p_tree);
+	} else if (index == MouseButton::WHEEL_UP) {
+		_wheel_over_point(p_button->get_position(), 1);
+	} else if (index == MouseButton::WHEEL_DOWN) {
+		_wheel_over_point(p_button->get_position(), -1);
 	}
+}
 
-	if (mb.is_valid() && !mb->is_pressed() && dragging_selected_attempt && mb->get_button_index() == MouseButton::LEFT) {
-		// Check if releasing over text without any dragging - if so, start text editing instead.
-		if (!read_only && !dragging_selected) {
-			for (int i = 0; i < text_rects.size(); i++) {
-				if (text_rects[i].has_point(mb->get_position())) {
-					_start_inline_edit(i);
-					dragging_selected_attempt = false;
-					return;
-				}
-			}
-		}
-
-		if (!read_only) {
-			if (dragging_selected) {
-				// move
-				float point = blend_space->get_blend_point_position(selected_point);
-				point += drag_ofs.x;
-
-				if (snap->is_pressed()) {
-					point = Math::snapped(point, blend_space->get_snap());
-				}
-				point = CLAMP(point, blend_space->get_min_space(), blend_space->get_max_space());
-
-				updating = true;
-				EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-				undo_redo->create_action(TTR("Move BlendSpace1D Node Point"));
-				undo_redo->add_do_method(blend_space.ptr(), "set_blend_point_position", selected_point, point);
-				undo_redo->add_undo_method(blend_space.ptr(), "set_blend_point_position", selected_point, blend_space->get_blend_point_position(selected_point));
-				undo_redo->add_do_method(this, "_update_space");
-				undo_redo->add_undo_method(this, "_update_space");
-				undo_redo->add_do_method(this, "_update_edited_point_pos");
-				undo_redo->add_undo_method(this, "_update_edited_point_pos");
-				undo_redo->commit_action();
-				updating = false;
-			}
-
-			dragging_selected_attempt = false;
-			dragging_selected = false;
-			blend_space_draw->queue_redraw();
-		}
-	}
-
-	// *set* the blend
-	if (mb.is_valid() && mb->is_pressed() && !dragging_selected_attempt && ((tool_select->is_pressed() && mb->is_shift_pressed()) || tool_blend->is_pressed()) && mb->get_button_index() == MouseButton::LEFT) {
-		float blend_pos = (mb->get_position().x - pm) / inner_size.x;
-		blend_pos *= blend_space->get_max_space() - blend_space->get_min_space();
-		blend_pos += blend_space->get_min_space();
-
-		tree->set(get_blend_position_path(), blend_pos);
-
+void AnimationNodeBlendSpace1DEditor::_left_pressed(const Ref<InputEventMouseButton> &p_button, AnimationTree *p_tree) {
+	const bool selecting = tool_select->is_pressed();
+	const bool shift = p_button->is_shift_pressed();
+	if (selecting && !shift && !p_button->is_command_or_control_pressed()) {
+		_click_select(p_button);
+	} else if (!dragging_selected_attempt && ((selecting && shift) || tool_blend->is_pressed())) {
+		_move_blend_position(p_button->get_position(), p_tree);
 		dragging_blend_position = true;
-		blend_space_draw->queue_redraw();
 	}
+}
 
-	if (mb.is_valid() && !mb->is_pressed() && dragging_blend_position && mb->get_button_index() == MouseButton::LEFT) {
-		dragging_blend_position = false;
+void AnimationNodeBlendSpace1DEditor::_move_blend_position(const Vector2 &p_position, AnimationTree *p_tree) {
+	p_tree->set(get_blend_position_path(), _view().to_value(p_position.x));
+	surface.canvas->queue_redraw();
+}
+
+void AnimationNodeBlendSpace1DEditor::_open_add_menu(const Vector2 &p_position, AnimationTree *p_tree) {
+	if (read_only) {
+		return;
 	}
+	add_menu.popup(p_tree, get_editor_theme_icon(CACHED_NAME("Animation")), surface.canvas->get_screen_position() + p_position);
 
-	Ref<InputEventMouseMotion> mm = in_event;
-
-	if (mm.is_valid() && dragging_selected_attempt) {
-		dragging_selected = true;
-		// drag_from and mm->get_position() are both in the same padded coordinate space, so their delta is unaffected by POINT_MARGIN.
-		drag_ofs = ((mm->get_position() - drag_from) / inner_size) * ((blend_space->get_max_space() - blend_space->get_min_space()) * Vector2(1, 0));
-		blend_space_draw->queue_redraw();
-		_update_edited_point_pos();
+	add_point_pos = _view().to_value(p_position.x);
+	if (snap->is_pressed()) {
+		add_point_pos = Math::snapped(add_point_pos, blend_space->get_snap());
 	}
+}
 
-	if (mm.is_valid() && dragging_blend_position && !dragging_selected_attempt && ((tool_select->is_pressed() && mm->is_shift_pressed()) || tool_blend->is_pressed()) && (mm->get_button_mask().has_flag(MouseButtonMask::LEFT))) {
-		float blend_pos = (mm->get_position().x - pm) / inner_size.x;
-		blend_pos *= blend_space->get_max_space() - blend_space->get_min_space();
-		blend_pos += blend_space->get_min_space();
-
-		tree->set(get_blend_position_path(), blend_pos);
-
-		blend_space_draw->queue_redraw();
-	}
-
-	// Handle mousewheel for reordering points.
-	Ref<InputEventMouseButton> mw = in_event;
-	if (mw.is_valid() && mw->is_pressed() && (mw->get_button_index() == MouseButton::WHEEL_UP || mw->get_button_index() == MouseButton::WHEEL_DOWN)) {
-		if (!read_only && tool_select->is_pressed()) {
-			int hovered_point = -1;
-			for (int i = 0; i < points.size(); i++) {
-				if (Math::abs(float(points[i] - mw->get_position().x)) < 10 * EDSCALE) {
-					hovered_point = i;
-					break;
-				}
-			}
-
-			if (hovered_point != -1) {
-				int direction = (mw->get_button_index() == MouseButton::WHEEL_DOWN) ? -1 : 1;
-				int new_index = hovered_point + direction;
-				_set_selected_point(hovered_point);
-				_edit_point_index(new_index);
-				accept_event();
-			}
+int AnimationNodeBlendSpace1DEditor::_point_at(real_t p_x) const {
+	for (int i = 0; i < points.size(); i++) {
+		if (Math::abs(float(points[i] - p_x)) < GRAB_RADIUS * EDSCALE) {
+			return i;
 		}
 	}
+	return -1;
+}
+
+void AnimationNodeBlendSpace1DEditor::_grab_point(const Vector2 &p_position) {
+	dragging_selected_attempt = true;
+	drag_from = p_position;
+}
+
+void AnimationNodeBlendSpace1DEditor::_click_select(const Ref<InputEventMouseButton> &p_button) {
+	surface.canvas->queue_redraw();
+	_set_selected_point(-1);
+
+	// Names win over keys, since a name can cover a neighboring key.
+	const Vector2 position = p_button->get_position();
+	const int named = first_rect_at(text_rects, position);
+	if (named != -1) {
+		_set_selected_point(named);
+		_grab_point(position);
+		return;
+	}
+
+	const int hit = _point_at(position.x);
+	if (hit == -1) {
+		return;
+	}
+	_set_selected_point(hit);
+	const Ref<AnimationNode> node = blend_space->get_blend_point_node(hit);
+	if (p_button->is_double_click() && AnimationTreeEditor::get_singleton()->can_edit(node)) {
+		_open_editor();
+		return;
+	}
+	_grab_point(position);
+}
+
+void AnimationNodeBlendSpace1DEditor::_wheel_over_point(const Vector2 &p_position, int p_direction) {
+	if (read_only || !tool_select->is_pressed()) {
+		return;
+	}
+	const int hovered = _point_at(p_position.x);
+	if (hovered == -1) {
+		return;
+	}
+	_set_selected_point(hovered);
+	_edit_point_index(hovered + p_direction);
+	accept_event();
+}
+
+void AnimationNodeBlendSpace1DEditor::_mouse_released(const Vector2 &p_position) {
+	// A read only space keeps its drag state until the next edit.
+	if (dragging_selected_attempt && !read_only) {
+		// A click on a name that never turned into a drag renames the point.
+		if (!dragging_selected) {
+			const int named = first_rect_at(text_rects, p_position);
+			if (named != -1) {
+				_start_inline_edit(named);
+				dragging_selected_attempt = false;
+				return;
+			}
+		}
+		_drop_dragged_point();
+	}
+	dragging_blend_position = false;
+}
+
+void AnimationNodeBlendSpace1DEditor::_drop_dragged_point() {
+	if (dragging_selected) {
+		_move_point(selected_point, _bounds().settle(blend_space->get_blend_point_position(selected_point) + drag_ofs.x));
+	}
+	dragging_selected_attempt = false;
+	dragging_selected = false;
+	surface.canvas->queue_redraw();
+}
+
+void AnimationNodeBlendSpace1DEditor::_move_point(int p_point, double p_to) {
+	updating = true;
+	const Action action(TTR("Move BlendSpace1D Node Point"), blend_space.ptr());
+	action.do_call("set_blend_point_position", p_point, p_to);
+	action.undo_call("set_blend_point_position", p_point, blend_space->get_blend_point_position(p_point));
+	action.refresh(this, "_update_space");
+	action.refresh(this, "_update_edited_point_pos");
+	action.commit();
+	updating = false;
+}
+
+void AnimationNodeBlendSpace1DEditor::_mouse_moved(const Ref<InputEventMouseMotion> &p_motion, AnimationTree *p_tree) {
+	if (dragging_selected_attempt) {
+		_drag_point_to(p_motion->get_position());
+	}
+
+	const bool blending = (tool_select->is_pressed() && p_motion->is_shift_pressed()) || tool_blend->is_pressed();
+	if (blending && dragging_blend_position && !dragging_selected_attempt && p_motion->get_button_mask().has_flag(MouseButtonMask::LEFT)) {
+		_move_blend_position(p_motion->get_position(), p_tree);
+	}
+}
+
+void AnimationNodeBlendSpace1DEditor::_drag_point_to(const Vector2 &p_position) {
+	dragging_selected = true;
+	// Both positions include the canvas margin, so it cancels out.
+	const View1D view = _view();
+	drag_ofs = ((p_position - drag_from) / view.size) * ((view.max - view.min) * Vector2(1, 0));
+	surface.canvas->queue_redraw();
+	_update_edited_point_pos();
 }
 
 void AnimationNodeBlendSpace1DEditor::_blend_space_draw() {
@@ -261,152 +269,83 @@ void AnimationNodeBlendSpace1DEditor::_blend_space_draw() {
 	if (!tree) {
 		return;
 	}
-
-	// Clear text rectangles for fresh click detection.
+	// The labels record their rectangles again as they draw.
 	text_rects.clear();
 
-	Color linecolor = get_theme_color(SCENE_NAME(font_color), CACHED_NAME("Label"));
-	Color linecolor_soft = linecolor;
-	linecolor_soft.a *= 0.5;
-
-	Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-	int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-	Ref<Texture2D> icon = get_editor_theme_icon(CACHED_NAME("KeyValue"));
-	Ref<Texture2D> icon_selected = get_editor_theme_icon(CACHED_NAME("KeySelected"));
-	Ref<Texture2D> icon_invalid = get_editor_theme_icon(CACHED_NAME("KeyInvalid"));
-
-	const float pm = POINT_MARGIN * EDSCALE;
-
-	const Vector2 ofs(pm, pm); // Offset all drawing into the inner area.
-	const Size2 s = blend_space_draw->get_size() - ofs * 2; // Inner size, for coordinate math.
-
-	if (blend_space->get_min_space() <= 0 && blend_space->get_max_space() >= 0) {
-		float point = 0.0;
-		point = (point - blend_space->get_min_space()) / (blend_space->get_max_space() - blend_space->get_min_space());
-		point *= s.width;
-
-		float x = point;
-
-		blend_space_draw->draw_line(ofs + Point2(x, s.height - 1), ofs + Point2(x, s.height - 5 * EDSCALE), linecolor, Math::round(EDSCALE));
-		blend_space_draw->draw_string(font, ofs + Point2(x + 4 * EDSCALE, s.height - font->get_height(font_size) + font->get_ascent(font_size)), "0", HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, linecolor);
-		blend_space_draw->draw_line(ofs + Point2(x, s.height - 5 * EDSCALE), ofs + Point2(x, 0), linecolor_soft, Math::round(EDSCALE));
+	const Style style = Style::of(this);
+	const View1D view = _view();
+	if (view.min <= 0 && view.max >= 0) {
+		draw_zero_mark(surface.canvas, style, Rect2(Point2(view.margin, view.margin), view.size), view.to_inner(0.0));
 	}
-
 	if (snap->is_pressed()) {
-		linecolor_soft.a = linecolor.a * 0.1;
-
-		if (blend_space->get_snap() > 0) {
-			int prev_idx = -1;
-
-			for (int i = 0; i <= s.x; i++) {
-				float v = blend_space->get_min_space() + i * (blend_space->get_max_space() - blend_space->get_min_space()) / s.x;
-				int idx = int(v / blend_space->get_snap());
-
-				if (i > 0 && prev_idx != idx) {
-					blend_space_draw->draw_line(ofs + Point2(i, 0), ofs + Point2(i, s.height), linecolor_soft, Math::round(EDSCALE));
-				}
-
-				prev_idx = idx;
-			}
-		}
+		_draw_grid(style, view);
 	}
+	_draw_points(style, view);
+	_draw_cursor(style, view, tree->get(get_blend_position_path()));
+}
 
-	points.clear();
-	for (int i = 0; i < blend_space->get_blend_point_count(); i++) {
-		float point = blend_space->get_blend_point_position(i);
-		if (!read_only && dragging_selected && selected_point == i) {
-			point += drag_ofs.x;
-			if (snap->is_pressed()) {
-				point = Math::snapped(point, blend_space->get_snap());
-			}
-			point = CLAMP(point, blend_space->get_min_space(), blend_space->get_max_space());
-		}
-
-		point = (point - blend_space->get_min_space()) / (blend_space->get_max_space() - blend_space->get_min_space());
-		point *= s.width;
-
-		points.push_back(point + ofs.x);
-
-		// Draw × marker on non-AnimationNodeAnimation points when in cyclic mode.
-		bool is_key_valid = true;
-		AnimationNodeBlendSpace1D::SyncMode sync_mode = blend_space->get_sync_mode();
-		if (sync_mode == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_MUTABLE || sync_mode == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_CONSTANT) {
-			Ref<AnimationNode> node = blend_space->get_blend_point_node(i);
-			Ref<AnimationNodeAnimation> anim_node = node;
-			if (anim_node.is_null()) {
-				is_key_valid = false;
-			}
-		}
-		Vector2 gui_point = (ofs + Vector2(point, s.height / 2.0) - icon->get_size() / 2.0).floor();
-		blend_space_draw->draw_texture(is_key_valid ? (i == selected_point ? icon_selected : icon) : icon_invalid, gui_point);
-
-		if (point >= 0.0 && point <= s.width && editing_point != i) {
-			String name_text = show_indices ? itos(i) : String(blend_space->get_blend_point_name(i));
-			Vector2 text_size = font->get_string_size(name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size);
-			Vector2 text_pos = ofs + Vector2(CLAMP(point - text_size.x / 2.0, 0, s.width - text_size.x), gui_point.y - ofs.y - 4 * EDSCALE);
-
-			Color name_color = i == selected_point ? get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor)) : linecolor;
-			blend_space_draw->draw_string(font, text_pos, name_text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, name_color);
-
-			if (text_rects.size() <= i) {
-				text_rects.resize(i + 1);
-			}
-
-			text_rects.write[i] = Rect2(Vector2(text_pos.x, text_pos.y - font->get_ascent(font_size)), text_size);
-		}
-	}
-
-	// blend position
-	{
-		Color color;
-		if (tool_blend->is_pressed()) {
-			color = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
-		} else {
-			color = linecolor;
-			color.a *= 0.5;
-		}
-
-		float point = tree->get(get_blend_position_path());
-
-		point = (point - blend_space->get_min_space()) / (blend_space->get_max_space() - blend_space->get_min_space());
-		point *= s.width;
-
-		Vector2 gui_point = ofs + Vector2(point, s.height / 2.0);
-
-		float mind = 5 * EDSCALE;
-		float maxd = 15 * EDSCALE;
-		blend_space_draw->draw_line(gui_point + Vector2(mind, 0), gui_point + Vector2(maxd, 0), color, Math::round(2 * EDSCALE));
-		blend_space_draw->draw_line(gui_point + Vector2(-mind, 0), gui_point + Vector2(-maxd, 0), color, Math::round(2 * EDSCALE));
-		blend_space_draw->draw_line(gui_point + Vector2(0, mind), gui_point + Vector2(0, maxd), color, Math::round(2 * EDSCALE));
-		blend_space_draw->draw_line(gui_point + Vector2(0, -mind), gui_point + Vector2(0, -maxd), color, Math::round(2 * EDSCALE));
+void AnimationNodeBlendSpace1DEditor::_draw_grid(const Style &p_style, const View1D &p_view) {
+	const float step = blend_space->get_snap();
+	if (step > 0) {
+		draw_column_lines(surface.canvas, Rect2(Point2(p_view.margin, p_view.margin), p_view.size), { p_view.min, p_view.max, p_view.size.x, step }, p_style.faded(0.1));
 	}
 }
 
+void AnimationNodeBlendSpace1DEditor::_draw_points(const Style &p_style, const View1D &p_view) {
+	const Bounds1D bounds = _bounds();
+	const Vector2 margin(p_view.margin, p_view.margin);
+	points.clear();
+	for (int i = 0; i < blend_space->get_blend_point_count(); i++) {
+		float value = blend_space->get_blend_point_position(i);
+		if (!read_only && dragging_selected && selected_point == i) {
+			value = bounds.settle(value + drag_ofs.x);
+		}
+		const float inner = p_view.to_inner(value);
+		points.push_back(inner + margin.x);
+
+		const bool broken = point_breaks_cycle(blend_space, i);
+		const Vector2 corner = (margin + Vector2(inner, p_view.size.height / 2.0) - p_style.key->get_size() / 2.0).floor();
+		surface.canvas->draw_texture(p_style.key_for(broken, i == selected_point), corner);
+
+		if (inner >= 0.0 && inner <= p_view.size.width && name_editor.point != i) {
+			_draw_point_label(p_style, p_view, i, Vector2(inner, corner.y));
+		}
+	}
+}
+
+// p_key_position is the key's center from the left margin and its top edge on the canvas.
+void AnimationNodeBlendSpace1DEditor::_draw_point_label(const Style &p_style, const View1D &p_view, int p_point, const Vector2 &p_key_position) {
+	PointLabel label;
+	label.point = p_point;
+	label.selected = p_point == selected_point;
+	label.text = index_hint.shown ? itos(p_point) : String(blend_space->get_blend_point_name(p_point));
+	label.size = p_style.font->get_string_size(label.text, HORIZONTAL_ALIGNMENT_LEFT, -1, p_style.font_size);
+
+	const float left = CLAMP(p_key_position.x - label.size.x / 2.0, 0, p_view.size.width - label.size.x);
+	label.position = Point2(p_view.margin, p_view.margin) + Vector2(left, p_key_position.y - p_view.margin - 4 * EDSCALE);
+
+	draw_point_label(surface.canvas, p_style, label, text_rects);
+}
+
+void AnimationNodeBlendSpace1DEditor::_draw_cursor(const Style &p_style, const View1D &p_view, float p_blend_position) {
+	const Point2 center = Point2(p_view.margin, p_view.margin) + Vector2(p_view.to_inner(p_blend_position), p_view.size.height / 2.0);
+	draw_blend_cross(surface.canvas, center, p_style.cursor(tool_blend->is_pressed()));
+}
+
 void AnimationNodeBlendSpace1DEditor::_update_space() {
-	// edge case when undoing action after editor has changed
+	// Undo can call this after the editor has moved on to another node.
 	if (updating || blend_space.is_null()) {
 		return;
 	}
-
 	updating = true;
 
 	max_value->set_value(blend_space->get_max_space());
 	min_value->set_value(blend_space->get_min_space());
-
-	sync->select(blend_space->get_sync_mode());
-	sync->set_fit_to_longest_item(false);
-	cyclic_length_value->set_value(blend_space->get_cyclic_length());
-	cyclic_length_value->set_visible(blend_space->get_sync_mode() == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_CONSTANT);
-
-	interpolation->select(blend_space->get_blend_mode());
-	interpolation->set_fit_to_longest_item(false);
-
+	mix.show(blend_space);
 	label_value->set_text(blend_space->get_value_label());
-
 	snap_value->set_value(blend_space->get_snap());
 
-	blend_space_draw->queue_redraw();
-
+	surface.canvas->queue_redraw();
 	updating = false;
 }
 
@@ -414,349 +353,294 @@ void AnimationNodeBlendSpace1DEditor::_config_changed(double) {
 	if (updating) {
 		return;
 	}
-
 	updating = true;
 
+	// Each end of the axis stays at least one step away from the other.
 	min_value->set_max(max_value->get_value() - STEP_UNIT);
 	max_value->set_min(min_value->get_value() + STEP_UNIT);
 
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Change BlendSpace1D Config"));
-	undo_redo->add_do_method(blend_space.ptr(), "set_max_space", max_value->get_value());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_max_space", blend_space->get_max_space());
-	undo_redo->add_do_method(blend_space.ptr(), "set_min_space", min_value->get_value());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_min_space", blend_space->get_min_space());
-	undo_redo->add_do_method(blend_space.ptr(), "set_snap", snap_value->get_value());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_snap", blend_space->get_snap());
-	undo_redo->add_do_method(blend_space.ptr(), "set_sync_mode", sync->get_selected());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_sync_mode", blend_space->get_sync_mode());
-	undo_redo->add_do_method(blend_space.ptr(), "set_cyclic_length", cyclic_length_value->get_value());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_cyclic_length", blend_space->get_cyclic_length());
-	undo_redo->add_do_method(blend_space.ptr(), "set_blend_mode", interpolation->get_selected());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_blend_mode", blend_space->get_blend_mode());
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->commit_action();
+	const Action action(TTR("Change BlendSpace1D Config"), blend_space.ptr());
+	action.set("set_max_space", max_value->get_value(), blend_space->get_max_space());
+	action.set("set_min_space", min_value->get_value(), blend_space->get_min_space());
+	action.set("set_snap", snap_value->get_value(), blend_space->get_snap());
+	mix.record(action, blend_space);
+	action.refresh(this, "_update_space");
+	action.commit();
 	updating = false;
 
-	// Update cyclic_length visibility immediately (undo/redo calls _update_space while updating=true).
-	cyclic_length_value->set_visible(sync->get_selected() == AnimationNodeBlendSpace1D::SYNC_MODE_CYCLIC_CONSTANT);
-
-	blend_space_draw->queue_redraw();
+	// The refresh above ran while updating was set, so show the field here.
+	mix.reveal_cycle_length<AnimationNodeBlendSpace1D>(mix.sync->get_selected());
+	surface.canvas->queue_redraw();
 }
 
 void AnimationNodeBlendSpace1DEditor::_labels_changed(String) {
 	if (updating) {
 		return;
 	}
-
 	updating = true;
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Change BlendSpace1D Labels"), UndoRedo::MERGE_ENDS);
-	undo_redo->add_do_method(blend_space.ptr(), "set_value_label", label_value->get_text());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_value_label", blend_space->get_value_label());
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->commit_action();
+	// Typing merges into one undo step.
+	const Action action(TTR("Change BlendSpace1D Labels"), blend_space.ptr(), UndoRedo::MERGE_ENDS);
+	action.set("set_value_label", label_value->get_text(), blend_space->get_value_label());
+	action.refresh(this, "_update_space");
+	action.commit();
 	updating = false;
 }
 
 void AnimationNodeBlendSpace1DEditor::_snap_toggled() {
-	blend_space_draw->queue_redraw();
+	surface.canvas->queue_redraw();
 }
 
-void AnimationNodeBlendSpace1DEditor::_file_opened(const String &in_file) {
-	file_loaded = ResourceLoader::load(in_file);
-	if (file_loaded.is_valid()) {
+void AnimationNodeBlendSpace1DEditor::_file_opened(const String &p_path) {
+	add_menu.load_file(p_path);
+	if (add_menu.loaded_file.is_valid()) {
 		_add_menu_type(MENU_LOAD_FILE_CONFIRM);
-	} else {
-		EditorNode::get_singleton()->show_warning(TTR("This type of node can't be used. Only animation nodes are allowed."));
 	}
 }
 
-String AnimationNodeBlendSpace1DEditor::_get_safe_name(const Ref<AnimationNodeBlendSpace1D> &in_blend_space, const String &in_name_arg) {
-	String final_name = in_name_arg;
-
-	// Append a number suffix if there's a naming conflict.
-	int suffix = 1;
-	while (in_blend_space->find_blend_point_by_name(final_name) != -1) {
-		suffix++;
-		final_name = in_name_arg + " " + itos(suffix);
-	}
-
-	return final_name;
-}
-
-void AnimationNodeBlendSpace1DEditor::_add_menu_type(int in_index) {
-	Ref<AnimationRootNode> node;
-	if (in_index == MENU_LOAD_FILE) {
-		open_file->clear_filters();
-		List<String> filters;
-		ResourceLoader::get_recognized_extensions_for_type("AnimationRootNode", &filters);
-		for (const String &E : filters) {
-			open_file->add_filter("*." + E);
-		}
-		open_file->popup_file_dialog();
-		return;
-	} else if (in_index == MENU_LOAD_FILE_CONFIRM) {
-		node = file_loaded;
-		file_loaded.unref();
-	} else if (in_index == MENU_PASTE) {
-		node = EditorSettings::get_singleton()->get_resource_clipboard();
-	} else {
-		String type = menu->get_item_metadata(in_index);
-
-		Object *obj = ClassRegistry::instantiate(type);
-		RETURN_IF_NULL(obj);
-		AnimationNode *an = Object::cast_to<AnimationNode>(obj);
-		RETURN_IF_NULL(an);
-
-		node = Ref<AnimationNode>(an);
-	}
-
-	if (node.is_null()) {
-		EditorNode::get_singleton()->show_warning(TTR("This type of node can't be used. Only root nodes are allowed."));
-		return;
-	}
-
+void AnimationNodeBlendSpace1DEditor::_add_point(const Ref<AnimationRootNode> &p_node, const String &p_name, const String &p_action_name) {
 	updating = true;
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Add Node Point"));
-	undo_redo->add_do_method(blend_space.ptr(), "add_blend_point", node, add_point_pos, -1, _get_safe_name(blend_space, node->get_class().replace_first("AnimationNode", "")));
-	undo_redo->add_undo_method(blend_space.ptr(), "remove_blend_point", blend_space->get_blend_point_count());
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->commit_action();
+	const Action action(p_action_name, blend_space.ptr());
+	action.do_call("add_blend_point", p_node, add_point_pos, -1, unique_point_name(blend_space, p_name));
+	action.undo_call("remove_blend_point", blend_space->get_blend_point_count());
+	action.refresh(this, "_update_space");
+	action.commit();
 	updating = false;
 
-	blend_space_draw->queue_redraw();
+	surface.canvas->queue_redraw();
 }
 
-void AnimationNodeBlendSpace1DEditor::_add_animation_type(int in_index) {
-	Ref<AnimationNodeAnimation> anim;
-	anim.instantiate();
-
-	anim->set_animation(animations_to_add[in_index]);
-
-	updating = true;
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Add Animation Point"));
-	undo_redo->add_do_method(blend_space.ptr(), "add_blend_point", anim, add_point_pos, -1, _get_safe_name(blend_space, String(animations_to_add[in_index]).validate_node_name()));
-	undo_redo->add_undo_method(blend_space.ptr(), "remove_blend_point", blend_space->get_blend_point_count());
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->commit_action();
-	updating = false;
-
-	blend_space_draw->queue_redraw();
-}
-
-void AnimationNodeBlendSpace1DEditor::_tool_switch(int in_tool) {
-	if (in_tool == 0) {
-		tool_erase->show();
-		tool_erase_sep->show();
-	} else {
-		tool_erase->hide();
-		tool_erase_sep->hide();
+void AnimationNodeBlendSpace1DEditor::_add_menu_type(int p_choice) {
+	const Ref<AnimationRootNode> node = add_menu.take_node_for(p_choice);
+	if (node.is_valid()) {
+		_add_point(node, node->get_class().replace_first("AnimationNode", ""), TTR("Add Node Point"));
 	}
+}
 
+void AnimationNodeBlendSpace1DEditor::_add_animation_type(int p_index) {
+	Ref<AnimationNodeAnimation> animation;
+	animation.instantiate();
+
+	const StringName &source = add_menu.listed_animations[p_index];
+	animation->set_animation(source);
+	_add_point(animation, String(source).validate_node_name(), TTR("Add Animation Point"));
+}
+
+void AnimationNodeBlendSpace1DEditor::_tool_switch(int p_tool) {
+	const bool selecting = p_tool == TOOL_SELECT;
+	tool_erase->set_visible(selecting);
+	tool_erase_sep->set_visible(selecting);
 	_update_tool_erase();
-	blend_space_draw->queue_redraw();
+	surface.canvas->queue_redraw();
 }
 
 void AnimationNodeBlendSpace1DEditor::_update_edited_point_pos() {
 	if (updating || blend_space.is_null()) {
 		return;
 	}
-
-	if (selected_point >= 0 && selected_point < blend_space->get_blend_point_count()) {
-		float pos = blend_space->get_blend_point_position(selected_point);
-
-		if (dragging_selected) {
-			pos += drag_ofs.x;
-
-			if (snap->is_pressed()) {
-				pos = Math::snapped(pos, blend_space->get_snap());
-			}
-			pos = CLAMP(pos, blend_space->get_min_space(), blend_space->get_max_space());
-		}
-
-		updating = true;
-		edit_value->set_value(pos);
-		index_edit->set_max(blend_space->get_blend_point_count() - 1);
-		index_edit->set_value(selected_point);
-		index_edit->set_editable(blend_space->get_blend_point_count() > 1 && !read_only);
-		updating = false;
-	}
-}
-
-void AnimationNodeBlendSpace1DEditor::_update_edited_point_name() {
-	if (updating) {
+	const int count = blend_space->get_blend_point_count();
+	if (selected_point < 0 || selected_point >= count) {
 		return;
 	}
+
+	float position = blend_space->get_blend_point_position(selected_point);
+	if (dragging_selected) {
+		position = _bounds().settle(position + drag_ofs.x);
+	}
+	updating = true;
+	edit_value->set_value(position);
+	point_row.show_index(selected_point, count, read_only);
+	updating = false;
+}
+
+// Point name actions call this by name. The canvas reads names as it draws, so no field needs a refresh.
+void AnimationNodeBlendSpace1DEditor::_update_edited_point_name() {
 }
 
 void AnimationNodeBlendSpace1DEditor::_update_tool_erase() {
-	bool point_valid = selected_point >= 0 && selected_point < blend_space->get_blend_point_count();
+	const bool point_valid = selected_point >= 0 && selected_point < blend_space->get_blend_point_count();
 	tool_erase->set_disabled(!point_valid || read_only);
 
 	if (point_valid) {
-		Ref<AnimationNode> an = blend_space->get_blend_point_node(selected_point);
-
-		if (AnimationTreeEditor::get_singleton()->can_edit(an)) {
-			open_editor->show();
-			open_editor_sep->show();
-		} else {
-			open_editor->hide();
-			open_editor_sep->hide();
-		}
-
-		if (!read_only) {
-			edit_hb->show();
-		} else {
-			edit_hb->hide();
-		}
+		point_row.show_for(blend_space->get_blend_point_node(selected_point), read_only);
 	} else {
-		edit_hb->hide();
+		point_row.box->hide();
 	}
 }
 
 void AnimationNodeBlendSpace1DEditor::_erase_selected() {
-	if (selected_point != -1) {
-		updating = true;
-
-		Ref<AnimationRootNode> node = blend_space->get_blend_point_node(selected_point);
-		float position = blend_space->get_blend_point_position(selected_point);
-		String point_name = blend_space->get_blend_point_name(selected_point);
-
-		EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-		undo_redo->create_action(TTR("Remove BlendSpace1D Point"));
-		undo_redo->add_do_method(blend_space.ptr(), "remove_blend_point", selected_point);
-		undo_redo->add_undo_method(blend_space.ptr(), "add_blend_point", node, position, selected_point, point_name);
-		undo_redo->add_do_method(this, "_update_space");
-		undo_redo->add_undo_method(this, "_update_space");
-		undo_redo->commit_action();
-
-		_set_selected_point(-1);
-
-		updating = false;
-
-		blend_space_draw->queue_redraw();
+	if (selected_point == -1) {
+		return;
 	}
+	updating = true;
+	const Ref<AnimationRootNode> node = blend_space->get_blend_point_node(selected_point);
+	const float position = blend_space->get_blend_point_position(selected_point);
+	const String name = blend_space->get_blend_point_name(selected_point);
+
+	const Action action(TTR("Remove BlendSpace1D Point"), blend_space.ptr());
+	action.do_call("remove_blend_point", selected_point);
+	action.undo_call("add_blend_point", node, position, selected_point, name);
+	action.refresh(this, "_update_space");
+	action.commit();
+
+	_set_selected_point(-1);
+	updating = false;
+	surface.canvas->queue_redraw();
 }
 
 void AnimationNodeBlendSpace1DEditor::_edit_point_pos(double) {
 	if (updating) {
 		return;
 	}
-
-	updating = true;
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Move BlendSpace1D Node Point"));
-	undo_redo->add_do_method(blend_space.ptr(), "set_blend_point_position", selected_point, edit_value->get_value());
-	undo_redo->add_undo_method(blend_space.ptr(), "set_blend_point_position", selected_point, blend_space->get_blend_point_position(selected_point));
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->add_do_method(this, "_update_edited_point_pos");
-	undo_redo->add_undo_method(this, "_update_edited_point_pos");
-	undo_redo->commit_action();
-	updating = false;
-
-	blend_space_draw->queue_redraw();
+	_move_point(selected_point, edit_value->get_value());
+	surface.canvas->queue_redraw();
 }
 
-void AnimationNodeBlendSpace1DEditor::_edit_point_index(double in_index) {
+void AnimationNodeBlendSpace1DEditor::_edit_point_index(double p_index) {
 	if (updating || selected_point < 0 || selected_point >= blend_space->get_blend_point_count()) {
 		return;
 	}
-
-	int new_index = (int)in_index;
-	if (new_index < 0 || new_index >= blend_space->get_blend_point_count() || new_index == selected_point) {
+	const int index = (int)p_index;
+	if (index < 0 || index >= blend_space->get_blend_point_count() || index == selected_point) {
 		return;
 	}
 
 	updating = true;
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Reorder BlendSpace1D Point Index"));
-	undo_redo->add_do_method(blend_space.ptr(), "reorder_blend_point", selected_point, new_index);
-	undo_redo->add_undo_method(blend_space.ptr(), "reorder_blend_point", new_index, selected_point);
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->add_do_method(this, "_set_selected_point", new_index);
-	undo_redo->add_undo_method(this, "_set_selected_point", selected_point);
-	undo_redo->add_do_method(this, "_show_indices_with_cooldown");
-	undo_redo->add_undo_method(this, "_show_indices_with_cooldown");
-	undo_redo->commit_action();
+	const Action action(TTR("Reorder BlendSpace1D Point Index"), blend_space.ptr());
+	action.do_call("reorder_blend_point", selected_point, index);
+	action.undo_call("reorder_blend_point", index, selected_point);
+	action.refresh(this, "_update_space");
+	action.select(this, index, selected_point);
+	action.refresh(this, "_show_indices_with_cooldown");
+	action.commit();
 	updating = false;
 
-	blend_space_draw->queue_redraw();
+	surface.canvas->queue_redraw();
 }
 
-void AnimationNodeBlendSpace1DEditor::_set_selected_point(int in_index) {
-	selected_point = in_index;
+void AnimationNodeBlendSpace1DEditor::_set_selected_point(int p_point) {
+	selected_point = p_point;
 	if (blend_space.is_null()) {
 		return;
 	}
 	_update_tool_erase();
-	if (in_index != -1) {
-		_update_edited_point_pos();
-		Ref<AnimationNode> node = blend_space->get_blend_point_node(in_index);
-		EditorNode::get_singleton()->push_item(node.ptr(), "", true);
-	} else {
-		// Return selection to host BlendSpace1D node.
+	if (p_point == -1) {
 		EditorNode::get_singleton()->push_item(blend_space.ptr(), "", true);
+		return;
 	}
+	_update_edited_point_pos();
+	EditorNode::get_singleton()->push_item(blend_space->get_blend_point_node(p_point).ptr(), "", true);
 }
 
-void AnimationNodeBlendSpace1DEditor::_edit_point_name(const String &in_name_arg) {
-	if (updating || selected_point == -1 || in_name_arg.is_empty()) {
+void AnimationNodeBlendSpace1DEditor::_edit_point_name(const String &p_name) {
+	if (updating || selected_point == -1 || p_name.is_empty()) {
 		return;
 	}
-
-	String old_name = blend_space->get_blend_point_name(selected_point);
-	if (in_name_arg == old_name) {
+	const String old_name = blend_space->get_blend_point_name(selected_point);
+	if (p_name == old_name) {
 		return;
 	}
-	String safe_name = _get_safe_name(blend_space, in_name_arg);
+	const String new_name = unique_point_name(blend_space, p_name);
 
 	updating = true;
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Change BlendSpace1D Point Name"));
-	undo_redo->add_do_method(blend_space.ptr(), "set_blend_point_name", selected_point, safe_name);
-	undo_redo->add_undo_method(blend_space.ptr(), "set_blend_point_name", selected_point, old_name);
-	undo_redo->add_do_method(this, "_update_space");
-	undo_redo->add_undo_method(this, "_update_space");
-	undo_redo->add_do_method(this, "_update_edited_point_name");
-	undo_redo->add_undo_method(this, "_update_edited_point_name");
-	undo_redo->commit_action();
+	const Action action(TTR("Change BlendSpace1D Point Name"), blend_space.ptr());
+	action.do_call("set_blend_point_name", selected_point, new_name);
+	action.undo_call("set_blend_point_name", selected_point, old_name);
+	action.refresh(this, "_update_space");
+	action.refresh(this, "_update_edited_point_name");
+	action.commit();
 	updating = false;
 
-	blend_space_draw->queue_redraw();
+	surface.canvas->queue_redraw();
 }
 
 void AnimationNodeBlendSpace1DEditor::_open_editor() {
-	if (selected_point >= 0 && selected_point < blend_space->get_blend_point_count()) {
-		Ref<AnimationNode> an = blend_space->get_blend_point_node(selected_point);
-		RETURN_IF(an.is_null());
-		AnimationTreeEditor::get_singleton()->enter_editor(blend_space->get_blend_point_name(selected_point));
+	if (selected_point < 0 || selected_point >= blend_space->get_blend_point_count()) {
+		return;
+	}
+	const Ref<AnimationNode> an = blend_space->get_blend_point_node(selected_point);
+	RETURN_IF(an.is_null());
+	AnimationTreeEditor::get_singleton()->enter_editor(blend_space->get_blend_point_name(selected_point));
+}
+
+void AnimationNodeBlendSpace1DEditor::_start_inline_edit(int p_point) {
+	if (name_editor.point != -1 || p_point < 0 || p_point >= blend_space->get_blend_point_count()) {
+		return;
+	}
+	_set_selected_point(p_point);
+
+	const Color accent = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
+	name_editor.open(surface.canvas, p_point, accent, blend_space->get_blend_point_name(p_point));
+	if (p_point < text_rects.size() && p_point < points.size()) {
+		name_editor.cover(text_rects[p_point], points[p_point]);
+	}
+
+	LineEdit *field = name_editor.field;
+	field->connect(SCENE_NAME(text_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed));
+	field->connect(SCENE_NAME(text_submitted), member_callable(this, &AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text));
+	field->connect(SCENE_NAME(focus_exited), member_callable(this, &AnimationNodeBlendSpace1DEditor::_finish_inline_edit));
+	field->grab_focus();
+	field->select_all();
+
+	surface.canvas->queue_redraw();
+}
+
+void AnimationNodeBlendSpace1DEditor::_finish_inline_edit() {
+	if (name_editor.field) {
+		_finish_inline_edit_with_text(name_editor.field->get_text());
 	}
 }
 
-void AnimationNodeBlendSpace1DEditor::_notification(int in_what) {
-	switch (in_what) {
-		case NOTIFICATION_THEME_CHANGED: {
-			panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(SCENE_NAME(panel), CACHED_NAME("GraphBlendSpace")));
-			tool_blend->set_button_icon(get_editor_theme_icon(CACHED_NAME("EditPivot")));
-			tool_select->set_button_icon(get_editor_theme_icon(CACHED_NAME("ToolSelect")));
-			tool_create->set_button_icon(get_editor_theme_icon(CACHED_NAME("EditKey")));
-			tool_erase->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
-			snap->set_button_icon(get_editor_theme_icon(CACHED_NAME("SnapGrid")));
-			open_editor->set_button_icon(get_editor_theme_icon(CACHED_NAME("Edit")));
-			interpolation->clear();
-			interpolation->add_icon_item(get_editor_theme_icon(CACHED_NAME("TrackContinuous")), TTR("Continuous"), 0);
-			interpolation->add_icon_item(get_editor_theme_icon(CACHED_NAME("TrackDiscrete")), TTR("Discrete"), 1);
-			interpolation->add_icon_item(get_editor_theme_icon(CACHED_NAME("TrackCapture")), TTR("Capture"), 2);
-		} break;
+void AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text(const String &p_text) {
+	if (!name_editor.field) {
+		return;
+	}
+	_edit_point_name(p_text);
+	_cancel_inline_edit();
+}
+
+void AnimationNodeBlendSpace1DEditor::_cancel_inline_edit() {
+	name_editor.close();
+	surface.canvas->queue_redraw();
+}
+
+void AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed(const String &p_text) {
+	if (name_editor.field) {
+		name_editor.fit_text();
+	}
+}
+
+void AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered() {
+	index_hint.focus();
+}
+
+void AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited() {
+	index_hint.blur();
+}
+
+void AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout() {
+	index_hint.expire();
+}
+
+void AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown() {
+	index_hint.flash();
+}
+
+void AnimationNodeBlendSpace1DEditor::_apply_theme() {
+	surface.panel->add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(SCENE_NAME(panel), CACHED_NAME("GraphBlendSpace")));
+	set_button_icons(this, {
+								   { tool_blend, "EditPivot" },
+								   { tool_select, "ToolSelect" },
+								   { tool_create, "EditKey" },
+								   { tool_erase, "Remove" },
+								   { snap, "SnapGrid" },
+								   { point_row.open, "Edit" },
+						   });
+	mix.fill_blend_modes(this);
+}
+
+void AnimationNodeBlendSpace1DEditor::_notification(int p_what) {
+	if (p_what == NOTIFICATION_THEME_CHANGED) {
+		_apply_theme();
 	}
 }
 
@@ -770,381 +654,109 @@ void AnimationNodeBlendSpace1DEditor::register_members() {
 	ClassRegistry::bind_method("_show_indices_with_cooldown", &AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown);
 }
 
-bool AnimationNodeBlendSpace1DEditor::can_edit(const Ref<AnimationNode> &in_node_arg) {
-	Ref<AnimationNodeBlendSpace1D> b1d = in_node_arg;
-	return b1d.is_valid();
-}
+void AnimationNodeBlendSpace1DEditor::_build_tools(Control *p_bar) {
+	Ref<ButtonGroup> group;
+	group.instantiate();
+	tool_select = add_tool_button(p_bar, group, TTR("Select and move points.\nRMB: Create point at position clicked.\nShift+LMB+Drag: Set the blending position within the space.\nScroll: Increment or decrement index."));
+	tool_select->set_pressed(true);
+	tool_create = add_tool_button(p_bar, group, TTR("Create points."));
+	tool_blend = add_tool_button(p_bar, group, TTR("Set the blending position within the space."));
 
-void AnimationNodeBlendSpace1DEditor::edit(const Ref<AnimationNode> &in_node_arg) {
-	blend_space = in_node_arg;
-	read_only = false;
-
-	if (blend_space.is_valid()) {
-		read_only = EditorNode::get_singleton()->is_resource_read_only(blend_space);
-
-		_update_space();
+	// The buttons are in the order of the TOOL_ values.
+	int tool = TOOL_SELECT;
+	for (Button *button : { tool_select, tool_create, tool_blend }) {
+		button->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_tool_switch).bind(tool++));
 	}
 
-	tool_create->set_disabled(read_only);
-	edit_value->set_editable(!read_only);
-	index_edit->set_editable(!read_only);
-	label_value->set_editable(!read_only);
-	min_value->set_editable(!read_only);
-	max_value->set_editable(!read_only);
-	sync->set_disabled(read_only);
-	cyclic_length_value->set_editable(!read_only);
-	interpolation->set_disabled(read_only);
+	tool_erase_sep = add_separator(p_bar);
+	tool_erase = add_flat_button(p_bar, TTR("Erase points."));
+	tool_erase->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_erase_selected));
+	add_separator(p_bar);
 }
 
-void AnimationNodeBlendSpace1DEditor::_start_inline_edit(int in_point) {
-	if (editing_point != -1 || in_point < 0 || in_point >= blend_space->get_blend_point_count()) {
-		return;
+void AnimationNodeBlendSpace1DEditor::_build_snap(Control *p_bar) {
+	snap = add_toggle_button(p_bar, TTR("Enable snap and show grid."));
+	snap->set_pressed(true);
+	snap->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_snap_toggled));
+
+	snap_value = add_snap_box(p_bar, TTRC("Grid Step"));
+	add_separator(p_bar);
+}
+
+void AnimationNodeBlendSpace1DEditor::_build_mix_controls(Control *p_bar) {
+	mix = MixControls::add_to(p_bar);
+	const Callable changed = member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed);
+	mix.sync->connect(SCENE_NAME(item_selected), changed);
+	mix.cycle_length->connect(SCENE_NAME(value_changed), changed);
+	mix.blend_mode->connect(SCENE_NAME(item_selected), changed);
+}
+
+void AnimationNodeBlendSpace1DEditor::_build_point_row(Control *p_bar) {
+	point_row = PointRow::add_to(p_bar);
+	point_row.open->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_open_editor), CONNECT_DEFERRED);
+	point_row.index->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_edit_point_index));
+	LineEdit *index_field = point_row.index->get_line_edit();
+	index_field->connect(SCENE_NAME(focus_entered), member_callable(this, &AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered));
+	index_field->connect(SCENE_NAME(focus_exited), member_callable(this, &AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited));
+
+	edit_value = point_row.add_position_box(TTRC("Blend Point Position"));
+	edit_value->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_edit_point_pos));
+}
+
+void AnimationNodeBlendSpace1DEditor::_build_axis(Control *p_column) {
+	HBoxContainer *row = heap_new(HBoxContainer);
+	p_column->add_child(row);
+	row->set_h_size_flags(SIZE_EXPAND_FILL);
+
+	min_value = make_limit_box(-ABS_MAX, ABS_MAX - STEP_UNIT, TTRC("Min"), HORIZONTAL_ALIGNMENT_LEFT);
+	label_value = make_axis_label_edit(TTRC("Value"), HORIZONTAL_ALIGNMENT_CENTER);
+	max_value = make_limit_box(-ABS_MAX + STEP_UNIT, ABS_MAX, TTRC("Max"), HORIZONTAL_ALIGNMENT_RIGHT);
+	add_axis_row(row, min_value, label_value, max_value);
+}
+
+void AnimationNodeBlendSpace1DEditor::_build_canvas() {
+	VBoxContainer *column = heap_new(VBoxContainer);
+	add_child(column);
+	column->set_v_size_flags(SIZE_EXPAND_FILL);
+
+	surface = Surface::add_to(column);
+	surface.panel->set_v_size_flags(SIZE_EXPAND_FILL);
+	surface.canvas->connect(SCENE_NAME(gui_input), member_callable(this, &AnimationNodeBlendSpace1DEditor::_blend_space_gui_input));
+	surface.canvas->connect(SCENE_NAME(draw), member_callable(this, &AnimationNodeBlendSpace1DEditor::_blend_space_draw));
+	_build_axis(column);
+	_connect_axis_controls();
+}
+
+void AnimationNodeBlendSpace1DEditor::_connect_axis_controls() {
+	const Callable changed = member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed);
+	for (SpinBox *box : { snap_value, min_value, max_value }) {
+		box->connect(SCENE_NAME(value_changed), changed);
 	}
-
-	editing_point = in_point;
-	_set_selected_point(in_point);
-
-	inline_editor = heap_new(LineEdit);
-	blend_space_draw->add_child(inline_editor);
-
-	inline_editor->add_theme_color_override(SCENE_NAME(font_color), get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor)));
-	inline_editor->add_theme_color_override("font_selected_color", Color::named("white"));
-	inline_editor->add_theme_color_override("selection_color", get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor)));
-	Ref<StyleBoxEmpty> empty_style = heap_new(StyleBoxEmpty);
-	empty_style->set_content_margin_all(0);
-	inline_editor->add_theme_style_override(CoreStringName(normal), empty_style);
-	inline_editor->add_theme_style_override("focus", heap_new(StyleBoxEmpty));
-	inline_editor->add_theme_style_override("read_only", heap_new(StyleBoxEmpty));
-	inline_editor->add_theme_constant_override("minimum_character_width", 0);
-	inline_editor->set_flat(true);
-
-	inline_editor->set_text(blend_space->get_blend_point_name(in_point));
-	inline_editor->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	inline_editor->set_expand_to_text_length_enabled(true);
-
-	if (in_point < text_rects.size() && in_point < points.size()) {
-		Rect2 text_rect = text_rects[in_point];
-
-		inline_editor_point_x = points[in_point];
-
-		float editor_width = text_rect.size.x;
-		inline_editor->set_size(Vector2(editor_width, text_rect.size.y));
-
-		const float pm = POINT_MARGIN * EDSCALE;
-		const Size2 s = blend_space_draw->get_size() - Vector2(pm * 2, pm * 2);
-
-		float editor_x = inline_editor_point_x - editor_width / 2.0;
-		editor_x = CLAMP(editor_x, pm, pm + s.width - editor_width);
-		inline_editor->set_position(Vector2(editor_x, text_rect.position.y - 1 * EDSCALE));
-	}
-
-	inline_editor->connect(SCENE_NAME(text_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed));
-	inline_editor->connect(SCENE_NAME(text_submitted), member_callable(this, &AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text));
-	inline_editor->connect(SCENE_NAME(focus_exited), member_callable(this, &AnimationNodeBlendSpace1DEditor::_finish_inline_edit));
-
-	inline_editor->grab_focus();
-	inline_editor->select_all();
-
-	blend_space_draw->queue_redraw();
+	label_value->connect(SCENE_NAME(text_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_labels_changed));
 }
 
-void AnimationNodeBlendSpace1DEditor::_finish_inline_edit() {
-	if (editing_point == -1 || !inline_editor) {
-		return;
-	}
+void AnimationNodeBlendSpace1DEditor::_build_popups() {
+	add_menu.add_to(this);
+	add_menu.menu->connect(SCENE_NAME(id_pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_add_menu_type));
+	add_menu.animations->connect("index_pressed", member_callable(this, &AnimationNodeBlendSpace1DEditor::_add_animation_type));
+	add_menu.open_file->connect("file_selected", member_callable(this, &AnimationNodeBlendSpace1DEditor::_file_opened));
 
-	String new_name = inline_editor->get_text();
-	_edit_point_name(new_name);
-
-	_cancel_inline_edit();
+	index_hint.add_to(this, surface.canvas);
+	index_hint.cooldown->connect("timeout", member_callable(this, &AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout));
 }
-
-void AnimationNodeBlendSpace1DEditor::_finish_inline_edit_with_text(const String &in_text) {
-	if (editing_point == -1 || !inline_editor) {
-		return;
-	}
-
-	_edit_point_name(in_text);
-
-	_cancel_inline_edit();
-}
-
-void AnimationNodeBlendSpace1DEditor::_cancel_inline_edit() {
-	if (inline_editor) {
-		inline_editor->queue_destroy();
-		inline_editor = nullptr;
-	}
-	editing_point = -1;
-	blend_space_draw->queue_redraw();
-}
-
-void AnimationNodeBlendSpace1DEditor::_inline_editor_text_changed(const String &in_text) {
-	if (!inline_editor) {
-		return;
-	}
-
-	inline_editor->set_size(Vector2(0, inline_editor->get_size().y));
-	Vector2 editor_size = inline_editor->get_minimum_size();
-
-	const float pm = POINT_MARGIN * EDSCALE;
-	const Size2 s = blend_space_draw->get_size() - Vector2(pm * 2, pm * 2);
-
-	float editor_x = inline_editor_point_x - editor_size.x / 2.0;
-	editor_x = CLAMP(editor_x, pm, pm + s.width - editor_size.x);
-
-	inline_editor->set_position(Vector2(editor_x, inline_editor->get_position().y));
-}
-
-void AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered() {
-	if (index_focus_cooldown_timer->is_stopped() == false) {
-		index_focus_cooldown_timer->stop();
-	}
-	index_edit_has_focus = true;
-	show_indices = true;
-	blend_space_draw->queue_redraw();
-}
-
-void AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited() {
-	index_edit_has_focus = false;
-	index_focus_cooldown_timer->start();
-}
-
-void AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout() {
-	if (!index_edit_has_focus) {
-		show_indices = false;
-		blend_space_draw->queue_redraw();
-	}
-}
-
-void AnimationNodeBlendSpace1DEditor::_show_indices_with_cooldown() {
-	if (index_focus_cooldown_timer->is_stopped() == false) {
-		index_focus_cooldown_timer->stop();
-	}
-	show_indices = true;
-	index_focus_cooldown_timer->start();
-	blend_space_draw->queue_redraw();
-}
-
-AnimationNodeBlendSpace1DEditor *AnimationNodeBlendSpace1DEditor::singleton = nullptr;
 
 AnimationNodeBlendSpace1DEditor::AnimationNodeBlendSpace1DEditor() {
 	singleton = this;
 
-	HFlowContainer *top_hf = heap_new(HFlowContainer);
-	top_hf->set_h_size_flags(SIZE_EXPAND_FILL);
-	add_child(top_hf);
+	HFlowContainer *bar = heap_new(HFlowContainer);
+	bar->set_h_size_flags(SIZE_EXPAND_FILL);
+	add_child(bar);
+	_build_tools(bar);
+	_build_snap(bar);
+	_build_mix_controls(bar);
+	_build_point_row(bar);
 
-	Ref<ButtonGroup> bg;
-	bg.instantiate();
-
-	tool_select = heap_new(Button);
-	tool_select->set_theme_type_variation(SCENE_NAME(FlatButton));
-	tool_select->set_toggle_mode(true);
-	tool_select->set_button_group(bg);
-	top_hf->add_child(tool_select);
-	tool_select->set_pressed(true);
-	tool_select->set_tooltip_text(TTR("Select and move points.\nRMB: Create point at position clicked.\nShift+LMB+Drag: Set the blending position within the space.\nScroll: Increment or decrement index."));
-	tool_select->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_tool_switch).bind(0));
-
-	tool_create = heap_new(Button);
-	tool_create->set_theme_type_variation(SCENE_NAME(FlatButton));
-	tool_create->set_toggle_mode(true);
-	tool_create->set_button_group(bg);
-	top_hf->add_child(tool_create);
-	tool_create->set_tooltip_text(TTR("Create points."));
-	tool_create->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_tool_switch).bind(1));
-
-	tool_blend = heap_new(Button);
-	tool_blend->set_theme_type_variation(SCENE_NAME(FlatButton));
-	tool_blend->set_toggle_mode(true);
-	tool_blend->set_button_group(bg);
-	top_hf->add_child(tool_blend);
-	tool_blend->set_tooltip_text(TTR("Set the blending position within the space."));
-	tool_blend->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_tool_switch).bind(2));
-
-	tool_erase_sep = heap_new(VSeparator);
-	top_hf->add_child(tool_erase_sep);
-	tool_erase = heap_new(Button);
-	tool_erase->set_theme_type_variation(SCENE_NAME(FlatButton));
-	top_hf->add_child(tool_erase);
-	tool_erase->set_tooltip_text(TTR("Erase points."));
-	tool_erase->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_erase_selected));
-
-	top_hf->add_child(heap_new(VSeparator));
-
-	snap = heap_new(Button);
-	snap->set_theme_type_variation(SCENE_NAME(FlatButton));
-	snap->set_toggle_mode(true);
-	top_hf->add_child(snap);
-	snap->set_pressed(true);
-	snap->set_tooltip_text(TTR("Enable snap and show grid."));
-	snap->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_snap_toggled));
-
-	snap_value = heap_new(SpinBox);
-	top_hf->add_child(snap_value);
-	snap_value->set_min(0.01);
-	snap_value->set_step(0.01);
-	snap_value->set_max(1000);
-	snap_value->set_accessibility_name(TTRC("Grid Step"));
-	snap_value->get_line_edit()->add_theme_constant_override("minimum_character_width", 2);
-	snap_value->get_line_edit()->set_expand_to_text_length_enabled(true);
-
-	top_hf->add_child(heap_new(VSeparator));
-	top_hf->add_child(heap_new(Label(TTR("Sync"))));
-	sync = heap_new(OptionButton);
-	sync->add_item(TTR("None"));
-	sync->add_item(TTR("Independent"));
-	sync->add_item(TTR("Cyclic Mutable"));
-	sync->add_item(TTR("Cyclic Constant"));
-	top_hf->add_child(sync);
-	sync->connect(SCENE_NAME(item_selected), member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed));
-
-	cyclic_length_value = heap_new(SpinBox);
-	cyclic_length_value->set_min(0.0);
-	cyclic_length_value->set_max(99.0);
-	cyclic_length_value->set_step(0.001);
-	cyclic_length_value->set_allow_greater(true);
-	cyclic_length_value->set_format("%s s");
-	cyclic_length_value->set_accessibility_name(TTRC("Cyclic Length"));
-	cyclic_length_value->set_tooltip_text(TTR("Cycle length in seconds for cyclic sync. All animations are time-scaled to complete one cycle in this duration."));
-	top_hf->add_child(cyclic_length_value);
-	cyclic_length_value->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed));
-
-	top_hf->add_child(heap_new(VSeparator));
-
-	top_hf->add_child(heap_new(Label(TTR("Blend"))));
-	interpolation = heap_new(OptionButton);
-	top_hf->add_child(interpolation);
-	interpolation->connect(SCENE_NAME(item_selected), member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed));
-
-	edit_hb = heap_new(HBoxContainer);
-	edit_hb->set_h_size_flags(SIZE_EXPAND_FILL);
-	top_hf->add_child(edit_hb);
-
-	Control *top_spacer = heap_new(Control);
-	top_spacer->set_h_size_flags(SIZE_EXPAND_FILL);
-	edit_hb->add_child(top_spacer);
-
-	open_editor = heap_new(Button);
-	edit_hb->add_child(open_editor);
-	open_editor->set_text(TTR("Open"));
-	open_editor->set_tooltip_text(TTR("Open in editor."));
-	open_editor->connect(SCENE_NAME(pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_open_editor), CONNECT_DEFERRED);
-	open_editor_sep = heap_new(VSeparator);
-	edit_hb->add_child(open_editor_sep);
-
-	edit_hb->add_child(heap_new(Label(TTR("Index"))));
-	index_edit = heap_new(SpinBox);
-	edit_hb->add_child(index_edit);
-	index_edit->set_min(0);
-	index_edit->set_step(1);
-	index_edit->set_allow_greater(false);
-	index_edit->set_allow_lesser(false);
-	index_edit->set_accessibility_name(TTRC("Blend Point Index"));
-	index_edit->get_line_edit()->add_theme_constant_override("minimum_character_width", 1);
-	index_edit->get_line_edit()->set_expand_to_text_length_enabled(true);
-	index_edit->set_tooltip_text(TTR("Index of the blend point.\nValues outside of the valid range will be clamped to the nearest index."));
-	index_edit->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_edit_point_index));
-	index_edit->get_line_edit()->connect(SCENE_NAME(focus_entered), member_callable(this, &AnimationNodeBlendSpace1DEditor::_index_edit_focus_entered));
-	index_edit->get_line_edit()->connect(SCENE_NAME(focus_exited), member_callable(this, &AnimationNodeBlendSpace1DEditor::_index_edit_focus_exited));
-
-	edit_hb->add_child(heap_new(VSeparator));
-
-	edit_hb->add_child(heap_new(Label(TTR("Position"))));
-	edit_value = heap_new(SpinBox);
-	edit_hb->add_child(edit_value);
-	edit_value->set_min(-ABS_MAX);
-	edit_value->set_max(ABS_MAX);
-	edit_value->set_step(STEP_UNIT);
-	edit_value->set_accessibility_name(TTRC("Blend Point Position"));
-	edit_value->get_line_edit()->add_theme_constant_override("minimum_character_width", 3);
-	edit_value->get_line_edit()->set_expand_to_text_length_enabled(true);
-	edit_value->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_edit_point_pos));
-
-	edit_hb->hide();
-	open_editor->hide();
-	open_editor_sep->hide();
-
-	VBoxContainer *main_vb = heap_new(VBoxContainer);
-	add_child(main_vb);
-	main_vb->set_v_size_flags(SIZE_EXPAND_FILL);
-
-	panel = heap_new(PanelContainer);
-	panel->set_clip_contents(true);
-	main_vb->add_child(panel);
-	panel->set_h_size_flags(SIZE_EXPAND_FILL);
-	panel->set_v_size_flags(SIZE_EXPAND_FILL);
-
-	blend_space_draw = heap_new(Control);
-	blend_space_draw->connect(SCENE_NAME(gui_input), member_callable(this, &AnimationNodeBlendSpace1DEditor::_blend_space_gui_input));
-	blend_space_draw->connect(SCENE_NAME(draw), member_callable(this, &AnimationNodeBlendSpace1DEditor::_blend_space_draw));
-	blend_space_draw->set_focus_mode(FOCUS_ALL);
-
-	blend_space_draw->set_anchors_preset(PRESET_FULL_RECT);
-
-	panel->add_child(blend_space_draw);
-
-	{
-		HBoxContainer *bottom_hb = heap_new(HBoxContainer);
-		main_vb->add_child(bottom_hb);
-		bottom_hb->set_h_size_flags(SIZE_EXPAND_FILL);
-
-		min_value = heap_new(SpinBox);
-		min_value->set_min(-ABS_MAX);
-		min_value->set_max(ABS_MAX - STEP_UNIT);
-		min_value->set_step(STEP_UNIT);
-		min_value->get_line_edit()->set_expand_to_text_length_enabled(true);
-		min_value->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_LEFT);
-		min_value->set_accessibility_name(TTRC("Min"));
-
-		max_value = heap_new(SpinBox);
-		max_value->set_min(-ABS_MAX + STEP_UNIT);
-		max_value->set_max(ABS_MAX);
-		max_value->set_step(STEP_UNIT);
-		max_value->get_line_edit()->set_expand_to_text_length_enabled(true);
-		max_value->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
-		max_value->set_accessibility_name(TTRC("Max"));
-
-		label_value = heap_new(LineEdit);
-		label_value->set_expand_to_text_length_enabled(true);
-		label_value->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-		label_value->set_accessibility_name(TTRC("Value"));
-
-		// now add
-
-		bottom_hb->add_child(min_value);
-		bottom_hb->add_spacer();
-		bottom_hb->add_child(label_value);
-		bottom_hb->add_spacer();
-		bottom_hb->add_child(max_value);
-	}
-
-	snap_value->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed));
-	min_value->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed));
-	max_value->connect(SCENE_NAME(value_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_config_changed));
-	label_value->connect(SCENE_NAME(text_changed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_labels_changed));
-
-	menu = heap_new(PopupMenu);
-	add_child(menu);
-	menu->connect(SCENE_NAME(id_pressed), member_callable(this, &AnimationNodeBlendSpace1DEditor::_add_menu_type));
-
-	animations_menu = heap_new(PopupMenu);
-	animations_menu->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-	menu->add_child(animations_menu);
-	animations_menu->connect("index_pressed", member_callable(this, &AnimationNodeBlendSpace1DEditor::_add_animation_type));
-
-	open_file = heap_new(EditorFileDialog);
-	add_child(open_file);
-	open_file->set_title(TTR("Open Animation Node"));
-	open_file->set_file_mode(EditorFileDialog::FILE_MODE_OPEN_FILE);
-	open_file->connect("file_selected", member_callable(this, &AnimationNodeBlendSpace1DEditor::_file_opened));
-
-	// Create timer for index focus cooldown (1.5 seconds).
-	index_focus_cooldown_timer = heap_new(Timer);
-	add_child(index_focus_cooldown_timer);
-	index_focus_cooldown_timer->set_wait_time(1.5);
-	index_focus_cooldown_timer->set_one_shot(true);
-	index_focus_cooldown_timer->connect("timeout", member_callable(this, &AnimationNodeBlendSpace1DEditor::_index_focus_cooldown_timeout));
-
+	_build_canvas();
+	_build_popups();
 	set_custom_minimum_size(Size2(0, 150 * EDSCALE));
 }

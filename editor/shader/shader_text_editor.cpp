@@ -5,763 +5,238 @@
 
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
-#include "core/string/regex.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
-#include "editor/scene/material_editor_plugin.h"
-#include "editor/script/script_editor_base.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/shader/shader_text_preview.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/code_snippet_tool.h"
 #include "scene/resources/shader.h"
-#include "scene/resources/sky.h"
 #include "scene/resources/style_box_flat.h"
-#include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/rich_text_label.h"
+#include "scene/ui/scroll_container.h"
 #include "scene/ui/split_container.h"
-#include "scene/ui/texture_rect.h"
-#include "systems/display/display_system.h"
 #include "systems/rendering/rendering_system.h"
 #include "systems/rendering/shader_preprocessor.h"
 #include "systems/rendering/shader_types.h"
 
-/*** SHADER PREVIEW LINE LAYER ****/
-
-void TextShaderPreviewLineLayer::_notification(int in_what) {
-	switch (in_what) {
-		case NOTIFICATION_THEME_CHANGED: {
-			line_color = Color(EditorNode::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), EditorStringName(Editor)), 0.7);
-		} break;
-		case NOTIFICATION_DRAW: {
-			int total_gutter_width = code_editor->get_line_start_margin();
-			for (int i = 0; i < code_editor->get_gutter_count() - 1; i++) {
-				if (code_editor->is_gutter_drawn(i)) {
-					total_gutter_width += code_editor->get_gutter_width(i);
-				}
-			}
-
-			const Rect2i visible_rect = scroll_container->get_global_rect();
-			RenderingSystem::get_singleton()->canvas_item_set_custom_rect(
-					get_canvas_item(), true,
-					Rect2(get_global_transform().affine_inverse().xform(Vector2(visible_rect.position)), visible_rect.size + Vector2(code_editor->get_total_gutter_width(), 0)));
-			RenderingSystem::get_singleton()->canvas_item_set_clip(get_canvas_item(), true);
-
-			int current_caret_line = code_editor->get_caret_line();
-			int idx = 0;
-			for (const KeyValue<int, TextShaderPreview *> &E : *previews) {
-				idx++;
-
-				const Control *panel_container = E.value->get_panel_container();
-				float alpha = (E.key == current_caret_line) ? 0.2 : (E.value->is_hovered() ? 0.15 : (idx % 2 == 0 ? 0.1 : 0.05));
-				const Color polygon_color = Color(line_color, alpha);
-				E.value->update_panel_color(polygon_color);
-
-				Point2i end_pos = code_editor->get_pos_at_line_column(E.key, 0);
-				if (end_pos.x == -1) {
-					continue;
-				}
-
-				Point2 preview_size = panel_container->get_size();
-				const Point2 preview_bottom = panel_container->get_global_position() + preview_size;
-				const Point2 preview_top = preview_bottom - Point2(0, preview_size.y);
-				const Point2 line_bottom = code_editor->get_global_position() + Point2(0, end_pos.y);
-				const Point2 line_top = line_bottom - Point2(0, code_editor->get_line_height());
-				const Point2 line_bottom_gutter = line_bottom + Point2(total_gutter_width, 0);
-				const Point2 line_top_gutter = line_top + Point2(total_gutter_width, 0);
-
-				draw_polygon({ preview_top, line_top, line_top_gutter, line_bottom_gutter, line_bottom, preview_bottom }, { polygon_color, polygon_color, polygon_color, polygon_color, polygon_color, polygon_color });
-			}
-		} break;
-	}
-}
-
-void TextShaderPreviewLineLayer::set_previews(HashMap<int, TextShaderPreview *> &in_previews) {
-	previews = &in_previews;
-}
-
-void TextShaderPreviewLineLayer::set_code_editor(CodeEdit *in_code_editor) {
-	code_editor = in_code_editor;
-	code_editor->connect("caret_changed", member_callable((CanvasItem *)this, &CanvasItem::queue_redraw));
-}
-
-void TextShaderPreviewLineLayer::set_scroll_container(ScrollContainer *in_scroll_container) {
-	scroll_container = in_scroll_container;
-}
-
-TextShaderPreviewLineLayer::TextShaderPreviewLineLayer() {
-	set_as_top_level(true);
-}
-
-/***  SHADER PREVIEW ****/
-
-class SquareMarginContainer : public MarginContainer {
-public:
-	Size2 get_minimum_size() const override {
-		Size2 ms = MarginContainer::get_minimum_size();
-		float side = MAX(get_size().x, ms.y);
-		return Size2(ms.x, side);
-	}
+// Where a failed build points.
+struct ShaderBuildError {
+	String message;
+	int line = 0; // In the edited file.
+	int include_count = 0; // Nonzero when the fault is inside an include.
+	String include_file;
+	int include_line = 0;
 };
 
-HashMap<String, String> TextShaderPreview::spatial_assignments = {
-	{ "bool", "ALBEDO = vec3(float(%s)); ALPHA = 1.0;" },
-	{ "int", "ALBEDO = vec3(float(%s)); ALPHA = 1.0;" },
-	{ "float", "ALBEDO = vec3(%s); ALPHA = 1.0;" },
-	{ "vec2", "ALBEDO = vec3(%s.rg, 0.0); ALPHA = 1.0;" },
-	{ "vec3", "ALBEDO = %s; ALPHA = 1.0;" },
-	{ "vec4", "vec4 __sp_v4 = %s; ALBEDO = __sp_v4.rgb; ALPHA = __sp_v4.a;" },
+namespace {
+
+// The project warning settings last read. Every open editor shares them.
+bool saved_warnings_enabled = false;
+bool saved_treat_warning_as_errors = false;
+HashMap<ShaderWarning::Code, bool> saved_warnings;
+uint32_t saved_warning_flags = 0U;
+
+// An include declares things for other shaders to use, so it cannot call them unused.
+constexpr uint32_t UNUSED_IN_AN_INCLUDE = ShaderWarning::UNUSED_CONSTANT | ShaderWarning::UNUSED_FUNCTION |
+		ShaderWarning::UNUSED_STRUCT | ShaderWarning::UNUSED_UNIFORM | ShaderWarning::UNUSED_VARYING;
+
+// The preprocessor takes a plain function pointer, so the folder of the edited file waits here.
+String complete_from_path;
+
+struct ByLine {
+	bool operator()(const ShaderWarning &a, const ShaderWarning &b) const { return a.get_line() < b.get_line(); }
 };
 
-HashMap<String, String> TextShaderPreview::canvas_assignments = {
-	{ "bool", "COLOR = vec4(vec3(float(%s)), 1.0);" },
-	{ "int", "COLOR = vec4(vec3(float(%s)), 1.0);" },
-	{ "float", "COLOR = vec4(vec3(%s), 1.0);" },
-	{ "vec2", "COLOR = vec4(%s, 0.0, 1.0);" },
-	{ "vec3", "COLOR = vec4(%s, 1.0);" },
-	{ "vec4", "COLOR = %s;" },
-};
-
-HashMap<String, String> TextShaderPreview::builtin_spatial_types = {
-	{ "NORMAL_MAP_DEPTH", "float" },
-	{ "DEPTH", "float" },
-	{ "ALPHA", "float" },
-	{ "ALPHA_SCISSOR_THRESHOLD", "float" },
-	{ "ALPHA_HASH_SCALE", "float" },
-	{ "ALPHA_ANTIALIASING_EDGE", "float" },
-	{ "PREMUL_ALPHA_FACTOR", "float" },
-	{ "METALLIC", "float" },
-	{ "SPECULAR", "float" },
-	{ "ROUGHNESS", "float" },
-	{ "RIM", "float" },
-	{ "RIM_TINT", "float" },
-	{ "CLEARCOAT", "float" },
-	{ "CLEARCOAT_ROUGHNESS", "float" },
-	{ "ANISOTROPY", "float" },
-	{ "SSS_STRENGTH", "float" },
-	{ "SSS_TRANSMITTANCE_DEPTH", "float" },
-	{ "SSS_TRANSMITTANCE_BOOST", "float" },
-	{ "AO", "float" },
-	{ "AO_LIGHT_AFFECT", "float" },
-
-	{ "ALPHA_TEXTURE_COORDINATE", "vec2" },
-	{ "ANISOTROPY_FLOW", "vec2" },
-
-	{ "NORMAL", "vec3" },
-	{ "NORMAL_MAP", "vec3" },
-	{ "LIGHT_VERTEX", "vec3" },
-	{ "TANGENT", "vec3" },
-	{ "BINORMAL", "vec3" },
-	{ "ALBEDO", "vec3" },
-	{ "BACKLIGHT", "vec3" },
-	{ "EMISSION", "vec3" },
-	{ "BENT_NORMAL_MAP", "vec3" },
-
-	{ "FOG", "vec4" },
-	{ "RADIANCE", "vec4" },
-	{ "IRRADIANCE", "vec4" },
-	{ "SSS_TRANSMITTANCE_COLOR", "vec4" },
-};
-
-HashMap<String, String> TextShaderPreview::builtin_canvas_types = {
-	{ "NORMAL_MAP_DEPTH", "float" },
-
-	{ "SHADOW_VERTEX", "vec2" },
-	{ "VERTEX", "vec2" },
-
-	{ "NORMAL", "vec3" },
-	{ "NORMAL_MAP", "vec3" },
-	{ "LIGHT_VERTEX", "vec3" },
-
-	{ "COLOR", "vec4" },
-};
-
-TextShaderPreview::TextShaderPreview() {
-	env.instantiate();
-	Ref<Sky> sky = heap_new(Sky);
-	env->set_sky(sky);
-	env->set_background(Environment::BG_COLOR);
-	env->set_ambient_source(Environment::AMBIENT_SOURCE_SKY);
-	env->set_reflection_source(Environment::REFLECTION_SOURCE_SKY);
-
-	shader_material.instantiate();
-
-	panel = heap_new(PanelContainer);
-	panel->set_custom_minimum_size(Size2(120, BUTTON_SIZE * 3) * EDSCALE); // Three buttons tall.
-	panel->connect(SCENE_NAME(mouse_entered), member_callable(this, &TextShaderPreview::_on_hover_enter));
-	panel->connect(SCENE_NAME(mouse_exited), member_callable(this, &TextShaderPreview::_on_hover_exit));
-	add_child(panel);
-
-	panel_style.instantiate();
-
-	Control *fill = heap_new(Control);
-	panel->add_child(fill);
-
-	surface_hover = heap_new(Control);
-	surface_hover->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
-	surface_hover->set_size(Size2(BUTTON_SIZE, 0) * EDSCALE);
-	surface_hover->connect(SCENE_NAME(mouse_entered), member_callable(this, &TextShaderPreview::_on_hover_enter));
-	surface_hover->connect(SCENE_NAME(mouse_exited), member_callable(this, &TextShaderPreview::_on_hover_exit));
-	fill->add_child(surface_hover);
-
-	delete_button = heap_new(Button);
-	delete_button->set_theme_type_variation("FlatMenuButton");
-	delete_button->set_icon_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	delete_button->set_custom_minimum_size(Size2(BUTTON_SIZE, BUTTON_SIZE) * EDSCALE);
-	delete_button->set_anchors_and_offsets_preset(Control::PRESET_TOP_RIGHT);
-	delete_button->set_anchor_and_offset(SIDE_LEFT, 1.0, -BUTTON_SIZE * EDSCALE);
-	delete_button->set_anchor_and_offset(SIDE_TOP, 0.0, 0);
-	delete_button->set_anchor_and_offset(SIDE_RIGHT, 1.0, 0);
-	delete_button->set_anchor_and_offset(SIDE_BOTTOM, 0.0, BUTTON_SIZE * EDSCALE);
-	delete_button->connect(SCENE_NAME(pressed), member_callable(this, &TextShaderPreview::_delete_pressed));
-	delete_button->hide();
-	delete_button->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-	surface_hover->add_child(delete_button);
-
-	goto_button = heap_new(Button);
-	goto_button->set_theme_type_variation("FlatMenuButton");
-	goto_button->set_icon_alignment(HORIZONTAL_ALIGNMENT_CENTER);
-	goto_button->set_custom_minimum_size(Size2(BUTTON_SIZE, BUTTON_SIZE) * EDSCALE);
-	goto_button->set_anchors_and_offsets_preset(Control::PRESET_CENTER_RIGHT);
-	goto_button->set_anchor_and_offset(SIDE_LEFT, 1.0, -BUTTON_SIZE * EDSCALE);
-	goto_button->set_anchor_and_offset(SIDE_TOP, 0.5, -BUTTON_SIZE / 2 * EDSCALE);
-	goto_button->set_anchor_and_offset(SIDE_RIGHT, 1.0, 0);
-	goto_button->set_anchor_and_offset(SIDE_BOTTOM, 0.5, BUTTON_SIZE / 2 * EDSCALE);
-	goto_button->connect(SCENE_NAME(pressed), member_callable(this, &TextShaderPreview::_goto_pressed));
-	goto_button->hide();
-	goto_button->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-	surface_hover->add_child(goto_button);
-
-	// Material
-
-	surface_container = heap_new(SquareMarginContainer);
-	surface_container->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
-	panel->add_child(surface_container);
-
-	surface = heap_new(MaterialEditor);
-	surface->set_mouse_filter(Control::MOUSE_FILTER_PASS);
-	surface->set_autohide_buttons(true);
-	surface_container->add_child(surface);
-
-	// Error
-
-	error_container = heap_new(MarginContainer);
-	error_container->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
-	panel->add_child(error_container);
-
-	VBoxContainer *error_box = heap_new(VBoxContainer);
-	error_box->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
-	error_container->add_child(error_box);
-
-	error_icon = heap_new(TextureRect);
-	error_icon->set_stretch_mode(TextureRect::STRETCH_KEEP);
-	error_box->add_child(error_icon);
-
-	error_label = heap_new(Label);
-	error_label->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
-	error_label->set_v_size_flags(SIZE_EXPAND_FILL);
-	error_label->add_theme_constant_override("line_spacing", 0);
-	error_box->add_child(error_label);
-}
-
-void TextShaderPreview::_on_hover_enter() {
-	hovered = true;
-	delete_button->show();
-	goto_button->show();
-
-	DisplaySystem::get_singleton()->cursor_set_shape(DisplaySystemEnums::CURSOR_ARROW); // Since MaterialEditor doesn't set cursor.
-}
-
-void TextShaderPreview::_on_hover_exit() {
-	hovered = false;
-	delete_button->hide();
-	goto_button->hide();
-}
-
-void TextShaderPreview::_notification(int in_what) {
-	switch (in_what) {
-		case NOTIFICATION_THEME_CHANGED: {
-			panel->add_theme_style_override(SCENE_NAME(panel), panel_style);
-
-			error_icon->set_texture(get_editor_theme_icon(CACHED_NAME("Error")));
-
-			Ref<StyleBoxEmpty> no_margins;
-			no_margins.instantiate();
-			no_margins->set_content_margin_all(0);
-			error_label->add_theme_style_override(CoreStringName(normal), no_margins);
-			error_label->add_theme_color_override(SCENE_NAME(font_color), get_theme_color(CACHED_NAME("error_color"), EditorStringName(Editor)));
-
-			delete_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("GuiClose")));
-
-			goto_button->add_theme_font_override(SCENE_NAME(font), get_theme_font(CACHED_NAME("source"), EditorStringName(EditorFonts)));
-			goto_button->add_theme_font_size_override(SCENE_NAME(font_size), Math::round(12 * EDSCALE));
-
-			Ref<StyleBoxFlat> sq_hover = get_theme_stylebox(SCENE_NAME(hover), "FlatMenuButton")->duplicate();
-			sq_hover->set_corner_radius_all(0);
-			Ref<StyleBoxFlat> sq_pressed = get_theme_stylebox(SCENE_NAME(pressed), "FlatMenuButton")->duplicate();
-			sq_pressed->set_corner_radius_all(0);
-			Ref<StyleBoxFlat> sq_hover_pressed = get_theme_stylebox("hover_pressed", "FlatMenuButton")->duplicate();
-			sq_hover_pressed->set_corner_radius_all(0);
-
-			for (Button *btn : { delete_button, goto_button }) {
-				btn->add_theme_style_override(SCENE_NAME(hover), sq_hover);
-				btn->add_theme_style_override(SCENE_NAME(pressed), sq_pressed);
-				btn->add_theme_style_override("hover_pressed", sq_hover_pressed);
-			}
-
-			surface_container->add_theme_constant_override("margin_left", 0 * EDSCALE);
-			surface_container->add_theme_constant_override("margin_right", 0 * EDSCALE);
-			surface_container->add_theme_constant_override("margin_top", 0 * EDSCALE);
-			surface_container->add_theme_constant_override("margin_bottom", 0 * EDSCALE);
-
-			error_container->add_theme_constant_override("margin_left", 12 * EDSCALE);
-			error_container->add_theme_constant_override("margin_right", 12 * EDSCALE);
-			error_container->add_theme_constant_override("margin_top", 12 * EDSCALE);
-			error_container->add_theme_constant_override("margin_bottom", 12 * EDSCALE);
-		} break;
+// The text of a shader or a shader include.
+String code_of(const Ref<Resource> &resource) {
+	const Ref<Shader> shader = resource;
+	if (shader.is_valid()) {
+		return shader->get_code();
 	}
+	const Ref<ShaderInclude> include = resource;
+	return include.is_valid() ? include->get_code() : String();
 }
 
-void TextShaderPreview::register_members() {
-	ADD_SIGNAL(MethodInfo("goto_btn_pressed"));
-	ADD_SIGNAL(MethodInfo("remove_btn_pressed"));
-}
-
-void TextShaderPreview::_goto_pressed() {
-	emit_signal("goto_btn_pressed");
-}
-
-void TextShaderPreview::_delete_pressed() {
-	emit_signal("remove_btn_pressed");
-}
-
-String TextShaderPreview::_get_enclosing_function(const PackedStringArray &in_lines, int in_line) const {
-	int brace_stack = 0;
-
-	Ref<RegEx> regex;
-	regex.instantiate();
-	regex->compile(R"(void\s+(\w+)\s*\()");
-
-	for (int i = in_line; i >= 0; i--) {
-		// Strip comments and trailing whitespace.
-		String clean_line = in_lines[i].split("//")[0].strip_edges();
-		if (clean_line.is_empty()) {
-			continue;
-		}
-
-		brace_stack += clean_line.count("}");
-		brace_stack -= clean_line.count("{");
-
-		if (brace_stack < 0) {
-			Ref<RegExMatch> m = regex->search(clean_line);
-			if (m.is_valid()) {
-				return m->get_string(1);
-			}
+Shader::Mode mode_of(const String &shader_type) {
+	const struct {
+		const char *name;
+		Shader::Mode mode;
+	} modes[] = {
+		{ "canvas_item", Shader::MODE_CANVAS_ITEM },
+		{ "particles", Shader::MODE_PARTICLES },
+		{ "sky", Shader::MODE_SKY },
+		{ "fog", Shader::MODE_FOG },
+		{ "texture_blit", Shader::MODE_TEXTURE_BLIT },
+	};
+	for (const auto &entry : modes) {
+		if (shader_type == entry.name) {
+			return entry.mode;
 		}
 	}
-
-	return String(); // Global scope.
+	return Shader::MODE_SPATIAL;
 }
 
-bool TextShaderPreview::_is_inside_loop(const PackedStringArray &in_lines, int in_line) const {
-	int brace_stack = 0;
-
-	Ref<RegEx> loop_regex;
-	loop_regex.instantiate();
-	loop_regex->compile(R"(\b(for|while|do)\b)");
-
-	Ref<RegEx> func_regex;
-	func_regex.instantiate();
-	func_regex->compile(R"(\b(?!for\b|while\b|do\b|if\b|else\b|return\b|switch\b)\w+\s+\w+\s*\()");
-
-	for (int i = in_line; i >= 0; i--) {
-		String clean_line = in_lines[i].split("//")[0].strip_edges();
-		if (clean_line.is_empty()) {
-			continue;
-		}
-
-		brace_stack += clean_line.count("}");
-		brace_stack -= clean_line.count("{");
-
-		if (brace_stack < 0) {
-			if (loop_regex->search(clean_line).is_valid()) {
-				return true;
-			}
-			if (func_regex->search(clean_line).is_valid()) {
-				return false;
-			}
-
-			brace_stack = 0;
-		}
-	}
-
-	return false;
+ShaderLanguage::DataType global_uniform_type(const StringName &name) {
+	const RenderingSystemEnums::GlobalShaderParameterType type = RS::get_singleton()->global_shader_parameter_get_type(name);
+	return (ShaderLanguage::DataType)RS::global_shader_uniform_type_get_shader_datatype(type);
 }
 
-bool TextShaderPreview::_find_statement(const PackedStringArray &in_lines, int in_line, String &out_var_name, int &out_start, int &out_end_arg) const {
-	Ref<RegEx> var_regex;
-	var_regex.instantiate();
-	var_regex->compile(R"(([\w.]+)\s*([+\-*/%]?=)(?!=))");
-
-	// Walk backward from the caret to find the line with the assignment operator.
-	int start = in_line;
-	Ref<RegExMatch> var_match = var_regex->search(in_lines[start]);
-	while (!var_match.is_valid() && start > 0) {
-		String current_line = in_lines[start].strip_edges();
-
-		if (start < in_line && (current_line.is_empty() || current_line.ends_with(";") || current_line.ends_with("{") || current_line.ends_with("}"))) {
-			return false;
-		}
-
-		start -= 1;
-		var_match = var_regex->search(in_lines[start]);
+// What the compiler needs to know about the file. A null shader means an include.
+ShaderLanguage::ShaderCompileInfo compile_info(const Ref<Shader> &shader) {
+	ShaderLanguage::ShaderCompileInfo info;
+	info.global_shader_uniform_type_func = global_uniform_type;
+	if (shader.is_null()) {
+		info.is_include = true;
+		return info;
 	}
-
-	if (!var_match.is_valid()) {
-		return false;
-	}
-
-	// Flow control selection can't be previewed.
-	Ref<RegEx> flow_regex;
-	flow_regex.instantiate();
-	flow_regex->compile(R"(^(else\s+)?(if|while|for)\b)");
-	if (flow_regex->search(in_lines[start].strip_edges()).is_valid()) {
-		return false;
-	}
-
-	int end = start;
-	int max_scan = MIN(start + 20, in_lines.size() - 1);
-	while (end < max_scan && !in_lines[end].strip_edges().ends_with(";")) {
-		end += 1;
-	}
-
-	if (!in_lines[end].strip_edges().ends_with(";")) {
-		return false;
-	}
-
-	if (in_line > end) {
-		return false;
-	}
-
-	String full_captured_path = var_match->get_string(1); // e.g my_vec.xy.
-	out_var_name = full_captured_path.split(".")[0]; // e.g my_vec.
-	out_start = start;
-	out_end_arg = end;
-
-	return true;
+	const RenderingSystemEnums::ShaderMode mode = RenderingSystemEnums::ShaderMode(shader->get_mode());
+	info.functions = ShaderTypes::get_singleton()->get_functions(mode);
+	info.render_modes = ShaderTypes::get_singleton()->get_modes(mode);
+	info.stencil_modes = ShaderTypes::get_singleton()->get_stencil_modes(mode);
+	info.shader_types = ShaderTypes::get_singleton()->get_types();
+	return info;
 }
 
-String TextShaderPreview::_find_var_type(const PackedStringArray &in_lines, const String &in_var_name, int in_line, bool in_mode_3d) {
-	HashMap<String, String> &builtin_types = in_mode_3d ? builtin_spatial_types : builtin_canvas_types;
-	if (builtin_types.has(in_var_name)) {
-		return builtin_types[in_var_name];
-	}
-
-	Ref<RegEx> type_regex;
-	type_regex.instantiate();
-
-	// Matches a type keyword, followed by anything except a semicolon, then the variable name.
-	// This safely handles: "float my_var;" and "float a, b, my_var;"
-	type_regex->compile(R"(\b(float|vec2|vec3|vec4|int|bool)\b[^(;]*\b)" + in_var_name + R"(\b)");
-
-	// Walk backwards from the end of the assignment statement.
-	for (int i = in_line; i >= 0; i--) {
-		// Strip out comments before checking so we don't catch commented-out declarations.
-		String clean_line = in_lines[i].split("//")[0];
-
-		Ref<RegExMatch> m = type_regex->search(clean_line);
-		if (m.is_valid()) {
-			return m->get_string(1);
-		}
-	}
-
-	return String();
-}
-
-bool TextShaderPreview::_match_uniforms(const Ref<ShaderMaterial> &in_source, const Ref<ShaderMaterial> &in_target) const {
-	if (in_source->get_shader().is_null() || in_target->get_shader().is_null()) {
-		return false;
-	}
-
-	List<PropertyInfo> source_params;
-	List<PropertyInfo> target_params;
-
-	in_source->get_shader()->get_shader_uniform_list(&source_params);
-	in_target->get_shader()->get_shader_uniform_list(&target_params);
-
-	if (source_params.size() != target_params.size()) {
-		return false;
-	}
-
-	RBSet<String> target_set;
-	for (const PropertyInfo &p : target_params) {
-		target_set.insert(p.name + itos(p.type));
-	}
-
-	for (const PropertyInfo &p : source_params) {
-		String key = p.name + itos(p.type);
-		if (!target_set.has(key)) {
-			return false;
-		}
-	}
-
-	return true;
-}
-
-void TextShaderPreview::_sync_shader_parameters(const Ref<ShaderMaterial> &in_source, Ref<ShaderMaterial> &in_target) {
-	if (in_source->get_shader().is_null()) {
+void add_include_paths(EditorFileSystemDirectory *directory, List<EditorLanguage::CompletionOption> *options) {
+	if (!directory) {
 		return;
 	}
-
-	List<PropertyInfo> params;
-	in_source->get_shader()->get_shader_uniform_list(&params);
-
-	for (const PropertyInfo &p : params) {
-		String param_name = p.name;
-		Variant param_value = in_source->get_shader_parameter(param_name);
-
-		in_target->set_shader_parameter(param_name, param_value);
-	}
-}
-
-void TextShaderPreview::_reset_shader_parameters(Ref<ShaderMaterial> &in_target) {
-	List<PropertyInfo> params;
-	in_target->get_shader()->get_shader_uniform_list(&params);
-
-	for (const PropertyInfo &p : params) {
-		String param_name = p.name;
-		in_target->set_shader_parameter(param_name, Variant());
-	}
-}
-
-void TextShaderPreview::_show_error(const String &in_error_arg) {
-	surface->edit(Ref<Material>(), env);
-	error_label->set_text(in_error_arg);
-	surface_container->hide();
-	error_container->show();
-}
-
-void TextShaderPreview::show_shader_compile_error() {
-	_show_error(TTRC("Shader must be compiled correctly."));
-}
-
-void TextShaderPreview::recompile(const String &in_code_arg) {
-	set_shader_code(in_code_arg, line, in_comment);
-}
-
-Ref<ShaderMaterial> TextShaderPreview::_get_source_material() const {
-	const Object *object = InspectorDock::get_inspector_singleton()->get_edited_object();
-	if (!object) {
-		return Ref<ShaderMaterial>();
-	}
-
-	const CanvasItem *ci = Object::cast_to<CanvasItem>(object);
-	if (ci) {
-		const Ref<ShaderMaterial> canvas_material = ci->get_material();
-		if (canvas_material.is_valid() && _match_uniforms(canvas_material, shader_material)) {
-			return canvas_material;
-		}
-
-		return Ref<ShaderMaterial>();
-	}
-
-	const GeometryInstance3D *gi = Object::cast_to<GeometryInstance3D>(object);
-	if (gi) {
-		const Ref<ShaderMaterial> material_overlay = gi->get_material_overlay();
-		if (material_overlay.is_valid() && _match_uniforms(material_overlay, shader_material)) {
-			return material_overlay;
-		}
-
-		const Ref<ShaderMaterial> material_override = gi->get_material_override();
-		if (material_override.is_valid() && _match_uniforms(material_override, shader_material)) {
-			return material_override;
-		}
-
-		const MeshInstance3D *mi = Object::cast_to<MeshInstance3D>(object);
-		if (mi) {
-			const Ref<Mesh> mesh = mi->get_mesh();
-
-			if (mesh.is_valid()) {
-				for (int i = 0; i < mesh->get_surface_count(); i++) {
-					const Ref<ShaderMaterial> surface_material = mi->get_surface_override_material(i);
-
-					if (surface_material.is_valid() && _match_uniforms(surface_material, shader_material)) {
-						return surface_material;
-					}
-				}
-			}
+	for (int i = 0; i < directory->get_file_count(); i++) {
+		if (directory->get_file_type(i) == CACHED_NAME("ShaderInclude")) {
+			// Includes beside the edited file, or below it, are written as relative paths.
+			const String path = directory->get_file_path(i).trim_prefix(complete_from_path);
+			options->push_back(EditorLanguage::CompletionOption(path, EditorLanguage::CompletionKind::FILE_PATH));
 		}
 	}
-
-	return Ref<ShaderMaterial>();
+	for (int i = 0; i < directory->get_subdir_count(); i++) {
+		add_include_paths(directory->get_subdir(i), options);
+	}
 }
 
-void TextShaderPreview::sync_shader_parameters() {
-	if (shader_material->get_shader().is_null()) {
+void complete_include_paths(List<EditorLanguage::CompletionOption> *options) {
+	add_include_paths(EditorFileSystem::get_singleton()->get_filesystem(), options);
+}
+
+void clear_line_marks(CodeEdit *text_editor) {
+	for (int i = 0; i < text_editor->get_line_count(); i++) {
+		text_editor->set_line_background_color(i, Color(0, 0, 0, 0));
+	}
+}
+
+// Grays out the lines of this file that the preprocessor left out.
+void dim_disabled_branches(CodeEdit *text_editor, const List<ShaderPreprocessor::Region> &regions, const String &file) {
+	const Ref<GDShaderSyntaxHighlighter> highlighter = text_editor->get_syntax_highlighter();
+	if (highlighter.is_null()) {
 		return;
 	}
-	const Ref<ShaderMaterial> src_mat = _get_source_material();
-	if (src_mat.is_valid()) {
-		_sync_shader_parameters(src_mat, shader_material);
+	highlighter->clear_disabled_branch_regions();
+	for (const ShaderPreprocessor::Region &region : regions) {
+		if (!region.enabled && file == region.file) {
+			highlighter->add_disabled_branch_region(Point2i(region.from_line, region.to_line));
+		}
+	}
+	highlighter->emit_changed();
+}
+
+// The first position is in the edited file, and the last is where the fault is.
+ShaderBuildError preprocessor_error(const List<ShaderPreprocessor::FilePosition> &positions, const String &message) {
+	ShaderBuildError error;
+	error.message = message;
+	error.line = positions.front()->get().line;
+	if (positions.size() > 1) {
+		error.include_count = positions.size() - 1;
+		error.include_file = positions.back()->get().file.get_file();
+		error.include_line = positions.back()->get().line;
+	}
+	return error;
+}
+
+ShaderBuildError compiler_error(ShaderLanguage &language) {
+	ShaderBuildError error;
+	error.message = language.get_error_text();
+	const Vector<ShaderLanguage::FilePosition> positions = language.get_include_positions();
+	if (positions.size() > 1) {
+		error.line = positions[0].line;
+		error.include_count = positions.size() - 1;
+		error.include_file = positions[error.include_count].file;
+		error.include_line = positions[error.include_count].line;
 	} else {
-		_reset_shader_parameters(shader_material);
+		error.line = language.get_error_line();
 	}
+	return error;
 }
 
-void TextShaderPreview::update_panel_color(const Color &in_color) {
-	panel_style->set_bg_color(in_color);
-}
+} // namespace
 
-PanelContainer *TextShaderPreview::get_panel_container() const {
-	return panel;
-}
-
-Control *TextShaderPreview::get_hover_control() const {
-	return surface_hover;
-}
-
-void TextShaderPreview::set_shader_code(const String &in_code_arg, int in_line, bool in_in_comment) {
-	line = in_line;
-	in_comment = in_in_comment;
-	goto_button->set_text(itos(line + 1));
-
-	String shader_type = ShaderLanguage::get_shader_type(in_code_arg);
-	bool mode_3d = shader_type == "spatial";
-
-	if (shader_type != "canvas_item" && !mode_3d) {
-		_show_error(TTRC("For previews, shader type must be CanvasItem or Spatial."));
-		return;
-	}
-
-	const PackedStringArray lines = in_code_arg.split("\n");
-	String enclosing_function = _get_enclosing_function(lines, in_line);
-
-	if (enclosing_function != "fragment") {
-		_show_error(TTRC("Previewed line must be inside fragment() function."));
-		return;
-	}
-
-	if (_is_inside_loop(lines, in_line)) {
-		_show_error(TTRC("Preview not supported inside loops."));
-		return;
-	}
-
-	String var_name;
-	int start;
-	int end;
-
-	if (in_comment || !_find_statement(lines, in_line, var_name, start, end)) {
-		_show_error(TTRC("Previewed line must contain an assignment."));
-		return;
-	}
-
-	String type = _find_var_type(lines, var_name, end, mode_3d);
-
-	// All code before assignment stays as it was.
-	PackedStringArray truncated_lines = lines.slice(0, end + 1);
-
-	String injection;
-	HashMap<String, String> &assignments = mode_3d ? spatial_assignments : canvas_assignments;
-	if (!assignments.has(type)) {
-		_show_error(TTRC("Preview only available for bool, int, float, vec2, vec3, vec4."));
-		return;
-	}
-	injection = assignments[type].replace("%s", var_name);
-	truncated_lines.append(injection);
-
-	String full_truncated_text = "\n";
-	full_truncated_text = full_truncated_text.join(truncated_lines);
-
-	int open_braces = full_truncated_text.count("{");
-	int closed_braces = full_truncated_text.count("}");
-	int needed_closures = open_braces - closed_braces;
-
-	for (int i = 0; i < needed_closures; i++) {
-		full_truncated_text += "\n}";
-	}
-
-	Ref<Shader> shader;
-	shader.instantiate();
-	shader->set_code(full_truncated_text);
-	shader_material->set_shader(shader);
-
-	const Ref<ShaderMaterial> src_mat = _get_source_material();
-	if (src_mat.is_valid()) {
-		_sync_shader_parameters(src_mat, shader_material);
-	} else {
-		_reset_shader_parameters(shader_material);
-	}
-
-	error_container->hide();
-	surface_container->show();
-	surface->edit(shader_material.ptr(), env);
-	surface->show(); // Edit may have called hide() earlier on failed compilation.
-}
-
-/*** SHADER SCRIPT EDITOR ****/
-
-void ShaderTextEditor::EditMenusShTE::EditMenusShTE::_update_breakpoint_list() {
+void ShaderTextEditor::EditMenusShTE::_update_breakpoint_list() {
 	EditMenusCEB::_update_breakpoint_list();
-	breakpoints_menu->add_shortcut(ED_GET_SHORTCUT("shader_text_editor/goto_previous_shader_preview"), DEBUG_GOTO_PREV_BREAKPOINT);
-	breakpoints_menu->set_item_index(-1, 0);
-	breakpoints_menu->add_shortcut(ED_GET_SHORTCUT("shader_text_editor/goto_next_shader_preview"), DEBUG_GOTO_NEXT_BREAKPOINT);
-	breakpoints_menu->set_item_index(-1, 0);
-	breakpoints_menu->add_shortcut(ED_GET_SHORTCUT("shader_text_editor/remove_all_shader_previews"), DEBUG_REMOVE_ALL_BREAKPOINTS);
-	breakpoints_menu->set_item_index(-1, 0);
-	breakpoints_menu->add_shortcut(ED_GET_SHORTCUT("shader_text_editor/toggle_shader_preview"), DEBUG_TOGGLE_BREAKPOINT);
-	breakpoints_menu->set_item_index(-1, 0);
+	const struct {
+		const char *shortcut;
+		int option;
+	} entries[] = {
+		{ "shader_text_editor/goto_previous_shader_preview", DEBUG_GOTO_PREV_BREAKPOINT },
+		{ "shader_text_editor/goto_next_shader_preview", DEBUG_GOTO_NEXT_BREAKPOINT },
+		{ "shader_text_editor/remove_all_shader_previews", DEBUG_REMOVE_ALL_BREAKPOINTS },
+		{ "shader_text_editor/toggle_shader_preview", DEBUG_TOGGLE_BREAKPOINT },
+	};
+	// Each one moves to the top, so the menu lists them in reverse.
+	for (const auto &entry : entries) {
+		breakpoints_menu->add_shortcut(ED_GET_SHORTCUT(entry.shortcut), entry.option);
+		breakpoints_menu->set_item_index(-1, 0);
+	}
 }
 
-static bool saved_warnings_enabled = false;
-static bool saved_treat_warning_as_errors = false;
-static HashMap<ShaderWarning::Code, bool> saved_warnings;
-static uint32_t saved_warning_flags = 0U;
-
-void ShaderTextEditor::_notification(int in_what) {
-	switch (in_what) {
+void ShaderTextEditor::_notification(int what) {
+	switch (what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			code_editor->get_text_editor()->add_theme_color_override("breakpoint_color", EditorNode::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), EditorStringName(Editor)));
-			code_editor->get_text_editor()->add_theme_icon_override("breakpoint", get_editor_theme_icon(CACHED_NAME("GuiVisibilityVisible")));
-
-			if (is_visible_in_stage()) {
-				_load_theme_settings();
-				if (warnings.size() > 0 && last_compile_result == OK) {
-					warnings_panel->clear();
-					_update_warning_panel();
-				}
-			}
-
-			Ref<StyleBoxFlat> tab_style = get_theme_stylebox(CACHED_NAME("tab_selected"), "TabBar");
-			Ref<StyleBoxFlat> preview_style = heap_new(StyleBoxFlat);
-			preview_style->set_bg_color(get_theme_color(CACHED_NAME("dark_color_1"), EditorStringName(Editor)));
-			if (tab_style.is_valid()) {
-				preview_style->set_corner_radius_all(tab_style->get_corner_radius(CORNER_TOP_LEFT));
-			}
-			preview_panel->add_theme_style_override(SCENE_NAME(panel), preview_style);
-
-			update_params_btn->set_button_icon(get_editor_theme_icon(CACHED_NAME("Reload")));
-			remove_all_btn->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
+			_update_theme();
 		} break;
-
 		case NOTIFICATION_VISIBILITY_CHANGED: {
 			if (is_visible_in_stage() && preview_timer->is_inside_stage()) {
 				preview_timer->start();
 			}
 		} break;
-
 		case NOTIFICATION_RESIZED: {
 			preview_timer->start();
 		} break;
 	}
 }
 
+void ShaderTextEditor::_update_theme() {
+	// Breakpoints stand for previews here, so they get their own color and icon.
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	text_editor->add_theme_color_override("breakpoint_color", EditorNode::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), EditorStringName(Editor)));
+	text_editor->add_theme_icon_override("breakpoint", get_editor_theme_icon(CACHED_NAME("GuiVisibilityVisible")));
+
+	if (is_visible_in_stage()) {
+		_load_theme_settings();
+		if (warnings.size() > 0 && last_compile_result == OK) {
+			warnings_panel->clear();
+			_update_warning_panel();
+		}
+	}
+
+	const Ref<StyleBoxFlat> tab_style = get_theme_stylebox(CACHED_NAME("tab_selected"), "TabBar");
+	Ref<StyleBoxFlat> preview_style = heap_new(StyleBoxFlat);
+	preview_style->set_bg_color(get_theme_color(CACHED_NAME("dark_color_1"), EditorStringName(Editor)));
+	if (tab_style.is_valid()) {
+		preview_style->set_corner_radius_all(tab_style->get_corner_radius(CORNER_TOP_LEFT));
+	}
+	preview_panel->add_theme_style_override(SCENE_NAME(panel), preview_style);
+
+	update_params_btn->set_button_icon(get_editor_theme_icon(CACHED_NAME("Reload")));
+	remove_all_btn->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
+}
+
+// Also runs when an include changes, which can break or fix this shader.
 void ShaderTextEditor::_shader_changed() {
-	// This function is used for dependencies (include changing changes main shader and forces it to revalidate)
 	if (block_shader_changed) {
 		return;
 	}
@@ -773,260 +248,172 @@ void ShaderTextEditor::_shader_changed() {
 	}
 }
 
-void ShaderTextEditor::_clear_previews() {
-	for (KeyValue<int, TextShaderPreview *> pair : previews) {
-		pair.value->queue_destroy();
-	}
-	previews.clear();
-}
-
 void ShaderTextEditor::_redraw_preview_lines() {
 	preview_line_layer->queue_redraw();
 }
 
 void ShaderTextEditor::_recompile_previews() {
-	for (KeyValue<int, TextShaderPreview *> &E : previews) {
-		E.value->recompile(code_editor->get_text_editor()->get_text());
+	for (const KeyValue<int, TextShaderPreview *> &entry : previews) {
+		entry.value->recompile(code_editor->get_text_editor()->get_text());
 	}
 }
 
 void ShaderTextEditor::_update_parameters() {
-	for (KeyValue<int, TextShaderPreview *> &E : previews) {
-		E.value->sync_shader_parameters();
+	for (const KeyValue<int, TextShaderPreview *> &entry : previews) {
+		entry.value->sync_shader_parameters();
 	}
 }
 
-TextShaderPreviewLineLayer *ShaderTextEditor::_get_preview_line_layer() const {
-	return preview_line_layer;
-}
-
-TextShaderPreview *ShaderTextEditor::_get_preview(int in_line) const {
-	if (previews.has(in_line)) {
-		return previews[in_line];
-	}
-	return nullptr;
-}
-
-void ShaderTextEditor::_toggle_shader_preview(int in_line) {
-	CodeEdit *tx = code_editor->get_text_editor();
+void ShaderTextEditor::_add_shader_preview(int line) {
+	CodeEdit *text_editor = code_editor->get_text_editor();
 
 	TextShaderPreview *preview = heap_new(TextShaderPreview);
-	previews.insert(in_line, preview);
-
+	previews.insert(line, preview);
 	if (last_compile_result != OK) {
 		preview->show_shader_compile_error();
 	} else {
-		preview->set_shader_code(tx->get_text(), in_line, tx->is_in_comment(in_line) != -1);
+		preview->set_shader_code(text_editor->get_text(), line, text_editor->is_in_comment(line) != -1);
 	}
 
-	preview->connect("goto_btn_pressed", member_callable(this, &ShaderTextEditor::goto_line_centered).bind(in_line, 0));
-	preview->connect("remove_btn_pressed", member_callable(this, &ShaderTextEditor::_remove_shader_preview).bind(in_line));
-	preview->get_panel_container()->connect(SCENE_NAME(mouse_entered), member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw));
-	preview->get_panel_container()->connect(SCENE_NAME(mouse_exited), member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw));
-	preview->get_hover_control()->connect(SCENE_NAME(mouse_entered), member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw));
-	preview->get_hover_control()->connect(SCENE_NAME(mouse_exited), member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw));
+	preview->connect("goto_btn_pressed", member_callable(this, &ShaderTextEditor::goto_line_centered).bind(line, 0));
+	preview->connect("remove_btn_pressed", member_callable(this, &ShaderTextEditor::_remove_shader_preview).bind(line));
+	// Hovering brightens the band, which the line layer draws.
+	const Callable redraw_callback = member_callable((CanvasItem *)preview_line_layer, &CanvasItem::queue_redraw);
+	for (Control *control : { (Control *)preview->get_panel_container(), preview->get_hover_control() }) {
+		control->connect(SCENE_NAME(mouse_entered), redraw_callback);
+		control->connect(SCENE_NAME(mouse_exited), redraw_callback);
+	}
 	preview_vbox->add_child(preview);
 }
 
-void ShaderTextEditor::_remove_shader_preview(int in_line) {
-	set_breakpoint(in_line, false);
+void ShaderTextEditor::_remove_shader_preview(int line) {
+	set_breakpoint(line, false);
 }
 
 void ShaderTextEditor::_load_theme_settings() {
-	CodeEdit *te = code_editor->get_text_editor();
-	Color updated_marked_line_color = GET_EDITOR_SETTING("text_editor/theme/highlighting/mark_color");
-	if (updated_marked_line_color != marked_line_color) {
-		for (int i = 0; i < te->get_line_count(); i++) {
-			if (te->get_line_background_color(i) == marked_line_color) {
-				te->set_line_background_color(i, updated_marked_line_color);
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	const Color mark_color = GET_EDITOR_SETTING("text_editor/theme/highlighting/mark_color");
+	if (mark_color != marked_line_color) {
+		for (int i = 0; i < text_editor->get_line_count(); i++) {
+			if (text_editor->get_line_background_color(i) == marked_line_color) {
+				text_editor->set_line_background_color(i, mark_color);
 			}
 		}
-		marked_line_color = updated_marked_line_color;
+		marked_line_color = mark_color;
 	}
 
-	te->clear_comment_delimiters();
-	te->add_comment_delimiter("/*", "*/", false);
-	te->add_comment_delimiter("//", "", true);
-
-	if (!te->has_auto_brace_completion_open_key("/*")) {
-		te->add_auto_brace_completion_pair("/*", "*/");
+	text_editor->clear_comment_delimiters();
+	text_editor->add_comment_delimiter("/*", "*/", false);
+	text_editor->add_comment_delimiter("//", "", true);
+	if (!text_editor->has_auto_brace_completion_open_key("/*")) {
+		text_editor->add_auto_brace_completion_pair("/*", "*/");
 	}
-	code_editor->get_text_editor()->get_syntax_highlighter()->update_cache();
+	text_editor->get_syntax_highlighter()->update_cache();
 }
 
+// A shader changes mode as soon as its shader_type line does, so completion matches it.
 void ShaderTextEditor::_check_shader_mode() {
-	String type = ShaderLanguage::get_shader_type(code_editor->get_text_editor()->get_text());
-
-	Shader::Mode mode;
-	Ref<Shader> shader = edited_res;
-	if (shader.is_null()) {
-		return;
-	}
-
-	if (type == "canvas_item") {
-		mode = Shader::MODE_CANVAS_ITEM;
-	} else if (type == "particles") {
-		mode = Shader::MODE_PARTICLES;
-	} else if (type == "sky") {
-		mode = Shader::MODE_SKY;
-	} else if (type == "fog") {
-		mode = Shader::MODE_FOG;
-	} else if (type == "texture_blit") {
-		mode = Shader::MODE_TEXTURE_BLIT;
-	} else {
-		mode = Shader::MODE_SPATIAL;
-	}
-
-	if (shader->get_mode() != mode) {
-		set_code_block_changed(code_editor->get_text_editor()->get_text());
+	const String text = code_editor->get_text_editor()->get_text();
+	const Ref<Shader> shader = edited_res;
+	if (shader.is_valid() && shader->get_mode() != mode_of(ShaderLanguage::get_shader_type(text))) {
+		set_code_block_changed(text);
 		_load_theme_settings();
 	}
 }
 
-static ShaderLanguage::DataType _get_global_shader_uniform_type(const StringName &in_variable) {
-	RenderingSystemEnums::GlobalShaderParameterType gvt = RS::get_singleton()->global_shader_parameter_get_type(in_variable);
-	return (ShaderLanguage::DataType)RS::global_shader_uniform_type_get_shader_datatype(gvt);
-}
-
-static String complete_from_path;
-
-static void _complete_include_paths_search(EditorFileSystemDirectory *in_efsd, List<EditorLanguage::CompletionOption> *out_options) {
-	if (!in_efsd) {
-		return;
-	}
-	for (int i = 0; i < in_efsd->get_file_count(); i++) {
-		if (in_efsd->get_file_type(i) == CACHED_NAME("ShaderInclude")) {
-			String path = in_efsd->get_file_path(i);
-			if (path.begins_with(complete_from_path)) {
-				path = path.replace_first(complete_from_path, "");
-			}
-			out_options->push_back(EditorLanguage::CompletionOption(path, EditorLanguage::CompletionKind::FILE_PATH));
-		}
-	}
-	for (int j = 0; j < in_efsd->get_subdir_count(); j++) {
-		_complete_include_paths_search(in_efsd->get_subdir(j), out_options);
-	}
-}
-
-static void _complete_include_paths(List<EditorLanguage::CompletionOption> *out_options) {
-	_complete_include_paths_search(EditorFileSystem::get_singleton()->get_filesystem(), out_options);
-}
-
-void ShaderTextEditor::_code_complete_script(const String &in_code_arg, List<EditorLanguage::CompletionOption> *out_options, bool &out_force) {
-	CodeEdit *editor = code_editor->get_text_editor();
-	if (editor->is_in_comment(editor->get_caret_line(), editor->get_caret_column()) != -1) {
+void ShaderTextEditor::_code_complete_script(const String &code, List<EditorLanguage::CompletionOption> *out_options, bool &out_force) {
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	if (text_editor->is_in_comment(text_editor->get_caret_line(), text_editor->get_caret_column()) != -1) {
 		return;
 	}
 
-	List<EditorLanguage::CompletionOption> pp_options;
-	List<EditorLanguage::CompletionOption> pp_defines;
+	const String path = edited_res->get_path();
+	complete_from_path = path.get_base_dir().trim_suffix("/") + "/";
 	ShaderPreprocessor preprocessor;
-	String code;
-	String resource_path = edited_res->get_path();
-	complete_from_path = resource_path.get_base_dir();
-	if (!complete_from_path.ends_with("/")) {
-		complete_from_path += "/";
-	}
-	preprocessor.preprocess_for_editor(in_code_arg, resource_path, code, nullptr, nullptr, nullptr, &pp_options, &pp_defines, _complete_include_paths);
+	String preprocessed;
+	List<EditorLanguage::CompletionOption> directive_options;
+	List<EditorLanguage::CompletionOption> defines;
+	preprocessor.preprocess_for_editor(code, path, preprocessed, nullptr, nullptr, nullptr, &directive_options, &defines, complete_include_paths);
 	complete_from_path = String();
-	if (pp_options.size()) {
-		for (const EditorLanguage::CompletionOption &E : pp_options) {
-			out_options->push_back(E);
+
+	// Inside a preprocessor line only its own options make sense.
+	if (!directive_options.is_empty()) {
+		for (const EditorLanguage::CompletionOption &option : directive_options) {
+			out_options->push_back(option);
 		}
 		return;
 	}
 
-	ShaderLanguage sl;
-	String calltip;
-	ShaderLanguage::ShaderCompileInfo comp_info;
-	comp_info.global_shader_uniform_type_func = _get_global_shader_uniform_type;
-
-	Ref<Shader> shader = edited_res;
+	const Ref<Shader> shader = edited_res;
 	if (shader.is_valid()) {
 		_check_shader_mode();
-		comp_info.functions = ShaderTypes::get_singleton()->get_functions(RenderingSystemEnums::ShaderMode(shader->get_mode()));
-		comp_info.render_modes = ShaderTypes::get_singleton()->get_modes(RenderingSystemEnums::ShaderMode(shader->get_mode()));
-		comp_info.stencil_modes = ShaderTypes::get_singleton()->get_stencil_modes(RenderingSystemEnums::ShaderMode(shader->get_mode()));
-		comp_info.shader_types = ShaderTypes::get_singleton()->get_types();
-	} else {
-		comp_info.is_include = true;
 	}
-
-	sl.complete(code, comp_info, out_options, calltip);
-	if (sl.get_completion_type() == ShaderLanguage::COMPLETION_IDENTIFIER) {
-		for (const EditorLanguage::CompletionOption &E : pp_defines) {
-			out_options->push_back(E);
+	ShaderLanguage language;
+	String call_hint;
+	language.complete(preprocessed, compile_info(shader), out_options, call_hint);
+	if (language.get_completion_type() == ShaderLanguage::COMPLETION_IDENTIFIER) {
+		for (const EditorLanguage::CompletionOption &define : defines) {
+			out_options->push_back(define);
 		}
 	}
-	code_editor->get_text_editor()->set_code_hint(calltip);
+	text_editor->set_code_hint(call_hint);
 }
 
 void ShaderTextEditor::_update_warning_panel() {
-	int warning_count = 0;
+	if (saved_treat_warning_as_errors && !warnings.is_empty()) {
+		const ShaderWarning &first = warnings.front()->get();
+		const String message = (first.get_message() + " " + TTR("Warnings should be fixed to prevent errors.")).replace("[", "[lb]");
+		code_editor->set_error(vformat(TTR("Error at line %d:"), first.get_line()) + " " + message);
+		code_editor->set_error_pos(first.get_line() - 1, 0);
+		code_editor->get_text_editor()->set_line_background_color(first.get_line() - 1, marked_line_color);
+	}
 
 	warnings_panel->push_table(2);
-	for (const ShaderWarning &w : warnings) {
-		if (warning_count == 0) {
-			if (saved_treat_warning_as_errors) {
-				const String message = (w.get_message() + " " + TTR("Warnings should be fixed to prevent errors.")).replace("[", "[lb]");
-				const String error_text = vformat(TTR("Error at line %d:"), w.get_line()) + " " + message;
-
-				code_editor->set_error(error_text);
-				code_editor->set_error_pos(w.get_line() - 1, 0);
-
-				code_editor->get_text_editor()->set_line_background_color(w.get_line() - 1, marked_line_color);
-			}
-		}
-
-		warning_count++;
-		int line = w.get_line();
-
-		// First cell.
-		warnings_panel->push_cell();
-		warnings_panel->push_color(warnings_panel->get_theme_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
-		if (line != -1) {
-			warnings_panel->push_meta(line - 1);
-			warnings_panel->add_text(vformat(TTR("Line %d (%s):"), line, w.get_name()));
-			warnings_panel->pop(); // Meta goto.
-		} else {
-			warnings_panel->add_text(w.get_name() + ":");
-		}
-		warnings_panel->pop(); // Color.
-		warnings_panel->pop(); // Cell.
-
-		// Second cell.
-		warnings_panel->push_cell();
-		warnings_panel->add_text(w.get_message());
-		warnings_panel->pop(); // Cell.
+	for (const ShaderWarning &warning : warnings) {
+		_add_warning_row(warning);
 	}
 	warnings_panel->pop(); // Table.
-
-	code_editor->set_warning_count(warning_count);
+	code_editor->set_warning_count(warnings.size());
 }
 
-bool ShaderTextEditor::_edit_option(int in_option) {
-	CodeEdit *tx = code_editor->get_text_editor();
-	tx->apply_ime();
+void ShaderTextEditor::_add_warning_row(const ShaderWarning &warning) {
+	const int line = warning.get_line();
 
-	switch (in_option) {
-		case EDIT_COMPLETE:
-		case EDIT_TOGGLE_COMMENT: {
-			member_callable((Control *)tx, &Control::grab_focus).call_deferred(false);
-		}
+	warnings_panel->push_cell();
+	warnings_panel->push_color(warnings_panel->get_theme_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
+	if (line != -1) {
+		warnings_panel->push_meta(line - 1); // Clicking the cell jumps to the line.
+		warnings_panel->add_text(vformat(TTR("Line %d (%s):"), line, warning.get_name()));
+		warnings_panel->pop(); // Meta.
+	} else {
+		warnings_panel->add_text(warning.get_name() + ":");
 	}
+	warnings_panel->pop(); // Color.
+	warnings_panel->pop(); // Cell.
 
-	switch (in_option) {
+	warnings_panel->push_cell();
+	warnings_panel->add_text(warning.get_message());
+	warnings_panel->pop(); // Cell.
+}
+
+bool ShaderTextEditor::_edit_option(int option) {
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	text_editor->apply_ime();
+
+	if (option == EDIT_COMPLETE || option == EDIT_TOGGLE_COMMENT) {
+		member_callable((Control *)text_editor, &Control::grab_focus).call_deferred(false);
+	}
+	switch (option) {
 		case EDIT_TOGGLE_COMMENT: {
-			if (edited_res.is_null()) {
-				return true;
+			if (edited_res.is_valid()) {
+				code_editor->toggle_inline_comment("//");
 			}
-			code_editor->toggle_inline_comment("//");
 		} break;
 		case EDIT_COMPLETE: {
-			tx->request_code_completion();
+			text_editor->request_code_completion();
 		} break;
 		default:
-			CodeEditorBase::_edit_option(in_option);
+			CodeEditorBase::_edit_option(option);
 	}
 	return true;
 }
@@ -1034,304 +421,181 @@ bool ShaderTextEditor::_edit_option(int in_option) {
 void ShaderTextEditor::_validate_script() {
 	apply_code();
 
-	CodeEdit *te = code_editor->get_text_editor();
-	String code = te->get_text();
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	const Ref<Shader> shader = edited_res;
+	const Ref<ShaderInclude> include = edited_res;
+	if (shader.is_valid() || include.is_valid()) {
+		text_editor->set_draw_breakpoints_gutter(shader.is_valid());
+	}
 
+	const String file = edited_res->get_path();
 	ShaderPreprocessor preprocessor;
-	String code_pp;
-	String error_pp;
+	String preprocessed;
+	String error_text;
 	List<ShaderPreprocessor::FilePosition> err_positions;
 	List<ShaderPreprocessor::Region> regions;
+	last_compile_result = preprocessor.preprocess_for_editor(text_editor->get_text(), file, preprocessed, &error_text, &err_positions, &regions);
 
-	Ref<Shader> shader = edited_res;
-	Ref<ShaderInclude> shader_inc = edited_res;
-	if (shader.is_valid()) {
-		code_editor->get_text_editor()->set_draw_breakpoints_gutter(true);
-	} else if (shader_inc.is_valid()) {
-		code_editor->get_text_editor()->set_draw_breakpoints_gutter(false);
-	}
-	String filename = edited_res->get_path();
-	last_compile_result = preprocessor.preprocess_for_editor(code, filename, code_pp, &error_pp, &err_positions, &regions);
-
-	for (int i = 0; i < code_editor->get_text_editor()->get_line_count(); i++) {
-		code_editor->get_text_editor()->set_line_background_color(i, Color(0, 0, 0, 0));
-	}
-
-	Ref<GDShaderSyntaxHighlighter> sh = code_editor->get_text_editor()->get_syntax_highlighter();
-	if (sh.is_valid()) {
-		sh->clear_disabled_branch_regions();
-		for (const ShaderPreprocessor::Region &region : regions) {
-			if (!region.enabled && filename == region.file) {
-				sh->add_disabled_branch_region(Point2i(region.from_line, region.to_line));
-			}
-		}
-		sh->emit_changed();
-	}
-
+	clear_line_marks(text_editor);
+	dim_disabled_branches(text_editor, regions, file);
 	code_editor->set_error("");
 	code_editor->set_error_count(0);
 
 	if (last_compile_result != OK) {
-		// Preprocessor error.
 		RETURN_IF(err_positions.is_empty());
-
-		String err_text;
-		const int err_line = err_positions.front()->get().line;
-		if (err_positions.size() == 1) {
-			// Error in the main file.
-			const String message = error_pp.replace("[", "[lb]");
-
-			err_text = vformat(TTR("Error at line %d:"), err_line) + " " + message;
-		} else {
-			// Error in an included file.
-			const String inc_file = err_positions.back()->get().file.get_file();
-			const int inc_line = err_positions.back()->get().line;
-			const String message = error_pp.replace("[", "[lb]");
-
-			err_text = vformat(TTR("Error at line %d in include %s:%d:"), err_line, inc_file, inc_line) + " " + message;
-			code_editor->set_error_count(err_positions.size() - 1);
-		}
-
-		code_editor->set_error(err_text);
-		code_editor->set_error_pos(err_line - 1, 0);
-
-		for (int i = 0; i < code_editor->get_text_editor()->get_line_count(); i++) {
-			code_editor->get_text_editor()->set_line_background_color(i, Color(0, 0, 0, 0));
-		}
-		code_editor->get_text_editor()->set_line_background_color(err_line - 1, marked_line_color);
-
+		_show_build_error(preprocessor_error(err_positions, error_text));
 		code_editor->set_warning_count(0);
-
-		for (KeyValue<int, TextShaderPreview *> pair : previews) {
-			pair.value->show_shader_compile_error();
-		}
 	} else {
-		ShaderLanguage sl;
-
-		sl.enable_warning_checking(saved_warnings_enabled);
-		uint32_t flags = saved_warning_flags;
-		if (shader.is_null()) {
-			if (flags & ShaderWarning::UNUSED_CONSTANT) {
-				flags &= ~(ShaderWarning::UNUSED_CONSTANT);
-			}
-			if (flags & ShaderWarning::UNUSED_FUNCTION) {
-				flags &= ~(ShaderWarning::UNUSED_FUNCTION);
-			}
-			if (flags & ShaderWarning::UNUSED_STRUCT) {
-				flags &= ~(ShaderWarning::UNUSED_STRUCT);
-			}
-			if (flags & ShaderWarning::UNUSED_UNIFORM) {
-				flags &= ~(ShaderWarning::UNUSED_UNIFORM);
-			}
-			if (flags & ShaderWarning::UNUSED_VARYING) {
-				flags &= ~(ShaderWarning::UNUSED_VARYING);
-			}
-		}
-		sl.set_warning_flags(flags);
-
-		ShaderLanguage::ShaderCompileInfo comp_info;
-		comp_info.global_shader_uniform_type_func = _get_global_shader_uniform_type;
-
-		if (shader.is_null()) {
-			comp_info.is_include = true;
-		} else {
-			Shader::Mode mode = shader->get_mode();
-			comp_info.functions = ShaderTypes::get_singleton()->get_functions(RenderingSystemEnums::ShaderMode(mode));
-			comp_info.render_modes = ShaderTypes::get_singleton()->get_modes(RenderingSystemEnums::ShaderMode(mode));
-			comp_info.stencil_modes = ShaderTypes::get_singleton()->get_stencil_modes(RenderingSystemEnums::ShaderMode(mode));
-			comp_info.shader_types = ShaderTypes::get_singleton()->get_types();
-		}
-
-		code = code_pp;
-		//compiler error
-		last_compile_result = sl.compile(code, comp_info);
-
-		if (last_compile_result != OK) {
-			Vector<ShaderLanguage::FilePosition> include_positions = sl.get_include_positions();
-
-			String err_text;
-			int err_line;
-			if (include_positions.size() > 1) {
-				// Error in an included file.
-				err_line = include_positions[0].line;
-
-				const String inc_file = include_positions[include_positions.size() - 1].file;
-				const int inc_line = include_positions[include_positions.size() - 1].line;
-				const String message = sl.get_error_text().replace("[", "[lb]");
-
-				err_text = vformat(TTR("Error at line %d in include %s:%d:"), err_line, inc_file, inc_line) + " " + message;
-				code_editor->set_error_count(include_positions.size() - 1);
-			} else {
-				// Error in the main file.
-				err_line = sl.get_error_line();
-
-				const String message = sl.get_error_text().replace("[", "[lb]");
-
-				err_text = vformat(TTR("Error at line %d:"), err_line) + " " + message;
-				code_editor->set_error_count(0);
-			}
-
-			code_editor->set_error(err_text);
-			code_editor->set_error_pos(err_line - 1, 0);
-
-			code_editor->get_text_editor()->set_line_background_color(err_line - 1, marked_line_color);
-
-			for (KeyValue<int, TextShaderPreview *> pair : previews) {
-				pair.value->show_shader_compile_error();
-			}
-		} else {
-			for (KeyValue<int, TextShaderPreview *> pair : previews) {
-				pair.value->set_shader_code(code, pair.key, code_editor->get_text_editor()->is_in_comment(pair.key) != -1);
-			}
-		}
-
-		if (warnings.size() > 0 || last_compile_result != OK) {
-			warnings_panel->clear();
-		}
-		warnings.clear();
-		for (List<ShaderWarning>::Element *E = sl.get_warnings_ptr(); E; E = E->next()) {
-			warnings.push_back(E->get());
-		}
-		if (warnings.size() > 0 && last_compile_result == OK) {
-			warnings.sort_custom<WarningsComparator>();
-			_update_warning_panel();
-		} else {
-			code_editor->set_warning_count(0);
-		}
+		_compile(preprocessed);
 	}
 
 	validation_success = last_compile_result == OK;
-
 	TextEditorBase::_validate_script();
 }
 
-void ShaderTextEditor::_update_warnings(bool in_validate) {
-	bool changed = false;
+void ShaderTextEditor::_compile(const String &code) {
+	const Ref<Shader> shader = edited_res;
+	ShaderLanguage language;
+	language.enable_warning_checking(saved_warnings_enabled);
+	language.set_warning_flags(shader.is_valid() ? saved_warning_flags : saved_warning_flags & ~UNUSED_IN_AN_INCLUDE);
+	last_compile_result = language.compile(code, compile_info(shader));
 
-	bool warnings_enabled = GET_PROJECT_SETTING("debug/shader_language/warnings/enable").booleanize();
-	if (warnings_enabled != saved_warnings_enabled) {
-		saved_warnings_enabled = warnings_enabled;
-		changed = true;
-	}
-
-	bool treat_warning_as_errors = GET_PROJECT_SETTING("debug/shader_language/warnings/treat_warnings_as_errors").booleanize();
-	if (treat_warning_as_errors != saved_treat_warning_as_errors) {
-		saved_treat_warning_as_errors = treat_warning_as_errors;
-		changed = true;
-	}
-
-	bool update_flags = false;
-
-	for (int i = 0; i < ShaderWarning::WARNING_MAX; i++) {
-		ShaderWarning::Code code = (ShaderWarning::Code)i;
-		bool value = GET_PROJECT_SETTING("debug/shader_language/warnings/" + ShaderWarning::get_name_from_code(code).to_lower());
-
-		if (saved_warnings[code] != value) {
-			saved_warnings[code] = value;
-			update_flags = true;
-			changed = true;
+	if (last_compile_result != OK) {
+		_show_build_error(compiler_error(language));
+	} else {
+		for (const KeyValue<int, TextShaderPreview *> &entry : previews) {
+			entry.value->set_shader_code(code, entry.key, code_editor->get_text_editor()->is_in_comment(entry.key) != -1);
 		}
 	}
+	_report_warnings(language);
+}
 
-	if (update_flags) {
+void ShaderTextEditor::_show_build_error(const ShaderBuildError &error) {
+	const String heading = error.include_count > 0
+			? vformat(TTR("Error at line %d in include %s:%d:"), error.line, error.include_file, error.include_line)
+			: vformat(TTR("Error at line %d:"), error.line);
+	code_editor->set_error_count(error.include_count);
+	code_editor->set_error(heading + " " + error.message.replace("[", "[lb]"));
+	code_editor->set_error_pos(error.line - 1, 0);
+	code_editor->get_text_editor()->set_line_background_color(error.line - 1, marked_line_color);
+
+	for (const KeyValue<int, TextShaderPreview *> &entry : previews) {
+		entry.value->show_shader_compile_error();
+	}
+}
+
+void ShaderTextEditor::_report_warnings(ShaderLanguage &language) {
+	// The panel also holds text from a failed build, which has to go.
+	if (warnings.size() > 0 || last_compile_result != OK) {
+		warnings_panel->clear();
+	}
+	warnings.clear();
+	for (List<ShaderWarning>::Element *E = language.get_warnings_ptr(); E; E = E->next()) {
+		warnings.push_back(E->get());
+	}
+	if (warnings.size() > 0 && last_compile_result == OK) {
+		warnings.sort_custom<ByLine>();
+		_update_warning_panel();
+	} else {
+		code_editor->set_warning_count(0);
+	}
+}
+
+void ShaderTextEditor::_update_warnings(bool validate) {
+	const bool enabled = GET_PROJECT_SETTING("debug/shader_language/warnings/enable").booleanize();
+	const bool as_errors = GET_PROJECT_SETTING("debug/shader_language/warnings/treat_warnings_as_errors").booleanize();
+	bool changed = enabled != saved_warnings_enabled || as_errors != saved_treat_warning_as_errors;
+	saved_warnings_enabled = enabled;
+	saved_treat_warning_as_errors = as_errors;
+
+	bool flags_changed = false;
+	for (int i = 0; i < ShaderWarning::WARNING_MAX; i++) {
+		const ShaderWarning::Code code = (ShaderWarning::Code)i;
+		const bool value = GET_PROJECT_SETTING("debug/shader_language/warnings/" + ShaderWarning::get_name_from_code(code).to_lower());
+		flags_changed = flags_changed || saved_warnings[code] != value;
+		saved_warnings[code] = value;
+	}
+	if (flags_changed) {
 		saved_warning_flags = (uint32_t)ShaderWarning::get_flags_from_codemap(saved_warnings);
+		changed = true;
 	}
 
-	Ref<Shader> shader = edited_res;
-	if (in_validate && changed && code_editor && shader.is_valid()) {
+	const Ref<Shader> shader = edited_res;
+	if (validate && changed && code_editor && shader.is_valid()) {
 		code_editor->validate_script();
 	}
 }
 
-void ShaderTextEditor::set_edited_resource(const Ref<Resource> &in_res) {
-	if (in_res.is_null() || edited_res == in_res) {
+void ShaderTextEditor::set_edited_resource(const Ref<Resource> &resource) {
+	if (resource.is_null() || edited_res == resource) {
 		return;
 	}
+	const Callable on_changed = member_callable(this, &ShaderTextEditor::_shader_changed);
 	if (edited_res.is_valid()) {
-		edited_res->disconnect_changed(member_callable(this, &ShaderTextEditor::_shader_changed));
+		edited_res->disconnect_changed(on_changed);
 	}
 
-	Ref<Shader> shader = in_res;
-	Ref<ShaderInclude> shader_inc = in_res;
-	if (shader.is_null() && shader_inc.is_null()) {
+	const Ref<Shader> shader = resource;
+	const Ref<ShaderInclude> include = resource;
+	if (shader.is_null() && include.is_null()) {
 		return;
 	}
-
-	edited_res = in_res;
+	edited_res = resource;
 	_load_theme_settings();
 
-	String code;
-	if (shader.is_valid()) {
-		code = shader->get_code();
-	} else if (shader_inc.is_valid()) {
-		code = shader_inc->get_code();
-	}
-	code_editor->get_text_editor()->set_text(code);
-	code_editor->get_text_editor()->clear_undo_history();
-	member_callable((TextEdit *)code_editor->get_text_editor(), &TextEdit::set_h_scroll).call_deferred(0);
-	member_callable((TextEdit *)code_editor->get_text_editor(), &TextEdit::set_v_scroll).call_deferred(0);
-	code_editor->get_text_editor()->tag_saved_version();
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	text_editor->set_text(code_of(resource));
+	text_editor->clear_undo_history();
+	member_callable((TextEdit *)text_editor, &TextEdit::set_h_scroll).call_deferred(0);
+	member_callable((TextEdit *)text_editor, &TextEdit::set_v_scroll).call_deferred(0);
+	text_editor->tag_saved_version();
 
 	_validate_script();
 	code_editor->update_line_and_column();
-
-	edited_res->connect_changed(member_callable(this, &ShaderTextEditor::_shader_changed));
+	edited_res->connect_changed(on_changed);
 }
 
-void ShaderTextEditor::goto_line_centered(int in_line, int in_column) {
-	TextEditorBase::goto_line_centered(in_line, in_column);
-
-	TextShaderPreview *preview = _get_preview(in_line);
-	if (preview) {
-		preview_sbox->ensure_control_visible(preview);
+void ShaderTextEditor::goto_line_centered(int line, int column) {
+	TextEditorBase::goto_line_centered(line, column);
+	if (TextShaderPreview *const *preview = previews.getptr(line)) {
+		preview_sbox->ensure_control_visible(*preview);
 	}
 	preview_timer->start();
 }
 
-void ShaderTextEditor::set_code_block_changed(const String &in_code_arg) {
-	Ref<Shader> shader = edited_res;
-	Ref<ShaderInclude> shader_inc = edited_res;
+void ShaderTextEditor::set_code_block_changed(const String &code) {
+	const Ref<Shader> shader = edited_res;
+	const Ref<ShaderInclude> include = edited_res;
+	// Setting the code emits "changed", which must not validate again from here.
 	block_shader_changed = true;
 	if (shader.is_valid()) {
-		shader->set_code(in_code_arg);
-	} else if (shader_inc.is_valid()) {
-		shader_inc->set_code(in_code_arg);
+		shader->set_code(code);
+	} else if (include.is_valid()) {
+		include->set_code(code);
 	}
 	block_shader_changed = false;
 }
 
 void ShaderTextEditor::apply_code() {
-	String editor_code = code_editor->get_text_editor()->get_text();
-	Ref<Shader> shader = edited_res;
-	if (shader.is_valid()) {
-		String shader_code = shader->get_code();
-		if (shader_code != editor_code || dependencies_changed) {
-			set_code_block_changed(editor_code);
-			shader->set_edited(true);
-		}
+	const String text = code_editor->get_text_editor()->get_text();
+	if (edited_res.is_valid() && (code_of(edited_res) != text || dependencies_changed)) {
+		set_code_block_changed(text);
+		edited_res->set_edited(true);
 	}
-	Ref<ShaderInclude> shader_inc = edited_res;
-	if (shader_inc.is_valid()) {
-		String shader_inc_code = shader_inc->get_code();
-		if (shader_inc_code != editor_code || dependencies_changed) {
-			set_code_block_changed(editor_code);
-			shader_inc->set_edited(true);
-		}
-	}
-
 	dependencies_changed = false;
 	code_editor->get_text_editor()->get_syntax_highlighter()->update_cache();
 }
 
-ScriptEditorBase *ShaderTextEditor::create_editor(const Ref<Resource> &in_resource) {
-	// Check class name for Shader to ensure it is not a VisualShader even when the visual shader module is disabled
-	if (in_resource->is_class("Shader") || Object::cast_to<ShaderInclude>(*in_resource)) {
+ScriptEditorBase *ShaderTextEditor::create_editor(const Ref<Resource> &resource) {
+	// The class name keeps VisualShader out, even in builds without the visual shader module.
+	if (resource->is_class("Shader") || Object::cast_to<ShaderInclude>(*resource)) {
 		return heap_new(ShaderTextEditor);
 	}
 	return nullptr;
 }
 
-void ShaderTextEditor::_breakpoint_toggled(int in_line) {
+void ShaderTextEditor::_breakpoint_toggled(int line) {
+	// Removing lines can toggle many at once, so the rebuild waits for the end of the frame.
 	if (!pending_update_shader_previews) {
 		pending_update_shader_previews = true;
 		member_callable(this, &ShaderTextEditor::_update_shader_previews).call_deferred();
@@ -1340,25 +604,22 @@ void ShaderTextEditor::_breakpoint_toggled(int in_line) {
 
 void ShaderTextEditor::_update_shader_previews() {
 	pending_update_shader_previews = false;
+	for (const KeyValue<int, TextShaderPreview *> &entry : previews) {
+		entry.value->queue_destroy();
+	}
+	previews.clear();
 
-	const CodeEdit *ce = code_editor->get_text_editor();
-	_clear_previews();
-	bool found = false;
-
-	for (int i = 0; i < ce->get_line_count(); i++) {
-		if (ce->is_line_breakpointed(i)) {
-			found = true;
-			_toggle_shader_preview(i);
+	const CodeEdit *text_editor = code_editor->get_text_editor();
+	for (int i = 0; i < text_editor->get_line_count(); i++) {
+		if (text_editor->is_line_breakpointed(i)) {
+			_add_shader_preview(i);
 		}
 	}
 
-	if (!found) {
-		preview_box->hide();
-		return;
+	preview_box->set_visible(!previews.is_empty());
+	if (!previews.is_empty()) {
+		preview_timer->start();
 	}
-	preview_box->show();
-
-	preview_timer->start();
 }
 
 void ShaderTextEditor::register_editor() {
@@ -1366,36 +627,14 @@ void ShaderTextEditor::register_editor() {
 	ED_SHORTCUT_OVERRIDE("shader_text_editor/toggle_shader_preview", "macos", KeyModifierMask::META | KeyModifierMask::SHIFT | Key::B);
 
 	ED_SHORTCUT("shader_text_editor/remove_all_shader_previews", TTRC("Remove All Shader Previews"), KeyModifierMask::CMD_OR_CTRL | KeyModifierMask::SHIFT | Key::F9);
-	// Using Control for these shortcuts even on macOS because Command+Comma is taken for opening Editor Settings.
+	// Control on macOS too, because Command+Comma opens Editor Settings.
 	ED_SHORTCUT("shader_text_editor/goto_next_shader_preview", TTRC("Go to Next Shader Preview"), KeyModifierMask::CTRL | Key::PERIOD);
 	ED_SHORTCUT("shader_text_editor/goto_previous_shader_preview", TTRC("Go to Previous Shader Preview"), KeyModifierMask::CTRL | Key::COMMA);
 
 	ScriptEditor::register_create_script_editor_function(create_editor);
 }
 
-ShaderTextEditor::ShaderTextEditor() {
-	code_editor->get_snippet_tool()->set_group("shader");
-	_update_warnings(false);
-
-	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &ShaderTextEditor::_update_warnings).bind(true));
-
-	code_editor->get_text_editor()->connect("_fold_line_updated", member_callable(this, &ShaderTextEditor::_redraw_preview_lines), CONNECT_DEFERRED);
-	code_editor->get_text_editor()->connect(SCENE_NAME(theme_changed), member_callable(this, &ShaderTextEditor::_redraw_preview_lines), CONNECT_DEFERRED);
-	code_editor->get_text_editor()->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), member_callable(this, &ShaderTextEditor::_redraw_preview_lines).unbind(1), CONNECT_DEFERRED);
-
-	code_editor->get_text_editor()->set_draw_executing_lines_gutter(false);
-
-	preview_line_layer = heap_new(TextShaderPreviewLineLayer);
-	preview_line_layer->set_previews(previews);
-	preview_line_layer->set_code_editor(code_editor->get_text_editor());
-
-	add_child(preview_line_layer);
-	HSplitContainer *main_box = heap_new(HSplitContainer);
-	main_box->set_h_size_flags(SIZE_EXPAND_FILL);
-	main_box->set_v_size_flags(SIZE_EXPAND_FILL);
-	main_box->add_theme_constant_override("separation", 0);
-	main_box->connect("dragged", member_callable(this, &ShaderTextEditor::_redraw_preview_lines).unbind(1), CONNECT_DEFERRED);
-
+void ShaderTextEditor::_build_preview_column() {
 	preview_box = heap_new(VBoxContainer);
 	preview_box->hide();
 
@@ -1407,30 +646,37 @@ ShaderTextEditor::ShaderTextEditor() {
 	preview_sbox->set_horizontal_scroll_mode(ScrollContainer::SCROLL_MODE_DISABLED);
 	preview_sbox->set_vertical_scroll_mode(ScrollContainer::SCROLL_MODE_AUTO);
 	preview_sbox->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), member_callable(this, &ShaderTextEditor::_redraw_preview_lines).unbind(1), CONNECT_DEFERRED);
-	_get_preview_line_layer()->set_scroll_container(preview_sbox);
 	preview_panel->add_child(preview_sbox);
 
-	HSplitContainer *preview_hsplit = heap_new(HSplitContainer);
-	preview_hsplit->set_v_size_flags(SIZE_EXPAND_FILL);
-	preview_hsplit->set_h_size_flags(SIZE_EXPAND_FILL);
-	preview_hsplit->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN_COLLAPSED);
-	preview_hsplit->add_theme_constant_override("minimum_grab_thickness", 8 * EDSCALE);
-	preview_sbox->add_child(preview_hsplit);
+	_build_preview_stack();
+	_build_preview_toolbar();
+}
+
+void ShaderTextEditor::_build_preview_stack() {
+	HSplitContainer *split = heap_new(HSplitContainer);
+	split->set_v_size_flags(SIZE_EXPAND_FILL);
+	split->set_h_size_flags(SIZE_EXPAND_FILL);
+	split->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN_COLLAPSED);
+	split->add_theme_constant_override("minimum_grab_thickness", 8 * EDSCALE);
+	preview_sbox->add_child(split);
 
 	preview_vbox = heap_new(VBoxContainer);
 	preview_vbox->add_theme_constant_override("separation", 0);
 	preview_vbox->connect(SCENE_NAME(sort_children), member_callable(this, &ShaderTextEditor::_redraw_preview_lines));
-	preview_hsplit->add_child(preview_vbox);
+	split->add_child(preview_vbox);
 
+	// Room for the preview buttons, which stick out past the previews.
 	Control *extended_gutter = heap_new(Control);
-	extended_gutter->set_custom_minimum_size(Size2(32 * EDSCALE, 0)); // To match BUTTON_SIZE in TextShaderPreview.
+	extended_gutter->set_custom_minimum_size(Size2(TextShaderPreview::BUTTON_SIZE * EDSCALE, 0));
 	extended_gutter->set_h_size_flags(SIZE_EXPAND_FILL);
 	extended_gutter->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	preview_hsplit->add_child(extended_gutter);
+	split->add_child(extended_gutter);
+}
 
-	HBoxContainer *tools_row = heap_new(HBoxContainer);
-	tools_row->set_custom_minimum_size(Size2(0, 24 * EDSCALE)); // To match code editor's toolbar.
-	preview_box->add_child(tools_row);
+void ShaderTextEditor::_build_preview_toolbar() {
+	HBoxContainer *row = heap_new(HBoxContainer);
+	row->set_custom_minimum_size(Size2(0, 24 * EDSCALE)); // As tall as the code editor's toolbar.
+	preview_box->add_child(row);
 
 	update_params_btn = heap_new(Button);
 	update_params_btn->set_text(TTRC("Update Parameters"));
@@ -1439,25 +685,47 @@ ShaderTextEditor::ShaderTextEditor() {
 	update_params_btn->set_theme_type_variation("FlatMenuButton");
 	update_params_btn->connect(SCENE_NAME(pressed), member_callable(this, &ShaderTextEditor::_update_parameters));
 	update_params_btn->set_tooltip_text(TTRC("Update shader parameters in previews to match the values in the current ShaderMaterial inspector."));
-	tools_row->add_child(update_params_btn);
+	row->add_child(update_params_btn);
 
 	remove_all_btn = heap_new(Button);
 	remove_all_btn->set_theme_type_variation("FlatMenuButton");
 	remove_all_btn->connect(SCENE_NAME(pressed), member_callable(this, &ShaderTextEditor::_edit_option).bind(DEBUG_REMOVE_ALL_BREAKPOINTS));
 	remove_all_btn->set_tooltip_text(TTRC("Remove all line shader previews."));
-	tools_row->add_child(remove_all_btn);
+	row->add_child(remove_all_btn);
+}
 
+ShaderTextEditor::ShaderTextEditor() {
+	code_editor->get_snippet_tool()->set_group("shader");
+	_update_warnings(false);
+	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &ShaderTextEditor::_update_warnings).bind(true));
+
+	CodeEdit *text_editor = code_editor->get_text_editor();
+	const Callable redraw_callback = member_callable(this, &ShaderTextEditor::_redraw_preview_lines);
+	text_editor->connect("_fold_line_updated", redraw_callback, CONNECT_DEFERRED);
+	text_editor->connect(SCENE_NAME(theme_changed), redraw_callback, CONNECT_DEFERRED);
+	text_editor->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), redraw_callback.unbind(1), CONNECT_DEFERRED);
+	text_editor->set_draw_executing_lines_gutter(false);
+
+	_build_preview_column();
+	preview_line_layer = heap_new(TextShaderPreviewLineLayer(previews, text_editor, preview_sbox));
+	add_child(preview_line_layer);
+
+	HSplitContainer *main_box = heap_new(HSplitContainer);
+	main_box->set_h_size_flags(SIZE_EXPAND_FILL);
+	main_box->set_v_size_flags(SIZE_EXPAND_FILL);
+	main_box->add_theme_constant_override("separation", 0);
+	main_box->connect("dragged", redraw_callback.unbind(1), CONNECT_DEFERRED);
 	main_box->add_child(preview_box);
 	main_box->add_child(code_editor);
-
 	editor_box->add_child(main_box);
 	editor_box->add_child(warnings_panel);
 
+	// Containers settle a frame late, so the bands are redrawn just after.
 	preview_timer = heap_new(Timer);
-	add_child(preview_timer);
 	preview_timer->set_one_shot(true);
 	preview_timer->set_wait_time(0.001);
-	preview_timer->connect("timeout", member_callable(this, &ShaderTextEditor::_redraw_preview_lines));
+	preview_timer->connect("timeout", redraw_callback);
+	add_child(preview_timer);
 
 	InspectorDock::get_inspector_singleton()->connect(CACHED_NAME("edited_object_changed"), member_callable(this, &ShaderTextEditor::_recompile_previews));
 }

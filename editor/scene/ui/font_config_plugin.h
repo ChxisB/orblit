@@ -6,105 +6,57 @@
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/plugins/editor_plugin.h"
+#include "editor/scene/ui/font_config_rules.h"
+#include "editor/scene/ui/font_dictionary_objects.h"
+#include "editor/scene/ui/font_dictionary_section.h"
 
-/*************************************************************************/
-
-class EditorPropertyFontMetaObject : public RefCounted {
-	ORBLIT_CLASS(EditorPropertyFontMetaObject, RefCounted);
-
-	Dictionary dict;
-
-protected:
-	bool _set(const StringName &in_name_arg, const Variant &in_value);
-	bool _get(const StringName &in_name_arg, Variant &out_ret) const;
-
-public:
-	void set_dict(const Dictionary &in_dict_arg);
-	Dictionary get_dict();
-};
-
-/*************************************************************************/
-
-class EditorPropertyFontOTObject : public RefCounted {
-	ORBLIT_CLASS(EditorPropertyFontOTObject, RefCounted);
-
-	Dictionary dict;
-	Dictionary defaults_dict;
-
-protected:
-	bool _set(const StringName &in_name_arg, const Variant &in_value);
-	bool _get(const StringName &in_name_arg, Variant &out_ret) const;
-	bool _property_can_revert(const StringName &in_name_arg) const;
-	bool _property_get_revert(const StringName &in_name_arg, Variant &out_property) const;
-
-public:
-	void set_dict(const Dictionary &in_dict_arg);
-	Dictionary get_dict();
-
-	void set_defaults(const Dictionary &in_dict_arg);
-	Dictionary get_defaults();
-};
-
-/*************************************************************************/
-
+// Edits the language or script overrides of a font: one flag for each code.
 class EditorPropertyFontMetaOverride : public EditorProperty {
 	ORBLIT_CLASS(EditorPropertyFontMetaOverride, EditorProperty);
 
+	FontDictionarySection section;
 	Ref<EditorPropertyFontMetaObject> object;
 
-	MarginContainer *container = nullptr;
-	VBoxContainer *property_vbox = nullptr;
-
-	Button *edit = nullptr;
+	// Scripts are picked from a menu, locales from a dialog.
 	PopupMenu *menu = nullptr;
 	EditorLocaleDialog *locale_select = nullptr;
-
 	Vector<String> script_codes;
-
 	bool script_editor = false;
-	bool updating = false;
-	int page_length = 20;
-	int page_index = 0;
-	EditorPaginator *paginator = nullptr;
 
-protected:
+	void _fill_script_menu();
+	void _add_rows(const Dictionary &in_overrides);
+	[[nodiscard]] EditorInspectorActionButton *_make_add_button();
+	void _store(const Dictionary &in_overrides);
+
 	void _edit_pressed();
 	void _page_changed(int in_page);
-	void _property_changed(const String &in_property, const Variant &in_value, const String &in_name_arg = "", bool in_changing = false);
-	void _remove(Object *in_button, const String &in_key);
+	void _property_changed(const String &in_property, const Variant &in_value, const String &in_field = "", bool in_changing = false);
+	void _object_id_selected(const StringName &in_property, ObjectID in_id) { emit_signal(CACHED_NAME("object_id_selected"), in_property, in_id); }
+
 	void _add_menu();
 	void _add_script(int in_option);
-	void _add_lang(const String &in_locale);
-	void _object_id_selected(const StringName &in_property, ObjectID in_id_arg);
+	void _add_code(const String &in_code);
+	void _remove(const String &in_code);
 
 public:
 	virtual void update_property() override;
 
-	EditorPropertyFontMetaOverride(bool in_script);
+	explicit EditorPropertyFontMetaOverride(bool in_script);
 };
 
-/*************************************************************************/
-
+// Edits `variation_opentype`: one number for each axis the font has.
 class EditorPropertyOTVariation : public EditorProperty {
 	ORBLIT_CLASS(EditorPropertyOTVariation, EditorProperty);
 
+	FontDictionarySection section;
 	Ref<EditorPropertyFontOTObject> object;
 
-	MarginContainer *container = nullptr;
-	VBoxContainer *property_vbox = nullptr;
+	void _add_row(int in_tag, const Vector3i &in_range, bool in_spaced);
 
-	Button *edit = nullptr;
-
-	bool updating = false;
-	int page_length = 20;
-	int page_index = 0;
-	EditorPaginator *paginator = nullptr;
-
-protected:
 	void _edit_pressed();
 	void _page_changed(int in_page);
-	void _property_changed(const String &in_property, const Variant &in_value, const String &in_name_arg = "", bool in_changing = false);
-	void _object_id_selected(const StringName &in_property, ObjectID in_id_arg);
+	void _property_changed(const String &in_property, const Variant &in_value, const String &in_field = "", bool in_changing = false);
+	void _object_id_selected(const StringName &in_property, ObjectID in_id) { emit_signal(CACHED_NAME("object_id_selected"), in_property, in_id); }
 
 public:
 	virtual void update_property() override;
@@ -112,55 +64,36 @@ public:
 	EditorPropertyOTVariation();
 };
 
-/*************************************************************************/
-
+// Edits `opentype_features`: the features that are set, and a menu to add more.
 class EditorPropertyOTFeatures : public EditorProperty {
 	ORBLIT_CLASS(EditorPropertyOTFeatures, EditorProperty);
 
-	enum FeatureGroups {
-		FGRP_STYLISTIC_SET,
-		FGRP_CHARACTER_VARIANT,
-		FGRP_CAPITLS,
-		FGRP_LIGATURES,
-		FGRP_ALTERNATES,
-		FGRP_EAL,
-		FGRP_EAW,
-		FGRP_NUMAL,
-		FGRP_CUSTOM,
-		FGRP_MAX,
-	};
-
+	FontDictionarySection section;
 	Ref<EditorPropertyFontOTObject> object;
 
-	MarginContainer *container = nullptr;
-	VBoxContainer *property_vbox = nullptr;
-
-	Button *edit = nullptr;
 	PopupMenu *menu = nullptr;
-	PopupMenu *menu_sub[FGRP_MAX];
-	String group_names[FGRP_MAX];
+	PopupMenu *group_menus[FontConfigRules::GROUP_NONE] = {};
 
-	bool updating = false;
-	int page_length = 20;
-	int page_index = 0;
-	EditorPaginator *paginator = nullptr;
+	[[nodiscard]] PopupMenu *_make_feature_menu(Entity *in_parent);
+	void _fill_add_menu(const Dictionary &in_supported, bool in_show_hidden);
+	void _add_rows(const Dictionary &in_features, const Dictionary &in_supported, bool in_show_hidden);
+	void _add_row(EditorProperty *in_row, int in_tag, const Dictionary &in_info);
+	void _store(const Dictionary &in_features);
 
-protected:
 	void _edit_pressed();
 	void _page_changed(int in_page);
-	void _property_changed(const String &in_property, const Variant &in_value, const String &in_name_arg = "", bool in_changing = false);
-	void _remove(Object *in_button, int in_key);
+	void _property_changed(const String &in_property, const Variant &in_value, const String &in_field = "", bool in_changing = false);
+	void _object_id_selected(const StringName &in_property, ObjectID in_id) { emit_signal(CACHED_NAME("object_id_selected"), in_property, in_id); }
+
 	void _add_menu();
-	void _add_feature(int in_option);
-	void _object_id_selected(const StringName &in_property, ObjectID in_id_arg);
+	void _add_feature(int in_tag);
+	void _remove(int in_tag);
 
 public:
 	virtual void update_property() override;
 
 	EditorPropertyOTFeatures();
 };
-
-/*************************************************************************/
 
 class EditorInspectorPluginFontVariation : public EditorInspectorPlugin {
 	ORBLIT_CLASS(EditorInspectorPluginFontVariation, EditorInspectorPlugin);
@@ -170,54 +103,21 @@ public:
 	virtual bool parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide = false) override;
 };
 
-/*************************************************************************/
-
-class FontPreview : public Control {
-	ORBLIT_CLASS(FontPreview, Control);
-
-protected:
-	void _notification(int in_what);
-
-	Ref<Font> prev_font;
-
-	void _preview_changed();
-
-public:
-	virtual Size2 get_minimum_size() const override;
-
-	void set_data(const Ref<Font> &in_f);
-
-	FontPreview();
-};
-
-/*************************************************************************/
-
-class EditorInspectorPluginFontPreview : public EditorInspectorPlugin {
-	ORBLIT_CLASS(EditorInspectorPluginFontPreview, EditorInspectorPlugin);
-
-public:
-	virtual bool can_handle(Object *in_object) override;
-	virtual void parse_begin(Object *in_object) override;
-	virtual bool parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide = false) override;
-};
-
-/*************************************************************************/
-
+// The names of a system font, picked from the families this machine has.
 class EditorPropertyFontNamesArray : public EditorPropertyArray {
 	ORBLIT_CLASS(EditorPropertyFontNamesArray, EditorPropertyArray);
 
 	PopupMenu *menu = nullptr;
 
+	void _add_system_fonts();
+	void _add_font(int in_option);
+
 protected:
 	virtual void _add_element() override;
-
-	void _add_font(int in_option);
 
 public:
 	EditorPropertyFontNamesArray();
 };
-
-/*************************************************************************/
 
 class EditorInspectorPluginSystemFont : public EditorInspectorPlugin {
 	ORBLIT_CLASS(EditorInspectorPluginSystemFont, EditorInspectorPlugin);
@@ -226,8 +126,6 @@ public:
 	virtual bool can_handle(Object *in_object) override;
 	virtual bool parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide = false) override;
 };
-
-/*************************************************************************/
 
 class FontEditorPlugin : public EditorPlugin {
 	ORBLIT_CLASS(FontEditorPlugin, EditorPlugin);

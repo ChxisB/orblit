@@ -3,12 +3,14 @@
 
 #pragma once
 
+#include "../dds_enums.h"
 #include "../image_saver_dds.h"
 
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/image.h"
+#include "core/io/marshalls.h"
 #include "tests/test_macros.h"
 #include "tests/test_utils.h"
 
@@ -46,6 +48,49 @@ String init(const String &in_test, const String &in_copy_target = String()) {
 	}
 	da->list_dir_end();
 	return old_resource_path;
+}
+
+// A DXT1 file of zeroed blocks. The header's linear size is the top level's size in whole blocks.
+Vector<uint8_t> dxt1_file(uint32_t in_width_arg, uint32_t in_height_arg, uint32_t in_mipmaps, uint32_t in_blocks) {
+	const uint32_t flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000; // Caps, height, width, pixel format, mipmap count, linear size.
+	Vector<uint8_t> file;
+	file.resize(128 + in_blocks * 8);
+	file.fill(0);
+	uint8_t *w = file.ptrw();
+	encode_uint32(0x20534444, w); // "DDS "
+	encode_uint32(124, w + 4);
+	encode_uint32(flags, w + 8);
+	encode_uint32(in_height_arg, w + 12);
+	encode_uint32(in_width_arg, w + 16);
+	encode_uint32(MAX(1u, (in_width_arg + 3) / 4) * MAX(1u, (in_height_arg + 3) / 4) * 8, w + 20);
+	encode_uint32(in_mipmaps, w + 28);
+	encode_uint32(32, w + 76);
+	encode_uint32(0x4, w + 80); // DDPF_FOURCC.
+	encode_uint32(0x31545844, w + 84); // "DXT1"
+	return file;
+}
+
+TEST_CASE("[DDSLoader] Load DXT1 sizes that are not a multiple of the block") {
+	Ref<Image> image;
+	image.instantiate();
+
+	CHECK(image->load_dds_from_buffer(dxt1_file(1, 1, 1, 1)) == OK);
+	CHECK(image->get_width() == 1);
+	CHECK(image->get_height() == 1);
+	CHECK(image->get_format() == Image::FORMAT_DXT1);
+	CHECK(image->get_data_size() == 8);
+
+	// 3x3 and its 1x1 mipmap take one block each.
+	CHECK(image->load_dds_from_buffer(dxt1_file(3, 3, 2, 2)) == OK);
+	CHECK(image->get_width() == 3);
+	CHECK(image->has_mipmaps());
+	CHECK(image->get_data_size() == 16);
+
+	// 7x5 takes 2x2 blocks, then 3x2 and 1x1 take one each.
+	CHECK(image->load_dds_from_buffer(dxt1_file(7, 5, 3, 6)) == OK);
+	CHECK(image->get_width() == 7);
+	CHECK(image->get_height() == 5);
+	CHECK(image->get_data_size() == 48);
 }
 
 TEST_CASE("[Stage][DDSSaver] Save DDS - Save valid image with mipmap" * doctest::skip(true)) {
@@ -131,5 +176,34 @@ TEST_CASE("[Stage][DDSSaver] Save DDS - Save valid uncompressed image") {
 	float rms = metrics["root_mean_squared"];
 	CHECK(rms == 0.0f);
 	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
+}
+
+TEST_CASE("[DDSSaver] A two channel image keeps both channels") {
+	Ref<Image> image = Image::create_empty(4, 4, true, Image::FORMAT_RG8);
+	image->fill(Color(0.2, 0.8, 0));
+	const Vector<uint8_t> buffer = save_dds_buffer(image);
+	Ref<Image> loaded;
+	loaded.instantiate();
+	CHECK(loaded->load_dds_from_buffer(buffer) == OK);
+	CHECK(loaded->get_format() == Image::FORMAT_RG8);
+	CHECK(loaded->get_data() == image->get_data());
+}
+
+TEST_CASE("[DDSSaver] The header declares a mipmapped texture") {
+	const Ref<Image> image = Image::create_empty(4, 4, true, Image::FORMAT_RGBA8);
+	const Vector<uint8_t> buffer = save_dds_buffer(image);
+	// The first capability word follows the magic, the header fields and the pixel format.
+	CHECK(decode_uint32(buffer.ptr() + 108) == (DDSCAPS_TEXTURE | DDSCAPS_COMPLEX | DDSCAPS_MIPMAP));
+}
+
+TEST_CASE("[DDSSaver] A save that fails leaves the old file alone") {
+	const String path = TestUtils::get_temp_path("kept.dds");
+	FileAccess::open(path, FileAccess::WRITE)->store_string("old bytes");
+	const Ref<Image> image = Image::create_empty(4, 4, false, Image::FORMAT_ETC2_RGB8);
+	MUTE_ERROR_PRINTING
+	const Error error = save_dds(path, image);
+	UNMUTE_ERROR_PRINTING
+	CHECK(error != OK);
+	CHECK(FileAccess::get_file_as_string(path) == "old bytes");
 }
 } //namespace TestDDS
