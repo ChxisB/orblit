@@ -2399,6 +2399,20 @@
 		<member name="physics/planar/time_before_sleep" type="float" setter="" getter="" default="0.5">
 			Time (in seconds) of inactivity before which a 2D physics body will put to sleep. See [constant PhysicsSystem2D.SPACE_PARAM_BODY_TIME_TO_SLEEP].
 		</member>
+		<member name="physics/spatial/collisions/active_edge_threshold" type="float" setter="" getter="" default="0.08726646">
+			The angle under which two faces of a mesh or height map count as one flat surface. A body then slides over the join without catching on it. A concave bend is always a join.
+			The value is read when a shape is built, so a change applies to shapes built after it.
+		</member>
+		<member name="physics/spatial/collisions/internal_edge_removal" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], a mesh or height map marks the joins between its flat faces, so a body slides over them without catching. If [code]false[/code], every edge is real. Shapes then build faster, but bodies catch on the joins.
+			The value is read when a shape is built, so a change applies to shapes built after it.
+		</member>
+		<member name="physics/spatial/continuous/movement_threshold" type="float" setter="" getter="" default="0.3">
+			How far a body with continuous collision detection must move in one step before the engine checks that it will not pass through a collider. It is a share of the body's extent along its motion. A lower value checks more bodies and costs more.
+		</member>
+		<member name="physics/spatial/continuous/penetration" type="float" setter="" getter="" default="0.01">
+			How far into a collider a fast body is stopped, as a share of its extent along its motion. The solver then pushes it out. A larger value holds it more surely and shows more overlap for a step.
+		</member>
 		<member name="physics/spatial/default_angular_damp" type="float" setter="" getter="" default="0.1">
 			The default rotational motion damping in 3D. Damping is used to gradually slow down physical objects over time. RigidBodies will fall back to this value when combining their own damping values and no area damping value is present.
 			Suggested values are in the range [code]0[/code] to [code]30[/code]. At value [code]0[/code] objects will keep moving with the same velocity. Greater values will stop the object faster. A value equal to or greater than the physics tick rate ([member physics/common/physics_ticks_per_second]) will bring the object to a stop in one iteration.
@@ -2420,6 +2434,18 @@
 			[b]Note:[/b] Orblit damping calculations are velocity-dependent, meaning bodies moving faster will take a longer time to come to rest. They do not simulate inertia, friction, or air resistance. Therefore heavier or larger bodies will lose speed at the same proportional rate as lighter or smaller bodies.
 			During each physics tick, Orblit will multiply the linear velocity of RigidBodies by [code]1.0 - combined_damp / physics_ticks_per_second[/code]. By default, bodies combine damp factors: [code]combined_damp[/code] is the sum of the damp value of the body and this value or the area's value the body is in. See [enum RigidBody3D.DampMode].
 			[b]Warning:[/b] Orblit's damping calculations are simulation tick rate dependent. Changing [member physics/common/physics_ticks_per_second] may significantly change the outcomes and feel of your simulation. This is true for the entire range of damping values greater than 0. To get back to a similar feel, you also need to change your damp values. This needed change is not proportional and differs from case to case.
+		</member>
+		<member name="physics/spatial/max_angular_velocity" type="float" setter="" getter="" default="47.12389">
+			Fastest rotation, in radians per second, a 3D rigid body keeps. A body spun faster is cut to this speed before each step. Fast spin tunnels through thin shapes and makes contacts unstable.
+		</member>
+		<member name="physics/spatial/max_linear_velocity" type="float" setter="" getter="" default="500.0">
+			Fastest speed, in meters per second, a 3D rigid body keeps. A body thrown faster is cut to this speed before each step. Fast bodies tunnel through thin shapes and make contacts unstable.
+		</member>
+		<member name="physics/spatial/motion_queries/recovery_amount" type="float" setter="" getter="" default="0.4">
+			The share of an overlap that each recovery iteration of a motion query removes. A higher value frees a stuck body in fewer iterations, and can push it too far at once.
+		</member>
+		<member name="physics/spatial/motion_queries/recovery_iterations" type="int" setter="" getter="" default="4">
+			The number of recovery iterations a motion query runs to free a body that starts inside another shape. A deep overlap needs more.
 		</member>
 		<member name="physics/spatial/physics_engine" type="String" setter="" getter="" default="&quot;DEFAULT&quot;" keywords="orblitphysics">
 			Sets which physics engine to use for 3D physics.
@@ -2444,12 +2470,34 @@
 		<member name="physics/spatial/sleep_threshold_linear" type="float" setter="" getter="" default="0.1">
 			Threshold linear velocity under which a 3D physics body will be considered inactive. See [constant PhysicsSystem3D.SPACE_PARAM_BODY_LINEAR_VELOCITY_SLEEP_THRESHOLD].
 		</member>
+		<member name="physics/spatial/soft_body/point_radius" type="float" setter="" getter="" default="0.05">
+			The radius in meters of each node of a [SoftBody3D] when it meets a body. A node rests this far from a surface, so a larger value keeps a cloth further off what it lies on and a smaller one lets it lie closer.
+			The value is read when a soft body is created.
+		</member>
+		<member name="physics/spatial/solver/bounce_threshold" type="float" setter="" getter="" default="1.0">
+			The speed in meters per second under which two bodies that meet do not bounce. A body that settles on a floor then comes to rest and does not twitch. Bodies that meet faster bounce by their [member PhysicsMaterial.bounce].
+		</member>
+		<member name="physics/spatial/solver/contact_cache_angle" type="float" setter="" getter="" default="0.034906585">
+			The angle the bodies of a pair may turn against each other before the pair finds its contacts again. A lower value is more exact and costs more.
+		</member>
+		<member name="physics/spatial/solver/contact_cache_distance" type="float" setter="" getter="" default="0.001">
+			The distance in meters that the bodies of a pair may move against each other before the pair finds its contacts again. A lower value is more exact and costs more.
+		</member>
+		<member name="physics/spatial/solver/contact_damping_ratio" type="float" setter="" getter="" default="10.0">
+			The damping ratio of the spring that pushes overlapping bodies apart. A higher value leaves less spring in the push.
+		</member>
+		<member name="physics/spatial/solver/contact_hertz" type="float" setter="" getter="" default="30.0">
+			The frequency of the spring that pushes overlapping bodies apart. A stiffer spring closes an overlap faster. The solver caps it by the length of a substep. Much above the default, a stack of small boxes starts to shake.
+		</member>
 		<member name="physics/spatial/solver/contact_max_allowed_penetration" type="float" setter="" getter="" default="0.01">
 			Maximum distance a shape can penetrate another shape before it is considered a collision. See [constant PhysicsSystem3D.SPACE_PARAM_CONTACT_MAX_ALLOWED_PENETRATION].
 			[b]Note:[/b] Only used for contacts with a [SoftBody3D]. Contacts between rigid bodies use a soft step that does not read it.
 		</member>
 		<member name="physics/spatial/solver/contact_max_separation" type="float" setter="" getter="" default="0.05">
 			Maximum distance a shape can be from another before they are considered separated and the contact is discarded. See [constant PhysicsSystem3D.SPACE_PARAM_CONTACT_MAX_SEPARATION].
+		</member>
+		<member name="physics/spatial/solver/contact_push_speed" type="float" setter="" getter="" default="3.0">
+			The fastest the contact spring pushes two overlapping bodies apart. A deep overlap then never throws them.
 		</member>
 		<member name="physics/spatial/solver/contact_recycle_radius" type="float" setter="" getter="" default="0.01">
 			Maximum distance a pair of bodies has to move before their collision status has to be recalculated. See [constant PhysicsSystem3D.SPACE_PARAM_CONTACT_RECYCLE_RADIUS].
@@ -2459,8 +2507,17 @@
 			Individual shapes can have a specific bias value (see [member Shape3D.custom_solver_bias]).
 			Between rigid bodies the bias scales how fast an overlap is pushed apart. [code]0.8[/code] is the tuned rate, [code]0[/code] leaves an overlap to close by the bodies' own motion.
 		</member>
+		<member name="physics/spatial/solver/joint_damping_ratio" type="float" setter="" getter="" default="2.0">
+			The damping ratio of the spring that holds a joint.
+		</member>
+		<member name="physics/spatial/solver/joint_hertz" type="float" setter="" getter="" default="60.0">
+			The frequency of the spring that holds a joint. A joint holds less load than a pile of bodies, so the default is stiffer than [member physics/spatial/solver/contact_hertz]. The solver caps it by the length of a substep.
+		</member>
 		<member name="physics/spatial/solver/solver_iterations" type="int" setter="" getter="" default="16">
 			Number of solver iterations for all contacts and constraints. The greater the number of iterations, the more accurate the collisions will be. However, a greater number of iterations requires more CPU power, which can decrease performance. See [constant PhysicsSystem3D.SPACE_PARAM_SOLVER_ITERATIONS].
+		</member>
+		<member name="physics/spatial/solver/speculative_distance" type="float" setter="" getter="" default="0.02">
+			Shapes closer than this get a contact that only limits how fast they may close the gap. A resting body then keeps its support without having to sink into what it rests on first. A larger distance finds more contacts and costs more.
 		</member>
 		<member name="physics/spatial/time_before_sleep" type="float" setter="" getter="" default="0.5">
 			Time (in seconds) of inactivity before which a 3D physics body will put to sleep. See [constant PhysicsSystem3D.SPACE_PARAM_BODY_TIME_TO_SLEEP].
