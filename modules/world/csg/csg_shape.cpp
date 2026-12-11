@@ -4,13 +4,13 @@
 #include "csg_shape.h"
 
 #include "core/config/engine.h"
+#include "core/containers/local_vector.h"
 #include "core/math/geometry_planar.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "scene/resources/mesh_tools.h"
 #include "scene/resources/navigation_mesh.h"
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
-#include "scene/resources/surface_tool.h"
 #include "scene/stage/stage.h"
 
 #ifndef PHYSICS_SPATIAL_DISABLED
