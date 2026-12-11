@@ -4,25 +4,38 @@
 #pragma once
 
 #include "core/variant/callable.h"
-#include "scene/ui/popup.h"
+#include "scene/ui/dialogs.h"
 
+class EditorHelpBit;
+class FilterLineEdit;
 class ItemList;
-class LineEdit;
 
-// A search box over the names a step parameter may hold. A pick goes to the callback given with the names.
-class GraphNameList final : public PopupPanel {
-	ORBLIT_CLASS(GraphNameList, PopupPanel);
+// A window that searches a list of names. A pick goes to the callback given with the names. A list of
+// types or classes shows their icons, and under the list what the class reference says of the one picked out.
+class GraphNameList final : public ConfirmationDialog {
+	ORBLIT_CLASS(GraphNameList, ConfirmationDialog);
 
 	PackedStringArray names;
 	Callable on_picked;
-	LineEdit *search = nullptr;
+	// The name the list opens on, so its help shows before a search.
+	String current;
+	bool documented = false;
+	FilterLineEdit *search = nullptr;
 	ItemList *list = nullptr;
+	EditorHelpBit *help = nullptr;
 
+	void _open(const String &p_title, const PackedStringArray &p_names, const Callable &p_on_picked);
 	void _refresh();
+	void _show_help();
+	void _scroll_to_selected();
 	void _pick_selected();
 
+protected:
+	void ok_pressed() override;
+
 public:
-	void show_names(const PackedStringArray &p_names, const Point2i &p_screen_position, const Callable &p_on_picked);
+	void show_names(const String &p_title, const PackedStringArray &p_names, const Callable &p_on_picked);
+	void show_classes(const String &p_title, const PackedStringArray &p_names, const String &p_current, const Callable &p_on_picked);
 
 	GraphNameList();
 };

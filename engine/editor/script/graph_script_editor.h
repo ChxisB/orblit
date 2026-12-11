@@ -8,14 +8,19 @@
 #include "core/containers/vector.h"
 #include "editor/script/script_editor_base.h"
 
+class BoxContainer;
 class Button;
 class GraphEdit;
 class GraphFindBar;
 class GraphNameList;
+class GraphOpenScripts;
 class GraphPalette;
 class GraphScriptSidebar;
 class GraphStepNode;
+class ItemList;
 class Label;
+class TabBar;
+class ToolDock;
 
 // Edits a graph script as a canvas of steps. The script owns the document, so every edit is a call on
 // the script and the canvas is drawn again from the document the script gives back.
@@ -42,6 +47,16 @@ class GraphScriptEditor : public ScriptEditorBase {
 		FIND_ACTION_COUNT,
 	};
 
+	// The icons of the rail, top to bottom. The member panels follow the sidebar's order of groups.
+	enum RailPanel {
+		RAIL_SCRIPTS,
+		RAIL_FUNCTIONS,
+		RAIL_VARIABLES,
+		RAIL_SIGNALS,
+		RAIL_PROBLEMS,
+		RAIL_CLOSED,
+	};
+
 	// shortcut: 100 whole-document snapshots, move to patches when a script gets large.
 	static constexpr int MAX_UNDO = 100;
 
@@ -52,7 +67,18 @@ class GraphScriptEditor : public ScriptEditorBase {
 	GraphFindBar *find_bar = nullptr;
 	Button *undo_button = nullptr;
 	Button *redo_button = nullptr;
+	// Icons load with the theme, so each tool keeps the name of its icon until then.
+	HashMap<Button *, StringName> tool_icons;
 	Label *status = nullptr;
+	Button *rail_buttons[RAIL_CLOSED] = {};
+	Label *problem_count = nullptr;
+	Control *flyout = nullptr;
+	GraphOpenScripts *open_scripts = nullptr;
+	ItemList *problems = nullptr;
+	TabBar *function_tabs = nullptr;
+	RailPanel open_panel = RAIL_SCRIPTS;
+	// A graph opens over the whole window. Exit full screen docks it among the panels.
+	bool whole_window = true;
 
 	String function;
 	Dictionary document;
@@ -64,6 +90,8 @@ class GraphScriptEditor : public ScriptEditorBase {
 	Vector<String> undo_stack;
 	Vector<String> redo_stack;
 	bool rebuild_queued = false;
+	// Set when a function opens, and cleared once the view is placed on its steps.
+	bool frame_pending = true;
 	int version = 0;
 	int saved_version = 0;
 
@@ -92,11 +120,29 @@ class GraphScriptEditor : public ScriptEditorBase {
 
 	void _on_script_changed();
 	void _on_settings_changed();
+	void _on_sidebar_dragged(int p_offset);
+	Button *_add_graph_tool(BoxContainer *p_group, const StringName &p_icon, const String &p_name);
+	ToolDock *_make_tool_dock();
+	VBoxContainer *_make_rail();
+	Control *_make_function_bar();
+	void _on_rail_pressed(int p_panel);
+	void _open_panel(RailPanel p_panel);
+	void _update_open_scripts();
+	void _fill_function_tabs();
+	void _on_function_tab_changed(int p_tab);
+	void _on_add_function();
+	void _fill_problems();
+	void _add_problem(const String &p_function, int p_step, const String &p_text, const StringName &p_icon);
+	void _on_problem_picked(int p_index);
+	void _zoom_by(float p_factor);
 	void _queue_rebuild();
 	void _rebuild();
 	void _add_steps(const Array &p_steps, const Array &p_wires);
 	void _add_wires(const Array &p_wires);
 	void _restore_selection(const HashSet<int> &p_selected);
+	void _spread_steps();
+	void _frame_steps();
+	void _show_status(const String &p_text);
 	HashSet<int> _take_nodes_down();
 
 	void _reveal(int p_step_id);
@@ -110,7 +156,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	void _on_function_picked(const String &p_function);
 	void _on_parameter_edited(int p_step_id, const String &p_parameter, const String &p_text);
 	void _on_pins_requested(int p_step_id, int p_count);
-	void _on_pick_requested(int p_step_id, const String &p_parameter, const Point2i &p_at);
+	void _on_pick_requested(int p_step_id, const String &p_parameter);
 	void _on_name_picked(const String &p_name, int p_step_id, const String &p_parameter);
 
 	void _on_connection_request(const StringName &p_from, int p_from_port, const StringName &p_to, int p_to_port);
@@ -144,6 +190,10 @@ public:
 	virtual void validate_script() override {}
 	virtual bool is_unsaved() override { return version != saved_version; }
 	virtual void tag_saved_version() override;
+
+	bool takes_whole_window() const { return whole_window; }
+	void set_whole_window(bool p_whole) { whole_window = p_whole; }
+	void show_open_scripts();
 
 	// Takes the whole state of the file on disk, for a change something else made.
 	void reload_from_file();

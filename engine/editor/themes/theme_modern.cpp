@@ -828,6 +828,47 @@ static void _shape_tooltips(const Ref<EditorTheme> &p_theme, const EditorPalette
 	p_theme->set_color(SceneStringName(font_color), "TooltipLabel", p_palette.text);
 }
 
+// A step in a graph script is a raised card with a lit edge, so it stands off the grid. Its title is one
+// shade lighter than its body, and its rows get room around them.
+static void _shape_graph_steps(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
+	const int radius = EDSCALE_RND(10);
+	const int selected_edge = MAX(2, EDSCALE_RND(2));
+	p_theme->set_type_variation("GraphStepNode", "GraphNode");
+
+	Ref<StyleBoxFlat> title = _box(p_palette.lifted, p_palette.control_edge_lit, 0, 16);
+	title->set_corner_radius_individual(radius, radius, 0, 0);
+	title->set_border_width(SIDE_BOTTOM, 0);
+	title->set_content_margin(SIDE_TOP, EDSCALE_RND(10));
+	title->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(10));
+	Ref<StyleBoxFlat> title_selected = title->duplicate();
+	title_selected->set_border_color(p_palette.accent);
+	for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT }) {
+		title_selected->set_border_width(side, selected_edge);
+	}
+
+	Ref<StyleBoxFlat> body = _box(p_palette.raised, p_palette.control_edge_lit, 0, 0);
+	body->set_corner_radius_individual(0, 0, radius, radius);
+	body->set_border_width(SIDE_TOP, 0);
+	body->set_content_margin(SIDE_TOP, EDSCALE_RND(10));
+	body->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(12));
+	// The title draws over the body, so only the body casts the shadow. It falls below the card.
+	body->set_shadow_color(Color(0, 0, 0, 0.5));
+	body->set_shadow_size(EDSCALE_RND(12));
+	body->set_shadow_offset(Vector2(0, EDSCALE_RND(6)));
+	Ref<StyleBoxFlat> body_selected = body->duplicate();
+	body_selected->set_border_color(p_palette.accent);
+	for (const Side side : { SIDE_LEFT, SIDE_BOTTOM, SIDE_RIGHT }) {
+		body_selected->set_border_width(side, selected_edge);
+	}
+
+	p_theme->set_stylebox("titlebar", "GraphStepNode", title);
+	p_theme->set_stylebox("titlebar_selected", "GraphStepNode", title_selected);
+	p_theme->set_stylebox(SceneStringName(panel), "GraphStepNode", body);
+	p_theme->set_stylebox("panel_selected", "GraphStepNode", body_selected);
+	p_theme->set_stylebox("slot", "GraphStepNode", EditorThemeManager::make_empty_stylebox(16, 0, 16, 0));
+	p_theme->set_constant("separation", "GraphStepNode", EDSCALE_RND(6));
+}
+
 // A number field of a vector is a sunk field of its own. The axis letters use one colour set on every palette.
 static void _shape_inspector(const Ref<EditorTheme> &p_theme, const EditorPalette &p_palette) {
 	const Ref<StyleBoxFlat> field = _box(p_palette.field, p_palette.line, EDSCALE_RND(10), 0);
@@ -3725,6 +3766,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &p_theme, Editor
 		_shape_menus(p_theme, *p_config.palette);
 		_shape_tooltips(p_theme, *p_config.palette);
 		_shape_inspector(p_theme, *p_config.palette);
+		_shape_graph_steps(p_theme, *p_config.palette);
 		_shape_launcher(p_theme, *p_config.palette);
 	}
 }
