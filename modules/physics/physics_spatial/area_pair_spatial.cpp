@@ -70,7 +70,7 @@ OrblitAreaPair3D::OrblitAreaPair3D(OrblitBody3D *in_body, int in_body_shape, Orb
 	area = in_area;
 	body_shape = in_body_shape;
 	area_shape = in_area_shape;
-	body->add_constraint(this, 0);
+	body->add_constraint(this);
 	area->add_constraint(this);
 	if (in_body->get_mode() == PS3DE::BODY_MODE_KINEMATIC) {
 		in_body->set_active(true);
