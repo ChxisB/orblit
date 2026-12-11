@@ -1,414 +1,104 @@
 /**************************************************************************/
 /*  hinge_joint_spatial.cpp                                                    */
 
-/*
-Adapted to Orblit from the Bullet library.
-*/
-
-/*
-Bullet Continuous Collision Detection and Physics Library
-Copyright (c) 2003-2006 Erwin Coumans  http://continuousphysics.com/Bullet/
-
-This software is provided 'as-is', without any express or implied warranty.
-In no event will the authors be held liable for any damages arising from the use of this software.
-Permission is granted to anyone to use this software for any purpose,
-including commercial applications, and to alter it and redistribute it freely,
-subject to the following restrictions:
-
-1. The origin of this software must not be misrepresented; you must not claim that you wrote the original software. If you use this software in a product, an acknowledgment in the product documentation would be appreciated but is not required.
-2. Altered source versions must be plainly marked as such, and must not be misrepresented as being the original software.
-3. This notice may not be removed or altered from any source distribution.
-*/
-
 #include "hinge_joint_spatial.h"
 
-OrblitHingeJoint3D::OrblitHingeJoint3D(OrblitBody3D *rbA, OrblitBody3D *rbB, const Transform3D &frameA, const Transform3D &frameB) :
-		OrblitJoint3D(_arr, 2) {
-	A = rbA;
-	B = rbB;
+namespace {
 
-	m_rbAFrame = frameA;
-	m_rbBFrame = frameB;
-	// flip axis
-	m_rbBFrame.basis[0][2] *= real_t(-1.);
-	m_rbBFrame.basis[1][2] *= real_t(-1.);
-	m_rbBFrame.basis[2][2] *= real_t(-1.);
+constexpr uint32_t HINGE_AXIS = 2;
 
-	A->add_constraint(this, 0);
-	B->add_constraint(this, 1);
-}
-
-OrblitHingeJoint3D::OrblitHingeJoint3D(OrblitBody3D *rbA, OrblitBody3D *rbB, const Vector3 &pivotInA, const Vector3 &pivotInB,
-		const Vector3 &axisInA, const Vector3 &axisInB) :
-		OrblitJoint3D(_arr, 2) {
-	A = rbA;
-	B = rbB;
-
-	m_rbAFrame.origin = pivotInA;
-
-	// since no frame is given, assume this to be zero angle and just pick rb transform axis
-	Vector3 rbAxisA1 = rbA->get_transform().basis.get_column(0);
-
-	Vector3 rbAxisA2;
-	real_t projection = axisInA.dot(rbAxisA1);
-	if (projection >= 1.0f - CMP_EPSILON) {
-		rbAxisA1 = -rbA->get_transform().basis.get_column(2);
-		rbAxisA2 = rbA->get_transform().basis.get_column(1);
-	} else if (projection <= -1.0f + CMP_EPSILON) {
-		rbAxisA1 = rbA->get_transform().basis.get_column(2);
-		rbAxisA2 = rbA->get_transform().basis.get_column(1);
+// The frame of body A for a hinge about p_axis. With no frame given, the zero angle is the body's own X axis, or its
+// Z axis when the hinge runs along X.
+Transform3D _frame_about(const OrblitBody3D *p_body, const Vector3 &p_pivot, const Vector3 &p_axis, Vector3 &r_reference) {
+	const Basis &basis = p_body->get_transform().basis;
+	Vector3 reference = basis.get_column(0);
+	Vector3 side;
+	const real_t projection = p_axis.dot(reference);
+	if (projection >= 1.0 - CMP_EPSILON) {
+		reference = -basis.get_column(2);
+		side = basis.get_column(1);
+	} else if (projection <= -1.0 + CMP_EPSILON) {
+		reference = basis.get_column(2);
+		side = basis.get_column(1);
 	} else {
-		rbAxisA2 = axisInA.cross(rbAxisA1);
-		rbAxisA1 = rbAxisA2.cross(axisInA);
+		side = p_axis.cross(reference);
+		reference = side.cross(p_axis);
 	}
-
-	m_rbAFrame.basis = Basis(rbAxisA1.x, rbAxisA2.x, axisInA.x,
-			rbAxisA1.y, rbAxisA2.y, axisInA.y,
-			rbAxisA1.z, rbAxisA2.z, axisInA.z);
-
-	Quaternion rotationArc = Quaternion(axisInA, axisInB);
-	Vector3 rbAxisB1 = rotationArc.xform(rbAxisA1);
-	Vector3 rbAxisB2 = axisInB.cross(rbAxisB1);
-
-	m_rbBFrame.origin = pivotInB;
-	m_rbBFrame.basis = Basis(rbAxisB1.x, rbAxisB2.x, -axisInB.x,
-			rbAxisB1.y, rbAxisB2.y, -axisInB.y,
-			rbAxisB1.z, rbAxisB2.z, -axisInB.z);
-
-	A->add_constraint(this, 0);
-	B->add_constraint(this, 1);
+	r_reference = reference;
+	return Transform3D(Basis(reference, side, p_axis), p_pivot);
 }
 
-bool OrblitHingeJoint3D::setup(real_t p_step) {
-	dynamic_A = (A->get_mode() > PS3DE::BODY_MODE_KINEMATIC);
-	dynamic_B = (B->get_mode() > PS3DE::BODY_MODE_KINEMATIC);
+} // namespace
 
-	if (!dynamic_A && !dynamic_B) {
-		return false;
-	}
+OrblitHingeJoint3D::OrblitHingeJoint3D(OrblitBody3D *p_body_a, OrblitBody3D *p_body_b, const Transform3D &p_frame_a, const Transform3D &p_frame_b) :
+		OrblitJoint3D(p_body_a, p_body_b, p_frame_a, p_frame_b) {}
 
-	m_appliedImpulse = real_t(0.);
-
-	if (!m_angularOnly) {
-		Vector3 pivotAInW = A->get_transform().xform(m_rbAFrame.origin);
-		Vector3 pivotBInW = B->get_transform().xform(m_rbBFrame.origin);
-		Vector3 relPos = pivotBInW - pivotAInW;
-
-		Vector3 normal[3];
-		if (Math::is_zero_approx(relPos.length_squared())) {
-			normal[0] = Vector3(real_t(1.0), 0, 0);
-		} else {
-			normal[0] = relPos.normalized();
-		}
-
-		plane_space(normal[0], normal[1], normal[2]);
-
-		for (int i = 0; i < 3; i++) {
-			memnew_placement(
-					&m_jac[i],
-					OrblitJacobianEntry3D(
-							A->get_principal_inertia_axes().transposed(),
-							B->get_principal_inertia_axes().transposed(),
-							pivotAInW - A->get_transform().origin - A->get_center_of_mass(),
-							pivotBInW - B->get_transform().origin - B->get_center_of_mass(),
-							normal[i],
-							A->get_inv_inertia(),
-							A->get_inv_mass(),
-							B->get_inv_inertia(),
-							B->get_inv_mass()));
-		}
-	}
-
-	//calculate two perpendicular jointAxis, orthogonal to hingeAxis
-	//these two jointAxis require equal angular velocities for both bodies
-
-	//this is unused for now, it's a todo
-	Vector3 jointAxis0local;
-	Vector3 jointAxis1local;
-
-	plane_space(m_rbAFrame.basis.get_column(2), jointAxis0local, jointAxis1local);
-
-	Vector3 jointAxis0 = A->get_transform().basis.xform(jointAxis0local);
-	Vector3 jointAxis1 = A->get_transform().basis.xform(jointAxis1local);
-	Vector3 hingeAxisWorld = A->get_transform().basis.xform(m_rbAFrame.basis.get_column(2));
-
-	memnew_placement(
-			&m_jacAng[0],
-			OrblitJacobianEntry3D(
-					jointAxis0,
-					A->get_principal_inertia_axes().transposed(),
-					B->get_principal_inertia_axes().transposed(),
-					A->get_inv_inertia(),
-					B->get_inv_inertia()));
-
-	memnew_placement(
-			&m_jacAng[1],
-			OrblitJacobianEntry3D(
-					jointAxis1,
-					A->get_principal_inertia_axes().transposed(),
-					B->get_principal_inertia_axes().transposed(),
-					A->get_inv_inertia(),
-					B->get_inv_inertia()));
-
-	memnew_placement(
-			&m_jacAng[2],
-			OrblitJacobianEntry3D(
-					hingeAxisWorld,
-					A->get_principal_inertia_axes().transposed(),
-					B->get_principal_inertia_axes().transposed(),
-					A->get_inv_inertia(),
-					B->get_inv_inertia()));
-
-	// Compute limit information
-	real_t hingeAngle = get_hinge_angle();
-
-	//set bias, sign, clear accumulator
-	m_correction = real_t(0.);
-	m_limitSign = real_t(0.);
-	m_solveLimit = false;
-	m_accLimitImpulse = real_t(0.);
-
-	if (m_useLimit && m_lowerLimit <= m_upperLimit) {
-		if (hingeAngle <= m_lowerLimit) {
-			m_correction = (m_lowerLimit - hingeAngle);
-			m_limitSign = 1.0f;
-			m_solveLimit = true;
-		} else if (hingeAngle >= m_upperLimit) {
-			m_correction = m_upperLimit - hingeAngle;
-			m_limitSign = -1.0f;
-			m_solveLimit = true;
-		}
-	}
-
-	//Compute K = J*W*J' for hinge axis
-	Vector3 axisA = A->get_transform().basis.xform(m_rbAFrame.basis.get_column(2));
-	m_kHinge = 1.0f / (A->compute_angular_impulse_denominator(axisA) + B->compute_angular_impulse_denominator(axisA));
-
-	return true;
+OrblitHingeJoint3D::OrblitHingeJoint3D(OrblitBody3D *p_body_a, OrblitBody3D *p_body_b, const Vector3 &p_pivot_a, const Vector3 &p_pivot_b, const Vector3 &p_axis_a, const Vector3 &p_axis_b) :
+		OrblitJoint3D(p_body_a, p_body_b, Transform3D(), Transform3D()) {
+	Vector3 reference_a;
+	frames[0] = _frame_about(p_body_a, p_pivot_a, p_axis_a, reference_a);
+	const Vector3 reference_b = Quaternion(p_axis_a, p_axis_b).xform(reference_a);
+	frames[1] = Transform3D(Basis(reference_b, p_axis_b.cross(reference_b), p_axis_b), p_pivot_b);
 }
 
-void OrblitHingeJoint3D::solve(real_t p_step) {
-	Vector3 pivotAInW = A->get_transform().xform(m_rbAFrame.origin);
-	Vector3 pivotBInW = B->get_transform().xform(m_rbBFrame.origin);
-
-	//real_t tau = real_t(0.3);
-
-	//linear part
-	if (!m_angularOnly) {
-		Vector3 rel_pos1 = pivotAInW - A->get_transform().origin;
-		Vector3 rel_pos2 = pivotBInW - B->get_transform().origin;
-
-		Vector3 vel1 = A->get_velocity_in_local_point(rel_pos1);
-		Vector3 vel2 = B->get_velocity_in_local_point(rel_pos2);
-		Vector3 vel = vel1 - vel2;
-
-		for (int i = 0; i < 3; i++) {
-			const Vector3 &normal = m_jac[i].m_linearJointAxis;
-			real_t jacDiagABInv = real_t(1.) / m_jac[i].getDiagonal();
-
-			real_t rel_vel;
-			rel_vel = normal.dot(vel);
-			//positional error (zeroth order error)
-			real_t depth = -(pivotAInW - pivotBInW).dot(normal); //this is the error projected on the normal
-			real_t impulse = depth * tau / p_step * jacDiagABInv - rel_vel * jacDiagABInv;
-			m_appliedImpulse += impulse;
-			Vector3 impulse_vector = normal * impulse;
-			if (dynamic_A) {
-				A->apply_impulse(impulse_vector, pivotAInW - A->get_transform().origin);
-			}
-			if (dynamic_B) {
-				B->apply_impulse(-impulse_vector, pivotBInW - B->get_transform().origin);
-			}
-		}
-	}
-
-	{
-		///solve angular part
-
-		// get axes in world space
-		Vector3 axisA = A->get_transform().basis.xform(m_rbAFrame.basis.get_column(2));
-		Vector3 axisB = B->get_transform().basis.xform(m_rbBFrame.basis.get_column(2));
-
-		const Vector3 &angVelA = A->get_angular_velocity();
-		const Vector3 &angVelB = B->get_angular_velocity();
-
-		Vector3 angVelAroundHingeAxisA = axisA * axisA.dot(angVelA);
-		Vector3 angVelAroundHingeAxisB = axisB * axisB.dot(angVelB);
-
-		Vector3 angAorthog = angVelA - angVelAroundHingeAxisA;
-		Vector3 angBorthog = angVelB - angVelAroundHingeAxisB;
-		Vector3 velrelOrthog = angAorthog - angBorthog;
-		{
-			//solve orthogonal angular velocity correction
-			real_t relaxation = real_t(1.);
-			real_t len = velrelOrthog.length();
-			if (len > real_t(0.00001)) {
-				Vector3 normal = velrelOrthog.normalized();
-				real_t denom = A->compute_angular_impulse_denominator(normal) +
-						B->compute_angular_impulse_denominator(normal);
-				// scale for mass and relaxation
-				velrelOrthog *= (real_t(1.) / denom) * m_relaxationFactor;
-			}
-
-			//solve angular positional correction
-			Vector3 angularError = -axisA.cross(axisB) * (real_t(1.) / p_step);
-			real_t len2 = angularError.length();
-			if (len2 > real_t(0.00001)) {
-				Vector3 normal2 = angularError.normalized();
-				real_t denom2 = A->compute_angular_impulse_denominator(normal2) +
-						B->compute_angular_impulse_denominator(normal2);
-				angularError *= (real_t(1.) / denom2) * relaxation;
-			}
-
-			if (dynamic_A) {
-				A->apply_torque_impulse(-velrelOrthog + angularError);
-			}
-			if (dynamic_B) {
-				B->apply_torque_impulse(velrelOrthog - angularError);
-			}
-
-			// solve limit
-			if (m_solveLimit) {
-				real_t amplitude = ((angVelB - angVelA).dot(axisA) * m_relaxationFactor + m_correction * (real_t(1.) / p_step) * m_biasFactor) * m_limitSign;
-
-				real_t impulseMag = amplitude * m_kHinge;
-
-				// Clamp the accumulated impulse
-				real_t temp = m_accLimitImpulse;
-				m_accLimitImpulse = MAX(m_accLimitImpulse + impulseMag, real_t(0));
-				impulseMag = m_accLimitImpulse - temp;
-
-				Vector3 impulse = axisA * impulseMag * m_limitSign;
-				if (dynamic_A) {
-					A->apply_torque_impulse(impulse);
-				}
-				if (dynamic_B) {
-					B->apply_torque_impulse(-impulse);
-				}
-			}
-		}
-
-		//apply motor
-		if (m_enableAngularMotor) {
-			//todo: add limits too
-			Vector3 angularLimit(0, 0, 0);
-
-			Vector3 velrel = angVelAroundHingeAxisA - angVelAroundHingeAxisB;
-			real_t projRelVel = velrel.dot(axisA);
-
-			real_t desiredMotorVel = m_motorTargetVelocity;
-			real_t motor_relvel = desiredMotorVel - projRelVel;
-
-			real_t unclippedMotorImpulse = m_kHinge * motor_relvel;
-			//todo: should clip against accumulated impulse
-			real_t clippedMotorImpulse = unclippedMotorImpulse > m_maxMotorImpulse ? m_maxMotorImpulse : unclippedMotorImpulse;
-			clippedMotorImpulse = clippedMotorImpulse < -m_maxMotorImpulse ? -m_maxMotorImpulse : clippedMotorImpulse;
-			Vector3 motorImp = clippedMotorImpulse * axisA;
-
-			if (dynamic_A) {
-				A->apply_torque_impulse(motorImp + angularLimit);
-			}
-			if (dynamic_B) {
-				B->apply_torque_impulse(-motorImp - angularLimit);
-			}
-		}
-	}
+bool OrblitHingeJoint3D::_has_limit() const {
+	return flags[PS3DE::HINGE_JOINT_FLAG_USE_LIMIT] && params[PS3DE::HINGE_JOINT_LIMIT_LOWER] <= params[PS3DE::HINGE_JOINT_LIMIT_UPPER];
 }
 
-/*
-void	HingeJointSW::updateRHS(real_t	timeStep)
-{
-	(void)timeStep;
+OrblitJoint3D::Row OrblitHingeJoint3D::_axis_row(const Pose &p_pose) const {
+	return _turn_row(_axis_of(p_pose.frame[0], HINGE_AXIS));
 }
 
-*/
+void OrblitHingeJoint3D::_solve_limit(const Solve &p_solve, const Row &p_axis) {
+	// The scene's angle is the opposite of the right-handed twist, so its upper limit is the floor of the twist.
+	const real_t twist = _twist_of(p_solve.pose.relative, HINGE_AXIS);
+	const real_t lower = params[PS3DE::HINGE_JOINT_LIMIT_LOWER];
+	const real_t upper = params[PS3DE::HINGE_JOINT_LIMIT_UPPER];
+	_solve_row(p_solve, p_axis, _stop_aim(p_solve.step, twist + upper), held_lower);
+	_solve_row(p_solve, _reversed(p_axis), _stop_aim(p_solve.step, -lower - twist), held_upper);
+}
 
-real_t OrblitHingeJoint3D::get_hinge_angle() {
-	const Vector3 refAxis0 = A->get_transform().basis.xform(m_rbAFrame.basis.get_column(0));
-	const Vector3 refAxis1 = A->get_transform().basis.xform(m_rbAFrame.basis.get_column(1));
-	const Vector3 swingAxis = B->get_transform().basis.xform(m_rbBFrame.basis.get_column(1));
+void OrblitHingeJoint3D::warm_start(Bodies &r_bodies) {
+	const Pose pose = _pose(r_bodies);
+	_push_point(pose, held_point, r_bodies);
+	_warm_collinear(pose, HINGE_AXIS, held_tilt, r_bodies);
+	_push(_axis_row(pose), held_motor + held_lower - held_upper, r_bodies);
+}
 
-	return atan2fast(swingAxis.dot(refAxis0), swingAxis.dot(refAxis1));
+void OrblitHingeJoint3D::solve_substep(Bodies &r_bodies, const Step &p_step) {
+	const Solve solve = _begin(r_bodies, p_step);
+	const Row axis = _axis_row(solve.pose);
+	if (flags[PS3DE::HINGE_JOINT_FLAG_ENABLE_MOTOR]) {
+		const real_t most = params[PS3DE::HINGE_JOINT_MOTOR_MAX_IMPULSE];
+		Aim aim;
+		aim.speed = -params[PS3DE::HINGE_JOINT_MOTOR_TARGET_VELOCITY];
+		aim.min_held = -most;
+		aim.max_held = most;
+		_solve_row(solve, axis, aim, held_motor);
+	}
+	if (_has_limit()) {
+		_solve_limit(solve, axis);
+	}
+	_solve_collinear(solve, HINGE_AXIS, held_tilt);
+	_solve_point(solve, held_point);
 }
 
 void OrblitHingeJoint3D::set_param(PS3DE::HingeJointParam p_param, real_t p_value) {
-	switch (p_param) {
-		case PS3DE::HINGE_JOINT_BIAS:
-			tau = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_LIMIT_UPPER:
-			m_upperLimit = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_LIMIT_LOWER:
-			m_lowerLimit = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_LIMIT_BIAS:
-			m_biasFactor = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_LIMIT_SOFTNESS:
-			m_limitSoftness = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_LIMIT_RELAXATION:
-			m_relaxationFactor = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_MOTOR_TARGET_VELOCITY:
-			m_motorTargetVelocity = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_MOTOR_MAX_IMPULSE:
-			m_maxMotorImpulse = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_MAX:
-			break; // Can't happen, but silences warning
-	}
+	ERR_FAIL_INDEX(p_param, PS3DE::HINGE_JOINT_MAX);
+	params[p_param] = p_value;
 }
 
 real_t OrblitHingeJoint3D::get_param(PS3DE::HingeJointParam p_param) const {
-	switch (p_param) {
-		case PS3DE::HINGE_JOINT_BIAS:
-			return tau;
-		case PS3DE::HINGE_JOINT_LIMIT_UPPER:
-			return m_upperLimit;
-		case PS3DE::HINGE_JOINT_LIMIT_LOWER:
-			return m_lowerLimit;
-		case PS3DE::HINGE_JOINT_LIMIT_BIAS:
-			return m_biasFactor;
-		case PS3DE::HINGE_JOINT_LIMIT_SOFTNESS:
-			return m_limitSoftness;
-		case PS3DE::HINGE_JOINT_LIMIT_RELAXATION:
-			return m_relaxationFactor;
-		case PS3DE::HINGE_JOINT_MOTOR_TARGET_VELOCITY:
-			return m_motorTargetVelocity;
-		case PS3DE::HINGE_JOINT_MOTOR_MAX_IMPULSE:
-			return m_maxMotorImpulse;
-		case PS3DE::HINGE_JOINT_MAX:
-			break; // Can't happen, but silences warning
-	}
-
-	return 0;
+	ERR_FAIL_INDEX_V(p_param, PS3DE::HINGE_JOINT_MAX, 0.0);
+	return params[p_param];
 }
 
 void OrblitHingeJoint3D::set_flag(PS3DE::HingeJointFlag p_flag, bool p_value) {
-	switch (p_flag) {
-		case PS3DE::HINGE_JOINT_FLAG_USE_LIMIT:
-			m_useLimit = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_FLAG_ENABLE_MOTOR:
-			m_enableAngularMotor = p_value;
-			break;
-		case PS3DE::HINGE_JOINT_FLAG_MAX:
-			break; // Can't happen, but silences warning
-	}
+	ERR_FAIL_INDEX(p_flag, PS3DE::HINGE_JOINT_FLAG_MAX);
+	flags[p_flag] = p_value;
 }
 
 bool OrblitHingeJoint3D::get_flag(PS3DE::HingeJointFlag p_flag) const {
-	switch (p_flag) {
-		case PS3DE::HINGE_JOINT_FLAG_USE_LIMIT:
-			return m_useLimit;
-		case PS3DE::HINGE_JOINT_FLAG_ENABLE_MOTOR:
-			return m_enableAngularMotor;
-		case PS3DE::HINGE_JOINT_FLAG_MAX:
-			break; // Can't happen, but silences warning
-	}
-
-	return false;
+	ERR_FAIL_INDEX_V(p_flag, PS3DE::HINGE_JOINT_FLAG_MAX, false);
+	return flags[p_flag];
 }

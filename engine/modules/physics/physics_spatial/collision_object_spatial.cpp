@@ -126,13 +126,28 @@ void OrblitCollisionObject3D::_unregister_shapes() {
 }
 
 AABB OrblitCollisionObject3D::_get_shape_broadphase_aabb(const Shape &p_shape) const {
-	AABB aabb = (transform * p_shape.xform).xform(p_shape.shape->get_aabb());
-	// The margin comes from the box itself. Taking it from the cached box grew the result on each update.
-	aabb.grow_by((aabb.size.x + aabb.size.y) * 0.5 * 0.05);
-	return aabb;
+	return (transform * p_shape.xform).xform(p_shape.shape->get_aabb());
 }
 
-void OrblitCollisionObject3D::_update_shapes() {
+// Slack around each broadphase box, as box2d does. Each pair the slack lets in costs a shape test every step, and a
+// box that leaves its slack only grows the tree in place, so a tight slack is cheaper on a pile. Settled bodies
+// jitter far less than this.
+static constexpr real_t BROADPHASE_MARGIN = 0.05;
+
+void OrblitCollisionObject3D::_move_shape_in_broadphase(int p_index, const AABB &p_aabb) {
+	Shape &s = shapes.write[p_index];
+	if (s.bpid != 0 && s.broadphase_aabb.encloses(p_aabb)) {
+		return;
+	}
+	s.broadphase_aabb = p_aabb.grow(BROADPHASE_MARGIN);
+	if (s.bpid == 0) {
+		s.bpid = space->get_broadphase()->create(this, p_index, s.broadphase_aabb, _static);
+		space->get_broadphase()->set_static(s.bpid, _static);
+	}
+	space->get_broadphase()->move(s.bpid, s.broadphase_aabb);
+}
+
+void OrblitCollisionObject3D::_fit_shapes() {
 	if (!space) {
 		return;
 	}
@@ -144,19 +159,30 @@ void OrblitCollisionObject3D::_update_shapes() {
 		}
 
 		//not quite correct, should compute the next matrix..
-		const AABB shape_aabb = _get_shape_broadphase_aabb(s);
-		s.aabb_cache = shape_aabb;
+		s.aabb_cache = _get_shape_broadphase_aabb(s);
 
 		Vector3 scale = (transform * s.xform).get_basis().get_scale();
 		s.area_cache = s.shape->get_volume() * scale.x * scale.y * scale.z;
 
-		if (s.bpid == 0) {
-			s.bpid = space->get_broadphase()->create(this, i, shape_aabb, _static);
-			space->get_broadphase()->set_static(s.bpid, _static);
-		}
-
-		space->get_broadphase()->move(s.bpid, shape_aabb);
+		broadphase_stale = broadphase_stale || s.bpid == 0 || !s.broadphase_aabb.encloses(s.aabb_cache);
 	}
+}
+
+void OrblitCollisionObject3D::_update_broadphase() {
+	if (!broadphase_stale) {
+		return;
+	}
+	broadphase_stale = false;
+	for (int i = 0; i < shapes.size(); i++) {
+		if (!shapes[i].disabled) {
+			_move_shape_in_broadphase(i, shapes[i].aabb_cache);
+		}
+	}
+}
+
+void OrblitCollisionObject3D::_update_shapes() {
+	_fit_shapes();
+	_update_broadphase();
 }
 
 void OrblitCollisionObject3D::_update_shapes_with_motion(const Vector3 &p_motion) {
@@ -175,12 +201,7 @@ void OrblitCollisionObject3D::_update_shapes_with_motion(const Vector3 &p_motion
 		shape_aabb.merge_with(AABB(shape_aabb.position + p_motion, shape_aabb.size)); //use motion
 		s.aabb_cache = shape_aabb;
 
-		if (s.bpid == 0) {
-			s.bpid = space->get_broadphase()->create(this, i, shape_aabb, _static);
-			space->get_broadphase()->set_static(s.bpid, _static);
-		}
-
-		space->get_broadphase()->move(s.bpid, shape_aabb);
+		_move_shape_in_broadphase(i, shape_aabb);
 	}
 }
 
@@ -207,6 +228,7 @@ void OrblitCollisionObject3D::_set_space(OrblitSpace3D *p_space) {
 }
 
 void OrblitCollisionObject3D::_shape_changed() {
+	shape_version++;
 	_update_shapes();
 	_shapes_changed();
 }

@@ -75,97 +75,101 @@ int OrblitPhysicsDirectSpaceState3D::intersect_point(const PS3DT::PointParameter
 	return cc;
 }
 
-bool OrblitPhysicsDirectSpaceState3D::intersect_ray(const PS3DT::RayParameters &p_parameters, PS3DT::RayResult &r_result) {
-	ERR_FAIL_COND_V(space->locked, false);
+namespace {
+// The nearest hit so far for one ray. The broadphase offers candidates nearest
+// box first and stops once none can beat the limit that visit returns.
+struct RayQuery {
+	const PS3DT::RayParameters &parameters;
+	Vector3 begin;
+	Vector3 direction;
+	real_t inv_length_squared;
 
-	Vector3 begin, end;
+	real_t best = 2;
+	Vector3 point;
 	Vector3 normal;
-	begin = p_parameters.from;
-	end = p_parameters.to;
-	normal = (end - begin).normalized();
+	int face_index = -1;
+	int shape = -1;
+	const OrblitCollisionObject3D *object = nullptr;
 
-	int amount = space->broadphase->cull_segment(begin, end, space->intersection_query_results, OrblitSpace3D::INTERSECTION_QUERY_MAX, space->intersection_query_subindex_results);
+	RayQuery(const PS3DT::RayParameters &p_parameters) :
+			parameters(p_parameters),
+			begin(p_parameters.from),
+			direction(p_parameters.to - p_parameters.from) {
+		const real_t length_squared = direction.length_squared();
+		inv_length_squared = length_squared > 0 ? 1 / length_squared : 0;
+	}
 
-	//todo, create another array that references results, compute AABBs and check closest point to ray origin, sort, and stop evaluating results when beyond first collision
-
-	bool collided = false;
-	Vector3 res_point, res_normal;
-	int res_face_index = -1;
-	int res_shape = -1;
-	const OrblitCollisionObject3D *res_obj = nullptr;
-	real_t min_d = 1e10;
-
-	for (int i = 0; i < amount; i++) {
-		if (!_can_collide_with(space->intersection_query_results[i], p_parameters.collision_mask, p_parameters.collide_with_bodies, p_parameters.collide_with_areas)) {
-			continue;
+	real_t visit(OrblitCollisionObject3D *p_object, int p_shape, real_t p_limit) {
+		if (!_can_collide_with(p_object, parameters.collision_mask, parameters.collide_with_bodies, parameters.collide_with_areas) ||
+				(parameters.pick_ray && !p_object->is_ray_pickable()) ||
+				parameters.exclude.has(p_object->get_self())) {
+			return p_limit;
 		}
 
-		if (p_parameters.pick_ray && !(space->intersection_query_results[i]->is_ray_pickable())) {
-			continue;
+		// Two point transforms cost less than multiplying the matrices first.
+		const Transform3D &shape_inv = p_object->get_shape_inv_transform(p_shape);
+		const Transform3D &body_inv = p_object->get_inv_transform();
+		const Vector3 local_from = shape_inv.xform(body_inv.xform(parameters.from));
+		const Vector3 local_to = shape_inv.xform(body_inv.xform(parameters.to));
+		const OrblitShape3D *shape_ptr = p_object->get_shape(p_shape);
+
+		if (shape_ptr->intersect_point(local_from)) {
+			// A shape holding the start point is a hit at the start, or ignored.
+			if (!parameters.hit_from_inside || best <= 0) {
+				return p_limit;
+			}
+			_record(0, begin, Vector3(), -1, p_shape, p_object);
+			return 0;
 		}
-
-		if (p_parameters.exclude.has(space->intersection_query_results[i]->get_self())) {
-			continue;
-		}
-
-		const OrblitCollisionObject3D *col_obj = space->intersection_query_results[i];
-
-		int shape_idx = space->intersection_query_subindex_results[i];
-		Transform3D inv_xform = col_obj->get_shape_inv_transform(shape_idx) * col_obj->get_inv_transform();
-
-		Vector3 local_from = inv_xform.xform(begin);
-		Vector3 local_to = inv_xform.xform(end);
-
-		const OrblitShape3D *shape = col_obj->get_shape(shape_idx);
 
 		Vector3 shape_point, shape_normal;
 		int shape_face_index = -1;
-
-		if (shape->intersect_point(local_from)) {
-			if (p_parameters.hit_from_inside) {
-				// Hit shape at starting point.
-				min_d = 0;
-				res_point = begin;
-				res_normal = Vector3();
-				res_shape = shape_idx;
-				res_obj = col_obj;
-				collided = true;
-				break;
-			} else {
-				// Ignore shape when starting inside.
-				continue;
-			}
+		if (!shape_ptr->intersect_segment(local_from, local_to, shape_point, shape_normal, shape_face_index, parameters.hit_back_faces)) {
+			return p_limit;
 		}
 
-		if (shape->intersect_segment(local_from, local_to, shape_point, shape_normal, shape_face_index, p_parameters.hit_back_faces)) {
-			Transform3D xform = col_obj->get_transform() * col_obj->get_shape_transform(shape_idx);
-			shape_point = xform.xform(shape_point);
-
-			real_t ld = normal.dot(shape_point);
-
-			if (ld < min_d) {
-				min_d = ld;
-				res_point = shape_point;
-				res_normal = inv_xform.basis.xform_inv(shape_normal).normalized();
-				res_face_index = shape_face_index;
-				res_shape = shape_idx;
-				res_obj = col_obj;
-				collided = true;
-			}
+		shape_point = p_object->get_transform().xform(p_object->get_shape_transform(p_shape).xform(shape_point));
+		const real_t t = (shape_point - begin).dot(direction) * inv_length_squared;
+		if (t >= best) {
+			return p_limit;
 		}
+		const Vector3 world_normal = body_inv.basis.xform_inv(shape_inv.basis.xform_inv(shape_normal)).normalized();
+		_record(t, shape_point, world_normal, shape_face_index, p_shape, p_object);
+		return MIN(t, p_limit);
 	}
 
-	if (!collided) {
+	static real_t visit_candidate(OrblitCollisionObject3D *p_object, int p_shape, real_t p_limit, void *p_query) {
+		return static_cast<RayQuery *>(p_query)->visit(p_object, p_shape, p_limit);
+	}
+
+private:
+	void _record(real_t p_t, const Vector3 &p_point, const Vector3 &p_normal, int p_face_index, int p_shape, const OrblitCollisionObject3D *p_object) {
+		best = p_t;
+		point = p_point;
+		normal = p_normal;
+		face_index = p_face_index;
+		shape = p_shape;
+		object = p_object;
+	}
+};
+} //namespace
+
+bool OrblitPhysicsDirectSpaceState3D::intersect_ray(const PS3DT::RayParameters &p_parameters, PS3DT::RayResult &r_result) {
+	ERR_FAIL_COND_V(space->locked, false);
+
+	RayQuery query(p_parameters);
+	space->broadphase->ray_nearest(p_parameters.from, p_parameters.to, RayQuery::visit_candidate, &query);
+
+	if (!query.object) {
 		return false;
 	}
-	ERR_FAIL_NULL_V(res_obj, false); // Shouldn't happen but silences warning.
 
-	r_result.collider_id = res_obj->get_instance_id();
-	r_result.normal = res_normal;
-	r_result.face_index = res_face_index;
-	r_result.position = res_point;
-	r_result.rid = res_obj->get_self();
-	r_result.shape = res_shape;
+	r_result.collider_id = query.object->get_instance_id();
+	r_result.normal = query.normal;
+	r_result.face_index = query.face_index;
+	r_result.position = query.point;
+	r_result.rid = query.object->get_self();
+	r_result.shape = query.shape;
 
 	return true;
 }
@@ -1143,8 +1147,8 @@ void OrblitSpace3D::setup() {
 	}
 }
 
-void OrblitSpace3D::update() {
-	broadphase->update();
+void OrblitSpace3D::update(OrblitCrew3D &p_crew) {
+	broadphase->update(p_crew);
 }
 
 void OrblitSpace3D::set_param(PS3DE::SpaceParameter p_param, real_t p_value) {

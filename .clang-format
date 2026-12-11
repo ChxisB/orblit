@@ -125,7 +125,7 @@ IncludeCategories:
     Priority: 30
   - Regex: ^<external_libs/.*>$
     Priority: 40
-  - Regex: ^<(windows|Jolt/Jolt|platform_gl)\.h>$
+  - Regex: ^<(windows|platform_gl)\.h>$
     Priority: 50
   - Regex: ^<.*\.(h|hpp)>$
     Priority: 60

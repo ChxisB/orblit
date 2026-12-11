@@ -87,7 +87,8 @@ class OrblitBody3D : public OrblitCollisionObject3D {
 	virtual void _shapes_changed() override;
 	Transform3D new_transform;
 
-	HashMap<OrblitConstraint3D *, int> constraint_map;
+	// A flat list, because the step walks every active body's constraints each step.
+	LocalVector<OrblitConstraint3D *> constraints;
 
 	Vector<AreaCMP> areas;
 
@@ -120,6 +121,9 @@ class OrblitBody3D : public OrblitCollisionObject3D {
 	OrblitPhysicsDirectBodyState3D *direct_state = nullptr;
 
 	uint64_t island_step = 0;
+	uint32_t island_node = 0;
+	// Scratch for island coloring: bit n is set once a constraint of colour n touches this body.
+	uint64_t colour_mask = 0;
 
 	void _update_transform_dependent();
 
@@ -170,11 +174,22 @@ public:
 
 	_FORCE_INLINE_ uint64_t get_island_step() const { return island_step; }
 	_FORCE_INLINE_ void set_island_step(uint64_t p_step) { island_step = p_step; }
+	_FORCE_INLINE_ uint32_t get_island_node() const { return island_node; }
+	_FORCE_INLINE_ void set_island_node(uint32_t p_node) { island_node = p_node; }
 
-	_FORCE_INLINE_ void add_constraint(OrblitConstraint3D *p_constraint, int p_pos) { constraint_map[p_constraint] = p_pos; }
-	_FORCE_INLINE_ void remove_constraint(OrblitConstraint3D *p_constraint) { constraint_map.erase(p_constraint); }
-	const HashMap<OrblitConstraint3D *, int> &get_constraint_map() const { return constraint_map; }
-	_FORCE_INLINE_ void clear_constraint_map() { constraint_map.clear(); }
+	_FORCE_INLINE_ uint64_t get_colour_mask() const { return colour_mask; }
+	_FORCE_INLINE_ void set_colour_mask(uint64_t p_mask) { colour_mask = p_mask; }
+
+	_FORCE_INLINE_ void add_constraint(OrblitConstraint3D *p_constraint) { constraints.push_back(p_constraint); }
+	// shortcut: removal scans the body's list, fine for tens of pairs; keep a slot index in the constraint if a body with thousands of pairs churns.
+	_FORCE_INLINE_ void remove_constraint(OrblitConstraint3D *p_constraint) {
+		const int64_t index = constraints.find(p_constraint);
+		if (index >= 0) {
+			constraints.remove_at_unordered(index);
+		}
+	}
+	const LocalVector<OrblitConstraint3D *> &get_constraints() const { return constraints; }
+	_FORCE_INLINE_ void clear_constraints() { constraints.clear(); }
 
 	_FORCE_INLINE_ void set_omit_force_integration(bool p_omit_force_integration) { omit_force_integration = p_omit_force_integration; }
 	_FORCE_INLINE_ bool get_omit_force_integration() const { return omit_force_integration; }
@@ -195,6 +210,14 @@ public:
 
 	_FORCE_INLINE_ const Vector3 &get_biased_linear_velocity() const { return biased_linear_velocity; }
 	_FORCE_INLINE_ const Vector3 &get_biased_angular_velocity() const { return biased_angular_velocity; }
+
+	// The contact solver works on copies of the velocities and hands them back in one go.
+	_FORCE_INLINE_ void set_solver_velocities(const Vector3 &p_linear, const Vector3 &p_angular, const Vector3 &p_biased_linear, const Vector3 &p_biased_angular) {
+		linear_velocity = p_linear;
+		angular_velocity = p_angular;
+		biased_linear_velocity = p_biased_linear;
+		biased_angular_velocity = p_biased_angular;
+	}
 
 	_FORCE_INLINE_ void apply_central_impulse(const Vector3 &p_impulse) {
 		linear_velocity += p_impulse * _inv_mass;
@@ -218,10 +241,6 @@ public:
 			}
 			biased_angular_velocity += delta_av;
 		}
-	}
-
-	_FORCE_INLINE_ void apply_bias_torque_impulse(const Vector3 &p_impulse) {
-		biased_angular_velocity += _inv_inertia_tensor.xform(p_impulse);
 	}
 
 	_FORCE_INLINE_ void apply_central_force(const Vector3 &p_force) {
@@ -293,7 +312,11 @@ public:
 	bool is_axis_locked(PS3DE::BodyAxis p_axis) const;
 
 	void integrate_forces(real_t p_step);
+	// Moves the body by its velocity. A rigid body's move touches nothing shared, so many can move at once. A
+	// kinematic one may leave the active list, so it moves on one thread.
 	void integrate_velocities(real_t p_step);
+	// Tells the broadphase and the space's state queries about the move. They are shared, so one thread runs it.
+	void commit_move();
 
 	_FORCE_INLINE_ Vector3 get_velocity_in_local_point(const Vector3 &rel_pos) const {
 		return linear_velocity + angular_velocity.cross(rel_pos - center_of_mass);
