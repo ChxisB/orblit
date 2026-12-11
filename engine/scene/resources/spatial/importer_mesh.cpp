@@ -744,7 +744,7 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 				simplify_options |= MeshTools::SIMPLIFY_REGULARIZE;
 			}
 
-			const MeshTools::SimplifyMesh mesh{
+			const MeshTools::SimplifyMesh simplify_mesh{
 				Span<uint32_t>((const uint32_t *)current_indices.ptr(), current_index_count),
 				merged_vertices_f32.ptr(),
 				merged_vertex_count,
@@ -754,7 +754,7 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 			const MeshTools::SimplifyTarget target{ target_index_count, max_mesh_error, simplify_options };
 
 			float step_error = 0.0f;
-			size_t new_index_count = MeshTools::simplify((uint32_t *)new_indices.ptrw(), mesh, target, &step_error);
+			size_t new_index_count = MeshTools::simplify((uint32_t *)new_indices.ptrw(), simplify_mesh, target, &step_error);
 
 			if (new_index_count == 0 && allow_prune) {
 				// If the best result the simplifier could arrive at with pruning enabled is 0 triangles, there might still be an opportunity
