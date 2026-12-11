@@ -127,7 +127,10 @@ static void setup() {
 	run.readback = buffer_create(16, BufferUsage::MAP_READ | BufferUsage::COPY_DST);
 	buffer_write(run.storage, 0, input, sizeof(input));
 	run.module = shader_module_create(WGSL);
+	// A module is built when a pipeline or a check first takes it, so an unused one costs the page nothing.
+	check(EM_ASM_INT({ return typeof OrblitWebGPU.get($0) == 'string'; }, run.module.get()) == 1, "a new shader module is not built until it is used");
 	run.shader_check = shader_module_check(run.module);
+	check(EM_ASM_INT({ return typeof OrblitWebGPU.get($0) == 'object'; }, run.module.get()) == 1, "a check builds the shader module once");
 	const BindGroupLayoutEntry entry = BindGroupLayoutEntry::buffer(0, ShaderStage::COMPUTE, BufferBindingType::STORAGE);
 	run.layout = bind_group_layout_create(&entry, 1);
 	const BindGroupLayout *layouts[] = { &run.layout };

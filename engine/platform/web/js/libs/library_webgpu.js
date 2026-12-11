@@ -102,6 +102,19 @@ const OrblitWebGPU = {
 			return w.generations[slot] === id >>> 20 ? w.objects[slot] : undefined;
 		},
 
+		// A shader slot holds its WGSL text until a pipeline first takes the module. Most variants a
+		// shader makes are never drawn, and the compile of each one blocks the page.
+		shader_module: function (id) {
+			const w = OrblitWebGPU;
+			const entry = w.get(id);
+			if (typeof entry !== 'string') {
+				return entry;
+			}
+			const module = w.device.createShaderModule({ code: entry });
+			w.objects[id & w.SLOT_MASK] = module;
+			return module;
+		},
+
 		release: function (id) {
 			const w = OrblitWebGPU;
 			const obj = w.get(id);
@@ -297,7 +310,7 @@ const OrblitWebGPU = {
 		compute_pipeline_desc: function (p_layout, p_module, p_entry, p_constants) {
 			return {
 				layout: OrblitWebGPU.get(p_layout),
-				compute: { module: OrblitWebGPU.get(p_module), entryPoint: UTF8ToString(p_entry), constants: OrblitWebGPU.constants(p_constants, 0) },
+				compute: { module: OrblitWebGPU.shader_module(p_module), entryPoint: UTF8ToString(p_entry), constants: OrblitWebGPU.constants(p_constants, 0) },
 			};
 		},
 
@@ -357,7 +370,7 @@ const OrblitWebGPU = {
 			at += 1 + w[at] * 3;
 			const desc = {
 				layout: o.get(w[0]),
-				vertex: { module: o.get(w[1]), entryPoint: UTF8ToString(w[2]), buffers: buffers, constants: vertex_constants },
+				vertex: { module: o.shader_module(w[1]), entryPoint: UTF8ToString(w[2]), buffers: buffers, constants: vertex_constants },
 				primitive: { topology: o.topologies[w[5]], frontFace: o.front_faces[w[7]], cullMode: o.cull_modes[w[8]] },
 				multisample: { count: w[19], alphaToCoverageEnabled: w[20] !== 0 },
 			};
@@ -365,7 +378,7 @@ const OrblitWebGPU = {
 				desc.primitive.stripIndexFormat = o.index_formats[w[6] - 1];
 			}
 			if (w[3]) {
-				desc.fragment = { module: o.get(w[3]), entryPoint: UTF8ToString(w[4]), targets: colors, constants: o.constants(p_desc, at) };
+				desc.fragment = { module: o.shader_module(w[3]), entryPoint: UTF8ToString(w[4]), targets: colors, constants: o.constants(p_desc, at) };
 			}
 			if (w[9]) {
 				desc.depthStencil = {
@@ -766,14 +779,14 @@ const OrblitWebGPU = {
 	orblit_js_gpu_shader_module_create__proxy: 'sync',
 	orblit_js_gpu_shader_module_create__sig: 'ip',
 	orblit_js_gpu_shader_module_create: function (p_wgsl) {
-		return OrblitWebGPU.add('shader', OrblitWebGPU.device.createShaderModule({ code: UTF8ToString(p_wgsl) }));
+		return OrblitWebGPU.add('shader', UTF8ToString(p_wgsl));
 	},
 
 	// The future ends ready when there is no error. Otherwise it fails and its message holds the count and the first error.
 	orblit_js_gpu_shader_module_check__proxy: 'sync',
 	orblit_js_gpu_shader_module_check__sig: 'ii',
 	orblit_js_gpu_shader_module_check: function (p_module) {
-		const check = OrblitWebGPU.get(p_module).getCompilationInfo().then(function (info) {
+		const check = OrblitWebGPU.shader_module(p_module).getCompilationInfo().then(function (info) {
 			const errors = info.messages.filter(function (m) {
 				return m.type === 'error';
 			});
