@@ -8,7 +8,6 @@
 #include "core/variant/dictionary.h"
 #include "scene/ui/graph_node.h"
 
-class Button;
 class HBoxContainer;
 class LineEdit;
 class TextureRect;
@@ -19,7 +18,7 @@ struct GraphStepNodeCalls {
 	Callable on_parameter_edited;
 	// Takes the step id and the number of pins asked for.
 	Callable on_pins_requested;
-	// Takes the step id, the parameter and the screen point to show its names at.
+	// Takes the step id and the parameter whose names to show.
 	Callable on_pick_requested;
 };
 
@@ -46,7 +45,7 @@ class GraphStepNode : public GraphNode {
 	void _add_value_edit(HBoxContainer *in_row_arg, const String &in_parameter, const String &in_text);
 	void _commit(LineEdit *in_edit);
 	void _on_pins_pressed(int in_delta_arg);
-	void _on_pick_pressed(Button *in_pick, const String &in_parameter);
+	void _on_pick_pressed(const String &in_parameter);
 
 protected:
 	void _notification(int in_what);
