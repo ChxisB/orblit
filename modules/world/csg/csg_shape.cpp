@@ -4,12 +4,13 @@
 #include "csg_shape.h"
 
 #include "core/config/engine.h"
+#include "core/containers/local_vector.h"
 #include "core/math/geometry_planar.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
+#include "scene/resources/mesh_tools.h"
 #include "scene/resources/navigation_mesh.h"
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
-#include "scene/resources/surface_tool.h"
 #include "scene/stage/stage.h"
 
 #ifndef PHYSICS_SPATIAL_DISABLED
@@ -500,26 +501,19 @@ CSGBrush *CSGShape3D::_get_brush() {
 }
 
 static void _generate_tangents_unindexed(float *p_tangents, size_t p_count, const Vector3 *p_positions, const Vector3 *p_normals, const Vector2 *p_uvs) {
-	ERR_FAIL_COND_MSG(!SurfaceTool::generate_tangents_func, "Meshoptimizer library is not initialized.");
 	ERR_FAIL_COND(p_count % 3 != 0);
 
 	if (p_count == 0) {
 		return;
 	}
 
-	struct TangentVertex {
-		float position[3];
-		float normal[3];
-		float uv[2];
-	};
-
 	// We can't operate on input arrays directly because in double-precision builds, vectors use double components
 	// So we convert the inputs to single precision floats before generating tangents.
-	LocalVector<TangentVertex> tangent_vertices;
+	LocalVector<MeshTools::TangentVertex> tangent_vertices;
 	tangent_vertices.resize(p_count);
 
 	for (size_t i = 0; i < p_count; i++) {
-		TangentVertex &tangent_vertex = tangent_vertices[i];
+		MeshTools::TangentVertex &tangent_vertex = tangent_vertices[i];
 
 		tangent_vertex.position[0] = p_positions[i].x;
 		tangent_vertex.position[1] = p_positions[i].y;
@@ -531,10 +525,7 @@ static void _generate_tangents_unindexed(float *p_tangents, size_t p_count, cons
 		tangent_vertex.uv[1] = p_uvs[i].y;
 	}
 
-	SurfaceTool::generate_tangents_func(p_tangents, nullptr, p_count,
-			tangent_vertices.ptr()->position, p_count, sizeof(TangentVertex),
-			tangent_vertices.ptr()->normal, sizeof(TangentVertex),
-			tangent_vertices.ptr()->uv, sizeof(TangentVertex), 0);
+	MeshTools::generate_tangents(p_tangents, tangent_vertices);
 }
 
 void CSGShape3D::update_shape() {
@@ -566,8 +557,7 @@ void CSGShape3D::update_shape() {
 
 	for (int i = 0; i < surfaces.size(); i++) {
 		// calculate tangents for this surface
-		bool have_tangents = calculate_tangents && SurfaceTool::generate_tangents_func;
-		if (have_tangents) {
+		if (calculate_tangents) {
 			ShapeUpdateSurface &surface = surfaces.write[i];
 
 			_generate_tangents_unindexed(surface.tansw, surface.vertices.size(), surface.verticesw, surface.normalsw, surface.uvsw);
@@ -584,7 +574,7 @@ void CSGShape3D::update_shape() {
 		array[Mesh::ARRAY_VERTEX] = surfaces[i].vertices;
 		array[Mesh::ARRAY_NORMAL] = surfaces[i].normals;
 		array[Mesh::ARRAY_TEX_UV] = surfaces[i].uvs;
-		if (have_tangents) {
+		if (calculate_tangents) {
 			array[Mesh::ARRAY_TANGENT] = surfaces[i].tans;
 		}
 

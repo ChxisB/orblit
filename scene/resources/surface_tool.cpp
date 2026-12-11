@@ -12,7 +12,6 @@
 SurfaceTool::SimplifyFunc SurfaceTool::simplify_func = nullptr;
 SurfaceTool::SimplifyWithAttribFunc SurfaceTool::simplify_with_attrib_func = nullptr;
 SurfaceTool::SimplifyScaleFunc SurfaceTool::simplify_scale_func = nullptr;
-SurfaceTool::GenerateTangentsFunc SurfaceTool::generate_tangents_func = nullptr;
 
 void SurfaceTool::strip_mesh_arrays(PackedVector3Array &r_vertices, PackedInt32Array &r_indices) {
 	Vector<uint32_t> remap;
@@ -1030,12 +1029,6 @@ void SurfaceTool::append_from(const Ref<Mesh> &p_existing, int p_surface, const 
 	}
 }
 
-struct TangentVertex {
-	float position[3];
-	float normal[3];
-	float uv[2];
-};
-
 static void _propagate_tangents_or_split(LocalVector<SurfaceTool::Vertex> &r_vertex_array, LocalVector<int> &r_index_array, const float *p_tangents, bool p_split) {
 	// Seed each vertex with one of its corner tangents; the loop below fixes any mismatches.
 	for (size_t i = 0; i < r_index_array.size(); i++) {
@@ -1077,7 +1070,6 @@ void SurfaceTool::_generate_tangents_bind() {
 }
 
 void SurfaceTool::generate_tangents(bool p_split) {
-	ERR_FAIL_COND_MSG(!generate_tangents_func, "Meshoptimizer library is not initialized.");
 	ERR_FAIL_COND_MSG(!(format & Mesh::ARRAY_FORMAT_TEX_UV), "UVs are required to generate tangents.");
 	ERR_FAIL_COND(!(format & Mesh::ARRAY_FORMAT_NORMAL));
 	ERR_FAIL_COND(primitive != Mesh::PRIMITIVE_TRIANGLES);
@@ -1092,12 +1084,12 @@ void SurfaceTool::generate_tangents(bool p_split) {
 
 	// We can't operate on SurfaceTool::Vertex directly because in double-precision builds, vectors use double components
 	// So we convert the inputs to single precision floats before generating tangents.
-	LocalVector<TangentVertex> tangent_vertices;
+	LocalVector<MeshTools::TangentVertex> tangent_vertices;
 	tangent_vertices.resize(vertex_array.size());
 
 	for (size_t i = 0; i < vertex_array.size(); i++) {
 		const Vertex &vertex = vertex_array[i];
-		TangentVertex &tangent_vertex = tangent_vertices[i];
+		MeshTools::TangentVertex &tangent_vertex = tangent_vertices[i];
 
 		tangent_vertex.position[0] = vertex.vertex.x;
 		tangent_vertex.position[1] = vertex.vertex.y;
@@ -1109,20 +1101,14 @@ void SurfaceTool::generate_tangents(bool p_split) {
 		tangent_vertex.uv[1] = vertex.uv.y;
 	}
 
-	const TangentVertex *vertices = tangent_vertices.ptr();
-
 	LocalVector<float> tangents;
 	tangents.resize(corner_count * 4);
 
-	generate_tangents_func(tangents.ptr(),
-			index_array.size() > 0 ? reinterpret_cast<const unsigned int *>(index_array.ptr()) : nullptr, corner_count,
-			vertices->position, tangent_vertices.size(), sizeof(TangentVertex),
-			vertices->normal, sizeof(TangentVertex),
-			vertices->uv, sizeof(TangentVertex), 0);
-
 	if (index_array.size() > 0) {
+		MeshTools::generate_tangents(tangents.ptr(), Span<uint32_t>(reinterpret_cast<const uint32_t *>(index_array.ptr()), index_array.size()), tangent_vertices);
 		_propagate_tangents_or_split(vertex_array, index_array, tangents.ptr(), p_split);
 	} else {
+		MeshTools::generate_tangents(tangents.ptr(), tangent_vertices);
 		for (size_t i = 0; i < corner_count; i++) {
 			Vector4 tangent(tangents[i * 4 + 0], tangents[i * 4 + 1], tangents[i * 4 + 2], tangents[i * 4 + 3]);
 			vertex_array[i].tangent = tangent;
