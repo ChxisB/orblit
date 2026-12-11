@@ -124,20 +124,10 @@ static Ref<Image> _dds_load_layer(Ref<FileAccess> p_file, DDSFormat p_dds_format
 	uint32_t h = p_height;
 
 	if (info.compressed) {
-		// BC compressed.
-		w += w % info.divisor;
-		h += h % info.divisor;
-
+		// BC compressed. Every level takes whole blocks, so a 1x1 or 3x3 level is one block, as Image expects.
 		uint32_t size = MAX(1u, (w + 3) / 4) * MAX(1u, (h + 3) / 4) * info.block_size;
 
 		if (!p_is_3d) {
-			if (w != p_width) {
-				WARN_PRINT(vformat("%s: DDS width '%d' is not divisible by %d. This is not allowed as per the DDS specification, attempting to load anyway.", p_file->get_path(), p_width, info.divisor));
-			}
-			if (h != p_height) {
-				WARN_PRINT(vformat("%s: DDS height '%d' is not divisible by %d. This is not allowed as per the DDS specification, attempting to load anyway.", p_file->get_path(), p_height, info.divisor));
-			}
-
 			if (p_flags & DDSD_LINEARSIZE) {
 				ERR_FAIL_COND_V_MSG(size != p_pitch, Ref<Resource>(), "DDS header flags specify that a linear size of the top-level image is present, but the specified size does not match the expected value.");
 			} else {
