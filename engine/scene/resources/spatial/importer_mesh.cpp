@@ -536,13 +536,6 @@ void ImporterMesh::optimize_indices() {
 	write_array[vert_idx] = transformed_vert;
 
 void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transform_array) {
-	if (!SurfaceTool::simplify_scale_func) {
-		return;
-	}
-	if (!SurfaceTool::simplify_with_attrib_func) {
-		return;
-	}
-
 	LocalVector<Transform3D> bone_transform_vector;
 	for (int i = 0; i < p_bone_transform_array.size(); i++) {
 		ERR_FAIL_COND(p_bone_transform_array[i].get_type() != Variant::TRANSFORM3D);
@@ -688,7 +681,7 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 		}
 
 		Vector<float> merged_vertices_f32 = vector3_to_float32_array(merged_vertices_ptr, merged_vertex_count);
-		float scale = SurfaceTool::simplify_scale_func(merged_vertices_f32.ptr(), merged_vertex_count, sizeof(float) * 3);
+		float scale = MeshTools::get_simplify_scale(merged_vertices_f32.ptr(), merged_vertex_count);
 
 		const size_t attrib_count = 6; // 3 for normal + 3 for color (if present)
 
@@ -738,35 +731,30 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 			PackedInt32Array new_indices;
 			new_indices.resize(current_index_count);
 
-			int simplify_options = SurfaceTool::SIMPLIFY_SPARSE; // Does not change appearance, but speeds up subsequent iterations.
-
-			// Lock geometric boundary in case the mesh is composed of multiple material subsets.
-			simplify_options |= SurfaceTool::SIMPLIFY_LOCK_BORDER;
+			// The simplifier always locks the geometric boundary, in case the mesh is composed of multiple material subsets.
+			uint32_t simplify_options = 0;
 
 			if (allow_prune) {
 				// Remove small disconnected components.
-				simplify_options |= SurfaceTool::SIMPLIFY_PRUNE;
+				simplify_options |= MeshTools::SIMPLIFY_PRUNE;
 			}
 
 			if (deformable) {
 				// Improves appearance of deformable objects after deformation by using more regular tessellation.
-				simplify_options |= SurfaceTool::SIMPLIFY_REGULARIZE;
+				simplify_options |= MeshTools::SIMPLIFY_REGULARIZE;
 			}
 
+			const MeshTools::SimplifyMesh mesh{
+				Span<uint32_t>((const uint32_t *)current_indices.ptr(), current_index_count),
+				merged_vertices_f32.ptr(),
+				merged_vertex_count,
+				merged_attribs_ptr,
+				Span<float>(attrib_weights, attrib_count),
+			};
+			const MeshTools::SimplifyTarget target{ target_index_count, max_mesh_error, simplify_options };
+
 			float step_error = 0.0f;
-			size_t new_index_count = SurfaceTool::simplify_with_attrib_func(
-					(unsigned int *)new_indices.ptrw(),
-					(const uint32_t *)current_indices.ptr(), current_index_count,
-					merged_vertices_f32.ptr(), merged_vertex_count,
-					sizeof(float) * 3, // Vertex stride
-					merged_attribs_ptr,
-					sizeof(float) * attrib_count, // Attribute stride
-					attrib_weights, attrib_count,
-					nullptr, // Vertex lock
-					target_index_count,
-					max_mesh_error,
-					simplify_options,
-					&step_error);
+			size_t new_index_count = MeshTools::simplify((uint32_t *)new_indices.ptrw(), mesh, target, &step_error);
 
 			if (new_index_count == 0 && allow_prune) {
 				// If the best result the simplifier could arrive at with pruning enabled is 0 triangles, there might still be an opportunity
