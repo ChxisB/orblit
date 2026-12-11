@@ -345,6 +345,8 @@ void ProjectManager::_build_art(Entity *p_parent) {
 
 	column->add_child(_make_label(TTRC("Build worlds that move."), "LauncherArtHeading"));
 	column->add_child(_make_label(TTRC("Water, voxels, networking and a visual scripter in one editor."), "LauncherArtLead"));
+	// The scene in the picture is shared under CC BY 4.0, which asks for credit where it is shown.
+	column->add_child(_make_label(TTRC("Amazon Lumberyard Bistro, NVIDIA ORCA. CC BY 4.0."), "LauncherArtCredit"));
 }
 
 void ProjectManager::_build_start_column(Entity *p_parent) {
