@@ -184,7 +184,7 @@ bool OrblitCollisionSolver3D::soft_body_concave_callback(void *p_userdata, Orbli
 		shape_aabb.size[i] = smax - smin;
 	}
 
-	shape_aabb.grow_by(query_cinfo.soft_body->get_collision_margin());
+	shape_aabb.grow_by(query_cinfo.soft_body->get_point_radius());
 
 	query_cinfo.soft_body->query_aabb(shape_aabb, soft_body_query_callback, &query_cinfo);
 
@@ -204,10 +204,10 @@ bool OrblitCollisionSolver3D::solve_soft_body(const OrblitShape3D *p_shape_A, co
 	OrblitSoftBody3D *soft_body = soft_body_shape_B->get_soft_body();
 	const Transform3D &world_to_local = soft_body->get_inv_transform();
 
-	const real_t collision_margin = soft_body->get_collision_margin();
+	const real_t point_radius = soft_body->get_point_radius();
 
 	OrblitSphereShape3D sphere_shape;
-	sphere_shape.set_data(collision_margin);
+	sphere_shape.set_data(point_radius);
 
 	_SoftBodyQueryInfo query_cinfo;
 	query_cinfo.contact_info.result_callback = p_result_callback;
@@ -224,7 +224,7 @@ bool OrblitCollisionSolver3D::solve_soft_body(const OrblitShape3D *p_shape_A, co
 		const OrblitConcaveShape3D *concave_shape_A = static_cast<const OrblitConcaveShape3D *>(p_shape_A);
 
 		AABB soft_body_aabb = soft_body->get_bounds();
-		soft_body_aabb.grow_by(collision_margin);
+		soft_body_aabb.grow_by(point_radius);
 
 		// Calculate AABB for internal concave shape query (in local space).
 		AABB local_aabb;
@@ -245,7 +245,7 @@ bool OrblitCollisionSolver3D::solve_soft_body(const OrblitShape3D *p_shape_A, co
 		concave_shape_A->cull(local_aabb, soft_body_concave_callback, &query_cinfo, true);
 	} else {
 		AABB shape_aabb = p_transform_A.xform(p_shape_A->get_aabb());
-		shape_aabb.grow_by(collision_margin);
+		shape_aabb.grow_by(point_radius);
 
 		soft_body->query_aabb(shape_aabb, soft_body_query_callback, &query_cinfo);
 	}

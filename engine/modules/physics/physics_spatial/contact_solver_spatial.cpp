@@ -21,9 +21,7 @@ constexpr uint32_t LANES = Solver::LANES;
 // The contact spring, as box3d sets it. A stack sinks by its load over mass times (2 pi hertz) squared. A stiffer
 // spring on every pair keeps a column of small boxes shaking, so a settled pile never sleeps. Only a pair that holds up
 // a load stiffens. The cap keeps a short substep from making the spring stiffer than it can hold.
-constexpr float CONTACT_HERTZ = 30.0f;
 constexpr float CONTACT_HERTZ_PER_SUBSTEP_RATE = 0.125f;
-constexpr float CONTACT_DAMPING_RATIO = 10.0f;
 // A loaded pair stiffens until its load sinks it no deeper than this, so a tall stack keeps its height. The pairs of a
 // settled pile hold too little to reach it, so they keep the soft spring and sleep. The range that does both is narrow.
 // At 1.2 mm part of a settled pile stays awake, and at 1.6 mm a tower of ten sinks 14 mm.
@@ -31,14 +29,10 @@ constexpr float CONTACT_SINK = 0.0014f;
 // The fixed spring, and the stiffest a loaded pair gets, as a multiple of the contact hertz. Any stiffer topples a
 // tower of unit cubes.
 constexpr float FIXED_HERTZ_SCALE = 2.0f;
-// The fastest the spring pushes overlapping bodies apart. A deep overlap then never throws them.
-constexpr float CONTACT_SPEED = 3.0f;
 // Blocks copied in or out per task.
 constexpr uint32_t COPY_BLOCKS = 16;
 // The joint spring, as box3d sets it. Joints hold far less load than a pile, so they take a stiffer one.
-constexpr float JOINT_HERTZ = 60.0f;
 constexpr float JOINT_HERTZ_PER_SUBSTEP_RATE = 0.25f;
-constexpr float JOINT_DAMPING_RATIO = 2.0f;
 
 #if defined(ORBLIT_LANES_NEON)
 
@@ -352,10 +346,12 @@ _FORCE_INLINE_ void _scatter(const WideMotion &p_motion, Solver::Slot *const r_s
 
 struct LoadedSoftness {
 	Lanes bias_rate, mass_scale, impulse_scale;
+	// Below zero, the fastest the spring pushes overlapping bodies apart. A deep overlap then never throws them.
+	Lanes lowest_bias;
 };
 
-_FORCE_INLINE_ LoadedSoftness _load_softness(const Solver::WideSoftness &p_softness) {
-	return { _load(p_softness.bias_rate), _load(p_softness.mass_scale), _load(p_softness.impulse_scale) };
+_FORCE_INLINE_ LoadedSoftness _load_softness(const Solver::WideSoftness &p_softness, float p_push_speed) {
+	return { _load(p_softness.bias_rate), _load(p_softness.mass_scale), _load(p_softness.impulse_scale), _splat(-p_push_speed) };
 }
 
 // One block's solve. The two bodies of every lane stay in registers for the whole block.
@@ -389,7 +385,7 @@ struct BlockSolve final {
 		const Lanes zero = _splat(0.0f);
 		const Lanes s = separation(r_point, p_normal);
 		const Mask open = _greater(s, zero);
-		const Lanes bias = _select(open, _mul(s, p_inv_length), _max(_mul(p_soft.bias_rate, s), _splat(-CONTACT_SPEED)));
+		const Lanes bias = _select(open, _mul(s, p_inv_length), _max(_mul(p_soft.bias_rate, s), p_soft.lowest_bias));
 		const Lanes mass_scale = _select(open, _splat(1.0f), p_soft.mass_scale);
 		const Lanes impulse_scale = _select(open, zero, p_soft.impulse_scale);
 
@@ -507,7 +503,7 @@ _FORCE_INLINE_ uint32_t _point_at(const Solver::Block &p_block, uint32_t p_k, bo
 void _push_block(Solver::Block &r_block, Solver::Slot *p_slots, const Solver::Substep &p_substep, bool p_backward) {
 	const BlockSlots slots = _find_slots(r_block, p_slots);
 	BlockSolve solve = _load_block(r_block, slots, true);
-	const LoadedSoftness soft = _load_softness(r_block.softness);
+	const LoadedSoftness soft = _load_softness(r_block.softness, p_substep.push_speed);
 	const Lanes inv_length = _splat(p_substep.inv_length);
 	for (uint32_t k = 0; k < r_block.point_count; k++) {
 		Solver::WidePoint &point = r_block.points[_point_at(r_block, k, p_backward)];
@@ -632,7 +628,7 @@ Solver::Softness _softness_of(const Solver::Pair &p_pair, const Solver::Substep 
 	if (hertz <= p_substep.hertz) {
 		return p_substep.dynamic;
 	}
-	return Solver::Softness(MIN(hertz, FIXED_HERTZ_SCALE * p_substep.hertz), CONTACT_DAMPING_RATIO, p_substep.length, p_substep.count);
+	return Solver::Softness(MIN(hertz, FIXED_HERTZ_SCALE * p_substep.hertz), p_substep.damping_ratio, p_substep.length, p_substep.count);
 }
 
 void _read_lane(const Solver::Block &p_block, uint32_t p_lane, Solver::Pair &r_pair) {
@@ -962,15 +958,17 @@ void OrblitContactSolver3D::_run_joints(uint32_t p_pass) {
 	}
 }
 
-void OrblitContactSolver3D::_plan_passes(real_t p_delta, int p_iterations) {
+void OrblitContactSolver3D::_plan_passes(real_t p_delta, int p_iterations, const Springs &p_springs) {
 	const uint32_t substeps = MAX(1, p_iterations / ITERATIONS_PER_SUBSTEP);
 	substep.length = float(p_delta / substeps);
 	substep.inv_length = 1.0f / substep.length;
 	substep.count = substeps;
-	substep.hertz = MIN(CONTACT_HERTZ, CONTACT_HERTZ_PER_SUBSTEP_RATE * substep.inv_length);
-	substep.dynamic = Softness(substep.hertz, CONTACT_DAMPING_RATIO, substep.length, substeps);
-	substep.fixed = Softness(FIXED_HERTZ_SCALE * substep.hertz, 0.5f * CONTACT_DAMPING_RATIO, substep.length, substeps);
-	substep.joint = Softness(MIN(JOINT_HERTZ, JOINT_HERTZ_PER_SUBSTEP_RATE * substep.inv_length), JOINT_DAMPING_RATIO, substep.length, substeps);
+	substep.hertz = MIN(p_springs.contact_hertz, CONTACT_HERTZ_PER_SUBSTEP_RATE * substep.inv_length);
+	substep.damping_ratio = p_springs.contact_damping_ratio;
+	substep.push_speed = p_springs.push_speed;
+	substep.dynamic = Softness(substep.hertz, substep.damping_ratio, substep.length, substeps);
+	substep.fixed = Softness(FIXED_HERTZ_SCALE * substep.hertz, 0.5f * substep.damping_ratio, substep.length, substeps);
+	substep.joint = Softness(MIN(p_springs.joint_hertz, JOINT_HERTZ_PER_SUBSTEP_RATE * substep.inv_length), p_springs.joint_damping_ratio, substep.length, substeps);
 	bounce_pass = 1 + 2 * substeps;
 }
 
@@ -1080,7 +1078,7 @@ void OrblitContactSolver3D::_run_chunk(uint32_t p_index) {
 	done_chunks.fetch_add(1, std::memory_order_release);
 }
 
-void OrblitContactSolver3D::solve(real_t p_delta, int p_iterations, OrblitCrew3D &p_crew) {
+void OrblitContactSolver3D::solve(real_t p_delta, int p_iterations, const Springs &p_springs, OrblitCrew3D &p_crew) {
 	const uint32_t count = sources.size();
 	if (count == 0 && joints.is_empty()) {
 		source_slots.clear();
@@ -1104,7 +1102,7 @@ void OrblitContactSolver3D::solve(real_t p_delta, int p_iterations, OrblitCrew3D
 	const uint32_t copy_tasks = (blocks.size() + COPY_BLOCKS - 1) / COPY_BLOCKS;
 	const uint32_t copy_helpers = parallel ? p_crew.get_helper_limit() : 0;
 	bouncing.store(false, std::memory_order_relaxed);
-	_plan_passes(p_delta, p_iterations);
+	_plan_passes(p_delta, p_iterations, p_springs);
 	p_crew.run(OrblitCrew3D::job_of<&OrblitContactSolver3D::_copy_in>(this), copy_tasks, copy_helpers);
 	pass_count = bounce_pass + (bouncing.load(std::memory_order_relaxed) ? 1 : 0);
 

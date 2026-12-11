@@ -668,7 +668,7 @@ bool OrblitSpace3D::test_body_motion(OrblitBody3D *p_body, const PS3DT::MotionPa
 		//STEP 1, FREE BODY IF STUCK
 
 		const int max_results = 32;
-		int recover_attempts = 4;
+		int recover_attempts = recovery_iterations;
 		Vector3 sr[max_results * 2];
 		real_t priorities[max_results];
 
@@ -740,7 +740,7 @@ bool OrblitSpace3D::test_body_motion(OrblitBody3D *p_body, const PS3DT::MotionPa
 				real_t depth = n.dot(a + recover_motion) - d;
 				if (depth > min_contact_depth + CMP_EPSILON) {
 					// Only recover if there is penetration.
-					recover_motion -= n * (depth - min_contact_depth) * 0.4 * priorities[i] * inv_total_weight;
+					recover_motion -= n * (depth - min_contact_depth) * recovery_amount * priorities[i] * inv_total_weight;
 				}
 			}
 
@@ -1222,11 +1222,29 @@ OrblitSpace3D::OrblitSpace3D() {
 	body_linear_velocity_sleep_threshold = GLOBAL_GET("physics/spatial/sleep_threshold_linear");
 	body_angular_velocity_sleep_threshold = GLOBAL_GET("physics/spatial/sleep_threshold_angular");
 	body_time_to_sleep = GLOBAL_GET("physics/spatial/time_before_sleep");
+	max_linear_velocity = GLOBAL_GET("physics/spatial/max_linear_velocity");
+	max_angular_velocity = GLOBAL_GET("physics/spatial/max_angular_velocity");
 	solver_iterations = GLOBAL_GET("physics/spatial/solver/solver_iterations");
 	contact_recycle_radius = GLOBAL_GET("physics/spatial/solver/contact_recycle_radius");
 	contact_max_separation = GLOBAL_GET("physics/spatial/solver/contact_max_separation");
 	contact_max_allowed_penetration = GLOBAL_GET("physics/spatial/solver/contact_max_allowed_penetration");
 	contact_bias = GLOBAL_GET("physics/spatial/solver/default_contact_bias");
+	// A spring needs a frequency, a contact weighs itself by the speculative distance, and recovery runs at least once.
+	solver_springs.contact_hertz = MAX(real_t(GLOBAL_GET("physics/spatial/solver/contact_hertz")), 1.0);
+	solver_springs.contact_damping_ratio = GLOBAL_GET("physics/spatial/solver/contact_damping_ratio");
+	solver_springs.push_speed = GLOBAL_GET("physics/spatial/solver/contact_push_speed");
+	solver_springs.joint_hertz = MAX(real_t(GLOBAL_GET("physics/spatial/solver/joint_hertz")), 1.0);
+	solver_springs.joint_damping_ratio = GLOBAL_GET("physics/spatial/solver/joint_damping_ratio");
+	speculative_distance = MAX(real_t(GLOBAL_GET("physics/spatial/solver/speculative_distance")), 0.0001);
+	const real_t cache_distance = GLOBAL_GET("physics/spatial/solver/contact_cache_distance");
+	contact_cache_travel_squared = cache_distance * cache_distance;
+	// A turn by angle a moves a basis by 4 (1 - cos a) squared, against 3 for the whole basis at any scale.
+	contact_cache_turn = (4.0 / 3.0) * (1.0 - Math::cos(real_t(GLOBAL_GET("physics/spatial/solver/contact_cache_angle"))));
+	recovery_iterations = MAX(int(GLOBAL_GET("physics/spatial/motion_queries/recovery_iterations")), 1);
+	recovery_amount = GLOBAL_GET("physics/spatial/motion_queries/recovery_amount");
+	bounce_threshold = MAX(real_t(GLOBAL_GET("physics/spatial/solver/bounce_threshold")), 0.0);
+	continuous_movement_threshold = GLOBAL_GET("physics/spatial/continuous/movement_threshold");
+	continuous_penetration = GLOBAL_GET("physics/spatial/continuous/penetration");
 
 	broadphase = OrblitBroadPhase3D::create_func();
 	broadphase->set_pair_callback(_broadphase_pair, this);

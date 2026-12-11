@@ -527,12 +527,30 @@ PhysicsSystem3D::PhysicsSystem3D() {
 	// PhysicsSystem3D
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/sleep_threshold_linear", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m/s"), 0.1);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/sleep_threshold_angular", PROPERTY_HINT_RANGE, U"0,90,0.1,radians_as_degrees,suffix:°/s"), Math::deg_to_rad(8.0));
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/max_linear_velocity", PROPERTY_HINT_RANGE, "1,10000,0.1,or_greater,suffix:m/s"), 500.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/max_angular_velocity", PROPERTY_HINT_RANGE, U"1,1000,0.1,or_greater,suffix:rad/s"), 15.0 * Math::PI);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/time_before_sleep", PROPERTY_HINT_RANGE, "0,5,0.01,or_greater,suffix:s"), 0.5);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "physics/spatial/solver/solver_iterations", PROPERTY_HINT_RANGE, "1,32,1,or_greater"), 16);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_recycle_radius", PROPERTY_HINT_RANGE, "0,0.1,0.001,or_greater,suffix:m"), 0.01);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_max_separation", PROPERTY_HINT_RANGE, "0,0.1,0.001,or_greater,suffix:m"), 0.05);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_max_allowed_penetration", PROPERTY_HINT_RANGE, "0.001,0.1,0.001,or_greater,suffix:m"), 0.01);
 	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/default_contact_bias", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.8);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_hertz", PROPERTY_HINT_RANGE, "1,240,0.1,or_greater,suffix:Hz"), 30.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_damping_ratio", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater"), 10.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_push_speed", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater,suffix:m/s"), 3.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/joint_hertz", PROPERTY_HINT_RANGE, "1,240,0.1,or_greater,suffix:Hz"), 60.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/joint_damping_ratio", PROPERTY_HINT_RANGE, "0,100,0.1,or_greater"), 2.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/speculative_distance", PROPERTY_HINT_RANGE, "0.0001,1,0.0001,or_greater,suffix:m"), 0.02);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_cache_distance", PROPERTY_HINT_RANGE, "0,0.1,0.0001,or_greater,suffix:m"), 0.001);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/contact_cache_angle", PROPERTY_HINT_RANGE, U"0,45,0.01,radians_as_degrees,suffix:°"), Math::deg_to_rad(2.0));
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "physics/spatial/motion_queries/recovery_iterations", PROPERTY_HINT_RANGE, "1,16,1,or_greater"), 4);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/motion_queries/recovery_amount", PROPERTY_HINT_RANGE, "0,1,0.01"), 0.4);
+	GLOBAL_DEF_RST(PropertyInfo(Variant::BOOL, "physics/spatial/collisions/internal_edge_removal"), true);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/solver/bounce_threshold", PROPERTY_HINT_RANGE, "0,100,0.01,or_greater,suffix:m/s"), 1.0);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/continuous/movement_threshold", PROPERTY_HINT_RANGE, "0,1,0.01,or_greater"), 0.3);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/continuous/penetration", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater"), 0.01);
+	GLOBAL_DEF(PropertyInfo(Variant::FLOAT, "physics/spatial/soft_body/point_radius", PROPERTY_HINT_RANGE, "0,1,0.001,or_greater,suffix:m"), 0.05);
+	GLOBAL_DEF_RST(PropertyInfo(Variant::FLOAT, "physics/spatial/collisions/active_edge_threshold", PROPERTY_HINT_RANGE, U"0,90,0.01,radians_as_degrees,suffix:°"), Math::deg_to_rad(5.0));
 }
 
 PhysicsSystem3D::~PhysicsSystem3D() {

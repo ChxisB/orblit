@@ -280,12 +280,25 @@ public:
 struct _Volume_BVH;
 struct OrblitFaceShape3D;
 
+// Tells a real edge, where a surface bends away or folds back, from a seam. A concave bend or a nearly flat one is a
+// seam. The project settings can turn the removal off, then every edge is real.
+struct OrblitSeamRule3D {
+	bool enabled = true;
+	real_t flat_cos = 1.0; // The cosine of the angle under which a bend is flat.
+
+	[[nodiscard]] static OrblitSeamRule3D from_settings();
+	[[nodiscard]] bool is_real_edge(const Vector3 &p_normal_a, const Vector3 &p_normal_b, const Vector3 &p_on_edge, const Vector3 &p_far_b) const;
+};
+
 struct OrblitConcavePolygonShape3D : public OrblitConcaveShape3D {
 	// always a trimesh
 
 	struct Face {
 		Vector3 normal;
 		int indices[3] = {};
+		// Bit i is set when edge i, from vertex i to vertex i + 1, is real. Bit 3 + i is set when vertex i is real.
+		// A clear bit is a seam of a flat surface that no body can catch on.
+		uint8_t active_features = 0b111111;
 	};
 
 	Vector<Face> faces;
@@ -335,6 +348,8 @@ struct OrblitConcavePolygonShape3D : public OrblitConcaveShape3D {
 	void _fill_bvh(_Volume_BVH *p_bvh_tree, BVH *p_bvh_array, int &p_idx);
 
 	void _setup(const Vector<Vector3> &p_faces, bool p_backface_collision);
+	void _find_seams();
+	void _find_seam_corners();
 
 public:
 	Vector<Vector3> get_faces() const;
@@ -393,6 +408,29 @@ struct OrblitHeightMapShape3D : public OrblitConcaveShape3D {
 
 	void _build_accelerator();
 
+	// One byte per grid point. Bit 0 is the edge toward +x, bit 1 the edge toward +z, bit 2 the diagonal of the cell
+	// at the point and bit 3 the point itself. A set bit is a real feature. A clear bit is a seam of a flat surface.
+	Vector<uint8_t> real_features;
+
+	struct Triangle {
+		Vector3 vertex[3];
+		Vector3 normal;
+		bool valid = false;
+	};
+
+	// The triangles of one row of cells. Entry x + 1 is the cell at x and entry 0 is the cell off the grid.
+	struct CellRow {
+		LocalVector<Triangle> lower;
+		LocalVector<Triangle> upper;
+	};
+
+	[[nodiscard]] Triangle _get_triangle(int p_x, int p_z, bool p_upper) const;
+	void _fill_row(int p_z, CellRow &r_row) const;
+	[[nodiscard]] uint8_t _get_edge_bits(int p_x, const CellRow &p_row, const CellRow &p_below, const OrblitSeamRule3D &p_rule) const;
+	[[nodiscard]] bool _has_real_feature(int p_x, int p_z, uint8_t p_bit) const;
+	[[nodiscard]] uint8_t _get_face_features(int p_x, int p_z, bool p_upper) const;
+	void _find_seams();
+
 	template <typename ProcessFunction>
 	bool _intersect_grid_segment(ProcessFunction &p_process, const Vector3 &p_begin, const Vector3 &p_end, int p_width, int p_depth, const Vector3 &offset, Vector3 &r_point, Vector3 &r_normal) const;
 
@@ -425,6 +463,7 @@ public:
 struct OrblitFaceShape3D : public OrblitShape3D {
 	Vector3 normal; //cache
 	Vector3 vertex[3];
+	uint8_t active_features = 0b111111; // The same bits as the face of the mesh it comes from.
 	bool backface_collision = false;
 	bool invert_backface_collision = false;
 
