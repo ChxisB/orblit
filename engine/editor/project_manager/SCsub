@@ -3,4 +3,12 @@ from dist.utility.scons_hints import *
 
 Import("env")
 
+import project_manager_builders
+
+env.CommandNoCache(
+    "#engine/editor/project_manager/launcher_art.gen.h",
+    "#engine/editor/project_manager/launcher_art.jpg",
+    env.Run(project_manager_builders.make_launcher_art),
+)
+
 env.add_source_files(env.editor_sources, "*.cpp")
