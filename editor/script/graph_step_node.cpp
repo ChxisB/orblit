@@ -198,7 +198,7 @@ void GraphStepNode::_add_value_edit(HBoxContainer *in_row_arg, const String &in_
 	Button *pick = heap_new(Button);
 	pick->set_text("...");
 	pick->set_tooltip_text(TTR("Pick a name"));
-	pick->connect(SCENE_NAME(pressed), member_callable(this, &GraphStepNode::_on_pick_pressed).bind(pick, in_parameter));
+	pick->connect(SCENE_NAME(pressed), member_callable(this, &GraphStepNode::_on_pick_pressed).bind(in_parameter));
 	in_row_arg->add_child(pick);
 }
 
@@ -216,9 +216,8 @@ void GraphStepNode::_on_pins_pressed(int in_delta_arg) {
 	calls.on_pins_requested.call(step_id, int(growth["count"]) + in_delta_arg);
 }
 
-void GraphStepNode::_on_pick_pressed(Button *in_pick, const String &in_parameter) {
-	const Point2i below = in_pick->get_screen_position() + Vector2(0, in_pick->get_size().y);
-	calls.on_pick_requested.call(step_id, in_parameter, below);
+void GraphStepNode::_on_pick_pressed(const String &in_parameter) {
+	calls.on_pick_requested.call(step_id, in_parameter);
 }
 
 GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &in_wired_inputs, const PackedStringArray &in_warnings, const GraphStepNodeCalls &in_calls) {
@@ -235,6 +234,7 @@ GraphStepNode::GraphStepNode(const Dictionary &in_step_arg, const HashSet<int> &
 	tint_index = letters % TINT_COUNT;
 
 	set_name(get_node_name(step_id));
+	set_theme_type_variation(CACHED_NAME("GraphStepNode"));
 	set_title(GraphStepSearch::get_title(in_step_arg));
 	bookmark_mark = heap_new(TextureRect);
 	bookmark_mark->set_stretch_mode(TextureRect::STRETCH_KEEP_CENTERED);
