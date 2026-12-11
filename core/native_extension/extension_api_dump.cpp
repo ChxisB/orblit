@@ -1225,6 +1225,10 @@ Dictionary NativeExtensionAPIDump::generate_extension_api(bool p_include_docs) {
 		Engine::get_singleton()->get_singletons(&singleton_list);
 
 		for (const Engine::Singleton &s : singleton_list) {
+			// The unit test run registers Input and InputMap without an object.
+			if (s.class_name == StringName() && s.ptr == nullptr) {
+				continue;
+			}
 			Dictionary d;
 			d["name"] = s.name;
 			if (s.class_name != StringName()) {
