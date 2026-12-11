@@ -29,4 +29,21 @@ void optimize_vertex_cache(uint32_t *r_destination, Span<uint32_t> p_indices, ui
 // A vertex no index names gets UNUSED_VERTEX. Returns the count of used vertices.
 [[nodiscard]] uint32_t optimize_vertex_fetch_remap(uint32_t *r_remap, Span<uint32_t> p_indices, uint32_t p_vertex_count);
 
+// One vertex as the tangent generator reads it. The normal is unit length.
+struct TangentVertex final {
+	float position[3];
+	float normal[3];
+	float uv[2];
+};
+static_assert(sizeof(TangentVertex) == 8 * sizeof(float), "Vertices are hashed as bytes, so they hold no padding.");
+
+// Writes four floats for each index to r_tangents: the unit tangent, then w, which is 1 or -1.
+// The bitangent is cross(normal, tangent) * w, and w is -1 where the UVs mirror the face.
+// Corners whose vertices have equal positions, normals and UVs on faces that face the same way in UV space share one tangent,
+// the sum of their face tangents weighted by the angle at the corner.
+void generate_tangents(float *r_tangents, Span<uint32_t> p_indices, Span<TangentVertex> p_vertices);
+
+// The same for vertices that no index shares. Every three vertices are a triangle, and r_tangents holds four floats for each vertex.
+void generate_tangents(float *r_tangents, Span<TangentVertex> p_vertices);
+
 } // namespace MeshTools
