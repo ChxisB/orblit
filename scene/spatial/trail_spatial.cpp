@@ -35,6 +35,15 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+Vector<Ref<ShaderMaterial>> Trail3D::get_shared_materials() {
+	Vector<Ref<ShaderMaterial>> materials;
+	materials.push_back(billboard_additive_material);
+	materials.push_back(billboard_material);
+	materials.push_back(local_additive_material);
+	materials.push_back(local_material);
+	return materials;
+}
+
 void Trail3D::init_shaders() {
 	billboard_additive_shader.instantiate();
 	billboard_additive_shader->set_code(R"(

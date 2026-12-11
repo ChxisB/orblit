@@ -23,6 +23,8 @@ protected:
 public:
 	static void init_shaders();
 	static void finish_shaders();
+	// Made at start up, before any scene loads, so the shader baker cannot find them through an exported resource.
+	[[nodiscard]] static Vector<Ref<ShaderMaterial>> get_shared_materials();
 
 	void set_width(float in_width_arg);
 	float get_width() const;

@@ -24,6 +24,12 @@
 #include "backends/opengl/rasterizer_opengl.h"
 #endif
 
+#ifdef WEBGPU_ENABLED
+#include "backends/webgpu/rendering_context_driver_webgpu.h"
+#include "systems/rendering/renderer_rendering_device/renderer_compositor_rendering_device.h"
+#include "systems/rendering/rendering_device.h"
+#endif
+
 #include <emscripten.h>
 #include <png.h>
 
@@ -45,6 +51,11 @@ bool DisplaySystemWeb::check_size_force_redraw() {
 		Variant size = Rect2i(Point2i(), window_size); // TODO use window_get_position if implemented.
 		rect_changed_callback.call(size);
 		emscripten_set_canvas_element_size(canvas_id, window_size.x, window_size.y);
+#ifdef WEBGPU_ENABLED
+		if (rendering_context) {
+			rendering_context->window_set_size(DisplaySystemEnums::MAIN_WINDOW_ID, window_size.x, window_size.y);
+		}
+#endif
 	}
 	return size_changed;
 }
@@ -985,6 +996,9 @@ Vector<String> DisplaySystemWeb::get_rendering_drivers_func() {
 #ifdef GLES3_ENABLED
 	drivers.push_back("opengl3");
 #endif
+#ifdef WEBGPU_ENABLED
+	drivers.push_back("webgpu");
+#endif
 	return drivers;
 }
 
@@ -1089,12 +1103,72 @@ void DisplaySystemWeb::_dispatch_input_event(const Ref<InputEvent> &in_event) {
 	}
 }
 
+void DisplaySystemWeb::init_webgl2() {
+#ifdef GLES3_ENABLED
+	bool webgl2_inited = false;
+	if (orblit_js_display_has_webgl(2)) {
+		EmscriptenWebGLContextAttributes attributes;
+		emscripten_webgl_init_context_attributes(&attributes);
+		attributes.alpha = OS::get_singleton()->is_layered_allowed();
+		attributes.antialias = false;
+		attributes.majorVersion = 2;
+#ifdef PROXY_TO_PTHREAD_ENABLED
+		attributes.explicitSwapControl = true;
+#endif
+
+		webgl_ctx = emscripten_webgl_create_context(canvas_id, &attributes);
+		webgl2_inited = webgl_ctx && emscripten_webgl_make_context_current(webgl_ctx) == EMSCRIPTEN_RESULT_SUCCESS;
+	}
+	if (webgl2_inited) {
+		if (!emscripten_webgl_enable_extension(webgl_ctx, "OVR_multiview2")) {
+			print_verbose("Failed to enable WebXR extension.");
+		}
+		// The shader warm-up polls a program's completion status, which needs the extension enabled.
+		emscripten_webgl_enable_extension(webgl_ctx, "KHR_parallel_shader_compile");
+		RasterizerGLES3::make_current(false);
+
+	} else {
+		OS::get_singleton()->alert(
+				"Your browser seems not to support WebGL 2.\n\n"
+				"If possible, consider updating your browser version and video card drivers.",
+				"Unable to initialize WebGL 2 video driver");
+		RasterizerDummy::make_current();
+	}
+#else
+	RasterizerDummy::make_current();
+#endif
+}
+
+#ifdef WEBGPU_ENABLED
+Error DisplaySystemWeb::init_webgpu(const Size2i &in_size_arg) {
+	rendering_context = heap_new(RenderingContextDriverWebGPU);
+	// The page loader opened the browser device before main, so a failure here has no WebGL 2 way out.
+	if (rendering_context->initialize() != OK || rendering_context->window_create(DisplaySystemEnums::MAIN_WINDOW_ID, nullptr) != OK) {
+		heap_delete(rendering_context);
+		rendering_context = nullptr;
+		return ERR_UNAVAILABLE;
+	}
+	rendering_context->window_set_size(DisplaySystemEnums::MAIN_WINDOW_ID, in_size_arg.x, in_size_arg.y);
+	rendering_device = heap_new(RenderingDevice);
+	if (rendering_device->initialize(rendering_context, DisplaySystemEnums::MAIN_WINDOW_ID) != OK) {
+		heap_delete(rendering_device);
+		rendering_device = nullptr;
+		heap_delete(rendering_context);
+		rendering_context = nullptr;
+		return ERR_UNAVAILABLE;
+	}
+	rendering_device->screen_create(DisplaySystemEnums::MAIN_WINDOW_ID);
+	RendererCompositorRD::make_current();
+	return OK;
+}
+#endif
+
 DisplaySystem *DisplaySystemWeb::create_func(const String &in_rendering_driver, DisplaySystemEnums::WindowMode in_window_mode, DisplaySystemEnums::VSyncMode in_vsync_mode, uint32_t in_flags_arg, const Point2i *in_position, const Size2i &in_resolution, int in_screen, DisplaySystemEnums::Context in_context_arg, int64_t in_parent_window, Error &out_error_arg) {
 	return heap_new(DisplaySystemWeb(in_rendering_driver, in_window_mode, in_vsync_mode, in_flags_arg, in_position, in_resolution, in_screen, in_context_arg, in_parent_window, out_error_arg));
 }
 
 DisplaySystemWeb::DisplaySystemWeb(const String &in_rendering_driver, DisplaySystemEnums::WindowMode in_window_mode, DisplaySystemEnums::VSyncMode in_vsync_mode, uint32_t in_flags_arg, const Point2i *in_position, const Size2i &in_resolution, int in_screen, DisplaySystemEnums::Context in_context_arg, int64_t in_parent_window, Error &out_error_arg) {
-	out_error_arg = OK; // Always succeeds for now.
+	out_error_arg = OK;
 
 	native_menu = heap_new(NativeMenu); // Dummy native menu.
 
@@ -1110,35 +1184,17 @@ DisplaySystemWeb::DisplaySystemWeb(const String &in_rendering_driver, DisplaySys
 	// Expose method for requesting quit.
 	orblit_js_os_request_quit_cb(request_quit_callback);
 
-#ifdef GLES3_ENABLED
-	bool webgl2_inited = false;
-	if (orblit_js_display_has_webgl(2)) {
-		EmscriptenWebGLContextAttributes attributes;
-		emscripten_webgl_init_context_attributes(&attributes);
-		attributes.alpha = OS::get_singleton()->is_layered_allowed();
-		attributes.antialias = false;
-		attributes.majorVersion = 2;
-		attributes.explicitSwapControl = true;
-
-		webgl_ctx = emscripten_webgl_create_context(canvas_id, &attributes);
-		webgl2_inited = webgl_ctx && emscripten_webgl_make_context_current(webgl_ctx) == EMSCRIPTEN_RESULT_SUCCESS;
-	}
-	if (webgl2_inited) {
-		if (!emscripten_webgl_enable_extension(webgl_ctx, "OVR_multiview2")) {
-			print_verbose("Failed to enable WebXR extension.");
+#ifdef WEBGPU_ENABLED
+	if (in_rendering_driver == "webgpu") {
+		out_error_arg = init_webgpu(in_resolution);
+		if (out_error_arg != OK) {
+			return;
 		}
-		RasterizerGLES3::make_current(false);
-
-	} else {
-		OS::get_singleton()->alert(
-				"Your browser seems not to support WebGL 2.\n\n"
-				"If possible, consider updating your browser version and video card drivers.",
-				"Unable to initialize WebGL 2 video driver");
-		RasterizerDummy::make_current();
-	}
-#else
-	RasterizerDummy::make_current();
+	} else
 #endif
+	{
+		init_webgl2();
+	}
 
 	// JS Input interface (js/libs/library_input.js)
 	orblit_js_input_mouse_button_cb(&DisplaySystemWeb::mouse_button_callback);
@@ -1169,9 +1225,19 @@ DisplaySystemWeb::~DisplaySystemWeb() {
 		heap_delete(native_menu);
 		native_menu = nullptr;
 	}
+#ifdef WEBGPU_ENABLED
+	if (rendering_device) {
+		heap_delete(rendering_device);
+	}
+	if (rendering_context) {
+		heap_delete(rendering_context);
+	}
+#endif
 #ifdef GLES3_ENABLED
 	if (webgl_ctx) {
+#ifdef PROXY_TO_PTHREAD_ENABLED
 		emscripten_webgl_commit_frame();
+#endif
 		emscripten_webgl_destroy_context(webgl_ctx);
 	}
 #endif
@@ -1482,7 +1548,7 @@ bool DisplaySystemWeb::get_swap_cancel_ok() {
 }
 
 void DisplaySystemWeb::swap_buffers() {
-#ifdef GLES3_ENABLED
+#if defined(GLES3_ENABLED) && defined(PROXY_TO_PTHREAD_ENABLED)
 	if (webgl_ctx) {
 		emscripten_webgl_commit_frame();
 	}
