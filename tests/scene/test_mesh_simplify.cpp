@@ -474,6 +474,23 @@ TEST_CASE("[MeshSimplify] Shuffled indices give the same quality") {
 	CHECK_EQ(quality.flipped, 0u);
 }
 
+TEST_CASE("[MeshSimplify] A shuffled closed mesh stays closed, with and without normals") {
+	const Mesh sphere = get_shuffled(make_sphere(32, 48));
+	LocalVector<uint32_t> indices;
+	for (const bool with_normals : { false, true }) {
+		const uint32_t target = sphere.indices.size() / 4;
+		const Result result = simplify(sphere, make_target(target, 1.0f), indices, with_normals ? get_normals(sphere) : Attributes());
+		CHECK_LE(result.index_count, target);
+		const EdgeCounts edges = get_edge_counts(sphere, indices);
+		CHECK_EQ(edges.open.size(), 0u);
+		CHECK_EQ(edges.non_manifold, 0u);
+		CHECK_EQ(edges.get_euler(indices.size() / 3), 2);
+		const Quality quality = get_quality(sphere, indices, get_extent(sphere));
+		CHECK_EQ(quality.flipped, 0u);
+		CHECK_LT(quality.max_distance, 0.01);
+	}
+}
+
 TEST_CASE("[MeshSimplify] Closed meshes stay closed and keep their genus") {
 	const Mesh sphere = make_sphere(32, 48);
 	const Mesh torus = make_torus(40, 20);
