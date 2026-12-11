@@ -11,86 +11,215 @@
 #define MIN_VELOCITY 0.0001
 #define MAX_BIAS_ROTATION (Math::PI / 8)
 
-void OrblitBodyPair3D::_contact_added_callback(const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B, const Vector3 &normal, void *p_userdata) {
-	OrblitBodyPair3D *pair = static_cast<OrblitBodyPair3D *>(p_userdata);
-	pair->contact_added_callback(p_point_A, p_index_A, p_point_B, p_index_B, normal);
-}
+// Shapes closer than this get a contact that only limits how fast they may close the gap. A resting body then keeps
+// its support without having to sink into what it rests on first.
+static constexpr real_t SPECULATIVE_DISTANCE = 0.02;
 
-void OrblitBodyPair3D::contact_added_callback(const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B, const Vector3 &normal) {
-	Vector3 local_A = A->get_inv_transform().basis.xform(p_point_A);
-	Vector3 local_B = B->get_inv_transform().basis.xform(p_point_B - offset_B);
+// The default of physics/spatial/solver/default_contact_bias. The solver's push-out rate is tuned at this value.
+static constexpr real_t REFERENCE_BIAS = 0.8;
 
-	int new_index = contact_count;
+struct OrblitBodyPair3D::Candidates {
+	struct Point {
+		Vector3 local_A, local_B;
+		Vector3 position;
+		Vector3 normal;
+		real_t depth = 0.0;
+		int index_A = 0, index_B = 0;
+	};
 
-	ERR_FAIL_COND(new_index >= (MAX_CONTACTS + 1));
+	enum {
+		MAX_POINTS = 8,
+	};
 
-	Contact contact;
-	contact.index_A = p_index_A;
-	contact.index_B = p_index_B;
-	contact.local_A = local_A;
-	contact.local_B = local_B;
-	contact.normal = (p_point_A - p_point_B).normalized();
-	contact.used = true;
+	Point points[MAX_POINTS];
+	int count = 0;
+	OrblitBodyPair3D *pair = nullptr;
 
-	// Attempt to determine if the contact will be reused.
-	real_t contact_recycle_radius = space->get_contact_recycle_radius();
-
-	for (int i = 0; i < contact_count; i++) {
-		Contact &c = contacts[i];
-		if (c.local_A.distance_squared_to(local_A) < (contact_recycle_radius * contact_recycle_radius) &&
-				c.local_B.distance_squared_to(local_B) < (contact_recycle_radius * contact_recycle_radius)) {
-			contact.acc_normal_impulse = c.acc_normal_impulse;
-			contact.acc_bias_impulse = c.acc_bias_impulse;
-			contact.acc_bias_impulse_center_of_mass = c.acc_bias_impulse_center_of_mass;
-			contact.acc_tangent_impulse = c.acc_tangent_impulse;
-			c = contact;
+	// A full list keeps the deepest points.
+	void add(const Point &p_point) {
+		if (count < MAX_POINTS) {
+			points[count++] = p_point;
 			return;
+		}
+		int shallowest = 0;
+		for (int i = 1; i < count; i++) {
+			if (points[i].depth < points[shallowest].depth) {
+				shallowest = i;
+			}
+		}
+		if (p_point.depth > points[shallowest].depth) {
+			points[shallowest] = p_point;
 		}
 	}
 
-	// Figure out if the contact amount must be reduced to fit the new contact.
-	if (new_index == MAX_CONTACTS) {
-		// Remove the contact with the minimum depth.
-
-		const Basis &basis_A = A->get_transform().basis;
-		const Basis &basis_B = B->get_transform().basis;
-
-		int least_deep = -1;
-		real_t min_depth;
-
-		// Start with depth for new contact.
-		{
-			Vector3 global_A = basis_A.xform(contact.local_A);
-			Vector3 global_B = basis_B.xform(contact.local_B) + offset_B;
-
-			Vector3 axis = global_A - global_B;
-			min_depth = axis.dot(contact.normal);
-		}
-
-		for (int i = 0; i < contact_count; i++) {
-			const Contact &c = contacts[i];
-			Vector3 global_A = basis_A.xform(c.local_A);
-			Vector3 global_B = basis_B.xform(c.local_B) + offset_B;
-
-			Vector3 axis = global_A - global_B;
-			real_t depth = axis.dot(c.normal);
-
-			if (depth < min_depth) {
-				min_depth = depth;
-				least_deep = i;
+	int deepest() const {
+		int best = 0;
+		for (int i = 1; i < count; i++) {
+			if (points[i].depth > points[best].depth) {
+				best = i;
 			}
 		}
+		return best;
+	}
 
-		if (least_deep > -1) {
-			// Replace the least deep contact by the new one.
-			contacts[least_deep] = contact;
+	int farthest_from(int p_from) const {
+		int best = p_from == 0 ? 1 : 0;
+		for (int i = 0; i < count; i++) {
+			if (i != p_from && points[i].position.distance_squared_to(points[p_from].position) > points[best].position.distance_squared_to(points[p_from].position)) {
+				best = i;
+			}
 		}
+		return best;
+	}
 
+	// Twice the area of the triangle a, b, p.
+	real_t triangle_area(int p_a, int p_b, const Vector3 &p_p) const {
+		return (points[p_b].position - points[p_a].position).cross(p_p - points[p_a].position).length();
+	}
+
+	int widest_triangle(int p_a, int p_b) const {
+		int best = -1;
+		real_t best_area = -1.0;
+		for (int i = 0; i < count; i++) {
+			const real_t area = (i == p_a || i == p_b) ? -1.0 : triangle_area(p_a, p_b, points[i].position);
+			if (area > best_area) {
+				best_area = area;
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	// The area a point adds outside the triangle, on the far side of its edge.
+	real_t area_outside(const int (&p_tri)[3], const Vector3 &p_p, const Vector3 &p_normal) const {
+		real_t best = 0.0;
+		for (int e = 0; e < 3; e++) {
+			const Vector3 &a = points[p_tri[e]].position;
+			const Vector3 &b = points[p_tri[(e + 1) % 3]].position;
+			const Vector3 &c = points[p_tri[(e + 2) % 3]].position;
+			const real_t side_c = p_normal.dot((b - a).cross(c - a));
+			const real_t side_p = p_normal.dot((b - a).cross(p_p - a));
+			if (side_c * side_p < 0.0) {
+				best = MAX(best, Math::abs(side_p));
+			}
+		}
+		return best;
+	}
+
+	int widest_quad(const int (&p_tri)[3]) const {
+		int best = -1;
+		real_t best_area = -1.0;
+		for (int i = 0; i < count; i++) {
+			if (i == p_tri[0] || i == p_tri[1] || i == p_tri[2]) {
+				continue;
+			}
+			const real_t area = area_outside(p_tri, points[i].position, points[p_tri[0]].normal);
+			if (area > best_area) {
+				best_area = area;
+				best = i;
+			}
+		}
+		return best;
+	}
+
+	// Picks at most four points: the deepest, the one farthest from it, then those that span the largest area.
+	// A manifold that keeps its corners holds a stack up, and one that keeps the deepest points alone tips it.
+	int reduce(int (&r_picked)[MAX_CONTACTS]) const {
+		if (count <= MAX_CONTACTS) {
+			for (int i = 0; i < count; i++) {
+				r_picked[i] = i;
+			}
+			return count;
+		}
+		r_picked[0] = deepest();
+		r_picked[1] = farthest_from(r_picked[0]);
+		r_picked[2] = widest_triangle(r_picked[0], r_picked[1]);
+		const int triangle[3] = { r_picked[0], r_picked[1], r_picked[2] };
+		r_picked[3] = widest_quad(triangle);
+		return 4;
+	}
+};
+
+void OrblitBodyPair3D::_contact_added_callback(const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B, const Vector3 &normal, void *p_userdata) {
+	Candidates *found = static_cast<Candidates *>(p_userdata);
+	found->pair->contact_added_callback(*found, p_point_A, p_index_A, p_point_B, p_index_B);
+}
+
+void OrblitBodyPair3D::contact_added_callback(Candidates &p_found, const Vector3 &p_point_A, int p_index_A, const Vector3 &p_point_B, int p_index_B) {
+	// The narrow phase pushed the point of A out by the margin. With the gap at the margin the two points meet and
+	// there is no direction to read.
+	const Vector3 axis = p_point_A - p_point_B;
+	const real_t axis_length = axis.length();
+	if (axis_length < CMP_EPSILON2 * 1000.0) {
 		return;
 	}
 
-	contacts[new_index] = contact;
-	contact_count++;
+	Candidates::Point point;
+	point.normal = axis / axis_length;
+	point.depth = axis_length - SPECULATIVE_DISTANCE;
+	point.position = p_point_B;
+	point.local_A = A->get_inv_transform().basis.xform(p_point_A - point.normal * SPECULATIVE_DISTANCE);
+	point.local_B = B->get_inv_transform().basis.xform(p_point_B - offset_B);
+	point.index_A = p_index_A;
+	point.index_B = p_index_B;
+	p_found.add(point);
+}
+
+void OrblitBodyPair3D::add_box_contacts(Candidates &r_found, const OrblitBoxBox3D::Manifold &p_manifold) const {
+	const Basis &to_A = A->get_inv_transform().basis;
+	const Basis &to_B = B->get_inv_transform().basis;
+	for (int i = 0; i < p_manifold.count; i++) {
+		Candidates::Point point;
+		point.normal = p_manifold.normal;
+		point.depth = p_manifold.depth[i];
+		point.position = p_manifold.on_B[i];
+		point.local_A = to_A.xform(p_manifold.on_A[i]);
+		point.local_B = to_B.xform(p_manifold.on_B[i] - offset_B);
+		r_found.add(point);
+	}
+}
+
+void OrblitBodyPair3D::merge_contacts(const Candidates &p_found) {
+	int picked[MAX_CONTACTS];
+	const int picked_count = p_found.reduce(picked);
+
+	// A point near a contact of the last step takes over its impulses, so the stack keeps its warm start.
+	const real_t recycle_radius = space->get_contact_recycle_radius();
+	const real_t recycle_radius_sq = recycle_radius * recycle_radius;
+	bool reused[MAX_CONTACTS] = {};
+	PairContact merged[MAX_CONTACTS];
+	const Basis &to_B = B->get_inv_transform().basis;
+	// The pair's grip carries over while it stays in touch, even as its points come and go.
+	if (contact_count == 0) {
+		central = Friction();
+	}
+
+	for (int i = 0; i < picked_count; i++) {
+		const Candidates::Point &point = p_found.points[picked[i]];
+		PairContact &contact = merged[i];
+		contact.index_A = point.index_A;
+		contact.index_B = point.index_B;
+		contact.local_A = point.local_A;
+		contact.local_B = point.local_B;
+		contact.normal = point.normal;
+		contact.normal_B = to_B.xform(point.normal);
+		contact.used = true;
+
+		for (int j = 0; j < contact_count; j++) {
+			const Contact &old = contacts[j];
+			if (reused[j] || old.local_A.distance_squared_to(point.local_A) >= recycle_radius_sq || old.local_B.distance_squared_to(point.local_B) >= recycle_radius_sq) {
+				continue;
+			}
+			reused[j] = true;
+			contact.acc_normal_impulse = old.acc_normal_impulse;
+			break;
+		}
+	}
+
+	for (int i = 0; i < picked_count; i++) {
+		contacts[i] = merged[i];
+	}
+	contact_count = picked_count;
 }
 
 void OrblitBodyPair3D::validate_contacts() {
@@ -233,30 +362,63 @@ real_t combine_friction(OrblitBody3D *A, OrblitBody3D *B) {
 	return Math::abs(MIN(A->get_friction(), B->get_friction()));
 }
 
-bool OrblitBodyPair3D::setup(real_t p_step) {
-	check_ccd = false;
+// How fast the pair pushes an overlap apart, against the default bias. Two shapes that set their own bias settle on the
+// mean. One that sets it decides alone, because the other has left it to the space.
+real_t combine_bias(const OrblitSpace3D *p_space, const OrblitShape3D *p_A, const OrblitShape3D *p_B) {
+	const real_t bias_A = p_A->get_custom_bias();
+	const real_t bias_B = p_B->get_custom_bias();
+	real_t bias = p_space->get_contact_bias();
+	if (bias_A && bias_B) {
+		bias = 0.5 * (bias_A + bias_B);
+	} else if (bias_A || bias_B) {
+		bias = bias_A + bias_B;
+	}
+	return bias / REFERENCE_BIAS;
+}
 
-	if (!A->interacts_with(B) || A->has_exception(B->get_self()) || B->has_exception(A->get_self())) {
-		collided = false;
+bool OrblitBodyPair3D::_is_turn_near(const Basis &p_from, const Basis &p_to) {
+	real_t turn = 0.0;
+	real_t size = 0.0;
+	for (int i = 0; i < 3; i++) {
+		turn += (p_to.rows[i] - p_from.rows[i]).length_squared();
+		size += p_from.rows[i].length_squared();
+	}
+	return turn <= CACHE_MAX_TURN * size;
+}
+
+bool OrblitBodyPair3D::_is_cache_fresh() const {
+	if (!cache_valid || cached_version_A != A->get_shape_version() || cached_version_B != B->get_shape_version()) {
 		return false;
 	}
-
-	collide_A = (A->get_mode() > PS3DE::BODY_MODE_KINEMATIC) && A->collides_with(B);
-	collide_B = (B->get_mode() > PS3DE::BODY_MODE_KINEMATIC) && B->collides_with(A);
-
-	report_contacts_only = false;
-	if (!collide_A && !collide_B) {
-		if ((A->get_max_contacts_reported() > 0) || (B->get_max_contacts_reported() > 0)) {
-			report_contacts_only = true;
-		} else {
-			collided = false;
-			return false;
-		}
+	// In world units, so a scaled body does not stretch the limit.
+	if ((offset_B - A->get_transform().basis.xform(cached_offset)).length_squared() > CACHE_MAX_TRAVEL_SQ) {
+		return false;
 	}
+	return _is_turn_near(cached_turn, A->get_inv_transform().basis * B->get_transform().basis);
+}
 
-	offset_B = B->get_transform().get_origin() - A->get_transform().get_origin();
+void OrblitBodyPair3D::_turn_normals() {
+	const Basis &basis_B = B->get_transform().basis;
+	for (int i = 0; i < contact_count; i++) {
+		contacts[i].normal = basis_B.xform(contacts[i].normal_B);
+	}
+}
+
+void OrblitBodyPair3D::find_contacts() {
+	cache_valid = true;
+	cached_offset = A->get_inv_transform().basis.xform(offset_B);
+	cached_turn = A->get_inv_transform().basis * B->get_transform().basis;
+	cached_version_A = A->get_shape_version();
+	cached_version_B = B->get_shape_version();
 
 	validate_contacts();
+
+	// The broadphase pairs fat boxes, so most pairs in a pile are near but apart. The shapes' own boxes rule those
+	// out for a fraction of the shape test.
+	if (!A->get_shape_aabb(shape_A).grow(SPECULATIVE_DISTANCE).intersects(B->get_shape_aabb(shape_B))) {
+		collided = false;
+		return;
+	}
 
 	const Vector3 &offset_A = A->get_transform().get_origin();
 	Transform3D xform_Au = Transform3D(A->get_transform().basis, Vector3());
@@ -269,23 +431,208 @@ bool OrblitBodyPair3D::setup(real_t p_step) {
 	OrblitShape3D *shape_A_ptr = A->get_shape(shape_A);
 	OrblitShape3D *shape_B_ptr = B->get_shape(shape_B);
 
-	collided = OrblitCollisionSolver3D::solve_static(shape_A_ptr, xform_A, shape_B_ptr, xform_B, _contact_added_callback, this, &sep_axis);
-
-	if (!collided) {
-		if (A->is_continuous_collision_detection_enabled() && collide_A) {
-			check_ccd = true;
-			return true;
+	Candidates found;
+	found.pair = this;
+	bool solved = false;
+	if (shape_A_ptr->get_type() == PS3DE::SHAPE_BOX && shape_B_ptr->get_type() == PS3DE::SHAPE_BOX) {
+		const OrblitBoxBox3D::Box box_A(xform_A, static_cast<OrblitBoxShape3D *>(shape_A_ptr)->get_half_extents());
+		const OrblitBoxBox3D::Box box_B(xform_B, static_cast<OrblitBoxShape3D *>(shape_B_ptr)->get_half_extents());
+		solved = box_A.is_orthogonal() && box_B.is_orthogonal();
+		if (solved) {
+			OrblitBoxBox3D::Manifold manifold;
+			OrblitBoxBox3D::collide(box_A, box_B, SPECULATIVE_DISTANCE, box_separating_axis, manifold);
+			collided = manifold.touching;
+			add_box_contacts(found, manifold);
 		}
+	}
+	if (!solved) {
+		collided = OrblitCollisionSolver3D::solve_static(shape_A_ptr, xform_A, shape_B_ptr, xform_B, _contact_added_callback, &found, &sep_axis, SPECULATIVE_DISTANCE, 0.0);
+	}
+	if (found.count > 0) {
+		merge_contacts(found);
+	}
+}
 
-		if (B->is_continuous_collision_detection_enabled() && collide_B) {
-			check_ccd = true;
-			return true;
-		}
+bool OrblitBodyPair3D::setup(real_t p_step) {
+	check_ccd = false;
 
+	if (!A->interacts_with(B) || A->has_exception(B->get_self()) || B->has_exception(A->get_self())) {
+		collided = false;
+		cache_valid = false;
 		return false;
 	}
 
+	collide_A = (A->get_mode() > PS3DE::BODY_MODE_KINEMATIC) && A->collides_with(B);
+	collide_B = (B->get_mode() > PS3DE::BODY_MODE_KINEMATIC) && B->collides_with(A);
+
+	report_contacts_only = false;
+	if (!collide_A && !collide_B) {
+		if ((A->get_max_contacts_reported() > 0) || (B->get_max_contacts_reported() > 0)) {
+			report_contacts_only = true;
+		} else {
+			collided = false;
+			cache_valid = false;
+			return false;
+		}
+	}
+
+	offset_B = B->get_transform().get_origin() - A->get_transform().get_origin();
+
+	if (_is_cache_fresh()) {
+		_turn_normals();
+	} else {
+		find_contacts();
+	}
+
+	if (!collided) {
+		check_ccd = (A->is_continuous_collision_detection_enabled() && collide_A) || (B->is_continuous_collision_detection_enabled() && collide_B);
+		set_pre_solve_needed(check_ccd);
+		return check_ccd;
+	}
+
+	prepare_contacts();
+	prepare_response(p_step);
+
+	bool drawn = false;
+#ifdef DEBUG_ENABLED
+	drawn = space->is_debugging_contacts();
+#endif
+	set_pre_solve_needed(drawn || report_contacts_only || A->can_report_contacts() || B->can_report_contacts());
 	return true;
+}
+
+void OrblitBodyPair3D::build_row(Row &r_row, const Vector3 &p_direction, const Vector3 &p_rA, const Vector3 &p_rB) const {
+	r_row.direction = p_direction;
+	r_row.arm_A = p_rA.cross(p_direction);
+	r_row.arm_B = p_rB.cross(p_direction);
+	r_row.spin_A = collide_A ? A->get_inv_inertia_tensor().xform(r_row.arm_A) : Vector3();
+	r_row.spin_B = collide_B ? B->get_inv_inertia_tensor().xform(r_row.arm_B) : Vector3();
+	r_row.mass = 1.0 / (inv_mass_A + inv_mass_B + r_row.arm_A.dot(r_row.spin_A) + r_row.arm_B.dot(r_row.spin_B));
+}
+
+void OrblitBodyPair3D::build_friction(const Vector3 &p_normal, const Vector3 &p_rA, const Vector3 &p_rB) {
+	// Any two directions across the normal do. Cross with the axis the normal leans on least, so the result never
+	// collapses.
+	const Vector3 &n = p_normal;
+	const Vector3 least_axis = Math::abs(n.x) <= Math::abs(n.y) && Math::abs(n.x) <= Math::abs(n.z) ? Vector3(1, 0, 0) : (Math::abs(n.y) <= Math::abs(n.z) ? Vector3(0, 1, 0) : Vector3(0, 0, 1));
+	const Vector3 tangent_0 = n.cross(least_axis).normalized();
+	Row &row_0 = central.tangents[0];
+	Row &row_1 = central.tangents[1];
+	build_row(row_0, tangent_0, p_rA, p_rB);
+	build_row(row_1, n.cross(tangent_0), p_rA, p_rB);
+
+	// A push along one tangent also turns the bodies, which moves the point along the other. Invert the 2x2 the
+	// two make together so one solve stops both.
+	const real_t k_00 = 1.0 / row_0.mass;
+	const real_t k_11 = 1.0 / row_1.mass;
+	const real_t k_01 = row_0.arm_A.dot(row_1.spin_A) + row_0.arm_B.dot(row_1.spin_B);
+	const real_t det = k_00 * k_11 - k_01 * k_01;
+	const real_t inv_det = det > 0.0 ? 1.0 / det : 0.0;
+	central.mass[0] = k_11 * inv_det;
+	central.mass[1] = -k_01 * inv_det;
+	central.mass[2] = k_00 * inv_det;
+
+	Row &twist = central.twist;
+	twist.direction = Vector3();
+	twist.arm_A = n;
+	twist.arm_B = n;
+	twist.spin_A = collide_A ? A->get_inv_inertia_tensor().xform(n) : Vector3();
+	twist.spin_B = collide_B ? B->get_inv_inertia_tensor().xform(n) : Vector3();
+	const real_t k_twist = n.dot(twist.spin_A) + n.dot(twist.spin_B);
+	twist.mass = k_twist > 0.0 ? 1.0 / k_twist : 0.0;
+}
+
+Vector3 OrblitBodyPair3D::get_friction_impulse() const {
+	return central.tangents[0].direction * central.acc[0] + central.tangents[1].direction * central.acc[1];
+}
+
+void OrblitBodyPair3D::prepare_contacts() {
+	inv_mass_A = collide_A ? A->get_inv_mass() : 0.0;
+	inv_mass_B = collide_B ? B->get_inv_mass() : 0.0;
+	friction = combine_friction(A, B);
+	push_scale = combine_bias(space, A->get_shape(shape_A), B->get_shape(shape_B));
+
+	const Basis &basis_A = A->get_transform().basis;
+	const Basis &basis_B = B->get_transform().basis;
+	Vector3 normal, centre_A, centre_B;
+	real_t weight_sum = 0.0;
+
+	for (int i = 0; i < contact_count; i++) {
+		PairContact &c = contacts[i];
+
+		const Vector3 global_A = basis_A.xform(c.local_A);
+		const Vector3 global_B = basis_B.xform(c.local_B) + offset_B;
+
+		c.depth = (global_A - global_B).dot(c.normal);
+		c.rA = global_A - A->get_center_of_mass();
+		c.rB = global_B - B->get_center_of_mass() - offset_B;
+
+		if (report_contacts_only) {
+			continue;
+		}
+
+		build_row(c.normal_row, c.normal, c.rA, c.rB);
+
+		// A point near the edge of the speculative band barely grips, so it barely moves the center. box3d weighs
+		// its points the same way.
+		const real_t weight = CLAMP(2.0 + c.depth / SPECULATIVE_DISTANCE, 1e-10, 1.0);
+		normal += c.normal * weight;
+		centre_A += c.rA * weight;
+		centre_B += c.rB * weight;
+		weight_sum += weight;
+	}
+
+	if (weight_sum == 0.0) {
+		return;
+	}
+
+	centre_A /= weight_sum;
+	centre_B /= weight_sum;
+	for (int i = 0; i < contact_count; i++) {
+		contacts[i].lever = contacts[i].rA.distance_to(centre_A);
+	}
+
+	// The grip of the last step came in another pair of tangents. Project it on these, which also drops what
+	// leaked along the normal.
+	const Vector3 old_impulse = get_friction_impulse();
+	build_friction(normal.normalized(), centre_A, centre_B);
+	central.acc[0] = old_impulse.dot(central.tangents[0].direction);
+	central.acc[1] = old_impulse.dot(central.tangents[1].direction);
+}
+
+void OrblitBodyPair3D::prepare_response(real_t p_step) {
+	const real_t inv_dt = 1.0 / p_step;
+
+	real_t total_normal = 0.0;
+	for (int i = 0; i < contact_count; i++) {
+		total_normal += contacts[i].acc_normal_impulse;
+	}
+	// Each contact reports the share of the pair's grip its normal impulse carries.
+	const Vector3 friction_share = total_normal > 0.0 ? get_friction_impulse() / total_normal : Vector3();
+	const real_t bounce = combine_bounce(A, B);
+
+	for (int i = 0; i < contact_count; i++) {
+		PairContact &c = contacts[i];
+		c.acc_impulse = -(c.normal + friction_share) * c.acc_normal_impulse;
+
+		c.bounce = bounce;
+		real_t approach = 0.0;
+		if (bounce) {
+			const Vector3 crA = A->get_prev_angular_velocity().cross(c.rA);
+			const Vector3 crB = B->get_prev_angular_velocity().cross(c.rB);
+			const Vector3 dv = B->get_prev_linear_velocity() + crB - A->get_prev_linear_velocity() - crA;
+			approach = dv.dot(c.normal);
+			c.bounce = bounce * approach;
+		}
+
+		if (c.depth < 0.0) {
+			// Not touching yet. Close the gap this step but no further, unless the pair arrives fast enough to bounce.
+			const real_t gap_speed = -c.depth * inv_dt;
+			if (approach > -gap_speed) {
+				c.bounce = gap_speed;
+			}
+		}
+	}
 }
 
 bool OrblitBodyPair3D::pre_solve(real_t p_step) {
@@ -311,54 +658,19 @@ bool OrblitBodyPair3D::pre_solve(real_t p_step) {
 		return false;
 	}
 
-	real_t max_penetration = space->get_contact_max_allowed_penetration();
-
-	real_t bias = 0.8;
-
-	OrblitShape3D *shape_A_ptr = A->get_shape(shape_A);
-	OrblitShape3D *shape_B_ptr = B->get_shape(shape_B);
-
-	if (shape_A_ptr->get_custom_bias() || shape_B_ptr->get_custom_bias()) {
-		if (shape_A_ptr->get_custom_bias() == 0) {
-			bias = shape_B_ptr->get_custom_bias();
-		} else if (shape_B_ptr->get_custom_bias() == 0) {
-			bias = shape_A_ptr->get_custom_bias();
-		} else {
-			bias = (shape_B_ptr->get_custom_bias() + shape_A_ptr->get_custom_bias()) * 0.5;
-		}
-	}
-
-	real_t inv_dt = 1.0 / p_step;
-
+	const Vector3 &offset_A = A->get_transform().get_origin();
 	bool do_process = false;
 
-	const Vector3 &offset_A = A->get_transform().get_origin();
-
-	const Basis &basis_A = A->get_transform().basis;
-	const Basis &basis_B = B->get_transform().basis;
-
-	Basis zero_basis;
-	zero_basis.set_zero();
-
-	const Basis &inv_inertia_tensor_A = collide_A ? A->get_inv_inertia_tensor() : zero_basis;
-	const Basis &inv_inertia_tensor_B = collide_B ? B->get_inv_inertia_tensor() : zero_basis;
-
-	real_t inv_mass_A = collide_A ? A->get_inv_mass() : 0.0;
-	real_t inv_mass_B = collide_B ? B->get_inv_mass() : 0.0;
-
 	for (int i = 0; i < contact_count; i++) {
-		Contact &c = contacts[i];
-		c.active = false;
+		const PairContact &c = contacts[i];
+		const real_t depth = c.depth;
 
-		Vector3 global_A = basis_A.xform(c.local_A);
-		Vector3 global_B = basis_B.xform(c.local_B) + offset_B;
-
-		Vector3 axis = global_A - global_B;
-		real_t depth = axis.dot(c.normal);
-
-		if (depth <= 0.0) {
+		if (depth <= 0.0 && report_contacts_only) {
 			continue;
 		}
+
+		const Vector3 global_A = c.rA + A->get_center_of_mass();
+		const Vector3 global_B = c.rB + B->get_center_of_mass() + offset_B;
 
 #ifdef DEBUG_ENABLED
 		if (space->is_debugging_contacts()) {
@@ -367,26 +679,7 @@ bool OrblitBodyPair3D::pre_solve(real_t p_step) {
 		}
 #endif
 
-		c.rA = global_A - A->get_center_of_mass();
-		c.rB = global_B - B->get_center_of_mass() - offset_B;
-
-		// Precompute normal mass, tangent mass, and bias.
-		Vector3 inertia_A = inv_inertia_tensor_A.xform(c.rA.cross(c.normal));
-		Vector3 inertia_B = inv_inertia_tensor_B.xform(c.rB.cross(c.normal));
-		real_t kNormal = inv_mass_A + inv_mass_B;
-		kNormal += c.normal.dot(inertia_A.cross(c.rA)) + c.normal.dot(inertia_B.cross(c.rB));
-		c.mass_normal = 1.0f / kNormal;
-
-		c.bias = -bias * inv_dt * MIN(0.0f, -depth + max_penetration);
-		c.depth = depth;
-
-		Vector3 j_vec = c.normal * c.acc_normal_impulse + c.acc_tangent_impulse;
-
-		c.acc_impulse -= j_vec;
-
-		// contact query reporting...
-
-		if (A->can_report_contacts() || B->can_report_contacts()) {
+		if (depth > 0.0 && (A->can_report_contacts() || B->can_report_contacts())) {
 			Vector3 crB = B->get_angular_velocity().cross(c.rB) + B->get_linear_velocity();
 			Vector3 crA = A->get_angular_velocity().cross(c.rA) + A->get_linear_velocity();
 
@@ -404,169 +697,39 @@ bool OrblitBodyPair3D::pre_solve(real_t p_step) {
 			continue;
 		}
 
-		c.active = true;
 		do_process = true;
-
-		if (collide_A) {
-			A->apply_impulse(-j_vec, c.rA + A->get_center_of_mass());
-		}
-		if (collide_B) {
-			B->apply_impulse(j_vec, c.rB + B->get_center_of_mass());
-		}
-
-		c.bounce = combine_bounce(A, B);
-		if (c.bounce) {
-			Vector3 crA = A->get_prev_angular_velocity().cross(c.rA);
-			Vector3 crB = B->get_prev_angular_velocity().cross(c.rB);
-			Vector3 dv = B->get_prev_linear_velocity() + crB - A->get_prev_linear_velocity() - crA;
-			c.bounce = c.bounce * dv.dot(c.normal);
-		}
 	}
 
 	return do_process;
 }
 
-void OrblitBodyPair3D::solve(real_t p_step) {
-	if (!collided) {
-		return;
-	}
-
-	const real_t max_bias_av = MAX_BIAS_ROTATION / p_step;
-
-	Basis zero_basis;
-	zero_basis.set_zero();
-
-	const Basis &inv_inertia_tensor_A = collide_A ? A->get_inv_inertia_tensor() : zero_basis;
-	const Basis &inv_inertia_tensor_B = collide_B ? B->get_inv_inertia_tensor() : zero_basis;
-
-	real_t inv_mass_A = collide_A ? A->get_inv_mass() : 0.0;
-	real_t inv_mass_B = collide_B ? B->get_inv_mass() : 0.0;
+void OrblitBodyPair3D::write_contacts(OrblitContactSolver3D::Pair &r_pair) const {
+	r_pair.inv_mass_A = inv_mass_A;
+	r_pair.inv_mass_B = inv_mass_B;
+	r_pair.friction = friction;
+	r_pair.push_scale = float(push_scale);
+	r_pair.point_count = contact_count;
+	r_pair.central = central;
 
 	for (int i = 0; i < contact_count; i++) {
-		Contact &c = contacts[i];
-		if (!c.active) {
-			continue;
-		}
+		const PairContact &c = contacts[i];
+		OrblitContactSolver3D::Point &p = r_pair.points[i];
+		p.normal = c.normal_row;
+		p.lever = c.lever;
+		p.separation = -c.depth;
+		// The soft step closes a gap from the separation. A positive bounce here is the gap speed for the split
+		// impulse solve.
+		p.bounce = MIN(c.bounce, real_t(0.0));
+		p.acc_normal = c.acc_normal_impulse;
+	}
+}
 
-		c.active = false; //try to deactivate, will activate itself if still needed
-
-		//bias impulse
-
-		Vector3 crbA = A->get_biased_angular_velocity().cross(c.rA);
-		Vector3 crbB = B->get_biased_angular_velocity().cross(c.rB);
-		Vector3 dbv = B->get_biased_linear_velocity() + crbB - A->get_biased_linear_velocity() - crbA;
-
-		real_t vbn = dbv.dot(c.normal);
-
-		if (Math::abs(-vbn + c.bias) > MIN_VELOCITY) {
-			real_t jbn = (-vbn + c.bias) * c.mass_normal;
-			real_t jbnOld = c.acc_bias_impulse;
-			c.acc_bias_impulse = MAX(jbnOld + jbn, 0.0f);
-
-			Vector3 jb = c.normal * (c.acc_bias_impulse - jbnOld);
-
-			if (collide_A) {
-				A->apply_bias_impulse(-jb, c.rA + A->get_center_of_mass(), max_bias_av);
-			}
-			if (collide_B) {
-				B->apply_bias_impulse(jb, c.rB + B->get_center_of_mass(), max_bias_av);
-			}
-
-			crbA = A->get_biased_angular_velocity().cross(c.rA);
-			crbB = B->get_biased_angular_velocity().cross(c.rB);
-			dbv = B->get_biased_linear_velocity() + crbB - A->get_biased_linear_velocity() - crbA;
-
-			vbn = dbv.dot(c.normal);
-
-			if (Math::abs(-vbn + c.bias) > MIN_VELOCITY) {
-				real_t jbn_com = (-vbn + c.bias) / (inv_mass_A + inv_mass_B);
-				real_t jbnOld_com = c.acc_bias_impulse_center_of_mass;
-				c.acc_bias_impulse_center_of_mass = MAX(jbnOld_com + jbn_com, 0.0f);
-
-				Vector3 jb_com = c.normal * (c.acc_bias_impulse_center_of_mass - jbnOld_com);
-
-				if (collide_A) {
-					A->apply_bias_impulse(-jb_com, A->get_center_of_mass(), 0.0f);
-				}
-				if (collide_B) {
-					B->apply_bias_impulse(jb_com, B->get_center_of_mass(), 0.0f);
-				}
-			}
-
-			c.active = true;
-		}
-
-		Vector3 crA = A->get_angular_velocity().cross(c.rA);
-		Vector3 crB = B->get_angular_velocity().cross(c.rB);
-		Vector3 dv = B->get_linear_velocity() + crB - A->get_linear_velocity() - crA;
-
-		//normal impulse
-		real_t vn = dv.dot(c.normal);
-
-		if (Math::abs(vn) > MIN_VELOCITY) {
-			real_t jn = -(c.bounce + vn) * c.mass_normal;
-			real_t jnOld = c.acc_normal_impulse;
-			c.acc_normal_impulse = MAX(jnOld + jn, 0.0f);
-
-			Vector3 j = c.normal * (c.acc_normal_impulse - jnOld);
-
-			if (collide_A) {
-				A->apply_impulse(-j, c.rA + A->get_center_of_mass());
-			}
-			if (collide_B) {
-				B->apply_impulse(j, c.rB + B->get_center_of_mass());
-			}
-			c.acc_impulse -= j;
-
-			c.active = true;
-		}
-
-		//friction impulse
-
-		real_t friction = combine_friction(A, B);
-
-		Vector3 lvA = A->get_linear_velocity() + A->get_angular_velocity().cross(c.rA);
-		Vector3 lvB = B->get_linear_velocity() + B->get_angular_velocity().cross(c.rB);
-
-		Vector3 dtv = lvB - lvA;
-		real_t tn = c.normal.dot(dtv);
-
-		// tangential velocity
-		Vector3 tv = dtv - c.normal * tn;
-		real_t tvl = tv.length();
-
-		if (tvl > MIN_VELOCITY) {
-			tv /= tvl;
-
-			Vector3 temp1 = inv_inertia_tensor_A.xform(c.rA.cross(tv));
-			Vector3 temp2 = inv_inertia_tensor_B.xform(c.rB.cross(tv));
-
-			real_t t = -tvl / (inv_mass_A + inv_mass_B + tv.dot(temp1.cross(c.rA) + temp2.cross(c.rB)));
-
-			Vector3 jt = t * tv;
-
-			Vector3 jtOld = c.acc_tangent_impulse;
-			c.acc_tangent_impulse += jt;
-
-			real_t fi_len = c.acc_tangent_impulse.length();
-			real_t jtMax = c.acc_normal_impulse * friction;
-
-			if (fi_len > CMP_EPSILON && fi_len > jtMax) {
-				c.acc_tangent_impulse *= jtMax / fi_len;
-			}
-
-			jt = c.acc_tangent_impulse - jtOld;
-
-			if (collide_A) {
-				A->apply_impulse(-jt, c.rA + A->get_center_of_mass());
-			}
-			if (collide_B) {
-				B->apply_impulse(jt, c.rB + B->get_center_of_mass());
-			}
-			c.acc_impulse -= jt;
-
-			c.active = true;
-		}
+void OrblitBodyPair3D::read_contacts(const OrblitContactSolver3D::Pair &p_pair) {
+	central.acc[0] = p_pair.central.acc[0];
+	central.acc[1] = p_pair.central.acc[1];
+	central.acc_twist = p_pair.central.acc_twist;
+	for (int i = 0; i < contact_count; i++) {
+		contacts[i].acc_normal_impulse = p_pair.points[i].acc_normal;
 	}
 }
 
@@ -577,8 +740,8 @@ OrblitBodyPair3D::OrblitBodyPair3D(OrblitBody3D *p_A, int p_shape_A, OrblitBody3
 	shape_A = p_shape_A;
 	shape_B = p_shape_B;
 	space = A->get_space();
-	A->add_constraint(this, 0);
-	B->add_constraint(this, 1);
+	A->add_constraint(this);
+	B->add_constraint(this);
 }
 
 OrblitBodyPair3D::~OrblitBodyPair3D() {
@@ -953,7 +1116,7 @@ OrblitBodySoftBodyPair3D::OrblitBodySoftBodyPair3D(OrblitBody3D *p_A, int p_shap
 	soft_body = p_B;
 	body_shape = p_shape_A;
 	space = p_A->get_space();
-	body->add_constraint(this, 0);
+	body->add_constraint(this);
 	soft_body->add_constraint(this);
 }
 

@@ -177,6 +177,8 @@ void OrblitBody3D::set_param(PS3DE::BodyParameter p_param, const Variant &p_valu
 			ERR_FAIL_COND(mass_value <= 0);
 			mass = mass_value;
 			if (mode >= PS3DE::BODY_MODE_RIGID) {
+				// The queued update recomputes inertia. An impulse applied before the next step needs the new mass.
+				_inv_mass = 1.0 / mass;
 				_mass_properties_changed();
 			}
 		} break;
@@ -655,10 +657,6 @@ void OrblitBody3D::integrate_velocities(real_t p_step) {
 
 	ERR_FAIL_NULL(get_space());
 
-	if (fi_callback_data || body_state_callback.is_valid()) {
-		get_space()->body_add_to_state_query_list(&direct_state_query_list);
-	}
-
 	//apply axis lock linear
 	for (int i = 0; i < 3; i++) {
 		if (is_axis_locked((PS3DE::BodyAxis)(1 << i))) {
@@ -708,24 +706,31 @@ void OrblitBody3D::integrate_velocities(real_t p_step) {
 
 	transform_new.origin += total_linear_velocity * p_step;
 
-	_set_transform(transform_new);
+	_set_transform(transform_new, false);
+	_fit_shapes();
 	_set_inv_transform(get_transform().inverse());
 
 	_update_transform_dependent();
 }
 
+void OrblitBody3D::commit_move() {
+	if (mode == PS3DE::BODY_MODE_STATIC || !get_space()) {
+		return;
+	}
+	if (fi_callback_data || body_state_callback.is_valid()) {
+		get_space()->body_add_to_state_query_list(&direct_state_query_list);
+	}
+	_update_broadphase();
+}
+
 void OrblitBody3D::wakeup_neighbours() {
-	for (const KeyValue<OrblitConstraint3D *, int> &E : constraint_map) {
-		const OrblitConstraint3D *c = E.key;
+	for (const OrblitConstraint3D *c : constraints) {
 		OrblitBody3D **n = c->get_body_ptr();
 		int bc = c->get_body_count();
 
 		for (int i = 0; i < bc; i++) {
-			if (i == E.value) {
-				continue;
-			}
 			OrblitBody3D *b = n[i];
-			if (b->mode < PS3DE::BODY_MODE_RIGID) {
+			if (b == this || b->mode < PS3DE::BODY_MODE_RIGID) {
 				continue;
 			}
 

@@ -37,23 +37,34 @@ private:
 		Transform3D xform_inv;
 		OrblitBroadPhase3D::ID bpid;
 		AABB aabb_cache; //for rayqueries
+		// The broadphase holds this fat box, so small moves inside it skip the tree and the re-pairing.
+		AABB broadphase_aabb;
 		real_t area_cache = 0.0;
 		OrblitShape3D *shape = nullptr;
 		bool disabled = false;
 	};
 
 	Vector<Shape> shapes;
+	// Counts shape changes, so a pair knows when the contacts it kept no longer fit the shapes.
+	uint32_t shape_version = 0;
 	OrblitSpace3D *space = nullptr;
 	Transform3D transform;
 	Transform3D inv_transform;
 	bool _static = true;
+	// A shape left its broadphase box, and the broadphase has not heard yet.
+	bool broadphase_stale = false;
 
 	SelfList<OrblitCollisionObject3D> pending_shape_update_list;
 
 	AABB _get_shape_broadphase_aabb(const Shape &p_shape) const;
 	void _update_shapes();
+	void _move_shape_in_broadphase(int p_index, const AABB &p_aabb);
 
 protected:
+	// Fits the shape boxes to the transform. It touches nothing shared, so many objects can run it at once.
+	void _fit_shapes();
+	// Hands the broadphase every shape that left its box. The broadphase is shared, so one thread runs this.
+	void _update_broadphase();
 	void _update_shapes_with_motion(const Vector3 &p_motion);
 	void _unregister_shapes();
 
@@ -92,6 +103,7 @@ public:
 	void set_shape(int p_index, OrblitShape3D *p_shape);
 	void set_shape_transform(int p_index, const Transform3D &p_transform);
 	_FORCE_INLINE_ int get_shape_count() const { return shapes.size(); }
+	_FORCE_INLINE_ uint32_t get_shape_version() const { return shape_version; }
 	_FORCE_INLINE_ OrblitShape3D *get_shape(int p_index) const {
 		CRASH_BAD_INDEX(p_index, shapes.size());
 		return shapes[p_index].shape;
