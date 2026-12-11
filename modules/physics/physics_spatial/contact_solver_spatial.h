@@ -127,6 +127,15 @@ public:
 		WidePoint points[MAX_POINTS];
 	};
 
+	// How stiff and how damped the springs are, from the project settings.
+	struct Springs {
+		float contact_hertz = 0.0f;
+		float contact_damping_ratio = 0.0f;
+		float push_speed = 0.0f; // The fastest the contact spring pushes two overlapping bodies apart.
+		float joint_hertz = 0.0f;
+		float joint_damping_ratio = 0.0f;
+	};
+
 	// A spring of a given frequency and damping ratio, worked into the substep so it stays stable at any length.
 	struct Softness {
 		float bias_rate = 0.0f; // Times the separation, the speed that closes it. The mass scale is folded in.
@@ -142,6 +151,8 @@ public:
 		float inv_length = 0.0f;
 		uint32_t count = 1; // Substeps in the step.
 		float hertz = 0.0f; // The spring between two bodies the pair pushes, before any load stiffens it.
+		float damping_ratio = 0.0f;
+		float push_speed = 0.0f;
 		Softness dynamic;
 		// Against a body the pair does not push. Stiffer, so a pile does not sink into the floor.
 		Softness fixed;
@@ -276,7 +287,7 @@ private:
 	void _solve_joints(uint32_t in_begin, uint32_t in_end_arg, uint32_t in_pass, bool in_backward);
 	void _move_joint_bodies(uint32_t in_begin, uint32_t in_end_arg);
 	void _run_joints(uint32_t in_pass);
-	void _plan_passes(real_t in_delta_arg, int in_iterations);
+	void _plan_passes(real_t in_delta_arg, int in_iterations, const Springs &in_springs);
 	void _run_pass(uint32_t in_begin, uint32_t in_end_arg, uint32_t in_pass);
 	void _wait_for(uint32_t in_done) const;
 	void _run_chunk(uint32_t in_index);
@@ -291,5 +302,5 @@ public:
 	// Takes a joint whose setup has run, with its two bodies. The solve warm starts it.
 	void add_joint(Joint *in_joint, OrblitBody3D *in_body_A, OrblitBody3D *in_body_B, int in_priority);
 	// Solves the pairs and joints, then hands the velocities back to the bodies and the impulses back to the pairs.
-	void solve(real_t in_delta_arg, int in_iterations, OrblitCrew3D &in_crew);
+	void solve(real_t in_delta_arg, int in_iterations, const Springs &in_springs, OrblitCrew3D &in_crew);
 };
