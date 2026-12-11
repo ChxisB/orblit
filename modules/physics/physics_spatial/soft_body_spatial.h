@@ -29,17 +29,14 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 		Vector3 n; // Normal
 		real_t area = 0.0; // Area
 		real_t im = 0.0; // 1/mass
-		DynamicBVH::ID leaf; // Leaf data
 		uint32_t index = 0;
 	};
 
 	struct Link {
-		Vector3 c3; // gradient
 		Node *n[2] = { nullptr, nullptr }; // Node pointers
 		real_t rl = 0.0; // Rest length
 		real_t c0 = 0.0; // (ima+imb)*kLST
 		real_t c1 = 0.0; // rl^2
-		real_t c2 = 0.0; // |gradient|^2/c0
 	};
 
 	struct Face {
@@ -51,18 +48,34 @@ class OrblitSoftBody3D : public OrblitCollisionObject3D {
 		uint32_t index = 0;
 	};
 
+	// A surface a node must stay above. The pair of a static or kinematic body and this soft body makes one for
+	// each contact, and the substeps push the node out of it.
+	// shortcut: the plane is fixed for the step and a kinematic body moves on after it is made, so a fast platform is
+	// one step ahead of its planes, move the plane with the body when that shows.
+	struct NodePlane {
+		uint32_t node = 0;
+		Vector3 normal;
+		real_t offset = 0.0; // The node's position along the normal must not drop below this.
+		real_t friction = 0.0;
+	};
+
 	LocalVector<Node> nodes;
 	LocalVector<Link> links;
 	LocalVector<Face> faces;
+	LocalVector<NodePlane> planes;
 
-	DynamicBVH node_tree;
 	DynamicBVH face_tree;
 
 	LocalVector<uint32_t> map_visual_to_physics;
 
 	AABB bounds;
+	// The node bounds the broadphase box was last built from. A node outside it needs a new box, however
+	// slowly it got there, so a slow fall cannot leave the box behind.
+	AABB shape_bounds;
+	real_t step_delta = 0.0; // The last step, which sets how far a node reaches.
 
-	real_t collision_margin = 0.05;
+	// Every node collides as a sphere of this radius, so a node rests this far from a surface.
+	const real_t point_radius;
 
 	real_t total_mass = 1.0;
 	real_t inv_total_mass = 1.0;
@@ -133,6 +146,8 @@ public:
 	virtual void set_space(OrblitSpace3D *p_space) override;
 
 	void set_mesh(RID p_mesh);
+	// Builds the body from triangles with no render mesh. Tests and tools use it.
+	void set_trimesh(const Vector<int> &p_indices, const Vector<Vector3> &p_vertices);
 
 	void update_rendering_system(PhysicsSystem3DRenderingSystemHandler *p_rendering_system_handler);
 
@@ -166,8 +181,7 @@ public:
 	_FORCE_INLINE_ real_t get_total_mass() const { return total_mass; }
 	_FORCE_INLINE_ real_t get_total_inv_mass() const { return inv_total_mass; }
 
-	void set_collision_margin(real_t p_val);
-	_FORCE_INLINE_ real_t get_collision_margin() const { return collision_margin; }
+	_FORCE_INLINE_ real_t get_point_radius() const { return point_radius; }
 
 	void set_linear_stiffness(real_t p_val);
 	_FORCE_INLINE_ real_t get_linear_stiffness() const { return linear_stiffness; }
@@ -184,10 +198,11 @@ public:
 	void set_drag_coefficient(real_t p_val);
 	_FORCE_INLINE_ real_t get_drag_coefficient() const { return drag_coefficient; }
 
+	void add_node_plane(uint32_t p_node, const Vector3 &p_normal, real_t p_offset, real_t p_friction);
+
 	void predict_motion(real_t p_delta);
 	void solve_constraints(real_t p_delta);
 
-	_FORCE_INLINE_ uint32_t get_node_index(void *p_node) const { return static_cast<Node *>(p_node)->index; }
 	_FORCE_INLINE_ uint32_t get_face_index(void *p_face) const { return static_cast<Face *>(p_face)->index; }
 
 	// Return true to stop the query.
@@ -215,15 +230,15 @@ private:
 	void apply_forces(const LocalVector<OrblitArea3D *> &p_wind_areas);
 
 	bool create_from_trimesh(const Vector<int> &p_indices, const Vector<Vector3> &p_vertices);
-	void generate_bending_constraints(int p_distance);
+	void generate_bending_constraints();
 	void reoptimize_link_order();
 	void append_link(uint32_t p_node1, uint32_t p_node2);
 	void append_face(uint32_t p_node1, uint32_t p_node2, uint32_t p_node3);
 
-	void solve_links(real_t kst, real_t ti);
+	void solve_links();
+	void project_planes();
 
 	void initialize_face_tree();
-	void update_face_tree(real_t p_delta);
 
 	void initialize_shape(bool p_force_move = true);
 	void deinitialize_shape();

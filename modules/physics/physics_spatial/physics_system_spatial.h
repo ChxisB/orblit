@@ -41,6 +41,8 @@ class OrblitPhysicsSystem3D : public PhysicsSystem3D {
 	void _update_shapes();
 
 	static OrblitPhysicsSystem3D *orblit_singleton;
+	// The system that was current when this one was made. A test builds a second system next to the global one.
+	OrblitPhysicsSystem3D *previous_singleton = nullptr;
 
 public:
 	struct CollCbkData {
@@ -280,6 +282,8 @@ public:
 	virtual real_t soft_body_get_drag_coefficient(RID p_body) const override;
 
 	virtual void soft_body_set_mesh(RID p_body, RID p_mesh) override;
+	// Not part of PhysicsSystem3D, because a game gives a mesh and only tests give triangles.
+	void soft_body_set_trimesh(RID p_body, const Vector<int> &p_indices, const Vector<Vector3> &p_vertices);
 
 	virtual AABB soft_body_get_bounds(RID p_body) const override;
 
@@ -362,5 +366,5 @@ public:
 	int get_process_info(PS3DE::ProcessInfo p_info) override;
 
 	OrblitPhysicsSystem3D(bool p_using_threads = false);
-	~OrblitPhysicsSystem3D() {}
+	~OrblitPhysicsSystem3D();
 };

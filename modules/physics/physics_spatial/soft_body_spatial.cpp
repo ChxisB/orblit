@@ -5,6 +5,7 @@
 
 #include "space_spatial.h"
 
+#include "core/config/project_settings.h"
 #include "core/math/geometry_spatial.h"
 #include "systems/physics_spatial/physics_system_spatial_rendering_system_handler.h"
 #include "systems/rendering/rendering_system.h"
@@ -29,6 +30,7 @@ subject to the following restrictions:
 
 OrblitSoftBody3D::OrblitSoftBody3D() :
 		OrblitCollisionObject3D(TYPE_SOFT_BODY),
+		point_radius(MAX(real_t(GLOBAL_GET("physics/spatial/soft_body/point_radius")), 0.0)),
 		active_list(this) {
 	_set_static(false);
 }
@@ -39,11 +41,9 @@ void OrblitSoftBody3D::_shapes_changed() {
 void OrblitSoftBody3D::set_state(PS3DE::BodyState p_state, const Variant &p_variant) {
 	switch (p_state) {
 		case PS3DE::BODY_STATE_TRANSFORM: {
-			_set_transform(p_variant);
-			_set_inv_transform(get_transform().inverse());
-
-			apply_nodes_transform(get_transform());
-
+			// The nodes live in world space. The object keeps an identity transform, so its broadphase box is the node
+			// bounds as they are and not the bounds moved a second time.
+			apply_nodes_transform(p_variant);
 		} break;
 		case PS3DE::BODY_STATE_LINEAR_VELOCITY: {
 			// Not supported.
@@ -128,6 +128,14 @@ void OrblitSoftBody3D::set_mesh(RID p_mesh) {
 	}
 }
 
+void OrblitSoftBody3D::set_trimesh(const Vector<int> &p_indices, const Vector<Vector3> &p_vertices) {
+	destroy();
+
+	if (!create_from_trimesh(p_indices, p_vertices)) {
+		destroy();
+	}
+}
+
 void OrblitSoftBody3D::update_rendering_system(PhysicsSystem3DRenderingSystemHandler *p_rendering_system_handler) {
 	if (soft_mesh.is_null()) {
 		return;
@@ -169,9 +177,6 @@ void OrblitSoftBody3D::update_normals_and_centroids() {
 }
 
 void OrblitSoftBody3D::update_bounds() {
-	AABB prev_bounds = bounds;
-	prev_bounds.grow_by(collision_margin);
-
 	bounds = AABB();
 
 	const uint32_t nodes_count = nodes.size();
@@ -184,7 +189,7 @@ void OrblitSoftBody3D::update_bounds() {
 	bool moved = false;
 	for (uint32_t node_index = 0; node_index < nodes_count; ++node_index) {
 		const Node &node = nodes[node_index];
-		if (!prev_bounds.has_point(node.x)) {
+		if (!shape_bounds.has_point(node.x)) {
 			moved = true;
 		}
 		if (first) {
@@ -266,22 +271,15 @@ void OrblitSoftBody3D::update_link_constants() {
 }
 
 void OrblitSoftBody3D::apply_nodes_transform(const Transform3D &p_transform) {
-	if (soft_mesh.is_null()) {
+	if (nodes.is_empty()) {
 		return;
 	}
 
-	uint32_t node_count = nodes.size();
-	Vector3 leaf_size = Vector3(collision_margin, collision_margin, collision_margin) * 2.0;
-	for (uint32_t node_index = 0; node_index < node_count; ++node_index) {
-		Node &node = nodes[node_index];
-
+	for (Node &node : nodes) {
 		node.x = p_transform.xform(node.x);
 		node.q = node.x;
 		node.v = Vector3();
 		node.bv = Vector3();
-
-		AABB node_aabb(node.x, leaf_size);
-		node_tree.update(node.leaf, node_aabb);
 	}
 
 	face_tree.clear();
@@ -294,7 +292,7 @@ void OrblitSoftBody3D::apply_nodes_transform(const Transform3D &p_transform) {
 Vector3 OrblitSoftBody3D::get_vertex_position(int p_index) const {
 	ERR_FAIL_COND_V(p_index < 0, Vector3());
 
-	if (soft_mesh.is_null()) {
+	if (nodes.is_empty()) {
 		return Vector3();
 	}
 
@@ -308,7 +306,7 @@ Vector3 OrblitSoftBody3D::get_vertex_position(int p_index) const {
 void OrblitSoftBody3D::set_vertex_position(int p_index, const Vector3 &p_position) {
 	ERR_FAIL_COND(p_index < 0);
 
-	if (soft_mesh.is_null()) {
+	if (nodes.is_empty()) {
 		return;
 	}
 
@@ -319,6 +317,7 @@ void OrblitSoftBody3D::set_vertex_position(int p_index, const Vector3 &p_positio
 	Node &node = nodes[node_index];
 	node.q = node.x;
 	node.x = p_position;
+	face_tree.clear();
 }
 
 void OrblitSoftBody3D::pin_vertex(int p_index) {
@@ -330,7 +329,7 @@ void OrblitSoftBody3D::pin_vertex(int p_index) {
 
 	pinned_vertices.push_back(p_index);
 
-	if (!soft_mesh.is_null()) {
+	if (!nodes.is_empty()) {
 		ERR_FAIL_COND(p_index >= (int)map_visual_to_physics.size());
 		uint32_t node_index = map_visual_to_physics[p_index];
 
@@ -348,7 +347,7 @@ void OrblitSoftBody3D::unpin_vertex(int p_index) {
 		if (p_index == pinned_vertices[i]) {
 			pinned_vertices.remove_at(i);
 
-			if (!soft_mesh.is_null()) {
+			if (!nodes.is_empty()) {
 				ERR_FAIL_COND(p_index >= (int)map_visual_to_physics.size());
 				uint32_t node_index = map_visual_to_physics[p_index];
 
@@ -365,7 +364,7 @@ void OrblitSoftBody3D::unpin_vertex(int p_index) {
 }
 
 void OrblitSoftBody3D::unpin_all_vertices() {
-	if (!soft_mesh.is_null()) {
+	if (!nodes.is_empty()) {
 		real_t inv_node_mass = nodes.size() * inv_total_mass;
 		uint32_t pinned_count = pinned_vertices.size();
 		for (uint32_t i = 0; i < pinned_count; ++i) {
@@ -534,35 +533,24 @@ bool OrblitSoftBody3D::create_from_trimesh(const Vector<int> &p_indices, const V
 	// Create nodes from vertices.
 	nodes.resize(node_count);
 	real_t inv_node_mass = node_count * inv_total_mass;
-	Vector3 leaf_size = Vector3(collision_margin, collision_margin, collision_margin) * 2.0;
 	for (uint32_t i = 0; i < node_count; ++i) {
 		Node &node = nodes[i];
 		node.s = vertices[i];
 		node.x = node.s;
 		node.q = node.s;
 		node.im = inv_node_mass;
-
-		AABB node_aabb(node.x, leaf_size);
-		node.leaf = node_tree.insert(node_aabb, &node);
-
 		node.index = i;
 	}
 
-	// Create links and faces from triangles.
-	LocalVector<bool> chks;
-	chks.resize(node_count * node_count);
-	memset(chks.ptr(), 0, chks.size() * sizeof(bool));
-
+	// Create links and faces from triangles. A link is made once for each pair of nodes.
+	HashSet<uint64_t> linked;
 	for (uint32_t i = 0; i < triangle_count * 3; i += 3) {
-		const int idx[] = { triangles[i], triangles[i + 1], triangles[i + 2] };
+		const uint32_t idx[] = { (uint32_t)triangles[i], (uint32_t)triangles[i + 1], (uint32_t)triangles[i + 2] };
 
 		for (int j = 2, k = 0; k < 3; j = k++) {
-			int chk = idx[k] * node_count + idx[j];
-			if (!chks[chk]) {
-				chks[chk] = true;
-				int inv_chk = idx[j] * node_count + idx[k];
-				chks[inv_chk] = true;
-
+			const uint64_t pair = ((uint64_t)MIN(idx[j], idx[k]) << 32) | MAX(idx[j], idx[k]);
+			if (!linked.has(pair)) {
+				linked.insert(pair);
 				append_link(idx[j], idx[k]);
 			}
 		}
@@ -583,7 +571,7 @@ bool OrblitSoftBody3D::create_from_trimesh(const Vector<int> &p_indices, const V
 		node.im = 0.0;
 	}
 
-	generate_bending_constraints(2);
+	generate_bending_constraints();
 	reoptimize_link_order();
 
 	update_constants();
@@ -593,101 +581,41 @@ bool OrblitSoftBody3D::create_from_trimesh(const Vector<int> &p_indices, const V
 	return true;
 }
 
-void OrblitSoftBody3D::generate_bending_constraints(int p_distance) {
-	uint32_t i, j;
+void OrblitSoftBody3D::generate_bending_constraints() {
+	const uint32_t node_count = nodes.size();
+	LocalVector<LocalVector<uint32_t>> neighbors;
+	neighbors.resize(node_count);
+	for (const Link &link : links) {
+		neighbors[link.n[0]->index].push_back(link.n[1]->index);
+		neighbors[link.n[1]->index].push_back(link.n[0]->index);
+	}
 
-	if (p_distance > 1) {
-		// Build graph.
-		const uint32_t n = nodes.size();
-		const unsigned inf = (~(unsigned)0) >> 1;
-		const uint32_t adj_size = n * n;
-		unsigned *adj = memnew_arr(unsigned, adj_size);
-
-#define IDX(_x_, _y_) ((_y_) * n + (_x_))
-		for (j = 0; j < n; ++j) {
-			for (i = 0; i < n; ++i) {
-				int idx_ij = j * n + i;
-				int idx_ji = i * n + j;
-				if (i != j) {
-					adj[idx_ij] = adj[idx_ji] = inf;
-				} else {
-					adj[idx_ij] = adj[idx_ji] = 0;
-				}
-			}
-		}
-		for (Link &link : links) {
-			const int ia = (int)(link.n[0] - &nodes[0]);
-			const int ib = (int)(link.n[1] - &nodes[0]);
-			int idx = ib * n + ia;
-			int idx_inv = ia * n + ib;
-			adj[idx] = 1;
-			adj[idx_inv] = 1;
+	// Each node is linked to the nodes two links away that come after it. A node is seen
+	// from many routes, so a stamp keeps the first and skips the rest.
+	LocalVector<uint32_t> stamp;
+	stamp.resize_initialized(node_count);
+	LocalVector<uint32_t> ahead;
+	for (uint32_t j = 0; j < node_count; ++j) {
+		const uint32_t mark = j + 1;
+		stamp[j] = mark;
+		for (const uint32_t next_door : neighbors[j]) {
+			stamp[next_door] = mark;
 		}
 
-		// Special optimized case for distance == 2.
-		if (p_distance == 2) {
-			LocalVector<LocalVector<int>> node_links;
-
-			// Build node links.
-			node_links.resize(nodes.size());
-
-			for (Link &link : links) {
-				const int ia = (int)(link.n[0] - &nodes[0]);
-				const int ib = (int)(link.n[1] - &nodes[0]);
-				if (!node_links[ia].has(ib)) {
-					node_links[ia].push_back(ib);
-				}
-
-				if (!node_links[ib].has(ia)) {
-					node_links[ib].push_back(ia);
-				}
-			}
-			for (uint32_t ii = 0; ii < node_links.size(); ii++) {
-				for (uint32_t jj = 0; jj < node_links[ii].size(); jj++) {
-					int k = node_links[ii][jj];
-					for (const int &l : node_links[k]) {
-						if ((int)ii != l) {
-							int idx_ik = k * n + ii;
-							int idx_kj = l * n + k;
-							const unsigned sum = adj[idx_ik] + adj[idx_kj];
-							ERR_FAIL_COND(sum != 2);
-							int idx_ij = l * n + ii;
-							if (adj[idx_ij] > sum) {
-								int idx_ji = l * n + ii;
-								adj[idx_ij] = adj[idx_ji] = sum;
-							}
-						}
-					}
-				}
-			}
-		} else {
-			// Generic Floyd's algorithm.
-			for (uint32_t k = 0; k < n; ++k) {
-				for (j = 0; j < n; ++j) {
-					for (i = j + 1; i < n; ++i) {
-						int idx_ik = k * n + i;
-						int idx_kj = j * n + k;
-						const unsigned sum = adj[idx_ik] + adj[idx_kj];
-						int idx_ij = j * n + i;
-						if (adj[idx_ij] > sum) {
-							int idx_ji = j * n + i;
-							adj[idx_ij] = adj[idx_ji] = sum;
-						}
-					}
+		ahead.clear();
+		for (const uint32_t next_door : neighbors[j]) {
+			for (const uint32_t two_away : neighbors[next_door]) {
+				if (two_away > j && stamp[two_away] != mark) {
+					stamp[two_away] = mark;
+					ahead.push_back(two_away);
 				}
 			}
 		}
 
-		// Build links.
-		for (j = 0; j < n; ++j) {
-			for (i = j + 1; i < n; ++i) {
-				int idx_ij = j * n + i;
-				if (adj[idx_ij] == (unsigned)p_distance) {
-					append_link(i, j);
-				}
-			}
+		ahead.sort();
+		for (const uint32_t two_away : ahead) {
+			append_link(two_away, j);
 		}
-		memdelete_arr(adj);
 	}
 }
 
@@ -727,8 +655,6 @@ void OrblitSoftBody3D::reoptimize_link_order() {
 	uint32_t i;
 	Link *lr;
 	int ar, br;
-	Node *node0 = &(nodes[0]);
-	Node *node1 = &(nodes[1]);
 	LinkDepsPtr link_dep;
 	int ready_list_head, ready_list_tail, link_num, link_dep_frees, dep_link;
 
@@ -757,8 +683,8 @@ void OrblitSoftBody3D::reoptimize_link_order() {
 	for (i = 0; i < link_count; i++) {
 		// Note which prior link calculations we are dependent upon & build up dependence lists.
 		lr = &(links[i]);
-		ar = (lr->n[0] - node0) / (node1 - node0);
-		br = (lr->n[1] - node0) / (node1 - node0);
+		ar = lr->n[0]->index;
+		br = lr->n[1]->index;
 		if (node_written_at[ar] > reop_not_dependent) {
 			link_dep_A[i] = node_written_at[ar];
 			link_dep = &link_dep_free_list[link_dep_frees++];
@@ -891,10 +817,6 @@ void OrblitSoftBody3D::set_total_mass(real_t p_val) {
 	update_constants();
 }
 
-void OrblitSoftBody3D::set_collision_margin(real_t p_val) {
-	collision_margin = p_val;
-}
-
 void OrblitSoftBody3D::set_linear_stiffness(real_t p_val) {
 	linear_stiffness = p_val;
 }
@@ -996,7 +918,7 @@ void OrblitSoftBody3D::predict_motion(real_t p_delta) {
 				PS3DE::AreaSpaceOverrideMode area_gravity_mode = (PS3DE::AreaSpaceOverrideMode)(int)aa[i].area->get_param(PS3DE::AREA_PARAM_GRAVITY_OVERRIDE_MODE);
 				if (area_gravity_mode != PS3DE::AREA_SPACE_OVERRIDE_DISABLED) {
 					Vector3 area_gravity;
-					aa[i].area->compute_gravity(get_transform().get_origin(), area_gravity);
+					aa[i].area->compute_gravity(bounds.get_center(), area_gravity);
 					switch (area_gravity_mode) {
 						case PS3DE::AREA_SPACE_OVERRIDE_COMBINE:
 						case PS3DE::AREA_SPACE_OVERRIDE_COMBINE_REPLACE: {
@@ -1026,7 +948,7 @@ void OrblitSoftBody3D::predict_motion(real_t p_delta) {
 		ERR_FAIL_NULL(default_area);
 
 		Vector3 default_gravity;
-		default_area->compute_gravity(get_transform().get_origin(), default_gravity);
+		default_area->compute_gravity(bounds.get_center(), default_gravity);
 		gravity += default_gravity;
 	}
 
@@ -1053,60 +975,68 @@ void OrblitSoftBody3D::predict_motion(real_t p_delta) {
 		node.f = Vector3();
 	}
 
-	// Bounds and tree update.
+	step_delta = p_delta;
+	planes.clear();
 	update_bounds();
-
-	// Node tree update.
-	for (const Node &node : nodes) {
-		AABB node_aabb(node.x, Vector3());
-		node_aabb.expand_to(node.x + node.v * p_delta);
-		node_aabb.grow_by(collision_margin);
-
-		node_tree.update(node.leaf, node_aabb);
-	}
-
-	// Face tree update.
-	if (!face_tree.is_empty()) {
-		update_face_tree(p_delta);
-	}
-
-	// Optimize node tree.
-	node_tree.optimize_incremental(1);
-	face_tree.optimize_incremental(1);
 }
 
 void OrblitSoftBody3D::solve_constraints(real_t p_delta) {
-	const real_t inv_delta = 1.0 / p_delta;
+	// Short substeps with one pass over the links each. The passes are the same count as before,
+	// but each one sees a small error, so the body stays stiff under its own weight.
+	const int substeps = MAX(iteration_count, 1);
+	const real_t substep_delta = p_delta / substeps;
+	const real_t keep = Math::pow(real_t(1.0) - damping_coefficient, real_t(1.0) / substeps) / substep_delta;
 
-	for (Link &link : links) {
-		link.c3 = link.n[1]->q - link.n[0]->q;
-		link.c2 = 1 / (link.c3.length_squared() * link.c0);
+	for (int substep = 0; substep < substeps; ++substep) {
+		for (Node &node : nodes) {
+			node.x = node.q + node.v * substep_delta;
+		}
+		solve_links();
+		project_planes();
+		for (Node &node : nodes) {
+			node.v = (node.x - node.q) * keep;
+			node.q = node.x;
+		}
 	}
 
-	// Solve velocities.
-	for (Node &node : nodes) {
-		node.x = node.q + node.v * p_delta;
-	}
-
-	// Solve positions.
-	for (int isolve = 0; isolve < iteration_count; ++isolve) {
-		const real_t ti = isolve / (real_t)iteration_count;
-		solve_links(1.0, ti);
-	}
-	const real_t vc = (1.0 - damping_coefficient) * inv_delta;
+	// The bias moves the nodes and is not kept as speed, so a node pushed out of a surface does not hop.
 	for (Node &node : nodes) {
 		node.x += node.bv * p_delta;
-		node.bv = Vector3();
-
-		node.v = (node.x - node.q) * vc;
-
 		node.q = node.x;
+		node.bv = Vector3();
 	}
 
+	// The ray tree holds the old positions. query_ray builds it again when it is asked.
+	face_tree.clear();
 	update_normals_and_centroids();
 }
 
-void OrblitSoftBody3D::solve_links(real_t kst, real_t ti) {
+void OrblitSoftBody3D::project_planes() {
+	for (const NodePlane &plane : planes) {
+		Node &node = nodes[plane.node];
+		const real_t depth = plane.offset - plane.normal.dot(node.x);
+		if (depth <= 0.0) {
+			continue;
+		}
+
+		node.x += plane.normal * depth;
+
+		// Coulomb friction. The slide in this substep shrinks by what the push can hold.
+		const Vector3 move = node.x - node.q;
+		const Vector3 slide = move - plane.normal * plane.normal.dot(move);
+		const real_t slide_length = slide.length();
+		if (slide_length > CMP_EPSILON) {
+			node.x -= slide * MIN(real_t(1.0), plane.friction * depth / slide_length);
+		}
+	}
+}
+
+void OrblitSoftBody3D::add_node_plane(uint32_t p_node, const Vector3 &p_normal, real_t p_offset, real_t p_friction) {
+	ERR_FAIL_UNSIGNED_INDEX(p_node, nodes.size());
+	planes.push_back({ p_node, p_normal, p_offset, p_friction });
+}
+
+void OrblitSoftBody3D::solve_links() {
 	for (Link &link : links) {
 		if (link.c0 > 0) {
 			Node &node_a = *link.n[0];
@@ -1114,7 +1044,7 @@ void OrblitSoftBody3D::solve_links(real_t kst, real_t ti) {
 			const Vector3 del = node_b.x - node_a.x;
 			const real_t len = del.length_squared();
 			if (link.c1 + len > CMP_EPSILON) {
-				const real_t k = ((link.c1 - len) / (link.c0 * (link.c1 + len))) * kst;
+				const real_t k = (link.c1 - len) / (link.c0 * (link.c1 + len));
 				node_a.x -= del * (k * node_a.im);
 				node_b.x += del * (k * node_b.im);
 			}
@@ -1122,23 +1052,18 @@ void OrblitSoftBody3D::solve_links(real_t kst, real_t ti) {
 	}
 }
 
-struct AABBQueryResult {
-	const OrblitSoftBody3D *soft_body = nullptr;
-	void *userdata = nullptr;
-	OrblitSoftBody3D::QueryResultCallback result_callback = nullptr;
-
-	_FORCE_INLINE_ bool operator()(void *p_data) {
-		return result_callback(soft_body->get_node_index(p_data), userdata);
-	}
-};
-
 void OrblitSoftBody3D::query_aabb(const AABB &p_aabb, OrblitSoftBody3D::QueryResultCallback p_result_callback, void *p_userdata) {
-	AABBQueryResult query_result;
-	query_result.soft_body = this;
-	query_result.result_callback = p_result_callback;
-	query_result.userdata = p_userdata;
-
-	node_tree.aabb_query(p_aabb, query_result);
+	// shortcut: scans every node. A rigid body asks once a step, so this costs far less than a
+	// tree kept fresh for nodes that all move every step. Bin the nodes into a grid when
+	// many bodies lie on one soft body.
+	for (const Node &node : nodes) {
+		AABB node_aabb(node.x, Vector3());
+		node_aabb.expand_to(node.x + node.v * step_delta);
+		node_aabb.grow_by(point_radius);
+		if (node_aabb.intersects(p_aabb) && p_result_callback(node.index, p_userdata)) {
+			return;
+		}
+	}
 }
 
 struct RayQueryResult {
@@ -1173,31 +1098,9 @@ void OrblitSoftBody3D::initialize_face_tree() {
 		face_aabb.expand_to(face.n[1]->x);
 		face_aabb.expand_to(face.n[2]->x);
 
-		face_aabb.grow_by(collision_margin);
+		face_aabb.grow_by(point_radius);
 
 		face.leaf = face_tree.insert(face_aabb, &face);
-	}
-}
-
-void OrblitSoftBody3D::update_face_tree(real_t p_delta) {
-	for (const Face &face : faces) {
-		AABB face_aabb;
-
-		const Node *node0 = face.n[0];
-		face_aabb.position = node0->x;
-		face_aabb.expand_to(node0->x + node0->v * p_delta);
-
-		const Node *node1 = face.n[1];
-		face_aabb.expand_to(node1->x);
-		face_aabb.expand_to(node1->x + node1->v * p_delta);
-
-		const Node *node2 = face.n[2];
-		face_aabb.expand_to(node2->x);
-		face_aabb.expand_to(node2->x + node2->v * p_delta);
-
-		face_aabb.grow_by(collision_margin);
-
-		face_tree.update(face.leaf, face_aabb);
 	}
 }
 
@@ -1208,7 +1111,10 @@ void OrblitSoftBody3D::initialize_shape(bool p_force_move) {
 	} else if (p_force_move) {
 		OrblitSoftBodyShape3D *soft_body_shape = static_cast<OrblitSoftBodyShape3D *>(get_shape(0));
 		soft_body_shape->update_bounds();
+	} else {
+		return;
 	}
+	shape_bounds = bounds;
 }
 
 void OrblitSoftBody3D::deinitialize_shape() {
@@ -1224,7 +1130,6 @@ void OrblitSoftBody3D::destroy() {
 
 	map_visual_to_physics.clear();
 
-	node_tree.clear();
 	face_tree.clear();
 
 	nodes.clear();
@@ -1239,7 +1144,7 @@ void OrblitSoftBodyShape3D::update_bounds() {
 	ERR_FAIL_NULL(soft_body);
 
 	AABB collision_aabb = soft_body->get_bounds();
-	collision_aabb.grow_by(soft_body->get_collision_margin());
+	collision_aabb.grow_by(soft_body->get_point_radius());
 	configure(collision_aabb);
 }
 

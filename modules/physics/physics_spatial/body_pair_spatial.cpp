@@ -11,10 +11,6 @@
 #define MIN_VELOCITY 0.0001
 #define MAX_BIAS_ROTATION (Math::PI / 8)
 
-// Shapes closer than this get a contact that only limits how fast they may close the gap. A resting body then keeps
-// its support without having to sink into what it rests on first.
-static constexpr real_t SPECULATIVE_DISTANCE = 0.02;
-
 // The default of physics/spatial/solver/default_contact_bias. The solver's push-out rate is tuned at this value.
 static constexpr real_t REFERENCE_BIAS = 0.8;
 
@@ -156,9 +152,9 @@ void OrblitBodyPair3D::contact_added_callback(Candidates &p_found, const Vector3
 
 	Candidates::Point point;
 	point.normal = axis / axis_length;
-	point.depth = axis_length - SPECULATIVE_DISTANCE;
+	point.depth = axis_length - space->get_speculative_distance();
 	point.position = p_point_B;
-	point.local_A = A->get_inv_transform().basis.xform(p_point_A - point.normal * SPECULATIVE_DISTANCE);
+	point.local_A = A->get_inv_transform().basis.xform(p_point_A - point.normal * space->get_speculative_distance());
 	point.local_B = B->get_inv_transform().basis.xform(p_point_B - offset_B);
 	point.index_A = p_index_A;
 	point.index_B = p_index_B;
@@ -285,8 +281,7 @@ bool OrblitBodyPair3D::_test_ccd(real_t p_step, OrblitBody3D *p_A, int p_shape_A
 	shape_A_ptr->project_range(mnormal, p_xform_A, min, max);
 
 	// Did it move enough in this direction to even attempt raycast?
-	// Let's say it should move more than 1/3 the size of the object in that axis.
-	bool fast_object = mlen > (max - min) * 0.3;
+	bool fast_object = mlen > (max - min) * space->get_continuous_movement_threshold();
 	if (!fast_object) {
 		return false; // moving slow enough that there's no chance of tunneling.
 	}
@@ -344,9 +339,9 @@ bool OrblitBodyPair3D::_test_ccd(real_t p_step, OrblitBody3D *p_A, int p_shape_A
 	Vector3 hitpos = predicted_xform_B.xform(segment_hit_local);
 
 	real_t newlen = hitpos.distance_to(supports_A[segment_support_idx]);
-	// Adding 1% of body length to the distance between collision and support point
+	// Adding a share of body length to the distance between collision and support point
 	// should cause body A's support point to arrive just within B's collider next frame.
-	newlen += (max - min) * 0.01;
+	newlen += (max - min) * space->get_continuous_penetration();
 	// FIXME: This doesn't always work well when colliding with a triangle face of a trimesh shape.
 
 	p_A->set_linear_velocity((mnormal * newlen) / p_step);
@@ -358,8 +353,20 @@ real_t combine_bounce(OrblitBody3D *A, OrblitBody3D *B) {
 	return CLAMP(A->get_bounce() + B->get_bounce(), 0, 1);
 }
 
+// A negative approach closes the pair. One slower than the threshold is at rest and does not bounce.
+static _FORCE_INLINE_ real_t bounce_approach(real_t p_approach, real_t p_threshold) {
+	return p_approach < -p_threshold ? p_approach : real_t(0.0);
+}
+
 real_t combine_friction(OrblitBody3D *A, OrblitBody3D *B) {
 	return Math::abs(MIN(A->get_friction(), B->get_friction()));
+}
+
+// Cloth slides over a surface far more easily than the default body friction of one allows. At one a node
+// stuck to a box corner and the sheet stretched half as long again around it.
+static real_t combine_soft_body_friction(const OrblitBody3D *p_body) {
+	constexpr real_t SOFT_BODY_FRICTION = 0.2;
+	return MIN(p_body->get_friction(), SOFT_BODY_FRICTION);
 }
 
 // How fast the pair pushes an overlap apart, against the default bias. Two shapes that set their own bias settle on the
@@ -376,14 +383,14 @@ real_t combine_bias(const OrblitSpace3D *p_space, const OrblitShape3D *p_A, cons
 	return bias / REFERENCE_BIAS;
 }
 
-bool OrblitBodyPair3D::_is_turn_near(const Basis &p_from, const Basis &p_to) {
+bool OrblitBodyPair3D::_is_turn_near(const Basis &p_from, const Basis &p_to) const {
 	real_t turn = 0.0;
 	real_t size = 0.0;
 	for (int i = 0; i < 3; i++) {
 		turn += (p_to.rows[i] - p_from.rows[i]).length_squared();
 		size += p_from.rows[i].length_squared();
 	}
-	return turn <= CACHE_MAX_TURN * size;
+	return turn <= space->get_contact_cache_turn() * size;
 }
 
 bool OrblitBodyPair3D::_is_cache_fresh() const {
@@ -391,7 +398,7 @@ bool OrblitBodyPair3D::_is_cache_fresh() const {
 		return false;
 	}
 	// In world units, so a scaled body does not stretch the limit.
-	if ((offset_B - A->get_transform().basis.xform(cached_offset)).length_squared() > CACHE_MAX_TRAVEL_SQ) {
+	if ((offset_B - A->get_transform().basis.xform(cached_offset)).length_squared() > space->get_contact_cache_travel_squared()) {
 		return false;
 	}
 	return _is_turn_near(cached_turn, A->get_inv_transform().basis * B->get_transform().basis);
@@ -415,7 +422,7 @@ void OrblitBodyPair3D::find_contacts() {
 
 	// The broadphase pairs fat boxes, so most pairs in a pile are near but apart. The shapes' own boxes rule those
 	// out for a fraction of the shape test.
-	if (!A->get_shape_aabb(shape_A).grow(SPECULATIVE_DISTANCE).intersects(B->get_shape_aabb(shape_B))) {
+	if (!A->get_shape_aabb(shape_A).grow(space->get_speculative_distance()).intersects(B->get_shape_aabb(shape_B))) {
 		collided = false;
 		return;
 	}
@@ -440,13 +447,13 @@ void OrblitBodyPair3D::find_contacts() {
 		solved = box_A.is_orthogonal() && box_B.is_orthogonal();
 		if (solved) {
 			OrblitBoxBox3D::Manifold manifold;
-			OrblitBoxBox3D::collide(box_A, box_B, SPECULATIVE_DISTANCE, box_separating_axis, manifold);
+			OrblitBoxBox3D::collide(box_A, box_B, space->get_speculative_distance(), box_separating_axis, manifold);
 			collided = manifold.touching;
 			add_box_contacts(found, manifold);
 		}
 	}
 	if (!solved) {
-		collided = OrblitCollisionSolver3D::solve_static(shape_A_ptr, xform_A, shape_B_ptr, xform_B, _contact_added_callback, &found, &sep_axis, SPECULATIVE_DISTANCE, 0.0);
+		collided = OrblitCollisionSolver3D::solve_static(shape_A_ptr, xform_A, shape_B_ptr, xform_B, _contact_added_callback, &found, &sep_axis, space->get_speculative_distance(), 0.0);
 	}
 	if (found.count > 0) {
 		merge_contacts(found);
@@ -575,7 +582,7 @@ void OrblitBodyPair3D::prepare_contacts() {
 
 		// A point near the edge of the speculative band barely grips, so it barely moves the center. box3d weighs
 		// its points the same way.
-		const real_t weight = CLAMP(2.0 + c.depth / SPECULATIVE_DISTANCE, 1e-10, 1.0);
+		const real_t weight = CLAMP(2.0 + c.depth / space->get_speculative_distance(), 1e-10, 1.0);
 		normal += c.normal * weight;
 		centre_A += c.rA * weight;
 		centre_B += c.rB * weight;
@@ -621,7 +628,7 @@ void OrblitBodyPair3D::prepare_response(real_t p_step) {
 			const Vector3 crA = A->get_prev_angular_velocity().cross(c.rA);
 			const Vector3 crB = B->get_prev_angular_velocity().cross(c.rB);
 			const Vector3 dv = B->get_prev_linear_velocity() + crB - A->get_prev_linear_velocity() - crA;
-			approach = dv.dot(c.normal);
+			approach = bounce_approach(dv.dot(c.normal), space->get_bounce_threshold());
 			c.bounce = bounce * approach;
 		}
 
@@ -908,6 +915,13 @@ bool OrblitBodySoftBodyPair3D::pre_solve(real_t p_step) {
 		Vector3 axis = global_A - global_B;
 		real_t depth = axis.dot(c.normal);
 
+		// The soft body keeps the node out of this surface in every substep, so a node that
+		// moves into it after this point is still stopped. A body that moves gets no push back
+		// from that, so it keeps the impulse contact below.
+		if (soft_body_collides && body_inv_mass == 0.0) {
+			soft_body->add_node_plane(c.index_B, c.normal, (global_A - c.local_B).dot(c.normal), combine_soft_body_friction(body));
+		}
+
 		if (depth <= 0.0) {
 			continue;
 		}
@@ -964,7 +978,7 @@ bool OrblitBodySoftBodyPair3D::pre_solve(real_t p_step) {
 			Vector3 dv = soft_body->get_node_velocity(c.index_B) - body->get_linear_velocity() - crA;
 
 			// Normal impulse.
-			c.bounce = c.bounce * dv.dot(c.normal);
+			c.bounce = c.bounce * bounce_approach(dv.dot(c.normal), space->get_bounce_threshold());
 		}
 	}
 
@@ -1064,7 +1078,7 @@ void OrblitBodySoftBodyPair3D::solve(real_t p_step) {
 		}
 
 		// Friction impulse.
-		real_t friction = body->get_friction();
+		real_t friction = combine_soft_body_friction(body);
 
 		Vector3 lvA = body->get_linear_velocity() + body->get_angular_velocity().cross(c.rA);
 		Vector3 lvB = soft_body->get_node_velocity(c.index_B);

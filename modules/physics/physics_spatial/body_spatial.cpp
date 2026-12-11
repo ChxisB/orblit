@@ -631,6 +631,10 @@ void OrblitBody3D::integrate_forces(real_t p_step) {
 			angular_velocity += _inv_inertia_tensor.xform(torque) * p_step;
 		}
 
+		// A runaway velocity tunnels through thin shapes and feeds the solver, so it is cut before the step.
+		linear_velocity = linear_velocity.limit_length(get_space()->get_max_linear_velocity());
+		angular_velocity = angular_velocity.limit_length(get_space()->get_max_angular_velocity());
+
 		if (continuous_cd) {
 			motion = linear_velocity * p_step;
 			do_motion = true;
