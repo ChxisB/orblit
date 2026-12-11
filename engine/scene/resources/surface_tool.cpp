@@ -9,10 +9,6 @@
 
 #define EQ_VERTEX_DIST 0.00001
 
-SurfaceTool::SimplifyFunc SurfaceTool::simplify_func = nullptr;
-SurfaceTool::SimplifyWithAttribFunc SurfaceTool::simplify_with_attrib_func = nullptr;
-SurfaceTool::SimplifyScaleFunc SurfaceTool::simplify_scale_func = nullptr;
-
 void SurfaceTool::strip_mesh_arrays(PackedVector3Array &r_vertices, PackedInt32Array &r_indices) {
 	Vector<uint32_t> remap;
 	remap.resize(r_vertices.size());
