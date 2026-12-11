@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <utility>
 
 // Edge collapse driven by quadric error metrics, after Garland and Heckbert, "Surface Simplification Using Quadric Error Metrics"
@@ -146,7 +147,7 @@ constexpr uint32_t ANY_ATTRIBUTES = UINT32_MAX;
 
 // N is the number of attributes with a weight, or ANY_ATTRIBUTES. A fixed count lets the compiler unroll the attribute loops.
 template <uint32_t N>
-class Simplifier final {
+class Simplifier final : public MeshSimplifier {
 	uint32_t options = 0;
 	uint32_t goal = 0;
 	float limit = 0.0f;
@@ -180,6 +181,8 @@ class Simplifier final {
 	uint32_t lowest_bucket = 0;
 	uint32_t queued_count = 0;
 	uint32_t free_entry = NONE;
+	// The first call prices every edge. Later calls take what the queue still holds.
+	bool queue_built = false;
 
 	// Marks neighbors while one collapse is checked. It holds no mesh state.
 	mutable LocalVector<uint32_t> marks;
@@ -264,10 +267,10 @@ class Simplifier final {
 	bool run_queue();
 
 public:
-	Simplifier(const SimplifyMesh &p_mesh, const SimplifyTarget &p_target);
-	void run();
-	float get_error() const { return std::sqrt(worst_cost); }
-	uint32_t write(uint32_t *r_indices) const;
+	Simplifier(const SimplifyMesh &p_mesh, uint32_t p_options, float p_error);
+	void simplify_to(uint32_t p_index_count) override;
+	uint32_t write(uint32_t *r_indices) const override;
+	float get_error() const override { return std::sqrt(worst_cost); }
 };
 
 template <uint32_t N>
@@ -1076,9 +1079,13 @@ bool Simplifier<N>::run_queue() {
 }
 
 template <uint32_t N>
-void Simplifier<N>::run() {
+void Simplifier<N>::simplify_to(uint32_t p_index_count) {
+	goal = p_index_count;
 	for (;;) {
-		build_queue();
+		if (!queue_built) {
+			build_queue();
+			queue_built = true;
+		}
 		const uint32_t before = collapse_count;
 		if (run_queue()) {
 			return;
@@ -1087,14 +1094,14 @@ void Simplifier<N>::run() {
 		if (collapse_count == before || refused_count == 0) {
 			return;
 		}
+		queue_built = false;
 	}
 }
 
 template <uint32_t N>
-Simplifier<N>::Simplifier(const SimplifyMesh &p_mesh, const SimplifyTarget &p_target) :
-		options(p_target.options),
-		goal(p_target.index_count),
-		limit(p_target.error * p_target.error),
+Simplifier<N>::Simplifier(const SimplifyMesh &p_mesh, uint32_t p_options, float p_error) :
+		options(p_options),
+		limit(p_error * p_error),
 		face_count(p_mesh.indices.size() / 3) {
 	set_up_attributes(p_mesh);
 	LocalVector<uint32_t> wedge_of;
@@ -1144,15 +1151,26 @@ bool is_valid_mesh(const SimplifyMesh &p_mesh) {
 	return true;
 }
 
-template <uint32_t N>
-uint32_t simplify_with(uint32_t *r_indices, const SimplifyMesh &p_mesh, const SimplifyTarget &p_target, float *r_error) {
-	Simplifier<N> simplifier(p_mesh, p_target);
-	simplifier.run();
-	if (r_error) {
-		*r_error = simplifier.get_error();
+// Stands in for a mesh that cannot be simplified, so a caller needs no second path for it.
+class InertSimplifier final : public MeshSimplifier {
+	LocalVector<uint32_t> indices;
+
+public:
+	explicit InertSimplifier(Span<uint32_t> p_indices) {
+		indices.resize(p_indices.size());
+		for (uint32_t i = 0; i < indices.size(); i++) {
+			indices[i] = p_indices[i];
+		}
 	}
-	return simplifier.write(r_indices);
-}
+	void simplify_to(uint32_t) override {}
+	uint32_t write(uint32_t *r_indices) const override {
+		for (uint32_t i = 0; i < indices.size(); i++) {
+			r_indices[i] = indices[i];
+		}
+		return indices.size();
+	}
+	float get_error() const override { return 0.0f; }
+};
 
 uint32_t count_attributes(const SimplifyMesh &p_mesh) {
 	uint32_t count = 0;
@@ -1164,29 +1182,32 @@ uint32_t count_attributes(const SimplifyMesh &p_mesh) {
 
 } // namespace simplify_detail
 
-uint32_t simplify(uint32_t *r_indices, const SimplifyMesh &p_mesh, const SimplifyTarget &p_target, float *r_error) {
-	if (r_error) {
-		*r_error = 0.0f;
-	}
-	const uint32_t index_count = p_mesh.indices.size();
-	if (!simplify_detail::is_valid_mesh(p_mesh)) {
+std::unique_ptr<MeshSimplifier> create_simplifier(const SimplifyMesh &p_mesh, uint32_t p_options, float p_error) {
+	using namespace simplify_detail;
+	if (!is_valid_mesh(p_mesh)) {
 		ERR_PRINT("Cannot simplify a mesh whose indices are not whole triangles of its vertices, or whose attributes are missing.");
-		if (r_indices != p_mesh.indices.ptr()) {
-			memmove(r_indices, p_mesh.indices.ptr(), index_count * sizeof(uint32_t));
-		}
-		return index_count;
+		return std::make_unique<InertSimplifier>(p_mesh.indices);
 	}
 	// Meshes without attributes, with normals, and with normals and colors cover almost every caller.
-	switch (simplify_detail::count_attributes(p_mesh)) {
+	switch (count_attributes(p_mesh)) {
 		case 0:
-			return simplify_detail::simplify_with<0>(r_indices, p_mesh, p_target, r_error);
+			return std::make_unique<Simplifier<0>>(p_mesh, p_options, p_error);
 		case 3:
-			return simplify_detail::simplify_with<3>(r_indices, p_mesh, p_target, r_error);
+			return std::make_unique<Simplifier<3>>(p_mesh, p_options, p_error);
 		case 6:
-			return simplify_detail::simplify_with<6>(r_indices, p_mesh, p_target, r_error);
+			return std::make_unique<Simplifier<6>>(p_mesh, p_options, p_error);
 		default:
-			return simplify_detail::simplify_with<simplify_detail::ANY_ATTRIBUTES>(r_indices, p_mesh, p_target, r_error);
+			return std::make_unique<Simplifier<ANY_ATTRIBUTES>>(p_mesh, p_options, p_error);
 	}
+}
+
+uint32_t simplify(uint32_t *r_indices, const SimplifyMesh &p_mesh, const SimplifyTarget &p_target, float *r_error) {
+	const std::unique_ptr<MeshSimplifier> simplifier = create_simplifier(p_mesh, p_target.options, p_target.error);
+	simplifier->simplify_to(p_target.index_count);
+	if (r_error) {
+		*r_error = simplifier->get_error();
+	}
+	return simplifier->write(r_indices);
 }
 
 float get_simplify_scale(const float *p_positions, uint32_t p_vertex_count) {
