@@ -149,6 +149,27 @@ private:
 
 	void _change_tree(Tree *in_tree_arg);
 
+	// The accessibility elements are rebuilt on demand, so a row that leaves its tree or loses its cells frees them.
+	void _free_cell_elements();
+	void _free_accessibility_elements();
+
+	// Linking a new child. The splice finds the sibling before the slot and the register step links the child in.
+	void _splice_child(TreeItem *in_child, int in_index, TreeItem *&out_prev);
+	void _register_child(TreeItem *in_child, TreeItem *in_prev, int in_index);
+
+	// The size of a cell is the sum of its parts, with the tallest part setting the height.
+	struct CellMeasure {
+		Size2 size;
+		int content_height = 0;
+
+		void add(real_t in_width, real_t in_height);
+	};
+
+	void _measure_text(Tree *in_tree, int in_col, CellMeasure &io_measure);
+	void _measure_mode_decoration(Tree *in_tree, int in_col, CellMeasure &io_measure);
+	void _measure_icon_and_buttons(Tree *in_tree, int in_col, CellMeasure &io_measure);
+	Size2 _measure_cell(Tree *in_tree, int in_col);
+
 	_FORCE_INLINE_ void _create_children_cache() {
 		if (children_cache.is_empty()) {
 			TreeItem *c = first_child;
@@ -160,22 +181,7 @@ private:
 	}
 
 	_FORCE_INLINE_ void _unlink_from_tree() {
-		if (accessibility_row_element.is_valid()) {
-			AccessibilitySystem::get_singleton()->free_element(accessibility_row_element);
-			accessibility_row_element = RID();
-		}
-		for (Cell &cell : cells) {
-			if (cell.accessibility_cell_element.is_valid()) {
-				AccessibilitySystem::get_singleton()->free_element(cell.accessibility_cell_element);
-				cell.accessibility_cell_element = RID();
-			}
-			for (Cell::Button &btn : cell.buttons) {
-				if (btn.accessibility_button_element.is_valid()) {
-					AccessibilitySystem::get_singleton()->free_element(btn.accessibility_button_element);
-					btn.accessibility_button_element = RID();
-				}
-			}
-		}
+		_free_accessibility_elements();
 		TreeItem *p = get_prev();
 		if (p) {
 			p->next = next;
@@ -533,11 +539,11 @@ private:
 	bool popup_edit_committed = true;
 	int scroll_pending = 0;
 	RID accessibility_scroll_element;
-	RID stylebox_ci; // Separate canvas item for drawing native styleboxes.
-	RID custom_ci; // Separate canvas item for drawing custom content.
-	RID header_ci; // Separate canvas item for drawing column headers.
-	RID content_ci; // Separate canvas item for drawing tree rows.
-	RID last_sticky_ci; // Separate canvas item for drawing the last sticky item, which can partially hide underneath other sticky items.
+	RID stylebox_ci; // Draw layer for the native styleboxes.
+	RID custom_ci; // Draw layer for custom cell content.
+	RID header_ci; // Draw layer for the column headers.
+	RID content_ci; // Draw layer for the rows.
+	RID last_sticky_ci; // Draw layer for the last sticky row, which can slide partly under the other sticky rows.
 	RID drop_indicator_ci;
 
 	VBoxContainer *popup_editor_vb = nullptr;
@@ -565,14 +571,347 @@ private:
 	void update_column(int in_col);
 	void update_item_cell(TreeItem *in_item, int in_col) const;
 	void update_item_cache(TreeItem *in_item) const;
-	void draw_item_rect(const TreeItem::Cell &in_cell, const Rect2i &in_rect_arg, const Color &in_color, const Color &in_icon_color, int in_ol_size, const Color &in_ol_color, const RID &in_ci) const;
 	int draw_item(const Point2i &in_pos_arg, const Point2 &in_draw_ofs, const Size2 &in_draw_size, TreeItem *in_item, int &out_self_height, const RID &in_ci);
-	void select_single_item(TreeItem *in_selected, TreeItem *in_current, int in_col, TreeItem *in_prev = nullptr, bool *out_in_range = nullptr, bool in_force_deselect = false);
-	int propagate_mouse_event(const Point2i &in_pos_arg, int x_ofs, int y_ofs, const Size2 in_limit, bool in_double_click, TreeItem *in_item, MouseButton in_button, const Ref<InputEventWithModifiers> &in_mod, bool in_first_call = true, bool in_skip_children = false);
+
+	/* Drawing an item row, in tree_draw.cpp. */
+
+	// Where one item is painted. Row content goes to `ci` and styleboxes to `stylebox_ci`.
+	struct ItemPaint {
+		TreeItem *item = nullptr;
+		Point2i pos; // Top left of the item in tree coordinates.
+		Point2 draw_ofs;
+		Size2 draw_size;
+		RID ci;
+		RID stylebox_ci;
+		int self_height = 0; // Item height without the row separation.
+		int label_h = 0; // Item height with the row separation.
+	};
+
+	// The part of a row that one cell owns. Empty cells to its right can be merged into it.
+	struct CellSlot {
+		int x = 0;
+		int width = 0; // Room for the label, after the buttons.
+		int width_with_buttons = 0;
+		int buttons_width = 0;
+		int merged_width = 0;
+		int merged_columns = 0;
+		int text_width = 0;
+	};
+
+	struct CellHover {
+		bool row = false;
+		bool cell = false;
+		bool button = false;
+	};
+
+	struct CellInk {
+		Color text;
+		Color outline;
+		int outline_size = 0;
+		Color icon;
+	};
+
+	// A cell's content rectangle, after margins and right to left mirroring.
+	struct CellPaint {
+		int col = 0;
+		Rect2i rect;
+		CellInk ink;
+		int text_width = 0;
+	};
+
+	struct BranchLineStyle {
+		Color color;
+		float width = 0.0;
+		float shift = 0.0;
+	};
+
+	// The corner where the line from a parent turns towards one child.
+	struct BranchBend {
+		RID ci;
+		Point2i parent;
+		Point2i root;
+		bool has_room = false;
+		bool draw_horizontal = false;
+	};
+
+	struct BranchLines {
+		float prev_ofs = 0.0;
+		float prev_highlight_ofs = 0.0;
+		bool sibling_selected = false;
+	};
+
+	struct ChildRow {
+		TreeItem *item = nullptr;
+		Point2 pos;
+		int self_height = 0;
+		bool draw_horizontal = false;
+	};
+
+	real_t _get_draw_height(const Size2 &in_draw_size) const;
+	real_t _get_row_bottom(const ItemPaint &in_paint) const;
+	void _update_row_height(ItemPaint &io_paint) const;
+	static bool _is_mergeable_cell(const TreeItem::Cell &in_cell);
+	int _count_merged_columns(const TreeItem *in_item, int in_col) const;
+	Size2 _get_button_size(const TreeItem::Cell::Button &in_button) const;
+	int _get_buttons_width(const TreeItem::Cell &in_cell) const;
+	int _get_cell_text_width(const TreeItem::Cell &in_cell, int in_label_width) const;
+	CellSlot _get_cell_slot(const TreeItem *in_item, int in_col, int in_ofs, real_t in_visible_width) const;
+	CellHover _get_cell_hover(const TreeItem *in_item, int in_col) const;
+	CellInk _get_cell_ink(const TreeItem::Cell &in_cell, const CellHover &in_hover) const;
+	Rect2i _get_slot_rect(const ItemPaint &in_paint, const CellSlot &in_slot) const;
+	Rect2i _get_cell_rect(const ItemPaint &in_paint, int in_col, const CellSlot &in_slot) const;
+	Rect2i _get_background_rect(const ItemPaint &in_paint, int in_col, const CellSlot &in_slot, const Rect2i &in_cell_rect) const;
+	const Ref<StyleBox> &_get_selected_style(bool in_hovered) const;
+	const Ref<StyleBox> &_get_hovered_style(bool in_dimmed) const;
+	const Ref<Texture2D> &_get_check_texture(const TreeItem::Cell &in_cell) const;
+	Point2 _get_text_origin(const TreeItem::Cell &in_cell, const Rect2i &in_rect) const;
+
+	void _draw_item_cells(ItemPaint &io_paint);
+	void _draw_row_highlight(const ItemPaint &in_paint, const CellSlot &in_slot, const CellHover &in_hover) const;
+	void _draw_cell(const ItemPaint &in_paint, int in_col, const CellSlot &in_slot, const CellHover &in_hover);
+	void _draw_cell_hover(const ItemPaint &in_paint, int in_col, const Rect2i &in_cell_rect, const CellHover &in_hover) const;
+	void _draw_cell_selection(const ItemPaint &in_paint, int in_col, const Rect2i &in_cell_rect, const CellHover &in_hover);
+	void _draw_cell_decorations(const ItemPaint &in_paint, int in_col, const CellSlot &in_slot, const Rect2i &in_cell_rect) const;
+	void _draw_cell_content(const ItemPaint &in_paint, const CellPaint &in_cell) const;
+	void _draw_cell_label(const RID &in_ci, const TreeItem::Cell &in_cell, const Rect2i &in_rect, const CellInk &in_ink) const;
+	void _draw_cell_text(const RID &in_ci, const TreeItem::Cell &in_cell, const Point2 &in_origin, const CellInk &in_ink) const;
+	void _draw_check_cell(const ItemPaint &in_paint, const CellPaint &in_cell) const;
+	void _draw_range_cell(const ItemPaint &in_paint, const CellPaint &in_cell) const;
+	void _draw_icon_cell(const ItemPaint &in_paint, const CellPaint &in_cell) const;
+	void _draw_custom_cell(const ItemPaint &in_paint, const CellPaint &in_cell) const;
+	void _call_custom_draw(TreeItem *in_item, const TreeItem::Cell &in_cell, const Rect2i &in_rect) const;
+	void _draw_cell_buttons(const ItemPaint &in_paint, int in_col, const CellSlot &in_slot) const;
+	void _draw_folding_arrow(const ItemPaint &in_paint) const;
+
+	BranchLineStyle _make_branch_line_style(const Color &in_color, int in_base_width) const;
+	bool _has_branch_line(const TreeItem *in_child) const;
+	BranchBend _get_branch_bend(const ItemPaint &in_paint, const ChildRow &in_row) const;
+	void _add_branch_horizontal(const BranchBend &in_bend, real_t in_end_x, const BranchLineStyle &in_style) const;
+	void _add_branch_vertical(const BranchBend &in_bend, const BranchLineStyle &in_style, real_t in_from_y, real_t in_to_y) const;
+	void _draw_branch_line(const ItemPaint &in_paint, const ChildRow &in_row, BranchLines &io_lines) const;
+	bool _draw_children(const ItemPaint &in_paint, Point2 in_children_pos, int &io_htotal, int &io_htotal_raw);
+	void _draw_clipped_arrow(const RID &in_ci, const Ref<Texture2D> &in_arrow, const Point2 &in_pos, int in_overhang) const;
+
+	/* Drawing a whole frame of the tree, in tree_frame.cpp. */
+
+	struct FrameLayout {
+		Rect2 content_rect;
+		Point2 draw_ofs; // Where rows start, below the column titles.
+		Size2 draw_size;
+		int title_height = 0;
+		Rect2 main_clip_rect;
+		Rect2 header_clip_rect;
+	};
+
+	// Where a drop lands, and the line style its indicator is drawn with.
+	struct DropIndicator {
+		Point2 draw_ofs;
+		Point2 item_pos; // The target row in tree coordinates, before scrolling.
+		Rect2 rect; // The target's first cell on screen.
+		int cell_ofs = 0;
+		int cell_width = 0;
+		BranchLineStyle line;
+		real_t join_nudge = 0;
+		real_t stub_height = 0;
+	};
+
+	int _count_ancestors(const TreeItem *in_item) const;
+	int _get_item_depth(const TreeItem *in_item) const;
+	FrameLayout _get_frame_layout() const;
+	void _reset_layer(const RID &in_layer, const Rect2 &in_clip_rect) const;
+	void _reset_layers(const FrameLayout &in_layout) const;
+	void _draw_frame();
+	const Ref<StyleBox> &_get_title_style(int in_col) const;
+	real_t _get_title_text_x(int in_col, real_t in_title_width, const Ref<StyleBox> &in_style) const;
+	void _draw_column_title(int in_col, const Rect2 &in_rect);
+	void _draw_column_titles(const FrameLayout &in_layout);
+	bool _can_stick(TreeItem *in_item) const;
+	void _stack_sticky_items(Vector2 &out_last_ofs);
+	void _draw_sticky_items(const FrameLayout &in_layout);
+	void _draw_scroll_hint(const FrameLayout &in_layout);
+
+	void _add_drop_line(const Point2 &in_from, const Point2 &in_to, const BranchLineStyle &in_style) const;
+	real_t _get_folding_line_x(real_t in_x, const TreeItem *in_item, const Point2 &in_draw_ofs) const;
+	bool _find_height_above(TreeItem *in_item, const TreeItem *in_ancestor, real_t &out_height);
+	int _get_descendants_height(TreeItem *in_item);
+	DropIndicator _get_drop_indicator(const Point2 &in_draw_ofs) const;
+	void _draw_drop_indicator(const Point2 &in_draw_ofs);
+	void _draw_drop_outline(const DropIndicator &in_indicator) const;
+	void _draw_drop_unchanged(const DropIndicator &in_indicator);
+	void _draw_drop_between(const DropIndicator &in_indicator);
+	void _draw_drop_as_child(const DropIndicator &in_indicator, int in_descendants_height, real_t in_line_end_x);
+	void _draw_drop_as_sibling(const DropIndicator &in_indicator, int in_total_height, real_t in_line_end_x);
+
+	/* Keyboard, mouse and touch input, in tree_input.cpp. */
+
+	struct TitleHit {
+		bool in_band = false; // The point is on the row of column titles.
+		int column = -1;
+	};
+	using SelectableFinder = TreeItem *(Tree::*)(TreeItem *, int);
+
+	void _track_native_touch(const Ref<InputEvent> &in_event);
+	static bool _is_shift_held(const Ref<InputEventKey> &in_key);
+	void _keep_cursor_inside();
+	bool _has_cursor_button() const;
+	void _emit_cursor_button_clicked();
+	void _place_cursor_on(TreeItem *in_item);
+	TreeItem *_find_selectable_below(TreeItem *in_item, int in_col);
+	TreeItem *_find_selectable_above(TreeItem *in_item, int in_col);
+	bool _jump_cursor_to(TreeItem *in_target, int in_col, SelectableFinder in_find_selectable);
+
+	// The key handlers return true when gui_input must stop there.
+	bool _handle_key_action(const Ref<InputEvent> &in_event, const Ref<InputEventKey> &in_key);
+	bool _handle_step_in(const Ref<InputEventKey> &in_key);
+	bool _handle_step_out(const Ref<InputEventKey> &in_key);
+	void _handle_step_up(const Ref<InputEventKey> &in_key);
+	void _handle_step_down(const Ref<InputEventKey> &in_key);
+	bool _handle_page_down();
+	bool _handle_page_up();
+	bool _handle_home();
+	bool _handle_end();
+	bool _handle_select_action();
+	void _handle_accept_action();
+	bool _handle_search_key(const Ref<InputEventKey> &in_key);
+
+	bool _is_pressing_range_cell() const;
+	void _start_range_drag(const Ref<InputEventMouseMotion> &in_motion);
+	void _continue_range_drag(const Ref<InputEventMouseMotion> &in_motion);
+	void _handle_mouse_motion(const Ref<InputEventMouseMotion> &in_motion);
+	TitleHit _hit_test_titles(const Ref<InputEventMouseButton> &in_event, Point2 &out_body_pos) const;
+	void _finish_editor_press(const Ref<InputEventMouseButton> &in_event);
+	void _finish_left_press(const Ref<InputEventMouseButton> &in_event);
+	void _finish_button_click(const Ref<InputEventMouseButton> &in_event);
+	void _handle_mouse_release(const Ref<InputEventMouseButton> &in_event);
+	void _handle_empty_press(const Ref<InputEventMouseButton> &in_event);
+	void _handle_click(const Ref<InputEventMouseButton> &in_event);
+	void _handle_wheel(const Ref<InputEventMouseButton> &in_event);
+	void _handle_mouse_button(const Ref<InputEventMouseButton> &in_event);
+	void _handle_pan_gesture(const Ref<InputEventPanGesture> &in_gesture);
+
+	/* Mouse clicks on rows, in tree_click.cpp. */
+
+	// What a click is made of. The search for the clicked row hands it down.
+	struct ClickContext {
+		Size2 limit;
+		bool double_click = false;
+		MouseButton button = MouseButton::NONE;
+		Ref<InputEventWithModifiers> mods;
+	};
+
+	// Where the click is, relative to the row being looked at.
+	struct ClickCursor {
+		Point2i pos;
+		int x_ofs = 0;
+		int y_ofs = 0;
+	};
+
+	struct ClickedCell {
+		TreeItem *item = nullptr;
+		int col = 0;
+		int col_width = 0;
+		int col_ofs = 0;
+		int x = 0; // Click position inside the cell.
+		int item_h = 0;
+		bool already_selected = false;
+		bool already_cursor = false;
+		bool is_sticky = false;
+	};
+
+	void _toggle_folding(TreeItem *in_item, const Ref<InputEventWithModifiers> &in_mods);
+	void _cancel_button_press();
+	void _press_cell_button(TreeItem *in_item, int in_col, int in_button_index);
+	void _toggle_cell_selection(const ClickContext &in_click, const ClickedCell &in_cell);
+	void _select_range_to(const ClickContext &in_click, const ClickedCell &in_cell);
+	void _defer_single_select(const ClickedCell &in_cell);
+	void _select_only_cell(const ClickContext &in_click, const ClickedCell &in_cell);
+	bool _select_clicked_cell(const ClickContext &in_click, const ClickedCell &in_cell);
+	void _toggle_check_cell(const ClickContext &in_click, const ClickedCell &in_cell);
+	void _open_choice_popup(const ClickCursor &in_cursor, const ClickedCell &in_cell);
+	bool _step_range_cell(const ClickContext &in_click, const ClickCursor &in_cursor, const ClickedCell &in_cell);
+	bool _click_range_cell(const ClickContext &in_click, const ClickCursor &in_cursor, const ClickedCell &in_cell, bool &io_bring_up_editor);
+	void _click_custom_cell(const ClickContext &in_click, const ClickCursor &in_cursor, const ClickedCell &in_cell);
+	void _edit_clicked_cell(const ClickContext &in_click, const ClickCursor &in_cursor, const ClickedCell &in_cell);
+	void _click_row(const ClickContext &in_click, const ClickCursor &in_cursor, TreeItem *in_item, int in_item_h, bool in_is_sticky);
+	int _find_click(const ClickContext &in_click, const ClickCursor &in_cursor, TreeItem *in_item, bool in_is_sticky);
+	void _click_tree(const ClickContext &in_click, const Point2i &in_pos);
+
+	/* Hover tracking and drop targets, in tree_hover.cpp. */
+
+	// What was hovered before an update, to tell what changed.
+	struct HoverState {
+		bool header_row = false;
+		int header_column = 0;
+		TreeItem *item = nullptr;
+		int column = -1;
+		int button_index = -1;
+	};
+
+	HoverState _get_hover_state() const;
+	void _update_header_hover();
+	bool _has_selected_ancestor(const TreeItem *in_item) const;
+	bool _is_drop_in_place() const;
+	void _update_drop_target(TreeItem *in_hovered, int in_section);
+	void _update_row_hover(const HoverState &in_old);
+	void _redraw_for_hover_change(const HoverState &in_old);
+
+	/* Starting an edit on the selected cell, in tree_edit.cpp. */
+
+	struct EditTarget {
+		TreeItem *item = nullptr;
+		int col = 0;
+		Rect2 rect; // The cell's focus rectangle, scaled for the popup's viewport.
+		real_t popup_scale = 1.0;
+	};
+
+	EditTarget _get_edit_target(TreeItem *in_item, int in_col) const;
+	void _show_edit_popup(const Rect2 &in_rect, real_t in_popup_scale);
+	void _edit_check_cell(const EditTarget &in_target);
+	void _edit_custom_cell(const EditTarget &in_target);
+	void _edit_choice_cell(const EditTarget &in_target);
+	void _edit_line_cell(const EditTarget &in_target);
+	void _edit_multiline_cell(const EditTarget &in_target);
+
+	/* Committing an edit, in tree_edit.cpp. */
+
+	bool _is_edit_finished() const;
+	TreeItem::Cell *_get_edited_cell();
+	void _finish_edit(bool in_hide_focus);
+	static void _set_range_from_text(TreeItem::Cell &io_cell, const String &in_text);
 	void _line_editor_submit(String in_text);
 	void _apply_multiline_edit(bool in_hide_focus = false);
 	void _text_editor_popup_modal_close();
 	void _text_editor_gui_input(const Ref<InputEvent> &in_event);
+
+	/* Selecting items and moving the cursor, in tree_select.cpp. */
+
+	// One visit of select_single_item to a row. It carries what every cell of the row needs to decide.
+	struct SelectPass {
+		TreeItem *selected = nullptr;
+		TreeItem *current = nullptr;
+		TreeItem::Cell *selected_cell = nullptr;
+		bool *in_range = nullptr;
+		bool force_deselect = false;
+	};
+
+	void select_single_item(TreeItem *in_selected, TreeItem *in_current, int in_col, TreeItem *in_prev = nullptr, bool *out_in_range = nullptr, bool in_force_deselect = false);
+	void _select_row_mode_cell(const SelectPass &in_pass, int in_col, TreeItem::Cell &io_cell, bool &io_emitted_row);
+	void _select_chosen_cell(const SelectPass &in_pass, int in_col);
+	void _select_other_cell(const SelectPass &in_pass, int in_col, TreeItem::Cell &io_cell);
+	void _select_cells_of_row(const SelectPass &in_pass);
+	void _move_cursor_column(int in_step);
+	void _collapse_or_go_to_parent();
+	void _expand_or_go_to_next_row();
+	void _step_cursor_to(TreeItem *in_target, SelectableFinder in_find_selectable);
+	void _shift_select_cell(TreeItem *in_item, int in_col);
+	void _shift_deselect_cell(TreeItem *in_item, int in_col);
+
+	/* Items leaving the tree and building the control, in tree_item.cpp and tree.cpp. */
+
+	void _forget_item(TreeItem *in_item);
+	RID _create_draw_layer();
+	void _create_edit_popup();
+
 	void value_editor_changed(double in_value);
 	void _update_popup_menu(const TreeItem::Cell &in_cell);
 	void _update_value_editor(const TreeItem::Cell &in_cell);
@@ -733,9 +1072,29 @@ private:
 
 	TreeItem *_search_item_text(TreeItem *in_at, const String &in_find, int *out_col, bool in_selectable, bool in_backwards = false);
 
-	TreeItem *_find_item_at_pos(TreeItem *in_item, const Point2 &in_pos_arg, int &out_column, int &out_height_arg, int &out_section, bool in_sticky_check = true) const;
+	/* Hit testing, in tree_lookup.cpp. */
 
-	void _find_button_at_pos(const Point2 &in_pos_arg, TreeItem *&out_item, int &out_column, int &out_index_arg, int &out_section) const;
+	// The row under a point. The height is what the search used up, so a parent can skip the rows it passed.
+	struct RowSearch {
+		TreeItem *item = nullptr;
+		int column = -1;
+		int section = COLUMN_NOT_FOUND;
+		int height = 0;
+	};
+
+	struct ColumnSpan {
+		int column = -1;
+		int offset = 0;
+		int width = 0;
+		real_t x = 0;
+	};
+
+	struct ButtonHit {
+		TreeItem *item = nullptr;
+		int column = -1;
+		int button = -1;
+		int section = -1;
+	};
 
 	struct FindColumnButtonResult {
 		int column_index = -1;
@@ -745,7 +1104,38 @@ private:
 		int pos_x = -1;
 	};
 
+	// What decides where a drop lands inside one row.
+	struct DropProbe {
+		bool item_accepts = false;
+		bool parent_accepts = false;
+		bool has_children = false;
+		bool can_have_siblings = false;
+		bool over_content = false;
+		real_t y = 0;
+		int height = 0;
+
+		int side() const { return y < height / 2 ? -1 : 1; }
+	};
+
+	int _get_hit_width(int in_col, int in_merged) const;
+	ColumnSpan _find_column_at_x(const TreeItem *in_item, real_t in_x) const;
+	int _find_button_in_column(const TreeItem::Cell &in_cell, int in_x, int &io_width) const;
 	FindColumnButtonResult _find_column_and_button_at_pos(int in_x_arg, const TreeItem *in_item, int in_x_ofs, int in_x_limit) const;
+	int _get_drop_target_depth(int in_item_depth, real_t in_x) const;
+	int _get_mixed_drop_section(const DropProbe &in_probe) const;
+	int _get_drop_section_in_row(TreeItem *in_item, int in_depth, const Point2 &in_pos, int in_height) const;
+	bool _search_sticky_rows(const Point2 &in_pos, RowSearch &out_result) const;
+	RowSearch _search_rows(TreeItem *in_item, const Point2 &in_pos, bool in_check_sticky) const;
+	RowSearch _find_row_at(const Point2 &in_pos) const;
+	ButtonHit _find_button_hit(const Point2 &in_pos) const;
+	bool _is_over_header(const Point2 &in_pos) const;
+	String _get_header_tooltip(const Point2 &in_pos) const;
+	String _get_cell_tooltip(TreeItem *in_item, int in_col) const;
+	real_t _get_column_left(int in_column) const;
+	Rect2 _clamp_button_rect(const Rect2 &in_column, const Rect2 &in_button, int in_buttons_width) const;
+	Rect2 _get_button_rect(const TreeItem::Cell &in_cell, int in_button, const Rect2 &in_column) const;
+	const Rect2 &_get_focus_rect(const TreeItem *in_item, int in_col) const;
+	void _set_focus_rect(TreeItem *in_item, int in_col, const Rect2 &in_rect);
 
 	float drag_speed = 0.0;
 	float drag_from = 0.0;
@@ -789,16 +1179,57 @@ private:
 	void _go_up();
 	void _shift_select_range(TreeItem *new_item);
 
+	/* Scrolling, in tree_scroll.cpp. */
+
+	struct ScrollbarLayout {
+		bool show_vertical = false;
+		bool show_horizontal = false;
+		Size2 page;
+	};
+
+	// The vertical extent of one row in scroll space.
+	struct RowSpan {
+		bool is_valid = false;
+		int top = 0;
+		int height = 0;
+		int visible = 0;
+	};
+
 	bool _scroll(bool in_horizontal, float in_pages);
 
+	Rect2 _get_panel_content_rect() const;
 	Rect2 _get_scrollbar_layout_rect() const;
 	Rect2 _get_content_rect() const; // Considering the background stylebox and scrollbars.
-	Rect2 _get_item_focus_rect(const TreeItem *in_item) const;
+	ScrollbarLayout _decide_scrollbars(const Rect2 &in_panel, int in_title_height, const Size2 &in_internal_min) const;
+	void _place_scrollbars(const ScrollbarLayout &in_layout);
+	RowSpan _get_row_span(TreeItem *in_item, const Size2 &in_area) const;
+	void _reveal_cursor_row(const Size2 &in_area, double &out_moved);
+	void _reveal_cursor_column(const Size2 &in_area, double &out_moved);
+	void _stop_touch_scrolling();
+	void _coast_after_touch_drag();
+	void _scroll_when_dragging_near_edge();
+	void _scroll_on_frame();
+
+	/* Accessibility tree, in tree_accessibility.cpp. */
+
+	struct AccessibilityWalk {
+		Point2 ofs;
+		int row = 0;
+	};
 
 	void _check_item_accessibility(TreeItem *in_item, PackedStringArray &out_warnings, int &out_row_arg) const;
 
-	void _accessibility_clean_info(TreeItem *in_item);
-	void _accessibility_update_item(Point2 &out_ofs, TreeItem *in_item, int &out_row_arg, int in_level);
+	static void _forget_item_elements(TreeItem *in_item);
+	void _forget_accessibility_elements();
+	void _update_accessibility();
+	void _update_accessibility_columns(const RID &in_tree_element, int in_header_height);
+	void _update_accessibility_scroll_area(const RID &in_tree_element);
+	void _update_accessibility_branch(TreeItem *in_item, int in_level, AccessibilityWalk &io_walk);
+	void _update_accessibility_row(TreeItem *in_item, int in_level, AccessibilityWalk &io_walk);
+	void _update_accessibility_cells(TreeItem *in_item, int in_row, real_t in_row_height);
+	void _update_accessibility_cell(TreeItem *in_item, int in_col, int in_row);
+	void _update_accessibility_cell_value(TreeItem *in_item, int in_col);
+	void _update_accessibility_buttons(TreeItem *in_item, int in_col, Vector2 in_right_edge);
 
 protected:
 	virtual void _update_theme_item_cache() override;
