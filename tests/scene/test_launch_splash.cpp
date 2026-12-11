@@ -76,8 +76,10 @@ TEST_CASE("[Stage][LaunchSplash] The Orblit screen, each entry, then the main sc
 }
 
 TEST_CASE("[Stage][LaunchSplash] A screen fades in, holds and fades out") {
+	const Ref<Texture2D> picture = make_picture();
 	Entity *main_scene = memnew(Entity);
-	LaunchSplash *splash = show_screens(main_scene, {});
+	// The Orblit screen is not the last one here, so the main scene does not hold the fade out.
+	LaunchSplash *splash = show_screens(main_scene, { picture->get_path() });
 
 	CHECK(splash->get_opacity() == doctest::Approx(0.0));
 	splash->advance(0.4);
@@ -88,6 +90,98 @@ TEST_CASE("[Stage][LaunchSplash] A screen fades in, holds and fades out") {
 	CHECK(splash->get_opacity() == doctest::Approx(0.5));
 
 	memdelete(splash);
+}
+
+// The Orblit screen is the last one. Its first 0.9 seconds end the fade in, which enters the main scene.
+static LaunchSplash *show_warm_screen(Entity *p_main_scene) {
+	LaunchSplash *splash = show_screens(p_main_scene, {});
+	splash->advance(0.9);
+	return splash;
+}
+
+static void run_quiet_frames(LaunchSplash *p_splash, int p_count) {
+	for (int i = 0; i < p_count; i++) {
+		p_splash->advance(0.016);
+	}
+}
+
+TEST_CASE("[Stage][LaunchSplash] The main scene enters paused behind the last opaque screen") {
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_screens(main_scene, {});
+	splash->advance(0.4);
+	CHECK_FALSE(main_scene->is_inside_stage());
+
+	splash->advance(0.5);
+	CHECK(Stage::get_singleton()->get_current_scene() == main_scene);
+	CHECK(Stage::get_singleton()->is_paused());
+	CHECK(splash->get_opacity() == doctest::Approx(1.0));
+
+	run_quiet_frames(splash, 4);
+	splash->advance(ONE_SCREEN);
+	CHECK_FALSE(Stage::get_singleton()->is_paused());
+	CHECK(Stage::get_singleton()->get_current_scene() == main_scene);
+
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] Slow frames hold the screen opaque until the limit") {
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_warm_screen(main_scene);
+
+	for (int i = 0; i < 29; i++) {
+		splash->advance(0.1);
+	}
+	CHECK(splash->get_opacity() == doctest::Approx(1.0));
+	CHECK(Stage::get_singleton()->is_paused());
+
+	// Two more steps, so the sum of the 0.1 steps cannot stop short of the limit.
+	splash->advance(0.1);
+	splash->advance(0.1);
+	CHECK(splash->get_opacity() < 1.0);
+
+	splash->advance(ONE_SCREEN);
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] Four quick frames in a row end the wait") {
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_warm_screen(main_scene);
+
+	run_quiet_frames(splash, 3);
+	splash->advance(0.1);
+	run_quiet_frames(splash, 3);
+	splash->advance(1.6);
+	CHECK(splash->get_opacity() == doctest::Approx(1.0));
+
+	run_quiet_frames(splash, 3);
+	CHECK(splash->get_opacity() == doctest::Approx(1.0));
+	run_quiet_frames(splash, 1);
+	CHECK(splash->get_opacity() < 1.0);
+
+	splash->advance(ONE_SCREEN);
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] A pause the game had set is kept") {
+	Stage::get_singleton()->set_pause(true);
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_warm_screen(main_scene);
+
+	splash->advance(ONE_SCREEN);
+	CHECK(Stage::get_singleton()->is_paused());
+
+	Stage::get_singleton()->set_pause(false);
+	memdelete(main_scene);
+}
+
+TEST_CASE("[Stage][LaunchSplash] Quitting while the scene warms gives the pause back") {
+	Entity *main_scene = memnew(Entity);
+	LaunchSplash *splash = show_warm_screen(main_scene);
+	CHECK(Stage::get_singleton()->is_paused());
+
+	memdelete(splash);
+	CHECK_FALSE(Stage::get_singleton()->is_paused());
+	memdelete(main_scene);
 }
 
 TEST_CASE("[Stage][LaunchSplash] A key skips an author's screen, not the Orblit screen") {

@@ -14,6 +14,14 @@ using namespace RendererRD;
 
 CopyEffects *CopyEffects::singleton = nullptr;
 
+Vector<String> CopyEffects::get_octmap_filter_raster_modes() {
+	Vector<String> modes;
+	for (int i = 0; i < FILTER_MODE_RASTER_MAX; i++) {
+		modes.push_back((i & FILTER_MODE_FLAG_HIGH_QUALITY) ? "\n#define USE_HIGH_QUALITY\n" : "\n#define USE_LOW_QUALITY\n");
+	}
+	return modes;
+}
+
 CopyEffects *CopyEffects::get_singleton() {
 	return singleton;
 }
@@ -180,17 +188,7 @@ CopyEffects::CopyEffects(BitField<RasterEffects> p_raster_effects) {
 
 		Vector<String> cubemap_filter_modes;
 		if (raster_effects.has_flag(RASTER_EFFECT_OCTMAP)) {
-			for (int i = 0; i < FILTER_MODE_RASTER_MAX; i++) {
-				String mode;
-				if (i & FILTER_MODE_FLAG_HIGH_QUALITY) {
-					mode += "\n#define USE_HIGH_QUALITY\n";
-				} else {
-					mode += "\n#define USE_LOW_QUALITY\n";
-				}
-				cubemap_filter_modes.push_back(mode);
-			}
-
-			filter.raster_shader.initialize(cubemap_filter_modes);
+			filter.raster_shader.initialize(get_octmap_filter_raster_modes());
 			filter.shader_version = filter.raster_shader.version_create();
 
 			for (int i = 0; i < FILTER_MODE_RASTER_MAX; i++) {

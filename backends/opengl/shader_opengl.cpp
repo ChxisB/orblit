@@ -252,6 +252,7 @@ void ShaderGLES3::_get_uniform_locations(Version::Specialization &spec, Version 
 	glUseProgram(spec.id);
 
 	spec.uniform_location.resize(uniform_count);
+	spec.uniform_value.resize(uniform_count);
 	for (int i = 0; i < uniform_count; i++) {
 		spec.uniform_location[i] = glGetUniformLocation(spec.id, uniform_names[i]);
 	}
@@ -290,107 +291,29 @@ void ShaderGLES3::_get_uniform_locations(Version::Specialization &spec, Version 
 	glUseProgram(0);
 }
 
-void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_t p_variant, Version *p_version, uint64_t p_specialization) {
+String ShaderGLES3::_get_stage_source(const SpecializationKey &p_key, Version *p_version, StageType p_stage) {
+	StringBuilder builder;
+	_build_variant_code(builder, p_key.variant, p_version, p_stage, p_key.specialization);
+	return builder.as_string();
+}
+
+GLuint ShaderGLES3::_issue_stage(const SpecializationKey &p_key, Version *p_version, StageType p_stage) {
+	const GLuint id = glCreateShader(p_stage == STAGE_TYPE_VERTEX ? GL_VERTEX_SHADER : GL_FRAGMENT_SHADER);
+	CharString cs = _get_stage_source(p_key, p_version, p_stage).utf8();
+	const char *cstr = cs.ptr();
+	GLint cstr_len = cs.length();
+	glShaderSource(id, 1, &cstr, &cstr_len);
+	glCompileShader(id);
+	return id;
+}
+
+// Nothing here reads a result back, so the browser can compile and link in the background. A caller that
+// issues every program of a version before it finishes any pays for one wait instead of one per program.
+void ShaderGLES3::_issue_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version) {
 	spec.id = glCreateProgram();
 	spec.ok = false;
-	GLint status;
-
-	//vertex stage
-	{
-		StringBuilder builder;
-		_build_variant_code(builder, p_variant, p_version, STAGE_TYPE_VERTEX, p_specialization);
-
-		spec.vert_id = glCreateShader(GL_VERTEX_SHADER);
-		String builder_string = builder.as_string();
-		CharString cs = builder_string.utf8();
-		const char *cstr = cs.ptr();
-		GLint cstr_len = cs.length();
-		glShaderSource(spec.vert_id, 1, &cstr, &cstr_len);
-		glCompileShader(spec.vert_id);
-
-		glGetShaderiv(spec.vert_id, GL_COMPILE_STATUS, &status);
-		if (status == GL_FALSE) {
-			GLsizei iloglen;
-			glGetShaderiv(spec.vert_id, GL_INFO_LOG_LENGTH, &iloglen);
-
-			if (iloglen < 0) {
-				glDeleteShader(spec.vert_id);
-				glDeleteProgram(spec.id);
-				spec.id = 0;
-
-				ERR_PRINT("No OpenGL vertex shader compiler log.");
-			} else {
-				if (iloglen == 0) {
-					iloglen = 4096; // buggy driver (Adreno 220+)
-				}
-
-				char *ilogmem = (char *)Memory::alloc_static_zeroed(iloglen + 1);
-				glGetShaderInfoLog(spec.vert_id, iloglen, &iloglen, ilogmem);
-
-				String err_string = name + ": Vertex shader compilation failed:\n";
-
-				err_string += ilogmem;
-
-				_display_error_with_code(err_string, builder_string);
-
-				Memory::free_static(ilogmem);
-				glDeleteShader(spec.vert_id);
-				glDeleteProgram(spec.id);
-				spec.id = 0;
-			}
-
-			ERR_FAIL();
-		}
-	}
-
-	//fragment stage
-	{
-		StringBuilder builder;
-		_build_variant_code(builder, p_variant, p_version, STAGE_TYPE_FRAGMENT, p_specialization);
-
-		spec.frag_id = glCreateShader(GL_FRAGMENT_SHADER);
-		String builder_string = builder.as_string();
-		CharString cs = builder_string.utf8();
-		const char *cstr = cs.ptr();
-		GLint cstr_len = cs.length();
-		glShaderSource(spec.frag_id, 1, &cstr, &cstr_len);
-		glCompileShader(spec.frag_id);
-
-		glGetShaderiv(spec.frag_id, GL_COMPILE_STATUS, &status);
-		if (status == GL_FALSE) {
-			GLsizei iloglen;
-			glGetShaderiv(spec.frag_id, GL_INFO_LOG_LENGTH, &iloglen);
-
-			if (iloglen < 0) {
-				glDeleteShader(spec.frag_id);
-				glDeleteProgram(spec.id);
-				spec.id = 0;
-
-				ERR_PRINT("No OpenGL fragment shader compiler log.");
-			} else {
-				if (iloglen == 0) {
-					iloglen = 4096; // buggy driver (Adreno 220+)
-				}
-
-				char *ilogmem = (char *)Memory::alloc_static_zeroed(iloglen + 1);
-				glGetShaderInfoLog(spec.frag_id, iloglen, &iloglen, ilogmem);
-
-				String err_string = name + ": Fragment shader compilation failed:\n";
-
-				err_string += ilogmem;
-
-				_display_error_with_code(err_string, builder_string);
-
-				Memory::free_static(ilogmem);
-				glDeleteShader(spec.frag_id);
-				glDeleteProgram(spec.id);
-				spec.id = 0;
-			}
-
-			ERR_FAIL();
-		}
-	}
-
+	spec.vert_id = _issue_stage(p_key, p_version, STAGE_TYPE_VERTEX);
+	spec.frag_id = _issue_stage(p_key, p_version, STAGE_TYPE_FRAGMENT);
 	glAttachShader(spec.id, spec.frag_id);
 	glAttachShader(spec.id, spec.vert_id);
 
@@ -399,7 +322,7 @@ void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_
 	if (feedback_count) {
 		Vector<const char *> feedback;
 		for (int i = 0; i < feedback_count; i++) {
-			if (feedbacks[i].specialization == 0 || (feedbacks[i].specialization & p_specialization)) {
+			if (feedbacks[i].specialization == 0 || (feedbacks[i].specialization & p_key.specialization)) {
 				// Specialization for this feedback is enabled
 				feedback.push_back(feedbacks[i].name);
 			}
@@ -411,48 +334,79 @@ void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_
 	}
 
 	glLinkProgram(spec.id);
+}
+
+static String _get_shader_log(GLuint p_id) {
+	GLsizei length = 0;
+	glGetShaderiv(p_id, GL_INFO_LOG_LENGTH, &length);
+	if (length < 0) {
+		return "No OpenGL log.";
+	}
+	if (length == 0) {
+		length = 4096; // buggy driver (Adreno 220+)
+	}
+	char *log = (char *)Memory::alloc_static_zeroed(length + 1);
+	glGetShaderInfoLog(p_id, length, &length, log);
+	String text = log;
+	Memory::free_static(log);
+	return text;
+}
+
+static String _get_program_log(GLuint p_id) {
+	GLsizei length = 0;
+	glGetProgramiv(p_id, GL_INFO_LOG_LENGTH, &length);
+	if (length < 0) {
+		return "No OpenGL log.";
+	}
+	if (length == 0) {
+		length = 4096; // buggy driver (Adreno 220+)
+	}
+	char *log = (char *)Memory::alloc_static_zeroed(length + 1);
+	glGetProgramInfoLog(p_id, length, &length, log);
+	String text = log;
+	Memory::free_static(log);
+	return text;
+}
+
+void ShaderGLES3::_discard_specialization(Version::Specialization &spec, const String &p_error, const String &p_code) {
+	_display_error_with_code(p_error, p_code);
+	glDeleteShader(spec.frag_id);
+	glDeleteShader(spec.vert_id);
+	glDeleteProgram(spec.id);
+	spec.id = 0;
+	spec.vert_id = 0;
+	spec.frag_id = 0;
+}
+
+void ShaderGLES3::_finish_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version) {
+	GLint status = GL_FALSE;
+	glGetShaderiv(spec.vert_id, GL_COMPILE_STATUS, &status);
+	if (status == GL_FALSE) {
+		_discard_specialization(spec, name + ": Vertex shader compilation failed:\n" + _get_shader_log(spec.vert_id), _get_stage_source(p_key, p_version, STAGE_TYPE_VERTEX));
+		return;
+	}
+
+	glGetShaderiv(spec.frag_id, GL_COMPILE_STATUS, &status);
+	if (status == GL_FALSE) {
+		_discard_specialization(spec, name + ": Fragment shader compilation failed:\n" + _get_shader_log(spec.frag_id), _get_stage_source(p_key, p_version, STAGE_TYPE_FRAGMENT));
+		return;
+	}
 
 	glGetProgramiv(spec.id, GL_LINK_STATUS, &status);
 	if (status == GL_FALSE) {
-		GLsizei iloglen;
-		glGetProgramiv(spec.id, GL_INFO_LOG_LENGTH, &iloglen);
-
-		if (iloglen < 0) {
-			glDeleteShader(spec.frag_id);
-			glDeleteShader(spec.vert_id);
-			glDeleteProgram(spec.id);
-			spec.id = 0;
-
-			ERR_PRINT("No OpenGL program link log. Something is wrong.");
-			ERR_FAIL();
-		}
-
-		if (iloglen == 0) {
-			iloglen = 4096; // buggy driver (Adreno 220+)
-		}
-
-		char *ilogmem = (char *)Memory::alloc_static(iloglen + 1);
-		ilogmem[iloglen] = '\0';
-		glGetProgramInfoLog(spec.id, iloglen, &iloglen, ilogmem);
-
-		String err_string = name + ": Program linking failed:\n";
-
-		err_string += ilogmem;
-
-		_display_error_with_code(err_string, String());
-
-		Memory::free_static(ilogmem);
-		glDeleteShader(spec.frag_id);
-		glDeleteShader(spec.vert_id);
-		glDeleteProgram(spec.id);
-		spec.id = 0;
-
-		ERR_FAIL();
+		_discard_specialization(spec, name + ": Program linking failed:\n" + _get_program_log(spec.id), String());
+		return;
 	}
 
 	_get_uniform_locations(spec, p_version);
 
 	spec.ok = true;
+}
+
+void ShaderGLES3::_compile_specialization(Version::Specialization &spec, uint32_t p_variant, Version *p_version, uint64_t p_specialization) {
+	const SpecializationKey key = { p_variant, p_specialization };
+	_issue_specialization(spec, key, p_version);
+	_finish_specialization(spec, key, p_version);
 }
 
 RenderingSystemTypes::ShaderNativeSourceCode ShaderGLES3::version_get_native_source_code(RID p_version) {
@@ -668,6 +622,15 @@ void ShaderGLES3::_save_to_cache(Version *p_version) {
 }
 
 void ShaderGLES3::_clear_version(Version *p_version) {
+	for (Version::Specialization &spec : p_version->warming) {
+		if (spec.id != 0) {
+			glDeleteShader(spec.vert_id);
+			glDeleteShader(spec.frag_id);
+			glDeleteProgram(spec.id);
+		}
+	}
+	p_version->warming.clear();
+
 	// Variants not compiled yet, just return
 	if (p_version->variants.is_empty()) {
 		return;
@@ -686,22 +649,102 @@ void ShaderGLES3::_clear_version(Version *p_version) {
 	p_version->variants.clear();
 }
 
+void ShaderGLES3::_issue_version(Version *p_version) {
+	p_version->warming.resize(variant_count);
+	for (int i = 0; i < variant_count; i++) {
+		_issue_specialization(p_version->warming[i], { (uint32_t)i, specialization_default_mask }, p_version);
+	}
+}
+
+void ShaderGLES3::_finish_version(Version *p_version) {
+	p_version->variants.reserve(variant_count);
+	for (int i = 0; i < variant_count; i++) {
+		_finish_specialization(p_version->warming[i], { (uint32_t)i, specialization_default_mask }, p_version);
+		p_version->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
+		p_version->variants[i].insert(specialization_default_mask, p_version->warming[i]);
+	}
+	p_version->warming.clear();
+}
+
 void ShaderGLES3::_initialize_version(Version *p_version) {
 	ERR_FAIL_COND(p_version->variants.size() > 0);
 	bool use_cache = shader_cache_dir_valid && !(feedback_count > 0 && GLES3::Config::get_singleton()->disable_transform_feedback_shader_cache);
 	if (use_cache && _load_from_cache(p_version)) {
 		return;
 	}
-	p_version->variants.reserve(variant_count);
-	for (int i = 0; i < variant_count; i++) {
-		p_version->variants.push_back(AHashMap<uint64_t, Version::Specialization>());
-		Version::Specialization spec;
-		_compile_specialization(spec, i, p_version, specialization_default_mask);
-		p_version->variants[i].insert(specialization_default_mask, spec);
+	if (p_version->warming.is_empty()) {
+		_issue_version(p_version);
 	}
+	_finish_version(p_version);
 	if (use_cache) {
 		_save_to_cache(p_version);
 	}
+}
+
+#ifndef GL_COMPLETION_STATUS_KHR
+#define GL_COMPLETION_STATUS_KHR 0x91B1
+#endif
+
+bool ShaderGLES3::_is_version_compiled(const Version *p_version) const {
+	for (const Version::Specialization &spec : p_version->warming) {
+		GLint done = GL_FALSE;
+		glGetProgramiv(spec.id, GL_COMPLETION_STATUS_KHR, &done);
+		if (done == GL_FALSE) {
+			return false;
+		}
+	}
+	return true;
+}
+
+bool ShaderGLES3::_can_warm() const {
+#ifdef WEB_ENABLED // Only the browser build is measured, and WebGL cannot load program binaries.
+	return GLES3::Config::get_singleton()->extensions.has("GL_KHR_parallel_shader_compile");
+#else
+	return false;
+#endif
+}
+
+void ShaderGLES3::warm_step() {
+	if (!_can_warm()) {
+		return;
+	}
+	Version *current = version_owner.get_or_null(warm_current);
+	if (current && !current->warming.is_empty()) {
+		if (!_is_version_compiled(current)) {
+			return;
+		}
+		_finish_version(current);
+	}
+	warm_current = RID();
+	while (!warm_queue.is_empty()) {
+		const RID next = warm_queue.front()->get();
+		warm_queue.pop_front();
+		Version *version = version_owner.get_or_null(next);
+		if (version && version->variants.is_empty() && version->warming.is_empty()) {
+			_issue_version(version);
+			warm_current = next;
+			return;
+		}
+	}
+}
+
+bool ShaderGLES3::version_needs_compile(RID p_version, int p_variant, uint64_t p_specialization) {
+	const Version *version = version_owner.get_or_null(p_version);
+	if (!version || p_variant < 0 || p_variant >= int(version->variants.size())) {
+		return false;
+	}
+	return !version->variants[p_variant].has(p_specialization) && _can_warm();
+}
+
+void ShaderGLES3::version_issue(RID p_version, int p_variant, uint64_t p_specialization) {
+	Version *version = version_owner.get_or_null(p_version);
+	if (!version || p_variant < 0 || p_variant >= int(version->variants.size()) || version->variants[p_variant].has(p_specialization)) {
+		return;
+	}
+	Version::Specialization spec;
+	_issue_specialization(spec, { (uint32_t)p_variant, p_specialization }, version);
+	spec.build_queued = true;
+	version->variants[p_variant].insert(p_specialization, spec);
 }
 
 void ShaderGLES3::version_set_code(RID p_version, const HashMap<String, String> &p_code, const String &p_uniforms, const String &p_vertex_globals, const String &p_fragment_globals, const Vector<String> &p_custom_defines, const LocalVector<ShaderGLES3::TextureUniformData> &p_texture_uniforms, bool p_initialize) {
@@ -726,6 +769,8 @@ void ShaderGLES3::version_set_code(RID p_version, const HashMap<String, String> 
 
 	if (p_initialize) {
 		_initialize_version(version);
+	} else if (_can_warm()) {
+		warm_queue.push_back(p_version);
 	}
 }
 

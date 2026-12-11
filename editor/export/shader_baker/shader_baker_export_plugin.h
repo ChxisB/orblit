@@ -18,6 +18,9 @@ class ShaderBakerExportPluginPlatform : public RefCounted {
 public:
 	virtual RenderingShaderContainerFormat *create_shader_container_format(const Ref<EditorExportPlatform> &p_platform, const Ref<EditorExportPreset> &p_preset) = 0;
 	virtual bool matches_driver(const String &p_driver) = 0;
+	// Shaders a driver builds that the editor's own renderer never creates, because it takes another code path on the editor's hardware.
+	virtual void create_extra_shaders() {}
+	virtual void free_extra_shaders() {}
 	virtual ~ShaderBakerExportPluginPlatform() {}
 };
 
@@ -52,6 +55,7 @@ protected:
 	Mutex shader_work_results_mutex;
 	LocalVector<ShaderGroupItem> shader_group_items;
 	RenderingShaderContainerFormat *shader_container_format = nullptr;
+	Ref<ShaderBakerExportPluginPlatform> active_platform;
 	String shader_container_driver;
 	Vector<Ref<ShaderBakerExportPluginPlatform>> platforms;
 	uint64_t customization_configuration_hash = 0;

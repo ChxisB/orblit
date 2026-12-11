@@ -99,6 +99,16 @@ const InternalConfig = function (initConfig) { // eslint-disable-line no-unused-
 		 */
 		args: [],
 		/**
+		 * When enabled, the engine opens a WebGPU device before it starts. If the browser or the engine build has no
+		 * WebGPU, the project runs through WebGL 2 instead. The export sets it for projects that use the Mobile renderer.
+		 *
+		 * @export
+		 * @memberof EngineConfig
+		 * @type {boolean}
+		 * @default
+		 */
+		webgpu: false,
+		/**
 		 * When enabled, the game canvas will automatically grab the focus when the engine starts.
 		 *
 		 * @export

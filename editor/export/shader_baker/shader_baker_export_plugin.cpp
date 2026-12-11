@@ -11,6 +11,7 @@
 #include "editor/editor_node.h"
 #include "scene/spatial/label_spatial.h"
 #include "scene/spatial/sprite_spatial.h"
+#include "scene/spatial/trail_spatial.h"
 #include "systems/rendering/renderer_rendering_device/renderer_scene_render_rendering_device.h"
 #include "systems/rendering/renderer_rendering_device/storage_rendering_device/material_storage.h"
 #include "systems/rendering/rendering_shader_container.h"
@@ -39,6 +40,7 @@ bool ShaderBakerExportPlugin::_initialize_container_format(const Ref<EditorExpor
 		if (platform->matches_driver(shader_container_driver)) {
 			shader_container_format = platform->create_shader_container_format(p_platform, p_preset);
 			ERR_FAIL_NULL_V_MSG(shader_container_format, false, "Unable to create shader container format for the export platform.");
+			active_platform = platform;
 			return true;
 		}
 	}
@@ -47,6 +49,11 @@ bool ShaderBakerExportPlugin::_initialize_container_format(const Ref<EditorExpor
 }
 
 void ShaderBakerExportPlugin::_cleanup_container_format() {
+	if (active_platform.is_valid()) {
+		active_platform->free_extra_shaders();
+		active_platform.unref();
+	}
+
 	if (shader_container_format != nullptr) {
 		memdelete(shader_container_format);
 		shader_container_format = nullptr;
@@ -113,6 +120,8 @@ bool ShaderBakerExportPlugin::_begin_customize_resources(const Ref<EditorExportP
 
 	RendererSceneRenderRD::get_singleton()->enable_features(renderer_features);
 
+	active_platform->create_extra_shaders();
+
 	// Included all shaders created by renderers and effects.
 	ShaderRD::shaders_embedded_set_lock();
 	const ShaderRD::ShaderVersionPairSet &pair_set = ShaderRD::shaders_embedded_set_get();
@@ -137,6 +146,10 @@ bool ShaderBakerExportPlugin::_begin_customize_resources(const Ref<EditorExportP
 	}
 
 	material_storage->shader_embedded_set_unlock();
+
+	for (const Ref<ShaderMaterial> &material : Trail3D::get_shared_materials()) {
+		_customize_resource(material, String());
+	}
 
 	return true;
 }
