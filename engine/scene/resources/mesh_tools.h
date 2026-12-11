@@ -62,7 +62,7 @@ struct SimplifyMesh final {
 	// collapse moves each attribute. A weight of 1 prices a change of 1 in an attribute like a move of 3% of the mesh's extent.
 	// The price grows with the square of the weight, and a weight of 0 skips the attribute.
 	const float *attributes = nullptr;
-	Span<float> attribute_weights = {};
+	Span<float> attribute_weights;
 };
 
 struct SimplifyTarget final {
