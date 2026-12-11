@@ -26,7 +26,7 @@ body {
 	outline: none;
 }
 
-#status, #status-splash, #status-progress {
+#status, #status-splash, #status-progress, #status-busy {
 	position: absolute;
 	left: 0;
 	right: 0;
@@ -66,7 +66,7 @@ body {
 	image-rendering: pixelated;
 }
 
-#status-progress, #status-notice {
+#status-progress, #status-busy, #status-notice {
 	display: none;
 }
 
@@ -74,6 +74,32 @@ body {
 	bottom: 10%;
 	width: 50%;
 	margin: 0 auto;
+}
+
+#status-busy {
+	bottom: 10%;
+	width: 50%;
+	height: 0.5rem;
+	margin: 0 auto;
+	overflow: hidden;
+	border-radius: 0.25rem;
+	background-color: rgba(255, 255, 255, 0.15);
+}
+
+#status-busy::before {
+	content: '';
+	display: block;
+	width: 40%;
+	height: 100%;
+	border-radius: inherit;
+	background-color: #478cbf;
+	will-change: transform;
+	animation: status-busy 1.2s ease-in-out infinite;
+}
+
+@keyframes status-busy {
+	from { transform: translateX(-100%); }
+	to { transform: translateX(250%); }
 }
 
 #status-notice {
@@ -104,6 +130,7 @@ body {
 		<div id="status">
 			<img id="status-splash" class="$ORBLIT_SPLASH_CLASSES" src="$ORBLIT_SPLASH" alt="">
 			<progress id="status-progress"></progress>
+			<div id="status-busy"></div>
 			<div id="status-notice"></div>
 		</div>
 
@@ -116,6 +143,7 @@ const engine = new Engine(ORBLIT_CONFIG);
 (function () {
 	const statusOverlay = document.getElementById('status');
 	const statusProgress = document.getElementById('status-progress');
+	const statusBusy = document.getElementById('status-busy');
 	const statusNotice = document.getElementById('status-notice');
 
 	let initializing = true;
@@ -132,8 +160,20 @@ const engine = new Engine(ORBLIT_CONFIG);
 		}
 		statusOverlay.style.visibility = 'visible';
 		statusProgress.style.display = mode === 'progress' ? 'block' : 'none';
+		statusBusy.style.display = 'none';
 		statusNotice.style.display = mode === 'notice' ? 'block' : 'none';
 		statusMode = mode;
+	}
+
+	// The scene loads on the main thread once the download ends. A bar the page
+	// repaints would freeze there, so a CSS animation takes over. It also shows
+	// while the total size is unknown.
+	function showBusy() {
+		if (statusMode !== 'progress') {
+			return;
+		}
+		statusProgress.style.display = 'none';
+		statusBusy.style.display = 'block';
 	}
 
 	function setStatusNotice(text) {
@@ -202,9 +242,11 @@ const engine = new Engine(ORBLIT_CONFIG);
 				if (current > 0 && total > 0) {
 					statusProgress.value = current;
 					statusProgress.max = total;
+					if (current >= total) {
+						showBusy();
+					}
 				} else {
-					statusProgress.removeAttribute('value');
-					statusProgress.removeAttribute('max');
+					showBusy();
 				}
 			},
 		}).then(() => {

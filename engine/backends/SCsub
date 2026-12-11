@@ -56,6 +56,9 @@ if env["rendering_device"]:
             print_error("Target platform '{}' does not support the Metal rendering driver".format(env["platform"]))
             Exit(255)
         SConscript("metal/SCsub")
+# The editor bakes WebGPU shaders at export, so it builds the shader container even without the driver.
+if env.get("webgpu") or (env["rendering_device"] and env.editor_build):
+    SConscript("webgpu/SCsub")
 if env["opengl3"]:
     SConscript("opengl_context/SCsub")
     SConscript("opengl/SCsub")

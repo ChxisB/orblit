@@ -16,6 +16,11 @@ class InputEvent;
 class InputEventWithModifiers;
 class NativeMenu;
 
+#ifdef WEBGPU_ENABLED
+class RenderingContextDriver;
+class RenderingDevice;
+#endif
+
 class DisplaySystemWeb : public DisplaySystem {
 	ORBLIT_SOFTCLASS(DisplaySystemWeb, DisplaySystem);
 
@@ -36,6 +41,13 @@ private:
 #ifdef GLES3_ENABLED
 	EMSCRIPTEN_WEBGL_CONTEXT_HANDLE webgl_ctx = 0;
 #endif
+
+#ifdef WEBGPU_ENABLED
+	RenderingContextDriver *rendering_context = nullptr;
+	RenderingDevice *rendering_device = nullptr;
+	Error init_webgpu(const Size2i &p_size);
+#endif
+	void init_webgl2();
 
 	HashMap<int64_t, CharString> utterance_ids;
 

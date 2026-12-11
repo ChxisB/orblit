@@ -7,6 +7,7 @@
 
 #include "core/containers/a_hash_map.h"
 #include "core/containers/hash_map.h"
+#include "core/containers/list.h"
 #include "core/containers/local_vector.h"
 #include "core/containers/rid_owner.h"
 #include "systems/rendering/rendering_system_types.h"
@@ -60,11 +61,20 @@ private:
 		HashMap<StringName, CharString> code_sections;
 		Vector<CharString> custom_defines;
 
+		struct UniformValue {
+			uint32_t words[4] = {};
+			uint32_t size = 0; // In bytes. Zero until the first write.
+		};
+
 		struct Specialization {
 			GLuint id;
 			GLuint vert_id;
 			GLuint frag_id;
 			LocalVector<GLint> uniform_location;
+			// A program keeps its uniforms between draws, so a write of the same value can be dropped.
+			LocalVector<UniformValue> uniform_value;
+			// Values over 16 bytes, such as matrices, are kept here. Their UniformValue holds the offset in words.
+			LocalVector<uint32_t> wide_value;
 			LocalVector<GLint> texture_uniform_locations;
 			bool build_queued = false;
 			bool ok = false;
@@ -76,6 +86,8 @@ private:
 		};
 
 		LocalVector<AHashMap<uint64_t, Specialization>> variants;
+		// Programs sent to the compiler before any draw asked for them. Empty once they move into variants.
+		LocalVector<Specialization> warming;
 	};
 
 	void _get_uniform_locations(Version::Specialization &spec, Version *p_version);
@@ -83,6 +95,10 @@ private:
 
 	void _clear_version(Version *p_version);
 	void _initialize_version(Version *p_version);
+	void _issue_version(Version *p_version);
+	void _finish_version(Version *p_version);
+	[[nodiscard]] bool _is_version_compiled(const Version *p_version) const;
+	[[nodiscard]] bool _can_warm() const;
 
 	RID_Owner<Version, true> version_owner;
 
@@ -123,6 +139,17 @@ private:
 	};
 
 	StageTemplate stage_templates[STAGE_TYPE_MAX];
+
+	struct SpecializationKey {
+		uint32_t variant;
+		uint64_t specialization;
+	};
+
+	String _get_stage_source(const SpecializationKey &p_key, Version *p_version, StageType p_stage);
+	GLuint _issue_stage(const SpecializationKey &p_key, Version *p_version, StageType p_stage);
+	void _issue_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version);
+	void _finish_specialization(Version::Specialization &spec, const SpecializationKey &p_key, Version *p_version);
+	void _discard_specialization(Version::Specialization &spec, const String &p_error, const String &p_code);
 
 	void _build_variant_code(StringBuilder &p_builder, uint32_t p_variant, const Version *p_version, StageType p_stage_type, uint64_t p_specialization);
 
@@ -182,8 +209,9 @@ protected:
 				}
 			}
 		} else if (spec->build_queued) {
-			// Still queued, wait
-			spec = version->variants[p_variant].getptr(specialization_default_mask);
+			// Sent to the compiler by version_issue, so only the wait is left.
+			spec->build_queued = false;
+			_finish_specialization(*spec, { (uint32_t)p_variant, p_specialization }, version);
 		}
 
 		if (!spec || !spec->ok) {
@@ -196,20 +224,66 @@ protected:
 		return true;
 	}
 
+	_FORCE_INLINE_ Version::Specialization *_version_get_specialization(RID p_version, int p_variant, uint64_t p_specialization) {
+		Version *version = version_owner.get_or_null(p_version);
+		ERR_FAIL_NULL_V(version, nullptr);
+		ERR_FAIL_INDEX_V(p_variant, int(version->variants.size()), nullptr);
+		return version->variants[p_variant].getptr(p_specialization);
+	}
+
 	_FORCE_INLINE_ int _version_get_uniform(int p_which, RID p_version, int p_variant, uint64_t p_specialization) {
 		ERR_FAIL_INDEX_V(p_which, uniform_count, -1);
-		Version *version = version_owner.get_or_null(p_version);
-		ERR_FAIL_NULL_V(version, -1);
-		ERR_FAIL_INDEX_V(p_variant, int(version->variants.size()), -1);
-		Version::Specialization *spec = version->variants[p_variant].getptr(p_specialization);
+		Version::Specialization *spec = _version_get_specialization(p_version, p_variant, p_specialization);
 		ERR_FAIL_NULL_V(spec, -1);
 		ERR_FAIL_INDEX_V(p_which, int(spec->uniform_location.size()), -1);
 		return spec->uniform_location[p_which];
 	}
 
+	// Records the value and returns the location to write, or -1 when there is nothing to write.
+	_FORCE_INLINE_ int _version_begin_uniform_write(int p_which, RID p_version, int p_variant, uint64_t p_specialization, const void *p_data, uint32_t p_size) {
+		ERR_FAIL_INDEX_V(p_which, uniform_count, -1);
+		Version::Specialization *spec = _version_get_specialization(p_version, p_variant, p_specialization);
+		ERR_FAIL_NULL_V(spec, -1);
+		ERR_FAIL_INDEX_V(p_which, int(spec->uniform_location.size()), -1);
+		GLint location = spec->uniform_location[p_which];
+		if (location < 0) {
+			return -1;
+		}
+		Version::UniformValue &held = spec->uniform_value[p_which];
+		uint32_t *words = held.words;
+		if (p_size > sizeof(held.words)) {
+			if (held.size != p_size) {
+				held.words[0] = spec->wide_value.size();
+				held.size = 0;
+				spec->wide_value.resize(spec->wide_value.size() + p_size / sizeof(uint32_t));
+			}
+			words = spec->wide_value.ptr() + held.words[0];
+		}
+		if (held.size == p_size && memcmp(words, p_data, p_size) == 0) {
+			return -1;
+		}
+		memcpy(words, p_data, p_size);
+		held.size = p_size;
+		return location;
+	}
+
 	virtual void _init() = 0;
 
+	// Versions that no draw has needed yet, oldest first.
+	List<RID> warm_queue;
+	RID warm_current;
+
 public:
+	// Sends one queued version to the compiler per call and builds it once the browser has finished, so no
+	// draw has to wait. Does nothing where the platform cannot report that a compile has finished.
+	void warm_step();
+
+	// True when a draw that asks for this specialization would have to build it first.
+	[[nodiscard]] bool version_needs_compile(RID p_version, int p_variant, uint64_t p_specialization);
+
+	// Sends a specialization to the compiler without waiting for it. The first draw that binds it waits.
+	void version_issue(RID p_version, int p_variant, uint64_t p_specialization);
+
 	RID version_create();
 
 	void version_set_code(RID p_version, const HashMap<String, String> &p_code, const String &p_uniforms, const String &p_vertex_globals, const String &p_fragment_globals, const Vector<String> &p_custom_defines, const LocalVector<ShaderGLES3::TextureUniformData> &p_texture_uniforms, bool p_initialize = false);
