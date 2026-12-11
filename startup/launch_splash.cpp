@@ -28,6 +28,12 @@ constexpr double STILL_TIME = FADE_IN + HOLD + FADE_OUT;
 // A long frame, such as the first one while shaders build, must not skip time.
 constexpr double LONGEST_STEP = 0.1;
 
+// The last screen stays opaque until this many frames in a row are shorter than SLOW_STEP, or
+// until WARM_LIMIT seconds have passed on a device that never gets there.
+constexpr int QUIET_FRAMES = 4;
+constexpr double SLOW_STEP = 0.05;
+constexpr double WARM_LIMIT = 3.0;
+
 const Color ORBLIT_BACKGROUND(0.078, 0.063, 0.054);
 const Color ENTRY_BACKGROUND(0, 0, 0);
 
@@ -73,6 +79,9 @@ LaunchSplash::~LaunchSplash() {
 	if (main_scene) {
 		memdelete(main_scene);
 	}
+	if (warming) {
+		Stage::get_singleton()->set_pause(was_paused);
+	}
 }
 
 void LaunchSplash::_notification(int p_what) {
@@ -92,7 +101,7 @@ void LaunchSplash::_notification(int p_what) {
 }
 
 void LaunchSplash::input(const Ref<InputEvent> &p_event) {
-	if (!main_scene) {
+	if (!_is_showing()) {
 		return;
 	}
 	// Input events do not reach the game during the screens.
@@ -103,7 +112,7 @@ void LaunchSplash::input(const Ref<InputEvent> &p_event) {
 }
 
 void LaunchSplash::advance(double p_seconds) {
-	if (!main_scene) {
+	if (!_is_showing()) {
 		return;
 	}
 	screen_time += p_seconds;
@@ -114,11 +123,15 @@ void LaunchSplash::advance(double p_seconds) {
 	if (video) {
 		return;
 	}
+	if (warming) {
+		_hold_until_quiet(p_seconds);
+	}
 	const double opacity = CLAMP(MIN(screen_time / FADE_IN, (STILL_TIME - screen_time) / FADE_OUT), 0.0, 1.0);
 	screen->set_modulate(Color(1, 1, 1, opacity));
 	if (screen_time >= FADE_IN) {
 		// The first screen has covered the boot color, so later fades go to black.
 		backdrop->set_color(ENTRY_BACKGROUND);
+		_warm_up();
 	}
 }
 
@@ -202,9 +215,36 @@ void LaunchSplash::_show_next() {
 	_enter_main_scene();
 }
 
+void LaunchSplash::_warm_up() {
+	Stage *stage = get_stage();
+	const bool last_screen = next_entry >= entries.size();
+	// A game that chose a scene of its own is handled when the screens end.
+	if (warming || !last_screen || stage->get_current_scene() || stage->is_scene_change_pending()) {
+		return;
+	}
+	was_paused = stage->is_paused();
+	stage->set_pause(true);
+	stage->add_current_scene(main_scene);
+	main_scene = nullptr;
+	warming = true;
+	// The screen is opaque here, so the scene can only show through the fade out.
+	backdrop->hide();
+}
+
+void LaunchSplash::_hold_until_quiet(double p_seconds) {
+	warm_time += p_seconds;
+	quiet_frames = p_seconds < SLOW_STEP ? quiet_frames + 1 : 0;
+	if (quiet_frames < QUIET_FRAMES && warm_time < WARM_LIMIT) {
+		screen_time = MIN(screen_time, FADE_IN + HOLD);
+	}
+}
+
 void LaunchSplash::_enter_main_scene() {
 	Stage *stage = get_stage();
-	if (stage->get_current_scene() || stage->is_scene_change_pending()) {
+	if (warming) {
+		stage->set_pause(was_paused);
+		warming = false;
+	} else if (stage->get_current_scene() || stage->is_scene_change_pending()) {
 		// The game changed to a scene of its own while the screens played.
 		memdelete(main_scene);
 	} else {
