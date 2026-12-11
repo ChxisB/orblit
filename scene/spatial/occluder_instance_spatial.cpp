@@ -520,7 +520,7 @@ void OccluderInstance3D::_bake_surface(const Transform3D &in_transform, Array in
 
 		// One ptrw() call, because it can detach the array and the simplifier works in place.
 		uint32_t *index_data = (uint32_t *)indices.ptrw();
-		const MeshTools::SimplifyMesh simplify_mesh{ Span<uint32_t>(index_data, indices.size()), vertices_f32.ptr(), (uint32_t)vertices.size() };
+		const MeshTools::SimplifyMesh simplify_mesh{ Span<uint32_t>(index_data, indices.size()), vertices_f32.ptr(), (uint32_t)vertices.size(), nullptr, {} };
 		const float error_scale = MeshTools::get_simplify_scale(vertices_f32.ptr(), vertices.size());
 		const MeshTools::SimplifyTarget target{ (uint32_t)MIN(indices.size(), 36), in_simplification_dist / error_scale, 0 };
 
