@@ -14,6 +14,10 @@ class VideoStreamPlayer;
 // The screens an exported game shows before its main scene: the Orblit screen,
 // then the videos and images the project lists.
 //
+// The main scene enters the stage, paused, once the last still screen is opaque. Its first
+// frames build pipelines and upload resources there, behind the screen. The screen fades out
+// when frames are quick again, and the game runs from then on.
+//
 // shortcut: the screens draw inside the root viewport, so a project that uses
 // the viewport stretch mode shows them at its base resolution. Draw them in a
 // window of their own if that matters.
@@ -25,6 +29,10 @@ class LaunchSplash final : public CanvasLayer {
 	ORBLIT_SOFTCLASS(LaunchSplash, CanvasLayer);
 
 	Entity *main_scene = nullptr; // Owned until it enters the stage.
+	bool warming = false; // The main scene is in the stage, paused, behind the last screen.
+	bool was_paused = false;
+	int quiet_frames = 0;
+	double warm_time = 0.0;
 	const PackedStringArray entries;
 	int next_entry = 0;
 	String screen_entry;
@@ -40,7 +48,10 @@ class LaunchSplash final : public CanvasLayer {
 	[[nodiscard]] bool _show_entry(const String &p_entry);
 	void _play_video(const Ref<VideoStream> &p_stream, float p_ratio);
 	void _show_next();
+	void _warm_up();
+	void _hold_until_quiet(double p_seconds);
 	void _enter_main_scene();
+	[[nodiscard]] bool _is_showing() const { return main_scene || warming; }
 
 protected:
 	void _notification(int p_what);
