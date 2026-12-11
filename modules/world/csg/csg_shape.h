@@ -179,7 +179,6 @@ class CSGPrimitive3D : public CSGShape3D {
 
 protected:
 	bool flip_faces;
-	CSGBrush *_create_brush_from_arrays(const Vector<Vector3> &in_vertices, const Vector<Vector2> &in_uv, const Vector<bool> &in_smooth, const Vector<Ref<Material>> &in_materials);
 	static void register_members();
 
 public:
@@ -386,6 +385,7 @@ private:
 	bool _is_editable_3d_polygon() const;
 	bool _has_editable_3d_polygon_no_depth() const;
 
+	void _watch_path();
 	void _path_changed();
 	void _path_exited();
 
