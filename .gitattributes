@@ -8,7 +8,6 @@ external_libs/* linguist-vendored
 # Except for Windows-only / Visual Studio files
 *.bat eol=crlf
 *.sln eol=crlf
-*.csproj eol=crlf
 dist/msvs/* eol=crlf
 # And some test files where the EOL matters
 *.test.txt -text

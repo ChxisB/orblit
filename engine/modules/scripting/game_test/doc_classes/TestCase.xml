@@ -4,7 +4,7 @@
 		Base class of a game test. Each method that starts with [code]test_[/code] is one test.
 	</brief_description>
 	<description>
-		Extend [TestCase] in a script and write one method for each thing the game must do. A method is a test when its name starts with [code]test_[/code], or with [code]Test[/code] and a capital letter, as C# names do. [GameTestLoop] finds every test case in the project, runs each test and reports the failures.
+		Extend [TestCase] in a script and write one method for each thing the game must do. A method is a test when its name starts with [code]test_[/code]. [GameTestLoop] finds every test case in the project, runs each test and reports the failures.
 		A failed assertion is recorded and the test goes on. A test passes when it recorded nothing.
 		Before each test the stage is the one the game runs in. The test adds entities to its root, calls [method step] to let frames pass, and asserts on what it finds. After each test the runner frees every entity the test added to the root, so tests do not see each other's entities.
 		The runner runs each test that passes a second time and counts the objects alive before and after it. A test that leaves an object behind fails with the classes of the objects it left. Free what the test makes, or let the stage own it.
