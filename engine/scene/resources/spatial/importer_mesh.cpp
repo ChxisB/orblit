@@ -14,6 +14,7 @@
 #endif // PHYSICS_SPATIAL_DISABLED
 
 #include <cfloat> // FLT_EPSILON
+#include <memory>
 
 Ref<ImporterMesh> ImporterMesh::merge_importer_meshes(const TypedArray<ImporterMesh> &p_importer_meshes, const TypedArray<Transform3D> &p_relative_transforms, bool p_deduplicate_surfaces) {
 	// Setup and safety checks.
@@ -723,6 +724,8 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 		LocalVector<int> current_indices(merged_indices);
 		float current_error = 0.0f;
 		bool allow_prune = true;
+		// One simplifier serves every level, so the mesh is set up once. It is made again only when pruning is dropped.
+		std::unique_ptr<MeshTools::MeshSimplifier> simplifier;
 
 		while (current_indices.size() > min_target_indices * 2) {
 			unsigned int current_index_count = current_indices.size();
@@ -731,30 +734,33 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 			PackedInt32Array new_indices;
 			new_indices.resize(current_index_count);
 
-			// The simplifier always locks the geometric boundary, in case the mesh is composed of multiple material subsets.
-			uint32_t simplify_options = 0;
+			if (!simplifier) {
+				// The simplifier always locks the geometric boundary, in case the mesh is composed of multiple material subsets.
+				uint32_t simplify_options = 0;
 
-			if (allow_prune) {
-				// Remove small disconnected components.
-				simplify_options |= MeshTools::SIMPLIFY_PRUNE;
+				if (allow_prune) {
+					// Remove small disconnected components.
+					simplify_options |= MeshTools::SIMPLIFY_PRUNE;
+				}
+
+				if (deformable) {
+					// Improves appearance of deformable objects after deformation by using more regular tessellation.
+					simplify_options |= MeshTools::SIMPLIFY_REGULARIZE;
+				}
+
+				const MeshTools::SimplifyMesh simplify_mesh{
+					Span<uint32_t>((const uint32_t *)current_indices.ptr(), current_index_count),
+					merged_vertices_f32.ptr(),
+					merged_vertex_count,
+					merged_attribs_ptr,
+					Span<float>(attrib_weights, attrib_count),
+				};
+				simplifier = MeshTools::create_simplifier(simplify_mesh, simplify_options, max_mesh_error);
 			}
 
-			if (deformable) {
-				// Improves appearance of deformable objects after deformation by using more regular tessellation.
-				simplify_options |= MeshTools::SIMPLIFY_REGULARIZE;
-			}
-
-			const MeshTools::SimplifyMesh simplify_mesh{
-				Span<uint32_t>((const uint32_t *)current_indices.ptr(), current_index_count),
-				merged_vertices_f32.ptr(),
-				merged_vertex_count,
-				merged_attribs_ptr,
-				Span<float>(attrib_weights, attrib_count),
-			};
-			const MeshTools::SimplifyTarget target{ target_index_count, max_mesh_error, simplify_options };
-
-			float step_error = 0.0f;
-			size_t new_index_count = MeshTools::simplify((uint32_t *)new_indices.ptrw(), simplify_mesh, target, &step_error);
+			simplifier->simplify_to(target_index_count);
+			const float step_error = simplifier->get_error();
+			size_t new_index_count = simplifier->write((uint32_t *)new_indices.ptrw());
 
 			if (new_index_count == 0 && allow_prune) {
 				// If the best result the simplifier could arrive at with pruning enabled is 0 triangles, there might still be an opportunity
@@ -762,12 +768,14 @@ void ImporterMesh::generate_lods(float p_normal_merge_angle, Array p_bone_transf
 				// this way - if the target was reachable without going down to 0, the simplifier would have done it! - but we might still be able
 				// to get one more slightly lower level if we retry without pruning.
 				allow_prune = false;
+				simplifier.reset();
 				continue;
 			}
 
-			// Accumulate error over iterations. Usually, it's correct to use step_error as is; however, on coarse LODs, we may start
-			// getting *smaller* relative error compared to the previous LOD. To make sure the error is monotonic and strictly increasing,
-			// and to limit the switching (pop) distance, we ensure the error grows by an arbitrary factor each iteration.
+			// The simplifier counts the error from the mesh it began with, so it grows with every level. A new simplifier counts from
+			// the last level instead, and on coarse LODs the error may still come out *smaller* than the previous LOD's. To make sure
+			// the error is monotonic and strictly increasing, and to limit the switching (pop) distance, we ensure the error grows
+			// by an arbitrary factor each iteration.
 			current_error = MAX(current_error * 1.5f, step_error);
 
 			new_indices.resize(new_index_count);

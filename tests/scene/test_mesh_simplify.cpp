@@ -12,9 +12,11 @@ TEST_FORCE_LINK(test_mesh_simplify)
 
 #include <cmath>
 #include <cstring>
+#include <memory>
 
 namespace TestMeshSimplify {
 
+using MeshTools::MeshSimplifier;
 using MeshTools::SimplifyMesh;
 using MeshTools::SimplifyTarget;
 
@@ -410,18 +412,23 @@ SimplifyTarget make_target(uint32_t p_index_count, float p_error, uint32_t p_opt
 	return target;
 }
 
-// Simplifies into r_indices, which ends up as long as the result.
-Result simplify(const Mesh &p_mesh, const SimplifyTarget &p_target, LocalVector<uint32_t> &r_indices, const Attributes &p_attributes = Attributes()) {
+const float UNIT_WEIGHTS[3] = { 1.0f, 1.0f, 1.0f };
+
+SimplifyMesh make_input(const Mesh &p_mesh, const Attributes &p_attributes) {
 	SimplifyMesh input;
 	input.indices = p_mesh.indices;
 	input.positions = p_mesh.positions.ptr();
 	input.vertex_count = p_mesh.get_vertex_count();
-	const float weights[3] = { 1.0f, 1.0f, 1.0f };
 	input.attributes = p_attributes.values;
-	input.attribute_weights = Span<float>(weights, p_attributes.count);
+	input.attribute_weights = Span<float>(UNIT_WEIGHTS, p_attributes.count);
+	return input;
+}
+
+// Simplifies into r_indices, which ends up as long as the result.
+Result simplify(const Mesh &p_mesh, const SimplifyTarget &p_target, LocalVector<uint32_t> &r_indices, const Attributes &p_attributes = Attributes()) {
 	r_indices.resize(p_mesh.indices.size());
 	Result result;
-	result.index_count = MeshTools::simplify(r_indices.ptr(), input, p_target, &result.error);
+	result.index_count = MeshTools::simplify(r_indices.ptr(), make_input(p_mesh, p_attributes), p_target, &result.error);
 	r_indices.resize(result.index_count);
 	return result;
 }
@@ -654,6 +661,13 @@ TEST_CASE("[MeshSimplify] Bad input is reported and the indices stay as they wer
 	indices.resize(sheet.indices.size());
 	CHECK_EQ(MeshTools::simplify(indices.ptr(), input, make_target(6, 1.0f), nullptr), sheet.indices.size());
 	CHECK(is_equal(indices, sheet.indices));
+
+	sheet.indices[10] = sheet.get_vertex_count();
+	const std::unique_ptr<MeshSimplifier> inert = MeshTools::create_simplifier(make_input(sheet, Attributes()), 0, 1.0f);
+	inert->simplify_to(0);
+	CHECK_EQ(inert->write(indices.ptr()), sheet.indices.size());
+	CHECK(is_equal(indices, sheet.indices));
+	CHECK_EQ(inert->get_error(), 0.0f);
 	ERR_PRINT_ON;
 }
 
@@ -662,6 +676,51 @@ TEST_CASE("[MeshSimplify] A mesh with no triangles stays empty") {
 	LocalVector<uint32_t> indices;
 	CHECK_EQ(simplify(empty, make_target(0, 1.0f), indices).index_count, 0u);
 	CHECK_EQ(MeshTools::get_simplify_scale(nullptr, 0), 1.0f);
+}
+
+TEST_CASE("[MeshSimplify] A chain of levels starts as one step does and goes on from there") {
+	const Mesh sphere = make_sphere(32, 48);
+	const uint32_t full = sphere.indices.size();
+	LocalVector<uint32_t> one_step;
+	const Result step = simplify(sphere, make_target(full / 4, 1.0f), one_step, get_normals(sphere));
+
+	const std::unique_ptr<MeshSimplifier> chain = MeshTools::create_simplifier(make_input(sphere, get_normals(sphere)), 0, 1.0f);
+	LocalVector<uint32_t> level;
+	level.resize(full);
+	chain->simplify_to(full / 4);
+	level.resize(chain->write(level.ptr()));
+	CHECK(is_equal(level, one_step));
+	CHECK_EQ(chain->get_error(), step.error);
+
+	chain->simplify_to(full);
+	level.resize(full);
+	CHECK_EQ(chain->write(level.ptr()), one_step.size());
+
+	chain->simplify_to(full / 16);
+	level.resize(chain->write(level.ptr()));
+	CHECK_LE(level.size(), full / 16);
+	CHECK(is_valid(sphere, level));
+	CHECK_GE(chain->get_error(), step.error);
+	CHECK_EQ(get_quality(sphere, level, get_extent(sphere)).flipped, 0u);
+}
+
+TEST_CASE("[MeshSimplify] A chain stops where one step stops") {
+	const Mesh sheet = make_sheet(16);
+	const uint32_t full = sheet.indices.size();
+	LocalVector<uint32_t> one_step;
+	const Result step = simplify(sheet, make_target(0, 0.002f), one_step);
+	CHECK_GT(step.index_count, 0u);
+	CHECK_LT(step.index_count, full);
+
+	const std::unique_ptr<MeshSimplifier> chain = MeshTools::create_simplifier(make_input(sheet, Attributes()), 0, 0.002f);
+	LocalVector<uint32_t> level;
+	for (const uint32_t goal : { full / 2, 0u, 0u }) {
+		chain->simplify_to(goal);
+	}
+	level.resize(full);
+	level.resize(chain->write(level.ptr()));
+	CHECK_EQ(level.size(), step.index_count);
+	CHECK_LE(chain->get_error(), 0.002f);
 }
 
 template <typename F>

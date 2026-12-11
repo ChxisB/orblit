@@ -6,6 +6,8 @@
 #include "core/containers/span.h"
 #include "core/typedefs.h"
 
+#include <memory>
+
 // Index and vertex work on plain arrays, for SurfaceTool and the importers.
 namespace MeshTools {
 
@@ -81,6 +83,30 @@ struct SimplifyTarget final {
 // are reported and leave the indices as they were. r_error, if not null, gets the error of the dearest collapse made, in units
 // of the extent.
 [[nodiscard]] uint32_t simplify(uint32_t *r_indices, const SimplifyMesh &p_mesh, const SimplifyTarget &p_target, float *r_error);
+
+// Simplifies one mesh in steps, each coarser than the last. The setup of the first step is paid once, so a chain of levels costs less
+// than the same levels made one by one with simplify(). Make one with create_simplifier().
+class MeshSimplifier {
+public:
+	MeshSimplifier() = default;
+	// Used only through the pointer that create_simplifier returns, so it is neither copied nor moved.
+	MeshSimplifier(const MeshSimplifier &) = delete;
+	MeshSimplifier &operator=(const MeshSimplifier &) = delete;
+	virtual ~MeshSimplifier() = default;
+
+	// Collapses edges as simplify() does, from where the last call stopped, until p_index_count indices or fewer remain
+	// or no collapse is left that the error and the topology allow. A call that names more indices than remain does nothing.
+	virtual void simplify_to(uint32_t p_index_count) = 0;
+	// Writes the triangles that remain to r_indices, which holds at least that many indices, and returns their count.
+	// The mesh never grows, so a buffer as long as the input is always enough. The result names the vertices of the input.
+	[[nodiscard]] virtual uint32_t write(uint32_t *r_indices) const = 0;
+	// The error of the dearest collapse made so far, counted from the mesh the simplifier began with, in units of the extent.
+	[[nodiscard]] virtual float get_error() const = 0;
+};
+
+// p_error limits every collapse, as SimplifyTarget::error does. p_mesh is read during this call only. A mesh that simplify() would
+// reject is reported, and the simplifier it returns leaves the indices as they were.
+[[nodiscard]] std::unique_ptr<MeshSimplifier> create_simplifier(const SimplifyMesh &p_mesh, uint32_t p_options, float p_error);
 
 // The extent that errors are measured in: the longest side of the box around all p_vertex_count vertices, or 1 when the box has no size.
 // An absolute error divided by this is a relative one.
