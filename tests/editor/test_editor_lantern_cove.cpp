@@ -10,7 +10,6 @@ TEST_FORCE_LINK(test_editor_lantern_cove)
 #include "editor/project_manager/lantern_cove.h"
 #include "editor/project_manager/launcher_art.h"
 #include "scene/stage/entity.h"
-#include "scene/stage/viewport.h"
 
 namespace TestEditorLanternCove {
 
@@ -40,17 +39,20 @@ TEST_CASE("[Editor][LanternCove] The cove holds a lighthouse, huts, a quay, boat
 	memdelete(cove);
 }
 
-TEST_CASE("[Editor][LanternCove] The launcher art holds the cove in a viewport that is drawn once") {
+TEST_CASE("[Editor][LanternCove] The launcher art draws the embedded picture and holds no viewport") {
 	LauncherArt *art = memnew(LauncherArt);
 
 	CHECK(art->get_mouse_filter() == Control::MOUSE_FILTER_IGNORE);
-	SubViewport *viewport = Object::cast_to<SubViewport>(art->get_child(0));
-	REQUIRE(viewport != nullptr);
-	CHECK(viewport->get_update_mode() == SubViewport::UPDATE_DISABLED);
-	CHECK(viewport->get_child_count() == 1);
-	CHECK(viewport->get_child(0)->get_name() == "LanternCove");
+	CHECK(art->get_child_count() == 0);
 
 	memdelete(art);
+}
+
+TEST_CASE("[Editor][LanternCove] The launcher picture decodes as a tall picture") {
+	const Ref<Image> image = LauncherArt::load_picture();
+
+	CHECK(image->get_width() == 1360);
+	CHECK(image->get_height() == 1624);
 }
 
 } // namespace TestEditorLanternCove
