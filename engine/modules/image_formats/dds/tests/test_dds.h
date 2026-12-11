@@ -9,6 +9,7 @@
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/image.h"
+#include "core/io/marshalls.h"
 #include "tests/test_macros.h"
 #include "tests/test_utils.h"
 
@@ -46,6 +47,49 @@ String init(const String &p_test, const String &p_copy_target = String()) {
 	}
 	da->list_dir_end();
 	return old_resource_path;
+}
+
+// A DXT1 file of zeroed blocks. The header's linear size is the top level's size in whole blocks.
+Vector<uint8_t> dxt1_file(uint32_t p_width, uint32_t p_height, uint32_t p_mipmaps, uint32_t p_blocks) {
+	const uint32_t flags = 0x1 | 0x2 | 0x4 | 0x1000 | 0x20000 | 0x80000; // Caps, height, width, pixel format, mipmap count, linear size.
+	Vector<uint8_t> file;
+	file.resize(128 + p_blocks * 8);
+	file.fill(0);
+	uint8_t *w = file.ptrw();
+	encode_uint32(0x20534444, w); // "DDS "
+	encode_uint32(124, w + 4);
+	encode_uint32(flags, w + 8);
+	encode_uint32(p_height, w + 12);
+	encode_uint32(p_width, w + 16);
+	encode_uint32(MAX(1u, (p_width + 3) / 4) * MAX(1u, (p_height + 3) / 4) * 8, w + 20);
+	encode_uint32(p_mipmaps, w + 28);
+	encode_uint32(32, w + 76);
+	encode_uint32(0x4, w + 80); // DDPF_FOURCC.
+	encode_uint32(0x31545844, w + 84); // "DXT1"
+	return file;
+}
+
+TEST_CASE("[DDSLoader] Load DXT1 sizes that are not a multiple of the block") {
+	Ref<Image> image;
+	image.instantiate();
+
+	CHECK(image->load_dds_from_buffer(dxt1_file(1, 1, 1, 1)) == OK);
+	CHECK(image->get_width() == 1);
+	CHECK(image->get_height() == 1);
+	CHECK(image->get_format() == Image::FORMAT_DXT1);
+	CHECK(image->get_data_size() == 8);
+
+	// 3x3 and its 1x1 mipmap take one block each.
+	CHECK(image->load_dds_from_buffer(dxt1_file(3, 3, 2, 2)) == OK);
+	CHECK(image->get_width() == 3);
+	CHECK(image->has_mipmaps());
+	CHECK(image->get_data_size() == 16);
+
+	// 7x5 takes 2x2 blocks, then 3x2 and 1x1 take one each.
+	CHECK(image->load_dds_from_buffer(dxt1_file(7, 5, 3, 6)) == OK);
+	CHECK(image->get_width() == 7);
+	CHECK(image->get_height() == 5);
+	CHECK(image->get_data_size() == 48);
 }
 
 TEST_CASE("[Stage][DDSSaver] Save DDS - Save valid image with mipmap" * doctest::skip(true)) {
