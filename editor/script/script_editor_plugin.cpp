@@ -2247,6 +2247,8 @@ void DocumentEditorContainer::_notification(int p_what) {
 			recent_scripts->reset_size();
 
 			toggle_files_button->set_button_icon(get_editor_theme_icon(SNAME("SidebarLeft")));
+			// There is no shrink icon, so the button also says it in words.
+			whole_window_button->set_button_icon(get_editor_theme_icon(SNAME("Close")));
 		} break;
 
 		case EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED: {
@@ -2263,6 +2265,7 @@ void DocumentEditorContainer::_notification(int p_what) {
 				InspectorDock::get_singleton()->connect("request_help", callable_mp(this, &DocumentEditorContainer::_help_class_open));
 				EditorNode::get_singleton()->connect("request_help_search", callable_mp(this, &DocumentEditorContainer::_help_search));
 				EditorNode::get_singleton()->connect("script_add_function_request", callable_mp(this, &DocumentEditorContainer::_add_callback));
+				EditorNode::get_singleton()->connect("distraction_free_mode_changed", callable_mp(this, &DocumentEditorContainer::_on_distraction_free_changed));
 			}
 			EditorNode::get_singleton()->connect("scene_closed", callable_mp(this, &DocumentEditorContainer::_close_builtin_scripts_from_scene));
 			EditorNode::get_singleton()->connect("resource_saved", callable_mp(this, &DocumentEditorContainer::_res_saved_callback));
@@ -2281,11 +2284,14 @@ void DocumentEditorContainer::_notification(int p_what) {
 #endif
 		} break;
 
-#ifdef ANDROID_ENABLED
 		case NOTIFICATION_VISIBILITY_CHANGED: {
+			_update_whole_window();
+#ifdef ANDROID_ENABLED
 			set_frame_enabled(is_visible_in_stage());
+#endif
 		} break;
 
+#ifdef ANDROID_ENABLED
 		case NOTIFICATION_FRAME: {
 			if (!is_visible()) {
 				break;
@@ -2347,8 +2353,17 @@ void DocumentEditorContainer::_close_builtin_scripts_from_scene(const String &p_
 
 void DocumentEditorContainer::_toggle_files_pressed(bool p_pressed) {
 	ERR_FAIL_NULL(list_split);
-	list_split->set_visible(p_pressed);
-	EditorSettings::get_singleton()->set_project_metadata("show_files_panel", config_section, list_split->is_visible());
+	EditorSettings::get_singleton()->set_project_metadata("show_files_panel", config_section, p_pressed);
+	_update_list_split();
+}
+
+GraphScriptEditor *DocumentEditorContainer::_get_current_graph() const {
+	return Object::cast_to<GraphScriptEditor>(tab_container->get_current_tab_control());
+}
+
+// A graph lists the open scripts on its own rail, so the shared list makes way for it.
+void DocumentEditorContainer::_update_list_split() {
+	list_split->set_visible(!zen_mode && _get_current_graph() == nullptr && toggle_files_button->is_pressed());
 }
 
 // Zen hides the header and the files panel on top of the editor's own distraction-free mode.
@@ -2363,7 +2378,59 @@ void DocumentEditorContainer::_toggle_zen_mode() {
 		editor_node->set_distraction_free_mode(zen_was_distraction_free);
 	}
 	menu_hb->set_visible(!zen_mode);
-	list_split->set_visible(!zen_mode && toggle_files_button->is_pressed());
+	_update_list_split();
+}
+
+// A graph opens over the whole window, as a blueprint does in other engines. Exit full screen docks it
+// among the panels. Leaving it for another tab or screen, or closing it, puts the docks back as they were.
+void DocumentEditorContainer::_update_whole_window() {
+	const GraphScriptEditor *graph = _get_current_graph();
+	toggle_files_button->set_visible(graph == nullptr);
+	_update_list_split();
+	const bool wanted = is_main_editor && is_visible_in_stage() && graph != nullptr && graph->takes_whole_window();
+	if (wanted != whole_window) {
+		whole_window = wanted;
+		EditorNode *editor_node = EditorNode::get_singleton();
+		if (whole_window) {
+			whole_window_was_distraction_free = editor_node->is_distraction_free_mode_enabled();
+			editor_node->set_distraction_free_mode(true);
+		} else {
+			editor_node->set_distraction_free_mode(whole_window_was_distraction_free);
+		}
+	}
+	whole_window_button->set_visible(whole_window);
+}
+
+void DocumentEditorContainer::_toggle_whole_window() {
+	GraphScriptEditor *graph = _get_current_graph();
+	ERR_FAIL_NULL(graph);
+	graph->set_whole_window(!graph->takes_whole_window());
+	// Asking to leave full screen means docked, even if the panels were hidden before the graph opened.
+	whole_window_was_distraction_free = false;
+	_update_whole_window();
+}
+
+// The editor's own full screen button moves the graph too, so the Exit button and Esc never go stale.
+// Calls from _update_whole_window set whole_window first, so they stop at the first check.
+void DocumentEditorContainer::_on_distraction_free_changed(bool p_enabled) {
+	GraphScriptEditor *graph = _get_current_graph();
+	if (p_enabled == whole_window || graph == nullptr || !is_visible_in_stage()) {
+		return;
+	}
+	graph->set_whole_window(p_enabled);
+	whole_window = p_enabled;
+	whole_window_was_distraction_free = false;
+	whole_window_button->set_visible(whole_window);
+}
+
+// A graph hides the shared list, so its name opens the list on the graph's own rail.
+void DocumentEditorContainer::_on_script_name_pressed() {
+	GraphScriptEditor *graph = _get_current_graph();
+	if (graph != nullptr) {
+		graph->show_open_scripts();
+	} else {
+		document_list->ensure_current_is_visible();
+	}
 }
 
 void DocumentEditorContainer::edited_scene_changed() {
@@ -3427,6 +3494,12 @@ void DocumentEditorContainer::shortcut_input(const Ref<InputEvent> &p_event) {
 		return;
 	}
 
+	if (whole_window && p_event->is_action_pressed(SNAME("ui_cancel"), false, true)) {
+		_toggle_whole_window();
+		accept_event();
+		return;
+	}
+
 	if (ED_IS_SHORTCUT("script_editor/next_script", p_event)) {
 		document_list->goto_next_document();
 		accept_event();
@@ -4284,7 +4357,7 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	script_name_button->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS);
 	script_name_button->set_h_size_flags(SIZE_EXPAND_FILL);
 	script_name_button->set_tooltip_text(TTRC("Navigate to document list."));
-	script_name_button->connect(SceneStringName(pressed), callable_mp(document_list, &DocumentList::ensure_current_is_visible));
+	script_name_button->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_on_script_name_pressed));
 	script_name_button_hbox->add_child(script_name_button);
 
 	script_name_button_right_spacer = memnew(Control);
@@ -4326,8 +4399,17 @@ DocumentEditorContainer::DocumentEditorContainer(bool p_is_main_editor, const St
 	menu_hb->add_child(script_forward);
 	script_forward->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_history_forward));
 
+	whole_window_button = memnew(Button);
+	whole_window_button->set_theme_type_variation(SceneStringName(FlatButton));
+	whole_window_button->set_text(TTRC("Exit full screen"));
+	whole_window_button->set_tooltip_text(TTRC("Dock this graph and bring the panels back. Esc does the same."));
+	whole_window_button->hide();
+	menu_hb->add_child(whole_window_button);
+	whole_window_button->connect(SceneStringName(pressed), callable_mp(this, &DocumentEditorContainer::_toggle_whole_window));
+
 	tab_container->connect("tab_changed", callable_mp(this, &DocumentEditorContainer::ensure_select_current).unbind(1));
 	tab_container->connect("tab_changed", callable_mp(this, &DocumentEditorContainer::_follow_current_tab).unbind(1));
+	tab_container->connect("tab_changed", callable_mp(this, &DocumentEditorContainer::_update_whole_window).unbind(1));
 	_update_mode_area();
 
 	erase_tab_confirm = memnew(ConfirmationDialog);

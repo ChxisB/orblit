@@ -15,17 +15,22 @@ TEST_FORCE_LINK(test_graph_script_editor)
 #include "core/object/class_registry.h"
 #include "editor/script/graph_find_bar.h"
 #include "editor/script/graph_name_list.h"
+#include "editor/script/graph_open_scripts.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_editor.h"
 #include "editor/script/graph_script_sidebar.h"
 #include "editor/script/graph_step_node.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_scale.h"
+#include "scene/scene_string_names.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/graph_edit.h"
 #include "scene/ui/item_list.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
+#include "scene/ui/split_container.h"
+#include "scene/ui/tab_bar.h"
 #include "scene/ui/tree.h"
 #include "tests/click_helpers.h"
 #include "tests/test_utils.h"
@@ -136,6 +141,17 @@ TEST_CASE("[Stage][Editor][GraphScript] Clicks on Add step, Undo and Redo change
 	TestClicks::click(redo);
 	CHECK(String(open->call("get_snapshot")) == after);
 
+	// The zoom and grid tools sit in the pills, so the canvas's own menu stays hidden.
+	GraphEdit *graph = TestClicks::find_first<GraphEdit>(tab);
+	REQUIRE(graph != nullptr);
+	CHECK_FALSE(graph->is_showing_menu());
+	TestClicks::click(TestClicks::find_button(tab, "Zoom In"));
+	CHECK(graph->get_zoom() > 1.0f);
+	TestClicks::click(TestClicks::find_button(tab, "Reset Zoom"));
+	CHECK(graph->get_zoom() == doctest::Approx(1.0f));
+	TestClicks::click(TestClicks::find_button(tab, "Show Grid"));
+	CHECK_FALSE(graph->is_showing_grid());
+
 	memdelete(tab);
 	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
 }
@@ -159,6 +175,57 @@ static String find_parameter(const Ref<Resource> &p_script, int p_id, const Stri
 		}
 	}
 	return String();
+}
+
+static Rect2 get_step_rect(const GraphStepNode *p_node) {
+	return Rect2(p_node->get_position_offset(), p_node->get_size().max(p_node->get_combined_minimum_size()));
+}
+
+static void check_apart(const Entity *p_tab, const Vector<int> &p_ids) {
+	for (int i = 0; i < p_ids.size(); i++) {
+		const Rect2 rect = get_step_rect(find_node(p_tab, p_ids[i]));
+		REQUIRE(rect.get_area() > 0);
+		for (int j = i + 1; j < p_ids.size(); j++) {
+			CHECK_FALSE(rect.intersects(get_step_rect(find_node(p_tab, p_ids[j]))));
+		}
+	}
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] Steps open in from the edge, never sit on one another, and a step dropped on another moves beside it") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 2, "input_action")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 3, "entities_in_group")) == OK);
+	const String opened = script->call("get_snapshot");
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_node(tab, 1)->get_position_offset() == Point2());
+	// The corner of all the steps shows a margin in from the canvas's corner.
+	const Vector2 corner = find_node(tab, 1)->get_position().min(find_node(tab, 2)->get_position()).min(find_node(tab, 3)->get_position());
+	CHECK(corner.is_equal_approx(Vector2(40, 40) * EDSCALE));
+	check_apart(tab, { 1, 2, 3 });
+	CHECK(String(script->call("get_snapshot")) == opened);
+
+	GraphStepNode *dropped = find_node(tab, 3);
+	dropped->set_selected(true);
+	dropped->set_position_offset(Point2(10, 10));
+	TestClicks::find_first<GraphEdit>(tab)->emit_signal(SNAME("end_node_move"));
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_node(tab, 1)->get_position_offset() == Point2());
+	check_apart(tab, { 1, 2, 3 });
+	const Dictionary document = JSON::parse_string(String(script->call("get_document")));
+	const Dictionary step = Array(Dictionary(Array(document["functions"])[0])["steps"])[2];
+	CHECK(Point2(step["x"], step["y"]) == find_node(tab, 3)->get_position_offset());
+
+	memdelete(tab);
 }
 
 TEST_CASE("[Stage][Editor][GraphScript] A name picked from a step's list sets the parameter as one undo") {
@@ -525,6 +592,25 @@ static int find_column_with_tooltip(const TreeItem *p_item, const String &p_tool
 	return -1;
 }
 
+// The class cell sits on a row that folds out below its variable.
+static TreeItem *find_class_row(const TreeItem *p_variable, int &r_column) {
+	for (TreeItem *row = p_variable->get_first_child(); row; row = row->get_next()) {
+		r_column = find_column_with_tooltip(row, "Pick a class");
+		if (r_column >= 0) {
+			return row;
+		}
+	}
+	return nullptr;
+}
+
+// The sidebar shows the group of the rail icon clicked last.
+static void open_panel(const GraphScriptEditor *p_tab, const String &p_name) {
+	Button *icon = TestClicks::find_button(p_tab, p_name);
+	REQUIRE(icon != nullptr);
+	TestClicks::click(icon);
+	MessageQueue::get_singleton()->flush();
+}
+
 TEST_CASE("[Stage][Editor][GraphScript] An Object variable picks an entity class in the sidebar, and the class can be cleared") {
 	Ref<Resource> script = make_script();
 	if (script.is_null()) {
@@ -538,17 +624,20 @@ TEST_CASE("[Stage][Editor][GraphScript] An Object variable picks an entity class
 	Stage::get_singleton()->get_root()->add_child(tab);
 	tab->set_size(Size2(900, 600));
 	MessageQueue::get_singleton()->flush();
+	open_panel(tab, "Variables");
 	Tree *tree = TestClicks::find_first<Tree>(TestClicks::find_first<GraphScriptSidebar>(tab));
 	REQUIRE(tree != nullptr);
 	TreeItem *count = find_variable_item(tree, "count");
 	REQUIRE(count != nullptr);
-	CHECK(find_column_with_tooltip(count, "Pick a class") < 0);
+	int column = -1;
+	CHECK(find_class_row(count, column) == nullptr);
 
 	TreeItem *target = find_variable_item(tree, "target");
 	REQUIRE(target != nullptr);
-	const int column = find_column_with_tooltip(target, "Pick a class");
-	REQUIRE(column >= 0);
-	target->select(column);
+	target->set_collapsed(false);
+	TreeItem *class_row = find_class_row(target, column);
+	REQUIRE(class_row != nullptr);
+	class_row->select(column);
 	tree->edit_selected(true);
 	GraphNameList *list = find_open_list(tab);
 	REQUIRE(list != nullptr);
@@ -567,12 +656,296 @@ TEST_CASE("[Stage][Editor][GraphScript] An Object variable picks an entity class
 
 	target = find_variable_item(tree, "target");
 	REQUIRE(target != nullptr);
-	CHECK(target->get_text(column) == "Entity3D");
-	REQUIRE(target->get_button_count(column) == 1);
-	tree->emit_signal(SNAME("button_clicked"), target, column, target->get_button_id(column, 0), int(MouseButton::LEFT));
+	class_row = find_class_row(target, column);
+	REQUIRE(class_row != nullptr);
+	CHECK(class_row->get_text(column) == "Entity3D");
+	REQUIRE(class_row->get_button_count(column) == 1);
+	tree->emit_signal(SNAME("button_clicked"), class_row, column, class_row->get_button_id(column, 0), int(MouseButton::LEFT));
 	MessageQueue::get_singleton()->flush();
 	variable = Array(script->call("get_variables"))[0];
 	CHECK_FALSE(variable.has("hint"));
+
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] A variable's type is searched for and picked in a window") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_variable", "speed", int(Variant::INT))) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	open_panel(tab, "Variables");
+	Tree *tree = TestClicks::find_first<Tree>(TestClicks::find_first<GraphScriptSidebar>(tab));
+	REQUIRE(tree != nullptr);
+	TreeItem *speed = find_variable_item(tree, "speed");
+	REQUIRE(speed != nullptr);
+	const int column = find_column_with_tooltip(speed, "Type: int. Click to change it.");
+	REQUIRE(column >= 0);
+
+	speed->select(column);
+	tree->edit_selected(true);
+	GraphNameList *list = find_open_list(tab);
+	REQUIRE(list != nullptr);
+	CHECK(list->get_title() == "Pick a type");
+	LineEdit *search = TestClicks::find_first<LineEdit>(list);
+	ItemList *names = TestClicks::find_first<ItemList>(list);
+	// The list opens on the type in use.
+	REQUIRE(names->get_selected_items().size() == 1);
+	CHECK(names->get_item_text(names->get_selected_items()[0]) == "int");
+	search->set_text("float");
+	search->emit_signal(SceneStringName(text_changed), search->get_text());
+	REQUIRE(names->get_item_count() > 0);
+	CHECK(names->get_item_text(0) == "float");
+	list->get_ok_button()->emit_signal(SceneStringName(pressed));
+	MessageQueue::get_singleton()->flush();
+	CHECK_FALSE(list->is_visible());
+	const Dictionary variable = Array(script->call("get_variables"))[0];
+	CHECK(int(variable["type"]) == Variant::FLOAT);
+	speed = find_variable_item(tree, "speed");
+	REQUIRE(speed != nullptr);
+	CHECK(speed->get_tooltip_text(column) == "Type: float. Click to change it.");
+
+	memdelete(tab);
+}
+
+// Checks that every button in the tree draws inside it, and counts them.
+static int count_buttons_inside(const Tree *p_tree) {
+	const Rect2 inside = Rect2(Point2(), p_tree->get_size());
+	int buttons = 0;
+	for (TreeItem *item = p_tree->get_root()->get_next_visible(); item; item = item->get_next_visible()) {
+		for (int column = 0; column < p_tree->get_columns(); column++) {
+			for (int button = 0; button < item->get_button_count(column); button++) {
+				CHECK(inside.encloses(p_tree->get_item_rect(item, column, button)));
+				buttons++;
+			}
+		}
+	}
+	return buttons;
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] The sidebar drags narrower than 300 and the next tab opens at the dragged width") {
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	// One member of each kind, so the check below covers every row's buttons.
+	Ref<Resource> script = make_script();
+	if (script.is_valid()) {
+		REQUIRE(int(script->call("add_function", "a_long_function_name")) == OK);
+		REQUIRE(int(script->call("add_variable", "a_long_variable_name", int(Variant::FLOAT))) == OK);
+		REQUIRE(int(script->call("add_signal", "a_long_signal_name")) == OK);
+		tab->set_edited_resource(script);
+	}
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	open_panel(tab, "Functions");
+
+	const GraphScriptSidebar *sidebar = TestClicks::find_first<GraphScriptSidebar>(tab);
+	const HSplitContainer *split = TestClicks::find_first<HSplitContainer>(tab);
+	REQUIRE(sidebar != nullptr);
+	REQUIRE(split != nullptr);
+	// The dragger is an internal child, placed after the panel and the canvas.
+	const SplitContainerDragger *dragger = Object::cast_to<SplitContainerDragger>(split->get_child(2, true));
+	REQUIRE(dragger != nullptr);
+	CHECK(sidebar->get_size().x == doctest::Approx(240 * EDSCALE));
+
+	const Point2 grab = dragger->get_global_rect().get_center();
+	SEND_GUI_MOUSE_BUTTON_EVENT(grab, MouseButton::LEFT, MouseButtonMask::LEFT, Key::NONE);
+	SEND_GUI_MOUSE_MOTION_EVENT(Point2(5, grab.y), MouseButtonMask::LEFT, Key::NONE);
+	SEND_GUI_MOUSE_BUTTON_RELEASED_EVENT(Point2(5, grab.y), MouseButton::LEFT, MouseButtonMask::NONE, Key::NONE);
+	MessageQueue::get_singleton()->flush();
+	CHECK(sidebar->get_size().x == doctest::Approx(160 * EDSCALE));
+	// At the narrowest width every button of every group still shows inside the tree.
+	const Tree *tree = TestClicks::find_first<Tree>(sidebar);
+	int buttons = 0;
+	for (const char *group : { "Functions", "Variables", "Signals" }) {
+		open_panel(tab, group);
+		buttons += count_buttons_inside(tree);
+	}
+	CHECK(buttons >= 3);
+
+	GraphScriptEditor *next = memnew(GraphScriptEditor);
+	Stage::get_singleton()->get_root()->add_child(next);
+	next->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	open_panel(next, "Functions");
+	CHECK(TestClicks::find_first<GraphScriptSidebar>(next)->get_size().x == doctest::Approx(160 * EDSCALE));
+
+	memdelete(next);
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] The sidebar filters its rows, the eye shows a variable in the Inspector, and an open variable stays open") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_variable", "speed", int(Variant::FLOAT))) == OK);
+	REQUIRE(int(script->call("add_variable", "health", int(Variant::INT))) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	open_panel(tab, "Variables");
+	const GraphScriptSidebar *sidebar = TestClicks::find_first<GraphScriptSidebar>(tab);
+	Tree *tree = TestClicks::find_first<Tree>(sidebar);
+	REQUIRE(tree != nullptr);
+
+	TreeItem *speed = find_variable_item(tree, "speed");
+	REQUIRE(speed != nullptr);
+	CHECK(speed->is_collapsed());
+	speed->set_collapsed(false);
+	// The eye is the first of the buttons at the right edge.
+	const int buttons = tree->get_columns() - 1;
+	CHECK(speed->get_button_tooltip_text(buttons, 0) == "Hidden from the Inspector");
+	tree->emit_signal(SNAME("button_clicked"), speed, buttons, speed->get_button_id(buttons, 0), int(MouseButton::LEFT));
+	MessageQueue::get_singleton()->flush();
+	CHECK(bool(Dictionary(Array(script->call("get_variables"))[0])["exported"]));
+	speed = find_variable_item(tree, "speed");
+	REQUIRE(speed != nullptr);
+	CHECK(speed->get_button_tooltip_text(buttons, 0) == "Shown in the Inspector");
+	CHECK_FALSE(speed->is_collapsed());
+
+	LineEdit *filter = TestClicks::find_first<LineEdit>(sidebar);
+	REQUIRE(filter != nullptr);
+	filter->set_text("HEA");
+	filter->emit_signal(SceneStringName(text_changed), filter->get_text());
+	CHECK(find_variable_item(tree, "speed") == nullptr);
+	CHECK(find_variable_item(tree, "health") != nullptr);
+
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] The rail opens one panel at a time and a second click closes it") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_variable", "speed", int(Variant::INT))) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	const GraphOpenScripts *scripts = TestClicks::find_first<GraphOpenScripts>(tab);
+	const GraphScriptSidebar *sidebar = TestClicks::find_first<GraphScriptSidebar>(tab);
+	const Tree *tree = TestClicks::find_first<Tree>(sidebar);
+	REQUIRE(scripts != nullptr);
+	REQUIRE(tree != nullptr);
+	// A graph opens over the whole window with the list of open scripts showing.
+	CHECK(tab->takes_whole_window());
+	CHECK(scripts->is_visible_in_stage());
+	CHECK_FALSE(sidebar->is_visible_in_stage());
+	CHECK(TestClicks::find_button(tab, "Open Scripts")->is_pressed());
+
+	open_panel(tab, "Variables");
+	CHECK(sidebar->is_visible_in_stage());
+	CHECK_FALSE(scripts->is_visible_in_stage());
+	CHECK(find_variable_item(tree, "speed") != nullptr);
+	CHECK(TestClicks::find_button(tab, "Variables")->is_pressed());
+	CHECK_FALSE(TestClicks::find_button(tab, "Open Scripts")->is_pressed());
+
+	open_panel(tab, "Functions");
+	CHECK(find_variable_item(tree, "speed") == nullptr);
+	open_panel(tab, "Functions");
+	CHECK_FALSE(sidebar->is_visible_in_stage());
+	CHECK_FALSE(TestClicks::find_button(tab, "Functions")->is_pressed());
+
+	tab->show_open_scripts();
+	CHECK(scripts->is_visible_in_stage());
+	tab->set_whole_window(false);
+	CHECK_FALSE(tab->takes_whole_window());
+
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] A function tab opens its function and the add button opens a new one") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_function", "stop")) == OK);
+	REQUIRE(int(script->call("add_step", "stop", 1, "entry")) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	TabBar *tabs = TestClicks::find_first<TabBar>(tab);
+	REQUIRE(tabs != nullptr);
+	REQUIRE(tabs->get_tab_count() == 2);
+	CHECK(tabs->get_tab_title(0) == "run");
+	CHECK(tabs->get_current_tab() == 0);
+	CHECK(find_node(tab, 1) == nullptr);
+
+	tabs->set_current_tab(1);
+	MessageQueue::get_singleton()->flush();
+	CHECK(find_node(tab, 1) != nullptr);
+	CHECK(tabs->get_current_tab() == 1);
+
+	TestClicks::click(TestClicks::find_button(tab, "Add Function"));
+	MessageQueue::get_singleton()->flush();
+	REQUIRE(tabs->get_tab_count() == 3);
+	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "function");
+	CHECK(find_node(tab, 1) == nullptr);
+	TestClicks::click(TestClicks::find_button(tab, "Add Function"));
+	MessageQueue::get_singleton()->flush();
+	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "function2");
+
+	memdelete(tab);
+}
+
+TEST_CASE("[Stage][Editor][GraphScript] Problems lists errors and warnings with a count and a click opens the step") {
+	Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	REQUIRE(int(script->call("add_function", "run")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "run", 2, "entities_in_group")) == OK);
+	REQUIRE(int(script->call("set_step_parameter", "run", 2, "group", "\"graph_problem_enemies\"")) == OK);
+	// A Set step that names no variable does not compile.
+	REQUIRE(int(script->call("add_function", "broken")) == OK);
+	REQUIRE(int(script->call("add_step", "broken", 1, "entry")) == OK);
+	REQUIRE(int(script->call("add_step", "broken", 2, "set")) == OK);
+	REQUIRE(int(script->call("connect_steps", "broken", 1, 0, 2, 0)) == OK);
+	GraphScriptEditor *tab = memnew(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	const Label *count = TestClicks::find_first<Label>(TestClicks::find_button(tab, "Problems"));
+	REQUIRE(count != nullptr);
+	CHECK(count->is_visible());
+	CHECK(count->get_text() == "2");
+
+	open_panel(tab, "Problems");
+	ItemList *problems = TestClicks::find_where<ItemList>(tab, [](const ItemList *p_list) { return p_list->get_accessibility_name() == "Problems"; });
+	REQUIRE(problems != nullptr);
+	CHECK(problems->is_visible_in_stage());
+	REQUIRE(problems->get_item_count() == 2);
+	CHECK(problems->get_item_text(0).begins_with("broken: "));
+	CHECK(problems->get_item_text(1).begins_with("run, step 2: "));
+
+	const TabBar *tabs = TestClicks::find_first<TabBar>(tab);
+	problems->emit_signal(SNAME("item_clicked"), 0, Vector2(), int(MouseButton::LEFT));
+	MessageQueue::get_singleton()->flush();
+	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "broken");
+	problems->emit_signal(SNAME("item_clicked"), 1, Vector2(), int(MouseButton::LEFT));
+	MessageQueue::get_singleton()->flush();
+	CHECK(tabs->get_tab_title(tabs->get_current_tab()) == "run");
+	REQUIRE(find_node(tab, 2) != nullptr);
+	CHECK(find_node(tab, 2)->is_selected());
 
 	memdelete(tab);
 }

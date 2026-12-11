@@ -6,6 +6,7 @@
 #include "core/io/marshalls.h"
 #include "core/math/random_pcg.h"
 #include "core/object/class_registry.h"
+#include "scene/resources/mesh_tools.h"
 #include "scene/resources/surface_tool.h"
 
 #ifndef PHYSICS_SPATIAL_DISABLED
@@ -420,8 +421,8 @@ template <typename T>
 static Vector<T> _remap_array(Vector<T> p_array, const Vector<uint32_t> &p_remap, uint32_t p_vertex_count) {
 	ERR_FAIL_COND_V(p_array.size() % p_remap.size() != 0, p_array);
 	int num_elements = p_array.size() / p_remap.size();
-	T *data = p_array.ptrw();
-	SurfaceTool::remap_vertex_func(data, data, p_remap.size(), sizeof(T) * num_elements, p_remap.ptr());
+	uint8_t *data = (uint8_t *)p_array.ptrw();
+	MeshTools::remap_vertices(data, Span<uint8_t>(data, p_array.size() * sizeof(T)), sizeof(T) * num_elements, p_remap);
 	p_array.resize(p_vertex_count * num_elements);
 	return p_array;
 }
@@ -460,13 +461,6 @@ static void _remap_arrays(Array &r_arrays, const Vector<uint32_t> &p_remap, uint
 }
 
 void ImporterMesh::optimize_indices() {
-	if (!SurfaceTool::optimize_vertex_cache_func) {
-		return;
-	}
-	if (!SurfaceTool::optimize_vertex_fetch_remap_func || !SurfaceTool::remap_vertex_func || !SurfaceTool::remap_index_func) {
-		return;
-	}
-
 	for (int i = 0; i < surfaces.size(); i++) {
 		if (surfaces[i].primitive != Mesh::PRIMITIVE_TRIANGLES) {
 			continue;
@@ -483,14 +477,14 @@ void ImporterMesh::optimize_indices() {
 		}
 
 		// Optimize indices for vertex cache to establish final triangle order.
-		int *indices_ptr = indices.ptrw();
-		SurfaceTool::optimize_vertex_cache_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, vertex_count);
+		uint32_t *indices_ptr = (uint32_t *)indices.ptrw();
+		MeshTools::optimize_vertex_cache(indices_ptr, Span<uint32_t>(indices_ptr, index_count), vertex_count);
 		surfaces.write[i].arrays[RSE::ARRAY_INDEX] = indices;
 
 		for (int j = 0; j < surfaces[i].lods.size(); ++j) {
 			Surface::LOD &lod = surfaces.write[i].lods.write[j];
-			int *lod_indices_ptr = lod.indices.ptrw();
-			SurfaceTool::optimize_vertex_cache_func((unsigned int *)lod_indices_ptr, (const unsigned int *)lod_indices_ptr, lod.indices.size(), vertex_count);
+			uint32_t *lod_indices_ptr = (uint32_t *)lod.indices.ptrw();
+			MeshTools::optimize_vertex_cache(lod_indices_ptr, Span<uint32_t>(lod_indices_ptr, lod.indices.size()), vertex_count);
 		}
 
 		// Concatenate indices for all LODs in the order of coarse->fine; this establishes the effective order of vertices,
@@ -504,16 +498,17 @@ void ImporterMesh::optimize_indices() {
 		// Generate remap array that establishes optimal vertex order according to the order of indices above.
 		Vector<uint32_t> remap;
 		remap.resize(vertex_count);
-		unsigned int new_vertex_count = SurfaceTool::optimize_vertex_fetch_remap_func(remap.ptrw(), (const unsigned int *)merged_indices.ptr(), merged_indices.size(), vertex_count);
+		const Span<uint32_t> merged((const uint32_t *)merged_indices.ptr(), merged_indices.size());
+		unsigned int new_vertex_count = MeshTools::optimize_vertex_fetch_remap(remap.ptrw(), merged, vertex_count);
 
 		// We need to remap all vertex and index arrays in lockstep according to the remap.
-		SurfaceTool::remap_index_func((unsigned int *)indices_ptr, (const unsigned int *)indices_ptr, index_count, remap.ptr());
+		MeshTools::remap_indices(indices_ptr, Span<uint32_t>(indices_ptr, index_count), remap);
 		surfaces.write[i].arrays[RSE::ARRAY_INDEX] = indices;
 
 		for (int j = 0; j < surfaces[i].lods.size(); ++j) {
 			Surface::LOD &lod = surfaces.write[i].lods.write[j];
-			int *lod_indices_ptr = lod.indices.ptrw();
-			SurfaceTool::remap_index_func((unsigned int *)lod_indices_ptr, (const unsigned int *)lod_indices_ptr, lod.indices.size(), remap.ptr());
+			uint32_t *lod_indices_ptr = (uint32_t *)lod.indices.ptrw();
+			MeshTools::remap_indices(lod_indices_ptr, Span<uint32_t>(lod_indices_ptr, lod.indices.size()), remap);
 		}
 
 		_remap_arrays(surfaces.write[i].arrays, remap, new_vertex_count);

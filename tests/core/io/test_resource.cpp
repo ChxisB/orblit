@@ -5,6 +5,8 @@
 
 TEST_FORCE_LINK(test_resource)
 
+#include "core/config/engine.h"
+#include "core/io/file_access.h"
 #include "core/io/resource.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
@@ -658,5 +660,43 @@ TEST_CASE("[ResourceLoader] Loads started from a pool task release their tokens"
 	}
 	CHECK(ObjectRegistry::get_object_count() == baseline);
 }
+
+// A template build has no editor hint, so its uid lookup never asks the loaders.
+#ifdef TOOLS_ENABLED
+class UidCountingLoader final : public ResourceFormatLoader {
+public:
+	mutable int uid_asks = 0;
+
+	void get_recognized_extensions(List<String> *p_extensions) const override {
+		p_extensions->push_back("uidcount");
+	}
+
+	ResourceUID::ID get_resource_uid(const String &p_path) const override {
+		uid_asks++;
+		return ResourceUID::INVALID_ID;
+	}
+};
+
+TEST_CASE("[ResourceLoader] A uid lookup asks only loaders that recognize the path") {
+	Ref<UidCountingLoader> counter;
+	counter.instantiate();
+	ResourceLoader::add_resource_format_loader(counter, true);
+	const String shader_path = TestUtils::get_temp_path("uid_lookup.oshader");
+	const String stray_path = TestUtils::get_temp_path("uid_lookup.notaresource");
+	FileAccess::open(shader_path + ".uid", FileAccess::WRITE)->store_line("uid://dm3rdgs30kfci");
+	FileAccess::open(stray_path + ".uid", FileAccess::WRITE)->store_line("uid://dm3rdgs30kfci");
+
+	// Outside the editor the lookup reads only the uid cache, never the files.
+	const bool was_editor = Engine::get_singleton()->is_editor_hint();
+	Engine::get_singleton()->set_editor_hint(true);
+	CHECK(ResourceLoader::get_resource_uid(TestUtils::get_temp_path("uid_lookup.uidcount")) == ResourceUID::INVALID_ID);
+	CHECK(counter->uid_asks == 1);
+	CHECK(ResourceLoader::get_resource_uid(shader_path) == 8060368642360689600);
+	CHECK(ResourceLoader::get_resource_uid(stray_path) == 8060368642360689600);
+	CHECK(counter->uid_asks == 1);
+	Engine::get_singleton()->set_editor_hint(was_editor);
+	ResourceLoader::remove_resource_format_loader(counter);
+}
+#endif // TOOLS_ENABLED
 
 } // namespace TestResource
