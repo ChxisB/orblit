@@ -182,17 +182,23 @@ void add_wall(CSGFaceList &io_faces, const Vector<Point2> &in_points, const Wall
 
 } // namespace csg_polygon_detail
 
+void CSGPolygon3D::_unwatch_path() {
+	if (!path) {
+		return;
+	}
+	path->disconnect(SCENE_NAME(stage_exited), member_callable(this, &CSGPolygon3D::_path_exited));
+	path->disconnect("curve_changed", member_callable(this, &CSGPolygon3D::_path_changed));
+	path->set_update_callback(Callable());
+	path = nullptr;
+}
+
 // Listens to the path node, and stops listening to the one before it.
 void CSGPolygon3D::_watch_path() {
 	Path3D *current_path = Object::cast_to<Path3D>(get_entity_or_null(path_node));
 	if (path == current_path) {
 		return;
 	}
-	if (path) {
-		path->disconnect(SCENE_NAME(stage_exited), member_callable(this, &CSGPolygon3D::_path_exited));
-		path->disconnect("curve_changed", member_callable(this, &CSGPolygon3D::_path_changed));
-		path->set_update_callback(Callable());
-	}
+	_unwatch_path();
 	path = current_path;
 	if (path) {
 		path->connect(SCENE_NAME(stage_exited), member_callable(this, &CSGPolygon3D::_path_exited));

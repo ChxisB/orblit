@@ -8,6 +8,7 @@
 #include <cfloat>
 #include <cmath>
 #include <cstring>
+#include <memory>
 #include <utility>
 
 // Edge collapse driven by quadric error metrics, after Garland and Heckbert, "Surface Simplification Using Quadric Error Metrics"
@@ -146,7 +147,7 @@ constexpr uint32_t ANY_ATTRIBUTES = UINT32_MAX;
 
 // N is the number of attributes with a weight, or ANY_ATTRIBUTES. A fixed count lets the compiler unroll the attribute loops.
 template <uint32_t N>
-class Simplifier final {
+class Simplifier final : public MeshSimplifier {
 	uint32_t options = 0;
 	uint32_t goal = 0;
 	float limit = 0.0f;
@@ -180,6 +181,8 @@ class Simplifier final {
 	uint32_t lowest_bucket = 0;
 	uint32_t queued_count = 0;
 	uint32_t free_entry = NONE;
+	// The first call prices every edge. Later calls take what the queue still holds.
+	bool queue_built = false;
 
 	// Marks neighbors while one collapse is checked. It holds no mesh state.
 	mutable LocalVector<uint32_t> marks;
@@ -264,10 +267,10 @@ class Simplifier final {
 	bool run_queue();
 
 public:
-	Simplifier(const SimplifyMesh &in_mesh, const SimplifyTarget &in_target);
-	void run();
-	float get_error() const { return std::sqrt(worst_cost); }
-	uint32_t write(uint32_t *out_indices) const;
+	Simplifier(const SimplifyMesh &in_mesh, uint32_t in_options, float in_error_arg);
+	void simplify_to(uint32_t in_index_count) override;
+	uint32_t write(uint32_t *out_indices) const override;
+	float get_error() const override { return std::sqrt(worst_cost); }
 };
 
 template <uint32_t N>
@@ -1076,9 +1079,13 @@ bool Simplifier<N>::run_queue() {
 }
 
 template <uint32_t N>
-void Simplifier<N>::run() {
+void Simplifier<N>::simplify_to(uint32_t in_index_count) {
+	goal = in_index_count;
 	for (;;) {
-		build_queue();
+		if (!queue_built) {
+			build_queue();
+			queue_built = true;
+		}
 		const uint32_t before = collapse_count;
 		if (run_queue()) {
 			return;
@@ -1087,14 +1094,14 @@ void Simplifier<N>::run() {
 		if (collapse_count == before || refused_count == 0) {
 			return;
 		}
+		queue_built = false;
 	}
 }
 
 template <uint32_t N>
-Simplifier<N>::Simplifier(const SimplifyMesh &in_mesh, const SimplifyTarget &in_target) :
-		options(in_target.options),
-		goal(in_target.index_count),
-		limit(in_target.error * in_target.error),
+Simplifier<N>::Simplifier(const SimplifyMesh &in_mesh, uint32_t in_options, float in_error_arg) :
+		options(in_options),
+		limit(in_error_arg * in_error_arg),
 		face_count(in_mesh.indices.size() / 3) {
 	set_up_attributes(in_mesh);
 	LocalVector<uint32_t> wedge_of;
@@ -1144,15 +1151,26 @@ bool is_valid_mesh(const SimplifyMesh &in_mesh) {
 	return true;
 }
 
-template <uint32_t N>
-uint32_t simplify_with(uint32_t *out_indices, const SimplifyMesh &in_mesh, const SimplifyTarget &in_target, float *out_error_arg) {
-	Simplifier<N> simplifier(in_mesh, in_target);
-	simplifier.run();
-	if (out_error_arg) {
-		*out_error_arg = simplifier.get_error();
+// Stands in for a mesh that cannot be simplified, so a caller needs no second path for it.
+class InertSimplifier final : public MeshSimplifier {
+	LocalVector<uint32_t> indices;
+
+public:
+	explicit InertSimplifier(Span<uint32_t> in_indices_arg) {
+		indices.resize(in_indices_arg.size());
+		for (uint32_t i = 0; i < indices.size(); i++) {
+			indices[i] = in_indices_arg[i];
+		}
 	}
-	return simplifier.write(out_indices);
-}
+	void simplify_to(uint32_t) override {}
+	uint32_t write(uint32_t *out_indices) const override {
+		for (uint32_t i = 0; i < indices.size(); i++) {
+			out_indices[i] = indices[i];
+		}
+		return indices.size();
+	}
+	float get_error() const override { return 0.0f; }
+};
 
 uint32_t count_attributes(const SimplifyMesh &in_mesh) {
 	uint32_t count = 0;
@@ -1164,29 +1182,32 @@ uint32_t count_attributes(const SimplifyMesh &in_mesh) {
 
 } // namespace simplify_detail
 
-uint32_t simplify(uint32_t *out_indices, const SimplifyMesh &in_mesh, const SimplifyTarget &in_target, float *out_error_arg) {
-	if (out_error_arg) {
-		*out_error_arg = 0.0f;
-	}
-	const uint32_t index_count = in_mesh.indices.size();
-	if (!simplify_detail::is_valid_mesh(in_mesh)) {
+std::unique_ptr<MeshSimplifier> create_simplifier(const SimplifyMesh &in_mesh, uint32_t in_options, float in_error_arg) {
+	using namespace simplify_detail;
+	if (!is_valid_mesh(in_mesh)) {
 		PRINT_ERROR("Cannot simplify a mesh whose indices are not whole triangles of its vertices, or whose attributes are missing.");
-		if (out_indices != in_mesh.indices.ptr()) {
-			memmove(out_indices, in_mesh.indices.ptr(), index_count * sizeof(uint32_t));
-		}
-		return index_count;
+		return std::make_unique<InertSimplifier>(in_mesh.indices);
 	}
 	// Meshes without attributes, with normals, and with normals and colors cover almost every caller.
-	switch (simplify_detail::count_attributes(in_mesh)) {
+	switch (count_attributes(in_mesh)) {
 		case 0:
-			return simplify_detail::simplify_with<0>(out_indices, in_mesh, in_target, out_error_arg);
+			return std::make_unique<Simplifier<0>>(in_mesh, in_options, in_error_arg);
 		case 3:
-			return simplify_detail::simplify_with<3>(out_indices, in_mesh, in_target, out_error_arg);
+			return std::make_unique<Simplifier<3>>(in_mesh, in_options, in_error_arg);
 		case 6:
-			return simplify_detail::simplify_with<6>(out_indices, in_mesh, in_target, out_error_arg);
+			return std::make_unique<Simplifier<6>>(in_mesh, in_options, in_error_arg);
 		default:
-			return simplify_detail::simplify_with<simplify_detail::ANY_ATTRIBUTES>(out_indices, in_mesh, in_target, out_error_arg);
+			return std::make_unique<Simplifier<ANY_ATTRIBUTES>>(in_mesh, in_options, in_error_arg);
 	}
+}
+
+uint32_t simplify(uint32_t *out_indices, const SimplifyMesh &in_mesh, const SimplifyTarget &in_target, float *out_error_arg) {
+	const std::unique_ptr<MeshSimplifier> simplifier = create_simplifier(in_mesh, in_target.options, in_target.error);
+	simplifier->simplify_to(in_target.index_count);
+	if (out_error_arg) {
+		*out_error_arg = simplifier->get_error();
+	}
+	return simplifier->write(out_indices);
 }
 
 float get_simplify_scale(const float *in_positions, uint32_t in_vertex_count) {
