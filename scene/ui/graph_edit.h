@@ -15,7 +15,10 @@ class HScrollBar;
 class Label;
 class Line2D;
 class PanelContainer;
+class ScrollBar;
+class ShaderMaterial;
 class SpinBox;
+class StyleBoxFlat;
 class ViewPanner;
 class VScrollBar;
 
@@ -70,6 +73,9 @@ class GraphEditMinimap : public Control {
 	virtual void gui_input(const Ref<InputEvent> &in_ev) override;
 
 	void _adjust_graph_scroll(const Vector2 &in_offset_arg);
+	void _press(const Point2 &in_position);
+	void _scroll_to(const Point2 &in_position);
+	void _resize_by(const Vector2 &in_relative);
 
 protected:
 	static void register_members();
@@ -94,6 +100,10 @@ public:
 		int to_port = 0;
 		float activity = 0.0;
 		bool keep_alive = true;
+
+		bool starts_at(const StringName &in_node, int in_port) const;
+		bool ends_at(const StringName &in_node, int in_port) const;
+		bool joins(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port) const;
 
 	private:
 		struct Cache {
@@ -286,6 +296,134 @@ private:
 
 	Dictionary type_names;
 
+	// One side of one port. No node means no port.
+	struct PortRef {
+		GraphNode *node = nullptr;
+		int index = 0;
+		bool output = false;
+	};
+
+	// An end of the line being dragged, in graph space.
+	struct LineEnd {
+		Vector2 position;
+		int type = 0;
+		Color color;
+	};
+
+	struct GridSpan {
+		Vector2 offset;
+		float step = 0;
+		Point2i first;
+		Point2i count;
+	};
+
+	void _create_layers();
+	void _create_scrollbars();
+	void _create_menu();
+	void _create_zoom_controls();
+	void _create_grid_controls();
+	void _create_minimap();
+	Button *_add_menu_button(const StringName &in_name, const String &in_tooltip, const Callable &in_action);
+
+	GraphElement *_get_element(int in_child) const;
+	GraphElement *_find_element_at(const Point2 &in_position) const;
+	GraphFrame *_find_drop_frame(const Point2 &in_position, const Vector<GraphElement *> &in_dragged) const;
+	TypedArray<StringName> _get_selected_names() const;
+	Rect2 _get_scrollable_rect() const;
+
+	void _queue_scroll_offset_update();
+	void _queue_top_connection_update();
+	void _queue_graph_redraw();
+	void _queue_selection_redraw();
+	void _queue_top_layer_raise();
+
+	void _adopt_element(GraphElement *in_element);
+	void _adopt_node(GraphNode *in_node);
+	void _adopt_frame(GraphFrame *in_frame);
+	void _release_element(GraphElement *in_element);
+	void _release_node(GraphNode *in_node);
+	void _leave_parent_frame(const StringName &in_element);
+	void _orphan_attached_elements(const StringName &in_frame);
+	void _raise_frame_tree(GraphFrame *in_root);
+	void _update_parent_frame(const StringName &in_element);
+	void _fit_frame(GraphFrame *in_frame, const Rect2 &in_content);
+
+	void _apply_theme();
+	void _anchor_scrollbars();
+
+	void _handle_motion(const Ref<InputEventMouseMotion> &in_motion);
+	bool _try_handle_button(const Ref<InputEventMouseButton> &in_button);
+	void _handle_right_press(const Point2 &in_position);
+	bool _try_press_left(const Ref<InputEventMouseButton> &in_button);
+	bool _try_request(const Ref<InputEvent> &in_ev, const StringName &in_action, const StringName &in_signal);
+	void _press_element(GraphElement *in_element);
+	void _select_only(GraphElement *in_element);
+	void _grab_selected_elements();
+	Vector2 _get_drag_target(GraphElement *in_element, Key in_snap_key) const;
+	void _drag_selection(const Vector2 &in_relative);
+	void _drag_element(GraphElement *in_element);
+	void _finish_drag(const Point2 &in_position);
+	void _deselect_elements_at(const Point2 &in_position);
+	void _release_dragged_elements();
+	void _finish_selection_move(const Point2 &in_position);
+	void _begin_box_selection(const Ref<InputEventMouseButton> &in_button);
+	void _remember_selection();
+	void _update_box_selection(const Point2 &in_to);
+	void _cancel_box_selection();
+	void _finish_box_selection();
+
+	Vector2i _get_port_hit_size(GraphNode *in_node, int in_slot) const;
+	int _get_port_count(GraphNode *in_node, bool in_output) const;
+	int _get_port_type(const PortRef &in_port) const;
+	Color _get_port_color(const PortRef &in_port) const;
+	Vector2 _get_port_offset(const PortRef &in_port) const;
+	Vector2 _get_port_position(const PortRef &in_port) const;
+	bool _is_over_port(const PortRef &in_port, const Vector2 &in_point);
+	int _find_port_on(GraphNode *in_node, bool in_output, const Vector2 &in_point);
+	PortRef _find_port_at(const Vector2 &in_point);
+	bool _is_over_node_control(const Vector2 &in_point);
+
+	void _press_port(const Point2 &in_position);
+	void _start_connection_at(const PortRef &in_port);
+	void _set_connection_source(const PortRef &in_port, const Vector2 &in_to_point);
+	bool _try_pick_up_connection(const PortRef &in_port, const Vector2 &in_at);
+	void _pick_up_connection(const Ref<Connection> &in_connection, const PortRef &in_far_end, const Vector2 &in_at);
+	void _drag_connection_to(const Point2 &in_position);
+	void _snap_to_target_port(const Point2 &in_position);
+	int _find_target_port(GraphNode *in_node, bool in_output, const Vector2 &in_point);
+	bool _accepts_connection(const PortRef &in_port) const;
+	bool _is_hover_allowed(const PortRef &in_port);
+	void _set_connection_target(const PortRef &in_port);
+	void _aim_at(const PortRef &in_port);
+	void _release_connection(const Point2 &in_position);
+	void _report_connection_end(const Vector2 &in_release_position);
+	void _draw_dragged_line(const LineEnd &in_output, const LineEnd &in_input);
+
+	Line2D *_add_connection_line(const Connection &in_connection);
+	void _forget_connection(const Ref<Connection> &in_connection);
+	void _mark_connections_dirty(const StringName &in_node);
+	void _append_connection_text(String &io_text, const StringName &in_other, const String &in_format, int in_other_port) const;
+	static Dictionary _describe_connection(const Connection &in_connection);
+	Vector<Vector2> _get_zoomed_line(const Connection &in_connection) const;
+	void _rebuild_connection_line(Connection &io_connection, GraphNode *in_from, GraphNode *in_to);
+	bool _try_rebuild_connection(const Ref<Connection> &in_connection, LocalVector<Ref<Connection>> &io_dead);
+	void _paint_connection(const Ref<Connection> &in_connection);
+	void _apply_activity(const Connection &in_connection, Color &io_from, Color &io_to) const;
+	void _set_line_shader(const Ref<ShaderMaterial> &in_material, int in_from_type, int in_to_type);
+
+	Rect2 _get_minimap_element_rect(GraphElement *in_element);
+	Ref<StyleBoxFlat> _make_minimap_style(const Color &in_color) const;
+	void _draw_minimap_frames();
+	void _draw_minimap_nodes();
+	void _draw_minimap_connections();
+
+	Color _get_grid_line_color(int in_line) const;
+	void _draw_grid_lines(const GridSpan &in_span);
+	void _draw_grid_dots(const GridSpan &in_span);
+	void _draw_grid_dot(const GridSpan &in_span, const Point2i &in_cell, const Color &in_color);
+	void _draw_minor_dots(const GridSpan &in_span, const Color &in_color);
+	void _draw_major_dots(const GridSpan &in_span);
+
 	void _pan_callback(Vector2 in_scroll_vec, Ref<InputEvent> in_event);
 	void _zoom_callback(float in_zoom_factor, Vector2 in_origin, Ref<InputEvent> in_event);
 
@@ -332,7 +470,7 @@ private:
 
 	Rect2 _compute_shrinked_frame_rect(const GraphFrame *in_frame_arg);
 	void _set_drag_frame_attached_nodes(GraphFrame *in_frame_arg, bool in_drag);
-	void _set_position_of_frame_attached_nodes(GraphFrame *in_frame_arg, const Vector2 &in_pos_arg);
+	void _set_position_of_frame_attached_nodes(GraphFrame *in_frame_arg);
 
 	friend class GraphEditFilter;
 	bool _filter_input(const Point2 &in_point);
@@ -370,8 +508,7 @@ public:
 
 	void key_input(const Ref<InputEvent> &in_ev);
 
-	// This method has to be public (for undo redo).
-	// TODO: Find a better way to do this.
+	// Public because undo and redo call it.
 	void _update_graph_frame(GraphFrame *in_frame_arg);
 
 	// Connection related methods.

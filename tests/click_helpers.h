@@ -30,8 +30,9 @@ T *find_first(const Entity *in_from) {
 	return find_where<T>(in_from, [](const T *) { return true; });
 }
 
+// An icon button has no text, so its accessibility name stands in.
 inline Button *find_button(const Entity *in_from, const String &in_text) {
-	return find_where<Button>(in_from, [&in_text](const Button *in_button) { return in_button->get_text() == in_text; });
+	return find_where<Button>(in_from, [&in_text](const Button *in_button) { return in_button->get_text() == in_text || in_button->get_accessibility_name() == in_text; });
 }
 
 inline void click(const Point2 &in_at) {

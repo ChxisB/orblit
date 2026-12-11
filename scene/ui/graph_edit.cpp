@@ -31,6 +31,53 @@ constexpr int GRID_MINOR_STEPS_PER_MAJOR_LINE = 10;
 constexpr int GRID_MINOR_STEPS_PER_MAJOR_DOT = 5;
 constexpr int GRID_MIN_SNAPPING_DISTANCE = 2;
 constexpr int GRID_MAX_SNAPPING_DISTANCE = 100;
+// Scroll limits before the first resize gives the bars real ones.
+constexpr int INITIAL_SCROLL_LIMIT = 10000;
+
+// A gradient running from one end of a connection line to the other.
+static Ref<Gradient> make_line_gradient(const Color &in_from, const Color &in_to) {
+	Ref<Gradient> gradient = heap_new(Gradient);
+	gradient->set_color(0, in_from);
+	gradient->set_color(1, in_to);
+	return gradient;
+}
+
+// FLT_MAX when the line has no segment.
+static real_t get_distance_to_line(const Vector<Vector2> &in_line, const Vector2 &in_point) {
+	real_t nearest = FLT_MAX;
+	for (int i = 1; i < in_line.size(); i++) {
+		nearest = MIN(nearest, Geometry2D::get_distance_to_segment(in_point, in_line[i - 1], in_line[i]));
+	}
+	return nearest;
+}
+
+static bool is_line_crossing_rect(const Vector<Vector2> &in_line, const Rect2 &in_rect) {
+	for (int i = 1; i < in_line.size(); i++) {
+		if (Geometry2D::segment_intersects_rect(in_line[i - 1], in_line[i], in_rect)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// Anchors and offsets are given in Side order: left, top, right, bottom.
+static void pin_sides(Control *in_control, const Vector4 &in_anchors, const Vector4 &in_offsets) {
+	for (int side = 0; side < 4; side++) {
+		in_control->set_anchor_and_offset(Side(side), in_anchors[side], in_offsets[side]);
+	}
+}
+
+bool GraphEdit::Connection::starts_at(const StringName &in_node, int in_port) const {
+	return from_node == in_node && from_port == in_port;
+}
+
+bool GraphEdit::Connection::ends_at(const StringName &in_node, int in_port) const {
+	return to_node == in_node && to_port == in_port;
+}
+
+bool GraphEdit::Connection::joins(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port) const {
+	return starts_at(in_from, in_from_port) && ends_at(in_to, in_to_port);
+}
 
 bool GraphEditFilter::has_point(const Point2 &in_point) const {
 	return ge->_filter_input(in_point);
@@ -49,37 +96,31 @@ Control::CursorShape GraphEditMinimap::get_cursor_shape(const Point2 &in_pos_arg
 }
 
 void GraphEditMinimap::update_minimap() {
-	Vector2 graph_offset = _get_graph_offset();
-	Vector2 graph_size = _get_graph_size();
+	const Vector2 graph_offset = _get_graph_offset();
+	const Vector2 graph_size = _get_graph_size();
 
 	camera_position = ge->get_scroll_offset() - graph_offset;
 	camera_size = ge->get_size();
 
-	Vector2 render_size = _get_render_size();
-	float target_ratio = render_size.width / render_size.height;
-	float graph_ratio = graph_size.width / graph_size.height;
-
+	// Widen the graph on one axis until it has the shape of the minimap.
+	const Vector2 render_size = _get_render_size();
+	const float target_ratio = render_size.width / render_size.height;
 	graph_proportions = graph_size;
-	graph_padding = Vector2(0, 0);
-	if (graph_ratio > target_ratio) {
-		graph_proportions.width = graph_size.width;
+	if (graph_size.width / graph_size.height > target_ratio) {
 		graph_proportions.height = graph_size.width / target_ratio;
-		graph_padding.y = Math::abs(graph_size.height - graph_proportions.y) / 2;
 	} else {
 		graph_proportions.width = graph_size.height * target_ratio;
-		graph_proportions.height = graph_size.height;
-		graph_padding.x = Math::abs(graph_size.width - graph_proportions.x) / 2;
 	}
+	graph_padding = (graph_proportions - graph_size).abs() / 2;
 
-	// This centers minimap inside the minimap rectangle.
+	// The padded graph sits in the middle of the minimap.
 	minimap_offset = minimap_padding + _convert_from_graph_position(graph_padding);
 }
 
 Rect2 GraphEditMinimap::get_camera_rect() {
-	Vector2 camera_center = _convert_from_graph_position(camera_position + camera_size / 2) + minimap_offset;
-	Vector2 camera_viewport = _convert_from_graph_position(camera_size);
-	Vector2 camera_pos = (camera_center - camera_viewport / 2);
-	return Rect2(camera_pos, camera_viewport);
+	const Vector2 center = _convert_from_graph_position(camera_position + camera_size / 2) + minimap_offset;
+	const Vector2 extent = _convert_from_graph_position(camera_size);
+	return Rect2(center - extent / 2, extent);
 }
 
 Vector2 GraphEditMinimap::_get_render_size() {
@@ -97,34 +138,18 @@ Vector2 GraphEditMinimap::_get_graph_offset() {
 Vector2 GraphEditMinimap::_get_graph_size() {
 	Vector2 graph_size = ge->max_scroll_offset - ge->min_scroll_offset;
 
-	if (graph_size.width == 0) {
-		graph_size.width = 1;
-	}
-	if (graph_size.height == 0) {
-		graph_size.height = 1;
-	}
-
+	// Both sides are used as divisors.
+	graph_size.width = graph_size.width == 0 ? 1 : graph_size.width;
+	graph_size.height = graph_size.height == 0 ? 1 : graph_size.height;
 	return graph_size;
 }
 
 Vector2 GraphEditMinimap::_convert_from_graph_position(const Vector2 &in_position) {
-	Vector2 map_position = Vector2(0, 0);
-	Vector2 render_size = _get_render_size();
-
-	map_position.x = in_position.x * render_size.width / graph_proportions.x;
-	map_position.y = in_position.y * render_size.height / graph_proportions.y;
-
-	return map_position;
+	return in_position * _get_render_size() / graph_proportions;
 }
 
 Vector2 GraphEditMinimap::_convert_to_graph_position(const Vector2 &in_position) {
-	Vector2 graph_position = Vector2(0, 0);
-	Vector2 render_size = _get_render_size();
-
-	graph_position.x = in_position.x * graph_proportions.x / render_size.width;
-	graph_position.y = in_position.y * graph_proportions.y / render_size.height;
-
-	return graph_position;
+	return in_position * graph_proportions / _get_render_size();
 }
 
 void GraphEditMinimap::gui_input(const Ref<InputEvent> &in_ev) {
@@ -134,39 +159,47 @@ void GraphEditMinimap::gui_input(const Ref<InputEvent> &in_ev) {
 		return;
 	}
 
-	Ref<InputEventMouseButton> mb = in_ev;
-	Ref<InputEventMouseMotion> mm = in_ev;
-
-	if (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT) {
-		if (mb->is_pressed()) {
-			is_pressing = true;
-
-			Rect2 resizer_hitbox = Rect2(Point2(), theme_cache.resizer->get_size());
-			if (resizer_hitbox.has_point(mb->get_position())) {
-				is_resizing = true;
-			} else {
-				Vector2 click_position = _convert_to_graph_position(mb->get_position() - minimap_padding) - graph_padding;
-				_adjust_graph_scroll(click_position);
-			}
+	Ref<InputEventMouseButton> button = in_ev;
+	if (button.is_valid() && button->get_button_index() == MouseButton::LEFT) {
+		if (button->is_pressed()) {
+			_press(button->get_position());
 		} else {
 			is_pressing = false;
 			is_resizing = false;
 		}
 		accept_event();
-	} else if (mm.is_valid() && is_pressing) {
-		if (is_resizing) {
-			// Prevent setting minimap wider than GraphEdit.
-			Vector2 new_minimap_size;
-			new_minimap_size = (get_size() - mm->get_relative()).min(ge->get_size() - 2.0 * minimap_padding);
-			ge->set_minimap_size(new_minimap_size);
+		return;
+	}
 
-			queue_redraw();
+	Ref<InputEventMouseMotion> motion = in_ev;
+	if (motion.is_valid() && is_pressing) {
+		if (is_resizing) {
+			_resize_by(motion->get_relative());
 		} else {
-			Vector2 click_position = _convert_to_graph_position(mm->get_position() - minimap_padding) - graph_padding;
-			_adjust_graph_scroll(click_position);
+			_scroll_to(motion->get_position());
 		}
 		accept_event();
 	}
+}
+
+void GraphEditMinimap::_press(const Point2 &in_position) {
+	is_pressing = true;
+	if (Rect2(Point2(), theme_cache.resizer->get_size()).has_point(in_position)) {
+		is_resizing = true;
+	} else {
+		_scroll_to(in_position);
+	}
+}
+
+void GraphEditMinimap::_scroll_to(const Point2 &in_position) {
+	_adjust_graph_scroll(_convert_to_graph_position(in_position - minimap_padding) - graph_padding);
+}
+
+void GraphEditMinimap::_resize_by(const Vector2 &in_relative) {
+	// The handle is the top left corner, so dragging up or left grows the minimap.
+	// It never gets wider than the graph.
+	ge->set_minimap_size((get_size() - in_relative).min(ge->get_size() - 2.0 * minimap_padding));
+	queue_redraw();
 }
 
 void GraphEditMinimap::_adjust_graph_scroll(const Vector2 &in_offset_arg) {
@@ -227,83 +260,78 @@ Control::CursorShape GraphEdit::get_cursor_shape(const Point2 &in_pos_arg) const
 	return Control::get_cursor_shape(in_pos_arg);
 }
 
+/* Connections. */
+
 Error GraphEdit::connect_node(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port, bool in_keep_alive) {
 	RETURN_VALUE_IF_NULL_MSG(connections_layer, FAILED, "connections_layer is missing.");
 
 	if (is_node_connected(in_from, in_from_port, in_to, in_to_port)) {
 		return OK;
 	}
-	Ref<Connection> c;
-	c.instantiate();
-	c->from_node = in_from;
-	c->from_port = in_from_port;
-	c->to_node = in_to;
-	c->to_port = in_to_port;
-	c->activity = 0;
-	c->keep_alive = in_keep_alive;
-	connections.push_back(c);
-	connection_map[in_from].push_back(c);
-	connection_map[in_to].push_back(c);
+	Ref<Connection> conn;
+	conn.instantiate();
+	conn->from_node = in_from;
+	conn->from_port = in_from_port;
+	conn->to_node = in_to;
+	conn->to_port = in_to_port;
+	conn->keep_alive = in_keep_alive;
+	connections.push_back(conn);
+	connection_map[in_from].push_back(conn);
+	connection_map[in_to].push_back(conn);
+
+	conn->_cache.line = _add_connection_line(**conn);
+	_queue_graph_redraw();
+	return OK;
+}
+
+Line2D *GraphEdit::_add_connection_line(const Connection &in_connection) {
+	Ref<ShaderMaterial> shader_material;
+	shader_material.instantiate();
+	shader_material->set_shader(connections_shader);
+
+	// The first draw replaces the types and the rim color with the real ones.
+	Ref<StyleBoxFlat> panel = theme_cache.panel;
+	shader_material->set_shader_parameter("line_width", _get_shader_line_width());
+	shader_material->set_shader_parameter("from_type", in_connection.from_port);
+	shader_material->set_shader_parameter("to_type", in_connection.to_port);
+	shader_material->set_shader_parameter("rim_color", panel.is_valid() ? panel->get_bg_color() : Color(0.0, 0.0, 0.0, 0.0));
 
 	Line2D *line = heap_new(Line2D);
 	line->set_texture_mode(Line2D::LineTextureMode::LINE_TEXTURE_STRETCH);
-
-	Ref<ShaderMaterial> line_material;
-	line_material.instantiate();
-	line_material->set_shader(connections_shader);
-
-	float line_width = _get_shader_line_width();
-	line_material->set_shader_parameter("line_width", line_width);
-	line_material->set_shader_parameter("from_type", c->from_port);
-	line_material->set_shader_parameter("to_type", c->to_port);
-
-	Ref<StyleBoxFlat> bg_panel = theme_cache.panel;
-	Color connection_line_rim_color = bg_panel.is_valid() ? bg_panel->get_bg_color() : Color(0.0, 0.0, 0.0, 0.0);
-	line_material->set_shader_parameter("rim_color", connection_line_rim_color);
-	line->set_material(line_material);
-
+	line->set_material(shader_material);
 	connections_layer->add_child(line);
-	c->_cache.line = line;
+	return line;
+}
 
-	minimap->queue_redraw();
-	queue_redraw();
-	connections_layer->queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
-
-	return OK;
+void GraphEdit::_forget_connection(const Ref<Connection> &in_connection) {
+	connection_map[in_connection->from_node].erase(in_connection);
+	connection_map[in_connection->to_node].erase(in_connection);
+	in_connection->_cache.line->queue_destroy();
+	connections.erase(in_connection);
 }
 
 bool GraphEdit::is_node_connected(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port) {
 	for (const Ref<Connection> &conn : connection_map[in_from]) {
-		if (conn->from_node == in_from && conn->from_port == in_from_port && conn->to_node == in_to && conn->to_port == in_to_port) {
+		if (conn->joins(in_from, in_from_port, in_to, in_to_port)) {
 			return true;
 		}
 	}
-
 	return false;
 }
 
 void GraphEdit::disconnect_node(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port) {
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
 
-	Ref<Connection> conn_to_remove;
+	Ref<Connection> found;
 	for (const Ref<Connection> &conn : connections) {
-		if (conn->from_node == in_from && conn->from_port == in_from_port && conn->to_node == in_to && conn->to_port == in_to_port) {
-			conn_to_remove = conn;
+		if (conn->joins(in_from, in_from_port, in_to, in_to_port)) {
+			found = conn;
 			break;
 		}
 	}
-
-	if (conn_to_remove.is_valid()) {
-		connection_map[in_from].erase(conn_to_remove);
-		connection_map[in_to].erase(conn_to_remove);
-		conn_to_remove->_cache.line->queue_destroy();
-		connections.erase(conn_to_remove);
-
-		minimap->queue_redraw();
-		queue_redraw();
-		connections_layer->queue_redraw();
-		member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	if (found.is_valid()) {
+		_forget_connection(found);
+		_queue_graph_redraw();
 	}
 }
 
@@ -314,8 +342,8 @@ const Vector<Ref<GraphEdit::Connection>> &GraphEdit::get_connections() const {
 int GraphEdit::get_connection_count(const StringName &in_node_arg, int in_port_arg) {
 	int count = 0;
 	for (const Ref<Connection> &conn : connections) {
-		if ((conn->from_node == in_node_arg && conn->from_port == in_port_arg) || (conn->to_node == in_node_arg && conn->to_port == in_port_arg)) {
-			count += 1;
+		if (conn->starts_at(in_node_arg, in_port_arg) || conn->ends_at(in_node_arg, in_port_arg)) {
+			count++;
 		}
 	}
 	return count;
@@ -323,11 +351,12 @@ int GraphEdit::get_connection_count(const StringName &in_node_arg, int in_port_a
 
 GraphNode *GraphEdit::get_input_connection_target(const StringName &in_node_arg, int in_port_arg) {
 	for (const Ref<Connection> &conn : connections) {
-		if (conn->to_node == in_node_arg && conn->to_port == in_port_arg) {
-			GraphNode *from = Object::cast_to<GraphNode>(get_entity(EntityPath(conn->from_node)));
-			if (from) {
-				return from;
-			}
+		if (!conn->ends_at(in_node_arg, in_port_arg)) {
+			continue;
+		}
+		GraphNode *source = Object::cast_to<GraphNode>(get_entity(EntityPath(conn->from_node)));
+		if (source) {
+			return source;
 		}
 	}
 	return nullptr;
@@ -335,11 +364,12 @@ GraphNode *GraphEdit::get_input_connection_target(const StringName &in_node_arg,
 
 GraphNode *GraphEdit::get_output_connection_target(const StringName &in_node_arg, int in_port_arg) {
 	for (const Ref<Connection> &conn : connections) {
-		if (conn->from_node == in_node_arg && conn->from_port == in_port_arg) {
-			GraphNode *to = Object::cast_to<GraphNode>(get_entity(EntityPath(conn->to_node)));
-			if (to) {
-				return to;
-			}
+		if (!conn->starts_at(in_node_arg, in_port_arg)) {
+			continue;
+		}
+		GraphNode *target = Object::cast_to<GraphNode>(get_entity(EntityPath(conn->to_node)));
+		if (target) {
+			return target;
 		}
 	}
 	return nullptr;
@@ -348,46 +378,40 @@ GraphNode *GraphEdit::get_output_connection_target(const StringName &in_node_arg
 String GraphEdit::get_connections_description(const StringName &in_node_arg, int in_port_arg) {
 	String out;
 	for (const Ref<Connection> &conn : connections) {
-		if (conn->from_node == in_node_arg && conn->from_port == in_port_arg) {
-			GraphNode *to = Object::cast_to<GraphNode>(get_entity(EntityPath(conn->to_node)));
-			if (to) {
-				if (!out.is_empty()) {
-					out += ", ";
-				}
-				String name = to->get_accessibility_name();
-				if (name.is_empty()) {
-					name = to->get_name();
-				}
-				out += vformat(ETR("connection to %s (%s) port %d"), name, to->get_title(), conn->to_port);
-			}
-		} else if (conn->to_node == in_node_arg && conn->to_port == in_port_arg) {
-			GraphNode *from = Object::cast_to<GraphNode>(get_entity(EntityPath(conn->from_node)));
-			if (from) {
-				if (!out.is_empty()) {
-					out += ", ";
-				}
-				String name = from->get_accessibility_name();
-				if (name.is_empty()) {
-					name = from->get_name();
-				}
-				out += vformat(ETR("connection from %s (%s) port %d"), name, from->get_title(), conn->from_port);
-			}
+		if (conn->starts_at(in_node_arg, in_port_arg)) {
+			_append_connection_text(out, conn->to_node, ETR("connection to %s (%s) port %d"), conn->to_port);
+		} else if (conn->ends_at(in_node_arg, in_port_arg)) {
+			_append_connection_text(out, conn->from_node, ETR("connection from %s (%s) port %d"), conn->from_port);
 		}
 	}
 	return out;
 }
 
+void GraphEdit::_append_connection_text(String &io_text, const StringName &in_other, const String &in_format, int in_other_port) const {
+	GraphNode *other = Object::cast_to<GraphNode>(get_entity(EntityPath(in_other)));
+	if (!other) {
+		return;
+	}
+	if (!io_text.is_empty()) {
+		io_text += ", ";
+	}
+	String name = other->get_accessibility_name();
+	if (name.is_empty()) {
+		name = other->get_name();
+	}
+	io_text += vformat(in_format, name, other->get_title(), in_other_port);
+}
+
+/* Scrolling. */
+
 void GraphEdit::set_scroll_offset(const Vector2 &in_offset_arg) {
 	setting_scroll_offset = true;
 	scroll_offset = in_offset_arg.clamp(min_scroll_offset, max_scroll_offset - get_size());
-	if (!awaiting_scroll_offset_update) {
-		member_callable(this, &GraphEdit::_update_scroll_offset).call_deferred();
-		awaiting_scroll_offset_update = true;
-	}
+	_queue_scroll_offset_update();
 	minimap->queue_redraw();
 	queue_redraw();
 	_update_scrollbars();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	_queue_top_connection_update();
 	setting_scroll_offset = false;
 }
 
@@ -396,15 +420,39 @@ Vector2 GraphEdit::get_scroll_offset() const {
 }
 
 void GraphEdit::_scrollbar_moved(double) {
-	scroll_offset.x = h_scrollbar->get_value();
-	scroll_offset.y = v_scrollbar->get_value();
+	scroll_offset = Vector2(h_scrollbar->get_value(), v_scrollbar->get_value());
+	_queue_scroll_offset_update();
+	minimap->queue_redraw();
+	queue_redraw();
+	_queue_top_connection_update();
+}
+
+void GraphEdit::_queue_scroll_offset_update() {
 	if (!awaiting_scroll_offset_update) {
 		member_callable(this, &GraphEdit::_update_scroll_offset).call_deferred();
 		awaiting_scroll_offset_update = true;
 	}
+}
+
+void GraphEdit::_queue_top_connection_update() {
+	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+}
+
+// Everything that shows the elements and the connections between them.
+void GraphEdit::_queue_graph_redraw() {
 	minimap->queue_redraw();
 	queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	connections_layer->queue_redraw();
+	_queue_top_connection_update();
+}
+
+void GraphEdit::_queue_selection_redraw() {
+	top_layer->queue_redraw();
+	minimap->queue_redraw();
+}
+
+GraphElement *GraphEdit::_get_element(int in_child) const {
+	return Object::cast_to<GraphElement>(get_child(in_child));
 }
 
 void GraphEdit::_update_scroll_offset() {
@@ -413,16 +461,13 @@ void GraphEdit::_update_scroll_offset() {
 	set_block_minimum_size_adjust(true);
 
 	for (int i = 0; i < get_child_count(); i++) {
-		GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-		if (!graph_element) {
+		GraphElement *element = _get_element(i);
+		if (!element) {
 			continue;
 		}
-
-		Point2 pos = graph_element->get_position_offset() * zoom;
-		pos -= scroll_offset;
-		graph_element->set_position(pos);
-		if (graph_element->get_scale() != Vector2(zoom, zoom)) {
-			graph_element->set_scale(Vector2(zoom, zoom));
+		element->set_position(element->get_position_offset() * zoom - scroll_offset);
+		if (element->get_scale() != Vector2(zoom, zoom)) {
+			element->set_scale(Vector2(zoom, zoom));
 		}
 	}
 
@@ -436,6 +481,27 @@ void GraphEdit::_update_scroll_offset() {
 	}
 }
 
+// The elements and the origin, with a whole view of room on every side.
+Rect2 GraphEdit::_get_scrollable_rect() const {
+	Rect2 used;
+	for (int i = 0; i < get_child_count(); i++) {
+		GraphElement *element = _get_element(i);
+		if (element) {
+			used = used.merge(Rect2(element->get_position_offset() * zoom, element->get_size() * zoom));
+		}
+	}
+	used.position -= get_size();
+	used.size += get_size() * 2.0;
+	return used;
+}
+
+static void fit_scrollbar(ScrollBar *in_bar, const Vector2 &in_range, double in_page) {
+	in_bar->set_min(in_range.x);
+	in_bar->set_max(in_range.y);
+	in_bar->set_page(in_page);
+	in_bar->set_visible(in_bar->get_max() - in_bar->get_min() > in_bar->get_page());
+}
+
 void GraphEdit::_update_scrollbars() {
 	if (updating) {
 		return;
@@ -447,95 +513,55 @@ void GraphEdit::_update_scrollbars() {
 
 	set_block_minimum_size_adjust(true);
 
-	// Determine the graph "canvas" size in screen space.
-	Rect2 screen_rect;
-	for (int i = 0; i < get_child_count(); i++) {
-		GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-		if (!graph_element) {
-			continue;
-		}
+	const Rect2 reach = _get_scrollable_rect();
+	min_scroll_offset = reach.position;
+	max_scroll_offset = reach.position + reach.size;
+	fit_scrollbar(h_scrollbar, Vector2(min_scroll_offset.x, max_scroll_offset.x), get_size().x);
+	fit_scrollbar(v_scrollbar, Vector2(min_scroll_offset.y, max_scroll_offset.y), get_size().y);
 
-		Rect2 node_rect;
-		node_rect.position = graph_element->get_position_offset() * zoom;
-		node_rect.size = graph_element->get_size() * zoom;
-		screen_rect = screen_rect.merge(node_rect);
-	}
-
-	screen_rect.position -= get_size();
-	screen_rect.size += get_size() * 2.0;
-
-	min_scroll_offset = screen_rect.position;
-	max_scroll_offset = screen_rect.position + screen_rect.size;
-
-	h_scrollbar->set_min(screen_rect.position.x);
-	h_scrollbar->set_max(screen_rect.position.x + screen_rect.size.width);
-	h_scrollbar->set_page(get_size().x);
-	if (h_scrollbar->get_max() - h_scrollbar->get_min() <= h_scrollbar->get_page()) {
-		h_scrollbar->hide();
-	} else {
-		h_scrollbar->show();
-	}
-
-	v_scrollbar->set_min(screen_rect.position.y);
-	v_scrollbar->set_max(screen_rect.position.y + screen_rect.size.height);
-	v_scrollbar->set_page(get_size().height);
-
-	if (v_scrollbar->get_max() - v_scrollbar->get_min() <= v_scrollbar->get_page()) {
-		v_scrollbar->hide();
-	} else {
-		v_scrollbar->show();
-	}
-
-	Size2 hmin = h_scrollbar->get_bound_minimum_size();
-	Size2 vmin = v_scrollbar->get_bound_minimum_size();
-
-	// Avoid scrollbar overlapping.
-	h_scrollbar->set_anchor_and_offset(SIDE_RIGHT, ANCHOR_END, v_scrollbar->is_visible() ? -vmin.width : 0);
-	v_scrollbar->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, h_scrollbar->is_visible() ? -hmin.height : 0);
+	// Each bar stops short of the other one.
+	const Size2 h_size = h_scrollbar->get_bound_minimum_size();
+	const Size2 v_size = v_scrollbar->get_bound_minimum_size();
+	h_scrollbar->set_anchor_and_offset(SIDE_RIGHT, ANCHOR_END, v_scrollbar->is_visible() ? -v_size.width : 0);
+	v_scrollbar->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, h_scrollbar->is_visible() ? -h_size.height : 0);
 
 	set_block_minimum_size_adjust(false);
-
-	if (!awaiting_scroll_offset_update) {
-		member_callable(this, &GraphEdit::_update_scroll_offset).call_deferred();
-		awaiting_scroll_offset_update = true;
-	}
+	_queue_scroll_offset_update();
 
 	updating = false;
 }
 
-void GraphEdit::_ensure_node_order_from(Entity *in_node_arg) {
-	GraphElement *graph_node = Object::cast_to<GraphElement>(in_node_arg);
-	RETURN_IF_NULL(graph_node);
-	GraphFrame *frame = Object::cast_to<GraphFrame>(in_node_arg);
+/* Stacking order. */
 
-	// Move a non-frame node directly to the front.
+void GraphEdit::_ensure_node_order_from(Entity *in_node_arg) {
+	GraphElement *element = Object::cast_to<GraphElement>(in_node_arg);
+	RETURN_IF_NULL(element);
+
+	// A node only has to come in front of the other nodes.
+	GraphFrame *frame = Object::cast_to<GraphFrame>(in_node_arg);
 	if (!frame) {
-		graph_node->move_to_front();
+		element->move_to_front();
 		return;
 	}
+	_raise_frame_tree(frame);
+}
 
-	// Reorder the frames behind the connection layer.
-	List<GraphFrame *> attached_nodes_to_move;
-	attached_nodes_to_move.push_back(frame);
+// Frames stay behind the connection layer. A frame is raised first, then the frames inside it.
+void GraphEdit::_raise_frame_tree(GraphFrame *in_root) {
+	LocalVector<GraphFrame *> pending;
+	pending.push_back(in_root);
+	for (uint32_t next = 0; next < pending.size(); next++) {
+		GraphFrame *frame = pending[next];
+		frame->get_parent()->call_deferred("move_child", frame, background_nodes_separator_idx - 1);
 
-	while (!attached_nodes_to_move.is_empty()) {
-		GraphFrame *attached_frame = attached_nodes_to_move.front()->get();
-		attached_nodes_to_move.pop_front();
-
-		// Move the frame to the front of the background node index range.
-		attached_frame->get_parent()->call_deferred("move_child", attached_frame, background_nodes_separator_idx - 1);
-
-		if (!frame_attached_nodes.has(attached_frame->get_name())) {
+		const HashSet<StringName> *attached = frame_attached_nodes.getptr(frame->get_name());
+		if (!attached) {
 			continue;
 		}
-
-		for (const StringName &attached_node_name : frame_attached_nodes.get(attached_frame->get_name())) {
-			GraphElement *attached_node = Object::cast_to<GraphElement>(get_entity(EntityPath(attached_node_name)));
-
-			GraphFrame *attached_child_frame_node = Object::cast_to<GraphFrame>(attached_node);
-
-			if (attached_child_frame_node && (attached_child_frame_node != frame)) {
-				attached_nodes_to_move.push_back(attached_child_frame_node);
+		for (const StringName &name : *attached) {
+			GraphFrame *inner = Object::cast_to<GraphFrame>(get_entity(EntityPath(name)));
+			if (inner && inner != in_root) {
+				pending.push_back(inner);
 			}
 		}
 	}
@@ -562,31 +588,30 @@ void GraphEdit::_graph_element_visibility_changed(GraphElement *in_graph_element
 }
 
 void GraphEdit::_graph_element_resize_request(const Vector2 &in_new_minsize, Entity *in_node_arg) {
-	GraphElement *graph_element = Object::cast_to<GraphElement>(in_node_arg);
-	RETURN_IF_NULL(graph_element);
+	GraphElement *element = Object::cast_to<GraphElement>(in_node_arg);
+	RETURN_IF_NULL(element);
 
-	// Snap the new size to the grid if snapping is enabled.
 	Vector2 new_size = in_new_minsize;
 	if (snapping_enabled ^ Input::get_singleton()->is_key_pressed(Key::CTRL)) {
 		new_size = new_size.snappedf(snapping_distance * snapping_distance_scale);
 	}
 
-	// Disallow resizing the frame to a size smaller than the minimum size of the attached nodes.
-	GraphFrame *frame = Object::cast_to<GraphFrame>(graph_element);
+	// A frame cannot be resized smaller than what it holds.
+	GraphFrame *frame = Object::cast_to<GraphFrame>(element);
 	if (frame && !frame->is_autoshrink_enabled()) {
-		Rect2 frame_rect = _compute_shrinked_frame_rect(frame);
-		Vector2 computed_min_size = (frame_rect.position + frame_rect.size) - frame->get_position_offset();
-		frame->set_size(new_size.max(computed_min_size));
+		const Rect2 content = _compute_shrinked_frame_rect(frame);
+		frame->set_size(new_size.max(content.position + content.size - frame->get_position_offset()));
 	} else {
-		graph_element->set_size(new_size);
+		element->set_size(new_size);
 	}
 
-	// Update all parent frames recursively bottom-up.
-	if (linked_parent_map.has(graph_element->get_name())) {
-		GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_entity_or_null(EntityPath(linked_parent_map[graph_element->get_name()])));
-		if (parent_frame) {
-			_update_graph_frame(parent_frame);
-		}
+	_update_parent_frame(element->get_name());
+}
+
+void GraphEdit::_update_parent_frame(const StringName &in_element) {
+	GraphFrame *parent = get_element_frame(in_element);
+	if (parent) {
+		_update_graph_frame(parent);
 	}
 }
 
@@ -594,22 +619,22 @@ void GraphEdit::_graph_frame_autoshrink_changed(const Vector2 &in_new_minsize, G
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
 
 	_update_graph_frame(in_frame_arg);
-
-	minimap->queue_redraw();
-	queue_redraw();
-	connections_layer->queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	_queue_graph_redraw();
 }
 
 void GraphEdit::_graph_element_moved(Entity *in_node_arg) {
-	GraphElement *graph_element = Object::cast_to<GraphElement>(in_node_arg);
-	RETURN_IF_NULL(graph_element);
+	GraphElement *element = Object::cast_to<GraphElement>(in_node_arg);
+	RETURN_IF_NULL(element);
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
 
-	minimap->queue_redraw();
-	queue_redraw();
-	connections_layer->queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	_queue_graph_redraw();
+}
+
+// The next draw rebuilds the lines of these connections.
+void GraphEdit::_mark_connections_dirty(const StringName &in_node) {
+	for (const Ref<Connection> &conn : connection_map[in_node]) {
+		conn->_cache.dirty = true;
+	}
 }
 
 void GraphEdit::_graph_node_slot_updated(int in_index, Entity *in_node_arg) {
@@ -617,38 +642,22 @@ void GraphEdit::_graph_node_slot_updated(int in_index, Entity *in_node_arg) {
 	GraphNode *graph_node = Object::cast_to<GraphNode>(in_node_arg);
 	RETURN_IF_NULL(graph_node);
 
-	// Update all adjacent connections during the next redraw.
-	for (const Ref<Connection> &conn : connection_map[graph_node->get_name()]) {
-		conn->_cache.dirty = true;
-	}
-
-	minimap->queue_redraw();
-	queue_redraw();
-	connections_layer->queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	_mark_connections_dirty(graph_node->get_name());
+	_queue_graph_redraw();
 }
 
 void GraphEdit::_graph_node_rect_changed(GraphNode *in_node_arg) {
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
 
-	// Only invalidate the cache when zooming or the node is moved/resized in graph space.
+	// Panning moves the node on screen only, so its lines stay valid.
 	if (panner->is_panning()) {
 		return;
 	}
 
-	for (Ref<Connection> &conn : connection_map[in_node_arg->get_name()]) {
-		conn->_cache.dirty = true;
-	}
+	_mark_connections_dirty(in_node_arg->get_name());
 	connections_layer->queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
-
-	// Update all parent frames recursively bottom-up.
-	if (linked_parent_map.has(in_node_arg->get_name())) {
-		GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_entity(EntityPath(linked_parent_map[in_node_arg->get_name()])));
-		if (parent_frame) {
-			_update_graph_frame(parent_frame);
-		}
-	}
+	_queue_top_connection_update();
+	_update_parent_frame(in_node_arg->get_name());
 }
 
 void GraphEdit::_ensure_node_order_from_root(const StringName &in_node_arg) {
@@ -663,49 +672,68 @@ void GraphEdit::_ensure_node_order_from_root(const StringName &in_node_arg) {
 	_ensure_node_order_from(root_frame);
 }
 
+/* Children. */
+
 void GraphEdit::add_child_notify(Entity *in_child) {
 	Control::add_child_notify(in_child);
 
-	// Keep the top layer always on top!
-	member_callable((CanvasItem *)top_layer, &CanvasItem::move_to_front).call_deferred();
+	_queue_top_layer_raise();
 
-	GraphElement *graph_element = Object::cast_to<GraphElement>(in_child);
-	if (graph_element) {
-		graph_element->connect("position_offset_changed", member_callable(this, &GraphEdit::_graph_element_moved).bind(graph_element));
-		graph_element->connect("node_selected", member_callable(this, &GraphEdit::_graph_element_selected).bind(graph_element));
-		graph_element->connect("node_deselected", member_callable(this, &GraphEdit::_graph_element_deselected).bind(graph_element));
-		graph_element->connect(SCENE_NAME(visibility_changed), member_callable(this, &GraphEdit::_graph_element_visibility_changed).bind(graph_element));
-
-		GraphNode *graph_node = Object::cast_to<GraphNode>(graph_element);
-		if (graph_node) {
-			graph_node->connect("slot_updated", member_callable(this, &GraphEdit::_graph_node_slot_updated).bind(graph_element));
-			graph_node->connect("slot_sizes_changed", member_callable(this, &GraphEdit::_graph_node_rect_changed).bind(graph_node));
-			graph_node->connect(SCENE_NAME(item_rect_changed), member_callable(this, &GraphEdit::_graph_node_rect_changed).bind(graph_node));
-			_ensure_node_order_from(graph_node);
-		}
-
-		GraphFrame *graph_frame = Object::cast_to<GraphFrame>(graph_element);
-		if (graph_frame) {
-			background_nodes_separator_idx++;
-
-			member_callable((Entity *)this, &Entity::move_child).call_deferred(graph_frame, 0);
-			member_callable((Entity *)this, &Entity::move_child).call_deferred(connections_layer, background_nodes_separator_idx);
-
-			_update_graph_frame(graph_frame);
-
-			graph_frame->connect("autoshrink_changed", member_callable(this, &GraphEdit::_graph_frame_autoshrink_changed).bind(graph_element));
-		}
-		graph_element->connect("raise_request", member_callable(this, &GraphEdit::_ensure_node_order_from).bind(graph_element));
-		graph_element->connect("resize_request", member_callable(this, &GraphEdit::_graph_element_resize_request).bind(graph_element));
-		if (connections_layer != nullptr) {
-			graph_element->connect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)connections_layer, &CanvasItem::queue_redraw));
-		}
-		graph_element->connect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)minimap, &GraphEditMinimap::queue_redraw));
-
-		graph_element->set_scale(Vector2(zoom, zoom));
-		_graph_element_moved(graph_element);
-		graph_element->set_mouse_filter(MOUSE_FILTER_PASS);
+	GraphElement *element = Object::cast_to<GraphElement>(in_child);
+	if (element) {
+		_adopt_element(element);
 	}
+}
+
+void GraphEdit::_queue_top_layer_raise() {
+	member_callable((CanvasItem *)top_layer, &CanvasItem::move_to_front).call_deferred();
+}
+
+// The order of the connections here is the order the signals arrive in.
+void GraphEdit::_adopt_element(GraphElement *in_element) {
+	in_element->connect("position_offset_changed", member_callable(this, &GraphEdit::_graph_element_moved).bind(in_element));
+	in_element->connect("node_selected", member_callable(this, &GraphEdit::_graph_element_selected).bind(in_element));
+	in_element->connect("node_deselected", member_callable(this, &GraphEdit::_graph_element_deselected).bind(in_element));
+	in_element->connect(SCENE_NAME(visibility_changed), member_callable(this, &GraphEdit::_graph_element_visibility_changed).bind(in_element));
+
+	GraphNode *graph_node = Object::cast_to<GraphNode>(in_element);
+	if (graph_node) {
+		_adopt_node(graph_node);
+	}
+	GraphFrame *frame = Object::cast_to<GraphFrame>(in_element);
+	if (frame) {
+		_adopt_frame(frame);
+	}
+
+	in_element->connect("raise_request", member_callable(this, &GraphEdit::_ensure_node_order_from).bind(in_element));
+	in_element->connect("resize_request", member_callable(this, &GraphEdit::_graph_element_resize_request).bind(in_element));
+	if (connections_layer != nullptr) {
+		in_element->connect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)connections_layer, &CanvasItem::queue_redraw));
+	}
+	in_element->connect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)minimap, &GraphEditMinimap::queue_redraw));
+
+	in_element->set_scale(Vector2(zoom, zoom));
+	_graph_element_moved(in_element);
+	in_element->set_mouse_filter(MOUSE_FILTER_PASS);
+}
+
+void GraphEdit::_adopt_node(GraphNode *in_node) {
+	in_node->connect("slot_updated", member_callable(this, &GraphEdit::_graph_node_slot_updated).bind(in_node));
+	in_node->connect("slot_sizes_changed", member_callable(this, &GraphEdit::_graph_node_rect_changed).bind(in_node));
+	in_node->connect(SCENE_NAME(item_rect_changed), member_callable(this, &GraphEdit::_graph_node_rect_changed).bind(in_node));
+	_ensure_node_order_from(in_node);
+}
+
+void GraphEdit::_adopt_frame(GraphFrame *in_frame) {
+	background_nodes_separator_idx++;
+
+	// The new frame goes to the back and the connection layer goes above all frames.
+	member_callable((Entity *)this, &Entity::move_child).call_deferred(in_frame, 0);
+	member_callable((Entity *)this, &Entity::move_child).call_deferred(connections_layer, background_nodes_separator_idx);
+
+	_update_graph_frame(in_frame);
+
+	in_frame->connect("autoshrink_changed", member_callable(this, &GraphEdit::_graph_frame_autoshrink_changed).bind(in_frame));
 }
 
 void GraphEdit::remove_child_notify(Entity *in_child) {
@@ -722,71 +750,84 @@ void GraphEdit::remove_child_notify(Entity *in_child) {
 	}
 
 	if (top_layer != nullptr && is_inside_stage()) {
-		// Keep the top layer always on top!
-		member_callable((CanvasItem *)top_layer, &CanvasItem::move_to_front).call_deferred();
+		_queue_top_layer_raise();
 	}
 
-	GraphElement *graph_element = Object::cast_to<GraphElement>(in_child);
-	if (graph_element) {
-		graph_element->disconnect("position_offset_changed", member_callable(this, &GraphEdit::_graph_element_moved));
-		graph_element->disconnect("node_selected", member_callable(this, &GraphEdit::_graph_element_selected));
-		graph_element->disconnect("node_deselected", member_callable(this, &GraphEdit::_graph_element_deselected));
-		graph_element->disconnect(SCENE_NAME(visibility_changed), member_callable(this, &GraphEdit::_graph_element_visibility_changed));
+	GraphElement *element = Object::cast_to<GraphElement>(in_child);
+	if (element) {
+		_release_element(element);
+	}
+}
 
-		GraphNode *graph_node = Object::cast_to<GraphNode>(graph_element);
-		if (graph_node) {
-			graph_node->disconnect("slot_updated", member_callable(this, &GraphEdit::_graph_node_slot_updated));
-			graph_node->disconnect("slot_sizes_changed", member_callable(this, &GraphEdit::_graph_node_rect_changed));
-			graph_node->disconnect(SCENE_NAME(item_rect_changed), member_callable(this, &GraphEdit::_graph_node_rect_changed));
+void GraphEdit::_release_element(GraphElement *in_element) {
+	in_element->disconnect("position_offset_changed", member_callable(this, &GraphEdit::_graph_element_moved));
+	in_element->disconnect("node_selected", member_callable(this, &GraphEdit::_graph_element_selected));
+	in_element->disconnect("node_deselected", member_callable(this, &GraphEdit::_graph_element_deselected));
+	in_element->disconnect(SCENE_NAME(visibility_changed), member_callable(this, &GraphEdit::_graph_element_visibility_changed));
 
-			// Invalidate all adjacent connections, so that they are removed before the next redraw.
-			for (const Ref<Connection> &conn : connection_map[graph_node->get_name()]) {
-				conn->_cache.dirty = true;
-			}
-			if (connections_layer != nullptr && connections_layer->is_inside_stage()) {
-				connections_layer->queue_redraw();
-			}
-		}
+	GraphNode *graph_node = Object::cast_to<GraphNode>(in_element);
+	if (graph_node) {
+		_release_node(graph_node);
+	}
+	if (Object::cast_to<GraphFrame>(in_element)) {
+		background_nodes_separator_idx--;
+		in_element->disconnect("autoshrink_changed", member_callable(this, &GraphEdit::_graph_frame_autoshrink_changed));
+	}
 
-		GraphFrame *frame = Object::cast_to<GraphFrame>(graph_element);
-		if (frame) {
-			background_nodes_separator_idx--;
-			graph_element->disconnect("autoshrink_changed", member_callable(this, &GraphEdit::_graph_frame_autoshrink_changed));
-		}
+	_leave_parent_frame(in_element->get_name());
+	_orphan_attached_elements(in_element->get_name());
 
-		if (linked_parent_map.has(graph_element->get_name())) {
-			GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_entity(EntityPath(linked_parent_map[graph_element->get_name()])));
-			if (parent_frame) {
-				if (frame_attached_nodes.has(parent_frame->get_name())) {
-					frame_attached_nodes.get(parent_frame->get_name()).erase(graph_element->get_name());
-				}
-				linked_parent_map.erase(graph_element->get_name());
-				_update_graph_frame(parent_frame);
-			}
-		}
+	in_element->disconnect("raise_request", member_callable(this, &GraphEdit::_ensure_node_order_from));
+	in_element->disconnect("resize_request", member_callable(this, &GraphEdit::_graph_element_resize_request));
 
-		if (frame_attached_nodes.has(graph_element->get_name())) {
-			for (const StringName &attached_node_name : frame_attached_nodes.get(graph_element->get_name())) {
-				GraphElement *attached_node = Object::cast_to<GraphElement>(get_entity(EntityPath(attached_node_name)));
-				if (attached_node) {
-					linked_parent_map.erase(attached_node->get_name());
-				}
-			}
-			frame_attached_nodes.erase(graph_element->get_name());
-		}
+	// When the whole GraphEdit is destroyed, the layer and the minimap may be gone already.
+	if (connections_layer != nullptr && connections_layer->is_inside_stage()) {
+		in_element->disconnect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)connections_layer, &CanvasItem::queue_redraw));
+	}
+	if (minimap != nullptr && minimap->is_inside_stage()) {
+		in_element->disconnect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)minimap, &GraphEditMinimap::queue_redraw));
+	}
+}
 
-		graph_element->disconnect("raise_request", member_callable(this, &GraphEdit::_ensure_node_order_from));
-		graph_element->disconnect("resize_request", member_callable(this, &GraphEdit::_graph_element_resize_request));
+void GraphEdit::_release_node(GraphNode *in_node) {
+	in_node->disconnect("slot_updated", member_callable(this, &GraphEdit::_graph_node_slot_updated));
+	in_node->disconnect("slot_sizes_changed", member_callable(this, &GraphEdit::_graph_node_rect_changed));
+	in_node->disconnect(SCENE_NAME(item_rect_changed), member_callable(this, &GraphEdit::_graph_node_rect_changed));
 
-		if (connections_layer != nullptr && connections_layer->is_inside_stage()) {
-			graph_element->disconnect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)connections_layer, &CanvasItem::queue_redraw));
-		}
+	// The next draw drops the connections of a node that is gone.
+	_mark_connections_dirty(in_node->get_name());
+	if (connections_layer != nullptr && connections_layer->is_inside_stage()) {
+		connections_layer->queue_redraw();
+	}
+}
 
-		// In case of the whole GraphEdit being destroyed these references can already be freed.
-		if (minimap != nullptr && minimap->is_inside_stage()) {
-			graph_element->disconnect(SCENE_NAME(item_rect_changed), member_callable((CanvasItem *)minimap, &GraphEditMinimap::queue_redraw));
+void GraphEdit::_leave_parent_frame(const StringName &in_element) {
+	if (!linked_parent_map.has(in_element)) {
+		return;
+	}
+	GraphFrame *parent = Object::cast_to<GraphFrame>(get_entity(EntityPath(linked_parent_map[in_element])));
+	if (!parent) {
+		return;
+	}
+	if (frame_attached_nodes.has(parent->get_name())) {
+		frame_attached_nodes.get(parent->get_name()).erase(in_element);
+	}
+	linked_parent_map.erase(in_element);
+	_update_graph_frame(parent);
+}
+
+void GraphEdit::_orphan_attached_elements(const StringName &in_frame) {
+	const HashSet<StringName> *attached = frame_attached_nodes.getptr(in_frame);
+	if (!attached) {
+		return;
+	}
+	for (const StringName &name : *attached) {
+		GraphElement *element = Object::cast_to<GraphElement>(get_entity(EntityPath(name)));
+		if (element) {
+			linked_parent_map.erase(element->get_name());
 		}
 	}
+	frame_attached_nodes.erase(in_frame);
 }
 
 void GraphEdit::_update_theme_item_cache() {
@@ -795,321 +836,465 @@ void GraphEdit::_update_theme_item_cache() {
 	theme_cache.base_scale = get_theme_default_base_scale();
 }
 
+/* Notifications and theme. */
+
 void GraphEdit::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			zoom_minus_button->set_button_icon(theme_cache.zoom_out);
-			zoom_reset_button->set_button_icon(theme_cache.zoom_reset);
-			zoom_plus_button->set_button_icon(theme_cache.zoom_in);
-
-			toggle_snapping_button->set_button_icon(theme_cache.snapping_toggle);
-			toggle_grid_button->set_button_icon(theme_cache.grid_toggle);
-			minimap_button->set_button_icon(theme_cache.minimap_toggle);
-			arrange_button->set_button_icon(theme_cache.layout);
-
-			zoom_label->set_custom_minimum_size(Size2(48, 0) * theme_cache.base_scale);
-
-			menu_panel->add_theme_style_override(SCENE_NAME(panel), theme_cache.menu_panel);
+			_apply_theme();
 		} break;
 		case NOTIFICATION_START: {
-			Size2 hmin = h_scrollbar->get_bound_minimum_size();
-			Size2 vmin = v_scrollbar->get_bound_minimum_size();
-
-			h_scrollbar->set_anchor_and_offset(SIDE_LEFT, ANCHOR_BEGIN, 0);
-			h_scrollbar->set_anchor_and_offset(SIDE_RIGHT, ANCHOR_END, 0);
-			h_scrollbar->set_anchor_and_offset(SIDE_TOP, ANCHOR_END, -hmin.height);
-			h_scrollbar->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, 0);
-
-			v_scrollbar->set_anchor_and_offset(SIDE_LEFT, ANCHOR_END, -vmin.width);
-			v_scrollbar->set_anchor_and_offset(SIDE_RIGHT, ANCHOR_END, 0);
-			v_scrollbar->set_anchor_and_offset(SIDE_TOP, ANCHOR_BEGIN, 0);
-			v_scrollbar->set_anchor_and_offset(SIDE_BOTTOM, ANCHOR_END, 0);
+			_anchor_scrollbars();
+		} break;
+		case NOTIFICATION_FOCUS_ENTER:
+		case NOTIFICATION_FOCUS_EXIT: {
+			top_layer->queue_redraw();
 		} break;
 		case NOTIFICATION_DRAW: {
-			// Draw background fill.
 			draw_style_box(theme_cache.panel, Rect2(Point2(), get_size()));
-
-			if (has_focus(true)) {
-				draw_style_box(theme_cache.panel_focus, Rect2(Point2(), get_size()));
-			}
-
-			// Draw background grid.
 			if (show_grid) {
 				_draw_grid();
 			}
 		} break;
-
 		case NOTIFICATION_RESIZED: {
 			_update_scrollbars();
 			minimap->queue_redraw();
-			member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+			_queue_top_connection_update();
 		} break;
-
 		case NOTIFICATION_ENTER_STAGE: {
 			update_warped_panning();
 		} break;
 	}
 }
 
+void GraphEdit::_apply_theme() {
+	const struct {
+		Button *button;
+		const Ref<Texture2D> &icon;
+	} icons[] = {
+		{ zoom_minus_button, theme_cache.zoom_out },
+		{ zoom_reset_button, theme_cache.zoom_reset },
+		{ zoom_plus_button, theme_cache.zoom_in },
+		{ toggle_snapping_button, theme_cache.snapping_toggle },
+		{ toggle_grid_button, theme_cache.grid_toggle },
+		{ minimap_button, theme_cache.minimap_toggle },
+		{ arrange_button, theme_cache.layout },
+	};
+	for (const auto &entry : icons) {
+		entry.button->set_button_icon(entry.icon);
+	}
+
+	zoom_label->set_custom_minimum_size(Size2(48, 0) * theme_cache.base_scale);
+	menu_panel->add_theme_style_override(SCENE_NAME(panel), theme_cache.menu_panel);
+}
+
+// The bars run along the bottom and the right edge.
+void GraphEdit::_anchor_scrollbars() {
+	const Size2 h_size = h_scrollbar->get_bound_minimum_size();
+	const Size2 v_size = v_scrollbar->get_bound_minimum_size();
+	pin_sides(h_scrollbar, Vector4(ANCHOR_BEGIN, ANCHOR_END, ANCHOR_END, ANCHOR_END), Vector4(0, -h_size.height, 0, 0));
+	pin_sides(v_scrollbar, Vector4(ANCHOR_END, ANCHOR_BEGIN, ANCHOR_END, ANCHOR_END), Vector4(-v_size.width, 0, 0, 0));
+}
+
+/* Frames. */
+
 Rect2 GraphEdit::_compute_shrinked_frame_rect(const GraphFrame *in_frame_arg) {
-	Vector2 min_point{ FLT_MAX, FLT_MAX };
-	Vector2 max_point{ -FLT_MAX, -FLT_MAX };
+	const Rect2 empty(in_frame_arg->get_position_offset(), Size2());
 
 	if (!frame_attached_nodes.has(in_frame_arg->get_name())) {
-		return Rect2(in_frame_arg->get_position_offset(), Size2());
+		return empty;
 	}
 
-	int autoshrink_margin = in_frame_arg->get_autoshrink_margin();
-
-	for (const StringName &attached_node_name : frame_attached_nodes.get(in_frame_arg->get_name())) {
-		GraphElement *attached_node = Object::cast_to<GraphElement>(get_entity_or_null(EntityPath(attached_node_name)));
-
-		if (!attached_node || attached_node == in_frame_arg) {
-			if (!attached_node) {
-				frame_attached_nodes.get(in_frame_arg->get_name()).erase(attached_node_name);
-			}
+	Vector2 top_left{ FLT_MAX, FLT_MAX };
+	Vector2 bottom_right{ -FLT_MAX, -FLT_MAX };
+	for (const StringName &name : frame_attached_nodes.get(in_frame_arg->get_name())) {
+		GraphElement *element = Object::cast_to<GraphElement>(get_entity_or_null(EntityPath(name)));
+		if (!element) {
+			frame_attached_nodes.get(in_frame_arg->get_name()).erase(name);
 			continue;
 		}
-
-		Vector2 node_pos = attached_node->get_position_offset();
-		Vector2 size = attached_node->get_size();
-		min_point = min_point.min(node_pos);
-		max_point = max_point.max(node_pos + size);
+		if (element == in_frame_arg) {
+			continue;
+		}
+		top_left = top_left.min(element->get_position_offset());
+		bottom_right = bottom_right.max(element->get_position_offset() + element->get_size());
 	}
 
-	// It's sufficient to check only one value here.
-	if (min_point.x == FLT_MAX) {
-		return Rect2(in_frame_arg->get_position_offset(), Size2());
+	// Nothing was measured.
+	if (top_left.x == FLT_MAX) {
+		return empty;
 	}
 
-	const Size2 titlebar_size = in_frame_arg->get_titlebar_size();
-
-	min_point -= Size2(autoshrink_margin, MAX(autoshrink_margin, titlebar_size.y));
-	max_point += Size2(autoshrink_margin, autoshrink_margin);
-
-	return Rect2(min_point, max_point - min_point);
+	// The margin goes all round, and the top also has to clear the title bar.
+	const int margin = in_frame_arg->get_autoshrink_margin();
+	top_left -= Size2(margin, MAX(margin, in_frame_arg->get_titlebar_size().y));
+	bottom_right += Size2(margin, margin);
+	return Rect2(top_left, bottom_right - top_left);
 }
 
 void GraphEdit::_update_graph_frame(GraphFrame *in_frame_arg) {
-	Rect2 frame_rect = _compute_shrinked_frame_rect(in_frame_arg);
+	const Rect2 content = _compute_shrinked_frame_rect(in_frame_arg);
 
-	Vector2 min_point = frame_rect.position;
-	Vector2 max_point = frame_rect.position + frame_rect.size;
-
-	// Only update the size if there are attached nodes.
-	if (frame_attached_nodes.has(in_frame_arg->get_name()) && frame_attached_nodes.get(in_frame_arg->get_name()).size() > 0) {
-		if (!in_frame_arg->is_autoshrink_enabled()) {
-			Vector2 old_offset = in_frame_arg->get_position_offset();
-			min_point = min_point.min(old_offset);
-			max_point = max_point.max(old_offset + in_frame_arg->get_size());
-		}
-
-		Rect2 old_rect = in_frame_arg->get_rect();
-
-		in_frame_arg->set_position_offset(min_point);
-		in_frame_arg->set_size(max_point - min_point);
-
-		// Emit the signal only if the frame rect has changed.
-		if (old_rect != in_frame_arg->get_rect()) {
-			emit_signal(CACHED_NAME("frame_rect_changed"), in_frame_arg, in_frame_arg->get_rect());
-		}
+	const HashSet<StringName> *attached = frame_attached_nodes.getptr(in_frame_arg->get_name());
+	if (attached && attached->size() > 0) {
+		_fit_frame(in_frame_arg, content);
 	}
 
-	// Update all parent frames recursively bottom-up.
-	if (linked_parent_map.has(in_frame_arg->get_name())) {
-		GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_entity_or_null(EntityPath(linked_parent_map[in_frame_arg->get_name()])));
-		if (parent_frame) {
-			_update_graph_frame(parent_frame);
-		}
+	// Frames around this one follow, from the inside out.
+	_update_parent_frame(in_frame_arg->get_name());
+}
+
+void GraphEdit::_fit_frame(GraphFrame *in_frame, const Rect2 &in_content) {
+	Vector2 top_left = in_content.position;
+	Vector2 bottom_right = in_content.position + in_content.size;
+
+	// Without autoshrink a frame only ever grows.
+	if (!in_frame->is_autoshrink_enabled()) {
+		const Vector2 offset = in_frame->get_position_offset();
+		top_left = top_left.min(offset);
+		bottom_right = bottom_right.max(offset + in_frame->get_size());
+	}
+
+	const Rect2 before = in_frame->get_rect();
+	in_frame->set_position_offset(top_left);
+	in_frame->set_size(bottom_right - top_left);
+
+	if (before != in_frame->get_rect()) {
+		emit_signal(CACHED_NAME("frame_rect_changed"), in_frame, in_frame->get_rect());
 	}
 }
 
 void GraphEdit::_set_drag_frame_attached_nodes(GraphFrame *in_frame_arg, bool in_drag) {
-	if (!frame_attached_nodes.has(in_frame_arg->get_name())) {
+	const HashSet<StringName> *attached = frame_attached_nodes.getptr(in_frame_arg->get_name());
+	if (!attached) {
 		return;
 	}
 
-	for (const StringName &attached_node_name : frame_attached_nodes.get(in_frame_arg->get_name())) {
-		GraphElement *attached_node = Object::cast_to<GraphElement>(get_entity(EntityPath(attached_node_name)));
-
-		attached_node->set_drag(in_drag);
-		GraphFrame *graph_frame = Object::cast_to<GraphFrame>(attached_node);
-		if (graph_frame) {
-			_set_drag_frame_attached_nodes(graph_frame, in_drag);
-		}
-	}
-}
-
-void GraphEdit::_set_position_of_frame_attached_nodes(GraphFrame *in_frame_arg, const Vector2 &in_pos_arg) {
-	if (!frame_attached_nodes.has(in_frame_arg->get_name())) {
-		return;
-	}
-
-	for (const StringName &attached_node_name : frame_attached_nodes.get(in_frame_arg->get_name())) {
-		GraphElement *attached_node = Object::cast_to<GraphElement>(get_entity_or_null(EntityPath(attached_node_name)));
-		if (!attached_node) {
+	for (const StringName &name : *attached) {
+		GraphElement *element = Object::cast_to<GraphElement>(get_entity(EntityPath(name)));
+		if (!element) {
 			continue;
 		}
-
-		Vector2 pos = (attached_node->get_drag_from() * zoom + drag_accum) / zoom;
-		if (snapping_enabled ^ Input::get_singleton()->is_key_pressed(Key::CTRL)) {
-			pos = pos.snappedf(snapping_distance * snapping_distance_scale);
-		}
-
-		// Recursively move graph frames.
-		attached_node->set_position_offset(pos);
-		GraphFrame *graph_frame = Object::cast_to<GraphFrame>(attached_node);
-		if (graph_frame) {
-			_set_position_of_frame_attached_nodes(graph_frame, in_pos_arg);
+		element->set_drag(in_drag);
+		GraphFrame *inner = Object::cast_to<GraphFrame>(element);
+		if (inner) {
+			_set_drag_frame_attached_nodes(inner, in_drag);
 		}
 	}
 }
 
+// Where a dragged element belongs now. Holding the key flips snapping for this move only.
+Vector2 GraphEdit::_get_drag_target(GraphElement *in_element, Key in_snap_key) const {
+	const Vector2 target = (in_element->get_drag_from() * zoom + drag_accum) / zoom;
+	if (snapping_enabled ^ Input::get_singleton()->is_key_pressed(in_snap_key)) {
+		return target.snappedf(snapping_distance * snapping_distance_scale);
+	}
+	return target;
+}
+
+void GraphEdit::_set_position_of_frame_attached_nodes(GraphFrame *in_frame_arg) {
+	const HashSet<StringName> *attached = frame_attached_nodes.getptr(in_frame_arg->get_name());
+	if (!attached) {
+		return;
+	}
+
+	for (const StringName &name : *attached) {
+		GraphElement *element = Object::cast_to<GraphElement>(get_entity_or_null(EntityPath(name)));
+		if (!element) {
+			continue;
+		}
+		element->set_position_offset(_get_drag_target(element, Key::CTRL));
+		GraphFrame *inner = Object::cast_to<GraphFrame>(element);
+		if (inner) {
+			_set_position_of_frame_attached_nodes(inner);
+		}
+	}
+}
+
+/* Ports. */
+
+// A port reacts over the height of its row, and never over less than its icon.
+Vector2i GraphEdit::_get_port_hit_size(GraphNode *in_node, int in_slot) const {
+	const Ref<Texture2D> icon = in_node->theme_cache.port;
+	Vector2i size(icon->get_width(), icon->get_height());
+	Control *row = Object::cast_to<Control>(in_node->get_child(in_slot, false));
+	size.height = MAX(size.height, row ? row->get_size().y : 0);
+	return size;
+}
+
+int GraphEdit::_get_port_count(GraphNode *in_node, bool in_output) const {
+	return in_output ? in_node->get_output_port_count() : in_node->get_input_port_count();
+}
+
+int GraphEdit::_get_port_type(const PortRef &in_port) const {
+	return in_port.output ? in_port.node->get_output_port_type(in_port.index) : in_port.node->get_input_port_type(in_port.index);
+}
+
+Color GraphEdit::_get_port_color(const PortRef &in_port) const {
+	return in_port.output ? in_port.node->get_output_port_color(in_port.index) : in_port.node->get_input_port_color(in_port.index);
+}
+
+// Relative to the node, before zoom.
+Vector2 GraphEdit::_get_port_offset(const PortRef &in_port) const {
+	return in_port.output ? in_port.node->get_output_port_position(in_port.index) : in_port.node->get_input_port_position(in_port.index);
+}
+
+// In the coordinates of this control.
+Vector2 GraphEdit::_get_port_position(const PortRef &in_port) const {
+	return _get_port_offset(in_port) * zoom + in_port.node->get_position();
+}
+
+bool GraphEdit::_is_over_port(const PortRef &in_port, const Vector2 &in_point) {
+	if (in_port.output) {
+		const Vector2i size = _get_port_hit_size(in_port.node, in_port.node->get_output_port_slot(in_port.index));
+		return is_in_output_hotzone(in_port.node, in_port.index, in_point, size);
+	}
+	const Vector2i size = _get_port_hit_size(in_port.node, in_port.node->get_input_port_slot(in_port.index));
+	return is_in_input_hotzone(in_port.node, in_port.index, in_point, size);
+}
+
+// The index of the port under the point on one side of a node, or -1.
+int GraphEdit::_find_port_on(GraphNode *in_node, bool in_output, const Vector2 &in_point) {
+	for (int i = 0; i < _get_port_count(in_node, in_output); i++) {
+		if (_is_over_port({ in_node, i, in_output }, in_point)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Topmost nodes first, and outputs before inputs. The node is null when no port is there.
+GraphEdit::PortRef GraphEdit::_find_port_at(const Vector2 &in_point) {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
+		if (!graph_node || !graph_node->is_visible_in_stage()) {
+			continue;
+		}
+		const int output = _find_port_on(graph_node, true, in_point);
+		if (output >= 0) {
+			return { graph_node, output, true };
+		}
+		const int input = _find_port_on(graph_node, false, in_point);
+		if (input >= 0) {
+			return { graph_node, input, false };
+		}
+	}
+	return {};
+}
+
+// Whether the point belongs to a port, so the click is not for the graph itself.
 bool GraphEdit::_filter_input(const Point2 &in_point) {
 	for (int i = get_child_count() - 1; i >= 0; i--) {
 		GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
 		if (!graph_node || !graph_node->is_visible_in_stage()) {
 			continue;
 		}
-
-		Ref<Texture2D> port_icon = graph_node->theme_cache.port;
-
-		for (int j = 0; j < graph_node->get_input_port_count(); j++) {
-			Vector2i port_size = Vector2i(port_icon->get_width(), port_icon->get_height());
-
-			// Determine slot height.
-			int slot_index = graph_node->get_input_port_slot(j);
-			Control *child = Object::cast_to<Control>(graph_node->get_child(slot_index, false));
-
-			port_size.height = MAX(port_size.height, child ? child->get_size().y : 0);
-
-			if (is_in_input_hotzone(graph_node, j, in_point / zoom, port_size)) {
-				return true;
-			}
+		if (_find_port_on(graph_node, false, in_point / zoom) >= 0 || _find_port_on(graph_node, true, in_point / zoom) >= 0) {
+			return true;
 		}
-
-		for (int j = 0; j < graph_node->get_output_port_count(); j++) {
-			Vector2i port_size = Vector2i(port_icon->get_width(), port_icon->get_height());
-
-			// Determine slot height.
-			int slot_index = graph_node->get_output_port_slot(j);
-			Control *child = Object::cast_to<Control>(graph_node->get_child(slot_index, false));
-			port_size.height = MAX(port_size.height, child ? child->get_size().y : 0);
-
-			if (is_in_output_hotzone(graph_node, j, in_point / zoom, port_size)) {
-				return true;
-			}
-		}
-
-		// This prevents interactions with a port hotzone that is behind another node.
-		Rect2 graph_node_rect = Rect2(graph_node->get_position(), graph_node->get_size() * zoom);
-		if (graph_node_rect.has_point(in_point)) {
+		// A port behind another node cannot be reached.
+		if (Rect2(graph_node->get_position(), graph_node->get_size() * zoom).has_point(in_point)) {
 			break;
 		}
 	}
-
 	return false;
 }
 
+/* Dragging a connection. */
+
+void GraphEdit::_set_connection_source(const PortRef &in_port, const Vector2 &in_to_point) {
+	connecting_from_node = in_port.node->get_name();
+	connecting_from_port_index = in_port.index;
+	connecting_from_output = in_port.output;
+	connecting_type = _get_port_type(in_port);
+	connecting_color = _get_port_color(in_port);
+	connecting_target_valid = false;
+	connecting_to_point = in_to_point;
+}
+
+// Starts a drag at a port. A port that allows disconnecting picks up its connection instead.
+void GraphEdit::_start_connection_at(const PortRef &in_port) {
+	const Vector2 at = _get_port_position(in_port);
+	const HashSet<int> &pick_up_types = in_port.output ? valid_left_disconnect_types : valid_right_disconnect_types;
+	const bool can_pick_up = (!in_port.output && right_disconnects) || pick_up_types.has(_get_port_type(in_port));
+	if (can_pick_up && _try_pick_up_connection(in_port, at)) {
+		return;
+	}
+
+	_set_connection_source(in_port, at);
+	if (connecting_type >= 0) {
+		connecting = true;
+		just_disconnected = false;
+		emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, in_port.output);
+	}
+}
+
+bool GraphEdit::_try_pick_up_connection(const PortRef &in_port, const Vector2 &in_at) {
+	const StringName name = in_port.node->get_name();
+	for (const Ref<Connection> &conn : connection_map[name]) {
+		if (!(in_port.output ? conn->starts_at(name, in_port.index) : conn->ends_at(name, in_port.index))) {
+			continue;
+		}
+		GraphNode *other = Object::cast_to<GraphNode>(get_entity(EntityPath(in_port.output ? conn->to_node : conn->from_node)));
+		if (other) {
+			_pick_up_connection(conn, { other, in_port.output ? conn->to_port : conn->from_port, !in_port.output }, in_at);
+			return true;
+		}
+	}
+	return false;
+}
+
+// The drag carries on from the far end of the connection being taken off.
+void GraphEdit::_pick_up_connection(const Ref<Connection> &in_connection, const PortRef &in_far_end, const Vector2 &in_at) {
+	_set_connection_source(in_far_end, in_at);
+	// Taking a line off an input counts as a disconnect even when the type cannot be dragged.
+	just_disconnected = just_disconnected || in_far_end.output;
+	if (connecting_type < 0) {
+		return;
+	}
+	just_disconnected = true;
+	emit_signal(CACHED_NAME("disconnection_request"), in_connection->from_node, in_connection->from_port, in_connection->to_node, in_connection->to_port);
+
+	// The handler may have removed the node.
+	if (Object::cast_to<GraphNode>(get_entity(EntityPath(connecting_from_node)))) {
+		connecting = true;
+		emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, connecting_from_output);
+	}
+}
+
+// Whether the dragged connection may end on this port.
+bool GraphEdit::_accepts_connection(const PortRef &in_port) const {
+	const int type = _get_port_type(in_port);
+	if (type == connecting_type || in_port.node->is_ignoring_valid_connection_type()) {
+		return true;
+	}
+	return valid_connection_types.has(in_port.output ? ConnectionType(type, connecting_type) : ConnectionType(connecting_type, type));
+}
+
+bool GraphEdit::_is_hover_allowed(const PortRef &in_port) {
+	const StringName name = in_port.node->get_name();
+	if (in_port.output) {
+		return is_node_hover_valid(name, in_port.index, connecting_from_node, connecting_from_port_index);
+	}
+	return is_node_hover_valid(connecting_from_node, connecting_from_port_index, name, in_port.index);
+}
+
+void GraphEdit::_set_connection_target(const PortRef &in_port) {
+	connecting_target_valid = true;
+	connecting_to_point = _get_port_position(in_port);
+	connecting_target_node = in_port.node->get_name();
+	connecting_target_port_index = in_port.index;
+}
+
+// The first port on one side of a node that the drag can end on at this point, or -1.
+int GraphEdit::_find_target_port(GraphNode *in_node, bool in_output, const Vector2 &in_point) {
+	for (int i = 0; i < _get_port_count(in_node, in_output); i++) {
+		const PortRef port = { in_node, i, in_output };
+		if (_accepts_connection(port) && _is_over_port(port, in_point) && _is_hover_allowed(port)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+void GraphEdit::_snap_to_target_port(const Point2 &in_position) {
+	const Vector2 point = in_position / zoom;
+	const bool want_output = !connecting_from_output;
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
+		if (!graph_node || !graph_node->is_visible_in_stage()) {
+			continue;
+		}
+		const int port = _find_target_port(graph_node, want_output, point);
+		if (port >= 0) {
+			_set_connection_target({ graph_node, port, want_output });
+			return;
+		}
+		connecting_target_valid = false;
+		// A port behind another node cannot be reached.
+		if (Rect2(graph_node->get_position(), graph_node->get_size() * zoom).has_point(in_position)) {
+			break;
+		}
+	}
+}
+
+void GraphEdit::_drag_connection_to(const Point2 &in_position) {
+	connecting_to_point = in_position;
+	minimap->queue_redraw();
+	_queue_top_connection_update();
+
+	// A short wobble on the port is a click, not a drag.
+	connecting_valid = just_disconnected || click_pos.distance_to(connecting_to_point / zoom) > MIN_DRAG_DISTANCE_FOR_VALID_CONNECTION;
+	if (connecting_valid) {
+		_snap_to_target_port(in_position);
+	}
+}
+
+// Asks for the connection the drag describes, or reports that it ended on nothing.
+void GraphEdit::_report_connection_end(const Vector2 &in_release_position) {
+	if (connecting && connecting_target_valid) {
+		if (connecting_from_output) {
+			emit_signal(CACHED_NAME("connection_request"), connecting_from_node, connecting_from_port_index, connecting_target_node, connecting_target_port_index);
+		} else {
+			emit_signal(CACHED_NAME("connection_request"), connecting_target_node, connecting_target_port_index, connecting_from_node, connecting_from_port_index);
+		}
+	} else if (!just_disconnected) {
+		const StringName signal = connecting_from_output ? CACHED_NAME("connection_to_empty") : CACHED_NAME("connection_from_empty");
+		emit_signal(signal, connecting_from_node, connecting_from_port_index, in_release_position);
+	}
+}
+
+void GraphEdit::_release_connection(const Point2 &in_position) {
+	if (connecting_valid) {
+		_report_connection_end(in_position);
+	} else {
+		set_selected(get_entity_or_null(EntityPath(connecting_from_node)));
+	}
+	if (connecting) {
+		force_connection_drag_end();
+	}
+}
+
+void GraphEdit::_press_port(const Point2 &in_position) {
+	if (keyboard_connecting) {
+		force_connection_drag_end();
+		keyboard_connecting = false;
+	}
+	connecting_valid = false;
+	click_pos = in_position / zoom;
+
+	const PortRef port = _find_port_at(click_pos);
+	if (port.node) {
+		_start_connection_at(port);
+	}
+}
+
+void GraphEdit::_top_connection_layer_input(const Ref<InputEvent> &in_ev) {
+	Ref<InputEventMouseButton> button = in_ev;
+	if (button.is_valid() && button->get_button_index() == MouseButton::LEFT) {
+		if (button->is_pressed()) {
+			_press_port(button->get_position());
+		} else {
+			_release_connection(button->get_position());
+		}
+		return;
+	}
+
+	Ref<InputEventMouseMotion> motion = in_ev;
+	if (motion.is_valid() && connecting && !keyboard_connecting) {
+		_drag_connection_to(motion->get_position());
+	}
+}
+
 void GraphEdit::start_keyboard_connecting(GraphNode *in_node_arg, int in_in_port, int in_out_port) {
+	// Exactly one of the two ports is given.
 	if (!in_node_arg || in_in_port == in_out_port || (in_in_port != -1 && in_out_port != -1)) {
 		return;
 	}
 	connecting_valid = false;
 	keyboard_connecting = true;
-	if (in_in_port != -1) {
-		Vector2 pos = in_node_arg->get_input_port_position(in_in_port) * zoom + in_node_arg->get_position();
-
-		if (right_disconnects || valid_right_disconnect_types.has(in_node_arg->get_input_port_type(in_in_port))) {
-			// Check disconnect.
-			for (const Ref<Connection> &conn : connection_map[in_node_arg->get_name()]) {
-				if (conn->to_node == in_node_arg->get_name() && conn->to_port == in_in_port) {
-					Entity *fr = get_entity(EntityPath(conn->from_node));
-					if (Object::cast_to<GraphNode>(fr)) {
-						connecting_from_node = conn->from_node;
-						connecting_from_port_index = conn->from_port;
-						connecting_from_output = true;
-						connecting_type = Object::cast_to<GraphNode>(fr)->get_output_port_type(conn->from_port);
-						connecting_color = Object::cast_to<GraphNode>(fr)->get_output_port_color(conn->from_port);
-						connecting_target_valid = false;
-						connecting_to_point = pos;
-						just_disconnected = true;
-
-						if (connecting_type >= 0) {
-							emit_signal(CACHED_NAME("disconnection_request"), conn->from_node, conn->from_port, conn->to_node, conn->to_port);
-							fr = get_entity(EntityPath(connecting_from_node));
-							if (Object::cast_to<GraphNode>(fr)) {
-								connecting = true;
-								emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, true);
-							}
-						}
-						return;
-					}
-				}
-			}
-		}
-
-		connecting_from_node = in_node_arg->get_name();
-		connecting_from_port_index = in_in_port;
-		connecting_from_output = false;
-		connecting_type = in_node_arg->get_input_port_type(in_in_port);
-		connecting_color = in_node_arg->get_input_port_color(in_in_port);
-		connecting_target_valid = false;
-		connecting_to_point = pos;
-		if (connecting_type >= 0) {
-			connecting = true;
-			just_disconnected = false;
-			emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, false);
-		}
-		return;
-	}
-	if (in_out_port != -1) {
-		Vector2 pos = in_node_arg->get_output_port_position(in_out_port) * zoom + in_node_arg->get_position();
-
-		if (valid_left_disconnect_types.has(in_node_arg->get_output_port_type(in_out_port))) {
-			// Check disconnect.
-			for (const Ref<Connection> &conn : connection_map[in_node_arg->get_name()]) {
-				if (conn->from_node == in_node_arg->get_name() && conn->from_port == in_out_port) {
-					Entity *to = get_entity(EntityPath(conn->to_node));
-					if (Object::cast_to<GraphNode>(to)) {
-						connecting_from_node = conn->to_node;
-						connecting_from_port_index = conn->to_port;
-						connecting_from_output = false;
-						connecting_type = Object::cast_to<GraphNode>(to)->get_input_port_type(conn->to_port);
-						connecting_color = Object::cast_to<GraphNode>(to)->get_input_port_color(conn->to_port);
-						connecting_target_valid = false;
-						connecting_to_point = pos;
-
-						if (connecting_type >= 0) {
-							just_disconnected = true;
-
-							emit_signal(CACHED_NAME("disconnection_request"), conn->from_node, conn->from_port, conn->to_node, conn->to_port);
-							to = get_entity(EntityPath(connecting_from_node)); // Maybe it was erased.
-							if (Object::cast_to<GraphNode>(to)) {
-								connecting = true;
-								emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, false);
-							}
-						}
-						return;
-					}
-				}
-			}
-		}
-
-		connecting_from_node = in_node_arg->get_name();
-		connecting_from_port_index = in_out_port;
-		connecting_from_output = true;
-		connecting_type = in_node_arg->get_output_port_type(in_out_port);
-		connecting_color = in_node_arg->get_output_port_color(in_out_port);
-		connecting_target_valid = false;
-		connecting_to_point = pos;
-		if (connecting_type >= 0) {
-			connecting = true;
-			just_disconnected = false;
-			emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, true);
-		}
-		return;
-	}
+	const bool output = in_in_port == -1;
+	_start_connection_at({ in_node_arg, output ? in_out_port : in_in_port, output });
 }
 
 void GraphEdit::end_keyboard_connecting(GraphNode *in_node_arg, int in_in_port, int in_out_port) {
@@ -1119,46 +1304,22 @@ void GraphEdit::end_keyboard_connecting(GraphNode *in_node_arg, int in_in_port, 
 	connecting_valid = true;
 	connecting_target_valid = false;
 	if (in_in_port != -1) {
-		Vector2 pos = in_node_arg->get_input_port_position(in_in_port) * zoom + in_node_arg->get_position();
-
-		int type = in_node_arg->get_input_port_type(in_in_port);
-		if (type == connecting_type || in_node_arg->is_ignoring_valid_connection_type() || valid_connection_types.has(ConnectionType(connecting_type, type))) {
-			connecting_target_valid = true;
-			connecting_to_point = pos;
-			connecting_target_node = in_node_arg->get_name();
-			connecting_target_port_index = in_in_port;
-		}
+		_aim_at({ in_node_arg, in_in_port, false });
 	}
 	if (in_out_port != -1) {
-		Vector2 pos = in_node_arg->get_output_port_position(in_out_port) * zoom + in_node_arg->get_position();
-
-		int type = in_node_arg->get_output_port_type(in_out_port);
-		if (type == connecting_type || in_node_arg->is_ignoring_valid_connection_type() || valid_connection_types.has(ConnectionType(type, connecting_type))) {
-			connecting_target_valid = true;
-			connecting_to_point = pos;
-			connecting_target_node = in_node_arg->get_name();
-			connecting_target_port_index = in_out_port;
-		}
+		_aim_at({ in_node_arg, in_out_port, true });
 	}
-	if (connecting_valid) {
-		if (connecting && connecting_target_valid) {
-			if (connecting_from_output) {
-				emit_signal(CACHED_NAME("connection_request"), connecting_from_node, connecting_from_port_index, connecting_target_node, connecting_target_port_index);
-			} else {
-				emit_signal(CACHED_NAME("connection_request"), connecting_target_node, connecting_target_port_index, connecting_from_node, connecting_from_port_index);
-			}
-		} else if (!just_disconnected) {
-			if (connecting_from_output) {
-				emit_signal(CACHED_NAME("connection_to_empty"), connecting_from_node, connecting_from_port_index, Vector2());
-			} else {
-				emit_signal(CACHED_NAME("connection_from_empty"), connecting_from_node, connecting_from_port_index, Vector2());
-			}
-		}
-	}
+	_report_connection_end(Vector2());
 
 	keyboard_connecting = false;
 	if (connecting) {
 		force_connection_drag_end();
+	}
+}
+
+void GraphEdit::_aim_at(const PortRef &in_port) {
+	if (_accepts_connection(in_port)) {
+		_set_connection_target(in_port);
 	}
 }
 
@@ -1170,532 +1331,265 @@ void GraphEdit::set_type_names(const Dictionary &in_names) {
 	type_names = in_names;
 }
 
-void GraphEdit::_top_connection_layer_input(const Ref<InputEvent> &in_ev) {
-	Ref<InputEventMouseButton> mb = in_ev;
-	if (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && mb->is_pressed()) {
-		if (keyboard_connecting) {
-			force_connection_drag_end();
-			keyboard_connecting = false;
-		}
-		connecting_valid = false;
-		click_pos = mb->get_position() / zoom;
-		for (int i = get_child_count() - 1; i >= 0; i--) {
-			GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
-			if (!graph_node || !graph_node->is_visible_in_stage()) {
-				continue;
-			}
+/* Hit tests. */
 
-			Ref<Texture2D> port_icon = graph_node->theme_cache.port;
-
-			for (int j = 0; j < graph_node->get_output_port_count(); j++) {
-				Vector2 pos = graph_node->get_output_port_position(j) * zoom + graph_node->get_position();
-				Vector2i port_size = Vector2i(port_icon->get_width(), port_icon->get_height());
-
-				// Determine slot height.
-				int slot_index = graph_node->get_output_port_slot(j);
-				Control *child = Object::cast_to<Control>(graph_node->get_child(slot_index, false));
-				port_size.height = MAX(port_size.height, child ? child->get_size().y : 0);
-
-				if (is_in_output_hotzone(graph_node, j, click_pos, port_size)) {
-					if (valid_left_disconnect_types.has(graph_node->get_output_port_type(j))) {
-						// Check disconnect.
-						for (const Ref<Connection> &conn : connection_map[graph_node->get_name()]) {
-							if (conn->from_node == graph_node->get_name() && conn->from_port == j) {
-								Entity *to = get_entity(EntityPath(conn->to_node));
-								if (Object::cast_to<GraphNode>(to)) {
-									connecting_from_node = conn->to_node;
-									connecting_from_port_index = conn->to_port;
-									connecting_from_output = false;
-									connecting_type = Object::cast_to<GraphNode>(to)->get_input_port_type(conn->to_port);
-									connecting_color = Object::cast_to<GraphNode>(to)->get_input_port_color(conn->to_port);
-									connecting_target_valid = false;
-									connecting_to_point = pos;
-
-									if (connecting_type >= 0) {
-										just_disconnected = true;
-
-										emit_signal(CACHED_NAME("disconnection_request"), conn->from_node, conn->from_port, conn->to_node, conn->to_port);
-										to = get_entity(EntityPath(connecting_from_node)); // Maybe it was erased.
-										if (Object::cast_to<GraphNode>(to)) {
-											connecting = true;
-											emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, false);
-										}
-									}
-									return;
-								}
-							}
-						}
-					}
-
-					connecting_from_node = graph_node->get_name();
-					connecting_from_port_index = j;
-					connecting_from_output = true;
-					connecting_type = graph_node->get_output_port_type(j);
-					connecting_color = graph_node->get_output_port_color(j);
-					connecting_target_valid = false;
-					connecting_to_point = pos;
-					if (connecting_type >= 0) {
-						connecting = true;
-						just_disconnected = false;
-						emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, true);
-					}
-					return;
-				}
-			}
-
-			for (int j = 0; j < graph_node->get_input_port_count(); j++) {
-				Vector2 pos = graph_node->get_input_port_position(j) * zoom + graph_node->get_position();
-
-				Vector2i port_size = Vector2i(port_icon->get_width(), port_icon->get_height());
-
-				// Determine slot height.
-				int slot_index = graph_node->get_input_port_slot(j);
-				Control *child = Object::cast_to<Control>(graph_node->get_child(slot_index, false));
-				port_size.height = MAX(port_size.height, child ? child->get_size().y : 0);
-
-				if (is_in_input_hotzone(graph_node, j, click_pos, port_size)) {
-					if (right_disconnects || valid_right_disconnect_types.has(graph_node->get_input_port_type(j))) {
-						// Check disconnect.
-						for (const Ref<Connection> &conn : connection_map[graph_node->get_name()]) {
-							if (conn->to_node == graph_node->get_name() && conn->to_port == j) {
-								Entity *fr = get_entity(EntityPath(conn->from_node));
-								if (Object::cast_to<GraphNode>(fr)) {
-									connecting_from_node = conn->from_node;
-									connecting_from_port_index = conn->from_port;
-									connecting_from_output = true;
-									connecting_type = Object::cast_to<GraphNode>(fr)->get_output_port_type(conn->from_port);
-									connecting_color = Object::cast_to<GraphNode>(fr)->get_output_port_color(conn->from_port);
-									connecting_target_valid = false;
-									connecting_to_point = pos;
-									just_disconnected = true;
-
-									if (connecting_type >= 0) {
-										emit_signal(CACHED_NAME("disconnection_request"), conn->from_node, conn->from_port, conn->to_node, conn->to_port);
-										fr = get_entity(EntityPath(connecting_from_node));
-										if (Object::cast_to<GraphNode>(fr)) {
-											connecting = true;
-											emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, true);
-										}
-									}
-									return;
-								}
-							}
-						}
-					}
-
-					connecting_from_node = graph_node->get_name();
-					connecting_from_port_index = j;
-					connecting_from_output = false;
-					connecting_type = graph_node->get_input_port_type(j);
-					connecting_color = graph_node->get_input_port_color(j);
-					connecting_target_valid = false;
-					connecting_to_point = pos;
-					if (connecting_type >= 0) {
-						connecting = true;
-						just_disconnected = false;
-						emit_signal(CACHED_NAME("connection_drag_started"), connecting_from_node, connecting_from_port_index, false);
-					}
-					return;
-				}
-			}
-		}
-	}
-
-	Ref<InputEventMouseMotion> mm = in_ev;
-	if (mm.is_valid() && connecting && !keyboard_connecting) {
-		connecting_to_point = mm->get_position();
-		minimap->queue_redraw();
-		member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
-
-		connecting_valid = just_disconnected || click_pos.distance_to(connecting_to_point / zoom) > MIN_DRAG_DISTANCE_FOR_VALID_CONNECTION;
-
-		if (connecting_valid) {
-			Vector2 mpos = mm->get_position() / zoom;
-			for (int i = get_child_count() - 1; i >= 0; i--) {
-				GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
-				if (!graph_node || !graph_node->is_visible_in_stage()) {
-					continue;
-				}
-
-				Ref<Texture2D> port_icon = graph_node->theme_cache.port;
-
-				if (!connecting_from_output) {
-					for (int j = 0; j < graph_node->get_output_port_count(); j++) {
-						Vector2 pos = graph_node->get_output_port_position(j) * zoom + graph_node->get_position();
-						Vector2i port_size = Vector2i(port_icon->get_width(), port_icon->get_height());
-
-						// Determine slot height.
-						int slot_index = graph_node->get_output_port_slot(j);
-						Control *child = Object::cast_to<Control>(graph_node->get_child(slot_index, false));
-						port_size.height = MAX(port_size.height, child ? child->get_size().y : 0);
-
-						int type = graph_node->get_output_port_type(j);
-						if ((type == connecting_type || graph_node->is_ignoring_valid_connection_type() ||
-									valid_connection_types.has(ConnectionType(type, connecting_type))) &&
-								is_in_output_hotzone(graph_node, j, mpos, port_size)) {
-							if (!is_node_hover_valid(graph_node->get_name(), j, connecting_from_node, connecting_from_port_index)) {
-								continue;
-							}
-							connecting_target_valid = true;
-							connecting_to_point = pos;
-							connecting_target_node = graph_node->get_name();
-							connecting_target_port_index = j;
-							return;
-						}
-					}
-					connecting_target_valid = false;
-				} else {
-					for (int j = 0; j < graph_node->get_input_port_count(); j++) {
-						Vector2 pos = graph_node->get_input_port_position(j) * zoom + graph_node->get_position();
-						Vector2i port_size = Vector2i(port_icon->get_width(), port_icon->get_height());
-
-						// Determine slot height.
-						int slot_index = graph_node->get_input_port_slot(j);
-						Control *child = Object::cast_to<Control>(graph_node->get_child(slot_index, false));
-						port_size.height = MAX(port_size.height, child ? child->get_size().y : 0);
-
-						int type = graph_node->get_input_port_type(j);
-						if ((type == connecting_type || graph_node->is_ignoring_valid_connection_type() || valid_connection_types.has(ConnectionType(connecting_type, type))) &&
-								is_in_input_hotzone(graph_node, j, mpos, port_size)) {
-							if (!is_node_hover_valid(connecting_from_node, connecting_from_port_index, graph_node->get_name(), j)) {
-								continue;
-							}
-							connecting_target_valid = true;
-							connecting_to_point = pos;
-							connecting_target_node = graph_node->get_name();
-							connecting_target_port_index = j;
-							return;
-						}
-					}
-					connecting_target_valid = false;
-				}
-
-				// This prevents interactions with a port hotzone that is behind another node.
-				Rect2 graph_node_rect = Rect2(graph_node->get_position(), graph_node->get_size() * zoom);
-				if (graph_node_rect.has_point(mm->get_position())) {
-					break;
-				}
-			}
-		}
-	}
-
-	if (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && !mb->is_pressed()) {
-		if (connecting_valid) {
-			if (connecting && connecting_target_valid) {
-				if (connecting_from_output) {
-					emit_signal(CACHED_NAME("connection_request"), connecting_from_node, connecting_from_port_index, connecting_target_node, connecting_target_port_index);
-				} else {
-					emit_signal(CACHED_NAME("connection_request"), connecting_target_node, connecting_target_port_index, connecting_from_node, connecting_from_port_index);
-				}
-			} else if (!just_disconnected) {
-				if (connecting_from_output) {
-					emit_signal(CACHED_NAME("connection_to_empty"), connecting_from_node, connecting_from_port_index, mb->get_position());
-				} else {
-					emit_signal(CACHED_NAME("connection_from_empty"), connecting_from_node, connecting_from_port_index, mb->get_position());
-				}
-			}
-		} else {
-			set_selected(get_entity_or_null(EntityPath(connecting_from_node)));
-		}
-
-		if (connecting) {
-			force_connection_drag_end();
-		}
-	}
-}
-
-bool GraphEdit::_check_clickable_control(Control *in_control, const Vector2 &mpos, const Vector2 &in_offset_arg) {
+// Whether this control or one inside it takes the mouse at the point.
+bool GraphEdit::_check_clickable_control(Control *in_control, const Vector2 &in_mouse, const Vector2 &in_offset_arg) {
 	if (in_control->is_set_as_top_level() || !in_control->is_visible() || !in_control->is_inside_stage()) {
 		return false;
 	}
 
-	Rect2 control_rect = in_control->get_rect();
-	control_rect.position *= zoom;
-	control_rect.size *= zoom;
-	control_rect.position += in_offset_arg;
+	Rect2 area = in_control->get_rect();
+	area.position *= zoom;
+	area.size *= zoom;
+	area.position += in_offset_arg;
+	if (area.has_point(in_mouse) && in_control->get_mouse_filter_with_override() != MOUSE_FILTER_IGNORE) {
+		return true;
+	}
 
-	if (!control_rect.has_point(mpos) || in_control->get_mouse_filter_with_override() == MOUSE_FILTER_IGNORE) {
-		// Test children.
-		for (int i = 0; i < in_control->get_child_count(); i++) {
-			Control *child_rect = Object::cast_to<Control>(in_control->get_child(i));
-			if (!child_rect) {
-				continue;
-			}
-			if (_check_clickable_control(child_rect, mpos, control_rect.position)) {
+	for (int i = 0; i < in_control->get_child_count(); i++) {
+		Control *child = Object::cast_to<Control>(in_control->get_child(i));
+		if (child && _check_clickable_control(child, in_mouse, area.position)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+bool GraphEdit::_is_over_node_control(const Vector2 &in_point) {
+	for (int i = 0; i < get_child_count(); i++) {
+		GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
+		if (!graph_node) {
+			continue;
+		}
+		const Rect2 area = graph_node->get_rect();
+		if (!area.has_point(in_point * zoom)) {
+			continue;
+		}
+		for (int j = 0; j < graph_node->get_child_count(); j++) {
+			Control *content = Object::cast_to<Control>(graph_node->get_child(j));
+			if (content && _check_clickable_control(content, in_point * zoom, area.position)) {
 				return true;
 			}
 		}
-
-		return false;
-	} else {
-		return true;
 	}
+	return false;
 }
 
 bool GraphEdit::is_in_input_hotzone(GraphNode *in_graph_node, int in_port_idx, const Vector2 &in_mouse_pos, const Vector2i &in_port_size) {
-	bool success;
-	if (ORBLIT_VIRTUAL_CALL(_is_in_input_hotzone, in_graph_node, in_port_idx, in_mouse_pos, success)) {
-		return success;
-	} else {
-		Vector2 pos = in_graph_node->get_input_port_position(in_port_idx) * zoom + in_graph_node->get_position();
-		return is_in_port_hotzone(pos / zoom, in_mouse_pos, in_port_size, true);
+	bool inside = false;
+	if (ORBLIT_VIRTUAL_CALL(_is_in_input_hotzone, in_graph_node, in_port_idx, in_mouse_pos, inside)) {
+		return inside;
 	}
+	const Vector2 port = _get_port_position({ in_graph_node, in_port_idx, false });
+	return is_in_port_hotzone(port / zoom, in_mouse_pos, in_port_size, true);
 }
 
 bool GraphEdit::is_in_output_hotzone(GraphNode *in_graph_node, int in_port_idx, const Vector2 &in_mouse_pos, const Vector2i &in_port_size) {
+	// The resize handle wins over a port in the same corner.
 	if (in_graph_node->is_resizable()) {
-		Ref<Texture2D> resizer = in_graph_node->theme_cache.resizer;
-		Rect2 resizer_rect = Rect2(in_graph_node->get_position() / zoom + in_graph_node->get_size() - resizer->get_size(), resizer->get_size());
-		if (resizer_rect.has_point(in_mouse_pos)) {
+		const Size2 handle = in_graph_node->theme_cache.resizer->get_size();
+		const Rect2 corner(in_graph_node->get_position() / zoom + in_graph_node->get_size() - handle, handle);
+		if (corner.has_point(in_mouse_pos)) {
 			return false;
 		}
 	}
 
-	bool success;
-	if (ORBLIT_VIRTUAL_CALL(_is_in_output_hotzone, in_graph_node, in_port_idx, in_mouse_pos, success)) {
-		return success;
-	} else {
-		Vector2 pos = in_graph_node->get_output_port_position(in_port_idx) * zoom + in_graph_node->get_position();
-		return is_in_port_hotzone(pos / zoom, in_mouse_pos, in_port_size, false);
+	bool inside = false;
+	if (ORBLIT_VIRTUAL_CALL(_is_in_output_hotzone, in_graph_node, in_port_idx, in_mouse_pos, inside)) {
+		return inside;
 	}
+	const Vector2 port = _get_port_position({ in_graph_node, in_port_idx, true });
+	return is_in_port_hotzone(port / zoom, in_mouse_pos, in_port_size, false);
 }
 
+// The zone reaches further outward than into the node.
 bool GraphEdit::is_in_port_hotzone(const Vector2 &in_pos_arg, const Vector2 &in_mouse_pos, const Vector2i &in_port_size, bool in_left_arg) {
-	Rect2 hotzone = Rect2(
-			in_pos_arg.x - (in_left_arg ? theme_cache.port_hotzone_outer_extent : theme_cache.port_hotzone_inner_extent),
-			in_pos_arg.y - in_port_size.height / 2.0,
-			theme_cache.port_hotzone_inner_extent + theme_cache.port_hotzone_outer_extent,
-			in_port_size.height);
-
-	if (!hotzone.has_point(in_mouse_pos)) {
-		return false;
-	}
-
-	for (int i = 0; i < get_child_count(); i++) {
-		GraphNode *child = Object::cast_to<GraphNode>(get_child(i));
-		if (!child) {
-			continue;
-		}
-
-		Rect2 child_rect = child->get_rect();
-		if (child_rect.has_point(in_mouse_pos * zoom)) {
-			for (int j = 0; j < child->get_child_count(); j++) {
-				Control *subchild = Object::cast_to<Control>(child->get_child(j));
-				if (!subchild) {
-					continue;
-				}
-
-				if (_check_clickable_control(subchild, in_mouse_pos * zoom, child_rect.position)) {
-					return false;
-				}
-			}
-		}
-	}
-
-	return true;
+	const float leftward = in_left_arg ? theme_cache.port_hotzone_outer_extent : theme_cache.port_hotzone_inner_extent;
+	const float width = theme_cache.port_hotzone_inner_extent + theme_cache.port_hotzone_outer_extent;
+	const Rect2 zone(in_pos_arg.x - leftward, in_pos_arg.y - in_port_size.height / 2.0, width, in_port_size.height);
+	return zone.has_point(in_mouse_pos) && !_is_over_node_control(in_mouse_pos);
 }
+
+/* Connection lines. */
 
 PackedVector2Array GraphEdit::get_connection_line(const Vector2 &in_from, const Vector2 &in_to) const {
-	Vector<Vector2> ret;
-	if (ORBLIT_VIRTUAL_CALL(_get_connection_line, in_from, in_to, ret)) {
-		return ret;
+	Vector<Vector2> line;
+	if (ORBLIT_VIRTUAL_CALL(_get_connection_line, in_from, in_to, line)) {
+		return line;
 	}
 
-	float x_diff = (in_to.x - in_from.x);
-	float cp_offset = x_diff * lines_curvature;
-	if (x_diff < 0) {
-		cp_offset *= -1;
-	}
-
+	// Both handles point inward along x, longer the further apart the ends are.
+	const float handle = Math::abs(in_to.x - in_from.x) * lines_curvature;
 	Curve2D curve;
 	curve.add_point(in_from);
-	curve.set_point_out(0, Vector2(cp_offset, 0));
+	curve.set_point_out(0, Vector2(handle, 0));
 	curve.add_point(in_to);
-	curve.set_point_in(1, Vector2(-cp_offset, 0));
+	curve.set_point_in(1, Vector2(-handle, 0));
 
 	if (lines_curvature > 0) {
 		return curve.tessellate(MAX_CONNECTION_LINE_CURVE_TESSELATION_STAGES, 2.0);
-	} else {
-		return curve.tessellate(1);
 	}
+	return curve.tessellate(1);
+}
+
+// The line as it is drawn at the current zoom.
+Vector<Vector2> GraphEdit::_get_zoomed_line(const Connection &in_connection) const {
+	return get_connection_line(in_connection._cache.from_pos * zoom, in_connection._cache.to_pos * zoom);
 }
 
 Ref<GraphEdit::Connection> GraphEdit::get_closest_connection_at_point(const Vector2 &in_point, float in_max_distance) const {
-	Vector2 transformed_point = in_point + get_scroll_offset();
+	const Vector2 point = in_point + get_scroll_offset();
 
-	Ref<GraphEdit::Connection> closest_connection;
+	Ref<Connection> closest;
 	float closest_distance = in_max_distance;
 	for (const Ref<Connection> &conn : connections) {
-		if (conn->_cache.aabb.distance_to(transformed_point) > in_max_distance) {
+		if (conn->_cache.aabb.distance_to(point) > in_max_distance) {
 			continue;
 		}
-
-		Vector<Vector2> points = get_connection_line(conn->_cache.from_pos * zoom, conn->_cache.to_pos * zoom);
-		for (int i = 0; i < points.size() - 1; i++) {
-			const real_t distance = Geometry2D::get_distance_to_segment(transformed_point, points[i], points[i + 1]);
-			if (distance <= lines_thickness * 0.5 + in_max_distance && distance < closest_distance) {
-				closest_connection = conn;
-				closest_distance = distance;
-			}
+		const real_t distance = get_distance_to_line(_get_zoomed_line(**conn), point);
+		if (distance <= lines_thickness * 0.5 + in_max_distance && distance < closest_distance) {
+			closest = conn;
+			closest_distance = distance;
 		}
 	}
-
-	return closest_connection;
+	return closest;
 }
 
 List<Ref<GraphEdit::Connection>> GraphEdit::get_connections_intersecting_with_rect(const Rect2 &in_rect_arg) const {
-	Rect2 transformed_rect = in_rect_arg;
-	transformed_rect.position += get_scroll_offset();
+	Rect2 area = in_rect_arg;
+	area.position += get_scroll_offset();
 
-	List<Ref<Connection>> intersecting_connections;
+	List<Ref<Connection>> found;
 	for (const Ref<Connection> &conn : connections) {
-		if (!conn->_cache.aabb.intersects(transformed_rect)) {
-			continue;
-		}
-
-		Vector<Vector2> points = get_connection_line(conn->_cache.from_pos * zoom, conn->_cache.to_pos * zoom);
-		for (int i = 0; i < points.size() - 1; i++) {
-			if (Geometry2D::segment_intersects_rect(points[i], points[i + 1], transformed_rect)) {
-				intersecting_connections.push_back(conn);
-				break;
-			}
+		if (conn->_cache.aabb.intersects(area) && is_line_crossing_rect(_get_zoomed_line(**conn), area)) {
+			found.push_back(conn);
 		}
 	}
-	return intersecting_connections;
+	return found;
 }
 
 void GraphEdit::_draw_minimap_connection_line(const Vector2 &in_from_graph_position, const Vector2 &in_to_graph_position, const Color &in_from_color, const Color &in_to_color) {
 	Vector<Vector2> points = get_connection_line(in_from_graph_position, in_to_graph_position);
 	RETURN_IF_MSG(points.size() < 2, "\"_get_connection_line()\" returned an invalid line.");
-	// Convert to minimap points.
 	for (Vector2 &point : points) {
 		point = minimap->_convert_from_graph_position(point) + minimap->minimap_offset;
 	}
 
-	// Setup polyline colors.
-	LocalVector<Color> colors;
-	colors.reserve(points.size());
-	const Vector2 &from = points[0];
-	const Vector2 &to = points[points.size() - 1];
-	float length_inv = 1.0 / (from).distance_to(to);
+	// The color fades with the straight distance from the start.
+	const Vector2 start = points[0];
+	const float per_unit = 1.0 / start.distance_to(points[points.size() - 1]);
+	Vector<Color> colors;
 	for (const Vector2 &point : points) {
-		float normalized_curve_position = from.distance_to(point) * length_inv;
-		colors.push_back(in_from_color.lerp(in_to_color, normalized_curve_position));
+		colors.push_back(in_from_color.lerp(in_to_color, start.distance_to(point) * per_unit));
 	}
 
-	minimap->draw_polyline_colors(points, Vector<Color>(colors), 0.5, lines_antialiased);
+	minimap->draw_polyline_colors(points, colors, 0.5, lines_antialiased);
+}
+
+void GraphEdit::_apply_activity(const Connection &in_connection, Color &io_from, Color &io_to) const {
+	if (in_connection.activity > 0) {
+		io_from = io_from.lerp(theme_cache.activity_color, in_connection.activity);
+		io_to = io_to.lerp(theme_cache.activity_color, in_connection.activity);
+	}
+}
+
+void GraphEdit::_set_line_shader(const Ref<ShaderMaterial> &in_material, int in_from_type, int in_to_type) {
+	in_material->set_shader_parameter("line_width", _get_shader_line_width());
+	in_material->set_shader_parameter("from_type", in_from_type);
+	in_material->set_shader_parameter("to_type", in_to_type);
+	in_material->set_shader_parameter("rim_color", theme_cache.connection_rim_color);
+}
+
+// Reads the ports again and lays the line out in graph space.
+void GraphEdit::_rebuild_connection_line(Connection &io_connection, GraphNode *in_from, GraphNode *in_to) {
+	const PortRef from = { in_from, io_connection.from_port, true };
+	const PortRef to = { in_to, io_connection.to_port, false };
+	Connection::Cache &cache = io_connection._cache;
+	cache.from_pos = _get_port_offset(from) + in_from->get_position_offset();
+	cache.to_pos = _get_port_offset(to) + in_to->get_position_offset();
+	cache.from_color = _get_port_color(from);
+	cache.to_color = _get_port_color(to);
+	const int from_type = _get_port_type(from);
+	const int to_type = _get_port_type(to);
+
+	const PackedVector2Array points = _get_zoomed_line(io_connection);
+	cache.line->set_points(points);
+
+	Ref<ShaderMaterial> shader_material = cache.line->get_material();
+	if (shader_material.is_null()) {
+		shader_material.instantiate();
+		cache.line->set_material(shader_material);
+	}
+	_set_line_shader(shader_material, from_type, to_type);
+
+	// The bounds include the thickness of the line.
+	cache.aabb = Rect2(points[0], Vector2());
+	for (const Vector2 &point : points) {
+		cache.aabb.expand_to(point);
+	}
+	cache.aabb.grow_by(lines_thickness * 0.5);
+	cache.dirty = false;
+}
+
+// False when a node is missing. A connection that is not kept alive is then queued for removal,
+// and one that is kept alive waits for its nodes to appear.
+bool GraphEdit::_try_rebuild_connection(const Ref<Connection> &in_connection, LocalVector<Ref<Connection>> &io_dead) {
+	GraphNode *from = Object::cast_to<GraphNode>(get_entity_or_null(EntityPath(in_connection->from_node)));
+	GraphNode *to = Object::cast_to<GraphNode>(get_entity_or_null(EntityPath(in_connection->to_node)));
+	if (from && to) {
+		_rebuild_connection_line(**in_connection, from, to);
+		return true;
+	}
+	if (!in_connection->keep_alive) {
+		io_dead.push_back(in_connection);
+	}
+	return false;
+}
+
+// Color and width follow activity and hover, which change without a rebuild.
+void GraphEdit::_paint_connection(const Ref<Connection> &in_connection) {
+	Color from_color = in_connection->_cache.from_color;
+	Color to_color = in_connection->_cache.to_color;
+	_apply_activity(**in_connection, from_color, to_color);
+
+	float width = _get_shader_line_width();
+	if (in_connection == hovered_connection) {
+		from_color = from_color.blend(theme_cache.connection_hover_tint_color);
+		to_color = to_color.blend(theme_cache.connection_hover_tint_color);
+		width *= 1.0f + (theme_cache.connection_hover_thickness / 100.0f);
+	}
+
+	in_connection->_cache.line->set_width(width);
+	in_connection->_cache.line->set_gradient(make_line_gradient(from_color, to_color));
 }
 
 void GraphEdit::_update_connections() {
-	// Collect all dead connections and remove them.
-	LocalVector<Ref<Connection>> dead_connections;
+	LocalVector<Ref<Connection>> dead;
 
 	for (const Ref<Connection> &conn : connections) {
-		if (conn->_cache.dirty) {
-			Entity *from = get_entity_or_null(EntityPath(conn->from_node));
-			GraphNode *gnode_from = Object::cast_to<GraphNode>(from);
-			if (!gnode_from && !conn->keep_alive) {
-				dead_connections.push_back(conn);
-				continue;
-			}
-			Entity *to = get_entity_or_null(EntityPath(conn->to_node));
-			GraphNode *gnode_to = Object::cast_to<GraphNode>(to);
-
-			if (!gnode_to && !conn->keep_alive) {
-				dead_connections.push_back(conn);
-				continue;
-			}
-
-			if (conn->keep_alive && (!gnode_from || !gnode_to)) {
-				continue;
-			}
-
-			const Vector2 from_pos = gnode_from->get_output_port_position(conn->from_port) + gnode_from->get_position_offset();
-			const Vector2 to_pos = gnode_to->get_input_port_position(conn->to_port) + gnode_to->get_position_offset();
-
-			const Color from_color = gnode_from->get_output_port_color(conn->from_port);
-			const Color to_color = gnode_to->get_input_port_color(conn->to_port);
-
-			const int from_type = gnode_from->get_output_port_type(conn->from_port);
-			const int to_type = gnode_to->get_input_port_type(conn->to_port);
-
-			conn->_cache.from_pos = from_pos;
-			conn->_cache.to_pos = to_pos;
-			conn->_cache.from_color = from_color;
-			conn->_cache.to_color = to_color;
-
-			PackedVector2Array line_points = get_connection_line(from_pos * zoom, to_pos * zoom);
-			conn->_cache.line->set_points(line_points);
-
-			Ref<ShaderMaterial> line_material = conn->_cache.line->get_material();
-			if (line_material.is_null()) {
-				line_material.instantiate();
-				conn->_cache.line->set_material(line_material);
-			}
-
-			float line_width = _get_shader_line_width();
-			line_material->set_shader_parameter("line_width", line_width);
-			line_material->set_shader_parameter("from_type", from_type);
-			line_material->set_shader_parameter("to_type", to_type);
-			line_material->set_shader_parameter("rim_color", theme_cache.connection_rim_color);
-
-			// Compute bounding box of the line, including the line width.
-			conn->_cache.aabb = Rect2(line_points[0], Vector2());
-			for (int i = 0; i < line_points.size(); i++) {
-				conn->_cache.aabb.expand_to(line_points[i]);
-			}
-			conn->_cache.aabb.grow_by(lines_thickness * 0.5);
-
-			conn->_cache.dirty = false;
-		}
-
-		// Skip updating/drawing connections that are not visible.
-		Rect2 viewport_rect = get_viewport_rect();
-		viewport_rect.position += get_scroll_offset();
-		if (!conn->_cache.aabb.intersects(viewport_rect)) {
+		if (conn->_cache.dirty && !_try_rebuild_connection(conn, dead)) {
 			continue;
 		}
 
-		Color from_color = conn->_cache.from_color;
-		Color to_color = conn->_cache.to_color;
-
-		if (conn->activity > 0) {
-			from_color = from_color.lerp(theme_cache.activity_color, conn->activity);
-			to_color = to_color.lerp(theme_cache.activity_color, conn->activity);
+		// Lines out of view are left as they are.
+		Rect2 view = get_viewport_rect();
+		view.position += get_scroll_offset();
+		if (conn->_cache.aabb.intersects(view)) {
+			_paint_connection(conn);
 		}
-
-		if (conn == hovered_connection) {
-			from_color = from_color.blend(theme_cache.connection_hover_tint_color);
-			to_color = to_color.blend(theme_cache.connection_hover_tint_color);
-		}
-
-		// Update Line2D node.
-		Ref<Gradient> line_gradient = heap_new(Gradient);
-
-		float line_width = _get_shader_line_width();
-		if (conn == hovered_connection) {
-			line_width *= 1.0f + (theme_cache.connection_hover_thickness / 100.0f);
-		}
-
-		conn->_cache.line->set_width(line_width);
-		line_gradient->set_color(0, from_color);
-		line_gradient->set_color(1, to_color);
-
-		conn->_cache.line->set_gradient(line_gradient);
 	}
 
-	for (const Ref<Connection> &dead_conn : dead_connections) {
-		List<Ref<Connection>> &connections_from = connection_map[dead_conn->from_node];
-		List<Ref<Connection>> &connections_to = connection_map[dead_conn->to_node];
-		connections_from.erase(dead_conn);
-		connections_to.erase(dead_conn);
-		dead_conn->_cache.line->queue_destroy();
-
-		connections.erase(dead_conn);
+	for (const Ref<Connection> &conn : dead) {
+		_forget_connection(conn);
 	}
 }
 
 void GraphEdit::_top_layer_draw() {
+	// The focus frame draws above the nodes, so a node at the edge does not cover it.
+	if (has_focus(true)) {
+		top_layer->draw_style_box(theme_cache.panel_focus, Rect2(Point2(), top_layer->get_size()));
+	}
 	if (!box_selecting) {
 		return;
 	}
@@ -1709,74 +1603,105 @@ void GraphEdit::_update_top_connection_layer() {
 
 	if (!connecting) {
 		dragged_connection_line->clear_points();
-
 		return;
 	}
 
-	GraphNode *graph_node_from = Object::cast_to<GraphNode>(get_entity_or_null(EntityPath(connecting_from_node)));
-	RETURN_IF_NULL(graph_node_from);
+	GraphNode *source = Object::cast_to<GraphNode>(get_entity_or_null(EntityPath(connecting_from_node)));
+	RETURN_IF_NULL(source);
 
-	Vector2 from_pos = graph_node_from->get_position() / zoom;
-	Vector2 to_pos = connecting_to_point / zoom;
-	int from_type;
-	int to_type = connecting_type;
-	Color from_color;
-	Color to_color = connecting_color;
-
-	if (connecting_from_output) {
-		from_pos += graph_node_from->get_output_port_position(connecting_from_port_index);
-		from_type = graph_node_from->get_output_port_type(connecting_from_port_index);
-		from_color = graph_node_from->get_output_port_color(connecting_from_port_index);
-	} else {
-		from_pos += graph_node_from->get_input_port_position(connecting_from_port_index);
-		from_type = graph_node_from->get_input_port_type(connecting_from_port_index);
-		from_color = graph_node_from->get_input_port_color(connecting_from_port_index);
-	}
+	// The fixed end is the source port. The free end follows the cursor or the target port.
+	const PortRef source_port = { source, connecting_from_port_index, connecting_from_output };
+	LineEnd from;
+	from.position = source->get_position() / zoom + _get_port_offset(source_port);
+	from.type = _get_port_type(source_port);
+	from.color = _get_port_color(source_port);
+	LineEnd to = { connecting_to_point / zoom, connecting_type, connecting_color };
 
 	if (connecting_target_valid) {
-		GraphNode *graph_node_to = Object::cast_to<GraphNode>(get_entity_or_null(EntityPath(connecting_target_node)));
-		RETURN_IF_NULL(graph_node_to);
-		if (connecting_from_output) {
-			to_type = graph_node_to->get_input_port_type(connecting_target_port_index);
-			to_color = graph_node_to->get_input_port_color(connecting_target_port_index);
-		} else {
-			to_type = graph_node_to->get_output_port_type(connecting_target_port_index);
-			to_color = graph_node_to->get_output_port_color(connecting_target_port_index);
+		GraphNode *target = Object::cast_to<GraphNode>(get_entity_or_null(EntityPath(connecting_target_node)));
+		RETURN_IF_NULL(target);
+		const PortRef target_port = { target, connecting_target_port_index, !connecting_from_output };
+		to.type = _get_port_type(target_port);
+		to.color = _get_port_color(target_port).blend(theme_cache.connection_valid_target_tint_color);
+		from.color = from.color.blend(theme_cache.connection_valid_target_tint_color);
+	}
+
+	// Lines always run from an output to an input.
+	if (connecting_from_output) {
+		_draw_dragged_line(from, to);
+	} else {
+		_draw_dragged_line(to, from);
+	}
+}
+
+void GraphEdit::_draw_dragged_line(const LineEnd &in_output, const LineEnd &in_input) {
+	dragged_connection_line->set_points(get_connection_line(in_output.position * zoom, in_input.position * zoom));
+
+	Ref<ShaderMaterial> shader_material = dragged_connection_line->get_material();
+	if (shader_material.is_null()) {
+		shader_material.instantiate();
+		shader_material->set_shader(connections_shader);
+		dragged_connection_line->set_material(shader_material);
+	}
+	_set_line_shader(shader_material, in_output.type, in_input.type);
+
+	dragged_connection_line->set_width(_get_shader_line_width());
+	dragged_connection_line->set_gradient(make_line_gradient(in_output.color, in_input.color));
+}
+
+/* Minimap drawing. */
+
+Rect2 GraphEdit::_get_minimap_element_rect(GraphElement *in_element) {
+	const Vector2 position = minimap->_convert_from_graph_position(in_element->get_position_offset() * zoom - minimap->_get_graph_offset()) + minimap->minimap_offset;
+	return Rect2(position, minimap->_convert_from_graph_position(in_element->get_size() * zoom));
+}
+
+// The minimap's box style in the element's own color.
+Ref<StyleBoxFlat> GraphEdit::_make_minimap_style(const Color &in_color) const {
+	const Ref<StyleBoxFlat> base = minimap->theme_cache.node_style;
+	Ref<StyleBoxFlat> style = base->duplicate();
+	style->set_bg_color(in_color);
+	return style;
+}
+
+void GraphEdit::_draw_minimap_frames() {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphFrame *frame = Object::cast_to<GraphFrame>(get_child(i));
+		if (!frame || !frame->is_visible()) {
+			continue;
 		}
-
-		// Highlight the line to the mouse cursor when it's over a valid target port.
-		from_color = from_color.blend(theme_cache.connection_valid_target_tint_color);
-		to_color = to_color.blend(theme_cache.connection_valid_target_tint_color);
+		Ref<StyleBoxFlat> style = minimap->theme_cache.node_style;
+		const Ref<StyleBoxFlat> own = frame->get_theme_stylebox(frame->is_selected() ? CACHED_NAME("panel_selected") : SCENE_NAME(panel));
+		if (own.is_valid()) {
+			style = _make_minimap_style(frame->is_tint_color_enabled() ? frame->get_tint_color() : own->get_bg_color());
+		}
+		minimap->draw_style_box(style, _get_minimap_element_rect(frame));
 	}
+}
 
-	if (!connecting_from_output) {
-		SWAP(from_pos, to_pos);
-		SWAP(from_type, to_type);
-		SWAP(from_color, to_color);
+void GraphEdit::_draw_minimap_nodes() {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
+		if (!graph_node || !graph_node->is_visible()) {
+			continue;
+		}
+		Ref<StyleBoxFlat> style = minimap->theme_cache.node_style;
+		const Ref<StyleBoxFlat> own = graph_node->is_selected() ? graph_node->theme_cache.panel_selected : graph_node->theme_cache.panel;
+		if (own.is_valid()) {
+			style = _make_minimap_style(own->get_bg_color());
+		}
+		minimap->draw_style_box(style, _get_minimap_element_rect(graph_node));
 	}
+}
 
-	PackedVector2Array line_points = get_connection_line(from_pos * zoom, to_pos * zoom);
-	dragged_connection_line->set_points(line_points);
-
-	Ref<ShaderMaterial> line_material = dragged_connection_line->get_material();
-	if (line_material.is_null()) {
-		line_material.instantiate();
-		line_material->set_shader(connections_shader);
-		dragged_connection_line->set_material(line_material);
+void GraphEdit::_draw_minimap_connections() {
+	const Vector2 graph_offset = minimap->_get_graph_offset();
+	for (const Ref<Connection> &conn : connections) {
+		Color from_color = conn->_cache.from_color;
+		Color to_color = conn->_cache.to_color;
+		_apply_activity(**conn, from_color, to_color);
+		_draw_minimap_connection_line(conn->_cache.from_pos * zoom - graph_offset, conn->_cache.to_pos * zoom - graph_offset, from_color, to_color);
 	}
-
-	float line_width = _get_shader_line_width();
-	line_material->set_shader_parameter("line_width", line_width);
-	line_material->set_shader_parameter("from_type", from_type);
-	line_material->set_shader_parameter("to_type", to_type);
-	line_material->set_shader_parameter("rim_color", theme_cache.connection_rim_color);
-
-	Ref<Gradient> line_gradient = heap_new(Gradient);
-	dragged_connection_line->set_width(line_width);
-	line_gradient->set_color(0, from_color);
-	line_gradient->set_color(1, to_color);
-
-	dragged_connection_line->set_gradient(line_gradient);
 }
 
 void GraphEdit::_minimap_draw() {
@@ -1785,159 +1710,86 @@ void GraphEdit::_minimap_draw() {
 	}
 
 	minimap->update_minimap();
+	minimap->draw_style_box(minimap->theme_cache.panel, Rect2(Point2(), minimap->get_size()));
 
-	// Draw the minimap background.
-	Rect2 minimap_rect = Rect2(Point2(), minimap->get_size());
-	minimap->draw_style_box(minimap->theme_cache.panel, minimap_rect);
+	// Later drawings cover earlier ones.
+	_draw_minimap_frames();
+	_draw_minimap_nodes();
+	_draw_minimap_connections();
 
-	Vector2 graph_offset = minimap->_get_graph_offset();
-	Vector2 minimap_offset = minimap->minimap_offset;
-
-	// Draw frame nodes.
-	for (int i = get_child_count() - 1; i >= 0; i--) {
-		GraphFrame *graph_frame = Object::cast_to<GraphFrame>(get_child(i));
-		if (!graph_frame || !graph_frame->is_visible()) {
-			continue;
-		}
-
-		Vector2 node_position = minimap->_convert_from_graph_position(graph_frame->get_position_offset() * zoom - graph_offset) + minimap_offset;
-		Vector2 node_size = minimap->_convert_from_graph_position(graph_frame->get_size() * zoom);
-		Rect2 node_rect = Rect2(node_position, node_size);
-
-		Ref<StyleBoxFlat> sb_minimap = minimap->theme_cache.node_style;
-
-		// Override default values with colors provided by the GraphNode's stylebox, if possible.
-		Ref<StyleBoxFlat> sb_frame = graph_frame->get_theme_stylebox(graph_frame->is_selected() ? CACHED_NAME("panel_selected") : SCENE_NAME(panel));
-		if (sb_frame.is_valid()) {
-			Color node_color = sb_frame->get_bg_color();
-			if (graph_frame->is_tint_color_enabled()) {
-				node_color = graph_frame->get_tint_color();
-			}
-			sb_minimap = sb_minimap->duplicate();
-			sb_minimap->set_bg_color(node_color);
-		}
-
-		minimap->draw_style_box(sb_minimap, node_rect);
-	}
-
-	// Draw regular graph nodes.
-	for (int i = get_child_count() - 1; i >= 0; i--) {
-		GraphNode *graph_node = Object::cast_to<GraphNode>(get_child(i));
-		if (!graph_node || !graph_node->is_visible()) {
-			continue;
-		}
-
-		Vector2 node_position = minimap->_convert_from_graph_position(graph_node->get_position_offset() * zoom - graph_offset) + minimap_offset;
-		Vector2 node_size = minimap->_convert_from_graph_position(graph_node->get_size() * zoom);
-		Rect2 node_rect = Rect2(node_position, node_size);
-
-		Ref<StyleBoxFlat> sb_minimap = minimap->theme_cache.node_style;
-
-		// Override default values with colors provided by the GraphNode's stylebox, if possible.
-		Ref<StyleBoxFlat> sb_frame = graph_node->is_selected() ? graph_node->theme_cache.panel_selected : graph_node->theme_cache.panel;
-		if (sb_frame.is_valid()) {
-			Color node_color = sb_frame->get_bg_color();
-			sb_minimap = sb_minimap->duplicate();
-			sb_minimap->set_bg_color(node_color);
-		}
-
-		minimap->draw_style_box(sb_minimap, node_rect);
-	}
-
-	// Draw node connections.
-	for (const Ref<Connection> &conn : connections) {
-		Vector2 from_graph_position = conn->_cache.from_pos * zoom - graph_offset;
-		Vector2 to_graph_position = conn->_cache.to_pos * zoom - graph_offset;
-		Color from_color = conn->_cache.from_color;
-		Color to_color = conn->_cache.to_color;
-
-		if (conn->activity > 0) {
-			from_color = from_color.lerp(theme_cache.activity_color, conn->activity);
-			to_color = to_color.lerp(theme_cache.activity_color, conn->activity);
-		}
-
-		_draw_minimap_connection_line(from_graph_position, to_graph_position, from_color, to_color);
-	}
-
-	// Draw the "camera" viewport.
-	Rect2 camera_rect = minimap->get_camera_rect();
-	minimap->draw_style_box(minimap->theme_cache.camera_style, camera_rect);
-
-	// Draw the resizer control.
-	Ref<Texture2D> resizer = minimap->theme_cache.resizer;
-	Color resizer_color = minimap->theme_cache.resizer_color;
-	minimap->draw_texture(resizer, Point2(), resizer_color);
+	minimap->draw_style_box(minimap->theme_cache.camera_style, minimap->get_camera_rect());
+	minimap->draw_texture(minimap->theme_cache.resizer, Point2(), minimap->theme_cache.resizer_color);
 }
 
-void GraphEdit::_draw_grid() {
-	Vector2 offset = get_scroll_offset() / zoom;
-	Size2 size = get_size() / zoom;
+/* Grid. */
 
-	float snapping_scaled = snapping_distance * snapping_distance_scale;
-	Point2i from_pos = (offset / snapping_scaled).floor();
-	Point2i len = (size / snapping_scaled).floor() + Vector2(1, 1);
+void GraphEdit::_draw_grid() {
+	GridSpan span;
+	span.offset = get_scroll_offset() / zoom;
+	span.step = snapping_distance * snapping_distance_scale;
+	span.first = (span.offset / span.step).floor();
+	span.count = (get_size() / zoom / span.step).floor() + Vector2(1, 1);
 
 	switch (grid_pattern) {
 		case GRID_PATTERN_LINES: {
-			for (int i = from_pos.x; i < from_pos.x + len.x; i++) {
-				Color color;
-
-				if (Math::abs(i) % GRID_MINOR_STEPS_PER_MAJOR_LINE == 0) {
-					color = theme_cache.grid_major;
-				} else {
-					color = theme_cache.grid_minor;
-				}
-
-				float base_offset = i * snapping_scaled * zoom - offset.x * zoom;
-				draw_line(Vector2(base_offset, 0), Vector2(base_offset, get_size().height), color);
-			}
-
-			for (int i = from_pos.y; i < from_pos.y + len.y; i++) {
-				Color color;
-
-				if (Math::abs(i) % GRID_MINOR_STEPS_PER_MAJOR_LINE == 0) {
-					color = theme_cache.grid_major;
-				} else {
-					color = theme_cache.grid_minor;
-				}
-
-				float base_offset = i * snapping_scaled * zoom - offset.y * zoom;
-				draw_line(Vector2(0, base_offset), Vector2(get_size().width, base_offset), color);
-			}
+			_draw_grid_lines(span);
 		} break;
 		case GRID_PATTERN_DOTS: {
-			Color transparent_grid_minor = theme_cache.grid_minor;
-			transparent_grid_minor.a *= CLAMP(1.0 * (zoom - 0.4), 0, 1);
-
-			// Minor dots.
-			if (transparent_grid_minor.a != 0) {
-				for (int i = from_pos.x; i < from_pos.x + len.x; i++) {
-					for (int j = from_pos.y; j < from_pos.y + len.y; j++) {
-						if (Math::abs(i) % GRID_MINOR_STEPS_PER_MAJOR_DOT == 0 && Math::abs(j) % GRID_MINOR_STEPS_PER_MAJOR_DOT == 0) {
-							continue;
-						}
-
-						float base_offset_x = i * snapping_scaled * zoom - offset.x * zoom;
-						float base_offset_y = j * snapping_scaled * zoom - offset.y * zoom;
-
-						draw_rect(Rect2(base_offset_x - 1, base_offset_y - 1, 3, 3), transparent_grid_minor);
-					}
-				}
-			}
-
-			// Major dots.
-			if (theme_cache.grid_major.a != 0) {
-				for (int i = from_pos.x - from_pos.x % GRID_MINOR_STEPS_PER_MAJOR_DOT; i < from_pos.x + len.x; i += GRID_MINOR_STEPS_PER_MAJOR_DOT) {
-					for (int j = from_pos.y - from_pos.y % GRID_MINOR_STEPS_PER_MAJOR_DOT; j < from_pos.y + len.y; j += GRID_MINOR_STEPS_PER_MAJOR_DOT) {
-						float base_offset_x = i * snapping_scaled * zoom - offset.x * zoom;
-						float base_offset_y = j * snapping_scaled * zoom - offset.y * zoom;
-
-						draw_rect(Rect2(base_offset_x - 1, base_offset_y - 1, 3, 3), theme_cache.grid_major);
-					}
-				}
-			}
-
+			_draw_grid_dots(span);
 		} break;
+	}
+}
+
+Color GraphEdit::_get_grid_line_color(int in_line) const {
+	return Math::abs(in_line) % GRID_MINOR_STEPS_PER_MAJOR_LINE == 0 ? theme_cache.grid_major : theme_cache.grid_minor;
+}
+
+void GraphEdit::_draw_grid_lines(const GridSpan &in_span) {
+	for (int column = in_span.first.x; column < in_span.first.x + in_span.count.x; column++) {
+		const float x = column * in_span.step * zoom - in_span.offset.x * zoom;
+		draw_line(Vector2(x, 0), Vector2(x, get_size().height), _get_grid_line_color(column));
+	}
+	for (int row = in_span.first.y; row < in_span.first.y + in_span.count.y; row++) {
+		const float y = row * in_span.step * zoom - in_span.offset.y * zoom;
+		draw_line(Vector2(0, y), Vector2(get_size().width, y), _get_grid_line_color(row));
+	}
+}
+
+void GraphEdit::_draw_grid_dot(const GridSpan &in_span, const Point2i &in_cell, const Color &in_color) {
+	const float x = in_cell.x * in_span.step * zoom - in_span.offset.x * zoom;
+	const float y = in_cell.y * in_span.step * zoom - in_span.offset.y * zoom;
+	draw_rect(Rect2(x - 1, y - 1, 3, 3), in_color);
+}
+
+void GraphEdit::_draw_grid_dots(const GridSpan &in_span) {
+	// Minor dots fade out as the view zooms away.
+	Color minor = theme_cache.grid_minor;
+	minor.a *= CLAMP(1.0 * (zoom - 0.4), 0, 1);
+	if (minor.a != 0) {
+		_draw_minor_dots(in_span, minor);
+	}
+	if (theme_cache.grid_major.a != 0) {
+		_draw_major_dots(in_span);
+	}
+}
+
+// Every cell that does not get a major dot.
+void GraphEdit::_draw_minor_dots(const GridSpan &in_span, const Color &in_color) {
+	for (int column = in_span.first.x; column < in_span.first.x + in_span.count.x; column++) {
+		for (int row = in_span.first.y; row < in_span.first.y + in_span.count.y; row++) {
+			if (Math::abs(column) % GRID_MINOR_STEPS_PER_MAJOR_DOT != 0 || Math::abs(row) % GRID_MINOR_STEPS_PER_MAJOR_DOT != 0) {
+				_draw_grid_dot(in_span, Point2i(column, row), in_color);
+			}
+		}
+	}
+}
+
+void GraphEdit::_draw_major_dots(const GridSpan &in_span) {
+	const Point2i start(in_span.first.x - in_span.first.x % GRID_MINOR_STEPS_PER_MAJOR_DOT, in_span.first.y - in_span.first.y % GRID_MINOR_STEPS_PER_MAJOR_DOT);
+	for (int column = start.x; column < in_span.first.x + in_span.count.x; column += GRID_MINOR_STEPS_PER_MAJOR_DOT) {
+		for (int row = start.y; row < in_span.first.y + in_span.count.y; row += GRID_MINOR_STEPS_PER_MAJOR_DOT) {
+			_draw_grid_dot(in_span, Point2i(column, row), theme_cache.grid_major);
+		}
 	}
 }
 
@@ -1952,6 +1804,8 @@ void GraphEdit::set_selected(Entity *in_child) {
 	}
 }
 
+/* Input on the graph itself. */
+
 void GraphEdit::gui_input(const Ref<InputEvent> &in_ev) {
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
 
@@ -1960,346 +1814,341 @@ void GraphEdit::gui_input(const Ref<InputEvent> &in_ev) {
 		return;
 	}
 
-	// Highlight the connection close to the mouse cursor.
-	Ref<InputEventMouseMotion> mm = in_ev;
-	if (mm.is_valid()) {
-		Ref<Connection> new_highlighted_connection = get_closest_connection_at_point(mm->get_position());
-		if (new_highlighted_connection != hovered_connection) {
-			connections_layer->queue_redraw();
-		}
-		hovered_connection = new_highlighted_connection;
+	Ref<InputEventMouseMotion> motion = in_ev;
+	if (motion.is_valid()) {
+		_handle_motion(motion);
 	}
 
-	// Logic for moving graph controls via mouse drag.
-	if (mm.is_valid() && dragging) {
-		if (!moving_selection) {
-			emit_signal(CACHED_NAME("begin_node_move"));
-			moving_selection = true;
-		}
-
-		just_selected = true;
-		drag_accum += mm->get_relative();
-		for (int i = get_child_count() - 1; i >= 0; i--) {
-			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-			if (graph_element && graph_element->is_selected() && graph_element->is_draggable()) {
-				Vector2 pos = (graph_element->get_drag_from() * zoom + drag_accum) / zoom;
-
-				// Snapping can be toggled temporarily by holding down Ctrl.
-				// This is done here as to not toggle the grid when holding down Ctrl.
-				if (snapping_enabled ^ Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
-					pos = pos.snappedf(snapping_distance * snapping_distance_scale);
-				}
-
-				graph_element->set_position_offset(pos);
-
-				if (linked_parent_map.has(graph_element->get_name())) {
-					GraphFrame *parent_frame = Object::cast_to<GraphFrame>(get_entity_or_null(EntityPath(linked_parent_map[graph_element->get_name()])));
-					if (parent_frame) {
-						_update_graph_frame(parent_frame);
-					}
-				}
-
-				// Update all frame transforms recursively.
-				GraphFrame *graph_frame = Object::cast_to<GraphFrame>(get_child(i));
-				if (graph_frame) {
-					_set_position_of_frame_attached_nodes(graph_frame, drag_accum);
-				}
-			}
-		}
-	}
-
-	// Box selection logic.
-	if (mm.is_valid() && box_selecting) {
-		box_selecting_to = mm->get_position();
-
-		box_selecting_rect = Rect2(box_selecting_from.min(box_selecting_to), (box_selecting_from - box_selecting_to).abs());
-
-		for (int i = get_child_count() - 1; i >= 0; i--) {
-			GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-			if (!graph_element) {
-				continue;
-			}
-
-			if (!graph_element->is_visible()) {
-				continue;
-			}
-
-			// Only select frames when the box selection is fully enclosing them.
-			bool is_frame = Object::cast_to<GraphFrame>(graph_element);
-			Rect2 r = graph_element->get_rect();
-			bool should_be_selected = is_frame ? box_selecting_rect.encloses(r) : box_selecting_rect.intersects(r);
-
-			if (should_be_selected) {
-				graph_element->set_selected(box_selection_mode_additive);
-			} else {
-				graph_element->set_selected(prev_selected.find(graph_element) != nullptr);
-			}
-		}
-
-		top_layer->queue_redraw();
-		minimap->queue_redraw();
-	}
-
-	Ref<InputEventMouseButton> mb = in_ev;
-	if (mb.is_valid()) {
-		if (mb->get_button_index() == MouseButton::RIGHT && mb->is_pressed()) {
-			if (box_selecting) {
-				box_selecting = false;
-				for (int i = get_child_count() - 1; i >= 0; i--) {
-					GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-					if (!graph_element) {
-						continue;
-					}
-
-					graph_element->set_selected(prev_selected.find(graph_element) != nullptr);
-				}
-				top_layer->queue_redraw();
-				minimap->queue_redraw();
-			} else {
-				if (connecting) {
-					force_connection_drag_end();
-				} else {
-					emit_signal(CACHED_NAME("popup_request"), mb->get_position());
-				}
-			}
-		}
-
-		if (mb->get_button_index() == MouseButton::LEFT && !mb->is_pressed() && dragging) {
-			if (!just_selected && drag_accum == Vector2() && Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
-				// Deselect current node.
-				for (int i = get_child_count() - 1; i >= 0; i--) {
-					GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-
-					if (graph_element) {
-						Rect2 r = graph_element->get_rect();
-						if (r.has_point(mb->get_position())) {
-							graph_element->set_selected(false);
-						}
-					}
-				}
-			}
-
-			if (drag_accum != Vector2()) {
-				for (int i = get_child_count() - 1; i >= 0; i--) {
-					GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-					if (graph_element && graph_element->is_selected()) {
-						graph_element->set_drag(false);
-						GraphFrame *frame = Object::cast_to<GraphFrame>(get_child(i));
-						if (frame) {
-							_set_drag_frame_attached_nodes(frame, false);
-						}
-					}
-				}
-			}
-
-			if (moving_selection) {
-				emit_signal(CACHED_NAME("end_node_move"));
-				moving_selection = false;
-
-				Vector<GraphElement *> dragged_nodes;
-				for (int i = get_child_count() - 1; i >= 0; i--) {
-					GraphElement *moved_node = Object::cast_to<GraphElement>(get_child(i));
-					if (moved_node && moved_node->is_selected() && moved_node->is_draggable()) {
-						dragged_nodes.push_back(moved_node);
-					}
-				}
-
-				GraphFrame *frame_dropped_on = nullptr;
-
-				// Find frame on which the node(s) is/were dropped.
-				// Count down to find the topmost frame.
-				for (int i = get_child_count() - 1; i >= 0; i--) {
-					GraphFrame *frame = Object::cast_to<GraphFrame>(get_child(i));
-
-					if (!frame || frame->is_resizing()) {
-						continue;
-					}
-
-					Rect2 frame_rect = frame->get_rect();
-					if (frame_rect.has_point(mb->get_position()) && !dragged_nodes.has(frame)) {
-						frame_dropped_on = frame;
-						break;
-					}
-				}
-
-				if (frame_dropped_on) {
-					dragged_nodes.erase(frame_dropped_on);
-
-					TypedArray<StringName> dragged_node_names;
-					for (GraphElement *moved_node : dragged_nodes) {
-						if (!linked_parent_map.has(moved_node->get_name())) {
-							dragged_node_names.push_back(moved_node->get_name());
-						}
-					}
-					if (dragged_node_names.size() > 0) {
-						emit_signal(CACHED_NAME("graph_elements_linked_to_frame_request"), dragged_node_names, frame_dropped_on->get_name());
-					}
-				}
-			}
-
-			dragging = false;
-
-			minimap->queue_redraw();
-			queue_redraw();
-			connections_layer->queue_redraw();
-			member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
-		}
-
-		// Entity selection logic.
-		if (mb->get_button_index() == MouseButton::LEFT && mb->is_pressed()) {
-			GraphElement *graph_element = nullptr;
-
-			// Find node which was clicked on.
-			for (int i = get_child_count() - 1; i >= 0; i--) {
-				GraphElement *selected_element = Object::cast_to<GraphElement>(get_child(i));
-
-				if (!selected_element) {
-					continue;
-				}
-
-				if (!selected_element->is_visible()) {
-					continue;
-				}
-
-				if (selected_element->is_resizing()) {
-					continue;
-				}
-
-				if (selected_element->has_point((mb->get_position() - selected_element->get_position()) / zoom)) {
-					graph_element = selected_element;
-					break;
-				}
-			}
-
-			if (graph_element) {
-				if (_filter_input(mb->get_position())) {
-					return;
-				}
-
-				// Left-clicked on a node, select it.
-				dragging = true;
-				drag_accum = Vector2();
-				just_selected = !graph_element->is_selected();
-				if (!graph_element->is_selected() && !Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
-					for (int i = 0; i < get_child_count(); i++) {
-						GraphElement *child_element = Object::cast_to<GraphElement>(get_child(i));
-						if (!child_element) {
-							continue;
-						}
-
-						child_element->set_selected(child_element == graph_element);
-					}
-				}
-
-				graph_element->set_selected(true);
-				for (int i = 0; i < get_child_count(); i++) {
-					GraphElement *child_element = Object::cast_to<GraphElement>(get_child(i));
-					if (!child_element) {
-						continue;
-					}
-					if (child_element->is_selected()) {
-						child_element->set_drag(true);
-						GraphFrame *frame_node = Object::cast_to<GraphFrame>(get_child(i));
-						if (frame_node) {
-							_ensure_node_order_from(frame_node);
-							_set_drag_frame_attached_nodes(frame_node, true);
-						}
-					}
-				}
-
-			} else {
-				if (_filter_input(mb->get_position())) {
-					return;
-				}
-				if (panner->is_panning()) {
-					return;
-				}
-
-				// Left-clicked on empty space, start box select.
-				box_selecting = true;
-				box_selecting_from = mb->get_position();
-				if (mb->is_command_or_control_pressed()) {
-					box_selection_mode_additive = true;
-					prev_selected.clear();
-					for (int i = get_child_count() - 1; i >= 0; i--) {
-						GraphElement *child_element = Object::cast_to<GraphElement>(get_child(i));
-						if (!child_element || !child_element->is_selected()) {
-							continue;
-						}
-
-						prev_selected.push_back(child_element);
-					}
-				} else if (mb->is_shift_pressed()) {
-					box_selection_mode_additive = false;
-					prev_selected.clear();
-					for (int i = get_child_count() - 1; i >= 0; i--) {
-						GraphElement *child_element = Object::cast_to<GraphElement>(get_child(i));
-						if (!child_element || !child_element->is_selected()) {
-							continue;
-						}
-
-						prev_selected.push_back(child_element);
-					}
-				} else {
-					box_selection_mode_additive = true;
-					prev_selected.clear();
-					for (int i = get_child_count() - 1; i >= 0; i--) {
-						GraphElement *child_element = Object::cast_to<GraphElement>(get_child(i));
-						if (!child_element) {
-							continue;
-						}
-
-						child_element->set_selected(false);
-					}
-				}
-			}
-		}
-
-		if (mb->get_button_index() == MouseButton::LEFT && !mb->is_pressed() && box_selecting) {
-			// Box selection ended. Nodes were selected during mouse movement.
-			box_selecting = false;
-			box_selecting_rect = Rect2();
-			prev_selected.clear();
-			top_layer->queue_redraw();
-			minimap->queue_redraw();
-		}
+	// A press that belongs to a port or to the panner goes no further.
+	Ref<InputEventMouseButton> button = in_ev;
+	if (button.is_valid() && !_try_handle_button(button)) {
+		return;
 	}
 
 	key_input(in_ev);
 }
 
-void GraphEdit::key_input(const Ref<InputEvent> &in_ev) {
-	if (in_ev->is_pressed()) {
-		if (in_ev->is_action("ui_graph_duplicate", true)) {
-			emit_signal(CACHED_NAME("duplicate_nodes_request"));
-			accept_event();
-		} else if (in_ev->is_action("ui_copy", true)) {
-			emit_signal(CACHED_NAME("copy_nodes_request"));
-			accept_event();
-		} else if (in_ev->is_action("ui_cut", true)) {
-			emit_signal(CACHED_NAME("cut_nodes_request"));
-			accept_event();
-		} else if (in_ev->is_action("ui_paste", true)) {
-			emit_signal(CACHED_NAME("paste_nodes_request"));
-			accept_event();
-		} else if (in_ev->is_action("ui_graph_delete", true)) {
-			TypedArray<StringName> nodes;
+void GraphEdit::_handle_motion(const Ref<InputEventMouseMotion> &in_motion) {
+	const Ref<Connection> under_cursor = get_closest_connection_at_point(in_motion->get_position());
+	if (under_cursor != hovered_connection) {
+		connections_layer->queue_redraw();
+	}
+	hovered_connection = under_cursor;
 
-			for (int i = 0; i < get_child_count(); i++) {
-				GraphElement *graph_element = Object::cast_to<GraphElement>(get_child(i));
-				if (!graph_element) {
-					continue;
-				}
-				if (graph_element->is_selected()) {
-					nodes.push_back(graph_element->get_name());
-				}
-			}
+	if (dragging) {
+		_drag_selection(in_motion->get_relative());
+	}
+	if (box_selecting) {
+		_update_box_selection(in_motion->get_position());
+	}
+}
 
-			emit_signal(CACHED_NAME("delete_nodes_request"), nodes);
-			accept_event();
+bool GraphEdit::_try_handle_button(const Ref<InputEventMouseButton> &in_button) {
+	if (in_button->get_button_index() == MouseButton::RIGHT && in_button->is_pressed()) {
+		_handle_right_press(in_button->get_position());
+		return true;
+	}
+	if (in_button->get_button_index() != MouseButton::LEFT) {
+		return true;
+	}
+	if (in_button->is_pressed()) {
+		return _try_press_left(in_button);
+	}
+	if (dragging) {
+		_finish_drag(in_button->get_position());
+	}
+	if (box_selecting) {
+		_finish_box_selection();
+	}
+	return true;
+}
+
+// Cancels whatever is in progress, and otherwise asks for a context menu.
+void GraphEdit::_handle_right_press(const Point2 &in_position) {
+	if (box_selecting) {
+		_cancel_box_selection();
+	} else if (connecting) {
+		force_connection_drag_end();
+	} else {
+		emit_signal(CACHED_NAME("popup_request"), in_position);
+	}
+}
+
+GraphElement *GraphEdit::_find_element_at(const Point2 &in_position) const {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (!element || !element->is_visible() || element->is_resizing()) {
+			continue;
+		}
+		if (element->has_point((in_position - element->get_position()) / zoom)) {
+			return element;
+		}
+	}
+	return nullptr;
+}
+
+bool GraphEdit::_try_press_left(const Ref<InputEventMouseButton> &in_button) {
+	GraphElement *element = _find_element_at(in_button->get_position());
+	if (_filter_input(in_button->get_position())) {
+		return false;
+	}
+	if (element) {
+		_press_element(element);
+		return true;
+	}
+	if (panner->is_panning()) {
+		return false;
+	}
+	_begin_box_selection(in_button);
+	return true;
+}
+
+void GraphEdit::_press_element(GraphElement *in_element) {
+	dragging = true;
+	drag_accum = Vector2();
+	just_selected = !in_element->is_selected();
+	// Pressing an unselected element replaces the selection unless the modifier is held.
+	if (!in_element->is_selected() && !Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
+		_select_only(in_element);
+	}
+	in_element->set_selected(true);
+	_grab_selected_elements();
+}
+
+void GraphEdit::_select_only(GraphElement *in_element) {
+	for (int i = 0; i < get_child_count(); i++) {
+		GraphElement *element = _get_element(i);
+		if (element) {
+			element->set_selected(element == in_element);
 		}
 	}
 }
+
+// Notes where every selected element starts, so the drag can offset from there.
+void GraphEdit::_grab_selected_elements() {
+	for (int i = 0; i < get_child_count(); i++) {
+		GraphElement *element = _get_element(i);
+		if (!element || !element->is_selected()) {
+			continue;
+		}
+		element->set_drag(true);
+		GraphFrame *frame = Object::cast_to<GraphFrame>(element);
+		if (frame) {
+			_ensure_node_order_from(frame);
+			_set_drag_frame_attached_nodes(frame, true);
+		}
+	}
+}
+
+void GraphEdit::_drag_selection(const Vector2 &in_relative) {
+	if (!moving_selection) {
+		emit_signal(CACHED_NAME("begin_node_move"));
+		moving_selection = true;
+	}
+
+	just_selected = true;
+	drag_accum += in_relative;
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (element && element->is_selected() && element->is_draggable()) {
+			_drag_element(element);
+		}
+	}
+}
+
+void GraphEdit::_drag_element(GraphElement *in_element) {
+	in_element->set_position_offset(_get_drag_target(in_element, Key::CMD_OR_CTRL));
+	_update_parent_frame(in_element->get_name());
+
+	// A frame takes what it holds along.
+	GraphFrame *frame = Object::cast_to<GraphFrame>(in_element);
+	if (frame) {
+		_set_position_of_frame_attached_nodes(frame);
+	}
+}
+
+void GraphEdit::_deselect_elements_at(const Point2 &in_position) {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (element && element->get_rect().has_point(in_position)) {
+			element->set_selected(false);
+		}
+	}
+}
+
+void GraphEdit::_release_dragged_elements() {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (!element || !element->is_selected()) {
+			continue;
+		}
+		element->set_drag(false);
+		GraphFrame *frame = Object::cast_to<GraphFrame>(element);
+		if (frame) {
+			_set_drag_frame_attached_nodes(frame, false);
+		}
+	}
+}
+
+// The topmost frame under the point that was not part of the drag.
+GraphFrame *GraphEdit::_find_drop_frame(const Point2 &in_position, const Vector<GraphElement *> &in_dragged) const {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphFrame *frame = Object::cast_to<GraphFrame>(get_child(i));
+		if (!frame || frame->is_resizing()) {
+			continue;
+		}
+		if (frame->get_rect().has_point(in_position) && !in_dragged.has(frame)) {
+			return frame;
+		}
+	}
+	return nullptr;
+}
+
+// Ends a move, and asks to link what was dropped on a frame to it.
+void GraphEdit::_finish_selection_move(const Point2 &in_position) {
+	emit_signal(CACHED_NAME("end_node_move"));
+	moving_selection = false;
+
+	Vector<GraphElement *> dragged;
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (element && element->is_selected() && element->is_draggable()) {
+			dragged.push_back(element);
+		}
+	}
+
+	GraphFrame *frame = _find_drop_frame(in_position, dragged);
+	if (!frame) {
+		return;
+	}
+	TypedArray<StringName> loose;
+	for (GraphElement *element : dragged) {
+		if (!linked_parent_map.has(element->get_name())) {
+			loose.push_back(element->get_name());
+		}
+	}
+	if (loose.size() > 0) {
+		emit_signal(CACHED_NAME("graph_elements_linked_to_frame_request"), loose, frame->get_name());
+	}
+}
+
+void GraphEdit::_finish_drag(const Point2 &in_position) {
+	// A modified click that did not move takes the element out of the selection.
+	if (!just_selected && drag_accum == Vector2() && Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
+		_deselect_elements_at(in_position);
+	}
+	if (drag_accum != Vector2()) {
+		_release_dragged_elements();
+	}
+	if (moving_selection) {
+		_finish_selection_move(in_position);
+	}
+
+	dragging = false;
+	_queue_graph_redraw();
+}
+
+/* Box selection. */
+
+// Command or control adds to the selection, shift takes away from it, neither starts afresh.
+void GraphEdit::_begin_box_selection(const Ref<InputEventMouseButton> &in_button) {
+	const bool adding = in_button->is_command_or_control_pressed();
+	const bool removing = !adding && in_button->is_shift_pressed();
+	box_selecting = true;
+	box_selecting_from = in_button->get_position();
+	box_selection_mode_additive = !removing;
+
+	prev_selected.clear();
+	if (adding || removing) {
+		_remember_selection();
+	} else {
+		set_selected(nullptr);
+	}
+}
+
+void GraphEdit::_remember_selection() {
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (element && element->is_selected()) {
+			prev_selected.push_back(element);
+		}
+	}
+}
+
+void GraphEdit::_update_box_selection(const Point2 &in_to) {
+	box_selecting_to = in_to;
+	box_selecting_rect = Rect2(box_selecting_from.min(box_selecting_to), (box_selecting_from - box_selecting_to).abs());
+
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (!element || !element->is_visible()) {
+			continue;
+		}
+		// A frame has to be inside the box. Anything else only has to touch it.
+		const bool is_frame = Object::cast_to<GraphFrame>(element);
+		const Rect2 area = element->get_rect();
+		const bool boxed = is_frame ? box_selecting_rect.encloses(area) : box_selecting_rect.intersects(area);
+		element->set_selected(boxed ? box_selection_mode_additive : prev_selected.find(element) != nullptr);
+	}
+
+	_queue_selection_redraw();
+}
+
+void GraphEdit::_cancel_box_selection() {
+	box_selecting = false;
+	for (int i = get_child_count() - 1; i >= 0; i--) {
+		GraphElement *element = _get_element(i);
+		if (element) {
+			element->set_selected(prev_selected.find(element) != nullptr);
+		}
+	}
+	_queue_selection_redraw();
+}
+
+void GraphEdit::_finish_box_selection() {
+	// The elements were selected as the box moved.
+	box_selecting = false;
+	box_selecting_rect = Rect2();
+	prev_selected.clear();
+	_queue_selection_redraw();
+}
+
+/* Keys. */
+
+bool GraphEdit::_try_request(const Ref<InputEvent> &in_ev, const StringName &in_action, const StringName &in_signal) {
+	if (!in_ev->is_action(in_action, true)) {
+		return false;
+	}
+	emit_signal(in_signal);
+	accept_event();
+	return true;
+}
+
+TypedArray<StringName> GraphEdit::_get_selected_names() const {
+	TypedArray<StringName> names;
+	for (int i = 0; i < get_child_count(); i++) {
+		GraphElement *element = _get_element(i);
+		if (element && element->is_selected()) {
+			names.push_back(element->get_name());
+		}
+	}
+	return names;
+}
+
+void GraphEdit::key_input(const Ref<InputEvent> &in_ev) {
+	if (!in_ev->is_pressed()) {
+		return;
+	}
+	if (_try_request(in_ev, "ui_graph_duplicate", CACHED_NAME("duplicate_nodes_request")) || _try_request(in_ev, "ui_copy", CACHED_NAME("copy_nodes_request")) || _try_request(in_ev, "ui_cut", CACHED_NAME("cut_nodes_request")) || _try_request(in_ev, "ui_paste", CACHED_NAME("paste_nodes_request"))) {
+		return;
+	}
+	if (in_ev->is_action("ui_graph_delete", true)) {
+		emit_signal(CACHED_NAME("delete_nodes_request"), _get_selected_names());
+		accept_event();
+	}
+}
+
+/* Panning and zooming. */
 
 void GraphEdit::_pan_callback(Vector2 in_scroll_vec, Ref<InputEvent> in_event) {
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
@@ -2327,18 +2176,18 @@ void GraphEdit::_zoom_callback(float in_zoom_factor, Vector2 in_origin, Ref<Inpu
 void GraphEdit::set_connection_activity(const StringName &in_from, int in_from_port, const StringName &in_to, int in_to_port, float in_activity) {
 	RETURN_IF_NULL_MSG(connections_layer, "connections_layer is missing.");
 
-	for (Ref<Connection> &conn : connection_map[in_from]) {
-		if (conn->from_node == in_from && conn->from_port == in_from_port && conn->to_node == in_to && conn->to_port == in_to_port) {
-			if (!Math::is_equal_approx(conn->activity, in_activity)) {
-				// Update only if changed.
-				minimap->queue_redraw();
-				conn->_cache.dirty = true;
-				connections_layer->queue_redraw();
-				member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
-			}
-			conn->activity = in_activity;
-			return;
+	for (const Ref<Connection> &conn : connection_map[in_from]) {
+		if (!conn->joins(in_from, in_from_port, in_to, in_to_port)) {
+			continue;
 		}
+		if (!Math::is_equal_approx(conn->activity, in_activity)) {
+			minimap->queue_redraw();
+			conn->_cache.dirty = true;
+			connections_layer->queue_redraw();
+			_queue_top_connection_update();
+		}
+		conn->activity = in_activity;
+		return;
 	}
 }
 
@@ -2380,10 +2229,7 @@ void GraphEdit::force_connection_drag_end() {
 	connecting = false;
 	connecting_valid = false;
 	keyboard_connecting = false;
-	minimap->queue_redraw();
-	queue_redraw();
-	connections_layer->queue_redraw();
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
+	_queue_graph_redraw();
 	emit_signal(CACHED_NAME("connection_drag_ended"));
 }
 
@@ -2414,12 +2260,10 @@ void GraphEdit::set_zoom_custom(float in_zoom, const Vector2 &in_center) {
 		return;
 	}
 
-	Point2 zoom_anchor = (scroll_offset + in_center) / zoom;
-
+	// The graph point under in_center stays where it is.
+	const Point2 anchor = (scroll_offset + in_center) / zoom;
 	zoom = in_zoom;
-
-	member_callable(this, &GraphEdit::_update_top_connection_layer).call_deferred();
-
+	_queue_top_connection_update();
 	zoom_minus_button->set_disabled(zoom == zoom_min);
 	zoom_plus_button->set_disabled(zoom == zoom_max);
 
@@ -2428,7 +2272,7 @@ void GraphEdit::set_zoom_custom(float in_zoom, const Vector2 &in_center) {
 	connections_layer->queue_redraw();
 
 	if (is_visible_in_stage()) {
-		scroll_offset = zoom_anchor * zoom - in_center;
+		scroll_offset = anchor * zoom - in_center;
 	}
 
 	_update_zoom_label();
@@ -2520,67 +2364,45 @@ void GraphEdit::set_connections(const TypedArray<Dictionary> &in_connections) {
 	}
 }
 
-TypedArray<Dictionary> GraphEdit::_get_connection_list() const {
-	Vector<Ref<Connection>> conns = get_connections();
+Dictionary GraphEdit::_describe_connection(const Connection &in_connection) {
+	Dictionary description;
+	description["from_node"] = in_connection.from_node;
+	description["from_port"] = in_connection.from_port;
+	description["to_node"] = in_connection.to_node;
+	description["to_port"] = in_connection.to_port;
+	description["keep_alive"] = in_connection.keep_alive;
+	return description;
+}
 
-	TypedArray<Dictionary> arr;
-	for (const Ref<Connection> &conn : conns) {
-		Dictionary d;
-		d["from_node"] = conn->from_node;
-		d["from_port"] = conn->from_port;
-		d["to_node"] = conn->to_node;
-		d["to_port"] = conn->to_port;
-		d["keep_alive"] = conn->keep_alive;
-		arr.push_back(d);
+TypedArray<Dictionary> GraphEdit::_get_connection_list() const {
+	TypedArray<Dictionary> list;
+	for (const Ref<Connection> &conn : connections) {
+		list.push_back(_describe_connection(**conn));
 	}
-	return arr;
+	return list;
 }
 
 Dictionary GraphEdit::_get_closest_connection_at_point(const Vector2 &in_point, float in_max_distance) const {
-	Dictionary ret;
-	Ref<Connection> c = get_closest_connection_at_point(in_point, in_max_distance);
-	if (c.is_valid()) {
-		ret["from_node"] = c->from_node;
-		ret["from_port"] = c->from_port;
-		ret["to_node"] = c->to_node;
-		ret["to_port"] = c->to_port;
-		ret["keep_alive"] = c->keep_alive;
-	}
-	return ret;
+	const Ref<Connection> closest = get_closest_connection_at_point(in_point, in_max_distance);
+	return closest.is_valid() ? _describe_connection(**closest) : Dictionary();
 }
 
 TypedArray<Dictionary> GraphEdit::_get_connections_intersecting_with_rect(const Rect2 &in_rect_arg) const {
-	List<Ref<Connection>> intersecting_connections = get_connections_intersecting_with_rect(in_rect_arg);
-
-	TypedArray<Dictionary> arr;
-	for (const Ref<Connection> &conn : intersecting_connections) {
-		Dictionary d;
-		d["from_node"] = conn->from_node;
-		d["from_port"] = conn->from_port;
-		d["to_node"] = conn->to_node;
-		d["to_port"] = conn->to_port;
-		d["keep_alive"] = conn->keep_alive;
-		arr.push_back(d);
+	TypedArray<Dictionary> list;
+	for (const Ref<Connection> &conn : get_connections_intersecting_with_rect(in_rect_arg)) {
+		list.push_back(_describe_connection(**conn));
 	}
-	return arr;
+	return list;
 }
 
 TypedArray<Dictionary> GraphEdit::_get_connection_list_from_node(const StringName &in_node_arg) const {
 	RETURN_VALUE_IF(!connection_map.has(in_node_arg), TypedArray<Dictionary>());
 
-	List<Ref<GraphEdit::Connection>> connections_from_node(connection_map.get(in_node_arg));
-	TypedArray<Dictionary> connections_from_node_dict;
-
-	for (const Ref<Connection> &conn : connections_from_node) {
-		Dictionary d;
-		d["from_node"] = conn->from_node;
-		d["from_port"] = conn->from_port;
-		d["to_node"] = conn->to_node;
-		d["to_port"] = conn->to_port;
-		d["keep_alive"] = conn->keep_alive;
-		connections_from_node_dict.push_back(d);
+	TypedArray<Dictionary> list;
+	for (const Ref<Connection> &conn : connection_map.get(in_node_arg)) {
+		list.push_back(_describe_connection(**conn));
 	}
-	return connections_from_node_dict;
+	return list;
 }
 
 void GraphEdit::_zoom_minus() {
@@ -2596,9 +2418,7 @@ void GraphEdit::_zoom_plus() {
 }
 
 void GraphEdit::_update_zoom_label() {
-	int zoom_percent = static_cast<int>(Math::round(zoom * 100));
-	String zoom_text = itos(zoom_percent) + "%";
-	zoom_label->set_text(zoom_text);
+	zoom_label->set_text(itos(static_cast<int>(Math::round(zoom * 100))) + "%");
 }
 
 void GraphEdit::_invalidate_connection_line_cache() {
@@ -2756,13 +2576,16 @@ void GraphEdit::_show_grid_toggled() {
 
 void GraphEdit::set_minimap_size(Vector2 in_size_arg) {
 	minimap->set_size(in_size_arg);
-	Vector2 minimap_size = minimap->get_size(); // The size might've been adjusted by the minimum size.
+	// The minimum size may have changed what was asked for.
+	const Vector2 size = minimap->get_size();
 
+	// Held in the bottom right corner.
 	minimap->set_anchors_preset(Control::PRESET_BOTTOM_RIGHT);
-	minimap->set_offset(Side::SIDE_LEFT, -minimap_size.width - MINIMAP_OFFSET);
-	minimap->set_offset(Side::SIDE_TOP, -minimap_size.height - MINIMAP_OFFSET);
-	minimap->set_offset(Side::SIDE_RIGHT, -MINIMAP_OFFSET);
-	minimap->set_offset(Side::SIDE_BOTTOM, -MINIMAP_OFFSET);
+	const Vector2 corner(-MINIMAP_OFFSET, -MINIMAP_OFFSET);
+	const Vector4 offsets(corner.x - size.width, corner.y - size.height, corner.x, corner.y);
+	for (int side = 0; side < 4; side++) {
+		minimap->set_offset(Side(side), offsets[side]);
+	}
 	minimap->queue_redraw();
 }
 
@@ -2816,10 +2639,9 @@ bool GraphEdit::is_showing_zoom_label() const {
 
 void GraphEdit::set_show_zoom_buttons(bool in_hidden) {
 	show_zoom_buttons = in_hidden;
-
-	zoom_minus_button->set_visible(show_zoom_buttons);
-	zoom_reset_button->set_visible(show_zoom_buttons);
-	zoom_plus_button->set_visible(show_zoom_buttons);
+	for (Button *button : { zoom_minus_button, zoom_reset_button, zoom_plus_button }) {
+		button->set_visible(show_zoom_buttons);
+	}
 }
 
 bool GraphEdit::is_showing_zoom_buttons() const {
@@ -2868,11 +2690,9 @@ void GraphEdit::override_connections_shader(const Ref<Shader> &in_shader) {
 }
 
 void GraphEdit::_minimap_toggled() {
+	minimap->set_visible(is_minimap_enabled());
 	if (is_minimap_enabled()) {
-		minimap->set_visible(true);
 		minimap->queue_redraw();
-	} else {
-		minimap->set_visible(false);
 	}
 }
 
@@ -3153,19 +2973,10 @@ void GraphEdit::register_members() {
 	ADD_CLASS_DEPENDENCY("VScrollBar");
 }
 
-GraphEdit::GraphEdit() {
-	set_focus_mode(FOCUS_ALL);
+/* Construction. */
 
-	// Allow dezooming 8 times from the default zoom level.
-	// At low zoom levels, text is unreadable due to its small size and poor filtering,
-	// but this is still useful for previewing and navigation.
-	zoom_min = (1 / Math::pow(zoom_step, 8));
-	// Allow zooming 4 times from the default zoom level.
-	zoom_max = (1 * Math::pow(zoom_step, 4));
-
-	panner.instantiate();
-	panner->set_callbacks(member_callable(this, &GraphEdit::_pan_callback), member_callable(this, &GraphEdit::_zoom_callback));
-
+// Back to front: grid, frames, connection lines, nodes, the dragged line, then the top layer.
+void GraphEdit::_create_layers() {
 	top_layer = heap_new(Control);
 	top_layer->set_name(StringName("_top_layer"));
 	add_child(top_layer, false, INTERNAL_MODE_BACK);
@@ -3175,18 +2986,19 @@ GraphEdit::GraphEdit() {
 	top_layer->connect(SCENE_NAME(draw), member_callable(this, &GraphEdit::_top_layer_draw));
 	top_layer->connect(SCENE_NAME(focus_exited), member_callable(panner.ptr(), &ViewPanner::release_pan_key));
 
+	// Not internal, so frames can be ordered below it.
 	connections_layer = heap_new(Control);
 	add_child(connections_layer, false);
 	connections_layer->connect(SCENE_NAME(draw), member_callable(this, &GraphEdit::_update_connections));
 	connections_layer->set_name(StringName("_connection_layer"));
-	connections_layer->set_disable_visibility_clip(true); // Necessary, so it can draw freely and be offset.
+	// The layer moves with the scroll offset and draws far outside its own rect.
+	connections_layer->set_disable_visibility_clip(true);
 	connections_layer->set_mouse_filter(MOUSE_FILTER_IGNORE);
 
+	// A layer of its own, because the line shader cannot be applied to the whole top layer.
+	connections_shader = default_connections_shader;
 	top_connection_layer = heap_new(GraphEditFilter(this));
 	add_child(top_connection_layer, false, INTERNAL_MODE_BACK);
-
-	connections_shader = default_connections_shader;
-
 	top_connection_layer->set_mouse_filter(MOUSE_FILTER_PASS);
 	top_connection_layer->set_anchors_and_offsets_preset(Control::PRESET_FULL_RECT);
 	top_connection_layer->connect(SCENE_NAME(gui_input), member_callable(this, &GraphEdit::_top_connection_layer_input));
@@ -3194,41 +3006,36 @@ GraphEdit::GraphEdit() {
 	dragged_connection_line = heap_new(Line2D);
 	dragged_connection_line->set_texture_mode(Line2D::LINE_TEXTURE_STRETCH);
 	top_connection_layer->add_child(dragged_connection_line);
+}
 
+void GraphEdit::_create_scrollbars() {
 	h_scrollbar = heap_new(HScrollBar);
 	h_scrollbar->set_name(StringName("_h_scroll"));
-	h_scrollbar->set_use_parent_material(true);
-	top_layer->add_child(h_scrollbar);
-
 	v_scrollbar = heap_new(VScrollBar);
 	v_scrollbar->set_name(StringName("_v_scroll"));
-	v_scrollbar->set_use_parent_material(true);
-	top_layer->add_child(v_scrollbar);
 
-	// Set large minmax so it can scroll even if not resized yet.
-	h_scrollbar->set_min(-10000);
-	h_scrollbar->set_max(10000);
+	for (ScrollBar *bar : { static_cast<ScrollBar *>(h_scrollbar), static_cast<ScrollBar *>(v_scrollbar) }) {
+		bar->set_use_parent_material(true);
+		top_layer->add_child(bar);
+		bar->set_min(-INITIAL_SCROLL_LIMIT);
+		bar->set_max(INITIAL_SCROLL_LIMIT);
+		bar->connect(SCENE_NAME(value_changed), member_callable(this, &GraphEdit::_scrollbar_moved));
+	}
+}
 
-	v_scrollbar->set_min(-10000);
-	v_scrollbar->set_max(10000);
+Button *GraphEdit::_add_menu_button(const StringName &in_name, const String &in_tooltip, const Callable &in_action) {
+	Button *button = heap_new(Button);
+	button->set_name(in_name);
+	button->set_theme_type_variation(SCENE_NAME(FlatButton));
+	button->set_tooltip_text(in_tooltip);
+	button->set_focus_mode(FOCUS_ACCESSIBILITY);
+	button->set_use_parent_material(true);
+	menu_hbox->add_child(button);
+	button->connect(SCENE_NAME(pressed), in_action);
+	return button;
+}
 
-	h_scrollbar->connect(SCENE_NAME(value_changed), member_callable(this, &GraphEdit::_scrollbar_moved));
-	v_scrollbar->connect(SCENE_NAME(value_changed), member_callable(this, &GraphEdit::_scrollbar_moved));
-
-	// Toolbar menu.
-
-	menu_panel = heap_new(PanelContainer);
-	menu_panel->set_visible(show_menu);
-	menu_panel->set_use_parent_material(true);
-	top_layer->add_child(menu_panel);
-	menu_panel->set_position(Vector2(10, 10));
-
-	menu_hbox = heap_new(HBoxContainer);
-	menu_hbox->set_name(StringName("_menu_hbox"));
-	menu_panel->add_child(menu_hbox);
-
-	// Zoom label and controls.
-
+void GraphEdit::_create_zoom_controls() {
 	zoom_label = heap_new(Label);
 	zoom_label->set_name(StringName("_zoom_label"));
 	zoom_label->set_visible(show_zoom_label);
@@ -3239,64 +3046,25 @@ GraphEdit::GraphEdit() {
 	menu_hbox->add_child(zoom_label);
 	_update_zoom_label();
 
-	zoom_minus_button = heap_new(Button);
-	zoom_minus_button->set_name(StringName("_zoom_minus_button"));
-	zoom_minus_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	zoom_minus_button->set_visible(show_zoom_buttons);
-	zoom_minus_button->set_tooltip_text(ETR("Zoom Out"));
-	zoom_minus_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	zoom_minus_button->set_use_parent_material(true);
-	menu_hbox->add_child(zoom_minus_button);
-	zoom_minus_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::_zoom_minus));
+	zoom_minus_button = _add_menu_button("_zoom_minus_button", ETR("Zoom Out"), member_callable(this, &GraphEdit::_zoom_minus));
+	zoom_reset_button = _add_menu_button("_zoom_reset_button", ETR("Zoom Reset"), member_callable(this, &GraphEdit::_zoom_reset));
+	zoom_plus_button = _add_menu_button("_zoom_plus_button", ETR("Zoom In"), member_callable(this, &GraphEdit::_zoom_plus));
+	set_show_zoom_buttons(show_zoom_buttons);
+}
 
-	zoom_reset_button = heap_new(Button);
-	zoom_reset_button->set_name(StringName("_zoom_reset_button"));
-	zoom_reset_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	zoom_reset_button->set_visible(show_zoom_buttons);
-	zoom_reset_button->set_tooltip_text(ETR("Zoom Reset"));
-	zoom_reset_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	zoom_reset_button->set_use_parent_material(true);
-	menu_hbox->add_child(zoom_reset_button);
-	zoom_reset_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::_zoom_reset));
-
-	zoom_plus_button = heap_new(Button);
-	zoom_plus_button->set_name(StringName("_zoom_plus_button"));
-	zoom_plus_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	zoom_plus_button->set_visible(show_zoom_buttons);
-	zoom_plus_button->set_tooltip_text(ETR("Zoom In"));
-	zoom_plus_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	zoom_plus_button->set_use_parent_material(true);
-	menu_hbox->add_child(zoom_plus_button);
-	zoom_plus_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::_zoom_plus));
-
-	// Grid controls.
-
-	toggle_grid_button = heap_new(Button);
-	toggle_grid_button->set_name(StringName("_toggle_grid_button"));
-	toggle_grid_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	toggle_grid_button->set_visible(show_grid_buttons);
+void GraphEdit::_create_grid_controls() {
+	toggle_grid_button = _add_menu_button("_toggle_grid_button", ETR("Toggle the visual grid."), member_callable(this, &GraphEdit::_show_grid_toggled));
 	toggle_grid_button->set_toggle_mode(true);
 	toggle_grid_button->set_pressed(true);
-	toggle_grid_button->set_tooltip_text(ETR("Toggle the visual grid."));
-	toggle_grid_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	toggle_grid_button->set_use_parent_material(true);
-	menu_hbox->add_child(toggle_grid_button);
-	toggle_grid_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::_show_grid_toggled));
 
-	toggle_snapping_button = heap_new(Button);
-	toggle_snapping_button->set_name(StringName("_toggle_snapping_button"));
-	toggle_snapping_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	toggle_snapping_button->set_visible(show_grid_buttons);
+	toggle_snapping_button = _add_menu_button("_toggle_snapping_button", ETR("Toggle snapping to the grid."), member_callable(this, &GraphEdit::_snapping_toggled));
 	toggle_snapping_button->set_toggle_mode(true);
-	toggle_snapping_button->set_tooltip_text(ETR("Toggle snapping to the grid."));
 	toggle_snapping_button->set_pressed(snapping_enabled);
-	toggle_snapping_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	menu_hbox->add_child(toggle_snapping_button);
-	toggle_snapping_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::_snapping_toggled));
+	// Unlike its neighbors, this button keeps its own material.
+	toggle_snapping_button->set_use_parent_material(false);
 
 	snapping_distance_spinbox = heap_new(SpinBox);
 	snapping_distance_spinbox->set_name(StringName("_snapping_distance_spinbox"));
-	snapping_distance_spinbox->set_visible(show_grid_buttons);
 	snapping_distance_spinbox->set_min(GRID_MIN_SNAPPING_DISTANCE);
 	snapping_distance_spinbox->set_max(GRID_MAX_SNAPPING_DISTANCE);
 	snapping_distance_spinbox->set_step(1);
@@ -3305,50 +3073,59 @@ GraphEdit::GraphEdit() {
 	snapping_distance_spinbox->set_use_parent_material(true);
 	menu_hbox->add_child(snapping_distance_spinbox);
 	snapping_distance_spinbox->connect(SCENE_NAME(value_changed), member_callable(this, &GraphEdit::_snapping_distance_changed));
+	set_show_grid_buttons(show_grid_buttons);
+}
 
-	// Extra controls.
+void GraphEdit::_create_menu() {
+	menu_panel = heap_new(PanelContainer);
+	menu_panel->set_visible(show_menu);
+	menu_panel->set_use_parent_material(true);
+	top_layer->add_child(menu_panel);
+	menu_panel->set_position(Vector2(10, 10));
 
-	minimap_button = heap_new(Button);
-	minimap_button->set_name(StringName("_minimap_button"));
-	minimap_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	minimap_button->set_visible(show_minimap_button);
+	menu_hbox = heap_new(HBoxContainer);
+	menu_hbox->set_name(StringName("_menu_hbox"));
+	menu_panel->add_child(menu_hbox);
+
+	// Buttons appear in the order they are made.
+	_create_zoom_controls();
+	_create_grid_controls();
+
+	minimap_button = _add_menu_button("_minimap_button", ETR("Toggle the graph minimap."), member_callable(this, &GraphEdit::_minimap_toggled));
 	minimap_button->set_toggle_mode(true);
-	minimap_button->set_tooltip_text(ETR("Toggle the graph minimap."));
-	minimap_button->set_pressed(show_grid);
-	minimap_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	minimap_button->set_use_parent_material(true);
-	menu_hbox->add_child(minimap_button);
-	minimap_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::_minimap_toggled));
+	minimap_button->set_pressed(true);
+	set_show_minimap_button(show_minimap_button);
 
-	arrange_button = heap_new(Button);
-	arrange_button->set_name(StringName("_arrange_button"));
-	arrange_button->set_theme_type_variation(SCENE_NAME(FlatButton));
-	arrange_button->set_visible(show_arrange_button);
-	arrange_button->set_tooltip_text(ETR("Automatically arrange selected nodes."));
-	arrange_button->connect(SCENE_NAME(pressed), member_callable(this, &GraphEdit::arrange_nodes));
-	arrange_button->set_focus_mode(FOCUS_ACCESSIBILITY);
-	arrange_button->set_use_parent_material(true);
-	menu_hbox->add_child(arrange_button);
+	arrange_button = _add_menu_button("_arrange_button", ETR("Automatically arrange selected nodes."), member_callable(this, &GraphEdit::arrange_nodes));
+	set_show_arrange_button(show_arrange_button);
+}
 
-	// Minimap.
-
-	const Vector2 minimap_size = Vector2(240, 160);
-	const float minimap_opacity = 0.65;
-
+void GraphEdit::_create_minimap() {
 	minimap = heap_new(GraphEditMinimap(this));
 	minimap->set_name(StringName("_minimap"));
 	top_layer->add_child(minimap);
-	minimap->set_modulate(Color(1, 1, 1, minimap_opacity));
+	minimap->set_modulate(Color(1, 1, 1, 0.65));
 	minimap->set_mouse_filter(MOUSE_FILTER_PASS);
 	minimap->set_custom_minimum_size(Vector2(50, 50));
-	minimap->set_size(minimap_size);
-	minimap->set_anchors_preset(Control::PRESET_BOTTOM_RIGHT);
-	minimap->set_offset(Side::SIDE_LEFT, -minimap_size.width - MINIMAP_OFFSET);
-	minimap->set_offset(Side::SIDE_TOP, -minimap_size.height - MINIMAP_OFFSET);
-	minimap->set_offset(Side::SIDE_RIGHT, -MINIMAP_OFFSET);
-	minimap->set_offset(Side::SIDE_BOTTOM, -MINIMAP_OFFSET);
+	set_minimap_size(Vector2(240, 160));
 	minimap->set_use_parent_material(true);
 	minimap->connect(SCENE_NAME(draw), member_callable(this, &GraphEdit::_minimap_draw));
+}
+
+GraphEdit::GraphEdit() {
+	set_focus_mode(FOCUS_ALL);
+
+	// Eight steps out and four steps in. Text is unreadable far out, but the overview still helps.
+	zoom_min = (1 / Math::pow(zoom_step, 8));
+	zoom_max = (1 * Math::pow(zoom_step, 4));
+
+	panner.instantiate();
+	panner->set_callbacks(member_callable(this, &GraphEdit::_pan_callback), member_callable(this, &GraphEdit::_zoom_callback));
+
+	_create_layers();
+	_create_scrollbars();
+	_create_menu();
+	_create_minimap();
 
 	set_clip_contents(true);
 
