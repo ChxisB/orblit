@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  mesh_simplify.cpp                                                     */
 
-#include "scene/resources/mesh_tools.h"
-
 #include "core/containers/local_vector.h"
 #include "core/error/error_macros.h"
+#include "scene/resources/mesh_tools.h"
 
 #include <cfloat>
 #include <cmath>
