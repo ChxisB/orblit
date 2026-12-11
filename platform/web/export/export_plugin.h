@@ -79,6 +79,7 @@ class EditorExportPlatformWeb : public EditorExportPlatform {
 	Error _add_manifest_icon(const Ref<EditorExportPreset> &in_preset, const String &in_path, const String &in_icon, int in_size_arg, Array &out_arr);
 	Error _build_pwa(const Ref<EditorExportPreset> &in_preset, const String in_path, const Vector<SharedObject> &in_shared_objects);
 	Error _write_or_error(const uint8_t *in_content_arg, int in_len_arg, String in_path);
+	Error _gzip_in_place(const String &in_path);
 
 	Error _export_project(const Ref<EditorExportPreset> &in_preset, int in_debug_flags);
 	Error _launch_browser(const String &in_bind_host, uint16_t in_bind_port, bool in_use_tls);
@@ -90,6 +91,7 @@ public:
 
 	virtual void get_export_options(List<ExportOption> *out_options) const override;
 	virtual bool get_export_option_visibility(const EditorExportPreset *in_preset, const String &in_option) const override;
+	virtual String get_export_option_warning(const EditorExportPreset *in_preset, const StringName &in_name_arg) const override;
 
 	virtual String get_name() const override;
 	virtual String get_os_name() const override;

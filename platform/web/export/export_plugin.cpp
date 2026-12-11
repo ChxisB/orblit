@@ -20,6 +20,8 @@
 
 #include "modules/image_formats/svg/image_loader_svg.h"
 
+#include <zlib.h>
+
 Error EditorExportPlatformWeb::_extract_template(const String &in_template, const String &in_dir_arg, const String &in_name_arg, bool pwa) {
 	Ref<FileAccess> io_fa;
 	zlib_filefunc_def io = zipio_create_io(&io_fa);
@@ -87,6 +89,56 @@ Error EditorExportPlatformWeb::_write_or_error(const uint8_t *in_content_arg, in
 	return OK;
 }
 
+// One gzip member, because a browser's stream decoder reads one, and streamed so a large pack never sits in memory.
+static Error _gzip_stream(FileAccess &in_src, FileAccess &in_dst) {
+	constexpr int CHUNK = 1 << 20;
+	z_stream strm = {};
+	if (deflateInit2(&strm, Z_DEFAULT_COMPRESSION, Z_DEFLATED, 15 + 16, 8, Z_DEFAULT_STRATEGY) != Z_OK) {
+		return FAILED;
+	}
+	Vector<uint8_t> in;
+	Vector<uint8_t> out;
+	in.resize(CHUNK);
+	out.resize(CHUNK);
+	int flush = Z_NO_FLUSH;
+	int status = Z_OK;
+	while (flush != Z_FINISH && status == Z_OK) {
+		const uint64_t got = in_src.get_buffer(in.ptrw(), CHUNK);
+		flush = got < static_cast<uint64_t>(CHUNK) ? Z_FINISH : Z_NO_FLUSH;
+		strm.next_in = in.ptrw();
+		strm.avail_in = static_cast<uInt>(got);
+		do {
+			strm.next_out = out.ptrw();
+			strm.avail_out = CHUNK;
+			status = deflate(&strm, flush);
+			in_dst.store_buffer(out.ptr(), CHUNK - strm.avail_out);
+		} while (status == Z_OK && strm.avail_out == 0);
+	}
+	deflateEnd(&strm);
+	// Z_STREAM_END only comes with the last flush, so any other status left a truncated file.
+	return status == Z_STREAM_END ? in_dst.get_error() : FAILED;
+}
+
+Error EditorExportPlatformWeb::_gzip_in_place(const String &in_path) {
+	const String tmp_path = in_path + ".gz.tmp";
+	Error err = OK;
+	{
+		Ref<FileAccess> src = FileAccess::open(in_path, FileAccess::READ, &err);
+		Ref<FileAccess> dst = err == OK ? FileAccess::open(tmp_path, FileAccess::WRITE, &err) : Ref<FileAccess>();
+		if (err == OK) {
+			err = _gzip_stream(**src, **dst);
+		}
+	}
+	if (err == OK) {
+		err = DirAccess::rename_absolute(tmp_path, in_path);
+	}
+	if (err != OK) {
+		DirAccess::remove_absolute(tmp_path);
+		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not compress file: \"%s\"."), in_path.get_file()));
+	}
+	return err;
+}
+
 void EditorExportPlatformWeb::_replace_strings(const HashMap<String, String> &in_replaces, Vector<uint8_t> &out_template) {
 	String str_template = String::utf8(reinterpret_cast<const char *>(out_template.ptr()), out_template.size());
 	String out;
@@ -120,6 +172,7 @@ void EditorExportPlatformWeb::_fix_html(Vector<uint8_t> &in_html, const Ref<Edit
 	config["canvasResizePolicy"] = in_preset->get("html/canvas_resize_policy");
 	config["experimentalVK"] = in_preset->get("html/experimental_virtual_keyboard");
 	config["focusCanvas"] = in_preset->get("html/focus_canvas_on_start");
+	config["webgpu"] = String(get_project_setting(in_preset, "rendering/renderer/rendering_method")) == "mobile";
 	config["nativeExtensionLibs"] = libs;
 	config["executable"] = in_name_arg;
 	config["args"] = args;
@@ -327,6 +380,9 @@ void EditorExportPlatformWeb::get_preset_features(const Ref<EditorExportPreset> 
 		out_features->push_back("etc2");
 		out_features->push_back("astc");
 	}
+	if (!in_preset->is_dedicated_server() && in_preset->get("shader_baker/enabled")) {
+		out_features->push_back("shader_baker");
+	}
 	if (in_preset->get("variant/thread_support").operator bool()) {
 		out_features->push_back("threads");
 	} else {
@@ -348,8 +404,10 @@ void EditorExportPlatformWeb::get_export_options(List<ExportOption> *out_options
 	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "variant/thread_support"), false, true)); // Thread support (i.e. run with or without COEP/COOP headers).
 	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "vram_texture_compression/for_desktop"), true)); // S3TC
 	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "vram_texture_compression/for_mobile"), false)); // ETC or ETC2, depending on renderer
+	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "shader_baker/enabled"), false)); // Only the WebGPU template reads baked shaders.
 
 	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "html/export_icon"), true));
+	out_options->push_back(ExportOption(PropertyInfo(Variant::BOOL, "html/compress_download"), true)); // Needs the browser's DecompressionStream.
 	out_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "html/custom_html_shell", PROPERTY_HINT_FILE, "*.html"), ""));
 	out_options->push_back(ExportOption(PropertyInfo(Variant::STRING, "html/head_include", PROPERTY_HINT_MULTILINE_TEXT, "monospace,no_wrap"), ""));
 	out_options->push_back(ExportOption(PropertyInfo(Variant::INT, "html/canvas_resize_policy", PROPERTY_HINT_ENUM, "None,Project,Adaptive"), 2));
@@ -380,6 +438,20 @@ bool EditorExportPlatformWeb::get_export_option_visibility(const EditorExportPre
 	}
 
 	return true;
+}
+
+String EditorExportPlatformWeb::get_export_option_warning(const EditorExportPreset *in_preset, const StringName &in_name_arg) const {
+	if (in_name_arg != "shader_baker/enabled" || !bool(in_preset->get("shader_baker/enabled"))) {
+		return String();
+	}
+	const String export_renderer = GET_PROJECT_SETTING("rendering/renderer/rendering_method.web");
+	if (export_renderer == "gl_compatibility") {
+		return TTR("\"Shader Baker\" bakes shaders for the WebGPU template. Set \"rendering/renderer/rendering_method.web\" to \"mobile\" first.");
+	}
+	if (OS::get_singleton()->get_current_rendering_method() != export_renderer) {
+		return vformat(TTR("The editor is currently using a different renderer than what the web build will use. \"Shader Baker\" won't be able to include core shaders. Switch to the \"%s\" renderer temporarily to fix this."), export_renderer);
+	}
+	return String();
 }
 
 String EditorExportPlatformWeb::get_name() const {
@@ -513,6 +585,17 @@ Error EditorExportPlatformWeb::export_project(const Ref<EditorExportPreset> &in_
 	if (error) {
 		// Message is supplied by the subroutine method.
 		return error;
+	}
+
+	// The loader decodes both files in the page, so the sizes below are the bytes that cross the network.
+	if (in_preset->get("html/compress_download")) {
+		error = _gzip_in_place(base_path + ".wasm");
+		if (error == OK) {
+			error = _gzip_in_place(pck_path);
+		}
+		if (error != OK) {
+			return error;
+		}
 	}
 
 	// Parse generated file sizes (pck and wasm, to help show a meaningful loading bar).

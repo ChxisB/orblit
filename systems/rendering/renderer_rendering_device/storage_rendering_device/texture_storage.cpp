@@ -572,7 +572,8 @@ TextureStorage::TextureStorage() {
 		tformat.format = vrs_supported ? RenderingDevice::get_singleton()->vrs_get_format() : RenderingDevice::DATA_FORMAT_R8_UINT;
 		tformat.width = 4;
 		tformat.height = 4;
-		tformat.usage_bits = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_CAN_UPDATE_BIT | (vrs_supported ? RenderingDevice::TEXTURE_USAGE_VRS_ATTACHMENT_BIT : 0);
+		// Only a real VRS texture is written as a storage image. Some devices cannot store to the 8-bit fallback format.
+		tformat.usage_bits = RenderingDevice::TEXTURE_USAGE_COLOR_ATTACHMENT_BIT | RenderingDevice::TEXTURE_USAGE_SAMPLING_BIT | RenderingDevice::TEXTURE_USAGE_CAN_UPDATE_BIT | (vrs_supported ? RenderingDevice::TEXTURE_USAGE_STORAGE_BIT | RenderingDevice::TEXTURE_USAGE_VRS_ATTACHMENT_BIT : 0);
 		tformat.texture_type = RenderingDevice::TEXTURE_TYPE_2D;
 
 		uint32_t pixel_size = RenderingDevice::get_image_format_pixel_size(tformat.format);
