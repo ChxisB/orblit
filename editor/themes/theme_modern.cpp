@@ -254,9 +254,10 @@ static void _shape_launcher_text(const Ref<EditorTheme> &in_theme, const EditorP
 	// The headline wraps in a narrow window, and the default leading would pull its lines apart.
 	in_theme->set_constant("line_spacing", "LauncherArtHeading", -EDSCALE_RND(8));
 	_set_label_look(in_theme, "LauncherArtLead", Color(LAUNCHER_ART_TEXT, 0.78f), "main", 15);
+	_set_label_look(in_theme, "LauncherArtCredit", Color(LAUNCHER_ART_TEXT, 0.45f), "main", 11);
 	_set_label_look(in_theme, "LauncherCardTitle", in_palette.text, "bold", 15);
 	_set_label_look(in_theme, "LauncherCardLine", in_palette.text_soft, "main", 13);
-	for (const StringName &label : { CACHED_NAME("LauncherPageHeading"), CACHED_NAME("LauncherArtHeading"), CACHED_NAME("LauncherArtLead"), CACHED_NAME("LauncherCardTitle"), CACHED_NAME("LauncherCardLine") }) {
+	for (const StringName &label : { CACHED_NAME("LauncherPageHeading"), CACHED_NAME("LauncherArtHeading"), CACHED_NAME("LauncherArtLead"), CACHED_NAME("LauncherArtCredit"), CACHED_NAME("LauncherCardTitle"), CACHED_NAME("LauncherCardLine") }) {
 		_set_label_space(in_theme, label, 0, 0);
 	}
 }
