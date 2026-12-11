@@ -13,22 +13,8 @@ thirdparty_obj = []
 thirdparty_dir = "#external_libs/meshoptimizer/"
 thirdparty_sources = [
     "allocator.cpp",
-    "clusterizer.cpp",
-    "indexanalyzer.cpp",
-    "indexcodec.cpp",
-    "indexgenerator.cpp",
-    "overdrawoptimizer.cpp",
-    "partition.cpp",
-    "quantization.cpp",
-    "rasterizer.cpp",
     "simplifier.cpp",
-    "spatialorder.cpp",
-    "stripifier.cpp",
     "tangentspace.cpp",
-    "vcacheoptimizer.cpp",
-    "vertexcodec.cpp",
-    "vertexfilter.cpp",
-    "vfetchoptimizer.cpp",
 ]
 thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 

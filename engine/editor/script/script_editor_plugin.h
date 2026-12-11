@@ -17,6 +17,7 @@ class CodeTextEditor;
 class EditorFileDialog;
 class EditorHelpSearch;
 class FilterLineEdit;
+class GraphScriptEditor;
 class HSplitContainer;
 class ItemList;
 class TabContainer;
@@ -283,6 +284,10 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	bool zen_mode = false;
 	// The distraction-free state before Zen mode, so leaving Zen puts the docks back as they were.
 	bool zen_was_distraction_free = false;
+	bool whole_window = false;
+	// The distraction-free state before a graph took the whole window, so leaving it puts the docks back.
+	bool whole_window_was_distraction_free = false;
+	Button *whole_window_button = nullptr;
 
 	void _menu_option(int p_option);
 	void _theme_option(int p_option);
@@ -433,7 +438,13 @@ class DocumentEditorContainer : public MarginContainer, public LogicModes {
 	void _close_builtin_scripts_from_scene(const String &p_scene);
 
 	void _toggle_files_pressed(bool p_pressed);
+	GraphScriptEditor *_get_current_graph() const;
+	void _update_list_split();
 	void _toggle_zen_mode();
+	void _update_whole_window();
+	void _on_distraction_free_changed(bool p_enabled);
+	void _toggle_whole_window();
+	void _on_script_name_pressed();
 
 protected:
 	void _notification(int p_what);

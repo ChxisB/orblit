@@ -71,7 +71,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="org.godotengine.xr.hybrid.PANEL" />
+                <category android:name="org.orblitengine.xr.hybrid.PANEL" />
             </intent-filter>
 
             <!-- Intent filter used to intercept hybrid IMMERSIVE launch for the current editor project, and route it
@@ -79,7 +79,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="org.godotengine.xr.hybrid.IMMERSIVE" />
+                <category android:name="org.orblitengine.xr.hybrid.IMMERSIVE" />
             </intent-filter>
 
             <!-- Intent filter used to intercept hybrid SPATIAL launch for the current editor project, and route it
@@ -87,7 +87,7 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.DEFAULT" />
-                <category android:name="org.godotengine.xr.hybrid.SPATIAL" />
+                <category android:name="org.orblitengine.xr.hybrid.SPATIAL" />
             </intent-filter>
         </activity>
         <activity-alias
@@ -201,20 +201,6 @@
             <property android:name="org.khronos.openxr.PROPERTY_ACTIVITY_HINT_XR_SPATIAL_CONTAINER_USED_BOUNDS_MODES" android:value="" />
             <property android:name="org.khronos.openxr.PROPERTY_ACTIVITY_HINT_XR_SPATIAL_CONTAINER_INITIAL_BOUNDS_MODE" android:value="XR_SPATIAL_CONTAINER_INITIAL_BOUNDS_MODE_UNDEFINED" />
         </activity>
-
-        <!--
-        We remove this meta-data originating from the vendors plugin as we only need the loader for
-        now since the project being edited provides its own version of the vendors plugin.
-
-        This needs to be removed once we start implementing the immersive version of the project
-        manager and editor windows.
-
-        The name and value must match the vendors library manifest, so they keep its published names.
-         -->
-        <meta-data
-            android:name="org.godotengine.plugin.v2.GodotOpenXR"
-            android:value="org.godotengine.openxr.vendors.GodotOpenXR"
-            tools:node="remove" />
     </application>
 
 </manifest>
