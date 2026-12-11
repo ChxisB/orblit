@@ -151,6 +151,91 @@ float measure_box(const float *p_positions, uint32_t p_count, float *r_origin) {
 	return side > 0.0f && side <= FLT_MAX ? side : 1.0f;
 }
 
+// How many faces apart is_scattered looks, and how many bits of a position the order along the curve keeps, for each axis.
+constexpr uint32_t SCATTER_STRIDE = 8;
+constexpr uint32_t CELL_BITS = 10;
+constexpr uint32_t CELL_MAX = (1u << CELL_BITS) - 1;
+
+bool shares_vertex(const uint32_t *p_face_a, const uint32_t *p_face_b) {
+	for (int i = 0; i < 3; i++) {
+		for (int j = 0; j < 3; j++) {
+			if (p_face_a[i] == p_face_b[j]) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// True when most faces that follow each other in the list do not touch. Every collapse of such a mesh then reads memory far apart,
+// and the run costs two to three times as much as on the same mesh in order.
+bool is_scattered(Span<uint32_t> p_indices) {
+	const uint32_t face_count = p_indices.size() / 3;
+	uint32_t sampled = 0;
+	uint32_t touching = 0;
+	for (uint32_t f = 0; f + 1 < face_count; f += SCATTER_STRIDE) {
+		touching += shares_vertex(p_indices.ptr() + uint64_t(f) * 3, p_indices.ptr() + uint64_t(f + 1) * 3) ? 1 : 0;
+		sampled++;
+	}
+	return touching * 2 < sampled;
+}
+
+// Spreads the low ten bits of p_value to every third bit.
+inline uint64_t spread_bits(uint64_t p_value) {
+	p_value = (p_value | p_value << 16) & 0x030000FF;
+	p_value = (p_value | p_value << 8) & 0x0300F00F;
+	p_value = (p_value | p_value << 4) & 0x030C30C3;
+	return (p_value | p_value << 2) & 0x09249249;
+}
+
+// Sorts p_keys by the CELL_BITS * 3 bits above the low 32, with a pass of CELL_BITS bits at a time. Returns the sorted array, which
+// is p_keys or p_spare.
+uint64_t *sort_by_cell(uint64_t *p_keys, uint64_t *p_spare, uint32_t p_count) {
+	for (uint32_t shift = 32; shift < 32 + 3 * CELL_BITS; shift += CELL_BITS) {
+		uint32_t start[CELL_MAX + 2] = {};
+		for (uint32_t i = 0; i < p_count; i++) {
+			start[((p_keys[i] >> shift) & CELL_MAX) + 1]++;
+		}
+		for (uint32_t cell = 0; cell <= CELL_MAX; cell++) {
+			start[cell + 1] += start[cell];
+		}
+		for (uint32_t i = 0; i < p_count; i++) {
+			p_spare[start[(p_keys[i] >> shift) & CELL_MAX]++] = p_keys[i];
+		}
+		std::swap(p_keys, p_spare);
+	}
+	return p_keys;
+}
+
+// Lists the faces in the order of their first vertex along a Z-order curve, so faces that touch sit close together in memory.
+void sort_faces_in_space(const SimplifyMesh &p_mesh, LocalVector<uint32_t> &r_indices) {
+	const uint32_t face_count = p_mesh.indices.size() / 3;
+	float origin[3];
+	const float to_cell = float(CELL_MAX) / measure_box(p_mesh.positions, p_mesh.vertex_count, origin);
+	LocalVector<uint64_t> keys;
+	LocalVector<uint64_t> spare;
+	keys.resize(face_count);
+	spare.resize(face_count);
+	for (uint32_t f = 0; f < face_count; f++) {
+		const float *position = p_mesh.positions + uint64_t(p_mesh.indices[f * 3]) * 3;
+		uint64_t key = 0;
+		for (int axis = 0; axis < 3; axis++) {
+			// A NaN fails both tests and lands in cell 0.
+			const float cell = (position[axis] - origin[axis]) * to_cell;
+			key |= spread_bits(cell > 0.0f ? (cell < float(CELL_MAX) ? uint32_t(cell) : CELL_MAX) : 0) << axis;
+		}
+		keys[f] = key << 32 | f;
+	}
+	const uint64_t *sorted = sort_by_cell(keys.ptr(), spare.ptr(), face_count);
+	r_indices.resize(p_mesh.indices.size());
+	for (uint32_t f = 0; f < face_count; f++) {
+		const uint32_t *face = p_mesh.indices.ptr() + uint64_t(uint32_t(sorted[f])) * 3;
+		for (uint32_t k = 0; k < 3; k++) {
+			r_indices[f * 3 + k] = face[k];
+		}
+	}
+}
+
 // The attribute count of a simplifier whose loops read it at run time.
 constexpr uint32_t ANY_ATTRIBUTES = UINT32_MAX;
 
@@ -1147,9 +1232,16 @@ Simplifier<N>::Simplifier(const SimplifyMesh &p_mesh, uint32_t p_options, float 
 		limit(p_error * p_error),
 		face_count(p_mesh.indices.size() / 3) {
 	set_up_attributes(p_mesh);
+	// Class and corner numbers follow the order of the faces, and the run loop moves between neighbors.
+	LocalVector<uint32_t> ordered;
+	SimplifyMesh mesh = p_mesh;
+	if (is_scattered(p_mesh.indices)) {
+		sort_faces_in_space(p_mesh, ordered);
+		mesh.indices = Span<uint32_t>(ordered.ptr(), ordered.size());
+	}
 	LocalVector<uint32_t> wedge_of;
-	build_classes(p_mesh, wedge_of);
-	build_faces(p_mesh.indices, wedge_of);
+	build_classes(mesh, wedge_of);
+	build_faces(mesh.indices, wedge_of);
 	build_quadrics();
 	lock_open_classes();
 	marks.resize_initialized(class_count);
