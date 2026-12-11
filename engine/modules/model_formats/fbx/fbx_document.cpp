@@ -2048,6 +2048,11 @@ Error FBXDocument::_parse(Ref<FBXState> p_state, const String &p_path, Ref<FileA
 	int warning_count[UFBX_WARNING_TYPE_COUNT] = {};
 	int ignored_warning_count = 0;
 	for (const ufbx_warning &warning : p_state->scene->metadata.warnings) {
+		if (warning.type == UFBX_WARNING_INDEX_CLAMPED) {
+			// 3ds Max writes -1 for a corner with no UV. ufbx clamps it to a valid index, and the user cannot act on it.
+			print_verbose(vformat("FBX: clamped %d out-of-range vertex attribute indices.", (int)warning.count));
+			continue;
+		}
 		if (warning_count[warning.type]++ < max_warning_count) {
 			if (warning.count > 1) {
 				WARN_PRINT(vformat("FBX: ufbx warning: %s (x%d)", _as_string(warning.description), (int)warning.count));
