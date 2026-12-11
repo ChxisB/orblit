@@ -105,7 +105,8 @@ bool fixed_function_state(RenderingDeviceCommons::RenderPrimitive in_primitive, 
 	out_desc_arg.front_face = in_rasterization.front_face == RenderingDeviceCommons::POLYGON_FRONT_FACE_CLOCKWISE ? WebGPU::FrontFace::CW : WebGPU::FrontFace::CCW;
 	out_desc_arg.cull_mode = static_cast<WebGPU::CullMode>(in_rasterization.cull_mode);
 	out_desc_arg.samples = 1u << in_multisample.sample_count;
-	out_desc_arg.alpha_to_coverage = in_multisample.enable_alpha_to_coverage;
+	// WebGPU rejects alpha to coverage on a single sample target.
+	out_desc_arg.alpha_to_coverage = in_multisample.enable_alpha_to_coverage && out_desc_arg.samples > 1;
 	return true;
 }
 
