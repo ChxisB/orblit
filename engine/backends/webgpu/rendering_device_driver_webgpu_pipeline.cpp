@@ -108,7 +108,8 @@ bool fixed_function_state(RDC::RenderPrimitive p_primitive, const RDC::PipelineR
 	r_desc.front_face = p_rasterization.front_face == RDC::POLYGON_FRONT_FACE_CLOCKWISE ? WebGPU::FrontFace::CW : WebGPU::FrontFace::CCW;
 	r_desc.cull_mode = static_cast<WebGPU::CullMode>(p_rasterization.cull_mode);
 	r_desc.samples = 1u << p_multisample.sample_count;
-	r_desc.alpha_to_coverage = p_multisample.enable_alpha_to_coverage;
+	// WebGPU rejects alpha to coverage on a single sample target.
+	r_desc.alpha_to_coverage = p_multisample.enable_alpha_to_coverage && r_desc.samples > 1;
 	return true;
 }
 
