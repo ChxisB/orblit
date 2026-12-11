@@ -151,6 +151,91 @@ float measure_box(const float *in_positions, uint32_t in_count, float *out_origi
 	return side > 0.0f && side <= FLT_MAX ? side : 1.0f;
 }
 
+// How many faces apart is_scattered looks, and how many bits of a position the order along the curve keeps, for each axis.
+constexpr uint32_t SCATTER_STRIDE = 8;
+constexpr uint32_t CELL_BITS = 10;
+constexpr uint32_t CELL_MAX = (1u << CELL_BITS) - 1;
+
+bool shares_vertex(const uint32_t *in_face_a, const uint32_t *in_face_b) {
+	for (int i = 0; i < 3; i++) {
+		for (int j = 0; j < 3; j++) {
+			if (in_face_a[i] == in_face_b[j]) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// True when most faces that follow each other in the list do not touch. Every collapse of such a mesh then reads memory far apart,
+// and the run costs two to three times as much as on the same mesh in order.
+bool is_scattered(Span<uint32_t> in_indices_arg) {
+	const uint32_t face_count = in_indices_arg.size() / 3;
+	uint32_t sampled = 0;
+	uint32_t touching = 0;
+	for (uint32_t f = 0; f + 1 < face_count; f += SCATTER_STRIDE) {
+		touching += shares_vertex(in_indices_arg.ptr() + uint64_t(f) * 3, in_indices_arg.ptr() + uint64_t(f + 1) * 3) ? 1 : 0;
+		sampled++;
+	}
+	return touching * 2 < sampled;
+}
+
+// Spreads the low ten bits of in_value to every third bit.
+inline uint64_t spread_bits(uint64_t in_value) {
+	in_value = (in_value | in_value << 16) & 0x030000FF;
+	in_value = (in_value | in_value << 8) & 0x0300F00F;
+	in_value = (in_value | in_value << 4) & 0x030C30C3;
+	return (in_value | in_value << 2) & 0x09249249;
+}
+
+// Sorts in_keys by the CELL_BITS * 3 bits above the low 32, with a pass of CELL_BITS bits at a time. Returns the sorted array, which
+// is in_keys or in_spare.
+uint64_t *sort_by_cell(uint64_t *in_keys, uint64_t *in_spare, uint32_t in_count) {
+	for (uint32_t shift = 32; shift < 32 + 3 * CELL_BITS; shift += CELL_BITS) {
+		uint32_t start[CELL_MAX + 2] = {};
+		for (uint32_t i = 0; i < in_count; i++) {
+			start[((in_keys[i] >> shift) & CELL_MAX) + 1]++;
+		}
+		for (uint32_t cell = 0; cell <= CELL_MAX; cell++) {
+			start[cell + 1] += start[cell];
+		}
+		for (uint32_t i = 0; i < in_count; i++) {
+			in_spare[start[(in_keys[i] >> shift) & CELL_MAX]++] = in_keys[i];
+		}
+		std::swap(in_keys, in_spare);
+	}
+	return in_keys;
+}
+
+// Lists the faces in the order of their first vertex along a Z-order curve, so faces that touch sit close together in memory.
+void sort_faces_in_space(const SimplifyMesh &in_mesh, LocalVector<uint32_t> &out_indices) {
+	const uint32_t face_count = in_mesh.indices.size() / 3;
+	float origin[3];
+	const float to_cell = float(CELL_MAX) / measure_box(in_mesh.positions, in_mesh.vertex_count, origin);
+	LocalVector<uint64_t> keys;
+	LocalVector<uint64_t> spare;
+	keys.resize(face_count);
+	spare.resize(face_count);
+	for (uint32_t f = 0; f < face_count; f++) {
+		const float *position = in_mesh.positions + uint64_t(in_mesh.indices[f * 3]) * 3;
+		uint64_t key = 0;
+		for (int axis = 0; axis < 3; axis++) {
+			// A NaN fails both tests and lands in cell 0.
+			const float cell = (position[axis] - origin[axis]) * to_cell;
+			key |= spread_bits(cell > 0.0f ? (cell < float(CELL_MAX) ? uint32_t(cell) : CELL_MAX) : 0) << axis;
+		}
+		keys[f] = key << 32 | f;
+	}
+	const uint64_t *sorted = sort_by_cell(keys.ptr(), spare.ptr(), face_count);
+	out_indices.resize(in_mesh.indices.size());
+	for (uint32_t f = 0; f < face_count; f++) {
+		const uint32_t *face = in_mesh.indices.ptr() + uint64_t(uint32_t(sorted[f])) * 3;
+		for (uint32_t k = 0; k < 3; k++) {
+			out_indices[f * 3 + k] = face[k];
+		}
+	}
+}
+
 // The attribute count of a simplifier whose loops read it at run time.
 constexpr uint32_t ANY_ATTRIBUTES = UINT32_MAX;
 
@@ -1147,9 +1232,16 @@ Simplifier<N>::Simplifier(const SimplifyMesh &in_mesh, uint32_t in_options, floa
 		limit(in_error_arg * in_error_arg),
 		face_count(in_mesh.indices.size() / 3) {
 	set_up_attributes(in_mesh);
+	// Class and corner numbers follow the order of the faces, and the run loop moves between neighbors.
+	LocalVector<uint32_t> ordered;
+	SimplifyMesh mesh = in_mesh;
+	if (is_scattered(in_mesh.indices)) {
+		sort_faces_in_space(in_mesh, ordered);
+		mesh.indices = Span<uint32_t>(ordered.ptr(), ordered.size());
+	}
 	LocalVector<uint32_t> wedge_of;
-	build_classes(in_mesh, wedge_of);
-	build_faces(in_mesh.indices, wedge_of);
+	build_classes(mesh, wedge_of);
+	build_faces(mesh.indices, wedge_of);
 	build_quadrics();
 	lock_open_classes();
 	marks.resize_initialized(class_count);
