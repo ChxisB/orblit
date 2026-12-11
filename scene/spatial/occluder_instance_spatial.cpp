@@ -11,6 +11,7 @@
 #include "core/math/triangulate.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
+#include "scene/resources/mesh_tools.h"
 #include "scene/resources/spatial/importer_mesh.h"
 #include "scene/resources/surface_tool.h"
 #include "scene/spatial/importer_mesh_instance_spatial.h"
@@ -514,23 +515,16 @@ void OccluderInstance3D::_bake_surface(const Transform3D &p_transform, Array p_s
 		vertices_ptr[j] = p_transform.xform(vertices_ptr[j]);
 	}
 
-	if (!Math::is_zero_approx(p_simplification_dist) && SurfaceTool::simplify_func) {
+	if (!Math::is_zero_approx(p_simplification_dist)) {
 		Vector<float> vertices_f32 = vector3_to_float32_array(vertices.ptr(), vertices.size());
 
-		float error_scale = SurfaceTool::simplify_scale_func(vertices_f32.ptr(), vertices.size(), sizeof(float) * 3);
-		float target_error = p_simplification_dist / error_scale;
-		float error = -1.0f;
-		int target_index_count = MIN(indices.size(), 36);
+		// One ptrw() call, because it can detach the array and the simplifier works in place.
+		uint32_t *index_data = (uint32_t *)indices.ptrw();
+		const MeshTools::SimplifyMesh simplify_mesh{ Span<uint32_t>(index_data, indices.size()), vertices_f32.ptr(), (uint32_t)vertices.size(), nullptr, {} };
+		const float error_scale = MeshTools::get_simplify_scale(vertices_f32.ptr(), vertices.size());
+		const MeshTools::SimplifyTarget target{ (uint32_t)MIN(indices.size(), 36), p_simplification_dist / error_scale, 0 };
 
-		const int simplify_options = SurfaceTool::SIMPLIFY_LOCK_BORDER;
-
-		uint32_t index_count = SurfaceTool::simplify_func(
-				(unsigned int *)indices.ptrw(),
-				(unsigned int *)indices.ptr(),
-				indices.size(),
-				vertices_f32.ptr(), vertices.size(), sizeof(float) * 3,
-				target_index_count, target_error, simplify_options, &error);
-		indices.resize(index_count);
+		indices.resize(MeshTools::simplify(index_data, simplify_mesh, target, nullptr));
 	}
 
 	SurfaceTool::strip_mesh_arrays(vertices, indices);
