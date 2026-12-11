@@ -120,15 +120,13 @@ void Shape3D::_update_shape() {
 }
 
 void Shape3D::_validate_property(PropertyInfo &in_property) const {
-	if (in_property.name == "custom_solver_bias" && GET_PROJECT_SETTING(PhysicsSystem3DManager::setting_property_name) == PhysicsSystem3DManager::JOLT_PHYSICS_NAME) {
-		// This property is not used by Jolt Physics. Hide it from the editor to avoid confusion.
-		// Third-party physics engines may make use of this property, so we leave it visible for those.
-		in_property.usage = PROPERTY_USAGE_STORAGE;
+	if (in_property.name != "margin" && in_property.name != "custom_solver_bias") {
+		return;
 	}
-
-	if (in_property.name == "margin" && GET_PROJECT_SETTING(PhysicsSystem3DManager::setting_property_name) == PhysicsSystem3DManager::ORBLIT_PHYSICS_3D_NAME) {
-		// This property is not used by OrblitPhysics3D. Hide it from the editor to avoid confusion.
-		// Third-party physics engines may make use of this property, so we leave it visible for those.
+	const String engine = GET_PROJECT_SETTING(PhysicsSystem3DManager::setting_property_name);
+	if (engine == "DEFAULT" || engine == PhysicsSystem3DManager::ORBLIT_PHYSICS_3D_NAME) {
+		// OrblitPhysics3D uses neither property. Hide them from the editor to avoid confusion.
+		// Third-party physics engines may make use of them, so we leave them visible for those.
 		in_property.usage = PROPERTY_USAGE_STORAGE;
 	}
 }
