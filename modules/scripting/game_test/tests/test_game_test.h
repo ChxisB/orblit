@@ -26,7 +26,7 @@ public:
 	void test_passes() { assert_equal(2, 1 + 1); }
 	void test_fails() { assert_true(false, "boom"); }
 	void not_a_test() { fail("never called"); }
-	void TestPascalName() { assert_true(true); }
+	void TestPascalName() { fail("never called"); }
 	void Testing() { fail("never called"); }
 
 	void test_steps() {
@@ -107,10 +107,9 @@ TEST_CASE("[GameTest][Stage] The runner runs the test methods in name order") {
 	CHECK(results[0].passed());
 
 	const Vector<GameTestResult> all = run_fixture("");
-	REQUIRE(all.size() == 8);
-	CHECK(all[0].test_name == "TestPascalName");
-	CHECK(all[1].test_name == "test_adds_to_the_root");
-	CHECK(all[7].test_name == "test_steps");
+	REQUIRE_MESSAGE(all.size() == 7, "Only a method that starts with test_ is a test.");
+	CHECK(all[0].test_name == "test_adds_to_the_root");
+	CHECK(all[6].test_name == "test_steps");
 	for (Object *object : leaked) {
 		memdelete(object);
 	}

@@ -22,8 +22,8 @@ for file in sys.argv[1:]:
     if original == "":
         continue
 
-    EOL = "\r\n" if file.endswith((".csproj", ".sln", ".bat")) or file.startswith("dist/msvs") else "\n"
-    WANTS_BOM = file.endswith((".csproj", ".sln"))
+    EOL = "\r\n" if file.endswith((".sln", ".bat")) or file.startswith("dist/msvs") else "\n"
+    WANTS_BOM = file.endswith(".sln")
 
     revamp = EOL.join([line.rstrip("\n\r\t ") for line in original.splitlines(True)]).rstrip(EOL) + EOL
 
