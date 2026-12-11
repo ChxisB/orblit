@@ -13,6 +13,7 @@
 #include "editor/editor_string_names.h"
 #include "editor/script/graph_find_bar.h"
 #include "editor/script/graph_name_list.h"
+#include "editor/script/graph_open_scripts.h"
 #include "editor/script/graph_palette.h"
 #include "editor/script/graph_script_sidebar.h"
 #include "editor/script/graph_step_node.h"
@@ -21,17 +22,65 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_quick_open_dialog.h"
+#include "editor/widgets/editor_toolbar_group.h"
+#include "editor/widgets/tool_dock.h"
+#include "scene/resources/style_box_flat.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
+#include "scene/ui/flow_container.h" // IWYU pragma: keep. `ToolDock::get_flow` passes one as a `Control`.
 #include "scene/ui/graph_edit.h"
+#include "scene/ui/item_list.h"
 #include "scene/ui/label.h"
+#include "scene/ui/separator.h"
 #include "scene/ui/split_container.h"
+#include "scene/ui/tab_bar.h"
 #include "systems/display/display_system.h"
 
 namespace {
 
 // How far a duplicate sits from the steps it copies, in graph units.
 constexpr float DUPLICATE_OFFSET = 40;
+
+// The least room between two steps, in graph units.
+constexpr float STEP_GAP = 40;
+
+// The free spot nearest a step's own, beside, above or below a step already placed. The spot to the right
+// of the step that reaches furthest right is always free, so a spot is always found.
+// shortcut: cubic in the number of steps on one spot, fine for hand-built graphs; use a grid if a
+// generated graph piles hundreds of steps together.
+Point2 _find_free_spot(const Rect2 &p_step, const LocalVector<Rect2> &p_placed) {
+	const auto is_free = [&](const Point2 &p_at) {
+		// Half a unit short of the gap, so a spot one gap away stays free after it is rounded.
+		const Rect2 room = Rect2(p_at, p_step.size).grow(STEP_GAP - 0.5f);
+		for (const Rect2 &placed : p_placed) {
+			if (room.intersects(placed)) {
+				return false;
+			}
+		}
+		return true;
+	};
+	if (is_free(p_step.position)) {
+		return p_step.position;
+	}
+	Point2 best;
+	real_t best_distance = Math::INF;
+	for (const Rect2 &placed : p_placed) {
+		const Point2 spots[] = {
+			Point2(placed.position.x - STEP_GAP - p_step.size.x, p_step.position.y),
+			Point2(placed.get_end().x + STEP_GAP, p_step.position.y),
+			Point2(p_step.position.x, placed.position.y - STEP_GAP - p_step.size.y),
+			Point2(p_step.position.x, placed.get_end().y + STEP_GAP),
+		};
+		for (const Point2 &spot : spots) {
+			const real_t distance = spot.distance_squared_to(p_step.position);
+			if (distance < best_distance && is_free(spot)) {
+				best = spot;
+				best_distance = distance;
+			}
+		}
+	}
+	return best;
+}
 
 } // namespace
 
@@ -162,8 +211,14 @@ Point2 GraphScriptEditor::_get_selection_top_left() const {
 	return top_left;
 }
 
+// The status takes a line under the toolbar only while it has something to say.
+void GraphScriptEditor::_show_status(const String &p_text) {
+	status->set_text(p_text);
+	status->set_visible(!p_text.is_empty());
+}
+
 void GraphScriptEditor::_report(Error p_error) {
-	status->set_text(p_error == OK ? String() : vformat(TTR("Refused: %s."), error_names[p_error]));
+	_show_status(p_error == OK ? String() : vformat(TTR("Refused: %s."), error_names[p_error]));
 }
 
 Error GraphScriptEditor::_call_script(const String &p_method, const Array &p_args) {
@@ -226,6 +281,11 @@ void GraphScriptEditor::_on_script_changed() {
 	_queue_rebuild();
 }
 
+// The sidebar does not expand, so the split offset is its width. Every Graph tab reads this one width, so a drag holds when another graph opens.
+void GraphScriptEditor::_on_sidebar_dragged(int p_offset) {
+	EditorSettings::get_singleton()->set_project_metadata("graph_script", "sidebar_width", int(p_offset / EDSCALE));
+}
+
 // The settings hold the names a graph checks, so the script compiles again and an error a new name fixes goes away.
 void GraphScriptEditor::_on_settings_changed() {
 	if (edited_res.is_null()) {
@@ -235,7 +295,7 @@ void GraphScriptEditor::_on_settings_changed() {
 	const bool shows_error = status->get_text() == String(_find_function().get("error", String()));
 	edited_res->call("reload", true);
 	if (shows_error) {
-		status->set_text(String());
+		_show_status(String());
 	}
 	_queue_rebuild();
 }
@@ -310,16 +370,68 @@ void GraphScriptEditor::_rebuild() {
 	const Dictionary current = _find_function();
 	function = current.get("name", String());
 	sidebar->show_document(document, function);
+	_fill_function_tabs();
+	_fill_problems();
+	_update_open_scripts();
 
 	const Array wires = current.get("wires", Array());
 	_add_steps(current.get("steps", Array()), wires);
 	_add_wires(wires);
 	_restore_selection(selected);
+	_spread_steps();
+	_frame_steps();
 	_mark_bookmarks();
 
 	// A refusal stays up until the next edit, and a function that does not compile says why.
 	if (status->get_text().is_empty()) {
-		status->set_text(current.get("error", String()));
+		_show_status(current.get("error", String()));
+	}
+}
+
+// A function opens with its top-left step a margin in from the canvas's corner, so no step starts on the edge.
+// An empty function frames the origin. It waits for the steps to be drawn and for the canvas to have both sides,
+// because a canvas with no height clamps the view to its top.
+void GraphScriptEditor::_frame_steps() {
+	const Size2 size = graph->get_size();
+	if (!frame_pending || rebuild_queued || edited_res.is_null() || size.x <= 0 || size.y <= 0) {
+		return;
+	}
+	Vector2 top_left(Math::INF, Math::INF);
+	for (int i = 0; i < graph->get_child_count(); i++) {
+		if (const GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i))) {
+			top_left = top_left.min(node->get_position_offset());
+		}
+	}
+	if (!top_left.is_finite()) {
+		top_left = Vector2();
+	}
+	frame_pending = false;
+	const Vector2 view = top_left * graph->get_zoom() - Vector2(40, 40) * EDSCALE;
+	// The canvas clamps to the scroll range it had before these steps. The first call takes the new range, so the second lands.
+	graph->set_scroll_offset(view);
+	graph->set_scroll_offset(view);
+}
+
+// Steps that overlap move apart. Steps that are not selected are placed first, in the document's order, so
+// a step just dragged or pasted, which is selected, is the one that moves. A place found when the canvas is
+// drawn is saved with the next move, so opening a script does not change it.
+void GraphScriptEditor::_spread_steps() {
+	LocalVector<GraphStepNode *> order;
+	for (const bool selected : { false, true }) {
+		for (int i = 0; i < graph->get_child_count(); i++) {
+			GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i));
+			if (node && node->is_selected() == selected) {
+				order.push_back(node);
+			}
+		}
+	}
+	LocalVector<Rect2> placed;
+	for (GraphStepNode *node : order) {
+		// A node just added has not grown to its content yet.
+		const Size2 size = node->get_size().max(node->get_combined_minimum_size());
+		const Point2 spot = _find_free_spot(Rect2(node->get_position_offset(), size), placed).round();
+		node->set_position_offset(spot);
+		placed.push_back(Rect2(spot, size));
 	}
 }
 
@@ -445,6 +557,7 @@ void GraphScriptEditor::_on_function_picked(const String &p_function) {
 	}
 	function = p_function;
 	cursor = -1;
+	frame_pending = true;
 	_queue_rebuild();
 }
 
@@ -457,14 +570,14 @@ void GraphScriptEditor::_on_pins_requested(int p_step_id, int p_count) {
 }
 
 // A path comes from the project's files. Any other name comes from the list the script gives.
-void GraphScriptEditor::_on_pick_requested(int p_step_id, const String &p_parameter, const Point2i &p_at) {
+void GraphScriptEditor::_on_pick_requested(int p_step_id, const String &p_parameter) {
 	const Callable on_picked = callable_mp(this, &GraphScriptEditor::_on_name_picked).bind(p_step_id, p_parameter);
 	const Dictionary names = _find_step(p_step_id).get("names", Dictionary());
 	if (String(names.get(p_parameter, String())) == "file") {
 		EditorNode::get_singleton()->get_quick_open_dialog()->popup_dialog({ "Resource" }, on_picked);
 		return;
 	}
-	name_list->show_names(edited_res->call("get_parameter_names", function, p_step_id, p_parameter), p_at, on_picked);
+	name_list->show_names(vformat(TTR("Pick a value for %s"), p_parameter.capitalize()), edited_res->call("get_parameter_names", function, p_step_id, p_parameter), on_picked);
 }
 
 // A parameter holds the text of a value, so the name goes in quoted.
@@ -501,6 +614,7 @@ void GraphScriptEditor::_on_delete_nodes_request(const Array &p_nodes) {
 // A drag moves every selected step, and arranging moves them all, so each step that is not where the
 // document has it is sent in one edit.
 void GraphScriptEditor::_on_end_node_move() {
+	_spread_steps();
 	const String before = _get_snapshot();
 	for (int i = 0; i < graph->get_child_count(); i++) {
 		GraphStepNode *node = Object::cast_to<GraphStepNode>(graph->get_child(i));
@@ -624,6 +738,17 @@ void GraphScriptEditor::_on_duplicate_request() {
 void GraphScriptEditor::_notification(int p_what) {
 	if (p_what == NOTIFICATION_THEME_CHANGED) {
 		status->add_theme_color_override(SNAME("font_color"), get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
+		for (const KeyValue<Button *, StringName> &tool : tool_icons) {
+			tool.key->set_button_icon(get_editor_theme_icon(tool.value));
+		}
+		Ref<StyleBoxFlat> badge = memnew(StyleBoxFlat);
+		badge->set_bg_color(get_theme_color(SNAME("error_color"), EditorStringName(Editor)));
+		badge->set_corner_radius_all(6 * EDSCALE);
+		badge->set_content_margin_individual(4 * EDSCALE, 0, 4 * EDSCALE, 0);
+		problem_count->add_theme_style_override(CoreStringName(normal), badge);
+	} else if (p_what == NOTIFICATION_VISIBILITY_CHANGED && is_visible_in_stage()) {
+		// Scripts open and close while this tab is hidden.
+		_update_open_scripts();
 	}
 }
 
@@ -681,6 +806,200 @@ void GraphScriptEditor::tag_saved_version() {
 	saved_version = version;
 }
 
+// A tool shows only its icon, as in the World view's toolbar. Its name is the tooltip.
+Button *GraphScriptEditor::_add_graph_tool(BoxContainer *p_group, const StringName &p_icon, const String &p_name) {
+	Button *tool = memnew(Button);
+	tool->set_theme_type_variation(SceneStringName(FlatButton));
+	tool_icons.insert(tool, p_icon);
+	tool->set_tooltip_text(p_name);
+	tool->set_accessibility_name(p_name);
+	p_group->add_child(tool);
+	return tool;
+}
+
+// The tools float in pills at the foot of the canvas, like the World view's, so the canvas reaches the top of the tab.
+ToolDock *GraphScriptEditor::_make_tool_dock() {
+	ToolDock *dock = memnew(ToolDock);
+	dock->set_v_size_flags(SIZE_EXPAND_FILL);
+	dock->set_content(graph);
+
+	BoxContainer *edit = EditorToolbarGroup::create(dock->get_flow());
+	Button *add = _add_graph_tool(edit, SNAME("Add"), TTR("Add step"));
+	// Adding is the tool used most, so it keeps its words.
+	add->set_text(TTR("Add step"));
+	add->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_on_add_pressed));
+	undo_button = _add_graph_tool(edit, SNAME("UndoRedo"), TTR("Undo"));
+	undo_button->set_disabled(true);
+	undo_button->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_undo));
+	redo_button = _add_graph_tool(edit, SNAME("Redo"), TTR("Redo"));
+	redo_button->set_disabled(true);
+	redo_button->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_redo));
+	Button *find = _add_graph_tool(edit, SNAME("Search"), TTR("Find"));
+	find->set_tooltip_text(TTR("Find a step by name, go to one by number or walk the bookmarks"));
+	find->connect(SceneStringName(pressed), callable_mp(find_bar, &GraphFindBar::open));
+
+	BoxContainer *view = EditorToolbarGroup::create(dock->get_flow());
+	_add_graph_tool(view, SNAME("ZoomLess"), TTR("Zoom Out"))->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_zoom_by).bind(1 / graph->get_zoom_step()));
+	_add_graph_tool(view, SNAME("ZoomReset"), TTR("Reset Zoom"))->connect(SceneStringName(pressed), callable_mp(graph, &GraphEdit::set_zoom).bind(1.0));
+	_add_graph_tool(view, SNAME("ZoomMore"), TTR("Zoom In"))->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_zoom_by).bind(graph->get_zoom_step()));
+	Button *grid = _add_graph_tool(view, SNAME("GridToggle"), TTR("Show Grid"));
+	grid->set_toggle_mode(true);
+	grid->set_pressed(graph->is_showing_grid());
+	grid->connect(SceneStringName(toggled), callable_mp(graph, &GraphEdit::set_show_grid));
+	Button *snap = _add_graph_tool(view, SNAME("Snap"), TTR("Snap to Grid"));
+	snap->set_toggle_mode(true);
+	snap->set_pressed(graph->is_snapping_enabled());
+	snap->connect(SceneStringName(toggled), callable_mp(graph, &GraphEdit::set_snapping_enabled));
+	return dock;
+}
+
+// Zooms about the middle of the canvas, as the canvas's own zoom buttons do.
+void GraphScriptEditor::_zoom_by(float p_factor) {
+	graph->set_zoom_custom(graph->get_zoom() * p_factor, graph->get_size() / 2);
+}
+
+VBoxContainer *GraphScriptEditor::_make_rail() {
+	VBoxContainer *rail = memnew(VBoxContainer);
+	static const char *const icons[RAIL_CLOSED] = { "Script", "MemberMethod", "MemberProperty", "MemberSignal", "StatusWarning" };
+	const String names[RAIL_CLOSED] = { TTR("Open Scripts"), TTR("Functions"), TTR("Variables"), TTR("Signals"), TTR("Problems") };
+	for (int i = 0; i < RAIL_CLOSED; i++) {
+		rail_buttons[i] = _add_graph_tool(rail, icons[i], names[i]);
+		rail_buttons[i]->set_toggle_mode(true);
+		rail_buttons[i]->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_on_rail_pressed).bind(i));
+		if (i == RAIL_SCRIPTS) {
+			// The other panels are about this script, so a line parts them from the list of files.
+			rail->add_child(memnew(HSeparator));
+		}
+	}
+	problem_count = memnew(Label);
+	problem_count->set_mouse_filter(MOUSE_FILTER_IGNORE);
+	problem_count->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	problem_count->add_theme_font_size_override(SceneStringName(font_size), 10 * EDSCALE);
+	problem_count->add_theme_color_override(SceneStringName(font_color), Color(1, 1, 1));
+	problem_count->hide();
+	rail_buttons[RAIL_PROBLEMS]->add_child(problem_count);
+	problem_count->set_anchors_and_offsets_preset(PRESET_TOP_RIGHT);
+	problem_count->set_h_grow_direction(GROW_DIRECTION_BEGIN);
+	return rail;
+}
+
+// A second press on the open panel's icon closes the flyout, so the canvas can take the whole width.
+void GraphScriptEditor::_on_rail_pressed(int p_panel) {
+	_open_panel(p_panel == open_panel ? RAIL_CLOSED : RailPanel(p_panel));
+}
+
+void GraphScriptEditor::_open_panel(RailPanel p_panel) {
+	open_panel = p_panel;
+	for (int i = 0; i < RAIL_CLOSED; i++) {
+		rail_buttons[i]->set_pressed_no_signal(i == p_panel);
+	}
+	const bool members = p_panel >= RAIL_FUNCTIONS && p_panel <= RAIL_SIGNALS;
+	flyout->set_visible(p_panel != RAIL_CLOSED);
+	open_scripts->set_visible(p_panel == RAIL_SCRIPTS);
+	sidebar->set_visible(members);
+	problems->set_visible(p_panel == RAIL_PROBLEMS);
+	if (members) {
+		sidebar->show_group(GraphScriptSidebar::Group(p_panel - RAIL_FUNCTIONS));
+	}
+	_update_open_scripts();
+}
+
+void GraphScriptEditor::_update_open_scripts() {
+	if (open_panel == RAIL_SCRIPTS) {
+		open_scripts->update_list(edited_res);
+	}
+}
+
+void GraphScriptEditor::show_open_scripts() {
+	_open_panel(RAIL_SCRIPTS);
+}
+
+// A tab for each function, as a code editor has one for each file, so switching needs no panel open.
+Control *GraphScriptEditor::_make_function_bar() {
+	HBoxContainer *bar = memnew(HBoxContainer);
+	function_tabs = memnew(TabBar);
+	function_tabs->set_h_size_flags(SIZE_EXPAND_FILL);
+	function_tabs->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	function_tabs->set_accessibility_name(TTR("Functions"));
+	function_tabs->connect(SNAME("tab_changed"), callable_mp(this, &GraphScriptEditor::_on_function_tab_changed));
+	bar->add_child(function_tabs);
+	_add_graph_tool(bar, SNAME("Add"), TTR("Add Function"))->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_on_add_function));
+	return bar;
+}
+
+// Every rebuild makes the tabs again. Signals are held, so filling them does not pick a function.
+void GraphScriptEditor::_fill_function_tabs() {
+	function_tabs->set_block_signals(true);
+	function_tabs->clear_tabs();
+	const Array functions = document.get("functions", Array());
+	for (const Variant &entry : functions) {
+		const String name = Dictionary(entry).get("name", String());
+		function_tabs->add_tab(name);
+		if (name == function) {
+			function_tabs->set_current_tab(function_tabs->get_tab_count() - 1);
+		}
+	}
+	function_tabs->set_block_signals(false);
+}
+
+void GraphScriptEditor::_on_function_tab_changed(int p_tab) {
+	_on_function_picked(function_tabs->get_tab_title(p_tab));
+}
+
+// A function added from the tabs opens at once, because it is the one about to be edited.
+void GraphScriptEditor::_on_add_function() {
+	HashSet<String> taken;
+	for (int i = 0; i < function_tabs->get_tab_count(); i++) {
+		taken.insert(function_tabs->get_tab_title(i));
+	}
+	String name = "function";
+	for (int number = 2; taken.has(name); number++) {
+		name = vformat("function%d", number);
+	}
+	_run_edit("add_function", Array{ name });
+	_on_function_picked(name);
+}
+
+// Errors stop a function from compiling, so they come before the warnings.
+void GraphScriptEditor::_fill_problems() {
+	problems->clear();
+	const Array functions = document.get("functions", Array());
+	for (const Variant &entry : functions) {
+		const Dictionary each = entry;
+		const String error = each.get("error", String());
+		if (!error.is_empty()) {
+			_add_problem(each.get("name", String()), -1, error, SNAME("StatusError"));
+		}
+	}
+	const Array warnings = document.get("warnings", Array());
+	for (const Variant &entry : warnings) {
+		const Dictionary warning = entry;
+		_add_problem(warning.get("function", String()), warning.get("step", -1), warning.get("text", String()), SNAME("StatusWarning"));
+	}
+	const int count = problems->get_item_count();
+	problem_count->set_text(itos(count));
+	problem_count->set_visible(count > 0);
+}
+
+void GraphScriptEditor::_add_problem(const String &p_function, int p_step, const String &p_text, const StringName &p_icon) {
+	const String place = p_step >= 0 ? vformat(TTR("%s, step %d"), p_function, p_step) : p_function;
+	const String text = place.is_empty() ? p_text : vformat("%s: %s", place, p_text);
+	const int index = problems->add_item(text, get_editor_theme_icon(p_icon));
+	problems->set_item_tooltip(index, text);
+	problems->set_item_metadata(index, Array{ p_function, p_step });
+}
+
+// A problem about the whole script has no function to open.
+void GraphScriptEditor::_on_problem_picked(int p_index) {
+	const Array place = problems->get_item_metadata(p_index);
+	if (String(place[0]).is_empty()) {
+		return;
+	}
+	_on_function_picked(place[0]);
+	// Another function is drawn on the next frame, so its step is found after that.
+	callable_mp(this, &GraphScriptEditor::_reveal).call_deferred(int(place[1]));
+}
+
 GraphScriptEditor::GraphScriptEditor() {
 	// The Find button opens the bar, so the bar is made first and takes its place under the canvas.
 	GraphFindBar::Handlers find_handlers;
@@ -690,47 +1009,47 @@ GraphScriptEditor::GraphScriptEditor() {
 	find_handlers.step_bookmark = callable_mp(this, &GraphScriptEditor::_on_step_bookmark);
 	find_bar = memnew(GraphFindBar(find_handlers));
 
-	HBoxContainer *bar = memnew(HBoxContainer);
-	add_child(bar);
-
-	Button *add = memnew(Button);
-	add->set_text(TTR("Add step"));
-	add->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_on_add_pressed));
-	bar->add_child(add);
-
-	undo_button = memnew(Button);
-	undo_button->set_text(TTR("Undo"));
-	undo_button->set_disabled(true);
-	undo_button->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_undo));
-	bar->add_child(undo_button);
-
-	redo_button = memnew(Button);
-	redo_button->set_text(TTR("Redo"));
-	redo_button->set_disabled(true);
-	redo_button->connect(SceneStringName(pressed), callable_mp(this, &GraphScriptEditor::_redo));
-	bar->add_child(redo_button);
-
-	Button *find = memnew(Button);
-	find->set_text(TTR("Find"));
-	find->set_tooltip_text(TTR("Find a step by name, go to one by number or walk the bookmarks"));
-	find->connect(SceneStringName(pressed), callable_mp(find_bar, &GraphFindBar::open));
-	bar->add_child(find);
-
+	// A long error wraps on its own line rather than clip beside the buttons.
 	status = memnew(Label);
-	status->set_h_size_flags(SIZE_EXPAND_FILL);
-	status->set_clip_text(true);
-	bar->add_child(status);
+	status->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	status->hide();
+	add_child(status);
+
+	// The rail opens one panel beside the canvas, and the canvas takes the rest of the room.
+	HBoxContainer *body = memnew(HBoxContainer);
+	body->set_v_size_flags(SIZE_EXPAND_FILL);
+	add_child(body);
+	body->add_child(_make_rail());
 
 	HSplitContainer *split = memnew(HSplitContainer);
-	split->set_v_size_flags(SIZE_EXPAND_FILL);
-	add_child(split);
+	split->set_h_size_flags(SIZE_EXPAND_FILL);
+	split->set_split_offset(int(EditorSettings::get_singleton()->get_project_metadata("graph_script", "sidebar_width", 240)) * EDSCALE);
+	split->connect(SNAME("dragged"), callable_mp(this, &GraphScriptEditor::_on_sidebar_dragged));
+	body->add_child(split);
 
+	flyout = memnew(VBoxContainer);
+	// The value columns scroll sideways, so the panel can shrink to its names and give the canvas the room.
+	flyout->set_custom_minimum_size(Size2(160, 0) * EDSCALE);
+	split->add_child(flyout);
+	open_scripts = memnew(GraphOpenScripts);
+	open_scripts->set_v_size_flags(SIZE_EXPAND_FILL);
+	flyout->add_child(open_scripts);
 	sidebar = memnew(GraphScriptSidebar(callable_mp(this, &GraphScriptEditor::_run_edit), callable_mp(this, &GraphScriptEditor::_on_function_picked)));
-	sidebar->set_custom_minimum_size(Size2(300, 0) * EDSCALE);
-	split->add_child(sidebar);
+	sidebar->set_v_size_flags(SIZE_EXPAND_FILL);
+	flyout->add_child(sidebar);
+	problems = memnew(ItemList);
+	problems->set_v_size_flags(SIZE_EXPAND_FILL);
+	problems->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	problems->set_accessibility_name(TTR("Problems"));
+	problems->connect(SNAME("item_clicked"), callable_mp(this, &GraphScriptEditor::_on_problem_picked).unbind(2));
+	problems->connect(SNAME("item_activated"), callable_mp(this, &GraphScriptEditor::_on_problem_picked));
+	flyout->add_child(problems);
 
 	graph = memnew(GraphEdit);
-	graph->set_h_size_flags(SIZE_EXPAND_FILL);
+	// The canvas never closes up in a narrow tab. The sidebar gives way first, down to its own floor.
+	graph->set_custom_minimum_size(Size2(200, 0) * EDSCALE);
+	// The pills below hold the zoom and grid tools, so the canvas's own menu does not cover the first step.
+	graph->set_show_menu(false);
 	graph->set_right_disconnects(true);
 	graph->connect(SNAME("connection_request"), callable_mp(this, &GraphScriptEditor::_on_connection_request));
 	graph->connect(SNAME("disconnection_request"), callable_mp(this, &GraphScriptEditor::_on_disconnection_request));
@@ -738,12 +1057,18 @@ GraphScriptEditor::GraphScriptEditor() {
 	graph->connect(SNAME("connection_from_empty"), callable_mp(this, &GraphScriptEditor::_on_connection_from_empty));
 	graph->connect(SNAME("delete_nodes_request"), callable_mp(this, &GraphScriptEditor::_on_delete_nodes_request));
 	graph->connect(SNAME("end_node_move"), callable_mp(this, &GraphScriptEditor::_on_end_node_move));
+	graph->connect(SceneStringName(resized), callable_mp(this, &GraphScriptEditor::_frame_steps));
 	graph->connect(SNAME("popup_request"), callable_mp(this, &GraphScriptEditor::_on_popup_request));
 	graph->connect(SNAME("copy_nodes_request"), callable_mp(this, &GraphScriptEditor::_on_copy_request));
 	graph->connect(SNAME("cut_nodes_request"), callable_mp(this, &GraphScriptEditor::_on_cut_request));
 	graph->connect(SNAME("paste_nodes_request"), callable_mp(this, &GraphScriptEditor::_on_paste_request));
 	graph->connect(SNAME("duplicate_nodes_request"), callable_mp(this, &GraphScriptEditor::_on_duplicate_request));
-	split->add_child(graph);
+	VBoxContainer *canvas = memnew(VBoxContainer);
+	canvas->set_h_size_flags(SIZE_EXPAND_FILL);
+	canvas->add_child(_make_function_bar());
+	canvas->add_child(_make_tool_dock());
+	split->add_child(canvas);
+	_open_panel(open_panel);
 
 	add_child(find_bar);
 
