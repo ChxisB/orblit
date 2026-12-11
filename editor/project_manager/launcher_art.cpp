@@ -3,8 +3,8 @@
 
 #include "launcher_art.h"
 
-#include "editor/project_manager/lantern_cove.h"
-#include "scene/stage/viewport.h"
+#include "editor/project_manager/launcher_art.gen.h"
+#include "scene/resources/image_texture.h"
 
 namespace {
 
@@ -17,42 +17,50 @@ const Color WASH_BOTTOM = Color(0.03f, 0.03f, 0.04f, 0.94f);
 const float TOP_WASH_SHARE = 0.18f;
 const float BOTTOM_WASH_SHARE = 0.4f;
 
-} //namespace
-
-void LauncherArt::_redraw_cove() {
-	// A viewport cannot be empty, and the panel is empty while it is hidden.
-	viewport->set_size(Size2i(MAX(1, int(get_size().x)), MAX(1, int(get_size().y))));
-	// The cove holds still, so it is drawn once per size and not once per frame.
-	viewport->set_update_mode(SubViewport::UPDATE_ONCE);
+// The part of the picture that fills a panel of this size without stretching, centered.
+Rect2 cover_region(const Size2 &p_picture, const Size2 &p_panel) {
+	const float scale = MIN(p_picture.x / p_panel.x, p_picture.y / p_panel.y);
+	const Size2 region = p_panel * scale;
+	return Rect2((p_picture - region) / 2, region);
 }
 
+} //namespace
+
 void LauncherArt::_notification(int p_what) {
-	switch (p_what) {
-		case NOTIFICATION_RESIZED: {
-			_redraw_cove();
-		} break;
-
-		case NOTIFICATION_DRAW: {
-			const Size2 size = get_size();
-			draw_rect(Rect2(Vector2(), size), DUSK_TONE);
-			draw_texture_rect(viewport->get_texture(), Rect2(Vector2(), size));
-
-			const float top = size.y * TOP_WASH_SHARE;
-			const float bottom = size.y * BOTTOM_WASH_SHARE;
-			draw_polygon({ Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, top), Vector2(0, top) }, { WASH_TOP, WASH_TOP, WASH_CLEAR, WASH_CLEAR });
-			draw_polygon({ Vector2(0, size.y - bottom), Vector2(size.x, size.y - bottom), Vector2(size.x, size.y), Vector2(0, size.y) }, { WASH_CLEAR, WASH_CLEAR, WASH_BOTTOM, WASH_BOTTOM });
-		} break;
+	if (p_what != NOTIFICATION_DRAW) {
+		return;
 	}
+	const Size2 size = get_size();
+	draw_rect(Rect2(Vector2(), size), DUSK_TONE);
+	// The panel has no size while it is hidden.
+	if (picture.is_valid() && size.x > 0 && size.y > 0) {
+		draw_texture_rect_region(picture, Rect2(Vector2(), size), cover_region(picture->get_size(), size));
+	}
+
+	const float top = size.y * TOP_WASH_SHARE;
+	const float bottom = size.y * BOTTOM_WASH_SHARE;
+	draw_polygon({ Vector2(0, 0), Vector2(size.x, 0), Vector2(size.x, top), Vector2(0, top) }, { WASH_TOP, WASH_TOP, WASH_CLEAR, WASH_CLEAR });
+	draw_polygon({ Vector2(0, size.y - bottom), Vector2(size.x, size.y - bottom), Vector2(size.x, size.y), Vector2(0, size.y) }, { WASH_CLEAR, WASH_CLEAR, WASH_BOTTOM, WASH_BOTTOM });
+}
+
+Ref<Image> LauncherArt::load_picture() {
+	// The Image constructor that takes bytes tries PNG first and prints errors for a JPEG.
+	Vector<uint8_t> bytes;
+	bytes.resize(sizeof(launcher_art_jpg));
+	memcpy(bytes.ptrw(), launcher_art_jpg, sizeof(launcher_art_jpg));
+	Ref<Image> image;
+	image.instantiate();
+	image->load_jpg_from_buffer(bytes);
+	return image;
 }
 
 LauncherArt::LauncherArt() {
 	set_mouse_filter(MOUSE_FILTER_IGNORE);
+	// The picture is larger than most panels, so it is drawn smaller and needs mipmaps to stay sharp.
+	set_texture_filter(TEXTURE_FILTER_LINEAR_WITH_MIPMAPS);
 
-	viewport = memnew(SubViewport);
-	viewport->set_use_own_world_3d(true);
-	viewport->set_msaa_3d(Viewport::MSAA_4X);
-	viewport->set_disable_input(true);
-	viewport->set_update_mode(SubViewport::UPDATE_DISABLED);
-	add_child(viewport);
-	viewport->add_child(LanternCove::build());
+	const Ref<Image> image = load_picture();
+	ERR_FAIL_COND_MSG(image->is_empty(), "The launcher picture failed to decode.");
+	image->generate_mipmaps();
+	picture = ImageTexture::create_from_image(image);
 }
