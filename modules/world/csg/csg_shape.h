@@ -57,31 +57,20 @@ private:
 
 	Ref<ArrayMesh> root_mesh;
 
-	struct ShapeUpdateSurface {
-		Vector<Vector3> vertices;
-		Vector<Vector3> normals;
-		Vector<Vector2> uvs;
-		Vector<float> tans;
-		Ref<Material> material;
-		int last_added = 0;
-
-		Vector3 *verticesw = nullptr;
-		Vector3 *normalsw = nullptr;
-		Vector2 *uvsw = nullptr;
-		float *tansw = nullptr;
-	};
-
 #ifndef PHYSICS_SPATIAL_DISABLED
 	void _update_collision_faces();
 	bool _is_debug_collision_shape_visible();
 	void _update_debug_collision_shape();
 	void _clear_debug_collision_shape();
-	void _on_transform_changed();
+	void _sync_collision_transform();
+	void _create_collision_body();
+	void _free_collision_body();
 	Vector<Vector3> _get_brush_collision_faces();
 #endif // PHYSICS_SPATIAL_DISABLED
 
-	void _build_surfaces_smoothed(CSGBrush *in_brush, Vector<ShapeUpdateSurface> &out_surfaces, Vector<int> &out_face_count);
-	void _build_surfaces_default(CSGBrush *in_brush, Vector<ShapeUpdateSurface> &out_surfaces, Vector<int> &out_face_count);
+	CSGBrush *_combine_brushes();
+	void _parented();
+	void _unparented();
 	void _physics_debug_changed();
 
 protected:
@@ -169,23 +158,18 @@ class CSGCombiner3D : public CSGShape3D {
 
 private:
 	virtual CSGBrush *_build_brush() override;
-
-public:
-	CSGCombiner3D();
 };
 
 class CSGPrimitive3D : public CSGShape3D {
 	ORBLIT_CLASS(CSGPrimitive3D, CSGShape3D);
 
 protected:
-	bool flip_faces;
+	bool flip_faces = false;
 	static void register_members();
 
 public:
 	void set_flip_faces(bool in_invert);
 	bool get_flip_faces();
-
-	CSGPrimitive3D();
 };
 
 class CSGMesh3D : public CSGPrimitive3D {
@@ -214,10 +198,10 @@ class CSGSphere3D : public CSGPrimitive3D {
 	virtual CSGBrush *_build_brush() override;
 
 	Ref<Material> material;
-	bool smooth_faces;
-	float radius;
-	int radial_segments;
-	int rings;
+	bool smooth_faces = true;
+	float radius = 0.5;
+	int radial_segments = 12;
+	int rings = 6;
 
 protected:
 	static void register_members();
@@ -237,8 +221,6 @@ public:
 
 	void set_smooth_faces(bool in_smooth_faces);
 	bool get_smooth_faces() const;
-
-	CSGSphere3D();
 };
 
 class CSGBox3D : public CSGPrimitive3D {
@@ -257,8 +239,6 @@ public:
 
 	void set_material(const Ref<Material> &in_material);
 	Ref<Material> get_material() const;
-
-	CSGBox3D() {}
 };
 
 class CSGCylinder3D : public CSGPrimitive3D {
@@ -266,11 +246,11 @@ class CSGCylinder3D : public CSGPrimitive3D {
 	virtual CSGBrush *_build_brush() override;
 
 	Ref<Material> material;
-	float radius;
-	float height;
-	int sides;
-	bool cone;
-	bool smooth_faces;
+	float radius = 0.5;
+	float height = 2.0;
+	int sides = 8;
+	bool cone = false;
+	bool smooth_faces = true;
 
 protected:
 	static void register_members();
@@ -293,8 +273,6 @@ public:
 
 	void set_material(const Ref<Material> &in_material);
 	Ref<Material> get_material() const;
-
-	CSGCylinder3D();
 };
 
 class CSGTorus3D : public CSGPrimitive3D {
@@ -302,11 +280,11 @@ class CSGTorus3D : public CSGPrimitive3D {
 	virtual CSGBrush *_build_brush() override;
 
 	Ref<Material> material;
-	float inner_radius;
-	float outer_radius;
-	int sides;
-	int ring_sides;
-	bool smooth_faces;
+	float inner_radius = 0.5;
+	float outer_radius = 1.0;
+	int sides = 8;
+	int ring_sides = 6;
+	bool smooth_faces = true;
 
 protected:
 	static void register_members();
@@ -329,8 +307,6 @@ public:
 
 	void set_material(const Ref<Material> &in_material);
 	Ref<Material> get_material() const;
-
-	CSGTorus3D();
 };
 
 class CSGPolygon3D : public CSGPrimitive3D {
@@ -357,35 +333,36 @@ public:
 private:
 	virtual CSGBrush *_build_brush() override;
 
-	Vector<Vector2> polygon;
+	Vector<Vector2> polygon = { Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0) };
 	Ref<Material> material;
 
-	Mode mode;
+	Mode mode = MODE_DEPTH;
 
-	float depth;
+	float depth = 1.0;
 
-	float spin_degrees;
-	int spin_sides;
+	float spin_degrees = 360;
+	int spin_sides = 8;
 
 	EntityPath path_node;
-	PathIntervalType path_interval_type;
-	float path_interval;
-	float path_simplify_angle;
-	PathRotation path_rotation;
-	bool path_rotation_accurate;
-	bool path_local;
+	PathIntervalType path_interval_type = PATH_INTERVAL_DISTANCE;
+	float path_interval = 1.0;
+	float path_simplify_angle = 0.0;
+	PathRotation path_rotation = PATH_ROTATION_PATH_FOLLOW;
+	bool path_rotation_accurate = false;
+	bool path_local = false;
 
 	Path3D *path = nullptr;
 
-	bool smooth_faces;
-	bool path_continuous_u;
-	real_t path_u_distance;
-	bool path_joined;
+	bool smooth_faces = false;
+	bool path_continuous_u = true;
+	real_t path_u_distance = 1.0;
+	bool path_joined = false;
 
 	bool _is_editable_3d_polygon() const;
 	bool _has_editable_3d_polygon_no_depth() const;
 
 	void _watch_path();
+	void _unwatch_path();
 	void _path_changed();
 	void _path_exited();
 
@@ -445,8 +422,6 @@ public:
 
 	void set_material(const Ref<Material> &in_material);
 	Ref<Material> get_material() const;
-
-	CSGPolygon3D();
 };
 
 DECLARE_VARIANT_ENUM(CSGPolygon3D::Mode)

@@ -11,9 +11,6 @@
 class SurfaceTool : public RefCounted {
 	ORBLIT_CLASS(SurfaceTool, RefCounted);
 
-	static const uint32_t custom_mask[RenderingSystemEnums::ARRAY_CUSTOM_COUNT];
-	static const uint32_t custom_shift[RenderingSystemEnums::ARRAY_CUSTOM_COUNT];
-
 public:
 	struct Vertex {
 		uint32_t smooth_group = 0;
@@ -50,27 +47,6 @@ public:
 		SKIN_8_WEIGHTS
 	};
 
-	enum {
-		/* Do not move vertices that are located on the topological border (vertices on triangle edges that don't have a paired triangle). Useful for simplifying portions of the larger mesh. */
-		SIMPLIFY_LOCK_BORDER = 1 << 0, // From meshopt_SimplifyLockBorder
-		/* Improve simplification performance assuming input indices are a sparse subset of the mesh. Note that error becomes relative to subset extents. */
-		SIMPLIFY_SPARSE = 1 << 1, // From meshopt_SimplifySparse
-		/* Treat error limit and resulting error as absolute instead of relative to mesh extents. */
-		SIMPLIFY_ERROR_ABSOLUTE = 1 << 2, // From meshopt_SimplifyErrorAbsolute
-		/* Remove disconnected parts of the mesh during simplification incrementally, regardless of the topological restrictions inside components. */
-		SIMPLIFY_PRUNE = 1 << 3, // From meshopt_SimplifyPrune
-		/* Produce more regular triangle sizes and shapes during simplification, at some cost to geometric quality. */
-		SIMPLIFY_REGULARIZE = 1 << 4, // From meshopt_SimplifyRegularize
-		/* Allow collapses across attribute discontinuities, except for vertices that are tagged with 0x02 in vertex_lock. */
-		SIMPLIFY_PERMISSIVE = 1 << 5, // From meshopt_SimplifyPermissive
-	};
-
-	typedef size_t (*SimplifyFunc)(unsigned int *destination, const unsigned int *indices, size_t index_count, const float *vertex_positions, size_t vertex_count, size_t vertex_positions_stride, size_t target_index_count, float target_error, unsigned int options, float *out_error_arg);
-	static SimplifyFunc simplify_func;
-	typedef size_t (*SimplifyWithAttribFunc)(unsigned int *destination, const unsigned int *indices, size_t index_count, const float *vertex_data, size_t vertex_count, size_t vertex_stride, const float *attributes, size_t attribute_stride, const float *attribute_weights, size_t attribute_count, const unsigned char *vertex_lock, size_t target_index_count, float target_error, unsigned int options, float *result_error);
-	static SimplifyWithAttribFunc simplify_with_attrib_func;
-	typedef float (*SimplifyScaleFunc)(const float *vertex_positions, size_t vertex_count, size_t vertex_positions_stride);
-	static SimplifyScaleFunc simplify_scale_func;
 	static void strip_mesh_arrays(PackedVector3Array &out_vertices, PackedInt32Array &out_indices);
 
 private:
@@ -98,14 +74,6 @@ private:
 		static _FORCE_INLINE_ bool compare(const int *in_lhs, const int *in_rhs);
 	};
 
-	struct WeightSort {
-		int index = 0;
-		float weight = 0.0;
-		bool operator<(const WeightSort &in_right_arg) const {
-			return weight < in_right_arg.weight;
-		}
-	};
-
 	bool begun = false;
 	bool first = false;
 	Mesh::PrimitiveType primitive = Mesh::PRIMITIVE_LINES;
@@ -131,8 +99,19 @@ private:
 
 	CustomFormat last_custom_format[RenderingSystemEnums::ARRAY_CUSTOM_COUNT];
 
-	void _create_list_from_arrays(Array arr, LocalVector<Vertex> *out_vertex, LocalVector<int> *out_index_arg, uint64_t &lformat);
-	void _create_list(const Ref<Mesh> &in_existing, int in_surface, LocalVector<Vertex> *out_vertex, LocalVector<int> *out_index_arg, uint64_t &lformat);
+	static void _drop_repeated_triangles(PackedInt32Array &io_indices);
+
+	bool _accepts(uint64_t in_attribute) const;
+	bool _are_indices_valid() const;
+	int _get_influence_count() const;
+	uint64_t _get_skin_flag() const;
+	Variant _commit_array(Mesh::ArrayType in_type) const;
+
+	void _adopt_format(uint64_t in_added, uint64_t in_held);
+	void _append(const LocalVector<Vertex> &in_vertices, const LocalVector<int> &in_indices);
+	void _widen_skin();
+	void _apply_corner_tangents(const float *in_tangents, bool in_split);
+	void _smooth_normals(bool in_flip);
 
 	void _add_triangle_fan(const Vector<Vector3> &in_vertices, const Vector<Vector2> &in_uvs = Vector<Vector2>(), const Vector<Color> &in_colors = Vector<Color>(), const Vector<Vector2> &in_uv2s = Vector<Vector2>(), const Vector<Vector3> &in_normals = Vector<Vector3>(), const TypedArray<Plane> &in_tangents_arg = TypedArray<Plane>());
 
