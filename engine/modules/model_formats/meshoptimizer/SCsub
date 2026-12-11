@@ -14,7 +14,6 @@ thirdparty_dir = "#external_libs/meshoptimizer/"
 thirdparty_sources = [
     "allocator.cpp",
     "simplifier.cpp",
-    "tangentspace.cpp",
 ]
 thirdparty_sources = [thirdparty_dir + file for file in thirdparty_sources]
 

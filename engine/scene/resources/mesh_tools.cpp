@@ -6,6 +6,7 @@
 #include "core/containers/hashfuncs.h"
 #include "core/containers/local_vector.h"
 #include "core/error/error_macros.h"
+#include "core/math/math_funcs.h"
 #include "core/math/math_funcs_binary.h"
 
 #include <cfloat>
@@ -476,6 +477,168 @@ _NO_INLINE_ uint32_t number_first_uses(uint32_t *r_remap, Span<uint32_t> p_indic
 	return used_count;
 }
 
+// The tangent code works in float in every build, as the vertices do.
+struct Float3 final {
+	float x = 0.0f;
+	float y = 0.0f;
+	float z = 0.0f;
+};
+
+_FORCE_INLINE_ Float3 operator-(const Float3 &p_a, const Float3 &p_b) {
+	return { p_a.x - p_b.x, p_a.y - p_b.y, p_a.z - p_b.z };
+}
+_FORCE_INLINE_ Float3 operator*(const Float3 &p_a, float p_scale) {
+	return { p_a.x * p_scale, p_a.y * p_scale, p_a.z * p_scale };
+}
+_FORCE_INLINE_ float dot(const Float3 &p_a, const Float3 &p_b) {
+	return p_a.x * p_b.x + p_a.y * p_b.y + p_a.z * p_b.z;
+}
+_FORCE_INLINE_ Float3 cross(const Float3 &p_a, const Float3 &p_b) {
+	return { p_a.y * p_b.z - p_a.z * p_b.y, p_a.z * p_b.x - p_a.x * p_b.z, p_a.x * p_b.y - p_a.y * p_b.x };
+}
+_FORCE_INLINE_ Float3 load_float3(const float *p_values) {
+	return { p_values[0], p_values[1], p_values[2] };
+}
+
+// The vector at unit length, or zero for a vector too short to have a direction.
+_FORCE_INLINE_ Float3 normalized(const Float3 &p_vector) {
+	const float length_squared = dot(p_vector, p_vector);
+	return length_squared > FLT_MIN ? p_vector * (1.0f / Math::sqrt(length_squared)) : Float3();
+}
+
+// The part of p_vector across the unit p_normal, at unit length. A vector along the normal, or zero, gives zero.
+_FORCE_INLINE_ Float3 flatten(const Float3 &p_vector, const Float3 &p_normal) {
+	return normalized(p_vector - p_normal * dot(p_normal, p_vector));
+}
+
+// Any unit vector across p_normal, for a vertex that no face gives a tangent.
+Float3 get_any_tangent(const Float3 &p_normal) {
+	const Float3 axis = Math::abs(p_normal.x) < 0.9f ? Float3{ 1.0f, 0.0f, 0.0f } : Float3{ 0.0f, 1.0f, 0.0f };
+	return flatten(axis, p_normal);
+}
+
+// The unit direction in which U grows across a face. It is zero when the UVs enclose no area.
+struct FaceFrame final {
+	Float3 tangent;
+	// False where the UVs turn the face over, so its bitangent runs the other way.
+	bool keeps_winding = false;
+};
+
+FaceFrame get_face_frame(const TangentVertex &p_a, const TangentVertex &p_b, const TangentVertex &p_c) {
+	const Float3 edge1 = load_float3(p_b.position) - load_float3(p_a.position);
+	const Float3 edge2 = load_float3(p_c.position) - load_float3(p_a.position);
+	const float du1 = p_b.uv[0] - p_a.uv[0];
+	const float dv1 = p_b.uv[1] - p_a.uv[1];
+	const float du2 = p_c.uv[0] - p_a.uv[0];
+	const float dv2 = p_c.uv[1] - p_a.uv[1];
+	// Twice the signed area of the face in UV space. The vector below is that area times the position's change along U.
+	const float area = du1 * dv2 - du2 * dv1;
+	const Float3 along_u = edge1 * dv2 - edge2 * dv1;
+	const float length_squared = dot(along_u, along_u);
+	FaceFrame frame;
+	frame.keeps_winding = area > 0.0f;
+	// A face with two corners at one place, or in a line, has no plane to take a tangent from.
+	const Float3 normal = cross(edge1, edge2);
+	const bool is_flat = dot(normal, normal) <= FLT_EPSILON * FLT_EPSILON * dot(edge1, edge1) * dot(edge2, edge2);
+	if (!is_flat && Math::abs(area) > FLT_MIN && length_squared > FLT_MIN) {
+		frame.tangent = along_u * ((area > 0.0f ? 1.0f : -1.0f) / Math::sqrt(length_squared));
+	}
+	return frame;
+}
+
+// acos for a cosine from -1 to 1, as a seventh degree fit (Abramowitz and Stegun 4.4.46) with an error under 1e-7.
+// No branch depends on the value, as libm's acos takes a different path for each range of its input.
+_FORCE_INLINE_ float get_arc_cosine(float p_cosine) {
+	const float x = MIN(Math::abs(p_cosine), 1.0f);
+	float poly = -0.0012624911f;
+	poly = poly * x + 0.0066700901f;
+	poly = poly * x - 0.0170881256f;
+	poly = poly * x + 0.0308918810f;
+	poly = poly * x - 0.0501743046f;
+	poly = poly * x + 0.0889789874f;
+	poly = poly * x - 0.2145988016f;
+	poly = poly * x + 1.5707963050f;
+	const float angle = poly * Math::sqrt(1.0f - x);
+	return p_cosine < 0.0f ? float(Math::PI) - angle : angle;
+}
+
+// The angle of the face at a corner, measured across the vertex's normal.
+// An edge along the normal has no direction across it, and counts as a right angle.
+_FORCE_INLINE_ float get_corner_angle(const Float3 &p_corner, const Float3 &p_previous, const Float3 &p_next, const Float3 &p_normal) {
+	const Float3 previous_edge = p_previous - p_corner;
+	const Float3 next_edge = p_next - p_corner;
+	const Float3 previous = previous_edge - p_normal * dot(p_normal, previous_edge);
+	const Float3 next = next_edge - p_normal * dot(p_normal, next_edge);
+	const float lengths_squared = dot(previous, previous) * dot(next, next);
+	return get_arc_cosine(lengths_squared > FLT_MIN ? dot(previous, next) / Math::sqrt(lengths_squared) : 0.0f);
+}
+
+// The sums of the corner tangents, two for each distinct vertex of the remap, one for each winding. A sum is three floats.
+struct TangentSums final {
+	const TangentVertex *vertices = nullptr;
+	const uint32_t *indices = nullptr;
+	const uint32_t *remap = nullptr;
+	float *sums = nullptr;
+
+	// Adds a face's tangent to the sum of each corner's group, weighted by the angle at the corner.
+	// Leaves each corner's group, then its w, in the first and last of its four floats in r_tangents.
+	void add_face(uint32_t p_face, float *r_tangents) const {
+		const uint32_t *corners = indices + size_t(p_face) * 3;
+		const TangentVertex *vertices_of_face[3] = { vertices + corners[0], vertices + corners[1], vertices + corners[2] };
+		const FaceFrame frame = get_face_frame(*vertices_of_face[0], *vertices_of_face[1], *vertices_of_face[2]);
+		for (uint32_t c = 0; c < 3; c++) {
+			const TangentVertex &vertex = *vertices_of_face[c];
+			const Float3 normal = load_float3(vertex.normal);
+			const float angle = get_corner_angle(load_float3(vertex.position),
+					load_float3(vertices_of_face[(c + 2) % 3]->position), load_float3(vertices_of_face[(c + 1) % 3]->position), normal);
+			const Float3 share = flatten(frame.tangent, normal) * angle;
+			const uint32_t group = remap[corners[c]] * 2 + (frame.keeps_winding ? 1 : 0);
+			float *sum = sums + size_t(group) * 3;
+			sum[0] += share.x;
+			sum[1] += share.y;
+			sum[2] += share.z;
+			float *tangent = r_tangents + (size_t(p_face) * 3 + c) * 4;
+			memcpy(tangent, &group, sizeof(group));
+			tangent[3] = frame.keeps_winding ? 1.0f : -1.0f;
+		}
+	}
+};
+
+void normalize_sums(float *r_sums, size_t p_count) {
+	for (size_t i = 0; i < p_count; i++) {
+		float *sum = r_sums + i * 3;
+		const Float3 unit = normalized(load_float3(sum));
+		sum[0] = unit.x;
+		sum[1] = unit.y;
+		sum[2] = unit.z;
+	}
+}
+
+_FORCE_INLINE_ bool has_direction(const Float3 &p_vector) {
+	return dot(p_vector, p_vector) != 0.0f;
+}
+
+void write_corner_tangents(float *r_tangents, const TangentSums &p_sums, Span<uint32_t> p_indices) {
+	for (size_t corner = 0; corner < p_indices.size(); corner++) {
+		float *tangent = r_tangents + corner * 4;
+		uint32_t group;
+		memcpy(&group, tangent, sizeof(group));
+		Float3 result = load_float3(p_sums.sums + size_t(group) * 3);
+		const Float3 other_way = load_float3(p_sums.sums + size_t(group ^ 1) * 3);
+		if (!has_direction(result) && has_direction(other_way)) {
+			// A face that gives no tangent of its own takes the vertex's from the faces that turn the other way.
+			result = other_way;
+			tangent[3] = -tangent[3];
+		}
+		if (!has_direction(result)) {
+			result = get_any_tangent(load_float3(p_sums.vertices[p_indices.ptr()[corner]].normal));
+		}
+		tangent[0] = result.x;
+		tangent[1] = result.y;
+		tangent[2] = result.z;
+	}
+}
+
 } // namespace
 
 uint32_t generate_vertex_remap(uint32_t *r_remap, Span<uint32_t> p_indices, Span<uint8_t> p_vertices, uint32_t p_vertex_size) {
@@ -551,6 +714,43 @@ uint32_t optimize_vertex_fetch_remap(uint32_t *r_remap, Span<uint32_t> p_indices
 		used_count = number_first_uses(r_remap, chunk, used_count);
 	}
 	return used_count;
+}
+
+void generate_tangents(float *r_tangents, Span<uint32_t> p_indices, Span<TangentVertex> p_vertices) {
+	ERR_FAIL_COND(p_indices.size() % 3 != 0);
+	ERR_FAIL_COND(!are_indices_below(p_indices, p_vertices.size()));
+	if (p_indices.is_empty()) {
+		return;
+	}
+	LocalVector<uint32_t> remap;
+	remap.resize(p_vertices.size());
+	const Span<uint8_t> bytes(reinterpret_cast<const uint8_t *>(p_vertices.ptr()), p_vertices.size() * sizeof(TangentVertex));
+	const uint32_t distinct_count = generate_vertex_remap(remap.ptr(), p_indices, bytes, sizeof(TangentVertex));
+	ERR_FAIL_COND(distinct_count == 0);
+	// Two sums for each distinct vertex, one for each winding.
+	const size_t sum_count = size_t(distinct_count) * 2;
+	LocalVector<float> sums;
+	sums.resize(sum_count * 3);
+	memset(sums.ptr(), 0, sums.size() * sizeof(float));
+	TangentSums state;
+	state.vertices = p_vertices.ptr();
+	state.indices = p_indices.ptr();
+	state.remap = remap.ptr();
+	state.sums = sums.ptr();
+	for (uint32_t face = 0; face < p_indices.size() / 3; face++) {
+		state.add_face(face, r_tangents);
+	}
+	normalize_sums(sums.ptr(), sum_count);
+	write_corner_tangents(r_tangents, state, p_indices);
+}
+
+void generate_tangents(float *r_tangents, Span<TangentVertex> p_vertices) {
+	LocalVector<uint32_t> indices;
+	indices.resize(p_vertices.size());
+	for (uint32_t i = 0; i < indices.size(); i++) {
+		indices[i] = i;
+	}
+	generate_tangents(r_tangents, indices, p_vertices);
 }
 
 } // namespace MeshTools
