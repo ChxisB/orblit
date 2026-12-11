@@ -37,7 +37,8 @@ constexpr float MIN_NORMAL_COSINE = 0.2f;
 constexpr float ATTRIBUTE_UNIT = 0.03f;
 // With SIMPLIFY_REGULARIZE the squared length of the edge adds to the cost, times this.
 constexpr float REGULARIZE_WEIGHT = 0.1f;
-// Quadric layout: a symmetric 3x3 matrix, a vector, a constant and the area, then four floats for each attribute.
+// Quadric layout: a symmetric 3x3 matrix, a vector, a constant and the area, then four floats for each attribute, then the value
+// of each attribute at the wedge that owns the quadric, so that pricing a collapse reads one record for each wedge.
 constexpr uint32_t QUADRIC_MATRIX = 0;
 constexpr uint32_t QUADRIC_VECTOR = 6;
 constexpr uint32_t QUADRIC_CONSTANT = 9;
@@ -81,10 +82,12 @@ inline void grow_box(float *out_box, const V3 &in_point) {
 	}
 }
 
+// Walks to the root and halves the path on the way. Classes come from the mesh, so the walk skips the bounds check.
 inline uint32_t find_root(LocalVector<uint32_t> &out_parent, uint32_t in_class) {
-	while (out_parent[in_class] != in_class) {
-		out_parent[in_class] = out_parent[out_parent[in_class]];
-		in_class = out_parent[in_class];
+	uint32_t *parent = out_parent.ptr();
+	while (parent[in_class] != in_class) {
+		parent[in_class] = parent[parent[in_class]];
+		in_class = parent[in_class];
 	}
 	return in_class;
 }
@@ -138,6 +141,11 @@ float measure_box(const float *in_positions, uint32_t in_count, float *out_origi
 	return side > 0.0f && side <= FLT_MAX ? side : 1.0f;
 }
 
+// The attribute count of a simplifier whose loops read it at run time.
+constexpr uint32_t ANY_ATTRIBUTES = UINT32_MAX;
+
+// N is the number of attributes with a weight, or ANY_ATTRIBUTES. A fixed count lets the compiler unroll the attribute loops.
+template <uint32_t N>
 class Simplifier final {
 	uint32_t options = 0;
 	uint32_t goal = 0;
@@ -151,10 +159,11 @@ class Simplifier final {
 
 	const float *attributes = nullptr;
 	uint32_t attribute_stride = 0;
-	uint32_t dim = 0;
+	uint32_t attribute_count = 0;
 	uint32_t slots[MAX_ATTRIBUTES];
 	float weights_squared[MAX_ATTRIBUTES];
 	uint32_t quadric_stride = QUADRIC_ATTRIBUTES;
+	uint32_t attribute_offset = QUADRIC_ATTRIBUTES;
 
 	// A class is a position. A wedge is a class with one set of attributes, and the wedges of a class are consecutive.
 	LocalVector<ClassState> classes;
@@ -178,9 +187,13 @@ class Simplifier final {
 	// The mark that has_valid_link left on the neighbors of the position it checked, which share no face with the other end.
 	mutable uint32_t link_token = 0;
 
+	// A piece of the mesh shares no vertex with another. Each class has a parent on the way to the root that stands for its piece.
+	LocalVector<uint32_t> piece_parent;
+	LocalVector<uint32_t> piece_of_root;
+	LocalVector<float> component_cost;
+	// The live faces of each piece, listed when the first piece is removed.
 	LocalVector<uint32_t> component_start;
 	LocalVector<uint32_t> component_faces;
-	LocalVector<float> component_cost;
 
 	// Hands out a mark value that no entry of marks holds, and the value after it.
 	uint32_t take_marks() const {
@@ -205,7 +218,8 @@ class Simplifier final {
 		const float *position = get_state(in_class).position;
 		return { position[0], position[1], position[2] };
 	}
-	float get_attribute(uint32_t in_wedge, uint32_t in_slot) const { return attributes[uint64_t(wedge_vertex[in_wedge]) * attribute_stride + slots[in_slot]]; }
+	uint32_t get_dim() const { return N == ANY_ATTRIBUTES ? attribute_count : N; }
+	float get_attribute(uint32_t in_wedge, uint32_t in_slot) const { return get_quadric(in_wedge)[attribute_offset + in_slot]; }
 	const float *get_quadric(uint32_t in_wedge) const { return quadrics.ptr() + uint64_t(in_wedge) * quadric_stride; }
 	float *get_quadric(uint32_t in_wedge) { return quadrics.ptr() + uint64_t(in_wedge) * quadric_stride; }
 
@@ -219,9 +233,11 @@ class Simplifier final {
 	void build_quadrics();
 	void add_face_quadric(uint32_t in_face);
 	void lock_open_classes();
-	void label_components(LocalVector<uint32_t> &out_face_component);
-	void price_components(const LocalVector<uint32_t> &in_face_component);
-	void list_component_faces(const LocalVector<uint32_t> &in_face_component);
+	void join_pieces();
+	void label_components();
+	uint32_t find_component(uint32_t in_class);
+	void price_components();
+	void list_component_faces();
 	void build_components();
 
 	float get_shifted_error(const float *in_quadric, const V3 &in_shift, const float *in_delta_arg) const;
@@ -254,21 +270,25 @@ public:
 	uint32_t write(uint32_t *out_indices) const;
 };
 
-void Simplifier::set_up_attributes(const SimplifyMesh &in_mesh) {
+template <uint32_t N>
+void Simplifier<N>::set_up_attributes(const SimplifyMesh &in_mesh) {
 	attributes = in_mesh.attributes;
 	attribute_stride = in_mesh.attribute_weights.size();
 	for (uint32_t i = 0; i < attribute_stride; i++) {
 		const float weight = in_mesh.attribute_weights[i];
 		if (weight > 0.0f) {
-			slots[dim] = i;
-			weights_squared[dim] = weight * weight * ATTRIBUTE_UNIT * ATTRIBUTE_UNIT;
-			dim++;
+			slots[attribute_count] = i;
+			weights_squared[attribute_count] = weight * weight * ATTRIBUTE_UNIT * ATTRIBUTE_UNIT;
+			attribute_count++;
 		}
 	}
-	quadric_stride = QUADRIC_ATTRIBUTES + 4 * dim;
+	ASSERT_IN_DEV_BUILD(N == ANY_ATTRIBUTES || attribute_count == N);
+	attribute_offset = QUADRIC_ATTRIBUTES + 4 * get_dim();
+	quadric_stride = attribute_offset + get_dim();
 }
 
-void Simplifier::build_classes(const SimplifyMesh &in_mesh, LocalVector<uint32_t> &out_wedge_of) {
+template <uint32_t N>
+void Simplifier<N>::build_classes(const SimplifyMesh &in_mesh, LocalVector<uint32_t> &out_wedge_of) {
 	const uint32_t vertex_count = in_mesh.vertex_count;
 	LocalVector<uint32_t> class_of;
 	class_of.resize(vertex_count);
@@ -294,7 +314,7 @@ void Simplifier::build_classes(const SimplifyMesh &in_mesh, LocalVector<uint32_t
 		}
 	}
 
-	if (dim > 0) {
+	if (get_dim() > 0) {
 		build_wedges(class_of.ptr(), vertex_count, out_wedge_of);
 		return;
 	}
@@ -309,7 +329,8 @@ void Simplifier::build_classes(const SimplifyMesh &in_mesh, LocalVector<uint32_t
 }
 
 // Lists the used vertices by class. Class c owns out_order from out_first[c] up to out_first[c + 1].
-void Simplifier::group_vertices(const uint32_t *in_class_of, uint32_t in_vertex_count, LocalVector<uint32_t> &out_first, LocalVector<uint32_t> &out_order) const {
+template <uint32_t N>
+void Simplifier<N>::group_vertices(const uint32_t *in_class_of, uint32_t in_vertex_count, LocalVector<uint32_t> &out_first, LocalVector<uint32_t> &out_order) const {
 	out_first.resize_initialized(class_count + 1);
 	for (uint32_t v = 0; v < in_vertex_count; v++) {
 		if (in_class_of[v] != UNUSED_VERTEX) {
@@ -328,8 +349,9 @@ void Simplifier::group_vertices(const uint32_t *in_class_of, uint32_t in_vertex_
 	}
 }
 
-bool Simplifier::has_equal_attributes(uint32_t in_vertex_a, uint32_t in_vertex_b) const {
-	for (uint32_t k = 0; k < dim; k++) {
+template <uint32_t N>
+bool Simplifier<N>::has_equal_attributes(uint32_t in_vertex_a, uint32_t in_vertex_b) const {
+	for (uint32_t k = 0; k < get_dim(); k++) {
 		if (attributes[uint64_t(in_vertex_a) * attribute_stride + slots[k]] != attributes[uint64_t(in_vertex_b) * attribute_stride + slots[k]]) {
 			return false;
 		}
@@ -338,7 +360,8 @@ bool Simplifier::has_equal_attributes(uint32_t in_vertex_a, uint32_t in_vertex_b
 }
 
 // Returns the wedge from in_first_wedge on that holds the same attributes as the vertex, or NONE.
-uint32_t Simplifier::find_wedge(uint32_t in_first_wedge, uint32_t in_vertex) const {
+template <uint32_t N>
+uint32_t Simplifier<N>::find_wedge(uint32_t in_first_wedge, uint32_t in_vertex) const {
 	for (uint32_t w = in_first_wedge; w < wedge_class.size(); w++) {
 		if (has_equal_attributes(wedge_vertex[w], in_vertex)) {
 			return w;
@@ -348,7 +371,8 @@ uint32_t Simplifier::find_wedge(uint32_t in_first_wedge, uint32_t in_vertex) con
 }
 
 // Vertices at one position with equal attributes are one wedge. The wedges of a class get consecutive ids.
-void Simplifier::build_wedges(const uint32_t *in_class_of, uint32_t in_vertex_count, LocalVector<uint32_t> &out_wedge_of) {
+template <uint32_t N>
+void Simplifier<N>::build_wedges(const uint32_t *in_class_of, uint32_t in_vertex_count, LocalVector<uint32_t> &out_wedge_of) {
 	LocalVector<uint32_t> first;
 	LocalVector<uint32_t> order;
 	group_vertices(in_class_of, in_vertex_count, first, order);
@@ -371,7 +395,8 @@ void Simplifier::build_wedges(const uint32_t *in_class_of, uint32_t in_vertex_co
 	}
 }
 
-void Simplifier::build_faces(Span<uint32_t> in_indices_arg, const LocalVector<uint32_t> &in_wedge_of) {
+template <uint32_t N>
+void Simplifier<N>::build_faces(Span<uint32_t> in_indices_arg, const LocalVector<uint32_t> &in_wedge_of) {
 	corners.resize(in_indices_arg.size());
 	face_alive.resize_initialized(face_count);
 	for (uint32_t i = 0; i < in_indices_arg.size(); i++) {
@@ -402,7 +427,8 @@ void Simplifier::build_faces(Span<uint32_t> in_indices_arg, const LocalVector<ui
 	}
 }
 
-void Simplifier::add_face_quadric(uint32_t in_face) {
+template <uint32_t N>
+void Simplifier<N>::add_face_quadric(uint32_t in_face) {
 	const uint32_t wedges[3] = { get_corner(in_face * 3).wedge, get_corner(in_face * 3 + 1).wedge, get_corner(in_face * 3 + 2).wedge };
 	const V3 origin = get_position(get_corner_class(in_face * 3));
 	const V3 e1 = sub(get_position(get_corner_class(in_face * 3 + 1)), origin);
@@ -416,36 +442,45 @@ void Simplifier::add_face_quadric(uint32_t in_face) {
 	const float area = length * 0.5f;
 	const V3 unit = { normal.x / length, normal.y / length, normal.z / length };
 
-	float face[QUADRIC_ATTRIBUTES + 4 * MAX_ATTRIBUTES];
-	for (uint32_t i = 0; i < quadric_stride; i++) {
-		face[i] = 0.0f;
-	}
-	add_outer_product(face, unit, area);
-	face[QUADRIC_AREA] = area;
+	// A face plane passes through each corner's own origin, so it adds nothing to the vector and constant terms.
+	float matrix[6] = {};
+	add_outer_product(matrix, unit, area);
 	const V3 across1 = cross3(e2, normal);
 	const V3 across2 = cross3(normal, e1);
-	for (uint32_t k = 0; k < dim; k++) {
+	float gradients[3 * MAX_ATTRIBUTES];
+	for (uint32_t k = 0; k < get_dim(); k++) {
 		const float d1 = get_attribute(wedges[1], k) - get_attribute(wedges[0], k);
 		const float d2 = get_attribute(wedges[2], k) - get_attribute(wedges[0], k);
 		// The attribute changes by d1 along e1 and d2 along e2, and stays constant along the normal.
 		const V3 g = { (d1 * across1.x + d2 * across2.x) / length_squared, (d1 * across1.y + d2 * across2.y) / length_squared, (d1 * across1.z + d2 * across2.z) / length_squared };
 		const float weight = area * weights_squared[k];
-		add_outer_product(face, g, weight);
-		float *gradient = face + QUADRIC_ATTRIBUTES + 4 * k;
-		gradient[0] = weight * g.x;
-		gradient[1] = weight * g.y;
-		gradient[2] = weight * g.z;
+		add_outer_product(matrix, g, weight);
+		gradients[3 * k] = weight * g.x;
+		gradients[3 * k + 1] = weight * g.y;
+		gradients[3 * k + 2] = weight * g.z;
 	}
 	for (uint32_t corner = 0; corner < 3; corner++) {
 		float *quadric = get_quadric(wedges[corner]);
-		for (uint32_t i = 0; i < quadric_stride; i++) {
-			quadric[i] += face[i];
+		for (uint32_t i = 0; i < 6; i++) {
+			quadric[QUADRIC_MATRIX + i] += matrix[i];
+		}
+		quadric[QUADRIC_AREA] += area;
+		for (uint32_t k = 0; k < get_dim(); k++) {
+			for (uint32_t i = 0; i < 3; i++) {
+				quadric[QUADRIC_ATTRIBUTES + 4 * k + i] += gradients[3 * k + i];
+			}
 		}
 	}
 }
 
-void Simplifier::build_quadrics() {
+template <uint32_t N>
+void Simplifier<N>::build_quadrics() {
 	quadrics.resize_initialized(uint64_t(wedge_class.size()) * quadric_stride);
+	for (uint32_t w = 0; w < wedge_class.size(); w++) {
+		for (uint32_t k = 0; k < get_dim(); k++) {
+			get_quadric(w)[attribute_offset + k] = attributes[uint64_t(wedge_vertex[w]) * attribute_stride + slots[k]];
+		}
+	}
 	for (uint32_t f = 0; f < face_count; f++) {
 		if (face_alive[f]) {
 			add_face_quadric(f);
@@ -455,41 +490,51 @@ void Simplifier::build_quadrics() {
 
 // A position never moves when a neighbor joins it by a number of faces other than two, or by two faces of opposite winding
 // that turn the wrong way. That covers open edges, edges shared by many faces, and a position with too many wedges.
-void Simplifier::lock_open_classes() {
-	LocalVector<uint8_t> leaving;
-	LocalVector<uint8_t> arriving;
-	leaving.resize_initialized(class_count);
-	arriving.resize_initialized(class_count);
-	LocalVector<uint32_t> touched;
+template <uint32_t N>
+void Simplifier<N>::lock_open_classes() {
+	// The low half counts the faces that leave a position toward a neighbor, the high half the faces that arrive from it.
+	LocalVector<uint32_t> tally;
+	tally.resize_initialized(class_count);
+	// The neighbors one position touches, in the order of its faces: each face adds the class after and the class before.
+	LocalVector<uint32_t> after;
+	LocalVector<uint32_t> before;
+	after.resize(64);
+	before.resize(64);
 	for (uint32_t c = 0; c < class_count; c++) {
 		ClassState &state = get_state(c);
-		state.locked = state.wedge_count > MAX_WEDGES;
-		touched.clear();
-		for (uint32_t corner = get_state(c).head; corner != NONE; corner = get_corner(corner).next) {
-			const uint32_t next = get_corner_class(get_next_corner(corner));
-			const uint32_t prev = get_corner_class(get_prev_corner(corner));
-			touched.push_back(next);
-			touched.push_back(prev);
-			leaving[next]++;
-			arriving[prev]++;
+		uint32_t count = 0;
+		for (uint32_t corner = state.head; corner != NONE; corner = get_corner(corner).next) {
+			if (count == after.size()) {
+				after.resize(count * 2);
+				before.resize(count * 2);
+			}
+			after.ptr()[count] = get_corner_class(get_next_corner(corner));
+			before.ptr()[count] = get_corner_class(get_prev_corner(corner));
+			tally.ptr()[after.ptr()[count]] += 1;
+			tally.ptr()[before.ptr()[count]] += 0x10000;
+			count++;
 		}
-		for (const uint32_t x : touched) {
-			state.locked = state.locked || leaving[x] != 1 || arriving[x] != 1;
+		// Every neighbor after the position is also before it once, so checking those covers the neighbors before it.
+		bool open = state.wedge_count > MAX_WEDGES;
+		for (uint32_t i = 0; i < count; i++) {
+			open = open || tally.ptr()[after.ptr()[i]] != 0x10001;
+			tally.ptr()[after.ptr()[i]] = 0;
 		}
-		for (const uint32_t x : touched) {
-			leaving[x] = 0;
-			arriving[x] = 0;
+		for (uint32_t i = 0; i < count; i++) {
+			tally.ptr()[before.ptr()[i]] = 0;
 		}
+		state.locked = open;
 	}
 }
 
 // The mean squared error of the quadric at the shifted point, which is also the quadric's constant once it moves to that point.
-float Simplifier::get_shifted_error(const float *in_quadric, const V3 &in_shift, const float *in_delta_arg) const {
+template <uint32_t N>
+float Simplifier<N>::get_shifted_error(const float *in_quadric, const V3 &in_shift, const float *in_delta_arg) const {
 	const float *m = in_quadric + QUADRIC_MATRIX;
 	const float *b = in_quadric + QUADRIC_VECTOR;
 	const V3 ms = { m[0] * in_shift.x + m[1] * in_shift.y + m[2] * in_shift.z, m[1] * in_shift.x + m[3] * in_shift.y + m[4] * in_shift.z, m[2] * in_shift.x + m[4] * in_shift.y + m[5] * in_shift.z };
 	float error = in_quadric[QUADRIC_CONSTANT] + 2.0f * (b[0] * in_shift.x + b[1] * in_shift.y + b[2] * in_shift.z) + dot3(in_shift, ms);
-	for (uint32_t k = 0; k < dim; k++) {
+	for (uint32_t k = 0; k < get_dim(); k++) {
 		const float *g = in_quadric + QUADRIC_ATTRIBUTES + 4 * k;
 		const float gs = g[0] * in_shift.x + g[1] * in_shift.y + g[2] * in_shift.z;
 		error += in_delta_arg[k] * (2.0f * g[3] - 2.0f * gs + weights_squared[k] * in_quadric[QUADRIC_AREA] * in_delta_arg[k]);
@@ -498,13 +543,14 @@ float Simplifier::get_shifted_error(const float *in_quadric, const V3 &in_shift,
 }
 
 // Adds in_from to out_to after moving its origin by the shift and the attribute change.
-void Simplifier::add_shifted(float *out_to, const float *in_from, const V3 &in_shift, const float *in_delta_arg) const {
+template <uint32_t N>
+void Simplifier<N>::add_shifted(float *out_to, const float *in_from, const V3 &in_shift, const float *in_delta_arg) const {
 	const float *m = in_from + QUADRIC_MATRIX;
 	out_to[QUADRIC_CONSTANT] += get_shifted_error(in_from, in_shift, in_delta_arg);
 	out_to[QUADRIC_VECTOR] += in_from[QUADRIC_VECTOR] + m[0] * in_shift.x + m[1] * in_shift.y + m[2] * in_shift.z;
 	out_to[QUADRIC_VECTOR + 1] += in_from[QUADRIC_VECTOR + 1] + m[1] * in_shift.x + m[3] * in_shift.y + m[4] * in_shift.z;
 	out_to[QUADRIC_VECTOR + 2] += in_from[QUADRIC_VECTOR + 2] + m[2] * in_shift.x + m[4] * in_shift.y + m[5] * in_shift.z;
-	for (uint32_t k = 0; k < dim; k++) {
+	for (uint32_t k = 0; k < get_dim(); k++) {
 		const float *g = in_from + QUADRIC_ATTRIBUTES + 4 * k;
 		for (uint32_t i = 0; i < 3; i++) {
 			out_to[QUADRIC_VECTOR + i] -= in_delta_arg[k] * g[i];
@@ -515,7 +561,7 @@ void Simplifier::add_shifted(float *out_to, const float *in_from, const V3 &in_s
 		out_to[QUADRIC_MATRIX + i] += m[i];
 	}
 	out_to[QUADRIC_AREA] += in_from[QUADRIC_AREA];
-	for (uint32_t k = 0; k < dim; k++) {
+	for (uint32_t k = 0; k < get_dim(); k++) {
 		for (uint32_t i = 0; i < 3; i++) {
 			out_to[QUADRIC_ATTRIBUTES + 4 * k + i] += in_from[QUADRIC_ATTRIBUTES + 4 * k + i];
 		}
@@ -524,7 +570,8 @@ void Simplifier::add_shifted(float *out_to, const float *in_from, const V3 &in_s
 
 // Finds the wedge of in_to that each wedge of in_from joins, from the faces the two share. Fails when a wedge has no such face
 // or two faces disagree, because then the attributes around the edge do not line up.
-bool Simplifier::pair_wedges(uint32_t in_from, uint32_t in_to, uint32_t *out_target) const {
+template <uint32_t N>
+bool Simplifier<N>::pair_wedges(uint32_t in_from, uint32_t in_to, uint32_t *out_target) const {
 	const ClassState &from = get_state(in_from);
 	const uint32_t first = from.first_wedge;
 	const uint32_t count = from.wedge_count;
@@ -556,7 +603,8 @@ bool Simplifier::pair_wedges(uint32_t in_from, uint32_t in_to, uint32_t *out_tar
 	return true;
 }
 
-bool Simplifier::get_collapse_cost(uint32_t in_from, uint32_t in_to, float &out_cost) const {
+template <uint32_t N>
+bool Simplifier<N>::get_collapse_cost(uint32_t in_from, uint32_t in_to, float &out_cost) const {
 	uint32_t target[MAX_WEDGES];
 	if (!pair_wedges(in_from, in_to, target)) {
 		return false;
@@ -569,7 +617,7 @@ bool Simplifier::get_collapse_cost(uint32_t in_from, uint32_t in_to, float &out_
 	const ClassState &to = get_state(in_to);
 	const uint32_t first = from.first_wedge;
 	for (uint32_t i = 0; i < from.wedge_count; i++) {
-		for (uint32_t k = 0; k < dim; k++) {
+		for (uint32_t k = 0; k < get_dim(); k++) {
 			delta[k] = get_attribute(target[i], k) - get_attribute(first + i, k);
 		}
 		error += get_shifted_error(get_quadric(first + i), shift, delta);
@@ -588,7 +636,8 @@ bool Simplifier::get_collapse_cost(uint32_t in_from, uint32_t in_to, float &out_
 }
 
 // Makes the entry for the cheaper direction of an edge. Fails when neither direction can collapse within the limit.
-bool Simplifier::get_entry(uint32_t in_a_arg, uint32_t in_b_arg, QueueEntry &out_entry) const {
+template <uint32_t N>
+bool Simplifier<N>::get_entry(uint32_t in_a_arg, uint32_t in_b_arg, QueueEntry &out_entry) const {
 	float cost_ab = 0.0f;
 	float cost_ba = 0.0f;
 	const bool ab = !get_state(in_a_arg).locked && get_collapse_cost(in_a_arg, in_b_arg, cost_ab);
@@ -602,7 +651,8 @@ bool Simplifier::get_entry(uint32_t in_a_arg, uint32_t in_b_arg, QueueEntry &out
 }
 
 // True when moving in_from onto in_to turns a face around in_from too far, or folds it over.
-bool Simplifier::has_flip(uint32_t in_from, uint32_t in_to) const {
+template <uint32_t N>
+bool Simplifier<N>::has_flip(uint32_t in_from, uint32_t in_to) const {
 	const V3 from = get_position(in_from);
 	const V3 to = get_position(in_to);
 	for (uint32_t corner = get_state(in_from).head; corner != NONE; corner = get_corner(corner).next) {
@@ -626,7 +676,8 @@ bool Simplifier::has_flip(uint32_t in_from, uint32_t in_to) const {
 
 // The collapse may not join two corners of the surface that only touch: in_from and in_to may share only the two vertices
 // opposite their edge. A closed fan of three triangles on each side would also leave two copies of one triangle.
-bool Simplifier::has_valid_link(uint32_t in_from, uint32_t in_to) const {
+template <uint32_t N>
+bool Simplifier<N>::has_valid_link(uint32_t in_from, uint32_t in_to) const {
 	if (get_state(in_from).faces == 3 && get_state(in_to).faces == 3) {
 		return false;
 	}
@@ -634,8 +685,8 @@ bool Simplifier::has_valid_link(uint32_t in_from, uint32_t in_to) const {
 	link_token = near;
 	const uint32_t counted = near + 1;
 	for (uint32_t corner = get_state(in_from).head; corner != NONE; corner = get_corner(corner).next) {
-		marks[get_corner_class(get_next_corner(corner))] = near;
-		marks[get_corner_class(get_prev_corner(corner))] = near;
+		marks.ptr()[get_corner_class(get_next_corner(corner))] = near;
+		marks.ptr()[get_corner_class(get_prev_corner(corner))] = near;
 	}
 	uint32_t shared_faces = 0;
 	uint32_t shared_vertices = 0;
@@ -644,8 +695,8 @@ bool Simplifier::has_valid_link(uint32_t in_from, uint32_t in_to) const {
 		const uint32_t b = get_corner_class(get_prev_corner(corner));
 		shared_faces += (a == in_from || b == in_from) ? 1 : 0;
 		for (const uint32_t x : { a, b }) {
-			if (x != in_from && marks[x] == near) {
-				marks[x] = counted;
+			if (x != in_from && marks.ptr()[x] == near) {
+				marks.ptr()[x] = counted;
 				shared_vertices++;
 			}
 		}
@@ -653,7 +704,8 @@ bool Simplifier::has_valid_link(uint32_t in_from, uint32_t in_to) const {
 	return shared_faces == 2 && shared_vertices == 2;
 }
 
-void Simplifier::unlink_corner(uint32_t in_corner, uint32_t in_class) {
+template <uint32_t N>
+void Simplifier<N>::unlink_corner(uint32_t in_corner, uint32_t in_class) {
 	const uint32_t prev = get_corner(in_corner).prev;
 	const uint32_t next = get_corner(in_corner).next;
 	if (prev != NONE) {
@@ -667,7 +719,8 @@ void Simplifier::unlink_corner(uint32_t in_corner, uint32_t in_class) {
 }
 
 // The corner list of in_drained is being walked by the caller, who keeps it in order, so its corner stays where it is.
-void Simplifier::kill_face(uint32_t in_face, uint32_t in_drained) {
+template <uint32_t N>
+void Simplifier<N>::kill_face(uint32_t in_face, uint32_t in_drained) {
 	for (uint32_t k = 0; k < 3; k++) {
 		const uint32_t cls = get_corner_class(in_face * 3 + k);
 		if (cls != in_drained) {
@@ -679,14 +732,15 @@ void Simplifier::kill_face(uint32_t in_face, uint32_t in_drained) {
 	alive_indices -= 3;
 }
 
-void Simplifier::collapse(uint32_t in_from, uint32_t in_to, const uint32_t *in_target) {
+template <uint32_t N>
+void Simplifier<N>::collapse(uint32_t in_from, uint32_t in_to, const uint32_t *in_target) {
 	ClassState &from = get_state(in_from);
 	ClassState &to = get_state(in_to);
 	const uint32_t first = from.first_wedge;
 	const V3 shift = sub(get_position(in_to), get_position(in_from));
 	float delta[MAX_ATTRIBUTES];
 	for (uint32_t i = 0; i < from.wedge_count; i++) {
-		for (uint32_t k = 0; k < dim; k++) {
+		for (uint32_t k = 0; k < get_dim(); k++) {
 			delta[k] = get_attribute(in_target[i], k) - get_attribute(first + i, k);
 		}
 		add_shifted(get_quadric(in_target[i]), get_quadric(first + i), shift, delta);
@@ -722,7 +776,8 @@ void Simplifier::collapse(uint32_t in_from, uint32_t in_to, const uint32_t *in_t
 }
 
 // Collapses an edge from the queue if it still holds. Otherwise tries the other direction once, at that direction's own cost.
-void Simplifier::collapse_if_valid(const QueueEntry &in_entry) {
+template <uint32_t N>
+void Simplifier<N>::collapse_if_valid(const QueueEntry &in_entry) {
 	const uint32_t from = in_entry.from;
 	const uint32_t to = in_entry.to & ~LAST_TRY;
 	uint32_t target[MAX_WEDGES];
@@ -742,21 +797,26 @@ void Simplifier::collapse_if_valid(const QueueEntry &in_entry) {
 }
 
 // Queues the edges that the last collapse made. Its older edges keep their entries, which are priced again when they come up.
-void Simplifier::push_new_edges_of(uint32_t in_class) {
+template <uint32_t N>
+void Simplifier<N>::push_new_edges_of(uint32_t in_class) {
 	for (uint32_t corner = get_state(in_class).head; corner != NONE; corner = get_corner(corner).next) {
 		for (const uint32_t x : { get_corner_class(get_next_corner(corner)), get_corner_class(get_prev_corner(corner)) }) {
 			QueueEntry entry;
-			if (marks[x] == link_token && get_entry(in_class, x, entry)) {
+			if (marks.ptr()[x] == link_token && get_entry(in_class, x, entry)) {
 				queue_push(entry);
 			}
-			if (marks[x] == link_token) {
-				marks[x] = link_token + 1;
+			if (marks.ptr()[x] == link_token) {
+				marks.ptr()[x] = link_token + 1;
 			}
 		}
 	}
 }
 
-void Simplifier::prune_component(uint32_t in_component) {
+template <uint32_t N>
+void Simplifier<N>::prune_component(uint32_t in_component) {
+	if (component_start.is_empty()) {
+		list_component_faces();
+	}
 	for (uint32_t i = component_start[in_component]; i < component_start[in_component + 1]; i++) {
 		if (face_alive[component_faces[i]]) {
 			kill_face(component_faces[i], NONE);
@@ -764,106 +824,133 @@ void Simplifier::prune_component(uint32_t in_component) {
 	}
 }
 
-uint32_t Simplifier::get_bucket(float in_cost) const {
+template <uint32_t N>
+uint32_t Simplifier<N>::get_bucket(float in_cost) const {
 	uint32_t bits;
 	memcpy(&bits, &in_cost, sizeof(bits));
 	return MIN(bits >> BUCKET_SHIFT, uint32_t(bucket_head.size() - 1));
 }
 
-void Simplifier::queue_push(const QueueEntry &in_entry) {
+template <uint32_t N>
+void Simplifier<N>::queue_push(const QueueEntry &in_entry) {
 	const uint32_t bucket = get_bucket(in_entry.cost);
 	uint32_t slot = free_entry;
 	if (slot == NONE) {
 		slot = queue.size();
 		queue.push_back(in_entry);
 	} else {
-		free_entry = queue[slot].next;
-		queue[slot] = in_entry;
+		free_entry = queue.ptr()[slot].next;
+		queue.ptr()[slot] = in_entry;
 	}
-	queue[slot].next = bucket_head[bucket];
-	bucket_head[bucket] = slot;
+	queue.ptr()[slot].next = bucket_head.ptr()[bucket];
+	bucket_head.ptr()[bucket] = slot;
 	lowest_bucket = MIN(lowest_bucket, bucket);
 	queued_count++;
 }
 
-// Fills an empty queue with entries laid out in pop order, so that the first pops read memory in a line.
-void Simplifier::queue_fill(const LocalVector<QueueEntry> &in_entries) {
+// Fills an empty queue with entries laid out in pop order, so that the first pops read memory in a line. Only the buckets
+// between the cheapest and the dearest entry are counted, which is a small part of all buckets.
+template <uint32_t N>
+void Simplifier<N>::queue_fill(const LocalVector<QueueEntry> &in_entries) {
+	if (in_entries.is_empty()) {
+		return;
+	}
+	const QueueEntry *entries = in_entries.ptr();
+	const uint32_t entry_count = in_entries.size();
+	uint32_t low = UINT32_MAX;
+	uint32_t high = 0;
+	for (uint32_t i = 0; i < entry_count; i++) {
+		const uint32_t bucket = get_bucket(entries[i].cost);
+		low = MIN(low, bucket);
+		high = MAX(high, bucket);
+	}
+	const uint32_t span = high - low + 1;
 	LocalVector<uint32_t> start;
-	start.resize_initialized(bucket_head.size() + 1);
-	for (uint32_t i = 0; i < in_entries.size(); i++) {
-		start[get_bucket(in_entries[i].cost) + 1]++;
+	start.resize_initialized(span + 1);
+	uint32_t *starts = start.ptr();
+	for (uint32_t i = 0; i < entry_count; i++) {
+		starts[get_bucket(entries[i].cost) - low + 1]++;
 	}
-	for (uint32_t b = 0; b < bucket_head.size(); b++) {
-		start[b + 1] += start[b];
+	for (uint32_t b = 0; b < span; b++) {
+		starts[b + 1] += starts[b];
 	}
-	queue.resize(in_entries.size());
+	queue.resize(entry_count);
+	QueueEntry *ordered = queue.ptr();
 	LocalVector<uint32_t> cursor(start);
-	for (uint32_t i = 0; i < in_entries.size(); i++) {
-		queue[cursor[get_bucket(in_entries[i].cost)]++] = in_entries[i];
+	uint32_t *cursors = cursor.ptr();
+	for (uint32_t i = 0; i < entry_count; i++) {
+		const uint32_t b = get_bucket(entries[i].cost) - low;
+		const uint32_t slot = cursors[b]++;
+		ordered[slot] = entries[i];
+		ordered[slot].next = slot + 1 < starts[b + 1] ? slot + 1 : NONE;
 	}
-	for (uint32_t b = 0; b < bucket_head.size(); b++) {
-		if (start[b] == start[b + 1]) {
-			continue;
+	for (uint32_t b = 0; b < span; b++) {
+		if (starts[b] != starts[b + 1]) {
+			bucket_head.ptr()[low + b] = starts[b];
 		}
-		bucket_head[b] = start[b];
-		lowest_bucket = MIN(lowest_bucket, b);
-		for (uint32_t slot = start[b]; slot + 1 < start[b + 1]; slot++) {
-			queue[slot].next = slot + 1;
-		}
-		queue[start[b + 1] - 1].next = NONE;
 	}
-	queued_count = in_entries.size();
+	lowest_bucket = MIN(lowest_bucket, low);
+	queued_count = entry_count;
 }
 
-QueueEntry Simplifier::queue_pop() {
-	while (bucket_head[lowest_bucket] == NONE) {
+template <uint32_t N>
+QueueEntry Simplifier<N>::queue_pop() {
+	while (bucket_head.ptr()[lowest_bucket] == NONE) {
 		lowest_bucket++;
 	}
-	const uint32_t slot = bucket_head[lowest_bucket];
-	const QueueEntry entry = queue[slot];
-	bucket_head[lowest_bucket] = entry.next;
-	queue[slot].next = free_entry;
+	const uint32_t slot = bucket_head.ptr()[lowest_bucket];
+	const QueueEntry entry = queue.ptr()[slot];
+	bucket_head.ptr()[lowest_bucket] = entry.next;
+	queue.ptr()[slot].next = free_entry;
 	free_entry = slot;
 	queued_count--;
 	return entry;
 }
 
-// Numbers the pieces of the mesh, which share no vertex, in the order of their first face, and sizes component_cost to match.
-void Simplifier::label_components(LocalVector<uint32_t> &out_face_component) {
-	LocalVector<uint32_t> parent;
-	parent.resize(class_count);
+// Joins the three classes of each face, so that the classes of one piece end up under one root.
+template <uint32_t N>
+void Simplifier<N>::join_pieces() {
+	piece_parent.resize(class_count);
 	for (uint32_t c = 0; c < class_count; c++) {
-		parent[c] = c;
+		piece_parent[c] = c;
 	}
 	for (uint32_t f = 0; f < face_count; f++) {
 		if (face_alive[f]) {
-			parent[find_root(parent, get_corner_class(f * 3))] = find_root(parent, get_corner_class(f * 3 + 1));
-			parent[find_root(parent, get_corner_class(f * 3 + 1))] = find_root(parent, get_corner_class(f * 3 + 2));
+			const uint32_t root = find_root(piece_parent, get_corner_class(f * 3));
+			piece_parent.ptr()[find_root(piece_parent, get_corner_class(f * 3 + 1))] = root;
+			piece_parent.ptr()[find_root(piece_parent, get_corner_class(f * 3 + 2))] = root;
 		}
 	}
+}
 
-	LocalVector<uint32_t> component_of_root;
-	component_of_root.resize(class_count);
+template <uint32_t N>
+uint32_t Simplifier<N>::find_component(uint32_t in_class) {
+	return piece_of_root[find_root(piece_parent, in_class)];
+}
+
+// Numbers the pieces in the order of their first class, and sizes component_cost to match.
+template <uint32_t N>
+void Simplifier<N>::label_components() {
+	piece_of_root.resize(class_count);
 	for (uint32_t c = 0; c < class_count; c++) {
-		component_of_root[c] = NONE;
+		piece_of_root[c] = NONE;
 	}
-	out_face_component.resize_initialized(face_count);
 	uint32_t component_count = 0;
-	for (uint32_t f = 0; f < face_count; f++) {
-		if (!face_alive[f]) {
+	for (uint32_t c = 0; c < class_count; c++) {
+		if (get_state(c).faces == 0) {
 			continue;
 		}
-		uint32_t &component = component_of_root[find_root(parent, get_corner_class(f * 3))];
+		uint32_t &component = piece_of_root[find_root(piece_parent, c)];
 		if (component == NONE) {
 			component = component_count++;
 		}
-		out_face_component[f] = component;
 	}
 	component_cost.resize(component_count);
 }
 
 // Prices each piece at the square of its longest side.
-void Simplifier::price_components(const LocalVector<uint32_t> &in_face_component) {
+template <uint32_t N>
+void Simplifier<N>::price_components() {
 	const uint32_t component_count = component_cost.size();
 	LocalVector<float> boxes;
 	boxes.resize(component_count * 6);
@@ -873,11 +960,9 @@ void Simplifier::price_components(const LocalVector<uint32_t> &in_face_component
 			boxes[c * 6 + 3 + axis] = -FLT_MAX;
 		}
 	}
-	for (uint32_t f = 0; f < face_count; f++) {
-		if (face_alive[f]) {
-			for (uint32_t k = 0; k < 3; k++) {
-				grow_box(boxes.ptr() + in_face_component[f] * 6, get_position(get_corner_class(f * 3 + k)));
-			}
+	for (uint32_t c = 0; c < class_count; c++) {
+		if (get_state(c).faces != 0) {
+			grow_box(boxes.ptr() + find_component(c) * 6, get_position(c));
 		}
 	}
 	for (uint32_t c = 0; c < component_count; c++) {
@@ -890,13 +975,15 @@ void Simplifier::price_components(const LocalVector<uint32_t> &in_face_component
 	}
 }
 
-// Lists the live faces of each piece, so a removal can find them.
-void Simplifier::list_component_faces(const LocalVector<uint32_t> &in_face_component) {
+// Lists the live faces of each piece, so a removal can find them. A collapse joins two classes of one piece, so a live face
+// keeps the piece it started in.
+template <uint32_t N>
+void Simplifier<N>::list_component_faces() {
 	const uint32_t component_count = component_cost.size();
 	component_start.resize_initialized(component_count + 1);
 	for (uint32_t f = 0; f < face_count; f++) {
 		if (face_alive[f]) {
-			component_start[in_face_component[f] + 1]++;
+			component_start[find_component(get_corner_class(f * 3)) + 1]++;
 		}
 	}
 	for (uint32_t c = 0; c < component_count; c++) {
@@ -906,33 +993,35 @@ void Simplifier::list_component_faces(const LocalVector<uint32_t> &in_face_compo
 	LocalVector<uint32_t> cursor(component_start);
 	for (uint32_t f = 0; f < face_count; f++) {
 		if (face_alive[f]) {
-			component_faces[cursor[in_face_component[f]]++] = f;
+			component_faces[cursor[find_component(get_corner_class(f * 3))]++] = f;
 		}
 	}
 }
 
-void Simplifier::build_components() {
-	LocalVector<uint32_t> face_component;
-	label_components(face_component);
-	price_components(face_component);
-	list_component_faces(face_component);
+template <uint32_t N>
+void Simplifier<N>::build_components() {
+	join_pieces();
+	label_components();
+	price_components();
 }
 
 // Prices each edge that leaves the class toward a class with a higher number, so that each edge is priced once.
-void Simplifier::get_entries(uint32_t in_class, LocalVector<QueueEntry> &out_entries) const {
+template <uint32_t N>
+void Simplifier<N>::get_entries(uint32_t in_class, LocalVector<QueueEntry> &out_entries) const {
 	const uint32_t seen = take_marks();
 	for (uint32_t corner = get_state(in_class).head; corner != NONE; corner = get_corner(corner).next) {
 		for (const uint32_t x : { get_corner_class(get_next_corner(corner)), get_corner_class(get_prev_corner(corner)) }) {
 			QueueEntry entry;
-			if (x > in_class && marks[x] != seen && get_entry(in_class, x, entry)) {
+			if (x > in_class && marks.ptr()[x] != seen && get_entry(in_class, x, entry)) {
 				out_entries.push_back(entry);
 			}
-			marks[x] = seen;
+			marks.ptr()[x] = seen;
 		}
 	}
 }
 
-void Simplifier::build_queue() {
+template <uint32_t N>
+void Simplifier<N>::build_queue() {
 	queue.clear();
 	free_entry = NONE;
 	queued_count = 0;
@@ -949,7 +1038,7 @@ void Simplifier::build_queue() {
 	}
 	queue_fill(entries);
 	if (options & SIMPLIFY_PRUNE) {
-		for (uint32_t c = 0; c + 1 < component_start.size(); c++) {
+		for (uint32_t c = 0; c < component_cost.size(); c++) {
 			if (component_cost[c] <= limit) {
 				queue_push({ component_cost[c], c, PRUNE_TARGET, 0 });
 			}
@@ -958,7 +1047,8 @@ void Simplifier::build_queue() {
 }
 
 // Takes entries from the queue, cheapest first. Returns true when the goal is met, and false when the queue runs out.
-bool Simplifier::run_queue() {
+template <uint32_t N>
+bool Simplifier<N>::run_queue() {
 	while (queued_count > 0) {
 		if (alive_indices <= goal) {
 			return true;
@@ -985,7 +1075,8 @@ bool Simplifier::run_queue() {
 	return alive_indices <= goal;
 }
 
-void Simplifier::run() {
+template <uint32_t N>
+void Simplifier<N>::run() {
 	for (;;) {
 		build_queue();
 		const uint32_t before = collapse_count;
@@ -999,7 +1090,8 @@ void Simplifier::run() {
 	}
 }
 
-Simplifier::Simplifier(const SimplifyMesh &in_mesh, const SimplifyTarget &in_target) :
+template <uint32_t N>
+Simplifier<N>::Simplifier(const SimplifyMesh &in_mesh, const SimplifyTarget &in_target) :
 		options(in_target.options),
 		goal(in_target.index_count),
 		limit(in_target.error * in_target.error),
@@ -1019,7 +1111,8 @@ Simplifier::Simplifier(const SimplifyMesh &in_mesh, const SimplifyTarget &in_tar
 	}
 }
 
-uint32_t Simplifier::write(uint32_t *out_indices) const {
+template <uint32_t N>
+uint32_t Simplifier<N>::write(uint32_t *out_indices) const {
 	uint32_t count = 0;
 	for (uint32_t f = 0; f < face_count; f++) {
 		if (face_alive[f]) {
@@ -1051,6 +1144,24 @@ bool is_valid_mesh(const SimplifyMesh &in_mesh) {
 	return true;
 }
 
+template <uint32_t N>
+uint32_t simplify_with(uint32_t *out_indices, const SimplifyMesh &in_mesh, const SimplifyTarget &in_target, float *out_error_arg) {
+	Simplifier<N> simplifier(in_mesh, in_target);
+	simplifier.run();
+	if (out_error_arg) {
+		*out_error_arg = simplifier.get_error();
+	}
+	return simplifier.write(out_indices);
+}
+
+uint32_t count_attributes(const SimplifyMesh &in_mesh) {
+	uint32_t count = 0;
+	for (uint64_t i = 0; i < in_mesh.attribute_weights.size(); i++) {
+		count += in_mesh.attribute_weights[i] > 0.0f ? 1 : 0;
+	}
+	return count;
+}
+
 } // namespace simplify_detail
 
 uint32_t simplify(uint32_t *out_indices, const SimplifyMesh &in_mesh, const SimplifyTarget &in_target, float *out_error_arg) {
@@ -1065,12 +1176,17 @@ uint32_t simplify(uint32_t *out_indices, const SimplifyMesh &in_mesh, const Simp
 		}
 		return index_count;
 	}
-	simplify_detail::Simplifier simplifier(in_mesh, in_target);
-	simplifier.run();
-	if (out_error_arg) {
-		*out_error_arg = simplifier.get_error();
+	// Meshes without attributes, with normals, and with normals and colors cover almost every caller.
+	switch (simplify_detail::count_attributes(in_mesh)) {
+		case 0:
+			return simplify_detail::simplify_with<0>(out_indices, in_mesh, in_target, out_error_arg);
+		case 3:
+			return simplify_detail::simplify_with<3>(out_indices, in_mesh, in_target, out_error_arg);
+		case 6:
+			return simplify_detail::simplify_with<6>(out_indices, in_mesh, in_target, out_error_arg);
+		default:
+			return simplify_detail::simplify_with<simplify_detail::ANY_ATTRIBUTES>(out_indices, in_mesh, in_target, out_error_arg);
 	}
-	return simplifier.write(out_indices);
 }
 
 float get_simplify_scale(const float *in_positions, uint32_t in_vertex_count) {
