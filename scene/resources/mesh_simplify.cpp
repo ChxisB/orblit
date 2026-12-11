@@ -46,6 +46,15 @@ constexpr uint32_t QUADRIC_CONSTANT = 9;
 constexpr uint32_t QUADRIC_AREA = 10;
 constexpr uint32_t QUADRIC_ATTRIBUTES = 11;
 
+// A hint only. The run loop is bound by cache misses on a mesh far larger than the cache.
+inline void prefetch(const void *p_address) {
+#if defined(__GNUC__) || defined(__clang__)
+	__builtin_prefetch(p_address);
+#else
+	(void)p_address;
+#endif
+}
+
 struct V3 final {
 	float x;
 	float y;
@@ -263,6 +272,7 @@ class Simplifier final : public MeshSimplifier {
 	void queue_push(const QueueEntry &p_entry);
 	void queue_fill(const LocalVector<QueueEntry> &p_entries);
 	QueueEntry queue_pop();
+	void prefetch_following(const QueueEntry &p_entry) const;
 	void build_queue();
 	bool run_queue();
 
@@ -666,6 +676,9 @@ bool Simplifier<N>::has_flip(uint32_t p_from, uint32_t p_to) const {
 		}
 		const V3 pa = get_position(a);
 		const V3 pb = get_position(b);
+		// The neighbors' quadrics are priced next if this collapse goes through.
+		prefetch(get_quadric(get_state(a).first_wedge));
+		prefetch(get_quadric(get_state(b).first_wedge));
 		const V3 before = cross3(sub(pa, from), sub(pb, from));
 		const V3 after = cross3(sub(pa, to), sub(pb, to));
 		// The cosine of the turn is below the limit, compared without the square root.
@@ -1034,6 +1047,8 @@ void Simplifier<N>::build_queue() {
 	}
 	refused_count = 0;
 	LocalVector<QueueEntry> entries;
+	// A closed mesh has three edges for every two faces.
+	entries.reserve(uint64_t(face_count) * 3 / 2);
 	for (uint32_t a = 0; a < class_count; a++) {
 		if (get_state(a).faces != 0) {
 			get_entries(a, entries);
@@ -1049,6 +1064,33 @@ void Simplifier<N>::build_queue() {
 	}
 }
 
+// Starts loading what the next two entries of the bucket will read, so the loads overlap the work on the entry in hand.
+// A prune entry names a component, not two classes, so it has nothing to load.
+template <uint32_t N>
+void Simplifier<N>::prefetch_following(const QueueEntry &p_entry) const {
+	if (p_entry.next == NONE) {
+		return;
+	}
+	const QueueEntry &near_entry = queue.ptr()[p_entry.next];
+	if (near_entry.to != PRUNE_TARGET) {
+		const ClassState &from = get_state(near_entry.from);
+		const ClassState &to = get_state(near_entry.to & ~LAST_TRY);
+		if (from.head != NONE) {
+			prefetch(&get_corner(from.head));
+		}
+		if (to.head != NONE) {
+			prefetch(&get_corner(to.head));
+		}
+	}
+	if (near_entry.next != NONE) {
+		const QueueEntry &far_entry = queue.ptr()[near_entry.next];
+		if (far_entry.to != PRUNE_TARGET) {
+			prefetch(&get_state(far_entry.from));
+			prefetch(&get_state(far_entry.to & ~LAST_TRY));
+		}
+	}
+}
+
 // Takes entries from the queue, cheapest first. Returns true when the goal is met, and false when the queue runs out.
 template <uint32_t N>
 bool Simplifier<N>::run_queue() {
@@ -1057,6 +1099,7 @@ bool Simplifier<N>::run_queue() {
 			return true;
 		}
 		const QueueEntry entry = queue_pop();
+		prefetch_following(entry);
 		if (entry.to == PRUNE_TARGET) {
 			prune_component(entry.from);
 			worst_cost = entry.cost > worst_cost ? entry.cost : worst_cost;
