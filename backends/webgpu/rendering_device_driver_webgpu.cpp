@@ -319,8 +319,12 @@ RenderingDeviceDriver::TextureID RenderingDeviceDriverWebGPU::texture_create(con
 	view_desc.aspect = WebGPU::sampled_aspect(view_desc.format);
 
 	const bool is_3d = in_format_arg.texture_type == TEXTURE_TYPE_3D;
-	desc.width = in_format_arg.width;
-	desc.height = in_format_arg.height;
+	// WebGPU wants a compressed texture to be a whole number of blocks. A smaller image already fills one block.
+	uint32_t block_w = 0;
+	uint32_t block_h = 0;
+	get_compressed_image_format_block_dimensions(in_format_arg.format, block_w, block_h);
+	desc.width = STEPIFY(in_format_arg.width, block_w);
+	desc.height = STEPIFY(in_format_arg.height, block_h);
 	desc.depth_or_layers = is_3d ? in_format_arg.depth : in_format_arg.array_layers;
 	desc.mips = in_format_arg.mipmaps;
 	desc.samples = TEXTURE_SAMPLES_COUNT[in_format_arg.samples];
