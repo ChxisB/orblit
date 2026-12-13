@@ -12,6 +12,8 @@
 #include "core/input/input_event.h"
 #include "systems/audio/audio_system.h"
 
+class DisplaySystem;
+class DisplaySystemMacOS;
 class JoypadSDL;
 
 class OS_MacOS : public OS_Unix {
@@ -26,12 +28,6 @@ class OS_MacOS : public OS_Unix {
 
 	List<String> launch_service_args;
 
-	CGFloat _weight_to_ct(int in_weight) const;
-	CGFloat _stretch_to_ct(int in_stretch) const;
-	String _get_default_fontname(const String &in_font_name) const;
-
-	static _FORCE_INLINE_ String get_framework_executable(const String &in_path);
-
 protected:
 	const char *execpath = nullptr;
 	int argc = 0;
@@ -43,11 +39,21 @@ protected:
 	MainLoop *main_loop = nullptr;
 	CFRunLoopTimerRef wait_timer = nil;
 
+	void release_wait_timer();
+
+	mutable FILE *shell_env_pipe = nullptr;
+
 	virtual void initialize_core() override;
 	virtual void initialize() override;
 	virtual void finalize() override;
 
 	virtual void initialize_joypads() override;
+	void process_joypad_events();
+
+	// Runs Main::setup. Returns false, with the exit code set, when it failed.
+	bool setup_engine();
+	// Initializes the main loop and calls the step until it returns true, then finalizes the loop.
+	void run_engine_loop(bool (^in_step)());
 
 	virtual void set_main_loop(MainLoop *in_main_loop) override;
 	virtual void delete_main_loop() override;
@@ -73,7 +79,8 @@ public:
 	virtual void set_cmdline_platform_args(const List<String> &in_args);
 	virtual List<String> get_cmdline_platform_args() const override;
 
-	virtual void load_shell_environment() const override;
+	virtual void start_shell_environment_load() const override;
+	virtual void finish_shell_environment_load() const override;
 
 	virtual String get_name() const override;
 	virtual String get_distribution_name() const override;
@@ -164,6 +171,8 @@ class OS_MacOS_NSApp : public OS_MacOS {
 	CFRunLoopObserverRef pre_wait_observer = nil;
 
 	void terminate();
+	void install_frame_observer();
+	void process_frame(DisplaySystem *in_display, DisplaySystemMacOS *in_display_macos);
 
 public:
 	void start_main(); // Initializes and runs Orblit main loop.
