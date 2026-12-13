@@ -67,15 +67,18 @@ cause is unknown. It now counts non-zero exits.
   time in `Stage::initialize`, which enters and readies the editor UI tree,
   and then in `Stage::finalize`. That C++ editor UI is planned for removal,
   so it is not optimized here.
-- **A Finder launch adds about 0.6 s.** With `TERM` unset, the editor reads
+- **A Finder launch adds about 0.4 s.** With `TERM` unset, the editor reads
   the user's shell environment on start. The zsh profile alone takes 0.6 s
-  here, and the editor takes 0.6 to 0.7 s longer without `TERM`.
+  here. The shell runs while the display and renderer start, so the editor
+  takes 0.4 s longer without `TERM`.
 
 ## Change kept
 
 | Row | Before | After |
 | --- | --- | --- |
 | Test suite | 9.528 s (9.224 to 9.842) | 4.975 s (4.264 to 5.093) |
+| Windowed editor start, `TERM` unset, `--quit-after 3` | 1.650 s (1.52 to 1.83) | 1.370 s (1.32 to 1.47) |
+| Windowed editor start, `TERM` set, `--quit-after 3` | 1.020 s (0.93 to 1.35) | 0.948 s (0.93 to 0.99) |
 
 `[Logger][RotatedFileLogger] Rotates logs files` took 4.85 s of the 9.5 s. It
 slept 1.2 s four times. A log backup is named with a timestamp of one second
@@ -85,11 +88,17 @@ padded counter when the name exists, and the test no longer sleeps. The
 test failed before the change with 2 files where 3 were expected. The
 suite still has 1407 cases and 359,288 assertions, all passing.
 
+`OS_MacOS::start_shell_environment_load` starts the shell where the load used
+to run. `Main::start` calls `finish_shell_environment_load` to read the
+output and set the variables on the main thread. The windowed rows are the
+mean of five runs, alternating the old and new binary. The shell profile now
+reaches the tools the editor starts, but not the display server and
+renderer, which start before the join.
+
 ## Not changed
 
 | Candidate | Why it stays |
 | --- | --- |
-| Run the shell-environment load on a thread or lazily | `setenv` is not thread-safe, and the gain shows only on a Finder launch, which this machine could not test. |
 | A clock seam in `RotatedFileLogger` | The counter fixes the cause. A seam adds API only for a test. |
 | Web `optimize=speed` | It costs about 5 MiB of wasm per the note in `detect.py`, and no real-browser frame time exists to show a gain. |
 
