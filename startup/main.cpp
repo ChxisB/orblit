@@ -2647,7 +2647,7 @@ Error Main::setup(const char *execpath, int argc, char *argv[], bool p_second_ph
 	}
 #endif
 	if (load_shell_env) {
-		OS::get_singleton()->load_shell_environment();
+		OS::get_singleton()->start_shell_environment_load();
 	}
 
 	if (separate_thread_render == -1) {
@@ -3909,6 +3909,9 @@ int Main::start() {
 	OS::get_singleton()->benchmark_begin_measure("Startup", "Main::Start");
 
 	ERR_FAIL_COND_V(!_start_success, EXIT_FAILURE);
+
+	// The display and renderer start up while the shell runs. Nothing before this line launches a tool.
+	OS::get_singleton()->finish_shell_environment_load();
 
 	bool has_icon = false;
 	String positional_arg;

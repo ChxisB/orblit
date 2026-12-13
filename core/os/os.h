@@ -205,7 +205,10 @@ public:
 	virtual String get_environment(const String &p_var) const = 0;
 	virtual void set_environment(const String &p_var, const String &p_value) const = 0;
 	virtual void unset_environment(const String &p_var) const = 0;
-	virtual void load_shell_environment() const {}
+	// The load runs in a child process, so the start returns at once. The finish waits for it and
+	// sets the variables. Call the finish before anything that reads the environment.
+	virtual void start_shell_environment_load() const {}
+	virtual void finish_shell_environment_load() const {}
 
 	virtual String get_name() const = 0;
 	virtual String get_identifier() const;

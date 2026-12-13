@@ -249,30 +249,35 @@ List<String> OS_MacOS::get_cmdline_platform_args() const {
 	return List<String>(launch_service_args);
 }
 
-void OS_MacOS::load_shell_environment() const {
-	static bool shell_env_loaded = false;
-	if (unlikely(!shell_env_loaded)) {
-		shell_env_loaded = true;
-		if (OS::get_singleton()->has_environment("TERM") || OS::get_singleton()->has_environment("__ORBLIT_SHELL_ENV_SET")) {
-			return; // Already started from terminal, or other the instance with the shell environment, do nothing.
-		}
-		String pipe;
-		List<String> args;
-		args.push_back("-c");
-		args.push_back(". /etc/zshrc;. /etc/zprofile;. ~/.zshenv;. ~/.zshrc;. ~/.zprofile;env");
-		Error err = OS::get_singleton()->execute("zsh", args, &pipe);
-		if (err == OK) {
-			Vector<String> env_vars = pipe.split("\n");
-			for (const String &E : env_vars) {
-				Vector<String> tags = E.split("=", 2);
-				if (tags.size() != 2 || tags[0] == "SHELL" || tags[0] == "USER" || tags[0] == "COMMAND_MODE" || tags[0] == "TMPDIR" || tags[0] == "TERM_SESSION_ID" || tags[0] == "PWD" || tags[0] == "OLDPWD" || tags[0] == "SHLVL" || tags[0] == "HOME" || tags[0] == "DISPLAY" || tags[0] == "LOGNAME" || tags[0] == "TERM" || tags[0] == "COLORTERM" || tags[0] == "_" || tags[0].begins_with("__CF") || tags[0].begins_with("XPC_") || tags[0].begins_with("__ORBLIT")) {
-					continue;
-				}
-				OS::get_singleton()->set_environment(tags[0], tags[1]);
-			}
-		}
-		OS::get_singleton()->set_environment("__ORBLIT_SHELL_ENV_SET", "1");
+void OS_MacOS::start_shell_environment_load() const {
+	if (shell_env_pipe || has_environment("TERM") || has_environment("__ORBLIT_SHELL_ENV_SET")) {
+		return; // Already started, started from a terminal, or another instance already has the shell environment.
 	}
+	shell_env_pipe = popen("\"zsh\" \"-c\" \". /etc/zshrc;. /etc/zprofile;. ~/.zshenv;. ~/.zshrc;. ~/.zprofile;env\" 2>/dev/null", "r");
+}
+
+void OS_MacOS::finish_shell_environment_load() const {
+	if (!shell_env_pipe) {
+		return;
+	}
+	String pipe;
+	char buf[65535];
+	while (fgets(buf, sizeof(buf), shell_env_pipe)) {
+		String line;
+		pipe += line.append_utf8(buf) == OK ? line : String(buf); // If not valid UTF-8, decode as Latin-1.
+	}
+	pclose(shell_env_pipe);
+	shell_env_pipe = nullptr;
+
+	Vector<String> env_vars = pipe.split("\n");
+	for (const String &E : env_vars) {
+		Vector<String> tags = E.split("=", 2);
+		if (tags.size() != 2 || tags[0] == "SHELL" || tags[0] == "USER" || tags[0] == "COMMAND_MODE" || tags[0] == "TMPDIR" || tags[0] == "TERM_SESSION_ID" || tags[0] == "PWD" || tags[0] == "OLDPWD" || tags[0] == "SHLVL" || tags[0] == "HOME" || tags[0] == "DISPLAY" || tags[0] == "LOGNAME" || tags[0] == "TERM" || tags[0] == "COLORTERM" || tags[0] == "_" || tags[0].begins_with("__CF") || tags[0].begins_with("XPC_") || tags[0].begins_with("__ORBLIT")) {
+			continue;
+		}
+		set_environment(tags[0], tags[1]);
+	}
+	set_environment("__ORBLIT_SHELL_ENV_SET", "1");
 }
 
 String OS_MacOS::get_name() const {
