@@ -43,6 +43,8 @@ protected:
 	MainLoop *main_loop = nullptr;
 	CFRunLoopTimerRef wait_timer = nil;
 
+	mutable FILE *shell_env_pipe = nullptr;
+
 	virtual void initialize_core() override;
 	virtual void initialize() override;
 	virtual void finalize() override;
@@ -73,7 +75,8 @@ public:
 	virtual void set_cmdline_platform_args(const List<String> &in_args);
 	virtual List<String> get_cmdline_platform_args() const override;
 
-	virtual void load_shell_environment() const override;
+	virtual void start_shell_environment_load() const override;
+	virtual void finish_shell_environment_load() const override;
 
 	virtual String get_name() const override;
 	virtual String get_distribution_name() const override;
