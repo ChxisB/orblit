@@ -9,6 +9,9 @@ TEST_FORCE_LINK(test_hash_map)
 
 namespace TestHashMap {
 
+// Every Object and Entity embeds maps, so a larger map costs memory in every scene.
+static_assert(sizeof(HashMap<int, int>) <= 5 * sizeof(void *), "A HashMap must stay at five pointers.");
+
 TEST_CASE("[HashMap] List initialization") {
 	HashMap<int, String> map{ { 0, "A" }, { 1, "B" }, { 2, "C" }, { 3, "D" }, { 4, "E" } };
 
