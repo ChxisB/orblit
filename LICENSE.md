@@ -1,53 +1,47 @@
-MIT License
+Required Notice: Copyright (c) 2026-present Chris Beckett ([ChxisB/orblit](https://github.com) | https://orblitengine.com)
 
-Copyright (c) 2026-present Orblit Engine contributors.
+Licensor Line of Business: Orblit Engine (https://orblitengine.com)
 
-Copyright (c) 2026-present Chris Beckett.
+# Shield 1.0.0
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+Licensed under [Shield 1.0.0](https://polyformproject.org).
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+## Additional Permissions
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+### Contribution Permission
+
+Chris Beckett permits forking, building, testing, and editing this engine to submit fixes, docs, or features upstream to [ChxisB/orblit](https://github.com). Public forks kept for pull requests are allowed provided they are never shipped, branded, or operated as a separate engine, editor, framework, or product.
+
+### Additional Permission for Games
+
+Chris Beckett permits using, editing, shipping, and selling standalone games or interactive apps built with Orblit, including built-in level or mod tools for players of that title, even when Chris Beckett also releases games built with it. Engines, editors, libraries, frameworks, and tools for others to build games or interactive software remain excluded.
 
 ---
 
 ## Acknowledgements and Attributions
 
-Orblit Engine has been developed with reference to, and builds upon ideas and foundations from, existing open-source projects and established game development technologies.
+Orblit builds on earlier open work and ideas from established engines.
 
 ### wmoge
 
-Parts of the original development and architectural foundations of Orblit Engine were based on or derived from [wmoge](https://github.com/EgorOrachyov/wmoge), an open-source game engine created by Egor Orachyov.
+Parts of Orblit's early architecture derive from [wmoge](https://github.com), created by Egor Orachyov (MIT, 2023).
 
-We acknowledge and appreciate the work that went into wmoge and its contribution to the development of Orblit Engine.
+We appreciate the work behind wmoge and its role in Orblit's early development.
 
 ### Game Engine Inspiration
 
-Orblit Engine draws inspiration from several established game engines, including:
+Orblit takes ideas from three established engines:
 
-- [Unreal Engine 5](https://www.unrealengine.com/)
+- [Unreal 5](https://unrealengine.com)
 
-Inspiration for editor workflows, visual tools, rendering concepts and game development features.
-  
-- [Godot Engine](https://godotengine.org/)
+Reference for rendering, visual tooling, and editor workflows.
 
-Inspiration for editor design, usability, scene workflows and accessible game development tools.
-  
-- [Unity](https://unity.com/)
+- [Godot](https://godotengine.org)
 
-Inspiration for editor workflows, component-based development, extensibility and developer experience.
+Reference for scene layout, usability, and editor design.
 
-These engines have influenced certain design decisions, feature concepts and aspects of the overall user experience of Orblit Engine.
+- [Unity](https://unity.com)
+
+Reference for component design, extensions, and developer workflows.
+
+These projects shaped several design choices and user-facing features across Orblit.
