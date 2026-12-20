@@ -103,8 +103,11 @@ Vector<Vector<Point2>> chain_loops(const Vector<Edge> &in_edges) {
 
 real_t signed_area(const Vector<Point2> &in_loop) {
 	real_t twice = 0.0;
-	for (int i = 0; i < in_loop.size(); i++) {
-		twice += in_loop[i].cross(in_loop[(i + 1) % in_loop.size()]);
+	// MSVC reports a possible modulo by zero for a wrapped index, so keep the last point.
+	Point2 previous = in_loop.is_empty() ? Point2() : in_loop[in_loop.size() - 1];
+	for (const Point2 &point : in_loop) {
+		twice += previous.cross(point);
+		previous = point;
 	}
 	return twice / 2.0;
 }
