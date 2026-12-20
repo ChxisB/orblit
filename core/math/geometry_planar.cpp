@@ -9,10 +9,133 @@ ORBLIT_GCC_WARNING_PUSH_AND_IGNORE("-Walloc-zero")
 #include <plugins/clipper2/include/clipper2/clipper.h>
 ORBLIT_GCC_WARNING_POP
 #include <plugins/misc/polypartition.h>
-#define STB_RECT_PACK_IMPLEMENTATION
-#include <plugins/misc/stb_rect_pack.h>
 
 const int clipper_precision = 5; // Based on CMP_EPSILON.
+
+namespace {
+
+// The top edge of what is packed so far, as flat steps from left to right.
+class Skyline {
+public:
+	struct Step {
+		int x;
+		int y;
+		int width;
+	};
+
+	// Where a rect would rest, and the space it would seal off under itself.
+	struct Spot {
+		int first = -1;
+		int y = INT32_MAX;
+		int64_t waste = INT64_MAX;
+
+		[[nodiscard]] bool beats(const Spot &in_other) const {
+			return y != in_other.y ? y < in_other.y : waste < in_other.waste;
+		}
+	};
+
+	explicit Skyline(const Size2i &in_size) :
+			size(in_size) {
+		steps.push_back({ 0, 0, in_size.width });
+	}
+
+	// The lowest place that fits, then the one that wastes least, then the leftmost.
+	[[nodiscard]] Spot find(const Size2i &in_rect) const {
+		Spot best;
+		const int ceiling = size.height - in_rect.height;
+		for (int i = 0; i < steps.size() && steps[i].x + in_rect.width <= size.width; i++) {
+			const int limit = MIN(best.y, ceiling);
+			const Spot spot = _rest_at(i, in_rect.width, limit);
+			if (spot.y <= ceiling && spot.beats(best)) {
+				best = spot;
+			}
+		}
+		return best;
+	}
+
+	/// Raises the outline over a rect placed at in_spot and returns its left edge.
+	int place(const Spot &in_spot, const Size2i &in_rect) {
+		const int first = in_spot.first;
+		const Step top = { steps[first].x, in_spot.y + in_rect.height, in_rect.width };
+		_replace(first, _cover(first, top.x + top.width), top);
+		// Joining steps of one height keeps the search short.
+		_level(first);
+		if (first > 0) {
+			_level(first - 1);
+		}
+		return top.x;
+	}
+
+private:
+	Vector<Step> steps;
+	Size2i size;
+
+	// The resting place of a rect whose left edge is that of step in_first.
+	// Measuring stops once it is higher than in_limit.
+	Spot _rest_at(int in_first, int in_width, int in_limit) const {
+		const int right = steps[in_first].x + in_width;
+		int y = 0;
+		int64_t under = 0;
+		for (int i = in_first; i < steps.size() && steps[i].x < right && y <= in_limit; i++) {
+			const int overlap = MIN(steps[i].x + steps[i].width, right) - steps[i].x;
+			y = MAX(y, steps[i].y);
+			under += int64_t(overlap) * steps[i].y;
+		}
+		return { in_first, y, int64_t(in_width) * y - under };
+	}
+
+	// Trims the step the right edge falls inside, and returns its index. The
+	// steps from in_first up to it are fully covered.
+	int _cover(int in_first, int in_right) {
+		int end = in_first;
+		while (end < steps.size() && steps[end].x + steps[end].width <= in_right) {
+			end++;
+		}
+		if (end < steps.size()) {
+			Step &tail = steps.write[end];
+			tail.width -= in_right - tail.x;
+			tail.x = in_right;
+		}
+		return end;
+	}
+
+	// Puts one step where those from in_first to in_end were.
+	void _replace(int in_first, int in_end, const Step &in_step) {
+		if (in_end == in_first) {
+			steps.insert(in_first, in_step);
+			return;
+		}
+		Step *all = steps.ptrw();
+		all[in_first] = in_step;
+		const int gone = in_end - in_first - 1;
+		if (gone > 0) {
+			memmove(all + in_first + 1, all + in_end, (steps.size() - in_end) * sizeof(Step));
+			steps.resize(steps.size() - gone);
+		}
+	}
+
+	void _level(int in_at) {
+		if (in_at + 1 < steps.size() && steps[in_at].y == steps[in_at + 1].y) {
+			steps.write[in_at].width += steps[in_at + 1].width;
+			steps.remove_at(in_at + 1);
+		}
+	}
+};
+
+struct Waiting {
+	Size2i size;
+	int index;
+
+	// Tall first, then wide, so the outline stays low and even.
+	bool operator<(const Waiting &in_other) const {
+		if (size.height != in_other.size.height) {
+			return size.height > in_other.size.height;
+		}
+		return size.width != in_other.size.width ? size.width > in_other.size.width : index < in_other.index;
+	}
+};
+
+} // namespace
 
 void Geometry2D::merge_many_polygons(const Vector<Vector<Vector2>> &in_polygons, Vector<Vector<Vector2>> &out_out_polygons, Vector<Vector<Vector2>> &out_out_holes) {
 	using namespace Clipper2Lib;
@@ -343,33 +466,25 @@ Vector<Vector<Point2>> Geometry2D::_polypath_offset(const Vector<Point2> &in_pol
 }
 
 Vector<Vector3i> Geometry2D::partial_pack_rects(const Vector<Vector2i> &in_sizes, const Size2i &in_atlas_size) {
-	Vector<stbrp_node> nodes;
-	nodes.resize(in_atlas_size.width);
-	memset(nodes.ptrw(), 0, sizeof(stbrp_node) * nodes.size());
-
-	stbrp_context context;
-	stbrp_init_target(&context, in_atlas_size.width, in_atlas_size.height, nodes.ptrw(), in_atlas_size.width);
-
-	Vector<stbrp_rect> rects;
-	rects.resize(in_sizes.size());
-
+	Vector<Waiting> order;
+	order.resize(in_sizes.size());
 	for (int i = 0; i < in_sizes.size(); i++) {
-		rects.write[i].id = i;
-		rects.write[i].w = in_sizes[i].width;
-		rects.write[i].h = in_sizes[i].height;
-		rects.write[i].x = 0;
-		rects.write[i].y = 0;
-		rects.write[i].was_packed = 0;
+		order.write[i] = { in_sizes[i], i };
 	}
+	order.sort();
 
-	stbrp_pack_rects(&context, rects.ptrw(), rects.size());
-
+	// Each result is a position, and 1 when the rect fitted.
 	Vector<Vector3i> ret;
 	ret.resize(in_sizes.size());
-
-	for (int i = 0; i < in_sizes.size(); i++) {
-		ret.write[rects[i].id] = Vector3i(rects[i].x, rects[i].y, rects[i].was_packed != 0 ? 1 : 0);
+	Skyline skyline(in_atlas_size);
+	for (const Waiting &rect : order) {
+		const Skyline::Spot spot = skyline.find(rect.size);
+		if (spot.first >= 0) {
+			const int x = skyline.place(spot, rect.size);
+			ret.write[rect.index] = Vector3i(x, spot.y, 1);
+		} else {
+			ret.write[rect.index] = Vector3i();
+		}
 	}
-
 	return ret;
 }
