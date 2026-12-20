@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Ground3D" inherits="Entity3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Entity for sculpted 3D terrain made of sparse tiles.
+	</brief_description>
+	<description>
+		A [Ground3D] holds a sparse map of [GroundTile]s. Tile [code](0, 0)[/code] covers the texels from [code]0[/code] to [member tile_size] - 1 on the X and Z axes. A tile may be missing, and a missing tile has no ground.
+		One texel is one vertex, and neighboring texels are [member vertex_spacing] units apart.
+		All tiles of a [Ground3D] have the same size. Tile coordinates run from [code]-64[/code] to [code]63[/code] on each axis, and one ground holds at most 1024 tiles.
+		The ground draws itself once the node is ready. It is one mesh that follows the camera, in rings that each have cells twice as wide as the ring inside. The ground reaches 4096 times [member vertex_spacing] from the camera. The heights, cover and colors stay on the graphics card, and editing a tile uploads only that tile.
+		Without a [member palette] the surface has one plain color. With a palette, each pixel reads the cover and color of the four texels around it and mixes what they say, so an edge between two textures does not step at the size of a texel. A cover texel gives a base slot, an overlay slot, a blend between them, a turn of the texture and a scale. The color layer tints the result, by its alpha. A texel with the hole flag cuts the surface, at the size of one texel.
+		Where a tile is missing, the edge of the ground can fall short of the tile border by up to one cell of the ring that draws it.
+		The ground is solid to 3D physics. Each tile has one static body with one height map shape, so editing a tile changes the shape of that tile only. A tile also shares its first row and column of samples with the tiles before it, so an edit there refreshes those tiles too. A hole texel and a missing tile are gaps, and a ray or a body passes through them. The bodies follow the world, the transform and the [member collision_layer] of this node. A ray result names this node as the collider.
+		The ground can scatter props, such as grass or rocks, over its surface. Each [GroundProp] in [member props] is a mesh and the rules for placing it. A prop is named by its place in the list. [method scatter] adds instances inside a circle and [method erase_props] removes them. A tile saves the instances in it, as the position, yaw and scale of each, with no height. The ground reads the height from the surface when it draws, so a sculpt moves the props with it. An instance over a hole is not drawn. The props of one tile are drawn in blocks of 32 by 32 texels, so a prop with a [member GroundProp.visibility_range] hides one block at a time.
+		A [NavigationMesh] bake reads the ground like a static collider. It needs a [member collision_layer] that meets the collision mask of the [NavigationMesh], and a bake that parses static colliders. A cell gives two triangles when its four texels have a tile, are not holes and have the navigation bit in their cover. A hole or a missing tile is never walkable, and a texel with no bit is not walkable. A new tile has no bit set.
+		A height map comes in with [method import_height_image] and goes out with [method get_height_image]. Both work on an [Image], so a file in any format the engine reads can be used, and an EXR file keeps full floats.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_prop">
+			<return type="void" />
+			<param index="0" name="prop" type="GroundProp" />
+			<description>
+				Adds [param prop] to the end of [member props]. Prints an error and changes nothing if [param prop] is [code]null[/code].
+			</description>
+		</method>
+		<method name="add_tile">
+			<return type="void" />
+			<param index="0" name="coord" type="Vector2i" />
+			<param index="1" name="tile" type="GroundTile" />
+			<description>
+				Adds [param tile] at the tile coordinate [param coord]. Prints an error and changes nothing if [param tile] is [code]null[/code], if its size is not [member tile_size], if [param coord] already has a tile, if [param coord] is outside the range above, or if the ground already holds 1024 tiles.
+			</description>
+		</method>
+		<method name="apply_brush">
+			<return type="void" />
+			<param index="0" name="brush" type="GroundBrush" />
+			<param index="1" name="center" type="Vector2" />
+			<param index="2" name="stroke" type="GroundStroke" />
+			<description>
+				Runs one dab of [param brush] at [param center], a position on the X and Z axes in the local space of this node. Only tiles that exist are edited. What changed is recorded in [param stroke]. Emits [signal Resource.changed] once on each tile it edited.
+				Prints an error and changes nothing if [param brush] or [param stroke] is [code]null[/code], if [param center] is not finite, or if the brush radius covers more than 512 texels.
+			</description>
+		</method>
+		<method name="erase_props">
+			<return type="void" />
+			<param index="0" name="prop" type="int" />
+			<param index="1" name="center" type="Vector2" />
+			<param index="2" name="radius" type="float" />
+			<description>
+				Removes the instances of the prop number [param prop] inside the circle at [param center], a position on the X and Z axes in the local space of this node. [param radius] is in local units. Prints an error and changes nothing if [param prop] is not in [member props], if [param center] or [param radius] is not finite, or if [param radius] is not above zero.
+			</description>
+		</method>
+		<method name="get_height_at" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="local_xz" type="Vector2" />
+			<description>
+				Returns the ground height at [param local_xz], a position on the X and Z axes in the local space of this node. It is the height of the drawn triangle under the position, so it equals the height a ray finds there. Each cell is split along the line from its texel [code](x + 1, z)[/code] to its texel [code](x, z + 1)[/code]. Returns [code]NaN[/code] if a corner of that triangle is a hole or has no tile, or if [param local_xz] is not finite.
+			</description>
+		</method>
+		<method name="get_height_image" qualifiers="const">
+			<return type="Image" />
+			<param index="0" name="texels" type="Rect2i" />
+			<description>
+				Returns the heights of the area [param texels] as an image of that size in [constant Image.FORMAT_RF], one pixel for each texel. A texel with no tile is [code]NaN[/code]. A hole texel gives the height it stores. Cover and color are not part of the image.
+				Prints an error and returns [code]null[/code] if [param texels] is empty, if it does not lie inside the window of 64 tiles each way from the origin, or if it holds more than 268435456 texels.
+			</description>
+		</method>
+		<method name="get_prop_instances" qualifiers="const">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="coord" type="Vector2i" />
+			<param index="1" name="prop" type="int" />
+			<description>
+				Returns the instances of the prop number [param prop] in the tile at [param coord], in the layout of [method GroundTile.get_instances]. Returns an empty array if there is no such tile or no such prop. Read this before a stroke and give it to [method set_prop_instances] to undo it.
+			</description>
+		</method>
+		<method name="get_tile" qualifiers="const">
+			<return type="GroundTile" />
+			<param index="0" name="coord" type="Vector2i" />
+			<description>
+				Returns the tile at [param coord], or [code]null[/code] if there is none.
+			</description>
+		</method>
+		<method name="has_tile" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="coord" type="Vector2i" />
+			<description>
+				Returns [code]true[/code] if there is a tile at [param coord].
+			</description>
+		</method>
+		<method name="import_height_image">
+			<return type="void" />
+			<param index="0" name="image" type="Image" />
+			<param index="1" name="origin" type="Vector2i" />
+			<param index="2" name="range" type="Vector2" />
+			<param index="3" name="stroke" type="GroundStroke" />
+			<description>
+				Writes the pixels of [param image] as heights. The top left pixel goes on the texel [param origin]. A pixel of value 0 becomes [code]range.x[/code] and a pixel of value 1 becomes [code]range.y[/code], so a range of [code]Vector2(0, 1)[/code] keeps a float image as it is. Any format that is not compressed is read. A 16-bit image keeps its 16 bits. A PNG file loads with 8 bits, so it has 256 steps.
+				A pixel that is not finite writes nothing. A missing tile is made if the image has a finite pixel over it, and is flat outside the image. A tile that exists keeps the texels the image does not cover. Emits [signal Resource.changed] once on each tile it edited.
+				What changed is recorded in [param stroke], so [method undo_stroke] puts the old heights back. A tile this call made stays after an undo, flat. Pass [code]null[/code] to keep no record.
+				Prints an error and changes nothing if [param image] is empty or compressed, if [param range] is not finite, if the image does not lie inside the window of 64 tiles each way from the origin, or if the missing tiles it touches would take the ground over 1024 tiles.
+			</description>
+		</method>
+		<method name="redo_stroke">
+			<return type="void" />
+			<param index="0" name="stroke" type="GroundStroke" />
+			<description>
+				Puts back the values that [param stroke] recorded after its last dab. A tile that has been removed since the stroke is skipped. Emits [signal Resource.changed] once on each tile it edited.
+			</description>
+		</method>
+		<method name="remove_prop">
+			<return type="void" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Removes the prop at [param index] from [member props], and the instances of it from every tile. The props after it move down one number, and so do their instances. Prints an error and changes nothing if [param index] is out of range.
+			</description>
+		</method>
+		<method name="remove_tile">
+			<return type="void" />
+			<param index="0" name="coord" type="Vector2i" />
+			<description>
+				Removes the tile at [param coord]. Does nothing if there is none.
+			</description>
+		</method>
+		<method name="scatter">
+			<return type="void" />
+			<param index="0" name="prop" type="int" />
+			<param index="1" name="center" type="Vector2" />
+			<param index="2" name="radius" type="float" />
+			<param index="3" name="seed" type="int" />
+			<description>
+				Tops up the circle at [param center] to the density of the prop number [param prop]. [param center] is a position on the X and Z axes in the local space of this node, and [param radius] is in local units. It counts the instances of the prop already inside the circle and adds only the difference, so a brush that calls it many times in one place stays at the density. The same [param seed] gives the same places.
+				A place on a hole, over a missing tile or on a slope steeper than [member GroundProp.slope_max] gets nothing, and is not tried again. Call it again to fill the gap.
+				Prints an error and changes nothing if [param prop] is not in [member props], if [param center] or [param radius] is not finite, if [param radius] is not above zero, or if the call would place more than 20000 instances.
+			</description>
+		</method>
+		<method name="set_prop_instances">
+			<return type="void" />
+			<param index="0" name="coord" type="Vector2i" />
+			<param index="1" name="prop" type="int" />
+			<param index="2" name="data" type="PackedFloat32Array" />
+			<description>
+				Sets the instances of the prop number [param prop] in the tile at [param coord], in the layout of [method GroundTile.get_instances], and draws them. Prints an error and changes nothing if there is no such tile or prop, or if [param data] is not valid for the tile.
+			</description>
+		</method>
+		<method name="undo_stroke">
+			<return type="void" />
+			<param index="0" name="stroke" type="GroundStroke" />
+			<description>
+				Puts back the values that [param stroke] recorded before its first dab, bit for bit. A tile that has been removed since the stroke is skipped. Emits [signal Resource.changed] once on each tile it edited.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="collision_layer" type="int" setter="set_collision_layer" getter="get_collision_layer" default="1">
+			The physics layers the ground is in. It applies to the body of every tile.
+		</member>
+		<member name="collision_mask" type="int" setter="set_collision_mask" getter="get_collision_mask" default="1">
+			The physics layers the ground scans for collisions. It applies to the body of every tile.
+		</member>
+		<member name="palette" type="GroundPalette" setter="set_palette" getter="get_palette">
+			The textures and rules the ground draws with. [code]null[/code] draws the plain color. The ground builds its texture arrays again whenever the palette or one of its slots changes.
+		</member>
+		<member name="props" type="GroundProp[]" setter="set_props" getter="get_props" default="[]">
+			The props the ground can scatter. A prop is named by its place in this list. Setting it keeps the instances the tiles hold, with the same prop numbers. An instance whose number is not in the list is kept and not drawn. Prints an error and changes nothing if an entry is [code]null[/code].
+		</member>
+		<member name="tile_size" type="int" setter="set_tile_size" getter="get_tile_size" default="256">
+			The number of texels along each side of a tile. It must be a power of two from [constant GroundTile.MIN_SIZE] to [constant GroundTile.MAX_SIZE]. It can only change while there are no tiles.
+		</member>
+		<member name="tiles" type="Dictionary" setter="set_tiles" getter="get_tiles" default="{}">
+			The tiles, as a dictionary from [Vector2i] tile coordinate to [GroundTile]. Setting it replaces every tile.
+		</member>
+		<member name="vertex_spacing" type="float" setter="set_vertex_spacing" getter="get_vertex_spacing" default="1.0">
+			The distance between neighboring texels. It must be above zero.
+		</member>
+	</members>
+</class>

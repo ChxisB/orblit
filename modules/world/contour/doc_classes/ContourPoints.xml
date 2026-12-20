@@ -1,0 +1,205 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ContourPoints" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		The points of a 2D shape and the rules that keep them valid.
+	</brief_description>
+	<description>
+		A [ContourPoints] is a list of points along a curve. Each point has a position, an in handle and an out handle, a width, a texture index and a flip flag. The handles are offsets from the position, as in [Curve2D].
+		A point can follow one leader. Its constraint says what it takes from the leader and what it may no longer change by itself. [constant CONSTRAINT_AXIS_X] and [constant CONSTRAINT_AXIS_Y] carry the move of the leader on that axis. [constant CONSTRAINT_CONTROL_POINTS] carries the handles. [constant CONSTRAINT_PROPERTIES] carries the width, the texture index and the flip. [constant CONSTRAINT_ALL] carries all of them. A follower can follow a point that follows another, and a move passes down the chain.
+		Every change returns the indices of the points it touched, in order. An empty array means nothing changed, because the change was refused or a constraint blocked it. A change that adds or removes a point also lists the points beside it, because their segments changed. A closed list counts its last point as the neighbor of its first.
+		Emits [signal Resource.changed] once for each change that touched a point.
+		The list is saved as one dictionary of arrays with one value for each point. A load that breaks a rule is refused and leaves the list as it was.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_point">
+			<return type="PackedInt32Array" />
+			<param index="0" name="position" type="Vector2" />
+			<description>
+				Adds a point after the last one. Returns the indices it touched.
+			</description>
+		</method>
+		<method name="get_constraint" qualifiers="const">
+			<return type="int" enum="ContourPoints.Constraint" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the constraint of the point.
+			</description>
+		</method>
+		<method name="get_follows" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the index of the leader of the point, or [code]-1[/code] when it has none.
+			</description>
+		</method>
+		<method name="get_in_handle" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the in handle of the point, as an offset from its position.
+			</description>
+		</method>
+		<method name="get_out_handle" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the out handle of the point, as an offset from its position.
+			</description>
+		</method>
+		<method name="get_outline" qualifiers="const">
+			<return type="PackedVector2Array" />
+			<param index="0" name="max_stages" type="int" default="5" />
+			<param index="1" name="tolerance_degrees" type="float" default="4.0" />
+			<description>
+				Returns the curve through the points, cut into straight pieces. The arguments are those of [method Curve2D.tessellate]. A closed list ends on its first point. An empty list gives an empty array.
+			</description>
+		</method>
+		<method name="get_point_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of points.
+			</description>
+		</method>
+		<method name="get_position" qualifiers="const">
+			<return type="Vector2" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the position of the point.
+			</description>
+		</method>
+		<method name="get_texture_index" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the texture index of the point.
+			</description>
+		</method>
+		<method name="get_width" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns the width of the point. A new point has a width of [code]1.0[/code].
+			</description>
+		</method>
+		<method name="insert_point">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="position" type="Vector2" />
+			<description>
+				Inserts a point before [param index]. An index equal to the point count adds at the end. The points after it shift by one, and the leader of a follower shifts with them. Returns the new point and the points beside it.
+			</description>
+		</method>
+		<method name="is_closed" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] when the last point joins the first.
+			</description>
+		</method>
+		<method name="is_flipped" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Returns [code]true[/code] when the point is flipped.
+			</description>
+		</method>
+		<method name="move_point">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="delta" type="Vector2" />
+			<description>
+				Moves the point by [param delta]. A point that follows a leader cannot move on an axis its constraint locks. Followers take the part of the move their constraint carries, and their own followers take it from them in turn. Returns every point that moved. A move that is blocked on both axes returns an empty array.
+			</description>
+		</method>
+		<method name="remove_point">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<description>
+				Removes the point. Its followers stand alone, and the leaders of the points after it shift by one. A closed list that drops below three points opens. Returns the points that now meet where it was, and the followers that were detached.
+			</description>
+		</method>
+		<method name="set_closed">
+			<return type="PackedInt32Array" />
+			<param index="0" name="closed" type="bool" />
+			<description>
+				Joins the last point to the first, or separates them. A list of fewer than three points cannot close, and the call is refused. Returns the first and the last point. Returns an empty array when the list was already in that state.
+			</description>
+		</method>
+		<method name="set_flip">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="flip" type="bool" />
+			<description>
+				Sets the flip of the point. It is blocked on a point whose constraint locks the properties. Followers that carry the properties take it too.
+			</description>
+		</method>
+		<method name="set_follow">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="leader" type="int" />
+			<param index="2" name="constraint" type="int" enum="ContourPoints.Constraint" />
+			<description>
+				Makes the point follow [param leader] with [param constraint]. A point has a leader exactly when its constraint is not [constant CONSTRAINT_NONE], so pass [code]-1[/code] and [constant CONSTRAINT_NONE] to detach it. The call is refused when the point would follow itself, directly or through other points. A constraint carries later changes. It does not move the point now.
+			</description>
+		</method>
+		<method name="set_in_handle">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="handle" type="Vector2" />
+			<description>
+				Sets the in handle of the point. It is blocked on a point whose constraint locks the control points. Followers that carry the control points take it too.
+			</description>
+		</method>
+		<method name="set_out_handle">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="handle" type="Vector2" />
+			<description>
+				Sets the out handle of the point. It is blocked on a point whose constraint locks the control points. Followers that carry the control points take it too.
+			</description>
+		</method>
+		<method name="set_texture_index">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="texture_index" type="int" />
+			<description>
+				Sets the texture index of the point. It must not be negative. It is blocked on a point whose constraint locks the properties. Followers that carry the properties take it too.
+			</description>
+		</method>
+		<method name="set_width">
+			<return type="PackedInt32Array" />
+			<param index="0" name="index" type="int" />
+			<param index="1" name="width" type="float" />
+			<description>
+				Sets the width of the point. It must be finite and not negative. It is blocked on a point whose constraint locks the properties. Followers that carry the properties take it too.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="data" type="Dictionary" setter="set_data" getter="get_data" default="{ &quot;closed&quot;: false, &quot;constraints&quot;: PackedByteArray(), &quot;flips&quot;: PackedByteArray(), &quot;follows&quot;: PackedInt32Array(), &quot;in_handles&quot;: PackedVector2Array(), &quot;out_handles&quot;: PackedVector2Array(), &quot;positions&quot;: PackedVector2Array(), &quot;texture_indices&quot;: PackedInt32Array(), &quot;widths&quot;: PackedFloat32Array() }">
+			The whole list as a dictionary of arrays with one value for each point. The keys are [code]positions[/code], [code]in_handles[/code], [code]out_handles[/code], [code]widths[/code], [code]texture_indices[/code], [code]flips[/code], [code]constraints[/code], [code]follows[/code] and [code]closed[/code].
+			Setting it is refused, and the list stays as it was, when an array is missing or has a different length, a value is not finite or is out of range, a constraint is not one of the six, a leader is out of range or has no matching constraint, the leaders loop, or a closed list has fewer than three points.
+		</member>
+	</members>
+	<constants>
+		<constant name="CONSTRAINT_NONE" value="0" enum="Constraint">
+			The point has no leader.
+		</constant>
+		<constant name="CONSTRAINT_AXIS_X" value="1" enum="Constraint">
+			The point takes the x part of every move of its leader. It cannot move on x by itself.
+		</constant>
+		<constant name="CONSTRAINT_AXIS_Y" value="2" enum="Constraint">
+			The point takes the y part of every move of its leader. It cannot move on y by itself.
+		</constant>
+		<constant name="CONSTRAINT_CONTROL_POINTS" value="4" enum="Constraint">
+			The point takes both handles of its leader. It cannot change them by itself.
+		</constant>
+		<constant name="CONSTRAINT_PROPERTIES" value="8" enum="Constraint">
+			The point takes the width, the texture index and the flip of its leader. It cannot change them by itself.
+		</constant>
+		<constant name="CONSTRAINT_ALL" value="15" enum="Constraint">
+			The point takes everything the other constraints carry and cannot change any of it by itself.
+		</constant>
+	</constants>
+</class>

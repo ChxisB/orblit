@@ -331,6 +331,70 @@ TEST_CASE("[Geometry2D] Make atlas") {
 	CHECK(positions.size() == sizes.size());
 }
 
+// True when every packed rect is inside the atlas and no two share a cell.
+static bool is_packed_cleanly(const Vector<Vector2i> &in_sizes, const Vector<Vector3i> &in_spots, const Size2i &in_atlas) {
+	Vector<uint8_t> taken;
+	taken.resize_initialized(in_atlas.width * in_atlas.height);
+	for (int i = 0; i < in_sizes.size(); i++) {
+		if (in_spots[i].z == 0) {
+			continue;
+		}
+		if (in_spots[i].x + in_sizes[i].width > in_atlas.width || in_spots[i].y + in_sizes[i].height > in_atlas.height) {
+			return false;
+		}
+		for (int y = in_spots[i].y; y < in_spots[i].y + in_sizes[i].height; y++) {
+			for (int x = in_spots[i].x; x < in_spots[i].x + in_sizes[i].width; x++) {
+				if (taken[y * in_atlas.width + x]) {
+					return false;
+				}
+				taken.write[y * in_atlas.width + x] = 1;
+			}
+		}
+	}
+	return true;
+}
+
+static int count_packed(const Vector<Vector3i> &in_spots) {
+	int count = 0;
+	for (const Vector3i &spot : in_spots) {
+		count += spot.z;
+	}
+	return count;
+}
+
+TEST_CASE("[Geometry2D] Partial pack rects") {
+	const Size2i atlas(100, 100);
+
+	// Four quarters fill the atlas exactly, and a fifth has nowhere to go.
+	Vector<Vector2i> sizes = { Vector2i(50, 50), Vector2i(50, 50), Vector2i(50, 50), Vector2i(50, 50), Vector2i(1, 1) };
+	Vector<Vector3i> spots = Geometry2D::partial_pack_rects(sizes, atlas);
+	CHECK(count_packed(spots) == 4);
+	CHECK(spots[4].z == 0);
+	CHECK(is_packed_cleanly(sizes, spots, atlas));
+
+	// A rect too big for the atlas is left out and the others still go in.
+	sizes = { Vector2i(101, 1), Vector2i(1, 101), Vector2i(10, 10) };
+	spots = Geometry2D::partial_pack_rects(sizes, atlas);
+	CHECK(spots[0].z == 0);
+	CHECK(spots[1].z == 0);
+	CHECK(spots[2] == Vector3i(0, 0, 1));
+
+	// Mixed sizes, more than fit.
+	sizes.clear();
+	for (int i = 0; i < 300; i++) {
+		sizes.push_back(Vector2i(1 + (i * 37) % 29, 1 + (i * 17) % 23));
+	}
+	spots = Geometry2D::partial_pack_rects(sizes, atlas);
+	CHECK(is_packed_cleanly(sizes, spots, atlas));
+	int covered = 0;
+	for (int i = 0; i < sizes.size(); i++) {
+		covered += spots[i].z * sizes[i].width * sizes[i].height;
+	}
+	// Most of the atlas is used before pieces are turned away.
+	CHECK(covered > atlas.width * atlas.height * 8 / 10);
+	CHECK(count_packed(spots) < sizes.size());
+}
+
 TEST_CASE("[Geometry2D] Polygon intersection") {
 	const Outline subject = { Point2(30, 60), Point2(70, 5), Point2(200, 40), Point2(80, 200) };
 

@@ -4,16 +4,15 @@
 #pragma once
 
 #include "core/containers/local_vector.h"
+#include "core/containers/range_allocator.h"
 #include "core/os/spin_lock.h"
-
-#include <plugins/offset_allocator/offsetAllocator.hpp>
 
 #include <Metal/Metal.hpp>
 
 #include <atomic>
 
 /// Opaque allocation handle. POOL entries reference a pool block plus the
-/// OffsetAllocator range (in 256-byte units); DEDICATED entries own a
+/// RangeAllocator range (in 256-byte units); DEDICATED entries own a
 /// single-resource placement heap. INVALID means there is nothing to return
 /// to the allocator (passthrough allocations, committed resources, texture
 /// views, external imports).
@@ -27,7 +26,7 @@ struct MetalAllocation {
 	Kind kind = Kind::INVALID;
 	uint8_t pool = 0;
 	uint32_t block = 0; // POOL only.
-	OffsetAllocator::Allocation alloc; // POOL only.
+	RangeAllocator::Range alloc; // POOL only.
 	MTL::Heap *heap = nullptr; // DEDICATED only.
 
 	_FORCE_INLINE_ bool is_valid() const { return kind != Kind::INVALID; }
@@ -112,7 +111,7 @@ public:
 
 /// Placement-heap suballocator for barriers mode. Three pools keyed by
 /// storage mode (+ CPU cache mode for the write-combined pool); blocks are
-/// placement heaps with OffsetAllocator metadata in 256-byte units;
+/// placement heaps with RangeAllocator metadata in 256-byte units;
 /// resources larger than half a pool's preferred block size get a dedicated
 /// single-resource heap.
 class API_AVAILABLE(macos(11.0), ios(14.0), tvos(14.0)) MetalHeapAllocator final : public MetalAllocator {
@@ -124,25 +123,18 @@ public:
 		POOL_COUNT = 3,
 	};
 
-	/// The smallest allocation the allocator works in, in bytes. OffsetAllocator
+	/// The smallest allocation the allocator works in, in bytes. RangeAllocator
 	/// hands out ranges in whole units, so every offset is a multiple of 256,
 	/// which satisfies the alignment of every resource on Apple silicon
 	/// (buffers report 256, textures 128) with no per-allocation padding.
 	/// Should a format ever report more than 256, _pool_allocate defends
 	/// itself by overallocating and rounding the offset up.
 	static constexpr uint64_t UNIT = 256;
-	/// How many allocations one block can hold at once. OffsetAllocator
-	/// asks for this up front (its default is 128K) because it allocates
-	/// all of its bookkeeping in one go, at about 32 bytes per entry.
-	///
-	/// 16K entries costs about 512 KiB of bookkeeping per block instead of
-	/// 4 MiB at the default.
-	static constexpr uint32_t MAX_ALLOCS_PER_BLOCK = 16384;
 
 private:
 	struct Block {
 		NS::SharedPtr<MTL::Heap> heap;
-		OffsetAllocator::Allocator *metadata = nullptr;
+		RangeAllocator *metadata = nullptr;
 		// The number of live allocations in this block.
 		uint32_t live = 0;
 	};
