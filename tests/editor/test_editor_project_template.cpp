@@ -15,9 +15,11 @@ TEST_FORCE_LINK(test_editor_project_template)
 #include "core/io/resource_loader.h"
 #include "core/object/message_queue.h"
 #include "core/object/script_language.h"
+#include "core/os/os.h"
 #include "editor/project_manager/project_template.h"
 #include "scene/resources/prefab.h"
 #include "scene/stage/entity.h"
+#include "scene/stage/multiplayer_api.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "systems/audio/audio_driver.h"
@@ -59,7 +61,7 @@ struct Written {
 
 	~Written() {
 		heap_delete(scene);
-		DirAccess::remove_file_or_error(dir.path_join("main.oscn"));
+		DirAccess::remove_absolute(dir.path_join("main.oscn"));
 		TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
 	}
 };
@@ -300,6 +302,96 @@ TEST_CASE("[Stage][ProjectTemplate] Drone yard for touch has sticks and buttons,
 	for (const char *sampler : { "Player/Input", "Player/Touch" }) {
 		CHECK(EntityPath(yard.at(sampler)->get("controller")) == EntityPath("../Views/Chase"));
 	}
+}
+
+// Two machines in one stage, each with its own multiplayer, talking over the loopback.
+struct TwoPlayers {
+	Stage *stage = Stage::get_singleton();
+	Written host_side{ "orb_rush" };
+	Written guest_side{ "orb_rush" };
+
+	TwoPlayers() {
+		host_side.scene->set_name("HostSide");
+		guest_side.scene->set_name("GuestSide");
+		for (Written *side : { &host_side, &guest_side }) {
+			stage->get_root()->add_child(side->scene);
+		}
+		// Each script makes its session's multiplayer the stage's own as it enters.
+		// A game has one session, so here each side is then given back its own.
+		stage->set_multiplayer(MultiplayerAPI::create_default_interface());
+		for (Written *side : { &host_side, &guest_side }) {
+			const EntityPath root = side->scene->get_path();
+			Ref<MultiplayerAPI> own = side->scene->get_entity(EntityPath("Session"))->call("get_scene_multiplayer");
+			stage->set_multiplayer(own, root);
+		}
+	}
+
+	~TwoPlayers() {
+		for (Written *side : { &host_side, &guest_side }) {
+			const EntityPath root = side->scene->get_path();
+			side->scene->get_entity(EntityPath("Session"))->call("leave");
+			stage->get_root()->remove_child(side->scene);
+			stage->set_multiplayer(Ref<MultiplayerAPI>(), root);
+		}
+	}
+
+	// Runs frames until the test holds, or for two seconds.
+	template <typename Test>
+	bool run_until(const Test &in_holds) const {
+		for (int i = 0; i < 400 && !in_holds(); i++) {
+			MessageQueue::get_singleton()->flush();
+			stage->physics_process(1.0 / 60);
+			stage->process(1.0 / 60);
+			OS::get_singleton()->delay_usec(5000);
+		}
+		return in_holds();
+	}
+};
+
+TEST_CASE("[Stage][ProjectTemplate] Orb rush hosts, joins, seats both players and shares what happens") {
+	TwoPlayers match;
+	Entity *host = match.host_side.scene;
+	Entity *guest = match.guest_side.scene;
+	const auto state = [](Entity *in_side) { return int(in_side->get_entity(EntityPath("Session"))->call("get_state")); };
+	const auto press = [](Entity *in_side, const char *in_button) {
+		in_side->get_entity(EntityPath(in_button))->emit_signal(StringName("pressed"));
+	};
+	const auto at = [](Entity *in_side, const char *in_path) { return in_side->get_entity(EntityPath(in_path)); };
+
+	press(host, "Screen/Lobby/Host");
+	press(guest, "Screen/Lobby/Join");
+	Entity *host_session = at(host, "Session");
+	REQUIRE(match.run_until([&]() {
+		const PackedInt32Array ids = host_session->call("get_player_ids");
+		return state(guest) == 2 && ids.size() == 2 && bool(host_session->call("is_player_ready", ids[1]));
+	}));
+	CHECK(bool(at(host, "Screen/Lobby/Start")->get("visible")));
+	CHECK_FALSE(bool(at(guest, "Screen/Lobby/Start")->get("visible")));
+
+	press(host, "Screen/Lobby/Start");
+	REQUIRE(match.run_until([&]() { return state(guest) == 3; }));
+	const int guest_id = at(guest, "Session")->call("get_local_id");
+	for (Entity *side : { host, guest }) {
+		CHECK(at(side, "Players/Seat 1")->get_multiplayer_authority() == 1);
+		CHECK(at(side, "Players/Seat 2")->get_multiplayer_authority() == guest_id);
+		CHECK_FALSE(bool(at(side, "Players/Seat 3")->get("visible")));
+	}
+	CHECK(at(host, "Players/Seat 1/Walk")->get_run_mode() == Entity::RUN_MODE_INHERIT);
+	CHECK(at(host, "Players/Seat 2/Walk")->get_run_mode() == Entity::RUN_MODE_DISABLED);
+	CHECK(at(guest, "Players/Seat 2/Walk")->get_run_mode() == Entity::RUN_MODE_INHERIT);
+
+	// The guest owns the second seat, so where it goes there shows up at the host.
+	at(guest, "Players/Seat 2")->set("position", Vector3(3, 0.1, 3));
+	CHECK(match.run_until([&]() {
+		return Vector3(at(host, "Players/Seat 2")->get("position")).distance_to(Vector3(3, 0.1, 3)) < 0.5;
+	}));
+
+	// The host alone judges an orb as taken, and tells the guest.
+	const Vector3 seat = at(host, "Players/Seat 2")->get("position");
+	at(host, "Orbs/Orb 3")->set("position", seat + Vector3(0, 0.9, 0));
+	CHECK(match.run_until([&]() { return String(at(guest, "Screen/Scores")->get("text")).contains("Player: 1"); }));
+	CHECK(String(at(host, "Screen/Scores")->get("text")) == String(at(guest, "Screen/Scores")->get("text")));
+	CHECK(Vector3(at(guest, "Orbs/Orb 3")->get("position")) == Vector3(at(host, "Orbs/Orb 3")->get("position")));
 }
 
 TEST_CASE("[Editor][ProjectTemplate] An unknown id writes nothing") {
