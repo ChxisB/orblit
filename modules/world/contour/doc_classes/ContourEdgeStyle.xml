@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ContourEdgeStyle" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		How one kind of edge of a 2D shape looks.
+	</brief_description>
+	<description>
+		A [ContourEdgeStyle] picks the edges of a shape by the direction their outward normal points, and says which textures dress them. A normal that points up is [code]0[/code] degrees, right is [code]90[/code], left is [code]-90[/code] and down is [code]180[/code]. The range may wrap past [code]180[/code], so a ceiling is [code]135[/code] to [code]-135[/code].
+		The body textures tile along the edge. The first one sets the thickness of the strip, so give them all the same size. The corner and cap textures are drawn where the edge turns sharply and where it ends.
+		Emits [signal Resource.changed] each time a value changes. A value that is not a finite number is refused.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="body_textures" type="Texture2D[]" setter="set_body_textures" getter="get_body_textures" default="[]">
+			The textures that tile along the edge. A point picks one by its texture index, counting round from the first when the index is too large. A strip piece whose texture is empty draws nothing.
+		</member>
+		<member name="cap_end" type="Texture2D" setter="set_cap_end" getter="get_cap_end">
+			The texture at the end of an edge that stops without a corner. It is as long as it is wide, times the width of the point.
+		</member>
+		<member name="cap_start" type="Texture2D" setter="set_cap_start" getter="get_cap_start">
+			The texture at the start of an edge that stops without a corner. It is as long as it is wide, times the width of the point.
+		</member>
+		<member name="from_degrees" type="float" setter="set_from_degrees" getter="get_from_degrees" default="-45.0">
+			The first angle of the range, in degrees. Both ends of the range are inside it.
+		</member>
+		<member name="inner_corner" type="Texture2D" setter="set_inner_corner" getter="get_inner_corner">
+			The texture where the edge meets another edge at a sharp turn toward the inside of the shape. The first body texture is used when this is empty.
+		</member>
+		<member name="offset" type="float" setter="set_offset" getter="get_offset" default="0.0">
+			Moves the strip along the outward normal, as a fraction of its thickness. [code]0[/code] centers it on the outline. [code]0.5[/code] puts its bottom on the outline.
+		</member>
+		<member name="outer_corner" type="Texture2D" setter="set_outer_corner" getter="get_outer_corner">
+			The texture where the edge meets another edge at a sharp turn toward the outside of the shape. It fills the square outside the bend. The outer point of the texture is at its top right. The first body texture is used when this is empty.
+		</member>
+		<member name="to_degrees" type="float" setter="set_to_degrees" getter="get_to_degrees" default="45.0">
+			The last angle of the range, in degrees.
+		</member>
+		<member name="z_offset" type="float" setter="set_z_offset" getter="get_z_offset" default="0.0">
+			Moves the strip in the draw order. A higher offset is drawn later, on top. The fill has an offset of [code]0[/code]. Strips with the same offset and texture are drawn together.
+		</member>
+	</members>
+</class>

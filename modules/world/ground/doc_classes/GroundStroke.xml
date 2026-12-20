@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundStroke" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		A record of what one brush stroke changed.
+	</brief_description>
+	<description>
+		A [GroundStroke] keeps the blocks of [code]32 x 32[/code] texels that a stroke touched. For each block it holds the values from before the first dab and from after the latest one. Pass the same stroke to every [method Ground3D.apply_brush] call of one stroke, then to [method Ground3D.undo_stroke] and [method Ground3D.redo_stroke].
+		The record holds coordinates and values, not tiles. A tile that is removed or replaced is not kept alive by it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_block_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of blocks the stroke has touched.
+			</description>
+		</method>
+		<method name="get_byte_size" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of bytes the recorded values take.
+			</description>
+		</method>
+	</methods>
+</class>
