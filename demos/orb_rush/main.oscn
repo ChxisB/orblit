@@ -1,117 +1,157 @@
 [orb_scene format=3]
 
-[ext_resource type="GraphScript" path="res://orbs.ograph" id="1_opfsv"]
+[ext_resource type="GraphScript" path="res://orbs.ograph" id="e1"]
+[ext_resource type="ArrayMesh" path="res://runners/runner1.mesh" id="e2"]
+[ext_resource type="ArrayMesh" path="res://runners/runner2.mesh" id="e3"]
+[ext_resource type="ArrayMesh" path="res://runners/runner3.mesh" id="e4"]
+[ext_resource type="ArrayMesh" path="res://runners/runner4.mesh" id="e5"]
+[ext_resource type="AudioStreamWAV" path="res://sounds/take.sample" id="e6"]
+[ext_resource type="AudioStreamWAV" path="res://sounds/gold.sample" id="e7"]
+[ext_resource type="AudioStreamWAV" path="res://sounds/bump.sample" id="e8"]
+[ext_resource type="AudioStreamWAV" path="res://sounds/dash.sample" id="e9"]
+[ext_resource type="AudioStreamWAV" path="res://sounds/finish.sample" id="e10"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_pd2j3"]
+[sub_resource type="ProceduralSkyMaterial" id="s1"]
+sky_top_color = Color(0.03, 0.04, 0.12, 1)
+sky_horizon_color = Color(0.22, 0.2, 0.42, 1)
+ground_horizon_color = Color(0.14, 0.12, 0.26, 1)
+ground_bottom_color = Color(0.02, 0.02, 0.05, 1)
 
-[sub_resource type="Sky" id="Sky_g00f2"]
-sky_material = SubResource("ProceduralSkyMaterial_pd2j3")
+[sub_resource type="Sky" id="s2"]
+sky_material = SubResource("s1")
 
-[sub_resource type="Environment" id="Environment_rb765"]
+[sub_resource type="Environment" id="s3"]
 background_mode = 2
-sky = SubResource("Sky_g00f2")
+sky = SubResource("s2")
 ambient_light_source = 3
+ambient_light_energy = 3.0
+tonemap_mode = 3
+glow_enabled = true
+glow_intensity = 0.9
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_15v7f"]
-albedo_color = Color(0.55, 0.58, 0.62, 1)
-roughness = 0.9
+[sub_resource type="StandardMaterial3D" id="s4"]
+albedo_color = Color(0.09, 0.1, 0.16, 1)
+roughness = 0.7
+metallic = 0.2
 
-[sub_resource type="BoxMesh" id="BoxMesh_2i2fx"]
-size = Vector3(24, 1, 24)
+[sub_resource type="BoxMesh" id="s5"]
+material = SubResource("s4")
+size = Vector3(28, 1, 28)
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_4c27j"]
-size = Vector3(24, 1, 24)
+[sub_resource type="BoxShape3D" id="s6"]
+size = Vector3(28, 1, 28)
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_lsipt"]
-albedo_color = Color(0.55, 0.58, 0.62, 1)
-roughness = 0.9
-
-[sub_resource type="BoxMesh" id="BoxMesh_cwyj1"]
-size = Vector3(24, 2, 1)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ca0lr"]
-size = Vector3(24, 2, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_edytv"]
-albedo_color = Color(0.55, 0.58, 0.62, 1)
-roughness = 0.9
-
-[sub_resource type="BoxMesh" id="BoxMesh_6bdhk"]
-size = Vector3(24, 2, 1)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_ihikd"]
-size = Vector3(24, 2, 1)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_dfemh"]
-albedo_color = Color(0.55, 0.58, 0.62, 1)
-roughness = 0.9
-
-[sub_resource type="BoxMesh" id="BoxMesh_i4j5b"]
-size = Vector3(1, 2, 24)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_sgf4f"]
-size = Vector3(1, 2, 24)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_y1p52"]
-albedo_color = Color(0.55, 0.58, 0.62, 1)
-roughness = 0.9
-
-[sub_resource type="BoxMesh" id="BoxMesh_b8wta"]
-size = Vector3(1, 2, 24)
-
-[sub_resource type="BoxShape3D" id="BoxShape3D_cj4bp"]
-size = Vector3(1, 2, 24)
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_w22rt"]
-albedo_color = Color(1, 0.85, 0.35, 1)
-roughness = 0.9
+[sub_resource type="StandardMaterial3D" id="s7"]
+albedo_color = Color(0.16, 0.3, 0.75, 1)
+roughness = 0.35
+metallic = 0.0
 emission_enabled = true
-emission = Color(1, 0.7, 0.2, 1)
+emission = Color(0.16, 0.3, 0.75, 1)
+emission_energy_multiplier = 0.7
 
-[sub_resource type="SphereMesh" id="SphereMesh_ma6yy"]
-material = SubResource("StandardMaterial3D_w22rt")
+[sub_resource type="BoxMesh" id="s8"]
+material = SubResource("s7")
+size = Vector3(28, 0.02, 0.05)
+
+[sub_resource type="StandardMaterial3D" id="s9"]
+albedo_color = Color(0.14, 0.15, 0.24, 1)
+roughness = 0.5
+metallic = 0.5
+
+[sub_resource type="StandardMaterial3D" id="s10"]
+albedo_color = Color(0.3, 0.9, 1, 1)
+roughness = 0.35
+metallic = 0.0
+emission_enabled = true
+emission = Color(0.3, 0.9, 1, 1)
+emission_energy_multiplier = 1.8
+
+[sub_resource type="BoxMesh" id="s11"]
+material = SubResource("s10")
+size = Vector3(29, 0.1, 0.1)
+
+[sub_resource type="BoxMesh" id="s12"]
+material = SubResource("s9")
+size = Vector3(30, 1.4, 1)
+
+[sub_resource type="BoxShape3D" id="s13"]
+size = Vector3(30, 6, 1)
+
+[sub_resource type="BoxMesh" id="s14"]
+material = SubResource("s9")
+size = Vector3(30, 1.4, 1)
+
+[sub_resource type="BoxShape3D" id="s15"]
+size = Vector3(30, 6, 1)
+
+[sub_resource type="BoxMesh" id="s16"]
+material = SubResource("s9")
+size = Vector3(30, 1.4, 1)
+
+[sub_resource type="BoxShape3D" id="s17"]
+size = Vector3(30, 6, 1)
+
+[sub_resource type="BoxMesh" id="s18"]
+material = SubResource("s9")
+size = Vector3(30, 1.4, 1)
+
+[sub_resource type="BoxShape3D" id="s19"]
+size = Vector3(30, 6, 1)
+
+[sub_resource type="StandardMaterial3D" id="s20"]
+albedo_color = Color(1, 0.18, 0.22, 1)
+roughness = 0.35
+metallic = 0.0
+emission_enabled = true
+emission = Color(1, 0.18, 0.22, 1)
+emission_energy_multiplier = 2.2
+
+[sub_resource type="BoxMesh" id="s21"]
+material = SubResource("s20")
+size = Vector3(18, 0.22, 0.22)
+
+[sub_resource type="StandardMaterial3D" id="s22"]
+albedo_color = Color(0.2, 0.2, 0.28, 1)
+roughness = 0.4
+metallic = 0.8
+
+[sub_resource type="CylinderMesh" id="s23"]
+material = SubResource("s22")
+top_radius = 0.7
+bottom_radius = 0.9
+height = 1.0
+
+[sub_resource type="StandardMaterial3D" id="s24"]
+albedo_color = Color(0.3, 0.95, 1, 1)
+roughness = 0.35
+metallic = 0.0
+emission_enabled = true
+emission = Color(0.3, 0.95, 1, 1)
+emission_energy_multiplier = 2.0
+
+[sub_resource type="SphereMesh" id="s25"]
+material = SubResource("s24")
 radius = 0.35
 height = 0.7
 
-[sub_resource type="SphereMesh" id="SphereMesh_45y5r"]
-material = SubResource("StandardMaterial3D_w22rt")
-radius = 0.35
-height = 0.7
+[sub_resource type="StandardMaterial3D" id="s26"]
+albedo_color = Color(1, 0.68, 0.1, 1)
+roughness = 0.35
+metallic = 0.0
+emission_enabled = true
+emission = Color(1, 0.68, 0.1, 1)
+emission_energy_multiplier = 2.6
 
-[sub_resource type="SphereMesh" id="SphereMesh_rtfmn"]
-material = SubResource("StandardMaterial3D_w22rt")
-radius = 0.35
-height = 0.7
+[sub_resource type="SphereMesh" id="s27"]
+material = SubResource("s26")
+radius = 0.48
+height = 0.96
 
-[sub_resource type="SphereMesh" id="SphereMesh_j0nlf"]
-material = SubResource("StandardMaterial3D_w22rt")
-radius = 0.35
-height = 0.7
-
-[sub_resource type="SphereMesh" id="SphereMesh_82ocq"]
-material = SubResource("StandardMaterial3D_w22rt")
-radius = 0.35
-height = 0.7
-
-[sub_resource type="SphereMesh" id="SphereMesh_ldvpw"]
-material = SubResource("StandardMaterial3D_w22rt")
-radius = 0.35
-height = 0.7
-
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_q4n02"]
+[sub_resource type="CapsuleShape3D" id="s28"]
 radius = 0.4
 height = 1.8
 
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_qmoan"]
-albedo_color = Color(0.9, 0.3, 0.25, 1)
-roughness = 0.9
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_xhrkf"]
-material = SubResource("StandardMaterial3D_qmoan")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_avyro"]
+[sub_resource type="SceneReplicationConfig" id="s29"]
 properties/0/path = EntityPath(".:position")
 properties/0/spawn = true
 properties/0/replication_mode = 1
@@ -119,20 +159,7 @@ properties/1/path = EntityPath(".:rotation")
 properties/1/spawn = true
 properties/1/replication_mode = 1
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_no5ox"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_ncjbi"]
-albedo_color = Color(0.25, 0.55, 0.9, 1)
-roughness = 0.9
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_nnc7g"]
-material = SubResource("StandardMaterial3D_ncjbi")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_qmusx"]
+[sub_resource type="SceneReplicationConfig" id="s30"]
 properties/0/path = EntityPath(".:position")
 properties/0/spawn = true
 properties/0/replication_mode = 1
@@ -140,20 +167,7 @@ properties/1/path = EntityPath(".:rotation")
 properties/1/spawn = true
 properties/1/replication_mode = 1
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_7hi3c"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_7kiq2"]
-albedo_color = Color(0.3, 0.75, 0.35, 1)
-roughness = 0.9
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_0gyrp"]
-material = SubResource("StandardMaterial3D_7kiq2")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_miw8e"]
+[sub_resource type="SceneReplicationConfig" id="s31"]
 properties/0/path = EntityPath(".:position")
 properties/0/spawn = true
 properties/0/replication_mode = 1
@@ -161,20 +175,7 @@ properties/1/path = EntityPath(".:rotation")
 properties/1/spawn = true
 properties/1/replication_mode = 1
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_238yo"]
-radius = 0.4
-height = 1.8
-
-[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_a171m"]
-albedo_color = Color(0.95, 0.75, 0.2, 1)
-roughness = 0.9
-
-[sub_resource type="CapsuleMesh" id="CapsuleMesh_whbxe"]
-material = SubResource("StandardMaterial3D_a171m")
-radius = 0.4
-height = 1.8
-
-[sub_resource type="SceneReplicationConfig" id="SceneReplicationConfig_w84sn"]
+[sub_resource type="SceneReplicationConfig" id="s32"]
 properties/0/path = EntityPath(".:position")
 properties/0/spawn = true
 properties/0/replication_mode = 1
@@ -182,248 +183,609 @@ properties/1/path = EntityPath(".:rotation")
 properties/1/spawn = true
 properties/1/replication_mode = 1
 
-[node name="Main" type="Entity3D" unique_id=1824782063]
+[node name="Main" type="Entity3D"]
 
-[node name="Rules" type="Entity" parent="." unique_id=1435025358]
-script = ExtResource("1_opfsv")
+[node name="Rules" type="Entity" parent="."]
+script = ExtResource("e1")
 
-[node name="Session" type="NetworkSession" parent="." unique_id=1645838787]
+[node name="Session" type="NetworkSession" parent="."]
 
-[node name="Sky" type="WorldEnvironment" parent="." unique_id=1002352182]
-environment = SubResource("Environment_rb765")
+[node name="Sky" type="WorldEnvironment" parent="."]
+environment = SubResource("s3")
 
-[node name="Sun" type="DirectionalLight3D" parent="." unique_id=240921624]
-transform = Transform3D(0.8660254, 0.38302222, -0.32139382, 0, 0.64278764, 0.76604444, 0.5, -0.66341394, 0.5566704, 0, 0, 0)
+[node name="Sun" type="DirectionalLight3D" parent="."]
+light_color = Color(0.85, 0.88, 1, 1)
+light_energy = 1.7
 shadow_enabled = true
+transform = Transform3D(0.780869, -0.487712, 0.39036, 0, 0.624881, 0.78072, -0.624695, -0.60964, 0.48795, 8, 16, 10)
 
-[node name="Ground" type="StaticBody3D" parent="." unique_id=1586405454]
+[node name="Ground" type="StaticBody3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.5, 0)
 
-[node name="Mesh" type="MeshInstance3D" parent="Ground" unique_id=259544297]
-material_override = SubResource("StandardMaterial3D_15v7f")
-mesh = SubResource("BoxMesh_2i2fx")
+[node name="Mesh" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Shape" type="CollisionShape3D" parent="Ground" unique_id=491007248]
-shape = SubResource("BoxShape3D_4c27j")
+[node name="Shape" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("s6")
 
-[node name="North wall" type="StaticBody3D" parent="." unique_id=1121212042]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -12)
+[node name="Across0" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, -12)
 
-[node name="Mesh" type="MeshInstance3D" parent="North wall" unique_id=1678651439]
-material_override = SubResource("StandardMaterial3D_lsipt")
-mesh = SubResource("BoxMesh_cwyj1")
+[node name="Along0" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -12, 0.511, 0)
 
-[node name="Shape" type="CollisionShape3D" parent="North wall" unique_id=505880423]
-shape = SubResource("BoxShape3D_ca0lr")
+[node name="Across1" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, -8)
 
-[node name="South wall" type="StaticBody3D" parent="." unique_id=1829105373]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 12)
+[node name="Along1" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -8, 0.511, 0)
 
-[node name="Mesh" type="MeshInstance3D" parent="South wall" unique_id=956060377]
-material_override = SubResource("StandardMaterial3D_edytv")
-mesh = SubResource("BoxMesh_6bdhk")
+[node name="Across2" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, -4)
 
-[node name="Shape" type="CollisionShape3D" parent="South wall" unique_id=1175498619]
-shape = SubResource("BoxShape3D_ihikd")
+[node name="Along2" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -4, 0.511, 0)
 
-[node name="West wall" type="StaticBody3D" parent="." unique_id=1799291832]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -12, 1, 0)
+[node name="Across3" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, 0)
 
-[node name="Mesh" type="MeshInstance3D" parent="West wall" unique_id=292315459]
-material_override = SubResource("StandardMaterial3D_dfemh")
-mesh = SubResource("BoxMesh_i4j5b")
+[node name="Along3" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 0, 0.511, 0)
 
-[node name="Shape" type="CollisionShape3D" parent="West wall" unique_id=785227816]
-shape = SubResource("BoxShape3D_sgf4f")
+[node name="Across4" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, 4)
 
-[node name="East wall" type="StaticBody3D" parent="." unique_id=1702496498]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 12, 1, 0)
+[node name="Along4" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 4, 0.511, 0)
 
-[node name="Mesh" type="MeshInstance3D" parent="East wall" unique_id=185700227]
-material_override = SubResource("StandardMaterial3D_y1p52")
-mesh = SubResource("BoxMesh_b8wta")
+[node name="Across5" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, 8)
 
-[node name="Shape" type="CollisionShape3D" parent="East wall" unique_id=1514101883]
-shape = SubResource("BoxShape3D_cj4bp")
+[node name="Along5" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 8, 0.511, 0)
 
-[node name="Overview" type="Camera3D" parent="." unique_id=883550299]
-transform = Transform3D(1, 0, 0, 0, 0.64278764, 0.76604444, 0, -0.76604444, 0.64278764, 0, 20, 18)
+[node name="Across6" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.51, 12)
+
+[node name="Along6" type="MeshInstance3D" parent="Ground"]
+mesh = SubResource("s8")
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 12, 0.511, 0)
+
+[node name="Wall0" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, -14.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="Wall0"]
+mesh = SubResource("s12")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Edge" type="MeshInstance3D" parent="Wall0"]
+mesh = SubResource("s11")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Wall0"]
+shape = SubResource("s13")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+
+[node name="Wall1" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.7, 14.5)
+
+[node name="Mesh" type="MeshInstance3D" parent="Wall1"]
+mesh = SubResource("s14")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Edge" type="MeshInstance3D" parent="Wall1"]
+mesh = SubResource("s11")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Wall1"]
+shape = SubResource("s15")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+
+[node name="Wall2" type="StaticBody3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -14.5, 0.7, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Wall2"]
+mesh = SubResource("s16")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Edge" type="MeshInstance3D" parent="Wall2"]
+mesh = SubResource("s11")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Wall2"]
+shape = SubResource("s17")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+
+[node name="Wall3" type="StaticBody3D" parent="."]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, 14.5, 0.7, 0)
+
+[node name="Mesh" type="MeshInstance3D" parent="Wall3"]
+mesh = SubResource("s18")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+
+[node name="Edge" type="MeshInstance3D" parent="Wall3"]
+mesh = SubResource("s11")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.75, 0)
+
+[node name="Shape" type="CollisionShape3D" parent="Wall3"]
+shape = SubResource("s19")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.3, 0)
+
+[node name="Overview" type="Camera3D" parent="."]
 current = true
+transform = Transform3D(1, 0, 0, 0, 0.633238, 0.773957, 0, -0.773957, 0.633238, 0, 22, 19)
 
-[node name="Orbs" type="Entity3D" parent="." unique_id=267701056]
+[node name="Arms" type="Entity3D" parent="."]
+visible = false
 
-[node name="Orb 1" type="MeshInstance3D" parent="Orbs" unique_id=584369821]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 0)
-mesh = SubResource("SphereMesh_ma6yy")
+[node name="Beam" type="MeshInstance3D" parent="Arms"]
+mesh = SubResource("s21")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.45, 0)
 
-[node name="Orb 2" type="MeshInstance3D" parent="Orbs" unique_id=1089561566]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 2)
-mesh = SubResource("SphereMesh_45y5r")
+[node name="Hub" type="MeshInstance3D" parent="."]
+mesh = SubResource("s23")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.5, 0)
 
-[node name="Orb 3" type="MeshInstance3D" parent="Orbs" unique_id=289770363]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -5, 1, -3)
-mesh = SubResource("SphereMesh_rtfmn")
+[node name="Orbs" type="Entity3D" parent="."]
 
-[node name="Orb 4" type="MeshInstance3D" parent="Orbs" unique_id=1267705782]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, 1, -9)
-mesh = SubResource("SphereMesh_j0nlf")
+[node name="Orb 1" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 6)
+metadata/worth = 3
 
-[node name="Orb 5" type="MeshInstance3D" parent="Orbs" unique_id=638081581]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -9, 1, 1)
-mesh = SubResource("SphereMesh_82ocq")
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 1"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
 
-[node name="Orb 6" type="MeshInstance3D" parent="Orbs" unique_id=1599477033]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 1, 9)
-mesh = SubResource("SphereMesh_ldvpw")
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 1"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
 
-[node name="Players" type="Entity3D" parent="." unique_id=379489105]
+[node name="Orb 2" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, 1, 0)
+metadata/worth = 1
 
-[node name="Seat 1" type="CharacterBody3D" parent="Players" unique_id=411469154]
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 2"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 2"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Orb 3" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -6)
+metadata/worth = 1
+
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 3"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 3"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Orb 4" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -6, 1, 0)
+metadata/worth = 1
+
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 4"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 4"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Orb 5" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 1, 7)
+metadata/worth = 1
+
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 5"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 5"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Orb 6" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 1, -7)
+metadata/worth = 1
+
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 6"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 6"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Orb 7" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 7, 1, -7)
+metadata/worth = 1
+
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 7"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 7"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Orb 8" type="Entity3D" parent="Orbs"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -7, 1, 7)
+metadata/worth = 1
+
+[node name="Plain" type="MeshInstance3D" parent="Orbs/Orb 8"]
+mesh = SubResource("s25")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = true
+cast_shadow = 0
+
+[node name="Gold" type="MeshInstance3D" parent="Orbs/Orb 8"]
+mesh = SubResource("s27")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+visible = false
+cast_shadow = 0
+
+[node name="Players" type="Entity3D" parent="."]
+
+[node name="Seat 1" type="CharacterBody3D" parent="Players"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -20, 0)
-visible = false
+metadata/score = 0
+metadata/who = ""
 
-[node name="Shape" type="CollisionShape3D" parent="Players/Seat 1" unique_id=1413823464]
+[node name="Shape" type="CollisionShape3D" parent="Players/Seat 1"]
+shape = SubResource("s28")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("CapsuleShape3D_q4n02")
 
-[node name="Body" type="MeshInstance3D" parent="Players/Seat 1" unique_id=1590320321]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_xhrkf")
+[node name="Body" type="MeshInstance3D" parent="Players/Seat 1"]
+mesh = ExtResource("e2")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Boom" type="CameraBoom3D" parent="Players/Seat 1" unique_id=191451692]
-length = 6.0
+[node name="Tag" type="Label3D" parent="Players/Seat 1"]
+billboard = 1
+text = ""
+font_size = 56
+outline_size = 14
+pixel_size = 0.006
+modulate = Color(0.45, 0.8, 1, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
 
-[node name="Camera" type="Camera3D" parent="Players/Seat 1/Boom" unique_id=1092281940]
+[node name="Boom" type="CameraBoom3D" parent="Players/Seat 1"]
+length = 8.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
 
-[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 1" unique_id=1453978075]
+[node name="Camera" type="Camera3D" parent="Players/Seat 1/Boom"]
+transform = Transform3D(1, 0, 0, 0, 0.955336, 0.29552, 0, -0.29552, 0.955336, 0, 0, 0)
+
+[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 1"]
 run_mode = 4
 boom = EntityPath("../Boom")
+walk_speed = 5.5
+sprint_scale = 1.0
+jump_speed = 7.0
+gravity = 20.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 1" unique_id=1574162847]
-replication_config = SubResource("SceneReplicationConfig_avyro")
+[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 1"]
+replication_config = SubResource("s29")
 
-[node name="Seat 2" type="CharacterBody3D" parent="Players" unique_id=316786217]
+[node name="Seat 2" type="CharacterBody3D" parent="Players"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 2, -20, 0)
-visible = false
+metadata/score = 0
+metadata/who = ""
 
-[node name="Shape" type="CollisionShape3D" parent="Players/Seat 2" unique_id=822969410]
+[node name="Shape" type="CollisionShape3D" parent="Players/Seat 2"]
+shape = SubResource("s28")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("CapsuleShape3D_no5ox")
 
-[node name="Body" type="MeshInstance3D" parent="Players/Seat 2" unique_id=2033524157]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_nnc7g")
+[node name="Body" type="MeshInstance3D" parent="Players/Seat 2"]
+mesh = ExtResource("e3")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Boom" type="CameraBoom3D" parent="Players/Seat 2" unique_id=358912295]
-length = 6.0
+[node name="Tag" type="Label3D" parent="Players/Seat 2"]
+billboard = 1
+text = ""
+font_size = 56
+outline_size = 14
+pixel_size = 0.006
+modulate = Color(0.55, 1, 0.6, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
 
-[node name="Camera" type="Camera3D" parent="Players/Seat 2/Boom" unique_id=775157912]
+[node name="Boom" type="CameraBoom3D" parent="Players/Seat 2"]
+length = 8.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
 
-[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 2" unique_id=1355951601]
+[node name="Camera" type="Camera3D" parent="Players/Seat 2/Boom"]
+transform = Transform3D(1, 0, 0, 0, 0.955336, 0.29552, 0, -0.29552, 0.955336, 0, 0, 0)
+
+[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 2"]
 run_mode = 4
 boom = EntityPath("../Boom")
+walk_speed = 5.5
+sprint_scale = 1.0
+jump_speed = 7.0
+gravity = 20.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 2" unique_id=2006674467]
-replication_config = SubResource("SceneReplicationConfig_qmusx")
+[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 2"]
+replication_config = SubResource("s30")
 
-[node name="Seat 3" type="CharacterBody3D" parent="Players" unique_id=228704506]
+[node name="Seat 3" type="CharacterBody3D" parent="Players"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, -20, 0)
-visible = false
+metadata/score = 0
+metadata/who = ""
 
-[node name="Shape" type="CollisionShape3D" parent="Players/Seat 3" unique_id=375985577]
+[node name="Shape" type="CollisionShape3D" parent="Players/Seat 3"]
+shape = SubResource("s28")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("CapsuleShape3D_7hi3c")
 
-[node name="Body" type="MeshInstance3D" parent="Players/Seat 3" unique_id=1914476011]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_0gyrp")
+[node name="Body" type="MeshInstance3D" parent="Players/Seat 3"]
+mesh = ExtResource("e4")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Boom" type="CameraBoom3D" parent="Players/Seat 3" unique_id=2092574505]
-length = 6.0
+[node name="Tag" type="Label3D" parent="Players/Seat 3"]
+billboard = 1
+text = ""
+font_size = 56
+outline_size = 14
+pixel_size = 0.006
+modulate = Color(1, 0.97, 0.4, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
 
-[node name="Camera" type="Camera3D" parent="Players/Seat 3/Boom" unique_id=1116143356]
+[node name="Boom" type="CameraBoom3D" parent="Players/Seat 3"]
+length = 8.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
 
-[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 3" unique_id=1876380294]
+[node name="Camera" type="Camera3D" parent="Players/Seat 3/Boom"]
+transform = Transform3D(1, 0, 0, 0, 0.955336, 0.29552, 0, -0.29552, 0.955336, 0, 0, 0)
+
+[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 3"]
 run_mode = 4
 boom = EntityPath("../Boom")
+walk_speed = 5.5
+sprint_scale = 1.0
+jump_speed = 7.0
+gravity = 20.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 3" unique_id=11785246]
-replication_config = SubResource("SceneReplicationConfig_miw8e")
+[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 3"]
+replication_config = SubResource("s31")
 
-[node name="Seat 4" type="CharacterBody3D" parent="Players" unique_id=1022296698]
+[node name="Seat 4" type="CharacterBody3D" parent="Players"]
+visible = false
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 6, -20, 0)
-visible = false
+metadata/score = 0
+metadata/who = ""
 
-[node name="Shape" type="CollisionShape3D" parent="Players/Seat 4" unique_id=618511993]
+[node name="Shape" type="CollisionShape3D" parent="Players/Seat 4"]
+shape = SubResource("s28")
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("CapsuleShape3D_238yo")
 
-[node name="Body" type="MeshInstance3D" parent="Players/Seat 4" unique_id=15207558]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-mesh = SubResource("CapsuleMesh_whbxe")
+[node name="Body" type="MeshInstance3D" parent="Players/Seat 4"]
+mesh = ExtResource("e5")
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
 
-[node name="Boom" type="CameraBoom3D" parent="Players/Seat 4" unique_id=1542994207]
-length = 6.0
+[node name="Tag" type="Label3D" parent="Players/Seat 4"]
+billboard = 1
+text = ""
+font_size = 56
+outline_size = 14
+pixel_size = 0.006
+modulate = Color(1, 0.6, 0.87, 1)
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 2.25, 0)
 
-[node name="Camera" type="Camera3D" parent="Players/Seat 4/Boom" unique_id=501388933]
+[node name="Boom" type="CameraBoom3D" parent="Players/Seat 4"]
+length = 8.0
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 3.2, 0)
 
-[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 4" unique_id=1984220835]
+[node name="Camera" type="Camera3D" parent="Players/Seat 4/Boom"]
+transform = Transform3D(1, 0, 0, 0, 0.955336, 0.29552, 0, -0.29552, 0.955336, 0, 0, 0)
+
+[node name="Walk" type="ThirdPersonController3D" parent="Players/Seat 4"]
 run_mode = 4
 boom = EntityPath("../Boom")
+walk_speed = 5.5
+sprint_scale = 1.0
+jump_speed = 7.0
+gravity = 20.0
 
-[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 4" unique_id=586393455]
-replication_config = SubResource("SceneReplicationConfig_w84sn")
+[node name="Sync" type="MultiplayerSynchronizer" parent="Players/Seat 4"]
+replication_config = SubResource("s32")
 
-[node name="Input" type="DeviceSampler" parent="." unique_id=1401037380]
+[node name="Input" type="DeviceSampler" parent="."]
 
-[node name="Screen" type="CanvasLayer" parent="." unique_id=142536757]
+[node name="Audio" type="Entity" parent="."]
 
-[node name="Lobby" type="VBoxContainer" parent="Screen" unique_id=1814890130]
-custom_minimum_size = Vector2(260, 0)
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 16.0
-offset_bottom = 16.0
+[node name="Take" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("e6")
+volume_db = -10.0
+max_polyphony = 3
 
-[node name="Name" type="LineEdit" parent="Screen/Lobby" unique_id=1219520705]
-layout_mode = 2
+[node name="Gold" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("e7")
+volume_db = -10.0
+max_polyphony = 3
+
+[node name="Bump" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("e8")
+volume_db = -10.0
+max_polyphony = 3
+
+[node name="Dash" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("e9")
+volume_db = -10.0
+max_polyphony = 3
+
+[node name="Finish" type="AudioStreamPlayer" parent="Audio"]
+stream = ExtResource("e10")
+volume_db = -10.0
+max_polyphony = 3
+
+[node name="Screen" type="CanvasLayer" parent="."]
+
+[node name="Lobby" type="VBoxContainer" parent="Screen"]
+offset_left = 20.0
+offset_top = 20.0
+offset_right = 300.0
+offset_bottom = 20.0
+theme_override_constants/separation = 8
+
+[node name="Name" type="LineEdit" parent="Screen/Lobby"]
 text = "Player"
 
-[node name="Address" type="LineEdit" parent="Screen/Lobby" unique_id=1482821595]
-layout_mode = 2
+[node name="Address" type="LineEdit" parent="Screen/Lobby"]
 text = "127.0.0.1"
 
-[node name="Host" type="Button" parent="Screen/Lobby" unique_id=2061377444]
-layout_mode = 2
+[node name="Host" type="Button" parent="Screen/Lobby"]
 text = "Host a match"
 
-[node name="Join" type="Button" parent="Screen/Lobby" unique_id=895083267]
-layout_mode = 2
+[node name="Join" type="Button" parent="Screen/Lobby"]
 text = "Join the address above"
 
-[node name="Start" type="Button" parent="Screen/Lobby" unique_id=720126302]
+[node name="Bots" type="CheckBox" parent="Screen/Lobby"]
+text = "Fill empty seats with bots"
+button_pressed = true
+
+[node name="Start" type="Button" parent="Screen/Lobby"]
 visible = false
-layout_mode = 2
 text = "Start the match"
 
-[node name="Status" type="Label" parent="Screen/Lobby" unique_id=2132430453]
-layout_mode = 2
+[node name="Status" type="Label" parent="Screen/Lobby"]
+custom_minimum_size = Vector2(280, 0)
+autowrap_mode = 3
 
-[node name="Scores" type="Label" parent="Screen" unique_id=112648606]
-offset_left = 16.0
-offset_top = 16.0
-offset_right = 16.0
-offset_bottom = 16.0
+[node name="Scores" type="Label" parent="Screen"]
+anchors_preset = -1
+anchor_left = 0.0
+anchor_top = 0.0
+anchor_right = 0.0
+anchor_bottom = 0.0
+offset_left = 20
+offset_top = 16
+offset_right = 320
+offset_bottom = 200
+text = ""
+theme_override_font_sizes/font_size = 22
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 5
+mouse_filter = 2
 
-[node name="Help" type="Label" parent="Screen" unique_id=409265576]
-anchors_preset = 7
+[node name="Timer" type="Label" parent="Screen"]
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 0.0
+anchor_right = 0.5
+anchor_bottom = 0.0
+offset_left = -80
+offset_top = 12
+offset_right = 80
+offset_bottom = 60
+text = ""
+theme_override_font_sizes/font_size = 36
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 5
+mouse_filter = 2
+horizontal_alignment = 1
+
+[node name="News" type="Label" parent="Screen"]
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 0.0
+anchor_right = 0.5
+anchor_bottom = 0.0
+offset_left = -340
+offset_top = 64
+offset_right = 340
+offset_bottom = 96
+text = ""
+theme_override_font_sizes/font_size = 20
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 5
+mouse_filter = 2
+horizontal_alignment = 1
+
+[node name="Result" type="VBoxContainer" parent="Screen"]
+anchors_preset = -1
+anchor_left = 0.5
+anchor_top = 0.5
+anchor_right = 0.5
+anchor_bottom = 0.5
+offset_left = -160.0
+offset_top = -130.0
+offset_right = 160.0
+offset_bottom = 130.0
+visible = false
+theme_override_constants/separation = 14
+
+[node name="Title" type="Label" parent="Screen/Result"]
+text = "Time!"
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 44
+
+[node name="Ranking" type="Label" parent="Screen/Result"]
+horizontal_alignment = 1
+theme_override_font_sizes/font_size = 26
+
+[node name="Again" type="Button" parent="Screen/Result"]
+text = "Play again"
+
+[node name="Help" type="Label" parent="Screen"]
+anchors_preset = -1
 anchor_left = 0.5
 anchor_top = 1.0
 anchor_right = 0.5
 anchor_bottom = 1.0
-offset_left = -218.5
-offset_top = -43.0
-offset_right = 218.5
-offset_bottom = -20.0
-grow_horizontal = 2
-text = "Grab the glowing orbs.    Click: look    Esc: free the mouse"
+offset_left = -360
+offset_top = -44
+offset_right = 360
+offset_bottom = -16
+text = "Grab orbs. Gold is worth 3. Shift dashes into rivals to steal. Jump the red beam."
+theme_override_font_sizes/font_size = 16
+theme_override_colors/font_outline_color = Color(0, 0, 0, 0.75)
+theme_override_constants/outline_size = 5
+mouse_filter = 2
+horizontal_alignment = 1
