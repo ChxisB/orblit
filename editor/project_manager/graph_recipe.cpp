@@ -14,6 +14,40 @@ constexpr int ROW_HEIGHT = 170;
 
 } // namespace
 
+Dictionary GraphRecipe::with(const char *in_key, const Variant &in_value) {
+	Dictionary parameters;
+	parameters[in_key] = in_value;
+	return parameters;
+}
+
+Dictionary GraphRecipe::method_of(const char *in_class, const char *in_method) {
+	Dictionary parameters;
+	parameters["class"] = in_class;
+	parameters["method"] = in_method;
+	return parameters;
+}
+
+Dictionary GraphRecipe::property_of(const char *in_class, const char *in_property) {
+	Dictionary parameters;
+	parameters["class"] = in_class;
+	parameters["property"] = in_property;
+	return parameters;
+}
+
+Dictionary GraphRecipe::pressed(const char *in_action) {
+	Dictionary parameters;
+	parameters["action"] = in_action;
+	parameters["state"] = "just_pressed";
+	return parameters;
+}
+
+Dictionary GraphRecipe::taking(const char *in_name_arg, Variant::Type in_type) {
+	Dictionary argument;
+	argument["name"] = in_name_arg;
+	argument["type"] = int(in_type);
+	return with("arguments", Array{ argument });
+}
+
 GraphRecipe::GraphRecipe(const StringName &in_base_type) {
 	if (ClassRegistry::can_instantiate("GraphScript")) {
 		script = Ref<Script>(Object::cast_to<Script>(ClassRegistry::instantiate("GraphScript")));
@@ -58,6 +92,30 @@ int GraphRecipe::add_step(const String &in_kind, const Point2i &in_cell, const D
 
 void GraphRecipe::wire(int in_from, int in_from_port, int in_to, int in_to_port) {
 	call("connect_steps", Array{ function, in_from, in_from_port, in_to, in_to_port });
+}
+
+int GraphRecipe::add_value(const String &in_kind, const Point2i &in_cell, const Dictionary &in_parameters, std::initializer_list<int> in_sources) {
+	const int id = add_step(in_kind, in_cell, in_parameters);
+	int port = 0;
+	for (const int source : in_sources) {
+		if (source != 0) {
+			wire(source, 0, id, port);
+		}
+		port++;
+	}
+	return id;
+}
+
+int GraphRecipe::add_action(const String &in_kind, const Point2i &in_cell, const Dictionary &in_parameters, std::initializer_list<int> in_sources) {
+	const int id = add_step(in_kind, in_cell, in_parameters);
+	int port = 1;
+	for (const int source : in_sources) {
+		if (source != 0) {
+			wire(source, 0, id, port);
+		}
+		port++;
+	}
+	return id;
 }
 
 Error GraphRecipe::save(const String &in_dir_arg, const String &in_file) {
