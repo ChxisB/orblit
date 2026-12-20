@@ -62,11 +62,19 @@
 #endif
 
 #ifdef __linux__
-namespace GameMode {
-#include <plugins/misc/gamemode_client.h>
-}
-
 #include "core/config/project_settings.h"
+
+// GameMode tunes the system while a game runs. It is optional, so its library
+// is opened at run time. It is never closed, as it holds a connection open.
+static bool _call_game_mode(const char *p_function, pid_t p_game) {
+	static void *library = dlopen("libgamemode.so.0", RTLD_NOW);
+	if (library == nullptr) {
+		return false;
+	}
+	using Call = int (*)(pid_t);
+	const Call call = reinterpret_cast<Call>(dlsym(library, p_function));
+	return call != nullptr && call(p_game) == 0;
+}
 #endif
 
 #ifdef FONTCONFIG_ENABLED
@@ -972,11 +980,11 @@ void OS_LinuxBSD::run() {
 #ifdef __linux__
 	Engine *e = Engine::get_singleton();
 	bool use_gamemode = GET_PROJECT_SETTING("application/run/use_game_mode");
-	int gamemode_status = -1;
+	bool game_mode_on = false;
 	if (!e->is_editor_hint() && !e->is_project_manager_hint()) {
 		if (use_gamemode) {
-			gamemode_status = GameMode::gamemode_request_start_for(OS::get_singleton()->get_process_id());
-			if (gamemode_status >= 0) {
+			game_mode_on = _call_game_mode("real_gamemode_request_start_for", getpid());
+			if (game_mode_on) {
 				print_verbose("GameMode: Enabled successfully.");
 			} else {
 				PRINT_WARNING_VERBOSE("GameMode: Failed to enable (check if the daemon is installed and running).");
@@ -1003,8 +1011,8 @@ void OS_LinuxBSD::run() {
 
 	main_loop->finalize();
 #ifdef __linux__
-	if (gamemode_status == 0) {
-		GameMode::gamemode_request_end_for(OS::get_singleton()->get_process_id());
+	if (game_mode_on) {
+		_call_game_mode("real_gamemode_request_end_for", getpid());
 	}
 #endif
 }
