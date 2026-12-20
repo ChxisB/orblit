@@ -924,11 +924,13 @@ TEST_SUITE("[ClassRegistry]") {
 		CHECK(object->is_instantiable);
 		CHECK_FALSE(object->signal_entries.is_empty());
 
+#ifdef DEBUG_ENABLED
 		// Object.free is registered as virtual without the virtual flag. It
-		// is read as a method that returns nothing.
+		// is read as a method that returns nothing. Only debug builds record it.
 		const MethodEntry *free_method = object->find_method(StringName("free"));
 		REQUIRE_MESSAGE(free_method, "Object.free is missing.");
 		CHECK(free_method->return_type.name == catalog.known.none);
+#endif // DEBUG_ENABLED
 
 		// A method with a variable argument list ends in the stub parameter.
 		const MethodEntry *emit = object->find_method(StringName("emit_signal"));
@@ -937,7 +939,9 @@ TEST_SUITE("[ClassRegistry]") {
 		CHECK(last_parameter(*emit).type.name == catalog.known.vararg_stub);
 
 		// The floors are about half of what the engine registers. They only
-		// catch a collection that silently found almost nothing.
+		// catch a collection that silently found almost nothing. A template can
+		// be built with most of the engine left out, so only the editor checks them.
+#ifdef TOOLS_ENABLED
 		const ApiTotals totals = count_api(catalog);
 		CHECK(catalog.classes.size() > 500);
 		CHECK(totals.methods > 8000);
@@ -946,6 +950,7 @@ TEST_SUITE("[ClassRegistry]") {
 		CHECK(totals.indexed_properties > 400);
 		CHECK(totals.defaults > 800);
 		CHECK(catalog.constant_count > 2500);
+#endif // TOOLS_ENABLED
 		CHECK(catalog.enum_types.has(StringName("Variant.Type")));
 	}
 

@@ -738,11 +738,11 @@ TEST_CASE_TEMPLATE("[Math] cubic_interpolate_angle", T, float, double) {
 	const T from = (T)(Math::PI * (1.0 / 6.0));
 	const T to = (T)(Math::PI * (5.0 / 6.0));
 	const Unary<T> rows[] = {
-		{ 0.0, Math::PI * (1.0 / 6.0) },
+		{ 0.0, from },
 		{ 0.25, 0.973566 },
 		{ 0.5, Math::PI / 2.0 },
 		{ 0.75, 2.16803 },
-		{ 1.0, Math::PI * (5.0 / 6.0) },
+		{ 1.0, to },
 	};
 	expect_rows_approx("cubic_interpolate_angle", rows, [&](const Unary<T> &row) { return Math::cubic_interpolate_angle(from, to, (T)0.0, (T)Math::PI, row.input); });
 }
@@ -768,7 +768,7 @@ TEST_CASE_TEMPLATE("[Math] cubic_interpolate_angle_in_time", T, float, double) {
 		{ 0.25, 0.494964 },
 		{ 0.5, 1.27627 },
 		{ 0.75, 2.07394 },
-		{ 1.0, Math::PI * (5.0 / 6.0) },
+		{ 1.0, to },
 	};
 	expect_rows_approx("cubic_interpolate_angle_in_time", rows, [&](const Unary<T> &row) {
 		return Math::cubic_interpolate_angle_in_time(from, to, (T)0.0, (T)Math::PI, row.input, (T)0.5, (T)0.0, (T)1.0);

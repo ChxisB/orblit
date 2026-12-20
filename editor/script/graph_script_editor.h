@@ -170,6 +170,7 @@ class GraphScriptEditor : public ScriptEditorBase {
 	void _on_add_pressed();
 	void _on_connection_to_empty(const StringName &in_from, int in_from_port, const Point2 &in_release);
 	void _on_connection_from_empty(const StringName &in_to, int in_to_port, const Point2 &in_release);
+	void _add_first_function();
 	void _on_palette_picked(const Dictionary &in_entry);
 	void _join_added(int in_step_id, const Dictionary &in_entry);
 

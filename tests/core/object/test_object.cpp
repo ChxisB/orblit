@@ -76,12 +76,14 @@ public:
 	ScriptLanguage *get_language() override { return nullptr; }
 };
 
-// An Object with a ScriptStub attached. The Object deletes the stub when it goes away.
+// An Object with a ScriptStub attached.
 struct ScriptedObject {
 	Object object;
 	ScriptStub *script = heap_new(ScriptStub);
 
 	ScriptedObject() { object.set_script_instance(script); }
+	// An object on the stack never runs the step that frees its script.
+	~ScriptedObject() { object.set_script_instance(nullptr); }
 };
 
 int count_metadata(const Object &in_object) {
