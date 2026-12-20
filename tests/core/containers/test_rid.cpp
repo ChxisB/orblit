@@ -166,7 +166,7 @@ class OwnerSharingCheck {
 
 	bool holds_bytes_of_thread(uint32_t in_other_index) {
 		const RID rid = RID::from_uint64(published_rids[in_other_index].load(std::memory_order_relaxed));
-		const CacheLineData *data = owner.get_or_null(rid);
+		CacheLineData *data = owner.get_or_null(rid);
 #ifdef TSAN_ENABLED
 		__tsan_acquire(data); // Not a race in practice.
 #endif
