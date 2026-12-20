@@ -3,8 +3,6 @@
 
 #pragma once
 
-#include "core/string/ustring.h"
-
 class VehicleBody3D;
 
 // The cars of the Car yard template. Each is built from a side outline, so no
