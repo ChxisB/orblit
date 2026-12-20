@@ -8,6 +8,8 @@ TEST_FORCE_LINK(test_base_material_shader)
 #include "scene/resources/material.h"
 #include "systems/rendering/rendering_system.h"
 
+// A build without 3D has no scene shader language to compile against.
+#ifndef SPATIAL_DISABLED
 namespace TestBaseMaterialShader {
 
 // A shader that does not compile reports no uniforms at all. Features that
@@ -73,3 +75,4 @@ TEST_CASE("[Stage][BaseMaterial3D] Per vertex ORM and a premultiplied detail lay
 }
 
 } // namespace TestBaseMaterialShader
+#endif // SPATIAL_DISABLED

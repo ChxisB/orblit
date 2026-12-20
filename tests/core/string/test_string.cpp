@@ -7,7 +7,6 @@ TEST_FORCE_LINK(test_string)
 
 #include "core/string/ustring.h"
 #include "tests/core/string/text_forms.h"
-#include "tests/test_tools.h"
 
 namespace TestString {
 
@@ -455,7 +454,7 @@ TEST_CASE("[String] buffers hold the bytes of each encoding") {
 
 TEST_CASE("[String] append_latin1, append_ascii and append_utf32 replace what they cannot keep") {
 	MUTE_ERROR_PRINTING
-	const char latin1[] = { 'a', char(0xe9), '\0', 'b' };
+	const char latin1[] = { 'a', '\xe9', '\0', 'b' };
 	String text = "x";
 	text.append_latin1(Span<char>(latin1, 4));
 	CHECK(text.length() == 5);
@@ -466,7 +465,7 @@ TEST_CASE("[String] append_latin1, append_ascii and append_utf32 replace what th
 	String ascii_text = "x";
 	CHECK(ascii_text.append_ascii(Span<char>("ab", 2)) == OK);
 	CHECK(ascii_text == "xab");
-	const char mixed[] = { 'a', char(0xe9), '\0' };
+	const char mixed[] = { 'a', '\xe9', '\0' };
 	CHECK(ascii_text.append_ascii(Span<char>(mixed, 3)) == ERR_INVALID_DATA);
 	CHECK(ascii_text.length() == 6);
 	CHECK(ascii_text[4] == 0xfffd);
@@ -582,7 +581,8 @@ TEST_CASE("[String] hashes follow djb2 and digests cover the UTF-8 bytes") {
 	CHECK(String::hex_encode_buffer(String("abc").sha1_buffer().ptr(), 20) == String("abc").sha1_text());
 	// The digest is taken over UTF-8, so a character beyond ASCII counts as two bytes.
 	CHECK(String::utf8("\xc3\xa8").sha1_text() != String("e").sha1_text());
-	CHECK(String("abc").to_wchar_buffer() == String("abc").to_utf32_buffer());
+	// Windows wide characters are 16 bits.
+	CHECK(String("abc").to_wchar_buffer() == (sizeof(wchar_t) == 2 ? String("abc").to_utf16_buffer() : String("abc").to_utf32_buffer()));
 }
 
 } // namespace TestString
