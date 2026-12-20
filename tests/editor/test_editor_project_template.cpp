@@ -420,7 +420,7 @@ TEST_CASE("[Stage][ProjectTemplate] Orb rush hosts, joins, seats both players an
 }
 
 TEST_CASE("[Stage][ProjectTemplate] Car yard browses the cars, then drives the picked one") {
-	Playing yard("car_yard", { "drive", "back", "reset", "drag", "move_left", "move_right", "move_forward", "move_back", "jump" });
+	Playing yard("car_yard", { "drive", "back", "reset", "paint", "drag", "move_left", "move_right", "move_forward", "move_back", "jump" });
 	// A game names this test run's input once it exists. The test runner makes a new one for
 	// each case and leaves the name pointing at nothing.
 	Engine::get_singleton()->remove_singleton("Input");
@@ -456,6 +456,12 @@ TEST_CASE("[Stage][ProjectTemplate] Car yard browses the cars, then drives the p
 	yard.at("Screen/Garage/Next")->emit_signal(StringName("pressed"));
 	CHECK(shown() == 1);
 	CHECK(yard.text("Screen/Specs").contains("kg"));
+
+	const Ref<Resource> paint = cars->get_child(1)->get_child(0)->get("surface_material_override/0");
+	REQUIRE(paint.is_valid());
+	const Color before = paint->get("albedo_color");
+	yard.at("Screen/Garage/Paint")->emit_signal(StringName("pressed"));
+	CHECK(Color(paint->get("albedo_color")) != before);
 
 	tap("drive");
 	Entity *car = cars->get_child(1);
