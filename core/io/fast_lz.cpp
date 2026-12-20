@@ -160,7 +160,8 @@ struct Decoder {
 	}
 
 	bool copy_literals(uint32_t in_count) {
-		if (in_end - in < in_count || out_end - out < in_count) {
+		// Both differences are positive. The casts keep 32 bit builds quiet.
+		if (uint32_t(in_end - in) < in_count || uint32_t(out_end - out) < in_count) {
 			return false;
 		}
 		copy_bytes(out, in, in_count);
