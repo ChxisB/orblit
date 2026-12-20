@@ -7,11 +7,19 @@ TEST_FORCE_LINK(test_editor_project_template)
 
 #ifdef TOOLS_ENABLED
 
+#include "core/config/project_settings.h"
+#include "core/input/input.h"
+#include "core/input/input_map.h"
 #include "core/io/dir_access.h"
+#include "core/io/json.h"
 #include "core/io/resource_loader.h"
+#include "core/object/message_queue.h"
+#include "core/object/script_language.h"
 #include "editor/project_manager/project_template.h"
 #include "scene/resources/prefab.h"
 #include "scene/stage/entity.h"
+#include "scene/stage/stage.h"
+#include "scene/stage/window.h"
 #include "tests/test_utils.h"
 
 namespace TestEditorProjectTemplate {
@@ -27,12 +35,14 @@ static int count_class(const Entity *in_node_arg, const StringName &in_class) {
 // A scene written by a template, loaded back from its folder.
 struct Written {
 	String dir = TestUtils::get_temp_path("project_template");
+	const String old_resource_path = TestProjectSettingsInternalsAccessor::resource_path();
 	ProjectSettings::CustomMap settings;
 	Entity *scene = nullptr;
 
 	explicit Written(const String &in_id_arg) {
 		DirAccess::make_dir_recursive_absolute(dir);
 		REQUIRE(ProjectTemplates::apply(in_id_arg, dir, settings) == OK);
+		TestProjectSettingsInternalsAccessor::resource_path() = dir;
 		Ref<Prefab> prefab = ResourceLoader::load(dir.path_join("main.oscn"), "", ResourceFormatLoader::CACHE_MODE_IGNORE);
 		REQUIRE(prefab.is_valid());
 		scene = prefab->instantiate(Prefab::GEN_EDIT_STATE_DISABLED);
@@ -42,6 +52,7 @@ struct Written {
 	~Written() {
 		heap_delete(scene);
 		DirAccess::remove_file_or_error(dir.path_join("main.oscn"));
+		TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
 	}
 };
 
@@ -97,6 +108,56 @@ TEST_CASE("[Editor][ProjectTemplate] First person holds a body, a camera on it a
 	CHECK(count_class(written.scene, "DeviceSampler") == 1);
 	CHECK(count_class(written.scene, "Camera3D") == 1);
 	CHECK(written.settings.has("input/move_forward"));
+}
+
+// Runs without the editor hint, so the scripts run as they do in a game.
+TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks") {
+	Written written("block_island");
+	for (const char *action : { "break_block", "place_block", "next_block" }) {
+		InputMap::get_singleton()->add_action(action);
+	}
+
+	Ref<Script> script = written.scene->get_entity(EntityPath("Builder"))->get_script();
+	REQUIRE(script.is_valid());
+	// A function that does not compile only reports when it is first called.
+	CHECK(String(Dictionary(JSON::parse_string(script->call("get_document"))).get("error", "")) == "");
+
+	Entity *ray = written.scene->get_entity(EntityPath("Player/Camera/Ray"));
+	ray->set("target_position", Vector3(0, -5, 0));
+	Stage *stage = Stage::get_singleton();
+	stage->get_root()->add_child(written.scene);
+
+	Entity *island = written.scene->get_entity(EntityPath("Island"));
+	const auto item_at = [island](int in_y) { return int(island->call("get_cell_item", Vector3i(0, in_y, 0))); };
+	const auto step = [stage]() {
+		// The island rebuilds its collision from a queued call.
+		MessageQueue::get_singleton()->flush();
+		stage->physics_process(1.0 / 60);
+	};
+	step();
+	stage->process(1.0 / 60);
+	step();
+	REQUIRE(bool(ray->call("is_colliding")));
+	const int ground = Math::floor(Vector3(ray->call("get_collision_point")).y - 0.5);
+	REQUIRE(item_at(ground) >= 0);
+	REQUIRE(item_at(ground + 1) == -1);
+
+	// A press lasts the whole frame here, so each one is followed by one call.
+	Input::get_singleton()->action_press("next_block");
+	stage->process(1.0 / 60);
+	CHECK(String(written.scene->get_entity(EntityPath("Screen/Block"))->get("text")) == "Soil");
+
+	Input::get_singleton()->action_press("place_block");
+	step();
+	CHECK(item_at(ground + 1) == 1);
+
+	// Breaking wins over placing when both are pressed.
+	Input::get_singleton()->action_press("break_block");
+	step();
+	CHECK(item_at(ground + 1) == -1);
+	CHECK(item_at(ground) >= 0);
+
+	stage->get_root()->remove_child(written.scene);
 }
 
 TEST_CASE("[Editor][ProjectTemplate] An unknown id writes nothing") {
