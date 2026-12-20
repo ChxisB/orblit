@@ -290,12 +290,12 @@ struct RichTextLabel::LineDrawer final {
 	void find_selection(const Vector2i &in_chars) {
 		selection_start = -1;
 		selection_end = -1;
-		const Selection &selection = label.selection;
-		if (!selection.active) {
+		const Selection &picked = label.selection;
+		if (!picked.active) {
 			return;
 		}
-		const int from = selection.from_frame->lines[selection.from_line].char_offset + selection.from_char;
-		const int to = selection.to_frame->lines[selection.to_line].char_offset + selection.to_char;
+		const int from = picked.from_frame->lines[picked.from_line].char_offset + picked.from_char;
+		const int to = picked.to_frame->lines[picked.to_line].char_offset + picked.to_char;
 		if (from <= line.char_offset + in_chars.y && to >= line.char_offset + in_chars.x) {
 			selection_start = MAX(in_chars.x, from - line.char_offset);
 			selection_end = MIN(in_chars.y, to - line.char_offset);
@@ -821,16 +821,16 @@ struct RichTextLabel::LineDrawer final {
 
 	void draw_table(ItemTable *in_table, const Rect2 &in_rect) {
 		const Vector2 half_gap = Vector2(label.theme_cache.table_h_separation * 0.5, label.theme_cache.table_v_separation * 0.5);
-		TableDrawing drawing;
-		drawing.table = in_table;
-		drawing.rect = in_rect;
-		drawing.origin = place.offset + in_rect.position + off;
-		drawing.origin -= is_rtl ? half_gap.ceil() : half_gap.floor();
+		TableDrawing placed;
+		placed.table = in_table;
+		placed.rect = in_rect;
+		placed.origin = place.offset + in_rect.position + off;
+		placed.origin -= is_rtl ? half_gap.ceil() : half_gap.floor();
 
 		int index = 0;
 		for (Item *child : in_table->subitems) {
 			ItemFrame *cell = static_cast<ItemFrame *>(child);
-			draw_cell_box(drawing, cell, index);
+			draw_cell_box(placed, cell, index);
 			for (int j = 0; j < (int)cell->lines.size(); j++) {
 				const Vector2 cell_line_offset = place.offset + in_rect.position + off + Vector2(0, cell->lines[j].offset.y);
 				const LinePlacement inner = { cell, j, cell_line_offset, int(in_rect.size.x), 0 };

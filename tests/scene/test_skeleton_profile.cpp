@@ -301,12 +301,14 @@ TEST_CASE("[SkeletonProfile] The property list has one entry per group and bone 
 		CHECK(find_property(profile, "bones/1/bone_tail").usage == PROPERTY_USAGE_NONE);
 	}
 
+#ifdef TOOLS_ENABLED
 	SUBCASE("The editor offers the bone names for the root and scale base bones") {
 		Engine::get_singleton()->set_editor_hint(true);
 		CHECK(find_property(profile, "root_bone").hint_string == "B0,B1");
 		CHECK(find_property(profile, "scale_base_bone").hint_string == "B0,B1");
 		Engine::get_singleton()->set_editor_hint(false);
 	}
+#endif // TOOLS_ENABLED
 }
 
 TEST_CASE("[SkeletonProfile] The humanoid profile is locked") {
@@ -341,6 +343,7 @@ TEST_CASE("[SkeletonProfile] The humanoid profile is locked") {
 		CHECK(count_properties_with_prefix(humanoid, "bones/") == 0);
 	}
 
+#ifdef TOOLS_ENABLED
 	SUBCASE("The editor hides its structure") {
 		Engine::get_singleton()->set_editor_hint(true);
 		for (const char *name : { "root_bone", "scale_base_bone", "group_size", "bone_size" }) {
@@ -348,6 +351,7 @@ TEST_CASE("[SkeletonProfile] The humanoid profile is locked") {
 		}
 		Engine::get_singleton()->set_editor_hint(false);
 	}
+#endif // TOOLS_ENABLED
 
 	SIGNAL_UNWATCH(humanoid.ptr(), "profile_updated");
 }
