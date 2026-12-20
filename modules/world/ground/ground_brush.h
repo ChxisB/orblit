@@ -6,7 +6,7 @@
 #include "cover_texel.h"
 
 #include "core/object/ref_counted.h"
-#include "core/variant/binder_common.h"
+#include "core/variant/type_info.h"
 
 // A brush is a pure function over one texel. It holds no state besides its
 // settings, and it reads no clock and no random number. Ground3D walks the

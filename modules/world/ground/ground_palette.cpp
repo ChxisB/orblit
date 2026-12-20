@@ -3,7 +3,6 @@
 
 #include "ground_palette.h"
 
-#include "core/math/math_funcs.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 
