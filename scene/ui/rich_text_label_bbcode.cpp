@@ -409,35 +409,35 @@ void RichTextLabel::BBCodeParser::run() {
 			begin = bbcode.length();
 		}
 
-		String text = begin > pos ? bbcode.substr(pos, begin - pos) : "";
+		String segment = begin > pos ? bbcode.substr(pos, begin - pos) : "";
 
 		// The newline right after a list tag is added back where it is needed.
 		if (after_list_close_tag || after_list_open_tag) {
-			text = text.trim_prefix("\n");
+			segment = segment.trim_prefix("\n");
 		}
 
 		if (begin == bbcode.length()) {
 			// An unclosed list tag still gets one item.
-			if (text.is_empty() && after_list_open_tag) {
-				text = "\n";
+			if (segment.is_empty() && after_list_open_tag) {
+				segment = "\n";
 			}
-			if (!text.is_empty()) {
-				label.add_text(text);
+			if (!segment.is_empty()) {
+				label.add_text(segment);
 			}
 			return;
 		}
 
 		const int end = _find_unquoted(bbcode, ']', begin + 1);
 		if (end == -1) {
-			label.add_text(text + bbcode.substr(begin));
+			label.add_text(segment + bbcode.substr(begin));
 			return;
 		}
 
 		const Tag tag = read_tag(begin, end);
 		if (tag.text.begins_with("/") && !label.tag_stack.is_empty()) {
-			close_tag(tag, text);
+			close_tag(tag, segment);
 		} else {
-			open_tag(tag, text);
+			open_tag(tag, segment);
 		}
 	}
 }
@@ -687,9 +687,9 @@ RichTextLabel::BBCodeParser::BaseFont RichTextLabel::BBCodeParser::find_base_fon
 }
 
 void RichTextLabel::BBCodeParser::replace_font(const String &in_path, BaseFont &io_base) const {
-	const Ref<Font> loaded = load_allowed<Font>(in_path, "Font");
-	if (loaded.is_valid()) {
-		io_base.font = loaded;
+	const Ref<Font> found = load_allowed<Font>(in_path, "Font");
+	if (found.is_valid()) {
+		io_base.font = found;
 		io_base.def_font = RTL_CUSTOM_FONT;
 	}
 }
@@ -876,12 +876,12 @@ void RichTextLabel::BBCodeParser::handle_paragraph_options(const Tag &in_tag) {
 	if (const String *word = find_option(options, "bidi_override", "st")) {
 		bidi_parser = find_word(BIDI_PARSERS, *word, bidi_parser);
 	}
-	String language = label.language;
+	String lang_code = label.language;
 	if (const String *word = find_option(options, "language", "lang")) {
-		language = *word;
+		lang_code = *word;
 	}
 
-	label.push_paragraph((HorizontalAlignment)alignment, (Control::TextDirection)direction, language, (TextSystem::StructuredTextParser)bidi_parser, jst_flags, tab_stops);
+	label.push_paragraph((HorizontalAlignment)alignment, (Control::TextDirection)direction, lang_code, (TextSystem::StructuredTextParser)bidi_parser, jst_flags, tab_stops);
 	open_block(in_tag, "p");
 }
 
@@ -957,9 +957,9 @@ void RichTextLabel::BBCodeParser::handle_dropcap(const Tag &in_tag) {
 
 	Ref<Font> font = theme.normal_font;
 	if (const String *path = find_option(options, "font", "f")) {
-		const Ref<Font> loaded = load_allowed<Font>(*path, "Font");
-		if (loaded.is_valid()) {
-			font = loaded;
+		const Ref<Font> found = load_allowed<Font>(*path, "Font");
+		if (found.is_valid()) {
+			font = found;
 		}
 	}
 
