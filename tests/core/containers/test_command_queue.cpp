@@ -137,7 +137,7 @@ private:
 	int messages_to_read = 0;
 
 	void push_one(MessageType in_type) {
-		const Transform3D transform;
+		Transform3D transform;
 		const float amount = 1;
 		switch (in_type) {
 			case PUSH_TRANSFORM:
