@@ -1122,7 +1122,7 @@ protected:
 		TextEdit *edit;
 
 	public:
-		ActionScope(TextEdit *in_edit, EditAction in_action);
+		ActionScope(TextEdit *in_edit, EditAction in_kind);
 		~ActionScope();
 		ActionScope(const ActionScope &) = delete;
 		ActionScope &operator=(const ActionScope &) = delete;
