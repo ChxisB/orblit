@@ -1,0 +1,704 @@
+[orb_resource type="GraphScript" format=3]
+
+[resource]
+functions = [{
+"frames": [],
+"name": "on_used",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+"name": "target",
+"type": 24
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity",
+&"property": "name"
+},
+"position": Vector2(0, 170)
+}, {
+"id": 3,
+"kind": "query_builtin",
+"parameters": {
+&"argument_0": "Fuse ",
+&"method": "begins_with",
+&"type": "String"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 4,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(600, 0)
+}, {
+"id": 5,
+"kind": "get",
+"parameters": {
+&"name": "fuses"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 6,
+"kind": "operator",
+"parameters": {
+&"b": 1,
+&"operator": "+"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 7,
+"kind": "set",
+"parameters": {
+&"name": "fuses"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 8,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "queue_destroy"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 9,
+"kind": "constant",
+"parameters": {
+&"value": ["Fuses: 0 of 3", "Fuses: 1 of 3", "Fuses: 2 of 3", "Fuses: 3 of 3. Find the breakers."]
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 10,
+"kind": "get",
+"parameters": {
+&"name": "fuses"
+},
+"position": Vector2(1200, 510)
+}, {
+"id": 11,
+"kind": "query_builtin",
+"parameters": {
+&"method": "get",
+&"type": "Array"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 12,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Objective"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 13,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 14,
+"kind": "operator",
+"parameters": {
+&"b": "Breakers",
+&"operator": "=="
+},
+"position": Vector2(600, 680)
+}, {
+"id": 15,
+"kind": "get",
+"parameters": {
+&"name": "fuses"
+},
+"position": Vector2(300, 850)
+}, {
+"id": 16,
+"kind": "operator",
+"parameters": {
+&"b": 3,
+&"operator": ">="
+},
+"position": Vector2(600, 850)
+}, {
+"id": 17,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(900, 680)
+}, {
+"id": 18,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(900, 510)
+}, {
+"id": 19,
+"kind": "set",
+"parameters": {
+&"name": "over",
+&"value": true
+},
+"position": Vector2(1200, 680)
+}, {
+"id": 20,
+"kind": "entities_in_group",
+"parameters": {
+&"group": "lamps"
+},
+"position": Vector2(1200, 1020)
+}, {
+"id": 21,
+"kind": "each",
+"parameters": {},
+"position": Vector2(1500, 680)
+}, {
+"id": 22,
+"kind": "set_property",
+"parameters": {
+&"class": "OmniLight3D",
+&"property": "light_energy",
+&"value": 2.5
+},
+"position": Vector2(1800, 850)
+}, {
+"id": 23,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Message"
+},
+"position": Vector2(1500, 1190)
+}, {
+"id": 24,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text",
+&"value": "The power is back. You made it out."
+},
+"position": Vector2(1800, 680)
+}, {
+"id": 25,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1200, 1360)
+}, {
+"id": 26,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text",
+&"value": "It needs all three fuses."
+},
+"position": Vector2(1800, 1360)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 2, 0], [1, 0, 4, 0], [3, 0, 4, 1], [5, 0, 6, 0], [6, 0, 7, 1], [9, 0, 11, 0], [10, 0, 11, 1], [12, 0, 13, 1], [11, 0, 13, 2], [4, 0, 7, 0], [7, 0, 8, 0], [1, 1, 8, 1], [8, 0, 13, 0], [2, 0, 14, 0], [15, 0, 16, 0], [14, 0, 17, 0], [16, 0, 17, 1], [4, 1, 18, 0], [17, 0, 18, 1], [20, 0, 21, 1], [23, 0, 24, 1], [18, 0, 19, 0], [19, 0, 21, 0], [21, 0, 22, 0], [21, 2, 22, 1], [21, 1, 24, 0], [23, 0, 26, 1], [18, 1, 25, 0], [14, 0, 25, 1], [25, 0, 26, 0]]
+}, {
+"frames": [],
+"name": "_start",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player/Camera/Use"
+},
+"position": Vector2(0, 170)
+}, {
+"id": 3,
+"kind": "connect",
+"parameters": {
+&"method": "on_used",
+&"signal": "interacted"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 5,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 6,
+"kind": "set",
+"parameters": {
+&"name": "start"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Listener"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 8,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 9,
+"kind": "set",
+"parameters": {
+&"name": "lair"
+},
+"position": Vector2(900, 0)
+}],
+"wires": [[2, 0, 3, 1], [4, 0, 5, 0], [5, 0, 6, 1], [7, 0, 8, 0], [8, 0, 9, 1], [1, 0, 3, 0], [3, 0, 6, 0], [6, 0, 9, 0]]
+}, {
+"frames": [],
+"name": "_step",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+"name": "delta",
+"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player"
+},
+"position": Vector2(0, 340)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Listener"
+},
+"position": Vector2(0, 510)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player/Controller"
+},
+"position": Vector2(0, 850)
+}, {
+"id": 5,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player/Camera/Torch"
+},
+"position": Vector2(0, 1190)
+}, {
+"id": 6,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(300, 510)
+}, {
+"id": 7,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 8,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 9,
+"kind": "operator",
+"parameters": {
+&"b": Vector3(1, 0, 1),
+&"operator": "*"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 10,
+"kind": "query_builtin",
+"parameters": {
+&"method": "length",
+&"type": "Vector3"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 11,
+"kind": "query_method",
+"parameters": {
+&"class": "BodyController3D",
+&"method": "get_current_noise_radius"
+},
+"position": Vector2(300, 850)
+}, {
+"id": 12,
+"kind": "operator",
+"parameters": {
+&"b": 1.0,
+&"operator": "+"
+},
+"position": Vector2(600, 850)
+}, {
+"id": 13,
+"kind": "operator",
+"parameters": {
+&"operator": "<"
+},
+"position": Vector2(1500, 850)
+}, {
+"id": 14,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(300, 1190)
+}, {
+"id": 15,
+"kind": "operator",
+"parameters": {
+&"b": 9.0,
+&"operator": "<"
+},
+"position": Vector2(1500, 1020)
+}, {
+"id": 16,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(1800, 1020)
+}, {
+"id": 17,
+"kind": "operator",
+"parameters": {
+&"operator": "or"
+},
+"position": Vector2(2100, 850)
+}, {
+"id": 18,
+"kind": "get",
+"parameters": {
+&"name": "over"
+},
+"position": Vector2(1800, 1360)
+}, {
+"id": 19,
+"kind": "operator",
+"parameters": {
+&"b": false,
+&"operator": "=="
+},
+"position": Vector2(2100, 1360)
+}, {
+"id": 20,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(2400, 850)
+}, {
+"id": 21,
+"kind": "sequence",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 22,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2700, 0)
+}, {
+"id": 23,
+"kind": "query_builtin",
+"parameters": {
+&"method": "normalized",
+&"type": "Vector3"
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 24,
+"kind": "operator",
+"parameters": {
+&"b": 2.2,
+&"operator": "*"
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 25,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(2700, 340)
+}, {
+"id": 26,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(3000, 340)
+}, {
+"id": 27,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(3000, 0)
+}, {
+"id": 28,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(3000, 510)
+}, {
+"id": 29,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity3D",
+&"method": "look_at"
+},
+"position": Vector2(3300, 0)
+}, {
+"id": 30,
+"kind": "operator",
+"parameters": {
+&"b": 1.2,
+&"operator": "<"
+},
+"position": Vector2(2400, 1700)
+}, {
+"id": 31,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(2700, 1700)
+}, {
+"id": 32,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2700, 1530)
+}, {
+"id": 33,
+"kind": "get",
+"parameters": {
+&"name": "start"
+},
+"position": Vector2(2700, 1870)
+}, {
+"id": 34,
+"kind": "get",
+"parameters": {
+&"name": "lair"
+},
+"position": Vector2(3000, 1870)
+}, {
+"id": 35,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Message"
+},
+"position": Vector2(3300, 1870)
+}, {
+"id": 36,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(3000, 1530)
+}, {
+"id": 37,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(3300, 1530)
+}, {
+"id": 38,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text",
+&"value": "It heard you. Back to the start."
+},
+"position": Vector2(3600, 1530)
+}],
+"wires": [[3, 0, 6, 0], [2, 0, 7, 0], [7, 0, 8, 0], [6, 0, 8, 1], [8, 0, 9, 0], [9, 0, 10, 0], [4, 0, 11, 0], [11, 0, 12, 0], [10, 0, 13, 0], [12, 0, 13, 1], [5, 0, 14, 0], [10, 0, 15, 0], [14, 0, 16, 0], [15, 0, 16, 1], [13, 0, 17, 0], [16, 0, 17, 1], [18, 0, 19, 0], [17, 0, 20, 0], [19, 0, 20, 1], [1, 0, 21, 0], [21, 0, 22, 0], [20, 0, 22, 1], [9, 0, 23, 0], [1, 1, 24, 0], [23, 0, 25, 0], [24, 0, 25, 1], [6, 0, 26, 0], [25, 0, 26, 1], [3, 0, 27, 1], [26, 0, 27, 2], [6, 0, 28, 0], [9, 0, 28, 1], [3, 0, 29, 1], [28, 0, 29, 2], [22, 0, 27, 0], [27, 0, 29, 0], [10, 0, 30, 0], [30, 0, 31, 0], [19, 0, 31, 1], [2, 0, 36, 1], [33, 0, 36, 2], [3, 0, 37, 1], [34, 0, 37, 2], [35, 0, 38, 1], [21, 1, 32, 0], [31, 0, 32, 1], [32, 0, 36, 0], [36, 0, 37, 0], [37, 0, 38, 0]]
+}, {
+"frames": [],
+"name": "_frame",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+"name": "delta",
+"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "sequence",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player/Camera/Use"
+},
+"position": Vector2(0, 340)
+}, {
+"id": 4,
+"kind": "query_method",
+"parameters": {
+&"class": "Interactor3D",
+&"method": "get_prompt"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 5,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Prompt"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 6,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "chance",
+"parameters": {
+&"chance": 0.08
+},
+"position": Vector2(900, 0)
+}, {
+"id": 8,
+"kind": "call_utility",
+"parameters": {
+&"argument_0": 0.1,
+&"argument_1": 1.1,
+&"function": "randf_range"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 9,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Flicker"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 10,
+"kind": "set_property",
+"parameters": {
+&"class": "OmniLight3D",
+&"property": "light_energy"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 11,
+"kind": "input_action",
+"parameters": {
+&"action": "torch",
+&"state": "just_pressed"
+},
+"position": Vector2(300, 680)
+}, {
+"id": 12,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(600, 510)
+}, {
+"id": 13,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Player/Camera/Torch"
+},
+"position": Vector2(300, 850)
+}, {
+"id": 14,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(600, 850)
+}, {
+"id": 15,
+"kind": "operator",
+"parameters": {
+&"b": false,
+&"operator": "=="
+},
+"position": Vector2(900, 850)
+}, {
+"id": 16,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(1200, 510)
+}],
+"wires": [[3, 0, 4, 0], [5, 0, 6, 1], [4, 0, 6, 2], [9, 0, 10, 1], [1, 0, 2, 0], [2, 0, 6, 0], [6, 0, 7, 0], [7, 0, 8, 0], [8, 0, 10, 0], [8, 1, 10, 2], [13, 0, 14, 0], [14, 0, 15, 0], [13, 0, 16, 1], [15, 0, 16, 2], [2, 1, 12, 0], [11, 0, 12, 1], [12, 0, 16, 0]]
+}]
+variables = [{
+"default": 0,
+"exported": false,
+"name": "fuses",
+"type": 2
+}, {
+"default": false,
+"exported": false,
+"name": "over",
+"type": 1
+}, {
+"default": Vector3(0, 0, 0),
+"exported": false,
+"name": "start",
+"type": 9
+}, {
+"default": Vector3(0, 0, 0),
+"exported": false,
+"name": "lair",
+"type": 9
+}]
+base_type = &"Entity"
