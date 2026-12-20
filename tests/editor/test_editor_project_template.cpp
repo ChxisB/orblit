@@ -63,8 +63,18 @@ struct Written {
 
 	~Written() {
 		heap_delete(scene);
+		free_sounds();
 		DirAccess::remove_absolute(dir.path_join("main.oscn"));
 		TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
+	}
+
+	// A deleted player leaves its sound to the mixer thread. It fades out there, and
+	// later updates free it. Leaving sooner would leak every sound still playing.
+	static void free_sounds() {
+		for (int i = 0; i < 50; i++) {
+			OS::get_singleton()->delay_usec(4000);
+			AudioSystem::get_singleton()->update();
+		}
 	}
 };
 
