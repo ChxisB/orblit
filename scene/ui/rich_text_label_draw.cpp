@@ -290,12 +290,12 @@ struct RichTextLabel::LineDrawer final {
 	void find_selection(const Vector2i &in_chars) {
 		selection_start = -1;
 		selection_end = -1;
-		const Selection &selection = label.selection;
-		if (!selection.active) {
+		const Selection &picked = label.selection;
+		if (!picked.active) {
 			return;
 		}
-		const int from = selection.from_frame->lines[selection.from_line].char_offset + selection.from_char;
-		const int to = selection.to_frame->lines[selection.to_line].char_offset + selection.to_char;
+		const int from = picked.from_frame->lines[picked.from_line].char_offset + picked.from_char;
+		const int to = picked.to_frame->lines[picked.to_line].char_offset + picked.to_char;
 		if (from <= line.char_offset + in_chars.y && to >= line.char_offset + in_chars.x) {
 			selection_start = MAX(in_chars.x, from - line.char_offset);
 			selection_end = MIN(in_chars.y, to - line.char_offset);
