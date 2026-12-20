@@ -42,7 +42,7 @@ Transform3D make_half_turn_about_y(const Vector3 &in_origin) {
 TEST_CASE("[Transform3D] Translating") {
 	const Vector3 offset(1, 2, 3);
 	const Transform3D other = make_asymmetric_transform();
-	const Transform3D identity;
+	Transform3D identity;
 
 	expect_global_and_local({ identity.translated(offset), identity.translated_local(offset) }, { other.translated(offset), other.translated_local(offset) }, other, "translation");
 }
@@ -50,7 +50,7 @@ TEST_CASE("[Transform3D] Translating") {
 TEST_CASE("[Transform3D] Scaling") {
 	const Vector3 scale(1, 2, 3);
 	const Transform3D other = make_asymmetric_transform();
-	const Transform3D identity;
+	Transform3D identity;
 
 	expect_global_and_local({ identity.scaled(scale), identity.scaled_local(scale) }, { other.scaled(scale), other.scaled_local(scale) }, other, "scaling");
 }
@@ -59,7 +59,7 @@ TEST_CASE("[Transform3D] Rotating") {
 	const Vector3 axis = Vector3(1, 2, 3).normalized();
 	const real_t angle = 1.0;
 	const Transform3D other = make_asymmetric_transform();
-	const Transform3D identity;
+	Transform3D identity;
 
 	expect_global_and_local({ identity.rotated(axis, angle), identity.rotated_local(axis, angle) }, { other.rotated(axis, angle), other.rotated_local(axis, angle) }, other, "rotation");
 }
