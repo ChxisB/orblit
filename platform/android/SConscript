@@ -45,9 +45,6 @@ for x in android_files:
 # FIXME: Hardcoded to bin to ensure the directory exists if not redirecting build objects.
 lib = env_android.add_shared_library("#bin/liborblit", android_objects, redirect_build_objects=False)
 
-# Needed to force rebuilding the platform files when the thirdparty code is updated.
-env.Depends(lib, thirdparty_obj)
-
 lib_arch_dir = ""
 triple_target_dir = ""
 if env["arch"] == "arm32":
