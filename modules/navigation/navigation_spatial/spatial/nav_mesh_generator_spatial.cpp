@@ -4,7 +4,6 @@
 #include "nav_mesh_generator_spatial.h"
 
 #include "core/config/project_settings.h"
-#include "core/os/thread.h"
 #include "scene/resources/navigation_mesh.h"
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
 #include "scene/spatial/entity_spatial.h"
@@ -240,8 +239,10 @@ void NavMeshGenerator3D::generator_parse_geometry_node(const Ref<NavigationMesh>
 	generator_parsers_rwlock.read_unlock();
 
 	if (in_recurse_children) {
-		for (int i = 0; i < in_node_arg->get_child_count(); i++) {
-			generator_parse_geometry_node(in_navigation_mesh, in_source_geometry_data, in_node_arg->get_child(i), in_recurse_children);
+		// Internal children are the parent's own drawing. A parent that wants a
+		// bake to read them has a parser of its own.
+		for (int i = 0; i < in_node_arg->get_child_count(false); i++) {
+			generator_parse_geometry_node(in_navigation_mesh, in_source_geometry_data, in_node_arg->get_child(i, false), in_recurse_children);
 		}
 	}
 }

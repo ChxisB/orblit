@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundPalette" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		The textures of a ground and the rules that pick between them.
+	</brief_description>
+	<description>
+		A [GroundPalette] holds up to 32 [GroundSlot]s, the same count as a cover texel has ids. Several [Ground3D] nodes can share one palette.
+		The palette builds one image for each slot. All images take the square size of the first texture found, and a texture of another size is resized to it. Give every slot the same size to avoid the resize.
+		Where a cover texel has the auto flag, its own ids are ignored. Flat ground takes the slot [member auto_base] and steep ground takes the slot [member auto_overlay]. The turn is at [member auto_slope] with a soft band around it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_slot_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of entries in [member slots], empty ones included.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="auto_base" type="int" setter="set_auto_base" getter="get_auto_base" default="0">
+			The slot that flat ground takes where the auto flag is set. It must be from [code]0[/code] to [code]31[/code].
+		</member>
+		<member name="auto_overlay" type="int" setter="set_auto_overlay" getter="get_auto_overlay" default="1">
+			The slot that steep ground takes where the auto flag is set. It must be from [code]0[/code] to [code]31[/code].
+		</member>
+		<member name="auto_slope" type="float" setter="set_auto_slope" getter="get_auto_slope" default="35.0">
+			The angle, in degrees, where the ground turns from [member auto_base] to [member auto_overlay]. It must be from [code]0[/code] to [code]90[/code].
+		</member>
+		<member name="blend_depth" type="float" setter="set_blend_depth" getter="get_blend_depth" default="0.2">
+			How far the heights of two textures reach into each other where they blend, above [code]0[/code] and at most [code]1[/code]. A small value keeps a hard edge along the peaks of the upper texture. [code]1[/code] mixes them evenly.
+		</member>
+		<member name="slots" type="GroundSlot[]" setter="set_slots" getter="get_slots" default="[]">
+			The slots, in the order a cover texel numbers them. A [code]null[/code] entry is an empty slot that draws as gray ground. Setting more than 32 prints an error and changes nothing. Emits [signal Resource.changed] when a slot in the array changes.
+		</member>
+	</members>
+</class>
