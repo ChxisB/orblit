@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundBrush" inherits="RefCounted" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		Settings for one kind of edit to a [Ground3D].
+	</brief_description>
+	<description>
+		A [GroundBrush] says what an edit does and how far it reaches. It holds no state besides its settings. [method Ground3D.apply_brush] runs it over the texels under a position.
+		A texel at the center takes the full effect. The effect fades to nothing at [member radius], by the amount [member falloff] sets. The height modes work on the height layer. [constant MODE_COLOR] works on the color layer. The other modes work on the cover layer.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="color" type="Color" setter="set_color" getter="get_color" default="Color(1, 1, 1, 1)">
+			The color that [constant MODE_COLOR] blends toward.
+		</member>
+		<member name="erase" type="bool" setter="set_erase" getter="is_erase" default="false">
+			If [code]true[/code], [constant MODE_AUTO], [constant MODE_HOLE] and [constant MODE_NAVIGATION] clear their flag instead of setting it.
+		</member>
+		<member name="falloff" type="float" setter="set_falloff" getter="get_falloff" default="0.5">
+			How much of the radius fades out. [code]0[/code] gives a hard edge. [code]1[/code] fades from the center. It must be from [code]0[/code] to [code]1[/code].
+		</member>
+		<member name="height" type="float" setter="set_height" getter="get_height" default="0.0">
+			The height that [constant MODE_FLATTEN] moves the ground toward. It must be finite.
+		</member>
+		<member name="mode" type="int" setter="set_mode" getter="get_mode" enum="GroundBrush.Mode" default="0">
+			The kind of edit. See [enum Mode].
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="8.0">
+			The distance from the center at which the effect ends, in local units. It must be above zero. [method Ground3D.apply_brush] refuses a radius that covers more than 512 texels.
+		</member>
+		<member name="replace_id" type="int" setter="set_replace_id" getter="get_replace_id" default="0">
+			The texture that [constant MODE_REPLACE] looks for. It must be from [code]0[/code] to [code]31[/code].
+		</member>
+		<member name="slope_end" type="Vector3" setter="set_slope_end" getter="get_slope_end" default="Vector3(0, 0, 0)">
+			The far end of the line that [constant MODE_SLOPE] follows. X and Z give the position and Y gives the height. It must be finite.
+		</member>
+		<member name="slope_start" type="Vector3" setter="set_slope_start" getter="get_slope_start" default="Vector3(0, 0, 0)">
+			The near end of the line that [constant MODE_SLOPE] follows. X and Z give the position and Y gives the height. It must be finite.
+		</member>
+		<member name="strength" type="float" setter="set_strength" getter="get_strength" default="0.1">
+			How strong the effect is at the center. [constant MODE_RAISE] and [constant MODE_LOWER] change the height by this much. The other modes use it as a blend amount from [code]0[/code] to [code]1[/code], and a larger value counts as [code]1[/code]. It must not be negative.
+		</member>
+		<member name="texture_id" type="int" setter="set_texture_id" getter="get_texture_id" default="0">
+			The texture that [constant MODE_PAINT], [constant MODE_SPRAY] and [constant MODE_REPLACE] apply. It must be from [code]0[/code] to [code]31[/code].
+		</member>
+	</members>
+	<constants>
+		<constant name="MODE_RAISE" value="0" enum="Mode">
+			Moves the ground up.
+		</constant>
+		<constant name="MODE_LOWER" value="1" enum="Mode">
+			Moves the ground down.
+		</constant>
+		<constant name="MODE_SMOOTH" value="2" enum="Mode">
+			Moves each texel toward the mean of the texels around it.
+		</constant>
+		<constant name="MODE_FLATTEN" value="3" enum="Mode">
+			Moves the ground toward [member height].
+		</constant>
+		<constant name="MODE_SLOPE" value="4" enum="Mode">
+			Moves the ground toward the line from [member slope_start] to [member slope_end].
+		</constant>
+		<constant name="MODE_PAINT" value="5" enum="Mode">
+			Sets the base texture to [member texture_id]. A texel takes it where the effect is at least half.
+		</constant>
+		<constant name="MODE_SPRAY" value="6" enum="Mode">
+			Adds [member texture_id] as the overlay texture, and adds to its blend. Painting over a different overlay starts again from the new amount.
+		</constant>
+		<constant name="MODE_REPLACE" value="7" enum="Mode">
+			Changes the base texture from [member replace_id] to [member texture_id]. Other textures stay.
+		</constant>
+		<constant name="MODE_AUTO" value="8" enum="Mode">
+			Sets the flag that lets the shader choose the texture by slope. [member erase] clears it.
+		</constant>
+		<constant name="MODE_HOLE" value="9" enum="Mode">
+			Sets the flag that cuts a hole in the ground. [member erase] clears it.
+		</constant>
+		<constant name="MODE_NAVIGATION" value="10" enum="Mode">
+			Sets the flag that marks the ground for navigation. [member erase] clears it.
+		</constant>
+		<constant name="MODE_COLOR" value="11" enum="Mode">
+			Blends the color layer toward [member color].
+		</constant>
+	</constants>
+</class>
