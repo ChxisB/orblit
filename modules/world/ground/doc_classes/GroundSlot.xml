@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundSlot" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		One texture of a ground.
+	</brief_description>
+	<description>
+		A [GroundSlot] is an albedo texture, a normal texture and the length after which they repeat. A [GroundPalette] holds up to 32 slots, and a cover texel of a [Ground3D] names one by its number.
+		The alpha of the albedo is the height of the surface. Where two slots meet, the higher surface shows through the lower one. The alpha of the normal texture is the roughness. A texture with no alpha is flat and fully rough, so plain texture files work with no preparation. A missing texture is gray for albedo and flat for normal.
+		The normal texture follows the convention where green points up.
+		Emits [signal Resource.changed] whenever a value changes.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="albedo" type="Texture2D" setter="set_albedo" getter="get_albedo">
+			The color texture. Its alpha is the height used to blend two slots.
+		</member>
+		<member name="normal" type="Texture2D" setter="set_normal" getter="get_normal">
+			The normal texture. Its alpha is the roughness.
+		</member>
+		<member name="repeat_length" type="float" setter="set_repeat_length" getter="get_repeat_length" default="10.0">
+			The distance, in local units, after which the textures repeat once. It must be above zero.
+		</member>
+	</members>
+</class>
