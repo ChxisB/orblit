@@ -4,7 +4,6 @@
 #pragma once
 
 #include "core/io/resource.h"
-#include "core/variant/binder_common.h"
 
 // The point list of a shape and the rules that keep it valid. A point has a
 // position, two handles relative to it, a width, a texture index and a flip.
