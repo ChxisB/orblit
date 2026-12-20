@@ -136,7 +136,7 @@ Figures figures_of(int in_index) {
 	const int batch = in_index / 6;
 	const float mass = 260.0f * style.length + 60.0f * batch;
 	const float wedge = in_index % 6 == 3 ? 1.35f : 1.0f;
-	return { mass, mass * (1.6f + 0.25f * batch) * wedge, 2.6f + 0.3f * ((batch + in_index) % 4), 0.3f + 0.02f * style.height };
+	return { mass, mass * (4.0f + 0.6f * batch) * wedge, 2.6f + 0.3f * ((batch + in_index) % 4), 0.3f + 0.02f * style.height };
 }
 
 void add_wheel(VehicleBody3D *in_car, const String &in_name_arg, const Vector3 &in_at, const Figures &in_figures, bool in_front) {
@@ -230,7 +230,7 @@ VehicleBody3D *DemoCarModels::build(int in_index) {
 	car->set_mass(figures.mass);
 	// Low in the body, so a hard turn does not tip the car over.
 	car->set_center_of_mass_mode(RigidBody3D::CENTER_OF_MASS_MODE_CUSTOM);
-	car->set_center_of_mass(Vector3(0, 0.35f, 0));
+	car->set_center_of_mass(Vector3(0, 0.05f, 0));
 	car->set_freeze_enabled(true);
 	car->set_meta("title", vformat("%d of %d    %s", in_index + 1, COUNT, NAMES[in_index]));
 	car->set_meta("specs", vformat("%s\n%d kg\n%d N drive\n%.1f grip", style.name, int(figures.mass), int(figures.power), figures.grip));
