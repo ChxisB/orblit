@@ -231,6 +231,77 @@ TEST_CASE("[Stage][ProjectTemplate] Dark cellar hunts, counts fuses and lights t
 	stage->get_root()->remove_child(written.scene);
 }
 
+// Adds a template's scene to the stage and reads it by path.
+struct Playing {
+	Written written;
+	Stage *stage = Stage::get_singleton();
+
+	Playing(const String &in_id_arg, const Vector<String> &in_actions) :
+			written(in_id_arg) {
+		for (const String &action : in_actions) {
+			InputMap::get_singleton()->add_action(action);
+		}
+		Ref<Script> script = written.scene->get_entity(EntityPath("Rules"))->get_script();
+		REQUIRE(script.is_valid());
+		// A function that does not compile only reports when it is first called.
+		CHECK(String(Dictionary(JSON::parse_string(script->call("get_document"))).get("error", "")) == "");
+		stage->get_root()->add_child(written.scene);
+	}
+
+	~Playing() { stage->get_root()->remove_child(written.scene); }
+
+	Entity *at(const char *in_path) const { return written.scene->get_entity(EntityPath(in_path)); }
+	String text(const char *in_label) const { return at(in_label)->get("text"); }
+	Vector3 where(const char *in_path) const { return at(in_path)->get("global_position"); }
+	void step() const {
+		MessageQueue::get_singleton()->flush();
+		stage->physics_process(1.0 / 60);
+	}
+	void frame() const { stage->process(1.0 / 60); }
+};
+
+TEST_CASE("[Stage][ProjectTemplate] Drone yard takes bites, shoots drones and swaps views") {
+	Playing yard("drone_yard", { "fire", "view", "restart" });
+	yard.step();
+
+	// A drone that reaches the player bites once and starts again from the ring.
+	yard.at("Drone 1")->set("global_position", Vector3(0.5, 1.6, 0));
+	yard.step();
+	CHECK(yard.text("Screen/Health") == "Health: 4");
+	CHECK(yard.where("Drone 1").length() > 10);
+
+	yard.at("Drone 2")->set("global_position", yard.where("Player/Camera") + Vector3(0, 0, -6));
+	Input::get_singleton()->action_press("fire");
+	yard.step();
+	Input::get_singleton()->action_release("fire");
+	CHECK(yard.text("Screen/Score") == "Score: 1");
+	CHECK(yard.where("Drone 2").length() > 10);
+
+	Input::get_singleton()->action_press("view");
+	yard.frame();
+	CHECK(String(yard.at("Player/Views")->call("get_active_name")) == "Chase");
+	CHECK(bool(yard.at("Player/Body")->get("visible")));
+	CHECK(EntityPath(yard.at("Player/Input")->get("controller")) == EntityPath("../Views/Chase"));
+
+	for (const char *drone : { "Drone 3", "Drone 4", "Drone 5", "Drone 6" }) {
+		yard.at(drone)->set("global_position", Vector3(0.4, 1.6, 0.4));
+	}
+	yard.step();
+	CHECK(yard.text("Screen/Health") == "Health: 0");
+	CHECK(yard.text("Screen/Message").begins_with("Overrun"));
+}
+
+TEST_CASE("[Stage][ProjectTemplate] Drone yard for touch has sticks and buttons, and both samplers follow the view") {
+	Playing yard("drone_yard_touch", { "fire", "view", "restart" });
+	CHECK(count_class(yard.written.scene, "VirtualJoystick") == 2);
+	CHECK(count_class(yard.written.scene, "TouchScreenButton") == 4);
+	Input::get_singleton()->action_press("view");
+	yard.frame();
+	for (const char *sampler : { "Player/Input", "Player/Touch" }) {
+		CHECK(EntityPath(yard.at(sampler)->get("controller")) == EntityPath("../Views/Chase"));
+	}
+}
+
 TEST_CASE("[Editor][ProjectTemplate] An unknown id writes nothing") {
 	ProjectSettings::CustomMap settings;
 	MUTE_ERROR_PRINTING;

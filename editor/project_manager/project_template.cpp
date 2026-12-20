@@ -6,6 +6,7 @@
 #include "core/io/resource_saver.h"
 #include "editor/project_manager/demo_block_island.h"
 #include "editor/project_manager/demo_cellar.h"
+#include "editor/project_manager/demo_drone_yard.h"
 #include "editor/project_manager/lantern_cove.h"
 #include "editor/project_manager/template_parts.h"
 #include "scene/planar/camera_planar.h"
@@ -144,6 +145,8 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr, nullptr },
 		{ { "block_island", TTRC("Block island"), TTRC("Walk a small island, break blocks and build."), "GridMap", ProjectTemplates::TONE_ACCENT }, DemoBlockIsland::build, DemoBlockIsland::add_settings, DemoBlockIsland::add_scripts },
 		{ { "dark_cellar", TTRC("Dark cellar"), TTRC("Find the fuses before you are heard."), "SpotLight3D", ProjectTemplates::TONE_WARNING }, DemoCellar::build, DemoCellar::add_settings, DemoCellar::add_scripts },
+		{ { "drone_yard", TTRC("Drone yard"), TTRC("Shoot drones in first or third person."), "RayCast3D", ProjectTemplates::TONE_INFO }, DemoDroneYard::build, DemoDroneYard::add_settings, DemoDroneYard::add_scripts },
+		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO }, DemoDroneYard::build_touch, DemoDroneYard::add_touch_settings, DemoDroneYard::add_touch_scripts },
 		{ { ProjectTemplates::SAMPLE_ID, TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr, nullptr },
 	};
 	out_count = sizeof(recipes) / sizeof(recipes[0]);
