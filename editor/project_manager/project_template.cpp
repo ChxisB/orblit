@@ -5,6 +5,7 @@
 
 #include "core/io/resource_saver.h"
 #include "editor/project_manager/demo_block_island.h"
+#include "editor/project_manager/demo_car_yard.h"
 #include "editor/project_manager/demo_cellar.h"
 #include "editor/project_manager/demo_drone_yard.h"
 #include "editor/project_manager/demo_orb_rush.h"
@@ -149,6 +150,7 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "drone_yard", TTRC("Drone yard"), TTRC("Shoot drones in first or third person."), "RayCast3D", ProjectTemplates::TONE_INFO }, DemoDroneYard::build, DemoDroneYard::add_settings, DemoDroneYard::add_scripts },
 		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO }, DemoDroneYard::build_touch, DemoDroneYard::add_touch_settings, DemoDroneYard::add_touch_scripts },
 		{ { "orb_rush", TTRC("Orb rush"), TTRC("Race up to three friends for orbs over the network."), "NetworkSession", ProjectTemplates::TONE_INFO }, DemoOrbRush::build, DemoOrbRush::add_settings, DemoOrbRush::add_scripts },
+		{ { "car_yard", TTRC("Car yard"), TTRC("Pick from 24 cars, then drive on a test road."), "VehicleBody3D", ProjectTemplates::TONE_ACCENT }, DemoCarYard::build, DemoCarYard::add_settings, DemoCarYard::add_scripts },
 		{ { ProjectTemplates::SAMPLE_ID, TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr, nullptr },
 	};
 	out_count = sizeof(recipes) / sizeof(recipes[0]);

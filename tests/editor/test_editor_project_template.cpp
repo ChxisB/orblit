@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_editor_project_template)
 
 #ifdef TOOLS_ENABLED
 
+#include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/input/input_map.h"
@@ -24,6 +25,7 @@ TEST_FORCE_LINK(test_editor_project_template)
 #include "scene/stage/window.h"
 #include "systems/audio/audio_driver.h"
 #include "systems/audio/audio_system.h"
+#include "systems/physics_spatial/physics_system_spatial.h"
 #include "tests/test_utils.h"
 
 namespace TestEditorProjectTemplate {
@@ -392,6 +394,77 @@ TEST_CASE("[Stage][ProjectTemplate] Orb rush hosts, joins, seats both players an
 	CHECK(match.run_until([&]() { return String(at(guest, "Screen/Scores")->get("text")).contains("Player: 1"); }));
 	CHECK(String(at(host, "Screen/Scores")->get("text")) == String(at(guest, "Screen/Scores")->get("text")));
 	CHECK(Vector3(at(guest, "Orbs/Orb 3")->get("position")) == Vector3(at(host, "Orbs/Orb 3")->get("position")));
+}
+
+TEST_CASE("[Stage][ProjectTemplate] Car yard browses the cars, then drives the picked one") {
+	Playing yard("car_yard", { "drive", "back", "reset", "drag", "move_left", "move_right", "move_forward", "move_back", "jump" });
+	// A game names this test run's input once it exists. The test runner makes a new one for
+	// each case and leaves the name pointing at nothing.
+	Engine::get_singleton()->remove_singleton("Input");
+	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
+	Entity *cars = yard.at("Cars");
+	CHECK(cars->get_child_count() == 24);
+	const auto tap = [&](const char *in_action) {
+		Input::get_singleton()->action_press(in_action);
+		yard.frame();
+		Input::get_singleton()->action_release(in_action);
+		MessageQueue::get_singleton()->flush();
+	};
+	const auto shown = [&]() {
+		int count = 0;
+		int which = -1;
+		for (int i = 0; i < cars->get_child_count(); i++) {
+			if (bool(cars->get_child(i)->get("visible"))) {
+				count++;
+				which = i;
+			}
+		}
+		CHECK(count == 1);
+		return which;
+	};
+	CHECK(shown() == 0);
+	CHECK(yard.text("Screen/Title").begins_with("1 of 24"));
+
+	// Round from the first to the last, then on again.
+	yard.at("Screen/Garage/Prev")->emit_signal(StringName("pressed"));
+	CHECK(shown() == 23);
+	CHECK(yard.text("Screen/Title").begins_with("24 of 24"));
+	yard.at("Screen/Garage/Next")->emit_signal(StringName("pressed"));
+	yard.at("Screen/Garage/Next")->emit_signal(StringName("pressed"));
+	CHECK(shown() == 1);
+	CHECK(yard.text("Screen/Specs").contains("kg"));
+
+	tap("drive");
+	Entity *car = cars->get_child(1);
+	CHECK_FALSE(bool(car->get("freeze")));
+	CHECK(bool(yard.at("Chase")->get("current")));
+	CHECK(bool(yard.at("Screen/Road")->get("visible")));
+	const Vector3 start = car->get("global_position");
+	CHECK(start.x == doctest::Approx(200));
+
+	Input::get_singleton()->action_press("move_forward");
+	PhysicsSystem3D *physics = PhysicsSystem3D::get_singleton();
+	for (int i = 0; i < 240; i++) {
+		physics->sync();
+		physics->flush_queries();
+		physics->end_sync();
+		yard.step();
+		physics->step(1.0 / 60);
+		yard.frame();
+	}
+	const Vector3 reached = car->get("global_position");
+	MESSAGE("The car reached ", reached, " after four seconds.");
+	CHECK(reached.z > start.z + 8);
+	CHECK(Math::abs(reached.x - start.x) < 3);
+	CHECK(yard.text("Screen/Road/Speed").ends_with("km/h"));
+	// The chase camera keeps behind it.
+	CHECK(yard.where("Chase").z < reached.z - 2);
+	Input::get_singleton()->action_release("move_forward");
+
+	yard.at("Screen/Road/Back")->emit_signal(StringName("pressed"));
+	CHECK(bool(car->get("freeze")));
+	CHECK(Vector3(car->get("position")).is_equal_approx(Vector3(0, 0.1, 0)));
+	CHECK(bool(yard.at("Showroom")->get("current")));
 }
 
 TEST_CASE("[Editor][ProjectTemplate] An unknown id writes nothing") {
