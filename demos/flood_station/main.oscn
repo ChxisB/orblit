@@ -13,7 +13,7 @@
 [ext_resource type="AudioStreamWAV" path="res://sounds/pickup.sample" id="e11"]
 [ext_resource type="AudioStreamWAV" path="res://sounds/door.sample" id="e12"]
 [ext_resource type="AudioStreamWAV" path="res://sounds/power.sample" id="e13"]
-[ext_resource type="AudioStreamWAV" path="res://sounds/sting.sample" id="e14"]
+[ext_resource type="AudioStreamWAV" path="res://sounds/shriek.sample" id="e14"]
 
 [sub_resource type="Environment" id="s1"]
 background_mode = 1
@@ -7952,7 +7952,7 @@ volume_db = -2.0
 stream = ExtResource("e13")
 volume_db = -2.0
 
-[node name="Sting" type="AudioStreamPlayer" parent="."]
+[node name="Shriek" type="AudioStreamPlayer" parent="."]
 stream = ExtResource("e14")
 volume_db = -4.0
 
