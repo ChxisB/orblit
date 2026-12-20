@@ -121,6 +121,9 @@ void add_road(Entity3D *in_root) {
 	const float edge = ROAD_WIDTH * 0.5f + 0.25f;
 	TemplateParts::add_block(in_root, "Left rail", Vector3(0.5f, 0.9f, ROAD_LENGTH), Vector3(ROAD_X + edge, 0.45f, middle));
 	TemplateParts::add_block(in_root, "Right rail", Vector3(0.5f, 0.9f, ROAD_LENGTH), Vector3(ROAD_X - edge, 0.45f, middle));
+	// Walls at both ends, so a car cannot drive off into nothing.
+	TemplateParts::add_block(in_root, "Near end", Vector3(ROAD_WIDTH, 0.9f, 0.5f), Vector3(ROAD_X, 0.45f, middle - ROAD_LENGTH * 0.5f));
+	TemplateParts::add_block(in_root, "Far end", Vector3(ROAD_WIDTH, 0.9f, 0.5f), Vector3(ROAD_X, 0.45f, middle + ROAD_LENGTH * 0.5f));
 	Ref<BoxMesh> dash;
 	dash.instantiate();
 	dash->set_size(Vector3(0.25f, 0.02f, 4));
