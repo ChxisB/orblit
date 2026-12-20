@@ -5,6 +5,7 @@
 
 #include "core/io/resource_saver.h"
 #include "editor/project_manager/demo_block_island.h"
+#include "editor/project_manager/demo_cellar.h"
 #include "editor/project_manager/lantern_cove.h"
 #include "editor/project_manager/template_parts.h"
 #include "scene/planar/camera_planar.h"
@@ -142,6 +143,7 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "first_person", TTRC("First person"), TTRC("Walk and look around a small level."), "GuiVisibilityVisible", ProjectTemplates::TONE_INFO }, build_first_person, add_movement_actions, nullptr },
 		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr, nullptr },
 		{ { "block_island", TTRC("Block island"), TTRC("Walk a small island, break blocks and build."), "GridMap", ProjectTemplates::TONE_ACCENT }, DemoBlockIsland::build, DemoBlockIsland::add_settings, DemoBlockIsland::add_scripts },
+		{ { "dark_cellar", TTRC("Dark cellar"), TTRC("Find the fuses before you are heard."), "SpotLight3D", ProjectTemplates::TONE_WARNING }, DemoCellar::build, DemoCellar::add_settings, DemoCellar::add_scripts },
 		{ { ProjectTemplates::SAMPLE_ID, TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr, nullptr },
 	};
 	out_count = sizeof(recipes) / sizeof(recipes[0]);
