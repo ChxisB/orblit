@@ -201,6 +201,15 @@ TEST_CASE("[NetworkSession] Settings are checked") {
 	heap_delete(session);
 }
 
+TEST_CASE("[NetworkSession] The host has its place by the time the lobby is announced") {
+	NetworkSession *session = heap_new(NetworkSession);
+	// A lobby screen may ready up as soon as it hears the state has changed.
+	session->connect("state_changed", Callable(session, "set_ready").bind(true).unbind(1), Object::CONNECT_ONE_SHOT);
+	CHECK_EQ(session->host(PORT, 4, "Ana"), OK);
+	CHECK(session->is_player_ready(1));
+	heap_delete(session);
+}
+
 TEST_CASE("[NetworkSession] A match runs from the lobby to the start") {
 	NetworkSession *host = heap_new(NetworkSession);
 	NetworkSession *client = heap_new(NetworkSession);
