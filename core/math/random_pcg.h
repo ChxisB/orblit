@@ -5,8 +5,6 @@
 
 #include "core/math/math_funcs.h"
 
-#include <plugins/misc/pcg.h>
-
 #include <cmath> // ldexp
 
 #if defined(__GNUC__)
@@ -25,31 +23,52 @@ template <typename T>
 class Vector;
 
 class RandomPCG {
-	pcg32_random_t pcg;
+	// The generator is PCG32 in its XSH RR form. Projects count on a seed giving
+	// the same numbers in every release, so the constants must never change.
+	static constexpr uint64_t MULTIPLIER = 6364136223846793005U;
+
+	uint64_t state = 0;
+	uint64_t stream = 1; // Added at each step. Always odd, for the full period.
 	uint64_t current_seed = 0; // The seed the current generator state started from.
 	uint64_t current_inc = 0;
 
 public:
 	static const uint64_t DEFAULT_SEED = 12047754176567800795U;
-	static const uint64_t DEFAULT_INC = PCG_DEFAULT_INC_64;
+	static const uint64_t DEFAULT_INC = 1442695040888963407U;
 
 	RandomPCG(uint64_t in_seed = DEFAULT_SEED, uint64_t in_inc = DEFAULT_INC);
 
 	_FORCE_INLINE_ void seed(uint64_t in_seed) {
 		current_seed = in_seed;
-		pcg32_srandom_r(&pcg, current_seed, current_inc);
+		stream = (current_inc << 1) | 1;
+		state = 0;
+		rand();
+		state += current_seed;
+		rand();
 	}
 	_FORCE_INLINE_ uint64_t get_seed() { return current_seed; }
 
-	_FORCE_INLINE_ void set_state(uint64_t in_state_arg) { pcg.state = in_state_arg; }
-	_FORCE_INLINE_ uint64_t get_state() const { return pcg.state; }
+	_FORCE_INLINE_ void set_state(uint64_t in_state_arg) { state = in_state_arg; }
+	_FORCE_INLINE_ uint64_t get_state() const { return state; }
 
 	void randomize();
 	_FORCE_INLINE_ uint32_t rand() {
-		return pcg32_random_r(&pcg);
+		const uint64_t previous = state;
+		state = previous * MULTIPLIER + stream;
+		// The output mixes the old state, so the CPU can run both lines at once.
+		const uint32_t mixed = uint32_t(((previous >> 18) ^ previous) >> 27);
+		const uint32_t turn = uint32_t(previous >> 59);
+		return (mixed >> turn) | (mixed << ((32 - turn) & 31));
 	}
+	// Returns a number below the bound, which must not be zero.
 	_FORCE_INLINE_ uint32_t rand(uint32_t in_bounds_arg) {
-		return pcg32_boundedrand_r(&pcg, in_bounds_arg);
+		// Numbers under this would make small results more likely than large ones.
+		const uint32_t threshold = (0U - in_bounds_arg) % in_bounds_arg;
+		uint32_t number = rand();
+		while (number < threshold) {
+			number = rand();
+		}
+		return number % in_bounds_arg;
 	}
 
 	int64_t rand_weighted(const Vector<float> &in_weights);
