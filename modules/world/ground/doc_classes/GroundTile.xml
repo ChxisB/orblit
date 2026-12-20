@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundTile" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		A square of terrain texels holding height, cover and colour.
+	</brief_description>
+	<description>
+		A [GroundTile] holds the data of one square of a [Ground3D]. One texel is one vertex. The tile has three images of the same size: a height map, a cover map and a colour map.
+		The cover map stores one 32 bit word for each texel. The word holds the base and overlay texture ids, the blend weight, the texture angle and scale, and the hole, navigation and auto flags. It is stored in a [constant Image.FORMAT_RF] image as raw bits, so its pixels are not valid float values. Do not mipmap, compress or resize it. Use [method get_cover] and [method set_cover] to read and write the word.
+		Tile files are saved in the binary resource format, with the [code].oresb[/code] extension.
+		[b]Note:[/b] The texel setters do not emit [signal Resource.changed]. Call [method Resource.emit_changed] after a batch of edits.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="erase_instances">
+			<return type="void" />
+			<param index="0" name="prop" type="int" />
+			<description>
+				Removes the instances of the prop [param prop]. The props above it move down one number, as they do when [method Ground3D.remove_prop] removes it. Does not emit [signal Resource.changed].
+			</description>
+		</method>
+		<method name="get_color" qualifiers="const">
+			<return type="Color" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<description>
+				Returns the colour tint of the texel at [param x], [param y]. Returns a transparent colour and prints an error if the texel is outside the tile.
+			</description>
+		</method>
+		<method name="get_color_map" qualifiers="const">
+			<return type="Image" />
+			<description>
+				Returns the colour tint image. One texel is one RGBA8 pixel.
+			</description>
+		</method>
+		<method name="get_cover" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<description>
+				Returns the 32 bit cover word of the texel at [param x], [param y]. Returns [code]0[/code] and prints an error if the texel is outside the tile.
+			</description>
+		</method>
+		<method name="get_cover_map" qualifiers="const">
+			<return type="Image" />
+			<description>
+				Returns the cover image. Each pixel holds a raw 32 bit cover word, not a float value.
+			</description>
+		</method>
+		<method name="get_height" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<description>
+				Returns the height of the texel at [param x], [param y]. Returns [code]0.0[/code] and prints an error if the texel is outside the tile.
+			</description>
+		</method>
+		<method name="get_height_map" qualifiers="const">
+			<return type="Image" />
+			<description>
+				Returns the height image. Each pixel is the height of one texel.
+			</description>
+		</method>
+		<method name="get_height_range" qualifiers="const">
+			<return type="Vector2" />
+			<description>
+				Returns the lowest height in [member Vector2.x] and the highest in [member Vector2.y]. This reads every texel, so cache the result if you need it each frame.
+			</description>
+		</method>
+		<method name="get_instances" qualifiers="const">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="prop" type="int" />
+			<description>
+				Returns the instances of the prop [param prop], or an empty array if there are none. Each instance is four floats: x and z in texels from the corner of the tile, the yaw in radians, and the scale. An instance stores no height. The ground reads it from the surface when it draws.
+			</description>
+		</method>
+		<method name="is_valid_size" qualifiers="static">
+			<return type="bool" />
+			<param index="0" name="size" type="int" />
+			<description>
+				Returns [code]true[/code] if [param size] is a power of two from [constant MIN_SIZE] to [constant MAX_SIZE].
+			</description>
+		</method>
+		<method name="set_color">
+			<return type="void" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<param index="2" name="color" type="Color" />
+			<description>
+				Sets the colour tint of the texel at [param x], [param y]. Prints an error if the texel is outside the tile.
+			</description>
+		</method>
+		<method name="set_color_map">
+			<return type="void" />
+			<param index="0" name="image" type="Image" />
+			<description>
+				Replaces the colour tint image with [param image]. It must be a [constant Image.FORMAT_RGBA8] image of the tile size, without mipmaps. Prints an error and changes nothing otherwise.
+			</description>
+		</method>
+		<method name="set_cover">
+			<return type="void" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<param index="2" name="bits" type="int" />
+			<description>
+				Sets the 32 bit cover word of the texel at [param x], [param y]. Every bit is kept, including the reserved ones. Prints an error if the texel is outside the tile.
+			</description>
+		</method>
+		<method name="set_cover_map">
+			<return type="void" />
+			<param index="0" name="image" type="Image" />
+			<description>
+				Replaces the cover image with [param image]. It must be a [constant Image.FORMAT_RF] image of the tile size, without mipmaps. Prints an error and changes nothing otherwise.
+			</description>
+		</method>
+		<method name="set_height">
+			<return type="void" />
+			<param index="0" name="x" type="int" />
+			<param index="1" name="y" type="int" />
+			<param index="2" name="height" type="float" />
+			<description>
+				Sets the height of the texel at [param x], [param y]. Prints an error if the texel is outside the tile.
+			</description>
+		</method>
+		<method name="set_height_map">
+			<return type="void" />
+			<param index="0" name="image" type="Image" />
+			<description>
+				Replaces the height image with [param image]. It must be a [constant Image.FORMAT_RF] image of the tile size, without mipmaps. Prints an error and changes nothing otherwise.
+			</description>
+		</method>
+		<method name="set_instances">
+			<return type="void" />
+			<param index="0" name="prop" type="int" />
+			<param index="1" name="data" type="PackedFloat32Array" />
+			<description>
+				Sets the instances of the prop [param prop], in the layout of [method get_instances]. An empty [param data] removes them. Prints an error and changes nothing if [param prop] is negative, if the length of [param data] is not a multiple of four, if a value is not finite, or if an instance lies outside the tile. Does not emit [signal Resource.changed]. A [Ground3D] draws the instances again when you call [method Ground3D.set_prop_instances], not when you call this.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="size" type="int" setter="set_size" getter="get_size" default="256">
+			The number of texels along each side. It must be a power of two from [constant MIN_SIZE] to [constant MAX_SIZE]. Changing it replaces all three images with empty ones.
+		</member>
+	</members>
+	<constants>
+		<constant name="MIN_SIZE" value="64">
+			The smallest tile size.
+		</constant>
+		<constant name="MAX_SIZE" value="1024">
+			The largest tile size.
+		</constant>
+	</constants>
+</class>

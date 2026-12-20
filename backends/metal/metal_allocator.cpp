@@ -123,13 +123,13 @@ bool MetalHeapAllocator::_pool_allocate(uint32_t in_pool, uint64_t in_size_arg, 
 	SpinLockGuard lock(pool.mutex);
 
 	uint32_t block_index = UINT32_MAX;
-	OffsetAllocator::Allocation alloc{};
+	RangeAllocator::Range alloc;
 	for (uint32_t i = 0; i < pool.blocks.size(); i++) {
 		if (pool.blocks[i].metadata == nullptr) {
 			continue; // Reclaimed slot.
 		}
 		alloc = pool.blocks[i].metadata->allocate(units);
-		if (alloc.offset != OffsetAllocator::Allocation::NO_SPACE) {
+		if (alloc.is_valid()) {
 			block_index = i;
 			break;
 		}
@@ -142,7 +142,7 @@ bool MetalHeapAllocator::_pool_allocate(uint32_t in_pool, uint64_t in_size_arg, 
 
 		Block block;
 		block.heap = heap;
-		block.metadata = heap_new(OffsetAllocator::Allocator((uint32_t)(block_size / UNIT), MAX_ALLOCS_PER_BLOCK));
+		block.metadata = heap_new(RangeAllocator((uint32_t)(block_size / UNIT)));
 
 		// Reuse a reclaimed slot if one exists, else append. Block indices
 		// stored in live handles must stay stable, so blocks are never erased.
@@ -165,7 +165,7 @@ bool MetalHeapAllocator::_pool_allocate(uint32_t in_pool, uint64_t in_size_arg, 
 		generation.fetch_add(1, std::memory_order_relaxed);
 
 		alloc = pool.blocks[block_index].metadata->allocate(units);
-		RETURN_VALUE_IF(alloc.offset == OffsetAllocator::Allocation::NO_SPACE, false);
+		RETURN_VALUE_IF(!alloc.is_valid(), false);
 	}
 
 	Block &block = pool.blocks[block_index];
@@ -222,7 +222,7 @@ void MetalHeapAllocator::_free_allocation(MetalAllocation &in_allocation) {
 			SpinLockGuard lock(pool.mutex);
 			Block &block = pool.blocks[in_allocation.block];
 #ifdef DEBUG_ENABLED
-			uint64_t freed_bytes = (uint64_t)block.metadata->allocationSize(in_allocation.alloc) * UNIT;
+			uint64_t freed_bytes = (uint64_t)block.metadata->get_size(in_allocation.alloc) * UNIT;
 			pool.stats.allocation_count--;
 			pool.stats.used_bytes -= freed_bytes;
 #endif

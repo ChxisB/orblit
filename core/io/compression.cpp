@@ -3,9 +3,8 @@
 
 #include "compression.h"
 
+#include "core/io/fast_lz.h"
 #include "core/io/zip_io.h"
-
-#include <plugins/misc/fastlz.h>
 
 #include <zlib.h>
 #include <zstd.h>
@@ -60,9 +59,9 @@ int64_t Compression::compress(uint8_t *in_dst, const uint8_t *in_src, int64_t in
 				uint8_t src[16];
 				memset(&src[in_src_size], 0, 16 - in_src_size);
 				memcpy(src, in_src, in_src_size);
-				return fastlz_compress(src, 16, in_dst);
+				return FastLZ::compress(src, 16, in_dst);
 			} else {
-				return fastlz_compress(in_src, in_src_size, in_dst);
+				return FastLZ::compress(in_src, in_src_size, in_dst);
 			}
 
 		} break;
@@ -166,11 +165,12 @@ int64_t Compression::decompress(uint8_t *in_dst, int64_t in_dst_max_size, const 
 
 			if (in_dst_max_size < 16) {
 				uint8_t dst[16];
-				fastlz_decompress(in_src, in_src_size, dst, 16);
+				const int32_t unpacked = FastLZ::decompress(in_src, in_src_size, dst, 16);
+				RETURN_VALUE_IF(unpacked == 0, 0);
 				memcpy(in_dst, dst, in_dst_max_size);
 				ret_size = in_dst_max_size;
 			} else {
-				ret_size = fastlz_decompress(in_src, in_src_size, in_dst, in_dst_max_size);
+				ret_size = FastLZ::decompress(in_src, in_src_size, in_dst, in_dst_max_size);
 			}
 			return ret_size;
 		} break;
