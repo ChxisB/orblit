@@ -7,7 +7,6 @@ TEST_FORCE_LINK(test_string)
 
 #include "core/string/ustring.h"
 #include "tests/core/string/text_forms.h"
-#include "tests/test_tools.h"
 
 namespace TestString {
 
