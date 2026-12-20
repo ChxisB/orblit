@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ContourStyle" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		The look of a whole 2D shape.
+	</brief_description>
+	<description>
+		A [ContourStyle] is a list of [ContourEdgeStyle] resources, the angle at which a turn counts as a corner, and the texture that fills the inside of a closed shape. Each edge of the shape takes the first edge style whose range holds the direction of its outward normal. An edge that no style holds is not drawn. An empty slot in the list is skipped.
+		Emits [signal Resource.changed] when the list, the corner angle, the fill texture, or any edge style in the list changes.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="corner_degrees" type="float" setter="set_corner_degrees" getter="get_corner_degrees" default="40.0">
+			A turn of this many degrees or more is a corner. The value is held between [code]1[/code] and [code]180[/code]. A value that is not a finite number is refused.
+		</member>
+		<member name="edges" type="ContourEdgeStyle[]" setter="set_edges" getter="get_edges" default="[]">
+			The edge styles, in order of priority.
+		</member>
+		<member name="fill_texture" type="Texture2D" setter="set_fill_texture" getter="get_fill_texture">
+			The texture that fills the inside of a closed shape. It maps by position at its own size and repeats. An open shape has no fill. A fill is drawn under an edge strip of the same depth.
+		</member>
+	</members>
+</class>
