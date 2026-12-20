@@ -51,7 +51,6 @@ redistribute Orblit in source or binary form.
 | `miniupnpc` | 2005-2025 Thomas Bernard | BSD-3-Clause |
 | `minizip` | 1998-2026 Gilles Vollant. 2009-2010 Mathias Svensson. 2007-2008 Even Rouault | Zlib |
 | `msdfgen` | 2014-2025 Viktor Chlumsky | MIT |
-| `offset_allocator` | 2023 Sebastian Aaltonen | MIT |
 | `openxr` | 2017-2026 The Khronos Group Inc., Valve Corporation, LunarG, Inc., Collabora, Ltd. and others, per file. JsonCpp 2007-2010 Baptiste Lepilleur and The JsonCpp Authors | Apache-2.0 or MIT. Some files Apache-2.0 only |
 | `pcre2` | 1997-2007 University of Cambridge. 2007-2024 Philip Hazel. 2009-2024 Zoltan Herczeg | BSD-3-Clause with the PCRE2 exception. JIT code BSD-2-Clause |
 | `re-spirv` | 2024 renderbag and contributors | MIT |
