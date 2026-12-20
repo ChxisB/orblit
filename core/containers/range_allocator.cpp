@@ -54,7 +54,7 @@ uint32_t RangeAllocator::_find_fit(uint32_t in_size) const {
 	// Rounding up to the next class start makes every range filed there fit.
 	uint64_t rounded = in_size;
 	if (in_size >= STEPS) {
-		rounded += (1u << (highest_bit(in_size) - STEP_BITS)) - 1;
+		rounded += (uint64_t(1) << (highest_bit(in_size) - STEP_BITS)) - 1;
 	}
 	if (rounded <= UINT32_MAX) {
 		const uint32_t first = _class_of((uint32_t)rounded);
