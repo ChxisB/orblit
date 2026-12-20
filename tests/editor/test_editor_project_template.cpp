@@ -195,67 +195,66 @@ TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks
 	stage->get_root()->remove_child(written.scene);
 }
 
-TEST_CASE("[Stage][ProjectTemplate] Dark cellar hunts, counts fuses and lights the lamps") {
-	Written written("dark_cellar");
-	for (const char *action : { "interact", "torch" }) {
+TEST_CASE("[Stage][ProjectTemplate] Flood station hides, catches, and lets the player out once powered") {
+	for (const char *action : { "interact", "torch", "restart" }) {
 		InputMap::get_singleton()->add_action(action);
 	}
-	Ref<Script> script = written.scene->get_entity(EntityPath("Rules"))->get_script();
-	REQUIRE(script.is_valid());
-	CHECK(String(Dictionary(JSON::parse_string(script->call("get_document"))).get("error", "")) == "");
-
 	Stage *stage = Stage::get_singleton();
-	stage->get_root()->add_child(written.scene);
-	const auto at = [&written](const char *in_path) { return written.scene->get_entity(EntityPath(in_path)); };
-	const auto text = [&at](const char *in_label) { return String(at(in_label)->get("text")); };
-	const auto where = [&at](const char *in_path) { return Vector3(at(in_path)->get("global_position")); };
-	const auto step = [stage]() {
-		MessageQueue::get_singleton()->flush();
-		stage->physics_process(1.0 / 60);
-	};
-	const Vector3 start = where("Player");
-	const Vector3 lair = where("Listener");
+	for (const bool escaping : { false, true }) {
+		Written written("flood_station");
+		Ref<Script> script = written.scene->get_entity(EntityPath("Rules"))->get_script();
+		REQUIRE(script.is_valid());
+		CHECK(String(Dictionary(JSON::parse_string(script->call("get_document"))).get("error", "")) == "");
+		stage->get_root()->add_child(written.scene);
+		const auto at = [&written](const char *in_path) { return written.scene->get_entity(EntityPath(in_path)); };
+		const auto text = [&at](const char *in_label) { return String(at(in_label)->get("text")); };
+		const auto step = [stage]() {
+			MessageQueue::get_singleton()->flush();
+			stage->physics_process(1.0 / 60);
+			stage->process(1.0 / 60);
+		};
+		Entity *use = at("Player/Camera/Use");
+		const auto take = [&use, &at](const char *in_path) { use->emit_signal("interacted", at(in_path)); };
+		step();
 
-	// The torch gives the player away, then standing still in the dark hides them.
-	at("Player")->set("global_position", lair + Vector3(-3, 0, 0));
-	step();
-	CHECK(where("Listener").x < lair.x);
-	at("Player/Camera/Torch")->set("visible", false);
-	const Vector3 waiting = where("Listener");
-	step();
-	CHECK(where("Listener") == waiting);
-	at("Player")->set("global_position", waiting + Vector3(-1, 0, 0));
-	step();
-	CHECK(where("Player").distance_to(start) < 0.5);
-	CHECK(where("Listener").is_equal_approx(lair));
-	CHECK(text("Screen/Message") == "It heard you. Back to the start.");
-
-	Input::get_singleton()->action_press("torch");
-	stage->process(1.0 / 60);
-	CHECK(bool(at("Player/Camera/Torch")->get("visible")));
-
-	Entity *use = at("Player/Camera/Use");
-	use->emit_signal("interacted", at("Breakers"));
-	CHECK(text("Screen/Message") == "It needs all three fuses.");
-
-	// A fuse in front of the eyes is found by the interactor, prompt and all.
-	at("Fuse 1")->set("global_position", where("Player/Camera") + Vector3(0, 0, 1.5));
-	step();
-	use->call("rescan");
-	CHECK(String(use->call("get_prompt")) == "Take the fuse");
-	use->call("press");
-	CHECK(text("Screen/Objective") == "Fuses: 1 of 3");
-	CHECK(at("Fuse 1")->is_queued_for_deletion());
-
-	use->emit_signal("interacted", at("Fuse 2"));
-	use->emit_signal("interacted", at("Fuse 3"));
-	CHECK(text("Screen/Objective") == "Fuses: 3 of 3. Find the breakers.");
-	use->emit_signal("interacted", at("Breakers"));
-	CHECK(double(at("Flicker")->get("light_energy")) == doctest::Approx(2.5));
-	CHECK(double(at("Lamp 2")->get("light_energy")) == doctest::Approx(2.5));
-	CHECK(text("Screen/Message") == "The power is back. You made it out.");
-
-	stage->get_root()->remove_child(written.scene);
+		if (!escaping) {
+			// In a locker the Wader walks past. Out of it, the same spot is the end.
+			const Vector3 before = at("Player")->get("global_position");
+			take("Locker 1");
+			at("Wader")->set("global_position", Vector3(at("Player")->get("global_position")) + Vector3(0.6, 0, 0));
+			step();
+			CHECK_FALSE(bool(at("Screen/End")->get("visible")));
+			for (int i = 0; i < 30; i++) {
+				stage->process(1.0 / 60);
+			}
+			Input::get_singleton()->action_press("interact");
+			stage->process(1.0 / 60);
+			Input::get_singleton()->action_release("interact");
+			CHECK(Vector3(at("Player")->get("global_position")).distance_to(before) < 0.5);
+			at("Wader")->set("global_position", Vector3(at("Player")->get("global_position")) + Vector3(0.6, 0, 0));
+			step();
+			CHECK(bool(at("Screen/End")->get("visible")));
+			CHECK(text("Screen/End/Title") == "The Wader took you.");
+		} else {
+			take("Breakers");
+			CHECK(text("Screen/Message") == "The board needs all three fuses.");
+			take("Reader");
+			CHECK(text("Screen/Message") == "Locked. The reader wants a key card.");
+			for (const char *fuse : { "Fuse 1", "Fuse 2", "Fuse 3" }) {
+				take(fuse);
+				CHECK(at(fuse)->is_queued_for_deletion());
+			}
+			CHECK(text("Screen/Objective") == "Take the fuses to the breaker board");
+			take("Keycard");
+			take("Reader");
+			CHECK(double(Vector3(at("Door")->get("position")).y) < -1.0);
+			take("Breakers");
+			CHECK(text("Screen/Objective") == "Leave by the hatch");
+			take("Hatch");
+			CHECK(text("Screen/End/Title") == "You got out.");
+		}
+		stage->get_root()->remove_child(written.scene);
+	}
 }
 
 // Adds a template's scene to the stage and reads it by path.
