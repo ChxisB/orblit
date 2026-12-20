@@ -38,6 +38,9 @@
 		<member name="action_sprint" type="StringName" setter="set_action_sprint" getter="get_action_sprint" default="&amp;&quot;sprint&quot;">
 			The action that sprints while held. The default is [code]"sprint"[/code].
 		</member>
+		<member name="capture_mouse" type="bool" setter="set_capture_mouse" getter="is_capturing_mouse" default="false">
+			Takes the mouse pointer when the game starts, so moving the mouse turns the view. The [code]ui_cancel[/code] action frees it and a click takes it back. It does nothing in the editor.
+		</member>
 		<member name="controller" type="EntityPath" setter="set_controller" getter="get_controller" default="EntityPath(&quot;&quot;)">
 			The path to the [BodyController3D] to feed. An empty or wrong path means the sampler does nothing.
 		</member>
