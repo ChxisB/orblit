@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="Contour2D" inherits="Entity2D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		A 2D shape with textured edges, corners and a fill.
+	</brief_description>
+	<description>
+		A [Contour2D] draws a curve through the points of a [ContourPoints] resource, dressed by a [ContourStyle]. Each run of edge takes the textures of the edge style that holds its direction. Corners and open ends get their own textures. A closed shape fills its inside with the fill texture of the style.
+		The shape draws again when the points or the style change. A texture that is edited in place does not draw the shape again.
+		Set [member collision_path] to a [CollisionPolygon2D] and the shape writes the outline of its points there. A closed shape of three vertices or more builds solids. Any other shape builds segments.
+		Texture repeat is on by default, so a strip that is longer than one tile repeats its texture.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="collision_path" type="EntityPath" setter="set_collision_path" getter="get_collision_path" default="EntityPath(&quot;&quot;)">
+			The [CollisionPolygon2D] that follows the outline. It updates once a frame after the points change. The vertices are written as they are, so the polygon must share the transform of the shape. A child at the origin does. Clearing the points empties the polygon. Clearing the path leaves the polygon as it is.
+		</member>
+		<member name="points" type="ContourPoints" setter="set_points" getter="get_points">
+			The points of the shape. A shape with no points draws nothing.
+		</member>
+		<member name="style" type="ContourStyle" setter="set_style" getter="get_style">
+			The look of the shape. A shape with no style draws nothing.
+		</member>
+		<member name="texture_repeat" type="int" setter="set_texture_repeat" getter="get_texture_repeat" overrides="CanvasItem" enum="CanvasItem.TextureRepeat" default="2" />
+	</members>
+</class>
