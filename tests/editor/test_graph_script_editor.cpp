@@ -191,7 +191,7 @@ static void check_apart(const Entity *in_tab, const Vector<int> &in_ids) {
 	}
 }
 
-TEST_CASE("[Stage][Editor][GraphScript] A step added to a new script goes in a `_ready` function") {
+TEST_CASE("[Stage][Editor][GraphScript] A step added to a new script goes in a `_start` function") {
 	const Ref<Resource> script = make_script();
 	if (script.is_null()) {
 		MESSAGE("The graph script module is not built, so this check does nothing.");
@@ -218,7 +218,15 @@ TEST_CASE("[Stage][Editor][GraphScript] A step added to a new script goes in a `
 	const Array functions = document["functions"];
 	REQUIRE(functions.size() == 1);
 	const Dictionary first = functions[0];
-	CHECK(String(first["name"]) == "_ready");
+	CHECK(String(first["name"]) == "_start");
+	// A name the engine does not call would leave the step dead.
+	List<MethodInfo> virtuals;
+	ClassRegistry::get_virtual_methods("Entity", &virtuals);
+	bool is_called_by_engine = false;
+	for (const MethodInfo &method : virtuals) {
+		is_called_by_engine = is_called_by_engine || method.name == String(first["name"]);
+	}
+	CHECK(is_called_by_engine);
 	CHECK(Array(first["steps"]).size() == 1);
 
 	// The function and its step are one edit.
