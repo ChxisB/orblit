@@ -208,7 +208,9 @@ void add_walker(Entity3D *in_root) {
 	SpotLight3D *torch = heap_new(SpotLight3D);
 	torch->set_name("Torch");
 	torch->set_color(Color(1.0f, 0.95f, 0.85f));
-	torch->set_param(Light3D::PARAM_ENERGY, 5.0f);
+	// A weak beam that fades slowly, so a wall up close does not turn solid white.
+	torch->set_param(Light3D::PARAM_ENERGY, 2.0f);
+	torch->set_param(Light3D::PARAM_ATTENUATION, 0.35f);
 	torch->set_param(Light3D::PARAM_RANGE, 18.0f);
 	torch->set_param(Light3D::PARAM_SPOT_ANGLE, 28.0f);
 	torch->set_shadow(true);
