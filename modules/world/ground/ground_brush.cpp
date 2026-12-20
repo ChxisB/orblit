@@ -11,7 +11,7 @@ float GroundBrush::_slope_height_at(const Vector2 &in_position) const {
 	const Vector2 along = Vector2(slope_end.x, slope_end.z) - start;
 	const float length_squared = along.length_squared();
 	const float t = length_squared > 0.0f ? CLAMP((in_position - start).dot(along) / length_squared, 0.0f, 1.0f) : 0.0f;
-	return Math::lerp(slope_start.y, slope_end.y, t);
+	return Math::lerp(float(slope_start.y), float(slope_end.y), t);
 }
 
 void GroundBrush::set_mode(Mode in_mode) {
