@@ -667,10 +667,10 @@ void GraphScriptEditor::_on_connection_from_empty(const StringName &in_to, int i
 	_open_palette(in_release, dragged);
 }
 
-// A step lives in a function, and a new script has none. The engine calls `_ready` by itself.
+// A step lives in a function, and a new script has none. The engine calls `_start` by itself.
 void GraphScriptEditor::_add_first_function() {
 	if (function.is_empty()) {
-		function = "_ready";
+		function = "_start";
 		_call_script("add_function", Array{ function });
 	}
 }
