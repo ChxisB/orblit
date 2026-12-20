@@ -18,6 +18,8 @@
 #include "scene/stage/canvas_layer.h"
 #include "scene/ui/label.h"
 
+// Nested, so that building these files as one unit keeps their names apart.
+namespace DemoCellar {
 namespace {
 
 // The cellar from above. `#` is wall, `P` the player, `F` a fuse, `B` the
@@ -450,6 +452,7 @@ void write_looking(GraphRecipe &io_recipe) {
 }
 
 } // namespace
+} // namespace DemoCellar
 
 Entity *DemoCellar::build() {
 	Entity3D *root = heap_new(Entity3D);

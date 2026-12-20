@@ -20,6 +20,8 @@
 #include "scene/stage/canvas_layer.h"
 #include "scene/ui/label.h"
 
+// Nested, so that building these files as one unit keeps their names apart.
+namespace DemoDroneYard {
 namespace {
 
 constexpr float YARD = 40.0f;
@@ -513,6 +515,7 @@ Error write_rules(Entity *in_root, const String &in_dir_arg, bool in_touch) {
 }
 
 } // namespace
+} // namespace DemoDroneYard
 
 Entity *DemoDroneYard::build() {
 	return build_yard(false);

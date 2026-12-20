@@ -19,6 +19,8 @@
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 
+// Nested, so that building these files as one unit keeps their names apart.
+namespace DemoOrbRush {
 namespace {
 
 constexpr float ARENA = 24.0f;
@@ -537,6 +539,7 @@ Error write_rules(Entity *in_root, const String &in_dir_arg) {
 }
 
 } // namespace
+} // namespace DemoOrbRush
 
 Entity *DemoOrbRush::build() {
 	Entity3D *root = heap_new(Entity3D);

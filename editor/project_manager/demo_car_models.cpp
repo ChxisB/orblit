@@ -12,6 +12,8 @@
 #include "scene/spatial/physics/collision_shape_spatial.h"
 #include "scene/spatial/physics/vehicle_body_spatial.h"
 
+// Nested, so that building these files as one unit keeps their names apart.
+namespace DemoCarModels {
 namespace {
 
 // A body style as two side outlines. Each point is how far along the car it is,
@@ -221,6 +223,7 @@ void add_hull(VehicleBody3D *in_car, const Style &in_style) {
 }
 
 } // namespace
+} // namespace DemoCarModels
 
 VehicleBody3D *DemoCarModels::build(int in_index) {
 	const Style &style = style_of(in_index);

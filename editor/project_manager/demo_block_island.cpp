@@ -18,6 +18,8 @@
 #include "scene/ui/color_rect.h"
 #include "scene/ui/label.h"
 
+// Nested, so that building these files as one unit keeps their names apart.
+namespace DemoBlockIsland {
 namespace {
 
 enum Block {
@@ -353,6 +355,7 @@ void write_choosing(GraphRecipe &io_recipe) {
 }
 
 } // namespace
+} // namespace DemoBlockIsland
 
 Entity *DemoBlockIsland::build() {
 	Entity3D *root = heap_new(Entity3D);

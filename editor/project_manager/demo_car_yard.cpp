@@ -20,6 +20,8 @@
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
 
+// Nested, so that building these files as one unit keeps their names apart.
+namespace DemoCarYard {
 namespace {
 
 // The road lies well away from the garage, and runs towards +Z.
@@ -505,6 +507,7 @@ Error write_rules(Entity *in_root, const String &in_dir_arg) {
 }
 
 } // namespace
+} // namespace DemoCarYard
 
 Entity *DemoCarYard::build() {
 	Entity3D *root = heap_new(Entity3D);
