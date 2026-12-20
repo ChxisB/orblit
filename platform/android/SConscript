@@ -42,11 +42,6 @@ android_objects = []
 for x in android_files:
     android_objects.append(env_android.SharedObject(x))
 
-env_thirdparty = env_android.Clone()
-env_thirdparty.disable_warnings()
-thirdparty_obj = env_thirdparty.SharedObject("#plugins/misc/ifaddrs-android.cc")
-android_objects.append(thirdparty_obj)
-
 # FIXME: Hardcoded to bin to ensure the directory exists if not redirecting build objects.
 lib = env_android.add_shared_library("#bin/liborblit", android_objects, redirect_build_objects=False)
 
