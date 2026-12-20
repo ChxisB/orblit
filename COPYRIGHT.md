@@ -88,11 +88,8 @@ the documentation of any product you ship:
 | `bcdec.h` | 2022 Sergii Kudlai | MIT or Unlicense |
 | `cubemap_coeffs.h` | 2016 Activision Publishing, Inc. | MIT |
 | `FastNoiseLite.h` | 2023 Jordan Peck and contributors | MIT |
-| `gamemode_client.h` | 2017-2019 Feral Interactive | BSD-3-Clause |
-| `ifaddrs-android.cc`, `ifaddrs-android.h` | 2012 Google Inc. | BSD-3-Clause |
 | `nvapi_minimal.h` | No notice in the file | Not stated |
 | `ok_color.h`, `ok_color_shader.h` | 2021 Björn Ottosson | MIT |
-| `pcg.cpp`, `pcg.h` | 2014 M.E. O'Neill | Apache-2.0 |
 | `polypartition.cpp`, `polypartition.h` | 2011-2021 Ivan Fratric and contributors | MIT |
 | `qoa.c`, `qoa.h` | 2023 Dominic Szablewski | MIT |
 | `r128.c`, `r128.h` | The author, not named in the file | Unlicense |
