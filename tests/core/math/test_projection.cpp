@@ -433,7 +433,7 @@ TEST_CASE("[Projection] LOD multiplier and pixels per meter") {
 		{ "wide perspective", Projection::create_perspective(120, 1.5, 0.5, 20, false), 3 * kSqrt3, 1200, int(800.0f / kSqrt3) },
 		{ "orthogonal", Projection::create_orthogonal(15, 20, 10, 12, 5, 15), 5, 500, 100 },
 		{ "off-center orthogonal", Projection::create_orthogonal(-5, 15, -8, 10, 1.5, 10), 20, 640, 32 },
-		{ "frustum", Projection::create_frustum_aspect(1.0, 4.0 / 3.0, Vector2(0.5, -0.25), 0.5, 50, false), 8.0 / 3.0, 2048, 1536 },
+		{ "frustum", Projection::create_frustum_aspect(1.0, 4.0 / 3.0, Vector2(0.5, -0.25), 0.5, 50, false), real_t(8.0 / 3.0), 2048, 1536 },
 		{ "flipped frustum", Projection::create_frustum_aspect(2.0, 1.2, Vector2(-0.1, 0.8), 1, 10, true), 2, 800, 400 },
 	};
 
