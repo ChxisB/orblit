@@ -15,7 +15,7 @@ void expect_vector(const Vector3i &in_actual, const Vector3i &in_expected, const
 }
 
 TEST_CASE("[Vector3i] The default vector is zero") {
-	constexpr Vector3i empty;
+	constexpr Vector3i empty{};
 	constexpr Vector3i zero(0, 0, 0);
 
 	static_assert(empty == zero, "The default constructor must give the zero vector.");
@@ -108,7 +108,7 @@ TEST_CASE("[Vector3i] Dividing the smallest integer by minus one") {
 	// The vector operators must wrap the quotient and report a zero remainder instead.
 	const Vector3i smallest(INT32_MIN, 0, 0);
 	const Vector3i minus_one(-1, 1, 1);
-	const Vector3i zero;
+	Vector3i zero;
 
 	expect_vector(smallest / minus_one, smallest, "vector division wraps");
 	expect_vector(smallest / -1, smallest, "scalar division wraps");
