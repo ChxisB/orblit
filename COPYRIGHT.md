@@ -88,7 +88,6 @@ the documentation of any product you ship:
 | `bcdec.h` | 2022 Sergii Kudlai | MIT or Unlicense |
 | `cubemap_coeffs.h` | 2016 Activision Publishing, Inc. | MIT |
 | `FastNoiseLite.h` | 2023 Jordan Peck and contributors | MIT |
-| `fastlz.c`, `fastlz.h` | 2005-2020 Ariya Hidayat | MIT |
 | `gamemode_client.h` | 2017-2019 Feral Interactive | BSD-3-Clause |
 | `ifaddrs-android.cc`, `ifaddrs-android.h` | 2012 Google Inc. | BSD-3-Clause |
 | `nvapi_minimal.h` | No notice in the file | Not stated |

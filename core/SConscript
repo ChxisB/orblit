@@ -23,7 +23,6 @@ env_thirdparty.disable_warnings()
 thirdparty_misc_dir = "#plugins/misc/"
 thirdparty_misc_sources = [
     # C sources
-    "fastlz.c",
     "r128.c",
     "smaz.c",
     # C++ sources
