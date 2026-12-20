@@ -821,16 +821,16 @@ struct RichTextLabel::LineDrawer final {
 
 	void draw_table(ItemTable *in_table, const Rect2 &in_rect) {
 		const Vector2 half_gap = Vector2(label.theme_cache.table_h_separation * 0.5, label.theme_cache.table_v_separation * 0.5);
-		TableDrawing drawing;
-		drawing.table = in_table;
-		drawing.rect = in_rect;
-		drawing.origin = place.offset + in_rect.position + off;
-		drawing.origin -= is_rtl ? half_gap.ceil() : half_gap.floor();
+		TableDrawing placed;
+		placed.table = in_table;
+		placed.rect = in_rect;
+		placed.origin = place.offset + in_rect.position + off;
+		placed.origin -= is_rtl ? half_gap.ceil() : half_gap.floor();
 
 		int index = 0;
 		for (Item *child : in_table->subitems) {
 			ItemFrame *cell = static_cast<ItemFrame *>(child);
-			draw_cell_box(drawing, cell, index);
+			draw_cell_box(placed, cell, index);
 			for (int j = 0; j < (int)cell->lines.size(); j++) {
 				const Vector2 cell_line_offset = place.offset + in_rect.position + off + Vector2(0, cell->lines[j].offset.y);
 				const LinePlacement inner = { cell, j, cell_line_offset, int(in_rect.size.x), 0 };
