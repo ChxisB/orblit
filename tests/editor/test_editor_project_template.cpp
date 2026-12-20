@@ -20,6 +20,8 @@ TEST_FORCE_LINK(test_editor_project_template)
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "systems/audio/audio_driver.h"
+#include "systems/audio/audio_system.h"
 #include "tests/test_utils.h"
 
 namespace TestEditorProjectTemplate {
@@ -40,6 +42,12 @@ struct Written {
 	Entity *scene = nullptr;
 
 	explicit Written(const String &in_id_arg) {
+		// Saving an area reads the audio buses, and these tests start no audio.
+		if (AudioSystem::get_singleton() == nullptr) {
+			AudioDriverManager::initialize(AudioDriverManager::get_driver_count() - 1);
+			AudioSystem *audio = heap_new(AudioSystem);
+			audio->init();
+		}
 		DirAccess::make_dir_recursive_absolute(dir);
 		REQUIRE(ProjectTemplates::apply(in_id_arg, dir, settings) == OK);
 		TestProjectSettingsInternalsAccessor::resource_path() = dir;
@@ -156,6 +164,69 @@ TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks
 	step();
 	CHECK(item_at(ground + 1) == -1);
 	CHECK(item_at(ground) >= 0);
+
+	stage->get_root()->remove_child(written.scene);
+}
+
+TEST_CASE("[Stage][ProjectTemplate] Dark cellar hunts, counts fuses and lights the lamps") {
+	Written written("dark_cellar");
+	for (const char *action : { "interact", "torch" }) {
+		InputMap::get_singleton()->add_action(action);
+	}
+	Ref<Script> script = written.scene->get_entity(EntityPath("Rules"))->get_script();
+	REQUIRE(script.is_valid());
+	CHECK(String(Dictionary(JSON::parse_string(script->call("get_document"))).get("error", "")) == "");
+
+	Stage *stage = Stage::get_singleton();
+	stage->get_root()->add_child(written.scene);
+	const auto at = [&written](const char *in_path) { return written.scene->get_entity(EntityPath(in_path)); };
+	const auto text = [&at](const char *in_label) { return String(at(in_label)->get("text")); };
+	const auto where = [&at](const char *in_path) { return Vector3(at(in_path)->get("global_position")); };
+	const auto step = [stage]() {
+		MessageQueue::get_singleton()->flush();
+		stage->physics_process(1.0 / 60);
+	};
+	const Vector3 start = where("Player");
+	const Vector3 lair = where("Listener");
+
+	// The torch gives the player away, then standing still in the dark hides them.
+	at("Player")->set("global_position", lair + Vector3(-3, 0, 0));
+	step();
+	CHECK(where("Listener").x < lair.x);
+	at("Player/Camera/Torch")->set("visible", false);
+	const Vector3 waiting = where("Listener");
+	step();
+	CHECK(where("Listener") == waiting);
+	at("Player")->set("global_position", waiting + Vector3(-1, 0, 0));
+	step();
+	CHECK(where("Player").distance_to(start) < 0.5);
+	CHECK(where("Listener").is_equal_approx(lair));
+	CHECK(text("Screen/Message") == "It heard you. Back to the start.");
+
+	Input::get_singleton()->action_press("torch");
+	stage->process(1.0 / 60);
+	CHECK(bool(at("Player/Camera/Torch")->get("visible")));
+
+	Entity *use = at("Player/Camera/Use");
+	use->emit_signal("interacted", at("Breakers"));
+	CHECK(text("Screen/Message") == "It needs all three fuses.");
+
+	// A fuse in front of the eyes is found by the interactor, prompt and all.
+	at("Fuse 1")->set("global_position", where("Player/Camera") + Vector3(0, 0, 1.5));
+	step();
+	use->call("rescan");
+	CHECK(String(use->call("get_prompt")) == "Take the fuse");
+	use->call("press");
+	CHECK(text("Screen/Objective") == "Fuses: 1 of 3");
+	CHECK(at("Fuse 1")->is_queued_for_deletion());
+
+	use->emit_signal("interacted", at("Fuse 2"));
+	use->emit_signal("interacted", at("Fuse 3"));
+	CHECK(text("Screen/Objective") == "Fuses: 3 of 3. Find the breakers.");
+	use->emit_signal("interacted", at("Breakers"));
+	CHECK(double(at("Flicker")->get("light_energy")) == doctest::Approx(2.5));
+	CHECK(double(at("Lamp 2")->get("light_energy")) == doctest::Approx(2.5));
+	CHECK(text("Screen/Message") == "The power is back. You made it out.");
 
 	stage->get_root()->remove_child(written.scene);
 }
