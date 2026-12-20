@@ -105,6 +105,35 @@ TEST_CASE("[Stage][DeviceSampler] A held action reaches the controller in the sa
 	CHECK(rig.controller->last_input.get_move() == Vector2());
 }
 
+TEST_CASE("[Stage][DeviceSampler] Capturing takes the pointer, Escape frees it and a click takes it back") {
+	Rig rig;
+	DeviceActions actions;
+	DeviceSampler *sampler = add_device_sampler(rig, actions);
+	sampler->set_capture_mouse(true);
+	rig.enter();
+	Input *input = Input::get_singleton();
+	Window *root = Stage::get_singleton()->get_root();
+	CHECK(input->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED);
+
+	Ref<InputEventKey> escape;
+	escape.instantiate();
+	escape->set_keycode(Key::ESCAPE);
+	escape->set_pressed(true);
+	root->push_input(escape);
+	CHECK(input->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_VISIBLE);
+
+	Ref<InputEventMouseButton> click;
+	click.instantiate();
+	click->set_button_index(MouseButton::LEFT);
+	click->set_pressed(true);
+	root->push_input(click);
+	CHECK(input->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED);
+
+	rig.holder->remove_child(sampler);
+	CHECK(input->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_VISIBLE);
+	heap_delete(sampler);
+}
+
 TEST_CASE("[Stage][DeviceSampler] Jump and sprint reach the controller") {
 	Rig rig;
 	DeviceActions actions;

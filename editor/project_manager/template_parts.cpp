@@ -124,6 +124,7 @@ Entity *add_controller(CharacterBody3D *in_player, const char *in_class) {
 	in_player->add_child(controller);
 	Entity *sampler = make_from_module("DeviceSampler", "Input");
 	sampler->set("controller", EntityPath("../Controller"));
+	sampler->set("capture_mouse", true);
 	in_player->add_child(sampler);
 	return controller;
 }

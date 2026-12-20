@@ -30,6 +30,15 @@ void DeviceSampler::_notification(int in_what) {
 
 		case NOTIFICATION_START: {
 			_resolve();
+			if (capture_mouse && !Engine::get_singleton()->is_editor_hint()) {
+				Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_CAPTURED);
+			}
+		} break;
+
+		case NOTIFICATION_EXIT_STAGE: {
+			if (capture_mouse && !Engine::get_singleton()->is_editor_hint()) {
+				Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
+			}
 		} break;
 
 		case NOTIFICATION_STEP: {
@@ -48,7 +57,20 @@ void DeviceSampler::_notification(int in_what) {
 	}
 }
 
+// Escape frees the pointer and a click takes it back.
+void DeviceSampler::_follow_capture(const Ref<InputEvent> &in_event) {
+	const Ref<InputEventMouseButton> button = in_event;
+	if (in_event->is_action_pressed("ui_cancel")) {
+		Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_VISIBLE);
+	} else if (button.is_valid() && button->is_pressed()) {
+		Input::get_singleton()->set_mouse_mode(Input::MouseMode::MOUSE_MODE_CAPTURED);
+	}
+}
+
 void DeviceSampler::input(const Ref<InputEvent> &in_event) {
+	if (capture_mouse) {
+		_follow_capture(in_event);
+	}
 	const Ref<InputEventMouseMotion> motion = in_event;
 	if (motion.is_valid() && Input::get_singleton()->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED) {
 		turn(motion->get_relative());
@@ -175,6 +197,8 @@ void DeviceSampler::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_sensitivity"), &DeviceSampler::get_sensitivity);
 	ClassRegistry::bind_method(D_METHOD("set_stick_look_speed", "speed"), &DeviceSampler::set_stick_look_speed);
 	ClassRegistry::bind_method(D_METHOD("get_stick_look_speed"), &DeviceSampler::get_stick_look_speed);
+	ClassRegistry::bind_method(D_METHOD("set_capture_mouse", "capture"), &DeviceSampler::set_capture_mouse);
+	ClassRegistry::bind_method(D_METHOD("is_capturing_mouse"), &DeviceSampler::is_capturing_mouse);
 
 	ADD_PROPERTY(PropertyInfo(Variant::ENTITY_PATH, "controller", PROPERTY_HINT_ENTITY_PATH_VALID_TYPES, "BodyController3D"), "set_controller", "get_controller");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_left"), "set_action_left", "get_action_left");
@@ -188,4 +212,5 @@ void DeviceSampler::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "action_lean_right"), "set_action_lean_right", "get_action_lean_right");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "sensitivity", PROPERTY_HINT_RANGE, "0,0.1,0.0001,or_greater,suffix:rad/px"), "set_sensitivity", "get_sensitivity");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "stick_look_speed", PROPERTY_HINT_RANGE, "0,20,0.01,or_greater,suffix:rad/s"), "set_stick_look_speed", "get_stick_look_speed");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "capture_mouse"), "set_capture_mouse", "is_capturing_mouse");
 }
