@@ -6,7 +6,6 @@
 #include "../contour_edge_style.h"
 #include "../contour_style.h"
 
-#include "core/math/math_funcs.h"
 #include "scene/resources/image_texture.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_macros.h"
