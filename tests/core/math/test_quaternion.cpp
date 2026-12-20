@@ -33,7 +33,7 @@ Quaternion compose_yxz(const Vector3 &in_euler) {
 }
 
 TEST_CASE("[Quaternion] The default quaternion is the identity") {
-	constexpr Quaternion q;
+	constexpr Quaternion q{};
 
 	for (int i = 0; i < 4; i++) {
 		CHECK_MESSAGE(q[i] == (i == 3 ? 1.0 : 0.0), vformat("Component %d of the identity.", i));

@@ -455,7 +455,7 @@ TEST_CASE("[String] buffers hold the bytes of each encoding") {
 
 TEST_CASE("[String] append_latin1, append_ascii and append_utf32 replace what they cannot keep") {
 	MUTE_ERROR_PRINTING
-	const char latin1[] = { 'a', char(0xe9), '\0', 'b' };
+	const char latin1[] = { 'a', '\xe9', '\0', 'b' };
 	String text = "x";
 	text.append_latin1(Span<char>(latin1, 4));
 	CHECK(text.length() == 5);
@@ -466,7 +466,7 @@ TEST_CASE("[String] append_latin1, append_ascii and append_utf32 replace what th
 	String ascii_text = "x";
 	CHECK(ascii_text.append_ascii(Span<char>("ab", 2)) == OK);
 	CHECK(ascii_text == "xab");
-	const char mixed[] = { 'a', char(0xe9), '\0' };
+	const char mixed[] = { 'a', '\xe9', '\0' };
 	CHECK(ascii_text.append_ascii(Span<char>(mixed, 3)) == ERR_INVALID_DATA);
 	CHECK(ascii_text.length() == 6);
 	CHECK(ascii_text[4] == 0xfffd);
