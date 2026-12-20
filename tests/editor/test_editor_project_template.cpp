@@ -300,41 +300,76 @@ TEST_CASE("[Stage][ProjectTemplate] Block wilds streams chunks, digs, builds, li
 	CHECK(item_at(aimed) == -1);
 }
 
-TEST_CASE("[Stage][ProjectTemplate] Drone yard takes bites, shoots drones and swaps views") {
-	Playing yard("drone_yard", { "fire", "view", "restart" });
-	yard.step();
+// The drone yard's graph reads the number keys through the singleton's name, which the
+// test runner leaves pointing at nothing.
+static const Vector<String> YARD_ACTIONS = { "fire", "view", "swap", "reload", "restart", "weapon_1", "weapon_2", "weapon_3" };
 
-	// A drone that reaches the player bites once and starts again from the ring.
-	yard.at("Drone 1")->set("global_position", Vector3(0.5, 1.6, 0));
-	yard.step();
-	CHECK(yard.text("Screen/Health") == "Health: 4");
-	CHECK(yard.where("Drone 1").length() > 10);
+TEST_CASE("[Stage][ProjectTemplate] Drone yard sends waves, shoots them down and swaps views") {
+	Engine::get_singleton()->remove_singleton("Input");
+	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
+	Playing yard("drone_yard", YARD_ACTIONS);
+	Entity *rules = yard.at("Rules");
+	Entity *first = yard.at("Drones/Drone0");
+	const auto entry = [rules](const char *in_name, int in_index) { return Array(rules->get(in_name))[in_index]; };
+	CHECK(yard.text("Screen/Wave") == "Wave 1 of 5");
+	CHECK(Array(rules->get("line")).size() == 4);
 
-	yard.at("Drone 2")->set("global_position", yard.where("Player/Camera") + Vector3(0, 0, -6));
-	Input::get_singleton()->action_press("fire");
+	// A drone flies in through a gate, and bites what it reaches.
+	rules->call("spawn", 2.0);
+	CHECK(bool(entry("alive", 0)));
+	CHECK(bool(first->get("visible")));
+	first->set("global_position", yard.where("Player") + Vector3(0, 1.3, -0.6));
+	rules->call("drones", 2.0);
+	CHECK(int(rules->get("health")) == 92);
+
+	// Two blaster rounds bring a wasp down.
+	first->set("global_position", yard.where("Player/Camera") + Vector3(0, 0, -6));
 	yard.step();
-	Input::get_singleton()->action_release("fire");
-	CHECK(yard.text("Screen/Score") == "Score: 1");
-	CHECK(yard.where("Drone 2").length() > 10);
+	rules->call("shoot");
+	CHECK(int(entry("clip", 0)) == 29);
+	CHECK(double(entry("hp", 0)) == doctest::Approx(9.0));
+	rules->call("shoot");
+	CHECK_FALSE(bool(entry("alive", 0)));
+	CHECK(int(rules->get("score")) == 10);
+	CHECK(yard.where("Drones/Drone0").y < -20);
+
+	// Another weapon shows in the hands and on the screen, and reloads from its spares.
+	rules->call("draw", 1);
+	yard.frame();
+	CHECK(yard.text("Screen/Ammo") == "Scatter  6 / 36");
+	CHECK(bool(yard.at("Player/Camera/Scatter")->get("visible")));
+	rules->call("shoot");
+	Input::get_singleton()->action_press("reload");
+	rules->call("weapon", 0.02);
+	rules->call("weapon", 2.0);
+	CHECK(int(entry("clip", 1)) == 6);
+	CHECK(int(entry("spare", 1)) == 35);
+
+	// An empty sky ends the wave, and the next one follows after a rest.
+	Array(rules->get("line")).clear();
+	rules->call("spawn", 0.02);
+	CHECK(yard.text("Screen/Message") == "Wave cleared.");
+	rules->call("spawn", 5.0);
+	CHECK(yard.text("Screen/Wave") == "Wave 2 of 5");
 
 	Input::get_singleton()->action_press("view");
 	yard.frame();
 	CHECK(String(yard.at("Player/Views")->call("get_active_name")) == "Chase");
 	CHECK(bool(yard.at("Player/Body")->get("visible")));
+	CHECK_FALSE(bool(yard.at("Player/Camera/Scatter")->get("visible")));
 	CHECK(EntityPath(yard.at("Player/Input")->get("controller")) == EntityPath("../Views/Chase"));
 
-	for (const char *drone : { "Drone 3", "Drone 4", "Drone 5", "Drone 6" }) {
-		yard.at(drone)->set("global_position", Vector3(0.4, 1.6, 0.4));
-	}
-	yard.step();
-	CHECK(yard.text("Screen/Health") == "Health: 0");
+	rules->call("hurt", 200);
+	CHECK(bool(rules->get("over")));
 	CHECK(yard.text("Screen/Message").begins_with("Overrun"));
 }
 
 TEST_CASE("[Stage][ProjectTemplate] Drone yard for touch has sticks and buttons, and both samplers follow the view") {
-	Playing yard("drone_yard_touch", { "fire", "view", "restart" });
+	Engine::get_singleton()->remove_singleton("Input");
+	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
+	Playing yard("drone_yard_touch", YARD_ACTIONS);
 	CHECK(count_class(yard.written.scene, "VirtualJoystick") == 2);
-	CHECK(count_class(yard.written.scene, "TouchScreenButton") == 4);
+	CHECK(count_class(yard.written.scene, "TouchScreenButton") == 6);
 	Input::get_singleton()->action_press("view");
 	yard.frame();
 	for (const char *sampler : { "Player/Input", "Player/Touch" }) {
