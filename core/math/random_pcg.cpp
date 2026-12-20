@@ -7,13 +7,12 @@
 #include "core/os/os.h"
 
 RandomPCG::RandomPCG(uint64_t in_seed, uint64_t in_inc) :
-		pcg(),
 		current_inc(in_inc) {
 	seed(in_seed);
 }
 
 void RandomPCG::randomize() {
-	seed(((uint64_t)OS::get_singleton()->get_unix_time() + OS::get_singleton()->get_ticks_usec()) * pcg.state + PCG_DEFAULT_INC_64);
+	seed(((uint64_t)OS::get_singleton()->get_unix_time() + OS::get_singleton()->get_ticks_usec()) * state + DEFAULT_INC);
 }
 
 int64_t RandomPCG::rand_weighted(const Vector<float> &in_weights) {
