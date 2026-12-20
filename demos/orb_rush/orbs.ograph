@@ -3,326 +3,6 @@
 [resource]
 functions = [{
 "frames": [],
-"name": "show_scores",
-"steps": [{
-"id": 1,
-"kind": "entry",
-"parameters": {},
-"position": Vector2(0, 0)
-}, {
-"id": 2,
-"kind": "set",
-"parameters": {
-&"name": "table",
-&"value": ""
-},
-"position": Vector2(300, 0)
-}, {
-"id": 3,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Session"
-},
-"position": Vector2(300, 340)
-}, {
-"id": 4,
-"kind": "query_method",
-"parameters": {
-&"class": "NetworkSession",
-&"method": "get_player_ids"
-},
-"position": Vector2(600, 340)
-}, {
-"id": 5,
-"kind": "each",
-"parameters": {},
-"position": Vector2(600, 0)
-}, {
-"id": 6,
-"kind": "query_method",
-"parameters": {
-&"class": "NetworkSession",
-&"method": "get_player_name"
-},
-"position": Vector2(900, 340)
-}, {
-"id": 7,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Players"
-},
-"position": Vector2(900, 680)
-}, {
-"id": 8,
-"kind": "query_method",
-"parameters": {
-&"argument_1": false,
-&"class": "Entity",
-&"method": "get_child"
-},
-"position": Vector2(1200, 680)
-}, {
-"id": 9,
-"kind": "query_method",
-"parameters": {
-&"argument_0": "score",
-&"argument_1": 0,
-&"class": "Object",
-&"method": "get_meta"
-},
-"position": Vector2(1500, 680)
-}, {
-"id": 10,
-"kind": "operator",
-"parameters": {
-&"a": "%s: ",
-&"operator": "%"
-},
-"position": Vector2(1500, 340)
-}, {
-"id": 11,
-"kind": "operator",
-"parameters": {
-&"a": "%d
-",
-&"operator": "%"
-},
-"position": Vector2(1500, 510)
-}, {
-"id": 12,
-"kind": "operator",
-"parameters": {
-&"operator": "+"
-},
-"position": Vector2(1800, 340)
-}, {
-"id": 13,
-"kind": "get",
-"parameters": {
-&"name": "table"
-},
-"position": Vector2(1800, 170)
-}, {
-"id": 14,
-"kind": "operator",
-"parameters": {
-&"operator": "+"
-},
-"position": Vector2(2100, 170)
-}, {
-"id": 15,
-"kind": "set",
-"parameters": {
-&"name": "table"
-},
-"position": Vector2(900, 0)
-}, {
-"id": 16,
-"kind": "get",
-"parameters": {
-&"name": "table"
-},
-"position": Vector2(1200, 170)
-}, {
-"id": 17,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Screen/Scores"
-},
-"position": Vector2(1200, 340)
-}, {
-"id": 18,
-"kind": "set_property",
-"parameters": {
-&"class": "Label",
-&"property": "text"
-},
-"position": Vector2(1200, 0)
-}],
-"wires": [[3, 0, 4, 0], [4, 0, 5, 1], [3, 0, 6, 0], [7, 0, 8, 0], [8, 0, 9, 0], [6, 0, 10, 1], [9, 0, 11, 1], [10, 0, 12, 0], [11, 0, 12, 1], [13, 0, 14, 0], [12, 0, 14, 1], [14, 0, 15, 1], [17, 0, 18, 1], [16, 0, 18, 2], [1, 0, 2, 0], [2, 0, 5, 0], [5, 2, 6, 1], [5, 3, 8, 1], [5, 0, 15, 0], [5, 1, 18, 0]]
-}, {
-"frames": [],
-"name": "take_seat",
-"steps": [{
-"id": 1,
-"kind": "entry",
-"parameters": {
-&"arguments": [{
-"name": "seat",
-"type": 24
-}]
-},
-"position": Vector2(0, 0)
-}, {
-"id": 2,
-"kind": "query_method",
-"parameters": {
-&"argument_0": EntityPath("Boom/Camera"),
-&"class": "Entity",
-&"method": "get_entity"
-},
-"position": Vector2(300, 170)
-}, {
-"id": 3,
-"kind": "call_method",
-"parameters": {
-&"class": "Camera3D",
-&"method": "make_current"
-},
-"position": Vector2(300, 0)
-}, {
-"id": 4,
-"kind": "query_method",
-"parameters": {
-&"argument_0": EntityPath("Walk"),
-&"class": "Entity",
-&"method": "get_entity"
-},
-"position": Vector2(600, 170)
-}, {
-"id": 5,
-"kind": "set_property",
-"parameters": {
-&"class": "Entity",
-&"property": "run_mode",
-&"value": 0
-},
-"position": Vector2(600, 0)
-}, {
-"id": 6,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Input"
-},
-"position": Vector2(900, 170)
-}, {
-"id": 7,
-"kind": "query_method",
-"parameters": {
-&"class": "Entity",
-&"method": "get_path"
-},
-"position": Vector2(900, 340)
-}, {
-"id": 8,
-"kind": "set_property",
-"parameters": {
-&"class": "DeviceSampler",
-&"property": "controller"
-},
-"position": Vector2(900, 0)
-}, {
-"id": 9,
-"kind": "set_property",
-"parameters": {
-&"class": "DeviceSampler",
-&"property": "capture_mouse",
-&"value": true
-},
-"position": Vector2(1200, 0)
-}],
-"wires": [[2, 0, 3, 1], [4, 0, 5, 1], [4, 0, 7, 0], [6, 0, 8, 1], [7, 0, 8, 2], [6, 0, 9, 1], [1, 1, 2, 0], [1, 1, 4, 0], [1, 0, 3, 0], [3, 0, 5, 0], [5, 0, 8, 0], [8, 0, 9, 0]]
-}, {
-"frames": [],
-"name": "take_orb",
-"steps": [{
-"id": 1,
-"kind": "entry",
-"parameters": {
-&"arguments": [{
-"name": "orb",
-"type": 2
-}, {
-"name": "seat",
-"type": 2
-}, {
-"name": "next",
-"type": 9
-}],
-&"rpc": {
-"call_local": true,
-"rpc_mode": 2
-}
-},
-"position": Vector2(0, 0)
-}, {
-"id": 2,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Orbs"
-},
-"position": Vector2(300, 340)
-}, {
-"id": 3,
-"kind": "query_method",
-"parameters": {
-&"argument_1": false,
-&"class": "Entity",
-&"method": "get_child"
-},
-"position": Vector2(300, 170)
-}, {
-"id": 4,
-"kind": "set_property",
-"parameters": {
-&"class": "Entity3D",
-&"property": "position"
-},
-"position": Vector2(300, 0)
-}, {
-"id": 5,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Players"
-},
-"position": Vector2(600, 510)
-}, {
-"id": 6,
-"kind": "query_method",
-"parameters": {
-&"argument_1": false,
-&"class": "Entity",
-&"method": "get_child"
-},
-"position": Vector2(600, 340)
-}, {
-"id": 7,
-"kind": "query_method",
-"parameters": {
-&"argument_0": "score",
-&"argument_1": 0,
-&"class": "Object",
-&"method": "get_meta"
-},
-"position": Vector2(900, 340)
-}, {
-"id": 8,
-"kind": "operator",
-"parameters": {
-&"b": 1,
-&"operator": "+"
-},
-"position": Vector2(900, 170)
-}, {
-"id": 9,
-"kind": "call_method",
-"parameters": {
-&"argument_0": "score",
-&"class": "Object",
-&"method": "set_meta"
-},
-"position": Vector2(600, 0)
-}, {
-"id": 10,
-"kind": "call_function",
-"parameters": {
-&"function": "show_scores"
-},
-"position": Vector2(900, 0)
-}],
-"wires": [[2, 0, 3, 0], [3, 0, 4, 1], [5, 0, 6, 0], [6, 0, 7, 0], [7, 0, 8, 0], [6, 0, 9, 1], [8, 0, 9, 3], [1, 1, 3, 1], [1, 2, 6, 1], [1, 3, 4, 2], [1, 0, 4, 0], [4, 0, 9, 0], [9, 0, 10, 0]]
-}, {
-"frames": [],
 "name": "_enter_stage",
 "steps": [{
 "id": 1,
@@ -335,7 +15,7 @@ functions = [{
 "parameters": {
 &"path": "../Session"
 },
-"position": Vector2(0, 170)
+"position": Vector2(300, 510)
 }, {
 "id": 3,
 "kind": "query_method",
@@ -343,19 +23,19 @@ functions = [{
 &"class": "NetworkSession",
 &"method": "get_scene_multiplayer"
 },
-"position": Vector2(300, 170)
+"position": Vector2(300, 340)
 }, {
 "id": 4,
 "kind": "stage",
 "parameters": {},
-"position": Vector2(300, 340)
+"position": Vector2(300, 170)
 }, {
 "id": 5,
 "kind": "call_method",
 "parameters": {
-&"argument_1": EntityPath(""),
 &"class": "Stage",
-&"method": "set_multiplayer"
+&"method": "set_multiplayer",
+&"argument_1": EntityPath("")
 },
 "position": Vector2(300, 0)
 }],
@@ -379,8 +59,8 @@ functions = [{
 "id": 3,
 "kind": "connect",
 "parameters": {
-&"method": "host_match",
-&"signal": "pressed"
+&"signal": "pressed",
+&"method": "host_match"
 },
 "position": Vector2(300, 0)
 }, {
@@ -394,8 +74,8 @@ functions = [{
 "id": 5,
 "kind": "connect",
 "parameters": {
-&"method": "join_match",
-&"signal": "pressed"
+&"signal": "pressed",
+&"method": "join_match"
 },
 "position": Vector2(600, 0)
 }, {
@@ -409,23 +89,23 @@ functions = [{
 "id": 7,
 "kind": "connect",
 "parameters": {
-&"method": "start_match",
-&"signal": "pressed"
+&"signal": "pressed",
+&"method": "start_match"
 },
 "position": Vector2(900, 0)
 }, {
 "id": 8,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Session"
+&"path": "../Screen/Result/Again"
 },
 "position": Vector2(1200, 170)
 }, {
 "id": 9,
 "kind": "connect",
 "parameters": {
-&"method": "on_state",
-&"signal": "state_changed"
+&"signal": "pressed",
+&"method": "ask_again"
 },
 "position": Vector2(1200, 0)
 }, {
@@ -439,8 +119,8 @@ functions = [{
 "id": 11,
 "kind": "connect",
 "parameters": {
-&"method": "on_started",
-&"signal": "match_started"
+&"signal": "state_changed",
+&"method": "on_state"
 },
 "position": Vector2(1500, 0)
 }, {
@@ -454,12 +134,27 @@ functions = [{
 "id": 13,
 "kind": "connect",
 "parameters": {
-&"method": "on_failed",
-&"signal": "failed"
+&"signal": "match_started",
+&"method": "on_started"
 },
 "position": Vector2(1800, 0)
+}, {
+"id": 14,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 15,
+"kind": "connect",
+"parameters": {
+&"signal": "failed",
+&"method": "on_failed"
+},
+"position": Vector2(2100, 0)
 }],
-"wires": [[2, 0, 3, 1], [4, 0, 5, 1], [6, 0, 7, 1], [8, 0, 9, 1], [10, 0, 11, 1], [12, 0, 13, 1], [1, 0, 3, 0], [3, 0, 5, 0], [5, 0, 7, 0], [7, 0, 9, 0], [9, 0, 11, 0], [11, 0, 13, 0]]
+"wires": [[2, 0, 3, 1], [4, 0, 5, 1], [6, 0, 7, 1], [8, 0, 9, 1], [10, 0, 11, 1], [12, 0, 13, 1], [14, 0, 15, 1], [1, 0, 3, 0], [3, 0, 5, 0], [5, 0, 7, 0], [7, 0, 9, 0], [9, 0, 11, 0], [11, 0, 13, 0], [13, 0, 15, 0]]
 }, {
 "frames": [],
 "name": "host_match",
@@ -472,18 +167,11 @@ functions = [{
 "id": 2,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Session"
-},
-"position": Vector2(0, 170)
-}, {
-"id": 3,
-"kind": "entity_at_path",
-"parameters": {
 &"path": "../Screen/Lobby/Name"
 },
-"position": Vector2(0, 340)
+"position": Vector2(300, 510)
 }, {
-"id": 4,
+"id": 3,
 "kind": "get_property",
 "parameters": {
 &"class": "LineEdit",
@@ -491,17 +179,24 @@ functions = [{
 },
 "position": Vector2(300, 340)
 }, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(300, 170)
+}, {
 "id": 5,
 "kind": "call_method",
 "parameters": {
-&"argument_0": 24575,
-&"argument_1": 4,
 &"class": "NetworkSession",
-&"method": "host"
+&"method": "host",
+&"argument_0": 24575,
+&"argument_1": 4
 },
 "position": Vector2(300, 0)
 }],
-"wires": [[3, 0, 4, 0], [2, 0, 5, 1], [4, 0, 5, 4], [1, 0, 5, 0]]
+"wires": [[2, 0, 3, 0], [4, 0, 5, 1], [3, 0, 5, 4], [1, 0, 5, 0]]
 }, {
 "frames": [],
 "name": "join_match",
@@ -514,18 +209,26 @@ functions = [{
 "id": 2,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Session"
-},
-"position": Vector2(0, 170)
-}, {
-"id": 3,
-"kind": "entity_at_path",
-"parameters": {
 &"path": "../Screen/Lobby/Name"
 },
-"position": Vector2(0, 340)
+"position": Vector2(300, 850)
+}, {
+"id": 3,
+"kind": "get_property",
+"parameters": {
+&"class": "LineEdit",
+&"property": "text"
+},
+"position": Vector2(300, 680)
 }, {
 "id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Lobby/Address"
+},
+"position": Vector2(300, 510)
+}, {
+"id": 5,
 "kind": "get_property",
 "parameters": {
 &"class": "LineEdit",
@@ -533,31 +236,23 @@ functions = [{
 },
 "position": Vector2(300, 340)
 }, {
-"id": 5,
+"id": 6,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Screen/Lobby/Address"
+&"path": "../Session"
 },
-"position": Vector2(0, 510)
-}, {
-"id": 6,
-"kind": "get_property",
-"parameters": {
-&"class": "LineEdit",
-&"property": "text"
-},
-"position": Vector2(300, 510)
+"position": Vector2(300, 170)
 }, {
 "id": 7,
 "kind": "call_method",
 "parameters": {
-&"argument_1": 24575,
 &"class": "NetworkSession",
-&"method": "join"
+&"method": "join",
+&"argument_1": 24575
 },
 "position": Vector2(300, 0)
 }],
-"wires": [[3, 0, 4, 0], [5, 0, 6, 0], [2, 0, 7, 1], [6, 0, 7, 2], [4, 0, 7, 4], [1, 0, 7, 0]]
+"wires": [[2, 0, 3, 0], [4, 0, 5, 0], [6, 0, 7, 1], [5, 0, 7, 2], [3, 0, 7, 4], [1, 0, 7, 0]]
 }, {
 "frames": [],
 "name": "start_match",
@@ -572,7 +267,7 @@ functions = [{
 "parameters": {
 &"path": "../Session"
 },
-"position": Vector2(0, 170)
+"position": Vector2(300, 170)
 }, {
 "id": 3,
 "kind": "call_method",
@@ -591,8 +286,8 @@ functions = [{
 "kind": "entry",
 "parameters": {
 &"arguments": [{
-"name": "reason",
-"type": 4
+&"name": "reason",
+&"type": 4
 }]
 },
 "position": Vector2(0, 0)
@@ -602,7 +297,7 @@ functions = [{
 "parameters": {
 &"path": "../Screen/Lobby/Status"
 },
-"position": Vector2(0, 170)
+"position": Vector2(300, 170)
 }, {
 "id": 3,
 "kind": "set_property",
@@ -612,7 +307,7 @@ functions = [{
 },
 "position": Vector2(300, 0)
 }],
-"wires": [[2, 0, 3, 1], [1, 0, 3, 0], [1, 1, 3, 2]]
+"wires": [[2, 0, 3, 1], [1, 1, 3, 2], [1, 0, 3, 0]]
 }, {
 "frames": [],
 "name": "on_state",
@@ -621,8 +316,8 @@ functions = [{
 "kind": "entry",
 "parameters": {
 &"arguments": [{
-"name": "state",
-"type": 2
+&"name": "state",
+&"type": 2
 }]
 },
 "position": Vector2(0, 0)
@@ -630,10 +325,10 @@ functions = [{
 "id": 2,
 "kind": "operator",
 "parameters": {
-&"b": 2,
-&"operator": "=="
+&"operator": "==",
+&"b": 2
 },
-"position": Vector2(0, 170)
+"position": Vector2(300, 170)
 }, {
 "id": 3,
 "kind": "branch",
@@ -645,33 +340,40 @@ functions = [{
 "parameters": {
 &"path": "../Session"
 },
-"position": Vector2(300, 170)
+"position": Vector2(600, 170)
 }, {
 "id": 5,
 "kind": "call_method",
 "parameters": {
-&"argument_0": true,
 &"class": "NetworkSession",
-&"method": "set_ready"
+&"method": "set_ready",
+&"argument_0": true
 },
 "position": Vector2(600, 0)
 }, {
 "id": 6,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Lobby/Start"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 7,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 8,
 "kind": "query_method",
 "parameters": {
 &"class": "NetworkSession",
 &"method": "is_host"
 },
-"position": Vector2(600, 340)
-}, {
-"id": 7,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Screen/Lobby/Start"
-},
 "position": Vector2(900, 170)
 }, {
-"id": 8,
+"id": 9,
 "kind": "set_property",
 "parameters": {
 &"class": "CanvasItem",
@@ -679,14 +381,14 @@ functions = [{
 },
 "position": Vector2(900, 0)
 }, {
-"id": 9,
+"id": 10,
 "kind": "entity_at_path",
 "parameters": {
 &"path": "../Screen/Lobby/Status"
 },
 "position": Vector2(1200, 170)
 }, {
-"id": 10,
+"id": 11,
 "kind": "set_property",
 "parameters": {
 &"class": "Label",
@@ -695,7 +397,7 @@ functions = [{
 },
 "position": Vector2(1200, 0)
 }],
-"wires": [[4, 0, 5, 1], [4, 0, 6, 0], [7, 0, 8, 1], [6, 0, 8, 2], [9, 0, 10, 1], [1, 1, 2, 0], [1, 0, 3, 0], [2, 0, 3, 1], [3, 0, 5, 0], [5, 0, 8, 0], [8, 0, 10, 0]]
+"wires": [[1, 1, 2, 0], [2, 0, 3, 1], [1, 0, 3, 0], [4, 0, 5, 1], [7, 0, 8, 0], [6, 0, 9, 1], [8, 0, 9, 2], [10, 0, 11, 1], [3, 0, 5, 0], [5, 0, 9, 0], [9, 0, 11, 0]]
 }, {
 "frames": [],
 "name": "on_started",
@@ -708,89 +410,879 @@ functions = [{
 "id": 2,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Screen/Lobby"
+&"path": "../Session"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "NetworkSession",
+&"method": "get_player_ids"
 },
 "position": Vector2(300, 170)
 }, {
-"id": 3,
+"id": 4,
+"kind": "each",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 5,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Lobby"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 6,
 "kind": "set_property",
 "parameters": {
 &"class": "CanvasItem",
 &"property": "visible",
 &"value": false
 },
-"position": Vector2(300, 0)
-}, {
-"id": 4,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Session"
-},
-"position": Vector2(300, 340)
-}, {
-"id": 5,
-"kind": "query_method",
-"parameters": {
-&"class": "NetworkSession",
-&"method": "get_player_ids"
-},
-"position": Vector2(600, 340)
-}, {
-"id": 6,
-"kind": "each",
-"parameters": {},
 "position": Vector2(600, 0)
 }, {
 "id": 7,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Players"
+&"path": "../Session"
 },
-"position": Vector2(900, 510)
+"position": Vector2(900, 340)
 }, {
 "id": 8,
 "kind": "query_method",
 "parameters": {
-&"argument_1": false,
-&"class": "Entity",
-&"method": "get_child"
+&"class": "NetworkSession",
+&"method": "get_player_name"
 },
-"position": Vector2(900, 340)
+"position": Vector2(900, 170)
 }, {
 "id": 9,
-"kind": "call_method",
+"kind": "call_function",
 "parameters": {
-&"argument_1": true,
-&"class": "Entity",
-&"method": "set_multiplayer_authority"
+&"function": "sit",
+&"pins": 3
 },
 "position": Vector2(900, 0)
 }, {
 "id": 10,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(1200, 510)
+}, {
+"id": 11,
+"kind": "query_method",
+"parameters": {
+&"class": "NetworkSession",
+&"method": "get_local_id"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 12,
+"kind": "operator",
+"parameters": {
+&"operator": "=="
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 13,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1200, 0)
+}, {
+"id": 14,
+"kind": "set",
+"parameters": {
+&"name": "me"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 15,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(1800, 340)
+}, {
+"id": 16,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 17,
+"kind": "call_function",
+"parameters": {
+&"function": "take_seat",
+&"pins": 1
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 18,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(2100, 850)
+}, {
+"id": 19,
+"kind": "query_method",
+"parameters": {
+&"class": "NetworkSession",
+&"method": "is_host"
+},
+"position": Vector2(2100, 680)
+}, {
+"id": 20,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Lobby/Bots"
+},
+"position": Vector2(2100, 510)
+}, {
+"id": 21,
+"kind": "get_property",
+"parameters": {
+&"class": "BaseButton",
+&"property": "button_pressed"
+},
+"position": Vector2(2100, 340)
+}, {
+"id": 22,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 23,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2100, 0)
+}, {
+"id": 24,
+"kind": "set",
+"parameters": {
+&"name": "time",
+&"value": 90.0
+},
+"position": Vector2(2400, 0)
+}, {
+"id": 25,
+"kind": "set",
+"parameters": {
+&"name": "clock",
+&"value": 0.0
+},
+"position": Vector2(2700, 0)
+}, {
+"id": 26,
+"kind": "set",
+"parameters": {
+&"name": "playing",
+&"value": true
+},
+"position": Vector2(3000, 0)
+}, {
+"id": 27,
+"kind": "constant",
+"parameters": {
+&"value": 4
+},
+"position": Vector2(3300, 170)
+}, {
+"id": 28,
+"kind": "each",
+"parameters": {},
+"position": Vector2(3300, 0)
+}, {
+"id": 29,
+"kind": "query_builtin",
+"parameters": {
+&"type": "PackedInt32Array",
+&"method": "size"
+},
+"position": Vector2(3600, 340)
+}, {
+"id": 30,
+"kind": "operator",
+"parameters": {
+&"operator": ">="
+},
+"position": Vector2(3600, 170)
+}, {
+"id": 31,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(3600, 0)
+}, {
+"id": 32,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(3900, 170)
+}, {
+"id": 33,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "add_bot",
+&"pins": 1
+},
+"position": Vector2(3900, 0)
+}, {
+"id": 34,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(4200, 0)
+}, {
+"id": 35,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(4500, 0)
+}],
+"wires": [[2, 0, 3, 0], [3, 0, 4, 1], [5, 0, 6, 1], [1, 0, 6, 0], [6, 0, 4, 0], [7, 0, 8, 0], [4, 2, 8, 1], [4, 3, 9, 2], [4, 2, 9, 3], [8, 0, 9, 4], [10, 0, 11, 0], [11, 0, 12, 0], [4, 2, 12, 1], [12, 0, 13, 1], [4, 0, 9, 0], [9, 0, 13, 0], [4, 3, 14, 1], [15, 0, 16, 0], [4, 3, 16, 1], [16, 0, 17, 2], [13, 0, 14, 0], [14, 0, 17, 0], [18, 0, 19, 0], [20, 0, 21, 0], [19, 0, 22, 0], [21, 0, 22, 1], [22, 0, 23, 1], [4, 1, 24, 0], [24, 0, 25, 0], [25, 0, 26, 0], [26, 0, 23, 0], [27, 0, 28, 1], [23, 0, 28, 0], [3, 0, 29, 0], [28, 2, 30, 0], [29, 0, 30, 1], [30, 0, 31, 1], [28, 0, 31, 0], [32, 0, 33, 1], [28, 2, 33, 3], [31, 0, 33, 0], [28, 1, 34, 0], [23, 1, 35, 0]]
+}, {
+"frames": [],
+"name": "sit",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "index",
+&"type": 2
+}, {
+&"name": "peer",
+&"type": 2
+}, {
+&"name": "name",
+&"type": 4
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 4,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "set_multiplayer_authority",
+&"argument_1": true
+},
+"position": Vector2(300, 0)
+}, {
+"id": 5,
 "kind": "set_property",
 "parameters": {
 &"class": "Entity3D",
 &"property": "visible",
 &"value": true
 },
+"position": Vector2(600, 0)
+}, {
+"id": 6,
+"kind": "get",
+"parameters": {
+&"name": "starts"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 7,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 8,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 9,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "who"
+},
 "position": Vector2(1200, 0)
 }, {
+"id": 10,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_entity",
+&"argument_0": EntityPath("Tag")
+},
+"position": Vector2(1500, 170)
+}, {
 "id": 11,
+"kind": "set_property",
+"parameters": {
+&"class": "Label3D",
+&"property": "text"
+},
+"position": Vector2(1500, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [3, 0, 4, 1], [1, 2, 4, 2], [3, 0, 5, 1], [6, 0, 7, 0], [1, 1, 7, 1], [3, 0, 8, 1], [7, 0, 8, 2], [3, 0, 9, 1], [1, 3, 9, 3], [3, 0, 10, 0], [10, 0, 11, 1], [1, 3, 11, 2], [1, 0, 4, 0], [4, 0, 5, 0], [5, 0, 8, 0], [8, 0, 9, 0], [9, 0, 11, 0]]
+}, {
+"frames": [],
+"name": "add_bot",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "index",
+&"type": 2
+}],
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "bot"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 3,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "set",
+&"argument_1": true
+},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
 "kind": "constant",
 "parameters": {
-&"value": [Vector3(-8, 0.1, 8), Vector3(8, 0.1, -8), Vector3(8, 0.1, 8), Vector3(-8, 0.1, -8)]
+&"value": ["Ash", "Birch", "Cedar", "Dune"]
+},
+"position": Vector2(600, 510)
+}, {
+"id": 5,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 6,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"a": "Bot "
+},
+"position": Vector2(600, 170)
+}, {
+"id": 7,
+"kind": "call_function",
+"parameters": {
+&"function": "sit",
+&"pins": 3,
+&"argument1": 1
+},
+"position": Vector2(600, 0)
+}, {
+"id": 8,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(900, 0)
+}],
+"wires": [[2, 0, 3, 1], [1, 1, 3, 2], [4, 0, 5, 0], [1, 1, 5, 1], [5, 0, 6, 1], [1, 1, 7, 2], [6, 0, 7, 4], [1, 0, 3, 0], [3, 0, 7, 0], [7, 0, 8, 0]]
+}, {
+"frames": [],
+"name": "take_seat",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 24
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_entity",
+&"argument_0": EntityPath("Walk")
+},
+"position": Vector2(600, 170)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Input"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 4,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_entity",
+&"argument_0": EntityPath("Boom/Camera")
+},
+"position": Vector2(300, 170)
+}, {
+"id": 5,
+"kind": "call_method",
+"parameters": {
+&"class": "Camera3D",
+&"method": "make_current"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 6,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity",
+&"property": "run_mode",
+&"value": 0
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_path"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 8,
+"kind": "set_property",
+"parameters": {
+&"class": "DeviceSampler",
+&"property": "controller"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 9,
+"kind": "set_property",
+"parameters": {
+&"class": "DeviceSampler",
+&"property": "capture_mouse",
+&"value": true
+},
+"position": Vector2(1200, 0)
+}],
+"wires": [[1, 1, 2, 0], [1, 1, 4, 0], [4, 0, 5, 1], [2, 0, 6, 1], [2, 0, 7, 0], [3, 0, 8, 1], [7, 0, 8, 2], [3, 0, 9, 1], [1, 0, 5, 0], [5, 0, 6, 0], [6, 0, 8, 0], [8, 0, 9, 0]]
+}, {
+"frames": [],
+"name": "show_scores",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "constant",
+"parameters": {
+&"value": 4
+},
+"position": Vector2(300, 170)
+}, {
+"id": 3,
+"kind": "each",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "set",
+"parameters": {
+&"name": "table",
+&"value": ""
+},
+"position": Vector2(600, 0)
+}, {
+"id": 5,
+"kind": "get",
+"parameters": {
+&"name": "ranking"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 6,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "clear"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 7,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
 },
 "position": Vector2(1200, 510)
 }, {
-"id": 12,
-"kind": "query_builtin",
+"id": 8,
+"kind": "query_method",
 "parameters": {
-&"method": "get",
-&"type": "Array"
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 9,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 10,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1200, 0)
+}, {
+"id": 11,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(1500, 850)
+}, {
+"id": 12,
+"kind": "operator",
+"parameters": {
+&"operator": "%",
+&"a": "%02d   "
+},
+"position": Vector2(1500, 680)
+}, {
+"id": 13,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "who",
+&"argument_1": 0
 },
 "position": Vector2(1500, 510)
 }, {
+"id": 14,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 15,
+"kind": "get",
+"parameters": {
+&"name": "ranking"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 16,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "append"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 17,
+"kind": "get",
+"parameters": {
+&"name": "ranking"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 18,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "sort"
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 19,
+"kind": "get",
+"parameters": {
+&"name": "ranking"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 20,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "reverse"
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 21,
+"kind": "constant",
+"parameters": {
+&"value": "\n"
+},
+"position": Vector2(2400, 680)
+}, {
+"id": 22,
+"kind": "get",
+"parameters": {
+&"name": "ranking"
+},
+"position": Vector2(2400, 510)
+}, {
+"id": 23,
+"kind": "compose",
+"parameters": {
+&"type": "PackedStringArray",
+&"pins": 1
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 24,
+"kind": "query_builtin",
+"parameters": {
+&"type": "String",
+&"method": "join"
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 25,
+"kind": "set",
+"parameters": {
+&"name": "table"
+},
+"position": Vector2(2400, 0)
+}, {
+"id": 26,
+"kind": "get",
+"parameters": {
+&"name": "table"
+},
+"position": Vector2(2700, 340)
+}, {
+"id": 27,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Scores"
+},
+"position": Vector2(2700, 170)
+}, {
+"id": 28,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(2700, 0)
+}, {
+"id": 29,
+"kind": "get",
+"parameters": {
+&"name": "table"
+},
+"position": Vector2(3000, 340)
+}, {
+"id": 30,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Result/Ranking"
+},
+"position": Vector2(3000, 170)
+}, {
+"id": 31,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(3000, 0)
+}],
+"wires": [[2, 0, 3, 1], [5, 0, 6, 1], [1, 0, 4, 0], [4, 0, 6, 0], [6, 0, 3, 0], [7, 0, 8, 0], [3, 2, 8, 1], [8, 0, 9, 0], [9, 0, 10, 1], [3, 0, 10, 0], [8, 0, 11, 0], [11, 0, 12, 1], [8, 0, 13, 0], [12, 0, 14, 0], [13, 0, 14, 1], [15, 0, 16, 1], [14, 0, 16, 2], [10, 0, 16, 0], [17, 0, 18, 1], [19, 0, 20, 1], [22, 0, 23, 0], [21, 0, 24, 0], [23, 0, 24, 1], [24, 0, 25, 1], [27, 0, 28, 1], [26, 0, 28, 2], [30, 0, 31, 1], [29, 0, 31, 2], [3, 1, 18, 0], [18, 0, 20, 0], [20, 0, 25, 0], [25, 0, 28, 0], [28, 0, 31, 0]]
+}, {
+"frames": [],
+"name": "take_orb",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "orb",
+&"type": 2
+}, {
+&"name": "seat",
+&"type": 2
+}, {
+&"name": "next",
+&"type": 9
+}, {
+&"name": "gold",
+&"type": 1
+}],
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Orbs"
+},
+"position": Vector2(300, 680)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(300, 510)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(600, 680)
+}, {
+"id": 5,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 6,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "worth",
+&"argument_1": 0
+},
+"position": Vector2(300, 340)
+}, {
+"id": 7,
+"kind": "operator",
+"parameters": {
+&"operator": "==",
+&"b": 3
+},
+"position": Vector2(300, 170)
+}, {
+"id": 8,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 9,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(600, 340)
+}, {
+"id": 10,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 11,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "score"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 12,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Audio/Gold"
+},
+"position": Vector2(900, 170)
+}, {
 "id": 13,
+"kind": "call_method",
+"parameters": {
+&"class": "AudioStreamPlayer",
+&"method": "play"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 14,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Audio/Take"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 15,
+"kind": "call_method",
+"parameters": {
+&"class": "AudioStreamPlayer",
+&"method": "play"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 16,
 "kind": "set_property",
 "parameters": {
 &"class": "Entity3D",
@@ -798,42 +1290,2406 @@ functions = [{
 },
 "position": Vector2(1500, 0)
 }, {
-"id": 14,
+"id": 17,
+"kind": "select",
+"parameters": {
+&"a": 3,
+&"b": 1
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 18,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "worth"
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 19,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_entity",
+&"argument_0": EntityPath("Gold")
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 20,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 21,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_entity",
+&"argument_0": EntityPath("Plain")
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 22,
+"kind": "operator",
+"parameters": {
+&"operator": "==",
+&"b": false
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 23,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(2400, 0)
+}, {
+"id": 24,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(2700, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [4, 0, 5, 0], [1, 2, 5, 1], [3, 0, 6, 0], [6, 0, 7, 0], [7, 0, 8, 1], [5, 0, 9, 0], [9, 0, 10, 0], [6, 0, 10, 1], [5, 0, 11, 1], [10, 0, 11, 3], [1, 0, 8, 0], [12, 0, 13, 1], [8, 0, 13, 0], [13, 0, 11, 0], [14, 0, 15, 1], [8, 1, 15, 0], [15, 0, 11, 0], [3, 0, 16, 1], [1, 3, 16, 2], [1, 4, 17, 0], [3, 0, 18, 1], [17, 0, 18, 3], [3, 0, 19, 0], [19, 0, 20, 1], [1, 4, 20, 2], [3, 0, 21, 0], [1, 4, 22, 0], [21, 0, 23, 1], [22, 0, 23, 2], [11, 0, 16, 0], [16, 0, 18, 0], [18, 0, 20, 0], [20, 0, 23, 0], [23, 0, 24, 0]]
+}, {
+"frames": [],
+"name": "bump",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 2
+}, {
+&"name": "push",
+&"type": 9
+}],
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(300, 850)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(300, 680)
+}, {
+"id": 4,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(300, 510)
+}, {
+"id": 5,
+"kind": "operator",
+"parameters": {
+&"operator": "-",
+&"b": 1
+},
+"position": Vector2(300, 340)
+}, {
+"id": 6,
+"kind": "query_utility",
+"parameters": {
+&"function": "maxi",
+&"argument_1": 0
+},
+"position": Vector2(300, 170)
+}, {
+"id": 7,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "score"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 8,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_multiplayer_authority"
+},
+"position": Vector2(600, 680)
+}, {
+"id": 9,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 10,
 "kind": "query_method",
 "parameters": {
 &"class": "NetworkSession",
 &"method": "get_local_id"
 },
-"position": Vector2(1800, 340)
+"position": Vector2(600, 340)
 }, {
-"id": 15,
+"id": 11,
 "kind": "operator",
 "parameters": {
 &"operator": "=="
 },
-"position": Vector2(1800, 170)
+"position": Vector2(600, 170)
 }, {
-"id": 16,
+"id": 12,
 "kind": "branch",
 "parameters": {},
-"position": Vector2(1800, 0)
+"position": Vector2(600, 0)
 }, {
-"id": 17,
-"kind": "call_function",
+"id": 13,
+"kind": "entity_at_path",
 "parameters": {
-&"function": "take_seat",
-"pins": 1
+&"path": "../Audio/Bump"
 },
-"position": Vector2(2100, 0)
+"position": Vector2(900, 170)
 }, {
-"id": 18,
+"id": 14,
+"kind": "call_method",
+"parameters": {
+&"class": "AudioStreamPlayer",
+&"method": "play"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 15,
 "kind": "call_function",
 "parameters": {
 &"function": "show_scores"
 },
-"position": Vector2(900, 850)
+"position": Vector2(1200, 0)
+}, {
+"id": 16,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 17,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 18,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(1500, 0)
 }],
-"wires": [[2, 0, 3, 1], [4, 0, 5, 0], [5, 0, 6, 1], [7, 0, 8, 0], [8, 0, 9, 1], [8, 0, 10, 1], [11, 0, 12, 0], [8, 0, 13, 1], [12, 0, 13, 2], [4, 0, 14, 0], [14, 0, 15, 0], [1, 0, 3, 0], [3, 0, 6, 0], [6, 3, 8, 1], [6, 2, 9, 2], [6, 3, 12, 1], [6, 2, 15, 1], [6, 0, 9, 0], [9, 0, 10, 0], [10, 0, 13, 0], [13, 0, 16, 0], [15, 0, 16, 1], [16, 0, 17, 0], [8, 0, 17, 2], [6, 1, 18, 0]]
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [3, 0, 4, 0], [4, 0, 5, 0], [5, 0, 6, 0], [3, 0, 7, 1], [6, 0, 7, 3], [3, 0, 8, 0], [9, 0, 10, 0], [8, 0, 11, 0], [10, 0, 11, 1], [11, 0, 12, 1], [13, 0, 14, 1], [1, 0, 7, 0], [7, 0, 14, 0], [14, 0, 15, 0], [15, 0, 12, 0], [3, 0, 16, 0], [16, 0, 17, 0], [1, 2, 17, 1], [3, 0, 18, 1], [17, 0, 18, 2], [12, 0, 18, 0]]
+}, {
+"frames": [],
+"name": "steal",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "thief",
+&"type": 2
+}, {
+&"name": "victim",
+&"type": 2
+}],
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(1200, 1530)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(1200, 1360)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(1200, 1190)
+}, {
+"id": 5,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(1200, 1020)
+}, {
+"id": 6,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "who",
+&"argument_1": 0
+},
+"position": Vector2(1200, 850)
+}, {
+"id": 7,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": " stole a point from "
+},
+"position": Vector2(1200, 680)
+}, {
+"id": 8,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "who",
+&"argument_1": 0
+},
+"position": Vector2(1200, 510)
+}, {
+"id": 9,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 10,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(300, 340)
+}, {
+"id": 11,
+"kind": "operator",
+"parameters": {
+&"operator": "-",
+&"b": 1
+},
+"position": Vector2(300, 170)
+}, {
+"id": 12,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "score"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 13,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(600, 340)
+}, {
+"id": 14,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": 1
+},
+"position": Vector2(600, 170)
+}, {
+"id": 15,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "score"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 16,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Audio/Bump"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 17,
+"kind": "call_method",
+"parameters": {
+&"class": "AudioStreamPlayer",
+&"method": "play"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 18,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/News"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 19,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 20,
+"kind": "set",
+"parameters": {
+&"name": "news",
+&"value": 2.0
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 21,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(1800, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [4, 0, 5, 0], [1, 2, 5, 1], [3, 0, 6, 0], [6, 0, 7, 0], [5, 0, 8, 0], [7, 0, 9, 0], [8, 0, 9, 1], [5, 0, 10, 0], [10, 0, 11, 0], [5, 0, 12, 1], [11, 0, 12, 3], [3, 0, 13, 0], [13, 0, 14, 0], [3, 0, 15, 1], [14, 0, 15, 3], [16, 0, 17, 1], [18, 0, 19, 1], [9, 0, 19, 2], [1, 0, 12, 0], [12, 0, 15, 0], [15, 0, 17, 0], [17, 0, 19, 0], [19, 0, 20, 0], [20, 0, 21, 0]]
+}, {
+"frames": [],
+"name": "dashed",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 2
+}],
+&"rpc": {
+"call_local": true,
+"rpc_mode": 1
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(300, 510)
+}, {
+"id": 3,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": 0.4
+},
+"position": Vector2(300, 340)
+}, {
+"id": 4,
+"kind": "get",
+"parameters": {
+&"name": "dashing"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 5,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "set"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 6,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Audio/Dash"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 7,
+"kind": "call_method",
+"parameters": {
+&"class": "AudioStreamPlayer",
+&"method": "play"
+},
+"position": Vector2(600, 0)
+}],
+"wires": [[2, 0, 3, 0], [4, 0, 5, 1], [1, 1, 5, 2], [3, 0, 5, 3], [6, 0, 7, 1], [1, 0, 5, 0], [5, 0, 7, 0]]
+}, {
+"frames": [],
+"name": "judge_orbs",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 2
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(600, 1530)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 1360)
+}, {
+"id": 4,
+"kind": "constant",
+"parameters": {
+&"value": 8
+},
+"position": Vector2(300, 170)
+}, {
+"id": 5,
+"kind": "each",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 6,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Orbs"
+},
+"position": Vector2(600, 1190)
+}, {
+"id": 7,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 1020)
+}, {
+"id": 8,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(600, 850)
+}, {
+"id": 9,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": Vector3(0, 0.9, 0)
+},
+"position": Vector2(600, 680)
+}, {
+"id": 10,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 11,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Vector3",
+&"method": "distance_to"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 12,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 1.3
+},
+"position": Vector2(600, 170)
+}, {
+"id": 13,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(600, 0)
+}, {
+"id": 14,
+"kind": "query_utility",
+"parameters": {
+&"function": "randf_range",
+&"argument_0": -12.0,
+&"argument_1": 12.0
+},
+"position": Vector2(900, 1020)
+}, {
+"id": 15,
+"kind": "query_utility",
+"parameters": {
+&"function": "randf_range",
+&"argument_0": -12.0,
+&"argument_1": 12.0
+},
+"position": Vector2(900, 850)
+}, {
+"id": 16,
+"kind": "compose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3,
+&"argument1": 1.0
+},
+"position": Vector2(900, 680)
+}, {
+"id": 17,
+"kind": "query_utility",
+"parameters": {
+&"function": "randf"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 18,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 0.18
+},
+"position": Vector2(900, 340)
+}, {
+"id": 19,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(900, 170)
+}, {
+"id": 20,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "take_orb",
+&"pins": 4
+},
+"position": Vector2(900, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [4, 0, 5, 1], [1, 0, 5, 0], [6, 0, 7, 0], [5, 2, 7, 1], [3, 0, 8, 0], [8, 0, 9, 0], [7, 0, 10, 0], [10, 0, 11, 0], [9, 0, 11, 1], [11, 0, 12, 0], [12, 0, 13, 1], [5, 0, 13, 0], [14, 0, 16, 0], [15, 0, 16, 2], [17, 0, 18, 0], [19, 0, 20, 1], [5, 2, 20, 3], [1, 1, 20, 4], [16, 0, 20, 5], [18, 0, 20, 6], [13, 0, 20, 0]]
+}, {
+"frames": [],
+"name": "judge_beam",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 2
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(300, 4930)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(300, 4760)
+}, {
+"id": 4,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(300, 4590)
+}, {
+"id": 5,
+"kind": "decompose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3
+},
+"position": Vector2(300, 4420)
+}, {
+"id": 6,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(300, 4250)
+}, {
+"id": 7,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"b": 0.85
+},
+"position": Vector2(300, 4080)
+}, {
+"id": 8,
+"kind": "query_utility",
+"parameters": {
+&"function": "cos"
+},
+"position": Vector2(300, 3910)
+}, {
+"id": 9,
+"kind": "query_utility",
+"parameters": {
+&"function": "sin"
+},
+"position": Vector2(300, 3740)
+}, {
+"id": 10,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(300, 3570)
+}, {
+"id": 11,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(300, 3400)
+}, {
+"id": 12,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(300, 3230)
+}, {
+"id": 13,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(300, 3060)
+}, {
+"id": 14,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(300, 2890)
+}, {
+"id": 15,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(300, 2720)
+}, {
+"id": 16,
+"kind": "query_utility",
+"parameters": {
+&"function": "absf"
+},
+"position": Vector2(300, 2550)
+}, {
+"id": 17,
+"kind": "query_utility",
+"parameters": {
+&"function": "absf"
+},
+"position": Vector2(300, 2380)
+}, {
+"id": 18,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 0.55
+},
+"position": Vector2(300, 2210)
+}, {
+"id": 19,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 9.0
+},
+"position": Vector2(300, 2040)
+}, {
+"id": 20,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 0.6
+},
+"position": Vector2(300, 1870)
+}, {
+"id": 21,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(300, 1700)
+}, {
+"id": 22,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(300, 1530)
+}, {
+"id": 23,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(300, 1360)
+}, {
+"id": 24,
+"kind": "operator",
+"parameters": {
+&"operator": ">",
+&"b": 8.0
+},
+"position": Vector2(300, 1190)
+}, {
+"id": 25,
+"kind": "get",
+"parameters": {
+&"name": "safe"
+},
+"position": Vector2(300, 1020)
+}, {
+"id": 26,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(300, 850)
+}, {
+"id": 27,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(300, 680)
+}, {
+"id": 28,
+"kind": "operator",
+"parameters": {
+&"operator": "<="
+},
+"position": Vector2(300, 510)
+}, {
+"id": 29,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 30,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 31,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 32,
+"kind": "operator",
+"parameters": {
+&"operator": ">=",
+&"b": 0.0
+},
+"position": Vector2(900, 1020)
+}, {
+"id": 33,
+"kind": "select",
+"parameters": {
+&"a": 2.2,
+&"b": -2.2
+},
+"position": Vector2(900, 850)
+}, {
+"id": 34,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(900, 680)
+}, {
+"id": 35,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 36,
+"kind": "compose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3,
+&"argument1": 0.0
+},
+"position": Vector2(900, 340)
+}, {
+"id": 37,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 38,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": 1.5
+},
+"position": Vector2(600, 340)
+}, {
+"id": 39,
+"kind": "get",
+"parameters": {
+&"name": "safe"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 40,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "set"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 41,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(900, 170)
+}, {
+"id": 42,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "bump",
+&"pins": 2
+},
+"position": Vector2(900, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [3, 0, 4, 0], [4, 0, 5, 0], [6, 0, 7, 0], [7, 0, 8, 0], [7, 0, 9, 0], [5, 0, 10, 0], [9, 0, 10, 1], [5, 2, 11, 0], [8, 0, 11, 1], [10, 0, 12, 0], [11, 0, 12, 1], [5, 0, 13, 0], [8, 0, 13, 1], [5, 2, 14, 0], [9, 0, 14, 1], [13, 0, 15, 0], [14, 0, 15, 1], [15, 0, 16, 0], [12, 0, 17, 0], [17, 0, 18, 0], [16, 0, 19, 0], [5, 1, 20, 0], [19, 0, 21, 0], [20, 0, 21, 1], [18, 0, 22, 0], [21, 0, 22, 1], [23, 0, 24, 0], [25, 0, 26, 0], [1, 1, 26, 1], [26, 0, 28, 0], [27, 0, 28, 1], [22, 0, 29, 0], [28, 0, 29, 1], [24, 0, 30, 0], [29, 0, 30, 1], [30, 0, 31, 1], [1, 0, 31, 0], [12, 0, 32, 0], [32, 0, 33, 0], [9, 0, 34, 0], [33, 0, 34, 1], [8, 0, 35, 0], [33, 0, 35, 1], [34, 0, 36, 0], [35, 0, 36, 2], [37, 0, 38, 0], [39, 0, 40, 1], [1, 1, 40, 2], [38, 0, 40, 3], [41, 0, 42, 1], [1, 1, 42, 3], [36, 0, 42, 4], [31, 0, 40, 0], [40, 0, 42, 0]]
+}, {
+"frames": [],
+"name": "judge_dash",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 2
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "dashing"
+},
+"position": Vector2(300, 680)
+}, {
+"id": 3,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(300, 510)
+}, {
+"id": 4,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 5,
+"kind": "operator",
+"parameters": {
+&"operator": ">"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 6,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 7,
+"kind": "constant",
+"parameters": {
+&"value": 4
+},
+"position": Vector2(600, 170)
+}, {
+"id": 8,
+"kind": "each",
+"parameters": {},
+"position": Vector2(600, 0)
+}, {
+"id": 9,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(900, 3060)
+}, {
+"id": 10,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(900, 2890)
+}, {
+"id": 11,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(900, 2720)
+}, {
+"id": 12,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(900, 2550)
+}, {
+"id": 13,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(900, 2380)
+}, {
+"id": 14,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(900, 2210)
+}, {
+"id": 15,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Vector3",
+&"method": "distance_to"
+},
+"position": Vector2(900, 2040)
+}, {
+"id": 16,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 1.3
+},
+"position": Vector2(900, 1870)
+}, {
+"id": 17,
+"kind": "operator",
+"parameters": {
+&"operator": "!="
+},
+"position": Vector2(900, 1700)
+}, {
+"id": 18,
+"kind": "get",
+"parameters": {
+&"name": "safe"
+},
+"position": Vector2(900, 1530)
+}, {
+"id": 19,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(900, 1360)
+}, {
+"id": 20,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(900, 1190)
+}, {
+"id": 21,
+"kind": "operator",
+"parameters": {
+&"operator": "<="
+},
+"position": Vector2(900, 1020)
+}, {
+"id": 22,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(900, 850)
+}, {
+"id": 23,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(900, 680)
+}, {
+"id": 24,
+"kind": "operator",
+"parameters": {
+&"operator": ">",
+&"b": 0
+},
+"position": Vector2(900, 510)
+}, {
+"id": 25,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 26,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 27,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(900, 0)
+}, {
+"id": 28,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(1200, 510)
+}, {
+"id": 29,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": 1.5
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 30,
+"kind": "get",
+"parameters": {
+&"name": "safe"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 31,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "set"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 32,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 33,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "steal",
+&"pins": 2
+},
+"position": Vector2(1500, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [3, 0, 5, 0], [4, 0, 5, 1], [5, 0, 6, 1], [7, 0, 8, 1], [1, 0, 6, 0], [6, 0, 8, 0], [9, 0, 10, 0], [1, 1, 10, 1], [11, 0, 12, 0], [8, 2, 12, 1], [10, 0, 13, 0], [12, 0, 14, 0], [13, 0, 15, 0], [14, 0, 15, 1], [15, 0, 16, 0], [8, 2, 17, 0], [1, 1, 17, 1], [18, 0, 19, 0], [8, 2, 19, 1], [19, 0, 21, 0], [20, 0, 21, 1], [17, 0, 22, 0], [21, 0, 22, 1], [12, 0, 23, 0], [23, 0, 24, 0], [16, 0, 25, 0], [24, 0, 25, 1], [22, 0, 26, 0], [25, 0, 26, 1], [26, 0, 27, 1], [8, 0, 27, 0], [28, 0, 29, 0], [30, 0, 31, 1], [8, 2, 31, 2], [29, 0, 31, 3], [32, 0, 33, 1], [1, 1, 33, 3], [8, 2, 33, 4], [27, 0, 31, 0], [31, 0, 33, 0]]
+}, {
+"frames": [],
+"name": "run_bot",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "seat",
+&"type": 2
+}, {
+&"name": "delta",
+&"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(900, 1870)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(900, 1700)
+}, {
+"id": 4,
+"kind": "constant",
+"parameters": {
+&"value": 8
+},
+"position": Vector2(300, 170)
+}, {
+"id": 5,
+"kind": "each",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 6,
+"kind": "set",
+"parameters": {
+&"name": "best",
+&"value": 1000.0
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Orbs"
+},
+"position": Vector2(900, 1530)
+}, {
+"id": 8,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(900, 1360)
+}, {
+"id": 9,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(900, 1190)
+}, {
+"id": 10,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(900, 1020)
+}, {
+"id": 11,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Vector3",
+&"method": "distance_to"
+},
+"position": Vector2(900, 850)
+}, {
+"id": 12,
+"kind": "query_method",
+"parameters": {
+&"class": "Object",
+&"method": "get_meta",
+&"argument_0": "worth",
+&"argument_1": 0
+},
+"position": Vector2(900, 680)
+}, {
+"id": 13,
+"kind": "operator",
+"parameters": {
+&"operator": "/"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 14,
+"kind": "get",
+"parameters": {
+&"name": "best"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 15,
+"kind": "operator",
+"parameters": {
+&"operator": "<"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 16,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(900, 0)
+}, {
+"id": 17,
+"kind": "set",
+"parameters": {
+&"name": "best"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 18,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 19,
+"kind": "set",
+"parameters": {
+&"name": "goal"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 20,
+"kind": "get",
+"parameters": {
+&"name": "goal"
+},
+"position": Vector2(1800, 4080)
+}, {
+"id": 21,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(1800, 3910)
+}, {
+"id": 22,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(1800, 3740)
+}, {
+"id": 23,
+"kind": "decompose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3
+},
+"position": Vector2(1800, 3570)
+}, {
+"id": 24,
+"kind": "compose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3,
+&"argument1": 0.0
+},
+"position": Vector2(1800, 3400)
+}, {
+"id": 25,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Vector3",
+&"method": "normalized"
+},
+"position": Vector2(1800, 3230)
+}, {
+"id": 26,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(1800, 3060)
+}, {
+"id": 27,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"b": 1.6
+},
+"position": Vector2(1800, 2890)
+}, {
+"id": 28,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(1800, 2720)
+}, {
+"id": 29,
+"kind": "decompose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3
+},
+"position": Vector2(1800, 2550)
+}, {
+"id": 30,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(1800, 2380)
+}, {
+"id": 31,
+"kind": "operator",
+"parameters": {
+&"operator": "+",
+&"b": 0.3
+},
+"position": Vector2(1800, 2210)
+}, {
+"id": 32,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"b": 0.85
+},
+"position": Vector2(1800, 2040)
+}, {
+"id": 33,
+"kind": "query_utility",
+"parameters": {
+&"function": "sin"
+},
+"position": Vector2(1800, 1870)
+}, {
+"id": 34,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(1800, 1700)
+}, {
+"id": 35,
+"kind": "query_utility",
+"parameters": {
+&"function": "cos"
+},
+"position": Vector2(1800, 1530)
+}, {
+"id": 36,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(1800, 1360)
+}, {
+"id": 37,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(1800, 1190)
+}, {
+"id": 38,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(1800, 1020)
+}, {
+"id": 39,
+"kind": "operator",
+"parameters": {
+&"operator": ">",
+&"b": 8.0
+},
+"position": Vector2(1800, 850)
+}, {
+"id": 40,
+"kind": "query_utility",
+"parameters": {
+&"function": "absf"
+},
+"position": Vector2(1800, 680)
+}, {
+"id": 41,
+"kind": "operator",
+"parameters": {
+&"operator": "<",
+&"b": 0.9
+},
+"position": Vector2(1800, 510)
+}, {
+"id": 42,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(1800, 340)
+}, {
+"id": 43,
+"kind": "operator",
+"parameters": {
+&"operator": "==",
+&"b": false
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 44,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1800, 0)
+}, {
+"id": 45,
+"kind": "decompose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3
+},
+"position": Vector2(2400, 850)
+}, {
+"id": 46,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"b": -1.0
+},
+"position": Vector2(2400, 680)
+}, {
+"id": 47,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"b": -1.0
+},
+"position": Vector2(2400, 510)
+}, {
+"id": 48,
+"kind": "query_utility",
+"parameters": {
+&"function": "atan2"
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 49,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(2100, 680)
+}, {
+"id": 50,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"a": 4.0
+},
+"position": Vector2(2100, 510)
+}, {
+"id": 51,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(2100, 340)
+}, {
+"id": 52,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 53,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 54,
+"kind": "compose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3,
+&"argument0": 0.0,
+&"argument2": 0.0
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 55,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "rotation"
+},
+"position": Vector2(2400, 0)
+}],
+"wires": [[2, 0, 3, 0], [1, 1, 3, 1], [4, 0, 5, 1], [1, 0, 6, 0], [6, 0, 5, 0], [7, 0, 8, 0], [5, 2, 8, 1], [3, 0, 9, 0], [8, 0, 10, 0], [9, 0, 11, 0], [10, 0, 11, 1], [8, 0, 12, 0], [11, 0, 13, 0], [12, 0, 13, 1], [13, 0, 15, 0], [14, 0, 15, 1], [15, 0, 16, 1], [5, 0, 16, 0], [13, 0, 17, 1], [8, 0, 18, 0], [18, 0, 19, 1], [16, 0, 17, 0], [17, 0, 19, 0], [3, 0, 21, 0], [20, 0, 22, 0], [21, 0, 22, 1], [22, 0, 23, 0], [23, 0, 24, 0], [23, 2, 24, 2], [24, 0, 25, 0], [3, 0, 26, 0], [25, 0, 27, 0], [26, 0, 28, 0], [27, 0, 28, 1], [28, 0, 29, 0], [30, 0, 31, 0], [31, 0, 32, 0], [32, 0, 33, 0], [29, 0, 34, 0], [33, 0, 34, 1], [32, 0, 35, 0], [29, 2, 36, 0], [35, 0, 36, 1], [34, 0, 37, 0], [36, 0, 37, 1], [38, 0, 39, 0], [37, 0, 40, 0], [40, 0, 41, 0], [39, 0, 42, 0], [41, 0, 42, 1], [42, 0, 43, 0], [43, 0, 44, 1], [5, 1, 44, 0], [25, 0, 45, 0], [45, 0, 46, 0], [45, 2, 47, 0], [46, 0, 48, 0], [47, 0, 48, 1], [3, 0, 49, 0], [1, 2, 50, 1], [25, 0, 51, 0], [50, 0, 51, 1], [49, 0, 52, 0], [51, 0, 52, 1], [3, 0, 53, 1], [52, 0, 53, 2], [48, 0, 54, 1], [3, 0, 55, 1], [54, 0, 55, 2], [44, 0, 53, 0], [53, 0, 55, 0]]
+}, {
+"frames": [],
+"name": "judge",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "delta",
+&"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "time"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 3,
+"kind": "operator",
+"parameters": {
+&"operator": "<=",
+&"b": 0.0
+},
+"position": Vector2(300, 170)
+}, {
+"id": 4,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 5,
+"kind": "get",
+"parameters": {
+&"name": "time"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 6,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 7,
+"kind": "set",
+"parameters": {
+&"name": "time"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 8,
+"kind": "get",
+"parameters": {
+&"name": "sent"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 9,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 10,
+"kind": "set",
+"parameters": {
+&"name": "sent"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 11,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 12,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "finish"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 13,
+"kind": "get",
+"parameters": {
+&"name": "sent"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 14,
+"kind": "operator",
+"parameters": {
+&"operator": "<=",
+&"b": 0.0
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 15,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1500, 0)
+}, {
+"id": 16,
+"kind": "constant",
+"parameters": {
+&"value": 4
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 17,
+"kind": "each",
+"parameters": {},
+"position": Vector2(1800, 0)
+}, {
+"id": 18,
+"kind": "set",
+"parameters": {
+&"name": "sent",
+&"value": 0.5
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 19,
+"kind": "get",
+"parameters": {
+&"name": "time"
+},
+"position": Vector2(2400, 510)
+}, {
+"id": 20,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 21,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 22,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "tick",
+&"pins": 2
+},
+"position": Vector2(2400, 0)
+}, {
+"id": 23,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(2700, 510)
+}, {
+"id": 24,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(2700, 340)
+}, {
+"id": 25,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(2700, 170)
+}, {
+"id": 26,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2700, 0)
+}, {
+"id": 27,
+"kind": "get",
+"parameters": {
+&"name": "bot"
+},
+"position": Vector2(3000, 340)
+}, {
+"id": 28,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(3000, 170)
+}, {
+"id": 29,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(3000, 0)
+}, {
+"id": 30,
+"kind": "call_function",
+"parameters": {
+&"function": "judge_orbs",
+&"pins": 1
+},
+"position": Vector2(3300, 0)
+}, {
+"id": 31,
+"kind": "call_function",
+"parameters": {
+&"function": "run_bot",
+&"pins": 2
+},
+"position": Vector2(3600, 0)
+}, {
+"id": 32,
+"kind": "call_function",
+"parameters": {
+&"function": "judge_beam",
+&"pins": 1
+},
+"position": Vector2(3900, 0)
+}, {
+"id": 33,
+"kind": "call_function",
+"parameters": {
+&"function": "judge_dash",
+&"pins": 1
+},
+"position": Vector2(4200, 0)
+}],
+"wires": [[2, 0, 3, 0], [3, 0, 4, 1], [5, 0, 6, 0], [1, 1, 6, 1], [6, 0, 7, 1], [8, 0, 9, 0], [1, 1, 9, 1], [9, 0, 10, 1], [1, 0, 7, 0], [7, 0, 10, 0], [10, 0, 4, 0], [11, 0, 12, 1], [4, 0, 12, 0], [13, 0, 14, 0], [14, 0, 15, 1], [16, 0, 17, 1], [4, 1, 15, 0], [21, 0, 22, 1], [19, 0, 22, 3], [20, 0, 22, 4], [15, 0, 18, 0], [18, 0, 22, 0], [22, 0, 17, 0], [15, 1, 17, 0], [23, 0, 24, 0], [17, 2, 24, 1], [24, 0, 25, 0], [25, 0, 26, 1], [17, 0, 26, 0], [27, 0, 28, 0], [17, 2, 28, 1], [28, 0, 29, 1], [26, 0, 29, 0], [17, 2, 30, 2], [17, 2, 31, 2], [1, 1, 31, 3], [29, 0, 31, 0], [31, 0, 30, 0], [29, 1, 30, 0], [17, 2, 32, 2], [17, 2, 33, 2], [30, 0, 32, 0], [32, 0, 33, 0]]
+}, {
+"frames": [],
+"name": "tick",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "time",
+&"type": 3
+}, {
+&"name": "clock",
+&"type": 3
+}],
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "set",
+"parameters": {
+&"name": "time"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 3,
+"kind": "set",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(600, 0)
+}],
+"wires": [[1, 1, 2, 1], [1, 2, 3, 1], [1, 0, 2, 0], [2, 0, 3, 0]]
+}, {
+"frames": [],
+"name": "finish",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "set",
+"parameters": {
+&"name": "playing",
+&"value": false
+},
+"position": Vector2(300, 0)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Result"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 4,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible",
+&"value": true
+},
+"position": Vector2(600, 0)
+}, {
+"id": 5,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Result/Again"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 6,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 7,
+"kind": "query_method",
+"parameters": {
+&"class": "NetworkSession",
+&"method": "is_host"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 8,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 9,
+"kind": "singleton",
+"parameters": {
+&"name": "Input"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 10,
+"kind": "set_property",
+"parameters": {
+&"class": "Input",
+&"property": "mouse_mode",
+&"value": 0
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 11,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Audio/Finish"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 12,
+"kind": "call_method",
+"parameters": {
+&"class": "AudioStreamPlayer",
+&"method": "play"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 13,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(1800, 0)
+}],
+"wires": [[3, 0, 4, 1], [6, 0, 7, 0], [5, 0, 8, 1], [7, 0, 8, 2], [9, 0, 10, 1], [11, 0, 12, 1], [1, 0, 2, 0], [2, 0, 4, 0], [4, 0, 8, 0], [8, 0, 10, 0], [10, 0, 12, 0], [12, 0, 13, 0]]
+}, {
+"frames": [],
+"name": "ask_again",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(300, 170)
+}, {
+"id": 3,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "again"
+},
+"position": Vector2(300, 0)
+}],
+"wires": [[2, 0, 3, 1], [1, 0, 3, 0]]
+}, {
+"frames": [],
+"name": "again",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"rpc": {
+"call_local": true,
+"rpc_mode": 2
+}
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "constant",
+"parameters": {
+&"value": 4
+},
+"position": Vector2(300, 170)
+}, {
+"id": 3,
+"kind": "each",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 5,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 6,
+"kind": "call_method",
+"parameters": {
+&"class": "Object",
+&"method": "set_meta",
+&"argument_0": "score",
+&"argument_1": 0
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_multiplayer_authority"
+},
+"position": Vector2(900, 680)
+}, {
+"id": 8,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Session"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 9,
+"kind": "query_method",
+"parameters": {
+&"class": "NetworkSession",
+&"method": "get_local_id"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 10,
+"kind": "operator",
+"parameters": {
+&"operator": "=="
+},
+"position": Vector2(900, 170)
+}, {
+"id": 11,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(900, 0)
+}, {
+"id": 12,
+"kind": "get",
+"parameters": {
+&"name": "starts"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 13,
+"kind": "query_builtin",
+"parameters": {
+&"type": "Array",
+&"method": "get"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 14,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 15,
+"kind": "set",
+"parameters": {
+&"name": "time",
+&"value": 90.0
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 16,
+"kind": "set",
+"parameters": {
+&"name": "clock",
+&"value": 0.0
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 17,
+"kind": "set",
+"parameters": {
+&"name": "sent",
+&"value": 0.0
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 18,
+"kind": "set",
+"parameters": {
+&"name": "playing",
+&"value": true
+},
+"position": Vector2(2400, 0)
+}, {
+"id": 19,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Result"
+},
+"position": Vector2(2700, 170)
+}, {
+"id": 20,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible",
+&"value": false
+},
+"position": Vector2(2700, 0)
+}, {
+"id": 21,
+"kind": "call_function",
+"parameters": {
+&"function": "show_scores"
+},
+"position": Vector2(3000, 0)
+}],
+"wires": [[2, 0, 3, 1], [1, 0, 3, 0], [4, 0, 5, 0], [3, 2, 5, 1], [5, 0, 6, 1], [5, 0, 7, 0], [8, 0, 9, 0], [7, 0, 10, 0], [9, 0, 10, 1], [10, 0, 11, 1], [3, 0, 6, 0], [6, 0, 11, 0], [12, 0, 13, 0], [3, 2, 13, 1], [5, 0, 14, 1], [13, 0, 14, 2], [11, 0, 14, 0], [19, 0, 20, 1], [3, 1, 15, 0], [15, 0, 16, 0], [16, 0, 17, 0], [17, 0, 18, 0], [18, 0, 20, 0], [20, 0, 21, 0]]
+}, {
+"frames": [],
+"name": "dash",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+&"name": "delta",
+&"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "me"
+},
+"position": Vector2(2100, 680)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Players"
+},
+"position": Vector2(2100, 510)
+}, {
+"id": 4,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(2100, 340)
+}, {
+"id": 5,
+"kind": "query_method",
+"parameters": {
+&"class": "Entity",
+&"method": "get_entity",
+&"argument_0": EntityPath("Walk")
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 6,
+"kind": "get",
+"parameters": {
+&"name": "tired"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 7,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 8,
+"kind": "set",
+"parameters": {
+&"name": "tired"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 9,
+"kind": "get",
+"parameters": {
+&"name": "burst"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 10,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 11,
+"kind": "set",
+"parameters": {
+&"name": "burst"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 12,
+"kind": "input_action",
+"parameters": {
+&"action": "sprint",
+&"state": "just_pressed"
+},
+"position": Vector2(900, 680)
+}, {
+"id": 13,
+"kind": "get",
+"parameters": {
+&"name": "tired"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 14,
+"kind": "operator",
+"parameters": {
+&"operator": "<=",
+&"b": 0.0
+},
+"position": Vector2(900, 340)
+}, {
+"id": 15,
+"kind": "operator",
+"parameters": {
+&"operator": "and"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 16,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(900, 0)
+}, {
+"id": 17,
+"kind": "get",
+"parameters": {
+&"name": "burst"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 18,
+"kind": "operator",
+"parameters": {
+&"operator": "<=",
+&"b": 0.0
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 19,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1200, 0)
+}, {
+"id": 20,
+"kind": "set",
+"parameters": {
+&"name": "burst",
+&"value": 0.22
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 21,
+"kind": "set",
+"parameters": {
+&"name": "tired",
+&"value": 1.8
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 22,
+"kind": "set_property",
+"parameters": {
+&"class": "BodyController3D",
+&"property": "walk_speed",
+&"value": 19.0
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 23,
+"kind": "get",
+"parameters": {
+&"name": "me"
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 24,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "."
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 25,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity",
+&"method": "rpc",
+&"argument_0": "dashed",
+&"pins": 1
+},
+"position": Vector2(2400, 0)
+}, {
+"id": 26,
+"kind": "set_property",
+"parameters": {
+&"class": "BodyController3D",
+&"property": "walk_speed",
+&"value": 5.5
+},
+"position": Vector2(2700, 0)
+}],
+"wires": [[3, 0, 4, 0], [2, 0, 4, 1], [4, 0, 5, 0], [6, 0, 7, 0], [1, 1, 7, 1], [7, 0, 8, 1], [9, 0, 10, 0], [1, 1, 10, 1], [10, 0, 11, 1], [13, 0, 14, 0], [12, 0, 15, 0], [14, 0, 15, 1], [15, 0, 16, 1], [1, 0, 8, 0], [8, 0, 11, 0], [11, 0, 16, 0], [17, 0, 18, 0], [18, 0, 19, 1], [5, 0, 22, 1], [24, 0, 25, 1], [23, 0, 25, 3], [16, 0, 20, 0], [20, 0, 21, 0], [21, 0, 22, 0], [22, 0, 25, 0], [16, 1, 19, 0], [5, 0, 26, 1], [19, 0, 26, 0]]
 }, {
 "frames": [],
 "name": "_step",
@@ -842,185 +3698,347 @@ functions = [{
 "kind": "entry",
 "parameters": {
 &"arguments": [{
-"name": "delta",
-"type": 3
+&"name": "delta",
+&"type": 3
 }]
 },
 "position": Vector2(0, 0)
 }, {
 "id": 2,
+"kind": "get",
+"parameters": {
+&"name": "playing"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 3,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Arms"
+},
+"position": Vector2(600, 680)
+}, {
+"id": 5,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 6,
+"kind": "operator",
+"parameters": {
+&"operator": "*",
+&"b": 0.85
+},
+"position": Vector2(600, 340)
+}, {
+"id": 7,
+"kind": "compose",
+"parameters": {
+&"type": "Vector3",
+&"pins": 3,
+&"argument0": 0.0,
+&"argument2": 0.0
+},
+"position": Vector2(600, 170)
+}, {
+"id": 8,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "rotation"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 9,
+"kind": "get",
+"parameters": {
+&"name": "me"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 10,
+"kind": "operator",
+"parameters": {
+&"operator": ">=",
+&"b": 0
+},
+"position": Vector2(900, 170)
+}, {
+"id": 11,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(900, 0)
+}, {
+"id": 12,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 13,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 14,
+"kind": "set",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 15,
+"kind": "get",
+"parameters": {
+&"name": "clock"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 16,
+"kind": "operator",
+"parameters": {
+&"operator": ">",
+&"b": 8.0
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 17,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 18,
+"kind": "get",
+"parameters": {
+&"name": "time"
+},
+"position": Vector2(1800, 850)
+}, {
+"id": 19,
+"kind": "query_utility",
+"parameters": {
+&"function": "maxf",
+&"argument_1": 0.0
+},
+"position": Vector2(1800, 680)
+}, {
+"id": 20,
+"kind": "query_utility",
+"parameters": {
+&"function": "ceili"
+},
+"position": Vector2(1800, 510)
+}, {
+"id": 21,
+"kind": "query_utility",
+"parameters": {
+&"function": "str",
+&"pins": 1
+},
+"position": Vector2(1800, 340)
+}, {
+"id": 22,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Timer"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 23,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 24,
+"kind": "get",
+"parameters": {
+&"name": "news"
+},
+"position": Vector2(2100, 340)
+}, {
+"id": 25,
+"kind": "operator",
+"parameters": {
+&"operator": "-"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 26,
+"kind": "set",
+"parameters": {
+&"name": "news"
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 27,
+"kind": "get",
+"parameters": {
+&"name": "news"
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 28,
+"kind": "operator",
+"parameters": {
+&"operator": "<=",
+&"b": 0.0
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 29,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2400, 0)
+}, {
+"id": 30,
 "kind": "entity_at_path",
 "parameters": {
 &"path": "../Session"
 },
-"position": Vector2(0, 170)
+"position": Vector2(2700, 340)
 }, {
-"id": 3,
-"kind": "query_method",
-"parameters": {
-&"class": "NetworkSession",
-&"method": "get_state"
-},
-"position": Vector2(0, 340)
-}, {
-"id": 4,
-"kind": "operator",
-"parameters": {
-&"b": 3,
-&"operator": "=="
-},
-"position": Vector2(300, 340)
-}, {
-"id": 5,
+"id": 31,
 "kind": "query_method",
 "parameters": {
 &"class": "NetworkSession",
 &"method": "is_host"
 },
-"position": Vector2(300, 510)
+"position": Vector2(2700, 170)
 }, {
-"id": 6,
-"kind": "operator",
-"parameters": {
-&"operator": "and"
-},
-"position": Vector2(600, 340)
-}, {
-"id": 7,
+"id": 32,
 "kind": "branch",
 "parameters": {},
-"position": Vector2(300, 0)
+"position": Vector2(2700, 0)
 }, {
-"id": 8,
+"id": 33,
+"kind": "call_function",
+"parameters": {
+&"function": "dash",
+&"pins": 1
+},
+"position": Vector2(3000, 0)
+}, {
+"id": 34,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Orbs"
+&"path": "../Screen/News"
 },
-"position": Vector2(600, 680)
+"position": Vector2(3300, 170)
 }, {
-"id": 9,
-"kind": "query_method",
+"id": 35,
+"kind": "set_property",
 "parameters": {
-&"argument_0": false,
-&"class": "Entity",
-&"method": "get_children"
+&"class": "Label",
+&"property": "text",
+&"value": ""
 },
-"position": Vector2(600, 510)
+"position": Vector2(3300, 0)
 }, {
-"id": 10,
-"kind": "each",
-"parameters": {},
-"position": Vector2(600, 0)
-}, {
-"id": 11,
-"kind": "query_method",
+"id": 36,
+"kind": "call_function",
 "parameters": {
-&"class": "NetworkSession",
-&"method": "get_player_ids"
+&"function": "judge",
+&"pins": 1
 },
-"position": Vector2(900, 340)
-}, {
-"id": 12,
-"kind": "each",
-"parameters": {},
-"position": Vector2(900, 0)
-}, {
-"id": 13,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Players"
-},
-"position": Vector2(900, 680)
-}, {
-"id": 14,
-"kind": "query_method",
-"parameters": {
-&"argument_1": false,
-&"class": "Entity",
-&"method": "get_child"
-},
-"position": Vector2(1200, 680)
-}, {
-"id": 15,
-"kind": "get_property",
-"parameters": {
-&"class": "Entity3D",
-&"property": "position"
-},
-"position": Vector2(1500, 680)
-}, {
-"id": 16,
-"kind": "get_property",
-"parameters": {
-&"class": "Entity3D",
-&"property": "position"
-},
-"position": Vector2(1500, 510)
-}, {
-"id": 17,
-"kind": "query_builtin",
-"parameters": {
-&"method": "distance_to",
-&"type": "Vector3"
-},
-"position": Vector2(1800, 510)
-}, {
-"id": 18,
-"kind": "operator",
-"parameters": {
-&"b": 1.4,
-&"operator": "<"
-},
-"position": Vector2(1800, 340)
-}, {
-"id": 19,
-"kind": "branch",
-"parameters": {},
-"position": Vector2(1200, 0)
-}, {
-"id": 20,
-"kind": "query_utility",
-"parameters": {
-&"argument_0": -10.0,
-&"argument_1": 10.0,
-&"function": "randf_range"
-},
-"position": Vector2(1500, 170)
-}, {
-"id": 21,
-"kind": "query_utility",
-"parameters": {
-&"argument_0": -10.0,
-&"argument_1": 10.0,
-&"function": "randf_range"
-},
-"position": Vector2(1500, 340)
-}, {
-"id": 22,
-"kind": "compose",
-"parameters": {
-&"argument1": 1.0,
-"pins": 3,
-&"type": "Vector3"
-},
-"position": Vector2(1800, 170)
-}, {
-"id": 23,
-"kind": "call_method",
-"parameters": {
-&"argument_0": &"take_orb",
-&"class": "Entity",
-&"method": "rpc",
-"pins": 3
-},
-"position": Vector2(1500, 0)
+"position": Vector2(3600, 0)
 }],
-"wires": [[2, 0, 3, 0], [3, 0, 4, 0], [2, 0, 5, 0], [4, 0, 6, 0], [5, 0, 6, 1], [8, 0, 9, 0], [9, 0, 10, 1], [2, 0, 11, 0], [11, 0, 12, 1], [13, 0, 14, 0], [14, 0, 15, 0], [16, 0, 17, 0], [15, 0, 17, 1], [17, 0, 18, 0], [20, 0, 22, 0], [21, 0, 22, 2], [22, 0, 23, 5], [1, 0, 7, 0], [6, 0, 7, 1], [7, 0, 10, 0], [10, 0, 12, 0], [12, 3, 14, 1], [10, 2, 16, 0], [12, 0, 19, 0], [18, 0, 19, 1], [19, 0, 23, 0], [10, 3, 23, 3], [12, 3, 23, 4]]
+"wires": [[2, 0, 3, 1], [1, 0, 3, 0], [5, 0, 6, 0], [6, 0, 7, 1], [4, 0, 8, 1], [7, 0, 8, 2], [9, 0, 10, 0], [10, 0, 11, 1], [12, 0, 13, 0], [1, 1, 13, 1], [13, 0, 14, 1], [15, 0, 16, 0], [4, 0, 17, 1], [16, 0, 17, 2], [18, 0, 19, 0], [19, 0, 20, 0], [20, 0, 21, 0], [22, 0, 23, 1], [21, 0, 23, 2], [24, 0, 25, 0], [1, 1, 25, 1], [25, 0, 26, 1], [3, 0, 14, 0], [14, 0, 17, 0], [17, 0, 8, 0], [8, 0, 23, 0], [23, 0, 26, 0], [26, 0, 11, 0], [27, 0, 28, 0], [28, 0, 29, 1], [30, 0, 31, 0], [31, 0, 32, 1], [1, 1, 33, 2], [11, 0, 33, 0], [33, 0, 29, 0], [11, 1, 29, 0], [34, 0, 35, 1], [29, 0, 35, 0], [35, 0, 32, 0], [29, 1, 32, 0], [1, 1, 36, 2], [32, 0, 36, 0]]
 }]
 variables = [{
 "default": "",
 "exported": false,
 "name": "table",
 "type": 4
+}, {
+"default": [],
+"exported": false,
+"name": "ranking",
+"type": 28
+}, {
+"default": [false, false, false, false],
+"exported": false,
+"name": "bot",
+"type": 28
+}, {
+"default": [0.0, 0.0, 0.0, 0.0],
+"exported": false,
+"name": "dashing",
+"type": 28
+}, {
+"default": [0.0, 0.0, 0.0, 0.0],
+"exported": false,
+"name": "safe",
+"type": 28
+}, {
+"default": [Vector3(-10, 0.1, 10), Vector3(10, 0.1, -10), Vector3(10, 0.1, 10), Vector3(-10, 0.1, -10)],
+"exported": false,
+"name": "starts",
+"type": 28
+}, {
+"default": -1,
+"exported": false,
+"name": "me",
+"type": 2
+}, {
+"default": 90.0,
+"exported": false,
+"name": "time",
+"type": 3
+}, {
+"default": 0.0,
+"exported": false,
+"name": "clock",
+"type": 3
+}, {
+"default": 0.0,
+"exported": false,
+"name": "sent",
+"type": 3
+}, {
+"default": 0.0,
+"exported": false,
+"name": "news",
+"type": 3
+}, {
+"default": 0.0,
+"exported": false,
+"name": "burst",
+"type": 3
+}, {
+"default": 0.0,
+"exported": false,
+"name": "tired",
+"type": 3
+}, {
+"default": 0.0,
+"exported": false,
+"name": "best",
+"type": 3
+}, {
+"default": Vector3(0, 0, 0),
+"exported": false,
+"name": "goal",
+"type": 9
+}, {
+"default": false,
+"exported": false,
+"name": "playing",
+"type": 1
 }]
 base_type = &"Entity"

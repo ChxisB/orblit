@@ -384,6 +384,7 @@ struct TwoPlayers {
 	Written guest_side{ "orb_rush" };
 
 	TwoPlayers() {
+		InputMap::get_singleton()->add_action("sprint");
 		host_side.scene->set_name("HostSide");
 		guest_side.scene->set_name("GuestSide");
 		for (Written *side : { &host_side, &guest_side }) {
@@ -431,6 +432,8 @@ TEST_CASE("[Stage][ProjectTemplate] Orb rush hosts, joins, seats both players an
 	};
 	const auto at = [](Entity *in_side, const char *in_path) { return in_side->get_entity(EntityPath(in_path)); };
 
+	// Two players only, so the other two seats stay empty.
+	at(host, "Screen/Lobby/Bots")->set("button_pressed", false);
 	press(host, "Screen/Lobby/Host");
 	press(guest, "Screen/Lobby/Join");
 	Entity *host_session = at(host, "Session");
@@ -462,9 +465,44 @@ TEST_CASE("[Stage][ProjectTemplate] Orb rush hosts, joins, seats both players an
 	// The host alone judges an orb as taken, and tells the guest.
 	const Vector3 seat = at(host, "Players/Seat 2")->get("position");
 	at(host, "Orbs/Orb 3")->set("position", seat + Vector3(0, 0.9, 0));
-	CHECK(match.run_until([&]() { return String(at(guest, "Screen/Scores")->get("text")).contains("Player: 1"); }));
+	CHECK(match.run_until([&]() { return String(at(guest, "Screen/Scores")->get("text")).contains("01   Player"); }));
 	CHECK(String(at(host, "Screen/Scores")->get("text")) == String(at(guest, "Screen/Scores")->get("text")));
 	CHECK(Vector3(at(guest, "Orbs/Orb 3")->get("position")) == Vector3(at(host, "Orbs/Orb 3")->get("position")));
+}
+
+TEST_CASE("[Stage][ProjectTemplate] Orb rush fills seats with bots, ends on time and plays again") {
+	// The graph frees the mouse through the singleton's name. The test runner leaves
+	// that name pointing at nothing.
+	Engine::get_singleton()->remove_singleton("Input");
+	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
+	Playing solo("orb_rush", { "sprint" });
+	Entity *rules = solo.at("Rules");
+	const auto press = [&solo](const char *in_button) { solo.at(in_button)->emit_signal(StringName("pressed")); };
+	const auto run_until = [&solo](const auto &in_holds) {
+		for (int i = 0; i < 400 && !in_holds(); i++) {
+			solo.step();
+			solo.frame();
+			OS::get_singleton()->delay_usec(2000);
+		}
+		return in_holds();
+	};
+	press("Screen/Lobby/Host");
+	REQUIRE(run_until([&]() { return bool(solo.at("Screen/Lobby/Start")->get("visible")); }));
+	press("Screen/Lobby/Start");
+	REQUIRE(run_until([&]() { return bool(solo.at("Players/Seat 4")->get("visible")); }));
+	CHECK(solo.text("Screen/Scores").contains("Bot Dune"));
+
+	// A bot walks toward the nearest orb on the host's clock.
+	const Vector3 before = solo.where("Players/Seat 2");
+	CHECK(run_until([&]() { return solo.where("Players/Seat 2").distance_to(before) > 1.0; }));
+
+	rules->set("time", 0.01);
+	CHECK(run_until([&]() { return bool(solo.at("Screen/Result")->get("visible")); }));
+	CHECK_FALSE(bool(rules->get("playing")));
+	press("Screen/Result/Again");
+	CHECK(run_until([&]() { return bool(rules->get("playing")); }));
+	CHECK(double(rules->get("time")) > 85.0);
+	solo.at("Session")->call("leave");
 }
 
 TEST_CASE("[Stage][ProjectTemplate] Car yard browses the cars, then drives the picked one") {
