@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="GroundProp" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		One thing a ground scatters, such as grass or a rock.
+	</brief_description>
+	<description>
+		A [GroundProp] is a mesh and the rules for placing it. A [Ground3D] holds a list of props, and [method Ground3D.scatter] puts instances of one of them on the surface.
+		The density, the slope limit and the holes of the ground decide where an instance goes. The height offset, the scale range, the yaw and the lean decide how it sits.
+		Emits [signal Resource.changed] whenever a value changes, and the ground draws its props again.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="align_to_normal" type="bool" setter="set_align_to_normal" getter="is_aligned_to_normal" default="false">
+			If [code]true[/code], the up axis of each instance leans toward the normal of the surface under it.
+		</member>
+		<member name="cast_shadows" type="bool" setter="set_cast_shadows" getter="is_casting_shadows" default="true">
+			If [code]true[/code], the instances cast shadows.
+		</member>
+		<member name="density" type="float" setter="set_density" getter="get_density" default="0.1">
+			The number of instances for each square local unit. It must be zero or more.
+		</member>
+		<member name="height_offset" type="float" setter="set_height_offset" getter="get_height_offset" default="0.0">
+			The distance, in local units, from the surface up to the origin of each instance. It must be finite.
+		</member>
+		<member name="mesh" type="Mesh" setter="set_mesh" getter="get_mesh">
+			The mesh that is drawn for each instance. Without one, nothing is drawn.
+		</member>
+		<member name="random_yaw" type="bool" setter="set_random_yaw" getter="is_random_yaw" default="true">
+			If [code]true[/code], each instance turns by a random angle around its up axis.
+		</member>
+		<member name="scale_max" type="float" setter="set_scale_max" getter="get_scale_max" default="1.0">
+			One end of the scale range. It must be above zero. Each instance gets a scale between [member scale_min] and this value, so the order of the two does not matter.
+		</member>
+		<member name="scale_min" type="float" setter="set_scale_min" getter="get_scale_min" default="1.0">
+			The other end of the scale range. It must be above zero.
+		</member>
+		<member name="slope_max" type="float" setter="set_slope_max" getter="get_slope_max" default="90.0">
+			The steepest slope, in degrees from 0 to 90, that gets an instance. A steeper spot gets none.
+		</member>
+		<member name="visibility_range" type="float" setter="set_visibility_range" getter="get_visibility_range" default="0.0">
+			The distance from the camera, in world units, beyond which the instances are hidden. Zero means they are never hidden. It hides one block of 32 by 32 texels at a time.
+		</member>
+	</members>
+</class>

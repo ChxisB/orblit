@@ -1842,25 +1842,30 @@ _FORCE_INLINE_ bool _heightmap_face_cull_segment(_HeightmapSegmentCullParams &in
 	return false;
 }
 
+// A hole in the map is stored as a NaN height. Its triangles have no surface to hit,
+// and a normal made from them would only print a warning.
+_FORCE_INLINE_ bool _heightmap_triangle_cull_segment(_HeightmapSegmentCullParams &in_params) {
+	const Vector3 *vertex = in_params.face->vertex;
+	if (!vertex[0].is_finite() || !vertex[1].is_finite() || !vertex[2].is_finite()) {
+		return false;
+	}
+	in_params.face->normal = Plane(vertex[0], vertex[1], vertex[2]).normal;
+	return _heightmap_face_cull_segment(in_params);
+}
+
 _FORCE_INLINE_ bool _heightmap_cell_cull_segment(_HeightmapSegmentCullParams &in_params, const _HeightmapGridCullState &in_state_arg) {
 	// First triangle.
 	in_params.heightmap->_get_point(in_state_arg.x, in_state_arg.z, in_params.face->vertex[0]);
 	in_params.heightmap->_get_point(in_state_arg.x + 1, in_state_arg.z, in_params.face->vertex[1]);
 	in_params.heightmap->_get_point(in_state_arg.x, in_state_arg.z + 1, in_params.face->vertex[2]);
-	in_params.face->normal = Plane(in_params.face->vertex[0], in_params.face->vertex[1], in_params.face->vertex[2]).normal;
-	if (_heightmap_face_cull_segment(in_params)) {
+	if (_heightmap_triangle_cull_segment(in_params)) {
 		return true;
 	}
 
 	// Second triangle.
 	in_params.face->vertex[0] = in_params.face->vertex[1];
 	in_params.heightmap->_get_point(in_state_arg.x + 1, in_state_arg.z + 1, in_params.face->vertex[1]);
-	in_params.face->normal = Plane(in_params.face->vertex[0], in_params.face->vertex[1], in_params.face->vertex[2]).normal;
-	if (_heightmap_face_cull_segment(in_params)) {
-		return true;
-	}
-
-	return false;
+	return _heightmap_triangle_cull_segment(in_params);
 }
 
 _FORCE_INLINE_ bool _heightmap_chunk_cull_segment(_HeightmapSegmentCullParams &in_params, const _HeightmapGridCullState &in_state_arg) {
