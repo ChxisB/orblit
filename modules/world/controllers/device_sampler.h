@@ -24,6 +24,7 @@ class DeviceSampler final : public Entity {
 	StringName action_lean_right = "lean_right";
 	float sensitivity = 0.003f;
 	float stick_look_speed = 3.0f;
+	bool capture_mouse = false;
 	// Reading a missing action prints an error on every tick, so a sampler with a gap reads nothing.
 	bool actions_ready = false;
 	bool was_driving = false;
@@ -35,6 +36,7 @@ class DeviceSampler final : public Entity {
 	void _push_input();
 	void _push_lean();
 	void _resolve();
+	void _follow_capture(const Ref<InputEvent> &in_event);
 
 protected:
 	void _notification(int in_what);
@@ -74,6 +76,8 @@ public:
 	float get_sensitivity() const { return sensitivity; }
 	void set_stick_look_speed(float in_speed) { stick_look_speed = MAX(in_speed, 0.0f); }
 	float get_stick_look_speed() const { return stick_look_speed; }
+	void set_capture_mouse(bool in_capture) { capture_mouse = in_capture; }
+	bool is_capturing_mouse() const { return capture_mouse; }
 
 	PackedStringArray get_configuration_warnings() const override;
 };

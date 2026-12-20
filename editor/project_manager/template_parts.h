@@ -30,6 +30,7 @@ StaticBody3D *add_block(Entity3D *in_root, const String &in_name_arg, const Vect
 void add_daylight(Entity3D *in_root);
 CharacterBody3D *add_player(Entity3D *in_root);
 // The sampler reads the keys and the mouse and hands them to the controller.
+// It takes the pointer, so the mouse turns the view.
 Entity *add_controller(CharacterBody3D *in_player, const char *in_class);
 // The layer the template's text sits on, and a line of text on it.
 CanvasLayer *add_screen(Entity3D *in_root);
