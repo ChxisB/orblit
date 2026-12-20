@@ -98,7 +98,6 @@ the documentation of any product you ship:
 | `r128.c`, `r128.h` | The author, not named in the file | Unlicense |
 | `smaz.c`, `smaz.h` | 2006-2009 Salvatore Sanfilippo | BSD-3-Clause |
 | `smolv.cpp`, `smolv.h` | 2016-2024 Aras Pranckevicius | MIT or Unlicense |
-| `stb_rect_pack.h` | 2014 Sean Barrett | MIT or Unlicense |
 | `yuv2rgb.h` | 2008-2011 Robin Watts | BSD |
 
 ## Fonts in `plugins/fonts`
