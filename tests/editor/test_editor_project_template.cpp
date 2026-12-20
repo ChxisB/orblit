@@ -122,79 +122,6 @@ TEST_CASE("[Editor][ProjectTemplate] First person holds a body, a camera on it a
 	CHECK(written.settings.has("input/move_forward"));
 }
 
-// Runs without the editor hint, so the scripts run as they do in a game.
-TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks") {
-	Written written("block_island");
-	for (const char *action : { "break_block", "place_block", "next_block", "block_1", "block_2", "block_3", "block_4", "block_5", "block_6" }) {
-		InputMap::get_singleton()->add_action(action);
-	}
-	// The graph reads the number keys through the singleton's name. The test runner leaves
-	// that name pointing at nothing.
-	Engine::get_singleton()->remove_singleton("Input");
-	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
-
-	Ref<Script> script = written.scene->get_entity(EntityPath("Builder"))->get_script();
-	REQUIRE(script.is_valid());
-	// A function that does not compile only reports when it is first called.
-	CHECK(String(Dictionary(JSON::parse_string(script->call("get_document"))).get("error", "")) == "");
-
-	Entity *ray = written.scene->get_entity(EntityPath("Player/Camera/Ray"));
-	ray->set("target_position", Vector3(0, -5, 0));
-	// Standing on the middle column, which is six blocks high.
-	written.scene->get_entity(EntityPath("Player"))->set("position", Vector3(0.5, 6, 0.5));
-	Stage *stage = Stage::get_singleton();
-	stage->get_root()->add_child(written.scene);
-
-	Entity *island = written.scene->get_entity(EntityPath("Island"));
-	const auto item_at = [island](int in_x, int in_y) { return int(island->call("get_cell_item", Vector3i(in_x, in_y, 0))); };
-	const auto step = [stage]() {
-		// The island rebuilds its collision from a queued call.
-		MessageQueue::get_singleton()->flush();
-		stage->physics_process(1.0 / 60);
-	};
-	step();
-	stage->process(1.0 / 60);
-	step();
-	REQUIRE(bool(ray->call("is_colliding")));
-	REQUIRE(item_at(0, 5) >= 0);
-	REQUIRE(item_at(0, 6) == -1);
-
-	// The test never advances the frame counters, so a press stays new for the
-	// rest of the case. Each check below allows for the presses before it.
-	const Entity *marker = written.scene->get_entity(EntityPath("Screen/Hotbar/Chosen"));
-	const float first = Vector2(marker->get("position")).x;
-	const auto chosen = [&written]() { return String(written.scene->get_entity(EntityPath("Screen/Block"))->get("text")); };
-
-	// A number key picks its block and moves the marker along the hotbar.
-	Input::get_singleton()->action_press("block_3");
-	stage->process(1.0 / 60);
-	CHECK(chosen() == "Stone");
-	CHECK(Vector2(marker->get("position")).x == doctest::Approx(first + 80));
-
-	// Q takes the one after it.
-	Input::get_singleton()->action_press("next_block");
-	stage->process(1.0 / 60);
-	CHECK(chosen() == "Sand");
-
-	// Looking straight down, the block would land inside the player.
-	Input::get_singleton()->action_press("place_block");
-	step();
-	CHECK(item_at(0, 6) == -1);
-
-	// Looking a column over, there is room.
-	ray->set("target_position", Vector3(3, -3.5, 0));
-	step();
-	CHECK(item_at(1, 6) == 3);
-
-	// Breaking wins over placing when both are pressed.
-	Input::get_singleton()->action_press("break_block");
-	step();
-	CHECK(item_at(1, 6) == -1);
-	CHECK(item_at(1, 5) >= 0);
-
-	stage->get_root()->remove_child(written.scene);
-}
-
 TEST_CASE("[Stage][ProjectTemplate] Flood station hides, catches, and lets the player out once powered") {
 	for (const char *action : { "interact", "torch", "restart" }) {
 		InputMap::get_singleton()->add_action(action);
@@ -285,6 +212,93 @@ struct Playing {
 	}
 	void frame() const { stage->process(1.0 / 60); }
 };
+
+// Runs without the editor hint, so the scripts run as they do in a game.
+TEST_CASE("[Stage][ProjectTemplate] Block wilds streams chunks, digs, builds, lights and reloads") {
+	// The graph reads the number keys through the singleton's name. The test runner leaves
+	// that name pointing at nothing.
+	Engine::get_singleton()->remove_singleton("Input");
+	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
+	Playing wilds("block_wilds", { "break_block", "place_block", "block_1", "block_2", "block_3", "block_4", "block_5", "block_6", "craft_planks", "craft_lantern", "save_world", "load_world" });
+	Entity *world = wilds.at("World");
+	Entity *rules = wilds.at("Rules");
+	const auto built = [rules]() { return Dictionary(rules->get("built")).size(); };
+	const auto item_at = [world](const Vector3i &in_cell) { return int(world->call("get_cell_item", in_cell)); };
+	// Aim runs each frame on what the last physics step saw.
+	const auto run = [&wilds](int in_frames = 1) {
+		for (int i = 0; i < in_frames; i++) {
+			wilds.step();
+			wilds.frame();
+		}
+	};
+	// The chunks around the start are there at once, and the rest follow one a frame.
+	CHECK(built() == 9);
+	CHECK(int(Array(world->call("get_used_cells_by_item", 5)).size()) > 0);
+	CHECK(int(Array(world->call("get_used_cells_by_item", 7)).size()) >= 2);
+	run(60);
+	CHECK(built() == 49);
+
+	const Vector3 feet = wilds.where("Player");
+	const Vector3i under(0, int(Math::round(feet.y)) - 1, 0);
+	REQUIRE(item_at(under) == 0);
+
+	// Turf breaks into soil.
+	wilds.at("Player/Camera/Ray")->set("target_position", Vector3(2, -2.5, 0));
+	run();
+	const Vector3i hit = rules->get("aim");
+	REQUIRE(item_at(hit) == 0);
+	rules->call("dig");
+	CHECK(item_at(hit) == -1);
+	CHECK(wilds.text("Screen/Counts/Count0") == "1");
+
+	// The same ray now finds the block below, and the soil goes back where the turf was.
+	run();
+	const Vector3i spot = rules->get("spot");
+	REQUIRE(spot == hit);
+	rules->call("place");
+	CHECK(item_at(spot) == 1);
+	CHECK(wilds.text("Screen/Counts/Count0") == "0");
+
+	// What was dug and built comes back after a load.
+	rules->call("save_world");
+	CHECK(wilds.text("Screen/Message") == "World saved.");
+	run();
+	rules->call("dig");
+	CHECK(item_at(spot) == -1);
+	rules->call("load_world");
+	CHECK(wilds.text("Screen/Message") == "World loaded.");
+	CHECK(item_at(spot) == 1);
+	CHECK(wilds.text("Screen/Counts/Count0") == "0");
+
+	// A lantern comes from a crystal and two planks, and lights where it stands.
+	Array bag = rules->get("bag");
+	bag[5] = 1;
+	bag[7] = 1;
+	rules->call("make_planks");
+	rules->call("make_lantern");
+	CHECK(int(bag[8]) == 2);
+	CHECK(int(bag[9]) == 1);
+	rules->set("chosen", 5);
+	rules->call("dig");
+	run();
+	const Vector3i lamp = rules->get("spot");
+	rules->call("place");
+	CHECK(item_at(lamp) == 9);
+	CHECK(wilds.at("Lamps")->get_child_count() == 1);
+	CHECK(wilds.text("Screen/Goal") == "Light the wilds. Lanterns placed 1 of 5");
+
+	// The keys and the mouse button reach the same functions. These come last, because a
+	// press in a test never stops being new.
+	Input::get_singleton()->action_press("block_2");
+	run();
+	CHECK(wilds.text("Screen/Name") == "Stone");
+	run();
+	const Vector3i aimed = rules->get("aim");
+	REQUIRE(item_at(aimed) >= 0);
+	Input::get_singleton()->action_press("break_block");
+	wilds.frame();
+	CHECK(item_at(aimed) == -1);
+}
 
 TEST_CASE("[Stage][ProjectTemplate] Drone yard takes bites, shoots drones and swaps views") {
 	Playing yard("drone_yard", { "fire", "view", "restart" });

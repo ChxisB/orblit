@@ -276,7 +276,7 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "third_person", TTRC("Third person"), TTRC("A character, a camera and a small level."), "BoneMapHumanBody", ProjectTemplates::TONE_SUCCESS }, build_third_person, add_movement_actions },
 		{ { "first_person", TTRC("First person"), TTRC("Walk and look around a small level."), "GuiVisibilityVisible", ProjectTemplates::TONE_INFO }, build_first_person, add_movement_actions },
 		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr },
-		{ { "block_island", TTRC("Block island"), TTRC("Walk a small island, break blocks and build."), "GridMap", ProjectTemplates::TONE_ACCENT }, nullptr, nullptr },
+		{ { "block_wilds", TTRC("Block wilds"), TTRC("An endless cube world to dig, craft and light."), "GridMap", ProjectTemplates::TONE_ACCENT }, nullptr, nullptr },
 		{ { "flood_station", TTRC("Flood station"), TTRC("Restore the power and get out. It hears you run."), "SpotLight3D", ProjectTemplates::TONE_WARNING }, nullptr, nullptr },
 		{ { "drone_yard", TTRC("Drone yard"), TTRC("Shoot drones in first or third person."), "RayCast3D", ProjectTemplates::TONE_INFO }, nullptr, nullptr },
 		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO }, nullptr, nullptr },

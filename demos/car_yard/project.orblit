@@ -228,7 +228,7 @@ drag={
 "events": [Object(InputEventMouseButton,
 "resource_local_to_scene": false,
 "resource_name": "",
-"device": 16,
+"device": 32,
 "window_id": 0,
 "alt_pressed": false,
 "shift_pressed": false,
