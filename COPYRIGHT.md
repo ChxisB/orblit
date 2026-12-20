@@ -1,15 +1,15 @@
 # Third-party copyright
 
-Orblit's own code is under the licence in `LICENSE.md`. The libraries in
-`plugins/` keep their own copyright and licences. This file lists them.
+Orblit's own code is under the license in `LICENSE.md`. The libraries in
+`plugins/` keep their own copyright and licenses. This file lists them.
 
-Each library folder holds the full licence text. Those files are the
+Each library folder holds the full license text. Those files are the
 authority. Keep them, and the notices inside source files, when you
 redistribute Orblit in source or binary form.
 
 ## Libraries
 
-| Directory | Copyright | Licence |
+| Directory | Copyright | License |
 | --- | --- | --- |
 | `accesskit` | 2023 The AccessKit Authors | MIT |
 | `amd-fsr` | 2021 Advanced Micro Devices, Inc. | MIT |
@@ -38,7 +38,7 @@ redistribute Orblit in source or binary form.
 | `icu4c` | 1991-2026 Unicode, Inc. | Unicode-3.0 |
 | `libbacktrace` | 2012-2016 Free Software Foundation, Inc. | BSD-3-Clause |
 | `libjpeg-turbo` | 1991-2020 Thomas G. Lane and Guido Vollbeding. 2009-2025 D. R. Commander. 2015 Viktor Szathmáry | IJG, BSD-3-Clause and Zlib |
-| `libktx` | 2013-2020 Mark Callow, The Khronos Group Inc. and other contributors | Apache-2.0. Other licences apply to some files, see `LICENSE.md` in the folder |
+| `libktx` | 2013-2020 Mark Callow, The Khronos Group Inc. and other contributors | Apache-2.0. Other licenses apply to some files, see `LICENSE.md` in the folder |
 | `libogg` | 2002 Xiph.Org Foundation | BSD-3-Clause |
 | `libpng` | 1995-2026 The PNG Reference Library Authors. 2018-2026 Cosmin Truta. 2000-2018 Glenn Randers-Pehrson | PNG-2.0 |
 | `libtheora` | 2002-2009 Xiph.Org Foundation | BSD-3-Clause |
@@ -76,7 +76,7 @@ redistribute Orblit in source or binary form.
 | `zlib` | 1995-2026 Jean-loup Gailly and Mark Adler | Zlib |
 | `zstd` | Meta Platforms, Inc. and affiliates | BSD-3-Clause or GPL-2.0-only. The folder holds the BSD text |
 
-FreeType asks for a credit when you use it under its own licence. Put this in
+FreeType asks for a credit when you use it under its own license. Put this in
 the documentation of any product you ship:
 
 > Portions of this software are copyright © 2026 The FreeType Project
@@ -84,7 +84,7 @@ the documentation of any product you ship:
 
 ## Single-file libraries in `plugins/misc`
 
-| File | Copyright | Licence |
+| File | Copyright | License |
 | --- | --- | --- |
 | `bcdec.h` | 2022 Sergii Kudlai | MIT or Unlicense |
 | `cubemap_coeffs.h` | 2016 Activision Publishing, Inc. | MIT |
@@ -105,7 +105,7 @@ the documentation of any product you ship:
 
 ## Fonts in `plugins/fonts`
 
-| Font | Copyright | Licence |
+| Font | Copyright | License |
 | --- | --- | --- |
 | Droid Sans, Droid Sans Fallback, Droid Sans Japanese | 2008 The Android Open Source Project | Apache-2.0 |
 | Geist | 2023 Vercel, in collaboration with basement.studio | OFL-1.1 |
@@ -115,15 +115,15 @@ the documentation of any product you ship:
 | Open Sans | 2020 The Open Sans Project Authors | OFL-1.1 |
 | Vazirmatn | 2015 The Vazirmatn Project Authors | OFL-1.1 |
 
-The licence texts sit beside the fonts as `LICENSE.<Font>.txt`.
+The license texts sit beside the fonts as `LICENSE.<Font>.txt`.
 
 ## Linux and BSD headers
 
 `plugins/linuxbsd_headers` holds headers only, for building against
 ALSA, dbus, fontconfig, libdecor, PulseAudio, Speech Dispatcher, udev,
 Wayland, X11 and xkbcommon. Its `README.md` lists the upstream, version and
-licence of each. The licences are LGPL-2.1-or-later, AFL-2.1, MIT and the
-fontconfig licence. The copyright notices stay in the header files.
+license of each. The licenses are LGPL-2.1-or-later, AFL-2.1, MIT and the
+fontconfig license. The copyright notices stay in the header files.
 
 ## Keeping this file current
 
