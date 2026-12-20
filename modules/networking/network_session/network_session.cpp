@@ -83,12 +83,14 @@ Error NetworkSession::host(int in_port_arg, int in_max_players, const String &in
 	}
 	max_players = in_max_players;
 	multiplayer->set_multiplayer_peer(peer);
-	set_state(STATE_LOBBY);
-	if (!dedicated) {
-		NetworkLobby first;
-		first.add_player(MultiplayerPeer::TARGET_PEER_SERVER, in_name_arg);
-		adopt(first);
+	if (dedicated) {
+		set_state(STATE_LOBBY);
+		return OK;
 	}
+	// The host has its place before anything hears that the lobby is open.
+	NetworkLobby first;
+	first.add_player(MultiplayerPeer::TARGET_PEER_SERVER, in_name_arg);
+	adopt(first);
 	return OK;
 }
 
