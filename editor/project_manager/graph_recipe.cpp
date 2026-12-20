@@ -82,6 +82,11 @@ int GraphRecipe::add_step(const String &in_kind, const Point2i &in_cell, const D
 	const int id = ++next_id;
 	call("add_step", Array{ function, id, in_kind });
 	for (const Variant &name : in_parameters.keys()) {
+		// The count of extra sockets has its own call, because it changes the shape of the step.
+		if (name == Variant("pins")) {
+			call("set_step_pins", Array{ function, id, in_parameters[name] });
+			continue;
+		}
 		String text;
 		VariantWriter::write_to_string(in_parameters[name], text);
 		call("set_step_parameter", Array{ function, id, name, text });
