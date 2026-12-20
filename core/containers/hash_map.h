@@ -308,7 +308,8 @@ private:
 		if constexpr (POOLED) {
 			// The pool drops its blocks as a whole, so only elements with a destructor need a visit.
 			if constexpr (!std::is_trivially_destructible_v<Element>) {
-				for (Element *element = _head_element; element != nullptr; element = element->next) {
+				for (Element *element = _head_element, *after; element != nullptr; element = after) {
+					after = element->next;
 					element->~Element();
 				}
 			}

@@ -94,16 +94,16 @@ bool RichTextLabel::LineShaper::cuts_text_here(int in_length) const {
 
 void RichTextLabel::LineShaper::shape_text(ItemText *in_text) {
 	const SpanFont font = label._find_text_font(in_text, base);
-	const String language = label._find_language(in_text);
+	const String lang_code = label._find_language(in_text);
 	const String &content = in_text->text;
 
 	if (cuts_text_here(content.length())) {
 		const String shown = content.substr(0, remaining_characters);
 		line.text_buf_disp = line.text_buf->duplicate();
-		line.text_buf_disp->add_string(shown, font.font, font.size, language, in_text->rid);
+		line.text_buf_disp->add_string(shown, font.font, font.size, lang_code, in_text->rid);
 		shown_text = text + shown;
 	}
-	line.text_buf->add_string(content, font.font, font.size, language, in_text->rid);
+	line.text_buf->add_string(content, font.font, font.size, lang_code, in_text->rid);
 	remaining_characters -= content.length();
 
 	text += content;
