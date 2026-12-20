@@ -183,7 +183,7 @@ TEST_CASE("[Ground][Ground3D] A scatter fills a circle to the density of the pro
 	CHECK(shown.transforms.size() == 157);
 	bool on_surface = true;
 	for (const Transform3D &transform : shown.transforms) {
-		on_surface = on_surface && Math::is_equal_approx(transform.origin.y, 3.5f);
+		on_surface = on_surface && Math::is_equal_approx(transform.origin.y, real_t(3.5));
 	}
 	CHECK(on_surface);
 	heap_delete(ground);
@@ -339,14 +339,14 @@ TEST_CASE("[Ground][Ground3D] Props follow a sculpt and a change of the prop") {
 	tile->emit_changed();
 	bool raised = true;
 	for (const Transform3D &transform : drawn(ground).transforms) {
-		raised = raised && Math::is_equal_approx(transform.origin.y, 8.0f);
+		raised = raised && Math::is_equal_approx(transform.origin.y, real_t(8.0));
 	}
 	CHECK(raised);
 
 	prop->set_height_offset(2.0f);
 	bool lifted = true;
 	for (const Transform3D &transform : drawn(ground).transforms) {
-		lifted = lifted && Math::is_equal_approx(transform.origin.y, 10.0f);
+		lifted = lifted && Math::is_equal_approx(transform.origin.y, real_t(10.0));
 	}
 	CHECK(lifted);
 	heap_delete(ground);
@@ -360,13 +360,13 @@ TEST_CASE("[Ground][Ground3D] A sculpt on a tile moves the props at the edge of 
 	ground->add_prop(make_prop(2.0f));
 	// Between texel 63 of the first tile and texel 0 of the next, so its height borrows from the next tile.
 	ground->set_prop_instances(Vector2i(0, 0), 0, Vector<float>{ 63.5f, 30.0f, 0.0f, 1.0f });
-	CHECK(Math::is_equal_approx(drawn(ground).transforms[0].origin.y, 1.0f));
+	CHECK(Math::is_equal_approx(drawn(ground).transforms[0].origin.y, real_t(1.0)));
 
 	for (int y = 0; y < TILE; y++) {
 		next->set_height(0, y, 5.0f);
 	}
 	next->emit_changed();
-	CHECK(Math::is_equal_approx(drawn(ground).transforms[0].origin.y, 3.0f));
+	CHECK(Math::is_equal_approx(drawn(ground).transforms[0].origin.y, real_t(3.0)));
 	heap_delete(ground);
 }
 
