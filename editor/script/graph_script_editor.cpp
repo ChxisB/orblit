@@ -667,8 +667,17 @@ void GraphScriptEditor::_on_connection_from_empty(const StringName &in_to, int i
 	_open_palette(in_release, dragged);
 }
 
+// A step lives in a function, and a new script has none. The engine calls `_start` by itself.
+void GraphScriptEditor::_add_first_function() {
+	if (function.is_empty()) {
+		function = "_start";
+		_call_script("add_function", Array{ function });
+	}
+}
+
 void GraphScriptEditor::_on_palette_picked(const Dictionary &in_entry) {
 	const String before = _get_snapshot();
+	_add_first_function();
 	const int id = edited_res->call("get_valid_step_id", function);
 	if (_call_script("add_step", Array{ function, id, in_entry["kind"] }) != OK) {
 		return;
@@ -708,10 +717,18 @@ void GraphScriptEditor::_paste_payload(const String &in_payload, const Point2 &i
 		return;
 	}
 	const String before = _get_snapshot();
+	const bool had_no_function = function.is_empty();
+	_add_first_function();
 	// A pasted variable or signal that already exists is reused, as it is the same script in most pastes.
 	const Dictionary result = JSON::parse_string(String(edited_res->callv("paste_payload",
 			Array{ function, in_payload, Math::round(in_at.x), Math::round(in_at.y), "reuse" })));
-	_report(Error(int(result.get("error", int(ERR_INVALID_DATA)))));
+	const Error error = Error(int(result.get("error", int(ERR_INVALID_DATA))));
+	// Text that is not steps leaves no trace, not even the function made to hold them.
+	if (error != OK && had_no_function) {
+		_call_script("remove_function", Array{ function });
+		function = String();
+	}
+	_report(error);
 	_record(before);
 }
 
