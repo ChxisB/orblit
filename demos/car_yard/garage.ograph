@@ -1,0 +1,1147 @@
+[orb_resource type="GraphScript" format=3]
+
+[resource]
+functions = [{
+"frames": [],
+"name": "show_car",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 3,
+"kind": "query_method",
+"parameters": {
+&"argument_0": false,
+&"class": "Entity",
+&"method": "get_children"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 4,
+"kind": "each",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 5,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 6,
+"kind": "operator",
+"parameters": {
+&"operator": "=="
+},
+"position": Vector2(600, 170)
+}, {
+"id": 7,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "visible"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 8,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(1200, 680)
+}, {
+"id": 9,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(1200, 510)
+}, {
+"id": 10,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 11,
+"kind": "query_method",
+"parameters": {
+&"argument_0": "title",
+&"class": "Object",
+&"method": "get_meta"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 12,
+"kind": "query_method",
+"parameters": {
+&"argument_0": "specs",
+&"class": "Object",
+&"method": "get_meta"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 13,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Title"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 14,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 15,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Specs"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 16,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(1500, 0)
+}],
+"wires": [[2, 0, 3, 0], [3, 0, 4, 1], [5, 0, 6, 1], [6, 0, 7, 2], [8, 0, 10, 0], [9, 0, 10, 1], [10, 0, 11, 0], [10, 0, 12, 0], [13, 0, 14, 1], [11, 0, 14, 2], [15, 0, 16, 1], [12, 0, 16, 2], [1, 0, 4, 0], [4, 3, 6, 0], [4, 2, 7, 1], [4, 0, 7, 0], [4, 1, 14, 0], [14, 0, 16, 0]]
+}, {
+"frames": [],
+"name": "turn_to",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+"name": "by",
+"type": 2
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(0, 170)
+}, {
+"id": 3,
+"kind": "operator",
+"parameters": {
+&"operator": "+"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 4,
+"kind": "query_utility",
+"parameters": {
+&"argument_1": 24,
+&"function": "posmod"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 5,
+"kind": "set",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 6,
+"kind": "call_function",
+"parameters": {
+&"function": "show_car"
+},
+"position": Vector2(600, 0)
+}],
+"wires": [[2, 0, 3, 0], [3, 0, 4, 0], [4, 0, 5, 1], [1, 1, 3, 1], [1, 0, 5, 0], [5, 0, 6, 0]]
+}, {
+"frames": [],
+"name": "pick_previous",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "call_function",
+"parameters": {
+&"argument0": -1,
+&"function": "turn_to",
+"pins": 1
+},
+"position": Vector2(300, 0)
+}],
+"wires": [[1, 0, 2, 0]]
+}, {
+"frames": [],
+"name": "pick_next",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "call_function",
+"parameters": {
+&"argument0": 1,
+&"function": "turn_to",
+"pins": 1
+},
+"position": Vector2(300, 0)
+}],
+"wires": [[1, 0, 2, 0]]
+}, {
+"frames": [],
+"name": "reset",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(300, 510)
+}, {
+"id": 3,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(300, 340)
+}, {
+"id": 4,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 5,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position",
+&"value": Vector3(200, 0.3, 0)
+},
+"position": Vector2(300, 0)
+}, {
+"id": 6,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "rotation",
+&"value": Vector3(0, 0, 0)
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "set_property",
+"parameters": {
+&"class": "RigidBody3D",
+&"property": "linear_velocity",
+&"value": Vector3(0, 0, 0)
+},
+"position": Vector2(900, 0)
+}, {
+"id": 8,
+"kind": "set_property",
+"parameters": {
+&"class": "RigidBody3D",
+&"property": "angular_velocity",
+&"value": Vector3(0, 0, 0)
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 9,
+"kind": "set_property",
+"parameters": {
+&"class": "VehicleBody3D",
+&"property": "engine_force",
+&"value": 0.0
+},
+"position": Vector2(1500, 0)
+}],
+"wires": [[2, 0, 4, 0], [3, 0, 4, 1], [4, 0, 5, 1], [4, 0, 6, 1], [4, 0, 7, 1], [4, 0, 8, 1], [4, 0, 9, 1], [1, 0, 5, 0], [5, 0, 6, 0], [6, 0, 7, 0], [7, 0, 8, 0], [8, 0, 9, 0]]
+}, {
+"frames": [],
+"name": "drive",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "set",
+"parameters": {
+&"name": "driving",
+&"value": true
+},
+"position": Vector2(300, 0)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 4,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 5,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 6,
+"kind": "set_property",
+"parameters": {
+&"class": "RigidBody3D",
+&"property": "freeze",
+&"value": false
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "call_function",
+"parameters": {
+&"function": "reset"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 8,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Chase"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 9,
+"kind": "call_method",
+"parameters": {
+&"class": "Camera3D",
+&"method": "make_current"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 10,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Garage"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 11,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible",
+&"value": false
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 12,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Road"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 13,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible",
+&"value": true
+},
+"position": Vector2(1800, 0)
+}],
+"wires": [[3, 0, 5, 0], [4, 0, 5, 1], [5, 0, 6, 1], [8, 0, 9, 1], [10, 0, 11, 1], [12, 0, 13, 1], [1, 0, 2, 0], [2, 0, 6, 0], [6, 0, 7, 0], [7, 0, 9, 0], [9, 0, 11, 0], [11, 0, 13, 0]]
+}, {
+"frames": [],
+"name": "garage",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "set",
+"parameters": {
+&"name": "driving",
+&"value": false
+},
+"position": Vector2(300, 0)
+}, {
+"id": 3,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 4,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 5,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 6,
+"kind": "set_property",
+"parameters": {
+&"class": "RigidBody3D",
+&"property": "freeze",
+&"value": true
+},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "position",
+&"value": Vector3(0, 0.1, 0)
+},
+"position": Vector2(900, 0)
+}, {
+"id": 8,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "rotation",
+&"value": Vector3(0, 0, 0)
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 9,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Showroom"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 10,
+"kind": "call_method",
+"parameters": {
+&"class": "Camera3D",
+&"method": "make_current"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 11,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Road"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 12,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible",
+&"value": false
+},
+"position": Vector2(1800, 0)
+}, {
+"id": 13,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Garage"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 14,
+"kind": "set_property",
+"parameters": {
+&"class": "CanvasItem",
+&"property": "visible",
+&"value": true
+},
+"position": Vector2(2100, 0)
+}],
+"wires": [[3, 0, 5, 0], [4, 0, 5, 1], [5, 0, 6, 1], [5, 0, 7, 1], [5, 0, 8, 1], [9, 0, 10, 1], [11, 0, 12, 1], [13, 0, 14, 1], [1, 0, 2, 0], [2, 0, 6, 0], [6, 0, 7, 0], [7, 0, 8, 0], [8, 0, 10, 0], [10, 0, 12, 0], [12, 0, 14, 0]]
+}, {
+"frames": [],
+"name": "_start",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Garage/Prev"
+},
+"position": Vector2(300, 170)
+}, {
+"id": 3,
+"kind": "connect",
+"parameters": {
+&"method": "pick_previous",
+&"signal": "pressed"
+},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Garage/Next"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 5,
+"kind": "connect",
+"parameters": {
+&"method": "pick_next",
+&"signal": "pressed"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 6,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Garage/Drive"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 7,
+"kind": "connect",
+"parameters": {
+&"method": "drive",
+&"signal": "pressed"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 8,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Road/Back"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 9,
+"kind": "connect",
+"parameters": {
+&"method": "garage",
+&"signal": "pressed"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 10,
+"kind": "call_function",
+"parameters": {
+&"function": "show_car"
+},
+"position": Vector2(1500, 0)
+}],
+"wires": [[2, 0, 3, 1], [1, 0, 3, 0], [4, 0, 5, 1], [3, 0, 5, 0], [6, 0, 7, 1], [5, 0, 7, 0], [8, 0, 9, 1], [7, 0, 9, 0], [9, 0, 10, 0]]
+}, {
+"frames": [],
+"name": "_frame",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+"name": "delta",
+"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "driving"
+},
+"position": Vector2(0, 170)
+}, {
+"id": 3,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "sequence",
+"parameters": {},
+"position": Vector2(600, 1360)
+}, {
+"id": 5,
+"kind": "sequence",
+"parameters": {
+"pins": 3
+},
+"position": Vector2(900, 1360)
+}, {
+"id": 6,
+"kind": "singleton",
+"parameters": {
+&"name": "Input"
+},
+"position": Vector2(0, 1870)
+}, {
+"id": 7,
+"kind": "call_method",
+"parameters": {
+&"class": "Input",
+&"method": "get_last_mouse_velocity"
+},
+"position": Vector2(300, 1360)
+}, {
+"id": 8,
+"kind": "decompose",
+"parameters": {
+&"type": "Vector2"
+},
+"position": Vector2(600, 1870)
+}, {
+"id": 9,
+"kind": "operator",
+"parameters": {
+&"b": 0.01,
+&"operator": "*"
+},
+"position": Vector2(900, 1870)
+}, {
+"id": 10,
+"kind": "input_action",
+"parameters": {
+&"action": "drag",
+&"state": "pressed"
+},
+"position": Vector2(900, 1700)
+}, {
+"id": 11,
+"kind": "select",
+"parameters": {
+&"b": 0.4
+},
+"position": Vector2(1200, 1700)
+}, {
+"id": 12,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(1500, 1700)
+}, {
+"id": 13,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(1500, 2210)
+}, {
+"id": 14,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(1500, 2040)
+}, {
+"id": 15,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(1500, 1870)
+}, {
+"id": 16,
+"kind": "call_method",
+"parameters": {
+&"class": "Entity3D",
+&"method": "rotate_y"
+},
+"position": Vector2(1200, 1360)
+}, {
+"id": 17,
+"kind": "input_action",
+"parameters": {
+&"action": "move_left",
+&"state": "just_pressed"
+},
+"position": Vector2(1800, 1530)
+}, {
+"id": 18,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1800, 1360)
+}, {
+"id": 19,
+"kind": "call_function",
+"parameters": {
+&"function": "pick_previous"
+},
+"position": Vector2(2100, 1360)
+}, {
+"id": 20,
+"kind": "input_action",
+"parameters": {
+&"action": "move_right",
+&"state": "just_pressed"
+},
+"position": Vector2(1800, 2040)
+}, {
+"id": 21,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1800, 1870)
+}, {
+"id": 22,
+"kind": "call_function",
+"parameters": {
+&"function": "pick_next"
+},
+"position": Vector2(2100, 1870)
+}, {
+"id": 23,
+"kind": "input_action",
+"parameters": {
+&"action": "drive",
+&"state": "just_pressed"
+},
+"position": Vector2(1800, 2550)
+}, {
+"id": 24,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(1800, 2380)
+}, {
+"id": 25,
+"kind": "call_function",
+"parameters": {
+&"function": "drive"
+},
+"position": Vector2(2100, 2380)
+}, {
+"id": 26,
+"kind": "sequence",
+"parameters": {
+"pins": 3
+},
+"position": Vector2(600, 0)
+}, {
+"id": 27,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(900, 850)
+}, {
+"id": 28,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(900, 680)
+}, {
+"id": 29,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(900, 510)
+}, {
+"id": 30,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 31,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_transform"
+},
+"position": Vector2(1200, 680)
+}, {
+"id": 32,
+"kind": "operator",
+"parameters": {
+&"b": Vector3(0, 2.4, -6.5),
+&"operator": "*"
+},
+"position": Vector2(1500, 510)
+}, {
+"id": 33,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Chase"
+},
+"position": Vector2(1200, 510)
+}, {
+"id": 34,
+"kind": "get_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 35,
+"kind": "operator",
+"parameters": {
+&"b": 6.0,
+&"operator": "*"
+},
+"position": Vector2(1500, 680)
+}, {
+"id": 36,
+"kind": "query_builtin",
+"parameters": {
+&"method": "lerp",
+&"type": "Vector3"
+},
+"position": Vector2(1800, 340)
+}, {
+"id": 37,
+"kind": "set_property",
+"parameters": {
+&"class": "Entity3D",
+&"property": "global_position"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 38,
+"kind": "operator",
+"parameters": {
+&"b": Vector3(0, 0.8, 0),
+&"operator": "+"
+},
+"position": Vector2(1200, 340)
+}, {
+"id": 39,
+"kind": "call_method",
+"parameters": {
+&"argument_1": Vector3(0, 1, 0),
+&"argument_2": false,
+&"class": "Entity3D",
+&"method": "look_at"
+},
+"position": Vector2(1200, 0)
+}, {
+"id": 40,
+"kind": "get_property",
+"parameters": {
+&"class": "RigidBody3D",
+&"property": "linear_velocity"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 41,
+"kind": "query_builtin",
+"parameters": {
+&"method": "length",
+&"type": "Vector3"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 42,
+"kind": "operator",
+"parameters": {
+&"b": 3.6,
+&"operator": "*"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 43,
+"kind": "operator",
+"parameters": {
+&"a": "%d km/h",
+&"operator": "%"
+},
+"position": Vector2(2400, 170)
+}, {
+"id": 44,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Road/Speed"
+},
+"position": Vector2(2400, 340)
+}, {
+"id": 45,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text"
+},
+"position": Vector2(1500, 0)
+}, {
+"id": 46,
+"kind": "input_action",
+"parameters": {
+&"action": "reset",
+&"state": "just_pressed"
+},
+"position": Vector2(2700, 170)
+}, {
+"id": 47,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2700, 0)
+}, {
+"id": 48,
+"kind": "call_function",
+"parameters": {
+&"function": "reset"
+},
+"position": Vector2(3000, 0)
+}, {
+"id": 49,
+"kind": "input_action",
+"parameters": {
+&"action": "back",
+&"state": "just_pressed"
+},
+"position": Vector2(2700, 680)
+}, {
+"id": 50,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(2700, 510)
+}, {
+"id": 51,
+"kind": "call_function",
+"parameters": {
+&"function": "garage"
+},
+"position": Vector2(3000, 510)
+}],
+"wires": [[1, 0, 3, 0], [2, 0, 3, 1], [3, 1, 4, 0], [6, 0, 7, 1], [7, 1, 8, 0], [8, 0, 9, 0], [10, 0, 11, 0], [9, 0, 11, 1], [11, 0, 12, 0], [1, 1, 12, 1], [13, 0, 15, 0], [14, 0, 15, 1], [15, 0, 16, 1], [12, 0, 16, 2], [7, 0, 16, 0], [4, 0, 7, 0], [4, 1, 5, 0], [17, 0, 18, 1], [18, 0, 19, 0], [5, 0, 18, 0], [20, 0, 21, 1], [21, 0, 22, 0], [5, 1, 21, 0], [23, 0, 24, 1], [24, 0, 25, 0], [5, 2, 24, 0], [3, 0, 26, 0], [27, 0, 29, 0], [28, 0, 29, 1], [29, 0, 30, 0], [29, 0, 31, 0], [31, 0, 32, 0], [33, 0, 34, 0], [34, 0, 36, 0], [32, 0, 36, 1], [35, 0, 36, 2], [33, 0, 37, 1], [36, 0, 37, 2], [30, 0, 38, 0], [33, 0, 39, 1], [38, 0, 39, 2], [29, 0, 40, 0], [40, 0, 41, 0], [41, 0, 42, 0], [42, 0, 43, 1], [44, 0, 45, 1], [43, 0, 45, 2], [1, 1, 35, 0], [37, 0, 39, 0], [39, 0, 45, 0], [26, 0, 37, 0], [46, 0, 47, 1], [47, 0, 48, 0], [26, 1, 47, 0], [49, 0, 50, 1], [50, 0, 51, 0], [26, 2, 50, 0]]
+}, {
+"frames": [],
+"name": "_step",
+"steps": [{
+"id": 1,
+"kind": "entry",
+"parameters": {
+&"arguments": [{
+"name": "delta",
+"type": 3
+}]
+},
+"position": Vector2(0, 0)
+}, {
+"id": 2,
+"kind": "get",
+"parameters": {
+&"name": "driving"
+},
+"position": Vector2(0, 170)
+}, {
+"id": 3,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(300, 0)
+}, {
+"id": 4,
+"kind": "singleton",
+"parameters": {
+&"name": "Input"
+},
+"position": Vector2(300, 680)
+}, {
+"id": 5,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Cars"
+},
+"position": Vector2(600, 680)
+}, {
+"id": 6,
+"kind": "get",
+"parameters": {
+&"name": "index"
+},
+"position": Vector2(600, 510)
+}, {
+"id": 7,
+"kind": "query_method",
+"parameters": {
+&"argument_1": false,
+&"class": "Entity",
+&"method": "get_child"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 8,
+"kind": "query_method",
+"parameters": {
+&"argument_0": &"move_back",
+&"argument_1": &"move_forward",
+&"class": "Input",
+&"method": "get_axis"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 9,
+"kind": "query_method",
+"parameters": {
+&"argument_0": "power",
+&"class": "Object",
+&"method": "get_meta"
+},
+"position": Vector2(900, 340)
+}, {
+"id": 10,
+"kind": "operator",
+"parameters": {
+&"operator": "*"
+},
+"position": Vector2(900, 170)
+}, {
+"id": 11,
+"kind": "set_property",
+"parameters": {
+&"class": "VehicleBody3D",
+&"property": "engine_force"
+},
+"position": Vector2(600, 0)
+}, {
+"id": 12,
+"kind": "query_method",
+"parameters": {
+&"argument_0": &"move_right",
+&"argument_1": &"move_left",
+&"class": "Input",
+&"method": "get_axis"
+},
+"position": Vector2(1200, 170)
+}, {
+"id": 13,
+"kind": "operator",
+"parameters": {
+&"b": 0.45,
+&"operator": "*"
+},
+"position": Vector2(1500, 170)
+}, {
+"id": 14,
+"kind": "get_property",
+"parameters": {
+&"class": "VehicleBody3D",
+&"property": "steering"
+},
+"position": Vector2(1500, 340)
+}, {
+"id": 15,
+"kind": "operator",
+"parameters": {
+&"b": 1.5,
+&"operator": "*"
+},
+"position": Vector2(1500, 510)
+}, {
+"id": 16,
+"kind": "query_utility",
+"parameters": {
+&"function": "move_toward"
+},
+"position": Vector2(1800, 170)
+}, {
+"id": 17,
+"kind": "set_property",
+"parameters": {
+&"class": "VehicleBody3D",
+&"property": "steering"
+},
+"position": Vector2(900, 0)
+}, {
+"id": 18,
+"kind": "input_action",
+"parameters": {
+&"action": "jump",
+&"state": "pressed"
+},
+"position": Vector2(2100, 340)
+}, {
+"id": 19,
+"kind": "select",
+"parameters": {
+&"a": 30.0,
+&"b": 0.0
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 20,
+"kind": "set_property",
+"parameters": {
+&"class": "VehicleBody3D",
+&"property": "brake"
+},
+"position": Vector2(1200, 0)
+}],
+"wires": [[5, 0, 7, 0], [6, 0, 7, 1], [4, 0, 8, 0], [7, 0, 9, 0], [8, 0, 10, 0], [9, 0, 10, 1], [7, 0, 11, 1], [10, 0, 11, 2], [4, 0, 12, 0], [12, 0, 13, 0], [7, 0, 14, 0], [14, 0, 16, 0], [13, 0, 16, 1], [15, 0, 16, 2], [7, 0, 17, 1], [16, 0, 17, 2], [18, 0, 19, 0], [7, 0, 20, 1], [19, 0, 20, 2], [1, 0, 3, 0], [2, 0, 3, 1], [1, 1, 15, 0], [3, 0, 11, 0], [11, 0, 17, 0], [17, 0, 20, 0]]
+}]
+variables = [{
+"default": 0,
+"exported": false,
+"name": "index",
+"type": 2
+}, {
+"default": false,
+"exported": false,
+"name": "driving",
+"type": 1
+}]
+base_type = &"Entity"
