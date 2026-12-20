@@ -191,6 +191,54 @@ static void check_apart(const Entity *in_tab, const Vector<int> &in_ids) {
 	}
 }
 
+TEST_CASE("[Stage][Editor][GraphScript] A step added to a new script goes in a `_start` function") {
+	const Ref<Resource> script = make_script();
+	if (script.is_null()) {
+		MESSAGE("The graph script module is not built, so this check does nothing.");
+		return;
+	}
+	GraphScriptEditor *tab = heap_new(GraphScriptEditor);
+	tab->set_edited_resource(script);
+	Stage::get_singleton()->get_root()->add_child(tab);
+	tab->set_size(Size2(900, 600));
+	MessageQueue::get_singleton()->flush();
+	const String before = script->call("get_snapshot");
+
+	Button *add = TestClicks::find_button(tab, "Add step");
+	REQUIRE(add != nullptr);
+	TestClicks::click(add);
+	GraphPalette *palette = TestClicks::find_first<GraphPalette>(tab);
+	REQUIRE(palette != nullptr);
+	LineEdit *search = TestClicks::find_first<LineEdit>(palette);
+	REQUIRE(search != nullptr);
+	search->emit_signal(SCENE_NAME(text_submitted), String());
+	MessageQueue::get_singleton()->flush();
+
+	const Dictionary document = JSON::parse_string(String(script->call("get_document")));
+	const Array functions = document["functions"];
+	REQUIRE(functions.size() == 1);
+	const Dictionary first = functions[0];
+	CHECK(String(first["name"]) == "_start");
+	// A name the engine does not call would leave the step dead.
+	List<MethodInfo> virtuals;
+	ClassRegistry::get_virtual_methods("Entity", &virtuals);
+	bool is_called_by_engine = false;
+	for (const MethodInfo &method : virtuals) {
+		is_called_by_engine = is_called_by_engine || method.name == String(first["name"]);
+	}
+	CHECK(is_called_by_engine);
+	CHECK(Array(first["steps"]).size() == 1);
+
+	// The function and its step are one edit.
+	Button *undo = TestClicks::find_button(tab, "Undo");
+	REQUIRE(undo != nullptr);
+	TestClicks::click(undo);
+	MessageQueue::get_singleton()->flush();
+	CHECK(String(script->call("get_snapshot")) == before);
+
+	heap_delete(tab);
+}
+
 TEST_CASE("[Stage][Editor][GraphScript] Steps open in from the edge, never sit on one another, and a step dropped on another moves beside it") {
 	Ref<Resource> script = make_script();
 	if (script.is_null()) {
