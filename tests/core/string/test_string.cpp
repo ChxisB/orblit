@@ -582,7 +582,8 @@ TEST_CASE("[String] hashes follow djb2 and digests cover the UTF-8 bytes") {
 	CHECK(String::hex_encode_buffer(String("abc").sha1_buffer().ptr(), 20) == String("abc").sha1_text());
 	// The digest is taken over UTF-8, so a character beyond ASCII counts as two bytes.
 	CHECK(String::utf8("\xc3\xa8").sha1_text() != String("e").sha1_text());
-	CHECK(String("abc").to_wchar_buffer() == String("abc").to_utf32_buffer());
+	// Windows wide characters are 16 bits.
+	CHECK(String("abc").to_wchar_buffer() == (sizeof(wchar_t) == 2 ? String("abc").to_utf16_buffer() : String("abc").to_utf32_buffer()));
 }
 
 } // namespace TestString
