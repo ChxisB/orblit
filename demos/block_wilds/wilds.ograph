@@ -3141,7 +3141,7 @@ functions = [{
 "parameters": {
 &"name": "pack"
 },
-"position": Vector2(600, 170)
+"position": Vector2(900, 170)
 }, {
 "id": 3,
 "kind": "call_static",
@@ -3154,57 +3154,52 @@ functions = [{
 "position": Vector2(300, 0)
 }, {
 "id": 4,
+"kind": "get",
+"parameters": {
+&"name": "file"
+},
+"position": Vector2(600, 340)
+}, {
+"id": 5,
+"kind": "query_utility",
+"parameters": {
+&"function": "is_instance_valid"
+},
+"position": Vector2(600, 170)
+}, {
+"id": 6,
+"kind": "branch",
+"parameters": {},
+"position": Vector2(600, 0)
+}, {
+"id": 7,
 "kind": "call_builtin",
 "parameters": {
 &"type": "Dictionary",
 &"method": "clear"
 },
-"position": Vector2(600, 0)
+"position": Vector2(900, 0)
 }, {
-"id": 5,
+"id": 8,
 "kind": "get",
 "parameters": {
 &"name": "edits"
 },
-"position": Vector2(900, 170)
+"position": Vector2(1200, 170)
 }, {
-"id": 6,
+"id": 9,
 "kind": "call_builtin",
 "parameters": {
 &"type": "Dictionary",
 &"method": "set",
 &"argument_0": "edits"
 },
-"position": Vector2(900, 0)
+"position": Vector2(1200, 0)
 }, {
-"id": 7,
+"id": 10,
 "kind": "get",
 "parameters": {
 &"name": "bag"
-},
-"position": Vector2(1200, 170)
-}, {
-"id": 8,
-"kind": "call_builtin",
-"parameters": {
-&"type": "Dictionary",
-&"method": "set",
-&"argument_0": "bag"
-},
-"position": Vector2(1200, 0)
-}, {
-"id": 9,
-"kind": "entity_at_path",
-"parameters": {
-&"path": "../Player"
-},
-"position": Vector2(1500, 340)
-}, {
-"id": 10,
-"kind": "get_property",
-"parameters": {
-&"class": "Entity3D",
-&"property": "global_position"
 },
 "position": Vector2(1500, 170)
 }, {
@@ -3213,22 +3208,22 @@ functions = [{
 "parameters": {
 &"type": "Dictionary",
 &"method": "set",
-&"argument_0": "at"
+&"argument_0": "bag"
 },
 "position": Vector2(1500, 0)
 }, {
 "id": 12,
 "kind": "entity_at_path",
 "parameters": {
-&"path": "../Sky"
+&"path": "../Player"
 },
 "position": Vector2(1800, 340)
 }, {
 "id": 13,
 "kind": "get_property",
 "parameters": {
-&"class": "SkyCycle",
-&"property": "time_of_day"
+&"class": "Entity3D",
+&"property": "global_position"
 },
 "position": Vector2(1800, 170)
 }, {
@@ -3237,64 +3232,104 @@ functions = [{
 "parameters": {
 &"type": "Dictionary",
 &"method": "set",
-&"argument_0": "hour"
+&"argument_0": "at"
 },
 "position": Vector2(1800, 0)
 }, {
 "id": 15,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Sky"
+},
+"position": Vector2(2100, 340)
+}, {
+"id": 16,
+"kind": "get_property",
+"parameters": {
+&"class": "SkyCycle",
+&"property": "time_of_day"
+},
+"position": Vector2(2100, 170)
+}, {
+"id": 17,
+"kind": "call_builtin",
+"parameters": {
+&"type": "Dictionary",
+&"method": "set",
+&"argument_0": "hour"
+},
+"position": Vector2(2100, 0)
+}, {
+"id": 18,
 "kind": "set",
 "parameters": {
 &"name": "file"
 },
-"position": Vector2(2100, 0)
-}, {
-"id": 16,
-"kind": "get",
-"parameters": {
-&"name": "file"
-},
-"position": Vector2(2400, 170)
-}, {
-"id": 17,
-"kind": "call_method",
-"parameters": {
-&"class": "FileAccess",
-&"method": "store_var"
-},
 "position": Vector2(2400, 0)
 }, {
-"id": 18,
+"id": 19,
 "kind": "get",
 "parameters": {
 &"name": "file"
 },
 "position": Vector2(2700, 170)
 }, {
-"id": 19,
+"id": 20,
+"kind": "call_method",
+"parameters": {
+&"class": "FileAccess",
+&"method": "store_var"
+},
+"position": Vector2(2700, 0)
+}, {
+"id": 21,
+"kind": "get",
+"parameters": {
+&"name": "file"
+},
+"position": Vector2(3000, 170)
+}, {
+"id": 22,
 "kind": "call_method",
 "parameters": {
 &"class": "FileAccess",
 &"method": "close"
 },
-"position": Vector2(2700, 0)
+"position": Vector2(3000, 0)
 }, {
-"id": 20,
+"id": 23,
 "kind": "entity_at_path",
 "parameters": {
 &"path": "../Screen/Message"
 },
-"position": Vector2(3000, 170)
+"position": Vector2(3300, 170)
 }, {
-"id": 21,
+"id": 24,
 "kind": "set_property",
 "parameters": {
 &"class": "Label",
 &"property": "text",
 &"value": "World saved."
 },
-"position": Vector2(3000, 0)
+"position": Vector2(3300, 0)
+}, {
+"id": 25,
+"kind": "entity_at_path",
+"parameters": {
+&"path": "../Screen/Message"
+},
+"position": Vector2(3600, 170)
+}, {
+"id": 26,
+"kind": "set_property",
+"parameters": {
+&"class": "Label",
+&"property": "text",
+&"value": "Could not save."
+},
+"position": Vector2(3600, 0)
 }],
-"wires": [[2, 0, 4, 1], [2, 0, 6, 1], [5, 0, 6, 3], [2, 0, 8, 1], [7, 0, 8, 3], [9, 0, 10, 0], [2, 0, 11, 1], [10, 0, 11, 3], [12, 0, 13, 0], [2, 0, 14, 1], [13, 0, 14, 3], [3, 1, 15, 1], [16, 0, 17, 1], [2, 0, 17, 2], [18, 0, 19, 1], [20, 0, 21, 1], [1, 0, 4, 0], [4, 0, 6, 0], [6, 0, 8, 0], [8, 0, 11, 0], [11, 0, 14, 0], [14, 0, 3, 0], [3, 0, 15, 0], [15, 0, 17, 0], [17, 0, 19, 0], [19, 0, 21, 0]]
+"wires": [[4, 0, 5, 0], [5, 0, 6, 1], [2, 0, 7, 1], [2, 0, 9, 1], [8, 0, 9, 3], [2, 0, 11, 1], [10, 0, 11, 3], [12, 0, 13, 0], [2, 0, 14, 1], [13, 0, 14, 3], [15, 0, 16, 0], [2, 0, 17, 1], [16, 0, 17, 3], [3, 1, 18, 1], [1, 0, 7, 0], [7, 0, 9, 0], [9, 0, 11, 0], [11, 0, 14, 0], [14, 0, 17, 0], [17, 0, 3, 0], [3, 0, 18, 0], [18, 0, 6, 0], [19, 0, 20, 1], [2, 0, 20, 2], [21, 0, 22, 1], [23, 0, 24, 1], [6, 0, 20, 0], [20, 0, 22, 0], [22, 0, 24, 0], [25, 0, 26, 1], [6, 1, 26, 0]]
 }, {
 "frames": [],
 "name": "load_world",

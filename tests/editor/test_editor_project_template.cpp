@@ -259,6 +259,19 @@ TEST_CASE("[Stage][ProjectTemplate] Block wilds streams chunks, digs, builds, li
 	CHECK(item_at(spot) == 1);
 	CHECK(wilds.text("Screen/Counts/Count0") == "0");
 
+	// A game makes its user folder as it starts, and a test has to.
+	OS::get_singleton()->ensure_user_data_dir();
+	const String save = "user://wilds.save";
+
+	// A folder where the file goes stops the save, and the player is told.
+	DirAccess::remove_absolute(save);
+	DirAccess::make_dir_absolute(save);
+	MUTE_ERROR_PRINTING;
+	rules->call("save_world");
+	UNMUTE_ERROR_PRINTING;
+	CHECK(wilds.text("Screen/Message") == "Could not save.");
+	DirAccess::remove_absolute(save);
+
 	// What was dug and built comes back after a load.
 	rules->call("save_world");
 	CHECK(wilds.text("Screen/Message") == "World saved.");
@@ -269,6 +282,7 @@ TEST_CASE("[Stage][ProjectTemplate] Block wilds streams chunks, digs, builds, li
 	CHECK(wilds.text("Screen/Message") == "World loaded.");
 	CHECK(item_at(spot) == 1);
 	CHECK(wilds.text("Screen/Counts/Count0") == "0");
+	DirAccess::remove_absolute(save);
 
 	// A lantern comes from a crystal and two planks, and lights where it stands.
 	Array bag = rules->get("bag");
