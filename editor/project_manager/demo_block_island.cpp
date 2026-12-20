@@ -15,6 +15,7 @@
 #include "scene/spatial/physics/character_body_spatial.h"
 #include "scene/spatial/physics/ray_cast_spatial.h"
 #include "scene/stage/canvas_layer.h"
+#include "scene/ui/color_rect.h"
 #include "scene/ui/label.h"
 
 namespace {
@@ -44,6 +45,14 @@ const BlockLook LOOKS[BLOCK_COUNT] = {
 };
 
 constexpr int RADIUS = 18;
+
+// The hotbar, in pixels. It is centered on the bottom edge of the window.
+constexpr int SWATCH = 32;
+constexpr int SWATCH_STEP = SWATCH + 8;
+constexpr int HOTBAR_LEFT = -(SWATCH_STEP * BLOCK_COUNT - 8) / 2;
+constexpr int HOTBAR_TOP = -56;
+// How far the marker behind the chosen swatch sticks out.
+constexpr int MARK = 4;
 
 Ref<MeshLibrary> make_blocks() {
 	Ref<BoxShape3D> shape;
@@ -150,10 +159,34 @@ void add_walker(Entity3D *in_root) {
 	TemplateParts::add_controller(player, "FirstPersonController3D")->set("camera", EntityPath("../Camera"));
 }
 
+void add_swatch(Control *in_hotbar, const String &in_name_arg, const Color &in_color, const Rect2 &in_rect) {
+	ColorRect *swatch = heap_new(ColorRect);
+	swatch->set_name(in_name_arg);
+	swatch->set_color(in_color);
+	swatch->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	in_hotbar->add_child(swatch);
+	swatch->set_position(in_rect.position);
+	swatch->set_size(in_rect.size);
+}
+
+// One square for each block, in number key order, with a marker on the chosen one.
+void add_hotbar(CanvasLayer *in_screen) {
+	Control *hotbar = heap_new(Control);
+	hotbar->set_name("Hotbar");
+	hotbar->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	in_screen->add_child(hotbar);
+	hotbar->set_anchors_preset(Control::PRESET_CENTER_BOTTOM);
+	add_swatch(hotbar, "Chosen", Color(1, 1, 1), Rect2(HOTBAR_LEFT - MARK, HOTBAR_TOP - MARK, SWATCH + 2 * MARK, SWATCH + 2 * MARK));
+	for (int i = 0; i < BLOCK_COUNT; i++) {
+		add_swatch(hotbar, LOOKS[i].name, LOOKS[i].color, Rect2(HOTBAR_LEFT + i * SWATCH_STEP, HOTBAR_TOP, SWATCH, SWATCH));
+	}
+}
+
 void add_text(Entity3D *in_root) {
 	CanvasLayer *screen = TemplateParts::add_screen(in_root);
+	add_hotbar(screen);
 	TemplateParts::add_label(screen, "Crosshair", "+", Point2())->set_anchors_and_offsets_preset(Control::PRESET_CENTER);
-	TemplateParts::add_label(screen, "Help", "Left click: break    Right click: place    Q: next block", Point2(16, 16));
+	TemplateParts::add_label(screen, "Help", "Left click: break    Right click: place    1-6 or Q: choose a block", Point2(16, 16));
 	TemplateParts::add_label(screen, "Block", LOOKS[GRASS].name, Point2(16, 44));
 }
 
@@ -180,8 +213,26 @@ int add_cell(GraphRecipe &io_recipe, int in_ray, int in_island, int in_row, cons
 	return cell;
 }
 
+// True when a block in in_cell would overlap the player. The controller stands a
+// capsule 1.8 tall and 0.45 in radius on the body's origin, so the box holds
+// every cell center closer than half a block to it, less a hair so cells that
+// only touch stay open.
+int add_overlap(GraphRecipe &io_recipe, int in_island, int in_cell, int in_row) {
+	const int center = io_recipe.add_value("query_method", Point2i(5, in_row), GraphRecipe::method_of("GridMap", "map_to_local"), { in_island, in_cell });
+	const int player = io_recipe.add_step("entity_at_path", Point2i(4, in_row + 1), GraphRecipe::with("path", "../Player"));
+	const int stands = io_recipe.add_value("get_property", Point2i(5, in_row + 1), GraphRecipe::property_of("Entity3D", "global_position"), { player });
+	const int offset = io_recipe.add_value("operator", Point2i(6, in_row), GraphRecipe::with("operator", "-"), { center, stands });
+	const AABB touching(Vector3(-0.94f, -0.49f, -0.94f), Vector3(1.88f, 2.78f, 1.88f));
+	const int box = io_recipe.add_step("constant", Point2i(6, in_row + 1), GraphRecipe::with("value", touching));
+	Dictionary inside;
+	inside["type"] = "AABB";
+	inside["method"] = "has_point";
+	return io_recipe.add_value("query_builtin", Point2i(7, in_row), inside, { box, offset });
+}
+
 // Each physics frame: when the ray meets a block, the left button takes it away
-// and the right button puts the chosen block against it.
+// and the right button puts the chosen block against it, unless the player is
+// standing there.
 void write_building(GraphRecipe &io_recipe) {
 	io_recipe.add_function("_step");
 	const int entry = io_recipe.add_step("entry", Point2i(0, 0), GraphRecipe::taking("delta", Variant::FLOAT));
@@ -211,54 +262,94 @@ void write_building(GraphRecipe &io_recipe) {
 
 	const int chosen = io_recipe.add_step("get", Point2i(5, 3), GraphRecipe::with("name", "block"));
 	const int put = io_recipe.add_step("call_method", Point2i(6, 1), GraphRecipe::method_of("GridMap", "set_cell_item"));
-	io_recipe.wire(if_right, 0, put, 0);
+	const int target = add_cell(io_recipe, ray, island, 7, "+");
+	const int in_the_way = io_recipe.add_step("branch", Point2i(5, 1));
+	io_recipe.wire(if_right, 0, in_the_way, 0);
+	io_recipe.wire(add_overlap(io_recipe, island, target, 9), 0, in_the_way, 1);
+	io_recipe.wire(in_the_way, 1, put, 0);
 	io_recipe.wire(island, 0, put, 1);
-	io_recipe.wire(add_cell(io_recipe, ray, island, 7, "+"), 0, put, 2);
+	io_recipe.wire(target, 0, put, 2);
 	io_recipe.wire(chosen, 0, put, 3);
 }
 
-// Q moves to the next block and shows its name.
-void write_choosing(GraphRecipe &io_recipe) {
+// Writes the chosen block's name and moves the marker to its swatch.
+void write_showing(GraphRecipe &io_recipe) {
 	Array names;
 	for (const BlockLook &look : LOOKS) {
 		names.push_back(look.name);
 	}
-	io_recipe.add_function("_frame");
-	const int entry = io_recipe.add_step("entry", Point2i(0, 0), GraphRecipe::taking("delta", Variant::FLOAT));
-	const int pressed = io_recipe.add_step("input_action", Point2i(0, 1), GraphRecipe::pressed("next_block"));
-	const int if_pressed = io_recipe.add_step("branch", Point2i(1, 0));
-	const int current = io_recipe.add_step("get", Point2i(0, 2), GraphRecipe::with("name", "block"));
-	Dictionary one_more = GraphRecipe::with("operator", "+");
-	one_more["b"] = 1;
-	const int next = io_recipe.add_step("operator", Point2i(1, 2), one_more);
-	Dictionary around = GraphRecipe::with("operator", "%");
-	around["b"] = int(BLOCK_COUNT);
-	const int wrapped = io_recipe.add_step("operator", Point2i(2, 2), around);
-	const int store = io_recipe.add_step("set", Point2i(2, 0), GraphRecipe::with("name", "block"));
-	const int list = io_recipe.add_step("constant", Point2i(2, 3), GraphRecipe::with("value", names));
+	io_recipe.add_function("show_block");
+	const int entry = io_recipe.add_step("entry", Point2i(0, 0));
+	const int chosen = io_recipe.add_step("get", Point2i(0, 1), GraphRecipe::with("name", "block"));
+	const int list = io_recipe.add_step("constant", Point2i(0, 2), GraphRecipe::with("value", names));
 	Dictionary element;
 	element["type"] = "Array";
 	element["method"] = "get";
-	const int name = io_recipe.add_step("query_builtin", Point2i(3, 3), element);
-	// A value step is worked out again at each read, so the label reads what was stored.
-	const int stored = io_recipe.add_step("get", Point2i(2, 4), GraphRecipe::with("name", "block"));
-	const int label = io_recipe.add_step("entity_at_path", Point2i(3, 2), GraphRecipe::with("path", "../Screen/Block"));
-	Dictionary text;
-	text["class"] = "Label";
-	text["property"] = "text";
-	const int show = io_recipe.add_step("set_property", Point2i(4, 0), text);
+	const int name = io_recipe.add_value("query_builtin", Point2i(1, 2), element, { list, chosen });
+	const int label = io_recipe.add_step("entity_at_path", Point2i(1, 1), GraphRecipe::with("path", "../Screen/Block"));
+	const int write = io_recipe.add_action("set_property", Point2i(2, 0), GraphRecipe::property_of("Label", "text"), { label, name });
 
-	io_recipe.wire(entry, 0, if_pressed, 0);
-	io_recipe.wire(pressed, 0, if_pressed, 1);
-	io_recipe.wire(current, 0, next, 0);
-	io_recipe.wire(next, 0, wrapped, 0);
-	io_recipe.wire(if_pressed, 0, store, 0);
-	io_recipe.wire(wrapped, 0, store, 1);
-	io_recipe.wire(list, 0, name, 0);
-	io_recipe.wire(stored, 0, name, 1);
+	Dictionary across = GraphRecipe::with("operator", "*");
+	across["a"] = Vector2(SWATCH_STEP, 0);
+	const int shift = io_recipe.add_step("operator", Point2i(1, 3), across);
+	Dictionary along = GraphRecipe::with("operator", "+");
+	along["b"] = Vector2(HOTBAR_LEFT - MARK, HOTBAR_TOP - MARK);
+	const int spot = io_recipe.add_value("operator", Point2i(2, 3), along, { shift });
+	const int marker = io_recipe.add_step("entity_at_path", Point2i(2, 1), GraphRecipe::with("path", "../Screen/Hotbar/Chosen"));
+	const int move = io_recipe.add_action("set_property", Point2i(3, 0), GraphRecipe::property_of("Control", "position"), { marker, spot });
+
+	io_recipe.wire(chosen, 0, shift, 1);
+	io_recipe.wire(entry, 0, write, 0);
+	io_recipe.wire(write, 0, move, 0);
+}
+
+// Sets the block to the value from in_source and shows it.
+void add_choose(GraphRecipe &io_recipe, int in_from, int in_source, int in_column, int in_row) {
+	const int store = io_recipe.add_step("set", Point2i(in_column, in_row), GraphRecipe::with("name", "block"));
+	const int show = io_recipe.add_step("call_function", Point2i(in_column + 1, in_row), GraphRecipe::with("function", "show_block"));
+	io_recipe.wire(in_from, 0, store, 0);
+	io_recipe.wire(in_source, 0, store, 1);
 	io_recipe.wire(store, 0, show, 0);
-	io_recipe.wire(label, 0, show, 1);
-	io_recipe.wire(name, 0, show, 2);
+}
+
+// Each frame: a number key picks its block, and Q takes the next one.
+void write_choosing(GraphRecipe &io_recipe) {
+	io_recipe.add_function("_frame");
+	const int entry = io_recipe.add_step("entry", Point2i(0, 0), GraphRecipe::taking("delta", Variant::FLOAT));
+	Dictionary numbers;
+	numbers["from"] = 1;
+	numbers["to"] = int(BLOCK_COUNT);
+	const int keys = io_recipe.add_step("count_loop", Point2i(1, 0), numbers);
+	Dictionary named = GraphRecipe::with("operator", "%");
+	named["a"] = "block_%d";
+	const int action = io_recipe.add_step("operator", Point2i(1, 1), named);
+	const int input = io_recipe.add_step("singleton", Point2i(1, 2), GraphRecipe::with("name", "Input"));
+	Dictionary just = GraphRecipe::method_of("Input", "is_action_just_pressed");
+	just["argument_1"] = false;
+	const int typed = io_recipe.add_value("query_method", Point2i(2, 1), just, { input, action });
+	const int if_typed = io_recipe.add_step("branch", Point2i(2, 0));
+	Dictionary one_less = GraphRecipe::with("operator", "-");
+	one_less["b"] = 1;
+	const int numbered = io_recipe.add_step("operator", Point2i(3, 1), one_less);
+	io_recipe.wire(entry, 0, keys, 0);
+	io_recipe.wire(keys, 2, action, 1);
+	io_recipe.wire(keys, 0, if_typed, 0);
+	io_recipe.wire(typed, 0, if_typed, 1);
+	io_recipe.wire(keys, 2, numbered, 0);
+	add_choose(io_recipe, if_typed, numbered, 3, 0);
+
+	const int pressed = io_recipe.add_step("input_action", Point2i(1, 4), GraphRecipe::pressed("next_block"));
+	const int if_pressed = io_recipe.add_step("branch", Point2i(2, 3));
+	const int current = io_recipe.add_step("get", Point2i(1, 5), GraphRecipe::with("name", "block"));
+	Dictionary one_more = GraphRecipe::with("operator", "+");
+	one_more["b"] = 1;
+	const int next = io_recipe.add_value("operator", Point2i(2, 5), one_more, { current });
+	Dictionary around = GraphRecipe::with("operator", "%");
+	around["b"] = int(BLOCK_COUNT);
+	const int wrapped = io_recipe.add_value("operator", Point2i(3, 5), around, { next });
+	io_recipe.wire(keys, 1, if_pressed, 0);
+	io_recipe.wire(pressed, 0, if_pressed, 1);
+	add_choose(io_recipe, if_pressed, wrapped, 3, 3);
 }
 
 } // namespace
@@ -283,12 +374,16 @@ void DemoBlockIsland::add_settings(ProjectSettings::CustomMap &out_settings) {
 	TemplateParts::add_mouse_action(out_settings, "break_block", MouseButton::LEFT);
 	TemplateParts::add_mouse_action(out_settings, "place_block", MouseButton::RIGHT);
 	TemplateParts::add_key_action(out_settings, "next_block", Key::Q);
+	for (int i = 0; i < BLOCK_COUNT; i++) {
+		TemplateParts::add_key_action(out_settings, vformat("block_%d", i + 1), Key(int(Key::KEY_1) + i));
+	}
 }
 
 Error DemoBlockIsland::add_scripts(Entity *in_root, const String &in_dir_arg) {
 	GraphRecipe recipe("Entity");
 	recipe.add_variable("block", Variant::INT);
 	write_building(recipe);
+	write_showing(recipe);
 	write_choosing(recipe);
 	const Error error = recipe.save(in_dir_arg, "builder.ograph");
 	RETURN_VALUE_IF(error != OK, error);

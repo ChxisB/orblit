@@ -125,9 +125,13 @@ TEST_CASE("[Editor][ProjectTemplate] First person holds a body, a camera on it a
 // Runs without the editor hint, so the scripts run as they do in a game.
 TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks") {
 	Written written("block_island");
-	for (const char *action : { "break_block", "place_block", "next_block" }) {
+	for (const char *action : { "break_block", "place_block", "next_block", "block_1", "block_2", "block_3", "block_4", "block_5", "block_6" }) {
 		InputMap::get_singleton()->add_action(action);
 	}
+	// The graph reads the number keys through the singleton's name. The test runner leaves
+	// that name pointing at nothing.
+	Engine::get_singleton()->remove_singleton("Input");
+	Engine::get_singleton()->add_singleton(Engine::Singleton("Input", Input::get_singleton()));
 
 	Ref<Script> script = written.scene->get_entity(EntityPath("Builder"))->get_script();
 	REQUIRE(script.is_valid());
@@ -136,11 +140,13 @@ TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks
 
 	Entity *ray = written.scene->get_entity(EntityPath("Player/Camera/Ray"));
 	ray->set("target_position", Vector3(0, -5, 0));
+	// Standing on the middle column, which is six blocks high.
+	written.scene->get_entity(EntityPath("Player"))->set("position", Vector3(0.5, 6, 0.5));
 	Stage *stage = Stage::get_singleton();
 	stage->get_root()->add_child(written.scene);
 
 	Entity *island = written.scene->get_entity(EntityPath("Island"));
-	const auto item_at = [island](int in_y) { return int(island->call("get_cell_item", Vector3i(0, in_y, 0))); };
+	const auto item_at = [island](int in_x, int in_y) { return int(island->call("get_cell_item", Vector3i(in_x, in_y, 0))); };
 	const auto step = [stage]() {
 		// The island rebuilds its collision from a queued call.
 		MessageQueue::get_singleton()->flush();
@@ -150,24 +156,41 @@ TEST_CASE("[Stage][ProjectTemplate] Block island picks, places and breaks blocks
 	stage->process(1.0 / 60);
 	step();
 	REQUIRE(bool(ray->call("is_colliding")));
-	const int ground = Math::floor(Vector3(ray->call("get_collision_point")).y - 0.5);
-	REQUIRE(item_at(ground) >= 0);
-	REQUIRE(item_at(ground + 1) == -1);
+	REQUIRE(item_at(0, 5) >= 0);
+	REQUIRE(item_at(0, 6) == -1);
 
-	// A press lasts the whole frame here, so each one is followed by one call.
+	// The test never advances the frame counters, so a press stays new for the
+	// rest of the case. Each check below allows for the presses before it.
+	const Entity *marker = written.scene->get_entity(EntityPath("Screen/Hotbar/Chosen"));
+	const float first = Vector2(marker->get("position")).x;
+	const auto chosen = [&written]() { return String(written.scene->get_entity(EntityPath("Screen/Block"))->get("text")); };
+
+	// A number key picks its block and moves the marker along the hotbar.
+	Input::get_singleton()->action_press("block_3");
+	stage->process(1.0 / 60);
+	CHECK(chosen() == "Stone");
+	CHECK(Vector2(marker->get("position")).x == doctest::Approx(first + 80));
+
+	// Q takes the one after it.
 	Input::get_singleton()->action_press("next_block");
 	stage->process(1.0 / 60);
-	CHECK(String(written.scene->get_entity(EntityPath("Screen/Block"))->get("text")) == "Soil");
+	CHECK(chosen() == "Sand");
 
+	// Looking straight down, the block would land inside the player.
 	Input::get_singleton()->action_press("place_block");
 	step();
-	CHECK(item_at(ground + 1) == 1);
+	CHECK(item_at(0, 6) == -1);
+
+	// Looking a column over, there is room.
+	ray->set("target_position", Vector3(3, -3.5, 0));
+	step();
+	CHECK(item_at(1, 6) == 3);
 
 	// Breaking wins over placing when both are pressed.
 	Input::get_singleton()->action_press("break_block");
 	step();
-	CHECK(item_at(ground + 1) == -1);
-	CHECK(item_at(ground) >= 0);
+	CHECK(item_at(1, 6) == -1);
+	CHECK(item_at(1, 5) >= 0);
 
 	stage->get_root()->remove_child(written.scene);
 }
