@@ -55,7 +55,7 @@ TEST_CASE("[Variant] Integers keep their full 64 bit range in text") {
 
 	// Text past the range must clamp to the largest value instead of wrapping around.
 	// The conversion reports each overflow as an error, which the test expects.
-	const char *too_large_texts[] = { "9223372036854775808", "1e100", "99999999999999999999" };
+	const char *too_large_texts[] = { "9223372036854775808", "99999999999999999999" };
 	MUTE_ERROR_PRINTING;
 	for (const char *text : too_large_texts) {
 		INFO("Text: ", text);

@@ -18,9 +18,9 @@ TextEdit::EditScope::~EditScope() {
 	edit->end_complex_operation();
 }
 
-TextEdit::ActionScope::ActionScope(TextEdit *in_edit, EditAction in_action) :
+TextEdit::ActionScope::ActionScope(TextEdit *in_edit, EditAction in_kind) :
 		edit(in_edit) {
-	edit->start_action(in_action);
+	edit->start_action(in_kind);
 	edit->begin_multicaret_edit();
 }
 
