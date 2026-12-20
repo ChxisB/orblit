@@ -446,7 +446,9 @@ struct TimePacket {
 
 // The delta widths a run needs. Every field is as wide as its widest delta.
 struct RunShape {
-	uint32_t frame_bits = 0;
+	// The width field stores one less than the width, so keys that share a frame
+	// still take one bit.
+	uint32_t frame_bits = 1;
 	uint32_t value_bits[3] = { 0, 0, 0 };
 };
 
@@ -553,6 +555,7 @@ class TrackEncoder {
 	uint32_t checkpoint_open_keys = 0;
 	uint32_t checkpoint_next_key = 0;
 	uint32_t checkpoint_packets = 0;
+	uint32_t checkpoint_last_key_count = 0;
 
 	bool new_key_widens_run() const {
 		const uint32_t last = open_keys.size() - 1;
@@ -583,8 +586,6 @@ class TrackEncoder {
 	}
 
 	// The first key whole, then the width field when the run has more keys.
-	// A run whose keys all share one frame has no frame bits, and the field then
-	// wraps to a width of 16 that its data does not have.
 	void write_run_header(const RunShape &in_shape) {
 		uint8_t header[8] = {};
 		uint32_t header_bytes = 0;
@@ -693,14 +694,18 @@ public:
 		checkpoint_open_keys = open_keys.size();
 		checkpoint_next_key = next_key;
 		checkpoint_packets = packets.size();
+		checkpoint_last_key_count = packets.is_empty() ? 0 : packets[packets.size() - 1].key_count;
 	}
 
-	// Drops everything added since the checkpoint. The key count of the last
-	// kept packet keeps the keys added after the checkpoint.
+	// Drops everything added since the checkpoint. The last kept packet counted
+	// the dropped keys too, and a decoder reads as many keys as it counts.
 	void restore_checkpoint() {
 		open_keys.resize(checkpoint_open_keys);
 		next_key = checkpoint_next_key;
 		packets.resize(checkpoint_packets);
+		if (!packets.is_empty()) {
+			packets[packets.size() - 1].key_count = checkpoint_last_key_count;
+		}
 	}
 
 	void finish_run() { flush_run(); }

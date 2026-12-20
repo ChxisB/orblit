@@ -69,6 +69,18 @@ Ref<Animation> build_animation(int in_seed, SourceKeys &out_position, SourceKeys
 	return animation;
 }
 
+bool times_move_forward(const Ref<Animation> &in_animation, int in_track) {
+	double previous = -1.0;
+	for (int i = 0; i < in_animation->track_get_key_count(in_track); i++) {
+		const double time = in_animation->track_get_key_time(in_track, i);
+		if (time < previous - TIME_ROUNDING) {
+			return false;
+		}
+		previous = time;
+	}
+	return true;
+}
+
 int page_count(const Ref<Animation> &in_animation) {
 	const Dictionary compression = in_animation->get("_compression");
 	const Array pages = compression["pages"];
@@ -123,14 +135,8 @@ TEST_CASE("[Animation][Compression] Key times only move forward and the count is
 	REQUIRE(animation->track_is_compressed(0));
 
 	for (int track = 0; track < 4; track++) {
-		const int count = animation->track_get_key_count(track);
-		CHECK(count >= KEY_COUNT);
-		double previous = -1.0;
-		for (int i = 0; i < count; i++) {
-			const double time = animation->track_get_key_time(track, i);
-			CHECK(time >= previous - TIME_ROUNDING);
-			previous = time;
-		}
+		CHECK(animation->track_get_key_count(track) >= KEY_COUNT);
+		CHECK(times_move_forward(animation, track));
 	}
 }
 
@@ -192,6 +198,43 @@ TEST_CASE("[Animation][Compression] Tracks without keys are left alone") {
 	float value = 0.0f;
 	CHECK(animation->try_blend_shape_track_interpolate(filled, 0.25, &value) == OK);
 	CHECK(value == doctest::Approx(0.0f).epsilon(0.01).scale(1.0));
+}
+
+// Which page overflows, and by how much, depends on the data, so several sets are tried.
+TEST_CASE("[Animation][Compression] A page that overflows leaves no key counted but not written") {
+	for (int seed = 1; seed <= 24; seed++) {
+		SourceKeys position, rotation, scale, blend;
+		const Ref<Animation> animation = build_animation(seed, position, rotation, scale, blend);
+		animation->compress(1024, FPS, 4.0);
+		int wrong = 0;
+		for (int i = 0; i < KEY_COUNT; i++) {
+			Vector3 moved;
+			REQUIRE(animation->try_position_track_interpolate(0, position.times[i], &moved) == OK);
+			wrong += moved.distance_to(position.vectors[i]) < 0.01 ? 0 : 1;
+		}
+		INFO("Seed: ", seed);
+		CHECK(wrong == 0);
+		for (int track = 0; track < 4; track++) {
+			CHECK(times_move_forward(animation, track));
+		}
+	}
+}
+
+TEST_CASE("[Animation][Compression] Keys closer together than a frame stay in time order") {
+	for (int seed = 1; seed <= 4; seed++) {
+		RandomPCG rng(seed);
+		const Ref<Animation> animation = heap_new(Animation);
+		const int track = animation->add_track(Animation::TYPE_POSITION_3D);
+		animation->set_length(frame_time(KEY_COUNT) / 4.0);
+		Vector3 value;
+		for (int i = 0; i < KEY_COUNT; i++) {
+			value += random_vector(rng, step_size(rng));
+			animation->position_track_insert_key(track, frame_time(i) / 4.0, value);
+		}
+		animation->compress(1024, FPS, 4.0);
+		INFO("Seed: ", seed);
+		CHECK(times_move_forward(animation, track));
+	}
 }
 
 } // namespace TestAnimationCompression
