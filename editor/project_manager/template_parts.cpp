@@ -18,6 +18,8 @@
 #include "scene/spatial/physics/collision_shape_spatial.h"
 #include "scene/spatial/physics/static_body_spatial.h"
 #include "scene/spatial/world_environment.h"
+#include "scene/stage/canvas_layer.h"
+#include "scene/ui/label.h"
 
 namespace TemplateParts {
 
@@ -124,6 +126,22 @@ Entity *add_controller(CharacterBody3D *in_player, const char *in_class) {
 	sampler->set("controller", EntityPath("../Controller"));
 	in_player->add_child(sampler);
 	return controller;
+}
+
+CanvasLayer *add_screen(Entity3D *in_root) {
+	CanvasLayer *screen = heap_new(CanvasLayer);
+	screen->set_name("Screen");
+	in_root->add_child(screen);
+	return screen;
+}
+
+Label *add_label(CanvasLayer *in_screen, const String &in_name_arg, const String &in_text, const Point2 &in_at) {
+	Label *label = heap_new(Label);
+	label->set_name(in_name_arg);
+	label->set_text(in_text);
+	in_screen->add_child(label);
+	label->set_position(in_at);
+	return label;
 }
 
 void add_key_action(ProjectSettings::CustomMap &out_settings, const String &in_name_arg, Key in_key, Key in_alternate) {

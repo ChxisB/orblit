@@ -14,7 +14,6 @@
 #include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/spatial/physics/character_body_spatial.h"
 #include "scene/spatial/physics/ray_cast_spatial.h"
-#include "scene/spatial/physics/static_body_spatial.h"
 #include "scene/stage/canvas_layer.h"
 #include "scene/ui/label.h"
 
@@ -151,63 +150,24 @@ void add_walker(Entity3D *in_root) {
 	TemplateParts::add_controller(player, "FirstPersonController3D")->set("camera", EntityPath("../Camera"));
 }
 
-Label *add_label(CanvasLayer *in_screen, const String &in_name_arg, const String &in_text, const Point2 &in_at) {
-	Label *label = heap_new(Label);
-	label->set_name(in_name_arg);
-	label->set_text(in_text);
-	in_screen->add_child(label);
-	label->set_position(in_at);
-	return label;
-}
-
-void add_screen(Entity3D *in_root) {
-	CanvasLayer *screen = heap_new(CanvasLayer);
-	screen->set_name("Screen");
-	in_root->add_child(screen);
-	add_label(screen, "Crosshair", "+", Point2())->set_anchors_and_offsets_preset(Control::PRESET_CENTER);
-	add_label(screen, "Help", "Left click: break    Right click: place    Q: next block", Point2(16, 16));
-	add_label(screen, "Block", LOOKS[GRASS].name, Point2(16, 44));
-}
-
-Dictionary of_method(const char *in_class, const char *in_method) {
-	Dictionary parameters;
-	parameters["class"] = in_class;
-	parameters["method"] = in_method;
-	return parameters;
-}
-
-Dictionary of_press(const char *in_action) {
-	Dictionary parameters;
-	parameters["action"] = in_action;
-	parameters["state"] = "just_pressed";
-	return parameters;
-}
-
-Dictionary of(const char *in_key, const Variant &in_value) {
-	Dictionary parameters;
-	parameters[in_key] = in_value;
-	return parameters;
-}
-
-// The arguments the engine passes to `_frame` and `_step`.
-Dictionary of_tick() {
-	Dictionary delta;
-	delta["name"] = "delta";
-	delta["type"] = int(Variant::FLOAT);
-	return of("arguments", Array{ delta });
+void add_text(Entity3D *in_root) {
+	CanvasLayer *screen = TemplateParts::add_screen(in_root);
+	TemplateParts::add_label(screen, "Crosshair", "+", Point2())->set_anchors_and_offsets_preset(Control::PRESET_CENTER);
+	TemplateParts::add_label(screen, "Help", "Left click: break    Right click: place    Q: next block", Point2(16, 16));
+	TemplateParts::add_label(screen, "Block", LOOKS[GRASS].name, Point2(16, 44));
 }
 
 // The cell beside the face the ray hit, `in_sign` halves of a block along its
 // normal: -1 is the block hit, +1 is the empty cell on top of it.
 int add_cell(GraphRecipe &io_recipe, int in_ray, int in_island, int in_row, const char *in_sign) {
-	const int point = io_recipe.add_step("query_method", Point2i(0, in_row), of_method("RayCast3D", "get_collision_point"));
-	const int normal = io_recipe.add_step("query_method", Point2i(0, in_row + 1), of_method("RayCast3D", "get_collision_normal"));
-	Dictionary halved = of("operator", "*");
+	const int point = io_recipe.add_step("query_method", Point2i(0, in_row), GraphRecipe::method_of("RayCast3D", "get_collision_point"));
+	const int normal = io_recipe.add_step("query_method", Point2i(0, in_row + 1), GraphRecipe::method_of("RayCast3D", "get_collision_normal"));
+	Dictionary halved = GraphRecipe::with("operator", "*");
 	halved["b"] = 0.5;
 	const int half = io_recipe.add_step("operator", Point2i(1, in_row + 1), halved);
-	const int target = io_recipe.add_step("operator", Point2i(2, in_row), of("operator", in_sign));
-	const int local = io_recipe.add_step("query_method", Point2i(3, in_row), of_method("Entity3D", "to_local"));
-	const int cell = io_recipe.add_step("query_method", Point2i(4, in_row), of_method("GridMap", "local_to_map"));
+	const int target = io_recipe.add_step("operator", Point2i(2, in_row), GraphRecipe::with("operator", in_sign));
+	const int local = io_recipe.add_step("query_method", Point2i(3, in_row), GraphRecipe::method_of("Entity3D", "to_local"));
+	const int cell = io_recipe.add_step("query_method", Point2i(4, in_row), GraphRecipe::method_of("GridMap", "local_to_map"));
 	io_recipe.wire(in_ray, 0, point, 0);
 	io_recipe.wire(in_ray, 0, normal, 0);
 	io_recipe.wire(normal, 0, half, 0);
@@ -224,14 +184,14 @@ int add_cell(GraphRecipe &io_recipe, int in_ray, int in_island, int in_row, cons
 // and the right button puts the chosen block against it.
 void write_building(GraphRecipe &io_recipe) {
 	io_recipe.add_function("_step");
-	const int entry = io_recipe.add_step("entry", Point2i(0, 0), of_tick());
-	const int ray = io_recipe.add_step("entity_at_path", Point2i(0, 2), of("path", "../Player/Camera/Ray"));
-	const int island = io_recipe.add_step("entity_at_path", Point2i(0, 3), of("path", "../Island"));
-	const int meets = io_recipe.add_step("query_method", Point2i(1, 1), of_method("RayCast3D", "is_colliding"));
+	const int entry = io_recipe.add_step("entry", Point2i(0, 0), GraphRecipe::taking("delta", Variant::FLOAT));
+	const int ray = io_recipe.add_step("entity_at_path", Point2i(0, 2), GraphRecipe::with("path", "../Player/Camera/Ray"));
+	const int island = io_recipe.add_step("entity_at_path", Point2i(0, 3), GraphRecipe::with("path", "../Island"));
+	const int meets = io_recipe.add_step("query_method", Point2i(1, 1), GraphRecipe::method_of("RayCast3D", "is_colliding"));
 	const int if_meets = io_recipe.add_step("branch", Point2i(2, 0));
-	const int left = io_recipe.add_step("input_action", Point2i(2, 1), of_press("break_block"));
+	const int left = io_recipe.add_step("input_action", Point2i(2, 1), GraphRecipe::pressed("break_block"));
 	const int if_left = io_recipe.add_step("branch", Point2i(3, 0));
-	const int right = io_recipe.add_step("input_action", Point2i(3, 2), of_press("place_block"));
+	const int right = io_recipe.add_step("input_action", Point2i(3, 2), GraphRecipe::pressed("place_block"));
 	const int if_right = io_recipe.add_step("branch", Point2i(4, 1));
 	io_recipe.wire(ray, 0, meets, 0);
 	io_recipe.wire(entry, 0, if_meets, 0);
@@ -242,15 +202,15 @@ void write_building(GraphRecipe &io_recipe) {
 	io_recipe.wire(right, 0, if_right, 1);
 
 	// An unwired argument goes by its position. The second is the item, and -1 is none.
-	Dictionary empty = of_method("GridMap", "set_cell_item");
+	Dictionary empty = GraphRecipe::method_of("GridMap", "set_cell_item");
 	empty["argument_1"] = -1;
 	const int take = io_recipe.add_step("call_method", Point2i(6, 0), empty);
 	io_recipe.wire(if_left, 0, take, 0);
 	io_recipe.wire(island, 0, take, 1);
 	io_recipe.wire(add_cell(io_recipe, ray, island, 4, "-"), 0, take, 2);
 
-	const int chosen = io_recipe.add_step("get", Point2i(5, 3), of("name", "block"));
-	const int put = io_recipe.add_step("call_method", Point2i(6, 1), of_method("GridMap", "set_cell_item"));
+	const int chosen = io_recipe.add_step("get", Point2i(5, 3), GraphRecipe::with("name", "block"));
+	const int put = io_recipe.add_step("call_method", Point2i(6, 1), GraphRecipe::method_of("GridMap", "set_cell_item"));
 	io_recipe.wire(if_right, 0, put, 0);
 	io_recipe.wire(island, 0, put, 1);
 	io_recipe.wire(add_cell(io_recipe, ray, island, 7, "+"), 0, put, 2);
@@ -264,25 +224,25 @@ void write_choosing(GraphRecipe &io_recipe) {
 		names.push_back(look.name);
 	}
 	io_recipe.add_function("_frame");
-	const int entry = io_recipe.add_step("entry", Point2i(0, 0), of_tick());
-	const int pressed = io_recipe.add_step("input_action", Point2i(0, 1), of_press("next_block"));
+	const int entry = io_recipe.add_step("entry", Point2i(0, 0), GraphRecipe::taking("delta", Variant::FLOAT));
+	const int pressed = io_recipe.add_step("input_action", Point2i(0, 1), GraphRecipe::pressed("next_block"));
 	const int if_pressed = io_recipe.add_step("branch", Point2i(1, 0));
-	const int current = io_recipe.add_step("get", Point2i(0, 2), of("name", "block"));
-	Dictionary one_more = of("operator", "+");
+	const int current = io_recipe.add_step("get", Point2i(0, 2), GraphRecipe::with("name", "block"));
+	Dictionary one_more = GraphRecipe::with("operator", "+");
 	one_more["b"] = 1;
 	const int next = io_recipe.add_step("operator", Point2i(1, 2), one_more);
-	Dictionary around = of("operator", "%");
+	Dictionary around = GraphRecipe::with("operator", "%");
 	around["b"] = int(BLOCK_COUNT);
 	const int wrapped = io_recipe.add_step("operator", Point2i(2, 2), around);
-	const int store = io_recipe.add_step("set", Point2i(2, 0), of("name", "block"));
-	const int list = io_recipe.add_step("constant", Point2i(2, 3), of("value", names));
+	const int store = io_recipe.add_step("set", Point2i(2, 0), GraphRecipe::with("name", "block"));
+	const int list = io_recipe.add_step("constant", Point2i(2, 3), GraphRecipe::with("value", names));
 	Dictionary element;
 	element["type"] = "Array";
 	element["method"] = "get";
 	const int name = io_recipe.add_step("query_builtin", Point2i(3, 3), element);
 	// A value step is worked out again at each read, so the label reads what was stored.
-	const int stored = io_recipe.add_step("get", Point2i(2, 4), of("name", "block"));
-	const int label = io_recipe.add_step("entity_at_path", Point2i(3, 2), of("path", "../Screen/Block"));
+	const int stored = io_recipe.add_step("get", Point2i(2, 4), GraphRecipe::with("name", "block"));
+	const int label = io_recipe.add_step("entity_at_path", Point2i(3, 2), GraphRecipe::with("path", "../Screen/Block"));
 	Dictionary text;
 	text["class"] = "Label";
 	text["property"] = "text";
@@ -314,7 +274,7 @@ Entity *DemoBlockIsland::build() {
 	Entity *builder = heap_new(Entity);
 	builder->set_name("Builder");
 	root->add_child(builder);
-	add_screen(root);
+	add_text(root);
 	return root;
 }
 

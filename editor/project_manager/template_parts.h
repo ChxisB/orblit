@@ -6,14 +6,17 @@
 #include "core/config/project_settings.h"
 #include "core/input/input_enums.h"
 #include "core/math/color.h"
+#include "core/math/vector2.h"
 #include "core/math/vector3.h"
 #include "core/os/keyboard.h"
 #include "core/string/ustring.h"
 #include "scene/resources/material.h"
 
+class CanvasLayer;
 class CharacterBody3D;
 class Entity;
 class Entity3D;
+class Label;
 class StaticBody3D;
 
 // The pieces more than one project template builds its scene from.
@@ -28,6 +31,9 @@ void add_daylight(Entity3D *in_root);
 CharacterBody3D *add_player(Entity3D *in_root);
 // The sampler reads the keys and the mouse and hands them to the controller.
 Entity *add_controller(CharacterBody3D *in_player, const char *in_class);
+// The layer the template's text sits on, and a line of text on it.
+CanvasLayer *add_screen(Entity3D *in_root);
+Label *add_label(CanvasLayer *in_screen, const String &in_name_arg, const String &in_text, const Point2 &in_at);
 
 // A second key may be Key::NONE.
 void add_key_action(ProjectSettings::CustomMap &out_settings, const String &in_name_arg, Key in_key, Key in_alternate = Key::NONE);
