@@ -530,6 +530,13 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 	_set_label_look(in_theme, "TemplateCardBlurb", in_palette.text_soft, "main", 12);
 	_set_label_space(in_theme, "TemplateCardBlurb", 0, 0);
 
+	// The template page has two sections, each with a title and a line under it. The space above the
+	// second section comes from the page, so the first title sits close under the lead.
+	_set_label_look(in_theme, "TemplateSectionTitle", in_palette.text, "bold", 17);
+	_set_label_space(in_theme, "TemplateSectionTitle", 0, 2);
+	_set_label_look(in_theme, "TemplateSectionNote", in_palette.text_soft, "main", 13);
+	_set_label_space(in_theme, "TemplateSectionNote", 0, 12);
+
 	// Cancel and Back are quiet beside the filled button for the next step.
 	in_theme->set_type_variation("PageGhostButton", "Button");
 	_set_button_states(in_theme, "PageGhostButton", _box(clear, clear, EDSCALE_RND(10), 13), _box(in_palette.raised, clear, EDSCALE_RND(10), 13), _box(in_palette.lifted, clear, EDSCALE_RND(10), 13));

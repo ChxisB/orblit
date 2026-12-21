@@ -37,6 +37,8 @@ TEST_FORCE_LINK(test_editor_new_project)
 class TestProjectFormAccessor {
 public:
 	static void show_step(ProjectForm *in_form, int in_step_arg) { in_form->_show_step(in_step_arg); }
+	static VBoxContainer *template_page(ProjectForm *in_form) { return in_form->template_container; }
+	static ProjectTemplateCard *template_card(ProjectForm *in_form, int in_index) { return in_form->template_cards[in_index]; }
 	static void set_path_invalid(ProjectForm *in_form, bool in_invalid) { _set(in_form, ProjectForm::INVALID_STATE_FLAG_PATH_INPUT, in_invalid); }
 	static void set_renderer_invalid(ProjectForm *in_form, bool in_invalid) { _set(in_form, ProjectForm::INVALID_STATE_FLAG_RENDERER_SELECT, in_invalid); }
 	static bool is_template_visible(ProjectForm *in_form) { return in_form->template_container->is_visible(); }
@@ -423,6 +425,43 @@ TEST_CASE("[Editor][NewProject] An offline editor asks before it fetches a start
 	heap_delete(form);
 	EditorSettings::get_singleton()->set_manually("network/connection/network_mode", old_mode);
 	DirAccess::remove_absolute(folder);
+}
+
+TEST_CASE("[Editor][NewProject] The template page keeps the demo games apart from the basics") {
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	VBoxContainer *page = TestProjectFormAccessor::template_page(form);
+	REQUIRE(page->get_child_count() == 2);
+
+	static const char *const titles[] = { "Basics", "Demo games" };
+	for (int i = 0; i < 2; i++) {
+		const Label *title = Object::cast_to<Label>(page->get_child(i)->get_child(0));
+		REQUIRE(title != nullptr);
+		CHECK(title->get_text() == titles[i]);
+	}
+	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
+		const bool demo = ProjectTemplates::is_download(ProjectTemplates::get_entry(i).id);
+		CHECK_MESSAGE(TestProjectFormAccessor::template_card(form, i)->get_parent()->get_parent() == page->get_child(demo ? 1 : 0), ProjectTemplates::get_entry(i).id);
+	}
+
+	heap_delete(form);
+}
+
+TEST_CASE("[Editor][NewProject] Each starter kit has a 16 by 9 screenshot built into the editor") {
+	int kits = 0;
+	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
+		const ProjectTemplates::Entry &entry = ProjectTemplates::get_entry(i);
+		if (entry.repo == nullptr) {
+			continue;
+		}
+		kits++;
+		const Ref<Image> picture = ProjectTemplateCard::load_picture(entry.repo);
+		REQUIRE_MESSAGE(picture.is_valid(), entry.id);
+		CHECK_MESSAGE(picture->get_width() >= 400, entry.id);
+		CHECK_MESSAGE(Math::abs(float(picture->get_width()) / picture->get_height() - 16.0f / 9.0f) < 0.02f, entry.id);
+	}
+	CHECK(kits == 6);
+	CHECK(ProjectTemplateCard::load_picture("no-such-kit").is_null());
 }
 
 TEST_CASE("[Editor][NewProject] The other modes show one page") {

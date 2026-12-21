@@ -10,6 +10,7 @@ class Button;
 class CheckBox;
 class CheckButton;
 class EditorFileDialog;
+class HFlowContainer;
 class HTTPRequest;
 class LineEdit;
 class ProjectTemplateCard;
@@ -119,6 +120,7 @@ private:
 	void _show_step(int in_step_arg);
 	void _fill_summary();
 	void _build_template_step();
+	HFlowContainer *_add_template_section(const char *in_title, const char *in_note);
 	void _build_renderer_step();
 	Button *_add_renderer_card(HBoxContainer *in_row_arg, const RendererOption &in_option);
 	void _build_summary();
