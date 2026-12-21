@@ -382,6 +382,8 @@ void OrblitBody3D::set_state(PS3DE::BodyState in_state_arg, const Variant &in_va
 				sleep_requested = true;
 				set_active(false);
 			} else {
+				// A body that had rested for long would sleep again at the next step.
+				still_time = 0.0;
 				set_active(true);
 			}
 		} break;

@@ -330,6 +330,8 @@ void OrblitBody2D::set_state(PS2DE::BodyState in_state_arg, const Variant &in_va
 				set_active(false);
 			} else {
 				if (mode != PS2DE::BODY_MODE_STATIC) {
+					// A body that had rested for long would sleep again at the next step.
+					still_time = 0.0;
 					set_active(true);
 				}
 			}

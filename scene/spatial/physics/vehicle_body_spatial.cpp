@@ -316,6 +316,10 @@ void VehicleWheel3D::register_members() {
 
 void VehicleWheel3D::set_engine_force(real_t in_engine_force) {
 	m_engineForce = in_engine_force;
+	// A parked car falls asleep, and a sleeping body takes no wheel forces.
+	if (in_engine_force != 0 && body) {
+		body->set_sleeping(false);
+	}
 }
 
 real_t VehicleWheel3D::get_engine_force() const {
@@ -979,6 +983,10 @@ void VehicleBody3D::_body_state_changed(PhysicsDirectBodyState3D *in_state_arg) 
 
 void VehicleBody3D::set_engine_force(real_t in_engine_force) {
 	engine_force = in_engine_force;
+	// A parked car falls asleep, and a sleeping body takes no wheel forces.
+	if (in_engine_force != 0) {
+		set_sleeping(false);
+	}
 	for (int i = 0; i < wheels.size(); i++) {
 		VehicleWheel3D &wheelInfo = *wheels[i];
 		if (wheelInfo.engine_traction) {

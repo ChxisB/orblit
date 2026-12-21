@@ -21,6 +21,7 @@ TEST_FORCE_LINK(test_editor_new_project)
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
+#include "scene/stage/http_request.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
@@ -31,9 +32,13 @@ TEST_FORCE_LINK(test_editor_new_project)
 #include "tests/signal_watcher.h"
 #include "tests/test_utils.h"
 
+#include "modules/zip/zip_packer.h"
+
 class TestProjectFormAccessor {
 public:
 	static void show_step(ProjectForm *in_form, int in_step_arg) { in_form->_show_step(in_step_arg); }
+	static VBoxContainer *template_page(ProjectForm *in_form) { return in_form->template_container; }
+	static ProjectTemplateCard *template_card(ProjectForm *in_form, int in_index) { return in_form->template_cards[in_index]; }
 	static void set_path_invalid(ProjectForm *in_form, bool in_invalid) { _set(in_form, ProjectForm::INVALID_STATE_FLAG_PATH_INPUT, in_invalid); }
 	static void set_renderer_invalid(ProjectForm *in_form, bool in_invalid) { _set(in_form, ProjectForm::INVALID_STATE_FLAG_RENDERER_SELECT, in_invalid); }
 	static bool is_template_visible(ProjectForm *in_form) { return in_form->template_container->is_visible(); }
@@ -46,6 +51,14 @@ public:
 	static void set_path(ProjectForm *in_form, const String &in_path) { in_form->project_path->set_text(in_path); }
 	static bool is_message_visible(ProjectForm *in_form) { return in_form->msg->is_visible(); }
 	static void validate(ProjectForm *in_form) { in_form->_validate_path(); }
+	static String kit_zip(ProjectForm *in_form, const String &in_id_arg) { return in_form->_get_kit_zip(in_id_arg); }
+	static void finish_download(ProjectForm *in_form, int in_result, int in_code) {
+		in_form->kit_request->emit_signal("request_completed", in_result, in_code, PackedStringArray(), PackedByteArray());
+	}
+	static String kit_ready(ProjectForm *in_form) { return in_form->kit_ready_id; }
+	static bool is_downloading(ProjectForm *in_form) { return in_form->_is_downloading(); }
+	static bool is_download_asked(ProjectForm *in_form) { return in_form->download_confirmation != nullptr && in_form->download_confirmation->is_visible(); }
+	static void agree_to_download(ProjectForm *in_form) { in_form->download_confirmation->get_ok_button()->emit_signal(SCENE_NAME(pressed)); }
 
 private:
 	static void _set(ProjectForm *in_form, ProjectForm::InvalidStateFlag p_flag, bool in_on) {
@@ -312,6 +325,143 @@ TEST_CASE("[Editor][NewProject] A project made from a template holds the templat
 		DirAccess::remove_file_or_error(folder.path_join(file));
 	}
 	DirAccess::remove_absolute(folder);
+}
+
+// What GitHub serves for a repository: one folder named after the repository and its branch.
+static void add_to_zip(const Ref<ZIPPacker> &in_packer, const String &in_name_arg, const String &in_text) {
+	REQUIRE(in_packer->start_file(in_name_arg) == OK);
+	REQUIRE(in_packer->write_file(in_text.to_utf8_buffer()) == OK);
+	REQUIRE(in_packer->close_file() == OK);
+}
+
+TEST_CASE("[Editor][NewProject] A starter kit installs from its downloaded zip under the typed name") {
+	const String folder = TestUtils::get_temp_path("new_project_kit");
+	DirAccess::make_dir_recursive_absolute(folder);
+
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	form->choose_template("drone_yard");
+	TestProjectFormAccessor::set_name(form, "Yard Test");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+
+	const String zip = TestProjectFormAccessor::kit_zip(form, "drone_yard");
+	Ref<ZIPPacker> packer;
+	packer.instantiate();
+	REQUIRE(packer->open(zip, ZIPPacker::APPEND_CREATE) == OK);
+	add_to_zip(packer, "project.orblit", "config_version=5\n\n[application]\n\nconfig/name=\"Drone yard\"\n");
+	add_to_zip(packer, "main.oscn", "scene");
+	add_to_zip(packer, "sounds/shot.wav", "sound");
+	REQUIRE(packer->close() == OK);
+
+	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_SUCCESS, 200);
+
+	CHECK(FileAccess::exists(folder.path_join("main.oscn")));
+	CHECK(FileAccess::exists(folder.path_join("sounds/shot.wav")));
+	CHECK_MESSAGE(TestProjectFormAccessor::kit_ready(form).is_empty(), "The zip serves one install.");
+	CHECK_FALSE(FileAccess::exists(zip));
+
+	Ref<ConfigFile> config;
+	config.instantiate();
+	REQUIRE(config->load(folder.path_join("project.orblit")) == OK);
+	CHECK(String(config->get_value("application", "config/name")) == "Yard Test");
+
+	heap_delete(form);
+	for (const char *file : { "project.orblit", "main.oscn", "sounds/shot.wav" }) {
+		DirAccess::remove_file_or_error(folder.path_join(file));
+	}
+	DirAccess::remove_absolute(folder.path_join("sounds"));
+	DirAccess::remove_absolute(folder);
+}
+
+TEST_CASE("[Editor][NewProject] A download that fails warns, keeps the form ready and installs nothing") {
+	const String folder = TestUtils::get_temp_path("new_project_kit_failed");
+	DirAccess::make_dir_recursive_absolute(folder);
+
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	form->choose_template("night_ridge");
+	TestProjectFormAccessor::set_name(form, "Failed Test");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+
+	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_SUCCESS, 404);
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK(TestProjectFormAccessor::is_message_visible(form));
+	CHECK_MESSAGE(form->is_ready(), "A failed download can be tried again without editing a field.");
+	CHECK(TestProjectFormAccessor::kit_ready(form).is_empty());
+
+	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_CANT_CONNECT, 0);
+	CHECK(form->is_ready());
+	CHECK_FALSE(FileAccess::exists(folder.path_join("project.orblit")));
+
+	heap_delete(form);
+	DirAccess::remove_absolute(folder);
+}
+
+TEST_CASE("[Editor][NewProject] An offline editor asks before it fetches a starter kit") {
+	const String folder = TestUtils::get_temp_path("new_project_kit_offline");
+	DirAccess::make_dir_recursive_absolute(folder);
+	const Variant old_mode = EditorSettings::get_singleton()->get("network/connection/network_mode");
+	EditorSettings::get_singleton()->set_manually("network/connection/network_mode", EditorSettings::NETWORK_OFFLINE);
+
+	ProjectForm *form = heap_new(ProjectForm);
+	Stage::get_singleton()->get_root()->add_child(form);
+	// The form hands its file dialog to the stage in a deferred call, and the dialog leaks if that call never runs.
+	Stage::get_singleton()->process(0);
+	form->set_mode(ProjectForm::MODE_NEW);
+	form->choose_template("quay_clash");
+	TestProjectFormAccessor::set_name(form, "Offline Test");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+	form->next();
+
+	CHECK(TestProjectFormAccessor::is_download_asked(form));
+	CHECK_FALSE(TestProjectFormAccessor::is_downloading(form));
+	CHECK(form->get_step() == ProjectForm::STEP_CREATE);
+	CHECK_FALSE(FileAccess::exists(folder.path_join("project.orblit")));
+	CHECK_MESSAGE(int(EditorSettings::get_singleton()->get("network/connection/network_mode")) == EditorSettings::NETWORK_OFFLINE, "The setting stays as it was.");
+
+	heap_delete(form);
+	EditorSettings::get_singleton()->set_manually("network/connection/network_mode", old_mode);
+	DirAccess::remove_absolute(folder);
+}
+
+TEST_CASE("[Editor][NewProject] The template page keeps the demo games apart from the basics") {
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	VBoxContainer *page = TestProjectFormAccessor::template_page(form);
+	REQUIRE(page->get_child_count() == 2);
+
+	static const char *const titles[] = { "Basics", "Demo games" };
+	for (int i = 0; i < 2; i++) {
+		const Label *title = Object::cast_to<Label>(page->get_child(i)->get_child(0));
+		REQUIRE(title != nullptr);
+		CHECK(title->get_text() == titles[i]);
+	}
+	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
+		const bool demo = ProjectTemplates::is_download(ProjectTemplates::get_entry(i).id);
+		CHECK_MESSAGE(TestProjectFormAccessor::template_card(form, i)->get_parent()->get_parent() == page->get_child(demo ? 1 : 0), ProjectTemplates::get_entry(i).id);
+	}
+
+	heap_delete(form);
+}
+
+TEST_CASE("[Editor][NewProject] Each starter kit has a 16 by 9 screenshot built into the editor") {
+	int kits = 0;
+	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
+		const ProjectTemplates::Entry &entry = ProjectTemplates::get_entry(i);
+		if (entry.repo == nullptr) {
+			continue;
+		}
+		kits++;
+		const Ref<Image> picture = ProjectTemplateCard::load_picture(entry.repo);
+		REQUIRE_MESSAGE(picture.is_valid(), entry.id);
+		CHECK_MESSAGE(picture->get_width() >= 400, entry.id);
+		CHECK_MESSAGE(Math::abs(float(picture->get_width()) / picture->get_height() - 16.0f / 9.0f) < 0.02f, entry.id);
+	}
+	CHECK(kits == 6);
+	CHECK(ProjectTemplateCard::load_picture("no-such-kit").is_null());
 }
 
 TEST_CASE("[Editor][NewProject] The other modes show one page") {
