@@ -7,6 +7,13 @@ Import("env")
 
 files = [
     "os_macos.mm",
+    "os_macos_fonts.mm",
+    "os_macos_font_traits.cpp",
+    "os_macos_process.mm",
+    "os_macos_runloop.mm",
+    "os_macos_sandbox.mm",
+    "os_macos_shell_env.cpp",
+    "os_macos_version.cpp",
     "application.mm",
     "application_delegate.mm",
     "crash_handler_macos.mm",
