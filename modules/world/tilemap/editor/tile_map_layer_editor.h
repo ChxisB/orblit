@@ -4,6 +4,7 @@
 #pragma once
 
 #include "tile_atlas_view.h"
+#include "tile_map_layer_editor_rules.h"
 
 #include "core/math/random_pcg.h"
 #include "core/os/thread.h"
@@ -44,6 +45,18 @@ class TileMapLayerSubEditorPlugin : public Object {
 protected:
 	ObjectID edited_tile_map_layer_id;
 	TileMapLayer *_get_edited_layer() const;
+
+	// The layer being edited with its tile set. It is false when either one is missing.
+	struct EditedTiles {
+		TileMapLayer *layer = nullptr;
+		Ref<TileSet> tile_set;
+		explicit operator bool() const { return layer && !tile_set.is_null(); }
+	};
+	EditedTiles _get_edited_tiles() const;
+
+	// Maps a point of the canvas viewport into the local space of the layer.
+	Vector2 _to_layer_space(const TileMapLayer *in_layer, const Vector2 &in_viewport_pos) const;
+
 	static void _add_to_output_if_tile_changed(HashMap<Vector2i, TileMapCell> &in_output, const TileMapLayer *in_layer, Vector2i in_coords, const TileMapCell &in_cell);
 
 public:
@@ -111,6 +124,19 @@ private:
 	void _on_random_tile_checkbox_toggled(bool in_pressed);
 	void _on_scattering_spinbox_changed(double in_value);
 
+	Button *_add_tool_button(const Ref<Shortcut> &in_shortcut, const String &in_name);
+	Button *_add_setting_toggle(const Ref<Shortcut> &in_shortcut, const String &in_tooltip, const String &in_name);
+	Button *_add_transform_button(const Ref<Shortcut> &in_shortcut, TileTransformType in_type, const String &in_name);
+	void _build_tool_buttons();
+	void _build_tool_settings();
+	void _build_scatter_controls();
+	void _build_tiles_panel();
+	void _build_source_sort_button();
+	void _build_sources_list();
+	void _build_atlas_controls();
+	void _build_scene_list();
+	void _build_patterns_panel();
+
 	void _update_toolbar();
 	void _update_transform_buttons();
 	void _set_transform_buttons_state(const Vector<Button *> &in_enabled_buttons, const Vector<Button *> &in_disabled_buttons, const String &in_why_disabled);
@@ -137,11 +163,54 @@ private:
 	Vector2 drag_last_mouse_pos;
 	HashMap<Vector2i, TileMapCell> drag_modified;
 
+	// The cells a stroke paints. The pattern is the erase pattern while erasing.
+	struct Brush {
+		EditedTiles edited;
+		Ref<TileMapPattern> pattern;
+	};
+
 	TileMapCell _pick_random_tile(Ref<TileMapPattern> in_pattern);
+	HashMap<Vector2i, TileMapCell> _draw_random_line(const Brush &in_brush, const Vector2 &in_from_mouse_pos, const Vector2 &in_to_mouse_pos);
+	HashMap<Vector2i, TileMapCell> _draw_pattern_line(const Brush &in_brush, const Vector2 &in_start_drag_mouse_pos, const Vector2 &in_from_mouse_pos, const Vector2 &in_to_mouse_pos);
+	TileMapCell _bucket_cell_at(const Brush &in_brush, const Vector2i &in_coords, const Vector2i &in_origin, bool in_erase);
 	HashMap<Vector2i, TileMapCell> _draw_line(Vector2 in_start_drag_mouse_pos, Vector2 in_from_mouse_pos, Vector2 in_to_mouse_pos, bool in_erase);
 	HashMap<Vector2i, TileMapCell> _draw_rect(Vector2i in_start_cell, Vector2i in_end_cell, bool in_erase);
 	HashMap<Vector2i, TileMapCell> _draw_bucket_fill(Vector2i in_coords, bool in_contiguous, bool in_erase);
 	void _stop_dragging();
+
+	// What the overlay shows for a stroke that is about to be painted.
+	struct StrokePreview {
+		HashMap<Vector2i, TileMapCell> cells;
+		bool expand_grid = false;
+		bool is_rect = false;
+	};
+	void _draw_selection_outline(Control *in_overlay, const Ref<TileSet> &in_tile_set, const Transform2D &in_xform);
+	void _draw_pick_area(Control *in_overlay, const EditedTiles &in_edited, const Transform2D &in_xform, const Vector2 &in_mouse_pos);
+	void _draw_select_area(Control *in_overlay, const EditedTiles &in_edited, const Transform2D &in_xform, const Vector2 &in_mouse_pos);
+	HashMap<Vector2i, TileMapCell> _preview_selection_move(const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	HashMap<Vector2i, TileMapCell> _preview_paste(const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	StrokePreview _preview_stroke(const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	void _draw_preview_tile(Control *in_overlay, const EditedTiles &in_edited, const Transform2D &in_xform, const KeyValue<Vector2i, TileMapCell> &in_cell);
+
+	bool _handle_edit_shortcut(TileMapLayer *in_layer, const Ref<InputEvent> &in_event);
+	void _copy_selection_to_clipboard(TileMapLayer *in_layer);
+	void _delete_selected_tiles(TileMapLayer *in_layer);
+	bool _press_viewport_shortcut_button(const Ref<InputEvent> &in_event);
+	bool _on_canvas_mouse_motion(const EditedTiles &in_edited, const Ref<InputEventMouseMotion> &in_event);
+	bool _on_canvas_mouse_button(const EditedTiles &in_edited, const Ref<InputEventMouseButton> &in_event);
+	void _start_drag_from_press(const EditedTiles &in_edited, const Ref<InputEventMouseButton> &in_event, const Vector2 &in_mouse_pos);
+	void _start_select_drag(const EditedTiles &in_edited, const Ref<InputEventMouseButton> &in_event, const Vector2 &in_mouse_pos);
+	void _start_stroke(const EditedTiles &in_edited, const Vector2 &in_mouse_pos);
+	void _begin_drag(DragType in_type, const Vector2 &in_mouse_pos);
+	void _fill_bucket_along_line(const EditedTiles &in_edited, const Vector2 &in_mouse_pos);
+	TileMapLayerEditorRules::Tool _pressed_tool() const;
+	void _commit_select_drag(TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	void _commit_move_drag(TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	void _drop_selection_on_patterns(TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set);
+	void _commit_selection_move(TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	void _commit_pick_drag(TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	void _select_source_in_list(int in_source_id);
+	void _commit_paste_drag(TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
 
 	void _apply_transform(TileTransformType in_type_arg);
 	int _get_transformed_alternative(int in_alternative_id, TileTransformType in_transform);
@@ -158,6 +227,25 @@ private:
 
 	RandomPCG pattern_rng;
 	uint64_t rng_base_state = 0;
+
+	// The atlas of the source that is selected in the list, or nothing when there is none.
+	struct ActiveAtlas {
+		int source_id = TileSet::INVALID_SOURCE;
+		TileSetAtlasSource *atlas = nullptr;
+		explicit operator bool() const { return atlas != nullptr; }
+	};
+	ActiveAtlas _get_active_atlas() const;
+	void _draw_atlas_selection(const ActiveAtlas &in_active);
+	void _draw_atlas_drag_rect(const TileSetAtlasSource *in_atlas);
+	void _press_atlas_tile(const ActiveAtlas &in_active, bool in_extend);
+	void _release_atlas_drag(const ActiveAtlas &in_active, bool in_extend);
+	void _toggle_tile_set_selection(const TileMapCell &in_cell, bool in_extend);
+	void _append_source_to_selection_pattern(const Ref<TileSet> &in_tile_set, int in_source_id, const List<const TileMapCell *> &in_cells, int &io_vertical_offset);
+	void _add_pattern_to_tile_set(const Ref<TileSet> &in_tile_set, const Ref<TileMapPattern> &in_pattern);
+	void _add_scene_tile_item(TileSetScenesCollectionSource *in_source, int in_source_id, int in_index);
+	void _show_only_source_view(Control *in_view);
+	void _restore_source_selection(int in_old_source);
+	void _clear_selection_state();
 
 	void _update_selection_pattern_from_tilemap_selection();
 	void _update_selection_pattern_from_tileset_tiles_selection();
@@ -293,11 +381,33 @@ private:
 	// Painting
 	HashMap<Vector2i, TileMapCell> _draw_terrain_path_or_connect(const Vector<Vector2i> &in_to_paint, int in_terrain_set, int in_terrain, bool in_connect) const;
 	HashMap<Vector2i, TileMapCell> _draw_terrain_pattern(const Vector<Vector2i> &in_to_paint, int in_terrain_set, TileSet::TerrainsPattern in_terrains_pattern) const;
+	HashMap<Vector2i, TileMapCell> _cells_from_terrain_fill(const EditedTiles &in_edited, const Vector<Vector2i> &in_painted, int in_terrain_set, const HashMap<Vector2i, TileSet::TerrainsPattern> &in_fill) const;
+	HashMap<Vector2i, TileMapCell> _draw_terrain_cells(const Ref<TileSet> &in_tile_set, const Vector<Vector2i> &in_cells, bool in_erase, bool in_path_connects) const;
+	void _pick_terrain_at(const TileMapLayer *in_layer, const Ref<TileSet> &in_tile_set, const Vector2 &in_mouse_pos);
+	TreeItem *_find_terrain_item(const TileSet::TerrainsPattern &in_pattern, int &out_terrain_set);
+	void _select_pattern_in_list(const Ref<TileSet> &in_tile_set, const TileSet::TerrainsPattern &in_pattern, int in_terrain_set);
 	HashMap<Vector2i, TileMapCell> _draw_line(Vector2i in_start_cell, Vector2i in_end_cell, bool in_erase);
 	HashMap<Vector2i, TileMapCell> _draw_rect(Vector2i in_start_cell, Vector2i in_end_cell, bool in_erase);
 	RBSet<Vector2i> _get_cells_for_bucket_fill(Vector2i in_coords, bool in_contiguous);
 	HashMap<Vector2i, TileMapCell> _draw_bucket_fill(Vector2i in_coords, bool in_contiguous, bool in_erase);
 	void _stop_dragging();
+
+	bool _press_viewport_shortcut_button(const Ref<InputEvent> &in_event);
+	bool _on_canvas_mouse_motion(const EditedTiles &in_edited, const Ref<InputEventMouseMotion> &in_event);
+	bool _on_canvas_mouse_button(const EditedTiles &in_edited, const Ref<InputEventMouseButton> &in_event);
+	bool _start_drag_from_press(const EditedTiles &in_edited, const Ref<InputEventMouseButton> &in_event, const Vector2 &in_mouse_pos);
+	bool _has_paintable_selection() const;
+	void _begin_drag(DragType in_type, const Vector2 &in_mouse_pos);
+	TileMapLayerEditorRules::Tool _pressed_tool() const;
+
+	// What the overlay shows for the cells that are about to be painted.
+	struct CellPreview {
+		RBSet<Vector2i> cells;
+		bool expand_grid = false;
+		bool is_rect = false;
+	};
+	CellPreview _preview_cells(const EditedTiles &in_edited, const Vector2 &in_mouse_pos);
+	void _draw_preview_shapes(Control *in_overlay, const Ref<TileSet> &in_tile_set, const Transform2D &in_xform, const RBSet<Vector2i> &in_cells);
 
 	enum SelectedType {
 		SELECTED_TYPE_CONNECT = 0,
@@ -322,6 +432,13 @@ private:
 	// Cache.
 	LocalVector<LocalVector<RBSet<TileSet::TerrainsPattern>>> per_terrain_terrains_patterns;
 	List<BaseButton *> viewport_shortcut_buttons;
+
+	Button *_add_tool_button(const Ref<Shortcut> &in_shortcut, const String &in_name);
+	Button *_add_setting_toggle(const Ref<Shortcut> &in_shortcut, const String &in_name);
+	void _build_terrain_panel();
+	void _build_toolbar();
+	void _add_mode_item(const Ref<Texture2D> &in_icon, const String &in_tooltip, SelectedType in_type);
+	void _add_pattern_items(const Ref<TileSet> &in_tile_set, int in_terrain_set, int in_terrain_id);
 
 	// Update functions.
 	void _update_terrains_cache();
@@ -348,6 +465,14 @@ class TileMapLayerEditor : public EditorDock {
 	ORBLIT_CLASS(TileMapLayerEditor, EditorDock);
 
 private:
+	// What the overlay needs to know about the edited layer to draw over it.
+	struct OverlayView {
+		const TileMapLayer *layer = nullptr;
+		Ref<TileSet> tile_set;
+		Transform2D xform;
+		float fade = 0.0f;
+	};
+
 	bool tile_map_layer_changed_needs_update = false;
 
 	ObjectID edited_tile_map_layer_id;
@@ -358,9 +483,16 @@ private:
 	void _find_tile_map_layers_in_scene(Entity *in_current, const Entity *in_owner, Vector<TileMapLayer *> &out_list) const;
 	void _update_tile_map_layers_in_scene_list_cache();
 	void _node_change(Entity *in_node_arg);
+	void _watch_stage(bool in_watch);
+	void _watch_layer(TileMapLayer *in_layer, bool in_watch);
 
 	Control *custom_overlay = nullptr;
+	void _create_overlay(Control *in_parent);
 	void _draw_overlay();
+	void _draw_invalid_tiles(const OverlayView &in_view);
+	void _draw_missing_tile_marker(const OverlayView &in_view, const Vector2i &in_coords, const Color &in_color);
+	[[nodiscard]] Rect2i _get_grid_rect(const OverlayView &in_view) const;
+	void _draw_grid(const OverlayView &in_view);
 
 	// Vector to keep plugins.
 	Vector<TileMapLayerSubEditorPlugin *> tile_map_editor_plugins;
@@ -389,6 +521,7 @@ private:
 
 	Button *toggle_grid_button = nullptr;
 	void _on_grid_toggled(bool in_pressed);
+	void _sync_toggle_buttons();
 
 	enum {
 		ADVANCED_MENU_REPLACE_WITH_PROXIES,
@@ -402,7 +535,10 @@ private:
 	PanelContainer *tabs_panel = nullptr;
 	LocalVector<TileMapLayerSubEditorPlugin::TabData> tabs_data;
 	LocalVector<TileMapLayerSubEditorPlugin *> tabs_plugins;
+	[[nodiscard]] const char *_get_cant_edit_reason() const;
 	void _update_bottom_panel();
+	void _show_toolbars_of_tab(int in_tab);
+	void _show_panel_of_current_tab();
 
 	// TileMap.
 	Ref<Texture2D> missing_tile_texture;
@@ -411,13 +547,26 @@ private:
 	// CallBack.
 	void _tile_map_layer_changed();
 	void _tab_changed(int in_tab_changed);
+	void _on_visibility_changed();
+	void _update_theme_icons();
+	void _refresh_after_layer_change();
+	void _release_left_button();
 
 	// Updates.
 	void _layers_select_next_or_previous(bool in_next);
 
+	// Building the dock.
+	void _configure_dock();
+	void _build_tab_bar();
+	void _build_toolbars();
+	void _build_layer_selector();
+	void _build_view_controls();
+	void _build_edit_area();
+	void _orient_toolbars(bool in_is_vertical);
+	void _place_tabs_panel(bool in_is_vertical);
+
 protected:
 	void _notification(int in_what);
-	void _draw_shape(Control *in_control, Rect2 in_region_arg, TileSet::TileShape in_shape, TileSet::TileOffsetAxis in_offset_axis, Color in_color);
 	virtual void update_layout(DockLayout in_layout, int in_slot) override;
 
 public:
