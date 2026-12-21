@@ -31,7 +31,9 @@ Ref<VisualShaderNode> VisualShaderEditor::_instantiate_option(const AddOption &i
 
 	StringName base_type = in_option.type;
 	if (!in_option.is_native) {
-		RETURN_VALUE_IF(in_option.script.is_null(), Ref<VisualShaderNode>());
+		if (in_option.script.is_null()) {
+			return Ref<VisualShaderNode>();
+		}
 		base_type = in_option.script->get_instance_base_type();
 	}
 	VisualShaderNode *created = Object::cast_to<VisualShaderNode>(ClassRegistry::instantiate(base_type));
@@ -138,7 +140,9 @@ void VisualShaderEditor::_add_node(int in_idx_arg, const Vector<Variant> &in_ops
 	NewNodeInfo node;
 	node.type = get_current_shader_type();
 	node.vsnode = _instantiate_option(add_options[in_idx_arg], in_ops);
-	RETURN_IF(node.vsnode.is_null());
+	if (node.vsnode.is_null()) {
+		return;
+	}
 	node.expression = Object::cast_to<VisualShaderNodeExpression>(node.vsnode.ptr());
 	node.is_reroute = Ref<VisualShaderNodeReroute>(node.vsnode).is_valid();
 

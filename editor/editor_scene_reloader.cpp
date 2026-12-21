@@ -26,7 +26,9 @@ bool EditorSceneReloader::cache_instance_prefabs() {
 			Error error = OK;
 			const Ref<Prefab> prefab = ResourceLoader::load(instance.instance_path, "", ResourceFormatLoader::CACHE_MODE_REPLACE, &error);
 			RETURN_VALUE_IF(error != OK, false);
-			RETURN_VALUE_IF(prefab.is_null(), false);
+			if (prefab.is_null()) {
+				return false;
+			}
 			prefab_cache[instance.instance_path] = prefab;
 		}
 	}
@@ -100,7 +102,9 @@ Entity *EditorSceneReloader::instantiate_replacement(Entity *in_edited_scene, co
 	Entity *original = in_instance.original_node;
 	Ref<Prefab> base_prefab;
 	const Ref<Prefab> current_prefab = load_inheritance_chain(original, in_instance.instance_path, base_prefab);
-	RETURN_VALUE_IF(current_prefab.is_null(), nullptr);
+	if (current_prefab.is_null()) {
+		return nullptr;
+	}
 
 	// Instantiating early lets the caches that SceneState clears on load be rebuilt.
 	Entity *instance = instantiate_from_inherited_scene(in_edited_scene, original, in_instance.instance_path);

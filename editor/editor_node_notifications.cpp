@@ -122,11 +122,15 @@ void EditorNode::_on_translation_changed() {
 }
 
 void EditorNode::_advance_update_spinner() {
-	RETURN_IF(!update_spinner->is_visible());
+	if (!update_spinner->is_visible()) {
+		return;
+	}
 
 	const uint64_t frame = Engine::get_singleton()->get_frames_drawn();
 	const uint64_t tick = OS::get_singleton()->get_ticks_msec();
-	RETURN_IF(frame == update_spinner_step_frame || tick - update_spinner_step_msec <= SPINNER_FRAME_MSEC);
+	if (frame == update_spinner_step_frame || tick - update_spinner_step_msec <= SPINNER_FRAME_MSEC) {
+		return;
+	}
 
 	update_spinner_step = (update_spinner_step + 1) % SPINNER_FRAME_COUNT;
 	update_spinner_step_msec = tick;
@@ -238,7 +242,9 @@ void EditorNode::_record_default_bottom_docks() {
 
 // A project created by `touch project.orblit` has an empty file, and saving gives it the default settings.
 void EditorNode::_save_project_after_open() {
-	RETURN_IF(cmdline_mode);
+	if (cmdline_mode) {
+		return;
+	}
 
 	ProjectSettings *project = ProjectSettings::get_singleton();
 	const String settings_path = project->get_resource_path().path_join("project.orblit");
@@ -304,7 +310,9 @@ void EditorNode::_on_focus_out() {
 void EditorNode::_refresh_file_extension_sets() {
 	const HashSet<String> text_files = split_extension_setting("docks/filesystem/textfile_extensions");
 	const HashSet<String> other_files = split_extension_setting("docks/filesystem/other_file_extensions");
-	RETURN_IF(text_files == textfile_extensions && other_files == other_file_extensions);
+	if (text_files == textfile_extensions && other_files == other_file_extensions) {
+		return;
+	}
 
 	textfile_extensions = text_files;
 	other_file_extensions = other_files;

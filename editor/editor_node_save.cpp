@@ -112,7 +112,9 @@ void reset_animation_mixers(const Entity *in_node, List<MixerBackup> &out_backup
 		Entity *child = in_node->get_child(i);
 		AnimationMixer *mixer = Object::cast_to<AnimationMixer>(child);
 		if (mixer && mixer->is_active() && mixer->is_reset_on_save_enabled() && mixer->can_apply_reset()) {
-			CONTINUE_IF(is_reset_by_its_player(mixer));
+			if (is_reset_by_its_player(mixer)) {
+				continue;
+			}
 			const Ref<AnimatedValuesBackup> backup = mixer->apply_reset();
 			if (backup.is_valid()) {
 				out_backups.push_back(MixerBackup(mixer, backup));
@@ -129,7 +131,9 @@ HashSet<String> collect_edited_resource_files() {
 
 	HashSet<String> files;
 	for (const Ref<Resource> &resource : cached) {
-		CONTINUE_IF(!resource->is_edited());
+		if (!resource->is_edited()) {
+			continue;
+		}
 		const String path = resource->get_path();
 		if (path.begins_with("res://")) {
 			// A subresource is saved with the file that holds it.
@@ -146,7 +150,9 @@ HashSet<String> collect_edited_resource_files() {
 void EditorNode::_save_editor_states(const String &in_file, int in_idx_arg) {
 	Entity *scene = editor_data.get_edited_scene_root(in_idx_arg);
 	const bool is_current = in_idx_arg < 0 || editor_data.get_edited_scene() == in_idx_arg;
-	RETURN_IF(is_current && !scene);
+	if (is_current && !scene) {
+		return;
+	}
 
 	Ref<ConfigFile> states;
 	states.instantiate();
@@ -170,7 +176,9 @@ void EditorNode::_save_editor_states(const String &in_file, int in_idx_arg) {
 }
 
 bool EditorNode::_find_and_save_resource(Ref<Resource> in_res, HashMap<Ref<Resource>, bool> &processed, int32_t flags) {
-	RETURN_VALUE_IF(in_res.is_null(), false);
+	if (in_res.is_null()) {
+		return false;
+	}
 	if (const bool *known = processed.getptr(in_res)) {
 		return *known;
 	}
@@ -202,7 +210,9 @@ bool EditorNode::_find_and_save_edited_subresources(Object *obj, HashMap<Ref<Res
 	List<PropertyInfo> properties;
 	obj->get_property_list(&properties);
 	for (const PropertyInfo &property : properties) {
-		CONTINUE_IF(!(property.usage & PROPERTY_USAGE_STORAGE));
+		if (!(property.usage & PROPERTY_USAGE_STORAGE)) {
+			continue;
+		}
 		if (property.type == Variant::OBJECT) {
 			visit(obj->get(property.name));
 		} else if (property.type == Variant::ARRAY) {
@@ -256,7 +266,9 @@ void EditorNode::_write_scene_thumbnail(const String &in_file, int in_idx_arg) {
 
 	save_scene_progress->step(TTR("Creating Thumbnail"), 1);
 	Ref<Image> image = _capture_scene_image(counts.canvas_items, counts.spatials);
-	RETURN_IF(image.is_null() || image->get_width() <= 0 || image->get_height() <= 0);
+	if (image.is_null() || image->get_width() <= 0 || image->get_height() <= 0) {
+		return;
+	}
 	image = image->duplicate();
 
 	// A view shows the saved scene only while its tab and its screen are open. A hidden view keeps an old frame.
@@ -313,9 +325,13 @@ int EditorNode::_save_external_resources(bool in_also_save_external_data) {
 	for (const String &path : collect_edited_resource_files()) {
 		const Ref<Resource> resource = ResourceCache::get_ref(path);
 		// The resource may have been freed by another thread since the walk.
-		CONTINUE_IF(resource.is_null());
+		if (resource.is_null()) {
+			continue;
+		}
 		// Saving a prefab here would break the editor, so scenes only save through their own path.
-		CONTINUE_IF(Ref<Prefab>(resource).is_valid());
+		if (Ref<Prefab>(resource).is_valid()) {
+			continue;
+		}
 
 		script_was_saved = script_was_saved || Ref<Script>(resource).is_valid();
 		ResourceSaver::save(resource, resource->get_path(), flags);
@@ -437,7 +453,9 @@ void EditorNode::save_before_run() {
 }
 
 void EditorNode::try_autosave() {
-	RETURN_IF(!bool(GET_EDITOR_SETTING("run/auto_save/save_before_running")));
+	if (!bool(GET_EDITOR_SETTING("run/auto_save/save_before_running"))) {
+		return;
+	}
 
 	// Only a scene that has a path can be saved without asking.
 	const Entity *scene = editor_data.get_edited_scene_root();
@@ -455,7 +473,9 @@ void EditorNode::restart_editor(bool in_goto_project_manager) {
 void EditorNode::_save_all_scenes() {
 	scenes_to_save_as.clear(); // A cancelled save may have left entries behind.
 	for (int i = 0; i < editor_data.get_edited_scene_count(); i++) {
-		CONTINUE_IF(!is_scene_unsaved(i));
+		if (!is_scene_unsaved(i)) {
+			continue;
+		}
 
 		const Entity *scene = editor_data.get_edited_scene_root(i);
 		RETURN_IF_NULL(scene);
@@ -478,7 +498,9 @@ void EditorNode::_save_all_scenes() {
 void EditorNode::_mark_unsaved_scenes() {
 	for (int i = 0; i < editor_data.get_edited_scene_count(); i++) {
 		const Entity *scene = editor_data.get_edited_scene_root(i);
-		CONTINUE_IF(!scene);
+		if (!scene) {
+			continue;
+		}
 		// A scene whose file is gone counts as unsaved.
 		const String path = scene->get_scene_file_path();
 		if (!path.is_empty() && !FileAccess::exists(path)) {
@@ -491,8 +513,12 @@ void EditorNode::_mark_unsaved_scenes() {
 
 bool EditorNode::is_scene_unsaved(int in_idx_arg) {
 	const Entity *scene = editor_data.get_edited_scene_root(in_idx_arg);
-	RETURN_VALUE_IF(!scene, false);
-	RETURN_VALUE_IF(EditorUndoRedoManager::get_singleton()->is_history_unsaved(editor_data.get_scene_history_id(in_idx_arg)), true);
+	if (!scene) {
+		return false;
+	}
+	if (EditorUndoRedoManager::get_singleton()->is_history_unsaved(editor_data.get_scene_history_id(in_idx_arg))) {
+		return true;
+	}
 
 	// A built-in resource of the scene can have changes that the history does not know about.
 	const String &scene_path = scene->get_scene_file_path();

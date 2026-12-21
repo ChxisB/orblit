@@ -71,7 +71,9 @@ void EditorNode::_update_layouts_menu() {
 	const Ref<ConfigFile> layouts = read_saved_layouts(err);
 	overridden_default_layout = err == OK && layouts->has_section("Default");
 	editor_layouts->add_shortcut(ED_SHORTCUT("layout/default", overridden_default_layout ? TTRC("Default (Overridden)") : TTRC("Default")), LAYOUT_DEFAULT);
-	RETURN_IF(err != OK);
+	if (err != OK) {
+		return;
+	}
 
 	// Sections with a slash belong to a layout, such as its dock settings, and are not layouts themselves.
 	for (const String &name : layouts->get_sections()) {
@@ -107,7 +109,9 @@ void EditorNode::_layout_menu_option(int in_id_arg) {
 }
 
 void EditorNode::_apply_layout_save(const String &in_name) {
-	RETURN_IF(in_name.is_empty());
+	if (in_name.is_empty()) {
+		return;
+	}
 
 	Error err = OK;
 	Ref<ConfigFile> layouts = read_saved_layouts(err);
@@ -151,7 +155,9 @@ void EditorNode::_apply_layout_delete(const String &in_name) {
 }
 
 void EditorNode::_save_editor_layout() {
-	RETURN_IF(!load_editor_layout_done);
+	if (!load_editor_layout_done) {
+		return;
+	}
 
 	// An existing file is loaded first, so the sections this function does not write stay as they were.
 	Ref<ConfigFile> config;
@@ -228,7 +234,9 @@ void EditorNode::_load_central_editor_layout_from_config(Ref<ConfigFile> in_conf
 
 void EditorNode::_save_window_settings_to_config(Ref<ConfigFile> in_layout, const String &in_section) {
 	Window *window = get_window();
-	RETURN_IF(!window);
+	if (!window) {
+		return;
+	}
 
 	in_layout->set_value(in_section, "screen", window->get_current_screen());
 	switch (window->get_mode()) {
@@ -255,9 +263,15 @@ void EditorNode::_save_window_settings_to_config(Ref<ConfigFile> in_layout, cons
 }
 
 void EditorNode::_load_open_scenes_from_config(Ref<ConfigFile> in_layout) {
-	RETURN_IF(Engine::get_singleton()->is_recovery_mode_hint());
-	RETURN_IF(!bool(GET_EDITOR_SETTING("interface/scene_tabs/restore_scenes_on_load")));
-	RETURN_IF(!in_layout->has_section_key(NODE_SECTION, "open_scenes"));
+	if (Engine::get_singleton()->is_recovery_mode_hint()) {
+		return;
+	}
+	if (!bool(GET_EDITOR_SETTING("interface/scene_tabs/restore_scenes_on_load"))) {
+		return;
+	}
+	if (!in_layout->has_section_key(NODE_SECTION, "open_scenes")) {
+		return;
+	}
 
 	restoring_scenes = true;
 	const PackedStringArray open_paths = in_layout->get_value(NODE_SECTION, "open_scenes");
@@ -286,12 +300,18 @@ void EditorNode::_load_open_scenes_from_config(Ref<ConfigFile> in_layout) {
 }
 
 bool EditorNode::has_scenes_in_session() {
-	RETURN_VALUE_IF(!bool(GET_EDITOR_SETTING("interface/scene_tabs/restore_scenes_on_load")), false);
+	if (!bool(GET_EDITOR_SETTING("interface/scene_tabs/restore_scenes_on_load"))) {
+		return false;
+	}
 
 	Ref<ConfigFile> config;
 	config.instantiate();
-	RETURN_VALUE_IF(config->load(project_layout_path()) != OK, false);
-	RETURN_VALUE_IF(!config->has_section_key(NODE_SECTION, "open_scenes"), false);
+	if (config->load(project_layout_path()) != OK) {
+		return false;
+	}
+	if (!config->has_section_key(NODE_SECTION, "open_scenes")) {
+		return false;
+	}
 	const Array open_paths = config->get_value(NODE_SECTION, "open_scenes");
 	return !open_paths.is_empty();
 }

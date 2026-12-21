@@ -367,7 +367,9 @@ void FileSystemDock::_copy_uid(const Vector<String> &in_selected) {
 
 void FileSystemDock::_run_script_file(const Vector<String> &in_selected) {
 	Ref<Script> script = ResourceLoader::load(in_selected[0]);
-	RETURN_IF(script.is_null());
+	if (script.is_null()) {
+		return;
+	}
 	EditorNode::get_singleton()->run_editor_script(script);
 }
 

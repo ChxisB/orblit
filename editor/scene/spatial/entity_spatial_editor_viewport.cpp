@@ -104,8 +104,12 @@ void Entity3DEditorViewport::_update_name() {
 }
 
 void Entity3DEditorViewport::_surface_mouse_enter() {
-	RETURN_IF(Input::get_singleton()->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED);
-	RETURN_IF(surface->has_focus());
+	if (Input::get_singleton()->get_mouse_mode() == Input::MouseMode::MOUSE_MODE_CAPTURED) {
+		return;
+	}
+	if (surface->has_focus()) {
+		return;
+	}
 
 	// A text field the user is typing in keeps the focus.
 	const Control *focus_owner = get_viewport()->gui_get_focus_owner();
@@ -230,7 +234,9 @@ void Entity3DEditorViewport::_reset_follow_mode_count() {
 }
 
 void Entity3DEditorViewport::_selection_result_pressed(int in_result) {
-	RETURN_IF(selection_results_menu.size() <= in_result);
+	if (selection_results_menu.size() <= in_result) {
+		return;
+	}
 
 	clicked = selection_results_menu[in_result]->get_instance_id();
 	if (clicked.is_valid()) {

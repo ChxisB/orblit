@@ -715,8 +715,12 @@ void copy_state_to_geometry(RenderGeometryInstance &out_target, Inst &in_source)
 // Instances waiting on this one as their visibility parent now point at its slot.
 void adopt_visibility_dependents(Inst *in_parent) {
 	for (Inst *dep_instance : in_parent->visibility_dependencies) {
-		CONTINUE_IF(dep_instance->array_index == -1);
-		CONTINUE_IF(dep_instance->scenario->instance_data[dep_instance->array_index].parent_array_index != -1);
+		if (dep_instance->array_index == -1) {
+			continue;
+		}
+		if (dep_instance->scenario->instance_data[dep_instance->array_index].parent_array_index != -1) {
+			continue;
+		}
 		dep_instance->scenario->instance_data[dep_instance->array_index].parent_array_index = in_parent->array_index;
 	}
 }

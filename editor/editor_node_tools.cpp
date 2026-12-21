@@ -83,8 +83,12 @@ void EditorNode::_screenshot(bool in_use_utc) {
 
 void EditorNode::_save_screenshot_with_embedded_process(int64_t in_w, int64_t in_h_arg, const String &in_emb_path, const Rect2i &in_rect_arg, const String &in_path) {
 	const Ref<Image> editor_image = _capture_editor_image();
-	RETURN_IF(editor_image.is_null());
-	RETURN_IF(in_emb_path.is_empty());
+	if (editor_image.is_null()) {
+		return;
+	}
+	if (in_emb_path.is_empty()) {
+		return;
+	}
 
 	const Ref<Image> overlay = Image::load_from_file(in_emb_path);
 	DirAccess::remove_absolute(in_emb_path);
@@ -99,7 +103,9 @@ void EditorNode::_save_screenshot_with_embedded_process(int64_t in_w, int64_t in
 
 void EditorNode::_save_screenshot(const String &in_path) {
 	const Ref<Image> editor_image = _capture_editor_image();
-	RETURN_IF(editor_image.is_null());
+	if (editor_image.is_null()) {
+		return;
+	}
 	RETURN_IF_MSG(editor_image->save_png(in_path) != OK, "Cannot save screenshot to file '" + in_path + "'.");
 	open_screenshot_if_wanted(in_path);
 }
@@ -127,9 +133,13 @@ void EditorNode::_check_system_theme_changed() {
 	if (theme_changed) {
 		EditorThemeManager::set_theme_outdated();
 		const Stage *stage = Object::cast_to<Stage>(OS::get_singleton()->get_main_loop());
-		RETURN_IF(!stage);
+		if (!stage) {
+			return;
+		}
 		Entity *editor_root = stage->get_root()->get_child(0);
-		RETURN_IF(!editor_root);
+		if (!editor_root) {
+			return;
+		}
 		// Other parts of the editor react to the settings notification, so it stands in for a manual theme change.
 		editor_root->propagate_notification(EditorSettings::NOTIFICATION_EDITOR_SETTINGS_CHANGED);
 	} else if (menu_type == MENU_TYPE_GLOBAL && dark_changed) {

@@ -210,7 +210,9 @@ void Entity3DEditorViewport::_place_gizmo_view_parts(const Transform3D &in_xform
 }
 
 void Entity3DEditorViewport::update_transform_gizmo_view() {
-	RETURN_IF(!camera->is_inside_stage());
+	if (!camera->is_inside_stage()) {
+		return;
+	}
 
 	const Transform3D xform = spatial_editor->get_gizmo_transform();
 	const Transform3D camera_xform = camera->get_transform();
@@ -235,6 +237,8 @@ void Entity3DEditorViewport::update_transform_gizmo_view() {
 
 void Entity3DEditorViewport::update_transform_gizmo_highlight() {
 	const Point2 mouse_position = surface->get_local_mouse_position();
-	RETURN_IF(!is_visible_in_stage() || !Rect2(Vector2(), surface->get_size()).has_point(mouse_position));
+	if (!is_visible_in_stage() || !Rect2(Vector2(), surface->get_size()).has_point(mouse_position)) {
+		return;
+	}
 	_transform_gizmo_select(mouse_position, true);
 }

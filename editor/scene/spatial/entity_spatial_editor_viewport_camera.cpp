@@ -69,20 +69,28 @@ void Entity3DEditorViewport::_update_camera_projection() {
 }
 
 void Entity3DEditorViewport::_pilot_ensure_undo_session() {
-	RETURN_IF(pilot_undo_session_active || !previewing);
+	if (pilot_undo_session_active || !previewing) {
+		return;
+	}
 	pilot_undo_session_active = true;
 	pilot_undo_idle_time = 0.0;
 	pilot_undo_initial_transform = previewing->get_global_transform();
 }
 
 void Entity3DEditorViewport::_pilot_commit_undo_session() {
-	RETURN_IF(!pilot_undo_session_active);
+	if (!pilot_undo_session_active) {
+		return;
+	}
 	pilot_undo_session_active = false;
 	pilot_undo_idle_time = 0.0;
-	RETURN_IF(!previewing);
+	if (!previewing) {
+		return;
+	}
 
 	const Transform3D current = previewing->get_global_transform();
-	RETURN_IF(current.is_equal_approx(pilot_undo_initial_transform));
+	if (current.is_equal_approx(pilot_undo_initial_transform)) {
+		return;
+	}
 
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 	undo_redo->create_action(vformat(TTR("Move Camera \"%s\""), previewing->get_name()), UndoRedo::MERGE_ENDS);
@@ -92,7 +100,9 @@ void Entity3DEditorViewport::_pilot_commit_undo_session() {
 }
 
 void Entity3DEditorViewport::_pilot_tick_undo_session(real_t in_delta_arg) {
-	RETURN_IF(!pilot_undo_session_active);
+	if (!pilot_undo_session_active) {
+		return;
+	}
 	pilot_undo_idle_time += in_delta_arg;
 	if (pilot_undo_idle_time > PILOT_IDLE_COMMIT_S) {
 		_pilot_commit_undo_session();
@@ -257,7 +267,9 @@ void Entity3DEditorViewport::set_can_preview(Camera3D *in_preview) {
 }
 
 void Entity3DEditorViewport::switch_preview_camera(Camera3D *in_new_camera) {
-	RETURN_IF(!previewing_camera || !previewing || !in_new_camera || in_new_camera == previewing);
+	if (!previewing_camera || !previewing || !in_new_camera || in_new_camera == previewing) {
+		return;
+	}
 
 	_pilot_commit_undo_session();
 	_unwatch_preview_camera(previewing);

@@ -27,7 +27,9 @@
 namespace {
 
 bool is_spinner_enabled() {
-	RETURN_VALUE_IF(RS::get_singleton()->canvas_item_get_debug_redraw(), false);
+	if (RS::get_singleton()->canvas_item_get_debug_redraw()) {
+		return false;
+	}
 	const int mode = GET_EDITOR_SETTING("interface/editor/appearance/show_update_spinner");
 #ifdef DEV_ENABLED
 	// Setting 0 means "on in development builds only".
@@ -70,7 +72,9 @@ void EditorNode::_update_update_spinner() {
 
 	const bool update_continuously = GET_EDITOR_SETTING("interface/editor/display/update_continuously");
 	OS::get_singleton()->set_low_processor_usage_mode(!update_continuously);
-	RETURN_IF(!update_spinner->is_visible());
+	if (!update_spinner->is_visible()) {
+		return;
+	}
 
 	PopupMenu *popup = update_spinner->get_popup();
 	popup->set_item_checked(popup->get_item_index(SPINNER_UPDATE_CONTINUOUSLY), update_continuously);
@@ -90,7 +94,9 @@ void EditorNode::_update_update_spinner() {
 }
 
 void EditorNode::_execute_upgrades() {
-	RETURN_IF(!run_project_upgrade_tool);
+	if (!run_project_upgrade_tool) {
+		return;
+	}
 	run_project_upgrade_tool = false;
 	// A second scan imports the files that the upgrade changed.
 	project_upgrade_tool->connect(project_upgrade_tool->UPGRADE_FINISHED, member_callable(EditorFileSystem::get_singleton(), &EditorFileSystem::scan), CONNECT_ONE_SHOT);
@@ -171,7 +177,9 @@ void EditorNode::_resources_reimported(const Vector<String> &in_resources) {
 }
 
 void EditorNode::_sources_changed(bool in_exist) {
-	RETURN_IF(!waiting_for_first_scan);
+	if (!waiting_for_first_scan) {
+		return;
+	}
 	waiting_for_first_scan = false;
 	OS::get_singleton()->benchmark_end_measure("Editor", "First Scan");
 
@@ -212,7 +220,9 @@ void EditorNode::_scan_external_changes() {
 	const Ref<DirAccess> resources = DirAccess::create(DirAccess::ACCESS_RESOURCES);
 	for (int i = 0; i < editor_data.get_edited_scene_count(); i++) {
 		const String scene_path = editor_data.get_scene_path(i);
-		CONTINUE_IF(scene_path.is_empty() || !resources->file_exists(scene_path));
+		if (scene_path.is_empty() || !resources->file_exists(scene_path)) {
+			continue;
+		}
 		if (is_newer_on_disk(scene_path, editor_data.get_scene_modified_time(i))) {
 			disk_changed_list->create_item(list_root)->set_text(0, scene_path.get_file());
 			disk_changed_scenes.insert(scene_path);
@@ -242,7 +252,9 @@ void EditorNode::_reload_modified_scenes() {
 	const int current_scene = editor_data.get_edited_scene();
 	for (int i = 0; i < editor_data.get_edited_scene_count(); i++) {
 		const String scene_path = editor_data.get_scene_path(i);
-		CONTINUE_IF(scene_path.is_empty() || !is_newer_on_disk(scene_path, editor_data.get_scene_modified_time(i)));
+		if (scene_path.is_empty() || !is_newer_on_disk(scene_path, editor_data.get_scene_modified_time(i))) {
+			continue;
+		}
 
 		editor_data.set_edited_scene(i);
 		_remove_edited_scene(false);

@@ -97,7 +97,9 @@ void EditorNode::_fs_changed() {
 	_mark_unsaved_scenes();
 
 	// Scripts and resources are only usable once the first scan has finished, so the export waits for it.
-	RETURN_IF(export_defer.preset.is_empty() || EditorFileSystem::get_singleton()->is_scanning());
+	if (export_defer.preset.is_empty() || EditorFileSystem::get_singleton()->is_scanning()) {
+		return;
+	}
 
 	const String preset_name = export_defer.preset;
 	// Cleared first, because the export itself can raise notifications that would start it again.

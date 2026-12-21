@@ -84,7 +84,9 @@ Vector<Entity *> find_multi_selection(const Object *in_object, Entity *in_scene)
 
 // The entity that comes first in tree order stands for the whole selection.
 Entity *find_first_in_tree_order(const Vector<Entity *> &in_entities) {
-	RETURN_VALUE_IF(in_entities.is_empty(), nullptr);
+	if (in_entities.is_empty()) {
+		return nullptr;
+	}
 	Entity *first = in_entities[0];
 	Entity::Comparator comes_first;
 	for (Entity *entity : in_entities) {
@@ -140,7 +142,9 @@ String describe_scene_lock(const Entity *in_edited_scene, bool &out_is_warning) 
 
 bool EditorNode::_is_class_editor_disabled_by_feature_profile(const StringName &in_class) {
 	const Ref<EditorFeatureProfile> profile = EditorFeatureProfileManager::get_singleton()->get_current_profile();
-	RETURN_VALUE_IF(profile.is_null(), false);
+	if (profile.is_null()) {
+		return false;
+	}
 
 	for (StringName name = in_class; name != StringName(); name = ClassRegistry::get_parent_class(name)) {
 		if (profile->is_class_disabled(name) || profile->is_class_editor_disabled(name)) {
@@ -313,12 +317,16 @@ void EditorNode::hide_unused_editors(const Object *in_editing_owner) {
 void EditorNode::_add_to_history(const Object *in_object, const String &in_property, bool in_inspector_only) {
 	const ObjectID id = in_object->get_instance_id();
 	const ObjectID current_id = editor_history.get_current();
-	RETURN_IF(id == current_id);
+	if (id == current_id) {
+		return;
+	}
 
 	// Selecting the same entities again as a new multi selection adds no step.
 	const MultiEntityEdit *multi = Object::cast_to<const MultiEntityEdit>(in_object);
 	const MultiEntityEdit *current_multi = ObjectRegistry::get_instance<MultiEntityEdit>(current_id);
-	RETURN_IF(multi && current_multi && multi->is_same_selection(current_multi));
+	if (multi && current_multi && multi->is_same_selection(current_multi)) {
+		return;
+	}
 
 	if (in_inspector_only) {
 		editor_history.add_object(id, String(), true);

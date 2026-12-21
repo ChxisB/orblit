@@ -62,7 +62,9 @@ bool EditorNode::is_pseudolocalization_enabled() const {
 }
 
 void EditorNode::set_preview_locale(const String &in_locale, bool in_pseudolocalization) {
-	RETURN_IF(get_preview_locale() == in_locale && is_pseudolocalization_enabled() == in_pseudolocalization);
+	if (get_preview_locale() == in_locale && is_pseudolocalization_enabled() == in_pseudolocalization) {
+		return;
+	}
 
 	TranslationSystem *translations = TranslationSystem::get_singleton();
 	const Ref<TranslationDomain> domain = translations->get_main_domain();
@@ -309,7 +311,9 @@ Error EditorNode::load_scene(const String &in_scene_arg, bool in_ignore_broken_d
 	_update_prev_closed_scenes(lpath, false);
 
 	if (!in_set_inherited) {
-		RETURN_VALUE_IF(is_scene_open(lpath), OK);
+		if (is_scene_open(lpath)) {
+			return OK;
+		}
 		if (!in_force_open_imported && FileAccess::exists(lpath + ".import")) {
 			open_imported->set_text(vformat(TTR("Scene '%s' was automatically imported, so it can't be modified.\nTo make changes to it, a new inherited scene can be created."), lpath.get_file()));
 			open_imported->popup_centered();
@@ -375,7 +379,9 @@ Error EditorNode::open_scene(const String &in_scene_arg, bool in_ignore_broken_d
 	const int scene_count = editor_data.get_edited_scene_count();
 	RETURN_IF_ERROR(load_scene(in_scene_arg, in_ignore_broken_deps, in_set_inherited, in_force_open_imported));
 	// An automatically imported scene waits for its dialog, and no tab was added.
-	RETURN_VALUE_IF(editor_data.get_edited_scene_count() == scene_count, OK);
+	if (editor_data.get_edited_scene_count() == scene_count) {
+		return OK;
+	}
 
 	const int new_index = editor_data.get_edited_scene_count() - 1;
 	Entity *new_scene = editor_data.get_edited_scene_root(new_index);

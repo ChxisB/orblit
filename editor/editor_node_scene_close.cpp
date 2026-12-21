@@ -211,7 +211,9 @@ void EditorNode::_proceed_closing_scene_tabs() {
 	tabs_to_close.pop_front();
 
 	const int tab = find_tab_by_path(editor_data, next_path);
-	RETURN_IF(tab < 0);
+	if (tab < 0) {
+		return;
+	}
 	_scene_tab_closed(tab);
 }
 

@@ -31,7 +31,9 @@ void EditorNode::init_plugins() {
 
 void EditorNode::_on_plugin_ready(Object *in_script, const String &in_activate_name) {
 	const Ref<Script> script = Object::cast_to<Script>(in_script);
-	RETURN_IF(script.is_null());
+	if (script.is_null()) {
+		return;
+	}
 
 	project_settings_editor->update_plugins();
 	project_settings_editor->hide();
@@ -107,7 +109,9 @@ void EditorNode::add_extension_editor_plugin(const StringName &in_class_name) {
 
 void EditorNode::remove_extension_editor_plugin(const StringName &in_class_name) {
 	// A closing editor cleans its plugins up itself.
-	RETURN_IF(!singleton || singleton->exiting);
+	if (!singleton || singleton->exiting) {
+		return;
+	}
 	RETURN_IF_MSG(!singleton->editor_data.has_extension_editor_plugin(in_class_name), vformat("No editor plugin added for class: %s", in_class_name));
 
 	EditorPlugin *plugin = singleton->editor_data.get_extension_editor_plugin(in_class_name);
@@ -126,7 +130,9 @@ void EditorNode::unload_editor_addons() {
 }
 
 void EditorNode::_update_addon_config() {
-	RETURN_IF(_initializing_plugins);
+	if (_initializing_plugins) {
+		return;
+	}
 
 	Vector<String> enabled_addons;
 	for (const KeyValue<String, EditorPlugin *> &addon : addon_name_to_plugin) {
@@ -186,7 +192,9 @@ EditorPlugin *EditorNode::_create_addon_plugin(const String &in_addon, const Str
 
 void EditorNode::set_addon_plugin_enabled(const String &in_addon, bool in_enabled, bool in_config_changed) {
 	const String addon_path = in_addon.begins_with("res://") ? in_addon : "res://addons/" + in_addon + "/plugin.cfg";
-	RETURN_IF(in_enabled == addon_name_to_plugin.has(addon_path));
+	if (in_enabled == addon_name_to_plugin.has(addon_path)) {
+		return;
+	}
 
 	if (!in_enabled) {
 		EditorPlugin *plugin = addon_name_to_plugin[addon_path];
@@ -214,7 +222,9 @@ void EditorNode::set_addon_plugin_enabled(const String &in_addon, bool in_enable
 	}
 
 	EditorPlugin *plugin = _create_addon_plugin(in_addon, addon_path, config->get_value("plugin", "script"));
-	RETURN_IF(!plugin);
+	if (!plugin) {
+		return;
+	}
 	plugin->set_plugin_version(config->has_section_key("plugin", "version") ? String(config->get_value("plugin", "version")) : String());
 	addon_name_to_plugin[addon_path] = plugin;
 	add_editor_plugin(plugin, in_config_changed);

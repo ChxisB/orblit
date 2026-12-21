@@ -141,7 +141,9 @@ void AnimationTrackEditor::insert_transform_3d_key(Entity3D *in_node_arg, const 
 
 	RETURN_IF_NULL(root);
 	const bool is_transform_type = in_type_arg == Animation::TYPE_POSITION_3D || in_type_arg == Animation::TYPE_ROTATION_3D || in_type_arg == Animation::TYPE_SCALE_3D;
-	RETURN_IF_MSG(!is_transform_type, "Track type must be Position/Rotation/Scale 3D.");
+	if (!is_transform_type) {
+		return;
+	}
 	if (!keying || animation.is_null()) {
 		return;
 	}
@@ -245,7 +247,9 @@ void AnimationTrackEditor::insert_node_value_key(Entity *in_node_arg, const Stri
 	EditorSelectionHistory *history = EditorNode::get_singleton()->get_editor_selection_history();
 	for (int i = 1; i < history->get_path_size(); i++) {
 		const String property = history->get_path_property(i);
-		RETURN_IF(property.is_empty());
+		if (property.is_empty()) {
+			return;
+		}
 		path += ":" + property;
 	}
 	const EntityPath property_path = path + ":" + in_property;

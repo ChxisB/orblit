@@ -57,7 +57,9 @@ void gather_from_object(const GatherState &in_state, Object *in_object, const St
 	List<PropertyInfo> properties;
 	in_object->get_property_list(&properties);
 	for (const PropertyInfo &property : properties) {
-		CONTINUE_IF(!(property.usage & PROPERTY_USAGE_EDITOR));
+		if (!(property.usage & PROPERTY_USAGE_EDITOR)) {
+			continue;
+		}
 
 		const Variant value = in_object->get(property.name);
 		if (value.get_type() == Variant::ARRAY || value.get_type() == Variant::DICTIONARY) {
@@ -65,8 +67,12 @@ void gather_from_object(const GatherState &in_state, Object *in_object, const St
 			continue;
 		}
 		const Ref<Resource> resource = value;
-		CONTINUE_IF(resource.is_null());
-		CONTINUE_IF(!in_state.allow_external && is_foreign_resource(resource, in_scene_path));
+		if (resource.is_null()) {
+			continue;
+		}
+		if (!in_state.allow_external && is_foreign_resource(resource, in_scene_path)) {
+			continue;
+		}
 
 		in_state.found.push_back(resource);
 		if (in_state.include_subresources) {
@@ -87,7 +93,9 @@ void EditorNode::gather_resources(const Variant &in_variant, List<Ref<Resource>>
 	if (type != Variant::OBJECT && type != Variant::ARRAY && type != Variant::DICTIONARY) {
 		return;
 	}
-	RETURN_IF(type == Variant::OBJECT && in_variant.get_validated_object() == nullptr);
+	if (type == Variant::OBJECT && in_variant.get_validated_object() == nullptr) {
+		return;
+	}
 
 	const GatherState state{ *this, out_list, out_scanned_objects, in_subresources, in_allow_external };
 	if (type == Variant::ARRAY) {
@@ -102,14 +110,18 @@ void EditorNode::gather_resources(const Variant &in_variant, List<Ref<Resource>>
 	}
 
 	Object *object = in_variant;
-	RETURN_IF(out_scanned_objects.has(object));
+	if (out_scanned_objects.has(object)) {
+		return;
+	}
 	out_scanned_objects.insert(object);
 	const Entity *scene = get_edited_scene();
 	gather_from_object(state, object, scene ? scene->get_scene_file_path() : String());
 }
 
 void EditorNode::update_resource_count(Entity *in_node_arg, bool in_remove) {
-	RETURN_IF(!get_edited_scene());
+	if (!get_edited_scene()) {
+		return;
+	}
 
 	List<Ref<Resource>> resources;
 	HashSet<Object *> scanned_objects;
@@ -160,7 +172,9 @@ void EditorNode::update_node_reference(const Variant &in_value, Entity *in_node_
 }
 
 void EditorNode::clear_node_reference(Ref<Resource> in_res) {
-	RETURN_IF(is_resource_internal_to_scene(in_res));
+	if (is_resource_internal_to_scene(in_res)) {
+		return;
+	}
 	if (List<Entity *> *owners = resource_count.getptr(in_res)) {
 		owners->clear();
 	}
@@ -170,7 +184,9 @@ void EditorNode::replace_resources_in_object(Object *in_object, const Vector<Ref
 	// A source resource is swapped for its target. Any other resource is searched inside for sources.
 	const auto swap_or_search = [&](const Variant &in_value, Variant &out_replacement) {
 		const Ref<Resource> resource = in_value;
-		RETURN_VALUE_IF(resource.is_null(), false);
+		if (resource.is_null()) {
+			return false;
+		}
 		const int index = in_source_resources.find(resource);
 		if (index == -1) {
 			replace_resources_in_object(in_value, in_source_resources, in_target_resource);
@@ -183,7 +199,9 @@ void EditorNode::replace_resources_in_object(Object *in_object, const Vector<Ref
 	List<PropertyInfo> properties;
 	in_object->get_property_list(&properties);
 	for (const PropertyInfo &property : properties) {
-		CONTINUE_IF(!(property.usage & PROPERTY_USAGE_STORAGE));
+		if (!(property.usage & PROPERTY_USAGE_STORAGE)) {
+			continue;
+		}
 
 		Variant replacement;
 		if (property.type == Variant::OBJECT && property.hint == PROPERTY_HINT_RESOURCE_TYPE) {

@@ -218,7 +218,9 @@ void EditorNode::_update_vsync_mode() {
 }
 
 void EditorNode::_update_from_settings() {
-	RETURN_IF(!is_inside_stage());
+	if (!is_inside_stage()) {
+		return;
+	}
 	_update_title();
 
 	apply_canvas_texture_defaults(scene_root);
@@ -247,7 +249,9 @@ void EditorNode::_update_translations() {
 	TranslationSystem *translations = TranslationSystem::get_singleton();
 	const Ref<TranslationDomain> main = translations->get_main_domain();
 	translations->load_project_translations(main);
-	RETURN_IF(!main->is_enabled());
+	if (!main->is_enabled()) {
+		return;
+	}
 
 	const String preview_locale = main->get_locale_override();
 	if (!main->has_translation_for_locale(preview_locale, true)) {
@@ -279,7 +283,9 @@ void EditorNode::_translation_resources_changed() {
 }
 
 void EditorNode::_queue_translation_notification() {
-	RETURN_IF(pending_translation_notification);
+	if (pending_translation_notification) {
+		return;
+	}
 	pending_translation_notification = true;
 	member_callable(this, &EditorNode::_propagate_translation_notification).call_deferred();
 }
@@ -290,7 +296,9 @@ void EditorNode::_propagate_translation_notification() {
 }
 
 void EditorNode::_queue_resource_counter_changed() {
-	RETURN_IF(resource_counter_queued);
+	if (resource_counter_queued) {
+		return;
+	}
 	resource_counter_queued = true;
 	member_callable(this, &EditorNode::_emit_resource_counter_changed).call_deferred();
 }

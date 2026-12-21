@@ -161,7 +161,9 @@ void DropScanner::scan(const Vector<String> &in_files) {
 		const StringName res_type = ResourceLoader::get_resource_type(path);
 		if (ClassRegistry::is_parent_class(res_type, CACHED_NAME("Prefab"))) {
 			Ref<Prefab> scene = ResourceLoader::load(path);
-			CONTINUE_IF(scene.is_null());
+			if (scene.is_null()) {
+				continue;
+			}
 			add_scene(scene, path);
 		} else if (ClassRegistry::is_parent_class(res_type, CACHED_NAME("Texture2D"))) {
 			kinds |= DROP_TEXTURE;
@@ -171,7 +173,9 @@ void DropScanner::scan(const Vector<String> &in_files) {
 			kinds |= DROP_MESH;
 		} else if (ClassRegistry::is_parent_class(res_type, CACHED_NAME("Script"))) {
 			Ref<Script> script = ResourceLoader::load(path);
-			CONTINUE_IF(script.is_null());
+			if (script.is_null()) {
+				continue;
+			}
 			add_script(script);
 		}
 		if (stopped) {

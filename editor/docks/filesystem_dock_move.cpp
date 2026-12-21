@@ -433,7 +433,9 @@ void FileSystemDock::_convert_dialog_action() {
 	Vector<Ref<Resource>> selected_resources;
 	for (const String &path : to_convert) {
 		Ref<Resource> resource = ResourceLoader::load(path);
-		RETURN_IF(resource.is_null());
+		if (resource.is_null()) {
+			return;
+		}
 		selected_resources.push_back(resource);
 	}
 
@@ -445,8 +447,12 @@ void FileSystemDock::_convert_dialog_action() {
 				continue;
 			}
 			const Ref<Resource> converted = conversion->convert(resource);
-			RETURN_IF(converted.is_null());
-			RETURN_IF(resource.is_null());
+			if (converted.is_null()) {
+				return;
+			}
+			if (resource.is_null()) {
+				return;
+			}
 			converted_resources.push_back(converted);
 			resources_to_erase_history_for.insert(resource);
 		}
@@ -556,7 +562,9 @@ void FileSystemDock::_before_move(HashSet<String> &out_file_owners) const {
 			continue;
 		}
 		EditorFileSystemDirectory *folder = EditorFileSystem::get_singleton()->get_filesystem_path(item.path);
-		CONTINUE_IF(folder == nullptr);
+		if (folder == nullptr) {
+			continue;
+		}
 		Vector<String> files_inside;
 		Vector<String> folders_inside;
 		_get_all_items_in_dir(folder, files_inside, folders_inside);

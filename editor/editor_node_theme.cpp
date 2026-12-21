@@ -62,7 +62,9 @@ void EditorNode::_toggle_selected_visibility() {
 	undo_redo->create_action(TTR("Toggle Selected Node(s) Visibility"));
 	for (Entity *selected : editor_selection->get_top_selected_node_list()) {
 		Entity *target = find_visibility_target(selected);
-		CONTINUE_IF(!target);
+		if (!target) {
+			continue;
+		}
 		const Variant visible = target->get("visible");
 		undo_redo->add_do_method(target, "set_visible", !visible);
 		undo_redo->add_undo_method(target, "set_visible", visible);
@@ -107,7 +109,9 @@ void EditorNode::shortcut_input(const Ref<InputEvent> &in_event) {
 
 	const Ref<InputEventKey> key = in_event;
 	const bool fresh_key_press = key.is_valid() && key->is_pressed() && !key->is_echo();
-	RETURN_IF(!fresh_key_press && !Object::cast_to<InputEventShortcut>(*in_event));
+	if (!fresh_key_press && !Object::cast_to<InputEventShortcut>(*in_event)) {
+		return;
+	}
 
 	if (_run_global_shortcut(in_event)) {
 		get_stage()->get_root()->set_input_as_handled();
@@ -231,7 +235,9 @@ Ref<Texture2D> EditorNode::get_editor_theme_native_menu_icon(const StringName &i
 }
 
 void EditorNode::update_preview_themes(int in_mode) {
-	RETURN_IF(!scene_root->is_inside_stage());
+	if (!scene_root->is_inside_stage()) {
+		return;
+	}
 
 	Vector<Ref<Theme>> preview_themes;
 	if (in_mode == CanvasItemEditor::THEME_PREVIEW_PROJECT) {
@@ -247,7 +253,9 @@ bool EditorNode::_is_project_data_missing() {
 	const EditorPaths *paths = EditorPaths::get_singleton();
 	const String data_dir = paths->get_project_data_dir();
 	const Ref<DirAccess> resources = DirAccess::create(DirAccess::ACCESS_RESOURCES);
-	RETURN_VALUE_IF(!resources->dir_exists(data_dir), true);
+	if (!resources->dir_exists(data_dir)) {
+		return true;
+	}
 
 	// The ignore file keeps the data folder out of the file system dock.
 	const String ignore_path = data_dir.path_join(".oignore");

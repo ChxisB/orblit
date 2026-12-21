@@ -74,7 +74,9 @@ void set_file_filters(EditorFileDialog *in_dialog, const List<String> &in_extens
 } //namespace EditorNodeMenu
 
 void EditorNode::_menu_option_confirm(int in_option, bool in_confirmed) {
-	RETURN_IF(!in_confirmed && _try_save_script_in_view(in_option));
+	if (!in_confirmed && _try_save_script_in_view(in_option)) {
+		return;
+	}
 
 	// The confirmation dialogs repeat the option that opened them.
 	if (!in_confirmed) {
@@ -188,7 +190,9 @@ void EditorNode::_popup_quick_open(const StringName &in_base_type) {
 }
 
 void EditorNode::_open_previous_scene() {
-	RETURN_IF(prev_closed_scenes.is_empty());
+	if (prev_closed_scenes.is_empty()) {
+		return;
+	}
 	const String path = ResourceUID::ensure_path_nocheck(prev_closed_scenes[prev_closed_scenes.size() - 1]);
 	if (!path.is_empty() && ResourceLoader::exists(path)) {
 		open_scene(path);
@@ -300,7 +304,9 @@ void EditorNode::_set_tab_scene_as_main() {
 
 void EditorNode::_run_tab_scene() {
 	const Entity *scene = editor_data.get_edited_scene_root(scene_tabs->get_option_tab());
-	RETURN_IF_NULL(scene);
+	if (!scene) {
+		return;
+	}
 
 	const String scene_path = scene->get_scene_file_path();
 	if (!scene_path.is_empty()) {
@@ -362,7 +368,9 @@ void EditorNode::_redo_with_log() {
 	}
 	// The step that was redone is the current one now. A step with no name leaves the unsaved mark as it was.
 	const String action = undo_redo->get_current_action_name();
-	RETURN_IF(action.is_empty());
+	if (action.is_empty()) {
+		return;
+	}
 	log->add_message(_describe_history_step(false, undo_redo->get_current_action_history_id(), action), EditorLog::MSG_TYPE_EDITOR);
 	_update_unsaved_cache();
 }

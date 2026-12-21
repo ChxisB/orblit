@@ -601,7 +601,9 @@ void VisualShaderGraphPlugin::add_node(VisualShader::Type in_type_arg, int in_id
 	build.mode = visual_shader->get_mode();
 	const Ref<ShaderGraph> shader_graph = editor->get_shader_graph();
 	build.vsnode = shader_graph->get_node(in_id_arg);
-	RETURN_IF(build.vsnode.is_null());
+	if (build.vsnode.is_null()) {
+		return;
+	}
 	build.classify();
 	build.type_colors = get_connection_type_colors();
 	if (build.custom.is_valid()) {

@@ -163,7 +163,9 @@ Error EditorNode::load_resource(const String &in_resource, bool in_ignore_broken
 		OS::get_singleton()->shell_open(ProjectSettings::get_singleton()->globalize_path(in_resource));
 		return OK;
 	}
-	RETURN_VALUE_IF(resource.is_null(), ERR_CANT_OPEN);
+	if (resource.is_null()) {
+		return ERR_CANT_OPEN;
+	}
 
 	if (!in_ignore_broken_deps && !dependency_errors.is_empty()) {
 		dependency_error->show(in_resource, dependency_errors);
@@ -177,7 +179,9 @@ Error EditorNode::load_resource(const String &in_resource, bool in_ignore_broken
 
 void EditorNode::save_resource_in_path(const Ref<Resource> &in_resource, const String &in_path) {
 	editor_data.apply_changes_in_editors();
-	RETURN_IF(saving_resources_in_path.has(in_resource));
+	if (saving_resources_in_path.has(in_resource)) {
+		return;
+	}
 	saving_resources_in_path.insert(in_resource);
 
 	const String path = ProjectSettings::get_singleton()->localize_path(in_path);
