@@ -5,46 +5,16 @@
 
 #ifdef UNIX_ENABLED
 
+#include "backends/unix/os_unix_iconv.h"
+#include "backends/unix/os_unix_process.h"
+#include "backends/unix/os_unix_time.h"
 #include "core/os/os.h"
 
-#if defined(__GLIBC__) || defined(WEB_ENABLED)
-#include <iconv.h>
-#include <langinfo.h>
-#define gd_iconv_t iconv_t
-#define gd_iconv_open iconv_open
-#define gd_iconv iconv
-#define gd_iconv_close iconv_close
-#else
-typedef void *gd_iconv_t;
-typedef gd_iconv_t (*PIConvOpen)(const char *, const char *);
-typedef size_t (*PIConv)(gd_iconv_t, char **, size_t *, char **, size_t *);
-typedef int (*PIConvClose)(gd_iconv_t);
-typedef const char *(*PIConvLocaleCharset)();
-#endif
-
 class OS_Unix : public OS {
-	struct ProcessInfo {
-		mutable bool is_running = true;
-		mutable int exit_code = -1;
-	};
-	HashMap<ProcessID, ProcessInfo> *process_map = nullptr;
-	Mutex process_map_mutex;
-
-#if defined(__GLIBC__) || defined(WEB_ENABLED)
-	bool _iconv_ok = true;
-#else
-	bool _iconv_ok = false;
-
-	PIConvOpen gd_iconv_open = nullptr;
-	PIConv gd_iconv = nullptr;
-	PIConvClose gd_iconv_close = nullptr;
-	PIConvLocaleCharset gd_locale_charset = nullptr;
-
-	void _load_iconv();
-#endif
-
-	static int _wait_for_pid_completion(const pid_t in_pid, int *out_status, int in_options, pid_t *out_pid = nullptr);
-	bool _check_pid_is_running(const pid_t in_pid, int *out_status) const;
+	// Queries only read the state of the children, but they may reap one.
+	mutable UnixChildTable child_table;
+	UnixClock ticks_clock;
+	UnixIconv converter;
 
 protected:
 	// UNIX only handles the core functions.

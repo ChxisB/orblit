@@ -5,154 +5,69 @@
 
 #if defined(UNIX_ENABLED)
 
-#include "core/containers/list.h"
-#include "core/os/os.h"
-#include "core/string/print_string.h"
+#include "backends/unix/dir_access_unix_drives.h"
+#include "backends/unix/dir_access_unix_fstype.h"
+#include "backends/unix/os_unix_text.h"
 
-#include <fcntl.h>
-#include <sys/ioctl.h>
 #include <sys/stat.h>
-#ifdef __linux__
-#include <sys/statfs.h>
-#endif
 #include <sys/statvfs.h>
 
 #include <cerrno>
+#include <climits>
 #include <cstdio>
-#include <cstdlib>
-
-#if __has_include(<mntent.h>)
-#include <mntent.h>
+#include <cstring>
+#ifdef __linux__
+#include <sys/statfs.h>
 #endif
+#ifdef LINUXBSD_ENABLED
+#include <fcntl.h>
+#include <sys/ioctl.h>
+#endif
+
+// A relative path starts in the folder this object is in.
+static String anchored(const String &in_folder, const String &in_path) {
+	return in_path.is_relative_path() ? in_folder.path_join(in_path) : in_path;
+}
+
+static String without_trailing_slash(const String &in_path) {
+	return in_path.ends_with("/") ? in_path.left(-1) : in_path;
+}
+
+// A link, or a file system that does not fill in the entry type, needs stat to
+// tell. stat follows a link to what it points to.
+static bool entry_is_directory(const dirent &in_entry, const String &in_folder, const String &in_name) {
+	if (in_entry.d_type != DT_UNKNOWN && in_entry.d_type != DT_LNK) {
+		return in_entry.d_type == DT_DIR;
+	}
+	struct stat info = {};
+	return stat(in_folder.path_join(in_name).utf8().get_data(), &info) == 0 && S_ISDIR(info.st_mode);
+}
 
 String DirAccessUnix::fix_path(const String &in_path) const {
 	return DirAccess::fix_path(in_path).simplify_path();
 }
 
 Error DirAccessUnix::list_dir_begin() {
-	list_dir_end(); //close any previous dir opening!
+	list_dir_end();
 
-	//char real_current_dir_name[2048]; //is this enough?!
-	//getcwd(real_current_dir_name,2048);
-	//chdir(current_path.utf8().get_data());
 	dir_stream = opendir(current_dir.utf8().get_data());
-	//chdir(real_current_dir_name);
-	if (!dir_stream) {
-		return ERR_CANT_OPEN; //error!
-	}
-
-	return OK;
-}
-
-bool DirAccessUnix::file_exists(String in_file) {
-	GLOBAL_LOCK_FUNCTION
-
-	if (in_file.is_relative_path()) {
-		in_file = current_dir.path_join(in_file);
-	}
-
-	in_file = fix_path(in_file);
-
-	struct stat flags = {};
-	bool success = (stat(in_file.utf8().get_data(), &flags) == 0);
-
-	if (success && S_ISDIR(flags.st_mode)) {
-		success = false;
-	}
-
-	return success;
-}
-
-bool DirAccessUnix::dir_exists(String in_dir_arg) {
-	GLOBAL_LOCK_FUNCTION
-
-	if (in_dir_arg.is_relative_path()) {
-		in_dir_arg = get_current_dir().path_join(in_dir_arg);
-	}
-
-	in_dir_arg = fix_path(in_dir_arg);
-
-	struct stat flags = {};
-	bool success = (stat(in_dir_arg.utf8().get_data(), &flags) == 0);
-
-	return (success && S_ISDIR(flags.st_mode));
-}
-
-bool DirAccessUnix::is_readable(String in_dir_arg) {
-	GLOBAL_LOCK_FUNCTION
-
-	if (in_dir_arg.is_relative_path()) {
-		in_dir_arg = get_current_dir().path_join(in_dir_arg);
-	}
-
-	in_dir_arg = fix_path(in_dir_arg);
-	return (access(in_dir_arg.utf8().get_data(), R_OK) == 0);
-}
-
-bool DirAccessUnix::is_writable(String in_dir_arg) {
-	GLOBAL_LOCK_FUNCTION
-
-	if (in_dir_arg.is_relative_path()) {
-		in_dir_arg = get_current_dir().path_join(in_dir_arg);
-	}
-
-	in_dir_arg = fix_path(in_dir_arg);
-	return (access(in_dir_arg.utf8().get_data(), W_OK) == 0);
-}
-
-uint64_t DirAccessUnix::get_modified_time(String in_file) {
-	if (in_file.is_relative_path()) {
-		in_file = current_dir.path_join(in_file);
-	}
-
-	in_file = fix_path(in_file);
-
-	struct stat flags = {};
-	bool success = (stat(in_file.utf8().get_data(), &flags) == 0);
-
-	if (success) {
-		return flags.st_mtime;
-	} else {
-		RETURN_VALUE_AFTER_ERROR(0);
-	}
-	return 0;
+	return dir_stream ? OK : ERR_CANT_OPEN;
 }
 
 String DirAccessUnix::get_next() {
 	if (!dir_stream) {
 		return "";
 	}
-
-	dirent *entry = readdir(dir_stream);
-
+	const dirent *entry = readdir(dir_stream);
 	if (entry == nullptr) {
 		list_dir_end();
 		return "";
 	}
 
-	String fname = fix_unicode_name(entry->d_name);
-
-	// Look at d_type to determine if the entry is a directory, unless
-	// its type is unknown (the file system does not support it) or if
-	// the type is a link, in that case we want to resolve the link to
-	// known if it points to a directory. stat() will resolve the link
-	// for us.
-	if (entry->d_type == DT_UNKNOWN || entry->d_type == DT_LNK) {
-		String f = current_dir.path_join(fname);
-
-		struct stat flags = {};
-		if (stat(f.utf8().get_data(), &flags) == 0) {
-			_cisdir = S_ISDIR(flags.st_mode);
-		} else {
-			_cisdir = false;
-		}
-	} else {
-		_cisdir = (entry->d_type == DT_DIR);
-	}
-
-	_cishidden = is_hidden(fname);
-
-	return fname;
+	const String name = fix_unicode_name(entry->d_name);
+	_cisdir = entry_is_directory(*entry, current_dir, name);
+	_cishidden = is_hidden(name);
+	return name;
 }
 
 bool DirAccessUnix::current_is_dir() const {
@@ -171,119 +86,73 @@ void DirAccessUnix::list_dir_end() {
 	_cisdir = false;
 }
 
-#if __has_include(<mntent.h>) && defined(LINUXBSD_ENABLED)
-static bool _filter_drive(struct mntent *mnt) {
-	// Ignore devices that don't point to /dev
-	if (strncmp(mnt->mnt_fsname, "/dev", 4) != 0) {
-		return false;
-	}
+bool DirAccessUnix::file_exists(String in_file) {
+	GLOBAL_LOCK_FUNCTION
 
-	// Accept devices mounted at common locations
-	if (strncmp(mnt->mnt_dir, "/media", 6) == 0 ||
-			strncmp(mnt->mnt_dir, "/mnt", 4) == 0 ||
-			strncmp(mnt->mnt_dir, "/home", 5) == 0 ||
-			strncmp(mnt->mnt_dir, "/run/media", 10) == 0) {
-		return true;
-	}
-
-	// Ignore everything else
-	return false;
+	const String path = fix_path(anchored(current_dir, in_file));
+	struct stat info = {};
+	return stat(path.utf8().get_data(), &info) == 0 && !S_ISDIR(info.st_mode);
 }
-#endif
 
-static void _get_drives(List<String> *list) {
-	// Add root.
-	list->push_back("/");
+bool DirAccessUnix::dir_exists(String in_dir_arg) {
+	GLOBAL_LOCK_FUNCTION
 
-#if __has_include(<mntent.h>) && defined(LINUXBSD_ENABLED)
-	// Check /etc/mtab for the list of mounted partitions.
-	FILE *mtab = setmntent("/etc/mtab", "r");
-	if (mtab) {
-		struct mntent mnt;
-		char strings[4096];
+	const String path = fix_path(anchored(get_current_dir(), in_dir_arg));
+	struct stat info = {};
+	return stat(path.utf8().get_data(), &info) == 0 && S_ISDIR(info.st_mode);
+}
 
-		while (getmntent_r(mtab, &mnt, strings, sizeof(strings))) {
-			if (mnt.mnt_dir != nullptr && _filter_drive(&mnt)) {
-				// Avoid duplicates
-				String name = String::utf8(mnt.mnt_dir);
-				if (!list->find(name)) {
-					list->push_back(name);
-				}
-			}
-		}
+bool DirAccessUnix::is_readable(String in_dir_arg) {
+	GLOBAL_LOCK_FUNCTION
 
-		endmntent(mtab);
+	const String path = fix_path(anchored(get_current_dir(), in_dir_arg));
+	return access(path.utf8().get_data(), R_OK) == 0;
+}
+
+bool DirAccessUnix::is_writable(String in_dir_arg) {
+	GLOBAL_LOCK_FUNCTION
+
+	const String path = fix_path(anchored(get_current_dir(), in_dir_arg));
+	return access(path.utf8().get_data(), W_OK) == 0;
+}
+
+uint64_t DirAccessUnix::get_modified_time(String in_file) {
+	const String path = fix_path(anchored(current_dir, in_file));
+	struct stat info = {};
+	if (stat(path.utf8().get_data(), &info) != 0) {
+		RETURN_VALUE_AFTER_ERROR(0);
 	}
-#endif
-
-	// Add $HOME.
-	const char *home = getenv("HOME");
-	if (home) {
-		// Only add if it's not a duplicate
-		String home_name = String::utf8(home);
-		if (!list->find(home_name)) {
-			list->push_back(home_name);
-		}
-
-		// Check GTK+3 bookmarks for both XDG locations (Documents, Downloads, etc.)
-		// and potential user-defined bookmarks.
-		char path[1024];
-		snprintf(path, 1024, "%s/.config/gtk-3.0/bookmarks", home);
-		FILE *fd = fopen(path, "r");
-		if (fd) {
-			char string[1024];
-			while (fgets(string, 1024, fd)) {
-				// Parse only file:// links
-				if (strncmp(string, "file://", 7) == 0) {
-					// Strip any unwanted edges on the strings and push_back if it's not a duplicate.
-					String fpath = String::utf8(string + 7).strip_edges().split_spaces()[0].uri_file_decode();
-					if (!list->find(fpath)) {
-						list->push_back(fpath);
-					}
-				}
-			}
-
-			fclose(fd);
-		}
-
-		// Add Desktop dir.
-		String dpath = OS::get_singleton()->get_system_dir(OS::SystemDir::SYSTEM_DIR_DESKTOP);
-		if (dpath.length() > 0 && !list->find(dpath)) {
-			list->push_back(dpath);
-		}
-	}
-
-	list->sort();
+	return info.st_mtime;
 }
 
 int DirAccessUnix::get_drive_count() {
-	List<String> list;
-	_get_drives(&list);
-
-	return list.size();
+	List<String> drives;
+	unix_collect_drives(drives);
+	return drives.size();
 }
 
 String DirAccessUnix::get_drive(int in_drive) {
-	List<String> list;
-	_get_drives(&list);
-
-	RETURN_VALUE_IF_BAD_INDEX(in_drive, list.size(), "");
-
-	return list.get(in_drive);
+	List<String> drives;
+	unix_collect_drives(drives);
+	RETURN_VALUE_IF_BAD_INDEX(in_drive, drives.size(), "");
+	return drives.get(in_drive);
 }
 
 int DirAccessUnix::get_current_drive() {
-	int drive = 0;
-	int max_length = -1;
-	const String path = get_current_dir().to_lower();
-	for (int i = 0; i < get_drive_count(); i++) {
-		const String d = get_drive(i).to_lower();
-		if (max_length < d.length() && path.begins_with(d)) {
-			max_length = d.length();
-			drive = i;
+	// The drive with the longest name that starts the current folder is the one it is on.
+	// The count and the names come from the virtual functions, which a platform may replace.
+	const String folder = get_current_dir().to_lower();
+	int best = 0;
+	int best_length = -1;
+	const int count = get_drive_count();
+	for (int i = 0; i < count; i++) {
+		const String name = get_drive(i).to_lower();
+		if (best_length < name.length() && folder.begins_with(name)) {
+			best_length = name.length();
+			best = i;
 		}
 	}
-	return drive;
+	return best;
 }
 
 bool DirAccessUnix::drives_are_shortcuts() {
@@ -293,24 +162,11 @@ bool DirAccessUnix::drives_are_shortcuts() {
 Error DirAccessUnix::make_dir(String in_dir_arg) {
 	GLOBAL_LOCK_FUNCTION
 
-	if (in_dir_arg.is_relative_path()) {
-		in_dir_arg = get_current_dir().path_join(in_dir_arg);
-	}
-
-	in_dir_arg = fix_path(in_dir_arg);
-
-	bool success = (mkdir(in_dir_arg.utf8().get_data(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == 0);
-	int err = errno;
-
-	if (success) {
+	const String path = fix_path(anchored(get_current_dir(), in_dir_arg));
+	if (mkdir(path.utf8().get_data(), S_IRWXU | S_IRWXG | S_IROTH | S_IXOTH) == 0) {
 		return OK;
 	}
-
-	if (err == EEXIST) {
-		return ERR_ALREADY_EXISTS;
-	}
-
-	return ERR_CANT_CREATE;
+	return errno == EEXIST ? ERR_ALREADY_EXISTS : ERR_CANT_CREATE;
 }
 
 Error DirAccessUnix::change_dir(String in_dir_arg) {
@@ -318,343 +174,119 @@ Error DirAccessUnix::change_dir(String in_dir_arg) {
 
 	in_dir_arg = fix_path(in_dir_arg);
 
-	// prev_dir is the directory we are changing out of
-	String prev_dir;
-	char real_current_dir_name[2048];
-	RETURN_VALUE_IF_NULL(getcwd(real_current_dir_name, 2048), ERR_BUG);
-	if (prev_dir.append_utf8(real_current_dir_name) != OK) {
-		prev_dir = real_current_dir_name; //no utf8, maybe latin?
-	}
+	// The target is tried with a real chdir. The process goes back to this folder afterwards.
+	String previous_dir;
+	RETURN_VALUE_IF(!unix_read_working_directory(previous_dir), ERR_BUG);
 
-	// try_dir is the directory we are trying to change into
-	String try_dir = "";
-	if (in_dir_arg.is_relative_path()) {
-		String next_dir = current_dir.path_join(in_dir_arg);
-		next_dir = next_dir.simplify_path();
-		try_dir = next_dir;
-	} else {
-		try_dir = in_dir_arg;
-	}
-
-	bool worked = (chdir(try_dir.utf8().get_data()) == 0); // we can only give this utf8
-	if (!worked) {
+	String target = in_dir_arg.is_relative_path() ? current_dir.path_join(in_dir_arg).simplify_path() : in_dir_arg;
+	if (chdir(target.utf8().get_data()) != 0) {
 		return ERR_INVALID_PARAMETER;
 	}
 
-	String base = _get_root_path();
-	if (!base.is_empty() && !try_dir.begins_with(base)) {
-		RETURN_VALUE_IF_NULL(getcwd(real_current_dir_name, 2048), ERR_BUG);
-		String new_dir;
-		new_dir.append_utf8(real_current_dir_name);
-
-		if (!new_dir.begins_with(base)) {
-			try_dir = current_dir; //revert
+	// A target outside the root folder is refused. Links can lead out of it, so
+	// the folder the system really entered is checked as well.
+	const String root = _get_root_path();
+	if (!root.is_empty() && !target.begins_with(root)) {
+		String entered;
+		RETURN_VALUE_IF(!unix_read_working_directory(entered), ERR_BUG);
+		if (!entered.begins_with(root)) {
+			target = current_dir;
 		}
 	}
 
-	// the directory exists, so set current_dir to try_dir
-	current_dir = try_dir;
-	RETURN_VALUE_IF(chdir(prev_dir.utf8().get_data()) != 0, ERR_BUG);
+	current_dir = target;
+	RETURN_VALUE_IF(chdir(previous_dir.utf8().get_data()) != 0, ERR_BUG);
 	return OK;
 }
 
 String DirAccessUnix::get_current_dir(bool in_include_drive) const {
-	String base = _get_root_path();
-	if (!base.is_empty()) {
-		String bd = current_dir.replace_first(base, "");
-		if (bd.begins_with("/")) {
-			return _get_root_string() + bd.substr(1);
-		} else {
-			return _get_root_string() + bd;
-		}
+	const String root = _get_root_path();
+	if (root.is_empty()) {
+		return current_dir;
 	}
-	return current_dir;
+	// The folder is shown below the root string instead of its real location.
+	const String below_root = current_dir.replace_first(root, "");
+	return _get_root_string() + (below_root.begins_with("/") ? below_root.substr(1) : below_root);
 }
 
 Error DirAccessUnix::rename(String in_path, String in_new_path) {
-	if (in_path.is_relative_path()) {
-		in_path = get_current_dir().path_join(in_path);
-	}
+	const String from = without_trailing_slash(fix_path(anchored(get_current_dir(), in_path)));
+	const String to = without_trailing_slash(fix_path(anchored(get_current_dir(), in_new_path)));
 
-	in_path = fix_path(in_path);
-	if (in_path.ends_with("/")) {
-		in_path = in_path.left(-1);
+	if (::rename(from.utf8().get_data(), to.utf8().get_data()) == 0) {
+		return OK;
 	}
-
-	if (in_new_path.is_relative_path()) {
-		in_new_path = get_current_dir().path_join(in_new_path);
+	if (errno != EXDEV) {
+		return FAILED;
 	}
-
-	in_new_path = fix_path(in_new_path);
-	if (in_new_path.ends_with("/")) {
-		in_new_path = in_new_path.left(-1);
-	}
-
-	int res = ::rename(in_path.utf8().get_data(), in_new_path.utf8().get_data());
-	if (res != 0 && errno == EXDEV) { // Cross-device move, use copy and remove.
-		Error err = OK;
-		err = copy(in_path, in_new_path);
-		if (err != OK) {
-			return err;
-		}
-		return remove(in_path);
-	} else {
-		return (res == 0) ? OK : FAILED;
-	}
+	// The two folders are on different devices, so copy the file and then remove the original.
+	const Error copy_error = copy(from, to);
+	return copy_error != OK ? copy_error : remove(from);
 }
 
 Error DirAccessUnix::remove(String in_path) {
-	if (in_path.is_relative_path()) {
-		in_path = get_current_dir().path_join(in_path);
-	}
+	const String path = without_trailing_slash(fix_path(anchored(get_current_dir(), in_path)));
 
-	in_path = fix_path(in_path);
-	if (in_path.ends_with("/")) {
-		in_path = in_path.left(-1);
-	}
-
-	struct stat flags = {};
-	if (lstat(in_path.utf8().get_data(), &flags) != 0) {
+	struct stat info = {};
+	if (lstat(path.utf8().get_data(), &info) != 0) {
 		return FAILED;
 	}
 
-	int err;
-	if (S_ISDIR(flags.st_mode) && !is_link(in_path)) {
-		err = ::rmdir(in_path.utf8().get_data());
-	} else {
-		err = ::unlink(in_path.utf8().get_data());
-	}
-	if (err != 0) {
+	// A link to a folder goes away like a file. The folder it points to stays.
+	const bool is_folder = S_ISDIR(info.st_mode) && !is_link(path);
+	const int removed = is_folder ? ::rmdir(path.utf8().get_data()) : ::unlink(path.utf8().get_data());
+	if (removed != 0) {
 		return FAILED;
 	}
 	if (remove_notification_func != nullptr) {
-		remove_notification_func(in_path);
+		remove_notification_func(path);
 	}
 	return OK;
 }
 
 bool DirAccessUnix::is_link(String in_file) {
-	if (in_file.is_relative_path()) {
-		in_file = get_current_dir().path_join(in_file);
-	}
-
-	in_file = fix_path(in_file);
-	if (in_file.ends_with("/")) {
-		in_file = in_file.left(-1);
-	}
-
-	struct stat flags = {};
-	if (lstat(in_file.utf8().get_data(), &flags) != 0) {
-		return false;
-	}
-
-	return S_ISLNK(flags.st_mode);
+	const String path = without_trailing_slash(fix_path(anchored(get_current_dir(), in_file)));
+	struct stat info = {};
+	return lstat(path.utf8().get_data(), &info) == 0 && S_ISLNK(info.st_mode);
 }
 
 String DirAccessUnix::read_link(String in_file) {
-	if (in_file.is_relative_path()) {
-		in_file = get_current_dir().path_join(in_file);
-	}
+	const String path = without_trailing_slash(fix_path(anchored(get_current_dir(), in_file)));
 
-	in_file = fix_path(in_file);
-	if (in_file.ends_with("/")) {
-		in_file = in_file.left(-1);
+	char buffer[PATH_MAX];
+	memset(buffer, 0, PATH_MAX);
+	const ssize_t length = readlink(path.utf8().get_data(), buffer, sizeof(buffer));
+	String target;
+	if (length > 0) {
+		target.append_utf8(buffer, length);
 	}
-
-	char buf[PATH_MAX];
-	memset(buf, 0, PATH_MAX);
-	ssize_t len = readlink(in_file.utf8().get_data(), buf, sizeof(buf));
-	String link;
-	if (len > 0) {
-		link.append_utf8(buf, len);
-	}
-	return link;
+	return target;
 }
 
 Error DirAccessUnix::create_link(String in_source, String in_target) {
-	if (in_target.is_relative_path()) {
-		in_target = get_current_dir().path_join(in_target);
-	}
-
-	in_source = fix_path(in_source);
-	in_target = fix_path(in_target);
-
-	if (symlink(in_source.utf8().get_data(), in_target.utf8().get_data()) == 0) {
-		return OK;
-	} else {
-		return FAILED;
-	}
+	const String source = fix_path(in_source);
+	const String link = fix_path(anchored(get_current_dir(), in_target));
+	return symlink(source.utf8().get_data(), link.utf8().get_data()) == 0 ? OK : FAILED;
 }
 
 uint64_t DirAccessUnix::get_space_left() {
-	struct statvfs vfs;
-	if (statvfs(current_dir.utf8().get_data(), &vfs) != 0) {
+	struct statvfs info;
+	if (statvfs(current_dir.utf8().get_data(), &info) != 0) {
 		return 0;
 	}
-
-	return (uint64_t)vfs.f_bavail * (uint64_t)vfs.f_frsize;
+	return static_cast<uint64_t>(info.f_bavail) * static_cast<uint64_t>(info.f_frsize);
 }
 
 String DirAccessUnix::get_filesystem_type() const {
 #ifdef __linux__
-	struct statfs fs;
-	if (statfs(current_dir.utf8().get_data(), &fs) != 0) {
+	struct statfs info;
+	if (statfs(current_dir.utf8().get_data(), &info) != 0) {
 		return "";
 	}
-	switch (static_cast<unsigned int>(fs.f_type)) {
-		case 0x0000adf5:
-			return "ADFS";
-		case 0x0000adff:
-			return "AFFS";
-		case 0x5346414f:
-			return "AFS";
-		case 0x00000187:
-			return "AUTOFS";
-		case 0x00c36400:
-			return "CEPH";
-		case 0x73757245:
-			return "CODA";
-		case 0x28cd3d45:
-			return "CRAMFS";
-		case 0x453dcd28:
-			return "CRAMFS";
-		case 0x64626720:
-			return "DEBUGFS";
-		case 0x73636673:
-			return "SECURITYFS";
-		case 0xf97cff8c:
-			return "SELINUX";
-		case 0x43415d53:
-			return "SMACK";
-		case 0x858458f6:
-			return "RAMFS";
-		case 0x01021994:
-			return "TMPFS";
-		case 0x958458f6:
-			return "HUGETLBFS";
-		case 0x73717368:
-			return "SQUASHFS";
-		case 0x0000f15f:
-			return "ECRYPTFS";
-		case 0x00414a53:
-			return "EFS";
-		case 0xe0f5e1e2:
-			return "EROFS";
-		case 0x0000ef53:
-			return "EXTFS";
-		case 0xabba1974:
-			return "XENFS";
-		case 0x9123683e:
-			return "BTRFS";
-		case 0x00003434:
-			return "NILFS";
-		case 0xf2f52010:
-			return "F2FS";
-		case 0xf995e849:
-			return "HPFS";
-		case 0x00009660:
-			return "ISOFS";
-		case 0x000072b6:
-			return "JFFS2";
-		case 0x58465342:
-			return "XFS";
-		case 0x6165676c:
-			return "PSTOREFS";
-		case 0xde5e81e4:
-			return "EFIVARFS";
-		case 0x00c0ffee:
-			return "HOSTFS";
-		case 0x794c7630:
-			return "OVERLAYFS";
-		case 0x65735546:
-			return "FUSE";
-		case 0xca451a4e:
-			return "BCACHEFS";
-		case 0x00004d44:
-			return "FAT32";
-		case 0x2011bab0:
-			return "EXFAT";
-		case 0x0000564c:
-			return "NCP";
-		case 0x00006969:
-			return "NFS";
-		case 0x7461636f:
-			return "OCFS2";
-		case 0x00009fa1:
-			return "OPENPROM";
-		case 0x0000002f:
-			return "QNX4";
-		case 0x68191122:
-			return "QNX6";
-		case 0x6b414653:
-			return "AFS";
-		case 0x52654973:
-			return "REISERFS";
-		case 0x0000517b:
-			return "SMB";
-		case 0xff534d42:
-			return "CIFS";
-		case 0x0027e0eb:
-			return "CGROUP";
-		case 0x63677270:
-			return "CGROUP2";
-		case 0x07655821:
-			return "RDTGROUP";
-		case 0x74726163:
-			return "TRACEFS";
-		case 0x01021997:
-			return "V9FS";
-		case 0x62646576:
-			return "BDEVFS";
-		case 0x64646178:
-			return "DAXFS";
-		case 0x42494e4d:
-			return "BINFMTFS";
-		case 0x00001cd1:
-			return "DEVPTS";
-		case 0x6c6f6f70:
-			return "BINDERFS";
-		case 0x0bad1dea:
-			return "FUTEXFS";
-		case 0x50495045:
-			return "PIPEFS";
-		case 0x00009fa0:
-			return "PROC";
-		case 0x534f434b:
-			return "SOCKFS";
-		case 0x62656572:
-			return "SYSFS";
-		case 0x00009fa2:
-			return "USBDEVICE";
-		case 0x11307854:
-			return "MTD_INODE";
-		case 0x09041934:
-			return "ANON_INODE";
-		case 0x73727279:
-			return "BTRFS";
-		case 0x6e736673:
-			return "NSFS";
-		case 0xcafe4a11:
-			return "BPF_FS";
-		case 0x5a3c69f0:
-			return "AAFS";
-		case 0x5a4f4653:
-			return "ZONEFS";
-		case 0x15013346:
-			return "UDF";
-		case 0x444d4142:
-			return "DMA_BUF";
-		case 0x454d444d:
-			return "DEVMEM";
-		case 0x5345434d:
-			return "SECRETMEM";
-		case 0x50494446:
-			return "PID_FS";
-		default:
-			return "";
-	}
+	return unix_filesystem_name(static_cast<unsigned int>(info.f_type));
 #else
-	return ""; //TODO this should be implemented
+	// Only Linux reports a type here.
+	return "";
 #endif
 }
 
@@ -662,59 +294,48 @@ bool DirAccessUnix::is_hidden(const String &in_name_arg) {
 	return in_name_arg != "." && in_name_arg != ".." && in_name_arg.begins_with(".");
 }
 
+#if defined(LINUXBSD_ENABLED)
+// Reads the case folding flag of a folder. Returns false when the file system has none.
+static bool read_casefold_flag(const String &in_path, bool &out_casefold) {
+	const int descriptor = ::open(in_path.utf8().get_data(), O_RDONLY | O_NONBLOCK);
+	if (descriptor == -1) {
+		return false;
+	}
+	constexpr long casefold_flag = 0x40000000; // FS_CASEFOLD_FL
+	long flags = 0;
+	const bool known = ioctl(descriptor, _IOR('f', 1, long), &flags) >= 0;
+	::close(descriptor);
+	out_casefold = (flags & casefold_flag) != 0;
+	return known;
+}
+#endif
+
 bool DirAccessUnix::is_case_sensitive(const String &in_path) const {
 #if defined(LINUXBSD_ENABLED)
-	String f = in_path;
-	if (!f.is_absolute_path()) {
-		f = get_current_dir().path_join(f);
+	String path = in_path;
+	if (!path.is_absolute_path()) {
+		path = get_current_dir().path_join(path);
 	}
-	f = fix_path(f);
-
-	int fd = ::open(f.utf8().get_data(), O_RDONLY | O_NONBLOCK);
-	if (fd) {
-		long flags = 0;
-		if (ioctl(fd, _IOR('f', 1, long), &flags) >= 0) {
-			::close(fd);
-			return !(flags & 0x40000000 /* FS_CASEFOLD_FL */);
-		}
-		::close(fd);
+	bool casefold = false;
+	if (read_casefold_flag(fix_path(path), casefold)) {
+		return !casefold;
 	}
 #endif
 	return true;
 }
 
 bool DirAccessUnix::is_equivalent(const String &in_path_a, const String &in_path_b) const {
-	String f1 = fix_path(in_path_a);
-	struct stat st1 = {};
-	int err = stat(f1.utf8().get_data(), &st1);
-	if (err) {
+	struct stat first = {};
+	struct stat second = {};
+	if (stat(fix_path(in_path_a).utf8().get_data(), &first) != 0 || stat(fix_path(in_path_b).utf8().get_data(), &second) != 0) {
 		return DirAccess::is_equivalent(in_path_a, in_path_b);
 	}
-
-	String f2 = fix_path(in_path_b);
-	struct stat st2 = {};
-	err = stat(f2.utf8().get_data(), &st2);
-	if (err) {
-		return DirAccess::is_equivalent(in_path_a, in_path_b);
-	}
-
-	return (st1.st_dev == st2.st_dev) && (st1.st_ino == st2.st_ino);
+	return first.st_dev == second.st_dev && first.st_ino == second.st_ino;
 }
 
 DirAccessUnix::DirAccessUnix() {
-	dir_stream = nullptr;
-	_cisdir = false;
-
-	/* determine drive count */
-
-	// set current directory to an absolute path of the current directory
-	char real_current_dir_name[2048];
-	RETURN_IF_NULL(getcwd(real_current_dir_name, 2048));
-	current_dir.clear();
-	if (current_dir.append_utf8(real_current_dir_name) != OK) {
-		current_dir = real_current_dir_name;
-	}
-
+	// Start in the absolute form of the working directory.
+	RETURN_IF(!unix_read_working_directory(current_dir));
 	change_dir(current_dir);
 }
 
