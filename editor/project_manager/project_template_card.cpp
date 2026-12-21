@@ -103,7 +103,7 @@ ProjectTemplateCard::ProjectTemplateCard(const ProjectTemplates::Entry &in_entry
 	button->set_toggle_mode(true);
 	button->set_button_group(in_group_arg);
 	button->set_accessibility_name(entry.title);
-	button->set_tooltip_text(entry.blurb);
+	button->set_tooltip_text(entry.repo == nullptr ? String(entry.blurb) : vformat(TTR("%s\nDownloads from github.com/ChxisB/%s when you create the project."), atr(entry.blurb), entry.repo));
 	add_child(button);
 
 	MarginContainer *inset = heap_new(MarginContainer);

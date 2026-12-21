@@ -10,6 +10,7 @@ class Button;
 class CheckBox;
 class CheckButton;
 class EditorFileDialog;
+class HTTPRequest;
 class LineEdit;
 class ProjectTemplateCard;
 class TextureRect;
@@ -100,6 +101,14 @@ private:
 	String zip_path;
 	String zip_title;
 
+	// A starter kit is a zip in a repository. It is downloaded first, then installed like any other zip.
+	HTTPRequest *kit_request = nullptr;
+	// The template whose zip has been downloaded and waits to be installed. Empty when none does.
+	String kit_ready_id;
+	// The editor starts offline, so the first download of a session asks. The answer serves one download.
+	ConfirmationDialog *download_confirmation = nullptr;
+	bool download_confirmed = false;
+
 	String original_project_path;
 	bool duplicate_can_edit = false;
 
@@ -146,6 +155,14 @@ private:
 	void _renderer_selected();
 	void _nonempty_confirmation_ok_pressed();
 
+	String _get_kit_zip(const String &in_id_arg) const;
+	bool _is_downloading() const;
+	void _fail_download(const String &in_msg_arg);
+	void _ask_to_download();
+	void _download_confirmation_ok_pressed();
+	void _download_kit();
+	void _kit_downloaded(int in_result, int in_code, const PackedStringArray &in_headers, const PackedByteArray &in_body);
+
 protected:
 	static void register_members();
 	void _notification(int in_what);
@@ -165,6 +182,7 @@ public:
 	// Picks a template by id. An unknown id leaves the choice as it was.
 	void choose_template(const String &in_id_arg);
 	// True when the checks of the current step pass, so the host can offer its action.
+	// It is false while a starter kit downloads.
 	bool is_ready() const;
 	String get_dialog_title() const;
 	String get_action_text() const;

@@ -7,9 +7,10 @@
 #include "core/error/error_list.h"
 #include "core/string/ustring.h"
 
-// The starting points on the New project page. Each one builds a scene from
-// the engine's own nodes and saves it as `main.oscn`, the scene format every
-// project already uses.
+// The starting points on the New project page. Most build a scene from the
+// engine's own nodes and save it as `main.oscn`, the scene format every
+// project already uses. A starter kit is a whole game in a public repository
+// and is downloaded when the project is made.
 class ProjectTemplates {
 public:
 	enum Tone {
@@ -25,6 +26,8 @@ public:
 		const char *blurb;
 		const char *icon;
 		Tone tone;
+		// The name of the starter kit's repository under ChxisB on GitHub. Null for a template built here.
+		const char *repo = nullptr;
 	};
 
 	// The template that is a finished scene to explore, not a blank start.
@@ -35,7 +38,13 @@ public:
 	// Returns -1 for an id that no template has.
 	static int find_index(const String &in_id_arg);
 
+	// True for a starter kit, which is downloaded and not built.
+	static bool is_download(const String &in_id_arg);
+	// The address of a starter kit's archive. Empty for a template built here.
+	static String get_archive_url(const String &in_id_arg);
+
 	// Writes `main.oscn` into the project folder and adds the settings the
-	// template needs: the main scene, and any input actions it reads.
+	// template needs: the main scene, and any input actions it reads. A starter
+	// kit has no scene to write, so it returns ERR_UNAVAILABLE.
 	static Error apply(const String &in_id_arg, const String &in_dir_arg, ProjectSettings::CustomMap &out_settings);
 };

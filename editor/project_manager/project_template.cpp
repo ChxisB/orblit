@@ -5,7 +5,6 @@
 
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
-#include "editor/project_manager/demo_projects.h"
 #include "editor/project_manager/lantern_cove.h"
 #include "scene/planar/camera_planar.h"
 #include "scene/planar/entity_planar.h"
@@ -34,7 +33,7 @@ namespace {
 
 struct Recipe {
 	ProjectTemplates::Entry entry;
-	// Null for a demo project, which is copied from `demos/<id>` instead.
+	// Null for a starter kit, which is downloaded.
 	Entity *(*build)();
 	// Null when the template reads no input actions.
 	void (*add_settings)(ProjectSettings::CustomMap &out_settings);
@@ -276,12 +275,12 @@ const Recipe *get_recipes(int &out_count) {
 		{ { "third_person", TTRC("Third person"), TTRC("A character, a camera and a small level."), "BoneMapHumanBody", ProjectTemplates::TONE_SUCCESS }, build_third_person, add_movement_actions },
 		{ { "first_person", TTRC("First person"), TTRC("Walk and look around a small level."), "GuiVisibilityVisible", ProjectTemplates::TONE_INFO }, build_first_person, add_movement_actions },
 		{ { "interface_app", TTRC("Interface app"), TTRC("Menus and forms, no game."), "CanvasLayer", ProjectTemplates::TONE_SUCCESS }, build_interface_app, nullptr },
-		{ { "block_wilds", TTRC("Block wilds"), TTRC("An endless cube world to dig, craft and light."), "GridMap", ProjectTemplates::TONE_ACCENT }, nullptr, nullptr },
-		{ { "flood_station", TTRC("Flood station"), TTRC("Restore the power and get out. It hears you run."), "SpotLight3D", ProjectTemplates::TONE_WARNING }, nullptr, nullptr },
-		{ { "drone_yard", TTRC("Drone yard"), TTRC("Shoot drones in first or third person."), "RayCast3D", ProjectTemplates::TONE_INFO }, nullptr, nullptr },
-		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO }, nullptr, nullptr },
-		{ { "orb_rush", TTRC("Orb rush"), TTRC("Race up to three friends for orbs over the network."), "NetworkSession", ProjectTemplates::TONE_INFO }, nullptr, nullptr },
-		{ { "car_yard", TTRC("Car yard"), TTRC("Pick from 24 cars, then drive on a test road."), "VehicleBody3D", ProjectTemplates::TONE_ACCENT }, nullptr, nullptr },
+		{ { "block_wilds", TTRC("Block Wilds"), TTRC("Dig, craft and light an endless cube world."), "GridMap", ProjectTemplates::TONE_ACCENT, "block-wilds" }, nullptr, nullptr },
+		{ { "night_ridge", TTRC("Night ridge"), TTRC("Find six fuse cells while a Warden hunts by sight and sound."), "SpotLight3D", ProjectTemplates::TONE_WARNING, "night-ridge" }, nullptr, nullptr },
+		{ { "drone_yard", TTRC("Drone yard"), TTRC("Shoot ten rounds of drones in first or third person."), "RayCast3D", ProjectTemplates::TONE_INFO, "drone-yard" }, nullptr, nullptr },
+		{ { "drone_yard_touch", TTRC("Drone yard for touch"), TTRC("The same yard with sticks and buttons on screen."), "VirtualJoystick", ProjectTemplates::TONE_INFO, "drone-yard-touch" }, nullptr, nullptr },
+		{ { "quay_clash", TTRC("Quay clash"), TTRC("An arena shooter for up to eight players, with bots."), "NetworkSession", ProjectTemplates::TONE_INFO, "quay-clash" }, nullptr, nullptr },
+		{ { "car_yard", TTRC("Car yard"), TTRC("Pick from 24 cars, then lap a circuit."), "VehicleBody3D", ProjectTemplates::TONE_ACCENT, "car-yard" }, nullptr, nullptr },
 		{ { ProjectTemplates::SAMPLE_ID, TTRC("Lantern Cove"), TTRC("A harbour at dusk to look around."), "Camera", ProjectTemplates::TONE_WARNING }, LanternCove::build, nullptr },
 	};
 	out_count = sizeof(recipes) / sizeof(recipes[0]);
@@ -322,15 +321,25 @@ int ProjectTemplates::find_index(const String &in_id_arg) {
 	return -1;
 }
 
+String ProjectTemplates::get_archive_url(const String &in_id_arg) {
+	const int index = find_index(in_id_arg);
+	if (index < 0 || get_entry(index).repo == nullptr) {
+		return String();
+	}
+	return vformat("https://github.com/ChxisB/%s/archive/refs/heads/main.zip", get_entry(index).repo);
+}
+
+bool ProjectTemplates::is_download(const String &in_id_arg) {
+	return !get_archive_url(in_id_arg).is_empty();
+}
+
 Error ProjectTemplates::apply(const String &in_id_arg, const String &in_dir_arg, ProjectSettings::CustomMap &out_settings) {
 	const int index = find_index(in_id_arg);
 	RETURN_VALUE_IF_MSG(index < 0, ERR_DOES_NOT_EXIST, vformat("No project template has the id \"%s\".", in_id_arg));
 	int count = 0;
 	const Recipe &recipe = get_recipes(count)[index];
 
-	if (recipe.build == nullptr) {
-		return DemoProjects::write(in_id_arg, in_dir_arg, out_settings);
-	}
+	RETURN_VALUE_IF_MSG(recipe.build == nullptr, ERR_UNAVAILABLE, vformat("The project template \"%s\" is a download.", in_id_arg));
 	Entity *scene = recipe.build();
 	adopt(scene, scene);
 	Ref<Prefab> prefab;
