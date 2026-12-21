@@ -11,4 +11,10 @@ env.CommandNoCache(
     env.Run(project_manager_builders.make_launcher_art),
 )
 
+env.CommandNoCache(
+    "#editor/project_manager/kit_art.gen.h",
+    env.Glob("#editor/project_manager/kit_art/*.jpg"),
+    env.Run(project_manager_builders.make_kit_art),
+)
+
 env.add_source_files(env.editor_sources, "*.cpp")

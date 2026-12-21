@@ -1252,19 +1252,42 @@ Button *ProjectForm::_add_renderer_card(HBoxContainer *in_row_arg, const Rendere
 	return card;
 }
 
-void ProjectForm::_build_template_step() {
-	template_container = heap_new(VBoxContainer);
-	add_child(template_container);
-	template_button_group.instantiate();
+HFlowContainer *ProjectForm::_add_template_section(const char *in_title, const char *in_note) {
+	VBoxContainer *section = heap_new(VBoxContainer);
+	section->add_theme_constant_override("separation", 0);
+	template_container->add_child(section);
+
+	Label *title = heap_new(Label);
+	title->set_theme_type_variation("TemplateSectionTitle");
+	title->set_text(in_title);
+	section->add_child(title);
+
+	Label *note = heap_new(Label);
+	note->set_theme_type_variation("TemplateSectionNote");
+	note->set_text(in_note);
+	note->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	section->add_child(note);
 
 	HFlowContainer *grid = heap_new(HFlowContainer);
 	grid->add_theme_constant_override("h_separation", EDSCALE_RND(12));
 	grid->add_theme_constant_override("v_separation", EDSCALE_RND(12));
-	template_container->add_child(grid);
+	section->add_child(grid);
+	return grid;
+}
+
+void ProjectForm::_build_template_step() {
+	template_container = heap_new(VBoxContainer);
+	template_container->add_theme_constant_override("separation", EDSCALE_RND(28));
+	add_child(template_container);
+	template_button_group.instantiate();
+
+	HFlowContainer *basics = _add_template_section(TTRC("Basics"), TTRC("Start from an empty scene or a small level."));
+	HFlowContainer *demos = _add_template_section(TTRC("Demo games"), TTRC("Finished games to play, then open and change. Each one downloads from GitHub when you create the project."));
 
 	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
-		ProjectTemplateCard *card = heap_new(ProjectTemplateCard(ProjectTemplates::get_entry(i), template_button_group));
-		grid->add_child(card);
+		const ProjectTemplates::Entry &entry = ProjectTemplates::get_entry(i);
+		ProjectTemplateCard *card = heap_new(ProjectTemplateCard(entry, template_button_group));
+		(entry.repo == nullptr ? basics : demos)->add_child(card);
 		template_cards.push_back(card);
 	}
 	template_cards[0]->get_button()->set_pressed(true);
