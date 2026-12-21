@@ -672,7 +672,7 @@ void ProjectForm::_download_kit() {
 	download_confirmed = false;
 	const String id = get_template_id();
 	kit_request->set_download_file(_get_kit_zip(id));
-	if (kit_request->request(ProjectTemplates::get_archive_url(id)) != OK) {
+	if (kit_request->request(ProjectTemplates::get_download_url(id)) != OK) {
 		_fail_download(TTRC("Couldn't start the download of the starter kit."));
 		return;
 	}

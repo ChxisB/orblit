@@ -40,8 +40,8 @@ public:
 
 	// True for a starter kit, which is downloaded and not built.
 	static bool is_download(const String &in_id_arg);
-	// The address of a starter kit's archive. Empty for a template built here.
-	static String get_archive_url(const String &in_id_arg);
+	// The address of a starter kit's latest release zip. Empty for a template built here.
+	static String get_download_url(const String &in_id_arg);
 
 	// Writes `main.oscn` into the project folder and adds the settings the
 	// template needs: the main scene, and any input actions it reads. A starter

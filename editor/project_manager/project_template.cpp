@@ -321,16 +321,16 @@ int ProjectTemplates::find_index(const String &in_id_arg) {
 	return -1;
 }
 
-String ProjectTemplates::get_archive_url(const String &in_id_arg) {
+String ProjectTemplates::get_download_url(const String &in_id_arg) {
 	const int index = find_index(in_id_arg);
 	if (index < 0 || get_entry(index).repo == nullptr) {
 		return String();
 	}
-	return vformat("https://github.com/ChxisB/%s/archive/refs/heads/main.zip", get_entry(index).repo);
+	return vformat("https://github.com/ChxisB/%s/releases/latest/download/%s.zip", get_entry(index).repo, get_entry(index).repo);
 }
 
 bool ProjectTemplates::is_download(const String &in_id_arg) {
-	return !get_archive_url(in_id_arg).is_empty();
+	return !get_download_url(in_id_arg).is_empty();
 }
 
 Error ProjectTemplates::apply(const String &in_id_arg, const String &in_dir_arg, ProjectSettings::CustomMap &out_settings) {
