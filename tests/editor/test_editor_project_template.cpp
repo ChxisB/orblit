@@ -131,14 +131,14 @@ TEST_CASE("[Editor][ProjectTemplate] Each starter kit points at its own reposito
 	for (int i = 0; i < 6; i++) {
 		CHECK(ProjectTemplates::is_download(ids[i]));
 		CHECK(String(ProjectTemplates::get_entry(ProjectTemplates::find_index(ids[i])).repo) == repos[i]);
-		CHECK(ProjectTemplates::get_archive_url(ids[i]) == vformat("https://github.com/ChxisB/%s/archive/refs/heads/main.zip", repos[i]));
+		CHECK(ProjectTemplates::get_download_url(ids[i]) == vformat("https://github.com/ChxisB/%s/releases/latest/download/%s.zip", repos[i], repos[i]));
 	}
 }
 
-TEST_CASE("[Editor][ProjectTemplate] A template built here has no archive to download") {
+TEST_CASE("[Editor][ProjectTemplate] A template built here has no download") {
 	for (const char *id : { "empty_3d", "empty_2d", "third_person", "first_person", "interface_app", "lantern_cove", "nothing" }) {
 		CHECK_FALSE(ProjectTemplates::is_download(id));
-		CHECK(ProjectTemplates::get_archive_url(id).is_empty());
+		CHECK(ProjectTemplates::get_download_url(id).is_empty());
 	}
 }
 

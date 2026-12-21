@@ -347,16 +347,15 @@ TEST_CASE("[Editor][NewProject] A starter kit installs from its downloaded zip u
 	Ref<ZIPPacker> packer;
 	packer.instantiate();
 	REQUIRE(packer->open(zip, ZIPPacker::APPEND_CREATE) == OK);
-	add_to_zip(packer, "drone-yard-main/project.orblit", "config_version=5\n\n[application]\n\nconfig/name=\"Drone yard\"\n");
-	add_to_zip(packer, "drone-yard-main/main.oscn", "scene");
-	add_to_zip(packer, "drone-yard-main/sounds/shot.wav", "sound");
+	add_to_zip(packer, "project.orblit", "config_version=5\n\n[application]\n\nconfig/name=\"Drone yard\"\n");
+	add_to_zip(packer, "main.oscn", "scene");
+	add_to_zip(packer, "sounds/shot.wav", "sound");
 	REQUIRE(packer->close() == OK);
 
 	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_SUCCESS, 200);
 
 	CHECK(FileAccess::exists(folder.path_join("main.oscn")));
 	CHECK(FileAccess::exists(folder.path_join("sounds/shot.wav")));
-	CHECK_FALSE(DirAccess::dir_exists_absolute(folder.path_join("drone-yard-main")));
 	CHECK_MESSAGE(TestProjectFormAccessor::kit_ready(form).is_empty(), "The zip serves one install.");
 	CHECK_FALSE(FileAccess::exists(zip));
 
