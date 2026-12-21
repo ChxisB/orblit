@@ -406,6 +406,8 @@ TEST_CASE("[Editor][NewProject] An offline editor asks before it fetches a start
 
 	ProjectForm *form = heap_new(ProjectForm);
 	Stage::get_singleton()->get_root()->add_child(form);
+	// The form hands its file dialog to the stage in a deferred call, and the dialog leaks if that call never runs.
+	Stage::get_singleton()->process(0);
 	form->set_mode(ProjectForm::MODE_NEW);
 	form->choose_template("quay_clash");
 	TestProjectFormAccessor::set_name(form, "Offline Test");
