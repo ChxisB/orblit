@@ -7,6 +7,7 @@
 TEST_FORCE_LINK(test_random_number_generator)
 
 #include "core/math/random_number_generator.h"
+#include "core/math/random_pcg.h"
 
 namespace TestRandomNumberGenerator {
 
@@ -26,6 +27,23 @@ void expect_draws_within(Draw in_draw, double in_low, double in_high, const char
 		CHECK_MESSAGE(value >= in_low, vformat("%s: draw %d was %s, below %s.", in_what, i, value, in_low));
 		CHECK_MESSAGE(value <= in_high, vformat("%s: draw %d was %s, above %s.", in_what, i, value, in_high));
 	}
+}
+
+TEST_CASE("[RandomNumberGenerator] A seed gives the same numbers in every release") {
+	RandomPCG generator;
+	CHECK(generator.get_state() == 12114003972236794897ULL);
+
+	CHECK(generator.rand() == 3161026589U);
+	CHECK(generator.rand() == 2668139190U);
+	CHECK(generator.rand() == 4134715227U);
+	CHECK(generator.rand() == 4204663500U);
+
+	CHECK(generator.rand(2U) == 1U);
+	CHECK(generator.rand(10U) == 2U);
+	CHECK(generator.rand(1000U) == 278U);
+	// Almost half of all draws are rejected at this bound.
+	CHECK(generator.rand(2147483649U) == 1813204929U);
+	CHECK(generator.get_state() == 10433900622584062532ULL);
 }
 
 TEST_CASE("[RandomNumberGenerator] Floats stay between 0 and 1") {
