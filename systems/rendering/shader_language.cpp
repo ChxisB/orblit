@@ -12,202 +12,49 @@
 SafeNumeric<int> ShaderLanguage::instance_counter;
 
 String ShaderLanguage::get_operator_text(Operator in_op) {
-	static const char *op_names[OP_MAX] = { "==",
-		"!=",
-		"<",
-		"<=",
-		">",
-		">=",
-		"&&",
-		"||",
-		"!",
-		"-",
-		"+",
-		"-",
-		"*",
-		"/",
-		"%",
-		"<<",
-		">>",
-		"=",
-		"+=",
-		"-=",
-		"*=",
-		"/=",
-		"%=",
-		"<<=",
-		">>=",
-		"&=",
-		"|=",
-		"^=",
-		"&",
-		"|",
-		"^",
-		"~",
-		"++",
-		"--",
-		"?",
-		":",
-		"++",
-		"--",
-		"()",
-		"construct",
-		"index",
-		"empty" };
+	// Same order as the Operator enum.
+	static const char *op_names[OP_MAX] = {
+		"==", "!=", "<", "<=", ">", ">=", "&&",
+		"||", "!", "-", "+", "-", "*", "/",
+		"%", "<<", ">>", "=", "+=", "-=", "*=",
+		"/=", "%=", "<<=", ">>=", "&=", "|=", "^=",
+		"&", "|", "^", "~", "++", "--", "?",
+		":", "++", "--", "()", "construct", "index", "empty" };
 
 	return op_names[in_op];
 }
 
+// Same order as the TokenType enum.
 const char *ShaderLanguage::token_names[TK_MAX] = {
-	"EMPTY",
-	"IDENTIFIER",
-	"TRUE",
-	"FALSE",
-	"FLOAT_CONSTANT",
-	"INT_CONSTANT",
-	"UINT_CONSTANT",
-	"STRING_CONSTANT",
-	"TYPE_VOID",
-	"TYPE_BOOL",
-	"TYPE_BVEC2",
-	"TYPE_BVEC3",
-	"TYPE_BVEC4",
-	"TYPE_INT",
-	"TYPE_IVEC2",
-	"TYPE_IVEC3",
-	"TYPE_IVEC4",
-	"TYPE_UINT",
-	"TYPE_UVEC2",
-	"TYPE_UVEC3",
-	"TYPE_UVEC4",
-	"TYPE_FLOAT",
-	"TYPE_VEC2",
-	"TYPE_VEC3",
-	"TYPE_VEC4",
-	"TYPE_MAT2",
-	"TYPE_MAT3",
-	"TYPE_MAT4",
-	"TYPE_SAMPLER2D",
-	"TYPE_ISAMPLER2D",
-	"TYPE_USAMPLER2D",
-	"TYPE_SAMPLER2DARRAY",
-	"TYPE_ISAMPLER2DARRAY",
-	"TYPE_USAMPLER2DARRAY",
-	"TYPE_SAMPLER3D",
-	"TYPE_ISAMPLER3D",
-	"TYPE_USAMPLER3D",
-	"TYPE_SAMPLERCUBE",
-	"TYPE_SAMPLERCUBEARRAY",
-	"TYPE_SAMPLEREXT",
-	"INTERPOLATION_FLAT",
-	"INTERPOLATION_SMOOTH",
-	"CONST",
-	"STRUCT",
-	"PRECISION_LOW",
-	"PRECISION_MID",
-	"PRECISION_HIGH",
-	"OP_EQUAL",
-	"OP_NOT_EQUAL",
-	"OP_LESS",
-	"OP_LESS_EQUAL",
-	"OP_GREATER",
-	"OP_GREATER_EQUAL",
-	"OP_AND",
-	"OP_OR",
-	"OP_NOT",
-	"OP_ADD",
-	"OP_SUB",
-	"OP_MUL",
-	"OP_DIV",
-	"OP_MOD",
-	"OP_SHIFT_LEFT",
-	"OP_SHIFT_RIGHT",
-	"OP_ASSIGN",
-	"OP_ASSIGN_ADD",
-	"OP_ASSIGN_SUB",
-	"OP_ASSIGN_MUL",
-	"OP_ASSIGN_DIV",
-	"OP_ASSIGN_MOD",
-	"OP_ASSIGN_SHIFT_LEFT",
-	"OP_ASSIGN_SHIFT_RIGHT",
-	"OP_ASSIGN_BIT_AND",
-	"OP_ASSIGN_BIT_OR",
-	"OP_ASSIGN_BIT_XOR",
-	"OP_BIT_AND",
-	"OP_BIT_OR",
-	"OP_BIT_XOR",
-	"OP_BIT_INVERT",
-	"OP_INCREMENT",
-	"OP_DECREMENT",
-	"CF_IF",
-	"CF_ELSE",
-	"CF_FOR",
-	"CF_WHILE",
-	"CF_DO",
-	"CF_SWITCH",
-	"CF_CASE",
-	"CF_DEFAULT",
-	"CF_BREAK",
-	"CF_CONTINUE",
-	"CF_RETURN",
-	"CF_DISCARD",
-	"BRACKET_OPEN",
-	"BRACKET_CLOSE",
-	"CURLY_BRACKET_OPEN",
-	"CURLY_BRACKET_CLOSE",
-	"PARENTHESIS_OPEN",
-	"PARENTHESIS_CLOSE",
-	"QUESTION",
-	"COMMA",
-	"COLON",
-	"SEMICOLON",
-	"PERIOD",
-	"UNIFORM",
-	"UNIFORM_GROUP",
-	"INSTANCE",
-	"GLOBAL",
-	"VARYING",
-	"ARG_IN",
-	"ARG_OUT",
-	"ARG_INOUT",
-	"RENDER_MODE",
-	"HINT_DEFAULT_WHITE_TEXTURE",
-	"HINT_DEFAULT_BLACK_TEXTURE",
-	"HINT_DEFAULT_TRANSPARENT_TEXTURE",
-	"HINT_NORMAL_TEXTURE",
-	"HINT_ROUGHNESS_NORMAL_TEXTURE",
-	"HINT_ROUGHNESS_R",
-	"HINT_ROUGHNESS_G",
-	"HINT_ROUGHNESS_B",
-	"HINT_ROUGHNESS_A",
-	"HINT_ROUGHNESS_GRAY",
-	"HINT_ANISOTROPY_TEXTURE",
-	"HINT_SOURCE_COLOR",
-	"HINT_COLOR_CONVERSION_DISABLED",
-	"HINT_RANGE",
-	"HINT_ENUM",
-	"HINT_INSTANCE_INDEX",
-	"HINT_SCREEN_TEXTURE",
-	"HINT_NORMAL_ROUGHNESS_TEXTURE",
-	"HINT_DEPTH_TEXTURE",
-	"HINT_BLIT_SOURCE0",
-	"HINT_BLIT_SOURCE1",
-	"HINT_BLIT_SOURCE2",
-	"HINT_BLIT_SOURCE3",
-	"FILTER_NEAREST",
-	"FILTER_LINEAR",
-	"FILTER_NEAREST_MIPMAP",
-	"FILTER_LINEAR_MIPMAP",
-	"FILTER_NEAREST_MIPMAP_ANISOTROPIC",
-	"FILTER_LINEAR_MIPMAP_ANISOTROPIC",
-	"REPEAT_ENABLE",
-	"REPEAT_DISABLE",
-	"NO_STORAGE",
-	"NO_EDITOR",
-	"SHADER_TYPE",
-	"CURSOR",
-	"ERROR",
-	"EOF",
+	"EMPTY", "IDENTIFIER", "TRUE", "FALSE", "FLOAT_CONSTANT", "INT_CONSTANT", "UINT_CONSTANT",
+	"STRING_CONSTANT", "TYPE_VOID", "TYPE_BOOL", "TYPE_BVEC2", "TYPE_BVEC3", "TYPE_BVEC4",
+	"TYPE_INT", "TYPE_IVEC2", "TYPE_IVEC3", "TYPE_IVEC4", "TYPE_UINT", "TYPE_UVEC2", "TYPE_UVEC3",
+	"TYPE_UVEC4", "TYPE_FLOAT", "TYPE_VEC2", "TYPE_VEC3", "TYPE_VEC4", "TYPE_MAT2", "TYPE_MAT3",
+	"TYPE_MAT4", "TYPE_SAMPLER2D", "TYPE_ISAMPLER2D", "TYPE_USAMPLER2D", "TYPE_SAMPLER2DARRAY",
+	"TYPE_ISAMPLER2DARRAY", "TYPE_USAMPLER2DARRAY", "TYPE_SAMPLER3D", "TYPE_ISAMPLER3D",
+	"TYPE_USAMPLER3D", "TYPE_SAMPLERCUBE", "TYPE_SAMPLERCUBEARRAY", "TYPE_SAMPLEREXT",
+	"INTERPOLATION_FLAT", "INTERPOLATION_SMOOTH", "CONST", "STRUCT", "PRECISION_LOW",
+	"PRECISION_MID", "PRECISION_HIGH", "OP_EQUAL", "OP_NOT_EQUAL", "OP_LESS", "OP_LESS_EQUAL",
+	"OP_GREATER", "OP_GREATER_EQUAL", "OP_AND", "OP_OR", "OP_NOT", "OP_ADD", "OP_SUB", "OP_MUL",
+	"OP_DIV", "OP_MOD", "OP_SHIFT_LEFT", "OP_SHIFT_RIGHT", "OP_ASSIGN", "OP_ASSIGN_ADD",
+	"OP_ASSIGN_SUB", "OP_ASSIGN_MUL", "OP_ASSIGN_DIV", "OP_ASSIGN_MOD", "OP_ASSIGN_SHIFT_LEFT",
+	"OP_ASSIGN_SHIFT_RIGHT", "OP_ASSIGN_BIT_AND", "OP_ASSIGN_BIT_OR", "OP_ASSIGN_BIT_XOR",
+	"OP_BIT_AND", "OP_BIT_OR", "OP_BIT_XOR", "OP_BIT_INVERT", "OP_INCREMENT", "OP_DECREMENT",
+	"CF_IF", "CF_ELSE", "CF_FOR", "CF_WHILE", "CF_DO", "CF_SWITCH", "CF_CASE", "CF_DEFAULT",
+	"CF_BREAK", "CF_CONTINUE", "CF_RETURN", "CF_DISCARD", "BRACKET_OPEN", "BRACKET_CLOSE",
+	"CURLY_BRACKET_OPEN", "CURLY_BRACKET_CLOSE", "PARENTHESIS_OPEN", "PARENTHESIS_CLOSE",
+	"QUESTION", "COMMA", "COLON", "SEMICOLON", "PERIOD", "UNIFORM", "UNIFORM_GROUP", "INSTANCE",
+	"GLOBAL", "VARYING", "ARG_IN", "ARG_OUT", "ARG_INOUT", "RENDER_MODE",
+	"HINT_DEFAULT_WHITE_TEXTURE", "HINT_DEFAULT_BLACK_TEXTURE", "HINT_DEFAULT_TRANSPARENT_TEXTURE",
+	"HINT_NORMAL_TEXTURE", "HINT_ROUGHNESS_NORMAL_TEXTURE", "HINT_ROUGHNESS_R", "HINT_ROUGHNESS_G",
+	"HINT_ROUGHNESS_B", "HINT_ROUGHNESS_A", "HINT_ROUGHNESS_GRAY", "HINT_ANISOTROPY_TEXTURE",
+	"HINT_SOURCE_COLOR", "HINT_COLOR_CONVERSION_DISABLED", "HINT_RANGE", "HINT_ENUM",
+	"HINT_INSTANCE_INDEX", "HINT_SCREEN_TEXTURE", "HINT_NORMAL_ROUGHNESS_TEXTURE",
+	"HINT_DEPTH_TEXTURE", "HINT_BLIT_SOURCE0", "HINT_BLIT_SOURCE1", "HINT_BLIT_SOURCE2",
+	"HINT_BLIT_SOURCE3", "FILTER_NEAREST", "FILTER_LINEAR", "FILTER_NEAREST_MIPMAP",
+	"FILTER_LINEAR_MIPMAP", "FILTER_NEAREST_MIPMAP_ANISOTROPIC",
+	"FILTER_LINEAR_MIPMAP_ANISOTROPIC", "REPEAT_ENABLE", "REPEAT_DISABLE", "NO_STORAGE",
+	"NO_EDITOR", "SHADER_TYPE", "CURSOR", "ERROR", "EOF",
 };
 
 String ShaderLanguage::get_token_text(Token in_token) {
@@ -237,174 +84,173 @@ ShaderLanguage::Token ShaderLanguage::_make_token(TokenType in_type_arg, const S
 const uint32_t KCF_DATATYPE = CF_BLOCK | CF_GLOBAL_SPACE | CF_DATATYPE | CF_FUNC_DECL_PARAM_TYPE | CF_UNIFORM_TYPE;
 const uint32_t KCF_SAMPLER_DATATYPE = CF_FUNC_DECL_PARAM_TYPE | CF_UNIFORM_TYPE;
 
+// A keyword that no shader type or function restricts.
+#define KEYWORD(m_token, m_text, m_flags) { m_token, m_text, m_flags, {}, {} }
+
 const ShaderLanguage::KeyWord ShaderLanguage::keyword_list[] = {
-	{ TK_TRUE, "true", CF_BLOCK | CF_IF_DECL | CF_BOOLEAN, {}, {} },
-	{ TK_FALSE, "false", CF_BLOCK | CF_IF_DECL | CF_BOOLEAN, {}, {} },
+	KEYWORD(TK_TRUE, "true", CF_BLOCK | CF_IF_DECL | CF_BOOLEAN),
+	KEYWORD(TK_FALSE, "false", CF_BLOCK | CF_IF_DECL | CF_BOOLEAN),
 
 	// data types
 
-	{ TK_TYPE_VOID, "void", CF_GLOBAL_SPACE, {}, {} },
-	{ TK_TYPE_BOOL, "bool", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_BVEC2, "bvec2", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_BVEC3, "bvec3", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_BVEC4, "bvec4", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_INT, "int", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_IVEC2, "ivec2", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_IVEC3, "ivec3", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_IVEC4, "ivec4", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_UINT, "uint", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_UVEC2, "uvec2", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_UVEC3, "uvec3", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_UVEC4, "uvec4", KCF_DATATYPE, {}, {} },
-	{ TK_TYPE_FLOAT, "float", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_VEC2, "vec2", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_VEC3, "vec3", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_VEC4, "vec4", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_MAT2, "mat2", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_MAT3, "mat3", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_MAT4, "mat4", KCF_DATATYPE | CF_VARYING_TYPE, {}, {} },
-	{ TK_TYPE_SAMPLER2D, "sampler2D", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_ISAMPLER2D, "isampler2D", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_USAMPLER2D, "usampler2D", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_SAMPLER2DARRAY, "sampler2DArray", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_ISAMPLER2DARRAY, "isampler2DArray", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_USAMPLER2DARRAY, "usampler2DArray", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_SAMPLER3D, "sampler3D", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_ISAMPLER3D, "isampler3D", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_USAMPLER3D, "usampler3D", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_SAMPLERCUBE, "samplerCube", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_SAMPLERCUBEARRAY, "samplerCubeArray", KCF_SAMPLER_DATATYPE, {}, {} },
-	{ TK_TYPE_SAMPLEREXT, "samplerExternalOES", KCF_SAMPLER_DATATYPE, {}, {} },
+	KEYWORD(TK_TYPE_VOID, "void", CF_GLOBAL_SPACE),
+	KEYWORD(TK_TYPE_BOOL, "bool", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_BVEC2, "bvec2", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_BVEC3, "bvec3", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_BVEC4, "bvec4", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_INT, "int", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_IVEC2, "ivec2", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_IVEC3, "ivec3", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_IVEC4, "ivec4", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_UINT, "uint", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_UVEC2, "uvec2", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_UVEC3, "uvec3", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_UVEC4, "uvec4", KCF_DATATYPE),
+	KEYWORD(TK_TYPE_FLOAT, "float", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_VEC2, "vec2", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_VEC3, "vec3", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_VEC4, "vec4", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_MAT2, "mat2", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_MAT3, "mat3", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_MAT4, "mat4", KCF_DATATYPE | CF_VARYING_TYPE),
+	KEYWORD(TK_TYPE_SAMPLER2D, "sampler2D", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_ISAMPLER2D, "isampler2D", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_USAMPLER2D, "usampler2D", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_SAMPLER2DARRAY, "sampler2DArray", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_ISAMPLER2DARRAY, "isampler2DArray", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_USAMPLER2DARRAY, "usampler2DArray", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_SAMPLER3D, "sampler3D", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_ISAMPLER3D, "isampler3D", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_USAMPLER3D, "usampler3D", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_SAMPLERCUBE, "samplerCube", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_SAMPLERCUBEARRAY, "samplerCubeArray", KCF_SAMPLER_DATATYPE),
+	KEYWORD(TK_TYPE_SAMPLEREXT, "samplerExternalOES", KCF_SAMPLER_DATATYPE),
 
 	// interpolation qualifiers
 
-	{ TK_INTERPOLATION_FLAT, "flat", CF_INTERPOLATION_QUALIFIER, {}, {} },
-	{ TK_INTERPOLATION_SMOOTH, "smooth", CF_INTERPOLATION_QUALIFIER, {}, {} },
+	KEYWORD(TK_INTERPOLATION_FLAT, "flat", CF_INTERPOLATION_QUALIFIER),
+	KEYWORD(TK_INTERPOLATION_SMOOTH, "smooth", CF_INTERPOLATION_QUALIFIER),
 
 	// precision modifiers
 
-	{ TK_PRECISION_LOW, "lowp", CF_BLOCK | CF_PRECISION_MODIFIER, {}, {} },
-	{ TK_PRECISION_MID, "mediump", CF_BLOCK | CF_PRECISION_MODIFIER, {}, {} },
-	{ TK_PRECISION_HIGH, "highp", CF_BLOCK | CF_PRECISION_MODIFIER, {}, {} },
+	KEYWORD(TK_PRECISION_LOW, "lowp", CF_BLOCK | CF_PRECISION_MODIFIER),
+	KEYWORD(TK_PRECISION_MID, "mediump", CF_BLOCK | CF_PRECISION_MODIFIER),
+	KEYWORD(TK_PRECISION_HIGH, "highp", CF_BLOCK | CF_PRECISION_MODIFIER),
 
 	// global space keywords
 
-	{ TK_UNIFORM, "uniform", CF_GLOBAL_SPACE | CF_UNIFORM_KEYWORD, {}, {} },
-	{ TK_UNIFORM_GROUP, "group_uniforms", CF_GLOBAL_SPACE, {}, {} },
+	KEYWORD(TK_UNIFORM, "uniform", CF_GLOBAL_SPACE | CF_UNIFORM_KEYWORD),
+	KEYWORD(TK_UNIFORM_GROUP, "group_uniforms", CF_GLOBAL_SPACE),
 	{ TK_VARYING, "varying", CF_GLOBAL_SPACE, { "particles", "sky", "fog" }, {} },
-	{ TK_CONST, "const", CF_BLOCK | CF_GLOBAL_SPACE | CF_CONST_KEYWORD, {}, {} },
-	{ TK_STRUCT, "struct", CF_GLOBAL_SPACE, {}, {} },
-	{ TK_SHADER_TYPE, "shader_type", CF_SHADER_TYPE, {}, {} },
-	{ TK_RENDER_MODE, "render_mode", CF_GLOBAL_SPACE, {}, {} },
-	{ TK_STENCIL_MODE, "stencil_mode", CF_GLOBAL_SPACE, {}, {} },
+	KEYWORD(TK_CONST, "const", CF_BLOCK | CF_GLOBAL_SPACE | CF_CONST_KEYWORD),
+	KEYWORD(TK_STRUCT, "struct", CF_GLOBAL_SPACE),
+	KEYWORD(TK_SHADER_TYPE, "shader_type", CF_SHADER_TYPE),
+	KEYWORD(TK_RENDER_MODE, "render_mode", CF_GLOBAL_SPACE),
+	KEYWORD(TK_STENCIL_MODE, "stencil_mode", CF_GLOBAL_SPACE),
 
 	// uniform qualifiers
 
-	{ TK_INSTANCE, "instance", CF_GLOBAL_SPACE | CF_UNIFORM_QUALIFIER, {}, {} },
-	{ TK_GLOBAL, "global", CF_GLOBAL_SPACE | CF_UNIFORM_QUALIFIER, {}, {} },
+	KEYWORD(TK_INSTANCE, "instance", CF_GLOBAL_SPACE | CF_UNIFORM_QUALIFIER),
+	KEYWORD(TK_GLOBAL, "global", CF_GLOBAL_SPACE | CF_UNIFORM_QUALIFIER),
 
 	// block keywords
 
-	{ TK_CF_IF, "if", CF_BLOCK, {}, {} },
-	{ TK_CF_ELSE, "else", CF_BLOCK, {}, {} },
-	{ TK_CF_FOR, "for", CF_BLOCK, {}, {} },
-	{ TK_CF_WHILE, "while", CF_BLOCK, {}, {} },
-	{ TK_CF_DO, "do", CF_BLOCK, {}, {} },
-	{ TK_CF_SWITCH, "switch", CF_BLOCK, {}, {} },
-	{ TK_CF_CASE, "case", CF_BLOCK, {}, {} },
-	{ TK_CF_DEFAULT, "default", CF_BLOCK, {}, {} },
-	{ TK_CF_BREAK, "break", CF_BLOCK, {}, {} },
-	{ TK_CF_CONTINUE, "continue", CF_BLOCK, {}, {} },
-	{ TK_CF_RETURN, "return", CF_BLOCK, {}, {} },
+	KEYWORD(TK_CF_IF, "if", CF_BLOCK),
+	KEYWORD(TK_CF_ELSE, "else", CF_BLOCK),
+	KEYWORD(TK_CF_FOR, "for", CF_BLOCK),
+	KEYWORD(TK_CF_WHILE, "while", CF_BLOCK),
+	KEYWORD(TK_CF_DO, "do", CF_BLOCK),
+	KEYWORD(TK_CF_SWITCH, "switch", CF_BLOCK),
+	KEYWORD(TK_CF_CASE, "case", CF_BLOCK),
+	KEYWORD(TK_CF_DEFAULT, "default", CF_BLOCK),
+	KEYWORD(TK_CF_BREAK, "break", CF_BLOCK),
+	KEYWORD(TK_CF_CONTINUE, "continue", CF_BLOCK),
+	KEYWORD(TK_CF_RETURN, "return", CF_BLOCK),
 	{ TK_CF_DISCARD, "discard", CF_BLOCK, { "particles", "sky", "fog" }, { "vertex" } },
 
 	// function specifier keywords
 
-	{ TK_ARG_IN, "in", CF_FUNC_DECL_PARAM_SPEC, {}, {} },
-	{ TK_ARG_OUT, "out", CF_FUNC_DECL_PARAM_SPEC, {}, {} },
-	{ TK_ARG_INOUT, "inout", CF_FUNC_DECL_PARAM_SPEC, {}, {} },
+	KEYWORD(TK_ARG_IN, "in", CF_FUNC_DECL_PARAM_SPEC),
+	KEYWORD(TK_ARG_OUT, "out", CF_FUNC_DECL_PARAM_SPEC),
+	KEYWORD(TK_ARG_INOUT, "inout", CF_FUNC_DECL_PARAM_SPEC),
 
 	// hints
 
-	{ TK_HINT_SOURCE_COLOR, "source_color", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_COLOR_CONVERSION_DISABLED, "color_conversion_disabled", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_RANGE, "hint_range", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ENUM, "hint_enum", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_INSTANCE_INDEX, "instance_index", CF_UNSPECIFIED, {}, {} },
+	KEYWORD(TK_HINT_SOURCE_COLOR, "source_color", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_COLOR_CONVERSION_DISABLED, "color_conversion_disabled", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_RANGE, "hint_range", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ENUM, "hint_enum", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_INSTANCE_INDEX, "instance_index", CF_UNSPECIFIED),
 
 	// sampler hints
 
-	{ TK_HINT_NORMAL_TEXTURE, "hint_normal", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_DEFAULT_WHITE_TEXTURE, "hint_default_white", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_DEFAULT_BLACK_TEXTURE, "hint_default_black", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_DEFAULT_TRANSPARENT_TEXTURE, "hint_default_transparent", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ANISOTROPY_TEXTURE, "hint_anisotropy", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ROUGHNESS_R, "hint_roughness_r", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ROUGHNESS_G, "hint_roughness_g", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ROUGHNESS_B, "hint_roughness_b", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ROUGHNESS_A, "hint_roughness_a", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ROUGHNESS_NORMAL_TEXTURE, "hint_roughness_normal", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_ROUGHNESS_GRAY, "hint_roughness_gray", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_SCREEN_TEXTURE, "hint_screen_texture", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_NORMAL_ROUGHNESS_TEXTURE, "hint_normal_roughness_texture", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_DEPTH_TEXTURE, "hint_depth_texture", CF_UNSPECIFIED, {}, {} },
+	KEYWORD(TK_HINT_NORMAL_TEXTURE, "hint_normal", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_DEFAULT_WHITE_TEXTURE, "hint_default_white", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_DEFAULT_BLACK_TEXTURE, "hint_default_black", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_DEFAULT_TRANSPARENT_TEXTURE, "hint_default_transparent", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ANISOTROPY_TEXTURE, "hint_anisotropy", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ROUGHNESS_R, "hint_roughness_r", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ROUGHNESS_G, "hint_roughness_g", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ROUGHNESS_B, "hint_roughness_b", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ROUGHNESS_A, "hint_roughness_a", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ROUGHNESS_NORMAL_TEXTURE, "hint_roughness_normal", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_ROUGHNESS_GRAY, "hint_roughness_gray", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_SCREEN_TEXTURE, "hint_screen_texture", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_NORMAL_ROUGHNESS_TEXTURE, "hint_normal_roughness_texture", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_DEPTH_TEXTURE, "hint_depth_texture", CF_UNSPECIFIED),
 
-	{ TK_HINT_BLIT_SOURCE0, "hint_blit_source0", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_BLIT_SOURCE1, "hint_blit_source1", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_BLIT_SOURCE2, "hint_blit_source2", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_BLIT_SOURCE3, "hint_blit_source3", CF_UNSPECIFIED, {}, {} },
+	KEYWORD(TK_HINT_BLIT_SOURCE0, "hint_blit_source0", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_BLIT_SOURCE1, "hint_blit_source1", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_BLIT_SOURCE2, "hint_blit_source2", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_BLIT_SOURCE3, "hint_blit_source3", CF_UNSPECIFIED),
 
-	{ TK_FILTER_NEAREST, "filter_nearest", CF_UNSPECIFIED, {}, {} },
-	{ TK_FILTER_LINEAR, "filter_linear", CF_UNSPECIFIED, {}, {} },
-	{ TK_FILTER_NEAREST_MIPMAP, "filter_nearest_mipmap", CF_UNSPECIFIED, {}, {} },
-	{ TK_FILTER_LINEAR_MIPMAP, "filter_linear_mipmap", CF_UNSPECIFIED, {}, {} },
-	{ TK_FILTER_NEAREST_MIPMAP_ANISOTROPIC, "filter_nearest_mipmap_anisotropic", CF_UNSPECIFIED, {}, {} },
-	{ TK_FILTER_LINEAR_MIPMAP_ANISOTROPIC, "filter_linear_mipmap_anisotropic", CF_UNSPECIFIED, {}, {} },
-	{ TK_REPEAT_ENABLE, "repeat_enable", CF_UNSPECIFIED, {}, {} },
-	{ TK_REPEAT_DISABLE, "repeat_disable", CF_UNSPECIFIED, {}, {} },
+	KEYWORD(TK_FILTER_NEAREST, "filter_nearest", CF_UNSPECIFIED),
+	KEYWORD(TK_FILTER_LINEAR, "filter_linear", CF_UNSPECIFIED),
+	KEYWORD(TK_FILTER_NEAREST_MIPMAP, "filter_nearest_mipmap", CF_UNSPECIFIED),
+	KEYWORD(TK_FILTER_LINEAR_MIPMAP, "filter_linear_mipmap", CF_UNSPECIFIED),
+	KEYWORD(TK_FILTER_NEAREST_MIPMAP_ANISOTROPIC, "filter_nearest_mipmap_anisotropic", CF_UNSPECIFIED),
+	KEYWORD(TK_FILTER_LINEAR_MIPMAP_ANISOTROPIC, "filter_linear_mipmap_anisotropic", CF_UNSPECIFIED),
+	KEYWORD(TK_REPEAT_ENABLE, "repeat_enable", CF_UNSPECIFIED),
+	KEYWORD(TK_REPEAT_DISABLE, "repeat_disable", CF_UNSPECIFIED),
 
 	// usage flags
 
-	{ TK_HINT_NO_STORAGE, "no_storage", CF_UNSPECIFIED, {}, {} },
-	{ TK_HINT_NO_EDITOR, "no_editor", CF_UNSPECIFIED, {}, {} },
+	KEYWORD(TK_HINT_NO_STORAGE, "no_storage", CF_UNSPECIFIED),
+	KEYWORD(TK_HINT_NO_EDITOR, "no_editor", CF_UNSPECIFIED),
 
 	{ TK_ERROR, nullptr, CF_UNSPECIFIED, {}, {} }
 };
 
+#undef KEYWORD
+
 bool ShaderLanguage::_lookup_next(Token &out_tk) {
-	TkPos pre_pos = _get_tkpos();
-	int line = pre_pos.tk_line;
-	_get_token();
-	Token tk = _get_token();
-	_set_tkpos(pre_pos);
-	if (tk.line == line) {
-		out_tk = tk;
-		return true;
+	const TkPos start = _get_tkpos();
+	_get_token(); // The token under the cursor.
+	const Token following = _get_token();
+	_set_tkpos(start);
+	if (following.line != start.tk_line) {
+		return false;
 	}
-	return false;
+	out_tk = following;
+	return true;
 }
 
 ShaderLanguage::Token ShaderLanguage::_peek() {
-	TkPos pre_pos = _get_tkpos();
-	Token tk = _get_token();
-	_set_tkpos(pre_pos);
-	return tk;
+	const TkPos start = _get_tkpos();
+	const Token next = _get_token();
+	_set_tkpos(start);
+	return next;
 }
 
 String ShaderLanguage::token_debug(const String &in_code_arg) {
 	clear();
-
 	code = in_code_arg;
 
-	String output;
-
-	Token tk = _get_token();
-	while (tk.type != TK_EOF && tk.type != TK_ERROR) {
-		output += itos(tk_line) + ": " + get_token_text(tk) + "\n";
-		tk = _get_token();
+	String listing;
+	for (Token tk = _get_token(); tk.type != TK_EOF && tk.type != TK_ERROR; tk = _get_token()) {
+		listing += itos(tk_line) + ": " + get_token_text(tk) + "\n";
 	}
-
-	return output;
+	return listing;
 }
 
 bool ShaderLanguage::is_token_variable_datatype(TokenType in_type_arg) {
@@ -510,29 +356,13 @@ ShaderLanguage::DataPrecision ShaderLanguage::get_token_precision(TokenType in_t
 }
 
 String ShaderLanguage::get_precision_name(DataPrecision in_type_arg) {
-	switch (in_type_arg) {
-		case PRECISION_LOWP:
-			return "lowp";
-		case PRECISION_MEDIUMP:
-			return "mediump";
-		case PRECISION_HIGHP:
-			return "highp";
-		default:
-			break;
-	}
-	return "";
+	static const char *const names[] = { "lowp", "mediump", "highp" };
+	return unsigned(in_type_arg) < std_size(names) ? names[in_type_arg] : "";
 }
 
 String ShaderLanguage::get_interpolation_name(DataInterpolation in_interpolation) {
-	switch (in_interpolation) {
-		case INTERPOLATION_FLAT:
-			return "flat";
-		case INTERPOLATION_SMOOTH:
-			return "smooth";
-		default:
-			break;
-	}
-	return "";
+	static const char *const names[] = { "flat", "smooth" };
+	return unsigned(in_interpolation) < std_size(names) ? names[in_interpolation] : "";
 }
 
 namespace shader_datatypes {
@@ -639,60 +469,23 @@ String ShaderLanguage::get_uniform_hint_name(ShaderNode::Uniform::Hint in_hint) 
 }
 
 String ShaderLanguage::get_texture_filter_name(TextureFilter in_filter) {
-	String result;
-	switch (in_filter) {
-		case FILTER_NEAREST: {
-			result = "filter_nearest";
-		} break;
-		case FILTER_LINEAR: {
-			result = "filter_linear";
-		} break;
-		case FILTER_NEAREST_MIPMAP: {
-			result = "filter_nearest_mipmap";
-		} break;
-		case FILTER_LINEAR_MIPMAP: {
-			result = "filter_linear_mipmap";
-		} break;
-		case FILTER_NEAREST_MIPMAP_ANISOTROPIC: {
-			result = "filter_nearest_mipmap_anisotropic";
-		} break;
-		case FILTER_LINEAR_MIPMAP_ANISOTROPIC: {
-			result = "filter_linear_mipmap_anisotropic";
-		} break;
-		default: {
-		} break;
-	}
-	return result;
+	static const char *const names[] = {
+		"filter_nearest", "filter_linear", "filter_nearest_mipmap", "filter_linear_mipmap",
+		"filter_nearest_mipmap_anisotropic", "filter_linear_mipmap_anisotropic"
+	};
+	return unsigned(in_filter) < std_size(names) ? names[in_filter] : "";
 }
 
 String ShaderLanguage::get_texture_repeat_name(TextureRepeat in_repeat) {
-	String result;
-	switch (in_repeat) {
-		case REPEAT_DISABLE: {
-			result = "repeat_disable";
-		} break;
-		case REPEAT_ENABLE: {
-			result = "repeat_enable";
-		} break;
-		default: {
-		} break;
-	}
-	return result;
+	static const char *const names[] = { "repeat_disable", "repeat_enable" };
+	return unsigned(in_repeat) < std_size(names) ? names[in_repeat] : "";
 }
 
 String ShaderLanguage::get_unset_property_usage_name(PropertyUsageFlags in_usage) {
-	String result;
-	switch (in_usage) {
-		case PROPERTY_USAGE_STORAGE: {
-			result = "no_storage";
-		} break;
-		case PROPERTY_USAGE_EDITOR: {
-			result = "no_editor";
-		} break;
-		default: {
-		} break;
+	if (in_usage == PROPERTY_USAGE_STORAGE) {
+		return "no_storage";
 	}
-	return result;
+	return in_usage == PROPERTY_USAGE_EDITOR ? "no_editor" : "";
 }
 
 bool ShaderLanguage::is_token_nonvoid_datatype(TokenType in_type_arg) {
@@ -700,53 +493,56 @@ bool ShaderLanguage::is_token_nonvoid_datatype(TokenType in_type_arg) {
 }
 
 void ShaderLanguage::clear() {
-	current_function = StringName();
+	// Lexer position and error report.
+	tk_line = 1;
+	char_idx = 0;
+	error_line = 0;
+	error_set = false;
+	error_str = "";
+
+	// Parser state, including the parsed nodes.
+	while (nodes) {
+		Node *doomed = nodes;
+		nodes = nodes->next;
+		heap_delete(doomed);
+	}
+	is_const_decl = false;
 	last_name = StringName();
 	last_type = IDENTIFIER_MAX;
+	current_function = StringName();
+	current_property_usage = PROPERTY_USAGE_DEFAULT;
 	current_uniform_group_name = "";
 	current_uniform_hint = ShaderNode::Uniform::HINT_NONE;
 	current_uniform_filter = FILTER_DEFAULT;
 	current_uniform_repeat = REPEAT_DEFAULT;
 	current_uniform_instance_index_defined = false;
-	current_property_usage = PROPERTY_USAGE_DEFAULT;
 
+	// Includes and calls collected on the way.
+	include_positions.clear();
+	include_positions.push_back(FilePosition());
+	include_markers_handled.clear();
+	function_overload_count.clear();
+	calls_info.clear();
+
+	// What the editor completes against.
 	completion_type = COMPLETION_NONE;
 	completion_block = nullptr;
 	completion_function = StringName();
-	completion_class = TAG_GLOBAL;
 	completion_struct = StringName();
+	completion_class = TAG_GLOBAL;
 	completion_base = TYPE_VOID;
 	completion_base_array = false;
 
-	include_positions.clear();
-	include_positions.push_back(FilePosition());
-
-	include_markers_handled.clear();
-	calls_info.clear();
-	function_overload_count.clear();
-
 #ifdef DEBUG_ENABLED
 	keyword_completion_context = CF_UNSPECIFIED;
+	warnings.clear();
+	used_functions.clear();
+	used_structs.clear();
 	used_constants.clear();
 	used_varyings.clear();
 	used_uniforms.clear();
-	used_functions.clear();
-	used_structs.clear();
 	used_local_vars.clear();
-	warnings.clear();
 #endif // DEBUG_ENABLED
-
-	error_line = 0;
-	tk_line = 1;
-	char_idx = 0;
-	error_set = false;
-	error_str = "";
-	is_const_decl = false;
-	while (nodes) {
-		Node *n = nodes;
-		nodes = nodes->next;
-		heap_delete(n);
-	}
 }
 
 #ifdef DEBUG_ENABLED
@@ -1170,52 +966,55 @@ ShaderLanguage::Scalar ShaderLanguage::_eval_scalar(const Scalar &in_a_arg, cons
 	return scalar;
 }
 
-Vector<ShaderLanguage::Scalar> ShaderLanguage::_eval_unary_vector(const Vector<Scalar> &in_va, DataType in_ret_type, Operator in_op) {
-	uint32_t size = get_datatype_component_count(in_ret_type);
-	if (in_va.size() != in_ret_type) {
-		return Vector<Scalar>(); // Non-evaluable values should not be parsed further.
-	}
-	Vector<Scalar> value;
-	value.resize(size);
+// A constant can only be folded when each operand holds exactly the components its type declares.
+template <typename Values>
+static bool operands_complete(const Values &in_left, uint32_t in_left_count, const Values &in_right, uint32_t in_right_count) {
+	return in_left.size() == in_left_count && in_right.size() == in_right_count;
+}
 
-	Scalar *w = value.ptrw();
-	for (uint32_t i = 0U; i < size; i++) {
-		w[i] = _eval_unary_scalar(in_va[i], in_op, in_ret_type);
+Vector<ShaderLanguage::Scalar> ShaderLanguage::_eval_unary_vector(const Vector<Scalar> &in_va, DataType in_ret_type, Operator in_op) {
+	if (in_va.size() != in_ret_type) {
+		return Vector<Scalar>();
 	}
-	return value;
+	const uint32_t count = get_datatype_component_count(in_ret_type);
+	Vector<Scalar> folded;
+	folded.resize(count);
+	Scalar *dest = folded.ptrw();
+	for (uint32_t i = 0U; i < count; i++) {
+		dest[i] = _eval_unary_scalar(in_va[i], in_op, in_ret_type);
+	}
+	return folded;
 }
 
 Vector<ShaderLanguage::Scalar> ShaderLanguage::_eval_vector(const Vector<Scalar> &in_va, const Vector<Scalar> &in_vb, DataType in_left_type, DataType in_right_type, DataType in_ret_type, Operator in_op, bool &out_is_valid) {
-	uint32_t left_size = get_datatype_component_count(in_left_type);
-	uint32_t right_size = get_datatype_component_count(in_right_type);
-
-	if (in_va.size() != left_size || in_vb.size() != right_size) {
-		return Vector<Scalar>(); // Non-evaluable values should not be parsed further.
+	const uint32_t left_count = get_datatype_component_count(in_left_type);
+	const uint32_t right_count = get_datatype_component_count(in_right_type);
+	if (!operands_complete(in_va, left_count, in_vb, right_count)) {
+		return Vector<Scalar>();
 	}
 
-	uint32_t ret_size = get_datatype_component_count(in_ret_type);
-	Vector<Scalar> value;
-	value.resize(ret_size);
-
-	Scalar *w = value.ptrw();
-	for (uint32_t i = 0U; i < ret_size; i++) {
-		w[i] = _eval_scalar(in_va[MIN(i, left_size - 1)], in_vb[MIN(i, right_size - 1)], in_op, in_ret_type, out_is_valid);
+	// A scalar operand is repeated across every component of the other one.
+	const uint32_t count = get_datatype_component_count(in_ret_type);
+	Vector<Scalar> folded;
+	folded.resize(count);
+	Scalar *dest = folded.ptrw();
+	for (uint32_t i = 0U; i < count; i++) {
+		dest[i] = _eval_scalar(in_va[MIN(i, left_count - 1)], in_vb[MIN(i, right_count - 1)], in_op, in_ret_type, out_is_valid);
 		if (!out_is_valid) {
-			return value;
+			break;
 		}
 	}
-	return value;
+	return folded;
 }
 
 Vector<ShaderLanguage::Scalar> ShaderLanguage::_eval_vector_transform(const Vector<Scalar> &in_va, const Vector<Scalar> &in_vb, DataType in_left_type, DataType in_right_type, DataType in_ret_type) {
-	uint32_t left_size = get_datatype_component_count(in_left_type);
-	uint32_t right_size = get_datatype_component_count(in_right_type);
-
-	if (in_va.size() != left_size || in_vb.size() != right_size) {
-		return Vector<Scalar>(); // Non-evaluable values should not be parsed further.
+	const uint32_t left_size = get_datatype_component_count(in_left_type);
+	const uint32_t right_size = get_datatype_component_count(in_right_type);
+	if (!operands_complete(in_va, left_size, in_vb, right_size)) {
+		return Vector<Scalar>();
 	}
 
-	uint32_t ret_size = get_datatype_component_count(in_ret_type);
+	const uint32_t ret_size = get_datatype_component_count(in_ret_type);
 	Vector<Scalar> value;
 	value.resize_initialized(ret_size);
 
@@ -1273,1214 +1072,1183 @@ Vector<ShaderLanguage::Scalar> ShaderLanguage::_eval_vector_transform(const Vect
 	return value;
 }
 
+// Rows of the built-in function table. Argument lists are written without a terminator: the unlisted
+// slots stay TYPE_VOID and nullptr. High end functions are hidden when the renderer is low end.
+#define LIST_ITEMS(...) __VA_ARGS__
+#define GLOBAL_FN(m_name, m_ret, m_args, m_names) { m_name, m_ret, { LIST_ITEMS m_args }, { LIST_ITEMS m_names }, TAG_GLOBAL, false }
+#define GLOBAL_FN_HIGH_END(m_name, m_ret, m_args, m_names) { m_name, m_ret, { LIST_ITEMS m_args }, { LIST_ITEMS m_names }, TAG_GLOBAL, true }
+
 const ShaderLanguage::BuiltinFuncDef ShaderLanguage::builtin_func_defs[] = {
 	// Constructors.
 
-	{ "bvec2", TYPE_BVEC2, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec2", TYPE_BVEC2, { TYPE_BOOL, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_BOOL, TYPE_BOOL, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_BVEC2, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_BOOL, TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BOOL, TYPE_BOOL, TYPE_BOOL, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BOOL, TYPE_BVEC2, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BVEC2, TYPE_BOOL, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BOOL, TYPE_BOOL, TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BOOL, TYPE_BVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BVEC3, TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_BVEC2, TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("bvec2", TYPE_BVEC2, (TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec2", TYPE_BVEC2, (TYPE_BOOL, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_BOOL, TYPE_BOOL, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_BVEC2, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_BOOL, TYPE_BVEC2), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BOOL, TYPE_BOOL, TYPE_BOOL, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BOOL, TYPE_BVEC2, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BVEC2, TYPE_BOOL, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BOOL, TYPE_BOOL, TYPE_BVEC2), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BOOL, TYPE_BVEC3), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BVEC3, TYPE_BOOL), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BVEC2, TYPE_BVEC2), ("")),
 
-	{ "vec2", TYPE_VEC2, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec2", TYPE_VEC2, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_FLOAT, TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_FLOAT, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_VEC2, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_FLOAT, TYPE_VEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("vec2", TYPE_VEC2, (TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec2", TYPE_VEC2, (TYPE_FLOAT, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_VEC2, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_FLOAT, TYPE_VEC2), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_FLOAT, TYPE_VEC2, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_VEC2, TYPE_FLOAT, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC2), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_FLOAT, TYPE_VEC3), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_VEC3, TYPE_FLOAT), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_VEC2, TYPE_VEC2), ("")),
 
-	{ "ivec2", TYPE_IVEC2, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec2", TYPE_IVEC2, { TYPE_INT, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_INT, TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_INT, TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_IVEC2, TYPE_INT, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_INT, TYPE_INT, TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_INT, TYPE_IVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("ivec2", TYPE_IVEC2, (TYPE_INT), ("")),
+	GLOBAL_FN("ivec2", TYPE_IVEC2, (TYPE_INT, TYPE_INT), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_INT), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_INT, TYPE_INT, TYPE_INT), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_IVEC2, TYPE_INT), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_INT, TYPE_IVEC2), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_INT), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_INT, TYPE_IVEC2, TYPE_INT), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_IVEC2, TYPE_INT, TYPE_INT), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_INT, TYPE_INT, TYPE_IVEC2), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_INT, TYPE_IVEC3), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_IVEC3, TYPE_INT), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_IVEC2, TYPE_IVEC2), ("")),
 
-	{ "uvec2", TYPE_UVEC2, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec2", TYPE_UVEC2, { TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_UVEC2, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_UINT, TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UINT, TYPE_UVEC2, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UVEC2, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UINT, TYPE_UINT, TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UINT, TYPE_UVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UVEC3, TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("uvec2", TYPE_UVEC2, (TYPE_UINT), ("")),
+	GLOBAL_FN("uvec2", TYPE_UVEC2, (TYPE_UINT, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_UINT), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_UINT, TYPE_UINT, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_UVEC2, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_UINT, TYPE_UVEC2), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UINT), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UINT, TYPE_UVEC2, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UVEC2, TYPE_UINT, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UINT, TYPE_UINT, TYPE_UVEC2), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UINT, TYPE_UVEC3), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UVEC3, TYPE_UINT), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UVEC2, TYPE_UVEC2), ("")),
 
-	{ "mat2", TYPE_MAT2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat3", TYPE_MAT3, { TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat4", TYPE_MAT4, { TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("mat2", TYPE_MAT2, (TYPE_VEC2, TYPE_VEC2), ("")),
+	GLOBAL_FN("mat3", TYPE_MAT3, (TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("")),
+	GLOBAL_FN("mat4", TYPE_MAT4, (TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VEC4), ("")),
 
-	{ "mat2", TYPE_MAT2, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat3", TYPE_MAT3, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat4", TYPE_MAT4, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("mat2", TYPE_MAT2, (TYPE_FLOAT), ("")),
+	GLOBAL_FN("mat3", TYPE_MAT3, (TYPE_FLOAT), ("")),
+	GLOBAL_FN("mat4", TYPE_MAT4, (TYPE_FLOAT), ("")),
 
 	// Conversion scalars.
 
-	{ "int", TYPE_INT, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "int", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "int", TYPE_INT, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "int", TYPE_INT, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("int", TYPE_INT, (TYPE_BOOL), ("")),
+	GLOBAL_FN("int", TYPE_INT, (TYPE_INT), ("")),
+	GLOBAL_FN("int", TYPE_INT, (TYPE_UINT), ("")),
+	GLOBAL_FN("int", TYPE_INT, (TYPE_FLOAT), ("")),
 
-	{ "float", TYPE_FLOAT, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "float", TYPE_FLOAT, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "float", TYPE_FLOAT, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "float", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("float", TYPE_FLOAT, (TYPE_BOOL), ("")),
+	GLOBAL_FN("float", TYPE_FLOAT, (TYPE_INT), ("")),
+	GLOBAL_FN("float", TYPE_FLOAT, (TYPE_UINT), ("")),
+	GLOBAL_FN("float", TYPE_FLOAT, (TYPE_FLOAT), ("")),
 
-	{ "uint", TYPE_UINT, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uint", TYPE_UINT, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uint", TYPE_UINT, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uint", TYPE_UINT, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("uint", TYPE_UINT, (TYPE_BOOL), ("")),
+	GLOBAL_FN("uint", TYPE_UINT, (TYPE_INT), ("")),
+	GLOBAL_FN("uint", TYPE_UINT, (TYPE_UINT), ("")),
+	GLOBAL_FN("uint", TYPE_UINT, (TYPE_FLOAT), ("")),
 
-	{ "bool", TYPE_BOOL, { TYPE_BOOL, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bool", TYPE_BOOL, { TYPE_INT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bool", TYPE_BOOL, { TYPE_UINT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bool", TYPE_BOOL, { TYPE_FLOAT, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("bool", TYPE_BOOL, (TYPE_BOOL), ("")),
+	GLOBAL_FN("bool", TYPE_BOOL, (TYPE_INT), ("")),
+	GLOBAL_FN("bool", TYPE_BOOL, (TYPE_UINT), ("")),
+	GLOBAL_FN("bool", TYPE_BOOL, (TYPE_FLOAT), ("")),
 
 	// Conversion vectors.
 
-	{ "ivec2", TYPE_IVEC2, { TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec2", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec2", TYPE_IVEC2, { TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec2", TYPE_IVEC2, { TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("ivec2", TYPE_IVEC2, (TYPE_BVEC2), ("")),
+	GLOBAL_FN("ivec2", TYPE_IVEC2, (TYPE_IVEC2), ("")),
+	GLOBAL_FN("ivec2", TYPE_IVEC2, (TYPE_UVEC2), ("")),
+	GLOBAL_FN("ivec2", TYPE_IVEC2, (TYPE_VEC2), ("")),
 
-	{ "vec2", TYPE_VEC2, { TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec2", TYPE_VEC2, { TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec2", TYPE_VEC2, { TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec2", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("vec2", TYPE_VEC2, (TYPE_BVEC2), ("")),
+	GLOBAL_FN("vec2", TYPE_VEC2, (TYPE_IVEC2), ("")),
+	GLOBAL_FN("vec2", TYPE_VEC2, (TYPE_UVEC2), ("")),
+	GLOBAL_FN("vec2", TYPE_VEC2, (TYPE_VEC2), ("")),
 
-	{ "uvec2", TYPE_UVEC2, { TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec2", TYPE_UVEC2, { TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec2", TYPE_UVEC2, { TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec2", TYPE_UVEC2, { TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("uvec2", TYPE_UVEC2, (TYPE_BVEC2), ("")),
+	GLOBAL_FN("uvec2", TYPE_UVEC2, (TYPE_IVEC2), ("")),
+	GLOBAL_FN("uvec2", TYPE_UVEC2, (TYPE_UVEC2), ("")),
+	GLOBAL_FN("uvec2", TYPE_UVEC2, (TYPE_VEC2), ("")),
 
-	{ "bvec2", TYPE_BVEC2, { TYPE_BVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec2", TYPE_BVEC2, { TYPE_IVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec2", TYPE_BVEC2, { TYPE_UVEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec2", TYPE_BVEC2, { TYPE_VEC2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("bvec2", TYPE_BVEC2, (TYPE_BVEC2), ("")),
+	GLOBAL_FN("bvec2", TYPE_BVEC2, (TYPE_IVEC2), ("")),
+	GLOBAL_FN("bvec2", TYPE_BVEC2, (TYPE_UVEC2), ("")),
+	GLOBAL_FN("bvec2", TYPE_BVEC2, (TYPE_VEC2), ("")),
 
-	{ "ivec3", TYPE_IVEC3, { TYPE_BVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_UVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec3", TYPE_IVEC3, { TYPE_VEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_BVEC3), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_IVEC3), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_UVEC3), ("")),
+	GLOBAL_FN("ivec3", TYPE_IVEC3, (TYPE_VEC3), ("")),
 
-	{ "vec3", TYPE_VEC3, { TYPE_BVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_IVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_UVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec3", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_BVEC3), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_IVEC3), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_UVEC3), ("")),
+	GLOBAL_FN("vec3", TYPE_VEC3, (TYPE_VEC3), ("")),
 
-	{ "uvec3", TYPE_UVEC3, { TYPE_BVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_IVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_UVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec3", TYPE_UVEC3, { TYPE_VEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_BVEC3), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_IVEC3), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_UVEC3), ("")),
+	GLOBAL_FN("uvec3", TYPE_UVEC3, (TYPE_VEC3), ("")),
 
-	{ "bvec3", TYPE_BVEC3, { TYPE_BVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_IVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_UVEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec3", TYPE_BVEC3, { TYPE_VEC3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_BVEC3), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_IVEC3), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_UVEC3), ("")),
+	GLOBAL_FN("bvec3", TYPE_BVEC3, (TYPE_VEC3), ("")),
 
-	{ "ivec4", TYPE_IVEC4, { TYPE_BVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_UVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "ivec4", TYPE_IVEC4, { TYPE_VEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_BVEC4), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_IVEC4), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_UVEC4), ("")),
+	GLOBAL_FN("ivec4", TYPE_IVEC4, (TYPE_VEC4), ("")),
 
-	{ "vec4", TYPE_VEC4, { TYPE_BVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_IVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_UVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "vec4", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_BVEC4), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_IVEC4), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_UVEC4), ("")),
+	GLOBAL_FN("vec4", TYPE_VEC4, (TYPE_VEC4), ("")),
 
-	{ "uvec4", TYPE_UVEC4, { TYPE_BVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_IVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_UVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "uvec4", TYPE_UVEC4, { TYPE_VEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_BVEC4), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_IVEC4), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_UVEC4), ("")),
+	GLOBAL_FN("uvec4", TYPE_UVEC4, (TYPE_VEC4), ("")),
 
-	{ "bvec4", TYPE_BVEC4, { TYPE_BVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_IVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_UVEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "bvec4", TYPE_BVEC4, { TYPE_VEC4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_BVEC4), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_IVEC4), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_UVEC4), ("")),
+	GLOBAL_FN("bvec4", TYPE_BVEC4, (TYPE_VEC4), ("")),
 
 	// Conversion between matrixes.
 
-	{ "mat2", TYPE_MAT2, { TYPE_MAT3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat2", TYPE_MAT2, { TYPE_MAT4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat3", TYPE_MAT3, { TYPE_MAT2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat3", TYPE_MAT3, { TYPE_MAT4, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat4", TYPE_MAT4, { TYPE_MAT2, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
-	{ "mat4", TYPE_MAT4, { TYPE_MAT3, TYPE_VOID }, { "" }, TAG_GLOBAL, false },
+	GLOBAL_FN("mat2", TYPE_MAT2, (TYPE_MAT3), ("")),
+	GLOBAL_FN("mat2", TYPE_MAT2, (TYPE_MAT4), ("")),
+	GLOBAL_FN("mat3", TYPE_MAT3, (TYPE_MAT2), ("")),
+	GLOBAL_FN("mat3", TYPE_MAT3, (TYPE_MAT4), ("")),
+	GLOBAL_FN("mat4", TYPE_MAT4, (TYPE_MAT2), ("")),
+	GLOBAL_FN("mat4", TYPE_MAT4, (TYPE_MAT3), ("")),
 
 	// Built-ins - trigonometric functions.
 	// radians
 
-	{ "radians", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "degrees" }, TAG_GLOBAL, false },
-	{ "radians", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "degrees" }, TAG_GLOBAL, false },
-	{ "radians", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "degrees" }, TAG_GLOBAL, false },
-	{ "radians", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "degrees" }, TAG_GLOBAL, false },
+	GLOBAL_FN("radians", TYPE_FLOAT, (TYPE_FLOAT), ("degrees")),
+	GLOBAL_FN("radians", TYPE_VEC2, (TYPE_VEC2), ("degrees")),
+	GLOBAL_FN("radians", TYPE_VEC3, (TYPE_VEC3), ("degrees")),
+	GLOBAL_FN("radians", TYPE_VEC4, (TYPE_VEC4), ("degrees")),
 
 	// degrees
 
-	{ "degrees", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "radians" }, TAG_GLOBAL, false },
-	{ "degrees", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "radians" }, TAG_GLOBAL, false },
-	{ "degrees", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "radians" }, TAG_GLOBAL, false },
-	{ "degrees", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "radians" }, TAG_GLOBAL, false },
+	GLOBAL_FN("degrees", TYPE_FLOAT, (TYPE_FLOAT), ("radians")),
+	GLOBAL_FN("degrees", TYPE_VEC2, (TYPE_VEC2), ("radians")),
+	GLOBAL_FN("degrees", TYPE_VEC3, (TYPE_VEC3), ("radians")),
+	GLOBAL_FN("degrees", TYPE_VEC4, (TYPE_VEC4), ("radians")),
 
 	// sin
 
-	{ "sin", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "sin", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "sin", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "sin", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
+	GLOBAL_FN("sin", TYPE_FLOAT, (TYPE_FLOAT), ("angle")),
+	GLOBAL_FN("sin", TYPE_VEC2, (TYPE_VEC2), ("angle")),
+	GLOBAL_FN("sin", TYPE_VEC3, (TYPE_VEC3), ("angle")),
+	GLOBAL_FN("sin", TYPE_VEC4, (TYPE_VEC4), ("angle")),
 
 	// cos
 
-	{ "cos", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "cos", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "cos", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "cos", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
+	GLOBAL_FN("cos", TYPE_FLOAT, (TYPE_FLOAT), ("angle")),
+	GLOBAL_FN("cos", TYPE_VEC2, (TYPE_VEC2), ("angle")),
+	GLOBAL_FN("cos", TYPE_VEC3, (TYPE_VEC3), ("angle")),
+	GLOBAL_FN("cos", TYPE_VEC4, (TYPE_VEC4), ("angle")),
 
 	// tan
 
-	{ "tan", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "tan", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "tan", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
-	{ "tan", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "angle" }, TAG_GLOBAL, false },
+	GLOBAL_FN("tan", TYPE_FLOAT, (TYPE_FLOAT), ("angle")),
+	GLOBAL_FN("tan", TYPE_VEC2, (TYPE_VEC2), ("angle")),
+	GLOBAL_FN("tan", TYPE_VEC3, (TYPE_VEC3), ("angle")),
+	GLOBAL_FN("tan", TYPE_VEC4, (TYPE_VEC4), ("angle")),
 
 	// asin
 
-	{ "asin", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "asin", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "asin", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "asin", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("asin", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("asin", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("asin", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("asin", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// acos
 
-	{ "acos", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "acos", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "acos", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "acos", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("acos", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("acos", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("acos", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("acos", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// atan
 
-	{ "atan", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "y_over_x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "y_over_x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "y_over_x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "y_over_x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "y", "x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "y", "x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "y", "x" }, TAG_GLOBAL, false },
-	{ "atan", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "y", "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("atan", TYPE_FLOAT, (TYPE_FLOAT), ("y_over_x")),
+	GLOBAL_FN("atan", TYPE_VEC2, (TYPE_VEC2), ("y_over_x")),
+	GLOBAL_FN("atan", TYPE_VEC3, (TYPE_VEC3), ("y_over_x")),
+	GLOBAL_FN("atan", TYPE_VEC4, (TYPE_VEC4), ("y_over_x")),
+	GLOBAL_FN("atan", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("y", "x")),
+	GLOBAL_FN("atan", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("y", "x")),
+	GLOBAL_FN("atan", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("y", "x")),
+	GLOBAL_FN("atan", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("y", "x")),
 
 	// sinh
 
-	{ "sinh", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sinh", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sinh", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sinh", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("sinh", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("sinh", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("sinh", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("sinh", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// cosh
 
-	{ "cosh", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "cosh", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "cosh", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "cosh", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("cosh", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("cosh", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("cosh", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("cosh", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// tanh
 
-	{ "tanh", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "tanh", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "tanh", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "tanh", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("tanh", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("tanh", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("tanh", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("tanh", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// asinh
 
-	{ "asinh", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "asinh", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "asinh", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "asinh", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("asinh", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("asinh", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("asinh", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("asinh", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// acosh
 
-	{ "acosh", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "acosh", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "acosh", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "acosh", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("acosh", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("acosh", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("acosh", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("acosh", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// atanh
 
-	{ "atanh", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "atanh", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "atanh", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "atanh", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("atanh", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("atanh", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("atanh", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("atanh", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// Builtins - exponential functions.
 	// pow
 
-	{ "pow", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "pow", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "pow", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "pow", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
+	GLOBAL_FN("pow", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("x", "y")),
+	GLOBAL_FN("pow", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("x", "y")),
+	GLOBAL_FN("pow", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("x", "y")),
+	GLOBAL_FN("pow", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("x", "y")),
 
 	// exp
 
-	{ "exp", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "exp", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "exp", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "exp", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("exp", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("exp", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("exp", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("exp", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// log
 
-	{ "log", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "log", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "log", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "log", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("log", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("log", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("log", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("log", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// exp2
 
-	{ "exp2", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "exp2", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "exp2", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "exp2", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("exp2", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("exp2", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("exp2", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("exp2", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// log2
 
-	{ "log2", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "log2", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "log2", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "log2", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("log2", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("log2", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("log2", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("log2", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// sqrt
 
-	{ "sqrt", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sqrt", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sqrt", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sqrt", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("sqrt", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("sqrt", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("sqrt", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("sqrt", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// inversesqrt
 
-	{ "inversesqrt", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "inversesqrt", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "inversesqrt", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "inversesqrt", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("inversesqrt", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("inversesqrt", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("inversesqrt", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("inversesqrt", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// Built-ins - common functions.
 	// abs
 
-	{ "abs", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "abs", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "abs", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "abs", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("abs", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("abs", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("abs", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("abs", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
-	{ "abs", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "abs", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "abs", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "abs", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("abs", TYPE_INT, (TYPE_INT), ("x")),
+	GLOBAL_FN("abs", TYPE_IVEC2, (TYPE_IVEC2), ("x")),
+	GLOBAL_FN("abs", TYPE_IVEC3, (TYPE_IVEC3), ("x")),
+	GLOBAL_FN("abs", TYPE_IVEC4, (TYPE_IVEC4), ("x")),
 
 	// sign
 
-	{ "sign", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sign", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sign", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sign", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("sign", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("sign", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("sign", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("sign", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
-	{ "sign", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sign", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sign", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "sign", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("sign", TYPE_INT, (TYPE_INT), ("x")),
+	GLOBAL_FN("sign", TYPE_IVEC2, (TYPE_IVEC2), ("x")),
+	GLOBAL_FN("sign", TYPE_IVEC3, (TYPE_IVEC3), ("x")),
+	GLOBAL_FN("sign", TYPE_IVEC4, (TYPE_IVEC4), ("x")),
 
 	// floor
 
-	{ "floor", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floor", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floor", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floor", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("floor", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("floor", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("floor", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("floor", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// trunc
 
-	{ "trunc", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "trunc", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "trunc", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "trunc", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("trunc", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("trunc", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("trunc", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("trunc", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// round
 
-	{ "round", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "round", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "round", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "round", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("round", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("round", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("round", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("round", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// roundEven
 
-	{ "roundEven", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "roundEven", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "roundEven", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "roundEven", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("roundEven", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("roundEven", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("roundEven", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("roundEven", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// ceil
 
-	{ "ceil", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "ceil", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "ceil", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "ceil", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("ceil", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("ceil", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("ceil", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("ceil", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// fract
 
-	{ "fract", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "fract", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "fract", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "fract", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("fract", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("fract", TYPE_VEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("fract", TYPE_VEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("fract", TYPE_VEC4, (TYPE_VEC4), ("x")),
 
 	// mod
 
-	{ "mod", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "mod", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "mod", TYPE_VEC2, { TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "mod", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "mod", TYPE_VEC3, { TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "mod", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
-	{ "mod", TYPE_VEC4, { TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "x", "y" }, TAG_GLOBAL, false },
+	GLOBAL_FN("mod", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("x", "y")),
+	GLOBAL_FN("mod", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("x", "y")),
+	GLOBAL_FN("mod", TYPE_VEC2, (TYPE_VEC2, TYPE_FLOAT), ("x", "y")),
+	GLOBAL_FN("mod", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("x", "y")),
+	GLOBAL_FN("mod", TYPE_VEC3, (TYPE_VEC3, TYPE_FLOAT), ("x", "y")),
+	GLOBAL_FN("mod", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("x", "y")),
+	GLOBAL_FN("mod", TYPE_VEC4, (TYPE_VEC4, TYPE_FLOAT), ("x", "y")),
 
 	// modf
 
-	{ "modf", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "i" }, TAG_GLOBAL, false },
-	{ "modf", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "x", "i" }, TAG_GLOBAL, false },
-	{ "modf", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "x", "i" }, TAG_GLOBAL, false },
-	{ "modf", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "x", "i" }, TAG_GLOBAL, false },
+	GLOBAL_FN("modf", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("x", "i")),
+	GLOBAL_FN("modf", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("x", "i")),
+	GLOBAL_FN("modf", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("x", "i")),
+	GLOBAL_FN("modf", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("x", "i")),
 
 	// min
 
-	{ "min", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_VEC2, { TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_VEC3, { TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_VEC4, { TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("min", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("min", TYPE_VEC2, (TYPE_VEC2, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("min", TYPE_VEC3, (TYPE_VEC3, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
+	GLOBAL_FN("min", TYPE_VEC4, (TYPE_VEC4, TYPE_FLOAT), ("a", "b")),
 
-	{ "min", TYPE_INT, { TYPE_INT, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_IVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_IVEC2, { TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_IVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_IVEC3, { TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_IVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_IVEC4, { TYPE_IVEC4, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("min", TYPE_INT, (TYPE_INT, TYPE_INT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_IVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("min", TYPE_IVEC2, (TYPE_IVEC2, TYPE_INT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_IVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("min", TYPE_IVEC3, (TYPE_IVEC3, TYPE_INT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_IVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
+	GLOBAL_FN("min", TYPE_IVEC4, (TYPE_IVEC4, TYPE_INT), ("a", "b")),
 
-	{ "min", TYPE_UINT, { TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "min", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("min", TYPE_UINT, (TYPE_UINT, TYPE_UINT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("min", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UINT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("min", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UINT), ("a", "b")),
+	GLOBAL_FN("min", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
+	GLOBAL_FN("min", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UINT), ("a", "b")),
 
 	// max
 
-	{ "max", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_VEC2, { TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_VEC3, { TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_VEC4, { TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("max", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("max", TYPE_VEC2, (TYPE_VEC2, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("max", TYPE_VEC3, (TYPE_VEC3, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
+	GLOBAL_FN("max", TYPE_VEC4, (TYPE_VEC4, TYPE_FLOAT), ("a", "b")),
 
-	{ "max", TYPE_INT, { TYPE_INT, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_IVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_IVEC2, { TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_IVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_IVEC3, { TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_IVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_IVEC4, { TYPE_IVEC4, TYPE_INT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("max", TYPE_INT, (TYPE_INT, TYPE_INT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_IVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("max", TYPE_IVEC2, (TYPE_IVEC2, TYPE_INT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_IVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("max", TYPE_IVEC3, (TYPE_IVEC3, TYPE_INT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_IVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
+	GLOBAL_FN("max", TYPE_IVEC4, (TYPE_IVEC4, TYPE_INT), ("a", "b")),
 
-	{ "max", TYPE_UINT, { TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "max", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UINT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("max", TYPE_UINT, (TYPE_UINT, TYPE_UINT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("max", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UINT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("max", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UINT), ("a", "b")),
+	GLOBAL_FN("max", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
+	GLOBAL_FN("max", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UINT), ("a", "b")),
 
 	// clamp
 
-	{ "clamp", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_VEC2, { TYPE_VEC2, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_VEC3, { TYPE_VEC3, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_VEC4, { TYPE_VEC4, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
+	GLOBAL_FN("clamp", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_VEC4), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_VEC2, (TYPE_VEC2, TYPE_FLOAT, TYPE_FLOAT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_VEC3, (TYPE_VEC3, TYPE_FLOAT, TYPE_FLOAT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_VEC4, (TYPE_VEC4, TYPE_FLOAT, TYPE_FLOAT), ("x", "minVal", "maxVal")),
 
-	{ "clamp", TYPE_INT, { TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_IVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_IVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_IVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_IVEC2, { TYPE_IVEC2, TYPE_INT, TYPE_INT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_IVEC3, { TYPE_IVEC3, TYPE_INT, TYPE_INT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_IVEC4, { TYPE_IVEC4, TYPE_INT, TYPE_INT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
+	GLOBAL_FN("clamp", TYPE_INT, (TYPE_INT, TYPE_INT, TYPE_INT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_IVEC2, (TYPE_IVEC2, TYPE_IVEC2, TYPE_IVEC2), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_IVEC3, (TYPE_IVEC3, TYPE_IVEC3, TYPE_IVEC3), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_IVEC4, (TYPE_IVEC4, TYPE_IVEC4, TYPE_IVEC4), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_IVEC2, (TYPE_IVEC2, TYPE_INT, TYPE_INT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_IVEC3, (TYPE_IVEC3, TYPE_INT, TYPE_INT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_IVEC4, (TYPE_IVEC4, TYPE_INT, TYPE_INT), ("x", "minVal", "maxVal")),
 
-	{ "clamp", TYPE_UINT, { TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
-	{ "clamp", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "minVal", "maxVal" }, TAG_GLOBAL, false },
+	GLOBAL_FN("clamp", TYPE_UINT, (TYPE_UINT, TYPE_UINT, TYPE_UINT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UINT, TYPE_UINT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UINT, TYPE_UINT), ("x", "minVal", "maxVal")),
+	GLOBAL_FN("clamp", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UINT, TYPE_UINT), ("x", "minVal", "maxVal")),
 
 	// mix
 
-	{ "mix", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_BVEC2, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_BVEC3, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_BVEC4, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
-	{ "mix", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b", "value" }, TAG_GLOBAL, false },
+	GLOBAL_FN("mix", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_FLOAT), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_BVEC2), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_FLOAT), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_BVEC3), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_FLOAT), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_BVEC4), ("a", "b", "value")),
+	GLOBAL_FN("mix", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_VEC4), ("a", "b", "value")),
 
 	// step
 
-	{ "step", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
-	{ "step", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
-	{ "step", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
-	{ "step", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
-	{ "step", TYPE_VEC2, { TYPE_FLOAT, TYPE_VEC2, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
-	{ "step", TYPE_VEC3, { TYPE_FLOAT, TYPE_VEC3, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
-	{ "step", TYPE_VEC4, { TYPE_FLOAT, TYPE_VEC4, TYPE_VOID }, { "edge", "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("step", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("edge", "x")),
+	GLOBAL_FN("step", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("edge", "x")),
+	GLOBAL_FN("step", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("edge", "x")),
+	GLOBAL_FN("step", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("edge", "x")),
+	GLOBAL_FN("step", TYPE_VEC2, (TYPE_FLOAT, TYPE_VEC2), ("edge", "x")),
+	GLOBAL_FN("step", TYPE_VEC3, (TYPE_FLOAT, TYPE_VEC3), ("edge", "x")),
+	GLOBAL_FN("step", TYPE_VEC4, (TYPE_FLOAT, TYPE_VEC4), ("edge", "x")),
 
 	// smoothstep
 
-	{ "smoothstep", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
-	{ "smoothstep", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
-	{ "smoothstep", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
-	{ "smoothstep", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
-	{ "smoothstep", TYPE_VEC2, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC2, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
-	{ "smoothstep", TYPE_VEC3, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC3, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
-	{ "smoothstep", TYPE_VEC4, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC4, TYPE_VOID }, { "edge0", "edge1", "value" }, TAG_GLOBAL, false },
+	GLOBAL_FN("smoothstep", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT), ("edge0", "edge1", "value")),
+	GLOBAL_FN("smoothstep", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("edge0", "edge1", "value")),
+	GLOBAL_FN("smoothstep", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("edge0", "edge1", "value")),
+	GLOBAL_FN("smoothstep", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_VEC4), ("edge0", "edge1", "value")),
+	GLOBAL_FN("smoothstep", TYPE_VEC2, (TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC2), ("edge0", "edge1", "value")),
+	GLOBAL_FN("smoothstep", TYPE_VEC3, (TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC3), ("edge0", "edge1", "value")),
+	GLOBAL_FN("smoothstep", TYPE_VEC4, (TYPE_FLOAT, TYPE_FLOAT, TYPE_VEC4), ("edge0", "edge1", "value")),
 
 	// isnan
 
-	{ "isnan", TYPE_BOOL, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "isnan", TYPE_BVEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "isnan", TYPE_BVEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "isnan", TYPE_BVEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("isnan", TYPE_BOOL, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("isnan", TYPE_BVEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("isnan", TYPE_BVEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("isnan", TYPE_BVEC4, (TYPE_VEC4), ("x")),
 
 	// isinf
 
-	{ "isinf", TYPE_BOOL, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "isinf", TYPE_BVEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "isinf", TYPE_BVEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "isinf", TYPE_BVEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("isinf", TYPE_BOOL, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("isinf", TYPE_BVEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("isinf", TYPE_BVEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("isinf", TYPE_BVEC4, (TYPE_VEC4), ("x")),
 
 	// floatBitsToInt
 
-	{ "floatBitsToInt", TYPE_INT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floatBitsToInt", TYPE_IVEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floatBitsToInt", TYPE_IVEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floatBitsToInt", TYPE_IVEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("floatBitsToInt", TYPE_INT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("floatBitsToInt", TYPE_IVEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("floatBitsToInt", TYPE_IVEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("floatBitsToInt", TYPE_IVEC4, (TYPE_VEC4), ("x")),
 
 	// floatBitsToUint
 
-	{ "floatBitsToUint", TYPE_UINT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floatBitsToUint", TYPE_UVEC2, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floatBitsToUint", TYPE_UVEC3, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "floatBitsToUint", TYPE_UVEC4, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("floatBitsToUint", TYPE_UINT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("floatBitsToUint", TYPE_UVEC2, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("floatBitsToUint", TYPE_UVEC3, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("floatBitsToUint", TYPE_UVEC4, (TYPE_VEC4), ("x")),
 
 	// intBitsToFloat
 
-	{ "intBitsToFloat", TYPE_FLOAT, { TYPE_INT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "intBitsToFloat", TYPE_VEC2, { TYPE_IVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "intBitsToFloat", TYPE_VEC3, { TYPE_IVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "intBitsToFloat", TYPE_VEC4, { TYPE_IVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("intBitsToFloat", TYPE_FLOAT, (TYPE_INT), ("x")),
+	GLOBAL_FN("intBitsToFloat", TYPE_VEC2, (TYPE_IVEC2), ("x")),
+	GLOBAL_FN("intBitsToFloat", TYPE_VEC3, (TYPE_IVEC3), ("x")),
+	GLOBAL_FN("intBitsToFloat", TYPE_VEC4, (TYPE_IVEC4), ("x")),
 
 	// uintBitsToFloat
 
-	{ "uintBitsToFloat", TYPE_FLOAT, { TYPE_UINT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "uintBitsToFloat", TYPE_VEC2, { TYPE_UVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "uintBitsToFloat", TYPE_VEC3, { TYPE_UVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "uintBitsToFloat", TYPE_VEC4, { TYPE_UVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("uintBitsToFloat", TYPE_FLOAT, (TYPE_UINT), ("x")),
+	GLOBAL_FN("uintBitsToFloat", TYPE_VEC2, (TYPE_UVEC2), ("x")),
+	GLOBAL_FN("uintBitsToFloat", TYPE_VEC3, (TYPE_UVEC3), ("x")),
+	GLOBAL_FN("uintBitsToFloat", TYPE_VEC4, (TYPE_UVEC4), ("x")),
 
 	// Built-ins - geometric functions.
 	// length
 
-	{ "length", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "length", TYPE_FLOAT, { TYPE_VEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "length", TYPE_FLOAT, { TYPE_VEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "length", TYPE_FLOAT, { TYPE_VEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("length", TYPE_FLOAT, (TYPE_FLOAT), ("x")),
+	GLOBAL_FN("length", TYPE_FLOAT, (TYPE_VEC2), ("x")),
+	GLOBAL_FN("length", TYPE_FLOAT, (TYPE_VEC3), ("x")),
+	GLOBAL_FN("length", TYPE_FLOAT, (TYPE_VEC4), ("x")),
 
 	// distance
 
-	{ "distance", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "distance", TYPE_FLOAT, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "distance", TYPE_FLOAT, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "distance", TYPE_FLOAT, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("distance", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("distance", TYPE_FLOAT, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("distance", TYPE_FLOAT, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("distance", TYPE_FLOAT, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
 	// dot
 
-	{ "dot", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "dot", TYPE_FLOAT, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "dot", TYPE_FLOAT, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "dot", TYPE_FLOAT, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("dot", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT), ("a", "b")),
+	GLOBAL_FN("dot", TYPE_FLOAT, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("dot", TYPE_FLOAT, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("dot", TYPE_FLOAT, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
 	// cross
 
-	{ "cross", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("cross", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
 
 	// normalize
 
-	{ "normalize", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "normalize", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "normalize", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "normalize", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
+	GLOBAL_FN("normalize", TYPE_FLOAT, (TYPE_FLOAT), ("v")),
+	GLOBAL_FN("normalize", TYPE_VEC2, (TYPE_VEC2), ("v")),
+	GLOBAL_FN("normalize", TYPE_VEC3, (TYPE_VEC3), ("v")),
+	GLOBAL_FN("normalize", TYPE_VEC4, (TYPE_VEC4), ("v")),
 
 	// reflect
 
-	{ "reflect", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "I", "N" }, TAG_GLOBAL, false },
-	{ "reflect", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "I", "N" }, TAG_GLOBAL, false },
-	{ "reflect", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "I", "N" }, TAG_GLOBAL, false },
+	GLOBAL_FN("reflect", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2), ("I", "N")),
+	GLOBAL_FN("reflect", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3), ("I", "N")),
+	GLOBAL_FN("reflect", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4), ("I", "N")),
 
 	// refract
 
-	{ "refract", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "I", "N", "eta" }, TAG_GLOBAL, false },
-	{ "refract", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "I", "N", "eta" }, TAG_GLOBAL, false },
-	{ "refract", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "I", "N", "eta" }, TAG_GLOBAL, false },
+	GLOBAL_FN("refract", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_FLOAT), ("I", "N", "eta")),
+	GLOBAL_FN("refract", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_FLOAT), ("I", "N", "eta")),
+	GLOBAL_FN("refract", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_FLOAT), ("I", "N", "eta")),
 
 	// faceforward
 
-	{ "faceforward", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "N", "I", "Nref" }, TAG_GLOBAL, false },
-	{ "faceforward", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "N", "I", "Nref" }, TAG_GLOBAL, false },
-	{ "faceforward", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "N", "I", "Nref" }, TAG_GLOBAL, false },
+	GLOBAL_FN("faceforward", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("N", "I", "Nref")),
+	GLOBAL_FN("faceforward", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("N", "I", "Nref")),
+	GLOBAL_FN("faceforward", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_VEC4), ("N", "I", "Nref")),
 
 	// matrixCompMult
 
-	{ "matrixCompMult", TYPE_MAT2, { TYPE_MAT2, TYPE_MAT2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "matrixCompMult", TYPE_MAT3, { TYPE_MAT3, TYPE_MAT3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "matrixCompMult", TYPE_MAT4, { TYPE_MAT4, TYPE_MAT4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("matrixCompMult", TYPE_MAT2, (TYPE_MAT2, TYPE_MAT2), ("a", "b")),
+	GLOBAL_FN("matrixCompMult", TYPE_MAT3, (TYPE_MAT3, TYPE_MAT3), ("a", "b")),
+	GLOBAL_FN("matrixCompMult", TYPE_MAT4, (TYPE_MAT4, TYPE_MAT4), ("a", "b")),
 
 	// outerProduct
 
-	{ "outerProduct", TYPE_MAT2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "c", "r" }, TAG_GLOBAL, false },
-	{ "outerProduct", TYPE_MAT3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "c", "r" }, TAG_GLOBAL, false },
-	{ "outerProduct", TYPE_MAT4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "c", "r" }, TAG_GLOBAL, false },
+	GLOBAL_FN("outerProduct", TYPE_MAT2, (TYPE_VEC2, TYPE_VEC2), ("c", "r")),
+	GLOBAL_FN("outerProduct", TYPE_MAT3, (TYPE_VEC3, TYPE_VEC3), ("c", "r")),
+	GLOBAL_FN("outerProduct", TYPE_MAT4, (TYPE_VEC4, TYPE_VEC4), ("c", "r")),
 
 	// transpose
 
-	{ "transpose", TYPE_MAT2, { TYPE_MAT2, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
-	{ "transpose", TYPE_MAT3, { TYPE_MAT3, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
-	{ "transpose", TYPE_MAT4, { TYPE_MAT4, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
+	GLOBAL_FN("transpose", TYPE_MAT2, (TYPE_MAT2), ("m")),
+	GLOBAL_FN("transpose", TYPE_MAT3, (TYPE_MAT3), ("m")),
+	GLOBAL_FN("transpose", TYPE_MAT4, (TYPE_MAT4), ("m")),
 
 	// determinant
 
-	{ "determinant", TYPE_FLOAT, { TYPE_MAT2, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
-	{ "determinant", TYPE_FLOAT, { TYPE_MAT3, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
-	{ "determinant", TYPE_FLOAT, { TYPE_MAT4, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
+	GLOBAL_FN("determinant", TYPE_FLOAT, (TYPE_MAT2), ("m")),
+	GLOBAL_FN("determinant", TYPE_FLOAT, (TYPE_MAT3), ("m")),
+	GLOBAL_FN("determinant", TYPE_FLOAT, (TYPE_MAT4), ("m")),
 
 	// inverse
 
-	{ "inverse", TYPE_MAT2, { TYPE_MAT2, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
-	{ "inverse", TYPE_MAT3, { TYPE_MAT3, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
-	{ "inverse", TYPE_MAT4, { TYPE_MAT4, TYPE_VOID }, { "m" }, TAG_GLOBAL, false },
+	GLOBAL_FN("inverse", TYPE_MAT2, (TYPE_MAT2), ("m")),
+	GLOBAL_FN("inverse", TYPE_MAT3, (TYPE_MAT3), ("m")),
+	GLOBAL_FN("inverse", TYPE_MAT4, (TYPE_MAT4), ("m")),
 
 	// lessThan
 
-	{ "lessThan", TYPE_BVEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThan", TYPE_BVEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThan", TYPE_BVEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("lessThan", TYPE_BVEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("lessThan", TYPE_BVEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("lessThan", TYPE_BVEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
-	{ "lessThan", TYPE_BVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThan", TYPE_BVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThan", TYPE_BVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("lessThan", TYPE_BVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("lessThan", TYPE_BVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("lessThan", TYPE_BVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
 
-	{ "lessThan", TYPE_BVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThan", TYPE_BVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThan", TYPE_BVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("lessThan", TYPE_BVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("lessThan", TYPE_BVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
+	GLOBAL_FN("lessThan", TYPE_BVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
 
 	// greaterThan
 
-	{ "greaterThan", TYPE_BVEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThan", TYPE_BVEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThan", TYPE_BVEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("greaterThan", TYPE_BVEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("greaterThan", TYPE_BVEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("greaterThan", TYPE_BVEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
-	{ "greaterThan", TYPE_BVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThan", TYPE_BVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThan", TYPE_BVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("greaterThan", TYPE_BVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("greaterThan", TYPE_BVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("greaterThan", TYPE_BVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
 
-	{ "greaterThan", TYPE_BVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThan", TYPE_BVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThan", TYPE_BVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("greaterThan", TYPE_BVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("greaterThan", TYPE_BVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("greaterThan", TYPE_BVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
 
 	// lessThanEqual
 
-	{ "lessThanEqual", TYPE_BVEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThanEqual", TYPE_BVEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThanEqual", TYPE_BVEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
-	{ "lessThanEqual", TYPE_BVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThanEqual", TYPE_BVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThanEqual", TYPE_BVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
 
-	{ "lessThanEqual", TYPE_BVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThanEqual", TYPE_BVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "lessThanEqual", TYPE_BVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("lessThanEqual", TYPE_BVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
 
 	// greaterThanEqual
 
-	{ "greaterThanEqual", TYPE_BVEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThanEqual", TYPE_BVEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThanEqual", TYPE_BVEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
-	{ "greaterThanEqual", TYPE_BVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThanEqual", TYPE_BVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThanEqual", TYPE_BVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
 
-	{ "greaterThanEqual", TYPE_BVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThanEqual", TYPE_BVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "greaterThanEqual", TYPE_BVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("greaterThanEqual", TYPE_BVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
 
 	// equal
 
-	{ "equal", TYPE_BVEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("equal", TYPE_BVEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
-	{ "equal", TYPE_BVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("equal", TYPE_BVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
 
-	{ "equal", TYPE_BVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("equal", TYPE_BVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
 
-	{ "equal", TYPE_BVEC2, { TYPE_BVEC2, TYPE_BVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC3, { TYPE_BVEC3, TYPE_BVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "equal", TYPE_BVEC4, { TYPE_BVEC4, TYPE_BVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("equal", TYPE_BVEC2, (TYPE_BVEC2, TYPE_BVEC2), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC3, (TYPE_BVEC3, TYPE_BVEC3), ("a", "b")),
+	GLOBAL_FN("equal", TYPE_BVEC4, (TYPE_BVEC4, TYPE_BVEC4), ("a", "b")),
 
 	// notEqual
 
-	{ "notEqual", TYPE_BVEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("notEqual", TYPE_BVEC2, (TYPE_VEC2, TYPE_VEC2), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC3, (TYPE_VEC3, TYPE_VEC3), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC4, (TYPE_VEC4, TYPE_VEC4), ("a", "b")),
 
-	{ "notEqual", TYPE_BVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("notEqual", TYPE_BVEC2, (TYPE_IVEC2, TYPE_IVEC2), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC3, (TYPE_IVEC3, TYPE_IVEC3), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC4, (TYPE_IVEC4, TYPE_IVEC4), ("a", "b")),
 
-	{ "notEqual", TYPE_BVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("notEqual", TYPE_BVEC2, (TYPE_UVEC2, TYPE_UVEC2), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC3, (TYPE_UVEC3, TYPE_UVEC3), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC4, (TYPE_UVEC4, TYPE_UVEC4), ("a", "b")),
 
-	{ "notEqual", TYPE_BVEC2, { TYPE_BVEC2, TYPE_BVEC2, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC3, { TYPE_BVEC3, TYPE_BVEC3, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
-	{ "notEqual", TYPE_BVEC4, { TYPE_BVEC4, TYPE_BVEC4, TYPE_VOID }, { "a", "b" }, TAG_GLOBAL, false },
+	GLOBAL_FN("notEqual", TYPE_BVEC2, (TYPE_BVEC2, TYPE_BVEC2), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC3, (TYPE_BVEC3, TYPE_BVEC3), ("a", "b")),
+	GLOBAL_FN("notEqual", TYPE_BVEC4, (TYPE_BVEC4, TYPE_BVEC4), ("a", "b")),
 
 	// any
 
-	{ "any", TYPE_BOOL, { TYPE_BVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "any", TYPE_BOOL, { TYPE_BVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "any", TYPE_BOOL, { TYPE_BVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("any", TYPE_BOOL, (TYPE_BVEC2), ("x")),
+	GLOBAL_FN("any", TYPE_BOOL, (TYPE_BVEC3), ("x")),
+	GLOBAL_FN("any", TYPE_BOOL, (TYPE_BVEC4), ("x")),
 
 	// all
 
-	{ "all", TYPE_BOOL, { TYPE_BVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "all", TYPE_BOOL, { TYPE_BVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "all", TYPE_BOOL, { TYPE_BVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("all", TYPE_BOOL, (TYPE_BVEC2), ("x")),
+	GLOBAL_FN("all", TYPE_BOOL, (TYPE_BVEC3), ("x")),
+	GLOBAL_FN("all", TYPE_BOOL, (TYPE_BVEC4), ("x")),
 
 	// not
 
-	{ "not", TYPE_BVEC2, { TYPE_BVEC2, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "not", TYPE_BVEC3, { TYPE_BVEC3, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
-	{ "not", TYPE_BVEC4, { TYPE_BVEC4, TYPE_VOID }, { "x" }, TAG_GLOBAL, false },
+	GLOBAL_FN("not", TYPE_BVEC2, (TYPE_BVEC2), ("x")),
+	GLOBAL_FN("not", TYPE_BVEC3, (TYPE_BVEC3), ("x")),
+	GLOBAL_FN("not", TYPE_BVEC4, (TYPE_BVEC4), ("x")),
 
 	// Built-ins: texture functions.
 	// textureSize
 
-	{ "textureSize", TYPE_IVEC2, { TYPE_SAMPLER2D, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC2, { TYPE_ISAMPLER2D, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC2, { TYPE_USAMPLER2D, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC3, { TYPE_SAMPLER2DARRAY, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC3, { TYPE_ISAMPLER2DARRAY, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC3, { TYPE_USAMPLER2DARRAY, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC3, { TYPE_SAMPLER3D, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC3, { TYPE_ISAMPLER3D, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC3, { TYPE_USAMPLER3D, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC2, { TYPE_SAMPLERCUBE, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
-	{ "textureSize", TYPE_IVEC2, { TYPE_SAMPLERCUBEARRAY, TYPE_INT, TYPE_VOID }, { "sampler", "lod" }, TAG_GLOBAL, false },
+	GLOBAL_FN("textureSize", TYPE_IVEC2, (TYPE_SAMPLER2D, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC2, (TYPE_ISAMPLER2D, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC2, (TYPE_USAMPLER2D, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC3, (TYPE_SAMPLER2DARRAY, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC3, (TYPE_ISAMPLER2DARRAY, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC3, (TYPE_USAMPLER2DARRAY, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC3, (TYPE_SAMPLER3D, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC3, (TYPE_ISAMPLER3D, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC3, (TYPE_USAMPLER3D, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC2, (TYPE_SAMPLERCUBE, TYPE_INT), ("sampler", "lod")),
+	GLOBAL_FN("textureSize", TYPE_IVEC2, (TYPE_SAMPLERCUBEARRAY, TYPE_INT), ("sampler", "lod")),
 
 	// texture
 
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLEREXT, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "texture", TYPE_VEC4, { TYPE_SAMPLEREXT, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLERCUBE, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLERCUBEARRAY, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLEREXT, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN("texture", TYPE_VEC4, (TYPE_SAMPLEREXT, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "bias")),
 
 	// textureProj
 
-	{ "textureProj", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC4, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, false },
-	{ "textureProj", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "bias" }, TAG_GLOBAL, false },
+	GLOBAL_FN("textureProj", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
+	GLOBAL_FN("textureProj", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC4), ("sampler", "coords")),
+	GLOBAL_FN("textureProj", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "bias")),
 
 	// textureLod
 
-	{ "textureLod", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC2, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_VEC4, { TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureLod", TYPE_VEC4, { TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
+	GLOBAL_FN("textureLod", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC2, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_VEC4, (TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureLod", TYPE_VEC4, (TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
 
 	// texelFetch
 
-	{ "texelFetch", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_IVEC2, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "texelFetch", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_IVEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
+	GLOBAL_FN("texelFetch", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_IVEC2, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_IVEC2, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_IVEC2, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_IVEC3, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_IVEC3, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_IVEC3, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_IVEC3, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_IVEC3, TYPE_INT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("texelFetch", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_IVEC3, TYPE_INT), ("sampler", "coords", "lod")),
 
 	// textureProjLod
 
-	{ "textureProjLod", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC3, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
-	{ "textureProjLod", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC4, TYPE_FLOAT, TYPE_VOID }, { "sampler", "coords", "lod" }, TAG_GLOBAL, false },
+	GLOBAL_FN("textureProjLod", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC3, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
+	GLOBAL_FN("textureProjLod", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC4, TYPE_FLOAT), ("sampler", "coords", "lod")),
 
 	// textureGrad
 
-	{ "textureGrad", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_VEC4, { TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureGrad", TYPE_VEC4, { TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
+	GLOBAL_FN("textureGrad", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_VEC4, (TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureGrad", TYPE_VEC4, (TYPE_SAMPLERCUBEARRAY, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
 
 	// textureProjGrad
 
-	{ "textureProjGrad", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC4, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC4, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_VEC4, { TYPE_SAMPLER3D, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_IVEC4, { TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
-	{ "textureProjGrad", TYPE_UVEC4, { TYPE_USAMPLER3D, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords", "dPdx", "dPdy" }, TAG_GLOBAL, false },
+	GLOBAL_FN("textureProjGrad", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC4, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC4, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC3, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC4, TYPE_VEC2, TYPE_VEC2), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_VEC4, (TYPE_SAMPLER3D, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_IVEC4, (TYPE_ISAMPLER3D, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
+	GLOBAL_FN("textureProjGrad", TYPE_UVEC4, (TYPE_USAMPLER3D, TYPE_VEC4, TYPE_VEC3, TYPE_VEC3), ("sampler", "coords", "dPdx", "dPdy")),
 
 	// textureGather
 
-	{ "textureGather", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC2, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_VEC4, { TYPE_SAMPLER2D, TYPE_VEC2, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_IVEC4, { TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_UVEC4, { TYPE_USAMPLER2D, TYPE_VEC2, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_VEC4, { TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_IVEC4, { TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_UVEC4, { TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_VEC4, { TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_VOID }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureGather", TYPE_VEC4, { TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_INT, TYPE_VOID }, { "sampler", "coords", "comp" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_VEC4, (TYPE_SAMPLER2D, TYPE_VEC2, TYPE_INT), ("sampler", "coords", "comp")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_IVEC4, (TYPE_ISAMPLER2D, TYPE_VEC2, TYPE_INT), ("sampler", "coords", "comp")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_UVEC4, (TYPE_USAMPLER2D, TYPE_VEC2, TYPE_INT), ("sampler", "coords", "comp")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_VEC4, (TYPE_SAMPLER2DARRAY, TYPE_VEC3, TYPE_INT), ("sampler", "coords", "comp")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_IVEC4, (TYPE_ISAMPLER2DARRAY, TYPE_VEC3, TYPE_INT), ("sampler", "coords", "comp")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_UVEC4, (TYPE_USAMPLER2DARRAY, TYPE_VEC3, TYPE_INT), ("sampler", "coords", "comp")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_VEC4, (TYPE_SAMPLERCUBE, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureGather", TYPE_VEC4, (TYPE_SAMPLERCUBE, TYPE_VEC3, TYPE_INT), ("sampler", "coords", "comp")),
 
 	// textureQueryLod
 
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_SAMPLER2D, TYPE_VEC2 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_ISAMPLER2D, TYPE_VEC2 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_USAMPLER2D, TYPE_VEC2 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_SAMPLER2DARRAY, TYPE_VEC2 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_ISAMPLER2DARRAY, TYPE_VEC2 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_USAMPLER2DARRAY, TYPE_VEC2 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_SAMPLER3D, TYPE_VEC3 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_ISAMPLER3D, TYPE_VEC3 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_USAMPLER3D, TYPE_VEC3 }, { "sampler", "coords" }, TAG_GLOBAL, true },
-	{ "textureQueryLod", TYPE_VEC2, { TYPE_SAMPLERCUBE, TYPE_VEC3 }, { "sampler", "coords" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_SAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_ISAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_USAMPLER2D, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_SAMPLER2DARRAY, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_ISAMPLER2DARRAY, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_USAMPLER2DARRAY, TYPE_VEC2), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_SAMPLER3D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_ISAMPLER3D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_USAMPLER3D, TYPE_VEC3), ("sampler", "coords")),
+	GLOBAL_FN_HIGH_END("textureQueryLod", TYPE_VEC2, (TYPE_SAMPLERCUBE, TYPE_VEC3), ("sampler", "coords")),
 
 	// textureQueryLevels
 
-	{ "textureQueryLevels", TYPE_INT, { TYPE_SAMPLER2D }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_ISAMPLER2D }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_USAMPLER2D }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_SAMPLER2DARRAY }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_ISAMPLER2DARRAY }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_USAMPLER2DARRAY }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_SAMPLER3D }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_ISAMPLER3D }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_USAMPLER3D }, { "sampler" }, TAG_GLOBAL, true },
-	{ "textureQueryLevels", TYPE_INT, { TYPE_SAMPLERCUBE }, { "sampler" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_SAMPLER2D), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_ISAMPLER2D), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_USAMPLER2D), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_SAMPLER2DARRAY), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_ISAMPLER2DARRAY), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_USAMPLER2DARRAY), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_SAMPLER3D), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_ISAMPLER3D), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_USAMPLER3D), ("sampler")),
+	GLOBAL_FN_HIGH_END("textureQueryLevels", TYPE_INT, (TYPE_SAMPLERCUBE), ("sampler")),
 
 	// dFdx
 
-	{ "dFdx", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "dFdx", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "dFdx", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "dFdx", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
+	GLOBAL_FN("dFdx", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN("dFdx", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN("dFdx", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN("dFdx", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// dFdxCoarse
 
-	{ "dFdxCoarse", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdxCoarse", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdxCoarse", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdxCoarse", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("dFdxCoarse", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN_HIGH_END("dFdxCoarse", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN_HIGH_END("dFdxCoarse", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN_HIGH_END("dFdxCoarse", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// dFdxFine
 
-	{ "dFdxFine", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdxFine", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdxFine", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdxFine", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("dFdxFine", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN_HIGH_END("dFdxFine", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN_HIGH_END("dFdxFine", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN_HIGH_END("dFdxFine", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// dFdy
 
-	{ "dFdy", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "dFdy", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "dFdy", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "dFdy", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
+	GLOBAL_FN("dFdy", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN("dFdy", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN("dFdy", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN("dFdy", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// dFdyCoarse
 
-	{ "dFdyCoarse", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdyCoarse", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdyCoarse", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdyCoarse", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("dFdyCoarse", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN_HIGH_END("dFdyCoarse", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN_HIGH_END("dFdyCoarse", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN_HIGH_END("dFdyCoarse", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// dFdyFine
 
-	{ "dFdyFine", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdyFine", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdyFine", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "dFdyFine", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("dFdyFine", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN_HIGH_END("dFdyFine", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN_HIGH_END("dFdyFine", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN_HIGH_END("dFdyFine", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// fwidth
 
-	{ "fwidth", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "fwidth", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "fwidth", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
-	{ "fwidth", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, false },
+	GLOBAL_FN("fwidth", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN("fwidth", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN("fwidth", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN("fwidth", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// fwidthCoarse
 
-	{ "fwidthCoarse", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "fwidthCoarse", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "fwidthCoarse", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "fwidthCoarse", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("fwidthCoarse", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN_HIGH_END("fwidthCoarse", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN_HIGH_END("fwidthCoarse", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN_HIGH_END("fwidthCoarse", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// fwidthFine
 
-	{ "fwidthFine", TYPE_FLOAT, { TYPE_FLOAT, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "fwidthFine", TYPE_VEC2, { TYPE_VEC2, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "fwidthFine", TYPE_VEC3, { TYPE_VEC3, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
-	{ "fwidthFine", TYPE_VEC4, { TYPE_VEC4, TYPE_VOID }, { "p" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("fwidthFine", TYPE_FLOAT, (TYPE_FLOAT), ("p")),
+	GLOBAL_FN_HIGH_END("fwidthFine", TYPE_VEC2, (TYPE_VEC2), ("p")),
+	GLOBAL_FN_HIGH_END("fwidthFine", TYPE_VEC3, (TYPE_VEC3), ("p")),
+	GLOBAL_FN_HIGH_END("fwidthFine", TYPE_VEC4, (TYPE_VEC4), ("p")),
 
 	// Sub-functions.
 	// array
 
-	{ "length", TYPE_INT, { TYPE_VOID }, { "" }, TAG_ARRAY, false },
+	{ "length", TYPE_INT, {}, { "" }, TAG_ARRAY, false },
 
 	// Modern functions.
 	// fma
 
-	{ "fma", TYPE_FLOAT, { TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT, TYPE_VOID }, { "a", "b", "c" }, TAG_GLOBAL, true },
-	{ "fma", TYPE_VEC2, { TYPE_VEC2, TYPE_VEC2, TYPE_VEC2, TYPE_VOID }, { "a", "b", "c" }, TAG_GLOBAL, true },
-	{ "fma", TYPE_VEC3, { TYPE_VEC3, TYPE_VEC3, TYPE_VEC3, TYPE_VOID }, { "a", "b", "c" }, TAG_GLOBAL, true },
-	{ "fma", TYPE_VEC4, { TYPE_VEC4, TYPE_VEC4, TYPE_VEC4, TYPE_VOID }, { "a", "b", "c" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("fma", TYPE_FLOAT, (TYPE_FLOAT, TYPE_FLOAT, TYPE_FLOAT), ("a", "b", "c")),
+	GLOBAL_FN_HIGH_END("fma", TYPE_VEC2, (TYPE_VEC2, TYPE_VEC2, TYPE_VEC2), ("a", "b", "c")),
+	GLOBAL_FN_HIGH_END("fma", TYPE_VEC3, (TYPE_VEC3, TYPE_VEC3, TYPE_VEC3), ("a", "b", "c")),
+	GLOBAL_FN_HIGH_END("fma", TYPE_VEC4, (TYPE_VEC4, TYPE_VEC4, TYPE_VEC4), ("a", "b", "c")),
 
 	// Packing/Unpacking functions.
 
-	{ "packHalf2x16", TYPE_UINT, { TYPE_VEC2, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "packUnorm2x16", TYPE_UINT, { TYPE_VEC2, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "packSnorm2x16", TYPE_UINT, { TYPE_VEC2, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "packUnorm4x8", TYPE_UINT, { TYPE_VEC4, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "packSnorm4x8", TYPE_UINT, { TYPE_VEC4, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
+	GLOBAL_FN("packHalf2x16", TYPE_UINT, (TYPE_VEC2), ("v")),
+	GLOBAL_FN("packUnorm2x16", TYPE_UINT, (TYPE_VEC2), ("v")),
+	GLOBAL_FN("packSnorm2x16", TYPE_UINT, (TYPE_VEC2), ("v")),
+	GLOBAL_FN("packUnorm4x8", TYPE_UINT, (TYPE_VEC4), ("v")),
+	GLOBAL_FN("packSnorm4x8", TYPE_UINT, (TYPE_VEC4), ("v")),
 
-	{ "unpackHalf2x16", TYPE_VEC2, { TYPE_UINT, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "unpackUnorm2x16", TYPE_VEC2, { TYPE_UINT, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "unpackSnorm2x16", TYPE_VEC2, { TYPE_UINT, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "unpackUnorm4x8", TYPE_VEC4, { TYPE_UINT, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
-	{ "unpackSnorm4x8", TYPE_VEC4, { TYPE_UINT, TYPE_VOID }, { "v" }, TAG_GLOBAL, false },
+	GLOBAL_FN("unpackHalf2x16", TYPE_VEC2, (TYPE_UINT), ("v")),
+	GLOBAL_FN("unpackUnorm2x16", TYPE_VEC2, (TYPE_UINT), ("v")),
+	GLOBAL_FN("unpackSnorm2x16", TYPE_VEC2, (TYPE_UINT), ("v")),
+	GLOBAL_FN("unpackUnorm4x8", TYPE_VEC4, (TYPE_UINT), ("v")),
+	GLOBAL_FN("unpackSnorm4x8", TYPE_VEC4, (TYPE_UINT), ("v")),
 
 	// bitfieldExtract
 
-	{ "bitfieldExtract", TYPE_INT, { TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldExtract", TYPE_IVEC2, { TYPE_IVEC2, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldExtract", TYPE_IVEC3, { TYPE_IVEC3, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldExtract", TYPE_IVEC4, { TYPE_IVEC4, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_INT, (TYPE_INT, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_IVEC2, (TYPE_IVEC2, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_IVEC3, (TYPE_IVEC3, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_IVEC4, (TYPE_IVEC4, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
 
-	{ "bitfieldExtract", TYPE_UINT, { TYPE_UINT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldExtract", TYPE_UVEC2, { TYPE_UVEC2, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldExtract", TYPE_UVEC3, { TYPE_UVEC3, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldExtract", TYPE_UVEC4, { TYPE_UVEC4, TYPE_INT, TYPE_INT, TYPE_VOID }, { "value", "offset", "bits" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_UINT, (TYPE_UINT, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_UVEC2, (TYPE_UVEC2, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_UVEC3, (TYPE_UVEC3, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldExtract", TYPE_UVEC4, (TYPE_UVEC4, TYPE_INT, TYPE_INT), ("value", "offset", "bits")),
 
 	// bitfieldInsert
 
-	{ "bitfieldInsert", TYPE_INT, { TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldInsert", TYPE_IVEC2, { TYPE_IVEC2, TYPE_IVEC2, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldInsert", TYPE_IVEC3, { TYPE_IVEC3, TYPE_IVEC3, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldInsert", TYPE_IVEC4, { TYPE_IVEC4, TYPE_IVEC4, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_INT, (TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_IVEC2, (TYPE_IVEC2, TYPE_IVEC2, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_IVEC3, (TYPE_IVEC3, TYPE_IVEC3, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_IVEC4, (TYPE_IVEC4, TYPE_IVEC4, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
 
-	{ "bitfieldInsert", TYPE_UINT, { TYPE_UINT, TYPE_UINT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldInsert", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldInsert", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
-	{ "bitfieldInsert", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_INT, TYPE_INT, TYPE_VOID }, { "base", "insert", "offset", "bits" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_UINT, (TYPE_UINT, TYPE_UINT, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UVEC2, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UVEC3, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
+	GLOBAL_FN_HIGH_END("bitfieldInsert", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UVEC4, TYPE_INT, TYPE_INT), ("base", "insert", "offset", "bits")),
 
 	// bitfieldReverse
 
-	{ "bitfieldReverse", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitfieldReverse", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitfieldReverse", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitfieldReverse", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_INT, (TYPE_INT), ("value")),
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_IVEC2, (TYPE_IVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_IVEC3, (TYPE_IVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_IVEC4, (TYPE_IVEC4), ("value")),
 
-	{ "bitfieldReverse", TYPE_UINT, { TYPE_UINT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitfieldReverse", TYPE_UVEC2, { TYPE_UVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitfieldReverse", TYPE_UVEC3, { TYPE_UVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitfieldReverse", TYPE_UVEC4, { TYPE_UVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_UINT, (TYPE_UINT), ("value")),
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_UVEC2, (TYPE_UVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_UVEC3, (TYPE_UVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("bitfieldReverse", TYPE_UVEC4, (TYPE_UVEC4), ("value")),
 
 	// bitCount
 
-	{ "bitCount", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitCount", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitCount", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitCount", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_INT, (TYPE_INT), ("value")),
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_IVEC2, (TYPE_IVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_IVEC3, (TYPE_IVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_IVEC4, (TYPE_IVEC4), ("value")),
 
-	{ "bitCount", TYPE_UINT, { TYPE_UINT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitCount", TYPE_UVEC2, { TYPE_UVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitCount", TYPE_UVEC3, { TYPE_UVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "bitCount", TYPE_UVEC4, { TYPE_UVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_UINT, (TYPE_UINT), ("value")),
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_UVEC2, (TYPE_UVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_UVEC3, (TYPE_UVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("bitCount", TYPE_UVEC4, (TYPE_UVEC4), ("value")),
 
 	// findLSB
 
-	{ "findLSB", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findLSB", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findLSB", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findLSB", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_INT, (TYPE_INT), ("value")),
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_IVEC2, (TYPE_IVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_IVEC3, (TYPE_IVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_IVEC4, (TYPE_IVEC4), ("value")),
 
-	{ "findLSB", TYPE_UINT, { TYPE_UINT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findLSB", TYPE_UVEC2, { TYPE_UVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findLSB", TYPE_UVEC3, { TYPE_UVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findLSB", TYPE_UVEC4, { TYPE_UVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_UINT, (TYPE_UINT), ("value")),
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_UVEC2, (TYPE_UVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_UVEC3, (TYPE_UVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("findLSB", TYPE_UVEC4, (TYPE_UVEC4), ("value")),
 
 	// findMSB
 
-	{ "findMSB", TYPE_INT, { TYPE_INT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findMSB", TYPE_IVEC2, { TYPE_IVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findMSB", TYPE_IVEC3, { TYPE_IVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findMSB", TYPE_IVEC4, { TYPE_IVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_INT, (TYPE_INT), ("value")),
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_IVEC2, (TYPE_IVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_IVEC3, (TYPE_IVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_IVEC4, (TYPE_IVEC4), ("value")),
 
-	{ "findMSB", TYPE_UINT, { TYPE_UINT, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findMSB", TYPE_UVEC2, { TYPE_UVEC2, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findMSB", TYPE_UVEC3, { TYPE_UVEC3, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
-	{ "findMSB", TYPE_UVEC4, { TYPE_UVEC4, TYPE_VOID }, { "value" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_UINT, (TYPE_UINT), ("value")),
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_UVEC2, (TYPE_UVEC2), ("value")),
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_UVEC3, (TYPE_UVEC3), ("value")),
+	GLOBAL_FN_HIGH_END("findMSB", TYPE_UVEC4, (TYPE_UVEC4), ("value")),
 
 	// umulExtended
 
-	{ "umulExtended", TYPE_VOID, { TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
-	{ "umulExtended", TYPE_VOID, { TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
-	{ "umulExtended", TYPE_VOID, { TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
-	{ "umulExtended", TYPE_VOID, { TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("umulExtended", TYPE_VOID, (TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_UINT), ("x", "y", "msb", "lsb")),
+	GLOBAL_FN_HIGH_END("umulExtended", TYPE_VOID, (TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2), ("x", "y", "msb", "lsb")),
+	GLOBAL_FN_HIGH_END("umulExtended", TYPE_VOID, (TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3), ("x", "y", "msb", "lsb")),
+	GLOBAL_FN_HIGH_END("umulExtended", TYPE_VOID, (TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4), ("x", "y", "msb", "lsb")),
 
 	// imulExtended
 
-	{ "imulExtended", TYPE_VOID, { TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
-	{ "imulExtended", TYPE_VOID, { TYPE_IVEC2, TYPE_IVEC2, TYPE_IVEC2, TYPE_IVEC2, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
-	{ "imulExtended", TYPE_VOID, { TYPE_IVEC3, TYPE_IVEC3, TYPE_IVEC3, TYPE_IVEC3, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
-	{ "imulExtended", TYPE_VOID, { TYPE_IVEC4, TYPE_IVEC4, TYPE_IVEC4, TYPE_IVEC4, TYPE_VOID }, { "x", "y", "msb", "lsb" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("imulExtended", TYPE_VOID, (TYPE_INT, TYPE_INT, TYPE_INT, TYPE_INT), ("x", "y", "msb", "lsb")),
+	GLOBAL_FN_HIGH_END("imulExtended", TYPE_VOID, (TYPE_IVEC2, TYPE_IVEC2, TYPE_IVEC2, TYPE_IVEC2), ("x", "y", "msb", "lsb")),
+	GLOBAL_FN_HIGH_END("imulExtended", TYPE_VOID, (TYPE_IVEC3, TYPE_IVEC3, TYPE_IVEC3, TYPE_IVEC3), ("x", "y", "msb", "lsb")),
+	GLOBAL_FN_HIGH_END("imulExtended", TYPE_VOID, (TYPE_IVEC4, TYPE_IVEC4, TYPE_IVEC4, TYPE_IVEC4), ("x", "y", "msb", "lsb")),
 
 	// uaddCarry
 
-	{ "uaddCarry", TYPE_UINT, { TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "y", "carry" }, TAG_GLOBAL, true },
-	{ "uaddCarry", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "x", "y", "carry" }, TAG_GLOBAL, true },
-	{ "uaddCarry", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "x", "y", "carry" }, TAG_GLOBAL, true },
-	{ "uaddCarry", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "x", "y", "carry" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("uaddCarry", TYPE_UINT, (TYPE_UINT, TYPE_UINT, TYPE_UINT), ("x", "y", "carry")),
+	GLOBAL_FN_HIGH_END("uaddCarry", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2), ("x", "y", "carry")),
+	GLOBAL_FN_HIGH_END("uaddCarry", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3), ("x", "y", "carry")),
+	GLOBAL_FN_HIGH_END("uaddCarry", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4), ("x", "y", "carry")),
 
 	// usubBorrow
 
-	{ "usubBorrow", TYPE_UINT, { TYPE_UINT, TYPE_UINT, TYPE_UINT, TYPE_VOID }, { "x", "y", "borrow" }, TAG_GLOBAL, true },
-	{ "usubBorrow", TYPE_UVEC2, { TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2, TYPE_VOID }, { "x", "y", "borrow" }, TAG_GLOBAL, true },
-	{ "usubBorrow", TYPE_UVEC3, { TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3, TYPE_VOID }, { "x", "y", "borrow" }, TAG_GLOBAL, true },
-	{ "usubBorrow", TYPE_UVEC4, { TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4, TYPE_VOID }, { "x", "y", "borrow" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("usubBorrow", TYPE_UINT, (TYPE_UINT, TYPE_UINT, TYPE_UINT), ("x", "y", "borrow")),
+	GLOBAL_FN_HIGH_END("usubBorrow", TYPE_UVEC2, (TYPE_UVEC2, TYPE_UVEC2, TYPE_UVEC2), ("x", "y", "borrow")),
+	GLOBAL_FN_HIGH_END("usubBorrow", TYPE_UVEC3, (TYPE_UVEC3, TYPE_UVEC3, TYPE_UVEC3), ("x", "y", "borrow")),
+	GLOBAL_FN_HIGH_END("usubBorrow", TYPE_UVEC4, (TYPE_UVEC4, TYPE_UVEC4, TYPE_UVEC4), ("x", "y", "borrow")),
 
 	// ldexp
 
-	{ "ldexp", TYPE_FLOAT, { TYPE_FLOAT, TYPE_INT, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
-	{ "ldexp", TYPE_VEC2, { TYPE_VEC2, TYPE_IVEC2, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
-	{ "ldexp", TYPE_VEC3, { TYPE_VEC3, TYPE_IVEC3, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
-	{ "ldexp", TYPE_VEC4, { TYPE_VEC4, TYPE_IVEC4, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("ldexp", TYPE_FLOAT, (TYPE_FLOAT, TYPE_INT), ("x", "exp")),
+	GLOBAL_FN_HIGH_END("ldexp", TYPE_VEC2, (TYPE_VEC2, TYPE_IVEC2), ("x", "exp")),
+	GLOBAL_FN_HIGH_END("ldexp", TYPE_VEC3, (TYPE_VEC3, TYPE_IVEC3), ("x", "exp")),
+	GLOBAL_FN_HIGH_END("ldexp", TYPE_VEC4, (TYPE_VEC4, TYPE_IVEC4), ("x", "exp")),
 
 	// frexp
 
-	{ "frexp", TYPE_FLOAT, { TYPE_FLOAT, TYPE_INT, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
-	{ "frexp", TYPE_VEC2, { TYPE_VEC2, TYPE_IVEC2, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
-	{ "frexp", TYPE_VEC3, { TYPE_VEC3, TYPE_IVEC3, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
-	{ "frexp", TYPE_VEC4, { TYPE_VEC4, TYPE_IVEC4, TYPE_VOID }, { "x", "exp" }, TAG_GLOBAL, true },
+	GLOBAL_FN_HIGH_END("frexp", TYPE_FLOAT, (TYPE_FLOAT, TYPE_INT), ("x", "exp")),
+	GLOBAL_FN_HIGH_END("frexp", TYPE_VEC2, (TYPE_VEC2, TYPE_IVEC2), ("x", "exp")),
+	GLOBAL_FN_HIGH_END("frexp", TYPE_VEC3, (TYPE_VEC3, TYPE_IVEC3), ("x", "exp")),
+	GLOBAL_FN_HIGH_END("frexp", TYPE_VEC4, (TYPE_VEC4, TYPE_IVEC4), ("x", "exp")),
 
-	{ nullptr, TYPE_VOID, { TYPE_VOID }, { "" }, TAG_GLOBAL, false }
+	{ nullptr, TYPE_VOID, {}, { "" }, TAG_GLOBAL, false }
 };
 
+#undef GLOBAL_FN_HIGH_END
+#undef GLOBAL_FN
+#undef LIST_ITEMS
+
+// The global built-in function names. The first parser fills it and the last one empties it.
 HashSet<StringName> global_func_set;
 
+// Parameters a call writes to. A list ends at -1.
 const ShaderLanguage::BuiltinFuncOutArgs ShaderLanguage::builtin_func_out_args[] = {
-	{ "modf", { 1, -1 } },
-	{ "umulExtended", { 2, 3 } },
-	{ "imulExtended", { 2, 3 } },
-	{ "uaddCarry", { 2, -1 } },
-	{ "usubBorrow", { 2, -1 } },
-	{ "ldexp", { 1, -1 } },
-	{ "frexp", { 1, -1 } },
-	{ nullptr, { 0, -1 } }
+	{ "modf", { 1, -1 } }, { "umulExtended", { 2, 3 } }, { "imulExtended", { 2, 3 } },
+	{ "uaddCarry", { 2, -1 } }, { "usubBorrow", { 2, -1 } }, { "ldexp", { 1, -1 } },
+	{ "frexp", { 1, -1 } }, { nullptr, { 0, -1 } }
 };
 
 const ShaderLanguage::BuiltinFuncConstArgs ShaderLanguage::builtin_func_const_args[] = {
-	{ "textureGather", 2, 0, 3 },
-	{ nullptr, 0, 0, 0 }
+	{ "textureGather", 2, 0, 3 }, { nullptr, 0, 0, 0 }
 };
 
+// Derivatives only exist in the fragment stage.
 const ShaderLanguage::BuiltinEntry ShaderLanguage::frag_only_func_defs[] = {
-	{ "dFdx" },
-	{ "dFdxCoarse" },
-	{ "dFdxFine" },
-	{ "dFdy" },
-	{ "dFdyCoarse" },
-	{ "dFdyFine" },
-	{ "fwidth" },
-	{ "fwidthCoarse" },
-	{ "fwidthFine" },
-	{ "textureQueryLod" },
-	{ nullptr }
+	{ "dFdx" }, { "dFdxCoarse" }, { "dFdxFine" }, { "dFdy" }, { "dFdyCoarse" }, { "dFdyFine" },
+	{ "fwidth" }, { "fwidthCoarse" }, { "fwidthFine" }, { "textureQueryLod" }, { nullptr }
 };
 
+// Constructors that take scalars and vectors alike.
 const ShaderLanguage::BuiltinEntry ShaderLanguage::builtin_vectorized_constructors[] = {
-	{ "vec2" },
-	{ "vec3" },
-	{ "vec4" },
-	{ "ivec2" },
-	{ "ivec3" },
-	{ "ivec4" },
-	{ "uvec2" },
-	{ "uvec3" },
-	{ "uvec4" },
-	{ "bvec2" },
-	{ "bvec3" },
-	{ "bvec4" },
-	{ "mat2" },
-	{ "mat3" },
-	{ "mat4" },
-	{ nullptr }
+	{ "vec2" }, { "vec3" }, { "vec4" }, { "ivec2" }, { "ivec3" }, { "ivec4" },
+	{ "uvec2" }, { "uvec3" }, { "uvec4" }, { "bvec2" }, { "bvec3" }, { "bvec4" },
+	{ "mat2" }, { "mat3" }, { "mat4" }, { nullptr }
 };
+
+// How a type reads in an error message: its name, plus the array size when it is an array.
+static String type_label(ShaderLanguage::DataType in_type, const String &in_struct_name, int in_array_size) {
+	const String label = in_type == ShaderLanguage::TYPE_STRUCT ? in_struct_name : ShaderLanguage::get_datatype_name(in_type);
+	return in_array_size > 0 ? label + "[" + itos(in_array_size) + "]" : label;
+}
 
 bool ShaderLanguage::_compare_datatypes(DataType in_datatype_a, String in_datatype_name_a, int in_array_size_a, DataType in_datatype_b, String in_datatype_name_b, int in_array_size_b) {
-	bool result = true;
-
-	if (in_datatype_a == TYPE_STRUCT || in_datatype_b == TYPE_STRUCT) {
-		if (in_datatype_name_a != in_datatype_name_b) {
-			result = false;
-		}
-	} else {
-		if (in_datatype_a != in_datatype_b) {
-			result = false;
-		}
+	// Structs match by name, every other type by its enum value.
+	const bool involves_struct = in_datatype_a == TYPE_STRUCT || in_datatype_b == TYPE_STRUCT;
+	const bool same_type = involves_struct ? in_datatype_name_a == in_datatype_name_b : in_datatype_a == in_datatype_b;
+	if (same_type && in_array_size_a == in_array_size_b) {
+		return true;
 	}
 
-	if (in_array_size_a != in_array_size_b) {
-		result = false;
-	}
-
-	if (!result) {
-		String type_name = in_datatype_a == TYPE_STRUCT ? in_datatype_name_a : get_datatype_name(in_datatype_a);
-		if (in_array_size_a > 0) {
-			type_name += "[";
-			type_name += itos(in_array_size_a);
-			type_name += "]";
-		}
-
-		String type_name2 = in_datatype_b == TYPE_STRUCT ? in_datatype_name_b : get_datatype_name(in_datatype_b);
-		if (in_array_size_b > 0) {
-			type_name2 += "[";
-			type_name2 += itos(in_array_size_b);
-			type_name2 += "]";
-		}
-
-		_set_error(vformat(RTR("Invalid assignment of '%s' to '%s'."), type_name2, type_name));
-	}
-	return result;
+	const String target = type_label(in_datatype_a, in_datatype_name_a, in_array_size_a);
+	const String source = type_label(in_datatype_b, in_datatype_name_b, in_array_size_b);
+	_set_error(vformat(RTR("Invalid assignment of '%s' to '%s'."), source, target));
+	return false;
 }
 
 bool ShaderLanguage::_compare_datatypes_in_nodes(Node *a, Node *b) {
@@ -2488,55 +2256,41 @@ bool ShaderLanguage::_compare_datatypes_in_nodes(Node *a, Node *b) {
 }
 
 bool ShaderLanguage::_parse_function_arguments(BlockNode *in_block_arg, const FunctionInfo &in_function_info, OperatorNode *in_func_arg, int *out_complete_arg) {
-	TkPos pos = _get_tkpos();
-	Token tk = _get_token();
-
-	if (tk.type == TK_PARENTHESIS_CLOSE) {
+	TkPos resume = _get_tkpos();
+	if (_get_token().type == TK_PARENTHESIS_CLOSE) {
 		return true;
 	}
-
-	_set_tkpos(pos);
+	_set_tkpos(resume);
 
 	while (true) {
 		if (out_complete_arg) {
-			pos = _get_tkpos();
-			tk = _get_token();
-
-			if (tk.type == TK_CURSOR) {
+			resume = _get_tkpos();
+			if (_get_token().type == TK_CURSOR) {
 				*out_complete_arg = in_func_arg->arguments.size() - 1;
 			} else {
-				_set_tkpos(pos);
+				_set_tkpos(resume);
 			}
 		}
 
-		Node *arg = _parse_and_reduce_expression(in_block_arg, in_function_info);
-
-		if (!arg) {
+		Node *argument = _parse_and_reduce_expression(in_block_arg, in_function_info);
+		if (!argument) {
 			return false;
 		}
-
-		if (is_const_decl && arg->type == Node::NODE_TYPE_VARIABLE) {
-			const VariableNode *var = static_cast<const VariableNode *>(arg);
-			if (!var->is_const) {
-				_set_error(RTR("Expected constant expression."));
-				return false;
-			}
+		if (is_const_decl && argument->type == Node::NODE_TYPE_VARIABLE && !static_cast<const VariableNode *>(argument)->is_const) {
+			_set_error(RTR("Expected constant expression."));
+			return false;
 		}
+		in_func_arg->arguments.push_back(argument);
 
-		in_func_arg->arguments.push_back(arg);
-
-		tk = _get_token();
-
-		if (tk.type == TK_PARENTHESIS_CLOSE) {
+		const TokenType separator = _get_token().type;
+		if (separator == TK_PARENTHESIS_CLOSE) {
 			return true;
-		} else if (tk.type != TK_COMMA) {
-			// something is broken
+		}
+		if (separator != TK_COMMA) {
 			_set_error(RTR("Expected ',' or ')' after argument."));
 			return false;
 		}
 	}
-
-	return true;
 }
 
 bool ShaderLanguage::is_token_operator(TokenType in_type_arg) {
@@ -2596,116 +2350,91 @@ bool ShaderLanguage::is_token_hint(TokenType in_type_arg) {
 }
 
 bool ShaderLanguage::convert_operator(const OperatorNode *in_operator, DataType in_to_type, Scalar *in_value, bool in_in_constructor) {
-	if (in_operator->values.is_empty()) {
-		if (convert_scalar(in_operator->get_datatype(), in_to_type)) {
-			return true;
-		}
-		if (in_in_constructor) {
-			return convert_boolean_scalar(in_operator->get_datatype(), in_to_type);
-		}
-		return false;
+	const DataType from = in_operator->get_datatype();
+	const Vector<Scalar> &values = in_operator->values;
+
+	// Without values only the pair of types can be checked.
+	if (values.is_empty()) {
+		return convert_scalar(from, in_to_type) || (in_in_constructor && convert_boolean_scalar(from, in_to_type));
 	}
-	if (in_operator->get_datatype() == in_to_type) {
-		if (in_value) {
-			for (int i = 0; i < in_operator->values.size(); i++) {
-				in_value[i] = in_operator->values[i];
-			}
+	if (from == in_to_type) {
+		for (int i = 0; in_value && i < values.size(); i++) {
+			in_value[i] = values[i];
 		}
 		return true;
 	}
-	if (convert_scalar(in_operator->get_datatype(), in_to_type, &in_operator->values[0], in_value)) {
-		return true;
-	}
-	if (in_in_constructor) {
-		return convert_boolean_scalar(in_operator->get_datatype(), in_to_type, &in_operator->values[0], in_value);
-	}
-	return false;
+	return convert_scalar(from, in_to_type, &values[0], in_value) || (in_in_constructor && convert_boolean_scalar(from, in_to_type, &values[0], in_value));
 }
 
 bool ShaderLanguage::convert_constant(const ConstantNode *in_constant, DataType in_to_type, Scalar *in_value, bool in_in_constructor) {
-	if (in_constant->values.is_empty()) {
-		if (convert_scalar(in_constant->get_datatype(), in_to_type)) {
-			return true;
-		}
-		if (in_in_constructor) {
-			return convert_boolean_scalar(in_constant->get_datatype(), in_to_type);
-		}
-		return false;
+	const DataType from = in_constant->get_datatype();
+	const Vector<Scalar> &values = in_constant->values;
+
+	if (values.is_empty()) {
+		return convert_scalar(from, in_to_type) || (in_in_constructor && convert_boolean_scalar(from, in_to_type));
 	}
-	if (in_constant->get_datatype() == in_to_type) {
-		if (in_value) {
-			for (int i = 0; i < in_constant->values.size(); i++) {
-				in_value[i] = in_constant->values[i];
-			}
+	if (from == in_to_type) {
+		for (int i = 0; in_value && i < values.size(); i++) {
+			in_value[i] = values[i];
 		}
 		return true;
 	}
-	if (convert_scalar(in_constant->get_datatype(), in_to_type, &in_constant->values[0], in_value)) {
-		return true;
-	}
-	if (in_in_constructor) {
-		return convert_boolean_scalar(in_constant->get_datatype(), in_to_type, &in_constant->values[0], in_value);
-	}
-	return false;
+	return convert_scalar(from, in_to_type, &values[0], in_value) || (in_in_constructor && convert_boolean_scalar(from, in_to_type, &values[0], in_value));
 }
 
 bool ShaderLanguage::convert_scalar(DataType in_from_type, DataType in_to_type, const Scalar *in_scalar, Scalar *in_value) {
-	if (in_from_type == TYPE_INT && in_to_type == TYPE_FLOAT) {
-		if (in_scalar && in_value) {
+	// Callers that only ask whether a conversion exists pass no value.
+	const bool can_write = in_scalar && in_value;
+
+	if (in_to_type == TYPE_FLOAT && in_from_type == TYPE_INT) {
+		if (can_write) {
 			in_value->real = in_scalar->sint;
 		}
 		return true;
-	} else if (in_from_type == TYPE_UINT && in_to_type == TYPE_FLOAT) {
-		if (in_scalar && in_value) {
+	}
+	if (in_to_type == TYPE_FLOAT && in_from_type == TYPE_UINT) {
+		if (can_write) {
 			in_value->real = in_scalar->uint;
 		}
 		return true;
-	} else if (in_from_type == TYPE_INT && in_to_type == TYPE_UINT) {
-		if (in_scalar) {
-			if (in_scalar->sint < 0) {
-				return false;
-			}
-			if (in_value) {
-				in_value->uint = in_scalar->sint;
-			}
-		}
-		return true;
-	} else if (in_from_type == TYPE_UINT && in_to_type == TYPE_INT) {
-		if (in_scalar) {
-			if (in_scalar->uint > 0x7FFFFFFF) {
-				return false;
-			}
-			if (in_value) {
-				in_value->sint = in_scalar->uint;
-			}
-		}
-		return true;
-	} else {
-		return false;
 	}
-}
-
-bool ShaderLanguage::convert_boolean_scalar(DataType in_from_type, DataType in_to_type, const Scalar *in_scalar, Scalar *in_value) {
-	if (in_from_type != TYPE_BOOL) {
-		return false;
+	if (in_from_type == TYPE_INT && in_to_type == TYPE_UINT) {
+		if (in_scalar && in_scalar->sint < 0) {
+			return false;
+		}
+		if (can_write) {
+			in_value->uint = in_scalar->sint;
+		}
+		return true;
 	}
-	if (in_to_type == TYPE_FLOAT) {
-		if (in_scalar && in_value) {
-			in_value->real = in_scalar->boolean ? 1.0f : 0.0f;
+	if (in_from_type == TYPE_UINT && in_to_type == TYPE_INT) {
+		if (in_scalar && in_scalar->uint > 0x7FFFFFFF) {
+			return false;
 		}
-		return true;
-	} else if (in_to_type == TYPE_UINT) {
-		if (in_scalar && in_value) {
-			in_value->uint = in_scalar->boolean ? 1U : 0U;
-		}
-		return true;
-	} else if (in_to_type == TYPE_INT) {
-		if (in_scalar && in_value) {
-			in_value->sint = in_scalar->boolean ? 1 : 0;
+		if (can_write) {
+			in_value->sint = in_scalar->uint;
 		}
 		return true;
 	}
 	return false;
+}
+
+bool ShaderLanguage::convert_boolean_scalar(DataType in_from_type, DataType in_to_type, const Scalar *in_scalar, Scalar *in_value) {
+	const bool numeric_target = in_to_type == TYPE_FLOAT || in_to_type == TYPE_UINT || in_to_type == TYPE_INT;
+	if (in_from_type != TYPE_BOOL || !numeric_target) {
+		return false;
+	}
+	if (in_scalar && in_value) {
+		const bool flag = in_scalar->boolean;
+		if (in_to_type == TYPE_FLOAT) {
+			in_value->real = flag ? 1.0f : 0.0f;
+		} else if (in_to_type == TYPE_UINT) {
+			in_value->uint = flag ? 1U : 0U;
+		} else {
+			in_value->sint = flag ? 1 : 0;
+		}
+	}
+	return true;
 }
 
 bool ShaderLanguage::is_scalar_type(DataType in_type_arg) {
@@ -2713,25 +2442,11 @@ bool ShaderLanguage::is_scalar_type(DataType in_type_arg) {
 }
 
 bool ShaderLanguage::is_float_type(DataType in_type_arg) {
-	switch (in_type_arg) {
-		case TYPE_FLOAT:
-		case TYPE_VEC2:
-		case TYPE_VEC3:
-		case TYPE_VEC4:
-		case TYPE_MAT2:
-		case TYPE_MAT3:
-		case TYPE_MAT4:
-		case TYPE_SAMPLER2D:
-		case TYPE_SAMPLER2DARRAY:
-		case TYPE_SAMPLER3D:
-		case TYPE_SAMPLERCUBE:
-		case TYPE_SAMPLERCUBEARRAY: {
-			return true;
-		}
-		default: {
-			return false;
-		}
+	// The float scalar, vectors and matrices are one run of the enum. Only the float samplers count after them.
+	if (in_type_arg >= TYPE_FLOAT && in_type_arg <= TYPE_MAT4) {
+		return true;
 	}
+	return in_type_arg == TYPE_SAMPLER2D || in_type_arg == TYPE_SAMPLER2DARRAY || in_type_arg == TYPE_SAMPLER3D || in_type_arg == TYPE_SAMPLERCUBE || in_type_arg == TYPE_SAMPLERCUBEARRAY;
 }
 
 bool ShaderLanguage::is_sampler_type(DataType in_type_arg) {
@@ -2743,55 +2458,35 @@ bool ShaderLanguage::ShaderLanguage::is_hint_color(ShaderLanguage::ShaderNode::U
 }
 
 void ShaderLanguage::get_keyword_list(List<String> *out_keywords) {
-	HashSet<String> kws;
-
-	int idx = 0;
-
-	while (keyword_list[idx].text) {
-		kws.insert(keyword_list[idx].text);
-		idx++;
+	HashSet<String> unique;
+	for (const KeyWord *keyword = keyword_list; keyword->text; keyword++) {
+		unique.insert(keyword->text);
 	}
-
-	idx = 0;
-
-	while (builtin_func_defs[idx].name) {
-		kws.insert(builtin_func_defs[idx].name);
-
-		idx++;
+	for (const BuiltinFuncDef *func = builtin_func_defs; func->name; func++) {
+		unique.insert(func->name);
 	}
-
-	for (const String &E : kws) {
-		out_keywords->push_back(E);
+	for (const String &word : unique) {
+		out_keywords->push_back(word);
 	}
 }
 
 bool ShaderLanguage::is_control_flow_keyword(String in_keyword_arg) {
-	return in_keyword_arg == "break" ||
-			in_keyword_arg == "case" ||
-			in_keyword_arg == "continue" ||
-			in_keyword_arg == "default" ||
-			in_keyword_arg == "do" ||
-			in_keyword_arg == "else" ||
-			in_keyword_arg == "for" ||
-			in_keyword_arg == "if" ||
-			in_keyword_arg == "return" ||
-			in_keyword_arg == "switch" ||
-			in_keyword_arg == "while";
+	static const char *const flow_keywords[] = { "break", "case", "continue", "default", "do", "else", "for", "if", "return", "switch", "while" };
+	for (const char *flow : flow_keywords) {
+		if (in_keyword_arg == flow) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void ShaderLanguage::get_builtin_funcs(List<String> *out_keywords) {
-	HashSet<String> kws;
-
-	int idx = 0;
-
-	while (builtin_func_defs[idx].name) {
-		kws.insert(builtin_func_defs[idx].name);
-
-		idx++;
+	HashSet<String> unique;
+	for (const BuiltinFuncDef *func = builtin_func_defs; func->name; func++) {
+		unique.insert(func->name);
 	}
-
-	for (const String &E : kws) {
-		out_keywords->push_back(E);
+	for (const String &name : unique) {
+		out_keywords->push_back(name);
 	}
 }
 
@@ -2881,55 +2576,39 @@ int ShaderLanguage::get_cardinality(DataType in_type_arg) {
 
 bool ShaderLanguage::_get_completable_identifier(BlockNode *in_block_arg, CompletionType in_type_arg, StringName &identifier) {
 	identifier = StringName();
+	TkPos resume = { 0, 0 };
 
-	TkPos pos = { 0, 0 };
-
-	Token tk = _get_token();
-
-	if (tk.type == TK_IDENTIFIER) {
-		identifier = tk.text;
-		pos = _get_tkpos();
-		tk = _get_token();
+	Token head = _get_token();
+	if (head.type == TK_IDENTIFIER) {
+		identifier = head.text;
+		resume = _get_tkpos();
+		head = _get_token();
 	}
-
-	if (tk.type == TK_CURSOR) {
-		completion_type = in_type_arg;
-		completion_line = tk_line;
-		completion_block = in_block_arg;
-
-		pos = _get_tkpos();
-		tk = _get_token();
-
-		if (tk.type == TK_IDENTIFIER) {
-			identifier = identifier.string() + tk.text.string();
-		} else {
-			_set_tkpos(pos);
+	if (head.type != TK_CURSOR) {
+		// Not at the cursor: give back the identifier token that was read ahead.
+		if (identifier != StringName()) {
+			_set_tkpos(resume);
 		}
-		return true;
-	} else if (identifier != StringName()) {
-		_set_tkpos(pos);
+		return false;
 	}
 
-	return false;
+	completion_type = in_type_arg;
+	completion_line = tk_line;
+	completion_block = in_block_arg;
+
+	// Text right after the cursor continues the word being completed.
+	const TkPos before_tail = _get_tkpos();
+	const Token tail = _get_token();
+	if (tail.type != TK_IDENTIFIER) {
+		_set_tkpos(before_tail);
+		return true;
+	}
+	identifier = identifier.string() + tail.text.string();
+	return true;
 }
 
 bool ShaderLanguage::_is_operator_assign(Operator in_op) const {
-	switch (in_op) {
-		case OP_ASSIGN:
-		case OP_ASSIGN_ADD:
-		case OP_ASSIGN_SUB:
-		case OP_ASSIGN_MUL:
-		case OP_ASSIGN_DIV:
-		case OP_ASSIGN_MOD:
-		case OP_ASSIGN_SHIFT_LEFT:
-		case OP_ASSIGN_SHIFT_RIGHT:
-		case OP_ASSIGN_BIT_AND:
-		case OP_ASSIGN_BIT_OR:
-		case OP_ASSIGN_BIT_XOR:
-			return true;
-		default:
-			return false;
-	}
+	return in_op >= OP_ASSIGN && in_op <= OP_ASSIGN_BIT_XOR;
 }
 
 bool ShaderLanguage::_validate_varying_assign(ShaderNode::Varying &in_varying, String *out_message) {
@@ -2937,83 +2616,65 @@ bool ShaderLanguage::_validate_varying_assign(ShaderNode::Varying &in_varying, S
 		*out_message = vformat(RTR("Varying may not be assigned in the '%s' function."), current_function);
 		return false;
 	}
-	switch (in_varying.stage) {
-		case ShaderNode::Varying::STAGE_UNKNOWN: // first assign
-			if (current_function == varying_function_names.vertex) {
-				if (in_varying.type < TYPE_INT) {
-					*out_message = vformat(RTR("Varying with '%s' data type may only be assigned in the '%s' function."), get_datatype_name(in_varying.type), "fragment");
-					return false;
-				}
-				in_varying.stage = ShaderNode::Varying::STAGE_VERTEX;
-			} else if (current_function == varying_function_names.fragment) {
-				in_varying.stage = ShaderNode::Varying::STAGE_FRAGMENT;
-			}
-			break;
-		case ShaderNode::Varying::STAGE_VERTEX:
-			if (current_function == varying_function_names.fragment) {
-				*out_message = vformat(RTR("Varyings which assigned in '%s' function may not be reassigned in '%s' or '%s'."), "vertex", "fragment", "light");
+	const bool in_vertex_function = current_function == varying_function_names.vertex;
+	const bool in_fragment_function = current_function == varying_function_names.fragment;
+
+	if (in_varying.stage == ShaderNode::Varying::STAGE_UNKNOWN) {
+		if (in_vertex_function) {
+			if (in_varying.type < TYPE_INT) {
+				*out_message = vformat(RTR("Varying with '%s' data type may only be assigned in the '%s' function."), get_datatype_name(in_varying.type), "fragment");
 				return false;
 			}
-			break;
-		case ShaderNode::Varying::STAGE_FRAGMENT:
-			if (current_function == varying_function_names.vertex) {
-				*out_message = vformat(RTR("Varyings which assigned in '%s' function may not be reassigned in '%s' or '%s'."), "fragment", "vertex", "light");
-				return false;
-			}
-			break;
-		default:
-			break;
+			in_varying.stage = ShaderNode::Varying::STAGE_VERTEX;
+		} else if (in_fragment_function) {
+			in_varying.stage = ShaderNode::Varying::STAGE_FRAGMENT;
+		}
+		return true;
+	}
+
+	const bool owned_by_vertex = in_varying.stage == ShaderNode::Varying::STAGE_VERTEX;
+	const bool owned_by_fragment = in_varying.stage == ShaderNode::Varying::STAGE_FRAGMENT;
+	if ((owned_by_vertex && in_fragment_function) || (owned_by_fragment && in_vertex_function)) {
+		*out_message = vformat(RTR("Varyings which assigned in '%s' function may not be reassigned in '%s' or '%s'."), owned_by_vertex ? "vertex" : "fragment", owned_by_vertex ? "fragment" : "vertex", "light");
+		return false;
 	}
 	return true;
 }
 
 bool ShaderLanguage::_check_node_constness(const Node *in_node_arg) const {
 	switch (in_node_arg->type) {
-		case Node::NODE_TYPE_OPERATOR: {
-			const OperatorNode *op_node = static_cast<const OperatorNode *>(in_node_arg);
-			for (int i = int(op_node->op == OP_CALL); i < op_node->arguments.size(); i++) {
-				if (!_check_node_constness(op_node->arguments[i])) {
-					return false;
-				}
-			}
-		} break;
 		case Node::NODE_TYPE_CONSTANT:
-			break;
-		case Node::NODE_TYPE_VARIABLE: {
-			const VariableNode *var_node = static_cast<const VariableNode *>(in_node_arg);
-			if (!var_node->is_const) {
-				return false;
+			return true;
+		case Node::NODE_TYPE_VARIABLE:
+			return static_cast<const VariableNode *>(in_node_arg)->is_const;
+		case Node::NODE_TYPE_ARRAY:
+			return static_cast<const ArrayNode *>(in_node_arg)->is_const;
+		case Node::NODE_TYPE_OPERATOR: {
+			// A call's first argument is the function name, which is not a value.
+			const OperatorNode *op_node = static_cast<const OperatorNode *>(in_node_arg);
+			const int count = op_node->arguments.size();
+			int next = op_node->op == OP_CALL ? 1 : 0;
+			while (next < count && _check_node_constness(op_node->arguments[next])) {
+				next++;
 			}
-		} break;
-		case Node::NODE_TYPE_ARRAY: {
-			const ArrayNode *arr_node = static_cast<const ArrayNode *>(in_node_arg);
-			if (!arr_node->is_const) {
-				return false;
-			}
-		} break;
+			return next >= count;
+		}
 		default:
 			return false;
 	}
-	return true;
 }
 
 bool ShaderLanguage::_check_restricted_func(const StringName &in_name_arg, const StringName &in_current_function) const {
-	int idx = 0;
-
-	while (frag_only_func_defs[idx].name) {
-		if (StringName(frag_only_func_defs[idx].name) == in_name_arg) {
-			if (is_supported_frag_only_funcs) {
-				if (in_current_function == "vertex" && stages->has(in_current_function)) {
-					return true;
-				}
-			} else {
-				return true;
-			}
-			break;
+	for (const BuiltinEntry *entry = frag_only_func_defs; entry->name; entry++) {
+		if (StringName(entry->name) != in_name_arg) {
+			continue;
 		}
-		idx++;
+		// Without derivative support the function is never allowed. With it, only the vertex stage is off limits.
+		if (!is_supported_frag_only_funcs) {
+			return true;
+		}
+		return in_current_function == "vertex" && stages->has(in_current_function);
 	}
-
 	return false;
 }
 
@@ -3034,28 +2695,19 @@ bool ShaderLanguage::_validate_restricted_func(const StringName &in_name_arg, co
 		}
 	}
 
-	if (!in_func_info->uses_restricted_items.is_empty()) {
-		const Pair<StringName, CallInfo::Item> &first_element = in_func_info->uses_restricted_items.get(0);
-
-		if (first_element.second.type == CallInfo::Item::ITEM_TYPE_VARYING) {
-			const ShaderNode::Varying &varying = shader->varyings[first_element.first];
-
-			if (varying.stage == ShaderNode::Varying::STAGE_VERTEX) {
-				return true;
-			}
-		}
-
-		_set_tkpos(first_element.second.pos);
-
-		if (is_in_restricted_function) {
-			_set_error(vformat(RTR("'%s' cannot be used within the '%s' processor function."), first_element.first, "vertex"));
-		} else {
-			_set_error(vformat(RTR("'%s' cannot be used here, because '%s' is called by the '%s' processor function (which is not allowed)."), first_element.first, in_func_info->name, "vertex"));
-		}
-		return false;
+	if (in_func_info->uses_restricted_items.is_empty()) {
+		return true;
 	}
 
-	return true;
+	const Pair<StringName, CallInfo::Item> &first_element = in_func_info->uses_restricted_items.get(0);
+	const bool is_vertex_varying = first_element.second.type == CallInfo::Item::ITEM_TYPE_VARYING && shader->varyings[first_element.first].stage == ShaderNode::Varying::STAGE_VERTEX;
+	if (is_vertex_varying) {
+		return true;
+	}
+
+	_set_tkpos(first_element.second.pos);
+	_set_error(is_in_restricted_function ? vformat(RTR("'%s' cannot be used within the '%s' processor function."), first_element.first, "vertex") : vformat(RTR("'%s' cannot be used here, because '%s' is called by the '%s' processor function (which is not allowed)."), first_element.first, in_func_info->name, "vertex"));
+	return false;
 }
 
 bool ShaderLanguage::_validate_assign(Node *in_node_arg, const FunctionInfo &in_function_info, String *out_message) {
@@ -3141,72 +2793,75 @@ ShaderLanguage::ShaderNode::Uniform::Hint ShaderLanguage::_sanitize_hint(ShaderN
 }
 
 bool ShaderLanguage::_propagate_function_call_sampler_uniform_settings(const StringName &in_name_arg, int in_argument, TextureFilter in_filter, TextureRepeat in_repeat, ShaderNode::Uniform::Hint in_hint) {
-	for (int i = 0; i < shader->vfunctions.size(); i++) {
-		if (shader->vfunctions[i].name == in_name_arg) {
-			RETURN_VALUE_IF_BAD_INDEX(in_argument, shader->vfunctions[i].function->arguments.size(), false);
-			FunctionNode::Argument *arg = &shader->vfunctions[i].function->arguments.write[in_argument];
-			if (arg->tex_builtin_check) {
-				_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using both built-ins and uniform textures, this is not supported (use either one or the other)."), in_argument, String(in_name_arg)));
-				return false;
-			} else if (arg->tex_argument_check) {
-				// Was checked, verify that filter, repeat, and hint are the same.
-				if (arg->tex_argument_filter == in_filter && arg->tex_argument_repeat == in_repeat && arg->tex_hint == _sanitize_hint(in_hint)) {
-					return true;
-				} else {
-					_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using textures that differ in either filter, repeat, or texture hint setting."), in_argument, String(in_name_arg)));
+	for (const ShaderNode::Function &candidate : shader->vfunctions) {
+		if (candidate.name != in_name_arg) {
+			continue;
+		}
+		RETURN_VALUE_IF_BAD_INDEX(in_argument, candidate.function->arguments.size(), false);
+		FunctionNode::Argument &arg = candidate.function->arguments.write[in_argument];
+		const ShaderNode::Uniform::Hint hint = _sanitize_hint(in_hint);
+
+		if (arg.tex_builtin_check) {
+			_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using both built-ins and uniform textures, this is not supported (use either one or the other)."), in_argument, String(in_name_arg)));
+			return false;
+		}
+		if (arg.tex_argument_check) {
+			// Seen before: filter, repeat and hint must all agree.
+			const bool same = arg.tex_argument_filter == in_filter && arg.tex_argument_repeat == in_repeat && arg.tex_hint == hint;
+			if (!same) {
+				_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using textures that differ in either filter, repeat, or texture hint setting."), in_argument, String(in_name_arg)));
+			}
+			return same;
+		}
+
+		arg.tex_argument_check = true;
+		arg.tex_argument_filter = in_filter;
+		arg.tex_argument_repeat = in_repeat;
+		arg.tex_hint = hint;
+		for (KeyValue<StringName, HashSet<int>> &E : arg.tex_argument_connect) {
+			for (const int &F : E.value) {
+				if (!_propagate_function_call_sampler_uniform_settings(E.key, F, in_filter, in_repeat, in_hint)) {
 					return false;
 				}
-			} else {
-				arg->tex_argument_check = true;
-				arg->tex_argument_filter = in_filter;
-				arg->tex_argument_repeat = in_repeat;
-				arg->tex_hint = _sanitize_hint(in_hint);
-				for (KeyValue<StringName, HashSet<int>> &E : arg->tex_argument_connect) {
-					for (const int &F : E.value) {
-						if (!_propagate_function_call_sampler_uniform_settings(E.key, F, in_filter, in_repeat, in_hint)) {
-							return false;
-						}
-					}
-				}
-				return true;
 			}
 		}
+		return true;
 	}
-	RETURN_VALUE_AFTER_ERROR(false); //bug? function not found
+	RETURN_VALUE_AFTER_ERROR(false); // The function is declared before use, so a miss means the parser state is inconsistent.
 }
 
 bool ShaderLanguage::_propagate_function_call_sampler_builtin_reference(const StringName &in_name_arg, int in_argument, const StringName &in_builtin) {
-	for (int i = 0; i < shader->vfunctions.size(); i++) {
-		if (shader->vfunctions[i].name == in_name_arg) {
-			RETURN_VALUE_IF_BAD_INDEX(in_argument, shader->vfunctions[i].function->arguments.size(), false);
-			FunctionNode::Argument *arg = &shader->vfunctions[i].function->arguments.write[in_argument];
-			if (arg->tex_argument_check) {
-				_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using both built-ins and uniform textures, this is not supported (use either one or the other)."), in_argument, String(in_name_arg)));
-				return false;
-			} else if (arg->tex_builtin_check) {
-				//was checked, verify that the built-in is the same
-				if (arg->tex_builtin == in_builtin) {
-					return true;
-				} else {
-					_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using different built-ins. Only calling with the same built-in is supported."), in_argument, String(in_name_arg)));
+	for (const ShaderNode::Function &candidate : shader->vfunctions) {
+		if (candidate.name != in_name_arg) {
+			continue;
+		}
+		RETURN_VALUE_IF_BAD_INDEX(in_argument, candidate.function->arguments.size(), false);
+		FunctionNode::Argument &arg = candidate.function->arguments.write[in_argument];
+
+		if (arg.tex_argument_check) {
+			_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using both built-ins and uniform textures, this is not supported (use either one or the other)."), in_argument, String(in_name_arg)));
+			return false;
+		}
+		if (arg.tex_builtin_check) {
+			const bool same = arg.tex_builtin == in_builtin;
+			if (!same) {
+				_set_error(vformat(RTR("Sampler argument %d of function '%s' called more than once using different built-ins. Only calling with the same built-in is supported."), in_argument, String(in_name_arg)));
+			}
+			return same;
+		}
+
+		arg.tex_builtin_check = true;
+		arg.tex_builtin = in_builtin;
+		for (KeyValue<StringName, HashSet<int>> &E : arg.tex_argument_connect) {
+			for (const int &F : E.value) {
+				if (!_propagate_function_call_sampler_builtin_reference(E.key, F, in_builtin)) {
 					return false;
 				}
-			} else {
-				arg->tex_builtin_check = true;
-				arg->tex_builtin = in_builtin;
-
-				for (KeyValue<StringName, HashSet<int>> &E : arg->tex_argument_connect) {
-					for (const int &F : E.value) {
-						if (!_propagate_function_call_sampler_builtin_reference(E.key, F, in_builtin)) {
-							return false;
-						}
-					}
-				}
-				return true;
 			}
 		}
+		return true;
 	}
-	RETURN_VALUE_AFTER_ERROR(false); //bug? function not found
+	RETURN_VALUE_AFTER_ERROR(false); // The function is declared before use, so a miss means the parser state is inconsistent.
 }
 
 ShaderLanguage::Node *ShaderLanguage::_parse_and_reduce_expression(BlockNode *in_block_arg, const FunctionInfo &in_function_info, const ExpressionInfo *in_previous_expression_info) {
@@ -3245,52 +2900,34 @@ void ShaderLanguage::_track_local_variable(BlockNode *in_block, const StringName
 
 String ShaderLanguage::_get_shader_type_list(const HashSet<String> &in_shader_types) const {
 	// Return a list of shader types as an human-readable string
-	String valid_types;
-	for (const String &E : in_shader_types) {
-		if (!valid_types.is_empty()) {
-			valid_types += ", ";
-		}
-
-		valid_types += "'" + E + "'";
+	Vector<String> quoted;
+	for (const String &type_name : in_shader_types) {
+		quoted.push_back("'" + type_name + "'");
 	}
-
-	return valid_types;
+	return String(", ").join(quoted);
 }
 
 String ShaderLanguage::_get_qualifier_str(ArgumentQualifier in_qualifier) const {
-	switch (in_qualifier) {
-		case ArgumentQualifier::ARGUMENT_QUALIFIER_IN:
-			return "in";
-		case ArgumentQualifier::ARGUMENT_QUALIFIER_OUT:
-			return "out";
-		case ArgumentQualifier::ARGUMENT_QUALIFIER_INOUT:
-			return "inout";
-	}
-	return "";
+	static const char *const names[] = { "in", "out", "inout" };
+	const bool known = in_qualifier >= ArgumentQualifier::ARGUMENT_QUALIFIER_IN && in_qualifier <= ArgumentQualifier::ARGUMENT_QUALIFIER_INOUT;
+	return known ? names[in_qualifier] : "";
 }
 
 Error ShaderLanguage::_validate_precision(DataType in_type_arg, DataPrecision in_precision) {
-	switch (in_type_arg) {
-		case TYPE_STRUCT: {
-			_set_error(RTR("The precision modifier cannot be used on structs."));
-			return FAILED;
-		} break;
-		case TYPE_BOOL:
-		case TYPE_BVEC2:
-		case TYPE_BVEC3:
-		case TYPE_BVEC4: {
-			_set_error(RTR("The precision modifier cannot be used on boolean types."));
-			return FAILED;
-		} break;
-		default:
-			break;
+	if (in_type_arg == TYPE_STRUCT) {
+		_set_error(RTR("The precision modifier cannot be used on structs."));
+		return FAILED;
+	}
+	if (in_type_arg >= TYPE_BOOL && in_type_arg <= TYPE_BVEC4) {
+		_set_error(RTR("The precision modifier cannot be used on boolean types."));
+		return FAILED;
 	}
 	return OK;
 }
 
 bool ShaderLanguage::_parse_numeric_constant_expression(const FunctionInfo &in_function_info, float &out_constant) {
-	ShaderLanguage::Node *expr = _parse_and_reduce_expression(nullptr, in_function_info);
-	if (expr == nullptr) {
+	Node *expr = _parse_and_reduce_expression(nullptr, in_function_info);
+	if (!expr) {
 		return false;
 	}
 
@@ -3300,26 +2937,24 @@ bool ShaderLanguage::_parse_numeric_constant_expression(const FunctionInfo &in_f
 	} else {
 		values = expr->get_values();
 	}
-
 	if (values.is_empty()) {
 		return false; // To prevent possible crash.
 	}
 
+	const Scalar &first = values[0];
 	switch (expr->get_datatype()) {
 		case TYPE_FLOAT:
-			out_constant = values[0].real;
-			break;
+			out_constant = first.real;
+			return true;
 		case TYPE_INT:
-			out_constant = static_cast<float>(values[0].sint);
-			break;
+			out_constant = static_cast<float>(first.sint);
+			return true;
 		case TYPE_UINT:
-			out_constant = static_cast<float>(values[0].uint);
-			break;
+			out_constant = static_cast<float>(first.uint);
+			return true;
 		default:
 			return false;
 	}
-
-	return true;
 }
 
 bool ShaderLanguage::has_builtin(const HashMap<StringName, ShaderLanguage::FunctionInfo> &in_functions, const StringName &in_name_arg, bool in_check_global_funcs) {
@@ -3389,236 +3024,173 @@ Error ShaderLanguage::_parse_shader_mode(bool in_is_stencil, const Vector<ModeIn
 	_get_completable_identifier(nullptr, in_is_stencil ? COMPLETION_STENCIL_MODE : COMPLETION_RENDER_MODE, mode);
 
 	if (mode == StringName()) {
-		if (in_is_stencil) {
-			_set_error(RTR("Expected an identifier for stencil mode."));
-		} else {
-			_set_error(RTR("Expected an identifier for render mode."));
-		}
+		_set_error(in_is_stencil ? RTR("Expected an identifier for stencil mode.") : RTR("Expected an identifier for render mode."));
 		return ERR_PARSE_ERROR;
 	}
 
 	const String smode = String(mode);
-
-	Vector<StringName> &current_modes = in_is_stencil ? shader->stencil_modes : shader->render_modes;
-
-	if (current_modes.has(mode)) {
-		if (in_is_stencil) {
-			_set_error(vformat(RTR("Duplicated stencil mode: '%s'."), smode));
-		} else {
-			_set_error(vformat(RTR("Duplicated render mode: '%s'."), smode));
-		}
+	Vector<StringName> &accepted_modes = in_is_stencil ? shader->stencil_modes : shader->render_modes;
+	if (accepted_modes.has(mode)) {
+		_set_error(vformat(in_is_stencil ? RTR("Duplicated stencil mode: '%s'.") : RTR("Duplicated render mode: '%s'."), smode));
 		return ERR_PARSE_ERROR;
 	}
 
-	bool found = false;
-
-	if (is_shader_inc) {
-		for (int i = 0; i < RenderingSystemEnums::SHADER_MAX; i++) {
-			const Vector<ModeInfo> modes = in_is_stencil ? ShaderTypes::get_singleton()->get_stencil_modes(RenderingSystemEnums::ShaderMode(i)) : ShaderTypes::get_singleton()->get_modes(RenderingSystemEnums::ShaderMode(i));
-
-			for (const ModeInfo &info : modes) {
-				const String name = String(info.name);
-
-				if (smode.begins_with(name)) {
-					if (!info.options.is_empty()) {
-						if (info.options.has(smode.substr(name.length() + 1))) {
-							found = true;
-
-							if (out_defined_modes.has(name)) {
-								if (in_is_stencil) {
-									_set_error(vformat(RTR("Redefinition of stencil mode: '%s'. The '%s' mode has already been set to '%s'."), smode, name, out_defined_modes[name]));
-								} else {
-									_set_error(vformat(RTR("Redefinition of render mode: '%s'. The '%s' mode has already been set to '%s'."), smode, name, out_defined_modes[name]));
-								}
-								return ERR_PARSE_ERROR;
-							}
-							out_defined_modes.insert(name, smode);
-							break;
-						}
-					} else {
-						found = true;
-						break;
-					}
-				}
-			}
-		}
-	} else {
-		for (const ModeInfo &info : in_modes) {
+	enum class Scan {
+		MISS,
+		HIT,
+		CLASH,
+	};
+	String clashing_name;
+	// Looks the mode up in one list. A mode with options is recorded as defined, so naming it twice clashes.
+	const auto scan = [&](const Vector<ModeInfo> &modes) {
+		for (const ModeInfo &info : modes) {
 			const String name = String(info.name);
-
-			if (smode.begins_with(name)) {
-				if (!info.options.is_empty()) {
-					if (info.options.has(smode.substr(name.length() + 1))) {
-						found = true;
-
-						if (out_defined_modes.has(name)) {
-							if (in_is_stencil) {
-								_set_error(vformat(RTR("Redefinition of stencil mode: '%s'. The '%s' mode has already been set to '%s'."), smode, name, out_defined_modes[name]));
-							} else {
-								_set_error(vformat(RTR("Redefinition of render mode: '%s'. The '%s' mode has already been set to '%s'."), smode, name, out_defined_modes[name]));
-							}
-							return ERR_PARSE_ERROR;
-						}
-						out_defined_modes.insert(name, smode);
-						break;
-					}
-				} else {
-					found = true;
-					break;
-				}
+			if (!smode.begins_with(name)) {
+				continue;
 			}
+			if (info.options.is_empty()) {
+				return Scan::HIT;
+			}
+			if (!info.options.has(smode.substr(name.length() + 1))) {
+				continue;
+			}
+			if (out_defined_modes.has(name)) {
+				clashing_name = name;
+				return Scan::CLASH;
+			}
+			out_defined_modes.insert(name, smode);
+			return Scan::HIT;
 		}
+		return Scan::MISS;
+	};
+
+	// An include may be used by any shader type, so every type's list is searched.
+	const int list_count = is_shader_inc ? RenderingSystemEnums::SHADER_MAX : 1;
+	bool found = false;
+	for (int i = 0; i < list_count; i++) {
+		Vector<ModeInfo> modes = in_modes;
+		if (is_shader_inc) {
+			const RenderingSystemEnums::ShaderMode shader_mode = RenderingSystemEnums::ShaderMode(i);
+			modes = in_is_stencil ? ShaderTypes::get_singleton()->get_stencil_modes(shader_mode) : ShaderTypes::get_singleton()->get_modes(shader_mode);
+		}
+
+		const Scan result = scan(modes);
+		if (result == Scan::CLASH) {
+			_set_error(vformat(in_is_stencil ? RTR("Redefinition of stencil mode: '%s'. The '%s' mode has already been set to '%s'.") : RTR("Redefinition of render mode: '%s'. The '%s' mode has already been set to '%s'."), smode, clashing_name, out_defined_modes[clashing_name]));
+			return ERR_PARSE_ERROR;
+		}
+		found = found || result == Scan::HIT;
 	}
 
 	if (!found) {
-		if (in_is_stencil) {
-			_set_error(vformat(RTR("Invalid stencil mode: '%s'."), smode));
-		} else {
-			_set_error(vformat(RTR("Invalid render mode: '%s'."), smode));
-		}
+		_set_error(vformat(in_is_stencil ? RTR("Invalid stencil mode: '%s'.") : RTR("Invalid render mode: '%s'."), smode));
 		return ERR_PARSE_ERROR;
 	}
 
-	if (in_is_stencil) {
-		shader->stencil_modes.push_back(mode);
-	} else {
-		shader->render_modes.push_back(mode);
-	}
-
+	accepted_modes.push_back(mode);
 	return OK;
 }
 
-// skips over whitespace and /* */ and // comments
+// Index of the first character that is not whitespace or part of a leading comment.
 static int _get_first_ident_pos(const String &in_code_arg) {
+	const int length = in_code_arg.length();
 	int idx = 0;
+	while (idx < length) {
+		const char32_t current = in_code_arg[idx];
+		const char32_t following = idx + 1 < length ? in_code_arg[idx + 1] : char32_t(0);
 
-#define GETCHAR(m_idx) (((idx + m_idx) < in_code_arg.length()) ? in_code_arg[idx + m_idx] : char32_t(0))
-
-	while (true) {
-		if (GETCHAR(0) == '/' && GETCHAR(1) == '/') {
-			idx += 2;
-			while (true) {
-				if (GETCHAR(0) == 0) {
-					return 0;
-				}
-				if (GETCHAR(0) == '\n') {
-					idx++;
-					break; // loop
-				}
-				idx++;
+		if (current == '/' && following == '/') {
+			const int line_end = in_code_arg.find_char('\n', idx + 2);
+			if (line_end < 0) {
+				return 0;
 			}
-		} else if (GETCHAR(0) == '/' && GETCHAR(1) == '*') {
-			idx += 2;
-			while (true) {
-				if (GETCHAR(0) == 0) {
-					return 0;
-				}
-				if (GETCHAR(0) == '*' && GETCHAR(1) == '/') {
-					idx += 2;
-					break; // loop
-				}
-				idx++;
+			idx = line_end + 1;
+		} else if (current == '/' && following == '*') {
+			const int comment_end = in_code_arg.find("*/", idx + 2);
+			if (comment_end < 0) {
+				return 0;
 			}
+			idx = comment_end + 2;
+		} else if (current == ' ' || current == '\t' || current == '\r' || current == '\n') {
+			idx++;
 		} else {
-			switch (GETCHAR(0)) {
-				case ' ':
-				case '\t':
-				case '\r':
-				case '\n': {
-					idx++;
-				} break; // switch
-				default:
-					return idx;
-			}
+			return idx;
 		}
 	}
+	return idx;
+}
 
-#undef GETCHAR
+// Reads the next word, which ends at whitespace or ';'. Reports whether whitespace ended it.
+static String _read_word(const String &in_code_arg, int &io_pos, bool &out_ended_by_space) {
+	const int length = in_code_arg.length();
+	while (io_pos < length && in_code_arg[io_pos] <= 32) {
+		io_pos++;
+	}
+	const int start = io_pos;
+	while (io_pos < length && in_code_arg[io_pos] > 32 && in_code_arg[io_pos] != ';') {
+		io_pos++;
+	}
+	out_ended_by_space = io_pos < length && in_code_arg[io_pos] <= 32;
+	return in_code_arg.substr(start, io_pos - start);
 }
 
 String ShaderLanguage::get_shader_type(const String &in_code_arg) {
-	bool reading_type = false;
+	int pos = _get_first_ident_pos(in_code_arg);
+	bool ended_by_space = false;
 
-	String cur_identifier;
-
-	for (int i = _get_first_ident_pos(in_code_arg); i < in_code_arg.length(); i++) {
-		if (in_code_arg[i] == ';') {
-			break;
-
-		} else if (in_code_arg[i] <= 32) {
-			if (!cur_identifier.is_empty()) {
-				if (!reading_type) {
-					if (cur_identifier != "shader_type") {
-						return String();
-					}
-
-					reading_type = true;
-					cur_identifier = String();
-				} else {
-					return cur_identifier;
-				}
-			}
-		} else {
-			cur_identifier += String::chr(in_code_arg[i]);
-		}
+	const String keyword = _read_word(in_code_arg, pos, ended_by_space);
+	if (!ended_by_space || keyword != "shader_type") {
+		return String();
 	}
-
-	if (reading_type) {
-		return cur_identifier;
-	}
-
-	return String();
+	return _read_word(in_code_arg, pos, ended_by_space);
 }
 
 bool ShaderLanguage::is_builtin_vec_constructor(const String &in_name_arg) {
-	int i = 0;
-	while (builtin_vectorized_constructors[i].name) {
-		if (in_name_arg == builtin_vectorized_constructors[i].name) {
+	for (const BuiltinEntry *entry = builtin_vectorized_constructors; entry->name; entry++) {
+		if (in_name_arg == entry->name) {
 			return true;
 		}
-		i++;
 	}
 	return false;
 }
 
 bool ShaderLanguage::is_builtin_func_out_parameter(const String &in_name_arg, int in_param) {
-	int i = 0;
-	while (builtin_func_out_args[i].name) {
-		if (in_name_arg == builtin_func_out_args[i].name) {
-			for (int j = 0; j < BuiltinFuncOutArgs::MAX_ARGS; j++) {
-				int arg = builtin_func_out_args[i].arguments[j];
-				if (arg == in_param) {
-					return true;
-				}
-				if (arg < 0) {
-					return false;
-				}
+	for (const BuiltinFuncOutArgs *entry = builtin_func_out_args; entry->name; entry++) {
+		if (in_name_arg != entry->name) {
+			continue;
+		}
+		// Slots fill from the front, and a negative one marks the end of the list.
+		for (const int slot : entry->arguments) {
+			if (slot == in_param) {
+				return true;
+			}
+			if (slot < 0) {
+				return false;
 			}
 		}
-		i++;
 	}
 	return false;
 }
 
 #ifdef DEBUG_ENABLED
 void ShaderLanguage::_check_warning_accums() {
+	const auto report_unused = [this](ShaderWarning::Code in_code, const HashMap<StringName, Usage> &in_usages) {
+		for (const KeyValue<StringName, Usage> &U : in_usages) {
+			if (!U.value.used) {
+				_add_warning(in_code, U.value.decl_line, U.key);
+			}
+		}
+	};
 	for (const KeyValue<ShaderWarning::Code, HashMap<StringName, HashMap<StringName, Usage>> *> &E : warnings_check_map2) {
 		for (const KeyValue<StringName, HashMap<StringName, Usage>> &T : *E.value) {
-			for (const KeyValue<StringName, Usage> &U : T.value) {
-				if (!U.value.used) {
-					_add_warning(E.key, U.value.decl_line, U.key);
-				}
-			}
+			report_unused(E.key, T.value);
 		}
 	}
 	for (const KeyValue<ShaderWarning::Code, HashMap<StringName, Usage> *> &E : warnings_check_map) {
-		for (const KeyValue<StringName, Usage> &U : (*E.value)) {
-			if (!U.value.used) {
-				_add_warning(E.key, U.value.decl_line, U.key);
-			}
-		}
+		report_unused(E.key, *E.value);
 	}
 }
+
 List<ShaderWarning>::Element *ShaderLanguage::get_warnings_ptr() {
 	return warnings.front();
 }
@@ -3649,7 +3221,7 @@ Error ShaderLanguage::compile(const String &in_code_arg, const ShaderCompileInfo
 	nodes = nullptr;
 
 	shader = alloc_node<ShaderNode>();
-	Error err = _parse_shader(in_info.functions, in_info.render_modes, in_info.stencil_modes, in_info.shader_types);
+	const Error err = _parse_shader(in_info.functions, in_info.render_modes, in_info.stencil_modes, in_info.shader_types);
 
 #ifdef DEBUG_ENABLED
 	if (check_warnings) {
@@ -3657,10 +3229,7 @@ Error ShaderLanguage::compile(const String &in_code_arg, const ShaderCompileInfo
 	}
 #endif // DEBUG_ENABLED
 
-	if (err != OK) {
-		return err;
-	}
-	return OK;
+	return err;
 }
 
 String ShaderLanguage::get_error_text() {
@@ -3684,12 +3253,10 @@ ShaderLanguage::ShaderLanguage() {
 	completion_class = TAG_GLOBAL;
 
 	if (instance_counter.get() == 0) {
-		int idx = 0;
-		while (builtin_func_defs[idx].name) {
-			if (builtin_func_defs[idx].tag == SubClassTag::TAG_GLOBAL) {
-				global_func_set.insert(builtin_func_defs[idx].name);
+		for (const BuiltinFuncDef *def = builtin_func_defs; def->name; def++) {
+			if (def->tag == SubClassTag::TAG_GLOBAL) {
+				global_func_set.insert(def->name);
 			}
-			idx++;
 		}
 	}
 	instance_counter.increment();
