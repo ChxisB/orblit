@@ -28,75 +28,29 @@ String VisualShaderNode::make_unique_id(VisualShader::Type in_type_arg, int in_i
 }
 
 String VisualShaderNode::get_port_type_shader_string(PortType in_type_arg) {
-	switch (in_type_arg) {
-		case PORT_TYPE_SCALAR:
-			return "float";
-		case PORT_TYPE_SCALAR_INT:
-			return "int";
-		case PORT_TYPE_SCALAR_UINT:
-			return "uint";
-		case PORT_TYPE_VECTOR_2D:
-			return "vec2";
-		case PORT_TYPE_VECTOR_3D:
-			return "vec3";
-		case PORT_TYPE_VECTOR_4D:
-			return "vec4";
-		case PORT_TYPE_BOOLEAN:
-			return "bool";
-		case PORT_TYPE_TRANSFORM:
-			return "mat4";
-		case PORT_TYPE_SAMPLER:
-			return "sampler2D";
-		case PORT_TYPE_MAX:
-		default:
-			RETURN_VALUE_AFTER_ERROR_MSG("", "Invalid port type.");
+	static const char *const names[PORT_TYPE_MAX] = { "float", "int", "uint", "vec2", "vec3", "vec4", "bool", "mat4", "sampler2D" };
+	if (unsigned(in_type_arg) >= unsigned(PORT_TYPE_MAX)) {
+		RETURN_VALUE_AFTER_ERROR_MSG("", "Invalid port type.");
 	}
+	return names[in_type_arg];
 }
 
 String VisualShaderNode::get_port_type_default_value_shader_string(PortType in_type_arg) {
-	switch (in_type_arg) {
-		case PORT_TYPE_SCALAR:
-			return "0.0";
-		case PORT_TYPE_SCALAR_INT:
-			return "0";
-		case PORT_TYPE_SCALAR_UINT:
-			return "0u";
-		case PORT_TYPE_VECTOR_2D:
-			return "vec2(0.0)";
-		case PORT_TYPE_VECTOR_3D:
-			return "vec3(0.0)";
-		case PORT_TYPE_VECTOR_4D:
-			return "vec4(0.0)";
-		case PORT_TYPE_BOOLEAN:
-			return "false";
-		case PORT_TYPE_TRANSFORM:
-			return "mat4(1.0)";
-		default:
-			return "0.0";
-	}
+	// A sampler has no literal, so it reads as the scalar zero like any unknown type.
+	static const char *const zeros[PORT_TYPE_SAMPLER] = { "0.0", "0", "0u", "vec2(0.0)", "vec3(0.0)", "vec4(0.0)", "false", "mat4(1.0)" };
+	return unsigned(in_type_arg) < unsigned(PORT_TYPE_SAMPLER) ? zeros[in_type_arg] : "0.0";
 }
 
 Variant VisualShaderNode::get_port_type_default_value_variant(PortType in_type_arg) {
-	switch (in_type_arg) {
-		case PORT_TYPE_SCALAR:
-			return 0.0;
-		case PORT_TYPE_SCALAR_INT:
-			return 0;
-		case PORT_TYPE_SCALAR_UINT:
-			return 0u;
-		case PORT_TYPE_VECTOR_2D:
-			return Vector2();
-		case PORT_TYPE_VECTOR_3D:
-			return Vector3();
-		case PORT_TYPE_VECTOR_4D:
-			return Vector4();
-		case PORT_TYPE_BOOLEAN:
-			return false;
-		case PORT_TYPE_TRANSFORM:
-			return Transform3D();
-		default:
-			return Variant();
+	// Uint ports hold an integer variant, as a variant has no unsigned type.
+	static const Variant::Type value_types[PORT_TYPE_TRANSFORM + 1] = { Variant::FLOAT, Variant::INT, Variant::INT, Variant::VECTOR2, Variant::VECTOR3, Variant::VECTOR4, Variant::BOOL, Variant::TRANSFORM3D };
+	if (unsigned(in_type_arg) > unsigned(PORT_TYPE_TRANSFORM)) {
+		return Variant();
 	}
+	Variant value;
+	Callable::CallError error;
+	Variant::construct(value_types[in_type_arg], value, nullptr, 0, error);
+	return value;
 }
 
 const char *VisualShaderNode::get_port_type_icon_name(PortType in_type_arg) {
@@ -275,10 +229,11 @@ void VisualShaderNode::remove_input_port_default_value(int in_port_arg) {
 }
 
 void VisualShaderNode::clear_default_input_values() {
-	if (!default_input_values.is_empty()) {
-		default_input_values.clear();
-		emit_changed();
+	if (default_input_values.is_empty()) {
+		return;
 	}
+	default_input_values.clear();
+	emit_changed();
 }
 
 bool VisualShaderNode::is_port_separator(int in_index) const {
@@ -311,18 +266,23 @@ void VisualShaderNode::set_input_port_connected(int in_port_arg, bool in_connect
 	connected_input_ports[in_port_arg] = in_connected;
 }
 
-bool VisualShaderNode::is_any_port_connected() const {
-	for (const KeyValue<int, bool> &E : connected_input_ports) {
-		if (E.value) {
-			return true;
-		}
-	}
-	for (const KeyValue<int, int> &E : connected_output_ports) {
-		if (E.value > 0) {
+namespace {
+
+// Port connection tables count links per port. A port counts as connected while its value is positive.
+template <class ConnectionMap>
+bool has_positive_entry(const ConnectionMap &in_map) {
+	for (const auto &entry : in_map) {
+		if (entry.value > 0) {
 			return true;
 		}
 	}
 	return false;
+}
+
+} // namespace
+
+bool VisualShaderNode::is_any_port_connected() const {
+	return has_positive_entry(connected_input_ports) || has_positive_entry(connected_output_ports);
 }
 
 bool VisualShaderNode::is_generate_input_var(int in_port_arg) const {
@@ -407,26 +367,19 @@ bool VisualShaderNode::_is_output_port_expanded(int in_port_arg) const {
 }
 
 int VisualShaderNode::get_expanded_output_port_count() const {
-	int count = get_output_port_count();
-	int count2 = count;
+	const int count = get_output_port_count();
+	int total = count;
 	for (int i = 0; i < count; i++) {
-		if (is_output_port_expandable(i) && _is_output_port_expanded(i)) {
-			switch (get_output_port_type(i)) {
-				case PORT_TYPE_VECTOR_2D: {
-					count2 += 2;
-				} break;
-				case PORT_TYPE_VECTOR_3D: {
-					count2 += 3;
-				} break;
-				case PORT_TYPE_VECTOR_4D: {
-					count2 += 4;
-				} break;
-				default:
-					break;
-			}
+		if (!is_output_port_expandable(i) || !_is_output_port_expanded(i)) {
+			continue;
+		}
+		// An expanded vector adds one port per component. The three vector types are consecutive.
+		const PortType type = get_output_port_type(i);
+		if (type >= PORT_TYPE_VECTOR_2D && type <= PORT_TYPE_VECTOR_4D) {
+			total += 2 + (type - PORT_TYPE_VECTOR_2D);
 		}
 	}
-	return count2;
+	return total;
 }
 
 bool VisualShaderNode::is_code_generated() const {
@@ -561,111 +514,98 @@ void VisualShaderNode::register_members() {
 	BIND_ENUM_VALUE(PORT_TYPE_MAX);
 }
 
+namespace {
+
+Vector<StringName> property_names(std::initializer_list<const char *> in_names) {
+	Vector<StringName> names;
+	for (const char *name : in_names) {
+		names.push_back(name);
+	}
+	return names;
+}
+
+} // namespace
+
 /* Custom nodes. */
 
 void VisualShaderNodeCustom::update_property_default_values() {
 	int prop_count;
-	if (ORBLIT_VIRTUAL_CALL(_get_property_count, prop_count)) {
-		for (int i = 0; i < prop_count; i++) {
-			int selected = 0;
-			if (ORBLIT_VIRTUAL_CALL(_get_property_default_index, i, selected)) {
-				dp_selected_cache[i] = selected;
-			}
+	if (!ORBLIT_VIRTUAL_CALL(_get_property_count, prop_count)) {
+		return;
+	}
+	for (int i = 0; i < prop_count; i++) {
+		int selected = 0;
+		if (ORBLIT_VIRTUAL_CALL(_get_property_default_index, i, selected)) {
+			dp_selected_cache[i] = selected;
 		}
 	}
 }
 
 void VisualShaderNodeCustom::update_input_port_default_values() {
 	int input_port_count;
-	if (ORBLIT_VIRTUAL_CALL(_get_input_port_count, input_port_count)) {
-		for (int i = 0; i < input_port_count; i++) {
-			Variant value;
-			if (ORBLIT_VIRTUAL_CALL(_get_input_port_default_value, i, value)) {
-				default_input_values[i] = value;
-			}
+	if (!ORBLIT_VIRTUAL_CALL(_get_input_port_count, input_port_count)) {
+		return;
+	}
+	for (int i = 0; i < input_port_count; i++) {
+		Variant value;
+		if (ORBLIT_VIRTUAL_CALL(_get_input_port_default_value, i, value)) {
+			default_input_values[i] = value;
 		}
 	}
 }
 
 void VisualShaderNodeCustom::update_ports() {
-	{
-		dp_props.clear();
-		int prop_count;
-		if (ORBLIT_VIRTUAL_CALL(_get_property_count, prop_count)) {
-			for (int i = 0; i < prop_count; i++) {
-				DropDownListProperty prop;
-				if (!ORBLIT_VIRTUAL_CALL(_get_property_name, i, prop.name)) {
-					prop.name = "prop";
-				}
-				if (!ORBLIT_VIRTUAL_CALL(_get_property_options, i, prop.options)) {
-					prop.options.push_back("Default");
-				}
-				dp_props.push_back(prop);
+	dp_props.clear();
+	int prop_count;
+	if (ORBLIT_VIRTUAL_CALL(_get_property_count, prop_count)) {
+		for (int i = 0; i < prop_count; i++) {
+			DropDownListProperty prop;
+			if (!ORBLIT_VIRTUAL_CALL(_get_property_name, i, prop.name)) {
+				prop.name = "prop";
 			}
-		}
-	}
-
-	{
-		Vector<String> vprops = properties.split(";", false);
-		for (int i = 0; i < vprops.size(); i++) {
-			Vector<String> arr = vprops[i].split(",", false);
-			RETURN_IF(arr.size() != 2);
-			RETURN_IF(!arr[0].is_valid_int());
-			RETURN_IF(!arr[1].is_valid_int());
-			int index = arr[0].to_int();
-			int selected = arr[1].to_int();
-			dp_selected_cache[index] = selected;
-		}
-	}
-
-	{
-		input_ports.clear();
-		int input_port_count;
-		if (ORBLIT_VIRTUAL_CALL(_get_input_port_count, input_port_count)) {
-			for (int i = 0; i < input_port_count; i++) {
-				Port port;
-				if (!ORBLIT_VIRTUAL_CALL(_get_input_port_name, i, port.name)) {
-					port.name = "in" + itos(i);
-				}
-				PortType port_type;
-				if (ORBLIT_VIRTUAL_CALL(_get_input_port_type, i, port_type)) {
-					port.type = (int)port_type;
-				} else {
-					port.type = (int)PortType::PORT_TYPE_SCALAR;
-				}
-
-				input_ports.push_back(port);
+			if (!ORBLIT_VIRTUAL_CALL(_get_property_options, i, prop.options)) {
+				prop.options.push_back("Default");
 			}
+			dp_props.push_back(prop);
 		}
 	}
 
-	{
-		output_ports.clear();
-		int output_port_count;
-		if (ORBLIT_VIRTUAL_CALL(_get_output_port_count, output_port_count)) {
-			for (int i = 0; i < output_port_count; i++) {
-				Port port;
-				if (!ORBLIT_VIRTUAL_CALL(_get_output_port_name, i, port.name)) {
-					port.name = "out" + itos(i);
-				}
-				PortType port_type;
-				if (ORBLIT_VIRTUAL_CALL(_get_output_port_type, i, port_type)) {
-					port.type = (int)port_type;
-				} else {
-					port.type = (int)PortType::PORT_TYPE_SCALAR;
-				}
+	// The saved choices are "index,selected;" pairs.
+	for (const String &saved : properties.split(";", false)) {
+		const Vector<String> arr = saved.split(",", false);
+		RETURN_IF(arr.size() != 2);
+		RETURN_IF(!arr[0].is_valid_int());
+		RETURN_IF(!arr[1].is_valid_int());
+		dp_selected_cache[arr[0].to_int()] = arr[1].to_int();
+	}
 
-				output_ports.push_back(port);
+	const auto fill_ports = [this](bool in_inputs) {
+		List<Port> &target = in_inputs ? input_ports : output_ports;
+		target.clear();
+		int count;
+		if (!(in_inputs ? ORBLIT_VIRTUAL_CALL(_get_input_port_count, count) : ORBLIT_VIRTUAL_CALL(_get_output_port_count, count))) {
+			return;
+		}
+		for (int i = 0; i < count; i++) {
+			Port port;
+			if (!(in_inputs ? ORBLIT_VIRTUAL_CALL(_get_input_port_name, i, port.name) : ORBLIT_VIRTUAL_CALL(_get_output_port_name, i, port.name))) {
+				port.name = String(in_inputs ? "in" : "out") + itos(i);
 			}
+			PortType port_type;
+			const bool typed = in_inputs ? ORBLIT_VIRTUAL_CALL(_get_input_port_type, i, port_type) : ORBLIT_VIRTUAL_CALL(_get_output_port_type, i, port_type);
+			port.type = typed ? (int)port_type : (int)PortType::PORT_TYPE_SCALAR;
+			target.push_back(port);
 		}
-	}
+	};
+	fill_ports(true);
+	fill_ports(false);
 }
 
 void VisualShaderNodeCustom::update_properties() {
-	properties = "";
-	for (const KeyValue<int, int> &p : dp_selected_cache) {
-		if (p.value != 0) {
-			properties += itos(p.key) + "," + itos(p.value) + ";";
+	properties = String();
+	for (const KeyValue<int, int> &choice : dp_selected_cache) {
+		if (choice.value != 0) {
+			properties += vformat("%d,%d;", choice.key, choice.value);
 		}
 	}
 }
@@ -710,6 +650,24 @@ String VisualShaderNodeCustom::get_output_port_name(int in_port_arg) const {
 	return output_ports.get(in_port_arg).name;
 }
 
+namespace {
+
+// Wraps script supplied code in a braced block. Lines after the first get two tabs, and the first line gets
+// the given indent. Code that already ends in a newline takes the closing brace on that last line.
+String wrap_in_block(const String &in_body, const char *in_first_indent) {
+	const bool ends_with_newline = in_body.ends_with("\n");
+	String block = "	{\n" + in_body.insert(0, in_first_indent).replace("\n", "\n		");
+	if (ends_with_newline) {
+		block.remove_at(block.size() - 1);
+		block += "}";
+	} else {
+		block += "\n	}";
+	}
+	return block + "\n";
+}
+
+} // namespace
+
 String VisualShaderNodeCustom::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
 	RETURN_VALUE_IF(!ORBLIT_VIRTUAL_IS_OVERRIDDEN(_get_code), "");
 	TypedArray<String> input_vars;
@@ -721,60 +679,25 @@ String VisualShaderNodeCustom::generate_code(Shader::Mode in_mode, VisualShader:
 		output_vars.push_back(in_output_vars[i]);
 	}
 
-	String _code;
-	ORBLIT_VIRTUAL_CALL(_get_code, input_vars, output_vars, in_mode, in_type_arg, _code);
-	if (_is_valid_code(_code)) {
-		String code = "	{\n";
-		bool nend = _code.ends_with("\n");
-		_code = _code.insert(0, "		");
-		_code = _code.replace("\n", "\n		");
-		code += _code;
-		if (!nend) {
-			code += "\n	}";
-		} else {
-			code.remove_at(code.size() - 1);
-			code += "}";
-		}
-		code += "\n";
-		return code;
-	}
-	return String();
+	String script_code;
+	ORBLIT_VIRTUAL_CALL(_get_code, input_vars, output_vars, in_mode, in_type_arg, script_code);
+	return _is_valid_code(script_code) ? wrap_in_block(script_code, "		") : String();
 }
 
 String VisualShaderNodeCustom::generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const {
-	String _code;
-	if (ORBLIT_VIRTUAL_CALL(_get_global_code, in_mode, _code)) {
-		if (_is_valid_code(_code)) {
-			String code = "// " + get_caption() + "\n";
-			code += _code;
-			code += "\n";
-			return code;
-		}
+	String script_code;
+	if (!ORBLIT_VIRTUAL_CALL(_get_global_code, in_mode, script_code) || !_is_valid_code(script_code)) {
+		return String();
 	}
-	return String();
+	return "// " + get_caption() + "\n" + script_code + "\n";
 }
 
 String VisualShaderNodeCustom::generate_global_per_func(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String _code;
-	if (ORBLIT_VIRTUAL_CALL(_get_func_code, in_mode, in_type_arg, _code)) {
-		if (_is_valid_code(_code)) {
-			bool nend = _code.ends_with("\n");
-			String code = "// " + get_caption() + "\n";
-			code += "	{\n";
-			_code = _code.insert(0, "	");
-			_code = _code.replace("\n", "\n		");
-			code += _code;
-			if (!nend) {
-				code += "\n	}";
-			} else {
-				code.remove_at(code.size() - 1);
-				code += "}";
-			}
-			code += "\n";
-			return code;
-		}
+	String script_code;
+	if (!ORBLIT_VIRTUAL_CALL(_get_func_code, in_mode, in_type_arg, script_code) || !_is_valid_code(script_code)) {
+		return String();
 	}
-	return String();
+	return "// " + get_caption() + "\n" + wrap_in_block(script_code, "	");
 }
 
 bool VisualShaderNodeCustom::is_available(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
@@ -2294,8 +2217,10 @@ void VisualShader::register_members() {
 VisualShader::VisualShader() {
 	dirty.set();
 	for (int i = 0; i < TYPE_MAX; i++) {
+		// The particle functions between light and sky have their own kind of output node.
+		const bool is_particle_function = i > (int)TYPE_LIGHT && i < (int)TYPE_SKY;
 		Ref<VisualShaderNodeOutput> output;
-		if (i > (int)TYPE_LIGHT && i < (int)TYPE_SKY) {
+		if (is_particle_function) {
 			Ref<VisualShaderNodeParticleOutput> particle_output;
 			particle_output.instantiate();
 			output = particle_output;
@@ -2311,299 +2236,303 @@ VisualShader::VisualShader() {
 	}
 }
 
+// A port table row. The columns are shader mode, shader function, port type, name and the value or expression.
+#define PORT_ROW(m_mode, m_func, m_type, m_name, m_value) \
+	{ Shader::MODE_##m_mode, VisualShader::TYPE_##m_func, VisualShaderNode::PORT_TYPE_##m_type, m_name, m_value }
+
 /* The built-in inputs of each shader mode and function. */
 
 const VisualShaderNodeInput::Port VisualShaderNodeInput::ports[] = {
 	// Spatial
 
 	// Entity3D, Vertex
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "binormal", "BINORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "camera_direction_world", "CAMERA_DIRECTION_WORLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "camera_position_world", "CAMERA_POSITION_WORLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "camera_visible_layers", "CAMERA_VISIBLE_LAYERS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "clip_space_far", "CLIP_SPACE_FAR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom0", "CUSTOM0" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom1", "CUSTOM1" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom2", "CUSTOM2" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom3", "CUSTOM3" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "exposure", "EXPOSURE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "eye_offset", "EYE_OFFSET" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_BOOLEAN, "in_shadow_pass", "IN_SHADOW_PASS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "instance_custom", "INSTANCE_CUSTOM" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "instance_id", "INSTANCE_ID" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "inv_projection_matrix", "INV_PROJECTION_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "inv_view_matrix", "INV_VIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "model_matrix", "MODEL_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "modelview_matrix", "MODELVIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "node_position_view", "NODE_POSITION_VIEW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "node_position_world", "NODE_POSITION_WORLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "NORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_BOOLEAN, "output_is_srgb", "OUTPUT_IS_SRGB" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "point_size", "POINT_SIZE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "projection_matrix", "PROJECTION_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "roughness", "ROUGHNESS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "tangent", "TANGENT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv2", "UV2" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "vertex", "VERTEX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "vertex_id", "VERTEX_ID" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_BOOLEAN, "is_multiview", "IS_MULTIVIEW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "view_index", "VIEW_INDEX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "view_matrix", "VIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "view_mono_left", "VIEW_MONO_LEFT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "view_right", "VIEW_RIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "viewport_size", "VIEWPORT_SIZE" },
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "binormal", "BINORMAL"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "camera_direction_world", "CAMERA_DIRECTION_WORLD"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "camera_position_world", "CAMERA_POSITION_WORLD"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR_UINT, "camera_visible_layers", "CAMERA_VISIBLE_LAYERS"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "clip_space_far", "CLIP_SPACE_FAR"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "custom0", "CUSTOM0"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "custom1", "CUSTOM1"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "custom2", "CUSTOM2"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "custom3", "CUSTOM3"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "exposure", "EXPOSURE"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "eye_offset", "EYE_OFFSET"),
+	PORT_ROW(SPATIAL, VERTEX, BOOLEAN, "in_shadow_pass", "IN_SHADOW_PASS"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "instance_custom", "INSTANCE_CUSTOM"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR_INT, "instance_id", "INSTANCE_ID"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "inv_projection_matrix", "INV_PROJECTION_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "inv_view_matrix", "INV_VIEW_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "model_matrix", "MODEL_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "modelview_matrix", "MODELVIEW_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "node_position_view", "NODE_POSITION_VIEW"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "node_position_world", "NODE_POSITION_WORLD"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "normal", "NORMAL"),
+	PORT_ROW(SPATIAL, VERTEX, BOOLEAN, "output_is_srgb", "OUTPUT_IS_SRGB"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "point_size", "POINT_SIZE"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "projection_matrix", "PROJECTION_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "roughness", "ROUGHNESS"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "tangent", "TANGENT"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "time", "TIME"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "uv2", "UV2"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "vertex", "VERTEX"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR_INT, "vertex_id", "VERTEX_ID"),
+	PORT_ROW(SPATIAL, VERTEX, BOOLEAN, "is_multiview", "IS_MULTIVIEW"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR_INT, "view_index", "VIEW_INDEX"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "view_matrix", "VIEW_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR_INT, "view_mono_left", "VIEW_MONO_LEFT"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR_INT, "view_right", "VIEW_RIGHT"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "viewport_size", "VIEWPORT_SIZE"),
 
 	// Entity3D, Fragment
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "binormal", "BINORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "camera_direction_world", "CAMERA_DIRECTION_WORLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "camera_position_world", "CAMERA_POSITION_WORLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "camera_visible_layers", "CAMERA_VISIBLE_LAYERS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "clip_space_far", "CLIP_SPACE_FAR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "exposure", "EXPOSURE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "eye_offset", "EYE_OFFSET" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_BOOLEAN, "front_facing", "FRONT_FACING" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_BOOLEAN, "in_shadow_pass", "IN_SHADOW_PASS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_TRANSFORM, "inv_projection_matrix", "INV_PROJECTION_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_TRANSFORM, "inv_view_matrix", "INV_VIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_TRANSFORM, "model_matrix", "MODEL_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "node_position_view", "NODE_POSITION_VIEW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "node_position_world", "NODE_POSITION_WORLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "NORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_BOOLEAN, "output_is_srgb", "OUTPUT_IS_SRGB" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "point_coord", "POINT_COORD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_TRANSFORM, "projection_matrix", "PROJECTION_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "SCREEN_UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "tangent", "TANGENT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv2", "UV2" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "vertex", "VERTEX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light_vertex", "LIGHT_VERTEX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "view", "VIEW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_BOOLEAN, "is_multiview", "IS_MULTIVIEW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR_INT, "view_index", "VIEW_INDEX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_TRANSFORM, "view_matrix", "VIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR_INT, "view_mono_left", "VIEW_MONO_LEFT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR_INT, "view_right", "VIEW_RIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "viewport_size", "VIEWPORT_SIZE" },
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "binormal", "BINORMAL"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "camera_direction_world", "CAMERA_DIRECTION_WORLD"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "camera_position_world", "CAMERA_POSITION_WORLD"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR_UINT, "camera_visible_layers", "CAMERA_VISIBLE_LAYERS"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "clip_space_far", "CLIP_SPACE_FAR"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "exposure", "EXPOSURE"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "eye_offset", "EYE_OFFSET"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(SPATIAL, FRAGMENT, BOOLEAN, "front_facing", "FRONT_FACING"),
+	PORT_ROW(SPATIAL, FRAGMENT, BOOLEAN, "in_shadow_pass", "IN_SHADOW_PASS"),
+	PORT_ROW(SPATIAL, FRAGMENT, TRANSFORM, "inv_projection_matrix", "INV_PROJECTION_MATRIX"),
+	PORT_ROW(SPATIAL, FRAGMENT, TRANSFORM, "inv_view_matrix", "INV_VIEW_MATRIX"),
+	PORT_ROW(SPATIAL, FRAGMENT, TRANSFORM, "model_matrix", "MODEL_MATRIX"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "node_position_view", "NODE_POSITION_VIEW"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "node_position_world", "NODE_POSITION_WORLD"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "normal", "NORMAL"),
+	PORT_ROW(SPATIAL, FRAGMENT, BOOLEAN, "output_is_srgb", "OUTPUT_IS_SRGB"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "point_coord", "POINT_COORD"),
+	PORT_ROW(SPATIAL, FRAGMENT, TRANSFORM, "projection_matrix", "PROJECTION_MATRIX"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "screen_uv", "SCREEN_UV"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "tangent", "TANGENT"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "time", "TIME"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "uv2", "UV2"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "vertex", "VERTEX"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "light_vertex", "LIGHT_VERTEX"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "view", "VIEW"),
+	PORT_ROW(SPATIAL, FRAGMENT, BOOLEAN, "is_multiview", "IS_MULTIVIEW"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR_INT, "view_index", "VIEW_INDEX"),
+	PORT_ROW(SPATIAL, FRAGMENT, TRANSFORM, "view_matrix", "VIEW_MATRIX"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR_INT, "view_mono_left", "VIEW_MONO_LEFT"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR_INT, "view_right", "VIEW_RIGHT"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "viewport_size", "VIEWPORT_SIZE"),
 
 	// Entity3D, Light
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "albedo", "ALBEDO" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "alpha", "ALPHA" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "attenuation", "ATTENUATION" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "backlight", "BACKLIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "clip_space_far", "CLIP_SPACE_FAR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "diffuse", "DIFFUSE_LIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "exposure", "EXPOSURE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_BOOLEAN, "in_shadow_pass", "IN_SHADOW_PASS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_TRANSFORM, "inv_projection_matrix", "INV_PROJECTION_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_TRANSFORM, "inv_view_matrix", "INV_VIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light", "LIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light_color", "LIGHT_COLOR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_BOOLEAN, "light_is_directional", "LIGHT_IS_DIRECTIONAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "metallic", "METALLIC" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_TRANSFORM, "model_matrix", "MODEL_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "NORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_BOOLEAN, "output_is_srgb", "OUTPUT_IS_SRGB" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_TRANSFORM, "projection_matrix", "PROJECTION_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "roughness", "ROUGHNESS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "SCREEN_UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "specular", "SPECULAR_LIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "specular_amount", "SPECULAR_AMOUNT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv2", "UV2" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "view", "VIEW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_TRANSFORM, "view_matrix", "VIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "viewport_size", "VIEWPORT_SIZE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_BOOLEAN, "is_multiview", "IS_MULTIVIEW" },
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "albedo", "ALBEDO"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "alpha", "ALPHA"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "attenuation", "ATTENUATION"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "backlight", "BACKLIGHT"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "clip_space_far", "CLIP_SPACE_FAR"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "diffuse", "DIFFUSE_LIGHT"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "exposure", "EXPOSURE"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(SPATIAL, LIGHT, BOOLEAN, "in_shadow_pass", "IN_SHADOW_PASS"),
+	PORT_ROW(SPATIAL, LIGHT, TRANSFORM, "inv_projection_matrix", "INV_PROJECTION_MATRIX"),
+	PORT_ROW(SPATIAL, LIGHT, TRANSFORM, "inv_view_matrix", "INV_VIEW_MATRIX"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "light", "LIGHT"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "light_color", "LIGHT_COLOR"),
+	PORT_ROW(SPATIAL, LIGHT, BOOLEAN, "light_is_directional", "LIGHT_IS_DIRECTIONAL"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "metallic", "METALLIC"),
+	PORT_ROW(SPATIAL, LIGHT, TRANSFORM, "model_matrix", "MODEL_MATRIX"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "normal", "NORMAL"),
+	PORT_ROW(SPATIAL, LIGHT, BOOLEAN, "output_is_srgb", "OUTPUT_IS_SRGB"),
+	PORT_ROW(SPATIAL, LIGHT, TRANSFORM, "projection_matrix", "PROJECTION_MATRIX"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "roughness", "ROUGHNESS"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "screen_uv", "SCREEN_UV"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "specular", "SPECULAR_LIGHT"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "specular_amount", "SPECULAR_AMOUNT"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "time", "TIME"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "uv2", "UV2"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "view", "VIEW"),
+	PORT_ROW(SPATIAL, LIGHT, TRANSFORM, "view_matrix", "VIEW_MATRIX"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "viewport_size", "VIEWPORT_SIZE"),
+	PORT_ROW(SPATIAL, LIGHT, BOOLEAN, "is_multiview", "IS_MULTIVIEW"),
 
 	// Canvas Item
 
 	// Canvas Item, Vertex
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_BOOLEAN, "at_light_pass", "AT_LIGHT_PASS" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "canvas_matrix", "CANVAS_MATRIX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom0", "CUSTOM0" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom1", "CUSTOM1" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "instance_custom", "INSTANCE_CUSTOM" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "instance_id", "INSTANCE_ID" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "model_matrix", "MODEL_MATRIX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "point_size", "POINT_SIZE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "screen_matrix", "SCREEN_MATRIX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "texture_pixel_size", "TEXTURE_PIXEL_SIZE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "vertex", "VERTEX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR_INT, "vertex_id", "VERTEX_ID" },
+	PORT_ROW(CANVAS_ITEM, VERTEX, BOOLEAN, "at_light_pass", "AT_LIGHT_PASS"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, TRANSFORM, "canvas_matrix", "CANVAS_MATRIX"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_4D, "custom0", "CUSTOM0"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_4D, "custom1", "CUSTOM1"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_4D, "instance_custom", "INSTANCE_CUSTOM"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR_INT, "instance_id", "INSTANCE_ID"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, TRANSFORM, "model_matrix", "MODEL_MATRIX"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR, "point_size", "POINT_SIZE"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, TRANSFORM, "screen_matrix", "SCREEN_MATRIX"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "texture_pixel_size", "TEXTURE_PIXEL_SIZE"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR, "time", "TIME"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "vertex", "VERTEX"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR_INT, "vertex_id", "VERTEX_ID"),
 
 	// Canvas Item, Fragment
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_BOOLEAN, "at_light_pass", "AT_LIGHT_PASS" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SAMPLER, "normal_texture", "NORMAL_TEXTURE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "point_coord", "POINT_COORD" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "region_rect", "REGION_RECT" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_pixel_size", "SCREEN_PIXEL_SIZE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "SCREEN_UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "specular_shininess", "SPECULAR_SHININESS" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SAMPLER, "specular_shininess_texture", "SPECULAR_SHININESS_TEXTURE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SAMPLER, "texture", "TEXTURE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "texture_pixel_size", "TEXTURE_PIXEL_SIZE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "vertex", "VERTEX" },
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, BOOLEAN, "at_light_pass", "AT_LIGHT_PASS"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SAMPLER, "normal_texture", "NORMAL_TEXTURE"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "point_coord", "POINT_COORD"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "region_rect", "REGION_RECT"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "screen_pixel_size", "SCREEN_PIXEL_SIZE"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "screen_uv", "SCREEN_UV"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "specular_shininess", "SPECULAR_SHININESS"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SAMPLER, "specular_shininess_texture", "SPECULAR_SHININESS_TEXTURE"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SAMPLER, "texture", "TEXTURE"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "texture_pixel_size", "TEXTURE_PIXEL_SIZE"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SCALAR, "time", "TIME"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "vertex", "VERTEX"),
 
 	// Canvas Item, Light
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "light", "LIGHT" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "light_color", "LIGHT_COLOR" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light_direction", "LIGHT_DIRECTION" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "light_energy", "LIGHT_ENERGY" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_BOOLEAN, "light_is_directional", "LIGHT_IS_DIRECTIONAL" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light_position", "LIGHT_POSITION" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light_vertex", "LIGHT_VERTEX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "NORMAL" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "point_coord", "POINT_COORD" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "SCREEN_UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "shadow", "SHADOW_MODULATE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "specular_shininess", "SPECULAR_SHININESS" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SAMPLER, "texture", "TEXTURE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "texture_pixel_size", "TEXTURE_PIXEL_SIZE" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "light", "LIGHT"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "light_color", "LIGHT_COLOR"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "light_direction", "LIGHT_DIRECTION"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, SCALAR, "light_energy", "LIGHT_ENERGY"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, BOOLEAN, "light_is_directional", "LIGHT_IS_DIRECTIONAL"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "light_position", "LIGHT_POSITION"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "light_vertex", "LIGHT_VERTEX"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "normal", "NORMAL"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_2D, "point_coord", "POINT_COORD"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_2D, "screen_uv", "SCREEN_UV"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "shadow", "SHADOW_MODULATE"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "specular_shininess", "SPECULAR_SHININESS"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, SAMPLER, "texture", "TEXTURE"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_2D, "texture_pixel_size", "TEXTURE_PIXEL_SIZE"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, SCALAR, "time", "TIME"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_2D, "uv", "UV"),
 
 	// Particles, Start
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_BOOLEAN, "active", "ACTIVE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom", "CUSTOM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR, "delta", "DELTA" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_TRANSFORM, "emission_transform", "EMISSION_TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "index", "INDEX" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR, "lifetime", "LIFETIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "number", "NUMBER" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "random_seed", "RANDOM_SEED" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_TRANSFORM, "transform", "TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_VECTOR_3D, "velocity", "VELOCITY" },
+	PORT_ROW(PARTICLES, START, BOOLEAN, "active", "ACTIVE"),
+	PORT_ROW(PARTICLES, START, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(PARTICLES, START, VECTOR_4D, "custom", "CUSTOM"),
+	PORT_ROW(PARTICLES, START, SCALAR, "delta", "DELTA"),
+	PORT_ROW(PARTICLES, START, TRANSFORM, "emission_transform", "EMISSION_TRANSFORM"),
+	PORT_ROW(PARTICLES, START, SCALAR_UINT, "index", "INDEX"),
+	PORT_ROW(PARTICLES, START, SCALAR, "lifetime", "LIFETIME"),
+	PORT_ROW(PARTICLES, START, SCALAR_UINT, "number", "NUMBER"),
+	PORT_ROW(PARTICLES, START, SCALAR_UINT, "random_seed", "RANDOM_SEED"),
+	PORT_ROW(PARTICLES, START, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, START, TRANSFORM, "transform", "TRANSFORM"),
+	PORT_ROW(PARTICLES, START, VECTOR_3D, "velocity", "VELOCITY"),
 
 	// Particles, Start (Custom)
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_BOOLEAN, "active", "ACTIVE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom", "CUSTOM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "delta", "DELTA" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_TRANSFORM, "emission_transform", "EMISSION_TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "index", "INDEX" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "lifetime", "LIFETIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "number", "NUMBER" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "random_seed", "RANDOM_SEED" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_TRANSFORM, "transform", "TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_3D, "velocity", "VELOCITY" },
+	PORT_ROW(PARTICLES, START_CUSTOM, BOOLEAN, "active", "ACTIVE"),
+	PORT_ROW(PARTICLES, START_CUSTOM, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(PARTICLES, START_CUSTOM, VECTOR_4D, "custom", "CUSTOM"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR, "delta", "DELTA"),
+	PORT_ROW(PARTICLES, START_CUSTOM, TRANSFORM, "emission_transform", "EMISSION_TRANSFORM"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR_UINT, "index", "INDEX"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR, "lifetime", "LIFETIME"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR_UINT, "number", "NUMBER"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR_UINT, "random_seed", "RANDOM_SEED"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, START_CUSTOM, TRANSFORM, "transform", "TRANSFORM"),
+	PORT_ROW(PARTICLES, START_CUSTOM, VECTOR_3D, "velocity", "VELOCITY"),
 
 	// Particles, Process
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_BOOLEAN, "active", "ACTIVE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_VECTOR_3D, "attractor_force", "ATTRACTOR_FORCE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom", "CUSTOM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR, "delta", "DELTA" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_TRANSFORM, "emission_transform", "EMISSION_TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "index", "INDEX" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR, "lifetime", "LIFETIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "number", "NUMBER" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "random_seed", "RANDOM_SEED" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_BOOLEAN, "restart", "RESTART" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_TRANSFORM, "transform", "TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_VECTOR_3D, "velocity", "VELOCITY" },
+	PORT_ROW(PARTICLES, PROCESS, BOOLEAN, "active", "ACTIVE"),
+	PORT_ROW(PARTICLES, PROCESS, VECTOR_3D, "attractor_force", "ATTRACTOR_FORCE"),
+	PORT_ROW(PARTICLES, PROCESS, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(PARTICLES, PROCESS, VECTOR_4D, "custom", "CUSTOM"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR, "delta", "DELTA"),
+	PORT_ROW(PARTICLES, PROCESS, TRANSFORM, "emission_transform", "EMISSION_TRANSFORM"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR_UINT, "index", "INDEX"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR, "lifetime", "LIFETIME"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR_UINT, "number", "NUMBER"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR_UINT, "random_seed", "RANDOM_SEED"),
+	PORT_ROW(PARTICLES, PROCESS, BOOLEAN, "restart", "RESTART"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, PROCESS, TRANSFORM, "transform", "TRANSFORM"),
+	PORT_ROW(PARTICLES, PROCESS, VECTOR_3D, "velocity", "VELOCITY"),
 
 	// Particles, Process (Custom)
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_BOOLEAN, "active", "ACTIVE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_3D, "attractor_force", "ATTRACTOR_FORCE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom", "CUSTOM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "delta", "DELTA" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_TRANSFORM, "emission_transform", "EMISSION_TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "index", "INDEX" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "lifetime", "LIFETIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "number", "NUMBER" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "random_seed", "RANDOM_SEED" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_BOOLEAN, "restart", "RESTART" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_TRANSFORM, "transform", "TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_VECTOR_3D, "velocity", "VELOCITY" },
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, BOOLEAN, "active", "ACTIVE"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, VECTOR_3D, "attractor_force", "ATTRACTOR_FORCE"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, VECTOR_4D, "custom", "CUSTOM"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR, "delta", "DELTA"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, TRANSFORM, "emission_transform", "EMISSION_TRANSFORM"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR_UINT, "index", "INDEX"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR, "lifetime", "LIFETIME"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR_UINT, "number", "NUMBER"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR_UINT, "random_seed", "RANDOM_SEED"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, BOOLEAN, "restart", "RESTART"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, TRANSFORM, "transform", "TRANSFORM"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, VECTOR_3D, "velocity", "VELOCITY"),
 
 	// Particles, Collide
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_BOOLEAN, "active", "ACTIVE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_VECTOR_3D, "attractor_force", "ATTRACTOR_FORCE" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR, "collision_depth", "COLLISION_DEPTH" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_VECTOR_3D, "collision_normal", "COLLISION_NORMAL" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "COLOR" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_VECTOR_4D, "custom", "CUSTOM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR, "delta", "DELTA" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_TRANSFORM, "emission_transform", "EMISSION_TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "index", "INDEX" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR, "lifetime", "LIFETIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "number", "NUMBER" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR_UINT, "random_seed", "RANDOM_SEED" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_BOOLEAN, "restart", "RESTART" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_TRANSFORM, "transform", "TRANSFORM" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_VECTOR_3D, "velocity", "VELOCITY" },
+	PORT_ROW(PARTICLES, COLLIDE, BOOLEAN, "active", "ACTIVE"),
+	PORT_ROW(PARTICLES, COLLIDE, VECTOR_3D, "attractor_force", "ATTRACTOR_FORCE"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR, "collision_depth", "COLLISION_DEPTH"),
+	PORT_ROW(PARTICLES, COLLIDE, VECTOR_3D, "collision_normal", "COLLISION_NORMAL"),
+	PORT_ROW(PARTICLES, COLLIDE, VECTOR_4D, "color", "COLOR"),
+	PORT_ROW(PARTICLES, COLLIDE, VECTOR_4D, "custom", "CUSTOM"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR, "delta", "DELTA"),
+	PORT_ROW(PARTICLES, COLLIDE, TRANSFORM, "emission_transform", "EMISSION_TRANSFORM"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR_UINT, "index", "INDEX"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR, "lifetime", "LIFETIME"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR_UINT, "number", "NUMBER"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR_UINT, "random_seed", "RANDOM_SEED"),
+	PORT_ROW(PARTICLES, COLLIDE, BOOLEAN, "restart", "RESTART"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, COLLIDE, TRANSFORM, "transform", "TRANSFORM"),
+	PORT_ROW(PARTICLES, COLLIDE, VECTOR_3D, "velocity", "VELOCITY"),
 
 	// Sky, Sky
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "at_cubemap_pass", "AT_CUBEMAP_PASS" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "at_half_res_pass", "AT_HALF_RES_PASS" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "at_quarter_res_pass", "AT_QUARTER_RES_PASS" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "eyedir", "EYEDIR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_4D, "half_res_color", "HALF_RES_COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light0_color", "LIGHT0_COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light0_direction", "LIGHT0_DIRECTION" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "light0_enabled", "LIGHT0_ENABLED" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "light0_energy", "LIGHT0_ENERGY" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light1_color", "LIGHT1_COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light1_direction", "LIGHT1_DIRECTION" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "light1_enabled", "LIGHT1_ENABLED" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "light1_energy", "LIGHT1_ENERGY" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light2_color", "LIGHT2_COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light2_direction", "LIGHT2_DIRECTION" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "light2_enabled", "LIGHT2_ENABLED" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "light2_energy", "LIGHT2_ENERGY" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light3_color", "LIGHT3_COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "light3_direction", "LIGHT3_DIRECTION" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_BOOLEAN, "light3_enabled", "LIGHT3_ENABLED" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "light3_energy", "LIGHT3_ENERGY" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "position", "POSITION" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_4D, "quarter_res_color", "QUARTER_RES_COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SAMPLER, "radiance", "RADIANCE" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "SCREEN_UV" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_2D, "sky_coords", "SKY_COORDS" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
+	PORT_ROW(SKY, SKY, BOOLEAN, "at_cubemap_pass", "AT_CUBEMAP_PASS"),
+	PORT_ROW(SKY, SKY, BOOLEAN, "at_half_res_pass", "AT_HALF_RES_PASS"),
+	PORT_ROW(SKY, SKY, BOOLEAN, "at_quarter_res_pass", "AT_QUARTER_RES_PASS"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "eyedir", "EYEDIR"),
+	PORT_ROW(SKY, SKY, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(SKY, SKY, VECTOR_4D, "half_res_color", "HALF_RES_COLOR"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light0_color", "LIGHT0_COLOR"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light0_direction", "LIGHT0_DIRECTION"),
+	PORT_ROW(SKY, SKY, BOOLEAN, "light0_enabled", "LIGHT0_ENABLED"),
+	PORT_ROW(SKY, SKY, SCALAR, "light0_energy", "LIGHT0_ENERGY"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light1_color", "LIGHT1_COLOR"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light1_direction", "LIGHT1_DIRECTION"),
+	PORT_ROW(SKY, SKY, BOOLEAN, "light1_enabled", "LIGHT1_ENABLED"),
+	PORT_ROW(SKY, SKY, SCALAR, "light1_energy", "LIGHT1_ENERGY"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light2_color", "LIGHT2_COLOR"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light2_direction", "LIGHT2_DIRECTION"),
+	PORT_ROW(SKY, SKY, BOOLEAN, "light2_enabled", "LIGHT2_ENABLED"),
+	PORT_ROW(SKY, SKY, SCALAR, "light2_energy", "LIGHT2_ENERGY"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light3_color", "LIGHT3_COLOR"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "light3_direction", "LIGHT3_DIRECTION"),
+	PORT_ROW(SKY, SKY, BOOLEAN, "light3_enabled", "LIGHT3_ENABLED"),
+	PORT_ROW(SKY, SKY, SCALAR, "light3_energy", "LIGHT3_ENERGY"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "position", "POSITION"),
+	PORT_ROW(SKY, SKY, VECTOR_4D, "quarter_res_color", "QUARTER_RES_COLOR"),
+	PORT_ROW(SKY, SKY, SAMPLER, "radiance", "RADIANCE"),
+	PORT_ROW(SKY, SKY, VECTOR_2D, "screen_uv", "SCREEN_UV"),
+	PORT_ROW(SKY, SKY, VECTOR_2D, "sky_coords", "SKY_COORDS"),
+	PORT_ROW(SKY, SKY, SCALAR, "time", "TIME"),
 
 	// Fog, Fog
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_VECTOR_3D, "object_position", "OBJECT_POSITION" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_SCALAR, "sdf", "SDF" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_VECTOR_3D, "size", "SIZE" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_VECTOR_3D, "uvw", "UVW" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_VECTOR_3D, "world_position", "WORLD_POSITION" },
+	PORT_ROW(FOG, FOG, VECTOR_3D, "object_position", "OBJECT_POSITION"),
+	PORT_ROW(FOG, FOG, SCALAR, "sdf", "SDF"),
+	PORT_ROW(FOG, FOG, VECTOR_3D, "size", "SIZE"),
+	PORT_ROW(FOG, FOG, SCALAR, "time", "TIME"),
+	PORT_ROW(FOG, FOG, VECTOR_3D, "uvw", "UVW"),
+	PORT_ROW(FOG, FOG, VECTOR_3D, "world_position", "WORLD_POSITION"),
 
 	// Blit, Blit
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "modulate", "MODULATE" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_SAMPLER, "source_texture0", "source_texture0" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_SAMPLER, "source_texture1", "source_texture1" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_SAMPLER, "source_texture2", "source_texture2" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_SAMPLER, "source_texture3", "source_texture3" },
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "modulate", "MODULATE"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, SAMPLER, "source_texture0", "source_texture0"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, SAMPLER, "source_texture1", "source_texture1"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, SAMPLER, "source_texture2", "source_texture2"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, SAMPLER, "source_texture3", "source_texture3"),
 
 	{ Shader::MODE_MAX, VisualShader::TYPE_MAX, VisualShaderNode::PORT_TYPE_TRANSFORM, nullptr, nullptr },
 };
@@ -2611,84 +2540,84 @@ const VisualShaderNodeInput::Port VisualShaderNodeInput::ports[] = {
 const VisualShaderNodeInput::Port VisualShaderNodeInput::preview_ports[] = {
 	// Spatial, Vertex
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "binormal", "vec3(1.0, 0.0, 0.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "vec4(1.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "tangent", "vec3(0.0, 1.0, 0.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv2", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "viewport_size", "vec2(1.0)" },
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "binormal", "vec3(1.0, 0.0, 0.0)"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_4D, "color", "vec4(1.0)"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "tangent", "vec3(0.0, 1.0, 0.0)"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "time", "TIME"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "uv2", "UV"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "viewport_size", "vec2(1.0)"),
 
 	// Spatial, Fragment
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "binormal", "vec3(1.0, 0.0, 0.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "vec4(1.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "region_rect", "REGION_RECT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "SCREEN_UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "tangent", "vec3(0.0, 1.0, 0.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv2", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "viewport_size", "vec2(1.0)" },
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "binormal", "vec3(1.0, 0.0, 0.0)"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_4D, "color", "vec4(1.0)"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_4D, "region_rect", "REGION_RECT"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "screen_uv", "SCREEN_UV"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "tangent", "vec3(0.0, 1.0, 0.0)"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "time", "TIME"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "uv2", "UV"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "viewport_size", "vec2(1.0)"),
 
 	// Spatial, Light
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv2", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "viewport_size", "vec2(1.0)" },
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "time", "TIME"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "uv2", "UV"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_2D, "viewport_size", "vec2(1.0)"),
 
 	// Canvas Item, Vertex
 
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "vec4(1.0)" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "vertex", "VERTEX" },
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_4D, "color", "vec4(1.0)"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR, "time", "TIME"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "vertex", "VERTEX"),
 
 	// Canvas Item, Fragment
 
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "vec4(1.0)" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "region_rect", "REGION_RECT" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "color", "vec4(1.0)"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_4D, "region_rect", "REGION_RECT"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "screen_uv", "UV"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SCALAR, "time", "TIME"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "uv", "UV"),
 
 	// Canvas Item, Light
 
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "color", "vec4(1.0)" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "fragcoord", "FRAGCOORD" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "color", "vec4(1.0)"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_4D, "fragcoord", "FRAGCOORD"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "normal", "vec3(0.0, 0.0, 1.0)"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_2D, "screen_uv", "UV"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, SCALAR, "time", "TIME"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_2D, "uv", "UV"),
 
 	// Particles
 
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_COLLIDE, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_START_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
-	{ Shader::MODE_PARTICLES, VisualShader::TYPE_PROCESS_CUSTOM, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
+	PORT_ROW(PARTICLES, START, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, PROCESS, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, COLLIDE, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, START_CUSTOM, SCALAR, "time", "TIME"),
+	PORT_ROW(PARTICLES, PROCESS_CUSTOM, SCALAR, "time", "TIME"),
 
 	// Sky
 
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_2D, "screen_uv", "UV" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
+	PORT_ROW(SKY, SKY, VECTOR_2D, "screen_uv", "UV"),
+	PORT_ROW(SKY, SKY, SCALAR, "time", "TIME"),
 
 	// Fog
 
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_SCALAR, "time", "TIME" },
+	PORT_ROW(FOG, FOG, SCALAR, "time", "TIME"),
 
 	// Blit
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "modulate", "MODULATE" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "uv", "UV" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_SAMPLER, "source_texture", "source_texture" },
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "modulate", "MODULATE"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_2D, "uv", "UV"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, SAMPLER, "source_texture", "source_texture"),
 
 	{ Shader::MODE_MAX, VisualShader::TYPE_MAX, VisualShaderNode::PORT_TYPE_TRANSFORM, nullptr, nullptr },
 };
@@ -2722,19 +2651,11 @@ String VisualShaderNodeInput::get_caption() const {
 }
 
 bool VisualShaderNodeInput::is_output_port_expandable(int in_port_arg) const {
-	if (in_port_arg == 0) {
-		switch (get_input_type_by_name(input_name)) {
-			case PORT_TYPE_VECTOR_2D:
-				return true;
-			case PORT_TYPE_VECTOR_3D:
-				return true;
-			case PORT_TYPE_VECTOR_4D:
-				return true;
-			default:
-				return false;
-		}
+	if (in_port_arg != 0) {
+		return false;
 	}
-	return false;
+	const PortType type = get_input_type_by_name(input_name);
+	return type == PORT_TYPE_VECTOR_2D || type == PORT_TYPE_VECTOR_3D || type == PORT_TYPE_VECTOR_4D;
 }
 
 bool VisualShaderNodeInput::_is_global_built_in(Shader::Mode in_mode, const char *in_glsl_string) {
@@ -2746,29 +2667,25 @@ bool VisualShaderNodeInput::_is_global_built_in(Shader::Mode in_mode, const char
 
 LocalVector<int> VisualShaderNodeInput::_get_filtered_port_indices() const {
 	LocalVector<int> filtered_indices;
-	int idx = 0;
-
 	// In groups show only global built-ins.
-	if (shader_mode != Shader::MODE_MAX && shader_type == VisualShader::TYPE_MAX) {
-		HashSet<String> seen_names; // ports[] can contain duplicate entries for the same builtin, e.g. TIME (fragment and vertex).
-		while (ports[idx].mode != Shader::MODE_MAX) {
-			if (ports[idx].mode == shader_mode && _is_global_built_in(shader_mode, ports[idx].string)) {
-				const String port_name = ports[idx].name;
-				if (!seen_names.has(port_name)) {
-					seen_names.insert(port_name);
-					filtered_indices.push_back(idx);
-				}
-			}
-			idx++;
-		}
-		return filtered_indices;
-	}
+	const bool in_group = shader_mode != Shader::MODE_MAX && shader_type == VisualShader::TYPE_MAX;
+	HashSet<String> seen_names; // ports[] can contain duplicate entries for the same builtin, e.g. TIME (fragment and vertex).
 
-	while (ports[idx].mode != Shader::MODE_MAX) {
-		if (ports[idx].mode == shader_mode && ports[idx].shader_type == shader_type) {
+	for (int idx = 0; ports[idx].mode != Shader::MODE_MAX; idx++) {
+		const Port &port = ports[idx];
+		if (port.mode != shader_mode) {
+			continue;
+		}
+		if (!in_group) {
+			if (port.shader_type == shader_type) {
+				filtered_indices.push_back(idx);
+			}
+			continue;
+		}
+		if (_is_global_built_in(shader_mode, port.string) && !seen_names.has(port.name)) {
+			seen_names.insert(port.name);
 			filtered_indices.push_back(idx);
 		}
-		idx++;
 	}
 	return filtered_indices;
 }
@@ -2802,61 +2719,16 @@ String VisualShaderNodeInput::generate_code(Shader::Mode in_mode, VisualShader::
 		return "";
 	}
 
-	if (in_for_preview) {
-		String code;
-
-		const int found = _find_port_by_name(input_name, preview_ports);
-		if (found != -1) {
-			code = "	" + in_output_vars[0] + " = " + preview_ports[found].string + ";\n";
-		}
-
-		if (code.is_empty()) {
-			switch (get_output_port_type(0)) {
-				case PORT_TYPE_SCALAR: {
-					code = "	" + in_output_vars[0] + " = 0.0;\n";
-				} break;
-				case PORT_TYPE_SCALAR_INT: {
-					code = "	" + in_output_vars[0] + " = 0;\n";
-				} break;
-				case PORT_TYPE_SCALAR_UINT: {
-					code = "	" + in_output_vars[0] + " = 0u;\n";
-				} break;
-				case PORT_TYPE_VECTOR_2D: {
-					code = "	" + in_output_vars[0] + " = vec2(0.0);\n";
-				} break;
-				case PORT_TYPE_VECTOR_3D: {
-					code = "	" + in_output_vars[0] + " = vec3(0.0);\n";
-				} break;
-				case PORT_TYPE_VECTOR_4D: {
-					code = "	" + in_output_vars[0] + " = vec4(0.0);\n";
-				} break;
-				case PORT_TYPE_BOOLEAN: {
-					code = "	" + in_output_vars[0] + " = false;\n";
-				} break;
-				case PORT_TYPE_TRANSFORM: {
-					code = "	" + in_output_vars[0] + " = mat4(1.0);\n";
-				} break;
-				default:
-					break;
-			}
-		}
-
-		return code;
-
-	} else {
-		String code;
-
-		const int found = _find_port_by_name(input_name, ports);
-		if (found != -1) {
-			code = "	" + in_output_vars[0] + " = " + ports[found].string + ";\n";
-		}
-
-		if (code.is_empty()) {
-			code = "	" + in_output_vars[0] + " = 0.0;\n"; //default (none found) is scalar
-		}
-
-		return code;
+	const String assignment = "	" + in_output_vars[0] + " = ";
+	const Port *table = in_for_preview ? preview_ports : ports;
+	const int found = _find_port_by_name(input_name, table);
+	if (found != -1) {
+		return assignment + table[found].string + ";\n";
 	}
+
+	// A preview shows a zero of the port's type. The shader itself falls back to a scalar zero.
+	const String fallback = in_for_preview ? get_port_type_default_value_shader_string(get_output_port_type(0)) : String("0.0");
+	return assignment + fallback + ";\n";
 }
 
 void VisualShaderNodeInput::set_input_name(String in_name_arg) {
@@ -2874,18 +2746,12 @@ String VisualShaderNodeInput::get_input_name() const {
 
 String VisualShaderNodeInput::get_input_real_name() const {
 	const int idx = _find_port_by_name(input_name, ports);
-	if (idx != -1) {
-		return String(ports[idx].string);
-	}
-	return "";
+	return idx != -1 ? String(ports[idx].string) : String();
 }
 
 VisualShaderNodeInput::PortType VisualShaderNodeInput::get_input_type_by_name(String in_name_arg) const {
 	const int idx = _find_port_by_name(in_name_arg, ports);
-	if (idx != -1) {
-		return ports[idx].type;
-	}
-	return PORT_TYPE_SCALAR;
+	return idx != -1 ? ports[idx].type : PORT_TYPE_SCALAR;
 }
 
 int VisualShaderNodeInput::get_input_index_count() const {
@@ -2905,31 +2771,19 @@ String VisualShaderNodeInput::get_input_index_name(int in_index) const {
 }
 
 void VisualShaderNodeInput::_validate_property(PropertyInfo &in_property) const {
-	if (!Engine::get_singleton()->is_editor_hint()) {
+	if (!Engine::get_singleton()->is_editor_hint() || in_property.name != "input_name") {
 		return;
 	}
-	if (in_property.name == "input_name") {
-		String port_list;
 
-		const LocalVector<int> indices = _get_filtered_port_indices();
-		for (const int i : indices) {
-			if (!port_list.is_empty()) {
-				port_list += ",";
-			}
-			port_list += ports[i].name;
-		}
-
-		if (port_list.is_empty()) {
-			port_list = RTR("None");
-		}
-		in_property.hint_string = port_list;
+	Vector<String> port_names;
+	for (const int i : _get_filtered_port_indices()) {
+		port_names.push_back(ports[i].name);
 	}
+	in_property.hint_string = port_names.is_empty() ? RTR("None") : String(",").join(port_names);
 }
 
 Vector<StringName> VisualShaderNodeInput::get_editable_properties() const {
-	Vector<StringName> props;
-	props.push_back("input_name");
-	return props;
+	return property_names({ "input_name" });
 }
 
 void VisualShaderNodeInput::set_shader_type(VisualShader::Type in_shader_type) {
@@ -2986,99 +2840,44 @@ String VisualShaderNodeParameterRef::get_input_port_name(int in_port_arg) const 
 	return "";
 }
 
+namespace {
+
+// The port type each parameter type produces, in enum order. A color's second port is its alpha.
+VisualShaderNode::PortType port_type_of(VisualShaderNodeParameterRef::ParameterType in_type) {
+	static const VisualShaderNode::PortType port_types[] = {
+		VisualShaderNode::PORT_TYPE_SCALAR,
+		VisualShaderNode::PORT_TYPE_SCALAR_INT,
+		VisualShaderNode::PORT_TYPE_SCALAR_UINT,
+		VisualShaderNode::PORT_TYPE_BOOLEAN,
+		VisualShaderNode::PORT_TYPE_VECTOR_2D,
+		VisualShaderNode::PORT_TYPE_VECTOR_3D,
+		VisualShaderNode::PORT_TYPE_VECTOR_4D,
+		VisualShaderNode::PORT_TYPE_TRANSFORM,
+		VisualShaderNode::PORT_TYPE_VECTOR_3D,
+		VisualShaderNode::PORT_TYPE_SAMPLER,
+	};
+	return unsigned(in_type) <= unsigned(VisualShaderNodeParameterRef::UNIFORM_TYPE_SAMPLER) ? port_types[in_type] : VisualShaderNode::PORT_TYPE_SCALAR;
+}
+
+} // namespace
+
 int VisualShaderNodeParameterRef::get_output_port_count() const {
-	switch (param_type) {
-		case PARAMETER_TYPE_FLOAT:
-			return 1;
-		case PARAMETER_TYPE_INT:
-			return 1;
-		case PARAMETER_TYPE_UINT:
-			return 1;
-		case PARAMETER_TYPE_BOOLEAN:
-			return 1;
-		case PARAMETER_TYPE_VECTOR2:
-			return 1;
-		case PARAMETER_TYPE_VECTOR3:
-			return 1;
-		case PARAMETER_TYPE_VECTOR4:
-			return 1;
-		case PARAMETER_TYPE_TRANSFORM:
-			return 1;
-		case PARAMETER_TYPE_COLOR:
-			return 2;
-		case UNIFORM_TYPE_SAMPLER:
-			return 1;
-		default:
-			break;
-	}
-	return 1;
+	return param_type == PARAMETER_TYPE_COLOR ? 2 : 1;
 }
 
 VisualShaderNodeParameterRef::PortType VisualShaderNodeParameterRef::get_output_port_type(int in_port_arg) const {
-	switch (param_type) {
-		case PARAMETER_TYPE_FLOAT:
-			return PortType::PORT_TYPE_SCALAR;
-		case PARAMETER_TYPE_INT:
-			return PortType::PORT_TYPE_SCALAR_INT;
-		case PARAMETER_TYPE_UINT:
-			return PortType::PORT_TYPE_SCALAR_UINT;
-		case PARAMETER_TYPE_BOOLEAN:
-			return PortType::PORT_TYPE_BOOLEAN;
-		case PARAMETER_TYPE_VECTOR2:
-			return PortType::PORT_TYPE_VECTOR_2D;
-		case PARAMETER_TYPE_VECTOR3:
-			return PortType::PORT_TYPE_VECTOR_3D;
-		case PARAMETER_TYPE_VECTOR4:
-			return PortType::PORT_TYPE_VECTOR_4D;
-		case PARAMETER_TYPE_TRANSFORM:
-			return PortType::PORT_TYPE_TRANSFORM;
-		case PARAMETER_TYPE_COLOR:
-			if (in_port_arg == 0) {
-				return PortType::PORT_TYPE_VECTOR_3D;
-			} else if (in_port_arg == 1) {
-				return PORT_TYPE_SCALAR;
-			}
-			break;
-		case UNIFORM_TYPE_SAMPLER:
-			return PortType::PORT_TYPE_SAMPLER;
-		default:
-			break;
+	if (param_type == PARAMETER_TYPE_COLOR && in_port_arg != 0) {
+		return PORT_TYPE_SCALAR;
 	}
-	return PORT_TYPE_SCALAR;
+	return port_type_of(param_type);
 }
 
 String VisualShaderNodeParameterRef::get_output_port_name(int in_port_arg) const {
-	switch (param_type) {
-		case PARAMETER_TYPE_FLOAT:
-			return "";
-		case PARAMETER_TYPE_INT:
-			return "";
-		case PARAMETER_TYPE_UINT:
-			return "";
-		case PARAMETER_TYPE_BOOLEAN:
-			return "";
-		case PARAMETER_TYPE_VECTOR2:
-			return "";
-		case PARAMETER_TYPE_VECTOR3:
-			return "";
-		case PARAMETER_TYPE_VECTOR4:
-			return "";
-		case PARAMETER_TYPE_TRANSFORM:
-			return "";
-		case PARAMETER_TYPE_COLOR:
-			if (in_port_arg == 0) {
-				return "rgb";
-			} else if (in_port_arg == 1) {
-				return "alpha";
-			}
-			break;
-		case UNIFORM_TYPE_SAMPLER:
-			return "";
-			break;
-		default:
-			break;
+	if (param_type != PARAMETER_TYPE_COLOR) {
+		return "";
 	}
-	return "";
+	static const char *const color_names[] = { "rgb", "alpha" };
+	return in_port_arg == 0 || in_port_arg == 1 ? color_names[in_port_arg] : "";
 }
 
 bool VisualShaderNodeParameterRef::is_shader_valid() const {
@@ -3098,11 +2897,7 @@ void VisualShaderNodeParameterRef::set_parameter_name(const String &in_name_arg)
 }
 
 void VisualShaderNodeParameterRef::update_parameter_type() {
-	if (parameter_name != "[None]") {
-		param_type = get_parameter_type_by_name(parameter_name);
-	} else {
-		param_type = PARAMETER_TYPE_FLOAT;
-	}
+	param_type = parameter_name != "[None]" ? get_parameter_type_by_name(parameter_name) : PARAMETER_TYPE_FLOAT;
 }
 
 String VisualShaderNodeParameterRef::get_parameter_name() const {
@@ -3147,31 +2942,12 @@ VisualShaderNodeParameterRef::ParameterType VisualShaderNodeParameterRef::get_pa
 VisualShaderNodeParameterRef::PortType VisualShaderNodeParameterRef::get_port_type_by_index(int in_idx_arg) const {
 	RETURN_VALUE_IF(!shader_rid.is_valid(), PORT_TYPE_SCALAR);
 
-	if (in_idx_arg >= 0 && in_idx_arg < parameters[shader_rid].size()) {
-		switch (parameters[shader_rid].get(in_idx_arg).type) {
-			case PARAMETER_TYPE_FLOAT:
-				return PORT_TYPE_SCALAR;
-			case PARAMETER_TYPE_INT:
-				return PORT_TYPE_SCALAR_INT;
-			case PARAMETER_TYPE_UINT:
-				return PORT_TYPE_SCALAR_UINT;
-			case UNIFORM_TYPE_SAMPLER:
-				return PORT_TYPE_SAMPLER;
-			case PARAMETER_TYPE_VECTOR2:
-				return PORT_TYPE_VECTOR_2D;
-			case PARAMETER_TYPE_VECTOR3:
-				return PORT_TYPE_VECTOR_3D;
-			case PARAMETER_TYPE_VECTOR4:
-				return PORT_TYPE_VECTOR_4D;
-			case PARAMETER_TYPE_TRANSFORM:
-				return PORT_TYPE_TRANSFORM;
-			case PARAMETER_TYPE_COLOR:
-				return PORT_TYPE_VECTOR_3D;
-			default:
-				break;
-		}
+	if (in_idx_arg < 0 || in_idx_arg >= parameters[shader_rid].size()) {
+		return PORT_TYPE_SCALAR;
 	}
-	return PORT_TYPE_SCALAR;
+	const ParameterType type = parameters[shader_rid].get(in_idx_arg).type;
+	// The picker has no boolean entry, so a boolean reads as a scalar here.
+	return type == PARAMETER_TYPE_BOOLEAN ? PORT_TYPE_SCALAR : port_type_of(type);
 }
 
 String VisualShaderNodeParameterRef::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -3215,173 +2991,137 @@ void VisualShaderNodeParameterRef::register_members() {
 }
 
 Vector<StringName> VisualShaderNodeParameterRef::get_editable_properties() const {
-	Vector<StringName> props;
-	props.push_back("parameter_name");
-	props.push_back("param_type");
-	return props;
+	return property_names({ "parameter_name", "param_type" });
 }
 
 ////////////////////////////////////////////
 
 const VisualShaderNodeOutput::Port VisualShaderNodeOutput::ports[] = {
-	////////////////////////////////////////////////////////////////////////
 	// Spatial.
-	////////////////////////////////////////////////////////////////////////
 	// Spatial, Vertex.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Vertex", "VERTEX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Normal", "NORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Tangent", "TANGENT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Binormal", "BINORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "UV", "UV" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "UV2", "UV2" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Color", "COLOR.rgb" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha", "COLOR.a" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "Roughness", "ROUGHNESS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "Point Size", "POINT_SIZE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "Model View Matrix", "MODELVIEW_MATRIX" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_TRANSFORM, "Projection Matrix", "PROJECTION_MATRIX" },
-	////////////////////////////////////////////////////////////////////////
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "Vertex", "VERTEX"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "Normal", "NORMAL"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "Tangent", "TANGENT"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "Binormal", "BINORMAL"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "UV", "UV"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_2D, "UV2", "UV2"),
+	PORT_ROW(SPATIAL, VERTEX, VECTOR_3D, "Color", "COLOR.rgb"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "Alpha", "COLOR.a"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "Roughness", "ROUGHNESS"),
+	PORT_ROW(SPATIAL, VERTEX, SCALAR, "Point Size", "POINT_SIZE"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "Model View Matrix", "MODELVIEW_MATRIX"),
+	PORT_ROW(SPATIAL, VERTEX, TRANSFORM, "Projection Matrix", "PROJECTION_MATRIX"),
 	// Spatial, Fragment.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Albedo", "ALBEDO" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha", "ALPHA" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Metallic", "METALLIC" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Roughness", "ROUGHNESS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Specular", "SPECULAR" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Emission", "EMISSION" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "AO", "AO" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "AO Light Affect", "AO_LIGHT_AFFECT" },
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Albedo", "ALBEDO"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Alpha", "ALPHA"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Metallic", "METALLIC"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Roughness", "ROUGHNESS"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Specular", "SPECULAR"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Emission", "EMISSION"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "AO", "AO"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "AO Light Affect", "AO_LIGHT_AFFECT"),
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Normal", "NORMAL" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Normal Map", "NORMAL_MAP" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Normal Map Depth", "NORMAL_MAP_DEPTH" },
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Normal", "NORMAL"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Normal Map", "NORMAL_MAP"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Normal Map Depth", "NORMAL_MAP_DEPTH"),
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Rim", "RIM" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Rim Tint", "RIM_TINT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Clearcoat", "CLEARCOAT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Clearcoat Roughness", "CLEARCOAT_ROUGHNESS" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Anisotropy", "ANISOTROPY" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "Anisotropy Flow", "ANISOTROPY_FLOW" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Subsurf Scatter", "SSS_STRENGTH" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Backlight", "BACKLIGHT" },
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Rim", "RIM"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Rim Tint", "RIM_TINT"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Clearcoat", "CLEARCOAT"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Clearcoat Roughness", "CLEARCOAT_ROUGHNESS"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Anisotropy", "ANISOTROPY"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "Anisotropy Flow", "ANISOTROPY_FLOW"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Subsurf Scatter", "SSS_STRENGTH"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Backlight", "BACKLIGHT"),
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha Scissor Threshold", "ALPHA_SCISSOR_THRESHOLD" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha Hash Scale", "ALPHA_HASH_SCALE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha AA Edge", "ALPHA_ANTIALIASING_EDGE" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "Alpha UV", "ALPHA_TEXTURE_COORDINATE" },
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Alpha Scissor Threshold", "ALPHA_SCISSOR_THRESHOLD"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Alpha Hash Scale", "ALPHA_HASH_SCALE"),
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Alpha AA Edge", "ALPHA_ANTIALIASING_EDGE"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_2D, "Alpha UV", "ALPHA_TEXTURE_COORDINATE"),
 
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Depth", "DEPTH" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Bent Normal Map", "BENT_NORMAL_MAP" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Light Vertex", "LIGHT_VERTEX" },
+	PORT_ROW(SPATIAL, FRAGMENT, SCALAR, "Depth", "DEPTH"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Bent Normal Map", "BENT_NORMAL_MAP"),
+	PORT_ROW(SPATIAL, FRAGMENT, VECTOR_3D, "Light Vertex", "LIGHT_VERTEX"),
 
-	////////////////////////////////////////////////////////////////////////
 	// Spatial, Light.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Diffuse", "DIFFUSE_LIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Specular", "SPECULAR_LIGHT" },
-	{ Shader::MODE_SPATIAL, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha", "ALPHA" },
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "Diffuse", "DIFFUSE_LIGHT"),
+	PORT_ROW(SPATIAL, LIGHT, VECTOR_3D, "Specular", "SPECULAR_LIGHT"),
+	PORT_ROW(SPATIAL, LIGHT, SCALAR, "Alpha", "ALPHA"),
 
-	////////////////////////////////////////////////////////////////////////
 	// Canvas Item.
-	////////////////////////////////////////////////////////////////////////
 	// Canvas Item, Vertex.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "Vertex", "VERTEX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_2D, "UV", "UV" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Color", "COLOR.rgb" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha", "COLOR.a" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_VERTEX, VisualShaderNode::PORT_TYPE_SCALAR, "Point Size", "POINT_SIZE" },
-	////////////////////////////////////////////////////////////////////////
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "Vertex", "VERTEX"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_2D, "UV", "UV"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, VECTOR_3D, "Color", "COLOR.rgb"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR, "Alpha", "COLOR.a"),
+	PORT_ROW(CANVAS_ITEM, VERTEX, SCALAR, "Point Size", "POINT_SIZE"),
 	// Canvas Item, Fragment.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Color", "COLOR.rgb" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha", "COLOR.a" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Normal", "NORMAL" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Normal Map", "NORMAL_MAP" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_SCALAR, "Normal Map Depth", "NORMAL_MAP_DEPTH" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Light Vertex", "LIGHT_VERTEX" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_FRAGMENT, VisualShaderNode::PORT_TYPE_VECTOR_2D, "Shadow Vertex", "SHADOW_VERTEX" },
-	////////////////////////////////////////////////////////////////////////
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_3D, "Color", "COLOR.rgb"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SCALAR, "Alpha", "COLOR.a"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_3D, "Normal", "NORMAL"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_3D, "Normal Map", "NORMAL_MAP"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, SCALAR, "Normal Map Depth", "NORMAL_MAP_DEPTH"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_3D, "Light Vertex", "LIGHT_VERTEX"),
+	PORT_ROW(CANVAS_ITEM, FRAGMENT, VECTOR_2D, "Shadow Vertex", "SHADOW_VERTEX"),
 	// Canvas Item, Light.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Light", "LIGHT.rgb" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_SCALAR, "Light Alpha", "LIGHT.a" },
-	{ Shader::MODE_CANVAS_ITEM, VisualShader::TYPE_LIGHT, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Shadow Modulate", "SHADOW_MODULATE.rgb" },
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "Light", "LIGHT.rgb"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, SCALAR, "Light Alpha", "LIGHT.a"),
+	PORT_ROW(CANVAS_ITEM, LIGHT, VECTOR_3D, "Shadow Modulate", "SHADOW_MODULATE.rgb"),
 
-	////////////////////////////////////////////////////////////////////////
 	// Sky, Sky.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Color", "COLOR" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "Alpha", "ALPHA" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Fog", "FOG.rgb" },
-	{ Shader::MODE_SKY, VisualShader::TYPE_SKY, VisualShaderNode::PORT_TYPE_SCALAR, "Fog Alpha", "FOG.a" },
+	PORT_ROW(SKY, SKY, VECTOR_3D, "Color", "COLOR"),
+	PORT_ROW(SKY, SKY, SCALAR, "Alpha", "ALPHA"),
+	PORT_ROW(SKY, SKY, VECTOR_3D, "Fog", "FOG.rgb"),
+	PORT_ROW(SKY, SKY, SCALAR, "Fog Alpha", "FOG.a"),
 
-	////////////////////////////////////////////////////////////////////////
 	// Fog, Fog.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_SCALAR, "Density", "DENSITY" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Albedo", "ALBEDO" },
-	{ Shader::MODE_FOG, VisualShader::TYPE_FOG, VisualShaderNode::PORT_TYPE_VECTOR_3D, "Emission", "EMISSION" },
+	PORT_ROW(FOG, FOG, SCALAR, "Density", "DENSITY"),
+	PORT_ROW(FOG, FOG, VECTOR_3D, "Albedo", "ALBEDO"),
+	PORT_ROW(FOG, FOG, VECTOR_3D, "Emission", "EMISSION"),
 
-	////////////////////////////////////////////////////////////////////////
 	// Blit, Blit.
-	////////////////////////////////////////////////////////////////////////
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "Color0", "COLOR0" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "Color1", "COLOR1" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "Color2", "COLOR2" },
-	{ Shader::MODE_TEXTURE_BLIT, VisualShader::TYPE_TEXTURE_BLIT, VisualShaderNode::PORT_TYPE_VECTOR_4D, "Color3", "COLOR3" },
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "Color0", "COLOR0"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "Color1", "COLOR1"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "Color2", "COLOR2"),
+	PORT_ROW(TEXTURE_BLIT, TEXTURE_BLIT, VECTOR_4D, "Color3", "COLOR3"),
 
-	////////////////////////////////////////////////////////////////////////
 	{ Shader::MODE_MAX, VisualShader::TYPE_MAX, VisualShaderNode::PORT_TYPE_TRANSFORM, nullptr, nullptr },
 };
 
-int VisualShaderNodeOutput::get_input_port_count() const {
-	int idx = 0;
-	int count = 0;
+#undef PORT_ROW
 
-	while (ports[idx].mode != Shader::MODE_MAX) {
-		if (ports[idx].mode == shader_mode && ports[idx].shader_type == shader_type) {
-			count++;
+namespace {
+
+// The rows of an output port table that belong to one shader mode and function, in table order.
+template <class Row>
+const Row *find_output_row(const Row *in_table, Shader::Mode in_mode, VisualShader::Type in_type, int in_ordinal) {
+	int ordinal = 0;
+	for (const Row *row = in_table; row->mode != Shader::MODE_MAX; row++) {
+		if (row->mode == in_mode && row->shader_type == in_type && ordinal++ == in_ordinal) {
+			return row;
 		}
-		idx++;
 	}
+	return nullptr;
+}
 
+} // namespace
+
+int VisualShaderNodeOutput::get_input_port_count() const {
+	int count = 0;
+	for (const Port *row = ports; row->mode != Shader::MODE_MAX; row++) {
+		count += row->mode == shader_mode && row->shader_type == shader_type;
+	}
 	return count;
 }
 
 VisualShaderNodeOutput::PortType VisualShaderNodeOutput::get_input_port_type(int in_port_arg) const {
-	int idx = 0;
-	int count = 0;
-
-	while (ports[idx].mode != Shader::MODE_MAX) {
-		if (ports[idx].mode == shader_mode && ports[idx].shader_type == shader_type) {
-			if (count == in_port_arg) {
-				return ports[idx].type;
-			}
-			count++;
-		}
-		idx++;
-	}
-
-	return PORT_TYPE_SCALAR;
+	const Port *row = find_output_row(ports, shader_mode, shader_type, in_port_arg);
+	return row ? row->type : PORT_TYPE_SCALAR;
 }
 
 String VisualShaderNodeOutput::get_input_port_name(int in_port_arg) const {
-	int idx = 0;
-	int count = 0;
-
-	while (ports[idx].mode != Shader::MODE_MAX) {
-		if (ports[idx].mode == shader_mode && ports[idx].shader_type == shader_type) {
-			if (count == in_port_arg) {
-				return String(ports[idx].name);
-			}
-			count++;
-		}
-		idx++;
-	}
-
-	return String();
+	const Port *row = find_output_row(ports, shader_mode, shader_type, in_port_arg);
+	return row ? String(row->name) : String();
 }
 
 Variant VisualShaderNodeOutput::get_input_port_default_value(int in_port_arg) const {
@@ -3401,13 +3141,22 @@ String VisualShaderNodeOutput::get_output_port_name(int in_port_arg) const {
 }
 
 bool VisualShaderNodeOutput::is_port_separator(int in_index) const {
-	if (shader_mode == Shader::MODE_SPATIAL && shader_type == VisualShader::TYPE_VERTEX) {
-		String port_name = get_input_port_name(in_index);
-		return bool(port_name == "Model View Matrix");
+	if (shader_mode != Shader::MODE_SPATIAL) {
+		return false;
 	}
-	if (shader_mode == Shader::MODE_SPATIAL && shader_type == VisualShader::TYPE_FRAGMENT) {
-		String port_name = get_input_port_name(in_index);
-		return bool(port_name == "AO" || port_name == "Normal" || port_name == "Rim" || port_name == "Clearcoat" || port_name == "Anisotropy" || port_name == "Subsurf Scatter" || port_name == "Alpha Scissor Threshold" || port_name == "Depth");
+	if (shader_type == VisualShader::TYPE_VERTEX) {
+		return get_input_port_name(in_index) == "Model View Matrix";
+	}
+	if (shader_type != VisualShader::TYPE_FRAGMENT) {
+		return false;
+	}
+	// A gap is drawn above each of these fragment ports to group the list.
+	static const char *const group_starts[] = { "AO", "Normal", "Rim", "Clearcoat", "Anisotropy", "Subsurf Scatter", "Alpha Scissor Threshold", "Depth" };
+	const String port_name = get_input_port_name(in_index);
+	for (const char *start : group_starts) {
+		if (port_name == start) {
+			return true;
+		}
 	}
 	return false;
 }
@@ -3417,25 +3166,24 @@ String VisualShaderNodeOutput::get_caption() const {
 }
 
 String VisualShaderNodeOutput::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	int idx = 0;
-	int count = 0;
-
 	String shader_code;
-	while (ports[idx].mode != Shader::MODE_MAX) {
-		if (ports[idx].mode == shader_mode && ports[idx].shader_type == shader_type) {
-			if (!in_input_vars[count].is_empty()) {
-				String s = ports[idx].string;
-				if (s.contains_char(':')) {
-					shader_code += "	" + s.get_slicec(':', 0) + " = " + in_input_vars[count] + "." + s.get_slicec(':', 1) + ";\n";
-				} else {
-					shader_code += "	" + s + " = " + in_input_vars[count] + ";\n";
-				}
-			}
-			count++;
+	int count = 0;
+	for (const Port *row = ports; row->mode != Shader::MODE_MAX; row++) {
+		if (row->mode != shader_mode || row->shader_type != shader_type) {
+			continue;
 		}
-		idx++;
+		const String &value = in_input_vars[count++];
+		if (value.is_empty()) {
+			continue;
+		}
+		// A target like "COLOR:rgb" assigns to a swizzle of the built-in.
+		const String target = row->string;
+		if (target.contains_char(':')) {
+			shader_code += "	" + target.get_slicec(':', 0) + " = " + value + "." + target.get_slicec(':', 1) + ";\n";
+		} else {
+			shader_code += "	" + target + " = " + value + ";\n";
+		}
 	}
-
 	return shader_code;
 }
 
@@ -3509,21 +3257,60 @@ void VisualShaderNodeParameter::register_members() {
 	BIND_ENUM_VALUE(QUAL_MAX);
 }
 
-String VisualShaderNodeParameter::_get_qual_str() const {
-	if (is_qualifier_supported(qualifier)) {
-		switch (qualifier) {
-			case QUAL_NONE:
-				break;
-			case QUAL_GLOBAL:
-				return "global ";
-			case QUAL_INSTANCE_INDEX:
-			case QUAL_INSTANCE:
-				return "instance ";
-			default:
-				break;
-		}
+namespace {
+
+const char *qualifier_keyword(VisualShaderNodeParameter::Qualifier in_qualifier) {
+	switch (in_qualifier) {
+		case VisualShaderNodeParameter::QUAL_GLOBAL:
+			return "global";
+		case VisualShaderNodeParameter::QUAL_INSTANCE:
+		case VisualShaderNodeParameter::QUAL_INSTANCE_INDEX:
+			return "instance";
+		default:
+			return "";
 	}
-	return String();
+}
+
+template <class NodeClass>
+bool is_node_class(const Object *in_node) {
+	return Object::cast_to<NodeClass>(in_node) != nullptr;
+}
+
+// Whether a node of this kind can read a global parameter of the given type.
+bool accepts_global_type(const Object *in_node, RenderingSystemEnums::GlobalShaderParameterType in_type) {
+	switch (in_type) {
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_FLOAT:
+			return is_node_class<VisualShaderNodeFloatParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_INT:
+			return is_node_class<VisualShaderNodeIntParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_BOOL:
+			return is_node_class<VisualShaderNodeBooleanParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_COLOR:
+			return is_node_class<VisualShaderNodeColorParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_VEC3:
+			return is_node_class<VisualShaderNodeVec3Parameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_VEC4:
+			return is_node_class<VisualShaderNodeVec4Parameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_TRANSFORM:
+			return is_node_class<VisualShaderNodeTransformParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER2D:
+			return is_node_class<VisualShaderNodeTextureParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER3D:
+			return is_node_class<VisualShaderNodeTexture3DParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER2DARRAY:
+			return is_node_class<VisualShaderNodeTexture2DArrayParameter>(in_node);
+		case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLERCUBE:
+			return is_node_class<VisualShaderNodeCubemapParameter>(in_node);
+		default:
+			return true;
+	}
+}
+
+} // namespace
+
+String VisualShaderNodeParameter::_get_qual_str() const {
+	const String keyword = qualifier_keyword(qualifier);
+	return is_qualifier_supported(qualifier) && !keyword.is_empty() ? keyword + " " : String();
 }
 
 String VisualShaderNodeParameter::get_warning(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
@@ -3533,101 +3320,27 @@ String VisualShaderNodeParameter::get_warning(Shader::Mode in_mode, VisualShader
 		return RTR("Shader keywords cannot be used as parameter names.\nChoose another name.");
 	}
 	if (!is_qualifier_supported(qualifier)) {
-		String qualifier_str;
-		switch (qualifier) {
-			case QUAL_NONE:
-				break;
-			case QUAL_GLOBAL:
-				qualifier_str = "global";
-				break;
-			case QUAL_INSTANCE_INDEX:
-			case QUAL_INSTANCE:
-				qualifier_str = "instance";
-				break;
-			default:
-				break;
-		}
-		return vformat(RTR("This parameter type does not support the '%s' qualifier."), qualifier_str);
-	} else if (qualifier == Qualifier::QUAL_GLOBAL) {
-		RenderingSystemEnums::GlobalShaderParameterType gvt = RS::get_singleton()->global_shader_parameter_get_type(parameter_name);
-		if (gvt == RenderingSystemEnums::GLOBAL_VAR_TYPE_MAX) {
-			return vformat(RTR("Global parameter '%s' does not exist.\nCreate it in the Project Settings."), parameter_name);
-		}
-		bool incompatible_type = false;
-		switch (gvt) {
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_FLOAT: {
-				if (!Object::cast_to<VisualShaderNodeFloatParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_INT: {
-				if (!Object::cast_to<VisualShaderNodeIntParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_BOOL: {
-				if (!Object::cast_to<VisualShaderNodeBooleanParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_COLOR: {
-				if (!Object::cast_to<VisualShaderNodeColorParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_VEC3: {
-				if (!Object::cast_to<VisualShaderNodeVec3Parameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_VEC4: {
-				if (!Object::cast_to<VisualShaderNodeVec4Parameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_TRANSFORM: {
-				if (!Object::cast_to<VisualShaderNodeTransformParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER2D: {
-				if (!Object::cast_to<VisualShaderNodeTextureParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER3D: {
-				if (!Object::cast_to<VisualShaderNodeTexture3DParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLER2DARRAY: {
-				if (!Object::cast_to<VisualShaderNodeTexture2DArrayParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			case RenderingSystemEnums::GLOBAL_VAR_TYPE_SAMPLERCUBE: {
-				if (!Object::cast_to<VisualShaderNodeCubemapParameter>(this)) {
-					incompatible_type = true;
-				}
-			} break;
-			default:
-				break;
-		}
-		if (incompatible_type) {
-			return vformat(RTR("Global parameter '%s' has an incompatible type for this kind of node.\nChange it in the Project Settings."), parameter_name);
-		}
+		return vformat(RTR("This parameter type does not support the '%s' qualifier."), String(qualifier_keyword(qualifier)));
+	}
+	if (qualifier != Qualifier::QUAL_GLOBAL) {
+		return String();
 	}
 
+	const RenderingSystemEnums::GlobalShaderParameterType global_type = RS::get_singleton()->global_shader_parameter_get_type(parameter_name);
+	if (global_type == RenderingSystemEnums::GLOBAL_VAR_TYPE_MAX) {
+		return vformat(RTR("Global parameter '%s' does not exist.\nCreate it in the Project Settings."), parameter_name);
+	}
+	if (!accepts_global_type(this, global_type)) {
+		return vformat(RTR("Global parameter '%s' has an incompatible type for this kind of node.\nChange it in the Project Settings."), parameter_name);
+	}
 	return String();
 }
 
 Vector<StringName> VisualShaderNodeParameter::get_editable_properties() const {
-	Vector<StringName> props;
-	props.push_back("qualifier");
 	if (qualifier == QUAL_INSTANCE_INDEX) {
-		props.push_back("instance_index");
+		return property_names({ "qualifier", "instance_index" });
 	}
-	return props;
+	return property_names({ "qualifier" });
 }
 
 ////////////// ResizeableBase
@@ -3741,11 +3454,13 @@ void VisualShaderNodeFrame::set_attached_nodes(const PackedInt32Array &in_attach
 }
 
 PackedInt32Array VisualShaderNodeFrame::get_attached_nodes() const {
-	PackedInt32Array attached_nodes_arr;
+	PackedInt32Array ids;
+	ids.resize(attached_nodes.size());
+	int slot = 0;
 	for (const int &node_id : attached_nodes) {
-		attached_nodes_arr.push_back(node_id);
+		ids.set(slot++, node_id);
 	}
-	return attached_nodes_arr;
+	return ids;
 }
 
 void VisualShaderNodeFrame::register_members() {
@@ -3775,32 +3490,109 @@ void VisualShaderNodeFrame::register_members() {
 
 ////////////// GroupBase
 
+namespace {
+
+// A group node keeps its ports as text, one "id,type,name;" entry per port, once for inputs and once for outputs.
+// Offsets below count String::size(), which includes the terminator, so each entry's size covers its ';'.
+
+template <class PortMap>
+bool load_ports(const String &in_spec, PortMap &out_ports, bool in_use_stored_ids) {
+	const Vector<String> entries = in_spec.split(";", false);
+	for (int i = 0; i < entries.size(); i++) {
+		const Vector<String> parts = entries[i].split(",");
+		RETURN_VALUE_IF(parts.size() != 3, false);
+
+		auto &port = out_ports[in_use_stored_ids ? parts[0].to_int() : i];
+		port.type = decltype(port.type)(parts[1].to_int());
+		port.name = parts[2];
+	}
+	return true;
+}
+
+void insert_port_entry(String &io_spec, int in_id, int in_type, const String &in_name) {
+	const String entry = itos(in_id) + "," + itos(in_type) + "," + in_name + ";";
+	Vector<String> entries = io_spec.split(";", false);
+	int index = 0;
+	if (in_id < entries.size()) {
+		for (int i = 0; i < entries.size(); i++) {
+			if (i == in_id) {
+				io_spec = io_spec.insert(index, entry);
+				break;
+			}
+			index += entries[i].size();
+		}
+	} else {
+		io_spec += entry;
+	}
+
+	// Renumber the ids so they run from zero again.
+	entries = io_spec.split(";", false);
+	index = 0;
+	for (int i = 0; i < entries.size(); i++) {
+		int id_length = 0;
+		while (id_length < entries[i].size() && entries[i][id_length] != ',') {
+			id_length++;
+		}
+		io_spec = io_spec.left(index) + io_spec.substr(index + id_length);
+		io_spec = io_spec.insert(index, itos(i));
+		index += entries[i].size();
+	}
+}
+
+void erase_port_entry(String &io_spec, int in_id) {
+	Vector<String> entries = io_spec.split(";", false);
+	int length = 0;
+	int index = 0;
+	for (int i = 0; i < entries.size(); i++) {
+		if (entries[i].get_slicec(',', 0).to_int() == in_id) {
+			length = entries[i].size();
+			break;
+		}
+		index += entries[i].size();
+	}
+	io_spec = io_spec.left(index) + io_spec.substr(index + length);
+
+	// Everything after the gap moves down one id.
+	entries = io_spec.split(";", false);
+	io_spec = io_spec.substr(0, index);
+	for (int i = in_id; i < entries.size(); i++) {
+		io_spec += entries[i].replace_first(entries[i].get_slicec(',', 0), itos(i)) + ";";
+	}
+}
+
+// Replaces one field of a port entry: field 1 is the type and field 2 is the name.
+bool replace_port_field(String &io_spec, int in_id, int in_field, const String &in_value) {
+	const Vector<String> entries = io_spec.split(";", false);
+	int length = 0;
+	int index = 0;
+	for (int i = 0; i < entries.size(); i++) {
+		const Vector<String> parts = entries[i].split(",");
+		RETURN_VALUE_IF(parts.size() != 3, false);
+
+		if (parts[0].to_int() == in_id) {
+			for (int field = 0; field < in_field; field++) {
+				index += parts[field].size();
+			}
+			length = parts[in_field].size() - 1;
+			break;
+		}
+		index += entries[i].size();
+	}
+	io_spec = io_spec.left(index) + io_spec.substr(index + length);
+	io_spec = io_spec.insert(index, in_value);
+	return true;
+}
+
+} // namespace
+
 void VisualShaderNodeGroupBase::set_inputs(const String &in_inputs) {
 	if (inputs == in_inputs) {
 		return;
 	}
 
 	clear_input_ports();
-
 	inputs = in_inputs;
-
-	Vector<String> input_strings = inputs.split(";", false);
-
-	int input_port_count = input_strings.size();
-
-	for (int i = 0; i < input_port_count; i++) {
-		Vector<String> arr = input_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		int port_idx = arr[0].to_int();
-		int port_type = arr[1].to_int();
-		String port_name = arr[2];
-
-		Port port;
-		port.type = (PortType)port_type;
-		port.name = port_name;
-		input_ports[port_idx] = port;
-	}
+	load_ports(inputs, input_ports, true);
 }
 
 String VisualShaderNodeGroupBase::get_inputs() const {
@@ -3813,26 +3605,8 @@ void VisualShaderNodeGroupBase::set_outputs(const String &in_outputs) {
 	}
 
 	clear_output_ports();
-
 	outputs = in_outputs;
-
-	Vector<String> output_strings = outputs.split(";", false);
-
-	int output_port_count = output_strings.size();
-
-	for (int i = 0; i < output_port_count; i++) {
-		Vector<String> arr = output_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		int port_idx = arr[0].to_int();
-		int port_type = arr[1].to_int();
-		String port_name = arr[2];
-
-		Port port;
-		port.type = (PortType)port_type;
-		port.name = port_name;
-		output_ports[port_idx] = port;
-	}
+	load_ports(outputs, output_ports, true);
 }
 
 String VisualShaderNodeGroupBase::get_outputs() const {
@@ -3860,38 +3634,7 @@ void VisualShaderNodeGroupBase::add_input_port(int in_id_arg, int in_type_arg, c
 	RETURN_IF_BAD_INDEX(in_type_arg, int(PORT_TYPE_MAX));
 	RETURN_IF(!is_valid_port_name(in_name_arg));
 
-	String str = itos(in_id_arg) + "," + itos(in_type_arg) + "," + in_name_arg + ";";
-	Vector<String> inputs_strings = inputs.split(";", false);
-	int index = 0;
-	if (in_id_arg < inputs_strings.size()) {
-		for (int i = 0; i < inputs_strings.size(); i++) {
-			if (i == in_id_arg) {
-				inputs = inputs.insert(index, str);
-				break;
-			}
-			index += inputs_strings[i].size();
-		}
-	} else {
-		inputs += str;
-	}
-
-	inputs_strings = inputs.split(";", false);
-	index = 0;
-
-	for (int i = 0; i < inputs_strings.size(); i++) {
-		int count = 0;
-		for (int j = 0; j < inputs_strings[i].size(); j++) {
-			if (inputs_strings[i][j] == ',') {
-				break;
-			}
-			count++;
-		}
-
-		inputs = inputs.left(index) + inputs.substr(index + count);
-		inputs = inputs.insert(index, itos(i));
-		index += inputs_strings[i].size();
-	}
-
+	insert_port_entry(inputs, in_id_arg, in_type_arg, in_name_arg);
 	_apply_port_changes();
 	emit_changed();
 }
@@ -3899,25 +3642,7 @@ void VisualShaderNodeGroupBase::add_input_port(int in_id_arg, int in_type_arg, c
 void VisualShaderNodeGroupBase::remove_input_port(int in_id_arg) {
 	RETURN_IF(!has_input_port(in_id_arg));
 
-	Vector<String> inputs_strings = inputs.split(";", false);
-	int count = 0;
-	int index = 0;
-	for (int i = 0; i < inputs_strings.size(); i++) {
-		if (inputs_strings[i].get_slicec(',', 0).to_int() == in_id_arg) {
-			count = inputs_strings[i].size();
-			break;
-		}
-		index += inputs_strings[i].size();
-	}
-	inputs = inputs.left(index) + inputs.substr(index + count);
-
-	inputs_strings = inputs.split(";", false);
-	inputs = inputs.substr(0, index);
-
-	for (int i = in_id_arg; i < inputs_strings.size(); i++) {
-		inputs += inputs_strings[i].replace_first(inputs_strings[i].get_slicec(',', 0), itos(i)) + ";";
-	}
-
+	erase_port_entry(inputs, in_id_arg);
 	_apply_port_changes();
 	emit_changed();
 }
@@ -3934,38 +3659,7 @@ void VisualShaderNodeGroupBase::add_output_port(int in_id_arg, int in_type_arg, 
 	RETURN_IF_BAD_INDEX(in_type_arg, int(PORT_TYPE_MAX));
 	RETURN_IF(!is_valid_port_name(in_name_arg));
 
-	String str = itos(in_id_arg) + "," + itos(in_type_arg) + "," + in_name_arg + ";";
-	Vector<String> outputs_strings = outputs.split(";", false);
-	int index = 0;
-	if (in_id_arg < outputs_strings.size()) {
-		for (int i = 0; i < outputs_strings.size(); i++) {
-			if (i == in_id_arg) {
-				outputs = outputs.insert(index, str);
-				break;
-			}
-			index += outputs_strings[i].size();
-		}
-	} else {
-		outputs += str;
-	}
-
-	outputs_strings = outputs.split(";", false);
-	index = 0;
-
-	for (int i = 0; i < outputs_strings.size(); i++) {
-		int count = 0;
-		for (int j = 0; j < outputs_strings[i].size(); j++) {
-			if (outputs_strings[i][j] == ',') {
-				break;
-			}
-			count++;
-		}
-
-		outputs = outputs.left(index) + outputs.substr(index + count);
-		outputs = outputs.insert(index, itos(i));
-		index += outputs_strings[i].size();
-	}
-
+	insert_port_entry(outputs, in_id_arg, in_type_arg, in_name_arg);
 	_apply_port_changes();
 	emit_changed();
 }
@@ -3973,25 +3667,7 @@ void VisualShaderNodeGroupBase::add_output_port(int in_id_arg, int in_type_arg, 
 void VisualShaderNodeGroupBase::remove_output_port(int in_id_arg) {
 	RETURN_IF(!has_output_port(in_id_arg));
 
-	Vector<String> outputs_strings = outputs.split(";", false);
-	int count = 0;
-	int index = 0;
-	for (int i = 0; i < outputs_strings.size(); i++) {
-		if (outputs_strings[i].get_slicec(',', 0).to_int() == in_id_arg) {
-			count = outputs_strings[i].size();
-			break;
-		}
-		index += outputs_strings[i].size();
-	}
-	outputs = outputs.left(index) + outputs.substr(index + count);
-
-	outputs_strings = outputs.split(";", false);
-	outputs = outputs.substr(0, index);
-
-	for (int i = in_id_arg; i < outputs_strings.size(); i++) {
-		outputs += outputs_strings[i].replace_first(outputs_strings[i].get_slicec(',', 0), itos(i)) + ";";
-	}
-
+	erase_port_entry(outputs, in_id_arg);
 	_apply_port_changes();
 	emit_changed();
 }
@@ -4019,27 +3695,10 @@ void VisualShaderNodeGroupBase::set_input_port_type(int in_id_arg, int in_type_a
 	if (input_ports[in_id_arg].type == in_type_arg) {
 		return;
 	}
-
-	Vector<String> inputs_strings = inputs.split(";", false);
-	int count = 0;
-	int index = 0;
-	for (int i = 0; i < inputs_strings.size(); i++) {
-		Vector<String> arr = inputs_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		if (arr[0].to_int() == in_id_arg) {
-			index += arr[0].size();
-			count = arr[1].size() - 1;
-			break;
-		}
-		index += inputs_strings[i].size();
+	if (replace_port_field(inputs, in_id_arg, 1, itos(in_type_arg))) {
+		_apply_port_changes();
+		emit_changed();
 	}
-
-	inputs = inputs.left(index) + inputs.substr(index + count);
-	inputs = inputs.insert(index, itos(in_type_arg));
-
-	_apply_port_changes();
-	emit_changed();
 }
 
 VisualShaderNodeGroupBase::PortType VisualShaderNodeGroupBase::get_input_port_type(int in_id_arg) const {
@@ -4054,27 +3713,10 @@ void VisualShaderNodeGroupBase::set_input_port_name(int in_id_arg, const String 
 	if (input_ports[in_id_arg].name == in_name_arg) {
 		return;
 	}
-
-	Vector<String> inputs_strings = inputs.split(";", false);
-	int count = 0;
-	int index = 0;
-	for (int i = 0; i < inputs_strings.size(); i++) {
-		Vector<String> arr = inputs_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		if (arr[0].to_int() == in_id_arg) {
-			index += arr[0].size() + arr[1].size();
-			count = arr[2].size() - 1;
-			break;
-		}
-		index += inputs_strings[i].size();
+	if (replace_port_field(inputs, in_id_arg, 2, in_name_arg)) {
+		_apply_port_changes();
+		emit_changed();
 	}
-
-	inputs = inputs.left(index) + inputs.substr(index + count);
-	inputs = inputs.insert(index, in_name_arg);
-
-	_apply_port_changes();
-	emit_changed();
 }
 
 String VisualShaderNodeGroupBase::get_input_port_name(int in_id_arg) const {
@@ -4089,28 +3731,10 @@ void VisualShaderNodeGroupBase::set_output_port_type(int in_id_arg, int in_type_
 	if (output_ports[in_id_arg].type == in_type_arg) {
 		return;
 	}
-
-	Vector<String> output_strings = outputs.split(";", false);
-	int count = 0;
-	int index = 0;
-	for (int i = 0; i < output_strings.size(); i++) {
-		Vector<String> arr = output_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		if (arr[0].to_int() == in_id_arg) {
-			index += arr[0].size();
-			count = arr[1].size() - 1;
-			break;
-		}
-		index += output_strings[i].size();
+	if (replace_port_field(outputs, in_id_arg, 1, itos(in_type_arg))) {
+		_apply_port_changes();
+		emit_changed();
 	}
-
-	outputs = outputs.left(index) + outputs.substr(index + count);
-
-	outputs = outputs.insert(index, itos(in_type_arg));
-
-	_apply_port_changes();
-	emit_changed();
 }
 
 VisualShaderNodeGroupBase::PortType VisualShaderNodeGroupBase::get_output_port_type(int in_id_arg) const {
@@ -4125,28 +3749,10 @@ void VisualShaderNodeGroupBase::set_output_port_name(int in_id_arg, const String
 	if (output_ports[in_id_arg].name == in_name_arg) {
 		return;
 	}
-
-	Vector<String> output_strings = outputs.split(";", false);
-	int count = 0;
-	int index = 0;
-	for (int i = 0; i < output_strings.size(); i++) {
-		Vector<String> arr = output_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		if (arr[0].to_int() == in_id_arg) {
-			index += arr[0].size() + arr[1].size();
-			count = arr[2].size() - 1;
-			break;
-		}
-		index += output_strings[i].size();
+	if (replace_port_field(outputs, in_id_arg, 2, in_name_arg)) {
+		_apply_port_changes();
+		emit_changed();
 	}
-
-	outputs = outputs.left(index) + outputs.substr(index + count);
-
-	outputs = outputs.insert(index, in_name_arg);
-
-	_apply_port_changes();
-	emit_changed();
 }
 
 String VisualShaderNodeGroupBase::get_output_port_name(int in_id_arg) const {
@@ -4172,29 +3778,12 @@ Control *VisualShaderNodeGroupBase::is_ctrl_pressed(int in_index) {
 }
 
 void VisualShaderNodeGroupBase::_apply_port_changes() {
-	Vector<String> inputs_strings = inputs.split(";", false);
-	Vector<String> outputs_strings = outputs.split(";", false);
-
 	clear_input_ports();
 	clear_output_ports();
 
-	for (int i = 0; i < inputs_strings.size(); i++) {
-		Vector<String> arr = inputs_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		Port port;
-		port.type = (PortType)arr[1].to_int();
-		port.name = arr[2];
-		input_ports[i] = port;
-	}
-	for (int i = 0; i < outputs_strings.size(); i++) {
-		Vector<String> arr = outputs_strings[i].split(",");
-		RETURN_IF(arr.size() != 3);
-
-		Port port;
-		port.type = (PortType)arr[1].to_int();
-		port.name = arr[2];
-		output_ports[i] = port;
+	// A malformed input list stops the rebuild before the outputs are read.
+	if (load_ports(inputs, input_ports, false)) {
+		load_ports(outputs, output_ports, false);
 	}
 }
 
@@ -4264,97 +3853,55 @@ bool VisualShaderNodeExpression::_is_valid_identifier_char(char32_t in_c) const 
 }
 
 String VisualShaderNodeExpression::_replace_port_names(const Vector<Pair<String, String>> &in_pairs, const String &in_expression) const {
-	String _expression = in_expression;
+	String result = in_expression;
 
 	for (const Pair<String, String> &pair : in_pairs) {
-		String from = pair.first;
-		String to = pair.second;
-		int search_idx = 0;
-		int len = from.length();
+		const int name_length = pair.first.length();
+		int search_from = 0;
+		for (int hit = result.find(pair.first, search_from); hit != -1; hit = result.find(pair.first, search_from)) {
+			// Whole words only. The check keeps treating a hit at index 1 as having a clean left edge.
+			const int before = hit - 1;
+			const int after = hit + name_length;
+			const bool word_start = before <= 0 || !_is_valid_identifier_char(result[before]);
+			const bool word_end = after >= result.length() || !_is_valid_identifier_char(result[after]);
 
-		while (true) {
-			int index = _expression.find(from, search_idx);
-			if (index == -1) {
-				break;
-			}
-
-			int left_index = index - 1;
-			int right_index = index + len;
-			bool left_correct = left_index <= 0 || !_is_valid_identifier_char(_expression[left_index]);
-			bool right_correct = right_index >= _expression.length() || !_is_valid_identifier_char(_expression[right_index]);
-
-			if (left_correct && right_correct) {
-				_expression = _expression.erase(index, len);
-				_expression = _expression.insert(index, to);
-
-				search_idx = index + to.length();
+			if (word_start && word_end) {
+				result = result.erase(hit, name_length).insert(hit, pair.second);
+				search_from = hit + pair.second.length();
 			} else {
-				search_idx = index + len;
+				search_from = hit + name_length;
 			}
 		}
 	}
-
-	return _expression;
+	return result;
 }
 
 String VisualShaderNodeExpression::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	String _expression = expression;
+	// The body starts on its own line and every line gets two tabs.
+	String body = ("\n" + expression).replace("\n", "\n		");
 
-	_expression = _expression.insert(0, "\n");
-	_expression = _expression.replace("\n", "\n		");
-
-	Vector<Pair<String, String>> input_port_names;
+	Vector<Pair<String, String>> input_names;
 	for (int i = 0; i < get_input_port_count(); i++) {
-		input_port_names.push_back(Pair<String, String>(get_input_port_name(i), in_input_vars[i]));
+		input_names.push_back(Pair<String, String>(get_input_port_name(i), in_input_vars[i]));
 	}
-	_expression = _replace_port_names(input_port_names, _expression);
+	body = _replace_port_names(input_names, body);
 
-	Vector<Pair<String, String>> output_port_names;
+	Vector<Pair<String, String>> output_names;
 	for (int i = 0; i < get_output_port_count(); i++) {
-		output_port_names.push_back(Pair<String, String>(get_output_port_name(i), in_output_vars[i]));
+		output_names.push_back(Pair<String, String>(get_output_port_name(i), in_output_vars[i]));
 	}
-	_expression = _replace_port_names(output_port_names, _expression);
+	body = _replace_port_names(output_names, body);
 
-	String output_initializer;
-
-	for (int i = 0; i < get_output_port_count(); i++) {
-		int port_type = get_output_port_type(i);
-		String tk = "";
-		switch (port_type) {
-			case PORT_TYPE_SCALAR:
-				tk = "0.0";
-				break;
-			case PORT_TYPE_SCALAR_INT:
-				tk = "0";
-				break;
-			case PORT_TYPE_VECTOR_2D:
-				tk = "vec2(0.0, 0.0)";
-				break;
-			case PORT_TYPE_VECTOR_3D:
-				tk = "vec3(0.0, 0.0, 0.0)";
-				break;
-			case PORT_TYPE_VECTOR_4D:
-				tk = "vec4(0.0, 0.0, 0.0, 0.0)";
-				break;
-			case PORT_TYPE_BOOLEAN:
-				tk = "false";
-				break;
-			case PORT_TYPE_TRANSFORM:
-				tk = "mat4(1.0)";
-				break;
-			default:
-				continue;
-		}
-		output_initializer += "	" + in_output_vars[i] + " = " + tk + ";\n";
-	}
-
+	// Zero for each port type, in enum order. Uint and sampler outputs have no initializer.
+	static const char *const zeros[PORT_TYPE_MAX] = { "0.0", "0", nullptr, "vec2(0.0, 0.0)", "vec3(0.0, 0.0, 0.0)", "vec4(0.0, 0.0, 0.0, 0.0)", "false", "mat4(1.0)", nullptr };
 	String code;
-	code += output_initializer;
-	code += "	{";
-	code += _expression;
-	code += "\n	}\n";
-
-	return code;
+	for (int i = 0; i < get_output_port_count(); i++) {
+		const int type = get_output_port_type(i);
+		if (type >= 0 && type < PORT_TYPE_MAX && zeros[type]) {
+			code += "	" + in_output_vars[i] + " = " + zeros[type] + ";\n";
+		}
+	}
+	return code + "	{" + body + "\n	}\n";
 }
 
 bool VisualShaderNodeExpression::is_output_port_expandable(int in_port_arg) const {
@@ -4474,50 +4021,44 @@ void VisualShaderNodeVarying::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "varying_type", PROPERTY_HINT_ENUM, "Float,Int,Vector2,Vector3,Vector4,Boolean,Transform"), "set_varying_type", "get_varying_type");
 }
 
+namespace {
+
+struct VaryingKind {
+	const char *glsl;
+	const char *zero;
+	VisualShaderNode::PortType port;
+};
+
+// One entry per varying type, in enum order.
+const VaryingKind *varying_kind(VisualShader::VaryingType in_type) {
+	static const VaryingKind kinds[VisualShader::VARYING_TYPE_MAX] = {
+		{ "float", "0.0", VisualShaderNode::PORT_TYPE_SCALAR },
+		{ "int", "0", VisualShaderNode::PORT_TYPE_SCALAR_INT },
+		{ "uint", "0u", VisualShaderNode::PORT_TYPE_SCALAR_UINT },
+		{ "vec2", "vec2(0.0)", VisualShaderNode::PORT_TYPE_VECTOR_2D },
+		{ "vec3", "vec3(0.0)", VisualShaderNode::PORT_TYPE_VECTOR_3D },
+		{ "vec4", "vec4(0.0)", VisualShaderNode::PORT_TYPE_VECTOR_4D },
+		{ "bool", "false", VisualShaderNode::PORT_TYPE_BOOLEAN },
+		{ "mat4", "mat4(1.0)", VisualShaderNode::PORT_TYPE_TRANSFORM },
+	};
+	return unsigned(in_type) < unsigned(VisualShader::VARYING_TYPE_MAX) ? &kinds[in_type] : nullptr;
+}
+
+} // namespace
+
 String VisualShaderNodeVarying::get_type_str() const {
-	switch (varying_type) {
-		case VisualShader::VARYING_TYPE_FLOAT:
-			return "float";
-		case VisualShader::VARYING_TYPE_INT:
-			return "int";
-		case VisualShader::VARYING_TYPE_UINT:
-			return "uint";
-		case VisualShader::VARYING_TYPE_VECTOR_2D:
-			return "vec2";
-		case VisualShader::VARYING_TYPE_VECTOR_3D:
-			return "vec3";
-		case VisualShader::VARYING_TYPE_VECTOR_4D:
-			return "vec4";
-		case VisualShader::VARYING_TYPE_BOOLEAN:
-			return "bool";
-		case VisualShader::VARYING_TYPE_TRANSFORM:
-			return "mat4";
-		default:
-			break;
-	}
-	return "";
+	const VaryingKind *kind = varying_kind(varying_type);
+	return kind ? kind->glsl : "";
 }
 
 VisualShaderNodeVarying::PortType VisualShaderNodeVarying::get_port_type(VisualShader::VaryingType in_type_arg, int in_port_arg) const {
-	switch (in_type_arg) {
-		case VisualShader::VARYING_TYPE_INT:
-			return PORT_TYPE_SCALAR_INT;
-		case VisualShader::VARYING_TYPE_UINT:
-			return PORT_TYPE_SCALAR_UINT;
-		case VisualShader::VARYING_TYPE_VECTOR_2D:
-			return in_port_arg == 0 ? PORT_TYPE_VECTOR_2D : PORT_TYPE_SCALAR;
-		case VisualShader::VARYING_TYPE_VECTOR_3D:
-			return in_port_arg == 0 ? PORT_TYPE_VECTOR_3D : PORT_TYPE_SCALAR;
-		case VisualShader::VARYING_TYPE_VECTOR_4D:
-			return in_port_arg == 0 ? PORT_TYPE_VECTOR_4D : PORT_TYPE_SCALAR;
-		case VisualShader::VARYING_TYPE_BOOLEAN:
-			return PORT_TYPE_BOOLEAN;
-		case VisualShader::VARYING_TYPE_TRANSFORM:
-			return PORT_TYPE_TRANSFORM;
-		default:
-			break;
+	const VaryingKind *kind = varying_kind(in_type_arg);
+	if (!kind) {
+		return PORT_TYPE_SCALAR;
 	}
-	return PORT_TYPE_SCALAR;
+	// Only the first port of a vector carries the vector. The others are its components.
+	const bool is_vector = in_type_arg >= VisualShader::VARYING_TYPE_VECTOR_2D && in_type_arg <= VisualShader::VARYING_TYPE_VECTOR_4D;
+	return is_vector && in_port_arg != 0 ? PORT_TYPE_SCALAR : kind->port;
 }
 
 void VisualShaderNodeVarying::set_varying_name(String in_varying_name) {
@@ -4619,40 +4160,12 @@ bool VisualShaderNodeVaryingGetter::has_output_port_preview(int in_port_arg) con
 }
 
 String VisualShaderNodeVaryingGetter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	String from = varying_name;
-
-	if (varying_name == "[None]" || in_for_preview) {
-		switch (varying_type) {
-			case VisualShader::VARYING_TYPE_FLOAT:
-				from = "0.0";
-				break;
-			case VisualShader::VARYING_TYPE_INT:
-				from = "0";
-				break;
-			case VisualShader::VARYING_TYPE_UINT:
-				from = "0u";
-				break;
-			case VisualShader::VARYING_TYPE_VECTOR_2D:
-				from = "vec2(0.0)";
-				break;
-			case VisualShader::VARYING_TYPE_VECTOR_3D:
-				from = "vec3(0.0)";
-				break;
-			case VisualShader::VARYING_TYPE_VECTOR_4D:
-				from = "vec4(0.0)";
-				break;
-			case VisualShader::VARYING_TYPE_BOOLEAN:
-				from = "false";
-				break;
-			case VisualShader::VARYING_TYPE_TRANSFORM:
-				from = "mat4(1.0)";
-				break;
-			default:
-				break;
-		}
-		return vformat("	%s = %s;\n", in_output_vars[0], from);
+	if (varying_name != "[None]" && !in_for_preview) {
+		return vformat("	%s = var_%s;\n", in_output_vars[0], varying_name);
 	}
-	return vformat("	%s = var_%s;\n", in_output_vars[0], from);
+	// Without a varying to read, the output gets a zero of the varying's type.
+	const VaryingKind *kind = varying_kind(varying_type);
+	return vformat("	%s = %s;\n", in_output_vars[0], kind ? String(kind->zero) : varying_name);
 }
 
 VisualShaderNodeVaryingGetter::VisualShaderNodeVaryingGetter() {
