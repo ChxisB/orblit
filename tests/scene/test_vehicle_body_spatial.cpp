@@ -104,6 +104,21 @@ TEST_CASE("[Stage][VehicleBody3D] Engine force drives a car forward in a straigh
 	CHECK(car.body->get_global_transform().basis.get_column(1).y > 0.99);
 }
 
+TEST_CASE("[Stage][VehicleBody3D] A car that parked until it fell asleep drives off again") {
+	Car car;
+	for (int i = 0; i < FRAMES; i++) {
+		step_frame();
+	}
+	REQUIRE(car.body->is_sleeping());
+
+	car.body->set_engine_force(60);
+	for (int i = 0; i < FRAMES; i++) {
+		step_frame();
+	}
+
+	CHECK(car.body->get_linear_velocity().length() > 5.0);
+}
+
 } // namespace TestVehicleBodySpatial
 
 #endif // MODULE_PHYSICS_SPATIAL_ENABLED

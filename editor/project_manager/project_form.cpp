@@ -18,6 +18,7 @@
 #include "editor/themes/editor_scale.h"
 #include "editor/version_control/editor_vcs_interface.h"
 #include "editor/widgets/editor_file_dialog.h"
+#include "scene/stage/http_request.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/check_box.h"
 #include "scene/ui/check_button.h"
@@ -65,6 +66,9 @@ void ProjectForm::_set_message(const String &in_msg_arg, MessageType in_type_arg
 }
 
 bool ProjectForm::is_ready() const {
+	if (_is_downloading()) {
+		return false;
+	}
 	BitField<InvalidStateFlag> blocking = invalid_state_flags;
 	if (mode == MODE_NEW && step != STEP_CREATE) {
 		// A step is held up only by its own checks, so Back never lands on a page that cannot go on.
@@ -135,6 +139,11 @@ void ProjectForm::choose_template(const String &in_id_arg) {
 }
 
 void ProjectForm::back() {
+	if (_is_downloading()) {
+		kit_request->cancel_request();
+		_validate_path();
+		emit_signal(CACHED_NAME("changed"));
+	}
 	_show_step(step - 1);
 }
 
@@ -623,6 +632,62 @@ void ProjectForm::_nonempty_confirmation_ok_pressed() {
 	submit();
 }
 
+String ProjectForm::_get_kit_zip(const String &in_id_arg) const {
+	return OS::get_singleton()->get_temp_path().path_join("orblit_starter_kit_" + in_id_arg + ".zip");
+}
+
+bool ProjectForm::_is_downloading() const {
+	return kit_request->get_http_client_status() != HTTPClient::STATUS_DISCONNECTED;
+}
+
+// A failed download can be tried again, so it warns and leaves the form ready, where an error would hold it until the path changes.
+void ProjectForm::_fail_download(const String &in_msg_arg) {
+	_set_message(in_msg_arg, MESSAGE_WARNING);
+	_show_step(STEP_DETAILS);
+}
+
+void ProjectForm::_ask_to_download() {
+	if (!download_confirmation) {
+		download_confirmation = heap_new(ConfirmationDialog);
+		download_confirmation->set_title(TTRC("Download the starter kit?"));
+		download_confirmation->set_text(TTRC("The network mode is offline. This starter kit is a project on GitHub, and creating it downloads the project once.\n\nThe network mode stays as it is."));
+		download_confirmation->get_ok_button()->set_text(TTRC("Download"));
+		download_confirmation->get_ok_button()->connect(SCENE_NAME(pressed), member_callable(this, &ProjectForm::_download_confirmation_ok_pressed));
+		add_child(download_confirmation);
+	}
+	download_confirmation->popup_centered();
+}
+
+void ProjectForm::_download_confirmation_ok_pressed() {
+	download_confirmed = true;
+	submit();
+}
+
+void ProjectForm::_download_kit() {
+	const bool online = int(GET_EDITOR_SETTING("network/connection/network_mode")) == EditorSettings::NETWORK_ONLINE;
+	if (!online && !download_confirmed) {
+		_ask_to_download();
+		return;
+	}
+	download_confirmed = false;
+	const String id = get_template_id();
+	kit_request->set_download_file(_get_kit_zip(id));
+	if (kit_request->request(ProjectTemplates::get_download_url(id)) != OK) {
+		_fail_download(TTRC("Couldn't start the download of the starter kit."));
+		return;
+	}
+	_set_message(TTRC("Downloading the starter kit..."), MESSAGE_WARNING);
+}
+
+void ProjectForm::_kit_downloaded(int in_result, int in_code, const PackedStringArray &in_headers, const PackedByteArray &in_body) {
+	if (in_result != HTTPRequest::RESULT_SUCCESS || in_code != 200) {
+		_fail_download(vformat(TTR("Couldn't download the starter kit (result %d, response %d). Check the connection and try again."), in_result, in_code));
+		return;
+	}
+	kit_ready_id = get_template_id();
+	submit();
+}
+
 // Over the length limit on purpose: each mode shares the early exits, and the ZIP paths have no tests to split it behind.
 void ProjectForm::submit() {
 	// Before we create a project, check that the target folder is empty.
@@ -640,9 +705,24 @@ void ProjectForm::submit() {
 		return;
 	}
 
+	// A starter kit is fetched first. Once its zip is here, it installs as any other zip does.
+	const String template_id = get_template_id();
+	const bool is_kit = mode == MODE_NEW && ProjectTemplates::is_download(template_id);
+	const bool has_zip = kit_ready_id == template_id;
+	// The zip serves one install, so a retry after a failure downloads it again.
+	kit_ready_id = String();
+	if (is_kit && !has_zip) {
+		_download_kit();
+		return;
+	}
+	const Mode kind = is_kit ? MODE_INSTALL : mode;
+	if (is_kit) {
+		zip_path = _get_kit_zip(template_id);
+	}
+
 	String path = project_path->get_text();
 
-	if (mode == MODE_NEW) {
+	if (kind == MODE_NEW) {
 		if (create_dir->is_pressed()) {
 			Ref<DirAccess> d = DirAccess::create(DirAccess::ACCESS_FILESYSTEM);
 			if (!d->dir_exists(path) && d->make_dir(path) != OK) {
@@ -728,7 +808,7 @@ void ProjectForm::submit() {
 	}
 
 	// Two cases for importing a ZIP.
-	switch (mode) {
+	switch (kind) {
 		case MODE_IMPORT: {
 			if (zip_path.is_empty()) {
 				break;
@@ -858,7 +938,7 @@ void ProjectForm::submit() {
 		} break;
 	}
 
-	if (mode == MODE_DUPLICATE) {
+	if (kind == MODE_DUPLICATE) {
 		Ref<DirAccess> dir = DirAccess::open(original_project_path);
 		Error err = FAILED;
 		if (dir.is_valid()) {
@@ -871,7 +951,7 @@ void ProjectForm::submit() {
 		}
 	}
 
-	if (mode == MODE_RENAME || mode == MODE_INSTALL || mode == MODE_DUPLICATE) {
+	if (kind == MODE_RENAME || kind == MODE_INSTALL || kind == MODE_DUPLICATE) {
 		// Load project.orblit as ConfigFile to set the new name.
 		ConfigFile cfg;
 		String project_orblit = path.path_join("project.orblit");
@@ -890,8 +970,13 @@ void ProjectForm::submit() {
 		}
 	}
 
+	if (is_kit) {
+		DirAccess::remove_absolute(zip_path);
+		zip_path = String();
+	}
+
 	emit_signal(CACHED_NAME("finished"));
-	if (mode == MODE_NEW || mode == MODE_IMPORT || mode == MODE_INSTALL) {
+	if (kind == MODE_NEW || kind == MODE_IMPORT || kind == MODE_INSTALL) {
 #ifdef ANDROID_ENABLED
 		// Create a .nomedia file to hide assets from media apps on Android.
 		// Android 11 has some issues with nomedia files, so it's disabled there. See GH-106479, GH-105399 for details.
@@ -909,9 +994,9 @@ void ProjectForm::submit() {
 		}
 #endif
 		emit_signal(CACHED_NAME("project_created"), path, mode == MODE_NEW || edit_check_box->is_pressed());
-	} else if (mode == MODE_DUPLICATE) {
+	} else if (kind == MODE_DUPLICATE) {
 		emit_signal(CACHED_NAME("project_duplicated"), original_project_path, path, edit_check_box->is_visible() && edit_check_box->is_pressed());
-	} else if (mode == MODE_RENAME) {
+	} else if (kind == MODE_RENAME) {
 		emit_signal(CACHED_NAME("projects_updated"));
 	}
 }
@@ -1167,19 +1252,42 @@ Button *ProjectForm::_add_renderer_card(HBoxContainer *in_row_arg, const Rendere
 	return card;
 }
 
-void ProjectForm::_build_template_step() {
-	template_container = heap_new(VBoxContainer);
-	add_child(template_container);
-	template_button_group.instantiate();
+HFlowContainer *ProjectForm::_add_template_section(const char *in_title, const char *in_note) {
+	VBoxContainer *section = heap_new(VBoxContainer);
+	section->add_theme_constant_override("separation", 0);
+	template_container->add_child(section);
+
+	Label *title = heap_new(Label);
+	title->set_theme_type_variation("TemplateSectionTitle");
+	title->set_text(in_title);
+	section->add_child(title);
+
+	Label *note = heap_new(Label);
+	note->set_theme_type_variation("TemplateSectionNote");
+	note->set_text(in_note);
+	note->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	section->add_child(note);
 
 	HFlowContainer *grid = heap_new(HFlowContainer);
 	grid->add_theme_constant_override("h_separation", EDSCALE_RND(12));
 	grid->add_theme_constant_override("v_separation", EDSCALE_RND(12));
-	template_container->add_child(grid);
+	section->add_child(grid);
+	return grid;
+}
+
+void ProjectForm::_build_template_step() {
+	template_container = heap_new(VBoxContainer);
+	template_container->add_theme_constant_override("separation", EDSCALE_RND(28));
+	add_child(template_container);
+	template_button_group.instantiate();
+
+	HFlowContainer *basics = _add_template_section(TTRC("Basics"), TTRC("Start from an empty scene or a small level."));
+	HFlowContainer *demos = _add_template_section(TTRC("Demo games"), TTRC("Finished games to play, then open and change. Each one downloads from GitHub when you create the project."));
 
 	for (int i = 0; i < ProjectTemplates::get_count(); i++) {
-		ProjectTemplateCard *card = heap_new(ProjectTemplateCard(ProjectTemplates::get_entry(i), template_button_group));
-		grid->add_child(card);
+		const ProjectTemplates::Entry &entry = ProjectTemplates::get_entry(i);
+		ProjectTemplateCard *card = heap_new(ProjectTemplateCard(entry, template_button_group));
+		(entry.repo == nullptr ? basics : demos)->add_child(card);
 		template_cards.push_back(card);
 	}
 	template_cards[0]->get_button()->set_pressed(true);
@@ -1394,4 +1502,11 @@ ProjectForm::ProjectForm() {
 
 	dialog_error = heap_new(AcceptDialog);
 	add_child(dialog_error);
+
+	kit_request = heap_new(HTTPRequest);
+	kit_request->set_https_proxy(GET_EDITOR_SETTING("network/http_proxy/host"), GET_EDITOR_SETTING("network/http_proxy/port"));
+	// The largest kit is about 150 MB, so a slow line needs minutes.
+	kit_request->set_timeout(900.0);
+	add_child(kit_request);
+	kit_request->connect("request_completed", member_callable(this, &ProjectForm::_kit_downloaded));
 }
