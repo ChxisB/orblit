@@ -217,6 +217,8 @@ public:
 	};
 
 private:
+	friend class EditorNodeBuilder;
+	friend class EditorSceneReloader;
 	friend class EditorSceneTabs;
 
 	enum {
@@ -529,6 +531,40 @@ private:
 	void _menu_confirm_current();
 	void _menu_option_confirm(int in_option, bool in_confirmed);
 	bool _is_script_file_in_view() const;
+	bool _try_save_script_in_view(int in_option);
+	void _project_menu_option(int in_option, bool in_confirmed);
+	void _editor_menu_option(int in_option);
+	void _help_menu_option(int in_option);
+	void _popup_scene_open_dialog(const String &in_title);
+	void _popup_quick_open(const StringName &in_base_type);
+	void _open_previous_scene();
+	void _close_scene_tabs(int in_first, int in_except, int in_menu_option);
+	bool _save_open_scene(int in_option);
+	void _begin_save_scene_as(int in_option);
+	void _save_data_of_rootless_scene(int in_option);
+	void _popup_save_scene_as_dialog(const Entity &in_scene);
+	void _set_tab_scene_as_main();
+	void _run_tab_scene();
+	void _show_tab_scene_in_filesystem();
+	String _describe_history_step(bool in_undo, int in_history_id, const String &in_action) const;
+	void _undo_with_log();
+	void _redo_with_log();
+	void _reload_saved_scene(bool in_confirmed);
+	static String _get_unsaved_scene_dialog_text(const String &in_scene_filename, uint64_t in_opened_timestamp);
+	void _set_update_spinner_setting(const String &in_key, const Variant &in_value);
+	void _popup_pack_as_zip();
+	void _start_android_setup(bool in_confirmed);
+	void _download_project_source();
+	void _toggle_fullscreen();
+	void _open_about();
+	void _close_editor_option(int in_option, bool in_confirmed);
+	bool _try_finish_pending_step();
+	bool _ask_to_stop_running(bool in_restart);
+	void _ask_to_save_before_closing(int in_option, bool in_restart);
+	void _ask_to_save_other_data(bool in_restart);
+	String _describe_unsaved_scenes(int in_option, bool in_restart);
+	void _popup_stop_confirmation(const String &in_text, bool in_restart);
+	void _popup_save_confirmation(const String &in_text, bool in_restart);
 
 	void _android_build_source_selected(const String &in_file);
 	void _android_export_preset_selected(int in_index);
@@ -565,6 +601,36 @@ private:
 	void _load_editor_plugin_states_from_config(const Ref<ConfigFile> &in_config_file);
 	void _update_title();
 	void _update_unsaved_cache();
+	void _toggle_selected_visibility();
+	[[nodiscard]] bool _run_global_shortcut(const Ref<InputEvent> &in_event);
+	void _update_chrome_theme();
+	Ref<Image> _capture_editor_image();
+	void _hook_extension_plugins();
+	EditorPlugin *_create_addon_plugin(const String &in_addon, const String &in_addon_path, const String &in_script_name);
+	void _retire_plugin(EditorPlugin *in_plugin);
+	void _retire_unused_plugins(const ObjectID &in_owner_id, const Vector<EditorPlugin *> &in_still_used);
+	[[nodiscard]] bool _take_plugin_from_other_owners(EditorPlugin *in_plugin, const ObjectID &in_owner_id);
+	void _set_main_scene_from_dialog(const String &in_file);
+	void _apply_scene_save_dialog(const String &in_file);
+	void _apply_mesh_library_export(const String &in_file);
+	void _apply_resource_save_dialog(const String &in_file);
+	void _apply_layout_save(const String &in_name);
+	void _apply_layout_delete(const String &in_name);
+	Error _run_deferred_export(const String &in_preset_name, String &out_message);
+	Error _export_data_pack(const Ref<EditorExportPlatform> &in_platform, const Ref<EditorExportPreset> &in_preset, const String &in_path);
+	Error _export_full_project(const Ref<EditorExportPlatform> &in_platform, const Ref<EditorExportPreset> &in_preset, const String &in_path);
+	void _on_translation_changed();
+	void _advance_update_spinner();
+	void _on_frame();
+	void _on_enter_stage();
+	void _on_exit_stage();
+	void _record_default_bottom_docks();
+	void _save_project_after_open();
+	void _on_start();
+	void _on_focus_in();
+	void _on_focus_out();
+	void _refresh_file_extension_sets();
+	void _on_editor_settings_changed();
 	void _version_control_menu_option(int in_idx_arg);
 	void _close_messages();
 	void _show_messages();
@@ -586,6 +652,8 @@ private:
 	void _save_all_scenes();
 	int _next_unsaved_scene(bool in_valid_filename, int in_start = 0);
 	void _discard_changes(const String &in_str = String());
+	void _finish_tab_close();
+	String _describe_unsaved_scene(int in_tab);
 	void _scene_tab_closed(int in_tab);
 	void _cancel_close_scene_tab();
 	void _cancel_confirmation();
@@ -636,7 +704,9 @@ private:
 	void _save_edited_subresources(Entity *scene, HashMap<Ref<Resource>, bool> &processed, int32_t flags);
 	void _mark_unsaved_scenes();
 
-	void _find_node_types(Entity *in_node_arg, int &count_2d, int &count_3d);
+	void _write_scene_thumbnail(const String &in_file, int in_idx_arg);
+	Ref<Image> _capture_scene_image(int in_count_2d, int in_count_3d);
+	void _finish_scene_save(Entity *in_scene, const String &in_file, int in_idx);
 	void _save_scene_with_preview(String in_file, int in_idx_arg = -1);
 	void _close_save_scene_progress();
 
@@ -650,6 +720,8 @@ private:
 	Dictionary _get_main_scene_state();
 	void _set_main_scene_state(const Dictionary &in_state_arg);
 	Ref<ConfigFile> _load_scene_config(const String &in_scene_path);
+	Error _load_scene_resource(const String &in_path, bool in_ignore_broken_deps, Ref<Prefab> &out_prefab);
+	void _attach_loaded_scene(Entity *in_scene, const Ref<Prefab> &in_prefab, const String &in_path);
 
 	void _save_editor_layout();
 	void _load_editor_layout();
@@ -684,6 +756,8 @@ private:
 	bool _is_class_editor_disabled_by_feature_profile(const StringName &in_class);
 
 	Ref<Texture2D> _get_class_or_script_icon(const String &in_class, const String &in_script_path, const String &in_fallback = "", bool in_fallback_script_to_theme = false, bool in_skip_fallback_virtual = false);
+	Ref<Texture2D> _get_theme_class_icon(const String &in_class, const String &in_fallback, bool in_skip_fallback_virtual);
+	static void _log_io_message(const StringName &in_icon, const String &in_text);
 
 	void _pick_main_scene_custom_action(const String &in_custom_action_name);
 
@@ -709,6 +783,10 @@ private:
 		MENU_TYPE_FULL,
 	};
 	MenuType menu_type = MENU_TYPE_NONE;
+	MenuType _wanted_menu_type() const;
+	void _destroy_main_menu();
+	void _create_compact_main_menu();
+	void _create_main_menu_bar();
 	Vector<PopupMenu *> main_menu_items;
 
 	void _build_file_menu(bool in_dark_mode);
@@ -994,6 +1072,7 @@ public:
 	void reload_scene(const String &in_path);
 
 	void find_all_instances_inheriting_path_in_node(Entity *in_root, Entity *in_node_arg, const String &in_instance_path, HashSet<Entity *> &in_instance_list);
+	void _collect_instance_changes(Entity *in_scene_root, HashSet<Entity *> &in_instances, const String &in_path, SceneModificationsEntry &io_changes);
 	void preload_reimporting_with_path_in_edited_scenes(const List<String> &in_scenes);
 	void reload_instances_with_path_in_edited_scenes();
 
