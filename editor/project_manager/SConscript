@@ -3,26 +3,12 @@ from dist.utility.scons_hints import *
 
 Import("env")
 
-import os
-
 import project_manager_builders
 
 env.CommandNoCache(
     "#editor/project_manager/launcher_art.gen.h",
     "#editor/project_manager/launcher_art.jpg",
     env.Run(project_manager_builders.make_launcher_art),
-)
-
-# Every file of every demo project. Hidden folders are what opening one leaves behind.
-demo_files = []
-for folder, folders, names in os.walk(env.Dir("#demos").abspath):
-    folders[:] = sorted(name for name in folders if not name.startswith("."))
-    demo_files += [env.File(os.path.join(folder, name)) for name in sorted(names) if not name.startswith(".")]
-
-env.CommandNoCache(
-    "#editor/project_manager/demo_files.gen.h",
-    demo_files,
-    env.Run(project_manager_builders.make_demo_files),
 )
 
 env.add_source_files(env.editor_sources, "*.cpp")

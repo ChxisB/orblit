@@ -21,6 +21,7 @@ TEST_FORCE_LINK(test_editor_new_project)
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
+#include "scene/stage/http_request.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
@@ -30,6 +31,8 @@ TEST_FORCE_LINK(test_editor_new_project)
 #include "scene/ui/scroll_container.h"
 #include "tests/signal_watcher.h"
 #include "tests/test_utils.h"
+
+#include "modules/zip/zip_packer.h"
 
 class TestProjectFormAccessor {
 public:
@@ -46,6 +49,14 @@ public:
 	static void set_path(ProjectForm *in_form, const String &in_path) { in_form->project_path->set_text(in_path); }
 	static bool is_message_visible(ProjectForm *in_form) { return in_form->msg->is_visible(); }
 	static void validate(ProjectForm *in_form) { in_form->_validate_path(); }
+	static String kit_zip(ProjectForm *in_form, const String &in_id_arg) { return in_form->_get_kit_zip(in_id_arg); }
+	static void finish_download(ProjectForm *in_form, int in_result, int in_code) {
+		in_form->kit_request->emit_signal("request_completed", in_result, in_code, PackedStringArray(), PackedByteArray());
+	}
+	static String kit_ready(ProjectForm *in_form) { return in_form->kit_ready_id; }
+	static bool is_downloading(ProjectForm *in_form) { return in_form->_is_downloading(); }
+	static bool is_download_asked(ProjectForm *in_form) { return in_form->download_confirmation != nullptr && in_form->download_confirmation->is_visible(); }
+	static void agree_to_download(ProjectForm *in_form) { in_form->download_confirmation->get_ok_button()->emit_signal(SCENE_NAME(pressed)); }
 
 private:
 	static void _set(ProjectForm *in_form, ProjectForm::InvalidStateFlag p_flag, bool in_on) {
@@ -311,6 +322,105 @@ TEST_CASE("[Editor][NewProject] A project made from a template holds the templat
 	for (const char *file : { "project.orblit", "main.oscn", "icon.svg", ".editorconfig" }) {
 		DirAccess::remove_file_or_error(folder.path_join(file));
 	}
+	DirAccess::remove_absolute(folder);
+}
+
+// What GitHub serves for a repository: one folder named after the repository and its branch.
+static void add_to_zip(const Ref<ZIPPacker> &in_packer, const String &in_name_arg, const String &in_text) {
+	REQUIRE(in_packer->start_file(in_name_arg) == OK);
+	REQUIRE(in_packer->write_file(in_text.to_utf8_buffer()) == OK);
+	REQUIRE(in_packer->close_file() == OK);
+}
+
+TEST_CASE("[Editor][NewProject] A starter kit installs from its downloaded zip under the typed name") {
+	const String folder = TestUtils::get_temp_path("new_project_kit");
+	DirAccess::make_dir_recursive_absolute(folder);
+
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	form->choose_template("drone_yard");
+	TestProjectFormAccessor::set_name(form, "Yard Test");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+
+	const String zip = TestProjectFormAccessor::kit_zip(form, "drone_yard");
+	Ref<ZIPPacker> packer;
+	packer.instantiate();
+	REQUIRE(packer->open(zip, ZIPPacker::APPEND_CREATE) == OK);
+	add_to_zip(packer, "drone-yard-main/project.orblit", "config_version=5\n\n[application]\n\nconfig/name=\"Drone yard\"\n");
+	add_to_zip(packer, "drone-yard-main/main.oscn", "scene");
+	add_to_zip(packer, "drone-yard-main/sounds/shot.wav", "sound");
+	REQUIRE(packer->close() == OK);
+
+	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_SUCCESS, 200);
+
+	CHECK(FileAccess::exists(folder.path_join("main.oscn")));
+	CHECK(FileAccess::exists(folder.path_join("sounds/shot.wav")));
+	CHECK_FALSE(DirAccess::dir_exists_absolute(folder.path_join("drone-yard-main")));
+	CHECK_MESSAGE(TestProjectFormAccessor::kit_ready(form).is_empty(), "The zip serves one install.");
+	CHECK_FALSE(FileAccess::exists(zip));
+
+	Ref<ConfigFile> config;
+	config.instantiate();
+	REQUIRE(config->load(folder.path_join("project.orblit")) == OK);
+	CHECK(String(config->get_value("application", "config/name")) == "Yard Test");
+
+	heap_delete(form);
+	for (const char *file : { "project.orblit", "main.oscn", "sounds/shot.wav" }) {
+		DirAccess::remove_file_or_error(folder.path_join(file));
+	}
+	DirAccess::remove_absolute(folder.path_join("sounds"));
+	DirAccess::remove_absolute(folder);
+}
+
+TEST_CASE("[Editor][NewProject] A download that fails warns, keeps the form ready and installs nothing") {
+	const String folder = TestUtils::get_temp_path("new_project_kit_failed");
+	DirAccess::make_dir_recursive_absolute(folder);
+
+	ProjectForm *form = heap_new(ProjectForm);
+	form->set_mode(ProjectForm::MODE_NEW);
+	form->choose_template("night_ridge");
+	TestProjectFormAccessor::set_name(form, "Failed Test");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+
+	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_SUCCESS, 404);
+	CHECK(form->get_step() == ProjectForm::STEP_DETAILS);
+	CHECK(TestProjectFormAccessor::is_message_visible(form));
+	CHECK_MESSAGE(form->is_ready(), "A failed download can be tried again without editing a field.");
+	CHECK(TestProjectFormAccessor::kit_ready(form).is_empty());
+
+	TestProjectFormAccessor::finish_download(form, HTTPRequest::RESULT_CANT_CONNECT, 0);
+	CHECK(form->is_ready());
+	CHECK_FALSE(FileAccess::exists(folder.path_join("project.orblit")));
+
+	heap_delete(form);
+	DirAccess::remove_absolute(folder);
+}
+
+TEST_CASE("[Editor][NewProject] An offline editor asks before it fetches a starter kit") {
+	const String folder = TestUtils::get_temp_path("new_project_kit_offline");
+	DirAccess::make_dir_recursive_absolute(folder);
+	const Variant old_mode = EditorSettings::get_singleton()->get("network/connection/network_mode");
+	EditorSettings::get_singleton()->set_manually("network/connection/network_mode", EditorSettings::NETWORK_OFFLINE);
+
+	ProjectForm *form = heap_new(ProjectForm);
+	Stage::get_singleton()->get_root()->add_child(form);
+	form->set_mode(ProjectForm::MODE_NEW);
+	form->choose_template("quay_clash");
+	TestProjectFormAccessor::set_name(form, "Offline Test");
+	TestProjectFormAccessor::set_path(form, folder);
+	TestProjectFormAccessor::show_step(form, ProjectForm::STEP_CREATE);
+	form->next();
+
+	CHECK(TestProjectFormAccessor::is_download_asked(form));
+	CHECK_FALSE(TestProjectFormAccessor::is_downloading(form));
+	CHECK(form->get_step() == ProjectForm::STEP_CREATE);
+	CHECK_FALSE(FileAccess::exists(folder.path_join("project.orblit")));
+	CHECK_MESSAGE(int(EditorSettings::get_singleton()->get("network/connection/network_mode")) == EditorSettings::NETWORK_OFFLINE, "The setting stays as it was.");
+
+	heap_delete(form);
+	EditorSettings::get_singleton()->set_manually("network/connection/network_mode", old_mode);
 	DirAccess::remove_absolute(folder);
 }
 
