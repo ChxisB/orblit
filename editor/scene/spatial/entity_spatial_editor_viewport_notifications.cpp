@@ -127,7 +127,7 @@ void Entity3DEditorViewport::_on_translation_changed() {
 	}
 }
 
-// A debug draw mode that the current renderer cannot show stays in the menu, greyed out with the reason.
+// A debug draw mode that the current renderer cannot show stays in the menu, grayed out with the reason.
 void Entity3DEditorViewport::_refresh_display_item(int in_index, const Array &in_item_data) {
 	const SupportedRenderingMethods rendering_methods = in_item_data[0];
 	const String base_tooltip = in_item_data[1];
@@ -376,7 +376,7 @@ void Entity3DEditorViewport::_update_frame_time_panel() {
 	const double gpu_time = MAX(0.01, EntityViewportMetrics::push_frame_sample(gpu_time_history, gpu_time_history_index, FRAME_TIME_HISTORY, RS::get_singleton()->viewport_get_measured_render_time_gpu(viewport_rid)));
 	const double fps = 1000.0 / gpu_time;
 
-	// Colours go from good to bad around the middle point at 15 ms, or 60 FPS.
+	// Colors go from good to bad around the middle point at 15 ms, or 60 FPS.
 	_set_timing_label(cpu_time_label, vformat(TTR("CPU Time: %s ms"), rtos(cpu_time).pad_decimals(2)), Math::remap(cpu_time, 0, WORST_FRAME_MS, 0, 1));
 	_set_timing_label(gpu_time_label, vformat(TTR("GPU Time: %s ms"), rtos(gpu_time).pad_decimals(2)), Math::remap(gpu_time, 0, WORST_FRAME_MS, 0, 1));
 	_set_timing_label(fps_label, vformat(TTR("FPS: %d"), fps), Math::remap(fps, 110, 10, 0, 1));

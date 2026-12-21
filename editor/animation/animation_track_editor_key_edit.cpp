@@ -1,9 +1,9 @@
 /**************************************************************************/
 /*  animation_track_editor_key_edit.cpp                                   */
 
+#include "animation_key_edit_support.h"
 #include "animation_track_editor.h"
 
-#include "animation_key_edit_support.h"
 #include "core/error/error_macros.h"
 #include "core/object/class_registry.h"
 #include "core/string/translation_system.h"
@@ -482,7 +482,9 @@ void AnimationMultiTrackKeyEdit::_get_property_list(List<PropertyInfo> *in_list_
 		}
 		for (const float &ofs : entry.value) {
 			const int key = animation->track_find_key(track, ofs, Animation::FIND_MODE_APPROX);
-			RETURN_IF(key == -1);
+			if (key == -1) {
+				return;
+			}
 			if (shape.first_key < 0) {
 				shape.first_key = key;
 			}

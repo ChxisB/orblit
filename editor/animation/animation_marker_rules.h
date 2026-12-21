@@ -3,9 +3,9 @@
 
 #pragma once
 
+#include "core/containers/vector.h"
 #include "core/math/rect2.h"
 #include "core/string/ustring.h"
-#include "core/containers/vector.h"
 #include "scene/resources/animation.h"
 
 // The arithmetic behind the marker row: where a marker sits, which one a click hits and how far a drag moves.

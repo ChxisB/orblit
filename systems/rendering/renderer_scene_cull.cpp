@@ -1985,7 +1985,7 @@ void rotate_to_world(Color (&io_sh)[9], Basis in_rotation) {
 	}
 }
 
-// The weight falls off toward the edge of the lightmap volume so neighbouring lightmaps fade into each other.
+// The weight falls off toward the edge of the lightmap volume so neighboring lightmaps fade into each other.
 real_t edge_weight(const Vector3 &in_inner_pos) {
 	real_t weight = MAX(Math::abs(in_inner_pos.x), MAX(Math::abs(in_inner_pos.y), Math::abs(in_inner_pos.z)));
 	// Make blend more rounded.

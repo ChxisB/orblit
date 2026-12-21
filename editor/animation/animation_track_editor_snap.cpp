@@ -1,9 +1,9 @@
 /**************************************************************************/
 /*  animation_track_editor_snap.cpp                                       */
 
+#include "animation_timeline_math.h"
 #include "animation_track_editor.h"
 
-#include "animation_timeline_math.h"
 #include "core/input/input.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/settings/editor_settings.h"

@@ -22,7 +22,7 @@ InsertCandidate make_candidate(Animation::TrackType in_type, Variant::Type in_va
 	return candidate;
 }
 
-TEST_CASE("[Editor] Numbers, vectors and colours can be curves") {
+TEST_CASE("[Editor] Numbers, vectors and colors can be curves") {
 	CHECK(is_bezier_value_type(Variant::FLOAT));
 	CHECK(is_bezier_value_type(Variant::VECTOR3));
 	CHECK(is_bezier_value_type(Variant::COLOR));

@@ -1,9 +1,9 @@
 /**************************************************************************/
 /*  animation_marker_edit_actions.cpp                                     */
 
+#include "animation_key_history.h"
 #include "animation_track_editor.h"
 
-#include "animation_key_history.h"
 #include "core/error/error_macros.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/docks/inspector_dock.h"

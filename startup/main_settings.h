@@ -24,5 +24,5 @@ void define_power_settings();
 // How much the debugger may send to the editor.
 void define_debugger_limit_settings();
 
-// The iOS window behaviour.
+// The iOS window behavior.
 void define_ios_window_settings();

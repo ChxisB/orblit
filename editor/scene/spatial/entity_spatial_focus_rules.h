@@ -6,10 +6,10 @@
 #include "core/math/aabb.h"
 #include "core/math/vector3.h"
 
-// The maths that frames the selection in a 3D viewport. Nothing here reads the scene.
+// The math that frames the selection in a 3D viewport. Nothing here reads the scene.
 namespace EntityFocusRules {
 
-// The centre of a set of points. A point that is not finite is skipped so one bad node cannot send the camera away.
+// The center of a set of points. A point that is not finite is skipped so one bad node cannot send the camera away.
 class PointAverage {
 	Vector3 sum;
 	int count = 0;

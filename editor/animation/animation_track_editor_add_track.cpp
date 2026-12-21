@@ -1,9 +1,9 @@
 /**************************************************************************/
 /*  animation_track_editor_add_track.cpp                                  */
 
+#include "animation_insert_rules.h"
 #include "animation_track_editor.h"
 
-#include "animation_insert_rules.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"

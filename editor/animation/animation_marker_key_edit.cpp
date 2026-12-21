@@ -1,9 +1,9 @@
 /**************************************************************************/
 /*  animation_marker_key_edit.cpp                                         */
 
+#include "animation_key_history.h"
 #include "animation_track_editor.h"
 
-#include "animation_key_history.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_undo_redo_manager.h"
 

@@ -47,12 +47,12 @@ TEST_CASE("[OSUnix] Standard handle types") {
 }
 
 TEST_CASE("[OSUnix] Text from bytes") {
-	const String valid = unix_text_from_bytes("caf\xc3\xa9");
+	const String valid = unix_text_from_bytes("bar\xc3\xa9");
 	CHECK(valid.length() == 4);
 	CHECK(valid[3] == 0xe9);
 
 	// A lone 0xE9 is not UTF-8, so it is read as Latin-1.
-	const String latin = unix_text_from_bytes("caf\xe9");
+	const String latin = unix_text_from_bytes("bar\xe9");
 	CHECK(latin.length() == 4);
 	CHECK(latin[3] == 0xe9);
 
@@ -170,12 +170,12 @@ TEST_CASE("[OSUnix] Conversion between encodings") {
 	}
 
 	PackedByteArray latin;
-	for (const uint8_t byte : { uint8_t('c'), uint8_t('a'), uint8_t('f'), uint8_t(0xe9) }) {
+	for (const uint8_t byte : { uint8_t('b'), uint8_t('a'), uint8_t('r'), uint8_t(0xe9) }) {
 		latin.push_back(byte);
 	}
 	LocalVector<char> utf8;
 	REQUIRE(iconv.to_utf8("ISO-8859-1", latin, utf8));
-	CHECK(String::utf8(utf8.ptr(), utf8.size()) == String::utf8("caf\xc3\xa9"));
+	CHECK(String::utf8(utf8.ptr(), utf8.size()) == String::utf8("bar\xc3\xa9"));
 
 	// One byte that needs two bytes of output used to stall the conversion.
 	PackedByteArray single;
@@ -188,7 +188,7 @@ TEST_CASE("[OSUnix] Conversion between encodings") {
 	CHECK(utf8.size() == 0);
 
 	PackedByteArray bytes;
-	REQUIRE(iconv.from_utf8("ISO-8859-1", String::utf8("caf\xc3\xa9"), bytes));
+	REQUIRE(iconv.from_utf8("ISO-8859-1", String::utf8("bar\xc3\xa9"), bytes));
 	// The terminating zero is converted as well.
 	REQUIRE(bytes.size() == 5);
 	CHECK(bytes[3] == 0xe9);

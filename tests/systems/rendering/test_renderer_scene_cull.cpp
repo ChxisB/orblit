@@ -6,9 +6,8 @@
 
 TEST_FORCE_LINK(test_renderer_scene_cull)
 
-#include "tests/test_tools.h"
-
 #include "systems/rendering/rendering_system.h"
+#include "tests/test_tools.h"
 
 namespace TestRendererSceneCull {
 

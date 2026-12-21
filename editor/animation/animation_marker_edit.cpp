@@ -10,12 +10,12 @@
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "scene/stage/window.h"
 #include "scene/ui/color_picker.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 #include "scene/ui/popup_menu.h"
-#include "scene/stage/window.h"
 
 // How marker names are written under their key.
 struct AnimationMarkerEdit::LabelStyle {

@@ -49,7 +49,7 @@ TEST_CASE("[Editor] The overlap probe ignores the pivot and the flip") {
 	CHECK(get_scaled_time(6, scale) == doctest::Approx(2));
 }
 
-TEST_CASE("[Editor] Easing adds keys between two neighbours") {
+TEST_CASE("[Editor] Easing adds keys between two neighbors") {
 	EaseSettings settings;
 	settings.step = 0.25;
 

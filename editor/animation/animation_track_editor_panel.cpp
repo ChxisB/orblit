@@ -2,8 +2,8 @@
 /*  animation_track_editor_panel.cpp                                      */
 
 #include "animation_track_editor.h"
-
 #include "animation_track_rules.h"
+
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"

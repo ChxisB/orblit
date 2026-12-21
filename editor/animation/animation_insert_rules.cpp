@@ -4,6 +4,7 @@
 #include "animation_insert_rules.h"
 
 #include "animation_track_rules.h"
+
 #include "core/string/translation_system.h"
 
 namespace AnimationInsertRules {

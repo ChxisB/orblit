@@ -1,10 +1,10 @@
 /**************************************************************************/
 /*  animation_track_editor_insert.cpp                                     */
 
-#include "animation_track_editor.h"
-
 #include "animation_insert_rules.h"
+#include "animation_track_editor.h"
 #include "animation_track_rules.h"
+
 #include "core/input/input.h"
 #include "core/io/file_access.h"
 #include "editor/animation/animation_player_editor_plugin.h"

@@ -1,13 +1,13 @@
 /**************************************************************************/
 /*  animation_track_editor_edit_menu.cpp                                  */
 
-#include "animation_track_editor.h"
-
 #include "animation_cleanup.h"
 #include "animation_key_history.h"
 #include "animation_key_ops.h"
 #include "animation_timeline_math.h"
+#include "animation_track_editor.h"
 #include "animation_track_rules.h"
+
 #include "core/input/input.h"
 #include "editor/animation/animation_bezier_editor.h"
 #include "editor/animation/animation_player_editor_plugin.h"
@@ -354,7 +354,7 @@ void AnimationTrackEditor::_queue_track_easing(EditorUndoRedoManager *in_history
 
 	Vector<TimedValue> generated;
 	for (int i = 0; i + 1 < in_keys.size(); i++) {
-		// Only keys that are neighbours on the track are eased between.
+		// Only keys that are neighbors on the track are eased between.
 		if (in_keys[i] + 1 != in_keys[i + 1]) {
 			continue;
 		}

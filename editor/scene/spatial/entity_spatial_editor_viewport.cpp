@@ -208,7 +208,7 @@ void Entity3DEditorViewport::_draw_guides() {
 void Entity3DEditorViewport::_update_centered_labels() {
 	for (Label *label : { cinema_label, locked_label }) {
 		if (label->is_visible()) {
-			// The label grows from the middle, so the offset puts its centre on the anchor.
+			// The label grows from the middle, so the offset puts its center on the anchor.
 			label->reset_size();
 			label->set_anchor_and_offset(SIDE_LEFT, 0.5f, -label->get_size().width / 2.0f);
 		}

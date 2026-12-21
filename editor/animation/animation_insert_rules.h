@@ -11,7 +11,7 @@
 // which value types can be curves, when to ask, and which nodes a track can point to.
 namespace AnimationInsertRules {
 
-// Numbers, vectors, planes, quaternions and colours can be split into bezier tracks.
+// Numbers, vectors, planes, quaternions and colors can be split into bezier tracks.
 Vector<Variant::Type> get_bezier_value_types();
 bool is_bezier_value_type(Variant::Type in_type);
 

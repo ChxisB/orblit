@@ -2,8 +2,8 @@
 /*  animation_track_edit_group.cpp                                        */
 
 #include "animation_track_editor.h"
-
 #include "animation_track_overlays.h"
+
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"

@@ -2,9 +2,9 @@
 /*  animation_track_edit.cpp                                              */
 
 #include "animation_track_editor.h"
-
 #include "animation_track_overlays.h"
 #include "animation_track_rules.h"
+
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/string/translation_system.h"
@@ -242,7 +242,7 @@ void AnimationTrackEdit::_draw_name_column(const RowStyle &in_style) {
 void AnimationTrackEdit::_draw_keys(const RowStyle &in_style) {
 	const float scale = timeline->get_zoom_scale();
 
-	// A key being moved may pass its neighbours, so the draw order follows screen position and not the index.
+	// A key being moved may pass its neighbors, so the draw order follows screen position and not the index.
 	Vector<Pair<float, int>> by_screen_position;
 	for (int i = 0; i < animation->track_get_key_count(track); i++) {
 		float time_offset = animation->track_get_key_time(track, i) - timeline->get_value();
@@ -457,7 +457,7 @@ void AnimationTrackEdit::draw_key_link(int in_index_from, int in_index_to, float
 	if (animation->track_get_type(get_track()) == Animation::TrackType::TYPE_METHOD) {
 		return;
 	}
-	// Only equal neighbours are linked, which shows that the value holds between them.
+	// Only equal neighbors are linked, which shows that the value holds between them.
 	if (animation->track_get_key_value(get_track(), in_index_from) != animation->track_get_key_value(get_track(), in_index_to)) {
 		return;
 	}

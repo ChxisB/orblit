@@ -19,13 +19,13 @@ TEST_CASE("[Editor] No points give the origin") {
 	CHECK(average.get_center() == Vector3());
 }
 
-TEST_CASE("[Editor] One point is its own centre") {
+TEST_CASE("[Editor] One point is its own center") {
 	PointAverage average;
 	average.add(Vector3(1, 2, 3));
 	CHECK(average.get_center() == Vector3(1, 2, 3));
 }
 
-TEST_CASE("[Editor] Points that are not finite are left out of the centre") {
+TEST_CASE("[Editor] Points that are not finite are left out of the center") {
 	PointAverage average;
 	average.add(Vector3(2, 0, 0));
 	average.add(Vector3(Math::INF, 0, 0));

@@ -49,7 +49,7 @@ void drop_at(const Point2i &in_position) {
 	release_at(in_position);
 }
 
-// Mouse gestures on a character cell. The offset moves the pointer right of the cell centre.
+// Mouse gestures on a character cell. The offset moves the pointer right of the cell center.
 void press_cell(const TextEdit *in_edit, int in_line, int in_column, int in_offset = 2) {
 	press_at(point_at(in_edit, in_line, in_column, in_offset));
 }
@@ -376,7 +376,6 @@ TEST_CASE("[Stage][TextEdit] text entry") {
 				EXPECT_CARET_COLUMN(text_edit, 0);
 				EXPECT_EDIT_EMITTED(SIGNAL_TEXT_SET | SIGNAL_LINES_EDITED, lines_edited_clear_args);
 				EXPECT_SILENT(SIGNAL_TEXT_CHANGED | SIGNAL_CARET_CHANGED);
-
 			}
 
 			text_edit->undo();
@@ -395,7 +394,6 @@ TEST_CASE("[Stage][TextEdit] text entry") {
 				EXPECT_CARET_COLUMN(text_edit, 0);
 				EXPECT_EDIT_EMITTED(SIGNAL_TEXT_SET | SIGNAL_LINES_EDITED | SIGNAL_CARET_CHANGED, lines_edited_args);
 				EXPECT_SILENT(SIGNAL_TEXT_CHANGED);
-
 			}
 
 			text_edit->undo();
