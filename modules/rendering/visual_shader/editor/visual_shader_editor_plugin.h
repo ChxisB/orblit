@@ -24,6 +24,7 @@ class Environment;
 class FilterLineEdit;
 class GraphElement;
 class GraphFrame;
+class HSplitContainer;
 class HFlowContainer;
 class ItemList;
 class LineEdit;
@@ -33,6 +34,7 @@ class PopupPanel;
 class RichTextLabel;
 class ShaderMaterial;
 class Tree;
+class TreeItem;
 
 class VisualShaderEditor;
 class MaterialEditor;
@@ -119,6 +121,34 @@ private:
 
 	// Visual shader specific theme for using MSDF fonts (on GraphNodes) which reduce aliasing at higher zoom levels.
 	Ref<Theme> vs_msdf_fonts_theme;
+
+	struct NodeBuild;
+	struct PortRow;
+	struct Expansion;
+
+	void _create_element(NodeBuild &io_build);
+	void _add_group_titlebar(const NodeBuild &in_build, VSGraphNode *in_graph_node);
+	void _place_element(NodeBuild &io_build, bool in_just_update);
+	void _fill_frame(const NodeBuild &in_build, bool in_update_frames);
+	void _add_node_header(NodeBuild &io_build);
+	void _add_parameter_name_editor(NodeBuild &io_build, const Ref<VisualShaderNodeParameter> &in_parameter);
+	void _add_custom_widgets(NodeBuild &io_build);
+	void _add_dropdown_properties(NodeBuild &io_build);
+	void _add_curve_editors(NodeBuild &io_build);
+	void _add_expression_port_buttons(const NodeBuild &in_build);
+	void _add_port_rows(NodeBuild &io_build);
+	PortRow _describe_port_row(const NodeBuild &in_build, int in_out_index, int in_in_index, Expansion &io_expansion) const;
+	void _prepare_row(const NodeBuild &in_build, PortRow &io_port);
+	Button *_new_remove_port_button(const String &in_port_name) const;
+	Label *_new_port_label(const String &in_text) const;
+	void _add_row_content(NodeBuild &io_build, PortRow &io_port);
+	void _add_editable_input(const NodeBuild &in_build, const PortRow &in_port);
+	void _add_editable_output(const NodeBuild &in_build, const PortRow &in_port);
+	void _add_row_toggles(const NodeBuild &in_build, const PortRow &in_port, const Expansion &in_expansion);
+	void _assign_slots(NodeBuild &io_build, const PortRow &in_port, Expansion &io_expansion);
+	void _add_node_footer(const NodeBuild &in_build);
+	void _add_expression_editor(const NodeBuild &in_build);
+	void _add_group_ports_button(const NodeBuild &in_build);
 
 protected:
 	static void register_members();
@@ -482,6 +512,53 @@ class VisualShaderEditor : public ScriptEditorBase {
 	};
 
 	Vector<AddOption> add_options;
+	void _build_node_catalogue();
+	int _preview_port_verdict(const AddOption &in_option, Ref<VisualShaderNode> &out_node);
+	bool _option_fits_dragged_ports(const AddOption &in_option);
+	Vector<AddOption> _gather_listed_options(const String &in_filter);
+	TreeItem *_member_folder(TreeItem *in_root, const String &in_path, HashMap<String, TreeItem *> &io_folders, bool in_collapsed);
+	struct GraphSelection;
+	void _highlight_drop_connection();
+	void _collect_graph_selection(GraphSelection &out_selection);
+	void _popup_node_menu(const GraphSelection &in_selection, const Point2 &in_screen_position);
+	void _add_conversion_items();
+	void _add_frame_items(const Ref<VisualShaderNode> &in_frame_node);
+	struct NewNodeInfo;
+	Ref<VisualShaderNode> _instantiate_option(const AddOption &in_option, const Vector<Variant> &in_ops);
+	Ref<VisualShaderNode> _instantiate_stock_node(const AddOption &in_option, const Vector<Variant> &in_ops);
+	void _pick_parameter_for_target(VisualShaderNodeParameterRef *in_parameter_ref);
+	void _attach_edited_group(const Ref<VisualShaderNode> &in_vsnode);
+	Point2 _new_node_position() const;
+	void _queue_node_insert(const NewNodeInfo &in_node, const Point2 &in_position);
+	void _queue_connection(VisualShader::Type in_type, const ShaderGraph::Connection &in_link, bool in_connect);
+	void _queue_link_from_existing(NewNodeInfo &io_node);
+	void _queue_link_to_existing(NewNodeInfo &io_node);
+	void _queue_post_add(const NewNodeInfo &in_node, const String &in_resource_path);
+	int _option_for_dropped_type(const String &in_type) const;
+	void _build_graph(HSplitContainer *in_main_box);
+	void _build_toolbar();
+	void _build_type_selectors();
+	void _build_toolbar_buttons();
+	void _build_code_preview();
+	void _build_context_menus();
+	void _build_preview_pane(HSplitContainer *in_main_box);
+	void _build_members_dialog();
+	void _build_varying_dialogs();
+	void _build_frame_popups();
+	void _build_support_objects();
+	void _catalogue_row(const AddOption &in_option);
+	void _catalogue_color();
+	void _catalogue_common();
+	void _catalogue_conditional();
+	void _catalogue_inputs();
+	void _catalogue_particles();
+	void _catalogue_scalar();
+	void _catalogue_sdf();
+	void _catalogue_textures();
+	void _catalogue_transform();
+	void _catalogue_utility();
+	void _catalogue_vector();
+	void _catalogue_special();
 	int cubemap_node_option_idx;
 	int texture2d_node_option_idx;
 	int texture2d_array_node_option_idx;
