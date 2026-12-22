@@ -43,7 +43,9 @@ Error SceneMultiplayer::poll() {
 		return OK;
 	}
 
-	multiplayer_peer->poll();
+	// A signal below can take the peer away, and the peer must outlive its own poll.
+	const Ref<MultiplayerPeer> polled_peer = multiplayer_peer;
+	polled_peer->poll();
 
 	_update_status();
 	if (last_connection_status != MultiplayerPeer::CONNECTION_CONNECTED) {
@@ -51,7 +53,7 @@ Error SceneMultiplayer::poll() {
 		return OK;
 	}
 
-	while (multiplayer_peer->get_available_packet_count()) {
+	while (multiplayer_peer == polled_peer && multiplayer_peer->get_available_packet_count()) {
 		int sender = multiplayer_peer->get_packet_peer();
 		const uint8_t *packet;
 		int len;
