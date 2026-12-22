@@ -4,7 +4,7 @@
 		A [MultiplayerPeer] that meets the others in a room on Photon's servers.
 	</brief_description>
 	<description>
-		Players of one room reach each other through Photon Realtime, so nobody forwards a port or needs an address. The player who opens the room is the server and has the peer ID [code]1[/code]. Remote procedures and [RollbackSync] work on it as they do on [ENetMultiplayerPeer]. Set it as [member MultiplayerAPI.multiplayer_peer].
+		Players of one room reach each other through Photon Realtime, so nobody forwards a port or needs an address. The player who opens the room is the server and has the peer ID [code]1[/code]. Remote procedures, [NetworkSession] and [RollbackSync] work on it as they do on [ENetMultiplayerPeer]. A [NetworkSession] makes this peer by itself when its transport is [code]"Photon"[/code]. To use the peer without a session, set it as [member MultiplayerAPI.multiplayer_peer].
 		The engine does not contain Photon. Set it up once for each project:
 		1. Create an app of the type [b]Realtime[/b] in the dashboard at photonengine.com and copy its App ID to [member ProjectSettings.network/photon/app_id].
 		2. Download the Photon Realtime Core SDK and put its library with the C API in the project.

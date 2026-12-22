@@ -4,7 +4,7 @@
 		The transport named [code]"ENet"[/code]. It sends over UDP through [ENetMultiplayerPeer].
 	</brief_description>
 	<description>
-		Use it for desktop, mobile and console builds. It is the default transport of a [NetworkSession]. The host opens a UDP port, so players behind a router need that port forwarded. A web export cannot use it.
+		Use it for desktop, mobile and console builds. It is the default of [member ProjectSettings.network/session/transport]. The host opens a UDP port, so players behind a router need that port forwarded. A web export cannot use it.
 	</description>
 	<tutorials>
 	</tutorials>

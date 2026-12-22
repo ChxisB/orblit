@@ -2312,6 +2312,9 @@
 			The library of the Photon Realtime Core SDK that has the C API. The engine loads it when a game opens or joins its first room.
 			Each platform has its own library. To set one for a platform, add its feature tag to the setting, as in [code]network/photon/library.windows[/code]. See [PhotonMultiplayerPeer].
 		</member>
+		<member name="network/session/transport" type="String" setter="" getter="" default="&quot;ENet&quot;">
+			The transport that a new [NetworkSession] uses, by the names in [method NetworkSession.get_transports]. A session can change it with [method NetworkSession.set_transport].
+		</member>
 		<member name="network/tls/certificate_bundle_override" type="String" setter="" getter="" default="&quot;&quot;">
 			The CA certificates bundle to use for TLS connections. If this is set to a non-empty value, this will [i]override[/i] the default bundles. If left empty, the certificate bundle of the operating system will be used. If the system has none, the included Mozilla certificate bundle is used instead.
 			If in doubt, leave this setting empty.

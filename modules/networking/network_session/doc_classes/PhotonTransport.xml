@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="PhotonTransport" inherits="NetworkTransport" api_type="core" keywords="network, relay, room" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../../docs/class.xsd">
+	<brief_description>
+		The transport named [code]"Photon"[/code]. Players meet in a room on Photon's servers through [PhotonMultiplayerPeer].
+	</brief_description>
+	<description>
+		Use it when players are behind routers and nobody runs a server. Host with [method NetworkSession.host_room] and join with [method NetworkSession.join_room]. [method NetworkSession.host] and [method NetworkSession.join] return [constant ERR_UNAVAILABLE], because a room has no address.
+		It needs an App ID and a library from Photon. See [PhotonMultiplayerPeer] for the setup. Only builds for Windows, macOS and Linux have it.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>
