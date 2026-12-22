@@ -334,6 +334,27 @@ TEST_CASE("[NetworkSession] A client learns that the host left") {
 	heap_delete(host);
 }
 
+TEST_CASE("[NetworkSession] A host can leave when a player joins or leaves") {
+	NetworkSession *host = heap_new(NetworkSession);
+	NetworkSession *client = heap_new(NetworkSession);
+	REQUIRE_EQ(host->host(PORT, 4, "Ana"), OK);
+	host->connect("player_joined", Callable(host, "leave").unbind(2), Object::CONNECT_ONE_SHOT);
+	REQUIRE_EQ(client->join("127.0.0.1", PORT, "Bo"), OK);
+	REQUIRE(wait_until(host, client, [&]() { return host->get_state() == NetworkSession::STATE_IDLE; }));
+	client->leave();
+
+	REQUIRE_EQ(host->host(PORT, 4, "Ana"), OK);
+	REQUIRE_EQ(client->join("127.0.0.1", PORT, "Bo"), OK);
+	REQUIRE(wait_until(host, client, [&]() { return client->get_state() == NetworkSession::STATE_LOBBY; }));
+	host->connect("player_left", Callable(host, "leave").unbind(1), Object::CONNECT_ONE_SHOT);
+	client->leave();
+	REQUIRE(wait_until(host, client, [&]() { return host->get_state() == NetworkSession::STATE_IDLE; }));
+	CHECK(host->get_player_ids().is_empty());
+
+	heap_delete(client);
+	heap_delete(host);
+}
+
 TEST_CASE("[NetworkSession] Hosting and leaving again leaks nothing") {
 	const int before = ObjectRegistry::get_object_count();
 	for (int round = 0; round < 3; round++) {
