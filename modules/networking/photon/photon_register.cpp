@@ -8,7 +8,24 @@
 #include "core/config/project_settings.h"
 #include "core/object/class_registry.h"
 
+#ifdef TOOLS_ENABLED
+#include "editor/editor_node.h"
+#include "editor/export/editor_export.h"
+#include "editor/photon_export_plugin.h"
+
+static void add_photon_export_plugin() {
+	Ref<PhotonExportPlugin> plugin;
+	plugin.instantiate();
+	EditorExport::get_singleton()->add_export_plugin(plugin);
+}
+#endif
+
 void initialize_photon_module(ModuleInitializationLevel in_level) {
+#ifdef TOOLS_ENABLED
+	if (in_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+		EditorNode::add_init_callback(&add_photon_export_plugin);
+	}
+#endif
 	if (in_level != MODULE_INITIALIZATION_LEVEL_SCENE) {
 		return;
 	}
