@@ -15,6 +15,8 @@
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/shader/shader_text_editor.h"
+#include "scene/resources/shader.h"
+#include "scene/resources/shader_include.h"
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
