@@ -3,6 +3,7 @@
 
 #include "../vs_nodes/visual_shader_nodes.h"
 #include "visual_shader_editor_plugin.h"
+#include "visual_shader_editor_rules.h"
 
 #include "core/config/project_settings.h"
 #include "core/object/class_registry.h"
@@ -122,7 +123,7 @@ Vector<VisualShaderEditor::AddOption> VisualShaderEditor::_gather_listed_options
 		if (!_option_fits_dragged_ports(option) || !_is_add_option_available_in_context(option)) {
 			continue;
 		}
-		if (!option.type.is_empty() && _is_type_disallowed_in_group_context(option.type, _is_editing_group())) {
+		if (!option.type.is_empty() && VisualShaderEditorRules::is_type_disallowed_in_group(option.type, _is_editing_group())) {
 			continue;
 		}
 
