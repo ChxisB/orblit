@@ -6,48 +6,57 @@
 #include "core/containers/hash_set.h"
 #include "core/containers/safe_refcount.h"
 #include "core/io/dir_access.h"
+#include "core/io/resource_importer.h"
 #include "core/io/resource_loader_constants.h"
 #include "core/os/semaphore.h"
 #include "core/os/thread.h"
 #include "core/os/thread_safe.h"
+#include "editor/file_system/editor_file_system_cache.h"
+#include "editor/file_system/editor_file_system_rules.h"
 #include "scene/stage/entity.h"
 
-class ResourceFormatImporter;
+class ConfigFile;
 class FileAccess;
+class ResourceFormatImporter;
 
+struct EditorProgress;
 struct EditorProgressBG;
+
 class EditorFileSystemDirectory : public Object {
 	ORBLIT_CLASS(EditorFileSystemDirectory, Object);
 
 	String name;
 	uint64_t modified_time;
-	bool verified = false; //used for checking changes
+	bool verified = false; // Set while a changes scan compares the folder with the disk.
 
 	EditorFileSystemDirectory *parent = nullptr;
 	Vector<EditorFileSystemDirectory *> subdirs;
 
 	struct FileInfo {
 		String file;
-		StringName type;
-		StringName resource_script_class; // If any resource has script with a global class name, its found here.
+		bool verified = false; // Set while a changes scan compares the file with the disk.
 		ResourceUID::ID uid = ResourceUID::INVALID_ID;
 		uint64_t modified_time = 0;
+		Vector<String> deps;
+		StringName type;
+		// A resource whose script has a global class name reports it here.
+		StringName resource_script_class;
+
+		// What the last import left behind. Plain files keep the defaults.
+		bool import_valid = false;
 		uint64_t import_modified_time = 0;
 		String import_md5;
-		Vector<String> import_dest_paths;
-		bool import_valid = false;
 		String import_group_file;
-		Vector<String> deps;
-		bool verified = false; //used for checking changes
-		// This is for script resources only.
-		struct ScriptClassInfo {
-			String name;
-			String extends;
-			String icon_path;
-			bool is_abstract = false;
-			bool is_tool = false;
-		};
+		Vector<String> import_dest_paths;
+
+		// Filled for scripts only.
+		using ScriptClassInfo = EditorFileSystemScriptClass;
 		ScriptClassInfo class_info;
+
+		[[nodiscard]] EditorFileSystemCacheEntry cache_entry() const;
+		// Takes what the cache knows. The times come from the disk, because they decide whether the cache is current.
+		void restore_imported(const EditorFileSystemCacheEntry &entry, uint64_t source_time, uint64_t import_time);
+		void restore_plain(const EditorFileSystemCacheEntry &entry, uint64_t source_time);
 	};
 
 	Vector<FileInfo *> files;
@@ -59,28 +68,27 @@ class EditorFileSystemDirectory : public Object {
 public:
 	String get_name();
 	String get_path() const;
-
-	int get_subdir_count() const;
-	EditorFileSystemDirectory *get_subdir(int in_idx_arg);
-	int get_file_count() const;
-	String get_file(int in_idx_arg) const;
-	String get_file_path(int in_idx_arg) const;
-	ResourceUID::ID get_file_uid(int in_idx_arg) const;
-	StringName get_file_type(int in_idx_arg) const;
-	StringName get_file_resource_script_class(int in_idx_arg) const;
-	Vector<String> get_file_deps(int in_idx_arg) const;
-	bool get_file_import_is_valid(int in_idx_arg) const;
-	uint64_t get_file_modified_time(int in_idx_arg) const;
-	uint64_t get_file_import_modified_time(int in_idx_arg) const;
-	String get_file_script_class_name(int in_idx_arg) const; //used for scripts
-	String get_file_script_class_extends(int in_idx_arg) const; //used for scripts
-	String get_file_script_class_icon_path(int in_idx_arg) const; //used for scripts
-	String get_file_icon_path(int in_idx_arg) const; //used for FileSystemDock
-
 	EditorFileSystemDirectory *get_parent();
 
-	int find_file_index(const String &in_file) const;
-	int find_dir_index(const String &in_dir_arg) const;
+	int get_subdir_count() const;
+	EditorFileSystemDirectory *get_subdir(int index);
+	int find_dir_index(const String &dir_name) const;
+
+	int get_file_count() const;
+	int find_file_index(const String &file_name) const;
+	String get_file(int index) const;
+	String get_file_path(int index) const;
+	ResourceUID::ID get_file_uid(int index) const;
+	StringName get_file_type(int index) const;
+	StringName get_file_resource_script_class(int index) const;
+	Vector<String> get_file_deps(int index) const;
+	bool get_file_import_is_valid(int index) const;
+	uint64_t get_file_modified_time(int index) const;
+	uint64_t get_file_import_modified_time(int index) const;
+	String get_file_script_class_name(int index) const; //used for scripts
+	String get_file_script_class_extends(int index) const; //used for scripts
+	String get_file_script_class_icon_path(int index) const; //used for scripts
+	String get_file_icon_path(int index) const; //used for FileSystemDock
 
 	void force_update();
 
@@ -120,6 +128,12 @@ class EditorFileSystem : public Entity {
 
 	_THREAD_SAFE_CLASS_
 
+	using FileInfo = EditorFileSystemDirectory::FileInfo;
+	using FileCache = EditorFileSystemCacheEntry;
+	using FileTimes = EditorFileSystemRules::FileTimes;
+	using ScriptClassInfo = EditorFileSystemScriptClass;
+
+	// Work found by a scan. It is applied in one go once the scan is over.
 	struct ItemAction {
 		enum Action {
 			ACTION_NONE,
@@ -135,77 +149,28 @@ class EditorFileSystem : public Entity {
 		EditorFileSystemDirectory *dir = nullptr;
 		String file;
 		EditorFileSystemDirectory *new_dir = nullptr;
-		EditorFileSystemDirectory::FileInfo *new_file = nullptr;
+		FileInfo *new_file = nullptr;
+	};
+
+	struct ActionOutcome {
+		Vector<String> reloads;
+		Vector<String> reimports;
+		bool fs_changed = false;
 	};
 
 	struct ScannedDirectory {
 		String name;
 		String full_path;
-		Vector<ScannedDirectory *> subdirs;
 		List<String> files;
+		Vector<ScannedDirectory *> subdirs;
 
 		~ScannedDirectory();
 	};
 
-	bool is_case_sensitive = true;
-	bool use_threads = false;
-	Thread thread;
-	static void _thread_func(void *_userdata);
-
-	EditorFileSystemDirectory *new_filesystem = nullptr;
-	static ScannedDirectory *first_scan_root_dir;
-
-	SafeFlag filesystem_changed_queued;
-	bool scanning = false;
-	bool importing = false;
-	bool first_scan = true;
-	bool scan_changes_pending = false;
-	float scan_total;
-	String filesystem_settings_version_for_import;
-	bool revalidate_import_files = false;
-	static int nb_files_total;
-
-	void _notify_filesystem_changed();
-	void _scan_filesystem();
-	void _first_scan_filesystem();
-	void _first_scan_process_scripts(const ScannedDirectory *in_scan_dir, List<String> &in_native_extension_extensions, HashSet<String> &in_existing_class_names, HashSet<String> &in_extensions);
-
-	static void _scan_for_uid_directory(const ScannedDirectory *in_scan_dir, const HashSet<String> &in_import_extensions);
-
-	static void _load_first_scan_root_dir();
-
-	HashSet<String> late_update_files;
-
-	void _save_late_updated_files();
-
-	EditorFileSystemDirectory *filesystem = nullptr;
-
-	static EditorFileSystem *singleton;
-
-	using ScriptClassInfo = EditorFileSystemDirectory::FileInfo::ScriptClassInfo;
-
-	/* Used for reading the filesystem cache file */
-	struct FileCache {
-		StringName type;
-		String resource_script_class;
-		ResourceUID::ID uid = ResourceUID::INVALID_ID;
-		uint64_t modification_time = 0;
-		uint64_t import_modification_time = 0;
-		String import_md5;
-		Vector<String> import_dest_paths;
-		Vector<String> deps;
-		bool import_valid = false;
-		String import_group_file;
-		ScriptClassInfo class_info;
-	};
-
-	HashMap<String, FileCache> file_cache;
-	HashSet<String> dep_update_list;
-
 	struct ScanProgress {
-		float hi = 0;
-		int current = 0;
 		EditorProgressBG *progress = nullptr;
+		int current = 0;
+		float hi = 0;
 		void increment();
 	};
 
@@ -215,58 +180,40 @@ class EditorFileSystem : public Entity {
 		}
 	};
 
-	void _save_filesystem_cache();
-	void _save_filesystem_cache(EditorFileSystemDirectory *in_dir_arg, Ref<FileAccess> in_file);
-
-	bool _find_file(const String &in_file, EditorFileSystemDirectory **out_d, int &out_file_pos) const;
-
-	void _scan_fs_changes(EditorFileSystemDirectory *in_dir_arg, ScanProgress &in_progress_arg, bool in_recursive = true);
-
-	void _delete_internal_files(const String &in_file);
-	int _insert_actions_delete_files_directory(EditorFileSystemDirectory *in_dir_arg);
-
-	HashSet<String> textfile_extensions;
-	HashSet<String> other_file_extensions;
-	HashSet<String> valid_extensions;
-	HashSet<String> import_extensions;
-
-	static int _scan_new_dir(ScannedDirectory *in_dir_arg, Ref<DirAccess> &da);
-	void _process_file_system(const ScannedDirectory *in_scan_dir, EditorFileSystemDirectory *in_dir_arg, ScanProgress &in_progress_arg, HashSet<String> *in_processed_files);
-
-	Thread thread_sources;
-	bool scanning_changes = false;
-	SafeFlag scanning_changes_done;
-
-	static void _thread_func_sources(void *_userdata);
-
-	List<String> sources_changed;
-	List<ItemAction> scan_actions;
-	bool updating_scan_actions = false;
-
-	bool _update_scan_actions();
-
-	void _update_extensions();
-
-	Error _reimport_file(const String &in_file, const HashMap<StringName, Variant> &in_custom_options = HashMap<StringName, Variant>(), const String &in_custom_importer = String(), Variant *generator_parameters = nullptr, bool in_update_file_system = true);
-	Error _reimport_group(const String &in_group_file, const Vector<String> &in_files_arg);
-
-	bool _test_for_reimport(const String &in_path, const String &in_expected_import_md5);
-	bool _is_test_for_reimport_needed(const String &in_path, uint64_t in_last_modification_time, uint64_t in_modification_time, uint64_t in_last_import_modification_time, uint64_t in_import_modification_time, const Vector<String> &in_import_dest_paths);
-	bool _can_import_file(const String &in_path);
-	Vector<String> _get_import_dest_paths(const String &in_path);
-
-	bool reimport_on_missing_imported_files;
-
-	Vector<String> _get_dependencies(const String &in_path);
-
-	struct ImportFile {
+	// One file met while the cache and the disk are put together.
+	struct ScannedFile {
+		EditorFileSystemDirectory *directory = nullptr;
+		FileInfo *info = nullptr;
 		String path;
-		String importer;
-		bool threaded = false;
-		int order = 0;
-		bool operator<(const ImportFile &in_if) const {
-			return order == in_if.order ? (importer < in_if.importer) : (order < in_if.order);
-		}
+		const FileCache *cached = nullptr;
+		uint64_t modified_time = 0;
+	};
+
+	// Where a changes scan stands inside one folder.
+	struct ChangeScan {
+		EditorFileSystemDirectory *directory = nullptr;
+		String path;
+		bool listing_changed = false;
+		ScanProgress *progress = nullptr;
+		int file_delta = 0;
+	};
+
+	struct FirstScanFindings {
+		List<String> native_extension_extensions;
+		HashSet<String> class_names;
+		HashSet<String> extensions;
+	};
+
+	// The script that holds a global class name.
+	struct ClassOwner {
+		FileInfo *info = nullptr;
+		String path;
+	};
+
+	struct FileUpdate {
+		bool changed = false;
+		bool icons_stale = false;
+		Vector<FileInfo *> icon_files;
 	};
 
 	struct ScriptClassInfoUpdate : public ScriptClassInfo {
@@ -274,7 +221,7 @@ class EditorFileSystem : public Entity {
 		ScriptClassInfoUpdate() = default;
 		explicit ScriptClassInfoUpdate(const ScriptClassInfo &in_info) :
 				ScriptClassInfo(in_info) {}
-		static ScriptClassInfoUpdate from_file_info(const EditorFileSystemDirectory::FileInfo *in_fi) {
+		static ScriptClassInfoUpdate from_file_info(const FileInfo *in_fi) {
 			ScriptClassInfoUpdate update;
 			update.type = in_fi->type;
 			update.name = in_fi->class_info.name;
@@ -286,69 +233,284 @@ class EditorFileSystem : public Entity {
 		}
 	};
 
-	Mutex update_script_mutex;
-	HashMap<String, ScriptClassInfoUpdate> update_script_paths;
-	HashSet<String> update_script_paths_documentation;
-	void _queue_update_script_class(const String &in_path, const ScriptClassInfoUpdate &in_script_update);
-	void _update_script_classes();
-	void _update_script_documentation();
-	void _process_update_pending();
-	void _process_removed_files(const HashSet<String> &in_processed_files);
-	bool _should_reload_script(const String &in_path);
+	// Import types.
+	struct ImportFile {
+		String path;
+		int order = 0;
+		String importer;
+		bool threaded = false;
+		bool operator<(const ImportFile &in_if) const {
+			return order == in_if.order ? (importer < in_if.importer) : (order < in_if.order);
+		}
+	};
 
-	Mutex update_scene_mutex;
-	HashSet<String> update_scene_paths;
-	void _queue_update_scene_groups(const String &in_path);
-	void _update_scene_groups();
-	void _update_pending_scene_groups();
-	void _get_all_scenes(EditorFileSystemDirectory *in_dir_arg, HashSet<String> &out_list);
+	struct ImportThreadData {
+		Semaphore *imported_sem = nullptr;
+		const ImportFile *reimport_files;
+		int reimport_from;
+	};
 
-	ScriptClassInfo _get_global_script_class(const String &in_type_arg, const String &in_path) const;
+	struct ReimportPlan {
+		Vector<ImportFile> files;
+		HashSet<String> groups;
+		Vector<String> reloads;
+	};
 
-	static Error _resource_import(const String &in_path);
-	static Ref<Resource> _load_resource_on_startup(ResourceFormatImporter *in_importer, const String &in_path, Error *out_error_arg, bool in_use_sub_threads, float *out_progress, ResourceLoaderConstants::CacheMode in_cache_mode);
+	struct ReimportOptions {
+		HashMap<StringName, Variant> custom_options;
+		String custom_importer;
+		Variant *generator_parameters = nullptr;
+		bool update_file_system = true;
+	};
 
+	struct ImportSettings {
+		HashMap<StringName, Variant> params;
+		String importer_name;
+		ResourceUID::ID uid = ResourceUID::INVALID_ID;
+		Variant generator_parameters;
+		String group_file;
+	};
+
+	struct ImportOutcome {
+		Error err = OK;
+		String base_path;
+		List<String> variants;
+		List<String> generated_files;
+		Variant metadata;
+	};
+
+	struct ImportRun {
+		String file;
+		Ref<ResourceImporter> importer;
+		ImportSettings settings;
+		List<ResourceImporter::ImportOption> options;
+		ImportOutcome outcome;
+		Vector<String> dest_paths;
+	};
+
+	struct GroupInputs {
+		String group_file;
+		String importer_name;
+		HashMap<String, HashMap<StringName, Variant>> options;
+		HashMap<String, ResourceUID::ID> uids;
+		HashMap<String, String> base_paths;
+	};
+
+	struct GroupResult {
+		Ref<ResourceImporter> importer;
+		Error err = OK;
+		ResourceUID::ID uid = ResourceUID::INVALID_ID;
+		Vector<String> dest_paths;
+	};
+
+	static EditorFileSystem *singleton;
+	static ScannedDirectory *first_scan_root_dir;
+	static int nb_files_total;
+	// Files edited in this session, scanned again on the next start. See _save_late_updated_files.
+	static inline String LATE_UPDATE_FILE_NAME = "filesystem_update4";
+
+	EditorFileSystemDirectory *filesystem = nullptr;
+	EditorFileSystemDirectory *new_filesystem = nullptr;
+
+	// Scan state.
+	bool is_case_sensitive = true;
+	bool use_threads = false;
 	bool using_fat32_or_exfat; // Workaround for projects in FAT32 or exFAT filesystem (pendrives, most of the time)
+	bool scanning = false;
+	bool scanning_changes = false;
+	bool first_scan = true;
+	bool importing = false;
+	bool scan_changes_pending = false;
+	bool updating_scan_actions = false;
+	bool revalidate_import_files = false;
+	bool reimport_on_missing_imported_files;
+	float scan_total = 0;
+	String filesystem_settings_version_for_import;
+	Thread thread;
+	Thread thread_sources;
+	SafeFlag scanning_changes_done;
+	SafeFlag filesystem_changed_queued;
 
-	void _find_group_files(EditorFileSystemDirectory *efd, HashMap<String, Vector<String>> &group_files, HashSet<String> &groups_to_reimport);
+	List<ItemAction> scan_actions;
+	List<String> sources_changed;
+	HashMap<String, FileCache> file_cache;
+	HashSet<String> dep_update_list;
+	HashSet<String> late_update_files;
 
-	void _move_group_files(EditorFileSystemDirectory *efd, const String &in_group_file, const String &in_new_location);
+	// File extensions the scan accepts. Loaders, import and the two project setting lists feed them.
+	HashSet<String> valid_extensions;
+	HashSet<String> import_extensions;
+	HashSet<String> textfile_extensions;
+	HashSet<String> other_file_extensions;
 
-	HashSet<String> group_file_cache;
 	HashMap<String, String> file_icon_cache;
-
+	HashSet<String> group_file_cache;
 	bool refresh_queued = false;
 	HashSet<ObjectID> folders_to_sort;
 
-	Error _copy_file(const String &in_from, const String &in_to);
-	bool _copy_directory(const String &in_from, const String &in_to, HashMap<String, String> *in_files_arg);
+	Vector<Ref<EditorFileSystemImportFormatSupportQuery>> import_support_queries;
+
+	Mutex update_script_mutex;
+	HashMap<String, ScriptClassInfoUpdate> update_script_paths;
+	HashSet<String> update_script_paths_documentation;
+	Mutex update_scene_mutex;
+	HashSet<String> update_scene_paths;
+
+	// Scanning folders and the first scan.
+	static String _settings_file(const String &file_name);
+	static int _scan_new_subdir(ScannedDirectory *parent, Ref<DirAccess> &access, const String &enclosing, const String &name);
+	static int _scan_new_dir(ScannedDirectory *scanned, Ref<DirAccess> &access);
+	static void _load_first_scan_root_dir();
+	static void _scan_for_uid_directory(const ScannedDirectory *scanned, const HashSet<String> &importable_extensions);
+	void _first_scan_filesystem();
+	void _first_scan_process_scripts(const ScannedDirectory *scanned, FirstScanFindings &findings);
+
+	static void _thread_func(void *userdata);
+	void _scan_filesystem();
+	void _scan_first_run(ScanProgress &progress);
+	void _scan_later_run(ScanProgress &progress);
+	void _load_filesystem_cache();
+	void _load_late_update_list();
+	void _forget_scan_caches();
+	void _adopt_scanned_filesystem();
+	void _finish_full_scan();
+
+	// Cache file.
+	void _save_filesystem_cache();
+	void _write_cache_directory(const EditorFileSystemDirectory *directory, const Ref<FileAccess> &file);
+	void _save_late_updated_files();
+
+	// Putting the cache and the disk together.
+	void _process_file_system(const ScannedDirectory *scanned, EditorFileSystemDirectory *directory, ScanProgress &progress, HashSet<String> *processed_files);
+	void _process_scanned_file(EditorFileSystemDirectory *directory, const String &path, HashSet<String> *processed_files);
+	void _describe_cached_import(const ScannedFile &file);
+	void _describe_new_import(const ScannedFile &file);
+	void _describe_plain_file(const ScannedFile &file);
+	void _read_plain_file(FileInfo *info, const String &path, uint64_t modified_time);
+	void _refresh_cached_script_class(FileInfo *info, const String &path);
+	void _ensure_uid_file(FileInfo *info, const String &path);
+	void _register_scanned_uid(ResourceUID::ID uid, const String &path);
+	void _process_removed_files(const HashSet<String> &processed_files);
+	static Vector<String> _get_dependencies(const String &path);
+
+	// Scanning for changes.
+	void _scan_fs_changes(EditorFileSystemDirectory *directory, ScanProgress &progress, bool recursive = true);
+	bool _diff_listing(ChangeScan &scan);
+	void _note_listed_dir(ChangeScan &scan, const String &name);
+	void _note_listed_file(ChangeScan &scan, const String &name);
+	void _queue_file_checks(ChangeScan &scan);
+	void _queue_subdir_checks(ChangeScan &scan, bool recursive);
+	int _insert_actions_delete_files_directory(EditorFileSystemDirectory *directory);
+	void _collect_source_changes();
+	static void _thread_func_sources(void *userdata);
+	void _finish_changes_scan();
+	void _poll_scan_threads();
+	void _stop_scan_threads();
+
+	// Applying scan actions.
+	bool _update_scan_actions();
+	void _apply_scan_actions(ActionOutcome &outcome);
+	bool _apply_scan_action(const ItemAction &action, ActionOutcome &outcome);
+	void _apply_dir_add(const ItemAction &action);
+	void _apply_dir_remove(const ItemAction &action);
+	void _apply_file_add(const ItemAction &action);
+	void _apply_file_remove(EditorFileSystemDirectory *directory, int index);
+	void _apply_reimport_test(EditorFileSystemDirectory *directory, int index, ActionOutcome &outcome);
+	void _assign_added_file_uid(FileInfo *info, const String &path);
+	void _claim_existing_uid(FileInfo *info, const String &path, ResourceUID::ID existing);
+	bool _restart_for_extensions();
+	void _delete_internal_files(const String &file);
+
+	// Looking files up.
+	bool _find_file(const String &file, EditorFileSystemDirectory **r_directory, int &r_index) const;
+	bool _enter_subdir(EditorFileSystemDirectory *&r_directory, const String &name) const;
+	static ClassOwner _find_class_owner(EditorFileSystemDirectory *directory, const String &class_name);
+	static void _collect_scenes(EditorFileSystemDirectory *directory, HashSet<String> &r_scenes);
+	bool _scan_extensions();
+
+	// Extensions and import support.
+	void _update_extensions();
+	void _add_listed_extensions(const String &comma_separated, HashSet<String> &r_target);
+	[[nodiscard]] bool _can_import_file(const String &file_name) const;
+	[[nodiscard]] bool _needs_reimport_test(const FileTimes &cached, const FileTimes &current, const Vector<String> &dest_paths) const;
+	static bool _test_for_reimport(const String &path, const String &expected_import_md5);
+	static Vector<String> _get_import_dest_paths(const String &path);
+	bool _scan_import_support(const Vector<String> &reimports);
+
+	// Script classes, documentation and scene groups.
+	ScriptClassInfo _get_global_script_class(const String &type, const String &path) const;
+	void _register_global_class_script(const String &search_path, const String &target_path, const ScriptClassInfoUpdate &update);
+	bool _remove_invalid_global_class_names(const HashSet<String> &existing_class_names);
+	void _queue_update_script_class(const String &path, const ScriptClassInfoUpdate &update);
+	void _queue_type_updates(const String &path, const FileInfo *info);
+	void _restore_class_owner(const String &class_name);
+	void _register_queued_script_classes();
+	void _update_script_classes();
+	void _update_script_documentation();
+	void _add_prefab_documentation(const String &path);
+	void _add_script_documentation(const String &path, const StringName &type);
+	bool _should_reload_script(const String &path);
+	void _process_update_pending();
+	void _queue_update_scene_groups(const String &path);
+	void _update_scene_groups();
+	void _update_pending_scene_groups();
+	String _script_icon_of_dependency(const String &dependency);
+	void _update_file_icon_path(FileInfo *info);
+	void _update_files_icon_path(EditorFileSystemDirectory *directory = nullptr);
+
+	// Updating single files.
+	void _notify_filesystem_changed();
+	void _queue_filesystem_changed();
+	int _insert_new_file_info(EditorFileSystemDirectory *directory, const String &path);
+	void _forget_removed_file(EditorFileSystemDirectory *directory, int index, const String &path, FileUpdate &r_update);
+	void _refresh_updated_file(EditorFileSystemDirectory *directory, int index, const String &path, FileUpdate &r_update);
+	void _refresh_file_uid(FileInfo *info, const String &path, ResourceUID::ID uid);
+
+	// Importing one file or one group.
+	Error _reimport_file(const String &file);
+	Error _reimport_file(const String &file, const ReimportOptions &options);
+	Error _reimport_announced(const String &file, const ReimportOptions &options);
+	ImportSettings _read_import_settings(const String &file, const ReimportOptions &options);
+	void _mark_import_kept(FileInfo *info, const String &file);
+	Ref<ResourceImporter> _resolve_importer(const String &file, const ImportSettings &settings, bool &r_use_defaults);
+	List<ResourceImporter::ImportOption> _prepare_import_params(const String &file, const Ref<ResourceImporter> &importer, ImportSettings &r_settings, bool use_defaults);
+	Error _write_import_file(ImportRun &run);
+	void _write_import_outputs(const Ref<FileAccess> &file, ImportRun &run);
+	void _record_import_in_filesystem(const ImportRun &run);
+	void _refresh_after_import(const ImportRun &run);
+	Error _reimport_group(const String &group_file, const Vector<String> &files);
+	Error _add_group_member(const String &file, const String &member_importer, const Ref<ConfigFile> &config, GroupInputs &r_inputs);
+	Error _write_group_import_file(const String &file, const GroupInputs &inputs, const GroupResult &result);
+	Error _record_group_member(const String &file, const GroupResult &result);
+	Error _store_group_results(const GroupInputs &inputs, GroupResult &r_result);
+
+	// Importing a batch.
+	void _reimport_batch(const Vector<String> &files, ReimportPlan &r_plan);
+	void _plan_reimport(const String &requested, ReimportPlan &r_plan);
+	void _import_planned_files(const ReimportPlan &plan, EditorProgress &progress);
+	void _import_planned_groups(ReimportPlan &plan, int step_start, EditorProgress &progress);
+	void _import_thread_run(const ReimportPlan &plan, int run_start, int run_end, EditorProgress &progress);
+	static bool _ends_import_run(const ReimportPlan &plan, int index, int run_start);
+	static void _wait_for_imports(Semaphore &finished, const ReimportPlan &plan, int run_start, int count, EditorProgress &progress);
+	void _reimport_thread(uint32_t index, ImportThreadData *data);
+	void _find_group_files(EditorFileSystemDirectory *directory, HashMap<String, Vector<String>> &r_members, const HashSet<String> &groups);
+	void _move_group_files(EditorFileSystemDirectory *directory, const String &old_group, const String &new_group);
+
+	// Copying and creating folders.
+	Error _copy_file(const String &from, const String &to);
+	bool _copy_directory(const String &from, const String &to, HashMap<String, String> &r_files);
+	bool _copy_listed_files(const HashMap<String, String> &files);
+	bool _remap_copied_dependencies(const HashMap<String, String> &files);
+	void _add_listed_folders(EditorFileSystemDirectory *parent, const PackedStringArray &folders);
 	void _queue_refresh_filesystem();
 	void _refresh_filesystem();
 
-	struct ImportThreadData {
-		const ImportFile *reimport_files;
-		int reimport_from;
-		Semaphore *imported_sem = nullptr;
-	};
-
-	void _reimport_thread(uint32_t in_index, ImportThreadData *in_import_data);
-
-	static ResourceUID::ID _resource_saver_get_resource_id_for_path(const String &in_path, bool in_generate);
-
-	bool _scan_extensions();
-	bool _scan_import_support(const Vector<String> &reimports);
-
-	Vector<Ref<EditorFileSystemImportFormatSupportQuery>> import_support_queries;
-
-	void _update_file_icon_path(EditorFileSystemDirectory::FileInfo *file_info);
-	void _update_files_icon_path(EditorFileSystemDirectory *edp = nullptr);
-	bool _remove_invalid_global_class_names(const HashSet<String> &in_existing_class_names);
-	String _get_file_by_class_name(EditorFileSystemDirectory *in_dir_arg, const String &in_class_name, EditorFileSystemDirectory::FileInfo *&out_file_info);
-
-	void _register_global_class_script(const String &in_search_path, const String &in_target_path, const ScriptClassInfoUpdate &in_script_update);
+	static Error _resource_import(const String &path);
+	static Ref<Resource> _load_resource_on_startup(ResourceFormatImporter *importer, const String &path, Error *r_error, bool use_sub_threads, float *r_progress, ResourceLoaderConstants::CacheMode cache_mode);
+	static ResourceUID::ID _resource_saver_get_resource_id_for_path(const String &path, bool generate);
 
 protected:
-	void _notification(int in_what);
+	void _notification(int what);
 	static void register_members();
 
 public:
