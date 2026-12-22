@@ -7,7 +7,7 @@ def configure(env):
 
 
 def get_doc_classes():
-    return ["NetworkSession", "NetworkTransport", "ENetTransport", "WebSocketTransport"]
+    return ["NetworkSession", "NetworkTransport", "ENetTransport", "PhotonTransport", "WebSocketTransport"]
 
 
 def get_doc_path():

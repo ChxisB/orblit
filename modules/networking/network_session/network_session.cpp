@@ -3,6 +3,7 @@
 
 #include "network_session.h"
 
+#include "core/config/project_settings.h"
 #include "core/io/marshalls.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
@@ -69,6 +70,35 @@ void NetworkSession::close_peer() {
 	multiplayer->set_multiplayer_peer(Ref<MultiplayerPeer>());
 }
 
+void NetworkSession::begin_hosting(const Ref<MultiplayerPeer> &in_peer, int in_max_players, const String &in_name_arg) {
+	hosting = true;
+	max_players = in_max_players;
+	local_name = NetworkLobby::clean_name(in_name_arg);
+	multiplayer->set_multiplayer_peer(in_peer);
+	if (in_peer->get_connection_status() == MultiplayerPeer::CONNECTION_CONNECTED) {
+		open_lobby();
+	} else {
+		set_state(STATE_CONNECTING);
+	}
+}
+
+void NetworkSession::begin_joining(const Ref<MultiplayerPeer> &in_peer, const String &in_name_arg) {
+	local_name = NetworkLobby::clean_name(in_name_arg);
+	multiplayer->set_multiplayer_peer(in_peer);
+	set_state(STATE_CONNECTING);
+}
+
+void NetworkSession::open_lobby() {
+	if (dedicated) {
+		set_state(STATE_LOBBY);
+		return;
+	}
+	// The host has its place before anything hears that the lobby is open.
+	NetworkLobby first;
+	first.add_player(MultiplayerPeer::TARGET_PEER_SERVER, local_name);
+	adopt(first);
+}
+
 Error NetworkSession::host(int in_port_arg, int in_max_players, const String &in_name_arg) {
 	if (state != STATE_IDLE) {
 		return ERR_ALREADY_IN_USE;
@@ -81,16 +111,7 @@ Error NetworkSession::host(int in_port_arg, int in_max_players, const String &in
 	if (error != OK) {
 		return error;
 	}
-	max_players = in_max_players;
-	multiplayer->set_multiplayer_peer(peer);
-	if (dedicated) {
-		set_state(STATE_LOBBY);
-		return OK;
-	}
-	// The host has its place before anything hears that the lobby is open.
-	NetworkLobby first;
-	first.add_player(MultiplayerPeer::TARGET_PEER_SERVER, in_name_arg);
-	adopt(first);
+	begin_hosting(peer, in_max_players, in_name_arg);
 	return OK;
 }
 
@@ -106,9 +127,39 @@ Error NetworkSession::join(const String &in_address, int in_port_arg, const Stri
 	if (error != OK) {
 		return error;
 	}
-	local_name = NetworkLobby::clean_name(in_name_arg);
-	multiplayer->set_multiplayer_peer(peer);
-	set_state(STATE_CONNECTING);
+	begin_joining(peer, in_name_arg);
+	return OK;
+}
+
+Error NetworkSession::host_room(const String &in_room, int in_max_players, const String &in_name_arg) {
+	if (state != STATE_IDLE) {
+		return ERR_ALREADY_IN_USE;
+	}
+	if (in_room.is_empty() || in_max_players < 1 || in_max_players > NetworkLobby::MAX_PLAYERS) {
+		return ERR_INVALID_PARAMETER;
+	}
+	Error error = OK;
+	const Ref<MultiplayerPeer> peer = make_transport()->create_room(in_room, in_max_players, error);
+	if (error != OK) {
+		return error;
+	}
+	begin_hosting(peer, in_max_players, in_name_arg);
+	return OK;
+}
+
+Error NetworkSession::join_room(const String &in_room, const String &in_name_arg) {
+	if (state != STATE_IDLE) {
+		return ERR_ALREADY_IN_USE;
+	}
+	if (in_room.is_empty()) {
+		return ERR_INVALID_PARAMETER;
+	}
+	Error error = OK;
+	const Ref<MultiplayerPeer> peer = make_transport()->join_room(in_room, error);
+	if (error != OK) {
+		return error;
+	}
+	begin_joining(peer, in_name_arg);
 	return OK;
 }
 
@@ -116,6 +167,7 @@ void NetworkSession::leave() {
 	if (state == STATE_IDLE) {
 		return;
 	}
+	hosting = false;
 	close_peer();
 	joining.clear();
 	pending_failure = String();
@@ -160,6 +212,19 @@ void NetworkSession::poll() {
 	if (state == STATE_IDLE) {
 		return;
 	}
+	if (hosting && state == STATE_CONNECTING) {
+		// The multiplayer answers the first hello in the same poll that opens the
+		// room. It waits for the peer, so that there is a lobby by then.
+		const Ref<MultiplayerPeer> peer = multiplayer->get_multiplayer_peer();
+		peer->poll();
+		const MultiplayerPeer::ConnectionStatus status = peer->get_connection_status();
+		if (status == MultiplayerPeer::CONNECTION_CONNECTING) {
+			return;
+		}
+		if (status == MultiplayerPeer::CONNECTION_CONNECTED) {
+			open_lobby();
+		}
+	}
 	multiplayer->poll();
 	if (pending_failure.is_empty()) {
 		return;
@@ -174,7 +239,7 @@ NetworkSession::State NetworkSession::get_state() const {
 }
 
 bool NetworkSession::is_host() const {
-	return state != STATE_IDLE && multiplayer->is_server();
+	return hosting;
 }
 
 int NetworkSession::get_local_id() const {
@@ -357,10 +422,14 @@ void NetworkSession::on_peer_authentication_failed(int in_id_arg) {
 }
 
 void NetworkSession::on_connection_failed() {
-	fail_later("Could not reach the host.");
+	fail_later(hosting ? "Could not open the room." : "Could not reach the host.");
 }
 
 void NetworkSession::on_server_disconnected() {
+	if (hosting) {
+		fail_later("The connection to the room was lost.");
+		return;
+	}
 	fail_later(state == STATE_CONNECTING ? reply_reason(REPLY_REFUSED) : "The host left the match.");
 }
 
@@ -398,6 +467,11 @@ NetworkSession::NetworkSession() {
 	multiplayer->connect("connection_failed", member_callable(this, &NetworkSession::on_connection_failed));
 	multiplayer->connect("server_disconnected", member_callable(this, &NetworkSession::on_server_disconnected));
 	multiplayer->connect("peer_packet", member_callable(this, &NetworkSession::on_packet));
+
+	const String chosen = GET_PROJECT_SETTING("network/session/transport");
+	if (set_transport(chosen) != OK) {
+		PRINT_WARNING(vformat("The project setting \"network/session/transport\" names no transport: \"%s\". The session uses %s.", chosen, transport));
+	}
 }
 
 NetworkSession::~NetworkSession() {
@@ -412,6 +486,8 @@ void NetworkSession::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_dedicated"), &NetworkSession::is_dedicated);
 	ClassRegistry::bind_method(D_METHOD("host", "port", "max_players", "player_name"), &NetworkSession::host);
 	ClassRegistry::bind_method(D_METHOD("join", "address", "port", "player_name"), &NetworkSession::join);
+	ClassRegistry::bind_method(D_METHOD("host_room", "room", "max_players", "player_name"), &NetworkSession::host_room);
+	ClassRegistry::bind_method(D_METHOD("join_room", "room", "player_name"), &NetworkSession::join_room);
 	ClassRegistry::bind_method(D_METHOD("leave"), &NetworkSession::leave);
 	ClassRegistry::bind_method(D_METHOD("set_ready", "ready"), &NetworkSession::set_ready);
 	ClassRegistry::bind_method(D_METHOD("start"), &NetworkSession::start);
