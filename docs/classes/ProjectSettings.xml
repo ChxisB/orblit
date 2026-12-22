@@ -2302,6 +2302,16 @@
 		<member name="network/limits/webrtc/max_channel_in_buffer_kb" type="int" setter="" getter="" default="64">
 			Maximum size (in kiB) for the [WebRTCDataChannel] input buffer.
 		</member>
+		<member name="network/photon/app_id" type="String" setter="" getter="" default="&quot;&quot;">
+			The App ID of this game in Photon. Create an app of the type [b]Realtime[/b] in the dashboard at photonengine.com and copy its App ID here. An exported game contains it. See [PhotonMultiplayerPeer].
+		</member>
+		<member name="network/photon/app_version" type="String" setter="" getter="" default="&quot;1.0&quot;">
+			The version of this game in Photon. Players with different versions do not meet, so change it when an update can no longer play with the older game. See [PhotonMultiplayerPeer].
+		</member>
+		<member name="network/photon/library" type="String" setter="" getter="" default="&quot;&quot;">
+			The library of the Photon Realtime Core SDK that has the C API. The engine loads it when a game opens or joins its first room.
+			Each platform has its own library. To set one for a platform, add its feature tag to the setting, as in [code]network/photon/library.windows[/code]. See [PhotonMultiplayerPeer].
+		</member>
 		<member name="network/tls/certificate_bundle_override" type="String" setter="" getter="" default="&quot;&quot;">
 			The CA certificates bundle to use for TLS connections. If this is set to a non-empty value, this will [i]override[/i] the default bundles. If left empty, the certificate bundle of the operating system will be used. If the system has none, the included Mozilla certificate bundle is used instead.
 			If in doubt, leave this setting empty.
