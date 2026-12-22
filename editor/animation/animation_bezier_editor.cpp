@@ -261,9 +261,7 @@ void AnimationBezierTrackEdit::_select_at_anim(const Ref<Animation> &in_anim, in
 	}
 
 	const int key = animation->track_find_key(in_track, in_pos_arg, Animation::FIND_MODE_APPROX);
-	if (key < 0) {
-		return;
-	}
+	RETURN_IF(key < 0);
 
 	selection.insert(IntPair(in_track, key));
 	emit_signal(CACHED_NAME("select_key"), key, in_single, in_track);

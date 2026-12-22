@@ -192,9 +192,7 @@ EditorPlugin *EditorNode::_create_addon_plugin(const String &in_addon, const Str
 
 void EditorNode::set_addon_plugin_enabled(const String &in_addon, bool in_enabled, bool in_config_changed) {
 	const String addon_path = in_addon.begins_with("res://") ? in_addon : "res://addons/" + in_addon + "/plugin.cfg";
-	if (in_enabled == addon_name_to_plugin.has(addon_path)) {
-		return;
-	}
+	RETURN_IF(in_enabled == addon_name_to_plugin.has(addon_path));
 
 	if (!in_enabled) {
 		EditorPlugin *plugin = addon_name_to_plugin[addon_path];

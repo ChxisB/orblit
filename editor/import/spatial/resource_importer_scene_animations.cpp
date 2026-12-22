@@ -377,9 +377,7 @@ void anim_fill_channel(Animation &io_anim, Entity *in_parent, int in_channel, Ha
 			continue;
 		}
 		const EntityPath path = io_anim.track_get_path(track);
-		if (!io_passes.has(path)) {
-			continue;
-		} // Should never happen.
+		CONTINUE_IF(!io_passes.has(path)); // Should never happen.
 		io_passes[path] = io_pass;
 	}
 

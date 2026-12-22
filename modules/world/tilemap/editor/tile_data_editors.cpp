@@ -36,12 +36,8 @@ TileData *TileDataEditor::_get_tile_data(TileMapCell in_cell) {
 		return nullptr;
 	}
 	const Vector2i coords = in_cell.get_atlas_coords();
-	if (!atlas_source->has_tile(coords)) {
-		return nullptr;
-	}
-	if (!atlas_source->has_alternative_tile(coords, in_cell.alternative_tile)) {
-		return nullptr;
-	}
+	RETURN_VALUE_IF(!atlas_source->has_tile(coords), nullptr);
+	RETURN_VALUE_IF(!atlas_source->has_alternative_tile(coords, in_cell.alternative_tile), nullptr);
 	return atlas_source->get_tile_data(coords, in_cell.alternative_tile);
 }
 

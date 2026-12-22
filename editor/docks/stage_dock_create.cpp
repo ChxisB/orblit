@@ -199,9 +199,7 @@ void StageDock::_create_new_nodes() {
 
 void StageDock::_create_change_type() {
 	const List<Entity *> everything = editor_selection->get_full_selected_node_list();
-	if (everything.is_empty()) {
-		return;
-	}
+	RETURN_IF(everything.is_empty());
 
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
 	history->create_action(TTR("Change type of node(s)"), UndoRedo::MERGE_DISABLE, everything.front()->get());

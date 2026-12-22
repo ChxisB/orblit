@@ -88,9 +88,7 @@ void SpriteFramesEditor::_prepare_sprite_sheet(const String &in_file) {
 	Ref<Texture2D> texture = ResourceLoader::load(in_file);
 	if (texture.is_null()) {
 		EditorNode::get_singleton()->show_warning(TTR("Unable to load images"));
-		if (texture.is_null()) {
-			return;
-		}
+		RETURN_IF(texture.is_null());
 	}
 	sheet_selection.reset();
 

@@ -94,9 +94,7 @@ VisualShaderNodeParameterRef::ParameterType reference_type_of(const VisualShader
 
 void VisualShaderEditor::_edit_group_in_graph(int in_idx_arg) {
 	const Ref<VisualShaderNodeGroup> instance = edited_shader_graph->get_node(in_idx_arg);
-	if (instance.is_null()) {
-		return;
-	}
+	RETURN_IF(instance.is_null());
 
 	const Ref<VisualShaderGroup> opened = instance->get_group();
 	if (opened.is_null()) {
@@ -119,9 +117,7 @@ void VisualShaderEditor::_exit_group() {
 		edited_shader_graph = visual_shader->get_graph(get_current_shader_type());
 	} else {
 		const Ref<VisualShaderGroup> parent = group_edit_stack.back()->get();
-		if (parent.is_null()) {
-			return;
-		}
+		RETURN_IF(parent.is_null());
 		edited_shader_graph = parent->get_graph().ptr();
 	}
 
@@ -168,9 +164,7 @@ void VisualShaderEditor::_edit_group_ports_pressed(int in_group_input_node_id, B
 	RETURN_IF_NULL(in_button);
 	const Ref<VisualShaderNodeGroupInput> as_input = edited_shader_graph->get_node(in_group_input_node_id);
 	const Ref<VisualShaderNodeGroupOutput> as_output = edited_shader_graph->get_node(in_group_input_node_id);
-	if (as_input.is_null() && as_output.is_null()) {
-		return;
-	}
+	RETURN_IF(as_input.is_null() && as_output.is_null());
 
 	const bool editing_inputs = as_input.is_valid();
 	VisualShaderGroup *edited_group = editing_inputs ? as_input->get_group() : as_output->get_group();

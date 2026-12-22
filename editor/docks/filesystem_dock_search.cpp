@@ -172,9 +172,7 @@ void FileSystemDock::_resource_created() {
 	}
 
 	const Variant instance = new_resource_dialog->instantiate_selected();
-	if (!instance) {
-		return;
-	}
+	RETURN_IF(!instance);
 	Resource *resource = Object::cast_to<Resource>(instance);
 	RETURN_IF_NULL(resource);
 

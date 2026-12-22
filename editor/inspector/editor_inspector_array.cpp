@@ -41,9 +41,7 @@ void ArrayPanelContainer::_notification(int in_what) {
 		return;
 	}
 	const RID element = get_accessibility_element();
-	if (element.is_null()) {
-		return;
-	}
+	RETURN_IF(element.is_null());
 
 	AccessibilitySystem *access = AccessibilitySystem::get_singleton();
 	access->update_set_role(element, AccessibilitySystemEnums::AccessibilityRole::ROLE_BUTTON);
@@ -125,9 +123,7 @@ void EditorInspectorArray::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ACCESSIBILITY_UPDATE: {
 			const RID element = get_accessibility_element();
-			if (element.is_null()) {
-				return;
-			}
+			RETURN_IF(element.is_null());
 			AccessibilitySystem::get_singleton()->update_set_name(element, vformat(TTR("Array: %s"), get_label()));
 		} break;
 

@@ -140,9 +140,7 @@ void EditorInspectorSection::_notification(int in_what) {
 
 void EditorInspectorSection::_update_accessibility_element() {
 	const RID element = get_accessibility_element();
-	if (element.is_null()) {
-		return;
-	}
+	RETURN_IF(element.is_null());
 
 	AccessibilitySystem *access = AccessibilitySystem::get_singleton();
 	access->update_set_role(element, AccessibilitySystemEnums::AccessibilityRole::ROLE_BUTTON);
@@ -510,9 +508,7 @@ void EditorInspectorSection::_on_left_click(const Vector2 &in_position, bool in_
 	if (on_revert) {
 		bool has_revert_value = false;
 		EditorPropertyRevert::get_property_revert_value(object, related_enable_property, &has_revert_value);
-		if (!has_revert_value) {
-			return;
-		}
+		RETURN_IF(!has_revert_value);
 	}
 
 	if (on_revert || (checkable && check_rect.has_point(in_position))) {
@@ -793,9 +789,7 @@ void EditorInspectorSection::menu_option(int in_option) {
 		case MENU_REVERT_VALUE: {
 			bool has_revert_value = false;
 			const Variant original = EditorPropertyRevert::get_property_revert_value(object, related_enable_property, &has_revert_value);
-			if (!has_revert_value) {
-				return;
-			}
+			RETURN_IF(!has_revert_value);
 			_apply_user_check(original, original);
 		} break;
 

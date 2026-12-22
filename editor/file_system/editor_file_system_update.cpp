@@ -146,18 +146,14 @@ void EditorFileSystem::_refresh_updated_file(EditorFileSystemDirectory *director
 }
 
 void EditorFileSystem::update_file(const String &file) {
-	if (file.is_empty()) {
-		return;
-	}
+	RETURN_IF(file.is_empty());
 	update_files({ file });
 }
 
 void EditorFileSystem::update_files(const Vector<String> &paths) {
 	FileUpdate update;
 	for (const String &path : paths) {
-		if (path.is_empty()) {
-			continue;
-		}
+		CONTINUE_IF(path.is_empty());
 		EditorFileSystemDirectory *directory = nullptr;
 		int index = -1;
 		if (!_find_file(path, &directory, index) && !directory) {

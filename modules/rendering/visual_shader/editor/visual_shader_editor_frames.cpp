@@ -42,9 +42,7 @@ void VisualShaderEditor::_frame_title_popup_hide() {
 	RETURN_IF(node_id == -1);
 
 	const Ref<VisualShaderNodeFrame> frame = edited_shader_graph->get_node(node_id);
-	if (frame.is_null()) {
-		return;
-	}
+	RETURN_IF(frame.is_null());
 
 	const String new_title = frame_title_change_edit->get_text();
 	if (frame->get_title() == new_title) {
@@ -75,9 +73,7 @@ void VisualShaderEditor::_frame_color_enabled_changed(int in_node_id) {
 	}
 
 	const Ref<VisualShaderNodeFrame> frame = edited_shader_graph->get_node(in_node_id);
-	if (frame.is_null()) {
-		return;
-	}
+	RETURN_IF(frame.is_null());
 
 	const VisualShader::Type type = get_current_shader_type();
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
@@ -111,9 +107,7 @@ void VisualShaderEditor::_frame_color_changed(const Color &in_color) {
 	const int node_id = (int)frame_tint_color_pick_popup->get_meta("id");
 
 	const Ref<VisualShaderNodeFrame> frame = edited_shader_graph->get_node(node_id);
-	if (frame.is_null()) {
-		return;
-	}
+	RETURN_IF(frame.is_null());
 
 	frame->set_tint_color(in_color);
 	graph_plugin->set_frame_color(get_current_shader_type(), node_id, in_color);
@@ -124,9 +118,7 @@ void VisualShaderEditor::_frame_color_popup_hide() {
 	const int node_id = (int)frame_tint_color_pick_popup->get_meta("id");
 
 	const Ref<VisualShaderNodeFrame> frame = edited_shader_graph->get_node(node_id);
-	if (frame.is_null()) {
-		return;
-	}
+	RETURN_IF(frame.is_null());
 
 	const Color picked = frame_tint_color_picker->get_pick_color();
 	if (frame->get_tint_color() == picked) {
@@ -149,9 +141,7 @@ void VisualShaderEditor::_frame_autoshrink_enabled_changed(int in_node_id) {
 	popup_menu->set_item_checked(toggle_item, !was_enabled);
 
 	const Ref<VisualShaderNodeFrame> frame = edited_shader_graph->get_node(in_node_id);
-	if (frame.is_null()) {
-		return;
-	}
+	RETURN_IF(frame.is_null());
 
 	const VisualShader::Type type = get_current_shader_type();
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();

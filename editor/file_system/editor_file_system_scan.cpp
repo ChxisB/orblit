@@ -265,16 +265,12 @@ void EditorFileSystem::_load_filesystem_cache() {
 			continue;
 		}
 		if (EditorFileSystemCache::is_directory_line(line)) {
-			if (!EditorFileSystemCache::read_directory_line(line, directory)) {
-				continue;
-			}
+			CONTINUE_IF(!EditorFileSystemCache::read_directory_line(line, directory));
 			continue;
 		}
 		String path;
 		FileCache entry;
-		if (!EditorFileSystemCache::read_file_line(line, directory, path, entry)) {
-			continue;
-		}
+		CONTINUE_IF(!EditorFileSystemCache::read_file_line(line, directory, path, entry));
 		file_cache[path] = entry;
 	}
 }

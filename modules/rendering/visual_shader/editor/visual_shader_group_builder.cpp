@@ -237,9 +237,7 @@ String gather(const Ref<ShaderGraph> &in_graph, const LocalVector<int> &in_selec
 }
 
 Ref<VisualShaderGroup> build(const Ref<ShaderGraph> &in_graph, const BuildData &in_data, const BuildOptions &in_options) {
-	if (in_data.node_ids.is_empty()) {
-		return Ref<VisualShaderGroup>();
-	}
+	RETURN_VALUE_IF(in_data.node_ids.is_empty(), Ref<VisualShaderGroup>());
 
 	Ref<VisualShaderGroup> group;
 	group.instantiate();

@@ -117,9 +117,7 @@ ResourceUID::ID EditorFileSystem::_resource_saver_get_resource_id_for_path(const
 }
 
 void EditorFileSystem::add_import_format_support_query(Ref<EditorFileSystemImportFormatSupportQuery> query) {
-	if (import_support_queries.has(query)) {
-		return;
-	}
+	RETURN_IF(import_support_queries.has(query));
 	import_support_queries.push_back(query);
 }
 

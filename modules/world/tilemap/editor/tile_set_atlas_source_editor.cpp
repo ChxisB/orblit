@@ -99,9 +99,7 @@ void TileSetAtlasSourceEditor::edit(Ref<TileSet> in_tile_set, TileSetAtlasSource
 	RETURN_IF(in_tile_set.is_null());
 	RETURN_IF_NULL(in_tile_set_source);
 	RETURN_IF(in_source_id < 0);
-	if (in_tile_set->get_source(in_source_id) != in_tile_set_source) {
-		return;
-	}
+	RETURN_IF(in_tile_set->get_source(in_source_id) != in_tile_set_source);
 
 	const bool new_read_only = EditorNode::get_singleton()->is_resource_read_only(in_tile_set);
 	const bool same_target = in_tile_set == edited_set && in_tile_set_source == edited_source && in_source_id == edited_source_id;

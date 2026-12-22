@@ -31,9 +31,7 @@ Ref<VisualShaderNode> VisualShaderEditor::_instantiate_option(const AddOption &i
 
 	StringName base_type = in_option.type;
 	if (!in_option.is_native) {
-		if (in_option.script.is_null()) {
-			return Ref<VisualShaderNode>();
-		}
+		RETURN_VALUE_IF(in_option.script.is_null(), Ref<VisualShaderNode>());
 		base_type = in_option.script->get_instance_base_type();
 	}
 	VisualShaderNode *created = Object::cast_to<VisualShaderNode>(ClassRegistry::instantiate(base_type));

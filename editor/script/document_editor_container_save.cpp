@@ -363,9 +363,7 @@ Ref<TextFile> DocumentEditorContainer::_load_text_file(const String &in_path, Er
 }
 
 Error DocumentEditorContainer::_save_text_file(Ref<TextFile> in_text_file, const String &in_path) {
-	if (in_text_file.is_null()) {
-		return ERR_INVALID_PARAMETER;
-	}
+	RETURN_VALUE_IF(in_text_file.is_null(), ERR_INVALID_PARAMETER);
 
 	Error open_error;
 	{

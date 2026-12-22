@@ -149,9 +149,7 @@ void StageDock::_script_dropped(const String &in_file, Entity *in_to_node) {
 	RETURN_IF_NULL(in_to_node);
 
 	Ref<Script> dropped = ResourceLoader::load(in_file);
-	if (dropped.is_null()) {
-		return;
-	}
+	RETURN_IF(dropped.is_null());
 
 	if (Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
 		_instantiate_dropped_script(in_file, dropped, in_to_node);

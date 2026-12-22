@@ -92,9 +92,7 @@ void EditorNode::_apply_mesh_library_export(const String &in_file) {
 }
 
 void EditorNode::_apply_resource_save_dialog(const String &in_file) {
-	if (saving_resource.is_null()) {
-		return;
-	}
+	RETURN_IF(saving_resource.is_null());
 	save_resource_in_path(saving_resource, in_file);
 	saving_resource = Ref<Resource>();
 

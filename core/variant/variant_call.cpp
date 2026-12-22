@@ -1237,9 +1237,7 @@ static void register_builtin_method(const StringName &in_name, const Vector<Stri
 	Binding::describe(info);
 
 #ifdef DEBUG_ENABLED
-	if (!info.is_vararg && info.argument_count != info.argument_names.size()) {
-		return;
-	}
+	RETURN_IF(!info.is_vararg && info.argument_count != info.argument_names.size());
 #endif // DEBUG_ENABLED
 
 	builtin_method_info[base].insert(in_name, info);

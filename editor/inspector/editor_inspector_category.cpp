@@ -66,9 +66,7 @@ void EditorInspectorCategory::_notification(int in_what) {
 
 void EditorInspectorCategory::_update_accessibility_element() {
 	const RID element = get_accessibility_element();
-	if (element.is_null()) {
-		return;
-	}
+	RETURN_IF(element.is_null());
 
 	AccessibilitySystem *access = AccessibilitySystem::get_singleton();
 	access->update_set_role(element, AccessibilitySystemEnums::AccessibilityRole::ROLE_BUTTON);

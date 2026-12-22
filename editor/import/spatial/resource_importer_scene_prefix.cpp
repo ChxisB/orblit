@@ -240,9 +240,7 @@ void ResourceImporterScene::_fix_animation_hints(AnimationPlayer *in_player, con
 	in_player->get_animation_list(&names);
 	for (const StringName &name : names) {
 		const Ref<Animation> animation = in_player->get_animation(name);
-		if (animation.is_null()) {
-			continue;
-		}
+		CONTINUE_IF(animation.is_null());
 
 		prefix_drop_noimp_tracks(animation);
 		if (any_renamed) {

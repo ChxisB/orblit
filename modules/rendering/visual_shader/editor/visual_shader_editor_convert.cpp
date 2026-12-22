@@ -76,9 +76,7 @@ void VisualShaderEditor::_convert_constants_to_parameters(bool in_vice_versa) {
 				break;
 			}
 		}
-		if (!match) {
-			continue;
-		}
+		CONTINUE_IF(!match);
 
 		const char *from_class = in_vice_versa ? match->parameter_class : match->constant_class;
 		const char *to_class = in_vice_versa ? match->constant_class : match->parameter_class;

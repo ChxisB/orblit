@@ -154,9 +154,7 @@ bool EditorFileSystem::_apply_scan_action(const ItemAction &action, ActionOutcom
 			_apply_dir_add(action);
 			break;
 		case ItemAction::ACTION_DIR_REMOVE:
-			if (!action.dir->parent) {
-				return false;
-			}
+			RETURN_VALUE_IF(!action.dir->parent, false);
 			_apply_dir_remove(action);
 			break;
 		case ItemAction::ACTION_FILE_ADD:
@@ -164,23 +162,17 @@ bool EditorFileSystem::_apply_scan_action(const ItemAction &action, ActionOutcom
 			break;
 		case ItemAction::ACTION_FILE_REMOVE: {
 			const int index = action.dir->find_file_index(action.file);
-			if (index == -1) {
-				return false;
-			}
+			RETURN_VALUE_IF(index == -1, false);
 			_apply_file_remove(action.dir, index);
 		} break;
 		case ItemAction::ACTION_FILE_TEST_REIMPORT: {
 			const int index = action.dir->find_file_index(action.file);
-			if (index == -1) {
-				return false;
-			}
+			RETURN_VALUE_IF(index == -1, false);
 			_apply_reimport_test(action.dir, index, outcome);
 		} break;
 		case ItemAction::ACTION_FILE_RELOAD: {
 			const int index = action.dir->find_file_index(action.file);
-			if (index == -1) {
-				return false;
-			}
+			RETURN_VALUE_IF(index == -1, false);
 			// Only resources that are loaded are worth reloading.
 			const String path = action.dir->get_file_path(index);
 			if (ResourceCache::has(path)) {

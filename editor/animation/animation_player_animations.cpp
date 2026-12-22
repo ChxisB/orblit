@@ -327,9 +327,7 @@ bool AnimationPlayerEditor::_commit_rename(const String &in_new_name) {
 	const Ref<Animation> anim = player->get_animation(path);
 
 	Ref<AnimationLibrary> al = player->get_animation_library(player->find_animation_library(anim));
-	if (al.is_null()) {
-		return false;
-	}
+	RETURN_VALUE_IF(al.is_null(), false);
 
 	const String old_name = AnimationPlayerRules::get_bare_name(path);
 	EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();

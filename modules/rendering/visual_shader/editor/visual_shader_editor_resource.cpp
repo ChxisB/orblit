@@ -654,12 +654,8 @@ void VisualShaderEditor::_gather_script_node_data(Dictionary &io_found) {
 			continue;
 		}
 		const Ref<Resource> loaded = ResourceLoader::load(ScriptSystem::get_global_class_path(script_class));
-		if (loaded.is_null()) {
-			continue;
-		}
-		if (!loaded->is_class("Script")) {
-			continue;
-		}
+		CONTINUE_IF(loaded.is_null());
+		CONTINUE_IF(!loaded->is_class("Script"));
 
 		Ref<VisualShaderNodeCustom> probe;
 		probe.instantiate();
@@ -682,9 +678,7 @@ void VisualShaderEditor::_gather_native_node_data(Dictionary &io_found) {
 			continue;
 		}
 		Ref<VisualShaderNodeCustom> probe = Object::cast_to<VisualShaderNodeCustom>(ClassRegistry::instantiate(native_class));
-		if (probe.is_null()) {
-			continue;
-		}
+		CONTINUE_IF(probe.is_null());
 		if (!_is_node_available_in_context(probe)) {
 			continue;
 		}

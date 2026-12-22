@@ -239,9 +239,7 @@ String EditorProperty::_get_accessibility_description() const {
 
 void EditorProperty::_update_accessibility_element() {
 	const RID element = get_accessibility_element();
-	if (element.is_null()) {
-		return;
-	}
+	RETURN_IF(element.is_null());
 
 	AccessibilitySystem *accessibility = AccessibilitySystem::get_singleton();
 	accessibility->update_set_role(element, AccessibilitySystemEnums::AccessibilityRole::ROLE_BUTTON);
@@ -1014,9 +1012,7 @@ bool EditorProperty::_revert_value() {
 	accept_event();
 	bool is_valid_revert = false;
 	const Variant revert_value = EditorPropertyRevert::get_property_revert_value(object, property, &is_valid_revert);
-	if (!is_valid_revert) {
-		return false;
-	}
+	RETURN_VALUE_IF(!is_valid_revert, false);
 	emit_changed(_get_revert_property(), revert_value);
 	update_property();
 	return true;

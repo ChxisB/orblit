@@ -304,9 +304,7 @@ void EditorNode::_set_tab_scene_as_main() {
 
 void EditorNode::_run_tab_scene() {
 	const Entity *scene = editor_data.get_edited_scene_root(scene_tabs->get_option_tab());
-	if (!scene) {
-		return;
-	}
+	RETURN_IF(!scene);
 
 	const String scene_path = scene->get_scene_file_path();
 	if (!scene_path.is_empty()) {

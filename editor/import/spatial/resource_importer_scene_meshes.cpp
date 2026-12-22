@@ -205,9 +205,7 @@ Array ResourceImporterScene::_get_skinned_pose_transforms(ImporterMeshInstance3D
 	for (int i = 0; i < skin->get_bind_count(); i++) {
 		const String bind_name = skin->get_bind_name(i);
 		const int bone = bind_name.is_empty() ? skin->get_bind_bone(i) : skeleton->find_bone(bind_name);
-		if (bone >= skeleton->get_bone_count()) {
-			return Array();
-		}
+		RETURN_VALUE_IF(bone >= skeleton->get_bone_count(), Array());
 
 		// A bind without a bone of its own takes the bone at its own index.
 		const Transform3D bone_pose = skeleton->get_bone_global_pose(bone >= 0 ? bone : i);

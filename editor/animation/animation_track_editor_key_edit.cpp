@@ -482,9 +482,7 @@ void AnimationMultiTrackKeyEdit::_get_property_list(List<PropertyInfo> *in_list_
 		}
 		for (const float &ofs : entry.value) {
 			const int key = animation->track_find_key(track, ofs, Animation::FIND_MODE_APPROX);
-			if (key == -1) {
-				return;
-			}
+			RETURN_IF(key == -1);
 			if (shape.first_key < 0) {
 				shape.first_key = key;
 			}

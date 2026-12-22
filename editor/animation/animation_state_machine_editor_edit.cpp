@@ -203,9 +203,7 @@ void AnimationNodeStateMachineEditor::_erase_transition() {
 }
 
 void AnimationNodeStateMachineEditor::_name_edited(const String &in_text) {
-	if (!StateMachineRules::is_valid_node_name(in_text)) {
-		return;
-	}
+	RETURN_IF(!StateMachineRules::is_valid_node_name(in_text));
 	if (in_text == prev_name) {
 		return;
 	}

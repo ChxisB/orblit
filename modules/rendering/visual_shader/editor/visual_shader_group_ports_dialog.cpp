@@ -152,9 +152,7 @@ void VisualShaderGroupPortsDialog::_remove_port() {
 	RETURN_IF_NULL(vs_editor);
 
 	const int slot = _get_selected_port();
-	if (slot < 0) {
-		return;
-	}
+	RETURN_IF(slot < 0);
 
 	const GroupPortMethods &ops = methods_for(edit_inputs);
 	const VisualShaderNode::PortType old_type = _get_port_type(slot);
@@ -245,9 +243,7 @@ void VisualShaderGroupPortsDialog::_on_port_type_changed(int in_idx_arg) {
 	RETURN_IF_NULL(vs_editor);
 
 	const int slot = _get_selected_port();
-	if (slot < 0) {
-		return;
-	}
+	RETURN_IF(slot < 0);
 
 	const VisualShaderNode::PortType before = _get_port_type(slot);
 	const VisualShaderNode::PortType after = VisualShaderNode::PortType(in_idx_arg);

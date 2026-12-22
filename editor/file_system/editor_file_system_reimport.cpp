@@ -406,14 +406,10 @@ Error EditorFileSystem::_reimport_group(const String &group_file, const Vector<S
 	for (const String &file : files) {
 		Ref<ConfigFile> config;
 		config.instantiate();
-		if (config->load(file + ".import") != OK) {
-			continue;
-		}
+		CONTINUE_IF(config->load(file + ".import") != OK);
 		CONTINUE_IF(!config->has_section_key("remap", "importer"));
 		const String member_importer = config->get_value("remap", "importer");
-		if (member_importer.is_empty()) {
-			continue;
-		}
+		CONTINUE_IF(member_importer.is_empty());
 		const Error added = _add_group_member(file, member_importer, config, inputs);
 		if (added != OK) {
 			return added;
@@ -422,9 +418,7 @@ Error EditorFileSystem::_reimport_group(const String &group_file, const Vector<S
 	if (EditorFileSystemSupport::is_passive_importer(inputs.importer_name)) {
 		return OK;
 	}
-	if (inputs.importer_name.is_empty()) {
-		return ERR_UNCONFIGURED;
-	}
+	RETURN_VALUE_IF(inputs.importer_name.is_empty(), ERR_UNCONFIGURED);
 
 	GroupResult result;
 	result.importer = ResourceFormatImporter::get_singleton()->get_importer_by_name(inputs.importer_name);

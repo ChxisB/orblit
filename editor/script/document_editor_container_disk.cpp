@@ -318,9 +318,7 @@ Error DocumentEditorContainer::close_file(const String &in_file) {
 void DocumentEditorContainer::_add_callback(Object *in_obj, const String &in_function, const PackedStringArray &in_args) {
 	RETURN_IF_NULL(in_obj);
 	const Ref<Script> script = in_obj->get_script();
-	if (script.is_null()) {
-		return;
-	}
+	RETURN_IF(script.is_null());
 	if (!script->get_language()->can_make_function()) {
 		return;
 	}

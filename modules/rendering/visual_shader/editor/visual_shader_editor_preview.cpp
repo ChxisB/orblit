@@ -96,9 +96,7 @@ void VisualShaderEditor::_update_preview() {
 	List<ShaderPreprocessor::FilePosition> preprocess_positions;
 	ShaderPreprocessor preprocessor;
 	if (preprocessor.preprocess_for_editor(code, visual_shader->get_path(), expanded_code, &preprocess_message, &preprocess_positions) != OK) {
-		if (preprocess_positions.is_empty()) {
-			return;
-		}
+		RETURN_IF(preprocess_positions.is_empty());
 
 		const ShaderPreprocessor::FilePosition &first = preprocess_positions.front()->get();
 		preview_text->set_line_background_color(first.line - 1, mark_color);

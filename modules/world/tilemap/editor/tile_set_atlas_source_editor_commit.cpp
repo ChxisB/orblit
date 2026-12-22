@@ -34,12 +34,8 @@ void TileSetAtlasSourceEditor::_end_dragging() {
 			const Vector2i from = atlas_view->get_atlas_tile_coords_at_pos(drag.press_pos, true);
 			const Vector2i to = atlas_view->get_atlas_tile_coords_at_pos(atlas_overlay.scaled->get_local_mouse_position(), true);
 			// A rectangle that ends off the atlas leaves the gesture open, as it always has.
-			if (from == TileSetSource::INVALID_ATLAS_COORDS) {
-				return;
-			}
-			if (to == TileSetSource::INVALID_ATLAS_COORDS) {
-				return;
-			}
+			RETURN_IF(from == TileSetSource::INVALID_ATLAS_COORDS);
+			RETURN_IF(to == TileSetSource::INVALID_ATLAS_COORDS);
 			_commit_rect_select(from, to);
 		} break;
 		case Gesture::MAY_OPEN_MENU:

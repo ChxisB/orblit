@@ -163,9 +163,7 @@ Error EditorNode::load_resource(const String &in_resource, bool in_ignore_broken
 		OS::get_singleton()->shell_open(ProjectSettings::get_singleton()->globalize_path(in_resource));
 		return OK;
 	}
-	if (resource.is_null()) {
-		return ERR_CANT_OPEN;
-	}
+	RETURN_VALUE_IF(resource.is_null(), ERR_CANT_OPEN);
 
 	if (!in_ignore_broken_deps && !dependency_errors.is_empty()) {
 		dependency_error->show(in_resource, dependency_errors);

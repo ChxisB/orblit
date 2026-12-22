@@ -44,16 +44,12 @@ ReadResult read_audio(const Animation &in_anim, int in_track, int in_key, const 
 
 ReadResult read_method(const Dictionary &in_key, const String &property, Variant &out) {
 	if (property == "name") {
-		if (!in_key.has("method")) {
-			return ReadResult::ABORT;
-		}
+		RETURN_VALUE_IF(!in_key.has("method"), ReadResult::ABORT);
 		out = in_key["method"];
 		return ReadResult::FOUND;
 	}
 
-	if (!in_key.has("args")) {
-		return ReadResult::ABORT;
-	}
+	RETURN_VALUE_IF(!in_key.has("args"), ReadResult::ABORT);
 	const Vector<Variant> args = in_key["args"];
 
 	if (property == "arg_count") {
@@ -241,9 +237,7 @@ void append_method_properties(List<PropertyInfo> *out_list, const Dictionary &in
 	out_list->push_back(PropertyInfo(Variant::STRING_NAME, "name"));
 	out_list->push_back(PropertyInfo(Variant::INT, "arg_count", PROPERTY_HINT_RANGE, "0,32,1,or_greater"));
 
-	if (!in_key.has("args")) {
-		return;
-	}
+	RETURN_IF(!in_key.has("args"));
 	const Vector<Variant> args = in_key["args"];
 	const String type_names = get_variant_type_names();
 	for (int i = 0; i < args.size(); i++) {

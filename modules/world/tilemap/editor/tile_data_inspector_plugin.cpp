@@ -97,9 +97,7 @@ void EditorPropertyTilePolygon::update_property() {
 	TileSetAtlasSourceEditor::AtlasTileProxyObject *proxy = Object::cast_to<TileSetAtlasSourceEditor::AtlasTileProxyObject>(get_edited_object());
 	RETURN_IF_NULL(proxy);
 	const RBSet<TileSetAtlasSourceEditor::TileSelection> edited_tiles = proxy->get_edited_tiles();
-	if (edited_tiles.is_empty()) {
-		return;
-	}
+	RETURN_IF(edited_tiles.is_empty());
 
 	const Ref<TileSetAtlasSource> atlas_source = proxy->get_edited_tile_set_atlas_source();
 	const Ref<TileSet> tile_set(atlas_source->get_tile_set());

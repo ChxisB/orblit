@@ -247,9 +247,7 @@ void AnimationTrackEditor::insert_node_value_key(Entity *in_node_arg, const Stri
 	EditorSelectionHistory *history = EditorNode::get_singleton()->get_editor_selection_history();
 	for (int i = 1; i < history->get_path_size(); i++) {
 		const String property = history->get_path_property(i);
-		if (property.is_empty()) {
-			return;
-		}
+		RETURN_IF(property.is_empty());
 		path += ":" + property;
 	}
 	const EntityPath property_path = path + ":" + in_property;

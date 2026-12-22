@@ -381,9 +381,7 @@ bool AnimationTrackEditor::_find_selection_origin(int &out_top_track, float &out
 		top_time = time < top_time ? time : top_time;
 		top_track = E.key.track < top_track ? E.key.track : top_track;
 	}
-	if (top_track == NO_TRACK || top_time == NO_TIME) {
-		return false;
-	}
+	RETURN_VALUE_IF(top_track == NO_TRACK || top_time == NO_TIME, false);
 
 	out_top_track = top_track;
 	out_top_time = top_time;

@@ -21,9 +21,7 @@ bool take_from_source_panel(Control *in_control, const SplitContainer *in_target
 	if (in_control->get_parent() == in_target) {
 		return false;
 	}
-	if (in_control->get_parent() != in_source) {
-		return false;
-	}
+	RETURN_VALUE_IF(in_control->get_parent() != in_source, false);
 	in_source->remove_child(in_control);
 	return true;
 }

@@ -89,9 +89,7 @@ Error EditorFileSystem::_copy_file(const String &from, const String &to) {
 
 bool EditorFileSystem::_copy_directory(const String &from, const String &to, HashMap<String, String> &r_files) {
 	const Ref<DirAccess> source = DirAccess::open(from);
-	if (source.is_null()) {
-		return false;
-	}
+	RETURN_VALUE_IF(source.is_null(), false);
 
 	const Error made = make_dir_recursive(to);
 	if (made != OK && made != ERR_ALREADY_EXISTS) {

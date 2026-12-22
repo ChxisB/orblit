@@ -258,9 +258,7 @@ void SpriteFramesEditor::_menu_selected(int in_id_arg) {
 	}
 
 	const Ref<Texture2D> texture = frames->get_frame_texture(edited_anim, right_clicked_frame);
-	if (texture.is_null()) {
-		return;
-	}
+	RETURN_IF(texture.is_null());
 	// An atlas frame is shown through the image it is cut from.
 	FileSystemDock::get_singleton()->navigate_to_path(SpriteFramesRules::source_path(texture));
 }

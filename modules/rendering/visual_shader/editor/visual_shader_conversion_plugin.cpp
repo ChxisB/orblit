@@ -35,9 +35,7 @@ bool VisualShaderConversionPlugin::handles(const Ref<Resource> &in_resource) con
 
 Ref<Resource> VisualShaderConversionPlugin::convert(const Ref<Resource> &in_resource) const {
 	const Ref<VisualShader> source = in_resource;
-	if (source.is_null()) {
-		return Ref<Resource>();
-	}
+	RETURN_VALUE_IF(source.is_null(), Ref<Resource>());
 
 	const int embeds = source->has_node_embeds();
 	EditorToaster *toaster = EditorToaster::get_singleton();

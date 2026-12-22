@@ -256,9 +256,7 @@ public:
 		history->add_undo_property(node.ptr(), in_property, node->get(in_property));
 
 		const Ref<VisualShaderNode> current = editor->get_shader_graph()->get_node(node_id);
-		if (current.is_null()) {
-			return;
-		}
+		RETURN_IF(current.is_null());
 
 		const List<ShaderGraph::Connection> cut_links = _links_past_ports(current, in_property, in_value);
 		_queue_link_cuts(history, cut_links);

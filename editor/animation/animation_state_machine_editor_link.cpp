@@ -67,9 +67,7 @@ void AnimationNodeStateMachineEditor::_draw_endpoint_glow(const Vector2 &in_from
 void AnimationNodeStateMachineEditor::_draw_link_icon(const Vector2 &in_from, const Vector2 &in_to, const LinkStyle &in_style, const Color &in_color) {
 	const int icon_count = std_size(theme_cache.arrow_icons);
 	const int icon_index = StateMachineRules::arrow_icon_index(in_style.mode, in_style.auto_advance, icon_count);
-	if (icon_index >= icon_count) {
-		return;
-	}
+	RETURN_IF(icon_index >= icon_count);
 	const Ref<Texture2D> &icon = theme_cache.arrow_icons[icon_index];
 
 	// The icon sits on the middle of the line and turns with it.

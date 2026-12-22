@@ -147,12 +147,8 @@ void TileSetAtlasSourceEditor::AtlasTileProxyObject::edit(Ref<TileSetAtlasSource
 	RETURN_IF(in_tile_set_atlas_source.is_null());
 	RETURN_IF(in_tiles.is_empty());
 	for (const TileSelection &incoming : in_tiles) {
-		if (incoming.tile == TileSetSource::INVALID_ATLAS_COORDS) {
-			return;
-		}
-		if (incoming.alternative < 0) {
-			return;
-		}
+		RETURN_IF(incoming.tile == TileSetSource::INVALID_ATLAS_COORDS);
+		RETURN_IF(incoming.alternative < 0);
 	}
 
 	const Callable refresh_list = member_callable((Object *)this, &Object::notify_property_list_changed);
@@ -202,9 +198,7 @@ bool TileSetAtlasSourceEditor::AtlasTileProxyObject::_resize_base_tile(const Vec
 }
 
 bool TileSetAtlasSourceEditor::AtlasTileProxyObject::_renumber_alternative(const Vector2i &in_coords, int in_alternative, int in_new_id) {
-	if (in_new_id < 0) {
-		return false;
-	}
+	RETURN_VALUE_IF(in_new_id < 0, false);
 	RETURN_VALUE_IF_MSG(source->has_alternative_tile(in_coords, in_new_id), false, vformat("Cannot change alternative tile ID. Another alternative exists with id %d for tile at coords %s.", in_new_id, in_coords));
 
 	if (host->selected_tiles.front()->get().alternative == in_alternative) {

@@ -86,9 +86,7 @@ void EditorNode::_save_screenshot_with_embedded_process(int64_t in_w, int64_t in
 	if (editor_image.is_null()) {
 		return;
 	}
-	if (in_emb_path.is_empty()) {
-		return;
-	}
+	RETURN_IF(in_emb_path.is_empty());
 
 	const Ref<Image> overlay = Image::load_from_file(in_emb_path);
 	DirAccess::remove_absolute(in_emb_path);
