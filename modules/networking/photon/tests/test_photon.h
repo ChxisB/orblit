@@ -174,6 +174,32 @@ TEST_CASE("[Photon] The first packets can come before the news of who joined") {
 	SIGNAL_UNWATCH(host.ptr(), "peer_connected");
 }
 
+TEST_CASE("[Photon] A host can answer a player who came before the room was open") {
+	FakePhoton photon;
+	const Ref<PhotonMultiplayerPeer> host = make_host("den");
+	// The room is open after three polls, and the host hears of it on the fourth.
+	host->poll();
+	host->poll();
+	host->poll();
+	const Ref<PhotonMultiplayerPeer> client = make_client("den");
+	const Ref<PhotonMultiplayerPeer> quitter = make_client("den");
+	poll_all({ client, quitter });
+	CHECK_EQ(send_text(client, 1, "early"), OK);
+	quitter->close();
+	const PackedByteArray welcome = String("welcome").to_utf8_buffer();
+	host->connect("peer_connected", Callable(host.ptr(), "put_packet").bind(welcome).unbind(1), Object::CONNECT_ONE_SHOT);
+	SIGNAL_WATCH(host.ptr(), "peer_connected");
+	SIGNAL_WATCH(host.ptr(), "peer_disconnected");
+	host->poll();
+	SIGNAL_CHECK("peer_connected", once(2));
+	SIGNAL_CHECK_FALSE("peer_disconnected");
+	CHECK_EQ(take_text(host), "early");
+	client->poll();
+	CHECK_EQ(take_text(client), "welcome");
+	SIGNAL_UNWATCH(host.ptr(), "peer_connected");
+	SIGNAL_UNWATCH(host.ptr(), "peer_disconnected");
+}
+
 TEST_CASE("[Photon] The host picks who hears a packet") {
 	FakePhoton photon;
 	const Ref<PhotonMultiplayerPeer> host = make_host("den");
@@ -280,6 +306,25 @@ TEST_CASE("[Photon] Each side learns that the other left") {
 	SIGNAL_UNWATCH(third.ptr(), "peer_disconnected");
 }
 
+TEST_CASE("[Photon] The last packets of a host can still be read") {
+	FakePhoton photon;
+	const Ref<PhotonMultiplayerPeer> host = make_host("den");
+	poll_all({ host });
+	const Ref<PhotonMultiplayerPeer> client = make_client("den");
+	poll_all({ host, client });
+	SIGNAL_WATCH(client.ptr(), "peer_disconnected");
+	CHECK_EQ(send_text(host, 2, "goodbye"), OK);
+	host->close();
+	client->poll();
+	SIGNAL_CHECK_FALSE("peer_disconnected");
+	CHECK_EQ(client->get_connection_status(), MultiplayerPeer::CONNECTION_CONNECTED);
+	CHECK_EQ(take_text(client), "goodbye");
+	client->poll();
+	SIGNAL_CHECK("peer_disconnected", once(1));
+	CHECK_EQ(client->get_connection_status(), MultiplayerPeer::CONNECTION_DISCONNECTED);
+	SIGNAL_UNWATCH(client.ptr(), "peer_disconnected");
+}
+
 TEST_CASE("[Photon] A room that does not open leaves the peer closed") {
 	FakePhoton photon;
 	const Ref<PhotonMultiplayerPeer> host = make_host("den", 1);
@@ -327,6 +372,12 @@ TEST_CASE("[Photon] A host that refuses new peers closes the room") {
 	SIGNAL_CHECK_FALSE("peer_connected");
 	CHECK_EQ(client->get_connection_status(), MultiplayerPeer::CONNECTION_DISCONNECTED);
 	SIGNAL_UNWATCH(host.ptr(), "peer_connected");
+
+	// The next room starts open.
+	host->close();
+	CHECK_EQ(host->create_room("attic"), OK);
+	poll_all({ host });
+	CHECK(photon.rooms["attic"].open);
 }
 
 TEST_CASE("[Photon] Everybody learns that the connection is gone") {

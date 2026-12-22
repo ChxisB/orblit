@@ -107,6 +107,46 @@ TEST_CASE("[Photon] A full match says so") {
 	heap_delete(host);
 }
 
+// As when the stage runs the multiplayer of a session, and the session itself is paused.
+TEST_CASE("[Photon] A room can open before its session is polled") {
+	FakePhoton photon;
+	NetworkSession *host = make_session();
+	NetworkSession *guest = make_session();
+	NetworkSession *late = make_session();
+	SIGNAL_WATCH(late, "failed");
+	REQUIRE_EQ(host->host_room("den", 2, "Ana"), OK);
+	for (int i = 0; i < 3; i++) {
+		host->get_scene_multiplayer()->poll();
+	}
+	REQUIRE_EQ(guest->join_room("den", "Bo"), OK);
+	poll_sessions({ guest });
+	REQUIRE_EQ(late->join_room("den", "Cy"), OK);
+	poll_sessions({ late });
+	for (int i = 0; i < 12; i++) {
+		host->get_scene_multiplayer()->poll();
+		poll_sessions({ guest, late });
+	}
+	CHECK_EQ(host->get_state(), NetworkSession::STATE_LOBBY);
+	CHECK_EQ(host->get_player_ids(), Vector<int>({ 1, 2 }));
+	CHECK_EQ(guest->get_player_ids(), Vector<int>({ 1, 2 }));
+	SIGNAL_CHECK("failed", once("The match is full."));
+	SIGNAL_UNWATCH(late, "failed");
+	heap_delete(late);
+	heap_delete(guest);
+	heap_delete(host);
+}
+
+TEST_CASE("[Photon] A session outlives a peer that is taken away") {
+	FakePhoton photon;
+	NetworkSession *host = make_session();
+	REQUIRE_EQ(host->host_room("den", 4, "Ana"), OK);
+	host->get_scene_multiplayer()->set_multiplayer_peer(Ref<MultiplayerPeer>());
+	host->poll();
+	host->leave();
+	CHECK_EQ(host->get_state(), NetworkSession::STATE_IDLE);
+	heap_delete(host);
+}
+
 TEST_CASE("[Photon] A session says why it ended") {
 	FakePhoton photon;
 	NetworkSession *host = make_session();
