@@ -212,20 +212,12 @@ void NetworkSession::poll() {
 	if (state == STATE_IDLE) {
 		return;
 	}
-	if (hosting && state == STATE_CONNECTING) {
-		// The multiplayer answers the first hello in the same poll that opens the
-		// room. It waits for the peer, so that there is a lobby by then.
-		const Ref<MultiplayerPeer> peer = multiplayer->get_multiplayer_peer();
-		peer->poll();
-		const MultiplayerPeer::ConnectionStatus status = peer->get_connection_status();
-		if (status == MultiplayerPeer::CONNECTION_CONNECTING) {
-			return;
-		}
-		if (status == MultiplayerPeer::CONNECTION_CONNECTED) {
-			open_lobby();
-		}
-	}
 	multiplayer->poll();
+	const Ref<MultiplayerPeer> peer = multiplayer->get_multiplayer_peer();
+	const bool connected = peer.is_valid() && peer->get_connection_status() == MultiplayerPeer::CONNECTION_CONNECTED;
+	if (hosting && state == STATE_CONNECTING && connected) {
+		open_lobby();
+	}
 	if (pending_failure.is_empty()) {
 		return;
 	}
@@ -338,7 +330,10 @@ NetworkSession::Reply NetworkSession::check_hello(const Vector<uint8_t> &in_data
 	if (lobby.is_started()) {
 		return REPLY_STARTED;
 	}
-	if (lobby.get_player_count() + int(joining.size()) >= max_players) {
+	// The poll that opens a room can bring the first hello, before the host has
+	// its place in the lobby.
+	const int present = state == STATE_CONNECTING && !dedicated ? 1 : lobby.get_player_count();
+	if (present + int(joining.size()) >= max_players) {
 		return REPLY_FULL;
 	}
 	out_name_arg = NetworkLobby::clean_name(String::utf8(reinterpret_cast<const char *>(in_data_arg.ptr() + 1), in_data_arg.size() - 1));
@@ -392,6 +387,10 @@ void NetworkSession::on_auth(int in_from, const Vector<uint8_t> &in_data_arg) {
 }
 
 void NetworkSession::on_peer_connected(int in_id_arg) {
+	// The stage can poll the multiplayer while the session is paused.
+	if (is_host() && state == STATE_CONNECTING) {
+		open_lobby();
+	}
 	if (!is_host()) {
 		return;
 	}

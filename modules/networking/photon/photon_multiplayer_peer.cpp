@@ -61,6 +61,7 @@ Error PhotonMultiplayerPeer::join_room(const String &in_room) {
 void PhotonMultiplayerPeer::close() {
 	client.reset();
 	status = CONNECTION_DISCONNECTED;
+	room_lost = false;
 	hosting = false;
 	room = String();
 	seats = 0;
@@ -72,6 +73,7 @@ void PhotonMultiplayerPeer::close() {
 	events.clear();
 	packets.clear();
 	current_packet = Packet();
+	MultiplayerPeer::set_refuse_new_connections(false);
 }
 
 void PhotonMultiplayerPeer::poll() {
@@ -85,11 +87,19 @@ void PhotonMultiplayerPeer::poll() {
 	if (!client.has_value()) {
 		return;
 	}
+	if (room_lost) {
+		end_room();
+		return;
+	}
 	client->service(events);
-	while (!events.is_empty()) {
+	while (!room_lost && !events.is_empty()) {
 		const PhotonEvent event = events.front()->get();
 		events.pop_front();
 		handle(event);
+	}
+	// Packets that came before the end can be read until the next poll.
+	if (room_lost && packets.is_empty()) {
+		end_room();
 	}
 }
 
@@ -118,7 +128,7 @@ void PhotonMultiplayerPeer::handle(const PhotonEvent &in_event) {
 			receive(in_event);
 			break;
 		case PHOTON_DISCONNECTED:
-			lose_host();
+			room_lost = true;
 			break;
 		case PHOTON_ERROR:
 		case PHOTON_WARNING:
@@ -155,11 +165,23 @@ void PhotonMultiplayerPeer::enter_room() {
 		if (is_refusing_new_connections()) {
 			client->set_room_open(false);
 		}
+		announce_early_players();
 		return;
 	}
 	unique_id = player;
 	peers.insert(TARGET_PEER_SERVER);
 	emit_signal(CACHED_NAME("peer_connected"), int(TARGET_PEER_SERVER));
+}
+
+// Players can come in before the host hears that its room is open, and it cannot send to them until then.
+void PhotonMultiplayerPeer::announce_early_players() {
+	const HashSet<int> early(peers);
+	for (const int player : early) {
+		// The one before can have made the host drop this one.
+		if (peers.has(player)) {
+			emit_signal(CACHED_NAME("peer_connected"), player);
+		}
+	}
 }
 
 void PhotonMultiplayerPeer::add_player(int in_player) {
@@ -171,23 +193,23 @@ void PhotonMultiplayerPeer::add_player(int in_player) {
 		return;
 	}
 	peers.insert(in_player);
-	emit_signal(CACHED_NAME("peer_connected"), in_player);
+	if (status == CONNECTION_CONNECTED) {
+		emit_signal(CACHED_NAME("peer_connected"), in_player);
+	}
 }
 
 void PhotonMultiplayerPeer::remove_player(int in_player) {
 	if (!hosting) {
-		if (in_player == TARGET_PEER_SERVER) {
-			lose_host();
-		}
+		room_lost = in_player == TARGET_PEER_SERVER;
 		return;
 	}
 	gone.insert(in_player);
-	if (peers.erase(in_player)) {
+	if (peers.erase(in_player) && status == CONNECTION_CONNECTED) {
 		emit_signal(CACHED_NAME("peer_disconnected"), in_player);
 	}
 }
 
-void PhotonMultiplayerPeer::lose_host() {
+void PhotonMultiplayerPeer::end_room() {
 	const bool knew_host = !hosting && status == CONNECTION_CONNECTED;
 	close();
 	if (knew_host) {
@@ -206,9 +228,7 @@ void PhotonMultiplayerPeer::receive(const PhotonEvent &in_event) {
 		return;
 	}
 	if (in_event.code == EVENT_DROP) {
-		if (!hosting) {
-			lose_host();
-		}
+		room_lost = !hosting;
 		return;
 	}
 	if (in_event.code < EVENT_PACKET || in_event.code > EVENT_PACKET + TRANSFER_MODE_RELIABLE) {

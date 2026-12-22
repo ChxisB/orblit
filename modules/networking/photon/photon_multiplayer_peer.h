@@ -22,6 +22,8 @@ class PhotonMultiplayerPeer final : public MultiplayerPeer {
 
 	std::optional<PhotonClient> client;
 	ConnectionStatus status = CONNECTION_DISCONNECTED;
+	// The host or the connection is gone, and the peer closes once the last packets had a chance to be read.
+	bool room_lost = false;
 	bool hosting = false;
 	String room;
 	uint8_t seats = 0;
@@ -40,11 +42,12 @@ class PhotonMultiplayerPeer final : public MultiplayerPeer {
 	void handle(const PhotonEvent &in_event);
 	void ask_for_room();
 	void enter_room();
+	void announce_early_players();
 	void add_player(int in_player);
 	void remove_player(int in_player);
 	void receive(const PhotonEvent &in_event);
 	void drop(int in_player);
-	void lose_host();
+	void end_room();
 	[[nodiscard]] bool knows_sender(int in_player) const;
 
 protected:
