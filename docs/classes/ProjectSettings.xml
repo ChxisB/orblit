@@ -2309,7 +2309,7 @@
 			The version of this game in Photon. Players with different versions do not meet, so change it when an update can no longer play with the older game. See [PhotonMultiplayerPeer].
 		</member>
 		<member name="network/photon/library" type="String" setter="" getter="" default="&quot;&quot;">
-			The library of the Photon Realtime Core SDK that has the C API. The engine loads it when a game opens or joins its first room.
+			The library of the Photon Realtime Core SDK that has the C API. The engine loads it when a game opens or joins its first room. An export for Windows, macOS or Linux puts it next to the game.
 			Each platform has its own library. To set one for a platform, add its feature tag to the setting, as in [code]network/photon/library.windows[/code]. See [PhotonMultiplayerPeer].
 		</member>
 		<member name="network/session/transport" type="String" setter="" getter="" default="&quot;ENet&quot;">

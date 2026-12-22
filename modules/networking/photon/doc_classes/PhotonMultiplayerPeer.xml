@@ -8,7 +8,7 @@
 		The engine does not contain Photon. Set it up once for each project:
 		1. Create an app of the type [b]Realtime[/b] in the dashboard at photonengine.com and copy its App ID to [member ProjectSettings.network/photon/app_id].
 		2. Download the Photon Realtime Core SDK and put its library with the C API in the project.
-		3. Set [member ProjectSettings.network/photon/library] to that file.
+		3. Set [member ProjectSettings.network/photon/library] to that file. An export for Windows, macOS or Linux carries it along.
 		Photon picks the region, and every player of one App ID meets in the same one. A room name is unique within an App ID and [member ProjectSettings.network/photon/app_version].
 		Photon asks for packets below 1 KB, and below 10 KB for the rare large one. Its receiver is not told the transfer channel, so [method MultiplayerPeer.get_packet_channel] always returns [code]0[/code].
 		[b]Note:[/b] The match ends when the host leaves the room. Photon has no call to remove a player, so [method MultiplayerPeer.disconnect_peer] asks the player to leave, and the host ignores the player from then on.
