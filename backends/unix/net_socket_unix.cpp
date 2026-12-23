@@ -125,6 +125,15 @@ NetSocketUnix::~NetSocketUnix() {
 // EAGAIN and EWOULDBLOCK have the same value on most platforms, but it's not guaranteed.
 ORBLIT_GCC_WARNING_PUSH_AND_IGNORE("-Wlogical-op")
 
+#if defined(APPLE_EMBEDDED_ENABLED) || defined(MACOS_ENABLED)
+// Reading the error also clears it.
+static bool _has_no_socket_error(int in_sock) {
+	int so_error = 0;
+	socklen_t so_error_len = sizeof(so_error);
+	return ::getsockopt(in_sock, SOL_SOCKET, SO_ERROR, &so_error, &so_error_len) == 0 && so_error == 0;
+}
+#endif
+
 NetSocketUnix::NetError NetSocketUnix::_get_socket_error() const {
 	if (errno == EISCONN) {
 		return ERR_NET_IS_CONNECTED;
@@ -338,6 +347,7 @@ void NetSocketUnix::close() {
 	_family = Family::NONE;
 	_ip_type = IP::TYPE_NONE;
 	_is_stream = false;
+	_connect_started = false;
 }
 
 Error NetSocketUnix::_inet_bind(IPAddress in_addr_arg, uint16_t in_port_arg) {
@@ -435,6 +445,12 @@ Error NetSocketUnix::_inet_connect_to_host(IPAddress in_host, uint16_t in_port_a
 	size_t addr_size = _set_addr_storage(&addr, in_host, in_port_arg, _ip_type);
 
 	if (::connect(_sock, (struct sockaddr *)&addr, addr_size) != 0) {
+#if defined(APPLE_EMBEDDED_ENABLED) || defined(MACOS_ENABLED)
+		// macOS 27 can answer a retry with EADDRINUSE for a connection that then succeeds.
+		if (errno == EADDRINUSE && _connect_started && _has_no_socket_error(_sock)) {
+			return ERR_BUSY;
+		}
+#endif
 		NetError err = _get_socket_error();
 
 		switch (err) {
@@ -442,10 +458,7 @@ Error NetSocketUnix::_inet_connect_to_host(IPAddress in_host, uint16_t in_port_a
 			case ERR_NET_IS_CONNECTED: {
 #if defined(APPLE_EMBEDDED_ENABLED) || defined(MACOS_ENABLED)
 				// macOS 27 can return EISCONN when ::connect retry has failed, check SO_ERROR in addition.
-				int so_error = 0;
-				socklen_t so_error_len = sizeof(so_error);
-				int ret = ::getsockopt(_sock, SOL_SOCKET, SO_ERROR, &so_error, &so_error_len);
-				return (ret == 0 && so_error == 0) ? OK : FAILED;
+				return _has_no_socket_error(_sock) ? OK : FAILED;
 #else
 				return OK;
 #endif
@@ -453,6 +466,7 @@ Error NetSocketUnix::_inet_connect_to_host(IPAddress in_host, uint16_t in_port_a
 			// Still waiting to connect, try again in a while.
 			case ERR_NET_WOULD_BLOCK:
 			case ERR_NET_IN_PROGRESS:
+				_connect_started = true;
 				return ERR_BUSY;
 			default:
 				print_verbose("Connection to remote host failed.");

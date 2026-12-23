@@ -71,6 +71,24 @@ TEST_CASE("[TCPServer] Instantiation") {
 	CHECK_EQ(false, server->is_listening());
 }
 
+// Enough connections to meet the rare answers a system gives to a retried connect.
+TEST_CASE("[TCPServer] Every one of many connections in a row connects") {
+	int failed = 0;
+	for (int i = 0; i < 3000; i++) {
+		Ref<TCPServer> server;
+		server.instantiate();
+		REQUIRE_EQ(server->listen(0, LOCALHOST), Error::OK);
+		Ref<StreamPeerTCP> client;
+		client.instantiate();
+		REQUIRE_EQ(client->connect_to_host(LOCALHOST, server->get_local_port()), Error::OK);
+		while (client->poll() == OK && client->get_status() == StreamPeerTCP::STATUS_CONNECTING) {
+			OS::get_singleton()->delay_usec(100);
+		}
+		failed += client->get_status() == StreamPeerTCP::STATUS_CONNECTED ? 0 : 1;
+	}
+	CHECK_EQ(failed, 0);
+}
+
 TEST_CASE("[TCPServer] Accept a connection and receive/send data") {
 	Ref<TCPServer> server = create_server(LOCALHOST, PORT);
 	Ref<StreamPeerTCP> client = create_client(LOCALHOST, PORT);

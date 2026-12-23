@@ -21,6 +21,8 @@ private:
 	CharString _unix_path;
 	// If this is Family::UNIX,
 	bool _unlink_on_close = false;
+	// True once a connect has been left to finish, so that later ones are retries.
+	bool _connect_started = false;
 
 	enum NetError {
 		ERR_NET_WOULD_BLOCK,
