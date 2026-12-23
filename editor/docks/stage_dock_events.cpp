@@ -163,6 +163,8 @@ void StageDock::shortcut_input(const Ref<InputEvent> &in_event) {
 	};
 	if (const EventShortcut *hit = events_find_shortcut(repeating, in_event)) {
 		_tool_selected(hit->tool);
+		accept_event();
+		return;
 	}
 	if (in_event->is_echo()) {
 		return;

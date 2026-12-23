@@ -226,15 +226,12 @@ void Entity3DEditor::_build_axis_handles(int in_axis, const Color &in_color, con
 	scale_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::scale_arrow(), material);
 	axis_gizmo[in_axis] = make_locked_axis_mesh(in_axis, material_hl);
 
-	// The squares are seen from both sides. The scale square is made last, so its materials are the ones
-	// that the highlight code and the opacity setting reach.
-	Ref<ArrayMesh> *const plane_meshes[2] = { &move_plane_gizmo[in_axis], &scale_plane_gizmo[in_axis] };
-	for (Ref<ArrayMesh> *plane_mesh : plane_meshes) {
-		const Ref<StandardMaterial3D> plane_material = make_handle_material(in_color, true);
-		*plane_mesh = make_triangle_mesh(EntityGizmoShapes::plane_handle(), plane_material);
-		plane_gizmo_color[in_axis] = plane_material;
-		plane_gizmo_color_hl[in_axis] = make_highlight_material(plane_material, in_highlight);
-	}
+	// The squares are seen from both sides. One material, so the opacity setting reaches both of them.
+	const Ref<StandardMaterial3D> plane_material = make_handle_material(in_color, true);
+	move_plane_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::plane_handle(), plane_material);
+	scale_plane_gizmo[in_axis] = make_triangle_mesh(EntityGizmoShapes::plane_handle(), plane_material);
+	plane_gizmo_color[in_axis] = plane_material;
+	plane_gizmo_color_hl[in_axis] = make_highlight_material(plane_material, in_highlight);
 }
 
 void Entity3DEditor::_build_rotation_ring(int in_axis, const Color &in_color, const Color &in_highlight) {

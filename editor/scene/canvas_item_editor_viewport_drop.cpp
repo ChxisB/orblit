@@ -136,12 +136,12 @@ void DropScanner::add_scene(const Ref<Prefab> &in_scene, const String &in_path) 
 		return;
 	}
 	const bool nested = edited_scene && !edited_scene->get_scene_file_path().is_empty() && editor->cyclical_dependency_exists(edited_scene->get_scene_file_path(), probe);
+	heap_delete(probe);
 	if (nested) {
 		error = vformat(TTR("Circular dependency found at %s."), in_path.get_file());
 		stopped = true;
 		return;
 	}
-	heap_delete(probe);
 	kinds |= DROP_SCENE;
 }
 

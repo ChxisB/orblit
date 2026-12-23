@@ -707,13 +707,11 @@ void EditorInspectorArray::_record_swap_remove(EditorUndoRedoManager *in_undo_re
 	in_undo_redo->add_do_property(object, count_property, count - 1);
 }
 
-void EditorInspectorArray::_record_swap_reorder(EditorUndoRedoManager *in_undo_redo, int in_element, int &io_to) {
+void EditorInspectorArray::_record_swap_reorder(EditorUndoRedoManager *in_undo_redo, int in_element, int in_to) {
 	// The target counts the slot before removal, so moving down lands one place earlier.
-	if (io_to > in_element) {
-		io_to--;
-	}
-	_queue_do_swaps(in_undo_redo, in_element, io_to);
-	_queue_undo_swaps(in_undo_redo, io_to, in_element);
+	const int landing = in_to > in_element ? in_to - 1 : in_to;
+	_queue_do_swaps(in_undo_redo, in_element, landing);
+	_queue_undo_swaps(in_undo_redo, landing, in_element);
 }
 
 void EditorInspectorArray::_record_property_move(EditorUndoRedoManager *in_undo_redo, int in_element, int in_to) {
@@ -733,18 +731,21 @@ void EditorInspectorArray::_record_property_move(EditorUndoRedoManager *in_undo_
 }
 
 void EditorInspectorArray::_move_element(int in_element_index, int in_to_pos) {
+	// Checked before the action is opened, so a refused move leaves none behind.
+	if (mode == MODE_USE_COUNT_PROPERTY) {
+		RETURN_IF(in_to_pos < -1 || in_to_pos > count);
+		RETURN_IF(!swap_method.is_empty() && !object->has_method(swap_method));
+	}
+
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 	undo_redo->create_action(_describe_move(in_element_index, in_to_pos));
 
 	if (mode == MODE_USE_MOVE_ARRAY_ELEMENT_FUNCTION) {
 		_call_move_function(undo_redo, in_element_index, in_to_pos);
 	} else if (mode == MODE_USE_COUNT_PROPERTY) {
-		RETURN_IF(in_to_pos < -1 || in_to_pos > count);
-
 		if (swap_method.is_empty()) {
 			_record_property_move(undo_redo, in_element_index, in_to_pos);
 		} else {
-			RETURN_IF(!object->has_method(swap_method));
 			if (in_element_index < 0) {
 				_record_swap_add(undo_redo, in_to_pos);
 			} else if (in_to_pos < 0) {

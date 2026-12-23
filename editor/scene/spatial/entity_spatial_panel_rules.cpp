@@ -115,23 +115,22 @@ FloorProbe plan_floor_probe(const Vector<ShapeBounds> &in_collision, const Vecto
 	FloorProbe probe;
 	bool measured = false;
 
-	if (!in_collision.is_empty()) {
-		// The first entry starts the bounds. A later one grows them, even if the first had no shape.
-		AABB merged;
-		if (in_collision[0].valid) {
-			merged = in_collision[0].bounds;
-			measured = true;
-		}
-		for (int i = 1; i < in_collision.size(); i++) {
-			if (in_collision[i].valid) {
-				merged.merge_with(in_collision[i].bounds);
-				measured = true;
-			}
+	// An empty box sits at the world origin, so the first shape replaces it instead of joining it.
+	AABB shapes;
+	for (const ShapeBounds &shape : in_collision) {
+		if (!shape.valid) {
+			continue;
 		}
 		if (measured) {
-			probe.from = footprint_center(merged);
-			probe.origin_height = probe.from.y - in_origin.y;
+			shapes.merge_with(shape.bounds);
+		} else {
+			shapes = shape.bounds;
+			measured = true;
 		}
+	}
+	if (measured) {
+		probe.from = footprint_center(shapes);
+		probe.origin_height = probe.from.y - in_origin.y;
 	}
 
 	if (!measured && !in_visual.is_empty()) {

@@ -193,6 +193,9 @@ void EditorPropertyRect2i::setup(const EditorPropertyRangeHint &in_range_hint) {
 		slider->set_min(in_range_hint.min);
 		slider->set_max(in_range_hint.max);
 		slider->set_step(1);
+		if (in_range_hint.hide_control) {
+			slider->set_control_state(EditorSpinSlider::CONTROL_STATE_HIDE);
+		}
 		slider->set_allow_greater(true);
 		slider->set_allow_lesser(true);
 		slider->set_suffix(in_range_hint.suffix);
@@ -673,9 +676,8 @@ EditorPropertyTransform3D::EditorPropertyTransform3D() {
 
 // Projection
 
-// The last column has never been locked, so it stays editable in a read only inspector.
 void EditorPropertyProjection::_set_read_only(bool in_read_only) {
-	math_set_read_only(spin, 12, in_read_only);
+	math_set_read_only(spin, 16, in_read_only);
 }
 
 void EditorPropertyProjection::_value_changed(double val, const String &in_name_arg) {

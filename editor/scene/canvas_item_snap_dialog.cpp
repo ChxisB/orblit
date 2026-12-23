@@ -81,9 +81,8 @@ SnapDialog::SnapDialog() {
 	grid_offset_x = add_spin(grid, offset_spec, TTRC("X Offset"));
 	grid_offset_y = add_spin(grid, offset_spec, TTRC("Y Offset"));
 	add_row_label(grid, TTRC("Grid Step:"));
-	grid_step_x = add_spin(grid, step_spec, TTRC("X Step"));
-	// Both step boxes carry the "X Step" name. It is the translation key, so it stays.
-	grid_step_y = add_spin(grid, step_spec, TTRC("X Step"));
+	grid_step_x = add_spin(grid, step_spec, TTRC("Step X"));
+	grid_step_y = add_spin(grid, step_spec, TTRC("Step Y"));
 	add_row_label(grid, TTRC("Primary Line Every:"));
 	primary_grid_step_x = add_spin(grid, primary_spec, TTRC("X Primary Step"));
 	primary_grid_step_y = add_spin(grid, primary_spec, TTRC("Y Primary Step"));

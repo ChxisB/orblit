@@ -109,7 +109,7 @@ Entity *StageDock::_do_create_multi(Ref<MultiEntityEdit> in_parent) {
 		Entity *parent = edited_scene->get_entity(in_parent->get_entity(i));
 		Variant instance = create_dialog->instantiate_selected();
 		Entity *child = Object::cast_to<Entity>(instance);
-		RETURN_VALUE_IF_NULL(child, nullptr);
+		CONTINUE_IF(!child);
 
 		String chosen_name = parent->validate_child_name(child);
 		if (GET_PROJECT_SETTING("editor/naming/node_name_casing").operator int() != NAME_CASING_PASCAL_CASE) {
@@ -208,7 +208,7 @@ void StageDock::_create_change_type() {
 		RETURN_IF_NULL(old_entity);
 
 		Entity *replacement = create_dialog->instantiate_selected<Entity>();
-		RETURN_IF_NULL(replacement);
+		CONTINUE_IF(!replacement);
 		replace_node(old_entity, replacement);
 	}
 	history->commit_action(false);

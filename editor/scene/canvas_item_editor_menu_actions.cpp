@@ -301,18 +301,14 @@ void CanvasItemEditor::_make_bones_from_selection() {
 	undo_redo->create_action(TTR("Create Custom Bone2D(s) from Node(s)"));
 	for (const KeyValue<ObjectID, Object *> &entry : editor_selection->get_selection()) {
 		Entity2D *item = ObjectRegistry::get_instance<Entity2D>(entry.key);
-		if (!item) {
+		Entity *parent = item ? item->get_parent() : nullptr;
+		if (!parent) {
 			continue;
 		}
 
 		Bone2D *bone = heap_new(Bone2D);
 		bone->set_name(String(item->get_name()) + "Bone2D");
 		bone->set_transform(item->get_transform());
-
-		Entity *parent = item->get_parent();
-		if (!parent) {
-			continue;
-		}
 
 		undo_redo->add_do_method(parent, "add_child", bone);
 		undo_redo->add_do_method(parent, "remove_child", item);
@@ -485,9 +481,7 @@ void CanvasItemEditor::_paste_nodes_at_click() {
 
 	const Transform2D parent_inverse = _get_paste_parent_inverse();
 	const List<Entity *> pasted = StageDock::get_singleton()->paste_nodes();
-	if (pasted.is_empty()) {
-		return;
-	}
+	// The action is committed even when nothing was pasted. Left open, it swallows later actions.
 	for (Entity *node : pasted) {
 		if (CanvasItem *item = Object::cast_to<CanvasItem>(node)) {
 			undo_redo->add_do_method(item, "_edit_set_position", parent_inverse.xform(node_create_position));

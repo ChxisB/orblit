@@ -154,6 +154,7 @@ void Entity3DEditor::clear() {
 		RenderingSystem::get_singleton()->instance_set_visible(origin_instance, true);
 	}
 	set_menu_item_checked(view_layout_menu, MENU_VIEW_ORIGIN, true);
+	origin_enabled = true;
 	for (int axis = 0; axis < 3; ++axis) {
 		if (grid_enable[axis]) {
 			grid_visible[axis] = true;

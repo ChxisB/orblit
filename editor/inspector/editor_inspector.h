@@ -792,7 +792,7 @@ class EditorInspectorArray : public EditorInspectorSection {
 	void _record_property_move(EditorUndoRedoManager *in_undo_redo, int in_element, int in_to);
 	void _record_swap_add(EditorUndoRedoManager *in_undo_redo, int in_to);
 	void _record_swap_remove(EditorUndoRedoManager *in_undo_redo, int in_element);
-	void _record_swap_reorder(EditorUndoRedoManager *in_undo_redo, int in_element, int &io_to);
+	void _record_swap_reorder(EditorUndoRedoManager *in_undo_redo, int in_element, int in_to);
 	void _remove_item(int in_index);
 	void _resize_array(int in_size_arg);
 	void _resize_dialog_confirmed();

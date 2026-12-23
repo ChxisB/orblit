@@ -156,7 +156,7 @@ TEST_CASE("[Editor] Collision entries without a shape are skipped, and visual bo
 	CHECK(probe.from.is_equal_approx(Vector3(1, 1, 1)));
 }
 
-TEST_CASE("[Editor] A later shape joins the world origin when the first collision entry has no shape") {
+TEST_CASE("[Editor] A collision entry without a shape leaves the world origin out of the bounds") {
 	Vector<ShapeBounds> collision;
 	collision.push_back(ShapeBounds());
 	ShapeBounds shape;
@@ -165,8 +165,8 @@ TEST_CASE("[Editor] A later shape joins the world origin when the first collisio
 	collision.push_back(shape);
 
 	const FloorProbe probe = plan_floor_probe(collision, Vector<AABB>(), Vector3(0, 0, 0));
-	// The bounds run from the origin to (6, 6, 6), so the footprint is centered at 3 and sits at height 0.
-	CHECK(probe.from.is_equal_approx(Vector3(3, 1, 3)));
+	CHECK(probe.from.is_equal_approx(Vector3(5, 5, 5)));
+	CHECK(probe.origin_height == doctest::Approx(4.0));
 }
 
 } // namespace TestEntityPanelRules

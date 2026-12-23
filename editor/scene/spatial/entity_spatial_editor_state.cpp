@@ -171,10 +171,8 @@ void Entity3DEditor::_apply_view_state(const Dictionary &in_state) {
 	}
 	if (in_state.has("show_origin")) {
 		const bool wanted = in_state["show_origin"];
-		const int origin_index = view_popup->get_item_index(MENU_VIEW_ORIGIN);
-		if (wanted != view_popup->is_item_checked(origin_index)) {
-			view_popup->set_item_checked(origin_index, wanted);
-			RenderingSystem::get_singleton()->instance_set_visible(origin_instance, wanted);
+		if (wanted != view_popup->is_item_checked(view_popup->get_item_index(MENU_VIEW_ORIGIN))) {
+			_menu_item_pressed(MENU_VIEW_ORIGIN);
 		}
 	}
 
