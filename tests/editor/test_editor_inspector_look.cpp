@@ -515,6 +515,48 @@ TEST_CASE("[Editor] A search finds a setting by its script name and its plain on
 	heap_delete(camera);
 }
 
+// One setting under a group whose engine name is jargon.
+class ShapeSettings final : public Object {
+	ORBLIT_CLASS(ShapeSettings, Object);
+
+protected:
+	void _get_property_list(List<PropertyInfo> *r_properties) const {
+		r_properties->push_back(PropertyInfo(Variant::NIL, "GeometryInstance3D", PROPERTY_HINT_NONE, "GeometryInstance3D", PROPERTY_USAGE_CATEGORY));
+		r_properties->push_back(PropertyInfo(Variant::NIL, "Global Illumination", PROPERTY_HINT_NONE, "gi_", PROPERTY_USAGE_GROUP));
+		r_properties->push_back(PropertyInfo(Variant::FLOAT, "gi_lightmap_texel_scale"));
+	}
+
+	bool _get(const StringName &in_name, Variant &r_value) const {
+		r_value = 1.0;
+		return in_name == StringName("gi_lightmap_texel_scale");
+	}
+};
+
+static const EditorInspectorSection *find_heading(const EditorInspector *in_inspector, const String &in_words) {
+	return TestClicks::find_where<EditorInspectorSection>(in_inspector, [&in_words](const EditorInspectorSection *in_section) { return in_section->get_label() == in_words; });
+}
+
+TEST_CASE("[Editor] A group heading is in plain words and a search finds it") {
+	ShapeSettings *shape = heap_new(ShapeSettings);
+	LineEdit *search = heap_new(LineEdit);
+	{
+		Inspected shown(shape);
+		const EditorInspectorSection *heading = find_heading(shown.inspector, "Bounced Light");
+		REQUIRE(heading != nullptr);
+		CHECK(heading->get_tooltip_text() == "Global Illumination");
+		REQUIRE(shown.has_row("gi_lightmap_texel_scale"));
+		CHECK(shown.row("gi_lightmap_texel_scale")->get_label() == "Lightmap Detail");
+
+		shown.inspector->register_text_enter(search);
+		shown.inspector->set_use_filter(true);
+		search->set_text("bounced");
+		shown.inspector->update_tree();
+		CHECK(shown.has_row("gi_lightmap_texel_scale"));
+	}
+	heap_delete(search);
+	heap_delete(shape);
+}
+
 } // namespace TestEditorInspectorLook
 
 #endif // TOOLS_ENABLED
