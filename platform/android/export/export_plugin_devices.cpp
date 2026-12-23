@@ -384,36 +384,35 @@ String EditorExportPlatformAndroid::get_options_tooltip() const {
 }
 
 String EditorExportPlatformAndroid::get_option_label(int in_index) const {
+	MutexLock lock(device_lock);
 	RETURN_VALUE_IF_BAD_INDEX(in_index, devices.size() + 1, "");
 	if (in_index == 0) {
 		return TTR("Mirror Android devices");
 	}
-	MutexLock lock(device_lock);
 	return devices[in_index - 1].name;
 }
 
 String EditorExportPlatformAndroid::get_option_tooltip(int in_index) const {
+	MutexLock lock(device_lock);
 	RETURN_VALUE_IF_BAD_INDEX(in_index, devices.size() + 1, "");
 	if (in_index == 0) {
 		return TTR("If enabled, \"scrcpy\" is used to start the project and automatically stream device display (or virtual display) content.");
 	}
-	MutexLock lock(device_lock);
 	const Device &device = devices[in_index - 1];
 	// A single device has no neighbors to tell apart from, so its name leads the text.
 	return devices.size() == 1 ? device.name + "\n\n" + device.description : device.description;
 }
 
 String EditorExportPlatformAndroid::get_device_architecture(int in_index) const {
+	MutexLock lock(device_lock);
 	RETURN_VALUE_IF_BAD_INDEX(in_index, devices.size() + 1, "");
 	if (in_index == 0) {
 		return String();
 	}
-	MutexLock lock(device_lock);
 	return devices[in_index - 1].architecture;
 }
 
 Error EditorExportPlatformAndroid::run(const Ref<EditorExportPreset> &in_preset, int in_device_arg, BitField<EditorExportPlatform::DebugFlags> in_debug_flags) {
-	RETURN_VALUE_IF_BAD_INDEX(in_device_arg, devices.size() + 1, ERR_INVALID_PARAMETER);
 	if (in_device_arg == 0) {
 		use_scrcpy = !use_scrcpy;
 		EditorSettings::get_singleton()->set_project_metadata("android", "use_scrcpy", use_scrcpy);
@@ -428,8 +427,13 @@ Error EditorExportPlatformAndroid::run(const Ref<EditorExportPreset> &in_preset,
 		return ERR_UNCONFIGURED;
 	}
 
-	MutexLock lock(device_lock);
-	const Device &device = devices[in_device_arg - 1];
+	// A copy, because a run takes minutes and the device poll must not wait for it.
+	Device device;
+	{
+		MutexLock lock(device_lock);
+		RETURN_VALUE_IF_BAD_INDEX(in_device_arg - 1, devices.size(), ERR_INVALID_PARAMETER);
+		device = devices[in_device_arg - 1];
+	}
 	EditorProgress progress("run", vformat(TTR("Running on %s"), device.name), 3);
 	if (progress.step(TTR("Exporting APK..."), 0)) {
 		return ERR_SKIP;
