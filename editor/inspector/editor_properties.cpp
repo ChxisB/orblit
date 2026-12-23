@@ -1127,7 +1127,7 @@ public:
 			number(in_layer + 1) {
 		set_text(in_name);
 		set_text_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
-		set_theme_type_variation(CACHED_NAME("EditorLayerChip"));
+		set_theme_type_variation(CACHED_NAME("LayerChip"));
 		set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 	}
 };

@@ -1045,7 +1045,7 @@ static void _shape_layers(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	chip->set_content_margin(SIDE_LEFT, EDSCALE_RND(4));
 	Ref<StyleBoxFlat> lit = chip->duplicate();
 	lit->set_border_color(in_palette.accent);
-	_set_button_states(in_theme, "EditorLayerChip", chip, lit, lit);
+	_set_button_states(in_theme, "LayerChip", chip, lit, lit);
 
 	in_theme->set_color("on_text", "EditorLayerDisc", in_palette.window);
 	in_theme->set_color("off_fill", "EditorLayerDisc", in_palette.lifted);
