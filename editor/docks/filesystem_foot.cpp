@@ -43,9 +43,11 @@ void FileSystemFoot::set_file(const String &in_path, const String &in_kind, cons
 		info += String::utf8(" · ") + String::humanize_size(FileAccess::get_size(in_path));
 	}
 	icon->set_texture(in_icon);
-	name->set_text(in_path.trim_suffix("/").get_file());
+	const String shown = FileSystemBreadcrumbs::get_shown_path(in_path);
+	// The project root has no name of its own.
+	name->set_text(shown.is_empty() ? FileSystemBreadcrumbs::get_project_label() : in_path.trim_suffix("/").get_file());
 	detail->set_text(info);
-	path->set_text(FileSystemBreadcrumbs::get_shown_path(in_path));
+	path->set_text(shown);
 	path->set_tooltip_text(path->get_text());
 }
 

@@ -22,11 +22,15 @@
 
 #include "style_box_depth.h"
 
+#include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 
 // The same shape as this box, drawing nothing but the tight shadow.
-Ref<StyleBoxFlat> StyleBoxDepth::_make_contact_layer() const {
-	Ref<StyleBoxFlat> layer;
+Ref<StyleBoxFlat> StyleBoxDepth::_get_contact_layer() const {
+	if (contact_layer.is_valid()) {
+		return contact_layer;
+	}
+	Ref<StyleBoxFlat> &layer = contact_layer;
 	layer.instantiate();
 	layer->set_draw_center(false);
 	for (int i = 0; i < 4; i++) {
@@ -37,6 +41,15 @@ Ref<StyleBoxFlat> StyleBoxDepth::_make_contact_layer() const {
 	layer->set_shadow_size(contact_size);
 	layer->set_shadow_offset(contact_offset);
 	return layer;
+}
+
+void StyleBoxDepth::_drop_contact_layer() {
+	contact_layer.unref();
+}
+
+StyleBoxDepth::StyleBoxDepth() {
+	// Every setter here and in the base reports the change.
+	connect_changed(member_callable(this, &StyleBoxDepth::_drop_contact_layer));
 }
 
 void StyleBoxDepth::set_contact_shadow(const Color &in_color, int in_size_arg, const Point2 &in_offset_arg) {
@@ -72,11 +85,11 @@ Point2 StyleBoxDepth::get_contact_shadow_offset() const {
 
 Rect2 StyleBoxDepth::get_draw_rect(const Rect2 &in_rect_arg) const {
 	const Rect2 base = StyleBoxFlat::get_draw_rect(in_rect_arg);
-	return base.merge(_make_contact_layer()->get_draw_rect(in_rect_arg));
+	return base.merge(_get_contact_layer()->get_draw_rect(in_rect_arg));
 }
 
 void StyleBoxDepth::draw(RID in_canvas_item, const Rect2 &in_rect_arg) const {
-	_make_contact_layer()->draw(in_canvas_item, in_rect_arg);
+	_get_contact_layer()->draw(in_canvas_item, in_rect_arg);
 	StyleBoxFlat::draw(in_canvas_item, in_rect_arg);
 }
 

@@ -804,6 +804,7 @@ private:
 	// Map used to cache the instantiated editors.
 	HashMap<StringName, List<EditorProperty *>> editor_property_map;
 	List<EditorInspectorSection *> sections;
+	LocalVector<EditorInspectorCategory *> cards;
 	HashSet<StringName> pending;
 
 	void _clear(bool in_hide_plugins = true);
@@ -907,6 +908,7 @@ private:
 
 	void _section_toggled_by_user(const String &in_path, bool in_value);
 	bool _is_filtered_unchanged(Object *in_object, const StringName &in_property) const;
+	bool _is_needed_switch(Object *in_object, const List<PropertyInfo>::Element *in_switch, const String &in_prefix, uint32_t in_ends) const;
 	VBoxContainer *_add_card(VBoxContainer *in_parent, EditorInspectorCategory *in_head);
 
 	AddMetadataDialog *add_meta_dialog = nullptr;

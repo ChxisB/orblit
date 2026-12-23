@@ -202,10 +202,18 @@ TEST_CASE("[Editor][EditorDocks] The line under the stage tree counts every thin
 	TreeItem *folded = tree->create_item(root);
 	tree->create_item(folded);
 	TreeItem *filtered = tree->create_item(root);
+	tree->create_item(filtered);
 	folded->set_collapsed(true);
+	// A folded row is still a thing on the stage.
+	CHECK(StageEditor::describe_rows(tree) == "5 things");
+
+	// A filtered row is not listed, and neither is anything under it.
 	filtered->set_visible(false);
-	// A folded or filtered row is still a thing on the stage.
-	CHECK(StageEditor::describe_rows(tree) == "4 things");
+	CHECK(StageEditor::describe_rows(tree) == "3 things");
+
+	// The stage hides the root when the filter does not match it.
+	tree->set_hide_root(true);
+	CHECK(StageEditor::describe_rows(tree) == "2 things");
 
 	heap_delete(tree);
 }

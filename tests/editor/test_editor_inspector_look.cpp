@@ -72,6 +72,14 @@ public:
 	}
 };
 
+static void press_action(Control *in_control, const StringName &in_action) {
+	Ref<InputEventAction> action;
+	action.instantiate();
+	action->set_action(in_action);
+	action->set_pressed(true);
+	in_control->gui_input(action);
+}
+
 TEST_CASE("[Editor] A class card is titled in plain words") {
 	const Names names;
 	CHECK(EditorInspectorCategory::get_plain_name("OmniLight3D") == "Lamp");
@@ -143,6 +151,122 @@ TEST_CASE("[Editor] A folded card hides its rows and keeps its title") {
 	REQUIRE(card != nullptr);
 	CHECK(card->is_folded());
 	card->set_folded(false);
+}
+
+TEST_CASE("[Editor] A card head folds from the keyboard") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Inspected shown(material.ptr());
+
+	EditorInspectorCategory *card = shown.card("Physics material");
+	REQUIRE(card != nullptr);
+	CHECK(card->get_focus_mode() == Control::FOCUS_ALL);
+
+	press_action(card, "ui_accept");
+	CHECK(card->is_folded());
+	press_action(card, "ui_accept");
+	CHECK_FALSE(card->is_folded());
+}
+
+TEST_CASE("[Editor] Expand All opens folded cards and Collapse All leaves them open") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Inspected shown(material.ptr());
+	EditorInspectorCategory *card = shown.card("Physics material");
+	REQUIRE(card != nullptr);
+
+	shown.inspector->collapse_all_folding();
+	CHECK_FALSE(card->is_folded());
+
+	card->set_folded(true);
+	shown.inspector->expand_all_folding();
+	CHECK_FALSE(card->is_folded());
+}
+
+TEST_CASE("[Editor] Expand Non-Default opens only the cards with changes") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Inspected shown(material.ptr());
+	EditorInspectorCategory *card = shown.card("Physics material");
+	REQUIRE(card != nullptr);
+	card->set_folded(true);
+
+	shown.inspector->expand_revertable();
+	CHECK(card->is_folded());
+
+	material->set_bounce(0.5);
+	shown.inspector->expand_revertable();
+	CHECK_FALSE(card->is_folded());
+}
+
+// A group with an on/off switch over one setting.
+class Glow final : public Object {
+	ORBLIT_CLASS(Glow, Object);
+
+	bool enabled = false;
+	float amount = 1.0;
+
+protected:
+	void _get_property_list(List<PropertyInfo> *r_properties) const {
+		r_properties->push_back(PropertyInfo(Variant::NIL, "Glow", PROPERTY_HINT_NONE, "glow_", PROPERTY_USAGE_GROUP));
+		r_properties->push_back(PropertyInfo(Variant::BOOL, "glow_enabled", PROPERTY_HINT_GROUP_ENABLE));
+		r_properties->push_back(PropertyInfo(Variant::FLOAT, "glow_amount"));
+	}
+
+	bool _set(const StringName &in_name, const Variant &in_value) {
+		if (in_name == StringName("glow_enabled")) {
+			enabled = in_value;
+		} else if (in_name == StringName("glow_amount")) {
+			amount = in_value;
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	bool _get(const StringName &in_name, Variant &r_value) const {
+		if (in_name == StringName("glow_enabled")) {
+			r_value = enabled;
+		} else if (in_name == StringName("glow_amount")) {
+			r_value = amount;
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	bool _property_can_revert(const StringName &in_name) const {
+		return String(in_name).begins_with("glow_");
+	}
+
+	bool _property_get_revert(const StringName &in_name, Variant &r_value) const {
+		if (in_name == StringName("glow_enabled")) {
+			r_value = false;
+			return true;
+		}
+		r_value = 1.0;
+		return in_name == StringName("glow_amount");
+	}
+};
+
+static const EditorInspectorSection *glow_group(const EditorInspector *in_inspector) {
+	return TestClicks::find_where<EditorInspectorSection>(in_inspector, [](const EditorInspectorSection *in_section) { return in_section->get_label() == "Glow"; });
+}
+
+TEST_CASE("[Editor] The Changed filter keeps a group's switch with its changed settings") {
+	Glow *glow = heap_new(Glow);
+	{
+		const Inspected shown(glow);
+		shown.inspector->set_show_only_changed(true);
+		CHECK(glow_group(shown.inspector) == nullptr);
+
+		glow->set("glow_amount", 2.0);
+		shown.inspector->update_tree();
+		const EditorInspectorSection *group = glow_group(shown.inspector);
+		REQUIRE(group != nullptr);
+		CHECK(group->is_checkable());
+	}
+	heap_delete(glow);
 }
 
 TEST_CASE("[Editor] A bool row is a switch that sets the value") {
@@ -284,6 +408,38 @@ TEST_CASE("[Editor] A numbered disc sets and clears its layer") {
 
 	press_disc(grid, 11);
 	CHECK(shown.value() == 1u);
+}
+
+TEST_CASE("[Editor] The layer discs can be set from the keyboard") {
+	const LayerRow shown(0);
+	EditorPropertyLayersGrid *grid = TestClicks::find_first<EditorPropertyLayersGrid>(shown.row);
+	REQUIRE(grid != nullptr);
+	CHECK(grid->get_focus_mode() == Control::FOCUS_ALL);
+
+	press_action(grid, "ui_accept");
+	CHECK(shown.value() == 1u);
+
+	press_action(grid, "ui_right");
+	press_action(grid, "ui_accept");
+	CHECK(shown.value() == 0b11u);
+
+	// Render layers sit ten to a row, so one row down is ten layers on.
+	press_action(grid, "ui_down");
+	press_action(grid, "ui_accept");
+	CHECK(shown.value() == ((1u << 11) | 0b11u));
+}
+
+TEST_CASE("[Editor] The keyboard cursor stays on its disc when the mouse leaves") {
+	const LayerRow shown(0);
+	EditorPropertyLayersGrid *grid = TestClicks::find_first<EditorPropertyLayersGrid>(shown.row);
+	REQUIRE(grid != nullptr);
+	grid->grab_focus();
+	REQUIRE(grid->has_focus(true));
+
+	press_action(grid, "ui_right");
+	grid->notification(Control::NOTIFICATION_MOUSE_EXIT);
+	press_action(grid, "ui_accept");
+	CHECK(shown.value() == 0b10u);
 }
 
 TEST_CASE("[Editor] All and None change only the listed layers") {

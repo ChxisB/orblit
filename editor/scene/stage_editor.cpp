@@ -1124,14 +1124,20 @@ void StageEditor::_update_tree(bool in_scroll_to_selected) {
 
 	if (!filter.strip_edges().is_empty() || !show_all_nodes) {
 		_update_filter(nullptr, in_scroll_to_selected);
+	} else {
+		emit_signal(CACHED_NAME("rows_changed"));
 	}
-	emit_signal(CACHED_NAME("rows_changed"));
 }
 
 String StageEditor::describe_rows(const Tree *in_tree) {
 	int count = 0;
-	for (TreeItem *item = in_tree->get_root(); item; item = item->get_next_in_tree()) {
-		count++;
+	TreeItem *item = in_tree->get_root();
+	// A hidden root is still a visible item, but it has no row.
+	if (item && in_tree->is_root_hidden()) {
+		item = item->get_next_in_tree();
+	}
+	for (; item; item = item->get_next_in_tree()) {
+		count += item->is_visible_in_tree();
 	}
 	return vformat(TTRN("%d thing", "%d things", count), count);
 }
@@ -1144,6 +1150,7 @@ bool StageEditor::_update_filter(TreeItem *in_parent, bool in_scroll_to_selected
 		// selected here is enough to frame all selected items as well as possible.
 		member_callable(this, &StageEditor::_tree_scroll_to_item).call_deferred(last_selected->get_instance_id(), false);
 	}
+	emit_signal(CACHED_NAME("rows_changed"));
 	return result;
 }
 
