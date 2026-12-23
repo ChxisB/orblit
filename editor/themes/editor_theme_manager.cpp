@@ -190,7 +190,7 @@ void EditorThemeManager::set_inspector_styles(const Ref<EditorTheme> &in_theme, 
 	in_theme->set_color("class_color", "EditorInspectorCategory", in_class_color);
 	in_theme->set_color("changed_color", "EditorInspectorCategory", in_changed_color);
 
-	in_theme->set_type_variation("EditorLayerChip", "Button");
+	in_theme->set_type_variation("LayerChip", "Button");
 	in_theme->set_type_variation("EditorLayerNote", "Label");
 	in_theme->set_color("on_fill", "EditorLayerDisc", in_changed_color);
 	in_theme->set_color("on_text", "EditorLayerDisc", Color(0, 0, 0));
