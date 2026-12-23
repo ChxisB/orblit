@@ -580,8 +580,7 @@ void VersionControlEditorPlugin::_popup_branch_remove_confirm(int in_index) {
 
 void VersionControlEditorPlugin::_popup_remote_remove_confirm(int in_index) {
 	remote_to_remove = ref_bar->removable_remote(in_index);
-	// The question names the last branch asked about, not the remote.
-	ref_bar->ask_remove_remote(vformat(TTR("Do you want to remove the %s remote?"), branch_to_remove));
+	ref_bar->ask_remove_remote(vformat(TTR("Do you want to remove the %s remote?"), remote_to_remove));
 }
 
 void VersionControlEditorPlugin::_remove_branch() {
