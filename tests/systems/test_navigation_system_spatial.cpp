@@ -10,6 +10,7 @@ TEST_FORCE_LINK(test_navigation_system_spatial)
 #ifdef MODULE_NAVIGATION_SPATIAL_ENABLED
 
 #include "core/object/callable_mp.h"
+#include "core/os/os.h"
 #include "scene/resources/navigation_mesh.h"
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
 #include "scene/resources/spatial/primitive_meshes.h"
@@ -756,6 +757,43 @@ TEST_SUITE("[Navigation3D]") {
 		CHECK_EQ(navigation_mesh->get_vertices().size(), 0);
 	}
 	*/
+
+	TEST_CASE("[NavigationSystem3D] Server should publish a map build still running when async iterations are turned off") {
+		NavigationSystem3D *navigation_system = NavigationSystem3D::get_singleton();
+
+		// Many separate quads keep the map build busy matching their free edges.
+		constexpr int quad_count = 1000;
+		Ref<NavigationMesh> navigation_mesh = heap_new(NavigationMesh);
+		Vector<Vector3> vertices;
+		for (int i = 0; i < quad_count; i++) {
+			const real_t x = i * 2.0;
+			vertices.append_array({ Vector3(x, 0, 0), Vector3(x + 1, 0, 0), Vector3(x + 1, 0, 1), Vector3(x, 0, 1) });
+		}
+		navigation_mesh->set_vertices(vertices);
+		for (int i = 0; i < quad_count; i++) {
+			navigation_mesh->add_polygon({ i * 4, i * 4 + 1, i * 4 + 2, i * 4 + 3 });
+		}
+
+		RID map = navigation_system->map_create();
+		RID region = navigation_system->region_create();
+		navigation_system->map_set_active(map, true);
+		navigation_system->map_set_use_async_iterations(map, true);
+		navigation_system->region_set_use_async_iterations(region, false);
+		navigation_system->region_set_map(region, map);
+		navigation_system->region_set_navigation_mesh(region, navigation_mesh);
+		navigation_system->physics_process(0.0); // Starts the build on a worker thread.
+
+		navigation_system->map_set_use_async_iterations(map, false);
+		for (int tries = 0; tries < 5000 && navigation_system->map_get_iteration_id(map) == 0; tries++) {
+			OS::get_singleton()->delay_usec(1000);
+			navigation_system->physics_process(0.0);
+		}
+		CHECK_NE(navigation_system->map_get_iteration_id(map), 0);
+
+		navigation_system->free_rid(region);
+		navigation_system->free_rid(map);
+		navigation_system->physics_process(0.0); // Give server some cycles to commit.
+	}
 
 	TEST_CASE("[NavigationSystem3D] Server should simplify path properly") {
 		real_t simplify_epsilon = 0.2;

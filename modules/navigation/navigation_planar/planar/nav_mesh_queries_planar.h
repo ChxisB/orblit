@@ -23,7 +23,6 @@ public:
 		LocalVector<Nav2D::NavigationPoly> path_corridor;
 		Heap<Nav2D::NavigationPoly *, Nav2D::NavPolyTravelCostGreaterThan, Nav2D::NavPolyHeapIndexer> traversable_polys;
 		bool in_use = false;
-		uint32_t slot_index = 0;
 		AHashMap<const Nav2D::Polygon *, uint32_t> poly_to_id;
 	};
 
