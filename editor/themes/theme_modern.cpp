@@ -9,6 +9,7 @@
 #include "editor/themes/editor_metrics.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
+#include "editor/themes/style_box_depth.h"
 #include "scene/resources/dpi_texture.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/style_box_flat.h"
@@ -115,6 +116,34 @@ static Ref<StyleBoxFlat> _box(const Color &in_fill, const Color &in_edge, int in
 	box->set_border_width_all(in_edge.a > 0 ? 1 : 0);
 	box->set_corner_radius_all(in_radius);
 	box->set_content_margin_individual(EDSCALE_RND(in_pad_h), EDSCALE_RND(4), EDSCALE_RND(in_pad_h), EDSCALE_RND(4));
+	return box;
+}
+
+// How far a floating surface stands above what is under it, in unscaled pixels.
+struct Lift {
+	int blur = 0;
+	int drop = 0;
+	float shade = 0;
+};
+
+static constexpr Lift LIFT_CARD = { 24, 8, 0.45f };
+static constexpr Lift LIFT_PILL = { 8, 4, 0.35f };
+// A tooltip's arrow draws in its shadow margin, so the shadow is only as deep as the arrow is tall.
+static constexpr Lift LIFT_TIP = { 6, 0, 0.35f };
+
+// A floating surface has three layers of depth: a lit edge, a tight shadow where it meets what is under it
+// and a soft one further out.
+static Ref<StyleBoxDepth> _floating_box(const Color &in_fill, const Color &in_edge, int in_radius, const Lift &in_lift) {
+	Ref<StyleBoxDepth> box;
+	box.instantiate();
+	box->set_bg_color(in_fill);
+	box->set_border_color(in_edge);
+	box->set_border_width_all(1);
+	box->set_corner_radius_all(in_radius);
+	box->set_contact_shadow(Color(0, 0, 0, 0.5), EDSCALE_RND(2), Vector2(0, EDSCALE_RND(1)));
+	box->set_shadow_color(Color(0, 0, 0, in_lift.shade));
+	box->set_shadow_size(EDSCALE_RND(in_lift.blur));
+	box->set_shadow_offset(Vector2(0, EDSCALE_RND(in_lift.drop)));
 	return box;
 }
 
@@ -263,10 +292,8 @@ static void _shape_launcher_text(const Ref<EditorTheme> &in_theme, const EditorP
 // The switcher list is a floating card of rows. A row is lit while it holds the open screen.
 static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	const Ref<StyleBoxFlat> card = _box(in_palette.raised, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::POPUP_RADIUS), 0);
+	const Ref<StyleBoxDepth> card = _floating_box(in_palette.raised, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::POPUP_RADIUS), LIFT_CARD);
 	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::POPUP_PAD));
-	card->set_shadow_color(Color(0, 0, 0, 0.35));
-	card->set_shadow_size(EDSCALE_RND(16));
 	in_theme->set_type_variation("SwitcherPopup", "PopupPanel");
 	in_theme->set_stylebox(SCENE_NAME(panel), "SwitcherPopup", card);
 
@@ -562,6 +589,7 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 
 	// The dock drop hint reads this, so its outline is as round as the dock under it.
 	in_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
+	const int edge_width = MAX(1, EDSCALE_RND(1));
 
 	// The docks sit on a sheet in the window colour. Its rounded top corners and lit edge separate it from the
 	// header, and its margin keeps the first islands inside the curve. The curve is the island's radius plus
@@ -581,7 +609,8 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
 	// The left margin clears the rounded corner. The menu button is last in the bar, so its right margin is smaller.
 	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(8), 0);
-	tab_bar->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
+	// An island has an edge line. A shadow would not show on the sheet behind it.
+	tab_bar->set_border_width_all(edge_width);
 	tab_bar->set_border_color(palette.line);
 	in_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
 	// The odd variation sits in dialogs and copied the card tabs before this ran.
@@ -592,26 +621,40 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	panel->set_corner_radius_individual(0, 0, island_radius, island_radius);
 	// Content sits in from every edge, so rows and highlights stay clear of the rounded bottom corners.
 	panel->set_content_margin_all(EDSCALE_RND(EditorMetrics::ISLAND_PAD));
+	panel->set_border_width_all(edge_width);
+	// The tab bar closes the top.
+	panel->set_border_width(SIDE_TOP, 0);
+	panel->set_border_color(palette.line);
 	in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", panel);
 
 	// The center column is one island. Its viewport sits inside a margin so the square corners stay hidden.
-	Ref<StyleBoxFlat> center = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);
-	center->set_content_margin(SIDE_TOP, 0);
+	Ref<StyleBoxFlat> center = _box(palette.panel, palette.line, island_radius, 8);
+	center->set_border_width_all(edge_width);
+	// The scene tabs sit at the top, under the edge line.
+	center->set_content_margin(SIDE_TOP, edge_width);
 	in_theme->set_type_variation("CenterIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
 
 	// The chat is an island of its own at the far right. It has no tab bar, so all four corners are round.
-	Ref<StyleBoxFlat> chat = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 0);
+	Ref<StyleBoxFlat> chat = _box(palette.panel, palette.line, island_radius, 0);
+	chat->set_border_width_all(edge_width);
 	chat->set_content_margin_all(EDSCALE_RND(12));
 	in_theme->set_type_variation("ChatIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "ChatIsland", chat);
 
 	// The bottom bar is its own island. The open panel and the tab strip share the panel colour.
-	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, Color(0, 0, 0, 0), island_radius, 8);
+	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, palette.line, island_radius, 8);
+	bottom_bar->set_border_width_all(edge_width);
 	Ref<StyleBoxFlat> bottom_open = bottom_bar->duplicate();
 	bottom_open->set_corner_radius_individual(island_radius, island_radius, 0, 0);
+	// The tab bar below draws the line between the two.
+	bottom_open->set_border_width(SIDE_BOTTOM, 0);
+	// A closed panel keeps its room and draws nothing, or its edge line would show as a sliver.
+	Ref<StyleBoxFlat> bottom_closed = bottom_open->duplicate();
+	bottom_closed->set_draw_center(false);
+	bottom_closed->set_border_width_all(0);
 	in_theme->set_stylebox("tabbar_background", "BottomPanel", bottom_bar);
-	in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", bottom_open);
+	in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", bottom_closed);
 	in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), bottom_open);
 
 	// A tab is text over a rule. The open tab takes a two pixel accent rule and a hovered tab takes the raised fill.
@@ -646,7 +689,8 @@ static void _shape_island_rows(const Ref<EditorTheme> &in_theme, const EditorThe
 
 // A toolbar group is a dark pill with a hairline edge. The board puts one pill around each run of related tools.
 static void _shape_toolbar_groups(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const Ref<StyleBoxFlat> pill = _box(in_palette.field, in_palette.line, EDSCALE_RND(18), 4);
+	const Ref<StyleBoxDepth> pill = _floating_box(in_palette.field, in_palette.line, EDSCALE_RND(18), LIFT_PILL);
+	pill->set_content_margin_all(EDSCALE_RND(4));
 	in_theme->set_stylebox(SCENE_NAME(panel), "PanelContainerButtonGroup", pill);
 
 	Ref<StyleBoxLine> divider = in_theme->get_stylebox("separator", "VSeparatorButtonGroup")->duplicate();
@@ -732,6 +776,25 @@ static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	_set_button_states(in_theme, "OptionButton", normal, hover, open);
 }
 
+// A window the editor embeds draws its own title strip. It takes the body color so the two read as one card.
+// Its top corners are round. The content covers the bottom ones, so they stay square.
+static void _shape_window_frame(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> stock = in_theme->get_stylebox("embedded_border", "Window");
+	const Ref<StyleBoxDepth> frame = _floating_box(in_palette.panel, in_palette.control_edge_lit, 0, LIFT_CARD);
+	const int radius = EDSCALE_RND(EditorMetrics::DIALOG_RADIUS);
+	frame->set_corner_radius_individual(radius, radius, 0, 0);
+	for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
+		frame->set_content_margin(side, stock->get_content_margin(side));
+		// The edge draws just outside the content, which covers the rest of the frame.
+		frame->set_expand_margin(side, 1);
+	}
+	// The title strip.
+	frame->set_expand_margin(SIDE_TOP, stock->get_expand_margin(SIDE_TOP));
+	in_theme->set_stylebox("embedded_border", "Window", frame);
+	in_theme->set_stylebox("embedded_unfocused_border", "Window", frame);
+	in_theme->set_color("title_color", "Window", in_palette.text);
+}
+
 // A dialog body is the panel surface. The primary button of a dialog is a filled accent button and Cancel is a ghost.
 static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
@@ -751,14 +814,7 @@ static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette
 	footer->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(12));
 	in_theme->set_stylebox("footer", "AcceptDialog", footer);
 
-	// A window the editor embeds draws its own title strip. It takes the body colour so the two read as one card.
-	Ref<StyleBoxFlat> frame = in_theme->get_stylebox("embedded_border", "Window")->duplicate();
-	frame->set_bg_color(in_palette.panel);
-	frame->set_border_color(in_palette.panel);
-	frame->set_corner_radius_all(EDSCALE_RND(EditorMetrics::DIALOG_RADIUS));
-	in_theme->set_stylebox("embedded_border", "Window", frame);
-	in_theme->set_stylebox("embedded_unfocused_border", "Window", frame);
-	in_theme->set_color("title_color", "Window", in_palette.text);
+	_shape_window_frame(in_theme, in_palette);
 
 	const int radius = EDSCALE_RND(10);
 	in_theme->set_type_variation("DialogOkButton", "Button");
@@ -784,12 +840,10 @@ static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette
 	_set_color_set(in_theme, "DialogCloseButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text);
 }
 
-// A menu is a rounded panel card with a button edge. A row lights with the accent tint and a heading is small.
+// A menu is a raised card that floats. A row lights with the accent tint and a heading is small.
 static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::POPUP_RADIUS), 0);
+	const Ref<StyleBoxDepth> card = _floating_box(in_palette.raised, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::POPUP_RADIUS), LIFT_CARD);
 	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::POPUP_PAD));
-	card->set_shadow_color(Color(0, 0, 0, 0.45));
-	card->set_shadow_size(EDSCALE_RND(24));
 	in_theme->set_stylebox(SCENE_NAME(panel), "PopupMenu", card);
 
 	in_theme->set_stylebox(SCENE_NAME(panel), "PopupPanel", card->duplicate());
@@ -814,13 +868,10 @@ static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &
 	in_theme->set_icon("unchecked_disabled", "PopupMenu", blank);
 }
 
-// A tooltip is a small panel card. It stays dark because documentation tooltips draw their own light text on it.
+// A tooltip is a small raised card. It stays dark because documentation tooltips draw their own light text on it.
 static void _shape_tooltips(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::ITEM_RADIUS), 12);
+	const Ref<StyleBoxDepth> card = _floating_box(in_palette.raised, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::ITEM_RADIUS), LIFT_TIP);
 	card->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(12), EDSCALE_RND(8));
-	card->set_shadow_color(Color(0, 0, 0, 0.35));
-	// The shadow margin is where the arrow draws, so it is only as deep as the arrow is tall.
-	card->set_shadow_size(EDSCALE_RND(6));
 	in_theme->set_stylebox(SCENE_NAME(panel), "TooltipPanel", card);
 	in_theme->set_font_size(SCENE_NAME(font_size), "TooltipLabel", EDSCALE_RND(12));
 	in_theme->set_color(SCENE_NAME(font_color), "TooltipLabel", in_palette.text);
