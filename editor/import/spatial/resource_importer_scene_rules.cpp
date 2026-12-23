@@ -159,15 +159,16 @@ String get_slice_key(int in_slice, const String &in_suffix) {
 
 Array get_animation_slices(Dictionary in_settings, float in_fps) {
 	Array slices;
-	const int count = in_settings["slices/amount"];
+	const int count = in_settings.get("slices/amount", 0);
 	for (int i = 0; i < count; i++) {
-		const String name = in_settings[get_slice_key(i, "name")];
-		const int first_frame = in_settings[get_slice_key(i, "start_frame")];
-		const int last_frame = in_settings[get_slice_key(i, "end_frame")];
-		const int loop_mode = in_settings[get_slice_key(i, "loop_mode")];
-		const bool save_enabled = in_settings[get_slice_key(i, "save_to_file/enabled")];
-		const String save_path = in_settings[get_slice_key(i, "save_to_file/path")];
-		const bool keep_custom = in_settings[get_slice_key(i, "save_to_file/keep_custom_tracks")];
+		// `get` leaves a missing key missing. Indexing would add it to the saved import options.
+		const String name = in_settings.get(get_slice_key(i, "name"), String());
+		const int first_frame = in_settings.get(get_slice_key(i, "start_frame"), 0);
+		const int last_frame = in_settings.get(get_slice_key(i, "end_frame"), 0);
+		const int loop_mode = in_settings.get(get_slice_key(i, "loop_mode"), 0);
+		const bool save_enabled = in_settings.get(get_slice_key(i, "save_to_file/enabled"), false);
+		const String save_path = in_settings.get(get_slice_key(i, "save_to_file/path"), String());
+		const bool keep_custom = in_settings.get(get_slice_key(i, "save_to_file/keep_custom_tracks"), false);
 
 		slices.push_back(name);
 		slices.push_back(first_frame / in_fps);

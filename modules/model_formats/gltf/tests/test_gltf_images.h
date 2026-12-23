@@ -143,6 +143,29 @@ TEST_CASE("[Stage][Entity][Editor] Import GLTF with embedded texture, check how 
 	heap_delete(efs);
 }
 
+TEST_CASE("[Stage][GLTF] A Basis Universal import survives an image that fails to load") {
+	const String json = R"({
+		"asset": { "version": "2.0" },
+		"images": [ { "uri": "data:application/octet-stream;base64," } ],
+		"textures": [ { "source": 0 } ],
+		"materials": [ { "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } } ]
+	})";
+	Ref<GLTFDocument> document;
+	document.instantiate();
+	Ref<GLTFState> state;
+	state.instantiate();
+	state->set_handle_binary_image_mode(GLTFState::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_BASISU);
+
+	MUTE_ERROR_PRINTING;
+	const Error err = document->append_from_buffer(json.to_utf8_buffer(), "", state);
+	UNMUTE_ERROR_PRINTING;
+
+	CHECK(err == OK);
+	REQUIRE(state->get_materials().size() == 1);
+	const Ref<StandardMaterial3D> material = state->get_materials()[0];
+	CHECK(material->get_texture(StandardMaterial3D::TEXTURE_ALBEDO).is_null());
+}
+
 } //namespace TestGltf
 
 #endif // TOOLS_ENABLED

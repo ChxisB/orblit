@@ -162,6 +162,11 @@ TEST_CASE("[Editor][SceneImportRules] Slice settings are packed in sevens with t
 
 	settings["slices/amount"] = 0;
 	CHECK(get_animation_slices(settings, 30.0f).is_empty());
+
+	Dictionary sparse;
+	sparse["slices/amount"] = 1;
+	CHECK(get_animation_slices(sparse, 30.0f).size() == 7);
+	CHECK(sparse.size() == 1);
 }
 
 TEST_CASE("[Editor][SceneImportRules] Only position, rotation and scale tracks are trimmed") {

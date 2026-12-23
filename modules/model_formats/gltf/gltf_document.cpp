@@ -1474,11 +1474,15 @@ Ref<Texture2D> GLTFDocument::_get_texture(Ref<GLTFState> in_state_arg, const GLT
 	RETURN_VALUE_IF_BAD_INDEX(image, in_state_arg->images.size(), Ref<Texture2D>());
 	if (GLTFState::HandleBinaryImageMode(in_state_arg->handle_binary_image_mode) == GLTFState::HandleBinaryImageMode::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_BASISU) {
 		RETURN_VALUE_IF_BAD_INDEX(image, in_state_arg->source_images.size(), Ref<Texture2D>());
+		const Ref<Image> source_image = in_state_arg->source_images[image];
+		// An image that failed to load has no source. Its empty placeholder stands, as in the other modes.
+		if (source_image.is_null()) {
+			return in_state_arg->images[image];
+		}
 		Ref<PortableCompressedTexture2D> portable_texture;
 		portable_texture.instantiate();
 		portable_texture->set_keep_compressed_buffer(true);
-		Ref<Image> new_img = in_state_arg->source_images[image]->duplicate();
-		RETURN_VALUE_IF(new_img.is_null(), Ref<Texture2D>());
+		Ref<Image> new_img = source_image->duplicate();
 		new_img->generate_mipmaps();
 		if (in_texture_types) {
 			portable_texture->create_from_image(new_img, PortableCompressedTexture2D::COMPRESSION_MODE_BASIS_UNIVERSAL, true);

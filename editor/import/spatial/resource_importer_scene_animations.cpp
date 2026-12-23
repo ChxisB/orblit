@@ -302,6 +302,7 @@ void anim_remove_off_tracks(Animation &io_anim, const TrackMode *in_modes, HashM
 				// The next track moves into this index, so the index steps back.
 				io_anim.remove_track(track);
 				track--;
+				break;
 			}
 		}
 	}

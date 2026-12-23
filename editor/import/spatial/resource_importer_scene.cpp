@@ -144,7 +144,7 @@ Error imp_check_slice_paths(ResourceUID::ID in_source_id, const String &in_hash_
 			continue;
 		}
 		const Error err = imp_convert_path_to_uid(in_source_id, in_hash_prefix + itos(slice + 1), io_settings, path_key, SceneImportRules::get_slice_key(slice, "save_to_file/fallback_path"));
-		RETURN_VALUE_IF_MSG(err != OK, err, vformat("Slice save path %s not valid. Ensure parent directory has been created.", io_settings.has("save_to_file/path")));
+		RETURN_VALUE_IF_MSG(err != OK, err, vformat("Slice save path %s not valid. Ensure parent directory has been created.", io_settings[path_key]));
 	}
 	return OK;
 }
@@ -525,7 +525,7 @@ Error ResourceImporterScene::_check_resource_save_paths(ResourceUID::ID in_sourc
 
 		if (bool(settings.get("save_to_file/enabled", false)) && settings.has("save_to_file/path")) {
 			const Error err = imp_convert_path_to_uid(in_source_id, hash_prefix, settings, "save_to_file/path", "save_to_file/fallback_path");
-			RETURN_VALUE_IF_MSG(err != OK, err, vformat("Resource save path %s not valid. Ensure parent directory has been created.", settings.has("save_to_file/path")));
+			RETURN_VALUE_IF_MSG(err != OK, err, vformat("Resource save path %s not valid. Ensure parent directory has been created.", settings["save_to_file/path"]));
 		}
 		if (!settings.has("slices/amount")) {
 			continue;
@@ -688,10 +688,13 @@ Error ResourceImporterScene::_load_post_import_script(ImportContext &io_context,
 
 bool ResourceImporterScene::_run_post_import_script(ImportContext &io_context, const Ref<EditorScenePostImport> &in_script) {
 	in_script->init(io_context.source_file);
+	const ObjectID imported = io_context.scene->get_instance_id();
 	io_context.scene = in_script->post_import(io_context.scene);
 	if (io_context.scene) {
 		return true;
 	}
+	// The script may have freed the scene itself, so look it up again.
+	io_context.scene = ObjectRegistry::get_instance<Entity>(imported);
 	EditorNode::add_io_error(
 			TTR("Error running post-import script:") + " " + io_context.script_path + "\n" +
 			TTR("Did you return a Node-derived object in the `_post_import()` method?"));
@@ -774,6 +777,17 @@ Error ResourceImporterScene::import(ResourceUID::ID in_source_id, const String &
 		return paths_ok;
 	}
 
+	// Every way out of the import deletes the scene it made.
+	struct SceneOwner final {
+		ImportContext &context;
+
+		~SceneOwner() {
+			if (context.scene) {
+				heap_delete(context.scene);
+			}
+		}
+	} owner{ context };
+
 	Error err = OK;
 	List<String> missing_deps; // for now, not much will be done with this
 	context.scene = importer->import_scene(in_source_file, import_flags, in_options, &missing_deps, &err);
@@ -793,17 +807,11 @@ Error ResourceImporterScene::import(ResourceUID::ID in_source_id, const String &
 	if (err != OK) {
 		return err;
 	}
-	// A script that fails is reported to the user, and the import ends without an error.
 	if (!_run_post_steps(context, post_import_script)) {
-		return OK;
+		return ERR_SCRIPT_FAILED;
 	}
 
 	progress.step(TTR("Saving..."), 104);
 	const bool compress = EditorSettings::get_singleton() && GET_EDITOR_SETTING("filesystem/on_save/compress_binary_resources");
-	err = _save_scene(context, compress ? ResourceSaver::FLAG_COMPRESS : 0);
-	if (err != OK) {
-		return err;
-	}
-	heap_delete(context.scene);
-	return OK;
+	return _save_scene(context, compress ? ResourceSaver::FLAG_COMPRESS : 0);
 }
