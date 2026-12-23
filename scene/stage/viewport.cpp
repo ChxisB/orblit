@@ -1397,6 +1397,7 @@ void Viewport::set_world_2d(const Ref<World2D> &in_world_2d) {
 	if (is_inside_stage()) {
 		current_canvas = find_world_2d()->get_canvas();
 		RenderingSystem::get_singleton()->viewport_attach_canvas(viewport, current_canvas);
+		RenderingSystem::get_singleton()->viewport_set_canvas_transform(viewport, current_canvas, canvas_transform);
 	}
 }
 
