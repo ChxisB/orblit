@@ -60,6 +60,15 @@ void VehicleWheel3D::_attach(VehicleBody3D *p_body) {
 	p_body->wheels.push_back(this);
 }
 
+void VehicleWheel3D::set_engine_force(real_t p_force) {
+	engine_force = p_force;
+	VehicleBody3D *vehicle = Object::cast_to<VehicleBody3D>(get_parent());
+	// A parked car falls asleep, and a sleeping body takes no wheel forces.
+	if (p_force != 0 && vehicle) {
+		vehicle->set_sleeping(false);
+	}
+}
+
 void VehicleWheel3D::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ENTER_STAGE: {

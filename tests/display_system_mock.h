@@ -14,6 +14,7 @@ private:
 	friend class DisplaySystem;
 
 	Point2i mouse_position = Point2i(-1, -1); // Outside of Window.
+	DisplaySystemEnums::MouseMode mouse_mode = DisplaySystemEnums::MOUSE_MODE_VISIBLE;
 	DisplaySystemEnums::CursorShape cursor_shape = DisplaySystemEnums::CursorShape::CURSOR_ARROW;
 	bool window_over = false;
 	Callable event_callback;
@@ -45,6 +46,9 @@ public:
 	}
 
 	virtual Point2i mouse_get_position() const override { return mouse_position; }
+	// Kept so a test can see who took the pointer.
+	virtual void mouse_set_mode(DisplaySystemEnums::MouseMode in_mode) override { mouse_mode = in_mode; }
+	virtual DisplaySystemEnums::MouseMode mouse_get_mode() const override { return mouse_mode; }
 
 	virtual void clipboard_set(const String &in_text) override { clipboard_text = in_text; }
 	virtual String clipboard_get() const override { return clipboard_text; }

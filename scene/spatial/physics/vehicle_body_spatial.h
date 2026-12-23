@@ -123,7 +123,7 @@ public:
 	void set_use_as_steering(bool p_enable) { steers = p_enable; }
 	bool is_used_as_steering() const { return steers; }
 
-	void set_engine_force(real_t p_force) { engine_force = p_force; }
+	void set_engine_force(real_t p_force);
 	real_t get_engine_force() const { return engine_force; }
 
 	void set_brake(real_t p_brake) { brake = p_brake; }

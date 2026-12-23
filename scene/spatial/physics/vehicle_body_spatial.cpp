@@ -81,6 +81,10 @@ void VehicleBody3D::_body_state_changed(PhysicsDirectBodyState3D *p_state) {
 
 void VehicleBody3D::set_engine_force(real_t p_force) {
 	engine_force = p_force;
+	// A parked car falls asleep, and a sleeping body takes no wheel forces.
+	if (p_force != 0) {
+		set_sleeping(false);
+	}
 	for (VehicleWheel3D *wheel : wheels) {
 		if (wheel->traction) {
 			wheel->engine_force = p_force;

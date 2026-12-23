@@ -304,6 +304,8 @@ void OrblitBody2D::_set_sleeping(bool in_sleeping) {
 		return;
 	}
 	if (!in_sleeping) {
+		// A body that had rested for long would sleep again at the next step.
+		still_time = 0.0;
 		set_active(true);
 		return;
 	}
