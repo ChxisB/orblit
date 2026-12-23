@@ -9,6 +9,7 @@ TEST_FORCE_LINK(test_editor_header)
 
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_metrics.h"
 #include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
@@ -29,7 +30,7 @@ static Ref<StyleBoxFlat> menu_box(const Ref<EditorTheme> &in_theme, const String
 	return in_theme->get_stylebox(in_state_arg, "MainMenuBar");
 }
 
-TEST_CASE("[Editor][EditorHeader] A menu is a button with field corners, lit by the palette") {
+TEST_CASE("[Editor][EditorHeader] A menu is a capsule like a field, lit by the palette") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -52,8 +53,8 @@ TEST_CASE("[Editor][EditorHeader] A menu is a button with field corners, lit by 
 		CHECK_MESSAGE(menu_box(theme, "hover_pressed")->get_bg_color() == palette->accent_tint_fill, name);
 
 		// The corners match the input fields, so a menu and a field line up.
-		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::PILL_RADIUS), name);
+		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(EditorMetrics::PILL_RADIUS), name);
 
 		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(8), name);
 		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(8), name);
@@ -114,7 +115,7 @@ TEST_CASE("[Editor][EditorHeader] The header is one row of the panel colour over
 		CHECK_MESSAGE(search->get_bg_color() == palette->field, name);
 		CHECK_MESSAGE(search->get_border_color() == palette->control_edge_lit, name);
 		for (const Ref<StyleBoxFlat> &box : { switcher, search }) {
-			CHECK_MESSAGE(box->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+			CHECK_MESSAGE(box->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::PILL_RADIUS), name);
 		}
 	}
 
@@ -160,7 +161,7 @@ TEST_CASE("[Editor][EditorHeader] The assistant button has no fill until it is h
 		CHECK_MESSAGE(normal->get_bg_color().a == 0, name);
 		CHECK_MESSAGE(normal->get_border_width(SIDE_TOP) == 0, name);
 		CHECK_MESSAGE(hover->get_bg_color() == palette->raised, name);
-		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(9), name);
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::PILL_RADIUS), name);
 		CHECK_MESSAGE(theme->get_color("icon_normal_color", "HeaderAssistantButton") == palette->text_soft, name);
 		CHECK_MESSAGE(theme->get_color("icon_hover_color", "HeaderAssistantButton") == palette->text, name);
 		CHECK_MESSAGE(theme->has_icon("Assistant", EditorStringName(EditorIcons)), name);
@@ -187,7 +188,7 @@ TEST_CASE("[Editor][EditorHeader] Play is one pill in two halves that tint toget
 		REQUIRE(menu.is_valid());
 		REQUIRE(playing.is_valid());
 
-		const int radius = EDSCALE_RND(10);
+		const int radius = EDSCALE_RND(EditorMetrics::PILL_RADIUS);
 		CHECK_MESSAGE(button->get_corner_radius(CORNER_TOP_LEFT) == radius, name);
 		CHECK_MESSAGE(button->get_corner_radius(CORNER_TOP_RIGHT) == 0, name);
 		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == 0, name);

@@ -119,6 +119,11 @@ static Ref<StyleBoxFlat> _box(const Color &in_fill, const Color &in_edge, int in
 	return box;
 }
 
+// A corner radius past half the height gives a capsule, whatever the control's height.
+static int _capsule_radius() {
+	return EDSCALE_RND(EditorMetrics::PILL_RADIUS);
+}
+
 // How far a floating surface stands above what is under it, in unscaled pixels.
 struct Lift {
 	int blur = 0;
@@ -163,7 +168,7 @@ static void _set_color_set(const Ref<EditorTheme> &in_theme, const StringName &i
 
 // One half of the Play pill. Its inner corners are square, and it has no inner edge.
 static Ref<StyleBoxFlat> _play_half(const Color &in_fill, const Color &in_edge, bool in_left_arg, int in_pad_h) {
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 	Ref<StyleBoxFlat> box = _box(in_fill, in_edge, radius, in_pad_h);
 	if (in_left_arg) {
 		box->set_corner_radius_individual(radius, 0, 0, radius);
@@ -218,7 +223,7 @@ static void _hide_scrollbars(const Ref<EditorTheme> &in_theme) {
 
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 
 	// The switcher is a button on the header colour. Search is a field, so it takes the field colour.
 	const Ref<StyleBoxFlat> switcher = _box(in_palette.panel, in_palette.control_edge_lit, radius, 16);
@@ -239,7 +244,7 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 // A menu in the header is a button with the same corners as a field. The palette lights it while it is open.
 static void _shape_menu_bar(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 	const int font_size = EDSCALE_RND(13);
 
 	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 8);
@@ -303,8 +308,8 @@ static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 	_set_button_states(in_theme, "SwitcherRow", _box(clear, clear, row_radius, 12), row_hover, _box(in_palette.accent_tint_fill, clear, row_radius, 12));
 	in_theme->set_color(SCENE_NAME(font_color), "SwitcherRow", in_palette.text_soft);
 
-	const int segment_radius = EDSCALE_RND(EditorMetrics::ITEM_RADIUS);
-	const Ref<StyleBoxFlat> group = _box(in_palette.field, in_palette.line, segment_radius + EDSCALE_RND(4), 0);
+	const int segment_radius = _capsule_radius();
+	const Ref<StyleBoxFlat> group = _box(in_palette.field, in_palette.line, segment_radius, 0);
 	group->set_content_margin_all(EDSCALE_RND(4));
 	in_theme->set_type_variation("SwitcherSegments", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "SwitcherSegments", group);
@@ -348,8 +353,8 @@ static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorP
 	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderRow", row);
 
 	// The assistant stays quiet beside Play. It only takes a fill under the pointer.
-	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(9), 0);
-	const Ref<StyleBoxFlat> quiet_hover = _box(in_palette.raised, Color(0, 0, 0, 0), EDSCALE_RND(9), 0);
+	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), _capsule_radius(), 0);
+	const Ref<StyleBoxFlat> quiet_hover = _box(in_palette.raised, Color(0, 0, 0, 0), _capsule_radius(), 0);
 	in_theme->set_type_variation("HeaderAssistantButton", "Button");
 	_set_button_states(in_theme, "HeaderAssistantButton", quiet, quiet_hover, quiet_hover);
 	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_normal_color", "icon_focus_color" }, in_palette.text_soft);
@@ -361,7 +366,7 @@ static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorP
 // The name in the corner is a button in plain clothes, so a press opens the about box.
 static void _set_wordmark(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Color &in_color) {
 	const Color clear(0, 0, 0, 0);
-	const int radius = EDSCALE_RND(8);
+	const int radius = _capsule_radius();
 	in_theme->set_type_variation(in_type_arg, "Button");
 	// No side padding, so the name lines up with the words beneath it. The inherited disabled box would otherwise set the padding.
 	in_theme->set_constant("align_to_largest_stylebox", in_type_arg, 0);
@@ -372,7 +377,7 @@ static void _set_wordmark(const Ref<EditorTheme> &in_theme, const StringName &in
 
 // The launcher buttons: a filled accent button, an outlined one and the wordmark.
 static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 	const Color clear(0, 0, 0, 0);
 
 	Ref<StyleBoxFlat> accent = _box(in_palette.accent, clear, radius, 16);
@@ -413,7 +418,7 @@ static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorP
 	in_theme->set_type_variation("LauncherCardPicture", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherCardPicture", picture);
 
-	const int menu_radius = EDSCALE_RND(8);
+	const int menu_radius = _capsule_radius();
 	in_theme->set_type_variation("LauncherRowMenu", "Button");
 	_set_button_states(in_theme, "LauncherRowMenu", _box(clear, clear, menu_radius, 8), _box(in_palette.raised, clear, menu_radius, 8), _box(in_palette.lifted, clear, menu_radius, 8));
 	_set_color_set(in_theme, "LauncherRowMenu", { "icon_normal_color", "icon_focus_color" }, in_palette.text_dim);
@@ -455,7 +460,7 @@ static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorP
 // The steps of the New project dialog: a numbered row, a heading, the renderer cards and the summary.
 static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	const int circle = EDSCALE_RND(99);
+	const int circle = _capsule_radius();
 
 	// A lit marker is the accent with the window colour on it. One that is still ahead is a dark ring.
 	const Ref<StyleBoxFlat> lit = _box(in_palette.accent, clear, circle, 0);
@@ -562,7 +567,8 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 
 	// Cancel and Back are quiet beside the filled button for the next step.
 	in_theme->set_type_variation("PageGhostButton", "Button");
-	_set_button_states(in_theme, "PageGhostButton", _box(clear, clear, EDSCALE_RND(10), 16), _box(in_palette.raised, clear, EDSCALE_RND(10), 16), _box(in_palette.lifted, clear, EDSCALE_RND(10), 16));
+	const int ghost_radius = _capsule_radius();
+	_set_button_states(in_theme, "PageGhostButton", _box(clear, clear, ghost_radius, 16), _box(in_palette.raised, clear, ghost_radius, 16), _box(in_palette.lifted, clear, ghost_radius, 16));
 	_set_color_set(in_theme, "PageGhostButton", { "font_color", "font_focus_color" }, in_palette.text_soft);
 	_set_color_set(in_theme, "PageGhostButton", { "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }, in_palette.text);
 }
@@ -700,7 +706,7 @@ static void _shape_toolbar_groups(const Ref<EditorTheme> &in_theme, const Editor
 
 // A log filter is a chip. It is lit while its kind of message shows and outlined only while hidden.
 static void _shape_log_chips(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(12);
+	const int radius = _capsule_radius();
 	const Ref<StyleBoxFlat> hidden = _box(Color(0, 0, 0, 0), in_palette.line, radius, 8);
 	const Ref<StyleBoxFlat> hover = _box(in_palette.lifted, in_palette.control_edge, radius, 8);
 	const Ref<StyleBoxFlat> shown = _box(in_palette.raised, in_palette.control_edge_lit, radius, 8);
@@ -726,9 +732,9 @@ static Ref<StyleBoxFlat> _reshape(const Ref<EditorTheme> &in_theme, const String
 	return box;
 }
 
-// A button is a rounded tile. It lifts on hover and takes the accent tint when pressed.
+// A button is a capsule. It lifts on hover and takes the accent tint when pressed.
 static void _shape_buttons(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 	const Ref<StyleBoxFlat> normal = _reshape(in_theme, CoreStringName(normal), "Button", radius, in_palette.panel, in_palette.control_edge_lit);
 	const Ref<StyleBoxFlat> hover = _reshape(in_theme, SCENE_NAME(hover), "Button", radius, in_palette.raised, in_palette.control_edge_lit);
 	const Ref<StyleBoxFlat> pressed = _reshape(in_theme, SCENE_NAME(pressed), "Button", radius, in_palette.accent_tint_fill, in_palette.accent_tint_edge);
@@ -749,7 +755,7 @@ static void _shape_buttons(const Ref<EditorTheme> &in_theme, const EditorPalette
 
 // A focused field keeps its edge in the accent and gains a soft ring.
 static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 	in_theme->set_stylebox(CoreStringName(normal), "LineEdit", _reshape(in_theme, CoreStringName(normal), "LineEdit", radius, in_palette.field, in_palette.line));
 	// A read-only field keeps its dimmer fill and takes the new corner.
 	Ref<StyleBoxFlat> read_only = in_theme->get_stylebox("read_only", "LineEdit")->duplicate();
@@ -763,10 +769,13 @@ static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	focus->set_shadow_size(EDSCALE_RND(3));
 	in_theme->set_stylebox("focus", "LineEdit", focus);
 
-	// A text area is a taller field. A code editor inherits from it, so it keeps the stock surface first.
+	// A text area is a taller field with card corners, since a capsule that tall would pinch its first and last
+	// lines. A code editor inherits from it, so it keeps the stock surface first.
 	for (const char *name : { "normal", "focus", "read_only" }) {
 		in_theme->set_stylebox(name, "CodeEdit", in_theme->get_stylebox(name, "TextEdit"));
-		in_theme->set_stylebox(name, "TextEdit", in_theme->get_stylebox(name, "LineEdit"));
+		Ref<StyleBoxFlat> area = in_theme->get_stylebox(name, "LineEdit")->duplicate();
+		area->set_corner_radius_all(EDSCALE_RND(EditorMetrics::CARD_RADIUS));
+		in_theme->set_stylebox(name, "TextEdit", area);
 	}
 
 	// A drop-down is a field with an arrow, so it takes the field's fill and edges.
@@ -816,7 +825,7 @@ static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette
 
 	_shape_window_frame(in_theme, in_palette);
 
-	const int radius = EDSCALE_RND(10);
+	const int radius = _capsule_radius();
 	in_theme->set_type_variation("DialogOkButton", "Button");
 	const Ref<StyleBoxFlat> ok = _box(in_palette.accent, clear, radius, 16);
 	const Ref<StyleBoxFlat> ok_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 16);
@@ -848,7 +857,10 @@ static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &
 
 	in_theme->set_stylebox(SCENE_NAME(panel), "PopupPanel", card->duplicate());
 
-	in_theme->set_stylebox(SCENE_NAME(hover), "PopupMenu", _box(in_palette.accent_tint_fill, Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::ITEM_RADIUS), 0));
+	// The row under the pointer lifts. The chosen row keeps the accent tint.
+	const int row_radius = EDSCALE_RND(EditorMetrics::ITEM_RADIUS);
+	in_theme->set_stylebox(SCENE_NAME(hover), "PopupMenu", _box(in_palette.lifted, Color(0, 0, 0, 0), row_radius, 0));
+	in_theme->set_stylebox("checked_row", "PopupMenu", _box(in_palette.accent_tint_fill, Color(0, 0, 0, 0), row_radius, 0));
 	const Ref<StyleBoxLine> separator = EditorThemeManager::make_line_stylebox(in_palette.line, EDSCALE_RND(1), EDSCALE_RND(-8), EDSCALE_RND(-8));
 	for (const StringName &name : { CACHED_NAME("separator"), CACHED_NAME("labeled_separator_left"), CACHED_NAME("labeled_separator_right") }) {
 		in_theme->set_stylebox(name, "PopupMenu", separator);
@@ -920,13 +932,72 @@ static void _shape_graph_steps(const Ref<EditorTheme> &in_theme, const EditorPal
 
 // A number field of a vector is a sunk field of its own. The axis letters use one colour set on every palette.
 static void _shape_inspector(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const Ref<StyleBoxFlat> field = _box(in_palette.field, in_palette.line, EDSCALE_RND(10), 0);
+	const Ref<StyleBoxFlat> field = _box(in_palette.field, in_palette.line, _capsule_radius(), 0);
 	in_theme->set_stylebox("flat_bg", "EditorSpinSlider", field);
 	in_theme->set_stylebox("label_bg", "EditorSpinSlider", heap_new(StyleBoxEmpty));
 
 	in_theme->set_color("property_color_x", EditorStringName(Editor), Color::html("#FF8FA3"));
 	in_theme->set_color("property_color_y", EditorStringName(Editor), Color::html("#4CC38A"));
 	in_theme->set_color("property_color_z", EditorStringName(Editor), Color::html("#8DB8FF"));
+}
+
+// A slider is a thin capsule, filled with the accent up to a round knob.
+static void _shape_sliders(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> fill = _box(in_palette.accent, Color(0, 0, 0, 0), _capsule_radius(), 0);
+	fill->set_content_margin_all(0);
+	const Ref<Texture2D> knob = in_theme->get_icon(CACHED_NAME("GuiSliderKnob"), EditorStringName(EditorIcons));
+	const Ref<Texture2D> lit_knob = in_theme->get_icon(CACHED_NAME("GuiSliderKnobHl"), EditorStringName(EditorIcons));
+	for (const StringName &type : { CACHED_NAME("HSlider"), CACHED_NAME("VSlider") }) {
+		// The stock margins set the track's thickness.
+		Ref<StyleBoxFlat> track = in_theme->get_stylebox("slider", type)->duplicate();
+		track->set_bg_color(in_palette.lifted);
+		track->set_corner_radius_all(_capsule_radius());
+		in_theme->set_stylebox("slider", type, track);
+		in_theme->set_stylebox("grabber_area", type, fill);
+		in_theme->set_stylebox("grabber_area_highlight", type, fill);
+		in_theme->set_icon("grabber", type, knob);
+		in_theme->set_icon("grabber_highlight", type, lit_knob);
+	}
+}
+
+// The darker accent keeps the percentage readable on both sides of the fill.
+static void _shape_progress(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	for (const StringName &type : { CACHED_NAME("ProgressBar"), CACHED_NAME("PopupProgressBar") }) {
+		Ref<StyleBoxFlat> fill = in_theme->get_stylebox("fill", type)->duplicate();
+		fill->set_bg_color(in_palette.accent_tint_edge);
+		in_theme->set_stylebox("fill", type, fill);
+	}
+}
+
+// These controls take their boxes from the editor's shared ones, which follow the corner radius setting.
+static const char *const MODERN_CAPSULE_TYPES[] = {
+	"BottomPanelButton",
+	"EditorInspectorButton",
+	"EditorInspectorFlatButton",
+	"FlatButton",
+	"FlatMenuButton",
+	"PanelBackgroundButton",
+	"PopupProgressBar",
+	"ProfilerAutostartIndicator",
+	"ProgressBar",
+	"RunBarButton",
+	"RunBarButtonMovieMakerEnabled",
+	"TouchActionsPanelButton",
+};
+
+// A shared box is also a tree row or a list row, so each control rounds a copy of its own.
+static void _round_to_capsules(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg) {
+	List<StringName> names;
+	in_theme->get_stylebox_list(in_type_arg, &names);
+	for (const StringName &name : names) {
+		const Ref<StyleBoxFlat> shared = in_theme->get_stylebox(name, in_type_arg);
+		if (shared.is_null()) {
+			continue;
+		}
+		Ref<StyleBoxFlat> capsule = shared->duplicate();
+		capsule->set_corner_radius_all(_capsule_radius());
+		in_theme->set_stylebox(name, in_type_arg, capsule);
+	}
 }
 
 void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, EditorThemeManager::ThemeConfiguration &in_config) {
@@ -3817,6 +3888,11 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_menus(in_theme, *in_config.palette);
 		_shape_tooltips(in_theme, *in_config.palette);
 		_shape_inspector(in_theme, *in_config.palette);
+		_shape_sliders(in_theme, *in_config.palette);
+		_shape_progress(in_theme, *in_config.palette);
+		for (const char *type : MODERN_CAPSULE_TYPES) {
+			_round_to_capsules(in_theme, type);
+		}
 		_shape_graph_steps(in_theme, *in_config.palette);
 		_shape_launcher(in_theme, *in_config.palette);
 	}

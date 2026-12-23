@@ -900,6 +900,7 @@ class ThemeBuilder final {
 		menu.styleboxes({
 				{ "panel", panel },
 				{ "hover", flat_box(palette.box_popup_hover) },
+				{ "checked_row", bare_empty_box() },
 				{ "separator", separator_horizontal },
 				{ "labeled_separator_left", separator_horizontal },
 				{ "labeled_separator_right", separator_horizontal },

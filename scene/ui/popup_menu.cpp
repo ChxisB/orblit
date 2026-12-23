@@ -1105,9 +1105,12 @@ void PopupMenu::_draw_regular_content(const ItemColumns &in_columns, const ItemR
 
 void PopupMenu::_draw_item_row(const ItemColumns &in_columns, const ItemRow &in_row) {
 	const Item &item = items[in_row.index];
-	if (in_row.highlighted) {
+	const bool chosen = item.checkable_type && item.checked && !item.separator;
+	if (in_row.highlighted || chosen) {
 		const Rect2 backing(in_row.origin + Point2(0, -theme_cache.v_separation / 2), Size2(in_columns.width, in_row.height + theme_cache.v_separation));
-		theme_cache.hover_style->draw(control->get_canvas_item(), backing);
+		// The pointer's row wins over the chosen one.
+		const Ref<StyleBox> &style = in_row.highlighted ? theme_cache.hover_style : theme_cache.checked_row_style;
+		style->draw(control->get_canvas_item(), backing);
 	}
 
 	Point2 cursor = in_row.origin + Point2(item.indent * theme_cache.indent, 0);
@@ -3268,6 +3271,7 @@ void PopupMenu::register_members() {
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, PopupMenu, panel_style, "panel");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, PopupMenu, hover_style, "hover");
+	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, PopupMenu, checked_row_style, "checked_row");
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, PopupMenu, separator_style, "separator");
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, PopupMenu, labeled_separator_left);
