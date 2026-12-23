@@ -88,6 +88,15 @@ TEST_CASE("[Editor] The settings of things read in plain words") {
 	CHECK(EditorPlainNames::get_group_name("Light3D", "Shadow").is_empty());
 }
 
+TEST_CASE("[Editor] Material and sky settings read in plain words") {
+	CHECK(EditorPlainNames::get_group_name("BaseMaterial3D", "Albedo") == "Color");
+	CHECK(EditorPlainNames::get_group_name("BaseMaterial3D", "ORM") == "Occlusion, Roughness, Metal");
+	CHECK(EditorPlainNames::get_group_name("Environment", "SSAO") == "Crease Shadows");
+	CHECK(EditorPlainNames::get_property_name("BaseMaterial3D", "cull_mode") == "Visible Sides");
+	CHECK(EditorPlainNames::get_property_name("Environment", "glow_hdr_threshold") == "Glow Brighter Than");
+	CHECK(EditorPlainNames::get_property_name("ProceduralSkyMaterial", "sun_angle_max") == "Sun Size");
+}
+
 TEST_CASE("[Editor] Every plain heading is for a group the engine has") {
 	CHECK(EditorPlainNames::get_group_rows().size() > 0);
 	for (const EditorPlainNames::GroupRow &row : EditorPlainNames::get_group_rows()) {
