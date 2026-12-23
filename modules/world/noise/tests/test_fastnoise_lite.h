@@ -207,6 +207,19 @@ TEST_CASE("[FastNoiseLite] Each domain warp setting changes the noise") {
 	}
 }
 
+// The blend rounds to a byte, and double precision rounds a few the other way.
+static bool pixels_match(const Vector<uint8_t> &in_first, const Vector<uint8_t> &in_second) {
+	if (in_first.size() != in_second.size()) {
+		return false;
+	}
+	for (int i = 0; i < in_first.size(); i++) {
+		if (Math::abs(in_first[i] - in_second[i]) > 1) {
+			return false;
+		}
+	}
+	return true;
+}
+
 // With no jitter the cell points sit on a grid. A narrow blend skirt leaves
 // that untouched and a full one does not.
 TEST_CASE("[FastNoiseLite] A seamless image matches its reference") {
@@ -252,7 +265,7 @@ TEST_CASE("[FastNoiseLite] A seamless image matches its reference") {
 	for (const real_t skirt : { 0.0, 0.1, 1.0 }) {
 		const Ref<Image> image = noise.get_seamless_image(SIZE, SIZE, false, false, skirt);
 		CHECK(image->get_format() == Image::FORMAT_L8);
-		CHECK_MESSAGE(image->get_data() == (skirt < 1.0 ? narrow_skirt : full_skirt), "Blend skirt ", skirt);
+		CHECK_MESSAGE(pixels_match(image->get_data(), skirt < 1.0 ? narrow_skirt : full_skirt), "Blend skirt ", skirt);
 	}
 }
 
