@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_editor_docks)
 
 #ifdef TOOLS_ENABLED
 
+#include "editor/docks/editor_dock.h"
 #include "editor/editor_string_names.h"
 #include "editor/scene/stage_editor.h"
 #include "editor/settings/editor_settings.h"
@@ -190,6 +191,22 @@ TEST_CASE("[Editor][EditorDocks] The add button of the stage is a round accent b
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
 	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorDocks] A dock saved where it cannot sit goes home, or to the right") {
+	EditorDock *dock = heap_new(EditorDock);
+	// A plugin dock with no default slot sits wherever it was left, but not along the bottom.
+	CHECK(dock->get_load_slot(EditorDock::DOCK_SLOT_LEFT_UL) == EditorDock::DOCK_SLOT_LEFT_UL);
+	CHECK(dock->get_load_slot(EditorDock::DOCK_SLOT_NONE) == EditorDock::DOCK_SLOT_NONE);
+	CHECK(dock->get_load_slot(EditorDock::DOCK_SLOT_BOTTOM) == EditorDock::DOCK_SLOT_RIGHT_UL);
+	CHECK(dock->get_load_slot(EditorDock::DOCK_SLOT_BOTTOM_R) == EditorDock::DOCK_SLOT_RIGHT_UL);
+
+	dock->set_default_slot(EditorDock::DOCK_SLOT_LEFT_BR);
+	CHECK(dock->get_load_slot(EditorDock::DOCK_SLOT_BOTTOM) == EditorDock::DOCK_SLOT_LEFT_BR);
+
+	dock->set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
+	CHECK(dock->get_load_slot(EditorDock::DOCK_SLOT_LEFT_UL) == EditorDock::DOCK_SLOT_BOTTOM);
+	heap_delete(dock);
 }
 
 TEST_CASE("[Editor][EditorDocks] The line under the stage tree counts every thing it lists") {
