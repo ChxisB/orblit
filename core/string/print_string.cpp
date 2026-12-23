@@ -11,13 +11,198 @@
 static PrintHandlerList *print_handler_list = nullptr;
 static thread_local bool is_printing = false;
 
-static void __print_fallback(const String &in_string_arg, bool in_err, bool in_reentrance) {
+namespace {
+
+// What a tag that needs no argument turns into.
+struct TerminalTag {
+	const char *tag;
+	const char *output;
+};
+
+constexpr TerminalTag TERMINAL_TAGS[] = {
+	{ "b", "\u001b[1m" },
+	{ "/b", "\u001b[22m" },
+	{ "i", "\u001b[3m" },
+	{ "/i", "\u001b[23m" },
+	{ "u", "\u001b[4m" },
+	{ "/u", "\u001b[24m" },
+	{ "s", "\u001b[9m" },
+	{ "/s", "\u001b[29m" },
+	{ "indent", "    " },
+	{ "/indent", "" },
+	{ "code", "\u001b[2m" },
+	{ "/code", "\u001b[22m" },
+	{ "url", "" },
+	{ "center", "\n\t\t\t" },
+	{ "/center", "" },
+	{ "right", "\n\t\t\t\t\t\t" },
+	{ "/right", "" },
+	{ "/color", "\u001b[39m" },
+	{ "/bgcolor", "\u001b[49m" },
+	{ "/fgcolor", "\u001b[39;49m" },
+};
+
+// The codes a terminal takes for a color, as text and as background.
+struct TerminalColor {
+	const char *name;
+	const char *text;
+	const char *background;
+};
+
+constexpr TerminalColor TERMINAL_COLORS[] = {
+	{ "black", "30", "40" },
+	{ "red", "91", "101" },
+	{ "green", "92", "102" },
+	{ "lime", "92", "102" },
+	{ "yellow", "93", "103" },
+	{ "blue", "94", "104" },
+	{ "magenta", "95", "105" },
+	{ "pink", "38;5;218", "48;5;218" },
+	{ "purple", "38;5;98", "48;5;98" },
+	{ "cyan", "96", "106" },
+	{ "white", "97", "107" },
+	{ "orange", "38;5;208", "48;5;208" },
+	{ "gray", "90", "100" },
+};
+
+struct ColorCodes {
+	String text;
+	String background;
+};
+
+// Any other color name or code is written out as its red, green and blue.
+ColorCodes color_codes(const String &in_name) {
+	for (const TerminalColor &color : TERMINAL_COLORS) {
+		if (in_name == color.name) {
+			return { color.text, color.background };
+		}
+	}
+	const Color color = Color::from_string(in_name, Color());
+	const String rgb = vformat(";2;%d;%d;%d", color.r * 255, color.g * 255, color.b * 255);
+	return { "38" + rgb, "48" + rgb };
+}
+
+String select_graphics(const String &in_codes) {
+	return "\u001b[" + in_codes + "m";
+}
+
+// Translates a subset of BBCode into ANSI escape codes. Terminals differ in
+// which of them they show, italic and strikethrough most of all.
+class TerminalText {
+public:
+	String output;
+
+	// Appends what the tag stands for. Returns false, appending nothing, for
+	// text that is not a known tag.
+	[[nodiscard]] bool try_add_tag(const String &in_tag) {
+		return try_add_plain(in_tag) || try_add_color(in_tag) || try_add_link(in_tag);
+	}
+
+private:
+	bool in_named_url = false;
+
+	bool try_add_plain(const String &in_tag) {
+		for (const TerminalTag &entry : TERMINAL_TAGS) {
+			if (in_tag == entry.tag) {
+				output += entry.output;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	bool try_add_color(const String &in_tag) {
+		if (in_tag.begins_with("color=")) {
+			output += select_graphics(color_codes(in_tag.trim_prefix("color=")).text);
+		} else if (in_tag.begins_with("bgcolor=")) {
+			output += select_graphics(color_codes(in_tag.trim_prefix("bgcolor=")).background);
+		} else if (in_tag.begins_with("fgcolor=")) {
+			// Text in the color of its background shows as a filled block.
+			const ColorCodes codes = color_codes(in_tag.trim_prefix("fgcolor="));
+			output += select_graphics(codes.text + ";" + codes.background);
+		} else {
+			return false;
+		}
+		return true;
+	}
+
+	// Named links use the OSC 8 escape codes:
+	// <https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda>
+	bool try_add_link(const String &in_tag) {
+		if (in_tag.begins_with("url=")) {
+			in_named_url = true;
+			output += vformat("\u001b]8;;%s\u001b\\", in_tag.trim_prefix("url="));
+			return true;
+		}
+		if (in_tag != "/url") {
+			return false;
+		}
+		// A terminal without link support prints a close that nothing opened,
+		// so a bare link gets none.
+		if (in_named_url) {
+			output += "\u001b]8;;\u001b\\";
+			in_named_url = false;
+		}
+		return true;
+	}
+};
+
+String to_terminal(const String &in_text) {
+	TerminalText result;
+	int pos = 0;
+	while (true) {
+		const int open = in_text.find_char('[', pos);
+		const int close = open < 0 ? -1 : in_text.find_char(']', open + 1);
+		if (close < 0) {
+			break;
+		}
+		result.output += in_text.substr(pos, open - pos);
+		if (result.try_add_tag(in_text.substr(open + 1, close - open - 1))) {
+			pos = close + 1;
+		} else {
+			result.output += "[";
+			pos = open + 1;
+		}
+	}
+	result.output += in_text.substr(pos);
+	result.output += "\u001b[0m"; // Reset.
+	return result.output;
+}
+
+void print_to_stream(const String &in_text, bool in_err, bool in_reentrance) {
 	if (in_reentrance) {
 		fprintf(in_err ? stderr : stdout, "While attempting to print an error, another error was printed:\n");
 	}
 
-	fprintf(in_err ? stderr : stdout, "%s\n", in_string_arg.utf8().get_data());
+	fprintf(in_err ? stderr : stdout, "%s\n", in_text.utf8().get_data());
 }
+
+// Runs in_write, unless the engine cannot print yet or this thread is already
+// printing. The text then goes straight to the C stream.
+template <typename Write>
+void write_once(const String &in_text, bool in_nested_to_stderr, Write in_write) {
+	if (!CoreGlobals::print_ready) {
+		print_to_stream(in_text, false, false);
+		return;
+	}
+	if (is_printing) {
+		print_to_stream(in_text, in_nested_to_stderr, true);
+		return;
+	}
+	is_printing = true;
+	in_write();
+	is_printing = false;
+}
+
+void call_handlers(const String &in_text, bool in_error, bool in_rich) {
+	_global_lock();
+	for (PrintHandlerList *handler = print_handler_list; handler; handler = handler->next) {
+		handler->printfunc(handler->userdata, in_text, in_error, in_rich);
+	}
+	_global_unlock();
+}
+
+} // namespace
 
 void add_print_handler(PrintHandlerList *in_handler) {
 	_global_lock();
@@ -28,327 +213,54 @@ void add_print_handler(PrintHandlerList *in_handler) {
 
 void remove_print_handler(const PrintHandlerList *in_handler) {
 	_global_lock();
-
-	PrintHandlerList *prev = nullptr;
-	PrintHandlerList *l = print_handler_list;
-
-	while (l) {
-		if (l == in_handler) {
-			if (prev) {
-				prev->next = l->next;
-			} else {
-				print_handler_list = l->next;
-			}
-			break;
-		}
-		prev = l;
-		l = l->next;
+	PrintHandlerList **link = &print_handler_list;
+	while (*link && *link != in_handler) {
+		link = &(*link)->next;
 	}
-	//OS::get_singleton()->print("print handler list is %p\n",print_handler_list);
-
+	const PrintHandlerList *found = *link;
+	if (found) {
+		*link = found->next;
+	}
 	_global_unlock();
-	RETURN_IF_NULL(l);
+	RETURN_IF_NULL(found);
 }
 
 void __print_line(const String &in_string_arg) {
 	if (!CoreGlobals::print_line_enabled) {
 		return;
 	}
-
-	if (!CoreGlobals::print_ready) {
-		__print_fallback(in_string_arg, false, false);
-		return;
-	}
-
-	if (is_printing) {
-		__print_fallback(in_string_arg, false, true);
-		return;
-	}
-
-	is_printing = true;
-
-	OS::get_singleton()->print("%s\n", in_string_arg.utf8().get_data());
-
-	_global_lock();
-	PrintHandlerList *l = print_handler_list;
-	while (l) {
-		l->printfunc(l->userdata, in_string_arg, false, false);
-		l = l->next;
-	}
-
-	_global_unlock();
-
-	is_printing = false;
+	write_once(in_string_arg, false, [&]() {
+		OS::get_singleton()->print("%s\n", in_string_arg.utf8().get_data());
+		call_handlers(in_string_arg, false, false);
+	});
 }
 
 void __print_line_rich(const String &in_string_arg) {
 	if (!CoreGlobals::print_line_enabled) {
 		return;
 	}
-
-	// Convert a subset of BBCode tags to ANSI escape codes for correct display in the terminal.
-	// Support of those ANSI escape codes varies across terminal emulators,
-	// especially for italic and strikethrough.
-
-	String output;
-	int pos = 0;
-	bool in_named_url = false;
-	while (pos <= in_string_arg.length()) {
-		int brk_pos = in_string_arg.find_char('[', pos);
-
-		if (brk_pos < 0) {
-			brk_pos = in_string_arg.length();
-		}
-
-		String txt = brk_pos > pos ? in_string_arg.substr(pos, brk_pos - pos) : "";
-		if (brk_pos == in_string_arg.length()) {
-			output += txt;
-			break;
-		}
-
-		int brk_end = in_string_arg.find_char(']', brk_pos + 1);
-
-		if (brk_end == -1) {
-			txt += in_string_arg.substr(brk_pos);
-			output += txt;
-			break;
-		}
-		pos = brk_end + 1;
-		output += txt;
-
-		String tag = in_string_arg.substr(brk_pos + 1, brk_end - brk_pos - 1);
-		if (tag == "b") {
-			output += "\u001b[1m";
-		} else if (tag == "/b") {
-			output += "\u001b[22m";
-		} else if (tag == "i") {
-			output += "\u001b[3m";
-		} else if (tag == "/i") {
-			output += "\u001b[23m";
-		} else if (tag == "u") {
-			output += "\u001b[4m";
-		} else if (tag == "/u") {
-			output += "\u001b[24m";
-		} else if (tag == "s") {
-			output += "\u001b[9m";
-		} else if (tag == "/s") {
-			output += "\u001b[29m";
-		} else if (tag == "indent") {
-			output += "    ";
-		} else if (tag == "/indent") {
-			output += "";
-		} else if (tag == "code") {
-			output += "\u001b[2m";
-		} else if (tag == "/code") {
-			output += "\u001b[22m";
-		} else if (tag.begins_with("url=")) {
-			// Support named URLs using OSC 8 escape codes:
-			// <https://gist.github.com/egmontkob/eb114294efbcd5adb1944c9f3cb5feda>
-			in_named_url = true;
-			const String url_link = tag.substr(strlen("url="));
-			output += vformat("\u001b]8;;%s\u001b\\", url_link);
-		} else if (tag == "url") {
-			output += "";
-		} else if (tag == "/url") {
-			if (in_named_url) {
-				output += "\u001b]8;;\u001b\\";
-				in_named_url = false;
-			} else {
-				// While it's legal to close an URL that was never opened using OSC 8 escape codes,
-				// it would result in the code being printed to unsupported terminal emulators
-				// when using unnamed URLs.
-				output += "";
-			}
-		} else if (tag == "center") {
-			output += "\n\t\t\t";
-		} else if (tag == "/center") {
-			output += "";
-		} else if (tag == "right") {
-			output += "\n\t\t\t\t\t\t";
-		} else if (tag == "/right") {
-			output += "";
-		} else if (tag.begins_with("color=")) {
-			String color_name = tag.trim_prefix("color=");
-			if (color_name == "black") {
-				output += "\u001b[30m";
-			} else if (color_name == "red") {
-				output += "\u001b[91m";
-			} else if (color_name == "green") {
-				output += "\u001b[92m";
-			} else if (color_name == "lime") {
-				output += "\u001b[92m";
-			} else if (color_name == "yellow") {
-				output += "\u001b[93m";
-			} else if (color_name == "blue") {
-				output += "\u001b[94m";
-			} else if (color_name == "magenta") {
-				output += "\u001b[95m";
-			} else if (color_name == "pink") {
-				output += "\u001b[38;5;218m";
-			} else if (color_name == "purple") {
-				output += "\u001b[38;5;98m";
-			} else if (color_name == "cyan") {
-				output += "\u001b[96m";
-			} else if (color_name == "white") {
-				output += "\u001b[97m";
-			} else if (color_name == "orange") {
-				output += "\u001b[38;5;208m";
-			} else if (color_name == "gray") {
-				output += "\u001b[90m";
-			} else {
-				Color c = Color::from_string(color_name, Color());
-				output += vformat("\u001b[38;2;%d;%d;%dm", c.r * 255, c.g * 255, c.b * 255);
-			}
-		} else if (tag == "/color") {
-			output += "\u001b[39m";
-		} else if (tag.begins_with("bgcolor=")) {
-			String color_name = tag.trim_prefix("bgcolor=");
-			if (color_name == "black") {
-				output += "\u001b[40m";
-			} else if (color_name == "red") {
-				output += "\u001b[101m";
-			} else if (color_name == "green") {
-				output += "\u001b[102m";
-			} else if (color_name == "lime") {
-				output += "\u001b[102m";
-			} else if (color_name == "yellow") {
-				output += "\u001b[103m";
-			} else if (color_name == "blue") {
-				output += "\u001b[104m";
-			} else if (color_name == "magenta") {
-				output += "\u001b[105m";
-			} else if (color_name == "pink") {
-				output += "\u001b[48;5;218m";
-			} else if (color_name == "purple") {
-				output += "\u001b[48;5;98m";
-			} else if (color_name == "cyan") {
-				output += "\u001b[106m";
-			} else if (color_name == "white") {
-				output += "\u001b[107m";
-			} else if (color_name == "orange") {
-				output += "\u001b[48;5;208m";
-			} else if (color_name == "gray") {
-				output += "\u001b[100m";
-			} else {
-				Color c = Color::from_string(color_name, Color());
-				output += vformat("\u001b[48;2;%d;%d;%dm", c.r * 255, c.g * 255, c.b * 255);
-			}
-		} else if (tag == "/bgcolor") {
-			output += "\u001b[49m";
-		} else if (tag.begins_with("fgcolor=")) {
-			String color_name = tag.trim_prefix("fgcolor=");
-			if (color_name == "black") {
-				output += "\u001b[30;40m";
-			} else if (color_name == "red") {
-				output += "\u001b[91;101m";
-			} else if (color_name == "green") {
-				output += "\u001b[92;102m";
-			} else if (color_name == "lime") {
-				output += "\u001b[92;102m";
-			} else if (color_name == "yellow") {
-				output += "\u001b[93;103m";
-			} else if (color_name == "blue") {
-				output += "\u001b[94;104m";
-			} else if (color_name == "magenta") {
-				output += "\u001b[95;105m";
-			} else if (color_name == "pink") {
-				output += "\u001b[38;5;218;48;5;218m";
-			} else if (color_name == "purple") {
-				output += "\u001b[38;5;98;48;5;98m";
-			} else if (color_name == "cyan") {
-				output += "\u001b[96;106m";
-			} else if (color_name == "white") {
-				output += "\u001b[97;107m";
-			} else if (color_name == "orange") {
-				output += "\u001b[38;5;208;48;5;208m";
-			} else if (color_name == "gray") {
-				output += "\u001b[90;100m";
-			} else {
-				Color c = Color::from_string(color_name, Color());
-				output += vformat("\u001b[38;2;%d;%d;%d;48;2;%d;%d;%dm", c.r * 255, c.g * 255, c.b * 255, c.r * 255, c.g * 255, c.b * 255);
-			}
-		} else if (tag == "/fgcolor") {
-			output += "\u001b[39;49m";
-		} else {
-			output += "[";
-			pos = brk_pos + 1;
-		}
-	}
-	output += "\u001b[0m"; // Reset.
-
-	if (!CoreGlobals::print_ready) {
-		__print_fallback(output, false, false);
-		return;
-	}
-
-	if (is_printing) {
-		__print_fallback(output, false, true);
-		return;
-	}
-
-	is_printing = true;
-
-	OS::get_singleton()->print_rich("%s\n", output.utf8().get_data());
-
-	_global_lock();
-	PrintHandlerList *l = print_handler_list;
-	while (l) {
-		l->printfunc(l->userdata, in_string_arg, false, true);
-		l = l->next;
-	}
-
-	_global_unlock();
-
-	is_printing = false;
+	const String output = to_terminal(in_string_arg);
+	write_once(output, false, [&]() {
+		OS::get_singleton()->print_rich("%s\n", output.utf8().get_data());
+		// Handlers read the tags themselves.
+		call_handlers(in_string_arg, false, true);
+	});
 }
 
 void print_raw(const String &in_string_arg) {
-	if (!CoreGlobals::print_ready) {
-		__print_fallback(in_string_arg, false, false);
-		return;
-	}
-
-	if (is_printing) {
-		__print_fallback(in_string_arg, true, true);
-		return;
-	}
-
-	is_printing = true;
-
-	OS::get_singleton()->print("%s", in_string_arg.utf8().get_data());
-
-	is_printing = false;
+	write_once(in_string_arg, true, [&]() {
+		OS::get_singleton()->print("%s", in_string_arg.utf8().get_data());
+	});
 }
 
 void print_error(const String &in_string_arg) {
 	if (!CoreGlobals::print_error_enabled) {
 		return;
 	}
-
-	if (!CoreGlobals::print_ready) {
-		__print_fallback(in_string_arg, false, false);
-		return;
-	}
-
-	if (is_printing) {
-		__print_fallback(in_string_arg, true, true);
-		return;
-	}
-
-	is_printing = true;
-
-	OS::get_singleton()->printerr("%s\n", in_string_arg.utf8().get_data());
-
-	_global_lock();
-	PrintHandlerList *l = print_handler_list;
-	while (l) {
-		l->printfunc(l->userdata, in_string_arg, true, false);
-		l = l->next;
-	}
-
-	_global_unlock();
-
-	is_printing = false;
+	write_once(in_string_arg, true, [&]() {
+		OS::get_singleton()->printerr("%s\n", in_string_arg.utf8().get_data());
+		call_handlers(in_string_arg, true, false);
+	});
 }
 
 bool is_print_verbose_enabled() {
@@ -356,13 +268,12 @@ bool is_print_verbose_enabled() {
 }
 
 String stringify_variants(const Span<Variant> &in_vars) {
-	if (in_vars.is_empty()) {
-		return String();
-	}
-	String result = String(in_vars[0]);
-	for (const Variant &v : Span(in_vars.ptr() + 1, in_vars.size() - 1)) {
-		result += ' ';
-		result += v.operator String();
+	String result;
+	for (uint64_t i = 0; i < in_vars.size(); i++) {
+		if (i > 0) {
+			result += ' ';
+		}
+		result += in_vars[i].operator String();
 	}
 	return result;
 }
