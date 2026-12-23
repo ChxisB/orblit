@@ -566,12 +566,14 @@ const EditorPlainNames::GroupRow GROUP_ROWS[] = {
 struct SegmentRow {
 	const char *segment;
 	const char *name;
+	// A script variable may be called this, so it needs a path around it.
+	bool needs_path = false;
 };
 
 // Settings paths say spatial and planar where the main screens say 3D and 2D.
 const SegmentRow SEGMENT_ROWS[] = {
-	{ "spatial", "3D" },
-	{ "planar", "2D" },
+	{ "spatial", "3D", true },
+	{ "planar", "2D", true },
 	{ "spatial_editor", "3D Editor" },
 	{ "spatial_gizmos", "3D Gizmos" },
 	{ "spatial_model_editor", "3D Model Editor" },
@@ -644,9 +646,9 @@ Span<EditorPlainNames::GroupRow> EditorPlainNames::get_group_rows() {
 	return GROUP_ROWS;
 }
 
-String EditorPlainNames::get_segment_name(const String &in_segment) {
+String EditorPlainNames::get_segment_name(const String &in_segment, const String &in_path) {
 	for (const SegmentRow &row : SEGMENT_ROWS) {
-		if (in_segment == row.segment) {
+		if (in_segment == row.segment && (!row.needs_path || in_path.contains_char('/'))) {
 			return String::utf8(row.name);
 		}
 	}

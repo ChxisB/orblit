@@ -8,11 +8,17 @@ TEST_FORCE_LINK(test_editor_inspector_look)
 #ifdef TOOLS_ENABLED
 
 #include "core/config/project_settings.h"
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
+#include "editor/file_system/editor_paths.h"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_property_name_processor.h"
+#include "editor/settings/editor_settings.h"
 #include "editor/widgets/editor_color_capsule.h"
 #include "editor/widgets/editor_spin_slider.h"
+#include "scene/resources/camera_attributes.h"
+#include "scene/resources/environment.h"
 #include "scene/resources/physics_material.h"
 #include "scene/resources/spatial/box_shape_spatial.h"
 #include "scene/resources/style_box_flat.h"
@@ -555,6 +561,100 @@ TEST_CASE("[Editor] A group heading is in plain words and a search finds it") {
 	}
 	heap_delete(search);
 	heap_delete(shape);
+}
+
+// A slot holding a resource whose own settings have plain names.
+class WorldSlot final : public Object {
+	ORBLIT_CLASS(WorldSlot, Object);
+
+	Ref<Environment> environment;
+
+protected:
+	void _get_property_list(List<PropertyInfo> *r_properties) const {
+		r_properties->push_back(PropertyInfo(Variant::OBJECT, "environment", PROPERTY_HINT_RESOURCE_TYPE, "Environment"));
+	}
+
+	bool _get(const StringName &in_name, Variant &r_value) const {
+		r_value = environment;
+		return in_name == StringName("environment");
+	}
+
+public:
+	WorldSlot() { environment.instantiate(); }
+};
+
+// The real row for a resource needs the running editor. A bare one does here.
+class BareRows final : public EditorInspectorPlugin {
+	ORBLIT_CLASS(BareRows, EditorInspectorPlugin);
+
+public:
+	bool can_handle(Object *in_object) override { return true; }
+
+	bool parse_property(Object *in_object, const Variant::Type in_type, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide) override {
+		add_property_editor(in_path, heap_new(EditorProperty));
+		return true;
+	}
+};
+
+TEST_CASE("[Editor] A search by plain words finds a setting inside a resource") {
+	WorldSlot *world = heap_new(WorldSlot);
+	LineEdit *search = heap_new(LineEdit);
+	Ref<BareRows> bare;
+	bare.instantiate();
+	{
+		// Added last, so it is asked before the editor's own rows.
+		Inspected shown(nullptr);
+		EditorInspector::add_inspector_plugin(bare);
+		shown.inspector->edit(world);
+		shown.inspector->register_text_enter(search);
+		shown.inspector->set_use_filter(true);
+
+		// A heading, then a setting, both in plain words.
+		for (const char *words : { "crease shadows", "block light leaks" }) {
+			search->set_text(words);
+			shown.inspector->update_tree();
+			CHECK_MESSAGE(shown.has_row("environment"), String(words));
+		}
+
+		search->set_text("zzz");
+		shown.inspector->update_tree();
+		CHECK_FALSE(shown.has_row("environment"));
+		EditorInspector::remove_inspector_plugin(bare);
+	}
+	heap_delete(search);
+	heap_delete(world);
+}
+
+// Puts one setting under Favorites for as long as a test runs. The editor saves
+// favorites at once, under the folder the tests run from.
+class Favorite {
+	const String file = EditorPaths::get_singleton()->get_project_settings_dir().path_join("favorite_properties");
+	const bool had_file = FileAccess::exists(file);
+	const HashMap<String, PackedStringArray> before{ EditorSettings::get_singleton()->get_favorite_properties() };
+
+public:
+	Favorite(const String &in_class, const String &in_property) {
+		HashMap<String, PackedStringArray> favorites(before);
+		favorites[in_class].push_back(in_property);
+		EditorSettings::get_singleton()->set_favorite_properties(favorites);
+	}
+
+	~Favorite() {
+		EditorSettings::get_singleton()->set_favorite_properties(before);
+		if (!had_file) {
+			DirAccess::remove_absolute(file);
+		}
+	}
+};
+
+TEST_CASE("[Editor] A favorite sits under the same heading words") {
+	const Favorite blur("CameraAttributesPractical", "dof_blur_amount");
+	Ref<CameraAttributesPractical> camera;
+	camera.instantiate();
+	const Inspected shown(camera.ptr());
+
+	CHECK(find_heading(shown.inspector, "Depth Of Field") != nullptr);
+	CHECK(find_heading(shown.inspector, "DOF Blur") == nullptr);
 }
 
 } // namespace TestEditorInspectorLook

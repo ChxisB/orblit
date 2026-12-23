@@ -114,6 +114,7 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &in_resou
 	String group_base;
 	String subgroup;
 	String subgroup_base;
+	StringName declaring_class;
 
 	Object *object = ObjectRegistry::get_instance(edited_object_id);
 
@@ -137,6 +138,10 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &in_resou
 			continue;
 
 		} else if (p.usage & PROPERTY_USAGE_CATEGORY) {
+			// A custom category has no hint and does not change the class.
+			if (!p.hint_string.is_empty()) {
+				declaring_class = p.name;
+			}
 			group = "";
 			group_base = "";
 			subgroup = "";
@@ -215,7 +220,8 @@ bool EditorInspector::_resource_properties_matches(const Ref<Resource> &in_resou
 
 		// Check if the property matches the filter.
 		const String property_path = (path.is_empty() ? "" : path + "/") + name_override;
-		if (_property_path_matches(property_path, in_filter, property_name_style)) {
+		const String label = _get_property_label(declaring_class, p.name, name_override, property_name_style);
+		if (_property_path_matches(property_path, in_filter, property_name_style) || _matches_shown_words(in_filter, declaring_class, { group, subgroup }, label)) {
 			return true;
 		}
 
@@ -4630,6 +4636,8 @@ void EditorInspector::update_tree() {
 	HashMap<VBoxContainer *, HashMap<String, VBoxContainer *>> vbox_per_path;
 	HashMap<String, EditorInspectorArray *> editor_inspector_array_per_prefix;
 	HashMap<String, HashMap<String, LocalVector<EditorProperty *>>> favorites_to_add;
+	// The class behind each of those headings, for its plain words.
+	HashMap<String, StringName> favorite_heading_classes;
 	HashMap<String, EditorInspectorSection *> togglable_editor_inspector_sections;
 
 	const Color sscolor = theme_cache.prop_subsection;
@@ -5324,6 +5332,8 @@ void EditorInspector::update_tree() {
 			if (ep && ep->is_favoritable() && current_favorites.has(p.name)) {
 				ep->favorited = true;
 				favorites_to_add[group][subgroup].push_back(ep);
+				favorite_heading_classes[group] = doc_name;
+				favorite_heading_classes[subgroup] = doc_name;
 
 				if (group_togglable_property) {
 					togglable_editor_inspector_sections[group] = group_togglable_property;
@@ -5408,7 +5418,11 @@ void EditorInspector::update_tree() {
 				favorites_groups_vbox->add_child(section);
 				parent_vbox = section->get_vbox();
 
-				section->setup("", section_name, object, sscolor, false);
+				String label = section_name;
+				if (property_name_style != EditorPropertyNameProcessor::STYLE_RAW) {
+					_set_plain_heading(label, tooltip, favorite_heading_classes[section_name], section_name);
+				}
+				section->setup("", label, object, sscolor, false);
 				section->set_tooltip_text(tooltip);
 
 				if (togglable_editor_inspector_sections.has(section_name)) {
@@ -5447,7 +5461,11 @@ void EditorInspector::update_tree() {
 					get_root_inspector()->get_v_scroll_bar()->connect(SCENE_NAME(value_changed), member_callable(section, &EditorInspectorSection::reset_timer).unbind(1));
 					vbox->add_child(section);
 					vbox = section->get_vbox();
-					section->setup("", section_name, object, sscolor, false);
+					String label = section_name;
+					if (property_name_style != EditorPropertyNameProcessor::STYLE_RAW) {
+						_set_plain_heading(label, tooltip, favorite_heading_classes[section_name], section_name);
+					}
+					section->setup("", label, object, sscolor, false);
 					section->set_tooltip_text(tooltip);
 
 					if (togglable_editor_inspector_sections.has(KV.key + "/" + section_name)) {
