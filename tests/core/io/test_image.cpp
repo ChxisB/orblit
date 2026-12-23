@@ -608,4 +608,23 @@ TEST_CASE("[Image] Detect alpha in formats without an alpha channel") {
 	}
 }
 
+#ifdef MODULE_KTX_ENABLED
+TEST_CASE("[Image] A KTX level smaller than the image fails to load") {
+	// A 4x4 RGBA8 header whose only level declares and holds 4 bytes of 64.
+	const Vector<uint8_t> file = {
+		0xAB, 0x4B, 0x54, 0x58, 0x20, 0x31, 0x31, 0xBB, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4,
+		0x01, 0x14, 0, 0, 1, 0, 0, 0, 0x08, 0x19, 0, 0, 0x58, 0x80, 0, 0,
+		0x08, 0x19, 0, 0, 4, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0,
+		0, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0,
+		4, 0, 0, 0, 1, 2, 3, 4
+	};
+	Ref<Image> image;
+	image.instantiate();
+
+	MUTE_ERROR_PRINTING
+	CHECK(image->load_ktx_from_buffer(file) != OK);
+	UNMUTE_ERROR_PRINTING
+}
+#endif // MODULE_KTX_ENABLED
+
 } // namespace TestImage

@@ -12,538 +12,330 @@
 #include <ktx.h>
 #include <vk_format.h>
 
-KTX_error_code ktx_read(ktxStream *stream, void *dst, const ktx_size_t count) {
-	Ref<FileAccess> *f = reinterpret_cast<Ref<FileAccess> *>(stream->data.custom_ptr.address);
-	(*f)->get_buffer(reinterpret_cast<uint8_t *>(dst), count);
-	return KTX_SUCCESS;
-}
+namespace {
 
-KTX_error_code ktx_skip(ktxStream *stream, const ktx_size_t count) {
-	Ref<FileAccess> *f = reinterpret_cast<Ref<FileAccess> *>(stream->data.custom_ptr.address);
-	for (ktx_size_t i = 0; i < count; ++i) {
-		(*f)->get_8();
-	}
-	return KTX_SUCCESS;
-}
-
-KTX_error_code ktx_write(ktxStream *stream, const void *src, const ktx_size_t size, const ktx_size_t count) {
-	Ref<FileAccess> *f = reinterpret_cast<Ref<FileAccess> *>(stream->data.custom_ptr.address);
-	(*f)->store_buffer(reinterpret_cast<const uint8_t *>(src), size * count);
-	return KTX_SUCCESS;
-}
-
-KTX_error_code ktx_getpos(ktxStream *stream, ktx_off_t *const offset) {
-	Ref<FileAccess> *f = reinterpret_cast<Ref<FileAccess> *>(stream->data.custom_ptr.address);
-	*offset = (*f)->get_position();
-	return KTX_SUCCESS;
-}
-
-KTX_error_code ktx_setpos(ktxStream *stream, const ktx_off_t offset) {
-	Ref<FileAccess> *f = reinterpret_cast<Ref<FileAccess> *>(stream->data.custom_ptr.address);
-	(*f)->seek(offset);
-	return KTX_SUCCESS;
-}
-
-KTX_error_code ktx_getsize(ktxStream *stream, ktx_size_t *const size) {
-	Ref<FileAccess> *f = reinterpret_cast<Ref<FileAccess> *>(stream->data.custom_ptr.address);
-	*size = (*f)->get_length();
-	return KTX_SUCCESS;
-}
-
-void ktx_destruct(ktxStream *stream) {
-	(void)stream;
-}
-
-static Ref<Image> load_from_file_access(Ref<FileAccess> f, Error *out_error_arg) {
-	ktxStream ktx_stream;
-	ktx_stream.read = ktx_read;
-	ktx_stream.skip = ktx_skip;
-	ktx_stream.write = ktx_write;
-	ktx_stream.getpos = ktx_getpos;
-	ktx_stream.setpos = ktx_setpos;
-	ktx_stream.getsize = ktx_getsize;
-	ktx_stream.destruct = ktx_destruct;
-	ktx_stream.type = eStreamTypeCustom;
-	ktx_stream.data.custom_ptr.address = &f;
-	ktx_stream.data.custom_ptr.allocatorAddress = nullptr;
-	ktx_stream.data.custom_ptr.size = 0;
-	ktx_stream.readpos = 0;
-	ktx_stream.closeOnDestruct = false;
-	ktxTexture *ktx_texture;
-	KTX_error_code result = ktxTexture_CreateFromStream(&ktx_stream,
-			KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT,
-			&ktx_texture);
-	if (result != KTX_SUCCESS) {
-		RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Invalid or unsupported KTX texture file.");
-	}
-
-	if (ktx_texture->numDimensions != 2) {
-		ktxTexture_Destroy(ktx_texture);
-		RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported non-2D KTX texture file.");
-	}
-
-	if (ktx_texture->isCubemap || ktx_texture->numFaces != 1) {
-		ktxTexture_Destroy(ktx_texture);
-		RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported cube map KTX texture file.");
-	}
-
-	if (ktx_texture->isArray) {
-		ktxTexture_Destroy(ktx_texture);
-		RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported array KTX texture file.");
-	}
-
-	uint32_t width = ktx_texture->baseWidth;
-	uint32_t height = ktx_texture->baseHeight;
-	uint32_t mipmaps = ktx_texture->numLevels;
+struct FormatRow {
+	uint32_t source;
 	Image::Format format;
 	bool srgb = false;
+};
 
-	switch (ktx_texture->classId) {
-		case ktxTexture1_c:
-			switch (((ktxTexture1 *)ktx_texture)->glInternalformat) {
-				case GL_LUMINANCE:
-					format = Image::FORMAT_L8;
-					break;
-				case GL_LUMINANCE_ALPHA:
-					format = Image::FORMAT_LA8;
-					break;
-				case GL_SRGB8:
-					format = Image::FORMAT_RGB8;
-					srgb = true;
-					break;
-				case GL_SRGB8_ALPHA8:
-					format = Image::FORMAT_RGBA8;
-					srgb = true;
-					break;
-				case GL_R8:
-				case GL_R8UI:
-					format = Image::FORMAT_R8;
-					break;
-				case GL_RG8:
-					format = Image::FORMAT_RG8;
-					break;
-				case GL_RGB8:
-					format = Image::FORMAT_RGB8;
-					break;
-				case GL_RGBA8:
-					format = Image::FORMAT_RGBA8;
-					break;
-				case GL_RGBA4:
-					format = Image::FORMAT_RGBA4444;
-					break;
-				case GL_RGB565:
-					format = Image::FORMAT_RGB565;
-					break;
-				case GL_R32F:
-					format = Image::FORMAT_RF;
-					break;
-				case GL_RG32F:
-					format = Image::FORMAT_RGF;
-					break;
-				case GL_RGB32F:
-					format = Image::FORMAT_RGBF;
-					break;
-				case GL_RGBA32F:
-					format = Image::FORMAT_RGBAF;
-					break;
-				case GL_R16F:
-					format = Image::FORMAT_RH;
-					break;
-				case GL_RG16F:
-					format = Image::FORMAT_RGH;
-					break;
-				case GL_RGB16F:
-					format = Image::FORMAT_RGBH;
-					break;
-				case GL_RGBA16F:
-					format = Image::FORMAT_RGBAH;
-					break;
-				case GL_RGB9_E5:
-					format = Image::FORMAT_RGBE9995;
-					break;
-				case GL_R16:
-					format = Image::FORMAT_R16;
-					break;
-				case GL_RG16:
-					format = Image::FORMAT_RG16;
-					break;
-				case GL_RGB16:
-					format = Image::FORMAT_RGB16;
-					break;
-				case GL_RGBA16:
-					format = Image::FORMAT_RGBA16;
-					break;
-				case GL_R16UI:
-					format = Image::FORMAT_R16I;
-					break;
-				case GL_RG16UI:
-					format = Image::FORMAT_RG16I;
-					break;
-				case GL_RGB16UI:
-					format = Image::FORMAT_RGB16I;
-					break;
-				case GL_RGBA16UI:
-					format = Image::FORMAT_RGBA16I;
-					break;
-				case GL_COMPRESSED_RGB_S3TC_DXT1_EXT:
-				case GL_COMPRESSED_RGBA_S3TC_DXT1_EXT:
-					format = Image::FORMAT_DXT1;
-					break;
-				case GL_COMPRESSED_RGBA_S3TC_DXT3_EXT:
-					format = Image::FORMAT_DXT3;
-					break;
-				case GL_COMPRESSED_RGBA_S3TC_DXT5_EXT:
-					format = Image::FORMAT_DXT5;
-					break;
-				case GL_COMPRESSED_RED_RGTC1:
-					format = Image::FORMAT_RGTC_R;
-					break;
-				case GL_COMPRESSED_RG_RGTC2:
-					format = Image::FORMAT_RGTC_RG;
-					break;
-				case GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT:
-					format = Image::FORMAT_BPTC_RGBFU;
-					break;
-				case GL_COMPRESSED_RGBA_BPTC_UNORM:
-					format = Image::FORMAT_BPTC_RGBA;
-					break;
-				case GL_ETC1_RGB8_OES:
-					format = Image::FORMAT_ETC;
-					break;
-				case GL_COMPRESSED_R11_EAC:
-					format = Image::FORMAT_ETC2_R11;
-					break;
-				// Decompression is not supported for this format.
-				/*case GL_COMPRESSED_SIGNED_R11_EAC:
-					format = Image::FORMAT_ETC2_R11S;
-					break;*/
-				case GL_COMPRESSED_RG11_EAC:
-					format = Image::FORMAT_ETC2_RG11;
-					break;
-				// Decompression is not supported for this format.
-				/*case GL_COMPRESSED_SIGNED_RG11_EAC:
-					format = Image::FORMAT_ETC2_RG11S;
-					break;*/
-				case GL_COMPRESSED_RGB8_ETC2:
-					format = Image::FORMAT_ETC2_RGB8;
-					break;
-				case GL_COMPRESSED_RGBA8_ETC2_EAC:
-					format = Image::FORMAT_ETC2_RGBA8;
-					break;
-				// Decompression is not supported for this format.
-				/*case GL_COMPRESSED_RGB8_PUNCHTHROUGH_ALPHA1_ETC2:
-					format = Image::FORMAT_ETC2_RGB8A1;
-					break;*/
-				case GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR:
-					format = Image::FORMAT_ASTC_4x4;
-					break;
-				case GL_COMPRESSED_RGBA_ASTC_4x4_KHR:
-					format = Image::FORMAT_ASTC_4x4_HDR;
-					break;
-				case GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR:
-					format = Image::FORMAT_ASTC_6x6;
-					break;
-				case GL_COMPRESSED_RGBA_ASTC_6x6_KHR:
-					format = Image::FORMAT_ASTC_6x6_HDR;
-					break;
-				case GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR:
-					format = Image::FORMAT_ASTC_8x8;
-					break;
-				case GL_COMPRESSED_RGBA_ASTC_8x8_KHR:
-					format = Image::FORMAT_ASTC_8x8_HDR;
-					break;
-				default:
-					ktxTexture_Destroy(ktx_texture);
-					RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported format " + itos(((ktxTexture1 *)ktx_texture)->glInternalformat) + " of KTX1 texture file.");
-			}
-			break;
-		case ktxTexture2_c: {
-			ktxTexture2 *ktx_texture2 = reinterpret_cast<ktxTexture2 *>(ktx_texture);
-			if (ktx_texture2->vkFormat == VK_FORMAT_UNDEFINED) {
-				if (!ktxTexture2_NeedsTranscoding(ktx_texture2)) {
-					ktxTexture_Destroy(ktx_texture);
-					RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Invalid VK_FORMAT_UNDEFINED of KTX2 texture file.");
-				}
-				ktx_transcode_fmt_e ktxfmt;
-				switch (ktxTexture2_GetNumComponents(ktx_texture2)) {
-					case 1: {
-						if (ktxTexture2_GetOETF_e(ktx_texture2) == KHR_DF_TRANSFER_SRGB) { // TODO srgb native support
-							ktxfmt = KTX_TTF_RGBA32;
-						} else if (RS::get_singleton()->has_os_feature("rgtc")) {
-							ktxfmt = KTX_TTF_BC4_R;
-						} else {
-							ktxfmt = KTX_TTF_RGBA32;
-						}
-						break;
-					}
-					case 2: {
-						if (ktxTexture2_GetOETF_e(ktx_texture2) == KHR_DF_TRANSFER_SRGB) { // TODO srgb native support
-							ktxfmt = KTX_TTF_RGBA32;
-						} else if (RS::get_singleton()->has_os_feature("rgtc")) {
-							ktxfmt = KTX_TTF_BC5_RG;
-						} else {
-							ktxfmt = KTX_TTF_RGBA32;
-						}
-						break;
-					}
-					case 3: {
-						if (ktxTexture2_GetOETF_e(ktx_texture2) == KHR_DF_TRANSFER_SRGB) { // TODO: srgb native support
-							ktxfmt = KTX_TTF_RGBA32;
-						} else if (RS::get_singleton()->has_os_feature("bptc")) {
-							ktxfmt = KTX_TTF_BC7_RGBA;
-						} else if (RS::get_singleton()->has_os_feature("s3tc")) {
-							ktxfmt = KTX_TTF_BC1_RGB;
-						} else if (RS::get_singleton()->has_os_feature("etc2")) {
-							ktxfmt = KTX_TTF_ETC1_RGB;
-						} else {
-							ktxfmt = KTX_TTF_RGBA32;
-						}
-						break;
-					}
-					case 4: {
-						if (ktxTexture2_GetOETF_e(ktx_texture2) == KHR_DF_TRANSFER_SRGB) { // TODO srgb native support
-							ktxfmt = KTX_TTF_RGBA32;
-						} else if (RS::get_singleton()->has_os_feature("astc")) {
-							ktxfmt = KTX_TTF_ASTC_4x4_RGBA;
-						} else if (RS::get_singleton()->has_os_feature("bptc")) {
-							ktxfmt = KTX_TTF_BC7_RGBA;
-						} else if (RS::get_singleton()->has_os_feature("s3tc")) {
-							ktxfmt = KTX_TTF_BC3_RGBA;
-						} else if (RS::get_singleton()->has_os_feature("etc2")) {
-							ktxfmt = KTX_TTF_ETC2_RGBA;
-						} else {
-							ktxfmt = KTX_TTF_RGBA32;
-						}
-						break;
-					}
-					default: {
-						ktxTexture_Destroy(ktx_texture);
-						RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Invalid components of KTX2 texture file.");
-					}
-				}
-				result = ktxTexture2_TranscodeBasis(ktx_texture2, ktxfmt, 0);
-				if (result != KTX_SUCCESS) {
-					ktxTexture_Destroy(ktx_texture);
-					RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Failed to transcode KTX2 texture file.");
-				}
-			}
-			switch (ktx_texture2->vkFormat) {
-				case VK_FORMAT_R8_UNORM:
-					format = Image::FORMAT_L8;
-					break;
-				case VK_FORMAT_R8G8_UNORM:
-					format = Image::FORMAT_LA8;
-					break;
-				case VK_FORMAT_R8G8B8_SRGB:
-					format = Image::FORMAT_RGB8;
-					srgb = true;
-					break;
-				case VK_FORMAT_R8G8B8A8_SRGB:
-					format = Image::FORMAT_RGBA8;
-					srgb = true;
-					break;
-				case VK_FORMAT_R8_UINT:
-					format = Image::FORMAT_R8;
-					break;
-				case VK_FORMAT_R8G8_UINT:
-					format = Image::FORMAT_RG8;
-					break;
-				case VK_FORMAT_R8G8B8_UINT:
-					format = Image::FORMAT_RGB8;
-					break;
-				case VK_FORMAT_R8G8B8A8_UINT:
-					format = Image::FORMAT_RGBA8;
-					break;
-				case VK_FORMAT_R4G4B4A4_UNORM_PACK16:
-					format = Image::FORMAT_RGBA4444;
-					break;
-				case VK_FORMAT_R5G6B5_UNORM_PACK16:
-					format = Image::FORMAT_RGB565;
-					break;
-				case VK_FORMAT_R32_SFLOAT:
-					format = Image::FORMAT_RF;
-					break;
-				case VK_FORMAT_R32G32_SFLOAT:
-					format = Image::FORMAT_RGF;
-					break;
-				case VK_FORMAT_R32G32B32_SFLOAT:
-					format = Image::FORMAT_RGBF;
-					break;
-				case VK_FORMAT_R32G32B32A32_SFLOAT:
-					format = Image::FORMAT_RGBAF;
-					break;
-				case VK_FORMAT_R16_SFLOAT:
-					format = Image::FORMAT_RH;
-					break;
-				case VK_FORMAT_R16G16_SFLOAT:
-					format = Image::FORMAT_RGH;
-					break;
-				case VK_FORMAT_R16G16B16_SFLOAT:
-					format = Image::FORMAT_RGBH;
-					break;
-				case VK_FORMAT_R16G16B16A16_SFLOAT:
-					format = Image::FORMAT_RGBAH;
-					break;
-				case VK_FORMAT_E5B9G9R9_UFLOAT_PACK32:
-					format = Image::FORMAT_RGBE9995;
-					break;
-				case VK_FORMAT_R16_UNORM:
-					format = Image::FORMAT_R16;
-					break;
-				case VK_FORMAT_R16G16_UNORM:
-					format = Image::FORMAT_RG16;
-					break;
-				case VK_FORMAT_R16G16B16_UNORM:
-					format = Image::FORMAT_RGB16;
-					break;
-				case VK_FORMAT_R16G16B16A16_UNORM:
-					format = Image::FORMAT_RGBA16;
-					break;
-				case VK_FORMAT_R16_UINT:
-					format = Image::FORMAT_R16I;
-					break;
-				case VK_FORMAT_R16G16_UINT:
-					format = Image::FORMAT_RG16I;
-					break;
-				case VK_FORMAT_R16G16B16_UINT:
-					format = Image::FORMAT_RGB16I;
-					break;
-				case VK_FORMAT_R16G16B16A16_UINT:
-					format = Image::FORMAT_RGBA16I;
-					break;
-				case VK_FORMAT_BC1_RGB_UNORM_BLOCK:
-				case VK_FORMAT_BC1_RGBA_UNORM_BLOCK:
-					format = Image::FORMAT_DXT1;
-					break;
-				case VK_FORMAT_BC2_UNORM_BLOCK:
-					format = Image::FORMAT_DXT3;
-					break;
-				case VK_FORMAT_BC3_UNORM_BLOCK:
-					format = Image::FORMAT_DXT5;
-					break;
-				case VK_FORMAT_BC4_UNORM_BLOCK:
-					format = Image::FORMAT_RGTC_R;
-					break;
-				case VK_FORMAT_BC5_UNORM_BLOCK:
-					format = Image::FORMAT_RGTC_RG;
-					break;
-				case VK_FORMAT_BC6H_UFLOAT_BLOCK:
-					format = Image::FORMAT_BPTC_RGBFU;
-					break;
-				case VK_FORMAT_BC6H_SFLOAT_BLOCK:
-					format = Image::FORMAT_BPTC_RGBF;
-					break;
-				case VK_FORMAT_BC7_UNORM_BLOCK:
-					format = Image::FORMAT_BPTC_RGBA;
-					break;
-				case VK_FORMAT_EAC_R11_UNORM_BLOCK:
-					format = Image::FORMAT_ETC2_R11;
-					break;
-				// Decompression is not supported for this format.
-				/*case VK_FORMAT_EAC_R11_SNORM_BLOCK:
-					format = Image::FORMAT_ETC2_R11S;
-					break;*/
-				case VK_FORMAT_EAC_R11G11_UNORM_BLOCK:
-					format = Image::FORMAT_ETC2_RG11;
-					break;
-				// Decompression is not supported for this format.
-				/*case VK_FORMAT_EAC_R11G11_SNORM_BLOCK:
-					format = Image::FORMAT_ETC2_RG11S;
-					break;*/
-				case VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK:
-					format = Image::FORMAT_ETC2_RGB8;
-					break;
-				case VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK:
-					format = Image::FORMAT_ETC2_RGBA8;
-					break;
-				// Decompression is not supported for this format.
-				/*case VK_FORMAT_ETC2_R8G8B8A1_UNORM_BLOCK:
-					format = Image::FORMAT_ETC2_RGB8A1;
-					break;*/
-				case VK_FORMAT_ASTC_4x4_SRGB_BLOCK:
-					format = Image::FORMAT_ASTC_4x4;
-					break;
-				case VK_FORMAT_ASTC_4x4_UNORM_BLOCK:
-					format = Image::FORMAT_ASTC_4x4_HDR;
-					break;
-				case VK_FORMAT_ASTC_6x6_SRGB_BLOCK:
-					format = Image::FORMAT_ASTC_6x6;
-					break;
-				case VK_FORMAT_ASTC_6x6_UNORM_BLOCK:
-					format = Image::FORMAT_ASTC_6x6_HDR;
-					break;
-				case VK_FORMAT_ASTC_8x8_SRGB_BLOCK:
-					format = Image::FORMAT_ASTC_8x8;
-					break;
-				case VK_FORMAT_ASTC_8x8_UNORM_BLOCK:
-					format = Image::FORMAT_ASTC_8x8_HDR;
-					break;
-				default:
-					ktxTexture_Destroy(ktx_texture);
-					RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported format " + itos(((ktxTexture2 *)ktx_texture)->vkFormat) + " of KTX2 texture file.");
-					break;
-			}
-			break;
+// KTX 1 names formats by their OpenGL value. Signed EAC and punchthrough
+// alpha are left out because nothing here decompresses them.
+const FormatRow GL_FORMATS[] = {
+	{ GL_LUMINANCE, Image::FORMAT_L8 },
+	{ GL_LUMINANCE_ALPHA, Image::FORMAT_LA8 },
+	{ GL_SRGB8, Image::FORMAT_RGB8, true },
+	{ GL_SRGB8_ALPHA8, Image::FORMAT_RGBA8, true },
+	{ GL_R8, Image::FORMAT_R8 },
+	{ GL_R8UI, Image::FORMAT_R8 },
+	{ GL_RG8, Image::FORMAT_RG8 },
+	{ GL_RGB8, Image::FORMAT_RGB8 },
+	{ GL_RGBA8, Image::FORMAT_RGBA8 },
+	{ GL_RGBA4, Image::FORMAT_RGBA4444 },
+	{ GL_RGB565, Image::FORMAT_RGB565 },
+	{ GL_R32F, Image::FORMAT_RF },
+	{ GL_RG32F, Image::FORMAT_RGF },
+	{ GL_RGB32F, Image::FORMAT_RGBF },
+	{ GL_RGBA32F, Image::FORMAT_RGBAF },
+	{ GL_R16F, Image::FORMAT_RH },
+	{ GL_RG16F, Image::FORMAT_RGH },
+	{ GL_RGB16F, Image::FORMAT_RGBH },
+	{ GL_RGBA16F, Image::FORMAT_RGBAH },
+	{ GL_RGB9_E5, Image::FORMAT_RGBE9995 },
+	{ GL_R16, Image::FORMAT_R16 },
+	{ GL_RG16, Image::FORMAT_RG16 },
+	{ GL_RGB16, Image::FORMAT_RGB16 },
+	{ GL_RGBA16, Image::FORMAT_RGBA16 },
+	{ GL_R16UI, Image::FORMAT_R16I },
+	{ GL_RG16UI, Image::FORMAT_RG16I },
+	{ GL_RGB16UI, Image::FORMAT_RGB16I },
+	{ GL_RGBA16UI, Image::FORMAT_RGBA16I },
+	{ GL_COMPRESSED_RGB_S3TC_DXT1_EXT, Image::FORMAT_DXT1 },
+	{ GL_COMPRESSED_RGBA_S3TC_DXT1_EXT, Image::FORMAT_DXT1 },
+	{ GL_COMPRESSED_RGBA_S3TC_DXT3_EXT, Image::FORMAT_DXT3 },
+	{ GL_COMPRESSED_RGBA_S3TC_DXT5_EXT, Image::FORMAT_DXT5 },
+	{ GL_COMPRESSED_RED_RGTC1, Image::FORMAT_RGTC_R },
+	{ GL_COMPRESSED_RG_RGTC2, Image::FORMAT_RGTC_RG },
+	{ GL_COMPRESSED_RGB_BPTC_UNSIGNED_FLOAT, Image::FORMAT_BPTC_RGBFU },
+	{ GL_COMPRESSED_RGBA_BPTC_UNORM, Image::FORMAT_BPTC_RGBA },
+	{ GL_ETC1_RGB8_OES, Image::FORMAT_ETC },
+	{ GL_COMPRESSED_R11_EAC, Image::FORMAT_ETC2_R11 },
+	{ GL_COMPRESSED_RG11_EAC, Image::FORMAT_ETC2_RG11 },
+	{ GL_COMPRESSED_RGB8_ETC2, Image::FORMAT_ETC2_RGB8 },
+	{ GL_COMPRESSED_RGBA8_ETC2_EAC, Image::FORMAT_ETC2_RGBA8 },
+	{ GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR, Image::FORMAT_ASTC_4x4 },
+	{ GL_COMPRESSED_RGBA_ASTC_4x4_KHR, Image::FORMAT_ASTC_4x4_HDR },
+	{ GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR, Image::FORMAT_ASTC_6x6 },
+	{ GL_COMPRESSED_RGBA_ASTC_6x6_KHR, Image::FORMAT_ASTC_6x6_HDR },
+	{ GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR, Image::FORMAT_ASTC_8x8 },
+	{ GL_COMPRESSED_RGBA_ASTC_8x8_KHR, Image::FORMAT_ASTC_8x8_HDR },
+};
+
+// KTX 2 names formats by their Vulkan value, with the same ones left out.
+const FormatRow VK_FORMATS[] = {
+	{ VK_FORMAT_R8_UNORM, Image::FORMAT_L8 },
+	{ VK_FORMAT_R8G8_UNORM, Image::FORMAT_LA8 },
+	{ VK_FORMAT_R8G8B8_SRGB, Image::FORMAT_RGB8, true },
+	{ VK_FORMAT_R8G8B8A8_SRGB, Image::FORMAT_RGBA8, true },
+	{ VK_FORMAT_R8_UINT, Image::FORMAT_R8 },
+	{ VK_FORMAT_R8G8_UINT, Image::FORMAT_RG8 },
+	{ VK_FORMAT_R8G8B8_UINT, Image::FORMAT_RGB8 },
+	{ VK_FORMAT_R8G8B8A8_UINT, Image::FORMAT_RGBA8 },
+	{ VK_FORMAT_R4G4B4A4_UNORM_PACK16, Image::FORMAT_RGBA4444 },
+	{ VK_FORMAT_R5G6B5_UNORM_PACK16, Image::FORMAT_RGB565 },
+	{ VK_FORMAT_R32_SFLOAT, Image::FORMAT_RF },
+	{ VK_FORMAT_R32G32_SFLOAT, Image::FORMAT_RGF },
+	{ VK_FORMAT_R32G32B32_SFLOAT, Image::FORMAT_RGBF },
+	{ VK_FORMAT_R32G32B32A32_SFLOAT, Image::FORMAT_RGBAF },
+	{ VK_FORMAT_R16_SFLOAT, Image::FORMAT_RH },
+	{ VK_FORMAT_R16G16_SFLOAT, Image::FORMAT_RGH },
+	{ VK_FORMAT_R16G16B16_SFLOAT, Image::FORMAT_RGBH },
+	{ VK_FORMAT_R16G16B16A16_SFLOAT, Image::FORMAT_RGBAH },
+	{ VK_FORMAT_E5B9G9R9_UFLOAT_PACK32, Image::FORMAT_RGBE9995 },
+	{ VK_FORMAT_R16_UNORM, Image::FORMAT_R16 },
+	{ VK_FORMAT_R16G16_UNORM, Image::FORMAT_RG16 },
+	{ VK_FORMAT_R16G16B16_UNORM, Image::FORMAT_RGB16 },
+	{ VK_FORMAT_R16G16B16A16_UNORM, Image::FORMAT_RGBA16 },
+	{ VK_FORMAT_R16_UINT, Image::FORMAT_R16I },
+	{ VK_FORMAT_R16G16_UINT, Image::FORMAT_RG16I },
+	{ VK_FORMAT_R16G16B16_UINT, Image::FORMAT_RGB16I },
+	{ VK_FORMAT_R16G16B16A16_UINT, Image::FORMAT_RGBA16I },
+	{ VK_FORMAT_BC1_RGB_UNORM_BLOCK, Image::FORMAT_DXT1 },
+	{ VK_FORMAT_BC1_RGBA_UNORM_BLOCK, Image::FORMAT_DXT1 },
+	{ VK_FORMAT_BC2_UNORM_BLOCK, Image::FORMAT_DXT3 },
+	{ VK_FORMAT_BC3_UNORM_BLOCK, Image::FORMAT_DXT5 },
+	{ VK_FORMAT_BC4_UNORM_BLOCK, Image::FORMAT_RGTC_R },
+	{ VK_FORMAT_BC5_UNORM_BLOCK, Image::FORMAT_RGTC_RG },
+	{ VK_FORMAT_BC6H_UFLOAT_BLOCK, Image::FORMAT_BPTC_RGBFU },
+	{ VK_FORMAT_BC6H_SFLOAT_BLOCK, Image::FORMAT_BPTC_RGBF },
+	{ VK_FORMAT_BC7_UNORM_BLOCK, Image::FORMAT_BPTC_RGBA },
+	{ VK_FORMAT_EAC_R11_UNORM_BLOCK, Image::FORMAT_ETC2_R11 },
+	{ VK_FORMAT_EAC_R11G11_UNORM_BLOCK, Image::FORMAT_ETC2_RG11 },
+	{ VK_FORMAT_ETC2_R8G8B8_UNORM_BLOCK, Image::FORMAT_ETC2_RGB8 },
+	{ VK_FORMAT_ETC2_R8G8B8A8_UNORM_BLOCK, Image::FORMAT_ETC2_RGBA8 },
+	{ VK_FORMAT_ASTC_4x4_SRGB_BLOCK, Image::FORMAT_ASTC_4x4 },
+	{ VK_FORMAT_ASTC_4x4_UNORM_BLOCK, Image::FORMAT_ASTC_4x4_HDR },
+	{ VK_FORMAT_ASTC_6x6_SRGB_BLOCK, Image::FORMAT_ASTC_6x6 },
+	{ VK_FORMAT_ASTC_6x6_UNORM_BLOCK, Image::FORMAT_ASTC_6x6_HDR },
+	{ VK_FORMAT_ASTC_8x8_SRGB_BLOCK, Image::FORMAT_ASTC_8x8 },
+	{ VK_FORMAT_ASTC_8x8_UNORM_BLOCK, Image::FORMAT_ASTC_8x8_HDR },
+};
+
+struct TranscodeChoice {
+	const char *feature;
+	ktx_transcode_fmt_e format;
+};
+
+// What to transcode one to four components to, best first. A device with
+// none of them gets plain RGBA8.
+const TranscodeChoice TRANSCODE_CHOICES[4][4] = {
+	{ { "rgtc", KTX_TTF_BC4_R } },
+	{ { "rgtc", KTX_TTF_BC5_RG } },
+	{ { "bptc", KTX_TTF_BC7_RGBA }, { "s3tc", KTX_TTF_BC1_RGB }, { "etc2", KTX_TTF_ETC1_RGB } },
+	{ { "astc", KTX_TTF_ASTC_4x4_RGBA }, { "bptc", KTX_TTF_BC7_RGBA }, { "s3tc", KTX_TTF_BC3_RGBA }, { "etc2", KTX_TTF_ETC2_RGBA } },
+};
+
+struct KtxHandle {
+	ktxTexture *texture = nullptr;
+
+	~KtxHandle() {
+		if (texture) {
+			ktxTexture_Destroy(texture);
 		}
-		default:
-			ktxTexture_Destroy(ktx_texture);
-			RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported version KTX texture file.");
-			break;
 	}
+};
 
-	Vector<uint8_t> src_data;
+Ref<FileAccess> &file_of(ktxStream *in_stream) {
+	return *reinterpret_cast<Ref<FileAccess> *>(in_stream->data.custom_ptr.address);
+}
 
-	// KTX use 4-bytes padding, don't use mipmaps if padding is effective
-	// TODO: unpad dynamically
-	int pixel_size = Image::get_format_pixel_size(format);
-	int block = Image::get_format_block_size(format);
-	int minw, minh;
-	Image::get_format_min_pixel_size(format, minw, minh);
-	int w = width;
-	int h = height;
-	for (uint32_t i = 0; i < mipmaps; ++i) {
-		ktx_size_t mip_size = ktxTexture_GetImageSize(ktx_texture, i);
-		size_t bw = w % block != 0 ? w + (block - w % block) : w;
-		size_t bh = h % block != 0 ? h + (block - h % block) : h;
-		size_t s = bw * bh;
-		s *= pixel_size;
-		s = Image::get_format_pixels_shifted(format, s);
-		if (mip_size != static_cast<ktx_size_t>(s)) {
-			if (!i) {
-				ktxTexture_Destroy(ktx_texture);
-				RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Unsupported padded KTX texture file.");
-			}
-			mipmaps = 1;
-			break;
+KTX_error_code stream_read(ktxStream *in_stream, void *r_data, const ktx_size_t in_count) {
+	// libktx only stops at the end of the file if the read reports it.
+	const uint64_t count = file_of(in_stream)->get_buffer(reinterpret_cast<uint8_t *>(r_data), in_count);
+	return count == in_count ? KTX_SUCCESS : KTX_FILE_UNEXPECTED_EOF;
+}
+
+KTX_error_code stream_skip(ktxStream *in_stream, const ktx_size_t in_count) {
+	Ref<FileAccess> &file = file_of(in_stream);
+	file->seek(file->get_position() + in_count);
+	return KTX_SUCCESS;
+}
+
+KTX_error_code stream_write(ktxStream *in_stream, const void *in_data, const ktx_size_t in_size, const ktx_size_t in_count) {
+	file_of(in_stream)->store_buffer(reinterpret_cast<const uint8_t *>(in_data), in_size * in_count);
+	return KTX_SUCCESS;
+}
+
+KTX_error_code stream_get_position(ktxStream *in_stream, ktx_off_t *const r_offset) {
+	*r_offset = file_of(in_stream)->get_position();
+	return KTX_SUCCESS;
+}
+
+KTX_error_code stream_set_position(ktxStream *in_stream, const ktx_off_t in_offset) {
+	file_of(in_stream)->seek(in_offset);
+	return KTX_SUCCESS;
+}
+
+KTX_error_code stream_get_size(ktxStream *in_stream, ktx_size_t *const r_size) {
+	*r_size = file_of(in_stream)->get_length();
+	return KTX_SUCCESS;
+}
+
+void stream_destruct(ktxStream *) {}
+
+// The stream borrows the file, which must outlive it.
+ktxStream stream_over(Ref<FileAccess> *in_file) {
+	ktxStream stream;
+	stream.read = stream_read;
+	stream.skip = stream_skip;
+	stream.write = stream_write;
+	stream.getpos = stream_get_position;
+	stream.setpos = stream_set_position;
+	stream.getsize = stream_get_size;
+	stream.destruct = stream_destruct;
+	stream.type = eStreamTypeCustom;
+	stream.data.custom_ptr.address = in_file;
+	stream.data.custom_ptr.allocatorAddress = nullptr;
+	stream.data.custom_ptr.size = 0;
+	stream.readpos = 0;
+	stream.closeOnDestruct = false;
+	return stream;
+}
+
+// Why the texture is not a single flat image, or null if it is one.
+const char *find_shape_problem(const ktxTexture *in_texture) {
+	if (in_texture->numDimensions != 2) {
+		return "Unsupported non-2D KTX texture file.";
+	}
+	if (in_texture->isCubemap || in_texture->numFaces != 1) {
+		return "Unsupported cube map KTX texture file.";
+	}
+	return in_texture->isArray ? "Unsupported array KTX texture file." : nullptr;
+}
+
+ktx_transcode_fmt_e transcode_target(ktxTexture2 *in_texture, uint32_t in_components) {
+	// Loaded sRGB data is converted to linear, which needs it uncompressed.
+	if (ktxTexture2_GetOETF_e(in_texture) == KHR_DF_TRANSFER_SRGB) {
+		return KTX_TTF_RGBA32;
+	}
+	for (const TranscodeChoice &choice : TRANSCODE_CHOICES[in_components - 1]) {
+		if (choice.feature && RS::get_singleton()->has_os_feature(choice.feature)) {
+			return choice.format;
 		}
-		w = MAX(minw, w >> 1);
-		h = MAX(minh, h >> 1);
 	}
+	return KTX_TTF_RGBA32;
+}
 
-	for (uint32_t i = 0; i < mipmaps; ++i) {
-		ktx_size_t mip_size = ktxTexture_GetImageSize(ktx_texture, i);
+// Basis compressed files carry no format until they are transcoded. Returns
+// what went wrong, or null.
+const char *transcode_basis(ktxTexture *in_texture) {
+	if (in_texture->classId != ktxTexture2_c) {
+		return nullptr;
+	}
+	ktxTexture2 *texture = reinterpret_cast<ktxTexture2 *>(in_texture);
+	if (texture->vkFormat != VK_FORMAT_UNDEFINED) {
+		return nullptr;
+	}
+	if (!ktxTexture2_NeedsTranscoding(texture)) {
+		return "Invalid VK_FORMAT_UNDEFINED of KTX2 texture file.";
+	}
+	const uint32_t components = ktxTexture2_GetNumComponents(texture);
+	if (components < 1 || components > 4) {
+		return "Invalid components of KTX2 texture file.";
+	}
+	const ktx_transcode_fmt_e target = transcode_target(texture, components);
+	return ktxTexture2_TranscodeBasis(texture, target, 0) == KTX_SUCCESS ? nullptr : "Failed to transcode KTX2 texture file.";
+}
+
+template <size_t Count>
+const FormatRow *find_row(const FormatRow (&in_rows)[Count], uint32_t in_source) {
+	for (const FormatRow &row : in_rows) {
+		if (row.source == in_source) {
+			return &row;
+		}
+	}
+	return nullptr;
+}
+
+// How many levels can be copied as they are. KTX pads rows to four bytes and
+// Image cannot take padding, so a padded first level gives 0 and a padded
+// smaller level drops all but the first.
+uint32_t count_usable_levels(ktxTexture *in_texture, Image::Format in_format) {
+	const int pixel_size = Image::get_format_pixel_size(in_format);
+	const int block = Image::get_format_block_size(in_format);
+	int min_width, min_height;
+	Image::get_format_min_pixel_size(in_format, min_width, min_height);
+
+	int width = in_texture->baseWidth;
+	int height = in_texture->baseHeight;
+	for (uint32_t i = 0; i < in_texture->numLevels; i++) {
+		size_t size = size_t(Math::division_round_up(width, block) * block) * size_t(Math::division_round_up(height, block) * block) * pixel_size;
+		size = Image::get_format_pixels_shifted(in_format, size);
+		if (ktxTexture_GetImageSize(in_texture, i) != static_cast<ktx_size_t>(size)) {
+			return i == 0 ? 0 : 1;
+		}
+		width = MAX(min_width, width >> 1);
+		height = MAX(min_height, height >> 1);
+	}
+	return in_texture->numLevels;
+}
+
+// Appends the levels in order. Returns false if one of them cannot be found
+// or the file holds less of it than the image size needs.
+bool copy_levels(ktxTexture *in_texture, uint32_t in_count, Vector<uint8_t> &r_data) {
+	for (uint32_t i = 0; i < in_count; i++) {
 		ktx_size_t offset;
-		if (ktxTexture_GetImageOffset(ktx_texture, i, 0, 0, &offset) != KTX_SUCCESS) {
-			ktxTexture_Destroy(ktx_texture);
-			RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Invalid KTX texture file.");
+		if (ktxTexture_GetImageOffset(in_texture, i, 0, 0, &offset) != KTX_SUCCESS) {
+			return false;
 		}
-		int prev_size = src_data.size();
-		src_data.resize(prev_size + mip_size);
-		memcpy(src_data.ptrw() + prev_size, ktxTexture_GetData(ktx_texture) + offset, mip_size);
+		const ktx_size_t size = ktxTexture_GetImageSize(in_texture, i);
+		// libktx sizes its buffer from the file, not from the dimensions.
+		if (offset + size > in_texture->dataSize) {
+			return false;
+		}
+		const int end = r_data.size();
+		r_data.resize(end + size);
+		memcpy(r_data.ptrw() + end, ktxTexture_GetData(in_texture) + offset, size);
 	}
+	return true;
+}
 
-	Ref<Image> img = heap_new(Image(width, height, mipmaps - 1, format, src_data));
-	if (srgb) {
-		img->srgb_to_linear();
+// Only writes out_error on success, so callers set the failure they want first.
+Ref<Image> load_from_file_access(Ref<FileAccess> in_file, Error *out_error_arg) {
+	ktxStream stream = stream_over(&in_file);
+	KtxHandle handle;
+	const KTX_error_code result = ktxTexture_CreateFromStream(&stream, KTX_TEXTURE_CREATE_LOAD_IMAGE_DATA_BIT, &handle.texture);
+	RETURN_VALUE_IF_MSG(result != KTX_SUCCESS, Ref<Image>(), "Invalid or unsupported KTX texture file.");
+	ktxTexture *texture = handle.texture;
+
+	const char *problem = find_shape_problem(texture);
+	RETURN_VALUE_IF_MSG(problem, Ref<Image>(), problem);
+	const bool is_ktx1 = texture->classId == ktxTexture1_c;
+	RETURN_VALUE_IF_MSG(!is_ktx1 && texture->classId != ktxTexture2_c, Ref<Image>(), "Unsupported version KTX texture file.");
+	problem = transcode_basis(texture);
+	RETURN_VALUE_IF_MSG(problem, Ref<Image>(), problem);
+
+	const uint32_t source = is_ktx1 ? reinterpret_cast<ktxTexture1 *>(texture)->glInternalformat : reinterpret_cast<ktxTexture2 *>(texture)->vkFormat;
+	const FormatRow *row = is_ktx1 ? find_row(GL_FORMATS, source) : find_row(VK_FORMATS, source);
+	RETURN_VALUE_IF_MSG(!row, Ref<Image>(), "Unsupported format " + itos(source) + (is_ktx1 ? " of KTX1 texture file." : " of KTX2 texture file."));
+
+	const uint32_t levels = count_usable_levels(texture, row->format);
+	RETURN_VALUE_IF_MSG(levels == 0, Ref<Image>(), "Unsupported padded KTX texture file.");
+	Vector<uint8_t> data;
+	RETURN_VALUE_IF_MSG(!copy_levels(texture, levels, data), Ref<Image>(), "Invalid KTX texture file.");
+
+	Ref<Image> image = heap_new(Image(texture->baseWidth, texture->baseHeight, levels - 1, row->format, data));
+	if (row->srgb) {
+		image->srgb_to_linear();
 	}
-
 	if (out_error_arg) {
 		*out_error_arg = OK;
 	}
-
-	ktxTexture_Destroy(ktx_texture);
-	return img;
+	return image;
 }
+
+} // namespace
 
 Ref<Resource> ResourceFormatKTX::load(const String &in_path, const String &in_original_path, Error *out_error_arg, bool in_use_sub_threads, float *out_progress, CacheMode in_cache_mode) {
 	if (out_error_arg) {
@@ -556,7 +348,6 @@ Ref<Resource> ResourceFormatKTX::load(const String &in_path, const String &in_or
 		return Ref<Resource>();
 	}
 
-	Ref<FileAccess> fref(f);
 	if (out_error_arg) {
 		*out_error_arg = ERR_FILE_CORRUPT;
 	}
@@ -571,7 +362,7 @@ static Ref<Image> _ktx_mem_loader_func(const uint8_t *in_ktx, int in_size_arg) {
 	Ref<FileAccessMemory> f;
 	f.instantiate();
 	f->open_custom(in_ktx, in_size_arg);
-	Error err;
+	Error err = ERR_FILE_CORRUPT;
 	Ref<Image> img = load_from_file_access(f, &err);
 	RETURN_VALUE_IF(err, Ref<Image>());
 	return img;
