@@ -296,6 +296,8 @@ class EditorPropertyLayersGrid : public Control {
 private:
 	const uint32_t HOVERED_INDEX_NONE = UINT32_MAX;
 	uint32_t hovered_index = HOVERED_INDEX_NONE;
+	// The disc the keys act on. It stays put when the mouse leaves.
+	uint32_t cursor_index = 0;
 	bool dragging = false;
 	bool dragging_value_to_set = false;
 	bool read_only = false;
@@ -308,6 +310,9 @@ private:
 	void _update_hovered(const Point2 &in_position);
 	void _on_hover_exit();
 	void _update_flag(bool in_replace_arg);
+	int _get_key_step(const Ref<InputEvent> &in_event) const;
+	bool _key_input(const Ref<InputEvent> &in_event);
+	void _describe_cursor();
 
 protected:
 	void _notification(int in_what);

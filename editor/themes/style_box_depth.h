@@ -32,13 +32,18 @@ class StyleBoxDepth final : public StyleBoxFlat {
 	Color contact_color = Color(0, 0, 0, 0.5);
 	int contact_size = 0;
 	Point2 contact_offset;
+	// Built on first use, and again after the box changes.
+	mutable Ref<StyleBoxFlat> contact_layer;
 
-	Ref<StyleBoxFlat> _make_contact_layer() const;
+	Ref<StyleBoxFlat> _get_contact_layer() const;
+	void _drop_contact_layer();
 
 protected:
 	static void register_members();
 
 public:
+	StyleBoxDepth();
+
 	void set_contact_shadow(const Color &in_color, int in_size_arg, const Point2 &in_offset_arg);
 
 	void set_contact_shadow_color(const Color &in_color);

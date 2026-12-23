@@ -119,6 +119,19 @@ TEST_CASE("[Editor] The files foot shows a short path and copies the real one") 
 	CHECK(DisplaySystem::get_singleton()->clipboard_get() == "res://cove/props/lantern.glb");
 }
 
+TEST_CASE("[Editor] The files foot names the project for its root folder") {
+	const ProjectName name("Lantern Cove");
+	const Shown<FileSystemFoot> foot;
+	foot.control->set_file("res://", "Folder");
+	MessageQueue::get_singleton()->flush();
+
+	const auto says = [&foot](const String &in_text) {
+		return TestClicks::find_where<Label>(foot.control, [&in_text](const Label *in_label) { return in_label->get_text() == in_text; }) != nullptr;
+	};
+	CHECK(says("Lantern Cove"));
+	CHECK_FALSE(says("res:"));
+}
+
 TEST_CASE("[Editor] A narrow files foot keeps the name and drops the path") {
 	const Shown<FileSystemFoot> foot;
 	foot.control->set_size(Size2(280, 40));
