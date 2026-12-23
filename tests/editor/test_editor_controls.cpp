@@ -9,6 +9,7 @@ TEST_FORCE_LINK(test_editor_controls)
 
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_metrics.h"
 #include "editor/themes/editor_palette.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
@@ -26,7 +27,78 @@ static Ref<StyleBoxFlat> box(const Ref<EditorTheme> &in_theme, const StringName 
 	return result;
 }
 
-TEST_CASE("[Editor][EditorControls] A button is a rounded tile that takes the accent tint when pressed") {
+static int capsule() {
+	return EDSCALE_RND(EditorMetrics::PILL_RADIUS);
+}
+
+// Boxes of a control type that are not capsules, each because of what it sits in.
+static const char *const square_by_design[] = {
+	"ProjectTagButton", // A tag with one straight side.
+	"RendererCard", // A card, with the card radius.
+	"SwitcherRow", // A menu row.
+	"TreeLineEdit", // It fills a tree cell.
+};
+
+static StringName base_type(const Ref<EditorTheme> &in_theme, StringName in_type_arg) {
+	while (in_theme->get_type_variation_base(in_type_arg) != StringName()) {
+		in_type_arg = in_theme->get_type_variation_base(in_type_arg);
+	}
+	return in_type_arg;
+}
+
+static bool is_control_type(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg) {
+	for (const char *name : square_by_design) {
+		if (in_type_arg == StringName(name)) {
+			return false;
+		}
+	}
+	const StringName base = base_type(in_theme, in_type_arg);
+	for (const char *name : { "Button", "FlatMenuButton", "OptionButton", "LineEdit", "ProgressBar" }) {
+		if (base == StringName(name)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+// A capsule rounds an end as far as it goes. The straight side of a split button stays square.
+static void check_capsule(const Ref<StyleBoxFlat> &in_box, const String &in_where) {
+	int rounded = 0;
+	for (int corner = 0; corner < 4; corner++) {
+		const int radius = in_box->get_corner_radius(Corner(corner));
+		CHECK_MESSAGE((radius == 0 || radius >= capsule()), in_where);
+		rounded += radius > 0;
+	}
+	CHECK_MESSAGE(rounded > 0, in_where);
+}
+
+TEST_CASE("[Editor][EditorControls] Every button, drop-down, field and progress bar is a capsule") {
+	EditorThemeManager::initialize();
+	const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+	List<StringName> types;
+	theme->get_type_list(&types);
+	int checked = 0;
+	for (const StringName &type : types) {
+		if (!is_control_type(theme, type)) {
+			continue;
+		}
+		List<StringName> states;
+		theme->get_stylebox_list(type, &states);
+		for (const StringName &state : states) {
+			const Ref<StyleBoxFlat> flat = theme->get_stylebox(state, type);
+			if (flat.is_valid()) {
+				check_capsule(flat, String(type) + " " + String(state));
+				checked++;
+			}
+		}
+	}
+	CHECK(checked > 100);
+
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorControls] A button is a capsule that takes the accent tint when pressed") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -47,8 +119,8 @@ TEST_CASE("[Editor][EditorControls] A button is a rounded tile that takes the ac
 			CHECK_MESSAGE(pressed->get_bg_color() == palette->accent_tint_fill, name);
 			CHECK_MESSAGE(pressed->get_border_color() == palette->accent_tint_edge, name);
 			CHECK_MESSAGE(box(theme, vformat("hover_pressed%s", suffix), "Button")->get_bg_color() == palette->accent_tint_fill, name);
-			CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
-			CHECK_MESSAGE(pressed->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
+			CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
+			CHECK_MESSAGE(pressed->get_corner_radius(CORNER_BOTTOM_RIGHT) == capsule(), name);
 		}
 
 		// An icon is #e0e0e0, so the selected tool lands on the palette's accent text.
@@ -61,9 +133,9 @@ TEST_CASE("[Editor][EditorControls] A button is a rounded tile that takes the ac
 			CHECK_MESSAGE(Math::abs(drawn.b - expected.b) < 0.02, name);
 		}
 
-		CHECK_MESSAGE(box(theme, "disabled", "Button")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(box(theme, "focus", "Button")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "disabled", "Button")->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
+		CHECK_MESSAGE(box(theme, "focus", "Button")->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
+		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
 	}
 
 	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
@@ -84,25 +156,25 @@ TEST_CASE("[Editor][EditorControls] A field is dark with a hairline and rings in
 		const Ref<StyleBoxFlat> focus = box(theme, "focus", "LineEdit");
 		CHECK_MESSAGE(normal->get_bg_color() == palette->field, name);
 		CHECK_MESSAGE(normal->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
 		CHECK_MESSAGE(focus->get_border_color() == palette->accent, name);
 		CHECK_MESSAGE(focus->get_shadow_size() == EDSCALE_RND(3), name);
-		CHECK_MESSAGE(box(theme, "read_only", "LineEdit")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "read_only", "LineEdit")->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
 
-		// A text area is a taller field. A code editor keeps the stock surface.
+		// A text area is a taller field, too tall for round ends. A code editor keeps the stock surface.
 		const Ref<StyleBoxFlat> area = box(theme, "normal", "TextEdit");
 		CHECK_MESSAGE(area->get_bg_color() == palette->field, name);
 		CHECK_MESSAGE(area->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(area->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(area->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::CARD_RADIUS), name);
 		CHECK_MESSAGE(box(theme, "focus", "TextEdit")->get_border_color() == palette->accent, name);
 		CHECK_MESSAGE(box(theme, "normal", "CodeEdit")->get_bg_color() != palette->field, name);
-		CHECK_MESSAGE(box(theme, "normal", "CodeEdit")->get_corner_radius(CORNER_TOP_LEFT) != EDSCALE_RND(10), name);
+		CHECK_MESSAGE(box(theme, "normal", "CodeEdit")->get_corner_radius(CORNER_TOP_LEFT) != EDSCALE_RND(EditorMetrics::CARD_RADIUS), name);
 
 		// A drop-down is a field with an arrow.
 		const Ref<StyleBoxFlat> option = box(theme, "normal", "OptionButton");
 		CHECK_MESSAGE(option->get_bg_color() == palette->field, name);
 		CHECK_MESSAGE(option->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(option->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(option->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
 		CHECK_MESSAGE(box(theme, "hover", "OptionButton")->get_border_color() == palette->control_edge_lit, name);
 		CHECK_MESSAGE(box(theme, "pressed", "OptionButton")->get_border_color() == palette->accent, name);
 	}
@@ -126,6 +198,56 @@ TEST_CASE("[Editor][EditorControls] A switch is 34 by 20 and a check box is 16 s
 		CHECK_MESSAGE(texture->get_width() == texture->get_height(), icon);
 	}
 
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorControls] A slider is a thin capsule filled with the accent under a round knob") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		for (const char *type : { "HSlider", "VSlider" }) {
+			const Ref<StyleBoxFlat> track = box(theme, "slider", type);
+			CHECK_MESSAGE(track->get_bg_color() == palette->lifted, name);
+			check_capsule(track, type);
+			for (const char *state : { "grabber_area", "grabber_area_highlight" }) {
+				CHECK_MESSAGE(box(theme, state, type)->get_bg_color() == palette->accent, name);
+				check_capsule(box(theme, state, type), type);
+			}
+			const Ref<Texture2D> knob = theme->get_icon("grabber", type);
+			CHECK_MESSAGE(knob == theme->get_icon("GuiSliderKnob", EditorStringName(EditorIcons)), name);
+			CHECK_MESSAGE(knob->get_width() == EDSCALE_RND(18), name);
+		}
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
+	EditorThemeManager::finalize();
+}
+
+TEST_CASE("[Editor][EditorControls] A progress bar fills with the darker accent under its label") {
+	EditorThemeManager::initialize();
+	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
+
+	for (const char *name : palette_names) {
+		const EditorPalette *palette = EditorPalette::find(name);
+		REQUIRE(palette != nullptr);
+		EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", name);
+		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
+
+		for (const char *type : { "ProgressBar", "PopupProgressBar" }) {
+			const Ref<StyleBoxFlat> fill = box(theme, "fill", type);
+			CHECK_MESSAGE(fill->get_bg_color() == palette->accent_tint_edge, name);
+			CHECK_MESSAGE(box(theme, "background", type)->get_bg_color() != fill->get_bg_color(), name);
+			check_capsule(fill, type);
+		}
+	}
+
+	EditorSettings::get_singleton()->set_manually("interface/theme/color_preset", old_preset);
 	EditorThemeManager::finalize();
 }
 
@@ -192,7 +314,11 @@ TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded raised card
 		CHECK_MESSAGE(menu->get_border_color() == palette->control_edge_lit, name);
 		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(16), name);
 		CHECK_MESSAGE(menu->get_content_margin(SIDE_TOP) == EDSCALE_RND(8), name);
-		CHECK_MESSAGE(box(theme, "hover", "PopupMenu")->get_bg_color() == palette->accent_tint_fill, name);
+		// The row under the pointer lifts. The row that is on keeps the accent tint.
+		CHECK_MESSAGE(box(theme, "hover", "PopupMenu")->get_bg_color() == palette->lifted, name);
+		const Ref<StyleBoxFlat> chosen = box(theme, "checked_row", "PopupMenu");
+		CHECK_MESSAGE(chosen->get_bg_color() == palette->accent_tint_fill, name);
+		CHECK_MESSAGE(chosen->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(EditorMetrics::ITEM_RADIUS), name);
 
 		const Ref<StyleBoxFlat> tooltip = box(theme, SCENE_NAME(panel), "TooltipPanel");
 		CHECK_MESSAGE(tooltip->get_bg_color() == palette->raised, name);
@@ -227,7 +353,7 @@ TEST_CASE("[Editor][EditorControls] A vector number is a sunk field and the axis
 		const Ref<StyleBoxFlat> field = box(theme, "flat_bg", "EditorSpinSlider");
 		CHECK_MESSAGE(field->get_bg_color() == palette->field, name);
 		CHECK_MESSAGE(field->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(field->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(field->get_corner_radius(CORNER_TOP_LEFT) == capsule(), name);
 		CHECK_MESSAGE(Object::cast_to<StyleBoxEmpty>(theme->get_stylebox("label_bg", "EditorSpinSlider").ptr()) != nullptr, name);
 
 		CHECK_MESSAGE(theme->get_color("property_color_x", EditorStringName(Editor)) == Color::html("#FF8FA3"), name);

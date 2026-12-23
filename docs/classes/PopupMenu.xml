@@ -865,6 +865,9 @@
 		<theme_item name="item_hovered_sound" data_type="sound" type="AudioStream">
 			Played when an item is hovered. Disabled items do not play a hover sound.
 		</theme_item>
+		<theme_item name="checked_row" data_type="style" type="StyleBox">
+			[StyleBox] displayed behind a checked item. A hovered item shows [theme_item hover] instead.
+		</theme_item>
 		<theme_item name="hover" data_type="style" type="StyleBox">
 			[StyleBox] displayed when the [PopupMenu] item is hovered.
 		</theme_item>
