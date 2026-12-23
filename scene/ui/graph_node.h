@@ -26,6 +26,13 @@ class GraphNode : public GraphElement {
 		Variant metadata_right;
 
 		bool draw_stylebox = true;
+
+		// A default slot is not worth keeping in the table.
+		bool is_default() const {
+			return !enable_left && type_left == 0 && color_left == Color(1, 1, 1, 1) && custom_port_icon_left.is_null() && metadata_left.get_type() == Variant::NIL &&
+					!enable_right && type_right == 0 && color_right == Color(1, 1, 1, 1) && custom_port_icon_right.is_null() && metadata_right.get_type() == Variant::NIL &&
+					draw_stylebox;
+		}
 	};
 
 	struct PortCache {
@@ -35,12 +42,15 @@ class GraphNode : public GraphElement {
 		Color color;
 	};
 
-	struct _MinSizeCache {
-		int min_size = 0;
-		int max_size = -1;
-		bool will_stretch = false;
-		int final_size = 0;
-		float stretch_ratio = 0.0;
+	// A child that fills one slot, while the node shares out its height.
+	struct Row {
+		Control *control = nullptr;
+		bool boxed = true;
+		bool stretches = false;
+		float stretch_ratio = 0;
+		int min_height = 0;
+		int max_height = -1; // No limit when negative.
+		int height = 0;
 	};
 
 	enum CustomAccessibilityAction {
@@ -87,9 +97,34 @@ class GraphNode : public GraphElement {
 
 	bool ignore_invalid_connection_type = false;
 
-	void _port_pos_update();
+	LocalVector<Control *> _get_rows() const;
+	Slot _get_slot(int in_slot_index) const;
+	void _store_slot(int in_slot_index, const Slot &in_slot);
+	template <typename T>
+	void _change_slot(int in_slot_index, T Slot::*in_field, const T &in_value);
+	void _slot_changed(int in_slot_index);
 
+	LocalVector<Row> _measure_rows() const;
+	static void _stretch_rows(LocalVector<Row> &io_rows, float in_spare);
+	void _place_rows(const LocalVector<Row> &in_rows, int in_top);
+
+	void _ensure_ports();
+	void _port_pos_update();
 	Size2 _get_minimum_size(bool in_use_desired_sizes) const;
+
+	void _draw_node();
+	void _draw_slot(int in_slot_index, const Control *in_row);
+	void _draw_slot_box(const Control *in_row);
+	void _draw_port_selection(const Ref<Texture2D> &in_custom_icon, const Point2 &in_center);
+
+	int _find_selected_port(Side in_side) const;
+	bool _toggle_keyboard_connection(Side in_side);
+	bool _focus_connected_node(Side in_side);
+	bool _focus_selected_row();
+	void _move_selection(const Ref<InputEvent> &in_event);
+	void _run_slot_command(const Ref<InputEvent> &in_event);
+	String _describe_port(Side in_side, int in_type) const;
+	void _describe_to_accessibility();
 
 protected:
 	void _notification(int in_what);

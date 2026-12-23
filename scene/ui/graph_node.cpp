@@ -12,273 +12,242 @@
 #include "scene/ui/label.h"
 #include "systems/display/accessibility_system.h"
 
+// The saved properties of a slot, in the order the inspector lists them.
+template <typename S, typename V>
+static void _visit_graph_node_slot(S &io_slot, V in_visit) {
+	in_visit("left_enabled", io_slot.enable_left);
+	in_visit("left_type", io_slot.type_left);
+	in_visit("left_color", io_slot.color_left);
+	in_visit("left_icon", io_slot.custom_port_icon_left);
+	in_visit("right_enabled", io_slot.enable_right);
+	in_visit("right_type", io_slot.type_right);
+	in_visit("right_color", io_slot.color_right);
+	in_visit("right_icon", io_slot.custom_port_icon_right);
+	in_visit("draw_stylebox", io_slot.draw_stylebox);
+}
+
 bool GraphNode::_set(const StringName &in_name_arg, const Variant &in_value) {
-	String str = in_name_arg;
-
-	if (!str.begins_with("slot/")) {
+	const String name = in_name_arg;
+	if (!name.begins_with("slot/")) {
 		return false;
 	}
+	const int index = name.get_slicec('/', 1).to_int();
+	const String property = name.get_slicec('/', 2);
 
-	int idx = str.get_slicec('/', 1).to_int();
-	String slot_property_name = str.get_slicec('/', 2);
-
-	Slot slot;
-	if (slot_table.has(idx)) {
-		slot = slot_table[idx];
+	Slot slot = _get_slot(index);
+	bool found = false;
+	_visit_graph_node_slot(slot, [&](const char *in_field_name, auto &out_field) {
+		if (property == in_field_name) {
+			out_field = in_value;
+			found = true;
+		}
+	});
+	if (found) {
+		_store_slot(index, slot);
 	}
-
-	if (slot_property_name == "left_enabled") {
-		slot.enable_left = in_value;
-	} else if (slot_property_name == "left_type") {
-		slot.type_left = in_value;
-	} else if (slot_property_name == "left_icon") {
-		slot.custom_port_icon_left = in_value;
-	} else if (slot_property_name == "left_color") {
-		slot.color_left = in_value;
-	} else if (slot_property_name == "right_enabled") {
-		slot.enable_right = in_value;
-	} else if (slot_property_name == "right_type") {
-		slot.type_right = in_value;
-	} else if (slot_property_name == "right_color") {
-		slot.color_right = in_value;
-	} else if (slot_property_name == "right_icon") {
-		slot.custom_port_icon_right = in_value;
-	} else if (slot_property_name == "draw_stylebox") {
-		slot.draw_stylebox = in_value;
-	} else {
-		return false;
-	}
-
-	set_slot(idx,
-			slot.enable_left,
-			slot.type_left,
-			slot.color_left,
-			slot.enable_right,
-			slot.type_right,
-			slot.color_right,
-			slot.custom_port_icon_left,
-			slot.custom_port_icon_right,
-			slot.draw_stylebox);
-
-	queue_redraw();
-	return true;
+	return found;
 }
 
 bool GraphNode::_get(const StringName &in_name_arg, Variant &out_ret) const {
-	String str = in_name_arg;
-
-	if (!str.begins_with("slot/")) {
+	const String name = in_name_arg;
+	if (!name.begins_with("slot/")) {
 		return false;
 	}
+	const Slot slot = _get_slot(name.get_slicec('/', 1).to_int());
+	const String property = name.get_slicec('/', 2);
 
-	int idx = str.get_slicec('/', 1).to_int();
-	StringName slot_property_name = str.get_slicec('/', 2);
-
-	Slot slot;
-	if (slot_table.has(idx)) {
-		slot = slot_table[idx];
-	}
-
-	if (slot_property_name == "left_enabled") {
-		out_ret = slot.enable_left;
-	} else if (slot_property_name == "left_type") {
-		out_ret = slot.type_left;
-	} else if (slot_property_name == "left_color") {
-		out_ret = slot.color_left;
-	} else if (slot_property_name == "left_icon") {
-		out_ret = slot.custom_port_icon_left;
-	} else if (slot_property_name == "right_enabled") {
-		out_ret = slot.enable_right;
-	} else if (slot_property_name == "right_type") {
-		out_ret = slot.type_right;
-	} else if (slot_property_name == "right_color") {
-		out_ret = slot.color_right;
-	} else if (slot_property_name == "right_icon") {
-		out_ret = slot.custom_port_icon_right;
-	} else if (slot_property_name == "draw_stylebox") {
-		out_ret = slot.draw_stylebox;
-	} else {
-		return false;
-	}
-
-	return true;
+	bool found = false;
+	_visit_graph_node_slot(slot, [&](const char *in_field_name, const auto &in_field) {
+		if (property == in_field_name) {
+			out_ret = in_field;
+			found = true;
+		}
+	});
+	return found;
 }
 
 void GraphNode::_get_property_list(List<PropertyInfo> *in_list_arg) const {
-	int idx = 0;
+	const Slot defaults;
+	int index = 0;
 	for (int i = 0; i < get_child_count(false); i++) {
-		Control *child = as_sortable_control(get_child(i, false), SortableVisibilityMode::IGNORE);
-		if (!child) {
+		if (!as_sortable_control(get_child(i, false), SortableVisibilityMode::IGNORE)) {
 			continue;
 		}
+		const String base = "slot/" + itos(index++) + "/";
+		_visit_graph_node_slot(defaults, [&](const char *in_field_name, const auto &in_field) {
+			PropertyInfo info = GetTypeInfo<std::decay_t<decltype(in_field)>>::get_class_info();
+			info.name = base + in_field_name;
+			if (info.type == Variant::OBJECT) {
+				info.usage |= PROPERTY_USAGE_STORE_IF_NULL;
+			}
+			in_list_arg->push_back(info);
+		});
+	}
+}
 
-		String base = "slot/" + itos(idx) + "/";
+// Slot n belongs to the n-th child that takes part in the layout.
+LocalVector<Control *> GraphNode::_get_rows() const {
+	LocalVector<Control *> rows;
+	for (int i = 0; i < get_child_count(false); i++) {
+		Control *row = as_sortable_control(get_child(i, false));
+		if (row) {
+			rows.push_back(row);
+		}
+	}
+	return rows;
+}
 
-		in_list_arg->push_back(PropertyInfo(Variant::BOOL, base + "left_enabled"));
-		in_list_arg->push_back(PropertyInfo(Variant::INT, base + "left_type"));
-		in_list_arg->push_back(PropertyInfo(Variant::COLOR, base + "left_color"));
-		in_list_arg->push_back(PropertyInfo(Variant::OBJECT, base + "left_icon", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name(), PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_STORE_IF_NULL));
-		in_list_arg->push_back(PropertyInfo(Variant::BOOL, base + "right_enabled"));
-		in_list_arg->push_back(PropertyInfo(Variant::INT, base + "right_type"));
-		in_list_arg->push_back(PropertyInfo(Variant::COLOR, base + "right_color"));
-		in_list_arg->push_back(PropertyInfo(Variant::OBJECT, base + "right_icon", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name(), PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_STORE_IF_NULL));
-		in_list_arg->push_back(PropertyInfo(Variant::BOOL, base + "draw_stylebox"));
-		idx++;
+GraphNode::Slot GraphNode::_get_slot(int in_slot_index) const {
+	const Slot *slot = slot_table.getptr(in_slot_index);
+	return slot ? *slot : Slot();
+}
+
+void GraphNode::_store_slot(int in_slot_index, const Slot &in_slot) {
+	RETURN_IF_MSG(in_slot_index < 0, vformat("Cannot set slot with index (%d) lesser than zero.", in_slot_index));
+
+	const bool drew_stylebox = _get_slot(in_slot_index).draw_stylebox;
+	if (!in_slot.is_default()) {
+		slot_table[in_slot_index] = in_slot;
+	} else if (!slot_table.erase(in_slot_index)) {
+		return;
+	}
+	_slot_changed(in_slot_index);
+
+	if (drew_stylebox != in_slot.draw_stylebox) {
+		queue_sort();
+		update_minimum_size();
+	}
+}
+
+template <typename T>
+void GraphNode::_change_slot(int in_slot_index, T Slot::*in_field, const T &in_value) {
+	Slot &slot = slot_table[in_slot_index];
+	if (slot.*in_field == in_value) {
+		return;
+	}
+	slot.*in_field = in_value;
+	_slot_changed(in_slot_index);
+}
+
+void GraphNode::_slot_changed(int in_slot_index) {
+	queue_accessibility_update();
+	queue_redraw();
+	port_pos_dirty = true;
+	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+}
+
+LocalVector<GraphNode::Row> GraphNode::_measure_rows() const {
+	LocalVector<Row> rows;
+	for (Control *control : _get_rows()) {
+		Row row;
+		row.control = control;
+		row.boxed = _get_slot(rows.size()).draw_stylebox;
+
+		const Size2 box = row.boxed ? theme_cache.slot->get_minimum_size() : Size2();
+		const Size2 max_size = control->get_combined_maximum_size();
+		row.min_height = control->get_bound_minimum_size().height + box.height;
+		row.max_height = max_size.height >= 0 ? int(max_size.height) + int(box.height) : -1;
+		row.height = row.min_height;
+
+		row.stretches = control->get_v_size_flags().has_flag(SIZE_EXPAND);
+		row.stretch_ratio = control->get_stretch_ratio();
+		if (control->get_v_size_flags().has_flag(SIZE_MAXIMIZE)) {
+			row.stretch_ratio *= MAXIMIZE_STRETCH_FACTOR;
+		}
+		rows.push_back(row);
+	}
+	return rows;
+}
+
+// Gives stretching rows their share of the height that is left. A row that
+// cannot take its share is held at its limit and the rest is shared again.
+void GraphNode::_stretch_rows(LocalVector<Row> &io_rows, float in_spare) {
+	int pool = 0;
+	float ratio_sum = 0;
+	for (const Row &row : io_rows) {
+		if (row.stretches) {
+			pool += row.min_height;
+			ratio_sum += row.stretch_ratio;
+		}
+	}
+	pool += in_spare;
+
+	bool held = true;
+	while (held && ratio_sum > 0) {
+		held = false;
+		for (Row &row : io_rows) {
+			if (!row.stretches) {
+				continue;
+			}
+			const int share = pool * row.stretch_ratio / ratio_sum;
+			const bool too_small = share < row.min_height;
+			const bool too_big = !too_small && row.max_height >= 0 && share > row.max_height;
+			row.height = too_small ? row.min_height : (too_big ? row.max_height : share);
+			if (too_small || too_big) {
+				row.stretches = false;
+				ratio_sum -= row.stretch_ratio;
+				pool -= row.height;
+				held = true;
+				break;
+			}
+		}
+	}
+}
+
+void GraphNode::_place_rows(const LocalVector<Row> &in_rows, int in_top) {
+	const Ref<StyleBox> sb_panel = theme_cache.panel;
+	const Ref<StyleBox> sb_slot = theme_cache.slot;
+	const int width = get_size().width - sb_panel->get_minimum_size().width;
+
+	slot_y_cache.clear();
+	int top = in_top;
+	for (uint32_t i = 0; i < in_rows.size(); i++) {
+		const Row &row = in_rows[i];
+		top += i > 0 ? theme_cache.separation : 0;
+		int bottom = top + row.height;
+		// The last stretching row takes up what rounding left over.
+		if (row.stretches && i == in_rows.size() - 1) {
+			bottom = get_size().height - sb_panel->get_margin(SIDE_BOTTOM);
+		}
+
+		const Size2 box = row.boxed ? sb_slot->get_minimum_size() : Size2();
+		const Point2 box_offset = row.boxed ? Point2(sb_slot->get_margin(SIDE_LEFT), sb_slot->get_margin(SIDE_TOP)) : Point2();
+		const Point2 position(sb_panel->get_margin(SIDE_LEFT) + box_offset.x, top + box_offset.y);
+		fit_child_in_rect(row.control, Rect2(position, Size2(width - box.x, (bottom - top) - box.y)));
+
+		slot_y_cache.push_back(row.control->get_rect().position.y + row.control->get_rect().size.height * 0.5);
+		top = bottom;
 	}
 }
 
 void GraphNode::_resort() {
-	Size2 new_size = get_size();
-	Ref<StyleBox> sb_panel = theme_cache.panel;
-	Ref<StyleBox> sb_titlebar = theme_cache.titlebar;
+	const Ref<StyleBox> sb_panel = theme_cache.panel;
+	const Ref<StyleBox> sb_titlebar = theme_cache.titlebar;
 
-	// Resort titlebar first.
-	Size2 titlebar_size = Size2(new_size.width, titlebar_hbox->get_size().height);
-	titlebar_size -= sb_titlebar->get_minimum_size();
-	Rect2 titlebar_rect = Rect2(sb_titlebar->get_offset(), titlebar_size);
-	fit_child_in_rect(titlebar_hbox, titlebar_rect);
+	const Size2 titlebar_size = Size2(get_size().width, titlebar_hbox->get_size().height) - sb_titlebar->get_minimum_size();
+	fit_child_in_rect(titlebar_hbox, Rect2(sb_titlebar->get_offset(), titlebar_size));
+	// Fitting can change the height, for example when a label wraps.
+	const Size2i titlebar_min_size = titlebar_hbox->get_bound_minimum_size();
 
-	// After resort, the children of the titlebar container may have changed their height (e.g. Label autowrap).
-	Size2i titlebar_min_size = titlebar_hbox->get_bound_minimum_size();
-
-	// First pass, determine minimum size AND amount of stretchable elements.
-	Ref<StyleBox> sb_slot = theme_cache.slot;
-	int separation = theme_cache.separation;
-
-	int children_count = 0;
-	int stretch_min = 0;
-	int available_stretch_space = 0;
-	float stretch_ratio_total = 0;
-	HashMap<Control *, _MinSizeCache> min_size_cache;
-
-	for (int i = 0; i < get_child_count(false); i++) {
-		Control *child = as_sortable_control(get_child(i, false));
-		if (!child) {
-			continue;
-		}
-
-		Size2i size = child->get_bound_minimum_size() + (slot_table[i].draw_stylebox ? sb_slot->get_minimum_size() : Size2());
-		Size2 max_size = child->get_combined_maximum_size();
-
-		stretch_min += size.height;
-
-		_MinSizeCache msc;
-		msc.min_size = size.height;
-		msc.max_size = max_size.height >= 0 ? int(max_size.height) + (slot_table[i].draw_stylebox ? sb_slot->get_minimum_size().height : 0) : -1;
-		msc.will_stretch = child->get_v_size_flags().has_flag(SIZE_EXPAND);
-		msc.final_size = msc.min_size;
-
-		if (msc.will_stretch) {
-			available_stretch_space += msc.min_size;
-			msc.stretch_ratio = child->get_stretch_ratio();
-			if (child->get_v_size_flags().has_flag(SIZE_MAXIMIZE)) {
-				msc.stretch_ratio *= MAXIMIZE_STRETCH_FACTOR;
-			}
-			stretch_ratio_total += msc.stretch_ratio;
-		}
-
-		min_size_cache[child] = msc;
-		children_count++;
-	}
-	slot_count = children_count;
+	LocalVector<Row> rows = _measure_rows();
+	slot_count = rows.size();
 	if (selected_slot >= slot_count) {
 		selected_slot = -1;
 	}
 
-	int stretch_max = new_size.height - (children_count - 1) * separation;
-	int stretch_diff = stretch_max - stretch_min;
-
-	// Avoid negative stretch space.
-	stretch_diff = MAX(stretch_diff, 0);
-
-	available_stretch_space += stretch_diff - sb_panel->get_margin(SIDE_BOTTOM) - sb_panel->get_margin(SIDE_TOP) - titlebar_min_size.height - sb_titlebar->get_minimum_size().height;
-
-	// Second pass, discard elements that can't be stretched, this will run while stretchable elements exist.
-
-	while (stretch_ratio_total > 0) {
-		// First of all, don't even be here if no stretchable objects exist.
-		bool refit_successful = true;
-
-		for (int i = 0; i < get_child_count(false); i++) {
-			Control *child = as_sortable_control(get_child(i, false));
-			if (!child) {
-				continue;
-			}
-
-			RETURN_IF(!min_size_cache.has(child));
-			_MinSizeCache &msc = min_size_cache[child];
-
-			if (msc.will_stretch) {
-				int final_pixel_size = available_stretch_space * msc.stretch_ratio / stretch_ratio_total;
-				if (final_pixel_size < msc.min_size) {
-					// If the available stretching area is too small for a Control,
-					// then remove it from stretching area.
-					msc.will_stretch = false;
-					stretch_ratio_total -= msc.stretch_ratio;
-					refit_successful = false;
-					available_stretch_space -= msc.min_size;
-					msc.final_size = msc.min_size;
-					break;
-				} else if (msc.max_size >= 0 && final_pixel_size > msc.max_size) {
-					// If stretching would exceed the Control's maximum size,
-					// cap it and redistribute its unused share.
-					msc.will_stretch = false;
-					stretch_ratio_total -= msc.stretch_ratio;
-					refit_successful = false;
-					available_stretch_space -= msc.max_size;
-					msc.final_size = msc.max_size;
-					break;
-				} else {
-					msc.final_size = final_pixel_size;
-				}
-			}
-		}
-
-		if (refit_successful) {
-			break;
+	int rows_min = 0;
+	for (int i = 0; i < slot_count; i++) {
+		rows_min += rows[i].min_height;
+		// The setters for one field need the slot of every row to exist.
+		if (!slot_table.has(i)) {
+			slot_table.insert(i, Slot());
 		}
 	}
 
-	// Final pass, draw and stretch elements.
-
-	int ofs_y = sb_panel->get_margin(SIDE_TOP) + titlebar_min_size.height + sb_titlebar->get_minimum_size().height;
-
-	slot_y_cache.clear();
-	int width = new_size.width - sb_panel->get_minimum_size().width;
-	int valid_children_idx = 0;
-	for (int i = 0; i < get_child_count(false); i++) {
-		Control *child = as_sortable_control(get_child(i, false));
-		if (!child) {
-			continue;
-		}
-
-		_MinSizeCache &msc = min_size_cache[child];
-
-		if (valid_children_idx > 0) {
-			ofs_y += separation;
-		}
-
-		int from_y_pos = ofs_y;
-		int to_y_pos = ofs_y + msc.final_size;
-
-		// Adjust so the last valid child always fits perfect, compensating for numerical imprecision.
-		if (msc.will_stretch && valid_children_idx == children_count - 1) {
-			to_y_pos = new_size.height - sb_panel->get_margin(SIDE_BOTTOM);
-		}
-
-		int height = to_y_pos - from_y_pos;
-		float margin = sb_panel->get_margin(SIDE_LEFT) + (slot_table[i].draw_stylebox ? sb_slot->get_margin(SIDE_LEFT) : 0);
-		float final_width = width - (slot_table[i].draw_stylebox ? sb_slot->get_minimum_size().x : 0);
-		float final_height = height - (slot_table[i].draw_stylebox ? sb_slot->get_minimum_size().y : 0);
-		float final_y_pos = from_y_pos + (slot_table[i].draw_stylebox ? sb_slot->get_margin(SIDE_TOP) : 0);
-		Rect2 rect(margin, final_y_pos, final_width, final_height);
-		fit_child_in_rect(child, rect);
-
-		slot_y_cache.push_back(child->get_rect().position.y + child->get_rect().size.height * 0.5);
-
-		ofs_y = to_y_pos;
-		valid_children_idx++;
-	}
+	const int gaps = (slot_count - 1) * theme_cache.separation;
+	const int left_over = MAX(int(get_size().height - gaps) - rows_min, 0);
+	_stretch_rows(rows, left_over - sb_panel->get_margin(SIDE_BOTTOM) - sb_panel->get_margin(SIDE_TOP) - titlebar_min_size.height - sb_titlebar->get_minimum_size().height);
+	_place_rows(rows, sb_panel->get_margin(SIDE_TOP) + titlebar_min_size.height + sb_titlebar->get_minimum_size().height);
 
 	queue_accessibility_update();
 	queue_redraw();
@@ -291,247 +260,177 @@ void GraphNode::draw_port(int in_slot_index, Point2i in_pos_arg, bool in_left_ar
 		return;
 	}
 
-	Slot slot = slot_table[in_slot_index];
-	Ref<Texture2D> port_icon = in_left_arg ? slot.custom_port_icon_left : slot.custom_port_icon_right;
-
-	Point2 icon_offset;
-	if (port_icon.is_null()) {
-		port_icon = theme_cache.port;
+	const Slot slot = _get_slot(in_slot_index);
+	Ref<Texture2D> icon = in_left_arg ? slot.custom_port_icon_left : slot.custom_port_icon_right;
+	if (icon.is_null()) {
+		icon = theme_cache.port;
 	}
 
-	icon_offset = -port_icon->get_size() * 0.5;
-	port_icon->draw(get_canvas_item(), in_pos_arg + icon_offset, in_color);
+	const Point2i offset = -icon->get_size() * 0.5;
+	icon->draw(get_canvas_item(), in_pos_arg + offset, in_color);
+}
+
+int GraphNode::_find_selected_port(Side in_side) const {
+	const Vector<PortCache> &ports = in_side == SIDE_LEFT ? left_port_cache : right_port_cache;
+	for (int i = 0; i < ports.size(); i++) {
+		if (ports[i].slot_index == selected_slot) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Starts a keyboard connection from the selected slot, or finishes one on it.
+bool GraphNode::_toggle_keyboard_connection(Side in_side) {
+	GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
+	const int port = _find_selected_port(in_side);
+	if (!graph || port < 0) {
+		return false;
+	}
+
+	const int input = in_side == SIDE_LEFT ? port : -1;
+	const int output = in_side == SIDE_LEFT ? -1 : port;
+	if (graph->is_keyboard_connecting()) {
+		graph->end_keyboard_connecting(this, input, output);
+	} else {
+		graph->start_keyboard_connecting(this, input, output);
+	}
+	return true;
+}
+
+bool GraphNode::_focus_connected_node(Side in_side) {
+	GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
+	const int port = _find_selected_port(in_side);
+	if (!graph || port < 0) {
+		return false;
+	}
+
+	GraphNode *target = in_side == SIDE_LEFT ? graph->get_input_connection_target(get_name(), port) : graph->get_output_connection_target(get_name(), port);
+	if (!target) {
+		return false;
+	}
+	target->grab_focus();
+	return true;
+}
+
+bool GraphNode::_focus_selected_row() {
+	const LocalVector<Control *> rows = _get_rows();
+	if (selected_slot < 0 || selected_slot >= int(rows.size())) {
+		return false;
+	}
+	Control *row = rows[selected_slot];
+	selected_slot = -1;
+	row->grab_focus();
+	return true;
 }
 
 void GraphNode::_accessibility_action_slot(const Variant &in_data_arg) {
-	CustomAccessibilityAction action = (CustomAccessibilityAction)in_data_arg.operator int();
-	switch (action) {
+	_ensure_ports();
+
+	bool toggled = false;
+	switch (CustomAccessibilityAction(in_data_arg.operator int())) {
 		case ACTION_CONNECT_INPUT: {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_left) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < left_port_cache.size(); i++) {
-							if (left_port_cache[i].slot_index == selected_slot) {
-								if (graph->is_keyboard_connecting()) {
-									graph->end_keyboard_connecting(this, i, -1);
-								} else {
-									graph->start_keyboard_connecting(this, i, -1);
-								}
-								queue_accessibility_update();
-								queue_redraw();
-								break;
-							}
-						}
-					}
-				}
-			}
+			toggled = _toggle_keyboard_connection(SIDE_LEFT);
 		} break;
-
 		case ACTION_CONNECT_OUTPUT: {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_right) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < right_port_cache.size(); i++) {
-							if (right_port_cache[i].slot_index == selected_slot) {
-								if (graph->is_keyboard_connecting()) {
-									graph->end_keyboard_connecting(this, -1, i);
-								} else {
-									graph->start_keyboard_connecting(this, -1, i);
-								}
-								queue_accessibility_update();
-								queue_redraw();
-								break;
-							}
-						}
-					}
-				}
-			}
+			toggled = _toggle_keyboard_connection(SIDE_RIGHT);
 		} break;
-
 		case ACTION_FOLLOW_INPUT: {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_left) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < left_port_cache.size(); i++) {
-							if (left_port_cache[i].slot_index == selected_slot) {
-								GraphNode *target = graph->get_input_connection_target(get_name(), i);
-								if (target) {
-									target->grab_focus();
-									break;
-								}
-							}
-						}
-					}
-				}
-			}
+			_focus_connected_node(SIDE_LEFT);
 		} break;
-
 		case ACTION_FOLLOW_OUTPUT: {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_right) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < right_port_cache.size(); i++) {
-							if (right_port_cache[i].slot_index == selected_slot) {
-								GraphNode *target = graph->get_output_connection_target(get_name(), i);
-								if (target) {
-									target->grab_focus();
-									break;
-								}
-							}
-						}
-					}
-				}
-			}
+			_focus_connected_node(SIDE_RIGHT);
 		} break;
+	}
+
+	if (toggled) {
+		queue_accessibility_update();
+		queue_redraw();
+	}
+}
+
+void GraphNode::_move_selection(const Ref<InputEvent> &in_event) {
+	const bool accessibility = get_stage() && get_stage()->is_accessibility_enabled();
+	if (slots_focus_mode != FOCUS_ALL && !(accessibility && slots_focus_mode == FOCUS_ACCESSIBILITY)) {
+		return;
+	}
+
+	int next = selected_slot;
+	if (in_event->is_action("ui_up", true)) {
+		next--;
+	} else if (in_event->is_action("ui_down", true)) {
+		next++;
+	} else {
+		return;
+	}
+
+	// Stepping past either end leaves the slots, so the event moves on.
+	if (next < 0 || next >= slot_count) {
+		selected_slot = -1;
+		return;
+	}
+	selected_slot = next;
+	accept_event();
+}
+
+void GraphNode::_run_slot_command(const Ref<InputEvent> &in_event) {
+	GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
+	const bool connecting = graph && graph->is_keyboard_connecting();
+
+	bool handled = true;
+	if (connecting && in_event->is_action("ui_cancel", true)) {
+		graph->force_connection_drag_end();
+	} else if (connecting && in_event->is_action("ui_graph_delete", true)) {
+		graph->end_keyboard_connecting(this, -1, -1);
+	} else if (in_event->is_action("ui_graph_follow_left", true)) {
+		handled = _focus_connected_node(SIDE_LEFT);
+	} else if (in_event->is_action("ui_graph_follow_right", true)) {
+		handled = _focus_connected_node(SIDE_RIGHT);
+	} else if (in_event->is_action("ui_left", true)) {
+		handled = _toggle_keyboard_connection(SIDE_LEFT);
+	} else if (in_event->is_action("ui_right", true)) {
+		handled = _toggle_keyboard_connection(SIDE_RIGHT);
+	} else if (in_event->is_action("ui_accept", true)) {
+		handled = _focus_selected_row();
+	} else {
+		handled = false;
+	}
+
+	if (handled) {
+		accept_event();
 	}
 }
 
 void GraphNode::gui_input(const Ref<InputEvent> &in_event) {
 	RETURN_IF(in_event.is_null());
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
+	_ensure_ports();
 
 	if (in_event->is_pressed() && slot_count > 0) {
-		bool ac_enabled = get_stage() && get_stage()->is_accessibility_enabled();
-		if ((ac_enabled && slots_focus_mode == Control::FOCUS_ACCESSIBILITY) || slots_focus_mode == Control::FOCUS_ALL) {
-			if (in_event->is_action("ui_up", true)) {
-				selected_slot--;
-				if (selected_slot < 0) {
-					selected_slot = -1;
-				} else {
-					accept_event();
-				}
-			} else if (in_event->is_action("ui_down", true)) {
-				selected_slot++;
-				if (selected_slot >= slot_count) {
-					selected_slot = -1;
-				} else {
-					accept_event();
-				}
-			}
-		}
-		if (in_event->is_action("ui_cancel", true)) {
-			GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-			if (graph && graph->is_keyboard_connecting()) {
-				graph->force_connection_drag_end();
-				accept_event();
-			}
-		} else if (in_event->is_action("ui_graph_delete", true)) {
-			GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-			if (graph && graph->is_keyboard_connecting()) {
-				graph->end_keyboard_connecting(this, -1, -1);
-				accept_event();
-			}
-		} else if (in_event->is_action("ui_graph_follow_left", true)) {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_left) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < left_port_cache.size(); i++) {
-							if (left_port_cache[i].slot_index == selected_slot) {
-								GraphNode *target = graph->get_input_connection_target(get_name(), i);
-								if (target) {
-									target->grab_focus();
-									accept_event();
-									break;
-								}
-							}
-						}
-					}
-				}
-			}
-		} else if (in_event->is_action("ui_graph_follow_right", true)) {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_right) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < right_port_cache.size(); i++) {
-							if (right_port_cache[i].slot_index == selected_slot) {
-								GraphNode *target = graph->get_output_connection_target(get_name(), i);
-								if (target) {
-									target->grab_focus();
-									accept_event();
-									break;
-								}
-							}
-						}
-					}
-				}
-			}
-		} else if (in_event->is_action("ui_left", true)) {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_left) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < left_port_cache.size(); i++) {
-							if (left_port_cache[i].slot_index == selected_slot) {
-								if (graph->is_keyboard_connecting()) {
-									graph->end_keyboard_connecting(this, i, -1);
-								} else {
-									graph->start_keyboard_connecting(this, i, -1);
-								}
-								accept_event();
-								break;
-							}
-						}
-					}
-				}
-			}
-		} else if (in_event->is_action("ui_right", true)) {
-			if (slot_table.has(selected_slot)) {
-				const Slot &slot = slot_table[selected_slot];
-				if (slot.enable_right) {
-					GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-					if (graph) {
-						for (int i = 0; i < right_port_cache.size(); i++) {
-							if (right_port_cache[i].slot_index == selected_slot) {
-								if (graph->is_keyboard_connecting()) {
-									graph->end_keyboard_connecting(this, -1, i);
-								} else {
-									graph->start_keyboard_connecting(this, -1, i);
-								}
-								accept_event();
-								break;
-							}
-						}
-					}
-				}
-			}
-		} else if (in_event->is_action("ui_accept", true)) {
-			if (slot_table.has(selected_slot)) {
-				int idx = 0;
-				for (int i = 0; i < get_child_count(false); i++) {
-					Control *child = as_sortable_control(get_child(i, false), SortableVisibilityMode::IGNORE);
-					if (!child) {
-						continue;
-					}
-					if (idx == selected_slot) {
-						selected_slot = -1;
-						child->grab_focus();
-						break;
-					}
-					idx++;
-				}
-				accept_event();
-			}
-		}
+		_move_selection(in_event);
+		_run_slot_command(in_event);
 		queue_accessibility_update();
 		queue_redraw();
 	}
 
 	GraphElement::gui_input(in_event);
+}
+
+// The type of a port on the selected slot and what it connects to.
+String GraphNode::_describe_port(Side in_side, int in_type) const {
+	GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
+	const Dictionary type_names = graph ? graph->get_type_names() : Dictionary();
+	const bool input = in_side == SIDE_LEFT;
+
+	String text = type_names.has(in_type)
+			? vformat(input ? ETR("input port, type: %s") : ETR("output port, type: %s"), type_names[in_type])
+			: vformat(input ? ETR("input port, type: %d") : ETR("output port, type: %d"), in_type);
+
+	const int port = _find_selected_port(in_side);
+	if (graph && port >= 0) {
+		const String connections = graph->get_connections_description(get_name(), port);
+		text += " " + (connections.is_empty() ? ETR("no connections") : connections);
+	}
+	return text;
 }
 
 String GraphNode::_get_accessibility_name() const {
@@ -541,176 +440,114 @@ String GraphNode::_get_accessibility_name() const {
 	}
 	name = vformat(ETR("graph node %s (%s)"), name, get_title());
 
-	if (slot_table.has(selected_slot)) {
-		GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
-		Dictionary type_info;
-		if (graph) {
-			type_info = graph->get_type_names();
-		}
-		const Slot &slot = slot_table[selected_slot];
-		name += ", " + vformat(ETR("slot %d of %d"), selected_slot + 1, slot_count);
-		if (slot.enable_left) {
-			if (type_info.has(slot.type_left)) {
-				name += "," + vformat(ETR("input port, type: %s"), type_info[slot.type_left]);
-			} else {
-				name += "," + vformat(ETR("input port, type: %d"), slot.type_left);
-			}
-			if (graph) {
-				for (int i = 0; i < left_port_cache.size(); i++) {
-					if (left_port_cache[i].slot_index == selected_slot) {
-						String cd = graph->get_connections_description(get_name(), i);
-						if (cd.is_empty()) {
-							name += " " + ETR("no connections");
-						} else {
-							name += " " + cd;
-						}
-						break;
-					}
-				}
-			}
-		}
-		if (slot.enable_right) {
-			if (type_info.has(slot.type_right)) {
-				name += "," + vformat(ETR("output port, type: %s"), type_info[slot.type_right]);
-			} else {
-				name += "," + vformat(ETR("output port, type: %d"), slot.type_right);
-			}
-			if (graph) {
-				for (int i = 0; i < right_port_cache.size(); i++) {
-					if (right_port_cache[i].slot_index == selected_slot) {
-						String cd = graph->get_connections_description(get_name(), i);
-						if (cd.is_empty()) {
-							name += " " + ETR("no connections");
-						} else {
-							name += " " + cd;
-						}
-						break;
-					}
-				}
-			}
-		}
-		if (graph && graph->is_keyboard_connecting()) {
-			name += ", " + ETR("currently selecting target port");
-		}
-	} else {
-		name += ", " + vformat(ETR("has %d slots"), slot_count);
+	if (selected_slot < 0) {
+		return name + ", " + vformat(ETR("has %d slots"), slot_count);
+	}
+
+	const Slot slot = _get_slot(selected_slot);
+	name += ", " + vformat(ETR("slot %d of %d"), selected_slot + 1, slot_count);
+	if (slot.enable_left) {
+		name += "," + _describe_port(SIDE_LEFT, slot.type_left);
+	}
+	if (slot.enable_right) {
+		name += "," + _describe_port(SIDE_RIGHT, slot.type_right);
+	}
+
+	const GraphEdit *graph = Object::cast_to<GraphEdit>(get_parent());
+	if (graph && graph->is_keyboard_connecting()) {
+		name += ", " + ETR("currently selecting target port");
 	}
 	return name;
+}
+
+void GraphNode::_describe_to_accessibility() {
+	const RID element = get_accessibility_element();
+	RETURN_IF(element.is_null());
+
+	AccessibilitySystem *accessibility = AccessibilitySystem::get_singleton();
+	accessibility->update_set_role(element, AccessibilitySystemEnums::AccessibilityRole::ROLE_LIST);
+	accessibility->update_add_custom_action(element, ACTION_CONNECT_INPUT, ETR("Edit Input Port Connection"));
+	accessibility->update_add_custom_action(element, ACTION_CONNECT_OUTPUT, ETR("Edit Output Port Connection"));
+	accessibility->update_add_custom_action(element, ACTION_FOLLOW_INPUT, ETR("Follow Input Port Connection"));
+	accessibility->update_add_custom_action(element, ACTION_FOLLOW_OUTPUT, ETR("Follow Output Port Connection"));
+	accessibility->update_add_action(element, AccessibilitySystemEnums::AccessibilityAction::ACTION_CUSTOM, member_callable(this, &GraphNode::_accessibility_action_slot));
+}
+
+void GraphNode::_draw_port_selection(const Ref<Texture2D> &in_custom_icon, const Point2 &in_center) {
+	const Ref<Texture2D> icon = in_custom_icon.is_valid() ? in_custom_icon : theme_cache.port;
+	const Size2i size = icon->get_size() + theme_cache.slot_selected->get_minimum_size();
+	draw_style_box(theme_cache.slot_selected, Rect2i(in_center.x - size.x * 0.5, in_center.y - size.y * 0.5, size.x, size.y));
+}
+
+void GraphNode::_draw_slot_box(const Control *in_row) {
+	const Ref<StyleBox> sb_slot = theme_cache.slot;
+	const int width = get_size().width - theme_cache.panel->get_minimum_size().x;
+
+	Rect2 rect = in_row->get_rect();
+	rect.position.x = theme_cache.panel->get_margin(SIDE_LEFT);
+	rect.size.width = width;
+	rect.position.y -= sb_slot->get_margin(SIDE_TOP);
+	rect.size.height += sb_slot->get_margin(SIDE_TOP) + sb_slot->get_margin(SIDE_BOTTOM);
+	draw_style_box(sb_slot, rect);
+}
+
+void GraphNode::_draw_slot(int in_slot_index, const Control *in_row) {
+	const Slot slot = _get_slot(in_slot_index);
+	const int y = slot_y_cache[in_slot_index];
+	const int edge = theme_cache.port_h_offset;
+
+	if (slot.enable_left) {
+		draw_port(in_slot_index, Point2i(edge, y), true, slot.color_left);
+	}
+	if (slot.enable_right) {
+		draw_port(in_slot_index, Point2i(get_size().x - edge, y), false, slot.color_right);
+	}
+	if (in_slot_index == selected_slot) {
+		_draw_port_selection(slot.custom_port_icon_left, Point2(edge, y));
+		_draw_port_selection(slot.custom_port_icon_right, Point2(get_size().x - edge, y));
+	}
+	if (slot.draw_stylebox) {
+		_draw_slot_box(in_row);
+	}
+}
+
+void GraphNode::_draw_node() {
+	const Ref<StyleBox> sb_titlebar = theme_cache.titlebar;
+	Rect2 titlebar_rect(Point2(), titlebar_hbox->get_size() + sb_titlebar->get_minimum_size());
+	titlebar_rect.size.width = get_size().width;
+	const Rect2 body_rect(0, titlebar_rect.size.height, get_size().width, get_size().height - titlebar_rect.size.height);
+
+	draw_style_box(selected ? theme_cache.panel_selected : theme_cache.panel, body_rect);
+	draw_style_box(selected ? theme_cache.titlebar_selected : sb_titlebar, titlebar_rect);
+
+	// Rows added since the last layout have no height to draw at yet.
+	const LocalVector<Control *> rows = _get_rows();
+	const int placed = MIN(int(rows.size()), int(slot_y_cache.size()));
+	for (int i = 0; i < placed; i++) {
+		_draw_slot(i, rows[i]);
+	}
+
+	if (resizable) {
+		draw_texture(theme_cache.resizer, get_size() - theme_cache.resizer->get_size(), theme_cache.resizer_color);
+	}
 }
 
 void GraphNode::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_ACCESSIBILITY_UPDATE: {
-			RID ae = get_accessibility_element();
-			RETURN_IF(ae.is_null());
-
-			AccessibilitySystem::get_singleton()->update_set_role(ae, AccessibilitySystemEnums::AccessibilityRole::ROLE_LIST);
-			AccessibilitySystem::get_singleton()->update_add_custom_action(ae, CustomAccessibilityAction::ACTION_CONNECT_INPUT, ETR("Edit Input Port Connection"));
-			AccessibilitySystem::get_singleton()->update_add_custom_action(ae, CustomAccessibilityAction::ACTION_CONNECT_OUTPUT, ETR("Edit Output Port Connection"));
-			AccessibilitySystem::get_singleton()->update_add_custom_action(ae, CustomAccessibilityAction::ACTION_FOLLOW_INPUT, ETR("Follow Input Port Connection"));
-			AccessibilitySystem::get_singleton()->update_add_custom_action(ae, CustomAccessibilityAction::ACTION_FOLLOW_OUTPUT, ETR("Follow Output Port Connection"));
-			AccessibilitySystem::get_singleton()->update_add_action(ae, AccessibilitySystemEnums::AccessibilityAction::ACTION_CUSTOM, member_callable(this, &GraphNode::_accessibility_action_slot));
+			_describe_to_accessibility();
 		} break;
 		case NOTIFICATION_FOCUS_EXIT: {
 			selected_slot = -1;
 			queue_redraw();
 		} break;
 		case NOTIFICATION_DRAW: {
-			// Used for layout calculations.
-			Ref<StyleBox> sb_panel = theme_cache.panel;
-			Ref<StyleBox> sb_titlebar = theme_cache.titlebar;
-			// Used for drawing.
-			Ref<StyleBox> sb_to_draw_panel = selected ? theme_cache.panel_selected : theme_cache.panel;
-			Ref<StyleBox> sb_to_draw_titlebar = selected ? theme_cache.titlebar_selected : theme_cache.titlebar;
-
-			Ref<StyleBox> sb_slot = theme_cache.slot;
-			Ref<StyleBox> sb_slot_selected = theme_cache.slot_selected;
-
-			int port_h_offset = theme_cache.port_h_offset;
-
-			Rect2 titlebar_rect(Point2(), titlebar_hbox->get_size() + sb_titlebar->get_minimum_size());
-			Size2 body_size = get_size();
-			titlebar_rect.size.width = body_size.width;
-			body_size.height -= titlebar_rect.size.height;
-			Rect2 body_rect(0, titlebar_rect.size.height, body_size.width, body_size.height);
-
-			// Draw body (slots area) stylebox.
-			draw_style_box(sb_to_draw_panel, body_rect);
-
-			// Draw title bar stylebox above.
-			draw_style_box(sb_to_draw_titlebar, titlebar_rect);
-
-			int width = get_size().width - sb_panel->get_minimum_size().x;
-
-			// Take the HboxContainer child into account.
-			if (get_child_count(false) > 0) {
-				for (const KeyValue<int, Slot> &E : slot_table) {
-					const int slot_index = E.key;
-
-					if (slot_index < 0 || slot_index >= slot_y_cache.size()) {
-						continue;
-					}
-
-					const Slot &slot = E.value;
-					const int slot_y = slot_y_cache[slot_index];
-
-					// Left port.
-					if (slot.enable_left) {
-						draw_port(slot_index, Point2i(port_h_offset, slot_y), true, slot.color_left);
-					}
-
-					// Right port.
-					if (slot.enable_right) {
-						draw_port(slot_index, Point2i(get_size().x - port_h_offset, slot_y), false, slot.color_right);
-					}
-
-					if (slot_index == selected_slot) {
-						Ref<Texture2D> port_icon = slot.custom_port_icon_left;
-						if (port_icon.is_null()) {
-							port_icon = theme_cache.port;
-						}
-						Size2i port_sz = port_icon->get_size() + sb_slot_selected->get_minimum_size();
-						draw_style_box(sb_slot_selected, Rect2i(port_h_offset - port_sz.x * 0.5, slot_y - port_sz.y * 0.5, port_sz.x, port_sz.y));
-						port_icon = slot.custom_port_icon_right;
-						if (port_icon.is_null()) {
-							port_icon = theme_cache.port;
-						}
-						port_sz = port_icon->get_size() + sb_slot_selected->get_minimum_size();
-						draw_style_box(sb_slot_selected, Rect2i(get_size().x - port_h_offset - port_sz.x * 0.5, slot_y - port_sz.y * 0.5, port_sz.x, port_sz.y));
-					}
-
-					// Draw slot stylebox.
-					if (slot.draw_stylebox) {
-						Control *child = Object::cast_to<Control>(get_child(slot_index, false));
-						if (child && child->is_visible_in_stage()) {
-							Rect2 child_rect = child->get_rect();
-							child_rect.position.x = sb_panel->get_margin(SIDE_LEFT);
-							child_rect.size.width = width;
-							child_rect.position.y -= sb_slot->get_margin(SIDE_TOP);
-							child_rect.size.height += sb_slot->get_margin(SIDE_TOP) + sb_slot->get_margin(SIDE_BOTTOM);
-							draw_style_box(sb_slot, child_rect);
-						}
-					}
-				}
-			}
-
-			if (resizable) {
-				draw_texture(theme_cache.resizer, get_size() - theme_cache.resizer->get_size(), theme_cache.resizer_color);
-			}
+			_draw_node();
 		} break;
 	}
 }
 
 void GraphNode::set_slot(int in_slot_index, bool in_enable_left, int in_type_left, const Color &in_color_left, bool in_enable_right, int in_type_right, const Color &in_color_right, const Ref<Texture2D> &in_custom_left, const Ref<Texture2D> &in_custom_right, bool in_draw_stylebox) {
-	RETURN_IF_MSG(in_slot_index < 0, vformat("Cannot set slot with index (%d) lesser than zero.", in_slot_index));
-
-	if (!in_enable_left && in_type_left == 0 && in_color_left == Color(1, 1, 1, 1) &&
-			!in_enable_right && in_type_right == 0 && in_color_right == Color(1, 1, 1, 1) &&
-			in_custom_left.is_null() && in_custom_right.is_null()) {
-		slot_table.erase(in_slot_index);
-		return;
-	}
-
 	Slot slot;
 	slot.enable_left = in_enable_left;
 	slot.type_left = in_type_left;
@@ -721,117 +558,59 @@ void GraphNode::set_slot(int in_slot_index, bool in_enable_left, int in_type_lef
 	slot.custom_port_icon_left = in_custom_left;
 	slot.custom_port_icon_right = in_custom_right;
 	slot.draw_stylebox = in_draw_stylebox;
-	slot_table[in_slot_index] = slot;
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_store_slot(in_slot_index, slot);
 }
 
 void GraphNode::clear_slot(int in_slot_index) {
-	slot_table.erase(in_slot_index);
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
+	if (slot_table.has(in_slot_index)) {
+		_store_slot(in_slot_index, Slot());
+	}
 }
 
 void GraphNode::clear_all_slots() {
-	slot_table.clear();
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
+	LocalVector<int> indices;
+	for (const KeyValue<int, Slot> &entry : slot_table) {
+		indices.push_back(entry.key);
+	}
+	for (int index : indices) {
+		clear_slot(index);
+	}
 }
 
 bool GraphNode::is_slot_enabled_left(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return false;
-	}
-	return slot_table[in_slot_index].enable_left;
+	return _get_slot(in_slot_index).enable_left;
 }
 
 void GraphNode::set_slot_enabled_left(int in_slot_index, bool in_enable) {
 	RETURN_IF_MSG(in_slot_index < 0, vformat("Cannot set enable_left for the slot with index (%d) lesser than zero.", in_slot_index));
-
-	if (slot_table[in_slot_index].enable_left == in_enable) {
-		return;
-	}
-
-	slot_table[in_slot_index].enable_left = in_enable;
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::enable_left, in_enable);
 }
 
 void GraphNode::set_slot_type_left(int in_slot_index, int in_type_arg) {
 	RETURN_IF_MSG(!slot_table.has(in_slot_index), vformat("Cannot set type_left for the slot with index '%d' because it hasn't been enabled.", in_slot_index));
-
-	if (slot_table[in_slot_index].type_left == in_type_arg) {
-		return;
-	}
-
-	slot_table[in_slot_index].type_left = in_type_arg;
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::type_left, in_type_arg);
 }
 
 int GraphNode::get_slot_type_left(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return 0;
-	}
-	return slot_table[in_slot_index].type_left;
+	return _get_slot(in_slot_index).type_left;
 }
 
 void GraphNode::set_slot_color_left(int in_slot_index, const Color &in_color) {
 	RETURN_IF_MSG(!slot_table.has(in_slot_index), vformat("Cannot set color_left for the slot with index '%d' because it hasn't been enabled.", in_slot_index));
-
-	if (slot_table[in_slot_index].color_left == in_color) {
-		return;
-	}
-
-	slot_table[in_slot_index].color_left = in_color;
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::color_left, in_color);
 }
 
 Color GraphNode::get_slot_color_left(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return Color(1, 1, 1, 1);
-	}
-	return slot_table[in_slot_index].color_left;
+	return _get_slot(in_slot_index).color_left;
 }
 
 void GraphNode::set_slot_custom_icon_left(int in_slot_index, const Ref<Texture2D> &in_custom_icon) {
 	RETURN_IF_MSG(!slot_table.has(in_slot_index), vformat("Cannot set custom_port_icon_left for the slot with index '%d' because it hasn't been enabled.", in_slot_index));
-
-	if (slot_table[in_slot_index].custom_port_icon_left == in_custom_icon) {
-		return;
-	}
-
-	slot_table[in_slot_index].custom_port_icon_left = in_custom_icon;
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::custom_port_icon_left, in_custom_icon);
 }
 
 Ref<Texture2D> GraphNode::get_slot_custom_icon_left(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return Ref<Texture2D>();
-	}
-	return slot_table[in_slot_index].custom_port_icon_left;
+	return _get_slot(in_slot_index).custom_port_icon_left;
 }
 
 void GraphNode::set_slot_metadata_left(int in_slot_index, const Variant &in_value) {
@@ -840,99 +619,43 @@ void GraphNode::set_slot_metadata_left(int in_slot_index, const Variant &in_valu
 }
 
 Variant GraphNode::get_slot_metadata_left(int in_slot_index) const {
-	const Slot *slot = slot_table.getptr(in_slot_index);
-	if (slot == nullptr) {
-		return Variant();
-	}
-	return slot->metadata_left;
+	return _get_slot(in_slot_index).metadata_left;
 }
 
 bool GraphNode::is_slot_enabled_right(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return false;
-	}
-	return slot_table[in_slot_index].enable_right;
+	return _get_slot(in_slot_index).enable_right;
 }
 
 void GraphNode::set_slot_enabled_right(int in_slot_index, bool in_enable) {
 	RETURN_IF_MSG(in_slot_index < 0, vformat("Cannot set enable_right for the slot with index (%d) lesser than zero.", in_slot_index));
-
-	if (slot_table[in_slot_index].enable_right == in_enable) {
-		return;
-	}
-
-	slot_table[in_slot_index].enable_right = in_enable;
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::enable_right, in_enable);
 }
 
 void GraphNode::set_slot_type_right(int in_slot_index, int in_type_arg) {
 	RETURN_IF_MSG(!slot_table.has(in_slot_index), vformat("Cannot set type_right for the slot with index '%d' because it hasn't been enabled.", in_slot_index));
-
-	if (slot_table[in_slot_index].type_right == in_type_arg) {
-		return;
-	}
-
-	slot_table[in_slot_index].type_right = in_type_arg;
-
-	queue_accessibility_update();
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::type_right, in_type_arg);
 }
 
 int GraphNode::get_slot_type_right(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return 0;
-	}
-	return slot_table[in_slot_index].type_right;
+	return _get_slot(in_slot_index).type_right;
 }
 
 void GraphNode::set_slot_color_right(int in_slot_index, const Color &in_color) {
 	RETURN_IF_MSG(!slot_table.has(in_slot_index), vformat("Cannot set color_right for the slot with index '%d' because it hasn't been enabled.", in_slot_index));
-
-	if (slot_table[in_slot_index].color_right == in_color) {
-		return;
-	}
-
-	slot_table[in_slot_index].color_right = in_color;
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::color_right, in_color);
 }
 
 Color GraphNode::get_slot_color_right(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return Color(1, 1, 1, 1);
-	}
-	return slot_table[in_slot_index].color_right;
+	return _get_slot(in_slot_index).color_right;
 }
 
 void GraphNode::set_slot_custom_icon_right(int in_slot_index, const Ref<Texture2D> &in_custom_icon) {
 	RETURN_IF_MSG(!slot_table.has(in_slot_index), vformat("Cannot set custom_port_icon_right for the slot with index '%d' because it hasn't been enabled.", in_slot_index));
-
-	if (slot_table[in_slot_index].custom_port_icon_right == in_custom_icon) {
-		return;
-	}
-
-	slot_table[in_slot_index].custom_port_icon_right = in_custom_icon;
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	_change_slot(in_slot_index, &Slot::custom_port_icon_right, in_custom_icon);
 }
 
 Ref<Texture2D> GraphNode::get_slot_custom_icon_right(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return Ref<Texture2D>();
-	}
-	return slot_table[in_slot_index].custom_port_icon_right;
+	return _get_slot(in_slot_index).custom_port_icon_right;
 }
 
 void GraphNode::set_slot_metadata_right(int in_slot_index, const Variant &in_value) {
@@ -941,28 +664,21 @@ void GraphNode::set_slot_metadata_right(int in_slot_index, const Variant &in_val
 }
 
 Variant GraphNode::get_slot_metadata_right(int in_slot_index) const {
-	const Slot *slot = slot_table.getptr(in_slot_index);
-	if (slot == nullptr) {
-		return Variant();
-	}
-	return slot->metadata_right;
+	return _get_slot(in_slot_index).metadata_right;
 }
 
 bool GraphNode::is_slot_draw_stylebox(int in_slot_index) const {
-	if (!slot_table.has(in_slot_index)) {
-		return false;
-	}
-	return slot_table[in_slot_index].draw_stylebox;
+	return _get_slot(in_slot_index).draw_stylebox;
 }
 
 void GraphNode::set_slot_draw_stylebox(int in_slot_index, bool in_enable) {
 	RETURN_IF_MSG(in_slot_index < 0, vformat("Cannot set draw_stylebox for the slot with p_index (%d) lesser than zero.", in_slot_index));
-
-	slot_table[in_slot_index].draw_stylebox = in_enable;
-	queue_redraw();
-	port_pos_dirty = true;
-
-	emit_signal(CACHED_NAME("slot_updated"), in_slot_index);
+	if (_get_slot(in_slot_index).draw_stylebox == in_enable) {
+		return;
+	}
+	_change_slot(in_slot_index, &Slot::draw_stylebox, in_enable);
+	queue_sort();
+	update_minimum_size();
 }
 
 void GraphNode::set_ignore_invalid_connection_type(bool in_ignore) {
@@ -974,41 +690,29 @@ bool GraphNode::is_ignoring_valid_connection_type() const {
 }
 
 Size2 GraphNode::_get_minimum_size(bool in_use_desired_sizes) const {
-	Ref<StyleBox> sb_panel = theme_cache.panel;
-	Ref<StyleBox> sb_titlebar = theme_cache.titlebar;
-	Ref<StyleBox> sb_slot = theme_cache.slot;
+	const Ref<StyleBox> sb_panel = theme_cache.panel;
+	Size2 minsize = (in_use_desired_sizes ? titlebar_hbox->get_bound_desired_size() : titlebar_hbox->get_minimum_size()) + theme_cache.titlebar->get_minimum_size();
 
-	int separation = theme_cache.separation;
-	Size2 minsize = (in_use_desired_sizes ? titlebar_hbox->get_bound_desired_size() : titlebar_hbox->get_minimum_size()) + sb_titlebar->get_minimum_size();
-
-	for (int i = 0; i < get_child_count(false); i++) {
-		Control *child = as_sortable_control(get_child(i, false));
-		if (!child) {
-			continue;
+	const LocalVector<Control *> rows = _get_rows();
+	for (uint32_t i = 0; i < rows.size(); i++) {
+		const Control *row = rows[i];
+		Size2 size = in_use_desired_sizes ? row->get_bound_desired_size() : row->get_bound_minimum_size();
+		const Size2 max_size = row->get_custom_maximum_size();
+		if (max_size.width >= 0 && row->get_h_size_flags().has_flag(SIZE_MAXIMIZE)) {
+			size.width = max_size.width;
+		}
+		if (max_size.height >= 0 && row->get_v_size_flags().has_flag(SIZE_MAXIMIZE)) {
+			size.height = max_size.height;
+		}
+		if (_get_slot(i).draw_stylebox) {
+			size += theme_cache.slot->get_minimum_size();
 		}
 
-		Size2 slot_size = (slot_table.has(i) && slot_table[i].draw_stylebox) ? sb_slot->get_minimum_size() : Size2();
-
-		Size2 size = in_use_desired_sizes ? child->get_bound_desired_size() : child->get_bound_minimum_size();
-		Size2 max_size = child->get_custom_maximum_size();
-
-		real_t width = (max_size.width >= 0 && child->get_h_size_flags().has_flag(SIZE_MAXIMIZE)) ? max_size.width : size.width;
-		real_t height = (max_size.height >= 0 && child->get_v_size_flags().has_flag(SIZE_MAXIMIZE)) ? max_size.height : size.height;
-
-		width += sb_panel->get_minimum_size().width;
-		width += slot_size.width;
-		height += slot_size.height;
-
-		minsize.width = MAX(minsize.width, width);
-		minsize.height += height;
-
-		if (i > 0) {
-			minsize.height += separation;
-		}
+		minsize.width = MAX(minsize.width, size.width + sb_panel->get_minimum_size().width);
+		minsize.height += size.height + (i > 0 ? theme_cache.separation : 0);
 	}
 
 	minsize.height += sb_panel->get_minimum_size().height;
-
 	return minsize;
 }
 
@@ -1021,162 +725,110 @@ Size2 GraphNode::get_desired_size() const {
 }
 
 void GraphNode::_port_pos_update() {
-	int edgeofs = theme_cache.port_h_offset;
-	int separation = theme_cache.separation;
-
-	// This helps to immediately achieve the initial y "original point" of the slots, which the sum of the titlebar height and the top margin of the panel.
-	int vertical_ofs = titlebar_hbox->get_size().height + theme_cache.titlebar->get_minimum_size().height + theme_cache.panel->get_margin(SIDE_TOP);
+	const int edge = theme_cache.port_h_offset;
+	int stacked_top = titlebar_hbox->get_size().height + theme_cache.titlebar->get_minimum_size().height + theme_cache.panel->get_margin(SIDE_TOP);
 
 	left_port_cache.clear();
 	right_port_cache.clear();
 
-	slot_count = 0; // Reset the slot count, which is the index of the current slot.
+	const LocalVector<Control *> rows = _get_rows();
+	for (uint32_t i = 0; i < rows.size(); i++) {
+		const Slot slot = _get_slot(i);
+		// Before the first layout the rows have no position yet, so they are stacked by hand.
+		const real_t top = slot_y_cache.is_empty() ? real_t(stacked_top) : rows[i]->get_position().y;
+		const int y = top + rows[i]->get_size().height * 0.5;
 
-	for (int i = 0; i < get_child_count(false); i++) {
-		Control *child = as_sortable_control(get_child(i, false), SortableVisibilityMode::VISIBLE_IN_TREE);
-		if (!child) {
-			continue;
+		if (slot.enable_left) {
+			left_port_cache.push_back({ Point2i(edge, y), int(i), slot.type_left, slot.color_left });
 		}
-
-		Size2 size = child->get_size();
-
-		if (slot_table.has(slot_count)) {
-			const Slot &slot = slot_table[slot_count];
-
-			int port_y;
-
-			// Check if it is using resort layout (e.g. Shader Graph nodes slots).
-			if (slot_y_cache.is_empty()) {
-				port_y = vertical_ofs + size.height * 0.5; // The y centor is calculated from the widget position.
-			} else {
-				port_y = child->get_position().y + size.height * 0.5; // The y centor is calculated from the class object position.
-			}
-
-			if (slot.enable_left) {
-				PortCache port_cache_left{ Point2i(edgeofs, port_y), slot_count, slot.type_left, slot.color_left };
-				left_port_cache.push_back(port_cache_left);
-			}
-			if (slot.enable_right) {
-				PortCache port_cache_right{ Point2i(get_size().width - edgeofs, port_y), slot_count, slot.type_right, slot.color_right };
-				right_port_cache.push_back(port_cache_right);
-			}
+		if (slot.enable_right) {
+			right_port_cache.push_back({ Point2i(get_size().width - edge, y), int(i), slot.type_right, slot.color_right });
 		}
-		vertical_ofs += size.height + separation; // Add the height of the child and the separation to the vertical offset.
-		slot_count++; // Go to the next slot
+		stacked_top += rows[i]->get_size().height + theme_cache.separation;
 	}
 
+	slot_count = rows.size();
 	if (selected_slot >= slot_count) {
 		selected_slot = -1;
 	}
-
 	port_pos_dirty = false;
 }
 
-int GraphNode::get_input_port_count() {
+void GraphNode::_ensure_ports() {
 	if (port_pos_dirty) {
 		_port_pos_update();
 	}
+}
 
+int GraphNode::get_input_port_count() {
+	_ensure_ports();
 	return left_port_cache.size();
 }
 
 int GraphNode::get_output_port_count() {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	return right_port_cache.size();
 }
 
 Vector2 GraphNode::get_input_port_position(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, left_port_cache.size(), Vector2());
-	Vector2 pos = left_port_cache[in_port_idx].pos;
-	return pos;
+	return left_port_cache[in_port_idx].pos;
 }
 
 int GraphNode::get_input_port_type(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, left_port_cache.size(), 0);
 	return left_port_cache[in_port_idx].type;
 }
 
 Color GraphNode::get_input_port_color(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, left_port_cache.size(), Color());
 	return left_port_cache[in_port_idx].color;
 }
 
 int GraphNode::get_input_port_slot(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, left_port_cache.size(), -1);
 	return left_port_cache[in_port_idx].slot_index;
 }
 
 Vector2 GraphNode::get_output_port_position(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, right_port_cache.size(), Vector2());
-	Vector2 pos = right_port_cache[in_port_idx].pos;
-	return pos;
+	return right_port_cache[in_port_idx].pos;
 }
 
 int GraphNode::get_output_port_type(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, right_port_cache.size(), 0);
 	return right_port_cache[in_port_idx].type;
 }
 
 Color GraphNode::get_output_port_color(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, right_port_cache.size(), Color());
 	return right_port_cache[in_port_idx].color;
 }
 
 int GraphNode::get_output_port_slot(int in_port_idx) {
-	if (port_pos_dirty) {
-		_port_pos_update();
-	}
-
+	_ensure_ports();
 	RETURN_VALUE_IF_BAD_INDEX(in_port_idx, right_port_cache.size(), -1);
 	return right_port_cache[in_port_idx].slot_index;
 }
 
 String GraphNode::get_accessibility_container_name(const Entity *in_node_arg) const {
-	int idx = 0;
-	for (int i = 0; i < get_child_count(false); i++) {
-		Control *child = as_sortable_control(get_child(i, false), SortableVisibilityMode::IGNORE);
-		if (!child) {
+	const LocalVector<Control *> rows = _get_rows();
+	for (uint32_t i = 0; i < rows.size(); i++) {
+		if (rows[i] != in_node_arg) {
 			continue;
 		}
-		if (child == in_node_arg) {
-			String name = get_accessibility_name();
-			if (name.is_empty()) {
-				name = get_name();
-			}
-			return vformat(ETR(", in slot %d of graph node %s (%s)"), idx + 1, name, get_title());
+		String name = get_accessibility_name();
+		if (name.is_empty()) {
+			name = get_name();
 		}
-		idx++;
+		return vformat(ETR(", in slot %d of graph node %s (%s)"), i + 1, name, get_title());
 	}
 	return String();
 }
@@ -1186,9 +838,8 @@ void GraphNode::set_title(const String &in_title) {
 		return;
 	}
 	title = in_title;
-	if (title_label) {
-		title_label->set_text(title);
-	}
+	title_label->set_text(title);
+	queue_accessibility_update();
 	update_minimum_size();
 }
 
@@ -1202,43 +853,30 @@ HBoxContainer *GraphNode::get_titlebar_hbox() {
 
 Control::CursorShape GraphNode::get_cursor_shape(const Point2 &in_pos_arg) const {
 	if (resizable) {
-		if (resizing || (in_pos_arg.x > get_size().x - theme_cache.resizer->get_width() && in_pos_arg.y > get_size().y - theme_cache.resizer->get_height())) {
+		const Point2 corner = get_size() - theme_cache.resizer->get_size();
+		if (resizing || (in_pos_arg.x > corner.x && in_pos_arg.y > corner.y)) {
 			return CURSOR_FDIAGSIZE;
 		}
 	}
-
 	return Control::get_cursor_shape(in_pos_arg);
 }
 
 Vector<int> GraphNode::get_allowed_size_flags_horizontal() const {
-	Vector<int> flags;
-	flags.append(SIZE_FILL);
-	flags.append(SIZE_SHRINK_BEGIN);
-	flags.append(SIZE_SHRINK_CENTER);
-	flags.append(SIZE_SHRINK_END);
-	flags.append(SIZE_MAXIMIZE);
-	return flags;
+	return { SIZE_FILL, SIZE_SHRINK_BEGIN, SIZE_SHRINK_CENTER, SIZE_SHRINK_END, SIZE_MAXIMIZE };
 }
 
 Vector<int> GraphNode::get_allowed_size_flags_vertical() const {
-	Vector<int> flags;
-	flags.append(SIZE_FILL);
-	flags.append(SIZE_EXPAND);
-	flags.append(SIZE_SHRINK_BEGIN);
-	flags.append(SIZE_SHRINK_CENTER);
-	flags.append(SIZE_SHRINK_END);
-	flags.append(SIZE_MAXIMIZE);
-	return flags;
+	return { SIZE_FILL, SIZE_EXPAND, SIZE_SHRINK_BEGIN, SIZE_SHRINK_CENTER, SIZE_SHRINK_END, SIZE_MAXIMIZE };
 }
 
 void GraphNode::set_slots_focus_mode(Control::FocusMode in_focus_mode) {
 	if (slots_focus_mode == in_focus_mode) {
 		return;
 	}
-	RETURN_IF((int)in_focus_mode < 1 || (int)in_focus_mode > 3);
+	RETURN_IF(in_focus_mode < FOCUS_CLICK || in_focus_mode > FOCUS_ACCESSIBILITY);
 
 	slots_focus_mode = in_focus_mode;
-	if (slots_focus_mode == Control::FOCUS_CLICK && selected_slot > -1) {
+	if (slots_focus_mode == FOCUS_CLICK && selected_slot > -1) {
 		selected_slot = -1;
 		queue_redraw();
 	}
@@ -1343,7 +981,7 @@ GraphNode::GraphNode() {
 	title_label = heap_new(Label);
 	title_label->set_theme_type_variation("GraphNodeTitleLabel");
 	title_label->set_h_size_flags(SIZE_EXPAND_FILL);
-	titlebar_hbox->set_use_parent_material(true);
+	title_label->set_use_parent_material(true);
 	titlebar_hbox->add_child(title_label);
 
 	set_mouse_filter(MOUSE_FILTER_STOP);
