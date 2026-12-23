@@ -463,8 +463,10 @@ TEST_CASE("[Stage][Camera2D] A camera moved to another viewport lets go of the f
 TEST_CASE("[Stage][Camera2D] A custom viewport outside the stage is let go of too") {
 	ViewRig rig;
 	SubViewport *outside = heap_new(SubViewport);
+	ErrorDetector detector;
 	rig.camera->set_custom_viewport(outside);
 	rig.camera->make_current();
+	CHECK_FALSE(detector.has_error);
 	rig.camera->clear_current();
 	CHECK(outside->get_camera_2d() == nullptr);
 

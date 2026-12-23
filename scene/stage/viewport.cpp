@@ -1310,7 +1310,10 @@ void Viewport::set_canvas_transform(const Transform2D &in_transform) {
 	ERR_MAIN_THREAD_GUARD;
 	canvas_transform = in_transform;
 
-	RenderingSystem::get_singleton()->viewport_set_canvas_transform(viewport, find_world_2d()->get_canvas(), canvas_transform);
+	// Outside the stage no canvas is attached. Entering applies the stored value.
+	if (is_inside_stage()) {
+		RenderingSystem::get_singleton()->viewport_set_canvas_transform(viewport, find_world_2d()->get_canvas(), canvas_transform);
+	}
 }
 
 Transform2D Viewport::get_canvas_transform() const {
