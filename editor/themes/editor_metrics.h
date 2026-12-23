@@ -1,24 +1,5 @@
 /**************************************************************************/
 /*  editor_metrics.h                                                      */
-/**************************************************************************/
-/*                         This file is part of:                          */
-/*                             ORBLIT ENGINE                              */
-/*                        https://orblitengine.com                        */
-/**************************************************************************/
-/* Copyright (c) 2026-present Orblit Engine contributors (see AUTHORS.md). */
-/*                                                                        */
-/* PolyForm Shield License 1.0.0                                          */
-/*                                                                        */
-/* You may use this software for any purpose except to provide a product  */
-/* that competes with it. The full terms are in LICENSE.txt, or at:       */
-/* https://polyformproject.org/licenses/shield/1.0.0                      */
-/*                                                                        */
-/* Making games, apps, tools or services with this software is not        */
-/* competition with it.                                                   */
-/*                                                                        */
-/* As far as the law allows, the software comes as is, without any        */
-/* warranty or condition.                                                 */
-/**************************************************************************/
 
 #pragma once
 
