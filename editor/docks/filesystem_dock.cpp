@@ -426,7 +426,7 @@ Color FileSystemDock::get_dir_icon_color(const String &in_dir_path, const Color 
 	while (!directory.is_empty() && directory != "res://") {
 		const String key = directory.ends_with("/") ? directory : directory + "/";
 		const String color_name = singleton->assigned_folder_colors.get(key, String());
-		if (!color_name.is_empty()) {
+		if (!color_name.is_empty() && singleton->folder_colors.has(color_name)) {
 			return singleton->folder_colors[color_name];
 		}
 		directory = key.trim_suffix("/").get_base_dir();

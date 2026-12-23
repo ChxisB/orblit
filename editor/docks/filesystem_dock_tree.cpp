@@ -108,7 +108,8 @@ Ref<Texture2D> FileSystemDock::_get_tree_item_icon(bool in_is_valid, const Strin
 }
 
 void FileSystemDock::_color_folder_item(TreeItem *in_item, const String &in_path) {
-	if (assigned_folder_colors.has(in_path)) {
+	// An unknown color name is skipped. Looking it up would add it as black.
+	if (assigned_folder_colors.has(in_path) && folder_colors.has(assigned_folder_colors[in_path])) {
 		const Color custom_color = folder_colors[assigned_folder_colors[in_path]];
 		in_item->set_icon_modulate(0, editor_is_dark_icon_and_font ? custom_color : custom_color * ITEM_COLOR_SCALE);
 		in_item->set_custom_bg_color(0, Color(custom_color, editor_is_dark_icon_and_font ? ITEM_ALPHA_MIN : ITEM_ALPHA_MAX));
@@ -320,6 +321,7 @@ void FileSystemDock::_update_tree(const Vector<String> &in_uncollapsed_paths, bo
 	if (favorite_paths.size() != saved_favorites.size()) {
 		EditorSettings::get_singleton()->set_favorites(favorite_paths);
 		// Setting favorites causes the tree to update, so continuing is redundant.
+		updating_tree = false;
 		return;
 	}
 	for (const String &favorite : favorite_paths) {

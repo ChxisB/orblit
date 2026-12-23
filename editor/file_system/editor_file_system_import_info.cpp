@@ -128,7 +128,7 @@ ImportSummary read_import_file(const String &source_path) {
 	return summary;
 }
 
-HashSummary read_hash_file(const String &source_path, const String &base_path, int first_line) {
+HashSummary read_hash_file(const String &base_path, int first_line) {
 	HashSummary summary;
 	const Ref<FileAccess> file = FileAccess::open(base_path + ".md5", FileAccess::READ);
 	if (file.is_null()) {
@@ -144,8 +144,7 @@ HashSummary read_hash_file(const String &source_path, const String &base_path, i
 			break;
 		}
 		if (err != OK) {
-			// The message names the settings file, as it always did.
-			print_parse_error(source_path + ".import.md5", reader);
+			print_parse_error(base_path + ".md5", reader);
 			summary.status = ReadStatus::BROKEN;
 			break;
 		}

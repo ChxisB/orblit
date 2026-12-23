@@ -139,9 +139,10 @@ void EditorFileSystem::_apply_reimport_test(EditorFileSystemDirectory *directory
 
 	outcome.reimports.push_back(path);
 	for (const String &dependency : _get_dependencies(path)) {
-		// The whole text, with its type suffix, is what gets tested for an import extension.
-		if (_can_import_file(dependency)) {
-			outcome.reimports.push_back(dependency.contains("::") ? dependency.get_slice("::", 0) : dependency);
+		// A dependency with a UID reads "uid::::path". Without one it is just the path.
+		const String dependency_path = dependency.get_slice("::", dependency.get_slice_count("::") > 2 ? 2 : 0);
+		if (_can_import_file(dependency_path)) {
+			outcome.reimports.push_back(dependency.get_slice("::", 0));
 		}
 	}
 }
@@ -224,16 +225,16 @@ bool EditorFileSystem::_update_scan_actions() {
 	_apply_scan_actions(outcome);
 
 	// Extensions can add file types to import, so they load before the import runs.
-	// A restart ends the update here, and the flag stays set as it did before.
-	if (_restart_for_extensions()) {
+	// A restart, or a missing import tool, ends the update here.
+	if (_restart_for_extensions() || (!outcome.reimports.is_empty() && _scan_import_support(outcome.reimports))) {
+		scan_actions.clear();
+		updating_scan_actions = false;
 		return true;
 	}
 
 	if (outcome.reimports.is_empty()) {
 		// A reimport refreshes the uid cache. Without one it is refreshed here.
 		ResourceUID::get_singleton()->update_cache();
-	} else if (_scan_import_support(outcome.reimports)) {
-		return true;
 	} else {
 		reimport_files(outcome.reimports);
 	}

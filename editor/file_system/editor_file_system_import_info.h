@@ -40,6 +40,6 @@ struct HashSummary {
 };
 
 [[nodiscard]] ImportSummary read_import_file(const String &source_path);
-[[nodiscard]] HashSummary read_hash_file(const String &source_path, const String &base_path, int first_line);
+[[nodiscard]] HashSummary read_hash_file(const String &base_path, int first_line);
 
 } // namespace EditorFileSystemImportInfo

@@ -146,7 +146,7 @@ void FileSystemDock::_add_subfolder_items(FileListState &io_state, const String 
 	for (const int subdir_index : subdir_order(in_efd->get_subdir_count(), file_sort == FileSortOption::FILE_SORT_NAME_REVERSE)) {
 		const String folder_name = in_efd->get_subdir(subdir_index)->get_name();
 		const String folder_path = in_directory.path_join(folder_name) + "/";
-		const Color folder_color = assigned_folder_colors.has(folder_path) ? folder_colors[assigned_folder_colors[folder_path]] : inherited_color;
+		const Color folder_color = assigned_folder_colors.has(folder_path) && folder_colors.has(assigned_folder_colors[folder_path]) ? folder_colors[assigned_folder_colors[folder_path]] : inherited_color;
 
 		const int item_index = _add_folder_item(folder_name, folder_path, io_state.folder_icon);
 		files->set_item_icon_modulate(item_index, _folder_item_color(folder_color, io_state.default_folder_color));

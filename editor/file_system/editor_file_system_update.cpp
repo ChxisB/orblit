@@ -51,9 +51,8 @@ int EditorFileSystem::_insert_new_file_info(EditorFileSystemDirectory *directory
 	info->import_md5 = "";
 	info->import_dest_paths = Vector<String>();
 
-	// The full path is what is compared with the names, so the position is not strictly by name.
 	const auto name_of = [](const EditorFileSystemDirectory::FileInfo *entry) { return entry->file; };
-	return EditorFileSystemSupport::insert_sorted(directory->files, info, path, name_of);
+	return EditorFileSystemSupport::insert_sorted(directory->files, info, info->file, name_of);
 }
 
 void EditorFileSystem::_forget_removed_file(EditorFileSystemDirectory *directory, int index, const String &path, FileUpdate &r_update) {
@@ -101,8 +100,7 @@ void EditorFileSystem::_refresh_file_uid(EditorFileSystemDirectory::FileInfo *in
 }
 
 void EditorFileSystem::_refresh_updated_file(EditorFileSystemDirectory *directory, int index, const String &path, FileUpdate &r_update) {
-	// The extension is used as written here, without lowering its case.
-	const String extension = path.get_extension();
+	const String extension = path.get_extension().to_lower();
 	const StringName type = EditorFileSystemRules::type_or_fallback(ResourceLoader::get_resource_type(path), extension, textfile_extensions, other_file_extensions);
 	const ResourceUID::ID uid = ResourceLoader::get_resource_uid(path);
 

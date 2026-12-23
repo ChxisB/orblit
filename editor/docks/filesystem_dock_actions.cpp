@@ -271,11 +271,11 @@ void FileSystemDock::_start_move(const Vector<String> &in_selected) {
 }
 
 void FileSystemDock::_start_rename(const Vector<String> &in_selected) {
-	to_rename.path = in_selected[0];
-	to_rename.is_file = !to_rename.path.ends_with("/");
-	if (to_rename.path == "res://") {
+	if (in_selected[0] == "res://") {
 		return;
 	}
+	to_rename.path = in_selected[0];
+	to_rename.is_file = !to_rename.path.ends_with("/");
 
 	// A rename is a move of one item, so it ends in the move code.
 	to_move.clear();
@@ -379,6 +379,10 @@ void FileSystemDock::_focus_filter_option(const Vector<String> &) {
 	focus_on_filter();
 }
 
+void FileSystemDock::_focus_path_option(const Vector<String> &) {
+	focus_on_path();
+}
+
 void FileSystemDock::_activate_context_plugin_option(int in_option) {
 	EditorContextMenuPluginManager *manager = EditorContextMenuPluginManager::get_singleton();
 	if (!manager->activate_custom_option(EditorContextMenuPlugin::CONTEXT_SLOT_FILESYSTEM, in_option)) {
@@ -431,7 +435,7 @@ const FileSystemDock::FileOptionRow *FileSystemDock::_find_file_option_row(int i
 		{ FILE_MENU_NEW_SCENE, SelectionNeed::NOTHING, &FileSystemDock::_start_new_scene },
 		{ FILE_MENU_RUN_SCRIPT, SelectionNeed::EXACTLY_ONE, &FileSystemDock::_run_script_file },
 		{ FILE_MENU_RUN_SCENE, SelectionNeed::EXACTLY_ONE, &FileSystemDock::_run_scene_file },
-		{ EXTRA_FOCUS_PATH, SelectionNeed::NOTHING, &FileSystemDock::_focus_filter_option },
+		{ EXTRA_FOCUS_PATH, SelectionNeed::NOTHING, &FileSystemDock::_focus_path_option },
 		{ EXTRA_FOCUS_FILTER, SelectionNeed::NOTHING, &FileSystemDock::_focus_filter_option },
 	};
 	for (const FileOptionRow &row : ROWS) {

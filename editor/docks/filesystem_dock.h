@@ -348,7 +348,7 @@ private:
 	void _find_file_owners(EditorFileSystemDirectory *in_efsd, const HashSet<String> &in_renames, HashSet<String> &out_file_owners) const;
 	void _try_move_item(const FileOrFolder &in_item, const String &in_new_path, HashMap<String, String> &in_file_renames, HashMap<String, String> &in_folder_renames);
 	void _try_duplicate_item(const FileOrFolder &in_item, const String &in_new_path) const;
-	void _before_move(HashSet<String> &out_file_owners) const;
+	void _before_move(const Vector<FileOrFolder> &in_items, HashSet<String> &out_file_owners) const;
 	void _update_dependencies_after_move(const HashMap<String, String> &in_renames, const HashSet<String> &in_file_owners) const;
 	void _update_resource_paths_after_move(const HashMap<String, String> &in_renames) const;
 	void _update_favorites_after_move(const HashMap<String, String> &in_files_renames, const HashMap<String, String> &in_folders_renames) const;
@@ -435,6 +435,7 @@ private:
 	void _run_script_file(const Vector<String> &in_selected);
 	void _run_scene_file(const Vector<String> &in_selected);
 	void _focus_filter_option(const Vector<String> &);
+	void _focus_path_option(const Vector<String> &);
 	void _activate_context_plugin_option(int in_option);
 	void _ask_to_convert(int in_option, const Vector<String> &in_selected);
 	int _get_menu_option_from_key(const Ref<InputEventKey> &in_key);

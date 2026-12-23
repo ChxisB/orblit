@@ -253,15 +253,15 @@ TEST_CASE("[Editor][FileSystemImportInfo] The hash file is written and read back
 	const String base_path = folder.path_join("data.bin-base");
 
 	REQUIRE(EditorFileSystemImportWriter::write_hash_file(source, base_path, { output }) == OK);
-	const HashSummary hashes = read_hash_file(source, base_path, 0);
+	const HashSummary hashes = read_hash_file(base_path, 0);
 	REQUIRE(hashes.status == ReadStatus::READ);
 	CHECK(hashes.source_md5 == FileAccess::get_md5(source));
 	CHECK(hashes.dest_md5 == FileAccess::get_multiple_md5({ output }));
 
 	// Without outputs there is no output hash.
 	REQUIRE(EditorFileSystemImportWriter::write_hash_file(source, base_path, {}) == OK);
-	CHECK(read_hash_file(source, base_path, 0).dest_md5.is_empty());
-	CHECK(read_hash_file(source, folder.path_join("other-base"), 0).status == ReadStatus::MISSING);
+	CHECK(read_hash_file(base_path, 0).dest_md5.is_empty());
+	CHECK(read_hash_file(folder.path_join("other-base"), 0).status == ReadStatus::MISSING);
 }
 
 TEST_CASE("[Editor][FileSystemImportWriter] The remap header leaves out an unset version and type") {

@@ -367,7 +367,7 @@ void FileSystemDock::_rename_operation_confirm(bool in_from_tree) {
 	}
 
 	HashSet<String> file_owners; // The files that use these moved/renamed resource files.
-	_before_move(file_owners);
+	_before_move({ to_rename }, file_owners);
 	HashMap<String, String> file_renames;
 	HashMap<String, String> folder_renames;
 	_try_move_item(to_rename, new_path, file_renames, folder_renames);
@@ -506,7 +506,7 @@ void FileSystemDock::_move_items_to(const String &in_to_path, const Vector<Strin
 	}
 
 	HashSet<String> file_owners; // The files that use these moved/renamed resource files.
-	_before_move(file_owners);
+	_before_move(to_move, file_owners);
 
 	bool is_moved = false;
 	HashMap<String, String> file_renames;
@@ -548,9 +548,9 @@ void FileSystemDock::_move_operation_confirm(const String &in_to_path, bool in_c
 	}
 }
 
-void FileSystemDock::_before_move(HashSet<String> &out_file_owners) const {
+void FileSystemDock::_before_move(const Vector<FileOrFolder> &in_items, HashSet<String> &out_file_owners) const {
 	HashSet<String> renamed_files;
-	for (const FileOrFolder &item : to_move) {
+	for (const FileOrFolder &item : in_items) {
 		if (item.is_file) {
 			renamed_files.insert(item.path);
 			continue;

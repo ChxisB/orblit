@@ -34,7 +34,7 @@ bool importer_state_stale(const String &path, const ImportSummary &summary) {
 // The hashes live in their own file so that the import settings stay stable in version control.
 bool hashes_stale(const String &path, const ImportSummary &summary) {
 	const String base_path = ResourceFormatImporter::get_singleton()->get_import_base_path(path);
-	const HashSummary hashes = read_hash_file(path, base_path, summary.lines_read);
+	const HashSummary hashes = read_hash_file(base_path, summary.lines_read);
 	if (hashes.status == ReadStatus::MISSING) {
 		return true;
 	}

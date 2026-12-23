@@ -361,7 +361,7 @@ Error EditorFileSystem::_record_group_member(const String &file, const GroupResu
 	info->import_dest_paths = result.dest_paths;
 	info->deps = _get_dependencies(file);
 	info->uid = result.uid;
-	info->type = EditorFileSystemRules::type_or_fallback(result.importer->get_resource_type(), file.get_extension(), textfile_extensions, other_file_extensions);
+	info->type = EditorFileSystemRules::type_or_fallback(result.importer->get_resource_type(), file.get_extension().to_lower(), textfile_extensions, other_file_extensions);
 	info->import_valid = result.err == OK;
 
 	EditorFileSystemSupport::bind_uid(result.uid, file);
