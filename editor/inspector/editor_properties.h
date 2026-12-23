@@ -350,6 +350,7 @@ public:
 
 private:
 	HFlowContainer *chips = nullptr;
+	Label *note = nullptr;
 	Button *add_button = nullptr;
 	PopupPanel *picker = nullptr;
 	Label *picker_title = nullptr;
@@ -384,6 +385,7 @@ protected:
 public:
 	void setup(LayerType in_layer_type);
 	void set_layer_name(int in_index, const String &in_name_arg);
+	void set_note(const String &in_note);
 	virtual void update_property() override;
 	EditorPropertyLayers();
 };

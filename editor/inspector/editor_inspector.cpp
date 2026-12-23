@@ -17,6 +17,7 @@
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/add_metadata_dialog.h"
+#include "editor/inspector/editor_plain_names.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/inspector/editor_resource_picker.h"
@@ -55,6 +56,24 @@ EditorInspectorActionButton::EditorInspectorActionButton(const String &in_text, 
 	set_text(in_text);
 	set_theme_type_variation(CACHED_NAME("InspectorActionButton"));
 	set_h_size_flags(SIZE_SHRINK_CENTER);
+}
+
+// The plain words for a setting where there are some, or the engine's name.
+static String _get_property_label(const StringName &in_class, const String &in_property, const String &in_name, EditorPropertyNameProcessor::Style in_style) {
+	if (in_style != EditorPropertyNameProcessor::STYLE_RAW) {
+		const String plain = EditorPlainNames::get_property_name(in_class, in_property);
+		if (!plain.is_empty()) {
+			return plain;
+		}
+	}
+	return EditorPropertyNameProcessor::get_singleton()->process_name(in_name, in_style, in_property, in_class);
+}
+
+// A layer setting says under its chips what picking a layer does.
+static void _set_layer_note(EditorProperty *in_editor, const StringName &in_class, const String &in_property) {
+	if (EditorPropertyLayers *layers = Object::cast_to<EditorPropertyLayers>(in_editor)) {
+		layers->set_note(EditorPlainNames::get_property_note(in_class, in_property));
+	}
 }
 
 bool EditorInspector::_property_path_matches(const String &in_property_path, const String &in_filter, EditorPropertyNameProcessor::Style in_style) {
@@ -4876,7 +4895,7 @@ void EditorInspector::update_tree() {
 		if (path.begins_with("metadata/")) {
 			name_style = EditorPropertyNameProcessor::STYLE_RAW;
 		}
-		const String property_label_string = EditorPropertyNameProcessor::get_singleton()->process_name(name_override, name_style, p.name, doc_name) + feature_tag;
+		const String property_label_string = _get_property_label(doc_name, p.name, name_override, name_style) + feature_tag;
 
 		// Remove the property from the path.
 		int idx = path.rfind_char('/');
@@ -4890,7 +4909,7 @@ void EditorInspector::update_tree() {
 		bool sub_inspector_use_filter = false;
 		if (use_filter && !filter.is_empty()) {
 			const String property_path = property_prefix + (path.is_empty() ? "" : path + "/") + name_override;
-			if (!_property_path_matches(property_path, filter, property_name_style)) {
+			if (!_property_path_matches(property_path, filter, property_name_style) && !filter.is_subsequence_ofn(property_label_string)) {
 				if (!sub_inspectors_enabled || p.hint != PROPERTY_HINT_RESOURCE_TYPE) {
 					continue;
 				}
@@ -5259,6 +5278,7 @@ void EditorInspector::update_tree() {
 				ep->object = object;
 
 				_populate_property_map(ep, p, editors[i], properties, property_label_string);
+				_set_layer_note(ep, doc_name, p.name);
 
 				bool ep_disable_favorite = disable_favorite;
 				bool ep_deletable = deletable_properties;
@@ -5296,6 +5316,7 @@ void EditorInspector::update_tree() {
 					ep_copy->object = object;
 
 					_populate_property_map(ep_copy, p, editors[i], properties, property_label_string);
+					_set_layer_note(ep_copy, doc_name, p.name);
 					_apply_property_editor_flags(ep_copy, sub_inspector_use_filter, disable_favorite, property_read_only, all_read_only, checkable, checked, draw_warning, deletable_properties);
 					ep_copy->favorited = true;
 
