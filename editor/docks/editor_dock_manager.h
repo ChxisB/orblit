@@ -94,6 +94,7 @@ private:
 	void _open_dock_in_window(EditorDock *in_dock, bool in_show_window = true, bool in_reset_size = false);
 	void _restore_dock_to_saved_window(EditorDock *in_dock, const Dictionary &in_window_dump);
 
+	void _restore_pinned_order();
 	void _make_dock_visible(EditorDock *in_dock, bool in_grab_focus);
 	void _move_dock(EditorDock *in_dock, Control *in_target, int in_tab_index = -1, bool in_set_current = true);
 
@@ -173,6 +174,8 @@ class DockContextPopup : public PopupPanel {
 
 private:
 	VBoxContainer *dock_select_popup_vb = nullptr;
+	// Everything that moves a dock. A pinned dock's menu only closes it.
+	VBoxContainer *position_controls = nullptr;
 
 	Button *make_float_button = nullptr;
 	Button *tab_move_left_button = nullptr;
