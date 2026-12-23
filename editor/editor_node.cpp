@@ -1056,6 +1056,9 @@ void EditorNode::_notification(int in_what) {
 			}
 			default_layout->set_value("docks", "dock_9", String(",").join(bottom_docks));
 
+			// A tab styled before its dock entered the stage holds a placeholder icon.
+			editor_dock_manager->update_tab_styles();
+
 			RenderingSystem::get_singleton()->viewport_set_disable_planar(get_scene_root()->get_viewport_rid(), true);
 			RenderingSystem::get_singleton()->viewport_set_environment_mode(get_viewport()->get_viewport_rid(), RenderingSystemEnums::VIEWPORT_ENVIRONMENT_DISABLED);
 			DisplaySystem::get_singleton()->screen_set_keep_on(GET_EDITOR_SETTING("interface/editor/display/keep_screen_on"));
@@ -4904,7 +4907,7 @@ void EditorNode::_set_current_scene_nocheck(int in_idx_arg, bool in_ignore_state
 	changing_scene = false;
 
 	if (GET_EDITOR_SETTING("interface/scene_tabs/auto_select_current_scene_file")) {
-		FileSystemDock::get_singleton()->navigate_to_path(scene_path);
+		FileSystemDock::get_singleton()->select_path(scene_path);
 	}
 }
 
@@ -6504,6 +6507,7 @@ void EditorNode::_load_editor_layout() {
 			ep.step(TTR("Loading docks..."), 1, true);
 			// Initialize some default values.
 			bottom_panel->load_layout_from_config(default_layout, EDITOR_NODE_CONFIG_SECTION);
+			editor_dock_manager->focus_dock(FileSystemDock::get_singleton());
 		}
 	} else {
 		ep.step(TTR("Loading docks..."), 1, true);
@@ -6843,6 +6847,7 @@ void EditorNode::_layout_menu_option(int in_id_arg) {
 				return;
 			}
 
+			bottom_panel->load_layout_from_config(default_layout, EDITOR_NODE_CONFIG_SECTION);
 			editor_dock_manager->load_docks_from_config(default_layout, "docks");
 			_save_editor_layout();
 		} break;
@@ -9369,6 +9374,12 @@ EditorNode::EditorNode() {
 	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	right_menu_hb->add_child(assistant_button);
 
+	// FileSystem and History start in the bottom panel, so it is registered first.
+	bottom_panel = heap_new(EditorBottomPanel);
+	editor_dock_manager->register_dock_slot(bottom_panel);
+	center_split->add_child(bottom_panel);
+	center_split->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN);
+
 	// Instantiate and place editor docks.
 
 	heap_new(StageDock(scene_root, editor_selection, editor_data));
@@ -9403,11 +9414,6 @@ EditorNode::EditorNode() {
 	main_hsplit->set_split_offsets({ dock_hsize_scaled, -dock_hsize_scaled });
 
 	// Bottom panels.
-
-	bottom_panel = heap_new(EditorBottomPanel);
-	editor_dock_manager->register_dock_slot(bottom_panel);
-	center_split->add_child(bottom_panel);
-	center_split->set_dragger_visibility(SplitContainer::DRAGGER_HIDDEN);
 
 	update_spinner = heap_new(MenuButton);
 	update_spinner->set_theme_type_variation("BottomPanelButton");
@@ -9837,12 +9843,8 @@ EditorNode::EditorNode() {
 		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_LEFT_UR), vformat("%s,%s", scene_key, import_key));
 		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_LEFT_UR) + "_selected_tab_idx", 0);
 	}
-	{
-		const String filesystem_key = filesystem_dock->get_effective_layout_key();
-		const String history_key = history_dock->get_effective_layout_key();
-		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_LEFT_BR), vformat("%s,%s", filesystem_key, history_key));
-		default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_LEFT_BR) + "_selected_tab_idx", 0);
-	}
+	// The bottom docks are named once every plugin has added its own. FileSystem is the first.
+	default_layout->set_value(docks_section, DockTabContainer::get_config_key(EditorDock::DOCK_SLOT_BOTTOM) + "_selected_tab_idx", 0);
 	{
 		const String inspector_key = InspectorDock::get_singleton()->get_effective_layout_key();
 		const String signals_key = SignalsDock::get_singleton()->get_effective_layout_key();
@@ -9874,8 +9876,13 @@ EditorNode::EditorNode() {
 		const String audio_key = audio_bus_editor->get_effective_layout_key();
 		const String shader_key = ShaderEditorPlugin::get_singleton()->get_shader_dock()->get_effective_layout_key();
 
+		// The first three tabs share a height, so the viewport holds still between them.
+		const int browser_offset = -300;
+
 		Dictionary offsets;
-		offsets[output_key] = -270;
+		offsets[filesystem_dock->get_effective_layout_key()] = browser_offset;
+		offsets[history_dock->get_effective_layout_key()] = browser_offset;
+		offsets[output_key] = browser_offset;
 		offsets[audio_key] = -450;
 		offsets[shader_key] = -348;
 		default_layout->set_value(EDITOR_NODE_CONFIG_SECTION, "bottom_panel_offsets", offsets);
