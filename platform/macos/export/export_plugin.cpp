@@ -114,9 +114,10 @@ Error EditorExportPlatformMacOS::_build_bundle(MacOSExportJob &r_job, EditorProg
 	if (err != OK) {
 		return err;
 	}
-	// The template is unpacked even after a failure, to report what else is
-	// wrong with it.
 	err = _prepare_bundle(r_job);
+	if (err != OK) {
+		return err;
+	}
 	macos_write_localized_strings(r_job.preset, r_job.dir, r_job.app_path);
 	_unpack_template(r_job, zip, err);
 	_add_console_wrapper(r_job, err);

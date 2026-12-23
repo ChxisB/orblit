@@ -136,6 +136,7 @@ Error EditorExportPlatformMacOS::_place_link(const MacOSExportJob &in_job, const
 		return err;
 	}
 	const String pointee = _macos_template_text(in_data);
+	RETURN_VALUE_IF_MSG(pointee.is_absolute_path() || orblit_unzip_name_escapes(pointee), OK, vformat("Skipping \"%s\": the name leads outside the target folder.", in_file));
 	err = in_job.dir->create_link(pointee, link);
 	if (err != OK) {
 		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Could not created symlink \"%s\" -> \"%s\"."), pointee, link));
@@ -236,8 +237,8 @@ void EditorExportPlatformMacOS::_join_universal_binaries(const MacOSUnpack &in_u
 	}
 }
 
-// Stops reading at the first entry that fails. A template without the wanted
-// binary is reported even then.
+// Stops reading at the first entry that fails. The binary may then just not
+// have been reached, so it is not reported as missing.
 void EditorExportPlatformMacOS::_unpack_template(const MacOSExportJob &in_job, MacOSZipReader &r_zip, Error &r_err) {
 	MacOSUnpack unpack = { in_job };
 	const int angle = in_job.preset->get("application/export_angle"); // Auto, yes or no.
@@ -245,6 +246,7 @@ void EditorExportPlatformMacOS::_unpack_template(const MacOSExportJob &in_job, M
 
 	MacOSZipEntry entry;
 	while (r_err == OK && r_zip.next_entry(entry)) {
+		CONTINUE_IF_MSG(orblit_unzip_name_escapes(entry.name), vformat("Skipping \"%s\": the name leads outside the target folder.", entry.name));
 		const String file = entry.name.replace_first("macos_template.app/", "");
 		if (entry.is_symlink) {
 			r_err = _place_link(in_job, file, r_zip.read_current(entry.size));
@@ -255,7 +257,7 @@ void EditorExportPlatformMacOS::_unpack_template(const MacOSExportJob &in_job, M
 	}
 
 	_join_universal_binaries(unpack, r_err);
-	if (!unpack.found_binary) {
+	if (r_err == OK && !unpack.found_binary) {
 		add_message(EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(TTR("Requested template binary \"%s\" not found. It might be missing from your template archive."), macos_template_binary_name(in_job.debug, in_job.architecture)));
 		r_err = ERR_FILE_NOT_FOUND;
 	}

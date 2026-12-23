@@ -117,13 +117,14 @@ Error EditorExportPlatformMacOS::_prepare_bundle(MacOSExportJob &r_job) {
 	_macos_clear_previous_export(r_job);
 
 	Error err = OK;
-	if (r_job.applies_to_this_build("debug/export_debug_symbols")) {
+	r_job.helpers = r_job.preset->get("codesign/entitlements/app_sandbox/helper_executables");
+	_macos_make_bundle_folders(*this, r_job, err);
+
+	// The symbols go beside the app, so its parent folder has to exist first.
+	if (err == OK && r_job.applies_to_this_build("debug/export_debug_symbols")) {
 		const String dsym_path = r_job.app_path + ".dSYM";
 		print_verbose("Exporting debug symbols to " + dsym_path);
 		macos_export_debug_symbols(*this, r_job.dir, { dsym_path, r_job.template_path, r_job.symbols_name, r_job.debug }, err);
 	}
-
-	r_job.helpers = r_job.preset->get("codesign/entitlements/app_sandbox/helper_executables");
-	_macos_make_bundle_folders(*this, r_job, err);
 	return err;
 }

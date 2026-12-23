@@ -144,12 +144,12 @@ Error EditorExportPlatformMacOS::_start_remote(const Ref<EditorExportPreset> &in
 		return err;
 	}
 
-	// A script that cannot be written ends the run without an error.
 	const String start_script = in_base_path + "_start.sh";
 	const String clean_script = in_base_path + "_clean.sh";
 	if (!_macos_write_run_script(start_script, in_preset->get("ssh_remote_deploy/run_script"), values) ||
 			!_macos_write_run_script(clean_script, in_preset->get("ssh_remote_deploy/cleanup_script"), values)) {
-		return OK;
+		PRINT_ERROR(vformat("Could not write the remote run scripts beside \"%s\".", in_base_path));
+		return ERR_CANT_CREATE;
 	}
 
 	print_line("Uploading scripts...");

@@ -51,11 +51,7 @@ struct MacOSChannel {
 		if (in_pixel + 2 >= pixels) {
 			return false;
 		}
-		// The third pixel is compared with byte `in_pixel` of the whole image,
-		// not with this channel. The answer only decides where a literal run
-		// stops, so the stream is valid either way. Changing it would change
-		// the bytes of every exported icon.
-		return at(in_pixel) == at(in_pixel + 1) && rgba[in_pixel] == at(in_pixel + 2);
+		return at(in_pixel) == at(in_pixel + 1) && at(in_pixel) == at(in_pixel + 2);
 	}
 
 	int literal_length(int in_start) const {

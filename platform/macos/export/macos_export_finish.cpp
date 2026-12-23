@@ -75,12 +75,15 @@ void _macos_clean_up_export(const MacOSExportJob &in_job, const String &in_notar
 	if (FileAccess::exists(entitlements)) {
 		print_verbose("entitlements:\n" + FileAccess::get_file_as_string(entitlements));
 	}
+	const String custom_entitlements = in_job.preset->get("codesign/entitlements/custom_file");
 	if (FileAccess::exists(helper_entitlements)) {
 		print_verbose("helper entitlements:\n" + FileAccess::get_file_as_string(helper_entitlements));
-		// Without a sandbox this is the custom entitlements file, if there is one.
-		DirAccess::remove_file_or_error(helper_entitlements);
+		// Without a sandbox the helpers are signed with the custom file, which is the user's to keep.
+		if (helper_entitlements != custom_entitlements) {
+			DirAccess::remove_file_or_error(helper_entitlements);
+		}
 	}
-	if (String(in_job.preset->get("codesign/entitlements/custom_file")).is_empty()) {
+	if (custom_entitlements.is_empty()) {
 		in_job.dir->remove(entitlements);
 	}
 
@@ -123,7 +126,6 @@ void EditorExportPlatformMacOS::_write_entitlements(MacOSExportJob &r_job, bool 
 	}
 }
 
-// Every helper is tried, and the error is the last copy's.
 void EditorExportPlatformMacOS::_add_helpers(const MacOSExportJob &in_job, Error &r_err) {
 	if (r_err != OK || in_job.helpers.is_empty()) {
 		return;
@@ -133,7 +135,10 @@ void EditorExportPlatformMacOS::_add_helpers(const MacOSExportJob &in_job, Error
 		const String helper = in_job.helpers[i];
 		const String target = in_job.app_path + "/Contents/Helpers/" + helper.get_file();
 		r_err = source->copy(helper, target);
-		if (r_err == OK && in_job.signing.enabled) {
+		if (r_err != OK) {
+			return;
+		}
+		if (in_job.signing.enabled) {
 			_code_sign(in_job.preset, target, in_job.signing.helper_entitlements_path, true);
 		}
 		_make_executable(in_job, target, "Contents/Helpers/" + helper.get_file());
@@ -150,8 +155,7 @@ Error EditorExportPlatformMacOS::_add_library(const MacOSExportJob &in_job, cons
 	return _copy_and_sign_files(in_job, in_dir, { from, folder.path_join(from.get_file()), false });
 }
 
-// The libraries the project loads, then the files that export plugins name. The
-// plugins run even after a library failed, and their result replaces its error.
+// The libraries the project loads, then the files that export plugins name.
 void EditorExportPlatformMacOS::_add_libraries(const MacOSExportJob &in_job, const Vector<SharedObject> &in_libraries, Error &r_err) {
 	if (r_err != OK) {
 		return;
@@ -160,7 +164,7 @@ void EditorExportPlatformMacOS::_add_libraries(const MacOSExportJob &in_job, con
 	for (const SharedObject &library : in_libraries) {
 		r_err = _add_library(in_job, source, library);
 		if (r_err != OK) {
-			break;
+			return;
 		}
 	}
 	for (const Ref<EditorExportPlugin> &plugin : EditorExport::get_singleton()->get_export_plugins()) {
@@ -236,7 +240,8 @@ bool EditorExportPlatformMacOS::_package_bundle(const MacOSExportJob &in_job, Ed
 		if (r_progress.step(TTR("Making ZIP"), 3)) {
 			return false;
 		}
-		_zip_bundle(in_job, r_notary_path, in_job.pkg_name + ".app");
+		// The app is named by the export path, which need not match the project.
+		_zip_bundle(in_job, r_notary_path, in_job.app_path.get_file());
 	}
 	return true;
 }

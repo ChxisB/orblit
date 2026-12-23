@@ -29,10 +29,8 @@ bool _macos_find_actool_version(PList &in_plist, float &r_version) {
 	return true;
 }
 
-// Sets `r_usable` when the icon should be compiled. Otherwise the result is
-// what the export reports, which is OK for unreadable version output.
-Error _macos_check_actool(EditorExportPlatform &in_platform, const String &in_actool, bool &r_usable) {
-	r_usable = false;
+// OK when the icon should be compiled.
+Error _macos_check_actool(EditorExportPlatform &in_platform, const String &in_actool) {
 	const List<String> args = { "--version" };
 	String output;
 	int exit_code = 0;
@@ -47,14 +45,13 @@ Error _macos_check_actool(EditorExportPlatform &in_platform, const String &in_ac
 	if (!info.load_string(output, parse_error)) {
 		print_verbose(output);
 		_macos_warn_liquid_glass(in_platform, TTR("Could not read 'actool' version."));
-		return err;
+		return ERR_PARSE_ERROR;
 	}
 	float version = 0;
 	if (_macos_find_actool_version(info, version) && version < 26.0) {
 		_macos_warn_liquid_glass(in_platform, vformat(TTR("At least version 26.0 of 'actool' is required (version %f found)."), version));
 		return ERR_UNAVAILABLE;
 	}
-	r_usable = true;
 	return OK;
 }
 
@@ -92,7 +89,8 @@ Error _macos_compile_icon(EditorExportPlatform &in_platform, const String &in_ac
 	if (err != OK || output.contains("error:") || !FileAccess::exists(resources + "Assets.car") || !FileAccess::exists(partial_plist)) {
 		print_verbose(output);
 		_macos_warn_liquid_glass(in_platform, TTR("Could not export liquid glass icon:") + "\n" + output);
-		return err;
+		// actool can exit cleanly and still have built nothing.
+		return err != OK ? err : ERR_CANT_CREATE;
 	}
 	return OK;
 }
@@ -105,9 +103,8 @@ Error macos_export_liquid_glass_icon(EditorExportPlatform &in_platform, const St
 		actool = "actool";
 	}
 
-	bool usable = false;
-	const Error err = _macos_check_actool(in_platform, actool, usable);
-	if (!usable) {
+	const Error err = _macos_check_actool(in_platform, actool);
+	if (err != OK) {
 		return err;
 	}
 	return _macos_compile_icon(in_platform, actool, in_app_path, in_icon_path);

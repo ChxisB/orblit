@@ -67,6 +67,16 @@ TEST_CASE("[Editor][MacOSExport] Icon channels pack runs and literals") {
 	CHECK(packbits_decode(packed) == values);
 }
 
+TEST_CASE("[Editor][MacOSExport] A run of three ends the literals before it") {
+	const Vector<uint8_t> values = { 1, 2, 3, 4, 5, 7, 7, 7, 8, 9, 10, 11, 12, 13, 14, 15 };
+	Vector<uint8_t> packed;
+	macos_packbits_encode_channel(grey_rgba(values), 1, 4, packed);
+	CHECK(packed[0] == 4); // Five literals.
+	CHECK(packed[6] == 0x80); // Then three of a kind.
+	CHECK(packed[7] == 7);
+	CHECK(packbits_decode(packed) == values);
+}
+
 TEST_CASE("[Editor][MacOSExport] An icns file states its own length") {
 	Ref<Image> icon = Image::create_empty(16, 16, false, Image::FORMAT_RGBA8);
 	const Vector<uint8_t> icns = macos_build_icns(icon, Image::INTERPOLATE_NEAREST);
