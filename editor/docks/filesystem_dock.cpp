@@ -869,11 +869,12 @@ void FileSystemDock::_update_foot() {
 
 // The choices a right click on empty space gives, for the folder on show.
 void FileSystemDock::_open_new_menu() {
-	if (current_path == "Favorites") {
+	// Neither Favorites nor a click on empty tree space names a folder.
+	if (current_path.is_empty() || current_path == "Favorites") {
 		_navigate_to_path("res://");
 	}
 	file_list_popup->clear();
-	_add_create_options(file_list_popup, String());
+	_add_create_options(file_list_popup, String(), current_path.get_base_dir());
 	file_list_popup->set_position(button_new->get_screen_position() + Point2(0, button_new->get_size().y));
 	file_list_popup->reset_size();
 	file_list_popup->popup();
@@ -3862,7 +3863,7 @@ void FileSystemDock::_file_and_folders_fill_popup(PopupMenu *in_popup, const Vec
 	}
 }
 
-void FileSystemDock::_add_create_options(PopupMenu *in_popup, const String &in_base_folder) {
+void FileSystemDock::_add_create_options(PopupMenu *in_popup, const String &in_base_folder, const String &in_plugin_folder) {
 	bool prefix_new = in_base_folder.is_empty();
 	in_popup->add_icon_item(get_editor_theme_icon(CACHED_NAME("Folder")), prefix_new ? TTRC("New Folder...") : TTRC("Folder..."), FILE_MENU_NEW_FOLDER);
 	in_popup->set_item_shortcut(-1, ED_GET_SHORTCUT("filesystem_dock/new_folder"));
@@ -3876,7 +3877,7 @@ void FileSystemDock::_add_create_options(PopupMenu *in_popup, const String &in_b
 	in_popup->set_item_shortcut(-1, ED_GET_SHORTCUT("filesystem_dock/new_textfile"));
 	// Options for CONTEXT_SLOT_FILESYSTEM_CREATE are added with an offset, to avoid conflicts in case plugins add options for both FileSystem slots.
 	if (EditorContextMenuPluginManager::get_singleton()->has_plugins_for_slot(EditorContextMenuPlugin::CONTEXT_SLOT_FILESYSTEM_CREATE)) {
-		const String base_directory = prefix_new ? "res://" : in_base_folder;
+		const String base_directory = prefix_new ? in_plugin_folder : in_base_folder;
 		EditorContextMenuPluginManager::get_singleton()->add_options_from_plugins(in_popup, EditorContextMenuPlugin::CONTEXT_SLOT_FILESYSTEM_CREATE, FileSystemDock::_get_context_data_for_create(base_directory, prefix_new), 500);
 	}
 }

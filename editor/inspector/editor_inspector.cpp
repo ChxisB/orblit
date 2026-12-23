@@ -2021,6 +2021,9 @@ void EditorInspectorCategory::_draw_head() {
 	if (end - from >= theme_cache.class_font_size * 3) {
 		_draw_head_line(class_line, theme_cache.class_color, from, end - from);
 	}
+	if (has_focus(true)) {
+		draw_style_box(get_theme_stylebox(CACHED_NAME("focus"), CACHED_NAME("Button")), Rect2(Vector2(), get_size()));
+	}
 }
 
 void EditorInspectorCategory::_accessibility_action_menu(const Variant &in_data_arg) {
@@ -2097,6 +2100,7 @@ void EditorInspectorCategory::set_card(Object *in_object, Control *in_rows, bool
 	card_rows = in_rows;
 	can_fold = in_can_fold;
 	card_rows->set_visible(!is_folded());
+	set_focus_mode(can_fold ? FOCUS_ALL : FOCUS_ACCESSIBILITY);
 }
 
 void EditorInspectorCategory::count_property(EditorProperty *in_property) {
@@ -2283,6 +2287,11 @@ void EditorInspectorCategory::_theme_changed() {
 }
 
 void EditorInspectorCategory::gui_input(const Ref<InputEvent> &in_event) {
+	if (can_fold && in_event->is_action_pressed(CACHED_NAME("ui_accept"))) {
+		set_folded(!is_folded());
+		accept_event();
+		return;
+	}
 	const Ref<InputEventMouseButton> &mb = in_event;
 	if (mb.is_null() || !mb->is_pressed()) {
 		return;
@@ -4720,6 +4729,7 @@ void EditorInspector::update_tree() {
 			category->set_color_level(category_color_level);
 			card_rows = _add_card(main_vbox, category);
 			category->set_card(object, card_rows, use_folding);
+			cards.push_back(category);
 			card = category;
 			category_vbox = nullptr; // Reset.
 
@@ -4739,7 +4749,8 @@ void EditorInspector::update_tree() {
 
 		} else if (p.name.begins_with("metadata/_") || !(p.usage & PROPERTY_USAGE_EDITOR) || _is_property_disabled_by_feature_profile(p.name) ||
 				(filter.is_empty() && restrict_to_basic && !(p.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING)) ||
-				_is_filtered_unchanged(object, p.name)) {
+				(_is_filtered_unchanged(object, p.name) &&
+						!_is_needed_switch(object, E_property, subgroup.is_empty() ? group_base : subgroup_base, subgroup.is_empty() ? PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP : PROPERTY_USAGE_CATEGORY | PROPERTY_USAGE_GROUP | PROPERTY_USAGE_SUBGROUP))) {
 			// Ignore properties that are not supposed to be in the inspector.
 			continue;
 		}
@@ -5546,6 +5557,7 @@ void EditorInspector::_clear(bool in_hide_plugins) {
 	property_focusable = -1;
 	editor_property_map.clear();
 	sections.clear();
+	cards.clear();
 	pending.clear();
 	restart_request_props.clear();
 
@@ -5719,6 +5731,9 @@ void EditorInspector::collapse_all_folding() {
 }
 
 void EditorInspector::expand_all_folding() {
+	for (EditorInspectorCategory *card : cards) {
+		card->set_folded(false);
+	}
 	for (EditorInspectorSection *E : sections) {
 		E->unfold();
 	}
@@ -5730,6 +5745,12 @@ void EditorInspector::expand_all_folding() {
 }
 
 void EditorInspector::expand_revertable() {
+	for (EditorInspectorCategory *card : cards) {
+		if (card->get_changed_count() > 0) {
+			card->set_folded(false);
+		}
+	}
+
 	HashSet<EditorInspectorSection *> sections_to_unfold[2];
 	for (EditorInspectorSection *E : sections) {
 		if (E->has_revertable_properties()) {
@@ -6605,6 +6626,24 @@ void EditorInspector::register_members() {
 // The Changed filter lists a setting only once it differs from its default.
 bool EditorInspector::_is_filtered_unchanged(Object *in_object, const StringName &in_property) const {
 	return show_only_changed && !EditorPropertyRevert::can_property_revert(in_object, in_property);
+}
+
+// A group's on/off switch is listed whenever a setting it covers is. The
+// group ends at the next header of a kind in the given flags.
+bool EditorInspector::_is_needed_switch(Object *in_object, const List<PropertyInfo>::Element *in_switch, const String &in_prefix, uint32_t in_ends) const {
+	if (in_switch->get().hint != PROPERTY_HINT_GROUP_ENABLE) {
+		return false;
+	}
+	for (const List<PropertyInfo>::Element *next = in_switch->next(); next; next = next->next()) {
+		const PropertyInfo &property = next->get();
+		if ((property.usage & in_ends) || !property.name.begins_with(in_prefix)) {
+			break;
+		}
+		if ((property.usage & PROPERTY_USAGE_EDITOR) && !_is_filtered_unchanged(in_object, property.name)) {
+			return true;
+		}
+	}
+	return false;
 }
 
 void EditorInspector::set_show_only_changed(bool in_only_changed) {

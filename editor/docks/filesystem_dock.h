@@ -352,7 +352,7 @@ private:
 
 	void _folder_color_index_pressed(int in_index, PopupMenu *in_menu);
 	void _file_and_folders_fill_popup(PopupMenu *in_popup, const Vector<String> &in_paths, bool in_display_path_dependent_options = true, bool in_show_expand_options = true);
-	void _add_create_options(PopupMenu *in_popup, const String &in_base_folder);
+	void _add_create_options(PopupMenu *in_popup, const String &in_base_folder, const String &in_plugin_folder = "res://");
 	void _tree_rmb_select(const Vector2 &in_pos_arg, MouseButton in_button);
 	void _file_list_item_clicked(int in_item, const Vector2 &in_pos_arg, MouseButton in_mouse_button_index);
 	void _file_list_empty_clicked(const Vector2 &in_pos_arg, MouseButton in_mouse_button_index);

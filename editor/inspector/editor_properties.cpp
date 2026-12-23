@@ -1165,6 +1165,7 @@ EditorPropertyLayersGrid::EditorPropertyLayersGrid() {
 	layer_rename->add_item(TTR("Rename Layer"), 0);
 	add_child(layer_rename);
 	layer_rename->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyLayersGrid::_rename_pressed));
+	set_focus_mode(FOCUS_ALL);
 }
 
 void EditorPropertyLayersGrid::set_read_only(bool in_read_only) {
@@ -1190,6 +1191,9 @@ void EditorPropertyLayersGrid::_update_hovered(const Point2 &in_position) {
 	const uint32_t layer = _get_dot_at(in_position);
 	if (layer != hovered_index) {
 		hovered_index = layer;
+		if (layer != HOVERED_INDEX_NONE) {
+			cursor_index = layer;
+		}
 		queue_redraw();
 	}
 }
@@ -1220,8 +1224,56 @@ void EditorPropertyLayersGrid::_update_flag(bool in_replace_arg) {
 	queue_redraw();
 }
 
+// How far an arrow press moves the cursor. Zero for any other event.
+int EditorPropertyLayersGrid::_get_key_step(const Ref<InputEvent> &in_event) const {
+	const int forward = is_layout_rtl() ? -1 : 1;
+	if (in_event->is_action_pressed(CACHED_NAME("ui_right"), true)) {
+		return forward;
+	}
+	if (in_event->is_action_pressed(CACHED_NAME("ui_left"), true)) {
+		return -forward;
+	}
+	if (in_event->is_action_pressed(CACHED_NAME("ui_down"), true)) {
+		return _get_dots_per_row();
+	}
+	return in_event->is_action_pressed(CACHED_NAME("ui_up"), true) ? -_get_dots_per_row() : 0;
+}
+
+// Arrows move the cursor and accept toggles the disc under it. An arrow that
+// would leave the discs is left to move the focus on.
+bool EditorPropertyLayersGrid::_key_input(const Ref<InputEvent> &in_event) {
+	const bool accept = in_event->is_action_pressed(CACHED_NAME("ui_accept"));
+	const int step = _get_key_step(in_event);
+	const int to = int(cursor_index) + step;
+	if ((!accept && step == 0) || to < 0 || to >= int(layer_count)) {
+		return false;
+	}
+	cursor_index = to;
+	hovered_index = to;
+	if (accept) {
+		const Ref<InputEventWithModifiers> held = in_event;
+		_update_flag(held.is_valid() && held->is_command_or_control_pressed());
+	}
+	_describe_cursor();
+	queue_redraw();
+	return true;
+}
+
+// A screen reader reads the layer under the cursor and whether it is on.
+void EditorPropertyLayersGrid::_describe_cursor() {
+	if (cursor_index >= uint32_t(tooltips.size())) {
+		return;
+	}
+	const bool on = value & (1u << cursor_index);
+	set_accessibility_name(vformat(on ? TTR("%s, on") : TTR("%s, off"), tooltips[cursor_index].get_slicec('\n', 0)));
+}
+
 void EditorPropertyLayersGrid::gui_input(const Ref<InputEvent> &in_ev) {
 	if (read_only) {
+		return;
+	}
+	if (_key_input(in_ev)) {
+		accept_event();
 		return;
 	}
 	const Ref<InputEventMouseMotion> mm = in_ev;
@@ -1265,6 +1317,16 @@ void EditorPropertyLayersGrid::_notification(int in_what) {
 			for (uint32_t i = 0; i < layer_count; i++) {
 				const Rect2 rect = get_dot_rect(i);
 				_draw_layer_disc(this, { rect.get_center(), rect.size.x / 2, int(i + 1), bool(value & (1u << i)), i == hovered_index });
+				if (i == cursor_index && has_focus(true)) {
+					draw_arc(rect.get_center(), rect.size.x / 2 + EDSCALE_RND(2), 0, Math::TAU, 32, get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor)), EDSCALE_RND(2), true);
+				}
+			}
+		} break;
+
+		// A keyboard user needs to see where they start.
+		case NOTIFICATION_FOCUS_ENTER: {
+			if (has_focus(true)) {
+				_describe_cursor();
 			}
 		} break;
 
@@ -1359,7 +1421,10 @@ void EditorPropertyLayers::_open_picker() {
 	picker->reset_size();
 	const Rect2 row = chips->get_screen_rect();
 	picker->set_position(Point2(row.get_end().x - picker->get_contents_minimum_size().x, row.get_end().y));
+	// Keyboard users land on the discs. A click leaves the focus ring hidden.
+	const Control *opener = get_viewport()->gui_get_focus_owner();
 	picker->popup();
+	grid->grab_focus(opener == nullptr || !opener->has_focus(true));
 }
 
 // All and None leave any bits past the listed layers as they are.
