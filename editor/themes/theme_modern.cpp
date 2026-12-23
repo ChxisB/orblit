@@ -352,15 +352,15 @@ static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorP
 	in_theme->set_type_variation("HeaderRow", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderRow", row);
 
-	// The assistant stays quiet beside Play. It only takes a fill under the pointer.
+	// The panel buttons stay quiet beside Play. They only take a fill under the pointer.
 	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::HEADER_RADIUS), 0);
 	const Ref<StyleBoxFlat> quiet_hover = _box(in_palette.raised, Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::HEADER_RADIUS), 0);
-	in_theme->set_type_variation("HeaderAssistantButton", "Button");
-	_set_button_states(in_theme, "HeaderAssistantButton", quiet, quiet_hover, quiet_hover);
-	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_normal_color", "icon_focus_color" }, in_palette.text_soft);
-	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_hover_color" }, in_palette.text);
-	// The button holds the chat open, so it takes the accent while it is down.
-	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.accent);
+	in_theme->set_type_variation("HeaderPanelButton", "Button");
+	_set_button_states(in_theme, "HeaderPanelButton", quiet, quiet_hover, quiet_hover);
+	_set_color_set(in_theme, "HeaderPanelButton", { "icon_normal_color", "icon_focus_color" }, in_palette.text_soft);
+	_set_color_set(in_theme, "HeaderPanelButton", { "icon_hover_color" }, in_palette.text);
+	// A button holds its panel open, so it takes the accent while it is down.
+	_set_color_set(in_theme, "HeaderPanelButton", { "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.accent);
 }
 
 // The name in the corner is a button in plain clothes, so a press opens the about box.
@@ -681,12 +681,12 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	in_theme->set_type_variation("CenterIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
 
-	// The chat is an island of its own at the far right. It has no tab bar, so all four corners are round.
-	Ref<StyleBoxFlat> chat = _box(palette.panel, palette.line, island_radius, 0);
-	chat->set_border_width_all(edge_width);
-	chat->set_content_margin_all(EDSCALE_RND(12));
-	in_theme->set_type_variation("ChatIsland", "PanelContainer");
-	in_theme->set_stylebox(SCENE_NAME(panel), "ChatIsland", chat);
+	// A side panel is an island of its own at the far right. It has no tab bar, so all four corners are round.
+	Ref<StyleBoxFlat> side = _box(palette.panel, palette.line, island_radius, 0);
+	side->set_border_width_all(edge_width);
+	side->set_content_margin_all(EDSCALE_RND(12));
+	in_theme->set_type_variation("SideIsland", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "SideIsland", side);
 
 	// The bottom bar is its own island. The open panel and the tab strip share the panel colour.
 	Ref<StyleBoxFlat> bottom_bar = _box(palette.panel, palette.line, island_radius, 8);
