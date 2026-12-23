@@ -3,12 +3,12 @@
 
 #include "csg_shape.h"
 
+#include "csg_boolean.h"
+#include "csg_mesh.h"
+
 #include "core/config/engine.h"
-#include "core/containers/local_vector.h"
-#include "core/math/geometry_planar.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
-#include "scene/resources/mesh_tools.h"
 #include "scene/resources/navigation_mesh.h"
 #include "scene/resources/spatial/navigation_mesh_source_geometry_data_spatial.h"
 #include "scene/stage/stage.h"
@@ -18,17 +18,9 @@
 #include "systems/rendering/rendering_system.h" // Only used for debug collision shapes.
 #endif // PHYSICS_SPATIAL_DISABLED
 
-#ifdef DEV_ENABLED
-#include "core/io/json.h"
-#endif // DEV_ENABLED
-
 #ifndef NAVIGATION_SPATIAL_DISABLED
 #include "systems/navigation_spatial/navigation_system_spatial.h"
 #endif // NAVIGATION_SPATIAL_DISABLED
-
-#include <manifold/manifold.h>
-
-#include <cfloat> // FLT_EPSILON
 
 #ifndef NAVIGATION_SPATIAL_DISABLED
 Callable CSGShape3D::_navmesh_source_geometry_parsing_callback;
@@ -74,32 +66,44 @@ void CSGShape3D::set_use_collision(bool in_enable) {
 	if (use_collision == in_enable) {
 		return;
 	}
-
 	use_collision = in_enable;
-
 	if (!is_inside_stage() || !is_root_shape()) {
 		return;
 	}
-
 	if (use_collision) {
-		root_collision_shape.instantiate();
-		root_collision_body = PhysicsSystem3D::get_singleton()->body_create();
-		PhysicsSystem3D::get_singleton()->body_set_mode(root_collision_body, PS3DE::BODY_MODE_STATIC);
-		PhysicsSystem3D::get_singleton()->body_set_state(root_collision_body, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
-		PhysicsSystem3D::get_singleton()->body_add_shape(root_collision_body, root_collision_shape->get_rid());
-		PhysicsSystem3D::get_singleton()->body_set_space(root_collision_body, get_world_3d()->get_space());
-		PhysicsSystem3D::get_singleton()->body_attach_object_instance_id(root_collision_body, get_instance_id());
-		set_collision_layer(collision_layer);
-		set_collision_mask(collision_mask);
-		set_collision_priority(collision_priority);
-		_make_dirty(); //force update
+		_create_collision_body();
 	} else {
-		PhysicsSystem3D::get_singleton()->free_rid(root_collision_body);
-		root_collision_body = RID();
-		root_collision_shape.unref();
+		_free_collision_body();
 	}
 	notify_property_list_changed();
 	update_gizmos();
+}
+
+void CSGShape3D::_create_collision_body() {
+	PhysicsSystem3D *physics = PhysicsSystem3D::get_singleton();
+	root_collision_shape.instantiate();
+	root_collision_body = physics->body_create();
+	physics->body_set_mode(root_collision_body, PS3DE::BODY_MODE_STATIC);
+	physics->body_set_state(root_collision_body, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
+	physics->body_add_shape(root_collision_body, root_collision_shape->get_rid());
+	physics->body_set_space(root_collision_body, get_world_3d()->get_space());
+	physics->body_attach_object_instance_id(root_collision_body, get_instance_id());
+	set_collision_layer(collision_layer);
+	set_collision_mask(collision_mask);
+	set_collision_priority(collision_priority);
+	debug_shape_old_transform = get_global_transform();
+	// The update fills the shape with faces.
+	_make_dirty();
+}
+
+void CSGShape3D::_free_collision_body() {
+	if (!root_collision_body.is_valid()) {
+		return;
+	}
+	PhysicsSystem3D::get_singleton()->free_rid(root_collision_body);
+	root_collision_body = RID();
+	root_collision_shape.unref();
+	_clear_debug_collision_shape();
 }
 
 bool CSGShape3D::is_using_collision() const {
@@ -128,40 +132,29 @@ uint32_t CSGShape3D::get_collision_mask() const {
 	return collision_mask;
 }
 
+static uint32_t _csg_with_bit(uint32_t in_bits, int in_number, bool in_value) {
+	const uint32_t bit = 1u << (in_number - 1);
+	return in_value ? in_bits | bit : in_bits & ~bit;
+}
+
 void CSGShape3D::set_collision_layer_value(int in_layer_number, bool in_value) {
-	RETURN_IF_MSG(in_layer_number < 1, "Collision layer number must be between 1 and 32 inclusive.");
-	RETURN_IF_MSG(in_layer_number > 32, "Collision layer number must be between 1 and 32 inclusive.");
-	uint32_t layer = get_collision_layer();
-	if (in_value) {
-		layer |= 1 << (in_layer_number - 1);
-	} else {
-		layer &= ~(1 << (in_layer_number - 1));
-	}
-	set_collision_layer(layer);
+	RETURN_IF_MSG(in_layer_number < 1 || in_layer_number > 32, "Collision layer number must be between 1 and 32 inclusive.");
+	set_collision_layer(_csg_with_bit(collision_layer, in_layer_number, in_value));
 }
 
 bool CSGShape3D::get_collision_layer_value(int in_layer_number) const {
-	RETURN_VALUE_IF_MSG(in_layer_number < 1, false, "Collision layer number must be between 1 and 32 inclusive.");
-	RETURN_VALUE_IF_MSG(in_layer_number > 32, false, "Collision layer number must be between 1 and 32 inclusive.");
-	return get_collision_layer() & (1 << (in_layer_number - 1));
+	RETURN_VALUE_IF_MSG(in_layer_number < 1 || in_layer_number > 32, false, "Collision layer number must be between 1 and 32 inclusive.");
+	return collision_layer & (1u << (in_layer_number - 1));
 }
 
 void CSGShape3D::set_collision_mask_value(int in_layer_number, bool in_value) {
-	RETURN_IF_MSG(in_layer_number < 1, "Collision layer number must be between 1 and 32 inclusive.");
-	RETURN_IF_MSG(in_layer_number > 32, "Collision layer number must be between 1 and 32 inclusive.");
-	uint32_t mask = get_collision_mask();
-	if (in_value) {
-		mask |= 1 << (in_layer_number - 1);
-	} else {
-		mask &= ~(1 << (in_layer_number - 1));
-	}
-	set_collision_mask(mask);
+	RETURN_IF_MSG(in_layer_number < 1 || in_layer_number > 32, "Collision layer number must be between 1 and 32 inclusive.");
+	set_collision_mask(_csg_with_bit(collision_mask, in_layer_number, in_value));
 }
 
 bool CSGShape3D::get_collision_mask_value(int in_layer_number) const {
-	RETURN_VALUE_IF_MSG(in_layer_number < 1, false, "Collision layer number must be between 1 and 32 inclusive.");
-	RETURN_VALUE_IF_MSG(in_layer_number > 32, false, "Collision layer number must be between 1 and 32 inclusive.");
-	return get_collision_mask() & (1 << (in_layer_number - 1));
+	RETURN_VALUE_IF_MSG(in_layer_number < 1 || in_layer_number > 32, false, "Collision layer number must be between 1 and 32 inclusive.");
+	return collision_mask & (1u << (in_layer_number - 1));
 }
 
 RID CSGShape3D::_get_root_collision_instance() const {
@@ -210,322 +203,64 @@ bool CSGShape3D::is_root_shape() const {
 }
 
 void CSGShape3D::_make_dirty(bool in_parent_removing) {
-#ifndef PHYSICS_SPATIAL_DISABLED
-	if ((in_parent_removing || is_root_shape()) && !dirty) {
-		member_callable(this, &CSGShape3D::update_shape).call_deferred(); // Must be deferred; otherwise, is_root_shape() will use the previous parent.
+	// Deferred, because is_root_shape() still sees the previous parent here.
+	// A removed shape may be dirty already with nothing queued.
+	if (in_parent_removing || (is_root_shape() && !dirty)) {
+		member_callable(this, &CSGShape3D::update_shape).call_deferred();
 	}
-#endif // PHYSICS_SPATIAL_DISABLED
-
 	if (!is_root_shape()) {
 		parent_shape->_make_dirty();
 	}
-#ifndef PHYSICS_SPATIAL_DISABLED
-	else if (!dirty) {
-		member_callable(this, &CSGShape3D::update_shape).call_deferred();
-	}
-#endif // PHYSICS_SPATIAL_DISABLED
-
 	dirty = true;
 }
 
-enum ManifoldProperty {
-	MANIFOLD_PROPERTY_POSITION_X = 0,
-	MANIFOLD_PROPERTY_POSITION_Y,
-	MANIFOLD_PROPERTY_POSITION_Z,
-	MANIFOLD_PROPERTY_INVERT,
-	MANIFOLD_PROPERTY_SMOOTH_GROUP,
-	MANIFOLD_PROPERTY_UV_X_0,
-	MANIFOLD_PROPERTY_UV_Y_0,
-	MANIFOLD_PROPERTY_MAX
-};
-
-static void _unpack_manifold(
-		const manifold::Manifold &in_manifold,
-		const HashMap<int32_t, Ref<Material>> &in_mesh_materials,
-		CSGBrush *out_mesh_merge) {
-	manifold::MeshGL64 mesh = in_manifold.GetMeshGL64();
-
-	constexpr int32_t order[3] = { 0, 2, 1 };
-
-	for (size_t run_i = 0; run_i < mesh.runIndex.size() - 1; run_i++) {
-		uint32_t original_id = -1;
-		if (run_i < mesh.runOriginalID.size()) {
-			original_id = mesh.runOriginalID[run_i];
-		}
-
-		Ref<Material> material;
-		if (in_mesh_materials.has(original_id)) {
-			material = in_mesh_materials[original_id];
-		}
-		// Find or reserve a material ID in the brush.
-		int32_t material_id = out_mesh_merge->materials.find(material);
-		if (material_id == -1) {
-			material_id = out_mesh_merge->materials.size();
-			out_mesh_merge->materials.push_back(material);
-		}
-
-		size_t begin = mesh.runIndex[run_i];
-		size_t end = mesh.runIndex[run_i + 1];
-		for (size_t vert_i = begin; vert_i < end; vert_i += 3) {
-			CSGBrush::Face face;
-			face.material = material_id;
-			int32_t first_property_index = mesh.triVerts[vert_i + order[0]];
-			face.smooth = mesh.vertProperties[first_property_index * mesh.numProp + MANIFOLD_PROPERTY_SMOOTH_GROUP] > 0.5f;
-			face.invert = mesh.vertProperties[first_property_index * mesh.numProp + MANIFOLD_PROPERTY_INVERT] > 0.5f;
-
-			for (int32_t tri_order_i = 0; tri_order_i < 3; tri_order_i++) {
-				int32_t property_i = mesh.triVerts[vert_i + order[tri_order_i]];
-				RETURN_IF_MSG(property_i * mesh.numProp >= mesh.vertProperties.size(), "Invalid index into vertex properties");
-				face.vertices[tri_order_i] = Vector3(
-						mesh.vertProperties[property_i * mesh.numProp + MANIFOLD_PROPERTY_POSITION_X],
-						mesh.vertProperties[property_i * mesh.numProp + MANIFOLD_PROPERTY_POSITION_Y],
-						mesh.vertProperties[property_i * mesh.numProp + MANIFOLD_PROPERTY_POSITION_Z]);
-				face.uvs[tri_order_i] = Vector2(
-						mesh.vertProperties[property_i * mesh.numProp + MANIFOLD_PROPERTY_UV_X_0],
-						mesh.vertProperties[property_i * mesh.numProp + MANIFOLD_PROPERTY_UV_Y_0]);
-			}
-			out_mesh_merge->faces.push_back(face);
+static AABB _csg_bounds(const CSGBrush &in_brush) {
+	if (in_brush.faces.is_empty()) {
+		return AABB();
+	}
+	AABB bounds(in_brush.faces[0].vertices[0], Vector3());
+	for (const CSGBrush::Face &face : in_brush.faces) {
+		for (const Vector3 &vertex : face.vertices) {
+			bounds.expand_to(vertex);
 		}
 	}
-
-	out_mesh_merge->_regen_face_aabbs();
+	return bounds;
 }
 
-#ifdef DEV_ENABLED
-static String _export_meshgl_as_json(const manifold::MeshGL64 &in_mesh) {
-	Dictionary mesh_dict;
-	mesh_dict["numProp"] = in_mesh.numProp;
-
-	Array vert_properties;
-	for (const double &val : in_mesh.vertProperties) {
-		vert_properties.append(val);
+// This shape's own brush, combined with every visible child in order.
+CSGBrush *CSGShape3D::_combine_brushes() {
+	CSGBrush *own = _build_brush();
+	RETURN_VALUE_IF_NULL_MSG(own, nullptr, "Cannot build CSGBrush.");
+	CSGBooleanChain chain(*own, get_operation());
+	heap_delete(own);
+	for (int i = 0; i < get_child_count(); i++) {
+		CSGShape3D *child = Object::cast_to<CSGShape3D>(get_child(i));
+		if (!child || !child->is_visible()) {
+			continue;
+		}
+		const CSGBrush *child_brush = child->_get_brush();
+		if (!child_brush) {
+			continue;
+		}
+		CSGBrush placed;
+		placed.copy_from(*child_brush, child->get_transform());
+		chain.add(placed, child->get_operation());
 	}
-	mesh_dict["vertProperties"] = vert_properties;
-
-	Array tri_verts;
-	for (const uint64_t &val : in_mesh.triVerts) {
-		tri_verts.append(val);
-	}
-	mesh_dict["triVerts"] = tri_verts;
-
-	Array merge_from_vert;
-	for (const uint64_t &val : in_mesh.mergeFromVert) {
-		merge_from_vert.append(val);
-	}
-	mesh_dict["mergeFromVert"] = merge_from_vert;
-
-	Array merge_to_vert;
-	for (const uint64_t &val : in_mesh.mergeToVert) {
-		merge_to_vert.append(val);
-	}
-	mesh_dict["mergeToVert"] = merge_to_vert;
-
-	Array run_index;
-	for (const uint64_t &val : in_mesh.runIndex) {
-		run_index.append(val);
-	}
-	mesh_dict["runIndex"] = run_index;
-
-	Array run_original_id;
-	for (const uint32_t &val : in_mesh.runOriginalID) {
-		run_original_id.append(val);
-	}
-	mesh_dict["runOriginalID"] = run_original_id;
-
-	Array run_transform;
-	for (const double &val : in_mesh.runTransform) {
-		run_transform.append(val);
-	}
-	mesh_dict["runTransform"] = run_transform;
-
-	Array face_id;
-	for (const uint64_t &val : in_mesh.faceID) {
-		face_id.append(val);
-	}
-	mesh_dict["faceID"] = face_id;
-
-	Array halfedge_tangent;
-	for (const double &val : in_mesh.halfedgeTangent) {
-		halfedge_tangent.append(val);
-	}
-	mesh_dict["halfedgeTangent"] = halfedge_tangent;
-
-	mesh_dict["tolerance"] = in_mesh.tolerance;
-
-	String json_string = JSON::stringify(mesh_dict);
-	return json_string;
+	return chain.build();
 }
-#endif // DEV_ENABLED
-
-static void _pack_manifold(
-		const CSGBrush *const in_mesh_merge,
-		manifold::Manifold &out_manifold,
-		HashMap<int32_t, Ref<Material>> &in_mesh_materials,
-		CSGShape3D *in_csg_shape) {
-	RETURN_IF_NULL_MSG(in_mesh_merge, "p_mesh_merge is null");
-	RETURN_IF_NULL_MSG(in_csg_shape, "p_shape is null");
-	HashMap<uint32_t, Vector<CSGBrush::Face>> faces_by_material;
-	for (int face_i = 0; face_i < in_mesh_merge->faces.size(); face_i++) {
-		const CSGBrush::Face &face = in_mesh_merge->faces[face_i];
-		faces_by_material[face.material].push_back(face);
-	}
-
-	manifold::MeshGL64 mesh;
-	mesh.numProp = MANIFOLD_PROPERTY_MAX;
-	mesh.runOriginalID.reserve(faces_by_material.size());
-	mesh.runIndex.reserve(faces_by_material.size() + 1);
-	mesh.vertProperties.reserve(in_mesh_merge->faces.size() * 3 * MANIFOLD_PROPERTY_MAX);
-
-	// Make a run of triangles for each material.
-	for (const KeyValue<uint32_t, Vector<CSGBrush::Face>> &E : faces_by_material) {
-		const uint32_t material_id = E.key;
-		const Vector<CSGBrush::Face> &faces = E.value;
-		mesh.runIndex.push_back(mesh.triVerts.size());
-
-		// Associate the material with an ID.
-		uint32_t reserved_id = out_manifold.ReserveIDs(1);
-		mesh.runOriginalID.push_back(reserved_id);
-		Ref<Material> material;
-		if (material_id < in_mesh_merge->materials.size()) {
-			material = in_mesh_merge->materials[material_id];
-		}
-
-		in_mesh_materials.insert(reserved_id, material);
-		for (const CSGBrush::Face &face : faces) {
-			for (int32_t tri_order_i = 0; tri_order_i < 3; tri_order_i++) {
-				constexpr int32_t order[3] = { 0, 2, 1 };
-				int i = order[tri_order_i];
-
-				mesh.triVerts.push_back(mesh.vertProperties.size() / MANIFOLD_PROPERTY_MAX);
-
-				size_t begin = mesh.vertProperties.size();
-				mesh.vertProperties.resize(mesh.vertProperties.size() + MANIFOLD_PROPERTY_MAX);
-				// Add the vertex properties.
-				// Use CSGBrush constants rather than push_back for clarity.
-				double *vert = &mesh.vertProperties[begin];
-				vert[MANIFOLD_PROPERTY_POSITION_X] = face.vertices[i].x;
-				vert[MANIFOLD_PROPERTY_POSITION_Y] = face.vertices[i].y;
-				vert[MANIFOLD_PROPERTY_POSITION_Z] = face.vertices[i].z;
-				vert[MANIFOLD_PROPERTY_UV_X_0] = face.uvs[i].x;
-				vert[MANIFOLD_PROPERTY_UV_Y_0] = face.uvs[i].y;
-				vert[MANIFOLD_PROPERTY_SMOOTH_GROUP] = face.smooth ? 1.0f : 0.0f;
-				vert[MANIFOLD_PROPERTY_INVERT] = face.invert ? 1.0f : 0.0f;
-			}
-		}
-	}
-	// runIndex needs an explicit end value.
-	mesh.runIndex.push_back(mesh.triVerts.size());
-	mesh.tolerance = 2 * FLT_EPSILON;
-	RETURN_IF_MSG(mesh.vertProperties.size() % mesh.numProp != 0, "Invalid vertex properties size.");
-	mesh.Merge();
-#ifdef DEV_ENABLED
-	print_verbose(_export_meshgl_as_json(mesh));
-#endif // DEV_ENABLED
-	out_manifold = manifold::Manifold(mesh);
-}
-
-struct ManifoldOperation {
-	manifold::Manifold manifold;
-	manifold::OpType operation;
-	static manifold::OpType convert_csg_op(CSGShape3D::Operation op) {
-		switch (op) {
-			case CSGShape3D::OPERATION_SUBTRACTION:
-				return manifold::OpType::Subtract;
-			case CSGShape3D::OPERATION_INTERSECTION:
-				return manifold::OpType::Intersect;
-			default:
-				return manifold::OpType::Add;
-		}
-	}
-	ManifoldOperation() :
-			operation(manifold::OpType::Add) {}
-	ManifoldOperation(const manifold::Manifold &m, manifold::OpType op) :
-			manifold(m), operation(op) {}
-};
 
 CSGBrush *CSGShape3D::_get_brush() {
 	if (!dirty) {
 		return brush;
 	}
 	heap_delete(brush);
+	// Cleared first, because a child's warning check reads it while combining.
 	brush = nullptr;
-	CSGBrush *n = _build_brush();
-	HashMap<int32_t, Ref<Material>> mesh_materials;
-	manifold::Manifold root_manifold;
-	_pack_manifold(n, root_manifold, mesh_materials, this);
-	manifold::OpType current_op = ManifoldOperation::convert_csg_op(get_operation());
-	std::vector<manifold::Manifold> manifolds;
-	manifolds.push_back(root_manifold);
-	for (int i = 0; i < get_child_count(); i++) {
-		CSGShape3D *child = Object::cast_to<CSGShape3D>(get_child(i));
-		if (!child || !child->is_visible()) {
-			continue;
-		}
-		CSGBrush *child_brush = child->_get_brush();
-		if (!child_brush) {
-			continue;
-		}
-		CSGBrush transformed_brush;
-		transformed_brush.copy_from(*child_brush, child->get_transform());
-		manifold::Manifold child_manifold;
-		_pack_manifold(&transformed_brush, child_manifold, mesh_materials, child);
-		manifold::OpType child_operation = ManifoldOperation::convert_csg_op(child->get_operation());
-		if (child_operation != current_op) {
-			manifold::Manifold result = manifold::Manifold::BatchBoolean(manifolds, current_op);
-			manifolds.clear();
-			manifolds.push_back(result);
-			current_op = child_operation;
-		}
-		manifolds.push_back(child_manifold);
-	}
-	if (!manifolds.empty()) {
-		manifold::Manifold manifold_result = manifold::Manifold::BatchBoolean(manifolds, current_op);
-		heap_delete(n);
-		n = heap_new(CSGBrush);
-		_unpack_manifold(manifold_result, mesh_materials, n);
-	}
-	AABB aabb;
-	if (n && !n->faces.is_empty()) {
-		aabb.position = n->faces[0].vertices[0];
-		for (const CSGBrush::Face &face : n->faces) {
-			for (int i = 0; i < 3; ++i) {
-				aabb.expand_to(face.vertices[i]);
-			}
-		}
-	}
-	node_aabb = aabb;
-	brush = n;
+	brush = _combine_brushes();
+	node_aabb = brush ? _csg_bounds(*brush) : AABB();
 	dirty = false;
 	update_configuration_warnings();
 	return brush;
-}
-
-static void _generate_tangents_unindexed(float *in_tangents_arg, size_t in_count, const Vector3 *in_positions, const Vector3 *in_normals, const Vector2 *in_uvs) {
-	RETURN_IF(in_count % 3 != 0);
-
-	if (in_count == 0) {
-		return;
-	}
-
-	// We can't operate on input arrays directly because in double-precision builds, vectors use double components
-	// So we convert the inputs to single precision floats before generating tangents.
-	LocalVector<MeshTools::TangentVertex> tangent_vertices;
-	tangent_vertices.resize(in_count);
-
-	for (size_t i = 0; i < in_count; i++) {
-		MeshTools::TangentVertex &tangent_vertex = tangent_vertices[i];
-
-		tangent_vertex.position[0] = in_positions[i].x;
-		tangent_vertex.position[1] = in_positions[i].y;
-		tangent_vertex.position[2] = in_positions[i].z;
-		tangent_vertex.normal[0] = in_normals[i].x;
-		tangent_vertex.normal[1] = in_normals[i].y;
-		tangent_vertex.normal[2] = in_normals[i].z;
-		tangent_vertex.uv[0] = in_uvs[i].x;
-		tangent_vertex.uv[1] = in_uvs[i].y;
-	}
-
-	MeshTools::generate_tangents(in_tangents_arg, tangent_vertices);
 }
 
 void CSGShape3D::update_shape() {
@@ -534,287 +269,19 @@ void CSGShape3D::update_shape() {
 	}
 
 	set_base(RID());
-	root_mesh.unref(); //byebye root mesh
+	root_mesh.unref();
 
-	CSGBrush *n = _get_brush();
-	RETURN_IF_NULL_MSG(n, "Cannot get CSGBrush.");
+	const CSGBrush *built = _get_brush();
+	RETURN_IF_NULL_MSG(built, "Cannot get CSGBrush.");
 
-	Vector<int> face_count;
-	face_count.resize(n->materials.size() + 1);
-	face_count.fill(0);
-
-	Vector<ShapeUpdateSurface> surfaces;
-	surfaces.resize(face_count.size());
-
-	if (autosmooth) {
-		_build_surfaces_smoothed(n, surfaces, face_count);
-	} else {
-		_build_surfaces_default(n, surfaces, face_count);
-	}
-
-	root_mesh.instantiate();
-	//create surfaces
-
-	for (int i = 0; i < surfaces.size(); i++) {
-		// calculate tangents for this surface
-		if (calculate_tangents) {
-			ShapeUpdateSurface &surface = surfaces.write[i];
-
-			_generate_tangents_unindexed(surface.tansw, surface.vertices.size(), surface.verticesw, surface.normalsw, surface.uvsw);
-		}
-
-		if (surfaces[i].last_added == 0) {
-			continue;
-		}
-
-		// and convert to surface array
-		Array array;
-		array.resize(Mesh::ARRAY_MAX);
-
-		array[Mesh::ARRAY_VERTEX] = surfaces[i].vertices;
-		array[Mesh::ARRAY_NORMAL] = surfaces[i].normals;
-		array[Mesh::ARRAY_TEX_UV] = surfaces[i].uvs;
-		if (calculate_tangents) {
-			array[Mesh::ARRAY_TANGENT] = surfaces[i].tans;
-		}
-
-		int idx = root_mesh->get_surface_count();
-		root_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, array);
-		root_mesh->surface_set_material(idx, surfaces[i].material);
-	}
-
+	root_mesh = csg_build_mesh(*built, { autosmooth, smoothing_angle, calculate_tangents });
+	RETURN_IF(root_mesh.is_null());
 	set_base(root_mesh->get_rid());
-
 	update_gizmos();
 
 #ifndef PHYSICS_SPATIAL_DISABLED
 	_update_collision_faces();
 #endif // PHYSICS_SPATIAL_DISABLED
-}
-
-void CSGShape3D::_build_surfaces_smoothed(CSGBrush *in_brush, Vector<CSGShape3D::ShapeUpdateSurface> &out_surfaces, Vector<int> &out_face_count) {
-	Vector<Vector3> smooth_faces;
-	LocalVector<Vector3> smooth_vertex;
-	smooth_faces.resize(in_brush->faces.size());
-	smooth_vertex.resize(in_brush->faces.size() * 3);
-
-	Vector3 *smooth_faces_ptrw = smooth_faces.ptrw();
-	int *face_count_ptrw = out_face_count.ptrw();
-
-	for (int i = 0; i < in_brush->faces.size(); i++) {
-		int mat = in_brush->faces[i].material;
-		CONTINUE_IF(mat < -1 || mat >= out_face_count.size());
-		int idx = mat == -1 ? out_face_count.size() - 1 : mat;
-
-		Plane p(in_brush->faces[i].vertices[0], in_brush->faces[i].vertices[1], in_brush->faces[i].vertices[2]);
-
-		smooth_faces_ptrw[i] = p.normal;
-		// Not sure if resize populates the LocalVector.
-		smooth_vertex[i * 3 + 0] = Vector3(p.normal);
-		smooth_vertex[i * 3 + 1] = Vector3(p.normal);
-		smooth_vertex[i * 3 + 2] = Vector3(p.normal);
-		// We could use a AHashMap Vector3, int to store the number of connections of each vertex position and end the loop earlier. But I'm not sure if the performance gains outweigh the cost.
-		face_count_ptrw[idx]++;
-	}
-
-	const Vector3 *smooth_faces_ptr = smooth_faces.ptr();
-	const int smooth_faces_size = smooth_faces.size();
-
-	// We could add a `use_groups` property later to only apply autosmooth on smooth faces or respect smoothing groups in some way.
-	if (smoothing_angle > 0.1) {
-		float smooth_angle_rad = Math::cos(Math::deg_to_rad(smoothing_angle));
-		for (int i = 0; i < smooth_faces_size; i++) {
-			for (int k = 0; k < 3; k++) {
-				int curr_vert = i * 3 + k;
-				// Skip the other vertices of the face as they will never occupy the same position.
-				Vector3 vert_a = in_brush->faces[i].vertices[k];
-				for (int j = i + 1; j < smooth_faces_size; j++) {
-					// Compare the angles of faces instead of vertices.
-					if (smooth_faces_ptr[i].dot(smooth_faces_ptr[j]) > smooth_angle_rad) {
-						for (int h = 0; h < 3; h++) {
-							Vector3 vert_b = in_brush->faces[j].vertices[h];
-							if (vert_a == vert_b) {
-								int curr_j = j * 3 + h;
-								smooth_vertex[curr_vert] += smooth_faces_ptr[j];
-								smooth_vertex[curr_j] += smooth_faces_ptr[i];
-								// Skip the other 2 vertices as only one vertex of each face can connect with one vertex of other face.
-								break;
-							}
-						}
-					}
-				}
-				smooth_vertex[curr_vert].normalize();
-			}
-		}
-	}
-
-	//create arrays
-	for (int i = 0; i < out_surfaces.size(); i++) {
-		out_surfaces.write[i].vertices.resize(out_face_count[i] * 3);
-		out_surfaces.write[i].normals.resize(out_face_count[i] * 3);
-		out_surfaces.write[i].uvs.resize(out_face_count[i] * 3);
-		if (calculate_tangents) {
-			out_surfaces.write[i].tans.resize(out_face_count[i] * 3 * 4);
-		}
-		out_surfaces.write[i].last_added = 0;
-
-		if (i != out_surfaces.size() - 1) {
-			out_surfaces.write[i].material = in_brush->materials[i];
-		}
-
-		out_surfaces.write[i].verticesw = out_surfaces.write[i].vertices.ptrw();
-		out_surfaces.write[i].normalsw = out_surfaces.write[i].normals.ptrw();
-		out_surfaces.write[i].uvsw = out_surfaces.write[i].uvs.ptrw();
-		if (calculate_tangents) {
-			out_surfaces.write[i].tansw = out_surfaces.write[i].tans.ptrw();
-		}
-	}
-
-	//fill arrays
-	{
-		for (int i = 0; i < in_brush->faces.size(); i++) {
-			int order[3] = { 0, 1, 2 };
-
-			if (in_brush->faces[i].invert) {
-				SWAP(order[1], order[2]);
-			}
-
-			int mat = in_brush->faces[i].material;
-			CONTINUE_IF(mat < -1 || mat >= out_face_count.size());
-			int idx = mat == -1 ? out_face_count.size() - 1 : mat;
-
-			int last = out_surfaces[idx].last_added;
-
-			int face_pos_i = i * 3;
-
-			for (int j = 0; j < 3; j++) {
-				Vector3 v = in_brush->faces[i].vertices[j];
-
-				Vector3 normal = smooth_vertex[face_pos_i + j];
-
-				if (in_brush->faces[i].invert) {
-					normal = -normal;
-				}
-
-				int k = last + order[j];
-				out_surfaces[idx].verticesw[k] = v;
-				out_surfaces[idx].uvsw[k] = in_brush->faces[i].uvs[j];
-				out_surfaces[idx].normalsw[k] = normal;
-
-				if (calculate_tangents) {
-					// zero out our tangents for now
-					k *= 4;
-					out_surfaces[idx].tansw[k++] = 0.0;
-					out_surfaces[idx].tansw[k++] = 0.0;
-					out_surfaces[idx].tansw[k++] = 0.0;
-					out_surfaces[idx].tansw[k++] = 0.0;
-				}
-			}
-
-			out_surfaces.write[idx].last_added += 3;
-		}
-	}
-}
-
-void CSGShape3D::_build_surfaces_default(CSGBrush *in_brush, Vector<CSGShape3D::ShapeUpdateSurface> &out_surfaces, Vector<int> &out_face_count) {
-	AHashMap<Vector3, Vector3> vec_map;
-	vec_map.reserve(in_brush->faces.size() * 3);
-
-	for (int i = 0; i < in_brush->faces.size(); i++) {
-		int mat = in_brush->faces[i].material;
-		CONTINUE_IF(mat < -1 || mat >= out_face_count.size());
-		int idx = mat == -1 ? out_face_count.size() - 1 : mat;
-
-		if (in_brush->faces[i].smooth) {
-			Plane p(in_brush->faces[i].vertices[0], in_brush->faces[i].vertices[1], in_brush->faces[i].vertices[2]);
-
-			for (int j = 0; j < 3; j++) {
-				Vector3 v = in_brush->faces[i].vertices[j];
-				Vector3 *vec = vec_map.getptr(v);
-				if (vec) {
-					*vec += p.normal;
-				} else {
-					vec_map.insert(v, p.normal);
-				}
-			}
-		}
-
-		out_face_count.write[idx]++;
-	}
-
-	//create arrays
-	for (int i = 0; i < out_surfaces.size(); i++) {
-		out_surfaces.write[i].vertices.resize(out_face_count[i] * 3);
-		out_surfaces.write[i].normals.resize(out_face_count[i] * 3);
-		out_surfaces.write[i].uvs.resize(out_face_count[i] * 3);
-		if (calculate_tangents) {
-			out_surfaces.write[i].tans.resize(out_face_count[i] * 3 * 4);
-		}
-		out_surfaces.write[i].last_added = 0;
-
-		if (i != out_surfaces.size() - 1) {
-			out_surfaces.write[i].material = in_brush->materials[i];
-		}
-
-		out_surfaces.write[i].verticesw = out_surfaces.write[i].vertices.ptrw();
-		out_surfaces.write[i].normalsw = out_surfaces.write[i].normals.ptrw();
-		out_surfaces.write[i].uvsw = out_surfaces.write[i].uvs.ptrw();
-		if (calculate_tangents) {
-			out_surfaces.write[i].tansw = out_surfaces.write[i].tans.ptrw();
-		}
-	}
-
-	//fill arrays
-	{
-		for (int i = 0; i < in_brush->faces.size(); i++) {
-			int order[3] = { 0, 1, 2 };
-
-			if (in_brush->faces[i].invert) {
-				SWAP(order[1], order[2]);
-			}
-
-			int mat = in_brush->faces[i].material;
-			CONTINUE_IF(mat < -1 || mat >= out_face_count.size());
-			int idx = mat == -1 ? out_face_count.size() - 1 : mat;
-
-			int last = out_surfaces[idx].last_added;
-
-			Plane p(in_brush->faces[i].vertices[0], in_brush->faces[i].vertices[1], in_brush->faces[i].vertices[2]);
-
-			for (int j = 0; j < 3; j++) {
-				Vector3 v = in_brush->faces[i].vertices[j];
-
-				Vector3 normal = p.normal;
-
-				if (in_brush->faces[i].smooth) {
-					Vector3 *ptr = vec_map.getptr(v);
-					if (ptr) {
-						normal = ptr->normalized();
-					}
-				}
-
-				if (in_brush->faces[i].invert) {
-					normal = -normal;
-				}
-
-				int k = last + order[j];
-				out_surfaces[idx].verticesw[k] = v;
-				out_surfaces[idx].uvsw[k] = in_brush->faces[i].uvs[j];
-				out_surfaces[idx].normalsw[k] = normal;
-
-				if (calculate_tangents) {
-					// zero out our tangents for now
-					k *= 4;
-					out_surfaces[idx].tansw[k++] = 0.0;
-					out_surfaces[idx].tansw[k++] = 0.0;
-					out_surfaces[idx].tansw[k++] = 0.0;
-					out_surfaces[idx].tansw[k++] = 0.0;
-				}
-			}
-
-			out_surfaces.write[idx].last_added += 3;
-		}
-	}
 }
 
 void CSGShape3D::_physics_debug_changed() {
@@ -828,33 +295,22 @@ void CSGShape3D::_physics_debug_changed() {
 }
 
 Ref<ArrayMesh> CSGShape3D::bake_static_mesh() {
-	Ref<ArrayMesh> baked_mesh;
-	if (is_root_shape() && root_mesh.is_valid()) {
-		baked_mesh = root_mesh;
-	}
-	return baked_mesh;
+	return is_root_shape() ? root_mesh : Ref<ArrayMesh>();
 }
 
 #ifndef PHYSICS_SPATIAL_DISABLED
 Vector<Vector3> CSGShape3D::_get_brush_collision_faces() {
 	Vector<Vector3> collision_faces;
-	CSGBrush *n = _get_brush();
-	RETURN_VALUE_IF_NULL_MSG(n, collision_faces, "Cannot get CSGBrush.");
-	collision_faces.resize(n->faces.size() * 3);
-	Vector3 *collision_faces_ptrw = collision_faces.ptrw();
-
-	for (int i = 0; i < n->faces.size(); i++) {
-		int order[3] = { 0, 1, 2 };
-
-		if (n->faces[i].invert) {
-			SWAP(order[1], order[2]);
-		}
-
-		collision_faces_ptrw[i * 3 + 0] = n->faces[i].vertices[order[0]];
-		collision_faces_ptrw[i * 3 + 1] = n->faces[i].vertices[order[1]];
-		collision_faces_ptrw[i * 3 + 2] = n->faces[i].vertices[order[2]];
+	const CSGBrush *built = _get_brush();
+	RETURN_VALUE_IF_NULL_MSG(built, collision_faces, "Cannot get CSGBrush.");
+	collision_faces.resize(built->faces.size() * 3);
+	Vector3 *out = collision_faces.ptrw();
+	for (const CSGBrush::Face &face : built->faces) {
+		// An inverted face winds the other way.
+		*out++ = face.vertices[0];
+		*out++ = face.vertices[face.invert ? 2 : 1];
+		*out++ = face.vertices[face.invert ? 1 : 2];
 	}
-
 	return collision_faces;
 }
 
@@ -869,15 +325,13 @@ void CSGShape3D::_update_collision_faces() {
 }
 
 Ref<ConcavePolygonShape3D> CSGShape3D::bake_collision_shape() {
-	Ref<ConcavePolygonShape3D> baked_collision_shape;
-	if (is_root_shape() && root_collision_shape.is_valid()) {
-		baked_collision_shape.instantiate();
-		baked_collision_shape->set_faces(root_collision_shape->get_faces());
-	} else if (is_root_shape()) {
-		baked_collision_shape.instantiate();
-		baked_collision_shape->set_faces(_get_brush_collision_faces());
+	Ref<ConcavePolygonShape3D> baked;
+	if (!is_root_shape()) {
+		return baked;
 	}
-	return baked_collision_shape;
+	baked.instantiate();
+	baked->set_faces(root_collision_shape.is_valid() ? root_collision_shape->get_faces() : _get_brush_collision_faces());
+	return baked;
 }
 
 bool CSGShape3D::_is_debug_collision_shape_visible() {
@@ -908,7 +362,10 @@ void CSGShape3D::_clear_debug_collision_shape() {
 	}
 }
 
-void CSGShape3D::_on_transform_changed() {
+void CSGShape3D::_sync_collision_transform() {
+	if (use_collision && is_root_shape() && root_collision_body.is_valid()) {
+		PhysicsSystem3D::get_singleton()->body_set_state(root_collision_body, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
+	}
 	if (root_collision_debug_instance.is_valid() && !debug_shape_old_transform.is_equal_approx(get_global_transform())) {
 		debug_shape_old_transform = get_global_transform();
 		RS::get_singleton()->instance_set_transform(root_collision_debug_instance, debug_shape_old_transform);
@@ -921,51 +378,52 @@ AABB CSGShape3D::get_aabb() const {
 }
 
 Vector<Vector3> CSGShape3D::get_brush_faces() {
-	RETURN_VALUE_IF(!is_inside_stage(), Vector<Vector3>());
-	CSGBrush *b = _get_brush();
-	if (!b) {
-		return Vector<Vector3>();
-	}
-
 	Vector<Vector3> faces;
-	int fc = b->faces.size();
-	faces.resize(fc * 3);
-	{
-		Vector3 *w = faces.ptrw();
-		for (int i = 0; i < fc; i++) {
-			w[i * 3 + 0] = b->faces[i].vertices[0];
-			w[i * 3 + 1] = b->faces[i].vertices[1];
-			w[i * 3 + 2] = b->faces[i].vertices[2];
+	RETURN_VALUE_IF(!is_inside_stage(), faces);
+	const CSGBrush *built = _get_brush();
+	if (!built) {
+		return faces;
+	}
+	faces.resize(built->faces.size() * 3);
+	Vector3 *out = faces.ptrw();
+	for (const CSGBrush::Face &face : built->faces) {
+		for (const Vector3 &vertex : face.vertices) {
+			*out++ = vertex;
 		}
 	}
-
 	return faces;
 }
 
+void CSGShape3D::_parented() {
+	parent_shape = Object::cast_to<CSGShape3D>(get_parent());
+	if (parent_shape) {
+		// Only the root draws.
+		set_base(RID());
+		root_mesh.unref();
+	}
+	if (!brush || parent_shape) {
+		_make_dirty();
+	}
+	last_visible = is_visible();
+}
+
+void CSGShape3D::_unparented() {
+	if (!is_root_shape()) {
+		// Forced, because this shape is now a root with nothing queued.
+		_make_dirty(true);
+	}
+	parent_shape = nullptr;
+}
+
+// The parent rebuilds for this shape's own changes, not for its ancestors'.
 void CSGShape3D::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_PARENTED: {
-			Entity *parentn = get_parent();
-			if (parentn) {
-				parent_shape = Object::cast_to<CSGShape3D>(parentn);
-				if (parent_shape) {
-					set_base(RID());
-					root_mesh.unref();
-				}
-			}
-			if (!brush || parent_shape) {
-				// Update this node if uninitialized, or both this node and its new parent if it gets added to another CSG shape
-				_make_dirty();
-			}
-			last_visible = is_visible();
+			_parented();
 		} break;
 
 		case NOTIFICATION_UNPARENTED: {
-			if (!is_root_shape()) {
-				// Update this node and its previous parent only if it's currently being removed from another CSG shape
-				_make_dirty(true); // Must be forced since is_root_shape() uses the previous parent
-			}
-			parent_shape = nullptr;
+			_unparented();
 		} break;
 
 		case NOTIFICATION_CHILD_ORDER_CHANGED: {
@@ -974,7 +432,6 @@ void CSGShape3D::_notification(int in_what) {
 
 		case NOTIFICATION_VISIBILITY_CHANGED: {
 			if (!is_root_shape() && last_visible != is_visible()) {
-				// Update this node's parent only if its own visibility has changed, not the visibility of parent nodes
 				parent_shape->_make_dirty();
 			}
 			last_visible = is_visible();
@@ -982,7 +439,6 @@ void CSGShape3D::_notification(int in_what) {
 
 		case NOTIFICATION_LOCAL_TRANSFORM_CHANGED: {
 			if (!is_root_shape()) {
-				// Update this node's parent only if its own transformation has changed, not the transformation of parent nodes
 				parent_shape->_make_dirty();
 			}
 		} break;
@@ -990,35 +446,16 @@ void CSGShape3D::_notification(int in_what) {
 #ifndef PHYSICS_SPATIAL_DISABLED
 		case NOTIFICATION_ENTER_STAGE: {
 			if (use_collision && is_root_shape()) {
-				root_collision_shape.instantiate();
-				root_collision_body = PhysicsSystem3D::get_singleton()->body_create();
-				PhysicsSystem3D::get_singleton()->body_set_mode(root_collision_body, PS3DE::BODY_MODE_STATIC);
-				PhysicsSystem3D::get_singleton()->body_set_state(root_collision_body, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
-				PhysicsSystem3D::get_singleton()->body_add_shape(root_collision_body, root_collision_shape->get_rid());
-				PhysicsSystem3D::get_singleton()->body_set_space(root_collision_body, get_world_3d()->get_space());
-				PhysicsSystem3D::get_singleton()->body_attach_object_instance_id(root_collision_body, get_instance_id());
-				set_collision_layer(collision_layer);
-				set_collision_mask(collision_mask);
-				set_collision_priority(collision_priority);
-				debug_shape_old_transform = get_global_transform();
-				_make_dirty();
+				_create_collision_body();
 			}
 		} break;
 
 		case NOTIFICATION_EXIT_STAGE: {
-			if (use_collision && is_root_shape() && root_collision_body.is_valid()) {
-				PhysicsSystem3D::get_singleton()->free_rid(root_collision_body);
-				root_collision_body = RID();
-				root_collision_shape.unref();
-				_clear_debug_collision_shape();
-			}
+			_free_collision_body();
 		} break;
 
 		case NOTIFICATION_TRANSFORM_CHANGED: {
-			if (use_collision && is_root_shape() && root_collision_body.is_valid()) {
-				PhysicsSystem3D::get_singleton()->body_set_state(root_collision_body, PS3DE::BODY_STATE_TRANSFORM, get_global_transform());
-			}
-			_on_transform_changed();
+			_sync_collision_transform();
 		} break;
 #endif // PHYSICS_SPATIAL_DISABLED
 	}
@@ -1043,53 +480,42 @@ bool CSGShape3D::is_calculating_tangents() const {
 	return calculate_tangents;
 }
 
+// Only a root shape smooths and collides, so a child hides those settings.
 void CSGShape3D::_validate_property(PropertyInfo &in_property) const {
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;
 	}
-
-	if (in_property.name == "smoothing_angle") {
-		if (!autosmooth || (is_inside_stage() && !is_root_shape())) {
-			in_property.usage = PROPERTY_USAGE_NO_EDITOR;
-		}
+	const bool is_child = is_inside_stage() && !is_root_shape();
+	const bool is_collision_setting = in_property.name.begins_with("collision_");
+	bool hidden = false;
+	if (in_property.name == "autosmooth" || in_property.name.begins_with("use_collision")) {
+		hidden = is_child;
+	} else if (in_property.name == "smoothing_angle") {
+		hidden = is_child || !autosmooth;
+	} else if (is_collision_setting) {
+		hidden = is_child || !bool(get("use_collision"));
 	}
-
-	if (in_property.name == "autosmooth") {
-		if (is_inside_stage() && !is_root_shape()) {
-			in_property.usage = PROPERTY_USAGE_NO_EDITOR;
-		}
-	}
-
-	bool is_collision_prefixed = in_property.name.begins_with("collision_");
-	if ((is_collision_prefixed || in_property.name.begins_with("use_collision")) && is_inside_stage() && !is_root_shape()) {
-		//hide collision if not root
-		in_property.usage = PROPERTY_USAGE_NO_EDITOR;
-	} else if (is_collision_prefixed && !bool(get("use_collision"))) {
+	if (hidden) {
 		in_property.usage = PROPERTY_USAGE_NO_EDITOR;
 	}
 }
 
 Array CSGShape3D::get_meshes() const {
+	Array meshes;
 	if (root_mesh.is_valid()) {
-		Array arr;
-		arr.resize(2);
-		arr[0] = Transform3D();
-		arr[1] = root_mesh;
-		return arr;
+		meshes.push_back(Transform3D());
+		meshes.push_back(root_mesh);
 	}
-
-	return Array();
+	return meshes;
 }
 
 PackedStringArray CSGShape3D::get_configuration_warnings() const {
 	PackedStringArray warnings = Entity::get_configuration_warnings();
-	const CSGShape3D *current_shape = this;
-	while (current_shape) {
-		if (!current_shape->brush || current_shape->brush->faces.is_empty()) {
+	for (const CSGShape3D *shape = this; shape; shape = shape->parent_shape) {
+		if (!shape->brush || shape->brush->faces.is_empty()) {
 			warnings.push_back(RTR("The CSGShape3D has an empty shape.\nCSGShape3D empty shapes typically occur because the mesh is not manifold.\nA manifold mesh forms a solid object without gaps, holes, or loose edges.\nEach edge must be a member of exactly two faces."));
 			break;
 		}
-		current_shape = current_shape->parent_shape;
 	}
 	return warnings;
 }
@@ -1172,17 +598,12 @@ CSGShape3D::CSGShape3D() {
 }
 
 CSGShape3D::~CSGShape3D() {
-	if (brush) {
-		heap_delete(brush);
-		brush = nullptr;
-	}
+	heap_delete(brush);
 }
 
 CSGBrush *CSGCombiner3D::_build_brush() {
-	return heap_new(CSGBrush); //does not build anything
-}
-
-CSGCombiner3D::CSGCombiner3D() {
+	// A combiner is only its children.
+	return heap_new(CSGBrush);
 }
 
 void CSGPrimitive3D::register_members() {
@@ -1204,10 +625,6 @@ void CSGPrimitive3D::set_flip_faces(bool in_invert) {
 
 bool CSGPrimitive3D::get_flip_faces() {
 	return flip_faces;
-}
-
-CSGPrimitive3D::CSGPrimitive3D() {
-	flip_faces = false;
 }
 
 void CSGMesh3D::_mesh_changed() {
@@ -1331,14 +748,6 @@ Ref<Material> CSGSphere3D::get_material() const {
 	return material;
 }
 
-CSGSphere3D::CSGSphere3D() {
-	// defaults
-	radius = 0.5;
-	radial_segments = 12;
-	rings = 6;
-	smooth_faces = true;
-}
-
 void CSGBox3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_size", "size"), &CSGBox3D::set_size);
 	ClassRegistry::bind_method(D_METHOD("get_size"), &CSGBox3D::get_size);
@@ -1456,15 +865,6 @@ Ref<Material> CSGCylinder3D::get_material() const {
 	return material;
 }
 
-CSGCylinder3D::CSGCylinder3D() {
-	// defaults
-	radius = 0.5;
-	height = 2.0;
-	sides = 8;
-	cone = false;
-	smooth_faces = true;
-}
-
 void CSGTorus3D::register_members() {
 	ClassRegistry::bind_method(D_METHOD("set_inner_radius", "radius"), &CSGTorus3D::set_inner_radius);
 	ClassRegistry::bind_method(D_METHOD("get_inner_radius"), &CSGTorus3D::get_inner_radius);
@@ -1552,35 +952,22 @@ Ref<Material> CSGTorus3D::get_material() const {
 	return material;
 }
 
-CSGTorus3D::CSGTorus3D() {
-	// defaults
-	inner_radius = 0.5;
-	outer_radius = 1.0;
-	sides = 8;
-	ring_sides = 6;
-	smooth_faces = true;
-}
-
 void CSGPolygon3D::_notification(int in_what) {
 	if (in_what == NOTIFICATION_EXIT_STAGE) {
-		if (path) {
-			path->disconnect(SCENE_NAME(stage_exited), member_callable(this, &CSGPolygon3D::_path_exited));
-			path->disconnect("curve_changed", member_callable(this, &CSGPolygon3D::_path_changed));
-			path = nullptr;
-		}
-	} else if (in_what == NOTIFICATION_ENTER_STAGE) {
-#ifndef PHYSICS_SPATIAL_DISABLED
-		const bool has_collision = is_using_collision();
-#else
-		const bool has_collision = false;
-#endif // PHYSICS_SPATIAL_DISABLED
-		if (mode == MODE_PATH && !has_collision) {
-			// Force an update when the CSGPolygon3D re-enters the tree to make sure it still follows the Path3D's current state.
-			// This is not needed when collision is enabled, as having collision
-			// enabled will automatically trigger an update.
-			_make_dirty();
-		}
+		_unwatch_path();
+		return;
 	}
+	if (in_what != NOTIFICATION_ENTER_STAGE || mode != MODE_PATH) {
+		return;
+	}
+#ifndef PHYSICS_SPATIAL_DISABLED
+	// A collision body rebuilds the shape on entry anyway.
+	if (is_using_collision()) {
+		return;
+	}
+#endif // PHYSICS_SPATIAL_DISABLED
+	// The path may have changed while this shape was away.
+	_make_dirty();
 }
 
 void CSGPolygon3D::_validate_property(PropertyInfo &in_property) const {
@@ -1601,7 +988,7 @@ void CSGPolygon3D::_path_changed() {
 }
 
 void CSGPolygon3D::_path_exited() {
-	path = nullptr;
+	_unwatch_path();
 }
 
 void CSGPolygon3D::register_members() {
@@ -1866,27 +1253,4 @@ bool CSGPolygon3D::_is_editable_3d_polygon() const {
 
 bool CSGPolygon3D::_has_editable_3d_polygon_no_depth() const {
 	return true;
-}
-
-CSGPolygon3D::CSGPolygon3D() {
-	// defaults
-	mode = MODE_DEPTH;
-	polygon.push_back(Vector2(0, 0));
-	polygon.push_back(Vector2(0, 1));
-	polygon.push_back(Vector2(1, 1));
-	polygon.push_back(Vector2(1, 0));
-	depth = 1.0;
-	spin_degrees = 360;
-	spin_sides = 8;
-	smooth_faces = false;
-	path_interval_type = PATH_INTERVAL_DISTANCE;
-	path_interval = 1.0;
-	path_simplify_angle = 0.0;
-	path_rotation = PATH_ROTATION_PATH_FOLLOW;
-	path_rotation_accurate = false;
-	path_local = false;
-	path_continuous_u = true;
-	path_u_distance = 1.0;
-	path_joined = false;
-	path = nullptr;
 }
