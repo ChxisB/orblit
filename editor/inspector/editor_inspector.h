@@ -87,6 +87,7 @@ protected:
 		Color property_color_z;
 		Color property_color_w;
 		Color sub_inspector_property_color;
+		Color changed_color;
 	} theme_cache;
 
 public:
@@ -188,6 +189,7 @@ private:
 	ORBLIT_VIRTUAL1(_set_read_only, bool)
 
 	void _update_flags();
+	void _draw_changed_dot(float in_from, float in_height);
 
 protected:
 	bool has_borders = false;
@@ -375,16 +377,24 @@ class EditorInspectorCategory : public Control {
 		int class_icon_size = 0;
 
 		Color font_color;
+		Color class_color;
+		Color changed_color;
 
 		Ref<Font> bold_font;
 		int bold_font_size = 0;
+		Ref<Font> class_font;
+		int class_font_size = 0;
 
 		Ref<Texture2D> icon_copy;
 		Ref<Texture2D> icon_paste;
 		Ref<Texture2D> icon_favorites;
 		Ref<Texture2D> icon_unfavorite;
 		Ref<Texture2D> icon_help;
+		Ref<Texture2D> icon_open;
+		Ref<Texture2D> icon_folded;
 
+		Ref<StyleBox> icon_chip;
+		Ref<StyleBox> changed_pill;
 		Ref<StyleBox> background;
 		Ref<StyleBox> sub_inspector_background;
 		Ref<StyleBox> sub_inspector_color_background[17];
@@ -402,6 +412,20 @@ class EditorInspectorCategory : public Control {
 
 	LocalVector<EditorProperty *> category_properties;
 
+	// Set for the card of one class, so it can fold and count its changes.
+	ObjectID card_object;
+	Control *card_rows = nullptr;
+	bool can_fold = false;
+	String class_text;
+	LocalVector<StringName> counted_properties;
+
+	Ref<StyleBox> _get_background() const;
+	Size2 _get_chip_size() const;
+	String _get_fold_key() const;
+	Rect2 _place_in_head(float in_from, const Size2 &in_size) const;
+	float _draw_head_line(const Ref<TextLine> &in_line, const Color &in_color, float in_from, float in_width);
+	float _draw_head_end(float in_right, float in_names_end);
+	void _draw_head();
 	void _handle_menu_option(int in_option);
 	void _popup_context_menu(const Point2i &in_position);
 	void _update_icon();
@@ -422,6 +446,17 @@ public:
 	void set_color_level(int in_color_level);
 
 	void register_property(EditorProperty *in_property) { category_properties.push_back(in_property); }
+
+	// The class in the words a person new to the engine would use.
+	static String get_plain_name(const String &in_class);
+	String get_title() const { return label; }
+	String get_class_text() const { return class_text; }
+
+	void set_card(Object *in_object, Control *in_rows, bool in_can_fold);
+	void count_property(EditorProperty *in_property);
+	int get_changed_count() const;
+	bool is_folded() const;
+	void set_folded(bool in_folded);
 
 	virtual Size2 get_minimum_size() const override;
 	virtual Control *make_custom_tooltip(const String &in_text) const override;
@@ -788,6 +823,7 @@ private:
 	EditorPropertyNameProcessor::Style property_name_style = EditorPropertyNameProcessor::STYLE_CAPITALIZED;
 	bool use_settings_name_style = true;
 	bool use_filter = false;
+	bool show_only_changed = false;
 	bool autoclear = false;
 	bool use_folding = false;
 	int changing;
@@ -871,6 +907,8 @@ private:
 	bool _is_property_disabled_by_feature_profile(const StringName &in_property);
 
 	void _section_toggled_by_user(const String &in_path, bool in_value);
+	bool _is_filtered_unchanged(Object *in_object, const StringName &in_property) const;
+	VBoxContainer *_add_card(VBoxContainer *in_parent, EditorInspectorCategory *in_head);
 
 	AddMetadataDialog *add_meta_dialog = nullptr;
 
@@ -936,6 +974,7 @@ public:
 
 	void set_use_filter(bool in_use_arg);
 	void register_text_enter(Entity *in_line_edit);
+	void set_show_only_changed(bool in_only_changed);
 
 	void set_use_folding(bool in_use_folding, bool in_update_tree = true);
 	bool is_using_folding();

@@ -2116,7 +2116,7 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		in_theme->set_stylebox("bg", "EditorProperty", heap_new(StyleBoxEmpty));
 		in_theme->set_stylebox("bg_selected", "EditorProperty", style_property_bg);
 		in_theme->set_stylebox("child_bg", "EditorProperty", style_property_child_bg);
-		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(8));
+		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(12));
 
 		const Color property_color = in_config.font_color.lerp(Color(0.5, 0.5, 0.5), 0.5);
 		const Color readonly_color = property_color.lerp(in_config.dark_icon_and_font ? Color(0, 0, 0) : Color(1, 1, 1), 0.25);
@@ -2170,8 +2170,9 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		Ref<StyleBoxFlat> category_bg = in_config.base_style->duplicate();
 		category_bg->set_bg_color(prop_category_color);
 		category_bg->set_border_color(prop_category_color);
-		category_bg->set_content_margin_all(0);
+		category_bg->set_content_margin_individual(EDSCALE_RND(4), 0, EDSCALE_RND(4), 0);
 		in_theme->set_stylebox("bg", "EditorInspectorCategory", category_bg);
+		EditorThemeManager::set_inspector_styles(in_theme, in_config.font_disabled_color, in_config.accent_color);
 
 		// EditorInspectorArray.
 		in_theme->set_color("bg", "EditorInspectorArray", in_config.dark_color_1);

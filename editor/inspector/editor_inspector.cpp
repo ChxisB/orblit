@@ -21,6 +21,7 @@
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/inspector/editor_resource_picker.h"
 #include "editor/inspector/multi_entity_edit.h"
+#include "editor/scene/stage_kind_names.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_feature_profile.h"
 #include "editor/settings/editor_settings.h"
@@ -33,6 +34,7 @@
 #include "scene/stage/stage.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/margin_container.h"
+#include "scene/ui/panel_container.h"
 #include "scene/ui/separator.h"
 #include "scene/ui/spin_box.h"
 #include "scene/ui/texture_rect.h"
@@ -580,6 +582,10 @@ void EditorProperty::_notification(int in_what) {
 			int left_ofs = left_container->get_combined_minimum_size().x;
 			ofs += left_ofs;
 			text_limit -= left_ofs;
+
+			if (can_revert && !is_read_only() && !label.is_empty()) {
+				_draw_changed_dot(left_ofs, size.height);
+			}
 
 			if (checkable) {
 				Ref<Texture2D> checkbox;
@@ -1490,6 +1496,14 @@ static bool _is_value_potential_override(Entity *in_node_arg, const String &in_p
 	}
 }
 
+// A changed setting is marked in the gutter before its name. Every row keeps
+// that gutter, so names stay in line.
+void EditorProperty::_draw_changed_dot(float in_from, float in_height) {
+	const float x = in_from + theme_cache.font_offset / 2.0f;
+	const Point2 center = Point2(is_layout_rtl() ? get_size().width - x : x, in_height / 2);
+	draw_circle(center, 3 * EDSCALE, theme_cache.changed_color, true, -1.0f, true);
+}
+
 void EditorProperty::_update_flags() {
 	can_pin = false;
 	pin_hidden = true;
@@ -1855,7 +1869,7 @@ void EditorInspectorPlugin::register_members() {
 ////////////////////////////////////////////////
 
 static Ref<Script> _get_category_script(const PropertyInfo &in_info) {
-	if (!in_info.hint_string.is_empty() && !EditorNode::get_editor_data().is_type_recognized(in_info.name) && ResourceLoader::exists(in_info.hint_string, "Script")) {
+	if (!in_info.hint_string.is_empty() && ResourceLoader::exists(in_info.hint_string, "Script") && !EditorNode::get_editor_data().is_type_recognized(in_info.name)) {
 		return ResourceLoader::load(in_info.hint_string, "Script");
 	}
 	return Ref<Script>();
@@ -1910,61 +1924,102 @@ void EditorInspectorCategory::_notification(int in_what) {
 		} break;
 
 		case NOTIFICATION_DRAW: {
-			Ref<StyleBox> sb;
-			if (color_level == -1) {
-				sb = theme_cache.background;
-			} else if (color_level == 0) {
-				sb = theme_cache.sub_inspector_background;
-			} else {
-				sb = theme_cache.sub_inspector_color_background[color_level];
-			}
-
-			draw_style_box(sb, Rect2(Vector2(), get_size()));
-
-			const Ref<Font> &font = theme_cache.bold_font;
-			int font_size = theme_cache.bold_font_size;
-
-			int hs = theme_cache.horizontal_separation;
-			int icon_size = theme_cache.class_icon_size;
-
-			int w = font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).width;
-			if (icon.is_valid()) {
-				w += hs + icon_size;
-			}
-			w = MIN(w, get_size().width - sb->get_minimum_size().width);
-
-			int ofs = (get_size().width - w) / 2;
-
-			float v_margin_offset = sb->get_content_margin(SIDE_TOP) - sb->get_content_margin(SIDE_BOTTOM);
-
-			if (icon.is_valid()) {
-				Size2 rect_size = Size2(icon_size, icon_size);
-				Point2 rect_pos = Point2(ofs, (get_size().height - icon_size) / 2 + v_margin_offset).round();
-				if (is_layout_rtl()) {
-					rect_pos.x = get_size().width - rect_pos.x - icon_size;
-				}
-				draw_texture_rect(icon, Rect2(rect_pos, rect_size));
-
-				ofs += hs + icon_size;
-				w -= hs + icon_size;
-			}
-
-			if (is_layout_rtl()) {
-				ofs = get_size().width - ofs - w;
-			}
-
-			// Use TextLine so we have access to accurate font metrics. This way,
-			// we can ensure the line is vertically centered regardless of the font used
-			// or its size.
-			Ref<TextLine> tl;
-			tl.instantiate();
-			tl->add_string(label, font, font_size);
-			tl->set_width(w);
-			tl->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_LEFT);
-			float text_pos_y = (get_size().height - tl->get_size().height) / 2 + v_margin_offset;
-			Point2 text_pos = Point2(ofs, text_pos_y).round();
-			tl->draw(get_canvas_item(), text_pos, theme_cache.font_color);
+			_draw_head();
 		} break;
+	}
+}
+
+Ref<StyleBox> EditorInspectorCategory::_get_background() const {
+	if (color_level == -1) {
+		return theme_cache.background;
+	}
+	return color_level == 0 ? theme_cache.sub_inspector_background : theme_cache.sub_inspector_color_background[color_level];
+}
+
+Size2 EditorInspectorCategory::_get_chip_size() const {
+	const Size2 padding = theme_cache.icon_chip.is_valid() ? theme_cache.icon_chip->get_minimum_size() : Size2();
+	return padding + Size2(theme_cache.class_icon_size, theme_cache.class_icon_size);
+}
+
+// Where something sits in the head, its distance measured from the reading
+// start and its height centered.
+Rect2 EditorInspectorCategory::_place_in_head(float in_from, const Size2 &in_size) const {
+	const float x = is_layout_rtl() ? get_size().width - in_from - in_size.width : in_from;
+	return Rect2(Point2(x, (get_size().height - in_size.height) / 2).round(), in_size);
+}
+
+// Returns the width the line took, trimmed to the room it has. A line set to no
+// width at all would draw in full, so it is left out.
+float EditorInspectorCategory::_draw_head_line(const Ref<TextLine> &in_line, const Color &in_color, float in_from, float in_width) {
+	const float width = MIN(in_line->get_size().width, in_width);
+	if (width <= 0) {
+		return 0;
+	}
+	in_line->set_text_overrun_behavior(TextSystem::OVERRUN_TRIM_ELLIPSIS_FORCE);
+	in_line->set_width(width);
+	in_line->draw(get_canvas_item(), _place_in_head(in_from, Size2(width, in_line->get_size().height)).position, in_color);
+	return width;
+}
+
+static Ref<TextLine> _make_head_line(const String &in_text, const Ref<Font> &in_font, int in_font_size) {
+	Ref<TextLine> line;
+	line.instantiate();
+	line->add_string(in_text, in_font, in_font_size);
+	return line;
+}
+
+// Draws the fold arrow and the changed count at the far end, and returns where
+// they begin. The count loses its word when the names need the room.
+float EditorInspectorCategory::_draw_head_end(float in_right, float in_names_end) {
+	const int gap = theme_cache.horizontal_separation;
+	float right = in_right;
+	const Ref<Texture2D> &arrow = is_folded() ? theme_cache.icon_folded : theme_cache.icon_open;
+	if (can_fold && arrow.is_valid()) {
+		right -= arrow->get_width();
+		draw_texture_rect(arrow, _place_in_head(right, arrow->get_size()));
+		right -= gap;
+	}
+
+	const int changed = get_changed_count();
+	if (changed == 0) {
+		return right;
+	}
+	const Size2 padding = theme_cache.changed_pill->get_minimum_size();
+	Ref<TextLine> line = _make_head_line(vformat(TTRN("%d changed", "%d changed", changed), changed), theme_cache.class_font, theme_cache.class_font_size);
+	if (right - gap - padding.width - line->get_size().width < in_names_end) {
+		line = _make_head_line(itos(changed), theme_cache.class_font, theme_cache.class_font_size);
+	}
+	const Size2 pill = padding + line->get_size();
+	right -= pill.width;
+	draw_style_box(theme_cache.changed_pill, _place_in_head(right, pill));
+	_draw_head_line(line, theme_cache.changed_color, right + theme_cache.changed_pill->get_content_margin(SIDE_LEFT), line->get_size().width);
+	return right - gap;
+}
+
+// An icon chip, the plain title and the class name, then the changed count and
+// the fold arrow.
+void EditorInspectorCategory::_draw_head() {
+	const Ref<StyleBox> background = _get_background();
+	draw_style_box(background, Rect2(Vector2(), get_size()));
+
+	const int gap = theme_cache.horizontal_separation;
+	float from = background->get_content_margin(SIDE_LEFT);
+	if (icon.is_valid()) {
+		const Rect2 chip = _place_in_head(from, _get_chip_size());
+		const Size2 icon_size = Size2(theme_cache.class_icon_size, theme_cache.class_icon_size);
+		draw_style_box(theme_cache.icon_chip, chip);
+		draw_texture_rect(icon, Rect2((chip.get_center() - icon_size / 2).round(), icon_size));
+		from += chip.size.width + gap;
+	}
+
+	const Ref<TextLine> title = _make_head_line(label, theme_cache.bold_font, theme_cache.bold_font_size);
+	const Ref<TextLine> class_line = _make_head_line(class_text, theme_cache.class_font, theme_cache.class_font_size);
+	const float names_end = from + title->get_size().width + gap + class_line->get_size().width;
+	const float end = _draw_head_end(get_size().width - background->get_content_margin(SIDE_RIGHT), names_end);
+	from += _draw_head_line(title, theme_cache.font_color, from, end - from) + gap;
+	// Room for only a letter or two of the class says nothing.
+	if (end - from >= theme_cache.class_font_size * 3) {
+		_draw_head_line(class_line, theme_cache.class_color, from, end - from);
 	}
 }
 
@@ -1986,20 +2041,103 @@ void EditorInspectorCategory::set_as_favorite() {
 	_update_icon();
 }
 
-void EditorInspectorCategory::set_property_info(const PropertyInfo &in_info) {
-	info = in_info;
-
-	Ref<Script> scr = _get_category_script(info);
-	if (scr.is_valid()) {
-		StringName script_name = EditorNode::get_editor_data().script_class_get_name(scr->get_path());
-		if (script_name != StringName()) {
-			label = script_name;
+// The words of a class name in sentence case, so "GPUParticlesAttractor3D"
+// reads "GPU particles attractor".
+static String _get_class_words(const String &in_class) {
+	const String words = EditorPropertyNameProcessor::get_singleton()->process_name(in_class.to_snake_case(), EditorPropertyNameProcessor::STYLE_CAPITALIZED);
+	PackedStringArray parts = words.split(" ", false);
+	const int last = parts.size() - 1;
+	if (last > 0 && (parts[last] == "2D" || parts[last] == "3D")) {
+		parts.remove_at(last);
+	}
+	for (int i = 1; i < parts.size(); i++) {
+		if (parts[i] != parts[i].to_upper()) {
+			parts.write[i] = parts[i].to_lower();
 		}
 	}
-	if (label.is_empty()) {
-		label = info.name;
+	return String(" ").join(parts);
+}
+
+String EditorInspectorCategory::get_plain_name(const String &in_class) {
+	// The bases every placed thing shares read better by what their card holds.
+	if (in_class == "Entity") {
+		return TTR("Entity");
+	}
+	if (in_class == "Entity3D") {
+		return TTR("Position and visibility");
+	}
+	if (in_class == "VisualInstance3D") {
+		return TTR("Appearance");
+	}
+	const String plain = StageKindNames::get_plain_name(in_class);
+	return plain.is_empty() ? _get_class_words(in_class) : plain;
+}
+
+void EditorInspectorCategory::set_property_info(const PropertyInfo &in_info) {
+	info = in_info;
+	label = info.name;
+
+	// Without a hint it is a group a script named, which keeps its own words.
+	if (!info.hint_string.is_empty()) {
+		class_text = info.name;
+		const Ref<Script> scr = _get_category_script(info);
+		if (scr.is_valid()) {
+			const StringName script_name = EditorNode::get_editor_data().script_class_get_name(scr->get_path());
+			if (script_name != StringName()) {
+				class_text = script_name;
+			}
+		}
+		label = get_plain_name(class_text.get_basename());
 	}
 	_update_icon();
+}
+
+void EditorInspectorCategory::set_card(Object *in_object, Control *in_rows, bool in_can_fold) {
+	card_object = in_object->get_instance_id();
+	card_rows = in_rows;
+	can_fold = in_can_fold;
+	card_rows->set_visible(!is_folded());
+}
+
+void EditorInspectorCategory::count_property(EditorProperty *in_property) {
+	if (in_property->is_read_only()) {
+		return;
+	}
+	counted_properties.push_back(in_property->get_edited_property());
+	in_property->connect(CACHED_NAME("property_can_revert_changed"), member_callable(static_cast<CanvasItem *>(this), &CanvasItem::queue_redraw).unbind(2));
+}
+
+int EditorInspectorCategory::get_changed_count() const {
+	Object *object = ObjectRegistry::get_instance(card_object);
+	RETURN_VALUE_IF_NULL(object, 0);
+
+	int changed = 0;
+	for (const StringName &name : counted_properties) {
+		if (EditorPropertyRevert::can_property_revert(object, name)) {
+			changed++;
+		}
+	}
+	return changed;
+}
+
+// The object keeps the names of its folded cards beside its open sections.
+String EditorInspectorCategory::_get_fold_key() const {
+	return "folded_card/" + info.name;
+}
+
+bool EditorInspectorCategory::is_folded() const {
+	Object *object = ObjectRegistry::get_instance(card_object);
+	return can_fold && object != nullptr && object->editor_is_section_unfolded(_get_fold_key());
+}
+
+void EditorInspectorCategory::set_folded(bool in_folded) {
+	Object *object = ObjectRegistry::get_instance(card_object);
+	if (!can_fold || object == nullptr) {
+		return;
+	}
+	object->editor_set_section_unfold(_get_fold_key(), in_folded);
+	card_rows->set_visible(!in_folded);
+	queue_redraw();
 }
 
 void EditorInspectorCategory::set_doc_class_name(const String &in_name_arg) {
@@ -2019,19 +2157,11 @@ Size2 EditorInspectorCategory::get_minimum_size() const {
 		ms.height = theme_cache.bold_font->get_height(theme_cache.bold_font_size);
 	}
 	if (icon.is_valid()) {
-		ms.height = MAX(theme_cache.class_icon_size, ms.height);
+		ms.height = MAX(_get_chip_size().height, ms.height);
 	}
 	ms.height += theme_cache.vertical_separation;
 
-	Ref<StyleBox> bg;
-	if (color_level == -1) {
-		bg = theme_cache.background;
-	} else if (color_level == 0) {
-		bg = theme_cache.sub_inspector_background;
-	} else {
-		bg = theme_cache.sub_inspector_color_background[color_level];
-	}
-
+	const Ref<StyleBox> bg = _get_background();
 	if (bg.is_valid()) {
 		ms.height += bg->get_content_margin(SIDE_TOP) + bg->get_content_margin(SIDE_BOTTOM);
 	}
@@ -2126,6 +2256,10 @@ void EditorInspectorCategory::_update_icon() {
 	}
 
 	icon = Ref<Texture2D>();
+	// Class icons come from the running editor.
+	if (!EditorNode::get_singleton()) {
+		return;
+	}
 
 	Ref<Script> scr = _get_category_script(info);
 	if (scr.is_valid()) {
@@ -2150,8 +2284,14 @@ void EditorInspectorCategory::_theme_changed() {
 
 void EditorInspectorCategory::gui_input(const Ref<InputEvent> &in_event) {
 	const Ref<InputEventMouseButton> &mb = in_event;
-	if (mb.is_valid() && mb->is_pressed() && mb->get_button_index() == MouseButton::RIGHT) {
+	if (mb.is_null() || !mb->is_pressed()) {
+		return;
+	}
+	if (mb->get_button_index() == MouseButton::RIGHT) {
 		_popup_context_menu(get_screen_position() + mb->get_position());
+	} else if (mb->get_button_index() == MouseButton::LEFT && can_fold) {
+		set_folded(!is_folded());
+		accept_event();
 	}
 }
 
@@ -4038,6 +4178,14 @@ void EditorInspector::initialize_category_theme(EditorInspectorCategory::ThemeCa
 
 	in_cache.bold_font = in_control->get_theme_font(CACHED_NAME("bold"), EditorStringName(EditorFonts));
 	in_cache.bold_font_size = in_control->get_theme_font_size(CACHED_NAME("bold_size"), EditorStringName(EditorFonts));
+	in_cache.class_font = in_control->get_theme_font(CACHED_NAME("source"), EditorStringName(EditorFonts));
+	in_cache.class_font_size = in_control->get_theme_font_size(CACHED_NAME("source_size"), EditorStringName(EditorFonts));
+	in_cache.class_color = in_control->get_theme_color(CACHED_NAME("class_color"), CACHED_NAME("EditorInspectorCategory"));
+	in_cache.changed_color = in_control->get_theme_color(CACHED_NAME("changed_color"), CACHED_NAME("EditorInspectorCategory"));
+	in_cache.icon_open = in_control->get_theme_icon(CACHED_NAME("arrow"), CACHED_NAME("Tree"));
+	in_cache.icon_folded = in_control->get_theme_icon(CACHED_NAME("arrow_collapsed"), CACHED_NAME("Tree"));
+	in_cache.icon_chip = in_control->get_theme_stylebox(CACHED_NAME("icon_chip"), CACHED_NAME("EditorInspectorCategory"));
+	in_cache.changed_pill = in_control->get_theme_stylebox(CACHED_NAME("changed_pill"), CACHED_NAME("EditorInspectorCategory"));
 
 	in_cache.icon_copy = in_control->get_editor_theme_icon(CACHED_NAME("ActionCopy"));
 	in_cache.icon_paste = in_control->get_editor_theme_icon(CACHED_NAME("ActionPaste"));
@@ -4103,6 +4251,7 @@ void EditorInspector::initialize_property_theme(EditorProperty::ThemeCache &in_c
 	in_cache.property_color_z = in_control->get_theme_color(CACHED_NAME("property_color_z"), EditorStringName(Editor));
 	in_cache.property_color_w = in_control->get_theme_color(CACHED_NAME("property_color_w"), EditorStringName(Editor));
 	in_cache.sub_inspector_property_color = in_control->get_theme_color(CACHED_NAME("sub_inspector_property_color"), EditorStringName(EditorStyles));
+	in_cache.changed_color = in_control->get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
 
 	if (in_control == parent_inspector) {
 		// Only initialize for the inspector, as stand-alone properties won't need it.
@@ -4438,7 +4587,7 @@ void EditorInspector::update_tree() {
 	String filter = search_box ? search_box->get_text() : "";
 	// If the inspector filter is active, make everything unfold.
 	bool old_use_folding_state = use_folding;
-	if (!filter.is_empty()) {
+	if (!filter.is_empty() || show_only_changed) {
 		use_folding = false;
 	}
 	String group;
@@ -4450,6 +4599,9 @@ void EditorInspector::update_tree() {
 	int section_depth = 0;
 	bool disable_favorite = false;
 	VBoxContainer *category_vbox = nullptr;
+	// Rows go into the card of the class they belong to.
+	VBoxContainer *card_rows = main_vbox;
+	EditorInspectorCategory *card = nullptr;
 
 	List<PropertyInfo> plist;
 	object->get_property_list(&plist, true);
@@ -4535,7 +4687,9 @@ void EditorInspector::update_tree() {
 			bool valid = true;
 			while (N) {
 				if (!N->get().name.begins_with("metadata/_") && N->get().usage & PROPERTY_USAGE_EDITOR &&
-						(!filter.is_empty() || !restrict_to_basic || (N->get().usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING))) {
+						(!filter.is_empty() || !restrict_to_basic || (N->get().usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING)) &&
+						// The script sits outside the cards, so it fills none of them.
+						!(show_only_changed && N->get().name == "script") && !_is_filtered_unchanged(object, N->get().name)) {
 					break;
 				}
 				// Treat custom categories as second-level ones. Do not skip a normal category if it is followed by a custom one.
@@ -4546,7 +4700,7 @@ void EditorInspector::update_tree() {
 				}
 				N = N->next();
 			}
-			if (!valid) {
+			if (!valid || (show_only_changed && !N)) {
 				continue; // Empty, ignore it.
 			}
 
@@ -4559,7 +4713,7 @@ void EditorInspector::update_tree() {
 				doc_name = p.name;
 
 				// Use category's owner script to update some of its information.
-				if (!EditorNode::get_editor_data().is_type_recognized(p.name) && ResourceLoader::exists(p.hint_string, "Script")) {
+				if (ResourceLoader::exists(p.hint_string, "Script") && !EditorNode::get_editor_data().is_type_recognized(p.name)) {
 					Ref<Script> scr = ResourceLoader::load(p.hint_string, "Script");
 					if (scr.is_valid()) {
 						doc_name = scr->get_doc_class_name();
@@ -4586,11 +4740,13 @@ void EditorInspector::update_tree() {
 				continue;
 			}
 
-			// Create an EditorInspectorCategory and add it to the inspector.
+			// Create a card for the class and add it to the inspector.
 			EditorInspectorCategory *category = heap_new(EditorInspectorCategory);
 			category->set_property_info(p);
 			category->set_color_level(category_color_level);
-			main_vbox->add_child(category);
+			card_rows = _add_card(main_vbox, category);
+			category->set_card(object, card_rows, use_folding);
+			card = category;
 			category_vbox = nullptr; // Reset.
 
 			// Set the category info.
@@ -4602,20 +4758,23 @@ void EditorInspector::update_tree() {
 			// Add editors at the start of a category.
 			for (Ref<EditorInspectorPlugin> &ped : valid_plugins) {
 				ped->parse_category(object, p.name);
-				_parse_added_editors(main_vbox, nullptr, ped);
+				_parse_added_editors(card_rows, nullptr, ped);
 			}
 
 			continue;
 
 		} else if (p.name.begins_with("metadata/_") || !(p.usage & PROPERTY_USAGE_EDITOR) || _is_property_disabled_by_feature_profile(p.name) ||
-				(filter.is_empty() && restrict_to_basic && !(p.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING))) {
+				(filter.is_empty() && restrict_to_basic && !(p.usage & PROPERTY_USAGE_EDITOR_BASIC_SETTING)) ||
+				_is_filtered_unchanged(object, p.name)) {
 			// Ignore properties that are not supposed to be in the inspector.
 			continue;
 		}
 
 		if (p.name == "script") {
-			// Script should go into its own category.
+			// Script should go into its own box, outside the cards.
 			category_vbox = nullptr;
+			card_rows = main_vbox;
+			card = nullptr;
 		}
 
 		if (p.usage & PROPERTY_USAGE_HIGH_END_GFX && RS::get_singleton()->is_low_end()) {
@@ -4770,7 +4929,7 @@ void EditorInspector::update_tree() {
 			category_vbox = heap_new(VBoxContainer);
 			category_vbox->set_theme_type_variation(CACHED_NAME("EditorPropertyContainer"));
 			category_vbox->hide();
-			main_vbox->add_child(category_vbox);
+			card_rows->add_child(category_vbox);
 		}
 
 		// Find the correct section/vbox to add the property editor to.
@@ -5161,6 +5320,9 @@ void EditorInspector::update_tree() {
 					_connect_property_editor_signals(ep_copy, update_all);
 					_apply_property_editor_doc(ep_copy, p, doc_tooltip_text, doc_path);
 					_search_and_connect_sections(ep_copy, current_vbox->get_parent());
+					if (card) {
+						card->count_property(ep_copy);
+					}
 
 					_update_property_editor(ep_copy);
 				}
@@ -5169,6 +5331,9 @@ void EditorInspector::update_tree() {
 
 				if (ep) {
 					_search_and_connect_sections(ep, current_vbox->get_parent());
+				}
+				if (ep && card) {
+					card->count_property(ep);
 				}
 			}
 
@@ -5300,11 +5465,8 @@ void EditorInspector::update_tree() {
 
 		// Show a separator if there's no category to clearly divide the properties.
 		favorites_separator->hide();
-		if (main_vbox->get_child_count() > 0) {
-			EditorInspectorCategory *category = Object::cast_to<EditorInspectorCategory>(main_vbox->get_child(0));
-			if (!category) {
-				favorites_separator->show();
-			}
+		if (main_vbox->get_child_count() > 0 && !Object::cast_to<PanelContainer>(main_vbox->get_child(0))) {
+			favorites_separator->show();
 		}
 
 		// Clean up empty sections.
@@ -6465,6 +6627,36 @@ void EditorInspector::register_members() {
 	ADD_SIGNAL(MethodInfo("restart_requested"));
 }
 
+// The Changed filter lists a setting only once it differs from its default.
+bool EditorInspector::_is_filtered_unchanged(Object *in_object, const StringName &in_property) const {
+	return show_only_changed && !EditorPropertyRevert::can_property_revert(in_object, in_property);
+}
+
+void EditorInspector::set_show_only_changed(bool in_only_changed) {
+	if (show_only_changed == in_only_changed) {
+		return;
+	}
+	show_only_changed = in_only_changed;
+	update_tree();
+}
+
+// A card holds one head and the rows under it. Returns where the rows go.
+VBoxContainer *EditorInspector::_add_card(VBoxContainer *in_parent, EditorInspectorCategory *in_head) {
+	PanelContainer *card = heap_new(PanelContainer);
+	card->set_theme_type_variation(in_head->color_level == -1 ? CACHED_NAME("EditorInspectorCard") : CACHED_NAME("EditorInspectorSubCard"));
+	in_parent->add_child(card);
+
+	VBoxContainer *column = heap_new(VBoxContainer);
+	column->set_theme_type_variation(CACHED_NAME("EditorPropertyContainer"));
+	card->add_child(column);
+	column->add_child(in_head);
+
+	VBoxContainer *rows = heap_new(VBoxContainer);
+	rows->set_theme_type_variation(CACHED_NAME("EditorPropertyContainer"));
+	column->add_child(rows);
+	return rows;
+}
+
 EditorInspector::EditorInspector() {
 	base_vbox = heap_new(VBoxContainer);
 	base_vbox->set_theme_type_variation(CACHED_NAME("EditorInspectorContainer"));
@@ -6484,15 +6676,15 @@ EditorInspector::EditorInspector() {
 	favorites_category = heap_new(EditorInspectorCategory);
 	favorites_category->set_as_favorite();
 	favorites_category->connect("unfavorite_all", member_callable(this, &EditorInspector::_clear_current_favorites));
-	favorites_section->add_child(favorites_category);
+	VBoxContainer *favorites_rows = _add_card(favorites_section, favorites_category);
 
 	favorites_vbox = heap_new(VBoxContainer);
 	favorites_vbox->set_theme_type_variation(CACHED_NAME("EditorPropertyContainer"));
-	favorites_section->add_child(favorites_vbox);
+	favorites_rows->add_child(favorites_vbox);
 	favorites_vbox->hide();
 	favorites_groups_vbox = heap_new(VBoxContainer);
 	favorites_groups_vbox->set_theme_type_variation(CACHED_NAME("EditorInspectorContainer"));
-	favorites_section->add_child(favorites_groups_vbox);
+	favorites_rows->add_child(favorites_groups_vbox);
 	favorites_groups_vbox->hide();
 
 	favorites_separator = heap_new(HSeparator);
