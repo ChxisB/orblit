@@ -545,8 +545,7 @@ void EditorDockManager::load_docks_from_config(Ref<ConfigFile> in_layout, const 
 				continue;
 			}
 
-			// A saved layout can name a slot that the dock cannot sit in.
-			const int slot = dock->can_sit_in(i) ? i : dock->default_slot;
+			const int slot = dock->get_load_slot(i);
 
 			if (allow_floating_docks && !dock->is_pinned() && floating_docks_dump.has(name)) {
 				_restore_dock_to_saved_window(dock, floating_docks_dump[name]);

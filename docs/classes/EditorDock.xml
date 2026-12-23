@@ -96,6 +96,7 @@
 		<member name="default_slot" type="int" setter="set_default_slot" getter="get_default_slot" enum="EditorDock.DockSlot" default="-1">
 			The default dock slot used when adding the dock with [method EditorPlugin.add_dock].
 			After the dock is added, it can be moved to a different slot and the editor will automatically remember its position between sessions. If you remove and re-add the dock, it will be reset to default.
+			A dock whose default slot is [constant DOCK_SLOT_BOTTOM] is pinned there and can't be moved or made floating. Other docks can't be moved to the bottom slots.
 		</member>
 		<member name="dock_icon" type="Texture2D" setter="set_dock_icon" getter="get_dock_icon">
 			The icon for the dock, as a texture. If specified, it will override [member icon_name].
