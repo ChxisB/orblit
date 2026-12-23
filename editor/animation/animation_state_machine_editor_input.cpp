@@ -415,9 +415,11 @@ void AnimationNodeStateMachineEditor::_track_node_drag(const Ref<InputEventMouse
 			continue;
 		}
 		const Vector2 peer_at = state_machine->get_node_position(peer);
-		snap_x.offer(peer, dragged_at.x, peer_at.x, drag.offset.x);
-		snap_y.offer(peer, dragged_at.y, peer_at.y, drag.offset.y);
+		snap_x.offer(peer, dragged_at.x, peer_at.x);
+		snap_y.offer(peer, dragged_at.y, peer_at.y);
 	}
+	// The shift is in graph units and the offset is in screen pixels.
+	drag.offset += Vector2(snap_x.shift, snap_y.shift) * EDSCALE;
 	drag.snap_x = snap_x.peer;
 	drag.snap_y = snap_y.peer;
 

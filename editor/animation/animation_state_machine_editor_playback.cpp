@@ -66,7 +66,8 @@ bool AnimationNodeStateMachineEditor::_is_line_stale(const TransitionLine &in_li
 	if (in_line.disabled != (advance == AnimationNodeStateMachineTransition::ADVANCE_MODE_DISABLED)) {
 		return true;
 	}
-	if (in_line.auto_advance != (advance == AnimationNodeStateMachineTransition::ADVANCE_MODE_AUTO)) {
+	// A condition that holds draws the line as auto advance too.
+	if (in_line.auto_advance != (advance == AnimationNodeStateMachineTransition::ADVANCE_MODE_AUTO || in_line.advance_condition_state)) {
 		return true;
 	}
 	if (in_line.advance_condition_name != transition->get_advance_condition_name() || in_line.mode != transition->get_switch_mode()) {

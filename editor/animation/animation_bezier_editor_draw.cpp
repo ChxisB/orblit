@@ -30,9 +30,8 @@ AnimationBezierTrackEdit::DrawContext AnimationBezierTrackEdit::_make_draw_conte
 	ctx.focus_color = get_theme_color(CACHED_NAME("focus_color"), CACHED_NAME("AnimationBezierTrackEdit"));
 	ctx.track_focus_color = get_theme_color(CACHED_NAME("track_focus_color"), CACHED_NAME("AnimationBezierTrackEdit"));
 
-	// Both separations come from the h_separation constant, as the rows have always been spaced.
 	ctx.h_separation = get_theme_constant(CACHED_NAME("h_separation"), CACHED_NAME("AnimationBezierTrackEdit"));
-	ctx.v_separation = get_theme_constant(CACHED_NAME("h_separation"), CACHED_NAME("AnimationBezierTrackEdit"));
+	ctx.v_separation = get_theme_constant(CACHED_NAME("v_separation"), CACHED_NAME("AnimationBezierTrackEdit"));
 
 	ctx.remove_icon = get_editor_theme_icon(CACHED_NAME("Remove"));
 	ctx.visible_icon = get_editor_theme_icon(CACHED_NAME("GuiVisibilityVisible"));

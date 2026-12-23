@@ -17,13 +17,18 @@ String playback_describe_track(const AnimationPlayer *in_player, const Ref<Anima
 }
 
 // Only the first bad key of a track is reported, then the track is left.
-void playback_check_rotation_track(const AnimationPlayer *in_player, const Ref<Animation> &in_anim, int in_track) {
+bool playback_check_rotation_track(const AnimationPlayer *in_player, const Ref<Animation> &in_anim, int in_track) {
+	bool valid = true;
 	const int key_count = in_anim->track_get_key_count(in_track);
 	for (int key = 0; key < key_count; key++) {
 		Quaternion rotation;
 		in_anim->rotation_track_get_key(in_track, key, &rotation);
-		BREAK_IF_EDITOR_MSG(!rotation.is_normalized(), playback_describe_track(in_player, in_anim, in_track, "3D Rotation Track") + " contains unnormalized Quaternion key.");
+		if (!rotation.is_normalized()) {
+			valid = false;
+			BREAK_IF_EDITOR_MSG(true, playback_describe_track(in_player, in_anim, in_track, "3D Rotation Track") + " contains unnormalized Quaternion key.");
+		}
 	}
+	return valid;
 }
 
 bool playback_check_quaternion_keys(const AnimationPlayer *in_player, const Ref<Animation> &in_anim, int in_track) {
@@ -73,8 +78,8 @@ bool AnimationPlayerEditor::_validate_tracks(const Ref<Animation> in_anim) {
 	bool all_valid = true;
 	for (int track = 0; track < in_anim->get_track_count(); track++) {
 		const Animation::TrackType type = in_anim->track_get_type(track);
-		if (type == Animation::TYPE_ROTATION_3D) {
-			playback_check_rotation_track(player, in_anim, track);
+		if (type == Animation::TYPE_ROTATION_3D && !playback_check_rotation_track(player, in_anim, track)) {
+			all_valid = false;
 		} else if (type == Animation::TYPE_VALUE && !playback_check_value_track(player, in_anim, track)) {
 			all_valid = false;
 		}

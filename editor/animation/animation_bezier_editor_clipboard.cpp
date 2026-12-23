@@ -94,9 +94,6 @@ void AnimationBezierTrackEdit::paste_keys(real_t in_ofs, bool in_ofs_valid) {
 		return;
 	}
 
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Animation Paste Keys"));
-
 	// The check stops at the first key from another track, as a mixed paste is only warned about.
 	bool same_track = true;
 	bool all_compatible = true;
@@ -115,6 +112,9 @@ void AnimationBezierTrackEdit::paste_keys(real_t in_ofs, bool in_ofs_valid) {
 	if (!same_track) {
 		PRINT_WARNING("Pasted animation keys from multiple tracks into single Bezier track");
 	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Animation Paste Keys"));
 
 	const real_t paste_at = _get_insert_position(in_ofs, in_ofs_valid);
 	List<Pair<int, real_t>> pasted;

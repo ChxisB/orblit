@@ -156,10 +156,10 @@ LineHover hover_on_lines(const Vector<TransitionLine> &in_lines, const Point2 &i
 	return hover;
 }
 
-void AxisSnap::offer(const StringName &in_peer, float in_current, float in_other, float &io_offset) {
+void AxisSnap::offer(const StringName &in_peer, float in_current, float in_other) {
 	const float distance = Math::abs(in_other - in_current);
 	if (distance < MIN(5.0f, best)) {
-		io_offset -= in_current - in_other;
+		shift = in_other - in_current;
 		best = distance;
 		peer = in_peer;
 	}

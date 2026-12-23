@@ -146,18 +146,18 @@ TEST_CASE("[Editor] Hovering a line end highlights that end, hovering the line s
 
 TEST_CASE("[Editor] A dragged node snaps to a neighbor within five pixels") {
 	AxisSnap snap;
-	float offset = 0;
-	snap.offer("Near", 100, 103, offset);
+	snap.offer("Near", 100, 103);
 	CHECK(snap.peer == StringName("Near"));
-	CHECK(offset == doctest::Approx(3));
+	CHECK(snap.shift == doctest::Approx(3));
 
-	snap.offer("Far", 100, 130, offset);
+	snap.offer("Far", 100, 130);
 	CHECK(snap.peer == StringName("Near"));
-	CHECK(offset == doctest::Approx(3));
+	CHECK(snap.shift == doctest::Approx(3));
 
-	snap.offer("Nearer", 100, 101, offset);
+	snap.offer("Nearer", 100, 101);
 	CHECK(snap.peer == StringName("Nearer"));
 	CHECK(snap.best == doctest::Approx(1));
+	CHECK(snap.shift == doctest::Approx(1));
 }
 
 TEST_CASE("[Editor] A box select flips the boxes it covers") {

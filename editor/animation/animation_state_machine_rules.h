@@ -150,12 +150,13 @@ struct LineHover {
 // Which line gets the tooltip and which line end glows when the pointer is near it.
 LineHover hover_on_lines(const Vector<TransitionLine> &in_lines, const Point2 &in_point);
 
-// Pulls a dragged node onto a neighbor on one axis when it comes within five pixels.
+// Pulls a dragged node onto the closest neighbor on one axis within five units.
 struct AxisSnap {
 	StringName peer;
 	float best = 1e20;
+	float shift = 0;
 
-	void offer(const StringName &in_peer, float in_current, float in_other, float &io_offset);
+	void offer(const StringName &in_peer, float in_current, float in_other);
 };
 
 // A box select flips each box it covers against how it was selected before the drag started.

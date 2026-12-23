@@ -78,7 +78,7 @@ void AnimationBezierTrackEdit::_draw_key_widgets_of(DrawContext &in_ctx, int in_
 
 	HandlePair handles = _get_displayed_handles(in_track, in_key);
 	// The inserted key is not final yet, so its handles follow its neighbors while it is dragged.
-	if (key_drag.inserted_key && key_drag.from_key == in_key) {
+	if (key_drag.inserted_key && key_drag.from_track == in_track && key_drag.from_key == in_key) {
 		_apply_auto_handles_to_inserted_key(in_track, in_key, key.x, key.y, handles);
 	}
 
