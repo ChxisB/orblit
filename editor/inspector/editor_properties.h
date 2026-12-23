@@ -6,6 +6,7 @@
 #include "editor/inspector/editor_inspector.h"
 
 class CheckBox;
+class CheckButton;
 class ColorPickerButton;
 class ConfirmationDialog;
 class CreateDialog;
@@ -237,9 +238,9 @@ public:
 
 class EditorPropertyCheck : public EditorProperty {
 	ORBLIT_CLASS(EditorPropertyCheck, EditorProperty);
-	CheckBox *checkbox = nullptr;
+	CheckButton *toggle = nullptr;
 
-	void _checkbox_pressed();
+	void _toggle_pressed();
 
 protected:
 	virtual void _set_read_only(bool in_read_only) override;

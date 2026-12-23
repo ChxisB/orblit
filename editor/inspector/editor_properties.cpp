@@ -25,6 +25,7 @@
 #include "editor/settings/project_settings_editor.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/create_dialog.h"
+#include "editor/widgets/editor_color_capsule.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "editor/widgets/editor_variant_type_selectors.h"
@@ -36,6 +37,7 @@
 #include "scene/spatial/gpu_particles_spatial.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "scene/ui/check_button.h"
 #include "scene/ui/color_picker.h"
 #include "scene/ui/grid_container.h"
 #include "scene/ui/text_edit.h"
@@ -897,25 +899,26 @@ EditorPropertyClassName::EditorPropertyClassName() {
 ///////////////////// CHECK /////////////////////////
 
 void EditorPropertyCheck::_set_read_only(bool in_read_only) {
-	checkbox->set_disabled(in_read_only);
+	toggle->set_disabled(in_read_only);
 }
 
-void EditorPropertyCheck::_checkbox_pressed() {
-	emit_changed(get_edited_property(), checkbox->is_pressed());
+void EditorPropertyCheck::_toggle_pressed() {
+	emit_changed(get_edited_property(), toggle->is_pressed());
 }
 
 void EditorPropertyCheck::update_property() {
 	bool c = get_edited_property_value();
-	checkbox->set_pressed(c);
-	checkbox->set_disabled(is_read_only());
+	toggle->set_pressed(c);
+	toggle->set_disabled(is_read_only());
 }
 
 EditorPropertyCheck::EditorPropertyCheck() {
-	checkbox = heap_new(CheckBox);
-	checkbox->set_text(TTR("On"));
-	add_child(checkbox);
-	add_focusable(checkbox);
-	checkbox->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyCheck::_checkbox_pressed));
+	toggle = heap_new(CheckButton);
+	toggle->set_h_size_flags(SIZE_SHRINK_BEGIN);
+	toggle->set_accessibility_name(TTR("On"));
+	add_child(toggle);
+	add_focusable(toggle);
+	toggle->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyCheck::_toggle_pressed));
 }
 
 ///////////////////// ENUM /////////////////////////
@@ -2984,7 +2987,7 @@ void EditorPropertyColor::set_live_changes_enabled(bool in_enabled) {
 }
 
 EditorPropertyColor::EditorPropertyColor() {
-	picker = heap_new(ColorPickerButton);
+	picker = heap_new(EditorColorCapsule);
 	add_child(picker);
 	picker->set_flat(true);
 	picker->set_theme_type_variation(CACHED_NAME("EditorInspectorButton"));

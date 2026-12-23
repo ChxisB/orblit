@@ -14,6 +14,9 @@
 #include "editor/themes/editor_scale.h"
 #include "scene/theme/theme_db.h"
 
+// The axis chip is a disc this wide.
+static constexpr int LABEL_CHIP_SIZE = 20;
+
 String EditorSpinSlider::get_tooltip(const Point2 &in_pos_arg) const {
 	const String base_tooltip = Range::get_tooltip(in_pos_arg);
 
@@ -303,9 +306,29 @@ void EditorSpinSlider::_update_value_input_stylebox() {
 	Ref<StyleBox> stylebox = theme_cache.normal->duplicate();
 	// TODO: Handle this internally instead of relying on the theme.
 	int margin = get_label().is_empty() ? theme_cache.line_edit_margin_empty : theme_cache.line_edit_margin;
+	if (label_chip) {
+		// The typed text starts where the drawn number does, past the chip.
+		margin = stylebox->get_offset().x * 2 + _get_label_width() + int(4 * EDSCALE);
+	}
 	stylebox->set_content_margin(is_layout_rtl() ? SIDE_RIGHT : SIDE_LEFT, margin);
 
 	value_input->add_theme_style_override(CoreStringName(normal), stylebox);
+}
+
+int EditorSpinSlider::_get_label_width() const {
+	const int width = theme_cache.font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).width;
+	return label_chip ? MAX(width, EDSCALE_RND(LABEL_CHIP_SIZE)) : width;
+}
+
+// An axis letter on its chip reads at a glance which field of a vector is which.
+void EditorSpinSlider::_draw_label(real_t in_from, int in_width, int in_baseline, const Color &in_color) {
+	const Point2 at(Math::round(is_layout_rtl() ? get_size().x - in_from - in_width : in_from), in_baseline);
+	if (!label_chip) {
+		draw_string(theme_cache.font, at, label, HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size, in_color * Color(1, 1, 1, 0.5));
+		return;
+	}
+	draw_circle(Point2(at.x + in_width / 2.0, get_size().y / 2), in_width / 2.0, in_color * Color(1, 1, 1, 0.16), true, -1.0, true);
+	draw_string(theme_cache.font, at, label.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, in_width, theme_cache.font_size, in_color);
 }
 
 void EditorSpinSlider::_draw_spin_slider() {
@@ -326,7 +349,7 @@ void EditorSpinSlider::_draw_spin_slider() {
 	int sep_base = 4 * EDSCALE;
 	int sep = sep_base + sb->get_offset().x; //make it have the same margin on both sides, looks better
 
-	int label_width = font->get_string_size(label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).width;
+	const int label_width = _get_label_width();
 	int number_width = size.width - sb->get_minimum_size().width - label_width - sep;
 
 	String numstr = get_text_value();
@@ -348,11 +371,7 @@ void EditorSpinSlider::_draw_spin_slider() {
 		draw_style_box(theme_cache.focus, Rect2(Vector2(), size));
 	}
 
-	if (rtl) {
-		draw_string(font, Vector2(Math::round(size.width - sb->get_offset().x - label_width), vofs), label, HORIZONTAL_ALIGNMENT_RIGHT, -1, font_size, lc * Color(1, 1, 1, 0.5));
-	} else {
-		draw_string(font, Vector2(Math::round(sb->get_offset().x), vofs), label, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, lc * Color(1, 1, 1, 0.5));
-	}
+	_draw_label(sb->get_offset().x, label_width, vofs, lc);
 
 	int suffix_start = numstr.length();
 	RID num_rid = TS->create_shaped_text();
@@ -550,6 +569,15 @@ void EditorSpinSlider::set_label(const String &in_label) {
 
 String EditorSpinSlider::get_label() const {
 	return label;
+}
+
+void EditorSpinSlider::set_label_chip(bool in_label_chip) {
+	label_chip = in_label_chip;
+	queue_redraw();
+}
+
+bool EditorSpinSlider::has_label_chip() const {
+	return label_chip;
 }
 
 void EditorSpinSlider::set_suffix(const String &in_suffix) {
