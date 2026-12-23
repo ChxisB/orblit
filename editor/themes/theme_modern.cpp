@@ -1017,6 +1017,28 @@ static void _shape_inspector(const Ref<EditorTheme> &in_theme, const EditorPalet
 	in_theme->set_color("property_color_z", EditorStringName(Editor), Color::html("#8DB8FF"));
 }
 
+// Each class of the inspected thing is a raised card with its head above its rows. The head's radius is the
+// card's less its padding, so the two curves run together.
+static void _shape_inspector_cards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> card = _box(in_palette.raised, in_palette.line, EDSCALE_RND(EditorMetrics::CARD_RADIUS), 0);
+	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::CARD_PAD));
+	in_theme->set_stylebox(SCENE_NAME(panel), "EditorInspectorCard", card);
+
+	const Color clear = Color(0, 0, 0, 0);
+	const Ref<StyleBoxFlat> header_chip = _box(in_palette.accent, clear, EDSCALE_RND(EditorMetrics::ROW_RADIUS), 8);
+	header_chip->set_content_margin_all(EDSCALE_RND(8));
+	in_theme->set_stylebox(SCENE_NAME(panel), "ObjectSelectorChip", header_chip);
+	in_theme->set_color("icon_color", "ObjectSelectorChip", in_palette.window);
+	in_theme->set_stylebox("bg", "EditorInspectorCategory", _box(in_palette.raised, clear, EDSCALE_RND(EditorMetrics::ROW_RADIUS), 8));
+	in_theme->set_stylebox("icon_chip", "EditorInspectorCategory", _box(in_palette.lifted, clear, EDSCALE_RND(4), 4));
+	const Ref<StyleBoxFlat> pill = _box(clear, in_palette.accent, _capsule_radius(), 8);
+	pill->set_content_margin(SIDE_TOP, 0);
+	pill->set_content_margin(SIDE_BOTTOM, 0);
+	in_theme->set_stylebox("changed_pill", "EditorInspectorCategory", pill);
+	in_theme->set_color("class_color", "EditorInspectorCategory", in_palette.text_dim);
+	in_theme->set_color("changed_color", "EditorInspectorCategory", in_palette.accent);
+}
+
 // A slider is a thin capsule, filled with the accent up to a round knob.
 static void _shape_sliders(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Ref<StyleBoxFlat> fill = _box(in_palette.accent, Color(0, 0, 0, 0), _capsule_radius(), 0);
@@ -3359,7 +3381,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		in_theme->set_stylebox("bg", "EditorProperty", in_config.base_empty_style);
 		in_theme->set_stylebox("bg_selected", "EditorProperty", style_property_bg_selected);
 		in_theme->set_stylebox("child_bg", "EditorProperty", style_property_child_bg);
-		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(8));
+		in_theme->set_constant("font_offset", "EditorProperty", EDSCALE_RND(12));
 
 		const Color property_color = in_config.font_color.lerp(Color(0.5, 0.5, 0.5), 0.5);
 		const Color readonly_color = property_color.lerp(in_config.dark_icon_and_font ? Color(0, 0, 0) : Color(1, 1, 1), 0.25);
@@ -3415,12 +3437,13 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 
 		Ref<StyleBoxFlat> category_bg = in_config.base_style->duplicate();
 		category_bg->set_bg_color(in_config.surface_high_color);
-		category_bg->set_content_margin_individual(0, EDSCALE_RND(in_config.base_margin), 0, EDSCALE_RND(in_config.base_margin));
+		category_bg->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(8), EDSCALE_RND(in_config.base_margin));
 		if (in_config.draw_extra_borders) {
 			category_bg->set_border_width_all(1);
 			category_bg->set_border_color(in_config.extra_border_color_2);
 		}
 		in_theme->set_stylebox("bg", "EditorInspectorCategory", category_bg);
+		EditorThemeManager::set_inspector_styles(in_theme, in_config.font_disabled_color, in_config.accent_color);
 
 		// EditorInspectorArray.
 		in_theme->set_color("bg", "EditorInspectorArray", in_config.surface_base_color);
@@ -3456,7 +3479,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 
 			// EditorInspectorCategory when inside a sub-inspector.
 			Ref<StyleBoxFlat> category_bg_sub = category_bg->duplicate();
-			category_bg_sub->set_content_margin_all(0);
+			category_bg_sub->set_content_margin_individual(EDSCALE_RND(4), 0, EDSCALE_RND(4), 0);
 
 			in_theme->set_stylebox("sub_inspector_category_bg", EditorStringName(EditorStyles), category_bg_sub);
 
@@ -3966,6 +3989,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_menus(in_theme, *in_config.palette);
 		_shape_tooltips(in_theme, *in_config.palette);
 		_shape_inspector(in_theme, *in_config.palette);
+		_shape_inspector_cards(in_theme, *in_config.palette);
 		_shape_sliders(in_theme, *in_config.palette);
 		_shape_progress(in_theme, *in_config.palette);
 		for (const char *type : MODERN_CAPSULE_TYPES) {
