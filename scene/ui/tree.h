@@ -1313,6 +1313,10 @@ private:
 protected:
 	virtual void _update_theme_item_cache() override;
 
+	// A subclass can keep room at the end of a row and draw there.
+	virtual int _get_row_tail_width(const TreeItem *in_item) const { return 0; }
+	virtual void _draw_row_tail(const TreeItem *in_item, const RID &in_canvas_item, const Rect2 &in_row) const {}
+
 	void _notification(int in_what);
 	static void register_members();
 

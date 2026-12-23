@@ -23,6 +23,8 @@ class DependencyEditor;
 class DependencyEditorOwners;
 class DependencyRemoveDialog;
 class EditorDirDialog;
+class FileSystemBreadcrumbs;
+class FileSystemFoot;
 class HBoxContainer;
 class LineEdit;
 class ProgressBar;
@@ -34,7 +36,16 @@ class EditorResourceTooltipPlugin;
 class VBoxContainer;
 
 class FileSystemTree : public Tree {
-	virtual Control *make_custom_tooltip(const String &in_text) const;
+	virtual Control *make_custom_tooltip(const String &in_text) const override;
+
+protected:
+	virtual int _get_row_tail_width(const TreeItem *in_item) const override;
+	virtual void _draw_row_tail(const TreeItem *in_item, const RID &in_canvas_item, const Rect2 &in_row) const override;
+
+public:
+	static void set_file_count(TreeItem *in_item, int in_count);
+	// Empty when the folder holds no files of its own.
+	[[nodiscard]] static String get_count_text(const TreeItem *in_item);
 };
 
 class FileSystemList : public ItemList {
@@ -48,9 +59,12 @@ class FileSystemList : public ItemList {
 	virtual Control *make_custom_tooltip(const String &in_text) const override;
 	void _line_editor_submit(const String &in_text);
 	void _text_editor_popup_modal_close();
+	void _draw_name_pill(const ItemTile &in_tile);
 
 protected:
 	static void register_members();
+	virtual void _draw_tile_backdrop(const ItemTile &in_tile) override;
+	virtual void _draw_tile_badge(const ItemTile &in_tile, const Ref<Texture2D> &in_tag, const Rect2 &in_default) override;
 
 public:
 	bool edit_selected();
@@ -142,14 +156,16 @@ private:
 	Button *button_file_list_display_mode = nullptr;
 	Button *button_hist_next = nullptr;
 	Button *button_hist_prev = nullptr;
-	LineEdit *current_path_line_edit = nullptr;
+	Button *button_new = nullptr;
+	FileSystemBreadcrumbs *breadcrumbs = nullptr;
+	FileSystemFoot *foot = nullptr;
+	String project_label;
 
 	HBoxContainer *toolbar_hbc = nullptr;
 	HBoxContainer *toolbar2_hbc = nullptr;
 	LineEdit *tree_search_box = nullptr;
 	MenuButton *tree_button_sort = nullptr;
 
-	HBoxContainer *bottom_toolbar_hbc = nullptr;
 	HSlider *thumbnail_size_slider = nullptr;
 
 	LineEdit *file_list_search_box = nullptr;
@@ -347,7 +363,10 @@ private:
 
 	void _search(EditorFileSystemDirectory *in_path, List<FileInfo> *matches, int in_max_items);
 
-	void _set_current_path_line_edit_text(const String &in_path);
+	void _update_path_row();
+	void _update_foot();
+	void _place_breadcrumbs();
+	void _open_new_menu();
 
 	Variant get_drag_data_fw(const Point2 &in_point, Control *in_from);
 	bool can_drop_data_fw(const Point2 &in_point, const Variant &in_data_arg, Control *in_from) const;
