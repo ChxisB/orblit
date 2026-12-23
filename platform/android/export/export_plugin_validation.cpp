@@ -151,8 +151,8 @@ bool EditorExportPlatformAndroid::has_valid_username_and_password(const Ref<Edit
 			continue;
 		}
 		String problem;
-		// The release check replaces the debug result.
-		valid = keytool_accepts(keystore, problem, debug ? "Debug" : "Release");
+		// The check comes first, so a bad debug keystore still reports the release one.
+		valid = keytool_accepts(keystore, problem, debug ? "Debug" : "Release") && valid;
 		out_error_arg += problem;
 	}
 	return valid;

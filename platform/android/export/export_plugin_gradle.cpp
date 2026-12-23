@@ -239,8 +239,11 @@ Error AndroidGradleExport::export_assets(const String &in_native_libs_path) {
 		data.pd.path = "assets.sparsepck";
 		data.pd.use_sparse_pck = true;
 		data.pd.salt = EditorExportPlatformAndroid::_make_sparse_pack_salt(job.preset);
-		// A failure here is not reported, only the pack directory below is checked.
-		platform.export_project_files(job.preset, job.debug, rename_and_store_file_in_gradle_project, nullptr, &data, EditorExportPlatformAndroid::copy_gradle_so);
+		const Error err = platform.export_project_files(job.preset, job.debug, rename_and_store_file_in_gradle_project, nullptr, &data, EditorExportPlatformAndroid::copy_gradle_so);
+		if (err != OK) {
+			platform.add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, TTR("Export"), TTR("Could not export project files to gradle project."));
+			return err;
+		}
 		RETURN_IF_ERROR(store_sparse_pack(data));
 	}
 

@@ -302,7 +302,7 @@ EditorExportPlatformAndroid::Device EditorExportPlatformAndroid::_describe_devic
 	Device device;
 	for (const Device &known : devices) {
 		if (known.id == in_serial) {
-			// The architecture is not copied. It stays empty until the device is queried again.
+			device.architecture = known.architecture;
 			device.description = known.description;
 			device.name = known.name;
 			device.api_level = known.api_level;

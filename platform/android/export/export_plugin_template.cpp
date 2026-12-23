@@ -103,9 +103,10 @@ Error AndroidTemplateExport::find_template() {
 	if (!template_path.is_empty()) {
 		return OK;
 	}
-	template_path = platform.find_export_template(job.debug ? "android_debug.apk" : "android_release.apk");
+	const String template_name = job.debug ? "android_debug.apk" : "android_release.apk";
+	template_path = platform.find_export_template(template_name);
 	if (template_path.is_empty()) {
-		platform.add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(job.debug ? TTR("Debug export template not found: \"%s\".") : TTR("Release export template not found: \"%s\"."), template_path));
+		platform.add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, TTR("Export"), vformat(job.debug ? TTR("Debug export template not found: \"%s\".") : TTR("Release export template not found: \"%s\"."), template_name));
 		return ERR_FILE_NOT_FOUND;
 	}
 	return OK;
@@ -242,11 +243,14 @@ Error AndroidTemplateExport::add_project_files() {
 	data.pd.path = "assets.sparsepck";
 	data.pd.use_sparse_pck = true;
 	data.pd.salt = EditorExportPlatformAndroid::_make_sparse_pack_salt(job.preset);
-	// A failure here is not reported, only the pack directory below is checked.
-	platform.export_project_files(job.preset, job.debug, EditorExportPlatformAndroid::save_apk_file, nullptr, &data, EditorExportPlatformAndroid::save_apk_so);
+	Error err = platform.export_project_files(job.preset, job.debug, EditorExportPlatformAndroid::save_apk_file, nullptr, &data, EditorExportPlatformAndroid::save_apk_so);
+	if (err != OK) {
+		platform.add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, TTR("Export"), TTR("Could not export project files."));
+		return ERR_SKIP;
+	}
 
 	Vector<uint8_t> directory;
-	const Error err = platform._generate_sparse_pck_metadata(job.preset, data.pd, directory);
+	err = platform._generate_sparse_pck_metadata(job.preset, data.pd, directory);
 	if (err != OK) {
 		platform.add_message(EditorExportPlatform::EXPORT_MESSAGE_ERROR, TTR("Save PCK"), TTR("Could not generate sparse pck metadata!"));
 		return err;
