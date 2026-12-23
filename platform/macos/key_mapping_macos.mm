@@ -4,422 +4,317 @@
 #import "key_mapping_macos.h"
 
 #include "core/containers/hash_map.h"
-#include "core/containers/hash_set.h"
 #include "core/string/ustring.h"
 
 #import <Carbon/Carbon.h>
 #import <Cocoa/Cocoa.h>
 
-struct HashMapHasherKeys {
-	static _FORCE_INLINE_ uint32_t hash(const Key in_key) { return hash_fmix32(static_cast<uint32_t>(in_key)); }
-	static _FORCE_INLINE_ uint32_t hash(const char32_t in_uchar) { return hash_fmix32(in_uchar); }
-	static _FORCE_INLINE_ uint32_t hash(const unsigned in_key) { return hash_fmix32(in_key); }
+namespace {
+
+struct PhysicalKey {
+	unsigned int code;
+	Key key;
+	KeyLocation location = KeyLocation::UNSPECIFIED;
 };
 
-HashSet<unsigned int> numpad_keys;
-HashMap<unsigned int, Key, HashMapHasherKeys> keysym_map;
-HashMap<Key, unsigned int, HashMapHasherKeys> keysym_map_inv;
-HashMap<Key, char32_t, HashMapHasherKeys> keycode_map;
-HashMap<unsigned int, KeyLocation, HashMapHasherKeys> location_map;
+// Keys by the position they have on the board, whatever the layout prints.
+// Where two positions give one key, the first is the one a shortcut maps to.
+const PhysicalKey PHYSICAL_KEYS[] = {
+	{ kVK_ANSI_A, Key::A },
+	{ kVK_ANSI_S, Key::S },
+	{ kVK_ANSI_D, Key::D },
+	{ kVK_ANSI_F, Key::F },
+	{ kVK_ANSI_H, Key::H },
+	{ kVK_ANSI_G, Key::G },
+	{ kVK_ANSI_Z, Key::Z },
+	{ kVK_ANSI_X, Key::X },
+	{ kVK_ANSI_C, Key::C },
+	{ kVK_ANSI_V, Key::V },
+	{ kVK_ISO_Section, Key::SECTION },
+	{ kVK_ANSI_B, Key::B },
+	{ kVK_ANSI_Q, Key::Q },
+	{ kVK_ANSI_W, Key::W },
+	{ kVK_ANSI_E, Key::E },
+	{ kVK_ANSI_R, Key::R },
+	{ kVK_ANSI_Y, Key::Y },
+	{ kVK_ANSI_T, Key::T },
+	{ kVK_ANSI_1, Key::KEY_1 },
+	{ kVK_ANSI_2, Key::KEY_2 },
+	{ kVK_ANSI_3, Key::KEY_3 },
+	{ kVK_ANSI_4, Key::KEY_4 },
+	{ kVK_ANSI_6, Key::KEY_6 },
+	{ kVK_ANSI_5, Key::KEY_5 },
+	{ kVK_ANSI_Equal, Key::EQUAL },
+	{ kVK_ANSI_9, Key::KEY_9 },
+	{ kVK_ANSI_7, Key::KEY_7 },
+	{ kVK_ANSI_Minus, Key::MINUS },
+	{ kVK_ANSI_8, Key::KEY_8 },
+	{ kVK_ANSI_0, Key::KEY_0 },
+	{ kVK_ANSI_RightBracket, Key::BRACKETRIGHT },
+	{ kVK_ANSI_O, Key::O },
+	{ kVK_ANSI_U, Key::U },
+	{ kVK_ANSI_LeftBracket, Key::BRACKETLEFT },
+	{ kVK_ANSI_I, Key::I },
+	{ kVK_ANSI_P, Key::P },
+	{ kVK_Return, Key::ENTER },
+	{ kVK_ANSI_L, Key::L },
+	{ kVK_ANSI_J, Key::J },
+	{ kVK_ANSI_Quote, Key::APOSTROPHE },
+	{ kVK_ANSI_K, Key::K },
+	{ kVK_ANSI_Semicolon, Key::SEMICOLON },
+	{ kVK_ANSI_Backslash, Key::BACKSLASH },
+	{ kVK_ANSI_Comma, Key::COMMA },
+	{ kVK_ANSI_Slash, Key::SLASH },
+	{ kVK_ANSI_N, Key::N },
+	{ kVK_ANSI_M, Key::M },
+	{ kVK_ANSI_Period, Key::PERIOD },
+	{ kVK_Tab, Key::TAB },
+	{ kVK_Space, Key::SPACE },
+	{ kVK_ANSI_Grave, Key::QUOTELEFT },
+	{ kVK_Delete, Key::BACKSPACE },
+	{ kVK_Escape, Key::ESCAPE },
 
-void KeyMappingMacOS::initialize() {
-	numpad_keys.insert(0x41); //kVK_ANSI_KeypadDecimal
-	numpad_keys.insert(0x43); //kVK_ANSI_KeypadMultiply
-	numpad_keys.insert(0x45); //kVK_ANSI_KeypadPlus
-	numpad_keys.insert(0x47); //kVK_ANSI_KeypadClear
-	numpad_keys.insert(0x4b); //kVK_ANSI_KeypadDivide
-	numpad_keys.insert(0x4c); //kVK_ANSI_KeypadEnter
-	numpad_keys.insert(0x4e); //kVK_ANSI_KeypadMinus
-	numpad_keys.insert(0x51); //kVK_ANSI_KeypadEquals
-	numpad_keys.insert(0x52); //kVK_ANSI_Keypad0
-	numpad_keys.insert(0x53); //kVK_ANSI_Keypad1
-	numpad_keys.insert(0x54); //kVK_ANSI_Keypad2
-	numpad_keys.insert(0x55); //kVK_ANSI_Keypad3
-	numpad_keys.insert(0x56); //kVK_ANSI_Keypad4
-	numpad_keys.insert(0x57); //kVK_ANSI_Keypad5
-	numpad_keys.insert(0x58); //kVK_ANSI_Keypad6
-	numpad_keys.insert(0x59); //kVK_ANSI_Keypad7
-	numpad_keys.insert(0x5b); //kVK_ANSI_Keypad8
-	numpad_keys.insert(0x5c); //kVK_ANSI_Keypad9
-	numpad_keys.insert(0x5f); //kVK_JIS_KeypadComma
+	{ kVK_RightCommand, Key::META, KeyLocation::RIGHT },
+	{ kVK_Command, Key::META, KeyLocation::LEFT },
+	{ kVK_Shift, Key::SHIFT, KeyLocation::LEFT },
+	{ kVK_CapsLock, Key::CAPSLOCK },
+	{ kVK_Option, Key::ALT, KeyLocation::LEFT },
+	{ kVK_Control, Key::CTRL, KeyLocation::LEFT },
+	{ kVK_RightShift, Key::SHIFT, KeyLocation::RIGHT },
+	{ kVK_RightOption, Key::ALT, KeyLocation::RIGHT },
+	{ kVK_RightControl, Key::CTRL, KeyLocation::RIGHT },
 
-	keysym_map[0x00] = Key::A;
-	keysym_map[0x01] = Key::S;
-	keysym_map[0x02] = Key::D;
-	keysym_map[0x03] = Key::F;
-	keysym_map[0x04] = Key::H;
-	keysym_map[0x05] = Key::G;
-	keysym_map[0x06] = Key::Z;
-	keysym_map[0x07] = Key::X;
-	keysym_map[0x08] = Key::C;
-	keysym_map[0x09] = Key::V;
-	keysym_map[0x0a] = Key::SECTION;
-	keysym_map[0x0b] = Key::B;
-	keysym_map[0x0c] = Key::Q;
-	keysym_map[0x0d] = Key::W;
-	keysym_map[0x0e] = Key::E;
-	keysym_map[0x0f] = Key::R;
-	keysym_map[0x10] = Key::Y;
-	keysym_map[0x11] = Key::T;
-	keysym_map[0x12] = Key::KEY_1;
-	keysym_map[0x13] = Key::KEY_2;
-	keysym_map[0x14] = Key::KEY_3;
-	keysym_map[0x15] = Key::KEY_4;
-	keysym_map[0x16] = Key::KEY_6;
-	keysym_map[0x17] = Key::KEY_5;
-	keysym_map[0x18] = Key::EQUAL;
-	keysym_map[0x19] = Key::KEY_9;
-	keysym_map[0x1a] = Key::KEY_7;
-	keysym_map[0x1b] = Key::MINUS;
-	keysym_map[0x1c] = Key::KEY_8;
-	keysym_map[0x1d] = Key::KEY_0;
-	keysym_map[0x1e] = Key::BRACKETRIGHT;
-	keysym_map[0x1f] = Key::O;
-	keysym_map[0x20] = Key::U;
-	keysym_map[0x21] = Key::BRACKETLEFT;
-	keysym_map[0x22] = Key::I;
-	keysym_map[0x23] = Key::P;
-	keysym_map[0x24] = Key::ENTER;
-	keysym_map[0x25] = Key::L;
-	keysym_map[0x26] = Key::J;
-	keysym_map[0x27] = Key::APOSTROPHE;
-	keysym_map[0x28] = Key::K;
-	keysym_map[0x29] = Key::SEMICOLON;
-	keysym_map[0x2a] = Key::BACKSLASH;
-	keysym_map[0x2b] = Key::COMMA;
-	keysym_map[0x2c] = Key::SLASH;
-	keysym_map[0x2d] = Key::N;
-	keysym_map[0x2e] = Key::M;
-	keysym_map[0x2f] = Key::PERIOD;
-	keysym_map[0x30] = Key::TAB;
-	keysym_map[0x31] = Key::SPACE;
-	keysym_map[0x32] = Key::QUOTELEFT;
-	keysym_map[0x33] = Key::BACKSPACE;
-	keysym_map[0x35] = Key::ESCAPE;
-	keysym_map[0x36] = Key::META;
-	keysym_map[0x37] = Key::META;
-	keysym_map[0x38] = Key::SHIFT;
-	keysym_map[0x39] = Key::CAPSLOCK;
-	keysym_map[0x3a] = Key::ALT;
-	keysym_map[0x3b] = Key::CTRL;
-	keysym_map[0x3c] = Key::SHIFT;
-	keysym_map[0x3d] = Key::ALT;
-	keysym_map[0x3e] = Key::CTRL;
-	keysym_map[0x40] = Key::F17;
-	keysym_map[0x41] = Key::KP_PERIOD;
-	keysym_map[0x43] = Key::KP_MULTIPLY;
-	keysym_map[0x45] = Key::KP_ADD;
-	keysym_map[0x47] = Key::NUMLOCK;
-	keysym_map[0x48] = Key::VOLUMEUP;
-	keysym_map[0x49] = Key::VOLUMEDOWN;
-	keysym_map[0x4a] = Key::VOLUMEMUTE;
-	keysym_map[0x4b] = Key::KP_DIVIDE;
-	keysym_map[0x4c] = Key::KP_ENTER;
-	keysym_map[0x4e] = Key::KP_SUBTRACT;
-	keysym_map[0x4f] = Key::F18;
-	keysym_map[0x50] = Key::F19;
-	keysym_map[0x51] = Key::EQUAL;
-	keysym_map[0x52] = Key::KP_0;
-	keysym_map[0x53] = Key::KP_1;
-	keysym_map[0x54] = Key::KP_2;
-	keysym_map[0x55] = Key::KP_3;
-	keysym_map[0x56] = Key::KP_4;
-	keysym_map[0x57] = Key::KP_5;
-	keysym_map[0x58] = Key::KP_6;
-	keysym_map[0x59] = Key::KP_7;
-	keysym_map[0x5a] = Key::F20;
-	keysym_map[0x5b] = Key::KP_8;
-	keysym_map[0x5c] = Key::KP_9;
-	keysym_map[0x5d] = Key::YEN;
-	keysym_map[0x5e] = Key::UNDERSCORE;
-	keysym_map[0x5f] = Key::COMMA;
-	keysym_map[0x60] = Key::F5;
-	keysym_map[0x61] = Key::F6;
-	keysym_map[0x62] = Key::F7;
-	keysym_map[0x63] = Key::F3;
-	keysym_map[0x64] = Key::F8;
-	keysym_map[0x65] = Key::F9;
-	keysym_map[0x66] = Key::JIS_EISU;
-	keysym_map[0x67] = Key::F11;
-	keysym_map[0x68] = Key::JIS_KANA;
-	keysym_map[0x69] = Key::F13;
-	keysym_map[0x6a] = Key::F16;
-	keysym_map[0x6b] = Key::F14;
-	keysym_map[0x6d] = Key::F10;
-	keysym_map[0x6e] = Key::MENU;
-	keysym_map[0x6f] = Key::F12;
-	keysym_map[0x71] = Key::F15;
-	keysym_map[0x72] = Key::INSERT;
-	keysym_map[0x73] = Key::HOME;
-	keysym_map[0x74] = Key::PAGEUP;
-	keysym_map[0x75] = Key::KEY_DELETE;
-	keysym_map[0x76] = Key::F4;
-	keysym_map[0x77] = Key::END;
-	keysym_map[0x78] = Key::F2;
-	keysym_map[0x79] = Key::PAGEDOWN;
-	keysym_map[0x7a] = Key::F1;
-	keysym_map[0x7b] = Key::LEFT;
-	keysym_map[0x7c] = Key::RIGHT;
-	keysym_map[0x7d] = Key::DOWN;
-	keysym_map[0x7e] = Key::UP;
+	{ kVK_ANSI_KeypadDecimal, Key::KP_PERIOD },
+	{ kVK_ANSI_KeypadMultiply, Key::KP_MULTIPLY },
+	{ kVK_ANSI_KeypadPlus, Key::KP_ADD },
+	{ kVK_ANSI_KeypadClear, Key::NUMLOCK },
+	{ kVK_ANSI_KeypadDivide, Key::KP_DIVIDE },
+	{ kVK_ANSI_KeypadEnter, Key::KP_ENTER },
+	{ kVK_ANSI_KeypadMinus, Key::KP_SUBTRACT },
+	{ kVK_ANSI_KeypadEquals, Key::EQUAL },
+	{ kVK_ANSI_Keypad0, Key::KP_0 },
+	{ kVK_ANSI_Keypad1, Key::KP_1 },
+	{ kVK_ANSI_Keypad2, Key::KP_2 },
+	{ kVK_ANSI_Keypad3, Key::KP_3 },
+	{ kVK_ANSI_Keypad4, Key::KP_4 },
+	{ kVK_ANSI_Keypad5, Key::KP_5 },
+	{ kVK_ANSI_Keypad6, Key::KP_6 },
+	{ kVK_ANSI_Keypad7, Key::KP_7 },
+	{ kVK_ANSI_Keypad8, Key::KP_8 },
+	{ kVK_ANSI_Keypad9, Key::KP_9 },
+	{ kVK_JIS_KeypadComma, Key::COMMA },
 
-	for (const KeyValue<unsigned int, Key> &E : keysym_map) {
-		if (!keysym_map_inv.has(E.value)) {
-			keysym_map_inv[E.value] = E.key;
-		}
+	{ kVK_VolumeUp, Key::VOLUMEUP },
+	{ kVK_VolumeDown, Key::VOLUMEDOWN },
+	{ kVK_Mute, Key::VOLUMEMUTE },
+	{ kVK_JIS_Yen, Key::YEN },
+	{ kVK_JIS_Underscore, Key::UNDERSCORE },
+	{ kVK_JIS_Eisu, Key::JIS_EISU },
+	{ kVK_JIS_Kana, Key::JIS_KANA },
+	{ kVK_ContextualMenu, Key::MENU },
+
+	{ kVK_F1, Key::F1 },
+	{ kVK_F2, Key::F2 },
+	{ kVK_F3, Key::F3 },
+	{ kVK_F4, Key::F4 },
+	{ kVK_F5, Key::F5 },
+	{ kVK_F6, Key::F6 },
+	{ kVK_F7, Key::F7 },
+	{ kVK_F8, Key::F8 },
+	{ kVK_F9, Key::F9 },
+	{ kVK_F10, Key::F10 },
+	{ kVK_F11, Key::F11 },
+	{ kVK_F12, Key::F12 },
+	{ kVK_F13, Key::F13 },
+	{ kVK_F14, Key::F14 },
+	{ kVK_F15, Key::F15 },
+	{ kVK_F16, Key::F16 },
+	{ kVK_F17, Key::F17 },
+	{ kVK_F18, Key::F18 },
+	{ kVK_F19, Key::F19 },
+	{ kVK_F20, Key::F20 },
+
+	// The Help key sits where other boards have Insert.
+	{ kVK_Help, Key::INSERT },
+	{ kVK_Home, Key::HOME },
+	{ kVK_PageUp, Key::PAGEUP },
+	{ kVK_ForwardDelete, Key::KEY_DELETE },
+	{ kVK_End, Key::END },
+	{ kVK_PageDown, Key::PAGEDOWN },
+	{ kVK_LeftArrow, Key::LEFT },
+	{ kVK_RightArrow, Key::RIGHT },
+	{ kVK_DownArrow, Key::DOWN },
+	{ kVK_UpArrow, Key::UP },
+};
+
+// What a menu shows for keys that do not print their own character.
+const struct {
+	Key key;
+	char32_t character;
+} MENU_CHARACTERS[] = {
+	{ Key::ESCAPE, 0x001B },
+	{ Key::TAB, 0x0009 },
+	{ Key::BACKTAB, 0x007F },
+	{ Key::BACKSPACE, 0x0008 },
+	{ Key::ENTER, 0x000D },
+	{ Key::KEY_DELETE, 0x007F },
+	{ Key::HOME, 0x2196 },
+	{ Key::END, 0x2198 },
+	{ Key::PAGEUP, 0x21DE },
+	{ Key::PAGEDOWN, 0x21DF },
+	{ Key::LEFT, 0x001C },
+	{ Key::RIGHT, 0x001D },
+	{ Key::UP, 0x001E },
+	{ Key::DOWN, 0x001F },
+	{ Key::INSERT, NSInsertFunctionKey },
+	{ Key::PAUSE, NSPauseFunctionKey },
+	{ Key::PRINT, NSPrintScreenFunctionKey },
+	{ Key::SYSREQ, NSSysReqFunctionKey },
+	{ Key::CLEAR, NSClearLineFunctionKey },
+	{ Key::NUMLOCK, NSClearLineFunctionKey },
+	{ Key::SCROLLLOCK, NSScrollLockFunctionKey },
+	{ Key::MENU, NSMenuFunctionKey },
+	{ Key::HELP, NSHelpFunctionKey },
+	{ Key::STOP, NSStopFunctionKey },
+	{ Key::LAUNCH0, NSUserFunctionKey },
+};
+
+const struct {
+	KeyModifierMask modifier;
+	unsigned int flag;
+} MODIFIER_FLAGS[] = {
+	{ KeyModifierMask::CTRL, NSEventModifierFlagControl },
+	{ KeyModifierMask::ALT, NSEventModifierFlagOption },
+	{ KeyModifierMask::SHIFT, NSEventModifierFlagShift },
+	{ KeyModifierMask::META, NSEventModifierFlagCommand },
+	{ KeyModifierMask::KPAD, NSEventModifierFlagNumericPad },
+};
+
+HashMap<unsigned int, const PhysicalKey *> keys_by_code;
+HashMap<Key, unsigned int> codes_by_key;
+HashMap<Key, char32_t> menu_characters;
+
+// Printable keys show themselves, except that menus want letters in lower case.
+char32_t printable_character(Key in_key) {
+	const char32_t code = static_cast<char32_t>(in_key);
+	if (code >= 'A' && code <= 'Z') {
+		return code - 'A' + 'a';
+	}
+	// No key has the value of a lower case letter.
+	const bool is_lower_case = code >= 'a' && code <= 'z';
+	return code >= ' ' && code <= '~' && !is_lower_case ? code : 0;
+}
+
+// The character the current layout types for a key, or 0 if it types none.
+char32_t layout_character(unsigned int in_code, UInt32 in_modifiers) {
+	TISInputSourceRef keyboard = TISCopyCurrentKeyboardInputSource();
+	if (!keyboard) {
+		return 0;
 	}
 
-	keycode_map[Key::ESCAPE] = 0x001B;
-	keycode_map[Key::TAB] = 0x0009;
-	keycode_map[Key::BACKTAB] = 0x007F;
-	keycode_map[Key::BACKSPACE] = 0x0008;
-	keycode_map[Key::ENTER] = 0x000D;
-	keycode_map[Key::INSERT] = NSInsertFunctionKey;
-	keycode_map[Key::KEY_DELETE] = 0x007F;
-	keycode_map[Key::PAUSE] = NSPauseFunctionKey;
-	keycode_map[Key::PRINT] = NSPrintScreenFunctionKey;
-	keycode_map[Key::SYSREQ] = NSSysReqFunctionKey;
-	keycode_map[Key::CLEAR] = NSClearLineFunctionKey;
-	keycode_map[Key::HOME] = 0x2196;
-	keycode_map[Key::END] = 0x2198;
-	keycode_map[Key::LEFT] = 0x001C;
-	keycode_map[Key::UP] = 0x001E;
-	keycode_map[Key::RIGHT] = 0x001D;
-	keycode_map[Key::DOWN] = 0x001F;
-	keycode_map[Key::PAGEUP] = 0x21DE;
-	keycode_map[Key::PAGEDOWN] = 0x21DF;
-	keycode_map[Key::NUMLOCK] = NSClearLineFunctionKey;
-	keycode_map[Key::SCROLLLOCK] = NSScrollLockFunctionKey;
-	keycode_map[Key::F1] = NSF1FunctionKey;
-	keycode_map[Key::F2] = NSF2FunctionKey;
-	keycode_map[Key::F3] = NSF3FunctionKey;
-	keycode_map[Key::F4] = NSF4FunctionKey;
-	keycode_map[Key::F5] = NSF5FunctionKey;
-	keycode_map[Key::F6] = NSF6FunctionKey;
-	keycode_map[Key::F7] = NSF7FunctionKey;
-	keycode_map[Key::F8] = NSF8FunctionKey;
-	keycode_map[Key::F9] = NSF9FunctionKey;
-	keycode_map[Key::F10] = NSF10FunctionKey;
-	keycode_map[Key::F11] = NSF11FunctionKey;
-	keycode_map[Key::F12] = NSF12FunctionKey;
-	keycode_map[Key::F13] = NSF13FunctionKey;
-	keycode_map[Key::F14] = NSF14FunctionKey;
-	keycode_map[Key::F15] = NSF15FunctionKey;
-	keycode_map[Key::F16] = NSF16FunctionKey;
-	keycode_map[Key::F17] = NSF17FunctionKey;
-	keycode_map[Key::F18] = NSF18FunctionKey;
-	keycode_map[Key::F19] = NSF19FunctionKey;
-	keycode_map[Key::F20] = NSF20FunctionKey;
-	keycode_map[Key::F21] = NSF21FunctionKey;
-	keycode_map[Key::F22] = NSF22FunctionKey;
-	keycode_map[Key::F23] = NSF23FunctionKey;
-	keycode_map[Key::F24] = NSF24FunctionKey;
-	keycode_map[Key::F25] = NSF25FunctionKey;
-	keycode_map[Key::F26] = NSF26FunctionKey;
-	keycode_map[Key::F27] = NSF27FunctionKey;
-	keycode_map[Key::F28] = NSF28FunctionKey;
-	keycode_map[Key::F29] = NSF29FunctionKey;
-	keycode_map[Key::F30] = NSF30FunctionKey;
-	keycode_map[Key::F31] = NSF31FunctionKey;
-	keycode_map[Key::F32] = NSF32FunctionKey;
-	keycode_map[Key::F33] = NSF33FunctionKey;
-	keycode_map[Key::F34] = NSF34FunctionKey;
-	keycode_map[Key::F35] = NSF35FunctionKey;
-	keycode_map[Key::MENU] = NSMenuFunctionKey;
-	keycode_map[Key::HELP] = NSHelpFunctionKey;
-	keycode_map[Key::STOP] = NSStopFunctionKey;
-	keycode_map[Key::LAUNCH0] = NSUserFunctionKey;
-	keycode_map[Key::SPACE] = 0x0020;
-	keycode_map[Key::EXCLAM] = '!';
-	keycode_map[Key::QUOTEDBL] = '\"';
-	keycode_map[Key::NUMBERSIGN] = '#';
-	keycode_map[Key::DOLLAR] = '$';
-	keycode_map[Key::PERCENT] = '\%';
-	keycode_map[Key::AMPERSAND] = '&';
-	keycode_map[Key::APOSTROPHE] = '\'';
-	keycode_map[Key::PARENLEFT] = '(';
-	keycode_map[Key::PARENRIGHT] = ')';
-	keycode_map[Key::ASTERISK] = '*';
-	keycode_map[Key::PLUS] = '+';
-	keycode_map[Key::COMMA] = ',';
-	keycode_map[Key::MINUS] = '-';
-	keycode_map[Key::PERIOD] = '.';
-	keycode_map[Key::SLASH] = '/';
-	keycode_map[Key::KEY_0] = '0';
-	keycode_map[Key::KEY_1] = '1';
-	keycode_map[Key::KEY_2] = '2';
-	keycode_map[Key::KEY_3] = '3';
-	keycode_map[Key::KEY_4] = '4';
-	keycode_map[Key::KEY_5] = '5';
-	keycode_map[Key::KEY_6] = '6';
-	keycode_map[Key::KEY_7] = '7';
-	keycode_map[Key::KEY_8] = '8';
-	keycode_map[Key::KEY_9] = '9';
-	keycode_map[Key::COLON] = ':';
-	keycode_map[Key::SEMICOLON] = ';';
-	keycode_map[Key::LESS] = '<';
-	keycode_map[Key::EQUAL] = '=';
-	keycode_map[Key::GREATER] = '>';
-	keycode_map[Key::QUESTION] = '?';
-	keycode_map[Key::AT] = '@';
-	keycode_map[Key::A] = 'a';
-	keycode_map[Key::B] = 'b';
-	keycode_map[Key::C] = 'c';
-	keycode_map[Key::D] = 'd';
-	keycode_map[Key::E] = 'e';
-	keycode_map[Key::F] = 'f';
-	keycode_map[Key::G] = 'g';
-	keycode_map[Key::H] = 'h';
-	keycode_map[Key::I] = 'i';
-	keycode_map[Key::J] = 'j';
-	keycode_map[Key::K] = 'k';
-	keycode_map[Key::L] = 'l';
-	keycode_map[Key::M] = 'm';
-	keycode_map[Key::N] = 'n';
-	keycode_map[Key::O] = 'o';
-	keycode_map[Key::P] = 'p';
-	keycode_map[Key::Q] = 'q';
-	keycode_map[Key::R] = 'r';
-	keycode_map[Key::S] = 's';
-	keycode_map[Key::T] = 't';
-	keycode_map[Key::U] = 'u';
-	keycode_map[Key::V] = 'v';
-	keycode_map[Key::W] = 'w';
-	keycode_map[Key::X] = 'x';
-	keycode_map[Key::Y] = 'y';
-	keycode_map[Key::Z] = 'z';
-	keycode_map[Key::BRACKETLEFT] = '[';
-	keycode_map[Key::BACKSLASH] = '\\';
-	keycode_map[Key::BRACKETRIGHT] = ']';
-	keycode_map[Key::ASCIICIRCUM] = '^';
-	keycode_map[Key::UNDERSCORE] = '_';
-	keycode_map[Key::QUOTELEFT] = '`';
-	keycode_map[Key::BRACELEFT] = '{';
-	keycode_map[Key::BAR] = '|';
-	keycode_map[Key::BRACERIGHT] = '}';
-	keycode_map[Key::ASCIITILDE] = '~';
+	UniChar chars[256] = {};
+	UniCharCount length = 0;
+	CFDataRef layout = (CFDataRef)TISGetInputSourceProperty(keyboard, kTISPropertyUnicodeKeyLayoutData);
+	if (layout) {
+		UInt32 dead_keys = 0;
+		const OSStatus status = UCKeyTranslate((const UCKeyboardLayout *)CFDataGetBytePtr(layout),
+				in_code, kUCKeyActionDisplay, in_modifiers, LMGetKbdType(), kUCKeyTranslateNoDeadKeysBit,
+				&dead_keys, std_size(chars), &length, chars);
+		if (status != noErr) {
+			length = 0;
+		}
+	}
+	// The layout data belongs to the input source, so release it last.
+	CFRelease(keyboard);
 
-	// Keysym -> physical location.
-	// Ctrl.
-	location_map[0x3b] = KeyLocation::LEFT;
-	location_map[0x3e] = KeyLocation::RIGHT;
-	// Shift.
-	location_map[0x38] = KeyLocation::LEFT;
-	location_map[0x3c] = KeyLocation::RIGHT;
-	// Alt/Option.
-	location_map[0x3a] = KeyLocation::LEFT;
-	location_map[0x3d] = KeyLocation::RIGHT;
-	// Meta/Command (yes, right < left).
-	location_map[0x36] = KeyLocation::RIGHT;
-	location_map[0x37] = KeyLocation::LEFT;
+	const String typed = String::utf16((const char16_t *)chars, length);
+	return typed.is_empty() ? 0 : typed[0];
+}
+
+} // namespace
+
+void KeyMappingMacOS::initialize() {
+	for (const PhysicalKey &physical : PHYSICAL_KEYS) {
+		keys_by_code[physical.code] = &physical;
+		if (!codes_by_key.has(physical.key)) {
+			codes_by_key[physical.key] = physical.code;
+		}
+	}
+	for (const auto &row : MENU_CHARACTERS) {
+		menu_characters[row.key] = row.character;
+	}
 }
 
 bool KeyMappingMacOS::is_numpad_key(unsigned int in_key) {
-	return numpad_keys.has(in_key);
+	switch (in_key) {
+		case kVK_ANSI_KeypadDecimal:
+		case kVK_ANSI_KeypadMultiply:
+		case kVK_ANSI_KeypadPlus:
+		case kVK_ANSI_KeypadClear:
+		case kVK_ANSI_KeypadDivide:
+		case kVK_ANSI_KeypadEnter:
+		case kVK_ANSI_KeypadMinus:
+		case kVK_ANSI_KeypadEquals:
+		case kVK_ANSI_Keypad0:
+		case kVK_ANSI_Keypad1:
+		case kVK_ANSI_Keypad2:
+		case kVK_ANSI_Keypad3:
+		case kVK_ANSI_Keypad4:
+		case kVK_ANSI_Keypad5:
+		case kVK_ANSI_Keypad6:
+		case kVK_ANSI_Keypad7:
+		case kVK_ANSI_Keypad8:
+		case kVK_ANSI_Keypad9:
+		case kVK_JIS_KeypadComma:
+			return true;
+		default:
+			return false;
+	}
 }
 
-// Translates a macOS keycode to a Orblit keycode.
 Key KeyMappingMacOS::translate_key(unsigned int in_key) {
-	const Key *key = keysym_map.getptr(in_key);
-	if (key) {
-		return *key;
-	}
-	return Key::NONE;
+	const PhysicalKey *const *physical = keys_by_code.getptr(in_key);
+	return physical ? (*physical)->key : Key::NONE;
 }
 
-// Translates a Orblit keycode back to a macOS keycode.
 unsigned int KeyMappingMacOS::unmap_key(Key in_key) {
-	const unsigned int *key = keysym_map_inv.getptr(in_key);
-	if (key) {
-		return *key;
-	}
-	return 127;
+	const unsigned int *code = codes_by_key.getptr(in_key);
+	return code ? *code : 127;
 }
 
-// Remap key according to current keyboard layout.
 Key KeyMappingMacOS::remap_key(unsigned int in_key, unsigned int in_state_arg, bool in_unicode) {
+	const Key physical = translate_key(in_key);
+	// The keypad means the same on every layout.
 	if (is_numpad_key(in_key)) {
-		return translate_key(in_key);
+		return physical;
 	}
-
-	TISInputSourceRef current_keyboard = TISCopyCurrentKeyboardInputSource();
-	if (!current_keyboard) {
-		return translate_key(in_key);
+	const char32_t typed = layout_character(in_key, in_unicode ? 0 : (in_state_arg >> 8) & 0xFF);
+	if (!typed) {
+		return physical;
 	}
-
-	CFDataRef layout_data = (CFDataRef)TISGetInputSourceProperty(current_keyboard, kTISPropertyUnicodeKeyLayoutData);
-	if (!layout_data) {
-		return translate_key(in_key);
-	}
-
-	const UCKeyboardLayout *keyboard_layout = (const UCKeyboardLayout *)CFDataGetBytePtr(layout_data);
-
-	String keysym;
-	UInt32 keys_down = 0;
-	UniChar chars[256] = {};
-	UniCharCount real_length = 0;
-
-	OSStatus err = UCKeyTranslate(keyboard_layout,
-			in_key,
-			kUCKeyActionDisplay,
-			(in_unicode) ? 0 : (in_state_arg >> 8) & 0xFF,
-			LMGetKbdType(),
-			kUCKeyTranslateNoDeadKeysBit,
-			&keys_down,
-			std_size(chars),
-			&real_length,
-			chars);
-
-	if (err != noErr) {
-		return translate_key(in_key);
-	}
-
-	keysym = String::utf16((char16_t *)chars, real_length);
-	if (keysym.is_empty()) {
-		return translate_key(in_key);
-	}
-
-	char32_t c = keysym[0];
-	if (in_unicode) {
-		return fix_key_label(c, translate_key(in_key));
-	} else {
-		return fix_keycode(c, translate_key(in_key));
-	}
+	return in_unicode ? fix_key_label(typed, physical) : fix_keycode(typed, physical);
 }
 
-// Translates a macOS keycode to a Orblit key location.
 KeyLocation KeyMappingMacOS::translate_location(unsigned int in_key) {
-	const KeyLocation *location = location_map.getptr(in_key);
-	if (location) {
-		return *location;
-	}
-	return KeyLocation::UNSPECIFIED;
+	const PhysicalKey *const *physical = keys_by_code.getptr(in_key);
+	return physical ? (*physical)->location : KeyLocation::UNSPECIFIED;
 }
 
 String KeyMappingMacOS::keycode_get_native_string(Key in_keycode) {
-	const char32_t *key = keycode_map.getptr(in_keycode);
-	if (key) {
-		return String::chr(*key);
+	if (in_keycode >= Key::F1 && in_keycode <= Key::F35) {
+		return String::chr(NSF1FunctionKey + ((uint32_t)in_keycode - (uint32_t)Key::F1));
 	}
-	return String();
+	const char32_t *special = menu_characters.getptr(in_keycode);
+	const char32_t character = special ? *special : printable_character(in_keycode);
+	return character ? String::chr(character) : String();
 }
 
 unsigned int KeyMappingMacOS::keycode_get_native_mask(Key in_keycode) {
 	unsigned int mask = 0;
-	if ((in_keycode & KeyModifierMask::CTRL) != Key::NONE) {
-		mask |= NSEventModifierFlagControl;
-	}
-	if ((in_keycode & KeyModifierMask::ALT) != Key::NONE) {
-		mask |= NSEventModifierFlagOption;
-	}
-	if ((in_keycode & KeyModifierMask::SHIFT) != Key::NONE) {
-		mask |= NSEventModifierFlagShift;
-	}
-	if ((in_keycode & KeyModifierMask::META) != Key::NONE) {
-		mask |= NSEventModifierFlagCommand;
-	}
-	if ((in_keycode & KeyModifierMask::KPAD) != Key::NONE) {
-		mask |= NSEventModifierFlagNumericPad;
+	for (const auto &row : MODIFIER_FLAGS) {
+		if ((in_keycode & row.modifier) != Key::NONE) {
+			mask |= row.flag;
+		}
 	}
 	return mask;
 }
