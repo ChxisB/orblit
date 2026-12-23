@@ -66,6 +66,7 @@ int64_t FixedPoint::sqrt(int64_t in_value) {
 }
 
 void FixedPoint::register_members() {
+	ClassRegistry::bind_static_method(get_static_class_name(), D_METHOD("saturate", "value"), &FixedPoint::saturate);
 	ClassRegistry::bind_static_method(get_static_class_name(), D_METHOD("from_int", "value"), &FixedPoint::from_int);
 	ClassRegistry::bind_static_method(get_static_class_name(), D_METHOD("from_float", "value"), &FixedPoint::from_float);
 	ClassRegistry::bind_static_method(get_static_class_name(), D_METHOD("to_float", "value"), &FixedPoint::to_float);

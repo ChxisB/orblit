@@ -357,6 +357,7 @@ TEST_CASE("[RollbackSync][FixedPoint] Large values are cut and never wrap") {
 	const int64_t limit = FixedPoint::LIMIT;
 	CHECK_EQ(FixedPoint::saturate(limit + 1), limit);
 	CHECK_EQ(FixedPoint::saturate(-limit - 1), -limit);
+	CHECK(ClassRegistry::has_method("FixedPoint", "saturate"));
 	CHECK_EQ(FixedPoint::from_int(INT64_MAX), limit);
 	CHECK_EQ(FixedPoint::mul(limit, limit), limit);
 	CHECK_EQ(FixedPoint::mul(limit, -limit), -limit);
