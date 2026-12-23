@@ -216,8 +216,8 @@ static const String EDITOR_NODE_CONFIG_SECTION = "EditorNode";
 // One row holds the pill menus at the left and the view switcher, Search and Play at the right.
 static constexpr int MENU_ROW_PAD_LEFT = 20;
 static constexpr int MENU_ROW_PAD_RIGHT = 16;
-static constexpr int ASSISTANT_SIZE = 36;
-static constexpr int CHAT_PANEL_WIDTH = 340;
+static constexpr int PANEL_BUTTON_SIZE = 36;
+static constexpr int SIDE_PANEL_WIDTH = 340;
 
 static const String ANDROID_BUILD_TEMPLATE_ALREADY_INSTALLED_MESSAGE = TTRC("The Android build template is already installed.");
 static const String REMOVE_ANDROID_BUILD_TEMPLATE_MESSAGE = TTRC("Remove the \"%s\" directory manually, or enable automatic deletion in the Editor Settings (Export > Android > Build > Automatically Delete Build Directory) before attempting this operation again.");
@@ -786,6 +786,7 @@ void EditorNode::_update_theme(bool in_skip_creation) {
 		editor_main_screen->add_theme_style_override(SCENE_NAME(panel), theme->get_stylebox(CACHED_NAME("Content"), EditorStringName(EditorStyles)));
 		bottom_panel->_theme_changed();
 		distraction_free->set_button_icon(theme->get_icon(CACHED_NAME("DistractionFree"), EditorStringName(EditorIcons)));
+		todo_button->set_button_icon(theme->get_icon(CACHED_NAME("ListSelect"), EditorStringName(EditorIcons)));
 		assistant_button->set_button_icon(theme->get_icon(CACHED_NAME("Assistant"), EditorStringName(EditorIcons)));
 		update_distraction_free_button_theme();
 
@@ -9364,15 +9365,33 @@ EditorNode::EditorNode() {
 	project_run_bar->connect("play_pressed", member_callable(this, &EditorNode::_project_run_started));
 	project_run_bar->connect("stop_pressed", member_callable(this, &EditorNode::_project_run_stopped));
 
-	// The chat panel is built with the docks below, and it listens to this button.
+	// The side panels are built with the docks below, and each listens to its button.
+	todo_button = heap_new(Button);
+	todo_button->set_theme_type_variation("HeaderPanelButton");
+	todo_button->set_custom_minimum_size(Size2(EDSCALE_RND(PANEL_BUTTON_SIZE), EDSCALE_RND(PANEL_BUTTON_SIZE)));
+	todo_button->set_toggle_mode(true);
+	todo_button->set_shortcut(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo")));
+	todo_button->set_tooltip_text(TTRC("Todo"));
+	todo_button->set_accessibility_name(TTRC("Todo"));
+	todo_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
+	right_menu_hb->add_child(todo_button);
+
 	assistant_button = heap_new(Button);
-	assistant_button->set_theme_type_variation("HeaderAssistantButton");
-	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(ASSISTANT_SIZE), EDSCALE_RND(ASSISTANT_SIZE)));
+	assistant_button->set_theme_type_variation("HeaderPanelButton");
+	assistant_button->set_custom_minimum_size(Size2(EDSCALE_RND(PANEL_BUTTON_SIZE), EDSCALE_RND(PANEL_BUTTON_SIZE)));
 	assistant_button->set_toggle_mode(true);
 	assistant_button->set_shortcut(ED_SHORTCUT_AND_COMMAND("editor/toggle_chat", TTRC("Toggle Chat")));
+	assistant_button->set_tooltip_text(TTRC("Chat"));
 	assistant_button->set_accessibility_name(TTRC("Chat"));
 	assistant_button->set_focus_mode(Control::FOCUS_ACCESSIBILITY);
 	right_menu_hb->add_child(assistant_button);
+
+	// The window has room for one side panel, so their buttons unpress each other.
+	Ref<ButtonGroup> side_panels;
+	side_panels.instantiate();
+	side_panels->set_allow_unpress(true);
+	todo_button->set_button_group(side_panels);
+	assistant_button->set_button_group(side_panels);
 
 	// FileSystem and History start in the bottom panel, so it is registered first.
 	bottom_panel = heap_new(EditorBottomPanel);
@@ -9431,15 +9450,21 @@ EditorNode::EditorNode() {
 	log = heap_new(EditorLog);
 	editor_dock_manager->add_dock(log);
 
-	editor_dock_manager->add_dock(heap_new(TodoDock));
-
 	ai_host = heap_new(AiEditorHost);
 	AiLinkPanel *link_panel = heap_new(AiLinkPanel(ai_host->get_link(), ai_host->get_clients()));
-	// The chat is one island at the far right, outside the dock slots, so it has no dock menu. The header
+	// Each side panel is an island at the far right, outside the dock slots, so it has no dock menu. Its header
 	// button shows and hides it, and it starts hidden.
+	PanelContainer *todo_panel = heap_new(PanelContainer);
+	todo_panel->set_theme_type_variation("SideIsland");
+	todo_panel->set_custom_minimum_size(Size2(SIDE_PANEL_WIDTH * EDSCALE, 0));
+	todo_panel->hide();
+	todo_panel->add_child(heap_new(TodoDock));
+	content_row->add_child(todo_panel);
+	todo_button->connect(SCENE_NAME(toggled), member_callable((CanvasItem *)todo_panel, &CanvasItem::set_visible));
+
 	PanelContainer *chat_panel = heap_new(PanelContainer);
-	chat_panel->set_theme_type_variation("ChatIsland");
-	chat_panel->set_custom_minimum_size(Size2(CHAT_PANEL_WIDTH * EDSCALE, 0));
+	chat_panel->set_theme_type_variation("SideIsland");
+	chat_panel->set_custom_minimum_size(Size2(SIDE_PANEL_WIDTH * EDSCALE, 0));
 	chat_panel->hide();
 	chat_panel->add_child(heap_new(AiChatDock(ai_host->get_catalogue(), ai_host->get_keys(), ai_host->get_choice(), link_panel)));
 	content_row->add_child(chat_panel);
