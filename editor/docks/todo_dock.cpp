@@ -14,7 +14,6 @@
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/script/script_editor_plugin.h"
-#include "editor/settings/editor_command_palette.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
@@ -50,7 +49,7 @@ static HashMap<String, Vector<String>> _get_comment_delimiters() {
 	return delimiters;
 }
 
-// shortcut: every file is read on the UI thread when the dock shows. Scan on a thread when a project has thousands of files.
+// shortcut: every file is read on the UI thread when the panel shows. Scan on a thread when a project has thousands of files.
 void TodoDock::_collect(const String &in_dir_arg, const HashMap<String, Vector<String>> &in_delimiters) {
 	// A folder with an ignore file is hidden from the editor, so its sources are not the project's.
 	if (FileAccess::exists(in_dir_arg.path_join(".oignore"))) {
@@ -162,40 +161,29 @@ void TodoDock::_notification(int in_what) {
 	}
 }
 
-TodoDock::TodoDock() {
-	set_name(TTRC("Todo"));
-	set_icon_name("CheckBox");
-	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("bottom_panels/toggle_todo_bottom_panel", TTRC("Toggle Todo Dock")));
-	set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
-	set_available_layouts(EditorDock::DOCK_LAYOUT_HORIZONTAL | EditorDock::DOCK_LAYOUT_FLOATING);
+void TodoDock::_build_header() {
+	HBoxContainer *header = heap_new(HBoxContainer);
+	add_child(header);
 
-	VBoxContainer *main_vb = heap_new(VBoxContainer);
-	add_child(main_vb);
-
-	HBoxContainer *bar = heap_new(HBoxContainer);
-	bar->set_alignment(BoxContainer::ALIGNMENT_END);
-	main_vb->add_child(bar);
+	Label *title = heap_new(Label(TTRC("Todo")));
+	title->set_theme_type_variation("HeaderSmall");
+	title->set_h_size_flags(SIZE_EXPAND_FILL);
+	header->add_child(title);
 
 	refresh_button = heap_new(Button);
 	refresh_button->set_flat(true);
 	refresh_button->set_focus_mode(FOCUS_ACCESSIBILITY);
 	refresh_button->set_tooltip_text(TTRC("Scan the scripts again"));
 	refresh_button->connect(SCENE_NAME(pressed), member_callable(this, &TodoDock::_refresh));
-	bar->add_child(refresh_button);
+	header->add_child(refresh_button);
+}
 
-	tree = heap_new(Tree);
-	tree->set_hide_root(true);
-	tree->set_columns(2);
-	tree->set_column_expand(1, false);
-	tree->set_column_custom_minimum_width(1, 140 * EDSCALE);
-	tree->set_v_size_flags(SIZE_EXPAND_FILL);
-	tree->connect("item_activated", member_callable(this, &TodoDock::_on_item_activated));
-	main_vb->add_child(tree);
-
+// The panel is narrow, so the hint wraps. A single line would widen it.
+void TodoDock::_build_empty_state() {
 	empty_state = heap_new(VBoxContainer);
 	empty_state->set_alignment(BoxContainer::ALIGNMENT_CENTER);
 	empty_state->set_v_size_flags(SIZE_EXPAND_FILL);
-	main_vb->add_child(empty_state);
+	add_child(empty_state);
 
 	Label *heading = heap_new(Label(TTRC("Nothing marked")));
 	heading->set_theme_type_variation("HeaderSmall");
@@ -204,5 +192,22 @@ TodoDock::TodoDock() {
 
 	Label *hint = heap_new(Label(TTRC("A comment that starts with TODO, FIXME, BUG, HACK, XXX or NOTE is listed here.")));
 	hint->set_horizontal_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	hint->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
 	empty_state->add_child(hint);
+}
+
+TodoDock::TodoDock() {
+	set_name(TTRC("Todo"));
+	_build_header();
+
+	tree = heap_new(Tree);
+	tree->set_hide_root(true);
+	tree->set_columns(2);
+	tree->set_column_expand(1, false);
+	tree->set_column_custom_minimum_width(1, 100 * EDSCALE);
+	tree->set_v_size_flags(SIZE_EXPAND_FILL);
+	tree->connect("item_activated", member_callable(this, &TodoDock::_on_item_activated));
+	add_child(tree);
+
+	_build_empty_state();
 }

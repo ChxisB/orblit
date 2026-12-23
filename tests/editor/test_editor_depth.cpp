@@ -126,7 +126,9 @@ TEST_CASE("[Editor][EditorDepth] An island has an edge line round it") {
 	CHECK(bar->get_border_width(SIDE_TOP) > 0);
 	CHECK(body->get_border_width(SIDE_BOTTOM) > 0);
 
-	for (const char *type : { "CenterIsland", "ChatIsland" }) {
+	for (const char *type : { "CenterIsland", "SideIsland" }) {
+		// A missing style falls back to the default box, which would pass the checks below.
+		REQUIRE_MESSAGE(theme->has_stylebox("panel", type), type);
 		const Ref<StyleBoxFlat> island = theme->get_stylebox("panel", type);
 		for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
 			CHECK_MESSAGE(island->get_border_width(side) > 0, type);

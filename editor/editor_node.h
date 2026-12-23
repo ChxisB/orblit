@@ -243,6 +243,7 @@ private:
 	EditorQuickOpenDialog *quick_open_dialog = nullptr;
 	EditorExport *editor_export = nullptr;
 	AiEditorHost *ai_host = nullptr;
+	Button *todo_button = nullptr;
 	Button *assistant_button = nullptr;
 	EditorLog *log = nullptr;
 	EditorNativeShaderSourceVisualizer *native_shader_source_visualizer = nullptr;
