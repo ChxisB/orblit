@@ -32,4 +32,7 @@ public:
 	static Span<PropertyRow> get_property_rows();
 	static String get_group_name(const StringName &in_class, const String &in_group);
 	static Span<GroupRow> get_group_rows();
+
+	// For one whole part of a settings path, such as "spatial_render".
+	static String get_segment_name(const String &in_segment);
 };

@@ -10,6 +10,7 @@ TEST_FORCE_LINK(test_editor_plain_names)
 #include "core/containers/hash_set.h"
 #include "core/object/class_registry.h"
 #include "editor/inspector/editor_plain_names.h"
+#include "editor/inspector/editor_property_name_processor.h"
 
 namespace TestEditorPlainNames {
 
@@ -95,6 +96,19 @@ TEST_CASE("[Editor] Material and sky settings read in plain words") {
 	CHECK(EditorPlainNames::get_property_name("BaseMaterial3D", "cull_mode") == "Visible Sides");
 	CHECK(EditorPlainNames::get_property_name("Environment", "glow_hdr_threshold") == "Glow Brighter Than");
 	CHECK(EditorPlainNames::get_property_name("ProceduralSkyMaterial", "sun_angle_max") == "Sun Size");
+}
+
+TEST_CASE("[Editor] Settings paths say 3D and 2D") {
+	EditorPropertyNameProcessor *names = heap_new(EditorPropertyNameProcessor);
+	const EditorPropertyNameProcessor::Style shown = EditorPropertyNameProcessor::STYLE_CAPITALIZED;
+	CHECK(names->process_name("spatial", shown) == "3D");
+	CHECK(names->process_name("planar", shown) == "2D");
+	CHECK(names->process_name("spatial_render", shown) == "3D Render");
+	CHECK(names->process_name("msaa_spatial", shown) == "MSAA 3D");
+	CHECK(names->process_name("spatial", EditorPropertyNameProcessor::STYLE_RAW) == "spatial");
+	// A whole part is renamed, never a word inside one.
+	CHECK(names->process_name("spatial_entity", shown) == "Spatial Entity");
+	heap_delete(names);
 }
 
 TEST_CASE("[Editor] Every plain heading is for a group the engine has") {
