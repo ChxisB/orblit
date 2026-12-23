@@ -9,16 +9,27 @@
 
 class StreamPeerTCP;
 
-class HTTPClientTCP : public HTTPClient {
+class HTTPClientTCP final : public HTTPClient {
 	ORBLIT_SOFTCLASS(HTTPClientTCP, HTTPClient);
 
 private:
+	// What the response head said about its body, and how much is still to come.
+	struct Body {
+		bool chunked = false;
+		bool until_eof = false; // No length given, so the server ends it by closing.
+		int64_t size = -1;
+		int64_t left = 0;
+		Vector<uint8_t> chunk; // The length line, data or trailer line being read.
+		int chunk_left = 0;
+		bool in_trailer = false;
+	};
+
 	Status status = STATUS_DISCONNECTED;
 	IP::ResolverID resolving = IP::RESOLVER_INVALID_ID;
 	Array ip_candidates;
 	int conn_port = -1; // Server to make requests to.
 	String conn_host;
-	int server_port = -1; // Server to connect to (might be a proxy server).
+	int server_port = -1; // Server to connect to, which might be a proxy.
 	String server_host;
 	int http_proxy_port = -1; // Proxy server for http requests.
 	String http_proxy_host;
@@ -29,26 +40,41 @@ private:
 	bool head_request = false;
 	Ref<TLSOptions> tls_options;
 
-	Vector<uint8_t> response_str;
-
-	bool chunked = false;
-	Vector<uint8_t> chunk;
-	int chunk_left = 0;
-	bool chunk_trailer_part = false;
-	int64_t body_size = -1;
-	int64_t body_left = 0;
-	bool read_until_eof = false;
-
 	Ref<StreamPeerBuffer> request_buffer;
 	Ref<StreamPeerTCP> tcp_connection;
 	Ref<StreamPeer> connection;
-	Ref<HTTPClientTCP> proxy_client; // Negotiate with proxy server.
+	Ref<HTTPClientTCP> proxy_client; // Negotiates with the proxy server.
 
+	Vector<uint8_t> response_str; // The response head as it arrives.
 	int response_num = 0;
 	Vector<String> response_headers;
-	// 64 KiB by default (favors fast download speeds at the cost of memory usage).
+	Body body;
+	// 64 KiB by default, which favors download speed over memory use.
 	int read_chunk_size = 65536;
 
+	void _apply_url_scheme();
+	void _choose_server();
+	Error _start_connecting();
+	Error _connect_to_next_candidate(Error in_if_none_left);
+
+	Error _poll_resolving();
+	Error _poll_connecting();
+	Error _poll_proxy_tunnel();
+	Error _poll_tls_handshake();
+	Error _fail_handshake();
+	Error _poll_connected();
+	Error _poll_requesting();
+	Error _fail_connection();
+
+	String _compose_head(Method in_method, const String &in_url, const Vector<String> &in_headers, int in_body_size) const;
+	Error _send_request();
+	void _parse_response_head();
+
+	Error _read_chunked(PackedByteArray &out_data);
+	bool _take_length_byte();
+	bool _take_trailer_byte();
+	Error _read_chunk_data(PackedByteArray &out_data);
+	Error _read_plain(PackedByteArray &out_data);
 	Error _get_http_data(uint8_t *in_buffer_arg, int in_bytes_arg, int &out_received);
 
 public:

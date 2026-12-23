@@ -6,6 +6,9 @@
 TEST_FORCE_LINK(test_http_client)
 
 #include "core/io/http_client.h"
+#include "core/io/stream_peer_tcp.h"
+#include "core/io/tcp_server.h"
+#include "core/os/os.h"
 
 #include "modules/modules_enabled.gen.h" // For mbedtls.
 
@@ -60,6 +63,57 @@ TEST_CASE("[HTTPClient] verify_headers") {
 	CHECK_MESSAGE(err == ERR_INVALID_PARAMETER, "Expected ERR_INVALID_PARAMETER for header with colon in first position");
 	UNMUTE_ERROR_PRINTING;
 }
+
+#ifndef WEB_ENABLED
+// Sends a request, answers it with the given bytes and returns the body read.
+static String exchange(const Ref<HTTPClient> &in_client, const Ref<StreamPeerTCP> &in_server_side, HTTPClient::Method in_method, const String &in_response) {
+	REQUIRE(in_client->request(in_method, "/", Vector<String>(), nullptr, 0) == OK);
+	const CharString bytes = in_response.utf8();
+	REQUIRE(in_server_side->put_data((const uint8_t *)bytes.get_data(), bytes.length()) == OK);
+
+	PackedByteArray body;
+	for (int i = 0; i < 1000; i++) {
+		if (in_client->get_status() == HTTPClient::STATUS_REQUESTING) {
+			in_client->poll();
+		} else if (in_client->get_status() == HTTPClient::STATUS_BODY) {
+			body.append_array(in_client->read_response_body_chunk());
+		} else {
+			break;
+		}
+		OS::get_singleton()->delay_usec(1000);
+	}
+	return String::utf8((const char *)body.ptr(), body.size());
+}
+
+TEST_CASE("[HTTPClient] Responses over loopback") {
+	Ref<TCPServer> server;
+	server.instantiate();
+	REQUIRE(server->listen(0, IPAddress("127.0.0.1")) == OK);
+	Ref<HTTPClient> client = HTTPClient::create();
+	REQUIRE(client->connect_to_host("127.0.0.1", server->get_local_port()) == OK);
+	for (int i = 0; i < 1000 && (client->get_status() != HTTPClient::STATUS_CONNECTED || !server->is_connection_available()); i++) {
+		client->poll();
+		OS::get_singleton()->delay_usec(1000);
+	}
+	const Ref<StreamPeerTCP> server_side = server->take_connection();
+	REQUIRE(server_side.is_valid());
+
+	// The coding name may be capitalized and a chunk may carry an extension.
+	CHECK(exchange(client, server_side, HTTPClient::METHOD_GET, "HTTP/1.1 200 OK\r\nTransfer-Encoding: Chunked\r\n\r\n5;a=b\r\nhello\r\n0\r\n\r\n") == "hello");
+	CHECK(client->get_status() == HTTPClient::STATUS_CONNECTED);
+
+	// Neither of these has a body, whatever the head announces.
+	CHECK(exchange(client, server_side, HTTPClient::METHOD_HEAD, "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n").is_empty());
+	CHECK(client->get_status() == HTTPClient::STATUS_CONNECTED);
+	CHECK(exchange(client, server_side, HTTPClient::METHOD_GET, "HTTP/1.1 304 Not Modified\r\nContent-Length: 5\r\n\r\n").is_empty());
+	CHECK(client->get_status() == HTTPClient::STATUS_CONNECTED);
+
+	// A supplied connection is checked, not the client's unused socket.
+	Ref<HTTPClient> borrower = HTTPClient::create();
+	borrower->set_connection(server_side);
+	CHECK(borrower->poll() == OK);
+}
+#endif // WEB_ENABLED
 
 #if defined(MODULE_MBEDTLS_ENABLED) || defined(WEB_ENABLED)
 TEST_CASE("[HTTPClient] connect_to_host") {
