@@ -538,6 +538,7 @@ NavigationObstacle3D ban #fc7f7f
 NavigationPolygon hexagon #e0e0e0
 NavigationRegion2D map #8da5f3
 NavigationRegion3D map #fc7f7f
+NetworkSession network #5fff97
 New file-plus #5fff97
 NewKey key-round #5fff97
 NewModKey key-round #fc7f7f
