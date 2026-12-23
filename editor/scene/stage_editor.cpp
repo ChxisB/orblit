@@ -1125,6 +1125,15 @@ void StageEditor::_update_tree(bool in_scroll_to_selected) {
 	if (!filter.strip_edges().is_empty() || !show_all_nodes) {
 		_update_filter(nullptr, in_scroll_to_selected);
 	}
+	emit_signal(CACHED_NAME("rows_changed"));
+}
+
+String StageEditor::describe_rows(const Tree *in_tree) {
+	int count = 0;
+	for (TreeItem *item = in_tree->get_root(); item; item = item->get_next_in_tree()) {
+		count++;
+	}
+	return vformat(TTRN("%d thing", "%d things", count), count);
 }
 
 bool StageEditor::_update_filter(TreeItem *in_parent, bool in_scroll_to_selected) {
@@ -1894,6 +1903,7 @@ void StageEditor::set_show_all_nodes(bool in_show_all_nodes) {
 
 void StageEditor::set_as_scene_tree_dock() {
 	is_scene_tree_dock = true;
+	tree->set_theme_type_variation("StageTree");
 }
 
 void StageEditor::set_display_foreign_nodes(bool in_display) {
@@ -2318,6 +2328,7 @@ void StageEditor::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("update_tree"), &StageEditor::update_tree);
 
+	ADD_SIGNAL(MethodInfo("rows_changed"));
 	ADD_SIGNAL(MethodInfo("node_selected"));
 	ADD_SIGNAL(MethodInfo("entity_renamed"));
 	ADD_SIGNAL(MethodInfo("node_prerename"));

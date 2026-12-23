@@ -77,7 +77,10 @@ void Tree::_draw_cell_label(const RID &in_ci, const TreeItem::Cell &in_cell, con
 			icon_region.size.width = icon_region.size.width * rect.size.width / icon_size.width;
 			icon_size.width = rect.size.width;
 		}
-		in_cell.draw_icon(in_ci, icon_pos, icon_size, icon_region, in_ink.icon);
+		const Ref<StyleBox> &chip = in_cell.selected ? theme_cache.icon_chip_selected : theme_cache.icon_chip;
+		chip->draw(in_ci, Rect2(icon_pos, icon_size));
+		const Color tint = in_cell.selected ? in_ink.icon * theme_cache.icon_chip_selected_modulate : in_ink.icon;
+		in_cell.draw_icon(in_ci, icon_pos, icon_size, icon_region, tint);
 		rect.position.x += icon_size.x + theme_cache.icon_h_separation;
 	}
 

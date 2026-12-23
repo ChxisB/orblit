@@ -205,6 +205,7 @@ void TabContainer::_on_theme_changed() {
 	tab_bar->add_theme_style_override(CACHED_NAME("tab_selected"), theme_cache.tab_selected_style);
 	tab_bar->add_theme_style_override(CACHED_NAME("tab_disabled"), theme_cache.tab_disabled_style);
 	tab_bar->add_theme_style_override(CACHED_NAME("tab_focus"), theme_cache.tab_focus_style);
+	tab_bar->add_theme_style_override(CACHED_NAME("tab_group"), theme_cache.tab_group_style);
 
 	tab_bar->add_theme_icon_override(CACHED_NAME("increment"), theme_cache.increment_icon);
 	tab_bar->add_theme_icon_override(CACHED_NAME("increment_highlight"), theme_cache.increment_hl_icon);
@@ -1417,6 +1418,7 @@ void TabContainer::register_members() {
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_selected_style, "tab_selected");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_disabled_style, "tab_disabled");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_focus_style, "tab_focus");
+	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, TabContainer, tab_group_style, "tab_group");
 
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, TabContainer, increment_icon, "increment");
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_ICON, TabContainer, increment_hl_icon, "increment_highlight");

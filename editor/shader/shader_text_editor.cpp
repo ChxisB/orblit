@@ -736,11 +736,12 @@ void ShaderTextEditor::_notification(int in_what) {
 				}
 			}
 
-			Ref<StyleBoxFlat> tab_style = get_theme_stylebox(CACHED_NAME("tab_selected"), "TabBar");
+			// The preview is as round as the code beside it.
+			Ref<StyleBoxFlat> text_style = get_theme_stylebox(CoreStringName(normal), "TextEdit");
 			Ref<StyleBoxFlat> preview_style = heap_new(StyleBoxFlat);
 			preview_style->set_bg_color(get_theme_color(CACHED_NAME("dark_color_1"), EditorStringName(Editor)));
-			if (tab_style.is_valid()) {
-				preview_style->set_corner_radius_all(tab_style->get_corner_radius(CORNER_TOP_LEFT));
+			if (text_style.is_valid()) {
+				preview_style->set_corner_radius_all(text_style->get_corner_radius(CORNER_TOP_LEFT));
 			}
 			preview_panel->add_theme_style_override(SCENE_NAME(panel), preview_style);
 

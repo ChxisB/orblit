@@ -1072,6 +1072,8 @@ class ThemeBuilder final {
 				{ "custom_button", button_normal },
 				{ "custom_button_pressed", button_pressed },
 				{ "custom_button_hover", button_hover },
+				{ "icon_chip", bare_empty_box() },
+				{ "icon_chip_selected", bare_empty_box() },
 		});
 		tree.icons({
 				{ "checked", icon_named("checked") },
@@ -1112,6 +1114,7 @@ class ThemeBuilder final {
 				{ "children_hl_line_color", line },
 				{ "custom_button_font_highlight", palette.text_hover },
 				{ "scroll_hint_color", palette.black },
+				{ "icon_chip_selected_modulate", palette.white },
 		});
 		tree.constants({
 				{ "h_separation", rounded(4) },
@@ -1207,6 +1210,7 @@ class ThemeBuilder final {
 				{ "tab_unselected", in_styles.unselected },
 				{ "tab_disabled", in_styles.disabled },
 				{ "tab_focus", in_styles.focus },
+				{ "tab_group", bare_empty_box() },
 		});
 	}
 

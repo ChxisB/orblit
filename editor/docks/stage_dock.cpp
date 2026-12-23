@@ -4902,6 +4902,12 @@ void StageDock::_local_tree_selected() {
 	edit_local->set_pressed(true);
 }
 
+void StageDock::_update_thing_count() {
+	thing_count->set_text(StageEditor::describe_rows(scene_tree->get_scene_tree()));
+	// A count of the edited stage has no place under the remote tree or the first pick of a root.
+	thing_count->set_visible(scene_tree->is_visible());
+}
+
 void StageDock::_update_create_root_dialog_visibility() {
 	if (remote_tree && remote_tree->is_visible()) {
 		return;
@@ -5243,7 +5249,9 @@ StageDock::StageDock(Entity *in_scene_root, EditorSelection *in_editor_selection
 	ED_SHORTCUT("scene_tree/delete", TTRC("Delete"), Key::KEY_DELETE);
 
 	button_add = heap_new(Button);
-	button_add->set_theme_type_variation("FlatMenuButton");
+	button_add->set_theme_type_variation("AccentRoundButton");
+	// A button stretched to the height of the row would not be a circle.
+	button_add->set_v_size_flags(SIZE_SHRINK_CENTER);
 	button_add->connect(SCENE_NAME(pressed), member_callable(this, &StageDock::_tool_selected).bind(TOOL_NEW, false));
 	button_add->set_tooltip_text(TTRC("Add/Create a New Node."));
 	button_add->set_shortcut(ED_GET_SHORTCUT("scene_tree/add_child_node"));
@@ -5356,6 +5364,13 @@ StageDock::StageDock(Entity *in_scene_root, EditorSelection *in_editor_selection
 	scene_tree->connect("nodes_rearranged", member_callable(this, &StageDock::_nodes_dragged));
 	scene_tree->connect("files_dropped", member_callable(this, &StageDock::_files_dropped));
 	scene_tree->connect("script_dropped", member_callable(this, &StageDock::_script_dropped));
+
+	thing_count = heap_new(Label);
+	thing_count->set_theme_type_variation("StageCount");
+	thing_count->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	main_vbox->add_child(thing_count);
+	scene_tree->connect("rows_changed", member_callable(this, &StageDock::_update_thing_count));
+	scene_tree->connect(SCENE_NAME(visibility_changed), member_callable(this, &StageDock::_update_thing_count));
 	scene_tree->connect("nodes_dragged", member_callable(this, &StageDock::_nodes_drag_begin));
 	scene_tree->get_scene_tree()->get_vscroll_bar()->connect(SCENE_NAME(value_changed), member_callable(this, &StageDock::_reset_hovering_timer).unbind(1));
 	scene_tree->get_scene_tree()->get_vscroll_bar()->connect(SCENE_NAME(value_changed), member_callable(this, &StageDock::_cancel_highlight).unbind(1));

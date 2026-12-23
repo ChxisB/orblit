@@ -3436,6 +3436,9 @@ void Tree::register_members() {
 	BIND_THEME_ITEM_CUSTOM(Theme::DATA_TYPE_STYLEBOX, Tree, cursor_unfocus, "cursor_unfocused");
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, Tree, button_hover);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, Tree, button_pressed);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, Tree, icon_chip);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, Tree, icon_chip_selected);
+	BIND_THEME_ITEM(Theme::DATA_TYPE_COLOR, Tree, icon_chip_selected_modulate);
 
 	BIND_THEME_ITEM(Theme::DATA_TYPE_ICON, Tree, checked);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_ICON, Tree, unchecked);

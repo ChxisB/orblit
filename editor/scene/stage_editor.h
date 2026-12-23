@@ -247,6 +247,8 @@ public:
 	void set_update_when_invisible(bool in_enable);
 
 	Tree *get_scene_tree() { return tree; }
+	// How many things a stage tree lists, in words.
+	[[nodiscard]] static String describe_rows(const Tree *in_tree);
 
 	void update_warning();
 

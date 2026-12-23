@@ -66,6 +66,7 @@ private:
 		Ref<StyleBox> tab_selected_style;
 		Ref<StyleBox> tab_disabled_style;
 		Ref<StyleBox> tab_focus_style;
+		Ref<StyleBox> tab_group_style;
 
 		Ref<Texture2D> increment_icon;
 		Ref<Texture2D> increment_hl_icon;

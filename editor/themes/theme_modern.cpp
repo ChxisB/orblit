@@ -586,6 +586,44 @@ static void _shape_launcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 	_shape_project_steps(in_theme, in_palette);
 }
 
+// A dock's tabs are pills that share one dark capsule. The open tab takes the accent tint.
+static void _shape_tabs(const Ref<EditorTheme> &in_theme, const EditorThemeManager::ThemeConfiguration &in_config) {
+	const EditorPalette &palette = *in_config.palette;
+	const int capsule = _capsule_radius();
+
+	Ref<StyleBoxFlat> selected = _box(palette.accent_tint_fill, palette.accent_tint_edge, capsule, 12);
+	const Color no_edge(0, 0, 0, 0);
+	Ref<StyleBoxFlat> idle = _box(palette.panel, no_edge, capsule, 12);
+	idle->set_draw_center(false);
+	Ref<StyleBoxFlat> hovered = _box(palette.raised, no_edge, capsule, 12);
+	Ref<StyleBoxFlat> focus = in_config.focus_style->duplicate();
+	focus->set_corner_radius_all(capsule);
+
+	// The capsule reaches past its tabs. Bottom tabs are drawn upside down, so a tab itself must not.
+	Ref<StyleBoxFlat> group = _box(palette.field, palette.line, capsule, 0);
+	group->set_expand_margin_all(EDSCALE_RND(4));
+
+	for (const StringName &type : { CACHED_NAME("TabContainer"), CACHED_NAME("TabContainerOdd"), CACHED_NAME("TabBar"), CACHED_NAME("BottomPanel") }) {
+		in_theme->set_stylebox("tab_selected", type, selected);
+		in_theme->set_stylebox("tab_hovered", type, hovered);
+		in_theme->set_stylebox("tab_unselected", type, idle);
+		in_theme->set_stylebox("tab_disabled", type, idle);
+		in_theme->set_stylebox("tab_focus", type, focus);
+		in_theme->set_stylebox("tab_group", type, group);
+		in_theme->set_color("font_selected_color", type, palette.accent_text);
+		in_theme->set_color("font_hovered_color", type, palette.text);
+		in_theme->set_color("font_unselected_color", type, palette.text_soft);
+	}
+
+	// The inner tabs sit on a strip of their own.
+	for (const StringName &type : { CACHED_NAME("TabContainerInner"), CACHED_NAME("TabBarInner") }) {
+		in_theme->set_stylebox("tab_group", type, EditorThemeManager::make_empty_stylebox());
+		in_theme->set_color("font_selected_color", type, in_config.font_color);
+		in_theme->set_color("font_hovered_color", type, in_config.font_hover_color);
+		in_theme->set_color("font_unselected_color", type, in_config.font_secondary_color);
+	}
+}
+
 // The design board draws each dock as an island: rounded, with a pill for the open tab. The gaps keep the
 // base spacing, so docks sit as close as they always did. It runs last, so it restyles what the standard
 // and editor styles built.
@@ -613,10 +651,12 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	Ref<StyleBoxFlat> tab_bar = in_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
 	tab_bar->set_bg_color(palette.panel);
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
-	// The left margin clears the rounded corner. The menu button is last in the bar, so its right margin is smaller.
-	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(8), 0);
+	// The left and top margins clear the rounded corner and the tab group. The menu button is last in the bar,
+	// so its right margin is smaller.
+	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(4));
 	// An island has an edge line. A shadow would not show on the sheet behind it.
 	tab_bar->set_border_width_all(edge_width);
+	tab_bar->set_border_width(SIDE_BOTTOM, 0);
 	tab_bar->set_border_color(palette.line);
 	in_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
 	// The odd variation sits in dialogs and copied the card tabs before this ran.
@@ -659,30 +699,13 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	Ref<StyleBoxFlat> bottom_closed = bottom_open->duplicate();
 	bottom_closed->set_draw_center(false);
 	bottom_closed->set_border_width_all(0);
+	// The strip holds the tab group, so it is padded more than the panel above it.
+	bottom_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(12), EDSCALE_RND(8));
 	in_theme->set_stylebox("tabbar_background", "BottomPanel", bottom_bar);
 	in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", bottom_closed);
 	in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), bottom_open);
 
-	// A tab is text over a rule. The open tab takes a two pixel accent rule and a hovered tab takes the raised fill.
-	Ref<StyleBoxFlat> selected = in_theme->get_stylebox("tab_selected", "TabContainer")->duplicate();
-	selected->set_draw_center(false);
-	selected->set_corner_radius_all(0);
-	selected->set_border_width_all(0);
-	selected->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
-	selected->set_border_color(palette.accent);
-	// A tab is padded 8 px each way, so the three tabs of the Inspector dock fit its default width.
-	selected->set_content_margin_all(EDSCALE_RND(8));
-	Ref<StyleBoxFlat> idle = selected->duplicate();
-	idle->set_border_width_all(0);
-	Ref<StyleBoxFlat> hovered = idle->duplicate();
-	hovered->set_draw_center(true);
-	hovered->set_bg_color(palette.raised);
-	for (const StringName &type : { CACHED_NAME("TabContainer"), CACHED_NAME("TabContainerOdd"), CACHED_NAME("TabBar"), CACHED_NAME("BottomPanel") }) {
-		in_theme->set_stylebox("tab_selected", type, selected);
-		in_theme->set_stylebox("tab_hovered", type, hovered);
-		in_theme->set_stylebox("tab_unselected", type, idle);
-		in_theme->set_stylebox("tab_disabled", type, idle);
-	}
+	_shape_tabs(in_theme, in_config);
 }
 
 // Rows in a dock or a toolbar get room above and below their text, and toolbar rows that wrap sit 8 px apart.
@@ -691,6 +714,59 @@ static void _shape_island_rows(const Ref<EditorTheme> &in_theme, const EditorThe
 	in_theme->set_constant("inner_item_margin_top", "Tree", row_margin);
 	in_theme->set_constant("inner_item_margin_bottom", "Tree", row_margin);
 	in_theme->set_constant("v_separation", "HFlowContainer", EDSCALE_RND(8));
+}
+
+// The stage tree sets each icon on a chip. Its rows are taller than other trees, to hold the chips apart.
+static void _shape_stage_tree(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const int expand = 2;
+	const Ref<StyleBoxFlat> chip = _box(in_palette.lifted, Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::ROW_RADIUS - expand), 0);
+	chip->set_expand_margin_all(EDSCALE_RND(expand));
+	Ref<StyleBoxFlat> chosen = chip->duplicate();
+	chosen->set_bg_color(in_palette.accent);
+
+	in_theme->set_type_variation("StageTree", "Tree");
+	in_theme->set_stylebox("icon_chip", "StageTree", chip);
+	in_theme->set_stylebox("icon_chip_selected", "StageTree", chosen);
+	// The icon turns dark on the accent chip.
+	in_theme->set_color("icon_chip_selected_modulate", "StageTree", in_palette.window);
+	// The same margin at the sides keeps the chip concentric with the corner of a selected row.
+	const int row_margin = in_theme->get_constant("inner_item_margin_top", "Tree") * 2;
+	for (const char *side : { "inner_item_margin_top", "inner_item_margin_bottom", "inner_item_margin_left" }) {
+		in_theme->set_constant(side, "StageTree", row_margin);
+	}
+
+	// The count of things under the tree.
+	_set_label_look(in_theme, "StageCount", in_palette.text_soft, "main", 12);
+	in_theme->set_stylebox(CoreStringName(normal), "StageCount", _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), 0, 8));
+}
+
+// A selected row is the accent tint inside its outline.
+static void _shape_trees(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	Ref<StyleBoxFlat> selected = in_theme->get_stylebox("selected", "Tree")->duplicate();
+	selected->set_bg_color(in_palette.accent_tint_fill);
+	selected->set_border_color(in_palette.accent_tint_edge);
+	selected->set_border_width_all(1);
+	Ref<StyleBoxFlat> hovered = selected->duplicate();
+	hovered->set_bg_color(in_palette.accent_tint_fill.lerp(in_palette.accent_tint_edge, 0.35));
+	in_theme->set_stylebox("selected", "Tree", selected);
+	in_theme->set_stylebox("hovered_selected", "Tree", hovered);
+	_shape_stage_tree(in_theme, in_palette);
+}
+
+// The one button in a dock that adds something is a small accent circle.
+static void _shape_round_accent_button(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	const Ref<StyleBoxFlat> normal = _box(in_palette.accent, clear, _capsule_radius(), 4);
+	const Ref<StyleBoxFlat> lit = _box(in_palette.accent.lightened(0.12), clear, _capsule_radius(), 4);
+	in_theme->set_type_variation("AccentRoundButton", "Button");
+	// A box it inherits from Button is wider, and would stretch the circle.
+	in_theme->set_constant("align_to_largest_stylebox", "AccentRoundButton", 0);
+	_set_button_states(in_theme, "AccentRoundButton", normal, lit, lit);
+	in_theme->set_stylebox("disabled", "AccentRoundButton", _box(in_palette.lifted, clear, _capsule_radius(), 4));
+	for (const char *state : { "normal", "hover", "pressed", "hover_pressed", "disabled" }) {
+		in_theme->set_stylebox(vformat("%s_mirrored", state), "AccentRoundButton", in_theme->get_stylebox(state, "AccentRoundButton"));
+	}
+	_set_color_set(in_theme, "AccentRoundButton", { "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_palette.window);
 }
 
 // A toolbar group is a dark pill with a hairline edge. The board puts one pill around each run of related tools.
@@ -3875,6 +3951,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 	if (in_config.palette != nullptr) {
 		_shape_islands(in_theme, in_config);
 		_shape_island_rows(in_theme, in_config);
+		_shape_trees(in_theme, *in_config.palette);
 		_hide_scrollbars(in_theme);
 		_shape_header(in_theme, *in_config.palette);
 		_shape_menu_bar(in_theme, *in_config.palette);
@@ -3883,6 +3960,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_toolbar_groups(in_theme, *in_config.palette);
 		_shape_log_chips(in_theme, *in_config.palette);
 		_shape_buttons(in_theme, *in_config.palette);
+		_shape_round_accent_button(in_theme, *in_config.palette);
 		_shape_inputs(in_theme, *in_config.palette);
 		_shape_dialogs(in_theme, *in_config.palette);
 		_shape_menus(in_theme, *in_config.palette);
