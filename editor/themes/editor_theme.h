@@ -11,7 +11,6 @@ class EditorTheme : public Theme {
 	static Vector<StringName> editor_theme_types;
 
 	uint32_t generated_hash = 0;
-	uint32_t generated_fonts_hash = 0;
 	uint32_t generated_icons_hash = 0;
 
 public:
@@ -24,9 +23,6 @@ public:
 
 	void set_generated_hash(uint32_t in_hash) { generated_hash = in_hash; }
 	uint32_t get_generated_hash() const { return generated_hash; }
-
-	void set_generated_fonts_hash(uint32_t in_hash) { generated_fonts_hash = in_hash; }
-	uint32_t get_generated_fonts_hash() const { return generated_fonts_hash; }
 
 	void set_generated_icons_hash(uint32_t in_hash) { generated_icons_hash = in_hash; }
 	uint32_t get_generated_icons_hash() const { return generated_icons_hash; }
