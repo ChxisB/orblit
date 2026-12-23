@@ -563,6 +563,35 @@ const EditorPlainNames::GroupRow GROUP_ROWS[] = {
 	{ "CameraAttributesPhysical", "Frustum", "Lens" },
 };
 
+struct SegmentRow {
+	const char *segment;
+	const char *name;
+};
+
+// Settings paths say spatial and planar where the main screens say 3D and 2D.
+const SegmentRow SEGMENT_ROWS[] = {
+	{ "spatial", "3D" },
+	{ "planar", "2D" },
+	{ "spatial_editor", "3D Editor" },
+	{ "spatial_gizmos", "3D Gizmos" },
+	{ "spatial_model_editor", "3D Model Editor" },
+	{ "spatial_render", "3D Render" },
+	{ "planar_render", "2D Render" },
+	{ "spatial_physics", "3D Physics" },
+	{ "planar_physics", "2D Physics" },
+	{ "spatial_navigation", "3D Navigation" },
+	{ "planar_navigation", "2D Navigation" },
+	{ "spatial_panning_strength", "3D Panning Strength" },
+	{ "planar_panning_strength", "2D Panning Strength" },
+	{ "planar_editor_pan_speed", "2D Editor Pan Speed" },
+	{ "planar_editor_panning_scheme", "2D Editor Panning Scheme" },
+	{ "msaa_spatial", "MSAA 3D" },
+	{ "msaa_planar", "MSAA 2D" },
+	{ "scaling_spatial", "Scaling 3D" },
+	{ "hdr_planar", "HDR 2D" },
+	{ "disable_spatial", "Disable 3D" },
+};
+
 const HashMap<String, const EditorPlainNames::PropertyRow *> &_get_properties() {
 	static const HashMap<String, const EditorPlainNames::PropertyRow *> properties = []() {
 		HashMap<String, const EditorPlainNames::PropertyRow *> built;
@@ -613,4 +642,13 @@ String EditorPlainNames::get_group_name(const StringName &in_class, const String
 
 Span<EditorPlainNames::GroupRow> EditorPlainNames::get_group_rows() {
 	return GROUP_ROWS;
+}
+
+String EditorPlainNames::get_segment_name(const String &in_segment) {
+	for (const SegmentRow &row : SEGMENT_ROWS) {
+		if (in_segment == row.segment) {
+			return String::utf8(row.name);
+		}
+	}
+	return String();
 }

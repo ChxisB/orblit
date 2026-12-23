@@ -4,6 +4,7 @@
 #include "editor_property_name_processor.h"
 
 #include "core/string/translation_system.h"
+#include "editor/inspector/editor_plain_names.h"
 #include "editor/settings/editor_settings.h"
 
 EditorPropertyNameProcessor *EditorPropertyNameProcessor::singleton = nullptr;
@@ -40,6 +41,11 @@ String EditorPropertyNameProcessor::_capitalize_name(const String &in_name_arg) 
 	HashMap<String, String>::ConstIterator cached = capitalize_string_cache.find(in_name_arg);
 	if (cached) {
 		return cached->value;
+	}
+
+	const String plain = EditorPlainNames::get_segment_name(in_name_arg);
+	if (!plain.is_empty()) {
+		return plain;
 	}
 
 	Vector<String> parts = in_name_arg.split("_", false);
