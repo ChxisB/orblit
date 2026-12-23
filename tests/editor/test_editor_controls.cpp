@@ -33,8 +33,15 @@ static int capsule() {
 
 // Boxes of a control type that are not capsules, each because of what it sits in.
 static const char *const square_by_design[] = {
+	"HeaderAssistantButton", // In the header bar.
+	"HeaderSearchButton", // In the header bar.
+	"HeaderSwitcher", // In the header bar.
+	"MainMenuBar", // In the header bar.
 	"ProjectTagButton", // A tag with one straight side.
 	"RendererCard", // A card, with the card radius.
+	"RunBarPlayButton", // In the header bar.
+	"RunBarPlayMenu", // In the header bar.
+	"RunBarPlayMenuActive", // In the header bar.
 	"SwitcherRow", // A menu row.
 	"TreeLineEdit", // It fills a tree cell.
 };

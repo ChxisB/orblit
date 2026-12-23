@@ -30,6 +30,9 @@ namespace EditorMetrics {
 // Past half the height a radius only rounds the ends, so a capsule needs no pair.
 constexpr int PILL_RADIUS = 999;
 
+// The header's menus and buttons are rounded boxes, so the bar stays quiet above the docks.
+constexpr int HEADER_RADIUS = 10;
+
 constexpr int ISLAND_RADIUS = 20;
 constexpr int ISLAND_PAD = 8;
 constexpr int CARD_RADIUS = ISLAND_RADIUS - ISLAND_PAD;

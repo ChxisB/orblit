@@ -168,7 +168,7 @@ static void _set_color_set(const Ref<EditorTheme> &in_theme, const StringName &i
 
 // One half of the Play pill. Its inner corners are square, and it has no inner edge.
 static Ref<StyleBoxFlat> _play_half(const Color &in_fill, const Color &in_edge, bool in_left_arg, int in_pad_h) {
-	const int radius = _capsule_radius();
+	const int radius = EDSCALE_RND(EditorMetrics::HEADER_RADIUS);
 	Ref<StyleBoxFlat> box = _box(in_fill, in_edge, radius, in_pad_h);
 	if (in_left_arg) {
 		box->set_corner_radius_individual(radius, 0, 0, radius);
@@ -223,7 +223,7 @@ static void _hide_scrollbars(const Ref<EditorTheme> &in_theme) {
 
 // The header holds a field-like switcher, a search button and a filled Play button.
 static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = _capsule_radius();
+	const int radius = EDSCALE_RND(EditorMetrics::HEADER_RADIUS);
 
 	// The switcher is a button on the header colour. Search is a field, so it takes the field colour.
 	const Ref<StyleBoxFlat> switcher = _box(in_palette.panel, in_palette.control_edge_lit, radius, 16);
@@ -244,7 +244,7 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 // A menu in the header is a button with the same corners as a field. The palette lights it while it is open.
 static void _shape_menu_bar(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	const int radius = _capsule_radius();
+	const int radius = EDSCALE_RND(EditorMetrics::HEADER_RADIUS);
 	const int font_size = EDSCALE_RND(13);
 
 	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 8);
@@ -353,8 +353,8 @@ static void _shape_header_chrome(const Ref<EditorTheme> &in_theme, const EditorP
 	in_theme->set_stylebox(SCENE_NAME(panel), "HeaderRow", row);
 
 	// The assistant stays quiet beside Play. It only takes a fill under the pointer.
-	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), _capsule_radius(), 0);
-	const Ref<StyleBoxFlat> quiet_hover = _box(in_palette.raised, Color(0, 0, 0, 0), _capsule_radius(), 0);
+	const Ref<StyleBoxFlat> quiet = _box(Color(0, 0, 0, 0), Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::HEADER_RADIUS), 0);
+	const Ref<StyleBoxFlat> quiet_hover = _box(in_palette.raised, Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::HEADER_RADIUS), 0);
 	in_theme->set_type_variation("HeaderAssistantButton", "Button");
 	_set_button_states(in_theme, "HeaderAssistantButton", quiet, quiet_hover, quiet_hover);
 	_set_color_set(in_theme, "HeaderAssistantButton", { "icon_normal_color", "icon_focus_color" }, in_palette.text_soft);
