@@ -71,7 +71,8 @@ normal_relative_velocity(OrblitBody2D *a, OrblitBody2D *b, Vector2 rA, Vector2 r
 
 bool OrblitPinJoint2D::setup(real_t in_step_arg) {
 	dynamic_A = (A->get_mode() > PS2DE::BODY_MODE_KINEMATIC);
-	dynamic_B = (B->get_mode() > PS2DE::BODY_MODE_KINEMATIC);
+	// A pin to the world has no second body.
+	dynamic_B = B && B->get_mode() > PS2DE::BODY_MODE_KINEMATIC;
 
 	if (!dynamic_A && !dynamic_B) {
 		return false;
