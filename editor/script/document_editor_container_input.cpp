@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  document_editor_container_input.cpp                                   */
 
-#include "script_editor_plugin.h"
-
 #include "core/os/keyboard.h"
 #include "editor/doc/editor_help.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"

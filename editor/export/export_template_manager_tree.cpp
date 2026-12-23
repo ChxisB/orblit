@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  export_template_manager_tree.cpp                                      */
 
-#include "export_template_manager.h"
-
 #include "core/config/engine.h"
 #include "core/io/dir_access.h"
 #include "core/object/callable_mp.h"
 #include "core/version.h"
 #include "editor/editor_string_names.h"
+#include "editor/export/export_template_manager.h"
 #include "editor/export/export_template_rules.h"
 #include "scene/resources/texture.h"
 #include "scene/ui/item_list.h"

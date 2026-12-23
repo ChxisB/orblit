@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_tracks.cpp                                    */
 
-#include "animation_bezier_editor.h"
-
+#include "editor/animation/animation_bezier_editor.h"
 #include "editor/editor_node.h"
 
 namespace {

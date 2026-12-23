@@ -3,11 +3,10 @@
 
 // The rows of EditorPropertyDictionary: their widgets, and the editors that follow the types.
 
-#include "editor_properties_array_dict.h"
-
 #include "core/io/marshalls.h"
 #include "core/object/callable_mp.h"
 #include "editor/inspector/editor_properties.h"
+#include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/widgets/editor_variant_type_selectors.h"
 #include "scene/ui/button.h"
 

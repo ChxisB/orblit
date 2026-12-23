@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_bezier_editor_draw_keys.cpp                                 */
 
-#include "animation_bezier_draw_context.h"
-
 #include "core/string/translation_system.h"
+#include "editor/animation/animation_bezier_draw_context.h"
 #include "editor/themes/editor_scale.h"
 
 void AnimationBezierTrackEdit::_draw_key_widgets(DrawContext &in_ctx, LocalVector<Point2> &out_selected_pos) {

@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  editor_file_system_import_check.cpp                                   */
 
-#include "editor_file_system.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_import_info.h"
 #include "editor/file_system/editor_file_system_rules.h"
 #include "editor/file_system/editor_file_system_support.h"

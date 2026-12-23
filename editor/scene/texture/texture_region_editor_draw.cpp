@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  texture_region_editor_draw.cpp                                        */
 
-#include "texture_region_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
+#include "editor/scene/texture/texture_region_editor_plugin.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/texture.h"
 #include "scene/ui/panel_container.h"

@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  theme_type_editor_items.cpp                                           */
 
-#include "theme_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_resource_picker.h"
+#include "editor/scene/ui/theme_editor_plugin.h"
 #include "editor/scene/ui/theme_item_rules.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "scene/theme/theme_db.h"

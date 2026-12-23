@@ -3,8 +3,6 @@
 
 // Files an export carries without the preset choosing them.
 
-#include "editor_export_platform.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
@@ -12,6 +10,7 @@
 #include "core/native_extension/native_extension.h"
 #include "core/string/translation.h"
 #include "core/version.h"
+#include "editor/export/editor_export_platform.h"
 #include "editor/file_system/editor_paths.h"
 #include "systems/text/text_system.h"
 

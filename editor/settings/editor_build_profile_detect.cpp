@@ -2,14 +2,13 @@
 /*  editor_build_profile_detect.cpp                                       */
 
 // Fills a build profile with everything the project has no use for.
-#include "editor_build_profile.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/settings/editor_build_profile.h"
 
 namespace {
 

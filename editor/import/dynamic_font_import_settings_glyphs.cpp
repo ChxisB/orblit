@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  dynamic_font_import_settings_glyphs.cpp                               */
 
-#include "dynamic_font_import_settings.h"
-
 #include "core/io/resource_loader.h"
 #include "core/string/translation.h"
 #include "editor/editor_string_names.h"
+#include "editor/import/dynamic_font_import_settings.h"
 
 static constexpr int32_t FONT_GLYPH_RANGE_PAGE = 512;
 

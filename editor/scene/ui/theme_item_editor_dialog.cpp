@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  theme_item_editor_dialog.cpp                                          */
 
-#include "theme_editor_plugin.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/ui/theme_editor_plugin.h"
 #include "editor/scene/ui/theme_item_rules.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_file_dialog.h"

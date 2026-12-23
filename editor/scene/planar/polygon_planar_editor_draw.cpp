@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  polygon_planar_editor_draw.cpp                                        */
 
-#include "polygon_planar_editor_plugin.h"
-
 #include "editor/docks/editor_dock.h"
+#include "editor/scene/planar/polygon_planar_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_zoom_widget.h"

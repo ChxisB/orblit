@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  find_in_files_results_rows.cpp                                        */
 
-#include "find_in_files_results_panel.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
+#include "editor/script/find_in_files_results_panel.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/label.h"
 #include "scene/ui/tree.h"

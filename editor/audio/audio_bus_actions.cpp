@@ -3,9 +3,8 @@
 
 #include "audio_bus_actions.h"
 
-#include "audio_bus_rules.h"
-
 #include "core/object/undo_redo.h"
+#include "editor/audio/audio_bus_rules.h"
 #include "editor/editor_undo_redo_manager.h"
 
 namespace audio_bus_actions {

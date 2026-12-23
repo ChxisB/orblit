@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  canvas_item_editor_layout.cpp                                         */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_snap_dialog.h"
-
 #include "core/os/keyboard.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_snap_dialog.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/translations/editor_translation_preview_button.h"

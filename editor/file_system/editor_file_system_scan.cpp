@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_file_system_scan.cpp                                           */
 
-#include "editor_file_system.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -12,6 +10,7 @@
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
 #include "editor/editor_node.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_cache.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/settings/project_settings_editor.h"

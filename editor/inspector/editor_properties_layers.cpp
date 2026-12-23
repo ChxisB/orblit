@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  editor_properties_layers.cpp                                          */
 
-#include "editor_properties.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_property_rules.h"
 #include "editor/settings/project_settings_editor.h"
 #include "editor/themes/editor_scale.h"

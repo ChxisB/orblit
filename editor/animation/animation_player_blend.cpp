@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_player_blend.cpp                                            */
 
-#include "animation_player_editor_plugin.h"
-
+#include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/option_button.h"

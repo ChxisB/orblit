@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  animation_library_editor_files.cpp                                    */
 
-#include "animation_library_editor.h"
-#include "animation_library_rules.h"
-
 #include "core/io/resource_loader.h"
+#include "editor/animation/animation_library_editor.h"
+#include "editor/animation/animation_library_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/widgets/editor_file_dialog.h"

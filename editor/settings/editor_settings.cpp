@@ -3,8 +3,6 @@
 
 #include "editor_settings.h"
 
-#include "editor_settings_rules.h"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/containers/rb_set.h"
@@ -19,6 +17,7 @@
 #include "core/os/os.h"
 #include "core/version.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/settings/editor_settings_rules.h"
 #include "scene/stage/entity.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"

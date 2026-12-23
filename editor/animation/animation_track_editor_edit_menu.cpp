@@ -1,16 +1,15 @@
 /**************************************************************************/
 /*  animation_track_editor_edit_menu.cpp                                  */
 
-#include "animation_cleanup.h"
-#include "animation_key_history.h"
-#include "animation_key_ops.h"
-#include "animation_timeline_math.h"
-#include "animation_track_editor.h"
-#include "animation_track_rules.h"
-
 #include "core/input/input.h"
 #include "editor/animation/animation_bezier_editor.h"
+#include "editor/animation/animation_cleanup.h"
+#include "editor/animation/animation_key_history.h"
+#include "editor/animation/animation_key_ops.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_timeline_math.h"
+#include "editor/animation/animation_track_editor.h"
+#include "editor/animation/animation_track_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"

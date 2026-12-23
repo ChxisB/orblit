@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  character_body_spatial_contacts.cpp                                   */
 
-#include "character_body_spatial.h"
-
 #include "core/object/class_registry.h"
+#include "scene/spatial/physics/character_body_spatial.h"
 
 PS3DT::MotionParameters CharacterBody3D::_floor_probe() const {
 	// Snap by at least the margin so the floor state stays consistent.

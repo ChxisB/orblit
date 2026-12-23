@@ -4,8 +4,6 @@
 // Writes packs: the header, the file data, the directory and, for a pack
 // appended to an executable, the trailer that finds it again.
 
-#include "editor_export_platform.h"
-
 #include "core/crypto/crypto_core.h"
 #include "core/io/delta_encoding.h"
 #include "core/io/dir_access.h"
@@ -15,6 +13,7 @@
 #include "core/string/translation.h"
 #include "core/version.h"
 #include "editor/editor_node.h"
+#include "editor/export/editor_export_platform.h"
 #include "editor/export/export_rules.h"
 #include "editor/file_system/editor_paths.h"
 

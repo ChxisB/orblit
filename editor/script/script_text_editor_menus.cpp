@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  script_text_editor_menus.cpp                                          */
 
-#include "script_text_editor.h"
-
 #include "editor/editor_node.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/menu_button.h"

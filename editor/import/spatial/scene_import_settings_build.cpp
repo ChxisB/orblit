@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  scene_import_settings_build.cpp                                       */
 
-#include "scene_import_settings.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
+#include "editor/import/spatial/scene_import_settings.h"
 #include "editor/import/spatial/scene_import_settings_data.h"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/settings/editor_settings.h"

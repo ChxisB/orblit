@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  vehicle_wheel_spatial.cpp                                             */
 
-#include "vehicle_body_spatial.h"
-
 #include "core/object/class_registry.h"
+#include "scene/spatial/physics/vehicle_body_spatial.h"
 
 // The wheel's basis with its axle along p_right, turned by the steering and then spun.
 static Basis wheel_basis(const Vector3 &p_up, const Vector3 &p_right, real_t p_steering, real_t p_spin) {

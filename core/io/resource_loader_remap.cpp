@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  resource_loader_remap.cpp                                             */
 
-#include "resource_loader.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
+#include "core/io/resource_loader.h"
 #include "core/string/print_string.h"
 #include "core/string/translation_system.h"
 #include "core/variant/variant_parser.h"

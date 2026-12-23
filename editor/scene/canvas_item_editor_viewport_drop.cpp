@@ -1,9 +1,6 @@
 /**************************************************************************/
 /*  canvas_item_editor_viewport_drop.cpp                                  */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_editor_rules.h"
-
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/io/resource_loader.h"
@@ -13,6 +10,8 @@
 #include "editor/debugger/editor_debugger_node.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_editor_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/debugger/canvas_item_manipulator.h"

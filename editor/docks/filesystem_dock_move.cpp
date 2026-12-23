@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  filesystem_dock_move.cpp                                              */
 
-#include "filesystem_dock.h"
-#include "filesystem_dock_move_rules.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
+#include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_dock_move_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/plugins/editor_resource_conversion_plugin.h"

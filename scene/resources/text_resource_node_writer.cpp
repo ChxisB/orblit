@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  text_resource_node_writer.cpp                                         */
 
-#include "text_resource_writer.h"
-
+#include "scene/resources/text_resource_writer.h"
 #include "scene/stage/entity.h"
 
 static String text_quoted(const String &p_text) {

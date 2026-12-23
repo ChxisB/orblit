@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  stage_dock_events.cpp                                                 */
 
-#include "stage_dock.h"
-
 #include "editor/docks/inspector_dock.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_context_menu_plugin.h"

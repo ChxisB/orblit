@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  stage_dock_scripts.cpp                                                */
 
-#include "stage_dock.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/docks/inspector_dock.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/settings/editor_settings.h"

@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  script_editor_debugger_stack.cpp                                      */
 
-#include "script_editor_debugger.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "editor/debugger/editor_performance_profiler.h"
 #include "editor/debugger/editor_profiler.h"
 #include "editor/debugger/editor_visual_profiler.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_property_name_processor.h"

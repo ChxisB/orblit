@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  editor_inspector_array.cpp                                            */
 
-#include "editor_inspector.h"
-
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/property_array_logic.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/style_box_flat.h"

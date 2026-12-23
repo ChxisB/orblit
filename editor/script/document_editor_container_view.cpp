@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  document_editor_container_view.cpp                                    */
 
-#include "script_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/script/graph_script_editor.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/stage/entity.h"
 #include "scene/ui/split_container.h"

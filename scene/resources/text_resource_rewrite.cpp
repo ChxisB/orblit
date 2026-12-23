@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  text_resource_rewrite.cpp                                             */
 
-#include "text_resource_reader.h"
-
 #include "core/error/error_macros.h"
 #include "core/io/resource_saver.h"
 #include "scene/resources/text_resource_format.h"
+#include "scene/resources/text_resource_reader.h"
 
 // Changes to the header and `ext_resource` tags of a file. Everything below
 // them is copied byte for byte, so nothing has to be loaded.

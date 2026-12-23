@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  script_text_editor_color.cpp                                          */
 
-#include "script_text_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/script/script_text_editor_color_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/color_picker.h"

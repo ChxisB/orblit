@@ -4,10 +4,9 @@
 // The script side of the platform: the bound names, the callbacks a script
 // writer is called through and the dictionaries it gets back.
 
-#include "editor_export_platform.h"
-
 #include "core/object/class_registry.h"
 #include "core/os/shared_object.h"
+#include "editor/export/editor_export_platform.h"
 
 namespace {
 

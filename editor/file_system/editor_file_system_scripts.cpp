@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_file_system_scripts.cpp                                        */
 
-#include "editor_file_system.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
@@ -11,6 +9,7 @@
 #include "core/object/message_queue.h"
 #include "editor/doc/editor_help.h"
 #include "editor/editor_node.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_progress.h"
 #include "editor/script/script_editor_plugin.h"
 #include "scene/resources/prefab.h"

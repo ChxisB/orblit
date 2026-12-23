@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  resource_importer_scene_meshes.cpp                                    */
 
-#include "resource_importer_scene.h"
-
 #include "core/containers/a_hash_map.h"
 #include "core/io/resource_saver.h"
 #include "core/object/worker_thread_pool.h"
+#include "editor/import/spatial/resource_importer_scene.h"
 #include "scene/resources/spatial/mesh_library.h"
 #include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/spatial/navigation/navigation_region_spatial.h"

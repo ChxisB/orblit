@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  skeleton_spatial_editor_gizmo.cpp                                     */
 
-#include "skeleton_spatial_editor_plugin.h"
-#include "skeleton_spatial_editor_shaders.h"
-
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/skeleton_gizmo_math.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_shaders.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/surface_tool.h"

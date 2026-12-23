@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  collada_import_resources.cpp                                          */
 
-#include "collada_import.h"
-
+#include "editor/import/spatial/collada_import.h"
 #include "scene/spatial/importer_mesh_instance_spatial.h"
 #include "scene/spatial/path_spatial.h"
 #include "scene/spatial/skeleton_spatial.h"

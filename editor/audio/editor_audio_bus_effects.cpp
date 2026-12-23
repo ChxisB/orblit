@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  editor_audio_bus_effects.cpp                                          */
 
-#include "audio_bus_rules.h"
-#include "editor_audio_bus.h"
-#include "editor_audio_buses.h"
-
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
+#include "editor/audio/audio_bus_rules.h"
+#include "editor/audio/editor_audio_bus.h"
+#include "editor/audio/editor_audio_buses.h"
 #include "editor/editor_node.h"
 #include "scene/ui/label.h"
 #include "scene/ui/popup_menu.h"

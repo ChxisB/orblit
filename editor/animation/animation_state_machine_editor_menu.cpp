@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_menu.cpp                               */
 
-#include "animation_state_machine_editor.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
+#include "editor/animation/animation_state_machine_editor.h"
 #include "editor/editor_node.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

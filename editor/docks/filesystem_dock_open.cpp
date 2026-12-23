@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  filesystem_dock_open.cpp                                              */
 
-#include "filesystem_dock.h"
-
 #include "core/io/config_file.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/editor_node.h"
 #include "editor/import/spatial/scene_import_settings.h"
 

@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  editor_paginator.cpp                                                  */
 
-#include "editor_inspector.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/inspector/editor_inspector.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 

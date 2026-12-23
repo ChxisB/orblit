@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  apple_embedded_plugins.cpp                                            */
 
-#include "editor_export_platform_apple_embedded.h"
-
 #include "editor/export/apple_embedded_spm.h"
 #include "editor/export/editor_export.h"
+#include "editor/export/editor_export_platform_apple_embedded.h"
 
 // What plugins add to an export: enabled .gdip files in the project, and
 // export plugins that run inside the editor.

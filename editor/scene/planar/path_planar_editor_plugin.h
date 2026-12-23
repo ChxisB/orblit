@@ -3,9 +3,8 @@
 
 #pragma once
 
-#include "path_planar_handles.h"
-
 #include "editor/plugins/editor_plugin.h"
+#include "editor/scene/planar/path_planar_handles.h"
 #include "scene/planar/path_planar.h"
 #include "scene/ui/box_container.h"
 

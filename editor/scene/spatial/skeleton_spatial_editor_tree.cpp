@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  skeleton_spatial_editor_tree.cpp                                      */
 
-#include "skeleton_spatial_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/editor_properties.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
 #include "scene/ui/label.h"
 #include "scene/ui/texture_rect.h"
 #include "scene/ui/tree.h"

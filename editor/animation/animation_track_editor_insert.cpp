@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  animation_track_editor_insert.cpp                                     */
 
-#include "animation_insert_rules.h"
-#include "animation_track_editor.h"
-#include "animation_track_rules.h"
-
 #include "core/input/input.h"
 #include "core/io/file_access.h"
+#include "editor/animation/animation_insert_rules.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_track_editor.h"
+#include "editor/animation/animation_track_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/multi_entity_edit.h"

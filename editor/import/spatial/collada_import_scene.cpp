@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  collada_import_scene.cpp                                              */
 
-#include "collada_import.h"
-
 #include "core/config/project_settings.h"
+#include "editor/import/spatial/collada_import.h"
 #include "scene/spatial/camera_spatial.h"
 #include "scene/spatial/entity_spatial.h"
 #include "scene/spatial/importer_mesh_instance_spatial.h"

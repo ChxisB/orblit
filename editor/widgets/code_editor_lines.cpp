@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  code_editor_lines.cpp                                                 */
 
-#include "code_editor.h"
+#include "editor/widgets/code_editor.h"
 
 using CodeEditorRules::CaseChange;
 using CodeEditorRules::CommentScan;

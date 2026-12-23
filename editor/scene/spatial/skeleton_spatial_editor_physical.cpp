@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  skeleton_spatial_editor_physical.cpp                                  */
 
-#include "skeleton_spatial_editor_plugin.h"
-
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/skeleton_gizmo_math.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
 #include "scene/resources/skeleton_profile.h"
 #include "scene/resources/spatial/capsule_shape_spatial.h"
 #include "scene/spatial/physics/collision_shape_spatial.h"

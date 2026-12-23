@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  document_editor_container_setup.cpp                                   */
 
-#include "script_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/debugger/editor_debugger_node.h"
 #include "editor/docks/filesystem_dock.h"
@@ -14,6 +12,7 @@
 #include "editor/scene/editor_scene_tabs.h"
 #include "editor/script/code_file_dialog.h"
 #include "editor/script/script_create_dialog.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/syntax_highlighters.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"

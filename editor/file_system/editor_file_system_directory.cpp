@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  editor_file_system_directory.cpp                                      */
 
-#include "editor_file_system.h"
-
 #include "core/object/class_registry.h"
+#include "editor/file_system/editor_file_system.h"
 
 namespace {
 

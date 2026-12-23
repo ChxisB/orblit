@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  code_editor_navigation.cpp                                            */
 
-#include "code_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/script/script_editor_navigation_marker.h"
 #include "editor/script/syntax_highlighters.h"
+#include "editor/widgets/code_editor.h"
 
 // A line number from outside may be past the text. The calls that need a line in the text get this one.
 static int clamp_to_text(const CodeEdit *in_edit, int in_line) {

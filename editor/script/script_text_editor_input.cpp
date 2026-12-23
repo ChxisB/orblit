@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  script_text_editor_input.cpp                                          */
 
-#include "script_text_editor.h"
-
 #include "core/input/input.h"
 #include "core/math/expression.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/script/script_text_editor_color_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/color_picker.h"

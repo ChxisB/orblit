@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  animation_marker_edit_actions.cpp                                     */
 
-#include "animation_key_history.h"
-#include "animation_track_editor.h"
-
 #include "core/error/error_macros.h"
+#include "editor/animation/animation_key_history.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_track_editor.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"

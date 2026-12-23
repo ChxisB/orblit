@@ -3,11 +3,10 @@
 
 // The pickers for scripts and shaders. Each adds "new" entries to the menu.
 
-#include "editor_resource_picker.h"
-
 #include "core/object/class_registry.h"
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
+#include "editor/inspector/editor_resource_picker.h"
 #include "scene/ui/popup_menu.h"
 
 void EditorScriptPicker::set_create_options(Object *p_menu) {

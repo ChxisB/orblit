@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  sprite_frames_editor_frames.cpp                                       */
 
-#include "sprite_frames_editor_plugin.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_string_names.h"
+#include "editor/scene/sprite_frames_editor_plugin.h"
 #include "editor/scene/sprite_frames_editor_rules.h"
 #include "editor/scene/sprite_frames_editor_undo.h"
 #include "editor/settings/editor_settings.h"

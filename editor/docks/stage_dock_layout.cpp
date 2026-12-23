@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  stage_dock_layout.cpp                                                 */
 
-#include "stage_dock.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/editor_data.h"
 #include "editor/editor_string_names.h"
 #include "editor/scene/canvas_item_editor_plugin.h"

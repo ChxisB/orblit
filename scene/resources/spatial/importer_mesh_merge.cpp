@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  importer_mesh_merge.cpp                                               */
 
-#include "importer_mesh.h"
+#include "scene/resources/spatial/importer_mesh.h"
 
 namespace {
 

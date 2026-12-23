@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  filesystem_dock_layout.cpp                                            */
 
-#include "filesystem_dock.h"
-
 #include "core/containers/local_vector.h"
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/line_edit.h"
 

@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_link.cpp                               */
 
-#include "animation_state_machine_editor.h"
-
+#include "editor/animation/animation_state_machine_editor.h"
 #include "scene/resources/style_box_flat.h"
 
 Ref<StyleBox> AnimationNodeStateMachineEditor::_faded_style(const Ref<StyleBox> &in_style, float in_opacity) const {

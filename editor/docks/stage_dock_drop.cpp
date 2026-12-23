@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  stage_dock_drop.cpp                                                   */
 
-#include "stage_dock.h"
-
 #include "core/input/input.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "editor/debugger/editor_debugger_node.h"
 #include "editor/docks/inspector_dock.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/docks/stage_dock_drop_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"

@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  document_editor_container_disk.cpp                                    */
 
-#include "script_editor_plugin.h"
-
 #include "core/io/file_access.h"
 #include "core/io/json.h"
 #include "core/io/resource_loader.h"
@@ -11,6 +9,7 @@
 #include "editor/debugger/editor_debugger_node.h"
 #include "editor/editor_node.h"
 #include "editor/script/graph_script_editor.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/script_text_editor.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"

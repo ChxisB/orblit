@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_draw_rows.cpp                                 */
 
-#include "animation_bezier_draw_context.h"
-
+#include "editor/animation/animation_bezier_draw_context.h"
 #include "editor/editor_node.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/resources/text_line.h"

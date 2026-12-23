@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  script_editor_debugger_memory.cpp                                     */
 
-#include "script_editor_debugger.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
@@ -10,6 +8,7 @@
 #include "editor/debugger/debugger_text.h"
 #include "editor/debugger/editor_performance_profiler.h"
 #include "editor/debugger/editor_profiler.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"

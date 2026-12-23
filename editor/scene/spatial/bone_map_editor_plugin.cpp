@@ -3,9 +3,6 @@
 
 #include "bone_map_editor_plugin.h"
 
-#include "bone_map_auto_mapper.h"
-#include "bone_map_editor_widgets.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/import/spatial/post_import_plugin_skeleton_renamer.h"
@@ -13,6 +10,8 @@
 #include "editor/import/spatial/post_import_plugin_skeleton_track_organizer.h"
 #include "editor/import/spatial/scene_import_settings.h"
 #include "editor/inspector/editor_properties.h"
+#include "editor/scene/spatial/bone_map_auto_mapper.h"
+#include "editor/scene/spatial/bone_map_editor_widgets.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/texture.h"
 #include "scene/spatial/skeleton_spatial.h"

@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  editor_theme_config.cpp                                               */
 
-#include "editor_theme_manager.h"
-
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
 #include "systems/display/display_system.h"
 

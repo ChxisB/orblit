@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  skeleton_rest_fix_retarget.cpp                                        */
 
-#include "skeleton_rest_fix.h"
-
+#include "editor/import/spatial/skeleton_rest_fix.h"
 #include "scene/spatial/retarget_modifier_spatial.h"
 
 // Re-expresses a bone transform made against one rest in terms of another.

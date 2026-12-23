@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_player_layout.cpp                                           */
 
-#include "animation_player_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  scene_import_settings_fill.cpp                                        */
 
-#include "scene_import_settings.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_string_names.h"
+#include "editor/import/spatial/scene_import_settings.h"
 #include "editor/import/spatial/scene_import_settings_data.h"
 #include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
 #include "scene/animation/animation_player.h"

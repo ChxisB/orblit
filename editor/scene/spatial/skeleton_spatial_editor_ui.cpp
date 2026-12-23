@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  skeleton_spatial_editor_ui.cpp                                        */
 
-#include "skeleton_spatial_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_properties.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/menu_button.h"

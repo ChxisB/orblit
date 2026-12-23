@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  document_editor_container_history.cpp                                 */
 
-#include "script_editor_plugin.h"
-
 #include "editor/doc/editor_help.h"
 #include "editor/script/script_editor_navigation_marker.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/script_editor_rules.h"
 #include "editor/script/text_editor.h"
 #include "scene/ui/tab_container.h"

@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  animation_track_editor_panel.cpp                                      */
 
-#include "animation_track_editor.h"
-#include "animation_track_rules.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/animation/animation_bezier_editor.h"
+#include "editor/animation/animation_track_editor.h"
+#include "editor/animation/animation_track_rules.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"

@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  script_text_editor_build.cpp                                          */
 
-#include "script_text_editor.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/ui/rich_text_label.h"

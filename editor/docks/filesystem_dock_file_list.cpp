@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  filesystem_dock_file_list.cpp                                         */
 
-#include "filesystem_dock.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/settings/editor_settings.h"

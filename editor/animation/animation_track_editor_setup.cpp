@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  animation_track_editor_setup.cpp                                      */
 
-#include "animation_track_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/animation/animation_bezier_editor.h"
+#include "editor/animation/animation_track_editor.h"
 #include "editor/animation/animation_track_editor_plugins.h"
 #include "editor/editor_node.h"
 #include "editor/scene/stage_editor.h"

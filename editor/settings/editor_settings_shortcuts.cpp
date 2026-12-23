@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  editor_settings_shortcuts.cpp                                         */
 
-#include "editor_settings.h"
-#include "editor_settings_rules.h"
-
 #include "core/input/input_map.h"
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
+#include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_settings_rules.h"
 
 namespace {
 

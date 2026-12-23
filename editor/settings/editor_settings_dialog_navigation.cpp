@@ -3,11 +3,10 @@
 
 // The 3D navigation presets and the settings hints that follow from them.
 
-#include "editor_settings_dialog.h"
-
 #include "core/input/input_event.h"
 #include "core/input/shortcut.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_settings_dialog.h"
 #include "scene/debugger/view_spatial_controller.h"
 
 // The keys held while dragging in the 3D view. A preset lists its keys in this

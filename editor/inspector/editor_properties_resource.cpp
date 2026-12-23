@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_properties_resource.cpp                                        */
 
-#include "editor_properties.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
@@ -11,6 +9,7 @@
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_resource_picker.h"
 #include "editor/scene/stage_editor.h"
 #include "editor/settings/editor_settings.h"

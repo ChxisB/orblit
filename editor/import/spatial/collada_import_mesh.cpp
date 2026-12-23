@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  collada_import_mesh.cpp                                               */
 
-#include "collada_import.h"
-
+#include "editor/import/spatial/collada_import.h"
 #include "scene/resources/surface_tool.h"
 
 struct ColladaImport::MeshBuild {

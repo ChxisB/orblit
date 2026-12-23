@@ -5,8 +5,7 @@
 // string is written as text with a prefix that names its type. Other values
 // become a dictionary of "type" and "args", or "props" for an object.
 
-#include "json.h"
-
+#include "core/io/json.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"

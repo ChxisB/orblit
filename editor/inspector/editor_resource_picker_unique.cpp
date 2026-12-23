@@ -3,12 +3,11 @@
 
 // Making a resource private to its user, alone or together with the resources inside it.
 
-#include "editor_resource_picker.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_data.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_inspector.h"
+#include "editor/inspector/editor_resource_picker.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/label.h"

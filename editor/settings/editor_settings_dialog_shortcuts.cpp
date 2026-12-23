@@ -3,8 +3,6 @@
 
 // The list on the Shortcuts tab.
 
-#include "editor_settings_dialog.h"
-
 #include "core/input/input_event.h"
 #include "core/input/input_map.h"
 #include "core/input/shortcut.h"
@@ -12,6 +10,7 @@
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/settings/editor_event_search_bar.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_settings_dialog.h"
 #include "scene/ui/tree.h"
 
 // Records what is folded, by identifier where a row has one, as titles can repeat.

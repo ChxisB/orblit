@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  path_spatial_gizmo_plugin.cpp                                         */
 
-#include "path_spatial_editor_plugin.h"
-
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/spatial/path_spatial_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/resources/curve.h"
 #include "scene/stage/stage.h"

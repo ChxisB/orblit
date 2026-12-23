@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  find_in_files_replace.cpp                                             */
 
-#include "find_in_files_results_panel.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/script/find_in_files_results_panel.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/script/script_text_editor.h"
 #include "scene/ui/tree.h"

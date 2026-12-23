@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  skeleton_rest_fix_silhouette.cpp                                      */
 
-#include "skeleton_rest_fix.h"
+#include "editor/import/spatial/skeleton_rest_fix.h"
 
 namespace {
 

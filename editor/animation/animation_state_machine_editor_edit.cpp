@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_edit.cpp                               */
 
-#include "animation_state_machine_editor.h"
-
+#include "editor/animation/animation_state_machine_editor.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/themes/editor_scale.h"

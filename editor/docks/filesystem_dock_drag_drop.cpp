@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  filesystem_dock_drag_drop.cpp                                         */
 
-#include "filesystem_dock.h"
-#include "filesystem_dock_drag.h"
-
 #include "core/input/input.h"
 #include "core/os/keyboard.h"
+#include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_dock_drag.h"
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "editor/settings/editor_settings.h"

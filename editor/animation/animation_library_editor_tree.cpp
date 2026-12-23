@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_library_editor_tree.cpp                                     */
 
-#include "animation_library_editor.h"
-#include "animation_library_rules.h"
-
+#include "editor/animation/animation_library_editor.h"
+#include "editor/animation/animation_library_rules.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/file_system/editor_paths.h"

@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  export_template_manager_android.cpp                                   */
 
-#include "export_template_manager.h"
-
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/version.h"
 #include "editor/export/editor_export.h"
+#include "editor/export/export_template_manager.h"
 #include "editor/export/export_template_rules.h"
 #include "editor/export/export_template_zip.h"
 #include "editor/file_system/editor_file_system.h"

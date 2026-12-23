@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  editor_property_array.cpp                                             */
 
-#include "editor_properties_array_dict.h"
-
 #include "core/io/marshalls.h"
 #include "core/object/callable_mp.h"
 #include "core/object/script_language.h"
 #include "editor/inspector/editor_properties.h"
+#include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/widgets/editor_icon_manager.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "editor/widgets/editor_variant_type_selectors.h"

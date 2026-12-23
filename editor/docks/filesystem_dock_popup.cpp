@@ -1,15 +1,14 @@
 /**************************************************************************/
 /*  filesystem_dock_popup.cpp                                             */
 
-#include "filesystem_dock.h"
-#include "filesystem_dock_menu.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
+#include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_dock_menu.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/plugins/editor_resource_conversion_plugin.h"

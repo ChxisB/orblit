@@ -3,8 +3,7 @@
 
 #include "audio_bus_meter.h"
 
-#include "audio_bus_rules.h"
-
+#include "editor/audio/audio_bus_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/scene_string_names.h"

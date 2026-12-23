@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  document_list.cpp                                                     */
 
-#include "script_editor_plugin.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/string/fuzzy_search.h"
@@ -10,6 +8,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

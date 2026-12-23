@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  connections_dock_actions.cpp                                          */
 
-#include "connections_dock.h"
-
 #include "core/object/class_registry.h"
 #include "core/object/editor_language.h"
 #include "core/object/script_language.h"
@@ -11,6 +9,7 @@
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/connection_rules.h"
+#include "editor/scene/connections_dock.h"
 #include "editor/scene/stage_editor.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"

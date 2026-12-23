@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  vehicle_body_spatial_forces.cpp                                       */
 
-#include "vehicle_body_spatial.h"
+#include "scene/spatial/physics/vehicle_body_spatial.h"
 
 // Contacts flatter than this along the suspension push straight up instead of along the slope.
 static constexpr real_t MIN_CONTACT_DOT = -0.1;

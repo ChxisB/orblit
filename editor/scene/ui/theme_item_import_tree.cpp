@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  theme_item_import_tree.cpp                                            */
 
-#include "theme_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/ui/theme_editor_plugin.h"
 #include "editor/scene/ui/theme_item_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

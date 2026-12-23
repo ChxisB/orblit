@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  editor_inspector_tree.cpp                                             */
 
-#include "editor_inspector.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/doc/doc_tools.h"
 #include "editor/doc/editor_help.h"
 #include "editor/editor_node.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/multi_entity_edit.h"
 #include "editor/inspector/property_array_logic.h"

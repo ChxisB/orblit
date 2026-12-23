@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  filesystem_dock_build.cpp                                             */
 
-#include "filesystem_dock.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/dependency_editor.h"
 #include "editor/inspector/editor_resource_tooltip_plugins.h"

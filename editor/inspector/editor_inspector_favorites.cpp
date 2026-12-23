@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  editor_inspector_favorites.cpp                                        */
 
-#include "editor_inspector.h"
-
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
 #include "editor/doc/doc_tools.h"
 #include "editor/doc/editor_help.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/multi_entity_edit.h"
 #include "editor/settings/editor_settings.h"
 

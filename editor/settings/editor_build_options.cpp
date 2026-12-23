@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  editor_build_options.cpp                                              */
 
-#include "editor_build_profile.h"
-
+#include "editor/settings/editor_build_profile.h"
 #include "systems/physics_spatial/physics_system_spatial_manager.h"
 
 namespace {

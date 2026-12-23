@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  connections_dock_tree.cpp                                             */
 
-#include "connections_dock.h"
-
 #include "core/containers/hash_set.h"
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
@@ -10,6 +8,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/scene/connection_rules.h"
+#include "editor/scene/connections_dock.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/button.h"
 #include "scene/ui/line_edit.h"

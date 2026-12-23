@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  stage_dock_create.cpp                                                 */
 
-#include "stage_dock.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "editor/animation/animation_player_editor_plugin.h"
@@ -10,6 +8,7 @@
 #include "editor/docks/groups_dock.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/docks/signals_dock.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/docks/stage_dock_selection_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"

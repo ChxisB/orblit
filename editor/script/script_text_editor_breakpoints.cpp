@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  script_text_editor_breakpoints.cpp                                    */
 
-#include "script_text_editor.h"
-
 #include "editor/debugger/editor_debugger_node.h"
+#include "editor/script/script_text_editor.h"
 
 void ScriptTextEditor::_breakpoint_toggled(int in_row_arg) {
 	const CodeEdit *edit = _edit();

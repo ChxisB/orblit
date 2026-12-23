@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  stage_dock_paste.cpp                                                  */
 
-#include "stage_dock.h"
-
+#include "editor/docks/stage_dock.h"
 #include "editor/docks/stage_dock_clipboard_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"

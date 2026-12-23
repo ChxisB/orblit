@@ -3,14 +3,13 @@
 
 // What may be dragged onto an EditorPropertyArray: files, a resource or nodes of the edited scene.
 
-#include "editor_properties_array_dict.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "editor/docks/inspector_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/inspector/editor_properties_array_dict.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/button.h"
 

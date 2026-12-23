@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  filesystem_dock_search.cpp                                            */
 
-#include "filesystem_dock.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/editor_node.h"
 #include "editor/script/script_create_dialog.h"
 #include "editor/shader/shader_create_dialog.h"

@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  dynamic_font_import_settings_build.cpp                                */
 
-#include "dynamic_font_import_settings.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/import/dynamic_font_import_settings.h"
 #include "editor/import/unicode_ranges.inc"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/themes/editor_scale.h"

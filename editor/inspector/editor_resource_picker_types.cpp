@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  editor_resource_picker_types.cpp                                      */
 
-#include "editor_resource_picker.h"
-
 #include "core/containers/local_vector.h"
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_inspector.h"
+#include "editor/inspector/editor_resource_picker.h"
 
 static bool _picker_hides_type(const StringName &p_type) {
 	if (ClassRegistry::class_exists(p_type) && ClassRegistry::is_virtual(p_type)) {

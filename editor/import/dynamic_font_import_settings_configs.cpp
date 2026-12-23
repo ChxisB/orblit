@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  dynamic_font_import_settings_configs.cpp                              */
 
-#include "dynamic_font_import_settings.h"
-
+#include "editor/import/dynamic_font_import_settings.h"
 #include "editor/inspector/editor_inspector.h"
 
 Ref<DynamicFontImportSettingsData> DynamicFontImportSettingsDialog::_get_selected_data() const {

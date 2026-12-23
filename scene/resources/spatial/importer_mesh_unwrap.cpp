@@ -3,8 +3,7 @@
 
 // Lightmap UV unwrapping: the surfaces are flattened for the unwrapper, then rebuilt from its output.
 
-#include "importer_mesh.h"
-
+#include "scene/resources/spatial/importer_mesh.h"
 #include "scene/resources/surface_tool.h"
 
 extern bool (*array_mesh_lightmap_unwrap_callback)(float in_texel_size, const float *in_vertices, const float *in_normals, int in_vertex_count, const int *in_indices_arg, int in_index_count, const uint8_t *in_cache_data, bool *out_use_cache, uint8_t **out_mesh_cache, int *out_mesh_cache_size, float **out_uv, int **out_vertex, int *out_vertex_count, int **out_index_arg, int *out_index_count, int *out_size_hint_x, int *out_size_hint_y);

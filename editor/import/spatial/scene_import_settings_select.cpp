@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  scene_import_settings_select.cpp                                      */
 
-#include "scene_import_settings.h"
-
+#include "editor/import/spatial/scene_import_settings.h"
 #include "editor/import/spatial/scene_import_settings_data.h"
 #include "editor/inspector/editor_inspector.h"
 #include "scene/animation/animation_player.h"

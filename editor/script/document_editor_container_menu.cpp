@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  document_editor_container_menu.cpp                                    */
 
-#include "script_editor_plugin.h"
-
 #include "core/io/resource_loader.h"
 #include "core/os/os.h"
 #include "core/version.h"
@@ -14,6 +12,7 @@
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/script/code_file_dialog.h"
 #include "editor/script/find_in_files.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/shader/shader_create_dialog.h"
 #include "editor/widgets/editor_file_dialog.h"

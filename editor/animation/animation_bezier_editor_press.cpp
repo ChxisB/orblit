@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_press.cpp                                     */
 
-#include "animation_bezier_editor.h"
-
+#include "editor/animation/animation_bezier_editor.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "scene/ui/option_button.h"
 

@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  find_in_files_results_draw.cpp                                        */
 
-#include "find_in_files_results_panel.h"
-
 #include "editor/editor_string_names.h"
+#include "editor/script/find_in_files_results_panel.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/button.h"
 #include "scene/ui/tree.h"

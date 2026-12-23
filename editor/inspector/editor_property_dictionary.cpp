@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  editor_property_dictionary.cpp                                        */
 
-#include "editor_properties_array_dict.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/script_language.h"
+#include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/widgets/editor_variant_type_selectors.h"
 #include "scene/ui/button.h"
 

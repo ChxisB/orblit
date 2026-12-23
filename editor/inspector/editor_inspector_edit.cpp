@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  editor_inspector_edit.cpp                                             */
 
-#include "editor_inspector.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/debugger/editor_debugger_inspector.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/add_metadata_dialog.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/multi_entity_edit.h"
 
 namespace {

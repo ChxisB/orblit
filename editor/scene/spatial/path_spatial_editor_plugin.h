@@ -3,9 +3,8 @@
 
 #pragma once
 
-#include "path_spatial_gizmo.h"
-
 #include "editor/plugins/editor_plugin.h"
+#include "editor/scene/spatial/path_spatial_gizmo.h"
 
 class Button;
 class ConfirmationDialog;

@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  editor_properties_number.cpp                                          */
 
-#include "editor_properties.h"
-
 #include "core/object/callable_mp.h"
 #include "core/string/translation_system.h"
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_property_rules.h"
 #include "editor/widgets/editor_spin_slider.h"
 #include "scene/resources/font.h"

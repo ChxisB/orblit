@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  script_text_editor_connections.cpp                                    */
 
-#include "script_text_editor.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/class_registry.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/script/script_text_editor_rules.h"
 #include "scene/stage/stage.h"
 

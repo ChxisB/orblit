@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  editor_resource_picker_drop.cpp                                       */
 
-#include "editor_resource_picker.h"
-
 #include "core/input/input.h"
 #include "core/io/resource_loader.h"
 #include "editor/editor_node.h"
+#include "editor/inspector/editor_resource_picker.h"
 #include "editor/script/script_editor_plugin.h"
 #include "scene/resources/image_texture.h"
 #include "scene/resources/spatial/sky_material.h"

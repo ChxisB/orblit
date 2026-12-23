@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  apple_embedded_icons.cpp                                              */
 
-#include "editor_export_platform_apple_embedded.h"
-
 #include "core/io/file_access.h"
 #include "editor/export/apple_embedded_template.h"
+#include "editor/export/editor_export_platform_apple_embedded.h"
 
 // The app icon set of the asset catalog: one image per slot and look, listed in
 // Contents.json.

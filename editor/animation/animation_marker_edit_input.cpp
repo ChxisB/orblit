@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  animation_marker_edit_input.cpp                                       */
 
-#include "animation_track_editor.h"
-
 #include "core/input/input.h"
 #include "core/string/translation_system.h"
+#include "editor/animation/animation_track_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/popup_menu.h"
 

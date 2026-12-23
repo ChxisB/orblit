@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  editor_inspector_theme.cpp                                            */
 
-#include "editor_inspector.h"
-
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/scene_string_names.h"

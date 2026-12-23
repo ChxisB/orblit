@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  path_spatial_gizmo.cpp                                                */
 
-#include "path_spatial_editor_plugin.h"
-#include "path_spatial_rules.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
+#include "editor/scene/spatial/path_spatial_editor_plugin.h"
+#include "editor/scene/spatial/path_spatial_rules.h"
 #include "scene/resources/curve.h"
 #include "scene/ui/button.h"
 

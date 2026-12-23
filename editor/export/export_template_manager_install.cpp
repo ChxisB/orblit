@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  export_template_manager_install.cpp                                   */
 
-#include "export_template_manager.h"
-
 #include "core/io/dir_access.h"
 #include "editor/editor_node.h"
+#include "editor/export/export_template_manager.h"
 #include "editor/export/export_template_rules.h"
 #include "editor/export/export_template_zip.h"
 #include "editor/file_system/editor_paths.h"

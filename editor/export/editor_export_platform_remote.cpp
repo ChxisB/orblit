@@ -4,9 +4,8 @@
 // How an export reaches a running game: the launch flags it starts with and the
 // commands for devices reached over SSH.
 
-#include "editor_export_platform.h"
-
 #include "core/os/os.h"
+#include "editor/export/editor_export_platform.h"
 #include "editor/export/export_rules.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"

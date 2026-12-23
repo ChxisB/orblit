@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_theme.cpp                              */
 
-#include "animation_state_machine_editor.h"
-
 #include "core/object/class_registry.h"
+#include "editor/animation/animation_state_machine_editor.h"
 #include "scene/theme/theme_db.h"
 #include "scene/ui/option_button.h"
 #include "scene/ui/panel_container.h"

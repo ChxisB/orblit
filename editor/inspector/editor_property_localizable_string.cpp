@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  editor_property_localizable_string.cpp                                */
 
-#include "editor_properties_array_dict.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/inspector/editor_properties.h"
+#include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/widgets/editor_icon_manager.h"
 #include "scene/ui/button.h"
 #include "scene/ui/margin_container.h"

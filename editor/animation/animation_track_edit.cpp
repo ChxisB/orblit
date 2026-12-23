@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  animation_track_edit.cpp                                              */
 
-#include "animation_track_editor.h"
-#include "animation_track_overlays.h"
-#include "animation_track_rules.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/string/translation_system.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_track_editor.h"
+#include "editor/animation/animation_track_overlays.h"
+#include "editor/animation/animation_track_rules.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"

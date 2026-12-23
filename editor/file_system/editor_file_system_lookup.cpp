@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  editor_file_system_lookup.cpp                                         */
 
-#include "editor_file_system.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/native_extension/native_extension_manager.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_support.h"
 
 namespace {

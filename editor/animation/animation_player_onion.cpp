@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  animation_player_onion.cpp                                            */
 
-#include "animation_player_editor_plugin.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
+#include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_node.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"

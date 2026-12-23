@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  collada_import_animation.cpp                                          */
 
-#include "collada_import.h"
-
+#include "editor/import/spatial/collada_import.h"
 #include "scene/spatial/skeleton_spatial.h"
 
 // The tracks one animation is made of: a clip's own, or for the default every track no clip lists.

@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  canvas_item_editor_viewport.cpp                                       */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_editor_rules.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_editor_rules.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/gradient.h"
 #include "scene/stage/viewport.h"

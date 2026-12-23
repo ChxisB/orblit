@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_build_profile_manager.cpp                                      */
 
-#include "editor_build_profile.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/object/callable_mp.h"
@@ -10,6 +8,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/settings/editor_build_profile.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_file_dialog.h"

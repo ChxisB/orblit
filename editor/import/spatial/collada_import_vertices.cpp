@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  collada_import_vertices.cpp                                           */
 
-#include "collada_import.h"
-
 #include "core/containers/rb_set.h"
+#include "editor/import/spatial/collada_import.h"
 
 namespace {
 

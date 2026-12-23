@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  sprite_frames_editor_drag.cpp                                         */
 
-#include "sprite_frames_editor_plugin.h"
-
 #include "core/input/input.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/scene/sprite_frames_editor_plugin.h"
 #include "editor/scene/sprite_frames_editor_undo.h"
 
 namespace SpriteFramesDrag {

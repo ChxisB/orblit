@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  stage_dock_menu.cpp                                                   */
 
-#include "stage_dock.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/docks/stage_dock_selection_rules.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_context_menu_plugin.h"

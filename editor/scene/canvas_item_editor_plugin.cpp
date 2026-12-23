@@ -3,8 +3,6 @@
 
 #include "canvas_item_editor_plugin.h"
 
-#include "canvas_item_snap_dialog.h"
-
 #include "core/config/engine.h"
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
@@ -24,6 +22,7 @@
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/plugins/editor_plugin_list.h"
 #include "editor/run/editor_run_bar.h"
+#include "editor/scene/canvas_item_snap_dialog.h"
 #include "editor/scene/ui/control_editor_plugin.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"

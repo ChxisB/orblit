@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  script_editor_quick_open.cpp                                          */
 
-#include "script_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/widgets/filter_line_edit.h"
 #include "scene/ui/tree.h"
 

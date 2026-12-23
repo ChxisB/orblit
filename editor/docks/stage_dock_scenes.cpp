@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  stage_dock_scenes.cpp                                                 */
 
-#include "stage_dock.h"
-
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/debugger/editor_debugger_node.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/docks/stage_dock_clipboard_rules.h"
 #include "editor/editor_data.h"
 #include "editor/editor_undo_redo_manager.h"

@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_draw.cpp                               */
 
-#include "animation_state_machine_editor.h"
-
+#include "editor/animation/animation_state_machine_editor.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/option_button.h"
 

@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  collada_import_material.cpp                                           */
 
-#include "collada_import.h"
-
 #include "core/io/resource_loader.h"
+#include "editor/import/spatial/collada_import.h"
 
 // Appends the lowest number from 2 up that makes the name new.
 String ColladaImport::_take_unique_name(HashSet<String> &r_taken, const String &in_base) {

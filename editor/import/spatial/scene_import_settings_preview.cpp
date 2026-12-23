@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  scene_import_settings_preview.cpp                                     */
 
-#include "scene_import_settings.h"
-
+#include "editor/import/spatial/scene_import_settings.h"
 #include "editor/import/spatial/scene_import_settings_data.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/spatial/importer_mesh.h"

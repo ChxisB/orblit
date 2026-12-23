@@ -3,7 +3,7 @@
 
 // Shadow, collision and navigation geometry derived from an ImporterMesh.
 
-#include "importer_mesh.h"
+#include "scene/resources/spatial/importer_mesh.h"
 
 #ifndef PHYSICS_SPATIAL_DISABLED
 #include "core/math/convex_hull.h"

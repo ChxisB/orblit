@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  sprite_frames_editor_animations.cpp                                   */
 
-#include "sprite_frames_editor_plugin.h"
-
 #include "editor/editor_node.h"
+#include "editor/scene/sprite_frames_editor_plugin.h"
 #include "editor/scene/sprite_frames_editor_rules.h"
 #include "editor/scene/sprite_frames_editor_undo.h"
 #include "editor/settings/editor_settings.h"

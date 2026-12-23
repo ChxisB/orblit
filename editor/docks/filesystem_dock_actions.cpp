@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  filesystem_dock_actions.cpp                                           */
 
-#include "filesystem_dock.h"
-#include "filesystem_dock_terminal.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/os.h"
+#include "editor/docks/filesystem_dock.h"
+#include "editor/docks/filesystem_dock_terminal.h"
 #include "editor/docks/import_dock.h"
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_context_menu_plugin.h"

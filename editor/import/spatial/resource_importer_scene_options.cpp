@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  resource_importer_scene_options.cpp                                   */
 
-#include "resource_importer_scene.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/script_language.h"
+#include "editor/import/spatial/resource_importer_scene.h"
 #include "scene/resources/animation_library.h"
 #include "scene/resources/bone_map.h"
 #include "scene/resources/physics_material.h"

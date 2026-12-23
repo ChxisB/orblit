@@ -1,9 +1,6 @@
 /**************************************************************************/
 /*  canvas_item_editor_updates.cpp                                        */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_editor_rules.h"
-
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
@@ -12,6 +9,8 @@
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/plugins/editor_plugin_list.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_editor_rules.h"
 #include "editor/scene/ui/control_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

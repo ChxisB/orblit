@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  export_template_manager_network.cpp                                   */
 
-#include "export_template_manager.h"
-
 #include "core/io/json.h"
 #include "core/os/os.h"
 #include "core/version.h"
 #include "editor/editor_node.h"
+#include "editor/export/export_template_manager.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/button.h"
 #include "scene/ui/option_button.h"

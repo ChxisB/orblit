@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  script_editor_debugger_breakpoints.cpp                                */
 
-#include "script_editor_debugger.h"
-
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/tree.h"

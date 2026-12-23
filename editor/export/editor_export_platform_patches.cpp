@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  editor_export_platform_patches.cpp                                    */
 
-#include "editor_export_platform.h"
-
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/file_access_pack.h"
 #include "core/io/zip_io.h"
 #include "core/string/translation.h"
+#include "editor/export/editor_export_platform.h"
 
 namespace {
 

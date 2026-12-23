@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  path_spatial_editor_input.cpp                                         */
 
-#include "path_spatial_editor_plugin.h"
-#include "path_spatial_rules.h"
-
 #include "core/math/geometry_spatial.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
+#include "editor/scene/spatial/path_spatial_editor_plugin.h"
+#include "editor/scene/spatial/path_spatial_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/debugger/view_spatial_controller.h"
 #include "scene/resources/curve.h"

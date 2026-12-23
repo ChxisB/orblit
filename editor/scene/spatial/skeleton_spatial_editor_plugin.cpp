@@ -3,13 +3,12 @@
 
 #include "skeleton_spatial_editor_plugin.h"
 
-#include "skeleton_spatial_editor_shaders.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_shaders.h"
 #include "scene/stage/stage.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/tree.h"

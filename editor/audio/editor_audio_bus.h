@@ -3,9 +3,8 @@
 
 #pragma once
 
-#include "audio_bus_actions.h"
-#include "audio_bus_meter.h"
-
+#include "editor/audio/audio_bus_actions.h"
+#include "editor/audio/audio_bus_meter.h"
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"

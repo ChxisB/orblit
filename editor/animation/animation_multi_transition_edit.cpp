@@ -1,8 +1,8 @@
 /**************************************************************************/
 /*  animation_multi_transition_edit.cpp                                   */
 
-#include "animation_state_machine_editor.h"
-#include "animation_state_machine_rules.h"
+#include "editor/animation/animation_state_machine_editor.h"
+#include "editor/animation/animation_state_machine_rules.h"
 
 void EditorAnimationMultiTransitionEdit::add_transition(const StringName &in_from, const StringName &in_to, Ref<AnimationNodeStateMachineTransition> in_transition) {
 	transitions.push_back({ in_from, in_to, in_transition });

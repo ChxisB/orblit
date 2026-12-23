@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_curve.cpp                                     */
 
-#include "animation_bezier_editor.h"
-
+#include "editor/animation/animation_bezier_editor.h"
 #include "editor/themes/editor_scale.h"
 
 Vector2 AnimationBezierTrackEdit::_get_displayed_key(int in_track, int in_key, const SelectionTransform &in_pending) const {

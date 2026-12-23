@@ -3,16 +3,15 @@
 
 #include "editor_audio_buses.h"
 
-#include "audio_bus_actions.h"
-#include "audio_bus_drop.h"
-#include "editor_audio_bus.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
+#include "editor/audio/audio_bus_actions.h"
+#include "editor/audio/audio_bus_drop.h"
+#include "editor/audio/editor_audio_bus.h"
 #include "editor/docks/editor_dock_manager.h"
 #include "editor/docks/filesystem_dock.h"
 #include "editor/editor_node.h"

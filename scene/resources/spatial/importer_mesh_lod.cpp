@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  importer_mesh_lod.cpp                                                 */
 
-#include "importer_mesh.h"
-
 #include "core/io/marshalls.h"
 #include "scene/resources/mesh_tools.h"
+#include "scene/resources/spatial/importer_mesh.h"
 #include "scene/resources/surface_tool.h"
 
 #include <cfloat> // FLT_EPSILON

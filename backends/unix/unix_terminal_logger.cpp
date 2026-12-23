@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  unix_terminal_logger.cpp                                              */
 
-#include "os_unix.h"
+#include "backends/unix/os_unix.h"
 
 #ifdef UNIX_ENABLED
 

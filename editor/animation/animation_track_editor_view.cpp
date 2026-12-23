@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_track_editor_view.cpp                                       */
 
-#include "animation_track_editor.h"
-
 #include "editor/animation/animation_bezier_editor.h"
+#include "editor/animation/animation_track_editor.h"
 #include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/button.h"

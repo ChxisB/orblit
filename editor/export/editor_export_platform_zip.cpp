@@ -3,8 +3,6 @@
 
 // Writes zips: the exported project files, and whole folders for bundles.
 
-#include "editor_export_platform.h"
-
 #include "core/io/dir_access.h"
 #include "core/io/file_access_pack.h"
 #include "core/io/zip_io.h"
@@ -12,6 +10,7 @@
 #include "core/os/shared_object.h"
 #include "core/string/translation.h"
 #include "editor/editor_node.h"
+#include "editor/export/editor_export_platform.h"
 #include "editor/file_system/editor_paths.h"
 
 namespace {

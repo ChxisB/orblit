@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  path_spatial_gizmo_draw.cpp                                           */
 
-#include "path_spatial_editor_plugin.h"
-#include "path_spatial_rules.h"
-
+#include "editor/scene/spatial/path_spatial_editor_plugin.h"
+#include "editor/scene/spatial/path_spatial_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/resources/curve.h"
 #include "scene/ui/button.h"

@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  resource_importer_scene_postfix.cpp                                   */
 
-#include "resource_importer_scene.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
 #include "core/object/script_language.h"
+#include "editor/import/spatial/resource_importer_scene.h"
 #include "scene/animation/animation_player.h"
 #include "scene/resources/physics_material.h"
 #include "scene/spatial/mesh_instance_spatial.h"

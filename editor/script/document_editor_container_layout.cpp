@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  document_editor_container_layout.cpp                                  */
 
-#include "script_editor_plugin.h"
-
 #include "core/io/config_file.h"
 #include "core/io/resource_loader.h"
 #include "editor/debugger/editor_debugger_node.h"
@@ -10,6 +8,7 @@
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/script/script_editor_navigation_marker.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/widgets/code_editor.h"

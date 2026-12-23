@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_drag.cpp                                      */
 
-#include "animation_bezier_editor.h"
+#include "editor/animation/animation_bezier_editor.h"
 
 void AnimationBezierTrackEdit::_drag_keys(const Ref<InputEventMouseMotion> &in_event) {
 	Point2 pointer = in_event->get_position();

@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  document_outline.cpp                                                  */
 
-#include "script_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "core/string/fuzzy_search.h"
 #include "editor/doc/editor_help.h"
 #include "editor/editor_string_names.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/script/text_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

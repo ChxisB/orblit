@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  editor_export_platform_messages.cpp                                   */
 
-#include "editor_export_platform.h"
-
 #include "core/string/translation.h"
 #include "editor/editor_string_names.h"
 #include "editor/export/editor_export.h"
+#include "editor/export/editor_export_platform.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/texture.h"
 #include "scene/ui/rich_text_label.h"

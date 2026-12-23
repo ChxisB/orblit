@@ -3,9 +3,8 @@
 
 #pragma once
 
-#include "animation_library_folding.h"
-
 #include "core/containers/vector.h"
+#include "editor/animation/animation_library_folding.h"
 #include "editor/plugins/editor_plugin.h"
 #include "scene/animation/animation_mixer.h"
 #include "scene/ui/dialogs.h"

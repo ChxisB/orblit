@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_file_system_fileops.cpp                                        */
 
-#include "editor_file_system.h"
-
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -11,6 +9,7 @@
 #include "core/object/callable_mp.h"
 #include "core/object/object.h"
 #include "editor/editor_node.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_progress.h"
 #include "scene/resources/texture.h"
 #include "scene/stage/stage.h"

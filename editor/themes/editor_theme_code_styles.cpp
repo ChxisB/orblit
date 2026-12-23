@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  editor_theme_code_styles.cpp                                          */
 
-#include "editor_theme_manager.h"
-
 #include "core/error/error_macros.h"
 #include "core/io/config_file.h"
 #include "editor/editor_string_names.h"
 #include "editor/file_system/editor_paths.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/style_box_flat.h"
 #include "scene/scene_string_names.h"
 

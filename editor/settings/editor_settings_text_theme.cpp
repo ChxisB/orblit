@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  editor_settings_text_theme.cpp                                        */
 
-#include "editor_settings.h"
-#include "editor_settings_rules.h"
-
 #include "core/io/dir_access.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_settings_rules.h"
 
 namespace {
 

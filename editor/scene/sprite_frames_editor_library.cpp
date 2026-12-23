@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  sprite_frames_editor_library.cpp                                      */
 
-#include "sprite_frames_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/scene/sprite_frames_editor_plugin.h"
 #include "editor/scene/sprite_frames_editor_rules.h"
 
 void SpriteFramesEditor::_update_library(bool in_skip_selector) {

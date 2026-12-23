@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_bezier_editor_input.cpp                                     */
 
-#include "animation_bezier_editor.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/animation/animation_bezier_editor.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/view_panner.h"
 

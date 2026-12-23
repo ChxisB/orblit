@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  animation_track_editor_key_edit.cpp                                   */
 
-#include "animation_key_edit_support.h"
-#include "animation_track_editor.h"
-
 #include "core/error/error_macros.h"
 #include "core/object/class_registry.h"
 #include "core/string/translation_system.h"
+#include "editor/animation/animation_key_edit_support.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_track_editor.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "scene/animation/animation_player.h"

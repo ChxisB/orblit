@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  lightmap_gi_bake.cpp                                                  */
 
-#include "lightmap_gi.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/resource_saver.h"
 #include "scene/resources/camera_attributes.h"
@@ -14,6 +12,7 @@
 #include "scene/spatial/lightmap_bake_geometry.h"
 #include "scene/spatial/lightmap_bake_job.h"
 #include "scene/spatial/lightmap_bake_lights.h"
+#include "scene/spatial/lightmap_gi.h"
 #include "scene/spatial/lightmap_probe_grid.h"
 #include "scene/spatial/lightmap_probe_volume.h"
 #include "systems/rendering/rendering_system.h"

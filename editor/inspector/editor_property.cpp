@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  editor_property.cpp                                                   */
 
-#include "editor_inspector.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
 #include "editor/doc/editor_help.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_resource_picker.h"
 #include "editor/inspector/multi_entity_edit.h"

@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  canvas_item_editor_draw_selection.cpp                                 */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_editor_rules.h"
-
 #include "core/input/input.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_editor_rules.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/style_box_texture.h"
 #include "scene/stage/canvas_layer.h"

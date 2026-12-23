@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_input.cpp                              */
 
-#include "animation_state_machine_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "core/os/keyboard.h"
+#include "editor/animation/animation_state_machine_editor.h"
 #include "editor/editor_node.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/stage/viewport.h"

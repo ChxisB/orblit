@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  script_text_editor_theme.cpp                                          */
 
-#include "script_text_editor.h"
-
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/script/script_text_editor_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/resources/style_box_flat.h"

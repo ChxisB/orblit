@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  texture_region_editor_input.cpp                                       */
 
-#include "texture_region_editor_plugin.h"
-
 #include "core/input/input.h"
 #include "core/os/keyboard.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/texture/texture_region_editor_plugin.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/scroll_bar.h"
 #include "scene/ui/view_panner.h"

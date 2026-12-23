@@ -1,15 +1,14 @@
 /**************************************************************************/
 /*  canvas_item_editor_menu_actions.cpp                                   */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_snap_dialog.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_main_screen.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_snap_dialog.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/create_dialog.h"

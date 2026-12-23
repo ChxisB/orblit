@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  animation_marker_edit.cpp                                             */
 
-#include "animation_track_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/animation/animation_player_editor_plugin.h"
+#include "editor/animation/animation_track_editor.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"

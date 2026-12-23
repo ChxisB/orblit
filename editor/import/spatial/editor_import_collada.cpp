@@ -3,8 +3,7 @@
 
 #include "editor_import_collada.h"
 
-#include "collada_import.h"
-
+#include "editor/import/spatial/collada_import.h"
 #include "scene/animation/animation_player.h"
 #include "scene/spatial/entity_spatial.h"
 

@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  animation_player_playback.cpp                                         */
 
-#include "animation_player_editor_plugin.h"
-
 #include "core/input/input.h"
 #include "core/os/keyboard.h"
+#include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "scene/stage/stage.h"

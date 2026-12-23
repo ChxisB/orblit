@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  code_editor_find.cpp                                                  */
 
-#include "code_editor.h"
-
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "editor/editor_string_names.h"
+#include "editor/widgets/code_editor.h"
 #include "scene/ui/button.h"
 #include "scene/ui/check_box.h"
 #include "scene/ui/label.h"

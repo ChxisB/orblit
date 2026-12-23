@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  editor_file_system_actions.cpp                                        */
 
-#include "editor_file_system.h"
-
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_importer.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
+#include "editor/file_system/editor_file_system.h"
 #include "editor/file_system/editor_file_system_progress.h"
 #include "editor/file_system/editor_file_system_support.h"
 #include "scene/resources/texture.h"

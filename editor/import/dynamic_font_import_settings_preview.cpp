@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  dynamic_font_import_settings_preview.cpp                              */
 
-#include "dynamic_font_import_settings.h"
-
 #include "editor/editor_string_names.h"
+#include "editor/import/dynamic_font_import_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "systems/text/text_system.h"
 

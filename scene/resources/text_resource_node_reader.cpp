@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  text_resource_node_reader.cpp                                         */
 
-#include "text_resource_reader.h"
-
 #include "core/error/error_macros.h"
+#include "scene/resources/text_resource_reader.h"
 #include "scene/stage/entity.h"
 
 // The unique id path written beside a node path, empty when there is none.

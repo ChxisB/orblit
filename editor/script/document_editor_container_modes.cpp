@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  document_editor_container_modes.cpp                                   */
 
-#include "script_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/file_system/editor_file_system.h"
 #include "editor/script/graph_script_editor.h"
+#include "editor/script/script_editor_plugin.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/center_container.h"
 #include "scene/ui/tab_container.h"

@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  canvas_item_editor_draw.cpp                                           */
 
-#include "canvas_item_editor_plugin.h"
-#include "canvas_item_editor_rules.h"
-
 #include "core/config/project_settings.h"
 #include "core/string/translation_system.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/plugins/editor_plugin_list.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/canvas_item_editor_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/style_box.h"

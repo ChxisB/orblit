@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  stage_dock_replace.cpp                                                */
 
-#include "stage_dock.h"
-
 #include "core/io/resource_saver.h"
 #include "core/object/class_registry.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/settings/editor_settings.h"

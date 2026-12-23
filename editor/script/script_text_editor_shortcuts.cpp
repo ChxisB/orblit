@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  script_text_editor_shortcuts.cpp                                      */
 
-#include "script_text_editor.h"
-
 #include "core/os/keyboard.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/settings/editor_command_palette.h"
 #include "editor/settings/editor_settings.h"
 

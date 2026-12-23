@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  theme_editor_dock_previews.cpp                                        */
 
-#include "theme_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/scene/ui/theme_editor_plugin.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "scene/ui/panel_container.h"
 #include "scene/ui/tab_bar.h"

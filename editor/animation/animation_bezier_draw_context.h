@@ -3,7 +3,7 @@
 
 #pragma once
 
-#include "animation_bezier_editor.h"
+#include "editor/animation/animation_bezier_editor.h"
 
 // Everything one redraw of the bezier view looks up once and shares between its steps: theme values, the
 // row icons and the layout state of the track list. Only the draw files of the editor include this.

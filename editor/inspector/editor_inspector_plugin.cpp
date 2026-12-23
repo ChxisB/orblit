@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  editor_inspector_plugin.cpp                                           */
 
-#include "editor_inspector.h"
-
 #include "core/object/class_registry.h"
+#include "editor/inspector/editor_inspector.h"
 
 namespace {
 

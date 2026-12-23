@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  filesystem_dock_list.cpp                                              */
 
-#include "filesystem_dock.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/widgets/ui_build_helpers.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/line_edit.h"

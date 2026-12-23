@@ -1,15 +1,14 @@
 /**************************************************************************/
 /*  editor_settings_files.cpp                                             */
 
-#include "editor_settings.h"
-#include "editor_settings_rules.h"
-
 #include "core/config/engine.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "editor/editor_node.h"
 #include "editor/file_system/editor_paths.h"
+#include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_settings_rules.h"
 #include "scene/ui/file_dialog.h"
 
 namespace {

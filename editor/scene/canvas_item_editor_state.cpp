@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  canvas_item_editor_state.cpp                                          */
 
-#include "canvas_item_editor_plugin.h"
-
+#include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_zoom_widget.h"

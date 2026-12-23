@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  theme_type_dialog.cpp                                                 */
 
-#include "theme_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
+#include "editor/scene/ui/theme_editor_plugin.h"
 #include "editor/widgets/filter_line_edit.h"
 #include "scene/theme/theme_db.h"
 #include "scene/ui/item_list.h"

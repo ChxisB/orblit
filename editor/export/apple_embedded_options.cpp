@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  apple_embedded_options.cpp                                            */
 
-#include "apple_embedded_privacy.h"
-#include "apple_embedded_template.h"
-#include "editor_export_platform_apple_embedded.h"
-
 #include "core/io/file_access.h"
 #include "core/io/plist.h"
 #include "core/os/os.h"
 #include "editor/editor_node.h"
+#include "editor/export/apple_embedded_privacy.h"
+#include "editor/export/apple_embedded_template.h"
+#include "editor/export/editor_export_platform_apple_embedded.h"
 #include "editor/import/resource_importer_texture_settings.h"
 
 namespace {

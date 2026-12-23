@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_settings_defaults.cpp                                          */
 
-#include "editor_settings.h"
-
 #include "core/io/certs_compressed.gen.h"
 #include "core/os/os.h"
 #include "core/version.h"
@@ -10,6 +8,7 @@
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/project_manager/engine_update_label.h"
+#include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/animation.h"
 #include "scene/ui/color_picker.h"

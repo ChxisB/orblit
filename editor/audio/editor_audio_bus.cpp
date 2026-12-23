@@ -3,15 +3,14 @@
 
 #include "editor_audio_bus.h"
 
-#include "audio_bus_drop.h"
-#include "audio_bus_rules.h"
-#include "audio_meter_notches.h"
-#include "editor_audio_buses.h"
-
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
+#include "editor/audio/audio_bus_drop.h"
+#include "editor/audio/audio_bus_rules.h"
+#include "editor/audio/audio_meter_notches.h"
+#include "editor/audio/editor_audio_buses.h"
 #include "editor/editor_node.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

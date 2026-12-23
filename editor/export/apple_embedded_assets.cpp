@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  apple_embedded_assets.cpp                                             */
 
-#include "editor_export_platform_apple_embedded.h"
-
 #include "core/io/file_access.h"
 #include "core/io/plist.h"
 #include "core/os/os.h"
 #include "editor/export/apple_embedded_pbx.h"
 #include "editor/export/apple_embedded_template.h"
 #include "editor/export/editor_export.h"
+#include "editor/export/editor_export_platform_apple_embedded.h"
 
 // Copying frameworks, libraries and resources next to the exported project, and
 // listing them in project.pbxproj. The store only accepts frameworks, so bare

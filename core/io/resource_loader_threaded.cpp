@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  resource_loader_threaded.cpp                                          */
 
-#include "resource_loader.h"
-
 #include "core/config/engine.h"
 #include "core/io/file_access.h"
+#include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
 #include "core/object/message_queue.h"
 #include "core/os/condition_variable.h"

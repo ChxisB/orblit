@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  animation_track_editor_tracks.cpp                                     */
 
-#include "animation_track_editor.h"
-#include "animation_track_rules.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/object/callable_mp.h"
+#include "editor/animation/animation_track_editor.h"
+#include "editor/animation/animation_track_rules.h"
 #include "editor/editor_node.h"
 #include "editor/scene/stage_editor.h"
 #include "scene/animation/animation_player.h"

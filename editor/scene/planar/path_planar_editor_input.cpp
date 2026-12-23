@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  path_planar_editor_input.cpp                                          */
 
-#include "path_planar_editor_plugin.h"
-#include "path_planar_rules.h"
-
 #include "core/input/input_event.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/planar/path_planar_editor_plugin.h"
+#include "editor/scene/planar/path_planar_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/stage/viewport.h"
 

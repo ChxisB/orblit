@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  text_resource_queries.cpp                                             */
 
-#include "text_resource_reader.h"
-
 #include "core/config/project_settings.h"
 #include "core/error/error_macros.h"
 #include "scene/resources/text_resource_format.h"
+#include "scene/resources/text_resource_reader.h"
 
 // Questions about a file that load nothing: its header, dependencies and classes.
 

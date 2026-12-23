@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  sprite_frames_editor_sheet_build.cpp                                  */
 
-#include "sprite_frames_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/scene/sprite_frames_editor_plugin.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "scene/ui/center_container.h"
 #include "scene/ui/margin_container.h"

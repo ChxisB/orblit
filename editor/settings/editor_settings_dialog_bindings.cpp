@@ -3,13 +3,12 @@
 
 // Changing what a row of the Shortcuts tab is bound to.
 
-#include "editor_settings_dialog.h"
-
 #include "core/input/input_event.h"
 #include "core/input/input_map.h"
 #include "core/input/shortcut.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_settings_dialog.h"
 #include "editor/settings/input_event_configuration_dialog.h"
 #include "scene/debugger/view_spatial_controller.h"
 #include "scene/ui/label.h"

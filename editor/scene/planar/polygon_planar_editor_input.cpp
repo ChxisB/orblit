@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  polygon_planar_editor_input.cpp                                       */
 
-#include "polygon_planar_editor_plugin.h"
-
 #include "core/input/input_event.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/canvas_item_editor_plugin.h"
+#include "editor/scene/planar/polygon_planar_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/dialogs.h"

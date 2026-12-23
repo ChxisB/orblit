@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  filesystem_dock_input.cpp                                             */
 
-#include "filesystem_dock.h"
-
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/docks/import_dock.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "scene/ui/slider.h"

@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_bezier_editor_draw.cpp                                      */
 
-#include "animation_bezier_draw_context.h"
-
 #include "core/string/translation_system.h"
+#include "editor/animation/animation_bezier_draw_context.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"

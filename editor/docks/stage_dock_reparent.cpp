@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  stage_dock_reparent.cpp                                               */
 
-#include "stage_dock.h"
-
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/debugger/editor_debugger_node.h"
+#include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/scene/spatial/entity_spatial_editor_plugin.h"

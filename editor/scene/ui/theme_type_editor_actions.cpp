@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  theme_type_editor_actions.cpp                                         */
 
-#include "theme_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/editor_resource_picker.h"
+#include "editor/scene/ui/theme_editor_plugin.h"
 #include "editor/scene/ui/theme_item_rules.h"
 #include "scene/theme/theme_db.h"
 #include "scene/ui/label.h"

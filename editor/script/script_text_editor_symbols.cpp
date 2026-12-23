@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  script_text_editor_symbols.cpp                                        */
 
-#include "script_text_editor.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -15,6 +13,7 @@
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/script/script_editor_navigation_marker.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/script/script_text_editor_rules.h"
 #include "editor/settings/editor_settings.h"
 

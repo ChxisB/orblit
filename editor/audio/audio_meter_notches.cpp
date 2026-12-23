@@ -3,9 +3,8 @@
 
 #include "audio_meter_notches.h"
 
-#include "audio_bus_rules.h"
-
 #include "core/object/class_registry.h"
+#include "editor/audio/audio_bus_rules.h"
 #include "editor/editor_string_names.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/font.h"

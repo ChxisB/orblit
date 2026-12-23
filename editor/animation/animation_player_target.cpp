@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_player_target.cpp                                           */
 
-#include "animation_player_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_node.h"
 #include "scene/animation/animation_tree.h"

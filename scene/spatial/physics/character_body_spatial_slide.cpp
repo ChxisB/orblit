@@ -1,7 +1,7 @@
 /**************************************************************************/
 /*  character_body_spatial_slide.cpp                                      */
 
-#include "character_body_spatial.h"
+#include "scene/spatial/physics/character_body_spatial.h"
 
 // One move_and_slide() call in grounded mode.
 struct CharacterBody3D::GroundedSlide {

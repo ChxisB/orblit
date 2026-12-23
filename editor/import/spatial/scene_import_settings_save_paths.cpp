@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  scene_import_settings_save_paths.cpp                                  */
 
-#include "scene_import_settings.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource_saver.h"
 #include "editor/editor_node.h"
+#include "editor/import/spatial/scene_import_settings.h"
 #include "editor/import/spatial/scene_import_settings_data.h"
 #include "editor/widgets/editor_file_dialog.h"
 

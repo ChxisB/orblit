@@ -1,10 +1,9 @@
 /**************************************************************************/
 /*  filesystem_dock_selection.cpp                                         */
 
-#include "filesystem_dock.h"
-
 #include "core/io/dir_access.h"
 #include "core/object/callable_mp.h"
+#include "editor/docks/filesystem_dock.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/line_edit.h"

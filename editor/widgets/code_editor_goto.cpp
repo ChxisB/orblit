@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  code_editor_goto.cpp                                                  */
 
-#include "code_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/script/script_editor_navigation_marker.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/code_editor.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
 

@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  scene_import_settings_animation.cpp                                   */
 
-#include "scene_import_settings.h"
-
+#include "editor/import/spatial/scene_import_settings.h"
 #include "scene/animation/animation_player.h"
 
 void SceneImportSettingsDialog::_reset_bone_transforms() {

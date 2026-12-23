@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  code_editor_settings.cpp                                              */
 
-#include "code_editor.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
+#include "editor/widgets/code_editor.h"
 #include "scene/resources/font.h"
 #include "scene/stage/timer.h"
 #include "scene/ui/button.h"

@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  script_text_editor_drop.cpp                                           */
 
-#include "script_text_editor.h"
-
 #include "core/input/input.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_uid.h"
@@ -12,6 +10,7 @@
 #include "editor/editor_node.h"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/multi_entity_edit.h"
+#include "editor/script/script_text_editor.h"
 #include "editor/script/script_text_editor_drop_rules.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"

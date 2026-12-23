@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_icons.cpp                                     */
 
-#include "animation_bezier_editor.h"
-
+#include "editor/animation/animation_bezier_editor.h"
 #include "editor/editor_undo_redo_manager.h"
 
 bool AnimationBezierTrackEdit::_click_track_icon(const Point2 &in_pos) {

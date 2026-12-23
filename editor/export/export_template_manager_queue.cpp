@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  export_template_manager_queue.cpp                                     */
 
-#include "export_template_manager.h"
-
 #include "core/error/error_list.h"
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
+#include "editor/export/export_template_manager.h"
 #include "editor/export/export_template_rules.h"
 #include "editor/widgets/editor_bottom_panel.h"
 #include "scene/ui/item_list.h"

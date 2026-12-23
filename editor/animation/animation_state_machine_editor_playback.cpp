@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_playback.cpp                           */
 
-#include "animation_state_machine_editor.h"
-
+#include "editor/animation/animation_state_machine_editor.h"
 #include "scene/animation/animation_tree.h"
 
 namespace {

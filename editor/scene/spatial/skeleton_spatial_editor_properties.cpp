@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  skeleton_spatial_editor_properties.cpp                                */
 
-#include "skeleton_spatial_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_properties_vector.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
 #include "scene/ui/tree.h"
 
 namespace {

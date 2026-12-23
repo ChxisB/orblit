@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  animation_bezier_editor_clipboard.cpp                                 */
 
-#include "animation_bezier_editor.h"
-
+#include "editor/animation/animation_bezier_editor.h"
 #include "editor/editor_undo_redo_manager.h"
 
 void AnimationBezierTrackEdit::_commit_and_redraw(EditorUndoRedoManager *in_undo_redo) {

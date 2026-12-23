@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  resource_importer_scene_animations.cpp                                */
 
-#include "resource_importer_scene.h"
-
 #include "core/io/file_access.h"
 #include "core/io/resource_loader.h"
 #include "core/io/resource_saver.h"
+#include "editor/import/spatial/resource_importer_scene.h"
 #include "scene/animation/animation_player.h"
 #include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/spatial/skeleton_spatial.h"

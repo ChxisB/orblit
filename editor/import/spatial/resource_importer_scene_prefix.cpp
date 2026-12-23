@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  resource_importer_scene_prefix.cpp                                    */
 
-#include "resource_importer_scene.h"
-
+#include "editor/import/spatial/resource_importer_scene.h"
 #include "scene/animation/animation_player.h"
 #include "scene/resources/spatial/separation_ray_shape_spatial.h"
 #include "scene/resources/spatial/sphere_shape_spatial.h"

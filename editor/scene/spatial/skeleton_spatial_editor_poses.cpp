@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  skeleton_spatial_editor_poses.cpp                                     */
 
-#include "skeleton_spatial_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/animation/animation_player_editor_plugin.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/spatial/skeleton_spatial_editor_plugin.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/tree.h"
 

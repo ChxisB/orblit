@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  connections_dock_menus.cpp                                            */
 
-#include "connections_dock.h"
-
+#include "editor/scene/connections_dock.h"
 #include "editor/script/script_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/line_edit.h"

@@ -4,8 +4,6 @@
 // One export of a project: picks the files, lets plugins rewrite them and hands
 // each one to the writer.
 
-#include "editor_export_platform.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/config_file.h"
 #include "core/io/dir_access.h"
@@ -16,6 +14,7 @@
 #include "core/os/shared_object.h"
 #include "core/string/translation.h"
 #include "editor/export/editor_export.h"
+#include "editor/export/editor_export_platform.h"
 #include "editor/export/editor_export_platform_customize.h"
 #include "editor/export/editor_export_plugin.h"
 #include "editor/export/export_file_selection.h"

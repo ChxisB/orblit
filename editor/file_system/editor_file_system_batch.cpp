@@ -1,8 +1,6 @@
 /**************************************************************************/
 /*  editor_file_system_batch.cpp                                          */
 
-#include "editor_file_system.h"
-
 #include "core/config/project_settings.h"
 #include "core/io/config_file.h"
 #include "core/io/resource_importer.h"
@@ -10,6 +8,7 @@
 #include "core/object/worker_thread_pool.h"
 #include "core/os/os.h"
 #include "editor/editor_node.h"
+#include "editor/file_system/editor_file_system.h"
 #include "systems/display/display_system.h"
 
 namespace {

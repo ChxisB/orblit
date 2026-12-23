@@ -1,12 +1,11 @@
 /**************************************************************************/
 /*  apple_embedded_run.cpp                                                */
 
-#include "editor_export_platform_apple_embedded.h"
-
 #include "core/io/file_access.h"
 #include "core/os/os.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/export/editor_export_platform_apple_embedded.h"
 
 #ifdef MACOS_ENABLED
 #include "core/containers/local_vector.h"

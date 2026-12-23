@@ -3,10 +3,9 @@
 
 #pragma once
 
-#include "animation_key_ops.h"
-
 #include "core/math/color.h"
 #include "core/object/ref_counted.h"
+#include "editor/animation/animation_key_ops.h"
 
 class EditorUndoRedoManager;
 

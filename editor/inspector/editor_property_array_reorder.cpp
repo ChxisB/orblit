@@ -3,10 +3,9 @@
 
 // Dragging an element of EditorPropertyArray to another place, across pages if need be.
 
-#include "editor_properties_array_dict.h"
-
 #include "core/input/input.h"
 #include "core/object/callable_mp.h"
+#include "editor/inspector/editor_properties_array_dict.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/button.h"
 

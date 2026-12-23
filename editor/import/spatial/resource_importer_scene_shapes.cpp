@@ -1,8 +1,7 @@
 /**************************************************************************/
 /*  resource_importer_scene_shapes.cpp                                    */
 
-#include "resource_importer_scene.h"
-
+#include "editor/import/spatial/resource_importer_scene.h"
 #include "scene/spatial/physics/collision_shape_spatial.h"
 
 namespace {

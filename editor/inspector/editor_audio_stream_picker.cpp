@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  editor_audio_stream_picker.cpp                                        */
 
-#include "editor_resource_picker.h"
-
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "editor/audio/audio_stream_preview.h"
 #include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
+#include "editor/inspector/editor_resource_picker.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/ui/button.h"
 #include "systems/audio/audio_system.h"

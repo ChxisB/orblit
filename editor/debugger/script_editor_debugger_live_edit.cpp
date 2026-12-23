@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  script_editor_debugger_live_edit.cpp                                  */
 
-#include "script_editor_debugger.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/editor_node.h"
 #include "scene/ui/button.h"
 #include "scene/ui/grid_container.h"

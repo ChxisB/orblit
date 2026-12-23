@@ -1,9 +1,8 @@
 /**************************************************************************/
 /*  animation_state_machine_editor_build.cpp                              */
 
-#include "animation_state_machine_editor.h"
-
 #include "core/object/callable_mp.h"
+#include "editor/animation/animation_state_machine_editor.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_file_dialog.h"
 #include "scene/ui/line_edit.h"

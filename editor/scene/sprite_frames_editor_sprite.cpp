@@ -1,11 +1,10 @@
 /**************************************************************************/
 /*  sprite_frames_editor_sprite.cpp                                       */
 
-#include "sprite_frames_editor_plugin.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/sprite_frames_editor_plugin.h"
 #include "editor/scene/sprite_frames_editor_undo.h"
 
 Vector<SpriteFramesEditor::SpriteLink> SpriteFramesEditor::_sprite_links() {

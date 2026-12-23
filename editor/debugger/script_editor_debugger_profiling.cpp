@@ -1,14 +1,13 @@
 /**************************************************************************/
 /*  script_editor_debugger_profiling.cpp                                  */
 
-#include "script_editor_debugger.h"
-
 #include "core/object/callable_mp.h"
 #include "editor/debugger/debugger_metrics.h"
 #include "editor/debugger/editor_expression_evaluator.h"
 #include "editor/debugger/editor_performance_profiler.h"
 #include "editor/debugger/editor_profiler.h"
 #include "editor/debugger/editor_visual_profiler.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/inspector/editor_property_name_processor.h"
 #include "editor/settings/editor_settings.h"
 #include "scene/ui/tab_container.h"

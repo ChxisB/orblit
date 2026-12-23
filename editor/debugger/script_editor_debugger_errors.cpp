@@ -1,13 +1,12 @@
 /**************************************************************************/
 /*  script_editor_debugger_errors.cpp                                     */
 
-#include "script_editor_debugger.h"
-
 #include "core/object/callable_mp.h"
 #include "core/object/script_language.h"
 #include "core/os/os.h"
 #include "core/version.h"
 #include "editor/debugger/debugger_text.h"
+#include "editor/debugger/script_editor_debugger.h"
 #include "editor/editor_string_names.h"
 #include "scene/ui/box_container.h"
 #include "scene/ui/button.h"
