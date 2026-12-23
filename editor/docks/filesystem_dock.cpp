@@ -659,8 +659,6 @@ void FileSystemDock::_notification(int in_what) {
 			thumbnail_size_setting = GET_EDITOR_SETTING("docks/filesystem/thumbnail_size");
 			thumbnail_size_slider->set_value(thumbnail_size_setting);
 
-			set_file_list_display_mode(FileSystemDock::FILE_LIST_DISPLAY_LIST);
-
 			_update_display_mode();
 
 			if (EditorFileSystem::get_singleton()->is_scanning()) {
@@ -981,14 +979,18 @@ bool FileSystemDock::_update_filtered_items(TreeItem *in_tree_item) {
 	return keep_visible;
 }
 
-void FileSystemDock::navigate_to_path(const String &in_path) {
+void FileSystemDock::select_path(const String &in_path) {
 	file_list_search_box->clear();
-	// Try to set the FileSystem dock visible.
-	EditorDockManager::get_singleton()->focus_dock(this);
 	_navigate_to_path(in_path, false, is_visible_in_stage());
 
 	import_dock_needs_update = true;
 	_update_import_dock();
+}
+
+void FileSystemDock::navigate_to_path(const String &in_path) {
+	// The user asked to see the path, so a pinned bottom panel gives way.
+	EditorDockManager::get_singleton()->force_focus_dock(this);
+	select_path(in_path);
 }
 
 void FileSystemDock::_file_list_thumbnail_done(const String &in_path, const Ref<Texture2D> &in_preview, const Ref<Texture2D> &in_small_preview, int in_index, const String &in_filename) {
@@ -3113,6 +3115,9 @@ void FileSystemDock::focus_on_path() {
 }
 
 void FileSystemDock::focus_on_filter() {
+	// Typing must not go to a search box behind another tab.
+	EditorDockManager::get_singleton()->force_focus_dock(this);
+
 	LineEdit *current_search_box = nullptr;
 	if (display_mode == DISPLAY_MODE_TREE_ONLY) {
 		current_search_box = tree_search_box;
@@ -4608,7 +4613,7 @@ FileSystemDock::FileSystemDock() {
 	set_name(TTRC("FileSystem"));
 	set_icon_name("Folder");
 	set_dock_shortcut(ED_SHORTCUT_AND_COMMAND("docks/open_filesystem", TTRC("Open FileSystem Dock"), KeyModifierMask::ALT | Key::F));
-	set_default_slot(EditorDock::DOCK_SLOT_LEFT_BR);
+	set_default_slot(EditorDock::DOCK_SLOT_BOTTOM);
 	set_available_layouts(DOCK_LAYOUT_ALL);
 
 	ProjectSettings::get_singleton()->add_hidden_prefix("file_customization/");
@@ -4927,7 +4932,8 @@ FileSystemDock::FileSystemDock() {
 
 	display_mode = DISPLAY_MODE_TREE_ONLY;
 	old_display_mode = DISPLAY_MODE_TREE_ONLY;
-	file_list_display_mode = FILE_LIST_DISPLAY_THUMBNAILS;
+	// A tall dock shows this. A wide one asks for thumbnails when it is laid out.
+	file_list_display_mode = FILE_LIST_DISPLAY_LIST;
 
 	List<PropertyInfo> property_list;
 	ProjectSettings::get_singleton()->get_property_list(&property_list);
