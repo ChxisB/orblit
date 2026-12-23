@@ -159,7 +159,7 @@ Error TLSContextMbedTLS::init_client(int in_transport, const String &in_hostname
 		certs = in_options->get_trusted_ca_chain();
 		certs->lock();
 		cas = certs;
-	} else {
+	} else if (authmode != MBEDTLS_SSL_VERIFY_NONE) {
 		// Fall back to default certificates (no need to lock those).
 		cas = CryptoMbedTLS::get_default_certificates();
 		if (cas.is_null()) {
@@ -182,7 +182,9 @@ Error TLSContextMbedTLS::init_client(int in_transport, const String &in_hostname
 	}
 
 	// Set valid CAs
-	mbedtls_ssl_conf_ca_chain(&conf, cas->get_context(), nullptr);
+	if (cas.is_valid()) {
+		mbedtls_ssl_conf_ca_chain(&conf, cas->get_context(), nullptr);
+	}
 	mbedtls_ssl_setup(&tls, &conf);
 	return OK;
 }
