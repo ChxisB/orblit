@@ -106,10 +106,12 @@ Rect2i inclusive_rect(const Vector2i &in_start, const Vector2i &in_end) {
 }
 
 Rect2i terrain_preview_bounds(const RBSet<Vector2i> &in_cells) {
-	Rect2i bounds(in_cells.front()->get(), Vector2i(1, 1));
+	Rect2i bounds(in_cells.front()->get(), Vector2i());
 	for (const Vector2i &cell : in_cells) {
 		bounds.expand_to(cell);
 	}
+	// A rectangle does not hold its far edge, so the last row and column are added.
+	bounds.size += Vector2i(1, 1);
 	return bounds;
 }
 
@@ -146,8 +148,8 @@ LayerHighlight layer_highlight(bool in_is_edited, bool in_after_edited, int in_l
 }
 
 Rect2i trimmed_to_extent(const Rect2i &in_rect, int in_max_extent) {
-	const Vector2i excess = (in_rect.size - Vector2i(in_max_extent, in_max_extent)).max(Vector2i()) / 2;
-	return in_rect.grow_individual(-excess.x, -excess.y, -excess.x, -excess.y);
+	const Vector2i excess = (in_rect.size - Vector2i(in_max_extent, in_max_extent)).max(Vector2i());
+	return Rect2i(in_rect.position + excess / 2, in_rect.size - excess);
 }
 
 float overlay_fade(const Vector2 &in_tile_screen_size) {

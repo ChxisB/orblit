@@ -163,7 +163,7 @@ void GridMapEditor::_build_action_buttons(HBoxContainer *in_toolbar) {
 
 	static const LayoutToolRow actions[] = {
 		{ &GridMapEditor::fill_action_button, "grid_map/fill_tool", TTRC("Fill"), TTRC("Fill"), Key::Z, MENU_OPTION_SELECTION_FILL },
-		{ &GridMapEditor::move_action_button, "grid_map/move_tool", TTRC("Move"), nullptr, Key::X, MENU_OPTION_SELECTION_MOVE },
+		{ &GridMapEditor::move_action_button, "grid_map/move_tool", TTRC("Move"), TTRC("Move"), Key::X, MENU_OPTION_SELECTION_MOVE },
 		{ &GridMapEditor::duplicate_action_button, "grid_map/duplicate_tool", TTRC("Duplicate"), TTRC("Duplicate"), Key::C, MENU_OPTION_SELECTION_DUPLICATE },
 		{ &GridMapEditor::delete_action_button, "grid_map/delete_tool", TTRC("Delete"), TTRC("Delete"), Key::V, MENU_OPTION_SELECTION_CLEAR },
 	};
@@ -172,8 +172,6 @@ void GridMapEditor::_build_action_buttons(HBoxContainer *in_toolbar) {
 		tool->connect(SCENE_NAME(pressed), member_callable(this, &GridMapEditor::_menu_option).bind(action.option));
 		this->*action.button = tool;
 	}
-	// The move button has no name of its own, and the fill button carries it. Readers have heard it that way.
-	fill_action_button->set_accessibility_name(TTRC("Move"));
 }
 
 void GridMapEditor::_build_rotation_buttons(HBoxContainer *in_toolbar) {

@@ -292,8 +292,7 @@ TileSetAtlasSourceEditor::AtlasTileProxyObject::Verdict TileSetAtlasSourceEditor
 	} else if (in_name == "animation_frames_count") {
 		_set_frame_count_on_all(in_value);
 		notify_property_list_changed();
-		// The signal carries the separation name here and the listeners only refresh, so it stays as it was.
-		_announce("animation_separation");
+		_announce("animation_frames_count");
 		return Verdict::ACCEPT;
 	} else {
 		int frame = 0;

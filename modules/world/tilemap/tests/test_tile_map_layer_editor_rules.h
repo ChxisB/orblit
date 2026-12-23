@@ -151,7 +151,7 @@ TEST_CASE("[TileMapLayerEditorRules] Both end cells of a drag are inside its rec
 	CHECK(inclusive_rect(Vector2i(2, 2), Vector2i(2, 2)) == Rect2i(Vector2i(2, 2), Vector2i(1, 1)));
 }
 
-TEST_CASE("[TileMapLayerEditorRules] The bounds of a map hold every key, a terrain preview misses the far edge") {
+TEST_CASE("[TileMapLayerEditorRules] The bounds of a map and of a terrain preview hold every cell") {
 	HashMap<Vector2i, int> cells;
 	cells[Vector2i(2, 3)] = 0;
 	cells[Vector2i(5, 1)] = 0;
@@ -163,7 +163,8 @@ TEST_CASE("[TileMapLayerEditorRules] The bounds of a map hold every key, a terra
 	selection.insert(Vector2i(5, 1));
 	const Rect2i preview = terrain_preview_bounds(selection);
 	CHECK(preview.has_point(Vector2i(2, 3)));
-	CHECK_FALSE(preview.has_point(Vector2i(5, 1)));
+	CHECK(preview.has_point(Vector2i(5, 1)));
+	CHECK(preview == Rect2i(Vector2i(2, 1), Vector2i(4, 3)));
 }
 
 TEST_CASE("[TileMapLayerEditorRules] The preview grid fades at its border") {
@@ -209,8 +210,8 @@ TEST_CASE("[TileMapLayerEditorRules] A wide rectangle loses the same amount on b
 	const Rect2i trimmed = trimmed_to_extent(Rect2i(Vector2i(0, 0), Vector2i(250, 40)), 100);
 	CHECK(trimmed == Rect2i(Vector2i(75, 0), Vector2i(100, 40)));
 	CHECK(trimmed_to_extent(Rect2i(Vector2i(3, 4), Vector2i(100, 100)), 100) == Rect2i(Vector2i(3, 4), Vector2i(100, 100)));
-	// The trim rounds down, so an odd excess leaves the rectangle one cell too wide.
-	CHECK(trimmed_to_extent(Rect2i(Vector2i(0, 0), Vector2i(101, 5)), 100).size == Vector2i(101, 5));
+	// An odd excess is cut in full too.
+	CHECK(trimmed_to_extent(Rect2i(Vector2i(0, 0), Vector2i(101, 5)), 100).size == Vector2i(100, 5));
 }
 
 TEST_CASE("[TileMapLayerEditorRules] The overlay fades out as tiles shrink on screen") {
