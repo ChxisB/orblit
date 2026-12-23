@@ -116,7 +116,7 @@ const EditorPlainNames::PropertyRow PROPERTY_ROWS[] = {
 	{ "GeometryInstance3D", "visibility_range_end_margin", "To Margin" },
 
 	// Cameras and lights.
-	{ "Camera3D", "attributes", "Exposure And Blur" },
+	{ "Camera3D", "attributes", "Lens Settings" },
 	{ "Camera3D", "h_offset", "Sideways Offset" },
 	{ "Camera3D", "v_offset", "Vertical Offset" },
 	{ "Camera3D", "doppler_tracking", "Doppler Effect" },
@@ -126,7 +126,7 @@ const EditorPlainNames::PropertyRow PROPERTY_ROWS[] = {
 	{ "Camera3D", "size", "View Size" },
 	{ "Camera3D", "near", "Nearest Seen" },
 	{ "Camera3D", "far", "Farthest Seen" },
-	{ "WorldEnvironment", "camera_attributes", "Exposure And Blur" },
+	{ "WorldEnvironment", "camera_attributes", "Lens Settings" },
 	{ "Light3D", "light_temperature", "Color Temperature" },
 	{ "Light3D", "light_energy", "Brightness" },
 	{ "Light3D", "light_indirect_energy", "Bounce Brightness" },
