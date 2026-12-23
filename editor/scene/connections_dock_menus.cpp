@@ -124,18 +124,16 @@ void ConnectionsDock::_open_context_menu(TreeItem &in_item, const Point2 &in_pos
 }
 
 void ConnectionsDock::_tree_key_input(const Ref<InputEventKey> &in_key) {
-	TreeItem *item = nullptr;
-	Point2 position;
 	if (!in_key->is_echo()) {
 		if (ED_IS_SHORTCUT("connections_editor/disconnect", in_key)) {
-			// On any other row the menu below opens at the corner of the tree.
-			item = tree->get_selected();
-			if (item && _get_item_type(*item) == TREE_ITEM_TYPE_CONNECTION) {
-				_disconnect_item(*item);
-				accept_event(); // Delete must not reach the scene.
-				return;
+			TreeItem *selected = tree->get_selected();
+			if (selected && _get_item_type(*selected) == TREE_ITEM_TYPE_CONNECTION) {
+				_disconnect_item(*selected);
 			}
-		} else if (ED_IS_SHORTCUT("editor/open_search", in_key)) {
+			accept_event(); // Delete must not reach the scene, whatever row it is on.
+			return;
+		}
+		if (ED_IS_SHORTCUT("editor/open_search", in_key)) {
 			search_box->grab_focus();
 			search_box->select_all();
 			accept_event();
@@ -143,14 +141,10 @@ void ConnectionsDock::_tree_key_input(const Ref<InputEventKey> &in_key) {
 		}
 	}
 	if (in_key->is_action("ui_menu", true)) {
-		item = tree->get_selected();
-		if (!item) {
-			return;
+		TreeItem *selected = tree->get_selected();
+		if (selected) {
+			_open_context_menu(*selected, tree->get_item_rect(selected).position);
 		}
-		position = tree->get_item_rect(item).position;
-	}
-	if (item) {
-		_open_context_menu(*item, position);
 	}
 }
 
