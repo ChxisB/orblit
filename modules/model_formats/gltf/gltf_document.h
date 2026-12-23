@@ -130,6 +130,7 @@ private:
 	Array _decode_accessor_as_variants(const Ref<GLTFState> in_gltf_state, GLTFAccessorIndex in_accessor_index, Variant::Type in_variant_type);
 	Error _parse_meshes(Ref<GLTFState> in_state_arg);
 	Error _serialize_textures(Ref<GLTFState> in_state_arg);
+	void _serialize_fallback_image(Ref<GLTFState> in_state_arg, GLTFImageIndex in_source, Dictionary &io_texture_dict);
 	Error _serialize_texture_samplers(Ref<GLTFState> in_state_arg);
 	Error _serialize_images(Ref<GLTFState> in_state_arg);
 	Dictionary _serialize_image(Ref<GLTFState> in_state_arg, Ref<Image> in_image_arg, const String &in_image_format, float in_lossy_quality, Ref<GLTFDocumentExtension> in_image_save_extension);

@@ -166,6 +166,24 @@ TEST_CASE("[Stage][GLTF] A Basis Universal import survives an image that fails t
 	CHECK(material->get_texture(StandardMaterial3D::TEXTURE_ALBEDO).is_null());
 }
 
+TEST_CASE("[Stage][Entity] Re-export GLTF with an image that never loaded") {
+	const String source = R"({"asset":{"version":"2.0"},"extensionsUsed":["EXT_texture_webp"],"images":[{"uri":"data:image/png;base64,"}],"textures":[{"source":0}]})";
+	Ref<GLTFDocument> doc;
+	doc.instantiate();
+	doc->set_image_format("Lossless WebP");
+	doc->set_fallback_image_format("PNG");
+	Ref<GLTFState> state;
+	state.instantiate();
+
+	MUTE_ERROR_PRINTING
+	const Error error = doc->append_from_buffer(source.to_utf8_buffer(), "", state);
+	const PackedByteArray exported = error == OK ? doc->generate_buffer(state) : PackedByteArray();
+	UNMUTE_ERROR_PRINTING
+
+	CHECK(error == OK);
+	CHECK_FALSE(exported.is_empty());
+}
+
 } //namespace TestGltf
 
 #endif // TOOLS_ENABLED

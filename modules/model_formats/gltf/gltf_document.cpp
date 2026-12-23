@@ -1373,6 +1373,23 @@ Error GLTFDocument::_parse_images(Ref<GLTFState> in_state_arg, const String &in_
 	return OK;
 }
 
+void GLTFDocument::_serialize_fallback_image(Ref<GLTFState> in_state_arg, GLTFImageIndex in_source, Dictionary &io_texture_dict) {
+	// A texture whose image never loaded has nothing to fall back to.
+	if (in_source < 0 || in_source >= in_state_arg->source_images.size() || in_state_arg->source_images[in_source].is_null()) {
+		return;
+	}
+	const Ref<Image> source = in_state_arg->source_images[in_source];
+	const String fallback_name = _gen_unique_name(in_state_arg, source->get_name() + "_fallback");
+	Ref<Image> image = source->duplicate();
+	image->set_name(fallback_name);
+	if (_fallback_image_format == "PNG") {
+		image->resize(image->get_width() * _fallback_image_quality, image->get_height() * _fallback_image_quality);
+	}
+	Array json_images = in_state_arg->json["images"];
+	io_texture_dict["source"] = json_images.size();
+	json_images.push_back(_serialize_image(in_state_arg, image, _fallback_image_format, _fallback_image_quality, nullptr));
+}
+
 Error GLTFDocument::_serialize_textures(Ref<GLTFState> in_state_arg) {
 	if (!in_state_arg->textures.size()) {
 		return OK;
@@ -1388,17 +1405,7 @@ Error GLTFDocument::_serialize_textures(Ref<GLTFState> in_state_arg) {
 			// If a fallback image format was specified, serialize another image for it.
 			// Note: This must only be done after serializing other images to keep the indices of those consistent.
 			if (_fallback_image_format != "None" && in_state_arg->json.has("images")) {
-				Array json_images = in_state_arg->json["images"];
-				texture_dict["source"] = json_images.size();
-				Ref<Image> image = in_state_arg->source_images[gltf_texture->get_src_image()];
-				String fallback_name = _gen_unique_name(in_state_arg, image->get_name() + "_fallback");
-				image = image->duplicate();
-				image->set_name(fallback_name);
-				CONTINUE_IF(image.is_null());
-				if (_fallback_image_format == "PNG") {
-					image->resize(image->get_width() * _fallback_image_quality, image->get_height() * _fallback_image_quality);
-				}
-				json_images.push_back(_serialize_image(in_state_arg, image, _fallback_image_format, _fallback_image_quality, nullptr));
+				_serialize_fallback_image(in_state_arg, gltf_texture->get_src_image(), texture_dict);
 			}
 		} else {
 			CONTINUE_IF(gltf_texture->get_src_image() == -1);
