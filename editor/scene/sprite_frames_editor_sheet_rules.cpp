@@ -54,7 +54,8 @@ int count_bands(const Ref<Image> &image, const Color &background, bool by_column
 
 int Grid::cell_at(const Point2 &texture_point) const {
 	const Size2i stride = frame_size + separation;
-	const Point2i local = texture_point - Vector2(offset);
+	// Rounding down keeps a point just before the offset outside the grid.
+	const Point2i local = (texture_point - Vector2(offset)).floor();
 	if (local.x < 0 || local.y < 0) {
 		return -1;
 	}

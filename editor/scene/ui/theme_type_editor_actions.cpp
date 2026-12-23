@@ -120,9 +120,10 @@ void ThemeTypeEditor::_item_rename_confirmed(int in_data_type, String in_item_na
 	undo_redo->add_do_method(edited_theme.ptr(), ThemeItemRules::get_method_name("rename", data_type), in_item_name, new_name, edited_type);
 	undo_redo->add_undo_method(edited_theme.ptr(), ThemeItemRules::get_method_name("rename", data_type), new_name, in_item_name, edited_type);
 
-	// The pin follows its item to the new name right away. The undo history does not track it.
+	// The pin follows its item to the new name, and goes back with it on undo.
 	if (data_type == Theme::DATA_TYPE_STYLEBOX && leading_stylebox.pinned && leading_stylebox.item_name == in_item_name) {
-		leading_stylebox.item_name = new_name;
+		undo_redo->add_do_method(this, "_pin_leading_stylebox", new_name, leading_stylebox.stylebox);
+		undo_redo->add_undo_method(this, "_pin_leading_stylebox", in_item_name, leading_stylebox.stylebox);
 	}
 
 	undo_redo->commit_action();

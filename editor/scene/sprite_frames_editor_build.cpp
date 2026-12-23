@@ -304,7 +304,8 @@ void SpriteFramesEditor::_init_zoom_limits() {
 	// Editor scales below 100% must not shrink thumbnails, which would blur pixel art.
 	const float scale = MAX(1.0f, EDSCALE);
 	thumbnail_default_size = 96 * scale;
-	thumbnail_zoom = { scale, 0.1f * scale, 8.0f * scale };
+	// The default size is already scaled, so thumbnail zoom counts from 1.
+	thumbnail_zoom = { 1.0f, 0.1f, 8.0f };
 	sheet_zoom = { scale, 0.01f * scale, 128.0f * scale };
 	_zoom_reset();
 }

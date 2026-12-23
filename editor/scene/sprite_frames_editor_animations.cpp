@@ -131,7 +131,7 @@ void SpriteFramesEditor::_animation_paste() {
 	undo.do_frames("add_animation", pasted_name);
 	undo.undo_frames("remove_animation", pasted_name);
 	undo.do_frames("set_animation_speed", pasted_name, clipboard->speed);
-	undo.do_frames("set_animation_loop", pasted_name, clipboard->loop);
+	undo.do_frames("set_animation_loop_mode", pasted_name, clipboard->loop);
 	for (const ClipboardSpriteFrames::Frame &frame : clipboard->frames) {
 		undo.do_frames("add_frame", pasted_name, frame.texture, frame.duration);
 	}

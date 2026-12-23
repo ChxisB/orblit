@@ -165,7 +165,8 @@ Size2i SpriteFramesEditor::_estimate_sprite_sheet_size(const Ref<Texture2D> in_t
 	Ref<Image> image = in_texture->get_image();
 	if (image->is_compressed()) {
 		image = image->duplicate();
-		RETURN_VALUE_IF(image->decompress() != OK, in_texture->get_size());
+		// An unreadable image gets the same grid as one with no frames to find.
+		RETURN_VALUE_IF(image->decompress() != OK, Size2i(4, 4));
 	}
 	return SpriteSheetRules::estimate_frame_counts(image);
 }

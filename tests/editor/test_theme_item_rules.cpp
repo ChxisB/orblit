@@ -122,9 +122,9 @@ TEST_CASE("[Editor][Theme] Undo values and clearing follow what the theme holds"
 	CHECK(get_undo_value(theme.ptr(), Theme::DATA_TYPE_COLOR, "missing", "Panel") == Variant(Color()));
 	CHECK_FALSE(undo_clears_item(theme.ptr(), Theme::DATA_TYPE_COLOR, "missing", "Panel"));
 
-	// A missing icon is removed again by the undo. A missing sound is set back to an empty sound.
+	// A missing resource is removed again by the undo.
 	CHECK(undo_clears_item(theme.ptr(), Theme::DATA_TYPE_ICON, "missing", "Panel"));
-	CHECK_FALSE(undo_clears_item(theme.ptr(), Theme::DATA_TYPE_SOUND, "missing", "Panel"));
+	CHECK(undo_clears_item(theme.ptr(), Theme::DATA_TYPE_SOUND, "missing", "Panel"));
 	CHECK(get_undo_value(theme.ptr(), Theme::DATA_TYPE_ICON, "missing", "Panel").get_type() == Variant::OBJECT);
 }
 

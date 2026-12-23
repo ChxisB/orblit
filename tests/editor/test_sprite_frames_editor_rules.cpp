@@ -31,6 +31,7 @@ TEST_CASE("[SpriteFramesEditor] A sheet grid finds the frame under a point") {
 	CHECK(grid.cell_at(Point2(4 + 18, 4)) == 1);
 	CHECK(grid.cell_at(Point2(4 + 36 + 15, 4 + 18 + 15)) == 5);
 	CHECK_MESSAGE(grid.cell_at(Point2(3, 5)) == -1, "Left of the offset.");
+	CHECK_MESSAGE(grid.cell_at(Point2(3.5, 5)) == -1, "Less than a pixel left of the offset.");
 	CHECK_MESSAGE(grid.cell_at(Point2(4 + 16, 5)) == -1, "In the gap after the first column.");
 	CHECK_MESSAGE(grid.cell_at(Point2(4 + 18 * 3, 5)) == -1, "Past the last column.");
 	CHECK_MESSAGE(grid.cell_at(Point2(5, 4 + 18 * 2)) == -1, "Below the last row.");

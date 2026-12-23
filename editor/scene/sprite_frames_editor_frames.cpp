@@ -135,7 +135,8 @@ void SpriteFramesEditor::_empty2_pressed() {
 	RETURN_IF(!frames->has_animation(edited_anim));
 
 	const Vector<int> chosen = frame_tools.list->get_selected_items();
-	int last = frames->get_frame_count(edited_anim);
+	// The frame the new one follows. Without a selection that is the last frame.
+	int last = frames->get_frame_count(edited_anim) - 1;
 	if (!chosen.is_empty()) {
 		last = chosen[chosen.size() - 1];
 		selection.clear();
@@ -305,7 +306,6 @@ void SpriteFramesEditor::_zoom_out() {
 }
 
 void SpriteFramesEditor::_zoom_reset() {
-	// Editor scales below 100% keep the full size, because shrinking blurs pixel art.
-	thumbnail_zoom.level = MAX(1.0f, EDSCALE);
+	thumbnail_zoom.level = 1.0f;
 	_set_thumbnail_size(thumbnail_default_size);
 }

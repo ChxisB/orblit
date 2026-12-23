@@ -126,9 +126,7 @@ Variant get_undo_value(const Theme *in_theme, Theme::DataType in_data_type, cons
 }
 
 bool undo_clears_item(const Theme *in_theme, Theme::DataType in_data_type, const StringName &in_name, const StringName &in_type) {
-	// A sound that did not exist comes back as an empty sound, not as a removed one.
-	const bool is_clearable = is_resource_kind(in_data_type) && in_data_type != Theme::DATA_TYPE_SOUND;
-	return is_clearable && !has_own_item(in_theme, in_data_type, in_name, in_type);
+	return is_resource_kind(in_data_type) && !has_own_item(in_theme, in_data_type, in_name, in_type);
 }
 
 void copy_missing_items(const Theme *in_source, Theme *in_target, const StringName &in_listed_type, const StringName &in_type) {
