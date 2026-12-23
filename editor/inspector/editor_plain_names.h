@@ -7,8 +7,8 @@
 #include "core/string/string_name.h"
 #include "core/string/ustring.h"
 
-// Plain words for settings whose engine names do not say what they do. Only
-// the editor shows them. Scripts keep the engine's names.
+// Plain words for settings and headings whose engine names do not say what they
+// do. Only the editor shows them. Scripts keep the engine's names.
 class EditorPlainNames {
 public:
 	struct PropertyRow {
@@ -19,9 +19,17 @@ public:
 		const char *note = "";
 	};
 
-	// Both are empty when the engine's name is clear as it is. The class is the
-	// one that declares the setting.
+	struct GroupRow {
+		const char *class_name;
+		const char *group;
+		const char *name;
+	};
+
+	// All are empty when the engine's name is clear as it is. The class is the
+	// one that declares the setting or heading.
 	static String get_property_name(const StringName &in_class, const String &in_property);
 	static String get_property_note(const StringName &in_class, const String &in_property);
 	static Span<PropertyRow> get_property_rows();
+	static String get_group_name(const StringName &in_class, const String &in_group);
+	static Span<GroupRow> get_group_rows();
 };
