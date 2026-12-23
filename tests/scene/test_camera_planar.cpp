@@ -9,6 +9,7 @@ TEST_FORCE_LINK(test_camera_planar)
 #include "scene/stage/stage.h"
 #include "scene/stage/viewport.h"
 #include "scene/stage/window.h"
+#include "tests/test_tools.h"
 
 namespace TestCamera2D {
 
@@ -338,6 +339,184 @@ TEST_CASE("[Stage][Camera2D] A camera that follows rotation turns the drawing th
 		const Transform2D expected(-angle, Vector2(HALF_VIEW_WIDTH, HALF_VIEW_HEIGHT));
 		CHECK_MESSAGE(rig.viewport->get_canvas_transform().is_equal_approx(expected), vformat("angle %s", angle));
 	}
+}
+
+TEST_CASE("[Stage][Camera2D] align places a drag offset where following does") {
+	ViewRig rig;
+	Camera2D &camera = *rig.camera;
+	camera.set_drag_vertical_enabled(true);
+	camera.set_drag_margin(SIDE_TOP, 0.5f);
+	camera.set_drag_vertical_offset(-0.5f);
+	const Vector2 followed = camera.get_camera_position();
+
+	camera.align();
+	CHECK(camera.get_camera_position().is_equal_approx(followed));
+}
+
+TEST_CASE("[Stage][Camera2D] A view anchored at its corner stays inside the far limits") {
+	ViewRig rig;
+	rig.camera->set_anchor_mode(Camera2D::ANCHOR_MODE_FIXED_TOP_LEFT);
+	rig.camera->set_limit(SIDE_RIGHT, 300);
+	rig.camera->set_limit(SIDE_BOTTOM, 150);
+	CHECK(rig.camera->get_camera_screen_center().is_equal_approx(Vector2(100, 50)));
+}
+
+TEST_CASE("[Stage][Camera2D] Limits hold a view that is turned or mirrored") {
+	const Vector2 inside_the_limit(HALF_VIEW_WIDTH - 100, 0);
+	{
+		ViewRig rig;
+		rig.camera->set_ignore_rotation(false);
+		rig.camera->set_rotation(Math::PI);
+		rig.camera->set_limit(SIDE_LEFT, -100);
+		rig.camera->force_update_scroll();
+		CHECK(rig.camera->get_camera_screen_center().is_equal_approx(inside_the_limit));
+	}
+	{
+		ViewRig rig;
+		rig.camera->set_zoom(Vector2(-1, 1));
+		rig.camera->set_limit(SIDE_LEFT, -100);
+		CHECK(rig.camera->get_camera_screen_center().is_equal_approx(inside_the_limit));
+	}
+}
+
+TEST_CASE("[Stage][Camera2D] A mirrored zoom stays mirrored on the same axis when turned") {
+	ViewRig rig;
+	rig.camera->set_ignore_rotation(false);
+	rig.camera->set_zoom(Vector2(-1, 1));
+	rig.camera->set_rotation(Math::PI / 2);
+	rig.camera->force_update_scroll();
+	// The camera's right is down in the world, and the mirror puts it on the left.
+	CHECK(rig.viewport->get_canvas_transform().xform(Vector2(0, 10)).is_equal_approx(Vector2(HALF_VIEW_WIDTH - 10, HALF_VIEW_HEIGHT)));
+}
+
+TEST_CASE("[Stage][Camera2D] A mirrored zoom does not push a dragged camera off its target") {
+	ViewRig rig;
+	rig.camera->set_drag_horizontal_enabled(true);
+	rig.camera->set_zoom(Vector2(-1, 1));
+	rig.camera->force_update_scroll();
+	CHECK(rig.camera->get_camera_position().is_equal_approx(Vector2(0, 0)));
+}
+
+TEST_CASE("[Stage][Camera2D] A long tick arrives at the target without passing it") {
+	ViewRig rig;
+	Camera2D &camera = *rig.camera;
+	camera.set_ignore_rotation(false);
+	camera.set_position_smoothing_enabled(true);
+	camera.set_position_smoothing_speed(100);
+	camera.set_rotation_smoothing_enabled(true);
+	camera.set_rotation_smoothing_speed(100);
+	camera.set_position(Vector2(100, 0));
+	camera.set_rotation(1);
+
+	Stage::get_singleton()->process(0.05);
+	CHECK(camera.get_camera_screen_center().is_equal_approx(Vector2(100, 0)));
+	CHECK(Math::is_equal_approx(camera.get_screen_rotation(), real_t(1)));
+}
+
+TEST_CASE("[Stage][Camera2D] A turned camera starts at its own angle") {
+	ViewRig rig;
+	Camera2D *camera = rig.camera;
+	rig.viewport->remove_child(camera);
+	camera->set_ignore_rotation(false);
+	camera->set_rotation_smoothing_enabled(true);
+	camera->set_rotation(1);
+	rig.viewport->add_child(camera);
+	CHECK(Math::is_equal_approx(camera->get_screen_rotation(), real_t(1)));
+}
+
+TEST_CASE("[Stage][Camera2D] Changing a setting does not count as a smoothing tick") {
+	ViewRig rig;
+	Camera2D &camera = *rig.camera;
+	camera.set_position_smoothing_enabled(true);
+	Stage::get_singleton()->process(0.1);
+	camera.set_position(Vector2(100, 0));
+
+	camera.set_limit_enabled(false);
+	camera.set_limit_smoothing_enabled(true);
+	camera.set_anchor_mode(Camera2D::ANCHOR_MODE_FIXED_TOP_LEFT);
+	camera.set_anchor_mode(Camera2D::ANCHOR_MODE_DRAG_CENTER);
+
+	// A tick of no length shows where smoothing has got to.
+	Stage::get_singleton()->process(0);
+	CHECK(camera.get_camera_screen_center().is_equal_approx(Vector2(0, 0)));
+}
+
+TEST_CASE("[Stage][Camera2D] A null custom viewport means the camera's own") {
+	ViewRig rig;
+	ErrorDetector detector;
+	rig.camera->set_custom_viewport(nullptr);
+	CHECK_FALSE(detector.has_error);
+	CHECK(rig.camera->is_current());
+}
+
+TEST_CASE("[Stage][Camera2D] A camera moved to another viewport lets go of the first") {
+	ViewRig rig;
+	SubViewport *other = heap_new(SubViewport);
+	Stage::get_singleton()->get_root()->add_child(other);
+	rig.camera->set_custom_viewport(other);
+	CHECK(rig.viewport->get_camera_2d() == nullptr);
+
+	rig.camera->set_custom_viewport(nullptr);
+	heap_delete(other);
+}
+
+TEST_CASE("[Stage][Camera2D] A custom viewport outside the stage is let go of too") {
+	ViewRig rig;
+	SubViewport *outside = heap_new(SubViewport);
+	rig.camera->set_custom_viewport(outside);
+	rig.camera->make_current();
+	rig.camera->clear_current();
+	CHECK(outside->get_camera_2d() == nullptr);
+
+	rig.camera->set_custom_viewport(nullptr);
+	heap_delete(outside);
+}
+
+TEST_CASE("[Stage][Camera2D] A freed custom viewport is forgotten") {
+	ViewRig rig;
+	SubViewport *other = heap_new(SubViewport);
+	Stage::get_singleton()->get_root()->add_child(other);
+	rig.camera->set_custom_viewport(other);
+	heap_delete(other);
+
+	CHECK(rig.camera->get_custom_viewport() == nullptr);
+	CHECK_FALSE(rig.camera->is_current());
+	rig.viewport->remove_child(rig.camera);
+	rig.viewport->add_child(rig.camera);
+	CHECK(rig.camera->is_current());
+}
+
+TEST_CASE("[Stage][Camera2D] Only the current camera processes under physics interpolation") {
+	Stage::get_singleton()->set_physics_interpolation_enabled(true);
+	{
+		ViewRig rig;
+		Camera2D *second = heap_new(Camera2D);
+		rig.viewport->add_child(second);
+
+		rig.camera->set_enabled(false);
+		CHECK(second->is_current());
+		CHECK(second->is_internal_step_enabled());
+
+		rig.camera->set_enabled(true);
+		rig.camera->make_current();
+		CHECK_FALSE(second->is_internal_step_enabled());
+		heap_delete(second);
+	}
+	Stage::get_singleton()->set_physics_interpolation_enabled(false);
+}
+
+TEST_CASE("[Stage][Camera2D] Interpolated rotation is smoothed once per physics tick") {
+	Stage::get_singleton()->set_physics_interpolation_enabled(true);
+	{
+		ViewRig rig;
+		rig.camera->set_ignore_rotation(false);
+		rig.camera->set_rotation_smoothing_enabled(true);
+		Stage::get_singleton()->process(0.5);
+		rig.camera->set_rotation(1);
+		Stage::get_singleton()->physics_process(0.02);
+		CHECK(rig.camera->get_screen_rotation() < 0.5);
+	}
+	Stage::get_singleton()->set_physics_interpolation_enabled(false);
 }
 
 } // namespace TestCamera2D
