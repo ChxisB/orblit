@@ -214,4 +214,41 @@ TEST_CASE("[Marshalls] Decoding rejects a body that stops early") {
 	UNMUTE_ERROR_PRINTING;
 }
 
+TEST_CASE("[Marshalls] Decoding drops a typed dictionary entry with a value of the wrong type") {
+	const String header = "1b000500"
+						  "04000000"
+						  "02000000"
+						  "01000000"
+						  "04000000010000006b000000";
+	MUTE_ERROR_PRINTING;
+	const Dictionary decoded = decoded_from_hex(header + "040000000100000078000000");
+	UNMUTE_ERROR_PRINTING;
+	CHECK(decoded.is_empty());
+}
+
+TEST_CASE("[Marshalls] Decoding rejects padding and counts that do not add up") {
+	// A byte array without its padding, a negative string count and a path
+	// whose two name counts overflow 32 bits when added.
+	MUTE_ERROR_PRINTING;
+	for (const String hex : { "1d0000000100000005", "22000000ffffffff", "16000000ffffffff0100008000000000" }) {
+		const Vector<uint8_t> bytes = hex.hex_decode();
+		Variant value;
+		CHECK_MESSAGE(decode_variant(value, bytes.ptr(), bytes.size()) != OK, hex);
+	}
+	UNMUTE_ERROR_PRINTING;
+}
+
+TEST_CASE("[Marshalls] Decoding frees an object whose properties stop early") {
+	// An "Object" that announces one property and then ends.
+	const Vector<uint8_t> bytes = String("18000000060000004f626a656374000001000000").hex_decode();
+	const int objects_before = ObjectRegistry::get_object_count();
+
+	Variant value;
+	MUTE_ERROR_PRINTING;
+	CHECK(decode_variant(value, bytes.ptr(), bytes.size(), nullptr, true) != OK);
+	UNMUTE_ERROR_PRINTING;
+
+	CHECK(ObjectRegistry::get_object_count() == objects_before);
+}
+
 } // namespace TestMarshalls
