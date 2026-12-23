@@ -516,7 +516,7 @@ class EditorInspectorSection : public Container {
 	void _test_unfold();
 	int _get_header_height();
 	Ref<Texture2D> _get_arrow();
-	Ref<Texture2D> _get_checkbox();
+	Ref<Texture2D> _get_switch() const;
 
 	EditorInspector *_get_parent_inspector() const;
 
@@ -531,9 +531,6 @@ class EditorInspectorSection : public Container {
 		Color prop_subsection;
 		Color font_color;
 		Color font_disabled_color;
-		Color font_hover_color;
-		Color font_pressed_color;
-		Color font_hover_pressed_color;
 		Color font_hover_mono_color;
 
 		Ref<Font> font;
@@ -547,8 +544,10 @@ class EditorInspectorSection : public Container {
 		Ref<Texture2D> arrow_collapsed;
 		Ref<Texture2D> arrow_collapsed_mirrored;
 		Ref<Texture2D> icon_gui_revert;
-		Ref<Texture2D> icon_gui_checked;
-		Ref<Texture2D> icon_gui_unchecked;
+		Ref<Texture2D> switch_on;
+		Ref<Texture2D> switch_off;
+		Ref<Texture2D> switch_on_mirrored;
+		Ref<Texture2D> switch_off_mirrored;
 		Ref<Texture2D> icon_gui_animation_key;
 		Ref<Texture2D> icon_copy;
 		Ref<Texture2D> icon_paste;

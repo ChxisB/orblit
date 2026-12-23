@@ -11,6 +11,7 @@ class EditorSpinSlider : public Range {
 	ORBLIT_CLASS(EditorSpinSlider, Range);
 
 	String label;
+	bool label_chip = false;
 	String suffix;
 	int updown_offset = -1;
 	bool hover_updown = false;
@@ -66,6 +67,8 @@ private:
 
 	void _update_value_input_stylebox();
 	void _ensure_value_input();
+	int _get_label_width() const;
+	void _draw_label(real_t in_from, int in_width, int in_baseline, const Color &in_color);
 	void _draw_spin_slider();
 
 	struct ThemeCache {
@@ -109,6 +112,10 @@ public:
 	String get_text_value() const;
 	void set_label(const String &in_label);
 	String get_label() const;
+
+	// Draws the label as a capital on a disc of its own colour.
+	void set_label_chip(bool in_label_chip);
+	bool has_label_chip() const;
 
 	void set_suffix(const String &in_suffix);
 	String get_suffix() const;
