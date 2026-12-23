@@ -272,6 +272,8 @@ EditorBottomPanel::EditorBottomPanel() :
 	set_tabs_position(TabPosition::POSITION_BOTTOM);
 	set_deselect_enabled(true);
 	set_theme_type_variation("BottomPanel");
+	// Its docks are pinned, so its tabs neither reorder nor drag away.
+	set_drag_to_rearrange_enabled(false);
 
 	add_margin_valid_drop(SIDE_BOTTOM, EditorDock::DOCK_SLOT_BOTTOM_L);
 
