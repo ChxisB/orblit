@@ -130,6 +130,22 @@ class OrblitBody2D : public OrblitCollisionObject2D {
 
 	void _update_transform_dependent();
 
+	[[nodiscard]] real_t _get_enabled_shape_area() const;
+	void _compute_center_of_mass(real_t in_total_area);
+	void _compute_inertia(real_t in_total_area);
+	void _compute_rigid_mass_properties();
+
+	void _set_mass(real_t in_mass);
+	void _set_inertia(real_t in_inertia);
+	void _set_transform_state(const Transform2D &in_transform);
+	void _set_sleeping(bool in_sleeping);
+
+	void _apply_area_gravity(const OrblitArea2D *in_area, bool &r_done);
+	void _gather_area_effects();
+	Vector2 _follow_kinematic_target(real_t in_step_arg);
+	void _integrate_applied_forces(real_t in_step_arg);
+	void _finish_kinematic_step();
+
 	friend class OrblitPhysicsDirectBodyState2D; // i give up, too many functions to expose
 
 public:
