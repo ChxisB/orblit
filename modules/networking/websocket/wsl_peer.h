@@ -10,56 +10,66 @@
 
 #include "core/crypto/crypto_core.h"
 #include "core/io/stream_peer_tcp.h"
+#include "core/io/stream_peer_tls.h"
 
 #include <wslay/wslay.h>
 
 #define WSL_MAX_HEADER_SIZE 4096
 
-class WSLPeer : public WebSocketPeer {
+// The WebSocket protocol over a TCP or TLS stream, framed by wslay.
+class WSLPeer final : public WebSocketPeer {
 private:
 	static WebSocketPeer *_create(bool in_notify_postinitialize);
 
-	// Callbacks.
+	// wslay callbacks.
 	static ssize_t _wsl_recv_callback(wslay_event_context_ptr ctx, uint8_t *data, size_t len, int flags, void *user_data);
 	static void _wsl_recv_start_callback(wslay_event_context_ptr ctx, const struct wslay_event_on_frame_recv_start_arg *arg, void *user_data);
 	static void _wsl_frame_recv_chunk_callback(wslay_event_context_ptr ctx, const struct wslay_event_on_frame_recv_chunk_arg *arg, void *user_data);
-
 	static ssize_t _wsl_send_callback(wslay_event_context_ptr ctx, const uint8_t *data, size_t len, int flags, void *user_data);
 	static int _wsl_genmask_callback(wslay_event_context_ptr ctx, uint8_t *buf, size_t len, void *user_data);
 	static void _wsl_msg_recv_callback(wslay_event_context_ptr ctx, const struct wslay_event_on_msg_recv_arg *arg, void *user_data);
 
 	static wslay_event_callbacks _wsl_callbacks;
 
-	// Helpers
 	static String _compute_key_response(const String &in_key);
 	static String _generate_key();
 
-	// Client IP resolver.
+	// Looks up the addresses of a host and connects to them in turn.
 	class Resolver {
 		Array ip_candidates;
 		IP::ResolverID resolver_id = IP::RESOLVER_INVALID_ID;
 		int port = 0;
 
+		void _finish_lookup();
+
 	public:
-		bool has_more_candidates() {
-			return ip_candidates.size() > 0 || resolver_id != IP::RESOLVER_INVALID_ID;
+		[[nodiscard]] bool has_more_candidates() const {
+			return !ip_candidates.is_empty() || resolver_id != IP::RESOLVER_INVALID_ID;
 		}
 
 		void try_next_candidate(const Ref<StreamPeerTCP> &in_tcp);
 		void start(const String &in_host, int in_port_arg);
 		void stop();
-		Resolver() {}
 	};
 
+	// The data message being received, which may arrive in several frames.
 	struct PendingMessage {
 		size_t payload_size = 0;
-		uint8_t opcode = 0;
+		uint8_t opcode = 0; // Zero between messages.
+		bool in_data_frame = false; // Control frames can arrive between the frames of a message.
 
-		void clear() {
-			payload_size = 0;
-			opcode = 0;
-		}
+		void clear() { *this = PendingMessage(); }
 	};
+
+	// The parts of a ws or wss URL.
+	struct Url {
+		String host;
+		String path;
+		int port = 0;
+		bool secure = false;
+	};
+
+	static Error _parse_url(const String &in_url, Url &r_url);
 
 	Resolver resolver;
 
@@ -93,14 +103,43 @@ private:
 	// Our packet info is just a boolean (is_string), using uint8_t for it.
 	PacketBuffer<uint8_t> in_buffer;
 
+	// Handshake, both sides.
+	bool _check_tls_handshake(const Ref<StreamPeerTLS> &in_tls);
+	[[nodiscard]] Error _read_headers();
+	[[nodiscard]] bool _has_header_terminator() const;
+	[[nodiscard]] Vector<String> _handshake_lines() const;
+	void _start_reading_headers();
+	void _store_handshake(String in_message);
+	[[nodiscard]] bool _send_handshake();
+	void _open();
+
+	// Server handshake.
+	void _do_server_handshake();
+	void _read_client_request();
+	bool _parse_client_request();
+	[[nodiscard]] String _pick_protocol(const String &in_offered) const;
+	void _queue_response();
+
+	// Client handshake.
+	void _do_client_handshake();
+	bool _connect_tcp();
+	bool _connect_tls();
+	void _queue_request(const Url &in_url);
+	void _send_client_request();
+	void _read_server_response();
+	bool _verify_server_response();
+	bool _accept_server_protocol(const HashMap<String, String> &in_headers);
+
+	// Open connection.
+	void _exchange_frames();
+	bool _keep_alive();
+	void _finish_closing();
+	void _send_close(int in_code, const String &in_reason);
+	void _receive_close(const struct wslay_event_on_msg_recv_arg *in_arg);
+	void _finish_message(uint8_t in_opcode);
 	Error _send(const uint8_t *in_buffer_arg, int in_buffer_size, wslay_opcode in_opcode);
 
-	Error _do_server_handshake();
-	bool _parse_client_request();
-
-	void _do_client_handshake();
-	bool _verify_server_response();
-
+	void _disconnect();
 	void _clear();
 
 public:
@@ -133,7 +172,7 @@ public:
 	virtual void set_no_delay(bool in_enabled) override;
 
 	WSLPeer();
-	~WSLPeer();
+	~WSLPeer() override;
 };
 
 #endif // WEB_ENABLED
