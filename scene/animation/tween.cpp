@@ -13,20 +13,22 @@
 	RETURN_VALUE_IF_MSG(!valid, nullptr, "Tween invalid. Either finished or created outside scene tree."); \
 	RETURN_VALUE_IF_MSG(started, nullptr, "Can't append to a Tween that has started. Use stop() first.");
 
-Tween::interpolater Tween::interpolaters[Tween::TRANS_MAX][Tween::EASE_MAX] = {
-	{ &Linear::in, &Linear::in, &Linear::in, &Linear::in }, // Linear is the same for each easing.
-	{ &Sine::in, &Sine::out, &Sine::in_out, &Sine::out_in },
-	{ &Quint::in, &Quint::out, &Quint::in_out, &Quint::out_in },
-	{ &Quart::in, &Quart::out, &Quart::in_out, &Quart::out_in },
-	{ &Quad::in, &Quad::out, &Quad::in_out, &Quad::out_in },
-	{ &Expo::in, &Expo::out, &Expo::in_out, &Expo::out_in },
-	{ &Elastic::in, &Elastic::out, &Elastic::in_out, &Elastic::out_in },
-	{ &Cubic::in, &Cubic::out, &Cubic::in_out, &Cubic::out_in },
-	{ &Circ::in, &Circ::out, &Circ::in_out, &Circ::out_in },
-	{ &Bounce::in, &Bounce::out, &Bounce::in_out, &Bounce::out_in },
-	{ &Back::in, &Back::out, &Back::in_out, &Back::out_in },
-	{ &Spring::in, &Spring::out, &Spring::in_out, &Spring::out_in },
+// In the order of Tween::TransitionType.
+static constexpr Easing::Family EASING_BY_TRANSITION[] = {
+	Easing::LINEAR,
+	Easing::SINE,
+	Easing::QUINT,
+	Easing::QUART,
+	Easing::QUAD,
+	Easing::EXPO,
+	Easing::ELASTIC,
+	Easing::CUBIC,
+	Easing::CIRC,
+	Easing::BOUNCE,
+	Easing::BACK,
+	Easing::SPRING,
 };
+static_assert(std_size(EASING_BY_TRANSITION) == Tween::TRANS_MAX);
 
 void Tweener::set_tween(const Ref<Tween> &in_tween) {
 	tween_id = in_tween->get_instance_id();
@@ -433,8 +435,7 @@ real_t Tween::run_equation(TransitionType in_trans_type, EaseType in_ease_type, 
 		return in_initial + in_delta_arg;
 	}
 
-	interpolater func = interpolaters[in_trans_type][in_ease_type];
-	return func(in_time, in_initial, in_delta_arg, in_duration);
+	return EASING_BY_TRANSITION[in_trans_type].by_ease[in_ease_type](in_time, in_initial, in_delta_arg, in_duration);
 }
 
 Variant Tween::interpolate_variant(const Variant &in_initial_val, const Variant &in_delta_val, double in_time, double in_duration, TransitionType in_trans, EaseType in_ease) {
