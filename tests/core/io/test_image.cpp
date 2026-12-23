@@ -627,4 +627,21 @@ TEST_CASE("[Image] A KTX level smaller than the image fails to load") {
 }
 #endif // MODULE_KTX_ENABLED
 
+#ifdef MODULE_BCDEC_ENABLED
+TEST_CASE("[Image] Blocks that hang over the edge of an image are cropped") {
+	// Four solid DXT1 blocks: red, green, blue and white.
+	const Vector<uint8_t> blocks = {
+		0x00, 0xF8, 0x00, 0xF8, 0, 0, 0, 0, 0xE0, 0x07, 0xE0, 0x07, 0, 0, 0, 0,
+		0x1F, 0x00, 0x1F, 0x00, 0, 0, 0, 0, 0xFF, 0xFF, 0xFF, 0xFF, 0, 0, 0, 0
+	};
+	const Ref<Image> image = Image::create_from_data(5, 6, false, Image::FORMAT_DXT1, blocks);
+
+	CHECK(image->decompress() == OK);
+	CHECK(image->get_pixel(3, 3) == Color(1, 0, 0));
+	CHECK(image->get_pixel(4, 3) == Color(0, 1, 0));
+	CHECK(image->get_pixel(3, 4) == Color(0, 0, 1));
+	CHECK(image->get_pixel(4, 5) == Color(1, 1, 1));
+}
+#endif // MODULE_BCDEC_ENABLED
+
 } // namespace TestImage

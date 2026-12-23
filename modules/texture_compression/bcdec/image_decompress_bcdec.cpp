@@ -9,264 +9,109 @@
 #define BCDEC_IMPLEMENTATION
 #include <plugins/misc/bcdec.h>
 
-inline void bcdec_bc6h_half_s(const void *compressedBlock, void *decompressedBlock, int destinationPitch) {
-	bcdec_bc6h_half(compressedBlock, decompressedBlock, destinationPitch, true);
+namespace {
+
+constexpr int MAX_PIXEL_SIZE = 6; // BC6H decodes to three half floats.
+
+void decode_bc6h_signed(const void *in_block, void *r_pixels, int in_pitch) {
+	bcdec_bc6h_half(in_block, r_pixels, in_pitch, true);
 }
 
-inline void bcdec_bc6h_half_u(const void *compressedBlock, void *decompressedBlock, int destinationPitch) {
-	bcdec_bc6h_half(compressedBlock, decompressedBlock, destinationPitch, false);
+void decode_bc6h_unsigned(const void *in_block, void *r_pixels, int in_pitch) {
+	bcdec_bc6h_half(in_block, r_pixels, in_pitch, false);
 }
 
-template <void (*decompress_func)(const void *, void *, int), int block_size, int pixel_size, int component_size>
-static inline void _safe_decompress_mipmap(int width, int height, const uint8_t *src, uint8_t *dst) {
-	// A stack-allocated output buffer large enough to contain an entire uncompressed block.
-	uint8_t temp_buf[4 * 4 * pixel_size];
+struct BlockFormat {
+	Image::Format source;
+	Image::Format target;
+	void (*decode)(const void *, void *, int);
+	int block_size;
+	int pixel_size;
+	int component_size; // The decoder counts its pitch in components.
+};
 
-	// The amount of misaligned pixels on each axis.
-	const int width_diff = width - (width & ~0x03);
-	const int height_diff = height - (height & ~0x03);
+constexpr BlockFormat BLOCK_FORMATS[] = {
+	{ Image::FORMAT_DXT1, Image::FORMAT_RGBA8, bcdec_bc1, BCDEC_BC1_BLOCK_SIZE, 4, 1 },
+	{ Image::FORMAT_DXT3, Image::FORMAT_RGBA8, bcdec_bc2, BCDEC_BC2_BLOCK_SIZE, 4, 1 },
+	{ Image::FORMAT_DXT5, Image::FORMAT_RGBA8, bcdec_bc3, BCDEC_BC3_BLOCK_SIZE, 4, 1 },
+	{ Image::FORMAT_DXT5_RA_AS_RG, Image::FORMAT_RGBA8, bcdec_bc3, BCDEC_BC3_BLOCK_SIZE, 4, 1 },
+	{ Image::FORMAT_RGTC_R, Image::FORMAT_R8, bcdec_bc4, BCDEC_BC4_BLOCK_SIZE, 1, 1 },
+	{ Image::FORMAT_RGTC_RG, Image::FORMAT_RG8, bcdec_bc5, BCDEC_BC5_BLOCK_SIZE, 2, 1 },
+	{ Image::FORMAT_BPTC_RGBFU, Image::FORMAT_RGBH, decode_bc6h_unsigned, BCDEC_BC6H_BLOCK_SIZE, 6, 2 },
+	{ Image::FORMAT_BPTC_RGBF, Image::FORMAT_RGBH, decode_bc6h_signed, BCDEC_BC6H_BLOCK_SIZE, 6, 2 },
+	{ Image::FORMAT_BPTC_RGBA, Image::FORMAT_RGBA8, bcdec_bc7, BCDEC_BC7_BLOCK_SIZE, 4, 1 },
+};
 
-	// The amount of uncompressed blocks on each axis.
-	const int width_blocks = (width & ~0x03) / 4;
-	const int height_blocks = (height & ~0x03) / 4;
-
-	// The pitch of the image in bytes.
-	const int image_pitch = width * pixel_size;
-	// The pitch of a block in bytes.
-	const int block_pitch = 4 * pixel_size;
-	// The pitch of the last block in bytes.
-	const int odd_pitch = width_diff * pixel_size;
-
-	size_t src_pos = 0;
-	size_t dst_pos = 0;
-
-	// Decompress the blocks, starting from the top.
-	for (int y = 0; y < height_blocks; y += 1) {
-		// Decompress the blocks, starting from the left.
-		for (int x = 0; x < width_blocks; x += 1) {
-			decompress_func(&src[src_pos], &dst[dst_pos], image_pitch / component_size);
-			src_pos += block_size;
-			dst_pos += block_pitch;
+const BlockFormat *find_format(Image::Format in_source) {
+	for (const BlockFormat &format : BLOCK_FORMATS) {
+		if (format.source == in_source) {
+			return &format;
 		}
-
-		// Decompress the block on the right.
-		if (width_diff > 0) {
-			decompress_func(&src[src_pos], temp_buf, block_pitch / component_size);
-
-			// Copy the data from the temporary buffer to the output.
-			for (int i = 0; i < 4; i++) {
-				memcpy(&dst[dst_pos + i * image_pitch], &temp_buf[i * block_pitch], odd_pitch);
-			}
-
-			src_pos += block_size;
-			dst_pos += odd_pitch;
-		}
-
-		// Skip to the next row of blocks, the current one has already been filled.
-		dst_pos += 3 * image_pitch;
 	}
+	return nullptr;
+}
 
-	// Decompress the blocks at the bottom of the image.
-	if (height_diff > 0) {
-		// Decompress the blocks at the bottom.
-		for (int x = 0; x < width_blocks; x += 1) {
-			decompress_func(&src[src_pos], temp_buf, block_pitch / component_size);
+// Where one 4x4 block lands, and how much of it is inside the level.
+struct Tile {
+	uint8_t *pixels;
+	int pitch;
+	int columns;
+	int rows;
+};
 
-			// Copy the data from the temporary buffer to the output.
-			for (int i = 0; i < height_diff; i++) {
-				memcpy(&dst[dst_pos + i * image_pitch], &temp_buf[i * block_pitch], block_pitch);
-			}
+// A block that hangs over the edge is decoded aside and cropped.
+void decode_tile(const BlockFormat &in_format, const uint8_t *in_block, const Tile &in_tile) {
+	if (in_tile.columns == 4 && in_tile.rows == 4) {
+		in_format.decode(in_block, in_tile.pixels, in_tile.pitch / in_format.component_size);
+		return;
+	}
+	alignas(4) uint8_t whole[4 * 4 * MAX_PIXEL_SIZE];
+	const int whole_pitch = 4 * in_format.pixel_size;
+	in_format.decode(in_block, whole, whole_pitch / in_format.component_size);
+	for (int row = 0; row < in_tile.rows; row++) {
+		memcpy(in_tile.pixels + row * in_tile.pitch, whole + row * whole_pitch, in_tile.columns * in_format.pixel_size);
+	}
+}
 
-			src_pos += block_size;
-			dst_pos += block_pitch;
-		}
-
-		// Decompress the block in the lower-right corner.
-		if (width_diff > 0) {
-			decompress_func(&src[src_pos], temp_buf, block_pitch / component_size);
-
-			// Copy the data from the temporary buffer to the output.
-			for (int i = 0; i < height_diff; i++) {
-				memcpy(&dst[dst_pos + i * image_pitch], &temp_buf[i * block_pitch], odd_pitch);
-			}
-
-			src_pos += block_size;
-			dst_pos += odd_pitch;
+void decompress_level(const BlockFormat &in_format, const uint8_t *in_blocks, uint8_t *r_pixels, Size2i in_size) {
+	const int pitch = in_size.width * in_format.pixel_size;
+	for (int y = 0; y < in_size.height; y += 4) {
+		for (int x = 0; x < in_size.width; x += 4) {
+			uint8_t *corner = r_pixels + size_t(y) * pitch + x * in_format.pixel_size;
+			decode_tile(in_format, in_blocks, { corner, pitch, MIN(4, in_size.width - x), MIN(4, in_size.height - y) });
+			in_blocks += in_format.block_size;
 		}
 	}
 }
 
-template <void (*decompress_func)(const void *, void *, int), int block_size, int pixel_size, int component_size>
-static inline void _decompress_mipmap(int width, int height, const uint8_t *src, uint8_t *dst) {
-	size_t src_pos = 0;
-	size_t dst_pos = 0;
-
-	// The size of a single block in bytes.
-	const int block_pitch = 4 * pixel_size;
-	// The pitch of the image in bytes.
-	const int image_pitch = width * pixel_size;
-
-	for (int y = 0; y < height; y += 4) {
-		for (int x = 0; x < width; x += 4) {
-			decompress_func(&src[src_pos], &dst[dst_pos], image_pitch / component_size);
-			src_pos += block_size;
-			dst_pos += block_pitch;
-		}
-
-		// Skip to the next row of blocks, the current one has already been filled.
-		dst_pos += 3 * image_pitch;
-	}
-}
-
-static void decompress_image(BCdecFormat format, const void *src, void *dst, const uint64_t width, const uint64_t height) {
-	const uint8_t *src_blocks = reinterpret_cast<const uint8_t *>(src);
-	uint8_t *dec_blocks = reinterpret_cast<uint8_t *>(dst);
-
-	const uint64_t aligned_width = (width + 3) & ~0x03;
-	const uint64_t aligned_height = (height + 3) & ~0x03;
-
-	if (width != aligned_width || height != aligned_height) {
-		// Decompress the mipmap in a 'safe' way, which involves starting from the top left.
-		// For each block row, decompress all of the 'full' blocks, then the misaligned one (on the x axis).
-		// Then, decompress the final misaligned block row at the bottom.
-		// Finally, decompress the misaligned block at the bottom right.
-		switch (format) {
-			case BCdec_BC1: {
-				_safe_decompress_mipmap<bcdec_bc1, BCDEC_BC1_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC2: {
-				_safe_decompress_mipmap<bcdec_bc2, BCDEC_BC2_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC3: {
-				_safe_decompress_mipmap<bcdec_bc3, BCDEC_BC3_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC4: {
-				_safe_decompress_mipmap<bcdec_bc4, BCDEC_BC4_BLOCK_SIZE, 1, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC5: {
-				_safe_decompress_mipmap<bcdec_bc5, BCDEC_BC5_BLOCK_SIZE, 2, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC6U: {
-				_safe_decompress_mipmap<bcdec_bc6h_half_u, BCDEC_BC6H_BLOCK_SIZE, 6, 2>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC6S: {
-				_safe_decompress_mipmap<bcdec_bc6h_half_s, BCDEC_BC6H_BLOCK_SIZE, 6, 2>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC7: {
-				_safe_decompress_mipmap<bcdec_bc7, BCDEC_BC7_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-		}
-	} else {
-		// Just decompress as usual, as fast as possible.
-		switch (format) {
-			case BCdec_BC1: {
-				_decompress_mipmap<bcdec_bc1, BCDEC_BC1_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC2: {
-				_decompress_mipmap<bcdec_bc2, BCDEC_BC2_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC3: {
-				_decompress_mipmap<bcdec_bc3, BCDEC_BC3_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC4: {
-				_decompress_mipmap<bcdec_bc4, BCDEC_BC4_BLOCK_SIZE, 1, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC5: {
-				_decompress_mipmap<bcdec_bc5, BCDEC_BC5_BLOCK_SIZE, 2, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC6U: {
-				_decompress_mipmap<bcdec_bc6h_half_u, BCDEC_BC6H_BLOCK_SIZE, 6, 2>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC6S: {
-				_decompress_mipmap<bcdec_bc6h_half_s, BCDEC_BC6H_BLOCK_SIZE, 6, 2>(width, height, src_blocks, dec_blocks);
-			} break;
-			case BCdec_BC7: {
-				_decompress_mipmap<bcdec_bc7, BCDEC_BC7_BLOCK_SIZE, 4, 1>(width, height, src_blocks, dec_blocks);
-			} break;
-		}
-	}
-}
+} // namespace
 
 void image_decompress_bcdec(Image *in_image_arg) {
-	uint64_t start_time = OS::get_singleton()->get_ticks_msec();
+	const uint64_t start_time = OS::get_singleton()->get_ticks_msec();
 
-	int width = in_image_arg->get_width();
-	int height = in_image_arg->get_height();
+	const Image::Format source_format = in_image_arg->get_format();
+	const BlockFormat *format = find_format(source_format);
+	RETURN_IF_NULL_MSG(format, "bcdec: Can't decompress unknown format: " + Image::get_format_name(source_format) + ".");
 
-	Image::Format source_format = in_image_arg->get_format();
-	Image::Format target_format = Image::FORMAT_MAX;
+	const int width = in_image_arg->get_width();
+	const int height = in_image_arg->get_height();
+	const bool mipmaps = in_image_arg->has_mipmaps();
+	const int last_level = mipmaps ? Image::get_image_required_mipmaps(width, height, format->target) : 0;
 
-	BCdecFormat bcdec_format = BCdec_BC1;
-
-	switch (source_format) {
-		case Image::FORMAT_DXT1:
-			bcdec_format = BCdec_BC1;
-			target_format = Image::FORMAT_RGBA8;
-			break;
-
-		case Image::FORMAT_DXT3:
-			bcdec_format = BCdec_BC2;
-			target_format = Image::FORMAT_RGBA8;
-			break;
-
-		case Image::FORMAT_DXT5:
-		case Image::FORMAT_DXT5_RA_AS_RG:
-			bcdec_format = BCdec_BC3;
-			target_format = Image::FORMAT_RGBA8;
-			break;
-
-		case Image::FORMAT_RGTC_R:
-			bcdec_format = BCdec_BC4;
-			target_format = Image::FORMAT_R8;
-			break;
-
-		case Image::FORMAT_RGTC_RG:
-			bcdec_format = BCdec_BC5;
-			target_format = Image::FORMAT_RG8;
-			break;
-
-		case Image::FORMAT_BPTC_RGBFU:
-			bcdec_format = BCdec_BC6U;
-			target_format = Image::FORMAT_RGBH;
-			break;
-
-		case Image::FORMAT_BPTC_RGBF:
-			bcdec_format = BCdec_BC6S;
-			target_format = Image::FORMAT_RGBH;
-			break;
-
-		case Image::FORMAT_BPTC_RGBA:
-			bcdec_format = BCdec_BC7;
-			target_format = Image::FORMAT_RGBA8;
-			break;
-
-		default:
-			RETURN_AFTER_ERROR_MSG("bcdec: Can't decompress unknown format: " + Image::get_format_name(source_format) + ".");
-			break;
-	}
-
-	int mm_count = in_image_arg->has_mipmaps() ? Image::get_image_required_mipmaps(width, height, target_format) : 0;
-	int64_t target_size = Image::get_image_data_size(width, height, target_format, in_image_arg->has_mipmaps());
-
-	// Decompressed data.
 	Vector<uint8_t> data;
-	data.resize(target_size);
-	uint8_t *wb = data.ptrw();
+	data.resize(Image::get_image_data_size(width, height, format->target, mipmaps));
+	uint8_t *pixels = data.ptrw();
+	const uint8_t *blocks = in_image_arg->ptr();
 
-	// Source data.
-	const uint8_t *rb = in_image_arg->get_data().ptr();
-
-	// Decompress mipmaps.
-	for (int i = 0; i <= mm_count; i++) {
-		int mipmap_w = 0, mipmap_h = 0;
-		int64_t src_ofs = Image::get_image_mipmap_offset(width, height, source_format, i);
-		int64_t dst_ofs = Image::get_image_mipmap_offset_and_dimensions(width, height, target_format, i, mipmap_w, mipmap_h);
-		decompress_image(bcdec_format, rb + src_ofs, wb + dst_ofs, mipmap_w, mipmap_h);
+	for (int i = 0; i <= last_level; i++) {
+		int level_width = 0;
+		int level_height = 0;
+		const int64_t to = Image::get_image_mipmap_offset_and_dimensions(width, height, format->target, i, level_width, level_height);
+		const int64_t from = Image::get_image_mipmap_offset(width, height, source_format, i);
+		decompress_level(*format, blocks + from, pixels + to, Size2i(level_width, level_height));
 	}
 
-	in_image_arg->set_data(width, height, in_image_arg->has_mipmaps(), target_format, data);
-
-	// Swap channels if the format is using a channel swizzle.
+	in_image_arg->set_data(width, height, mipmaps, format->target, data);
 	if (source_format == Image::FORMAT_DXT5_RA_AS_RG) {
 		in_image_arg->convert_ra_rgba8_to_rg();
 	}

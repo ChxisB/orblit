@@ -11,266 +11,144 @@
 #include <ProcessDxtc.hpp>
 #include <ProcessRGB.hpp>
 
-EtcpakType _determine_etc_type(Image::UsedChannels in_channels_arg) {
-	switch (in_channels_arg) {
-		case Image::USED_CHANNELS_L:
-			return EtcpakType::ETCPAK_TYPE_ETC2;
-		case Image::USED_CHANNELS_LA:
-			return EtcpakType::ETCPAK_TYPE_ETC2_ALPHA;
-		case Image::USED_CHANNELS_R:
-			return EtcpakType::ETCPAK_TYPE_ETC2_R;
-		case Image::USED_CHANNELS_RG:
-			return EtcpakType::ETCPAK_TYPE_ETC2_RG;
-		case Image::USED_CHANNELS_RGB:
-			return EtcpakType::ETCPAK_TYPE_ETC2;
-		case Image::USED_CHANNELS_RGBA:
-			return EtcpakType::ETCPAK_TYPE_ETC2_ALPHA;
+namespace {
 
-		default:
-			return EtcpakType::ETCPAK_TYPE_ETC2_ALPHA;
-	}
+void compress_etc2_rgb(const uint32_t *in_pixels, uint64_t *r_blocks, uint32_t in_count, size_t in_width) {
+	CompressEtc2Rgb(in_pixels, r_blocks, in_count, in_width, true);
 }
 
-EtcpakType _determine_dxt_type(Image::UsedChannels in_channels_arg) {
-	switch (in_channels_arg) {
-		case Image::USED_CHANNELS_L:
-			return EtcpakType::ETCPAK_TYPE_DXT1;
-		case Image::USED_CHANNELS_LA:
-			return EtcpakType::ETCPAK_TYPE_DXT5;
-		case Image::USED_CHANNELS_R:
-			return EtcpakType::ETCPAK_TYPE_RGTC_R;
-		case Image::USED_CHANNELS_RG:
-			return EtcpakType::ETCPAK_TYPE_RGTC_RG;
-		case Image::USED_CHANNELS_RGB:
-			return EtcpakType::ETCPAK_TYPE_DXT1;
-		case Image::USED_CHANNELS_RGBA:
-			return EtcpakType::ETCPAK_TYPE_DXT5;
-
-		default:
-			return EtcpakType::ETCPAK_TYPE_DXT5;
-	}
+void compress_etc2_rgba(const uint32_t *in_pixels, uint64_t *r_blocks, uint32_t in_count, size_t in_width) {
+	CompressEtc2Rgba(in_pixels, r_blocks, in_count, in_width, true);
 }
+
+struct Encoder {
+	Image::Format format;
+	bool ra_as_rg;
+	void (*compress)(const uint32_t *, uint64_t *, uint32_t, size_t);
+};
+
+// In the order of EtcpakType. Everything before DXT1 is an ETC format.
+constexpr Encoder ENCODERS[] = {
+	{ Image::FORMAT_ETC, false, CompressEtc1Rgb },
+	{ Image::FORMAT_ETC2_RGB8, false, compress_etc2_rgb },
+	{ Image::FORMAT_ETC2_RGBA8, false, compress_etc2_rgba },
+	{ Image::FORMAT_ETC2_RA_AS_RG, true, compress_etc2_rgba },
+	{ Image::FORMAT_ETC2_R11, false, CompressEacR },
+	{ Image::FORMAT_ETC2_RG11, false, CompressEacRg },
+	{ Image::FORMAT_DXT1, false, CompressBc1 },
+	{ Image::FORMAT_DXT5, false, CompressBc3 },
+	{ Image::FORMAT_DXT5_RA_AS_RG, true, CompressBc3 },
+	{ Image::FORMAT_RGTC_R, false, CompressBc4 },
+	{ Image::FORMAT_RGTC_RG, false, CompressBc5 },
+};
+static_assert(std_size(ENCODERS) == size_t(EtcpakType::ETCPAK_TYPE_RGTC_RG) + 1);
+
+// In the order of Image::UsedChannels.
+constexpr EtcpakType ETC2_BY_CHANNELS[] = {
+	EtcpakType::ETCPAK_TYPE_ETC2,
+	EtcpakType::ETCPAK_TYPE_ETC2_ALPHA,
+	EtcpakType::ETCPAK_TYPE_ETC2_R,
+	EtcpakType::ETCPAK_TYPE_ETC2_RG,
+	EtcpakType::ETCPAK_TYPE_ETC2,
+	EtcpakType::ETCPAK_TYPE_ETC2_ALPHA,
+};
+constexpr EtcpakType BC_BY_CHANNELS[] = {
+	EtcpakType::ETCPAK_TYPE_DXT1,
+	EtcpakType::ETCPAK_TYPE_DXT5,
+	EtcpakType::ETCPAK_TYPE_RGTC_R,
+	EtcpakType::ETCPAK_TYPE_RGTC_RG,
+	EtcpakType::ETCPAK_TYPE_DXT1,
+	EtcpakType::ETCPAK_TYPE_DXT5,
+};
+
+// Anything past RGBA is compressed as RGBA.
+EtcpakType type_for(const EtcpakType (&in_by_channels)[6], Image::UsedChannels in_channels) {
+	return in_by_channels[MIN(uint32_t(in_channels), uint32_t(Image::USED_CHANNELS_RGBA))];
+}
+
+// Repeats the last column and the last row of a level out to whole blocks.
+Vector<uint32_t> pad_to_blocks(const uint32_t *in_pixels, Size2i in_size, Size2i in_padded) {
+	Vector<uint32_t> padded;
+	padded.resize(in_padded.width * in_padded.height);
+	uint32_t *to = padded.ptrw();
+	for (int y = 0; y < in_padded.height; y++) {
+		const uint32_t *row = in_pixels + in_size.width * MIN(y, in_size.height - 1);
+		for (int x = 0; x < in_padded.width; x++) {
+			to[in_padded.width * y + x] = row[MIN(x, in_size.width - 1)];
+		}
+	}
+	return padded;
+}
+
+void compress_level(const Encoder &in_encoder, const Image &in_image, int in_level, uint64_t *r_blocks) {
+	int64_t offset = 0;
+	int64_t size = 0;
+	Size2i visible;
+	in_image.get_mipmap_offset_size_and_dimensions(in_level, offset, size, visible.width, visible.height);
+	const uint32_t *pixels = reinterpret_cast<const uint32_t *>(in_image.ptr() + offset);
+
+	const Size2i padded((visible.width + 3) & ~3, (visible.height + 3) & ~3);
+	Vector<uint32_t> smeared;
+	if (padded != visible) {
+		smeared = pad_to_blocks(pixels, visible, padded);
+		pixels = smeared.ptr();
+	}
+	in_encoder.compress(pixels, r_blocks, padded.width * padded.height / 16, padded.width);
+}
+
+} // namespace
 
 void _compress_etc1(Image *out_img) {
 	_compress_etcpak(EtcpakType::ETCPAK_TYPE_ETC1, out_img);
 }
 
 void _compress_etc2(Image *out_img, Image::UsedChannels in_channels_arg) {
-	_compress_etcpak(_determine_etc_type(in_channels_arg), out_img);
+	_compress_etcpak(type_for(ETC2_BY_CHANNELS, in_channels_arg), out_img);
 }
 
 void _compress_bc(Image *out_img, Image::UsedChannels in_channels_arg) {
-	_compress_etcpak(_determine_dxt_type(in_channels_arg), out_img);
+	_compress_etcpak(type_for(BC_BY_CHANNELS, in_channels_arg), out_img);
 }
 
 void _compress_etcpak(EtcpakType in_compress_type, Image *out_img) {
-	uint64_t start_time = OS::get_singleton()->get_ticks_msec();
-
-	// The image is already compressed, return.
 	if (out_img->is_compressed()) {
 		return;
 	}
+	const uint64_t start_time = OS::get_singleton()->get_ticks_msec();
 
-	// Convert to RGBA8 for compression.
 	out_img->convert(Image::FORMAT_RGBA8);
-
-	// Determine output format based on Etcpak type.
-	Image::Format target_format = Image::FORMAT_RGBA8;
-
-	switch (in_compress_type) {
-		case EtcpakType::ETCPAK_TYPE_ETC1:
-			target_format = Image::FORMAT_ETC;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_ETC2:
-			target_format = Image::FORMAT_ETC2_RGB8;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_ETC2_ALPHA:
-			target_format = Image::FORMAT_ETC2_RGBA8;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_ETC2_R:
-			target_format = Image::FORMAT_ETC2_R11;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_ETC2_RG:
-			target_format = Image::FORMAT_ETC2_RG11;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_ETC2_RA_AS_RG:
-			target_format = Image::FORMAT_ETC2_RA_AS_RG;
-			out_img->convert_rg_to_ra_rgba8();
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_DXT1:
-			target_format = Image::FORMAT_DXT1;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_DXT5:
-			target_format = Image::FORMAT_DXT5;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_RGTC_R:
-			target_format = Image::FORMAT_RGTC_R;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_RGTC_RG:
-			target_format = Image::FORMAT_RGTC_RG;
-			break;
-
-		case EtcpakType::ETCPAK_TYPE_DXT5_RA_AS_RG:
-			target_format = Image::FORMAT_DXT5_RA_AS_RG;
-			out_img->convert_rg_to_ra_rgba8();
-			break;
-
-		default:
-			RETURN_AFTER_ERROR_MSG("Invalid or unsupported etcpak compression format, not ETC or DXT.");
-			break;
+	RETURN_IF_MSG(size_t(in_compress_type) >= std_size(ENCODERS), "Invalid or unsupported etcpak compression format, not ETC or DXT.");
+	const Encoder &encoder = ENCODERS[size_t(in_compress_type)];
+	if (encoder.ra_as_rg) {
+		out_img->convert_rg_to_ra_rgba8();
 	}
-
-	// It's badly documented but ETCPAK seems to expect BGRA8 for ETC formats.
+	// etcpak reads BGRA for the ETC formats.
 	if (in_compress_type < EtcpakType::ETCPAK_TYPE_DXT1) {
 		out_img->convert_rgba8_to_bgra8();
 	}
 
-	// Compress image data and (if required) mipmaps.
-	const bool has_mipmaps = out_img->has_mipmaps();
-
-	/*
-	The first mipmap level of a compressed texture must be a multiple of 4. Quote from D3D11.3 spec:
-
-	BC format surfaces are always multiples of full blocks, each block representing 4x4 pixels.
-	For mipmaps, the top level map is required to be a multiple of 4 size in all dimensions.
-	The sizes for the lower level maps are computed as they are for all mipmapped surfaces,
-	and thus may not be a multiple of 4, for example a top level map of 20 results in a second level
-	map size of 10. For these cases, there is a differing 'physical' size and a 'virtual' size.
-	The virtual size is that computed for each mip level without adjustment, which is 10 for the example.
-	The physical size is the virtual size rounded up to the next multiple of 4, which is 12 for the example,
-	and this represents the actual memory size. The sampling hardware will apply texture address
-	processing based on the virtual size (using, for example, border color if specified for accesses
-	beyond 10), and thus for the example case will not access the 11th and 12th row of the resource.
-	So for mipmap chains when an axis becomes < 4 in size, only texels 'a','b','e','f'
-	are used for a 2x2 map, and texel 'a' is used for 1x1. Note that this is similar to, but distinct from,
-	the surface pitch, which can encompass additional padding beyond the physical surface size.
-	*/
-
-	int width = (out_img->get_width() + 3) & ~0x03;
-	int height = (out_img->get_height() + 3) & ~0x03;
-
+	// The top level of a block format has to be whole 4x4 blocks. Lower levels
+	// can be any size, as only the texels inside them are sampled.
+	const bool mipmaps = out_img->has_mipmaps();
+	const int width = (out_img->get_width() + 3) & ~3;
+	const int height = (out_img->get_height() + 3) & ~3;
 	if (out_img->get_width() != width || out_img->get_height() != height) {
-		// Align the image to 4x4 texels.
 		out_img->resize(width, height, Image::INTERPOLATE_NEAREST);
 	}
 
-	// Create the buffer for compressed image data.
-	Vector<uint8_t> dest_data;
-	dest_data.resize(Image::get_image_data_size(width, height, target_format, has_mipmaps));
-	uint8_t *dest_write = dest_data.ptrw();
+	Vector<uint8_t> data;
+	data.resize(Image::get_image_data_size(width, height, encoder.format, mipmaps));
+	uint8_t *blocks = data.ptrw();
 
-	const uint8_t *src_read = out_img->get_data().ptr();
-
-	const int mip_count = has_mipmaps ? Image::get_image_required_mipmaps(width, height, target_format) : 0;
-	Vector<uint32_t> padded_src;
-
-	for (int i = 0; i < mip_count + 1; i++) {
-		// Get write mip metrics for target image.
-		int dest_mip_w, dest_mip_h;
-		int64_t dest_mip_ofs = Image::get_image_mipmap_offset_and_dimensions(width, height, target_format, i, dest_mip_w, dest_mip_h);
-
-		// Ensure that mip offset is a multiple of 8 (etcpak expects uint64_t pointer).
-		RETURN_IF(dest_mip_ofs % 8 != 0);
-		uint64_t *dest_mip_write = reinterpret_cast<uint64_t *>(dest_write + dest_mip_ofs);
-
-		// Block size.
-		dest_mip_w = (dest_mip_w + 3) & ~3;
-		dest_mip_h = (dest_mip_h + 3) & ~3;
-		const uint32_t blocks = dest_mip_w * dest_mip_h / 16;
-
-		// Get mip data from source image for reading.
-		int64_t src_mip_ofs, src_mip_size;
-		int src_mip_w, src_mip_h;
-
-		out_img->get_mipmap_offset_size_and_dimensions(i, src_mip_ofs, src_mip_size, src_mip_w, src_mip_h);
-
-		const uint32_t *src_mip_read = reinterpret_cast<const uint32_t *>(src_read + src_mip_ofs);
-
-		// Pad textures to nearest block by smearing.
-		if (dest_mip_w != src_mip_w || dest_mip_h != src_mip_h) {
-			// Reserve the buffer for padded image data.
-			padded_src.resize(dest_mip_w * dest_mip_h);
-			uint32_t *ptrw = padded_src.ptrw();
-
-			int x = 0, y = 0;
-			for (y = 0; y < src_mip_h; y++) {
-				for (x = 0; x < src_mip_w; x++) {
-					ptrw[dest_mip_w * y + x] = src_mip_read[src_mip_w * y + x];
-				}
-
-				// First, smear in x.
-				for (; x < dest_mip_w; x++) {
-					ptrw[dest_mip_w * y + x] = ptrw[dest_mip_w * y + x - 1];
-				}
-			}
-
-			// Then, smear in y.
-			for (; y < dest_mip_h; y++) {
-				for (x = 0; x < dest_mip_w; x++) {
-					ptrw[dest_mip_w * y + x] = ptrw[dest_mip_w * y + x - dest_mip_w];
-				}
-			}
-
-			// Override the src_mip_read pointer to our temporary Vector.
-			src_mip_read = padded_src.ptr();
-		}
-
-		switch (in_compress_type) {
-			case EtcpakType::ETCPAK_TYPE_ETC1:
-				CompressEtc1Rgb(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_ETC2:
-				CompressEtc2Rgb(src_mip_read, dest_mip_write, blocks, dest_mip_w, true);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_ETC2_ALPHA:
-			case EtcpakType::ETCPAK_TYPE_ETC2_RA_AS_RG:
-				CompressEtc2Rgba(src_mip_read, dest_mip_write, blocks, dest_mip_w, true);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_ETC2_R:
-				CompressEacR(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_ETC2_RG:
-				CompressEacRg(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_DXT1:
-				CompressBc1(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_DXT5:
-			case EtcpakType::ETCPAK_TYPE_DXT5_RA_AS_RG:
-				CompressBc3(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_RGTC_R:
-				CompressBc4(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			case EtcpakType::ETCPAK_TYPE_RGTC_RG:
-				CompressBc5(src_mip_read, dest_mip_write, blocks, dest_mip_w);
-				break;
-
-			default:
-				RETURN_AFTER_ERROR_MSG("etcpak: Invalid or unsupported compression format.");
-				break;
-		}
+	const int last_level = mipmaps ? Image::get_image_required_mipmaps(width, height, encoder.format) : 0;
+	for (int i = 0; i <= last_level; i++) {
+		const int64_t offset = Image::get_image_mipmap_offset(width, height, encoder.format, i);
+		// etcpak writes whole 64-bit words.
+		RETURN_IF(offset % 8 != 0);
+		compress_level(encoder, *out_img, i, reinterpret_cast<uint64_t *>(blocks + offset));
 	}
 
-	// Replace original image with compressed one.
-	out_img->set_data(width, height, has_mipmaps, target_format, dest_data);
+	out_img->set_data(width, height, mipmaps, encoder.format, data);
 
 	print_verbose(vformat("etcpak: Encoding took %d ms.", OS::get_singleton()->get_ticks_msec() - start_time));
 }
