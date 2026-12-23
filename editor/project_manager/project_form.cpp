@@ -809,7 +809,9 @@ void ProjectForm::submit() {
 				}
 
 				String rel_path = name.trim_prefix(zip_root);
-				if (rel_path.is_empty()) { // Root.
+				if (orblit_unzip_name_escapes(rel_path)) { // Would write outside the project.
+					failed_files.push_back(rel_path);
+				} else if (rel_path.is_empty()) { // Root.
 				} else if (rel_path.ends_with("/")) { // Directory.
 					da->make_dir_recursive(path.path_join(rel_path));
 				} else { // File.

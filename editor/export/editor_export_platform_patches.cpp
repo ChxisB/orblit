@@ -89,6 +89,7 @@ public:
 			if (!name.begins_with(in_folder)) {
 				continue;
 			}
+			CONTINUE_IF_MSG(orblit_unzip_name_escapes(name), vformat("Skipping \"%s\": the name leads outside the target folder.", name));
 			const String relative = name.trim_prefix(in_folder).simplify_path();
 			if (!relative.is_empty()) {
 				RETURN_IF_ERROR(extract_entry(info, in_target_dir.path_join(relative)));

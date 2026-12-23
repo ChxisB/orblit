@@ -43,6 +43,11 @@ int orblit_unzip_locate_file(unzFile in_zip_file, const String &in_filepath, boo
 	return err;
 }
 
+bool orblit_unzip_name_escapes(const String &in_name) {
+	// Unpackers join a name to their folder, so only a ".." part leads out.
+	return in_name.replace_char('\\', '/').split("/").has("..");
+}
+
 //
 
 void *zipio_open(voidpf in_opaque, const char *in_fname, int in_mode) {

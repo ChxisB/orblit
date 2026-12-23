@@ -62,6 +62,7 @@ void ExportTemplateManager::_extract_template_zip(TemplateZipReader &in_zip, con
 		if (entry.path.ends_with("/")) {
 			continue;
 		}
+		CONTINUE_IF_MSG(orblit_unzip_name_escapes(entry.path), vformat("Skipping \"%s\": the name leads outside the target folder.", entry.path));
 		const String file_path = entry.path.simplify_path();
 		if (file_path.get_file().is_empty() || ExportTemplateRules::is_macos_junk(file_path.get_file())) {
 			continue;

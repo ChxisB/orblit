@@ -35,6 +35,9 @@ TEST_CASE("[Editor][ExportTemplateRules] A version needs three parts") {
 	CHECK_FALSE(is_valid_version("2.2"));
 	CHECK_FALSE(is_valid_version("stable"));
 	CHECK_FALSE(is_valid_version(""));
+	// The version names a folder, so it must not lead out of the templates folder.
+	CHECK_FALSE(is_valid_version(".."));
+	CHECK_FALSE(is_valid_version("../../escape"));
 }
 
 TEST_CASE("[Editor][ExportTemplateRules] The contents folder is the folder of the version file") {

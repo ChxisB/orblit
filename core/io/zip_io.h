@@ -13,6 +13,8 @@
 int orblit_unzip_get_current_file_info(unzFile in_zip_file, unz_file_info64 &out_file_info, String &out_filepath);
 // Try to locate the file in the archive specified by the filepath (works with large paths and Unicode).
 int orblit_unzip_locate_file(unzFile in_zip_file, const String &in_filepath, bool in_case_sensitive = true);
+// True when unpacking a name from an archive could write outside the target folder.
+[[nodiscard]] bool orblit_unzip_name_escapes(const String &in_name);
 
 //
 

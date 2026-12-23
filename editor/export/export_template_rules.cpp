@@ -18,7 +18,8 @@ bool is_macos_junk(const String &in_name) {
 }
 
 bool is_valid_version(const String &in_version) {
-	return in_version.get_slice_count(".") >= 3;
+	// The version names the folder the templates are unpacked into.
+	return in_version.get_slice_count(".") >= 3 && in_version.is_valid_filename() && in_version != "..";
 }
 
 String get_contents_dir(const String &in_version_file_path) {

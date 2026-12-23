@@ -111,6 +111,16 @@ TEST_CASE("[Editor][TemplateZipReader] An extracted file is written and gets the
 	CHECK_FALSE(write_extracted_file(TestUtils::get_temp_path("no_such_folder/file.bin"), to_bytes("x"), 0));
 }
 
+TEST_CASE("[ZipIO] Only a name with a \"..\" part leads outside the target folder") {
+	CHECK_FALSE(orblit_unzip_name_escapes("templates/ios/ios.zip"));
+	CHECK_FALSE(orblit_unzip_name_escapes("/leading/slash"));
+	CHECK_FALSE(orblit_unzip_name_escapes("dots..in/a..name"));
+	CHECK(orblit_unzip_name_escapes(".."));
+	CHECK(orblit_unzip_name_escapes("../up"));
+	CHECK(orblit_unzip_name_escapes("a/../../up"));
+	CHECK(orblit_unzip_name_escapes("..\\up"));
+}
+
 } //namespace TestExportTemplateZip
 
 #endif // TOOLS_ENABLED

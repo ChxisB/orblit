@@ -123,6 +123,7 @@ Error ExportTemplateManager::install_android_template_from_file(const String &in
 		if (!zip.get_entry(entry)) {
 			break;
 		}
+		CONTINUE_IF_MSG(orblit_unzip_name_escapes(entry.path), vformat("Skipping \"%s\": the name leads outside the target folder.", entry.path));
 
 		if (!entry.path.ends_with("/")) {
 			Vector<uint8_t> content;

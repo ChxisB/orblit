@@ -511,6 +511,7 @@ Error AndroidSDKManager::_extract_java_sdk(const String &in_file, const String &
 			if (file_path.is_empty()) {
 				continue;
 			}
+			CONTINUE_IF_MSG(orblit_unzip_name_escapes(file_path), vformat("Skipping \"%s\": the name leads outside the target folder.", file));
 
 			String output_file = in_target_path.path_join(file_path);
 			err = da->make_dir_recursive(output_file.get_base_dir());
