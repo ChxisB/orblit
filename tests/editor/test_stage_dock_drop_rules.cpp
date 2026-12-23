@@ -14,6 +14,8 @@ TEST_FORCE_LINK(test_stage_dock_drop_rules)
 namespace TestStageDockDropRules {
 
 using namespace StageDropRules;
+// The AI scene tools have a global type of the same name.
+using Placement = StageDropRules::Placement;
 
 // Root holds A, B, C and D. Root owns A, B and D. C has no owner, so the tree does not list it.
 struct Row {

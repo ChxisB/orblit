@@ -64,7 +64,7 @@ void renumber(Vector<int> &indices, const Vector<uint32_t> &remap) {
 	MeshTools::remap_indices(data, Span<uint32_t>(data, indices.size()), remap);
 }
 
-struct Skin final {
+struct SkinWeights final {
 	const int *bones = nullptr;
 	const float *weights = nullptr;
 	// Bone and weight pairs for each vertex.
@@ -72,7 +72,7 @@ struct Skin final {
 };
 
 // Puts vertices in their posed place, so that simplification judges the shape as it is seen.
-bool pose_vertices(Vector<Vector3> &vertices, const Skin &skin, const LocalVector<Transform3D> &transform_array) {
+bool pose_vertices(Vector<Vector3> &vertices, const SkinWeights &skin, const LocalVector<Transform3D> &transform_array) {
 	const Vector<Vector3> rest = vertices;
 	Vector3 *posed = vertices.ptrw();
 	for (int vertex = 0; vertex < rest.size(); vertex++) {
@@ -359,7 +359,7 @@ bool ImporterMesh::_generate_surface_lods(Surface &r_surface, const PackedInt32A
 	}
 
 	const bool deformable = bones.size() > 0 || blend_shapes.size() > 0;
-	const Skin skin{ bones.ptr(), weights.ptr(), r_surface.flags & Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS ? 8 : 4 };
+	const SkinWeights skin{ bones.ptr(), weights.ptr(), r_surface.flags & Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS ? 8 : 4 };
 	// Skin data too short for every vertex cannot pose the mesh.
 	const bool skinned = !bones.is_empty() && bones.size() >= vertex_count * skin.influences && weights.size() >= vertex_count * skin.influences;
 	if (skinned && !in_bones.is_empty() && !pose_vertices(vertices, skin, in_bones)) {
