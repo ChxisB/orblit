@@ -7,6 +7,7 @@ TEST_FORCE_LINK(test_editor_inspector_look)
 
 #ifdef TOOLS_ENABLED
 
+#include "core/config/project_settings.h"
 #include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_property_name_processor.h"
@@ -18,6 +19,7 @@ TEST_FORCE_LINK(test_editor_inspector_look)
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 #include "scene/ui/check_button.h"
+#include "scene/ui/flow_container.h"
 #include "scene/ui/panel_container.h"
 #include "tests/click_helpers.h"
 
@@ -193,6 +195,109 @@ TEST_CASE("[Editor] The foot of the Inspector offers a note") {
 	const Inspected shown(material.ptr());
 
 	CHECK(TestClicks::find_button(shown.inspector, "Note") != nullptr);
+}
+
+// Names one render layer for as long as a test runs.
+class NamedLayer {
+	const String setting = "layer_names/spatial_render/layer_3";
+	const Variant before = ProjectSettings::get_singleton()->get_setting(setting, "");
+
+public:
+	explicit NamedLayer(const String &in_name) { ProjectSettings::get_singleton()->set_setting(setting, in_name); }
+	~NamedLayer() { ProjectSettings::get_singleton()->set_setting(setting, before); }
+};
+
+// A 3D render layer row on its own, keeping its value on a plain object. A row
+// that edits an entity needs the running editor.
+class LayerRow {
+	Object *holder = heap_new(Object);
+
+public:
+	EditorPropertyLayers *row = heap_new(EditorPropertyLayers);
+
+	explicit LayerRow(uint32_t in_value) {
+		holder->set_meta("layers", in_value);
+		row->set_object_and_property(holder, "metadata/layers");
+		row->connect("property_changed", Callable(holder, "set").unbind(2));
+		row->setup(EditorPropertyLayers::LAYER_RENDER_SPATIAL);
+		Stage::get_singleton()->get_root()->add_child(row);
+		row->update_property();
+	}
+
+	~LayerRow() {
+		heap_delete(row);
+		heap_delete(holder);
+	}
+
+	uint32_t value() const {
+		return holder->get_meta("layers");
+	}
+
+	void show(uint32_t in_value) {
+		holder->set_meta("layers", in_value);
+		row->update_property();
+	}
+};
+
+// What the chips of a layer row read, in order. The add button comes last and has no words.
+static Vector<String> chip_texts(const Entity *in_row) {
+	const HFlowContainer *chips = TestClicks::find_first<HFlowContainer>(in_row);
+	Vector<String> texts;
+	for (int i = 0; chips != nullptr && i < chips->get_child_count() - 1; i++) {
+		texts.push_back(Object::cast_to<Button>(chips->get_child(i))->get_text());
+	}
+	return texts;
+}
+
+static void press_disc(EditorPropertyLayersGrid *in_grid, int in_layer) {
+	Ref<InputEventMouseButton> button;
+	button.instantiate();
+	button->set_button_index(MouseButton::LEFT);
+	button->set_position(in_grid->get_dot_rect(in_layer).get_center());
+	button->set_pressed(true);
+	in_grid->gui_input(button);
+	button->set_pressed(false);
+	in_grid->gui_input(button);
+}
+
+TEST_CASE("[Editor] A layer row names the layers that are on") {
+	const NamedLayer lights("Lights");
+	LayerRow shown(0b101);
+	CHECK(chip_texts(shown.row) == Vector<String>({ "Layer 1", "Lights" }));
+
+	shown.show(0b111110);
+	CHECK(chip_texts(shown.row) == Vector<String>({ "Layer 2", "Lights", "Layer 4", "Layer 5", "+1" }));
+
+	shown.show(0);
+	CHECK(chip_texts(shown.row).is_empty());
+	CHECK(TestClicks::find_button(shown.row, "Add layer") != nullptr);
+}
+
+TEST_CASE("[Editor] A numbered disc sets and clears its layer") {
+	const LayerRow shown(1);
+	EditorPropertyLayersGrid *grid = TestClicks::find_first<EditorPropertyLayersGrid>(shown.row);
+	REQUIRE(grid != nullptr);
+
+	press_disc(grid, 11);
+	CHECK(shown.value() == ((1u << 11) | 1u));
+	CHECK(chip_texts(shown.row) == Vector<String>({ "Layer 1", "Layer 12" }));
+
+	press_disc(grid, 11);
+	CHECK(shown.value() == 1u);
+}
+
+TEST_CASE("[Editor] All and None change only the listed layers") {
+	const LayerRow shown(0xffffffffu);
+	Button *all = TestClicks::find_button(shown.row, "All");
+	Button *none = TestClicks::find_button(shown.row, "None");
+	REQUIRE(all != nullptr);
+	REQUIRE(none != nullptr);
+
+	// Every bit starts on. 3D rendering lists 20 of them.
+	none->emit_signal("pressed");
+	CHECK(shown.value() == 0xfff00000u);
+	all->emit_signal("pressed");
+	CHECK(shown.value() == 0xffffffffu);
 }
 
 } // namespace TestEditorInspectorLook

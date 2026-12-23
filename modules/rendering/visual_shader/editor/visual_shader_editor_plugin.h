@@ -32,6 +32,7 @@ class OptionButton;
 class PopupPanel;
 class RichTextLabel;
 class ShaderMaterial;
+class TextureButton;
 class Tree;
 
 class VisualShaderEditor;

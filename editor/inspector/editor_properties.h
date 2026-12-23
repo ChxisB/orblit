@@ -15,9 +15,13 @@ class EditorLocaleDialog;
 class EditorResourcePicker;
 class EditorSpinSlider;
 class EditorVariantTypePopupMenu;
+class HFlowContainer;
+class Label;
+class LineEdit;
+class PopupMenu;
+class PopupPanel;
 class StageDialog;
 class TextEdit;
-class TextureButton;
 
 struct EditorPropertyRangeHint {
 	bool or_greater = true;
@@ -290,11 +294,6 @@ class EditorPropertyLayersGrid : public Control {
 	ORBLIT_CLASS(EditorPropertyLayersGrid, Control);
 
 private:
-	Vector<Rect2> flag_rects;
-	Rect2 expand_rect;
-	bool expand_hovered = false;
-	bool expanded = false;
-	int expansion_rows = 0;
 	const uint32_t HOVERED_INDEX_NONE = UINT32_MAX;
 	uint32_t hovered_index = HOVERED_INDEX_NONE;
 	bool dragging = false;
@@ -302,15 +301,13 @@ private:
 	bool read_only = false;
 	int renamed_layer_index = -1;
 	PopupMenu *layer_rename = nullptr;
-	ConfirmationDialog *rename_dialog = nullptr;
-	LineEdit *rename_dialog_text = nullptr;
 
+	int _get_dots_per_row() const;
+	uint32_t _get_dot_at(const Point2 &in_position) const;
 	void _rename_pressed(int in_menu);
-	void _rename_operation_confirm();
-	void _update_hovered(const Vector2 &in_position);
+	void _update_hovered(const Point2 &in_position);
 	void _on_hover_exit();
 	void _update_flag(bool in_replace_arg);
-	Size2 get_grid_size() const;
 
 protected:
 	void _notification(int in_what);
@@ -320,9 +317,9 @@ public:
 	uint32_t value = 0;
 	int layer_group_size = 0;
 	uint32_t layer_count = 0;
-	Vector<String> names;
 	Vector<String> tooltips;
 
+	[[nodiscard]] Rect2 get_dot_rect(int in_layer) const;
 	void set_read_only(bool in_read_only);
 	virtual Size2 get_minimum_size() const override;
 	virtual String get_tooltip(const Point2 &in_pos_arg) const override;
@@ -331,6 +328,7 @@ public:
 	EditorPropertyLayersGrid();
 };
 
+// The row names the layers that are on. A picker of numbered discs sets the rest.
 class EditorPropertyLayers : public EditorProperty {
 	ORBLIT_CLASS(EditorPropertyLayers, EditorProperty);
 
@@ -346,15 +344,32 @@ public:
 	};
 
 private:
+	HFlowContainer *chips = nullptr;
+	Button *add_button = nullptr;
+	PopupPanel *picker = nullptr;
+	Label *picker_title = nullptr;
+	Label *picker_hint = nullptr;
 	EditorPropertyLayersGrid *grid = nullptr;
-	void _grid_changed(uint32_t in_grid);
+	Label *summary = nullptr;
+	ConfirmationDialog *rename_dialog = nullptr;
+	LineEdit *rename_dialog_text = nullptr;
+	int renamed_layer_index = 0;
+	Vector<String> names;
 	String basename;
 	LayerType layer_type;
-	PopupMenu *layers = nullptr;
-	TextureButton *button = nullptr;
 
-	void _button_pressed();
-	void _menu_pressed(int in_menu);
+	void _build_picker();
+	void _build_picker_actions(Control *in_column);
+	void _build_rename_dialog();
+	void _show_value(uint32_t in_value);
+	void _show_chips(uint32_t in_value);
+	void _add_chip(Button *in_chip, const String &in_tooltip);
+	void _open_picker();
+	void _set_listed_layers(bool in_on);
+	void _edit_names();
+	void _rename_requested(int in_layer);
+	void _rename_confirmed();
+	void _grid_changed(uint32_t in_grid);
 	void _refresh_names();
 
 protected:
@@ -364,7 +379,6 @@ protected:
 public:
 	void setup(LayerType in_layer_type);
 	void set_layer_name(int in_index, const String &in_name_arg);
-	String get_layer_name(int in_index) const;
 	virtual void update_property() override;
 	EditorPropertyLayers();
 };
