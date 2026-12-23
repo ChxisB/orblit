@@ -3,232 +3,188 @@
 
 #pragma once
 
-#include "scene/spatial/physics/physics_body_spatial.h"
 #include "scene/spatial/physics/rigid_body_spatial.h"
 
 class VehicleBody3D;
 
+// A sprung ray that carries part of a VehicleBody3D. It is not a physics body itself.
 class VehicleWheel3D : public Entity3D {
 	ORBLIT_CLASS(VehicleWheel3D, Entity3D);
 
 	friend class VehicleBody3D;
 
-	struct WheelXform {
+	struct Contact {
+		Vector3 ray_start;
+		Vector3 down;
+		Vector3 axle;
+		Vector3 point;
+		Vector3 normal;
+		real_t suspension_length = 0.0;
+		PhysicsBody3D *ground = nullptr;
+		bool touching = false;
+	} contact;
+
+	struct Pose {
 		Vector3 up;
 		Vector3 right;
 		Vector3 origin;
 		real_t steering = 0;
 	};
 
-	class FTIData {
-		real_t curr_rotation = 0;
-		real_t curr_rotation_delta = 0;
+	// The pose of the last two physics steps, so that frames in between can blend them.
+	class Interpolation {
+		Pose previous;
+		Pose current;
+		real_t angle = 0;
+		real_t angle_delta = 0;
+		bool started = false;
+		bool snap_queued = false;
 
 	public:
-		WheelXform curr;
-		WheelXform prev;
+		void step(const Pose &p_pose);
+		void rotate(real_t p_delta);
+		void pump();
+		void queue_snap() { snap_queued = true; }
+		// False before the first physics step, when there is nothing to draw.
+		[[nodiscard]] bool blend(real_t p_fraction, Transform3D &r_transform) const;
+	} interpolation;
 
-		// If a wheel is added on a frame, the xform will not be set until it has been physics updated at least once.
-		bool unset = true;
-		bool reset_queued = false;
+	Transform3D world_transform;
+	// Where the wheel was placed under the chassis, in chassis space.
+	Vector3 mount_point;
+	Vector3 mount_down;
+	Vector3 mount_axle;
 
-		void rotate(real_t in_delta_arg) {
-			curr_rotation += in_delta_arg;
-			curr_rotation_delta = in_delta_arg;
-
-			// Wrap rotation to prevent float error.
-			double wrapped = Math::fmod(curr_rotation + Math::PI, Math::TAU);
-			if (wrapped < 0) {
-				wrapped += Math::TAU;
-			}
-			curr_rotation = wrapped - Math::PI;
-		}
-
-		void pump() {
-			prev = curr;
-			curr_rotation_delta = 0;
-		}
-		void update_world_xform(Transform3D &out_xform, real_t in_interpolation_fraction);
-	} fti_data;
-
-	Transform3D m_worldTransform;
-	Transform3D local_xform;
-	bool engine_traction = false;
+	real_t radius = 0.5;
+	real_t rest_length = 0.15;
+	real_t travel = 0.2;
+	real_t stiffness = 5.88;
+	real_t compression_damping = 0.83;
+	real_t relaxation_damping = 0.88;
+	real_t max_suspension_force = 6000.0;
+	real_t friction_slip = 10.5;
+	real_t roll_influence = 0.1;
+	bool traction = false;
 	bool steers = false;
 
-	Vector3 m_chassisConnectionPointCS; //const
-	Vector3 m_wheelDirectionCS; //const
-	Vector3 m_wheelAxleCS; // const or modified by steering
+	real_t engine_force = 0.0;
+	real_t brake = 0.0;
+	real_t steering = 0.0;
 
-	real_t m_suspensionRestLength = 0.15;
-	real_t m_maxSuspensionTravel = 0.2;
-	real_t m_wheelRadius = 0.5;
+	// Results of the last physics step.
+	real_t spin_angle = 0.0;
+	real_t spin_delta = 0.0;
+	real_t rpm = 0.0;
+	real_t skid = 0.0;
+	real_t suspension_force = 0.0;
+	real_t suspension_velocity = 0.0;
+	real_t inverse_contact_dot = 1.0;
 
-	real_t m_suspensionStiffness = 5.88;
-	real_t m_wheelsDampingCompression = 0.83;
-	real_t m_wheelsDampingRelaxation = 0.88;
-	real_t m_frictionSlip = 10.5;
-	real_t m_maxSuspensionForce = 6000.0;
-	bool m_bIsFrontWheel = false;
-
-	VehicleBody3D *body = nullptr;
-
-	//btVector3	m_wheelAxleCS; // const or modified by steering ?
-
-	real_t m_steering = 0.0;
-	real_t m_rotation = 0.0;
-	real_t m_deltaRotation = 0.0;
-	real_t m_rpm = 0.0;
-	real_t m_rollInfluence = 0.1;
-	real_t m_engineForce = 0.0;
-	real_t m_brake = 0.0;
-
-	real_t m_clippedInvContactDotSuspension = 1.0;
-	real_t m_suspensionRelativeVelocity = 0.0;
-	//calculated by suspension
-	real_t m_wheelsSuspensionForce = 0.0;
-	real_t m_skidInfo = 0.0;
-
-	struct RaycastInfo {
-		//set by raycaster
-		Vector3 m_contactNormalWS; //contactnormal
-		Vector3 m_contactPointWS; //raycast hitpoint
-		real_t m_suspensionLength = 0.0;
-		Vector3 m_hardPointWS; //raycast starting point
-		Vector3 m_wheelDirectionWS; //direction in worldspace
-		Vector3 m_wheelAxleWS; // axle in worldspace
-		bool m_isInContact = false;
-		PhysicsBody3D *m_groundObject = nullptr; //could be general void* ptr
-	} m_raycastInfo;
-
-	void _update(PhysicsDirectBodyState3D *s);
+	void _attach(VehicleBody3D *p_body);
+	void _aim(const Transform3D &p_chassis);
+	void _place(const Transform3D &p_chassis, bool p_interpolated);
+	void _roll(PhysicsDirectBodyState3D *p_state, bool p_interpolated);
 
 protected:
 	void _notification(int in_what);
 	static void register_members();
 
 public:
-	void set_radius(real_t in_radius);
-	real_t get_radius() const;
+	void set_radius(real_t p_radius);
+	real_t get_radius() const { return radius; }
 
-	void set_suspension_rest_length(real_t in_length_arg);
-	real_t get_suspension_rest_length() const;
+	void set_suspension_rest_length(real_t p_length);
+	real_t get_suspension_rest_length() const { return rest_length; }
 
-	void set_suspension_travel(real_t in_length_arg);
-	real_t get_suspension_travel() const;
+	void set_suspension_travel(real_t p_length) { travel = p_length; }
+	real_t get_suspension_travel() const { return travel; }
 
-	void set_suspension_stiffness(real_t in_value);
-	real_t get_suspension_stiffness() const;
+	void set_suspension_stiffness(real_t p_stiffness) { stiffness = p_stiffness; }
+	real_t get_suspension_stiffness() const { return stiffness; }
 
-	void set_suspension_max_force(real_t in_value);
-	real_t get_suspension_max_force() const;
+	void set_suspension_max_force(real_t p_force) { max_suspension_force = p_force; }
+	real_t get_suspension_max_force() const { return max_suspension_force; }
 
-	void set_damping_compression(real_t in_value);
-	real_t get_damping_compression() const;
+	void set_damping_compression(real_t p_damping) { compression_damping = p_damping; }
+	real_t get_damping_compression() const { return compression_damping; }
 
-	void set_damping_relaxation(real_t in_value);
-	real_t get_damping_relaxation() const;
+	void set_damping_relaxation(real_t p_damping) { relaxation_damping = p_damping; }
+	real_t get_damping_relaxation() const { return relaxation_damping; }
 
-	void set_friction_slip(real_t in_value);
-	real_t get_friction_slip() const;
+	void set_friction_slip(real_t p_slip) { friction_slip = p_slip; }
+	real_t get_friction_slip() const { return friction_slip; }
 
-	void set_use_as_traction(bool in_enable);
-	bool is_used_as_traction() const;
+	void set_roll_influence(real_t p_influence) { roll_influence = p_influence; }
+	real_t get_roll_influence() const { return roll_influence; }
 
-	void set_use_as_steering(bool in_enabled);
-	bool is_used_as_steering() const;
+	void set_use_as_traction(bool p_enable) { traction = p_enable; }
+	bool is_used_as_traction() const { return traction; }
 
-	bool is_in_contact() const;
+	void set_use_as_steering(bool p_enable) { steers = p_enable; }
+	bool is_used_as_steering() const { return steers; }
 
-	Vector3 get_contact_point() const;
+	void set_engine_force(real_t p_force) { engine_force = p_force; }
+	real_t get_engine_force() const { return engine_force; }
 
-	Vector3 get_contact_normal() const;
+	void set_brake(real_t p_brake) { brake = p_brake; }
+	real_t get_brake() const { return brake; }
 
-	Entity3D *get_contact_body() const;
+	void set_steering(real_t p_angle) { steering = p_angle; }
+	real_t get_steering() const { return steering; }
 
-	void set_roll_influence(real_t in_value);
-	real_t get_roll_influence() const;
+	bool is_in_contact() const { return contact.touching; }
+	Vector3 get_contact_point() const { return contact.point; }
+	Vector3 get_contact_normal() const { return contact.normal; }
+	Entity3D *get_contact_body() const { return contact.ground; }
 
-	real_t get_skidinfo() const;
-
-	real_t get_rpm() const;
-
-	void set_engine_force(real_t in_engine_force);
-	real_t get_engine_force() const;
-
-	void set_brake(real_t in_brake);
-	real_t get_brake() const;
-
-	void set_steering(real_t in_steering);
-	real_t get_steering() const;
+	real_t get_skidinfo() const { return skid; }
+	real_t get_rpm() const { return rpm; }
 
 	PackedStringArray get_configuration_warnings() const override;
 
 	VehicleWheel3D();
 };
 
+// A rigid body driven by ray wheels instead of wheel colliders.
 class VehicleBody3D : public RigidBody3D {
 	ORBLIT_CLASS(VehicleBody3D, RigidBody3D);
 
-	real_t engine_force = 0.0;
-	real_t brake = 0.0;
+	friend class VehicleWheel3D;
 
-	real_t m_pitchControl = 0.0;
-	real_t m_steeringValue = 0.0;
-	real_t m_currentVehicleSpeedKmHour = 0.0;
-
+	Vector<VehicleWheel3D *> wheels;
 	HashSet<RID> exclude;
 
-	Vector<Vector3> m_forwardWS;
-	Vector<Vector3> m_axle;
-	Vector<real_t> m_forwardImpulse;
-	Vector<real_t> m_sideImpulse;
+	real_t engine_force = 0.0;
+	real_t brake = 0.0;
+	real_t steering = 0.0;
 
-	struct btVehicleWheelContactPoint {
-		PhysicsDirectBodyState3D *m_s = nullptr;
-		PhysicsBody3D *m_body1 = nullptr;
-		Vector3 m_frictionPositionWorld;
-		Vector3 m_frictionDirectionWorld;
-		real_t m_jacDiagABInv = 0.0;
-		real_t m_maxImpulse = 0.0;
-
-		btVehicleWheelContactPoint(PhysicsDirectBodyState3D *s, PhysicsBody3D *body1, const Vector3 &frictionPosWorld, const Vector3 &frictionDirectionWorld, real_t maxImpulse);
-	};
-
-	void _resolve_single_bilateral(PhysicsDirectBodyState3D *s, const Vector3 &pos1, PhysicsBody3D *body2, const Vector3 &pos2, const Vector3 &normal, real_t &impulse, const real_t in_rollInfluence);
-	real_t _calc_rolling_friction(btVehicleWheelContactPoint &contactPoint);
-
-	void _update_friction(PhysicsDirectBodyState3D *s);
-	void _update_suspension(PhysicsDirectBodyState3D *s);
-	real_t _ray_cast(int in_idx_arg, PhysicsDirectBodyState3D *s);
-	void _update_wheel_transform(VehicleWheel3D &wheel, PhysicsDirectBodyState3D *s);
-	void _update_wheel(int in_idx_arg, PhysicsDirectBodyState3D *s);
+	void _cast_wheel(VehicleWheel3D &p_wheel, PhysicsDirectBodyState3D *p_state);
+	void _apply_suspension(PhysicsDirectBodyState3D *p_state);
+	void _apply_friction(PhysicsDirectBodyState3D *p_state);
+	static real_t _side_impulse(PhysicsDirectBodyState3D *p_state, const VehicleWheel3D &p_wheel, const Vector3 &p_axle, real_t p_chassis_mass);
+	static real_t _drive_impulse(PhysicsDirectBodyState3D *p_state, const VehicleWheel3D &p_wheel, const Vector3 &p_forward);
 
 	void _update_process_mode();
+	void _blend_wheels();
 
-	friend class VehicleWheel3D;
-	Vector<VehicleWheel3D *> wheels;
-
-	static void register_members();
-
-	static void _body_state_changed_callback(void *in_instance, PhysicsDirectBodyState3D *in_state_arg);
-	virtual void _body_state_changed(PhysicsDirectBodyState3D *in_state_arg) override;
+	void _body_state_changed(PhysicsDirectBodyState3D *p_state) override;
 
 protected:
 	void _notification(int in_what);
+	static void register_members();
 
-	virtual void _physics_interpolated_changed() override;
-	virtual void fti_pump_xform() override;
+	void _physics_interpolated_changed() override;
+	void fti_pump_xform() override;
 
 public:
-	void set_engine_force(real_t in_engine_force);
-	real_t get_engine_force() const;
+	void set_engine_force(real_t p_force);
+	real_t get_engine_force() const { return engine_force; }
 
-	void set_brake(real_t in_brake);
-	real_t get_brake() const;
+	void set_brake(real_t p_brake);
+	real_t get_brake() const { return brake; }
 
-	void set_steering(real_t in_steering);
-	real_t get_steering() const;
+	void set_steering(real_t p_angle);
+	real_t get_steering() const { return steering; }
 
 	VehicleBody3D();
 };
