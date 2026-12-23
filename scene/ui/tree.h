@@ -953,6 +953,10 @@ private:
 		Ref<StyleBox> custom_button_hover;
 		Ref<StyleBox> custom_button_pressed;
 
+		Ref<StyleBox> icon_chip;
+		Ref<StyleBox> icon_chip_selected;
+		Color icon_chip_selected_modulate;
+
 		Color title_button_color;
 
 		Ref<Texture2D> checked;
