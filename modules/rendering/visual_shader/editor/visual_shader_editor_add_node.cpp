@@ -20,8 +20,6 @@ struct VisualShaderEditor::NewNodeInfo {
 	Ref<VisualShaderNode> vsnode;
 	VisualShaderNodeExpression *expression = nullptr;
 	bool is_reroute = false;
-	// Set by either connection step and read by the other one, as the old single function did.
-	bool created_expression_port = false;
 };
 
 Ref<VisualShaderNode> VisualShaderEditor::_instantiate_option(const AddOption &in_option, const Vector<Variant> &in_ops) {
@@ -212,15 +210,15 @@ void VisualShaderEditor::_queue_link_from_existing(NewNodeInfo &io_node) {
 	const Ref<VisualShaderNode> &vsnode = io_node.vsnode;
 	const VisualShaderNode::PortType output_type = edited_shader_graph->get_node(from_node)->get_output_port_type(from_slot);
 
-	if (io_node.expression && io_node.expression->is_editable()) {
+	const bool added_port = io_node.expression && io_node.expression->is_editable();
+	if (added_port) {
 		io_node.expression->add_input_port(0, output_type, "input0");
-		io_node.created_expression_port = true;
 	}
-	if (vsnode->get_input_port_count() <= 0 && !io_node.created_expression_port) {
+	if (vsnode->get_input_port_count() <= 0 && !added_port) {
 		return;
 	}
 
-	if (io_node.created_expression_port) {
+	if (added_port) {
 		_queue_connection(io_node.type, { from_node, from_slot, io_node.id, 0 }, true);
 	} else {
 		// The default input port wins, else the first port that accepts the type.
@@ -259,37 +257,35 @@ void VisualShaderEditor::_queue_link_from_existing(NewNodeInfo &io_node) {
 
 // Connects the first output port of the new node that fits the input port that was dragged from.
 void VisualShaderEditor::_queue_link_to_existing(NewNodeInfo &io_node) {
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
 	const Ref<VisualShaderNode> &vsnode = io_node.vsnode;
 	VisualShaderNodeExpression *expression = io_node.expression;
 	const VisualShaderNode::PortType input_type = edited_shader_graph->get_node(to_node)->get_input_port_type(to_slot);
 
-	if (expression && expression->is_editable() && input_type != VisualShaderNode::PORT_TYPE_SAMPLER) {
+	const bool added_port = expression && expression->is_editable() && input_type != VisualShaderNode::PORT_TYPE_SAMPLER;
+	if (added_port) {
 		expression->add_output_port(0, input_type, "output0");
 		expression->set_expression(VisualShaderEditorRules::default_expression_for(input_type));
 		expression->set_size(Size2(500 * EDSCALE, 200 * EDSCALE));
-		io_node.created_expression_port = true;
 	}
-	if (vsnode->get_output_port_count() <= 0 && !io_node.created_expression_port) {
+	if (vsnode->get_output_port_count() <= 0 && !added_port) {
 		return;
 	}
 
-	if (io_node.created_expression_port) {
+	if (added_port) {
 		_queue_connection(io_node.type, { io_node.id, 0, to_node, to_slot }, true);
 		return;
 	}
 
 	// Port fitting below asks the input node for its mode and type, so they are set first.
-	if (VisualShaderNodeInput *input = Object::cast_to<VisualShaderNodeInput>(vsnode.ptr())) {
+	// Inside a group they are set when the node is made.
+	VisualShaderNodeInput *input = Object::cast_to<VisualShaderNodeInput>(vsnode.ptr());
+	if (input && !_is_editing_group()) {
 		input->set_shader_mode(visual_shader->get_mode());
 		input->set_shader_type(get_current_shader_type());
 	}
 	for (int i = 0; i < vsnode->get_output_port_count(); i++) {
 		if (edited_shader_graph->is_port_types_compatible(vsnode->get_output_port_type(i), input_type) || io_node.is_reroute) {
-			undo_redo->add_do_method(edited_shader_graph.ptr(), "connect_nodes", io_node.id, i, to_node, to_slot);
-			undo_redo->add_undo_method(visual_shader.ptr(), "disconnect_nodes", io_node.type, io_node.id, i, to_node, to_slot);
-			undo_redo->add_do_method(graph_plugin.ptr(), "connect_nodes", io_node.type, io_node.id, i, to_node, to_slot);
-			undo_redo->add_undo_method(graph_plugin.ptr(), "disconnect_nodes", io_node.type, io_node.id, i, to_node, to_slot);
+			_queue_connection(io_node.type, { io_node.id, i, to_node, to_slot }, true);
 			break;
 		}
 	}

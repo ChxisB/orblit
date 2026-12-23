@@ -77,7 +77,9 @@ void VisualShaderEditor::_dup_copy_nodes(int in_type_arg, List<CopyItem> &out_it
 		}
 	}
 
-	selection_center /= (float)out_items.size();
+	if (!out_items.is_empty()) {
+		selection_center /= (float)out_items.size();
+	}
 }
 
 // Builds the node that goes into the graph. The size and the ports are not stored as properties, so they are set by undo steps.
@@ -165,7 +167,7 @@ void VisualShaderEditor::_dup_paste_nodes(int in_type_arg, List<CopyItem> &out_i
 	// A node joins the copy of its frame when the frame was copied too. Otherwise it keeps the old frame id.
 	for (const CopyItem &entry : out_items) {
 		const int old_frame_id = entry.node->get_frame();
-		if (old_frame_id == -1) {
+		if (old_frame_id == -1 || !new_id_of.has(entry.id)) {
 			continue;
 		}
 		const int new_frame_id = new_id_of.has(old_frame_id) ? new_id_of[old_frame_id] : old_frame_id;
@@ -184,14 +186,9 @@ void VisualShaderEditor::_dup_paste_nodes(int in_type_arg, List<CopyItem> &out_i
 		history->add_undo_method(graph_plugin.ptr(), "disconnect_nodes", type, from_id, link.from_port, to_id, link.to_port);
 	}
 
-	next_id = first_new_id;
-	for (const CopyItem &entry : out_items) {
-		if (entry.disabled) {
-			continue;
-		}
-		history->add_undo_method(edited_shader_graph.ptr(), "remove_node", next_id);
-		history->add_undo_method(graph_plugin.ptr(), "remove_node", type, next_id, false);
-		next_id++;
+	for (int id = first_new_id; id < next_id; id++) {
+		history->add_undo_method(edited_shader_graph.ptr(), "remove_node", id);
+		history->add_undo_method(graph_plugin.ptr(), "remove_node", type, id, false);
 	}
 	history->commit_action();
 

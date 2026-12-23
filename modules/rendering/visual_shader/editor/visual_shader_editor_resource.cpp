@@ -478,7 +478,8 @@ void VisualShaderEditor::_update_custom_script(const Ref<Script> &in_script) {
 	probe.instantiate();
 	probe->set_script(in_script);
 
-	if (!probe->is_available(visual_shader->get_mode(), get_current_shader_type())) {
+	// No shader is open while a group resource is edited on its own.
+	if (visual_shader.is_valid() && !probe->is_available(visual_shader->get_mode(), get_current_shader_type())) {
 		// The script cannot run in this shader mode, so its entry leaves the list.
 		for (int i = 0; i < add_options.size(); i++) {
 			if (add_options[i].is_custom && add_options[i].script == in_script) {
@@ -506,10 +507,12 @@ void VisualShaderEditor::_update_custom_script(const Ref<Script> &in_script) {
 		entry.category = data["category"];
 		entry.highend = data["highend"];
 
-		int first_type = 0;
-		int end_type = 0;
-		_get_current_mode_limits(first_type, end_type);
-		nodes_changed = refresh_script_nodes(edited_shader_graph, graph_plugin.ptr(), in_script, first_type, end_type);
+		if (visual_shader.is_valid()) {
+			int first_type = 0;
+			int end_type = 0;
+			_get_current_mode_limits(first_type, end_type);
+			nodes_changed = refresh_script_nodes(edited_shader_graph, graph_plugin.ptr(), in_script, first_type, end_type);
+		}
 		break;
 	}
 
@@ -518,14 +521,13 @@ void VisualShaderEditor::_update_custom_script(const Ref<Script> &in_script) {
 	}
 
 	// Saving several scripts in a row must not refresh the menu or the shader once per script.
-	// The flags are meant to be cleared by the deferred calls. Those calls are not queued here.
 	if (!_block_update_options_menu) {
 		_block_update_options_menu = true;
-		member_callable(this, &VisualShaderEditor::_update_options_menu_deferred);
+		member_callable(this, &VisualShaderEditor::_update_options_menu_deferred).call_deferred();
 	}
 	if (nodes_changed && !_block_rebuild_shader) {
 		_block_rebuild_shader = true;
-		member_callable(this, &VisualShaderEditor::_rebuild_shader_deferred);
+		member_callable(this, &VisualShaderEditor::_rebuild_shader_deferred).call_deferred();
 	}
 }
 

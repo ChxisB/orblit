@@ -249,14 +249,14 @@ public:
 			return;
 		}
 
+		const Ref<VisualShaderNode> current = editor->get_shader_graph()->get_node(node_id);
+		RETURN_IF(current.is_null());
+
 		EditorUndoRedoManager *history = EditorUndoRedoManager::get_singleton();
 		updating = true;
 		editor->_vs_create_action(vformat(TTR("Edit Visual Property: %s"), in_property), UndoRedo::MERGE_ENDS);
 		history->add_do_property(node.ptr(), in_property, in_value);
 		history->add_undo_property(node.ptr(), in_property, node->get(in_property));
-
-		const Ref<VisualShaderNode> current = editor->get_shader_graph()->get_node(node_id);
-		RETURN_IF(current.is_null());
 
 		const List<ShaderGraph::Connection> cut_links = _links_past_ports(current, in_property, in_value);
 		_queue_link_cuts(history, cut_links);
