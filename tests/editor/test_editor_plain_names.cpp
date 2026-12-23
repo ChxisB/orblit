@@ -101,13 +101,16 @@ TEST_CASE("[Editor] Material and sky settings read in plain words") {
 TEST_CASE("[Editor] Settings paths say 3D and 2D") {
 	EditorPropertyNameProcessor *names = heap_new(EditorPropertyNameProcessor);
 	const EditorPropertyNameProcessor::Style shown = EditorPropertyNameProcessor::STYLE_CAPITALIZED;
-	CHECK(names->process_name("spatial", shown) == "3D");
-	CHECK(names->process_name("planar", shown) == "2D");
+	CHECK(names->process_name("spatial", shown, "editors/spatial/freelook") == "3D");
+	CHECK(names->process_name("planar", shown, "rendering/planar/snap") == "2D");
 	CHECK(names->process_name("spatial_render", shown) == "3D Render");
 	CHECK(names->process_name("msaa_spatial", shown) == "MSAA 3D");
 	CHECK(names->process_name("spatial", EditorPropertyNameProcessor::STYLE_RAW) == "spatial");
 	// A whole part is renamed, never a word inside one.
 	CHECK(names->process_name("spatial_entity", shown) == "Spatial Entity");
+	// A script variable can be called either. It keeps its own name.
+	CHECK(names->process_name("planar", shown, "planar") == "Planar");
+	CHECK(names->process_name("spatial", shown) == "Spatial");
 	heap_delete(names);
 }
 
@@ -120,7 +123,7 @@ TEST_CASE("[Editor] Every plain heading is for a group the engine has") {
 }
 
 // Where the Inspector puts a setting and what it writes beside it.
-class Headings {
+class Headings final {
 	String group;
 	String group_prefix;
 	String subgroup;
