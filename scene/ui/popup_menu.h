@@ -239,6 +239,7 @@ class PopupMenu : public Popup {
 	struct ThemeCache {
 		Ref<StyleBox> panel_style;
 		Ref<StyleBox> hover_style;
+		Ref<StyleBox> checked_row_style;
 
 		Ref<StyleBox> separator_style;
 		Ref<StyleBox> labeled_separator_left;

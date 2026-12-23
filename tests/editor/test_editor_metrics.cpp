@@ -130,7 +130,10 @@ TEST_CASE("[Editor][EditorMetrics] A box inside a rounded box shares its corner 
 		REQUIRE_MESSAGE(outer.is_valid(), nest.outer_type);
 		REQUIRE_MESSAGE(inner.is_valid(), nest.inner_type);
 		const int gap = outer->get_content_margin(SIDE_BOTTOM);
-		CHECK_MESSAGE(inner->get_corner_radius(CORNER_BOTTOM_LEFT) == outer->get_corner_radius(CORNER_BOTTOM_LEFT) - gap, vformat("%s in %s", nest.inner_type, nest.outer_type));
+		const int corner = outer->get_corner_radius(CORNER_BOTTOM_LEFT);
+		// A capsule's radius follows its height, so a capsule inside a capsule is concentric as it is.
+		const int expected = corner == EDSCALE_RND(EditorMetrics::PILL_RADIUS) ? corner : corner - gap;
+		CHECK_MESSAGE(inner->get_corner_radius(CORNER_BOTTOM_LEFT) == expected, vformat("%s in %s", nest.inner_type, nest.outer_type));
 	}
 
 	const int island = theme->get_constant("island_radius", EditorStringName(Editor));
