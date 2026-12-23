@@ -11,20 +11,18 @@
 #include "core/typedefs.h"
 #include "systems/physics_planar/direct_states/physics_direct_space_state_planar.h"
 
-class OrblitPhysicsDirectSpaceState2D : public PhysicsDirectSpaceState2D {
+class OrblitPhysicsDirectSpaceState2D final : public PhysicsDirectSpaceState2D {
 	ORBLIT_CLASS(OrblitPhysicsDirectSpaceState2D, PhysicsDirectSpaceState2D);
 
 public:
 	OrblitSpace2D *space = nullptr;
 
-	virtual int intersect_point(const PS2DT::PointParameters &in_parameters, PS2DT::ShapeResult *out_results, int in_result_max) override;
-	virtual bool intersect_ray(const PS2DT::RayParameters &in_parameters, PS2DT::RayResult &out_result) override;
-	virtual int intersect_shape(const PS2DT::ShapeParameters &in_parameters, PS2DT::ShapeResult *out_results, int in_result_max) override;
-	virtual bool cast_motion(const PS2DT::ShapeParameters &in_parameters, real_t &in_closest_safe, real_t &in_closest_unsafe) override;
-	virtual bool collide_shape(const PS2DT::ShapeParameters &in_parameters, Vector2 *out_results, int in_result_max, int &out_result_count) override;
-	virtual bool rest_info(const PS2DT::ShapeParameters &in_parameters, PS2DT::ShapeRestInfo *out_info_arg) override;
-
-	OrblitPhysicsDirectSpaceState2D() {}
+	int intersect_point(const PS2DT::PointParameters &in_parameters, PS2DT::ShapeResult *out_results, int in_result_max) override;
+	bool intersect_ray(const PS2DT::RayParameters &in_parameters, PS2DT::RayResult &out_result) override;
+	int intersect_shape(const PS2DT::ShapeParameters &in_parameters, PS2DT::ShapeResult *out_results, int in_result_max) override;
+	bool cast_motion(const PS2DT::ShapeParameters &in_parameters, real_t &r_closest_safe, real_t &r_closest_unsafe) override;
+	bool collide_shape(const PS2DT::ShapeParameters &in_parameters, Vector2 *out_results, int in_result_max, int &out_result_count) override;
+	bool rest_info(const PS2DT::ShapeParameters &in_parameters, PS2DT::ShapeRestInfo *out_info_arg) override;
 };
 
 class OrblitSpace2D {
@@ -40,12 +38,6 @@ public:
 	};
 
 private:
-	struct ExcludedShapeSW {
-		OrblitShape2D *local_shape = nullptr;
-		const OrblitCollisionObject2D *against_object = nullptr;
-		int against_shape_index = 0;
-	};
-
 	uint64_t elapsed_time[ELAPSED_TIME_MAX] = {};
 
 	OrblitPhysicsDirectSpaceState2D *direct_access = nullptr;
@@ -98,6 +90,9 @@ private:
 	int contact_debug_count = 0;
 
 	friend class OrblitPhysicsDirectSpaceState2D;
+	friend class OrblitBodyMotion2D;
+
+	static real_t OrblitSpace2D::*_get_real_param(PS2DE::SpaceParameter in_param);
 
 public:
 	_FORCE_INLINE_ void set_self(const RID &in_self) { self = in_self; }
