@@ -177,7 +177,7 @@ TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled prima
 	EditorThemeManager::finalize();
 }
 
-TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards with a button edge") {
+TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded raised cards with a button edge") {
 	EditorThemeManager::initialize();
 	const Variant old_preset = GET_EDITOR_SETTING("interface/theme/color_preset");
 
@@ -188,14 +188,14 @@ TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards
 		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
 		const Ref<StyleBoxFlat> menu = box(theme, SCENE_NAME(panel), "PopupMenu");
-		CHECK_MESSAGE(menu->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(menu->get_bg_color() == palette->raised, name);
 		CHECK_MESSAGE(menu->get_border_color() == palette->control_edge_lit, name);
 		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(16), name);
 		CHECK_MESSAGE(menu->get_content_margin(SIDE_TOP) == EDSCALE_RND(8), name);
 		CHECK_MESSAGE(box(theme, "hover", "PopupMenu")->get_bg_color() == palette->accent_tint_fill, name);
 
 		const Ref<StyleBoxFlat> tooltip = box(theme, SCENE_NAME(panel), "TooltipPanel");
-		CHECK_MESSAGE(tooltip->get_bg_color() == palette->panel, name);
+		CHECK_MESSAGE(tooltip->get_bg_color() == palette->raised, name);
 		CHECK_MESSAGE(tooltip->get_border_color() == palette->control_edge_lit, name);
 		CHECK_MESSAGE(tooltip->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(8), name);
 		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_LEFT) == EDSCALE_RND(12), name);

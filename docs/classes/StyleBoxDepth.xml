@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="StyleBoxDepth" inherits="StyleBoxFlat" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../class.xsd">
+	<brief_description>
+		A [StyleBoxFlat] with a second, tighter shadow.
+	</brief_description>
+	<description>
+		A floating panel reads as raised with a lit border, a tight shadow where it meets what is under it, and a soft shadow further out. [StyleBoxFlat] draws one shadow. This adds the tight one underneath. The soft shadow stays in [member StyleBoxFlat.shadow_size].
+		The editor theme uses it for menus, popups, dialogs, tooltips and floating toolbars.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="contact_shadow_color" type="Color" setter="set_contact_shadow_color" getter="get_contact_shadow_color" default="Color(0, 0, 0, 0.5)">
+			The color of the tight shadow.
+		</member>
+		<member name="contact_shadow_offset" type="Vector2" setter="set_contact_shadow_offset" getter="get_contact_shadow_offset" default="Vector2(0, 0)">
+			The offset of the tight shadow in pixels.
+		</member>
+		<member name="contact_shadow_size" type="int" setter="set_contact_shadow_size" getter="get_contact_shadow_size" default="0">
+			The size of the tight shadow in pixels. A size of [code]0[/code] draws none. A popup window only leaves room for [member StyleBoxFlat.shadow_size], so keep this smaller.
+		</member>
+	</members>
+</class>

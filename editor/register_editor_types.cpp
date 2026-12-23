@@ -105,6 +105,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/shader/shader_editor_plugin.h"
 #include "editor/shader/shader_file_editor_plugin.h"
+#include "editor/themes/style_box_depth.h"
 #include "editor/translations/editor_translation_parser.h"
 #include "editor/version_control/editor_vcs_interface.h"
 #include "editor/widgets/editor_file_dialog.h"
@@ -151,6 +152,7 @@ void register_editor_types() {
 	register_exporter_types();
 
 	ORBLIT_REGISTER_CLASS(EditorResourceConversionPlugin);
+	ORBLIT_REGISTER_CLASS(StyleBoxDepth);
 	ORBLIT_REGISTER_CLASS(EditorInspector);
 	ORBLIT_REGISTER_CLASS(EditorInspectorPlugin);
 	ORBLIT_REGISTER_CLASS(EditorProperty);
