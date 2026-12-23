@@ -15,7 +15,6 @@ constexpr uint32_t POOL_SIZE_FIELD = 16;
 constexpr uint32_t POOL_COUNT_FIELD = 20;
 constexpr uint32_t POOL_FLAGS_FIELD = 28;
 constexpr uint32_t POOL_OFFSETS = 40;
-constexpr uint32_t POOL_UTF8_FLAG = 0x100;
 
 bool has_bytes(const Vector<uint8_t> &in_bytes, uint64_t in_offset, uint64_t in_count) {
 	return in_offset + in_count <= (uint64_t)in_bytes.size();
@@ -83,7 +82,7 @@ AndroidArscStatus android_arsc_read_strings(const Vector<uint8_t> &in_table, Vec
 		return AndroidArscStatus::TRUNCATED;
 	}
 	const uint32_t count = decode_uint32(in_table.ptr() + POOL_COUNT_FIELD);
-	const bool utf8 = decode_uint32(in_table.ptr() + POOL_FLAGS_FIELD) & POOL_UTF8_FLAG;
+	const bool utf8 = decode_uint32(in_table.ptr() + POOL_FLAGS_FIELD) & ANDROID_POOL_UTF8_FLAG;
 	if (!has_bytes(in_table, POOL_OFFSETS, 4ull * count)) {
 		return AndroidArscStatus::TRUNCATED;
 	}
@@ -122,7 +121,7 @@ AndroidArscStatus android_arsc_replace_strings(Vector<uint8_t> &io_table, const 
 		out.push_back(0);
 	}
 	// The strings are 16 bit now, so the UTF-8 flag goes away.
-	encode_uint32(flags & ~POOL_UTF8_FLAG, out.ptrw() + POOL_FLAGS_FIELD);
+	encode_uint32(flags & ~ANDROID_POOL_UTF8_FLAG, out.ptrw() + POOL_FLAGS_FIELD);
 	encode_uint32(out.size() - POOL_CHUNK, out.ptrw() + POOL_SIZE_FIELD);
 
 	out.append_array(io_table.slice(rest_start));

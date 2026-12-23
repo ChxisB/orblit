@@ -244,8 +244,8 @@ void EditorNode::replace_resources_in_object(Object *in_object, const Vector<Ref
 
 void EditorNode::replace_resources_in_scenes(const Vector<Ref<Resource>> &in_source_resources, const Vector<Ref<Resource>> &in_target_resource) {
 	for (int i = 0; i < editor_data.get_edited_scene_count(); i++) {
-		if (Entity *scene_root = editor_data.get_edited_scene_root(i)) {
-			replace_resources_in_object(scene_root, in_source_resources, in_target_resource);
+		if (Entity *edited_root = editor_data.get_edited_scene_root(i)) {
+			replace_resources_in_object(edited_root, in_source_resources, in_target_resource);
 		}
 	}
 }

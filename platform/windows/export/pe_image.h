@@ -7,6 +7,8 @@
 #include "core/io/file_access.h"
 #include "core/string/ustring.h"
 
+// The signature and the file header, before the optional header.
+constexpr uint32_t PE_COFF_HEADER_SIZE = 24;
 constexpr uint32_t PE_SECTION_ENTRY_SIZE = 40;
 constexpr uint32_t PE_PAGE_SIZE = 4096;
 constexpr uint32_t PE_FILE_BLOCK_SIZE = 512;

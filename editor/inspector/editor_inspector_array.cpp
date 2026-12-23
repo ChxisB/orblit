@@ -176,7 +176,7 @@ void EditorInspectorArray::_apply_margin_overrides(ArrayElement &io_element) {
 	const Size2 frame = get_theme_stylebox(CACHED_NAME("Focus"), EditorStringName(EditorStyles))->get_minimum_size();
 	const struct {
 		const char *name;
-		float room;
+		real_t room;
 	} margins[] = {
 		{ "margin_left", frame.x / 2 },
 		{ "margin_top", frame.y / 2 },

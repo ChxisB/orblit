@@ -122,13 +122,13 @@ void Entity3DEditor::_request_gizmo(Object *in_obj) {
 
 	const bool is_selected = (node == selected);
 	for (int i = 0; i < gizmo_plugins_by_priority.size(); ++i) {
-		const Ref<EditorEntity3DGizmo> gizmo = gizmo_plugins_by_priority[i]->get_gizmo(node);
-		if (gizmo.is_null()) {
+		const Ref<EditorEntity3DGizmo> node_gizmo = gizmo_plugins_by_priority[i]->get_gizmo(node);
+		if (node_gizmo.is_null()) {
 			continue;
 		}
-		node->add_gizmo(gizmo);
-		if (is_selected != gizmo->is_selected()) {
-			gizmo->set_selected(is_selected);
+		node->add_gizmo(node_gizmo);
+		if (is_selected != node_gizmo->is_selected()) {
+			node_gizmo->set_selected(is_selected);
 		}
 	}
 	if (!node->get_gizmos().is_empty()) {

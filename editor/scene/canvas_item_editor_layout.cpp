@@ -34,10 +34,10 @@ namespace {
 
 struct MenuItemRow {
 	const char *path; // A null path stands for a separator.
-	const char *title;
-	Key key;
-	int id;
-	bool check;
+	const char *title = nullptr;
+	Key key = Key::NONE;
+	int id = 0;
+	bool check = false;
 };
 
 void add_menu_rows(PopupMenu *in_menu, std::initializer_list<MenuItemRow> in_rows) {
@@ -284,14 +284,14 @@ void CanvasItemEditor::_build_manipulator() {
 void CanvasItemEditor::_build_tool_buttons(BoxContainer *in_hbox) {
 	struct ToolRow {
 		Button *CanvasItemEditor::*slot; // A null slot stands for a separator.
-		CanvasItemManipulator::Tool tool;
-		const char *accessibility_name;
-		const char *shortcut_path; // A null path means the button has no shortcut.
-		const char *shortcut_title;
-		Key key;
-		bool physical_key;
-		bool plain_tooltip;
-		bool starts_pressed;
+		CanvasItemManipulator::Tool tool{};
+		const char *accessibility_name = nullptr;
+		const char *shortcut_path = nullptr; // A null path means the button has no shortcut.
+		const char *shortcut_title = nullptr;
+		Key key = Key::NONE;
+		bool physical_key = false;
+		bool plain_tooltip = false;
+		bool starts_pressed = false;
 	};
 	static const ToolRow rows[] = {
 		{ &CanvasItemEditor::select_button, CanvasItemManipulator::TOOL_SELECT, TTRC("Select Mode"), "canvas_item_editor/select_mode", TTRC("Select Mode"), Key::Q, true, true, true },

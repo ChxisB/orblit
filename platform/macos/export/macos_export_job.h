@@ -46,7 +46,7 @@ struct MacOSUnpack {
 	bool include_angle_libs = false;
 	bool found_binary = false;
 	// Universal exports join these slices once the whole template is read.
-	HashMap<String, Vector<PackedByteArray>> universal_binaries;
+	HashMap<String, Vector<PackedByteArray>> universal_binaries{};
 };
 
 // One file on its way from the template to the bundle.

@@ -5,6 +5,8 @@
 
 TEST_FORCE_LINK(test_collection_property_rules)
 
+#ifdef TOOLS_ENABLED
+
 #include "core/variant/array.h"
 #include "editor/inspector/collection_property_rules.h"
 
@@ -91,3 +93,5 @@ TEST_CASE("[CollectionPropertyRules] Travel past either end is dropped") {
 }
 
 } // namespace TestCollectionPropertyRules
+
+#endif // TOOLS_ENABLED

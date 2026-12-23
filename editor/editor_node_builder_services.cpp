@@ -88,12 +88,6 @@ static GameViewPluginBase *get_game_view_plugin() {
 #endif
 
 namespace {
-template <typename T>
-T *make_child(Entity *in_parent, T *in_child) {
-	in_parent->add_child(in_child);
-	return in_child;
-}
-
 Label *add_label(Entity *in_parent, const String &in_text) {
 	Label *label = heap_new(Label);
 	label->set_text(in_text);

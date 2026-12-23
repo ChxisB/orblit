@@ -8,7 +8,6 @@
 namespace {
 
 constexpr uint32_t SYMBOL_POINTER_IN_SIGNATURE = 12;
-constexpr uint32_t COFF_HEADER_SIZE = 24;
 constexpr uint32_t OPTIONAL_MAGIC = 24;
 constexpr uint32_t INITIALIZED_DATA_SIZE = 32;
 constexpr uint32_t IMAGE_SIZE = 80;
@@ -117,7 +116,7 @@ Error PeResourceRewriter::patch_headers(uint32_t in_signature, const PeSectionSh
 	add_to_u32(file, in_signature + INITIALIZED_DATA_SIZE, resource.raw_size - in_old_raw_size);
 	add_to_u32(file, in_signature + IMAGE_SIZE, sections[sections.size() - 1].virtual_address - in_shift.old_last_virtual_address);
 
-	const uint32_t optional_header = in_signature + COFF_HEADER_SIZE;
+	const uint32_t optional_header = in_signature + PE_COFF_HEADER_SIZE;
 	const OptionalOffsets offsets(magic == 0x20b);
 	file->seek(optional_header + offsets.resource_size);
 	file->store_32(resource.virtual_size);

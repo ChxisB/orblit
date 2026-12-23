@@ -31,7 +31,7 @@ LocalVector<Vector3i> get_box_cells(const Box &in_box) {
 
 Vector3::Axis get_facing_axis(const Basis &in_grid_basis, const Vector3 &in_direction) {
 	// Column n spans the planes that are normal to axis n, so its dot with the view direction ranks them.
-	const float along[3] = {
+	const real_t along[3] = {
 		Math::abs(in_grid_basis.get_column(0).dot(in_direction)),
 		Math::abs(in_grid_basis.get_column(1).dot(in_direction)),
 		Math::abs(in_grid_basis.get_column(2).dot(in_direction)),

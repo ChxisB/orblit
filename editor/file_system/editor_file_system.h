@@ -147,7 +147,7 @@ class EditorFileSystem : public Entity {
 
 		Action action = ACTION_NONE;
 		EditorFileSystemDirectory *dir = nullptr;
-		String file;
+		String file{};
 		EditorFileSystemDirectory *new_dir = nullptr;
 		FileInfo *new_file = nullptr;
 	};

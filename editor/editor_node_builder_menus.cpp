@@ -43,12 +43,6 @@
 #endif
 
 namespace {
-template <typename T>
-T *make_child(Entity *in_parent, T *in_child) {
-	in_parent->add_child(in_child);
-	return in_child;
-}
-
 struct ShortcutRow {
 	const char *path;
 	const char *label;

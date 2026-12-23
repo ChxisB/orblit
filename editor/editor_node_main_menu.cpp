@@ -312,9 +312,9 @@ void EditorNode::_build_help_menu(bool in_dark_mode) {
 	};
 	add_rows(help_menu, reporting, icons);
 
-	static const MenuRow about[] = { icon_row("Orblit", "editor/about", HELP_ABOUT) };
+	static const MenuRow about_rows[] = { icon_row("Orblit", "editor/about", HELP_ABOUT) };
 	if (!owned_by_app_menu(global_menu)) {
-		add_rows(help_menu, about, icons);
+		add_rows(help_menu, about_rows, icons);
 	}
 }
 

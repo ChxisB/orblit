@@ -237,6 +237,7 @@ def _process_all():
             "/core/threads",
             "/core/variant",
             "/editor",
+            "/platform",
             "/scale",
             "/scene",
             "/startup",

@@ -12,7 +12,6 @@ namespace {
 constexpr uint32_t CHUNK_STRING_POOL = 0x001C0001;
 constexpr uint32_t CHUNK_START_TAG = 0x00100102;
 constexpr uint32_t CHUNK_END_TAG = 0x00100103;
-constexpr uint32_t POOL_UTF8_FLAG = 0x00000100;
 constexpr uint32_t NO_INDEX = 0xFFFFFFFF;
 constexpr uint32_t FILE_HEADER_SIZE = 8;
 constexpr uint32_t CHUNK_HEADER_SIZE = 8;
@@ -219,7 +218,7 @@ AndroidAxmlStatus ManifestPatcher::read_pool(uint32_t in_start, uint32_t in_size
 		return AndroidAxmlStatus::TRUNCATED;
 	}
 	const uint32_t count = read32(in_start + POOL_COUNT);
-	if (count > 0 && (read32(in_start + POOL_FLAGS) & POOL_UTF8_FLAG)) {
+	if (count > 0 && (read32(in_start + POOL_FLAGS) & ANDROID_POOL_UTF8_FLAG)) {
 		return AndroidAxmlStatus::UTF8_POOL;
 	}
 	table_start = in_start + POOL_TABLE;

@@ -16,7 +16,7 @@ struct AppleTemplateContext {
 	const AppleCodeSigning &signing;
 	bool debug = false;
 	String sdk_name;
-	Vector<String> capabilities; // Only set for the placeholder that needs them.
+	Vector<String> capabilities{}; // Only set for the placeholder that needs them.
 };
 
 struct ApplePlaceholder {

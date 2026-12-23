@@ -2494,6 +2494,7 @@ bool RendererSceneCull::_light_instance_update_shadow(Instance *in_instance, con
 	return out_of_budget || pass.animated_material_found;
 }
 
+#ifndef SPATIAL_DISABLED
 namespace SceneCullCamera {
 
 struct Jitter {
@@ -2549,6 +2550,7 @@ void set_flat_projection(RendererSceneCull::Camera &io_camera, const Size2 &in_v
 }
 
 } // namespace SceneCullCamera
+#endif // SPATIAL_DISABLED
 
 void RendererSceneCull::render_camera(const Ref<RenderSceneBuffers> &in_render_buffers, RID in_camera, RID in_scenario, RID in_viewport, Size2 in_viewport_size, uint32_t in_jitter_phase_count, float in_screen_mesh_lod_threshold, RID in_shadow_atlas, float in_window_output_max_value, RenderingSystemTypes::RenderInfo *out_render_info) {
 #ifndef SPATIAL_DISABLED

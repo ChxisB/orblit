@@ -85,7 +85,7 @@ private:
 	struct NodeMap {
 		Entity3D *node = nullptr;
 		int bone = -1; // Set when the collada node became a bone of `node`.
-		List<int> anim_tracks;
+		List<int> anim_tracks{};
 	};
 	struct MeshBuild;
 	struct NodeTracks;

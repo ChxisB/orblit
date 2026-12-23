@@ -154,7 +154,7 @@ void turn_to_y_up(Collada::Vertex &r_vertex) {
 struct CornerReader {
 	const ColladaPrimitiveSource &from;
 	const Attributes &attributes;
-	RBSet<Collada::Vertex> vertex_set;
+	RBSet<Collada::Vertex> vertex_set{};
 	int corner = 0;
 
 	Error read(int &r_index);

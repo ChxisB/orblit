@@ -113,20 +113,20 @@ AnimationTrackEdit *AnimationTrackEditor::_create_value_track_edit(int in_track)
 }
 
 AnimationTrackEdit *AnimationTrackEditor::_create_track_edit(int in_track) {
-	AnimationTrackEdit *edit = nullptr;
+	AnimationTrackEdit *track_edit = nullptr;
 	switch (animation->track_get_type(in_track)) {
 		case Animation::TYPE_VALUE:
-			edit = _create_value_track_edit(in_track);
+			track_edit = _create_value_track_edit(in_track);
 			break;
 		case Animation::TYPE_AUDIO:
-			edit = make_edit_with_plugins(track_edit_plugins, [](AnimationTrackEditPlugin *in_plugin) {
+			track_edit = make_edit_with_plugins(track_edit_plugins, [](AnimationTrackEditPlugin *in_plugin) {
 				return in_plugin->create_audio_track_edit();
 			});
 			break;
 		case Animation::TYPE_ANIMATION: {
 			Entity *node = root ? root->get_entity_or_null(animation->track_get_path(in_track)) : nullptr;
 			if (Object::cast_to<AnimationPlayer>(node)) {
-				edit = make_edit_with_plugins(track_edit_plugins, [node](AnimationTrackEditPlugin *in_plugin) {
+				track_edit = make_edit_with_plugins(track_edit_plugins, [node](AnimationTrackEditPlugin *in_plugin) {
 					return in_plugin->create_animation_track_edit(node);
 				});
 			}
@@ -136,7 +136,7 @@ AnimationTrackEdit *AnimationTrackEditor::_create_track_edit(int in_track) {
 	}
 
 	// No plugin took the track, so it gets the plain row.
-	return edit ? edit : heap_new(AnimationTrackEdit);
+	return track_edit ? track_edit : heap_new(AnimationTrackEdit);
 }
 
 AnimationTrackEditGroup *AnimationTrackEditor::_create_track_group(const String &in_base_path, int in_track) {

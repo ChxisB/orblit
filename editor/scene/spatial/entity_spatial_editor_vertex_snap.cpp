@@ -107,8 +107,8 @@ bool Entity3DEditorViewport::_snap_to_mesh_vertices(const TriangleMesh &in_mesh,
 			continue;
 		}
 
-		for (const int index : triangles[branch.face_index].indices) {
-			if (_snap_to_vertex(in_global.xform(vertices[index]), in_screen_pos, io_closest_screen_dist, out_vertex_world)) {
+		for (const int corner : triangles[branch.face_index].indices) {
+			if (_snap_to_vertex(in_global.xform(vertices[corner]), in_screen_pos, io_closest_screen_dist, out_vertex_world)) {
 				found = true;
 			}
 		}
@@ -360,12 +360,12 @@ bool Entity3DEditorViewport::_handle_vertex_snap_click(const Ref<InputEventMouse
 		return false;
 	}
 
-	const MouseButton index = in_button->get_button_index();
-	if (index == MouseButton::RIGHT && in_button->is_pressed() && vertex_snap_dragging) {
+	const MouseButton button = in_button->get_button_index();
+	if (button == MouseButton::RIGHT && in_button->is_pressed() && vertex_snap_dragging) {
 		_vertex_snap_cancel();
 		return true;
 	}
-	if (index != MouseButton::LEFT) {
+	if (button != MouseButton::LEFT) {
 		return false;
 	}
 

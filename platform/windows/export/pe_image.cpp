@@ -7,7 +7,6 @@ namespace {
 
 constexpr uint32_t POINTER_TO_SIGNATURE = 0x3c;
 constexpr uint32_t SIGNATURE = 0x00004550;
-constexpr uint32_t COFF_HEADER_SIZE = 24;
 constexpr uint32_t SYMBOL_ENTRY_SIZE = 18;
 
 constexpr int SECTION_COUNT_AT = 2;
@@ -130,7 +129,7 @@ Vector<PeSection> pe_read_sections(const Ref<FileAccess> &in_file) {
 	const int count = in_file->get_16();
 	in_file->seek(signature + 20);
 	const uint16_t optional_size = in_file->get_16();
-	in_file->seek(signature + COFF_HEADER_SIZE + optional_size);
+	in_file->seek(signature + PE_COFF_HEADER_SIZE + optional_size);
 
 	for (int i = 0; i < count; i++) {
 		PeSection section;

@@ -5,6 +5,8 @@
 
 TEST_FORCE_LINK(test_voxelizer)
 
+#ifndef SPATIAL_DISABLED
+
 #include "scene/resources/material.h"
 #include "scene/resources/placeholder_textures.h"
 #include "scene/resources/spatial/primitive_meshes.h"
@@ -93,3 +95,5 @@ TEST_CASE("[Stage][Voxelizer] An albedo texture with no pixels bakes as the plai
 }
 
 } // namespace TestVoxelizer
+
+#endif // SPATIAL_DISABLED

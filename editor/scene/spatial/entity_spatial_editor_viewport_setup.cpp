@@ -551,7 +551,7 @@ void Entity3DEditorViewport::_build_selection_menu() {
 void Entity3DEditorViewport::_build_ruler() {
 	static const Color LINE_COLOR(1.0, 0.9, 0.0);
 	static const Color TRIANGLE_COLOR(1.0, 1.0, 1.0);
-	static const real_t XRAY_ALPHA = 0.15;
+	static const real_t XRAY_OPACITY = 0.15;
 
 	ruler = heap_new(Entity);
 	ruler_start_point = heap_new(Entity3D);
@@ -560,9 +560,9 @@ void Entity3DEditorViewport::_build_ruler() {
 	ruler_end_point->set_visible(false);
 
 	ruler_material = make_ruler_material(LINE_COLOR, false, false);
-	ruler_material_xray = make_ruler_material(Color(LINE_COLOR, XRAY_ALPHA), true, false);
+	ruler_material_xray = make_ruler_material(Color(LINE_COLOR, XRAY_OPACITY), true, false);
 	ruler_triangle_material = make_ruler_material(TRIANGLE_COLOR, false, true);
-	ruler_triangle_material_xray = make_ruler_material(Color(TRIANGLE_COLOR, XRAY_ALPHA), true, true);
+	ruler_triangle_material_xray = make_ruler_material(Color(TRIANGLE_COLOR, XRAY_OPACITY), true, true);
 
 	ruler_line = make_ruler_mesh(geometry, ruler_material);
 	ruler_line_xray = make_ruler_mesh(geometry_xray, ruler_material_xray);

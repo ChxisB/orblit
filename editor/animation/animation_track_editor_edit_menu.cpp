@@ -84,8 +84,8 @@ void AnimationTrackEditor::goto_prev_step(bool in_from_mouse_event) {
 		return;
 	}
 	// The default Shift shortcut must not trigger the precise step, so only mouse events do.
-	const float step = AnimationTimelineMath::get_goto_step(animation->get_step(), in_from_mouse_event && Input::get_singleton()->is_key_pressed(Key::SHIFT));
-	const float position = AnimationTimelineMath::get_previous_step_position(timeline->get_play_position(), step);
+	const float goto_step = AnimationTimelineMath::get_goto_step(animation->get_step(), in_from_mouse_event && Input::get_singleton()->is_key_pressed(Key::SHIFT));
+	const float position = AnimationTimelineMath::get_previous_step_position(timeline->get_play_position(), goto_step);
 	set_anim_pos(position);
 	_timeline_changed(position, false);
 }
@@ -94,8 +94,8 @@ void AnimationTrackEditor::goto_next_step(bool in_from_mouse_event, bool in_time
 	if (animation.is_null()) {
 		return;
 	}
-	const float step = AnimationTimelineMath::get_goto_step(animation->get_step(), in_from_mouse_event && Input::get_singleton()->is_key_pressed(Key::SHIFT));
-	const float position = AnimationTimelineMath::get_next_step_position(timeline->get_play_position(), step, animation->get_length());
+	const float goto_step = AnimationTimelineMath::get_goto_step(animation->get_step(), in_from_mouse_event && Input::get_singleton()->is_key_pressed(Key::SHIFT));
+	const float position = AnimationTimelineMath::get_next_step_position(timeline->get_play_position(), goto_step, animation->get_length());
 	set_anim_pos(position);
 	_timeline_changed(position, in_timeline_only);
 }

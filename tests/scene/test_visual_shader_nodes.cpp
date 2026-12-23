@@ -6,6 +6,10 @@
 
 TEST_FORCE_LINK(test_visual_shader_nodes)
 
+#include "modules/modules_enabled.gen.h"
+
+#ifdef MODULE_VISUAL_SHADER_ENABLED
+
 #include "modules/rendering/visual_shader/visual_shader.h"
 #include "modules/rendering/visual_shader/vs_nodes/visual_shader_nodes.h"
 
@@ -206,3 +210,5 @@ TEST_CASE("[VisualShaderNode] An input node answers by name, and groups see only
 }
 
 } // namespace TestVisualShaderNodes
+
+#endif // MODULE_VISUAL_SHADER_ENABLED

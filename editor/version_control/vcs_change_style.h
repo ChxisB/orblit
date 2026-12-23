@@ -16,8 +16,8 @@ public:
 		StringName color_name;
 		StringName icon_name;
 		// Read from the editor theme, so empty until apply_theme() has run.
-		Color color;
-		Ref<Texture> icon;
+		Color color{};
+		Ref<Texture> icon{};
 	};
 
 private:

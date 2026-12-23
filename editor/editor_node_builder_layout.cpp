@@ -42,12 +42,6 @@
 #include "scene/ui/split_container.h"
 
 namespace {
-template <typename T>
-T *make_child(Entity *in_parent, T *in_child) {
-	in_parent->add_child(in_child);
-	return in_child;
-}
-
 DockSplitContainer *make_split(Entity *in_parent, const char *in_name, bool in_vertical) {
 	DockSplitContainer *split = heap_new(DockSplitContainer);
 	split->set_name(in_name);

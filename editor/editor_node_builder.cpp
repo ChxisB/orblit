@@ -80,13 +80,6 @@ Entity *edited_scene_of_editor() {
 	return EditorNode::get_singleton()->get_edited_scene();
 }
 
-// Adds a child and hands it back, so a member can be set in the same statement.
-template <typename T>
-T *make_child(Entity *in_parent, T *in_child) {
-	in_parent->add_child(in_child);
-	return in_child;
-}
-
 // The editor runs the engine systems paused. Only tool scripts and the navigation debug view stay live.
 void pause_simulation_systems() {
 	NavigationSystem3D *navigation = NavigationSystem3D::get_singleton();

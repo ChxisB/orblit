@@ -8,6 +8,9 @@
 #include "core/containers/vector.h"
 #include "core/string/ustring.h"
 
+// The flag of a string pool that stores UTF-8, in a manifest and in a resource table.
+constexpr uint32_t ANDROID_POOL_UTF8_FLAG = 0x100;
+
 struct AndroidManifestFeature {
 	String name;
 	bool required = false;

@@ -301,13 +301,13 @@ bool Entity3DEditorViewport::_apply_preview_material(ObjectID in_target, const P
 	Object *target = ObjectRegistry::get_instance(in_target);
 	MeshInstance3D *mesh_instance = Object::cast_to<MeshInstance3D>(target);
 	if (Input::get_singleton()->is_key_pressed(Key::CTRL) && mesh_instance) {
-		const int surface = _find_surface_under_ray(*mesh_instance, in_point);
-		if (surface == -1) {
+		const int surface_index = _find_surface_under_ray(*mesh_instance, in_point);
+		if (surface_index == -1) {
 			return false;
 		}
-		spatial_editor->set_preview_material_surface(surface);
-		spatial_editor->set_preview_reset_material(mesh_instance->get_surface_override_material(surface));
-		mesh_instance->set_surface_override_material(surface, spatial_editor->get_preview_material());
+		spatial_editor->set_preview_material_surface(surface_index);
+		spatial_editor->set_preview_reset_material(mesh_instance->get_surface_override_material(surface_index));
+		mesh_instance->set_surface_override_material(surface_index, spatial_editor->get_preview_material());
 		return true;
 	}
 
@@ -477,12 +477,12 @@ void Entity3DEditorViewport::_drop_material() {
 	const ObjectID target = spatial_editor->get_preview_material_target();
 	GeometryInstance3D *geometry_instance = ObjectRegistry::get_instance<GeometryInstance3D>(target);
 	MeshInstance3D *mesh_instance = ObjectRegistry::get_instance<MeshInstance3D>(target);
-	const int surface = spatial_editor->get_preview_material_surface();
+	const int surface_index = spatial_editor->get_preview_material_surface();
 
-	if (mesh_instance && surface != -1) {
-		undo_redo->create_action(vformat(TTR("Set Surface %d Override Material"), surface));
-		undo_redo->add_do_method(geometry_instance, "set_surface_override_material", surface, spatial_editor->get_preview_material());
-		undo_redo->add_undo_method(geometry_instance, "set_surface_override_material", surface, spatial_editor->get_preview_reset_material());
+	if (mesh_instance && surface_index != -1) {
+		undo_redo->create_action(vformat(TTR("Set Surface %d Override Material"), surface_index));
+		undo_redo->add_do_method(geometry_instance, "set_surface_override_material", surface_index, spatial_editor->get_preview_material());
+		undo_redo->add_undo_method(geometry_instance, "set_surface_override_material", surface_index, spatial_editor->get_preview_reset_material());
 		undo_redo->commit_action();
 	} else if (geometry_instance) {
 		undo_redo->create_action(TTR("Set Material Override"));

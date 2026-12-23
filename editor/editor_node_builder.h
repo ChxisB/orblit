@@ -4,6 +4,7 @@
 #pragma once
 
 #include "core/containers/local_vector.h"
+#include "scene/stage/entity.h"
 
 class DockSplitContainer;
 class DockTabContainer;
@@ -12,6 +13,13 @@ class EditorNode;
 class FileSystemDock;
 class HBoxContainer;
 class VBoxContainer;
+
+// Adds a child and hands it back, so a member can be set in the same statement.
+template <typename T>
+T *make_child(Entity *in_parent, T *in_child) {
+	in_parent->add_child(in_child);
+	return in_child;
+}
 
 // Builds the widgets and services of the editor in the order the editor needs them. The steps share a few
 // widgets that only exist during start up, so they live here and not in the node. Nothing here runs after
