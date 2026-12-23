@@ -7,7 +7,7 @@
 #include "body_planar.h"
 #include "constraint_planar.h"
 
-class OrblitAreaPair2D : public OrblitConstraint2D {
+class OrblitAreaPair2D final : public OrblitConstraint2D {
 	OrblitBody2D *body = nullptr;
 	OrblitArea2D *area = nullptr;
 	int body_shape = 0;
@@ -26,7 +26,7 @@ public:
 	~OrblitAreaPair2D();
 };
 
-class OrblitArea2Pair2D : public OrblitConstraint2D {
+class OrblitArea2Pair2D final : public OrblitConstraint2D {
 	OrblitArea2D *area_a = nullptr;
 	OrblitArea2D *area_b = nullptr;
 	int shape_a = 0;
@@ -35,8 +35,8 @@ class OrblitArea2Pair2D : public OrblitConstraint2D {
 	bool colliding_b = false;
 	bool process_collision_a = false;
 	bool process_collision_b = false;
-	bool area_a_monitorable;
-	bool area_b_monitorable;
+	bool area_a_monitorable = false;
+	bool area_b_monitorable = false;
 
 public:
 	virtual bool setup(real_t in_step_arg) override;
