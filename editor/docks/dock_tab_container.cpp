@@ -75,7 +75,7 @@ void EditorDockDragHint::gui_input(const Ref<InputEvent> &in_event) {
 			} else {
 				EditorDock *dragged_dock = EditorDockManager::get_singleton()->_get_dock_tab_dragged();
 				DockTabContainer *target_container = EditorDockManager::get_singleton()->get_dock_container(mouse_margin_target_slot);
-				if (!(dragged_dock->get_available_layouts() & target_container->layout)) {
+				if (!dragged_dock->can_move_to(target_container)) {
 					new_margin_index = -1;
 				}
 			}
@@ -134,7 +134,7 @@ void EditorDockDragHint::_notification(int in_what) {
 				return;
 			}
 
-			can_drop_dock = dragged_dock->get_available_layouts() & dock_container->layout;
+			can_drop_dock = dragged_dock->can_move_to(dock_container);
 
 		} break;
 		case NOTIFICATION_DRAG_END: {
