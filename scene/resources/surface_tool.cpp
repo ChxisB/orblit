@@ -638,14 +638,27 @@ void SurfaceTool::create_vertex_array_from_arrays(const Array &in_arrays, LocalV
 	}
 }
 
-// Takes the custom formats and the weight count that loaded arrays call for.
-void SurfaceTool::_adopt_format() {
+// How many values a custom format holds for each vertex.
+static int _custom_width(SurfaceTool::CustomFormat in_format) {
+	if (in_format >= SurfaceTool::CUSTOM_R_FLOAT) {
+		return in_format - SurfaceTool::CUSTOM_R_FLOAT + 1;
+	}
+	return in_format == SurfaceTool::CUSTOM_RG_HALF ? 2 : 4;
+}
+
+// Takes the custom formats and the weight count that new arrays call for. A
+// channel in `in_held` keeps its chosen format unless the arrays are wider.
+void SurfaceTool::_adopt_format(uint64_t in_added, uint64_t in_held) {
 	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		if (format & SURFACE_CUSTOM_MASKS[i]) {
-			last_custom_format[i] = CustomFormat((format >> SURFACE_CUSTOM_SHIFTS[i]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
+		if (!(in_added & SURFACE_CUSTOM_MASKS[i])) {
+			continue;
+		}
+		const CustomFormat added = CustomFormat((in_added >> SURFACE_CUSTOM_SHIFTS[i]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
+		if (!(in_held & SURFACE_CUSTOM_MASKS[i]) || _custom_width(added) > _custom_width(last_custom_format[i])) {
+			last_custom_format[i] = added;
 		}
 	}
-	if (format & Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS) {
+	if (in_added & Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS) {
 		skin_weights = SKIN_8_WEIGHTS;
 	}
 }
@@ -654,7 +667,7 @@ void SurfaceTool::create_from_arrays(const Array &in_arrays, Mesh::PrimitiveType
 	clear();
 	primitive = in_primitive_type;
 	format = _read_surface_arrays(in_arrays, vertex_array, index_array);
-	_adopt_format();
+	_adopt_format(format, 0);
 }
 
 void SurfaceTool::create_from_triangle_arrays(const Array &in_arrays) {
@@ -697,7 +710,7 @@ void SurfaceTool::create_from_blend_shape(const Ref<Mesh> &in_existing, int in_s
 	_read_surface_arrays(arrays, vertex_array, index_array);
 	material = in_existing->surface_get_material(in_surface);
 	format = in_existing->surface_get_format(in_surface);
-	_adopt_format();
+	_adopt_format(format, 0);
 }
 
 static void _transform_vertices(LocalVector<SurfaceTool::Vertex> &io_vertices, uint64_t in_format, const Transform3D &in_xform) {
@@ -770,8 +783,8 @@ void SurfaceTool::append_from(const Ref<Mesh> &in_existing, int in_surface, cons
 	const uint64_t added_format = _read_surface_arrays(in_existing->surface_get_arrays(in_surface), added, added_indices);
 	_transform_vertices(added, added_format, in_xform);
 	_append(added, added_indices);
+	_adopt_format(added_format, format);
 	format |= added_format;
-	_adopt_format();
 	_widen_skin();
 
 	if (index_array.size() % 3) {

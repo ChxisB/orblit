@@ -91,6 +91,18 @@ TEST_CASE("[SceneTree][SurfaceTool] Appending widens four influences to eight") 
 	CHECK(weights[47] > 0.0);
 }
 
+TEST_CASE("[SceneTree][SurfaceTool] Appending keeps the custom format that was chosen") {
+	Ref<SurfaceTool> tool = begin_triangles();
+	tool->set_custom_format(0, SurfaceTool::CUSTOM_RGBA_FLOAT);
+	tool->set_custom(0, Color(2, 3, 4, 5));
+	for (const Vector3 &corner : { Vector3(0, 0, 0), Vector3(1, 0, 0), Vector3(0, 1, 0) }) {
+		tool->add_vertex(corner);
+	}
+	tool->append_from(make_mesh(make_triangle_arrays()), 0, Transform3D());
+
+	CHECK(tool->get_custom_format(0) == SurfaceTool::CUSTOM_RGBA_FLOAT);
+}
+
 TEST_CASE("[SceneTree][SurfaceTool] Appending indexed to unindexed keeps every triangle") {
 	Array indexed = make_triangle_arrays();
 	indexed[Mesh::ARRAY_INDEX] = Vector<int>{ 0, 1, 2 };

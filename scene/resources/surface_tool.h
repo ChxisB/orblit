@@ -107,7 +107,7 @@ private:
 	uint64_t _get_skin_flag() const;
 	Variant _commit_array(Mesh::ArrayType in_type) const;
 
-	void _adopt_format();
+	void _adopt_format(uint64_t in_added, uint64_t in_held);
 	void _append(const LocalVector<Vertex> &in_vertices, const LocalVector<int> &in_indices);
 	void _widen_skin();
 	void _apply_corner_tangents(const float *in_tangents, bool in_split);
