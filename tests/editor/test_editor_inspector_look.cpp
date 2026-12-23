@@ -20,6 +20,8 @@ TEST_FORCE_LINK(test_editor_inspector_look)
 #include "scene/stage/window.h"
 #include "scene/ui/check_button.h"
 #include "scene/ui/flow_container.h"
+#include "scene/ui/label.h"
+#include "scene/ui/line_edit.h"
 #include "scene/ui/panel_container.h"
 #include "tests/click_helpers.h"
 
@@ -387,7 +389,7 @@ static void press_disc(EditorPropertyLayersGrid *in_grid, int in_layer) {
 TEST_CASE("[Editor] A layer row names the layers that are on") {
 	const NamedLayer lights("Lights");
 	LayerRow shown(0b101);
-	CHECK(chip_texts(shown.row) == Vector<String>({ "Layer 1", "Lights" }));
+	CHECK(chip_texts(shown.row) == Vector<String>({ "Default", "Lights" }));
 
 	shown.show(0b111110);
 	CHECK(chip_texts(shown.row) == Vector<String>({ "Layer 2", "Lights", "Layer 4", "Layer 5", "+1" }));
@@ -404,7 +406,7 @@ TEST_CASE("[Editor] A numbered disc sets and clears its layer") {
 
 	press_disc(grid, 11);
 	CHECK(shown.value() == ((1u << 11) | 1u));
-	CHECK(chip_texts(shown.row) == Vector<String>({ "Layer 1", "Layer 12" }));
+	CHECK(chip_texts(shown.row) == Vector<String>({ "Default", "Layer 12" }));
 
 	press_disc(grid, 11);
 	CHECK(shown.value() == 1u);
@@ -454,6 +456,63 @@ TEST_CASE("[Editor] All and None change only the listed layers") {
 	CHECK(shown.value() == 0xfff00000u);
 	all->emit_signal("pressed");
 	CHECK(shown.value() == 0xffffffffu);
+}
+
+// A camera's layer setting, listed under its class name. The inspector needs
+// the running editor for a real camera.
+class CameraSettings final : public Object {
+	ORBLIT_CLASS(CameraSettings, Object);
+
+protected:
+	void _get_property_list(List<PropertyInfo> *r_properties) const {
+		r_properties->push_back(PropertyInfo(Variant::NIL, "Camera3D", PROPERTY_HINT_NONE, "Camera3D", PROPERTY_USAGE_CATEGORY));
+		r_properties->push_back(PropertyInfo(Variant::INT, "cull_mask", PROPERTY_HINT_LAYERS_3D_RENDER));
+	}
+
+	bool _get(const StringName &in_name, Variant &r_value) const {
+		r_value = 1;
+		return in_name == StringName("cull_mask");
+	}
+};
+
+static const Label *find_words(const Entity *in_under, const String &in_words) {
+	return TestClicks::find_where<Label>(in_under, [&in_words](const Label *in_label) { return in_label->get_text() == in_words; });
+}
+
+TEST_CASE("[Editor] A layer setting is titled in plain words over a note") {
+	CameraSettings *camera = heap_new(CameraSettings);
+	{
+		const Inspected shown(camera);
+		const EditorProperty *row = shown.row("cull_mask");
+		REQUIRE(row != nullptr);
+		CHECK(row->get_label() == "Sees");
+		const Label *note = find_words(row, "The camera only shows things on these layers.");
+		REQUIRE(note != nullptr);
+		CHECK(note->is_visible());
+	}
+	heap_delete(camera);
+}
+
+TEST_CASE("[Editor] A search finds a setting by its script name and its plain one") {
+	CameraSettings *camera = heap_new(CameraSettings);
+	LineEdit *search = heap_new(LineEdit);
+	{
+		Inspected shown(camera);
+		shown.inspector->register_text_enter(search);
+		shown.inspector->set_use_filter(true);
+
+		for (const char *words : { "cull_mask", "sees" }) {
+			search->set_text(words);
+			shown.inspector->update_tree();
+			CHECK(shown.has_row("cull_mask"));
+		}
+
+		search->set_text("zzz");
+		shown.inspector->update_tree();
+		CHECK_FALSE(shown.has_row("cull_mask"));
+	}
+	heap_delete(search);
+	heap_delete(camera);
 }
 
 } // namespace TestEditorInspectorLook

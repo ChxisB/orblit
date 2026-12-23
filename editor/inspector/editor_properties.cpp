@@ -1346,6 +1346,11 @@ void EditorPropertyLayersGrid::register_members() {
 	ADD_SIGNAL(MethodInfo("rename_requested", PropertyInfo(Variant::INT, "layer_id")));
 }
 
+// The first layer is the one everything starts on.
+static String _get_unnamed_layer(int in_index) {
+	return in_index == 0 ? String(TTR("Default")) : vformat(TTR("Layer %d"), in_index + 1);
+}
+
 void EditorPropertyLayers::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
@@ -1445,8 +1450,8 @@ void EditorPropertyLayers::_rename_requested(int in_layer) {
 	picker->hide();
 	rename_dialog->set_title(vformat(TTR("Renaming Layer %d:"), in_layer + 1));
 	rename_dialog_text->set_text(names[in_layer]);
-	// Indicate that leaving it blank reverts back to "Layer [Number]".
-	rename_dialog_text->set_placeholder(vformat(TTR("Layer %d"), in_layer + 1));
+	// Leaving it blank gives the layer this name back.
+	rename_dialog_text->set_placeholder(_get_unnamed_layer(in_layer));
 	rename_dialog_text->select(0, names[in_layer].length());
 	rename_dialog->popup_centered(Size2(300, 80) * EDSCALE);
 	rename_dialog_text->grab_focus();
@@ -1470,13 +1475,13 @@ struct LayerKind {
 
 // In the order of LayerType.
 static constexpr LayerKind LAYER_KINDS[] = {
-	{ "layer_names/planar_physics", 4, 32, TTRC("Things only touch where a mask covers the other's layer.") },
+	{ "layer_names/planar_physics", 4, 32, TTRC("Things only touch where one looks for a layer the other is on.") },
 	{ "layer_names/planar_render", 5, 20, TTRC("Cameras and lights only use things on layers they share.") },
 	{ "layer_names/planar_navigation", 4, 32, TTRC("A path only uses regions on layers it shares.") },
-	{ "layer_names/spatial_physics", 4, 32, TTRC("Things only touch where a mask covers the other's layer.") },
+	{ "layer_names/spatial_physics", 4, 32, TTRC("Things only touch where one looks for a layer the other is on.") },
 	{ "layer_names/spatial_render", 5, 20, TTRC("Cameras and lights only use things on layers they share.") },
 	{ "layer_names/spatial_navigation", 4, 32, TTRC("A path only uses regions on layers it shares.") },
-	{ "layer_names/avoidance", 4, 32, TTRC("Agents only steer round agents on layers their mask covers.") },
+	{ "layer_names/avoidance", 4, 32, TTRC("Agents only steer round agents on layers they avoid.") },
 };
 
 void EditorPropertyLayers::setup(LayerType in_layer_type) {
@@ -1493,7 +1498,7 @@ void EditorPropertyLayers::setup(LayerType in_layer_type) {
 			name = GET_PROJECT_SETTING(setting);
 		}
 		if (name.is_empty()) {
-			name = vformat(TTR("Layer %d"), i + 1);
+			name = _get_unnamed_layer(i);
 		}
 		names.push_back(name);
 		tooltips.push_back(name + "\n" + vformat(TTR("Bit %d, value %d"), i, 1u << i));
@@ -1518,6 +1523,11 @@ void EditorPropertyLayers::set_layer_name(int in_index, const String &in_name_ar
 		ProjectSettings::get_singleton()->set(property_name, in_name_arg);
 		ProjectSettings::get_singleton()->save();
 	}
+}
+
+void EditorPropertyLayers::set_note(const String &in_note) {
+	note->set_text(in_note);
+	note->set_visible(!in_note.is_empty());
 }
 
 void EditorPropertyLayers::_refresh_names() {
@@ -1587,9 +1597,13 @@ void EditorPropertyLayers::_build_rename_dialog() {
 }
 
 EditorPropertyLayers::EditorPropertyLayers() {
+	VBoxContainer *column = heap_new(VBoxContainer);
+	add_child(column);
+	set_bottom_editor(column);
 	chips = heap_new(HFlowContainer);
-	add_child(chips);
-	set_bottom_editor(chips);
+	column->add_child(chips);
+	note = _add_layer_note(column);
+	note->hide();
 	// The chips are their own shapes, so they sit straight on the card.
 	set_draw_background(false);
 
