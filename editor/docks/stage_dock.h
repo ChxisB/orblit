@@ -89,6 +89,7 @@ class StageDock : public EditorDock {
 	RenameDialog *rename_dialog = nullptr;
 
 	Button *button_add = nullptr;
+	Label *thing_count = nullptr;
 	Button *button_instance = nullptr;
 	Button *button_create_script = nullptr;
 	Button *button_detach_script = nullptr;
@@ -286,6 +287,7 @@ class StageDock : public EditorDock {
 
 	void _update_create_root_dialog(bool in_initializing = false);
 	void _update_create_root_dialog_visibility();
+	void _update_thing_count();
 	void _favorite_root_selected(const String &in_class);
 
 	void _feature_profile_changed();

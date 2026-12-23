@@ -207,8 +207,22 @@ void TabBar::_draw_scroll_buttons() {
 	_draw_scroll_arrow(forward_highlighted ? theme_cache.increment_hl_icon : increment, arrows_left + decrement->get_size().width, can_scroll_forward);
 }
 
+Rect2 TabBar::_get_drawn_tabs_rect() const {
+	Rect2 rect;
+	for (int i = first_drawn_tab; i <= last_drawn_tab; i++) {
+		if (!tabs[i].hidden) {
+			rect = rect.has_area() ? rect.merge(get_tab_rect(i)) : get_tab_rect(i);
+		}
+	}
+	return rect;
+}
+
 void TabBar::_draw_tabs() {
 	if (!tabs.is_empty()) {
+		const Rect2 group = _get_drawn_tabs_rect();
+		if (group.has_area()) {
+			theme_cache.tab_group_style->draw(get_canvas_item(), group);
+		}
 		// Back to front. The current tab is drawn last so it overlaps its neighbors.
 		for (int i = first_drawn_tab; i <= last_drawn_tab; i++) {
 			if (i != current_tab && !tabs[i].hidden) {
