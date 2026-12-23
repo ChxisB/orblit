@@ -1039,6 +1039,20 @@ static void _shape_inspector_cards(const Ref<EditorTheme> &in_theme, const Edito
 	in_theme->set_color("changed_color", "EditorInspectorCategory", in_palette.accent);
 }
 
+// A layer that is on is a chip in the accent tint. The picker's discs sit on the popup.
+static void _shape_layers(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Ref<StyleBoxFlat> chip = _box(in_palette.accent_tint_fill, in_palette.accent_tint_edge, _capsule_radius(), 8);
+	chip->set_content_margin(SIDE_LEFT, EDSCALE_RND(4));
+	Ref<StyleBoxFlat> lit = chip->duplicate();
+	lit->set_border_color(in_palette.accent);
+	_set_button_states(in_theme, "EditorLayerChip", chip, lit, lit);
+
+	in_theme->set_color("on_text", "EditorLayerDisc", in_palette.window);
+	in_theme->set_color("off_fill", "EditorLayerDisc", in_palette.lifted);
+	in_theme->set_color("off_text", "EditorLayerDisc", in_palette.text_soft);
+	_set_label_look(in_theme, "EditorLayerNote", in_palette.text_soft, "main", 12);
+}
+
 // A slider is a thin capsule, filled with the accent up to a round knob.
 static void _shape_sliders(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Ref<StyleBoxFlat> fill = _box(in_palette.accent, Color(0, 0, 0, 0), _capsule_radius(), 0);
@@ -3990,6 +4004,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_tooltips(in_theme, *in_config.palette);
 		_shape_inspector(in_theme, *in_config.palette);
 		_shape_inspector_cards(in_theme, *in_config.palette);
+		_shape_layers(in_theme, *in_config.palette);
 		_shape_sliders(in_theme, *in_config.palette);
 		_shape_progress(in_theme, *in_config.palette);
 		for (const char *type : MODERN_CAPSULE_TYPES) {

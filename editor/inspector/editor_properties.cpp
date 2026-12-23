@@ -39,9 +39,9 @@
 #include "scene/stage/window.h"
 #include "scene/ui/check_button.h"
 #include "scene/ui/color_picker.h"
+#include "scene/ui/flow_container.h"
 #include "scene/ui/grid_container.h"
 #include "scene/ui/text_edit.h"
-#include "scene/ui/texture_button.h"
 #include "systems/audio/audio_system.h"
 #include "systems/display/display_system.h"
 
@@ -1069,144 +1069,155 @@ EditorPropertyFlags::EditorPropertyFlags() {
 
 ///////////////////// LAYERS /////////////////////////
 
-void EditorPropertyLayersGrid::_rename_pressed(int in_menu) {
-	// Show rename popup for active layer.
-	RETURN_IF_BAD_INDEX(renamed_layer_index, names.size());
-	String name = names[renamed_layer_index];
-	rename_dialog->set_title(vformat(TTR("Renaming Layer %d:"), renamed_layer_index + 1));
-	rename_dialog_text->set_text(name);
-	// Indicate that leaving it blank reverts back to "Layer [Number]".
-	rename_dialog_text->set_placeholder(vformat(TTR("Layer %d"), renamed_layer_index + 1));
-	rename_dialog_text->select(0, name.length());
-	rename_dialog->popup_centered(Size2(300, 80) * EDSCALE);
-	rename_dialog_text->grab_focus();
+static constexpr int LAYER_DOT = 32;
+static constexpr int LAYER_DOT_GAP = 8;
+static constexpr int LAYER_CHIP_DISC = 20;
+static constexpr int LAYER_CHIP_GAP = 4;
+// The row names this many layers and counts the rest.
+static constexpr int LAYER_CHIPS = 4;
+
+struct LayerDisc {
+	Point2 center;
+	real_t radius = 0;
+	int number = 0;
+	bool on = false;
+	bool lit = false;
+};
+
+static void _draw_layer_disc(Control *in_canvas, const LayerDisc &in_disc) {
+	const StringName type = CACHED_NAME("EditorLayerDisc");
+	Color fill = in_canvas->get_theme_color(in_disc.on ? CACHED_NAME("on_fill") : CACHED_NAME("off_fill"), type);
+	if (in_disc.lit) {
+		fill = fill.lightened(0.15);
+	}
+	in_canvas->draw_circle(in_disc.center, in_disc.radius, fill, true, -1.0, true);
+
+	const Ref<Font> font = in_canvas->get_theme_font(SCENE_NAME(font), CACHED_NAME("Button"));
+	const int font_size = in_canvas->get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Button"));
+	const Point2 at(in_disc.center.x - in_disc.radius, in_disc.center.y + (font->get_ascent(font_size) - font->get_descent(font_size)) / 2);
+	const Color color = in_canvas->get_theme_color(in_disc.on ? CACHED_NAME("on_text") : CACHED_NAME("off_text"), type);
+	in_canvas->draw_string(font, at.round(), itos(in_disc.number), HORIZONTAL_ALIGNMENT_CENTER, in_disc.radius * 2, font_size, color);
 }
 
-void EditorPropertyLayersGrid::_rename_operation_confirm() {
-	String new_name = rename_dialog_text->get_text().strip_edges();
-	if (new_name.contains_char('/') || new_name.contains_char('\\') || new_name.contains_char(':')) {
-		EditorNode::get_singleton()->show_warning(TTR("Name contains invalid characters."));
-		return;
+// A layer that is on: its number on a disc, then its name.
+class EditorLayerChip final : public Button {
+	ORBLIT_CLASS(EditorLayerChip, Button);
+
+	int number = 0;
+
+protected:
+	void _notification(int in_what) {
+		if (in_what == NOTIFICATION_DRAW) {
+			const real_t radius = EDSCALE_RND(LAYER_CHIP_DISC) / 2.0;
+			const real_t from_edge = get_theme_stylebox(CoreStringName(normal))->get_margin(SIDE_LEFT) + radius;
+			_draw_layer_disc(this, { Point2(is_layout_rtl() ? get_size().x - from_edge : from_edge, get_size().y / 2), radius, number, true });
+		}
 	}
 
-	names.set(renamed_layer_index, new_name);
-	tooltips.set(renamed_layer_index, new_name + "\n" + vformat(TTR("Bit %d, Value %d"), renamed_layer_index, 1u << renamed_layer_index));
-	emit_signal(CACHED_NAME("rename_confirmed"), renamed_layer_index, new_name);
+public:
+	// The disc takes its room beside the name, which is aligned away from it.
+	virtual Size2 get_minimum_size() const override {
+		Size2 size = Button::get_minimum_size();
+		size.x += EDSCALE_RND(LAYER_CHIP_DISC + LAYER_CHIP_GAP);
+		size.y = MAX(size.y, EDSCALE_RND(LAYER_CHIP_DISC + LAYER_CHIP_GAP * 2));
+		return size;
+	}
+
+	EditorLayerChip(int in_layer, const String &in_name) :
+			number(in_layer + 1) {
+		set_text(in_name);
+		set_text_alignment(HORIZONTAL_ALIGNMENT_RIGHT);
+		set_theme_type_variation(CACHED_NAME("EditorLayerChip"));
+		set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	}
+};
+
+// Discs run in rows of two groups.
+int EditorPropertyLayersGrid::_get_dots_per_row() const {
+	return MAX(1, layer_group_size * 2);
+}
+
+Rect2 EditorPropertyLayersGrid::get_dot_rect(int in_layer) const {
+	const real_t side = EDSCALE_RND(LAYER_DOT);
+	const real_t step = side + EDSCALE_RND(LAYER_DOT_GAP);
+	real_t x = (in_layer % _get_dots_per_row()) * step;
+	if (is_layout_rtl()) {
+		x = get_size().x - x - side;
+	}
+	return Rect2(x, (in_layer / _get_dots_per_row()) * step, side, side);
+}
+
+uint32_t EditorPropertyLayersGrid::_get_dot_at(const Point2 &in_position) const {
+	for (uint32_t i = 0; i < layer_count; i++) {
+		if (get_dot_rect(i).has_point(in_position)) {
+			return i;
+		}
+	}
+	return HOVERED_INDEX_NONE;
+}
+
+void EditorPropertyLayersGrid::_rename_pressed(int in_menu) {
+	emit_signal(CACHED_NAME("rename_requested"), renamed_layer_index);
 }
 
 EditorPropertyLayersGrid::EditorPropertyLayersGrid() {
-	rename_dialog = heap_new(ConfirmationDialog);
-	VBoxContainer *rename_dialog_vb = heap_new(VBoxContainer);
-	rename_dialog->add_child(rename_dialog_vb);
-	rename_dialog_text = heap_new(LineEdit);
-	rename_dialog_vb->add_margin_child(TTR("Name:"), rename_dialog_text);
-	rename_dialog->set_ok_button_text(TTR("Rename"));
-	add_child(rename_dialog);
-	rename_dialog->register_text_enter(rename_dialog_text);
-	rename_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &EditorPropertyLayersGrid::_rename_operation_confirm));
 	layer_rename = heap_new(PopupMenu);
 	layer_rename->add_item(TTR("Rename Layer"), 0);
 	add_child(layer_rename);
 	layer_rename->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyLayersGrid::_rename_pressed));
 }
 
-Size2 EditorPropertyLayersGrid::get_grid_size() const {
-	Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-	int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-	return Vector2(0, font->get_height(font_size) * 3);
-}
-
 void EditorPropertyLayersGrid::set_read_only(bool in_read_only) {
 	read_only = in_read_only;
+	set_modulate(Color(1, 1, 1, read_only ? 0.5 : 1.0));
 }
 
 Size2 EditorPropertyLayersGrid::get_minimum_size() const {
-	Size2 min_size = get_grid_size();
-
-	// Add extra rows when expanded.
-	if (expanded) {
-		const int bsize = (min_size.height * 80 / 100) / 2;
-		for (int i = 0; i < expansion_rows; ++i) {
-			min_size.y += 2 * (bsize + 1) + 3;
-		}
+	if (layer_count == 0) {
+		return Size2();
 	}
-
-	return min_size;
+	const int rows = (layer_count + _get_dots_per_row() - 1) / _get_dots_per_row();
+	const real_t gap = EDSCALE_RND(LAYER_DOT_GAP);
+	return Size2(_get_dots_per_row(), rows) * (EDSCALE_RND(LAYER_DOT) + gap) - Size2(gap, gap);
 }
 
 String EditorPropertyLayersGrid::get_tooltip(const Point2 &in_pos_arg) const {
-	for (int i = 0; i < flag_rects.size(); i++) {
-		if (i < tooltips.size() && flag_rects[i].has_point(in_pos_arg)) {
-			return tooltips[i];
-		}
-	}
-	return String();
+	const uint32_t layer = _get_dot_at(in_pos_arg);
+	return layer < uint32_t(tooltips.size()) ? tooltips[layer] : String();
 }
 
-void EditorPropertyLayersGrid::_update_hovered(const Vector2 &in_position) {
-	bool expand_was_hovered = expand_hovered;
-	expand_hovered = expand_rect.has_point(in_position);
-	if (expand_hovered != expand_was_hovered) {
-		queue_redraw();
-	}
-
-	if (!expand_hovered) {
-		for (int i = 0; i < flag_rects.size(); i++) {
-			if (flag_rects[i].has_point(in_position)) {
-				// Used to highlight the hovered flag in the layers grid.
-				hovered_index = i;
-				queue_redraw();
-				return;
-			}
-		}
-	}
-
-	// Remove highlight when no square is hovered.
-	if (hovered_index != HOVERED_INDEX_NONE) {
-		hovered_index = HOVERED_INDEX_NONE;
+void EditorPropertyLayersGrid::_update_hovered(const Point2 &in_position) {
+	const uint32_t layer = _get_dot_at(in_position);
+	if (layer != hovered_index) {
+		hovered_index = layer;
 		queue_redraw();
 	}
 }
 
 void EditorPropertyLayersGrid::_on_hover_exit() {
-	if (expand_hovered) {
-		expand_hovered = false;
-		queue_redraw();
-	}
 	if (hovered_index != HOVERED_INDEX_NONE) {
 		hovered_index = HOVERED_INDEX_NONE;
 		queue_redraw();
 	}
-	if (dragging) {
-		dragging = false;
-	}
+	dragging = false;
 }
 
 void EditorPropertyLayersGrid::_update_flag(bool in_replace_arg) {
-	if (hovered_index != HOVERED_INDEX_NONE) {
-		// Toggle the flag.
-		// We base our choice on the hovered flag, so that it always matches the hovered flag.
-		if (in_replace_arg) {
-			// Replace all flags with the hovered flag ("solo mode"),
-			// instead of toggling the hovered flags while preserving other flags' state.
-			if (value == 1u << hovered_index) {
-				// If the flag is already enabled, enable all other items and disable the current flag.
-				// This allows for quicker toggling.
-				value = ~value;
-			} else {
-				value = 1u << hovered_index;
-			}
-		} else {
-			value ^= 1u << hovered_index;
-		}
-
-		emit_signal(CACHED_NAME("flag_changed"), value);
-		queue_redraw();
-	} else if (expand_hovered) {
-		expanded = !expanded;
-		update_minimum_size();
-		queue_redraw();
+	if (hovered_index == HOVERED_INDEX_NONE) {
+		return;
 	}
+	// We base our choice on the hovered flag, so that it always matches the hovered flag.
+	if (!in_replace_arg) {
+		value ^= 1u << hovered_index;
+	} else if (value == 1u << hovered_index) {
+		// Turning off the only flag turns on all the others. This allows for quicker toggling.
+		value = ~value;
+	} else {
+		// Replace all flags with the hovered flag ("solo mode").
+		value = 1u << hovered_index;
+	}
+	emit_signal(CACHED_NAME("flag_changed"), value);
+	queue_redraw();
 }
 
 void EditorPropertyLayersGrid::gui_input(const Ref<InputEvent> &in_ev) {
@@ -1238,6 +1249,7 @@ void EditorPropertyLayersGrid::gui_input(const Ref<InputEvent> &in_ev) {
 		dragging = false;
 	}
 	if (mb.is_valid() && mb->get_button_index() == MouseButton::RIGHT && mb->is_pressed()) {
+		_update_hovered(mb->get_position());
 		if (hovered_index != HOVERED_INDEX_NONE) {
 			renamed_layer_index = hovered_index;
 			layer_rename->set_position(get_screen_position() + mb->get_position());
@@ -1250,123 +1262,10 @@ void EditorPropertyLayersGrid::gui_input(const Ref<InputEvent> &in_ev) {
 void EditorPropertyLayersGrid::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_DRAW: {
-			Size2 grid_size = get_grid_size();
-			grid_size.x = get_size().x;
-
-			flag_rects.clear();
-
-			int prev_expansion_rows = expansion_rows;
-			expansion_rows = 0;
-
-			const int bsize = (grid_size.height * 80 / 100) / 2;
-			const int h = bsize * 2 + 1;
-
-			Color color = get_theme_color(read_only ? CACHED_NAME("highlight_disabled_color") : CACHED_NAME("highlight_color"), EditorStringName(Editor));
-
-			Color text_color = get_theme_color(read_only ? CACHED_NAME("font_disabled_color") : SCENE_NAME(font_color), EditorStringName(Editor));
-			text_color.a *= 0.5;
-
-			Color text_color_on = get_theme_color(read_only ? CACHED_NAME("font_disabled_color") : CACHED_NAME("font_hover_color"), EditorStringName(Editor));
-			text_color_on.a *= 0.7;
-
-			const int vofs = (grid_size.height - h) / 2;
-
-			uint32_t layer_index = 0;
-
-			Point2 arrow_pos;
-
-			Point2 block_ofs(4, vofs);
-
-			while (true) {
-				Point2 ofs = block_ofs;
-
-				for (int i = 0; i < 2; i++) {
-					for (int j = 0; j < layer_group_size; j++) {
-						const bool on = value & (1u << layer_index);
-						Rect2 rect2 = Rect2(ofs, Size2(bsize, bsize));
-
-						color.a = on ? 0.6 : 0.2;
-						if (layer_index == hovered_index) {
-							// Add visual feedback when hovering a flag.
-							color.a += 0.15;
-						}
-
-						draw_rect(rect2, color);
-						flag_rects.push_back(rect2);
-
-						Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-						int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-						Vector2 offset;
-						offset.y = rect2.size.y * 0.75;
-
-						draw_string(font, rect2.position + offset, itos(layer_index + 1), HORIZONTAL_ALIGNMENT_CENTER, rect2.size.x, font_size, on ? text_color_on : text_color);
-
-						ofs.x += bsize + 1;
-
-						++layer_index;
-					}
-
-					ofs.x = block_ofs.x;
-					ofs.y += bsize + 1;
-				}
-
-				if (layer_index >= layer_count) {
-					if (!flag_rects.is_empty() && (expansion_rows == 0)) {
-						const Rect2 &last_rect = flag_rects[flag_rects.size() - 1];
-						arrow_pos = last_rect.get_end();
-					}
-					break;
-				}
-
-				int block_size_x = layer_group_size * (bsize + 1);
-				block_ofs.x += block_size_x + 3;
-
-				if (block_ofs.x + block_size_x + 12 > grid_size.width) {
-					// Keep last valid cell position for the expansion icon.
-					if (!flag_rects.is_empty() && (expansion_rows == 0)) {
-						const Rect2 &last_rect = flag_rects[flag_rects.size() - 1];
-						arrow_pos = last_rect.get_end();
-					}
-					++expansion_rows;
-
-					if (expanded) {
-						// Expand grid to next line.
-						block_ofs.x = 4;
-						block_ofs.y += 2 * (bsize + 1) + 3;
-					} else {
-						// Skip remaining blocks.
-						break;
-					}
-				}
+			for (uint32_t i = 0; i < layer_count; i++) {
+				const Rect2 rect = get_dot_rect(i);
+				_draw_layer_disc(this, { rect.get_center(), rect.size.x / 2, int(i + 1), bool(value & (1u << i)), i == hovered_index });
 			}
-
-			if ((expansion_rows != prev_expansion_rows) && expanded) {
-				update_minimum_size();
-			}
-
-			if ((expansion_rows == 0) && (layer_index == layer_count)) {
-				// Whole grid was drawn, no need for expansion icon.
-				break;
-			}
-
-			Ref<Texture2D> arrow = get_theme_icon(CACHED_NAME("arrow"), CACHED_NAME("Tree"));
-			RETURN_IF(arrow.is_null());
-
-			Color arrow_color = get_theme_color(CACHED_NAME("highlight_color"), EditorStringName(Editor));
-			arrow_color.a = expand_hovered ? 1.0 : 0.6;
-
-			arrow_pos.x += 2.0;
-			arrow_pos.y -= arrow->get_height();
-
-			Rect2 arrow_draw_rect(arrow_pos, arrow->get_size());
-			expand_rect = arrow_draw_rect;
-			if (expanded) {
-				arrow_draw_rect.size.y *= -1.0; // Flip arrow vertically when expanded.
-			}
-
-			RID ci = get_canvas_item();
-			arrow->draw_rect(ci, arrow_draw_rect, false, arrow_color);
-
 		} break;
 
 		case NOTIFICATION_MOUSE_EXIT: {
@@ -1382,103 +1281,170 @@ void EditorPropertyLayersGrid::set_flag(uint32_t p_flag) {
 
 void EditorPropertyLayersGrid::register_members() {
 	ADD_SIGNAL(MethodInfo("flag_changed", PropertyInfo(Variant::INT, "flag")));
-	ADD_SIGNAL(MethodInfo("rename_confirmed", PropertyInfo(Variant::INT, "layer_id"), PropertyInfo(Variant::STRING, "new_name")));
+	ADD_SIGNAL(MethodInfo("rename_requested", PropertyInfo(Variant::INT, "layer_id")));
 }
 
 void EditorPropertyLayers::_notification(int in_what) {
 	switch (in_what) {
 		case NOTIFICATION_THEME_CHANGED: {
-			button->set_texture_normal(get_editor_theme_icon(CACHED_NAME("GuiTabMenuHl")));
-			button->set_texture_pressed(get_editor_theme_icon(CACHED_NAME("GuiTabMenuHl")));
-			button->set_texture_disabled(get_editor_theme_icon(CACHED_NAME("GuiTabMenu")));
+			add_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("Add")));
 		} break;
 	}
 }
 
 void EditorPropertyLayers::_set_read_only(bool in_read_only) {
-	button->set_disabled(in_read_only);
+	add_button->set_disabled(in_read_only);
 	grid->set_read_only(in_read_only);
+	_show_value(grid->value);
 }
 
 void EditorPropertyLayers::_grid_changed(uint32_t in_grid) {
+	_show_value(in_grid);
 	emit_changed(get_edited_property(), in_grid);
 }
 
 void EditorPropertyLayers::update_property() {
-	uint32_t value = get_edited_property_value();
-
-	grid->set_flag(value);
+	_show_value(get_edited_property_value());
 }
+
+void EditorPropertyLayers::_show_value(uint32_t in_value) {
+	grid->set_flag(in_value);
+	_show_chips(in_value);
+
+	Vector<String> on;
+	for (int i = 0; i < names.size(); i++) {
+		if (in_value & (1u << i)) {
+			on.push_back(vformat("%d %s", i + 1, names[i]));
+		}
+	}
+	summary->set_text(vformat(TTR("On: %s"), on.is_empty() ? TTR("none") : String(U" · ").join(on)));
+}
+
+// The first layers that are on, then a count of the rest, then the button that adds one.
+void EditorPropertyLayers::_show_chips(uint32_t in_value) {
+	while (chips->get_child_count() > 1) {
+		Entity *old = chips->get_child(0);
+		chips->remove_child(old);
+		old->queue_destroy();
+	}
+
+	int on = 0;
+	for (int i = 0; i < names.size(); i++) {
+		if (!(in_value & (1u << i))) {
+			continue;
+		}
+		on++;
+		if (on <= LAYER_CHIPS) {
+			_add_chip(heap_new(EditorLayerChip(i, names[i])), grid->tooltips[i]);
+		}
+	}
+	if (on > LAYER_CHIPS) {
+		Button *rest = heap_new(Button);
+		rest->set_text(vformat("+%d", on - LAYER_CHIPS));
+		_add_chip(rest, TTR("Show every layer"));
+	}
+}
+
+void EditorPropertyLayers::_add_chip(Button *in_chip, const String &in_tooltip) {
+	in_chip->set_tooltip_text(in_tooltip);
+	in_chip->set_disabled(is_read_only());
+	in_chip->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyLayers::_open_picker));
+	chips->add_child(in_chip);
+	chips->move_child(add_button, -1);
+}
+
+// The picker hangs under the row and lines up with its end.
+void EditorPropertyLayers::_open_picker() {
+	picker_title->set_text(get_label());
+	picker->reset_size();
+	const Rect2 row = chips->get_screen_rect();
+	picker->set_position(Point2(row.get_end().x - picker->get_contents_minimum_size().x, row.get_end().y));
+	picker->popup();
+}
+
+// All and None leave any bits past the listed layers as they are.
+void EditorPropertyLayers::_set_listed_layers(bool in_on) {
+	const uint32_t listed = names.size() >= 32 ? UINT32_MAX : (1u << names.size()) - 1;
+	_grid_changed(in_on ? grid->value | listed : grid->value & ~listed);
+}
+
+void EditorPropertyLayers::_edit_names() {
+	picker->hide();
+	ProjectSettingsEditor::get_singleton()->popup_project_settings(true);
+	ProjectSettingsEditor::get_singleton()->set_general_page(basename);
+}
+
+void EditorPropertyLayers::_rename_requested(int in_layer) {
+	RETURN_IF_BAD_INDEX(in_layer, names.size());
+	renamed_layer_index = in_layer;
+	picker->hide();
+	rename_dialog->set_title(vformat(TTR("Renaming Layer %d:"), in_layer + 1));
+	rename_dialog_text->set_text(names[in_layer]);
+	// Indicate that leaving it blank reverts back to "Layer [Number]".
+	rename_dialog_text->set_placeholder(vformat(TTR("Layer %d"), in_layer + 1));
+	rename_dialog_text->select(0, names[in_layer].length());
+	rename_dialog->popup_centered(Size2(300, 80) * EDSCALE);
+	rename_dialog_text->grab_focus();
+}
+
+void EditorPropertyLayers::_rename_confirmed() {
+	const String new_name = rename_dialog_text->get_text().strip_edges();
+	if (new_name.contains_char('/') || new_name.contains_char('\\') || new_name.contains_char(':')) {
+		EditorNode::get_singleton()->show_warning(TTR("Name contains invalid characters."));
+		return;
+	}
+	set_layer_name(renamed_layer_index, new_name);
+}
+
+struct LayerKind {
+	const char *basename;
+	int group_size;
+	int count;
+	const char *hint;
+};
+
+// In the order of LayerType.
+static constexpr LayerKind LAYER_KINDS[] = {
+	{ "layer_names/planar_physics", 4, 32, TTRC("Things only touch where a mask covers the other's layer.") },
+	{ "layer_names/planar_render", 5, 20, TTRC("Cameras and lights only use things on layers they share.") },
+	{ "layer_names/planar_navigation", 4, 32, TTRC("A path only uses regions on layers it shares.") },
+	{ "layer_names/spatial_physics", 4, 32, TTRC("Things only touch where a mask covers the other's layer.") },
+	{ "layer_names/spatial_render", 5, 20, TTRC("Cameras and lights only use things on layers they share.") },
+	{ "layer_names/spatial_navigation", 4, 32, TTRC("A path only uses regions on layers it shares.") },
+	{ "layer_names/avoidance", 4, 32, TTRC("Agents only steer round agents on layers their mask covers.") },
+};
 
 void EditorPropertyLayers::setup(LayerType in_layer_type) {
 	layer_type = in_layer_type;
-	int layer_group_size = 0;
-	int layer_count = 0;
-	switch (in_layer_type) {
-		case LAYER_RENDER_PLANAR: {
-			basename = "layer_names/planar_render";
-			layer_group_size = 5;
-			layer_count = 20;
-		} break;
+	const LayerKind &kind = LAYER_KINDS[in_layer_type];
+	basename = kind.basename;
 
-		case LAYER_PHYSICS_PLANAR: {
-			basename = "layer_names/planar_physics";
-			layer_group_size = 4;
-			layer_count = 32;
-		} break;
-
-		case LAYER_NAVIGATION_PLANAR: {
-			basename = "layer_names/planar_navigation";
-			layer_group_size = 4;
-			layer_count = 32;
-		} break;
-
-		case LAYER_RENDER_SPATIAL: {
-			basename = "layer_names/spatial_render";
-			layer_group_size = 5;
-			layer_count = 20;
-		} break;
-
-		case LAYER_PHYSICS_SPATIAL: {
-			basename = "layer_names/spatial_physics";
-			layer_group_size = 4;
-			layer_count = 32;
-		} break;
-
-		case LAYER_NAVIGATION_SPATIAL: {
-			basename = "layer_names/spatial_navigation";
-			layer_group_size = 4;
-			layer_count = 32;
-		} break;
-
-		case LAYER_AVOIDANCE: {
-			basename = "layer_names/avoidance";
-			layer_group_size = 4;
-			layer_count = 32;
-		} break;
-	}
-
-	Vector<String> names;
+	names.clear();
 	Vector<String> tooltips;
-	for (int i = 0; i < layer_count; i++) {
+	for (int i = 0; i < kind.count; i++) {
+		const String setting = basename + vformat("/layer_%d", i + 1);
 		String name;
-
-		if (ProjectSettings::get_singleton()->has_setting(basename + vformat("/layer_%d", i + 1))) {
-			name = GET_PROJECT_SETTING(basename + vformat("/layer_%d", i + 1));
+		if (ProjectSettings::get_singleton()->has_setting(setting)) {
+			name = GET_PROJECT_SETTING(setting);
 		}
-
 		if (name.is_empty()) {
 			name = vformat(TTR("Layer %d"), i + 1);
 		}
-
 		names.push_back(name);
 		tooltips.push_back(name + "\n" + vformat(TTR("Bit %d, value %d"), i, 1u << i));
 	}
 
-	grid->names = names;
 	grid->tooltips = tooltips;
-	grid->layer_group_size = layer_group_size;
-	grid->layer_count = layer_count;
+	grid->layer_group_size = kind.group_size;
+	grid->layer_count = kind.count;
+	grid->update_minimum_size();
+
+	// Text that wraps takes its width from the discs.
+	const Size2 width(grid->get_minimum_size().x, 0);
+	picker_hint->set_custom_minimum_size(width);
+	summary->set_custom_minimum_size(width);
+	picker_hint->set_text(TTR(kind.hint));
+	_show_value(grid->value);
 }
 
 void EditorPropertyLayers::set_layer_name(int in_index, const String &in_name_arg) {
@@ -1489,82 +1455,88 @@ void EditorPropertyLayers::set_layer_name(int in_index, const String &in_name_ar
 	}
 }
 
-String EditorPropertyLayers::get_layer_name(int in_index) const {
-	const String property_name = basename + vformat("/layer_%d", in_index + 1);
-	if (ProjectSettings::get_singleton()->has_setting(property_name)) {
-		return GET_PROJECT_SETTING(property_name);
-	}
-	return String();
-}
-
-void EditorPropertyLayers::_button_pressed() {
-	int layer_count = grid->layer_count;
-	layers->clear();
-	for (int i = 0; i < layer_count; i++) {
-		const String name = get_layer_name(i);
-		if (name.is_empty()) {
-			continue;
-		}
-		layers->add_check_item(name, i);
-		int idx = layers->get_item_index(i);
-		layers->set_item_checked(idx, grid->value & (1u << i));
-	}
-
-	if (layers->get_item_count() == 0) {
-		layers->add_item(TTR("No Named Layers"));
-		layers->set_item_disabled(0, true);
-	}
-	layers->add_separator();
-	layers->add_icon_item(get_editor_theme_icon("Edit"), TTR("Edit Layer Names"), grid->layer_count);
-
-	Rect2 gp = button->get_screen_rect();
-	layers->reset_size();
-	Vector2 popup_pos = gp.position - Vector2(layers->get_contents_minimum_size().x, 0);
-	layers->set_position(popup_pos);
-	layers->popup();
-}
-
-void EditorPropertyLayers::_menu_pressed(int in_menu) {
-	if (uint32_t(in_menu) == grid->layer_count) {
-		ProjectSettingsEditor::get_singleton()->popup_project_settings(true);
-		ProjectSettingsEditor::get_singleton()->set_general_page(basename);
-	} else {
-		grid->value ^= 1u << in_menu;
-		grid->queue_redraw();
-		layers->set_item_checked(layers->get_item_index(in_menu), grid->value & (1u << in_menu));
-		_grid_changed(grid->value);
-	}
-}
-
 void EditorPropertyLayers::_refresh_names() {
 	setup(layer_type);
 }
 
-EditorPropertyLayers::EditorPropertyLayers() {
-	HBoxContainer *hb = heap_new(HBoxContainer);
-	hb->set_clip_contents(true);
-	add_child(hb);
+static Label *_add_layer_note(Control *in_column) {
+	Label *note = heap_new(Label);
+	note->set_theme_type_variation(CACHED_NAME("EditorLayerNote"));
+	note->set_autowrap_mode(TextSystem::AUTOWRAP_WORD_SMART);
+	in_column->add_child(note);
+	return note;
+}
+
+static void _add_layer_action(Control *in_row, const String &in_text, const Callable &in_pressed) {
+	Button *action = heap_new(Button);
+	action->set_text(in_text);
+	action->connect(SCENE_NAME(pressed), in_pressed);
+	in_row->add_child(action);
+}
+
+void EditorPropertyLayers::_build_picker() {
+	picker = heap_new(PopupPanel);
+	picker->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	add_child(picker);
+
+	VBoxContainer *column = heap_new(VBoxContainer);
+	column->add_theme_constant_override("separation", EDSCALE_RND(8));
+	picker->add_child(column);
+
+	picker_title = heap_new(Label);
+	picker_title->set_theme_type_variation(CACHED_NAME("HeaderSmall"));
+	column->add_child(picker_title);
+	picker_hint = _add_layer_note(column);
+
 	grid = heap_new(EditorPropertyLayersGrid);
 	grid->connect("flag_changed", member_callable(this, &EditorPropertyLayers::_grid_changed));
-	grid->connect("rename_confirmed", member_callable(this, &EditorPropertyLayers::set_layer_name));
-	grid->set_h_size_flags(SIZE_EXPAND_FILL);
-	hb->add_child(grid);
+	grid->connect("rename_requested", member_callable(this, &EditorPropertyLayers::_rename_requested));
+	column->add_child(grid);
 
-	button = heap_new(TextureButton);
-	button->set_accessibility_name(TTRC("Layers"));
-	button->set_stretch_mode(TextureButton::STRETCH_KEEP_CENTERED);
-	button->set_toggle_mode(true);
-	button->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyLayers::_button_pressed));
-	hb->add_child(button);
+	summary = _add_layer_note(column);
+	_build_picker_actions(column);
+}
 
-	set_bottom_editor(hb);
+void EditorPropertyLayers::_build_picker_actions(Control *in_column) {
+	HBoxContainer *actions = heap_new(HBoxContainer);
+	in_column->add_child(actions);
+	_add_layer_action(actions, TTR("All"), member_callable(this, &EditorPropertyLayers::_set_listed_layers).bind(true));
+	_add_layer_action(actions, TTR("None"), member_callable(this, &EditorPropertyLayers::_set_listed_layers).bind(false));
 
-	layers = heap_new(PopupMenu);
-	add_child(layers);
-	layers->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-	layers->set_hide_on_checkable_item_selection(false);
-	layers->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyLayers::_menu_pressed));
-	layers->connect("popup_hide", member_callable((BaseButton *)button, &BaseButton::set_pressed).bind(false));
+	Control *gap = heap_new(Control);
+	gap->set_h_size_flags(SIZE_EXPAND_FILL);
+	actions->add_child(gap);
+	_add_layer_action(actions, TTR("Edit names"), member_callable(this, &EditorPropertyLayers::_edit_names));
+}
+
+void EditorPropertyLayers::_build_rename_dialog() {
+	rename_dialog = heap_new(ConfirmationDialog);
+	VBoxContainer *column = heap_new(VBoxContainer);
+	rename_dialog->add_child(column);
+	rename_dialog_text = heap_new(LineEdit);
+	column->add_margin_child(TTR("Name:"), rename_dialog_text);
+	rename_dialog->set_ok_button_text(TTR("Rename"));
+	add_child(rename_dialog);
+	rename_dialog->register_text_enter(rename_dialog_text);
+	rename_dialog->connect(SCENE_NAME(confirmed), member_callable(this, &EditorPropertyLayers::_rename_confirmed));
+}
+
+EditorPropertyLayers::EditorPropertyLayers() {
+	chips = heap_new(HFlowContainer);
+	add_child(chips);
+	set_bottom_editor(chips);
+	// The chips are their own shapes, so they sit straight on the card.
+	set_draw_background(false);
+
+	add_button = heap_new(Button);
+	add_button->set_accessibility_name(TTRC("Add layer"));
+	add_button->set_tooltip_text(TTRC("Choose layers"));
+	add_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyLayers::_open_picker));
+	chips->add_child(add_button);
+	add_focusable(add_button);
+
+	_build_picker();
+	_build_rename_dialog();
 	ProjectSettings::get_singleton()->connect("settings_changed", member_callable(this, &EditorPropertyLayers::_refresh_names));
 }
 
