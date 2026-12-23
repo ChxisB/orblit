@@ -5,214 +5,170 @@
 
 #include "math_fieldwise.h"
 
-#define SETUP_TYPE(m_type) \
-	m_type source = in_source; \
-	m_type target = in_target;
-#define TRY_TRANSFER_FIELD(m_name, m_member) \
-	if (in_field == m_name) { \
-		target.m_member = source.m_member; \
+namespace {
+
+// The position of a one letter field among in_letters, or -1.
+int find_field(const String &in_field, const char *in_letters) {
+	return in_field.length() == 1 ? String(in_letters).find_char(in_field[0]) : -1;
+}
+
+// The positions of a two letter field's letters, each -1 if it is not there.
+Vector2i find_pair(const String &in_field, const char *in_first, const char *in_second) {
+	if (in_field.length() != 2) {
+		return Vector2i(-1, -1);
 	}
+	return Vector2i(String(in_first).find_char(in_field[0]), String(in_second).find_char(in_field[1]));
+}
+
+bool is_pair(const Vector2i &in_pair) {
+	return in_pair.x >= 0 && in_pair.y >= 0;
+}
+
+// Each of these returns the target with the named component taken from the
+// source. A name the type lacks leaves the target as it was.
+
+template <typename T>
+Variant with_axis(const Variant &in_target, const Variant &in_source, int in_axis) {
+	T target = in_target;
+	if (in_axis >= 0) {
+		const T source = in_source;
+		target[in_axis] = source[in_axis];
+	}
+	return target;
+}
+
+// x and y are the position, w and h the size.
+template <typename T>
+Variant with_rect_side(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	T target = in_target;
+	const T source = in_source;
+	const int side = find_field(in_field, "xywh");
+	if (side >= 2) {
+		target.size[side - 2] = source.size[side - 2];
+	} else if (side >= 0) {
+		target.position[side] = source.position[side];
+	}
+	return target;
+}
+
+Variant with_plane_part(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	Plane target = in_target;
+	const Plane source = in_source;
+	const int part = find_field(in_field, "xyzd");
+	if (part == 3) {
+		target.d = source.d;
+	} else if (part >= 0) {
+		target.normal[part] = source.normal[part];
+	}
+	return target;
+}
+
+// p or s for position or size, then the axis.
+Variant with_box_side(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	AABB target = in_target;
+	const AABB source = in_source;
+	const Vector2i at = find_pair(in_field, "ps", "xyz");
+	if (is_pair(at)) {
+		Vector3 &side = at.x == 0 ? target.position : target.size;
+		side[at.y] = (at.x == 0 ? source.position : source.size)[at.y];
+	}
+	return target;
+}
+
+// The column, then the row. The third column is the origin.
+Variant with_cell_2d(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	Transform2D target = in_target;
+	const Transform2D source = in_source;
+	const Vector2i at = find_pair(in_field, "xyo", "xy");
+	if (is_pair(at)) {
+		target.columns[at.x][at.y] = source.columns[at.x][at.y];
+	}
+	return target;
+}
+
+// The row, then the column.
+Variant with_basis_cell(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	Basis target = in_target;
+	const Basis source = in_source;
+	const Vector2i at = find_pair(in_field, "xyz", "xyz");
+	if (is_pair(at)) {
+		target.rows[at.x][at.y] = source.rows[at.x][at.y];
+	}
+	return target;
+}
+
+// A basis cell, or an axis of the origin followed by o.
+Variant with_cell_3d(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	Transform3D target = in_target;
+	const Transform3D source = in_source;
+	const Vector2i at = find_pair(in_field, "xyz", "xyzo");
+	if (!is_pair(at)) {
+		return target;
+	}
+	if (at.y == 3) {
+		target.origin[at.x] = source.origin[at.x];
+	} else {
+		target.basis.rows[at.x][at.y] = source.basis.rows[at.x][at.y];
+	}
+	return target;
+}
+
+// The column then the component, or a component of the last column
+// followed by o.
+Variant with_projection_cell(const Variant &in_target, const Variant &in_source, const String &in_field) {
+	Projection target = in_target;
+	const Projection source = in_source;
+	const Vector2i at = find_pair(in_field, "xyzw", "xyzwo");
+	if (!is_pair(at)) {
+		return target;
+	}
+	if (at.y == 4) {
+		target.columns[3][at.x] = source.columns[3][at.x];
+	} else if (at.x < 3) {
+		target.columns[at.x][at.y] = source.columns[at.x][at.y];
+	}
+	return target;
+}
+
+} // namespace
 
 Variant fieldwise_assign(const Variant &in_target, const Variant &in_source, const String &in_field) {
 	RETURN_VALUE_IF(in_target.get_type() != in_source.get_type(), in_target);
 
-	/* clang-format makes a mess of this macro usage */
-	/* clang-format off */
-
 	switch (in_source.get_type()) {
-		case Variant::VECTOR2: {
-			SETUP_TYPE(Vector2)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-
-			return target;
-		}
-
-		case Variant::VECTOR2I: {
-			SETUP_TYPE(Vector2i)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-
-			return target;
-		}
-
-		case Variant::RECT2: {
-			SETUP_TYPE(Rect2)
-
-			/**/ TRY_TRANSFER_FIELD("x", position.x)
-			else TRY_TRANSFER_FIELD("y", position.y)
-			else TRY_TRANSFER_FIELD("w", size.x)
-			else TRY_TRANSFER_FIELD("h", size.y)
-
-			return target;
-		}
-
-		case Variant::RECT2I: {
-			SETUP_TYPE(Rect2i)
-
-			/**/ TRY_TRANSFER_FIELD("x", position.x)
-			else TRY_TRANSFER_FIELD("y", position.y)
-			else TRY_TRANSFER_FIELD("w", size.x)
-			else TRY_TRANSFER_FIELD("h", size.y)
-
-			return target;
-		}
-
-		case Variant::VECTOR3: {
-			SETUP_TYPE(Vector3)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-			else TRY_TRANSFER_FIELD("z", z)
-
-			return target;
-		}
-
-		case Variant::VECTOR3I: {
-			SETUP_TYPE(Vector3i)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-			else TRY_TRANSFER_FIELD("z", z)
-
-			return target;
-		}
-
-		case Variant::VECTOR4: {
-			SETUP_TYPE(Vector4)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-			else TRY_TRANSFER_FIELD("z", z)
-			else TRY_TRANSFER_FIELD("w", w)
-
-			return target;
-		}
-
-		case Variant::VECTOR4I: {
-			SETUP_TYPE(Vector4i)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-			else TRY_TRANSFER_FIELD("z", z)
-			else TRY_TRANSFER_FIELD("w", w)
-
-			return target;
-		}
-
-		case Variant::PLANE: {
-			SETUP_TYPE(Plane)
-
-			/**/ TRY_TRANSFER_FIELD("x", normal.x)
-			else TRY_TRANSFER_FIELD("y", normal.y)
-			else TRY_TRANSFER_FIELD("z", normal.z)
-			else TRY_TRANSFER_FIELD("d", d)
-
-			return target;
-		}
-
-		case Variant::QUATERNION: {
-			SETUP_TYPE(Quaternion)
-
-			/**/ TRY_TRANSFER_FIELD("x", x)
-			else TRY_TRANSFER_FIELD("y", y)
-			else TRY_TRANSFER_FIELD("z", z)
-			else TRY_TRANSFER_FIELD("w", w)
-
-			return target;
-		}
-
-		case Variant::AABB: {
-			SETUP_TYPE(AABB)
-
-			/**/ TRY_TRANSFER_FIELD("px", position.x)
-			else TRY_TRANSFER_FIELD("py", position.y)
-			else TRY_TRANSFER_FIELD("pz", position.z)
-			else TRY_TRANSFER_FIELD("sx", size.x)
-			else TRY_TRANSFER_FIELD("sy", size.y)
-			else TRY_TRANSFER_FIELD("sz", size.z)
-
-			return target;
-		}
-
-		case Variant::TRANSFORM2D: {
-			SETUP_TYPE(Transform2D)
-
-			/**/ TRY_TRANSFER_FIELD("xx", columns[0][0])
-			else TRY_TRANSFER_FIELD("xy", columns[0][1])
-			else TRY_TRANSFER_FIELD("yx", columns[1][0])
-			else TRY_TRANSFER_FIELD("yy", columns[1][1])
-			else TRY_TRANSFER_FIELD("ox", columns[2][0])
-			else TRY_TRANSFER_FIELD("oy", columns[2][1])
-
-			return target;
-		}
-
-		case Variant::BASIS: {
-			SETUP_TYPE(Basis)
-
-			/**/ TRY_TRANSFER_FIELD("xx", rows[0][0])
-			else TRY_TRANSFER_FIELD("xy", rows[0][1])
-			else TRY_TRANSFER_FIELD("xz", rows[0][2])
-			else TRY_TRANSFER_FIELD("yx", rows[1][0])
-			else TRY_TRANSFER_FIELD("yy", rows[1][1])
-			else TRY_TRANSFER_FIELD("yz", rows[1][2])
-			else TRY_TRANSFER_FIELD("zx", rows[2][0])
-			else TRY_TRANSFER_FIELD("zy", rows[2][1])
-			else TRY_TRANSFER_FIELD("zz", rows[2][2])
-
-			return target;
-		}
-
-		case Variant::TRANSFORM3D: {
-			SETUP_TYPE(Transform3D)
-
-			/**/ TRY_TRANSFER_FIELD("xx", basis.rows[0][0])
-			else TRY_TRANSFER_FIELD("xy", basis.rows[0][1])
-			else TRY_TRANSFER_FIELD("xz", basis.rows[0][2])
-			else TRY_TRANSFER_FIELD("yx", basis.rows[1][0])
-			else TRY_TRANSFER_FIELD("yy", basis.rows[1][1])
-			else TRY_TRANSFER_FIELD("yz", basis.rows[1][2])
-			else TRY_TRANSFER_FIELD("zx", basis.rows[2][0])
-			else TRY_TRANSFER_FIELD("zy", basis.rows[2][1])
-			else TRY_TRANSFER_FIELD("zz", basis.rows[2][2])
-			else TRY_TRANSFER_FIELD("xo", origin.x)
-			else TRY_TRANSFER_FIELD("yo", origin.y)
-			else TRY_TRANSFER_FIELD("zo", origin.z)
-
-			return target;
-		}
-
-		case Variant::PROJECTION: {
-			SETUP_TYPE(Projection)
-
-			/**/ TRY_TRANSFER_FIELD("xx", columns[0].x)
-			else TRY_TRANSFER_FIELD("xy", columns[0].y)
-			else TRY_TRANSFER_FIELD("xz", columns[0].z)
-			else TRY_TRANSFER_FIELD("xw", columns[0].w)
-			else TRY_TRANSFER_FIELD("yx", columns[1].x)
-			else TRY_TRANSFER_FIELD("yy", columns[1].y)
-			else TRY_TRANSFER_FIELD("yz", columns[1].z)
-			else TRY_TRANSFER_FIELD("yw", columns[1].w)
-			else TRY_TRANSFER_FIELD("zx", columns[2].x)
-			else TRY_TRANSFER_FIELD("zy", columns[2].y)
-			else TRY_TRANSFER_FIELD("zz", columns[2].z)
-			else TRY_TRANSFER_FIELD("zw", columns[2].w)
-			else TRY_TRANSFER_FIELD("xo", columns[3].x)
-			else TRY_TRANSFER_FIELD("yo", columns[3].y)
-			else TRY_TRANSFER_FIELD("zo", columns[3].z)
-			else TRY_TRANSFER_FIELD("wo", columns[3].w)
-
-			return target;
-		}
-
-		default: {
+		case Variant::VECTOR2:
+			return with_axis<Vector2>(in_target, in_source, find_field(in_field, "xy"));
+		case Variant::VECTOR2I:
+			return with_axis<Vector2i>(in_target, in_source, find_field(in_field, "xy"));
+		case Variant::VECTOR3:
+			return with_axis<Vector3>(in_target, in_source, find_field(in_field, "xyz"));
+		case Variant::VECTOR3I:
+			return with_axis<Vector3i>(in_target, in_source, find_field(in_field, "xyz"));
+		case Variant::VECTOR4:
+			return with_axis<Vector4>(in_target, in_source, find_field(in_field, "xyzw"));
+		case Variant::VECTOR4I:
+			return with_axis<Vector4i>(in_target, in_source, find_field(in_field, "xyzw"));
+		case Variant::QUATERNION:
+			return with_axis<Quaternion>(in_target, in_source, find_field(in_field, "xyzw"));
+		case Variant::RECT2:
+			return with_rect_side<Rect2>(in_target, in_source, in_field);
+		case Variant::RECT2I:
+			return with_rect_side<Rect2i>(in_target, in_source, in_field);
+		case Variant::PLANE:
+			return with_plane_part(in_target, in_source, in_field);
+		case Variant::AABB:
+			return with_box_side(in_target, in_source, in_field);
+		case Variant::TRANSFORM2D:
+			return with_cell_2d(in_target, in_source, in_field);
+		case Variant::BASIS:
+			return with_basis_cell(in_target, in_source, in_field);
+		case Variant::TRANSFORM3D:
+			return with_cell_3d(in_target, in_source, in_field);
+		case Variant::PROJECTION:
+			return with_projection_cell(in_target, in_source, in_field);
+		default:
 			RETURN_VALUE_AFTER_ERROR(in_target);
-		}
 	}
-	/* clang-format on */
 }
 
 #endif // DEBUG_ENABLED
