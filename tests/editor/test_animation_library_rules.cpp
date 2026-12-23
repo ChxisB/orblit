@@ -52,6 +52,12 @@ TEST_CASE("[Editor][AnimationLibraryRules] Only the edited scene may save its bu
 	CHECK_FALSE(animation_library_rules::has_own_file("res://none.oscn::1"));
 }
 
+TEST_CASE("[Editor][AnimationLibraryRules] A file name gives a name a library accepts") {
+	CHECK(animation_library_rules::name_from_file("res://walk,fast.tres") == "walk_fast");
+	CHECK(animation_library_rules::name_from_file("res://a:b[1.oresb") == "a_b_1");
+	CHECK(animation_library_rules::name_from_file("res://idle.tres") == "idle");
+}
+
 TEST_CASE("[Editor][AnimationLibraryRules] Names are checked against what the mixer holds") {
 	AnimationPlayer *player = heap_new(AnimationPlayer);
 	CHECK(animation_library_rules::library_name_error(player, "").is_empty());

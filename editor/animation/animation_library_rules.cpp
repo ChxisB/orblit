@@ -71,6 +71,11 @@ String library_name_error(const AnimationMixer *p_mixer, const String &p_name) {
 	return String();
 }
 
+String name_from_file(const String &p_path) {
+	// Animations and libraries refuse the same characters.
+	return AnimationLibrary::validate_library_name(p_path.get_file().get_basename());
+}
+
 bool has_path_characters(const String &p_name) {
 	return p_name.contains_char('/') || p_name.contains_char(':') || p_name.contains_char(',') || p_name.contains_char('[');
 }

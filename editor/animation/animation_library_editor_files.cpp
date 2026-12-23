@@ -248,8 +248,8 @@ void AnimationLibraryEditor::_add_libraries_from(const PackedStringArray &p_path
 			continue;
 		}
 
-		const String stem = path.get_file().get_basename();
-		const String name = animation_library_rules::free_name(AnimationLibrary::validate_library_name(stem), stem + " ", "", [&](const String &p_name) {
+		const String stem = animation_library_rules::name_from_file(path);
+		const String name = animation_library_rules::free_name(stem, stem + " ", "", [&](const String &p_name) {
 			return mixer->has_animation_library(p_name) || added.has(p_name);
 		});
 		if (added.is_empty()) {
@@ -280,7 +280,7 @@ void AnimationLibraryEditor::_add_animations_from(const PackedStringArray &p_pat
 			continue;
 		}
 
-		const String stem = path.get_file().get_basename();
+		const String stem = animation_library_rules::name_from_file(path);
 		const String name = animation_library_rules::free_name(stem, stem + " ", "", [&](const String &p_name) {
 			return library->has_animation(p_name) || added.has(p_name);
 		});

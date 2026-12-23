@@ -32,6 +32,8 @@ enum class SaveBlock {
 // Empty when the name can be used.
 [[nodiscard]] String animation_name_error(const Ref<AnimationLibrary> &p_library, const String &p_name);
 [[nodiscard]] String library_name_error(const AnimationMixer *p_mixer, const String &p_name);
+// A file name may hold characters that a name can't, so those are swapped.
+[[nodiscard]] String name_from_file(const String &p_path);
 // Any of these would break the "library/animation" path.
 [[nodiscard]] bool has_path_characters(const String &p_name);
 
