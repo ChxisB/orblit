@@ -2326,18 +2326,14 @@ Ref<Texture2D> EditorInspectorSection::_get_arrow() {
 	return arrow;
 }
 
-Ref<Texture2D> EditorInspectorSection::_get_checkbox() {
-	Ref<Texture2D> checkbox;
-
-	if (checkable) {
-		if (checked) {
-			checkbox = theme_cache.icon_gui_checked;
-		} else {
-			checkbox = theme_cache.icon_gui_unchecked;
-		}
+Ref<Texture2D> EditorInspectorSection::_get_switch() const {
+	if (!checkable) {
+		return Ref<Texture2D>();
 	}
-
-	return checkbox;
+	if (is_layout_rtl()) {
+		return checked ? theme_cache.switch_on_mirrored : theme_cache.switch_off_mirrored;
+	}
+	return checked ? theme_cache.switch_on : theme_cache.switch_off;
 }
 
 int EditorInspectorSection::_get_header_height() {
@@ -2345,6 +2341,10 @@ int EditorInspectorSection::_get_header_height() {
 	Ref<Texture2D> arrow = _get_arrow();
 	if (arrow.is_valid()) {
 		header_height = MAX(header_height, arrow->get_height());
+	}
+	const Ref<Texture2D> toggle = _get_switch();
+	if (toggle.is_valid()) {
+		header_height = MAX(header_height, toggle->get_height());
 	}
 	header_height += theme_cache.vertical_separation;
 
@@ -2501,39 +2501,14 @@ void EditorInspectorSection::_notification(int in_what) {
 					keying_rect = Rect2();
 				}
 
-				// - Checkbox.
-				Ref<Texture2D> checkbox = _get_checkbox();
-				if (checkbox.is_valid()) {
-					const String checkbox_text = TTR("On");
-					Size2 label_size = light_font->get_string_size(checkbox_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0f, light_font_size);
-					Point2 checkbox_position;
-					Point2 label_position;
-					if (rtl) {
-						label_position.x = margin_end;
-						checkbox_position.x = margin_end + label_size.width + 2 * EDSCALE;
-					} else {
-						label_position.x = get_size().width - (margin_end + label_size.width);
-						checkbox_position.x = label_position.x - checkbox->get_width() - 2 * EDSCALE;
-					}
-					checkbox_position.y = (header_height - checkbox->get_height()) / 2;
-					label_position.y = light_font->get_ascent(light_font_size) + (header_height - light_font->get_height(light_font_size)) / 2;
-
-					check_rect = Rect2(checkbox_position.x, 0, checkbox->get_width() + label_size.width + 2 * EDSCALE, header_height);
-
-					Color check_font_color = font_color;
-					Color checkbox_color(1, 1, 1);
-					if (check_hover) {
-						checkbox_color.r *= 1.2;
-						checkbox_color.g *= 1.2;
-						checkbox_color.b *= 1.2;
-						check_font_color = checked ? theme_cache.font_hover_pressed_color : theme_cache.font_hover_color;
-					} else if (checked) {
-						check_font_color = theme_cache.font_pressed_color;
-					}
-
-					draw_texture(checkbox, checkbox_position, checkbox_color);
-					draw_string(light_font, label_position, checkbox_text, HORIZONTAL_ALIGNMENT_LEFT, -1.0f, light_font_size, check_font_color, TextSystem::JUSTIFICATION_NONE);
-					margin_end += label_size.width + checkbox->get_width() + 6 * EDSCALE;
+				// - Switch.
+				const Ref<Texture2D> toggle = _get_switch();
+				if (toggle.is_valid()) {
+					const real_t toggle_x = rtl ? margin_end : get_size().width - margin_end - toggle->get_width();
+					check_rect = Rect2(toggle_x, 0, toggle->get_width(), header_height);
+					const Color lit = check_hover ? Color(1.2, 1.2, 1.2) : Color(1, 1, 1);
+					draw_texture(toggle, Point2(toggle_x, (header_height - toggle->get_height()) / 2).round(), lit);
+					margin_end += toggle->get_width() + 6 * EDSCALE;
 				} else {
 					check_rect = Rect2();
 				}
@@ -4135,9 +4110,6 @@ void EditorInspector::initialize_section_theme(EditorInspectorSection::ThemeCach
 	in_cache.prop_subsection = in_control->get_theme_color(CACHED_NAME("prop_subsection"), EditorStringName(Editor));
 	in_cache.font_color = in_control->get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
 	in_cache.font_disabled_color = in_control->get_theme_color(CACHED_NAME("font_disabled_color"), EditorStringName(Editor));
-	in_cache.font_hover_color = in_control->get_theme_color(CACHED_NAME("font_hover_color"), EditorStringName(Editor));
-	in_cache.font_pressed_color = in_control->get_theme_color(CACHED_NAME("font_pressed_color"), EditorStringName(Editor));
-	in_cache.font_hover_pressed_color = in_control->get_theme_color(CACHED_NAME("font_hover_pressed_color"), EditorStringName(Editor));
 	in_cache.font_hover_mono_color = in_control->get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.925);
 
 	in_cache.font = in_control->get_theme_font(SCENE_NAME(font), CACHED_NAME("Tree"));
@@ -4151,8 +4123,10 @@ void EditorInspector::initialize_section_theme(EditorInspectorSection::ThemeCach
 	in_cache.arrow_collapsed = in_control->get_theme_icon(CACHED_NAME("arrow_collapsed"), CACHED_NAME("Tree"));
 	in_cache.arrow_collapsed_mirrored = in_control->get_theme_icon(CACHED_NAME("arrow_collapsed_mirrored"), CACHED_NAME("Tree"));
 	in_cache.icon_gui_revert = in_control->get_editor_theme_icon(CACHED_NAME("ReloadSmall"));
-	in_cache.icon_gui_checked = in_control->get_editor_theme_icon(CACHED_NAME("GuiChecked"));
-	in_cache.icon_gui_unchecked = in_control->get_editor_theme_icon(CACHED_NAME("GuiUnchecked"));
+	in_cache.switch_on = in_control->get_theme_icon(CACHED_NAME("checked"), CACHED_NAME("CheckButton"));
+	in_cache.switch_off = in_control->get_theme_icon(CACHED_NAME("unchecked"), CACHED_NAME("CheckButton"));
+	in_cache.switch_on_mirrored = in_control->get_theme_icon(CACHED_NAME("checked_mirrored"), CACHED_NAME("CheckButton"));
+	in_cache.switch_off_mirrored = in_control->get_theme_icon(CACHED_NAME("unchecked_mirrored"), CACHED_NAME("CheckButton"));
 	in_cache.icon_gui_animation_key = in_control->get_editor_theme_icon(CACHED_NAME("Key"));
 	in_cache.icon_copy = in_control->get_editor_theme_icon(CACHED_NAME("ActionCopy"));
 	in_cache.icon_paste = in_control->get_editor_theme_icon(CACHED_NAME("ActionPaste"));
@@ -5482,12 +5456,13 @@ void EditorInspector::update_tree() {
 	}
 
 	if (!hide_metadata && !object->call(CACHED_NAME("_hide_metadata_from_inspector"))) {
-		// Add 4px of spacing between the "Add Metadata" button and the content above it.
+		// Add 4px of spacing between the Note button and the content above it.
 		Control *spacer = heap_new(Control);
 		spacer->set_custom_minimum_size(Size2(0, 4) * EDSCALE);
 		main_vbox->add_child(spacer);
 
-		Button *add_md = heap_new(EditorInspectorActionButton(TTRC("Add Metadata"), CACHED_NAME("Add")));
+		Button *add_md = heap_new(EditorInspectorActionButton(TTRC("Note"), CACHED_NAME("Add")));
+		add_md->set_tooltip_text(TTRC("Add a metadata value to this object."));
 		add_md->connect(SCENE_NAME(pressed), member_callable(this, &EditorInspector::_show_add_meta_dialog));
 		main_vbox->add_child(add_md);
 		if (all_read_only) {

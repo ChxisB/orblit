@@ -10,9 +10,14 @@ TEST_FORCE_LINK(test_editor_inspector_look)
 #include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_properties.h"
 #include "editor/inspector/editor_property_name_processor.h"
+#include "editor/widgets/editor_color_capsule.h"
+#include "editor/widgets/editor_spin_slider.h"
 #include "scene/resources/physics_material.h"
+#include "scene/resources/spatial/box_shape_spatial.h"
+#include "scene/resources/style_box_flat.h"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
+#include "scene/ui/check_button.h"
 #include "scene/ui/panel_container.h"
 #include "tests/click_helpers.h"
 
@@ -56,8 +61,12 @@ public:
 		return TestClicks::find_where<EditorInspectorCategory>(inspector, [&in_title](const EditorInspectorCategory *in_category) { return in_category->get_title() == in_title; });
 	}
 
+	EditorProperty *row(const String &in_property) const {
+		return TestClicks::find_where<EditorProperty>(inspector, [&in_property](const EditorProperty *in_row) { return String(in_row->get_edited_property()) == in_property; });
+	}
+
 	bool has_row(const String &in_property) const {
-		return TestClicks::find_where<EditorProperty>(inspector, [&in_property](const EditorProperty *in_row) { return String(in_row->get_edited_property()) == in_property; }) != nullptr;
+		return row(in_property) != nullptr;
 	}
 };
 
@@ -132,6 +141,58 @@ TEST_CASE("[Editor] A folded card hides its rows and keeps its title") {
 	REQUIRE(card != nullptr);
 	CHECK(card->is_folded());
 	card->set_folded(false);
+}
+
+TEST_CASE("[Editor] A bool row is a switch that sets the value") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Inspected shown(material.ptr());
+	REQUIRE(shown.has_row("rough"));
+
+	CheckButton *toggle = TestClicks::find_first<CheckButton>(shown.row("rough"));
+	REQUIRE(toggle != nullptr);
+	CHECK(toggle->get_text().is_empty());
+
+	toggle->set_pressed(true);
+	toggle->emit_signal("pressed");
+	CHECK(material->is_rough());
+}
+
+TEST_CASE("[Editor] A colour row shows the colour's hex code") {
+	Ref<StyleBoxFlat> box;
+	box.instantiate();
+	box->set_bg_color(Color::hex(0xffb45eff));
+	const Inspected shown(box.ptr());
+	REQUIRE(shown.has_row("bg_color"));
+
+	EditorColorCapsule *capsule = TestClicks::find_first<EditorColorCapsule>(shown.row("bg_color"));
+	REQUIRE(capsule != nullptr);
+	CHECK(capsule->get_hex() == "#FFB45E");
+
+	box->set_bg_color(Color::hex(0x20406080));
+	shown.row("bg_color")->update_property();
+	CHECK(capsule->get_hex() == "#20406080");
+}
+
+TEST_CASE("[Editor] A vector row keeps one field per axis, each letter on a chip") {
+	Ref<BoxShape3D> shape;
+	shape.instantiate();
+	const Inspected shown(shape.ptr());
+	REQUIRE(shown.has_row("size"));
+
+	for (const char *axis : { "x", "y", "z" }) {
+		EditorSpinSlider *field = TestClicks::find_where<EditorSpinSlider>(shown.row("size"), [axis](const EditorSpinSlider *in_field) { return in_field->get_label() == axis; });
+		REQUIRE(field != nullptr);
+		CHECK(field->has_label_chip());
+	}
+}
+
+TEST_CASE("[Editor] The foot of the Inspector offers a note") {
+	Ref<PhysicsMaterial> material;
+	material.instantiate();
+	const Inspected shown(material.ptr());
+
+	CHECK(TestClicks::find_button(shown.inspector, "Note") != nullptr);
 }
 
 } // namespace TestEditorInspectorLook
