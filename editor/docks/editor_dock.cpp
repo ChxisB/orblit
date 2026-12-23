@@ -240,6 +240,15 @@ bool EditorDock::can_sit_in(int in_slot) const {
 	return in_slot == default_slot || (!is_pinned() && !in_bottom_row);
 }
 
+// A saved layout can name a slot that the dock cannot sit in. A dock with no default slot then goes to the
+// right, so that it stays open.
+int EditorDock::get_load_slot(int in_saved_slot) const {
+	if (can_sit_in(in_saved_slot)) {
+		return in_saved_slot;
+	}
+	return default_slot == DOCK_SLOT_NONE ? DOCK_SLOT_RIGHT_UL : default_slot;
+}
+
 bool EditorDock::can_move_to(const DockTabContainer *in_container) const {
 	return can_sit_in(in_container->dock_slot) && (available_layouts & in_container->layout);
 }
