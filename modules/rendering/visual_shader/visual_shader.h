@@ -613,6 +613,9 @@ private:
 protected:
 	static void register_members();
 	String _get_qual_str() const;
+	// "uniform <type> <name><rest>;" behind the qualifier.
+	[[nodiscard]] String _declare_uniform(const char *in_type, const String &in_rest) const;
+	[[nodiscard]] String _instance_index_hint(bool in_has_hints) const;
 
 public:
 	void set_parameter_name(const String &in_name_arg);

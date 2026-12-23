@@ -3313,6 +3313,18 @@ String VisualShaderNodeParameter::_get_qual_str() const {
 	return is_qualifier_supported(qualifier) && !keyword.is_empty() ? keyword + " " : String();
 }
 
+String VisualShaderNodeParameter::_declare_uniform(const char *in_type, const String &in_rest) const {
+	return _get_qual_str() + "uniform " + in_type + " " + get_parameter_name() + in_rest + ";\n";
+}
+
+// The instance index joins the hint list, or starts one.
+String VisualShaderNodeParameter::_instance_index_hint(bool in_has_hints) const {
+	if (qualifier != QUAL_INSTANCE_INDEX) {
+		return String();
+	}
+	return vformat(in_has_hints ? ", instance_index(%d)" : ": instance_index(%d)", instance_index);
+}
+
 String VisualShaderNodeParameter::get_warning(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
 	List<String> keyword_list;
 	ShaderLanguage::get_keyword_list(&keyword_list);

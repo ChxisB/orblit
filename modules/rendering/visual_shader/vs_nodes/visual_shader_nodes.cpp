@@ -72,6 +72,14 @@ static Vector<StringName> with_default_value(Vector<StringName> in_props, bool i
 	return in_props;
 }
 
+// A connected lod port picks the mip level by hand.
+static String sample_call(const String &in_sampler, const String &in_uv, const String &in_lod) {
+	if (in_lod.is_empty()) {
+		return "texture(" + in_sampler + ", " + in_uv + ")";
+	}
+	return "textureLod(" + in_sampler + ", " + in_uv + ", " + in_lod + ")";
+}
+
 VisualShaderNodeVectorBase::PortType VisualShaderNodeVectorBase::get_input_port_type(int in_port_arg) const {
 	return vector_type(op_type);
 }
@@ -441,162 +449,119 @@ Vector<ShaderGraph::DefaultTextureParam> VisualShaderNodeTexture::get_default_te
 	return ret;
 }
 
-String VisualShaderNodeTexture::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code;
-
-	switch (source) {
-		case SOURCE_TEXTURE: {
-			code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "tex");
-			switch (texture_type) {
-				case TYPE_DATA: {
-				} break;
-				case TYPE_COLOR: {
-					code += " : source_color";
-				} break;
-				case TYPE_NORMAL_MAP: {
-					code += " : hint_normal";
-				} break;
-				default: {
-				} break;
-			}
-			code += ";\n";
-		} break;
-		case SOURCE_SCREEN: {
-			if ((in_mode == Shader::MODE_SPATIAL || in_mode == Shader::MODE_CANVAS_ITEM) && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "screen_tex") + " : hint_screen_texture;\n";
-			}
-		} break;
-		case SOURCE_DEPTH:
-		case SOURCE_3D_NORMAL:
-		case SOURCE_ROUGHNESS: {
-			if (in_mode == Shader::MODE_SPATIAL && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				String sampler_name = "";
-				String hint = " : ";
-				if (source == SOURCE_DEPTH) {
-					sampler_name = "depth_tex";
-					hint += "hint_depth_texture;\n";
-				} else {
-					sampler_name = source == SOURCE_ROUGHNESS ? "roughness_tex" : "normal_roughness_tex";
-					hint += "hint_normal_roughness_texture;\n";
-				}
-				code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, sampler_name) + hint;
-			}
-		} break;
-		default: {
-		} break;
+// The name of the uniform a source declares, or null for a source that declares none.
+static const char *texture_uniform_name(VisualShaderNodeTexture::Source in_source) {
+	switch (in_source) {
+		case VisualShaderNodeTexture::SOURCE_TEXTURE:
+			return "tex";
+		case VisualShaderNodeTexture::SOURCE_SCREEN:
+			return "screen_tex";
+		case VisualShaderNodeTexture::SOURCE_DEPTH:
+			return "depth_tex";
+		case VisualShaderNodeTexture::SOURCE_3D_NORMAL:
+			return "normal_roughness_tex";
+		case VisualShaderNodeTexture::SOURCE_ROUGHNESS:
+			return "roughness_tex";
+		default:
+			return nullptr;
 	}
+}
 
+bool VisualShaderNodeTexture::_reads_scene_buffer() const {
+	return source == SOURCE_DEPTH || source == SOURCE_3D_NORMAL || source == SOURCE_ROUGHNESS;
+}
+
+// Only some shaders have the thing a source reads.
+bool VisualShaderNodeTexture::_is_source_readable(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
+	const bool fragment = in_type_arg == VisualShader::TYPE_FRAGMENT;
+	switch (source) {
+		case SOURCE_TEXTURE:
+		case SOURCE_PORT:
+			return true;
+		case SOURCE_SCREEN:
+			return fragment && (in_mode == Shader::MODE_SPATIAL || in_mode == Shader::MODE_CANVAS_ITEM);
+		case SOURCE_2D_TEXTURE:
+		case SOURCE_2D_NORMAL:
+			return fragment && in_mode == Shader::MODE_CANVAS_ITEM;
+		default:
+			return fragment && in_mode == Shader::MODE_SPATIAL && _reads_scene_buffer();
+	}
+}
+
+String VisualShaderNodeTexture::_get_uniform_hint() const {
+	switch (source) {
+		case SOURCE_TEXTURE:
+			if (texture_type == TYPE_COLOR) {
+				return " : source_color";
+			}
+			return texture_type == TYPE_NORMAL_MAP ? " : hint_normal" : "";
+		case SOURCE_SCREEN:
+			return " : hint_screen_texture";
+		case SOURCE_DEPTH:
+			return " : hint_depth_texture";
+		default:
+			return " : hint_normal_roughness_texture";
+	}
+}
+
+String VisualShaderNodeTexture::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
+	const char *name = texture_uniform_name(source);
+	if (name == nullptr || !_is_source_readable(in_mode, in_type_arg)) {
+		return String();
+	}
+	return "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, name) + _get_uniform_hint() + ";\n";
+}
+
+String VisualShaderNodeTexture::_get_sampler(VisualShader::Type in_type_arg, int in_id_arg, const String &in_port_sampler) const {
+	switch (source) {
+		case SOURCE_PORT:
+			return in_port_sampler;
+		case SOURCE_2D_TEXTURE:
+			return "TEXTURE";
+		case SOURCE_2D_NORMAL:
+			return "NORMAL_TEXTURE";
+		default:
+			return make_unique_id(in_type_arg, in_id_arg, texture_uniform_name(source));
+	}
+}
+
+// Depth and roughness are one channel, which is spread over the three color channels.
+String VisualShaderNodeTexture::_assign_scene_buffer(const String &in_output_var, const String &in_read) const {
+	const bool normal = source == SOURCE_3D_NORMAL;
+	const String value = normal ? "_normal" : source == SOURCE_DEPTH ? "_depth"
+																	 : "_roughness";
+	const String color = normal ? value : value + ", " + value + ", " + value;
+	String code = "	{\n";
+	code += "		" + String(normal ? "vec3 " : "float ") + value + " = " + in_read + (normal ? ".rgb;\n" : ".r;\n");
+	code += "		" + in_output_var + " = vec4(" + color + ", 1.0);\n";
+	code += "	}\n";
 	return code;
 }
 
+static String default_texture_uv(Shader::Mode in_mode, VisualShaderNodeTexture::Source in_source) {
+	if (in_mode != Shader::MODE_CANVAS_ITEM && in_mode != Shader::MODE_SPATIAL) {
+		return "vec2(0.0)";
+	}
+	return in_source == VisualShaderNodeTexture::SOURCE_SCREEN ? "SCREEN_UV" : "UV";
+}
+
 String VisualShaderNodeTexture::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	String default_uv;
-	if (in_mode == Shader::MODE_CANVAS_ITEM || in_mode == Shader::MODE_SPATIAL) {
-		if (source == SOURCE_SCREEN) {
-			default_uv = "SCREEN_UV";
-		} else {
-			default_uv = "UV";
-		}
-	} else {
-		default_uv = "vec2(0.0)";
+	const String &out = in_output_vars[0];
+	const String black = "	" + out + " = vec4(0.0);\n";
+	// The preview is a canvas shader, which has no scene buffers to read.
+	if (!_is_source_readable(in_mode, in_type_arg) || (in_for_preview && _reads_scene_buffer())) {
+		return black;
 	}
-
-	String code;
-	String uv = in_input_vars[0].is_empty() ? default_uv : in_input_vars[0];
-
-	switch (source) {
-		case SOURCE_PORT:
-		case SOURCE_TEXTURE: {
-			String id;
-			if (source == SOURCE_PORT) {
-				id = in_input_vars[2];
-				if (id.is_empty()) {
-					break;
-				}
-			} else { // SOURCE_TEXTURE
-				id = make_unique_id(in_type_arg, in_id_arg, "tex");
-			}
-			if (in_input_vars[1].is_empty()) {
-				code += "	" + in_output_vars[0] + " = texture(" + id + ", " + uv + ");\n";
-			} else {
-				code += "	" + in_output_vars[0] + " = textureLod(" + id + ", " + uv + ", " + in_input_vars[1] + ");\n";
-			}
-			return code;
-		} break;
-		case SOURCE_SCREEN: {
-			if ((in_mode == Shader::MODE_SPATIAL || in_mode == Shader::MODE_CANVAS_ITEM) && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				String id = make_unique_id(in_type_arg, in_id_arg, "screen_tex");
-				if (in_input_vars[1].is_empty()) {
-					code += "	" + in_output_vars[0] + " = texture(" + id + ", " + uv + ");\n";
-				} else {
-					code += "	" + in_output_vars[0] + " = textureLod(" + id + ", " + uv + ", " + in_input_vars[1] + ");\n";
-				}
-				return code;
-			}
-		} break;
-		case SOURCE_2D_NORMAL:
-		case SOURCE_2D_TEXTURE: {
-			if (in_mode == Shader::MODE_CANVAS_ITEM && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				String id = source == SOURCE_2D_TEXTURE ? "TEXTURE" : "NORMAL_TEXTURE";
-
-				if (in_input_vars[1].is_empty()) {
-					code += "	" + in_output_vars[0] + " = texture(" + id + ", " + uv + ");\n";
-				} else {
-					code += "	" + in_output_vars[0] + " = textureLod(" + id + ", " + uv + ", " + in_input_vars[1] + ");\n";
-				}
-				return code;
-			}
-		} break;
-		case SOURCE_3D_NORMAL:
-		case SOURCE_ROUGHNESS:
-		case SOURCE_DEPTH: {
-			if (!in_for_preview && in_mode == Shader::MODE_SPATIAL && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				String var_name = "";
-				String sampler_name = "";
-
-				switch (source) {
-					case SOURCE_DEPTH: {
-						var_name = "_depth";
-						sampler_name = "depth_tex";
-					} break;
-					case SOURCE_ROUGHNESS: {
-						var_name = "_roughness";
-						sampler_name = "roughness_tex";
-					} break;
-					case SOURCE_3D_NORMAL: {
-						var_name = "_normal";
-						sampler_name = "normal_roughness_tex";
-					} break;
-					default: {
-					} break;
-				}
-
-				String id = make_unique_id(in_type_arg, in_id_arg, sampler_name);
-				String type = source == SOURCE_3D_NORMAL ? "vec3" : "float";
-				String components = source == SOURCE_3D_NORMAL ? "rgb" : "r";
-
-				code += "	{\n";
-				if (in_input_vars[1].is_empty()) {
-					code += "		" + type + " " + var_name + " = texture(" + id + ", " + uv + ")." + components + ";\n";
-				} else {
-					code += "		" + type + " " + var_name + " = textureLod(" + id + ", " + uv + ", " + in_input_vars[1] + ")." + components + ";\n";
-				}
-				if (source == SOURCE_3D_NORMAL) {
-					code += "		" + in_output_vars[0] + " = vec4(" + var_name + ", 1.0);\n";
-				} else {
-					code += "		" + in_output_vars[0] + " = vec4(" + var_name + ", " + var_name + ", " + var_name + ", 1.0);\n";
-				}
-				code += "	}\n";
-
-				return code;
-			}
-		} break;
-		default: {
-		} break;
+	const String sampler = _get_sampler(in_type_arg, in_id_arg, in_input_vars[2]);
+	if (sampler.is_empty()) {
+		return black;
 	}
-
-	code += "	" + in_output_vars[0] + " = vec4(0.0);\n";
-	return code;
+	const String uv = in_input_vars[0].is_empty() ? default_texture_uv(in_mode, source) : in_input_vars[0];
+	const String read = sample_call(sampler, uv, in_input_vars[1]);
+	if (_reads_scene_buffer()) {
+		return _assign_scene_buffer(out, read);
+	}
+	return "	" + out + " = " + read + ";\n";
 }
 
 void VisualShaderNodeTexture::set_source(Source in_source) {
@@ -604,34 +569,8 @@ void VisualShaderNodeTexture::set_source(Source in_source) {
 	if (source == in_source) {
 		return;
 	}
-	switch (in_source) {
-		case SOURCE_TEXTURE:
-			simple_decl = true;
-			break;
-		case SOURCE_SCREEN:
-			simple_decl = false;
-			break;
-		case SOURCE_2D_TEXTURE:
-			simple_decl = false;
-			break;
-		case SOURCE_2D_NORMAL:
-			simple_decl = false;
-			break;
-		case SOURCE_DEPTH:
-			simple_decl = false;
-			break;
-		case SOURCE_PORT:
-			simple_decl = false;
-			break;
-		case SOURCE_3D_NORMAL:
-			simple_decl = false;
-			break;
-		case SOURCE_ROUGHNESS:
-			simple_decl = false;
-			break;
-		default:
-			break;
-	}
+	// Only a texture of its own lets the output be declared where it is assigned.
+	simple_decl = in_source == SOURCE_TEXTURE;
 	source = in_source;
 	emit_changed();
 }
@@ -676,38 +615,13 @@ String VisualShaderNodeTexture::get_warning(Shader::Mode in_mode, VisualShader::
 	if (is_input_port_connected(2) && source != SOURCE_PORT) {
 		return RTR("The sampler port is connected but not used. Consider changing the source to 'SamplerPort'.");
 	}
-
-	switch (source) {
-		case SOURCE_TEXTURE:
-		case SOURCE_PORT: {
-			return String(); // All good.
-		} break;
-		case SOURCE_SCREEN: {
-			if ((in_mode == Shader::MODE_SPATIAL || in_mode == Shader::MODE_CANVAS_ITEM) && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				return String(); // All good.
-			}
-		} break;
-		case SOURCE_2D_NORMAL:
-		case SOURCE_2D_TEXTURE: {
-			if (in_mode == Shader::MODE_CANVAS_ITEM && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				return String(); // All good.
-			}
-		} break;
-		case SOURCE_3D_NORMAL:
-		case SOURCE_ROUGHNESS:
-		case SOURCE_DEPTH: {
-			if (in_mode == Shader::MODE_SPATIAL && in_type_arg == VisualShader::TYPE_FRAGMENT) {
-				if (get_output_port_for_preview() == 0) { // Not supported in preview(canvas_item) shader.
-					return RTR("Invalid source for preview.");
-				}
-				return String(); // All good.
-			}
-		} break;
-		default: {
-		} break;
+	if (!_is_source_readable(in_mode, in_type_arg)) {
+		return RTR("Invalid source for shader.");
 	}
-
-	return RTR("Invalid source for shader.");
+	if (_reads_scene_buffer() && get_output_port_for_preview() == 0) {
+		return RTR("Invalid source for preview.");
+	}
+	return String();
 }
 
 void VisualShaderNodeTexture::register_members() {
@@ -927,11 +841,7 @@ String VisualShaderNodeSample3D::generate_code(Shader::Mode in_mode, VisualShade
 	}
 
 	String uv = in_input_vars[0].is_empty() ? default_uv : in_input_vars[0];
-	if (in_input_vars[1].is_empty()) {
-		code += "	" + in_output_vars[0] + " = texture(" + id + ", " + uv + ");\n";
-	} else {
-		code += "	" + in_output_vars[0] + " = textureLod(" + id + ", " + uv + ", " + in_input_vars[1] + ");\n";
-	}
+	code += "	" + in_output_vars[0] + " = " + sample_call(id, uv, in_input_vars[1]) + ";\n";
 	return code;
 }
 
@@ -1131,11 +1041,7 @@ String VisualShaderNodeCubemap::generate_code(Shader::Mode in_mode, VisualShader
 	}
 
 	String uv = in_input_vars[0].is_empty() ? default_uv : in_input_vars[0];
-	if (in_input_vars[1].is_empty()) {
-		code += "	" + in_output_vars[0] + " = texture(" + id + ", " + uv + ");\n";
-	} else {
-		code += "	" + in_output_vars[0] + " = textureLod(" + id + ", " + uv + ", " + in_input_vars[1] + ");\n";
-	}
+	code += "	" + in_output_vars[0] + " = " + sample_call(id, uv, in_input_vars[1]) + ";\n";
 
 	return code;
 }
@@ -1786,77 +1692,58 @@ VisualShaderNode::Shape VisualShaderNodeColorOp::get_shape() const {
 	return { "ColorOp", INPUTS, OUTPUTS };
 }
 
-String VisualShaderNodeColorOp::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
+// Each channel picks one of two formulas by how dark its base is.
+static String blend_by_channel(const String *in_input_vars, const String &in_output_var, const char *in_dark, const char *in_light) {
+	static const char *const AXES[] = { "x", "y", "z" };
 	String code;
-	static const char *axisn[3] = { "x", "y", "z" };
-	switch (op) {
-		case OP_SCREEN: {
-			code += "	" + in_output_vars[0] + " = vec3(1.0) - (vec3(1.0) - " + in_input_vars[0] + ") * (vec3(1.0) - " + in_input_vars[1] + ");\n";
-		} break;
-		case OP_DIFFERENCE: {
-			code += "	" + in_output_vars[0] + " = abs(" + in_input_vars[0] + " - " + in_input_vars[1] + ");\n";
-		} break;
-		case OP_DARKEN: {
-			code += "	" + in_output_vars[0] + " = min(" + in_input_vars[0] + ", " + in_input_vars[1] + ");\n";
-		} break;
-		case OP_LIGHTEN: {
-			code += "	" + in_output_vars[0] + " = max(" + in_input_vars[0] + ", " + in_input_vars[1] + ");\n";
-
-		} break;
-		case OP_OVERLAY: {
-			for (int i = 0; i < 3; i++) {
-				code += "	{\n";
-				code += "		float base = " + in_input_vars[0] + "." + axisn[i] + ";\n";
-				code += "		float blend = " + in_input_vars[1] + "." + axisn[i] + ";\n";
-				code += "		if (base < 0.5) {\n";
-				code += "			" + in_output_vars[0] + "." + axisn[i] + " = 2.0 * base * blend;\n";
-				code += "		} else {\n";
-				code += "			" + in_output_vars[0] + "." + axisn[i] + " = 1.0 - 2.0 * (1.0 - blend) * (1.0 - base);\n";
-				code += "		}\n";
-				code += "	}\n";
-			}
-
-		} break;
-		case OP_DODGE: {
-			code += "	" + in_output_vars[0] + " = (" + in_input_vars[0] + ") / (vec3(1.0) - " + in_input_vars[1] + ");\n";
-
-		} break;
-		case OP_BURN: {
-			code += "	" + in_output_vars[0] + " = vec3(1.0) - (vec3(1.0) - " + in_input_vars[0] + ") / (" + in_input_vars[1] + ");\n";
-		} break;
-		case OP_SOFT_LIGHT: {
-			for (int i = 0; i < 3; i++) {
-				code += "	{\n";
-				code += "		float base = " + in_input_vars[0] + "." + axisn[i] + ";\n";
-				code += "		float blend = " + in_input_vars[1] + "." + axisn[i] + ";\n";
-				code += "		if (base < 0.5) {\n";
-				code += "			" + in_output_vars[0] + "." + axisn[i] + " = (base * (blend + 0.5));\n";
-				code += "		} else {\n";
-				code += "			" + in_output_vars[0] + "." + axisn[i] + " = (1.0 - (1.0 - base) * (1.0 - (blend - 0.5)));\n";
-				code += "		}\n";
-				code += "	}\n";
-			}
-
-		} break;
-		case OP_HARD_LIGHT: {
-			for (int i = 0; i < 3; i++) {
-				code += "	{\n";
-				code += "		float base = " + in_input_vars[0] + "." + axisn[i] + ";\n";
-				code += "		float blend = " + in_input_vars[1] + "." + axisn[i] + ";\n";
-				code += "		if (base < 0.5) {\n";
-				code += "			" + in_output_vars[0] + "." + axisn[i] + " = (base * (2.0 * blend));\n";
-				code += "		} else {\n";
-				code += "			" + in_output_vars[0] + "." + axisn[i] + " = (1.0 - (1.0 - base) * (1.0 - 2.0 * (blend - 0.5)));\n";
-				code += "		}\n";
-				code += "	}\n";
-			}
-
-		} break;
-		default:
-			break;
+	for (const char *axis : AXES) {
+		code += "	{\n";
+		code += "		float base = " + in_input_vars[0] + "." + axis + ";\n";
+		code += "		float blend = " + in_input_vars[1] + "." + axis + ";\n";
+		code += "		if (base < 0.5) {\n";
+		code += "			" + in_output_var + "." + axis + " = " + in_dark + ";\n";
+		code += "		} else {\n";
+		code += "			" + in_output_var + "." + axis + " = " + in_light + ";\n";
+		code += "		}\n";
+		code += "	}\n";
 	}
-
 	return code;
+}
+
+String VisualShaderNodeColorOp::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
+	const String &a = in_input_vars[0];
+	const String &b = in_input_vars[1];
+	const String &out = in_output_vars[0];
+	String formula;
+	switch (op) {
+		case OP_SCREEN:
+			formula = "vec3(1.0) - (vec3(1.0) - " + a + ") * (vec3(1.0) - " + b + ")";
+			break;
+		case OP_DIFFERENCE:
+			formula = "abs(" + a + " - " + b + ")";
+			break;
+		case OP_DARKEN:
+			formula = "min(" + a + ", " + b + ")";
+			break;
+		case OP_LIGHTEN:
+			formula = "max(" + a + ", " + b + ")";
+			break;
+		case OP_OVERLAY:
+			return blend_by_channel(in_input_vars, out, "2.0 * base * blend", "1.0 - 2.0 * (1.0 - blend) * (1.0 - base)");
+		case OP_DODGE:
+			formula = "(" + a + ") / (vec3(1.0) - " + b + ")";
+			break;
+		case OP_BURN:
+			formula = "vec3(1.0) - (vec3(1.0) - " + a + ") / (" + b + ")";
+			break;
+		case OP_SOFT_LIGHT:
+			return blend_by_channel(in_input_vars, out, "(base * (blend + 0.5))", "(1.0 - (1.0 - base) * (1.0 - (blend - 0.5)))");
+		case OP_HARD_LIGHT:
+			return blend_by_channel(in_input_vars, out, "(base * (2.0 * blend))", "(1.0 - (1.0 - base) * (1.0 - 2.0 * (blend - 0.5)))");
+		default:
+			return String();
+	}
+	return "	" + out + " = " + formula + ";\n";
 }
 
 void VisualShaderNodeColorOp::set_operator(Operator in_op) {
@@ -1864,37 +1751,8 @@ void VisualShaderNodeColorOp::set_operator(Operator in_op) {
 	if (op == in_op) {
 		return;
 	}
-	switch (in_op) {
-		case OP_SCREEN:
-			simple_decl = true;
-			break;
-		case OP_DIFFERENCE:
-			simple_decl = true;
-			break;
-		case OP_DARKEN:
-			simple_decl = true;
-			break;
-		case OP_LIGHTEN:
-			simple_decl = true;
-			break;
-		case OP_OVERLAY:
-			simple_decl = false;
-			break;
-		case OP_DODGE:
-			simple_decl = true;
-			break;
-		case OP_BURN:
-			simple_decl = true;
-			break;
-		case OP_SOFT_LIGHT:
-			simple_decl = false;
-			break;
-		case OP_HARD_LIGHT:
-			simple_decl = false;
-			break;
-		default:
-			break;
-	}
+	// The channel by channel blends take several statements, the rest take one.
+	simple_decl = in_op != OP_OVERLAY && in_op != OP_SOFT_LIGHT && in_op != OP_HARD_LIGHT;
 	op = in_op;
 	emit_changed();
 }
@@ -2315,33 +2173,15 @@ String VisualShaderNodeVectorFunc::generate_code(Shader::Mode in_mode, VisualSha
 		"" // FUNC_ONEMINUS
 	};
 
+	// These two need the width of the vector in their constants.
+	const String vector = "vec" + itos(int(op_type) + 2);
+	String formula = funcs[func];
 	if (func == FUNC_SATURATE) {
-		String code;
-
-		if (op_type == OP_TYPE_VECTOR_2D) {
-			code = "max(min($, vec2(1.0)), vec2(0.0))";
-		} else if (op_type == OP_TYPE_VECTOR_3D) {
-			code = "max(min($, vec3(1.0)), vec3(0.0))";
-		} else {
-			code = "max(min($, vec4(1.0)), vec4(0.0))";
-		}
-		return "	" + in_output_vars[0] + " = " + code.replace("$", in_input_vars[0]) + ";\n";
+		formula = "max(min($, " + vector + "(1.0)), " + vector + "(0.0))";
+	} else if (func == FUNC_ONEMINUS) {
+		formula = vector + "(1.0) - $";
 	}
-
-	if (func == FUNC_ONEMINUS) {
-		String code;
-
-		if (op_type == OP_TYPE_VECTOR_2D) {
-			code = "vec2(1.0) - $";
-		} else if (op_type == OP_TYPE_VECTOR_3D) {
-			code = "vec3(1.0) - $";
-		} else {
-			code = "vec4(1.0) - $";
-		}
-		return "	" + in_output_vars[0] + " = " + code.replace("$", in_input_vars[0]) + ";\n";
-	}
-
-	return "	" + in_output_vars[0] + " = " + String(funcs[func]).replace("$", in_input_vars[0]) + ";\n";
+	return "	" + in_output_vars[0] + " = " + formula.replace("$", in_input_vars[0]) + ";\n";
 }
 
 void VisualShaderNodeVectorFunc::set_op_type(OpType in_op_type) {
@@ -2438,73 +2278,55 @@ VisualShaderNode::Shape VisualShaderNodeColorFunc::get_shape() const {
 }
 
 String VisualShaderNodeColorFunc::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	String code;
-
+	const bool low_end = RenderingSystem::get_singleton()->is_low_end();
+	// The steps work on the input as c and write their answer to $.
+	String steps;
 	switch (func) {
 		case FUNC_GRAYSCALE:
-			code += "	{\n";
-			code += "		vec3 c = " + in_input_vars[0] + ";\n";
-			code += "		float max1 = max(c.r, c.g);\n";
-			code += "		float max2 = max(max1, c.b);\n";
-			code += "		" + in_output_vars[0] + " = vec3(max2, max2, max2);\n";
-			code += "	}\n";
+			steps = R"(		float max1 = max(c.r, c.g);
+		float max2 = max(max1, c.b);
+		$ = vec3(max2, max2, max2);
+)";
 			break;
 		case FUNC_HSV2RGB:
-			code += "	{\n";
-			code += "		vec3 c = " + in_input_vars[0] + ";\n";
-			code += "		vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);\n";
-			code += "		vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);\n";
-			code += "		" + in_output_vars[0] + " = c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);\n";
-			code += "	}\n";
+			steps = R"(		vec4 K = vec4(1.0, 2.0 / 3.0, 1.0 / 3.0, 3.0);
+		vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+		$ = c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+)";
 			break;
 		case FUNC_RGB2HSV:
-			code += "	{\n";
-			code += "		vec3 c = " + in_input_vars[0] + ";\n";
-			code += "		vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);\n";
-			code += "		vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));\n";
-			code += "		vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));\n";
-			code += "		float d = q.x - min(q.w, q.y);\n";
-			code += "		float e = 1.0e-10;\n";
-			code += "		" + in_output_vars[0] + " = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);\n";
-			code += "	}\n";
+			steps = R"(		vec4 K = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);
+		vec4 p = mix(vec4(c.bg, K.wz), vec4(c.gb, K.xy), step(c.b, c.g));
+		vec4 q = mix(vec4(p.xyw, c.r), vec4(c.r, p.yzx), step(p.x, c.r));
+		float d = q.x - min(q.w, q.y);
+		float e = 1.0e-10;
+		$ = vec3(abs(q.z + (q.w - q.y) / (6.0 * d + e)), d / (q.x + e), q.x);
+)";
 			break;
 		case FUNC_SEPIA:
-			code += "	{\n";
-			code += "		vec3 c = " + in_input_vars[0] + ";\n";
-			code += "		float r = (c.r * .393) + (c.g *.769) + (c.b * .189);\n";
-			code += "		float g = (c.r * .349) + (c.g *.686) + (c.b * .168);\n";
-			code += "		float b = (c.r * .272) + (c.g *.534) + (c.b * .131);\n";
-			code += "		" + in_output_vars[0] + " = vec3(r, g, b);\n";
-			code += "	}\n";
+			steps = R"(		float r = (c.r * .393) + (c.g *.769) + (c.b * .189);
+		float g = (c.r * .349) + (c.g *.686) + (c.b * .168);
+		float b = (c.r * .272) + (c.g *.534) + (c.b * .131);
+		$ = vec3(r, g, b);
+)";
 			break;
 		case FUNC_LINEAR_TO_SRGB:
-			code += "	{\n";
-			if (RenderingSystem::get_singleton()->is_low_end()) {
-				code += "		vec3 c = " + in_input_vars[0] + ";\n";
-				code += "		" + in_output_vars[0] + " = max(vec3(1.055) * pow(c, vec3(0.416666667)) - vec3(0.055), vec3(0.0));\n";
-			} else {
-				code += "		vec3 c = " + in_input_vars[0] + ";\n";
-				code += "		const vec3 a = vec3(0.055f);\n";
-				code += "		" + in_output_vars[0] + " = mix((vec3(1.0f) + a) * pow(c.rgb, vec3(1.0f / 2.4f)) - a, 12.92f * c.rgb, lessThan(c.rgb, vec3(0.0031308f)));\n";
-			}
-			code += "	}\n";
+			steps = low_end ? R"(		$ = max(vec3(1.055) * pow(c, vec3(0.416666667)) - vec3(0.055), vec3(0.0));
+)"
+							: R"(		const vec3 a = vec3(0.055f);
+		$ = mix((vec3(1.0f) + a) * pow(c.rgb, vec3(1.0f / 2.4f)) - a, 12.92f * c.rgb, lessThan(c.rgb, vec3(0.0031308f)));
+)";
 			break;
 		case FUNC_SRGB_TO_LINEAR:
-			code += "	{\n";
-			if (RenderingSystem::get_singleton()->is_low_end()) {
-				code += "		vec3 c = " + in_input_vars[0] + ";\n";
-				code += "		" + in_output_vars[0] + " = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n";
-			} else {
-				code += "		vec3 c = " + in_input_vars[0] + ";\n";
-				code += "		" + in_output_vars[0] + " = mix(pow((c.rgb + vec3(0.055)) * (1.0 / (1.0 + 0.055)), vec3(2.4)), c.rgb * (1.0 / 12.92), lessThan(c.rgb, vec3(0.04045)));\n";
-			}
-			code += "	}\n";
+			steps = low_end ? R"(		$ = c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);
+)"
+							: R"(		$ = mix(pow((c.rgb + vec3(0.055)) * (1.0 / (1.0 + 0.055)), vec3(2.4)), c.rgb * (1.0 / 12.92), lessThan(c.rgb, vec3(0.04045)));
+)";
 			break;
 		default:
-			break;
+			return String();
 	}
-
-	return code;
+	return "	{\n		vec3 c = " + in_input_vars[0] + ";\n" + steps.replace("$", in_output_vars[0]) + "	}\n";
 }
 
 void VisualShaderNodeColorFunc::set_function(Function in_func_arg) {
@@ -3846,29 +3668,17 @@ VisualShaderNode::Shape VisualShaderNodeFloatParameter::get_shape() const {
 }
 
 String VisualShaderNodeFloatParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = "";
-	bool add_comma = true;
+	String range;
 	if (hint == HINT_RANGE) {
-		code += _get_qual_str() + "uniform float " + get_parameter_name() + " : hint_range(" + rtos(hint_range_min) + ", " + rtos(hint_range_max) + ")";
+		range = " : hint_range(" + rtos(hint_range_min) + ", " + rtos(hint_range_max) + ")";
 	} else if (hint == HINT_RANGE_STEP) {
-		code += _get_qual_str() + "uniform float " + get_parameter_name() + " : hint_range(" + rtos(hint_range_min) + ", " + rtos(hint_range_max) + ", " + rtos(hint_range_step) + ")";
-	} else {
-		code += _get_qual_str() + "uniform float " + get_parameter_name();
-		add_comma = false;
+		range = " : hint_range(" + rtos(hint_range_min) + ", " + rtos(hint_range_max) + ", " + rtos(hint_range_step) + ")";
 	}
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		if (add_comma) {
-			code += ", ";
-		} else {
-			code += ": ";
-		}
-		code += vformat("instance_index(%d)", get_instance_index());
-	}
+	String rest = range + _instance_index_hint(!range.is_empty());
 	if (default_value_enabled) {
-		code += " = " + rtos(default_value);
+		rest += " = " + rtos(default_value);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("float", rest);
 }
 
 String VisualShaderNodeFloatParameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4019,43 +3829,23 @@ VisualShaderNode::Shape VisualShaderNodeIntParameter::get_shape() const {
 }
 
 String VisualShaderNodeIntParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = "";
-	bool add_comma = true;
+	String range;
 	if (hint == HINT_RANGE) {
-		code += _get_qual_str() + "uniform int " + get_parameter_name() + " : hint_range(" + itos(hint_range_min) + ", " + itos(hint_range_max) + ")";
+		range = " : hint_range(" + itos(hint_range_min) + ", " + itos(hint_range_max) + ")";
 	} else if (hint == HINT_RANGE_STEP) {
-		code += _get_qual_str() + "uniform int " + get_parameter_name() + " : hint_range(" + itos(hint_range_min) + ", " + itos(hint_range_max) + ", " + itos(hint_range_step) + ")";
+		range = " : hint_range(" + itos(hint_range_min) + ", " + itos(hint_range_max) + ", " + itos(hint_range_step) + ")";
 	} else if (hint == HINT_ENUM) {
-		code += _get_qual_str() + "uniform int " + get_parameter_name() + " : hint_enum(";
-
-		bool first = true;
-		for (const String &_name : hint_enum_names) {
-			if (first) {
-				first = false;
-			} else {
-				code += ", ";
-			}
-			code += "\"" + _name.c_escape() + "\"";
+		Vector<String> quoted;
+		for (const String &entry : hint_enum_names) {
+			quoted.push_back("\"" + entry.c_escape() + "\"");
 		}
-
-		code += ")";
-	} else {
-		code += _get_qual_str() + "uniform int " + get_parameter_name();
-		add_comma = false;
+		range = " : hint_enum(" + String(", ").join(quoted) + ")";
 	}
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		if (add_comma) {
-			code += ", ";
-		} else {
-			code += ": ";
-		}
-		code += vformat("instance_index(%d)", get_instance_index());
-	}
+	String rest = range + _instance_index_hint(!range.is_empty());
 	if (default_value_enabled) {
-		code += " = " + itos(default_value);
+		rest += " = " + itos(default_value);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("int", rest);
 }
 
 String VisualShaderNodeIntParameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4226,15 +4016,11 @@ VisualShaderNode::Shape VisualShaderNodeUIntParameter::get_shape() const {
 }
 
 String VisualShaderNodeUIntParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform uint " + get_parameter_name();
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		code += vformat(": instance_index(%d)", get_instance_index());
-	}
+	String rest = _instance_index_hint(false);
 	if (default_value_enabled) {
-		code += " = " + itos(default_value);
+		rest += " = " + itos(default_value);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("uint", rest);
 }
 
 String VisualShaderNodeUIntParameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4326,19 +4112,11 @@ bool VisualShaderNodeBooleanParameter::get_default_value() const {
 }
 
 String VisualShaderNodeBooleanParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform bool " + get_parameter_name();
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		code += vformat(": instance_index(%d)", get_instance_index());
-	}
+	String rest = _instance_index_hint(false);
 	if (default_value_enabled) {
-		if (default_value) {
-			code += " = true";
-		} else {
-			code += " = false";
-		}
+		rest += default_value ? " = true" : " = false";
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("bool", rest);
 }
 
 String VisualShaderNodeBooleanParameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4406,15 +4184,11 @@ Color VisualShaderNodeColorParameter::get_default_value() const {
 }
 
 String VisualShaderNodeColorParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform vec4 " + get_parameter_name() + " : source_color";
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		code += vformat(", instance_index(%d)", get_instance_index());
-	}
+	String rest = " : source_color" + _instance_index_hint(true);
 	if (default_value_enabled) {
-		code += vformat(" = vec4(%.6f, %.6f, %.6f, %.6f)", default_value.r, default_value.g, default_value.b, default_value.a);
+		rest += vformat(" = vec4(%.6f, %.6f, %.6f, %.6f)", default_value.r, default_value.g, default_value.b, default_value.a);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("vec4", rest);
 }
 
 String VisualShaderNodeColorParameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4472,15 +4246,11 @@ Vector2 VisualShaderNodeVec2Parameter::get_default_value() const {
 }
 
 String VisualShaderNodeVec2Parameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform vec2 " + get_parameter_name();
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		code += vformat(": instance_index(%d)", get_instance_index());
-	}
+	String rest = _instance_index_hint(false);
 	if (default_value_enabled) {
-		code += vformat(" = vec2(%.6f, %.6f)", default_value.x, default_value.y);
+		rest += vformat(" = vec2(%.6f, %.6f)", default_value.x, default_value.y);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("vec2", rest);
 }
 
 String VisualShaderNodeVec2Parameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4542,15 +4312,11 @@ Vector3 VisualShaderNodeVec3Parameter::get_default_value() const {
 }
 
 String VisualShaderNodeVec3Parameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform vec3 " + get_parameter_name();
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		code += vformat(": instance_index(%d)", get_instance_index());
-	}
+	String rest = _instance_index_hint(false);
 	if (default_value_enabled) {
-		code += vformat(" = vec3(%.6f, %.6f, %.6f)", default_value.x, default_value.y, default_value.z);
+		rest += vformat(" = vec3(%.6f, %.6f, %.6f)", default_value.x, default_value.y, default_value.z);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("vec3", rest);
 }
 
 String VisualShaderNodeVec3Parameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4612,15 +4378,11 @@ Vector4 VisualShaderNodeVec4Parameter::get_default_value() const {
 }
 
 String VisualShaderNodeVec4Parameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform vec4 " + get_parameter_name();
-	if (get_qualifier() == QUAL_INSTANCE_INDEX) {
-		code += vformat(": instance_index(%d)", get_instance_index());
-	}
+	String rest = _instance_index_hint(false);
 	if (default_value_enabled) {
-		code += vformat(" = vec4(%.6f, %.6f, %.6f, %.6f)", default_value.x, default_value.y, default_value.z, default_value.w);
+		rest += vformat(" = vec4(%.6f, %.6f, %.6f, %.6f)", default_value.x, default_value.y, default_value.z, default_value.w);
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("vec4", rest);
 }
 
 String VisualShaderNodeVec4Parameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4682,16 +4444,15 @@ Transform3D VisualShaderNodeTransformParameter::get_default_value() const {
 }
 
 String VisualShaderNodeTransformParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform mat4 " + get_parameter_name();
+	String rest;
 	if (default_value_enabled) {
 		Vector3 row0 = default_value.basis.rows[0];
 		Vector3 row1 = default_value.basis.rows[1];
 		Vector3 row2 = default_value.basis.rows[2];
 		Vector3 origin = default_value.origin;
-		code += " = mat4(" + vformat("vec4(%.6f, %.6f, %.6f, 0.0)", row0.x, row0.y, row0.z) + vformat(", vec4(%.6f, %.6f, %.6f, 0.0)", row1.x, row1.y, row1.z) + vformat(", vec4(%.6f, %.6f, %.6f, 0.0)", row2.x, row2.y, row2.z) + vformat(", vec4(%.6f, %.6f, %.6f, 1.0)", origin.x, origin.y, origin.z) + ")";
+		rest = " = mat4(" + vformat("vec4(%.6f, %.6f, %.6f, 0.0)", row0.x, row0.y, row0.z) + vformat(", vec4(%.6f, %.6f, %.6f, 0.0)", row1.x, row1.y, row1.z) + vformat(", vec4(%.6f, %.6f, %.6f, 0.0)", row2.x, row2.y, row2.z) + vformat(", vec4(%.6f, %.6f, %.6f, 1.0)", origin.x, origin.y, origin.z) + ")";
 	}
-	code += ";\n";
-	return code;
+	return _declare_uniform("mat4", rest);
 }
 
 String VisualShaderNodeTransformParameter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -4732,139 +4493,46 @@ Vector<StringName> VisualShaderNodeTransformParameter::get_editable_properties()
 	return with_default_value(VisualShaderNodeParameter::get_editable_properties(), default_value_enabled);
 }
 
-String get_sampler_hint(VisualShaderNodeTextureParameter::TextureType in_texture_type, VisualShaderNodeTextureParameter::ColorDefault in_color_default, VisualShaderNodeTextureParameter::TextureFilter in_texture_filter, VisualShaderNodeTextureParameter::TextureRepeat in_texture_repeat, VisualShaderNodeTextureParameter::TextureSource in_texture_source) {
-	String code;
-	bool has_colon = false;
+// Each list follows the order of its enum. An empty entry writes no hint.
+static const char *const SAMPLER_DEFAULT_HINTS[VisualShaderNodeTextureParameter::COLOR_DEFAULT_MAX] = { "", "hint_default_black", "hint_default_transparent" };
+static const char *const SAMPLER_FILTER_HINTS[VisualShaderNodeTextureParameter::FILTER_MAX] = { "", "filter_nearest", "filter_linear", "filter_nearest_mipmap", "filter_linear_mipmap", "filter_nearest_mipmap_anisotropic", "filter_linear_mipmap_anisotropic" };
+static const char *const SAMPLER_REPEAT_HINTS[VisualShaderNodeTextureParameter::REPEAT_MAX] = { "", "repeat_enable", "repeat_disable" };
+static const char *const SAMPLER_SOURCE_HINTS[VisualShaderNodeTextureParameter::SOURCE_MAX] = { "", "hint_screen_texture", "hint_depth_texture", "hint_normal_roughness_texture" };
 
-	// type
-	{
-		String type_code;
+// The names a warning uses, in the same order.
+static const char *const SAMPLER_TYPE_NAMES[VisualShaderNodeTextureParameter::TYPE_MAX] = { "Data", "Color", "Normal Map", "Anisotropic" };
+static const char *const SAMPLER_DEFAULT_NAMES[VisualShaderNodeTextureParameter::COLOR_DEFAULT_MAX] = { "White", "Black", "Transparent" };
+static const char *const SAMPLER_SOURCE_NAMES[VisualShaderNodeTextureParameter::SOURCE_MAX] = { "None", "Screen", "Depth", "NormalRoughness" };
 
-		switch (in_texture_type) {
-			case VisualShaderNodeTextureParameter::TYPE_DATA:
-				if (in_color_default == VisualShaderNodeTextureParameter::COLOR_DEFAULT_BLACK) {
-					type_code = "hint_default_black";
-				} else if (in_color_default == VisualShaderNodeTextureParameter::COLOR_DEFAULT_TRANSPARENT) {
-					type_code = "hint_default_transparent";
-				}
-				break;
-			case VisualShaderNodeTextureParameter::TYPE_COLOR:
-				type_code = "source_color";
-				if (in_color_default == VisualShaderNodeTextureParameter::COLOR_DEFAULT_BLACK) {
-					type_code += ", hint_default_black";
-				} else if (in_color_default == VisualShaderNodeTextureParameter::COLOR_DEFAULT_TRANSPARENT) {
-					type_code += ", hint_default_transparent";
-				}
-				break;
-			case VisualShaderNodeTextureParameter::TYPE_NORMAL_MAP:
-				type_code = "hint_normal";
-				break;
-			case VisualShaderNodeTextureParameter::TYPE_ANISOTROPY:
-				type_code = "hint_anisotropy";
-				break;
-			default:
-				break;
-		}
-
-		if (!type_code.is_empty()) {
-			code += " : " + type_code;
-			has_colon = true;
-		}
+static void append_hint(String &r_hints, const char *in_hint) {
+	if (in_hint[0] != 0) {
+		r_hints += r_hints.is_empty() ? " : " : ", ";
+		r_hints += in_hint;
 	}
+}
 
-	// filter
-	{
-		String filter_code;
-
-		switch (in_texture_filter) {
-			case VisualShaderNodeTextureParameter::FILTER_NEAREST:
-				filter_code = "filter_nearest";
-				break;
-			case VisualShaderNodeTextureParameter::FILTER_LINEAR:
-				filter_code = "filter_linear";
-				break;
-			case VisualShaderNodeTextureParameter::FILTER_NEAREST_MIPMAP:
-				filter_code = "filter_nearest_mipmap";
-				break;
-			case VisualShaderNodeTextureParameter::FILTER_LINEAR_MIPMAP:
-				filter_code = "filter_linear_mipmap";
-				break;
-			case VisualShaderNodeTextureParameter::FILTER_NEAREST_MIPMAP_ANISOTROPIC:
-				filter_code = "filter_nearest_mipmap_anisotropic";
-				break;
-			case VisualShaderNodeTextureParameter::FILTER_LINEAR_MIPMAP_ANISOTROPIC:
-				filter_code = "filter_linear_mipmap_anisotropic";
-				break;
-			default:
-				break;
-		}
-
-		if (!filter_code.is_empty()) {
-			if (!has_colon) {
-				code += " : ";
-				has_colon = true;
-			} else {
-				code += ", ";
-			}
-			code += filter_code;
-		}
+String VisualShaderNodeTextureParameter::_get_sampler_hints() const {
+	String hints;
+	switch (texture_type) {
+		case TYPE_COLOR:
+			append_hint(hints, "source_color");
+			[[fallthrough]];
+		case TYPE_DATA:
+			append_hint(hints, SAMPLER_DEFAULT_HINTS[color_default]);
+			break;
+		case TYPE_NORMAL_MAP:
+			append_hint(hints, "hint_normal");
+			break;
+		case TYPE_ANISOTROPY:
+			append_hint(hints, "hint_anisotropy");
+			break;
+		default:
+			break;
 	}
-
-	// repeat
-	{
-		String repeat_code;
-
-		switch (in_texture_repeat) {
-			case VisualShaderNodeTextureParameter::REPEAT_ENABLED:
-				repeat_code = "repeat_enable";
-				break;
-			case VisualShaderNodeTextureParameter::REPEAT_DISABLED:
-				repeat_code = "repeat_disable";
-				break;
-			default:
-				break;
-		}
-
-		if (!repeat_code.is_empty()) {
-			if (!has_colon) {
-				code += " : ";
-				has_colon = true;
-			} else {
-				code += ", ";
-			}
-			code += repeat_code;
-		}
-	}
-
-	// source
-	{
-		String source_code;
-
-		switch (in_texture_source) {
-			case VisualShaderNodeTextureParameter::SOURCE_SCREEN:
-				source_code = "hint_screen_texture";
-				break;
-			case VisualShaderNodeTextureParameter::SOURCE_DEPTH:
-				source_code = "hint_depth_texture";
-				break;
-			case VisualShaderNodeTextureParameter::SOURCE_NORMAL_ROUGHNESS:
-				source_code = "hint_normal_roughness_texture";
-				break;
-			default:
-				break;
-		}
-
-		if (!source_code.is_empty()) {
-			if (!has_colon) {
-				code += " : ";
-			} else {
-				code += ", ";
-			}
-			code += source_code;
-		}
-	}
-
-	return code;
+	append_hint(hints, SAMPLER_FILTER_HINTS[texture_filter]);
+	append_hint(hints, SAMPLER_REPEAT_HINTS[texture_repeat]);
+	append_hint(hints, SAMPLER_SOURCE_HINTS[texture_source]);
+	return hints;
 }
 
 int VisualShaderNodeTextureParameter::get_input_port_count() const {
@@ -4977,64 +4645,28 @@ bool VisualShaderNodeTextureParameter::is_show_prop_names() const {
 	return true;
 }
 
-String VisualShaderNodeTextureParameter::get_warning(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
-	String warning = VisualShaderNodeParameter::get_warning(in_mode, in_type_arg);
-
-	if (texture_source != SOURCE_NONE) {
-		String texture_source_str;
-
-		switch (texture_source) {
-			case SOURCE_SCREEN: {
-				texture_source_str = "Screen";
-			} break;
-			case SOURCE_DEPTH: {
-				texture_source_str = "Depth";
-			} break;
-			case SOURCE_NORMAL_ROUGHNESS: {
-				texture_source_str = "NormalRoughness";
-			} break;
-			default:
-				break;
-		}
-
-		if (texture_type == TYPE_NORMAL_MAP || texture_type == TYPE_ANISOTROPY) {
-			String texture_type_str;
-
-			switch (texture_type) {
-				case TYPE_NORMAL_MAP: {
-					texture_type_str = "Normal Map";
-				} break;
-				case TYPE_ANISOTROPY: {
-					texture_type_str = "Anisotropic";
-				} break;
-				default:
-					break;
-			}
-			if (!warning.is_empty()) {
-				warning += "\n";
-			}
-			warning += vformat(RTR("'%s' type is incompatible with '%s' source."), texture_type_str, texture_source_str);
-		} else if (color_default != COLOR_DEFAULT_WHITE) {
-			String color_default_str;
-
-			switch (color_default) {
-				case COLOR_DEFAULT_BLACK: {
-					color_default_str = "Black";
-				} break;
-				case COLOR_DEFAULT_TRANSPARENT: {
-					color_default_str = "Transparent";
-				} break;
-				default:
-					break;
-			}
-			if (!warning.is_empty()) {
-				warning += "\n";
-			}
-			warning += vformat(RTR("'%s' default color is incompatible with '%s' source."), color_default_str, texture_source_str);
-		}
+// A screen source decides what the sampler reads, so a type or default color of its own clashes.
+String VisualShaderNodeTextureParameter::_get_source_clash() const {
+	if (texture_source == SOURCE_NONE) {
+		return String();
 	}
+	const String source_name = SAMPLER_SOURCE_NAMES[texture_source];
+	if (texture_type == TYPE_NORMAL_MAP || texture_type == TYPE_ANISOTROPY) {
+		return vformat(RTR("'%s' type is incompatible with '%s' source."), SAMPLER_TYPE_NAMES[texture_type], source_name);
+	}
+	if (color_default != COLOR_DEFAULT_WHITE) {
+		return vformat(RTR("'%s' default color is incompatible with '%s' source."), SAMPLER_DEFAULT_NAMES[color_default], source_name);
+	}
+	return String();
+}
 
-	return warning;
+String VisualShaderNodeTextureParameter::get_warning(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
+	const String warning = VisualShaderNodeParameter::get_warning(in_mode, in_type_arg);
+	const String clash = _get_source_clash();
+	if (warning.is_empty() || clash.is_empty()) {
+		return warning + clash;
+	}
+	return warning + "\n" + clash;
 }
 
 HashMap<StringName, String> VisualShaderNodeTextureParameter::get_editable_properties_names() const {
@@ -5102,19 +4734,7 @@ void VisualShaderNodeTextureParameter::register_members() {
 }
 
 bool VisualShaderNodeTextureParameter::is_qualifier_supported(Qualifier in_qual) const {
-	switch (in_qual) {
-		case Qualifier::QUAL_NONE:
-			return true;
-		case Qualifier::QUAL_GLOBAL:
-			return true;
-		case Qualifier::QUAL_INSTANCE:
-			return false;
-		case Qualifier::QUAL_INSTANCE_INDEX:
-			return false;
-		default:
-			break;
-	}
-	return false;
+	return in_qual == Qualifier::QUAL_NONE || in_qual == Qualifier::QUAL_GLOBAL;
 }
 
 bool VisualShaderNodeTextureParameter::is_convertible_to_constant() const {
@@ -5135,10 +4755,7 @@ String VisualShaderNodeTexture2DParameter::get_output_port_name(int in_port_arg)
 }
 
 String VisualShaderNodeTexture2DParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform sampler2D " + get_parameter_name();
-	code += get_sampler_hint(texture_type, color_default, texture_filter, texture_repeat, texture_source);
-	code += ";\n";
-	return code;
+	return _declare_uniform("sampler2D", _get_sampler_hints());
 }
 
 String VisualShaderNodeTextureParameterTriplanar::get_caption() const {
@@ -5192,96 +4809,85 @@ String VisualShaderNodeTextureParameterTriplanar::get_output_port_name(int in_po
 }
 
 String VisualShaderNodeTextureParameterTriplanar::generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const {
-	String code;
+	static const char *DECLARATIONS = R"(	vec4 triplanar_texture(sampler2D p_sampler, vec3 p_weights, vec3 p_triplanar_pos) {
+		vec4 samp = vec4(0.0);
+		samp += texture(p_sampler, p_triplanar_pos.xy) * p_weights.z;
+		samp += texture(p_sampler, p_triplanar_pos.xz) * p_weights.y;
+		samp += texture(p_sampler, p_triplanar_pos.zy * vec2(-1.0, 1.0)) * p_weights.x;
+		return samp;
+	}
 
-	code += "// " + get_caption() + "\n";
-	code += "	vec4 triplanar_texture(sampler2D p_sampler, vec3 p_weights, vec3 p_triplanar_pos) {\n";
-	code += "		vec4 samp = vec4(0.0);\n";
-	code += "		samp += texture(p_sampler, p_triplanar_pos.xy) * p_weights.z;\n";
-	code += "		samp += texture(p_sampler, p_triplanar_pos.xz) * p_weights.y;\n";
-	code += "		samp += texture(p_sampler, p_triplanar_pos.zy * vec2(-1.0, 1.0)) * p_weights.x;\n";
-	code += "		return samp;\n";
-	code += "	}\n";
-	code += "\n";
-	code += "	uniform vec3 triplanar_scale = vec3(1.0, 1.0, 1.0);\n";
-	code += "	uniform vec3 triplanar_offset;\n";
-	code += "	uniform float triplanar_sharpness = 0.5;\n";
-	code += "\n";
-	code += "	varying vec3 triplanar_power_normal;\n";
-	code += "	varying vec3 triplanar_pos;\n";
+	uniform vec3 triplanar_scale = vec3(1.0, 1.0, 1.0);
+	uniform vec3 triplanar_offset;
+	uniform float triplanar_sharpness = 0.5;
 
+	varying vec3 triplanar_power_normal;
+	varying vec3 triplanar_pos;
+)";
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 	// Texture streaming feedback for triplanar.
 	// Keep in sync with base material shader.
-	if (in_mode == Shader::MODE_SPATIAL && GET_PROJECT_SETTING_CACHED(bool, "rendering/textures/streaming/enabled")) {
-		code += "\n";
-		code += "	float triplanar_streaming_lod(vec3 p_pos_ddx, vec3 p_pos_ddy, vec3 p_weights) {\n";
-		code += "		vec2 uv_ddx;\n";
-		code += "		vec2 uv_ddy;\n";
-		code += "		if (p_weights.x >= p_weights.y && p_weights.x >= p_weights.z) {\n";
-		code += "			uv_ddx = p_pos_ddx.zy;\n";
-		code += "			uv_ddy = p_pos_ddy.zy;\n";
-		code += "		} else if (p_weights.y >= p_weights.z) {\n";
-		code += "			uv_ddx = p_pos_ddx.xz;\n";
-		code += "			uv_ddy = p_pos_ddy.xz;\n";
-		code += "		} else {\n";
-		code += "			uv_ddx = p_pos_ddx.xy;\n";
-		code += "			uv_ddy = p_pos_ddy.xy;\n";
-		code += "		}\n";
-		code += "		float uv_ddx_sq = dot(uv_ddx, uv_ddx);\n";
-		code += "		float uv_ddy_sq = dot(uv_ddy, uv_ddy);\n";
-		code += "		const float MAX_ANISOTROPY = 16.0;\n";
-		code += "		float footprint_sq = max(min(uv_ddx_sq, uv_ddy_sq), max(uv_ddx_sq, uv_ddy_sq) / (MAX_ANISOTROPY * MAX_ANISOTROPY));\n";
-		code += "		return 0.5 * log2(max(footprint_sq, 1e-30)) + 12.0;\n";
-		code += "	}\n";
+	static const char *STREAMING_LOD_FUNCTION = R"(
+	float triplanar_streaming_lod(vec3 p_pos_ddx, vec3 p_pos_ddy, vec3 p_weights) {
+		vec2 uv_ddx;
+		vec2 uv_ddy;
+		if (p_weights.x >= p_weights.y && p_weights.x >= p_weights.z) {
+			uv_ddx = p_pos_ddx.zy;
+			uv_ddy = p_pos_ddy.zy;
+		} else if (p_weights.y >= p_weights.z) {
+			uv_ddx = p_pos_ddx.xz;
+			uv_ddy = p_pos_ddy.xz;
+		} else {
+			uv_ddx = p_pos_ddx.xy;
+			uv_ddy = p_pos_ddy.xy;
+		}
+		float uv_ddx_sq = dot(uv_ddx, uv_ddx);
+		float uv_ddy_sq = dot(uv_ddy, uv_ddy);
+		const float MAX_ANISOTROPY = 16.0;
+		float footprint_sq = max(min(uv_ddx_sq, uv_ddy_sq), max(uv_ddx_sq, uv_ddy_sq) / (MAX_ANISOTROPY * MAX_ANISOTROPY));
+		return 0.5 * log2(max(footprint_sq, 1e-30)) + 12.0;
 	}
+)";
 #endif
 
+	String code = "// " + get_caption() + "\n" + DECLARATIONS;
+#ifdef MODULE_TEXTURE_STREAMING_ENABLED
+	if (in_mode == Shader::MODE_SPATIAL && GET_PROJECT_SETTING_CACHED(bool, "rendering/textures/streaming/enabled")) {
+		code += STREAMING_LOD_FUNCTION;
+	}
+#endif
 	return code;
 }
 
 String VisualShaderNodeTextureParameterTriplanar::generate_global_per_func(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code;
-
-	if (in_type_arg == VisualShader::TYPE_VERTEX) {
-		code += "// " + get_caption() + "\n";
-		code += "	{\n";
-		code += "		triplanar_power_normal = pow(abs(NORMAL), vec3(triplanar_sharpness));\n";
-		code += "		triplanar_power_normal /= dot(triplanar_power_normal, vec3(1.0));\n";
-		code += "		triplanar_pos = VERTEX * triplanar_scale + triplanar_offset;\n";
-		code += "		triplanar_pos *= vec3(1.0, -1.0, 1.0);\n";
-		code += "	}\n";
+	static const char *VERTEX_SETUP = R"(	{
+		triplanar_power_normal = pow(abs(NORMAL), vec3(triplanar_sharpness));
+		triplanar_power_normal /= dot(triplanar_power_normal, vec3(1.0));
+		triplanar_pos = VERTEX * triplanar_scale + triplanar_offset;
+		triplanar_pos *= vec3(1.0, -1.0, 1.0);
 	}
+)";
 
-	return code;
+	if (in_type_arg != VisualShader::TYPE_VERTEX) {
+		return String();
+	}
+	return "// " + get_caption() + "\n" + VERTEX_SETUP;
 }
 
 String VisualShaderNodeTextureParameterTriplanar::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform sampler2D " + get_parameter_name();
-	code += get_sampler_hint(texture_type, color_default, texture_filter, texture_repeat, texture_source);
-	code += ";\n";
-	return code;
+	return _declare_uniform("sampler2D", _get_sampler_hints());
 }
 
 String VisualShaderNodeTextureParameterTriplanar::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
 	String id = get_parameter_name();
 
-	String code;
-	if (in_input_vars[0].is_empty() && in_input_vars[1].is_empty()) {
-		code += "	" + in_output_vars[0] + " = triplanar_texture(" + id + ", triplanar_power_normal, triplanar_pos);\n";
-	} else if (!in_input_vars[0].is_empty() && in_input_vars[1].is_empty()) {
-		code += "	" + in_output_vars[0] + " = triplanar_texture(" + id + ", " + in_input_vars[0] + ", triplanar_pos);\n";
-	} else if (in_input_vars[0].is_empty() && !in_input_vars[1].is_empty()) {
-		code += "	" + in_output_vars[0] + " = triplanar_texture(" + id + ", triplanar_power_normal, " + in_input_vars[1] + ");\n";
-	} else {
-		code += "	" + in_output_vars[0] + " = triplanar_texture(" + id + ", " + in_input_vars[0] + ", " + in_input_vars[1] + ");\n";
-	}
+	const String weights = in_input_vars[0].is_empty() ? String("triplanar_power_normal") : in_input_vars[0];
+	const String pos = in_input_vars[1].is_empty() ? String("triplanar_pos") : in_input_vars[1];
+	String code = "	" + in_output_vars[0] + " = triplanar_texture(" + id + ", " + weights + ", " + pos + ");\n";
 
 #ifdef MODULE_TEXTURE_STREAMING_ENABLED
 	bool streaming_enabled = GET_PROJECT_SETTING_CACHED(bool, "rendering/textures/streaming/enabled");
 	if (!in_for_preview && in_mode == Shader::MODE_SPATIAL && in_type_arg == VisualShader::TYPE_FRAGMENT && streaming_enabled) {
-		const String weights = in_input_vars[0].is_empty() ? String("triplanar_power_normal") : in_input_vars[0];
-		const String pos = in_input_vars[1].is_empty() ? String("triplanar_pos") : in_input_vars[1];
 		code += "	STREAMING_LOD = triplanar_streaming_lod(dFdx(" + pos + "), dFdy(" + pos + "), " + weights + ");\n";
 	}
 #endif
@@ -5290,12 +4896,7 @@ String VisualShaderNodeTextureParameterTriplanar::generate_code(Shader::Mode in_
 }
 
 bool VisualShaderNodeTextureParameterTriplanar::is_input_port_default(int in_port_arg, Shader::Mode in_mode) const {
-	if (in_port_arg == 0) {
-		return true;
-	} else if (in_port_arg == 1) {
-		return true;
-	}
-	return false;
+	return in_port_arg == 0 || in_port_arg == 1;
 }
 
 String VisualShaderNodeTexture2DArrayParameter::get_caption() const {
@@ -5307,10 +4908,7 @@ String VisualShaderNodeTexture2DArrayParameter::get_output_port_name(int in_port
 }
 
 String VisualShaderNodeTexture2DArrayParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform sampler2DArray " + get_parameter_name();
-	code += get_sampler_hint(texture_type, color_default, texture_filter, texture_repeat, texture_source);
-	code += ";\n";
-	return code;
+	return _declare_uniform("sampler2DArray", _get_sampler_hints());
 }
 
 String VisualShaderNodeTexture3DParameter::get_caption() const {
@@ -5322,10 +4920,7 @@ String VisualShaderNodeTexture3DParameter::get_output_port_name(int in_port_arg)
 }
 
 String VisualShaderNodeTexture3DParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform sampler3D " + get_parameter_name();
-	code += get_sampler_hint(texture_type, color_default, texture_filter, texture_repeat, texture_source);
-	code += ";\n";
-	return code;
+	return _declare_uniform("sampler3D", _get_sampler_hints());
 }
 
 String VisualShaderNodeCubemapParameter::get_caption() const {
@@ -5337,10 +4932,7 @@ String VisualShaderNodeCubemapParameter::get_output_port_name(int in_port_arg) c
 }
 
 String VisualShaderNodeCubemapParameter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
-	String code = _get_qual_str() + "uniform samplerCube " + get_parameter_name();
-	code += get_sampler_hint(texture_type, color_default, texture_filter, texture_repeat, texture_source);
-	code += ";\n";
-	return code;
+	return _declare_uniform("samplerCube", _get_sampler_hints());
 }
 
 VisualShaderNode::Shape VisualShaderNodeIf::get_shape() const {
@@ -5623,9 +5215,22 @@ int VisualShaderNodeCompare::get_input_port_count() const {
 	return 2;
 }
 
+static VisualShaderNode::PortType compare_port_type(VisualShaderNodeCompare::ComparisonType in_type) {
+	static constexpr VisualShaderNode::PortType TYPES[] = { VisualShaderNode::PORT_TYPE_SCALAR, VisualShaderNode::PORT_TYPE_SCALAR_INT, VisualShaderNode::PORT_TYPE_SCALAR_UINT, VisualShaderNode::PORT_TYPE_VECTOR_2D, VisualShaderNode::PORT_TYPE_VECTOR_3D, VisualShaderNode::PORT_TYPE_VECTOR_4D, VisualShaderNode::PORT_TYPE_BOOLEAN, VisualShaderNode::PORT_TYPE_TRANSFORM };
+	return TYPES[in_type];
+}
+
+static bool compares_vectors(VisualShaderNodeCompare::ComparisonType in_type) {
+	return in_type == VisualShaderNodeCompare::CTYPE_VECTOR_2D || in_type == VisualShaderNodeCompare::CTYPE_VECTOR_3D || in_type == VisualShaderNodeCompare::CTYPE_VECTOR_4D;
+}
+
+// Booleans and transforms have no order and no numbers to convert.
+static bool is_equality_only(VisualShaderNodeCompare::ComparisonType in_type) {
+	return in_type == VisualShaderNodeCompare::CTYPE_BOOLEAN || in_type == VisualShaderNodeCompare::CTYPE_TRANSFORM;
+}
+
 VisualShaderNodeCompare::PortType VisualShaderNodeCompare::get_input_port_type(int in_port_arg) const {
-	static constexpr PortType TYPES[] = { PORT_TYPE_SCALAR, PORT_TYPE_SCALAR_INT, PORT_TYPE_SCALAR_UINT, PORT_TYPE_VECTOR_2D, PORT_TYPE_VECTOR_3D, PORT_TYPE_VECTOR_4D, PORT_TYPE_BOOLEAN, PORT_TYPE_TRANSFORM };
-	return TYPES[comparison_type];
+	return compare_port_type(comparison_type);
 }
 
 String VisualShaderNodeCompare::get_input_port_name(int in_port_arg) const {
@@ -5655,10 +5260,8 @@ String VisualShaderNodeCompare::get_output_port_name(int in_port_arg) const {
 }
 
 String VisualShaderNodeCompare::get_warning(Shader::Mode in_mode, VisualShader::Type in_type_arg) const {
-	if (comparison_type == CTYPE_BOOLEAN || comparison_type == CTYPE_TRANSFORM) {
-		if (func > FUNC_NOT_EQUAL) {
-			return RTR("Invalid comparison function for that type.");
-		}
+	if (is_equality_only(comparison_type) && func > FUNC_NOT_EQUAL) {
+		return RTR("Invalid comparison function for that type.");
 	}
 	return "";
 }
@@ -5687,55 +5290,26 @@ String VisualShaderNodeCompare::generate_code(Shader::Mode in_mode, VisualShader
 		"any($)",
 	};
 
-	String code;
-	switch (comparison_type) {
-		case CTYPE_SCALAR: {
-			if (func == FUNC_EQUAL) {
-				code += "	" + in_output_vars[0] + " = (abs(" + in_input_vars[0] + " - " + in_input_vars[1] + ") < " + in_input_vars[2] + ");";
-			} else if (func == FUNC_NOT_EQUAL) {
-				code += "	" + in_output_vars[0] + " = !(abs(" + in_input_vars[0] + " - " + in_input_vars[1] + ") < " + in_input_vars[2] + ");";
-			} else {
-				code += "	" + in_output_vars[0] + " = " + (in_input_vars[0] + " $ " + in_input_vars[1]).replace("$", operators[func]) + ";\n";
-			}
-		} break;
-		case CTYPE_SCALAR_UINT:
-		case CTYPE_SCALAR_INT: {
-			code += "	" + in_output_vars[0] + " = " + (in_input_vars[0] + " $ " + in_input_vars[1]).replace("$", operators[func]) + ";\n";
-		} break;
-		case CTYPE_VECTOR_2D: {
-			code += "	{\n";
-			code += "		bvec2 _bv = " + String(functions[func]).replace("$", in_input_vars[0] + ", " + in_input_vars[1]) + ";\n";
-			code += "		" + in_output_vars[0] + " = " + String(conditions[condition]).replace("$", "_bv") + ";\n";
-			code += "	}\n";
-		} break;
-		case CTYPE_VECTOR_3D: {
-			code += "	{\n";
-			code += "		bvec3 _bv = " + String(functions[func]).replace("$", in_input_vars[0] + ", " + in_input_vars[1]) + ";\n";
-			code += "		" + in_output_vars[0] + " = " + String(conditions[condition]).replace("$", "_bv") + ";\n";
-			code += "	}\n";
-		} break;
-		case CTYPE_VECTOR_4D: {
-			code += "	{\n";
-			code += "		bvec4 _bv = " + String(functions[func]).replace("$", in_input_vars[0] + ", " + in_input_vars[1]) + ";\n";
-			code += "		" + in_output_vars[0] + " = " + String(conditions[condition]).replace("$", "_bv") + ";\n";
-			code += "	}\n";
-		} break;
-		case CTYPE_BOOLEAN: {
-			if (func > FUNC_NOT_EQUAL) {
-				return "	" + in_output_vars[0] + " = false;\n";
-			}
-			code += "	" + in_output_vars[0] + " = " + (in_input_vars[0] + " $ " + in_input_vars[1]).replace("$", operators[func]) + ";\n";
-		} break;
-		case CTYPE_TRANSFORM: {
-			if (func > FUNC_NOT_EQUAL) {
-				return "	" + in_output_vars[0] + " = false;\n";
-			}
-			code += "	" + in_output_vars[0] + " = " + (in_input_vars[0] + " $ " + in_input_vars[1]).replace("$", operators[func]) + ";\n";
-		} break;
-		default:
-			break;
+	const String &out = in_output_vars[0];
+	const String &first = in_input_vars[0];
+	const String &second = in_input_vars[1];
+	if (compares_vectors(comparison_type)) {
+		const String size = itos(int(comparison_type) - int(CTYPE_VECTOR_2D) + 2);
+		String code = "	{\n";
+		code += "		bvec" + size + " _bv = " + String(functions[func]).replace("$", first + ", " + second) + ";\n";
+		code += "		" + out + " = " + String(conditions[condition]).replace("$", "_bv") + ";\n";
+		code += "	}\n";
+		return code;
 	}
-	return code;
+	if (is_equality_only(comparison_type) && func > FUNC_NOT_EQUAL) {
+		return "	" + out + " = false;\n";
+	}
+	// Floats are equal when they are within the tolerance of each other.
+	if (comparison_type == CTYPE_SCALAR && (func == FUNC_EQUAL || func == FUNC_NOT_EQUAL)) {
+		const String negation = func == FUNC_NOT_EQUAL ? "!" : "";
+		return "	" + out + " = " + negation + "(abs(" + first + " - " + second + ") < " + in_input_vars[2] + ");";
+	}
+	return "	" + out + " = " + first + " " + operators[func] + " " + second + ";\n";
 }
 
 void VisualShaderNodeCompare::set_comparison_type(ComparisonType in_comparison_type) {
@@ -5743,46 +5317,16 @@ void VisualShaderNodeCompare::set_comparison_type(ComparisonType in_comparison_t
 	if (comparison_type == in_comparison_type) {
 		return;
 	}
-	switch (in_comparison_type) {
-		case CTYPE_SCALAR:
-			set_input_port_default_value(0, 0.0, get_input_port_default_value(0));
-			set_input_port_default_value(1, 0.0, get_input_port_default_value(1));
-			simple_decl = true;
-			break;
-		case CTYPE_SCALAR_UINT:
-		case CTYPE_SCALAR_INT:
-			set_input_port_default_value(0, 0, get_input_port_default_value(0));
-			set_input_port_default_value(1, 0, get_input_port_default_value(1));
-			simple_decl = true;
-			break;
-		case CTYPE_VECTOR_2D:
-			set_input_port_default_value(0, Vector2(), get_input_port_default_value(0));
-			set_input_port_default_value(1, Vector2(), get_input_port_default_value(1));
-			simple_decl = false;
-			break;
-		case CTYPE_VECTOR_3D:
-			set_input_port_default_value(0, Vector3(), get_input_port_default_value(0));
-			set_input_port_default_value(1, Vector3(), get_input_port_default_value(1));
-			simple_decl = false;
-			break;
-		case CTYPE_VECTOR_4D:
-			set_input_port_default_value(0, Quaternion(), get_input_port_default_value(0));
-			set_input_port_default_value(1, Quaternion(), get_input_port_default_value(1));
-			simple_decl = false;
-			break;
-		case CTYPE_BOOLEAN:
-			set_input_port_default_value(0, false);
-			set_input_port_default_value(1, false);
-			simple_decl = true;
-			break;
-		case CTYPE_TRANSFORM:
-			set_input_port_default_value(0, Transform3D());
-			set_input_port_default_value(1, Transform3D());
-			simple_decl = true;
-			break;
-		default:
-			break;
+	const Variant zero = zero_of(compare_port_type(in_comparison_type));
+	for (int port = 0; port < 2; port++) {
+		if (is_equality_only(in_comparison_type)) {
+			set_input_port_default_value(port, zero);
+		} else {
+			retype_input(*this, port, zero);
+		}
 	}
+	// A vector result needs a block of its own for the per component answers.
+	simple_decl = !compares_vectors(in_comparison_type);
 	comparison_type = in_comparison_type;
 	emit_changed();
 }
@@ -5821,7 +5365,7 @@ Vector<StringName> VisualShaderNodeCompare::get_editable_properties() const {
 	Vector<StringName> props;
 	props.push_back("type");
 	props.push_back("function");
-	if (comparison_type == CTYPE_VECTOR_2D || comparison_type == CTYPE_VECTOR_3D || comparison_type == CTYPE_VECTOR_4D) {
+	if (compares_vectors(comparison_type)) {
 		props.push_back("condition");
 	}
 	return props;
@@ -5970,45 +5514,35 @@ VisualShaderNode::Shape VisualShaderNodeBillboard::get_shape() const {
 }
 
 String VisualShaderNodeBillboard::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	String code;
+	// Facing the camera drops the model's own scale. This puts it back.
+	static const char *MODEL_SCALE = "mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0))";
 
+	const String &out = in_output_vars[0];
+	String steps;
+	String result = "__mvm";
 	switch (billboard_type) {
 		case BILLBOARD_TYPE_ENABLED:
-			code += "	{\n";
-			code += "		mat4 __mvm = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);\n";
+			steps = "		mat4 __mvm = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], INV_VIEW_MATRIX[1], INV_VIEW_MATRIX[2], MODEL_MATRIX[3]);\n";
 			if (keep_scale) {
-				code += "		__mvm = __mvm * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
+				steps += String("		__mvm = __mvm * ") + MODEL_SCALE + ";\n";
 			}
-			code += "		" + in_output_vars[0] + " = __mvm;\n";
-			code += "	}\n";
 			break;
 		case BILLBOARD_TYPE_FIXED_Y:
-			code += "	{\n";
-			code += "		mat4 __mvm = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], MODEL_MATRIX[1], vec4(normalize(cross(INV_VIEW_MATRIX[0].xyz, MODEL_MATRIX[1].xyz)), 0.0), MODEL_MATRIX[3]);\n";
-			if (keep_scale) {
-				code += "		__mvm = __mvm * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
-			} else {
-				code += "		__mvm = __mvm * mat4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0 / length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
-			}
-			code += "		" + in_output_vars[0] + " = __mvm;\n";
-			code += "	}\n";
+			steps = "		mat4 __mvm = VIEW_MATRIX * mat4(INV_VIEW_MATRIX[0], MODEL_MATRIX[1], vec4(normalize(cross(INV_VIEW_MATRIX[0].xyz, MODEL_MATRIX[1].xyz)), 0.0), MODEL_MATRIX[3]);\n";
+			steps += String("		__mvm = __mvm * ") + (keep_scale ? "mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0))" : "mat4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0 / length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0))") + ";\n";
 			break;
 		case BILLBOARD_TYPE_PARTICLES:
-			code += "	{\n";
-			code += "		mat4 __wm = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);\n";
-			code += "		__wm = __wm * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
+			steps = "		mat4 __wm = mat4(normalize(INV_VIEW_MATRIX[0]), normalize(INV_VIEW_MATRIX[1]), normalize(INV_VIEW_MATRIX[2]), MODEL_MATRIX[3]);\n";
+			steps += "		__wm = __wm * mat4(vec4(cos(INSTANCE_CUSTOM.x), -sin(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(sin(INSTANCE_CUSTOM.x), cos(INSTANCE_CUSTOM.x), 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
 			if (keep_scale) {
-				code += "		__wm = __wm * mat4(vec4(length(MODEL_MATRIX[0].xyz), 0.0, 0.0, 0.0), vec4(0.0, length(MODEL_MATRIX[1].xyz), 0.0, 0.0), vec4(0.0, 0.0, length(MODEL_MATRIX[2].xyz), 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
+				steps += String("		__wm = __wm * ") + MODEL_SCALE + ";\n";
 			}
-			code += "		" + in_output_vars[0] + " = VIEW_MATRIX * __wm;\n";
-			code += "	}\n";
+			result = "VIEW_MATRIX * __wm";
 			break;
 		default:
-			code += "	" + in_output_vars[0] + " = mat4(1.0);\n";
-			break;
+			return "	" + out + " = mat4(1.0);\n";
 	}
-
-	return code;
+	return "	{\n" + steps + "		" + out + " = " + result + ";\n	}\n";
 }
 
 bool VisualShaderNodeBillboard::is_show_prop_names() const {

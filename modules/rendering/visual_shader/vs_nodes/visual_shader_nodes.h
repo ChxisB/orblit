@@ -246,6 +246,12 @@ private:
 	Source source = SOURCE_TEXTURE;
 	TextureType texture_type = TYPE_DATA;
 
+	[[nodiscard]] bool _reads_scene_buffer() const;
+	[[nodiscard]] bool _is_source_readable(Shader::Mode in_mode, VisualShader::Type in_type_arg) const;
+	[[nodiscard]] String _get_uniform_hint() const;
+	[[nodiscard]] String _get_sampler(VisualShader::Type in_type_arg, int in_id_arg, const String &in_port_sampler) const;
+	[[nodiscard]] String _assign_scene_buffer(const String &in_output_var, const String &in_read) const;
+
 protected:
 	static void register_members();
 
@@ -1972,6 +1978,10 @@ protected:
 
 protected:
 	static void register_members();
+	[[nodiscard]] String _get_sampler_hints() const;
+
+private:
+	[[nodiscard]] String _get_source_clash() const;
 
 public:
 	virtual int get_input_port_count() const override;
