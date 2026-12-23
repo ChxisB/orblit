@@ -457,6 +457,7 @@ void InspectorDock::_notification(int in_what) {
 
 			object_menu->set_button_icon(get_editor_theme_icon(CACHED_NAME("Tools")));
 			search->set_right_icon(get_editor_theme_icon(CACHED_NAME("Search")));
+			changed_toggle->set_button_icon(get_editor_theme_icon(CACHED_NAME("AnimationFilter")));
 			if (info_is_warning) {
 				info->set_button_icon(get_editor_theme_icon(CACHED_NAME("NodeWarning")));
 				info->add_theme_color_override(SCENE_NAME(font_color), get_theme_color(CACHED_NAME("warning_color"), EditorStringName(Editor)));
@@ -559,6 +560,7 @@ void InspectorDock::update(Object *in_object) {
 
 	object_menu->set_disabled(!is_object || is_text_file);
 	search->set_editable(is_object && !is_text_file);
+	changed_toggle->set_disabled(!is_object || is_text_file);
 	resource_save_button->set_disabled(!is_resource || is_text_file);
 	resource_save_button->set_visible(is_resource || is_text_file);
 
@@ -818,6 +820,11 @@ InspectorDock::InspectorDock(EditorData &in_editor_data) {
 	search->set_clear_button_enabled(true);
 	property_tools_hb->add_child(search);
 
+	changed_toggle = heap_new(Button(TTRC("Changed")));
+	changed_toggle->set_toggle_mode(true);
+	changed_toggle->set_tooltip_text(TTRC("Show only the settings changed from their defaults."));
+	property_tools_hb->add_child(changed_toggle);
+
 	object_menu = heap_new(MenuButton);
 	object_menu->set_flat(false);
 	object_menu->set_theme_type_variation("FlatMenuButton");
@@ -870,6 +877,7 @@ InspectorDock::InspectorDock(EditorData &in_editor_data) {
 	inspector = EditorInspector::create_default_inspector(search);
 	mc->add_child(inspector);
 	inspector->connect("resource_selected", member_callable(this, &InspectorDock::_resource_selected));
+	changed_toggle->connect(SCENE_NAME(toggled), member_callable(inspector, &EditorInspector::set_show_only_changed));
 
 	// It sits over the inspector in the same box, so the inspector keeps its place while something is selected.
 	empty_state = heap_new(VBoxContainer);

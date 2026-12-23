@@ -195,6 +195,8 @@ private:
 	static void _reset_dirty_flag();
 
 public:
+	// The Inspector's class cards and header chip with no fill, for the themes to shape.
+	static void set_inspector_styles(const Ref<EditorTheme> &in_theme, const Color &in_class_color, const Color &in_changed_color);
 	static Ref<StyleBoxFlat> make_flat_stylebox(Color in_color, float in_margin_left = -1, float in_margin_top = -1, float in_margin_right = -1, float in_margin_bottom = -1, int in_corner_width = 0);
 	static Ref<StyleBoxEmpty> make_empty_stylebox(float in_margin_left = -1, float in_margin_top = -1, float in_margin_right = -1, float in_margin_bottom = -1);
 	static Ref<StyleBoxTexture> make_stylebox(Ref<Texture2D> in_texture, float in_left_arg, float in_top, float in_right_arg, float in_bottom, float in_margin_left = -1, float in_margin_top = -1, float in_margin_right = -1, float in_margin_bottom = -1, bool in_draw_center = true);

@@ -635,6 +635,20 @@ void EditorThemeManager::_populate_visual_shader_styles(const Ref<EditorTheme> &
 	}
 }
 
+void EditorThemeManager::set_inspector_styles(const Ref<EditorTheme> &in_theme, const Color &in_class_color, const Color &in_changed_color) {
+	for (const char *card : { "EditorInspectorCard", "EditorInspectorSubCard" }) {
+		in_theme->set_type_variation(card, "PanelContainer");
+		in_theme->set_stylebox(SCENE_NAME(panel), card, make_empty_stylebox(0, 0, 0, 0));
+	}
+	in_theme->set_type_variation("ObjectSelectorChip", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "ObjectSelectorChip", make_empty_stylebox(0, 0, 0, 0));
+	in_theme->set_color("icon_color", "ObjectSelectorChip", Color(1, 1, 1));
+	in_theme->set_stylebox("icon_chip", "EditorInspectorCategory", make_empty_stylebox(0, 0, 0, 0));
+	in_theme->set_stylebox("changed_pill", "EditorInspectorCategory", make_empty_stylebox(0, 0, 0, 0));
+	in_theme->set_color("class_color", "EditorInspectorCategory", in_class_color);
+	in_theme->set_color("changed_color", "EditorInspectorCategory", in_changed_color);
+}
+
 void EditorThemeManager::_reset_dirty_flag() {
 	outdated_cache_dirty = true;
 }
