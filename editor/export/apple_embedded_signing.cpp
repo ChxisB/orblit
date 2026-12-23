@@ -14,8 +14,7 @@ constexpr const char *APPLE_GENERIC_RELEASE_IDENTITY = "Apple Distribution";
 AppleSigningSetup apple_signing_setup(const Ref<EditorExportPreset> &in_preset, bool in_debug) {
 	const String suffix = in_debug ? "_debug" : "_release";
 	const String specifier_env = in_debug ? "ORBLIT_APPLE_PLATFORM_PROFILE_SPECIFIER_DEBUG" : "ORBLIT_APPLE_PLATFORM_PROFILE_SPECIFIER_RELEASE";
-	// Release reads the debug UUID variable. Presets in use depend on it.
-	const String uuid_env = "ORBLIT_APPLE_PLATFORM_PROVISIONING_PROFILE_UUID_DEBUG";
+	const String uuid_env = in_debug ? "ORBLIT_APPLE_PLATFORM_PROVISIONING_PROFILE_UUID_DEBUG" : "ORBLIT_APPLE_PLATFORM_PROVISIONING_PROFILE_UUID_RELEASE";
 
 	AppleSigningSetup setup;
 	setup.identity = apple_signing_identity(in_preset, in_debug);

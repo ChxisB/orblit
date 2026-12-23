@@ -233,8 +233,7 @@ uint32_t EditorExportPlatform::ProjectRun::_begin_customization() {
 		if (plugin->_begin_customize_scenes(Ref<EditorExportPlatform>(&platform), feature_list)) {
 			customizer.scene_plugins.push_back(plugin);
 			hash = hash_murmur3_one_64(plugin->get_name().hash64(), hash);
-			// Only resource setups are part of the hash. Scene plugins are still asked for theirs.
-			plugin->_get_customization_configuration_hash();
+			hash = hash_murmur3_one_64(plugin->_get_customization_configuration_hash(), hash);
 		}
 	}
 	return hash;
@@ -431,18 +430,16 @@ Error EditorExportPlatform::ProjectRun::_export_import_targets(const String &in_
 	const Vector<String> keys = in_config->get_section_keys("remap");
 	const HashSet<String> wanted = _remap_features(keys);
 
-	// Only the last result is checked, so an earlier failure goes unnoticed.
-	Error err = OK;
 	for (const String &key : keys) {
 		if (key == "path" || (key.begins_with("path.") && wanted.has(key.get_slicec('.', 1)))) {
 			info.path = in_config->get_value("remap", key);
-			err = _store(info, FileAccess::get_file_as_bytes(info.path));
+			const Error err = _store(info, FileAccess::get_file_as_bytes(info.path));
+			if (err != OK) {
+				return err;
+			}
 		} else if (key.begins_with("path.")) {
 			in_config->erase_section_key("remap", key);
 		}
-	}
-	if (err != OK) {
-		return err;
 	}
 	return _store_import_file(in_path, in_config);
 }

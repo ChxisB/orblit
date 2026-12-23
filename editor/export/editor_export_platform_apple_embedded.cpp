@@ -458,6 +458,7 @@ Error EditorExportPlatformAppleEmbedded::_unpack_template(AppleExport &r_export)
 
 // Fills in, renames or leaves out one file of the template, then writes it.
 Error EditorExportPlatformAppleEmbedded::_unpack_template_entry(AppleExport &r_export, const String &in_name, Vector<uint8_t> in_data) {
+	RETURN_VALUE_IF_MSG(orblit_unzip_name_escapes(in_name), OK, vformat("Skipping \"%s\": the name leads outside the target folder.", in_name));
 	String file = in_name.replace("Images.xcassets/SplashImage.imageset", "Images.xcassets/" + launch_screen_image_file_name + ".imageset");
 	[[maybe_unused]] bool executable = false;
 
@@ -653,9 +654,9 @@ Error EditorExportPlatformAppleEmbedded::_build_with_xcode(const AppleExport &in
 	};
 
 	bool succeeded = false;
-	if (_run_xcodebuild(arguments, "** ARCHIVE SUCCEEDED **", succeeded) != 0) {
-		// The message reports OK, not the exit code of xcodebuild.
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Xcode Build"), vformat(TTR("Failed to run xcodebuild with code %d"), OK));
+	const int exit_code = _run_xcodebuild(arguments, "** ARCHIVE SUCCEEDED **", succeeded);
+	if (exit_code != 0) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR("Xcode Build"), vformat(TTR("Failed to run xcodebuild with code %d"), exit_code));
 		return ERR_CANT_CREATE;
 	}
 	if (!succeeded) {
@@ -679,9 +680,10 @@ Error EditorExportPlatformAppleEmbedded::_export_ipa(const AppleExport &in_expor
 	};
 
 	bool succeeded = false;
-	if (_run_xcodebuild(arguments, "** EXPORT SUCCEEDED **", succeeded) != 0) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Xcode Build"), vformat(TTR("Failed to run xcodebuild with code %d"), OK));
-		return OK; // The message is the only sign of this failure.
+	const int exit_code = _run_xcodebuild(arguments, "** EXPORT SUCCEEDED **", succeeded);
+	if (exit_code != 0) {
+		add_message(EXPORT_MESSAGE_ERROR, TTR("Xcode Build"), vformat(TTR("Failed to run xcodebuild with code %d"), exit_code));
+		return ERR_CANT_CREATE;
 	}
 	if (!succeeded) {
 		add_message(EXPORT_MESSAGE_ERROR, TTR("Xcode Build"), TTR(".ipa export failed, see editor log for details."));

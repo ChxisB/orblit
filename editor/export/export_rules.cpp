@@ -5,8 +5,8 @@
 
 #include "core/math/random_pcg.h"
 
-int ExportRules::padding_to(int in_alignment, int in_position) {
-	const int past = in_position % in_alignment;
+int ExportRules::padding_to(int in_alignment, uint64_t in_position) {
+	const int past = int(in_position % uint64_t(in_alignment));
 	return past > 0 ? in_alignment - past : 0;
 }
 

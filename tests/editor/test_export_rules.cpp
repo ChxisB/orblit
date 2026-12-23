@@ -16,6 +16,7 @@ TEST_CASE("[Editor][Export] Padding reaches the next multiple of the alignment")
 	CHECK(ExportRules::padding_to(16, 1) == 15);
 	CHECK(ExportRules::padding_to(16, 16) == 0);
 	CHECK(ExportRules::padding_to(4096, 4097) == 4095);
+	CHECK(ExportRules::padding_to(16, (uint64_t(1) << 31) + 5) == 11);
 }
 
 TEST_CASE("[Editor][Export] A typed list drops space and blank items") {

@@ -163,7 +163,7 @@ Error EditorExportPlatform::save_zip(const Ref<EditorExportPreset> &in_preset, b
 	}
 	da->remove(tmppath);
 	if (zd.file_count == 0) {
-		add_message(EXPORT_MESSAGE_ERROR, TTR("Save PCK"), TTR("No files or changes to export."));
+		add_message(EXPORT_MESSAGE_ERROR, TTR("Save ZIP"), TTR("No files or changes to export."));
 	} else {
 		add_message(EXPORT_MESSAGE_ERROR, TTR("Save ZIP"), vformat(TTR("Failed to move temporary file \"%s\" to \"%s\"."), tmppath, in_path));
 	}

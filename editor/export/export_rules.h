@@ -10,9 +10,7 @@
 namespace ExportRules {
 
 // How many bytes take a position to the next multiple of the alignment.
-// shortcut: int, so a position past 2 GiB wraps and may get no padding. Packs
-// that large have this layout already, so widen it only with a format change.
-int padding_to(int in_alignment, int in_position);
+int padding_to(int in_alignment, uint64_t in_position);
 
 // A list the user typed, split at commas, without surrounding space or blanks.
 Vector<String> split_list(const String &in_list);
