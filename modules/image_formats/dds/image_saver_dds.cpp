@@ -28,7 +28,7 @@ constexpr PixelLayout PIXEL_LAYOUTS[] = {
 	{ Image::FORMAT_L8, DDS_LUMINANCE, 0, 0, 8, 0xff },
 	{ Image::FORMAT_R8, DDS_LUMINANCE, 0, 0, 8, 0xff },
 	{ Image::FORMAT_LA8, DDS_LUMINANCE_ALPHA, 0, 0, 16, 0xff, 0, 0, 0xff00 },
-	{ Image::FORMAT_RG8, DDS_LUMINANCE_ALPHA, 0, 0, 16, 0xff, 0, 0, 0xff00 },
+	{ Image::FORMAT_RG8, DDS_RG8, 0, 0, 16, 0xff, 0xff00 },
 	{ Image::FORMAT_RGB8, DDS_RGB8, 0, 0, 24, 0xff0000, 0xff00, 0xff },
 	{ Image::FORMAT_RGBA8, DDS_RGBA8, 0, 0, 32, 0xff, 0xff00, 0xff0000, 0xff000000 },
 	{ Image::FORMAT_RGBA4444, DDS_BGRA4, 0, 0, 16, 0xf00, 0xf0, 0xf, 0xf000 },
@@ -99,9 +99,12 @@ void write_header(StreamPeerBuffer &r_stream, const Image &in_image, const Pixel
 	const uint32_t width = in_image.get_width();
 	const uint32_t height = in_image.get_height();
 
-	uint32_t flags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT | DDSD_PITCH | DDSD_LINEARSIZE;
+	// The size field holds a row pitch or a whole surface size. The flags say which.
+	uint32_t flags = DDSD_CAPS | DDSD_HEIGHT | DDSD_WIDTH | DDSD_PIXELFORMAT | (info.compressed ? DDSD_LINEARSIZE : DDSD_PITCH);
+	uint32_t capabilities = DDSCAPS_TEXTURE;
 	if (in_image.has_mipmaps()) {
 		flags |= DDSD_MIPMAPCOUNT;
+		capabilities |= DDSCAPS_COMPLEX | DDSCAPS_MIPMAP;
 	}
 	const uint32_t pitch = info.compressed ? surface_size(info, width, height) : width * info.block_size;
 	const uint32_t depth = 1;
@@ -113,8 +116,7 @@ void write_header(StreamPeerBuffer &r_stream, const Image &in_image, const Pixel
 	write_pixel_format(r_stream, in_layout);
 
 	// Four capability words and a reserved one.
-	const uint32_t first_capability = info.compressed ? DDSD_LINEARSIZE : DDSD_PITCH;
-	put_words(r_stream, { first_capability, 0, 0, 0, 0 });
+	put_words(r_stream, { capabilities, 0, 0, 0, 0 });
 
 	if (in_layout.dxgi_format != 0) {
 		const uint32_t misc_flags = 0;

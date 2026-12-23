@@ -3,6 +3,7 @@
 
 #pragma once
 
+#include "../dds_enums.h"
 #include "../image_saver_dds.h"
 
 #include "core/config/project_settings.h"
@@ -175,6 +176,24 @@ TEST_CASE("[Stage][DDSSaver] Save DDS - Save valid uncompressed image") {
 	float rms = metrics["root_mean_squared"];
 	CHECK(rms == 0.0f);
 	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
+}
+
+TEST_CASE("[DDSSaver] A two channel image keeps both channels") {
+	Ref<Image> image = Image::create_empty(4, 4, true, Image::FORMAT_RG8);
+	image->fill(Color(0.2, 0.8, 0));
+	const Vector<uint8_t> buffer = save_dds_buffer(image);
+	Ref<Image> loaded;
+	loaded.instantiate();
+	CHECK(loaded->load_dds_from_buffer(buffer) == OK);
+	CHECK(loaded->get_format() == Image::FORMAT_RG8);
+	CHECK(loaded->get_data() == image->get_data());
+}
+
+TEST_CASE("[DDSSaver] The header declares a mipmapped texture") {
+	const Ref<Image> image = Image::create_empty(4, 4, true, Image::FORMAT_RGBA8);
+	const Vector<uint8_t> buffer = save_dds_buffer(image);
+	// The first capability word follows the magic, the header fields and the pixel format.
+	CHECK(decode_uint32(buffer.ptr() + 108) == (DDSCAPS_TEXTURE | DDSCAPS_COMPLEX | DDSCAPS_MIPMAP));
 }
 
 TEST_CASE("[DDSSaver] A save that fails leaves the old file alone") {
