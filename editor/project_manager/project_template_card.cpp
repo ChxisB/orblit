@@ -5,6 +5,7 @@
 
 #include "editor/editor_string_names.h"
 #include "editor/project_manager/kit_art.gen.h"
+#include "editor/themes/editor_metrics.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/image_texture.h"
 #include "scene/ui/box_container.h"
@@ -70,7 +71,8 @@ void ProjectTemplateArt::_notification(int in_what) {
 	if (in_what != NOTIFICATION_DRAW) {
 		return;
 	}
-	const float radius = MIN(float(EDSCALE_RND(13)), get_size().y / 2);
+	// The art sits inside the card's edge, so its corners share the card's center.
+	const float radius = MIN(float(EDSCALE_RND(EditorMetrics::ISLAND_RADIUS) - EDGE), get_size().y / 2);
 	if (picture.is_valid()) {
 		_draw_picture(radius);
 		return;

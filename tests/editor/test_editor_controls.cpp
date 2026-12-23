@@ -141,9 +141,9 @@ TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled prima
 
 		const Ref<StyleBoxFlat> body = box(theme, SCENE_NAME(panel), "AcceptDialog");
 		CHECK_MESSAGE(body->get_bg_color() == palette->panel, name);
-		CHECK_MESSAGE(body->get_content_margin(SIDE_LEFT) == EDSCALE_RND(18), name);
+		CHECK_MESSAGE(body->get_content_margin(SIDE_LEFT) == EDSCALE_RND(20), name);
 		CHECK_MESSAGE(box(theme, "embedded_border", "Window")->get_bg_color() == palette->panel, name);
-		CHECK_MESSAGE(box(theme, "embedded_border", "Window")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(16), name);
+		CHECK_MESSAGE(box(theme, "embedded_border", "Window")->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(20), name);
 		CHECK_MESSAGE(theme->get_constant("buttons_min_height", "AcceptDialog") == EDSCALE_RND(32), name);
 
 		// The board's footer is the midpoint of the window and panel colors, with a rule on top.
@@ -152,8 +152,8 @@ TEST_CASE("[Editor][EditorControls] A dialog is a panel card with a filled prima
 		CHECK_MESSAGE(footer->get_border_color() == palette->line, name);
 		CHECK_MESSAGE(footer->get_border_width(SIDE_TOP) == 1, name);
 		CHECK_MESSAGE(footer->get_border_width(SIDE_BOTTOM) == 0, name);
-		CHECK_MESSAGE(footer->get_content_margin(SIDE_LEFT) == EDSCALE_RND(18), name);
-		CHECK_MESSAGE(footer->get_content_margin(SIDE_TOP) == EDSCALE_RND(13), name);
+		CHECK_MESSAGE(footer->get_content_margin(SIDE_LEFT) == EDSCALE_RND(20), name);
+		CHECK_MESSAGE(footer->get_content_margin(SIDE_TOP) == EDSCALE_RND(12), name);
 		CHECK_MESSAGE(footer->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(12), name);
 
 		CHECK_MESSAGE(box(theme, "normal", "DialogOkButton")->get_bg_color() == palette->accent, name);
@@ -190,16 +190,16 @@ TEST_CASE("[Editor][EditorControls] A menu and a tooltip are rounded panel cards
 		const Ref<StyleBoxFlat> menu = box(theme, SCENE_NAME(panel), "PopupMenu");
 		CHECK_MESSAGE(menu->get_bg_color() == palette->panel, name);
 		CHECK_MESSAGE(menu->get_border_color() == palette->control_edge_lit, name);
-		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(14), name);
-		CHECK_MESSAGE(menu->get_content_margin(SIDE_TOP) == EDSCALE_RND(5), name);
+		CHECK_MESSAGE(menu->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(16), name);
+		CHECK_MESSAGE(menu->get_content_margin(SIDE_TOP) == EDSCALE_RND(8), name);
 		CHECK_MESSAGE(box(theme, "hover", "PopupMenu")->get_bg_color() == palette->accent_tint_fill, name);
 
 		const Ref<StyleBoxFlat> tooltip = box(theme, SCENE_NAME(panel), "TooltipPanel");
 		CHECK_MESSAGE(tooltip->get_bg_color() == palette->panel, name);
 		CHECK_MESSAGE(tooltip->get_border_color() == palette->control_edge_lit, name);
-		CHECK_MESSAGE(tooltip->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_TOP) == EDSCALE_RND(6), name);
+		CHECK_MESSAGE(tooltip->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(8), name);
+		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_LEFT) == EDSCALE_RND(12), name);
+		CHECK_MESSAGE(tooltip->get_content_margin(SIDE_TOP) == EDSCALE_RND(8), name);
 		// The arrow draws in the shadow margin, so the margin must exist.
 		CHECK_MESSAGE(tooltip->get_shadow_size() > 0, name);
 

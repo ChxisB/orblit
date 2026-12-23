@@ -6,229 +6,6 @@
 #include "core/string/translation_system.h"
 #include "editor/settings/editor_settings.h"
 
-namespace {
-
-// How a segment of a property name is written when a capital first letter is
-// not enough.
-const struct {
-	const char *segment;
-	const char32_t *label;
-} REMAPS[] = {
-	{ "2d", U"2D" },
-	{ "3d", U"3D" },
-	{ "4d", U"4D" },
-	{ "aa", U"AA" },
-	{ "aabb", U"AABB" },
-	{ "adb", U"ADB" },
-	{ "actool", U"actool" },
-	{ "ao", U"AO" },
-	{ "androidxr", U"AndroidXR" },
-	{ "api", U"API" },
-	{ "apk", U"APK" },
-	{ "arm32", U"arm32" },
-	{ "arm64", U"arm64" },
-	{ "arm64-v8a", U"arm64-v8a" },
-	{ "armeabi-v7a", U"armeabi-v7a" },
-	{ "arvr", U"ARVR" },
-	{ "astc", U"ASTC" },
-	{ "bbcode", U"BBCode" },
-	{ "bg", U"BG" },
-	{ "bidi", U"BiDi" },
-	{ "bp", U"BP" },
-	{ "bpc", U"BPC" },
-	{ "bpm", U"BPM" },
-	{ "bptc", U"BPTC" },
-	{ "bvh", U"BVH" },
-	{ "ca", U"CA" },
-	{ "colr", U"COLR" },
-	{ "ccdik", U"CCDIK" },
-	{ "cd", U"CD" },
-	{ "cpu", U"CPU" },
-	{ "csg", U"CSG" },
-	{ "d3d12", U"D3D12" },
-	{ "db", U"dB" },
-	{ "dof", U"DoF" },
-	{ "dpi", U"DPI" },
-	{ "dtls", U"DTLS" },
-	{ "eol", U"EOL" },
-	{ "erp", U"ERP" },
-	{ "etc2", U"ETC2" },
-	{ "fabrik", U"FABRIK" },
-	{ "fbx", U"FBX" },
-	{ "fbx2gltf", U"FBX2glTF" },
-	{ "fft", U"FFT" },
-	{ "fg", U"FG" },
-	{ "filesystem", U"FileSystem" },
-	{ "fov", U"FOV" },
-	{ "fps", U"FPS" },
-	{ "fs", U"FS" },
-	{ "fsr", U"FSR" },
-	{ "fxaa", U"FXAA" },
-	{ "ggx", U"GGX" },
-	{ "gi", U"GI" },
-	{ "gl", U"GL" },
-	{ "glb", U"GLB" },
-	{ "gles", U"GLES" },
-	{ "gles2", U"GLES2" },
-	{ "gles3", U"GLES3" },
-	{ "gltf", U"glTF" },
-	{ "gridmap", U"GridMap" },
-	{ "gpu", U"GPU" },
-	{ "gui", U"GUI" },
-	{ "guid", U"GUID" },
-	{ "hdr", U"HDR" },
-	{ "hidpi", U"hiDPI" },
-	{ "hipass", U"High-pass" },
-	{ "hl", U"HL" },
-	{ "hsv", U"HSV" },
-	{ "html", U"HTML" },
-	{ "http", U"HTTP" },
-	{ "id", U"ID" },
-	{ "ids", U"IDs" },
-	{ "igd", U"IGD" },
-	{ "ik", U"IK" },
-	{ "image@2x", U"Image @2x" },
-	{ "image@3x", U"Image @3x" },
-	{ "ime", U"IME" },
-	{ "iod", U"IOD" },
-	{ "ios", U"iOS" },
-	{ "ip", U"IP" },
-	{ "ipad", U"iPad" },
-	{ "iphone", U"iPhone" },
-	{ "ipv6", U"IPv6" },
-	{ "ir", U"IR" },
-	{ "itunes", U"iTunes" },
-	{ "jit", U"JIT" },
-	{ "k1", U"K1" },
-	{ "k2", U"K2" },
-	{ "kb", U"(KB)" }, // Unit.
-	{ "lcd", U"LCD" },
-	{ "ldr", U"LDR" },
-	{ "linuxbsd", U"Linux/*BSD" },
-	{ "lod", U"LOD" },
-	{ "lods", U"LODs" },
-	{ "loongarch64", U"loongarch64" },
-	{ "lowpass", U"Low-pass" },
-	{ "macos", U"macOS" },
-	{ "mb", U"(MB)" }, // Unit.
-	{ "mjpeg", U"MJPEG" },
-	{ "mms", U"MMS" },
-	{ "ms", U"(ms)" }, // Unit
-	{ "msaa", U"MSAA" },
-	{ "msdf", U"MSDF" },
-	// "msec" is left alone because AudioEffectReverb has a property of that name.
-	{ "navmesh", U"NavMesh" },
-	{ "nfc", U"NFC" },
-	{ "ogv", U"OGV" },
-	{ "oidn", U"OIDN" },
-	{ "ok", U"OK" },
-	{ "opengl", U"OpenGL" },
-	{ "opengl3", U"OpenGL 3" },
-	{ "opentype", U"OpenType" },
-	{ "openxr", U"OpenXR" },
-	{ "osslsigncode", U"osslsigncode" },
-	{ "path3d", U"Path3D" },
-	{ "pck", U"PCK" },
-	{ "png", U"PNG" },
-	{ "po2", U"(Power of 2)" }, // Unit.
-	{ "ppc64", U"ppc64" },
-	{ "pvrtc", U"PVRTC" },
-	{ "pvs", U"PVS" },
-	{ "rcodesign", U"rcodesign" },
-	{ "rdo", U"RDO" },
-	{ "rgb", U"RGB" },
-	{ "rid", U"RID" },
-	{ "rmb", U"RMB" },
-	{ "rpc", U"RPC" },
-	{ "rv64", U"rv64" },
-	{ "s3tc", U"S3TC" },
-	{ "scp", U"SCP" },
-	{ "scrcpy", U"scrcpy" },
-	{ "sdf", U"SDF" },
-	{ "sdfgi", U"SDFGI" },
-	{ "sdk", U"SDK" },
-	{ "sec", U"(sec)" }, // Unit.
-	{ "signtool", U"signtool" },
-	{ "smaa", U"SMAA" },
-	{ "sms", U"SMS" },
-	{ "srgb", U"sRGB" },
-	{ "ssao", U"SSAO" },
-	{ "ssh", U"SSH" },
-	{ "ssil", U"SSIL" },
-	{ "ssl", U"SSL" },
-	{ "sss", U"SSS" },
-	{ "stderr", U"stderr" },
-	{ "stdout", U"stdout" },
-	{ "sv", U"SV" },
-	{ "svg", U"SVG" },
-	{ "taa", U"TAA" },
-	{ "tcp", U"TCP" },
-	{ "textfile", U"TextFile" },
-	{ "tls", U"TLS" },
-	{ "tv", U"TV" },
-	{ "tvos", U"tvOS" },
-	{ "uastc", U"UASTC" },
-	{ "ui", U"UI" },
-	{ "uri", U"URI" },
-	{ "url", U"URL" },
-	{ "urls", U"URLs" },
-	{ "us", U"(µs)" }, // Unit.
-	{ "usb", U"USB" },
-	{ "usec", U"(µsec)" }, // Unit.
-	{ "uid", U"UID" },
-	{ "uuid", U"UUID" },
-	{ "uv", U"UV" },
-	{ "uv1", U"UV1" },
-	{ "uv2", U"UV2" },
-	{ "vector2", U"Vector2" },
-	{ "visionos", U"visionOS" },
-	{ "vpn", U"VPN" },
-	{ "vram", U"VRAM" },
-	{ "vrs", U"VRS" },
-	{ "vsync", U"V-Sync" },
-	{ "wap", U"WAP" },
-	{ "webp", U"WebP" },
-	{ "webrtc", U"WebRTC" },
-	{ "websocket", U"WebSocket" },
-	{ "wintab", U"WinTab" },
-	{ "winink", U"Windows Ink" },
-	{ "wifi", U"Wi-Fi" },
-	{ "x86", U"x86" },
-	{ "x86_32", U"x86_32" },
-	{ "x86_64", U"x86_64" },
-	{ "xr", U"XR" },
-	{ "xray", U"X-Ray" },
-	{ "xy", U"XY" },
-	{ "xz", U"XZ" },
-	{ "yz", U"YZ" },
-};
-
-// Articles, conjunctions and prepositions, which stay in lower case inside a name.
-const char *const STOP_WORDS[] = {
-	"a", "an", "and", "as", "at", "by", "for", "in", "not", "of", "on", "or", "over", "per", "the", "then", "to", "with"
-};
-
-// Names that read differently depending on the property. The property is a full
-// path, or "Class::path" where the path alone does not tell the uses apart.
-const struct {
-	const char *name;
-	const char *property;
-	const char *context;
-} CONTEXTS[] = {
-	{ "force", "constant_force", "Physics" },
-	{ "force", "force/8_bit", "Enforce" },
-	{ "force", "force/mono", "Enforce" },
-	{ "force", "force/max_rate", "Enforce" },
-	{ "force", "force/max_rate_hz", "Enforce" },
-	{ "normal", "theme_override_styles/normal", "Ordinary" },
-	{ "normal", "TextureButton::texture_normal", "Ordinary" },
-	{ "normal", "Decal::texture_normal", "Geometry" },
-	{ "normal", "detail_normal", "Geometry" },
-	{ "normal", "normal", "Geometry" },
-};
-
-} // namespace
-
 EditorPropertyNameProcessor *EditorPropertyNameProcessor::singleton = nullptr;
 
 EditorPropertyNameProcessor::Style EditorPropertyNameProcessor::get_default_inspector_style() {
@@ -336,15 +113,239 @@ EditorPropertyNameProcessor::EditorPropertyNameProcessor() {
 	RETURN_IF(singleton != nullptr);
 	singleton = this;
 
-	for (const auto &remap : REMAPS) {
-		capitalize_string_remaps[remap.segment] = remap.label;
-	}
-	for (const char *word : STOP_WORDS) {
-		stop_words.push_back(word);
-	}
-	for (const auto &row : CONTEXTS) {
-		translation_contexts[row.name][row.property] = row.context;
-	}
+	// The following initialization is parsed by the l10n extraction script with a regex.
+	// The map name and value definition format should be kept synced with the regex.
+	capitalize_string_remaps["2d"] = "2D";
+	capitalize_string_remaps["3d"] = "3D";
+	capitalize_string_remaps["4d"] = "4D";
+	capitalize_string_remaps["aa"] = "AA";
+	capitalize_string_remaps["aabb"] = "AABB";
+	capitalize_string_remaps["adb"] = "ADB";
+	capitalize_string_remaps["actool"] = "actool";
+	capitalize_string_remaps["ao"] = "AO";
+	capitalize_string_remaps["androidxr"] = "AndroidXR";
+	capitalize_string_remaps["api"] = "API";
+	capitalize_string_remaps["apk"] = "APK";
+	capitalize_string_remaps["arm32"] = "arm32";
+	capitalize_string_remaps["arm64"] = "arm64";
+	capitalize_string_remaps["arm64-v8a"] = "arm64-v8a";
+	capitalize_string_remaps["armeabi-v7a"] = "armeabi-v7a";
+	capitalize_string_remaps["arvr"] = "ARVR";
+	capitalize_string_remaps["astc"] = "ASTC";
+	capitalize_string_remaps["bbcode"] = "BBCode";
+	capitalize_string_remaps["bg"] = "BG";
+	capitalize_string_remaps["bidi"] = "BiDi";
+	capitalize_string_remaps["bp"] = "BP";
+	capitalize_string_remaps["bpc"] = "BPC";
+	capitalize_string_remaps["bpm"] = "BPM";
+	capitalize_string_remaps["bptc"] = "BPTC";
+	capitalize_string_remaps["bvh"] = "BVH";
+	capitalize_string_remaps["ca"] = "CA";
+	capitalize_string_remaps["colr"] = "COLR";
+	capitalize_string_remaps["ccdik"] = "CCDIK";
+	capitalize_string_remaps["cd"] = "CD";
+	capitalize_string_remaps["cpu"] = "CPU";
+	capitalize_string_remaps["csg"] = "CSG";
+	capitalize_string_remaps["d3d12"] = "D3D12";
+	capitalize_string_remaps["db"] = "dB";
+	capitalize_string_remaps["dof"] = "DoF";
+	capitalize_string_remaps["dpi"] = "DPI";
+	capitalize_string_remaps["dtls"] = "DTLS";
+	capitalize_string_remaps["eol"] = "EOL";
+	capitalize_string_remaps["erp"] = "ERP";
+	capitalize_string_remaps["etc2"] = "ETC2";
+	capitalize_string_remaps["fabrik"] = "FABRIK";
+	capitalize_string_remaps["fbx"] = "FBX";
+	capitalize_string_remaps["fbx2gltf"] = "FBX2glTF";
+	capitalize_string_remaps["fft"] = "FFT";
+	capitalize_string_remaps["fg"] = "FG";
+	capitalize_string_remaps["filesystem"] = "FileSystem";
+	capitalize_string_remaps["fov"] = "FOV";
+	capitalize_string_remaps["fps"] = "FPS";
+	capitalize_string_remaps["fs"] = "FS";
+	capitalize_string_remaps["fsr"] = "FSR";
+	capitalize_string_remaps["fxaa"] = "FXAA";
+	capitalize_string_remaps["ggx"] = "GGX";
+	capitalize_string_remaps["gi"] = "GI";
+	capitalize_string_remaps["gl"] = "GL";
+	capitalize_string_remaps["glb"] = "GLB";
+	capitalize_string_remaps["gles"] = "GLES";
+	capitalize_string_remaps["gles2"] = "GLES2";
+	capitalize_string_remaps["gles3"] = "GLES3";
+	capitalize_string_remaps["gltf"] = "glTF";
+	capitalize_string_remaps["gridmap"] = "GridMap";
+	capitalize_string_remaps["gpu"] = "GPU";
+	capitalize_string_remaps["gui"] = "GUI";
+	capitalize_string_remaps["guid"] = "GUID";
+	capitalize_string_remaps["hdr"] = "HDR";
+	capitalize_string_remaps["hidpi"] = "hiDPI";
+	capitalize_string_remaps["hipass"] = "High-pass";
+	capitalize_string_remaps["hl"] = "HL";
+	capitalize_string_remaps["hsv"] = "HSV";
+	capitalize_string_remaps["html"] = "HTML";
+	capitalize_string_remaps["http"] = "HTTP";
+	capitalize_string_remaps["id"] = "ID";
+	capitalize_string_remaps["ids"] = "IDs";
+	capitalize_string_remaps["igd"] = "IGD";
+	capitalize_string_remaps["ik"] = "IK";
+	capitalize_string_remaps["image@2x"] = "Image @2x";
+	capitalize_string_remaps["image@3x"] = "Image @3x";
+	capitalize_string_remaps["ime"] = "IME";
+	capitalize_string_remaps["iod"] = "IOD";
+	capitalize_string_remaps["ios"] = "iOS";
+	capitalize_string_remaps["ip"] = "IP";
+	capitalize_string_remaps["ipad"] = "iPad";
+	capitalize_string_remaps["iphone"] = "iPhone";
+	capitalize_string_remaps["ipv6"] = "IPv6";
+	capitalize_string_remaps["ir"] = "IR";
+	capitalize_string_remaps["itunes"] = "iTunes";
+	capitalize_string_remaps["jit"] = "JIT";
+	capitalize_string_remaps["k1"] = "K1";
+	capitalize_string_remaps["k2"] = "K2";
+	capitalize_string_remaps["kb"] = "(KB)"; // Unit.
+	capitalize_string_remaps["lcd"] = "LCD";
+	capitalize_string_remaps["ldr"] = "LDR";
+	capitalize_string_remaps["linuxbsd"] = "Linux/*BSD";
+	capitalize_string_remaps["lod"] = "LOD";
+	capitalize_string_remaps["lods"] = "LODs";
+	capitalize_string_remaps["loongarch64"] = "loongarch64";
+	capitalize_string_remaps["lowpass"] = "Low-pass";
+	capitalize_string_remaps["macos"] = "macOS";
+	capitalize_string_remaps["mb"] = "(MB)"; // Unit.
+	capitalize_string_remaps["mjpeg"] = "MJPEG";
+	capitalize_string_remaps["mms"] = "MMS";
+	capitalize_string_remaps["ms"] = "(ms)"; // Unit
+	capitalize_string_remaps["msaa"] = "MSAA";
+	capitalize_string_remaps["msdf"] = "MSDF";
+	// Not used for now as AudioEffectReverb has a `msec` property.
+	//capitalize_string_remaps["msec"] = "(msec)"; // Unit.
+	capitalize_string_remaps["navmesh"] = "NavMesh";
+	capitalize_string_remaps["nfc"] = "NFC";
+	capitalize_string_remaps["ogv"] = "OGV";
+	capitalize_string_remaps["oidn"] = "OIDN";
+	capitalize_string_remaps["ok"] = "OK";
+	capitalize_string_remaps["opengl"] = "OpenGL";
+	capitalize_string_remaps["opengl3"] = "OpenGL 3";
+	capitalize_string_remaps["opentype"] = "OpenType";
+	capitalize_string_remaps["openxr"] = "OpenXR";
+	capitalize_string_remaps["osslsigncode"] = "osslsigncode";
+	capitalize_string_remaps["path3d"] = "Path3D";
+	capitalize_string_remaps["pck"] = "PCK";
+	capitalize_string_remaps["png"] = "PNG";
+	capitalize_string_remaps["po2"] = "(Power of 2)"; // Unit.
+	capitalize_string_remaps["ppc64"] = "ppc64";
+	capitalize_string_remaps["pvrtc"] = "PVRTC";
+	capitalize_string_remaps["pvs"] = "PVS";
+	capitalize_string_remaps["rcodesign"] = "rcodesign";
+	capitalize_string_remaps["rdo"] = "RDO";
+	capitalize_string_remaps["rgb"] = "RGB";
+	capitalize_string_remaps["rid"] = "RID";
+	capitalize_string_remaps["rmb"] = "RMB";
+	capitalize_string_remaps["rpc"] = "RPC";
+	capitalize_string_remaps["rv64"] = "rv64";
+	capitalize_string_remaps["s3tc"] = "S3TC";
+	capitalize_string_remaps["scp"] = "SCP";
+	capitalize_string_remaps["scrcpy"] = "scrcpy";
+	capitalize_string_remaps["sdf"] = "SDF";
+	capitalize_string_remaps["sdfgi"] = "SDFGI";
+	capitalize_string_remaps["sdk"] = "SDK";
+	capitalize_string_remaps["sec"] = "(sec)"; // Unit.
+	capitalize_string_remaps["signtool"] = "signtool";
+	capitalize_string_remaps["smaa"] = "SMAA";
+	capitalize_string_remaps["sms"] = "SMS";
+	capitalize_string_remaps["srgb"] = "sRGB";
+	capitalize_string_remaps["ssao"] = "SSAO";
+	capitalize_string_remaps["ssh"] = "SSH";
+	capitalize_string_remaps["ssil"] = "SSIL";
+	capitalize_string_remaps["ssl"] = "SSL";
+	capitalize_string_remaps["sss"] = "SSS";
+	capitalize_string_remaps["stderr"] = "stderr";
+	capitalize_string_remaps["stdout"] = "stdout";
+	capitalize_string_remaps["sv"] = "SV";
+	capitalize_string_remaps["svg"] = "SVG";
+	capitalize_string_remaps["taa"] = "TAA";
+	capitalize_string_remaps["tcp"] = "TCP";
+	capitalize_string_remaps["textfile"] = "TextFile";
+	capitalize_string_remaps["tls"] = "TLS";
+	capitalize_string_remaps["tv"] = "TV";
+	capitalize_string_remaps["tvos"] = "tvOS";
+	capitalize_string_remaps["uastc"] = "UASTC";
+	capitalize_string_remaps["ui"] = "UI";
+	capitalize_string_remaps["uri"] = "URI";
+	capitalize_string_remaps["url"] = "URL";
+	capitalize_string_remaps["urls"] = "URLs";
+	capitalize_string_remaps["us"] = U"(µs)"; // Unit.
+	capitalize_string_remaps["usb"] = "USB";
+	capitalize_string_remaps["usec"] = U"(µsec)"; // Unit.
+	capitalize_string_remaps["uid"] = "UID";
+	capitalize_string_remaps["uuid"] = "UUID";
+	capitalize_string_remaps["uv"] = "UV";
+	capitalize_string_remaps["uv1"] = "UV1";
+	capitalize_string_remaps["uv2"] = "UV2";
+	capitalize_string_remaps["vector2"] = "Vector2";
+	capitalize_string_remaps["visionos"] = "visionOS";
+	capitalize_string_remaps["vpn"] = "VPN";
+	capitalize_string_remaps["vram"] = "VRAM";
+	capitalize_string_remaps["vrs"] = "VRS";
+	capitalize_string_remaps["vsync"] = "V-Sync";
+	capitalize_string_remaps["wap"] = "WAP";
+	capitalize_string_remaps["webp"] = "WebP";
+	capitalize_string_remaps["webrtc"] = "WebRTC";
+	capitalize_string_remaps["websocket"] = "WebSocket";
+	capitalize_string_remaps["wintab"] = "WinTab";
+	capitalize_string_remaps["winink"] = "Windows Ink";
+	capitalize_string_remaps["wifi"] = "Wi-Fi";
+	capitalize_string_remaps["x86"] = "x86";
+	capitalize_string_remaps["x86_32"] = "x86_32";
+	capitalize_string_remaps["x86_64"] = "x86_64";
+	capitalize_string_remaps["xr"] = "XR";
+	capitalize_string_remaps["xray"] = "X-Ray";
+	capitalize_string_remaps["xy"] = "XY";
+	capitalize_string_remaps["xz"] = "XZ";
+	capitalize_string_remaps["yz"] = "YZ";
+
+	// Articles, conjunctions, prepositions.
+	// The following initialization is parsed by the editor translation tooling
+	// with a regex. The word definition format should be kept synced with the regex.
+	stop_words = LocalVector<String>({
+			"a",
+			"an",
+			"and",
+			"as",
+			"at",
+			"by",
+			"for",
+			"in",
+			"not",
+			"of",
+			"on",
+			"or",
+			"over",
+			"per",
+			"the",
+			"then",
+			"to",
+			"with",
+	});
+
+	// Translation context associated with a name.
+	// The second key is either:
+	// - `full/property/path`
+	// - `Class::full/property/path`
+	// In case a class name is needed to distinguish between usages, all usages should use the second format.
+	//
+	// The following initialization is parsed by the editor translation tooling
+	// with a regex. The map name and value definition format should be kept synced with the regex.
+	translation_contexts["force"]["constant_force"] = "Physics";
+	translation_contexts["force"]["force/8_bit"] = "Enforce";
+	translation_contexts["force"]["force/mono"] = "Enforce";
+	translation_contexts["force"]["force/max_rate"] = "Enforce";
+	translation_contexts["force"]["force/max_rate_hz"] = "Enforce";
+	translation_contexts["normal"]["theme_override_styles/normal"] = "Ordinary";
+	translation_contexts["normal"]["TextureButton::texture_normal"] = "Ordinary";
+	translation_contexts["normal"]["Decal::texture_normal"] = "Geometry";
+	translation_contexts["normal"]["detail_normal"] = "Geometry";
+	translation_contexts["normal"]["normal"] = "Geometry";
 }
 
 EditorPropertyNameProcessor::~EditorPropertyNameProcessor() {

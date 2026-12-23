@@ -38,7 +38,11 @@ class VisualShaderNodeParticleSphereEmitter : public VisualShaderNodeParticleEmi
 	ORBLIT_CLASS(VisualShaderNodeParticleSphereEmitter, VisualShaderNodeParticleEmitter);
 
 public:
-	Shape get_shape() const override;
+	virtual String get_caption() const override;
+
+	virtual int get_input_port_count() const override;
+	virtual PortType get_input_port_type(int in_port_arg) const override;
+	virtual String get_input_port_name(int in_port_arg) const override;
 
 	virtual String generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const override;
 	virtual String generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview = false) const override;
@@ -50,7 +54,11 @@ class VisualShaderNodeParticleBoxEmitter : public VisualShaderNodeParticleEmitte
 	ORBLIT_CLASS(VisualShaderNodeParticleBoxEmitter, VisualShaderNodeParticleEmitter);
 
 public:
-	Shape get_shape() const override;
+	virtual String get_caption() const override;
+
+	virtual int get_input_port_count() const override;
+	virtual PortType get_input_port_type(int in_port_arg) const override;
+	virtual String get_input_port_name(int in_port_arg) const override;
 	virtual void set_mode_2d(bool in_enabled) override;
 
 	virtual String generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const override;
@@ -63,7 +71,11 @@ class VisualShaderNodeParticleRingEmitter : public VisualShaderNodeParticleEmitt
 	ORBLIT_CLASS(VisualShaderNodeParticleRingEmitter, VisualShaderNodeParticleEmitter);
 
 public:
-	Shape get_shape() const override;
+	virtual String get_caption() const override;
+
+	virtual int get_input_port_count() const override;
+	virtual PortType get_input_port_type(int in_port_arg) const override;
+	virtual String get_input_port_name(int in_port_arg) const override;
 
 	virtual String generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const override;
 	virtual String generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview = false) const override;
@@ -83,26 +95,26 @@ class VisualShaderNodeParticleMeshEmitter : public VisualShaderNodeParticleEmitt
 	Ref<ImageTexture> uv_texture;
 	Ref<ImageTexture> uv2_texture;
 
-	// The mesh data of one texture, under the name its uniform takes.
-	struct Buffer {
-		const char *uniform;
-		Ref<ImageTexture> texture;
-	};
+	String _generate_code(VisualShader::Type in_type_arg, int in_id_arg, const String *in_output_vars, int in_index, const String &in_texture_name, PortType in_port_type) const;
 
-	// Only the buffers that a connected port reads.
-	Vector<Buffer> _get_read_buffers() const;
-	String _fetch_code(int in_port, const String &in_uniform, const String &in_output_var) const;
+	void _update_texture(const Vector<Vector2> &in_array, Ref<ImageTexture> &out_texture);
+	void _update_texture(const Vector<Vector3> &in_array, Ref<ImageTexture> &out_texture);
+	void _update_texture(const Vector<Color> &in_array, Ref<ImageTexture> &out_texture);
 	void _update_textures();
 
 protected:
 	static void register_members();
 
 public:
-	Shape get_shape() const override;
+	virtual String get_caption() const override;
 
 	virtual int get_output_port_count() const override;
 	virtual PortType get_output_port_type(int in_port_arg) const override;
 	virtual String get_output_port_name(int in_port_arg) const override;
+
+	virtual int get_input_port_count() const override;
+	virtual PortType get_input_port_type(int in_port_arg) const override;
+	virtual String get_input_port_name(int in_port_arg) const override;
 
 	virtual String generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const override;
 	virtual String generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview = false) const override;
@@ -131,8 +143,16 @@ protected:
 	static void register_members();
 
 public:
-	Shape get_shape() const override;
+	virtual String get_caption() const override;
+
+	virtual int get_input_port_count() const override;
+	virtual PortType get_input_port_type(int in_port_arg) const override;
+	virtual String get_input_port_name(int in_port_arg) const override;
 	virtual bool is_show_prop_names() const override;
+
+	virtual int get_output_port_count() const override;
+	virtual PortType get_output_port_type(int in_port_arg) const override;
+	virtual String get_output_port_name(int in_port_arg) const override;
 	virtual bool has_output_port_preview(int in_port_arg) const override;
 
 	virtual String generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview = false) const override;
@@ -177,9 +197,6 @@ public:
 
 private:
 	OpType op_type = OP_TYPE_SCALAR;
-
-	// The type that the range and the result share.
-	PortType _get_value_type() const;
 
 protected:
 	static void register_members();
@@ -255,10 +272,6 @@ DECLARE_VARIANT_ENUM(VisualShaderNodeParticleAccelerator::Mode)
 class VisualShaderNodeParticleOutput : public VisualShaderNodeOutput {
 	ORBLIT_CLASS(VisualShaderNodeParticleOutput, VisualShaderNodeOutput);
 
-	Span<FixedPort> _get_ports() const;
-	FixedPort _get_port(int in_port) const;
-	String _generate_transform_code(const String &in_tab, const String *in_input_vars) const;
-
 public:
 	virtual String get_caption() const override;
 
@@ -281,9 +294,6 @@ public:
 		EMIT_FLAG_COLOR = 8,
 		EMIT_FLAG_CUSTOM = 16,
 	};
-
-private:
-	String _get_flags_code() const;
 
 protected:
 	int flags = EMIT_FLAG_POSITION | EMIT_FLAG_ROT_SCALE | EMIT_FLAG_VELOCITY | EMIT_FLAG_COLOR | EMIT_FLAG_CUSTOM;

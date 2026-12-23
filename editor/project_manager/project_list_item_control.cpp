@@ -330,7 +330,7 @@ ProjectListItemControl::ProjectListItemControl() {
 	set_h_size_flags(SIZE_EXPAND_FILL);
 
 	body = heap_new(VBoxContainer);
-	body->add_theme_constant_override("separation", 10 * EDSCALE);
+	body->add_theme_constant_override("separation", 8 * EDSCALE);
 	add_child(body);
 
 	_build_picture();
@@ -358,7 +358,7 @@ void ProjectListItemControl::_build_picture() {
 
 void ProjectListItemControl::_build_title_row() {
 	HBoxContainer *row = heap_new(HBoxContainer);
-	row->add_theme_constant_override("separation", 6 * EDSCALE);
+	row->add_theme_constant_override("separation", 8 * EDSCALE);
 	body->add_child(row);
 
 	project_title = heap_new(Label);
@@ -405,8 +405,8 @@ void ProjectListItemControl::_build_row_buttons(HBoxContainer *in_row) {
 void ProjectListItemControl::_build_pill_row() {
 	// Pills that do not fit wrap onto a new line, so one card cannot widen its column.
 	HFlowContainer *row = heap_new(HFlowContainer);
-	row->add_theme_constant_override("h_separation", 6 * EDSCALE);
-	row->add_theme_constant_override("v_separation", 6 * EDSCALE);
+	row->add_theme_constant_override("h_separation", 4 * EDSCALE);
+	row->add_theme_constant_override("v_separation", 4 * EDSCALE);
 	body->add_child(row);
 
 	missing_pill = make_project_card_label("LauncherPillError");
@@ -429,7 +429,7 @@ void ProjectListItemControl::_build_pill_row() {
 	row->add_child(project_version);
 
 	tag_container = heap_new(HBoxContainer);
-	tag_container->add_theme_constant_override("separation", 6 * EDSCALE);
+	tag_container->add_theme_constant_override("separation", 4 * EDSCALE);
 	row->add_child(tag_container);
 
 	last_edited_info = make_project_card_label("LauncherRowMeta");

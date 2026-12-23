@@ -3,7 +3,7 @@
 
 #include "signals_dock.h"
 
-#include "editor/scene/connections_dock.h"
+#include "editor/scene/connections_dialog.h"
 #include "editor/settings/editor_command_palette.h"
 
 void SignalsDock::update_lists() {

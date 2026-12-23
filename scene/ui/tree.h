@@ -1020,6 +1020,11 @@ private:
 		Ref<StyleBox> cursor_unfocus;
 		Ref<AudioStream> item_selected_sound;
 
+		// The chip behind the icon of a row.
+		Ref<StyleBox> icon_chip;
+		Ref<StyleBox> icon_chip_selected;
+		Color icon_chip_selected_modulate;
+
 		// Column titles.
 		Ref<Font> tb_font;
 		int tb_font_size = 0;

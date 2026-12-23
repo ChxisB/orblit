@@ -776,6 +776,7 @@ void TabContainer::_forward_theme_styles() {
 		{ StringName("tab_selected", true), &ThemeCache::tab_selected_style },
 		{ StringName("tab_disabled", true), &ThemeCache::tab_disabled_style },
 		{ StringName("tab_focus", true), &ThemeCache::tab_focus_style },
+		{ StringName("tab_group", true), &ThemeCache::tab_group_style },
 	};
 	for (const TabBarForward<Ref<StyleBox>, ThemeCache> &forward : styles) {
 		tab_bar->add_theme_style_override(forward.item, theme_cache.*forward.value);

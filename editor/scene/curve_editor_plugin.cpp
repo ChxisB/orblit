@@ -9,8 +9,10 @@
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
 #include "editor/editor_interface.h"
+#include "editor/editor_node.h"
 #include "editor/editor_string_names.h"
 #include "editor/editor_undo_redo_manager.h"
+#include "editor/scene/canvas_item_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/widgets/editor_spin_slider.h"
@@ -19,11 +21,6 @@
 #include "scene/ui/menu_button.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/separator.h"
-
-const CurveEdit::Side CurveEdit::SIDES[2] = {
-	{ &Curve::Point::left_tangent, &Curve::Point::left_mode, &Curve::set_point_left_tangent, &Curve::set_point_left_mode, "set_point_left_tangent", "set_point_left_mode" },
-	{ &Curve::Point::right_tangent, &Curve::Point::right_mode, &Curve::set_point_right_tangent, &Curve::set_point_right_mode, "set_point_right_tangent", "set_point_right_mode" },
-};
 
 CurveEdit::CurveEdit() {
 	set_focus_mode(FOCUS_ALL);
@@ -38,70 +35,50 @@ void CurveEdit::set_curve(Ref<Curve> in_curve) {
 	if (in_curve == curve) {
 		return;
 	}
-	// A drag in progress belongs to the old curve.
-	_cancel_grab();
 
-	const Callable on_change = member_callable(this, &CurveEdit::_curve_changed);
 	if (curve.is_valid()) {
-		curve->disconnect_changed(on_change);
-		curve->disconnect(Curve::SIGNAL_RANGE_CHANGED, on_change);
-		curve->disconnect(Curve::SIGNAL_DOMAIN_CHANGED, on_change);
+		curve->disconnect_changed(member_callable(this, &CurveEdit::_curve_changed));
+		curve->disconnect(Curve::SIGNAL_RANGE_CHANGED, member_callable(this, &CurveEdit::_curve_changed));
+		curve->disconnect(Curve::SIGNAL_DOMAIN_CHANGED, member_callable(this, &CurveEdit::_curve_changed));
 	}
+
 	curve = in_curve;
+
 	if (curve.is_valid()) {
-		curve->connect_changed(on_change);
-		curve->connect(Curve::SIGNAL_RANGE_CHANGED, on_change);
-		curve->connect(Curve::SIGNAL_DOMAIN_CHANGED, on_change);
+		curve->connect_changed(member_callable(this, &CurveEdit::_curve_changed));
+		curve->connect(Curve::SIGNAL_RANGE_CHANGED, member_callable(this, &CurveEdit::_curve_changed));
+		curve->connect(Curve::SIGNAL_DOMAIN_CHANGED, member_callable(this, &CurveEdit::_curve_changed));
 	}
 
-	set_selected_index(-1);
-	hovered_index = -1;
-	hovered_tangent_index = TANGENT_NONE;
-	queue_redraw();
+	// Note: if you edit a curve, then set another, and try to undo,
+	// it will normally apply on the previous curve, but you won't see it.
 }
 
-void CurveEdit::_curve_changed() {
-	queue_redraw();
-	// Undo can take the selected point away.
-	if (selected_index >= curve->get_point_count()) {
-		set_selected_index(-1);
-	}
-}
-
-void CurveEdit::set_selected_index(int in_index) {
-	if (in_index == selected_index) {
-		return;
-	}
-	selected_index = in_index;
-	// A handle belongs to the point it was picked on.
-	selected_tangent_index = TANGENT_NONE;
-	if (selected_index < 0) {
-		grabbing = GRAB_NONE;
-	}
-	queue_redraw();
+Ref<Curve> CurveEdit::get_curve() {
+	return curve;
 }
 
 void CurveEdit::set_snap_enabled(bool in_enabled) {
 	snap_enabled = in_enabled;
 	queue_redraw();
-	_save_setting(CACHED_NAME("_snap_enabled"), true, !in_enabled);
+	if (curve.is_valid()) {
+		if (snap_enabled) {
+			curve->set_meta(CACHED_NAME("_snap_enabled"), true);
+		} else {
+			curve->remove_meta(CACHED_NAME("_snap_enabled"));
+		}
+	}
 }
 
 void CurveEdit::set_snap_count(int in_snap_count) {
 	snap_count = in_snap_count;
 	queue_redraw();
-	_save_setting(CACHED_NAME("_snap_count"), in_snap_count, in_snap_count == CurveEditor::DEFAULT_SNAP);
-}
-
-// Only settings that differ from the default are saved with the curve.
-void CurveEdit::_save_setting(const StringName &in_name, const Variant &in_value, bool in_is_default) {
-	if (curve.is_null()) {
-		return;
-	}
-	if (in_is_default) {
-		curve->remove_meta(in_name);
-	} else {
-		curve->set_meta(in_name, in_value);
+	if (curve.is_valid()) {
+		if (snap_count != CurveEditor::DEFAULT_SNAP) {
+			curve->set_meta(CACHED_NAME("_snap_count"), snap_count);
+		} else {
+			curve->remove_meta(CACHED_NAME("_snap_count"));
+		}
 	}
 }
 
@@ -111,12 +88,6 @@ Size2 CurveEdit::get_minimum_size() const {
 
 void CurveEdit::_notification(int in_what) {
 	switch (in_what) {
-		case NOTIFICATION_DRAW: {
-			_redraw();
-		} break;
-		case NOTIFICATION_THEME_CHANGED: {
-			_scale_to_theme();
-		} break;
 		case NOTIFICATION_MOUSE_EXIT: {
 			if (hovered_index != -1 || hovered_tangent_index != TANGENT_NONE) {
 				hovered_index = -1;
@@ -124,22 +95,23 @@ void CurveEdit::_notification(int in_what) {
 				queue_redraw();
 			}
 		} break;
+		case NOTIFICATION_THEME_CHANGED: {
+			float gizmo_scale = GET_EDITOR_SETTING("interface/touchscreen/scale_gizmo_handles");
+			point_radius = Math::round(BASE_POINT_RADIUS * get_theme_default_base_scale() * gizmo_scale);
+			hover_radius = Math::round(BASE_HOVER_RADIUS * get_theme_default_base_scale() * gizmo_scale);
+			tangent_radius = Math::round(BASE_TANGENT_RADIUS * get_theme_default_base_scale() * gizmo_scale);
+			tangent_hover_radius = Math::round(BASE_TANGENT_HOVER_RADIUS * get_theme_default_base_scale() * gizmo_scale);
+			tangent_length = Math::round(BASE_TANGENT_LENGTH * get_theme_default_base_scale());
+		} break;
+		case NOTIFICATION_DRAW: {
+			_redraw();
+		} break;
 		case NOTIFICATION_VISIBILITY_CHANGED: {
-			if (!is_visible_in_stage()) {
-				_cancel_grab();
+			if (!is_visible()) {
+				grabbing = GRAB_NONE;
 			}
 		} break;
 	}
-}
-
-void CurveEdit::_scale_to_theme() {
-	const float base = get_theme_default_base_scale();
-	const float gizmo = GET_EDITOR_SETTING("interface/touchscreen/scale_gizmo_handles");
-	point_radius = Math::round(BASE_POINT_RADIUS * base * gizmo);
-	hover_radius = Math::round(BASE_HOVER_RADIUS * base * gizmo);
-	tangent_radius = Math::round(BASE_TANGENT_RADIUS * base * gizmo);
-	tangent_hover_radius = Math::round(BASE_TANGENT_HOVER_RADIUS * base * gizmo);
-	tangent_length = Math::round(BASE_TANGENT_LENGTH * base);
 }
 
 void CurveEdit::gui_input(const Ref<InputEvent> &in_event) {
@@ -148,350 +120,257 @@ void CurveEdit::gui_input(const Ref<InputEvent> &in_event) {
 		return;
 	}
 
-	const Ref<InputEventKey> key = in_event;
-	const Ref<InputEventMouseButton> button = in_event;
-	const Ref<InputEventMouseMotion> motion = in_event;
-	if (key.is_valid()) {
-		_key_input(**key);
-	} else if (button.is_valid()) {
-		_button_input(**button);
-	} else if (motion.is_valid()) {
-		_motion_input(**motion);
-	}
-}
+	Ref<InputEventKey> k = in_event;
+	if (k.is_valid()) {
+		// Deleting points or making tangents linear.
+		if (k->is_pressed() && k->get_keycode() == Key::KEY_DELETE) {
+			if (selected_tangent_index != TANGENT_NONE) {
+				toggle_linear(selected_index, selected_tangent_index);
+			} else if (selected_index != -1) {
+				if (grabbing == GRAB_ADD) {
+					curve->remove_point(selected_index); // Point is temporary, so remove directly from curve.
+					set_selected_index(-1);
+				} else {
+					remove_point(selected_index);
+				}
+				grabbing = GRAB_NONE;
+				hovered_index = -1;
+				hovered_tangent_index = TANGENT_NONE;
+			}
+			accept_event();
+		}
 
-void CurveEdit::_key_input(const InputEventKey &in_key) {
-	const Key code = in_key.get_keycode();
-	if (code == Key::KEY_DELETE && in_key.is_pressed()) {
-		_delete_selected();
-		accept_event();
+		if (k->get_keycode() == Key::SHIFT || k->get_keycode() == Key::ALT) {
+			queue_redraw(); // Redraw to show the axes or constraints.
+		}
 	}
-	// Shift and Alt show the drag guides.
-	if (code == Key::SHIFT || code == Key::ALT) {
+
+	Ref<InputEventMouseButton> mb = in_event;
+	if (mb.is_valid() && mb->is_pressed()) {
+		Vector2 mpos = mb->get_position();
+
+		if (mb->get_button_index() == MouseButton::RIGHT || mb->get_button_index() == MouseButton::MIDDLE) {
+			if (mb->get_button_index() == MouseButton::RIGHT && grabbing == GRAB_MOVE) {
+				// Move a point to its old position.
+				curve->set_point_value(selected_index, initial_grab_pos.y);
+				curve->set_point_offset(selected_index, initial_grab_pos.x);
+				set_selected_index(initial_grab_index);
+				hovered_index = get_point_at(mpos);
+				grabbing = GRAB_NONE;
+			} else {
+				// Remove a point or make a tangent linear.
+				selected_tangent_index = get_tangent_at(mpos);
+				if (selected_tangent_index != TANGENT_NONE) {
+					toggle_linear(selected_index, selected_tangent_index);
+				} else {
+					int point_to_remove = get_point_at(mpos);
+					if (point_to_remove == -1) {
+						set_selected_index(-1); // Nothing on the place of the click, just deselect the point.
+					} else {
+						if (grabbing == GRAB_ADD) {
+							curve->remove_point(point_to_remove); // Point is temporary, so remove directly from curve.
+							set_selected_index(-1);
+						} else {
+							remove_point(point_to_remove);
+						}
+						hovered_index = get_point_at(mpos);
+						grabbing = GRAB_NONE;
+					}
+				}
+			}
+		}
+
+		// Selecting or creating points.
+		if (mb->get_button_index() == MouseButton::LEFT) {
+			if (grabbing == GRAB_NONE) {
+				selected_tangent_index = get_tangent_at(mpos);
+				if (selected_tangent_index == TANGENT_NONE) {
+					set_selected_index(get_point_at(mpos));
+				}
+				queue_redraw();
+			}
+
+			if (selected_index != -1) {
+				// If an existing point/tangent was grabbed, remember a few things about it.
+				grabbing = GRAB_MOVE;
+				initial_grab_pos = curve->get_point_position(selected_index);
+				initial_grab_index = selected_index;
+				if (selected_index > 0) {
+					initial_grab_left_tangent = curve->get_point_left_tangent(selected_index);
+				}
+				if (selected_index < curve->get_point_count() - 1) {
+					initial_grab_right_tangent = curve->get_point_right_tangent(selected_index);
+				}
+			} else if (grabbing == GRAB_NONE) {
+				// Adding a new point. Insert a temporary point for the user to adjust, so it's not in the undo/redo.
+				Vector2 new_pos = get_world_pos(mpos).clamp(Vector2(curve->get_min_domain(), curve->get_min_value()), Vector2(curve->get_max_domain(), curve->get_max_value()));
+				if (snap_enabled || mb->is_command_or_control_pressed()) {
+					new_pos.x = Math::snapped(new_pos.x - curve->get_min_domain(), curve->get_domain_range() / snap_count) + curve->get_min_domain();
+					new_pos.y = Math::snapped(new_pos.y - curve->get_min_value(), curve->get_value_range() / snap_count) + curve->get_min_value();
+				}
+
+				new_pos.x = get_offset_without_collision(selected_index, new_pos.x, mpos.x >= get_view_pos(new_pos).x);
+
+				// Add a temporary point for the user to adjust before adding it permanently.
+				int new_idx = curve->add_point_no_update(new_pos);
+				set_selected_index(new_idx);
+				grabbing = GRAB_ADD;
+				initial_grab_pos = new_pos;
+			}
+		}
+	}
+
+	if (mb.is_valid() && mb->get_button_index() == MouseButton::LEFT && !mb->is_pressed()) {
+		if (selected_tangent_index != TANGENT_NONE) {
+			// Finish moving a tangent control.
+			if (selected_index == 0) {
+				set_point_right_tangent(selected_index, curve->get_point_right_tangent(selected_index));
+			} else if (selected_index == curve->get_point_count() - 1) {
+				set_point_left_tangent(selected_index, curve->get_point_left_tangent(selected_index));
+			} else {
+				set_point_tangents(selected_index, curve->get_point_left_tangent(selected_index), curve->get_point_right_tangent(selected_index));
+			}
+			grabbing = GRAB_NONE;
+		} else if (grabbing == GRAB_MOVE) {
+			// Finish moving a point.
+			set_point_position(selected_index, curve->get_point_position(selected_index));
+			grabbing = GRAB_NONE;
+		} else if (grabbing == GRAB_ADD) {
+			// Finish inserting a new point. Remove the temporary point and insert a permanent one in its place.
+			Vector2 new_pos = curve->get_point_position(selected_index);
+			curve->remove_point(selected_index);
+			add_point(new_pos);
+			grabbing = GRAB_NONE;
+		}
 		queue_redraw();
 	}
-}
 
-void CurveEdit::_button_input(const InputEventMouseButton &in_button) {
-	const Vector2 at = in_button.get_position();
-	const MouseButton which = in_button.get_button_index();
+	Ref<InputEventMouseMotion> mm = in_event;
+	if (mm.is_valid()) {
+		Vector2 mpos = mm->get_position();
 
-	if (which == MouseButton::LEFT) {
-		if (in_button.is_pressed()) {
-			_start_grab(at, in_button.is_command_or_control_pressed());
+		if (grabbing != GRAB_NONE && curve.is_valid()) {
+			if (selected_index != -1) {
+				if (selected_tangent_index == TANGENT_NONE) {
+					// Drag point.
+					Vector2 new_pos = get_world_pos(mpos).clamp(Vector2(curve->get_min_domain(), curve->get_min_value()), Vector2(curve->get_max_domain(), curve->get_max_value()));
+
+					if (snap_enabled || mm->is_command_or_control_pressed()) {
+						new_pos.x = Math::snapped(new_pos.x - curve->get_min_domain(), curve->get_domain_range() / snap_count) + curve->get_min_domain();
+						new_pos.y = Math::snapped(new_pos.y - curve->get_min_value(), curve->get_value_range() / snap_count) + curve->get_min_value();
+					}
+
+					// Allow to snap to axes with Shift.
+					if (mm->is_shift_pressed()) {
+						Vector2 initial_mpos = get_view_pos(initial_grab_pos);
+						if (Math::abs(mpos.x - initial_mpos.x) > Math::abs(mpos.y - initial_mpos.y)) {
+							new_pos.y = initial_grab_pos.y;
+						} else {
+							new_pos.x = initial_grab_pos.x;
+						}
+					}
+
+					// Allow to constraint the point between the adjacent two with Alt.
+					if (mm->is_alt_pressed()) {
+						float prev_point_offset = (selected_index > 0) ? (curve->get_point_position(selected_index - 1).x + 0.00001) : curve->get_min_domain();
+						float next_point_offset = (selected_index < curve->get_point_count() - 1) ? (curve->get_point_position(selected_index + 1).x - 0.00001) : curve->get_max_domain();
+						new_pos.x = CLAMP(new_pos.x, prev_point_offset, next_point_offset);
+					}
+
+					new_pos.x = get_offset_without_collision(selected_index, new_pos.x, mpos.x >= get_view_pos(new_pos).x);
+
+					// The index may change if the point is dragged across another one.
+					int i = curve->set_point_offset(selected_index, new_pos.x);
+					hovered_index = i;
+					set_selected_index(i);
+
+					new_pos.y = CLAMP(new_pos.y, curve->get_min_value(), curve->get_max_value());
+					curve->set_point_value(selected_index, new_pos.y);
+
+				} else {
+					// Drag tangent.
+
+					const Vector2 new_pos = curve->get_point_position(selected_index);
+					const Vector2 control_pos = get_world_pos(mpos);
+
+					Vector2 dir = (control_pos - new_pos).normalized();
+					real_t tangent = dir.y / (dir.x > 0 ? MAX(dir.x, 0.00001) : MIN(dir.x, -0.00001));
+
+					// Must keep track of the hovered index as the cursor might move outside of the editor while dragging.
+					hovered_tangent_index = selected_tangent_index;
+
+					// Adjust the tangents.
+					if (selected_tangent_index == TANGENT_LEFT) {
+						curve->set_point_left_tangent(selected_index, tangent);
+
+						// Align the other tangent if it isn't linear and Shift is not pressed.
+						// If Shift is pressed at any point, restore the initial angle of the other tangent.
+						if (selected_index != (curve->get_point_count() - 1) && curve->get_point_right_mode(selected_index) != Curve::TANGENT_LINEAR) {
+							curve->set_point_right_tangent(selected_index, mm->is_shift_pressed() ? initial_grab_right_tangent : tangent);
+						}
+
+					} else {
+						curve->set_point_right_tangent(selected_index, tangent);
+
+						if (selected_index != 0 && curve->get_point_left_mode(selected_index) != Curve::TANGENT_LINEAR) {
+							curve->set_point_left_tangent(selected_index, mm->is_shift_pressed() ? initial_grab_left_tangent : tangent);
+						}
+					}
+				}
+			}
 		} else {
-			_finish_grab();
-		}
-		return;
-	}
-	if (!in_button.is_pressed() || (which != MouseButton::RIGHT && which != MouseButton::MIDDLE)) {
-		return;
-	}
-	// A right click backs out of any drag, and either button backs out of adding a point.
-	if (grabbing == GRAB_ADD || (grabbing == GRAB_MOVE && which == MouseButton::RIGHT)) {
-		_cancel_grab();
-		hovered_index = get_point_at(at);
-	} else {
-		_alter_at(at);
-	}
-}
-
-void CurveEdit::_motion_input(const InputEventMouseMotion &in_motion) {
-	const Vector2 at = in_motion.get_position();
-	if (grabbing == GRAB_NONE) {
-		hovered_index = get_point_at(at);
-		hovered_tangent_index = get_tangent_at(at);
-		queue_redraw();
-	} else if (selected_tangent_index == TANGENT_NONE) {
-		_drag_point(in_motion);
-	} else {
-		_drag_tangent(at, in_motion.is_shift_pressed());
-	}
-}
-
-void CurveEdit::_delete_selected() {
-	if (selected_tangent_index != TANGENT_NONE) {
-		_toggle_linear(selected_index, selected_tangent_index);
-		return;
-	}
-	if (selected_index == -1) {
-		return;
-	}
-	if (grabbing == GRAB_ADD) {
-		_cancel_grab();
-	} else {
-		_remove_point(selected_index);
-	}
-	grabbing = GRAB_NONE;
-	hovered_index = -1;
-	hovered_tangent_index = TANGENT_NONE;
-}
-
-// Picks up the handle or point under the cursor, or else adds a point there.
-void CurveEdit::_start_grab(const Vector2 &in_at, bool in_snap) {
-	if (grabbing != GRAB_NONE) {
-		return;
-	}
-	selected_tangent_index = get_tangent_at(in_at);
-	if (selected_tangent_index == TANGENT_NONE) {
-		set_selected_index(get_point_at(in_at));
-	}
-	queue_redraw();
-
-	if (selected_index == -1) {
-		_start_add(in_at, in_snap);
-		return;
-	}
-	grabbing = GRAB_MOVE;
-	grab_start = curve->get_point(selected_index);
-	grab_start_index = selected_index;
-}
-
-// The new point gets no undo step until the button is let go, so it can be dragged first.
-void CurveEdit::_start_add(const Vector2 &in_at, bool in_snap) {
-	Vector2 position = _world_pos_in_range(in_at, in_snap);
-	position.x = _free_offset(-1, position.x, in_at.x >= get_view_pos(position).x);
-
-	set_selected_index(curve->add_point_no_update(position));
-	grabbing = GRAB_ADD;
-	grab_start = Curve::Point(position);
-}
-
-void CurveEdit::_finish_grab() {
-	if (grabbing == GRAB_ADD) {
-		_commit_add();
-	} else if (grabbing == GRAB_MOVE) {
-		if (selected_tangent_index == TANGENT_NONE) {
-			_commit_move();
-		} else {
-			_commit_tangents(selected_index);
+			// Grab mode is GRAB_NONE, so do hovering logic.
+			hovered_index = get_point_at(mpos);
+			hovered_tangent_index = get_tangent_at(mpos);
+			queue_redraw();
 		}
 	}
-	grabbing = GRAB_NONE;
-	queue_redraw();
-}
-
-// Puts the curve back as the drag found it.
-void CurveEdit::_cancel_grab() {
-	if (grabbing == GRAB_ADD) {
-		curve->remove_point(selected_index);
-		set_selected_index(-1);
-	} else if (grabbing == GRAB_MOVE) {
-		curve->set_point_value(selected_index, grab_start.position.y);
-		set_selected_index(curve->set_point_offset(selected_index, grab_start.position.x));
-		_restore_side(selected_index, TANGENT_LEFT);
-		_restore_side(selected_index, TANGENT_RIGHT);
-	}
-	grabbing = GRAB_NONE;
-}
-
-// A click on a tangent handle makes it linear or free. A click on a point removes it.
-void CurveEdit::_alter_at(const Vector2 &in_at) {
-	selected_tangent_index = get_tangent_at(in_at);
-	if (selected_tangent_index != TANGENT_NONE) {
-		_toggle_linear(selected_index, selected_tangent_index);
-		return;
-	}
-	const int point = get_point_at(in_at);
-	// In the middle of a drag only the dragged point can go.
-	if (grabbing != GRAB_NONE && point != selected_index) {
-		return;
-	}
-	if (point == -1) {
-		set_selected_index(-1);
-		return;
-	}
-	_remove_point(point);
-	grabbing = GRAB_NONE;
-	hovered_index = get_point_at(in_at);
-}
-
-void CurveEdit::_drag_point(const InputEventMouseMotion &in_motion) {
-	const Vector2 at = in_motion.get_position();
-	Vector2 position = _world_pos_in_range(at, in_motion.is_command_or_control_pressed());
-	if (in_motion.is_shift_pressed()) {
-		position = _on_grab_axis(at, position);
-	}
-	if (in_motion.is_alt_pressed()) {
-		const Vector2 neighbors = _neighbor_offsets(0.00001);
-		position.x = CLAMP(position.x, neighbors.x, neighbors.y);
-	}
-	position.x = _free_offset(selected_index, position.x, at.x >= get_view_pos(position).x);
-
-	// Dragging past another point changes the index.
-	const int index = curve->set_point_offset(selected_index, position.x);
-	hovered_index = index;
-	set_selected_index(index);
-	curve->set_point_value(index, CLAMP(position.y, curve->get_min_value(), curve->get_max_value()));
-}
-
-void CurveEdit::_drag_tangent(const Vector2 &in_at, bool in_keep_other) {
-	const Vector2 toward = (get_world_pos(in_at) - curve->get_point_position(selected_index)).normalized();
-	const real_t tangent = toward.y / (toward.x > 0 ? MAX(toward.x, 0.00001) : MIN(toward.x, -0.00001));
-
-	// The cursor can leave the plot, so the hovered handle does not follow it.
-	hovered_tangent_index = selected_tangent_index;
-	(curve.ptr()->*SIDES[selected_tangent_index].set_tangent)(selected_index, tangent);
-
-	// The other side follows unless it is linear. Shift gives it back its old angle.
-	const TangentIndex other = selected_tangent_index == TANGENT_LEFT ? TANGENT_RIGHT : TANGENT_LEFT;
-	const Side &side = SIDES[other];
-	if (_has_side(selected_index, other) && curve->get_point(selected_index).*side.mode != Curve::TANGENT_LINEAR) {
-		(curve.ptr()->*side.set_tangent)(selected_index, in_keep_other ? grab_start.*side.tangent : tangent);
-	}
-}
-
-void CurveEdit::_commit_add() {
-	const int index = selected_index;
-	const Vector2 position = curve->get_point_position(index);
-	// The temporary point makes way for one that has an undo step.
-	curve->remove_point(index);
-
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Add Curve Point"));
-	undo_redo->add_do_method(*curve, "add_point", position);
-	undo_redo->add_do_method(this, "set_selected_index", index);
-	undo_redo->add_undo_method(*curve, "remove_point", index);
-	undo_redo->add_undo_method(this, "set_selected_index", -1);
-	undo_redo->commit_action();
-}
-
-void CurveEdit::_commit_move() {
-	const int index = selected_index;
-	const Vector2 position = curve->get_point_position(index);
-	if (position == grab_start.position) {
-		return;
-	}
-	// Put the point back, so that committing is what moves it. Its index can change with its offset.
-	curve->set_point_value(index, grab_start.position.y);
-	curve->set_point_offset(index, grab_start.position.x);
-
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Modify Curve Point"));
-	undo_redo->add_do_method(*curve, "set_point_value", grab_start_index, position.y);
-	undo_redo->add_do_method(*curve, "set_point_offset", grab_start_index, position.x);
-	undo_redo->add_do_method(this, "set_selected_index", index);
-	undo_redo->add_undo_method(*curve, "set_point_value", index, grab_start.position.y);
-	undo_redo->add_undo_method(*curve, "set_point_offset", index, grab_start.position.x);
-	undo_redo->add_undo_method(this, "set_selected_index", grab_start_index);
-	undo_redo->commit_action();
-}
-
-void CurveEdit::_commit_tangents(int in_index) {
-	const Curve::Point now = curve->get_point(in_index);
-	bool changed[2] = {};
-	for (int i = 0; i < 2; i++) {
-		changed[i] = _has_side(in_index, TangentIndex(i)) && (now.*SIDES[i].tangent != grab_start.*SIDES[i].tangent || now.*SIDES[i].mode != grab_start.*SIDES[i].mode);
-	}
-	if (!changed[TANGENT_LEFT] && !changed[TANGENT_RIGHT]) {
-		return;
-	}
-	String name = TTR("Modify Curve Point's Tangents");
-	if (!changed[TANGENT_RIGHT]) {
-		name = TTR("Modify Curve Point's Left Tangent");
-	} else if (!changed[TANGENT_LEFT]) {
-		name = TTR("Modify Curve Point's Right Tangent");
-	}
-
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(name);
-	for (int i = 0; i < 2; i++) {
-		if (!changed[i]) {
-			continue;
-		}
-		const Side &side = SIDES[i];
-		undo_redo->add_do_method(*curve, side.tangent_setter, in_index, now.*side.tangent);
-		// Setting a tangent frees its mode, so the mode is restored after it.
-		undo_redo->add_undo_method(*curve, side.tangent_setter, in_index, grab_start.*side.tangent);
-		undo_redo->add_undo_method(*curve, side.mode_setter, in_index, grab_start.*side.mode);
-		// Put the side back, so that committing is what changes it.
-		_restore_side(in_index, TangentIndex(i));
-	}
-	undo_redo->add_do_method(this, "set_selected_index", in_index);
-	undo_redo->add_undo_method(this, "set_selected_index", in_index);
-	undo_redo->commit_action();
-}
-
-void CurveEdit::_restore_side(int in_index, TangentIndex in_side) {
-	const Side &side = SIDES[in_side];
-	(curve.ptr()->*side.set_tangent)(in_index, grab_start.*side.tangent);
-	(curve.ptr()->*side.set_mode)(in_index, grab_start.*side.mode);
-}
-
-void CurveEdit::_remove_point(int in_index) {
-	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
-
-	Curve::Point point = curve->get_point(in_index);
-	if (grabbing == GRAB_MOVE) {
-		// Undo brings it back to where it was before the drag.
-		point.position = grab_start.position;
-	}
-	// The selection stays on the same point, if that is not the one going.
-	int selection = selected_index;
-	if (selection == in_index) {
-		selection = -1;
-	} else if (selection > in_index) {
-		selection--;
-	}
-
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Remove Curve Point"));
-	undo_redo->add_do_method(*curve, "remove_point", in_index);
-	undo_redo->add_do_method(this, "set_selected_index", selection);
-	undo_redo->add_undo_method(*curve, "add_point", point.position, point.left_tangent, point.right_tangent, point.left_mode, point.right_mode);
-	undo_redo->add_undo_method(this, "set_selected_index", selected_index);
-	undo_redo->commit_action();
-}
-
-void CurveEdit::_toggle_linear(int in_index, TangentIndex in_side) {
-	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
-
-	const Side &side = SIDES[in_side];
-	const Curve::Point point = curve->get_point(in_index);
-	const Curve::TangentMode toggled = point.*side.mode == Curve::TANGENT_LINEAR ? Curve::TANGENT_FREE : Curve::TANGENT_LINEAR;
-
-	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
-	undo_redo->create_action(TTR("Toggle Linear Curve Point's Tangent"));
-	undo_redo->add_do_method(*curve, side.mode_setter, in_index, toggled);
-	// Setting a tangent frees its mode, so the mode is restored after it.
-	undo_redo->add_undo_method(*curve, side.tangent_setter, in_index, point.*side.tangent);
-	undo_redo->add_undo_method(*curve, side.mode_setter, in_index, point.*side.mode);
-	undo_redo->commit_action();
 }
 
 void CurveEdit::use_preset(int in_preset_id) {
 	RETURN_IF(in_preset_id < 0 || in_preset_id >= PRESET_COUNT);
 	RETURN_IF(curve.is_null());
 
-	// Values are shares of the value range. Slopes are in value ranges per domain range.
-	struct Preset {
-		real_t start_value;
-		real_t end_value;
-		double start_slope;
-		double end_slope;
-		bool linear;
-	};
-	static const Preset presets[PRESET_COUNT] = {
-		{ 0.5, 0.5, 0, 0, true }, // Constant.
-		{ 0, 1, 0, 0, true }, // Linear.
-		{ 0, 1, 0, 1.4, false }, // Ease in.
-		{ 0, 1, 1.4, 0, false }, // Ease out.
-		{ 0, 1, 0, 0, false }, // Smoothstep.
-	};
-	const Preset &preset = presets[in_preset_id];
-
-	const int previous_selection = selected_index;
-	const Array previous_data = curve->get_data();
-	const real_t low = curve->get_min_value();
-	const real_t high = curve->get_max_value();
-	const real_t slope = curve->get_value_range() / curve->get_domain_range();
-
+	Array previous_data = curve->get_data();
 	curve->clear_points();
-	curve->add_point(Vector2(curve->get_min_domain(), low * (1 - preset.start_value) + high * preset.start_value), 0, slope * preset.start_slope);
-	curve->add_point(Vector2(curve->get_max_domain(), low * (1 - preset.end_value) + high * preset.end_value), slope * preset.end_slope, 0);
-	if (preset.linear) {
-		curve->set_point_right_mode(0, Curve::TANGENT_LINEAR);
-		curve->set_point_left_mode(1, Curve::TANGENT_LINEAR);
+
+	const float min_y = curve->get_min_value();
+	const float max_y = curve->get_max_value();
+	const float min_x = curve->get_min_domain();
+	const float max_x = curve->get_max_domain();
+
+	switch (in_preset_id) {
+		case PRESET_CONSTANT:
+			curve->add_point(Vector2(min_x, (min_y + max_y) / 2.0));
+			curve->add_point(Vector2(max_x, (min_y + max_y) / 2.0));
+			curve->set_point_right_mode(0, Curve::TANGENT_LINEAR);
+			curve->set_point_left_mode(1, Curve::TANGENT_LINEAR);
+			break;
+
+		case PRESET_LINEAR:
+			curve->add_point(Vector2(min_x, min_y));
+			curve->add_point(Vector2(max_x, max_y));
+			curve->set_point_right_mode(0, Curve::TANGENT_LINEAR);
+			curve->set_point_left_mode(1, Curve::TANGENT_LINEAR);
+			break;
+
+		case PRESET_EASE_IN:
+			curve->add_point(Vector2(min_x, min_y));
+			curve->add_point(Vector2(max_x, max_y), curve->get_value_range() / curve->get_domain_range() * 1.4, 0);
+			break;
+
+		case PRESET_EASE_OUT:
+			curve->add_point(Vector2(min_x, min_y), 0, curve->get_value_range() / curve->get_domain_range() * 1.4);
+			curve->add_point(Vector2(max_x, max_y));
+			break;
+
+		case PRESET_SMOOTHSTEP:
+			curve->add_point(Vector2(min_x, min_y));
+			curve->add_point(Vector2(max_x, max_y));
+			break;
+
+		default:
+			break;
 	}
 
 	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
@@ -499,508 +378,688 @@ void CurveEdit::use_preset(int in_preset_id) {
 	undo_redo->add_do_method(*curve, "_set_data", curve->get_data());
 	undo_redo->add_do_method(this, "set_selected_index", -1);
 	undo_redo->add_undo_method(*curve, "_set_data", previous_data);
-	undo_redo->add_undo_method(this, "set_selected_index", previous_selection);
+	undo_redo->add_undo_method(this, "set_selected_index", selected_index);
 	undo_redo->commit_action();
 }
 
-// The nearest point in a square around the cursor.
-int CurveEdit::get_point_at(const Vector2 &in_at) const {
+void CurveEdit::_curve_changed() {
+	queue_redraw();
+	// Point count can change in case of undo.
+	if (selected_index >= curve->get_point_count()) {
+		set_selected_index(-1);
+	}
+}
+
+int CurveEdit::get_point_at(const Vector2 &in_pos_arg) const {
 	if (curve.is_null()) {
 		return -1;
 	}
-	const Rect2 reach = Rect2(in_at, Vector2()).grow(hover_radius);
-	int nearest = -1;
-	float nearest_distance = hover_radius * hover_radius * 2;
 
-	for (int i = 0; i < curve->get_point_count(); i++) {
-		const Vector2 point = get_view_pos(curve->get_point_position(i));
-		const float distance = point.distance_squared_to(in_at);
-		if (reach.has_point(point) && distance < nearest_distance) {
-			nearest_distance = distance;
-			nearest = i;
+	// Use a square-shaped hover region. If hovering multiple points, pick the closer one.
+	const Rect2 hover_rect = Rect2(in_pos_arg, Vector2(0, 0)).grow(hover_radius);
+	int closest_idx = -1;
+	float closest_dist_squared = hover_radius * hover_radius * 2;
+
+	for (int i = 0; i < curve->get_point_count(); ++i) {
+		Vector2 p = get_view_pos(curve->get_point_position(i));
+		if (hover_rect.has_point(p) && p.distance_squared_to(in_pos_arg) < closest_dist_squared) {
+			closest_dist_squared = p.distance_squared_to(in_pos_arg);
+			closest_idx = i;
 		}
 	}
-	return nearest;
+
+	return closest_idx;
 }
 
-CurveEdit::TangentIndex CurveEdit::get_tangent_at(const Vector2 &in_at) const {
-	if (selected_index < 0) {
+CurveEdit::TangentIndex CurveEdit::get_tangent_at(const Vector2 &in_pos_arg) const {
+	if (curve.is_null() || selected_index < 0) {
 		return TANGENT_NONE;
 	}
-	const Rect2 reach = Rect2(in_at, Vector2()).grow(tangent_hover_radius);
-	for (int i = 0; i < 2; i++) {
-		const TangentIndex side = TangentIndex(i);
-		if (_has_side(selected_index, side) && reach.has_point(get_tangent_view_pos(selected_index, side))) {
-			return side;
+
+	const Rect2 hover_rect = Rect2(in_pos_arg, Vector2(0, 0)).grow(tangent_hover_radius);
+
+	if (selected_index != 0) {
+		Vector2 control_pos = get_tangent_view_pos(selected_index, TANGENT_LEFT);
+		if (hover_rect.has_point(control_pos)) {
+			return TANGENT_LEFT;
 		}
 	}
+
+	if (selected_index != curve->get_point_count() - 1) {
+		Vector2 control_pos = get_tangent_view_pos(selected_index, TANGENT_RIGHT);
+		if (hover_rect.has_point(control_pos)) {
+			return TANGENT_RIGHT;
+		}
+	}
+
 	return TANGENT_NONE;
 }
 
-Vector2 CurveEdit::get_tangent_view_pos(int in_index, TangentIndex in_side) const {
-	const Curve::Point point = curve->get_point(in_index);
-	const Vector2 along = Vector2(1, point.*SIDES[in_side].tangent);
-	const Vector2 origin = get_view_pos(point.position);
-	const Vector2 tip = get_view_pos(point.position + (in_side == TANGENT_LEFT ? -along : along));
-	const Vector2 reach = tangent_length * (tip - origin).normalized();
+// FIXME: This function should be bounded better.
+float CurveEdit::get_offset_without_collision(int in_current_index, float in_offset_arg, bool in_prioritize_right) {
+	float safe_offset = in_offset_arg;
+	bool prioritizing_right = in_prioritize_right;
 
-	// Near an edge the handle shrinks, by half at most, to stay inside the plot.
-	const Size2 size = get_rect().size;
-	float fraction = 1.0;
-	for (int axis = 0; axis < 2; axis++) {
-		if (reach[axis] != 0.0) {
-			fraction = MIN(fraction, ((reach[axis] > 0 ? size[axis] : 0) - origin[axis]) / reach[axis]);
-		}
-	}
-	return fraction > 0.5 ? origin + reach * fraction : origin + reach;
-}
-
-// The first point has no left side and the last has no right side.
-bool CurveEdit::_has_side(int in_index, TangentIndex in_side) const {
-	return in_side == TANGENT_LEFT ? in_index > 0 : in_index < curve->get_point_count() - 1;
-}
-
-bool CurveEdit::_is_offset_taken(float in_offset, int in_ignored_index) const {
 	for (int i = 0; i < curve->get_point_count(); i++) {
-		if (i != in_ignored_index && curve->get_point_position(i).x == in_offset) {
-			return true;
+		if (i == in_current_index) {
+			continue;
+		}
+
+		if (curve->get_point_position(i).x > safe_offset) {
+			break;
+		}
+
+		if (curve->get_point_position(i).x == safe_offset) {
+			if (prioritizing_right) {
+				safe_offset += 0.00001;
+				if (safe_offset > 1.0) {
+					safe_offset = 1.0;
+					prioritizing_right = false;
+				}
+			} else {
+				safe_offset -= 0.00001;
+				if (safe_offset < 0.0) {
+					safe_offset = 0.0;
+					prioritizing_right = true;
+				}
+			}
+			i = -1;
 		}
 	}
-	return false;
+
+	return safe_offset;
 }
 
-// Two points cannot share an offset, so a taken one is nudged aside within the domain.
-float CurveEdit::_free_offset(int in_ignored_index, float in_offset, bool in_prefer_right) const {
-	float offset = in_offset;
-	float direction = in_prefer_right ? 1 : -1;
-	while (_is_offset_taken(offset, in_ignored_index)) {
-		// The step grows with the offset, or a large float would not move at all.
-		offset += direction * MAX(0.00001, Math::abs(offset) * 0.0000003);
-		if (offset < curve->get_min_domain() || offset > curve->get_max_domain()) {
-			offset = CLAMP(offset, curve->get_min_domain(), curve->get_max_domain());
-			direction = -direction;
-		}
+void CurveEdit::add_point(const Vector2 &in_pos_arg) {
+	RETURN_IF(curve.is_null());
+
+	// Add a point to get its index, then remove it immediately. Trick to feed the UndoRedo.
+	int new_idx = curve->add_point(in_pos_arg);
+	curve->remove_point(new_idx);
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Add Curve Point"));
+	undo_redo->add_do_method(*curve, "add_point", in_pos_arg);
+	undo_redo->add_do_method(this, "set_selected_index", new_idx);
+	undo_redo->add_undo_method(*curve, "remove_point", new_idx);
+	undo_redo->add_undo_method(this, "set_selected_index", -1);
+	undo_redo->commit_action();
+}
+
+void CurveEdit::remove_point(int in_index) {
+	RETURN_IF(curve.is_null());
+	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
+
+	Curve::Point p = curve->get_point(in_index);
+	Vector2 old_pos = (grabbing == GRAB_MOVE) ? initial_grab_pos : p.position;
+
+	int new_selected_index = selected_index;
+	// Reselect the old selected point if it's not the deleted one.
+	if (new_selected_index > in_index) {
+		new_selected_index -= 1;
+	} else if (new_selected_index == in_index) {
+		new_selected_index = -1;
 	}
-	return offset;
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Remove Curve Point"));
+	undo_redo->add_do_method(*curve, "remove_point", in_index);
+	undo_redo->add_do_method(this, "set_selected_index", new_selected_index);
+	undo_redo->add_undo_method(*curve, "add_point", old_pos, p.left_tangent, p.right_tangent, p.left_mode, p.right_mode);
+	undo_redo->add_undo_method(this, "set_selected_index", selected_index);
+	undo_redo->commit_action();
 }
 
-Vector2 CurveEdit::_world_pos_in_range(const Vector2 &in_at, bool in_snap) const {
-	const Vector2 low(curve->get_min_domain(), curve->get_min_value());
-	const Vector2 high(curve->get_max_domain(), curve->get_max_value());
-	Vector2 position = get_world_pos(in_at).clamp(low, high);
-	if (snap_enabled || in_snap) {
-		const Vector2 step(curve->get_domain_range() / snap_count, curve->get_value_range() / snap_count);
-		position = (position - low).snapped(step) + low;
+void CurveEdit::set_point_position(int in_index, const Vector2 &in_pos_arg) {
+	RETURN_IF(curve.is_null());
+	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
+
+	if (initial_grab_pos == in_pos_arg) {
+		return;
 	}
-	return position;
+
+	// Pretend the point started from its old place.
+	curve->set_point_value(in_index, initial_grab_pos.y);
+	curve->set_point_offset(in_index, initial_grab_pos.x);
+	// Note: Changing the offset may modify the order.
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Modify Curve Point"));
+	undo_redo->add_do_method(*curve, "set_point_value", initial_grab_index, in_pos_arg.y);
+	undo_redo->add_do_method(*curve, "set_point_offset", initial_grab_index, in_pos_arg.x);
+	undo_redo->add_do_method(this, "set_selected_index", in_index);
+	undo_redo->add_undo_method(*curve, "set_point_value", in_index, initial_grab_pos.y);
+	undo_redo->add_undo_method(*curve, "set_point_offset", in_index, initial_grab_pos.x);
+	undo_redo->add_undo_method(this, "set_selected_index", initial_grab_index);
+	undo_redo->commit_action();
 }
 
-// Shift holds a drag to whichever axis the cursor has moved further along.
-Vector2 CurveEdit::_on_grab_axis(const Vector2 &in_at, const Vector2 &in_position) const {
-	const Vector2 moved = (in_at - get_view_pos(grab_start.position)).abs();
-	return moved.x > moved.y ? Vector2(in_position.x, grab_start.position.y) : Vector2(grab_start.position.x, in_position.y);
-}
+void CurveEdit::set_point_tangents(int in_index, float in_left_arg, float in_right_arg) {
+	RETURN_IF(curve.is_null());
+	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
 
-// The offsets either side of the selected point, or the ends of the domain.
-Vector2 CurveEdit::_neighbor_offsets(double in_margin) const {
-	float low = curve->get_min_domain();
-	float high = curve->get_max_domain();
-	if (_has_side(selected_index, TANGENT_LEFT)) {
-		low = curve->get_point_position(selected_index - 1).x + in_margin;
+	if (initial_grab_left_tangent == in_left_arg) {
+		set_point_right_tangent(in_index, in_right_arg);
+		return;
+	} else if (initial_grab_right_tangent == in_right_arg) {
+		set_point_left_tangent(in_index, in_left_arg);
+		return;
 	}
-	if (_has_side(selected_index, TANGENT_RIGHT)) {
-		high = curve->get_point_position(selected_index + 1).x - in_margin;
+
+	curve->set_point_left_tangent(in_index, initial_grab_left_tangent);
+	curve->set_point_right_tangent(in_index, initial_grab_right_tangent);
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Modify Curve Point's Tangents"));
+	undo_redo->add_do_method(*curve, "set_point_left_tangent", in_index, in_left_arg);
+	undo_redo->add_do_method(*curve, "set_point_right_tangent", in_index, in_right_arg);
+	undo_redo->add_do_method(this, "set_selected_index", in_index);
+	undo_redo->add_undo_method(*curve, "set_point_left_tangent", in_index, initial_grab_left_tangent);
+	undo_redo->add_undo_method(*curve, "set_point_right_tangent", in_index, initial_grab_right_tangent);
+	undo_redo->add_undo_method(this, "set_selected_index", in_index);
+	undo_redo->commit_action();
+}
+
+void CurveEdit::set_point_left_tangent(int in_index, float in_tangent_arg) {
+	RETURN_IF(curve.is_null());
+	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
+
+	if (initial_grab_left_tangent == in_tangent_arg) {
+		return;
 	}
-	return Vector2(low, high);
+
+	curve->set_point_left_tangent(in_index, initial_grab_left_tangent);
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Modify Curve Point's Left Tangent"));
+	undo_redo->add_do_method(*curve, "set_point_left_tangent", in_index, in_tangent_arg);
+	undo_redo->add_do_method(this, "set_selected_index", in_index);
+	undo_redo->add_undo_method(*curve, "set_point_left_tangent", in_index, initial_grab_left_tangent);
+	undo_redo->add_undo_method(this, "set_selected_index", in_index);
+	undo_redo->commit_action();
 }
 
-float CurveEdit::_grid_offset(int in_column) const {
-	return curve->get_min_domain() + in_column * (curve->get_domain_range() / GRID_COLUMNS);
+void CurveEdit::set_point_right_tangent(int in_index, float in_tangent_arg) {
+	RETURN_IF(curve.is_null());
+	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
+
+	if (initial_grab_right_tangent == in_tangent_arg) {
+		return;
+	}
+
+	curve->set_point_right_tangent(in_index, initial_grab_right_tangent);
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Modify Curve Point's Right Tangent"));
+	undo_redo->add_do_method(*curve, "set_point_right_tangent", in_index, in_tangent_arg);
+	undo_redo->add_do_method(this, "set_selected_index", in_index);
+	undo_redo->add_undo_method(*curve, "set_point_right_tangent", in_index, initial_grab_right_tangent);
+	undo_redo->add_undo_method(this, "set_selected_index", in_index);
+	undo_redo->commit_action();
 }
 
-float CurveEdit::_grid_value(int in_row) const {
-	return curve->get_min_value() + in_row * (curve->get_value_range() / GRID_ROWS);
+void CurveEdit::toggle_linear(int in_index, TangentIndex in_tangent_arg) {
+	RETURN_IF(curve.is_null());
+	RETURN_IF_BAD_INDEX_MSG(in_index, curve->get_point_count(), "Curve point is out of bounds.");
+
+	if (in_tangent_arg == TANGENT_NONE) {
+		return;
+	}
+
+	EditorUndoRedoManager *undo_redo = EditorUndoRedoManager::get_singleton();
+	undo_redo->create_action(TTR("Toggle Linear Curve Point's Tangent"));
+
+	Curve::TangentMode prev_mode = (in_tangent_arg == TANGENT_LEFT) ? curve->get_point_left_mode(in_index) : curve->get_point_right_mode(in_index);
+	Curve::TangentMode mode = (prev_mode == Curve::TANGENT_LINEAR) ? Curve::TANGENT_FREE : Curve::TANGENT_LINEAR;
+	float prev_angle = (in_tangent_arg == TANGENT_LEFT) ? curve->get_point_left_tangent(in_index) : curve->get_point_right_tangent(in_index);
+
+	// Add different methods in the UndoRedo based on the tangent passed.
+	if (in_tangent_arg == TANGENT_LEFT) {
+		undo_redo->add_do_method(*curve, "set_point_left_mode", in_index, mode);
+		undo_redo->add_undo_method(*curve, "set_point_left_mode", in_index, prev_mode);
+		undo_redo->add_undo_method(*curve, "set_point_left_tangent", in_index, prev_angle);
+	} else {
+		undo_redo->add_do_method(*curve, "set_point_right_mode", in_index, mode);
+		undo_redo->add_undo_method(*curve, "set_point_right_mode", in_index, prev_mode);
+		undo_redo->add_undo_method(*curve, "set_point_right_tangent", in_index, prev_angle);
+	}
+
+	undo_redo->commit_action();
 }
 
-// Leaves a margin of one line of text around the curve's domain and value range.
-void CurveEdit::_update_view_transform() {
-	const Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-	const int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
+void CurveEdit::set_selected_index(int in_index) {
+	if (in_index != selected_index) {
+		selected_index = in_index;
+		queue_redraw();
+	}
+}
+
+void CurveEdit::update_view_transform() {
+	Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
+	int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
+
 	const real_t margin = font->get_height(font_size) + 2 * EDSCALE;
 
-	const Vector2 low(curve->get_min_domain(), curve->get_min_value());
-	const Vector2 span(curve->get_domain_range(), curve->get_value_range());
-	const Vector2 scale = (get_size() - Size2(margin, margin) * 2) / span;
+	float min_x = curve.is_valid() ? curve->get_min_domain() : 0.0;
+	float max_x = curve.is_valid() ? curve->get_max_domain() : 1.0;
+	float min_y = curve.is_valid() ? curve->get_min_value() : 0.0;
+	float max_y = curve.is_valid() ? curve->get_max_value() : 1.0;
 
-	Transform2D world;
-	world.translate_local(-low - Vector2(0, span.y));
-	world.scale(Vector2(scale.x, -scale.y));
-	Transform2D view;
-	view.translate_local(Vector2(margin, margin));
-	_world_to_view = view * world;
+	const Rect2 world_rect = Rect2(min_x, min_y, max_x - min_x, max_y - min_y);
+	const Size2 view_margin(margin, margin);
+	const Size2 view_size = get_size() - view_margin * 2;
+	const Vector2 scale = view_size / world_rect.size;
+
+	Transform2D world_trans;
+	world_trans.translate_local(-world_rect.position - Vector2(0, world_rect.size.y));
+	world_trans.scale(Vector2(scale.x, -scale.y));
+
+	Transform2D view_trans;
+	view_trans.translate_local(view_margin);
+
+	_world_to_view = view_trans * world_trans;
+}
+
+Vector2 CurveEdit::get_tangent_view_pos(int in_index, TangentIndex in_tangent_arg) const {
+	Vector2 dir;
+	if (in_tangent_arg == TANGENT_LEFT) {
+		dir = -Vector2(1, curve->get_point_left_tangent(in_index));
+	} else {
+		dir = Vector2(1, curve->get_point_right_tangent(in_index));
+	}
+
+	Vector2 point_pos = curve->get_point_position(in_index);
+	Vector2 point_view_pos = get_view_pos(point_pos);
+	Vector2 control_view_pos = get_view_pos(point_pos + dir);
+
+	Vector2 distance_from_point = tangent_length * (control_view_pos - point_view_pos).normalized();
+	Vector2 tangent_view_pos = point_view_pos + distance_from_point;
+
+	// Since the tangent is long, it might slip outside of the area of the editor for points close to the domain/range boundaries.
+	// The code below shrinks the tangent control by up to 50% so it always stays inside the editor for points within the bounds.
+	float fraction_inside = 1.0;
+	if (distance_from_point.x != 0.0) {
+		fraction_inside = MIN(fraction_inside, ((distance_from_point.x > 0 ? get_rect().size.x : 0) - point_view_pos.x) / distance_from_point.x);
+	}
+	if (distance_from_point.y != 0.0) {
+		fraction_inside = MIN(fraction_inside, ((distance_from_point.y > 0 ? get_rect().size.y : 0) - point_view_pos.y) / distance_from_point.y);
+	}
+
+	if (fraction_inside < 1.0 && fraction_inside > 0.5) {
+		tangent_view_pos = point_view_pos + distance_from_point * fraction_inside;
+	}
+
+	return tangent_view_pos;
+}
+
+Vector2 CurveEdit::get_view_pos(const Vector2 &in_world_pos) const {
+	return _world_to_view.xform(in_world_pos);
+}
+
+Vector2 CurveEdit::get_world_pos(const Vector2 &in_view_pos) const {
+	return _world_to_view.affine_inverse().xform(in_view_pos);
+}
+
+// Uses non-baked points, but takes advantage of ordered iteration to be faster.
+void CurveEdit::plot_curve_accurate(float in_step_arg, const Color &in_line_color, const Color &in_edge_line_color) {
+	const real_t min_x = curve->get_min_domain();
+	const real_t max_x = curve->get_max_domain();
+	if (curve->get_point_count() <= 1) { // Draw single line through entire plot.
+		real_t y = curve->sample(0);
+		draw_line(get_view_pos(Vector2(min_x, y)) + Vector2(0.5, 0), get_view_pos(Vector2(max_x, y)) - Vector2(1.5, 0), in_line_color, LINE_WIDTH, true);
+		return;
+	}
+
+	Vector2 first_point = curve->get_point_position(0);
+	Vector2 last_point = curve->get_point_position(curve->get_point_count() - 1);
+
+	// Transform pixels-per-step into curve domain. Only works for non-rotated transforms.
+	const float world_step_size = in_step_arg / _world_to_view.get_scale().x;
+
+	// Edge lines.
+	draw_line(get_view_pos(Vector2(min_x, first_point.y)) + Vector2(0.5, 0), get_view_pos(first_point), in_edge_line_color, LINE_WIDTH, true);
+	draw_line(get_view_pos(last_point), get_view_pos(Vector2(max_x, last_point.y)) - Vector2(1.5, 0), in_edge_line_color, LINE_WIDTH, true);
+
+	// Draw section by section, so that we get maximum precision near points.
+	// It's an accurate representation, but slower than using the baked one.
+	for (int i = 1; i < curve->get_point_count(); ++i) {
+		Vector2 a = curve->get_point_position(i - 1);
+		Vector2 b = curve->get_point_position(i);
+
+		Vector2 pos = a;
+		Vector2 prev_pos = a;
+
+		float samples = (b.x - a.x) / world_step_size;
+
+		for (int j = 1; j < samples; j++) {
+			float x = j * world_step_size;
+			pos.x = a.x + x;
+			pos.y = curve->sample_local_nocheck(i - 1, x);
+			draw_line(get_view_pos(prev_pos), get_view_pos(pos), in_line_color, LINE_WIDTH, true);
+			prev_pos = pos;
+		}
+
+		draw_line(get_view_pos(prev_pos), get_view_pos(b), in_line_color, LINE_WIDTH, true);
+	}
 }
 
 void CurveEdit::_redraw() {
 	if (curve.is_null()) {
 		return;
 	}
-	_update_view_transform();
 
-	draw_style_box(get_theme_stylebox(SCENE_NAME(panel), CACHED_NAME("Tree")), Rect2(Point2(), get_rect().size));
+	update_view_transform();
+
+	// Draw background.
+
+	Vector2 view_size = get_rect().size;
+	draw_style_box(get_theme_stylebox(SCENE_NAME(panel), CACHED_NAME("Tree")), Rect2(Point2(), view_size));
+
+	// Draw primary grid.
 	draw_set_transform_matrix(_world_to_view);
-	_draw_grid();
+
+	Vector2 min_edge = get_world_pos(Vector2(0, view_size.y));
+	Vector2 max_edge = get_world_pos(Vector2(view_size.x, 0));
+
+	const Color grid_color_primary = get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.25);
+	const Color grid_color = get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor)) * Color(1, 1, 1, 0.1);
+
+	const Vector2i grid_steps = Vector2i(4, 2);
+	const Vector2 step_size = Vector2(curve->get_domain_range(), curve->get_value_range()) / grid_steps;
+
+	draw_line(Vector2(min_edge.x, curve->get_min_value()), Vector2(max_edge.x, curve->get_min_value()), grid_color_primary);
+	draw_line(Vector2(max_edge.x, curve->get_max_value()), Vector2(min_edge.x, curve->get_max_value()), grid_color_primary);
+	draw_line(Vector2(curve->get_min_domain(), min_edge.y), Vector2(curve->get_min_domain(), max_edge.y), grid_color_primary);
+	draw_line(Vector2(curve->get_max_domain(), max_edge.y), Vector2(curve->get_max_domain(), min_edge.y), grid_color_primary);
+
+	for (int i = 1; i < grid_steps.x; i++) {
+		real_t x = curve->get_min_domain() + i * step_size.x;
+		draw_line(Vector2(x, min_edge.y), Vector2(x, max_edge.y), grid_color);
+	}
+
+	for (int i = 1; i < grid_steps.y; i++) {
+		real_t y = curve->get_min_value() + i * step_size.y;
+		draw_line(Vector2(min_edge.x, y), Vector2(max_edge.x, y), grid_color);
+	}
+
+	// Draw number markings.
 	draw_set_transform_matrix(Transform2D());
-	_draw_grid_labels();
 
-	const Color color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
-	_draw_curve(color);
-	_draw_points(color);
+	Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
+	int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
+	float font_height = font->get_height(font_size);
+	Color text_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
+
+	int pad = Math::round(2 * EDSCALE);
+
+	for (int i = 0; i <= grid_steps.x; ++i) {
+		real_t x = curve->get_min_domain() + i * step_size.x;
+		draw_string(font, get_view_pos(Vector2(x, curve->get_min_value())) + Vector2(pad, font_height - pad), String::num(x, 2), HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, text_color);
+	}
+
+	for (int i = 0; i <= grid_steps.y; ++i) {
+		real_t y = curve->get_min_value() + i * step_size.y;
+		draw_string(font, get_view_pos(Vector2(curve->get_min_domain(), y)) + Vector2(pad, -pad), String::num(y, 2), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color);
+	}
+
+	// Draw curve in view coordinates. Curve world-to-view point conversion happens in plot_curve_accurate().
+
+	const Color line_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
+	const Color edge_line_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor)) * Color(1, 1, 1, 0.75);
+
+	plot_curve_accurate(STEP_SIZE, line_color, edge_line_color);
+
+	// Draw points, except for the selected one.
+
+	bool shift_pressed = Input::get_singleton()->is_key_pressed(Key::SHIFT);
+
+	const Color point_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
+
+	for (int i = 0; i < curve->get_point_count(); ++i) {
+		Vector2 pos = get_view_pos(curve->get_point_position(i));
+		if (selected_index != i) {
+			draw_rect(Rect2(pos, Vector2(0, 0)).grow(point_radius), point_color);
+		}
+		if (hovered_index == i && hovered_tangent_index == TANGENT_NONE) {
+			draw_rect(Rect2(pos, Vector2(0, 0)).grow(hover_radius - Math::round(3 * EDSCALE)), line_color, false, Math::round(1 * EDSCALE));
+		}
+	}
+
+	// Draw selected point and its tangents.
+
 	if (selected_index >= 0) {
-		_draw_selection(color);
-		_draw_readout();
-	}
+		const Vector2 point_pos = curve->get_point_position(selected_index);
+		const Color selected_point_color = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
 
-	draw_set_transform_matrix(_world_to_view);
-	_draw_drag_guides(color);
-}
+		// Draw tangents if not dragging a point, or if holding a point without having moved it yet.
+		if (grabbing == GRAB_NONE || initial_grab_pos == point_pos || selected_tangent_index != TANGENT_NONE) {
+			const Color selected_tangent_color = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor)).darkened(0.25);
+			const Color tangent_color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor)).darkened(0.25);
 
-void CurveEdit::_draw_grid() {
-	const Color mono = get_theme_color(CACHED_NAME("mono_color"), EditorStringName(Editor));
-	const Color frame = mono * Color(1, 1, 1, 0.25);
-	const Color inner = mono * Color(1, 1, 1, 0.1);
-	const Vector2 low = get_world_pos(Vector2(0, get_rect().size.y));
-	const Vector2 high = get_world_pos(Vector2(get_rect().size.x, 0));
+			if (selected_index != 0) {
+				Vector2 control_pos = get_tangent_view_pos(selected_index, TANGENT_LEFT);
+				Color left_tangent_color = (selected_tangent_index == TANGENT_LEFT) ? selected_tangent_color : tangent_color;
 
-	// A frame around the curve's range, then the lines that divide it.
-	draw_line(Vector2(low.x, curve->get_min_value()), Vector2(high.x, curve->get_min_value()), frame);
-	draw_line(Vector2(high.x, curve->get_max_value()), Vector2(low.x, curve->get_max_value()), frame);
-	draw_line(Vector2(curve->get_min_domain(), low.y), Vector2(curve->get_min_domain(), high.y), frame);
-	draw_line(Vector2(curve->get_max_domain(), high.y), Vector2(curve->get_max_domain(), low.y), frame);
+				draw_line(get_view_pos(point_pos), control_pos, left_tangent_color, 0.5 * EDSCALE, true);
+				// Square for linear mode, circle otherwise.
+				if (curve->get_point_left_mode(selected_index) == Curve::TANGENT_FREE) {
+					draw_circle(control_pos, tangent_radius, left_tangent_color);
+				} else {
+					draw_rect(Rect2(control_pos, Vector2(0, 0)).grow(tangent_radius), left_tangent_color);
+				}
+				// Hover indicator.
+				if (hovered_tangent_index == TANGENT_LEFT || (hovered_tangent_index == TANGENT_RIGHT && !shift_pressed && curve->get_point_left_mode(selected_index) != Curve::TANGENT_LINEAR)) {
+					draw_rect(Rect2(control_pos, Vector2(0, 0)).grow(tangent_hover_radius - Math::round(3 * EDSCALE)), tangent_color, false, Math::round(1 * EDSCALE));
+				}
+			}
 
-	for (int i = 1; i < GRID_COLUMNS; i++) {
-		draw_line(Vector2(_grid_offset(i), low.y), Vector2(_grid_offset(i), high.y), inner);
-	}
-	for (int i = 1; i < GRID_ROWS; i++) {
-		draw_line(Vector2(low.x, _grid_value(i)), Vector2(high.x, _grid_value(i)), inner);
-	}
-}
+			if (selected_index != curve->get_point_count() - 1) {
+				Vector2 control_pos = get_tangent_view_pos(selected_index, TANGENT_RIGHT);
+				Color right_tangent_color = (selected_tangent_index == TANGENT_RIGHT) ? selected_tangent_color : tangent_color;
 
-// Numbers are drawn untransformed, or they would be stretched.
-void CurveEdit::_draw_grid_labels() {
-	const Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-	const int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-	const float font_height = font->get_height(font_size);
-	const Color color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
-	const int pad = Math::round(2 * EDSCALE);
-
-	for (int i = 0; i <= GRID_COLUMNS; i++) {
-		const real_t x = _grid_offset(i);
-		const Vector2 at = get_view_pos(Vector2(x, curve->get_min_value())) + Vector2(pad, font_height - pad);
-		draw_string(font, at, String::num(x, 2), HORIZONTAL_ALIGNMENT_CENTER, -1, font_size, color);
-	}
-	for (int i = 0; i <= GRID_ROWS; i++) {
-		const real_t y = _grid_value(i);
-		const Vector2 at = get_view_pos(Vector2(curve->get_min_domain(), y)) + Vector2(pad, -pad);
-		draw_string(font, at, String::num(y, 2), HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color);
-	}
-}
-
-void CurveEdit::_draw_curve(const Color &in_color) {
-	const real_t min_x = curve->get_min_domain();
-	const real_t max_x = curve->get_max_domain();
-	const int count = curve->get_point_count();
-	if (count <= 1) {
-		const real_t y = curve->sample(0);
-		draw_line(get_view_pos(Vector2(min_x, y)) + Vector2(0.5, 0), get_view_pos(Vector2(max_x, y)) - Vector2(1.5, 0), in_color, LINE_WIDTH, true);
-		return;
-	}
-	// Fainter flat runs join the ends of the domain to the first and last points.
-	const Color edge_color = in_color * Color(1, 1, 1, 0.75);
-	const Vector2 first = curve->get_point_position(0);
-	const Vector2 last = curve->get_point_position(count - 1);
-	draw_line(get_view_pos(Vector2(min_x, first.y)) + Vector2(0.5, 0), get_view_pos(first), edge_color, LINE_WIDTH, true);
-	draw_line(get_view_pos(last), get_view_pos(Vector2(max_x, last.y)) - Vector2(1.5, 0), edge_color, LINE_WIDTH, true);
-
-	for (int i = 0; i < count - 1; i++) {
-		_draw_section(i, in_color);
-	}
-}
-
-// Samples the section itself, not the baked curve, to stay exact near its points.
-void CurveEdit::_draw_section(int in_index, const Color &in_color) {
-	const Vector2 start = curve->get_point_position(in_index);
-	const Vector2 end = curve->get_point_position(in_index + 1);
-	// Right only while the view is not rotated.
-	const float step = PIXELS_PER_SAMPLE / _world_to_view.get_scale().x;
-	const float samples = (end.x - start.x) / step;
-
-	Vector2 previous = start;
-	for (int i = 1; i < samples; i++) {
-		const float along = i * step;
-		const Vector2 next(start.x + along, curve->sample_local_nocheck(in_index, along));
-		draw_line(get_view_pos(previous), get_view_pos(next), in_color, LINE_WIDTH, true);
-		previous = next;
-	}
-	draw_line(get_view_pos(previous), get_view_pos(end), in_color, LINE_WIDTH, true);
-}
-
-// The selected point is drawn later, over its tangent lines.
-void CurveEdit::_draw_points(const Color &in_color) {
-	for (int i = 0; i < curve->get_point_count(); i++) {
-		const Vector2 at = get_view_pos(curve->get_point_position(i));
-		if (i != selected_index) {
-			draw_rect(Rect2(at, Vector2()).grow(point_radius), in_color);
-		}
-		if (i == hovered_index && hovered_tangent_index == TANGENT_NONE) {
-			_draw_hover_box(at, hover_radius, in_color);
-		}
-	}
-}
-
-void CurveEdit::_draw_hover_box(const Vector2 &in_at, int in_radius, const Color &in_color) {
-	draw_rect(Rect2(in_at, Vector2()).grow(in_radius - Math::round(3 * EDSCALE)), in_color, false, Math::round(1 * EDSCALE));
-}
-
-void CurveEdit::_draw_selection(const Color &in_color) {
-	const Vector2 point = curve->get_point_position(selected_index);
-	const Color accent = get_theme_color(CACHED_NAME("accent_color"), EditorStringName(Editor));
-
-	// A dragged point hides its handles once it has moved.
-	if (grabbing == GRAB_NONE || grab_start.position == point || selected_tangent_index != TANGENT_NONE) {
-		for (int i = 0; i < 2; i++) {
-			if (_has_side(selected_index, TangentIndex(i))) {
-				_draw_handle(TangentIndex(i), in_color.darkened(0.25), accent.darkened(0.25));
+				draw_line(get_view_pos(point_pos), control_pos, right_tangent_color, 0.5 * EDSCALE, true);
+				// Square for linear mode, circle otherwise.
+				if (curve->get_point_right_mode(selected_index) == Curve::TANGENT_FREE) {
+					draw_circle(control_pos, tangent_radius, right_tangent_color);
+				} else {
+					draw_rect(Rect2(control_pos, Vector2(0, 0)).grow(tangent_radius), right_tangent_color);
+				}
+				// Hover indicator.
+				if (hovered_tangent_index == TANGENT_RIGHT || (hovered_tangent_index == TANGENT_LEFT && !shift_pressed && curve->get_point_right_mode(selected_index) != Curve::TANGENT_LINEAR)) {
+					draw_rect(Rect2(control_pos, Vector2(0, 0)).grow(tangent_hover_radius - Math::round(3 * EDSCALE)), tangent_color, false, Math::round(1 * EDSCALE));
+				}
 			}
 		}
-	}
-	draw_rect(Rect2(get_view_pos(point), Vector2()).grow(point_radius), accent);
-}
 
-void CurveEdit::_draw_handle(TangentIndex in_side, const Color &in_idle, const Color &in_active) {
-	const Curve::Point point = curve->get_point(selected_index);
-	const Curve::TangentMode mode = point.*SIDES[in_side].mode;
-	const Vector2 handle = get_tangent_view_pos(selected_index, in_side);
-	const Color color = selected_tangent_index == in_side ? in_active : in_idle;
-
-	draw_line(get_view_pos(point.position), handle, color, 0.5 * EDSCALE, true);
-	// Round for free, square for linear.
-	if (mode == Curve::TANGENT_FREE) {
-		draw_circle(handle, tangent_radius, color);
-	} else {
-		draw_rect(Rect2(handle, Vector2()).grow(tangent_radius), color);
+		draw_rect(Rect2(get_view_pos(point_pos), Vector2(0, 0)).grow(point_radius), selected_point_color);
 	}
-	// Hovering one handle marks the other too when they move together.
-	const bool follows = hovered_tangent_index != TANGENT_NONE && mode != Curve::TANGENT_LINEAR && !Input::get_singleton()->is_key_pressed(Key::SHIFT);
-	if (hovered_tangent_index == in_side || follows) {
-		_draw_hover_box(handle, tangent_hover_radius, in_idle);
-	}
-}
 
-// The line along the top: the handle's angle, a hint, or the point's position.
-void CurveEdit::_draw_readout() {
-	const Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-	const int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-	const Vector2 at(25 * EDSCALE, font->get_height(font_size) - Math::round(2 * EDSCALE));
-	const float width = get_rect().size.x - 50 * EDSCALE;
-	Color color = get_theme_color(SCENE_NAME(font_color), EditorStringName(Editor));
-	const Curve::Point point = curve->get_point(selected_index);
+	// Draw help text.
 
-	if (selected_tangent_index != TANGENT_NONE) {
-		color.a *= 0.8;
-		const real_t slope = point.*SIDES[selected_tangent_index].tangent;
-		const real_t angle = Math::rad_to_deg(Math::atan(selected_tangent_index == TANGENT_LEFT ? -slope : slope));
-		draw_string(font, at, String::num(angle, 1) + String::utf8(" °"), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color);
-		return;
+	if (selected_index > 0 && selected_index < curve->get_point_count() - 1 && selected_tangent_index == TANGENT_NONE && hovered_tangent_index != TANGENT_NONE && !shift_pressed) {
+		float width = view_size.x - 50 * EDSCALE;
+		text_color.a *= 0.4;
+
+		draw_multiline_string(font, Vector2(25 * EDSCALE, font_height - Math::round(2 * EDSCALE)), TTR("Hold Shift to edit tangents individually"), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, -1, text_color);
+
+	} else if (selected_index != -1 && selected_tangent_index == TANGENT_NONE) {
+		const Vector2 point_pos = curve->get_point_position(selected_index);
+		float width = view_size.x - 50 * EDSCALE;
+		text_color.a *= 0.8;
+
+		draw_string(font, Vector2(25 * EDSCALE, font_height - Math::round(2 * EDSCALE)), vformat("(%.2f, %.2f)", point_pos.x, point_pos.y), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, text_color);
+
+	} else if (selected_index != -1 && selected_tangent_index != TANGENT_NONE) {
+		float width = view_size.x - 50 * EDSCALE;
+		text_color.a *= 0.8;
+		real_t theta = Math::rad_to_deg(Math::atan(selected_tangent_index == TANGENT_LEFT ? -1 * curve->get_point_left_tangent(selected_index) : curve->get_point_right_tangent(selected_index)));
+
+		draw_string(font, Vector2(25 * EDSCALE, font_height - Math::round(2 * EDSCALE)), String::num(theta, 1) + String::utf8(" °"), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, text_color);
 	}
-	const bool two_sided = _has_side(selected_index, TANGENT_LEFT) && _has_side(selected_index, TANGENT_RIGHT);
-	if (two_sided && hovered_tangent_index != TANGENT_NONE && !Input::get_singleton()->is_key_pressed(Key::SHIFT)) {
-		color.a *= 0.4;
-		draw_multiline_string(font, at, TTR("Hold Shift to edit tangents individually"), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, -1, color);
-	} else {
-		color.a *= 0.8;
-		draw_string(font, at, vformat("(%.2f, %.2f)", point.position.x, point.position.y), HORIZONTAL_ALIGNMENT_CENTER, width, font_size, color);
+
+	// Draw temporary constraints and snapping axes.
+	draw_set_transform_matrix(_world_to_view);
+
+	if (Input::get_singleton()->is_key_pressed(Key::ALT) && grabbing != GRAB_NONE && selected_tangent_index == TANGENT_NONE) {
+		float prev_point_offset = (selected_index > 0) ? curve->get_point_position(selected_index - 1).x : curve->get_min_domain();
+		float next_point_offset = (selected_index < curve->get_point_count() - 1) ? curve->get_point_position(selected_index + 1).x : curve->get_max_domain();
+
+		draw_line(Vector2(prev_point_offset, curve->get_min_value()), Vector2(prev_point_offset, curve->get_max_value()), Color(point_color, 0.6));
+		draw_line(Vector2(next_point_offset, curve->get_min_value()), Vector2(next_point_offset, curve->get_max_value()), Color(point_color, 0.6));
+	}
+
+	if (shift_pressed && grabbing != GRAB_NONE && selected_tangent_index == TANGENT_NONE) {
+		draw_line(Vector2(initial_grab_pos.x, curve->get_min_value()), Vector2(initial_grab_pos.x, curve->get_max_value()), get_theme_color(CACHED_NAME("axis_x_color"), EditorStringName(Editor)).darkened(0.4));
+		draw_line(Vector2(curve->get_min_domain(), initial_grab_pos.y), Vector2(curve->get_max_domain(), initial_grab_pos.y), get_theme_color(CACHED_NAME("axis_y_color"), EditorStringName(Editor)).darkened(0.4));
 	}
 }
 
-// Shows what Alt and Shift hold a dragged point to.
-void CurveEdit::_draw_drag_guides(const Color &in_color) {
-	if (grabbing == GRAB_NONE || selected_tangent_index != TANGENT_NONE) {
-		return;
-	}
-	const real_t bottom = curve->get_min_value();
-	const real_t top = curve->get_max_value();
-
-	if (Input::get_singleton()->is_key_pressed(Key::ALT)) {
-		const Vector2 neighbors = _neighbor_offsets(0);
-		draw_line(Vector2(neighbors.x, bottom), Vector2(neighbors.x, top), Color(in_color, 0.6));
-		draw_line(Vector2(neighbors.y, bottom), Vector2(neighbors.y, top), Color(in_color, 0.6));
-	}
-	if (Input::get_singleton()->is_key_pressed(Key::SHIFT)) {
-		const Vector2 from = grab_start.position;
-		draw_line(Vector2(from.x, bottom), Vector2(from.x, top), get_theme_color(CACHED_NAME("axis_x_color"), EditorStringName(Editor)).darkened(0.4));
-		draw_line(Vector2(curve->get_min_domain(), from.y), Vector2(curve->get_max_domain(), from.y), get_theme_color(CACHED_NAME("axis_y_color"), EditorStringName(Editor)).darkened(0.4));
-	}
-}
+///////////////////////
 
 const int CurveEditor::DEFAULT_SNAP = 10;
 
-CurveEditor::CurveEditor() {
-	_build_toolbar();
-
-	plot = heap_new(CurveEdit);
-	add_child(plot);
-
-	// Room below the plot that it cannot draw into.
-	bottom_gap = heap_new(Control);
-	bottom_gap->set_custom_minimum_size(Vector2(0, BASE_SPACING));
-	add_child(bottom_gap);
-
-	set_mouse_filter(MOUSE_FILTER_STOP);
-	_on_snap_toggled(false);
-	plot->set_snap_count(DEFAULT_SNAP);
+void CurveEditor::_set_snap_enabled(bool in_enabled) {
+	curve_editor_rect->set_snap_enabled(in_enabled);
+	snap_count_edit->set_visible(in_enabled);
 }
 
-void CurveEditor::_build_toolbar() {
-	HFlowContainer *toolbar = heap_new(HFlowContainer);
-	add_child(toolbar);
+void CurveEditor::_set_snap_count(int in_snap_count) {
+	curve_editor_rect->set_snap_count(CLAMP(in_snap_count, 2, 100));
+}
 
-	snap_toggle = heap_new(Button);
-	snap_toggle->set_toggle_mode(true);
-	snap_toggle->set_tooltip_text(TTR("Toggle Grid Snap"));
-	snap_toggle->connect(SCENE_NAME(toggled), member_callable(this, &CurveEditor::_on_snap_toggled));
-	toolbar->add_child(snap_toggle);
-	toolbar->add_child(heap_new(VSeparator));
-
-	snap_steps = heap_new(EditorSpinSlider);
-	snap_steps->set_accessibility_name(TTRC("Snap Step"));
-	snap_steps->set_custom_minimum_size(Size2(65 * EDSCALE, 0));
-	snap_steps->set_min(2);
-	snap_steps->set_max(100);
-	snap_steps->set_value(DEFAULT_SNAP);
-	snap_steps->connect(SCENE_NAME(value_changed), member_callable(this, &CurveEditor::_on_snap_steps_changed));
-	toolbar->add_child(snap_steps);
-
-	preset_menu = heap_new(MenuButton);
-	preset_menu->set_text(TTR("Presets"));
-	preset_menu->set_switch_on_hover(true);
-	preset_menu->set_h_size_flags(SIZE_EXPAND | SIZE_SHRINK_END);
-	preset_menu->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &CurveEditor::_on_preset_chosen));
-	toolbar->add_child(preset_menu);
+void CurveEditor::_on_preset_item_selected(int in_preset_id) {
+	curve_editor_rect->use_preset(in_preset_id);
 }
 
 void CurveEditor::set_curve(const Ref<Curve> &in_curve) {
-	plot->set_curve(in_curve);
-	if (is_ready()) {
-		_load_snap_settings();
-	}
+	curve_editor_rect->set_curve(in_curve);
 }
 
 void CurveEditor::_notification(int in_what) {
 	switch (in_what) {
-		case NOTIFICATION_START: {
-			_load_snap_settings();
-		} break;
 		case NOTIFICATION_THEME_CHANGED: {
-			_apply_theme();
+			spacing = Math::round(BASE_SPACING * get_theme_default_base_scale());
+			snap_button->set_button_icon(get_editor_theme_icon(CACHED_NAME("SnapGrid")));
+			PopupMenu *p = presets_button->get_popup();
+			p->clear();
+			p->add_icon_item(get_editor_theme_icon(CACHED_NAME("CurveConstant")), TTR("Constant"), CurveEdit::PRESET_CONSTANT);
+			p->add_icon_item(get_editor_theme_icon(CACHED_NAME("CurveLinear")), TTR("Linear"), CurveEdit::PRESET_LINEAR);
+			p->add_icon_item(get_editor_theme_icon(CACHED_NAME("CurveIn")), TTR("Ease In"), CurveEdit::PRESET_EASE_IN);
+			p->add_icon_item(get_editor_theme_icon(CACHED_NAME("CurveOut")), TTR("Ease Out"), CurveEdit::PRESET_EASE_OUT);
+			p->add_icon_item(get_editor_theme_icon(CACHED_NAME("CurveInOut")), TTR("Smoothstep"), CurveEdit::PRESET_SMOOTHSTEP);
 		} break;
-		case NOTIFICATION_RESIZED: {
-			plot->update_minimum_size();
+		case NOTIFICATION_START: {
+			Ref<Curve> curve = curve_editor_rect->get_curve();
+			if (curve.is_valid()) {
+				// Set snapping settings based on the curve's meta.
+				snap_button->set_pressed(curve->get_meta("_snap_enabled", false));
+				snap_count_edit->set_value(curve->get_meta("_snap_count", DEFAULT_SNAP));
+			}
 		} break;
+		case NOTIFICATION_RESIZED:
+			curve_editor_rect->update_minimum_size();
+			break;
 	}
 }
 
-void CurveEditor::_apply_theme() {
-	bottom_gap->set_custom_minimum_size(Vector2(0, Math::round(BASE_SPACING * get_theme_default_base_scale())));
-	snap_toggle->set_button_icon(get_editor_theme_icon(CACHED_NAME("SnapGrid")));
+CurveEditor::CurveEditor() {
+	HFlowContainer *toolbar = heap_new(HFlowContainer);
+	add_child(toolbar);
 
-	// The icon and name of each preset, in the order of their ids.
-	static const char *const presets[CurveEdit::PRESET_COUNT][2] = {
-		{ "CurveConstant", TTRC("Constant") },
-		{ "CurveLinear", TTRC("Linear") },
-		{ "CurveIn", TTRC("Ease In") },
-		{ "CurveOut", TTRC("Ease Out") },
-		{ "CurveInOut", TTRC("Smoothstep") },
-	};
-	PopupMenu *popup = preset_menu->get_popup();
-	popup->clear();
-	for (int i = 0; i < CurveEdit::PRESET_COUNT; i++) {
-		popup->add_icon_item(get_editor_theme_icon(presets[i][0]), TTR(presets[i][1]), i);
-	}
+	snap_button = heap_new(Button);
+	snap_button->set_tooltip_text(TTR("Toggle Grid Snap"));
+	snap_button->set_toggle_mode(true);
+	toolbar->add_child(snap_button);
+	snap_button->connect(SCENE_NAME(toggled), member_callable(this, &CurveEditor::_set_snap_enabled));
+
+	toolbar->add_child(heap_new(VSeparator));
+
+	snap_count_edit = heap_new(EditorSpinSlider);
+	snap_count_edit->set_min(2);
+	snap_count_edit->set_max(100);
+	snap_count_edit->set_accessibility_name(TTRC("Snap Step"));
+	snap_count_edit->set_value(DEFAULT_SNAP);
+	snap_count_edit->set_custom_minimum_size(Size2(65 * EDSCALE, 0));
+	toolbar->add_child(snap_count_edit);
+	snap_count_edit->connect(SCENE_NAME(value_changed), member_callable(this, &CurveEditor::_set_snap_count));
+
+	presets_button = heap_new(MenuButton);
+	presets_button->set_text(TTR("Presets"));
+	presets_button->set_switch_on_hover(true);
+	presets_button->set_h_size_flags(SIZE_EXPAND | SIZE_SHRINK_END);
+	toolbar->add_child(presets_button);
+	presets_button->get_popup()->connect(SCENE_NAME(id_pressed), member_callable(this, &CurveEditor::_on_preset_item_selected));
+
+	curve_editor_rect = heap_new(CurveEdit);
+	add_child(curve_editor_rect);
+
+	// Some empty space below. Not a part of the curve editor so it can't draw in it.
+	Control *empty_space = heap_new(Control);
+	empty_space->set_custom_minimum_size(Vector2(0, spacing));
+	add_child(empty_space);
+
+	set_mouse_filter(MOUSE_FILTER_STOP);
+	_set_snap_enabled(snap_button->is_pressed());
+	_set_snap_count(snap_count_edit->get_value());
 }
 
-// The curve remembers how it was last edited.
-void CurveEditor::_load_snap_settings() {
-	const Ref<Curve> curve = plot->get_curve();
-	if (curve.is_null()) {
-		return;
-	}
-	snap_toggle->set_pressed(curve->get_meta("_snap_enabled", false));
-	snap_steps->set_value(curve->get_meta("_snap_count", DEFAULT_SNAP));
-}
-
-void CurveEditor::_on_snap_toggled(bool in_enabled) {
-	plot->set_snap_enabled(in_enabled);
-	snap_steps->set_visible(in_enabled);
-}
-
-void CurveEditor::_on_snap_steps_changed(int in_steps) {
-	plot->set_snap_count(CLAMP(in_steps, 2, 100));
-}
-
-void CurveEditor::_on_preset_chosen(int in_preset_id) {
-	plot->use_preset(in_preset_id);
-}
+///////////////////////
 
 bool EditorInspectorPluginCurve::can_handle(Object *in_object) {
 	return Object::cast_to<Curve>(in_object) != nullptr;
 }
 
 void EditorInspectorPluginCurve::parse_begin(Object *in_object) {
-	const Ref<Curve> curve = Object::cast_to<Curve>(in_object);
-	RETURN_IF(curve.is_null());
+	Curve *curve = Object::cast_to<Curve>(in_object);
+	RETURN_IF_NULL(curve);
+	Ref<Curve> c(curve);
 
 	CurveEditor *editor = heap_new(CurveEditor);
-	editor->set_curve(curve);
+	editor->set_curve(c);
 	add_custom_control(editor);
 }
 
 CurveEditorPlugin::CurveEditorPlugin() {
-	Ref<EditorInspectorPluginCurve> inspector;
-	inspector.instantiate();
-	add_inspector_plugin(inspector);
+	Ref<EditorInspectorPluginCurve> plugin;
+	plugin.instantiate();
+	add_inspector_plugin(plugin);
+
 	EditorInterface::get_singleton()->get_resource_previewer()->add_preview_generator(heap_new(CurvePreviewGenerator));
 }
+
+///////////////////////
 
 bool CurvePreviewGenerator::handles(const String &in_type_arg) const {
 	return in_type_arg == "Curve";
 }
 
-// The pixel row of the curve at an offset, counted down from the top.
-static int _curve_preview_row(Curve &in_curve, float in_offset, int in_height) {
-	const float share = (in_curve.sample_baked(in_offset) - in_curve.get_min_value()) / in_curve.get_value_range();
-	return CLAMP(in_height - share * in_height, 0, in_height - 1);
-}
-
 Ref<Texture2D> CurvePreviewGenerator::generate(const Ref<Resource> &in_from, const Size2 &in_size_arg, Dictionary &in_metadata) const {
-	const Ref<Curve> curve = in_from;
+	Ref<Curve> curve = in_from;
 	if (curve.is_null()) {
 		return Ref<Texture2D>();
 	}
-	const Ref<Image> image = Image::create_empty(in_size_arg.x, in_size_arg.y, false, Image::FORMAT_RGBA8);
-	const Color color = EditorInterface::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), EditorStringName(Editor));
-	const int width = image->get_width();
-	const int height = image->get_height();
 
-	Point2i previous(0, _curve_preview_row(**curve, curve->get_min_domain(), height));
-	image->set_pixelv(previous, color);
-	for (int x = 1; x < width; x++) {
-		const float offset = static_cast<float>(x) / width * curve->get_domain_range() + curve->get_min_domain();
-		const Point2i next(x, _curve_preview_row(**curve, offset, height));
-		const Vector<Point2i> line = Geometry2D::bresenham_line(previous, next);
-		for (const Point2i &pixel : line) {
-			image->set_pixelv(pixel, color);
+	Ref<Image> img_ref;
+	img_ref.instantiate();
+	Image &im = **img_ref;
+	im.initialize_data(in_size_arg.x, in_size_arg.y, false, Image::FORMAT_RGBA8);
+
+	Color line_color = EditorInterface::get_singleton()->get_editor_theme()->get_color(SCENE_NAME(font_color), EditorStringName(Editor));
+
+	// Set the first pixel of the thumbnail.
+	float v = (curve->sample_baked(curve->get_min_domain()) - curve->get_min_value()) / curve->get_value_range();
+	int y = CLAMP(im.get_height() - v * im.get_height(), 0, im.get_height() - 1);
+	im.set_pixel(0, y, line_color);
+
+	// Plot a line towards the next point.
+	int prev_y = y;
+	for (int x = 1; x < im.get_width(); ++x) {
+		float t = static_cast<float>(x) / im.get_width() * curve->get_domain_range() + curve->get_min_domain();
+		v = (curve->sample_baked(t) - curve->get_min_value()) / curve->get_value_range();
+		y = CLAMP(im.get_height() - v * im.get_height(), 0, im.get_height() - 1);
+
+		Vector<Point2i> points = Geometry2D::bresenham_line(Point2i(x - 1, prev_y), Point2i(x, y));
+		for (Point2i point : points) {
+			im.set_pixelv(point, line_color);
 		}
-		previous = next;
+		prev_y = y;
 	}
-	return ImageTexture::create_from_image(image);
+
+	return ImageTexture::create_from_image(img_ref);
 }

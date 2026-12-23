@@ -7,256 +7,187 @@
 #include "core/object/class_registry.h"
 #include "scene/resources/mesh_tools.h"
 
-static constexpr int SURFACE_CUSTOM_CHANNELS = RenderingSystemEnums::ARRAY_CUSTOM_COUNT;
-static constexpr uint64_t SURFACE_CUSTOM_MASKS[SURFACE_CUSTOM_CHANNELS] = { Mesh::ARRAY_FORMAT_CUSTOM0, Mesh::ARRAY_FORMAT_CUSTOM1, Mesh::ARRAY_FORMAT_CUSTOM2, Mesh::ARRAY_FORMAT_CUSTOM3 };
-static constexpr int SURFACE_CUSTOM_SHIFTS[SURFACE_CUSTOM_CHANNELS] = { Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM2_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM3_SHIFT };
-
-// The packed arrays of one surface, read side by side one vertex at a time.
-struct SurfaceColumns final {
-	Vector<Vector3> positions;
-	Vector<Vector3> normals;
-	Vector<float> tangents;
-	Vector<Color> colors;
-	Vector<Vector2> uvs;
-	Vector<Vector2> uv2s;
-	Vector<int> bones;
-	Vector<float> weights;
-	Vector<float> customs[SURFACE_CUSTOM_CHANNELS];
-
-	explicit SurfaceColumns(const Array &in_arrays);
-
-	[[nodiscard]] bool is_complete() const;
-	uint64_t get_format() const;
-	void read(int in_at, SurfaceTool::Vertex &r_vertex) const;
-
-	int get_influences() const { return bones.is_empty() || weights.is_empty() ? 0 : bones.size() / positions.size(); }
-	// An empty column is absent. Any other needs `in_width` values for each vertex.
-	bool covers(int64_t in_size, int in_width) const { return in_size == 0 || in_size >= int64_t(positions.size()) * in_width; }
-};
-
-SurfaceColumns::SurfaceColumns(const Array &in_arrays) {
-	positions = in_arrays[RenderingSystemEnums::ARRAY_VERTEX];
-	normals = in_arrays[RenderingSystemEnums::ARRAY_NORMAL];
-	tangents = in_arrays[RenderingSystemEnums::ARRAY_TANGENT];
-	colors = in_arrays[RenderingSystemEnums::ARRAY_COLOR];
-	uvs = in_arrays[RenderingSystemEnums::ARRAY_TEX_UV];
-	uv2s = in_arrays[RenderingSystemEnums::ARRAY_TEX_UV2];
-	bones = in_arrays[RenderingSystemEnums::ARRAY_BONES];
-	weights = in_arrays[RenderingSystemEnums::ARRAY_WEIGHTS];
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		const Variant &column = in_arrays[RenderingSystemEnums::ARRAY_CUSTOM0 + i];
-		CONTINUE_IF_MSG(column.get_type() == Variant::PACKED_BYTE_ARRAY, "Extracting Byte/Half formats is not supported");
-		if (column.get_type() == Variant::PACKED_FLOAT32_ARRAY) {
-			customs[i] = column;
-		}
-	}
-}
-
-bool SurfaceColumns::is_complete() const {
-	const bool attributes = covers(normals.size(), 1) && covers(tangents.size(), 4) && covers(colors.size(), 1) && covers(uvs.size(), 1) && covers(uv2s.size(), 1);
-	const bool skin = bones.is_empty() || weights.is_empty() || (get_influences() > 0 && covers(weights.size(), get_influences()));
-	for (const Vector<float> &custom : customs) {
-		// A color holds four components at most.
-		if (!covers(custom.size(), 1) || custom.size() / positions.size() > 4) {
-			return false;
-		}
-	}
-	return attributes && skin;
-}
-
-uint64_t SurfaceColumns::get_format() const {
-	uint64_t found = RenderingSystemEnums::ARRAY_FORMAT_VERTEX;
-	found |= normals.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_NORMAL);
-	found |= tangents.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_TANGENT);
-	found |= colors.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_COLOR);
-	found |= uvs.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_TEX_UV);
-	found |= uv2s.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_TEX_UV2);
-	found |= weights.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_WEIGHTS);
-	found |= bones.is_empty() || weights.is_empty() ? 0 : uint64_t(RenderingSystemEnums::ARRAY_FORMAT_BONES);
-	found |= get_influences() == 8 ? uint64_t(RenderingSystemEnums::ARRAY_FLAG_USE_8_BONE_WEIGHTS) : 0;
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		const int width = customs[i].size() / positions.size();
-		if (width > 0) {
-			// The float formats are in order of width, starting at one.
-			found |= SURFACE_CUSTOM_MASKS[i] | (uint64_t(SurfaceTool::CUSTOM_R_FLOAT + width - 1) << SURFACE_CUSTOM_SHIFTS[i]);
-		}
-	}
-	return found;
-}
-
-void SurfaceColumns::read(int in_at, SurfaceTool::Vertex &r_vertex) const {
-	r_vertex.vertex = positions[in_at];
-	r_vertex.normal = normals.is_empty() ? Vector3() : normals[in_at];
-	r_vertex.color = colors.is_empty() ? Color() : colors[in_at];
-	r_vertex.uv = uvs.is_empty() ? Vector2() : uvs[in_at];
-	r_vertex.uv2 = uv2s.is_empty() ? Vector2() : uv2s[in_at];
-	if (!tangents.is_empty()) {
-		const float *tangent = tangents.ptr() + in_at * 4;
-		r_vertex.tangent = Vector4(tangent[0], tangent[1], tangent[2], tangent[3]);
-	}
-	const int influences = get_influences();
-	if (influences > 0) {
-		r_vertex.bones = bones.slice(in_at * influences, (in_at + 1) * influences);
-		r_vertex.weights = weights.slice(in_at * influences, (in_at + 1) * influences);
-	}
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		const int width = customs[i].size() / positions.size();
-		for (int k = 0; k < width; k++) {
-			r_vertex.custom[i][k] = customs[i][in_at * width + k];
-		}
-	}
-}
-
-// The vertices and indices of one surface's arrays, and the format they imply.
-static uint64_t _read_surface_arrays(const Array &in_arrays, LocalVector<SurfaceTool::Vertex> &out_vertices, LocalVector<int> &out_indices) {
-	uint64_t found = 0;
-	SurfaceTool::create_vertex_array_from_arrays(in_arrays, out_vertices, &found);
-	RETURN_VALUE_IF(out_vertices.is_empty(), 0);
-
-	out_indices.clear();
-	const Vector<int> indices = in_arrays[RenderingSystemEnums::ARRAY_INDEX];
-	for (const int index : indices) {
-		out_indices.push_back(index);
-	}
-	return indices.is_empty() ? found : found | RenderingSystemEnums::ARRAY_FORMAT_INDEX;
-}
-
-struct SurfaceInfluence final {
-	int bone = 0;
-	float weight = 0.0;
-	// Sorting puts the strongest first.
-	bool operator<(const SurfaceInfluence &in_other) const { return weight > in_other.weight; }
-};
-
-// Keeps the strongest influences and makes them add up to one, or pads with
-// unweighted ones.
-static void _fit_influences(SurfaceTool::Vertex &io_vertex, int in_count) {
-	if (io_vertex.weights.size() <= in_count) {
-		io_vertex.bones.resize_initialized(in_count);
-		io_vertex.weights.resize_initialized(in_count);
-		return;
-	}
-
-	Vector<SurfaceInfluence> influences;
-	for (int i = 0; i < io_vertex.weights.size(); i++) {
-		influences.push_back({ io_vertex.bones[i], io_vertex.weights[i] });
-	}
-	influences.sort();
-	influences.resize(in_count);
-
-	float total = 0.0;
-	for (const SurfaceInfluence &influence : influences) {
-		total += influence.weight;
-	}
-	io_vertex.bones.resize(in_count);
-	io_vertex.weights.resize(in_count);
-	for (int i = 0; i < in_count; i++) {
-		io_vertex.bones.write[i] = influences[i].bone;
-		io_vertex.weights.write[i] = total > 0 ? influences[i].weight / total : 0;
-	}
-}
-
-// A triangle's corners in ascending order, so winding and first corner do not matter.
-static Vector3i _sorted_corners(const int *in_triangle) {
-	Vector3i corners(in_triangle[0], in_triangle[1], in_triangle[2]);
-	if (corners.x > corners.y) {
-		SWAP(corners.x, corners.y);
-	}
-	if (corners.y > corners.z) {
-		SWAP(corners.y, corners.z);
-	}
-	if (corners.x > corners.y) {
-		SWAP(corners.x, corners.y);
-	}
-	return corners;
-}
-
-uint32_t SurfaceTool::TriangleHasher::hash(const int *in_triangle) {
-	return HashMapHasherDefault::hash(_sorted_corners(in_triangle));
-}
-
-bool SurfaceTool::TriangleHasher::compare(const int *in_lhs, const int *in_rhs) {
-	return _sorted_corners(in_lhs) == _sorted_corners(in_rhs);
-}
-
-// Drops triangles that repeat another or that use a vertex twice.
-void SurfaceTool::_drop_repeated_triangles(PackedInt32Array &io_indices) {
-	const int triangles = io_indices.size() / 3;
-	int *indices = io_indices.ptrw();
-	// Keys point at kept triangles, which are never written over again.
-	AHashMap<const int *, bool, TriangleHasher, TriangleHasher> kept;
-	for (int i = 0; i < triangles; i++) {
-		const int *triangle = indices + i * 3;
-		const bool is_flat = triangle[0] == triangle[1] || triangle[1] == triangle[2] || triangle[2] == triangle[0];
-		if (is_flat || kept.has(triangle)) {
-			continue;
-		}
-		int *slot = indices + kept.size() * 3;
-		memmove(slot, triangle, 3 * sizeof(int));
-		kept.insert_new(slot, true);
-	}
-	io_indices.resize(kept.size() * 3);
-}
+#define EQ_VERTEX_DIST 0.00001
 
 void SurfaceTool::strip_mesh_arrays(PackedVector3Array &out_vertices, PackedInt32Array &out_indices) {
-	// Equal positions are welded first, so that triangles compare by index.
-	Vector3 *points = out_vertices.ptrw();
-	uint32_t *corners = reinterpret_cast<uint32_t *>(out_indices.ptrw());
-	const Span<uint8_t> bytes(reinterpret_cast<uint8_t *>(points), out_vertices.size() * sizeof(Vector3));
-	const Span<uint32_t> indices(corners, out_indices.size());
-	LocalVector<uint32_t> remap;
+	Vector<uint32_t> remap;
 	remap.resize(out_vertices.size());
-	const uint32_t unique = MeshTools::generate_vertex_remap(remap.ptr(), indices, bytes, sizeof(Vector3));
-	MeshTools::remap_vertices(reinterpret_cast<uint8_t *>(points), bytes, sizeof(Vector3), remap);
-	MeshTools::remap_indices(corners, indices, remap);
-	out_vertices.resize(unique);
-	_drop_repeated_triangles(out_indices);
+	uint8_t *vertex_bytes = (uint8_t *)out_vertices.ptrw();
+	const Span<uint8_t> vertices(vertex_bytes, out_vertices.size() * sizeof(Vector3));
+	uint32_t *index_words = (uint32_t *)out_indices.ptrw();
+	const Span<uint32_t> indices(index_words, out_indices.size());
+	uint32_t new_vertex_count = MeshTools::generate_vertex_remap(remap.ptrw(), indices, vertices, sizeof(Vector3));
+	MeshTools::remap_vertices(vertex_bytes, vertices, sizeof(Vector3), remap);
+	out_vertices.resize(new_vertex_count);
+	MeshTools::remap_indices(index_words, indices, remap);
+
+	AHashMap<const int *, bool, TriangleHasher, TriangleHasher> found_triangles;
+	int *idx_ptr = out_indices.ptrw();
+
+	int filtered_indices_count = 0;
+	for (int i = 0; i < out_indices.size() / 3; i++) {
+		const int *tri = idx_ptr + (i * 3);
+
+		if (tri[0] == tri[1] || tri[1] == tri[2] || tri[2] == tri[0]) {
+			continue;
+		}
+
+		if (found_triangles.has(tri)) {
+			continue;
+		}
+
+		if (i != filtered_indices_count) {
+			memcpy(idx_ptr + (filtered_indices_count * 3), tri, sizeof(int) * 3);
+		}
+
+		found_triangles.insert_new(tri, true);
+		filtered_indices_count++;
+	}
+	out_indices.resize(filtered_indices_count * 3);
 }
 
 bool SurfaceTool::Vertex::operator==(const Vertex &in_vertex) const {
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
+	if (vertex != in_vertex.vertex) {
+		return false;
+	}
+
+	if (uv != in_vertex.uv) {
+		return false;
+	}
+
+	if (uv2 != in_vertex.uv2) {
+		return false;
+	}
+
+	if (normal != in_vertex.normal) {
+		return false;
+	}
+
+	if (tangent != in_vertex.tangent) {
+		return false;
+	}
+
+	if (color != in_vertex.color) {
+		return false;
+	}
+
+	if (bones.size() != in_vertex.bones.size()) {
+		return false;
+	}
+
+	for (int i = 0; i < bones.size(); i++) {
+		if (bones[i] != in_vertex.bones[i]) {
+			return false;
+		}
+	}
+
+	for (int i = 0; i < weights.size(); i++) {
+		if (weights[i] != in_vertex.weights[i]) {
+			return false;
+		}
+	}
+
+	for (int i = 0; i < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; i++) {
 		if (custom[i] != in_vertex.custom[i]) {
 			return false;
 		}
 	}
-	const bool shape = vertex == in_vertex.vertex && normal == in_vertex.normal && tangent == in_vertex.tangent && smooth_group == in_vertex.smooth_group;
-	const bool surface = color == in_vertex.color && uv == in_vertex.uv && uv2 == in_vertex.uv2;
-	return shape && surface && bones == in_vertex.bones && weights == in_vertex.weights;
-}
 
-template <typename T>
-static uint32_t _hash_vertex_member(const T &in_member, uint32_t in_hash) {
-	return hash_murmur3_buffer(&in_member, sizeof(T), in_hash);
+	if (smooth_group != in_vertex.smooth_group) {
+		return false;
+	}
+
+	return true;
 }
 
 uint32_t SurfaceTool::VertexHasher::hash(const Vertex &in_vtx) {
-	// Members are hashed one by one. With double precision the padding between
-	// them holds unset bytes.
-	uint32_t h = hash_murmur3_buffer(in_vtx.bones.ptr(), in_vtx.bones.size() * sizeof(int));
-	h = hash_murmur3_buffer(in_vtx.weights.ptr(), in_vtx.weights.size() * sizeof(float), h);
-	h = _hash_vertex_member(in_vtx.vertex, h);
-	h = _hash_vertex_member(in_vtx.normal, h);
-	h = _hash_vertex_member(in_vtx.tangent, h);
-	h = _hash_vertex_member(in_vtx.uv, h);
-	h = _hash_vertex_member(in_vtx.uv2, h);
-	h = _hash_vertex_member(in_vtx.color, h);
-	h = _hash_vertex_member(in_vtx.custom, h);
-	return hash_fmix32(hash_murmur3_one_32(in_vtx.smooth_group, h));
+	uint32_t h = hash_djb2_buffer((const uint8_t *)in_vtx.bones.ptr(), in_vtx.bones.size() * sizeof(int));
+	h = hash_djb2_buffer((const uint8_t *)in_vtx.weights.ptr(), in_vtx.weights.size() * sizeof(float), h);
+
+	// Each member is hashed alone. With double precision the members leave padding between them, and its bytes are not set.
+	h = hash_murmur3_one_32(in_vtx.smooth_group, h);
+	h = hash_murmur3_buffer(&in_vtx.color, sizeof(in_vtx.color), h);
+	h = hash_murmur3_buffer(&in_vtx.normal, sizeof(in_vtx.normal), h);
+	h = hash_murmur3_buffer(&in_vtx.tangent, sizeof(in_vtx.tangent), h);
+	h = hash_murmur3_buffer(&in_vtx.uv, sizeof(in_vtx.uv), h);
+	h = hash_murmur3_buffer(&in_vtx.uv2, sizeof(in_vtx.uv2), h);
+	h = hash_murmur3_buffer(in_vtx.custom, sizeof(in_vtx.custom), h);
+	h = hash_murmur3_buffer(&in_vtx.vertex, sizeof(in_vtx.vertex), h);
+	return h;
 }
 
 bool SurfaceTool::SmoothGroupVertex::operator==(const SmoothGroupVertex &in_vertex) const {
-	return vertex == in_vertex.vertex && smooth_group == in_vertex.smooth_group;
+	if (vertex != in_vertex.vertex) {
+		return false;
+	}
+
+	if (smooth_group != in_vertex.smooth_group) {
+		return false;
+	}
+
+	return true;
 }
 
 uint32_t SurfaceTool::SmoothGroupVertexHasher::hash(const SmoothGroupVertex &in_vtx) {
-	return hash_fmix32(hash_murmur3_one_32(in_vtx.smooth_group, HashMapHasherDefault::hash(in_vtx.vertex)));
+	uint32_t h = HashMapHasherDefault::hash(in_vtx.vertex);
+	h = hash_murmur3_one_32(in_vtx.smooth_group, h);
+	h = hash_fmix32(h);
+	return h;
+}
+
+uint32_t SurfaceTool::TriangleHasher::hash(const int *in_triangle) {
+	int t0 = in_triangle[0];
+	int t1 = in_triangle[1];
+	int t2 = in_triangle[2];
+
+	if (t0 > t1) {
+		SWAP(t0, t1);
+	}
+	if (t1 > t2) {
+		SWAP(t1, t2);
+	}
+	if (t0 > t1) {
+		SWAP(t0, t1);
+	}
+
+	return (t0 * 73856093) ^ (t1 * 19349663) ^ (t2 * 83492791);
+}
+
+bool SurfaceTool::TriangleHasher::compare(const int *in_lhs, const int *in_rhs) {
+	int r0 = in_rhs[0];
+	int r1 = in_rhs[1];
+	int r2 = in_rhs[2];
+
+	if (r0 > r1) {
+		SWAP(r0, r1);
+	}
+	if (r1 > r2) {
+		SWAP(r1, r2);
+	}
+	if (r0 > r1) {
+		SWAP(r0, r1);
+	}
+
+	int l0 = in_lhs[0];
+	int l1 = in_lhs[1];
+	int l2 = in_lhs[2];
+
+	if (l0 > l1) {
+		SWAP(l0, l1);
+	}
+	if (l1 > l2) {
+		SWAP(l1, l2);
+	}
+	if (l0 > l1) {
+		SWAP(l0, l1);
+	}
+
+	return l0 == r0 && l1 == r1 && l2 == r2;
 }
 
 void SurfaceTool::begin(Mesh::PrimitiveType in_primitive) {
-	// The weight count is chosen before the surface starts, so it outlives the reset.
-	const SkinWeightCount chosen = skin_weights;
 	clear();
-	skin_weights = chosen;
+
 	primitive = in_primitive;
 	begun = true;
 	first = true;
@@ -265,94 +196,146 @@ void SurfaceTool::begin(Mesh::PrimitiveType in_primitive) {
 void SurfaceTool::add_vertex(const Vector3 &in_vertex) {
 	RETURN_IF(!begun);
 
-	Vertex added;
-	added.vertex = in_vertex;
-	added.normal = last_normal;
-	added.tangent = last_tangent;
-	added.color = last_color;
-	added.uv = last_uv;
-	added.uv2 = last_uv2;
-	added.bones = last_bones;
-	added.weights = last_weights;
-	added.smooth_group = last_smooth_group;
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		added.custom[i] = last_custom[i];
+	Vertex vtx;
+	vtx.vertex = in_vertex;
+	vtx.color = last_color;
+	vtx.normal = last_normal;
+	vtx.uv = last_uv;
+	vtx.uv2 = last_uv2;
+	vtx.weights = last_weights;
+	vtx.bones = last_bones;
+	vtx.tangent = last_tangent;
+	vtx.smooth_group = last_smooth_group;
+
+	for (int i = 0; i < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; i++) {
+		vtx.custom[i] = last_custom[i];
 	}
 
-	if (format & (Mesh::ARRAY_FORMAT_BONES | Mesh::ARRAY_FORMAT_WEIGHTS)) {
-		const int count = _get_influence_count();
-		if (added.weights.size() != count || added.bones.size() != count) {
-			RETURN_IF(added.weights.size() != added.bones.size());
-			_fit_influences(added, count);
+	const int expected_vertices = skin_weights == SKIN_8_WEIGHTS ? 8 : 4;
+
+	if ((format & Mesh::ARRAY_FORMAT_WEIGHTS || format & Mesh::ARRAY_FORMAT_BONES) && (vtx.weights.size() != expected_vertices || vtx.bones.size() != expected_vertices)) {
+		//ensure vertices are the expected amount
+		RETURN_IF(vtx.weights.size() != vtx.bones.size());
+		if (vtx.weights.size() < expected_vertices) {
+			//less than required, fill
+			for (int i = vtx.weights.size(); i < expected_vertices; i++) {
+				vtx.weights.push_back(0);
+				vtx.bones.push_back(0);
+			}
+		} else if (vtx.weights.size() > expected_vertices) {
+			//more than required, sort, cap and normalize.
+			Vector<WeightSort> weights;
+			for (int i = 0; i < vtx.weights.size(); i++) {
+				WeightSort ws;
+				ws.index = vtx.bones[i];
+				ws.weight = vtx.weights[i];
+				weights.push_back(ws);
+			}
+
+			//sort
+			weights.sort();
+			//cap
+			weights.resize(expected_vertices);
+			//renormalize
+			float total = 0.0;
+			for (int i = 0; i < expected_vertices; i++) {
+				total += weights[i].weight;
+			}
+
+			vtx.weights.resize(expected_vertices);
+			vtx.bones.resize(expected_vertices);
+
+			for (int i = 0; i < expected_vertices; i++) {
+				if (total > 0) {
+					vtx.weights.write[i] = weights[i].weight / total;
+				} else {
+					vtx.weights.write[i] = 0;
+				}
+				vtx.bones.write[i] = weights[i].index;
+			}
 		}
 	}
 
-	vertex_array.push_back(added);
+	vertex_array.push_back(vtx);
 	first = false;
+
 	format |= Mesh::ARRAY_FORMAT_VERTEX;
 }
 
-// An attribute joins the surface with its first vertex. Later ones only change it.
-bool SurfaceTool::_accepts(uint64_t in_attribute) const {
-	return begun && (first || (format & in_attribute));
-}
-
 void SurfaceTool::set_color(Color in_color) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_COLOR));
+	RETURN_IF(!begun);
+
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_COLOR));
+
 	format |= Mesh::ARRAY_FORMAT_COLOR;
 	last_color = in_color;
 }
 
 void SurfaceTool::set_normal(const Vector3 &in_normal) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_NORMAL));
+	RETURN_IF(!begun);
+
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_NORMAL));
+
 	format |= Mesh::ARRAY_FORMAT_NORMAL;
 	last_normal = in_normal;
 }
 
 void SurfaceTool::set_tangent(const Plane &in_tangent_arg) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_TANGENT));
+	RETURN_IF(!begun);
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_TANGENT));
+
 	format |= Mesh::ARRAY_FORMAT_TANGENT;
-	const Vector3 &axis = in_tangent_arg.normal;
-	last_tangent = Vector4(axis.x, axis.y, axis.z, in_tangent_arg.d);
+	last_tangent = Vector4(in_tangent_arg.normal.x, in_tangent_arg.normal.y, in_tangent_arg.normal.z, in_tangent_arg.d);
 }
 
 void SurfaceTool::set_uv(const Vector2 &in_uv) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_TEX_UV));
+	RETURN_IF(!begun);
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_TEX_UV));
+
 	format |= Mesh::ARRAY_FORMAT_TEX_UV;
 	last_uv = in_uv;
 }
 
 void SurfaceTool::set_uv2(const Vector2 &in_uv2) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_TEX_UV2));
+	RETURN_IF(!begun);
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_TEX_UV2));
+
 	format |= Mesh::ARRAY_FORMAT_TEX_UV2;
 	last_uv2 = in_uv2;
 }
 
 void SurfaceTool::set_custom(int in_channel_index, const Color &in_custom) {
-	RETURN_IF_BAD_INDEX(in_channel_index, SURFACE_CUSTOM_CHANNELS);
+	RETURN_IF_BAD_INDEX(in_channel_index, RenderingSystemEnums::ARRAY_CUSTOM_COUNT);
+	RETURN_IF(!begun);
 	RETURN_IF(last_custom_format[in_channel_index] == CUSTOM_MAX);
-	RETURN_IF(!_accepts(SURFACE_CUSTOM_MASKS[in_channel_index]));
-	format |= SURFACE_CUSTOM_MASKS[in_channel_index];
+	static const uint32_t mask[RenderingSystemEnums::ARRAY_CUSTOM_COUNT] = { Mesh::ARRAY_FORMAT_CUSTOM0, Mesh::ARRAY_FORMAT_CUSTOM1, Mesh::ARRAY_FORMAT_CUSTOM2, Mesh::ARRAY_FORMAT_CUSTOM3 };
+	RETURN_IF(!first && !(format & mask[in_channel_index]));
+
+	if (first) {
+		format |= mask[in_channel_index];
+	}
 	last_custom[in_channel_index] = in_custom;
 }
 
-int SurfaceTool::_get_influence_count() const {
-	return skin_weights == SKIN_8_WEIGHTS ? 8 : 4;
-}
-
-uint64_t SurfaceTool::_get_skin_flag() const {
-	return skin_weights == SKIN_8_WEIGHTS ? uint64_t(Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS) : 0;
-}
-
 void SurfaceTool::set_bones(const Vector<int> &in_bones) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_BONES));
-	format |= Mesh::ARRAY_FORMAT_BONES | _get_skin_flag();
+	RETURN_IF(!begun);
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_BONES));
+
+	format |= Mesh::ARRAY_FORMAT_BONES;
+	if (skin_weights == SKIN_8_WEIGHTS) {
+		format |= Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS;
+	}
 	last_bones = in_bones;
 }
 
 void SurfaceTool::set_weights(const Vector<float> &in_weights) {
-	RETURN_IF(!_accepts(Mesh::ARRAY_FORMAT_WEIGHTS));
-	format |= Mesh::ARRAY_FORMAT_WEIGHTS | _get_skin_flag();
+	RETURN_IF(!begun);
+	RETURN_IF(!first && !(format & Mesh::ARRAY_FORMAT_WEIGHTS));
+
+	format |= Mesh::ARRAY_FORMAT_WEIGHTS;
+	if (skin_weights == SKIN_8_WEIGHTS) {
+		format |= Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS;
+	}
 	last_weights = in_weights;
 }
 
@@ -369,26 +352,28 @@ void SurfaceTool::add_triangle_fan(const Vector<Vector3> &in_vertices, const Vec
 	RETURN_IF(primitive != Mesh::PRIMITIVE_TRIANGLES);
 	RETURN_IF(in_vertices.size() < 3);
 
-	for (int i = 1; i + 1 < in_vertices.size(); i++) {
-		for (const int corner : { 0, i, i + 1 }) {
-			if (corner < in_colors.size()) {
-				set_color(in_colors[corner]);
-			}
-			if (corner < in_uvs.size()) {
-				set_uv(in_uvs[corner]);
-			}
-			if (corner < in_uv2s.size()) {
-				set_uv2(in_uv2s[corner]);
-			}
-			if (corner < in_normals.size()) {
-				set_normal(in_normals[corner]);
-			}
-			if (corner < in_tangents_arg.size()) {
-				set_tangent(in_tangents_arg[corner]);
-			}
-			add_vertex(in_vertices[corner]);
-		}
+#define ADD_POINT(n) \
+	{ \
+		if (in_colors.size() > n) \
+			set_color(in_colors[n]); \
+		if (in_uvs.size() > n) \
+			set_uv(in_uvs[n]); \
+		if (in_uv2s.size() > n) \
+			set_uv2(in_uv2s[n]); \
+		if (in_normals.size() > n) \
+			set_normal(in_normals[n]); \
+		if (in_tangents_arg.size() > n) \
+			set_tangent(in_tangents_arg[n]); \
+		add_vertex(in_vertices[n]); \
 	}
+
+	for (int i = 0; i < in_vertices.size() - 2; i++) {
+		ADD_POINT(0);
+		ADD_POINT(i + 1);
+		ADD_POINT(i + 2);
+	}
+
+#undef ADD_POINT
 }
 
 void SurfaceTool::add_index(int in_index) {
@@ -399,275 +384,542 @@ void SurfaceTool::add_index(int in_index) {
 	index_array.push_back(in_index);
 }
 
-// One member of every vertex, as the packed array a surface takes.
-template <typename T>
-static Vector<T> _gather_vertex_member(const LocalVector<SurfaceTool::Vertex> &in_vertices, T SurfaceTool::Vertex::*in_member) {
-	Vector<T> values;
-	values.resize(in_vertices.size());
-	T *out = values.ptrw();
-	for (uint32_t i = 0; i < in_vertices.size(); i++) {
-		out[i] = in_vertices[i].*in_member;
-	}
-	return values;
-}
-
-// Bones or weights. A vertex without exactly `in_count` of them is left at zero.
-template <typename T>
-static Vector<T> _gather_influences(const LocalVector<SurfaceTool::Vertex> &in_vertices, Vector<T> SurfaceTool::Vertex::*in_member, int in_count, const char *in_what) {
-	Vector<T> values;
-	values.resize_initialized(in_vertices.size() * in_count);
-	T *out = values.ptrw();
-	for (uint32_t i = 0; i < in_vertices.size(); i++) {
-		const Vector<T> &held = in_vertices[i].*in_member;
-		if (held.size() != in_count) {
-			PRINT_ERROR_ONCE(vformat("Invalid %s size %d vs count %d", in_what, held.size(), in_count));
-			continue;
-		}
-		memcpy(out + i * in_count, held.ptr(), in_count * sizeof(T));
-	}
-	return values;
-}
-
-static Vector<float> _gather_tangent_floats(const LocalVector<SurfaceTool::Vertex> &in_vertices) {
-	Vector<float> values;
-	values.resize(in_vertices.size() * 4);
-	float *out = values.ptrw();
-	for (const SurfaceTool::Vertex &vertex : in_vertices) {
-		for (int i = 0; i < 4; i++) {
-			*out++ = vertex.tangent[i];
-		}
-	}
-	return values;
-}
-
-// The first `in_width` components of one custom channel.
-static Vector<float> _pack_custom_floats(const LocalVector<SurfaceTool::Vertex> &in_vertices, int in_channel, int in_width) {
-	Vector<float> values;
-	values.resize(in_vertices.size() * in_width);
-	float *out = values.ptrw();
-	for (const SurfaceTool::Vertex &vertex : in_vertices) {
-		for (int i = 0; i < in_width; i++) {
-			*out++ = vertex.custom[in_channel][i];
-		}
-	}
-	return values;
-}
-
-static Vector<uint8_t> _pack_custom_halves(const LocalVector<SurfaceTool::Vertex> &in_vertices, int in_channel, int in_width) {
-	Vector<uint8_t> values;
-	values.resize(in_vertices.size() * in_width * sizeof(uint16_t));
-	uint16_t *out = reinterpret_cast<uint16_t *>(values.ptrw());
-	for (const SurfaceTool::Vertex &vertex : in_vertices) {
-		for (int i = 0; i < in_width; i++) {
-			*out++ = Math::make_half_float(vertex.custom[in_channel][i]);
-		}
-	}
-	return values;
-}
-
-// One byte per component, scaled to 0 to 255, or to -127 to 127 when signed.
-static Vector<uint8_t> _pack_custom_bytes(const LocalVector<SurfaceTool::Vertex> &in_vertices, int in_channel, bool in_signed) {
-	const double scale = in_signed ? 127.0 : 255.0;
-	const int32_t low = in_signed ? -128 : 0;
-	const int32_t high = in_signed ? 127 : 255;
-	Vector<uint8_t> values;
-	values.resize(in_vertices.size() * 4);
-	uint8_t *out = values.ptrw();
-	for (const SurfaceTool::Vertex &vertex : in_vertices) {
-		for (int i = 0; i < 4; i++) {
-			*out++ = uint8_t(CLAMP(int32_t(vertex.custom[in_channel][i] * scale), low, high));
-		}
-	}
-	return values;
-}
-
-static Variant _pack_custom(const LocalVector<SurfaceTool::Vertex> &in_vertices, int in_channel, SurfaceTool::CustomFormat in_format) {
-	switch (in_format) {
-		case SurfaceTool::CUSTOM_RGBA8_UNORM:
-			return _pack_custom_bytes(in_vertices, in_channel, false);
-		case SurfaceTool::CUSTOM_RGBA8_SNORM:
-			return _pack_custom_bytes(in_vertices, in_channel, true);
-		case SurfaceTool::CUSTOM_RG_HALF:
-			return _pack_custom_halves(in_vertices, in_channel, 2);
-		case SurfaceTool::CUSTOM_RGBA_HALF:
-			return _pack_custom_halves(in_vertices, in_channel, 4);
-		case SurfaceTool::CUSTOM_R_FLOAT:
-			return _pack_custom_floats(in_vertices, in_channel, 1);
-		case SurfaceTool::CUSTOM_RG_FLOAT:
-			return _pack_custom_floats(in_vertices, in_channel, 2);
-		case SurfaceTool::CUSTOM_RGB_FLOAT:
-			return _pack_custom_floats(in_vertices, in_channel, 3);
-		case SurfaceTool::CUSTOM_RGBA_FLOAT:
-			return _pack_custom_floats(in_vertices, in_channel, 4);
-		default:
-			return Variant();
-	}
-}
-
-Variant SurfaceTool::_commit_array(Mesh::ArrayType in_type) const {
-	switch (in_type) {
-		case Mesh::ARRAY_VERTEX:
-			return _gather_vertex_member(vertex_array, &Vertex::vertex);
-		case Mesh::ARRAY_NORMAL:
-			return _gather_vertex_member(vertex_array, &Vertex::normal);
-		case Mesh::ARRAY_TANGENT:
-			return _gather_tangent_floats(vertex_array);
-		case Mesh::ARRAY_COLOR:
-			return _gather_vertex_member(vertex_array, &Vertex::color);
-		case Mesh::ARRAY_TEX_UV:
-			return _gather_vertex_member(vertex_array, &Vertex::uv);
-		case Mesh::ARRAY_TEX_UV2:
-			return _gather_vertex_member(vertex_array, &Vertex::uv2);
-		case Mesh::ARRAY_BONES:
-			return _gather_influences(vertex_array, &Vertex::bones, _get_influence_count(), "bones");
-		case Mesh::ARRAY_WEIGHTS:
-			return _gather_influences(vertex_array, &Vertex::weights, _get_influence_count(), "weight");
-		case Mesh::ARRAY_INDEX:
-			return index_array.is_empty() ? Variant() : Variant(Vector<int>(index_array.span()));
-		default: {
-			const int channel = in_type - Mesh::ARRAY_CUSTOM0;
-			return _pack_custom(vertex_array, channel, last_custom_format[channel]);
-		}
-	}
-}
-
 Array SurfaceTool::commit_to_arrays() {
-	Array arrays;
-	arrays.resize(Mesh::ARRAY_MAX);
+	int varr_len = vertex_array.size();
+
+	Array a;
+	a.resize(Mesh::ARRAY_MAX);
+
 	for (int i = 0; i < Mesh::ARRAY_MAX; i++) {
-		if (format & (1ULL << i)) {
-			arrays[i] = _commit_array(Mesh::ArrayType(i));
+		if (!(format & (1ULL << i))) {
+			continue; //not in format
+		}
+
+		switch (i) {
+			case Mesh::ARRAY_VERTEX:
+			case Mesh::ARRAY_NORMAL: {
+				Vector<Vector3> array;
+				array.resize(varr_len);
+				Vector3 *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+					const Vertex &v = vertex_array[idx];
+
+					switch (i) {
+						case Mesh::ARRAY_VERTEX: {
+							w[idx] = v.vertex;
+						} break;
+						case Mesh::ARRAY_NORMAL: {
+							w[idx] = v.normal;
+						} break;
+					}
+				}
+
+				a[i] = array;
+
+			} break;
+
+			case Mesh::ARRAY_TEX_UV:
+			case Mesh::ARRAY_TEX_UV2: {
+				Vector<Vector2> array;
+				array.resize(varr_len);
+				Vector2 *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+					const Vertex &v = vertex_array[idx];
+
+					switch (i) {
+						case Mesh::ARRAY_TEX_UV: {
+							w[idx] = v.uv;
+						} break;
+						case Mesh::ARRAY_TEX_UV2: {
+							w[idx] = v.uv2;
+						} break;
+					}
+				}
+
+				a[i] = array;
+			} break;
+			case Mesh::ARRAY_TANGENT: {
+				Vector<float> array;
+				array.resize(varr_len * 4);
+				float *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+					const Vertex &v = vertex_array[idx];
+
+					w[idx * 4 + 0] = v.tangent.x;
+					w[idx * 4 + 1] = v.tangent.y;
+					w[idx * 4 + 2] = v.tangent.z;
+					w[idx * 4 + 3] = v.tangent.w;
+				}
+
+				a[i] = array;
+
+			} break;
+			case Mesh::ARRAY_COLOR: {
+				Vector<Color> array;
+				array.resize(varr_len);
+				Color *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+					const Vertex &v = vertex_array[idx];
+
+					w[idx] = v.color;
+				}
+
+				a[i] = array;
+			} break;
+			case Mesh::ARRAY_CUSTOM0:
+			case Mesh::ARRAY_CUSTOM1:
+			case Mesh::ARRAY_CUSTOM2:
+			case Mesh::ARRAY_CUSTOM3: {
+				int fmt = i - Mesh::ARRAY_CUSTOM0;
+				switch (last_custom_format[fmt]) {
+					case CUSTOM_RGBA8_UNORM: {
+						Vector<uint8_t> array;
+						array.resize(varr_len * 4);
+						uint8_t *w = array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 4 + 0] = CLAMP(int32_t(c.r * 255.0), 0, 255);
+							w[idx * 4 + 1] = CLAMP(int32_t(c.g * 255.0), 0, 255);
+							w[idx * 4 + 2] = CLAMP(int32_t(c.b * 255.0), 0, 255);
+							w[idx * 4 + 3] = CLAMP(int32_t(c.a * 255.0), 0, 255);
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_RGBA8_SNORM: {
+						Vector<uint8_t> array;
+						array.resize(varr_len * 4);
+						uint8_t *w = array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 4 + 0] = uint8_t(int8_t(CLAMP(int32_t(c.r * 127.0), -128, 127)));
+							w[idx * 4 + 1] = uint8_t(int8_t(CLAMP(int32_t(c.g * 127.0), -128, 127)));
+							w[idx * 4 + 2] = uint8_t(int8_t(CLAMP(int32_t(c.b * 127.0), -128, 127)));
+							w[idx * 4 + 3] = uint8_t(int8_t(CLAMP(int32_t(c.a * 127.0), -128, 127)));
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_RG_HALF: {
+						Vector<uint8_t> array;
+						array.resize(varr_len * 4);
+						uint16_t *w = (uint16_t *)array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 2 + 0] = Math::make_half_float(c.r);
+							w[idx * 2 + 1] = Math::make_half_float(c.g);
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_RGBA_HALF: {
+						Vector<uint8_t> array;
+						array.resize(varr_len * 8);
+						uint16_t *w = (uint16_t *)array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 4 + 0] = Math::make_half_float(c.r);
+							w[idx * 4 + 1] = Math::make_half_float(c.g);
+							w[idx * 4 + 2] = Math::make_half_float(c.b);
+							w[idx * 4 + 3] = Math::make_half_float(c.a);
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_R_FLOAT: {
+						Vector<float> array;
+						array.resize(varr_len);
+						float *w = (float *)array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx] = c.r;
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_RG_FLOAT: {
+						Vector<float> array;
+						array.resize(varr_len * 2);
+						float *w = (float *)array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 2 + 0] = c.r;
+							w[idx * 2 + 1] = c.g;
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_RGB_FLOAT: {
+						Vector<float> array;
+						array.resize(varr_len * 3);
+						float *w = (float *)array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 3 + 0] = c.r;
+							w[idx * 3 + 1] = c.g;
+							w[idx * 3 + 2] = c.b;
+						}
+
+						a[i] = array;
+					} break;
+					case CUSTOM_RGBA_FLOAT: {
+						Vector<float> array;
+						array.resize(varr_len * 4);
+						float *w = (float *)array.ptrw();
+
+						for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+							const Vertex &v = vertex_array[idx];
+
+							const Color &c = v.custom[fmt];
+							w[idx * 4 + 0] = c.r;
+							w[idx * 4 + 1] = c.g;
+							w[idx * 4 + 2] = c.b;
+							w[idx * 4 + 3] = c.a;
+						}
+
+						a[i] = array;
+					} break;
+					default: {
+					} //unreachable but compiler warning anyway
+				}
+			} break;
+			case Mesh::ARRAY_BONES: {
+				int count = skin_weights == SKIN_8_WEIGHTS ? 8 : 4;
+				Vector<int> array;
+				array.resize_initialized(varr_len * count);
+				int *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+					const Vertex &v = vertex_array[idx];
+
+					if (v.bones.size() != count) {
+						PRINT_ERROR_ONCE(vformat("Invalid bones size %d vs count %d", v.bones.size(), count));
+						continue;
+					}
+
+					for (int j = 0; j < count; j++) {
+						w[idx * count + j] = v.bones[j];
+					}
+				}
+
+				a[i] = array;
+
+			} break;
+			case Mesh::ARRAY_WEIGHTS: {
+				Vector<float> array;
+				int count = skin_weights == SKIN_8_WEIGHTS ? 8 : 4;
+
+				array.resize_initialized(varr_len * count);
+				float *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < vertex_array.size(); idx++) {
+					const Vertex &v = vertex_array[idx];
+
+					if (v.weights.size() != count) {
+						PRINT_ERROR_ONCE(vformat("Invalid weight size %d vs count %d", v.weights.size(), count));
+						continue;
+					}
+
+					for (int j = 0; j < count; j++) {
+						w[idx * count + j] = v.weights[j];
+					}
+				}
+
+				a[i] = array;
+
+			} break;
+			case Mesh::ARRAY_INDEX: {
+				CONTINUE_IF(index_array.is_empty());
+
+				Vector<int> array;
+				array.resize(index_array.size());
+				int *w = array.ptrw();
+
+				for (uint32_t idx = 0; idx < index_array.size(); idx++) {
+					w[idx] = index_array[idx];
+				}
+
+				a[i] = array;
+			} break;
+
+			default: {
+			}
 		}
 	}
-	return arrays;
+
+	return a;
 }
 
 Ref<ArrayMesh> SurfaceTool::commit(const Ref<ArrayMesh> &in_existing, uint64_t in_compress_flags) {
-	Ref<ArrayMesh> mesh = in_existing;
-	if (mesh.is_null()) {
+	Ref<ArrayMesh> mesh;
+	if (in_existing.is_valid()) {
+		mesh = in_existing;
+	} else {
 		mesh.instantiate();
 	}
-	if (vertex_array.is_empty()) {
+
+	int varr_len = vertex_array.size();
+
+	if (varr_len == 0) {
 		return mesh;
 	}
 
-	// Only the compression flags come from the caller. The rest follows the arrays.
-	uint64_t flags = in_compress_flags & ~((uint64_t(1) << RenderingSystemEnums::ARRAY_COMPRESS_FLAGS_BASE) - 1);
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
+	int surface = mesh->get_surface_count();
+
+	Array a = commit_to_arrays();
+
+	uint64_t compress_flags = (in_compress_flags >> RenderingSystemEnums::ARRAY_COMPRESS_FLAGS_BASE) << RenderingSystemEnums::ARRAY_COMPRESS_FLAGS_BASE;
+	static const uint64_t shift[RenderingSystemEnums::ARRAY_CUSTOM_COUNT] = { Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM2_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM3_SHIFT };
+	for (int i = 0; i < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; i++) {
 		if (last_custom_format[i] != CUSTOM_MAX) {
-			flags |= uint64_t(last_custom_format[i]) << SURFACE_CUSTOM_SHIFTS[i];
+			compress_flags |= uint64_t(last_custom_format[i]) << shift[i];
 		}
 	}
 
-	const int surface = mesh->get_surface_count();
-	mesh->add_surface_from_arrays(primitive, commit_to_arrays(), Array(), Dictionary(), flags);
+	mesh->add_surface_from_arrays(primitive, a, Array(), Dictionary(), compress_flags);
+
 	if (material.is_valid()) {
 		mesh->surface_set_material(surface, material);
 	}
+
 	return mesh;
 }
 
 void SurfaceTool::index() {
-	if (!index_array.is_empty()) {
-		return;
+	if (index_array.size()) {
+		return; //already indexed
 	}
 
-	// Each vertex moves down to its slot, so the keys stay valid.
-	AHashMap<Vertex &, int, VertexHasher> welded(vertex_array.size());
+	AHashMap<Vertex &, int, VertexHasher> indices(vertex_array.size());
+
+	uint32_t new_size = 0;
 	for (Vertex &vertex : vertex_array) {
-		const int *found = welded.getptr(vertex);
-		if (found) {
-			index_array.push_back(*found);
-			continue;
+		int *idxptr = indices.getptr(vertex);
+		int idx;
+		if (!idxptr) {
+			idx = indices.size();
+			vertex_array[new_size] = vertex;
+			indices.insert_new(vertex_array[new_size], idx);
+			new_size++;
+		} else {
+			idx = *idxptr;
 		}
-		const int slot = welded.size();
-		vertex_array[slot] = vertex;
-		welded.insert_new(vertex_array[slot], slot);
-		index_array.push_back(slot);
+
+		index_array.push_back(idx);
 	}
 
-	vertex_array.resize(welded.size());
+	vertex_array.resize(new_size);
 	format |= Mesh::ARRAY_FORMAT_INDEX;
-}
-
-bool SurfaceTool::_are_indices_valid() const {
-	for (const int index : index_array) {
-		if (uint32_t(index) >= vertex_array.size()) {
-			return false;
-		}
-	}
-	return true;
 }
 
 void SurfaceTool::deindex() {
 	if (index_array.is_empty()) {
-		return;
+		return; //nothing to deindex
 	}
-	// Checked before anything changes, so a bad index leaves the surface as it was.
-	RETURN_IF(!_are_indices_valid());
 
-	LocalVector<Vertex> expanded;
-	expanded.reserve(index_array.size());
-	for (const int index : index_array) {
-		expanded.push_back(vertex_array[index]);
+	LocalVector<Vertex> old_vertex_array(vertex_array);
+	vertex_array.clear();
+	for (const int &index : index_array) {
+		RETURN_IF(uint32_t(index) >= old_vertex_array.size());
+		vertex_array.push_back(old_vertex_array[index]);
 	}
-	vertex_array = std::move(expanded);
-	index_array.clear();
 	format &= ~Mesh::ARRAY_FORMAT_INDEX;
+	index_array.clear();
 }
+
+void SurfaceTool::_create_list(const Ref<Mesh> &in_existing, int in_surface, LocalVector<Vertex> *out_vertex, LocalVector<int> *out_index_arg, uint64_t &lformat) {
+	RETURN_IF_MSG(in_existing.is_null(), "First argument in SurfaceTool::_create_list() must be a valid object of type Mesh");
+
+	Array arr = in_existing->surface_get_arrays(in_surface);
+	RETURN_IF(arr.size() != RenderingSystemEnums::ARRAY_MAX);
+	_create_list_from_arrays(arr, out_vertex, out_index_arg, lformat);
+}
+
+const uint32_t SurfaceTool::custom_mask[RenderingSystemEnums::ARRAY_CUSTOM_COUNT] = { Mesh::ARRAY_FORMAT_CUSTOM0, Mesh::ARRAY_FORMAT_CUSTOM1, Mesh::ARRAY_FORMAT_CUSTOM2, Mesh::ARRAY_FORMAT_CUSTOM3 };
+const uint32_t SurfaceTool::custom_shift[RenderingSystemEnums::ARRAY_CUSTOM_COUNT] = { Mesh::ARRAY_FORMAT_CUSTOM0_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM1_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM2_SHIFT, Mesh::ARRAY_FORMAT_CUSTOM3_SHIFT };
 
 void SurfaceTool::create_vertex_array_from_arrays(const Array &in_arrays, LocalVector<SurfaceTool::Vertex> &ret, uint64_t *out_format) {
-	RETURN_IF(in_arrays.size() < RenderingSystemEnums::ARRAY_MAX);
+	RETURN_IF_BAD_INDEX(RenderingSystemEnums::ARRAY_WEIGHTS, in_arrays.size());
 
 	ret.clear();
-	if (out_format) {
-		*out_format = 0;
-	}
-	const SurfaceColumns columns(in_arrays);
-	if (columns.positions.is_empty()) {
+
+	Vector<Vector3> varr = in_arrays[RenderingSystemEnums::ARRAY_VERTEX];
+	Vector<Vector3> narr = in_arrays[RenderingSystemEnums::ARRAY_NORMAL];
+	Vector<float> tarr = in_arrays[RenderingSystemEnums::ARRAY_TANGENT];
+	Vector<Color> carr = in_arrays[RenderingSystemEnums::ARRAY_COLOR];
+	Vector<Vector2> uvarr = in_arrays[RenderingSystemEnums::ARRAY_TEX_UV];
+	Vector<Vector2> uv2arr = in_arrays[RenderingSystemEnums::ARRAY_TEX_UV2];
+	Vector<int> barr = in_arrays[RenderingSystemEnums::ARRAY_BONES];
+	Vector<float> warr = in_arrays[RenderingSystemEnums::ARRAY_WEIGHTS];
+	Vector<float> custom_float[RenderingSystemEnums::ARRAY_CUSTOM_COUNT];
+
+	int vc = varr.size();
+	if (vc == 0) {
+		if (out_format) {
+			*out_format = 0;
+		}
 		return;
 	}
-	RETURN_IF_MSG(!columns.is_complete(), "Every surface array needs its values for each vertex.");
 
-	ret.resize(columns.positions.size());
-	for (uint32_t i = 0; i < ret.size(); i++) {
-		columns.read(i, ret[i]);
+	uint64_t lformat = 0;
+	if (varr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_VERTEX;
 	}
+	if (narr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_NORMAL;
+	}
+	if (tarr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_TANGENT;
+	}
+	if (carr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_COLOR;
+	}
+	if (uvarr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_TEX_UV;
+	}
+	if (uv2arr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_TEX_UV2;
+	}
+	int wcount = 0;
+	if (barr.size() && warr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_BONES;
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_WEIGHTS;
+
+		wcount = barr.size() / varr.size();
+		if (wcount == 8) {
+			lformat |= RenderingSystemEnums::ARRAY_FLAG_USE_8_BONE_WEIGHTS;
+		}
+	}
+
+	if (warr.size()) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_WEIGHTS;
+	}
+
+	for (int i = 0; i < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; i++) {
+		CONTINUE_IF_MSG(in_arrays[RenderingSystemEnums::ARRAY_CUSTOM0 + i].get_type() == Variant::PACKED_BYTE_ARRAY, "Extracting Byte/Half formats is not supported");
+		if (in_arrays[RenderingSystemEnums::ARRAY_CUSTOM0 + i].get_type() == Variant::PACKED_FLOAT32_ARRAY) {
+			lformat |= custom_mask[i];
+			custom_float[i] = in_arrays[RenderingSystemEnums::ARRAY_CUSTOM0 + i];
+			int fmt = custom_float[i].size() / varr.size();
+			if (fmt == 1) {
+				lformat |= CUSTOM_R_FLOAT << custom_shift[i];
+			} else if (fmt == 2) {
+				lformat |= CUSTOM_RG_FLOAT << custom_shift[i];
+			} else if (fmt == 3) {
+				lformat |= CUSTOM_RGB_FLOAT << custom_shift[i];
+			} else if (fmt == 4) {
+				lformat |= CUSTOM_RGBA_FLOAT << custom_shift[i];
+			}
+		}
+	}
+
+	for (int i = 0; i < vc; i++) {
+		Vertex v;
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_VERTEX) {
+			v.vertex = varr[i];
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_NORMAL) {
+			v.normal = narr[i];
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_TANGENT) {
+			v.tangent = Vector4(tarr[i * 4 + 0], tarr[i * 4 + 1], tarr[i * 4 + 2], tarr[i * 4 + 3]);
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_COLOR) {
+			v.color = carr[i];
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_TEX_UV) {
+			v.uv = uvarr[i];
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_TEX_UV2) {
+			v.uv2 = uv2arr[i];
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_BONES) {
+			Vector<int> b;
+			b.resize(wcount);
+			for (int j = 0; j < wcount; j++) {
+				b.write[j] = barr[i * wcount + j];
+			}
+			v.bones = b;
+		}
+		if (lformat & RenderingSystemEnums::ARRAY_FORMAT_WEIGHTS) {
+			Vector<float> w;
+			w.resize(wcount);
+			for (int j = 0; j < wcount; j++) {
+				w.write[j] = warr[i * wcount + j];
+			}
+			v.weights = w;
+		}
+
+		for (int j = 0; j < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; j++) {
+			if (lformat & custom_mask[j]) {
+				int cc = custom_float[j].size() / varr.size();
+				for (int k = 0; k < cc; k++) {
+					v.custom[j][k] = custom_float[j][i * cc + k];
+				}
+			}
+		}
+
+		ret.push_back(v);
+	}
+
 	if (out_format) {
-		*out_format = columns.get_format();
+		*out_format = lformat;
 	}
 }
 
-// How many values a custom format holds for each vertex.
-static int _custom_width(SurfaceTool::CustomFormat in_format) {
-	if (in_format >= SurfaceTool::CUSTOM_R_FLOAT) {
-		return in_format - SurfaceTool::CUSTOM_R_FLOAT + 1;
-	}
-	return in_format == SurfaceTool::CUSTOM_RG_HALF ? 2 : 4;
-}
+void SurfaceTool::_create_list_from_arrays(Array arr, LocalVector<Vertex> *out_vertex, LocalVector<int> *out_index_arg, uint64_t &lformat) {
+	create_vertex_array_from_arrays(arr, *out_vertex, &lformat);
+	RETURN_IF(out_vertex->size() == 0);
 
-// Takes the custom formats and the weight count that new arrays call for. A
-// channel in `in_held` keeps its chosen format unless the arrays are wider.
-void SurfaceTool::_adopt_format(uint64_t in_added, uint64_t in_held) {
-	for (int i = 0; i < SURFACE_CUSTOM_CHANNELS; i++) {
-		if (!(in_added & SURFACE_CUSTOM_MASKS[i])) {
-			continue;
+	//indices
+	out_index_arg->clear();
+
+	Vector<int> idx = arr[RenderingSystemEnums::ARRAY_INDEX];
+	int is = idx.size();
+	if (is) {
+		lformat |= RenderingSystemEnums::ARRAY_FORMAT_INDEX;
+		const int *iarr = idx.ptr();
+		for (int i = 0; i < is; i++) {
+			out_index_arg->push_back(iarr[i]);
 		}
-		const CustomFormat added = CustomFormat((in_added >> SURFACE_CUSTOM_SHIFTS[i]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
-		if (!(in_held & SURFACE_CUSTOM_MASKS[i]) || _custom_width(added) > _custom_width(last_custom_format[i])) {
-			last_custom_format[i] = added;
-		}
-	}
-	if (in_added & Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS) {
-		skin_weights = SKIN_8_WEIGHTS;
 	}
 }
 
 void SurfaceTool::create_from_arrays(const Array &in_arrays, Mesh::PrimitiveType in_primitive_type) {
 	clear();
 	primitive = in_primitive_type;
-	format = _read_surface_arrays(in_arrays, vertex_array, index_array);
-	_adopt_format(format, 0);
+	_create_list_from_arrays(in_arrays, &vertex_array, &index_array, format);
+
+	for (int j = 0; j < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; j++) {
+		if (format & custom_mask[j]) {
+			last_custom_format[j] = (CustomFormat)((format >> custom_shift[j]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
+		}
+	}
 }
 
 void SurfaceTool::create_from_triangle_arrays(const Array &in_arrays) {
@@ -677,17 +929,16 @@ void SurfaceTool::create_from_triangle_arrays(const Array &in_arrays) {
 void SurfaceTool::create_from(const Ref<Mesh> &in_existing, int in_surface) {
 	RETURN_IF_MSG(in_existing.is_null(), "First argument in SurfaceTool::create_from() must be a valid object of type Mesh");
 
-	create_from_arrays(in_existing->surface_get_arrays(in_surface), in_existing->surface_get_primitive_type(in_surface));
+	clear();
+	primitive = in_existing->surface_get_primitive_type(in_surface);
+	_create_list(in_existing, in_surface, &vertex_array, &index_array, format);
 	material = in_existing->surface_get_material(in_surface);
-}
 
-static int _find_blend_shape(const Ref<Mesh> &in_mesh, const String &in_name) {
-	for (int i = 0; i < in_mesh->get_blend_shape_count(); i++) {
-		if (String(in_mesh->get_blend_shape_name(i)) == in_name) {
-			return i;
+	for (int j = 0; j < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; j++) {
+		if (format & custom_mask[j]) {
+			last_custom_format[j] = (CustomFormat)((format >> custom_shift[j]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
 		}
 	}
-	return -1;
 }
 
 void SurfaceTool::create_from_blend_shape(const Ref<Mesh> &in_existing, int in_surface, const String &in_blend_shape_name) {
@@ -695,77 +946,36 @@ void SurfaceTool::create_from_blend_shape(const Ref<Mesh> &in_existing, int in_s
 
 	clear();
 	primitive = in_existing->surface_get_primitive_type(in_surface);
-	const Array shapes = in_existing->surface_get_blend_shape_arrays(in_surface);
-	const int shape = _find_blend_shape(in_existing, in_blend_shape_name);
-	RETURN_IF(shape < 0 || shape >= shapes.size());
-	const Array morphed = shapes[shape];
-	RETURN_IF(morphed.size() != RenderingSystemEnums::ARRAY_MAX);
-	Array arrays = in_existing->surface_get_arrays(in_surface);
-	RETURN_IF(arrays.size() != RenderingSystemEnums::ARRAY_MAX);
-
-	// The shape moves positions, normals and tangents. Skin and indices stay.
-	for (const int moved : { RenderingSystemEnums::ARRAY_VERTEX, RenderingSystemEnums::ARRAY_NORMAL, RenderingSystemEnums::ARRAY_TANGENT }) {
-		arrays[moved] = morphed[moved];
+	Array arr = in_existing->surface_get_blend_shape_arrays(in_surface);
+	int32_t shape_idx = -1;
+	for (int32_t i = 0; i < in_existing->get_blend_shape_count(); i++) {
+		String name = in_existing->get_blend_shape_name(i);
+		if (name == in_blend_shape_name) {
+			shape_idx = i;
+			break;
+		}
 	}
-	_read_surface_arrays(arrays, vertex_array, index_array);
+	RETURN_IF(shape_idx == -1);
+	RETURN_IF(shape_idx >= arr.size());
+	Array blendshape_mesh_arrays = arr[shape_idx];
+	RETURN_IF(blendshape_mesh_arrays.size() != RenderingSystemEnums::ARRAY_MAX);
+
+	Array source_mesh_arrays = in_existing->surface_get_arrays(in_surface);
+	RETURN_IF(source_mesh_arrays.size() != RenderingSystemEnums::ARRAY_MAX);
+
+	// Copy BlendShape vertex data over while keeping e.g. bones, weights, index from existing mesh intact.
+	source_mesh_arrays[RenderingSystemEnums::ARRAY_VERTEX] = blendshape_mesh_arrays[RenderingSystemEnums::ARRAY_VERTEX];
+	source_mesh_arrays[RenderingSystemEnums::ARRAY_NORMAL] = blendshape_mesh_arrays[RenderingSystemEnums::ARRAY_NORMAL];
+	source_mesh_arrays[RenderingSystemEnums::ARRAY_TANGENT] = blendshape_mesh_arrays[RenderingSystemEnums::ARRAY_TANGENT];
+
+	_create_list_from_arrays(source_mesh_arrays, &vertex_array, &index_array, format);
+
 	material = in_existing->surface_get_material(in_surface);
 	format = in_existing->surface_get_format(in_surface);
-	_adopt_format(format, 0);
-}
 
-static void _transform_vertices(LocalVector<SurfaceTool::Vertex> &io_vertices, uint64_t in_format, const Transform3D &in_xform) {
-	const real_t determinant = in_xform.basis.determinant();
-	// A mirrored transform swaps the side the bitangent is on.
-	const float flip = determinant < 0 ? -1.0f : 1.0f;
-	// Normals stay at right angles to the surface under the inverse transpose.
-	const Basis normal_basis = determinant != 0 ? in_xform.basis.inverse().transposed() : in_xform.basis;
-	for (SurfaceTool::Vertex &vertex : io_vertices) {
-		vertex.vertex = in_xform.xform(vertex.vertex);
-		if (in_format & RenderingSystemEnums::ARRAY_FORMAT_NORMAL) {
-			vertex.normal = normal_basis.xform(vertex.normal).normalized();
-		}
-		if (in_format & RenderingSystemEnums::ARRAY_FORMAT_TANGENT) {
-			const Vector3 axis = in_xform.basis.xform(Vector3(vertex.tangent.x, vertex.tangent.y, vertex.tangent.z)).normalized();
-			vertex.tangent = Vector4(axis.x, axis.y, axis.z, vertex.tangent.w * flip);
-		}
-	}
-}
-
-// Adds geometry after what is already held. When only one side is indexed, the
-// other is numbered in order, or its triangles would be lost.
-void SurfaceTool::_append(const LocalVector<Vertex> &in_vertices, const LocalVector<int> &in_indices) {
-	const int from = vertex_array.size();
-	const bool indexed = !index_array.is_empty() || !in_indices.is_empty();
-	if (indexed && index_array.is_empty()) {
-		for (int i = 0; i < from; i++) {
-			index_array.push_back(i);
-		}
-	}
-	for (const Vertex &vertex : in_vertices) {
-		vertex_array.push_back(vertex);
-	}
-	for (const int index : in_indices) {
-		index_array.push_back(index + from);
-	}
-	if (indexed && in_indices.is_empty()) {
-		for (int i = from; i < int(vertex_array.size()); i++) {
-			index_array.push_back(i);
-		}
-	}
-	if (indexed) {
-		format |= Mesh::ARRAY_FORMAT_INDEX;
-	}
-}
-
-// Vertices with four influences gain four unweighted ones on an eight weight surface.
-void SurfaceTool::_widen_skin() {
-	if (skin_weights != SKIN_8_WEIGHTS || !(format & Mesh::ARRAY_FORMAT_BONES)) {
-		return;
-	}
-	format |= Mesh::ARRAY_FLAG_USE_8_BONE_WEIGHTS;
-	for (Vertex &vertex : vertex_array) {
-		if (vertex.bones.size() == 4) {
-			_fit_influences(vertex, 8);
+	for (int j = 0; j < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; j++) {
+		if (format & custom_mask[j]) {
+			last_custom_format[j] = (CustomFormat)((format >> custom_shift[j]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
 		}
 	}
 }
@@ -778,78 +988,81 @@ void SurfaceTool::append_from(const Ref<Mesh> &in_existing, int in_surface, cons
 		format = 0;
 	}
 
-	LocalVector<Vertex> added;
-	LocalVector<int> added_indices;
-	const uint64_t added_format = _read_surface_arrays(in_existing->surface_get_arrays(in_surface), added, added_indices);
-	_transform_vertices(added, added_format, in_xform);
-	_append(added, added_indices);
-	_adopt_format(added_format, format);
-	format |= added_format;
-	_widen_skin();
+	uint64_t nformat = 0;
+	LocalVector<Vertex> nvertices;
+	LocalVector<int> nindices;
+	_create_list(in_existing, in_surface, &nvertices, &nindices, nformat);
+	format |= nformat;
 
+	for (int j = 0; j < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; j++) {
+		if (format & custom_mask[j]) {
+			CustomFormat new_format = (CustomFormat)((format >> custom_shift[j]) & RenderingSystemEnums::ARRAY_FORMAT_CUSTOM_MASK);
+			last_custom_format[j] = new_format;
+		}
+	}
+	int vfrom = vertex_array.size();
+	float flip = in_xform.basis.determinant() < 0 ? -1.0f : 1.0f;
+
+	for (Vertex &v : nvertices) {
+		v.vertex = in_xform.xform(v.vertex);
+		if (nformat & RenderingSystemEnums::ARRAY_FORMAT_NORMAL) {
+			v.normal = in_xform.basis.xform(v.normal);
+		}
+		if (nformat & RenderingSystemEnums::ARRAY_FORMAT_TANGENT) {
+			Vector3 tangent = in_xform.basis.xform(Vector3(v.tangent.x, v.tangent.y, v.tangent.z));
+			v.tangent = Vector4(tangent.x, tangent.y, tangent.z, v.tangent.w * flip);
+		}
+
+		vertex_array.push_back(v);
+	}
+
+	for (const int &index : nindices) {
+		int dst_index = index + vfrom;
+		index_array.push_back(dst_index);
+	}
 	if (index_array.size() % 3) {
 		PRINT_WARNING("SurfaceTool: Index array not a multiple of 3.");
 	}
 }
 
-static Vector4 _corner_tangent(const float *in_tangents, uint32_t in_corner) {
-	const float *tangent = in_tangents + in_corner * 4;
-	return Vector4(tangent[0], tangent[1], tangent[2], tangent[3]);
-}
-
-// Gives each vertex the tangent of its corners. With splitting, a vertex whose
-// corners disagree is copied, one copy for each distinct tangent.
-void SurfaceTool::_apply_corner_tangents(const float *in_tangents, bool in_split) {
-	for (uint32_t at = 0; at < index_array.size(); at++) {
-		vertex_array[index_array[at]].tangent = _corner_tangent(in_tangents, at);
+static void _propagate_tangents_or_split(LocalVector<SurfaceTool::Vertex> &out_vertex_array, LocalVector<int> &out_index_array, const float *in_tangents_arg, bool in_split) {
+	// Seed each vertex with one of its corner tangents; the loop below fixes any mismatches.
+	for (size_t i = 0; i < out_index_array.size(); i++) {
+		Vector4 tangent(in_tangents_arg[i * 4 + 0], in_tangents_arg[i * 4 + 1], in_tangents_arg[i * 4 + 2], in_tangents_arg[i * 4 + 3]);
+		out_vertex_array[out_index_array[i]].tangent = Vector4(in_tangents_arg[i * 4 + 0], in_tangents_arg[i * 4 + 1], in_tangents_arg[i * 4 + 2], in_tangents_arg[i * 4 + 3]);
 	}
+
 	if (!in_split) {
 		return;
 	}
 
-	// For each vertex, its next copy. -1 ends the chain.
-	LocalVector<int> next_copy;
-	next_copy.resize(vertex_array.size());
-	for (int &next : next_copy) {
-		next = -1;
-	}
-	for (uint32_t at = 0; at < index_array.size(); at++) {
-		const Vector4 wanted = _corner_tangent(in_tangents, at);
-		const int original = index_array[at];
-		int found = original;
-		while (found >= 0 && vertex_array[found].tangent != wanted) {
-			found = next_copy[found];
+	LocalVector<uint32_t> splits;
+	splits.resize(out_vertex_array.size());
+	memset(splits.ptr(), -1, splits.size() * sizeof(uint32_t)); // ~0u means "no split copy"
+
+	for (size_t i = 0; i < out_index_array.size(); i++) {
+		// Walk the chain of split copies looking for a vertex whose tangent matches.
+		Vector4 tangent(in_tangents_arg[i * 4 + 0], in_tangents_arg[i * 4 + 1], in_tangents_arg[i * 4 + 2], in_tangents_arg[i * 4 + 3]);
+		uint32_t v = out_index_array[i];
+		while (v != ~0u && out_vertex_array[v].tangent != tangent) {
+			v = splits[v];
 		}
-		if (found < 0) {
-			found = vertex_array.size();
-			Vertex copy = vertex_array[original];
-			copy.tangent = wanted;
-			vertex_array.push_back(copy);
-			next_copy.push_back(next_copy[original]);
-			next_copy[original] = found;
+
+		// No match in chain: append a new split copy with the target tangent and chain it.
+		if (v == ~0u) {
+			v = out_vertex_array.size();
+			out_vertex_array.push_back(out_vertex_array[out_index_array[i]]);
+			out_vertex_array[v].tangent = tangent;
+			splits.push_back(splits[out_index_array[i]]);
+			splits[out_index_array[i]] = v;
 		}
-		index_array[at] = found;
+
+		out_index_array[i] = int(v);
 	}
 }
 
 void SurfaceTool::_generate_tangents_bind() {
 	generate_tangents(/*split*/ false);
-}
-
-// The inputs are single precision, whatever precision the vertices use.
-static LocalVector<MeshTools::TangentVertex> _tangent_inputs(const LocalVector<SurfaceTool::Vertex> &in_vertices) {
-	LocalVector<MeshTools::TangentVertex> inputs;
-	inputs.resize(in_vertices.size());
-	for (uint32_t i = 0; i < in_vertices.size(); i++) {
-		const SurfaceTool::Vertex &vertex = in_vertices[i];
-		for (int axis = 0; axis < 3; axis++) {
-			inputs[i].position[axis] = vertex.vertex[axis];
-			inputs[i].normal[axis] = vertex.normal[axis];
-		}
-		inputs[i].uv[0] = vertex.uv.x;
-		inputs[i].uv[1] = vertex.uv.y;
-	}
-	return inputs;
 }
 
 void SurfaceTool::generate_tangents(bool in_split) {
@@ -862,66 +1075,94 @@ void SurfaceTool::generate_tangents(bool in_split) {
 		return;
 	}
 
-	const bool indexed = !index_array.is_empty();
-	const uint32_t corners = indexed ? index_array.size() : vertex_array.size();
-	RETURN_IF(corners % 3 != 0);
-	RETURN_IF(!_are_indices_valid());
+	size_t corner_count = index_array.size() > 0 ? index_array.size() : vertex_array.size();
+	RETURN_IF(corner_count % 3 != 0);
 
-	const LocalVector<MeshTools::TangentVertex> inputs = _tangent_inputs(vertex_array);
+	// We can't operate on SurfaceTool::Vertex directly because in double-precision builds, vectors use double components
+	// So we convert the inputs to single precision floats before generating tangents.
+	LocalVector<MeshTools::TangentVertex> tangent_vertices;
+	tangent_vertices.resize(vertex_array.size());
+
+	for (size_t i = 0; i < vertex_array.size(); i++) {
+		const Vertex &vertex = vertex_array[i];
+		MeshTools::TangentVertex &tangent_vertex = tangent_vertices[i];
+
+		tangent_vertex.position[0] = vertex.vertex.x;
+		tangent_vertex.position[1] = vertex.vertex.y;
+		tangent_vertex.position[2] = vertex.vertex.z;
+		tangent_vertex.normal[0] = vertex.normal.x;
+		tangent_vertex.normal[1] = vertex.normal.y;
+		tangent_vertex.normal[2] = vertex.normal.z;
+		tangent_vertex.uv[0] = vertex.uv.x;
+		tangent_vertex.uv[1] = vertex.uv.y;
+	}
+
 	LocalVector<float> tangents;
-	tangents.resize(corners * 4);
-	if (indexed) {
-		MeshTools::generate_tangents(tangents.ptr(), Span<uint32_t>(reinterpret_cast<const uint32_t *>(index_array.ptr()), corners), inputs);
-		_apply_corner_tangents(tangents.ptr(), in_split);
+	tangents.resize(corner_count * 4);
+
+	if (index_array.size() > 0) {
+		MeshTools::generate_tangents(tangents.ptr(), Span<uint32_t>(reinterpret_cast<const uint32_t *>(index_array.ptr()), index_array.size()), tangent_vertices);
+		_propagate_tangents_or_split(vertex_array, index_array, tangents.ptr(), in_split);
 	} else {
-		MeshTools::generate_tangents(tangents.ptr(), inputs);
-		for (uint32_t i = 0; i < corners; i++) {
-			vertex_array[i].tangent = _corner_tangent(tangents.ptr(), i);
+		MeshTools::generate_tangents(tangents.ptr(), tangent_vertices);
+		for (size_t i = 0; i < corner_count; i++) {
+			Vector4 tangent(tangents[i * 4 + 0], tangents[i * 4 + 1], tangents[i * 4 + 2], tangents[i * 4 + 3]);
+			vertex_array[i].tangent = tangent;
 		}
 	}
+
 	format |= Mesh::ARRAY_FORMAT_TANGENT;
 }
 
-// Each face gives its normal to its corners. Corners in a smoothing group share
-// the sum of the faces around their position.
-void SurfaceTool::_smooth_normals(bool in_flip) {
-	AHashMap<SmoothGroupVertex, Vector3, SmoothGroupVertexHasher> sums(vertex_array.size());
-	for (uint32_t at = 0; at < vertex_array.size(); at += 3) {
-		Vertex *face = &vertex_array[at];
-		const Vector3 normal = Plane(face[in_flip ? 2 : 0].vertex, face[1].vertex, face[in_flip ? 0 : 2].vertex).normal;
-		for (int corner = 0; corner < 3; corner++) {
-			if (face[corner].smooth_group == UINT32_MAX) {
-				face[corner].normal = normal;
-				continue;
-			}
-			Vector3 *sum = sums.getptr(face[corner]);
-			if (sum) {
-				*sum += normal;
+void SurfaceTool::generate_normals(bool in_flip) {
+	RETURN_IF(primitive != Mesh::PRIMITIVE_TRIANGLES);
+
+	bool was_indexed = index_array.size();
+
+	deindex();
+
+	RETURN_IF((vertex_array.size() % 3) != 0);
+
+	AHashMap<SmoothGroupVertex, Vector3, SmoothGroupVertexHasher> smooth_hash(vertex_array.size());
+
+	for (uint32_t vi = 0; vi < vertex_array.size(); vi += 3) {
+		Vertex *v = &vertex_array[vi];
+
+		Vector3 normal;
+		if (!in_flip) {
+			normal = Plane(v[0].vertex, v[1].vertex, v[2].vertex).normal;
+		} else {
+			normal = Plane(v[2].vertex, v[1].vertex, v[0].vertex).normal;
+		}
+
+		for (int i = 0; i < 3; i++) {
+			// Add face normal to smooth vertex influence if vertex is member of a smoothing group
+			if (v[i].smooth_group != UINT32_MAX) {
+				Vector3 *lv = smooth_hash.getptr(v[i]);
+				if (!lv) {
+					smooth_hash.insert_new(v[i], normal);
+				} else {
+					(*lv) += normal;
+				}
 			} else {
-				sums.insert_new(face[corner], normal);
+				v[i].normal = normal;
 			}
 		}
 	}
 
 	for (Vertex &vertex : vertex_array) {
 		if (vertex.smooth_group != UINT32_MAX) {
-			// A position that is not a number never matches its own entry.
-			const Vector3 *sum = sums.getptr(vertex);
-			vertex.normal = sum ? sum->normalized() : Vector3();
+			Vector3 *lv = smooth_hash.getptr(vertex);
+			if (!lv) {
+				vertex.normal = Vector3();
+			} else {
+				vertex.normal = lv->normalized();
+			}
 		}
 	}
-}
 
-void SurfaceTool::generate_normals(bool in_flip) {
-	RETURN_IF(primitive != Mesh::PRIMITIVE_TRIANGLES);
-	const bool was_indexed = !index_array.is_empty();
-	// Checked before unwelding, so a refused surface stays as it was.
-	RETURN_IF((was_indexed ? index_array.size() : vertex_array.size()) % 3 != 0);
-	RETURN_IF(!_are_indices_valid());
-
-	deindex();
-	_smooth_normals(in_flip);
 	format |= Mesh::ARRAY_FORMAT_NORMAL;
+
 	if (was_indexed) {
 		index();
 	}
@@ -939,60 +1180,62 @@ void SurfaceTool::clear() {
 	begun = false;
 	primitive = Mesh::PRIMITIVE_LINES;
 	format = 0;
-	vertex_array.clear();
-	index_array.clear();
-	material.unref();
 	last_bones.clear();
 	last_weights.clear();
+	index_array.clear();
+	vertex_array.clear();
+	material.unref();
 	last_smooth_group = 0;
-	skin_weights = SKIN_4_WEIGHTS;
-	for (CustomFormat &custom_format : last_custom_format) {
-		custom_format = CUSTOM_MAX;
+	for (int i = 0; i < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; i++) {
+		last_custom_format[i] = CUSTOM_MAX;
 	}
+	skin_weights = SKIN_4_WEIGHTS;
 }
 
 void SurfaceTool::set_skin_weight_count(SkinWeightCount in_weights) {
 	RETURN_IF(begun);
 	skin_weights = in_weights;
 }
-
 SurfaceTool::SkinWeightCount SurfaceTool::get_skin_weight_count() const {
 	return skin_weights;
 }
 
 void SurfaceTool::set_custom_format(int in_channel_index, CustomFormat in_format_arg) {
-	RETURN_IF_BAD_INDEX(in_channel_index, SURFACE_CUSTOM_CHANNELS);
+	RETURN_IF_BAD_INDEX(in_channel_index, RenderingSystemEnums::ARRAY_CUSTOM_COUNT);
 	RETURN_IF(!begun);
 	RETURN_IF_BAD_INDEX(in_format_arg, CUSTOM_MAX + 1);
 	last_custom_format[in_channel_index] = in_format_arg;
 }
 
-SurfaceTool::CustomFormat SurfaceTool::get_custom_format(int in_channel_index) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_channel_index, SURFACE_CUSTOM_CHANNELS, CUSTOM_MAX);
-	return last_custom_format[in_channel_index];
-}
-
 Mesh::PrimitiveType SurfaceTool::get_primitive_type() const {
 	return primitive;
 }
-
+SurfaceTool::CustomFormat SurfaceTool::get_custom_format(int in_channel_index) const {
+	RETURN_VALUE_IF_BAD_INDEX(in_channel_index, RenderingSystemEnums::ARRAY_CUSTOM_COUNT, CUSTOM_MAX);
+	return last_custom_format[in_channel_index];
+}
 void SurfaceTool::optimize_indices_for_cache() {
 	RETURN_IF(index_array.is_empty());
 	RETURN_IF(primitive != Mesh::PRIMITIVE_TRIANGLES);
 	RETURN_IF(index_array.size() % 3 != 0);
 
-	uint32_t *indices = reinterpret_cast<uint32_t *>(index_array.ptr());
+	uint32_t *indices = (uint32_t *)index_array.ptr();
 	MeshTools::optimize_vertex_cache(indices, Span<uint32_t>(indices, index_array.size()), vertex_array.size());
 }
 
 AABB SurfaceTool::get_aabb() const {
 	RETURN_VALUE_IF(vertex_array.is_empty(), AABB());
 
-	AABB bounds(vertex_array[0].vertex, Vector3());
-	for (const Vertex &vertex : vertex_array) {
-		bounds.expand_to(vertex.vertex);
+	AABB aabb;
+	for (uint32_t i = 0; i < vertex_array.size(); i++) {
+		if (i == 0) {
+			aabb.position = vertex_array[i].vertex;
+		} else {
+			aabb.expand_to(vertex_array[i].vertex);
+		}
 	}
-	return bounds;
+
+	return aabb;
 }
 
 void SurfaceTool::register_members() {
@@ -1054,5 +1297,7 @@ void SurfaceTool::register_members() {
 }
 
 SurfaceTool::SurfaceTool() {
-	clear();
+	for (int i = 0; i < RenderingSystemEnums::ARRAY_CUSTOM_COUNT; i++) {
+		last_custom_format[i] = CUSTOM_MAX;
+	}
 }

@@ -21,6 +21,15 @@ class EditorExportPlatformWindows : public EditorExportPlatformPC {
 		Vector<String> ssh_args;
 		String cmd_args;
 		bool wait = false;
+
+		SSHCleanupCommand() {}
+		SSHCleanupCommand(const String &in_host, const String &in_port_arg, const Vector<String> &in_ssh_arg, const String &in_cmd_args, bool in_wait = false) {
+			host = in_host;
+			port = in_port_arg;
+			ssh_args = in_ssh_arg;
+			cmd_args = in_cmd_args;
+			wait = in_wait;
+		}
 	};
 
 	Ref<ImageTexture> run_icon;
@@ -32,31 +41,9 @@ class EditorExportPlatformWindows : public EditorExportPlatformPC {
 
 	Error _process_icon(const Ref<EditorExportPreset> &in_preset, const String &in_src_path, const String &in_dst_path);
 	Error _add_data(const Ref<EditorExportPreset> &in_preset, const String &in_path, bool in_console_icon);
-	String _icon_path_for(const Ref<EditorExportPreset> &in_preset, bool in_console_icon) const;
-
 	Error _code_sign(const Ref<EditorExportPreset> &in_preset, const String &in_path);
-	Error _find_sign_tool(String &out_tool);
-	Error _replace_with_signed_copy(const String &in_path);
 
-	Error _resolve_template(const Ref<EditorExportPreset> &in_preset, bool in_debug, const String &in_arch, String &out_template_path);
-	Error _stage_zip_folder(const String &in_folder);
-	void _copy_companion_libraries(const Ref<EditorExportPreset> &in_preset, const String &in_template_path, const String &in_output_path, const String &in_arch);
-	void _sign_outputs(const Ref<EditorExportPreset> &in_preset, const String &in_path, const String &in_pack_path);
-	void _write_zip(const String &in_zip_path, const String &in_folder, const String &in_package_name);
-
-	String _custom_template_arch_error(const String &in_template_path, const String &in_arch, bool in_debug) const;
-	struct RemoteRun {
-		String host;
-		String port;
-		Vector<String> ssh_args;
-		Vector<String> scp_args;
-		String base_path;
-		String command_arguments;
-		int debug_port = -1;
-	};
-
-	bool _write_run_scripts(const Ref<EditorExportPreset> &in_preset, const RemoteRun &in_run, const String &in_temp_dir);
-	Error _deploy_to_remote(const Ref<EditorExportPreset> &in_preset, EditorProgress &io_progress, RemoteRun &io_run);
+	String _get_exe_arch(const String &in_path) const;
 
 public:
 	virtual Error export_project(const Ref<EditorExportPreset> &in_preset, bool in_debug, const String &in_path, BitField<EditorExportPlatform::DebugFlags> in_flags_arg = 0, bool in_notify = true) override;

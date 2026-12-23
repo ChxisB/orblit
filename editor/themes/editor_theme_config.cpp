@@ -176,11 +176,11 @@ void EditorThemeManager::ThemeConfiguration::_derive_metrics() {
 	base_margin = base_spacing;
 	increased_margin = base_spacing + extra_spacing * 0.75;
 	separation_margin = (base_spacing + extra_spacing / 2) * EDSCALE;
-	popup_margin = base_margin * 2.4 * EDSCALE;
+	popup_margin = base_margin * 2 * EDSCALE;
 	// Keeps content off the window decorations.
 	window_border_margin = MAX(1, base_margin * EDSCALE);
-	// An even v_separation splits into equal space above and below. The extra 6 px looks more modern.
-	const int separation = increased_margin + 6;
+	// An even v_separation splits into equal space above and below.
+	const int separation = increased_margin + 4;
 	forced_even_separation = separation + (separation % 2);
 }
 

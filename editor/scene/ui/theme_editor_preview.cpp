@@ -309,7 +309,7 @@ DefaultThemeEditorPreview::DefaultThemeEditorPreview() {
 	VBoxContainer *first_vb = heap_new(VBoxContainer);
 	main_hb->add_child(first_vb);
 	first_vb->set_h_size_flags(SIZE_EXPAND_FILL);
-	first_vb->add_theme_constant_override("separation", 10);
+	first_vb->add_theme_constant_override("separation", 12);
 
 	first_vb->add_child(heap_new(Label("Label")));
 
@@ -369,7 +369,7 @@ DefaultThemeEditorPreview::DefaultThemeEditorPreview() {
 	VBoxContainer *second_vb = heap_new(VBoxContainer);
 	second_vb->set_h_size_flags(SIZE_EXPAND_FILL);
 	main_hb->add_child(second_vb);
-	second_vb->add_theme_constant_override("separation", 10);
+	second_vb->add_theme_constant_override("separation", 12);
 	LineEdit *le = heap_new(LineEdit);
 	le->set_text("LineEdit");
 	second_vb->add_child(le);
@@ -409,7 +409,7 @@ DefaultThemeEditorPreview::DefaultThemeEditorPreview() {
 
 	VBoxContainer *third_vb = heap_new(VBoxContainer);
 	third_vb->set_h_size_flags(SIZE_EXPAND_FILL);
-	third_vb->add_theme_constant_override("separation", 10);
+	third_vb->add_theme_constant_override("separation", 12);
 	main_hb->add_child(third_vb);
 
 	TabContainer *tc = heap_new(TabContainer);

@@ -9,33 +9,21 @@
 template <typename T>
 class Vector;
 
-struct FrameStep;
-
 class Main {
-	// The parts of setup(). Only Main may write into the engine and the OS, so they are members.
-	static void apply_command_line_flags();
-	static Error load_project();
-	static void define_run_settings();
-	static void configure_input_and_output();
-	static void configure_platform_options();
-	static void configure_audio_and_pacing();
-	static Error open_project();
-	static Error start_core_services(const char *in_execpath);
-	static Error choose_drivers();
-	static Error configure_engine(const char *in_execpath, bool in_second_phase);
-	static void abort_setup(const char *in_execpath);
-	static void prepare_window(bool in_show_boot_logo);
-	static Error create_systems();
-	static void delete_systems();
+	enum CLIOptionAvailability {
+		CLI_OPTION_AVAILABILITY_EDITOR,
+		CLI_OPTION_AVAILABILITY_TEMPLATE_DEBUG,
+		CLI_OPTION_AVAILABILITY_TEMPLATE_RELEASE,
+		CLI_OPTION_AVAILABILITY_TEMPLATE_UNSAFE,
+		CLI_OPTION_AVAILABILITY_HIDDEN,
+	};
 
 	static void print_header(bool in_rich);
+	static void print_help_copyright(const char *in_notice);
+	static void print_help_title(const char *in_title);
+	static void print_help_option(const char *in_option, const char *in_description, CLIOptionAvailability in_availability = CLI_OPTION_AVAILABILITY_TEMPLATE_RELEASE);
+	static String format_help_option(const char *in_option);
 	static void print_help(const char *in_binary);
-
-	static FrameStep begin_frame();
-	static bool run_physics_step(double in_step, double in_time_scale, uint64_t &io_largest_ticks);
-	static void draw_frame(double in_scaled_step);
-	static void update_frame_statistics();
-
 	static uint64_t last_ticks;
 	static uint32_t hide_print_fps_attempts;
 	static uint32_t frames;

@@ -18,12 +18,10 @@ class EditorData;
 class EditorSelection;
 class EditorZoomWidget;
 class Gradient;
-class HFlowContainer;
 class HScrollBar;
 class HSplitContainer;
 class MenuButton;
 class PanelContainer;
-class PopupMenu;
 class RichTextLabel;
 class StyleBoxTexture;
 class Timer;
@@ -311,84 +309,13 @@ private:
 
 	void _prepare_view_menu();
 	void _popup_callback(int in_op);
-	// A plain bool setting of the editor, how it is saved and which menu shows its checkmark.
-	struct ViewFlag {
-		const char *key;
-		int menu_id;
-		bool CanvasItemEditor::*flag;
-		bool in_gizmos_menu;
-	};
-	static const ViewFlag view_flags[6];
-
-	// One bit of the manipulator's snap mode, how it is saved and which menu shows its checkmark.
-	struct SnapBit {
-		const char *key;
-		int menu_id;
-		int mask;
-		bool in_smart_popup;
-	};
-	static const SnapBit snap_bits[7];
-
-	static void _set_item_checked(PopupMenu *in_menu, int in_id, bool in_checked);
-	void _restore_view_state(const Dictionary &in_state, bool &out_rescroll);
-	void _restore_snap_state(const Dictionary &in_state);
-	void _restore_visibility_state(const Dictionary &in_state, bool &out_rescroll);
-
-	bool _toggle_view_flag(int in_op);
-	bool _toggle_overlay_option(int in_op);
-	bool _toggle_snap_option(int in_op);
-	void _edit_selection_meta(int in_op);
-	void _copy_pose();
-	void _paste_pose();
-	void _clear_pose();
-	void _clear_guides();
-	void _toggle_bone_gizmos();
-	void _make_bones_from_selection();
-	void _toggle_auto_resampling();
-
-	HFlowContainer *_build_frame();
-	void _define_zoom_shortcuts();
-	void _build_view_controls();
-	void _build_viewport();
-	void _build_manipulator();
-	void _build_tool_buttons(BoxContainer *in_hbox);
-	void _build_selection_buttons(BoxContainer *in_hbox);
-	void _build_snap_toolbar(HFlowContainer *in_flow);
-	void _build_skeleton_menu(HFlowContainer *in_flow);
-	void _build_view_menu(HFlowContainer *in_flow);
-	void _build_animation_controls(HFlowContainer *in_flow);
-	void _build_popups();
-	void _wire_action_popup(PopupMenu *in_popup, bool in_stay_open);
-
-	struct AnchorSet;
-	AnchorSet _collect_anchors(const Control *in_control, const Transform2D &in_xform);
-	void _draw_anchor_drag_guides(const Control *in_control, const AnchorSet &in_anchors, int in_dragged_corner, const Transform2D &in_xform);
-	void _draw_side_margins(Control *in_control, const Transform2D &in_xform);
-	void _draw_pre_drag_outline(CanvasItem *in_item);
-	void _draw_item_marker(CanvasItem *in_item, const Transform2D &in_xform);
-	void _draw_item_handles(CanvasItem *in_item, const Transform2D &in_xform);
-	void _draw_resize_handles(CanvasItem *in_item, const Transform2D &in_xform);
-	void _draw_move_handles(CanvasItem *in_item, const Transform2D &in_xform);
-	void _draw_scale_handles(CanvasItem *in_item, const Transform2D &in_xform);
-	void _draw_drag_overlays();
-	void _draw_dragged_guide(bool in_vertical, const Color &in_guide_color);
-	Transform2D _ruler_unit_transform(real_t in_tick_scale);
-	void _update_drag_message();
 	bool updating_scroll = false;
 	void _update_scroll(real_t);
 	void _update_scrollbars();
-	void _place_overlay_panels();
-	void _update_scroll_ranges();
-	void _place_scrollbars();
-	Rect2 _get_scrollable_area();
 	void _snap_changed();
 	void _selection_result_pressed(int);
 	void _selection_menu_hide();
 	void _add_node_pressed(int in_result);
-	void _paste_nodes_at_click();
-	void _move_nodes_to_click();
-	void _step_grid_by_shortcut(const Ref<InputEvent> &in_ev);
-	void _reset_by_shortcut(const Ref<InputEvent> &in_ev);
 	Transform2D _get_paste_parent_inverse() const;
 	void _create_node();
 	void _instantiate_scene(const String &in_path);
@@ -396,7 +323,6 @@ private:
 	void _prepare_grid_menu();
 	void _on_grid_menu_id_pressed(int in_id_arg);
 	void _reset_transform(TransformType in_type_arg);
-	GridVisibility _toggled_grid_visibility() const;
 	void _update_oversampling();
 
 public:
@@ -455,20 +381,7 @@ private:
 	void _update_lock_and_group_button();
 
 	void _selection_changed();
-	bool _has_visible_selection();
-	void _update_tool_tooltips();
-	void _on_start();
-	void _on_frame();
-	void _redraw_if_item_changed(CanvasItem *in_item);
-	void _redraw_if_control_changed(Control *in_control, CanvasItemEditorSelectedItem *io_data);
-	void _redraw_if_bones_changed();
-	void _apply_stage_visibility();
 	void _focus_selection(int in_op);
-	Rect2 _get_selection_screen_rect();
-	List<CanvasItem *> _modified_canvas_items(const Array &in_selection);
-	void _add_commit_steps(const List<CanvasItem *> &in_items, bool in_commit_bones);
-	Vector<_HoverResult> _collect_hover_results(const Point2 &in_click);
-	bool _hover_results_changed(const Vector<_HoverResult> &in_found) const;
 
 	void _project_settings_changed();
 
@@ -634,28 +547,17 @@ class CanvasItemEditorViewport : public Control {
 	void _on_change_type_confirmed();
 
 	void _create_preview(const Vector<String> &files) const;
-	bool _add_preview_children(const Ref<Resource> &in_res) const;
 	void _remove_preview();
 
 	bool _is_any_texture_selected() const;
-	void _add_named_node(Entity *in_parent, Entity *in_child, const String &in_path, const Point2 &in_scene_pos);
 	void _create_texture_node(Entity *in_parent, Entity *in_child, const String &in_path, const Point2 &in_point);
 	void _create_audio_node(Entity *in_parent, const String &in_path, const Point2 &in_point);
 	bool _create_instance(Entity *in_parent, const String &in_path, const Point2 &in_point);
 	void _create_mesh_node(Entity *in_parent, const String &in_path, const Point2 &in_point);
 	void _create_script_node(Entity *in_parent, const String &in_path, const Point2 &in_point);
-	bool _open_dropped_scene();
-	void _drop_file(const String &in_path, PackedStringArray &out_error_files);
 	void _perform_drop_data();
 	void _show_texture_node_type_selector();
 	void _update_theme();
-
-	void _build_type_selector();
-	void _build_tooltip_panel();
-	void _build_info_panel();
-	void _build_frame_time_panel();
-	void _update_info_text();
-	void _update_frame_time();
 
 protected:
 	void _notification(int in_what);

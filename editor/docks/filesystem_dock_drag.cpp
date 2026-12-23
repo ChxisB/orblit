@@ -87,14 +87,4 @@ FolderTarget tree_drop_target(bool in_is_favorites_heading, bool in_is_favorite,
 	return target;
 }
 
-String parent_row_text(const String &in_path) {
-	String folder = in_path.substr(0, in_path.rfind_char('/') + 1);
-	if (folder.size() > String("res://").size()) {
-		// Drop the trailing slash, then keep the last name.
-		folder = folder.left(folder.size() - 2);
-		folder = folder.substr(folder.rfind_char('/') + 1);
-	}
-	return folder;
-}
-
 } // namespace FileSystemDockDrag

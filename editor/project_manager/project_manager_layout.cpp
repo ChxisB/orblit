@@ -165,7 +165,7 @@ void ProjectManager::_build_art(Entity *in_parent) {
 
 	VBoxContainer *column = heap_new(VBoxContainer);
 	column->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
-	column->add_theme_constant_override("separation", 14 * EDSCALE);
+	column->add_theme_constant_override("separation", 16 * EDSCALE);
 	overlay->add_child(column);
 
 	_add_title_clearance(column);
@@ -192,7 +192,7 @@ void ProjectManager::_build_start_column(Entity *in_parent) {
 	in_parent->add_child(margins);
 
 	VBoxContainer *column = heap_new(VBoxContainer);
-	column->add_theme_constant_override("separation", 14 * EDSCALE);
+	column->add_theme_constant_override("separation", 16 * EDSCALE);
 	margins->add_child(column);
 
 	_add_title_clearance(column);
@@ -294,7 +294,7 @@ void ProjectManager::_build_empty_state(Entity *in_parent) {
 	empty_list_placeholder = heap_new(VBoxContainer);
 	empty_list_placeholder->set_v_size_flags(Control::SIZE_EXPAND_FILL);
 	empty_list_placeholder->set_alignment(BoxContainer::ALIGNMENT_CENTER);
-	empty_list_placeholder->add_theme_constant_override("separation", 6 * EDSCALE);
+	empty_list_placeholder->add_theme_constant_override("separation", 8 * EDSCALE);
 	empty_list_placeholder->hide();
 	in_parent->add_child(empty_list_placeholder);
 
@@ -324,8 +324,8 @@ void ProjectManager::_build_empty_state(Entity *in_parent) {
 
 	FlowContainer *actions = heap_new(FlowContainer);
 	actions->set_alignment(FlowContainer::ALIGNMENT_CENTER);
-	actions->add_theme_constant_override("h_separation", 10 * EDSCALE);
-	actions->add_theme_constant_override("v_separation", 10 * EDSCALE);
+	actions->add_theme_constant_override("h_separation", 8 * EDSCALE);
+	actions->add_theme_constant_override("v_separation", 8 * EDSCALE);
 	empty_list_placeholder->add_child(actions);
 
 	empty_list_create_project = make_launcher_button(TTRC("Create your first project"), "LauncherAccentButton", member_callable(this, &ProjectManager::_new_project).bind(String()));

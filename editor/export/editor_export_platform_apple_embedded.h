@@ -6,131 +6,186 @@
 #include "core/config/project_settings.h"
 #include "core/containers/safe_refcount.h"
 #include "core/io/dir_access.h"
-#include "editor/export/apple_embedded_devices.h"
-#include "editor/export/apple_embedded_signing.h"
-#include "editor/export/apple_embedded_types.h"
 #include "editor/export/editor_export_platform.h"
 #include "editor/export/plugin_config_apple_embedded.h"
 #include "scene/resources/image_texture.h"
+
+#include <sys/stat.h>
 
 #ifdef MACOS_ENABLED
 #include <functional>
 #endif
 
-struct EditorProgress;
+// Optional environment variables for defining confidential information. If any
+// of these is set, they will override the values set in the credentials file.
+const String ENV_APPLE_PLATFORM_PROFILE_UUID_DEBUG = "ORBLIT_APPLE_PLATFORM_PROVISIONING_PROFILE_UUID_DEBUG";
+const String ENV_APPLE_PLATFORM_PROFILE_UUID_RELEASE = "ORBLIT_APPLE_PLATFORM_PROVISIONING_PROFILE_UUID_RELEASE";
+const String ENV_APPLE_PLATFORM_PROFILE_SPECIFIER_DEBUG = "ORBLIT_APPLE_PLATFORM_PROFILE_SPECIFIER_DEBUG";
+const String ENV_APPLE_PLATFORM_PROFILE_SPECIFIER_RELEASE = "ORBLIT_APPLE_PLATFORM_PROFILE_SPECIFIER_RELEASE";
 
-// Exports a project as an Xcode project for one of Apple's embedded platforms.
-// On macOS it also builds it and runs it on a connected device. Subclasses name
-// the platform.
+static const String storyboard_image_scale_mode[] = {
+	"center",
+	"scaleAspectFit",
+	"scaleAspectFill",
+	"scaleToFill",
+};
+
 class EditorExportPlatformAppleEmbedded : public EditorExportPlatform {
 	ORBLIT_CLASS(EditorExportPlatformAppleEmbedded, EditorExportPlatform);
-
-protected:
-	// The names subclasses use for the data an export passes around.
-	using AppleEmbeddedConfigData = AppleProjectConfig;
-	using CodeSigningDetails = AppleCodeSigning;
-	using IconInfo = AppleIcon;
-	using UsageDescription = AppleUsageText;
-
-private:
-	// The state one export carries from stage to stage.
-	struct AppleExport;
-
-	// Where an export puts the files it adds, and the list it names them in.
-	struct AppleAssetSink {
-		const Ref<EditorExportPreset> &preset;
-		const String &out_dir;
-		Vector<AppleExportedAsset> &assets;
-	};
 
 	Ref<ImageTexture> logo;
 	Ref<ImageTexture> run_icon;
 
-	// The poll thread fills these and the editor reads them.
+	// Plugins
 	mutable SafeFlag plugins_changed;
 	SafeFlag devices_changed;
-	Vector<AppleDevice> devices;
+
+	struct Device {
+		String id;
+		String name;
+		bool wifi = false;
+		bool use_ios_deploy = false;
+	};
+
+	Vector<Device> devices;
 	Mutex device_lock;
+
 	Mutex plugins_lock;
 	mutable Vector<PluginConfigAppleEmbedded> plugins;
-
 #ifdef MACOS_ENABLED
 	Thread check_for_changes_thread;
 	SafeFlag quit_request;
 	SafeFlag has_runnable_preset;
 
-	struct AppleLaunch {
-		const Ref<EditorExportPreset> &preset;
-		const AppleDevice &device;
-		const String &app_path;
-		const Vector<String> &arguments;
-	};
-
 	static bool _check_xcode_install();
 	static void _check_for_changes_poll_thread(void *ud);
 	void _update_preset_status();
-	void _refresh_plugin_list();
-	void _refresh_device_list(const String &in_device_types);
-	Error _launch_with_ios_deploy(const AppleLaunch &in_launch, EditorProgress &r_progress);
-	Error _launch_with_devicectl(const AppleLaunch &in_launch, EditorProgress &r_progress);
-
-	int _run_xcodebuild(const List<String> &in_arguments, const char *in_success_mark, bool &out_succeeded);
-	Error _build_with_xcode(const AppleExport &in_export, EditorProgress &r_progress);
-	Error _export_ipa(const AppleExport &in_export, const String &in_archive_path, EditorProgress &r_progress);
 
 protected:
-	void _start_remote_device_poller_thread();
-	// Waits for the thread, so a subclass can be destroyed after it.
-	void _stop_remote_device_poller_thread();
+	void _start_remote_device_poller_thread() {
+		check_for_changes_thread.start(_check_for_changes_poll_thread, this);
+	}
+
+	void _stop_remote_device_poller_thread() {
+		quit_request.set();
+		if (check_for_changes_thread.is_started()) {
+			check_for_changes_thread.wait_to_finish();
+		}
+	}
 
 	int _execute(const String &in_path, const List<String> &in_arguments, std::function<void(const String &)> in_on_data);
 
 private:
 #endif
 
-	// What enabled plugins and export plugins add to the project.
-	Error _export_apple_embedded_plugins(const AppleAssetSink &in_sink, AppleProjectConfig &r_config, const Vector<String> &in_module_libs, bool in_debug);
+	typedef Error (*FileHandler)(String in_file, void *in_userdata);
+	static Error _walk_dir_recursive(Ref<DirAccess> &in_da, FileHandler in_handler, void *in_userdata);
+	static Error _codesign(String in_file, void *in_userdata);
 
-	// Frameworks, libraries and resources that go next to the project.
-	Error _copy_asset(const AppleAssetSink &in_sink, const String &in_asset, AppleAssetRole in_role, const String *in_file_name);
-	Error _export_additional_assets(const AppleAssetSink &in_sink, const Vector<String> &in_assets, AppleAssetRole in_role);
-	Error _export_additional_assets(const AppleAssetSink &in_sink, const Vector<SharedObject> &in_libraries);
-	void _add_assets_to_project(const String &in_out_dir, Vector<uint8_t> &r_project_data, const Vector<AppleExportedAsset> &in_assets);
+	struct ExportArchitecture {
+		String name;
+		bool is_default = false;
+
+		ExportArchitecture() {}
+
+		ExportArchitecture(String in_name_arg, bool in_is_default) {
+			name = in_name_arg;
+			is_default = in_is_default;
+		}
+	};
+
+	struct AppleEmbeddedExportAsset {
+		String exported_path;
+		bool is_framework = false; // framework is anything linked to the binary, otherwise it's a resource
+		bool should_embed = false;
+	};
+
+	String _get_additional_plist_content();
+	String _get_linker_flags();
+	String _get_cpp_code();
+
+protected:
+	struct AppleEmbeddedConfigData {
+		String pkg_name;
+		String binary_name;
+		String plist_content;
+		String architectures;
+		String linker_flags;
+		String cpp_code;
+		String modules_buildfile;
+		String modules_fileref;
+		String modules_buildphase;
+		String modules_buildgrp;
+		String spm_packages;
+		String spm_package_refs;
+		String spm_package_products;
+		Vector<String> capabilities;
+		bool has_accesskit = false;
+		bool has_moltenvk = false;
+	};
+
+	struct CodeSigningDetails {
+		String debug_signing_identity;
+		String release_signing_identity;
+		String debug_provisioning_profile_uuid;
+		String release_provisioning_profile_uuid;
+		String debug_provisioning_profile_specifier;
+		String release_provisioning_profile_specifier;
+		bool debug_manual_signing = false;
+		bool release_manual_signing = false;
+
+		CodeSigningDetails(const Ref<EditorExportPreset> &in_preset) {
+			debug_signing_identity = in_preset->get("application/code_sign_identity_debug").operator String().is_empty() ? "Apple Development" : in_preset->get("application/code_sign_identity_debug");
+			release_signing_identity = in_preset->get("application/code_sign_identity_release").operator String().is_empty() ? "Apple Distribution" : in_preset->get("application/code_sign_identity_release");
+
+			debug_provisioning_profile_uuid = in_preset->get_or_env("application/provisioning_profile_uuid_debug", ENV_APPLE_PLATFORM_PROFILE_UUID_DEBUG).operator String();
+			release_provisioning_profile_uuid = in_preset->get_or_env("application/provisioning_profile_uuid_release", ENV_APPLE_PLATFORM_PROFILE_UUID_DEBUG).operator String();
+
+			debug_manual_signing = !debug_provisioning_profile_uuid.is_empty() || (debug_signing_identity != "Apple Development" && debug_signing_identity != "Apple Distribution");
+			release_manual_signing = !release_provisioning_profile_uuid.is_empty() || (release_signing_identity != "Apple Development" && release_signing_identity != "Apple Distribution");
+
+			debug_provisioning_profile_specifier = in_preset->get_or_env("application/provisioning_profile_specifier_debug", ENV_APPLE_PLATFORM_PROFILE_SPECIFIER_DEBUG).operator String();
+			debug_manual_signing |= !debug_provisioning_profile_specifier.is_empty();
+
+			release_provisioning_profile_specifier = in_preset->get_or_env("application/provisioning_profile_specifier_release", ENV_APPLE_PLATFORM_PROFILE_SPECIFIER_RELEASE).operator String();
+			release_manual_signing |= !release_provisioning_profile_specifier.is_empty();
+		}
+	};
+
+	struct IconInfo {
+		const char *preset_key;
+		const char *idiom;
+		const char *export_name;
+		const char *actual_size_side;
+		const char *scale;
+		const char *unscaled_size;
+		bool force_opaque;
+	};
+
+	struct UsageDescription {
+		String preset_key;
+		String plist_key;
+		String placeholder;
+	};
+
+private:
+	void _fix_config_file(const Ref<EditorExportPreset> &in_preset, Vector<uint8_t> &pfile, const AppleEmbeddedConfigData &in_config, bool in_debug);
+
+	Vector<ExportArchitecture> _get_supported_architectures() const;
+	Vector<String> _get_preset_architectures(const Ref<EditorExportPreset> &in_preset) const;
+
 	void _check_xcframework_content(const String &in_path, int &out_total_libs, int &out_static_libs, int &out_dylibs, int &out_frameworks) const;
 	Error _convert_to_framework(const String &in_source, const String &in_destination, const String &in_id_arg) const;
-	Error _convert_xcframework(const String &in_source, const String &in_destination, const String &in_id_arg) const;
-	Error _convert_xcframework_library(const Dictionary &in_library, const String &in_source, const String &in_destination, const String &in_id_arg) const;
 
-	Error _write_icon(const Ref<EditorExportPreset> &in_preset, const AppleIcon &in_icon, const AppleIconSource &in_source, const String &in_target);
+	void _add_assets_to_project(const String &in_out_dir, const Ref<EditorExportPreset> &in_preset, Vector<uint8_t> &in_project_data, const Vector<AppleEmbeddedExportAsset> &in_additional_assets);
+	Error _export_additional_assets(const Ref<EditorExportPreset> &in_preset, const String &in_out_dir, const Vector<String> &in_assets, bool in_is_framework, bool in_should_embed, Vector<AppleEmbeddedExportAsset> &out_exported_assets);
+	Error _copy_asset(const Ref<EditorExportPreset> &in_preset, const String &in_out_dir, const String &in_asset, const String *in_custom_file_name, bool in_is_framework, bool in_should_embed, Vector<AppleEmbeddedExportAsset> &out_exported_assets);
+	Error _export_additional_assets(const Ref<EditorExportPreset> &in_preset, const String &in_out_dir, const Vector<SharedObject> &in_libraries, Vector<AppleEmbeddedExportAsset> &out_exported_assets);
+	Error _export_apple_embedded_plugins(const Ref<EditorExportPreset> &in_preset, AppleEmbeddedConfigData &in_config_data, const String &in_dest_dir, const Vector<String> &in_module_libs, Vector<AppleEmbeddedExportAsset> &out_exported_assets, bool in_debug);
 
-	// The stages of one export, in the order they run.
 	Error _export_project_helper(const Ref<EditorExportPreset> &in_preset, bool in_debug, const String &in_path, BitField<EditorExportPlatform::DebugFlags> in_flags_arg, bool in_notify, bool in_oneclick);
-	Error _find_project_template(AppleExport &r_export);
-	Error _clear_previous_export(const AppleExport &in_export);
-	void _configure_project(AppleExport &r_export);
-	Error _unpack_template(AppleExport &r_export);
-	Error _unpack_template_entry(AppleExport &r_export, const String &in_name, Vector<uint8_t> in_data);
-	Error _write_template_file(DirAccess &in_dir, const String &in_path, const Vector<uint8_t> &in_data);
-	Error _write_project(AppleExport &r_export);
-	void _write_info_plist_strings(const AppleExport &in_export);
-	Error _copy_static_libs(const AppleExport &in_export);
-	Error _write_icon_set(const AppleExport &in_export);
-	Error _write_launch_screen(const AppleExport &in_export);
-	Error _write_project_file(AppleExport &r_export);
 
-	void _fix_config_file(const Ref<EditorExportPreset> &in_preset, Vector<uint8_t> &r_file, const AppleEmbeddedConfigData &in_config, bool in_debug);
-
-	Vector<String> _get_preset_architectures(const Ref<EditorExportPreset> &in_preset) const;
 	bool is_package_name_valid(const String &in_package, String *out_error_arg = nullptr) const;
-
-	// Cleared only when it is reported, so a change arriving in between is kept.
-	static bool _take_flag(SafeFlag &r_flag) {
-		const bool was_set = r_flag.is_set();
-		if (was_set) {
-			r_flag.clear();
-		}
-		return was_set;
-	}
 
 protected:
 	virtual String _process_config_file_line(const Ref<EditorExportPreset> &in_preset, const String &in_line, const AppleEmbeddedConfigData &in_config, bool in_debug, const CodeSigningDetails &in_code_signing);
@@ -142,16 +197,12 @@ protected:
 	virtual Error _export_loading_screen_file(const Ref<EditorExportPreset> &in_preset, const String &in_dest_dir) { return OK; }
 	virtual Error _export_icons(const Ref<EditorExportPreset> &in_preset, const String &in_iconset_dir);
 
-	// The folder under Images.xcassets. visionOS has layered icons elsewhere.
+	// Asset-catalog dir name under Images.xcassets. visionOS overrides for layered icons.
 	virtual String _get_iconset_dir_name() const { return "AppIcon.appiconset"; }
 
-	// Names the folder in the project that holds the platform's plugins.
 	virtual String get_platform_name() const = 0;
-	// The SDK that Xcode builds with, such as "iphoneos".
 	virtual String get_sdk_name() const = 0;
-	// The device kinds that devicectl has to list for this platform.
 	virtual const Vector<String> get_device_types() const = 0;
-	// The oldest OS version written into framework plists.
 	virtual String get_minimum_deployment_target() const = 0;
 
 	virtual void get_preset_features(const Ref<EditorExportPreset> &in_preset, List<String> *out_features) const override;
@@ -174,11 +225,9 @@ protected:
 	void _initialize(const char *in_platform_logo_svg, const char *in_run_icon_svg);
 
 public:
-	// The platform's images in the export dialog and on the run button.
 	virtual Ref<Texture2D> get_logo() const override { return logo; }
 	virtual Ref<Texture2D> get_run_icon() const override { return run_icon; }
 
-	// The run button's menu lists one option for each connected device.
 	virtual int get_options_count() const override;
 	virtual String get_options_tooltip() const override;
 	virtual Ref<Texture2D> get_option_icon(int in_index) const override;
@@ -186,31 +235,125 @@ public:
 	virtual String get_option_tooltip(int in_index) const override;
 	virtual Error run(const Ref<EditorExportPreset> &in_preset, int in_device_arg, BitField<EditorExportPlatform::DebugFlags> in_debug_flags) override;
 
-	virtual bool poll_export() override { return _take_flag(devices_changed); }
-	virtual bool should_update_export_options() override { return _take_flag(plugins_changed); }
+	virtual bool poll_export() override {
+		bool dc = devices_changed.is_set();
+		if (dc) {
+			// don't clear unless we're reporting true, to avoid race
+			devices_changed.clear();
+		}
+		return dc;
+	}
+
+	virtual bool should_update_export_options() override {
+		bool export_options_changed = plugins_changed.is_set();
+		if (export_options_changed) {
+			// don't clear unless we're reporting true, to avoid race
+			plugins_changed.clear();
+		}
+		return export_options_changed;
+	}
 
 	virtual List<String> get_binary_extensions(const Ref<EditorExportPreset> &in_preset) const override {
-		List<String> extensions;
+		List<String> list;
 		if (in_preset.is_valid()) {
-			const bool project_only = in_preset->get("application/export_project_only");
-			extensions.push_back(project_only ? "xcodeproj" : "ipa");
+			bool project_only = in_preset->get("application/export_project_only");
+			if (project_only) {
+				list.push_back("xcodeproj");
+			} else {
+				list.push_back("ipa");
+			}
 		}
-		return extensions;
+		return list;
 	}
 
 	virtual Error export_project(const Ref<EditorExportPreset> &in_preset, bool in_debug, const String &in_path, BitField<EditorExportPlatform::DebugFlags> in_flags_arg = 0, bool in_notify = true) override;
-	// For subclasses that have more to set up before the export starts.
-	virtual Error customize_exported_project(const Ref<EditorExportPreset> &in_preset, bool in_debug, const String &in_path, BitField<EditorExportPlatform::DebugFlags> in_flags_arg = 0) { return OK; }
+	virtual Error customize_exported_project(const Ref<EditorExportPreset> &in_preset, bool in_debug, const String &in_path, BitField<EditorExportPlatform::DebugFlags> in_flags_arg = 0) { return OK; } // For inherited platforms to perform additional customization
 
 	virtual bool has_valid_export_configuration(const Ref<EditorExportPreset> &in_preset, String &out_error_arg, bool &out_missing_templates, bool in_debug = false) const override;
 	virtual bool has_valid_project_configuration(const Ref<EditorExportPreset> &in_preset, String &out_error_arg) const override;
 
-	virtual void resolve_platform_feature_priorities(const Ref<EditorExportPreset> &in_preset, HashSet<String> &in_features) override {}
+	virtual void resolve_platform_feature_priorities(const Ref<EditorExportPreset> &in_preset, HashSet<String> &in_features) override {
+	}
 
 	~EditorExportPlatformAppleEmbedded();
 
-	// The .gdip files in a directory, and in its subfolders when asked.
-	static Vector<String> list_plugin_config_files(const String &in_path, bool in_check_directories);
-	static Vector<PluginConfigAppleEmbedded> get_plugins(const String &in_platform_name);
-	static Vector<PluginConfigAppleEmbedded> get_enabled_plugins(const String &in_platform_name, const Ref<EditorExportPreset> &in_preset);
+	/// List the gdip files in the directory specified by the in_path parameter.
+	static Vector<String> list_plugin_config_files(const String &in_path, bool in_check_directories) {
+		Vector<String> dir_files;
+		Ref<DirAccess> da = DirAccess::open(in_path);
+		if (da.is_valid()) {
+			da->list_dir_begin();
+			while (true) {
+				String file = da->get_next();
+				if (file.is_empty()) {
+					break;
+				}
+
+				if (file == "." || file == "..") {
+					continue;
+				}
+
+				if (da->current_is_hidden()) {
+					continue;
+				}
+
+				if (da->current_is_dir()) {
+					if (in_check_directories) {
+						Vector<String> directory_files = list_plugin_config_files(in_path.path_join(file), false);
+						for (int i = 0; i < directory_files.size(); ++i) {
+							dir_files.push_back(file.path_join(directory_files[i]));
+						}
+					}
+
+					continue;
+				}
+
+				if (file.ends_with(PluginConfigAppleEmbedded::PLUGIN_CONFIG_EXT)) {
+					dir_files.push_back(file);
+				}
+			}
+			da->list_dir_end();
+		}
+
+		return dir_files;
+	}
+
+	static Vector<PluginConfigAppleEmbedded> get_plugins(const String &in_platform_name) {
+		Vector<PluginConfigAppleEmbedded> loaded_plugins;
+
+		String plugins_dir = ProjectSettings::get_singleton()->get_resource_path().path_join(in_platform_name + "/plugins");
+
+		if (DirAccess::exists(plugins_dir)) {
+			Vector<String> plugins_filenames = list_plugin_config_files(plugins_dir, true);
+
+			if (!plugins_filenames.is_empty()) {
+				Ref<ConfigFile> config_file;
+				config_file.instantiate();
+				for (int i = 0; i < plugins_filenames.size(); i++) {
+					PluginConfigAppleEmbedded config = PluginConfigAppleEmbedded::load_plugin_config(config_file, plugins_dir.path_join(plugins_filenames[i]));
+					if (config.valid_config) {
+						loaded_plugins.push_back(config);
+					} else {
+						print_error("Invalid plugin config file " + plugins_filenames[i]);
+					}
+				}
+			}
+		}
+
+		return loaded_plugins;
+	}
+
+	static Vector<PluginConfigAppleEmbedded> get_enabled_plugins(const String &in_platform_name, const Ref<EditorExportPreset> &in_presets) {
+		Vector<PluginConfigAppleEmbedded> enabled_plugins;
+		Vector<PluginConfigAppleEmbedded> all_plugins = get_plugins(in_platform_name);
+		for (int i = 0; i < all_plugins.size(); i++) {
+			PluginConfigAppleEmbedded plugin = all_plugins[i];
+			bool enabled = in_presets->get("plugins/" + plugin.name);
+			if (enabled) {
+				enabled_plugins.push_back(plugin);
+			}
+		}
+
+		return enabled_plugins;
+	}
 };

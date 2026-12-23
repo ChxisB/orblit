@@ -48,8 +48,4 @@ struct FolderTarget {
 
 [[nodiscard]] FolderTarget tree_drop_target(bool in_is_favorites_heading, bool in_is_favorite, int in_section, const String &in_row_path);
 
-// The tree shows a folder by its own name. This is the text of the row of the folder that holds the
-// path, where res:// keeps its full name.
-[[nodiscard]] String parent_row_text(const String &in_path);
-
 } // namespace FileSystemDockDrag

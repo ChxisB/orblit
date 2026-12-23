@@ -639,7 +639,7 @@ TEST_CASE("[Editor][NewProject] The steps are drawn from the palette") {
 		CHECK_MESSAGE(chosen->get_shadow_size() == EDSCALE_RND(2), name);
 		CHECK_MESSAGE(idle->get_bg_color() == palette->panel, name);
 		CHECK_MESSAGE(idle->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(idle->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(14), name);
+		CHECK_MESSAGE(idle->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(20), name);
 		CHECK_MESSAGE(theme->get_constant("margin_left", "RendererCardBody") == EDSCALE_RND(20), name);
 		CHECK_MESSAGE(theme->get_color("icon_color", "RendererCardBody") == palette->accent.lightened(0.22), name);
 		CHECK_MESSAGE(theme->get_color("font_color", "RendererCardTitle") == palette->text, name);
@@ -655,10 +655,10 @@ TEST_CASE("[Editor][NewProject] The steps are drawn from the palette") {
 		REQUIRE(card.is_valid());
 		CHECK_MESSAGE(card->get_bg_color() == palette->panel, name);
 		CHECK_MESSAGE(card->get_border_color() == palette->line, name);
-		CHECK_MESSAGE(card->get_content_margin(SIDE_LEFT) == EDSCALE_RND(22), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_LEFT) == EDSCALE_RND(20), name);
 		// The first field label brings its own space above, so the card pads less at the top.
-		CHECK_MESSAGE(card->get_content_margin(SIDE_TOP) == EDSCALE_RND(16), name);
-		CHECK_MESSAGE(card->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(22), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_TOP) == EDSCALE_RND(12), name);
+		CHECK_MESSAGE(card->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(20), name);
 
 		// A hint and a switch sit flush in the card, so they line up with the fields.
 		CHECK_MESSAGE(theme->get_color("font_color", "ProjectFormMessage") == palette->text_dim, name);

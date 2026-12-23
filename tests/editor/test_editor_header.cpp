@@ -55,13 +55,13 @@ TEST_CASE("[Editor][EditorHeader] A menu is a button with field corners, lit by 
 		CHECK_MESSAGE(normal->get_corner_radius(CORNER_TOP_LEFT) == EDSCALE_RND(10), name);
 		CHECK_MESSAGE(open->get_corner_radius(CORNER_BOTTOM_RIGHT) == EDSCALE_RND(10), name);
 
-		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), name);
-		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(10), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_LEFT) == EDSCALE_RND(8), name);
+		CHECK_MESSAGE(normal->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(8), name);
 
 		const Ref<Font> font = theme->get_font(SCENE_NAME(font), "MainMenuBar");
 		const int font_size = theme->get_font_size(SCENE_NAME(font_size), "MainMenuBar");
 		const real_t height = font->get_height(font_size) + normal->get_minimum_size().y;
-		CHECK_MESSAGE(Math::abs(height - EDSCALE_RND(30)) <= 1, name);
+		CHECK_MESSAGE(Math::abs(height - EDSCALE_RND(34)) <= 1, name);
 
 		CHECK_MESSAGE(theme->get_constant("h_separation", "MainMenuBar") == EDSCALE_RND(4), name);
 	}

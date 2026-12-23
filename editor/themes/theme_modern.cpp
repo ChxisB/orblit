@@ -6,6 +6,7 @@
 #include "core/math/math_defs.h"
 #include "editor/editor_string_names.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/themes/editor_metrics.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
 #include "scene/resources/dpi_texture.h"
@@ -191,11 +192,11 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	const int radius = EDSCALE_RND(10);
 
 	// The switcher is a button on the header colour. Search is a field, so it takes the field colour.
-	const Ref<StyleBoxFlat> switcher = _box(in_palette.panel, in_palette.control_edge_lit, radius, 14);
-	const Ref<StyleBoxFlat> search = _box(in_palette.field, in_palette.control_edge_lit, radius, 14);
-	const Ref<StyleBoxFlat> field_hover = _box(in_palette.raised, in_palette.control_edge_lit, radius, 14);
+	const Ref<StyleBoxFlat> switcher = _box(in_palette.panel, in_palette.control_edge_lit, radius, 16);
+	const Ref<StyleBoxFlat> search = _box(in_palette.field, in_palette.control_edge_lit, radius, 16);
+	const Ref<StyleBoxFlat> field_hover = _box(in_palette.raised, in_palette.control_edge_lit, radius, 16);
 	// The field takes an accent edge while its list is open.
-	const Ref<StyleBoxFlat> field_open = _box(in_palette.panel, in_palette.accent, radius, 14);
+	const Ref<StyleBoxFlat> field_open = _box(in_palette.panel, in_palette.accent, radius, 16);
 	in_theme->set_type_variation("HeaderSwitcher", "Button");
 	_set_button_states(in_theme, "HeaderSwitcher", switcher, field_hover, field_open);
 
@@ -206,21 +207,18 @@ static void _shape_header(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	_shape_play_split(in_theme, in_palette);
 }
 
-// A menu in the header is a 30 px button with the same corners as a field. The palette lights it while it is open.
+// A menu in the header is a button with the same corners as a field. The palette lights it while it is open.
 static void _shape_menu_bar(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
 	const int radius = EDSCALE_RND(10);
 	const int font_size = EDSCALE_RND(13);
-	// The font sets the text height, so the margins make up the rest of the 30 px.
-	const int text_height = int(in_theme->get_font("main", EditorStringName(EditorFonts))->get_height(font_size));
-	const int pad_v = MAX(0, (EDSCALE_RND(30) - text_height) / 2);
 
-	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 10);
-	const Ref<StyleBoxFlat> hover = _box(in_palette.raised, clear, radius, 10);
-	const Ref<StyleBoxFlat> open = _box(in_palette.accent_tint_fill, clear, radius, 10);
+	const Ref<StyleBoxFlat> normal = _box(clear, clear, radius, 8);
+	const Ref<StyleBoxFlat> hover = _box(in_palette.raised, clear, radius, 8);
+	const Ref<StyleBoxFlat> open = _box(in_palette.accent_tint_fill, clear, radius, 8);
 	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
-		box->set_content_margin(SIDE_TOP, pad_v);
-		box->set_content_margin(SIDE_BOTTOM, pad_v);
+		box->set_content_margin(SIDE_TOP, EDSCALE_RND(8));
+		box->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(8));
 	}
 	_set_button_states(in_theme, "MainMenuBar", normal, hover, open);
 
@@ -265,27 +263,27 @@ static void _shape_launcher_text(const Ref<EditorTheme> &in_theme, const EditorP
 // The switcher list is a floating card of rows. A row is lit while it holds the open screen.
 static void _shape_switcher(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	const Ref<StyleBoxFlat> card = _box(in_palette.raised, in_palette.control_edge_lit, EDSCALE_RND(14), 8);
-	card->set_content_margin_all(EDSCALE_RND(8));
+	const Ref<StyleBoxFlat> card = _box(in_palette.raised, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::POPUP_RADIUS), 0);
+	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::POPUP_PAD));
 	card->set_shadow_color(Color(0, 0, 0, 0.35));
 	card->set_shadow_size(EDSCALE_RND(16));
 	in_theme->set_type_variation("SwitcherPopup", "PopupPanel");
 	in_theme->set_stylebox(SCENE_NAME(panel), "SwitcherPopup", card);
 
-	const int row_radius = EDSCALE_RND(10);
+	const int row_radius = EDSCALE_RND(EditorMetrics::ITEM_RADIUS);
 	const Ref<StyleBoxFlat> row_hover = _box(in_palette.lifted, clear, row_radius, 12);
 	in_theme->set_type_variation("SwitcherRow", "Button");
 	_set_button_states(in_theme, "SwitcherRow", _box(clear, clear, row_radius, 12), row_hover, _box(in_palette.accent_tint_fill, clear, row_radius, 12));
 	in_theme->set_color(SCENE_NAME(font_color), "SwitcherRow", in_palette.text_soft);
 
-	const Ref<StyleBoxFlat> group = _box(in_palette.field, in_palette.line, EDSCALE_RND(10), 3);
-	group->set_content_margin_all(EDSCALE_RND(3));
+	const int segment_radius = EDSCALE_RND(EditorMetrics::ITEM_RADIUS);
+	const Ref<StyleBoxFlat> group = _box(in_palette.field, in_palette.line, segment_radius + EDSCALE_RND(4), 0);
+	group->set_content_margin_all(EDSCALE_RND(4));
 	in_theme->set_type_variation("SwitcherSegments", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "SwitcherSegments", group);
 
-	const int segment_radius = EDSCALE_RND(8);
 	in_theme->set_type_variation("SwitcherSegment", "Button");
-	_set_button_states(in_theme, "SwitcherSegment", _box(clear, clear, segment_radius, 10), _box(in_palette.raised, clear, segment_radius, 10), _box(in_palette.lifted, clear, segment_radius, 10));
+	_set_button_states(in_theme, "SwitcherSegment", _box(clear, clear, segment_radius, 8), _box(in_palette.raised, clear, segment_radius, 8), _box(in_palette.lifted, clear, segment_radius, 8));
 	for (const StringName &color : { CACHED_NAME("font_color"), CACHED_NAME("icon_normal_color") }) {
 		in_theme->set_color(color, "SwitcherSegment", in_palette.text_soft);
 	}
@@ -350,14 +348,14 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 	const int radius = EDSCALE_RND(10);
 	const Color clear(0, 0, 0, 0);
 
-	Ref<StyleBoxFlat> accent = _box(in_palette.accent, clear, radius, 13);
-	Ref<StyleBoxFlat> accent_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 13);
+	Ref<StyleBoxFlat> accent = _box(in_palette.accent, clear, radius, 16);
+	Ref<StyleBoxFlat> accent_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 16);
 	in_theme->set_type_variation("LauncherAccentButton", "Button");
 	_set_button_states(in_theme, "LauncherAccentButton", accent, accent_hover, accent_hover);
 	_set_color_set(in_theme, "LauncherAccentButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_palette.window);
 
 	in_theme->set_type_variation("LauncherOutlineButton", "Button");
-	_set_button_states(in_theme, "LauncherOutlineButton", _box(clear, in_palette.control_edge, radius, 13), _box(in_palette.raised, in_palette.control_edge_lit, radius, 13), _box(in_palette.raised, in_palette.control_edge_lit, radius, 13));
+	_set_button_states(in_theme, "LauncherOutlineButton", _box(clear, in_palette.control_edge, radius, 16), _box(in_palette.raised, in_palette.control_edge_lit, radius, 16), _box(in_palette.raised, in_palette.control_edge_lit, radius, 16));
 	_set_color_set(in_theme, "LauncherOutlineButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text);
 
 	_set_wordmark(in_theme, "LauncherWordmark", in_palette.text);
@@ -369,18 +367,17 @@ static void _shape_launcher_buttons(const Ref<EditorTheme> &in_theme, const Edit
 // A pill is a label in a round box. Quiet pills sit on the field colour, and the others take a status colour.
 static void _set_pill(const Ref<EditorTheme> &in_theme, const StringName &in_type_arg, const Color &in_fill, const Color &in_edge, const Color &in_text) {
 	_set_label_look(in_theme, in_type_arg, in_text, "bold", 11);
-	Ref<StyleBoxFlat> box = _box(in_fill, in_edge, EDSCALE_RND(99), 9);
-	box->set_content_margin_individual(EDSCALE_RND(9), EDSCALE_RND(3), EDSCALE_RND(9), EDSCALE_RND(3));
+	Ref<StyleBoxFlat> box = _box(in_fill, in_edge, EDSCALE_RND(EditorMetrics::PILL_RADIUS), 8);
 	in_theme->set_stylebox(CoreStringName(normal), in_type_arg, box);
 }
 
 // A project is a panel card with its picture on top. The hover, selected and focus styles draw over it.
 static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const int radius = EDSCALE_RND(14);
+	const int radius = EDSCALE_RND(16);
 	const Color clear(0, 0, 0, 0);
 
 	Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.line, radius, 0);
-	card->set_content_margin_all(EDSCALE_RND(10));
+	card->set_content_margin_all(EDSCALE_RND(8));
 	in_theme->set_type_variation("LauncherProjectCard", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "LauncherProjectCard", card);
 
@@ -391,7 +388,7 @@ static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorP
 
 	const int menu_radius = EDSCALE_RND(8);
 	in_theme->set_type_variation("LauncherRowMenu", "Button");
-	_set_button_states(in_theme, "LauncherRowMenu", _box(clear, clear, menu_radius, 6), _box(in_palette.raised, clear, menu_radius, 6), _box(in_palette.lifted, clear, menu_radius, 6));
+	_set_button_states(in_theme, "LauncherRowMenu", _box(clear, clear, menu_radius, 8), _box(in_palette.raised, clear, menu_radius, 8), _box(in_palette.lifted, clear, menu_radius, 8));
 	_set_color_set(in_theme, "LauncherRowMenu", { "icon_normal_color", "icon_focus_color" }, in_palette.text_dim);
 	_set_color_set(in_theme, "LauncherRowMenu", { "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color" }, in_palette.text);
 
@@ -412,7 +409,6 @@ static void _shape_project_cards(const Ref<EditorTheme> &in_theme, const EditorP
 	const auto set_tag = [&](const StringName &in_state_arg, const Color &in_fill) {
 		Ref<StyleBoxFlat> box = _box(in_fill, clear, 0, 8);
 		box->set_corner_radius_individual(0, tag_radius, tag_radius, 0);
-		box->set_content_margin_individual(EDSCALE_RND(8), EDSCALE_RND(3), EDSCALE_RND(8), EDSCALE_RND(3));
 		in_theme->set_stylebox(in_state_arg, "ProjectTagButton", box);
 	};
 	set_tag("normal", in_palette.field);
@@ -464,11 +460,11 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 	in_theme->set_stylebox(SCENE_NAME(panel), "StepLineDone", _box(in_palette.accent_tint_edge, clear, 0, 0));
 
 	_set_label_look(in_theme, "ProjectStepHeading", in_palette.text, "bold", 28);
-	_set_label_space(in_theme, "ProjectStepHeading", 30, 0);
+	_set_label_space(in_theme, "ProjectStepHeading", 32, 0);
 	_set_label_look(in_theme, "ProjectStepLead", in_palette.text_soft, "main", 13);
-	_set_label_space(in_theme, "ProjectStepLead", 4, 22);
+	_set_label_space(in_theme, "ProjectStepLead", 4, 24);
 	_set_label_look(in_theme, "FieldLabel", in_palette.text_soft, "bold", 12);
-	_set_label_space(in_theme, "FieldLabel", 6, 2);
+	_set_label_space(in_theme, "FieldLabel", 8, 2);
 	_set_label_look(in_theme, "ProjectSummaryKey", in_palette.text_dim, "main", 13);
 	_set_label_look(in_theme, "ProjectSummaryValue", in_palette.text, "bold", 13);
 	_set_label_look(in_theme, "ProjectSummaryPath", in_palette.text, "source", 13);
@@ -483,11 +479,11 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 	}
 
 	// The details and the summary sit on a card. The renderer step lays its own cards straight on the page.
-	const int card_radius = EDSCALE_RND(14);
-	const Ref<StyleBoxFlat> form_card = _box(in_palette.panel, in_palette.line, card_radius, 22);
-	// The first field label brings 6 more above itself, so the card pads less at the top.
-	form_card->set_content_margin(SIDE_TOP, EDSCALE_RND(16));
-	form_card->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(22));
+	const int card_radius = EDSCALE_RND(EditorMetrics::ISLAND_RADIUS);
+	const Ref<StyleBoxFlat> form_card = _box(in_palette.panel, in_palette.line, card_radius, 20);
+	// The first field label brings 8 more above itself, so the card pads less at the top.
+	form_card->set_content_margin(SIDE_TOP, EDSCALE_RND(12));
+	form_card->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(20));
 	in_theme->set_type_variation("ProjectFormCard", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "ProjectFormCard", form_card);
 	in_theme->set_type_variation("ProjectFormBare", "PanelContainer");
@@ -514,7 +510,7 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 	}
 	in_theme->set_color("icon_color", "RendererCardBody", in_palette.accent.lightened(0.22));
 	_set_label_look(in_theme, "RendererCardTitle", in_palette.text, "bold", 15);
-	_set_label_space(in_theme, "RendererCardTitle", 10, 4);
+	_set_label_space(in_theme, "RendererCardTitle", 12, 4);
 	_set_label_look(in_theme, "RendererCardDetail", in_palette.text_soft, "main", 13);
 	_set_label_space(in_theme, "RendererCardDetail", 0, 0);
 
@@ -523,10 +519,10 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 	for (const char *margin : { "margin_left", "margin_right" }) {
 		in_theme->set_constant(margin, "TemplateCardText", EDSCALE_RND(12));
 	}
-	in_theme->set_constant("margin_top", "TemplateCardText", EDSCALE_RND(10));
-	in_theme->set_constant("margin_bottom", "TemplateCardText", EDSCALE_RND(14));
+	in_theme->set_constant("margin_top", "TemplateCardText", EDSCALE_RND(12));
+	in_theme->set_constant("margin_bottom", "TemplateCardText", EDSCALE_RND(12));
 	_set_label_look(in_theme, "TemplateCardTitle", in_palette.text, "bold", 13);
-	_set_label_space(in_theme, "TemplateCardTitle", 0, 3);
+	_set_label_space(in_theme, "TemplateCardTitle", 0, 4);
 	_set_label_look(in_theme, "TemplateCardBlurb", in_palette.text_soft, "main", 12);
 	_set_label_space(in_theme, "TemplateCardBlurb", 0, 0);
 
@@ -539,7 +535,7 @@ static void _shape_project_steps(const Ref<EditorTheme> &in_theme, const EditorP
 
 	// Cancel and Back are quiet beside the filled button for the next step.
 	in_theme->set_type_variation("PageGhostButton", "Button");
-	_set_button_states(in_theme, "PageGhostButton", _box(clear, clear, EDSCALE_RND(10), 13), _box(in_palette.raised, clear, EDSCALE_RND(10), 13), _box(in_palette.lifted, clear, EDSCALE_RND(10), 13));
+	_set_button_states(in_theme, "PageGhostButton", _box(clear, clear, EDSCALE_RND(10), 16), _box(in_palette.raised, clear, EDSCALE_RND(10), 16), _box(in_palette.lifted, clear, EDSCALE_RND(10), 16));
 	_set_color_set(in_theme, "PageGhostButton", { "font_color", "font_focus_color" }, in_palette.text_soft);
 	_set_color_set(in_theme, "PageGhostButton", { "font_hover_color", "font_pressed_color", "font_hover_pressed_color" }, in_palette.text);
 }
@@ -562,7 +558,7 @@ static void _shape_launcher(const Ref<EditorTheme> &in_theme, const EditorPalett
 // and editor styles built.
 static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeManager::ThemeConfiguration &in_config) {
 	const EditorPalette &palette = *in_config.palette;
-	const int island_radius = EDSCALE_RND(12);
+	const int island_radius = EDSCALE_RND(EditorMetrics::ISLAND_RADIUS);
 
 	// The dock drop hint reads this, so its outline is as round as the dock under it.
 	in_theme->set_constant("island_radius", EditorStringName(Editor), island_radius);
@@ -584,7 +580,7 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	tab_bar->set_bg_color(palette.panel);
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
 	// The left margin clears the rounded corner. The menu button is last in the bar, so its right margin is smaller.
-	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(6), EDSCALE_RND(6), 0);
+	tab_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(8), 0);
 	tab_bar->set_border_width(SIDE_BOTTOM, MAX(1, EDSCALE_RND(1)));
 	tab_bar->set_border_color(palette.line);
 	in_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
@@ -594,8 +590,8 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	Ref<StyleBoxFlat> panel = in_theme->get_stylebox(SCENE_NAME(panel), "TabContainer")->duplicate();
 	panel->set_bg_color(palette.panel);
 	panel->set_corner_radius_individual(0, 0, island_radius, island_radius);
-	// Content sits 8 px in from every edge, so rows and highlights stay clear of the rounded bottom corners.
-	panel->set_content_margin_all(EDSCALE_RND(8));
+	// Content sits in from every edge, so rows and highlights stay clear of the rounded bottom corners.
+	panel->set_content_margin_all(EDSCALE_RND(EditorMetrics::ISLAND_PAD));
 	in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", panel);
 
 	// The center column is one island. Its viewport sits inside a margin so the square corners stay hidden.
@@ -625,8 +621,8 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	selected->set_border_width_all(0);
 	selected->set_border_width(SIDE_BOTTOM, EDSCALE_RND(2));
 	selected->set_border_color(palette.accent);
-	// A tab is padded 10 px across and 8 px down, so the three tabs of the Inspector dock fit its default width.
-	selected->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(8), EDSCALE_RND(10), EDSCALE_RND(8));
+	// A tab is padded 8 px each way, so the three tabs of the Inspector dock fit its default width.
+	selected->set_content_margin_all(EDSCALE_RND(8));
 	Ref<StyleBoxFlat> idle = selected->duplicate();
 	idle->set_border_width_all(0);
 	Ref<StyleBoxFlat> hovered = idle->duplicate();
@@ -640,12 +636,12 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	}
 }
 
-// Rows in a dock or a toolbar get one more pixel above and below their text, and toolbar rows that wrap sit 6 px apart.
+// Rows in a dock or a toolbar get room above and below their text, and toolbar rows that wrap sit 8 px apart.
 static void _shape_island_rows(const Ref<EditorTheme> &in_theme, const EditorThemeManager::ThemeConfiguration &in_config) {
 	const int row_margin = EDSCALE_RND(in_config.base_margin);
 	in_theme->set_constant("inner_item_margin_top", "Tree", row_margin);
 	in_theme->set_constant("inner_item_margin_bottom", "Tree", row_margin);
-	in_theme->set_constant("v_separation", "HFlowContainer", EDSCALE_RND(6));
+	in_theme->set_constant("v_separation", "HFlowContainer", EDSCALE_RND(8));
 }
 
 // A toolbar group is a dark pill with a hairline edge. The board puts one pill around each run of related tools.
@@ -730,20 +726,16 @@ static void _shape_inputs(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	}
 
 	// A drop-down is a field with an arrow, so it takes the field's fill and edges.
-	const Ref<StyleBoxFlat> normal = _box(in_palette.field, in_palette.line, radius, 10);
-	const Ref<StyleBoxFlat> hover = _box(in_palette.field, in_palette.control_edge_lit, radius, 10);
-	const Ref<StyleBoxFlat> open = _box(in_palette.field, in_palette.accent, radius, 10);
-	for (const Ref<StyleBoxFlat> &box : { normal, hover, open }) {
-		box->set_content_margin(SIDE_TOP, EDSCALE_RND(5));
-		box->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(5));
-	}
+	const Ref<StyleBoxFlat> normal = _box(in_palette.field, in_palette.line, radius, 12);
+	const Ref<StyleBoxFlat> hover = _box(in_palette.field, in_palette.control_edge_lit, radius, 12);
+	const Ref<StyleBoxFlat> open = _box(in_palette.field, in_palette.accent, radius, 12);
 	_set_button_states(in_theme, "OptionButton", normal, hover, open);
 }
 
 // A dialog body is the panel surface. The primary button of a dialog is a filled accent button and Cancel is a ghost.
 static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Color clear(0, 0, 0, 0);
-	Ref<StyleBoxFlat> body = _box(in_palette.panel, clear, 0, 18);
+	Ref<StyleBoxFlat> body = _box(in_palette.panel, clear, 0, 20);
 	body->set_content_margin(SIDE_TOP, EDSCALE_RND(16));
 	body->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(16));
 	in_theme->set_stylebox(SCENE_NAME(panel), "AcceptDialog", body);
@@ -752,10 +744,10 @@ static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette
 	in_theme->set_constant("buttons_min_width", "AcceptDialog", 0);
 
 	// The buttons sit at the right end of a strip a little darker than the body, closed off by a rule.
-	Ref<StyleBoxFlat> footer = _box(in_palette.window.lerp(in_palette.panel, 0.5), in_palette.line, 0, 18);
+	Ref<StyleBoxFlat> footer = _box(in_palette.window.lerp(in_palette.panel, 0.5), in_palette.line, 0, 20);
 	footer->set_border_width_all(0);
 	footer->set_border_width(SIDE_TOP, 1);
-	footer->set_content_margin(SIDE_TOP, EDSCALE_RND(13));
+	footer->set_content_margin(SIDE_TOP, EDSCALE_RND(12));
 	footer->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(12));
 	in_theme->set_stylebox("footer", "AcceptDialog", footer);
 
@@ -763,30 +755,30 @@ static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette
 	Ref<StyleBoxFlat> frame = in_theme->get_stylebox("embedded_border", "Window")->duplicate();
 	frame->set_bg_color(in_palette.panel);
 	frame->set_border_color(in_palette.panel);
-	frame->set_corner_radius_all(EDSCALE_RND(16));
+	frame->set_corner_radius_all(EDSCALE_RND(EditorMetrics::DIALOG_RADIUS));
 	in_theme->set_stylebox("embedded_border", "Window", frame);
 	in_theme->set_stylebox("embedded_unfocused_border", "Window", frame);
 	in_theme->set_color("title_color", "Window", in_palette.text);
 
 	const int radius = EDSCALE_RND(10);
 	in_theme->set_type_variation("DialogOkButton", "Button");
-	const Ref<StyleBoxFlat> ok = _box(in_palette.accent, clear, radius, 13);
-	const Ref<StyleBoxFlat> ok_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 13);
-	_set_button_states(in_theme, "DialogOkButton", ok, ok_hover, _box(in_palette.accent.darkened(0.1), clear, radius, 13));
-	in_theme->set_stylebox("disabled", "DialogOkButton", _box(Color(in_palette.accent, 0.4), clear, radius, 13));
+	const Ref<StyleBoxFlat> ok = _box(in_palette.accent, clear, radius, 16);
+	const Ref<StyleBoxFlat> ok_hover = _box(in_palette.accent.lightened(0.12), clear, radius, 16);
+	_set_button_states(in_theme, "DialogOkButton", ok, ok_hover, _box(in_palette.accent.darkened(0.1), clear, radius, 16));
+	in_theme->set_stylebox("disabled", "DialogOkButton", _box(Color(in_palette.accent, 0.4), clear, radius, 16));
 	in_theme->set_font(SCENE_NAME(font), "DialogOkButton", in_theme->get_font("bold", EditorStringName(EditorFonts)));
 	_set_color_set(in_theme, "DialogOkButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.window);
 	in_theme->set_color("font_disabled_color", "DialogOkButton", Color(in_palette.window, 0.6));
 
 	in_theme->set_type_variation("DialogCancelButton", "Button");
-	_set_button_states(in_theme, "DialogCancelButton", _box(clear, clear, radius, 13), _box(in_palette.raised, clear, radius, 13), _box(in_palette.lifted, clear, radius, 13));
-	in_theme->set_stylebox("disabled", "DialogCancelButton", _box(clear, clear, radius, 13));
+	_set_button_states(in_theme, "DialogCancelButton", _box(clear, clear, radius, 16), _box(in_palette.raised, clear, radius, 16), _box(in_palette.lifted, clear, radius, 16));
+	in_theme->set_stylebox("disabled", "DialogCancelButton", _box(clear, clear, radius, 16));
 	_set_color_set(in_theme, "DialogCancelButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text_soft);
 
 	// A settings sheet saves as you type, so its Close only dismisses. It is an outline, not the accent action.
 	in_theme->set_type_variation("DialogCloseButton", "Button");
-	const Ref<StyleBoxFlat> close = _box(clear, in_palette.control_edge_lit, radius, 13);
-	_set_button_states(in_theme, "DialogCloseButton", close, _box(in_palette.raised, in_palette.control_edge_lit, radius, 13), _box(in_palette.lifted, in_palette.control_edge_lit, radius, 13));
+	const Ref<StyleBoxFlat> close = _box(clear, in_palette.control_edge_lit, radius, 16);
+	_set_button_states(in_theme, "DialogCloseButton", close, _box(in_palette.raised, in_palette.control_edge_lit, radius, 16), _box(in_palette.lifted, in_palette.control_edge_lit, radius, 16));
 	in_theme->set_stylebox("disabled", "DialogCloseButton", close);
 	in_theme->set_font(SCENE_NAME(font), "DialogCloseButton", in_theme->get_font("bold", EditorStringName(EditorFonts)));
 	_set_color_set(in_theme, "DialogCloseButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color" }, in_palette.text);
@@ -794,18 +786,16 @@ static void _shape_dialogs(const Ref<EditorTheme> &in_theme, const EditorPalette
 
 // A menu is a rounded panel card with a button edge. A row lights with the accent tint and a heading is small.
 static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.control_edge_lit, EDSCALE_RND(14), 5);
-	card->set_content_margin_all(EDSCALE_RND(5));
+	const Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::POPUP_RADIUS), 0);
+	card->set_content_margin_all(EDSCALE_RND(EditorMetrics::POPUP_PAD));
 	card->set_shadow_color(Color(0, 0, 0, 0.45));
 	card->set_shadow_size(EDSCALE_RND(24));
 	in_theme->set_stylebox(SCENE_NAME(panel), "PopupMenu", card);
 
-	Ref<StyleBoxFlat> popup = card->duplicate();
-	popup->set_content_margin_all(EDSCALE_RND(8));
-	in_theme->set_stylebox(SCENE_NAME(panel), "PopupPanel", popup);
+	in_theme->set_stylebox(SCENE_NAME(panel), "PopupPanel", card->duplicate());
 
-	in_theme->set_stylebox(SCENE_NAME(hover), "PopupMenu", _box(in_palette.accent_tint_fill, Color(0, 0, 0, 0), EDSCALE_RND(8), 0));
-	const Ref<StyleBoxLine> separator = EditorThemeManager::make_line_stylebox(in_palette.line, EDSCALE_RND(1), EDSCALE_RND(-6), EDSCALE_RND(-6));
+	in_theme->set_stylebox(SCENE_NAME(hover), "PopupMenu", _box(in_palette.accent_tint_fill, Color(0, 0, 0, 0), EDSCALE_RND(EditorMetrics::ITEM_RADIUS), 0));
+	const Ref<StyleBoxLine> separator = EditorThemeManager::make_line_stylebox(in_palette.line, EDSCALE_RND(1), EDSCALE_RND(-8), EDSCALE_RND(-8));
 	for (const StringName &name : { CACHED_NAME("separator"), CACHED_NAME("labeled_separator_left"), CACHED_NAME("labeled_separator_right") }) {
 		in_theme->set_stylebox(name, "PopupMenu", separator);
 	}
@@ -813,7 +803,7 @@ static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &
 	in_theme->set_font_size("font_separator_size", "PopupMenu", EDSCALE_RND(11));
 	in_theme->set_color("font_separator_color", "PopupMenu", in_palette.text_dim);
 	in_theme->set_color("font_hover_color", "PopupMenu", in_palette.text);
-	in_theme->set_constant("v_separation", "PopupMenu", EDSCALE_RND(10));
+	in_theme->set_constant("v_separation", "PopupMenu", EDSCALE_RND(12));
 
 	// A checked row carries a bare accent tick and an unchecked row carries nothing. Radio rows keep their dots.
 	const Ref<Texture2D> tick = in_theme->get_icon(CACHED_NAME("GuiMenuChecked"), EditorStringName(EditorIcons));
@@ -826,8 +816,8 @@ static void _shape_menus(const Ref<EditorTheme> &in_theme, const EditorPalette &
 
 // A tooltip is a small panel card. It stays dark because documentation tooltips draw their own light text on it.
 static void _shape_tooltips(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
-	const Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.control_edge_lit, EDSCALE_RND(10), 10);
-	card->set_content_margin_individual(EDSCALE_RND(10), EDSCALE_RND(6), EDSCALE_RND(10), EDSCALE_RND(6));
+	const Ref<StyleBoxFlat> card = _box(in_palette.panel, in_palette.control_edge_lit, EDSCALE_RND(EditorMetrics::ITEM_RADIUS), 12);
+	card->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(12), EDSCALE_RND(8));
 	card->set_shadow_color(Color(0, 0, 0, 0.35));
 	// The shadow margin is where the arrow draws, so it is only as deep as the arrow is tall.
 	card->set_shadow_size(EDSCALE_RND(6));
@@ -846,8 +836,8 @@ static void _shape_graph_steps(const Ref<EditorTheme> &in_theme, const EditorPal
 	Ref<StyleBoxFlat> title = _box(in_palette.lifted, in_palette.control_edge_lit, 0, 16);
 	title->set_corner_radius_individual(radius, radius, 0, 0);
 	title->set_border_width(SIDE_BOTTOM, 0);
-	title->set_content_margin(SIDE_TOP, EDSCALE_RND(10));
-	title->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(10));
+	title->set_content_margin(SIDE_TOP, EDSCALE_RND(8));
+	title->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(8));
 	Ref<StyleBoxFlat> title_selected = title->duplicate();
 	title_selected->set_border_color(in_palette.accent);
 	for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT }) {
@@ -857,7 +847,7 @@ static void _shape_graph_steps(const Ref<EditorTheme> &in_theme, const EditorPal
 	Ref<StyleBoxFlat> body = _box(in_palette.raised, in_palette.control_edge_lit, 0, 0);
 	body->set_corner_radius_individual(0, 0, radius, radius);
 	body->set_border_width(SIDE_TOP, 0);
-	body->set_content_margin(SIDE_TOP, EDSCALE_RND(10));
+	body->set_content_margin(SIDE_TOP, EDSCALE_RND(8));
 	body->set_content_margin(SIDE_BOTTOM, EDSCALE_RND(12));
 	// The title draws over the body, so only the body casts the shadow. It falls below the card.
 	body->set_shadow_color(Color(0, 0, 0, 0.5));
@@ -874,7 +864,7 @@ static void _shape_graph_steps(const Ref<EditorTheme> &in_theme, const EditorPal
 	in_theme->set_stylebox(SCENE_NAME(panel), "GraphStepNode", body);
 	in_theme->set_stylebox("panel_selected", "GraphStepNode", body_selected);
 	in_theme->set_stylebox("slot", "GraphStepNode", EditorThemeManager::make_empty_stylebox(16, 0, 16, 0));
-	in_theme->set_constant("separation", "GraphStepNode", EDSCALE_RND(6));
+	in_theme->set_constant("separation", "GraphStepNode", EDSCALE_RND(8));
 }
 
 // A number field of a vector is a sunk field of its own. The axis letters use one colour set on every palette.
@@ -1099,7 +1089,7 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 	// Styleboxes.
 	{
 		// This is the basic stylebox, used as a base for most other styleboxes (through `duplicate()`).
-		in_config.base_style = EditorThemeManager::make_flat_stylebox(in_config.base_color, in_config.increased_margin * 1.5, in_config.increased_margin * 1.5, in_config.increased_margin * 1.5, in_config.increased_margin * 1.5, in_config.corner_radius);
+		in_config.base_style = EditorThemeManager::make_flat_stylebox(in_config.base_color, in_config.base_margin * 2, in_config.base_margin * 2, in_config.base_margin * 2, in_config.base_margin * 2, in_config.corner_radius);
 
 		in_config.focus_style = in_config.base_style->duplicate();
 		in_config.focus_style->set_draw_center(false);
@@ -1110,15 +1100,15 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 
 		in_config.base_empty_wide_style = EditorThemeManager::make_empty_stylebox();
 		// Ensure minimum margin for wide flat buttons otherwise the topbar looks broken.
-		float base_empty_wide_margin = MAX(in_config.base_margin, 3.0);
-		in_config.base_empty_wide_style->set_content_margin_individual(EDSCALE_RND(base_empty_wide_margin * 1.5), EDSCALE_RND(base_empty_wide_margin), EDSCALE_RND(base_empty_wide_margin * 1.5), EDSCALE_RND(base_empty_wide_margin));
+		float base_empty_wide_margin = MAX(in_config.base_margin, 4.0);
+		in_config.base_empty_wide_style->set_content_margin_individual(EDSCALE_RND(base_empty_wide_margin * 2), EDSCALE_RND(base_empty_wide_margin), EDSCALE_RND(base_empty_wide_margin * 2), EDSCALE_RND(base_empty_wide_margin));
 
 		// Button styles.
 		{
-			in_config.widget_margin = Vector2(EDSCALE_RND(in_config.increased_margin + 2), EDSCALE_RND(in_config.increased_margin + 1));
+			in_config.widget_margin = Vector2(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 
 			in_config.button_style = in_config.base_style->duplicate();
-			in_config.button_style->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.5));
+			in_config.button_style->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 			in_config.button_style->set_bg_color(in_config.button_normal_color);
 			in_config.button_style->set_border_width_all(EDSCALE_RND(1));
 			in_config.button_style->set_shadow_color(in_config.dark_theme ? Color(0, 0, 0, 0.005) : Color(1, 1, 1, 0.005));
@@ -1157,7 +1147,7 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_config.flat_button_hover = in_config.base_style->duplicate();
 			in_config.flat_button_hover->set_bg_color(in_config.flat_button_hover_color);
 			// This affects buttons in Tree so top and bottom margins should be kept low.
-			in_config.flat_button_hover->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 0.9), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 0.9));
+			in_config.flat_button_hover->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 			if (in_config.draw_extra_borders) {
 				in_config.button_style_hover->set_border_color(in_config.extra_border_color_1);
 			}
@@ -1225,7 +1215,7 @@ void ThemeModern::populate_shared_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_config.content_panel_style->set_border_width(Side::SIDE_TOP, 0);
 			in_config.content_panel_style->set_corner_radius(CORNER_TOP_LEFT, 0);
 			in_config.content_panel_style->set_corner_radius(CORNER_TOP_RIGHT, 0);
-			in_config.content_panel_style->set_content_margin_individual(content_panel_margin, EDSCALE_RND(2) + content_panel_margin, content_panel_margin, content_panel_margin);
+			in_config.content_panel_style->set_content_margin_individual(content_panel_margin, content_panel_margin * 2, content_panel_margin, content_panel_margin);
 
 			in_config.tab_container_style = in_config.base_style->duplicate();
 			in_config.tab_container_style->set_content_margin_all(EDSCALE_RND(in_config.increased_margin));
@@ -1254,7 +1244,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 	// Panels.
 	{
 		// Panel.
-		in_theme->set_stylebox(SCENE_NAME(panel), "Panel", EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, 6, 4, 6, 4, in_config.corner_radius));
+		in_theme->set_stylebox(SCENE_NAME(panel), "Panel", EditorThemeManager::make_flat_stylebox(in_config.dark_color_1, 8, 4, 8, 4, in_config.corner_radius));
 
 		// PanelContainer.
 		in_theme->set_stylebox(SCENE_NAME(panel), "PanelContainer", in_config.base_empty_wide_style);
@@ -1394,7 +1384,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		// CheckBox.
 		{
 			Ref<StyleBoxFlat> checkbox_style = in_config.panel_container_style->duplicate();
-			checkbox_style->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 0.75), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 0.75));
+			checkbox_style->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 			Ref<StyleBoxFlat> checkbox_style_normal = checkbox_style->duplicate();
 			checkbox_style_normal->set_draw_center(false);
 
@@ -1446,7 +1436,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		{
 			// Use empty stylebox for trees to avoid drawing unnecessary borders in docks.
 			Ref<StyleBoxEmpty> style_tree_panel = in_config.base_empty_style->duplicate();
-			style_tree_panel->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 2.5), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 2.5));
+			style_tree_panel->set_content_margin_individual(EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2));
 
 			Ref<StyleBoxFlat> style_button_pressed = in_config.flat_button_pressed->duplicate();
 			style_button_pressed->set_content_margin_individual(in_config.base_margin, 0, in_config.base_margin, 0);
@@ -1481,15 +1471,15 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 
 			int tree_v_sep = in_config.enable_touch_optimizations ? (in_config.separation_margin * 0.9) : Math::pow(EDSCALE_RND(in_config.base_margin * 0.175), 3);
 			in_theme->set_constant("v_separation", "Tree", tree_v_sep);
-			in_theme->set_constant("h_separation", "Tree", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("h_separation", "Tree", EDSCALE_RND(in_config.base_margin * 2));
 			in_theme->set_constant("guide_width", "Tree", in_config.border_width);
 			in_theme->set_constant("item_margin", "Tree", EDSCALE_RND(MAX(3 * in_config.increased_margin, 12)));
-			in_theme->set_constant("inner_item_margin_top", "Tree", EDSCALE_RND(in_config.base_margin * 0.75));
-			in_theme->set_constant("inner_item_margin_bottom", "Tree", EDSCALE_RND(in_config.base_margin * 0.75));
+			in_theme->set_constant("inner_item_margin_top", "Tree", EDSCALE_RND(in_config.base_margin));
+			in_theme->set_constant("inner_item_margin_bottom", "Tree", EDSCALE_RND(in_config.base_margin));
 			in_theme->set_constant("inner_item_margin_left", "Tree", EDSCALE_RND(in_config.base_margin));
 			in_theme->set_constant("inner_item_margin_right", "Tree", EDSCALE_RND(in_config.base_margin));
-			in_theme->set_constant("check_h_separation", "Tree", EDSCALE_RND(in_config.base_margin * 1.5));
-			in_theme->set_constant("icon_h_separation", "Tree", EDSCALE_RND(in_config.base_margin * 1.5));
+			in_theme->set_constant("check_h_separation", "Tree", EDSCALE_RND(in_config.base_margin * 2));
+			in_theme->set_constant("icon_h_separation", "Tree", EDSCALE_RND(in_config.base_margin * 2));
 			in_theme->set_constant("button_margin", "Tree", EDSCALE_RND(in_config.base_margin));
 			in_theme->set_constant("dragging_unfold_wait_msec", "Tree", in_config.dragging_hover_wait_msec);
 			in_theme->set_constant("scroll_max_sticky_items", "Tree", in_config.max_sticky_tree_items);
@@ -1521,7 +1511,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 			in_theme->set_constant("relationship_line_width", "Tree", relationship_line_width);
 			in_theme->set_constant("parent_hl_line_width", "Tree", highlighted_line_width);
 			in_theme->set_constant("children_hl_line_width", "Tree", 1);
-			in_theme->set_constant("parent_hl_line_margin", "Tree", 3);
+			in_theme->set_constant("parent_hl_line_margin", "Tree", 4);
 			in_theme->set_color("relationship_line_color", "Tree", relationship_line_color);
 			in_theme->set_color("parent_hl_line_color", "Tree", highlight_line_color);
 			in_theme->set_color("children_hl_line_color", "Tree", relationship_line_color);
@@ -1532,6 +1522,9 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 
 			Ref<StyleBoxFlat> style_tree_hover = in_config.flat_button_hover->duplicate();
 			style_tree_hover->set_content_margin_all(0);
+			// A row sits straight in an island, so its corner shares the island's center.
+			const int row_radius = EDSCALE_RND(EditorMetrics::CARD_RADIUS);
+			style_tree_hover->set_corner_radius_all(row_radius);
 
 			in_theme->set_stylebox("button_hover", "Tree", style_tree_hover);
 			in_theme->set_stylebox("hovered", "Tree", style_tree_hover);
@@ -1540,12 +1533,14 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 
 			Ref<StyleBoxFlat> style_tree_selected = in_config.flat_button_pressed->duplicate();
 			style_tree_selected->set_content_margin_all(0);
+			style_tree_selected->set_corner_radius_all(row_radius);
 
 			in_theme->set_stylebox("selected", "Tree", style_tree_selected);
 			in_theme->set_stylebox("selected_focus", "Tree", in_config.focus_style);
 
 			Ref<StyleBoxFlat> style_tree_hovered_selected = in_config.flat_button_hover_pressed->duplicate();
 			style_tree_hovered_selected->set_content_margin_all(0);
+			style_tree_hovered_selected->set_corner_radius_all(row_radius);
 
 			in_theme->set_stylebox("hovered_selected", "Tree", style_tree_hovered_selected);
 			in_theme->set_stylebox("hovered_selected_focus", "Tree", in_config.focus_style);
@@ -1612,14 +1607,14 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 			in_theme->set_color("font_outline_color", "ItemList", in_config.font_outline_color);
 			in_theme->set_color("guide_color", "ItemList", Color(1, 1, 1, 0));
 			in_theme->set_color("scroll_hint_color", "ItemList", Color(0, 0, 0, in_config.dark_theme ? 1.0 : 0.5));
-			in_theme->set_constant("v_separation", "ItemList", EDSCALE_RND(in_config.base_margin * 1.5));
-			in_theme->set_constant("h_separation", "ItemList", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("v_separation", "ItemList", EDSCALE_RND(in_config.base_margin * 2));
+			in_theme->set_constant("h_separation", "ItemList", EDSCALE_RND(in_config.base_margin * 2));
 			in_theme->set_constant("scrollbar_margin_left", "ItemList", 0);
 			in_theme->set_constant("scrollbar_margin_top", "ItemList", 0);
 			in_theme->set_constant("scrollbar_margin_right", "ItemList", 0);
 			in_theme->set_constant("scrollbar_margin_bottom", "ItemList", 0);
 			in_theme->set_constant("scrollbar_h_separation", "ItemList", EDSCALE_RND(1));
-			in_theme->set_constant("icon_margin", "ItemList", EDSCALE_RND(in_config.increased_margin + 2));
+			in_theme->set_constant("icon_margin", "ItemList", EDSCALE_RND(in_config.base_margin * 2));
 			in_theme->set_constant(SCENE_NAME(line_separation), "ItemList", in_config.separation_margin);
 			in_theme->set_constant("outline_size", "ItemList", 0);
 		}
@@ -1628,7 +1623,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 	// TabBar & TabContainer.
 	{
 		Ref<StyleBoxFlat> style_tab_selected = in_config.base_style->duplicate();
-		style_tab_selected->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 2.1), EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 2.1));
+		style_tab_selected->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 2));
 		style_tab_selected->set_corner_radius_individual(EDSCALE_RND(in_config.corner_radius), EDSCALE_RND(in_config.corner_radius), 0, 0);
 
 		Ref<StyleBoxFlat> style_tab_focus = style_tab_selected->duplicate();
@@ -1807,9 +1802,9 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		in_theme->set_icon("grabber", "VSplitContainer", in_theme->get_icon(CACHED_NAME("GuiVsplitter"), EditorStringName(EditorIcons)));
 		in_theme->set_icon("grabber", "HSplitContainer", in_theme->get_icon(CACHED_NAME("GuiHsplitter"), EditorStringName(EditorIcons)));
 
-		in_theme->set_constant("separation", "SplitContainer", EDSCALE_RND(in_config.base_margin * 0.75));
-		in_theme->set_constant("separation", "HSplitContainer", EDSCALE_RND(in_config.base_margin * 0.75));
-		in_theme->set_constant("separation", "VSplitContainer", EDSCALE_RND(in_config.base_margin * 0.75));
+		in_theme->set_constant("separation", "SplitContainer", EDSCALE_RND(in_config.base_margin));
+		in_theme->set_constant("separation", "HSplitContainer", EDSCALE_RND(in_config.base_margin));
+		in_theme->set_constant("separation", "VSplitContainer", EDSCALE_RND(in_config.base_margin));
 
 		in_theme->set_constant("autohide", "SplitContainer", 1);
 		in_theme->set_constant("autohide", "HSplitContainer", 1);
@@ -1818,9 +1813,6 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		in_theme->set_constant("minimum_grab_thickness", "SplitContainer", EDSCALE_RND(in_config.base_margin * 2));
 		in_theme->set_constant("minimum_grab_thickness", "HSplitContainer", EDSCALE_RND(in_config.base_margin * 2));
 		in_theme->set_constant("minimum_grab_thickness", "VSplitContainer", EDSCALE_RND(in_config.base_margin * 2));
-
-		// GridContainer.
-		in_theme->set_constant("v_separation", "GridContainer", Math::round(in_config.widget_margin.y - EDSCALE_RND(2)));
 
 		// FoldableContainer
 
@@ -1960,8 +1952,8 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 			in_theme->set_icon("submenu_mirrored", "PopupMenu", in_theme->get_icon(CACHED_NAME("ArrowLeft"), EditorStringName(EditorIcons)));
 			in_theme->set_icon("search", "PopupMenu", in_theme->get_icon(CACHED_NAME("Search"), EditorStringName(EditorIcons)));
 
-			in_theme->set_constant("h_separation", "PopupMenu", EDSCALE_RND(in_config.base_margin * 1.75));
-			int v_sep = EDSCALE_RND(in_config.enable_touch_optimizations ? 12 : in_config.base_margin * 1.75);
+			in_theme->set_constant("h_separation", "PopupMenu", EDSCALE_RND(in_config.base_margin * 2));
+			int v_sep = EDSCALE_RND(in_config.enable_touch_optimizations ? 12 : in_config.base_margin * 2);
 			in_theme->set_constant("v_separation", "PopupMenu", v_sep);
 			in_theme->set_constant("search_bar_separation", "PopupMenu", v_sep);
 			in_theme->set_constant("outline_size", "PopupMenu", 0);
@@ -2089,7 +2081,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		in_theme->set_constant("shadow_offset_x", "Label", EDSCALE_RND(1));
 		in_theme->set_constant("shadow_offset_y", "Label", EDSCALE_RND(1));
 		in_theme->set_constant("shadow_outline_size", "Label", EDSCALE_RND(1));
-		in_theme->set_constant("line_spacing", "Label", EDSCALE_RND(3));
+		in_theme->set_constant("line_spacing", "Label", EDSCALE_RND(4));
 		in_theme->set_constant("outline_size", "Label", 0);
 
 		// Label with different margins.
@@ -2346,7 +2338,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 			in_theme->set_constant("shadow_outline_size", "GraphNodeTitleLabel", 4);
 			in_theme->set_constant("shadow_offset_x", "GraphNodeTitleLabel", 0);
 			in_theme->set_constant("shadow_offset_y", "GraphNodeTitleLabel", 1);
-			in_theme->set_constant("line_spacing", "GraphNodeTitleLabel", EDSCALE_RND(3));
+			in_theme->set_constant("line_spacing", "GraphNodeTitleLabel", EDSCALE_RND(4));
 
 			// GraphFrame.
 
@@ -2381,7 +2373,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 			in_theme->set_constant("shadow_offset_y", "GraphFrameTitleLabel", EDSCALE_RND(1));
 			in_theme->set_constant("outline_size", "GraphFrameTitleLabel", 0);
 			in_theme->set_constant("shadow_outline_size", "GraphFrameTitleLabel", EDSCALE_RND(1));
-			in_theme->set_constant("line_spacing", "GraphFrameTitleLabel", EDSCALE_RND(3));
+			in_theme->set_constant("line_spacing", "GraphFrameTitleLabel", EDSCALE_RND(4));
 		}
 
 		// VisualShader reroute node.
@@ -2540,7 +2532,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			bg_color.invert();
 		}
 		style_info_3d_viewport->set_bg_color(bg_color);
-		style_info_3d_viewport->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.5));
+		style_info_3d_viewport->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 2));
 		in_theme->set_stylebox("Information3dViewport", EditorStringName(EditorStyles), style_info_3d_viewport);
 
 		// 2D, 3D, and Game toolbar.
@@ -2639,13 +2631,13 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		style_bottom_panel_tabbar->set_content_margin(SIDE_TOP, 0);
 
 		Ref<StyleBoxEmpty> style_bottom_tab = in_config.base_empty_style->duplicate();
-		style_bottom_tab->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2));
+		style_bottom_tab->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 
 		Ref<StyleBoxFlat> bottom_panel_button_pressed = in_config.flat_button_pressed->duplicate();
-		bottom_panel_button_pressed->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2));
+		bottom_panel_button_pressed->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 
 		Ref<StyleBoxFlat> bottom_panel_button_hover = in_config.flat_button_hover->duplicate();
-		bottom_panel_button_hover->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2));
+		bottom_panel_button_hover->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 
 		in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), style_bottom_panel);
 		in_theme->set_type_variation("BottomPanel", "TabContainer");
@@ -2663,7 +2655,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 
 		// Use bigger margin for buttons in bottom panel to make them easier to press.
 		Ref<StyleBoxEmpty> bottom_panel_button = in_config.base_empty_style->duplicate();
-		bottom_panel_button->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 1.2));
+		bottom_panel_button->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 		in_theme->set_stylebox(CoreStringName(normal), "BottomPanelButton", bottom_panel_button);
 
 		in_theme->set_stylebox(SCENE_NAME(hover), "BottomPanelButton", bottom_panel_button_hover);
@@ -2931,7 +2923,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_theme->set_type_variation("PanelContainerTabbarInner", "PanelContainer");
 
 			Ref<StyleBoxFlat> style_tab_selected_inner = in_theme->get_stylebox(CACHED_NAME("tab_selected"), CACHED_NAME("TabContainer"))->duplicate();
-			style_tab_selected_inner->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 1.5));
+			style_tab_selected_inner->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 4), EDSCALE_RND(in_config.base_margin * 2));
 			style_tab_selected_inner->set_corner_radius_all(EDSCALE_RND(in_config.corner_radius));
 			in_theme->set_stylebox("tab_selected", "TabContainerInner", style_tab_selected_inner);
 			in_theme->set_stylebox("tab_selected", "TabBarInner", style_tab_selected_inner);
@@ -3077,11 +3069,11 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_theme->set_constant("button_margin", "TreeTable", 0);
 
 			Ref<StyleBoxEmpty> style_tree_panel = in_config.base_empty_style->duplicate();
-			style_tree_panel->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 0.75), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 0.75));
+			style_tree_panel->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 			in_theme->set_stylebox(SCENE_NAME(panel), "TreeTable", style_tree_panel);
 
 			const Ref<StyleBoxFlat> style_tree_title = in_theme->get_stylebox("title_button_normal", "Tree")->duplicate();
-			style_tree_title->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 3), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin * 3), EDSCALE_RND(in_config.base_margin * 1.5));
+			style_tree_title->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 3), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin * 3), EDSCALE_RND(in_config.base_margin * 2));
 			in_theme->set_stylebox("title_button_normal", "TreeTable", style_tree_title);
 			in_theme->set_stylebox("title_button_hover", "TreeTable", style_tree_title);
 			in_theme->set_stylebox("title_button_pressed", "TreeTable", style_tree_title);
@@ -3323,7 +3315,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		// Object selector.
 		in_theme->set_type_variation("ObjectSelectorMargin", "MarginContainer");
 		in_theme->set_constant("margin_left", "ObjectSelectorMargin", EDSCALE_RND(in_config.base_margin * 2));
-		in_theme->set_constant("margin_right", "ObjectSelectorMargin", EDSCALE_RND(in_config.base_margin * 2.5));
+		in_theme->set_constant("margin_right", "ObjectSelectorMargin", EDSCALE_RND(in_config.base_margin * 3));
 
 		// EditorInspectorButton.
 
@@ -3433,10 +3425,10 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		in_theme->set_color("font_secondary_color", "AnimationTimelineEdit", in_config.font_disabled_color);
 
 		in_theme->set_constant("v_line_primary_margin", "AnimationTimelineEdit", EDSCALE_RND(in_config.base_margin));
-		in_theme->set_constant("v_line_secondary_margin", "AnimationTimelineEdit", EDSCALE_RND(in_config.base_margin * 1.5));
+		in_theme->set_constant("v_line_secondary_margin", "AnimationTimelineEdit", EDSCALE_RND(in_config.base_margin * 2));
 		in_theme->set_constant("v_line_primary_width", "AnimationTimelineEdit", EDSCALE_RND(2));
 		in_theme->set_constant("v_line_secondary_width", "AnimationTimelineEdit", EDSCALE_RND(1));
-		in_theme->set_constant("text_primary_margin", "AnimationTimelineEdit", EDSCALE_RND(in_config.base_margin * 0.75));
+		in_theme->set_constant("text_primary_margin", "AnimationTimelineEdit", EDSCALE_RND(in_config.base_margin));
 		in_theme->set_constant("text_secondary_margin", "AnimationTimelineEdit", EDSCALE_RND(in_config.base_margin * 0.5));
 
 		// AnimationTrackEdit.
@@ -3448,7 +3440,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		style_animation_track_hover->set_bg_color(in_config.surface_high_color);
 
 		Ref<StyleBoxFlat> style_animation_track_focus = in_config.base_style->duplicate();
-		style_animation_track_focus->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 1.5), EDSCALE_RND(in_config.base_margin));
+		style_animation_track_focus->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 		style_animation_track_focus->set_border_width_all(2);
 		style_animation_track_focus->set_border_color(in_config.surface_high_color);
 		style_animation_track_focus->set_draw_center(false);
@@ -3459,7 +3451,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 
 		in_theme->set_color("h_line_color", "AnimationTrackEdit", Color(1, 1, 1, 0));
 
-		in_theme->set_constant("h_separation", "AnimationTrackEdit", EDSCALE_RND(in_config.base_margin * 1.5));
+		in_theme->set_constant("h_separation", "AnimationTrackEdit", EDSCALE_RND(in_config.base_margin * 2));
 		in_theme->set_constant("outer_margin", "AnimationTrackEdit", EDSCALE_RND(in_config.increased_margin * 6));
 
 		// AnimationTrackEditGroup.
@@ -3488,7 +3480,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		in_theme->set_color("h_line_color", "AnimationBezierTrackEdit", in_config.mono_color * Color(1, 1, 1, 0.12));
 		in_theme->set_color("v_line_color", "AnimationBezierTrackEdit", Color(1, 1, 1, 0));
 
-		in_theme->set_constant("h_separation", "AnimationBezierTrackEdit", EDSCALE_RND(in_config.increased_margin + 2));
+		in_theme->set_constant("h_separation", "AnimationBezierTrackEdit", EDSCALE_RND(in_config.base_margin * 2));
 		in_theme->set_constant("v_separation", "AnimationBezierTrackEdit", EDSCALE_RND(in_config.forced_even_separation));
 	}
 
@@ -3523,10 +3515,10 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		in_theme->set_color("param_bg_color", "EditorHelp", in_config.dark_color_1);
 		in_theme->set_color("primary_hr_color", "EditorHelp", in_config.base_color.lerp(in_config.mono_color_font, in_config.dark_theme ? 0.14 : 0.24));
 		in_theme->set_color("secondary_hr_color", "EditorHelp", in_config.base_color.lerp(in_config.mono_color_font, in_config.dark_theme ? 0.12 : 0.22));
-		in_theme->set_constant(SCENE_NAME(line_separation), "EditorHelp", EDSCALE_RND(6));
-		in_theme->set_constant(SCENE_NAME(paragraph_separation), "EditorHelp", EDSCALE_RND(10));
+		in_theme->set_constant(SCENE_NAME(line_separation), "EditorHelp", EDSCALE_RND(8));
+		in_theme->set_constant(SCENE_NAME(paragraph_separation), "EditorHelp", EDSCALE_RND(12));
 		in_theme->set_constant("table_h_separation", "EditorHelp", EDSCALE_RND(16));
-		in_theme->set_constant("table_v_separation", "EditorHelp", EDSCALE_RND(6));
+		in_theme->set_constant("table_v_separation", "EditorHelp", EDSCALE_RND(8));
 		in_theme->set_constant("text_highlight_h_padding", "EditorHelp", EDSCALE_RND(1));
 		in_theme->set_constant("text_highlight_v_padding", "EditorHelp", EDSCALE_RND(2));
 	}
@@ -3628,7 +3620,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 
 			Color theme_preview_picker_label_bg_color = in_config.accent_color;
 			theme_preview_picker_label_bg_color.set_v(0.5);
-			Ref<StyleBoxFlat> theme_preview_picker_label_sb = EditorThemeManager::make_flat_stylebox(theme_preview_picker_label_bg_color, 4.0, 1.0, 4.0, 3.0);
+			Ref<StyleBoxFlat> theme_preview_picker_label_sb = EditorThemeManager::make_flat_stylebox(theme_preview_picker_label_bg_color, 4.0, 2.0, 4.0, 2.0);
 			in_theme->set_stylebox("preview_picker_label", "ThemeEditor", theme_preview_picker_label_sb);
 
 			Ref<StyleBoxFlat> style_theme_preview_tab = in_theme->get_stylebox(CACHED_NAME("tab_selected"), CACHED_NAME("TabContainer"))->duplicate();
@@ -3641,7 +3633,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		}
 
 		// VisualShader editor.
-		in_theme->set_stylebox("label_style", "VShaderEditor", EditorThemeManager::make_empty_stylebox(4, 6, 4, 6));
+		in_theme->set_stylebox("label_style", "VShaderEditor", EditorThemeManager::make_empty_stylebox(4, 8, 4, 8));
 
 		// StateMachine graph.
 		{
@@ -3649,7 +3641,7 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 			in_theme->set_stylebox("error_panel", "GraphStateMachine", in_config.tree_panel_style);
 			in_theme->set_color("error_color", "GraphStateMachine", in_config.error_color);
 
-			const int sm_margin_side = EDSCALE_RND(10);
+			const int sm_margin_side = EDSCALE_RND(12);
 			const int sm_margin_bottom = 2;
 			const Color sm_bg_color = in_config.dark_theme ? in_config.dark_color_3 : in_config.dark_color_1.lerp(in_config.mono_color, 0.09);
 

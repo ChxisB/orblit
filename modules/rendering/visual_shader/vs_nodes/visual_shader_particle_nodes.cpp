@@ -8,15 +8,6 @@
 #include "scene/resources/image_texture.h"
 #include "scene/resources/mesh.h"
 
-// An unconnected port has no variable, so the node writes its default into the
-// shader. A prefix such as "vec3" makes a constructor of a vector's text.
-static String value_or_default(const VisualShaderNode *in_node, const String *in_input_vars, int in_port, const char *in_prefix = "") {
-	if (!in_input_vars[in_port].is_empty()) {
-		return in_input_vars[in_port];
-	}
-	return in_prefix + (String)in_node->get_input_port_default_value(in_port);
-}
-
 // VisualShaderNodeParticleEmitter
 
 int VisualShaderNodeParticleEmitter::get_output_port_count() const {
@@ -76,9 +67,25 @@ void VisualShaderNodeParticleEmitter::register_members() {
 
 // VisualShaderNodeParticleSphereEmitter
 
-VisualShaderNode::Shape VisualShaderNodeParticleSphereEmitter::get_shape() const {
-	static constexpr FixedPort INPUTS[] = { { PORT_TYPE_SCALAR, "radius" }, { PORT_TYPE_SCALAR, "inner_radius" } };
-	return { "SphereEmitter", INPUTS, {} };
+String VisualShaderNodeParticleSphereEmitter::get_caption() const {
+	return "SphereEmitter";
+}
+
+int VisualShaderNodeParticleSphereEmitter::get_input_port_count() const {
+	return 2;
+}
+
+VisualShaderNodeParticleSphereEmitter::PortType VisualShaderNodeParticleSphereEmitter::get_input_port_type(int in_port_arg) const {
+	return PORT_TYPE_SCALAR;
+}
+
+String VisualShaderNodeParticleSphereEmitter::get_input_port_name(int in_port_arg) const {
+	if (in_port_arg == 0) {
+		return "radius";
+	} else if (in_port_arg == 1) {
+		return "inner_radius";
+	}
+	return String();
 }
 
 String VisualShaderNodeParticleSphereEmitter::generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const {
@@ -96,10 +103,15 @@ String VisualShaderNodeParticleSphereEmitter::generate_global_per_node(Shader::M
 }
 
 String VisualShaderNodeParticleSphereEmitter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	const char *function = mode_2d ? "__get_random_point_in_circle" : "__get_random_point_in_sphere";
-	const String radius = value_or_default(this, in_input_vars, 0);
-	const String inner_radius = value_or_default(this, in_input_vars, 1);
-	return "	" + in_output_vars[0] + " = " + function + "(__seed, " + radius + ", " + inner_radius + ");\n";
+	String code;
+
+	if (mode_2d) {
+		code += "	" + in_output_vars[0] + " = __get_random_point_in_circle(__seed, " + (in_input_vars[0].is_empty() ? (String)get_input_port_default_value(0) : in_input_vars[0]) + ", " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ");\n";
+	} else {
+		code += "	" + in_output_vars[0] + " = __get_random_point_in_sphere(__seed, " + (in_input_vars[0].is_empty() ? (String)get_input_port_default_value(0) : in_input_vars[0]) + ", " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ");\n";
+	}
+
+	return code;
 }
 
 VisualShaderNodeParticleSphereEmitter::VisualShaderNodeParticleSphereEmitter() {
@@ -109,10 +121,22 @@ VisualShaderNodeParticleSphereEmitter::VisualShaderNodeParticleSphereEmitter() {
 
 // VisualShaderNodeParticleBoxEmitter
 
-VisualShaderNode::Shape VisualShaderNodeParticleBoxEmitter::get_shape() const {
-	static constexpr FixedPort INPUTS_2D[] = { { PORT_TYPE_VECTOR_2D, "extents" } };
-	static constexpr FixedPort INPUTS_3D[] = { { PORT_TYPE_VECTOR_3D, "extents" } };
-	return { "BoxEmitter", mode_2d ? Span<FixedPort>(INPUTS_2D) : Span<FixedPort>(INPUTS_3D), {} };
+String VisualShaderNodeParticleBoxEmitter::get_caption() const {
+	return "BoxEmitter";
+}
+
+int VisualShaderNodeParticleBoxEmitter::get_input_port_count() const {
+	return 1;
+}
+
+VisualShaderNodeParticleBoxEmitter::PortType VisualShaderNodeParticleBoxEmitter::get_input_port_type(int in_port_arg) const {
+	if (in_port_arg == 0) {
+		if (mode_2d) {
+			return PORT_TYPE_VECTOR_2D;
+		}
+		return PORT_TYPE_VECTOR_3D;
+	}
+	return PORT_TYPE_SCALAR;
 }
 
 void VisualShaderNodeParticleBoxEmitter::set_mode_2d(bool in_enabled) {
@@ -126,6 +150,13 @@ void VisualShaderNodeParticleBoxEmitter::set_mode_2d(bool in_enabled) {
 	}
 	mode_2d = in_enabled;
 	emit_changed();
+}
+
+String VisualShaderNodeParticleBoxEmitter::get_input_port_name(int in_port_arg) const {
+	if (in_port_arg == 0) {
+		return "extents";
+	}
+	return String();
 }
 
 String VisualShaderNodeParticleBoxEmitter::generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const {
@@ -145,8 +176,13 @@ String VisualShaderNodeParticleBoxEmitter::generate_global_per_node(Shader::Mode
 }
 
 String VisualShaderNodeParticleBoxEmitter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	const char *function = mode_2d ? "__get_random_point_in_box2d" : "__get_random_point_in_box3d";
-	return "	" + in_output_vars[0] + " = " + function + "(__seed, " + value_or_default(this, in_input_vars, 0) + ");\n";
+	String code;
+	if (mode_2d) {
+		code += "	" + in_output_vars[0] + " = __get_random_point_in_box2d(__seed, " + (in_input_vars[0].is_empty() ? (String)get_input_port_default_value(0) : in_input_vars[0]) + ");\n";
+	} else {
+		code += "	" + in_output_vars[0] + " = __get_random_point_in_box3d(__seed, " + (in_input_vars[0].is_empty() ? (String)get_input_port_default_value(0) : in_input_vars[0]) + ");\n";
+	}
+	return code;
 }
 
 VisualShaderNodeParticleBoxEmitter::VisualShaderNodeParticleBoxEmitter() {
@@ -155,9 +191,27 @@ VisualShaderNodeParticleBoxEmitter::VisualShaderNodeParticleBoxEmitter() {
 
 // VisualShaderNodeParticleRingEmitter
 
-VisualShaderNode::Shape VisualShaderNodeParticleRingEmitter::get_shape() const {
-	static constexpr FixedPort INPUTS[] = { { PORT_TYPE_SCALAR, "radius" }, { PORT_TYPE_SCALAR, "inner_radius" }, { PORT_TYPE_SCALAR, "height" } };
-	return { "RingEmitter", INPUTS, {} };
+String VisualShaderNodeParticleRingEmitter::get_caption() const {
+	return "RingEmitter";
+}
+
+int VisualShaderNodeParticleRingEmitter::get_input_port_count() const {
+	return 3;
+}
+
+VisualShaderNodeParticleRingEmitter::PortType VisualShaderNodeParticleRingEmitter::get_input_port_type(int in_port_arg) const {
+	return PORT_TYPE_SCALAR;
+}
+
+String VisualShaderNodeParticleRingEmitter::get_input_port_name(int in_port_arg) const {
+	if (in_port_arg == 0) {
+		return "radius";
+	} else if (in_port_arg == 1) {
+		return "inner_radius";
+	} else if (in_port_arg == 2) {
+		return "height";
+	}
+	return String();
 }
 
 String VisualShaderNodeParticleRingEmitter::generate_global_per_node(Shader::Mode in_mode, int in_id_arg) const {
@@ -179,12 +233,15 @@ String VisualShaderNodeParticleRingEmitter::generate_global_per_node(Shader::Mod
 }
 
 String VisualShaderNodeParticleRingEmitter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	const char *function = mode_2d ? "__get_random_point_on_ring2d" : "__get_random_point_on_ring3d";
-	String args = value_or_default(this, in_input_vars, 0) + ", " + value_or_default(this, in_input_vars, 1);
-	if (!mode_2d) {
-		args += ", " + value_or_default(this, in_input_vars, 2);
+	String code;
+
+	if (mode_2d) {
+		code = "	" + in_output_vars[0] + " = __get_random_point_on_ring2d(__seed, " + (in_input_vars[0].is_empty() ? (String)get_input_port_default_value(0) : in_input_vars[0]) + ", " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ");\n";
+	} else {
+		code = "	" + in_output_vars[0] + " = __get_random_point_on_ring3d(__seed, " + (in_input_vars[0].is_empty() ? (String)get_input_port_default_value(0) : in_input_vars[0]) + ", " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ", " + (in_input_vars[2].is_empty() ? (String)get_input_port_default_value(2) : in_input_vars[2]) + ");\n";
 	}
-	return "	" + in_output_vars[0] + " = " + function + "(__seed, " + args + ");\n";
+
+	return code;
 }
 
 VisualShaderNodeParticleRingEmitter::VisualShaderNodeParticleRingEmitter() {
@@ -195,72 +252,113 @@ VisualShaderNodeParticleRingEmitter::VisualShaderNodeParticleRingEmitter() {
 
 // VisualShaderNodeParticleMeshEmitter
 
-VisualShaderNode::Shape VisualShaderNodeParticleMeshEmitter::get_shape() const {
-	return { "MeshEmitter", {}, {} };
+String VisualShaderNodeParticleMeshEmitter::get_caption() const {
+	return "MeshEmitter";
 }
 
 int VisualShaderNodeParticleMeshEmitter::get_output_port_count() const {
 	return 6;
 }
 
-VisualShaderNodeParticleMeshEmitter::PortType VisualShaderNodeParticleMeshEmitter::get_output_port_type(int in_port_arg) const {
+VisualShaderNodeParticleBoxEmitter::PortType VisualShaderNodeParticleMeshEmitter::get_output_port_type(int in_port_arg) const {
 	switch (in_port_arg) {
 		case 0: // position
+			if (mode_2d) {
+				return PORT_TYPE_VECTOR_2D;
+			}
+			return PORT_TYPE_VECTOR_3D;
 		case 1: // normal
-			return mode_2d ? PORT_TYPE_VECTOR_2D : PORT_TYPE_VECTOR_3D;
+			if (mode_2d) {
+				return PORT_TYPE_VECTOR_2D;
+			}
+			return PORT_TYPE_VECTOR_3D;
 		case 2: // color
 			return PORT_TYPE_VECTOR_3D;
+		case 3: // alpha
+			return PORT_TYPE_SCALAR;
 		case 4: // uv
+			return PORT_TYPE_VECTOR_2D;
 		case 5: // uv2
 			return PORT_TYPE_VECTOR_2D;
-		default: // alpha
-			return PORT_TYPE_SCALAR;
 	}
+	return PORT_TYPE_SCALAR;
 }
 
 String VisualShaderNodeParticleMeshEmitter::get_output_port_name(int in_port_arg) const {
-	static constexpr const char *NAMES[] = { "position", "normal", "color", "alpha", "uv", "uv2" };
-	if (in_port_arg < 0 || in_port_arg >= get_output_port_count()) {
-		return String();
+	switch (in_port_arg) {
+		case 0:
+			return "position";
+		case 1:
+			return "normal";
+		case 2:
+			return "color";
+		case 3:
+			return "alpha";
+		case 4:
+			return "uv";
+		case 5:
+			return "uv2";
 	}
-	return NAMES[in_port_arg];
+	return String();
 }
 
-Vector<VisualShaderNodeParticleMeshEmitter::Buffer> VisualShaderNodeParticleMeshEmitter::_get_read_buffers() const {
-	const struct {
-		bool is_read;
-		Buffer buffer;
-	} candidates[] = {
-		{ is_output_port_connected(0), { "mesh_vx", position_texture } },
-		{ is_output_port_connected(1), { "mesh_nm", normal_texture } },
-		{ is_output_port_connected(2) || is_output_port_connected(3), { "mesh_col", color_texture } },
-		{ is_output_port_connected(4), { "mesh_uv", uv_texture } },
-		{ is_output_port_connected(5), { "mesh_uv2", uv2_texture } },
-	};
+int VisualShaderNodeParticleMeshEmitter::get_input_port_count() const {
+	return 0;
+}
 
-	Vector<Buffer> buffers;
-	for (const auto &candidate : candidates) {
-		if (candidate.is_read) {
-			buffers.push_back(candidate.buffer);
-		}
-	}
-	return buffers;
+VisualShaderNodeParticleBoxEmitter::PortType VisualShaderNodeParticleMeshEmitter::get_input_port_type(int in_port_arg) const {
+	return PORT_TYPE_SCALAR;
+}
+
+String VisualShaderNodeParticleMeshEmitter::get_input_port_name(int in_port_arg) const {
+	return String();
 }
 
 String VisualShaderNodeParticleMeshEmitter::generate_global(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg) const {
 	String code;
-	for (const Buffer &buffer : _get_read_buffers()) {
-		code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, buffer.uniform) + ";\n";
+
+	if (is_output_port_connected(0)) { // position
+		code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "mesh_vx") + ";\n";
 	}
+
+	if (is_output_port_connected(1)) { // normal
+		code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "mesh_nm") + ";\n";
+	}
+
+	if (is_output_port_connected(2) || is_output_port_connected(3)) { // color & alpha
+		code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "mesh_col") + ";\n";
+	}
+
+	if (is_output_port_connected(4)) { // uv
+		code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "mesh_uv") + ";\n";
+	}
+
+	if (is_output_port_connected(5)) { // uv2
+		code += "uniform sampler2D " + make_unique_id(in_type_arg, in_id_arg, "mesh_uv2") + ";\n";
+	}
+
 	return code;
 }
 
-String VisualShaderNodeParticleMeshEmitter::_fetch_code(int in_port, const String &in_uniform, const String &in_output_var) const {
-	if (!is_output_port_connected(in_port)) {
-		return String();
+String VisualShaderNodeParticleMeshEmitter::_generate_code(VisualShader::Type in_type_arg, int in_id_arg, const String *in_output_vars, int in_index, const String &in_texture_name, PortType in_port_type) const {
+	String code;
+	if (is_output_port_connected(in_index)) {
+		switch (in_port_type) {
+			case PORT_TYPE_VECTOR_2D: {
+				code += vformat("		%s = texelFetch(%s, ivec2(__scalar_ibuff, 0), 0).xy;\n", in_output_vars[in_index], make_unique_id(in_type_arg, in_id_arg, in_texture_name));
+			} break;
+			case PORT_TYPE_VECTOR_3D: {
+				if (mode_2d) {
+					code += vformat("		%s = texelFetch(%s, ivec2(__scalar_ibuff, 0), 0).xy;\n", in_output_vars[in_index], make_unique_id(in_type_arg, in_id_arg, in_texture_name));
+				} else {
+					code += vformat("		%s = texelFetch(%s, ivec2(__scalar_ibuff, 0), 0).xyz;\n", in_output_vars[in_index], make_unique_id(in_type_arg, in_id_arg, in_texture_name));
+				}
+			} break;
+			default:
+				break;
+		}
 	}
-	const char *components = get_output_port_type(in_port) == PORT_TYPE_VECTOR_3D ? "xyz" : "xy";
-	return vformat("		%s = texelFetch(%s, ivec2(__scalar_ibuff, 0), 0).%s;\n", in_output_var, in_uniform, components);
+	return code;
 }
 
 String VisualShaderNodeParticleMeshEmitter::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
@@ -268,8 +366,8 @@ String VisualShaderNodeParticleMeshEmitter::generate_code(Shader::Mode in_mode, 
 	code += "	{\n";
 	code += "		int __scalar_ibuff = int(__rand_from_seed(__seed) * 65535.0) % " + itos(position_texture->get_width()) + ";\n";
 
-	code += _fetch_code(0, make_unique_id(in_type_arg, in_id_arg, "mesh_vx"), in_output_vars[0]);
-	code += _fetch_code(1, make_unique_id(in_type_arg, in_id_arg, "mesh_nm"), in_output_vars[1]);
+	code += _generate_code(in_type_arg, in_id_arg, in_output_vars, 0, "mesh_vx", VisualShaderNode::PORT_TYPE_VECTOR_3D);
+	code += _generate_code(in_type_arg, in_id_arg, in_output_vars, 1, "mesh_nm", VisualShaderNode::PORT_TYPE_VECTOR_3D);
 
 	if (is_output_port_connected(2) || is_output_port_connected(3)) {
 		code += vformat("		vec4 __vec4_buff = texelFetch(%s, ivec2(__scalar_ibuff, 0), 0);\n", make_unique_id(in_type_arg, in_id_arg, "mesh_col"));
@@ -282,8 +380,8 @@ String VisualShaderNodeParticleMeshEmitter::generate_code(Shader::Mode in_mode, 
 		}
 	}
 
-	code += _fetch_code(4, make_unique_id(in_type_arg, in_id_arg, "mesh_uv"), in_output_vars[4]);
-	code += _fetch_code(5, make_unique_id(in_type_arg, in_id_arg, "mesh_uv2"), in_output_vars[5]);
+	code += _generate_code(in_type_arg, in_id_arg, in_output_vars, 4, "mesh_uv", VisualShaderNode::PORT_TYPE_VECTOR_2D);
+	code += _generate_code(in_type_arg, in_id_arg, in_output_vars, 5, "mesh_uv2", VisualShaderNode::PORT_TYPE_VECTOR_2D);
 
 	code += "	}\n";
 	return code;
@@ -291,54 +389,104 @@ String VisualShaderNodeParticleMeshEmitter::generate_code(Shader::Mode in_mode, 
 
 Vector<ShaderGraph::DefaultTextureParam> VisualShaderNodeParticleMeshEmitter::get_default_texture_parameters(VisualShader::Type in_type_arg, int in_id_arg) const {
 	Vector<ShaderGraph::DefaultTextureParam> ret;
-	for (const Buffer &buffer : _get_read_buffers()) {
+
+	if (is_output_port_connected(0)) {
 		ShaderGraph::DefaultTextureParam dtp;
-		dtp.name = make_unique_id(in_type_arg, in_id_arg, buffer.uniform);
-		dtp.params.push_back(buffer.texture);
+		dtp.name = make_unique_id(in_type_arg, in_id_arg, "mesh_vx");
+		dtp.params.push_back(position_texture);
 		ret.push_back(dtp);
 	}
+
+	if (is_output_port_connected(1)) {
+		ShaderGraph::DefaultTextureParam dtp;
+		dtp.name = make_unique_id(in_type_arg, in_id_arg, "mesh_nm");
+		dtp.params.push_back(normal_texture);
+		ret.push_back(dtp);
+	}
+
+	if (is_output_port_connected(2) || is_output_port_connected(3)) {
+		ShaderGraph::DefaultTextureParam dtp;
+		dtp.name = make_unique_id(in_type_arg, in_id_arg, "mesh_col");
+		dtp.params.push_back(color_texture);
+		ret.push_back(dtp);
+	}
+
+	if (is_output_port_connected(4)) {
+		ShaderGraph::DefaultTextureParam dtp;
+		dtp.name = make_unique_id(in_type_arg, in_id_arg, "mesh_uv");
+		dtp.params.push_back(uv_texture);
+		ret.push_back(dtp);
+	}
+
+	if (is_output_port_connected(5)) {
+		ShaderGraph::DefaultTextureParam dtp;
+		dtp.name = make_unique_id(in_type_arg, in_id_arg, "mesh_uv2");
+		dtp.params.push_back(uv2_texture);
+		ret.push_back(dtp);
+	}
+
 	return ret;
 }
 
-static Color to_pixel(const Vector2 &in_value) {
-	return Color(in_value.x, in_value.y, 0);
-}
-
-static Color to_pixel(const Vector3 &in_value) {
-	return Color(in_value.x, in_value.y, in_value.z);
-}
-
-static Color to_pixel(const Color &in_value) {
-	return in_value;
-}
-
-// The texture is one row with a pixel per value. An empty list still gets a
-// pixel, because the shader samples the texture whatever the mesh holds.
-template <typename T>
-static void fill_texture(const Vector<T> &in_values, Image::Format in_format, const Ref<ImageTexture> &out_texture) {
+void VisualShaderNodeParticleMeshEmitter::_update_texture(const Vector<Vector2> &in_array, Ref<ImageTexture> &out_texture) {
 	Ref<Image> image;
 	image.instantiate();
-	image->initialize_data(MAX(in_values.size(), 1), 1, false, in_format);
-	for (int i = 0; i < in_values.size(); i++) {
-		image->set_pixel(i, 0, to_pixel(in_values[i]));
+
+	if (in_array.is_empty()) {
+		image->initialize_data(1, 1, false, Image::Format::FORMAT_RGBF);
+	} else {
+		image->initialize_data(in_array.size(), 1, false, Image::Format::FORMAT_RGBF);
 	}
-	// An update keeps the texture's size, so a new size needs a new image.
-	if (out_texture->get_width() != in_values.size() || in_values.is_empty()) {
+
+	for (int i = 0; i < in_array.size(); i++) {
+		Vector2 v = in_array[i];
+		image->set_pixel(i, 0, Color(v.x, v.y, 0));
+	}
+	if (out_texture->get_width() != in_array.size() || in_array.is_empty()) {
 		out_texture->set_image(image);
 	} else {
 		out_texture->update(image);
 	}
 }
 
-// A surface may lack any of its arrays.
-template <typename T>
-static void append_elements(const Array &in_surface, Mesh::ArrayType in_type, Vector<T> &io_values) {
-	if (in_surface.size() <= in_type) {
-		return;
+void VisualShaderNodeParticleMeshEmitter::_update_texture(const Vector<Vector3> &in_array, Ref<ImageTexture> &out_texture) {
+	Ref<Image> image;
+	image.instantiate();
+
+	if (in_array.is_empty()) {
+		image->initialize_data(1, 1, false, Image::Format::FORMAT_RGBF);
+	} else {
+		image->initialize_data(in_array.size(), 1, false, Image::Format::FORMAT_RGBF);
 	}
-	const Array values = in_surface[in_type];
-	for (int i = 0; i < values.size(); i++) {
-		io_values.push_back(values[i]);
+
+	for (int i = 0; i < in_array.size(); i++) {
+		Vector3 v = in_array[i];
+		image->set_pixel(i, 0, Color(v.x, v.y, v.z));
+	}
+	if (out_texture->get_width() != in_array.size() || in_array.is_empty()) {
+		out_texture->set_image(image);
+	} else {
+		out_texture->update(image);
+	}
+}
+
+void VisualShaderNodeParticleMeshEmitter::_update_texture(const Vector<Color> &in_array, Ref<ImageTexture> &out_texture) {
+	Ref<Image> image;
+	image.instantiate();
+
+	if (in_array.is_empty()) {
+		image->initialize_data(1, 1, false, Image::Format::FORMAT_RGBA8);
+	} else {
+		image->initialize_data(in_array.size(), 1, false, Image::Format::FORMAT_RGBA8);
+	}
+
+	for (int i = 0; i < in_array.size(); i++) {
+		image->set_pixel(i, 0, in_array[i]);
+	}
+	if (out_texture->get_width() != in_array.size() || in_array.is_empty()) {
+		out_texture->set_image(image);
+	} else {
+		out_texture->update(image);
 	}
 }
 
@@ -353,23 +501,105 @@ void VisualShaderNodeParticleMeshEmitter::_update_textures() {
 	Vector<Vector2> uvs;
 	Vector<Vector2> uvs2;
 
-	for (int i = 0; i < mesh->get_surface_count(); i++) {
-		if (!use_all_surfaces && i != surface_index) {
-			continue;
+	const int surface_count = mesh->get_surface_count();
+
+	if (use_all_surfaces) {
+		for (int i = 0; i < surface_count; i++) {
+			const Array surface_arrays = mesh->surface_get_arrays(i);
+			const int surface_arrays_size = surface_arrays.size();
+
+			// position
+			if (surface_arrays_size > Mesh::ARRAY_VERTEX) {
+				Array vertex_array = surface_arrays[Mesh::ARRAY_VERTEX];
+				for (int j = 0; j < vertex_array.size(); j++) {
+					vertices.push_back((Vector3)vertex_array[j]);
+				}
+			}
+
+			// normal
+			if (surface_arrays_size > Mesh::ARRAY_NORMAL) {
+				Array normal_array = surface_arrays[Mesh::ARRAY_NORMAL];
+				for (int j = 0; j < normal_array.size(); j++) {
+					normals.push_back((Vector3)normal_array[j]);
+				}
+			}
+
+			// color
+			if (surface_arrays_size > Mesh::ARRAY_COLOR) {
+				Array color_array = surface_arrays[Mesh::ARRAY_COLOR];
+				for (int j = 0; j < color_array.size(); j++) {
+					colors.push_back((Color)color_array[j]);
+				}
+			}
+
+			// uv
+			if (surface_arrays_size > Mesh::ARRAY_TEX_UV) {
+				Array uv_array = surface_arrays[Mesh::ARRAY_TEX_UV];
+				for (int j = 0; j < uv_array.size(); j++) {
+					uvs.push_back((Vector2)uv_array[j]);
+				}
+			}
+
+			// uv2
+			if (surface_arrays_size > Mesh::ARRAY_TEX_UV2) {
+				Array uv2_array = surface_arrays[Mesh::ARRAY_TEX_UV2];
+				for (int j = 0; j < uv2_array.size(); j++) {
+					uvs2.push_back((Vector2)uv2_array[j]);
+				}
+			}
 		}
-		const Array surface = mesh->surface_get_arrays(i);
-		append_elements(surface, Mesh::ARRAY_VERTEX, vertices);
-		append_elements(surface, Mesh::ARRAY_NORMAL, normals);
-		append_elements(surface, Mesh::ARRAY_COLOR, colors);
-		append_elements(surface, Mesh::ARRAY_TEX_UV, uvs);
-		append_elements(surface, Mesh::ARRAY_TEX_UV2, uvs2);
+	} else {
+		if (surface_index >= 0 && surface_index < surface_count) {
+			const Array surface_arrays = mesh->surface_get_arrays(surface_index);
+			const int surface_arrays_size = surface_arrays.size();
+
+			// position
+			if (surface_arrays_size > Mesh::ARRAY_VERTEX) {
+				Array vertex_array = surface_arrays[Mesh::ARRAY_VERTEX];
+				for (int i = 0; i < vertex_array.size(); i++) {
+					vertices.push_back((Vector3)vertex_array[i]);
+				}
+			}
+
+			// normal
+			if (surface_arrays_size > Mesh::ARRAY_NORMAL) {
+				Array normal_array = surface_arrays[Mesh::ARRAY_NORMAL];
+				for (int i = 0; i < normal_array.size(); i++) {
+					normals.push_back((Vector3)normal_array[i]);
+				}
+			}
+
+			// color
+			if (surface_arrays_size > Mesh::ARRAY_COLOR) {
+				Array color_array = surface_arrays[Mesh::ARRAY_COLOR];
+				for (int i = 0; i < color_array.size(); i++) {
+					colors.push_back((Color)color_array[i]);
+				}
+			}
+
+			// uv
+			if (surface_arrays_size > Mesh::ARRAY_TEX_UV) {
+				Array uv_array = surface_arrays[Mesh::ARRAY_TEX_UV];
+				for (int j = 0; j < uv_array.size(); j++) {
+					uvs.push_back((Vector2)uv_array[j]);
+				}
+			}
+
+			// uv2
+			if (surface_arrays_size > Mesh::ARRAY_TEX_UV2) {
+				Array uv2_array = surface_arrays[Mesh::ARRAY_TEX_UV2];
+				for (int j = 0; j < uv2_array.size(); j++) {
+					uvs2.push_back((Vector2)uv2_array[j]);
+				}
+			}
+		}
 	}
 
-	fill_texture(vertices, Image::FORMAT_RGBF, position_texture);
-	fill_texture(normals, Image::FORMAT_RGBF, normal_texture);
-	fill_texture(colors, Image::FORMAT_RGBA8, color_texture);
-	fill_texture(uvs, Image::FORMAT_RGBF, uv_texture);
-	fill_texture(uvs2, Image::FORMAT_RGBF, uv2_texture);
+	_update_texture(vertices, position_texture);
+	_update_texture(normals, normal_texture);
+	_update_texture(colors, color_texture);
+	_update_texture(uvs, uv_texture);
+	_update_texture(uvs2, uv2_texture);
 }
 
 void VisualShaderNodeParticleMeshEmitter::set_mesh(Ref<Mesh> in_mesh) {
@@ -485,25 +715,62 @@ void VisualShaderNodeParticleMultiplyByAxisAngle::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "degrees_mode"), "set_degrees_mode", "is_degrees_mode");
 }
 
-VisualShaderNode::Shape VisualShaderNodeParticleMultiplyByAxisAngle::get_shape() const {
-	static constexpr FixedPort DEGREES[] = { { PORT_TYPE_VECTOR_3D, "position" }, { PORT_TYPE_VECTOR_3D, "axis" }, { PORT_TYPE_SCALAR, "angle (degrees)" } };
-	static constexpr FixedPort RADIANS[] = { { PORT_TYPE_VECTOR_3D, "position" }, { PORT_TYPE_VECTOR_3D, "axis" }, { PORT_TYPE_SCALAR, "angle (radians)" } };
-	static constexpr FixedPort OUTPUTS[] = { { PORT_TYPE_VECTOR_3D, "position" } };
-	return { "MultiplyByAxisAngle", degrees_mode ? Span<FixedPort>(DEGREES) : Span<FixedPort>(RADIANS), OUTPUTS };
+String VisualShaderNodeParticleMultiplyByAxisAngle::get_caption() const {
+	return "MultiplyByAxisAngle";
+}
+
+int VisualShaderNodeParticleMultiplyByAxisAngle::get_input_port_count() const {
+	return 3;
+}
+
+VisualShaderNodeParticleMultiplyByAxisAngle::PortType VisualShaderNodeParticleMultiplyByAxisAngle::get_input_port_type(int in_port_arg) const {
+	if (in_port_arg == 0 || in_port_arg == 1) { // position, rotation_axis
+		return PORT_TYPE_VECTOR_3D;
+	}
+	return PORT_TYPE_SCALAR; // angle (degrees/radians)
+}
+
+String VisualShaderNodeParticleMultiplyByAxisAngle::get_input_port_name(int in_port_arg) const {
+	if (in_port_arg == 0) {
+		return "position";
+	}
+	if (in_port_arg == 1) {
+		return "axis";
+	}
+	if (in_port_arg == 2) {
+		if (degrees_mode) {
+			return "angle (degrees)";
+		} else {
+			return "angle (radians)";
+		}
+	}
+	return String();
 }
 
 bool VisualShaderNodeParticleMultiplyByAxisAngle::is_show_prop_names() const {
 	return true;
 }
 
+int VisualShaderNodeParticleMultiplyByAxisAngle::get_output_port_count() const {
+	return 1;
+}
+
+VisualShaderNodeParticleMultiplyByAxisAngle::PortType VisualShaderNodeParticleMultiplyByAxisAngle::get_output_port_type(int in_port_arg) const {
+	return in_port_arg == 0 ? PORT_TYPE_VECTOR_3D : PORT_TYPE_SCALAR;
+}
+
+String VisualShaderNodeParticleMultiplyByAxisAngle::get_output_port_name(int in_port_arg) const {
+	return "position";
+}
+
 String VisualShaderNodeParticleMultiplyByAxisAngle::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	const String position = in_input_vars[0].is_empty() ? "vec3(0.0)" : in_input_vars[0];
-	const String axis = value_or_default(this, in_input_vars, 1, "vec3");
-	String angle = value_or_default(this, in_input_vars, 2);
+	String code;
 	if (degrees_mode) {
-		angle = "radians(" + angle + ")";
+		code += "	" + in_output_vars[0] + " = __build_rotation_mat3(" + (in_input_vars[1].is_empty() ? ("vec3" + (String)get_input_port_default_value(1)) : in_input_vars[1]) + ", radians(" + (in_input_vars[2].is_empty() ? (String)get_input_port_default_value(2) : in_input_vars[2]) + ")) * " + (in_input_vars[0].is_empty() ? "vec3(0.0)" : in_input_vars[0]) + ";\n";
+	} else {
+		code += "	" + in_output_vars[0] + " = __build_rotation_mat3(" + (in_input_vars[1].is_empty() ? ("vec3" + (String)get_input_port_default_value(1)) : in_input_vars[1]) + ", " + (in_input_vars[2].is_empty() ? (String)get_input_port_default_value(2) : in_input_vars[2]) + ") * " + (in_input_vars[0].is_empty() ? "vec3(0.0)" : in_input_vars[0]) + ";\n";
 	}
-	return "	" + in_output_vars[0] + " = __build_rotation_mat3(" + axis + ", " + angle + ") * " + position + ";\n";
+	return code;
 }
 
 void VisualShaderNodeParticleMultiplyByAxisAngle::set_degrees_mode(bool in_enabled) {
@@ -543,10 +810,10 @@ bool VisualShaderNodeParticleConeVelocity::has_output_port_preview(int in_port_a
 String VisualShaderNodeParticleConeVelocity::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
 	String code;
 	code += "	{\n";
-	code += "		float __radians = radians(" + value_or_default(this, in_input_vars, 1) + ");\n";
+	code += "		float __radians = radians(" + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ");\n";
 	code += "		float __scalar_buff1 = __rand_from_seed_m1_p1(__seed) * __radians;\n";
 	code += "		float __scalar_buff2 = __rand_from_seed_m1_p1(__seed) * __radians;\n";
-	code += "		vec3 __vec3_buff1 = " + value_or_default(this, in_input_vars, 0, "vec3") + ";\n";
+	code += "		vec3 __vec3_buff1 = " + (in_input_vars[0].is_empty() ? "vec3" + (String)get_input_port_default_value(0) : in_input_vars[0]) + ";\n";
 	code += "		__scalar_buff1 += __vec3_buff1.z != 0.0 ? atan(__vec3_buff1.x, __vec3_buff1.z) : sign(__vec3_buff1.x) * (PI / 2.0);\n";
 	code += "		__scalar_buff2 += __vec3_buff1.z != 0.0 ? atan(__vec3_buff1.y, abs(__vec3_buff1.z)) : (__vec3_buff1.x != 0.0 ? atan(__vec3_buff1.y, abs(__vec3_buff1.x)) : sign(__vec3_buff1.y) * (PI / 2.0));\n";
 	code += "		__vec3_buff1 = vec3(sin(__scalar_buff1), 0.0, cos(__scalar_buff1));\n";
@@ -591,21 +858,18 @@ int VisualShaderNodeParticleRandomness::get_output_port_count() const {
 	return 1;
 }
 
-VisualShaderNodeParticleRandomness::PortType VisualShaderNodeParticleRandomness::_get_value_type() const {
+VisualShaderNodeParticleRandomness::PortType VisualShaderNodeParticleRandomness::get_output_port_type(int in_port_arg) const {
 	switch (op_type) {
 		case OP_TYPE_VECTOR_2D:
-			return PORT_TYPE_VECTOR_2D;
+			return in_port_arg == 0 ? PORT_TYPE_VECTOR_2D : PORT_TYPE_SCALAR;
 		case OP_TYPE_VECTOR_3D:
-			return PORT_TYPE_VECTOR_3D;
+			return in_port_arg == 0 ? PORT_TYPE_VECTOR_3D : PORT_TYPE_SCALAR;
 		case OP_TYPE_VECTOR_4D:
-			return PORT_TYPE_VECTOR_4D;
+			return in_port_arg == 0 ? PORT_TYPE_VECTOR_4D : PORT_TYPE_SCALAR;
 		default:
-			return PORT_TYPE_SCALAR;
+			break;
 	}
-}
-
-VisualShaderNodeParticleRandomness::PortType VisualShaderNodeParticleRandomness::get_output_port_type(int in_port_arg) const {
-	return in_port_arg == 0 ? _get_value_type() : PORT_TYPE_SCALAR;
+	return PORT_TYPE_SCALAR;
 }
 
 String VisualShaderNodeParticleRandomness::get_output_port_name(int in_port_arg) const {
@@ -620,12 +884,21 @@ VisualShaderNodeParticleRandomness::PortType VisualShaderNodeParticleRandomness:
 	switch (in_port_arg) {
 		case 0:
 			return PORT_TYPE_SCALAR_UINT;
-		case 1: // min
-		case 2: // max
-			return _get_value_type();
-		default:
-			return PORT_TYPE_SCALAR;
+		case 1:
+		case 2:
+			switch (op_type) {
+				case OP_TYPE_VECTOR_2D:
+					return PORT_TYPE_VECTOR_2D;
+				case OP_TYPE_VECTOR_3D:
+					return PORT_TYPE_VECTOR_3D;
+				case OP_TYPE_VECTOR_4D:
+					return PORT_TYPE_VECTOR_4D;
+				default:
+					break;
+			}
+			break;
 	}
+	return PORT_TYPE_SCALAR;
 }
 
 String VisualShaderNodeParticleRandomness::get_input_port_name(int in_port_arg) const {
@@ -664,8 +937,7 @@ String VisualShaderNodeParticleRandomness::generate_global_per_node(Shader::Mode
 
 String VisualShaderNodeParticleRandomness::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
 	static const char *func[(int)OP_TYPE_MAX] = { "__randf_range", "__randv2_range", "__randv3_range", "__randv4_range" };
-	const String seed = in_input_vars[0].is_empty() ? "__seed" : in_input_vars[0];
-	return vformat("	%s = %s(%s, %s, %s);\n", in_output_vars[0], func[op_type], seed, value_or_default(this, in_input_vars, 1), value_or_default(this, in_input_vars, 2));
+	return vformat("	%s = %s(%s, %s, %s);\n", in_output_vars[0], func[op_type], in_input_vars[0].is_empty() ? "__seed" : in_input_vars[0], in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1], in_input_vars[2].is_empty() ? (String)get_input_port_default_value(2) : in_input_vars[2]);
 }
 
 void VisualShaderNodeParticleRandomness::set_op_type(OpType in_op_type) {
@@ -673,9 +945,25 @@ void VisualShaderNodeParticleRandomness::set_op_type(OpType in_op_type) {
 	if (op_type == in_op_type) {
 		return;
 	}
-	const Variant zeros[] = { 0.0, Vector2(), Vector3(), Quaternion() };
-	for (int port = 1; port <= 2; port++) {
-		set_input_port_default_value(port, zeros[in_op_type], get_input_port_default_value(port));
+	switch (in_op_type) {
+		case OP_TYPE_SCALAR: {
+			set_input_port_default_value(1, 0.0, get_input_port_default_value(1));
+			set_input_port_default_value(2, 0.0, get_input_port_default_value(2));
+		} break;
+		case OP_TYPE_VECTOR_2D: {
+			set_input_port_default_value(1, Vector2(), get_input_port_default_value(1));
+			set_input_port_default_value(2, Vector2(), get_input_port_default_value(2));
+		} break;
+		case OP_TYPE_VECTOR_3D: {
+			set_input_port_default_value(1, Vector3(), get_input_port_default_value(1));
+			set_input_port_default_value(2, Vector3(), get_input_port_default_value(2));
+		} break;
+		case OP_TYPE_VECTOR_4D: {
+			set_input_port_default_value(1, Quaternion(), get_input_port_default_value(1));
+			set_input_port_default_value(2, Quaternion(), get_input_port_default_value(2));
+		} break;
+		default:
+			break;
 	}
 	op_type = in_op_type;
 	emit_changed();
@@ -719,23 +1007,22 @@ VisualShaderNode::Shape VisualShaderNodeParticleAccelerator::get_shape() const {
 }
 
 String VisualShaderNodeParticleAccelerator::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	const String amount = value_or_default(this, in_input_vars, 0, "vec3");
-	const String strength = " * mix(1.0, __rand_from_seed(__seed), " + value_or_default(this, in_input_vars, 1) + ")";
-	const String outward = "		vec3 __diff = TRANSFORM[3].xyz - EMISSION_TRANSFORM[3].xyz;\n"
-						   "		vec3 __ndiff = normalize(__diff);\n\n";
-	const String assign = "		" + in_output_vars[0] + " = ";
-
-	String code = "	{\n";
+	String code;
+	code += "	{\n";
 	switch (mode) {
 		case MODE_LINEAR:
-			code += assign + "length(VELOCITY) > 0.0 ? normalize(VELOCITY) * " + amount + strength + " : vec3(0.0);\n";
+			code += "		" + in_output_vars[0] + " = length(VELOCITY) > 0.0 ? " + "normalize(VELOCITY) * " + (in_input_vars[0].is_empty() ? "vec3" + (String)get_input_port_default_value(0) : in_input_vars[0]) + " * mix(1.0, __rand_from_seed(__seed), " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ") : vec3(0.0);\n";
 			break;
 		case MODE_RADIAL:
-			code += outward + assign + "length(__diff) > 0.0 ? __ndiff * " + amount + strength + " : vec3(0.0);\n";
+			code += "		vec3 __diff = TRANSFORM[3].xyz - EMISSION_TRANSFORM[3].xyz;\n";
+			code += "		vec3 __ndiff = normalize(__diff);\n\n";
+			code += "		" + in_output_vars[0] + " = length(__diff) > 0.0 ? __ndiff * " + (in_input_vars[0].is_empty() ? "vec3" + (String)get_input_port_default_value(0) : in_input_vars[0]) + " * mix(1.0, __rand_from_seed(__seed), " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ") : vec3(0.0);\n";
 			break;
 		case MODE_TANGENTIAL:
-			code += outward + "		vec3 __vec3_buff1 = cross(__ndiff, normalize(" + value_or_default(this, in_input_vars, 2, "vec3") + "));\n";
-			code += assign + "length(__vec3_buff1) > 0.0 ? normalize(__vec3_buff1) * (" + amount + strength + ") : vec3(0.0);\n";
+			code += "		vec3 __diff = TRANSFORM[3].xyz - EMISSION_TRANSFORM[3].xyz;\n";
+			code += "		vec3 __ndiff = normalize(__diff);\n\n";
+			code += "		vec3 __vec3_buff1 = cross(__ndiff, normalize(" + (in_input_vars[2].is_empty() ? "vec3" + (String)get_input_port_default_value(2) : in_input_vars[2]) + "));\n";
+			code += "		" + in_output_vars[0] + " = length(__vec3_buff1) > 0.0 ? normalize(__vec3_buff1) * (" + (in_input_vars[0].is_empty() ? "vec3" + (String)get_input_port_default_value(0) : in_input_vars[0]) + " * mix(1.0, __rand_from_seed(__seed), " + (in_input_vars[1].is_empty() ? (String)get_input_port_default_value(1) : in_input_vars[1]) + ")) : vec3(0.0);\n";
 			break;
 		default:
 			break;
@@ -789,134 +1076,250 @@ String VisualShaderNodeParticleOutput::get_caption() const {
 	}
 }
 
-// The ports of the stage this output ends, or none for any other stage.
-Span<VisualShaderNode::FixedPort> VisualShaderNodeParticleOutput::_get_ports() const {
-	static constexpr FixedPort START[] = { { PORT_TYPE_BOOLEAN, "Active" }, { PORT_TYPE_VECTOR_3D, "Velocity" }, { PORT_TYPE_VECTOR_3D, "Color" }, { PORT_TYPE_SCALAR, "Alpha" }, { PORT_TYPE_VECTOR_3D, "Position" }, { PORT_TYPE_SCALAR, "Scale" }, { PORT_TYPE_VECTOR_3D, "Rotation Axis" }, { PORT_TYPE_SCALAR, "Angle In Radians" } };
-	static constexpr FixedPort PROCESS[] = { { PORT_TYPE_BOOLEAN, "Active" }, { PORT_TYPE_VECTOR_3D, "Velocity" }, { PORT_TYPE_VECTOR_3D, "Color" }, { PORT_TYPE_SCALAR, "Alpha" }, { PORT_TYPE_SCALAR, "Scale" }, { PORT_TYPE_VECTOR_3D, "Rotation Axis" }, { PORT_TYPE_SCALAR, "Angle In Radians" } };
-	static constexpr FixedPort COLLIDE[] = { { PORT_TYPE_BOOLEAN, "Active" }, { PORT_TYPE_VECTOR_3D, "Velocity" }, { PORT_TYPE_VECTOR_3D, "Color" }, { PORT_TYPE_SCALAR, "Alpha" }, { PORT_TYPE_TRANSFORM, "Transform" } };
-	static constexpr FixedPort CUSTOM[] = { { PORT_TYPE_VECTOR_3D, "Custom" }, { PORT_TYPE_SCALAR, "Custom Alpha" }, { PORT_TYPE_VECTOR_3D, "Velocity" }, { PORT_TYPE_VECTOR_3D, "Color" }, { PORT_TYPE_SCALAR, "Alpha" }, { PORT_TYPE_TRANSFORM, "Transform" } };
-
+int VisualShaderNodeParticleOutput::get_input_port_count() const {
 	switch (shader_type) {
 		case VisualShader::TYPE_START:
-			return START;
+			return 8;
 		case VisualShader::TYPE_PROCESS:
-			return PROCESS;
+			return 7;
 		case VisualShader::TYPE_COLLIDE:
-			return COLLIDE;
+			return 5;
 		case VisualShader::TYPE_START_CUSTOM:
 		case VisualShader::TYPE_PROCESS_CUSTOM:
-			return CUSTOM;
+			return 6;
 		default:
-			return Span<FixedPort>();
+			PRINT_ERROR(vformat("Unexpected shader_type %d for VisualShaderNodeParticleOutput.", shader_type));
+			return 0;
 	}
-}
-
-VisualShaderNode::FixedPort VisualShaderNodeParticleOutput::_get_port(int in_port) const {
-	const Span<FixedPort> fixed_ports = _get_ports();
-	if (in_port < 0 || uint64_t(in_port) >= fixed_ports.size()) {
-		return { PORT_TYPE_SCALAR, "" };
-	}
-	return fixed_ports[in_port];
-}
-
-int VisualShaderNodeParticleOutput::get_input_port_count() const {
-	const Span<FixedPort> fixed_ports = _get_ports();
-	if (fixed_ports.is_empty()) {
-		PRINT_ERROR(vformat("Unexpected shader_type %d for VisualShaderNodeParticleOutput.", shader_type));
-	}
-	return fixed_ports.size();
 }
 
 VisualShaderNodeParticleOutput::PortType VisualShaderNodeParticleOutput::get_input_port_type(int in_port_arg) const {
-	return _get_port(in_port_arg).type;
+	switch (in_port_arg) {
+		case 0:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				return PORT_TYPE_VECTOR_3D; // custom.rgb
+			}
+			return PORT_TYPE_BOOLEAN; // active
+		case 1:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				break; // custom.a (scalar)
+			}
+			return PORT_TYPE_VECTOR_3D; // velocity
+		case 2:
+			return PORT_TYPE_VECTOR_3D; // color & velocity
+		case 3:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				return PORT_TYPE_VECTOR_3D; // color
+			}
+			break; // alpha (scalar)
+		case 4:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				break; // alpha
+			}
+			if (shader_type == VisualShader::TYPE_PROCESS) {
+				break; // scale
+			}
+			if (shader_type == VisualShader::TYPE_COLLIDE) {
+				return PORT_TYPE_TRANSFORM; // transform
+			}
+			return PORT_TYPE_VECTOR_3D; // position
+		case 5:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				return PORT_TYPE_TRANSFORM; // transform
+			}
+			if (shader_type == VisualShader::TYPE_PROCESS) {
+				return PORT_TYPE_VECTOR_3D; // rotation_axis
+			}
+			break; // scale (scalar)
+		case 6:
+			if (shader_type == VisualShader::TYPE_START) {
+				return PORT_TYPE_VECTOR_3D; // rotation_axis
+			}
+			break;
+		case 7:
+			break; // angle (scalar)
+	}
+	return PORT_TYPE_SCALAR;
 }
 
 String VisualShaderNodeParticleOutput::get_input_port_name(int in_port_arg) const {
-	return _get_port(in_port_arg).name;
+	String port_name;
+	switch (in_port_arg) {
+		case 0:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				port_name = "custom";
+				break;
+			}
+			port_name = "active";
+			break;
+		case 1:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				port_name = "custom_alpha";
+				break;
+			}
+			port_name = "velocity";
+			break;
+		case 2:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				port_name = "velocity";
+				break;
+			}
+			port_name = "color";
+			break;
+		case 3:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				port_name = "color";
+				break;
+			}
+			port_name = "alpha";
+			break;
+		case 4:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				port_name = "alpha";
+				break;
+			}
+			if (shader_type == VisualShader::TYPE_PROCESS) {
+				port_name = "scale";
+				break;
+			}
+			if (shader_type == VisualShader::TYPE_COLLIDE) {
+				port_name = "transform";
+				break;
+			}
+			port_name = "position";
+			break;
+		case 5:
+			if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+				port_name = "transform";
+				break;
+			}
+			if (shader_type == VisualShader::TYPE_PROCESS) {
+				port_name = "rotation_axis";
+				break;
+			}
+			port_name = "scale";
+			break;
+		case 6:
+			if (shader_type == VisualShader::TYPE_PROCESS) {
+				port_name = "angle_in_radians";
+				break;
+			}
+			port_name = "rotation_axis";
+			break;
+		case 7:
+			port_name = "angle_in_radians";
+			break;
+		default:
+			break;
+	}
+	if (!port_name.is_empty()) {
+		return port_name.capitalize();
+	}
+	return String();
 }
 
 bool VisualShaderNodeParticleOutput::is_port_separator(int in_index) const {
-	const bool is_custom = shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM;
-	return get_input_port_name(in_index) == (is_custom ? "Velocity" : "Scale");
-}
-
-// Writes each connected input, in port order, to the built-in it drives.
-static String assign_connected(const String &in_tab, const String *in_vars, Span<const char *> in_targets) {
-	String code;
-	for (uint64_t i = 0; i < in_targets.size(); i++) {
-		if (!in_vars[i].is_empty()) {
-			code += in_tab + in_targets[i] + " = " + in_vars[i] + ";\n";
-		}
+	if (shader_type == VisualShader::TYPE_START || shader_type == VisualShader::TYPE_PROCESS) {
+		String port_name = get_input_port_name(in_index);
+		return bool(port_name == "Scale");
 	}
-	return code;
-}
-
-static String particle_restart_code(const String &in_tab, const String &in_position) {
-	const String origin = in_position.is_empty() ? String("0.0, 0.0, 0.0") : in_position;
-	String code;
-	code += in_tab + "if (RESTART_POSITION) {\n";
-	code += in_tab + "	TRANSFORM = mat4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(" + origin + ", 1.0));\n";
-	code += in_tab + "	if (RESTART_VELOCITY) {\n";
-	code += in_tab + "		VELOCITY = (EMISSION_TRANSFORM * vec4(VELOCITY, 0.0)).xyz;\n";
-	code += in_tab + "	}\n";
-	code += in_tab + "	TRANSFORM = EMISSION_TRANSFORM * TRANSFORM;\n";
-	code += in_tab + "}\n";
-	return code;
-}
-
-// in_vars starts at the scale port. The axis and angle ports follow it.
-static String particle_turn_and_scale_code(const String &in_tab, const String *in_vars, const char *in_op) {
-	const String &scale = in_vars[0];
-	const String &axis = in_vars[1];
-	const String &angle = in_vars[2];
-	String code;
-	if (!angle.is_empty()) {
-		code += in_tab + "TRANSFORM " + in_op + " __build_rotation_mat4(" + (axis.is_empty() ? String("vec3(0, 1, 0)") : axis) + ", " + angle + ");\n";
+	if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+		String port_name = get_input_port_name(in_index);
+		return bool(port_name == "Velocity");
 	}
-	if (!scale.is_empty()) {
-		code += in_tab + "TRANSFORM " + in_op + " mat4(vec4(" + scale + ", 0, 0, 0), vec4(0, " + scale + ", 0, 0), vec4(0, 0, " + scale + ", 0), vec4(0, 0, 0, 1));\n";
-	}
-	return code;
-}
-
-// Port 4 is the first one after color and alpha. What it drives depends on the stage.
-String VisualShaderNodeParticleOutput::_generate_transform_code(const String &in_tab, const String *in_input_vars) const {
-	switch (shader_type) {
-		case VisualShader::TYPE_START:
-			return particle_restart_code(in_tab, in_input_vars[4]) + particle_turn_and_scale_code(in_tab, in_input_vars + 5, "*=");
-		case VisualShader::TYPE_PROCESS:
-			return particle_turn_and_scale_code(in_tab, in_input_vars + 4, "=");
-		case VisualShader::TYPE_COLLIDE: {
-			static constexpr const char *TARGETS[] = { "TRANSFORM" };
-			return assign_connected(in_tab, in_input_vars + 4, TARGETS);
-		}
-		default:
-			return String();
-	}
+	return false;
 }
 
 String VisualShaderNodeParticleOutput::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
-		static constexpr const char *TARGETS[] = { "CUSTOM.rgb", "CUSTOM.a", "VELOCITY", "COLOR.rgb", "COLOR.a", "TRANSFORM" };
-		return assign_connected("	", in_input_vars, TARGETS);
-	}
-
-	// A connected "active" port skips the rest for a particle it turns off.
-	const bool is_guarded = !in_input_vars[0].is_empty();
 	String code;
 	String tab = "	";
-	if (is_guarded) {
-		code += tab + "ACTIVE = " + in_input_vars[0] + ";\n";
-		code += tab + "if(ACTIVE) {\n";
-		tab += "	";
-	}
 
-	static constexpr const char *SHARED_TARGETS[] = { "VELOCITY", "COLOR.rgb", "COLOR.a" };
-	code += assign_connected(tab, in_input_vars + 1, SHARED_TARGETS);
-	code += _generate_transform_code(tab, in_input_vars);
+	if (shader_type == VisualShader::TYPE_START_CUSTOM || shader_type == VisualShader::TYPE_PROCESS_CUSTOM) {
+		if (!in_input_vars[0].is_empty()) { // custom.rgb
+			code += tab + "CUSTOM.rgb = " + in_input_vars[0] + ";\n";
+		}
+		if (!in_input_vars[1].is_empty()) { // custom.a
+			code += tab + "CUSTOM.a = " + in_input_vars[1] + ";\n";
+		}
+		if (!in_input_vars[2].is_empty()) { // velocity
+			code += tab + "VELOCITY = " + in_input_vars[2] + ";\n";
+		}
+		if (!in_input_vars[3].is_empty()) { // color.rgb
+			code += tab + "COLOR.rgb = " + in_input_vars[3] + ";\n";
+		}
+		if (!in_input_vars[4].is_empty()) { // color.a
+			code += tab + "COLOR.a = " + in_input_vars[4] + ";\n";
+		}
+		if (!in_input_vars[5].is_empty()) { // transform
+			code += tab + "TRANSFORM = " + in_input_vars[5] + ";\n";
+		}
+	} else {
+		if (!in_input_vars[0].is_empty()) { // Active (begin).
+			code += tab + "ACTIVE = " + in_input_vars[0] + ";\n";
+			code += tab + "if(ACTIVE) {\n";
+			tab += "	";
+		}
+		if (!in_input_vars[1].is_empty()) { // velocity
+			code += tab + "VELOCITY = " + in_input_vars[1] + ";\n";
+		}
+		if (!in_input_vars[2].is_empty()) { // color
+			code += tab + "COLOR.rgb = " + in_input_vars[2] + ";\n";
+		}
+		if (!in_input_vars[3].is_empty()) { // alpha
+			code += tab + "COLOR.a = " + in_input_vars[3] + ";\n";
+		}
 
-	if (is_guarded) {
-		code += "	}\n";
+		// position
+		if (shader_type == VisualShader::TYPE_START) {
+			code += tab + "if (RESTART_POSITION) {\n";
+			if (!in_input_vars[4].is_empty()) {
+				code += tab + "	TRANSFORM = mat4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(" + in_input_vars[4] + ", 1.0));\n";
+			} else {
+				code += tab + "	TRANSFORM = mat4(vec4(1.0, 0.0, 0.0, 0.0), vec4(0.0, 1.0, 0.0, 0.0), vec4(0.0, 0.0, 1.0, 0.0), vec4(0.0, 0.0, 0.0, 1.0));\n";
+			}
+			code += tab + "	if (RESTART_VELOCITY) {\n";
+			code += tab + "		VELOCITY = (EMISSION_TRANSFORM * vec4(VELOCITY, 0.0)).xyz;\n";
+			code += tab + "	}\n";
+			code += tab + "	TRANSFORM = EMISSION_TRANSFORM * TRANSFORM;\n";
+			code += tab + "}\n";
+		} else if (shader_type == VisualShader::TYPE_COLLIDE) { // position
+			if (!in_input_vars[4].is_empty()) {
+				code += tab + "TRANSFORM = " + in_input_vars[4] + ";\n";
+			}
+		}
+
+		if (shader_type == VisualShader::TYPE_START || shader_type == VisualShader::TYPE_PROCESS) {
+			int scale = 5;
+			int rotation_axis = 6;
+			int rotation = 7;
+			if (shader_type == VisualShader::TYPE_PROCESS) {
+				scale = 4;
+				rotation_axis = 5;
+				rotation = 6;
+			}
+			String op;
+			if (shader_type == VisualShader::TYPE_START) {
+				op = "*=";
+			} else {
+				op = "=";
+			}
+
+			if (!in_input_vars[rotation].is_empty()) { // rotation_axis & angle_in_radians
+				String axis;
+				if (in_input_vars[rotation_axis].is_empty()) {
+					axis = "vec3(0, 1, 0)";
+				} else {
+					axis = in_input_vars[rotation_axis];
+				}
+				code += tab + "TRANSFORM " + op + " __build_rotation_mat4(" + axis + ", " + in_input_vars[rotation] + ");\n";
+			}
+			if (!in_input_vars[scale].is_empty()) { // scale
+				code += tab + "TRANSFORM " + op + " mat4(vec4(" + in_input_vars[scale] + ", 0, 0, 0), vec4(0, " + in_input_vars[scale] + ", 0, 0), vec4(0, 0, " + in_input_vars[scale] + ", 0), vec4(0, 0, 0, 1));\n";
+			}
+		}
+		if (!in_input_vars[0].is_empty()) { // Active (end).
+			code += "	}\n";
+		}
 	}
 	return code;
 }
@@ -968,53 +1371,132 @@ bool VisualShaderNodeParticleEmit::is_show_prop_names() const {
 }
 
 bool VisualShaderNodeParticleEmit::is_generate_input_var(int in_port_arg) const {
-	return in_port_arg != 0 || is_input_port_connected(0);
+	if (in_port_arg == 0) {
+		if (!is_input_port_connected(0)) {
+			return false;
+		}
+	}
+	return true;
 }
 
 bool VisualShaderNodeParticleEmit::is_input_port_default(int in_port_arg, Shader::Mode in_mode) const {
-	return in_port_arg >= 1 && in_port_arg <= 6;
-}
-
-String VisualShaderNodeParticleEmit::_get_flags_code() const {
-	static constexpr struct {
-		EmitFlags flag;
-		const char *name;
-	} FLAGS[] = {
-		{ EMIT_FLAG_POSITION, "FLAG_EMIT_POSITION" },
-		{ EMIT_FLAG_ROT_SCALE, "FLAG_EMIT_ROT_SCALE" },
-		{ EMIT_FLAG_VELOCITY, "FLAG_EMIT_VELOCITY" },
-		{ EMIT_FLAG_COLOR, "FLAG_EMIT_COLOR" },
-		{ EMIT_FLAG_CUSTOM, "FLAG_EMIT_CUSTOM" },
-	};
-
-	Vector<String> names;
-	for (const auto &entry : FLAGS) {
-		if (has_flag(entry.flag)) {
-			names.push_back(entry.name);
-		}
+	switch (in_port_arg) {
+		case 1:
+			return true;
+		case 2:
+			return true;
+		case 3:
+			return true;
+		case 4:
+			return true;
+		case 5:
+			return true;
+		case 6:
+			return true;
 	}
-	return names.is_empty() ? String("uint(0)") : String("|").join(names);
+	return false;
 }
 
 String VisualShaderNodeParticleEmit::generate_code(Shader::Mode in_mode, VisualShader::Type in_type_arg, int in_id_arg, const String *in_input_vars, const String *in_output_vars, bool in_for_preview) const {
-	const bool is_conditional = is_input_port_connected(0);
-	if (!is_conditional && !get_input_port_default_value(0)) {
-		return String();
+	String code;
+	String tab;
+	bool default_condition = false;
+
+	if (!is_input_port_connected(0)) {
+		default_condition = true;
+		if (get_input_port_default_value(0)) {
+			tab = "	";
+		} else {
+			return code;
+		}
+	} else {
+		tab = "		";
 	}
 
-	// An unconnected port passes on the value of the emitting particle.
-	static constexpr int VALUE_COUNT = 6;
-	static constexpr const char *OWN_VALUES[VALUE_COUNT] = { "TRANSFORM", "VELOCITY", "COLOR.rgb", "COLOR.a", "CUSTOM.rgb", "CUSTOM.a" };
-	String values[VALUE_COUNT];
-	for (int i = 0; i < VALUE_COUNT; i++) {
-		values[i] = in_input_vars[i + 1].is_empty() ? String(OWN_VALUES[i]) : in_input_vars[i + 1];
+	String transform;
+	if (in_input_vars[1].is_empty()) {
+		transform = "TRANSFORM";
+	} else {
+		transform = in_input_vars[1];
 	}
 
-	const String call = "emit_subparticle(" + values[0] + ", " + values[1] + ", vec4(" + values[2] + ", " + values[3] + "), vec4(" + values[4] + ", " + values[5] + "), " + _get_flags_code() + ");\n";
-	if (!is_conditional) {
-		return "	" + call;
+	String velocity;
+	if (in_input_vars[2].is_empty()) {
+		velocity = "VELOCITY";
+	} else {
+		velocity = in_input_vars[2];
 	}
-	return "	if (" + in_input_vars[0] + ") {\n		" + call + "	}\n";
+
+	String color;
+	if (in_input_vars[3].is_empty()) {
+		color = "COLOR.rgb";
+	} else {
+		color = in_input_vars[3];
+	}
+
+	String alpha;
+	if (in_input_vars[4].is_empty()) {
+		alpha = "COLOR.a";
+	} else {
+		alpha = in_input_vars[4];
+	}
+
+	String custom;
+	if (in_input_vars[5].is_empty()) {
+		custom = "CUSTOM.rgb";
+	} else {
+		custom = in_input_vars[5];
+	}
+
+	String custom_alpha;
+	if (in_input_vars[6].is_empty()) {
+		custom_alpha = "CUSTOM.a";
+	} else {
+		custom_alpha = in_input_vars[6];
+	}
+
+	List<String> flags_arr;
+
+	if (has_flag(EmitFlags::EMIT_FLAG_POSITION)) {
+		flags_arr.push_back("FLAG_EMIT_POSITION");
+	}
+	if (has_flag(EmitFlags::EMIT_FLAG_ROT_SCALE)) {
+		flags_arr.push_back("FLAG_EMIT_ROT_SCALE");
+	}
+	if (has_flag(EmitFlags::EMIT_FLAG_VELOCITY)) {
+		flags_arr.push_back("FLAG_EMIT_VELOCITY");
+	}
+	if (has_flag(EmitFlags::EMIT_FLAG_COLOR)) {
+		flags_arr.push_back("FLAG_EMIT_COLOR");
+	}
+	if (has_flag(EmitFlags::EMIT_FLAG_CUSTOM)) {
+		flags_arr.push_back("FLAG_EMIT_CUSTOM");
+	}
+
+	String flags_str;
+
+	for (List<String>::ConstIterator itr = flags_arr.begin(); itr != flags_arr.end(); ++itr) {
+		if (itr != flags_arr.begin()) {
+			flags_str += "|";
+		}
+		flags_str += *itr;
+	}
+
+	if (flags_str.is_empty()) {
+		flags_str = "uint(0)";
+	}
+
+	if (!default_condition) {
+		code += "	if (" + in_input_vars[0] + ") {\n";
+	}
+
+	code += tab + "emit_subparticle(" + transform + ", " + velocity + ", vec4(" + color + ", " + alpha + "), vec4(" + custom + ", " + custom_alpha + "), " + flags_str + ");\n";
+
+	if (!default_condition) {
+		code += "	}\n";
+	}
+
+	return code;
 }
 
 VisualShaderNodeParticleEmit::VisualShaderNodeParticleEmit() {

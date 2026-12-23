@@ -11,9 +11,6 @@
 #include "scene/ui/tree.h"
 
 class EditorFileDialog;
-class HBoxContainer;
-class LineEdit;
-class Timer;
 
 class EditorFeatureProfile : public RefCounted {
 	ORBLIT_CLASS(EditorFeatureProfile, RefCounted);
@@ -40,7 +37,10 @@ private:
 
 	HashSet<StringName> collapsed_classes;
 
-	bool features_disabled[FEATURE_MAX] = {};
+	bool features_disabled[FEATURE_MAX];
+	static const char *feature_names[FEATURE_MAX];
+	static const char *feature_descriptions[FEATURE_MAX];
+	static const char *feature_identifiers[FEATURE_MAX];
 
 	String _get_feature_name(Feature in_feature) { return get_feature_name(in_feature); }
 
@@ -69,6 +69,8 @@ public:
 
 	static String get_feature_name(Feature in_feature);
 	static String get_feature_description(Feature in_feature);
+
+	EditorFeatureProfile();
 };
 
 DECLARE_VARIANT_ENUM(EditorFeatureProfile::Feature)
@@ -90,90 +92,58 @@ class EditorFeatureProfileManager : public AcceptDialog {
 		CLASS_OPTION_DISABLE_EDITOR
 	};
 
-	// The widgets, grouped by the part of the dialog that owns them.
-	struct ProfilePicker {
-		LineEdit *current_name = nullptr;
-		OptionButton *list = nullptr;
-		Button *actions[PROFILE_MAX] = {};
-	} picker;
+	ConfirmationDialog *erase_profile_dialog = nullptr;
+	ConfirmationDialog *new_profile_dialog = nullptr;
+	LineEdit *new_profile_name = nullptr;
 
-	struct ClassPane {
-		VBoxContainer *box = nullptr;
-		Tree *tree = nullptr;
-	} class_pane;
+	LineEdit *current_profile_name = nullptr;
+	OptionButton *profile_list = nullptr;
+	Button *profile_actions[PROFILE_MAX];
 
-	struct OptionPane {
-		VBoxContainer *box = nullptr;
-		Tree *tree = nullptr;
-		EditorHelpBit *help = nullptr;
-	} option_pane;
+	HSplitContainer *h_split = nullptr;
 
-	struct Dialogs {
-		ConfirmationDialog *erase = nullptr;
-		ConfirmationDialog *create = nullptr;
-		LineEdit *create_name = nullptr;
-		EditorFileDialog *import_files = nullptr;
-		EditorFileDialog *export_file = nullptr;
-	} dialogs;
-
+	VBoxContainer *class_list_vbc = nullptr;
+	Tree *class_list = nullptr;
+	VBoxContainer *property_list_vbc = nullptr;
+	Tree *property_list = nullptr;
+	EditorHelpBit *description_bit = nullptr;
 	Label *no_profile_selected_help = nullptr;
-	Timer *update_timer = nullptr;
 
-	String current_profile;
-	Ref<EditorFeatureProfile> current; // The profile the editor runs with.
-	Ref<EditorFeatureProfile> edited; // The profile picked in the list.
-	bool updating_features = false; // Set while the trees are filled, so their signals are ignored.
+	EditorFileDialog *import_profiles = nullptr;
+	EditorFileDialog *export_profile = nullptr;
 
-	static inline EditorFeatureProfileManager *singleton = nullptr;
-
-	// Building the dialog.
-	Button *_add_action_button(HBoxContainer *in_row, Action in_action, const String &in_text);
-	void _build_current_row(VBoxContainer *in_main);
-	void _build_picker_row(VBoxContainer *in_main);
-	void _build_action_row(VBoxContainer *in_main);
-	void _build_panes(VBoxContainer *in_main);
-	void _build_class_pane(HSplitContainer *in_split);
-	void _build_option_pane(HSplitContainer *in_split);
-	void _build_empty_help(HSplitContainer *in_split);
-	void _build_create_dialog();
-	void _build_erase_dialog();
-
-	// The profile list and what can be done with a profile.
-	[[nodiscard]] String _get_profile_path(const String &in_profile_name) const;
-	[[nodiscard]] String _get_selected_profile() const;
-	[[nodiscard]] String _resolve_selection(const String &in_wanted) const;
-	[[nodiscard]] String _get_import_problem(const Vector<String> &in_paths) const;
-	void _load_default_profile();
-	void _update_profile_list(const String &in_select_profile = String());
-	void _show_picker_state(const String &in_selected);
-	void _select_in_list(const String &in_profile_name);
-	void _adopt_only_profile();
 	void _profile_action(int in_action_arg);
 	void _profile_selected(int in_what);
-	void _make_selected_current();
-	void _confirm_erase();
-	void _erase_selected_profile();
-	void _create_new_profile();
-	void _import_profiles(const Vector<String> &in_paths);
-	void _export_profile(const String &in_path);
-	void _save_and_update();
-	void _emit_current_profile_changed();
 	void _hide_requested();
 
-	// The class and option trees of the edited profile.
-	void _fill_classes_from(TreeItem *in_parent, const String &in_class, const String &in_selected, int in_class_insert_index = -1);
-	void _fill_child_classes(TreeItem *in_parent, const String &in_class, const String &in_selected);
-	void _fill_feature_items(TreeItem *in_root, int in_selected_feature);
-	void _fill_profile_tree(const String &in_class_selected, int in_feature_selected);
-	void _fill_class_options(TreeItem *in_root, const String &in_class);
-	void _fill_class_properties(TreeItem *in_root, const String &in_class);
-	void _describe_feature(const TreeItem *in_item, int in_feature);
+	String current_profile;
+	void _update_profile_list(const String &in_select_profile = String());
 	void _update_selected_profile();
 	void _update_profile_tree_from(TreeItem *in_edited);
+	void _fill_classes_from(TreeItem *in_parent, const String &in_class, const String &in_selected, int in_class_insert_index = -1);
+
+	Ref<EditorFeatureProfile> current;
+	Ref<EditorFeatureProfile> edited;
+
+	void _erase_selected_profile();
+	void _create_new_profile();
+	String _get_selected_profile();
+
+	void _import_profiles(const Vector<String> &in_paths);
+	void _export_profile(const String &in_path);
+
+	bool updating_features = false;
+
 	void _class_list_item_selected();
 	void _class_list_item_edited();
 	void _class_list_item_collapsed(Object *in_item);
 	void _property_item_edited();
+	void _save_and_update();
+
+	Timer *update_timer = nullptr;
+	void _emit_current_profile_changed();
+
+	static EditorFeatureProfileManager *singleton;
 
 protected:
 	static void register_members();

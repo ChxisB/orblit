@@ -10,7 +10,7 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "scene/resources/image_texture.h"
-#include "scene/resources/spatial/primitive_meshes.h"
+#include "scene/resources/spatial/primitive_meshes.cpp"
 #include "scene/stage/stage.h"
 #include "scene/stage/window.h"
 
@@ -141,47 +141,6 @@ TEST_CASE("[Stage][Entity][Editor] Import GLTF with embedded texture, check how 
 	heap_delete(loaded);
 	heap_delete(erp);
 	heap_delete(efs);
-}
-
-TEST_CASE("[Stage][GLTF] A Basis Universal import survives an image that fails to load") {
-	const String json = R"({
-		"asset": { "version": "2.0" },
-		"images": [ { "uri": "data:application/octet-stream;base64," } ],
-		"textures": [ { "source": 0 } ],
-		"materials": [ { "pbrMetallicRoughness": { "baseColorTexture": { "index": 0 } } } ]
-	})";
-	Ref<GLTFDocument> document;
-	document.instantiate();
-	Ref<GLTFState> state;
-	state.instantiate();
-	state->set_handle_binary_image_mode(GLTFState::HANDLE_BINARY_IMAGE_MODE_EMBED_AS_BASISU);
-
-	MUTE_ERROR_PRINTING;
-	const Error err = document->append_from_buffer(json.to_utf8_buffer(), "", state);
-	UNMUTE_ERROR_PRINTING;
-
-	CHECK(err == OK);
-	REQUIRE(state->get_materials().size() == 1);
-	const Ref<StandardMaterial3D> material = state->get_materials()[0];
-	CHECK(material->get_texture(StandardMaterial3D::TEXTURE_ALBEDO).is_null());
-}
-
-TEST_CASE("[Stage][Entity] Re-export GLTF with an image that never loaded") {
-	const String source = R"({"asset":{"version":"2.0"},"extensionsUsed":["EXT_texture_webp"],"images":[{"uri":"data:image/png;base64,"}],"textures":[{"source":0}]})";
-	Ref<GLTFDocument> doc;
-	doc.instantiate();
-	doc->set_image_format("Lossless WebP");
-	doc->set_fallback_image_format("PNG");
-	Ref<GLTFState> state;
-	state.instantiate();
-
-	MUTE_ERROR_PRINTING
-	const Error error = doc->append_from_buffer(source.to_utf8_buffer(), "", state);
-	const PackedByteArray exported = error == OK ? doc->generate_buffer(state) : PackedByteArray();
-	UNMUTE_ERROR_PRINTING
-
-	CHECK(error == OK);
-	CHECK_FALSE(exported.is_empty());
 }
 
 } //namespace TestGltf

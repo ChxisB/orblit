@@ -8,7 +8,6 @@
 #include "gltf_defines.h"
 #include "gltf_state.h"
 
-#include "core/containers/span.h"
 #include "scene/spatial/mesh_instance_spatial.h"
 #include "scene/spatial/multimesh_instance_spatial.h"
 
@@ -97,35 +96,27 @@ public:
 	static String _gen_unique_name_static(HashSet<String> &out_unique_names, const String &in_name_arg);
 
 private:
-	// How one image gets encoded. A null saver means the built-in PNG and JPEG writers.
-	struct ImageEncoding {
-		String format;
-		float quality = 0.0f;
-		Ref<GLTFDocumentExtension> saver;
-	};
-
-	// One image entry of a glTF file on its way to becoming a texture.
-	struct ImageSource {
-		int index = 0;
-		String name;
-		String base_path;
-		String mime_type;
-		String resource_uri;
-		String file_extension;
-		Vector<uint8_t> bytes;
-		Ref<Texture2D> texture; // Set when the resource system could load the file itself.
-	};
-
-	using StateStep = Error (GLTFDocument::*)(Ref<GLTFState>);
-
-	// The container: GLB chunks, raw buffers and the typed views into them.
+	void _build_parent_hierarchy(Ref<GLTFState> in_state_arg);
+	Error _parse_scenes(Ref<GLTFState> in_state_arg);
+	Error _parse_nodes(Ref<GLTFState> in_state_arg);
+	String _sanitize_bone_name(const String &in_name_arg);
+	String _gen_unique_bone_name(Ref<GLTFState> in_state_arg,
+			const GLTFSkeletonIndex in_skel_i,
+			const String &in_name_arg);
+	GLTFTextureIndex _set_texture(Ref<GLTFState> in_state_arg, Ref<Texture2D> in_texture,
+			StandardMaterial3D::TextureFilter in_filter_mode, bool in_repeats);
+	Ref<Texture2D> _get_texture(Ref<GLTFState> in_state_arg,
+			const GLTFTextureIndex in_texture, int in_texture_type);
+	GLTFTextureSamplerIndex _set_sampler_for_mode(Ref<GLTFState> in_state_arg,
+			StandardMaterial3D::TextureFilter in_filter_mode, bool in_repeats);
+	Ref<GLTFTextureSampler> _get_sampler_for_texture(Ref<GLTFState> in_state_arg,
+			const GLTFTextureIndex in_texture);
+	Error _parse_json(const String &in_path, Ref<GLTFState> in_state_arg);
 	Error _parse_glb(Ref<FileAccess> in_file, Ref<GLTFState> in_state_arg);
-	static Vector<uint8_t> _parse_base64_uri(const String &in_uri);
+	void _compute_node_heights(Ref<GLTFState> in_state_arg);
 	Error _parse_buffers(Ref<GLTFState> in_state_arg, const String &in_base_path);
 	Error _parse_buffer_views(Ref<GLTFState> in_state_arg);
 	Error _parse_accessors(Ref<GLTFState> in_state_arg);
-	Error _run_parse_steps(Ref<GLTFState> in_state_arg, Span<StateStep> in_steps);
-	Error _parse_appearance(Ref<GLTFState> in_state_arg, const String &in_search_path);
 	template <typename T>
 	static T _decode_unpack_indexed_data(const T &in_source, const PackedInt32Array &in_indices_arg);
 	PackedFloat32Array _decode_accessor_as_float32s(const Ref<GLTFState> in_gltf_state, GLTFAccessorIndex in_accessor_index, const PackedInt32Array &in_packed_vertex_ids = PackedInt32Array());
@@ -137,75 +128,26 @@ private:
 	PackedColorArray _decode_accessor_as_color(const Ref<GLTFState> in_gltf_state, GLTFAccessorIndex in_accessor_index, const PackedInt32Array &in_packed_vertex_ids = PackedInt32Array());
 	Vector<Quaternion> _decode_accessor_as_quaternion(const Ref<GLTFState> in_gltf_state, GLTFAccessorIndex in_accessor_index);
 	Array _decode_accessor_as_variants(const Ref<GLTFState> in_gltf_state, GLTFAccessorIndex in_accessor_index, Variant::Type in_variant_type);
-
-	// Images, textures and samplers.
-	Error _serialize_images(Ref<GLTFState> in_state_arg);
-	Dictionary _serialize_state_image(Ref<GLTFState> in_state_arg, int in_index);
-	Dictionary _serialize_image(Ref<GLTFState> in_state_arg, Ref<Image> in_image, const ImageEncoding &in_encoding);
-	Ref<GLTFDocumentExtension> _find_image_saver(const String &in_format) const;
-	void _write_image_file(Ref<GLTFState> in_state_arg, Ref<Image> in_image, const ImageEncoding &in_encoding, Dictionary &io_image);
-	void _embed_image(Ref<GLTFState> in_state_arg, Ref<Image> in_image, const ImageEncoding &in_encoding, Dictionary &io_image);
-	Error _parse_images(Ref<GLTFState> in_state_arg, const String &in_base_path);
-	Error _parse_image(Ref<GLTFState> in_state_arg, const Dictionary &in_entry, ImageSource &io_source);
-	static Error _read_image_uri(const String &in_uri, ImageSource &io_source);
-	Error _read_image_view(Ref<GLTFState> in_state_arg, GLTFBufferViewIndex bvi, ImageSource &io_source);
-	Ref<Image> _decode_image(Ref<GLTFState> in_state_arg, ImageSource &io_source);
-	Ref<GLTFDocumentExtension> _decode_image_by_extension(Ref<GLTFState> in_state_arg, const ImageSource &in_source, Ref<Image> out_image);
-	void _store_image(Ref<GLTFState> in_state_arg, const ImageSource &in_source, Ref<Image> in_image);
-#ifdef TOOLS_ENABLED
-	Error _extract_image(Ref<GLTFState> in_state_arg, const ImageSource &in_source, Ref<Image> in_image, Ref<Texture2D> &out_texture);
-#endif
-	static void _add_image(Ref<GLTFState> in_state_arg, Ref<Texture2D> in_texture, Ref<Image> in_source_image);
-	static void _add_missing_image(Ref<GLTFState> in_state_arg, const ImageSource &in_source);
-	Error _serialize_textures(Ref<GLTFState> in_state_arg);
-	void _serialize_fallback_image(Ref<GLTFState> in_state_arg, GLTFImageIndex in_source, Dictionary &io_texture_dict);
-	Error _parse_textures(Ref<GLTFState> in_state_arg);
-	void _parse_texture_extensions(Ref<GLTFState> in_state_arg, const Dictionary &in_entry, Ref<GLTFTexture> in_texture);
-	GLTFTextureIndex _set_texture(Ref<GLTFState> in_state_arg, Ref<Texture2D> in_texture, StandardMaterial3D::TextureFilter in_filter_mode, bool in_repeats);
-	Ref<Texture2D> _get_texture(Ref<GLTFState> in_state_arg, const GLTFTextureIndex in_texture, int in_texture_types);
-	void _compress_image_to_basisu(Ref<GLTFState> in_state_arg, GLTFImageIndex in_image, bool in_is_normal_map);
-	Error _serialize_texture_samplers(Ref<GLTFState> in_state_arg);
-	Error _parse_texture_samplers(Ref<GLTFState> in_state_arg);
-	GLTFTextureSamplerIndex _set_sampler_for_mode(Ref<GLTFState> in_state_arg, StandardMaterial3D::TextureFilter in_filter_mode, bool in_repeats);
-	Ref<GLTFTextureSampler> _get_sampler_for_texture(Ref<GLTFState> in_state_arg, const GLTFTextureIndex in_texture);
-
-	// Meshes, materials, skins, cameras, lights and animations.
 	Error _parse_meshes(Ref<GLTFState> in_state_arg);
-	Error _serialize_meshes(Ref<GLTFState> in_state_arg);
+	Error _serialize_textures(Ref<GLTFState> in_state_arg);
+	Error _serialize_texture_samplers(Ref<GLTFState> in_state_arg);
+	Error _serialize_images(Ref<GLTFState> in_state_arg);
+	Dictionary _serialize_image(Ref<GLTFState> in_state_arg, Ref<Image> in_image_arg, const String &in_image_format, float in_lossy_quality, Ref<GLTFDocumentExtension> in_image_save_extension);
+	Error _serialize_lights(Ref<GLTFState> in_state_arg);
+	Ref<Image> _parse_image_bytes_into_image(Ref<GLTFState> in_state_arg, const Vector<uint8_t> &in_bytes_arg, const String &in_mime_type, int in_index, String &out_file_extension);
+	void _parse_image_save_image(Ref<GLTFState> in_state_arg, const Vector<uint8_t> &in_bytes_arg, const String &in_resource_uri, const String &in_file_extension, int in_index, Ref<Image> in_image_arg);
+	Error _parse_images(Ref<GLTFState> in_state_arg, const String &in_base_path);
+	Error _parse_textures(Ref<GLTFState> in_state_arg);
+	Error _parse_texture_samplers(Ref<GLTFState> in_state_arg);
 	Error _parse_materials(Ref<GLTFState> in_state_arg);
-	Error _serialize_materials(Ref<GLTFState> in_state_arg);
 	Error _parse_skins(Ref<GLTFState> in_state_arg);
 	Error _serialize_skins(Ref<GLTFState> in_state_arg);
 	Error _create_skins(Ref<GLTFState> in_state_arg);
 	bool _skins_are_same(const Ref<Skin> &in_skin_a, const Ref<Skin> &in_skin_b);
 	void _remove_duplicate_skins(Ref<GLTFState> in_state_arg);
-	Error _determine_skeletons(Ref<GLTFState> in_state_arg);
-	Error _parse_cameras(Ref<GLTFState> in_state_arg);
 	Error _serialize_cameras(Ref<GLTFState> in_state_arg);
+	Error _parse_cameras(Ref<GLTFState> in_state_arg);
 	Error _parse_lights(Ref<GLTFState> in_state_arg);
-	Error _serialize_lights(Ref<GLTFState> in_state_arg);
-	Error _parse_animations(Ref<GLTFState> in_state_arg);
-	Error _serialize_animations(Ref<GLTFState> in_state_arg);
-
-	// Nodes, scenes and the hierarchy between them.
-	Error _parse_scenes(Ref<GLTFState> in_state_arg);
-	Error _parse_nodes(Ref<GLTFState> in_state_arg);
-	Ref<GLTFNode> _parse_node(Ref<GLTFState> in_state_arg, const Dictionary &in_entry);
-	void _parse_node_extensions(Ref<GLTFState> in_state_arg, Ref<GLTFNode> in_node, Dictionary in_extensions);
-	Error _link_node_parents(Ref<GLTFState> in_state_arg);
-	// Adds a node holding generated geometry below the node of the thing that generated it.
-	static void _add_gltf_child_node(Ref<GLTFState> in_state, const Ref<GLTFNode> &in_parent, const Ref<GLTFNode> &in_child);
-	static GLTFMeshIndex _add_gltf_mesh(Ref<GLTFState> in_state, const Ref<ImporterMesh> &in_mesh, const String &in_original_name, const String &in_name);
-	void _compute_node_heights(Ref<GLTFState> in_state_arg);
-	void _assign_node_names(Ref<GLTFState> in_state_arg);
-	String _sanitize_bone_name(const String &in_name_arg);
-	String _gen_unique_bone_name(Ref<GLTFState> in_state_arg, const GLTFSkeletonIndex in_skel_i, const String &in_name_arg);
-	Error _serialize_nodes(Ref<GLTFState> in_state_arg);
-	Dictionary _serialize_node(Ref<GLTFState> in_state_arg, int in_index);
-	void _serialize_node_extensions(Ref<GLTFState> in_state_arg, const Ref<GLTFNode> &in_node, Dictionary &io_extensions);
-	Error _serialize_scenes(Ref<GLTFState> in_state_arg);
-
-	// Building the scene tree from a parsed state.
 	bool _does_skinned_mesh_require_placeholder_node(Ref<GLTFState> in_state_arg, Ref<GLTFNode> in_gltf_node);
 	BoneAttachment3D *_generate_bone_attachment(Skeleton3D *in_orblit_skeleton, const Ref<GLTFNode> &in_bone_node);
 	BoneAttachment3D *_generate_bone_attachment_compat_4pt4(Ref<GLTFState> in_state_arg, Skeleton3D *in_skeleton, const GLTFNodeIndex in_node_index, const GLTFNodeIndex in_bone_index);
@@ -213,18 +155,20 @@ private:
 	Camera3D *_generate_camera(Ref<GLTFState> in_state_arg, const GLTFNodeIndex in_node_index);
 	Light3D *_generate_light(Ref<GLTFState> in_state_arg, const GLTFNodeIndex in_node_index);
 	Entity3D *_generate_spatial(Ref<GLTFState> in_state_arg, const GLTFNodeIndex in_node_index);
+	void _assign_node_names(Ref<GLTFState> in_state_arg);
 
-	// Writing the parsed state out as a file.
-	Error _serialize_gltf_extensions(Ref<GLTFState> in_state_arg);
-	Error _serialize_asset_header(Ref<GLTFState> in_state_arg);
 	Error _encode_accessors(Ref<GLTFState> in_state_arg);
 	Error _encode_buffer_views(Ref<GLTFState> in_state_arg);
+	Error _serialize_materials(Ref<GLTFState> in_state_arg);
+	Error _serialize_meshes(Ref<GLTFState> in_state_arg);
+	Error _serialize_nodes(Ref<GLTFState> in_state_arg);
+	Error _serialize_scenes(Ref<GLTFState> in_state_arg);
 	Error _encode_buffer_bins(Ref<GLTFState> in_state_arg, const String &in_path);
 	Error _encode_buffer_glb(Ref<GLTFState> in_state_arg, const String &in_path);
 	PackedByteArray _serialize_glb_buffer(Ref<GLTFState> in_state_arg, Error *out_err);
+	Error _serialize_asset_header(Ref<GLTFState> in_state_arg);
 	Error _serialize_file(Ref<GLTFState> in_state_arg, const String in_path);
-	Error _write_gltf_file(Ref<GLTFState> in_state_arg, const String &in_path);
-	Error _write_glb_file(Ref<GLTFState> in_state_arg, const String &in_path);
+	Error _serialize_gltf_extensions(Ref<GLTFState> in_state_arg) const;
 
 public:
 	// https://www.itu.int/rec/R-REC-BT.601
@@ -264,6 +208,7 @@ public:
 
 	void _convert_csg_shape_to_gltf(CSGShape3D *in_current, GLTFNodeIndex in_gltf_parent, Ref<GLTFNode> in_gltf_node, Ref<GLTFState> in_state_arg);
 
+	void _check_visibility(Entity *in_node_arg, bool &out_retflag);
 	void _convert_camera_to_gltf(Camera3D *in_camera, Ref<GLTFState> in_state_arg,
 			Ref<GLTFNode> in_gltf_node);
 	void _convert_grid_map_to_gltf(
