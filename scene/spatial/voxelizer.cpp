@@ -201,10 +201,12 @@ Vector<Color> Voxelizer::_bake_albedo(const Ref<BaseMaterial3D> &in_material) {
 	}
 	const Color color = in_material->get_albedo().srgb_to_linear();
 	const Ref<Texture2D> texture = in_material->get_texture(BaseMaterial3D::TEXTURE_ALBEDO);
-	if (texture.is_null()) {
+	const Ref<Image> image = texture.is_valid() ? texture->get_image() : Ref<Image>();
+	// No texture, or one with nothing to read, bakes as the plain color.
+	if (image.is_null() || image->is_empty()) {
 		return _get_bake_texture(Ref<Image>(), Color(1, 1, 1), color);
 	}
-	return _get_bake_texture(texture->get_image(), color, Color(0, 0, 0));
+	return _get_bake_texture(image, color, Color(0, 0, 0));
 }
 
 Vector<Color> Voxelizer::_bake_emission(const Ref<BaseMaterial3D> &in_material) const {

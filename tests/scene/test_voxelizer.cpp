@@ -5,6 +5,8 @@
 
 TEST_FORCE_LINK(test_voxelizer)
 
+#include "scene/resources/material.h"
+#include "scene/resources/placeholder_textures.h"
 #include "scene/resources/spatial/primitive_meshes.h"
 #include "scene/spatial/voxelizer.h"
 
@@ -65,6 +67,29 @@ TEST_CASE("[Stage][Voxelizer] A volume far thinner than it is wide still bakes")
 	CHECK(baker.get_voxel_gi_octree_size() == Vector3i(64, 1, 64));
 	plot(baker, make_triangle(corners, true), Transform3D());
 	CHECK(baker.get_voxel_gi_cell_count() > 1);
+}
+
+static Vector<uint8_t> bake_box_cells(const Ref<Material> &in_material) {
+	Ref<BoxMesh> box;
+	box.instantiate();
+	Ref<Mesh> mesh = box;
+	Voxelizer baker;
+	baker.begin_bake(4, CUBE, 1.0);
+	baker.plot_mesh(Transform3D(), mesh, Vector<Ref<Material>>(), in_material, nullptr);
+	baker.end_bake();
+	return baker.get_voxel_gi_data_cells();
+}
+
+TEST_CASE("[Stage][Voxelizer] An albedo texture with no pixels bakes as the plain color") {
+	Ref<StandardMaterial3D> plain;
+	plain.instantiate();
+	plain->set_albedo(Color(1, 0.5, 0.25));
+	Ref<StandardMaterial3D> unreadable = plain->duplicate();
+	Ref<PlaceholderTexture2D> placeholder;
+	placeholder.instantiate();
+	unreadable->set_texture(BaseMaterial3D::TEXTURE_ALBEDO, placeholder);
+
+	CHECK(bake_box_cells(unreadable) == bake_box_cells(plain));
 }
 
 } // namespace TestVoxelizer
