@@ -8,6 +8,7 @@
 #include "core/io/resource.h"
 #include "core/math/math_funcs.h"
 #include "core/object/class_descriptor.h"
+#include "core/variant/variant_internal.h"
 #include "core/variant/variant_parser.h"
 #include "core/variant/variant_pools.h"
 
@@ -391,13 +392,10 @@ Variant::operator Math::uint_alt_t() const {
 }
 
 Variant::operator ObjectID() const {
-	if (type == INT) {
-		return ObjectID(_data._int);
-	} else if (type == OBJECT) {
+	if (type == OBJECT) {
 		return _get_obj().id;
-	} else {
-		return ObjectID();
 	}
+	return type == INT ? ObjectID(_data._int) : ObjectID();
 }
 
 Variant::operator char32_t() const {
@@ -414,22 +412,10 @@ Variant::operator double() const {
 
 Variant::operator StringName() const {
 	if (type == STRING_NAME) {
-		return *reinterpret_cast<const StringName *>(_data._mem);
-	} else if (type == STRING) {
-		return *reinterpret_cast<const String *>(_data._mem);
+		return _stored<StringName>();
 	}
-
-	return StringName();
+	return type == STRING ? StringName(_stored<String>()) : StringName();
 }
-
-struct _VariantStrPair {
-	String key;
-	String value;
-
-	bool operator<(const _VariantStrPair &in_pair) const {
-		return key < in_pair.key;
-	}
-};
 
 Variant::operator String() const {
 	return stringify(0);
@@ -470,6 +456,23 @@ String stringify_vector(const T &in_vec_arg, int in_recursion_count) {
 	return str;
 }
 
+// The spaces inside the braces tell a dictionary from an array in fonts that
+// draw {} and [] alike.
+static String _variant_dictionary_text(const Dictionary &in_dictionary, int in_recursion_count) {
+	String text("{ ");
+	bool first = true;
+	for (const KeyValue<Variant, Variant> &kv : in_dictionary) {
+		if (!first) {
+			text += ", ";
+		}
+		first = false;
+		// The key first, as printing an object can run a script.
+		const String key = stringify_variant_clean(kv.key, in_recursion_count);
+		text += key + ": " + stringify_variant_clean(kv.value, in_recursion_count);
+	}
+	return text + " }";
+}
+
 String Variant::stringify(int in_recursion_count) const {
 	switch (type) {
 		case NIL:
@@ -481,7 +484,7 @@ String Variant::stringify(int in_recursion_count) const {
 		case FLOAT:
 			return String::num_real(_data._float, true);
 		case STRING:
-			return *reinterpret_cast<const String *>(_data._mem);
+			return _stored<String>();
 		case VECTOR2:
 			return String(_stored<Vector2>());
 		case VECTOR2I:
@@ -518,36 +521,9 @@ String Variant::stringify(int in_recursion_count) const {
 			return String(_stored<EntityPath>());
 		case COLOR:
 			return String(_stored<Color>());
-		case DICTIONARY: {
+		case DICTIONARY:
 			RETURN_VALUE_IF_MSG(in_recursion_count > MAX_RECURSION, "{ ... }", "Maximum dictionary recursion reached!");
-			in_recursion_count++;
-
-			const Dictionary &d = *reinterpret_cast<const Dictionary *>(_data._mem);
-
-			// Add leading and trailing space to Dictionary printing. This distinguishes it
-			// from array printing on fonts that have similar-looking {} and [] characters.
-			String str("{ ");
-
-			Vector<_VariantStrPair> pairs;
-
-			for (const KeyValue<Variant, Variant> &kv : d) {
-				_VariantStrPair sp;
-				sp.key = stringify_variant_clean(kv.key, in_recursion_count);
-				sp.value = stringify_variant_clean(kv.value, in_recursion_count);
-
-				pairs.push_back(sp);
-			}
-
-			for (int i = 0; i < pairs.size(); i++) {
-				if (i > 0) {
-					str += ", ";
-				}
-				str += pairs[i].key + ": " + pairs[i].value;
-			}
-			str += " }";
-
-			return str;
-		}
+			return _variant_dictionary_text(_stored<Dictionary>(), in_recursion_count + 1);
 		// Packed arrays cannot contain recursive structures, the recursion_count increment is not needed.
 		case PACKED_VECTOR2_ARRAY: {
 			return stringify_vector(_packed<Vector2>(), in_recursion_count);
@@ -586,28 +562,21 @@ String Variant::stringify(int in_recursion_count) const {
 			return stringify_vector(_stored<Array>(), in_recursion_count);
 		}
 		case OBJECT: {
-			if (_get_obj().obj) {
-				if (!_get_obj().id.is_ref_counted() && ObjectRegistry::get_instance(_get_obj().id) == nullptr) {
-					return "<Freed Object>";
-				}
-
-				return _get_obj().obj->to_string();
-			} else {
+			const ObjData &data = _get_obj();
+			if (!data.obj) {
 				return "<Object#null>";
 			}
+			if (!data.id.is_ref_counted() && !ObjectRegistry::get_instance(data.id)) {
+				return "<Freed Object>";
+			}
+			return data.obj->to_string();
 		}
-		case CALLABLE: {
-			const Callable &c = *reinterpret_cast<const Callable *>(_data._mem);
-			return String(c);
-		}
-		case SIGNAL: {
-			const Signal &s = *reinterpret_cast<const Signal *>(_data._mem);
-			return String(s);
-		}
-		case RID: {
-			const ::RID &s = *reinterpret_cast<const ::RID *>(_data._mem);
-			return "RID(" + itos(s.get_id()) + ")";
-		}
+		case CALLABLE:
+			return String(_stored<Callable>());
+		case SIGNAL:
+			return String(_stored<Signal>());
+		case RID:
+			return "RID(" + itos(_stored<::RID>().get_id()) + ")";
 		default: {
 			return "<" + get_type_name(type) + ">";
 		}
@@ -618,553 +587,384 @@ String Variant::to_json_string() const {
 	return JSON::stringify(*this);
 }
 
+// The components of a vector of any type, in doubles so that none is rounded
+// on its way to an integer. A type that is not a vector has all zeros.
+struct VariantVectorParts {
+	double at[4] = {};
+};
+
+template <typename V>
+static VariantVectorParts _variant_parts_of(const V &in_vector) {
+	VariantVectorParts parts;
+	for (int axis = 0; axis < V::AXIS_COUNT; axis++) {
+		parts.at[axis] = in_vector[axis];
+	}
+	return parts;
+}
+
+static VariantVectorParts _variant_vector_parts(const Variant &in_variant) {
+	switch (in_variant.get_type()) {
+		case Variant::VECTOR2:
+			return _variant_parts_of(*VariantInternal::get_vector2(&in_variant));
+		case Variant::VECTOR2I:
+			return _variant_parts_of(*VariantInternal::get_vector2i(&in_variant));
+		case Variant::VECTOR3:
+			return _variant_parts_of(*VariantInternal::get_vector3(&in_variant));
+		case Variant::VECTOR3I:
+			return _variant_parts_of(*VariantInternal::get_vector3i(&in_variant));
+		case Variant::VECTOR4:
+			return _variant_parts_of(*VariantInternal::get_vector4(&in_variant));
+		case Variant::VECTOR4I:
+			return _variant_parts_of(*VariantInternal::get_vector4i(&in_variant));
+		default:
+			return VariantVectorParts();
+	}
+}
+
 Variant::operator Vector2() const {
 	if (type == VECTOR2) {
-		return *reinterpret_cast<const Vector2 *>(_data._mem);
-	} else if (type == VECTOR2I) {
-		return *reinterpret_cast<const Vector2i *>(_data._mem);
-	} else if (type == VECTOR3) {
-		return Vector2(reinterpret_cast<const Vector3 *>(_data._mem)->x, reinterpret_cast<const Vector3 *>(_data._mem)->y);
-	} else if (type == VECTOR3I) {
-		return Vector2(reinterpret_cast<const Vector3i *>(_data._mem)->x, reinterpret_cast<const Vector3i *>(_data._mem)->y);
-	} else if (type == VECTOR4) {
-		return Vector2(reinterpret_cast<const Vector4 *>(_data._mem)->x, reinterpret_cast<const Vector4 *>(_data._mem)->y);
-	} else if (type == VECTOR4I) {
-		return Vector2(reinterpret_cast<const Vector4i *>(_data._mem)->x, reinterpret_cast<const Vector4i *>(_data._mem)->y);
-	} else {
-		return Vector2();
+		return _stored<Vector2>();
 	}
+	const VariantVectorParts parts = _variant_vector_parts(*this);
+	return Vector2(real_t(parts.at[0]), real_t(parts.at[1]));
 }
 
 Variant::operator Vector2i() const {
 	if (type == VECTOR2I) {
-		return *reinterpret_cast<const Vector2i *>(_data._mem);
-	} else if (type == VECTOR2) {
-		return *reinterpret_cast<const Vector2 *>(_data._mem);
-	} else if (type == VECTOR3) {
-		return Vector2(reinterpret_cast<const Vector3 *>(_data._mem)->x, reinterpret_cast<const Vector3 *>(_data._mem)->y);
-	} else if (type == VECTOR3I) {
-		return Vector2(reinterpret_cast<const Vector3i *>(_data._mem)->x, reinterpret_cast<const Vector3i *>(_data._mem)->y);
-	} else if (type == VECTOR4) {
-		return Vector2(reinterpret_cast<const Vector4 *>(_data._mem)->x, reinterpret_cast<const Vector4 *>(_data._mem)->y);
-	} else if (type == VECTOR4I) {
-		return Vector2(reinterpret_cast<const Vector4i *>(_data._mem)->x, reinterpret_cast<const Vector4i *>(_data._mem)->y);
-	} else {
-		return Vector2i();
+		return _stored<Vector2i>();
 	}
+	const VariantVectorParts parts = _variant_vector_parts(*this);
+	return Vector2i(int32_t(parts.at[0]), int32_t(parts.at[1]));
 }
 
 Variant::operator Rect2() const {
 	if (type == RECT2) {
-		return *reinterpret_cast<const Rect2 *>(_data._mem);
-	} else if (type == RECT2I) {
-		return *reinterpret_cast<const Rect2i *>(_data._mem);
-	} else {
-		return Rect2();
+		return _stored<Rect2>();
 	}
+	return type == RECT2I ? Rect2(_stored<Rect2i>()) : Rect2();
 }
 
 Variant::operator Rect2i() const {
 	if (type == RECT2I) {
-		return *reinterpret_cast<const Rect2i *>(_data._mem);
-	} else if (type == RECT2) {
-		return *reinterpret_cast<const Rect2 *>(_data._mem);
-	} else {
-		return Rect2i();
+		return _stored<Rect2i>();
 	}
+	return type == RECT2 ? Rect2i(_stored<Rect2>()) : Rect2i();
 }
 
 Variant::operator Vector3() const {
 	if (type == VECTOR3) {
-		return *reinterpret_cast<const Vector3 *>(_data._mem);
-	} else if (type == VECTOR3I) {
-		return *reinterpret_cast<const Vector3i *>(_data._mem);
-	} else if (type == VECTOR2) {
-		return Vector3(reinterpret_cast<const Vector2 *>(_data._mem)->x, reinterpret_cast<const Vector2 *>(_data._mem)->y, 0.0);
-	} else if (type == VECTOR2I) {
-		return Vector3(reinterpret_cast<const Vector2i *>(_data._mem)->x, reinterpret_cast<const Vector2i *>(_data._mem)->y, 0.0);
-	} else if (type == VECTOR4) {
-		return Vector3(reinterpret_cast<const Vector4 *>(_data._mem)->x, reinterpret_cast<const Vector4 *>(_data._mem)->y, reinterpret_cast<const Vector4 *>(_data._mem)->z);
-	} else if (type == VECTOR4I) {
-		return Vector3(reinterpret_cast<const Vector4i *>(_data._mem)->x, reinterpret_cast<const Vector4i *>(_data._mem)->y, reinterpret_cast<const Vector4i *>(_data._mem)->z);
-	} else {
-		return Vector3();
+		return _stored<Vector3>();
 	}
+	const VariantVectorParts parts = _variant_vector_parts(*this);
+	return Vector3(real_t(parts.at[0]), real_t(parts.at[1]), real_t(parts.at[2]));
 }
 
 Variant::operator Vector3i() const {
 	if (type == VECTOR3I) {
-		return *reinterpret_cast<const Vector3i *>(_data._mem);
-	} else if (type == VECTOR3) {
-		return *reinterpret_cast<const Vector3 *>(_data._mem);
-	} else if (type == VECTOR2) {
-		return Vector3i(reinterpret_cast<const Vector2 *>(_data._mem)->x, reinterpret_cast<const Vector2 *>(_data._mem)->y, 0.0);
-	} else if (type == VECTOR2I) {
-		return Vector3i(reinterpret_cast<const Vector2i *>(_data._mem)->x, reinterpret_cast<const Vector2i *>(_data._mem)->y, 0.0);
-	} else if (type == VECTOR4) {
-		return Vector3i(reinterpret_cast<const Vector4 *>(_data._mem)->x, reinterpret_cast<const Vector4 *>(_data._mem)->y, reinterpret_cast<const Vector4 *>(_data._mem)->z);
-	} else if (type == VECTOR4I) {
-		return Vector3i(reinterpret_cast<const Vector4i *>(_data._mem)->x, reinterpret_cast<const Vector4i *>(_data._mem)->y, reinterpret_cast<const Vector4i *>(_data._mem)->z);
-	} else {
-		return Vector3i();
+		return _stored<Vector3i>();
 	}
+	const VariantVectorParts parts = _variant_vector_parts(*this);
+	return Vector3i(int32_t(parts.at[0]), int32_t(parts.at[1]), int32_t(parts.at[2]));
 }
 
 Variant::operator Vector4() const {
 	if (type == VECTOR4) {
-		return *reinterpret_cast<const Vector4 *>(_data._mem);
-	} else if (type == VECTOR4I) {
-		return *reinterpret_cast<const Vector4i *>(_data._mem);
-	} else if (type == VECTOR2) {
-		return Vector4(reinterpret_cast<const Vector2 *>(_data._mem)->x, reinterpret_cast<const Vector2 *>(_data._mem)->y, 0.0, 0.0);
-	} else if (type == VECTOR2I) {
-		return Vector4(reinterpret_cast<const Vector2i *>(_data._mem)->x, reinterpret_cast<const Vector2i *>(_data._mem)->y, 0.0, 0.0);
-	} else if (type == VECTOR3) {
-		return Vector4(reinterpret_cast<const Vector3 *>(_data._mem)->x, reinterpret_cast<const Vector3 *>(_data._mem)->y, reinterpret_cast<const Vector3 *>(_data._mem)->z, 0.0);
-	} else if (type == VECTOR3I) {
-		return Vector4(reinterpret_cast<const Vector3i *>(_data._mem)->x, reinterpret_cast<const Vector3i *>(_data._mem)->y, reinterpret_cast<const Vector3i *>(_data._mem)->z, 0.0);
-	} else {
-		return Vector4();
+		return _stored<Vector4>();
 	}
+	const VariantVectorParts parts = _variant_vector_parts(*this);
+	return Vector4(real_t(parts.at[0]), real_t(parts.at[1]), real_t(parts.at[2]), real_t(parts.at[3]));
 }
 
 Variant::operator Vector4i() const {
 	if (type == VECTOR4I) {
-		return *reinterpret_cast<const Vector4i *>(_data._mem);
-	} else if (type == VECTOR4) {
-		const Vector4 &v4 = *reinterpret_cast<const Vector4 *>(_data._mem);
-		return Vector4i(v4.x, v4.y, v4.z, v4.w);
-	} else if (type == VECTOR2) {
-		return Vector4i(reinterpret_cast<const Vector2 *>(_data._mem)->x, reinterpret_cast<const Vector2 *>(_data._mem)->y, 0.0, 0.0);
-	} else if (type == VECTOR2I) {
-		return Vector4i(reinterpret_cast<const Vector2i *>(_data._mem)->x, reinterpret_cast<const Vector2i *>(_data._mem)->y, 0.0, 0.0);
-	} else if (type == VECTOR3) {
-		return Vector4i(reinterpret_cast<const Vector3 *>(_data._mem)->x, reinterpret_cast<const Vector3 *>(_data._mem)->y, reinterpret_cast<const Vector3 *>(_data._mem)->z, 0.0);
-	} else if (type == VECTOR3I) {
-		return Vector4i(reinterpret_cast<const Vector3i *>(_data._mem)->x, reinterpret_cast<const Vector3i *>(_data._mem)->y, reinterpret_cast<const Vector3i *>(_data._mem)->z, 0.0);
-	} else {
-		return Vector4i();
+		return _stored<Vector4i>();
 	}
+	const VariantVectorParts parts = _variant_vector_parts(*this);
+	return Vector4i(int32_t(parts.at[0]), int32_t(parts.at[1]), int32_t(parts.at[2]), int32_t(parts.at[3]));
 }
 
 Variant::operator Plane() const {
-	if (type == PLANE) {
-		return *reinterpret_cast<const Plane *>(_data._mem);
-	} else {
-		return Plane();
-	}
+	return type == PLANE ? _stored<Plane>() : Plane();
 }
 
 Variant::operator ::AABB() const {
-	if (type == AABB) {
-		return *_data._aabb;
-	} else {
-		return ::AABB();
-	}
+	return type == AABB ? *_data._aabb : ::AABB();
 }
 
 Variant::operator Basis() const {
-	if (type == BASIS) {
-		return *_data._basis;
-	} else if (type == QUATERNION) {
-		return *reinterpret_cast<const Quaternion *>(_data._mem);
-	} else if (type == TRANSFORM3D) { // unexposed in Variant::can_convert?
-		return _data._transform3d->basis;
-	} else {
-		return Basis();
+	switch (type) {
+		case BASIS:
+			return *_data._basis;
+		case QUATERNION:
+			return Basis(_stored<Quaternion>());
+		case TRANSFORM3D:
+			return _data._transform3d->basis;
+		default:
+			return Basis();
 	}
 }
 
 Variant::operator Quaternion() const {
-	if (type == QUATERNION) {
-		return *reinterpret_cast<const Quaternion *>(_data._mem);
-	} else if (type == BASIS) {
-		return *_data._basis;
-	} else if (type == TRANSFORM3D) {
-		return _data._transform3d->basis;
-	} else {
-		return Quaternion();
+	switch (type) {
+		case QUATERNION:
+			return _stored<Quaternion>();
+		case BASIS:
+			return *_data._basis;
+		case TRANSFORM3D:
+			return _data._transform3d->basis;
+		default:
+			return Quaternion();
 	}
 }
 
+// A 2D transform acts on the X and Y plane and leaves Z alone.
+static Transform3D _variant_transform_in_space(const Transform2D &in_transform) {
+	const Vector2 x = in_transform.columns[0];
+	const Vector2 y = in_transform.columns[1];
+	const Vector2 origin = in_transform.columns[2];
+	const Basis basis(Vector3(x.x, x.y, 0), Vector3(y.x, y.y, 0), Vector3(0, 0, 1));
+	return Transform3D(basis, Vector3(origin.x, origin.y, 0));
+}
+
 Variant::operator Transform3D() const {
-	if (type == TRANSFORM3D) {
-		return *_data._transform3d;
-	} else if (type == BASIS) {
-		return Transform3D(*_data._basis, Vector3());
-	} else if (type == QUATERNION) {
-		return Transform3D(Basis(*reinterpret_cast<const Quaternion *>(_data._mem)), Vector3());
-	} else if (type == TRANSFORM2D) {
-		const Transform2D &t = *_data._transform2d;
-		Transform3D m;
-		m.basis.rows[0][0] = t.columns[0][0];
-		m.basis.rows[1][0] = t.columns[0][1];
-		m.basis.rows[0][1] = t.columns[1][0];
-		m.basis.rows[1][1] = t.columns[1][1];
-		m.origin[0] = t.columns[2][0];
-		m.origin[1] = t.columns[2][1];
-		return m;
-	} else if (type == PROJECTION) {
-		return *_data._projection;
-	} else {
-		return Transform3D();
+	switch (type) {
+		case TRANSFORM3D:
+			return *_data._transform3d;
+		case BASIS:
+			return Transform3D(*_data._basis, Vector3());
+		case QUATERNION:
+			return Transform3D(Basis(_stored<Quaternion>()), Vector3());
+		case TRANSFORM2D:
+			return _variant_transform_in_space(*_data._transform2d);
+		case PROJECTION:
+			return *_data._projection;
+		default:
+			return Transform3D();
 	}
 }
 
 Variant::operator Projection() const {
-	if (type == TRANSFORM3D) {
-		return *_data._transform3d;
-	} else if (type == BASIS) {
-		return Transform3D(*_data._basis, Vector3());
-	} else if (type == QUATERNION) {
-		return Transform3D(Basis(*reinterpret_cast<const Quaternion *>(_data._mem)), Vector3());
-	} else if (type == TRANSFORM2D) {
-		const Transform2D &t = *_data._transform2d;
-		Transform3D m;
-		m.basis.rows[0][0] = t.columns[0][0];
-		m.basis.rows[1][0] = t.columns[0][1];
-		m.basis.rows[0][1] = t.columns[1][0];
-		m.basis.rows[1][1] = t.columns[1][1];
-		m.origin[0] = t.columns[2][0];
-		m.origin[1] = t.columns[2][1];
-		return m;
-	} else if (type == PROJECTION) {
-		return *_data._projection;
-	} else {
-		return Projection();
+	switch (type) {
+		case PROJECTION:
+			return *_data._projection;
+		case TRANSFORM3D:
+		case BASIS:
+		case QUATERNION:
+		case TRANSFORM2D:
+			return Projection(operator Transform3D());
+		default:
+			return Projection();
 	}
 }
 
 Variant::operator Transform2D() const {
 	if (type == TRANSFORM2D) {
 		return *_data._transform2d;
-	} else if (type == TRANSFORM3D) {
-		const Transform3D &t = *_data._transform3d;
-		Transform2D m;
-		m.columns[0][0] = t.basis.rows[0][0];
-		m.columns[0][1] = t.basis.rows[1][0];
-		m.columns[1][0] = t.basis.rows[0][1];
-		m.columns[1][1] = t.basis.rows[1][1];
-		m.columns[2][0] = t.origin[0];
-		m.columns[2][1] = t.origin[1];
-		return m;
-	} else {
+	}
+	if (type != TRANSFORM3D) {
 		return Transform2D();
 	}
+	const Transform3D &t = *_data._transform3d;
+	const Basis &b = t.basis;
+	return Transform2D(b.rows[0][0], b.rows[1][0], b.rows[0][1], b.rows[1][1], t.origin.x, t.origin.y);
 }
 
 Variant::operator Color() const {
-	if (type == COLOR) {
-		return *reinterpret_cast<const Color *>(_data._mem);
-	} else if (type == STRING) {
-		return Color(operator String());
-	} else if (type == INT) {
-		return Color::hex(operator int());
-	} else {
-		return Color();
+	switch (type) {
+		case COLOR:
+			return _stored<Color>();
+		case STRING:
+			return Color(operator String());
+		case INT:
+			return Color::hex(operator int());
+		default:
+			return Color();
 	}
 }
 
 Variant::operator EntityPath() const {
 	if (type == ENTITY_PATH) {
-		return *reinterpret_cast<const EntityPath *>(_data._mem);
-	} else if (type == STRING) {
-		return EntityPath(operator String());
-	} else {
-		return EntityPath();
+		return _stored<EntityPath>();
 	}
+	return type == STRING ? EntityPath(operator String()) : EntityPath();
 }
 
+// An object gives the RID it reports itself.
 Variant::operator ::RID() const {
 	if (type == RID) {
-		return *reinterpret_cast<const ::RID *>(_data._mem);
-	} else if (type == OBJECT && _get_obj().obj == nullptr) {
-		return ::RID();
-	} else if (type == OBJECT && _get_obj().obj) {
-#ifdef DEBUG_ENABLED
-		if (EngineDebugger::is_active()) {
-			RETURN_VALUE_IF_NULL_MSG(ObjectRegistry::get_instance(_get_obj().id), ::RID(), "Invalid pointer (object was freed).");
-		}
-#endif
-		Callable::CallError ce;
-		const Variant ret = _get_obj().obj->callp(CoreStringName(get_rid), nullptr, 0, ce);
-		if (ce.error == Callable::CallError::CALL_OK && ret.get_type() == Variant::RID) {
-			return ret;
-		}
-		return ::RID();
-	} else {
+		return _stored<::RID>();
+	}
+	if (type != OBJECT || !_get_obj().obj) {
 		return ::RID();
 	}
+#ifdef DEBUG_ENABLED
+	if (EngineDebugger::is_active()) {
+		RETURN_VALUE_IF_NULL_MSG(ObjectRegistry::get_instance(_get_obj().id), ::RID(), "Invalid pointer (object was freed).");
+	}
+#endif
+	Callable::CallError ce;
+	const Variant ret = _get_obj().obj->callp(CoreStringName(get_rid), nullptr, 0, ce);
+	const bool has_rid = ce.error == Callable::CallError::CALL_OK && ret.get_type() == Variant::RID;
+	return has_rid ? ret.operator ::RID() : ::RID();
 }
 
 Variant::operator Object *() const {
-	if (type == OBJECT) {
-		return _get_obj().obj;
-	} else {
-		return nullptr;
-	}
+	return type == OBJECT ? _get_obj().obj : nullptr;
 }
 
 Object *Variant::get_validated_object_with_check(bool &out_previously_freed) const {
-	if (type == OBJECT) {
-		Object *instance = ObjectRegistry::get_instance(_get_obj().id);
-		out_previously_freed = !instance && _get_obj().id != ObjectID();
-		return instance;
-	} else {
-		out_previously_freed = false;
-		return nullptr;
-	}
+	Object *instance = get_validated_object();
+	out_previously_freed = !instance && type == OBJECT && _get_obj().id != ObjectID();
+	return instance;
 }
 
 Object *Variant::get_validated_object() const {
-	if (type == OBJECT) {
-		return ObjectRegistry::get_instance(_get_obj().id);
-	} else {
-		return nullptr;
-	}
+	return type == OBJECT ? ObjectRegistry::get_instance(_get_obj().id) : nullptr;
 }
 
 Variant::operator Dictionary() const {
-	if (type == DICTIONARY) {
-		return *reinterpret_cast<const Dictionary *>(_data._mem);
-	} else {
-		return Dictionary();
-	}
+	return type == DICTIONARY ? _stored<Dictionary>() : Dictionary();
 }
 
 Variant::operator Callable() const {
-	if (type == CALLABLE) {
-		return *reinterpret_cast<const Callable *>(_data._mem);
-	} else {
-		return Callable();
-	}
+	return type == CALLABLE ? _stored<Callable>() : Callable();
 }
 
 Variant::operator Signal() const {
-	if (type == SIGNAL) {
-		return *reinterpret_cast<const Signal *>(_data._mem);
-	} else {
-		return Signal();
-	}
+	return type == SIGNAL ? _stored<Signal>() : Signal();
 }
 
 template <typename DA, typename SA>
-inline DA _convert_array(const SA &in_array) {
-	DA da;
-	da.resize(in_array.size());
-
+static DA _variant_copy_elements(const SA &in_array) {
+	DA copy;
+	copy.resize(in_array.size());
 	for (int i = 0; i < in_array.size(); i++) {
-		da.set(i, Variant(in_array.get(i)));
+		copy.set(i, Variant(in_array.get(i)));
 	}
-
-	return da;
+	return copy;
 }
 
+// Any kind of array converts to any other, one element at a time.
 template <typename DA>
-inline DA _convert_array_from_variant(const Variant &in_variant) {
+static DA _variant_to_array(const Variant &in_variant) {
 	switch (in_variant.get_type()) {
-		case Variant::ARRAY: {
-			return _convert_array<DA, Array>(in_variant.operator Array());
-		}
-		case Variant::PACKED_BYTE_ARRAY: {
-			return _convert_array<DA, PackedByteArray>(in_variant.operator PackedByteArray());
-		}
-		case Variant::PACKED_INT32_ARRAY: {
-			return _convert_array<DA, PackedInt32Array>(in_variant.operator PackedInt32Array());
-		}
-		case Variant::PACKED_INT64_ARRAY: {
-			return _convert_array<DA, PackedInt64Array>(in_variant.operator PackedInt64Array());
-		}
-		case Variant::PACKED_FLOAT32_ARRAY: {
-			return _convert_array<DA, PackedFloat32Array>(in_variant.operator PackedFloat32Array());
-		}
-		case Variant::PACKED_FLOAT64_ARRAY: {
-			return _convert_array<DA, PackedFloat64Array>(in_variant.operator PackedFloat64Array());
-		}
-		case Variant::PACKED_STRING_ARRAY: {
-			return _convert_array<DA, PackedStringArray>(in_variant.operator PackedStringArray());
-		}
-		case Variant::PACKED_VECTOR2_ARRAY: {
-			return _convert_array<DA, PackedVector2Array>(in_variant.operator PackedVector2Array());
-		}
-		case Variant::PACKED_VECTOR3_ARRAY: {
-			return _convert_array<DA, PackedVector3Array>(in_variant.operator PackedVector3Array());
-		}
-		case Variant::PACKED_COLOR_ARRAY: {
-			return _convert_array<DA, PackedColorArray>(in_variant.operator PackedColorArray());
-		}
-		case Variant::PACKED_VECTOR4_ARRAY: {
-			return _convert_array<DA, PackedVector4Array>(in_variant.operator PackedVector4Array());
-		}
-		default: {
+		case Variant::ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator Array());
+		case Variant::PACKED_BYTE_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedByteArray());
+		case Variant::PACKED_INT32_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedInt32Array());
+		case Variant::PACKED_INT64_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedInt64Array());
+		case Variant::PACKED_FLOAT32_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedFloat32Array());
+		case Variant::PACKED_FLOAT64_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedFloat64Array());
+		case Variant::PACKED_STRING_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedStringArray());
+		case Variant::PACKED_VECTOR2_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedVector2Array());
+		case Variant::PACKED_VECTOR3_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedVector3Array());
+		case Variant::PACKED_COLOR_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedColorArray());
+		case Variant::PACKED_VECTOR4_ARRAY:
+			return _variant_copy_elements<DA>(in_variant.operator PackedVector4Array());
+		default:
 			return DA();
-		}
 	}
 }
 
 Variant::operator Array() const {
-	if (type == ARRAY) {
-		return *reinterpret_cast<const Array *>(_data._mem);
-	} else {
-		return _convert_array_from_variant<Array>(*this);
-	}
+	return type == ARRAY ? _stored<Array>() : _variant_to_array<Array>(*this);
 }
 
 Variant::operator PackedByteArray() const {
-	if (type == PACKED_BYTE_ARRAY) {
-		return static_cast<PackedArrayRef<uint8_t> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedByteArray>(*this);
-	}
+	return type == PACKED_BYTE_ARRAY ? _packed<uint8_t>() : _variant_to_array<PackedByteArray>(*this);
 }
 
 Variant::operator PackedInt32Array() const {
-	if (type == PACKED_INT32_ARRAY) {
-		return static_cast<PackedArrayRef<int32_t> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedInt32Array>(*this);
-	}
+	return type == PACKED_INT32_ARRAY ? _packed<int32_t>() : _variant_to_array<PackedInt32Array>(*this);
 }
 
 Variant::operator PackedInt64Array() const {
-	if (type == PACKED_INT64_ARRAY) {
-		return static_cast<PackedArrayRef<int64_t> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedInt64Array>(*this);
-	}
+	return type == PACKED_INT64_ARRAY ? _packed<int64_t>() : _variant_to_array<PackedInt64Array>(*this);
 }
 
 Variant::operator PackedFloat32Array() const {
-	if (type == PACKED_FLOAT32_ARRAY) {
-		return static_cast<PackedArrayRef<float> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedFloat32Array>(*this);
-	}
+	return type == PACKED_FLOAT32_ARRAY ? _packed<float>() : _variant_to_array<PackedFloat32Array>(*this);
 }
 
 Variant::operator PackedFloat64Array() const {
-	if (type == PACKED_FLOAT64_ARRAY) {
-		return static_cast<PackedArrayRef<double> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedFloat64Array>(*this);
-	}
+	return type == PACKED_FLOAT64_ARRAY ? _packed<double>() : _variant_to_array<PackedFloat64Array>(*this);
 }
 
 Variant::operator PackedStringArray() const {
-	if (type == PACKED_STRING_ARRAY) {
-		return static_cast<PackedArrayRef<String> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedStringArray>(*this);
-	}
+	return type == PACKED_STRING_ARRAY ? _packed<String>() : _variant_to_array<PackedStringArray>(*this);
 }
 
 Variant::operator PackedVector2Array() const {
-	if (type == PACKED_VECTOR2_ARRAY) {
-		return static_cast<PackedArrayRef<Vector2> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedVector2Array>(*this);
-	}
+	return type == PACKED_VECTOR2_ARRAY ? _packed<Vector2>() : _variant_to_array<PackedVector2Array>(*this);
 }
 
 Variant::operator PackedVector3Array() const {
-	if (type == PACKED_VECTOR3_ARRAY) {
-		return static_cast<PackedArrayRef<Vector3> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedVector3Array>(*this);
-	}
+	return type == PACKED_VECTOR3_ARRAY ? _packed<Vector3>() : _variant_to_array<PackedVector3Array>(*this);
 }
 
 Variant::operator PackedColorArray() const {
-	if (type == PACKED_COLOR_ARRAY) {
-		return static_cast<PackedArrayRef<Color> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedColorArray>(*this);
-	}
+	return type == PACKED_COLOR_ARRAY ? _packed<Color>() : _variant_to_array<PackedColorArray>(*this);
 }
 
 Variant::operator PackedVector4Array() const {
-	if (type == PACKED_VECTOR4_ARRAY) {
-		return static_cast<PackedArrayRef<Vector4> *>(_data.packed_array)->array;
-	} else {
-		return _convert_array_from_variant<PackedVector4Array>(*this);
-	}
+	return type == PACKED_VECTOR4_ARRAY ? _packed<Vector4>() : _variant_to_array<PackedVector4Array>(*this);
 }
 
 /* helpers */
 
-Variant::operator Vector<::RID>() const {
-	Array va = operator Array();
-	Vector<::RID> rids;
-	rids.resize(va.size());
-	for (int i = 0; i < rids.size(); i++) {
-		rids.write[i] = va[i];
+template <typename T>
+static Vector<T> _variant_elements(const Array &in_array) {
+	Vector<T> elements;
+	elements.resize(in_array.size());
+	T *write = elements.ptrw();
+	for (int i = 0; i < in_array.size(); i++) {
+		write[i] = in_array[i];
 	}
-	return rids;
+	return elements;
+}
+
+Variant::operator Vector<::RID>() const {
+	return _variant_elements<::RID>(operator Array());
 }
 
 Variant::operator Vector<Plane>() const {
-	Array va = operator Array();
-	Vector<Plane> planes;
-	int va_size = va.size();
-	if (va_size == 0) {
-		return planes;
-	}
-
-	planes.resize(va_size);
-	Plane *w = planes.ptrw();
-
-	for (int i = 0; i < va_size; i++) {
-		w[i] = va[i];
-	}
-
-	return planes;
+	return _variant_elements<Plane>(operator Array());
 }
 
+// Three points make a face. Points left over make none.
 Variant::operator Vector<Face3>() const {
-	PackedVector3Array va = operator PackedVector3Array();
+	const PackedVector3Array points = operator PackedVector3Array();
 	Vector<Face3> faces;
-	int va_size = va.size();
-	if (va_size == 0) {
-		return faces;
+	faces.resize(points.size() / 3);
+	Face3 *write = faces.ptrw();
+	for (int i = 0; i < faces.size() * 3; i++) {
+		write[i / 3].vertex[i % 3] = points[i];
 	}
-
-	faces.resize(va_size / 3);
-	Face3 *w = faces.ptrw();
-	const Vector3 *r = va.ptr();
-
-	for (int i = 0; i < va_size; i++) {
-		w[i / 3].vertex[i % 3] = r[i];
-	}
-
 	return faces;
 }
 
 Variant::operator Vector<Variant>() const {
-	Array va = operator Array();
-	Vector<Variant> variants;
-	int va_size = va.size();
-	if (va_size == 0) {
-		return variants;
-	}
-
-	variants.resize(va_size);
-	Variant *w = variants.ptrw();
-	for (int i = 0; i < va_size; i++) {
-		w[i] = va[i];
-	}
-
-	return variants;
+	return _variant_elements<Variant>(operator Array());
 }
 
 Variant::operator Vector<StringName>() const {
-	PackedStringArray from = operator PackedStringArray();
-	Vector<StringName> to;
-	int len = from.size();
-	to.resize(len);
-	for (int i = 0; i < len; i++) {
-		to.write[i] = from[i];
+	const PackedStringArray strings = operator PackedStringArray();
+	Vector<StringName> names;
+	names.resize(strings.size());
+	StringName *write = names.ptrw();
+	for (int i = 0; i < strings.size(); i++) {
+		write[i] = strings[i];
 	}
-	return to;
+	return names;
 }
 
 template <>
@@ -1471,64 +1271,51 @@ Variant::Variant(const PackedVector4Array &in_vector4_array) :
 }
 
 /* helpers */
+
+template <typename T>
+static Array _variant_array_of(const Vector<T> &in_elements) {
+	Array array;
+	array.resize(in_elements.size());
+	for (int i = 0; i < in_elements.size(); i++) {
+		array.set(i, Variant(in_elements[i]));
+	}
+	return array;
+}
+
 Variant::Variant(const Vector<::RID> &in_array) :
 		type(ARRAY) {
-	Array *rid_array = heap_new_in_place(_data._mem, Array);
-
-	rid_array->resize(in_array.size());
-
-	for (int i = 0; i < in_array.size(); i++) {
-		rid_array->set(i, Variant(in_array[i]));
-	}
+	heap_new_in_place(_data._mem, Array(_variant_array_of(in_array)));
 }
 
 Variant::Variant(const Vector<Plane> &in_array) :
 		type(ARRAY) {
-	Array *plane_array = heap_new_in_place(_data._mem, Array);
+	heap_new_in_place(_data._mem, Array(_variant_array_of(in_array)));
+}
 
-	plane_array->resize(in_array.size());
+Variant::Variant(const Vector<Face3> &in_face_array) :
+		type(PACKED_VECTOR3_ARRAY) {
+	PackedVector3Array points;
+	points.resize(in_face_array.size() * 3);
+	Vector3 *write = points.ptrw();
+	for (int i = 0; i < points.size(); i++) {
+		write[i] = in_face_array[i / 3].vertex[i % 3];
+	}
+	_data.packed_array = PackedArrayRef<Vector3>::create(points);
+}
 
+Variant::Variant(const Vector<Variant> &in_array) :
+		type(ARRAY) {
+	heap_new_in_place(_data._mem, Array(_variant_array_of(in_array)));
+}
+
+Variant::Variant(const Vector<StringName> &in_array) :
+		type(PACKED_STRING_ARRAY) {
+	PackedStringArray strings;
+	strings.resize(in_array.size());
 	for (int i = 0; i < in_array.size(); i++) {
-		plane_array->operator[](i) = Variant(in_array[i]);
+		strings.set(i, in_array[i]);
 	}
-}
-
-Variant::Variant(const Vector<Face3> &in_face_array) {
-	PackedVector3Array vertices;
-	int face_count = in_face_array.size();
-	vertices.resize(face_count * 3);
-
-	if (face_count) {
-		const Face3 *r = in_face_array.ptr();
-		Vector3 *w = vertices.ptrw();
-
-		for (int i = 0; i < face_count; i++) {
-			for (int j = 0; j < 3; j++) {
-				w[i * 3 + j] = r[i].vertex[j];
-			}
-		}
-	}
-
-	*this = vertices;
-}
-
-Variant::Variant(const Vector<Variant> &in_array) {
-	Array arr;
-	arr.resize(in_array.size());
-	for (int i = 0; i < in_array.size(); i++) {
-		arr[i] = in_array[i];
-	}
-	*this = arr;
-}
-
-Variant::Variant(const Vector<StringName> &in_array) {
-	PackedStringArray v;
-	int len = in_array.size();
-	v.resize(len);
-	for (int i = 0; i < len; i++) {
-		v.set(i, in_array[i]);
-	}
-	*this = v;
+	_data.packed_array = PackedArrayRef<String>::create(strings);
 }
 
 void Variant::operator=(const Variant &in_variant) {

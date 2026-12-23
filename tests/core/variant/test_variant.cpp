@@ -487,4 +487,21 @@ TEST_CASE("[Variant] The not operator agrees with booleanize for every type") {
 	}
 }
 
+TEST_CASE("[Variant] A big integer vector keeps its value when made 2D") {
+	const Vector3i three(16777217, -16777219, 5);
+	const Vector4i four(16777219, -16777221, 16777223, 8);
+	CHECK(Variant(three).operator Vector2i() == Vector2i(16777217, -16777219));
+	CHECK(Variant(four).operator Vector2i() == Vector2i(16777219, -16777221));
+}
+
+TEST_CASE("[Variant] Points left over make no face") {
+	const PackedVector3Array two = { Vector3(1, 2, 3), Vector3(4, 5, 6) };
+	CHECK(Variant(two).operator Vector<Face3>().is_empty());
+
+	const PackedVector3Array four = { Vector3(), Vector3(1, 0, 0), Vector3(0, 1, 0), Vector3(0, 0, 1) };
+	const Vector<Face3> faces = Variant(four).operator Vector<Face3>();
+	REQUIRE(faces.size() == 1);
+	CHECK(faces[0].vertex[2] == Vector3(0, 1, 0));
+}
+
 } // namespace TestVariant
