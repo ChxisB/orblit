@@ -427,6 +427,8 @@ public:
 	String get_current_directory() const;
 	String get_folder_path_at_mouse_position() const;
 
+	// Selects a path without bringing the dock to the front.
+	void select_path(const String &in_path);
 	void navigate_to_path(const String &in_path);
 	void focus_on_path();
 	void focus_on_filter();
