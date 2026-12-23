@@ -306,6 +306,8 @@ void Path2DEditor::_finish_drag(const Pointer &p_pointer) {
 		} break;
 	}
 	action = ACTION_NONE;
+	// A click on two stacked handles is over, so motion must not take one.
+	control_points_in_range = 0;
 }
 
 void Path2DEditor::_commit_point_move(const Vector2 &p_to) {
@@ -383,4 +385,5 @@ void Path2DEditor::_cancel_current_action() {
 
 	canvas_item_editor->update_viewport();
 	action = ACTION_NONE;
+	control_points_in_range = 0;
 }
