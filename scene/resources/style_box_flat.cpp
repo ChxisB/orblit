@@ -5,10 +5,8 @@
 
 #include "core/config/engine.h"
 #include "core/object/class_registry.h"
-#include "systems/rendering/rendering_system.h"
+#include "scene/resources/style_box_flat_mesh.h"
 #include "systems/text/text_system.h"
-
-#include <cfloat> // FLT_EPSILON
 
 float StyleBoxFlat::get_style_margin(Side in_side) const {
 	RETURN_VALUE_IF_BAD_INDEX((int)in_side, 4, 0.0);
@@ -43,10 +41,9 @@ Color StyleBoxFlat::get_border_color() const {
 }
 
 void StyleBoxFlat::set_border_width_all(int in_size_arg) {
-	border_width[0] = in_size_arg;
-	border_width[1] = in_size_arg;
-	border_width[2] = in_size_arg;
-	border_width[3] = in_size_arg;
+	for (real_t &width : border_width) {
+		width = in_size_arg;
+	}
 	emit_changed();
 }
 
@@ -201,220 +198,60 @@ real_t StyleBoxFlat::get_aa_size() const {
 	return aa_size;
 }
 
-inline void set_inner_corner_radius(const Rect2 style_rect, const Rect2 inner_rect, const real_t corner_radius[4], real_t *inner_corner_radius) {
-	real_t border_left = inner_rect.position.x - style_rect.position.x;
-	real_t border_top = inner_rect.position.y - style_rect.position.y;
-	real_t border_right = style_rect.size.width - inner_rect.size.width - border_left;
-	real_t border_bottom = style_rect.size.height - inner_rect.size.height - border_top;
+namespace {
 
-	inner_corner_radius[0] = MAX(corner_radius[0] - MIN(border_top, border_left), 0); // Top left.
-	inner_corner_radius[1] = MAX(corner_radius[1] - MIN(border_top, border_right), 0); // Top right.
-	inner_corner_radius[2] = MAX(corner_radius[2] - MIN(border_bottom, border_right), 0); // Bottom right.
-	inner_corner_radius[3] = MAX(corner_radius[3] - MIN(border_bottom, border_left), 0); // Bottom left.
+// Two sizes that share a length, and the most each may take of it.
+struct BoxSpan {
+	int first;
+	int second;
+	real_t length;
+	real_t first_max;
+	real_t second_max;
+};
+
+// Scales a pair down to fit. Each entry keeps the smallest size any span gave it.
+void fit_box_span(const BoxSpan &in_span, const real_t *in_sizes, real_t *r_fitted) {
+	const real_t first = in_sizes[in_span.first];
+	const real_t second = in_sizes[in_span.second];
+	const real_t factor = (first + second == 0.0) ? 1.0 : MIN(1.0, in_span.length / (first + second));
+	r_fitted[in_span.first] = MIN(MIN(first * factor, in_span.first_max), r_fitted[in_span.first]);
+	r_fitted[in_span.second] = MIN(MIN(second * factor, in_span.second_max), r_fitted[in_span.second]);
 }
 
-inline void set_corner_scale(const Rect2 &style_rect, const Rect2 &inner_rect, const real_t corner_radius[4], Point2 *inner_scale) {
-	real_t border_left = inner_rect.position.x - style_rect.position.x;
-	real_t border_top = inner_rect.position.y - style_rect.position.y;
-	real_t border_right = style_rect.size.width - inner_rect.size.width - border_left;
-	real_t border_bottom = style_rect.size.height - inner_rect.size.height - border_top;
+// Grows each side of a rect by its width times the factor.
+Rect2 grow_box_sides(const Rect2 &in_rect, const real_t *in_widths, real_t in_factor) {
+	return in_rect.grow_individual(in_widths[SIDE_LEFT] * in_factor, in_widths[SIDE_TOP] * in_factor, in_widths[SIDE_RIGHT] * in_factor, in_widths[SIDE_BOTTOM] * in_factor);
+}
 
-	// Amount of overflow along an edge.
-	// Ex. SIDE_LEFT edge is the overflow between top_left and bottom_left corners.
-	// MIN(0,) is to ignore underflow, and negating is to make values positive.
-	real_t edge_overflow[4] = {
-		-MIN(0, inner_rect.size.y - corner_radius[CORNER_TOP_LEFT] - corner_radius[CORNER_BOTTOM_LEFT]),
-		-MIN(0, inner_rect.size.x - corner_radius[CORNER_TOP_LEFT] - corner_radius[CORNER_TOP_RIGHT]),
-		-MIN(0, inner_rect.size.y - corner_radius[CORNER_TOP_RIGHT] - corner_radius[CORNER_BOTTOM_RIGHT]),
-		-MIN(0, inner_rect.size.x - corner_radius[CORNER_BOTTOM_LEFT] - corner_radius[CORNER_BOTTOM_RIGHT])
-	};
-
-	// Sums of borders.
-	real_t hb_sum = border_left + border_right;
-	real_t vb_sum = border_top + border_bottom;
-
-	// Ratio of each side to the sum of itself and opposite side.
-	// Since overflow only happens with opposite borders, you only need to get the ratio of each border relative to the sum of involved borders.
-	real_t ratios[4] = {
-		// Prevent divide by 0 errors.
-		hb_sum > 0 ? (border_left / hb_sum) : 0,
-		vb_sum > 0 ? (border_top / vb_sum) : 0,
-		hb_sum > 0 ? (border_right / hb_sum) : 0,
-		vb_sum > 0 ? (border_bottom / vb_sum) : 0
-	};
-
-	// Raw amount each corner should shrink.
-	Point2 corner_reduction[4] = {
-		Point2(edge_overflow[SIDE_TOP] * ratios[SIDE_LEFT], edge_overflow[SIDE_LEFT] * ratios[SIDE_TOP]),
-		Point2(edge_overflow[SIDE_TOP] * ratios[SIDE_RIGHT], edge_overflow[SIDE_RIGHT] * ratios[SIDE_TOP]),
-		Point2(edge_overflow[SIDE_BOTTOM] * ratios[SIDE_RIGHT], edge_overflow[SIDE_RIGHT] * ratios[SIDE_BOTTOM]),
-		Point2(edge_overflow[SIDE_BOTTOM] * ratios[SIDE_LEFT], edge_overflow[SIDE_LEFT] * ratios[SIDE_BOTTOM]),
-	};
-
-	// Corner Radii as Point2s.
-	Point2 pcr[4] = {
-		Point2(corner_radius[0], corner_radius[0]),
-		Point2(corner_radius[1], corner_radius[1]),
-		Point2(corner_radius[2], corner_radius[2]),
-		Point2(corner_radius[3], corner_radius[3]),
-	};
-
-	// If corner radii are too small, they won't shrink the full amount.
-	// Adjacent corners will have to shrink the leftovers if they can.
-	// Minf(0) is to ignore non-leftovers, and negating is to make values positive.
-	Point2 leftovers[4] = {
-		-((pcr[0] - corner_reduction[0]).minf(0)),
-		-((pcr[1] - corner_reduction[1]).minf(0)),
-		-((pcr[2] - corner_reduction[2]).minf(0)),
-		-((pcr[3] - corner_reduction[3]).minf(0)),
-	};
-
-	// New shrunken radii after distributing the leftovers.
-	Point2 distributed[4] = {
-		((pcr[0] - corner_reduction[0] - leftovers[3] - leftovers[1]).maxf(0)),
-		((pcr[1] - corner_reduction[1] - leftovers[0] - leftovers[2]).maxf(0)),
-		((pcr[2] - corner_reduction[2] - leftovers[1] - leftovers[3]).maxf(0)),
-		((pcr[3] - corner_reduction[3] - leftovers[2] - leftovers[0]).maxf(0)),
-	};
-
-	// How much the curve should scale to achieve the shrunken radii.
+// The feather on the sides that have a border, or else on those that lack one.
+void feather_sides(const real_t *in_border, bool in_bordered, real_t in_feather, real_t *r_widths) {
 	for (int i = 0; i < 4; i++) {
-		// Unshrinkable is how much is still left over, even after distributing leftovers.
-		// Exclude it from the final scale.
-		Point2 unshrinkable = (leftovers[(i + 1) % 4] + leftovers[(i + 4 - 1) % 4] - distributed[i]).maxf(0);
-		inner_scale[i] = distributed[i] / (pcr[i] - unshrinkable).maxf(FLT_EPSILON);
+		r_widths[i] = (in_border[i] > 0) == in_bordered ? in_feather : 0;
 	}
 }
 
-inline void draw_rounded_rectangle(Vector<Vector2> &verts, Vector<int> &indices, Vector<Color> &colors, const Rect2 &style_rect, const real_t corner_radius[4],
-		const Rect2 &ring_rect, const Rect2 &inner_rect, const Color &inner_color, const Color &outer_color, const int corner_detail, const Vector2 &skew, bool is_filled = false) {
-	int vert_offset = verts.size();
-	int adapted_corner_detail = (corner_radius[0] > 0) || (corner_radius[1] > 0) || (corner_radius[2] > 0) || (corner_radius[3] > 0) ? corner_detail : 1;
+} //namespace
 
-	bool draw_border = !is_filled;
-
-	real_t ring_corner_radius[4];
-	set_inner_corner_radius(style_rect, ring_rect, corner_radius, ring_corner_radius);
-
-	Point2 ring_scale[4];
-	set_corner_scale(style_rect, ring_rect, ring_corner_radius, ring_scale);
-
-	// Corner radius center points.
-	Vector<Point2> outer_points = {
-		ring_rect.position + Vector2(ring_corner_radius[0], ring_corner_radius[0]) * ring_scale[0], //tl
-		Point2(ring_rect.position.x + ring_rect.size.x - ring_corner_radius[1] * ring_scale[1].x, ring_rect.position.y + ring_corner_radius[1] * ring_scale[1].y), //tr
-		ring_rect.position + ring_rect.size - Vector2(ring_corner_radius[2], ring_corner_radius[2]) * ring_scale[2], //br
-		Point2(ring_rect.position.x + ring_corner_radius[3] * ring_scale[3].x, ring_rect.position.y + ring_rect.size.y - ring_corner_radius[3] * ring_scale[3].y) //bl
-	};
-
-	real_t inner_corner_radius[4];
-	set_inner_corner_radius(style_rect, inner_rect, corner_radius, inner_corner_radius);
-
-	Point2 inner_scale[4];
-	set_corner_scale(style_rect, inner_rect, inner_corner_radius, inner_scale);
-
-	Vector<Point2> inner_points = {
-		inner_rect.position + Vector2(inner_corner_radius[0], inner_corner_radius[0]) * inner_scale[0], //tl
-		Point2(inner_rect.position.x + inner_rect.size.x - inner_corner_radius[1] * inner_scale[1].x, inner_rect.position.y + inner_corner_radius[1] * inner_scale[1].y), //tr
-		inner_rect.position + inner_rect.size - Vector2(inner_corner_radius[2], inner_corner_radius[2]) * inner_scale[2], //br
-		Point2(inner_rect.position.x + inner_corner_radius[3] * inner_scale[3].x, inner_rect.position.y + inner_rect.size.y - inner_corner_radius[3] * inner_scale[3].y) //bl
-	};
-
-	// Calculate the vertices.
-
-	// If the center is filled, we do not draw the border and directly use the inner ring as reference. Because all calls to this
-	// method either draw a ring or a filled rounded rectangle, but not both.
-	const real_t quarter_arc_rad = Math::PI / 2.0;
-	const Point2 style_rect_center = style_rect.get_center();
-
-	const int colors_size = colors.size();
-	const int verts_size = verts.size();
-	const int new_verts_amount = (adapted_corner_detail + 1) * (draw_border ? 8 : 4);
-
-	colors.resize(colors_size + new_verts_amount);
-	verts.resize(verts_size + new_verts_amount);
-	Color *colors_ptr = colors.ptrw();
-	Vector2 *verts_ptr = verts.ptrw();
-
-	for (int corner_idx = 0; corner_idx < 4; corner_idx++) {
-		for (int detail = 0; detail <= adapted_corner_detail; detail++) {
-			int idx_ofs = (adapted_corner_detail + 1) * corner_idx + detail;
-			if (draw_border) {
-				idx_ofs *= 2;
-			}
-
-			const real_t pt_angle = (corner_idx + detail / (double)adapted_corner_detail) * quarter_arc_rad + Math::PI;
-			const real_t angle_cosine = Math::cos(pt_angle);
-			const real_t angle_sine = Math::sin(pt_angle);
-
-			{
-				const real_t x = inner_corner_radius[corner_idx] * angle_cosine * inner_scale[corner_idx].x + inner_points[corner_idx].x;
-				const real_t y = inner_corner_radius[corner_idx] * angle_sine * inner_scale[corner_idx].y + inner_points[corner_idx].y;
-				const float x_skew = -skew.x * (y - style_rect_center.y);
-				const float y_skew = -skew.y * (x - style_rect_center.x);
-				verts_ptr[verts_size + idx_ofs] = Vector2(x + x_skew, y + y_skew);
-				colors_ptr[colors_size + idx_ofs] = inner_color;
-			}
-
-			if (draw_border) {
-				const real_t x = ring_corner_radius[corner_idx] * angle_cosine * ring_scale[corner_idx].x + outer_points[corner_idx].x;
-				const real_t y = ring_corner_radius[corner_idx] * angle_sine * ring_scale[corner_idx].y + outer_points[corner_idx].y;
-				const float x_skew = -skew.x * (y - style_rect_center.y);
-				const float y_skew = -skew.y * (x - style_rect_center.x);
-				verts_ptr[verts_size + idx_ofs + 1] = Vector2(x + x_skew, y + y_skew);
-				colors_ptr[colors_size + idx_ofs + 1] = outer_color;
-			}
-		}
-	}
-
-	int ring_vert_count = verts.size() - vert_offset;
-
-	// Fill the indices and the colors for the border.
-
-	if (draw_border) {
-		int indices_size = indices.size();
-		indices.resize(indices_size + ring_vert_count * 3);
-		int *indices_ptr = indices.ptrw();
-
-		for (int i = 0; i < ring_vert_count; i++) {
-			int idx_ofs = indices_size + i * 3;
-			indices_ptr[idx_ofs] = vert_offset + i % ring_vert_count;
-			indices_ptr[idx_ofs + 1] = vert_offset + (i + 2) % ring_vert_count;
-			indices_ptr[idx_ofs + 2] = vert_offset + (i + 1) % ring_vert_count;
-		}
-	}
-
-	if (is_filled) {
-		// Compute the triangles pattern to draw the rounded rectangle.
-		// Consists of vertical stripes of two triangles each.
-
-		int stripes_count = ring_vert_count / 2 - 1;
-		int last_vert_id = ring_vert_count - 1;
-
-		int indices_size = indices.size();
-		indices.resize(indices_size + stripes_count * 6);
-		int *indices_ptr = indices.ptrw();
-
-		for (int i = 0; i < stripes_count; i++) {
-			int idx_ofs = indices_size + i * 6;
-			// Polygon 1.
-			indices_ptr[idx_ofs] = vert_offset + i;
-			indices_ptr[idx_ofs + 1] = vert_offset + last_vert_id - i - 1;
-			indices_ptr[idx_ofs + 2] = vert_offset + i + 1;
-			// Polygon 2.
-			indices_ptr[idx_ofs + 3] = vert_offset + i;
-			indices_ptr[idx_ofs + 4] = vert_offset + last_vert_id - i;
-			indices_ptr[idx_ofs + 5] = vert_offset + last_vert_id - i - 1;
-		}
-	}
+bool StyleBoxFlat::_has_border() const {
+	return border_width[0] > 0 || border_width[1] > 0 || border_width[2] > 0 || border_width[3] > 0;
 }
 
-inline void adapt_values(int in_index_a, int in_index_b, real_t *adapted_values, const real_t *in_values_arg, const real_t in_width_arg, const real_t in_max_a, const real_t in_max_b) {
-	real_t value_a = in_values_arg[in_index_a];
-	real_t value_b = in_values_arg[in_index_b];
-	real_t factor = (value_a + value_b == 0.0) ? 1.0 : MIN(1.0, in_width_arg / (value_a + value_b));
-	adapted_values[in_index_a] = MIN(MIN(value_a * factor, in_max_a), adapted_values[in_index_a]);
-	adapted_values[in_index_b] = MIN(MIN(value_b * factor, in_max_b), adapted_values[in_index_b]);
+// Sharp boxes without a skew stay crisp and cheap, so they get no fade.
+real_t StyleBoxFlat::_get_feather() const {
+	const bool rounded = corner_radius[0] > 0 || corner_radius[1] > 0 || corner_radius[2] > 0 || corner_radius[3] > 0;
+	if (!anti_aliased || (!rounded && skew.is_zero_approx())) {
+		return 0;
+	}
+	// The fade keeps its width on screen however much the canvas is scaled.
+	real_t oversampling = TextSystem::get_current_drawn_item_oversampling();
+	if (oversampling == 0.0) {
+		oversampling = 1.0;
+	}
+	return aa_size / oversampling;
+}
+
+Color StyleBoxFlat::_get_color_inside_border() const {
+	return draw_center ? bg_color : Color(border_color, 0);
 }
 
 Rect2 StyleBoxFlat::get_draw_rect(const Rect2 &in_rect_arg) const {
@@ -429,195 +266,123 @@ Rect2 StyleBoxFlat::get_draw_rect(const Rect2 &in_rect_arg) const {
 	return draw_rect;
 }
 
+StyleBoxFlat::Layout StyleBoxFlat::_lay_out(const Rect2 &in_style_rect) const {
+	Layout layout;
+	layout.style_rect = in_style_rect;
+	layout.frame = in_style_rect;
+	layout.feather = _get_feather();
+
+	const real_t width = MAX(in_style_rect.size.width - layout.feather * 2, 0);
+	const real_t height = MAX(in_style_rect.size.height - layout.feather * 2, 0);
+
+	// Opposite borders and radii are cut down until they no longer overlap.
+	real_t border[4] = { 1000000, 1000000, 1000000, 1000000 };
+	fit_box_span({ SIDE_TOP, SIDE_BOTTOM, height, height, height }, border_width, border);
+	fit_box_span({ SIDE_LEFT, SIDE_RIGHT, width, width, width }, border_width, border);
+
+	const real_t above_bottom = height - border[SIDE_BOTTOM];
+	const real_t below_top = height - border[SIDE_TOP];
+	const real_t before_right = width - border[SIDE_RIGHT];
+	const real_t after_left = width - border[SIDE_LEFT];
+	fit_box_span({ CORNER_TOP_RIGHT, CORNER_BOTTOM_RIGHT, height, above_bottom, below_top }, corner_radius, layout.radius);
+	fit_box_span({ CORNER_TOP_LEFT, CORNER_BOTTOM_LEFT, height, above_bottom, below_top }, corner_radius, layout.radius);
+	fit_box_span({ CORNER_TOP_LEFT, CORNER_TOP_RIGHT, width, before_right, after_left }, corner_radius, layout.radius);
+	fit_box_span({ CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT, width, before_right, after_left }, corner_radius, layout.radius);
+
+	layout.infill = grow_box_sides(in_style_rect, border, -1);
+	for (int i = 0; i < 4; i++) {
+		if (layout.feather > 0 && border_width[i] > 0) {
+			layout.frame = layout.frame.grow_side(Side(i), -layout.feather);
+		}
+	}
+	return layout;
+}
+
+void StyleBoxFlat::_add_shadow(StyleBoxFlatMesh &r_mesh, const Rect2 &in_style_rect) const {
+	Rect2 core = in_style_rect;
+	core.position += shadow_offset;
+	Rect2 reach = in_style_rect.grow(shadow_size);
+	reach.position += shadow_offset;
+
+	r_mesh.set_frame(core);
+	r_mesh.add_ring(reach, core, shadow_color, Color(shadow_color, 0));
+	if (draw_center) {
+		r_mesh.add_fill(core, shadow_color);
+	}
+}
+
+void StyleBoxFlat::_add_hard_body(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const {
+	if (_has_border()) {
+		const Color inner_color = blend_border ? _get_color_inside_border() : border_color;
+		r_mesh.add_ring(in_layout.frame, in_layout.infill, inner_color, border_color);
+	}
+	if (draw_center) {
+		r_mesh.add_fill(in_layout.infill, bg_color);
+	}
+}
+
+void StyleBoxFlat::_add_soft_body(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const {
+	// A blended border runs into the fill, so the fill needs no fade then.
+	if (draw_center && blend_border && _has_border()) {
+		r_mesh.add_fill(in_layout.infill, bg_color);
+	} else if (draw_center) {
+		_add_soft_center(r_mesh, in_layout);
+	}
+	if (_has_border()) {
+		_add_soft_border(r_mesh, in_layout);
+	}
+}
+
+// The fill fades out by itself along the sides that have no border to do it.
+void StyleBoxFlat::_add_soft_center(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const {
+	real_t fade[4];
+	feather_sides(border_width, false, in_layout.feather, fade);
+	const Rect2 faded = grow_box_sides(in_layout.infill, fade, 0.5);
+	const Rect2 solid = grow_box_sides(faded, fade, -1);
+
+	r_mesh.add_fill(solid, bg_color);
+	r_mesh.add_ring(faded, solid, bg_color, Color(bg_color, 0));
+}
+
+// Each bordered side fades on both edges, half a feather to either side.
+void StyleBoxFlat::_add_soft_border(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const {
+	real_t fade[4];
+	feather_sides(border_width, true, in_layout.feather, fade);
+	const Rect2 inner_solid = grow_box_sides(in_layout.infill, fade, 0.5);
+	const Rect2 outer_faded = grow_box_sides(in_layout.style_rect, fade, 0.5);
+	const Rect2 outer_solid = grow_box_sides(in_layout.frame, fade, 0.5);
+
+	if (blend_border) {
+		r_mesh.add_ring(outer_solid, in_layout.infill, _get_color_inside_border(), border_color);
+	} else {
+		r_mesh.add_ring(outer_solid, inner_solid, border_color, border_color);
+		r_mesh.add_ring(inner_solid, grow_box_sides(inner_solid, fade, -1), _get_color_inside_border(), border_color);
+	}
+	r_mesh.add_ring(outer_faded, outer_solid, border_color, Color(border_color, 0));
+}
+
 void StyleBoxFlat::draw(RID in_canvas_item, const Rect2 &in_rect_arg) const {
-	bool draw_border = (border_width[0] > 0) || (border_width[1] > 0) || (border_width[2] > 0) || (border_width[3] > 0);
-	bool draw_shadow = (shadow_size > 0);
-	if (!draw_border && !draw_center && !draw_shadow) {
+	if (!_has_border() && !draw_center && shadow_size <= 0) {
 		return;
 	}
-
-	Rect2 style_rect = in_rect_arg.grow_individual(expand_margin[SIDE_LEFT], expand_margin[SIDE_TOP], expand_margin[SIDE_RIGHT], expand_margin[SIDE_BOTTOM]);
+	const Rect2 style_rect = in_rect_arg.grow_individual(expand_margin[SIDE_LEFT], expand_margin[SIDE_TOP], expand_margin[SIDE_RIGHT], expand_margin[SIDE_BOTTOM]);
 	if (Math::is_zero_approx(style_rect.size.width) || Math::is_zero_approx(style_rect.size.height)) {
 		return;
 	}
 
-	const bool rounded_corners = (corner_radius[0] > 0) || (corner_radius[1] > 0) || (corner_radius[2] > 0) || (corner_radius[3] > 0);
-	// Only enable antialiasing if it is actually needed. This improves performance
-	// and maximizes sharpness for non-skewed StyleBoxes with sharp corners.
-	const bool aa_on = (rounded_corners || !skew.is_zero_approx()) && anti_aliased;
-
-	const bool blend_on = blend_border && draw_border;
-
-	Color border_color_alpha = Color(border_color.r, border_color.g, border_color.b, 0);
-	Color border_color_blend = (draw_center ? bg_color : border_color_alpha);
-	Color border_color_inner = blend_on ? border_color_blend : border_color;
-
-	real_t aa_size_scaled = 1.0f;
-	if (aa_on) {
-		real_t scale_factor = TextSystem::get_current_drawn_item_oversampling();
-		if (scale_factor == 0.0) {
-			scale_factor = 1.0;
-		}
-
-		// Adjust AA feather size to account for the 2D scale factor, so that
-		// antialiasing doesn't become blurry at viewport resolutions higher
-		// than the default when using the `canvas_items` stretch mode
-		// (or when using `oversampling` values different than `1.0`).
-		aa_size_scaled = aa_size / scale_factor;
+	const Layout layout = _lay_out(style_rect);
+	StyleBoxFlatMesh mesh(layout.radius, corner_detail, skew);
+	if (shadow_size > 0) {
+		_add_shadow(mesh, style_rect);
 	}
 
-	// Adapt borders (prevent weird overlapping/glitchy drawings).
-	real_t aa_shrink = aa_on ? aa_size_scaled * 2 : 0;
-	real_t width = MAX(style_rect.size.width - aa_shrink, 0);
-	real_t height = MAX(style_rect.size.height - aa_shrink, 0);
-	real_t adapted_border[4] = { 1000000.0, 1000000.0, 1000000.0, 1000000.0 };
-	adapt_values(SIDE_TOP, SIDE_BOTTOM, adapted_border, border_width, height, height, height);
-	adapt_values(SIDE_LEFT, SIDE_RIGHT, adapted_border, border_width, width, width, width);
-
-	// Adapt corners (prevent weird overlapping/glitchy drawings).
-	real_t adapted_corner[4] = { 1000000.0, 1000000.0, 1000000.0, 1000000.0 };
-	adapt_values(CORNER_TOP_RIGHT, CORNER_BOTTOM_RIGHT, adapted_corner, corner_radius, height, height - adapted_border[SIDE_BOTTOM], height - adapted_border[SIDE_TOP]);
-	adapt_values(CORNER_TOP_LEFT, CORNER_BOTTOM_LEFT, adapted_corner, corner_radius, height, height - adapted_border[SIDE_BOTTOM], height - adapted_border[SIDE_TOP]);
-	adapt_values(CORNER_TOP_LEFT, CORNER_TOP_RIGHT, adapted_corner, corner_radius, width, width - adapted_border[SIDE_RIGHT], width - adapted_border[SIDE_LEFT]);
-	adapt_values(CORNER_BOTTOM_LEFT, CORNER_BOTTOM_RIGHT, adapted_corner, corner_radius, width, width - adapted_border[SIDE_RIGHT], width - adapted_border[SIDE_LEFT]);
-
-	Rect2 infill_rect = style_rect.grow_individual(-adapted_border[SIDE_LEFT], -adapted_border[SIDE_TOP], -adapted_border[SIDE_RIGHT], -adapted_border[SIDE_BOTTOM]);
-
-	Rect2 border_style_rect = style_rect;
-
-	if (aa_on) {
-		for (int i = 0; i < 4; i++) {
-			if (border_width[i] > 0) {
-				border_style_rect = border_style_rect.grow_side((Side)i, -aa_size_scaled);
-			}
-		}
+	mesh.set_frame(layout.frame);
+	if (layout.feather > 0) {
+		_add_soft_body(mesh, layout);
+	} else {
+		_add_hard_body(mesh, layout);
 	}
-
-	Vector<Point2> verts;
-	Vector<int> indices;
-	Vector<Color> colors;
-	Vector<Point2> uvs;
-
-	// Create shadow.
-	if (draw_shadow) {
-		Rect2 shadow_inner_rect = style_rect;
-		shadow_inner_rect.position += shadow_offset;
-
-		Rect2 shadow_rect = style_rect.grow(shadow_size);
-		shadow_rect.position += shadow_offset;
-
-		Color shadow_color_transparent = Color(shadow_color.r, shadow_color.g, shadow_color.b, 0);
-
-		draw_rounded_rectangle(verts, indices, colors, shadow_inner_rect, adapted_corner,
-				shadow_rect, shadow_inner_rect, shadow_color, shadow_color_transparent, corner_detail, skew);
-
-		if (draw_center) {
-			draw_rounded_rectangle(verts, indices, colors, shadow_inner_rect, adapted_corner,
-					shadow_inner_rect, shadow_inner_rect, shadow_color, shadow_color, corner_detail, skew, true);
-		}
-	}
-
-	// Create border (no AA).
-	if (draw_border && !aa_on) {
-		draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-				border_style_rect, infill_rect, border_color_inner, border_color, corner_detail, skew);
-	}
-
-	// Create infill (no AA).
-	if (draw_center && (!aa_on || blend_on)) {
-		draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-				infill_rect, infill_rect, bg_color, bg_color, corner_detail, skew, true);
-	}
-
-	if (aa_on) {
-		real_t aa_border_width[4];
-		real_t aa_border_width_half[4];
-		real_t aa_fill_width[4];
-		real_t aa_fill_width_half[4];
-
-		if (draw_border) {
-			for (int i = 0; i < 4; i++) {
-				if (border_width[i] > 0) {
-					aa_border_width[i] = aa_size_scaled;
-					aa_border_width_half[i] = aa_size_scaled * 0.5;
-					aa_fill_width[i] = 0;
-					aa_fill_width_half[i] = 0;
-				} else {
-					aa_border_width[i] = 0;
-					aa_border_width_half[i] = 0;
-					aa_fill_width[i] = aa_size_scaled;
-					aa_fill_width_half[i] = aa_size_scaled * 0.5;
-				}
-			}
-		} else {
-			for (int i = 0; i < 4; i++) {
-				aa_border_width[i] = 0;
-				aa_border_width_half[i] = 0;
-				aa_fill_width[i] = aa_size_scaled;
-				aa_fill_width_half[i] = aa_size_scaled * 0.5;
-			}
-		}
-
-		if (draw_center) {
-			// Infill rect, transparent side of antialiasing gradient (base infill rect enlarged by AA size)
-			Rect2 infill_rect_aa_transparent = infill_rect.grow_individual(aa_fill_width_half[SIDE_LEFT], aa_fill_width_half[SIDE_TOP],
-					aa_fill_width_half[SIDE_RIGHT], aa_fill_width_half[SIDE_BOTTOM]);
-			// Infill rect, colored side of antialiasing gradient (base infill rect shrunk by AA size)
-			Rect2 infill_rect_aa_colored = infill_rect_aa_transparent.grow_individual(-aa_fill_width[SIDE_LEFT], -aa_fill_width[SIDE_TOP],
-					-aa_fill_width[SIDE_RIGHT], -aa_fill_width[SIDE_BOTTOM]);
-			if (!blend_on) {
-				// Create center fill, not antialiased yet
-				draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-						infill_rect_aa_colored, infill_rect_aa_colored, bg_color, bg_color, corner_detail, skew, true);
-			}
-			if (!blend_on || !draw_border) {
-				Color alpha_bg = Color(bg_color.r, bg_color.g, bg_color.b, 0);
-				// Add antialiasing on the center fill
-				draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-						infill_rect_aa_transparent, infill_rect_aa_colored, bg_color, alpha_bg, corner_detail, skew);
-			}
-		}
-
-		if (draw_border) {
-			// Inner border recct, fully colored side of antialiasing gradient (base inner rect enlarged by AA size)
-			Rect2 inner_rect_aa_colored = infill_rect.grow_individual(aa_border_width_half[SIDE_LEFT], aa_border_width_half[SIDE_TOP],
-					aa_border_width_half[SIDE_RIGHT], aa_border_width_half[SIDE_BOTTOM]);
-			// Inner border rect, transparent side of antialiasing gradient (base inner rect shrunk by AA size)
-			Rect2 inner_rect_aa_transparent = inner_rect_aa_colored.grow_individual(-aa_border_width[SIDE_LEFT], -aa_border_width[SIDE_TOP],
-					-aa_border_width[SIDE_RIGHT], -aa_border_width[SIDE_BOTTOM]);
-			// Outer border rect, transparent side of antialiasing gradient (base outer rect enlarged by AA size)
-			Rect2 outer_rect_aa_transparent = style_rect.grow_individual(aa_border_width_half[SIDE_LEFT], aa_border_width_half[SIDE_TOP],
-					aa_border_width_half[SIDE_RIGHT], aa_border_width_half[SIDE_BOTTOM]);
-			// Outer border rect, colored side of antialiasing gradient (base outer rect shrunk by AA size)
-			Rect2 outer_rect_aa_colored = border_style_rect.grow_individual(aa_border_width_half[SIDE_LEFT], aa_border_width_half[SIDE_TOP],
-					aa_border_width_half[SIDE_RIGHT], aa_border_width_half[SIDE_BOTTOM]);
-
-			// Create border ring, not antialiased yet
-			draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-					outer_rect_aa_colored, ((blend_on) ? infill_rect : inner_rect_aa_colored), border_color_inner, border_color, corner_detail, skew);
-			if (!blend_on) {
-				// Add antialiasing on the ring inner border
-				draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-						inner_rect_aa_colored, inner_rect_aa_transparent, border_color_blend, border_color, corner_detail, skew);
-			}
-			// Add antialiasing on the ring outer border
-			draw_rounded_rectangle(verts, indices, colors, border_style_rect, adapted_corner,
-					outer_rect_aa_transparent, outer_rect_aa_colored, border_color, border_color_alpha, corner_detail, skew);
-		}
-	}
-
-	// Compute UV coordinates.
-	Rect2 uv_rect = style_rect.grow(aa_on ? aa_size_scaled : 0);
-	uvs.resize(verts.size());
-	Point2 *uvs_ptr = uvs.ptrw();
-	for (int i = 0; i < verts.size(); i++) {
-		uvs_ptr[i].x = (verts[i].x - uv_rect.position.x) / uv_rect.size.width;
-		uvs_ptr[i].y = (verts[i].y - uv_rect.position.y) / uv_rect.size.height;
-	}
-
-	// Draw stylebox.
-	RenderingSystem *vs = RenderingSystem::get_singleton();
-	vs->canvas_item_add_triangle_array(in_canvas_item, indices, verts, colors, uvs);
+	mesh.draw(in_canvas_item, style_rect.grow(layout.feather));
 }
 
 void StyleBoxFlat::register_members() {

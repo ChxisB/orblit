@@ -5,6 +5,8 @@
 
 #include "scene/resources/style_box.h"
 
+class StyleBoxFlatMesh;
+
 class StyleBoxFlat : public StyleBox {
 	ORBLIT_CLASS(StyleBoxFlat, StyleBox);
 
@@ -25,6 +27,25 @@ class StyleBoxFlat : public StyleBox {
 	int shadow_size = 0;
 	Point2 shadow_offset;
 	real_t aa_size = 1;
+
+	// The rects and radii one draw works with.
+	struct Layout {
+		Rect2 style_rect; // The given rect plus the expand margins.
+		Rect2 frame; // The style rect, pulled in where an outer edge fades.
+		Rect2 infill; // Inside the border.
+		real_t radius[4] = { 1000000, 1000000, 1000000, 1000000 };
+		real_t feather = 0; // Width of the anti-aliasing fade, 0 when off.
+	};
+
+	bool _has_border() const;
+	real_t _get_feather() const;
+	Color _get_color_inside_border() const;
+	Layout _lay_out(const Rect2 &in_style_rect) const;
+	void _add_shadow(StyleBoxFlatMesh &r_mesh, const Rect2 &in_style_rect) const;
+	void _add_hard_body(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const;
+	void _add_soft_body(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const;
+	void _add_soft_center(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const;
+	void _add_soft_border(StyleBoxFlatMesh &r_mesh, const Layout &in_layout) const;
 
 protected:
 	virtual float get_style_margin(Side in_side) const override;
