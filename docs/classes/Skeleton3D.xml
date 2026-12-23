@@ -198,7 +198,7 @@
 		<method name="localize_rests">
 			<return type="void" />
 			<description>
-				Returns all bones in the skeleton to their rest poses.
+				Converts bone rests given in skeleton space into rests relative to each bone's parent. Use it after building a skeleton from data that stores skeleton space rests, as some importers do.
 			</description>
 		</method>
 		<method name="register_skin">

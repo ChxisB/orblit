@@ -1,5 +1,5 @@
 /**************************************************************************/
-/*  skeleton_spatial.h                                                         */
+/*  skeleton_spatial.h                                                    */
 
 #pragma once
 
@@ -10,6 +10,7 @@
 typedef int BoneId;
 
 class Skeleton3D;
+class SkeletonModifier3D;
 
 class SkinReference : public RefCounted {
 	ORBLIT_CLASS(SkinReference, RefCounted)
@@ -18,10 +19,8 @@ class SkinReference : public RefCounted {
 	Skeleton3D *skeleton_node = nullptr;
 	RID skeleton;
 	Ref<Skin> skin;
-	uint32_t bind_count = 0;
-	uint64_t skeleton_version = 0;
-	Vector<uint32_t> skin_bone_indices;
-	uint32_t *skin_bone_indices_ptrs = nullptr;
+	uint64_t skeleton_version = 0; // The bone list the binds were resolved against.
+	LocalVector<uint32_t> skin_bone_indices; // One bone for each bind.
 
 protected:
 	static void register_members();
@@ -38,17 +37,15 @@ public:
 class Skeleton3D : public Entity3D {
 	ORBLIT_CLASS(Skeleton3D, Entity3D);
 
-	const Vector3 DEFAULT_SKIN_SCALE = Vector3(1, 1, 1);
-
-#ifdef TOOLS_ENABLED
-	bool saving = false;
-#endif // TOOLS_ENABLED
-
 public:
 	enum ModifierCallbackModeProcess {
 		MODIFIER_CALLBACK_MODE_PROCESS_PHYSICS,
 		MODIFIER_CALLBACK_MODE_PROCESS_IDLE,
 		MODIFIER_CALLBACK_MODE_PROCESS_MANUAL,
+	};
+
+	enum {
+		NOTIFICATION_UPDATE_SKELETON = 50
 	};
 
 private:
@@ -59,11 +56,6 @@ private:
 		UPDATE_FLAG_MODIFIER = 2,
 		UPDATE_FLAG_POSE = 4,
 	};
-
-	void _update_deferred(UpdateFlag in_update_flag = UPDATE_FLAG_POSE);
-	uint8_t update_flags = UPDATE_FLAG_NONE;
-	bool updating = false; // Is updating now?
-	double update_delta = 0.0;
 
 	struct Bone {
 		String name;
@@ -83,15 +75,13 @@ private:
 		Transform3D global_pose;
 		Vector3 skin_scale = Vector3(1, 1, 1);
 		bool is_skin_scaled = false;
-		int nested_set_offset = 0; // Offset in nested set of bone hierarchy.
-		int nested_set_span = 0; // Subtree span in nested set of bone hierarchy.
+		int nested_set_offset = 0; // Place in a depth first walk of the hierarchy.
+		int nested_set_span = 0; // Bones in the subtree, this one included.
 
 		bool modifier_applied = false;
-		Transform3D modifier_pose_cache;
-		void make_bone_modified() {
-			modifier_applied = true;
-			modifier_pose_cache = pose_cache;
-		}
+		Transform3D modifier_pose_cache; // The pose from before a modifier changed it.
+
+		HashMap<StringName, Variant> metadata;
 
 		void update_pose_cache() {
 			if (pose_cache_dirty) {
@@ -101,74 +91,99 @@ private:
 			}
 		}
 
-		HashMap<StringName, Variant> metadata;
+		// Only the first change of a modifier run has the old pose to keep.
+		void make_bone_modified() {
+			if (modifier_applied) {
+				return;
+			}
+			update_pose_cache();
+			modifier_pose_cache = pose_cache;
+			modifier_applied = true;
+		}
 	};
 
+	// Modifier results last until the skins are written. This undoes them.
 	struct BonePoseBackup {
-		Transform3D pose_cache;
 		Vector3 pose_position;
 		Quaternion pose_rotation;
-		Vector3 pose_scale = Vector3(1, 1, 1);
-		Transform3D global_pose;
+		Vector3 pose_scale;
 
 		void save(const Bone &in_bone) {
-			pose_cache = in_bone.pose_cache;
 			pose_position = in_bone.pose_position;
 			pose_rotation = in_bone.pose_rotation;
 			pose_scale = in_bone.pose_scale;
-			global_pose = in_bone.global_pose;
 		}
 
-		void restore(Bone &out_bone) {
-			out_bone.pose_cache = pose_cache;
+		void restore(Bone &out_bone) const {
 			out_bone.pose_position = pose_position;
 			out_bone.pose_rotation = pose_rotation;
 			out_bone.pose_scale = pose_scale;
-			out_bone.global_pose = global_pose;
+			out_bone.pose_cache_dirty = true;
 		}
 	};
 
-	HashSet<SkinReference *> skin_bindings;
-	void _skin_changed();
-
 	mutable LocalVector<Bone> bones;
-	mutable bool process_order_dirty = false;
-
-	mutable Vector<int> parentless_bones;
 	AHashMap<String, int> name_to_bone_index;
-
 	mutable StringName concatenated_bone_names;
-	void _update_bone_names() const;
+	uint64_t version = 1; // Counts bone list changes. Skins compare it.
 
-	void _make_dirty();
+	// Rebuilt from the parents while process_order_dirty is set.
+	mutable bool process_order_dirty = false;
+	mutable Vector<int> parentless_bones;
+	mutable LocalVector<int> nested_set_offset_to_bone_index;
+	mutable LocalVector<bool> bone_global_pose_dirty; // Indexed by Bone::nested_set_offset.
+
 	mutable bool dirty = false;
 	mutable bool rest_dirty = false;
+	uint8_t update_flags = UPDATE_FLAG_NONE;
+	bool updating = false;
+	double update_delta = 0.0;
 
 	bool show_rest_only = false;
 	float motion_scale = 1.0;
 
-	uint64_t version = 1;
-
-	void _update_process_order() const;
-
-	// To process modifiers.
 	ModifierCallbackModeProcess modifier_callback_mode_process = MODIFIER_CALLBACK_MODE_PROCESS_IDLE;
 	LocalVector<ObjectID> modifiers;
 	bool modifiers_dirty = false;
-	void _find_modifiers();
-	void _process_modifiers();
+	bool modifier_updating = false; // A modifier with partial influence is running.
+#ifdef TOOLS_ENABLED
+	bool saving = false;
+#endif // TOOLS_ENABLED
+
+	HashSet<SkinReference *> skin_bindings;
+
+	void _make_dirty();
+	void _update_deferred(UpdateFlag in_update_flag);
+	void _update_skeleton();
+	void _update_skins();
+	int _find_bound_bone(const Skin &in_skin, int in_bind) const;
+
 	void _process_changed();
 	void _make_modifiers_dirty();
-	bool modifier_updating = false; // Is modifier updating now?
+	void _child_changed(const Entity *in_child);
+	void _find_modifiers();
+	void _process_modifiers();
+	void _process_modifier(SkeletonModifier3D &io_modifier);
+	void _blend_modified_bones(real_t in_influence);
 
-	// Global bone pose calculation.
-	mutable LocalVector<int> nested_set_offset_to_bone_index; // Map from Bone::nested_set_offset to bone index.
-	mutable LocalVector<bool> bone_global_pose_dirty; // Indexable with Bone::nested_set_offset.
-	void _update_bones_nested_set() const;
-	int _update_bone_nested_set(int in_bone, int in_offset_arg) const;
+	void _update_process_order() const;
+	void _drop_missing_parents() const;
+	void _cut_parent_loops() const;
+	void _link_children() const;
+	void _number_bones() const;
+	void _number_subtree(int in_bone, int &io_offset) const;
+
+	void _update_all_bone_transforms() const;
+	void _update_global_transforms() const;
+	void _update_bone_global_pose(int in_bone) const;
+	const Transform3D &_get_local_pose(Bone &io_bone) const;
 	void _make_bone_global_poses_dirty() const;
 	void _make_bone_global_pose_subtree_dirty(int in_bone) const;
-	void _update_bone_global_pose(int in_bone) const;
+
+	template <typename Change>
+	void _change_pose(int in_bone, Change &&in_change);
+	int _find_skin_scale_bone(const String &in_path) const;
+	void _list_bone_properties(int in_bone, List<PropertyInfo> *out_list) const;
 
 protected:
 	bool _get(const StringName &in_path, Variant &out_ret) const;
@@ -185,10 +200,6 @@ protected:
 	virtual void remove_child_notify(Entity *in_child) override;
 
 public:
-	enum {
-		NOTIFICATION_UPDATE_SKELETON = 50
-	};
-
 	// Skeleton creation API
 	uint64_t get_version() const;
 	int add_bone(const String &in_name_arg);
@@ -197,7 +208,7 @@ public:
 	void set_bone_name(int in_bone, const String &in_name_arg);
 	StringName get_concatenated_bone_names() const;
 
-	bool is_bone_parent_of(int in_bone_id, int in_parent_bone_id) const;
+	bool is_bone_parent_of(int in_bone, int in_parent_bone_id) const;
 
 	void set_bone_parent(int in_bone, int in_parent);
 	int get_bone_parent(int in_bone) const;
@@ -255,11 +266,8 @@ public:
 	Ref<SkinReference> register_skin(const Ref<Skin> &in_skin);
 
 	void force_update_all_dirty_bones();
-	void _force_update_all_dirty_bones() const;
 	void force_update_all_bone_transforms();
-	void _force_update_all_bone_transforms() const;
-	void force_update_bone_children_transforms(int bone_idx);
-	void _force_update_bone_children_transforms(int bone_idx) const;
+	void force_update_bone_children_transforms(int in_bone);
 	void force_update_deferred();
 
 	void set_modifier_callback_mode_process(ModifierCallbackModeProcess in_mode);
@@ -267,8 +275,6 @@ public:
 
 	void advance(double in_delta_arg);
 
-public:
-	Skeleton3D();
 	~Skeleton3D();
 };
 
