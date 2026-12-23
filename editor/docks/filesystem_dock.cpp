@@ -16,6 +16,8 @@
 #include "core/os/keyboard.h"
 #include "core/os/os.h"
 #include "editor/docks/editor_dock_manager.h"
+#include "editor/docks/filesystem_breadcrumbs.h"
+#include "editor/docks/filesystem_foot.h"
 #include "editor/docks/import_dock.h"
 #include "editor/docks/stage_dock.h"
 #include "editor/editor_interface.h"
@@ -25,6 +27,7 @@
 #include "editor/file_system/dependency_editor.h"
 #include "editor/import/spatial/scene_import_settings.h"
 #include "editor/inspector/editor_context_menu_plugin.h"
+#include "editor/inspector/editor_inspector.h"
 #include "editor/inspector/editor_resource_preview.h"
 #include "editor/inspector/editor_resource_tooltip_plugins.h"
 #include "editor/plugins/editor_resource_conversion_plugin.h"
@@ -65,6 +68,43 @@ Control *FileSystemTree::make_custom_tooltip(const String &in_text) const {
 		return nullptr;
 	}
 	return FileSystemDock::get_singleton()->create_tooltip_for_path(item->get_metadata(0));
+}
+
+static constexpr int COUNT_PAD = 8;
+
+void FileSystemTree::set_file_count(TreeItem *in_item, int in_count) {
+	in_item->set_meta(CACHED_NAME("file_count"), in_count);
+}
+
+String FileSystemTree::get_count_text(const TreeItem *in_item) {
+	const int count = in_item->get_meta(CACHED_NAME("file_count"), 0);
+	return count > 0 ? itos(count) : String();
+}
+
+int FileSystemTree::_get_row_tail_width(const TreeItem *in_item) const {
+	const String text = get_count_text(in_item);
+	if (text.is_empty()) {
+		return 0;
+	}
+	const Ref<Font> font = get_theme_font(SCENE_NAME(font));
+	const int font_size = get_theme_font_size(SCENE_NAME(font_size));
+	return font->get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x + 2 * EDSCALE_RND(COUNT_PAD);
+}
+
+// The count sits at the far end of the row, so counts line up down the tree.
+void FileSystemTree::_draw_row_tail(const TreeItem *in_item, const RID &in_canvas_item, const Rect2 &in_row) const {
+	const String text = get_count_text(in_item);
+	if (text.is_empty()) {
+		return;
+	}
+	const Ref<Font> font = get_theme_font(SCENE_NAME(font));
+	const int font_size = get_theme_font_size(SCENE_NAME(font_size));
+	const real_t pad = EDSCALE_RND(COUNT_PAD);
+	const real_t width = font->get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x;
+	const real_t x = is_layout_rtl() ? in_row.position.x + pad : in_row.get_end().x - pad - width;
+	const real_t baseline = in_row.position.y + (in_row.size.y - font->get_height(font_size)) / 2 + font->get_ascent(font_size);
+	const Color color = get_theme_color(CACHED_NAME("font_placeholder_color"), EditorStringName(Editor));
+	font->draw_string(in_canvas_item, Point2(x, baseline).round(), text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color);
 }
 
 Control *FileSystemList::make_custom_tooltip(const String &in_text) const {
@@ -176,6 +216,47 @@ void FileSystemList::register_members() {
 	ADD_SIGNAL(MethodInfo("item_edited"));
 }
 
+// A file's tile stands a little outside its thumbnail.
+static Rect2 _file_tile_rect(const Rect2 &in_icon_box) {
+	return in_icon_box.grow(EDSCALE_RND(4));
+}
+
+void FileSystemList::_draw_tile_backdrop(const ItemTile &in_tile) {
+	// A theme with no tiles leaves the grid bare.
+	if (!has_theme_stylebox(CACHED_NAME("tile"))) {
+		return;
+	}
+	const bool picked = is_selected(in_tile.index);
+	draw_style_box(get_theme_stylebox(picked ? CACHED_NAME("tile_selected") : CACHED_NAME("tile")), _file_tile_rect(in_tile.icon_box));
+	// A name with its own colour reads better without the fill.
+	if (picked && get_item_custom_fg_color(in_tile.index) == Color()) {
+		_draw_name_pill(in_tile);
+	}
+}
+
+void FileSystemList::_draw_name_pill(const ItemTile &in_tile) {
+	const Size2 text = get_theme_font(SCENE_NAME(font))->get_string_size(get_item_text(in_tile.index), HORIZONTAL_ALIGNMENT_LEFT, -1, get_theme_font_size(SCENE_NAME(font_size)));
+	Rect2 pill = in_tile.label_box;
+	pill.size.width = MIN(text.width + EDSCALE_RND(16), pill.size.width);
+	pill.position.x += Math::floor((in_tile.label_box.size.width - pill.size.width) / 2);
+	draw_style_box(get_theme_stylebox(CACHED_NAME("name_selected")), pill);
+}
+
+// The kind of file sits on a disc in the tile's lower corner.
+void FileSystemList::_draw_tile_badge(const ItemTile &in_tile, const Ref<Texture2D> &in_tag, const Rect2 &in_default) {
+	if (!has_theme_stylebox(CACHED_NAME("badge"))) {
+		ItemList::_draw_tile_badge(in_tile, in_tag, in_default);
+		return;
+	}
+	const Rect2 tile = _file_tile_rect(in_tile.icon_box);
+	const Size2 inset = Size2(4, 4) * EDSCALE;
+	Rect2 disc(Point2(), in_default.size + inset * 2);
+	disc.position.x = is_layout_rtl() ? tile.get_end().x - disc.size.x - inset.x : tile.position.x + inset.x;
+	disc.position.y = tile.get_end().y - disc.size.y - inset.y;
+	draw_style_box(get_theme_stylebox(CACHED_NAME("badge")), disc);
+	draw_texture_rect(in_tag, Rect2(disc.position + inset, in_default.size));
+}
+
 FileSystemList::FileSystemList() {
 	set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
 
@@ -218,7 +299,8 @@ void FileSystemDock::_create_tree(TreeItem *in_parent, EditorFileSystemDirectory
 	String lpath = in_dir_arg->get_path();
 
 	if (dname.is_empty()) {
-		dname = "res://";
+		project_label = FileSystemBreadcrumbs::get_project_label();
+		dname = project_label;
 		resources_item = subdirectory_item;
 	}
 
@@ -253,6 +335,7 @@ void FileSystemDock::_create_tree(TreeItem *in_parent, EditorFileSystemDirectory
 	}
 	subdirectory_item->set_selectable(0, true);
 	subdirectory_item->set_metadata(0, lpath);
+	FileSystemTree::set_file_count(subdirectory_item, in_dir_arg->get_file_count());
 	folder_map[lpath] = subdirectory_item;
 
 	if (current_path == lpath || in_selected_paths.has(lpath) || ((display_mode != DISPLAY_MODE_TREE_ONLY) && (current_path.get_base_dir() == lpath))) {
@@ -410,7 +493,7 @@ void FileSystemDock::_update_tree(const Vector<String> &in_uncollapsed_paths, bo
 		Ref<Texture2D> icon;
 		Color color;
 		if (favorite == "res://") {
-			text = "/";
+			text = FileSystemBreadcrumbs::get_project_label();
 			icon = folder_icon;
 			color = default_folder_color;
 		} else if (favorite.ends_with("/")) {
@@ -434,7 +517,7 @@ void FileSystemDock::_update_tree(const Vector<String> &in_uncollapsed_paths, bo
 		ti->set_icon(0, icon);
 		ti->set_icon_modulate(0, color);
 		ti->set_icon_max_width(0, icon_size);
-		ti->set_tooltip_text(0, favorite);
+		ti->set_tooltip_text(0, favorite == "res://" ? text : FileSystemBreadcrumbs::get_shown_path(favorite));
 		ti->set_selectable(0, true);
 		ti->set_metadata(0, favorite);
 		ti->set_accept_children(false);
@@ -500,6 +583,8 @@ void FileSystemDock::_update_display_mode(bool in_force) {
 				tree_mc->set_theme_type_variation("NoBorderBottomPanel");
 			}
 			button_file_list_display_mode->hide();
+			thumbnail_size_slider->hide();
+			foot->hide();
 
 			_update_tree(get_uncollapsed_paths(), false, true, selected_paths);
 			file_list_vb->hide();
@@ -521,12 +606,12 @@ void FileSystemDock::_update_display_mode(bool in_force) {
 			tree->set_scroll_hint_mode(Tree::SCROLL_HINT_MODE_DISABLED);
 			tree_mc->set_theme_type_variation("");
 
-			files->set_theme_type_variation("ItemListSecondary");
 			files->set_scroll_hint_mode(ItemList::SCROLL_HINT_MODE_DISABLED);
 
 			toolbar2_hbc->hide();
 			button_file_list_display_mode->show();
 			file_list_vb->show();
+			foot->show();
 
 			if (old_display_mode == DISPLAY_MODE_TREE_ONLY) {
 				// Properly allocate the selections between the views.
@@ -568,7 +653,7 @@ void FileSystemDock::_notification(int in_what) {
 			button_hist_prev->connect(SCENE_NAME(pressed), member_callable(this, &FileSystemDock::_bw_history));
 			file_list_popup->connect(SCENE_NAME(id_pressed), member_callable(this, &FileSystemDock::_file_list_rmb_option));
 			tree_popup->connect(SCENE_NAME(id_pressed), member_callable(this, &FileSystemDock::_tree_rmb_option));
-			current_path_line_edit->connect(SCENE_NAME(text_submitted), member_callable(this, &FileSystemDock::_navigate_to_path).bind(false, true));
+			breadcrumbs->connect("path_chosen", member_callable(this, &FileSystemDock::_navigate_to_path).bind(false, true));
 
 			always_show_folders = bool(GET_EDITOR_SETTING("docks/filesystem/always_show_folders"));
 			thumbnail_size_setting = GET_EDITOR_SETTING("docks/filesystem/thumbnail_size");
@@ -640,6 +725,7 @@ void FileSystemDock::_notification(int in_what) {
 				button_file_list_display_mode->set_button_icon(get_editor_theme_icon(CACHED_NAME("FileList")));
 			}
 
+			button_new->set_button_icon(get_editor_theme_icon(CACHED_NAME("Add")));
 			tree_search_box->set_right_icon(get_editor_theme_icon(CACHED_NAME("Search")));
 			tree_button_sort->set_button_icon(get_editor_theme_icon(CACHED_NAME("Sort")));
 
@@ -717,7 +803,7 @@ void FileSystemDock::_tree_multi_selected(Object *in_item, int in_column, bool i
 	}
 
 	// Display the current path.
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 	_push_to_history();
 
 	// Update the file list.
@@ -756,12 +842,41 @@ String FileSystemDock::get_current_directory() const {
 	}
 }
 
-void FileSystemDock::_set_current_path_line_edit_text(const String &in_path) {
-	if (in_path == "Favorites") {
-		current_path_line_edit->set_text(TTR("Favorites"));
-	} else {
-		current_path_line_edit->set_text(current_path);
+// The path row names a folder, so a picked file shows the folder it is in.
+void FileSystemDock::_update_path_row() {
+	const bool is_file = current_path != "Favorites" && !current_path.ends_with("/") && FileAccess::exists(current_path);
+	breadcrumbs->set_folder(is_file ? current_path.get_base_dir() : current_path);
+}
+
+void FileSystemDock::_update_foot() {
+	const bool lists_parent = files->get_item_count() > 0 && files->get_item_text(0) == "..";
+	foot->set_item_count(files->get_item_count() - (lists_parent ? 1 : 0));
+
+	const Vector<String> selected = _file_list_get_selected();
+	if (selected.is_empty()) {
+		foot->set_file(String(), String());
+		return;
 	}
+	const String path = selected[0];
+	if (path.ends_with("/")) {
+		foot->set_file(path, TTR("Folder"), get_editor_theme_icon(CACHED_NAME("Folder")));
+		return;
+	}
+	const String type = EditorFileSystem::get_singleton()->get_file_type(path);
+	const String kind = type.is_empty() ? TTR("File") : EditorInspectorCategory::get_plain_name(type);
+	foot->set_file(path, kind, _get_tree_item_icon(true, type, String()));
+}
+
+// The choices a right click on empty space gives, for the folder on show.
+void FileSystemDock::_open_new_menu() {
+	if (current_path == "Favorites") {
+		_navigate_to_path("res://");
+	}
+	file_list_popup->clear();
+	_add_create_options(file_list_popup, String());
+	file_list_popup->set_position(button_new->get_screen_position() + Point2(0, button_new->get_size().y));
+	file_list_popup->reset_size();
+	file_list_popup->popup();
 }
 
 void FileSystemDock::_navigate_to_path(const String &in_path, bool in_select_in_favorites, bool in_grab_focus) {
@@ -784,7 +899,7 @@ void FileSystemDock::_navigate_to_path(const String &in_path, bool in_select_in_
 	}
 
 	current_path = target_path;
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 	_push_to_history();
 
 	String base_dir_path = target_path.get_base_dir();
@@ -1008,7 +1123,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 
 	files->clear();
 
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 
 	String directory = current_path;
 	String file = "";
@@ -1022,6 +1137,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 
 	if (use_thumbnails) {
 		// Thumbnails mode.
+		files->set_theme_type_variation("FileTiles");
 		files->set_max_columns(0);
 		files->set_icon_mode(ItemList::ICON_MODE_TOP);
 		files->set_fixed_column_width(thumbnail_size * 3 / 2);
@@ -1042,6 +1158,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 		}
 	} else {
 		// No thumbnails.
+		files->set_theme_type_variation("ItemListSecondary");
 		files->set_icon_mode(ItemList::ICON_MODE_LEFT);
 		files->set_max_columns(1);
 		files->set_max_text_lines(1);
@@ -1067,7 +1184,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 			String text;
 			Ref<Texture2D> icon;
 			if (favorite == "res://") {
-				text = "/";
+				text = FileSystemBreadcrumbs::get_project_label();
 				icon = folder_icon;
 				if (searched_tokens.is_empty() || _matches_all_search_tokens(text)) {
 					files->add_item(text, icon, true);
@@ -1205,7 +1322,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 		Ref<Texture2D> type_icon;
 		Ref<Texture2D> big_icon;
 
-		String tooltip = fpath;
+		String tooltip = FileSystemBreadcrumbs::get_shown_path(fpath);
 
 		// Select the icons.
 		type_icon = _get_tree_item_icon(!finfo->import_broken, finfo->type, finfo->icon_path);
@@ -1266,6 +1383,7 @@ void FileSystemDock::_update_file_list(bool in_keep_selection, const Vector<Stri
 	if (files->get_current() == -1 && !valid_selection.is_empty()) {
 		files->set_current(*valid_selection.begin());
 	}
+	_update_foot();
 }
 
 HashSet<String> FileSystemDock::_get_valid_conversions_for_file_paths(const Vector<String> &in_paths) {
@@ -1414,6 +1532,7 @@ void FileSystemDock::_fs_changed() {
 	button_hist_next->set_disabled(history_pos == history.size() - 1);
 	scanning_vb->hide();
 	split_box->show();
+	foot->set_visible(display_mode != DISPLAY_MODE_TREE_ONLY);
 
 	update_all();
 
@@ -1435,6 +1554,7 @@ void FileSystemDock::_set_scanning_mode() {
 	button_hist_prev->set_disabled(true);
 	button_hist_next->set_disabled(true);
 	split_box->hide();
+	foot->hide();
 	scanning_vb->show();
 	set_frame_enabled(true);
 	if (EditorFileSystem::get_singleton()->is_scanning()) {
@@ -1462,7 +1582,7 @@ void FileSystemDock::_bw_history() {
 
 void FileSystemDock::_update_history() {
 	current_path = history[history_pos];
-	_set_current_path_line_edit_text(current_path);
+	_update_path_row();
 
 	file_list_search_box->clear();
 	tree_search_box->clear();
@@ -1821,7 +1941,7 @@ void FileSystemDock::_file_removed(const String &in_file) {
 		current_path = current_path.get_base_dir();
 	}
 
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 }
 
 void FileSystemDock::_folder_removed(const String &in_folder) {
@@ -1848,7 +1968,7 @@ void FileSystemDock::_folder_removed(const String &in_folder) {
 		_update_folder_colors_setting();
 	}
 
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 	EditorFileSystemDirectory *efd = EditorFileSystem::get_singleton()->get_filesystem_path(current_path);
 	if (efd) {
 		efd->force_update();
@@ -1934,7 +2054,7 @@ void FileSystemDock::_rename_operation_confirm(bool in_from_tree) {
 
 	if (ti) {
 		current_path = new_path;
-		current_path_line_edit->set_text(current_path);
+		_update_path_row();
 	}
 
 	print_verbose("FileSystem: calling rescan.");
@@ -2102,7 +2222,7 @@ void FileSystemDock::_move_operation_confirm(const String &in_to_path, bool in_c
 			_rescan();
 
 			current_path = in_to_path;
-			current_path_line_edit->set_text(current_path);
+			_update_path_row();
 		}
 	}
 }
@@ -2988,8 +3108,7 @@ void FileSystemDock::update_all() {
 }
 
 void FileSystemDock::focus_on_path() {
-	current_path_line_edit->grab_focus();
-	current_path_line_edit->select_all();
+	breadcrumbs->start_typing();
 }
 
 void FileSystemDock::focus_on_filter() {
@@ -3799,7 +3918,7 @@ void FileSystemDock::_tree_empty_click(const Vector2 &in_pos_arg, MouseButton in
 void FileSystemDock::_tree_empty_selected() {
 	tree->deselect_all();
 	current_path = "";
-	current_path_line_edit->set_text(current_path);
+	_update_path_row();
 	if (file_list_vb->is_visible()) {
 		_update_file_list(false);
 	}
@@ -3860,8 +3979,6 @@ void FileSystemDock::_file_list_empty_clicked(const Vector2 &in_pos_arg, MouseBu
 		return;
 	}
 
-	current_path = current_path_line_edit->get_text();
-
 	// Favorites isn't a directory so don't show menu.
 	if (current_path == "Favorites") {
 		return;
@@ -3885,7 +4002,7 @@ void FileSystemDock::_file_multi_selected(int in_index, bool in_selected) {
 		String fpath = files->get_item_metadata(current);
 		if (!fpath.ends_with("/")) {
 			current_path = fpath;
-			current_path_line_edit->set_text(fpath);
+			_update_path_row();
 		}
 	}
 
@@ -3895,6 +4012,7 @@ void FileSystemDock::_file_multi_selected(int in_index, bool in_selected) {
 }
 
 void FileSystemDock::_update_selection_changed() {
+	_update_foot();
 	Vector<String> selection;
 	selection.append_array(_tree_get_selected());
 	selection.append_array(_file_list_get_selected());
@@ -4042,24 +4160,10 @@ void FileSystemDock::_file_list_gui_input(Ref<InputEvent> in_event) {
 			deselect_item = tree->get_next_selected(deselect_item);
 		}
 
-		// Try to select the corresponding tree item.
-		TreeItem *tree_item = (item_idx != -1) ? tree->get_item_with_text(files->get_item_text(item_idx)) : nullptr;
-
-		if (tree_item) {
-			tree_item->select(0);
-		} else {
-			// Find parent folder.
-			fpath = fpath.substr(0, fpath.rfind_char('/') + 1);
-			if (fpath.size() > String("res://").size()) {
-				fpath = fpath.left(fpath.size() - 2); // Remove last '/'.
-				const int slash_idx = fpath.rfind_char('/');
-				fpath = fpath.substr(slash_idx + 1);
-			}
-
-			tree_item = tree->get_item_with_text(fpath);
-			if (tree_item) {
-				tree_item->select(0);
-			}
+		// The hovered folder lights in the tree too, or else the folder on show does.
+		TreeItem **folder = folder_map.getptr(fpath.substr(0, fpath.rfind_char('/') + 1));
+		if (folder) {
+			(*folder)->select(0);
 		}
 	}
 
@@ -4183,7 +4287,7 @@ void FileSystemDock::_project_settings_changed() {
 	assigned_folder_colors = ProjectSettings::get_singleton()->get_setting("file_customization/folder_colors");
 
 	const String &current_main_scene_path = ResourceUID::ensure_path(GET_PROJECT_SETTING("application/run/main_scene"));
-	if (main_scene_path != current_main_scene_path) {
+	if (main_scene_path != current_main_scene_path || project_label != FileSystemBreadcrumbs::get_project_label()) {
 		main_scene_path = current_main_scene_path;
 		update_all();
 	}
@@ -4255,6 +4359,14 @@ MenuButton *FileSystemDock::_create_file_menu_button() {
 	return button;
 }
 
+// A tall dock gives the path a row of its own, so folder names are not cut off.
+void FileSystemDock::_place_breadcrumbs() {
+	Entity *row = horizontal ? toolbar_hbc : toolbar_hbc->get_parent();
+	breadcrumbs->reparent(row);
+	row->move_child(breadcrumbs, horizontal ? 2 : 1);
+	button_toggle_display_mode->set_h_size_flags(horizontal ? SIZE_FILL : SIZE_EXPAND | SIZE_SHRINK_END);
+}
+
 void FileSystemDock::update_layout(EditorDock::DockLayout in_layout, int in_slot) {
 	bool new_horizontal = (in_layout == EditorDock::DOCK_LAYOUT_HORIZONTAL);
 	bool new_touches_bottom = (in_slot != EditorDock::DOCK_SLOT_BOTTOM);
@@ -4264,9 +4376,11 @@ void FileSystemDock::update_layout(EditorDock::DockLayout in_layout, int in_slot
 	horizontal = new_horizontal;
 	touches_bottom = new_touches_bottom;
 
+	_place_breadcrumbs();
+
 	if (horizontal) {
 		path_hb->reparent(toolbar_hbc);
-		toolbar_hbc->move_child(path_hb, 2);
+		toolbar_hbc->move_child(path_hb, 3);
 		set_meta("_dock_display_mode", get_display_mode());
 		set_meta("_dock_file_display_mode", get_file_list_display_mode());
 
@@ -4442,7 +4556,7 @@ void FileSystemDock::load_layout_from_config(const Ref<ConfigFile> &in_layout, c
 					}
 				}
 
-				current_path_line_edit->set_text(current_path);
+				_update_path_row();
 			}
 		} else if (dock_filesystem_selected_paths.size() == 1) {
 			Ref<DirAccess> da = DirAccess::create(DirAccess::ACCESS_RESOURCES);
@@ -4549,6 +4663,14 @@ FileSystemDock::FileSystemDock() {
 	toolbar_hbc = heap_new(HBoxContainer);
 	top_vbc->add_child(toolbar_hbc);
 
+	button_new = heap_new(Button);
+	button_new->set_text(TTRC("New"));
+	button_new->set_theme_type_variation("FilesNewButton");
+	button_new->set_focus_mode(FOCUS_ACCESSIBILITY);
+	button_new->set_tooltip_text(TTRC("Make a folder, scene, script or resource here."));
+	button_new->connect(SCENE_NAME(pressed), member_callable(this, &FileSystemDock::_open_new_menu));
+	toolbar_hbc->add_child(button_new);
+
 	HBoxContainer *nav_hbc = heap_new(HBoxContainer);
 	nav_hbc->add_theme_constant_override("separation", 0);
 	toolbar_hbc->add_child(nav_hbc);
@@ -4567,18 +4689,17 @@ FileSystemDock::FileSystemDock() {
 	button_hist_next->set_tooltip_text(TTRC("Go to next selected folder/file."));
 	nav_hbc->add_child(button_hist_next);
 
-	current_path_line_edit = heap_new(LineEdit);
-	current_path_line_edit->set_structured_text_bidi_override(TextSystem::STRUCTURED_TEXT_FILE);
-	current_path_line_edit->set_accessibility_name(TTRC("Path"));
-	current_path_line_edit->set_h_size_flags(SIZE_EXPAND_FILL);
-	_set_current_path_line_edit_text(current_path);
-	toolbar_hbc->add_child(current_path_line_edit);
+	// The dock starts tall, so the path has a row of its own until a layout says otherwise.
+	breadcrumbs = heap_new(FileSystemBreadcrumbs);
+	breadcrumbs->set_h_size_flags(SIZE_EXPAND_FILL);
+	top_vbc->add_child(breadcrumbs);
 
 	button_toggle_display_mode = heap_new(Button);
 	button_toggle_display_mode->connect(SCENE_NAME(pressed), member_callable(this, &FileSystemDock::_change_split_mode));
 	button_toggle_display_mode->set_focus_mode(FOCUS_ACCESSIBILITY);
 	button_toggle_display_mode->set_tooltip_text(TTRC("Change Split Mode"));
 	button_toggle_display_mode->set_theme_type_variation("FlatMenuButton");
+	button_toggle_display_mode->set_h_size_flags(SIZE_EXPAND | SIZE_SHRINK_END);
 	toolbar_hbc->add_child(button_toggle_display_mode);
 
 	toolbar2_hbc = heap_new(HBoxContainer);
@@ -4669,33 +4790,30 @@ FileSystemDock::FileSystemDock() {
 	files->connect("item_edited", member_callable(this, &FileSystemDock::_rename_operation_confirm).bind(false));
 	file_list_vb->add_child(files);
 
-	bottom_toolbar_hbc = heap_new(HBoxContainer);
-	bottom_toolbar_hbc->set_alignment(BoxContainer::ALIGNMENT_END);
-	file_list_vb->add_child(bottom_toolbar_hbc);
-
 	thumbnail_size_slider = heap_new(HSlider);
 	thumbnail_size_slider->set_value(GET_EDITOR_SETTING("docks/filesystem/thumbnail_size"));
 	thumbnail_size_slider->set_min(32);
 	thumbnail_size_slider->set_max(224);
 	thumbnail_size_slider->set_step(16);
 	thumbnail_size_slider->set_custom_minimum_size(Size2(64 * EDSCALE, 0));
-	thumbnail_size_slider->set_custom_maximum_size(Size2(128 * EDSCALE, -1));
 	thumbnail_size_slider->set_v_size_flags(SIZE_SHRINK_CENTER);
-	thumbnail_size_slider->set_h_size_flags(SIZE_EXPAND_FILL);
 	thumbnail_size_slider->connect(SCENE_NAME(value_changed), member_callable(this, &FileSystemDock::_thumbnail_size_changed));
 	thumbnail_size_slider->set_accessibility_name(TTRC("Thumbnail Size"));
-	bottom_toolbar_hbc->add_child(thumbnail_size_slider);
+	path_hb->add_child(thumbnail_size_slider);
+
+	button_file_list_display_mode = heap_new(Button);
+	button_file_list_display_mode->set_accessibility_name(TTRC("Display Mode"));
+	button_file_list_display_mode->set_theme_type_variation("FlatMenuButton");
+	path_hb->add_child(button_file_list_display_mode);
 
 	thumbnail_debounce_timer = heap_new(Timer);
 	thumbnail_debounce_timer->set_one_shot(true);
 	thumbnail_debounce_timer->set_wait_time(1.5);
 	thumbnail_debounce_timer->connect("timeout", member_callable(this, &FileSystemDock::_thumbnail_size_timeout));
-	bottom_toolbar_hbc->add_child(thumbnail_debounce_timer);
+	add_child(thumbnail_debounce_timer);
 
-	button_file_list_display_mode = heap_new(Button);
-	button_file_list_display_mode->set_accessibility_name(TTRC("Display Mode"));
-	button_file_list_display_mode->set_theme_type_variation("FlatMenuButton");
-	bottom_toolbar_hbc->add_child(button_file_list_display_mode);
+	foot = heap_new(FileSystemFoot);
+	main_vb->add_child(foot);
 
 	scanning_vb = heap_new(VBoxContainer);
 	scanning_vb->hide();
