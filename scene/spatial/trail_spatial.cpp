@@ -35,99 +35,93 @@
 /* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
 /**************************************************************************/
 
+static Ref<ShaderMaterial> make_trail_material(const char *in_blend, bool in_billboard) {
+	String code = vformat("shader_type spatial;\nrender_mode %s, depth_draw_never, unshaded, cull_disabled;\n", in_blend);
+	if (in_billboard) {
+		code += R"(
+void vertex() {
+	// Turns the strip to face the camera.
+	// CUSTOM0 holds the trail's tangent and the offset from its middle.
+	if (dot(CUSTOM0.xyz, CUSTOM0.xyz) > 0.0) {
+		vec3 p = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+		p = VERTEX - p;
+		vec3 t = CUSTOM0.xyz;
+		vec3 binormal = normalize(cross(p, t));
+		vec3 normal = normalize(cross(t, binormal));
+		vec3 tangent = normalize(cross(binormal, normal));
+		VERTEX += CUSTOM0.w * binormal;
+		NORMAL = normal;
+		TANGENT = tangent;
+		BINORMAL = binormal;
+	}
+}
+)";
+	}
+	code += R"(
+void fragment() {
+	ALBEDO = COLOR.rgb;
+	ALPHA = COLOR.a;
+}
+)";
+	Ref<Shader> shader;
+	shader.instantiate();
+	shader->set_code(code);
+	Ref<ShaderMaterial> trail_material;
+	trail_material.instantiate();
+	trail_material->set_shader(shader);
+	return trail_material;
+}
+
+// Packs a direction the way the mesh stores normals.
+static uint32_t pack_trail_normal(const Vector3 &in_normal) {
+	const Vector2 encoded = in_normal.octahedron_encode();
+	const uint32_t x = uint16_t(CLAMP(encoded.x * 65535, 0, 65535));
+	const uint32_t y = uint16_t(CLAMP(encoded.y * 65535, 0, 65535));
+	return x | (y << 16);
+}
+
+static Array make_blank_trail_arrays(int in_vertex_count, bool in_billboard) {
+	PackedVector3Array vertices;
+	PackedVector3Array normals;
+	PackedColorArray colors;
+	PackedVector2Array uvs;
+	PackedInt32Array indices;
+	vertices.resize(in_vertex_count);
+	normals.resize(in_vertex_count);
+	uvs.resize(in_vertex_count);
+	colors.resize(in_vertex_count);
+	indices.resize(in_vertex_count * 4);
+	vertices.fill(Vector3());
+	normals.fill(Vector3());
+	uvs.fill(Vector2());
+	colors.fill(Color(1, 1, 1, 0));
+	indices.fill(0);
+
+	Array arrays;
+	arrays.resize(RenderingSystemEnums::ARRAY_MAX);
+	arrays[RenderingSystemEnums::ARRAY_VERTEX] = vertices;
+	arrays[RenderingSystemEnums::ARRAY_NORMAL] = normals;
+	arrays[RenderingSystemEnums::ARRAY_TEX_UV] = uvs;
+	arrays[RenderingSystemEnums::ARRAY_COLOR] = colors;
+	arrays[RenderingSystemEnums::ARRAY_INDEX] = indices;
+	if (in_billboard) {
+		PackedFloat32Array custom;
+		custom.resize(in_vertex_count * 4);
+		custom.fill(0.0);
+		arrays[RenderingSystemEnums::ARRAY_CUSTOM0] = custom;
+	}
+	return arrays;
+}
+
 Vector<Ref<ShaderMaterial>> Trail3D::get_shared_materials() {
-	Vector<Ref<ShaderMaterial>> materials;
-	materials.push_back(billboard_additive_material);
-	materials.push_back(billboard_material);
-	materials.push_back(local_additive_material);
-	materials.push_back(local_material);
-	return materials;
+	return { billboard_additive_material, billboard_material, local_additive_material, local_material };
 }
 
 void Trail3D::init_shaders() {
-	billboard_additive_shader.instantiate();
-	billboard_additive_shader->set_code(R"(
-shader_type spatial;
-render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
-
-void vertex() {
-	// Billboarding code for trails
-	// CUSTOM0 contains the tangent of the trail and the width.
-	if (dot(CUSTOM0.xyz, CUSTOM0.xyz) > 0.0) {
-		vec3 p = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-		p = VERTEX - p;
-		vec3 t = CUSTOM0.xyz;
-		vec3 binormal = normalize(cross(p, t));
-		vec3 normal = normalize(cross(t, binormal));
-		vec3 tangent = normalize(cross(binormal, normal));
-		VERTEX += CUSTOM0.w * binormal;
-		NORMAL = normal;
-		TANGENT = tangent;
-		BINORMAL = binormal;
-	}
-}
-
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a;
-}
-)");
-	billboard_shader.instantiate();
-	billboard_shader->set_code(R"(
-shader_type spatial;
-render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
-
-void vertex() {
-	// Billboarding code for trails
-	// CUSTOM0 contains the tangent of the trail and the width
-	if (dot(CUSTOM0.xyz, CUSTOM0.xyz) > 0.0) {
-		vec3 p = (inverse(MODELVIEW_MATRIX) * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
-		p = VERTEX - p;
-		vec3 t = CUSTOM0.xyz;
-		vec3 binormal = normalize(cross(p, t));
-		vec3 normal = normalize(cross(t, binormal));
-		vec3 tangent = normalize(cross(binormal, normal));
-		VERTEX += CUSTOM0.w * binormal;
-		NORMAL = normal;
-		TANGENT = tangent;
-		BINORMAL = binormal;
-	}
-}
-
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a;
-}
-)");
-	local_additive_shader.instantiate();
-	local_additive_shader->set_code(R"(
-shader_type spatial;
-render_mode blend_add, depth_draw_never, unshaded, cull_disabled;
-
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a;
-}
-)");
-	local_shader.instantiate();
-	local_shader->set_code(R"(
-shader_type spatial;
-render_mode blend_mix, depth_draw_never, unshaded, cull_disabled;
-
-void fragment() {
-	ALBEDO = COLOR.rgb;
-	ALPHA = COLOR.a;
-}
-)");
-
-	billboard_additive_material.instantiate();
-	billboard_additive_material->set_shader(billboard_additive_shader);
-	billboard_material.instantiate();
-	billboard_material->set_shader(billboard_shader);
-	local_additive_material.instantiate();
-	local_additive_material->set_shader(local_additive_shader);
-	local_material.instantiate();
-	local_material->set_shader(local_shader);
+	billboard_additive_material = make_trail_material("blend_add", true);
+	billboard_material = make_trail_material("blend_mix", true);
+	local_additive_material = make_trail_material("blend_add", false);
+	local_material = make_trail_material("blend_mix", false);
 }
 
 void Trail3D::finish_shaders() {
@@ -135,10 +129,6 @@ void Trail3D::finish_shaders() {
 	billboard_material.unref();
 	local_additive_material.unref();
 	local_material.unref();
-	billboard_shader.unref();
-	billboard_additive_shader.unref();
-	local_shader.unref();
-	local_additive_shader.unref();
 }
 
 void Trail3D::_notification(int in_what) {
@@ -149,10 +139,7 @@ void Trail3D::_notification(int in_what) {
 			RS::get_singleton()->instance_geometry_set_flag(get_instance(), RenderingSystemEnums::INSTANCE_FLAG_DRAW_NEXT_FRAME_IF_VISIBLE, true);
 		} break;
 		case NOTIFICATION_EXIT_STAGE: {
-			if (RS::get_singleton()->is_connected("frame_pre_draw", member_callable(this, &Trail3D::_process_trail))) {
-				RS::get_singleton()->disconnect("frame_pre_draw", member_callable(this, &Trail3D::_process_trail));
-			}
-
+			_disconnect_frame_pre_draw();
 		} break;
 		case NOTIFICATION_TRANSFORM_CHANGED: {
 			if (limit_mode == LIMIT_MODE_MAX_LENGTH) {
@@ -163,11 +150,37 @@ void Trail3D::_notification(int in_what) {
 	}
 }
 
-void Trail3D::set_width(float in_width_arg) {
-	width = in_width_arg;
+void Trail3D::_connect_frame_pre_draw(bool in_one_shot) {
+	const Callable process = member_callable(this, &Trail3D::_process_trail);
+	RenderingSystem *rs = RS::get_singleton();
+	if (rs->is_connected("frame_pre_draw", process)) {
+		// A queued call already covers the next frame. A standing call replaces a queued one so it is not lost after that frame.
+		if (in_one_shot) {
+			return;
+		}
+		rs->disconnect("frame_pre_draw", process);
+	}
+	rs->connect("frame_pre_draw", process, in_one_shot ? CONNECT_ONE_SHOT : 0);
+}
+
+void Trail3D::_disconnect_frame_pre_draw() {
+	const Callable process = member_callable(this, &Trail3D::_process_trail);
+	if (RS::get_singleton()->is_connected("frame_pre_draw", process)) {
+		RS::get_singleton()->disconnect("frame_pre_draw", process);
+	}
+}
+
+// A length trail may only run when the node moves, so a new look has to ask for a frame.
+void Trail3D::_request_redraw() {
+	_needs_rebuilding = true;
 	if (limit_mode == LIMIT_MODE_MAX_LENGTH) {
 		_connect_frame_pre_draw(true);
 	}
+}
+
+void Trail3D::set_width(float in_width_arg) {
+	width = in_width_arg;
+	_request_redraw();
 }
 
 float Trail3D::get_width() const {
@@ -175,7 +188,7 @@ float Trail3D::get_width() const {
 }
 
 void Trail3D::set_emitting(bool in_emitting) {
-	if (emitting != in_emitting && in_emitting) {
+	if (in_emitting && !emitting) {
 		clear();
 	}
 	emitting = in_emitting;
@@ -189,14 +202,15 @@ void Trail3D::set_width_curve(Ref<Curve> in_width_curve) {
 	if (in_width_curve == width_curve) {
 		return;
 	}
+	const Callable changed = member_callable(this, &Trail3D::rebuild);
 	if (width_curve.is_valid()) {
-		width_curve->disconnect_changed(member_callable(this, &Trail3D::rebuild));
+		width_curve->disconnect_changed(changed);
 	}
 	width_curve = in_width_curve;
 	if (width_curve.is_valid()) {
-		width_curve->connect_changed(member_callable(this, &Trail3D::rebuild));
+		width_curve->connect_changed(changed);
 	}
-	_needs_rebuilding = true;
+	_request_redraw();
 }
 
 Ref<Curve> Trail3D::get_width_curve() const {
@@ -204,10 +218,11 @@ Ref<Curve> Trail3D::get_width_curve() const {
 }
 
 void Trail3D::set_color(const Color &in_color) {
-	if (in_color != color && limit_mode == LIMIT_MODE_MAX_LENGTH) {
-		_connect_frame_pre_draw(true);
+	if (in_color == color) {
+		return;
 	}
 	color = in_color;
+	_request_redraw();
 }
 
 Color Trail3D::get_color() const {
@@ -218,18 +233,31 @@ void Trail3D::set_color_gradient(Ref<Gradient> in_color_gradient) {
 	if (in_color_gradient == color_gradient) {
 		return;
 	}
+	const Callable changed = member_callable(this, &Trail3D::rebuild);
 	if (color_gradient.is_valid()) {
-		color_gradient->disconnect_changed(member_callable(this, &Trail3D::rebuild));
+		color_gradient->disconnect_changed(changed);
 	}
 	color_gradient = in_color_gradient;
 	if (color_gradient.is_valid()) {
-		color_gradient->connect_changed(member_callable(this, &Trail3D::rebuild));
+		color_gradient->connect_changed(changed);
 	}
-	_needs_rebuilding = true;
+	_request_redraw();
 }
 
 Ref<Gradient> Trail3D::get_color_gradient() const {
 	return color_gradient;
+}
+
+Ref<ShaderMaterial> Trail3D::_get_mode_material(MaterialMode in_mode) const {
+	const bool billboard = alignment == MESH_ALIGNMENT_BILLBOARD;
+	switch (in_mode) {
+		case MATERIAL_MODE_MIX:
+			return billboard ? billboard_material : local_material;
+		case MATERIAL_MODE_ADD:
+			return billboard ? billboard_additive_material : local_additive_material;
+		default:
+			return material;
+	}
 }
 
 void Trail3D::set_material_mode(MaterialMode in_material_mode) {
@@ -238,18 +266,9 @@ void Trail3D::set_material_mode(MaterialMode in_material_mode) {
 	}
 	// The copy exists so the editor can offer the default shader for editing. At runtime it only costs a deep copy per trail.
 	if (material.is_null() && in_material_mode == MATERIAL_MODE_CUSTOM && Engine::get_singleton()->is_editor_hint()) {
-		if (material_mode == MATERIAL_MODE_ADD) {
-			if (alignment == MESH_ALIGNMENT_LOCAL) {
-				material = local_additive_material->duplicate_deep();
-			} else {
-				material = billboard_additive_material->duplicate_deep();
-			}
-		} else if (material_mode == MATERIAL_MODE_MIX) {
-			if (alignment == MESH_ALIGNMENT_LOCAL) {
-				material = local_material->duplicate_deep();
-			} else {
-				material = billboard_material->duplicate_deep();
-			}
+		const Ref<ShaderMaterial> shown = _get_mode_material(material_mode);
+		if (shown.is_valid()) {
+			material = shown->duplicate_deep();
 		}
 	}
 	material_mode = in_material_mode;
@@ -273,13 +292,19 @@ Ref<ShaderMaterial> Trail3D::get_material() const {
 	return material;
 }
 
-void Trail3D::set_mesh_alignment(MeshAlignment in_alignment) {
-	if (in_alignment != alignment) {
-		_needs_rebuilding = true;
-		alignment = in_alignment;
-		// We need to reallocate the custom vertex buffer
-		clear();
+void Trail3D::_ensure_material() {
+	if (_mesh.is_valid() && material_mode != MATERIAL_MODE_MAX) {
+		_mesh->surface_set_material(0, _get_mode_material(material_mode));
 	}
+}
+
+void Trail3D::set_mesh_alignment(MeshAlignment in_alignment) {
+	if (in_alignment == alignment) {
+		return;
+	}
+	alignment = in_alignment;
+	// Only a billboard mesh carries the custom channel, so it is made again.
+	clear();
 }
 
 Trail3D::MeshAlignment Trail3D::get_mesh_alignment() const {
@@ -288,9 +313,9 @@ Trail3D::MeshAlignment Trail3D::get_mesh_alignment() const {
 
 void Trail3D::set_tiling_mode(TilingMode in_tiling_mode) {
 	if (in_tiling_mode != tiling_mode) {
-		_needs_rebuilding = true;
+		tiling_mode = in_tiling_mode;
+		_request_redraw();
 	}
-	tiling_mode = in_tiling_mode;
 	notify_property_list_changed();
 }
 
@@ -300,9 +325,9 @@ Trail3D::TilingMode Trail3D::get_tiling_mode() const {
 
 void Trail3D::set_tiling_multiplier(float in_tiling_multiplier) {
 	if (in_tiling_multiplier != tiling_multiplier) {
-		_needs_rebuilding = true;
+		tiling_multiplier = in_tiling_multiplier;
+		_request_redraw();
 	}
-	tiling_multiplier = in_tiling_multiplier;
 }
 
 float Trail3D::get_tiling_multiplier() const {
@@ -315,31 +340,22 @@ void Trail3D::rebuild() {
 }
 
 void Trail3D::clear() {
-	points.clear();
-	normals.clear();
-	_times.clear();
-	tangents.clear();
-	_velocities.clear();
-	tiling_offset = 0.;
-	_last_vertex_count = 600;
-	_last_index_count = 0;
+	sections.clear();
+	tiling_offset = 0.0;
+	_vertex_capacity = INITIAL_VERTEX_CAPACITY;
 	_init_clear_mesh();
 	rebuild();
 }
-
-// Trail3D
 
 void Trail3D::set_limit_mode(LimitMode in_limit_mode) {
 	if (limit_mode == in_limit_mode) {
 		return;
 	}
 	limit_mode = in_limit_mode;
-	if (in_limit_mode == LIMIT_MODE_LIFETIME) {
+	if (limit_mode == LIMIT_MODE_LIFETIME) {
 		_connect_frame_pre_draw(false);
 	} else {
-		if (RS::get_singleton()->is_connected("frame_pre_draw", member_callable(this, &Trail3D::_process_trail))) {
-			RS::get_singleton()->disconnect("frame_pre_draw", member_callable(this, &Trail3D::_process_trail));
-		}
+		_disconnect_frame_pre_draw();
 	}
 	clear();
 	notify_property_list_changed();
@@ -351,9 +367,9 @@ Trail3D::LimitMode Trail3D::get_limit_mode() const {
 
 void Trail3D::set_min_section_length(real_t in_min_section_length) {
 	if (in_min_section_length != min_section_length) {
-		_needs_rebuilding = true;
+		min_section_length = in_min_section_length;
+		_request_redraw();
 	}
-	min_section_length = in_min_section_length;
 }
 
 real_t Trail3D::get_min_section_length() const {
@@ -369,7 +385,10 @@ real_t Trail3D::get_lifetime() const {
 }
 
 void Trail3D::set_max_length(real_t in_max_length) {
-	max_length = in_max_length;
+	if (in_max_length != max_length) {
+		max_length = in_max_length;
+		_request_redraw();
+	}
 }
 
 real_t Trail3D::get_max_length() const {
@@ -378,26 +397,172 @@ real_t Trail3D::get_max_length() const {
 
 void Trail3D::set_pin_uv(bool in_pin_uv) {
 	if (in_pin_uv != pin_uv) {
-		_needs_rebuilding = true;
+		pin_uv = in_pin_uv;
+		_request_redraw();
 	}
-	pin_uv = in_pin_uv;
 }
 
 bool Trail3D::get_pin_uv() const {
 	return pin_uv;
 }
 
-real_t Trail3D::_calc_current_length() const {
+real_t Trail3D::get_current_length() const {
 	real_t length = 0.0;
-	for (int i = 0; i < points.size() - 1; i++) {
-		length += points.get(i).distance_to(points.get(i + 1));
+	for (uint32_t i = 1; i < sections.size(); i++) {
+		length += sections[i - 1].position.distance_to(sections[i].position);
 	}
-
 	return length;
 }
 
-real_t Trail3D::get_current_length() const {
-	return _calc_current_length();
+void Trail3D::_process_trail() {
+	if (!is_inside_stage() || !is_ready()) {
+		return;
+	}
+	const Transform3D transform = get_global_transform_interpolated();
+	// A trail that has not left its start is two sections on one spot.
+	if (!_transform_changed && sections.size() == 2 && transform.origin.distance_squared_to(sections[1].position) <= CMP_EPSILON2) {
+		return;
+	}
+
+	const real_t delta = get_frame_delta();
+	_time += delta;
+	Head head;
+	head.position = transform.origin;
+	head.up = transform.basis.get_column(1);
+	head.forward = transform.basis.get_column(2);
+	head.speed = (get_global_position() - _previous_position).length() / MAX(delta, CMP_EPSILON);
+
+	_update_head(head, delta);
+	_extend(head);
+	if (limit_mode == LIMIT_MODE_MAX_LENGTH) {
+		_cut_to_max_length();
+	} else if (limit_mode == LIMIT_MODE_LIFETIME) {
+		_expire_sections(delta);
+	}
+	_previous_position = get_global_transform().get_origin();
+	_transform_changed = false;
+	rebuild();
+}
+
+// Keeps the first section on the node while the trail emits, and starts a trail that has none.
+void Trail3D::_update_head(const Head &in_head, real_t in_delta) {
+	if (sections.size() < 2) {
+		const Section start = { in_head.position, in_head.up, Vector3(0, 0, 1), _time, in_head.speed };
+		while (sections.size() < 2) {
+			sections.insert(0, start);
+		}
+		return;
+	}
+	Section &first = sections[0];
+	Section &second = sections[1];
+	first.time = _time;
+	if (!emitting) {
+		return;
+	}
+	first.position = in_head.position;
+	first.up = in_head.up;
+	first.speed = in_head.speed;
+
+	const Vector3 gap = in_head.position - second.position;
+	if (gap == Vector3()) {
+		const real_t speed = second.speed;
+		second = first;
+		second.speed = speed;
+		return;
+	}
+	first.tangent = alignment == MESH_ALIGNMENT_BILLBOARD ? gap.normalized() : in_head.forward;
+	if (sections.size() == 2) {
+		second.tangent = first.tangent;
+		// The node has only just left the start, so it set off in this frame.
+		if (_previous_position.is_same(second.position)) {
+			second.time = _time - in_delta;
+			second.speed = in_head.speed;
+		}
+	}
+}
+
+// Fixes a new section behind the head once the node is far enough from the last one.
+void Trail3D::_extend(const Head &in_head) {
+	const Vector3 gap = in_head.position - sections[1].position;
+	const real_t distance = gap.length();
+	// Pinned coordinates count back from the newest fixed section, so they stay put as the trail moves.
+	if (pin_uv) {
+		tiling_offset = -_last_pinned_u - min_section_length;
+	} else {
+		_last_pinned_u = -tiling_offset - min_section_length;
+	}
+
+	if (emitting && distance > min_section_length && limit_mode != LIMIT_MODE_MAX) {
+		const bool billboard = alignment == MESH_ALIGNMENT_BILLBOARD;
+		Section added = { in_head.position, in_head.up, billboard ? gap.normalized() : in_head.forward, _time, 0.0 };
+		// No time passes while the game is frozen, so there is no speed to measure.
+		const real_t elapsed = _time - sections[1].time;
+		added.speed = elapsed > 0 ? added.position.distance_to(sections[1].position) / elapsed : 0;
+		sections.insert(1, added);
+		_last_pinned_u += distance;
+		if (billboard && sections.size() > 3) {
+			sections[2].tangent = (sections[1].position - sections[3].position).normalized();
+		}
+	}
+
+	if (pin_uv) {
+		tiling_offset -= distance;
+	}
+}
+
+// Moves a section towards a newer one, turning it in step with the ground covered.
+void Trail3D::_move_towards(Section &r_section, const Section &in_target, real_t in_step) {
+	const real_t distance = r_section.position.distance_to(in_target.position);
+	if (distance <= CMP_EPSILON) {
+		r_section.position = in_target.position;
+		r_section.up = in_target.up;
+		r_section.tangent = in_target.tangent;
+		return;
+	}
+	const real_t weight = MIN(in_step / distance, real_t(1));
+	r_section.position = r_section.position.lerp(in_target.position, weight);
+	r_section.up = r_section.up.slerp(in_target.up, weight);
+	r_section.tangent = r_section.tangent.slerp(in_target.tangent, weight);
+}
+
+void Trail3D::_cut_to_max_length() {
+	real_t excess = get_current_length() - max_length;
+	while (excess > 0 && sections.size() > 1) {
+		const uint32_t last = sections.size() - 1;
+		Section &tail = sections[last];
+		const Section &next = sections[last - 1];
+		const real_t length = tail.position.distance_to(next.position);
+		if (length > excess) {
+			const real_t kept = (length - excess) / length;
+			tail.position = next.position.lerp(tail.position, kept);
+			tail.up = next.up.slerp(tail.up, kept);
+			tail.tangent = next.tangent.slerp(tail.tangent, kept);
+		} else {
+			sections.remove_at(last);
+		}
+		excess -= length;
+	}
+}
+
+// Drops sections older than the lifetime, and draws the tail in rather than cutting it off.
+void Trail3D::_expire_sections(real_t in_delta) {
+	const real_t expiry = _time - lifetime;
+	while (sections.size() > 2 && sections[sections.size() - 2].time < expiry) {
+		sections.remove_at(sections.size() - 1);
+	}
+	const uint32_t last = sections.size() - 1;
+	if (last >= 2 && sections[last].time <= expiry) {
+		const real_t step = sections[last].speed * in_delta;
+		const bool arrives = step > sections[last].position.distance_to(sections[last - 1].position);
+		_move_towards(sections[last], sections[last - 1], step);
+		if (arrives) {
+			sections.remove_at(last);
+		}
+	}
+	// The head always stays, so the second section follows it once that is too old.
+	if (sections.size() == 2 && sections[0].time - sections[1].time > lifetime) {
+		_move_towards(sections[1], sections[0], sections[1].speed * in_delta);
+	}
 }
 
 void Trail3D::_init_clear_mesh() {
@@ -405,498 +570,166 @@ void Trail3D::_init_clear_mesh() {
 		_mesh.instantiate();
 		set_base(_mesh->get_rid());
 	}
-	Array arrays;
+	const Array arrays = make_blank_trail_arrays(_vertex_capacity, alignment == MESH_ALIGNMENT_BILLBOARD);
+	constexpr uint64_t FLAGS = uint64_t(RenderingSystemEnums::ARRAY_CUSTOM_RGBA_FLOAT) << RenderingSystemEnums::ARRAY_FORMAT_CUSTOM0_SHIFT;
 
-	PackedVector3Array mesh_vertices;
-	PackedVector3Array mesh_normals;
-	PackedColorArray mesh_colors;
-	PackedVector2Array mesh_uvs;
-	PackedInt32Array mesh_indices;
-	PackedFloat32Array mesh_custom0;
-
-	mesh_vertices.resize(_last_vertex_count);
-	mesh_normals.resize(_last_vertex_count);
-	mesh_uvs.resize(_last_vertex_count);
-	mesh_colors.resize(_last_vertex_count);
-	mesh_indices.resize(_last_vertex_count * 4);
-
-	mesh_vertices.fill(Vector3(0.0, 0.0, 0.0));
-	mesh_normals.fill(Vector3(0.0, 0.0, 0.0));
-	mesh_uvs.fill(Vector2(0.0, 0.0));
-	mesh_colors.fill(Color(1.0, 1.0, 1.0, 0.0));
-	mesh_indices.fill(0);
-
-	arrays.resize(RenderingSystemEnums::ARRAY_MAX);
-	arrays[RenderingSystemEnums::ARRAY_VERTEX] = mesh_vertices;
-	arrays[RenderingSystemEnums::ARRAY_NORMAL] = mesh_normals;
-	arrays[RenderingSystemEnums::ARRAY_TEX_UV] = mesh_uvs;
-	arrays[RenderingSystemEnums::ARRAY_COLOR] = mesh_colors;
-	arrays[RenderingSystemEnums::ARRAY_INDEX] = mesh_indices;
-
-	if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-		mesh_custom0.resize(_last_vertex_count * 4);
-		mesh_custom0.fill(0.);
-		arrays[RenderingSystemEnums::ARRAY_CUSTOM0] = mesh_custom0;
-	}
-
-	RenderingSystemTypes::SurfaceData sd;
-
-	Error err = RS::get_singleton()->mesh_create_surface_data_from_arrays(&sd, RenderingSystemEnums::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), RenderingSystemEnums::ARRAY_CUSTOM_RGBA_FLOAT << RenderingSystemEnums::ARRAY_FORMAT_CUSTOM0_SHIFT);
+	RenderingSystemTypes::SurfaceData surface;
+	const Error err = RS::get_singleton()->mesh_create_surface_data_from_arrays(&surface, RenderingSystemEnums::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), FLAGS);
 	RETURN_IF_MSG(err != OK, "Trail3D failed mesh initialization. Please open a bug report");
 
-	mesh_surface_format = sd.format;
-	vertex_buffer = sd.vertex_data;
-	attribute_buffer = sd.attribute_data;
-	index_buffer = sd.index_data;
-
-	// We need to have it calculate the offset info
-	RS::get_singleton()->mesh_surface_make_offsets_from_format(sd.format | RenderingSystemEnums::ARRAY_CUSTOM_RGBA_FLOAT << RenderingSystemEnums::ARRAY_FORMAT_CUSTOM0_SHIFT, sd.vertex_count, sd.index_count, mesh_surface_offsets, vertex_stride, normal_tangent_stride, attrib_stride, skin_stride);
+	vertex_buffer = surface.vertex_data;
+	attribute_buffer = surface.attribute_data;
+	index_buffer = surface.index_data;
+	_last_index_count = 0;
+	uint32_t skin_stride = 0;
+	RS::get_singleton()->mesh_surface_make_offsets_from_format(surface.format, surface.vertex_count, surface.index_count, mesh_surface_offsets, vertex_stride, normal_tangent_stride, attrib_stride, skin_stride);
 
 	_mesh->clear_surfaces();
-	_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), RenderingSystemEnums::ARRAY_CUSTOM_RGBA_FLOAT << RenderingSystemEnums::ARRAY_FORMAT_CUSTOM0_SHIFT);
-
+	_mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays, Array(), Dictionary(), FLAGS);
 	_ensure_material();
 }
 
+void Trail3D::_grow_mesh(int in_section_count) {
+	// The indices are 16 bits wide.
+	constexpr int MAX_VERTEX_COUNT = 65536;
+	if (in_section_count * 3 > MAX_VERTEX_COUNT) {
+		PRINT_WARNING_ONCE("Vertex count for trail tried to exceed max vertex size.");
+	}
+	const int needed = MIN(in_section_count * 3, MAX_VERTEX_COUNT);
+	if (needed <= _vertex_capacity) {
+		return;
+	}
+	while (_vertex_capacity < needed) {
+		_vertex_capacity *= 2;
+	}
+	_vertex_capacity = MIN(_vertex_capacity, MAX_VERTEX_COUNT);
+	_init_clear_mesh();
+}
+
 void Trail3D::_do_rebuild() {
-	if (!_needs_rebuilding || !is_inside_stage() || !is_ready()) {
+	if (!_needs_rebuilding || !is_inside_stage() || !is_ready() || sections.size() < 2) {
 		return;
 	}
-
-	int points_count = points.size();
-
-	if (points_count < 2) {
+	const Transform3D to_global = get_global_transform_interpolated();
+	// A flattened node shows nothing, and has no inverse to place the trail with.
+	if (to_global.basis.determinant() == 0) {
 		return;
 	}
-
-	if (points_count * 3 > _last_vertex_count) {
-		while (points_count * 3 > _last_vertex_count) {
-			_last_vertex_count *= 2;
-		}
-		if (_last_vertex_count >= 65536) {
-			PRINT_WARNING("Vertex count for trail tried to exceed max vertex size.");
-		}
-		_last_vertex_count = MIN(_last_vertex_count, 65536);
-
-		_init_clear_mesh();
-
-		points_count = MIN(points_count, _last_vertex_count / 3);
-	}
-
+	_grow_mesh(int(sections.size()));
 	_needs_rebuilding = false;
 
-	uint8_t *index_write_buffer = index_buffer.ptrw();
+	const int count = MIN(int(sections.size()), _vertex_capacity / 3);
+	_write_indices(count);
+	// The sections are in world space, so a scaled node needs the full inverse.
+	const AABB bounds = _write_vertices(count, to_global.affine_inverse());
 
-	for (int i = 0; i < points_count - 1; i++) {
-		int j = i * 12;
-		uint16_t k = (uint16_t)i * 3;
-
-		uint16_t idx = k;
-
-		*(uint16_t *)&index_write_buffer[j * 2] = idx;
-		idx = k + 3;
-		*(uint16_t *)&index_write_buffer[(j + 1) * 2] = idx;
-		idx = k + 1;
-		*(uint16_t *)&index_write_buffer[(j + 2) * 2] = idx;
-		idx = k + 1;
-		*(uint16_t *)&index_write_buffer[(j + 3) * 2] = idx;
-		idx = k + 3;
-		*(uint16_t *)&index_write_buffer[(j + 4) * 2] = idx;
-		idx = k + 4;
-		*(uint16_t *)&index_write_buffer[(j + 5) * 2] = idx;
-		idx = k + 1;
-		*(uint16_t *)&index_write_buffer[(j + 6) * 2] = idx;
-		idx = k + 4;
-		*(uint16_t *)&index_write_buffer[(j + 7) * 2] = idx;
-		idx = k + 2;
-		*(uint16_t *)&index_write_buffer[(j + 8) * 2] = idx;
-		idx = k + 2;
-		*(uint16_t *)&index_write_buffer[(j + 9) * 2] = idx;
-		idx = k + 4;
-		*(uint16_t *)&index_write_buffer[(j + 10) * 2] = idx;
-		idx = k + 5;
-		*(uint16_t *)&index_write_buffer[(j + 11) * 2] = idx;
-	}
-
-	Transform3D inv_global_tf = get_global_transform_interpolated().inverse();
-
-	real_t length = _calc_current_length();
-
-	real_t dist = 0.0;
-	Vector3 min_bounds = Vector3();
-	Vector3 max_bounds = Vector3();
-	Vector3 width_bounds = Vector3(width, width, width);
-
-	uint8_t *write_vert = vertex_buffer.ptrw();
-	uint8_t *write_attrib = attribute_buffer.ptrw();
-
-	Color c = color.srgb_to_linear();
-	for (int i = 0; i < points_count; i++) {
-		int j0 = i * 3;
-		int j1 = j0 + 1;
-		int j2 = j0 + 2;
-
-		Vector3 p = points[i];
-
-		if (i > 0) {
-			dist += points[i - 1].distance_to(p);
-		}
-
-		real_t ratio = length > 0.0 ? dist / length : 0.0;
-		real_t length_uv = 0;
-
-		switch (tiling_mode) {
-			case TILING_MODE_TILE: {
-				if (pin_uv) {
-					length_uv = (dist + tiling_offset) * tiling_multiplier;
-				} else {
-					length_uv = dist * tiling_multiplier;
-				}
-			} break;
-			case TILING_MODE_STRETCH: {
-				length_uv = ratio * tiling_multiplier;
-			} break;
-			default: {
-			}
-		}
-
-		real_t half_width = width * 0.5;
-
-		if (width_curve.is_valid()) {
-			half_width *= width_curve->sample(ratio);
-		}
-
-		Vector3 tangent = tangents[i];
-
-		p = inv_global_tf.xform(p);
-		tangent = inv_global_tf.basis.xform(tangent);
-		min_bounds = min_bounds.min(p - width_bounds);
-		max_bounds = max_bounds.max(p + width_bounds);
-
-		Vector3 normal = normals[i];
-		normal = inv_global_tf.basis.xform(normal);
-		uint32_t vnormal = _encode_normal(normal);
-
-		Vector3 curve_binormal = normal.cross(tangent);
-		// we don't actually add the side offset if we're billboarding
-		real_t is_billboard = alignment == MESH_ALIGNMENT_BILLBOARD ? 0.0 : 1.0;
-		_encode_vertex(p + half_width * curve_binormal * is_billboard, j2, write_vert);
-		_encode_vertex(p, j1, write_vert);
-		_encode_vertex(p - half_width * curve_binormal * is_billboard, j0, write_vert);
-
-		_write_normal(vnormal, j2, write_vert);
-		_write_normal(vnormal, j1, write_vert);
-		_write_normal(vnormal, j0, write_vert);
-
-		_encode_uv(Vector2(length_uv, 0), j2, write_attrib);
-		_encode_uv(Vector2(length_uv, 0.5), j1, write_attrib);
-		_encode_uv(Vector2(length_uv, 1), j0, write_attrib);
-
-		if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-			Vector4 custom = Vector4();
-			custom.x = tangent.x;
-			custom.y = tangent.y;
-			custom.z = tangent.z;
-
-			custom.w = -half_width;
-			_write_custom(custom, j2, write_attrib);
-			custom.w = 0.;
-			_write_custom(custom, j1, write_attrib);
-			custom.w = half_width;
-			_write_custom(custom, j0, write_attrib);
-		}
-
-		Color local_c = c;
-		if (color_gradient.is_valid()) {
-			local_c *= color_gradient->get_color_at_offset(ratio).srgb_to_linear();
-		}
-
-		uint8_t col[4];
-		_encode_color(local_c, col);
-		_write_color(col, j2, write_attrib);
-		_write_color(col, j1, write_attrib);
-		_write_color(col, j0, write_attrib);
-	}
-
-	int current_idx_count = (points_count - 1) * 12;
-	if (current_idx_count >= _last_index_count) {
-		memset(&index_write_buffer[current_idx_count * 2], 0, (_last_vertex_count * 4 - ((points_count - 1) * 12)) * 2);
-	} else {
-		memset(&index_write_buffer[current_idx_count * 2], 0, (_last_index_count - current_idx_count) * 2);
-	}
-	_last_index_count = current_idx_count;
-
-	RID rid = _mesh->get_rid();
-
+	const RID rid = _mesh->get_rid();
 	RS::get_singleton()->mesh_surface_update_vertex_region(rid, 0, 0, vertex_buffer);
 	RS::get_singleton()->mesh_surface_update_attribute_region(rid, 0, 0, attribute_buffer);
 	RS::get_singleton()->mesh_surface_update_index_region(rid, 0, 0, index_buffer);
-
-	set_custom_aabb(AABB(min_bounds, (max_bounds - min_bounds)));
+	set_custom_aabb(bounds);
 }
 
-void Trail3D::_connect_frame_pre_draw(bool in_one_shot) {
-	const Callable process = member_callable(this, &Trail3D::_process_trail);
-	RenderingSystem *rs = RS::get_singleton();
-	if (rs->is_connected("frame_pre_draw", process)) {
-		// A queued call already covers the next frame. A standing call replaces a queued one so it is not lost after that frame.
-		if (in_one_shot) {
-			return;
-		}
-		rs->disconnect("frame_pre_draw", process);
+void Trail3D::_write_indices(int in_section_count) {
+	// Two triangles each side of the middle join a section to the next.
+	static constexpr int JOIN[12] = { 0, 3, 1, 1, 3, 4, 1, 4, 2, 2, 4, 5 };
+	uint16_t *indices = reinterpret_cast<uint16_t *>(index_buffer.ptrw());
+	const int used = (in_section_count - 1) * 12;
+	for (int i = 0; i < used; i++) {
+		indices[i] = uint16_t(i / 12 * 3 + JOIN[i % 12]);
 	}
-	rs->connect("frame_pre_draw", process, in_one_shot ? CONNECT_ONE_SHOT : 0);
+	// The triangles of a longer trail would still draw.
+	for (int i = used; i < _last_index_count; i++) {
+		indices[i] = 0;
+	}
+	_last_index_count = used;
 }
 
-void Trail3D::_process_trail() {
-	if (!is_inside_stage() || !is_ready()) {
-		return;
-	}
-
-	Transform3D tf = get_global_transform_interpolated();
-	Vector3 pos = tf.origin;
-
-	if (!_transform_changed && points.size() == 2 && pos.distance_squared_to(points[1]) <= CMP_EPSILON2) {
-		// When the two last points are close enough, we manually stack them, so their distance will always be less
-		// than CMP_EPSILON2
-		return;
-	}
-
-	Vector3 up = tf.basis.get_column(1);
-	Vector3 fw = tf.basis.get_column(2);
-	real_t delta = get_frame_delta();
-	_time += delta;
-	real_t head_velocity = (get_global_position() - _previous_position).length() / MAX(delta, CMP_EPSILON);
-
-	if (points.size() < 2) {
-		while (points.size() < 2) {
-			points.insert(0, pos);
-			normals.insert(0, up);
-			tangents.insert(0, Vector3(0.0, 0.0, 1.0));
-			if (limit_mode == LIMIT_MODE_LIFETIME) {
-				_times.insert(0, _time);
-				_velocities.insert(0, head_velocity);
-			}
-		}
-	} else {
-		if (limit_mode == LIMIT_MODE_LIFETIME) {
-			_times.write[0] = _time;
-		}
-		if (emitting) {
-			points.write[0] = pos;
-			normals.write[0] = up;
-			real_t len = (pos - points[1]).length();
-			if (len > 0.) {
-				Vector3 t;
-				if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-					t = (pos - points[1]) / len;
-				} else {
-					t = fw;
-				}
-				tangents.write[0] = t;
-				if (points.size() == 2) {
-					tangents.write[1] = t;
-					if (_previous_position.is_same(points[1]) && limit_mode == LIMIT_MODE_LIFETIME) {
-						_times.write[1] = _time - delta;
-						_velocities.write[1] = head_velocity;
-					}
-				}
-			} else {
-				tangents.write[1] = tangents[0];
-				normals.write[1] = normals[0];
-				points.write[1] = points[0];
-				if (limit_mode == LIMIT_MODE_LIFETIME) {
-					_times.write[1] = _time;
-				}
-			}
-			if (limit_mode == LIMIT_MODE_LIFETIME) {
-				_times.write[0] = _time;
-				_velocities.write[0] = head_velocity;
-			}
-		}
-	}
-
-	Vector3 leading = points.get(1);
-	Vector3 from_leading = pos - leading;
-	real_t dist_from_leading = from_leading.length();
-
-	if (pin_uv) {
-		tiling_offset = -_last_pinned_u - min_section_length;
-	} else {
-		_last_pinned_u = -tiling_offset - min_section_length;
-	}
-
-	switch (limit_mode) {
-		case LIMIT_MODE_MAX_LENGTH:
-			if (dist_from_leading > min_section_length && emitting) {
-				if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-					tangents.insert(1, (pos - points[1]).normalized());
-				} else {
-					tangents.insert(1, fw);
-				}
-				points.insert(1, pos);
-				normals.insert(1, up);
-				_last_pinned_u += dist_from_leading;
-				if (points.size() > 3 && alignment == MESH_ALIGNMENT_BILLBOARD) {
-					tangents.write[2] = (points[1] - points[3]).normalized();
-				}
-			}
-			break;
-		case LIMIT_MODE_LIFETIME:
-			if (dist_from_leading > min_section_length && emitting) {
-				if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-					tangents.insert(1, (pos - points[1]).normalized());
-				} else {
-					tangents.insert(1, fw);
-				}
-				points.insert(1, pos);
-				normals.insert(1, up);
-				_times.insert(1, _time);
-				_last_pinned_u += dist_from_leading;
-				_velocities.insert(1, (points[1] - points[2]).length() / (_times[1] - _times[2]));
-				if (points.size() > 3 && alignment == MESH_ALIGNMENT_BILLBOARD) {
-					tangents.write[2] = (points[1] - points[3]).normalized();
-				}
-			}
-			break;
+real_t Trail3D::_get_texture_u(real_t in_distance, real_t in_ratio) const {
+	switch (tiling_mode) {
+		case TILING_MODE_TILE:
+			return (pin_uv ? in_distance + tiling_offset : in_distance) * tiling_multiplier;
+		case TILING_MODE_STRETCH:
+			return in_ratio * tiling_multiplier;
 		default:
-			break;
+			return 0;
 	}
+}
 
-	if (pin_uv) {
-		tiling_offset -= dist_from_leading;
+AABB Trail3D::_write_vertices(int in_section_count, const Transform3D &in_to_local) {
+	const real_t length = get_current_length();
+	const Color base_color = color.srgb_to_linear();
+	const Vector3 margin(width, width, width);
+	AABB bounds;
+	real_t distance = 0.0;
+	for (int i = 0; i < in_section_count; i++) {
+		const Section &section = sections[i];
+		if (i > 0) {
+			distance += sections[i - 1].position.distance_to(section.position);
+		}
+		const real_t ratio = length > 0.0 ? distance / length : 0.0;
+
+		CrossSection cross;
+		cross.middle = in_to_local.xform(section.position);
+		cross.up = in_to_local.basis.xform(section.up);
+		cross.tangent = in_to_local.basis.xform(section.tangent);
+		cross.half_width = width * 0.5 * (width_curve.is_valid() ? width_curve->sample(ratio) : 1.0);
+		cross.uv = _get_texture_u(distance, ratio);
+		cross.color = base_color;
+		if (color_gradient.is_valid()) {
+			cross.color *= color_gradient->get_color_at_offset(ratio).srgb_to_linear();
+		}
+		_write_cross_section(i, cross);
+		bounds.expand_to(cross.middle - margin);
+		bounds.expand_to(cross.middle + margin);
 	}
+	return bounds;
+}
 
-	if (limit_mode == LIMIT_MODE_MAX_LENGTH) {
-		int last_index = points.size() - 1;
-		real_t total_length = 0.0;
-		for (int i = 0; i < last_index; i++) {
-			total_length += points[i].distance_to(points[i + 1]);
-		}
+// Writes the three vertices across one section: an edge, the middle and the other edge.
+void Trail3D::_write_cross_section(int in_section, const CrossSection &in_cross) {
+	const bool billboard = alignment == MESH_ALIGNMENT_BILLBOARD;
+	// The billboard shader widens the strip itself, from the custom channel.
+	const Vector3 side = billboard ? Vector3() : in_cross.up.cross(in_cross.tangent) * in_cross.half_width;
+	const uint32_t normal = pack_trail_normal(in_cross.up);
+	const Color &shade = in_cross.color;
+	const uint8_t rgba[4] = {
+		uint8_t(CLAMP(shade.r * 255.0f, 0.0f, 255.0f)),
+		uint8_t(CLAMP(shade.g * 255.0f, 0.0f, 255.0f)),
+		uint8_t(CLAMP(shade.b * 255.0f, 0.0f, 255.0f)),
+		uint8_t(CLAMP(shade.a * 255.0f, 0.0f, 255.0f)),
+	};
+	uint8_t *vertices = vertex_buffer.ptrw();
+	uint8_t *attributes = attribute_buffer.ptrw();
 
-		real_t extra_length = total_length - max_length;
+	for (int i = 0; i < 3; i++) {
+		const int across = i - 1;
+		const int index = in_section * 3 + i;
+		const Vector3 position = in_cross.middle + side * across;
+		const float xyz[3] = { float(position.x), float(position.y), float(position.z) };
+		memcpy(vertices + mesh_surface_offsets[RenderingSystemEnums::ARRAY_VERTEX] + index * vertex_stride, xyz, sizeof(xyz));
+		memcpy(vertices + mesh_surface_offsets[RenderingSystemEnums::ARRAY_NORMAL] + index * normal_tangent_stride, &normal, sizeof(normal));
 
-		while (extra_length > 0 && points.size() > 1) {
-			Vector3 last_point = points[last_index];
-			Vector3 second_last_point = points[last_index - 1];
-			real_t last_section_length = last_point.distance_to(second_last_point);
-			if (last_section_length > extra_length) {
-				real_t shortened_section_length = last_section_length - extra_length;
-				real_t ratio = (shortened_section_length / last_section_length);
-				points.write[last_index] = second_last_point + (last_point - second_last_point) * ratio;
-				tangents.write[last_index] = tangents[last_index - 1].slerp(tangents[last_index], ratio);
-				normals.write[last_index] = normals[last_index - 1].slerp(normals[last_index], ratio);
-			} else {
-				points.remove_at(last_index);
-				normals.remove_at(last_index);
-				tangents.remove_at(last_index);
-				last_index -= 1;
-			}
-			extra_length -= last_section_length;
-		}
-
-	} else if (limit_mode == LIMIT_MODE_LIFETIME) {
-		// ATTEMPTS: 12
-		// Add +1 to this counter for every failed attempt to improve this code
-		int last_index = _times.size() - 1;
-		real_t second_last_time = _times.get(last_index - 1);
-		while ((second_last_time < _time - lifetime) && points.size() > 2) {
-			points.remove_at(last_index);
-			normals.remove_at(last_index);
-			tangents.remove_at(last_index);
-			_times.remove_at(last_index);
-			_velocities.remove_at(last_index);
-			last_index -= 1;
-			second_last_time = _times.get(last_index - 1);
-		}
-
-		real_t last_time = _times[last_index];
-		if (last_time <= _time - lifetime && points.size() > 2) {
-			Vector3 dir = points[last_index - 1] - points[last_index];
-			real_t distance = dir.length();
-			real_t speed_distance = _velocities[last_index] * delta;
-
-			if (distance > 0.) {
-				points.write[last_index] += dir / distance * MIN(distance, speed_distance);
-				real_t time_until_touch = speed_distance / _velocities[last_index];
-				tangents.write[last_index] = tangents[last_index].slerp(tangents[last_index - 1], MIN(delta / time_until_touch, 1.));
-				normals.write[last_index] = normals[last_index].slerp(normals[last_index - 1], MIN(delta / time_until_touch, 1.));
-			}
-			if (speed_distance > distance) {
-				points.remove_at(last_index);
-				normals.remove_at(last_index);
-				tangents.remove_at(last_index);
-				_times.remove_at(last_index);
-				_velocities.remove_at(last_index);
-			}
-		}
-		{
-			// Handle this special case, since point zero isn't a "real" pinned point
-			Vector3 dir = points[0] - points[1];
-			real_t distance = dir.length();
-			if (points.size() == 2 && _times[0] - _times[1] > lifetime) {
-				if (distance > CMP_EPSILON) {
-					real_t speed_distance = _velocities[1] * delta;
-					real_t time_until_touch = speed_distance / _velocities[last_index];
-					tangents.write[last_index] = tangents[last_index].slerp(tangents[last_index - 1], MIN(delta / time_until_touch, 1.));
-					normals.write[last_index] = normals[last_index].slerp(normals[last_index - 1], MIN(delta / time_until_touch, 1.));
-					points.write[1] += dir / distance * MIN(distance, speed_distance);
-				} else {
-					points.write[1] = points[0];
-					tangents.write[1] = tangents[0];
-					normals.write[1] = normals[0];
-				}
-			}
+		uint8_t *attribute = attributes + index * attrib_stride;
+		const float uv[2] = { float(in_cross.uv), 0.5f - 0.5f * float(across) };
+		memcpy(attribute + mesh_surface_offsets[RenderingSystemEnums::ARRAY_TEX_UV], uv, sizeof(uv));
+		memcpy(attribute + mesh_surface_offsets[RenderingSystemEnums::ARRAY_COLOR], rgba, sizeof(rgba));
+		if (billboard) {
+			const float custom[4] = { float(in_cross.tangent.x), float(in_cross.tangent.y), float(in_cross.tangent.z), float(-across * in_cross.half_width) };
+			memcpy(attribute + mesh_surface_offsets[RenderingSystemEnums::ARRAY_CUSTOM0], custom, sizeof(custom));
 		}
 	}
-	_previous_position = get_global_transform().get_origin();
-	_transform_changed = false;
-	rebuild();
 }
 
 void Trail3D::_validate_property(PropertyInfo &in_property) const {
-	if (in_property.name == "material" && material_mode != MATERIAL_MODE_CUSTOM) {
-		in_property.usage = PROPERTY_USAGE_NONE;
-	} else if (in_property.name == "lifetime" && limit_mode == LIMIT_MODE_MAX_LENGTH) {
-		in_property.usage = PROPERTY_USAGE_NONE;
-	} else if (in_property.name == "max_length" && limit_mode == LIMIT_MODE_LIFETIME) {
-		in_property.usage = PROPERTY_USAGE_NONE;
-	} else if (in_property.name == "pin_uv" && tiling_mode == TILING_MODE_STRETCH) {
+	const StringName &name = in_property.name;
+	const bool hidden = (name == "material" && material_mode != MATERIAL_MODE_CUSTOM) ||
+			(name == "lifetime" && limit_mode == LIMIT_MODE_MAX_LENGTH) ||
+			(name == "max_length" && limit_mode == LIMIT_MODE_LIFETIME) ||
+			(name == "pin_uv" && tiling_mode == TILING_MODE_STRETCH);
+	if (hidden) {
 		in_property.usage = PROPERTY_USAGE_NONE;
 	}
-}
-
-void Trail3D::_ensure_material() {
-	if (!_mesh.is_valid()) {
-		return;
-	}
-	switch (material_mode) {
-		case MATERIAL_MODE_ADD: {
-			if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-				_mesh->surface_set_material(0, billboard_additive_material);
-			} else {
-				_mesh->surface_set_material(0, local_additive_material);
-			}
-
-		} break;
-		case MATERIAL_MODE_MIX: {
-			if (alignment == MESH_ALIGNMENT_BILLBOARD) {
-				_mesh->surface_set_material(0, billboard_material);
-			} else {
-				_mesh->surface_set_material(0, local_material);
-			}
-		} break;
-		case MATERIAL_MODE_CUSTOM: {
-			_mesh->surface_set_material(0, material);
-		} break;
-		case MATERIAL_MODE_MAX: {
-		} break;
-	}
-}
-
-PackedStringArray Trail3D::get_configuration_warnings() const {
-	PackedStringArray warnings = LineBase3D::get_configuration_warnings();
-	return warnings;
 }
 
 void Trail3D::register_members() {
@@ -927,11 +760,8 @@ void Trail3D::register_members() {
 
 	ClassRegistry::bind_method(D_METHOD("clear"), &Trail3D::clear);
 
-	// Beam and Trail
 	ClassRegistry::bind_method(D_METHOD("set_min_section_length", "min_section_length"), &Trail3D::set_min_section_length);
 	ClassRegistry::bind_method(D_METHOD("get_min_section_length"), &Trail3D::get_min_section_length);
-
-	// Trail
 
 	ClassRegistry::bind_method(D_METHOD("set_limit_mode", "limit_mode"), &Trail3D::set_limit_mode);
 	ClassRegistry::bind_method(D_METHOD("get_limit_mode"), &Trail3D::get_limit_mode);
@@ -970,47 +800,4 @@ void Trail3D::register_members() {
 
 Trail3D::Trail3D() {
 	_init_clear_mesh();
-}
-
-void Trail3D::_encode_vertex(const Vector3 &in_vertex, int in_index, uint8_t *out_buffer_arg) {
-	ASSERT_IN_DEV_BUILD((in_index * vertex_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_VERTEX] + 12) <= vertex_buffer.size());
-	float v_vertex[3] = { (float)in_vertex.x, (float)in_vertex.y, (float)in_vertex.z };
-	memcpy(&out_buffer_arg[in_index * vertex_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_VERTEX]], &v_vertex, sizeof(float) * 3);
-}
-
-void Trail3D::_write_normal(const uint32_t in_normal, int in_index, uint8_t *out_buffer_arg) {
-	ASSERT_IN_DEV_BUILD((in_index * normal_tangent_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_NORMAL] + 4) <= vertex_buffer.size());
-	memcpy(&out_buffer_arg[in_index * normal_tangent_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_NORMAL]], &in_normal, 4);
-}
-
-void Trail3D::_write_custom(const Vector4 in_custom, int in_index, uint8_t *out_buffer_arg) {
-	ASSERT_IN_DEV_BUILD((in_index * attrib_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_CUSTOM0] + 16) <= attribute_buffer.size());
-	float v_custom[4] = { (float)in_custom.x, (float)in_custom.y, (float)in_custom.z, (float)in_custom.w };
-	memcpy(&out_buffer_arg[in_index * attrib_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_CUSTOM0]], &v_custom, sizeof(float) * 4);
-}
-
-uint32_t Trail3D::_encode_normal(const Vector3 &in_normal) {
-	uint32_t v_normal = 0;
-	Vector2 res = in_normal.octahedron_encode();
-	v_normal |= (uint16_t)CLAMP(res.x * 65535, 0, 65535);
-	v_normal |= (uint16_t)CLAMP(res.y * 65535, 0, 65535) << 16;
-	return v_normal;
-}
-
-void Trail3D::_encode_uv(const Vector2 &in_uv, int in_index, uint8_t *out_buffer_arg) {
-	ASSERT_IN_DEV_BUILD((in_index * attrib_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_TEX_UV] + 8) <= attribute_buffer.size());
-	float v_uv[2] = { (float)in_uv.x, (float)in_uv.y };
-	memcpy(&out_buffer_arg[in_index * attrib_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_TEX_UV]], v_uv, 8);
-}
-
-void Trail3D::_encode_color(const Color &in_color, uint8_t *out_color_arg) {
-	out_color_arg[0] = uint8_t(CLAMP(in_color.r * 255.0f, 0.0f, 255.0f));
-	out_color_arg[1] = uint8_t(CLAMP(in_color.g * 255.0f, 0.0f, 255.0f));
-	out_color_arg[2] = uint8_t(CLAMP(in_color.b * 255.0f, 0.0f, 255.0f));
-	out_color_arg[3] = uint8_t(CLAMP(in_color.a * 255.0f, 0.0f, 255.0f));
-}
-
-void Trail3D::_write_color(uint8_t *in_color, int in_index, uint8_t *out_buffer_arg) {
-	ASSERT_IN_DEV_BUILD((in_index * attrib_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_COLOR] + 4) <= attribute_buffer.size());
-	memcpy(&out_buffer_arg[in_index * attrib_stride + mesh_surface_offsets[RenderingSystemEnums::ARRAY_COLOR]], in_color, 4);
 }
