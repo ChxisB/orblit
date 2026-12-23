@@ -36,6 +36,9 @@ class ImporterMesh : public Resource {
 		String name;
 		uint64_t flags = 0;
 
+		Array blend_shape_arrays() const;
+		Dictionary lod_dictionary() const;
+
 		struct LODComparator {
 			_FORCE_INLINE_ bool operator()(const LOD &l, const LOD &r) const {
 				return l.distance < r.distance;
@@ -51,6 +54,11 @@ class ImporterMesh : public Resource {
 	Ref<ImporterMesh> shadow_mesh;
 
 	Size2i lightmap_size_hint;
+
+	static void _optimize_surface(Surface &r_surface);
+	bool _generate_surface_lods(Surface &r_surface, const PackedInt32Array &in_indices, const LocalVector<Transform3D> &in_bones, float in_min_normal_dot);
+	bool _add_shadow_surface(const Surface &in_surface);
+	void _append_to_mesh(const Surface &in_surface);
 
 protected:
 	void _set_data(const Dictionary &in_data_arg);

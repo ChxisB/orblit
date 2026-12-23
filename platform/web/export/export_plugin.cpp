@@ -50,6 +50,7 @@ Error EditorExportPlatformWeb::_extract_template(const String &in_template, cons
 		if (file.ends_with("/")) {
 			continue;
 		}
+		CONTINUE_IF_MSG(orblit_unzip_name_escapes(file), vformat("Skipping \"%s\": the name leads outside the target folder.", file));
 
 		// Skip service worker and offline page if not exporting pwa.
 		if (!pwa && (file == "orblit.service.worker.js" || file == "orblit.offline.html")) {
