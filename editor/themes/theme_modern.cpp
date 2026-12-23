@@ -1053,6 +1053,52 @@ static void _shape_layers(const Ref<EditorTheme> &in_theme, const EditorPalette 
 	_set_label_look(in_theme, "EditorLayerNote", in_palette.text_soft, "main", 12);
 }
 
+// The Files dock has a path pill, an accent button for new things and a badge in its foot.
+static void _shape_files(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	in_theme->set_type_variation("PathCrumbs", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "PathCrumbs", _box(in_palette.field, in_palette.line, _capsule_radius(), 4));
+	const Ref<StyleBoxFlat> crumb = _box(in_palette.accent_tint_fill, in_palette.accent_tint_edge, _capsule_radius(), 8);
+	in_theme->set_type_variation("PathCrumbCurrent", "Button");
+	_set_button_states(in_theme, "PathCrumbCurrent", crumb, crumb, crumb);
+
+	const Ref<StyleBoxFlat> accent = _box(in_palette.accent, clear, _capsule_radius(), 12);
+	const Ref<StyleBoxFlat> lit = _box(in_palette.accent.lightened(0.12), clear, _capsule_radius(), 12);
+	in_theme->set_type_variation("FilesNewButton", "Button");
+	_set_button_states(in_theme, "FilesNewButton", accent, lit, lit);
+	_set_color_set(in_theme, "FilesNewButton", { "font_color", "font_hover_color", "font_pressed_color", "font_hover_pressed_color", "font_focus_color", "icon_normal_color", "icon_hover_color", "icon_pressed_color", "icon_hover_pressed_color", "icon_focus_color" }, in_palette.window);
+
+	in_theme->set_type_variation("FootBadge", "PanelContainer");
+	in_theme->set_stylebox(SCENE_NAME(panel), "FootBadge", _box(in_palette.accent, clear, EDSCALE_RND(EditorMetrics::ITEM_RADIUS), 8));
+	in_theme->set_color("icon_color", "FootBadge", in_palette.window);
+}
+
+// Each file in the grid is a rounded tile. The picked one has an accent edge and a filled name.
+static void _shape_file_tiles(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
+	const Color clear(0, 0, 0, 0);
+	const int radius = EDSCALE_RND(EditorMetrics::ROW_RADIUS);
+	in_theme->set_type_variation("FileTiles", "ItemListSecondary");
+	in_theme->set_stylebox("tile", "FileTiles", _box(in_palette.raised, clear, radius, 0));
+	const Ref<StyleBoxFlat> picked = _box(in_palette.raised, in_palette.accent, radius, 0);
+	picked->set_border_width_all(EDSCALE_RND(2));
+	in_theme->set_stylebox("tile_selected", "FileTiles", picked);
+	in_theme->set_stylebox("name_selected", "FileTiles", _box(in_palette.accent, clear, _capsule_radius(), 0));
+	in_theme->set_stylebox("badge", "FileTiles", _box(in_palette.window, clear, _capsule_radius(), 0));
+
+	// The tile and the name show what is picked, so the row behind them stays clear.
+	Ref<StyleBoxEmpty> none;
+	none.instantiate();
+	for (const char *state : { "selected", "selected_focus", "hovered_selected", "hovered_selected_focus" }) {
+		in_theme->set_stylebox(state, "FileTiles", none);
+	}
+	// The keyboard still needs to show where it is. A mouse click already shows on the tile.
+	in_theme->set_stylebox("cursor", "FileTiles", _box(clear, in_palette.control_edge_lit, radius, 0));
+	in_theme->set_stylebox("cursor_unfocused", "FileTiles", none);
+	_set_color_set(in_theme, "FileTiles", { "font_selected_color", "font_hovered_selected_color" }, in_palette.window);
+	in_theme->set_constant("icon_margin", "FileTiles", EDSCALE_RND(8));
+	in_theme->set_constant("v_separation", "FileTiles", EDSCALE_RND(8));
+}
+
 // A slider is a thin capsule, filled with the accent up to a round knob.
 static void _shape_sliders(const Ref<EditorTheme> &in_theme, const EditorPalette &in_palette) {
 	const Ref<StyleBoxFlat> fill = _box(in_palette.accent, Color(0, 0, 0, 0), _capsule_radius(), 0);
@@ -4005,6 +4051,8 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		_shape_inspector(in_theme, *in_config.palette);
 		_shape_inspector_cards(in_theme, *in_config.palette);
 		_shape_layers(in_theme, *in_config.palette);
+		_shape_files(in_theme, *in_config.palette);
+		_shape_file_tiles(in_theme, *in_config.palette);
 		_shape_sliders(in_theme, *in_config.palette);
 		_shape_progress(in_theme, *in_config.palette);
 		for (const char *type : MODERN_CAPSULE_TYPES) {

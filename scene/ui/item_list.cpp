@@ -1470,14 +1470,8 @@ void ItemList::_draw_item(const DrawFrame &in_frame, int in_idx_arg, const Rect2
 		draw_style_box(style, background);
 	}
 
-	Size2 icon_size;
-	if (item.icon.is_valid()) {
-		icon_size = _shown_icon_size(item);
-		_draw_item_icon(in_frame, item, icon_size);
-	}
-	if (item.tag_icon.is_valid()) {
-		_draw_tag_icon(in_frame, item);
-	}
+	const Size2 icon_size = item.icon.is_valid() ? _shown_icon_size(item) : Size2();
+	_draw_item_art(in_frame, in_idx_arg, icon_size);
 	if (!item.text.is_empty()) {
 		_draw_item_text(in_frame, in_idx_arg, icon_size);
 	}
@@ -1525,7 +1519,47 @@ Size2 ItemList::_shown_icon_size(const Item &in_item) const {
 	return in_item.get_icon_size() * icon_scale;
 }
 
-Rect2 ItemList::_icon_target(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size) const {
+// The icon and its tag. A grid lets a subclass draw around them.
+void ItemList::_draw_item_art(const DrawFrame &in_frame, int in_idx_arg, const Size2 &in_icon_size) {
+	const Item &item = items[in_idx_arg];
+	const bool grid = icon_mode == ICON_MODE_TOP;
+	const ItemTile tile = grid ? _item_tile(in_frame, in_idx_arg, in_icon_size) : ItemTile();
+	if (grid) {
+		_draw_tile_backdrop(tile);
+	}
+	if (item.icon.is_valid()) {
+		_draw_item_icon(in_frame, item, in_icon_size);
+	}
+	if (!item.tag_icon.is_valid()) {
+		return;
+	}
+	if (grid) {
+		_draw_tile_badge(tile, item.tag_icon, _tag_target(in_frame, item));
+	} else {
+		draw_texture_rect(item.tag_icon, _tag_target(in_frame, item));
+	}
+}
+
+ItemList::ItemTile ItemList::_item_tile(const DrawFrame &in_frame, int in_idx_arg, const Size2 &in_icon_size) const {
+	const Item &item = items[in_idx_arg];
+	ItemTile tile;
+	tile.index = in_idx_arg;
+	tile.icon_box = _icon_box(in_frame, item, in_icon_size);
+	tile.label_box = _label_box_below(in_frame, item, _label_offset(item, in_icon_size));
+	if (in_frame.rtl) {
+		tile.icon_box = _mirrored(in_frame, tile.icon_box);
+		tile.label_box = _mirrored(in_frame, tile.label_box);
+	}
+	return tile;
+}
+
+Rect2 ItemList::_mirrored(const DrawFrame &in_frame, Rect2 in_rect) const {
+	in_rect.position.x = in_frame.size.width - in_rect.position.x - in_rect.size.x;
+	return in_rect;
+}
+
+// The space an icon has, before the texture is fitted into it.
+Rect2 ItemList::_icon_box(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size) const {
 	Point2 position = in_item.rect_cache.position + in_frame.origin;
 	if (icon_mode == ICON_MODE_TOP) {
 		position.y += MAX(theme_cache.v_separation, 0) / 2;
@@ -1534,8 +1568,11 @@ Rect2 ItemList::_icon_target(const DrawFrame &in_frame, const Item &in_item, con
 		position.x += MAX(theme_cache.h_separation, 0) / 2;
 		position.y += Math::floor((in_item.rect_cache.size.height - in_icon_size.height) / 2);
 	}
+	return Rect2(position, in_icon_size);
+}
 
-	Rect2 target(position, in_icon_size);
+Rect2 ItemList::_icon_target(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size) const {
+	Rect2 target = _icon_box(in_frame, in_item, in_icon_size);
 	// A fixed size is a box, and the texture keeps its shape inside it.
 	if (fixed_icon_size.x > 0 && fixed_icon_size.y > 0) {
 		const Rect2 fitted = _fit_inside(in_item.get_icon_size() * icon_scale, in_icon_size);
@@ -1546,10 +1583,7 @@ Rect2 ItemList::_icon_target(const DrawFrame &in_frame, const Item &in_item, con
 	if (in_item.icon_transposed) {
 		target.size = Size2(target.size.y, target.size.x);
 	}
-	if (in_frame.rtl) {
-		target.position.x = in_frame.size.width - target.position.x - target.size.x;
-	}
-	return target;
+	return in_frame.rtl ? _mirrored(in_frame, target) : target;
 }
 
 void ItemList::_draw_item_icon(const DrawFrame &in_frame, const Item &in_item, const Size2 &in_icon_size) {
@@ -1562,29 +1596,19 @@ void ItemList::_draw_item_icon(const DrawFrame &in_frame, const Item &in_item, c
 	draw_texture_rect_region(in_item.icon, _icon_target(in_frame, in_item, in_icon_size), source, tint, in_item.icon_transposed);
 }
 
-void ItemList::_draw_tag_icon(const DrawFrame &in_frame, const Item &in_item) {
+Rect2 ItemList::_tag_target(const DrawFrame &in_frame, const Item &in_item) const {
 	const bool fixed = fixed_tag_icon_size.x > 0 && fixed_tag_icon_size.y > 0;
 	const Size2 size = fixed ? fixed_tag_icon_size : in_item.tag_icon->get_size();
 	Point2 position = in_item.rect_cache.position + in_frame.origin;
 	position.x += MAX(theme_cache.h_separation, 0) / 2;
 	position.y += MAX(theme_cache.v_separation, 0) / 2;
-	if (in_frame.rtl) {
-		position.x = in_frame.size.width - position.x - size.x;
-	}
-	draw_texture_rect(in_item.tag_icon, Rect2(position, size));
+	const Rect2 target(position, size);
+	return in_frame.rtl ? _mirrored(in_frame, target) : target;
 }
 
 void ItemList::_draw_item_text(const DrawFrame &in_frame, int in_idx_arg, const Size2 &in_icon_size) {
 	const Item &item = items[in_idx_arg];
-	// The label starts past the icon: under it, or beside it.
-	Vector2 offset;
-	if (item.icon.is_valid()) {
-		if (icon_mode == ICON_MODE_TOP) {
-			offset.y = in_icon_size.height + theme_cache.icon_margin;
-		} else {
-			offset.x = in_icon_size.width + theme_cache.icon_margin;
-		}
-	}
+	const Vector2 offset = _label_offset(item, in_icon_size);
 	if (_wraps_text()) {
 		_draw_text_below_icon(in_frame, item, offset, _item_text_color(in_idx_arg));
 	} else {
@@ -1592,10 +1616,20 @@ void ItemList::_draw_item_text(const DrawFrame &in_frame, int in_idx_arg, const 
 	}
 }
 
-void ItemList::_draw_text_below_icon(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset, const Color &in_color) {
+// The label starts past the icon: under it, or beside it.
+Vector2 ItemList::_label_offset(const Item &in_item, const Size2 &in_icon_size) const {
+	if (!in_item.icon.is_valid()) {
+		return Vector2();
+	}
+	if (icon_mode == ICON_MODE_TOP) {
+		return Vector2(0, in_icon_size.height + theme_cache.icon_margin);
+	}
+	return Vector2(in_icon_size.width + theme_cache.icon_margin, 0);
+}
+
+Rect2 ItemList::_label_box_below(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset) const {
 	in_offset.y += MAX(theme_cache.v_separation, 0) / 2;
 	in_offset.x += MAX(theme_cache.h_separation, 0) / 2;
-	in_item.text_buf->set_alignment(HORIZONTAL_ALIGNMENT_CENTER);
 
 	float width = in_item.rect_cache.size.width - in_offset.x * 2;
 	if (wraparound_items && width + in_offset.x > in_frame.item_width) {
@@ -1606,11 +1640,17 @@ void ItemList::_draw_text_below_icon(const DrawFrame &in_frame, const Item &in_i
 
 	in_offset += in_frame.origin;
 	in_offset += in_item.rect_cache.position;
+	return Rect2(in_offset, Size2(width, in_item.text_buf->get_size().y));
+}
+
+void ItemList::_draw_text_below_icon(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset, const Color &in_color) {
+	in_item.text_buf->set_alignment(HORIZONTAL_ALIGNMENT_CENTER);
+	Rect2 box = _label_box_below(in_frame, in_item, in_offset);
 	if (in_frame.rtl) {
-		in_offset.x = in_frame.size.width - in_offset.x - width;
+		box = _mirrored(in_frame, box);
 	}
-	_draw_text_outline(in_item, in_offset);
-	in_item.text_buf->draw(get_canvas_item(), in_offset, in_color);
+	_draw_text_outline(in_item, box.position);
+	in_item.text_buf->draw(get_canvas_item(), box.position, in_color);
 }
 
 void ItemList::_draw_text_beside_icon(const DrawFrame &in_frame, const Item &in_item, Vector2 in_offset, const Size2 &in_icon_size, const Color &in_color) {
