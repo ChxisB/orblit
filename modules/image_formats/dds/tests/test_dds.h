@@ -176,4 +176,15 @@ TEST_CASE("[Stage][DDSSaver] Save DDS - Save valid uncompressed image") {
 	CHECK(rms == 0.0f);
 	TestProjectSettingsInternalsAccessor::resource_path() = old_resource_path;
 }
+
+TEST_CASE("[DDSSaver] A save that fails leaves the old file alone") {
+	const String path = TestUtils::get_temp_path("kept.dds");
+	FileAccess::open(path, FileAccess::WRITE)->store_string("old bytes");
+	const Ref<Image> image = Image::create_empty(4, 4, false, Image::FORMAT_ETC2_RGB8);
+	MUTE_ERROR_PRINTING
+	const Error error = save_dds(path, image);
+	UNMUTE_ERROR_PRINTING
+	CHECK(error != OK);
+	CHECK(FileAccess::get_file_as_string(path) == "old bytes");
+}
 } //namespace TestDDS
