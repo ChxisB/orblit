@@ -7275,7 +7275,7 @@ Entity3DEditorViewport::Entity3DEditorViewport(Entity3DEditor *in_spatial_editor
 	tooltip_panel->set_autowrap_mode(TextSystem::AUTOWRAP_OFF);
 	tooltip_panel->set_anchors_and_offsets_preset(LayoutPreset::PRESET_TOP_LEFT);
 	tooltip_panel->add_theme_color_override(SCENE_NAME(font_color), Color(0.8f, 0.8f, 0.8f, 1));
-	tooltip_panel->add_theme_constant_override("paragraph_separation", 5);
+	tooltip_panel->add_theme_constant_override("paragraph_separation", 4);
 
 	frame_time_gradient = heap_new(Gradient);
 	// The color is set when the theme changes.

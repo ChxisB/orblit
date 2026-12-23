@@ -84,8 +84,8 @@ EditorQuickOpenDialog::EditorQuickOpenDialog() {
 	{
 		// Search bar
 		MarginContainer *mc = heap_new(MarginContainer);
-		mc->add_theme_constant_override("margin_top", 6);
-		mc->add_theme_constant_override("margin_bottom", 6);
+		mc->add_theme_constant_override("margin_top", 8);
+		mc->add_theme_constant_override("margin_bottom", 8);
 		mc->add_theme_constant_override("margin_left", 1);
 		mc->add_theme_constant_override("margin_right", 1);
 		vbc->add_child(mc);
@@ -404,7 +404,7 @@ QuickOpenResultContainer::QuickOpenResultContainer() {
 		HBoxContainer *bottom_bar = heap_new(HBoxContainer);
 		bottom_bar->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 		bottom_bar->set_alignment(ALIGNMENT_END);
-		bottom_bar->add_theme_constant_override("separation", 3);
+		bottom_bar->add_theme_constant_override("separation", 4);
 		add_child(bottom_bar);
 
 		instant_preview_toggle = heap_new(CheckButton);
@@ -1288,8 +1288,8 @@ static Vector2i _get_name_interval(const Vector2i &in_interval, int in_dir_index
 
 QuickOpenResultListItem::QuickOpenResultListItem() {
 	set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	add_theme_constant_override("margin_left", 6 * EDSCALE);
-	add_theme_constant_override("margin_right", 6 * EDSCALE);
+	add_theme_constant_override("margin_left", 8 * EDSCALE);
+	add_theme_constant_override("margin_right", 8 * EDSCALE);
 
 	hbc = heap_new(HBoxContainer);
 	hbc->add_theme_constant_override(CACHED_NAME("separation"), 4 * EDSCALE);
@@ -1306,7 +1306,7 @@ QuickOpenResultListItem::QuickOpenResultListItem() {
 	hbc->add_child(thumbnail);
 
 	text_container = heap_new(VBoxContainer);
-	text_container->add_theme_constant_override(CACHED_NAME("separation"), -7 * EDSCALE);
+	text_container->add_theme_constant_override(CACHED_NAME("separation"), -8 * EDSCALE);
 	text_container->set_h_size_flags(Control::SIZE_EXPAND_FILL);
 	text_container->set_v_size_flags(Control::SIZE_FILL);
 	hbc->add_child(text_container);
@@ -1371,7 +1371,7 @@ void QuickOpenResultListItem::_notification(int in_what) {
 
 QuickOpenResultGridItem::QuickOpenResultGridItem() {
 	set_custom_minimum_size(Size2i(120 * EDSCALE, 0));
-	add_theme_constant_override("margin_top", 6 * EDSCALE);
+	add_theme_constant_override("margin_top", 8 * EDSCALE);
 	add_theme_constant_override("margin_left", 2 * EDSCALE);
 	add_theme_constant_override("margin_right", 2 * EDSCALE);
 

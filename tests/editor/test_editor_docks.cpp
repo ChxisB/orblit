@@ -26,7 +26,7 @@ TEST_CASE("[Editor][EditorDocks] The drop hint is as round as the dock islands")
 		const Ref<EditorTheme> theme = EditorThemeManager::generate_theme();
 
 		const int radius = theme->get_constant("island_radius", EditorStringName(Editor));
-		CHECK_MESSAGE(radius == EDSCALE_RND(12), name);
+		CHECK_MESSAGE(radius == EDSCALE_RND(20), name);
 
 		const Ref<StyleBoxFlat> tab_bar = theme->get_stylebox("tabbar_background", "TabContainer");
 		const Ref<StyleBoxFlat> panel = theme->get_stylebox(SCENE_NAME(panel), "TabContainer");
@@ -64,8 +64,8 @@ TEST_CASE("[Editor][EditorDocks] A tab is text over a rule with an accent rule u
 			CHECK_MESSAGE(idle->get_border_width(SIDE_BOTTOM) == 0, type);
 			CHECK_MESSAGE(hover->get_bg_color() == palette->raised, type);
 			for (const Ref<StyleBoxFlat> &tab : { open, idle, hover }) {
-				CHECK_MESSAGE(tab->get_content_margin(SIDE_LEFT) == EDSCALE_RND(10), type);
-				CHECK_MESSAGE(tab->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(10), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_LEFT) == EDSCALE_RND(8), type);
+				CHECK_MESSAGE(tab->get_content_margin(SIDE_RIGHT) == EDSCALE_RND(8), type);
 				CHECK_MESSAGE(tab->get_content_margin(SIDE_TOP) == EDSCALE_RND(8), type);
 				CHECK_MESSAGE(tab->get_content_margin(SIDE_BOTTOM) == EDSCALE_RND(8), type);
 			}

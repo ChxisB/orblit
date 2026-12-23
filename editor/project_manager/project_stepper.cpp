@@ -57,7 +57,7 @@ ProjectStepper::State ProjectStepper::get_state(int in_step_arg) const {
 
 ProjectStepper::ProjectStepper(const PackedStringArray &in_names) {
 	RETURN_IF_MSG(in_names.is_empty(), "A stepper needs at least one step.");
-	add_theme_constant_override("separation", EDSCALE_RND(10));
+	add_theme_constant_override("separation", EDSCALE_RND(8));
 
 	for (int i = 0; i < in_names.size(); i++) {
 		Button *marker = heap_new(Button);

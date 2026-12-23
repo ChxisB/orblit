@@ -3985,7 +3985,7 @@ void fragment() {
 		sun_angle_azimuth->connect(SCENE_NAME(value_changed), member_callable(this, &Entity3DEditor::_sun_direction_set_azimuth));
 		sun_angle_azimuth_vbox->add_child(sun_angle_azimuth);
 		sun_angle_hbox->add_child(sun_angle_azimuth_vbox);
-		sun_angle_hbox->add_theme_constant_override("separation", 10);
+		sun_angle_hbox->add_theme_constant_override("separation", 8);
 		sun_vb->add_child(sun_angle_hbox);
 
 		sun_color = heap_new(ColorPickerButton);
@@ -4125,7 +4125,7 @@ void fragment() {
 
 		VBoxContainer *textures_vb = heap_new(VBoxContainer);
 		textures_vb->set_custom_minimum_size(Size2(200 * EDSCALE, 0));
-		textures_vb->add_theme_constant_override("separation", 10);
+		textures_vb->add_theme_constant_override("separation", 8);
 		textures_popup->add_child(textures_vb);
 
 		// Presets

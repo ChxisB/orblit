@@ -1823,7 +1823,7 @@ ConnectionsDock::ConnectionsDock() {
 	tree->connect("item_activated", member_callable(this, &ConnectionsDock::_tree_item_activated));
 	tree->connect(SCENE_NAME(gui_input), member_callable(this, &ConnectionsDock::_tree_gui_input));
 
-	add_theme_constant_override("separation", 3 * EDSCALE);
+	add_theme_constant_override("separation", 4 * EDSCALE);
 
 	select_an_object = heap_new(Label);
 	select_an_object->set_focus_mode(FOCUS_ACCESSIBILITY);

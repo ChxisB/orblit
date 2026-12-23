@@ -5306,7 +5306,7 @@ CanvasItemEditorViewport::CanvasItemEditorViewport(CanvasItemEditor *in_canvas_i
 	tooltip_panel->set_autowrap_mode(TextSystem::AUTOWRAP_OFF);
 	tooltip_panel->set_anchors_and_offsets_preset(LayoutPreset::PRESET_TOP_LEFT);
 	tooltip_panel->add_theme_color_override(SCENE_NAME(font_color), Color(0.8f, 0.8f, 0.8f, 1));
-	tooltip_panel->add_theme_constant_override("paragraph_separation", 5);
+	tooltip_panel->add_theme_constant_override("paragraph_separation", 4);
 
 	info_panel = heap_new(PanelContainer);
 	info_panel->set_anchor_and_offset(SIDE_LEFT, ANCHOR_END, -90 * EDSCALE);

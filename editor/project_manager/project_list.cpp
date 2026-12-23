@@ -380,7 +380,7 @@ ProjectListItemControl::ProjectListItemControl() {
 	set_h_size_flags(SIZE_EXPAND_FILL);
 
 	body = heap_new(VBoxContainer);
-	body->add_theme_constant_override("separation", 10 * EDSCALE);
+	body->add_theme_constant_override("separation", 8 * EDSCALE);
 	add_child(body);
 
 	picture_box = heap_new(PanelContainer);
@@ -400,7 +400,7 @@ ProjectListItemControl::ProjectListItemControl() {
 	project_icon->connect(SCENE_NAME(draw), member_callable(this, &ProjectListItemControl::_draw_shapes));
 
 	HBoxContainer *title_hb = heap_new(HBoxContainer);
-	title_hb->add_theme_constant_override("separation", 6 * EDSCALE);
+	title_hb->add_theme_constant_override("separation", 8 * EDSCALE);
 	body->add_child(title_hb);
 
 	project_title = heap_new(Label);
@@ -440,8 +440,8 @@ ProjectListItemControl::ProjectListItemControl() {
 
 	// Pills that do not fit wrap onto a new line, so one card cannot widen its column.
 	HFlowContainer *pill_hb = heap_new(HFlowContainer);
-	pill_hb->add_theme_constant_override("h_separation", 6 * EDSCALE);
-	pill_hb->add_theme_constant_override("v_separation", 6 * EDSCALE);
+	pill_hb->add_theme_constant_override("h_separation", 4 * EDSCALE);
+	pill_hb->add_theme_constant_override("v_separation", 4 * EDSCALE);
 	body->add_child(pill_hb);
 
 	missing_pill = heap_new(Label);
@@ -470,7 +470,7 @@ ProjectListItemControl::ProjectListItemControl() {
 	pill_hb->add_child(project_version);
 
 	tag_container = heap_new(HBoxContainer);
-	tag_container->add_theme_constant_override("separation", 6 * EDSCALE);
+	tag_container->add_theme_constant_override("separation", 4 * EDSCALE);
 	pill_hb->add_child(tag_container);
 
 	last_edited_info = heap_new(Label);
@@ -1578,8 +1578,8 @@ ProjectList::ProjectList() {
 	// An empty column counts as expanded, so a lone card keeps to its half of the grid.
 	rows->set_columns(2);
 	rows->set_h_size_flags(Control::SIZE_EXPAND_FILL);
-	rows->add_theme_constant_override("h_separation", 14 * EDSCALE);
-	rows->add_theme_constant_override("v_separation", 14 * EDSCALE);
+	rows->add_theme_constant_override("h_separation", 16 * EDSCALE);
+	rows->add_theme_constant_override("v_separation", 16 * EDSCALE);
 	add_child(rows);
 
 	_config_path = EditorPaths::get_singleton()->get_data_dir().path_join("projects.cfg");

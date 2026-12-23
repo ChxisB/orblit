@@ -2565,8 +2565,8 @@ SpriteFramesEditor::SpriteFramesEditor() {
 	split_sheet_panel->add_child(split_sheet_zoom_margin);
 	split_sheet_zoom_margin->set_h_size_flags(SIZE_SHRINK_BEGIN);
 	split_sheet_zoom_margin->set_v_size_flags(SIZE_SHRINK_BEGIN);
-	split_sheet_zoom_margin->add_theme_constant_override("margin_top", 5);
-	split_sheet_zoom_margin->add_theme_constant_override("margin_left", 5);
+	split_sheet_zoom_margin->add_theme_constant_override("margin_top", 4);
+	split_sheet_zoom_margin->add_theme_constant_override("margin_left", 4);
 	HBoxContainer *split_sheet_zoom_hb = heap_new(HBoxContainer);
 	split_sheet_zoom_margin->add_child(split_sheet_zoom_hb);
 
