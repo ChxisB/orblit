@@ -6,687 +6,424 @@
 #include "core/config/project_settings.h"
 #include "core/io/image.h"
 #include "core/math/geometry_spatial.h"
+#include "scene/resources/material.h"
 #include "scene/resources/texture.h"
 
-static _FORCE_INLINE_ void get_uv_and_normal(const Vector3 &in_pos_arg, const Vector3 *in_vtx, const Vector2 *in_uv, const Vector3 *in_normal, Vector2 &out_uv, Vector3 &out_normal) {
-	if (in_pos_arg.is_equal_approx(in_vtx[0])) {
-		out_uv = in_uv[0];
-		out_normal = in_normal[0];
-		return;
+static AABB get_octant(const AABB &in_aabb, int in_octant) {
+	AABB octant = in_aabb;
+	octant.size *= 0.5;
+	for (int axis = 0; axis < 3; axis++) {
+		if (in_octant & (1 << axis)) {
+			octant.position[axis] += octant.size[axis];
+		}
 	}
-	if (in_pos_arg.is_equal_approx(in_vtx[1])) {
-		out_uv = in_uv[1];
-		out_normal = in_normal[1];
-		return;
-	}
-	if (in_pos_arg.is_equal_approx(in_vtx[2])) {
-		out_uv = in_uv[2];
-		out_normal = in_normal[2];
-		return;
-	}
-
-	Vector3 v0 = in_vtx[1] - in_vtx[0];
-	Vector3 v1 = in_vtx[2] - in_vtx[0];
-	Vector3 v2 = in_pos_arg - in_vtx[0];
-
-	real_t d00 = v0.dot(v0);
-	real_t d01 = v0.dot(v1);
-	real_t d11 = v1.dot(v1);
-	real_t d20 = v2.dot(v0);
-	real_t d21 = v2.dot(v1);
-	real_t denom = (d00 * d11 - d01 * d01);
-	if (denom == 0) {
-		out_uv = in_uv[0];
-		out_normal = in_normal[0];
-		return;
-	}
-	real_t v = (d11 * d20 - d01 * d21) / denom;
-	real_t w = (d00 * d21 - d01 * d20) / denom;
-	real_t u = 1.0f - v - w;
-
-	out_uv = in_uv[0] * u + in_uv[1] * v + in_uv[2] * w;
-	out_normal = (in_normal[0] * u + in_normal[1] * v + in_normal[2] * w).normalized();
+	return octant;
 }
 
-void Voxelizer::_plot_face(int in_idx_arg, int in_level, int in_x_arg, int in_y_arg, int in_z, const Vector3 *in_vtx, const Vector3 *in_normal, const Vector2 *in_uv, const MaterialCache &in_material, const AABB &in_aabb_arg) {
-	if (in_level == cell_subdiv) {
-		//plot the face by guessing its albedo and emission value
-
-		//find best axis to map to, for scanning values
-		int closest_axis = 0;
-		real_t closest_dot = 0;
-
-		Plane plane = Plane(in_vtx[0], in_vtx[1], in_vtx[2]);
-		Vector3 normal = plane.normal;
-
-		for (int i = 0; i < 3; i++) {
-			Vector3 axis;
-			axis[i] = 1.0;
-			real_t dot = Math::abs(normal.dot(axis));
-			if (i == 0 || dot > closest_dot) {
-				closest_axis = i;
-				closest_dot = dot;
-			}
-		}
-
-		Vector3 axis;
-		axis[closest_axis] = 1.0;
-		Vector3 t1;
-		t1[(closest_axis + 1) % 3] = 1.0;
-		Vector3 t2;
-		t2[(closest_axis + 2) % 3] = 1.0;
-
-		t1 *= in_aabb_arg.size[(closest_axis + 1) % 3] / real_t(color_scan_cell_width);
-		t2 *= in_aabb_arg.size[(closest_axis + 2) % 3] / real_t(color_scan_cell_width);
-
-		Color albedo_accum;
-		Color emission_accum;
-		Vector3 normal_accum;
-
-		float alpha = 0.0;
-
-		//map to a grid average in the best axis for this face
-		for (int i = 0; i < color_scan_cell_width; i++) {
-			Vector3 ofs_i = real_t(i) * t1;
-
-			for (int j = 0; j < color_scan_cell_width; j++) {
-				Vector3 ofs_j = real_t(j) * t2;
-
-				Vector3 from = in_aabb_arg.position + ofs_i + ofs_j;
-				Vector3 to = from + t1 + t2 + axis * in_aabb_arg.size[closest_axis];
-				Vector3 half = (to - from) * 0.5;
-
-				//is in this cell?
-				if (!Geometry3D::triangle_box_overlap(from + half, half, in_vtx)) {
-					continue; //face does not span this cell
-				}
-
-				//go from -size to +size*2 to avoid skipping collisions
-				Vector3 ray_from = from + (t1 + t2) * 0.5 - axis * in_aabb_arg.size[closest_axis];
-				Vector3 ray_to = ray_from + axis * in_aabb_arg.size[closest_axis] * 2;
-
-				if (normal.dot(ray_from - ray_to) < 0) {
-					SWAP(ray_from, ray_to);
-				}
-
-				Vector3 intersection;
-
-				if (!plane.intersects_segment(ray_from, ray_to, &intersection)) {
-					if (Math::abs(plane.distance_to(ray_from)) < Math::abs(plane.distance_to(ray_to))) {
-						intersection = plane.project(ray_from);
-					} else {
-						intersection = plane.project(ray_to);
-					}
-				}
-
-				intersection = Face3(in_vtx[0], in_vtx[1], in_vtx[2]).get_closest_point_to(intersection);
-
-				Vector2 uv;
-				Vector3 lnormal;
-				get_uv_and_normal(intersection, in_vtx, in_uv, in_normal, uv, lnormal);
-				if (lnormal == Vector3()) { //just in case normal is not provided
-					lnormal = normal;
-				}
-
-				int uv_x = CLAMP(int(Math::fposmod(uv.x, (real_t)1.0) * bake_texture_size), 0, bake_texture_size - 1);
-				int uv_y = CLAMP(int(Math::fposmod(uv.y, (real_t)1.0) * bake_texture_size), 0, bake_texture_size - 1);
-
-				int ofs = uv_y * bake_texture_size + uv_x;
-				albedo_accum.r += in_material.albedo[ofs].r;
-				albedo_accum.g += in_material.albedo[ofs].g;
-				albedo_accum.b += in_material.albedo[ofs].b;
-				albedo_accum.a += in_material.albedo[ofs].a;
-
-				emission_accum.r += in_material.emission[ofs].r;
-				emission_accum.g += in_material.emission[ofs].g;
-				emission_accum.b += in_material.emission[ofs].b;
-
-				normal_accum += lnormal;
-
-				alpha += 1.0;
-			}
-		}
-
-		if (alpha == 0) {
-			//could not in any way get texture information.. so use closest point to center
-
-			Face3 f(in_vtx[0], in_vtx[1], in_vtx[2]);
-			Vector3 inters = f.get_closest_point_to(in_aabb_arg.get_center());
-
-			Vector3 lnormal;
-			Vector2 uv;
-			get_uv_and_normal(inters, in_vtx, in_uv, in_normal, uv, normal);
-			if (lnormal == Vector3()) { //just in case normal is not provided
-				lnormal = normal;
-			}
-
-			int uv_x = CLAMP(Math::fposmod(uv.x, (real_t)1.0) * bake_texture_size, 0, bake_texture_size - 1);
-			int uv_y = CLAMP(Math::fposmod(uv.y, (real_t)1.0) * bake_texture_size, 0, bake_texture_size - 1);
-
-			int ofs = uv_y * bake_texture_size + uv_x;
-
-			alpha = 1.0 / (color_scan_cell_width * color_scan_cell_width);
-
-			albedo_accum.r = in_material.albedo[ofs].r * alpha;
-			albedo_accum.g = in_material.albedo[ofs].g * alpha;
-			albedo_accum.b = in_material.albedo[ofs].b * alpha;
-			albedo_accum.a = in_material.albedo[ofs].a * alpha;
-
-			emission_accum.r = in_material.emission[ofs].r * alpha;
-			emission_accum.g = in_material.emission[ofs].g * alpha;
-			emission_accum.b = in_material.emission[ofs].b * alpha;
-
-			normal_accum = lnormal * alpha;
-
-		} else {
-			float accdiv = 1.0 / (color_scan_cell_width * color_scan_cell_width);
-			alpha *= accdiv;
-
-			albedo_accum.r *= accdiv;
-			albedo_accum.g *= accdiv;
-			albedo_accum.b *= accdiv;
-			albedo_accum.a *= accdiv;
-
-			emission_accum.r *= accdiv;
-			emission_accum.g *= accdiv;
-			emission_accum.b *= accdiv;
-
-			normal_accum *= accdiv;
-		}
-
-		//put this temporarily here, corrected in a later step
-		bake_cells.write[in_idx_arg].albedo[0] += albedo_accum.r;
-		bake_cells.write[in_idx_arg].albedo[1] += albedo_accum.g;
-		bake_cells.write[in_idx_arg].albedo[2] += albedo_accum.b;
-		bake_cells.write[in_idx_arg].emission[0] += emission_accum.r;
-		bake_cells.write[in_idx_arg].emission[1] += emission_accum.g;
-		bake_cells.write[in_idx_arg].emission[2] += emission_accum.b;
-		bake_cells.write[in_idx_arg].normal[0] += normal_accum.x;
-		bake_cells.write[in_idx_arg].normal[1] += normal_accum.y;
-		bake_cells.write[in_idx_arg].normal[2] += normal_accum.z;
-		bake_cells.write[in_idx_arg].alpha += alpha;
-
-	} else {
-		//go down
-
-		int half = (1 << cell_subdiv) >> (in_level + 1);
-		for (int i = 0; i < 8; i++) {
-			AABB aabb = in_aabb_arg;
-			aabb.size *= 0.5;
-
-			int nx = in_x_arg;
-			int ny = in_y_arg;
-			int nz = in_z;
-
-			if (i & 1) {
-				aabb.position.x += aabb.size.x;
-				nx += half;
-			}
-			if (i & 2) {
-				aabb.position.y += aabb.size.y;
-				ny += half;
-			}
-			if (i & 4) {
-				aabb.position.z += aabb.size.z;
-				nz += half;
-			}
-			//make sure to not plot beyond limits
-			if (nx < 0 || nx >= axis_cell_size[0] || ny < 0 || ny >= axis_cell_size[1] || nz < 0 || nz >= axis_cell_size[2]) {
-				continue;
-			}
-
-			{
-				AABB test_aabb = aabb;
-				//test_aabb.grow_by(test_aabb.get_longest_axis_size()*0.05); //grow a bit to avoid numerical error in real-time
-				Vector3 qsize = test_aabb.size * 0.5; //quarter size, for fast aabb test
-
-				if (!Geometry3D::triangle_box_overlap(test_aabb.position + qsize, qsize, in_vtx)) {
-					//if (!Face3(in_vtx[0],in_vtx[1],in_vtx[2]).intersects_aabb2(aabb)) {
-					//does not fit in child, go on
-					continue;
-				}
-			}
-
-			if (bake_cells[in_idx_arg].children[i] == CHILD_EMPTY) {
-				//sub cell must be created
-
-				uint32_t child_idx = bake_cells.size();
-				bake_cells.write[in_idx_arg].children[i] = child_idx;
-				bake_cells.resize(bake_cells.size() + 1);
-				bake_cells.write[child_idx].level = in_level + 1;
-				bake_cells.write[child_idx].x = nx / half;
-				bake_cells.write[child_idx].y = ny / half;
-				bake_cells.write[child_idx].z = nz / half;
-			}
-
-			_plot_face(bake_cells[in_idx_arg].children[i], in_level + 1, nx, ny, nz, in_vtx, in_normal, in_uv, in_material, aabb);
-		}
-	}
+static bool touches(const AABB &in_aabb, const Vector3 *in_vertices) {
+	const Vector3 half = in_aabb.size * 0.5;
+	return Geometry3D::triangle_box_overlap(in_aabb.position + half, half, in_vertices);
 }
 
-Vector<Color> Voxelizer::_get_bake_texture(Ref<Image> in_image_arg, const Color &in_color_mul, const Color &in_color_add) {
-	Vector<Color> ret;
-
-	if (in_image_arg.is_null() || in_image_arg->is_empty()) {
-		ret.resize(bake_texture_size * bake_texture_size);
-		for (int i = 0; i < bake_texture_size * bake_texture_size; i++) {
-			ret.write[i] = in_color_add;
-		}
-
-		return ret;
-	}
-	in_image_arg = in_image_arg->duplicate();
-
-	if (in_image_arg->is_compressed()) {
-		in_image_arg->decompress();
-	}
-	in_image_arg->convert(Image::FORMAT_RGBA8);
-	in_image_arg->resize(bake_texture_size, bake_texture_size, Image::INTERPOLATE_CUBIC);
-
-	const uint8_t *r = in_image_arg->get_data().ptr();
-	ret.resize(bake_texture_size * bake_texture_size);
-
-	for (int i = 0; i < bake_texture_size * bake_texture_size; i++) {
-		Color c;
-		Color src = Color(
-				r[i * 4 + 0] / 255.0,
-				r[i * 4 + 1] / 255.0,
-				r[i * 4 + 2] / 255.0,
-				r[i * 4 + 3] / 255.0);
-		src = src.srgb_to_linear();
-
-		c.r = src.r * in_color_mul.r + in_color_add.r;
-		c.g = src.g * in_color_mul.g + in_color_add.g;
-		c.b = src.b * in_color_mul.b + in_color_add.b;
-		c.a = src.a;
-
-		ret.write[i] = c;
-	}
-
-	return ret;
+void Voxelizer::Sample::add(const Sample &in_other) {
+	albedo += in_other.albedo;
+	emission += in_other.emission;
+	normal += in_other.normal;
+	alpha += in_other.alpha;
 }
 
-Voxelizer::MaterialCache Voxelizer::_get_material_cache(Ref<Material> in_material) {
-	// This way of obtaining materials is inaccurate and also does not support some compressed formats very well.
-	Ref<BaseMaterial3D> mat = in_material;
-
-	Ref<Material> material = mat; //hack for now
-
-	if (material_cache.has(material)) {
-		return material_cache[material];
-	}
-
-	MaterialCache mc;
-
-	if (mat.is_valid()) {
-		Ref<Texture2D> albedo_tex = mat->get_texture(BaseMaterial3D::TEXTURE_ALBEDO);
-
-		Ref<Image> img_albedo;
-		if (albedo_tex.is_valid()) {
-			img_albedo = albedo_tex->get_image();
-			mc.albedo = _get_bake_texture(img_albedo, mat->get_albedo().srgb_to_linear(), Color(0, 0, 0)); // albedo texture, color is multiplicative
-		} else {
-			mc.albedo = _get_bake_texture(img_albedo, Color(1, 1, 1), mat->get_albedo().srgb_to_linear()); // no albedo texture, color is additive
-		}
-		if (mat->get_feature(BaseMaterial3D::FEATURE_EMISSION)) {
-			Ref<Texture2D> emission_tex = mat->get_texture(BaseMaterial3D::TEXTURE_EMISSION);
-
-			Color emission_col = mat->get_emission().srgb_to_linear();
-			float emission_energy = mat->get_emission_energy_multiplier() * exposure_normalization;
-			if (GET_PROJECT_SETTING_CACHED(bool, "rendering/lights_and_shadows/use_physical_light_units")) {
-				emission_energy *= mat->get_emission_intensity();
-			}
-
-			Ref<Image> img_emission;
-
-			if (emission_tex.is_valid()) {
-				img_emission = emission_tex->get_image();
-			}
-
-			if (mat->get_emission_operator() == BaseMaterial3D::EMISSION_OP_ADD) {
-				mc.emission = _get_bake_texture(img_emission, Color(1, 1, 1) * emission_energy, emission_col * emission_energy);
-			} else {
-				mc.emission = _get_bake_texture(img_emission, emission_col * emission_energy, Color(0, 0, 0));
-			}
-		} else {
-			Ref<Image> empty;
-			mc.emission = _get_bake_texture(empty, Color(0, 0, 0), Color(0, 0, 0));
-		}
-
-	} else {
-		Ref<Image> empty;
-
-		mc.albedo = _get_bake_texture(empty, Color(0, 0, 0), Color(1, 1, 1));
-		mc.emission = _get_bake_texture(empty, Color(0, 0, 0), Color(0, 0, 0));
-	}
-
-	material_cache[in_material] = mc;
-	return mc;
+void Voxelizer::Sample::scale(float in_factor) {
+	albedo *= in_factor;
+	emission *= in_factor;
+	normal *= in_factor;
+	alpha *= in_factor;
 }
 
-int Voxelizer::get_bake_steps(Ref<Mesh> &in_mesh) const {
-	int bake_total = 0;
-	for (int i = 0; i < in_mesh->get_surface_count(); i++) {
-		if (in_mesh->surface_get_primitive_type(i) != Mesh::PRIMITIVE_TRIANGLES) {
-			continue; // Only triangles.
-		}
-		Array a = in_mesh->surface_get_arrays(i);
-		Vector<Vector3> vertices = a[Mesh::ARRAY_VERTEX];
-		Vector<int> index = a[Mesh::ARRAY_INDEX];
-		bake_total += (index.size() > 0 ? index.size() : vertices.size()) / 3;
-	}
-	return bake_total;
-}
-
-Voxelizer::BakeResult Voxelizer::plot_mesh(const Transform3D &in_xform, Ref<Mesh> &in_mesh, const Vector<Ref<Material>> &in_materials, const Ref<Material> &in_override_material, BakeStepFunc in_bake_step_func) {
-	RETURN_VALUE_IF_MSG(!in_xform.is_finite(), BAKE_RESULT_INVALID_PARAMETER, "Invalid mesh bake transform.");
-
-	// Precalculate for transforming vertex normals
-	Basis normal_xform = in_xform.basis.inverse().transposed();
-
-	int bake_total = get_bake_steps(in_mesh), bake_current = 0;
-
-	for (int i = 0; i < in_mesh->get_surface_count(); i++) {
-		if (in_mesh->surface_get_primitive_type(i) != Mesh::PRIMITIVE_TRIANGLES) {
-			continue; //only triangles
-		}
-
-		Ref<Material> src_material;
-
-		if (in_override_material.is_valid()) {
-			src_material = in_override_material;
-		} else if (i < in_materials.size() && in_materials[i].is_valid()) {
-			src_material = in_materials[i];
-		} else {
-			src_material = in_mesh->surface_get_material(i);
-		}
-		MaterialCache material = _get_material_cache(src_material);
-
-		Array a = in_mesh->surface_get_arrays(i);
-
-		Vector<Vector3> vertices = a[Mesh::ARRAY_VERTEX];
-		const Vector3 *vr = vertices.ptr();
-		Vector<Vector2> uv = a[Mesh::ARRAY_TEX_UV];
-		const Vector2 *uvr = nullptr;
-		Vector<Vector3> normals = a[Mesh::ARRAY_NORMAL];
-		const Vector3 *nr = nullptr;
-		Vector<int> index = a[Mesh::ARRAY_INDEX];
-
-		if (uv.size()) {
-			uvr = uv.ptr();
-		}
-
-		if (normals.size()) {
-			nr = normals.ptr();
-		}
-
-		if (index.size()) {
-			int facecount = index.size() / 3;
-			const int *ir = index.ptr();
-
-			for (int j = 0; j < facecount; j++) {
-				Vector3 vtxs[3];
-				Vector2 uvs[3];
-				Vector3 normal[3];
-
-				bake_current++;
-				if (in_bake_step_func != nullptr && (bake_current & 2047) == 1) {
-					if (in_bake_step_func(bake_current, bake_total)) {
-						return BAKE_RESULT_CANCELLED;
-					}
-				}
-
-				for (int k = 0; k < 3; k++) {
-					vtxs[k] = in_xform.xform(vr[ir[j * 3 + k]]);
-				}
-
-				if (uvr) {
-					for (int k = 0; k < 3; k++) {
-						uvs[k] = uvr[ir[j * 3 + k]];
-					}
-				}
-
-				if (nr) {
-					for (int k = 0; k < 3; k++) {
-						normal[k] = normal_xform.xform(nr[ir[j * 3 + k]]).normalized();
-					}
-				}
-
-				//test against original bounds
-				if (!Geometry3D::triangle_box_overlap(original_bounds.get_center(), original_bounds.size * 0.5, vtxs)) {
-					continue;
-				}
-				//plot
-				_plot_face(0, 0, 0, 0, 0, vtxs, normal, uvs, material, po2_bounds);
-			}
-
-		} else {
-			int facecount = vertices.size() / 3;
-
-			for (int j = 0; j < facecount; j++) {
-				Vector3 vtxs[3];
-				Vector2 uvs[3];
-				Vector3 normal[3];
-
-				bake_current++;
-				if (in_bake_step_func != nullptr && (bake_current & 2047) == 1) {
-					if (in_bake_step_func(bake_current, bake_total)) {
-						return BAKE_RESULT_CANCELLED;
-					}
-				}
-
-				for (int k = 0; k < 3; k++) {
-					vtxs[k] = in_xform.xform(vr[j * 3 + k]);
-				}
-
-				if (uvr) {
-					for (int k = 0; k < 3; k++) {
-						uvs[k] = uvr[j * 3 + k];
-					}
-				}
-
-				if (nr) {
-					for (int k = 0; k < 3; k++) {
-						normal[k] = nr[j * 3 + k];
-					}
-				}
-
-				//test against original bounds
-				if (!Geometry3D::triangle_box_overlap(original_bounds.get_center(), original_bounds.size * 0.5, vtxs)) {
-					continue;
-				}
-				//plot face
-				_plot_face(0, 0, 0, 0, 0, vtxs, normal, uvs, material, po2_bounds);
-			}
-		}
-	}
-
-	max_original_cells = bake_cells.size();
-
-	return BAKE_RESULT_OK;
-}
-
-void Voxelizer::_sort() {
-	// cells need to be sorted by level and coordinates
-	// it is important that level has more priority (for compute), and that Z has the least,
-	// given it may aid older implementations plot using GPU
-
-	Vector<CellSort> sorted_cells;
-	uint32_t cell_count = bake_cells.size();
-	sorted_cells.resize(cell_count);
-	{
-		CellSort *sort_cellsp = sorted_cells.ptrw();
-		const Cell *bake_cellsp = bake_cells.ptr();
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			sort_cellsp[i].x = bake_cellsp[i].x;
-			sort_cellsp[i].y = bake_cellsp[i].y;
-			sort_cellsp[i].z = bake_cellsp[i].z;
-			sort_cellsp[i].level = bake_cellsp[i].level;
-			sort_cellsp[i].index = i;
-		}
-	}
-
-	sorted_cells.sort();
-
-	//verify just in case, index 0 must be level 0
-	RETURN_IF(sorted_cells[0].level != 0);
-
-	Vector<Cell> new_bake_cells;
-	new_bake_cells.resize(cell_count);
-	Vector<uint32_t> reverse_map;
-
-	{
-		reverse_map.resize(cell_count);
-		const CellSort *sort_cellsp = sorted_cells.ptr();
-		uint32_t *reverse_mapp = reverse_map.ptrw();
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			reverse_mapp[sort_cellsp[i].index] = i;
-		}
-	}
-
-	{
-		const CellSort *sort_cellsp = sorted_cells.ptr();
-		const Cell *bake_cellsp = bake_cells.ptr();
-		const uint32_t *reverse_mapp = reverse_map.ptr();
-		Cell *new_bake_cellsp = new_bake_cells.ptrw();
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			//copy to new cell
-			new_bake_cellsp[i] = bake_cellsp[sort_cellsp[i].index];
-			//remap children
-			for (uint32_t j = 0; j < 8; j++) {
-				if (new_bake_cellsp[i].children[j] != CHILD_EMPTY) {
-					new_bake_cellsp[i].children[j] = reverse_mapp[new_bake_cellsp[i].children[j]];
-				}
-			}
-		}
-	}
-
-	bake_cells = new_bake_cells;
-	sorted = true;
-}
-
-void Voxelizer::_fixup_plot(int in_idx_arg, int in_level) {
-	if (in_level == cell_subdiv) {
-		leaf_voxel_count++;
-		float alpha = bake_cells[in_idx_arg].alpha;
-
-		bake_cells.write[in_idx_arg].albedo[0] /= alpha;
-		bake_cells.write[in_idx_arg].albedo[1] /= alpha;
-		bake_cells.write[in_idx_arg].albedo[2] /= alpha;
-
-		//transfer emission to light
-		bake_cells.write[in_idx_arg].emission[0] /= alpha;
-		bake_cells.write[in_idx_arg].emission[1] /= alpha;
-		bake_cells.write[in_idx_arg].emission[2] /= alpha;
-
-		bake_cells.write[in_idx_arg].normal[0] /= alpha;
-		bake_cells.write[in_idx_arg].normal[1] /= alpha;
-		bake_cells.write[in_idx_arg].normal[2] /= alpha;
-
-		Vector3 n(bake_cells[in_idx_arg].normal[0], bake_cells[in_idx_arg].normal[1], bake_cells[in_idx_arg].normal[2]);
-		if (n.length() < 0.01f) {
-			//too much fight over normal, zero it
-			bake_cells.write[in_idx_arg].normal[0] = 0;
-			bake_cells.write[in_idx_arg].normal[1] = 0;
-			bake_cells.write[in_idx_arg].normal[2] = 0;
-		} else {
-			n.normalize();
-			bake_cells.write[in_idx_arg].normal[0] = n.x;
-			bake_cells.write[in_idx_arg].normal[1] = n.y;
-			bake_cells.write[in_idx_arg].normal[2] = n.z;
-		}
-
-		bake_cells.write[in_idx_arg].alpha = 1.0;
-
-		/*if (bake_light.size()) {
-			for(int i=0;i<6;i++) {
-			}
-		}*/
-
-	} else {
-		//go down
-
-		bake_cells.write[in_idx_arg].emission[0] = 0;
-		bake_cells.write[in_idx_arg].emission[1] = 0;
-		bake_cells.write[in_idx_arg].emission[2] = 0;
-		bake_cells.write[in_idx_arg].normal[0] = 0;
-		bake_cells.write[in_idx_arg].normal[1] = 0;
-		bake_cells.write[in_idx_arg].normal[2] = 0;
-		bake_cells.write[in_idx_arg].albedo[0] = 0;
-		bake_cells.write[in_idx_arg].albedo[1] = 0;
-		bake_cells.write[in_idx_arg].albedo[2] = 0;
-
-		float alpha_average = 0;
-
-		for (int i = 0; i < 8; i++) {
-			uint32_t child = bake_cells[in_idx_arg].children[i];
-
-			if (child == CHILD_EMPTY) {
-				continue;
-			}
-
-			_fixup_plot(child, in_level + 1);
-			alpha_average += bake_cells[child].alpha;
-		}
-
-		bake_cells.write[in_idx_arg].alpha = alpha_average / 8.0;
-	}
-}
-
-void Voxelizer::begin_bake(int in_subdiv, const AABB &in_bounds_arg, float in_exposure_normalization) {
-	sorted = false;
-	original_bounds = in_bounds_arg;
-	cell_subdiv = in_subdiv;
-	exposure_normalization = in_exposure_normalization;
-	bake_cells.resize(1);
-	material_cache.clear();
-
-	//find out the actual real bounds, power of 2, which gets the highest subdivision
-	po2_bounds = in_bounds_arg;
-	int longest_axis = po2_bounds.get_longest_axis_index();
-	axis_cell_size[longest_axis] = 1 << cell_subdiv;
-	leaf_voxel_count = 0;
-
+void Voxelizer::Face::interpolate(const Vector3 &in_point, Vector2 &r_uv, Vector3 &r_normal) const {
+	// A corner takes its own values exactly, and a face with no area has nothing to blend.
 	for (int i = 0; i < 3; i++) {
-		if (i == longest_axis) {
+		if (in_point.is_equal_approx(vertices[i])) {
+			r_uv = uvs[i];
+			r_normal = normals[i];
+			return;
+		}
+	}
+
+	const Vector3 v0 = vertices[1] - vertices[0];
+	const Vector3 v1 = vertices[2] - vertices[0];
+	const Vector3 v2 = in_point - vertices[0];
+	const real_t d00 = v0.dot(v0);
+	const real_t d01 = v0.dot(v1);
+	const real_t d11 = v1.dot(v1);
+	const real_t d20 = v2.dot(v0);
+	const real_t d21 = v2.dot(v1);
+	const real_t denominator = d00 * d11 - d01 * d01;
+	if (denominator == 0) {
+		r_uv = uvs[0];
+		r_normal = normals[0];
+		return;
+	}
+	const real_t v = (d11 * d20 - d01 * d21) / denominator;
+	const real_t w = (d00 * d21 - d01 * d20) / denominator;
+	const real_t u = 1.0f - v - w;
+
+	r_uv = uvs[0] * u + uvs[1] * v + uvs[2] * w;
+	r_normal = (normals[0] * u + normals[1] * v + normals[2] * w).normalized();
+}
+
+bool Voxelizer::Progress::advance() {
+	current++;
+	return report == nullptr || (current & 2047) != 1 || !report(current, total);
+}
+
+// The face's color, light and normal at one point, weighted as one whole sample.
+Voxelizer::Sample Voxelizer::_sample_point(const Face &in_face, const Vector3 &in_point) {
+	Vector2 uv;
+	Sample sample;
+	in_face.interpolate(in_point, uv, sample.normal);
+	if (sample.normal == Vector3()) { // The mesh may carry no normals.
+		sample.normal = in_face.plane.normal;
+	}
+	const int x = CLAMP(int(Math::fposmod(uv.x, (real_t)1.0) * TEXTURE_SIZE), 0, TEXTURE_SIZE - 1);
+	const int y = CLAMP(int(Math::fposmod(uv.y, (real_t)1.0) * TEXTURE_SIZE), 0, TEXTURE_SIZE - 1);
+	const int texel = y * TEXTURE_SIZE + x;
+	sample.albedo = in_face.material->albedo[texel];
+	sample.emission = in_face.material->emission[texel];
+	sample.alpha = 1.0;
+	return sample;
+}
+
+// Averages the face over columns that cross the cell along the axis it is most square to.
+Voxelizer::Sample Voxelizer::_sample_cell(const Face &in_face, const AABB &in_aabb) {
+	const int axis = in_face.axis;
+	const Face3 triangle(in_face.vertices[0], in_face.vertices[1], in_face.vertices[2]);
+
+	Vector3 depth;
+	depth[axis] = in_aabb.size[axis];
+	Vector3 step_u;
+	step_u[(axis + 1) % 3] = in_aabb.size[(axis + 1) % 3] / real_t(SCAN_COLUMNS);
+	Vector3 step_v;
+	step_v[(axis + 2) % 3] = in_aabb.size[(axis + 2) % 3] / real_t(SCAN_COLUMNS);
+
+	Sample total;
+	for (int i = 0; i < SCAN_COLUMNS * SCAN_COLUMNS; i++) {
+		const Vector3 from = in_aabb.position + real_t(i / SCAN_COLUMNS) * step_u + real_t(i % SCAN_COLUMNS) * step_v;
+		if (!touches(AABB(from, from + step_u + step_v + depth - from), in_face.vertices)) {
 			continue;
 		}
 
-		axis_cell_size[i] = axis_cell_size[longest_axis];
-		real_t axis_size = po2_bounds.size[longest_axis];
-
-		//shrink until fit subdiv
-		while (axis_size / 2.0 >= po2_bounds.size[i]) {
-			axis_size /= 2.0;
-			axis_cell_size[i] >>= 1;
+		// The ray reaches a cell's depth past each end, to avoid missing the plane.
+		Vector3 ray_from = from + (step_u + step_v) * 0.5 - depth;
+		Vector3 ray_to = ray_from + depth * 2;
+		if (in_face.plane.normal.dot(ray_from - ray_to) < 0) {
+			SWAP(ray_from, ray_to);
 		}
+		Vector3 hit;
+		if (!in_face.plane.intersects_segment(ray_from, ray_to, &hit)) {
+			const bool from_is_nearer = Math::abs(in_face.plane.distance_to(ray_from)) < Math::abs(in_face.plane.distance_to(ray_to));
+			hit = in_face.plane.project(from_is_nearer ? ray_from : ray_to);
+		}
+		total.add(_sample_point(in_face, triangle.get_closest_point_to(hit)));
+	}
 
-		po2_bounds.size[i] = po2_bounds.size[longest_axis];
+	// A face that slips between every column is read once, near the middle of the cell.
+	if (total.alpha == 0) {
+		total = _sample_point(in_face, triangle.get_closest_point_to(in_aabb.get_center()));
+	}
+	total.scale(1.0 / (SCAN_COLUMNS * SCAN_COLUMNS));
+	return total;
+}
+
+uint32_t Voxelizer::_ensure_child(uint32_t in_parent, int in_octant, const Vector3i &in_position) {
+	if (cells[in_parent].children[in_octant] == CHILD_EMPTY) {
+		Cell child;
+		child.level = cells[in_parent].level + 1;
+		child.x = in_position.x;
+		child.y = in_position.y;
+		child.z = in_position.z;
+		cells[in_parent].children[in_octant] = cells.size();
+		cells.push_back(child);
+	}
+	return cells[in_parent].children[in_octant];
+}
+
+// Walks down the octree to every leaf the face touches, creating cells on the way.
+void Voxelizer::_plot_face(uint32_t in_cell, const Vector3i &in_position, const Face &in_face, const AABB &in_aabb) {
+	const int level = cells[in_cell].level;
+	if (level == cell_subdiv) {
+		cells[in_cell].value.add(_sample_cell(in_face, in_aabb));
+		return;
+	}
+
+	const int half = (1 << cell_subdiv) >> (level + 1);
+	for (int octant = 0; octant < 8; octant++) {
+		const Vector3i position = in_position + Vector3i(octant & 1, (octant >> 1) & 1, (octant >> 2) & 1) * half;
+		if (position.x >= axis_cell_size[0] || position.y >= axis_cell_size[1] || position.z >= axis_cell_size[2]) {
+			continue;
+		}
+		const AABB aabb = get_octant(in_aabb, octant);
+		if (touches(aabb, in_face.vertices)) {
+			_plot_face(_ensure_child(in_cell, octant, position / half), position, in_face, aabb);
+		}
+	}
+}
+
+Vector<Color> Voxelizer::_get_bake_texture(const Ref<Image> &in_image, const Color &in_color_mul, const Color &in_color_add) {
+	Vector<Color> texels;
+	texels.resize(TEXTURE_SIZE * TEXTURE_SIZE);
+	if (in_image.is_null() || in_image->is_empty()) {
+		texels.fill(in_color_add);
+		return texels;
+	}
+	Ref<Image> image = in_image->duplicate();
+	if (image->is_compressed()) {
+		image->decompress();
+	}
+	image->convert(Image::FORMAT_RGBA8);
+	image->resize(TEXTURE_SIZE, TEXTURE_SIZE, Image::INTERPOLATE_CUBIC);
+
+	const Vector<uint8_t> bytes = image->get_data();
+	const uint8_t *r = bytes.ptr();
+	Color *w = texels.ptrw();
+	for (int i = 0; i < texels.size(); i++) {
+		const Color source = Color(r[i * 4 + 0] / 255.0, r[i * 4 + 1] / 255.0, r[i * 4 + 2] / 255.0, r[i * 4 + 3] / 255.0).srgb_to_linear();
+		w[i].r = source.r * in_color_mul.r + in_color_add.r;
+		w[i].g = source.g * in_color_mul.g + in_color_add.g;
+		w[i].b = source.b * in_color_mul.b + in_color_add.b;
+		w[i].a = source.a;
+	}
+	return texels;
+}
+
+Vector<Color> Voxelizer::_bake_albedo(const Ref<BaseMaterial3D> &in_material) {
+	if (in_material.is_null()) {
+		return _get_bake_texture(Ref<Image>(), Color(0, 0, 0), Color(1, 1, 1));
+	}
+	const Color color = in_material->get_albedo().srgb_to_linear();
+	const Ref<Texture2D> texture = in_material->get_texture(BaseMaterial3D::TEXTURE_ALBEDO);
+	if (texture.is_null()) {
+		return _get_bake_texture(Ref<Image>(), Color(1, 1, 1), color);
+	}
+	return _get_bake_texture(texture->get_image(), color, Color(0, 0, 0));
+}
+
+Vector<Color> Voxelizer::_bake_emission(const Ref<BaseMaterial3D> &in_material) const {
+	if (in_material.is_null() || !in_material->get_feature(BaseMaterial3D::FEATURE_EMISSION)) {
+		return _get_bake_texture(Ref<Image>(), Color(0, 0, 0), Color(0, 0, 0));
+	}
+	float energy = in_material->get_emission_energy_multiplier() * exposure_normalization;
+	if (GET_PROJECT_SETTING_CACHED(bool, "rendering/lights_and_shadows/use_physical_light_units")) {
+		energy *= in_material->get_emission_intensity();
+	}
+	const Color color = in_material->get_emission().srgb_to_linear() * energy;
+
+	Ref<Image> image;
+	const Ref<Texture2D> texture = in_material->get_texture(BaseMaterial3D::TEXTURE_EMISSION);
+	if (texture.is_valid()) {
+		image = texture->get_image();
+	}
+	if (in_material->get_emission_operator() == BaseMaterial3D::EMISSION_OP_ADD) {
+		return _get_bake_texture(image, Color(1, 1, 1) * energy, color);
+	}
+	return _get_bake_texture(image, color, Color(0, 0, 0));
+}
+
+// Reading textures this way is approximate, and copes poorly with some compressed formats.
+const Voxelizer::MaterialCache &Voxelizer::_get_material_cache(const Ref<Material> &in_material) {
+	// Any other kind of material reads the same as having none.
+	const Ref<BaseMaterial3D> base = in_material;
+	const Ref<Material> key = base;
+	HashMap<Ref<Material>, MaterialCache>::Iterator found = material_cache.find(key);
+	if (!found) {
+		MaterialCache cache;
+		cache.albedo = _bake_albedo(base);
+		cache.emission = _bake_emission(base);
+		found = material_cache.insert(key, cache);
+	}
+	return found->value;
+}
+
+int Voxelizer::get_bake_steps(Ref<Mesh> &in_mesh) const {
+	int total = 0;
+	for (int i = 0; i < in_mesh->get_surface_count(); i++) {
+		if (in_mesh->surface_get_primitive_type(i) != Mesh::PRIMITIVE_TRIANGLES) {
+			continue;
+		}
+		const Array arrays = in_mesh->surface_get_arrays(i);
+		const Vector<Vector3> vertices = arrays[Mesh::ARRAY_VERTEX];
+		const Vector<int> index = arrays[Mesh::ARRAY_INDEX];
+		total += (index.is_empty() ? vertices.size() : index.size()) / 3;
+	}
+	return total;
+}
+
+bool Voxelizer::_plot_surface(const Array &in_arrays, const Transform3D &in_xform, const MaterialCache &in_material, Progress &io_progress) {
+	const Vector<Vector3> vertices = in_arrays[Mesh::ARRAY_VERTEX];
+	const Vector<Vector3> normals = in_arrays[Mesh::ARRAY_NORMAL];
+	const Vector<Vector2> uvs = in_arrays[Mesh::ARRAY_TEX_UV];
+	const Vector<int> index = in_arrays[Mesh::ARRAY_INDEX];
+	const Basis normal_xform = in_xform.basis.inverse().transposed();
+	const int face_count = (index.is_empty() ? vertices.size() : index.size()) / 3;
+
+	for (int i = 0; i < face_count; i++) {
+		if (!io_progress.advance()) {
+			return false;
+		}
+		Face face;
+		face.material = &in_material;
+		for (int k = 0; k < 3; k++) {
+			const int corner = index.is_empty() ? i * 3 + k : index[i * 3 + k];
+			face.vertices[k] = in_xform.xform(vertices[corner]);
+			if (!uvs.is_empty()) {
+				face.uvs[k] = uvs[corner];
+			}
+			if (!normals.is_empty()) {
+				face.normals[k] = normal_xform.xform(normals[corner]).normalized();
+			}
+		}
+		if (!touches(original_bounds, face.vertices)) {
+			continue;
+		}
+		face.plane = Plane(face.vertices[0], face.vertices[1], face.vertices[2]);
+		face.axis = face.plane.normal.abs().max_axis_index();
+		_plot_face(0, Vector3i(), face, po2_bounds);
+	}
+	return true;
+}
+
+Voxelizer::BakeResult Voxelizer::plot_mesh(const Transform3D &in_xform, Ref<Mesh> &in_mesh, const Vector<Ref<Material>> &in_materials, const Ref<Material> &in_override_material, BakeStepFunc in_bake_step_function) {
+	RETURN_VALUE_IF_MSG(!in_xform.is_finite(), BAKE_RESULT_INVALID_PARAMETER, "Invalid mesh bake transform.");
+
+	Progress progress;
+	progress.report = in_bake_step_function;
+	progress.total = get_bake_steps(in_mesh);
+
+	for (int i = 0; i < in_mesh->get_surface_count(); i++) {
+		if (in_mesh->surface_get_primitive_type(i) != Mesh::PRIMITIVE_TRIANGLES) {
+			continue;
+		}
+		Ref<Material> material = in_override_material;
+		if (material.is_null() && i < in_materials.size()) {
+			material = in_materials[i];
+		}
+		if (material.is_null()) {
+			material = in_mesh->surface_get_material(i);
+		}
+		if (!_plot_surface(in_mesh->surface_get_arrays(i), in_xform, _get_material_cache(material), progress)) {
+			return BAKE_RESULT_CANCELLED;
+		}
+	}
+	return BAKE_RESULT_OK;
+}
+
+// Orders cells by level first, as the compute passes work one level at a time, and by Z least.
+void Voxelizer::_sort() {
+	struct Key {
+		uint64_t order = 0;
+		uint32_t index = 0;
+
+		bool operator<(const Key &in_other) const { return order < in_other.order; }
+	};
+
+	LocalVector<Key> keys;
+	keys.resize(cells.size());
+	for (uint32_t i = 0; i < cells.size(); i++) {
+		const Cell &cell = cells[i];
+		keys[i].order = uint64_t(cell.level) << 48 | uint64_t(cell.x) << 32 | uint64_t(cell.y) << 16 | uint64_t(cell.z);
+		keys[i].index = i;
+	}
+	keys.sort();
+
+	LocalVector<uint32_t> moved_to;
+	moved_to.resize(cells.size());
+	for (uint32_t i = 0; i < cells.size(); i++) {
+		moved_to[keys[i].index] = i;
+	}
+
+	LocalVector<Cell> ordered;
+	ordered.resize(cells.size());
+	for (uint32_t i = 0; i < cells.size(); i++) {
+		ordered[i] = cells[keys[i].index];
+		for (uint32_t &child : ordered[i].children) {
+			if (child != CHILD_EMPTY) {
+				child = moved_to[child];
+			}
+		}
+	}
+	cells = ordered;
+	sorted = true;
+}
+
+// Turns leaf sums into averages, and gives every parent the coverage of its children.
+void Voxelizer::_fixup_plot(uint32_t in_cell) {
+	Cell &cell = cells[in_cell];
+	Sample &value = cell.value;
+	if (cell.level == cell_subdiv) {
+		leaf_voxel_count++;
+		value.albedo /= value.alpha;
+		value.emission /= value.alpha;
+		value.normal /= value.alpha;
+		// Normals that nearly cancel out point nowhere in particular.
+		if (value.normal.length() < 0.01f) {
+			value.normal = Vector3();
+		} else {
+			value.normal.normalize();
+		}
+		value.alpha = 1.0;
+		return;
+	}
+
+	float coverage = 0;
+	for (const uint32_t child : cell.children) {
+		if (child != CHILD_EMPTY) {
+			_fixup_plot(child);
+			coverage += cells[child].value.alpha;
+		}
+	}
+	value = Sample();
+	value.alpha = coverage / 8.0;
+}
+
+void Voxelizer::begin_bake(int in_subdiv, const AABB &in_bounds, float in_exposure_normalization) {
+	sorted = false;
+	original_bounds = in_bounds;
+	cell_subdiv = in_subdiv;
+	exposure_normalization = in_exposure_normalization;
+	cells.clear();
+	cells.resize(1);
+	material_cache.clear();
+	leaf_voxel_count = 0;
+
+	// The octree is a cube as wide as the longest side. A shorter side uses only the cells it needs.
+	const int longest_axis = in_bounds.get_longest_axis_index();
+	const real_t side = in_bounds.size[longest_axis];
+	po2_bounds = in_bounds;
+	for (int i = 0; i < 3; i++) {
+		int count = 1 << cell_subdiv;
+		for (real_t length = side; count > 1 && length / 2.0 >= in_bounds.size[i]; length /= 2.0) {
+			count >>= 1;
+		}
+		axis_cell_size[i] = count;
+		po2_bounds.size[i] = side;
 	}
 
 	Transform3D to_bounds;
-	to_bounds.basis.scale(Vector3(po2_bounds.size[longest_axis], po2_bounds.size[longest_axis], po2_bounds.size[longest_axis]));
+	to_bounds.basis.scale(Vector3(side, side, side));
 	to_bounds.origin = po2_bounds.position;
 
+	const int resolution = axis_cell_size[longest_axis];
 	Transform3D to_grid;
-	to_grid.basis.scale(Vector3(axis_cell_size[longest_axis], axis_cell_size[longest_axis], axis_cell_size[longest_axis]));
+	to_grid.basis.scale(Vector3(resolution, resolution, resolution));
 
 	to_cell_space = to_grid * to_bounds.affine_inverse();
-
-	cell_size = po2_bounds.size[longest_axis] / axis_cell_size[longest_axis];
 }
 
 void Voxelizer::end_bake() {
 	if (!sorted) {
 		_sort();
 	}
-	_fixup_plot(0, 0);
+	_fixup_plot(0);
 }
-
-//create the data for rendering server
 
 int Voxelizer::get_voxel_gi_octree_depth() const {
 	return cell_subdiv;
@@ -697,356 +434,237 @@ Vector3i Voxelizer::get_voxel_gi_octree_size() const {
 }
 
 int Voxelizer::get_voxel_gi_cell_count() const {
-	return bake_cells.size();
+	return cells.size();
 }
 
+// Eight child indices for each cell.
 Vector<uint8_t> Voxelizer::get_voxel_gi_octree_cells() const {
 	Vector<uint8_t> data;
-	data.resize((8 * 4) * bake_cells.size()); //8 uint32t values
-	{
-		uint8_t *w = data.ptrw();
-		uint32_t *children_cells = (uint32_t *)w;
-		const Cell *cells = bake_cells.ptr();
-
-		uint32_t cell_count = bake_cells.size();
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			for (uint32_t j = 0; j < 8; j++) {
-				children_cells[i * 8 + j] = cells[i].children[j];
-			}
-		}
+	data.resize(sizeof(uint32_t) * 8 * cells.size());
+	uint8_t *w = data.ptrw();
+	for (uint32_t i = 0; i < cells.size(); i++) {
+		memcpy(w + i * sizeof(cells[i].children), cells[i].children, sizeof(cells[i].children));
 	}
-
 	return data;
 }
 
+static uint32_t pack_unorm8(float in_value) {
+	return uint32_t(CLAMP(in_value * 255.0, 0, 255));
+}
+
+static uint32_t pack_snorm8(real_t in_value) {
+	return uint8_t(int8_t(CLAMP(in_value * 127.0, -128, 127)));
+}
+
+// Four words for each cell: position, color with coverage, light as RGBE9995 and normal.
 Vector<uint8_t> Voxelizer::get_voxel_gi_data_cells() const {
 	Vector<uint8_t> data;
-	data.resize((4 * 4) * bake_cells.size()); //8 uint32t values
-	{
-		uint8_t *w = data.ptrw();
-		uint32_t *dataptr = (uint32_t *)w;
-		const Cell *cells = bake_cells.ptr();
-
-		uint32_t cell_count = bake_cells.size();
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			{ //position
-
-				uint32_t x = cells[i].x;
-				uint32_t y = cells[i].y;
-				uint32_t z = cells[i].z;
-
-				uint32_t position = x;
-				position |= y << 11;
-				position |= z << 21;
-
-				dataptr[i * 4 + 0] = position;
-			}
-
-			{ //albedo + alpha
-				uint32_t rgba = uint32_t(CLAMP(cells[i].alpha * 255.0, 0, 255)) << 24; //a
-				rgba |= uint32_t(CLAMP(cells[i].albedo[2] * 255.0, 0, 255)) << 16; //b
-				rgba |= uint32_t(CLAMP(cells[i].albedo[1] * 255.0, 0, 255)) << 8; //g
-				rgba |= uint32_t(CLAMP(cells[i].albedo[0] * 255.0, 0, 255)); //r
-
-				dataptr[i * 4 + 1] = rgba;
-			}
-
-			{ //emission, as rgbe9995
-				Color emission = Color(cells[i].emission[0], cells[i].emission[1], cells[i].emission[2]);
-				dataptr[i * 4 + 2] = emission.to_rgbe9995();
-			}
-
-			{ //normal
-
-				Vector3 n(bake_cells[i].normal[0], bake_cells[i].normal[1], bake_cells[i].normal[2]);
-				n.normalize();
-
-				uint32_t normal = uint32_t(uint8_t(int8_t(CLAMP(n.x * 127.0, -128, 127))));
-				normal |= uint32_t(uint8_t(int8_t(CLAMP(n.y * 127.0, -128, 127)))) << 8;
-				normal |= uint32_t(uint8_t(int8_t(CLAMP(n.z * 127.0, -128, 127)))) << 16;
-
-				dataptr[i * 4 + 3] = normal;
-			}
-		}
+	data.resize(sizeof(uint32_t) * 4 * cells.size());
+	uint32_t *words = reinterpret_cast<uint32_t *>(data.ptrw());
+	for (uint32_t i = 0; i < cells.size(); i++) {
+		const Cell &cell = cells[i];
+		const Color &albedo = cell.value.albedo;
+		const Vector3 normal = cell.value.normal.normalized();
+		words[i * 4 + 0] = uint32_t(cell.x) | uint32_t(cell.y) << 11 | uint32_t(cell.z) << 21;
+		words[i * 4 + 1] = pack_unorm8(albedo.r) | pack_unorm8(albedo.g) << 8 | pack_unorm8(albedo.b) << 16 | pack_unorm8(cell.value.alpha) << 24;
+		words[i * 4 + 2] = cell.value.emission.to_rgbe9995();
+		words[i * 4 + 3] = pack_snorm8(normal.x) | pack_snorm8(normal.y) << 8 | pack_snorm8(normal.z) << 16;
 	}
-
 	return data;
 }
 
+// There is always one more level than there are subdivisions.
 Vector<int> Voxelizer::get_voxel_gi_level_cell_count() const {
-	uint32_t cell_count = bake_cells.size();
-	const Cell *cells = bake_cells.ptr();
-	Vector<int> level_count;
-	level_count.resize(cell_subdiv + 1); //remember, always x+1 levels for x subdivisions
-	{
-		int *w = level_count.ptrw();
-		for (int i = 0; i < cell_subdiv + 1; i++) {
-			w[i] = 0;
-		}
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			w[cells[i].level]++;
-		}
+	Vector<int> counts;
+	counts.resize(cell_subdiv + 1);
+	counts.fill(0);
+	int *w = counts.ptrw();
+	for (const Cell &cell : cells) {
+		w[cell.level]++;
 	}
-
-	return level_count;
+	return counts;
 }
 
-// euclidean distance computation based on:
-// https://prideout.net/blog/distance_fields/
+namespace {
 
-#define square(m_s) ((m_s) * (m_s))
-#define BIG_VAL 1e20
+constexpr float FAR_AWAY = 1e20f;
 
-/* dt of 1d function using squared distance */
-static void edt(float *f, int stride, int n) {
-	float *d = (float *)alloca(sizeof(float) * n + sizeof(int) * n + sizeof(float) * (n + 1));
-	int *v = reinterpret_cast<int *>(&(d[n]));
-	float *z = reinterpret_cast<float *>(&v[n]);
+// Squared distance transform along one line, as laid out at https://prideout.net/blog/distance_fields/
+struct LineTransform {
+	LocalVector<float> distances;
+	LocalVector<int> parabolas;
+	LocalVector<float> borders;
 
-	int k = 0;
-	v[0] = 0;
-	z[0] = -BIG_VAL;
-	z[1] = +BIG_VAL;
-	for (int q = 1; q <= n - 1; q++) {
-		float s = ((f[q * stride] + square(q)) - (f[v[k] * stride] + square(v[k]))) / (2 * q - 2 * v[k]);
-		while (s <= z[k]) {
-			k--;
-			s = ((f[q * stride] + square(q)) - (f[v[k] * stride] + square(v[k]))) / (2 * q - 2 * v[k]);
-		}
-		k++;
-		v[k] = q;
+	void run(float *io_values, uint32_t in_stride, int in_count) {
+		distances.resize(in_count);
+		parabolas.resize(in_count);
+		borders.resize(in_count + 1);
+		const auto meet = [&](int in_q, int in_p) -> float {
+			return ((io_values[in_q * in_stride] + in_q * in_q) - (io_values[in_p * in_stride] + in_p * in_p)) / (2 * in_q - 2 * in_p);
+		};
 
-		z[k] = s;
-		z[k + 1] = +BIG_VAL;
-	}
-
-	k = 0;
-	for (int q = 0; q <= n - 1; q++) {
-		while (z[k + 1] < q) {
+		int k = 0;
+		parabolas[0] = 0;
+		borders[0] = -FAR_AWAY;
+		borders[1] = FAR_AWAY;
+		for (int q = 1; q < in_count; q++) {
+			float start = meet(q, parabolas[k]);
+			while (start <= borders[k]) {
+				k--;
+				start = meet(q, parabolas[k]);
+			}
 			k++;
+			parabolas[k] = q;
+			borders[k] = start;
+			borders[k + 1] = FAR_AWAY;
 		}
-		d[q] = square(q - v[k]) + f[v[k] * stride];
-	}
 
-	for (int i = 0; i < n; i++) {
-		f[i * stride] = d[i];
-	}
-}
-
-#undef square
-
-Voxelizer::BakeResult Voxelizer::get_sdf_3d_image(Vector<uint8_t> &out_image_arg, BakeStepFunc in_bake_step_function) const {
-	Vector3i octree_size = get_voxel_gi_octree_size();
-
-	uint32_t float_count = octree_size.x * octree_size.y * octree_size.z;
-	float *work_memory = heap_new_array(float, float_count);
-	for (uint32_t i = 0; i < float_count; i++) {
-		work_memory[i] = BIG_VAL;
-	}
-
-	uint32_t y_mult = octree_size.x;
-	uint32_t z_mult = y_mult * octree_size.y;
-
-	//plot solid cells
-	{
-		const Cell *cells = bake_cells.ptr();
-		uint32_t cell_count = bake_cells.size();
-
-		for (uint32_t i = 0; i < cell_count; i++) {
-			if (cells[i].level < cell_subdiv) {
-				continue; //do not care about this level
+		k = 0;
+		for (int q = 0; q < in_count; q++) {
+			while (borders[k + 1] < q) {
+				k++;
 			}
+			const int offset = q - parabolas[k];
+			distances[q] = offset * offset + io_values[parabolas[k] * in_stride];
+		}
+		for (int i = 0; i < in_count; i++) {
+			io_values[i * in_stride] = distances[i];
+		}
+	}
+};
 
-			work_memory[cells[i].x + cells[i].y * y_mult + cells[i].z * z_mult] = 0;
+} // namespace
+
+// Distance from every voxel to the nearest solid one, a byte each, with zero for solid.
+Voxelizer::BakeResult Voxelizer::get_sdf_3d_image(Vector<uint8_t> &r_image, BakeStepFunc in_bake_step_function) const {
+	const Vector3i size = get_voxel_gi_octree_size();
+	const uint32_t row = size.x;
+	const uint32_t slice = row * size.y;
+
+	LocalVector<float> field;
+	field.resize(slice * size.z);
+	for (float &value : field) {
+		value = FAR_AWAY;
+	}
+	for (const Cell &cell : cells) {
+		if (cell.level == cell_subdiv) {
+			field[cell.x + cell.y * row + cell.z * slice] = 0;
 		}
 	}
 
-	//process in each direction
+	// One pass along each axis, over every line that runs that way.
+	struct Pass {
+		int outer_count;
+		int inner_count;
+		uint32_t outer_stride;
+		uint32_t inner_stride;
+		uint32_t line_stride;
+		int line_length;
+	};
+	const Pass passes[] = {
+		{ size.x, size.y, 1, row, slice, size.z },
+		{ size.x, size.z, 1, slice, row, size.y },
+		{ size.y, size.z, row, slice, 1, size.x },
+	};
 
-	int bake_total = octree_size.x * 2 + octree_size.y, bake_current = 0;
-
-	//xy->z
-
-	for (int i = 0; i < octree_size.x; i++, bake_current++) {
-		if (in_bake_step_function) {
-			if (in_bake_step_function(bake_current, bake_total)) {
-				heap_delete_array(work_memory);
+	LineTransform line;
+	const int total = size.x * 2 + size.y;
+	int current = 0;
+	for (const Pass &pass : passes) {
+		for (int i = 0; i < pass.outer_count; i++, current++) {
+			if (in_bake_step_function && in_bake_step_function(current, total)) {
 				return BAKE_RESULT_CANCELLED;
 			}
-		}
-		for (int j = 0; j < octree_size.y; j++) {
-			edt(&work_memory[i + j * y_mult], z_mult, octree_size.z);
-		}
-	}
-
-	//xz->y
-
-	for (int i = 0; i < octree_size.x; i++, bake_current++) {
-		if (in_bake_step_function) {
-			if (in_bake_step_function(bake_current, bake_total)) {
-				heap_delete_array(work_memory);
-				return BAKE_RESULT_CANCELLED;
-			}
-		}
-		for (int j = 0; j < octree_size.z; j++) {
-			edt(&work_memory[i + j * z_mult], y_mult, octree_size.y);
-		}
-	}
-
-	//yz->x
-	for (int i = 0; i < octree_size.y; i++, bake_current++) {
-		if (in_bake_step_function) {
-			if (in_bake_step_function(bake_current, bake_total)) {
-				heap_delete_array(work_memory);
-				return BAKE_RESULT_CANCELLED;
-			}
-		}
-		for (int j = 0; j < octree_size.z; j++) {
-			edt(&work_memory[i * y_mult + j * z_mult], 1, octree_size.x);
-		}
-	}
-
-	out_image_arg.resize(float_count);
-	{
-		uint8_t *w = out_image_arg.ptrw();
-		for (uint32_t i = 0; i < float_count; i++) {
-			uint32_t d = uint32_t(Math::sqrt(work_memory[i]));
-			if (d == 0) {
-				w[i] = 0;
-			} else {
-				w[i] = MIN(d, 254u) + 1;
+			for (int j = 0; j < pass.inner_count; j++) {
+				line.run(&field[i * pass.outer_stride + j * pass.inner_stride], pass.line_stride, pass.line_length);
 			}
 		}
 	}
 
-	heap_delete_array(work_memory);
-
+	r_image.resize(field.size());
+	uint8_t *w = r_image.ptrw();
+	for (uint32_t i = 0; i < field.size(); i++) {
+		const uint32_t distance = uint32_t(Math::sqrt(field[i]));
+		w[i] = distance == 0 ? 0 : MIN(distance, 254u) + 1;
+	}
 	return BAKE_RESULT_OK;
 }
 
-#undef BIG_VAL
+// A cube from -1 to 1, unshaded and colored by its instance.
+static Ref<ArrayMesh> make_debug_cube() {
+	static constexpr int CORNERS[] = { 0, 1, 2, 2, 3, 0 };
+	Vector<Vector3> vertices;
+	for (int side = 0; side < 6; side++) {
+		Vector3 quad[4];
+		for (int j = 0; j < 4; j++) {
+			real_t v[3] = { 1.0, real_t(1 - 2 * ((j >> 1) & 1)), 0.0 };
+			v[2] = v[1] * (1 - 2 * (j & 1));
+			// The far three sides mirror the near three, wound the other way.
+			for (int k = 0; k < 3; k++) {
+				quad[side < 3 ? j : 3 - j][(side + k) % 3] = side < 3 ? v[k] : -v[k];
+			}
+		}
+		for (const int corner : CORNERS) {
+			vertices.push_back(quad[corner]);
+		}
+	}
+	Vector<Color> colors;
+	colors.resize(vertices.size());
+	colors.fill(Color(1, 1, 1, 1));
 
-void Voxelizer::_debug_mesh(int in_idx_arg, int in_level, const AABB &in_aabb_arg, Ref<MultiMesh> &in_multimesh, int &idx) {
-	if (in_level == cell_subdiv - 1) {
-		Vector3 center = in_aabb_arg.get_center();
+	Array arrays;
+	arrays.resize(Mesh::ARRAY_MAX);
+	arrays[Mesh::ARRAY_VERTEX] = vertices;
+	arrays[Mesh::ARRAY_COLOR] = colors;
+
+	Ref<StandardMaterial3D> material;
+	material.instantiate();
+	material->set_flag(StandardMaterial3D::FLAG_SRGB_VERTEX_COLOR, true);
+	material->set_flag(StandardMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
+	material->set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
+	material->set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
+	material->set_albedo(Color(1, 1, 1, 1));
+
+	Ref<ArrayMesh> mesh;
+	mesh.instantiate();
+	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+	mesh->surface_set_material(0, material);
+	return mesh;
+}
+
+// One cube for each leaf, in the color that was baked into it.
+void Voxelizer::_place_debug_cubes(uint32_t in_cell, const AABB &in_aabb, const Ref<MultiMesh> &in_multimesh, int &io_count) const {
+	const Cell &cell = cells[in_cell];
+	if (cell.level == cell_subdiv) {
 		Transform3D xform;
-		xform.origin = center;
-		xform.basis.scale(in_aabb_arg.size * 0.5);
-		in_multimesh->set_instance_transform(idx, xform);
-		Color col;
-		col = Color(bake_cells[in_idx_arg].albedo[0], bake_cells[in_idx_arg].albedo[1], bake_cells[in_idx_arg].albedo[2]);
-		//Color col = Color(bake_cells[in_idx_arg].emission[0], bake_cells[in_idx_arg].emission[1], bake_cells[in_idx_arg].emission[2]);
-		in_multimesh->set_instance_color(idx, col);
-
-		idx++;
-
-	} else {
-		for (int i = 0; i < 8; i++) {
-			uint32_t child = bake_cells[in_idx_arg].children[i];
-
-			if (child == CHILD_EMPTY || child >= (uint32_t)max_original_cells) {
-				continue;
-			}
-
-			AABB aabb = in_aabb_arg;
-			aabb.size *= 0.5;
-
-			if (i & 1) {
-				aabb.position.x += aabb.size.x;
-			}
-			if (i & 2) {
-				aabb.position.y += aabb.size.y;
-			}
-			if (i & 4) {
-				aabb.position.z += aabb.size.z;
-			}
-
-			_debug_mesh(bake_cells[in_idx_arg].children[i], in_level + 1, aabb, in_multimesh, idx);
+		xform.basis.scale(in_aabb.size * 0.5);
+		xform.origin = in_aabb.get_center();
+		const Color &albedo = cell.value.albedo;
+		in_multimesh->set_instance_transform(io_count, xform);
+		in_multimesh->set_instance_color(io_count, Color(albedo.r, albedo.g, albedo.b));
+		io_count++;
+		return;
+	}
+	for (int octant = 0; octant < 8; octant++) {
+		if (cell.children[octant] != CHILD_EMPTY) {
+			_place_debug_cubes(cell.children[octant], get_octant(in_aabb, octant), in_multimesh, io_count);
 		}
 	}
 }
 
-Ref<MultiMesh> Voxelizer::create_debug_multimesh() {
-	Ref<MultiMesh> mm;
+Ref<MultiMesh> Voxelizer::create_debug_multimesh() const {
+	Ref<MultiMesh> multimesh;
+	multimesh.instantiate();
+	multimesh->set_transform_format(MultiMesh::TRANSFORM_3D);
+	multimesh->set_use_colors(true);
+	multimesh->set_instance_count(leaf_voxel_count);
+	multimesh->set_mesh(make_debug_cube());
 
-	mm.instantiate();
-
-	mm->set_transform_format(MultiMesh::TRANSFORM_3D);
-	mm->set_use_colors(true);
-	mm->set_instance_count(leaf_voxel_count);
-
-	Ref<ArrayMesh> mesh;
-	mesh.instantiate();
-
-	{
-		Array arr;
-		arr.resize(Mesh::ARRAY_MAX);
-
-		Vector<Vector3> vertices;
-		Vector<Color> colors;
-#define ADD_VTX(m_idx) \
-	vertices.push_back(face_points[m_idx]); \
-	colors.push_back(Color(1, 1, 1, 1));
-
-		for (int i = 0; i < 6; i++) {
-			Vector3 face_points[4];
-
-			for (int j = 0; j < 4; j++) {
-				real_t v[3];
-				v[0] = 1.0;
-				v[1] = 1 - 2 * ((j >> 1) & 1);
-				v[2] = v[1] * (1 - 2 * (j & 1));
-
-				for (int k = 0; k < 3; k++) {
-					if (i < 3) {
-						face_points[j][(i + k) % 3] = v[k];
-					} else {
-						face_points[3 - j][(i + k) % 3] = -v[k];
-					}
-				}
-			}
-
-			//tri 1
-			ADD_VTX(0);
-			ADD_VTX(1);
-			ADD_VTX(2);
-			//tri 2
-			ADD_VTX(2);
-			ADD_VTX(3);
-			ADD_VTX(0);
-		}
-
-		arr[Mesh::ARRAY_VERTEX] = vertices;
-		arr[Mesh::ARRAY_COLOR] = colors;
-		mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arr);
-	}
-
-	{
-		Ref<StandardMaterial3D> fsm;
-		fsm.instantiate();
-		fsm->set_flag(StandardMaterial3D::FLAG_SRGB_VERTEX_COLOR, true);
-		fsm->set_flag(StandardMaterial3D::FLAG_ALBEDO_FROM_VERTEX_COLOR, true);
-		fsm->set_shading_mode(StandardMaterial3D::SHADING_MODE_UNSHADED);
-		fsm->set_flag(StandardMaterial3D::FLAG_DISABLE_FOG, true);
-		fsm->set_albedo(Color(1, 1, 1, 1));
-
-		mesh->surface_set_material(0, fsm);
-	}
-
-	mm->set_mesh(mesh);
-
-	int idx = 0;
-	_debug_mesh(0, 0, po2_bounds, mm, idx);
-
-	return mm;
+	int count = 0;
+	_place_debug_cubes(0, po2_bounds, multimesh, count);
+	return multimesh;
 }
 
 Transform3D Voxelizer::get_to_cell_space_xform() const {
 	return to_cell_space;
-}
-
-Voxelizer::Voxelizer() {
 }
