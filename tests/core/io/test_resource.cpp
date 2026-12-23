@@ -562,6 +562,34 @@ TEST_CASE("[ResourceLoader] Loads started from a pool task release their tokens"
 	CHECK(ObjectRegistry::get_object_count() == objects_before);
 }
 
+struct UncachedLoad {
+	String path;
+	Ref<Resource> loaded;
+	Error error = FAILED;
+};
+
+void load_uncached(void *in_load) {
+	UncachedLoad &load = *static_cast<UncachedLoad *>(in_load);
+	load.loaded = ResourceLoader::load(load.path, "", ResourceLoader::CACHE_MODE_IGNORE, &load.error);
+}
+
+TEST_CASE("[ResourceLoader] An uncached load waits when the path is already listed") {
+	Ref<Resource> resource;
+	resource.instantiate();
+	UncachedLoad uncached;
+	uncached.path = TestUtils::get_temp_path("listed_then_uncached.ores");
+	ResourceSaver::save(resource, uncached.path);
+
+	// A requested load stays listed until it is collected.
+	CHECK(ResourceLoader::load_threaded_request(uncached.path) == OK);
+	const WorkerThreadPool::TaskID task = WorkerThreadPool::get_singleton()->add_native_task(&load_uncached, &uncached);
+	WorkerThreadPool::get_singleton()->wait_for_task_completion(task);
+
+	CHECK(uncached.error == OK);
+	CHECK(uncached.loaded.is_valid());
+	CHECK(ResourceLoader::load_threaded_get(uncached.path).is_valid());
+}
+
 // A template build has no editor hint, so its uid lookup never asks the loaders.
 #ifdef TOOLS_ENABLED
 class UidAskCounter final : public ResourceFormatLoader {

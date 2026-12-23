@@ -963,20 +963,21 @@ Ref<Resource> ResourceLoader::_load_complete_inner(LoadToken &in_load_token, Err
 			RETURN_VALUE_AFTER_ERROR_MSG(Ref<Resource>(), "Bug in ResourceLoader logic, please report.");
 		}
 		task = &thread_load_tasks[in_load_token.local_path];
+	}
 
-		if (task->status == THREAD_LOAD_IN_PROGRESS) {
-			if (task->runs_on_this_thread()) {
-				// The thread that has to finish the load is asking for it, which is a cycle.
-				_store_error(out_error_arg, ERR_BUSY);
-				return Ref<Resource>();
-			}
-			task->await_completion(in_thread_load_lock, in_load_token);
+	// An unlisted task can still be running in the pool, so it is waited for as well.
+	if (task->status == THREAD_LOAD_IN_PROGRESS) {
+		if (task->runs_on_this_thread()) {
+			// The thread that has to finish the load is asking for it, which is a cycle.
+			_store_error(out_error_arg, ERR_BUSY);
+			return Ref<Resource>();
 		}
+		task->await_completion(in_thread_load_lock, in_load_token);
+	}
 
-		if (cleaning_tasks) {
-			task->resource = Ref<Resource>();
-			task->error = FAILED;
-		}
+	if (cleaning_tasks) {
+		task->resource = Ref<Resource>();
+		task->error = FAILED;
 	}
 
 	const Ref<Resource> resource = task->resource;
