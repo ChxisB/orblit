@@ -69,6 +69,25 @@ static String _get_property_label(const StringName &in_class, const String &in_p
 	return EditorPropertyNameProcessor::get_singleton()->process_name(in_name, in_style, in_property, in_class);
 }
 
+// A heading with plain words keeps the engine's name as its tooltip.
+static void _set_plain_heading(String &r_label, String &r_tooltip, const StringName &in_class, const String &in_group) {
+	const String plain = EditorPlainNames::get_group_name(in_class, in_group);
+	if (!plain.is_empty()) {
+		r_label = plain;
+		r_tooltip = in_group;
+	}
+}
+
+// The search also finds a setting by the plain words on screen.
+static bool _matches_shown_words(const String &in_filter, const StringName &in_class, const Vector<String> &in_groups, const String &in_label) {
+	for (const String &group_name : in_groups) {
+		if (in_filter.is_subsequence_ofn(EditorPlainNames::get_group_name(in_class, group_name))) {
+			return true;
+		}
+	}
+	return in_filter.is_subsequence_ofn(in_label);
+}
+
 // A layer setting says under its chips what picking a layer does.
 static void _set_layer_note(EditorProperty *in_editor, const StringName &in_class, const String &in_property) {
 	if (EditorPropertyLayers *layers = Object::cast_to<EditorPropertyLayers>(in_editor)) {
@@ -4909,7 +4928,7 @@ void EditorInspector::update_tree() {
 		bool sub_inspector_use_filter = false;
 		if (use_filter && !filter.is_empty()) {
 			const String property_path = property_prefix + (path.is_empty() ? "" : path + "/") + name_override;
-			if (!_property_path_matches(property_path, filter, property_name_style) && !filter.is_subsequence_ofn(property_label_string)) {
+			if (!_property_path_matches(property_path, filter, property_name_style) && !_matches_shown_words(filter, doc_name, { group, subgroup }, property_label_string)) {
 				if (!sub_inspectors_enabled || p.hint != PROPERTY_HINT_RESOURCE_TYPE) {
 					continue;
 				}
@@ -4981,6 +5000,9 @@ void EditorInspector::update_tree() {
 					} else {
 						label = component;
 						tooltip = EditorPropertyNameProcessor::get_singleton()->translate_group_name(component);
+					}
+					if (section_name_style != EditorPropertyNameProcessor::STYLE_RAW) {
+						_set_plain_heading(label, tooltip, doc_name, component);
 					}
 				} else {
 					label = EditorPropertyNameProcessor::get_singleton()->process_name(component, section_name_style, p.name, doc_name);
