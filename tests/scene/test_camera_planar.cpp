@@ -353,6 +353,27 @@ TEST_CASE("[Stage][Camera2D] align places a drag offset where following does") {
 	CHECK(camera.get_camera_position().is_equal_approx(followed));
 }
 
+TEST_CASE("[Stage][Camera2D] A drag offset of one sits on the drag margin at any zoom") {
+	ViewRig rig;
+	Camera2D &camera = *rig.camera;
+	camera.set_zoom(Vector2(2, 2));
+	camera.set_drag_margin(SIDE_LEFT, 0.5f);
+	camera.set_drag_horizontal_offset(1.0f);
+
+	// Half the view covers 100 world units at this zoom. The margin is half of that.
+	CHECK(camera.get_camera_position().is_equal_approx(Vector2(50, 0)));
+}
+
+TEST_CASE("[Stage][Camera2D] Resetting smoothing shows the destination at once") {
+	ViewRig rig;
+	Camera2D &camera = *rig.camera;
+	camera.set_position_smoothing_enabled(true);
+	camera.set_position(Vector2(100, 0));
+	camera.reset_smoothing();
+
+	CHECK(rig.viewport->get_canvas_transform().get_origin().is_equal_approx(Vector2(100, 100)));
+}
+
 TEST_CASE("[Stage][Camera2D] A view anchored at its corner stays inside the far limits") {
 	ViewRig rig;
 	rig.camera->set_anchor_mode(Camera2D::ANCHOR_MODE_FIXED_TOP_LEFT);

@@ -66,7 +66,8 @@ real_t Camera2D::_get_smoothing_weight(real_t in_speed) const {
 }
 
 Vector2 Camera2D::_get_drag_displacement(const Size2 &in_view_size) const {
-	const Size2 half = in_view_size * 0.5;
+	// In world units like the drag margins, so an offset of one lands on a margin.
+	const Size2 half = in_view_size * 0.5 * zoom_scale;
 	return Vector2(
 			drag_displacement(half.x, drag_horizontal_offset, drag_margin[SIDE_LEFT], drag_margin[SIDE_RIGHT]),
 			drag_displacement(half.y, drag_vertical_offset, drag_margin[SIDE_TOP], drag_margin[SIDE_BOTTOM]));
@@ -680,6 +681,8 @@ void Camera2D::force_update_scroll() {
 void Camera2D::reset_smoothing() {
 	_update_scroll();
 	smoothed_camera_pos = camera_pos;
+	// Draws from the destination, also while paused.
+	_rescroll();
 }
 
 void Camera2D::align() {
