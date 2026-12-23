@@ -2377,7 +2377,7 @@ static void _add_text_to_rt(const String &in_bbcode, RichTextLabel *in_rt, const
 				const String setting_name = link_target.trim_prefix("ProjectSettings.").trim_prefix("EditorSettings.");
 				PackedStringArray setting_sections;
 				for (const String &section : setting_name.split("/", false)) {
-					setting_sections.append(EditorPropertyNameProcessor::get_singleton()->process_name(section, EditorPropertyNameProcessor::get_settings_style()));
+					setting_sections.append(EditorPropertyNameProcessor::get_singleton()->process_name(section, EditorPropertyNameProcessor::get_settings_style(), setting_name));
 				}
 
 				in_rt->push_bold();
