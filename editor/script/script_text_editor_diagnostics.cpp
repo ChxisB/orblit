@@ -17,9 +17,6 @@ namespace ScriptDiagnosticsView {
 // Lines of one warning that get the highlight. A longer warning only marks its first line.
 constexpr int MAX_HIGHLIGHTED_LINES = 20;
 
-// The gutter that gets the plain number color when type safe lines are not marked.
-constexpr int PLAIN_NUMBER_GUTTER = 1;
-
 struct ErrorOrder {
 	bool operator()(const EditorLanguage::ScriptError &in_first, const EditorLanguage::ScriptError &in_second) const {
 		if (in_first.start_line == in_second.start_line) {
@@ -306,7 +303,7 @@ void ScriptTextEditor::_color_line_numbers() {
 	const int line_count = edit->get_line_count();
 	if (!GET_EDITOR_SETTING("text_editor/appearance/gutters/highlight_type_safe_lines")) {
 		for (int line = 0; line < line_count; line++) {
-			edit->set_line_gutter_item_color(line, ScriptDiagnosticsView::PLAIN_NUMBER_GUTTER, palette.number);
+			edit->set_line_gutter_item_color(line, line_number_gutter, palette.number);
 		}
 		return;
 	}

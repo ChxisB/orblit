@@ -180,10 +180,9 @@ ScriptTextEditor::DropRequest ScriptTextEditor::_read_drop_request(const Point2 
 	CodeEdit *edit = _edit();
 	DropRequest request;
 
-	// A drop without a position goes to the caret. The caret pair is written as (line, column) and the
-	// pair of a position as (column, line), and each is read the same way below.
+	// A drop without a position goes to the caret. Both pairs are (column, line).
 	const bool at_caret = in_point == Vector2(Math::INF, Math::INF);
-	const Point2i spot = at_caret ? Point2i(edit->get_caret_line(0), edit->get_caret_column(0)) : edit->get_line_column_at_pos(in_point);
+	const Point2i spot = at_caret ? Point2i(edit->get_caret_column(0), edit->get_caret_line(0)) : edit->get_line_column_at_pos(in_point);
 	request.line = spot.y;
 	request.column = spot.x;
 	request.selection = edit->get_selection_at_line_column(request.line, request.column);
@@ -246,7 +245,8 @@ String ScriptTextEditor::_text_for_resource_drop(Dictionary &in_data, const Drop
 	} else {
 		text = ScriptDropParts::quoted(path);
 	}
-	if (in_request.on_empty_line) {
+	// A refused drop inserts nothing, not even the line break.
+	if (in_request.on_empty_line && !text.is_empty()) {
 		text += "\n";
 	}
 	return text;
@@ -298,6 +298,9 @@ String ScriptTextEditor::_onready_text(const Array &in_nodes, Entity *in_script_
 		if (!node) {
 			continue;
 		}
+		if (!text.is_empty()) {
+			text += "\n";
+		}
 		const ScriptDropParts::NodeReference reference = ScriptDropParts::reference_to(node, in_script_node, false);
 		const char sigil = reference.unique ? '%' : '$';
 		const String name = ScriptDropParts::node_variable_name(node);
@@ -306,11 +309,8 @@ String ScriptTextEditor::_onready_text(const Array &in_nodes, Entity *in_script_
 		} else {
 			text += vformat("@onready var %s = %c%s", name, sigil, reference.path);
 		}
-		if (i < in_nodes.size() - 1) {
-			text += "\n";
-		}
 	}
-	if (in_request.on_empty_line || in_request.column == 0) {
+	if (!text.is_empty() && (in_request.on_empty_line || in_request.column == 0)) {
 		text += "\n";
 	}
 	return text;
@@ -339,13 +339,13 @@ String ScriptTextEditor::_export_text(const Array &in_nodes) {
 String ScriptTextEditor::_path_list_text(const Array &in_nodes, Entity *in_script_node) {
 	String text;
 	for (int i = 0; i < in_nodes.size(); i++) {
-		if (i > 0) {
-			text += ", ";
-		}
 		EntityPath path = in_nodes[i];
 		Entity *node = get_entity(path);
 		if (!node) {
 			continue;
+		}
+		if (!text.is_empty()) {
+			text += ", ";
 		}
 		const ScriptDropParts::NodeReference reference = ScriptDropParts::reference_to(node, in_script_node, true);
 		text += String(reference.unique ? "%" : "$") + reference.path;

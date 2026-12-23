@@ -72,6 +72,12 @@ TEST_CASE("[Editor][ScriptColor] A named constant is found when a symbol ends it
 	CHECK(found[0].color == Color::get_named_color(Color::find_named_color("RED")));
 }
 
+TEST_CASE("[Editor][ScriptColor] A named constant is found whatever follows it") {
+	CHECK(find_literals("modulate = Color.RED").size() == 1);
+	CHECK(find_literals("modulate = Color.RED * fade(1)").size() == 1);
+	CHECK(find_literals("modulate = Color (1, 0, 0)").size() == 1);
+}
+
 TEST_CASE("[Editor][ScriptColor] Text that only looks like a color is left alone") {
 	CHECK(find_literals("MyColor(1, 0, 0)").is_empty());
 	CHECK(find_literals("_Color(1, 0, 0)").is_empty());

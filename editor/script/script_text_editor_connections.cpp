@@ -25,8 +25,7 @@ bool chain_has_method(const Ref<Script> &in_script, const StringName &in_method)
 	return false;
 }
 
-// Names the script or the engine class that a function overrides, or gives an empty text. The walk
-// over the engine classes goes on after a hit, so a hit in a parent class replaces one found lower.
+// Names the nearest script or engine class that a function overrides, or gives an empty text.
 String find_overridden_base(const Ref<Script> &in_script, const StringName &in_name) {
 	StringName base_class = in_script->get_instance_base_type();
 	for (Ref<Script> parent = in_script->get_base_script(); parent.is_valid(); parent = parent->get_base_script()) {
@@ -36,14 +35,12 @@ String find_overridden_base(const Ref<Script> &in_script, const StringName &in_n
 		base_class = parent->get_instance_base_type();
 	}
 
-	String found;
 	while (base_class) {
 		List<MethodInfo> methods;
 		ClassRegistry::get_method_list(base_class, &methods, true);
 		for (const MethodInfo &method : methods) {
 			if (method.name == in_name) {
-				found = "builtin:" + base_class;
-				break;
+				return "builtin:" + base_class;
 			}
 		}
 		ClassRegistry::ClassInfo *parent_info = ClassRegistry::classes.getptr(base_class)->inherits_ptr;
@@ -52,7 +49,7 @@ String find_overridden_base(const Ref<Script> &in_script, const StringName &in_n
 		}
 		base_class = parent_info->class_descriptor->get_name();
 	}
-	return found;
+	return String();
 }
 
 } // namespace ScriptConnectionMarks

@@ -187,6 +187,9 @@ void DocumentEditorContainer::_close_tab(int in_idx_arg, bool in_save) {
 	_compress_history_patterns(false);
 
 	int next_tab = tab_container->get_current_tab();
+	if (next_tab > in_idx_arg) {
+		next_tab--; // The tabs after the closed one move down a place.
+	}
 	if (TextEditorBase *text_tab = Object::cast_to<TextEditorBase>(closing)) {
 		_save_editor_state(text_tab);
 	}

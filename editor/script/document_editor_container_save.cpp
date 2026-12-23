@@ -110,10 +110,10 @@ void DocumentEditorContainer::_resave_scripts(const String &in_str) {
 
 		const Ref<TextFile> text_file = resource;
 		if (text_file.is_valid()) {
-			// The pass stops at the first text file and leaves it without a saved mark.
+			// A file that saves marks its own tab.
 			script_tab->apply_code();
 			_save_text_file(text_file, text_file->get_path());
-			break;
+			continue;
 		}
 		EditorNode::get_singleton()->save_resource(resource);
 		script_tab->tag_saved_version();

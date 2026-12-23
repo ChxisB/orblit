@@ -16,8 +16,8 @@ static bool color_is_inside_longer_word(const String &in_line, int in_at) {
 	return ('_' + in_line.substr(in_at - 1, 1)).is_valid_ascii_identifier();
 }
 
-// A named constant such as Color.RED has no brackets. It runs to the next symbol, or nearly to the
-// end of the line when no symbol follows.
+// A named constant such as Color.RED has no brackets. It runs to the next symbol, or to the end of the
+// line when no symbol follows.
 static bool read_named_constant(const String &in_line, int in_word_end, Literal &out_literal) {
 	if (in_word_end + 1 >= in_line.size() || in_line[in_word_end] != '.') {
 		return false;
@@ -119,15 +119,27 @@ static bool read_number_list(const String &in_function, const String &in_args, L
 	return numbers.size() == 4 && read_numbers(numbers, in_function, out_literal);
 }
 
+// The bracket that calls the word or its method, or -1. A later bracket belongs to another call.
+static int find_call_open(const String &in_line, int in_from) {
+	int at = in_from;
+	while (at < in_line.length() && (in_line[at] == '.' || is_ascii_identifier_char(in_line[at]))) {
+		at++;
+	}
+	while (at < in_line.length() && (in_line[at] == ' ' || in_line[at] == '\t')) {
+		at++;
+	}
+	return at < in_line.length() && in_line[at] == '(' ? at : -1;
+}
+
 static bool read_literal(const String &in_line, int in_at, Literal &out_literal) {
 	const int word_end = in_at + COLOR_WORD_LENGTH;
-	const int open = in_line.find_char('(', word_end);
-	const int close = in_line.find_char(')', word_end);
-	if (open == -1 || close == -1) {
+	const int open = find_call_open(in_line, word_end);
+	const int close = open == -1 ? -1 : in_line.find_char(')', open);
+	if (close == -1) {
 		return read_named_constant(in_line, word_end, out_literal);
 	}
 	out_literal.last_column = close;
-	const String function = in_line.substr(word_end, open - word_end);
+	const String function = in_line.substr(word_end, open - word_end).strip_edges();
 	const String args = in_line.substr(open + 1, close - open - 1);
 	if (function.is_empty() && read_single_argument(args, out_literal)) {
 		return true;
