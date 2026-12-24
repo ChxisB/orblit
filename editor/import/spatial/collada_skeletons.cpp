@@ -296,8 +296,10 @@ void check_controller_chains(Collada::State &state, const Node *in_node) {
 	if (in_node->type == Node::TYPE_GEOMETRY) {
 		const NodeGeometry *geometry = static_cast<const NodeGeometry *>(in_node);
 		String base = geometry->controller ? geometry->source : String();
+		// More steps than there are skins means the skins point round in a circle.
+		int steps_left = state.skin_controller_data_map.size();
 		while (!base.is_empty() && !state.mesh_data_map.has(base)) {
-			if (state.skin_controller_data_map.has(base)) {
+			if (state.skin_controller_data_map.has(base) && steps_left-- > 0) {
 				base = state.skin_controller_data_map[base].base;
 			} else if (state.morph_controller_data_map.has(base)) {
 				break;

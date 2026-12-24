@@ -140,7 +140,7 @@ private:
 	void _set_instance_materials(ImporterMeshInstance3D &in_instance, const Collada::NodeGeometry &in_node, const Collada::MeshData &in_data);
 
 	void _fix_param_animation_tracks();
-	const Collada::MorphControllerData *_next_morph(String &r_source) const;
+	const Collada::MorphControllerData *_next_morph(String &r_source, HashSet<String> &r_seen) const;
 	void _retarget_tracks(const String &in_track_name, const String &in_mesh_name, const String &in_node_id);
 	void _file_track(int in_track);
 	void create_animation(int in_clip, bool in_import_value_tracks);

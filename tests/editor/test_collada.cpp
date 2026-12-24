@@ -14,6 +14,8 @@ TEST_FORCE_LINK(test_collada)
 
 #include "core/io/file_access.h"
 #include "editor/import/spatial/collada.h"
+#include "editor/import/spatial/editor_import_collada.h"
+#include "scene/stage/entity.h"
 #include "tests/test_utils.h"
 
 namespace TestCollada {
@@ -36,6 +38,38 @@ static String joint(const String &p_id, const String &p_children = String()) {
 
 static String skinned(const String &p_first_joint, const String &p_second_joint) {
 	return "<node id=\"mesh\"><instance_controller url=\"#skin\"><skeleton>#" + p_first_joint + "</skeleton><skeleton>#" + p_second_joint + "</skeleton></instance_controller></node>";
+}
+
+static String controller(const String &p_id, const String &p_kind, const String &p_source) {
+	return "<controller id=\"" + p_id + "\"><" + p_kind + " source=\"#" + p_source + "\"></" + p_kind + "></controller>";
+}
+
+// Imports a file whose unshown visual scene instances controller "a", and answers
+// whether a scene came out. The shown scene holds a bare node, so no mesh is built.
+static bool imports_controllers(const String &p_controllers) {
+	const String path = TestUtils::get_temp_path("controllers.dae");
+	Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
+	file->store_string("<?xml version=\"1.0\"?><COLLADA version=\"1.4.1\"><library_controllers>" + p_controllers + "</library_controllers><library_visual_scenes><visual_scene id=\"spare\"><node id=\"mesh\"><instance_controller url=\"#a\"/></node></visual_scene><visual_scene id=\"shown\"><node id=\"still\"></node></visual_scene></library_visual_scenes><scene><instance_visual_scene url=\"#shown\"/></scene></COLLADA>");
+	file.unref();
+	Ref<EditorSceneFormatImporterCollada> importer;
+	importer.instantiate();
+	HashMap<StringName, Variant> options;
+	options["animation/fps"] = 30;
+	Entity *scene = importer->import_scene(path, EditorSceneFormatImporter::IMPORT_ANIMATION, options);
+	const bool imported = scene != nullptr;
+	if (imported) {
+		heap_delete(scene);
+	}
+	return imported;
+}
+
+TEST_CASE("[Collada] Controllers that lead back to themselves do not hang the import") {
+	MUTE_ERROR_PRINTING;
+	const bool skins = imports_controllers(controller("a", "skin", "b") + controller("b", "skin", "a"));
+	const bool morph = imports_controllers(controller("a", "morph", "a"));
+	UNMUTE_ERROR_PRINTING;
+	CHECK(skins);
+	CHECK(morph);
 }
 
 TEST_CASE("[Collada] A skin that names joints of another visual scene") {

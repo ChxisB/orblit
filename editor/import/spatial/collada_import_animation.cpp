@@ -89,8 +89,10 @@ Variant blend_value(const Vector<float> &in_data) {
 } // namespace
 
 // Follows a chain of controllers to the next morph, leaving `r_source` past it.
-const Collada::MorphControllerData *ColladaImport::_next_morph(String &r_source) const {
-	while (!r_source.is_empty()) {
+// `r_seen` holds the ids already followed, so a chain that loops ends.
+const Collada::MorphControllerData *ColladaImport::_next_morph(String &r_source, HashSet<String> &r_seen) const {
+	while (!r_source.is_empty() && !r_seen.has(r_source)) {
+		r_seen.insert(r_source);
 		if (const Collada::SkinControllerData *skin = collada.state.skin_controller_data_map.getptr(r_source)) {
 			r_source = skin->base;
 			continue;
@@ -123,7 +125,8 @@ void ColladaImport::_fix_param_animation_tracks() {
 			continue;
 		}
 		String source = static_cast<const Collada::NodeGeometry *>(E.value)->source;
-		while (const Collada::MorphControllerData *morph = _next_morph(source)) {
+		HashSet<String> seen;
+		while (const Collada::MorphControllerData *morph = _next_morph(source, seen)) {
 			if (!morph->targets.has("MORPH_WEIGHT") || !morph->targets.has("MORPH_TARGET")) {
 				continue;
 			}
