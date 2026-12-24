@@ -13,7 +13,7 @@ class Tree;
 class TreeItem;
 
 // The marked comments of the project's scripts, a group per marker. A double click opens the script at the line.
-class TodoDock : public VBoxContainer {
+class TodoDock final : public VBoxContainer {
 	ORBLIT_CLASS(TodoDock, VBoxContainer);
 
 	Tree *tree = nullptr;
