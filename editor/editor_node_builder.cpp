@@ -49,6 +49,7 @@
 #include "editor/scene/spatial/entity_spatial_editor_viewport.h"
 #include "editor/scene/spatial/root_motion_editor_plugin.h"
 #include "editor/settings/editor_settings.h"
+#include "editor/settings/editor_startup_settings.h"
 #include "editor/settings/project_settings_editor.h"
 #include "editor/themes/editor_scale.h"
 #include "editor/themes/editor_theme_manager.h"
@@ -91,38 +92,6 @@ void pause_simulation_systems() {
 	PhysicsSystem2D::get_singleton()->set_active(false);
 #endif // PHYSICS_PLANAR_DISABLED
 	ScriptSystem::set_scripting_enabled(false);
-}
-
-float scale_for_display_setting(int in_choice) {
-	static const float FIXED_SCALES[] = { 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f };
-	if (in_choice == 0) {
-		return EditorSettings::get_auto_display_scale();
-	}
-	if (in_choice <= 6) {
-		return FIXED_SCALES[in_choice - 1];
-	}
-	return GET_EDITOR_SETTING("interface/editor/appearance/custom_display_scale");
-}
-
-void apply_input_buffering() {
-	Input *input = Input::get_singleton();
-	input->set_agile_input_event_flushing(GET_EDITOR_SETTING("input/buffering/agile_event_flushing"));
-	input->set_use_accumulated_input(GET_EDITOR_SETTING("input/buffering/use_accumulated_input"));
-}
-
-void apply_dialog_defaults() {
-	FileDialog::set_default_show_hidden_files(GET_EDITOR_SETTING("filesystem/file_dialog/show_hidden_files"));
-	FileDialog::set_default_display_mode(GET_EDITOR_SETTING("filesystem/file_dialog/display_mode"));
-
-	// Zero means automatic, which register_scene sets from the display system.
-	const int swap_cancel_ok = GET_EDITOR_SETTING("interface/editor/appearance/accept_dialog_cancel_ok_buttons");
-	if (swap_cancel_ok != 0) {
-		AcceptDialog::set_swap_cancel_ok(swap_cancel_ok == 2);
-	}
-
-	const int layout_direction = GET_EDITOR_SETTING("interface/editor/localization/ui_layout_direction");
-	Control::set_root_layout_direction(layout_direction);
-	Window::set_root_layout_direction(layout_direction);
 }
 
 template <typename T, typename... Args>
@@ -278,10 +247,10 @@ void EditorNodeBuilder::apply_editor_settings() {
 		upgrade->begin_upgrade();
 	}
 
-	apply_input_buffering();
-	EditorScale::set_scale(scale_for_display_setting(GET_EDITOR_SETTING("interface/editor/appearance/display_scale")));
+	apply_editor_input_buffering();
+	EditorScale::set_scale(get_editor_display_scale());
 	node._update_window_minimum_size();
-	apply_dialog_defaults();
+	apply_editor_dialog_defaults();
 
 	ResourceLoader::set_abort_on_missing_resources(false);
 	ResourceLoader::set_error_notify_func(&EditorNode::add_io_error);

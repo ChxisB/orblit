@@ -136,6 +136,12 @@ String describe_load_error(Error in_error, const String &in_file) {
 
 } //namespace
 
+// The loader calls this for each dependency that fails to load. The dialog lists them per file.
+void EditorNode::_dependency_error_report(const String &in_path, const String &in_dep, const String &in_type_arg) {
+	ASSERT_IN_DEV_BUILD(Thread::get_caller_id() == Thread::get_main_id());
+	singleton->dependency_errors[in_path].insert(in_dep + "::" + in_type_arg);
+}
+
 void EditorNode::_dialog_display_save_error(String in_file, Error in_error_arg) {
 	if (in_error_arg != OK) {
 		show_warning(describe_save_error(in_error_arg, in_file));

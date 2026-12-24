@@ -42,8 +42,19 @@ void print_cmdline_step(const String &in_task, const String &in_state, int in_st
 	seen.last_time = now;
 }
 
+// What the worker thread and the dialog that shows its output share.
+struct ExecuteOutputProcess {
+	String path;
+	List<String> args;
+	String output;
+	Thread execute_output_thread;
+	Mutex execute_output_mutex;
+	int exitcode = 0;
+	SafeFlag done;
+};
+
 void run_process_thread(void *in_args) {
-	EditorNode::ExecuteThreadArgs *args = static_cast<EditorNode::ExecuteThreadArgs *>(in_args);
+	ExecuteOutputProcess *args = static_cast<ExecuteOutputProcess *>(in_args);
 	const Error error = OS::get_singleton()->execute(args->path, args->args, &args->output, &args->exitcode, true, &args->execute_output_mutex);
 	print_verbose("Thread exit status: " + itos(args->exitcode));
 	if (error != OK) {
@@ -149,7 +160,7 @@ int EditorNode::execute_and_show_output(const String &in_title, const String &in
 		EditorInterface::get_singleton()->popup_dialog_centered_ratio(execute_output_dialog);
 	}
 
-	ExecuteThreadArgs process;
+	ExecuteOutputProcess process;
 	process.path = in_path;
 	process.args = in_arguments;
 	process.exitcode = 255;
