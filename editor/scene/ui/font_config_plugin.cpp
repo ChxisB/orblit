@@ -1,1050 +1,489 @@
 /**************************************************************************/
 /*  font_config_plugin.cpp                                                */
 
-#include "font_config_plugin.h"
+#include "editor/scene/ui/font_config_plugin.h"
 
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
 #include "core/string/translation_system.h"
 #include "editor/import/dynamic_font_import_settings.h"
+#include "editor/scene/ui/font_preview.h"
 #include "editor/settings/editor_settings.h"
-#include "editor/themes/editor_scale.h"
-#include "scene/ui/margin_container.h"
+#include "editor/translations/editor_locale_dialog.h"
+#include "scene/ui/popup_menu.h"
 
-/*************************************************************************/
-/*  EditorPropertyFontMetaObject                                         */
-/*************************************************************************/
+namespace {
 
-bool EditorPropertyFontMetaObject::_set(const StringName &in_name_arg, const Variant &in_value) {
-	String name = in_name_arg;
+// Submenu titles, in the order of FontConfigRules::FeatureGroup.
+constexpr const char *FEATURE_GROUP_TITLES[FontConfigRules::GROUP_NONE] = {
+	TTRC("Stylistic Sets"),
+	TTRC("Character Variants"),
+	TTRC("Capitals"),
+	TTRC("Ligatures"),
+	TTRC("Alternates"),
+	TTRC("East Asian Language"),
+	TTRC("East Asian Widths"),
+	TTRC("Numeral Alignment"),
+	TTRC("Custom"),
+};
 
-	if (name.begins_with("keys")) {
-		String key = name.get_slicec('/', 1);
-		dict[key] = in_value;
-		return true;
-	}
+// The families every platform maps to a font of its own.
+constexpr const char *GENERIC_FONT_FAMILIES[] = { "Sans-Serif", "Serif", "Monospace", "Fantasy", "Cursive" };
 
-	return false;
+// The font whose axes and features are listed. The import window edits a
+// stand-in, which holds the font it shows.
+Ref<Font> edited_font_of(Object *in_edited) {
+	DynamicFontImportSettingsData *settings = Object::cast_to<DynamicFontImportSettingsData>(in_edited);
+	return settings ? Ref<Font>(settings->get_font()) : Ref<Font>(Object::cast_to<Font>(in_edited));
 }
 
-bool EditorPropertyFontMetaObject::_get(const StringName &in_name_arg, Variant &out_ret) const {
-	String name = in_name_arg;
-
-	if (name.begins_with("keys")) {
-		String key = name.get_slicec('/', 1);
-		out_ret = dict[key];
-		return true;
-	}
-
-	return false;
-}
-
-void EditorPropertyFontMetaObject::set_dict(const Dictionary &in_dict_arg) {
-	dict = in_dict_arg;
-}
-
-Dictionary EditorPropertyFontMetaObject::get_dict() {
-	return dict;
-}
-
-/*************************************************************************/
-/*  EditorPropertyFontOTObject                                           */
-/*************************************************************************/
-
-bool EditorPropertyFontOTObject::_set(const StringName &in_name_arg, const Variant &in_value) {
-	String name = in_name_arg;
-
-	if (name.begins_with("keys")) {
-		int key = name.get_slicec('/', 1).to_int();
-		dict[key] = in_value;
-		return true;
-	}
-
-	return false;
-}
-
-bool EditorPropertyFontOTObject::_get(const StringName &in_name_arg, Variant &out_ret) const {
-	String name = in_name_arg;
-
-	if (name.begins_with("keys")) {
-		int key = name.get_slicec('/', 1).to_int();
-		out_ret = dict[key];
-		return true;
-	}
-
-	return false;
-}
-
-void EditorPropertyFontOTObject::set_dict(const Dictionary &in_dict_arg) {
-	dict = in_dict_arg;
-}
-
-Dictionary EditorPropertyFontOTObject::get_dict() {
-	return dict;
-}
-
-void EditorPropertyFontOTObject::set_defaults(const Dictionary &in_dict_arg) {
-	defaults_dict = in_dict_arg;
-}
-
-Dictionary EditorPropertyFontOTObject::get_defaults() {
-	return defaults_dict;
-}
-
-bool EditorPropertyFontOTObject::_property_can_revert(const StringName &in_name_arg) const {
-	String name = in_name_arg;
-
-	if (name.begins_with("keys")) {
-		int key = name.get_slicec('/', 1).to_int();
-		return defaults_dict.has(key) && dict.has(key);
-	}
-	return false;
-}
-
-bool EditorPropertyFontOTObject::_property_get_revert(const StringName &in_name_arg, Variant &out_property) const {
-	String name = in_name_arg;
-
-	if (name.begins_with("keys")) {
-		int key = name.get_slicec('/', 1).to_int();
-		if (defaults_dict.has(key)) {
-			Vector3i range = defaults_dict[key];
-			out_property = range.z;
-			return true;
+// An axis that has no value yet shows its default.
+void fill_missing_coordinates(Dictionary &r_coordinates, const Dictionary &in_axes) {
+	for (const KeyValue<Variant, Variant> &axis : in_axes) {
+		const int tag = axis.key;
+		if (r_coordinates.get(tag, Variant()).get_type() == Variant::NIL) {
+			r_coordinates[tag] = Vector3i(axis.value).z;
 		}
 	}
-	return false;
 }
 
-/*************************************************************************/
-/* EditorPropertyFontMetaOverride                                        */
-/*************************************************************************/
+[[nodiscard]] bool is_feature_listed(const Dictionary &in_info, bool in_show_hidden) {
+	return in_show_hidden || !in_info.get("hidden", Variant()).operator bool();
+}
 
-void EditorPropertyFontMetaOverride::_property_changed(const String &in_property, const Variant &in_value, const String &in_name_arg, bool in_changing) {
-	if (in_property.begins_with("keys")) {
-		Dictionary dict = object->get_dict();
-		String key = in_property.get_slicec('/', 1);
-		dict[key] = (bool)in_value;
+String feature_title(const String &in_name, const Dictionary &in_info) {
+	const String title = in_name.capitalize();
+	return in_info.has("label") ? vformat("%s (%s)", title, in_info["label"].operator String()) : title;
+}
 
-		emit_changed(get_edited_property(), dict, "", true);
+EditorPropertyInteger *make_number_row(int in_min, int in_max, bool in_hide_control) {
+	EditorPropertyInteger *row = heap_new(EditorPropertyInteger);
+	EditorPropertyRangeHint hint;
+	hint.min = in_min;
+	hint.max = in_max;
+	hint.hide_control = in_hide_control;
+	hint.or_greater = false;
+	hint.or_less = false;
+	row->setup(hint);
+	return row;
+}
 
-		dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-		object->set_dict(dict);
+// A feature is a switch, a number or nothing. Other types give no row.
+EditorProperty *make_feature_row(Variant::Type in_type) {
+	switch (in_type) {
+		case Variant::NIL:
+			return heap_new(EditorPropertyNil);
+		case Variant::BOOL:
+			return heap_new(EditorPropertyCheck);
+		case Variant::INT:
+			return make_number_row(0, 255, false);
+		default:
+			return nullptr;
 	}
 }
 
-void EditorPropertyFontMetaOverride::_remove(Object *in_button, const String &in_key) {
-	Dictionary dict = object->get_dict();
+} // namespace
 
-	dict.erase(in_key);
+EditorPropertyFontMetaOverride::EditorPropertyFontMetaOverride(bool in_script) :
+		script_editor(in_script) {
+	object.instantiate();
+	section.add_button(this, member_callable(this, &EditorPropertyFontMetaOverride::_edit_pressed));
 
-	emit_changed(get_edited_property(), dict, "", false);
+	menu = heap_new(PopupMenu);
+	if (script_editor) {
+		_fill_script_menu();
+	}
+	add_child(menu);
+	menu->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyFontMetaOverride::_add_script));
 
-	dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-	object->set_dict(dict);
+	locale_select = heap_new(EditorLocaleDialog);
+	locale_select->connect("locale_selected", member_callable(this, &EditorPropertyFontMetaOverride::_add_code));
+	add_child(locale_select);
+}
+
+void EditorPropertyFontMetaOverride::_fill_script_menu() {
+	const TranslationSystem *translations = TranslationSystem::get_singleton();
+	script_codes = translations->get_all_scripts();
+	for (const String &code : script_codes) {
+		menu->add_item(translations->get_script_name(code) + " (" + code + ")", menu->get_item_count());
+	}
+}
+
+void EditorPropertyFontMetaOverride::update_property() {
+	const Dictionary overrides = get_edited_property_value();
+	section.set_title(vformat(TTR("Overrides (%d)"), overrides.size()));
+
+	const bool unfolded = get_edited_object()->editor_is_section_unfolded(get_edited_property());
+	section.show_fold(unfolded);
+	if (!unfolded) {
+		section.close(this);
+		return;
+	}
+
+	section.begin_rows(this, overrides.size(), member_callable(this, &EditorPropertyFontMetaOverride::_page_changed));
+	_add_rows(overrides.duplicate());
+	section.add(_make_add_button());
+	section.end_rows();
+}
+
+void EditorPropertyFontMetaOverride::_add_rows(const Dictionary &in_overrides) {
+	object->set_dict(in_overrides);
+	const TranslationSystem *translations = TranslationSystem::get_singleton();
+	for (int i = 0; i < section.row_count(); i++) {
+		const String code = in_overrides.get_key_at_index(i);
+		EditorProperty *row = heap_new(EditorPropertyCheck);
+		row->set_object_and_property(object.ptr(), "keys/" + code);
+		setup_font_row(row,
+				{ script_editor ? translations->get_script_name(code) : translations->get_locale_name(code), code,
+						member_callable(this, &EditorPropertyFontMetaOverride::_property_changed),
+						member_callable(this, &EditorPropertyFontMetaOverride::_object_id_selected) });
+		section.add_removable(row, get_editor_theme_icon(CACHED_NAME("Remove")), member_callable(this, &EditorPropertyFontMetaOverride::_remove), code);
+		row->update_property();
+	}
+}
+
+EditorInspectorActionButton *EditorPropertyFontMetaOverride::_make_add_button() {
+	String title = TTRC("Add Locale");
+	if (script_editor) {
+		// TRANSLATORS: Script refers to a writing system.
+		title = TTR("Add Script", "Locale");
+	}
+
+	EditorInspectorActionButton *add_button = heap_new(EditorInspectorActionButton(title, CACHED_NAME("Add")));
+	if (script_editor) {
+		// Only the font import window lists scripts, and it is closed while the
+		// editor's language changes. The title translated above stays right.
+		add_button->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
+	}
+	add_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyFontMetaOverride::_add_menu));
+	return add_button;
+}
+
+void EditorPropertyFontMetaOverride::_edit_pressed() {
+	section.apply_fold(this);
 	update_property();
+}
+
+void EditorPropertyFontMetaOverride::_page_changed(int in_page) {
+	if (section.is_rebuilding()) {
+		return;
+	}
+	section.set_page(in_page);
+	update_property();
+}
+
+void EditorPropertyFontMetaOverride::_property_changed(const String &in_property, const Variant &in_value, const String &in_field, bool in_changing) {
+	if (!FontConfigRules::is_row_property(in_property)) {
+		return;
+	}
+	Dictionary overrides = object->get_dict();
+	overrides[FontConfigRules::row_key(in_property)] = (bool)in_value;
+	commit_font_dictionary(this, object.ptr(), overrides, true);
 }
 
 void EditorPropertyFontMetaOverride::_add_menu() {
 	if (script_editor) {
-		Size2 size = get_size();
-		menu->set_position(get_screen_position() + Size2(0, size.height * get_global_transform().get_scale().y));
-		menu->reset_size();
-		menu->popup();
+		popup_menu_below(this, menu);
 	} else {
 		locale_select->popup_locale_dialog();
 	}
 }
 
 void EditorPropertyFontMetaOverride::_add_script(int in_option) {
-	Dictionary dict = object->get_dict();
-
-	dict[script_codes[in_option]] = true;
-
-	emit_changed(get_edited_property(), dict, "", false);
-
-	dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-	object->set_dict(dict);
-	update_property();
+	_add_code(script_codes[in_option]);
 }
 
-void EditorPropertyFontMetaOverride::_add_lang(const String &in_locale) {
-	Dictionary dict = object->get_dict();
-
-	dict[in_locale] = true;
-
-	emit_changed(get_edited_property(), dict, "", false);
-
-	dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-	object->set_dict(dict);
-	update_property();
+void EditorPropertyFontMetaOverride::_add_code(const String &in_code) {
+	Dictionary overrides = object->get_dict();
+	overrides[in_code] = true;
+	_store(overrides);
 }
 
-void EditorPropertyFontMetaOverride::_object_id_selected(const StringName &in_property, ObjectID in_id_arg) {
-	emit_signal(CACHED_NAME("object_id_selected"), in_property, in_id_arg);
+void EditorPropertyFontMetaOverride::_remove(const String &in_code) {
+	Dictionary overrides = object->get_dict();
+	overrides.erase(in_code);
+	_store(overrides);
 }
 
-void EditorPropertyFontMetaOverride::update_property() {
-	Variant updated_val = get_edited_property_value();
-
-	Dictionary dict = updated_val;
-
-	edit->set_text(vformat(TTR("Overrides (%d)"), dict.size()));
-
-	bool unfolded = get_edited_object()->editor_is_section_unfolded(get_edited_property());
-	if (edit->is_pressed() != unfolded) {
-		edit->set_pressed(unfolded);
-	}
-
-	if (unfolded) {
-		updating = true;
-
-		if (!container) {
-			container = heap_new(MarginContainer);
-			container->set_theme_type_variation("MarginContainer4px");
-			add_child(container);
-			set_bottom_editor(container);
-
-			VBoxContainer *vbox = heap_new(VBoxContainer);
-			vbox->set_v_size_flags(SIZE_EXPAND_FILL);
-			container->add_child(vbox);
-
-			property_vbox = heap_new(VBoxContainer);
-			property_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
-			vbox->add_child(property_vbox);
-
-			paginator = heap_new(EditorPaginator);
-			paginator->connect("page_changed", member_callable(this, &EditorPropertyFontMetaOverride::_page_changed));
-			vbox->add_child(paginator);
-		} else {
-			// Queue children for deletion, deleting immediately might cause errors.
-			for (int i = property_vbox->get_child_count() - 1; i >= 0; i--) {
-				property_vbox->get_child(i)->queue_destroy();
-			}
-		}
-
-		int size = dict.size();
-
-		int max_page = MAX(0, size - 1) / page_length;
-		page_index = MIN(page_index, max_page);
-
-		paginator->update(page_index, max_page);
-		paginator->set_visible(max_page > 0);
-
-		int offset = page_index * page_length;
-
-		int amount = MIN(size - offset, page_length);
-
-		dict = dict.duplicate();
-		object->set_dict(dict);
-
-		for (int i = 0; i < amount; i++) {
-			String name = dict.get_key_at_index(i);
-			EditorProperty *prop = heap_new(EditorPropertyCheck);
-			prop->set_object_and_property(object.ptr(), "keys/" + name);
-
-			if (script_editor) {
-				prop->set_label(TranslationSystem::get_singleton()->get_script_name(name));
-			} else {
-				prop->set_label(TranslationSystem::get_singleton()->get_locale_name(name));
-			}
-			prop->set_tooltip_text(name);
-			prop->set_selectable(false);
-
-			prop->connect("property_changed", member_callable(this, &EditorPropertyFontMetaOverride::_property_changed));
-			prop->connect("object_id_selected", member_callable(this, &EditorPropertyFontMetaOverride::_object_id_selected));
-
-			HBoxContainer *hbox = heap_new(HBoxContainer);
-			property_vbox->add_child(hbox);
-			hbox->add_child(prop);
-			prop->set_h_size_flags(SIZE_EXPAND_FILL);
-			Button *remove = heap_new(Button);
-			remove->set_accessibility_name(TTRC("Remove"));
-			remove->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
-			hbox->add_child(remove);
-			remove->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyFontMetaOverride::_remove).bind(remove, name));
-
-			prop->update_property();
-		}
-
-		EditorInspectorActionButton *button_add;
-		if (script_editor) {
-			// This property editor is currently only used inside the font import settings dialog.
-			// Usually, the dialog needs to be closed in order to change the editor's language.
-			// So we can ignore the auto-translation here.
-
-			// TRANSLATORS: Script refers to a writing system.
-			button_add = heap_new(EditorInspectorActionButton(TTR("Add Script", "Locale"), CACHED_NAME("Add")));
-			button_add->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED);
-		} else {
-			button_add = heap_new(EditorInspectorActionButton(TTRC("Add Locale"), CACHED_NAME("Add")));
-		}
-		button_add->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyFontMetaOverride::_add_menu));
-		property_vbox->add_child(button_add);
-
-		updating = false;
-	} else {
-		if (container) {
-			set_bottom_editor(nullptr);
-			heap_delete(container);
-			container = nullptr;
-		}
-	}
-}
-
-void EditorPropertyFontMetaOverride::_edit_pressed() {
-	Variant prop_val = get_edited_property_value();
-	if (prop_val.get_type() == Variant::NIL) {
-		Callable::CallError ce;
-		Variant::construct(Variant::DICTIONARY, prop_val, nullptr, 0, ce);
-		get_edited_object()->set(get_edited_property(), prop_val);
-	}
-
-	get_edited_object()->editor_set_section_unfold(get_edited_property(), edit->is_pressed());
-	update_property();
-}
-
-void EditorPropertyFontMetaOverride::_page_changed(int in_page) {
-	if (updating) {
-		return;
-	}
-	page_index = in_page;
-	update_property();
-}
-
-EditorPropertyFontMetaOverride::EditorPropertyFontMetaOverride(bool in_script) {
-	script_editor = in_script;
-
-	object.instantiate();
-	page_length = int(GET_EDITOR_SETTING("interface/inspector/max_array_dictionary_items_per_page"));
-
-	edit = heap_new(Button);
-	edit->set_accessibility_name(TTRC("Edit"));
-	edit->set_h_size_flags(SIZE_EXPAND_FILL);
-	edit->set_clip_text(true);
-	edit->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyFontMetaOverride::_edit_pressed));
-	edit->set_toggle_mode(true);
-	add_child(edit);
-	add_focusable(edit);
-
-	menu = heap_new(PopupMenu);
-	if (script_editor) {
-		script_codes = TranslationSystem::get_singleton()->get_all_scripts();
-		for (int i = 0; i < script_codes.size(); i++) {
-			menu->add_item(TranslationSystem::get_singleton()->get_script_name(script_codes[i]) + " (" + script_codes[i] + ")", i);
-		}
-	}
-	add_child(menu);
-	menu->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyFontMetaOverride::_add_script));
-
-	locale_select = heap_new(EditorLocaleDialog);
-	locale_select->connect("locale_selected", member_callable(this, &EditorPropertyFontMetaOverride::_add_lang));
-	add_child(locale_select);
-}
-
-/*************************************************************************/
-/* EditorPropertyOTVariation                                             */
-/*************************************************************************/
-
-void EditorPropertyOTVariation::_property_changed(const String &in_property, const Variant &in_value, const String &in_name_arg, bool in_changing) {
-	if (in_property.begins_with("keys")) {
-		Dictionary dict = object->get_dict();
-		int key = in_property.get_slicec('/', 1).to_int();
-		dict[key] = (int)in_value;
-
-		emit_changed(get_edited_property(), dict, "", true);
-
-		dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-		object->set_dict(dict);
-	}
-}
-
-void EditorPropertyOTVariation::_object_id_selected(const StringName &in_property, ObjectID in_id_arg) {
-	emit_signal(CACHED_NAME("object_id_selected"), in_property, in_id_arg);
-}
-
-void EditorPropertyOTVariation::update_property() {
-	Variant updated_val = get_edited_property_value();
-
-	Dictionary dict = updated_val;
-
-	Ref<Font> fd;
-	if (Object::cast_to<Font>(get_edited_object()) != nullptr) {
-		fd = get_edited_object();
-	} else if (Object::cast_to<DynamicFontImportSettingsData>(get_edited_object()) != nullptr) {
-		Ref<DynamicFontImportSettingsData> imp = Object::cast_to<DynamicFontImportSettingsData>(get_edited_object());
-		fd = imp->get_font();
-	}
-
-	Dictionary supported = (fd.is_valid()) ? fd->get_supported_variation_list() : Dictionary();
-
-	for (const KeyValue<Variant, Variant> &kv : supported) {
-		const int &name_tag = kv.key;
-		const Vector3i &range = kv.value;
-		if ((dict.has(name_tag) && dict[name_tag].get_type() == Variant::NIL) || !dict.has(name_tag)) {
-			dict[name_tag] = range.z;
-		}
-	}
-
-	edit->set_text(vformat(TTR("Variation Coordinates (%d)"), supported.size()));
-
-	bool unfolded = get_edited_object()->editor_is_section_unfolded(get_edited_property());
-	if (edit->is_pressed() != unfolded) {
-		edit->set_pressed(unfolded);
-	}
-
-	if (unfolded) {
-		updating = true;
-
-		if (!container) {
-			container = heap_new(MarginContainer);
-			container->set_theme_type_variation("MarginContainer4px");
-			add_child(container);
-			set_bottom_editor(container);
-
-			VBoxContainer *vbox = heap_new(VBoxContainer);
-			vbox->set_v_size_flags(SIZE_EXPAND_FILL);
-			container->add_child(vbox);
-
-			property_vbox = heap_new(VBoxContainer);
-			property_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
-			vbox->add_child(property_vbox);
-
-			paginator = heap_new(EditorPaginator);
-			paginator->connect("page_changed", member_callable(this, &EditorPropertyOTVariation::_page_changed));
-			vbox->add_child(paginator);
-		} else {
-			// Queue children for deletion, deleting immediately might cause errors.
-			for (int i = property_vbox->get_child_count() - 1; i >= 0; i--) {
-				property_vbox->get_child(i)->queue_destroy();
-			}
-		}
-
-		int size = supported.size();
-
-		int max_page = MAX(0, size - 1) / page_length;
-		page_index = MIN(page_index, max_page);
-
-		paginator->update(page_index, max_page);
-		paginator->set_visible(max_page > 0);
-
-		int offset = page_index * page_length;
-
-		int amount = MIN(size - offset, page_length);
-
-		dict = dict.duplicate();
-		object->set_dict(dict);
-		object->set_defaults(supported);
-
-		for (int i = 0; i < amount; i++) {
-			int name_tag = supported.get_key_at_index(i);
-			Vector3i range = supported.get_value_at_index(i);
-
-			EditorPropertyInteger *prop = heap_new(EditorPropertyInteger);
-			EditorPropertyRangeHint hint;
-			hint.min = range.x;
-			hint.max = range.y;
-			hint.or_greater = false;
-			hint.or_less = false;
-			prop->setup(hint);
-			prop->set_object_and_property(object.ptr(), "keys/" + itos(name_tag));
-
-			String name = TS->tag_to_name(name_tag);
-			String name_cap;
-			{
-				String aux = name.replace_char('_', ' ').strip_edges();
-				for (int j = 0; j < aux.get_slice_count(" "); j++) {
-					String slice = aux.get_slicec(' ', j);
-					if (slice.length() > 0) {
-						slice[0] = String::char_uppercase(slice[0]);
-						if (i > 0) {
-							name_cap += " ";
-						}
-						name_cap += slice;
-					}
-				}
-			}
-			prop->set_label(name_cap);
-			prop->set_tooltip_text(name);
-			prop->set_selectable(false);
-
-			prop->connect("property_changed", member_callable(this, &EditorPropertyOTVariation::_property_changed));
-			prop->connect("object_id_selected", member_callable(this, &EditorPropertyOTVariation::_object_id_selected));
-
-			property_vbox->add_child(prop);
-
-			prop->update_property();
-		}
-
-		updating = false;
-	} else {
-		if (container) {
-			set_bottom_editor(nullptr);
-			heap_delete(container);
-			container = nullptr;
-		}
-	}
-}
-
-void EditorPropertyOTVariation::_edit_pressed() {
-	Variant prop_val = get_edited_property_value();
-	if (prop_val.get_type() == Variant::NIL) {
-		Callable::CallError ce;
-		Variant::construct(Variant::DICTIONARY, prop_val, nullptr, 0, ce);
-		get_edited_object()->set(get_edited_property(), prop_val);
-	}
-
-	get_edited_object()->editor_set_section_unfold(get_edited_property(), edit->is_pressed());
-	update_property();
-}
-
-void EditorPropertyOTVariation::_page_changed(int in_page) {
-	if (updating) {
-		return;
-	}
-	page_index = in_page;
+void EditorPropertyFontMetaOverride::_store(const Dictionary &in_overrides) {
+	commit_font_dictionary(this, object.ptr(), in_overrides, false);
 	update_property();
 }
 
 EditorPropertyOTVariation::EditorPropertyOTVariation() {
 	object.instantiate();
-	page_length = int(GET_EDITOR_SETTING("interface/inspector/max_array_dictionary_items_per_page"));
-
-	edit = heap_new(Button);
-	edit->set_accessibility_name(TTRC("Edit"));
-	edit->set_h_size_flags(SIZE_EXPAND_FILL);
-	edit->set_clip_text(true);
-	edit->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyOTVariation::_edit_pressed));
-	edit->set_toggle_mode(true);
-	add_child(edit);
-	add_focusable(edit);
+	section.add_button(this, member_callable(this, &EditorPropertyOTVariation::_edit_pressed));
 }
 
-/*************************************************************************/
-/* EditorPropertyOTFeatures                                              */
-/*************************************************************************/
+void EditorPropertyOTVariation::update_property() {
+	Dictionary coordinates = get_edited_property_value();
+	const Ref<Font> font = edited_font_of(get_edited_object());
+	const Dictionary axes = font.is_valid() ? font->get_supported_variation_list() : Dictionary();
+	fill_missing_coordinates(coordinates, axes);
+	section.set_title(vformat(TTR("Variation Coordinates (%d)"), axes.size()));
 
-void EditorPropertyOTFeatures::_property_changed(const String &in_property, const Variant &in_value, const String &in_name_arg, bool in_changing) {
-	if (in_property.begins_with("keys")) {
-		Dictionary dict = object->get_dict();
-		int key = in_property.get_slicec('/', 1).to_int();
-		dict[key] = (int)in_value;
-
-		emit_changed(get_edited_property(), dict, "", true);
-
-		dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-		object->set_dict(dict);
-	}
-}
-
-void EditorPropertyOTFeatures::_remove(Object *in_button, int in_key) {
-	Dictionary dict = object->get_dict();
-
-	dict.erase(in_key);
-
-	emit_changed(get_edited_property(), dict, "", false);
-
-	dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-	object->set_dict(dict);
-	update_property();
-}
-
-void EditorPropertyOTFeatures::_add_menu() {
-	Size2 size = get_size();
-	menu->set_position(get_screen_position() + Size2(0, size.height * get_global_transform().get_scale().y));
-	menu->reset_size();
-	menu->popup();
-}
-
-void EditorPropertyOTFeatures::_add_feature(int in_option) {
-	Dictionary dict = object->get_dict();
-
-	dict[in_option] = 1;
-
-	emit_changed(get_edited_property(), dict, "", false);
-
-	dict = dict.duplicate(); // Duplicate, so undo/redo works better.
-	object->set_dict(dict);
-	update_property();
-}
-
-void EditorPropertyOTFeatures::_object_id_selected(const StringName &in_property, ObjectID in_id_arg) {
-	emit_signal(CACHED_NAME("object_id_selected"), in_property, in_id_arg);
-}
-
-void EditorPropertyOTFeatures::update_property() {
-	Variant updated_val = get_edited_property_value();
-
-	Dictionary dict = updated_val;
-
-	Ref<Font> fd;
-	if (Object::cast_to<FontVariation>(get_edited_object()) != nullptr) {
-		fd = get_edited_object();
-	} else if (Object::cast_to<DynamicFontImportSettingsData>(get_edited_object()) != nullptr) {
-		Ref<DynamicFontImportSettingsData> imp = Object::cast_to<DynamicFontImportSettingsData>(get_edited_object());
-		fd = imp->get_font();
-	}
-
-	Dictionary supported;
-	if (fd.is_valid()) {
-		supported = fd->get_supported_feature_list();
-	}
-
-	if (supported.is_empty()) {
-		edit->set_text(vformat(TTR("No supported features")));
-		if (container) {
-			set_bottom_editor(nullptr);
-			heap_delete(container);
-			container = nullptr;
-		}
+	const bool unfolded = get_edited_object()->editor_is_section_unfolded(get_edited_property());
+	section.show_fold(unfolded);
+	if (!unfolded) {
+		section.close(this);
 		return;
 	}
-	edit->set_text(vformat(TTR("Features (%d of %d set)"), dict.size(), supported.size()));
 
-	bool unfolded = get_edited_object()->editor_is_section_unfolded(get_edited_property());
-	if (edit->is_pressed() != unfolded) {
-		edit->set_pressed(unfolded);
+	section.begin_rows(this, axes.size(), member_callable(this, &EditorPropertyOTVariation::_page_changed));
+	object->set_dict(coordinates.duplicate());
+	object->set_defaults(axes);
+	for (int i = 0; i < section.row_count(); i++) {
+		_add_row(axes.get_key_at_index(i), axes.get_value_at_index(i), i > 0);
 	}
-
-	if (unfolded) {
-		updating = true;
-
-		if (!container) {
-			container = heap_new(MarginContainer);
-			container->set_theme_type_variation("MarginContainer4px");
-			add_child(container);
-			set_bottom_editor(container);
-
-			VBoxContainer *vbox = heap_new(VBoxContainer);
-			vbox->set_v_size_flags(SIZE_EXPAND_FILL);
-			container->add_child(vbox);
-
-			property_vbox = heap_new(VBoxContainer);
-			property_vbox->set_h_size_flags(SIZE_EXPAND_FILL);
-			vbox->add_child(property_vbox);
-
-			paginator = heap_new(EditorPaginator);
-			paginator->connect("page_changed", member_callable(this, &EditorPropertyOTFeatures::_page_changed));
-			vbox->add_child(paginator);
-		} else {
-			// Queue children for deletion, deleting immediately might cause errors.
-			for (int i = property_vbox->get_child_count() - 1; i >= 0; i--) {
-				property_vbox->get_child(i)->queue_destroy();
-			}
-		}
-
-		// Update add menu items.
-		menu->clear(false);
-		bool have_sub[FGRP_MAX];
-		for (int i = 0; i < FGRP_MAX; i++) {
-			menu_sub[i]->clear();
-			have_sub[i] = false;
-		}
-
-		bool show_hidden = GET_EDITOR_SETTING("interface/inspector/show_low_level_opentype_features");
-
-		for (int i = 0; i < supported.size(); i++) {
-			int name_tag = supported.get_key_at_index(i);
-			Dictionary info = supported.get_value_at_index(i);
-			bool hidden = info["hidden"].operator bool();
-			String name = TS->tag_to_name(name_tag);
-			FeatureGroups grp = FGRP_MAX;
-
-			if (hidden && !show_hidden) {
-				continue;
-			}
-
-			if (name.begins_with("stylistic_set_")) {
-				grp = FGRP_STYLISTIC_SET;
-			} else if (name.begins_with("character_variant_")) {
-				grp = FGRP_CHARACTER_VARIANT;
-			} else if (name.ends_with("_capitals")) {
-				grp = FGRP_CAPITLS;
-			} else if (name.ends_with("_ligatures")) {
-				grp = FGRP_LIGATURES;
-			} else if (name.ends_with("_alternates")) {
-				grp = FGRP_ALTERNATES;
-			} else if (name.ends_with("_kanji_forms") || name.begins_with("jis") || name == "simplified_forms" || name == "traditional_name_forms" || name == "traditional_forms") {
-				grp = FGRP_EAL;
-			} else if (name.ends_with("_widths")) {
-				grp = FGRP_EAW;
-			} else if (name == "tabular_figures" || name == "proportional_figures") {
-				grp = FGRP_NUMAL;
-			} else if (name.begins_with("custom_")) {
-				grp = FGRP_CUSTOM;
-			}
-			String disp_name = name.capitalize();
-			if (info.has("label")) {
-				disp_name = vformat("%s (%s)", disp_name, info["label"].operator String());
-			}
-
-			if (grp == FGRP_MAX) {
-				menu->add_item(disp_name, name_tag);
-			} else {
-				menu_sub[grp]->add_item(disp_name, name_tag);
-				have_sub[grp] = true;
-			}
-		}
-		for (int i = 0; i < FGRP_MAX; i++) {
-			if (have_sub[i]) {
-				menu->add_submenu_entity_item(TTR(group_names[i]), menu_sub[i]);
-			}
-		}
-
-		int size = dict.size();
-
-		int max_page = MAX(0, size - 1) / page_length;
-		page_index = MIN(page_index, max_page);
-
-		paginator->update(page_index, max_page);
-		paginator->set_visible(max_page > 0);
-
-		int offset = page_index * page_length;
-
-		int amount = MIN(size - offset, page_length);
-
-		dict = dict.duplicate();
-		object->set_dict(dict);
-
-		for (int i = 0; i < amount; i++) {
-			int name_tag = dict.get_key_at_index(i);
-
-			if (supported.has(name_tag)) {
-				Dictionary info = supported[name_tag];
-				Variant::Type vtype = Variant::Type(info["type"].operator int());
-				bool hidden = info["hidden"].operator bool();
-				if (hidden && !show_hidden) {
-					continue;
-				}
-
-				EditorProperty *prop = nullptr;
-				switch (vtype) {
-					case Variant::NIL: {
-						prop = heap_new(EditorPropertyNil);
-					} break;
-					case Variant::BOOL: {
-						prop = heap_new(EditorPropertyCheck);
-					} break;
-					case Variant::INT: {
-						EditorPropertyInteger *editor = heap_new(EditorPropertyInteger);
-						EditorPropertyRangeHint hint;
-						hint.min = 0;
-						hint.max = 255;
-						hint.hide_control = false;
-						hint.or_greater = false;
-						hint.or_less = false;
-						editor->setup(hint);
-						prop = editor;
-					} break;
-					default: {
-						CONTINUE_IF_MSG(true, vformat("Unsupported OT feature data type %s", Variant::get_type_name(vtype)));
-					}
-				}
-				prop->set_object_and_property(object.ptr(), "keys/" + itos(name_tag));
-
-				String name = TS->tag_to_name(name_tag);
-				String disp_name = name.capitalize();
-				if (info.has("label")) {
-					disp_name = vformat("%s (%s)", disp_name, info["label"].operator String());
-				}
-				prop->set_label(disp_name);
-				prop->set_tooltip_text(name);
-				prop->set_selectable(false);
-
-				prop->connect("property_changed", member_callable(this, &EditorPropertyOTFeatures::_property_changed));
-				prop->connect("object_id_selected", member_callable(this, &EditorPropertyOTFeatures::_object_id_selected));
-
-				HBoxContainer *hbox = heap_new(HBoxContainer);
-				property_vbox->add_child(hbox);
-				hbox->add_child(prop);
-				prop->set_h_size_flags(SIZE_EXPAND_FILL);
-				Button *remove = heap_new(Button);
-				remove->set_accessibility_name(TTRC("Remove"));
-				remove->set_button_icon(get_editor_theme_icon(CACHED_NAME("Remove")));
-				hbox->add_child(remove);
-				remove->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyOTFeatures::_remove).bind(remove, name_tag));
-
-				prop->update_property();
-			}
-		}
-
-		EditorInspectorActionButton *button_add = heap_new(EditorInspectorActionButton(TTRC("Add Feature"), CACHED_NAME("Add")));
-		button_add->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyOTFeatures::_add_menu));
-		property_vbox->add_child(button_add);
-
-		updating = false;
-	} else {
-		if (container) {
-			set_bottom_editor(nullptr);
-			heap_delete(container);
-			container = nullptr;
-		}
-	}
+	section.end_rows();
 }
 
-void EditorPropertyOTFeatures::_edit_pressed() {
-	Variant prop_val = get_edited_property_value();
-	if (prop_val.get_type() == Variant::NIL) {
-		Callable::CallError ce;
-		Variant::construct(Variant::DICTIONARY, prop_val, nullptr, 0, ce);
-		get_edited_object()->set(get_edited_property(), prop_val);
-	}
+void EditorPropertyOTVariation::_add_row(int in_tag, const Vector3i &in_range, bool in_spaced) {
+	EditorPropertyInteger *row = make_number_row(in_range.x, in_range.y, true);
+	row->set_object_and_property(object.ptr(), "keys/" + itos(in_tag));
+	const String name = TS->tag_to_name(in_tag);
+	setup_font_row(row,
+			{ FontConfigRules::axis_label(name, in_spaced), name,
+					member_callable(this, &EditorPropertyOTVariation::_property_changed),
+					member_callable(this, &EditorPropertyOTVariation::_object_id_selected) });
+	section.add(row);
+	row->update_property();
+}
 
-	get_edited_object()->editor_set_section_unfold(get_edited_property(), edit->is_pressed());
+void EditorPropertyOTVariation::_edit_pressed() {
+	section.apply_fold(this);
 	update_property();
 }
 
-void EditorPropertyOTFeatures::_page_changed(int in_page) {
-	if (updating) {
+void EditorPropertyOTVariation::_page_changed(int in_page) {
+	if (section.is_rebuilding()) {
 		return;
 	}
-	page_index = in_page;
+	section.set_page(in_page);
 	update_property();
+}
+
+void EditorPropertyOTVariation::_property_changed(const String &in_property, const Variant &in_value, const String &in_field, bool in_changing) {
+	if (!FontConfigRules::is_row_property(in_property)) {
+		return;
+	}
+	Dictionary coordinates = object->get_dict();
+	coordinates[FontConfigRules::row_key(in_property).to_int()] = (int)in_value;
+	commit_font_dictionary(this, object.ptr(), coordinates, true);
 }
 
 EditorPropertyOTFeatures::EditorPropertyOTFeatures() {
 	object.instantiate();
-	page_length = int(GET_EDITOR_SETTING("interface/inspector/max_array_dictionary_items_per_page"));
-
-	edit = heap_new(Button);
-	edit->set_accessibility_name(TTRC("Edit"));
-	edit->set_h_size_flags(SIZE_EXPAND_FILL);
-	edit->set_clip_text(true);
-	edit->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyOTFeatures::_edit_pressed));
-	edit->set_toggle_mode(true);
-	add_child(edit);
-	add_focusable(edit);
-
-	menu = heap_new(PopupMenu);
-	add_child(menu);
-	menu->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyOTFeatures::_add_feature));
-
-	for (int i = 0; i < FGRP_MAX; i++) {
-		menu_sub[i] = heap_new(PopupMenu);
-		menu->add_child(menu_sub[i]);
-		menu_sub[i]->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyOTFeatures::_add_feature));
+	section.add_button(this, member_callable(this, &EditorPropertyOTFeatures::_edit_pressed));
+	menu = _make_feature_menu(this);
+	for (PopupMenu *&group_menu : group_menus) {
+		group_menu = _make_feature_menu(menu);
 	}
-
-	group_names[FGRP_STYLISTIC_SET] = TTRC("Stylistic Sets");
-	group_names[FGRP_CHARACTER_VARIANT] = TTRC("Character Variants");
-	group_names[FGRP_CAPITLS] = TTRC("Capitals");
-	group_names[FGRP_LIGATURES] = TTRC("Ligatures");
-	group_names[FGRP_ALTERNATES] = TTRC("Alternates");
-	group_names[FGRP_EAL] = TTRC("East Asian Language");
-	group_names[FGRP_EAW] = TTRC("East Asian Widths");
-	group_names[FGRP_NUMAL] = TTRC("Numeral Alignment");
-	group_names[FGRP_CUSTOM] = TTRC("Custom");
 }
 
-/*************************************************************************/
-/* EditorInspectorPluginFontVariation                                    */
-/*************************************************************************/
+PopupMenu *EditorPropertyOTFeatures::_make_feature_menu(Entity *in_parent) {
+	PopupMenu *made = heap_new(PopupMenu);
+	in_parent->add_child(made);
+	made->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyOTFeatures::_add_feature));
+	return made;
+}
+
+void EditorPropertyOTFeatures::update_property() {
+	const Dictionary features = get_edited_property_value();
+	const Ref<Font> font = edited_font_of(get_edited_object());
+	const Dictionary supported = font.is_valid() ? font->get_supported_feature_list() : Dictionary();
+	if (supported.is_empty()) {
+		section.set_title(vformat(TTR("No supported features")));
+		section.close(this);
+		return;
+	}
+	section.set_title(vformat(TTR("Features (%d of %d set)"), features.size(), supported.size()));
+
+	const bool unfolded = get_edited_object()->editor_is_section_unfolded(get_edited_property());
+	section.show_fold(unfolded);
+	if (!unfolded) {
+		section.close(this);
+		return;
+	}
+
+	section.begin_rows(this, features.size(), member_callable(this, &EditorPropertyOTFeatures::_page_changed));
+	const bool show_hidden = GET_EDITOR_SETTING("interface/inspector/show_low_level_opentype_features");
+	_fill_add_menu(supported, show_hidden);
+	_add_rows(features.duplicate(), supported, show_hidden);
+
+	EditorInspectorActionButton *add_button = heap_new(EditorInspectorActionButton(TTRC("Add Feature"), CACHED_NAME("Add")));
+	add_button->connect(SCENE_NAME(pressed), member_callable(this, &EditorPropertyOTFeatures::_add_menu));
+	section.add(add_button);
+	section.end_rows();
+}
+
+void EditorPropertyOTFeatures::_fill_add_menu(const Dictionary &in_supported, bool in_show_hidden) {
+	menu->clear(false);
+	for (PopupMenu *group_menu : group_menus) {
+		group_menu->clear();
+	}
+
+	for (const KeyValue<Variant, Variant> &feature : in_supported) {
+		const int tag = feature.key;
+		const Dictionary info = feature.value;
+		if (!is_feature_listed(info, in_show_hidden)) {
+			continue;
+		}
+		const String name = TS->tag_to_name(tag);
+		const FontConfigRules::FeatureGroup group = FontConfigRules::feature_group(name);
+		PopupMenu *listed_in = group == FontConfigRules::GROUP_NONE ? menu : group_menus[group];
+		listed_in->add_item(feature_title(name, info), tag);
+	}
+
+	for (int group = 0; group < FontConfigRules::GROUP_NONE; group++) {
+		if (group_menus[group]->get_item_count() > 0) {
+			menu->add_submenu_entity_item(TTR(FEATURE_GROUP_TITLES[group]), group_menus[group]);
+		}
+	}
+}
+
+void EditorPropertyOTFeatures::_add_rows(const Dictionary &in_features, const Dictionary &in_supported, bool in_show_hidden) {
+	object->set_dict(in_features);
+	for (int i = 0; i < section.row_count(); i++) {
+		const int tag = in_features.get_key_at_index(i);
+		if (!in_supported.has(tag) || !is_feature_listed(in_supported[tag], in_show_hidden)) {
+			continue;
+		}
+		const Dictionary info = in_supported[tag];
+		const Variant::Type type = Variant::Type(info.get("type", Variant()).operator int());
+		EditorProperty *row = make_feature_row(type);
+		CONTINUE_IF_MSG(!row, vformat("Unsupported OT feature data type %s", Variant::get_type_name(type)));
+		_add_row(row, tag, info);
+	}
+}
+
+void EditorPropertyOTFeatures::_add_row(EditorProperty *in_row, int in_tag, const Dictionary &in_info) {
+	in_row->set_object_and_property(object.ptr(), "keys/" + itos(in_tag));
+	const String name = TS->tag_to_name(in_tag);
+	setup_font_row(in_row,
+			{ feature_title(name, in_info), name,
+					member_callable(this, &EditorPropertyOTFeatures::_property_changed),
+					member_callable(this, &EditorPropertyOTFeatures::_object_id_selected) });
+	section.add_removable(in_row, get_editor_theme_icon(CACHED_NAME("Remove")), member_callable(this, &EditorPropertyOTFeatures::_remove), in_tag);
+	in_row->update_property();
+}
+
+void EditorPropertyOTFeatures::_edit_pressed() {
+	section.apply_fold(this);
+	update_property();
+}
+
+void EditorPropertyOTFeatures::_page_changed(int in_page) {
+	if (section.is_rebuilding()) {
+		return;
+	}
+	section.set_page(in_page);
+	update_property();
+}
+
+void EditorPropertyOTFeatures::_property_changed(const String &in_property, const Variant &in_value, const String &in_field, bool in_changing) {
+	if (!FontConfigRules::is_row_property(in_property)) {
+		return;
+	}
+	Dictionary features = object->get_dict();
+	features[FontConfigRules::row_key(in_property).to_int()] = (int)in_value;
+	commit_font_dictionary(this, object.ptr(), features, true);
+}
+
+void EditorPropertyOTFeatures::_add_menu() {
+	popup_menu_below(this, menu);
+}
+
+void EditorPropertyOTFeatures::_add_feature(int in_tag) {
+	Dictionary features = object->get_dict();
+	features[in_tag] = 1;
+	_store(features);
+}
+
+void EditorPropertyOTFeatures::_remove(int in_tag) {
+	Dictionary features = object->get_dict();
+	features.erase(in_tag);
+	_store(features);
+}
+
+void EditorPropertyOTFeatures::_store(const Dictionary &in_features) {
+	commit_font_dictionary(this, object.ptr(), in_features, false);
+	update_property();
+}
 
 bool EditorInspectorPluginFontVariation::can_handle(Object *in_object) {
-	return (Object::cast_to<FontVariation>(in_object) != nullptr) || (Object::cast_to<DynamicFontImportSettingsData>(in_object) != nullptr);
+	return Object::cast_to<FontVariation>(in_object) || Object::cast_to<DynamicFontImportSettingsData>(in_object);
 }
 
 bool EditorInspectorPluginFontVariation::parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide) {
+	EditorProperty *editor = nullptr;
 	if (in_path == "variation_opentype") {
-		add_property_editor(in_path, heap_new(EditorPropertyOTVariation));
-		return true;
+		editor = heap_new(EditorPropertyOTVariation);
 	} else if (in_path == "opentype_features") {
-		add_property_editor(in_path, heap_new(EditorPropertyOTFeatures));
-		return true;
-	} else if (in_path == "language_support") {
-		add_property_editor(in_path, heap_new(EditorPropertyFontMetaOverride(false)));
-		return true;
-	} else if (in_path == "script_support") {
-		add_property_editor(in_path, heap_new(EditorPropertyFontMetaOverride(true)));
-		return true;
+		editor = heap_new(EditorPropertyOTFeatures);
+	} else if (in_path == "language_support" || in_path == "script_support") {
+		editor = heap_new(EditorPropertyFontMetaOverride(in_path == "script_support"));
+	} else {
+		return false;
 	}
-	return false;
+	add_property_editor(in_path, editor);
+	return true;
 }
 
-/*************************************************************************/
-/* FontPreview                                                           */
-/*************************************************************************/
+EditorPropertyFontNamesArray::EditorPropertyFontNamesArray() {
+	menu = heap_new(PopupMenu);
+	// An item's id is its place in the menu, which is how _add_font finds its text.
+	for (const char *family : GENERIC_FONT_FAMILIES) {
+		menu->add_item(family, menu->get_item_count());
+	}
+	menu->add_separator();
+	_add_system_fonts();
+	add_child(menu);
+	menu->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyFontNamesArray::_add_font));
+}
 
-void FontPreview::_notification(int in_what) {
-	switch (in_what) {
-		case NOTIFICATION_DRAW: {
-			// Draw font name (style).
-			Ref<Font> font = get_theme_font(SCENE_NAME(font), CACHED_NAME("Label"));
-			int font_size = get_theme_font_size(SCENE_NAME(font_size), CACHED_NAME("Label"));
-			Color text_color = get_theme_color(SCENE_NAME(font_color), CACHED_NAME("Label"));
-
-			// Draw font preview.
-			bool prev_ok = true;
-			if (prev_font.is_valid()) {
-				if (prev_font->get_font_name().is_empty()) {
-					prev_ok = false;
-				} else {
-					String name;
-					if (prev_font->get_font_style_name().is_empty()) {
-						name = prev_font->get_font_name();
-					} else {
-						name = vformat("%s (%s)", prev_font->get_font_name(), prev_font->get_font_style_name());
-					}
-					if (prev_font->is_class("FontVariation")) {
-						// TRANSLATORS: This refers to variable font config, appended to the font name.
-						name += " - " + TTR("Variation");
-					}
-					font->draw_string(get_canvas_item(), Point2(0, font->get_height(font_size) + 2 * EDSCALE), name, HORIZONTAL_ALIGNMENT_CENTER, get_size().x, font_size, text_color);
-
-					String sample;
-					static const String sample_base = U"12漢字ԱբΑαАбΑαאבابܐܒހށआআਆઆଆஆఆಆആආกิກິༀကႠა한글ሀᎣᐁᚁᚠᜀᜠᝀᝠកᠠᤁᥐAb😀";
-					for (int i = 0; i < sample_base.length(); i++) {
-						if (prev_font->has_char(sample_base[i])) {
-							sample += sample_base[i];
-						}
-					}
-					if (sample.is_empty()) {
-						sample = prev_font->get_supported_chars().substr(0, 6);
-					}
-					if (sample.is_empty()) {
-						prev_ok = false;
-					} else {
-						prev_font->draw_string(get_canvas_item(), Point2(0, font->get_height(font_size) + prev_font->get_height(25 * EDSCALE)), sample, HORIZONTAL_ALIGNMENT_CENTER, get_size().x, 25 * EDSCALE, text_color);
-					}
-				}
-			}
-			if (!prev_ok) {
-				text_color.a *= 0.5;
-				font->draw_string(get_canvas_item(), Point2(0, font->get_height(font_size) + 2 * EDSCALE), TTR("Unable to preview font"), HORIZONTAL_ALIGNMENT_CENTER, get_size().x, font_size, text_color);
-			}
-		} break;
-
-		case NOTIFICATION_EXIT_STAGE: {
-			if (prev_font.is_valid()) {
-				prev_font->disconnect_changed(member_callable(this, &FontPreview::_preview_changed));
-			}
-		} break;
+void EditorPropertyFontNamesArray::_add_system_fonts() {
+	if (!OS::get_singleton()) {
+		return;
+	}
+	Vector<String> families = OS::get_singleton()->get_system_fonts();
+	families.sort();
+	for (const String &family : families) {
+		menu->add_item(family, menu->get_item_count());
 	}
 }
-
-Size2 FontPreview::get_minimum_size() const {
-	return Vector2(64, 64) * EDSCALE;
-}
-
-void FontPreview::set_data(const Ref<Font> &in_f) {
-	if (prev_font.is_valid()) {
-		prev_font->disconnect_changed(member_callable(this, &FontPreview::_preview_changed));
-	}
-	prev_font = in_f;
-	if (prev_font.is_valid()) {
-		prev_font->connect_changed(member_callable(this, &FontPreview::_preview_changed));
-	}
-	queue_redraw();
-}
-
-void FontPreview::_preview_changed() {
-	queue_redraw();
-}
-
-FontPreview::FontPreview() {
-	set_clip_contents(true);
-}
-
-/*************************************************************************/
-/* EditorInspectorPluginFontPreview                                      */
-/*************************************************************************/
-
-bool EditorInspectorPluginFontPreview::can_handle(Object *in_object) {
-	return Object::cast_to<Font>(in_object) != nullptr;
-}
-
-void EditorInspectorPluginFontPreview::parse_begin(Object *in_object) {
-	Font *fd = Object::cast_to<Font>(in_object);
-	RETURN_IF_NULL(fd);
-
-	FontPreview *editor = heap_new(FontPreview);
-	editor->set_data(fd);
-	add_custom_control(editor);
-}
-
-bool EditorInspectorPluginFontPreview::parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide) {
-	return false;
-}
-
-/*************************************************************************/
-/* EditorPropertyFontNamesArray                                          */
-/*************************************************************************/
 
 void EditorPropertyFontNamesArray::_add_element() {
-	Size2 size = get_size();
-	menu->set_position(get_screen_position() + Size2(0, size.height * get_global_transform().get_scale().y));
-	menu->reset_size();
-	menu->popup();
+	popup_menu_below(this, menu);
 }
 
 void EditorPropertyFontNamesArray::_add_font(int in_option) {
 	if (updating) {
 		return;
 	}
-
-	Variant array = object->get_array();
-	int previous_size = array.call("size");
-
-	array.call("resize", previous_size + 1);
-	array.set(previous_size, menu->get_item_text(in_option));
-
-	emit_changed(get_edited_property(), array, "", false);
-	object->set_array(array);
+	Variant names = object->get_array();
+	names.call("append", menu->get_item_text(in_option));
+	emit_changed(get_edited_property(), names, "", false);
+	object->set_array(names);
 	update_property();
 }
-
-EditorPropertyFontNamesArray::EditorPropertyFontNamesArray() {
-	menu = heap_new(PopupMenu);
-	menu->add_item("Sans-Serif", 0);
-	menu->add_item("Serif", 1);
-	menu->add_item("Monospace", 2);
-	menu->add_item("Fantasy", 3);
-	menu->add_item("Cursive", 4);
-
-	menu->add_separator();
-
-	if (OS::get_singleton()) {
-		Vector<String> fonts = OS::get_singleton()->get_system_fonts();
-		fonts.sort();
-		for (int i = 0; i < fonts.size(); i++) {
-			menu->add_item(fonts[i], i + 6);
-		}
-	}
-	add_child(menu);
-	menu->connect(SCENE_NAME(id_pressed), member_callable(this, &EditorPropertyFontNamesArray::_add_font));
-}
-
-/*************************************************************************/
-/* EditorInspectorPluginSystemFont                                       */
-/*************************************************************************/
 
 bool EditorInspectorPluginSystemFont::can_handle(Object *in_object) {
 	return Object::cast_to<SystemFont>(in_object) != nullptr;
 }
 
 bool EditorInspectorPluginSystemFont::parse_property(Object *in_object, const Variant::Type in_type_arg, const String &in_path, const PropertyHint in_hint, const String &in_hint_text, const BitField<PropertyUsageFlags> in_usage, const bool in_wide) {
-	if (in_path == "font_names") {
-		EditorPropertyFontNamesArray *editor = heap_new(EditorPropertyFontNamesArray);
-		editor->setup(in_type_arg, in_hint_text);
-		add_property_editor(in_path, editor);
-		return true;
+	if (in_path != "font_names") {
+		return false;
 	}
-	return false;
+	EditorPropertyFontNamesArray *editor = heap_new(EditorPropertyFontNamesArray);
+	editor->setup(in_type_arg, in_hint_text);
+	add_property_editor(in_path, editor);
+	return true;
 }
 
-/*************************************************************************/
-/* FontEditorPlugin                                                */
-/*************************************************************************/
-
 FontEditorPlugin::FontEditorPlugin() {
-	Ref<EditorInspectorPluginFontVariation> fc_plugin;
-	fc_plugin.instantiate();
-	EditorInspector::add_inspector_plugin(fc_plugin);
-
-	Ref<EditorInspectorPluginSystemFont> fs_plugin;
-	fs_plugin.instantiate();
-	EditorInspector::add_inspector_plugin(fs_plugin);
-
-	Ref<EditorInspectorPluginFontPreview> fp_plugin;
-	fp_plugin.instantiate();
-	EditorInspector::add_inspector_plugin(fp_plugin);
+	EditorInspector::add_inspector_plugin(Ref<EditorInspectorPluginFontVariation>(heap_new(EditorInspectorPluginFontVariation)));
+	EditorInspector::add_inspector_plugin(Ref<EditorInspectorPluginSystemFont>(heap_new(EditorInspectorPluginSystemFont)));
+	EditorInspector::add_inspector_plugin(Ref<EditorInspectorPluginFontPreview>(heap_new(EditorInspectorPluginFontPreview)));
 }
