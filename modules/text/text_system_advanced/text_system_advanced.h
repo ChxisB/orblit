@@ -15,7 +15,9 @@
 #include "core/containers/safe_refcount.h"
 #include "core/native_extension/ext_wrappers.gen.h"
 #include "scene/resources/image_texture.h"
+#include "systems/text/font_style_names.h"
 #include "systems/text/glyph_atlas.h"
+#include "systems/text/system_font_cache.h"
 #include "systems/text/text_system_extension.h"
 
 #include "modules/modules_enabled.gen.h" // For freetype, msdfgen, svg.
@@ -96,7 +98,6 @@ class TextSystemAdvanced : public TextSystemExtension {
 	void _update_settings();
 
 	void _insert_feature_sets();
-	_FORCE_INLINE_ void _insert_feature(const StringName &in_name_arg, int32_t in_tag, Variant::Type in_vtype = Variant::INT, bool in_hidden = false);
 
 	// ICU support data.
 
@@ -128,30 +129,33 @@ class TextSystemAdvanced : public TextSystemExtension {
 	};
 
 	struct FontAdvanced;
+	// Everything loaded for one face at one size and outline width.
 	struct FontForSizeAdvanced {
+		FontAdvanced *owner = nullptr;
+		Vector2i size; // Font size in 26.6 fixed point, and outline width.
+		uint32_t viewport_oversampling = 0; // In 26.6 fixed point, or 0 for none.
+
+		// Line metrics in pixels.
 		double ascent = 0.0;
 		double descent = 0.0;
 		double underline_position = 0.0;
 		double underline_thickness = 0.0;
-		double scale = 1.0;
+		double scale = 1.0; // Maps a fixed size strike to the size asked for.
 
-		FontAdvanced *owner = nullptr;
-		uint32_t viewport_oversampling = 0;
-
-		Vector2i size;
-
-		Vector<GlyphAtlasPage> textures;
-		HashMap<int64_t, int64_t> inv_glyph_map;
+		// Glyphs rendered so far and the atlas pages that hold them.
 		HashMap<int32_t, FontGlyph> glyph_map;
+		Vector<GlyphAtlasPage> textures;
 		HashMap<Vector2i, Vector2> kerning_map;
+		HashMap<int64_t, int64_t> inv_glyph_map; // Glyph to character, built on first use.
+
+		// The rasterizer's and the shaper's views of the face.
+#ifdef MODULE_FREETYPE_ENABLED
+		FT_Size fsize = nullptr;
+#endif
 		hb_font_t *hb_handle = nullptr;
 #if HB_VERSION_ATLEAST(13, 0, 0)
 		hb_face_t *hb_face = nullptr;
 		bool color_paint = false;
-#endif
-
-#ifdef MODULE_FREETYPE_ENABLED
-		FT_Size fsize = nullptr;
 #endif
 
 		~FontForSizeAdvanced() {
@@ -179,69 +183,76 @@ class TextSystemAdvanced : public TextSystemExtension {
 		double baseline_offset = 0.0;
 	};
 
+	// One font resource: its source bytes, how to render it and what was read from it.
 	struct FontAdvanced {
+		// Guards every field below.
 		Mutex mutex;
 
+		// The font file. data_ptr points into data, or at bytes the caller keeps alive.
+		PackedByteArray data;
+		const uint8_t *data_ptr = nullptr;
+		size_t data_size = 0;
+		int face_index = 0;
+
+		// What the face says about itself. Callers may override the first five.
+		String font_name;
+		String style_name;
+		BitField<TextSystem::FontStyle> style_flags = 0;
+		int weight = 400;
+		int stretch = 100;
+		HashSet<uint32_t> supported_scripts;
+		Dictionary supported_features;
+		Dictionary supported_varaitions;
+		bool face_init = false; // The fields above have been read.
+
+		// How glyphs are rasterized.
 		TextSystem::FontAntialiasing antialiasing = TextSystem::FONT_ANTIALIASING_GRAY;
-		bool disable_embedded_bitmaps = true;
-		bool mipmaps = false;
-		bool msdf = false;
-		int msdf_range = 14;
-		FixedSizeScaleMode fixed_size_scale_mode = FIXED_SIZE_SCALE_DISABLE;
-		int msdf_source_size = 48;
-		int fixed_size = 0;
-		bool allow_system_fallback = true;
-		bool force_autohinter = false;
-		bool modulate_color_glyphs = false;
 		TextSystem::Hinting hinting = TextSystem::HINTING_LIGHT;
 		TextSystem::SubpixelPositioning subpixel_positioning = TextSystem::SUBPIXEL_POSITIONING_AUTO;
 		bool keep_rounding_remainders = true;
-		Dictionary variation_coordinates;
+		bool disable_embedded_bitmaps = true;
+		bool force_autohinter = false;
+		bool modulate_color_glyphs = false;
+		bool mipmaps = false;
+		bool msdf = false;
+		int msdf_range = 14;
+		int msdf_source_size = 48;
+		FixedSizeScaleMode fixed_size_scale_mode = FIXED_SIZE_SCALE_DISABLE;
+		int fixed_size = 0;
 		double oversampling_override = 0.0;
-		double embolden = 0.0;
-		Transform2D transform;
 
-		BitField<TextSystem::FontStyle> style_flags = 0;
-		String font_name;
-		String style_name;
-		int weight = 400;
-		int stretch = 100;
+		// Changes to the outlines and to how they are placed.
+		Dictionary variation_coordinates;
+		Transform2D transform;
+		double embolden = 0.0;
 		int extra_spacing[4] = { 0, 0, 0, 0 };
 		double baseline_offset = 0.0;
 
-		HashMap<Vector2i, FontForSizeAdvanced *> cache;
+		// What text may ask of this font.
+		Dictionary feature_overrides;
+		HashMap<String, bool> language_support_overrides;
+		HashMap<String, bool> script_support_overrides;
+		bool allow_system_fallback = true;
 
 #if HB_VERSION_ATLEAST(13, 0, 0)
+		// Palettes of a color font, and the raster objects that paint with them.
 		Vector<String> palette_names;
 		Vector<PackedColorArray> palette_colors;
 		PackedColorArray palette_custom_colors;
 		Vector<hb_color_t> palette_custom_colors_hb;
 		unsigned int palette_index = 0;
-
 		hb_raster_paint_t *hb_rdr = nullptr;
 		hb_raster_draw_t *hb_mono = nullptr;
 #endif
 
-		bool face_init = false;
-		HashSet<uint32_t> supported_scripts;
-		Dictionary supported_features;
-		Dictionary supported_varaitions;
-		Dictionary feature_overrides;
-
-		// Language/script support override.
-		HashMap<String, bool> language_support_overrides;
-		HashMap<String, bool> script_support_overrides;
-
-		PackedByteArray data;
-		const uint8_t *data_ptr = nullptr;
-		size_t data_size;
-		int face_index = 0;
+		HashMap<Vector2i, FontForSizeAdvanced *> cache;
 
 #ifdef MODULE_FREETYPE_ENABLED
 		FT_Face face = nullptr;
 		FT_StreamRec stream;
 #endif
 
+		// Sizes go first, because each holds objects made from the face.
 		~FontAdvanced() {
 			for (const KeyValue<Vector2i, FontForSizeAdvanced *> &E : cache) {
 				heap_delete(E.value);
@@ -316,58 +327,6 @@ class TextSystemAdvanced : public TextSystemExtension {
 	_FORCE_INLINE_ double _get_extra_advance(RID in_font_rid, int in_font_size) const;
 	_FORCE_INLINE_ Variant::Type _get_tag_type(int64_t in_tag) const;
 	_FORCE_INLINE_ bool _get_tag_hidden(int64_t in_tag) const;
-	_FORCE_INLINE_ int _font_get_weight_by_name(const String &in_sty_name) const {
-		String sty_name = in_sty_name.remove_chars(" -");
-		if (sty_name.contains("thin") || sty_name.contains("hairline")) {
-			return 100;
-		} else if (sty_name.contains("extralight") || sty_name.contains("ultralight")) {
-			return 200;
-		} else if (sty_name.contains("light")) {
-			return 300;
-		} else if (sty_name.contains("semilight")) {
-			return 350;
-		} else if (sty_name.contains("regular")) {
-			return 400;
-		} else if (sty_name.contains("medium")) {
-			return 500;
-		} else if (sty_name.contains("semibold") || sty_name.contains("demibold")) {
-			return 600;
-		} else if (sty_name.contains("bold")) {
-			return 700;
-		} else if (sty_name.contains("extrabold") || sty_name.contains("ultrabold")) {
-			return 800;
-		} else if (sty_name.contains("black") || sty_name.contains("heavy")) {
-			return 900;
-		} else if (sty_name.contains("extrablack") || sty_name.contains("ultrablack")) {
-			return 950;
-		}
-		return 400;
-	}
-	_FORCE_INLINE_ int _font_get_stretch_by_name(const String &in_sty_name) const {
-		String sty_name = in_sty_name.remove_chars(" -");
-		if (sty_name.contains("ultracondensed")) {
-			return 50;
-		} else if (sty_name.contains("extracondensed")) {
-			return 63;
-		} else if (sty_name.contains("condensed")) {
-			return 75;
-		} else if (sty_name.contains("semicondensed")) {
-			return 87;
-		} else if (sty_name.contains("semiexpanded")) {
-			return 113;
-		} else if (sty_name.contains("expanded")) {
-			return 125;
-		} else if (sty_name.contains("extraexpanded")) {
-			return 150;
-		} else if (sty_name.contains("ultraexpanded")) {
-			return 200;
-		}
-		return 100;
-	}
-	_FORCE_INLINE_ bool _is_ital_style(const String &in_sty_name) const {
-		return in_sty_name.contains("italic") || in_sty_name.contains("oblique");
-	}
-
 	// Shaped text cache data.
 	struct TrimData {
 		int trim_pos = -1;
@@ -384,45 +343,26 @@ class TextSystemAdvanced : public TextSystemExtension {
 		int64_t span_index = -1;
 	};
 
+	// One string, the styles laid over it and the glyphs shaped from it.
 	struct ShapedTextDataAdvanced {
-		Mutex mutex;
-
-		/* Source data */
-		RID parent; // Substring parent ShapedTextData.
-
-		int start = 0; // Substring start offset in the parent string.
-		int end = 0; // Substring end offset in the parent string.
-
-		String text;
-		String custom_punct;
-		TextSystem::Direction direction = DIRECTION_LTR; // Desired text direction.
-		TextSystem::Orientation orientation = ORIENTATION_HORIZONTAL;
-
+		// A stretch of text added with one style, or the slot of an inline object.
 		struct Span {
 			int start = -1;
 			int end = -1;
-
 			Array fonts;
 			int font_size = 0;
-
-			Variant embedded_key;
-
 			String language;
 			Dictionary features;
 			Variant meta;
+			Variant embedded_key; // Set only for an inline object.
 
 			// Neighbors styled alike are shaped as one run.
 			bool has_same_style(const Span &in_other) const {
 				return fonts == in_other.fonts && font_size == in_other.font_size && language == in_other.language && features == in_other.features;
 			}
 		};
-		Vector<Span> spans;
-		int first_span = 0; // First span in the parent ShapedTextData.
-		int last_span = 0;
 
-		Vector<TextRun> runs;
-		bool runs_dirty = true;
-
+		// An image or control that takes up room among the glyphs.
 		struct EmbeddedObject {
 			int start = -1;
 			int end = -1;
@@ -430,43 +370,60 @@ class TextSystemAdvanced : public TextSystemExtension {
 			Rect2 rect;
 			double baseline = 0;
 		};
-		HashMap<Variant, EmbeddedObject> objects;
 
-		/* Shaped data */
-		TextSystem::Direction para_direction = DIRECTION_LTR; // Detected text direction.
-		int base_para_direction = UBIDI_DEFAULT_LTR;
-		SafeFlag valid{ false }; // String is shaped.
-		bool line_breaks_valid = false; // Line and word break flags are populated (and virtual zero width spaces inserted).
-		bool justification_ops_valid = false; // Virtual elongation glyphs are added to the string.
+		Mutex mutex;
+
+		// What the caller added and how it asked for it to be laid out.
+		String text;
+		Vector<Span> spans;
+		HashMap<Variant, EmbeddedObject> objects;
+		TextSystem::Direction direction = DIRECTION_LTR;
+		TextSystem::Orientation orientation = ORIENTATION_HORIZONTAL;
+		String custom_punct;
+		int extra_spacing[4] = { 0, 0, 0, 0 };
+		bool preserve_invalid = true; // Draw a hex code box for a missing glyph.
+		bool preserve_control = false; // Draw control characters.
+		char32_t el_char = 0x2026; // Marks where trimmed text was cut.
+
+		// A substring is a window on its parent: a range of its text and spans.
+		RID parent;
+		int start = 0;
+		int end = 0;
+		int first_span = 0;
+		int last_span = 0;
+
+		// How far the work has got. An edit clears these again.
+		SafeFlag valid{ false }; // The string is shaped.
+		bool runs_dirty = true;
+		bool line_breaks_valid = false; // Break flags and virtual zero width spaces are in.
+		bool justification_ops_valid = false; // Virtual elongation glyphs are in.
 		bool sort_valid = false;
 		bool text_trimmed = false;
-
-		bool preserve_invalid = true; // Draw hex code box instead of missing characters.
-		bool preserve_control = false; // Draw control characters.
-
-		double ascent = 0.0; // Ascent for horizontal layout, 1/2 of width for vertical.
-		double descent = 0.0; // Descent for horizontal layout, 1/2 of width for vertical.
-		double width = 0.0; // Width for horizontal layout, height for vertical.
-		double width_trimmed = 0.0;
-		int extra_spacing[4] = { 0, 0, 0, 0 };
-
-		double upos = 0.0;
-		double uthk = 0.0;
-
-		char32_t el_char = 0x2026;
-		TrimData overrun_trim_data;
 		bool fit_width_minimum_reached = false;
 
-		LocalVector<Glyph> glyphs;
-		LocalVector<Glyph> glyphs_logical;
+		// Results.
+		Vector<TextRun> runs;
+		LocalVector<Glyph> glyphs; // In the order they are drawn.
+		LocalVector<Glyph> glyphs_logical; // In text order, made on request.
+		TextSystem::Direction para_direction = DIRECTION_LTR; // As detected.
+		int base_para_direction = UBIDI_DEFAULT_LTR;
+		TrimData overrun_trim_data;
 
-		/* Intermediate data */
+		// Sizes in pixels. In vertical layout width is the height, and ascent
+		// and descent are each half of the column's width.
+		double ascent = 0.0;
+		double descent = 0.0;
+		double width = 0.0;
+		double width_trimmed = 0.0;
+		double upos = 0.0; // Underline offset.
+		double uthk = 0.0; // Underline thickness.
+
+		// Analysis of the text, kept so that each part is worked out once.
 		Char16String utf16;
 		Vector<UBiDi *> bidi_iter;
 		Vector<Vector3i> bidi_override;
 		ScriptIterator *script_iter = nullptr;
 		hb_buffer_t *hb_buffer = nullptr;
-
 		HashMap<int, bool> jstops;
 		HashMap<int, bool> breaks;
 		PackedInt32Array chars;
@@ -508,107 +465,10 @@ class TextSystemAdvanced : public TextSystemExtension {
 		return font_owner.get_or_null(rid);
 	}
 
-	struct SystemFontKey {
-		String font_name;
-		TextSystem::FontAntialiasing antialiasing = TextSystem::FONT_ANTIALIASING_GRAY;
-		bool disable_embedded_bitmaps = true;
-		bool italic = false;
-		bool mipmaps = false;
-		bool msdf = false;
-		bool force_autohinter = false;
-		int weight = 400;
-		int stretch = 100;
-		int msdf_range = 14;
-		int msdf_source_size = 48;
-		int fixed_size = 0;
-		TextSystem::Hinting hinting = TextSystem::HINTING_LIGHT;
-		TextSystem::SubpixelPositioning subpixel_positioning = TextSystem::SUBPIXEL_POSITIONING_AUTO;
-		bool keep_rounding_remainders = true;
-		Dictionary variation_coordinates;
-		double embolden = 0.0;
-		Transform2D transform;
-		int extra_spacing[4] = { 0, 0, 0, 0 };
-		double baseline_offset = 0.0;
-
-		bool operator==(const SystemFontKey &in_b_arg) const {
-			return (font_name == in_b_arg.font_name) && (antialiasing == in_b_arg.antialiasing) && (italic == in_b_arg.italic) && (disable_embedded_bitmaps == in_b_arg.disable_embedded_bitmaps) && (mipmaps == in_b_arg.mipmaps) && (msdf == in_b_arg.msdf) && (force_autohinter == in_b_arg.force_autohinter) && (weight == in_b_arg.weight) && (stretch == in_b_arg.stretch) && (msdf_range == in_b_arg.msdf_range) && (msdf_source_size == in_b_arg.msdf_source_size) && (fixed_size == in_b_arg.fixed_size) && (hinting == in_b_arg.hinting) && (subpixel_positioning == in_b_arg.subpixel_positioning) && (keep_rounding_remainders == in_b_arg.keep_rounding_remainders) && (variation_coordinates == in_b_arg.variation_coordinates) && (embolden == in_b_arg.embolden) && (transform == in_b_arg.transform) && (extra_spacing[SPACING_TOP] == in_b_arg.extra_spacing[SPACING_TOP]) && (extra_spacing[SPACING_BOTTOM] == in_b_arg.extra_spacing[SPACING_BOTTOM]) && (extra_spacing[SPACING_SPACE] == in_b_arg.extra_spacing[SPACING_SPACE]) && (extra_spacing[SPACING_GLYPH] == in_b_arg.extra_spacing[SPACING_GLYPH]) && (baseline_offset == in_b_arg.baseline_offset);
-		}
-
-		SystemFontKey(const String &in_font_name, bool in_italic, int in_weight, int in_stretch, RID in_font, const TextSystemAdvanced *in_fb) {
-			font_name = in_font_name;
-			italic = in_italic;
-			weight = in_weight;
-			stretch = in_stretch;
-			antialiasing = in_fb->_font_get_antialiasing(in_font);
-			disable_embedded_bitmaps = in_fb->_font_get_disable_embedded_bitmaps(in_font);
-			mipmaps = in_fb->_font_get_generate_mipmaps(in_font);
-			msdf = in_fb->_font_is_multichannel_signed_distance_field(in_font);
-			msdf_range = in_fb->_font_get_msdf_pixel_range(in_font);
-			msdf_source_size = in_fb->_font_get_msdf_size(in_font);
-			fixed_size = in_fb->_font_get_fixed_size(in_font);
-			force_autohinter = in_fb->_font_is_force_autohinter(in_font);
-			hinting = in_fb->_font_get_hinting(in_font);
-			subpixel_positioning = in_fb->_font_get_subpixel_positioning(in_font);
-			keep_rounding_remainders = in_fb->_font_get_keep_rounding_remainders(in_font);
-			variation_coordinates = in_fb->_font_get_variation_coordinates(in_font);
-			embolden = in_fb->_font_get_embolden(in_font);
-			transform = in_fb->_font_get_transform(in_font);
-			extra_spacing[SPACING_TOP] = in_fb->_font_get_spacing(in_font, SPACING_TOP);
-			extra_spacing[SPACING_BOTTOM] = in_fb->_font_get_spacing(in_font, SPACING_BOTTOM);
-			extra_spacing[SPACING_SPACE] = in_fb->_font_get_spacing(in_font, SPACING_SPACE);
-			extra_spacing[SPACING_GLYPH] = in_fb->_font_get_spacing(in_font, SPACING_GLYPH);
-			baseline_offset = in_fb->_font_get_baseline_offset(in_font);
-		}
-	};
-
-	struct SystemFontCacheRec {
-		RID rid;
-		int index = 0;
-	};
-
-	struct SystemFontCache {
-		Vector<SystemFontCacheRec> var;
-		int max_var = 0;
-	};
-
-	struct SystemFontKeyHasher {
-		_FORCE_INLINE_ static uint32_t hash(const SystemFontKey &in_a_arg) {
-			uint32_t hash = in_a_arg.font_name.hash();
-			hash = hash_murmur3_one_32(in_a_arg.variation_coordinates.hash(), hash);
-			hash = hash_murmur3_one_32(in_a_arg.weight, hash);
-			hash = hash_murmur3_one_32(in_a_arg.stretch, hash);
-			hash = hash_murmur3_one_32(in_a_arg.msdf_range, hash);
-			hash = hash_murmur3_one_32(in_a_arg.msdf_source_size, hash);
-			hash = hash_murmur3_one_32(in_a_arg.fixed_size, hash);
-			hash = hash_murmur3_one_double(in_a_arg.embolden, hash);
-			hash = hash_murmur3_one_real(in_a_arg.transform[0].x, hash);
-			hash = hash_murmur3_one_real(in_a_arg.transform[0].y, hash);
-			hash = hash_murmur3_one_real(in_a_arg.transform[1].x, hash);
-			hash = hash_murmur3_one_real(in_a_arg.transform[1].y, hash);
-			hash = hash_murmur3_one_32(in_a_arg.extra_spacing[SPACING_TOP], hash);
-			hash = hash_murmur3_one_32(in_a_arg.extra_spacing[SPACING_BOTTOM], hash);
-			hash = hash_murmur3_one_32(in_a_arg.extra_spacing[SPACING_SPACE], hash);
-			hash = hash_murmur3_one_32(in_a_arg.extra_spacing[SPACING_GLYPH], hash);
-			hash = hash_murmur3_one_double(in_a_arg.baseline_offset, hash);
-			return hash_fmix32(hash_murmur3_one_32(((int)in_a_arg.mipmaps) | ((int)in_a_arg.msdf << 1) | ((int)in_a_arg.italic << 2) | ((int)in_a_arg.force_autohinter << 3) | ((int)in_a_arg.hinting << 4) | ((int)in_a_arg.subpixel_positioning << 8) | ((int)in_a_arg.antialiasing << 12) | ((int)in_a_arg.disable_embedded_bitmaps << 14) | ((int)in_a_arg.keep_rounding_remainders << 15), hash));
-		}
-	};
 	mutable HashMap<SystemFontKey, SystemFontCache, SystemFontKeyHasher> system_fonts;
 	mutable HashMap<String, PackedByteArray> system_font_data;
 
 	void _update_chars(ShapedTextDataAdvanced *in_sd) const;
-	// The style a system font is matched against.
-	struct SystemFontRequest {
-		String name;
-		int weight = 400;
-		int stretch = 100;
-		bool italic = false;
-		Dictionary variation;
-		int64_t weight_tag = 0;
-		int64_t width_tag = 0;
-		int64_t italic_tag = 0;
-	};
-
 	// The closest face offered so far.
 	struct BestFace {
 		static constexpr int EXACT = 70;
@@ -705,78 +565,44 @@ class TextSystemAdvanced : public TextSystemExtension {
 	int64_t _convert_pos_inv(const ShapedTextDataAdvanced *in_sd, int64_t in_pos_arg) const;
 	bool _shape_substr(ShapedTextDataAdvanced *in_new_sd, const ShapedTextDataAdvanced *in_sd, int64_t in_start, int64_t in_length_arg) const;
 
-	struct FontPriorityList {
-		friend class TextSystemAdvanced;
-
-		const int PRIORITY_SKIP = 100; // Font already used.
-		const int PRIORITY_MAX = 2;
-		int current_priority = 0;
-		uint32_t current_index = 0;
-		uint32_t font_count = 0;
-		String language;
-		String script_code;
-		bool color = false;
-		LocalVector<Pair<RID, int>> unprocessed_fonts;
-		LocalVector<RID> fonts;
-		const TextSystemAdvanced *text_system;
-
-		FontPriorityList(const TextSystemAdvanced *in_text_system, const Array &in_fonts, const String &in_language, const String &in_script_code, bool in_color) {
-			text_system = in_text_system;
-			language = in_language;
-			script_code = in_script_code;
-			font_count = in_fonts.size();
-			color = in_color;
-
-			unprocessed_fonts.reserve(font_count);
-			for (uint32_t i = 0; i < font_count; i++) {
-				unprocessed_fonts.push_back(Pair<RID, int>(in_fonts[i], -1));
-			}
-
-			fonts.reserve(font_count);
-			if (font_count > 0) {
-				fonts.push_back(in_fonts[0]);
-				unprocessed_fonts[0].second = PRIORITY_SKIP;
-				current_index++;
-			}
-		}
+	// Hands the shaper a span's fonts in the order to try them. The first stays
+	// first. The others follow by how well they suit the script and language,
+	// and are only examined once the shaper gets that far.
+	class FontPriorityList {
+	public:
+		FontPriorityList(const TextSystemAdvanced *in_text_system, const Array &in_fonts, const String &in_language, const String &in_script_code, bool in_color);
 
 		_FORCE_INLINE_ uint32_t size() const {
 			return font_count;
 		}
 
-		_FORCE_INLINE_ int _get_priority(const RID &in_font) {
-			if (color && text_system->_font_is_color(in_font)) {
-				return 0;
-			}
-			return text_system->_font_is_script_supported(in_font, script_code) ? (text_system->_font_is_language_supported(in_font, language) ? 0 : 1) : 2;
-		}
+		// Returns an invalid RID past the last font.
+		RID operator[](uint32_t in_index);
 
-		RID operator[](uint32_t in_index) {
-			if (in_index < fonts.size()) {
-				return fonts[in_index];
-			}
-			while (current_priority < PRIORITY_MAX || current_index < font_count) {
-				if (current_index >= font_count) {
-					current_priority++;
-					current_index = 0;
-				}
-				const RID &font = unprocessed_fonts[current_index].first;
-				int &priority = unprocessed_fonts[current_index].second;
-				if (priority < 0) {
-					priority = _get_priority(font);
-				}
-				if (priority == current_priority) {
-					unprocessed_fonts[current_index].second = PRIORITY_SKIP;
-					fonts.push_back(font);
-					if (in_index < fonts.size()) {
-						return fonts[in_index];
-					}
-				}
-				current_index++;
-			}
-			return RID();
-		}
+	private:
+		static constexpr int UNRATED = -1;
+		static constexpr int WORST_RANK = 2;
+		static constexpr int TAKEN = WORST_RANK + 1;
+
+		struct Candidate {
+			RID font;
+			int rank = UNRATED;
+		};
+
+		int _rank(const RID &in_font) const;
+		bool _take_next();
+
+		const TextSystemAdvanced *text_system = nullptr;
+		String language;
+		String script_code;
+		bool color = false;
+		uint32_t font_count = 0;
+		int current_rank = 0;
+		uint32_t cursor = 0;
+		LocalVector<Candidate> candidates;
+		LocalVector<RID> ordered;
 	};
+
 	struct SubstrCopy;
 	struct FontMetrics;
 	struct BidiLine;

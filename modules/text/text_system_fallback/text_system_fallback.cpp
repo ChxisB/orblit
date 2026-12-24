@@ -827,13 +827,13 @@ void TextSystemFallback::_read_face_info(FontFallback *in_font_data) const {
 		in_font_data->style_name = String::utf8((const char *)face->style_name);
 	}
 	const String style = in_font_data->style_name.to_lower();
-	in_font_data->weight = _font_get_weight_by_name(style);
-	in_font_data->stretch = _font_get_stretch_by_name(style);
+	in_font_data->weight = font_weight_from_style_name(style);
+	in_font_data->stretch = font_stretch_from_style_name(style);
 	in_font_data->style_flags = 0;
 	if ((face->style_flags & FT_STYLE_FLAG_BOLD) || in_font_data->weight >= 700) {
 		in_font_data->style_flags.set_flag(FONT_BOLD);
 	}
-	if ((face->style_flags & FT_STYLE_FLAG_ITALIC) || _is_ital_style(style)) {
+	if ((face->style_flags & FT_STYLE_FLAG_ITALIC) || is_italic_style_name(style)) {
 		in_font_data->style_flags.set_flag(FONT_ITALIC);
 	}
 	if (face->face_flags & FT_FACE_FLAG_FIXED_WIDTH) {
@@ -1697,7 +1697,10 @@ TypedArray<Dictionary> TextSystemFallback::_font_get_size_cache_info(const RID &
 		size_info["textures"] = E.value->textures.size();
 		uint64_t sz = 0;
 		for (const GlyphAtlasPage &tx : E.value->textures) {
-			sz += tx.image->get_data_size() * 2;
+			// A page made by setting only its shelf offsets has no image yet.
+			if (tx.image.is_valid()) {
+				sz += tx.image->get_data_size() * 2;
+			}
 		}
 		size_info["textures_size"] = sz;
 		ret.push_back(size_info);
@@ -4125,7 +4128,7 @@ bool TextSystemFallback::_shaped_text_update_justification_ops(const RID &in_sha
 }
 
 // The style a system font should match, taken from the font that falls back to it.
-TextSystemFallback::SystemFontRequest TextSystemFallback::_system_font_request(const RID &in_fdef) const {
+SystemFontRequest TextSystemFallback::_system_font_request(const RID &in_fdef) const {
 	SystemFontRequest request;
 	request.name = _font_get_name(in_fdef);
 	request.italic = BitField<FontStyle>(_font_get_style(in_fdef)).has_flag(TextSystem::FONT_ITALIC);
@@ -4290,7 +4293,7 @@ RID TextSystemFallback::_find_sys_font_for_text(const RID &in_fdef, const String
 	const String locale = in_language.is_empty() ? TranslationSystem::get_singleton()->get_tool_locale() : in_language;
 	const PackedStringArray paths = OS::get_singleton()->get_system_font_path_for_text(request.name, in_text, locale, in_script_code, request.weight, request.stretch, request.italic);
 	for (const String &path : paths) {
-		const SystemFontKey key(path, request.italic, request.weight, request.stretch, in_fdef, this);
+		const SystemFontKey key({ path, request.italic, request.weight, request.stretch }, in_fdef, *this);
 		const RID cached = _find_cached_face(key, request, in_text[0]);
 		if (cached.is_valid()) {
 			return cached;
