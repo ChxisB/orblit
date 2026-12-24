@@ -1,1513 +1,24 @@
 /**************************************************************************/
 /*  animation_blend_tree.cpp                                              */
 
-#include "animation_blend_tree.h"
+#include "scene/animation/animation_blend_tree.h"
 
-#include "core/config/engine.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
-#include "scene/resources/animation.h"
 
-void AnimationNodeAnimation::set_animation(const StringName &in_name_arg) {
-	if (animation == in_name_arg) {
-		return;
+#ifdef TOOLS_ENABLED
+// Whether the method's argument at this position names a node in the tree.
+static bool animation_blend_tree_takes_node_name(const String &in_method, int in_idx) {
+	const bool wires = in_method == "connect_node" || in_method == "disconnect_node";
+	if (in_idx == 2) {
+		return wires;
 	}
-	animation = in_name_arg;
-	animation_version++;
-	if (unlikely(animation_version == 0)) {
-		animation_version = 1;
-	}
-	_node_updated(get_instance_id());
-}
-
-StringName AnimationNodeAnimation::get_animation() const {
-	return animation;
-}
-
-LocalVector<StringName> (*AnimationNodeAnimation::get_editable_animation_list)() = nullptr;
-
-void AnimationNodeAnimation::validate_node(const AnimationTree *in_tree_arg, const StringName &in_path) const {
-	AnimationRootNode::validate_node(in_tree_arg, in_path);
-
-	const Ref<Animation> &animation_resource = in_tree_arg->get_animation_or_null(animation);
-	if (animation_resource.is_null()) {
-		add_validation_error(in_tree_arg, in_path, vformat(RTR("Animation '%s' not found."), animation));
-	}
-}
-
-void AnimationNodeAnimation::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::BOOL, backward, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
-}
-
-Variant AnimationNodeAnimation::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-	if (in_parameter == backward) {
+	if (in_idx != 0) {
 		return false;
 	}
-	return 0.0;
+	return wires || in_method == "get_node" || in_method == "has_node" || in_method == "rename_node" || in_method == "remove_node" || in_method == "set_node_position" || in_method == "get_node_position";
 }
-
-void AnimationNodeAnimation::_validate_property(PropertyInfo &in_property) const {
-	if (Engine::get_singleton()->is_editor_hint() && in_property.name == "animation" && get_editable_animation_list) {
-		LocalVector<StringName> names = get_editable_animation_list();
-		String anims;
-		for (uint32_t i = 0; i < names.size(); i++) {
-			if (i > 0) {
-				anims += ",";
-			}
-			anims += String(names[i]);
-		}
-		if (!anims.is_empty()) {
-			in_property.hint = PROPERTY_HINT_ENUM;
-			in_property.hint_string = anims;
-		}
-	} else if (!use_custom_timeline) {
-		if (in_property.name == "timeline_length" || in_property.name == "start_offset" || in_property.name == "loop_mode" || in_property.name == "stretch_time_scale") {
-			in_property.usage = PROPERTY_USAGE_NONE;
-		}
-	}
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeAnimation::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	_update_animation_cache(in_process_state.tree, in_instance);
-	const Ref<Animation> &anim = in_instance.cached_animation;
-	if (unlikely(anim.is_null())) {
-		if (!in_test_only && in_instance.is_blended()) {
-			make_invalid(in_process_state, in_instance, vformat(RTR("Animation '%s' not found."), animation));
-		}
-		return NodeTimeInfo();
-	}
-	double anim_size = anim->get_length();
-
-	double cur_len; // The animation length seen in NodeTimeInfo, propagated throughout the tree.
-
-	// The start/end section passed to AnimationMixer, to trim for Discrete/Method/Audio key section.
-	double playback_start; // Start of the current section in AnimationMixer.
-	double playback_end; // End of the current section in AnimationMixer.
-	Animation::LoopMode cur_loop_mode;
-	if (use_custom_timeline) {
-		cur_len = timeline_length;
-		cur_loop_mode = loop_mode;
-		if (stretch_time_scale || cur_loop_mode != Animation::LOOP_NONE) {
-			// When time scale is stretched or looped, the entire animation is played anyway using a time scale based on the timeline length.
-			// Therefore, the end of the animation section is the animation length.
-			playback_start = 0.0;
-			playback_end = anim_size;
-		} else {
-			if (play_mode == PLAY_MODE_FORWARD) {
-				playback_start = start_offset;
-				playback_end = playback_start + timeline_length;
-			} else {
-				playback_end = anim_size - start_offset;
-				playback_start = playback_end - timeline_length;
-			}
-		}
-	} else {
-		cur_len = anim_size;
-		playback_start = 0.0;
-		playback_end = anim_size;
-		cur_loop_mode = anim->get_loop_mode();
-	}
-
-	double cur_time = in_playback_info.time;
-	double cur_delta = in_playback_info.delta;
-	bool cur_backward = in_instance.get_parameter_backward();
-	double prev_time = in_instance.get_parameter_current_position();
-
-	Animation::LoopedFlag looped_flag = Animation::LOOPED_FLAG_NONE;
-	bool node_backward = play_mode == PLAY_MODE_BACKWARD;
-
-	bool in_seek = in_playback_info.seeked;
-	bool in_is_external_seeking = in_playback_info.is_external_seeking;
-
-	// 1. Progress for AnimationNode.
-	bool will_end = Animation::is_greater_or_equal_approx(cur_time + cur_delta, cur_len);
-	bool is_started = in_seek && !in_is_external_seeking && Math::is_zero_approx(cur_time);
-	bool immediately_after_start = is_started && advance_on_start;
-
-	// 1. Progress for AnimationNode.
-	if (immediately_after_start) {
-		cur_time = cur_delta;
-	}
-	if (cur_loop_mode != Animation::LOOP_NONE) {
-		if (cur_loop_mode == Animation::LOOP_LINEAR) {
-			if (!Math::is_zero_approx(cur_len)) {
-				cur_time = Math::fposmod(cur_time, cur_len);
-			}
-			cur_backward = false;
-		} else {
-			if (!Math::is_zero_approx(cur_len)) {
-				if (Animation::is_greater_or_equal_approx(prev_time, 0) && Animation::is_less_approx(cur_time, 0)) {
-					cur_backward = !cur_backward;
-				} else if (Animation::is_less_or_equal_approx(prev_time, cur_len) && Animation::is_greater_approx(cur_time, cur_len)) {
-					cur_backward = !cur_backward;
-				}
-				cur_time = Math::pingpong(cur_time, cur_len);
-			}
-		}
-	} else {
-		// The delta is cut by the distance past the edge, so it is the time moved.
-		if (Animation::is_less_approx(cur_time, 0)) {
-			cur_delta -= cur_time;
-			cur_time = 0;
-		} else if (Animation::is_greater_approx(cur_time, cur_len)) {
-			cur_delta -= cur_time - cur_len;
-			cur_time = cur_len;
-		}
-		cur_backward = false;
-		// If ended, don't progress AnimationNode. So set delta to 0.
-		if (!Math::is_zero_approx(cur_delta)) {
-			if (play_mode == PLAY_MODE_FORWARD) {
-				if (Animation::is_greater_or_equal_approx(prev_time, cur_len)) {
-					cur_delta = 0;
-				}
-			} else {
-				if (Animation::is_less_or_equal_approx(prev_time, 0)) {
-					cur_delta = 0;
-				}
-			}
-		}
-	}
-
-	// 2. For return, store "AnimationNode" time info here, not "Animation" time info as below.
-	NodeTimeInfo nti;
-	nti.length = cur_len;
-	nti.position = cur_time;
-	nti.delta = cur_delta;
-	nti.loop_mode = cur_loop_mode;
-	nti.will_end = will_end;
-
-	// 3. Progress for Animation.
-	double prev_playback_time = prev_time;
-	double cur_playback_time = cur_time;
-	if (use_custom_timeline) {
-		prev_playback_time += start_offset;
-		cur_playback_time += start_offset;
-		if (stretch_time_scale) {
-			double mlt = anim_size / timeline_length;
-			prev_playback_time *= mlt;
-			cur_playback_time *= mlt;
-			cur_delta *= mlt;
-		}
-	}
-	if (cur_loop_mode == Animation::LOOP_LINEAR) {
-		if (!Math::is_zero_approx(anim_size)) {
-			prev_playback_time = Math::fposmod(prev_playback_time, anim_size);
-			cur_playback_time = Math::fposmod(cur_playback_time, anim_size);
-			if (Animation::is_greater_or_equal_approx(prev_playback_time, 0) && Animation::is_less_approx(cur_playback_time, 0)) {
-				looped_flag = node_backward ? Animation::LOOPED_FLAG_END : Animation::LOOPED_FLAG_START;
-			}
-			if (Animation::is_less_or_equal_approx(prev_playback_time, anim_size) && Animation::is_greater_approx(cur_playback_time, anim_size)) {
-				looped_flag = node_backward ? Animation::LOOPED_FLAG_START : Animation::LOOPED_FLAG_END;
-			}
-		}
-	} else if (cur_loop_mode == Animation::LOOP_PINGPONG) {
-		if (!Math::is_zero_approx(anim_size)) {
-			if (Animation::is_greater_or_equal_approx(Math::fposmod(cur_playback_time, anim_size * 2.0), anim_size)) {
-				cur_delta = -cur_delta; // Needed for retrieving discrete keys correctly.
-			}
-			prev_playback_time = Math::pingpong(prev_playback_time, anim_size);
-			cur_playback_time = Math::pingpong(cur_playback_time, anim_size);
-			if (Animation::is_greater_or_equal_approx(prev_playback_time, 0) && Animation::is_less_approx(cur_playback_time, 0)) {
-				looped_flag = node_backward ? Animation::LOOPED_FLAG_END : Animation::LOOPED_FLAG_START;
-			}
-			if (Animation::is_less_or_equal_approx(prev_playback_time, anim_size) && Animation::is_greater_approx(cur_playback_time, anim_size)) {
-				looped_flag = node_backward ? Animation::LOOPED_FLAG_START : Animation::LOOPED_FLAG_END;
-			}
-		}
-	} else {
-		if (Animation::is_less_approx(cur_playback_time, 0)) {
-			cur_playback_time = 0;
-		} else if (Animation::is_greater_approx(cur_playback_time, anim_size)) {
-			cur_playback_time = anim_size;
-		}
-
-		// Emit start & finish signal. Internally, the detections are the same for backward.
-		// We should use call_deferred since the track keys are still being processed.
-		if (in_process_state.tree && !in_test_only) {
-			// AnimationTree uses seek to 0 "internally" to process the first key of the animation, which is used as the start detection.
-			if (is_started) {
-				in_process_state.tree->call_deferred(CACHED_NAME("emit_signal"), SCENE_NAME(animation_started), animation);
-			}
-			// Finished.
-			if (Animation::is_less_approx(prev_playback_time, anim_size) && Animation::is_greater_or_equal_approx(cur_playback_time, anim_size)) {
-				cur_playback_time = anim_size;
-				in_process_state.tree->call_deferred(CACHED_NAME("emit_signal"), SCENE_NAME(animation_finished), animation);
-			}
-		}
-	}
-
-	if (!in_test_only) {
-		// Force process first key for Discrete/Method/Audio/AnimationPlayback.
-		if (immediately_after_start) {
-			AnimationMixer::PlaybackInfo pi = in_playback_info;
-			pi.start = playback_start;
-			pi.end = playback_end;
-			if (play_mode == PLAY_MODE_FORWARD) {
-				pi.time = playback_start;
-			} else {
-				pi.time = playback_end;
-			}
-			pi.delta = 0;
-			pi.weight = CMP_EPSILON;
-			blend_animation(in_process_state, in_instance, animation, pi);
-		}
-
-		AnimationMixer::PlaybackInfo pi = in_playback_info;
-		pi.start = playback_start;
-		pi.end = playback_end;
-		if (play_mode == PLAY_MODE_FORWARD) {
-			pi.time = cur_playback_time;
-		} else {
-			pi.time = anim_size - cur_playback_time;
-		}
-		if (node_backward ? cur_backward : !cur_backward) {
-			pi.delta = cur_delta;
-		} else {
-			pi.delta = -cur_delta;
-		}
-		pi.weight = 1.0;
-		pi.looped_flag = looped_flag;
-		blend_animation(in_process_state, in_instance, animation, pi);
-
-		in_instance.set_parameter_backward(cur_backward, in_process_state.is_testing);
-	}
-
-	return nti;
-}
-
-String AnimationNodeAnimation::get_caption() const {
-	return "Animation";
-}
-
-void AnimationNodeAnimation::set_play_mode(PlayMode in_play_mode) {
-	play_mode = in_play_mode;
-}
-
-AnimationNodeAnimation::PlayMode AnimationNodeAnimation::get_play_mode() const {
-	return play_mode;
-}
-
-void AnimationNodeAnimation::set_backward(AnimationNodeInstance &in_instance, ProcessState &in_process_state, bool in_backward) {
-	in_instance.set_parameter_backward(in_backward, in_process_state.is_testing);
-}
-
-bool AnimationNodeAnimation::is_backward(AnimationNodeInstance &in_instance, ProcessState &in_process_state) const {
-	return in_instance.get_parameter_backward();
-}
-
-void AnimationNodeAnimation::set_advance_on_start(bool in_advance_on_start) {
-	advance_on_start = in_advance_on_start;
-}
-
-bool AnimationNodeAnimation::is_advance_on_start() const {
-	return advance_on_start;
-}
-
-void AnimationNodeAnimation::set_use_custom_timeline(bool in_use_custom_timeline) {
-	use_custom_timeline = in_use_custom_timeline;
-	notify_property_list_changed();
-}
-
-bool AnimationNodeAnimation::is_using_custom_timeline() const {
-	return use_custom_timeline;
-}
-
-void AnimationNodeAnimation::set_timeline_length(double in_length_arg) {
-	timeline_length = in_length_arg;
-}
-
-double AnimationNodeAnimation::get_timeline_length() const {
-	return timeline_length;
-}
-
-void AnimationNodeAnimation::set_stretch_time_scale(bool in_stretch_time_scale) {
-	stretch_time_scale = in_stretch_time_scale;
-	notify_property_list_changed();
-}
-
-bool AnimationNodeAnimation::is_stretching_time_scale() const {
-	return stretch_time_scale;
-}
-
-void AnimationNodeAnimation::set_start_offset(double in_offset_arg) {
-	start_offset = in_offset_arg;
-}
-
-double AnimationNodeAnimation::get_start_offset() const {
-	return start_offset;
-}
-
-void AnimationNodeAnimation::set_loop_mode(Animation::LoopMode in_loop_mode) {
-	loop_mode = in_loop_mode;
-}
-
-Animation::LoopMode AnimationNodeAnimation::get_loop_mode() const {
-	return loop_mode;
-}
-
-void AnimationNodeAnimation::register_members() {
-	ClassRegistry::bind_method(D_METHOD("set_animation", "name"), &AnimationNodeAnimation::set_animation);
-	ClassRegistry::bind_method(D_METHOD("get_animation"), &AnimationNodeAnimation::get_animation);
-
-	ClassRegistry::bind_method(D_METHOD("set_play_mode", "mode"), &AnimationNodeAnimation::set_play_mode);
-	ClassRegistry::bind_method(D_METHOD("get_play_mode"), &AnimationNodeAnimation::get_play_mode);
-
-	ClassRegistry::bind_method(D_METHOD("set_advance_on_start", "advance_on_start"), &AnimationNodeAnimation::set_advance_on_start);
-	ClassRegistry::bind_method(D_METHOD("is_advance_on_start"), &AnimationNodeAnimation::is_advance_on_start);
-
-	ClassRegistry::bind_method(D_METHOD("set_use_custom_timeline", "use_custom_timeline"), &AnimationNodeAnimation::set_use_custom_timeline);
-	ClassRegistry::bind_method(D_METHOD("is_using_custom_timeline"), &AnimationNodeAnimation::is_using_custom_timeline);
-
-	ClassRegistry::bind_method(D_METHOD("set_timeline_length", "timeline_length"), &AnimationNodeAnimation::set_timeline_length);
-	ClassRegistry::bind_method(D_METHOD("get_timeline_length"), &AnimationNodeAnimation::get_timeline_length);
-
-	ClassRegistry::bind_method(D_METHOD("set_stretch_time_scale", "stretch_time_scale"), &AnimationNodeAnimation::set_stretch_time_scale);
-	ClassRegistry::bind_method(D_METHOD("is_stretching_time_scale"), &AnimationNodeAnimation::is_stretching_time_scale);
-
-	ClassRegistry::bind_method(D_METHOD("set_start_offset", "start_offset"), &AnimationNodeAnimation::set_start_offset);
-	ClassRegistry::bind_method(D_METHOD("get_start_offset"), &AnimationNodeAnimation::get_start_offset);
-
-	ClassRegistry::bind_method(D_METHOD("set_loop_mode", "loop_mode"), &AnimationNodeAnimation::set_loop_mode);
-	ClassRegistry::bind_method(D_METHOD("get_loop_mode"), &AnimationNodeAnimation::get_loop_mode);
-
-	ADD_PROPERTY(PropertyInfo(Variant::STRING_NAME, "animation"), "set_animation", "get_animation");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "play_mode", PROPERTY_HINT_ENUM, "Forward,Backward"), "set_play_mode", "get_play_mode");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "advance_on_start"), "set_advance_on_start", "is_advance_on_start");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "use_custom_timeline"), "set_use_custom_timeline", "is_using_custom_timeline");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "timeline_length", PROPERTY_HINT_RANGE, "0.001,60,0.001,or_greater,or_less,hide_control,suffix:s"), "set_timeline_length", "get_timeline_length");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "stretch_time_scale"), "set_stretch_time_scale", "is_stretching_time_scale");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "start_offset", PROPERTY_HINT_RANGE, "-60,60,0.001,or_greater,or_less,hide_control,suffix:s"), "set_start_offset", "get_start_offset");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "loop_mode", PROPERTY_HINT_ENUM, "None,Linear,Ping-Pong"), "set_loop_mode", "get_loop_mode");
-
-	BIND_ENUM_VALUE(PLAY_MODE_FORWARD);
-	BIND_ENUM_VALUE(PLAY_MODE_BACKWARD);
-}
-
-void AnimationNodeAnimation::_update_animation_cache(AnimationTree *in_tree_arg, AnimationNodeInstance &in_instance) const {
-	if (in_instance.cached_animation_version == animation_version) {
-		return;
-	}
-
-	const Ref<Animation> &anim = in_tree_arg->get_animation_or_null(animation);
-	if (anim.is_null()) {
-		// I don't think this can even occur with validation now.
-		return;
-	}
-
-	in_instance.cached_animation = anim;
-	in_instance.cached_animation_version = animation_version;
-}
-
-AnimationNodeAnimation::AnimationNodeAnimation() {
-}
-
-////////////////////////////////////////////////////////
-
-void AnimationNodeSync::register_members() {
-	ClassRegistry::bind_method(D_METHOD("set_use_sync", "enable"), &AnimationNodeSync::set_use_sync);
-	ClassRegistry::bind_method(D_METHOD("is_using_sync"), &AnimationNodeSync::is_using_sync);
-
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "sync"), "set_use_sync", "is_using_sync");
-}
-
-void AnimationNodeSync::set_use_sync(bool in_sync) {
-	sync = in_sync;
-}
-
-bool AnimationNodeSync::is_using_sync() const {
-	return sync;
-}
-
-AnimationNodeSync::AnimationNodeSync() {
-}
-
-////////////////////////////////////////////////////////
-void AnimationNodeOneShot::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::BOOL, active, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_READ_ONLY));
-	out_list->push_back(PropertyInfo(Variant::BOOL, internal_active, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_READ_ONLY));
-	out_list->push_back(PropertyInfo(Variant::INT, request, PROPERTY_HINT_ENUM, ",Fire,Abort,Fade Out"));
-	out_list->push_back(PropertyInfo(Variant::OBJECT, observer, PROPERTY_HINT_RESOURCE_TYPE, AnimationNodeObserverOneShot::get_static_class_name(), PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_ALWAYS_DUPLICATE));
-	out_list->push_back(PropertyInfo(Variant::FLOAT, fade_in_remaining, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
-	out_list->push_back(PropertyInfo(Variant::FLOAT, fade_out_remaining, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
-	out_list->push_back(PropertyInfo(Variant::FLOAT, time_to_restart, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
-}
-
-Variant AnimationNodeOneShot::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	if (in_parameter == request) {
-		return ONE_SHOT_REQUEST_NONE;
-	} else if (in_parameter == active || in_parameter == internal_active) {
-		return false;
-	} else if (in_parameter == time_to_restart) {
-		return -1.0;
-	}
-
-	return 0.0;
-}
-
-bool AnimationNodeOneShot::is_parameter_read_only(const StringName &in_parameter) const {
-	if (AnimationNode::is_parameter_read_only(in_parameter)) {
-		return true;
-	}
-
-	if (in_parameter == active || in_parameter == internal_active) {
-		return true;
-	}
-	return false;
-}
-
-void AnimationNodeOneShot::set_fade_in_time(double in_time) {
-	fade_in = in_time;
-}
-
-double AnimationNodeOneShot::get_fade_in_time() const {
-	return fade_in;
-}
-
-void AnimationNodeOneShot::set_fade_out_time(double in_time) {
-	fade_out = in_time;
-}
-
-double AnimationNodeOneShot::get_fade_out_time() const {
-	return fade_out;
-}
-
-void AnimationNodeOneShot::set_fade_in_curve(const Ref<Curve> &in_curve) {
-	fade_in_curve = in_curve;
-}
-
-Ref<Curve> AnimationNodeOneShot::get_fade_in_curve() const {
-	return fade_in_curve;
-}
-
-void AnimationNodeOneShot::set_fade_out_curve(const Ref<Curve> &in_curve) {
-	fade_out_curve = in_curve;
-}
-
-Ref<Curve> AnimationNodeOneShot::get_fade_out_curve() const {
-	return fade_out_curve;
-}
-
-void AnimationNodeOneShot::set_auto_restart_enabled(bool in_enabled) {
-	auto_restart = in_enabled;
-}
-
-void AnimationNodeOneShot::set_auto_restart_delay(double in_time) {
-	auto_restart_delay = in_time;
-}
-
-void AnimationNodeOneShot::set_auto_restart_random_delay(double in_time) {
-	auto_restart_random_delay = in_time;
-}
-
-bool AnimationNodeOneShot::is_auto_restart_enabled() const {
-	return auto_restart;
-}
-
-double AnimationNodeOneShot::get_auto_restart_delay() const {
-	return auto_restart_delay;
-}
-
-double AnimationNodeOneShot::get_auto_restart_random_delay() const {
-	return auto_restart_random_delay;
-}
-
-void AnimationNodeOneShot::set_mix_mode(MixMode in_mix) {
-	mix = in_mix;
-}
-
-AnimationNodeOneShot::MixMode AnimationNodeOneShot::get_mix_mode() const {
-	return mix;
-}
-
-void AnimationNodeOneShot::set_break_loop_at_end(bool in_enable) {
-	break_loop_at_end = in_enable;
-}
-
-bool AnimationNodeOneShot::is_loop_broken_at_end() const {
-	return break_loop_at_end;
-}
-
-void AnimationNodeOneShot::set_abort_on_reset(bool in_enable) {
-	abort_on_reset = in_enable;
-}
-
-bool AnimationNodeOneShot::is_aborted_on_reset() const {
-	return abort_on_reset;
-}
-
-String AnimationNodeOneShot::get_caption() const {
-	return "OneShot";
-}
-
-bool AnimationNodeOneShot::has_filter() const {
-	return true;
-}
-
-void AnimationNodeOneShot::_check_and_notify_state_changes(AnimationNodeInstance &in_instance, bool in_prev_active, bool in_prev_internal_active, double in_prev_fade_in_remaining) {
-	Ref<AnimationNodeObserverOneShot> observer_ref = in_instance.get_parameter_observer();
-	if (observer_ref.is_valid()) {
-		if (!in_prev_active && in_instance.get_parameter_active()) {
-			observer_ref->emit_signal("started");
-		} else if (in_prev_active && !in_instance.get_parameter_active()) {
-			observer_ref->emit_signal(SCENE_NAME(finished));
-		} else if (Animation::is_greater_approx(in_prev_fade_in_remaining, 0) && Math::is_zero_approx(in_instance.get_parameter_fade_in_remaining())) {
-			observer_ref->emit_signal("fade_in_finished");
-		} else if (get_fade_out_time() > 0 && in_prev_internal_active && !in_instance.get_parameter_internal_active()) {
-			observer_ref->emit_signal("fade_out_started");
-		}
-	}
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeOneShot::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	OneShotRequest cur_request = static_cast<OneShotRequest>(in_instance.get_parameter_request());
-	bool cur_active = in_instance.get_parameter_active();
-	bool cur_internal_active = in_instance.get_parameter_internal_active();
-	double prev_position = in_instance.get_parameter_current_position();
-	double cur_time_to_restart = in_instance.get_parameter_time_to_restart();
-	double cur_fade_in_remaining = in_instance.get_parameter_fade_in_remaining();
-	double cur_fade_out_remaining = in_instance.get_parameter_fade_out_remaining();
-
-	in_instance.set_parameter_request(ONE_SHOT_REQUEST_NONE, in_process_state.is_testing);
-
-	bool is_shooting = true;
-	bool is_fading_out = cur_active == true && cur_internal_active == false;
-
-	double in_time = in_playback_info.time;
-	double in_delta_arg = in_playback_info.delta;
-	double abs_delta = Math::abs(in_delta_arg);
-	bool in_seek = in_playback_info.seeked;
-	bool in_is_external_seeking = in_playback_info.is_external_seeking;
-	double prev_fade_in_remaining = cur_fade_in_remaining;
-
-	bool do_start = cur_request == ONE_SHOT_REQUEST_FIRE;
-	bool is_abort = cur_request == ONE_SHOT_REQUEST_ABORT;
-	bool is_reset = Math::is_zero_approx(in_time) && in_seek && !in_is_external_seeking;
-	if (is_reset) {
-		if (!do_start && (is_fading_out || (abort_on_reset && cur_active))) {
-			is_abort = true;
-		}
-		if (cur_internal_active) {
-			do_start = true;
-		}
-	}
-
-	if (is_abort) {
-		in_instance.set_parameter_internal_active(false, in_process_state.is_testing);
-		in_instance.set_parameter_active(false, in_process_state.is_testing);
-		in_instance.set_parameter_time_to_restart(-1, in_process_state.is_testing);
-		in_instance.set_parameter_fade_out_remaining(0, in_process_state.is_testing);
-		cur_fade_out_remaining = 0;
-		is_fading_out = false;
-		is_shooting = false;
-	} else if (cur_request == ONE_SHOT_REQUEST_FADE_OUT && !is_fading_out) { // If fading, keep current fade.
-		if (cur_active) {
-			// Request fading.
-			is_fading_out = true;
-			cur_fade_out_remaining = fade_out;
-			cur_fade_in_remaining = 0;
-		} else {
-			// Shot is ended, do nothing.
-			is_shooting = false;
-		}
-		in_instance.set_parameter_internal_active(false, in_process_state.is_testing);
-		in_instance.set_parameter_time_to_restart(-1, in_process_state.is_testing);
-	} else if (!do_start && !cur_active) {
-		if (Animation::is_greater_or_equal_approx(cur_time_to_restart, 0) && !in_seek) {
-			cur_time_to_restart -= abs_delta;
-			if (Animation::is_less_approx(cur_time_to_restart, 0)) {
-				do_start = true; // Restart.
-			}
-			in_instance.set_parameter_time_to_restart(cur_time_to_restart, in_process_state.is_testing);
-		}
-		if (!do_start) {
-			is_shooting = false;
-		}
-	}
-
-	bool os_seek = in_seek;
-
-	if (!is_shooting) {
-		if (!in_test_only) {
-			_check_and_notify_state_changes(in_instance, cur_active, cur_internal_active, prev_fade_in_remaining);
-		}
-		AnimationMixer::PlaybackInfo pi = in_playback_info;
-		pi.weight = 1.0;
-		return blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, sync, in_test_only);
-	}
-
-	if (do_start) {
-		os_seek = true;
-		if (!cur_internal_active) {
-			cur_fade_in_remaining = fade_in; // If already active, don't fade-in again.
-		}
-		cur_internal_active = true;
-		in_instance.set_parameter_request(ONE_SHOT_REQUEST_NONE, in_process_state.is_testing);
-		in_instance.set_parameter_internal_active(true, in_process_state.is_testing);
-		in_instance.set_parameter_active(true, in_process_state.is_testing);
-		// Clear fade-out.
-		is_fading_out = false;
-		cur_fade_out_remaining = 0;
-	}
-
-	real_t blend = 1.0;
-	bool use_blend = sync;
-
-	if (Animation::is_greater_approx(cur_fade_in_remaining, 0)) {
-		if (Animation::is_greater_approx(fade_in, 0)) {
-			use_blend = true;
-			blend = (fade_in - cur_fade_in_remaining) / fade_in;
-			if (fade_in_curve.is_valid()) {
-				blend = fade_in_curve->sample(blend);
-			}
-		} else {
-			blend = 0; // Should not happen.
-		}
-	}
-
-	if (is_fading_out) {
-		use_blend = true;
-		if (Animation::is_greater_approx(fade_out, 0)) {
-			blend = cur_fade_out_remaining / fade_out;
-			if (fade_out_curve.is_valid()) {
-				blend = 1.0 - fade_out_curve->sample(1.0 - blend);
-			}
-		} else {
-			blend = 0;
-		}
-	}
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	NodeTimeInfo main_nti;
-	if (mix == MIX_MODE_ADD) {
-		pi.weight = 1.0;
-		main_nti = blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, sync, in_test_only);
-	} else {
-		pi.seeked &= use_blend;
-		pi.weight = 1.0 - blend;
-		main_nti = blend_input(in_process_state, in_instance, 0, pi, FILTER_BLEND, sync, in_test_only); // Unlike below, processing this edge is a corner case.
-	}
-
-	pi = in_playback_info;
-	if (do_start) {
-		pi.time = 0;
-	} else if (os_seek) {
-		pi.time = prev_position;
-	}
-	pi.seeked = os_seek;
-	pi.weight = Math::is_zero_approx(blend) ? CMP_EPSILON : blend;
-
-	NodeTimeInfo os_nti = blend_input(in_process_state, in_instance, 1, pi, FILTER_PASS, true, in_test_only); // Blend values must be more than CMP_EPSILON to process discrete keys in edge.
-
-	if (Animation::is_less_or_equal_approx(cur_fade_in_remaining, 0) && !do_start && !is_fading_out) {
-		// Predict time scale by difference of delta times to estimate input animation's remain time in self time scale.
-		// TODO: Time scale should be included into NodeTimeInfo for Orblit 5.0.
-		double abs_os_delta = Math::abs(os_nti.delta);
-		double tscl = Math::is_zero_approx(abs_delta) || Math::is_zero_approx(abs_os_delta) || Math::is_equal_approx(abs_delta, abs_os_delta) ? 1.0 : (abs_delta / abs_os_delta);
-		double os_rem = os_nti.get_remain(break_loop_at_end) * tscl;
-		if (Animation::is_less_or_equal_approx(os_rem, fade_out)) {
-			is_fading_out = true;
-			cur_fade_out_remaining = os_rem + abs_delta;
-			cur_fade_in_remaining = 0;
-			in_instance.set_parameter_internal_active(false, in_process_state.is_testing);
-		}
-	}
-
-	if (!in_seek) {
-		if (Animation::is_less_or_equal_approx(os_nti.get_remain(break_loop_at_end), 0) || (is_fading_out && Animation::is_less_or_equal_approx(cur_fade_out_remaining, 0))) {
-			in_instance.set_parameter_internal_active(false, in_process_state.is_testing);
-			in_instance.set_parameter_active(false, in_process_state.is_testing);
-			if (auto_restart) {
-				double restart_sec = auto_restart_delay + Math::randd() * auto_restart_random_delay;
-				in_instance.set_parameter_time_to_restart(restart_sec, in_process_state.is_testing);
-			}
-		}
-		if (!do_start) {
-			cur_fade_in_remaining = MAX(0, cur_fade_in_remaining - abs_delta); // Don't consider seeked delta by restart.
-		}
-		cur_fade_out_remaining = MAX(0, cur_fade_out_remaining - abs_delta);
-	}
-
-	in_instance.set_parameter_fade_in_remaining(cur_fade_in_remaining, in_process_state.is_testing);
-	in_instance.set_parameter_fade_out_remaining(cur_fade_out_remaining, in_process_state.is_testing);
-
-	if (!in_test_only) {
-		_check_and_notify_state_changes(in_instance, cur_active, cur_internal_active, prev_fade_in_remaining);
-	}
-	return cur_internal_active ? os_nti : main_nti;
-}
-
-void AnimationNodeOneShot::register_members() {
-	ClassRegistry::bind_method(D_METHOD("set_fadein_time", "time"), &AnimationNodeOneShot::set_fade_in_time);
-	ClassRegistry::bind_method(D_METHOD("get_fadein_time"), &AnimationNodeOneShot::get_fade_in_time);
-
-	ClassRegistry::bind_method(D_METHOD("set_fadein_curve", "curve"), &AnimationNodeOneShot::set_fade_in_curve);
-	ClassRegistry::bind_method(D_METHOD("get_fadein_curve"), &AnimationNodeOneShot::get_fade_in_curve);
-
-	ClassRegistry::bind_method(D_METHOD("set_fadeout_time", "time"), &AnimationNodeOneShot::set_fade_out_time);
-	ClassRegistry::bind_method(D_METHOD("get_fadeout_time"), &AnimationNodeOneShot::get_fade_out_time);
-
-	ClassRegistry::bind_method(D_METHOD("set_fadeout_curve", "curve"), &AnimationNodeOneShot::set_fade_out_curve);
-	ClassRegistry::bind_method(D_METHOD("get_fadeout_curve"), &AnimationNodeOneShot::get_fade_out_curve);
-
-	ClassRegistry::bind_method(D_METHOD("set_break_loop_at_end", "enable"), &AnimationNodeOneShot::set_break_loop_at_end);
-	ClassRegistry::bind_method(D_METHOD("is_loop_broken_at_end"), &AnimationNodeOneShot::is_loop_broken_at_end);
-
-	ClassRegistry::bind_method(D_METHOD("set_abort_on_reset", "enable"), &AnimationNodeOneShot::set_abort_on_reset);
-	ClassRegistry::bind_method(D_METHOD("is_aborted_on_reset"), &AnimationNodeOneShot::is_aborted_on_reset);
-
-	ClassRegistry::bind_method(D_METHOD("set_autorestart", "active"), &AnimationNodeOneShot::set_auto_restart_enabled);
-	ClassRegistry::bind_method(D_METHOD("has_autorestart"), &AnimationNodeOneShot::is_auto_restart_enabled);
-
-	ClassRegistry::bind_method(D_METHOD("set_autorestart_delay", "time"), &AnimationNodeOneShot::set_auto_restart_delay);
-	ClassRegistry::bind_method(D_METHOD("get_autorestart_delay"), &AnimationNodeOneShot::get_auto_restart_delay);
-
-	ClassRegistry::bind_method(D_METHOD("set_autorestart_random_delay", "time"), &AnimationNodeOneShot::set_auto_restart_random_delay);
-	ClassRegistry::bind_method(D_METHOD("get_autorestart_random_delay"), &AnimationNodeOneShot::get_auto_restart_random_delay);
-
-	ClassRegistry::bind_method(D_METHOD("set_mix_mode", "mode"), &AnimationNodeOneShot::set_mix_mode);
-	ClassRegistry::bind_method(D_METHOD("get_mix_mode"), &AnimationNodeOneShot::get_mix_mode);
-
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "mix_mode", PROPERTY_HINT_ENUM, "Blend,Add"), "set_mix_mode", "get_mix_mode");
-
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fadein_time", PROPERTY_HINT_RANGE, "0,60,0.01,or_greater,suffix:s"), "set_fadein_time", "get_fadein_time");
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "fadein_curve", PROPERTY_HINT_RESOURCE_TYPE, Curve::get_static_class_name()), "set_fadein_curve", "get_fadein_curve");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "fadeout_time", PROPERTY_HINT_RANGE, "0,60,0.01,or_greater,suffix:s"), "set_fadeout_time", "get_fadeout_time");
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "fadeout_curve", PROPERTY_HINT_RESOURCE_TYPE, Curve::get_static_class_name()), "set_fadeout_curve", "get_fadeout_curve");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "break_loop_at_end"), "set_break_loop_at_end", "is_loop_broken_at_end");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "abort_on_reset"), "set_abort_on_reset", "is_aborted_on_reset");
-
-	ADD_GROUP("Auto Restart", "autorestart_");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "autorestart"), "set_autorestart", "has_autorestart");
-
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "autorestart_delay", PROPERTY_HINT_RANGE, "0,60,0.01,or_greater,suffix:s"), "set_autorestart_delay", "get_autorestart_delay");
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "autorestart_random_delay", PROPERTY_HINT_RANGE, "0,60,0.01,or_greater,suffix:s"), "set_autorestart_random_delay", "get_autorestart_random_delay");
-
-	BIND_ENUM_VALUE(ONE_SHOT_REQUEST_NONE);
-	BIND_ENUM_VALUE(ONE_SHOT_REQUEST_FIRE);
-	BIND_ENUM_VALUE(ONE_SHOT_REQUEST_ABORT);
-	BIND_ENUM_VALUE(ONE_SHOT_REQUEST_FADE_OUT);
-
-	BIND_ENUM_VALUE(MIX_MODE_BLEND);
-	BIND_ENUM_VALUE(MIX_MODE_ADD);
-}
-
-AnimationNodeOneShot::AnimationNodeOneShot() {
-	add_input("in");
-	add_input("shot");
-}
-
-////////////////////////////////////////////////
-
-void AnimationNodeAdd2::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, add_amount, PROPERTY_HINT_RANGE, "0,1,0.01,or_less,or_greater"));
-}
-
-Variant AnimationNodeAdd2::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return 0.0;
-}
-
-String AnimationNodeAdd2::get_caption() const {
-	return "Add2";
-}
-
-bool AnimationNodeAdd2::has_filter() const {
-	return true;
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeAdd2::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double amount = in_instance.get_parameter_add_amount();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	pi.weight = 1.0;
-	NodeTimeInfo nti = blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, sync, in_test_only);
-	pi.weight = amount;
-	blend_input(in_process_state, in_instance, 1, pi, FILTER_PASS, sync, in_test_only);
-
-	return nti;
-}
-
-AnimationNodeAdd2::AnimationNodeAdd2() {
-	add_input("in");
-	add_input("add");
-}
-
-////////////////////////////////////////////////
-
-void AnimationNodeAdd3::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, add_amount, PROPERTY_HINT_RANGE, "-1,1,0.01,or_less,or_greater"));
-}
-
-Variant AnimationNodeAdd3::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return 0.0;
-}
-
-String AnimationNodeAdd3::get_caption() const {
-	return "Add3";
-}
-
-bool AnimationNodeAdd3::has_filter() const {
-	return true;
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeAdd3::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double amount = in_instance.get_parameter_add_amount();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	pi.weight = MAX(0, -amount);
-	blend_input(in_process_state, in_instance, 0, pi, FILTER_PASS, sync, in_test_only);
-	pi.weight = 1.0;
-	NodeTimeInfo nti = blend_input(in_process_state, in_instance, 1, pi, FILTER_IGNORE, sync, in_test_only);
-	pi.weight = MAX(0, amount);
-	blend_input(in_process_state, in_instance, 2, pi, FILTER_PASS, sync, in_test_only);
-
-	return nti;
-}
-
-AnimationNodeAdd3::AnimationNodeAdd3() {
-	add_input("-add");
-	add_input("in");
-	add_input("+add");
-}
-
-/////////////////////////////////////////////
-
-void AnimationNodeBlend2::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, blend_amount, PROPERTY_HINT_RANGE, "0,1,0.01,or_less,or_greater"));
-}
-
-Variant AnimationNodeBlend2::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return 0.0; // For blend amount.
-}
-
-String AnimationNodeBlend2::get_caption() const {
-	return "Blend2";
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeBlend2::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double amount = in_instance.get_parameter_blend_amount();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	pi.weight = 1.0 - amount;
-	NodeTimeInfo nti0 = blend_input(in_process_state, in_instance, 0, pi, FILTER_BLEND, sync, in_test_only);
-	pi.weight = amount;
-	NodeTimeInfo nti1 = blend_input(in_process_state, in_instance, 1, pi, FILTER_PASS, sync, in_test_only);
-
-	return amount > 0.5 ? nti1 : nti0; // Hacky but good enough.
-}
-
-bool AnimationNodeBlend2::has_filter() const {
-	return true;
-}
-
-AnimationNodeBlend2::AnimationNodeBlend2() {
-	add_input("in");
-	add_input("blend");
-}
-
-//////////////////////////////////////
-
-void AnimationNodeBlend3::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, blend_amount, PROPERTY_HINT_RANGE, "-1,1,0.01,or_less,or_greater"));
-}
-
-Variant AnimationNodeBlend3::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return 0.0; // For blend amount.
-}
-
-String AnimationNodeBlend3::get_caption() const {
-	return "Blend3";
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeBlend3::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double amount = in_instance.get_parameter_blend_amount();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	pi.weight = MAX(0, -amount);
-	NodeTimeInfo nti0 = blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, sync, in_test_only);
-	pi.weight = 1.0 - Math::abs(amount);
-	NodeTimeInfo nti1 = blend_input(in_process_state, in_instance, 1, pi, FILTER_IGNORE, sync, in_test_only);
-	pi.weight = MAX(0, amount);
-	NodeTimeInfo nti2 = blend_input(in_process_state, in_instance, 2, pi, FILTER_IGNORE, sync, in_test_only);
-
-	return amount > 0.5 ? nti2 : (amount < -0.5 ? nti0 : nti1); // Hacky but good enough.
-}
-
-AnimationNodeBlend3::AnimationNodeBlend3() {
-	add_input("-blend");
-	add_input("in");
-	add_input("+blend");
-}
-
-////////////////////////////////////////////////
-
-void AnimationNodeSub2::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, sub_amount, PROPERTY_HINT_RANGE, "0,1,0.01,or_less,or_greater"));
-}
-
-Variant AnimationNodeSub2::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return 0.0;
-}
-
-String AnimationNodeSub2::get_caption() const {
-	return "Sub2";
-}
-
-bool AnimationNodeSub2::has_filter() const {
-	return true;
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeSub2::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double amount = in_instance.get_parameter_sub_amount();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	// Out = Sub.Transform3D^(-1) * In.Transform3D
-	pi.weight = -amount;
-	blend_input(in_process_state, in_instance, 1, pi, FILTER_PASS, sync, in_test_only);
-	pi.weight = 1.0;
-
-	return blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, sync, in_test_only);
-}
-
-AnimationNodeSub2::AnimationNodeSub2() {
-	add_input("in");
-	add_input("sub");
-}
-
-/////////////////////////////////
-
-void AnimationNodeTimeScale::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, scale, PROPERTY_HINT_RANGE, "-32,32,0.01,or_less,or_greater"));
-}
-
-Variant AnimationNodeTimeScale::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return 1.0; // Initial timescale.
-}
-
-String AnimationNodeTimeScale::get_caption() const {
-	return "TimeScale";
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeTimeScale::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double cur_scale = in_instance.get_parameter_scale();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	pi.weight = 1.0;
-	if (!pi.seeked) {
-		pi.delta *= cur_scale;
-	}
-
-	return blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, true, in_test_only);
-}
-
-AnimationNodeTimeScale::AnimationNodeTimeScale() {
-	add_input("in");
-}
-
-////////////////////////////////////
-
-void AnimationNodeTimeSeek::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	out_list->push_back(PropertyInfo(Variant::FLOAT, seek_request, PROPERTY_HINT_RANGE, "-1,3600,0.01,or_greater")); // It will be reset to -1 after seeking the position immediately.
-}
-
-Variant AnimationNodeTimeSeek::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	return -1.0; // Initial seek request.
-}
-
-String AnimationNodeTimeSeek::get_caption() const {
-	return "TimeSeek";
-}
-
-void AnimationNodeTimeSeek::set_explicit_elapse(bool in_enable) {
-	explicit_elapse = in_enable;
-}
-
-bool AnimationNodeTimeSeek::is_explicit_elapse() const {
-	return explicit_elapse;
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeTimeSeek::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	double cur_seek_pos = in_instance.get_parameter_seek_request();
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-	pi.weight = 1.0;
-	if (Animation::is_greater_or_equal_approx(cur_seek_pos, 0)) {
-		pi.time = cur_seek_pos;
-		pi.seeked = true;
-		pi.is_external_seeking = explicit_elapse;
-		in_instance.set_parameter_seek_request(-1.0, in_process_state.is_testing); // Reset.
-	}
-
-	return blend_input(in_process_state, in_instance, 0, pi, FILTER_IGNORE, true, in_test_only);
-}
-
-AnimationNodeTimeSeek::AnimationNodeTimeSeek() {
-	add_input("in");
-}
-
-void AnimationNodeTimeSeek::register_members() {
-	ClassRegistry::bind_method(D_METHOD("set_explicit_elapse", "enable"), &AnimationNodeTimeSeek::set_explicit_elapse);
-	ClassRegistry::bind_method(D_METHOD("is_explicit_elapse"), &AnimationNodeTimeSeek::is_explicit_elapse);
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "explicit_elapse"), "set_explicit_elapse", "is_explicit_elapse");
-}
-
-/////////////////////////////////////////////////
-
-bool AnimationNodeTransition::_set(const StringName &in_path, const Variant &in_value) {
-	String path = in_path;
-
-	if (!path.begins_with("input_")) {
-		return false;
-	}
-
-	int which = path.get_slicec('/', 0).get_slicec('_', 1).to_int();
-	String what = path.get_slicec('/', 1);
-
-	if (which == get_input_count() && what == "name") {
-		if (add_input(in_value)) {
-			return true;
-		}
-		return false;
-	}
-
-	RETURN_VALUE_IF_BAD_INDEX(which, get_input_count(), false);
-
-	if (what == "name") {
-		set_input_name(which, in_value);
-	} else if (what == "auto_advance") {
-		set_input_as_auto_advance(which, in_value);
-	} else if (what == "break_loop_at_end") {
-		set_input_break_loop_at_end(which, in_value);
-	} else if (what == "reset") {
-		set_input_reset(which, in_value);
-	} else {
-		return false;
-	}
-
-	return true;
-}
-
-bool AnimationNodeTransition::_get(const StringName &in_path, Variant &out_ret) const {
-	String path = in_path;
-
-	if (!path.begins_with("input_")) {
-		return false;
-	}
-
-	int which = path.get_slicec('/', 0).get_slicec('_', 1).to_int();
-	String what = path.get_slicec('/', 1);
-
-	RETURN_VALUE_IF_BAD_INDEX(which, get_input_count(), false);
-
-	if (what == "name") {
-		out_ret = get_input_name(which);
-	} else if (what == "auto_advance") {
-		out_ret = is_input_set_as_auto_advance(which);
-	} else if (what == "break_loop_at_end") {
-		out_ret = is_input_loop_broken_at_end(which);
-	} else if (what == "reset") {
-		out_ret = is_input_reset(which);
-	} else {
-		return false;
-	}
-
-	return true;
-}
-
-void AnimationNodeTransition::get_parameter_list(LocalVector<PropertyInfo> *out_list) const {
-	AnimationNode::get_parameter_list(out_list);
-	String anims;
-	for (int i = 0; i < get_input_count(); i++) {
-		if (i > 0) {
-			anims += ",";
-		}
-		anims += inputs[i].name;
-	}
-
-	out_list->push_back(PropertyInfo(Variant::STRING, current_state, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_READ_ONLY)); // For interface.
-	out_list->push_back(PropertyInfo(Variant::STRING, transition_request, PROPERTY_HINT_ENUM, anims)); // For transition request. It will be cleared after setting the value immediately.
-	out_list->push_back(PropertyInfo(Variant::INT, current_index, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_STORAGE | PROPERTY_USAGE_READ_ONLY)); // To avoid finding the index every frame, use this internally.
-	out_list->push_back(PropertyInfo(Variant::INT, prev_index, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
-	out_list->push_back(PropertyInfo(Variant::FLOAT, prev_xfading, PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NONE));
-	out_list->push_back(PropertyInfo(Variant::OBJECT, observer, PROPERTY_HINT_RESOURCE_TYPE, AnimationNodeObserverTransition::get_static_class_name(), PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_ALWAYS_DUPLICATE));
-}
-
-Variant AnimationNodeTransition::get_parameter_default_value(const StringName &in_parameter) const {
-	Variant ret = AnimationNode::get_parameter_default_value(in_parameter);
-	if (ret != Variant()) {
-		return ret;
-	}
-
-	if (in_parameter == prev_xfading) {
-		return 0.0;
-	} else if (in_parameter == prev_index || in_parameter == current_index) {
-		return (int)-1;
-	} else {
-		return String();
-	}
-}
-
-bool AnimationNodeTransition::is_parameter_read_only(const StringName &in_parameter) const {
-	if (AnimationNode::is_parameter_read_only(in_parameter)) {
-		return true;
-	}
-
-	if (in_parameter == current_state || in_parameter == current_index) {
-		return true;
-	}
-	return false;
-}
-
-String AnimationNodeTransition::get_caption() const {
-	return "Transition";
-}
-
-void AnimationNodeTransition::set_input_count(int in_inputs) {
-	for (int i = get_input_count(); i < in_inputs; i++) {
-		add_input("state_" + itos(i));
-	}
-	while (get_input_count() > in_inputs) {
-		remove_input(get_input_count() - 1);
-	}
-
-	pending_update = true;
-
-	emit_signal(CACHED_NAME("tree_changed")); // For updating connect activity map.
-	notify_property_list_changed();
-}
-
-bool AnimationNodeTransition::add_input(const String &in_name_arg) {
-	if (AnimationNode::add_input(in_name_arg)) {
-		input_data.push_back(InputData());
-		return true;
-	}
-	return false;
-}
-
-void AnimationNodeTransition::remove_input(int in_index) {
-	input_data.remove_at(in_index);
-	AnimationNode::remove_input(in_index);
-}
-
-bool AnimationNodeTransition::set_input_name(int in_input, const String &in_name_arg) {
-	pending_update = true;
-	if (!AnimationNode::set_input_name(in_input, in_name_arg)) {
-		return false;
-	}
-	emit_signal(CACHED_NAME("tree_changed")); // For updating enum options.
-	return true;
-}
-
-void AnimationNodeTransition::set_input_as_auto_advance(int in_input, bool in_enable) {
-	RETURN_IF_BAD_INDEX(in_input, get_input_count());
-	input_data[in_input].auto_advance = in_enable;
-}
-
-bool AnimationNodeTransition::is_input_set_as_auto_advance(int in_input) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_input, get_input_count(), false);
-	return input_data[in_input].auto_advance;
-}
-
-void AnimationNodeTransition::set_input_break_loop_at_end(int in_input, bool in_enable) {
-	RETURN_IF_BAD_INDEX(in_input, get_input_count());
-	input_data[in_input].break_loop_at_end = in_enable;
-}
-
-bool AnimationNodeTransition::is_input_loop_broken_at_end(int in_input) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_input, get_input_count(), false);
-	return input_data[in_input].break_loop_at_end;
-}
-
-void AnimationNodeTransition::set_input_reset(int in_input, bool in_enable) {
-	RETURN_IF_BAD_INDEX(in_input, get_input_count());
-	input_data[in_input].reset = in_enable;
-}
-
-bool AnimationNodeTransition::is_input_reset(int in_input) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_input, get_input_count(), true);
-	return input_data[in_input].reset;
-}
-
-void AnimationNodeTransition::set_xfade_time(double in_fade) {
-	xfade_time = in_fade;
-}
-
-double AnimationNodeTransition::get_xfade_time() const {
-	return xfade_time;
-}
-
-void AnimationNodeTransition::set_xfade_curve(const Ref<Curve> &in_curve) {
-	xfade_curve = in_curve;
-}
-
-Ref<Curve> AnimationNodeTransition::get_xfade_curve() const {
-	return xfade_curve;
-}
-
-void AnimationNodeTransition::set_allow_transition_to_self(bool in_enable) {
-	allow_transition_to_self = in_enable;
-}
-
-bool AnimationNodeTransition::is_allow_transition_to_self() const {
-	return allow_transition_to_self;
-}
-
-void AnimationNodeTransition::_signal_state_change(const AnimationNodeInstance &in_instance, bool in_starting, int in_state_arg, bool in_test_only) {
-	if (in_test_only) {
-		return;
-	}
-	Ref<AnimationNodeObserverTransition> observer_ref = in_instance.get_parameter_observer();
-	if (observer_ref.is_valid()) {
-		observer_ref->emit_signal(in_starting ? SCENE_NAME(state_started) : SCENE_NAME(state_finished), get_input_name(in_state_arg));
-	}
-}
-
-AnimationNode::NodeTimeInfo AnimationNodeTransition::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
-	const String &cur_transition_request = in_instance.get_parameter_transition_request();
-	int cur_current_index = in_instance.get_parameter_current_index();
-	int cur_prev_index = in_instance.get_parameter_prev_index();
-
-	double cur_prev_xfading = in_instance.get_parameter_prev_xfading();
-
-	bool switched = false;
-	bool restart = false;
-	bool clear_remaining_fade = false;
-
-	if (pending_update) {
-		if (cur_current_index < 0 || cur_current_index >= get_input_count()) {
-			in_instance.set_parameter_prev_index(-1, in_process_state.is_testing);
-			if (get_input_count() > 0) {
-				in_instance.set_parameter_current_index(0, in_process_state.is_testing);
-				in_instance.set_parameter_current_state(get_input_name(0), in_process_state.is_testing);
-			} else {
-				in_instance.set_parameter_current_index(-1, in_process_state.is_testing);
-				in_instance.set_parameter_current_state(StringName(), in_process_state.is_testing);
-			}
-		} else {
-			in_instance.set_parameter_current_state(get_input_name(cur_current_index), in_process_state.is_testing);
-		}
-		pending_update = false;
-	}
-
-	double in_time = in_playback_info.time;
-	bool in_seek = in_playback_info.seeked;
-	bool in_is_external_seeking = in_playback_info.is_external_seeking;
-
-	if (Math::is_zero_approx(in_time) && in_seek && !in_is_external_seeking) {
-		clear_remaining_fade = true; // Reset occurs.
-	}
-
-	if (!cur_transition_request.is_empty()) {
-		int new_idx = find_input(cur_transition_request);
-		if (new_idx >= 0) {
-			if (cur_current_index == new_idx) {
-				if (allow_transition_to_self) {
-					// Transition to same state.
-					restart = input_data[cur_current_index].reset;
-					clear_remaining_fade = true;
-				}
-			} else {
-				switched = true;
-				if (xfade_time == 0) {
-					_signal_state_change(in_instance, false, cur_current_index, in_test_only);
-				}
-				_signal_state_change(in_instance, true, new_idx, in_test_only);
-				cur_prev_index = cur_current_index;
-				in_instance.set_parameter_prev_index(cur_current_index, in_process_state.is_testing);
-				cur_current_index = new_idx;
-				in_instance.set_parameter_current_index(cur_current_index, in_process_state.is_testing);
-				in_instance.set_parameter_current_state(cur_transition_request, in_process_state.is_testing);
-			}
-		} else {
-			PRINT_ERROR("No such input: '" + cur_transition_request + "'");
-		}
-		in_instance.set_parameter_transition_request(String(), in_process_state.is_testing);
-	}
-
-	if (clear_remaining_fade) {
-		if (xfade_time > 0 && Animation::is_greater_approx(cur_prev_xfading, 0.0)) {
-			_signal_state_change(in_instance, false, cur_prev_index, in_test_only);
-		}
-		cur_prev_xfading = 0;
-		in_instance.set_parameter_prev_xfading(0, in_process_state.is_testing);
-		cur_prev_index = -1;
-		in_instance.set_parameter_prev_index(-1, in_process_state.is_testing);
-	}
-
-	AnimationMixer::PlaybackInfo pi = in_playback_info;
-
-	// Special case for restart.
-	if (restart) {
-		pi.time = 0;
-		pi.seeked = true;
-		pi.weight = 1.0;
-		return blend_input(in_process_state, in_instance, cur_current_index, pi, FILTER_IGNORE, true, in_test_only);
-	}
-
-	if (switched) {
-		cur_prev_xfading = xfade_time;
-	}
-
-	if (cur_current_index < 0 || cur_current_index >= get_input_count() || cur_prev_index >= get_input_count()) {
-		return NodeTimeInfo();
-	}
-
-	if (sync) {
-		pi.weight = 0;
-		for (int i = 0; i < get_input_count(); i++) {
-			if (i != cur_current_index && i != cur_prev_index) {
-				blend_input(in_process_state, in_instance, i, pi, FILTER_IGNORE, true, in_test_only);
-			}
-		}
-	}
-
-	NodeTimeInfo cur_nti;
-	if (cur_prev_index < 0) { // Process current animation, check for transition.
-		pi.weight = 1.0;
-		cur_nti = blend_input(in_process_state, in_instance, cur_current_index, pi, FILTER_IGNORE, true, in_test_only);
-		if (input_data[cur_current_index].auto_advance && Animation::is_less_or_equal_approx(cur_nti.get_remain(input_data[cur_current_index].break_loop_at_end), xfade_time)) {
-			in_instance.set_parameter_transition_request(get_input_name((cur_current_index + 1) % get_input_count()), in_process_state.is_testing);
-		}
-	} else { // Cross-fading from prev to current.
-
-		real_t blend = 0.0;
-		real_t blend_inv = 1.0;
-		bool use_blend = sync;
-		if (xfade_time > 0) {
-			use_blend = true;
-			blend = cur_prev_xfading / xfade_time;
-			if (xfade_curve.is_valid()) {
-				blend = xfade_curve->sample(blend);
-			}
-			blend_inv = 1.0 - blend;
-			blend = Math::is_zero_approx(blend) ? CMP_EPSILON : blend;
-			blend_inv = Math::is_zero_approx(blend_inv) ? CMP_EPSILON : blend_inv;
-		}
-
-		// Blend values must be more than CMP_EPSILON to process discrete keys in edge.
-		pi.weight = blend_inv;
-		if (input_data[cur_current_index].reset && !in_seek && switched) { // Just switched, seek to start of current.
-			pi.time = 0;
-			pi.seeked = true;
-		}
-		cur_nti = blend_input(in_process_state, in_instance, cur_current_index, pi, FILTER_IGNORE, true, in_test_only);
-
-		pi = in_playback_info;
-		pi.seeked &= use_blend;
-		pi.weight = blend;
-		blend_input(in_process_state, in_instance, cur_prev_index, pi, FILTER_IGNORE, true, in_test_only);
-		if (!in_seek) {
-			if (Animation::is_less_or_equal_approx(cur_prev_xfading, 0)) {
-				if (xfade_time > 0) {
-					_signal_state_change(in_instance, false, cur_prev_index, in_test_only);
-				}
-				in_instance.set_parameter_prev_index(-1, in_process_state.is_testing);
-			}
-			cur_prev_xfading -= Math::abs(in_playback_info.delta);
-		}
-	}
-
-	in_instance.set_parameter_prev_xfading(cur_prev_xfading, in_process_state.is_testing);
-
-	return cur_nti;
-}
-
-void AnimationNodeTransition::_get_property_list(List<PropertyInfo> *in_list_arg) const {
-	for (int i = 0; i < get_input_count(); i++) {
-		in_list_arg->push_back(PropertyInfo(Variant::STRING, "input_" + itos(i) + "/name", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_INTERNAL));
-		in_list_arg->push_back(PropertyInfo(Variant::BOOL, "input_" + itos(i) + "/auto_advance", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_INTERNAL));
-		in_list_arg->push_back(PropertyInfo(Variant::BOOL, "input_" + itos(i) + "/break_loop_at_end", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_INTERNAL));
-		in_list_arg->push_back(PropertyInfo(Variant::BOOL, "input_" + itos(i) + "/reset", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_DEFAULT | PROPERTY_USAGE_INTERNAL));
-	}
-}
-
-void AnimationNodeTransition::register_members() {
-	ClassRegistry::bind_method(D_METHOD("set_input_count", "input_count"), &AnimationNodeTransition::set_input_count);
-
-	ClassRegistry::bind_method(D_METHOD("set_input_as_auto_advance", "input", "enable"), &AnimationNodeTransition::set_input_as_auto_advance);
-	ClassRegistry::bind_method(D_METHOD("is_input_set_as_auto_advance", "input"), &AnimationNodeTransition::is_input_set_as_auto_advance);
-
-	ClassRegistry::bind_method(D_METHOD("set_input_break_loop_at_end", "input", "enable"), &AnimationNodeTransition::set_input_break_loop_at_end);
-	ClassRegistry::bind_method(D_METHOD("is_input_loop_broken_at_end", "input"), &AnimationNodeTransition::is_input_loop_broken_at_end);
-
-	ClassRegistry::bind_method(D_METHOD("set_input_reset", "input", "enable"), &AnimationNodeTransition::set_input_reset);
-	ClassRegistry::bind_method(D_METHOD("is_input_reset", "input"), &AnimationNodeTransition::is_input_reset);
-
-	ClassRegistry::bind_method(D_METHOD("set_xfade_time", "time"), &AnimationNodeTransition::set_xfade_time);
-	ClassRegistry::bind_method(D_METHOD("get_xfade_time"), &AnimationNodeTransition::get_xfade_time);
-
-	ClassRegistry::bind_method(D_METHOD("set_xfade_curve", "curve"), &AnimationNodeTransition::set_xfade_curve);
-	ClassRegistry::bind_method(D_METHOD("get_xfade_curve"), &AnimationNodeTransition::get_xfade_curve);
-
-	ClassRegistry::bind_method(D_METHOD("set_allow_transition_to_self", "enable"), &AnimationNodeTransition::set_allow_transition_to_self);
-	ClassRegistry::bind_method(D_METHOD("is_allow_transition_to_self"), &AnimationNodeTransition::is_allow_transition_to_self);
-
-	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "xfade_time", PROPERTY_HINT_RANGE, "0,120,0.01,suffix:s"), "set_xfade_time", "get_xfade_time");
-	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "xfade_curve", PROPERTY_HINT_RESOURCE_TYPE, Curve::get_static_class_name()), "set_xfade_curve", "get_xfade_curve");
-	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "allow_transition_to_self"), "set_allow_transition_to_self", "is_allow_transition_to_self");
-	ADD_PROPERTY(PropertyInfo(Variant::INT, "input_count", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_EDITOR | PROPERTY_USAGE_ARRAY | PROPERTY_USAGE_UPDATE_ALL_IF_MODIFIED, "Inputs,input_"), "set_input_count", "get_input_count");
-}
-
-AnimationNodeTransition::AnimationNodeTransition() {
-}
-
-/////////////////////
-
-String AnimationNodeOutput::get_caption() const {
-	return "Output";
-}
+#endif
 
 AnimationNode::NodeTimeInfo AnimationNodeOutput::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
 	AnimationMixer::PlaybackInfo pi = in_playback_info;
@@ -1519,24 +30,26 @@ AnimationNodeOutput::AnimationNodeOutput() {
 	add_input("output");
 }
 
-///////////////////////////////////////////////////////
+// The name is bound in, so a child that changes can be found again.
+void AnimationNodeBlendTree::_watch_child(const Ref<AnimationNode> &in_child, const StringName &in_name_arg) {
+	in_child->connect_changed(member_callable(this, &AnimationNodeBlendTree::_child_node_changed).bind(in_name_arg), CONNECT_REFERENCE_COUNTED);
+}
+
 void AnimationNodeBlendTree::add_node(const StringName &in_name_arg, const Ref<AnimationNode> &in_node_arg, const Vector2 &in_position) {
 	RETURN_IF(nodes.has(in_name_arg));
 	RETURN_IF(in_node_arg.is_null());
 	RETURN_IF(in_name_arg == SCENE_NAME(output));
 	RETURN_IF(String(in_name_arg).contains_char('/'));
 
-	Node n;
-	n.node = in_node_arg;
-	n.position = in_position;
-	n.connections.resize(n.node->get_input_count());
-	nodes[in_name_arg] = n;
+	Node added{ in_node_arg, in_position, {} };
+	added.connections.resize(in_node_arg->get_input_count());
+	nodes[in_name_arg] = added;
 
 	emit_changed();
 	emit_signal(CACHED_NAME("tree_changed"));
 
 	_add_node(in_node_arg);
-	in_node_arg->connect_changed(member_callable(this, &AnimationNodeBlendTree::_child_node_changed).bind(in_name_arg), CONNECT_REFERENCE_COUNTED);
+	_watch_child(in_node_arg, in_name_arg);
 }
 
 Ref<AnimationNode> AnimationNodeBlendTree::get_node(const StringName &in_name_arg) const {
@@ -1557,15 +70,11 @@ Vector2 AnimationNodeBlendTree::get_node_position(const StringName &in_node_arg)
 
 void AnimationNodeBlendTree::get_child_nodes(LocalVector<ChildNode> *out_child_nodes) {
 	for (const KeyValue<StringName, Node> &E : nodes) {
-		ChildNode cn;
-		cn.name = E.key;
-		cn.node = E.value.node;
-		out_child_nodes->push_back(cn);
+		ChildNode child;
+		child.name = E.key;
+		child.node = E.value.node;
+		out_child_nodes->push_back(child);
 	}
-}
-
-bool AnimationNodeBlendTree::has_node(const StringName &in_name_arg) const {
-	return nodes.has(in_name_arg);
 }
 
 const LocalVector<StringName> *AnimationNodeBlendTree::get_node_connection_array(const StringName &in_name_arg) const {
@@ -1574,26 +83,38 @@ const LocalVector<StringName> *AnimationNodeBlendTree::get_node_connection_array
 	return &node->connections;
 }
 
-void AnimationNodeBlendTree::remove_node(const StringName &in_name_arg) {
-	RETURN_IF(!nodes.has(in_name_arg));
-	RETURN_IF(in_name_arg == SCENE_NAME(output)); //can't delete output
-
-	{
-		Ref<AnimationNode> node = nodes[in_name_arg].node;
-		_remove_node(node);
-		node->disconnect_changed(member_callable(this, &AnimationNodeBlendTree::_child_node_changed));
-	}
-
-	nodes.erase(in_name_arg);
-
-	// Erase connections to name.
+// An empty target disconnects.
+void AnimationNodeBlendTree::_retarget_connections(const StringName &in_from, const StringName &in_to) {
 	for (KeyValue<StringName, Node> &E : nodes) {
-		for (uint32_t i = 0; i < E.value.connections.size(); i++) {
-			if (E.value.connections[i] == in_name_arg) {
-				E.value.connections[i] = StringName();
+		for (StringName &source : E.value.connections) {
+			if (source == in_from) {
+				source = in_to;
 			}
 		}
 	}
+}
+
+bool AnimationNodeBlendTree::_is_output_taken(const StringName &in_output_node) const {
+	for (const KeyValue<StringName, Node> &E : nodes) {
+		if (E.value.connections.has(in_output_node)) {
+			return true;
+		}
+	}
+	return false;
+}
+
+void AnimationNodeBlendTree::remove_node(const StringName &in_name_arg) {
+	RETURN_IF(!nodes.has(in_name_arg));
+	RETURN_IF(in_name_arg == SCENE_NAME(output)); // The output node stays.
+
+	{
+		// Scoped, so the tree's own reference is the last one when it is erased.
+		const Ref<AnimationNode> child = nodes[in_name_arg].node;
+		_remove_node(child);
+		child->disconnect_changed(member_callable(this, &AnimationNodeBlendTree::_child_node_changed));
+	}
+	nodes.erase(in_name_arg);
+	_retarget_connections(in_name_arg, StringName());
 
 	emit_signal(CACHED_NAME("animation_node_removed"), get_instance_id(), in_name_arg);
 	emit_changed();
@@ -1608,20 +129,11 @@ void AnimationNodeBlendTree::rename_node(const StringName &in_name_arg, const St
 
 	nodes[in_name_arg].node->disconnect_changed(member_callable(this, &AnimationNodeBlendTree::_child_node_changed));
 
-	const Node temp_copy = nodes[in_name_arg];
-	nodes[in_new_name] = temp_copy; // might realloc
+	const Node moved = nodes[in_name_arg]; // A copy, because inserting may move the map's storage.
+	nodes[in_new_name] = moved;
 	nodes.erase(in_name_arg);
-
-	// Rename connections.
-	for (KeyValue<StringName, Node> &E : nodes) {
-		for (uint32_t i = 0; i < E.value.connections.size(); i++) {
-			if (E.value.connections[i] == in_name_arg) {
-				E.value.connections[i] = in_new_name;
-			}
-		}
-	}
-	// Connection must be done with new name.
-	nodes[in_new_name].node->connect_changed(member_callable(this, &AnimationNodeBlendTree::_child_node_changed).bind(in_new_name), CONNECT_REFERENCE_COUNTED);
+	_retarget_connections(in_name_arg, in_new_name);
+	_watch_child(nodes[in_new_name].node, in_new_name);
 
 	emit_signal(CACHED_NAME("animation_node_renamed"), get_instance_id(), in_name_arg, in_new_name);
 	emit_signal(CACHED_NAME("tree_changed"));
@@ -1633,16 +145,15 @@ void AnimationNodeBlendTree::connect_node(const StringName &in_input_node, int i
 	RETURN_IF(in_output_node == SCENE_NAME(output));
 	RETURN_IF(in_input_node == in_output_node);
 
-	Ref<AnimationNode> input = nodes[in_input_node].node;
+	const Ref<AnimationNode> input = nodes[in_input_node].node;
 	RETURN_IF_BAD_INDEX(in_input_index, (int)nodes[in_input_node].connections.size());
 
-	for (KeyValue<StringName, Node> &E : nodes) {
-		for (uint32_t i = 0; i < E.value.connections.size(); i++) {
-			StringName output = E.value.connections[i];
+	// A node feeds one input only.
+	for (const KeyValue<StringName, Node> &E : nodes) {
+		for (const StringName &output : E.value.connections) {
 			RETURN_IF(output == in_output_node);
 		}
 	}
-
 	nodes[in_input_node].connections[in_input_index] = in_output_node;
 
 	emit_changed();
@@ -1652,7 +163,7 @@ void AnimationNodeBlendTree::connect_node(const StringName &in_input_node, int i
 void AnimationNodeBlendTree::disconnect_node(const StringName &in_node_arg, int in_input_index) {
 	RETURN_IF(!nodes.has(in_node_arg));
 
-	Ref<AnimationNode> input = nodes[in_node_arg].node;
+	const Ref<AnimationNode> input = nodes[in_node_arg].node;
 	RETURN_IF_BAD_INDEX(in_input_index, (int)nodes[in_node_arg].connections.size());
 
 	nodes[in_node_arg].connections[in_input_index] = StringName();
@@ -1663,32 +174,19 @@ AnimationNodeBlendTree::ConnectionError AnimationNodeBlendTree::can_connect_node
 	if (!nodes.has(in_output_node) || in_output_node == SCENE_NAME(output)) {
 		return CONNECTION_ERROR_NO_OUTPUT;
 	}
-
 	if (!nodes.has(in_input_node)) {
 		return CONNECTION_ERROR_NO_INPUT;
 	}
-
 	if (in_input_node == in_output_node) {
 		return CONNECTION_ERROR_SAME_NODE;
 	}
 
-	Ref<AnimationNode> input = nodes[in_input_node].node;
-
-	if (in_input_index < 0 || in_input_index >= (int)nodes[in_input_node].connections.size()) {
+	const LocalVector<StringName> &slots = nodes[in_input_node].connections;
+	if (in_input_index < 0 || in_input_index >= (int)slots.size()) {
 		return CONNECTION_ERROR_NO_INPUT_INDEX;
 	}
-
-	if (nodes[in_input_node].connections[in_input_index] != StringName()) {
+	if (slots[in_input_index] != StringName() || _is_output_taken(in_output_node)) {
 		return CONNECTION_ERROR_CONNECTION_EXISTS;
-	}
-
-	for (const KeyValue<StringName, Node> &E : nodes) {
-		for (uint32_t i = 0; i < E.value.connections.size(); i++) {
-			const StringName output = E.value.connections[i];
-			if (output == in_output_node) {
-				return CONNECTION_ERROR_CONNECTION_EXISTS;
-			}
-		}
 	}
 	return CONNECTION_OK;
 }
@@ -1696,20 +194,12 @@ AnimationNodeBlendTree::ConnectionError AnimationNodeBlendTree::can_connect_node
 void AnimationNodeBlendTree::get_node_connections(LocalVector<NodeConnection> *out_connections) const {
 	for (const KeyValue<StringName, Node> &E : nodes) {
 		for (uint32_t i = 0; i < E.value.connections.size(); i++) {
-			const StringName output = E.value.connections[i];
-			if (output != StringName()) {
-				NodeConnection nc;
-				nc.input_node = E.key;
-				nc.input_index = i;
-				nc.output_node = output;
-				out_connections->push_back(nc);
+			const StringName &source = E.value.connections[i];
+			if (source != StringName()) {
+				out_connections->push_back(NodeConnection{ E.key, static_cast<int>(i), source });
 			}
 		}
 	}
-}
-
-String AnimationNodeBlendTree::get_caption() const {
-	return "BlendTree";
 }
 
 AnimationNode::NodeTimeInfo AnimationNodeBlendTree::_process(ProcessState &in_process_state, AnimationNodeInstance &in_instance, const AnimationMixer::PlaybackInfo &in_playback_info, bool in_test_only) {
@@ -1718,143 +208,121 @@ AnimationNode::NodeTimeInfo AnimationNodeBlendTree::_process(ProcessState &in_pr
 
 	AnimationMixer::PlaybackInfo pi = in_playback_info;
 	pi.weight = 1.0;
-
 	AnimationNodeInstance &output_instance = in_instance.get_child_instance_by_path(SCENE_NAME(output));
 	return _blend_node(in_process_state, in_instance, output_instance, pi, FILTER_IGNORE, true, in_test_only, nullptr);
 }
 
 LocalVector<StringName> AnimationNodeBlendTree::get_node_list() const {
-	LocalVector<StringName> list;
-	list.reserve(nodes.size());
-	for (const KeyValue<StringName, Node> &E : nodes) {
-		list.push_back(E.key);
-	}
-	list.sort_custom<StringName::AlphCompare>();
-	return list;
-}
-
-TypedArray<StringName> AnimationNodeBlendTree::get_node_list_as_typed_array() const {
-	TypedArray<StringName> typed_arr;
-	LocalVector<StringName> vec = get_node_list();
-	typed_arr.resize(vec.size());
-	for (uint32_t i = 0; i < vec.size(); i++) {
-		typed_arr[i] = vec[i];
-	}
-	return typed_arr;
-}
-
-void AnimationNodeBlendTree::set_graph_offset(const Vector2 &in_graph_offset) {
-	graph_offset = in_graph_offset;
-}
-
-Vector2 AnimationNodeBlendTree::get_graph_offset() const {
-	return graph_offset;
-}
-
-Ref<AnimationNode> AnimationNodeBlendTree::get_child_by_name(const StringName &in_name_arg) const {
-	return get_node(in_name_arg);
-}
-
-bool AnimationNodeBlendTree::_set(const StringName &in_name_arg, const Variant &in_value) {
-	String prop_name = in_name_arg;
-	if (prop_name.begins_with("nodes/")) {
-		String node_name = prop_name.get_slicec('/', 1);
-		String what = prop_name.get_slicec('/', 2);
-
-		if (what == "node") {
-			Ref<AnimationNode> anode = in_value;
-			if (anode.is_valid()) {
-				add_node(node_name, in_value);
-			}
-			return true;
-		}
-
-		if (what == "position") {
-			if (nodes.has(node_name)) {
-				nodes[node_name].position = in_value;
-			}
-			return true;
-		}
-	} else if (prop_name == "node_connections") {
-		Array conns = in_value;
-		RETURN_VALUE_IF(conns.size() % 3 != 0, false);
-
-		for (int i = 0; i < conns.size(); i += 3) {
-			connect_node(conns[i], conns[i + 1], conns[i + 2]);
-		}
-		return true;
-	}
-
-	return false;
-}
-
-bool AnimationNodeBlendTree::_get(const StringName &in_name_arg, Variant &out_ret) const {
-	String prop_name = in_name_arg;
-	if (prop_name.begins_with("nodes/")) {
-		String node_name = prop_name.get_slicec('/', 1);
-		String what = prop_name.get_slicec('/', 2);
-
-		if (what == "node") {
-			if (nodes.has(node_name)) {
-				out_ret = nodes[node_name].node;
-				return true;
-			}
-		}
-
-		if (what == "position") {
-			if (nodes.has(node_name)) {
-				out_ret = nodes[node_name].position;
-				return true;
-			}
-		}
-	} else if (prop_name == "node_connections") {
-		LocalVector<NodeConnection> nc;
-		get_node_connections(&nc);
-		Array conns;
-		conns.resize(nc.size() * 3);
-
-		int idx = 0;
-		for (const NodeConnection &E : nc) {
-			conns[idx * 3 + 0] = E.input_node;
-			conns[idx * 3 + 1] = E.input_index;
-			conns[idx * 3 + 2] = E.output_node;
-			idx++;
-		}
-
-		out_ret = conns;
-		return true;
-	}
-
-	return false;
-}
-
-void AnimationNodeBlendTree::_get_property_list(List<PropertyInfo> *in_list_arg) const {
-	List<StringName> names;
+	LocalVector<StringName> names;
+	names.reserve(nodes.size());
 	for (const KeyValue<StringName, Node> &E : nodes) {
 		names.push_back(E.key);
 	}
+	names.sort_custom<StringName::AlphCompare>();
+	return names;
+}
 
-	for (const StringName &E : names) {
-		String prop_name = E;
-		if (prop_name != "output") {
-			in_list_arg->push_back(PropertyInfo(Variant::OBJECT, "nodes/" + prop_name + "/node", PROPERTY_HINT_RESOURCE_TYPE, AnimationNode::get_static_class_name(), PROPERTY_USAGE_NO_EDITOR));
-		}
-		in_list_arg->push_back(PropertyInfo(Variant::VECTOR2, "nodes/" + prop_name + "/position", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR));
+TypedArray<StringName> AnimationNodeBlendTree::get_node_list_as_typed_array() const {
+	const LocalVector<StringName> names = get_node_list();
+	TypedArray<StringName> list;
+	list.resize(names.size());
+	for (uint32_t i = 0; i < names.size(); i++) {
+		list[i] = names[i];
 	}
+	return list;
+}
 
+// Saved properties are "nodes/<name>/<field>" and one flat "node_connections" list.
+bool AnimationNodeBlendTree::_set_node_field(const String &in_name_arg, const String &in_field, const Variant &in_value) {
+	if (in_field == "node") {
+		const Ref<AnimationNode> child = in_value;
+		if (child.is_valid()) {
+			add_node(in_name_arg, child);
+		}
+		return true;
+	}
+	if (in_field == "position") {
+		if (nodes.has(in_name_arg)) {
+			nodes[in_name_arg].position = in_value;
+		}
+		return true;
+	}
+	return false;
+}
+
+// Each link is three entries: input node, input slot, output node.
+void AnimationNodeBlendTree::_connect_triples(const Array &in_triples) {
+	for (int i = 0; i < in_triples.size(); i += 3) {
+		connect_node(in_triples[i], in_triples[i + 1], in_triples[i + 2]);
+	}
+}
+
+bool AnimationNodeBlendTree::_set(const StringName &in_name_arg, const Variant &in_value) {
+	const String path = in_name_arg;
+	if (path.begins_with("nodes/")) {
+		return _set_node_field(path.get_slicec('/', 1), path.get_slicec('/', 2), in_value);
+	}
+	if (path != "node_connections") {
+		return false;
+	}
+	const Array conns = in_value;
+	RETURN_VALUE_IF(conns.size() % 3 != 0, false);
+	_connect_triples(conns);
+	return true;
+}
+
+bool AnimationNodeBlendTree::_get_node_field(const String &in_name_arg, const String &in_field, Variant &out_ret) const {
+	const Node *found = nodes.getptr(in_name_arg);
+	if (!found) {
+		return false;
+	}
+	if (in_field == "node") {
+		out_ret = found->node;
+	} else if (in_field == "position") {
+		out_ret = found->position;
+	} else {
+		return false;
+	}
+	return true;
+}
+
+Array AnimationNodeBlendTree::_get_connection_triples() const {
+	LocalVector<NodeConnection> links;
+	get_node_connections(&links);
+	Array triples;
+	triples.resize(links.size() * 3);
+	int at = 0;
+	for (const NodeConnection &link : links) {
+		triples[at++] = link.input_node;
+		triples[at++] = link.input_index;
+		triples[at++] = link.output_node;
+	}
+	return triples;
+}
+
+bool AnimationNodeBlendTree::_get(const StringName &in_name_arg, Variant &out_ret) const {
+	const String path = in_name_arg;
+	if (path.begins_with("nodes/")) {
+		return _get_node_field(path.get_slicec('/', 1), path.get_slicec('/', 2), out_ret);
+	}
+	if (path != "node_connections") {
+		return false;
+	}
+	out_ret = _get_connection_triples();
+	return true;
+}
+
+void AnimationNodeBlendTree::_get_property_list(List<PropertyInfo> *in_list_arg) const {
+	for (const KeyValue<StringName, Node> &E : nodes) {
+		const String prefix = "nodes/" + String(E.key);
+		// The output node is built by the tree itself, so only its place is saved.
+		if (E.key != SCENE_NAME(output)) {
+			in_list_arg->push_back(PropertyInfo(Variant::OBJECT, prefix + "/node", PROPERTY_HINT_RESOURCE_TYPE, AnimationNode::get_static_class_name(), PROPERTY_USAGE_NO_EDITOR));
+		}
+		in_list_arg->push_back(PropertyInfo(Variant::VECTOR2, prefix + "/position", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR));
+	}
+	// Listed last, so every node exists before it is connected.
 	in_list_arg->push_back(PropertyInfo(Variant::ARRAY, "node_connections", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR));
-}
-
-void AnimationNodeBlendTree::_tree_changed() {
-	AnimationRootNode::_tree_changed();
-}
-
-void AnimationNodeBlendTree::_animation_node_renamed(const ObjectID &in_oid_arg, const String &in_old_name, const String &in_new_name) {
-	AnimationRootNode::_animation_node_renamed(in_oid_arg, in_old_name, in_new_name);
-}
-
-void AnimationNodeBlendTree::_animation_node_removed(const ObjectID &in_oid_arg, const StringName &in_node_arg) {
-	AnimationRootNode::_animation_node_removed(in_oid_arg, in_node_arg);
 }
 
 void AnimationNodeBlendTree::reset_state() {
@@ -1868,30 +336,19 @@ void AnimationNodeBlendTree::reset_state() {
 void AnimationNodeBlendTree::validate_node(const AnimationTree *in_tree_arg, const StringName &in_path) const {
 	AnimationRootNode::validate_node(in_tree_arg, in_path);
 
-	// Validate output connection.
-	{
-		const LocalVector<StringName> *output_connections = get_node_connection_array(SCENE_NAME(output));
-		const StringName &node_name = output_connections->operator[](0);
-
-		if (const Node *child_node = nodes.getptr(node_name); !child_node) {
-			add_validation_error(in_tree_arg, String(in_path) + SCENE_NAME(output) + "/", RTR("Nothing connected to output."));
-		}
+	const LocalVector<StringName> *sink = get_node_connection_array(SCENE_NAME(output));
+	if (!nodes.has((*sink)[0])) {
+		add_validation_error(in_tree_arg, String(in_path) + SCENE_NAME(output) + "/", RTR("Nothing connected to output."));
 	}
 
-	// Rest of children.
 	for (const KeyValue<StringName, Node> &E : nodes) {
-		const Node &child = E.value;
-
-		// Skip output node, already validated.
 		if (E.key == SCENE_NAME(output)) {
-			continue;
+			continue; // Checked above, under its own message.
 		}
-
-		for (uint32_t input = 0; input < child.connections.size(); input++) {
-			const StringName &connected_node_name = child.connections[input];
-			if (const Node *connected_to = nodes.getptr(connected_node_name); !connected_to) {
-				StringName path = String(in_path) + String(E.key) + "/";
-				add_validation_error(in_tree_arg, path, "Nothing connected to", input);
+		const LocalVector<StringName> &sources = E.value.connections;
+		for (uint32_t i = 0; i < sources.size(); i++) {
+			if (!nodes.has(sources[i])) {
+				add_validation_error(in_tree_arg, String(in_path) + String(E.key) + "/", "Nothing connected to", i);
 			}
 		}
 	}
@@ -1899,20 +356,14 @@ void AnimationNodeBlendTree::validate_node(const AnimationTree *in_tree_arg, con
 
 void AnimationNodeBlendTree::_child_node_changed(const StringName &in_node_arg) {
 	RETURN_IF(!nodes.has(in_node_arg));
-	nodes[in_node_arg].connections.resize(nodes[in_node_arg].node->get_input_count());
+	Node &changed = nodes[in_node_arg];
+	changed.connections.resize(changed.node->get_input_count());
 	emit_signal(CACHED_NAME("node_changed"), in_node_arg);
 }
 
 #ifdef TOOLS_ENABLED
 void AnimationNodeBlendTree::get_argument_options(const StringName &in_function, int in_idx_arg, List<String> *out_options) const {
-	const String pf = in_function;
-	bool add_node_options = false;
-	if (in_idx_arg == 0) {
-		add_node_options = (pf == "get_node" || pf == "has_node" || pf == "rename_node" || pf == "remove_node" || pf == "set_node_position" || pf == "get_node_position" || pf == "connect_node" || pf == "disconnect_node");
-	} else if (in_idx_arg == 2) {
-		add_node_options = (pf == "connect_node" || pf == "disconnect_node");
-	}
-	if (add_node_options) {
+	if (animation_blend_tree_takes_node_name(in_function, in_idx_arg)) {
 		for (const KeyValue<StringName, Node> &E : nodes) {
 			out_options->push_back(String(E.key).quote());
 		}
@@ -1950,18 +401,13 @@ void AnimationNodeBlendTree::register_members() {
 }
 
 void AnimationNodeBlendTree::_initialize_node_tree() {
-	Ref<AnimationNodeOutput> output;
-	output.instantiate();
-	Node n;
-	n.node = output;
-	n.position = Vector2(300, 150);
-	n.connections.resize(1);
-	nodes[SCENE_NAME(output)] = n;
+	Ref<AnimationNodeOutput> sink;
+	sink.instantiate();
+	Node placed{ sink, Vector2(300, 150), {} };
+	placed.connections.resize(1);
+	nodes[SCENE_NAME(output)] = placed;
 }
 
 AnimationNodeBlendTree::AnimationNodeBlendTree() {
 	_initialize_node_tree();
-}
-
-AnimationNodeBlendTree::~AnimationNodeBlendTree() {
 }

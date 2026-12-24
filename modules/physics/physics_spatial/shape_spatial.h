@@ -277,7 +277,6 @@ public:
 	OrblitConvexPolygonShape3D();
 };
 
-struct _Volume_BVH;
 struct OrblitFaceShape3D;
 
 // Tells a real edge, where a surface bends away or folds back, from a seam. A concave bend or a nearly flat one is a
@@ -314,38 +313,7 @@ struct OrblitConcavePolygonShape3D : public OrblitConcaveShape3D {
 
 	Vector<BVH> bvh;
 
-	struct _CullParams {
-		AABB aabb;
-		QueryCallback callback = nullptr;
-		void *userdata = nullptr;
-		const Face *faces = nullptr;
-		const Vector3 *vertices = nullptr;
-		const BVH *bvh = nullptr;
-		OrblitFaceShape3D *face = nullptr;
-	};
-
-	struct _SegmentCullParams {
-		Vector3 from;
-		Vector3 to;
-		Vector3 dir;
-		const Face *faces = nullptr;
-		const Vector3 *vertices = nullptr;
-		const BVH *bvh = nullptr;
-		OrblitFaceShape3D *face = nullptr;
-
-		Vector3 result;
-		Vector3 normal;
-		int face_index = -1;
-		real_t min_d = 1e20;
-		int collisions = 0;
-	};
-
 	bool backface_collision = false;
-
-	void _cull_segment(int in_idx_arg, _SegmentCullParams *in_params) const;
-	bool _cull(int in_idx_arg, _CullParams *in_params) const;
-
-	void _fill_bvh(_Volume_BVH *in_bvh_tree, BVH *in_bvh_array, int &in_idx_arg);
 
 	void _setup(const Vector<Vector3> &in_faces, bool in_backface_collision);
 	void _find_seams();
@@ -404,8 +372,9 @@ struct OrblitHeightMapShape3D : public OrblitConcaveShape3D {
 		out_point.z = in_z - 0.5 * (depth - 1.0);
 	}
 
-	void _get_cell(const Vector3 &in_point, int &out_x_arg, int &out_y_arg, int &out_z) const;
+	[[nodiscard]] Vector3i _get_cell(const Vector3 &in_point) const;
 
+	[[nodiscard]] Range _get_chunk_range(int in_chunk_x, int in_chunk_z) const;
 	void _build_accelerator();
 
 	// One byte per grid point. Bit 0 is the edge toward +x, bit 1 the edge toward +z, bit 2 the diagonal of the cell
@@ -431,10 +400,12 @@ struct OrblitHeightMapShape3D : public OrblitConcaveShape3D {
 	[[nodiscard]] uint8_t _get_face_features(int in_x_arg, int in_z, bool in_upper) const;
 	void _find_seams();
 
-	template <typename ProcessFunction>
-	bool _intersect_grid_segment(ProcessFunction &in_process, const Vector3 &in_begin, const Vector3 &in_end_arg, int in_width_arg, int in_depth, const Vector3 &offset, Vector3 &out_point, Vector3 &out_normal) const;
+	// Both set their results only on a hit.
+	bool _intersect_cells(const Vector3 &in_begin, const Vector3 &in_end, Vector3 &out_point, Vector3 &out_normal) const;
+	bool _intersect_chunks(const Vector3 &in_begin, const Vector3 &in_end, Vector3 &out_point, Vector3 &out_normal) const;
 
-	void _setup(const Vector<real_t> &in_heights, int in_width_arg, int in_depth, real_t in_min_height, real_t in_max_height);
+	void _setup(const Vector<real_t> &in_heights, int in_width, int in_depth, const Range &in_range);
+	void _set_map(const Dictionary &d, int width_new, int depth_new);
 
 public:
 	Vector<real_t> get_heights() const;
