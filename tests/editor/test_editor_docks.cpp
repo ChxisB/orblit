@@ -31,8 +31,8 @@ TEST_CASE("[Editor][EditorDocks] The drop hint is as round as the dock islands")
 		const int radius = theme->get_constant("island_radius", EditorStringName(Editor));
 		CHECK_MESSAGE(radius == EDSCALE_RND(20), name);
 
-		const Ref<StyleBoxFlat> tab_bar = theme->get_stylebox("tabbar_background", "TabContainer");
-		const Ref<StyleBoxFlat> panel = theme->get_stylebox(SCENE_NAME(panel), "TabContainer");
+		const Ref<StyleBoxFlat> tab_bar = theme->get_stylebox("tabbar_background", "DockTabContainer");
+		const Ref<StyleBoxFlat> panel = theme->get_stylebox(SCENE_NAME(panel), "DockTabContainer");
 		REQUIRE(tab_bar.is_valid());
 		REQUIRE(panel.is_valid());
 		CHECK_MESSAGE(tab_bar->get_corner_radius(CORNER_TOP_LEFT) == radius, name);
@@ -93,7 +93,7 @@ TEST_CASE("[Editor][EditorDocks] A tab is a pill in a capsule group, tinted when
 			CHECK_MESSAGE(group->get_expand_margin(SIDE_BOTTOM) == EDSCALE_RND(4), type);
 		}
 
-		for (const char *type : { "TabContainer", "TabContainerOdd" }) {
+		for (const char *type : { "DockTabContainer", "TabContainerOdd" }) {
 			const Ref<StyleBoxFlat> tab_bar = flat(theme, "tabbar_background", type);
 			// No rule under the pills, so the bar and the panel read as one island.
 			CHECK_MESSAGE(tab_bar->get_border_width(SIDE_BOTTOM) == 0, type);
@@ -110,7 +110,7 @@ TEST_CASE("[Editor][EditorDocks] A tab is a pill in a capsule group, tinted when
 			CHECK_MESSAGE(group.is_null(), type);
 		}
 
-		const Ref<StyleBoxFlat> panel = flat(theme, "panel", "TabContainer");
+		const Ref<StyleBoxFlat> panel = flat(theme, "panel", "DockTabContainer");
 		for (const Side side : { SIDE_LEFT, SIDE_TOP, SIDE_RIGHT, SIDE_BOTTOM }) {
 			CHECK(panel->get_content_margin(side) == EDSCALE_RND(8));
 		}

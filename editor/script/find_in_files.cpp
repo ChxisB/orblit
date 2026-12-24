@@ -1514,7 +1514,7 @@ void FindInFilesContainer::_notification(int in_what) {
 }
 
 void FindInFilesContainer::_on_theme_changed() {
-	const Ref<StyleBox> bottom_panel_style = EditorNode::get_singleton()->get_editor_theme()->get_stylebox(CACHED_NAME("BottomPanel"), EditorStringName(EditorStyles));
+	const Ref<StyleBox> bottom_panel_style = EditorNode::get_singleton()->get_editor_theme()->get_stylebox(CACHED_NAME("DockBleed"), EditorStringName(EditorStyles));
 	if (bottom_panel_style.is_valid()) {
 		begin_bulk_theme_override();
 		add_theme_constant_override("margin_top", -bottom_panel_style->get_margin(SIDE_TOP));

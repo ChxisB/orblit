@@ -648,6 +648,9 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	in_theme->set_type_variation("ContentSheet", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "ContentSheet", sheet);
 
+	// Only docks draw the island. Tabs nested inside one would draw a second frame.
+	in_theme->set_type_variation("DockTabContainer", "TabContainer");
+
 	Ref<StyleBoxFlat> tab_bar = in_theme->get_stylebox("tabbar_background", "TabContainer")->duplicate();
 	tab_bar->set_bg_color(palette.panel);
 	tab_bar->set_corner_radius_individual(island_radius, island_radius, 0, 0);
@@ -658,9 +661,11 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	tab_bar->set_border_width_all(edge_width);
 	tab_bar->set_border_width(SIDE_BOTTOM, 0);
 	tab_bar->set_border_color(palette.line);
-	in_theme->set_stylebox("tabbar_background", "TabContainer", tab_bar);
+	in_theme->set_stylebox("tabbar_background", "DockTabContainer", tab_bar);
 	// The odd variation sits in dialogs and copied the card tabs before this ran.
 	in_theme->set_stylebox("tabbar_background", "TabContainerOdd", tab_bar);
+	// The tab group reaches 4 past its tabs.
+	in_theme->set_stylebox("tabbar_background", "TabContainer", EditorThemeManager::make_empty_stylebox(4, 4, 4, 4));
 
 	Ref<StyleBoxFlat> panel = in_theme->get_stylebox(SCENE_NAME(panel), "TabContainer")->duplicate();
 	panel->set_bg_color(palette.panel);
@@ -671,15 +676,43 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	// The tab bar closes the top.
 	panel->set_border_width(SIDE_TOP, 0);
 	panel->set_border_color(palette.line);
-	in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", panel);
+	in_theme->set_stylebox(SCENE_NAME(panel), "DockTabContainer", panel);
+	// Dialog tabs need the body too, or the bar's edge line stops half way round.
+	in_theme->set_stylebox(SCENE_NAME(panel), "TabContainerOdd", panel);
 
-	// The center column is one island. Its viewport sits inside a margin so the square corners stay hidden.
-	Ref<StyleBoxFlat> center = _box(palette.panel, palette.line, island_radius, 8);
+	// The center column is one island.
+	const int pad = EDSCALE_RND(EditorMetrics::ISLAND_PAD);
+	Ref<StyleBoxFlat> center = _box(palette.panel, palette.line, island_radius, 0);
 	center->set_border_width_all(edge_width);
-	// The scene tabs sit at the top, under the edge line.
-	center->set_content_margin(SIDE_TOP, edge_width);
+	center->set_content_margin_all(pad);
+	// The scene tabs bar draws nothing, so it can reach the top without covering the edge line.
+	center->set_content_margin(SIDE_TOP, 0);
 	in_theme->set_type_variation("CenterIsland", "PanelContainer");
 	in_theme->set_stylebox(SCENE_NAME(panel), "CenterIsland", center);
+
+	// The island is the only box. The tab group grows 4 past its tabs, so these margins leave its pill one pad
+	// from the island's edges and from the viewport below.
+	in_theme->set_stylebox("SceneTabsBackground", EditorStringName(EditorStyles),
+			EditorThemeManager::make_empty_stylebox(4, 12, 0, 12));
+	in_theme->set_stylebox("Content", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
+
+	// The viewport and scrolled dock content are square. This ring lies over their corners in the island's
+	// colour. Its inner radius is the island's less the gap to the edge, and it stops inside the edge line.
+	const int ring_width = pad - edge_width;
+	Ref<StyleBoxFlat> ring = _box(palette.panel, palette.panel, island_radius - edge_width, 0);
+	ring->set_draw_center(false);
+	ring->set_border_width_all(ring_width);
+	ring->set_expand_margin_all(ring_width);
+	in_theme->set_type_variation("IslandRing", "Panel");
+	in_theme->set_stylebox(SCENE_NAME(panel), "IslandRing", ring);
+
+	// A dock that drew over its island's padding would be cut square by the rounded corners.
+	for (const char *type : { "NoBorderPanel", "NoBorderBottomPanel", "NoBorderHorizontal", "NoBorderHorizontalBottom", "NoBorderAnimation", "NoBorderOpenXR" }) {
+		for (const char *margin : { "margin_left", "margin_right", "margin_bottom" }) {
+			in_theme->set_constant(margin, type, 0);
+		}
+	}
+	in_theme->set_stylebox("DockBleed", EditorStringName(EditorStyles), EditorThemeManager::make_empty_stylebox(0, 0, 0, 0));
 
 	// A side panel is an island of its own at the far right. It has no tab bar, so all four corners are round.
 	Ref<StyleBoxFlat> side = _box(palette.panel, palette.line, island_radius, 0);
@@ -699,9 +732,16 @@ static void _shape_islands(const Ref<EditorTheme> &in_theme, const EditorThemeMa
 	Ref<StyleBoxFlat> bottom_closed = bottom_open->duplicate();
 	bottom_closed->set_draw_center(false);
 	bottom_closed->set_border_width_all(0);
+	// Inset evenly, so the ring round the dock stays clear of the line over the tabs.
+	bottom_open->set_content_margin_all(pad);
 	// The strip holds the tab group, so it is padded more than the panel above it.
-	bottom_bar->set_content_margin_individual(EDSCALE_RND(12), EDSCALE_RND(8), EDSCALE_RND(12), EDSCALE_RND(8));
+	// The tab group grows 4, so its pill is 4 from every edge and follows the bar's curve.
+	bottom_bar->set_content_margin_all(EDSCALE_RND(8));
 	in_theme->set_stylebox("tabbar_background", "BottomPanel", bottom_bar);
+	// With the panel open the two are one island. The bar's top edge is the line between them.
+	Ref<StyleBoxFlat> bottom_bar_open = bottom_bar->duplicate();
+	bottom_bar_open->set_corner_radius_individual(0, 0, island_radius, island_radius);
+	in_theme->set_stylebox("BottomPanelOpenBar", EditorStringName(EditorStyles), bottom_bar_open);
 	in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", bottom_closed);
 	in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), bottom_open);
 
@@ -1926,6 +1966,7 @@ void ThemeModern::populate_standard_styles(const Ref<EditorTheme> &in_theme, Edi
 		style_tabbar_background->set_content_margin_individual(0, 0, EDSCALE_RND(in_config.base_margin * 0.25), 0);
 
 		in_theme->set_stylebox("tabbar_background", "TabContainer", style_tabbar_background);
+		in_theme->set_stylebox("SceneTabsBackground", EditorStringName(EditorStyles), style_tabbar_background);
 		in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", in_config.tab_container_style);
 
 		in_theme->set_stylebox("tab_selected", "TabContainer", style_tab_selected);
@@ -2802,6 +2843,10 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		style_content_panel_vp->set_content_margin_individual(in_config.border_width * 2, EDSCALE_RND(in_config.base_margin), in_config.border_width * 2, in_config.border_width * 2);
 		in_theme->set_stylebox("Content", EditorStringName(EditorStyles), style_content_panel_vp);
 
+		// Only a palette rounds the main screen.
+		in_theme->set_type_variation("IslandRing", "Panel");
+		in_theme->set_stylebox(SCENE_NAME(panel), "IslandRing", EditorThemeManager::make_empty_stylebox());
+
 		// 3D/Spatial editor.
 		Ref<StyleBoxFlat> style_info_3d_viewport = in_config.base_style->duplicate();
 		Color bg_color = style_info_3d_viewport->get_bg_color() * Color(1, 1, 1, 0.5);
@@ -2920,9 +2965,11 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 		bottom_panel_button_hover->set_content_margin_individual(EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin), EDSCALE_RND(in_config.base_margin * 2), EDSCALE_RND(in_config.base_margin));
 
 		in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), style_bottom_panel);
+		in_theme->set_stylebox("DockBleed", EditorStringName(EditorStyles), style_bottom_panel);
 		in_theme->set_type_variation("BottomPanel", "TabContainer");
 		in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", style_bottom_panel_hidden);
 		in_theme->set_stylebox("tabbar_background", "BottomPanel", style_bottom_panel_tabbar);
+		in_theme->set_stylebox("BottomPanelOpenBar", EditorStringName(EditorStyles), style_bottom_panel_tabbar);
 		in_theme->set_stylebox("tab_selected", "BottomPanel", bottom_panel_button_pressed);
 		in_theme->set_stylebox("tab_hovered", "BottomPanel", bottom_panel_button_hover);
 		in_theme->set_stylebox("tab_unselected", "BottomPanel", style_bottom_tab);
@@ -3289,6 +3336,8 @@ void ThemeModern::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edito
 
 			Ref<StyleBoxFlat> style_sidebar = in_config.base_style->duplicate();
 			style_sidebar->set_bg_color(in_config.surface_low_color);
+			// A filled panel sits one pad inside an island, so it shares the island's center.
+			style_sidebar->set_corner_radius_all(EDSCALE_RND(EditorMetrics::CARD_RADIUS));
 			if (in_config.draw_extra_borders) {
 				style_sidebar->set_border_width_all(EDSCALE_RND(1));
 				style_sidebar->set_border_color(in_config.extra_border_color_2);

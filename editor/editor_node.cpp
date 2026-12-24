@@ -152,6 +152,7 @@
 #include "scene/ui/control.h"
 #include "scene/ui/dialogs.h"
 #include "scene/ui/file_dialog.h"
+#include "scene/ui/margin_container.h"
 #include "scene/ui/menu_bar.h"
 #include "scene/ui/menu_button.h"
 #include "scene/ui/panel.h"
@@ -9070,8 +9071,16 @@ EditorNode::EditorNode() {
 	scene_tabs->add_extra_button(distraction_free);
 	distraction_free->connect(SCENE_NAME(pressed), member_callable(this, &EditorNode::_toggle_distraction_free_mode));
 
+	// The ring lies over the main screen and rounds its square corners.
+	MarginContainer *screen_frame = heap_new(MarginContainer);
+	screen_frame->set_v_size_flags(Control::SIZE_EXPAND_FILL);
+	srt->add_child(screen_frame);
 	editor_main_screen = heap_new(EditorMainScreen);
-	srt->add_child(editor_main_screen);
+	screen_frame->add_child(editor_main_screen);
+	Panel *screen_ring = heap_new(Panel);
+	screen_ring->set_theme_type_variation("IslandRing");
+	screen_ring->set_mouse_filter(Control::MOUSE_FILTER_IGNORE);
+	screen_frame->add_child(screen_ring);
 	title_bar->set_center_control(editor_main_screen->get_internal_container());
 
 	editor_dock_manager->register_dock_slot(editor_main_screen);
