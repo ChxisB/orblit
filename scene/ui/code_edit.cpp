@@ -16,27 +16,180 @@
 #include "systems/display/accessibility_system.h"
 #include "systems/rendering/rendering_system.h"
 
-void CodeEdit::_apply_project_settings() {
-	symbol_tooltip_timer->set_wait_time(GET_PROJECT_SETTING_CACHED(double, "gui/timers/tooltip_delay_sec"));
-}
-
-RID CodeEdit::get_focused_accessibility_element() const {
-	const bool selection_valid = code_completion_current_selected >= 0 && code_completion_current_selected < code_completion_options.size();
-	if (_has_completion_list() && selection_valid) {
-		RID item = code_completion_ac_items[code_completion_current_selected];
-		if (item.is_valid()) {
-			return item;
-		}
-	}
-	return TextEdit::get_focused_accessibility_element();
-}
-
 namespace {
 
 // The fold gutter is a little narrower than a line is tall.
 constexpr double FOLD_GUTTER_HEIGHT_DIVISOR = 1.2;
 
+struct DefaultBracePair {
+	const char *open_key;
+	const char *close_key;
+};
+
+// A bracket or a quote closes itself when it is typed.
+const DefaultBracePair DEFAULT_BRACE_PAIRS[] = {
+	{ "(", ")" },
+	{ "{", "}" },
+	{ "[", "]" },
+	{ "\"", "\"" },
+	{ "'", "'" },
+};
+
+// A line that ends with one of these opens an indented block.
+const char32_t DEFAULT_INDENT_PREFIXES[] = { U':', U'{', U'[', U'(' };
+
+const char *const DEFAULT_STRING_QUOTES[] = { "\"", "'" };
+
+// Where a scan for the end of a region stopped, and whether the end key was seen.
+struct RegionEndScan {
+	int stop = 0;
+	bool found = false;
+
+	// The region still open after the scan: none if the end key was seen.
+	int region_after(int in_region) const { return found ? -1 : in_region; }
+};
+
+// A backslash hides the character after it, so a run of backslash pairs is stepped over.
+int skip_escape_pairs(const String &in_text, int in_pos) {
+	const int length = in_text.length();
+	while (in_pos < length && in_text[in_pos] == '\\') {
+		in_pos += 2;
+	}
+	return in_pos;
+}
+
+bool text_has_key_at(const String &in_text, int in_pos, const String &in_key) {
+	const int key_length = in_key.length();
+	if (in_text.length() - in_pos < key_length) {
+		return false;
+	}
+	const char32_t *text_chars = in_text.get_data();
+	const char32_t *key_chars = in_key.get_data();
+	for (int k = 0; k < key_length; k++) {
+		if (text_chars[in_pos + k] != key_chars[k]) {
+			return false;
+		}
+	}
+	return true;
+}
+
+// Only symbol characters can begin an end key, and a backslash hides the symbol after it.
+RegionEndScan scan_for_region_end(const String &in_text, int in_pos, const String &in_end_key) {
+	const int length = in_text.length();
+	const int key_length = in_end_key.length();
+	for (; in_pos < length; in_pos++) {
+		if (length - in_pos < key_length) {
+			break;
+		}
+		const char32_t chr = in_text[in_pos];
+		if (!is_symbol(chr)) {
+			continue;
+		}
+		if (chr == '\\') {
+			in_pos++;
+			continue;
+		}
+		if (text_has_key_at(in_text, in_pos, in_end_key)) {
+			return { in_pos, true };
+		}
+	}
+	return { in_pos, false };
+}
+
+// Whether there is only whitespace from one column up to another.
+bool code_edit_is_blank_between(const String &in_text, int in_from, int in_to) {
+	for (int i = in_from; i < in_to; i++) {
+		if (!is_whitespace(in_text[i])) {
+			return false;
+		}
+	}
+	return true;
+}
+
+TypedArray<String> code_edit_strings_from_chars(const HashSet<char32_t> &in_chars) {
+	TypedArray<String> strings;
+	for (const char32_t chr : in_chars) {
+		strings.push_back(String::chr(chr));
+	}
+	return strings;
+}
+
+// The part of a gutter cell that is left after the same padding on opposite sides.
+Rect2 code_edit_inset_icon_region(const Rect2 &in_region, int in_horizontal, int in_vertical) {
+	const Point2 padding(in_horizontal, in_vertical);
+	return Rect2(in_region.position + padding, in_region.size - padding * 2);
+}
+
+// A mark under the pointer is lighter when a click removes it and darker when a click adds it.
+Color code_edit_hovered_mark_color(const Color &in_color, bool in_marked) {
+	return in_marked ? in_color.lightened(0.3) : in_color.darkened(0.5);
+}
+
 } // namespace
+
+CodeEdit::CodeEdit() {
+	_install_default_syntax();
+
+	set_layout_direction(LAYOUT_DIRECTION_LTR);
+	set_text_direction(TEXT_DIRECTION_LTR);
+
+	_add_hidden_custom_gutter("main_gutter", member_callable(this, &CodeEdit::_main_gutter_draw_callback));
+	_add_hidden_custom_gutter("line_numbers", member_callable(this, &CodeEdit::_line_number_draw_callback));
+	_add_hidden_custom_gutter("fold_gutter", member_callable(this, &CodeEdit::_fold_gutter_draw_callback));
+
+	_add_symbol_tooltip_timer();
+	add_user_signal(MethodInfo("_fold_line_updated"));
+	_listen_to_own_signals();
+
+	_update_gutter_indexes();
+	// Only the main gutter passes its marks on when two lines are merged.
+	set_gutter_overwritable(main_gutter, true);
+}
+
+void CodeEdit::_install_default_syntax() {
+	for (const char32_t prefix : DEFAULT_INDENT_PREFIXES) {
+		auto_indent_prefixes.insert(prefix);
+	}
+	for (const DefaultBracePair &pair : DEFAULT_BRACE_PAIRS) {
+		add_auto_brace_completion_pair(pair.open_key, pair.close_key);
+	}
+	for (const char *quote : DEFAULT_STRING_QUOTES) {
+		add_string_delimiter(quote, quote, false);
+	}
+}
+
+void CodeEdit::_add_hidden_custom_gutter(const String &in_name, const Callable &in_draw) {
+	const int gutter = get_gutter_count();
+	add_gutter();
+	set_gutter_name(gutter, in_name);
+	set_gutter_draw(gutter, false);
+	set_gutter_type(gutter, GUTTER_TYPE_CUSTOM);
+	set_gutter_custom_draw(gutter, in_draw);
+}
+
+void CodeEdit::_add_symbol_tooltip_timer() {
+	symbol_tooltip_timer = heap_new(Timer);
+	// _apply_project_settings() replaces the wait time with the project setting.
+	symbol_tooltip_timer->set_wait_time(0.5);
+	symbol_tooltip_timer->set_one_shot(true);
+	symbol_tooltip_timer->connect("timeout", member_callable(this, &CodeEdit::_on_symbol_tooltip_timer_timeout));
+	add_child(symbol_tooltip_timer, false, INTERNAL_MODE_FRONT);
+}
+
+void CodeEdit::_listen_to_own_signals() {
+	connect("lines_edited_from", member_callable(this, &CodeEdit::_lines_edited_from));
+	connect("text_set", member_callable(this, &CodeEdit::_text_set));
+	connect(SCENE_NAME(text_changed), member_callable(this, &CodeEdit::_text_changed));
+	connect("caret_changed", member_callable(this, &CodeEdit::_line_col_changed));
+
+	connect("gutter_clicked", member_callable(this, &CodeEdit::_gutter_clicked));
+	connect("gutter_added", member_callable(this, &CodeEdit::_update_gutter_indexes));
+	connect("gutter_removed", member_callable(this, &CodeEdit::_update_gutter_indexes));
+}
+
+CodeEdit::~CodeEdit() {
+	_clear_line_number_text_cache();
+}
 
 void CodeEdit::_notification(int in_what) {
 	switch (in_what) {
@@ -98,6 +251,10 @@ void CodeEdit::_on_theme_changed() {
 	set_gutter_width(fold_gutter, int(get_line_height() / FOLD_GUTTER_HEIGHT_DIVISOR));
 }
 
+void CodeEdit::_apply_project_settings() {
+	symbol_tooltip_timer->set_wait_time(GET_PROJECT_SETTING_CACHED(double, "gui/timers/tooltip_delay_sec"));
+}
+
 void CodeEdit::_forget_completion_accessibility_elements() {
 	code_completion_ac_items.clear();
 	code_completion_ac_items.resize_initialized(code_completion_options.size());
@@ -105,48 +262,53 @@ void CodeEdit::_forget_completion_accessibility_elements() {
 	code_completion_ac_root_element = RID();
 }
 
+RID CodeEdit::get_focused_accessibility_element() const {
+	const bool selection_valid = code_completion_current_selected >= 0 && code_completion_current_selected < code_completion_options.size();
+	if (_has_completion_list() && selection_valid) {
+		RID item = code_completion_ac_items[code_completion_current_selected];
+		if (item.is_valid()) {
+			return item;
+		}
+	}
+	return TextEdit::get_focused_accessibility_element();
+}
+
 void CodeEdit::_draw_guidelines() {
 	if (line_length_guideline_columns.is_empty()) {
 		return;
 	}
 
-	RID ci = get_canvas_item();
+	const RID ci = get_canvas_item();
 	const Size2 size = get_size();
 	const bool rtl = is_layout_rtl();
-
-	Ref<StyleBox> style = is_editable() ? theme_cache.style_normal : theme_cache.style_readonly;
-	const int xmargin_beg = style->get_margin(SIDE_LEFT) + get_total_gutter_width();
-	const int xmargin_end = size.width - style->get_margin(SIDE_RIGHT) - (is_drawing_minimap() ? get_minimap_width() : 0);
+	const Ref<StyleBox> style = is_editable() ? theme_cache.style_normal : theme_cache.style_readonly;
+	const int text_begin = style->get_margin(SIDE_LEFT) + get_total_gutter_width();
+	const int text_end = size.width - style->get_margin(SIDE_RIGHT) - (is_drawing_minimap() ? get_minimap_width() : 0);
 
 	for (int i = 0; i < line_length_guideline_columns.size(); i++) {
-		const int column_pos = theme_cache.font->get_string_size(String("0").repeat((int)line_length_guideline_columns[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).x;
-		const int xoffset = xmargin_beg + column_pos - get_h_scroll();
-		if (xoffset > xmargin_beg && xoffset < xmargin_end) {
-			Color guideline_color = (i == 0) ? theme_cache.line_length_guideline_color : theme_cache.line_length_guideline_color * Color(1, 1, 1, 0.6);
-			if (rtl) {
-				RenderingSystem::get_singleton()->canvas_item_add_line(ci, Point2(size.width - xoffset, 0), Point2(size.width - xoffset, size.height), guideline_color);
-				continue;
-			}
-			RenderingSystem::get_singleton()->canvas_item_add_line(ci, Point2(xoffset, 0), Point2(xoffset, size.height), guideline_color);
+		const int column_width = theme_cache.font->get_string_size(String("0").repeat((int)line_length_guideline_columns[i]), HORIZONTAL_ALIGNMENT_LEFT, -1, theme_cache.font_size).x;
+		const int offset = text_begin + column_width - get_h_scroll();
+		if (offset <= text_begin || offset >= text_end) {
+			continue;
 		}
+		// The first guideline is the main one. The others are fainter.
+		const Color color = i == 0 ? theme_cache.line_length_guideline_color : theme_cache.line_length_guideline_color * Color(1, 1, 1, 0.6);
+		const real_t x = rtl ? size.width - offset : offset;
+		RenderingSystem::get_singleton()->canvas_item_add_line(ci, Point2(x, 0), Point2(x, size.height), color);
 	}
 }
 
-/* General overrides */
 Control::CursorShape CodeEdit::get_cursor_shape(const Point2 &in_pos_arg) const {
 	if (!symbol_lookup_word.is_empty()) {
 		return CURSOR_POINTING_HAND;
 	}
-
 	if (is_dragging_cursor()) {
 		return TextEdit::get_cursor_shape(in_pos_arg);
 	}
 
-	if ((code_completion_active && code_completion_rect.has_point(in_pos_arg)) || (!is_editable() && (!is_selecting_enabled() || get_line_count() == 0))) {
-		return CURSOR_ARROW;
-	}
-
-	if (code_completion_active && code_completion_scroll_rect.has_point(in_pos_arg)) {
+	const bool over_completion_list = code_completion_active && (code_completion_rect.has_point(in_pos_arg) || code_completion_scroll_rect.has_point(in_pos_arg));
+	const bool nothing_to_select = !is_editable() && (!is_selecting_enabled() || get_line_count() == 0);
+	if (over_completion_list || nothing_to_select) {
 		return CURSOR_ARROW;
 	}
 
@@ -154,25 +316,25 @@ Control::CursorShape CodeEdit::get_cursor_shape(const Point2 &in_pos_arg) const 
 	if (_is_over_folded_eol_icon(line_column.y, line_column.x, in_pos_arg.x)) {
 		return CURSOR_POINTING_HAND;
 	}
-
 	return TextEdit::get_cursor_shape(in_pos_arg);
 }
 
+void CodeEdit::_unfold_if_hidden(int in_line) {
+	if (_is_line_hidden(in_line)) {
+		unfold_line(in_line);
+	}
+}
+
 void CodeEdit::_unhide_carets() {
-	// Unfold caret and selection origin.
-	for (int i = 0; i < get_caret_count(); i++) {
-		if (_is_line_hidden(get_caret_line(i))) {
-			unfold_line(get_caret_line(i));
-		}
-		if (has_selection(i) && _is_line_hidden(get_selection_origin_line(i))) {
-			unfold_line(get_selection_origin_line(i));
+	for (int caret = 0; caret < get_caret_count(); caret++) {
+		_unfold_if_hidden(get_caret_line(caret));
+		if (has_selection(caret)) {
+			_unfold_if_hidden(get_selection_origin_line(caret));
 		}
 	}
 }
 
-/* Text manipulation */
-
-// Overridable actions
+// Typing, backspace and cut.
 void CodeEdit::_handle_unicode_input_internal(const uint32_t in_unicode, int in_caret) {
 	const char32_t typed_chars[2] = { (char32_t)in_unicode, 0 };
 	const String typed(typed_chars);
@@ -285,8 +447,8 @@ void CodeEdit::_backspace_at_caret(int in_caret) {
 
 	const BackspaceSpan span = _get_backspace_span(in_caret);
 	// Joining two lines reveals the upper one, so the caret does not end up on a hidden line.
-	if (span.from_line != span.to_line && _is_line_hidden(span.from_line)) {
-		unfold_line(span.from_line);
+	if (span.from_line != span.to_line) {
+		_unfold_if_hidden(span.from_line);
 	}
 
 	remove_text(span.from_line, span.from_column, span.to_line, span.to_column);
@@ -355,7 +517,7 @@ void CodeEdit::_cut_internal(int in_caret) {
 	}
 }
 
-/* Indent management */
+// Indentation.
 void CodeEdit::set_indent_size(const int in_size_arg) {
 	RETURN_IF_MSG(in_size_arg <= 0, "Indend size must be greater than 0.");
 	if (indent_size == in_size_arg) {
@@ -363,37 +525,17 @@ void CodeEdit::set_indent_size(const int in_size_arg) {
 	}
 
 	indent_size = in_size_arg;
-	if (indent_using_spaces) {
-		indent_text = String(" ").repeat(in_size_arg);
-	} else {
-		indent_text = "\t";
-	}
+	_update_indent_text();
 	set_tab_size(in_size_arg);
-}
-
-int CodeEdit::get_indent_size() const {
-	return indent_size;
 }
 
 void CodeEdit::set_indent_using_spaces(const bool in_use_spaces) {
 	indent_using_spaces = in_use_spaces;
-	if (indent_using_spaces) {
-		indent_text = String(" ").repeat(indent_size);
-	} else {
-		indent_text = "\t";
-	}
+	_update_indent_text();
 }
 
-bool CodeEdit::is_indent_using_spaces() const {
-	return indent_using_spaces;
-}
-
-void CodeEdit::set_auto_indent_enabled(bool in_enabled) {
-	auto_indent = in_enabled;
-}
-
-bool CodeEdit::is_auto_indent_enabled() const {
-	return auto_indent;
+void CodeEdit::_update_indent_text() {
+	indent_text = indent_using_spaces ? String(" ").repeat(indent_size) : String("\t");
 }
 
 void CodeEdit::set_auto_indent_prefixes(const TypedArray<String> &in_prefixes) {
@@ -405,11 +547,7 @@ void CodeEdit::set_auto_indent_prefixes(const TypedArray<String> &in_prefixes) {
 }
 
 TypedArray<String> CodeEdit::get_auto_indent_prefixes() const {
-	TypedArray<String> prefixes;
-	for (const char32_t &E : auto_indent_prefixes) {
-		prefixes.push_back(String::chr(E));
-	}
-	return prefixes;
+	return code_edit_strings_from_chars(auto_indent_prefixes);
 }
 
 void CodeEdit::do_indent() {
@@ -419,19 +557,15 @@ void CodeEdit::do_indent() {
 
 	if (has_selection()) {
 		indent_lines();
-		return;
-	}
-
-	if (!indent_using_spaces) {
+	} else if (!indent_using_spaces) {
 		insert_text_at_caret("\t");
-		return;
-	}
-
-	// Each caret moves to the next multiple of the indent size.
-	EditScope scope(this);
-	for (int caret = 0; caret < get_caret_count(); caret++) {
-		if (!multicaret_edit_ignore_caret(caret)) {
-			insert_text_at_caret(String(" ").repeat(_calculate_spaces_till_next_right_indent(get_caret_column(caret))), caret);
+	} else {
+		// Each caret moves to the next multiple of the indent size.
+		EditScope scope(this);
+		for (int caret = 0; caret < get_caret_count(); caret++) {
+			if (!multicaret_edit_ignore_caret(caret)) {
+				insert_text_at_caret(String(" ").repeat(_calculate_spaces_till_next_right_indent(get_caret_column(caret))), caret);
+			}
 		}
 	}
 }
@@ -560,17 +694,15 @@ void CodeEdit::convert_indent(int in_from_line, int in_to_line) {
 }
 
 int CodeEdit::_calculate_spaces_till_next_left_indent(int in_column) const {
-	int spaces_till_indent = in_column % indent_size;
-	if (spaces_till_indent == 0) {
-		spaces_till_indent = indent_size;
-	}
-	return spaces_till_indent;
+	const int partial = in_column % indent_size;
+	return partial == 0 ? indent_size : partial;
 }
 
 int CodeEdit::_calculate_spaces_till_next_right_indent(int in_column) const {
 	return indent_size - in_column % indent_size;
 }
 
+// New lines.
 CodeEdit::LeadingIndent CodeEdit::_read_leading_indent(const String &in_line, int in_column_limit) const {
 	LeadingIndent indent;
 	int pending_spaces = 0;
@@ -678,24 +810,7 @@ void CodeEdit::_new_line(bool in_split_current_line, bool in_above) {
 	}
 }
 
-/* Auto brace completion */
-void CodeEdit::set_auto_brace_completion_enabled(bool in_enabled) {
-	auto_brace_completion_enabled = in_enabled;
-}
-
-bool CodeEdit::is_auto_brace_completion_enabled() const {
-	return auto_brace_completion_enabled;
-}
-
-void CodeEdit::set_highlight_matching_braces_enabled(bool in_enabled) {
-	highlight_matching_braces_enabled = in_enabled;
-	queue_redraw();
-}
-
-bool CodeEdit::is_highlight_matching_braces_enabled() const {
-	return highlight_matching_braces_enabled;
-}
-
+// Brace pairs.
 void CodeEdit::add_auto_brace_completion_pair(const String &in_open_key, const String &in_close_key) {
 	RETURN_IF_MSG(in_open_key.is_empty(), "auto brace completion open key cannot be empty");
 	RETURN_IF_MSG(in_close_key.is_empty(), "auto brace completion close key cannot be empty");
@@ -714,41 +829,27 @@ void CodeEdit::add_auto_brace_completion_pair(const String &in_open_key, const S
 			at++;
 		}
 	}
-
-	BracePair brace_pair;
-	brace_pair.open_key = in_open_key;
-	brace_pair.close_key = in_close_key;
-	auto_brace_completion_pairs.insert(at, brace_pair);
+	auto_brace_completion_pairs.insert(at, { in_open_key, in_close_key });
 }
 
 void CodeEdit::set_auto_brace_completion_pairs(const Dictionary &in_auto_brace_completion_pairs) {
 	auto_brace_completion_pairs.clear();
-
-	for (const KeyValue<Variant, Variant> &kv : in_auto_brace_completion_pairs) {
-		add_auto_brace_completion_pair(kv.key, kv.value);
+	for (const KeyValue<Variant, Variant> &entry : in_auto_brace_completion_pairs) {
+		add_auto_brace_completion_pair(entry.key, entry.value);
 	}
 }
 
 Dictionary CodeEdit::get_auto_brace_completion_pairs() const {
-	Dictionary brace_pairs;
-	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
-		brace_pairs[auto_brace_completion_pairs[i].open_key] = auto_brace_completion_pairs[i].close_key;
+	Dictionary keys;
+	for (const BracePair &pair : auto_brace_completion_pairs) {
+		keys[pair.open_key] = pair.close_key;
 	}
-	return brace_pairs;
-}
-
-bool CodeEdit::has_auto_brace_completion_open_key(const String &in_open_key) const {
-	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
-		if (auto_brace_completion_pairs[i].open_key == in_open_key) {
-			return true;
-		}
-	}
-	return false;
+	return keys;
 }
 
 bool CodeEdit::has_auto_brace_completion_close_key(const String &in_close_key) const {
-	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
-		if (auto_brace_completion_pairs[i].close_key == in_close_key) {
+	for (const BracePair &pair : auto_brace_completion_pairs) {
+		if (pair.close_key == in_close_key) {
 			return true;
 		}
 	}
@@ -756,19 +857,94 @@ bool CodeEdit::has_auto_brace_completion_close_key(const String &in_close_key) c
 }
 
 String CodeEdit::get_auto_brace_completion_close_key(const String &in_open_key) const {
-	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
-		if (auto_brace_completion_pairs[i].open_key == in_open_key) {
-			return auto_brace_completion_pairs[i].close_key;
-		}
-	}
-	return String();
+	const int pair = _find_brace_pair_by_open_key(in_open_key);
+	return pair == -1 ? String() : auto_brace_completion_pairs[pair].close_key;
 }
 
-/* Main Gutter */
+int CodeEdit::_find_brace_pair_by_open_key(const String &in_open_key) const {
+	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
+		if (auto_brace_completion_pairs[i].open_key == in_open_key) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+int CodeEdit::_get_auto_brace_pair_open_at_pos(int in_line, int in_col) const {
+	const String line = get_line(in_line);
+	const int caret_column = MIN(in_col, line.length());
+	// Longer open keys come first, so the first match is the longest one.
+	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
+		const String &open_key = auto_brace_completion_pairs[i].open_key;
+		if (caret_column >= open_key.length() && text_has_key_at(line, caret_column - open_key.length(), open_key)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+int CodeEdit::_get_auto_brace_pair_close_at_pos(int in_line, int in_col) const {
+	const String line = get_line(in_line);
+	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
+		if (text_has_key_at(line, in_col, auto_brace_completion_pairs[i].close_key)) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+// Gutters.
+void CodeEdit::_update_gutter_indexes() {
+	for (int i = 0; i < get_gutter_count(); i++) {
+		const String name = get_gutter_name(i);
+		if (name == "main_gutter") {
+			main_gutter = i;
+		} else if (name == "line_numbers") {
+			line_number_gutter = i;
+		} else if (name == "fold_gutter") {
+			fold_gutter = i;
+		}
+	}
+}
+
+void CodeEdit::_gutter_clicked(int in_line, int in_gutter) {
+	bool shift_pressed = Input::get_singleton()->is_key_pressed(Key::SHIFT);
+
+	if (in_gutter == main_gutter) {
+		if (draw_breakpoints && !shift_pressed) {
+			set_line_as_breakpoint(in_line, !is_line_breakpointed(in_line));
+		} else if (draw_bookmarks && shift_pressed) {
+			set_line_as_bookmarked(in_line, !is_line_bookmarked(in_line));
+		}
+		return;
+	}
+
+	if (in_gutter == line_number_gutter) {
+		remove_secondary_carets();
+		set_selection_mode(TextEdit::SelectionMode::SELECTION_MODE_LINE);
+		if (in_line == get_line_count() - 1) {
+			select(in_line, 0, in_line, INT_MAX);
+		} else {
+			select(in_line, 0, in_line + 1, 0);
+		}
+		return;
+	}
+
+	if (in_gutter == fold_gutter) {
+		if (is_line_folded(in_line)) {
+			unfold_line(in_line);
+		} else if (can_fold_line(in_line)) {
+			fold_line(in_line);
+		}
+		return;
+	}
+}
+
+// The main gutter.
 void CodeEdit::_update_draw_main_gutter() {
 	set_gutter_draw(main_gutter, draw_breakpoints || draw_bookmarks || draw_executing_lines);
-	int main_gutter_width = get_line_height() / (_is_bookmark_only() ? 2 : 1);
-	set_gutter_width(main_gutter, main_gutter_width);
+	// Bookmarks alone need half the width.
+	set_gutter_width(main_gutter, get_line_height() / (_is_bookmark_only() ? 2 : 1));
 }
 
 void CodeEdit::set_draw_breakpoints_gutter(bool in_draw) {
@@ -777,17 +953,9 @@ void CodeEdit::set_draw_breakpoints_gutter(bool in_draw) {
 	_update_draw_main_gutter();
 }
 
-bool CodeEdit::is_drawing_breakpoints_gutter() const {
-	return draw_breakpoints;
-}
-
 void CodeEdit::set_draw_bookmarks_gutter(bool in_draw) {
 	draw_bookmarks = in_draw;
 	_update_draw_main_gutter();
-}
-
-bool CodeEdit::is_drawing_bookmarks_gutter() const {
-	return draw_bookmarks;
 }
 
 void CodeEdit::set_draw_executing_lines_gutter(bool in_draw) {
@@ -795,178 +963,113 @@ void CodeEdit::set_draw_executing_lines_gutter(bool in_draw) {
 	_update_draw_main_gutter();
 }
 
-bool CodeEdit::is_drawing_executing_lines_gutter() const {
-	return draw_executing_lines;
-}
-
 void CodeEdit::_main_gutter_draw_callback(int in_line, int in_gutter, const Rect2 &in_region_arg) {
-	bool hovering = get_hovered_gutter() == Vector2i(main_gutter, in_line);
-	RID ci = get_text_canvas_item();
+	const bool hovering = get_hovered_gutter() == Vector2i(main_gutter, in_line);
 	if (draw_breakpoints && theme_cache.breakpoint_icon.is_valid()) {
-		bool breakpointed = is_line_breakpointed(in_line);
-		bool shift_pressed = Input::get_singleton()->is_key_pressed(Key::SHIFT);
-
-		if (breakpointed || (hovering && !is_dragging_cursor() && !shift_pressed)) {
-			int padding = in_region_arg.size.x / 6;
-
-			Color use_color = theme_cache.breakpoint_color;
-			if (hovering && !shift_pressed) {
-				use_color = breakpointed ? use_color.lightened(0.3) : use_color.darkened(0.5);
-			}
-			Rect2 icon_region = in_region_arg;
-			icon_region.position += Point2(padding, padding);
-			icon_region.size -= Point2(padding, padding) * 2;
-			theme_cache.breakpoint_icon->draw_rect(ci, icon_region, false, use_color);
-		}
+		_draw_breakpoint_mark(in_line, hovering, in_region_arg);
 	}
-
 	if (draw_bookmarks && theme_cache.bookmark_icon.is_valid()) {
-		bool bookmarked = is_line_bookmarked(in_line);
-		bool shift_pressed = Input::get_singleton()->is_key_pressed(Key::SHIFT);
-
-		if (bookmarked || (hovering && !is_dragging_cursor() && shift_pressed)) {
-			int horizontal_padding = in_region_arg.size.x / (_is_bookmark_only() ? 8 : 2);
-			int vertical_padding = in_region_arg.size.y / 4;
-
-			Color use_color = theme_cache.bookmark_color;
-			if (hovering && shift_pressed) {
-				use_color = bookmarked ? use_color.lightened(0.3) : use_color.darkened(0.5);
-			}
-			Rect2 icon_region = in_region_arg;
-			icon_region.position += Point2(horizontal_padding, 0);
-			icon_region.size -= Point2(horizontal_padding * 1.1, vertical_padding);
-			theme_cache.bookmark_icon->draw_rect(ci, icon_region, false, use_color);
-		}
+		_draw_bookmark_mark(in_line, hovering, in_region_arg);
 	}
-
 	if (draw_executing_lines && is_line_executing(in_line) && theme_cache.executing_line_icon.is_valid()) {
-		int horizontal_padding = in_region_arg.size.x / 10;
-		int vertical_padding = in_region_arg.size.y / 4;
-
-		Rect2 icon_region = in_region_arg;
-		icon_region.position += Point2(horizontal_padding, vertical_padding);
-		icon_region.size -= Point2(horizontal_padding, vertical_padding) * 2;
-		theme_cache.executing_line_icon->draw_rect(ci, icon_region, false, theme_cache.executing_line_color);
+		const Rect2 icon_region = code_edit_inset_icon_region(in_region_arg, int(in_region_arg.size.x / 10), int(in_region_arg.size.y / 4));
+		theme_cache.executing_line_icon->draw_rect(get_text_canvas_item(), icon_region, false, theme_cache.executing_line_color);
 	}
 }
 
-// Breakpoints
+void CodeEdit::_draw_breakpoint_mark(int in_line, bool in_hovering, const Rect2 &in_region) {
+	const bool breakpointed = is_line_breakpointed(in_line);
+	// With Shift a click toggles the bookmark, not the breakpoint.
+	const bool click_toggles = in_hovering && !Input::get_singleton()->is_key_pressed(Key::SHIFT);
+	if (!breakpointed && !(click_toggles && !is_dragging_cursor())) {
+		return;
+	}
+	const Color color = click_toggles ? code_edit_hovered_mark_color(theme_cache.breakpoint_color, breakpointed) : theme_cache.breakpoint_color;
+	const int padding = int(in_region.size.x / 6);
+	theme_cache.breakpoint_icon->draw_rect(get_text_canvas_item(), code_edit_inset_icon_region(in_region, padding, padding), false, color);
+}
+
+void CodeEdit::_draw_bookmark_mark(int in_line, bool in_hovering, const Rect2 &in_region) {
+	const bool bookmarked = is_line_bookmarked(in_line);
+	const bool click_toggles = in_hovering && Input::get_singleton()->is_key_pressed(Key::SHIFT);
+	if (!bookmarked && !(click_toggles && !is_dragging_cursor())) {
+		return;
+	}
+	const Color color = click_toggles ? code_edit_hovered_mark_color(theme_cache.bookmark_color, bookmarked) : theme_cache.bookmark_color;
+	// A bookmark shares the gutter with breakpoints, so it keeps to the right unless it is alone.
+	const int left = int(in_region.size.x / (_is_bookmark_only() ? 8 : 2));
+	const int bottom = int(in_region.size.y / 4);
+	const Rect2 icon_region(in_region.position + Point2(left, 0), in_region.size - Point2(left * 1.1, bottom));
+	theme_cache.bookmark_icon->draw_rect(get_text_canvas_item(), icon_region, false, color);
+}
+
+void CodeEdit::_set_main_gutter_mark(int in_line, MainGutterType in_mark, bool in_marked) {
+	const int marks = get_line_gutter_metadata(in_line, main_gutter);
+	set_line_gutter_metadata(in_line, main_gutter, in_marked ? marks | in_mark : marks & ~in_mark);
+}
+
+bool CodeEdit::_has_main_gutter_mark(int in_line, MainGutterType in_mark) const {
+	return (int)get_line_gutter_metadata(in_line, main_gutter) & in_mark;
+}
+
+PackedInt32Array CodeEdit::_get_lines_with_mark(MainGutterType in_mark) const {
+	PackedInt32Array lines;
+	for (int line = 0; line < get_line_count(); line++) {
+		if (_has_main_gutter_mark(line, in_mark)) {
+			lines.append(line);
+		}
+	}
+	return lines;
+}
+
+void CodeEdit::_clear_main_gutter_marks(MainGutterType in_mark) {
+	for (int line = 0; line < get_line_count(); line++) {
+		if (_has_main_gutter_mark(line, in_mark)) {
+			_set_main_gutter_mark(line, in_mark, false);
+			queue_redraw();
+		}
+	}
+}
+
 void CodeEdit::set_line_as_breakpoint(int in_line, bool in_breakpointed) {
 	RETURN_IF_BAD_INDEX(in_line, get_line_count());
 
-	int mask = get_line_gutter_metadata(in_line, main_gutter);
-	set_line_gutter_metadata(in_line, main_gutter, in_breakpointed ? mask | MAIN_GUTTER_BREAKPOINT : mask & ~MAIN_GUTTER_BREAKPOINT);
+	_set_main_gutter_mark(in_line, MAIN_GUTTER_BREAKPOINT, in_breakpointed);
 	if (in_breakpointed) {
 		breakpointed_lines[in_line] = true;
-	} else if (breakpointed_lines.has(in_line)) {
+	} else {
 		breakpointed_lines.erase(in_line);
 	}
 	emit_signal(CACHED_NAME("breakpoint_toggled"), in_line);
 	queue_redraw();
 }
 
-bool CodeEdit::is_line_breakpointed(int in_line) const {
-	return (int)get_line_gutter_metadata(in_line, main_gutter) & MAIN_GUTTER_BREAKPOINT;
-}
-
 void CodeEdit::clear_breakpointed_lines() {
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_breakpointed(i)) {
-			set_line_as_breakpoint(i, false);
+	for (int line = 0; line < get_line_count(); line++) {
+		if (is_line_breakpointed(line)) {
+			set_line_as_breakpoint(line, false);
 		}
 	}
 }
 
-PackedInt32Array CodeEdit::get_breakpointed_lines() const {
-	PackedInt32Array ret;
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_breakpointed(i)) {
-			ret.append(i);
-		}
-	}
-	return ret;
-}
-
-// Bookmarks
 void CodeEdit::set_line_as_bookmarked(int in_line, bool in_bookmarked) {
-	int mask = get_line_gutter_metadata(in_line, main_gutter);
-	set_line_gutter_metadata(in_line, main_gutter, in_bookmarked ? mask | MAIN_GUTTER_BOOKMARK : mask & ~MAIN_GUTTER_BOOKMARK);
+	_set_main_gutter_mark(in_line, MAIN_GUTTER_BOOKMARK, in_bookmarked);
 	queue_redraw();
 }
 
-bool CodeEdit::is_line_bookmarked(int in_line) const {
-	return (int)get_line_gutter_metadata(in_line, main_gutter) & MAIN_GUTTER_BOOKMARK;
-}
-
-void CodeEdit::clear_bookmarked_lines() {
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_bookmarked(i)) {
-			set_line_as_bookmarked(i, false);
-		}
-	}
-}
-
-PackedInt32Array CodeEdit::get_bookmarked_lines() const {
-	PackedInt32Array ret;
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_bookmarked(i)) {
-			ret.append(i);
-		}
-	}
-	return ret;
-}
-
-// Executing lines
 void CodeEdit::set_line_as_executing(int in_line, bool in_executing) {
-	int mask = get_line_gutter_metadata(in_line, main_gutter);
-	set_line_gutter_metadata(in_line, main_gutter, in_executing ? mask | MAIN_GUTTER_EXECUTING : mask & ~MAIN_GUTTER_EXECUTING);
+	_set_main_gutter_mark(in_line, MAIN_GUTTER_EXECUTING, in_executing);
 	queue_redraw();
 }
 
-bool CodeEdit::is_line_executing(int in_line) const {
-	return (int)get_line_gutter_metadata(in_line, main_gutter) & MAIN_GUTTER_EXECUTING;
-}
-
-void CodeEdit::clear_executing_lines() {
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_executing(i)) {
-			set_line_as_executing(i, false);
-		}
-	}
-}
-
-PackedInt32Array CodeEdit::get_executing_lines() const {
-	PackedInt32Array ret;
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_executing(i)) {
-			ret.append(i);
-		}
-	}
-	return ret;
-}
-
-/* Line numbers */
-void CodeEdit::set_draw_line_numbers(bool in_draw) {
-	set_gutter_draw(line_number_gutter, in_draw);
-}
-
-bool CodeEdit::is_draw_line_numbers_enabled() const {
-	return is_gutter_drawn(line_number_gutter);
-}
-
+// Line numbers.
 void CodeEdit::set_line_numbers_zero_padded(bool in_zero_padded) {
-	String new_line_number_padding = in_zero_padded ? "0" : " ";
-	if (line_number_padding == new_line_number_padding) {
+	if (is_line_numbers_zero_padded() == in_zero_padded) {
 		return;
 	}
-
-	line_number_padding = new_line_number_padding;
+	line_number_padding = in_zero_padded ? "0" : " ";
 	_clear_line_number_text_cache();
 	queue_redraw();
-}
-
-bool CodeEdit::is_line_numbers_zero_padded() const {
-	return line_number_padding == "0";
 }
 
 void CodeEdit::set_line_numbers_min_digits(int in_count) {
@@ -974,19 +1077,10 @@ void CodeEdit::set_line_numbers_min_digits(int in_count) {
 		return;
 	}
 	line_numbers_min_digits = in_count;
-
-	const int digits = _count_line_number_digits();
-	if (digits == line_number_digits) {
-		return;
+	if (_count_line_number_digits() != line_number_digits) {
+		_update_line_number_digits();
+		queue_redraw();
 	}
-	line_number_digits = digits;
-	_clear_line_number_text_cache();
-	_update_line_number_gutter_width();
-	queue_redraw();
-}
-
-int CodeEdit::get_line_numbers_min_digits() const {
-	return line_numbers_min_digits;
 }
 
 void CodeEdit::_line_number_draw_callback(int in_line, int in_gutter, const Rect2 &in_region_arg) {
@@ -994,46 +1088,41 @@ void CodeEdit::_line_number_draw_callback(int in_line, int in_gutter, const Rect
 		return;
 	}
 
-	bool rtl = is_layout_rtl();
-	HashMap<int, RID>::Iterator E = line_number_text_cache.find(in_line);
-	RID text_rid;
-	if (E) {
-		text_rid = E->value;
-	} else {
-		const String &lang = _get_locale();
-		String fc = String::num_int64(in_line + 1).lpad(line_number_digits, line_number_padding);
-		if (is_localizing_numeral_system()) {
-			fc = TranslationSystem::get_singleton()->format_number(fc, lang);
-		}
+	HashMap<int, RID>::Iterator cached = line_number_text_cache.find(in_line);
+	if (!cached) {
+		cached = line_number_text_cache.insert(in_line, _shape_line_number(in_line));
+	}
+	const RID text = cached->value;
 
-		text_rid = TS->create_shaped_text();
-		if (theme_cache.font.is_valid()) {
-			TS->shaped_text_add_string(text_rid, fc, theme_cache.font->get_rids(), theme_cache.font_size, theme_cache.font->get_opentype_features(), lang);
-		}
-		line_number_text_cache.insert(in_line, text_rid);
+	const Size2 text_size = TS->shaped_text_get_size(text);
+	const real_t x = is_layout_rtl() ? in_region_arg.get_end().x - text_size.width : in_region_arg.position.x;
+	const Point2 baseline(x, in_region_arg.get_center().y - text_size.y / 2 + TS->shaped_text_get_ascent(text));
+
+	// White means that the line has no color of its own.
+	Color color = get_line_gutter_item_color(in_line, line_number_gutter);
+	if (color == Color(1, 1, 1)) {
+		color = theme_cache.line_number_color;
+	}
+	TS->shaped_text_draw(text, get_text_canvas_item(), baseline, -1, -1, color);
+}
+
+RID CodeEdit::_shape_line_number(int in_line) {
+	const String &locale = _get_locale();
+	String number = String::num_int64(in_line + 1).lpad(line_number_digits, line_number_padding);
+	if (is_localizing_numeral_system()) {
+		number = TranslationSystem::get_singleton()->format_number(number, locale);
 	}
 
-	Size2 text_size = TS->shaped_text_get_size(text_rid);
-	Point2 ofs = in_region_arg.get_center() - text_size / 2;
-	ofs.y += TS->shaped_text_get_ascent(text_rid);
-
-	if (rtl) {
-		ofs.x = in_region_arg.get_end().x - text_size.width;
-	} else {
-		ofs.x = in_region_arg.position.x;
+	const RID text = TS->create_shaped_text();
+	if (theme_cache.font.is_valid()) {
+		TS->shaped_text_add_string(text, number, theme_cache.font->get_rids(), theme_cache.font_size, theme_cache.font->get_opentype_features(), locale);
 	}
-
-	Color number_color = get_line_gutter_item_color(in_line, line_number_gutter);
-	if (number_color == Color(1, 1, 1)) {
-		number_color = theme_cache.line_number_color;
-	}
-
-	TS->shaped_text_draw(text_rid, get_text_canvas_item(), ofs, -1, -1, number_color);
+	return text;
 }
 
 void CodeEdit::_clear_line_number_text_cache() {
-	for (const KeyValue<int, RID> &KV : line_number_text_cache) {
-		TS->free_rid(KV.value);
+	for (const KeyValue<int, RID> &entry : line_number_text_cache) {
+		TS->free_rid(entry.value);
 	}
 	line_number_text_cache.clear();
 }
@@ -1052,61 +1141,43 @@ void CodeEdit::_update_line_number_digits() {
 }
 
 void CodeEdit::_update_line_number_gutter_width() {
-	int width_in_chars = line_number_digits + (!is_drawing_fold_gutter() ? 1 : 0); // Extra padding if there is no fold gutter.
-	set_gutter_width(line_number_gutter, width_in_chars * theme_cache.font->get_char_size('0', theme_cache.font_size).width);
+	// Without a fold gutter, room for one more character keeps the numbers off the text.
+	const int characters = line_number_digits + (is_drawing_fold_gutter() ? 0 : 1);
+	set_gutter_width(line_number_gutter, characters * theme_cache.font->get_char_size('0', theme_cache.font_size).width);
 }
 
-/* Fold Gutter */
+// The fold gutter.
 void CodeEdit::set_draw_fold_gutter(bool in_draw) {
 	set_gutter_draw(fold_gutter, in_draw);
 	_update_line_number_gutter_width();
 }
 
-bool CodeEdit::is_drawing_fold_gutter() const {
-	return is_gutter_drawn(fold_gutter);
-}
-
-void CodeEdit::_fold_gutter_draw_callback(int in_line, int in_gutter, Rect2 in_region_arg) {
-	if (!can_fold_line(in_line) && !is_line_folded(in_line)) {
-		set_line_gutter_clickable(in_line, fold_gutter, false);
+void CodeEdit::_fold_gutter_draw_callback(int in_line, int in_gutter, const Rect2 &in_region_arg) {
+	const bool can_fold = can_fold_line(in_line);
+	const bool has_icon = can_fold || is_line_folded(in_line);
+	set_line_gutter_clickable(in_line, fold_gutter, has_icon);
+	if (!has_icon) {
 		return;
 	}
-	set_line_gutter_clickable(in_line, fold_gutter, true);
-	RID ci = get_text_canvas_item();
 
-	int horizontal_padding = in_region_arg.size.x / 10;
-	int vertical_padding = in_region_arg.size.y / 6;
-
-	in_region_arg.position += Point2(horizontal_padding, vertical_padding);
-	in_region_arg.size -= Point2(horizontal_padding, vertical_padding) * 2;
-
-	bool can_fold = can_fold_line(in_line);
-
+	const RID ci = get_text_canvas_item();
+	const Rect2 icon_region = code_edit_inset_icon_region(in_region_arg, int(in_region_arg.size.x / 10), int(in_region_arg.size.y / 6));
 	if (is_line_code_region_start(in_line)) {
-		Color region_icon_color = theme_cache.folded_code_region_color;
-		region_icon_color.a = MAX(region_icon_color.a, 0.4f);
-		if (can_fold) {
-			theme_cache.can_fold_code_region_icon->draw_rect(ci, in_region_arg, false, region_icon_color);
-		} else {
-			theme_cache.folded_code_region_icon->draw_rect(ci, in_region_arg, false, region_icon_color);
-		}
+		Color color = theme_cache.folded_code_region_color;
+		// The color also tints the folded line. The icon must stay visible when that tint is faint.
+		color.a = MAX(color.a, 0.4f);
+		const Ref<Texture2D> &icon = can_fold ? theme_cache.can_fold_code_region_icon : theme_cache.folded_code_region_icon;
+		icon->draw_rect(ci, icon_region, false, color);
 		return;
 	}
-	if (can_fold) {
-		theme_cache.can_fold_icon->draw_rect(ci, in_region_arg, false, theme_cache.code_folding_color);
-		return;
-	}
-	theme_cache.folded_icon->draw_rect(ci, in_region_arg, false, theme_cache.code_folding_color);
+	const Ref<Texture2D> &icon = can_fold ? theme_cache.can_fold_icon : theme_cache.folded_icon;
+	icon->draw_rect(ci, icon_region, false, theme_cache.code_folding_color);
 }
 
-/* Line Folding */
+// Folding.
 void CodeEdit::set_line_folding_enabled(bool in_enabled) {
 	line_folding_enabled = in_enabled;
 	_set_hiding_enabled(in_enabled);
-}
-
-bool CodeEdit::is_line_folding_enabled() const {
-	return line_folding_enabled;
 }
 
 bool CodeEdit::can_fold_line(int in_line) const {
@@ -1114,72 +1185,114 @@ bool CodeEdit::can_fold_line(int in_line) const {
 	if (!line_folding_enabled) {
 		return false;
 	}
-
+	// The last line has nothing to hide, and a blank line heads no block.
 	if (in_line + 1 >= get_line_count() || get_line(in_line).strip_edges().is_empty()) {
 		return false;
 	}
-
-	if (_is_line_hidden(in_line) || is_line_folded(in_line)) {
-		return false;
-	}
-
-	// Check for code region.
-	if (is_line_code_region_end(in_line)) {
+	if (_is_line_hidden(in_line) || is_line_folded(in_line) || is_line_code_region_end(in_line)) {
 		return false;
 	}
 	if (is_line_code_region_start(in_line)) {
-		int region_level = 0;
-		// Check if there is a valid end region tag.
-		for (int next_line = in_line + 1; next_line < get_line_count(); next_line++) {
-			if (is_line_code_region_end(next_line)) {
-				region_level -= 1;
-				if (region_level == -1) {
-					return true;
-				}
+		return _find_code_region_end(in_line) != -1;
+	}
+
+	const bool is_comment = is_in_comment(in_line) != -1;
+	if (is_comment || is_in_string(in_line) != -1) {
+		return _can_fold_delimited_block(in_line, is_comment);
+	}
+	return _has_deeper_block_after(in_line);
+}
+
+int CodeEdit::_find_code_region_end(int in_line) const {
+	int depth = 0;
+	for (int line = in_line + 1; line < get_line_count(); line++) {
+		if (is_line_code_region_start(line)) {
+			depth++;
+		} else if (is_line_code_region_end(line)) {
+			if (depth == 0) {
+				return line;
 			}
-			if (is_line_code_region_start(next_line)) {
-				region_level += 1;
-			}
+			depth--;
 		}
+	}
+	return -1;
+}
+
+bool CodeEdit::_continues_block(int in_line, bool in_is_comment) const {
+	if (!in_is_comment) {
+		return is_in_string(in_line) != -1;
+	}
+	// A code region tag ends a comment block early.
+	return is_in_comment(in_line) != -1 && !is_line_code_region_start(in_line) && !is_line_code_region_end(in_line);
+}
+
+bool CodeEdit::_can_fold_delimited_block(int in_line, bool in_is_comment) const {
+	const int last_column = get_line(in_line).size() - 1;
+	// Only the line that opens a region can fold it.
+	if (get_delimiter_start_position(in_line, last_column).y != in_line) {
 		return false;
 	}
 
-	/* Check for full multiline line or block strings / comments. */
-	int in_comment = is_in_comment(in_line);
-	int in_string = (in_comment == -1) ? is_in_string(in_line) : -1;
-	if (in_string != -1 || in_comment != -1) {
-		if (get_delimiter_start_position(in_line, get_line(in_line).size() - 1).y != in_line) {
-			return false;
-		}
-
-		int delimiter_end_line = get_delimiter_end_position(in_line, get_line(in_line).size() - 1).y;
-		/* No end line, therefore we have a multiline region over the rest of the file. */
-		if (delimiter_end_line == -1) {
-			return true;
-		}
-		/* End line is the same therefore we have a block. */
-		if (delimiter_end_line == in_line) {
-			/* Check we are the start of the block. */
-			if (in_line - 1 >= 0) {
-				if ((in_string != -1 && is_in_string(in_line - 1) != -1) || (in_comment != -1 && is_in_comment(in_line - 1) != -1 && !is_line_code_region_start(in_line - 1) && !is_line_code_region_end(in_line - 1))) {
-					return false;
-				}
-			}
-			/* Check it continues for at least one line. */
-			return ((in_string != -1 && is_in_string(in_line + 1) != -1) || (in_comment != -1 && is_in_comment(in_line + 1) != -1 && !is_line_code_region_start(in_line + 1) && !is_line_code_region_end(in_line + 1)));
-		}
-		return ((in_string != -1 && is_in_string(delimiter_end_line) != -1) || (in_comment != -1 && is_in_comment(delimiter_end_line) != -1));
+	const int end_line = get_delimiter_end_position(in_line, last_column).y;
+	if (end_line == -1) {
+		return true; // The region runs to the end of the text.
 	}
+	if (end_line != in_line) {
+		return in_is_comment ? is_in_comment(end_line) != -1 : is_in_string(end_line) != -1;
+	}
+	// A region of one line folds only as the first line of a run of them.
+	const bool starts_block = in_line == 0 || !_continues_block(in_line - 1, in_is_comment);
+	return starts_block && _continues_block(in_line + 1, in_is_comment);
+}
 
-	/* Otherwise check indent levels. */
-	int start_indent = get_indent_level(in_line);
-	for (int i = in_line + 1; i < get_line_count(); i++) {
-		if (is_in_string(i) != -1 || is_in_comment(i) != -1 || get_line(i).strip_edges().is_empty()) {
-			continue;
+bool CodeEdit::_has_deeper_block_after(int in_line) const {
+	const int indent = get_indent_level(in_line);
+	// Strings, comments and blank lines say nothing about where a block ends.
+	for (int line = in_line + 1; line < get_line_count(); line++) {
+		if (is_in_string(line) == -1 && is_in_comment(line) == -1 && !get_line(line).strip_edges().is_empty()) {
+			return get_indent_level(line) > indent;
 		}
-		return (get_indent_level(i) > start_indent);
 	}
 	return false;
+}
+
+int CodeEdit::_find_fold_end(int in_line) const {
+	if (is_line_code_region_start(in_line)) {
+		return _find_code_region_end(in_line);
+	}
+	const bool is_comment = is_in_comment(in_line) != -1;
+	if (is_comment || is_in_string(in_line) != -1) {
+		return _find_delimited_fold_end(in_line, is_comment);
+	}
+	return _find_indented_fold_end(in_line);
+}
+
+int CodeEdit::_find_delimited_fold_end(int in_line, bool in_is_comment) const {
+	int end_line = get_delimiter_end_position(in_line, get_line(in_line).size() - 1).y;
+	if (end_line != in_line) {
+		return end_line;
+	}
+	// A run of one line regions folds as one block.
+	while (end_line + 1 < get_line_count() && _continues_block(end_line + 1, in_is_comment)) {
+		end_line++;
+	}
+	return end_line;
+}
+
+int CodeEdit::_find_indented_fold_end(int in_line) const {
+	const int indent = get_indent_level(in_line);
+	int end_line = in_line;
+	for (int line = in_line + 1; line < get_line_count(); line++) {
+		if (get_line(line).strip_edges().is_empty()) {
+			continue;
+		}
+		if (get_indent_level(line) > indent) {
+			end_line = line;
+		} else if (is_in_string(line) == -1 && is_in_comment(line) == -1) {
+			break;
+		}
+	}
+	return end_line;
 }
 
 bool CodeEdit::_fold_line(int in_line) {
@@ -1188,70 +1301,15 @@ bool CodeEdit::_fold_line(int in_line) {
 		return false;
 	}
 
-	/* Find the last line to be hidden. */
-	const int line_count = get_line_count() - 1;
-	int end_line = line_count;
-
-	// Fold code region.
+	const int end_line = _find_fold_end(in_line);
 	if (is_line_code_region_start(in_line)) {
-		int region_level = 0;
-		for (int endregion_line = in_line + 1; endregion_line < get_line_count(); endregion_line++) {
-			if (is_line_code_region_start(endregion_line)) {
-				region_level += 1;
-			}
-			if (is_line_code_region_end(endregion_line)) {
-				region_level -= 1;
-				if (region_level == -1) {
-					end_line = endregion_line;
-					break;
-				}
-			}
-		}
 		set_line_background_color(in_line, theme_cache.folded_code_region_color);
 	}
-
-	int in_comment = is_in_comment(in_line);
-	int in_string = (in_comment == -1) ? is_in_string(in_line) : -1;
-	if (!is_line_code_region_start(in_line)) {
-		if (in_string != -1 || in_comment != -1) {
-			end_line = get_delimiter_end_position(in_line, get_line(in_line).size() - 1).y;
-			// End line is the same therefore we have a block of single line delimiters.
-			if (end_line == in_line) {
-				for (int i = in_line + 1; i <= line_count; i++) {
-					if ((in_string != -1 && is_in_string(i) == -1) || (in_comment != -1 && is_in_comment(i) == -1)) {
-						break;
-					}
-					if (in_comment != -1 && (is_line_code_region_start(i) || is_line_code_region_end(i))) {
-						// A code region tag should split a comment block, ending it early.
-						break;
-					}
-					end_line = i;
-				}
-			}
-		} else {
-			int start_indent = get_indent_level(in_line);
-			for (int i = in_line + 1; i <= line_count; i++) {
-				if (get_line(i).strip_edges().is_empty()) {
-					continue;
-				}
-				if (get_indent_level(i) > start_indent) {
-					end_line = i;
-					continue;
-				}
-				if (is_in_string(i) == -1 && is_in_comment(i) == -1) {
-					break;
-				}
-			}
-		}
+	for (int line = in_line + 1; line <= end_line; line++) {
+		_set_line_as_hidden(line, true);
 	}
-
-	for (int i = in_line + 1; i <= end_line; i++) {
-		_set_line_as_hidden(i, true);
-	}
-
-	// Collapse any carets in the hidden area.
+	// Carets inside the hidden lines move to the line that stays.
 	collapse_carets(in_line, get_line(in_line).length(), end_line, get_line(end_line).length(), true);
-
 	return true;
 }
 
@@ -1261,64 +1319,50 @@ bool CodeEdit::_unfold_line(int in_line) {
 		return false;
 	}
 
+	// A hidden line is unfolded from the nearest fold above it.
 	int fold_start = in_line;
-	for (; fold_start > 0; fold_start--) {
-		if (is_line_folded(fold_start)) {
-			break;
-		}
+	while (fold_start > 0 && !is_line_folded(fold_start)) {
+		fold_start--;
 	}
 	fold_start = is_line_folded(fold_start) ? fold_start : in_line;
 
-	for (int i = fold_start + 1; i < get_line_count(); i++) {
-		if (!_is_line_hidden(i)) {
-			break;
-		}
-		_set_line_as_hidden(i, false);
-		if (is_line_code_region_start(i - 1)) {
-			set_line_background_color(i - 1, Color(0.0, 0.0, 0.0, 0.0));
+	for (int line = fold_start + 1; line < get_line_count() && _is_line_hidden(line); line++) {
+		_set_line_as_hidden(line, false);
+		if (is_line_code_region_start(line - 1)) {
+			set_line_background_color(line - 1, Color(0.0, 0.0, 0.0, 0.0));
 		}
 	}
 	return true;
 }
 
-void CodeEdit::fold_all_lines() {
-	bool any_line_folded = false;
-
-	for (int i = 0; i < get_line_count(); i++) {
-		any_line_folded |= _fold_line(i);
-	}
-
-	if (any_line_folded) {
+void CodeEdit::_announce_fold_change(bool in_changed) {
+	if (in_changed) {
 		emit_signal(CACHED_NAME("_fold_line_updated"));
 	}
 }
 
 void CodeEdit::fold_line(int in_line) {
-	bool line_folded = _fold_line(in_line);
-
-	if (line_folded) {
-		emit_signal(CACHED_NAME("_fold_line_updated"));
-	}
-}
-
-void CodeEdit::unfold_all_lines() {
-	bool any_line_unfolded = false;
-
-	for (int i = 0; i < get_line_count(); i++) {
-		any_line_unfolded |= _unfold_line(i);
-	}
-
-	if (any_line_unfolded) {
-		emit_signal(CACHED_NAME("_fold_line_updated"));
-	}
+	_announce_fold_change(_fold_line(in_line));
 }
 
 void CodeEdit::unfold_line(int in_line) {
-	bool line_unfolded = _unfold_line(in_line);
+	_announce_fold_change(_unfold_line(in_line));
+}
 
-	if (line_unfolded) {
-		emit_signal(CACHED_NAME("_fold_line_updated"));
+void CodeEdit::fold_all_lines() {
+	bool changed = false;
+	for (int line = 0; line < get_line_count(); line++) {
+		changed |= _fold_line(line);
 	}
+	_announce_fold_change(changed);
+}
+
+void CodeEdit::unfold_all_lines() {
+	bool changed = false;
+	for (int line = 0; line < get_line_count(); line++) {
+		changed |= _unfold_line(line);
+	}
+	_announce_fold_change(changed);
 }
 
 void CodeEdit::toggle_foldable_line(int in_line) {
@@ -1332,16 +1376,17 @@ void CodeEdit::toggle_foldable_line(int in_line) {
 
 void CodeEdit::toggle_foldable_lines_at_carets() {
 	begin_multicaret_edit();
-	int previous_line = -1;
-	Vector<int> sorted = get_sorted_carets();
-	for (int caret_idx : sorted) {
-		if (multicaret_edit_ignore_caret(caret_idx)) {
+	// Carets come in line order, so each line is toggled once.
+	int toggled_line = -1;
+	const Vector<int> carets = get_sorted_carets();
+	for (const int caret : carets) {
+		if (multicaret_edit_ignore_caret(caret)) {
 			continue;
 		}
-		int line_idx = get_caret_line(caret_idx);
-		if (line_idx != previous_line) {
-			toggle_foldable_line(line_idx);
-			previous_line = line_idx;
+		const int line = get_caret_line(caret);
+		if (line != toggled_line) {
+			toggle_foldable_line(line);
+			toggled_line = line;
 		}
 	}
 	end_multicaret_edit();
@@ -1349,11 +1394,8 @@ void CodeEdit::toggle_foldable_lines_at_carets() {
 
 int CodeEdit::get_folded_line_header(int in_line) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), 0);
-	// Search for the first non hidden line.
-	while (in_line > 0) {
-		if (!_is_line_hidden(in_line)) {
-			break;
-		}
+	// The header is the closest line at or above this one that is not hidden.
+	while (in_line > 0 && _is_line_hidden(in_line)) {
 		in_line--;
 	}
 	return in_line;
@@ -1364,27 +1406,25 @@ bool CodeEdit::is_line_folded(int in_line) const {
 	return in_line + 1 < get_line_count() && !_is_line_hidden(in_line) && _is_line_hidden(in_line + 1);
 }
 
-TypedArray<int> CodeEdit::get_folded_lines_bind() const {
-	TypedArray<int> folded_lines;
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_folded(i)) {
-			folded_lines.push_back(i);
-		}
-	}
-	return folded_lines;
-}
-
 PackedInt32Array CodeEdit::get_folded_lines() const {
 	PackedInt32Array folded_lines;
-	for (int i = 0; i < get_line_count(); i++) {
-		if (is_line_folded(i)) {
-			folded_lines.push_back(i);
+	for (int line = 0; line < get_line_count(); line++) {
+		if (is_line_folded(line)) {
+			folded_lines.push_back(line);
 		}
 	}
 	return folded_lines;
 }
 
-/* Code region */
+TypedArray<int> CodeEdit::get_folded_lines_bind() const {
+	TypedArray<int> folded_lines;
+	for (const int line : get_folded_lines()) {
+		folded_lines.push_back(line);
+	}
+	return folded_lines;
+}
+
+// Code regions.
 void CodeEdit::create_code_region() {
 	if (!has_selection()) {
 		return;
@@ -1415,14 +1455,6 @@ void CodeEdit::create_code_region() {
 	select(ranges[0].x, name_start, ranges[0].x, name_start + region_name.length());
 }
 
-String CodeEdit::get_code_region_start_tag() const {
-	return code_region_start_tag;
-}
-
-String CodeEdit::get_code_region_end_tag() const {
-	return code_region_end_tag;
-}
-
 void CodeEdit::set_code_region_tags(const String &in_start, const String &in_end_arg) {
 	RETURN_IF_MSG(in_start == in_end_arg, "Starting and ending region tags cannot be identical.");
 	RETURN_IF_MSG(in_start.is_empty(), "Starting region tag cannot be empty.");
@@ -1434,85 +1466,136 @@ void CodeEdit::set_code_region_tags(const String &in_start, const String &in_end
 
 bool CodeEdit::is_line_code_region_start(int in_line) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), false);
-	if (code_region_start_string.is_empty()) {
-		return false;
-	}
-	if (is_in_string(in_line) != -1) {
-		return false;
-	}
-	Vector<String> split = get_line(in_line).strip_edges().split_spaces(1);
-	return split.size() > 0 && split[0] == code_region_start_string;
+	return _is_line_tagged(in_line, code_region_start_string);
 }
 
 bool CodeEdit::is_line_code_region_end(int in_line) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), false);
-	if (code_region_start_string.is_empty()) {
+	return _is_line_tagged(in_line, code_region_end_string);
+}
+
+bool CodeEdit::_is_line_tagged(int in_line, const String &in_tag) const {
+	if (code_region_start_string.is_empty() || is_in_string(in_line) != -1) {
 		return false;
 	}
-	if (is_in_string(in_line) != -1) {
-		return false;
+	const Vector<String> words = get_line(in_line).strip_edges().split_spaces(1);
+	return words.size() > 0 && words[0] == in_tag;
+}
+
+void CodeEdit::_update_code_region_tags() {
+	code_region_start_string = "";
+	code_region_end_string = "";
+	if (code_region_start_tag.is_empty() || code_region_end_tag.is_empty()) {
+		return;
 	}
-	Vector<String> split = get_line(in_line).strip_edges().split_spaces(1);
-	return split.size() > 0 && split[0] == code_region_end_string;
+
+	// The list holds longer keys first. A tag follows the shortest line comment key.
+	for (int i = delimiters.size() - 1; i >= 0; i--) {
+		const Delimiter &delimiter = delimiters[i];
+		if (delimiter.type == TYPE_COMMENT && delimiter.end_key.is_empty() && delimiter.line_only) {
+			code_region_start_string = delimiter.start_key + code_region_start_tag;
+			code_region_end_string = delimiter.start_key + code_region_end_tag;
+			return;
+		}
+	}
 }
 
-/* Delimiters */
-// Strings
-void CodeEdit::add_string_delimiter(const String &in_start_key, const String &in_end_key, bool in_line_only) {
-	_add_delimiter(in_start_key, in_end_key, in_line_only, TYPE_STRING);
+// The delimiter list.
+void CodeEdit::_add_delimiter(const String &in_start_key, const String &in_end_key, bool in_line_only, DelimiterType in_type_arg) {
+	// If we are the editor allow "null" as a valid start key, otherwise users cannot add delimiters via the inspector.
+	if (!(Engine::get_singleton()->is_editor_hint() && in_start_key == "null")) {
+		RETURN_IF_MSG(in_start_key.is_empty(), "delimiter start key cannot be empty");
+
+		for (int i = 0; i < in_start_key.length(); i++) {
+			RETURN_IF_MSG(!is_symbol(in_start_key[i]), "delimiter must start with a symbol");
+		}
+	}
+	for (int i = 0; i < in_end_key.length(); i++) {
+		RETURN_IF_MSG(!is_symbol(in_end_key[i]), "delimiter must end with a symbol");
+	}
+
+	// Longer start keys come first, so that a scan finds the longest one.
+	int at = 0;
+	for (int i = 0; i < delimiters.size(); i++) {
+		RETURN_IF_MSG(delimiters[i].start_key == in_start_key, "delimiter with start key '" + in_start_key + "' already exists.");
+		if (in_start_key.length() >= delimiters[i].start_key.length()) {
+			break;
+		}
+		at++;
+	}
+
+	delimiters.insert(at, { in_type_arg, in_start_key, in_end_key, in_line_only || in_end_key.is_empty() });
+	_apply_delimiter_change(in_type_arg);
 }
 
-void CodeEdit::remove_string_delimiter(const String &in_start_key) {
-	_remove_delimiter(in_start_key, TYPE_STRING);
+void CodeEdit::_remove_delimiter(const String &in_start_key, DelimiterType in_type_arg) {
+	const int found = _find_delimiter(in_start_key);
+	if (found == -1 || delimiters[found].type != in_type_arg) {
+		return;
+	}
+	delimiters.remove_at(found);
+	_apply_delimiter_change(in_type_arg);
 }
 
-bool CodeEdit::has_string_delimiter(const String &in_start_key) const {
-	return _has_delimiter(in_start_key, TYPE_STRING);
+void CodeEdit::_set_delimiters(const TypedArray<String> &in_delimiters, DelimiterType in_type_arg) {
+	setting_delimiters = true;
+	_clear_delimiters(in_type_arg);
+
+	// Each entry is a start key and, after a space, an end key if the region has one.
+	for (int i = 0; i < in_delimiters.size(); i++) {
+		const String keys = in_delimiters[i];
+		if (keys.is_empty()) {
+			continue;
+		}
+		const String end_key = keys.get_slice_count(" ") > 1 ? keys.get_slicec(' ', 1) : String();
+		_add_delimiter(keys.get_slicec(' ', 0), end_key, end_key.is_empty(), in_type_arg);
+	}
+	setting_delimiters = false;
+	_update_delimiter_cache();
 }
 
-void CodeEdit::set_string_delimiters(const TypedArray<String> &in_string_delimiters) {
-	_set_delimiters(in_string_delimiters, TYPE_STRING);
+void CodeEdit::_clear_delimiters(DelimiterType in_type_arg) {
+	for (int i = delimiters.size() - 1; i >= 0; i--) {
+		if (delimiters[i].type == in_type_arg) {
+			delimiters.remove_at(i);
+		}
+	}
+	_apply_delimiter_change(in_type_arg);
 }
 
-void CodeEdit::clear_string_delimiters() {
-	_clear_delimiters(TYPE_STRING);
+void CodeEdit::_apply_delimiter_change(DelimiterType in_type_arg) {
+	// While a whole list is being set the cache stays empty until the end.
+	delimiter_cache.clear();
+	if (!setting_delimiters) {
+		_update_delimiter_cache();
+	}
+	if (in_type_arg == TYPE_COMMENT) {
+		_update_code_region_tags();
+	}
 }
 
-TypedArray<String> CodeEdit::get_string_delimiters() const {
-	return _get_delimiters(TYPE_STRING);
+int CodeEdit::_find_delimiter(const String &in_start_key) const {
+	for (int i = 0; i < delimiters.size(); i++) {
+		if (delimiters[i].start_key == in_start_key) {
+			return i;
+		}
+	}
+	return -1;
 }
 
-int CodeEdit::is_in_string(int in_line, int in_column) const {
-	return _is_in_delimiter(in_line, in_column, TYPE_STRING);
+bool CodeEdit::_has_delimiter(const String &in_start_key, DelimiterType in_type_arg) const {
+	const int found = _find_delimiter(in_start_key);
+	return found != -1 && delimiters[found].type == in_type_arg;
 }
 
-// Comments
-void CodeEdit::add_comment_delimiter(const String &in_start_key, const String &in_end_key, bool in_line_only) {
-	_add_delimiter(in_start_key, in_end_key, in_line_only, TYPE_COMMENT);
-}
-
-void CodeEdit::remove_comment_delimiter(const String &in_start_key) {
-	_remove_delimiter(in_start_key, TYPE_COMMENT);
-}
-
-bool CodeEdit::has_comment_delimiter(const String &in_start_key) const {
-	return _has_delimiter(in_start_key, TYPE_COMMENT);
-}
-
-void CodeEdit::set_comment_delimiters(const TypedArray<String> &in_comment_delimiters) {
-	_set_delimiters(in_comment_delimiters, TYPE_COMMENT);
-}
-
-void CodeEdit::clear_comment_delimiters() {
-	_clear_delimiters(TYPE_COMMENT);
-}
-
-TypedArray<String> CodeEdit::get_comment_delimiters() const {
-	return _get_delimiters(TYPE_COMMENT);
-}
-
-int CodeEdit::is_in_comment(int in_line, int in_column) const {
-	return _is_in_delimiter(in_line, in_column, TYPE_COMMENT);
+TypedArray<String> CodeEdit::_get_delimiters(DelimiterType in_type_arg) const {
+	TypedArray<String> entries;
+	for (const Delimiter &delimiter : delimiters) {
+		if (delimiter.type == in_type_arg) {
+			entries.push_back(delimiter.end_key.is_empty() ? delimiter.start_key : delimiter.start_key + " " + delimiter.end_key);
+		}
+	}
+	return entries;
 }
 
 String CodeEdit::get_delimiter_start_key(int in_delimiter_idx) const {
@@ -1525,6 +1608,172 @@ String CodeEdit::get_delimiter_end_key(int in_delimiter_idx) const {
 	return delimiters[in_delimiter_idx].end_key;
 }
 
+// The delimiter cache.
+int CodeEdit::_get_line_end_region(int in_line) const {
+	if (in_line < 0 || delimiter_cache[in_line].is_empty()) {
+		return -1;
+	}
+	return delimiter_cache[in_line].back()->value();
+}
+
+int CodeEdit::_find_delimiter_starting_at(const String &in_text, int in_pos) const {
+	for (int d = 0; d < delimiters.size(); d++) {
+		if (text_has_key_at(in_text, in_pos, delimiters[d].start_key)) {
+			return d;
+		}
+	}
+	return -1;
+}
+
+bool CodeEdit::_region_runs_to_line_end(int in_region, int in_pos_after_start, int in_line_length) const {
+	const Delimiter &region = delimiters[in_region];
+	return region.end_key.is_empty() || region.line_only || in_pos_after_start + region.end_key.length() > in_line_length;
+}
+
+void CodeEdit::_resize_delimiter_cache(int in_from_line, int in_to_line) {
+	const int first_line = MIN(in_from_line, in_to_line);
+	const int last_line = MAX(in_from_line, in_to_line);
+	if (in_to_line < in_from_line) {
+		for (int line = last_line; line > first_line; line--) {
+			delimiter_cache.remove_at(line);
+		}
+	} else {
+		for (int line = first_line; line < last_line; line++) {
+			delimiter_cache.insert(line, RBMap<int, int>());
+		}
+	}
+}
+
+void CodeEdit::_scan_line_delimiters(int in_line) {
+	RBMap<int, int> &marks = delimiter_cache.write[in_line];
+	marks.clear();
+
+	int open_region = _get_line_end_region(in_line - 1);
+	const String line_text = get_line(in_line);
+	const int length = line_text.length();
+	if (length == 0) {
+		// An empty line has no column to mark, so column 0 carries the open region through it.
+		if (open_region != -1) {
+			marks[0] = open_region;
+		}
+		return;
+	}
+
+	for (int pos = 0; pos < length; pos++) {
+		int scan = skip_escape_pairs(line_text, pos);
+		bool opened_here = false;
+		if (open_region == -1) {
+			open_region = _find_delimiter_starting_at(line_text, scan);
+			if (open_region == -1) {
+				continue;
+			}
+			opened_here = true;
+			marks[scan + 1] = open_region;
+			scan += delimiters[open_region].start_key.length();
+			if (_region_runs_to_line_end(open_region, scan, length)) {
+				break;
+			}
+		}
+
+		const String &end_key = delimiters[open_region].end_key;
+		const RegionEndScan end_scan = scan_for_region_end(line_text, scan, end_key);
+		pos = end_scan.stop + end_key.length() - 1;
+		// A region that opened here and never closed is already marked by its start.
+		if (!opened_here || end_scan.found) {
+			marks[pos + 1] = end_scan.region_after(open_region);
+		}
+		open_region = -1;
+	}
+
+	// Leaving the loop with a region open means it runs to the end of the line, and a line-only region closes there.
+	if (open_region != -1 && delimiters[open_region].line_only) {
+		marks[length + 1] = -1;
+	}
+}
+
+void CodeEdit::_update_delimiter_cache(int in_from_line, int in_to_line) {
+	if (delimiters.is_empty()) {
+		return;
+	}
+
+	const int line_count = get_line_count();
+	if (in_to_line == -1) {
+		in_to_line = line_count;
+	}
+	_resize_delimiter_cache(in_from_line, in_to_line);
+
+	// A line that ends in a different region than before changes how the next line starts, so the rescan extends by one line.
+	int last_line = MAX(in_from_line, in_to_line);
+	for (int line = MIN(in_from_line, in_to_line); line < MIN(last_line + 1, line_count); line++) {
+		const int end_region_before = _get_line_end_region(line);
+		_scan_line_delimiters(line);
+		if (line == last_line && end_region_before != _get_line_end_region(line)) {
+			last_line = MIN(last_line + 1, line_count);
+		}
+	}
+}
+
+// Questions about strings and comments.
+int CodeEdit::_is_in_delimiter(int in_line, int in_column, DelimiterType in_type_arg) const {
+	if (delimiters.is_empty() || in_line >= delimiter_cache.size()) {
+		return -1;
+	}
+	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), 0);
+	return in_column == -1 ? _find_region_over_line(in_line, in_type_arg) : _find_region_at_column(in_line, in_column, in_type_arg);
+}
+
+int CodeEdit::_find_region_at_column(int in_line, int in_column, DelimiterType in_type_arg) const {
+	int region = _get_line_end_region(in_line - 1);
+	for (const KeyValue<int, int> &mark : delimiter_cache[in_line]) {
+		if (mark.key > in_column) {
+			break;
+		}
+		region = mark.value;
+	}
+	return region != -1 && delimiters[region].type == in_type_arg ? region : -1;
+}
+
+// Without a column the question is whether one region covers the line, whitespace aside.
+int CodeEdit::_find_region_over_line(int in_line, DelimiterType in_type_arg) const {
+	const int carried = _get_line_end_region(in_line - 1);
+	const bool carried_over = carried != -1 && delimiters[carried].type == in_type_arg;
+	const RBMap<int, int>::Element *first = delimiter_cache[in_line].front();
+	if (!first) {
+		return carried_over ? carried : -1;
+	}
+
+	const String line = get_line(in_line);
+	int region = carried;
+	if (!carried_over) {
+		// The region has to open on this line, with only whitespace before it.
+		if (first->value() == -1 || delimiters[first->value()].type != in_type_arg) {
+			return -1;
+		}
+		region = first->value();
+		if (!code_edit_is_blank_between(line, 0, first->key() - 1)) {
+			return -1;
+		}
+	}
+
+	if (delimiters[region].line_only) {
+		return region;
+	}
+	// Past the point where a region ends there may be only whitespace.
+	int end_column = first->key();
+	if (first->value() != -1) {
+		if (!first->next()) {
+			return region;
+		}
+		end_column = first->next()->key();
+	}
+	return code_edit_is_blank_between(line, end_column, line.length()) ? region : -1;
+}
+
+bool CodeEdit::_is_boundary_marker(int in_line, int in_marker) const {
+	const int length = get_line(in_line).length();
+	return length > 0 && in_marker != length + 1;
+}
+
 Point2 CodeEdit::get_delimiter_start_position(int in_line, int in_column) const {
 	if (delimiters.is_empty()) {
 		return Point2(-1, -1);
@@ -1532,48 +1781,39 @@ Point2 CodeEdit::get_delimiter_start_position(int in_line, int in_column) const 
 	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), Point2(-1, -1));
 	RETURN_VALUE_IF(in_column - 1 > get_line(in_line).size(), Point2(-1, -1));
 
-	Point2 start_position;
-	start_position.y = -1;
-	start_position.x = -1;
-
 	bool in_region = _get_line_end_region(in_line - 1) != -1;
-
-	/* Check the keys for this line. */
-	for (const KeyValue<int, int> &E : delimiter_cache[in_line]) {
-		if (E.key > in_column) {
+	// Where the region at the column opened on this line, or -1.
+	int marker = -1;
+	for (const KeyValue<int, int> &mark : delimiter_cache[in_line]) {
+		if (mark.key > in_column) {
 			break;
 		}
-		in_region = E.value != -1;
-		start_position.x = in_region ? E.key : -1;
+		in_region = mark.value != -1;
+		marker = in_region ? mark.key : -1;
 	}
 
-	/* Region was found on this line and is not a multiline continuation. */
-	int line_length = get_line(in_line).length();
-	if (start_position.x != -1 && line_length > 0 && start_position.x != line_length + 1) {
-		start_position.y = in_line;
-		return start_position;
+	if (marker != -1 && _is_boundary_marker(in_line, marker)) {
+		return Point2(marker, in_line);
 	}
-
-	/* Not in a region */
 	if (!in_region) {
-		return start_position;
+		return Point2(-1, -1);
 	}
+	return _find_region_start_above(in_line, marker);
+}
 
-	/* Region starts on a previous line */
-	for (int i = in_line - 1; i >= 0; i--) {
-		if (delimiter_cache[i].size() < 1) {
+Point2 CodeEdit::_find_region_start_above(int in_line, int in_marker) const {
+	Point2 start(in_marker, -1);
+	for (int line = in_line - 1; line >= 0; line--) {
+		if (delimiter_cache[line].is_empty()) {
 			continue;
 		}
-		start_position.y = i;
-		start_position.x = delimiter_cache[i].back()->key();
-
-		/* Make sure it's not a multiline continuation. */
-		line_length = get_line(i).length();
-		if (line_length > 0 && start_position.x != line_length + 1) {
+		const int marker = delimiter_cache[line].back()->key();
+		start = Point2(marker, line);
+		if (_is_boundary_marker(line, marker)) {
 			break;
 		}
 	}
-	return start_position;
+	return start;
 }
 
 Point2 CodeEdit::get_delimiter_end_position(int in_line, int in_column) const {
@@ -1583,51 +1823,43 @@ Point2 CodeEdit::get_delimiter_end_position(int in_line, int in_column) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), Point2(-1, -1));
 	RETURN_VALUE_IF(in_column - 1 > get_line(in_line).size(), Point2(-1, -1));
 
-	Point2 end_position;
-	end_position.y = -1;
-	end_position.x = -1;
-
 	int region = _get_line_end_region(in_line - 1);
-
-	/* Check the keys for this line. */
-	for (const KeyValue<int, int> &E : delimiter_cache[in_line]) {
-		end_position.x = (E.value == -1) ? E.key : -1;
-		if (E.key > in_column) {
+	// The first marker past the column, or the last one up to it, if that marker ends a region.
+	int closing_marker = -1;
+	for (const KeyValue<int, int> &mark : delimiter_cache[in_line]) {
+		closing_marker = mark.value == -1 ? mark.key : -1;
+		if (mark.key > in_column) {
 			break;
 		}
-		region = E.value;
+		region = mark.value;
 	}
 
-	/* Region was found on this line and is not a multiline continuation. */
-	if (region != -1 && end_position.x != -1 && (delimiters[region].line_only || end_position.x != get_line(in_line).length() + 1)) {
-		end_position.y = in_line;
-		return end_position;
-	}
-
-	/* Not in a region */
 	if (region == -1) {
-		end_position.x = -1;
-		return end_position;
+		return Point2(-1, -1);
 	}
-
-	/* Region ends on a later line */
-	for (int i = in_line + 1; i < get_line_count(); i++) {
-		if (delimiter_cache[i].size() < 1 || delimiter_cache[i].front()->value() != -1) {
-			continue;
-		}
-		end_position.x = delimiter_cache[i].front()->key();
-
-		/* Make sure it's not a multiline continuation. */
-		if (get_line(i).length() > 0 && end_position.x != get_line(i).length() + 1) {
-			end_position.y = i;
-			break;
-		}
-		end_position.x = -1;
+	// A marker just past the line only closes a region that cannot run on.
+	if (closing_marker != -1 && (delimiters[region].line_only || closing_marker != get_line(in_line).length() + 1)) {
+		return Point2(closing_marker, in_line);
 	}
-	return end_position;
+	return _find_region_end_below(in_line, closing_marker);
 }
 
-/* Code hint */
+Point2 CodeEdit::_find_region_end_below(int in_line, int in_marker) const {
+	int column = in_marker;
+	for (int line = in_line + 1; line < get_line_count(); line++) {
+		if (delimiter_cache[line].is_empty() || delimiter_cache[line].front()->value() != -1) {
+			continue;
+		}
+		column = delimiter_cache[line].front()->key();
+		if (_is_boundary_marker(line, column)) {
+			return Point2(column, line);
+		}
+		column = -1;
+	}
+	return Point2(column, -1);
+}
+
+// Code hint and guidelines.
 void CodeEdit::set_code_hint(const String &in_hint) {
 	if (code_hint == in_hint) {
 		return;
@@ -1645,15 +1877,12 @@ void CodeEdit::set_code_hint_draw_below(bool in_below) {
 	queue_redraw();
 }
 
-/* Code Completion */
-void CodeEdit::set_code_completion_enabled(bool in_enable) {
-	code_completion_enabled = in_enable;
+void CodeEdit::set_line_length_guidelines(TypedArray<int> in_guideline_columns) {
+	line_length_guideline_columns = in_guideline_columns;
+	queue_redraw();
 }
 
-bool CodeEdit::is_code_completion_enabled() const {
-	return code_completion_enabled;
-}
-
+// Completion.
 void CodeEdit::set_code_completion_prefixes(const TypedArray<String> &in_prefixes) {
 	code_completion_prefixes.clear();
 	for (int i = 0; i < in_prefixes.size(); i++) {
@@ -1665,74 +1894,53 @@ void CodeEdit::set_code_completion_prefixes(const TypedArray<String> &in_prefixe
 }
 
 TypedArray<String> CodeEdit::get_code_completion_prefixes() const {
-	TypedArray<String> prefixes;
-	for (const char32_t &E : code_completion_prefixes) {
-		prefixes.push_back(String::chr(E));
-	}
-	return prefixes;
+	return code_edit_strings_from_chars(code_completion_prefixes);
 }
 
-String CodeEdit::get_text_for_code_completion() const {
-	StringBuilder completion_text;
-	const int text_size = get_line_count();
-	for (int i = 0; i < text_size; i++) {
-		String line = get_line(i);
-
-		if (i == get_caret_line()) {
-			completion_text += line.substr(0, get_caret_column());
-			/* Not unicode, represents the caret. */
-			completion_text += String::chr(0xFFFF);
-			completion_text += line.substr(get_caret_column());
-		} else {
-			completion_text += line;
-		}
-
-		if (i != text_size - 1) {
-			completion_text += "\n";
+bool CodeEdit::_has_only_quoted_options() const {
+	if (!_has_completion_list()) {
+		return false;
+	}
+	const CodeCompletionKind kind = code_completion_options[0].kind;
+	if (kind != KIND_FILE_PATH && kind != KIND_ENTITY_PATH && kind != KIND_SIGNAL) {
+		return false;
+	}
+	for (const CodeCompletionOption &option : code_completion_options) {
+		if (option.kind != kind) {
+			return false;
 		}
 	}
-	return completion_text.as_string();
+	return true;
+}
+
+bool CodeEdit::_is_completion_trigger(int in_column) const {
+	if (in_column <= 0) {
+		return false;
+	}
+	const String line = get_line(get_caret_line());
+	const char32_t before = line[in_column - 1];
+	// A word, a string or a prefix such as '.' starts a query, and so does a space after a prefix.
+	if (is_in_string(get_caret_line(), in_column) != -1 || !is_symbol(before) || code_completion_prefixes.has(before)) {
+		return true;
+	}
+	return in_column > 1 && before == ' ' && code_completion_prefixes.has(line[in_column - 2]);
 }
 
 void CodeEdit::request_code_completion(bool in_force) {
 	if (ORBLIT_VIRTUAL_CALL(_request_code_completion, in_force)) {
 		return;
 	}
-
-	/* Don't re-query if all existing options are quoted types, eg path, signal. */
-	bool ignored = _has_completion_list();
-	if (ignored) {
-		CodeCompletionKind kind = CodeCompletionKind::KIND_PLAIN_TEXT;
-		const CodeCompletionOption *previous_option = nullptr;
-		for (int i = 0; i < code_completion_options.size(); i++) {
-			const CodeCompletionOption &current_option = code_completion_options[i];
-			if (!previous_option) {
-				previous_option = &current_option;
-				kind = current_option.kind;
-			}
-			if (previous_option->kind != current_option.kind) {
-				ignored = false;
-				break;
-			}
-		}
-		ignored = ignored && (kind == CodeCompletionKind::KIND_FILE_PATH || kind == CodeCompletionKind::KIND_ENTITY_PATH || kind == CodeCompletionKind::KIND_SIGNAL);
-	}
-
-	if (ignored) {
+	// A list of paths or signal names is complete, so it is not asked for again.
+	if (_has_only_quoted_options()) {
 		return;
 	}
-
 	if (in_force) {
 		emit_signal(CACHED_NAME("code_completion_requested"));
 		return;
 	}
 
-	String line = get_line(get_caret_line());
-	int ofs = CLAMP(get_caret_column(), 0, line.length());
-
-	if (ofs > 0 && (is_in_string(get_caret_line(), ofs) != -1 || !is_symbol(line[ofs - 1]) || code_completion_prefixes.has(line[ofs - 1]))) {
-		emit_signal(CACHED_NAME("code_completion_requested"));
-	} else if (ofs > 1 && line[ofs - 1] == ' ' && code_completion_prefixes.has(line[ofs - 2])) {
+	const int column = CLAMP(get_caret_column(), 0, get_line(get_caret_line()).length());
+	if (_is_completion_trigger(column)) {
 		emit_signal(CACHED_NAME("code_completion_requested"));
 	}
 	queue_accessibility_update();
@@ -1758,86 +1966,60 @@ void CodeEdit::update_code_completion_options(bool in_forced) {
 	_filter_code_completion_candidates_impl();
 }
 
-int CodeEdit::get_code_completion_selected_index() const {
-	return (code_completion_active) ? code_completion_current_selected : -1;
-}
-
 void CodeEdit::set_code_completion_selected_index(int in_index) {
 	if (!code_completion_active) {
 		return;
 	}
 	RETURN_IF_BAD_INDEX(in_index, code_completion_options.size());
-	code_completion_current_selected = in_index;
+	_select_completion_option(in_index);
+}
+
+void CodeEdit::_update_scroll_selected_line(float in_mouse_y) {
+	const float ratio = (float)(in_mouse_y - code_completion_scroll_rect.position.y) / code_completion_scroll_rect.size.height;
+	code_completion_current_selected = (int)(CLAMP(ratio, 0.0f, 1.0f) * (code_completion_options.size() - 1));
 	code_completion_force_item_center = -1;
 	code_completion_pan_offset = 0.0f;
-	queue_accessibility_update();
-	queue_redraw();
 }
 
 void CodeEdit::cancel_code_completion() {
 	if (!code_completion_active) {
 		return;
 	}
-	code_completion_forced = false;
 	code_completion_active = false;
+	code_completion_forced = false;
+	// A drag on the list must not carry over to the next one.
 	is_code_completion_drag_started = false;
 	queue_accessibility_update();
 	queue_redraw();
 }
 
-/* Line length guidelines */
-void CodeEdit::set_line_length_guidelines(TypedArray<int> in_guideline_columns) {
-	line_length_guideline_columns = in_guideline_columns;
-	queue_redraw();
-}
-
-TypedArray<int> CodeEdit::get_line_length_guidelines() const {
-	return line_length_guideline_columns;
-}
-
-/* Symbol lookup */
+// Symbol lookup and tooltip.
 void CodeEdit::set_symbol_lookup_on_click_enabled(bool in_enabled) {
 	symbol_lookup_on_click_enabled = in_enabled;
 	set_symbol_lookup_word_as_valid(false);
 }
 
-bool CodeEdit::is_symbol_lookup_on_click_enabled() const {
-	return symbol_lookup_on_click_enabled;
-}
-
 String CodeEdit::get_text_for_symbol_lookup() const {
-	Point2i mp = get_local_mouse_pos();
-	Point2i pos = get_line_column_at_pos(mp, false, false);
-	int line = pos.y;
-	int col = pos.x;
-
-	if (line == -1) {
-		return String();
-	}
-
-	return get_text_with_cursor_char(line, col);
+	const Point2i mouse_pos = get_local_mouse_pos();
+	const Point2i line_column = get_line_column_at_pos(mouse_pos, false, false);
+	return line_column.y == -1 ? String() : get_text_with_cursor_char(line_column.y, line_column.x);
 }
 
 String CodeEdit::get_text_with_cursor_char(int in_line, int in_column) const {
-	const int text_size = get_line_count();
-	StringBuilder result;
-	for (int i = 0; i < text_size; i++) {
-		String line_text = get_line(i);
-		if (i == in_line && in_column >= 0 && in_column <= line_text.size()) {
-			result += line_text.substr(0, in_column);
-			/* Not unicode, represents the cursor. */
-			result += String::chr(0xFFFF);
-			result += line_text.substr(in_column);
-		} else {
-			result += line_text;
+	StringBuilder text;
+	for (int line = 0; line < get_line_count(); line++) {
+		if (line > 0) {
+			text += "\n";
 		}
-
-		if (i != text_size - 1) {
-			result += "\n";
+		const String line_text = get_line(line);
+		if (line != in_line || in_column < 0 || in_column > line_text.size()) {
+			text += line_text;
+			continue;
 		}
+		// U+FFFF is not a character, so it can only mean the cursor.
+		text += line_text.substr(0, in_column) + String::chr(0xFFFF) + line_text.substr(in_column);
 	}
-
-	return result.as_string();
+	return text.as_string();
 }
 
 String CodeEdit::get_lookup_word(int in_line, int in_column) const {
@@ -1845,15 +2027,11 @@ String CodeEdit::get_lookup_word(int in_line, int in_column) const {
 		return String();
 	}
 	if (is_in_string(in_line, in_column) != -1) {
-		// Return the string in case it is a path.
-		Point2 start_pos = get_delimiter_start_position(in_line, in_column);
-		Point2 end_pos = get_delimiter_end_position(in_line, in_column);
-		int start_line = start_pos.y;
-		int start_column = start_pos.x;
-		int end_line = end_pos.y;
-		int end_column = end_pos.x;
-		if (start_line == end_line && start_column >= 0 && end_column >= 0) {
-			return get_line(start_line).substr(start_column, end_column - start_column - 1);
+		// A string on one line is taken whole, in case it is a path.
+		const Point2i start = get_delimiter_start_position(in_line, in_column);
+		const Point2i end = get_delimiter_end_position(in_line, in_column);
+		if (start.y == end.y && start.x >= 0 && end.x >= 0) {
+			return get_line(start.y).substr(start.x, end.x - start.x - 1);
 		}
 	}
 	return get_word(in_line, in_column);
@@ -1867,7 +2045,6 @@ void CodeEdit::set_symbol_lookup_word_as_valid(bool in_valid) {
 	}
 }
 
-/* Symbol tooltip */
 void CodeEdit::set_symbol_tooltip_on_hover_enabled(bool in_enabled) {
 	symbol_tooltip_on_hover_enabled = in_enabled;
 	if (!in_enabled) {
@@ -1875,20 +2052,19 @@ void CodeEdit::set_symbol_tooltip_on_hover_enabled(bool in_enabled) {
 	}
 }
 
-bool CodeEdit::is_symbol_tooltip_on_hover_enabled() const {
-	return symbol_tooltip_on_hover_enabled;
-}
-
 void CodeEdit::_on_symbol_tooltip_timer_timeout() {
-	const int line = symbol_tooltip_pos.y;
-	const int column = symbol_tooltip_pos.x;
-	bool is_mouse_over_code_completion_popup = code_completion_active && code_completion_rect.has_point(get_local_mouse_position());
-	if (line >= 0 && column >= 0 && !symbol_tooltip_word.is_empty() && !Input::get_singleton()->is_anything_pressed() && !is_mouse_over_code_completion_popup) {
-		emit_signal(CACHED_NAME("symbol_hovered"), symbol_tooltip_word, line, column);
+	const Point2i hovered = symbol_tooltip_pos;
+	if (hovered.x < 0 || hovered.y < 0 || symbol_tooltip_word.is_empty() || Input::get_singleton()->is_anything_pressed()) {
+		return;
 	}
+	// The completion list covers the text, so nothing under it is hovered.
+	if (code_completion_active && code_completion_rect.has_point(get_local_mouse_position())) {
+		return;
+	}
+	emit_signal(CACHED_NAME("symbol_hovered"), symbol_tooltip_word, hovered.y, hovered.x);
 }
 
-/* Text manipulation */
+// Editing whole lines.
 int CodeEdit::_find_caret_selection_ending_after(int in_line) const {
 	for (int caret = 0; caret < get_caret_count(); caret++) {
 		if (has_selection(caret) && get_selection_to_column(caret) == 0 && get_selection_to_line(caret) == in_line + 1) {
@@ -2059,17 +2235,78 @@ void CodeEdit::duplicate_lines() {
 	}
 }
 
-/* Visual */
-Color CodeEdit::_get_brace_mismatch_color() const {
-	return theme_cache.brace_mismatch_color;
+// Reactions to the text and the caret.
+// The two lines are where the end of an edit sat before and after it. Their
+// difference is how far the lines below moved.
+void CodeEdit::_lines_edited_from(int in_line_before, int in_line_after) {
+	_update_delimiter_cache(in_line_before, in_line_after);
+
+	if (in_line_before == in_line_after) {
+		return;
+	}
+
+	edited_line_shift += in_line_after - in_line_before;
+	const int upper_line = MIN(in_line_before, in_line_after);
+	first_edited_line = (first_edited_line == -1) ? upper_line : MIN(first_edited_line, upper_line);
 }
 
-Color CodeEdit::_get_code_folding_color() const {
-	return theme_cache.code_folding_color;
+void CodeEdit::_text_set() {
+	first_edited_line = 0;
+	_text_changed();
 }
 
-Ref<Texture2D> CodeEdit::_get_folded_eol_icon() const {
-	return theme_cache.folded_eol_icon;
+void CodeEdit::_text_changed() {
+	if (code_completion_active && get_line(get_caret_line()) != code_completion_line) {
+		cancel_code_completion();
+	}
+
+	if (first_edited_line == -1) {
+		return;
+	}
+
+	_update_line_number_digits();
+	_follow_moved_breakpoints();
+
+	first_edited_line = -1;
+	edited_line_shift = 0;
+}
+
+// A breakpoint whose line lost its mark was removed or overwritten by the edit.
+// If the text moved, the mark may sit on another line now, so the breakpoint
+// follows it there. Each change is announced once.
+void CodeEdit::_follow_moved_breakpoints() {
+	const int line_count = get_line_count();
+
+	Vector<int> tracked_lines;
+	for (const KeyValue<int, bool> &entry : breakpointed_lines) {
+		tracked_lines.push_back(entry.key);
+	}
+
+	for (const int line : tracked_lines) {
+		const bool still_marked = line < line_count && is_line_breakpointed(line);
+		if (line < first_edited_line || still_marked) {
+			continue;
+		}
+
+		breakpointed_lines.erase(line);
+		emit_signal(CACHED_NAME("breakpoint_toggled"), line);
+
+		const int moved_to = line + edited_line_shift;
+		if (moved_to > -1 && moved_to < line_count && is_line_breakpointed(moved_to)) {
+			emit_signal(CACHED_NAME("breakpoint_toggled"), moved_to);
+			breakpointed_lines[moved_to] = true;
+		}
+	}
+}
+
+void CodeEdit::_line_col_changed() {
+	if (!code_completion_active) {
+		return;
+	}
+
+	if (get_caret_line() != code_completion_caret_line || get_caret_column() != code_completion_caret_column) {
+		cancel_code_completion();
+	}
 }
 
 void CodeEdit::register_members() {
@@ -2379,634 +2616,4 @@ void CodeEdit::register_members() {
 	BIND_THEME_ITEM(Theme::DATA_TYPE_FONT_SIZE, CodeEdit, font_size);
 
 	BIND_THEME_ITEM(Theme::DATA_TYPE_CONSTANT, CodeEdit, line_spacing);
-}
-
-/* Auto brace completion */
-int CodeEdit::_get_auto_brace_pair_open_at_pos(int in_line, int in_col) const {
-	const String &line = get_line(in_line);
-	int caret_col = MIN(in_col, line.length());
-
-	/* Should be fast enough, expecting low amount of pairs... */
-	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
-		const String &open_key = auto_brace_completion_pairs[i].open_key;
-		if (caret_col < open_key.length()) {
-			continue;
-		}
-
-		bool is_match = true;
-		for (int j = 0; j < open_key.length(); j++) {
-			if (line[(caret_col - 1) - j] != open_key[(open_key.length() - 1) - j]) {
-				is_match = false;
-				break;
-			}
-		}
-
-		if (is_match) {
-			return i;
-		}
-	}
-	return -1;
-}
-
-int CodeEdit::_get_auto_brace_pair_close_at_pos(int in_line, int in_col) const {
-	const String &line = get_line(in_line);
-
-	/* Should be fast enough, expecting low amount of pairs... */
-	for (int i = 0; i < auto_brace_completion_pairs.size(); i++) {
-		if (in_col + auto_brace_completion_pairs[i].close_key.length() > line.length()) {
-			continue;
-		}
-
-		bool is_match = true;
-		for (int j = 0; j < auto_brace_completion_pairs[i].close_key.length(); j++) {
-			if (line[in_col + j] != auto_brace_completion_pairs[i].close_key[j]) {
-				is_match = false;
-				break;
-			}
-		}
-
-		if (is_match) {
-			return i;
-		}
-	}
-	return -1;
-}
-
-/* Gutters */
-void CodeEdit::_gutter_clicked(int in_line, int in_gutter) {
-	bool shift_pressed = Input::get_singleton()->is_key_pressed(Key::SHIFT);
-
-	if (in_gutter == main_gutter) {
-		if (draw_breakpoints && !shift_pressed) {
-			set_line_as_breakpoint(in_line, !is_line_breakpointed(in_line));
-		} else if (draw_bookmarks && shift_pressed) {
-			set_line_as_bookmarked(in_line, !is_line_bookmarked(in_line));
-		}
-		return;
-	}
-
-	if (in_gutter == line_number_gutter) {
-		remove_secondary_carets();
-		set_selection_mode(TextEdit::SelectionMode::SELECTION_MODE_LINE);
-		if (in_line == get_line_count() - 1) {
-			select(in_line, 0, in_line, INT_MAX);
-		} else {
-			select(in_line, 0, in_line + 1, 0);
-		}
-		return;
-	}
-
-	if (in_gutter == fold_gutter) {
-		if (is_line_folded(in_line)) {
-			unfold_line(in_line);
-		} else if (can_fold_line(in_line)) {
-			fold_line(in_line);
-		}
-		return;
-	}
-}
-
-void CodeEdit::_update_gutter_indexes() {
-	for (int i = 0; i < get_gutter_count(); i++) {
-		const String name = get_gutter_name(i);
-		if (name == "main_gutter") {
-			main_gutter = i;
-		} else if (name == "line_numbers") {
-			line_number_gutter = i;
-		} else if (name == "fold_gutter") {
-			fold_gutter = i;
-		}
-	}
-}
-
-/* Code Region */
-void CodeEdit::_update_code_region_tags() {
-	code_region_start_string = "";
-	code_region_end_string = "";
-
-	if (code_region_start_tag.is_empty() || code_region_end_tag.is_empty()) {
-		return;
-	}
-
-	// A shorter delimiter has higher priority.
-	for (int i = delimiters.size() - 1; i >= 0; i--) {
-		if (delimiters[i].type != DelimiterType::TYPE_COMMENT) {
-			continue;
-		}
-		if (delimiters[i].end_key.is_empty() && delimiters[i].line_only == true) {
-			code_region_start_string = delimiters[i].start_key + code_region_start_tag;
-			code_region_end_string = delimiters[i].start_key + code_region_end_tag;
-			return;
-		}
-	}
-}
-
-/* Delimiters */
-namespace {
-
-// Where a scan for the end of a region stopped, and whether the end key was seen.
-struct RegionEndScan {
-	int stop = 0;
-	bool found = false;
-
-	// The region still open after the scan: none if the end key was seen.
-	int region_after(int in_region) const { return found ? -1 : in_region; }
-};
-
-// A backslash hides the character after it, so a run of backslash pairs is stepped over.
-int skip_escape_pairs(const String &in_text, int in_pos) {
-	const int length = in_text.length();
-	while (in_pos < length && in_text[in_pos] == '\\') {
-		in_pos += 2;
-	}
-	return in_pos;
-}
-
-bool text_has_key_at(const String &in_text, int in_pos, const String &in_key) {
-	const int key_length = in_key.length();
-	if (in_text.length() - in_pos < key_length) {
-		return false;
-	}
-	const char32_t *text_chars = in_text.get_data();
-	const char32_t *key_chars = in_key.get_data();
-	for (int k = 0; k < key_length; k++) {
-		if (text_chars[in_pos + k] != key_chars[k]) {
-			return false;
-		}
-	}
-	return true;
-}
-
-// Only symbol characters can begin an end key, and a backslash hides the symbol after it.
-RegionEndScan scan_for_region_end(const String &in_text, int in_pos, const String &in_end_key) {
-	const int length = in_text.length();
-	const int key_length = in_end_key.length();
-	for (; in_pos < length; in_pos++) {
-		if (length - in_pos < key_length) {
-			break;
-		}
-		const char32_t chr = in_text[in_pos];
-		if (!is_symbol(chr)) {
-			continue;
-		}
-		if (chr == '\\') {
-			in_pos++;
-			continue;
-		}
-		if (text_has_key_at(in_text, in_pos, in_end_key)) {
-			return { in_pos, true };
-		}
-	}
-	return { in_pos, false };
-}
-
-} // namespace
-
-int CodeEdit::_get_line_end_region(int in_line) const {
-	if (in_line < 0 || delimiter_cache[in_line].is_empty()) {
-		return -1;
-	}
-	return delimiter_cache[in_line].back()->value();
-}
-
-int CodeEdit::_find_delimiter_starting_at(const String &in_text, int in_pos) const {
-	for (int d = 0; d < delimiters.size(); d++) {
-		if (text_has_key_at(in_text, in_pos, delimiters[d].start_key)) {
-			return d;
-		}
-	}
-	return -1;
-}
-
-bool CodeEdit::_region_runs_to_line_end(int in_region, int in_pos_after_start, int in_line_length) const {
-	const Delimiter &region = delimiters[in_region];
-	return region.end_key.is_empty() || region.line_only || in_pos_after_start + region.end_key.length() > in_line_length;
-}
-
-void CodeEdit::_resize_delimiter_cache(int in_from_line, int in_to_line) {
-	const int first_line = MIN(in_from_line, in_to_line);
-	const int last_line = MAX(in_from_line, in_to_line);
-	if (in_to_line < in_from_line) {
-		for (int line = last_line; line > first_line; line--) {
-			delimiter_cache.remove_at(line);
-		}
-	} else {
-		for (int line = first_line; line < last_line; line++) {
-			delimiter_cache.insert(line, RBMap<int, int>());
-		}
-	}
-}
-
-void CodeEdit::_scan_line_delimiters(int in_line) {
-	RBMap<int, int> &marks = delimiter_cache.write[in_line];
-	marks.clear();
-
-	int open_region = _get_line_end_region(in_line - 1);
-	const String line_text = get_line(in_line);
-	const int length = line_text.length();
-	if (length == 0) {
-		// An empty line has no column to mark, so column 0 carries the open region through it.
-		if (open_region != -1) {
-			marks[0] = open_region;
-		}
-		return;
-	}
-
-	for (int pos = 0; pos < length; pos++) {
-		int scan = skip_escape_pairs(line_text, pos);
-		bool opened_here = false;
-		if (open_region == -1) {
-			open_region = _find_delimiter_starting_at(line_text, scan);
-			if (open_region == -1) {
-				continue;
-			}
-			opened_here = true;
-			marks[scan + 1] = open_region;
-			scan += delimiters[open_region].start_key.length();
-			if (_region_runs_to_line_end(open_region, scan, length)) {
-				break;
-			}
-		}
-
-		const String &end_key = delimiters[open_region].end_key;
-		const RegionEndScan end_scan = scan_for_region_end(line_text, scan, end_key);
-		pos = end_scan.stop + end_key.length() - 1;
-		// A region that opened here and never closed is already marked by its start.
-		if (!opened_here || end_scan.found) {
-			marks[pos + 1] = end_scan.region_after(open_region);
-		}
-		open_region = -1;
-	}
-
-	// Leaving the loop with a region open means it runs to the end of the line, and a line-only region closes there.
-	if (open_region != -1 && delimiters[open_region].line_only) {
-		marks[length + 1] = -1;
-	}
-}
-
-void CodeEdit::_update_delimiter_cache(int in_from_line, int in_to_line) {
-	if (delimiters.is_empty()) {
-		return;
-	}
-
-	const int line_count = get_line_count();
-	if (in_to_line == -1) {
-		in_to_line = line_count;
-	}
-	_resize_delimiter_cache(in_from_line, in_to_line);
-
-	// A line that ends in a different region than before changes how the next line starts, so the rescan extends by one line.
-	int last_line = MAX(in_from_line, in_to_line);
-	for (int line = MIN(in_from_line, in_to_line); line < MIN(last_line + 1, line_count); line++) {
-		const int end_region_before = _get_line_end_region(line);
-		_scan_line_delimiters(line);
-		if (line == last_line && end_region_before != _get_line_end_region(line)) {
-			last_line = MIN(last_line + 1, line_count);
-		}
-	}
-}
-
-int CodeEdit::_is_in_delimiter(int in_line, int in_column, DelimiterType in_type_arg) const {
-	if (delimiters.is_empty() || in_line >= delimiter_cache.size()) {
-		return -1;
-	}
-	RETURN_VALUE_IF_BAD_INDEX(in_line, get_line_count(), 0);
-
-	int region = _get_line_end_region(in_line - 1);
-	bool in_region = region != -1 && delimiters[region].type == in_type_arg;
-	for (RBMap<int, int>::Element *E = delimiter_cache[in_line].front(); E; E = E->next()) {
-		/* If column is specified, loop until the key is larger then the column. */
-		if (in_column != -1) {
-			if (E->key() > in_column) {
-				break;
-			}
-			in_region = E->value() != -1 && delimiters[E->value()].type == in_type_arg;
-			region = in_region ? E->value() : -1;
-			continue;
-		}
-
-		/* If no column, calculate if the entire line is a region       */
-		/* excluding whitespace.                                       */
-		const String line = get_line(in_line);
-		if (!in_region) {
-			if (E->value() == -1 || delimiters[E->value()].type != in_type_arg) {
-				break;
-			}
-
-			region = E->value();
-			in_region = true;
-			for (int i = E->key() - 2; i >= 0; i--) {
-				if (!is_whitespace(line[i])) {
-					return -1;
-				}
-			}
-		}
-
-		if (delimiters[region].line_only) {
-			return region;
-		}
-
-		int end_col = E->key();
-		if (E->value() != -1) {
-			if (!E->next()) {
-				return region;
-			}
-			end_col = E->next()->key();
-		}
-
-		for (int i = end_col; i < line.length(); i++) {
-			if (!is_whitespace(line[i])) {
-				return -1;
-			}
-		}
-		return region;
-	}
-	return in_region ? region : -1;
-}
-
-void CodeEdit::_add_delimiter(const String &in_start_key, const String &in_end_key, bool in_line_only, DelimiterType in_type_arg) {
-	// If we are the editor allow "null" as a valid start key, otherwise users cannot add delimiters via the inspector.
-	if (!(Engine::get_singleton()->is_editor_hint() && in_start_key == "null")) {
-		RETURN_IF_MSG(in_start_key.is_empty(), "delimiter start key cannot be empty");
-
-		for (int i = 0; i < in_start_key.length(); i++) {
-			RETURN_IF_MSG(!is_symbol(in_start_key[i]), "delimiter must start with a symbol");
-		}
-	}
-
-	if (in_end_key.length() > 0) {
-		for (int i = 0; i < in_end_key.length(); i++) {
-			RETURN_IF_MSG(!is_symbol(in_end_key[i]), "delimiter must end with a symbol");
-		}
-	}
-
-	int at = 0;
-	for (int i = 0; i < delimiters.size(); i++) {
-		RETURN_IF_MSG(delimiters[i].start_key == in_start_key, "delimiter with start key '" + in_start_key + "' already exists.");
-		if (in_start_key.length() < delimiters[i].start_key.length()) {
-			at++;
-		} else {
-			break;
-		}
-	}
-
-	Delimiter delimiter;
-	delimiter.type = in_type_arg;
-	delimiter.start_key = in_start_key;
-	delimiter.end_key = in_end_key;
-	delimiter.line_only = in_line_only || in_end_key.is_empty();
-	delimiters.insert(at, delimiter);
-	if (!setting_delimiters) {
-		delimiter_cache.clear();
-		_update_delimiter_cache();
-	}
-	if (in_type_arg == DelimiterType::TYPE_COMMENT) {
-		_update_code_region_tags();
-	}
-}
-
-void CodeEdit::_remove_delimiter(const String &in_start_key, DelimiterType in_type_arg) {
-	for (int i = 0; i < delimiters.size(); i++) {
-		if (delimiters[i].start_key != in_start_key) {
-			continue;
-		}
-
-		if (delimiters[i].type != in_type_arg) {
-			break;
-		}
-
-		delimiters.remove_at(i);
-		if (!setting_delimiters) {
-			delimiter_cache.clear();
-			_update_delimiter_cache();
-		}
-		if (in_type_arg == DelimiterType::TYPE_COMMENT) {
-			_update_code_region_tags();
-		}
-		break;
-	}
-}
-
-bool CodeEdit::_has_delimiter(const String &in_start_key, DelimiterType in_type_arg) const {
-	for (int i = 0; i < delimiters.size(); i++) {
-		if (delimiters[i].start_key == in_start_key) {
-			return delimiters[i].type == in_type_arg;
-		}
-	}
-	return false;
-}
-
-void CodeEdit::_set_delimiters(const TypedArray<String> &in_delimiters, DelimiterType in_type_arg) {
-	setting_delimiters = true;
-	_clear_delimiters(in_type_arg);
-
-	for (int i = 0; i < in_delimiters.size(); i++) {
-		String key = in_delimiters[i];
-
-		if (key.is_empty()) {
-			continue;
-		}
-
-		const String start_key = key.get_slicec(' ', 0);
-		const String end_key = key.get_slice_count(" ") > 1 ? key.get_slicec(' ', 1) : String();
-
-		_add_delimiter(start_key, end_key, end_key.is_empty(), in_type_arg);
-	}
-	setting_delimiters = false;
-	_update_delimiter_cache();
-}
-
-void CodeEdit::_clear_delimiters(DelimiterType in_type_arg) {
-	for (int i = delimiters.size() - 1; i >= 0; i--) {
-		if (delimiters[i].type == in_type_arg) {
-			delimiters.remove_at(i);
-		}
-	}
-	delimiter_cache.clear();
-	if (!setting_delimiters) {
-		_update_delimiter_cache();
-	}
-	if (in_type_arg == DelimiterType::TYPE_COMMENT) {
-		_update_code_region_tags();
-	}
-}
-
-TypedArray<String> CodeEdit::_get_delimiters(DelimiterType in_type_arg) const {
-	TypedArray<String> out_delimiters;
-	for (int i = 0; i < delimiters.size(); i++) {
-		if (delimiters[i].type != in_type_arg) {
-			continue;
-		}
-		out_delimiters.push_back(delimiters[i].start_key + (delimiters[i].end_key.is_empty() ? "" : " " + delimiters[i].end_key));
-	}
-	return out_delimiters;
-}
-
-void CodeEdit::_update_scroll_selected_line(float in_mouse_y) {
-	float percent = (float)(in_mouse_y - code_completion_scroll_rect.position.y) / code_completion_scroll_rect.size.height;
-	percent = CLAMP(percent, 0.0f, 1.0f);
-
-	code_completion_current_selected = (int)(percent * (code_completion_options.size() - 1));
-	code_completion_force_item_center = -1;
-	code_completion_pan_offset = 0.0f;
-}
-
-// The two lines are where the end of an edit sat before and after it. Their
-// difference is how far the lines below moved.
-void CodeEdit::_lines_edited_from(int in_line_before, int in_line_after) {
-	_update_delimiter_cache(in_line_before, in_line_after);
-
-	if (in_line_before == in_line_after) {
-		return;
-	}
-
-	edited_line_shift += in_line_after - in_line_before;
-	const int upper_line = MIN(in_line_before, in_line_after);
-	first_edited_line = (first_edited_line == -1) ? upper_line : MIN(first_edited_line, upper_line);
-}
-
-void CodeEdit::_text_set() {
-	first_edited_line = 0;
-	_text_changed();
-}
-
-void CodeEdit::_text_changed() {
-	if (code_completion_active && get_line(get_caret_line()) != code_completion_line) {
-		cancel_code_completion();
-	}
-
-	if (first_edited_line == -1) {
-		return;
-	}
-
-	_update_line_number_digits();
-	_follow_moved_breakpoints();
-
-	first_edited_line = -1;
-	edited_line_shift = 0;
-}
-
-// A breakpoint whose line lost its mark was removed or overwritten by the edit.
-// If the text moved, the mark may sit on another line now, so the breakpoint
-// follows it there. Each change is announced once.
-void CodeEdit::_follow_moved_breakpoints() {
-	const int line_count = get_line_count();
-
-	Vector<int> tracked_lines;
-	for (const KeyValue<int, bool> &entry : breakpointed_lines) {
-		tracked_lines.push_back(entry.key);
-	}
-
-	for (const int line : tracked_lines) {
-		const bool still_marked = line < line_count && is_line_breakpointed(line);
-		if (line < first_edited_line || still_marked) {
-			continue;
-		}
-
-		breakpointed_lines.erase(line);
-		emit_signal(CACHED_NAME("breakpoint_toggled"), line);
-
-		const int moved_to = line + edited_line_shift;
-		if (moved_to > -1 && moved_to < line_count && is_line_breakpointed(moved_to)) {
-			emit_signal(CACHED_NAME("breakpoint_toggled"), moved_to);
-			breakpointed_lines[moved_to] = true;
-		}
-	}
-}
-
-void CodeEdit::_line_col_changed() {
-	if (!code_completion_active) {
-		return;
-	}
-
-	if (get_caret_line() != code_completion_caret_line || get_caret_column() != code_completion_caret_column) {
-		cancel_code_completion();
-	}
-}
-
-namespace {
-
-struct DefaultBracePair {
-	const char *open_key;
-	const char *close_key;
-};
-
-// A bracket or a quote closes itself when it is typed.
-const DefaultBracePair DEFAULT_BRACE_PAIRS[] = {
-	{ "(", ")" },
-	{ "{", "}" },
-	{ "[", "]" },
-	{ "\"", "\"" },
-	{ "'", "'" },
-};
-
-// A line that ends with one of these opens an indented block.
-const char32_t DEFAULT_INDENT_PREFIXES[] = { U':', U'{', U'[', U'(' };
-
-const char *const DEFAULT_STRING_QUOTES[] = { "\"", "'" };
-
-} // namespace
-
-CodeEdit::CodeEdit() {
-	_install_default_syntax();
-
-	set_layout_direction(LAYOUT_DIRECTION_LTR);
-	set_text_direction(TEXT_DIRECTION_LTR);
-
-	_add_hidden_custom_gutter("main_gutter", member_callable(this, &CodeEdit::_main_gutter_draw_callback));
-	_add_hidden_custom_gutter("line_numbers", member_callable(this, &CodeEdit::_line_number_draw_callback));
-	_add_hidden_custom_gutter("fold_gutter", member_callable(this, &CodeEdit::_fold_gutter_draw_callback));
-
-	_add_symbol_tooltip_timer();
-	add_user_signal(MethodInfo("_fold_line_updated"));
-	_listen_to_own_signals();
-
-	_update_gutter_indexes();
-	// Only the main gutter passes its marks on when two lines are merged.
-	set_gutter_overwritable(main_gutter, true);
-}
-
-void CodeEdit::_install_default_syntax() {
-	for (const char32_t prefix : DEFAULT_INDENT_PREFIXES) {
-		auto_indent_prefixes.insert(prefix);
-	}
-	for (const DefaultBracePair &pair : DEFAULT_BRACE_PAIRS) {
-		add_auto_brace_completion_pair(pair.open_key, pair.close_key);
-	}
-	for (const char *quote : DEFAULT_STRING_QUOTES) {
-		add_string_delimiter(quote, quote, false);
-	}
-}
-
-void CodeEdit::_add_hidden_custom_gutter(const String &in_name, const Callable &in_draw) {
-	const int gutter = get_gutter_count();
-	add_gutter();
-	set_gutter_name(gutter, in_name);
-	set_gutter_draw(gutter, false);
-	set_gutter_type(gutter, GUTTER_TYPE_CUSTOM);
-	set_gutter_custom_draw(gutter, in_draw);
-}
-
-void CodeEdit::_add_symbol_tooltip_timer() {
-	symbol_tooltip_timer = heap_new(Timer);
-	// _apply_project_settings() replaces the wait time with the project setting.
-	symbol_tooltip_timer->set_wait_time(0.5);
-	symbol_tooltip_timer->set_one_shot(true);
-	symbol_tooltip_timer->connect("timeout", member_callable(this, &CodeEdit::_on_symbol_tooltip_timer_timeout));
-	add_child(symbol_tooltip_timer, false, INTERNAL_MODE_FRONT);
-}
-
-void CodeEdit::_listen_to_own_signals() {
-	connect("lines_edited_from", member_callable(this, &CodeEdit::_lines_edited_from));
-	connect("text_set", member_callable(this, &CodeEdit::_text_set));
-	connect(SCENE_NAME(text_changed), member_callable(this, &CodeEdit::_text_changed));
-	connect("caret_changed", member_callable(this, &CodeEdit::_line_col_changed));
-
-	connect("gutter_clicked", member_callable(this, &CodeEdit::_gutter_clicked));
-	connect("gutter_added", member_callable(this, &CodeEdit::_update_gutter_indexes));
-	connect("gutter_removed", member_callable(this, &CodeEdit::_update_gutter_indexes));
-}
-
-CodeEdit::~CodeEdit() {
-	_clear_line_number_text_cache();
 }

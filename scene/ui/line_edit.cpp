@@ -19,6 +19,8 @@
 #include "editor/settings/editor_settings.h"
 #endif
 
+/* The editing session. */
+
 void LineEdit::edit(bool in_hide_focus) {
 	_edit(true, in_hide_focus);
 }
@@ -28,31 +30,37 @@ void LineEdit::_edit(bool in_show_virtual_keyboard, bool in_hide_focus) {
 		return;
 	}
 
+	// A field without focus takes it first, and gaining focus starts the edit.
 	if (!has_focus()) {
 		grab_focus(in_hide_focus);
 		return;
 	}
 
-	if (!editable || editing) {
+	if (editing || !editable) {
 		return;
 	}
 
 	if (select_all_on_focus) {
-		if (Input::get_singleton()->is_mouse_button_pressed(MouseButton::LEFT)) {
-			// Select all when the mouse button is up.
-			pending_select_all_on_focus = true;
-		} else {
-			select_all();
-		}
+		_select_all_for_edit();
 	}
 
 	editing = true;
 	_validate_caret_can_draw();
 
+	// A field that still has to select its text shows the keyboard when the button comes up.
 	if (in_show_virtual_keyboard && !pending_select_all_on_focus) {
 		show_virtual_keyboard();
 	}
 	queue_redraw();
+}
+
+// A click that starts the edit would drop the selection, so the selection waits for the release.
+void LineEdit::_select_all_for_edit() {
+	if (Input::get_singleton()->is_mouse_button_pressed(MouseButton::LEFT)) {
+		pending_select_all_on_focus = true;
+		return;
+	}
+	select_all();
 }
 
 void LineEdit::unedit() {
@@ -66,25 +74,114 @@ void LineEdit::unedit() {
 	apply_ime();
 	set_caret_column(caret_column); // Update scroll_offset.
 
-	if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_VIRTUAL_KEYBOARD) && virtual_keyboard_enabled) {
+	if (_uses_virtual_keyboard()) {
 		DisplaySystem::get_singleton()->virtual_keyboard_hide();
 	}
 
+	// A drag needs the selection until it ends.
 	if (deselect_on_focus_loss_enabled && !selection.drag_attempt) {
 		deselect();
 	}
 }
 
-bool LineEdit::is_editing() const {
-	return editing;
+void LineEdit::set_editable(bool in_editable) {
+	if (editable == in_editable) {
+		return;
+	}
+
+	editable = in_editable;
+	_follow_editable();
+	_validate_caret_can_draw();
+
+	update_minimum_size();
+	queue_accessibility_update();
+	queue_redraw();
 }
 
-void LineEdit::set_keep_editing_on_text_submit(bool in_enabled) {
-	keep_editing_on_text_submit = in_enabled;
+// Locking a field ends its edit. Unlocking a focused field starts one.
+void LineEdit::_follow_editable() {
+	if (!editable && editing) {
+		unedit();
+		emit_signal(CACHED_NAME("editing_toggled"), false);
+	}
+	if (editable && has_focus() && !editing) {
+		edit();
+		emit_signal(CACHED_NAME("editing_toggled"), true);
+	}
 }
 
-bool LineEdit::is_editing_kept_on_text_submit() const {
-	return keep_editing_on_text_submit;
+void LineEdit::_on_focus_enter() {
+	// Moving focus with the arrow keys must not start editing.
+	const Input *input = Input::get_singleton();
+	for (const char *action : { "ui_up", "ui_down", "ui_left", "ui_right" }) {
+		if (input->is_action_pressed(action)) {
+			return;
+		}
+	}
+
+	_edit(virtual_keyboard_show_on_focus);
+	emit_signal(CACHED_NAME("editing_toggled"), true);
+}
+
+void LineEdit::_on_focus_exit() {
+	if (editing) {
+		unedit();
+		emit_signal(CACHED_NAME("editing_toggled"), false);
+		return;
+	}
+	if (deselect_on_focus_loss_enabled && !selection.drag_attempt) {
+		deselect();
+	}
+}
+
+void LineEdit::_set_window_has_focus(bool in_focused) {
+	window_has_focus = in_focused;
+	_validate_caret_can_draw();
+	queue_redraw();
+}
+
+// Ends a drag that began in this field or passed over it.
+void LineEdit::_on_drag_end() {
+	const bool dropped_elsewhere = selection.drag_attempt && is_drag_successful();
+	selection.drag_attempt = false;
+	if (dropped_elsewhere) {
+		_finish_drag_out();
+	}
+
+	drag_action = false;
+	drag_caret_force_displayed = false;
+	queue_redraw();
+}
+
+// Text dragged out of the field moves, unless the drag was a copy.
+void LineEdit::_finish_drag_out() {
+	if (editable && !Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
+		selection_delete();
+	} else if (deselect_on_focus_loss_enabled) {
+		deselect();
+	}
+}
+
+/* The on-screen keyboard and the input method. */
+
+bool LineEdit::_uses_virtual_keyboard() const {
+	return virtual_keyboard_enabled && DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_VIRTUAL_KEYBOARD);
+}
+
+void LineEdit::show_virtual_keyboard() {
+	_update_ime_window_position();
+
+	if (!_uses_virtual_keyboard()) {
+		return;
+	}
+	const int start = selection.enabled ? selection.begin : caret_column;
+	const int end = selection.enabled ? selection.end : -1; // -1 places a caret instead of a selection.
+	DisplaySystem::get_singleton()->virtual_keyboard_show(text, get_global_rect(), DisplaySystemEnums::VirtualKeyboardType(virtual_keyboard_type), max_length, start, end);
+}
+
+void LineEdit::show_emoji_and_symbol_picker() {
+	_update_ime_window_position();
+	DisplaySystem::get_singleton()->show_emoji_and_symbol_picker();
 }
 
 // The window that the IME talks to, or INVALID_WINDOW_ID when there is none or the platform has no IME.
@@ -126,20 +223,17 @@ void LineEdit::_update_ime_window_position() {
 	DisplaySystem::get_singleton()->window_set_ime_rect(rect, window_id);
 }
 
-bool LineEdit::has_ime_text() const {
-	return !ime_text.is_empty();
-}
-
 void LineEdit::cancel_ime() {
-	if (!has_ime_text()) {
-		_close_ime_window();
-		return;
+	const bool was_composing = has_ime_text();
+	if (was_composing) {
+		ime_text = String();
+		ime_selection = Vector2i();
+		alt_code_entry.end();
 	}
-	ime_text = String();
-	ime_selection = Vector2i();
-	alt_code_entry.end();
 	_close_ime_window();
-	_shape();
+	if (was_composing) {
+		_shape();
+	}
 }
 
 void LineEdit::apply_ime() {
@@ -148,193 +242,16 @@ void LineEdit::apply_ime() {
 		return;
 	}
 
+	String composed = ime_text;
 	// An unfinished number is typed as it stands, without the code page table.
 	if (alt_code_entry.is_active()) {
 		const char32_t typed = alt_code_entry.get_number_as_character();
-		cancel_ime();
-		if (typed != 0) {
-			insert_text_at_caret(String::chr(typed));
-		}
-	} else {
-		String insert_ime_text = ime_text;
-		cancel_ime();
-		insert_text_at_caret(insert_ime_text);
-	}
-}
-
-void LineEdit::set_horizontal_alignment(HorizontalAlignment in_alignment) {
-	RETURN_IF_BAD_INDEX((int)in_alignment, 4);
-	if (alignment == in_alignment) {
-		return;
+		composed = typed == 0 ? String() : String::chr(typed);
 	}
 
-	alignment = in_alignment;
-	_shape();
-	queue_redraw();
-}
-
-HorizontalAlignment LineEdit::get_horizontal_alignment() const {
-	return alignment;
-}
-
-void LineEdit::_update_theme_item_cache() {
-	Control::_update_theme_item_cache();
-
-	theme_cache.base_scale = get_theme_default_base_scale();
-}
-
-void LineEdit::_accessibility_action_set_selection(const Variant &in_data_arg) {
-	Dictionary new_selection = in_data_arg;
-	int sel_start_pos = new_selection["start_char"];
-	int sel_end_pos = new_selection["end_char"];
-	select(sel_start_pos, sel_end_pos);
-}
-
-void LineEdit::_accessibility_action_replace_selected(const Variant &in_data_arg) {
-	String new_text = in_data_arg;
-	insert_text_at_caret(new_text);
-}
-
-void LineEdit::_accessibility_action_set_value(const Variant &in_data_arg) {
-	String new_text = in_data_arg;
-	set_text(new_text);
-}
-
-void LineEdit::_accessibility_action_menu(const Variant &in_data_arg) {
-	_popup_context_menu(get_screen_position() + _get_caret_popup_anchor());
-	menu->grab_focus();
-}
-
-String LineEdit::_get_accessibility_name() const {
-	const String &ac_name = Control::_get_accessibility_name();
-	if (!placeholder.is_empty() && ac_name.is_empty()) {
-		return atr(placeholder);
-	} else {
-		return ac_name;
-	}
-}
-
-void LineEdit::_notification(int in_what) {
-	switch (in_what) {
-		case NOTIFICATION_ENTER_STAGE:
-			_follow_editor_caret_settings();
-			break;
-		case NOTIFICATION_EXIT_STAGE:
-		case NOTIFICATION_ACCESSIBILITY_INVALIDATE:
-			accessibility_text_root_element = RID();
-			break;
-		case NOTIFICATION_ACCESSIBILITY_UPDATE:
-			_update_accessibility();
-			break;
-		case NOTIFICATION_RESIZED:
-			_fit_to_width();
-			scroll_offset = 0.0;
-			set_caret_column(get_caret_column());
-			break;
-		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED:
-		case NOTIFICATION_THEME_CHANGED:
-			_shape();
-			queue_redraw();
-			break;
-		case NOTIFICATION_TRANSLATION_CHANGED:
-			placeholder_translated = atr(placeholder);
-			_shape();
-			queue_redraw();
-			break;
-		case NOTIFICATION_WM_WINDOW_FOCUS_IN:
-			_set_window_has_focus(true);
-			break;
-		case NOTIFICATION_WM_WINDOW_FOCUS_OUT:
-			_set_window_has_focus(false);
-			break;
-		case NOTIFICATION_INTERNAL_FRAME:
-			_advance_caret_blink();
-			break;
-		case NOTIFICATION_DRAW:
-			_draw_field();
-			break;
-		case NOTIFICATION_FOCUS_ENTER:
-			_on_focus_enter();
-			break;
-		case NOTIFICATION_FOCUS_EXIT:
-			_on_focus_exit();
-			break;
-		case MainLoop::NOTIFICATION_OS_IME_UPDATE:
-			_on_os_ime_update();
-			break;
-		case NOTIFICATION_DRAG_BEGIN:
-			drag_action = true;
-			break;
-		case NOTIFICATION_DRAG_END:
-			_on_drag_end();
-			break;
-		case NOTIFICATION_MOUSE_EXIT:
-			if (drag_caret_force_displayed) {
-				drag_caret_force_displayed = false;
-				queue_redraw();
-			}
-			break;
-	}
-}
-
-// In the editor, the caret follows the editor settings for as long as the field is in the stage.
-void LineEdit::_follow_editor_caret_settings() {
-#ifdef TOOLS_ENABLED
-	if (!Engine::get_singleton()->is_editor_hint() || is_part_of_edited_scene()) {
-		return;
-	}
-
-	_apply_editor_caret_settings();
-
-	const Callable on_settings_changed = member_callable(this, &LineEdit::_editor_settings_changed);
-	if (!EditorSettings::get_singleton()->is_connected("settings_changed", on_settings_changed)) {
-		EditorSettings::get_singleton()->connect("settings_changed", on_settings_changed);
-	}
-#endif
-}
-
-void LineEdit::_apply_editor_caret_settings() {
-#ifdef TOOLS_ENABLED
-	set_caret_blink_enabled(GET_EDITOR_SETTING("text_editor/appearance/caret/caret_blink"));
-	set_caret_blink_interval(GET_EDITOR_SETTING("text_editor/appearance/caret/caret_blink_interval"));
-#endif
-}
-
-void LineEdit::_set_window_has_focus(bool in_focused) {
-	window_has_focus = in_focused;
-	_validate_caret_can_draw();
-	queue_redraw();
-}
-
-void LineEdit::_advance_caret_blink() {
-	if (!caret_blink_enabled || !caret_can_draw) {
-		return;
-	}
-
-	caret_blink_timer += get_frame_delta();
-	if (caret_blink_timer >= caret_blink_interval) {
-		caret_blink_timer = 0.0;
-		_toggle_draw_caret();
-	}
-}
-
-void LineEdit::_on_focus_enter() {
-	// Moving focus with the arrow keys must not start editing.
-	const Input *input = Input::get_singleton();
-	if (input->is_action_pressed("ui_up") || input->is_action_pressed("ui_down") || input->is_action_pressed("ui_left") || input->is_action_pressed("ui_right")) {
-		return;
-	}
-
-	_edit(virtual_keyboard_show_on_focus);
-	emit_signal(CACHED_NAME("editing_toggled"), true);
-}
-
-void LineEdit::_on_focus_exit() {
-	if (editing) {
-		unedit();
-		emit_signal(CACHED_NAME("editing_toggled"), false);
-	} else if (deselect_on_focus_loss_enabled && !selection.drag_attempt) {
-		deselect();
+	cancel_ime();
+	if (!composed.is_empty()) {
+		insert_text_at_caret(composed);
 	}
 }
 
@@ -343,18 +260,19 @@ void LineEdit::_on_os_ime_update() {
 		return;
 	}
 
-	const String &new_ime_text = DisplaySystem::get_singleton()->ime_get_text();
-	const Vector2i &new_ime_selection = DisplaySystem::get_singleton()->ime_get_selection();
-	if (ime_text == new_ime_text && ime_selection == new_ime_selection) {
-		return;
-	}
+	const String composed = DisplaySystem::get_singleton()->ime_get_text();
+	const Vector2i composed_selection = DisplaySystem::get_singleton()->ime_get_selection();
+	const bool unchanged = ime_text == composed && ime_selection == composed_selection;
 	// A window without focus must not start a composition.
-	if (!window_has_focus && !new_ime_text.is_empty()) {
+	if (unchanged || (!window_has_focus && !composed.is_empty())) {
 		return;
 	}
+	_compose(composed, composed_selection);
+}
 
-	ime_text = new_ime_text;
-	ime_selection = new_ime_selection;
+void LineEdit::_compose(const String &in_composed, const Vector2i &in_selection) {
+	ime_text = in_composed;
+	ime_selection = in_selection;
 
 	if (!ime_text.is_empty()) {
 		selection_delete();
@@ -364,113 +282,12 @@ void LineEdit::_on_os_ime_update() {
 	set_caret_column(caret_column); // Update scroll_offset.
 }
 
-// Ends a drag that began in this field. A successful drag out of the field moves the dragged text, unless it was a copy.
-void LineEdit::_on_drag_end() {
-	if (!is_drag_successful()) {
-		selection.drag_attempt = false;
-	} else if (selection.drag_attempt) {
-		selection.drag_attempt = false;
-		if (is_editable() && !Input::get_singleton()->is_key_pressed(Key::CMD_OR_CTRL)) {
-			selection_delete();
-		} else if (deselect_on_focus_loss_enabled) {
-			deselect();
-		}
-	}
-
-	drag_action = false;
-	drag_caret_force_displayed = false;
-	queue_redraw();
-}
-
-void LineEdit::set_caret_mid_grapheme_enabled(const bool in_enabled) {
-	caret_mid_grapheme_enabled = in_enabled;
-}
-
-bool LineEdit::is_caret_mid_grapheme_enabled() const {
-	return caret_mid_grapheme_enabled;
-}
-
-bool LineEdit::is_caret_blink_enabled() const {
-	return caret_blink_enabled;
-}
-
-void LineEdit::set_caret_blink_enabled(const bool in_enabled) {
-	if (caret_blink_enabled == in_enabled) {
-		return;
-	}
-
-	caret_blink_enabled = in_enabled;
-	set_internal_frame_enabled(in_enabled);
-
-	draw_caret = !caret_blink_enabled;
-	if (caret_blink_enabled) {
-		caret_blink_timer = 0.0;
-	}
-	queue_redraw();
-
-	notify_property_list_changed();
-}
-
-bool LineEdit::is_caret_force_displayed() const {
-	return caret_force_displayed;
-}
-
-void LineEdit::set_caret_force_displayed(const bool in_enabled) {
-	if (caret_force_displayed == in_enabled) {
-		return;
-	}
-
-	caret_force_displayed = in_enabled;
-	_validate_caret_can_draw();
-
-	queue_redraw();
-}
-
-float LineEdit::get_caret_blink_interval() const {
-	return caret_blink_interval;
-}
-
-void LineEdit::set_caret_blink_interval(const float in_interval) {
-	RETURN_IF(in_interval <= 0);
-	caret_blink_interval = in_interval;
-}
-
-void LineEdit::_reset_caret_blink_timer() {
-	if (caret_blink_enabled) {
-		draw_caret = true;
-		if (caret_can_draw) {
-			caret_blink_timer = 0.0;
-			queue_redraw();
-		}
-	}
-}
-
-void LineEdit::_toggle_draw_caret() {
-	draw_caret = !draw_caret;
-	if (is_visible_in_stage() && caret_can_draw) {
-		queue_redraw();
-	}
-}
-
-void LineEdit::_validate_caret_can_draw() {
-	if (caret_blink_enabled) {
-		draw_caret = true;
-		caret_blink_timer = 0.0;
-	}
-	caret_can_draw = (caret_force_displayed && !is_part_of_edited_scene()) || (editing && (window_has_focus || (menu && menu->has_focus())) && has_focus());
-}
+/* Replacing the whole text. */
 
 void LineEdit::_set_text(String in_text, bool in_emit_signal) {
-	clear_internal();
-
-	String previous_text = get_text();
-	insert_text_at_caret(in_text);
-
-	if (get_text() != previous_text) {
-		_create_undo_state();
-		if (in_emit_signal) {
-			_text_changed();
-		}
+	_replace_text(in_text);
+	if (in_emit_signal && !text.is_empty()) {
+		_text_changed();
 	}
 
 	queue_redraw();
@@ -483,126 +300,54 @@ void LineEdit::set_text(String in_text) {
 }
 
 void LineEdit::set_text_with_selection(const String &in_text) {
-	Selection selection_copy = selection;
+	const Selection kept = selection;
+	_replace_text(in_text);
 
+	const int length = text.length();
+	selection = kept;
+	selection.begin = MIN(kept.begin, length);
+	selection.end = MIN(kept.end, length);
+	selection.start_column = MIN(kept.start_column, length);
+
+	queue_redraw();
+}
+
+// Replaces the whole content and starts a new history from it.
+void LineEdit::_replace_text(const String &in_text) {
 	clear_internal();
-
-	String previous_text = get_text();
 	insert_text_at_caret(in_text);
-
-	if (get_text() != previous_text) {
+	if (!text.is_empty()) {
 		_create_undo_state();
 	}
-
-	int tlen = text.length();
-	selection = selection_copy;
-	selection.begin = MIN(selection.begin, tlen);
-	selection.end = MIN(selection.end, tlen);
-	selection.start_column = MIN(selection.start_column, tlen);
-
-	queue_redraw();
 }
 
-void LineEdit::set_text_direction(Control::TextDirection in_text_direction) {
-	RETURN_IF((int)in_text_direction < -1 || (int)in_text_direction > 3);
-	if (text_direction != in_text_direction) {
-		text_direction = in_text_direction;
-		if (text_direction != TEXT_DIRECTION_AUTO && text_direction != TEXT_DIRECTION_INHERITED) {
-			input_direction = text_direction;
-		}
-		_shape();
-
-		if (menu_dir) {
-			menu_dir->set_item_checked(menu_dir->get_item_index(MENU_DIR_INHERITED), text_direction == TEXT_DIRECTION_INHERITED);
-			menu_dir->set_item_checked(menu_dir->get_item_index(MENU_DIR_AUTO), text_direction == TEXT_DIRECTION_AUTO);
-			menu_dir->set_item_checked(menu_dir->get_item_index(MENU_DIR_LTR), text_direction == TEXT_DIRECTION_LTR);
-			menu_dir->set_item_checked(menu_dir->get_item_index(MENU_DIR_RTL), text_direction == TEXT_DIRECTION_RTL);
-		}
-		queue_redraw();
-	}
-}
-
-Control::TextDirection LineEdit::get_text_direction() const {
-	return text_direction;
-}
-
-void LineEdit::set_language(const String &in_language) {
-	if (language != in_language) {
-		language = in_language;
-		_shape();
-		queue_redraw();
-	}
-}
-
-String LineEdit::get_language() const {
-	return language;
-}
-
-void LineEdit::set_draw_control_chars(bool in_draw_control_chars) {
-	if (draw_control_chars != in_draw_control_chars) {
-		draw_control_chars = in_draw_control_chars;
-		if (menu && menu->get_item_index(MENU_DISPLAY_UCC) >= 0) {
-			menu->set_item_checked(menu->get_item_index(MENU_DISPLAY_UCC), draw_control_chars);
-		}
-		_shape();
-		queue_redraw();
-	}
-}
-
-bool LineEdit::get_draw_control_chars() const {
-	return draw_control_chars;
-}
-
-void LineEdit::set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser) {
-	if (st_parser != in_parser) {
-		st_parser = in_parser;
-		_shape();
-		queue_redraw();
-	}
-}
-
-TextSystem::StructuredTextParser LineEdit::get_structured_text_bidi_override() const {
-	return st_parser;
-}
-
-void LineEdit::set_structured_text_bidi_override_options(const Array &in_args) {
-	st_args = Array(in_args);
-	_shape();
-	queue_redraw();
-}
-
-Array LineEdit::get_structured_text_bidi_override_options() const {
-	return Array(st_args);
+void LineEdit::clear_internal() {
+	deselect();
+	_clear_undo_stack();
+	caret_column = 0;
+	scroll_offset = 0.0;
+	text = "";
+	_reshape_and_redraw();
 }
 
 void LineEdit::clear() {
-	bool was_empty = text.is_empty();
+	const bool had_text = !text.is_empty();
 	clear_internal();
 	_clear_redo();
-	if (!was_empty) {
+	if (had_text) {
 		_emit_text_change();
 	}
 
-	// This should reset virtual keyboard state if needed.
+	// The on-screen keyboard holds its own copy of the text.
 	if (editing) {
 		show_virtual_keyboard();
 	}
 }
 
-void LineEdit::show_virtual_keyboard() {
-	_update_ime_window_position();
-
-	if (DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_VIRTUAL_KEYBOARD) && virtual_keyboard_enabled) {
-		if (selection.enabled) {
-			DisplaySystem::get_singleton()->virtual_keyboard_show(text, get_global_rect(), DisplaySystemEnums::VirtualKeyboardType(virtual_keyboard_type), max_length, selection.begin, selection.end);
-		} else {
-			DisplaySystem::get_singleton()->virtual_keyboard_show(text, get_global_rect(), DisplaySystemEnums::VirtualKeyboardType(virtual_keyboard_type), max_length, caret_column);
-		}
-	}
-}
-
-String LineEdit::get_text() const {
-	return text;
+void LineEdit::set_max_length(int in_max_length) {
+	RETURN_IF(in_max_length < 0);
+	max_length = in_max_length;
+	set_text(text);
 }
 
 void LineEdit::set_placeholder(String in_text) {
@@ -612,367 +357,70 @@ void LineEdit::set_placeholder(String in_text) {
 
 	placeholder = in_text;
 	placeholder_translated = atr(placeholder);
-	_shape();
-	queue_redraw();
+	_reshape_and_redraw();
 	update_configuration_warnings();
 }
 
-String LineEdit::get_placeholder() const {
-	return placeholder;
-}
+/* Shaping the text. */
 
-int LineEdit::get_caret_column() const {
-	return caret_column;
-}
-
-int LineEdit::get_next_composite_character_column(int in_column) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_column, text.length() + 1, -1);
-	if (in_column == text.length()) {
-		return in_column;
-	} else {
-		return TS->shaped_text_next_character_pos(text_rid, in_column);
+void LineEdit::set_horizontal_alignment(HorizontalAlignment in_alignment) {
+	RETURN_IF_BAD_INDEX((int)in_alignment, 4);
+	if (alignment == in_alignment) {
+		return;
 	}
+
+	alignment = in_alignment;
+	_reshape_and_redraw();
 }
 
-int LineEdit::get_previous_composite_character_column(int in_column) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_column, text.length() + 1, -1);
-	if (in_column == 0) {
-		return 0;
-	} else {
-		return TS->shaped_text_prev_character_pos(text_rid, in_column);
+void LineEdit::set_text_direction(Control::TextDirection in_text_direction) {
+	RETURN_IF((int)in_text_direction < -1 || (int)in_text_direction > 3);
+	if (text_direction == in_text_direction) {
+		return;
 	}
-}
 
-void LineEdit::set_scroll_offset(float in_pos_arg) {
-	scroll_offset = in_pos_arg;
-	if (scroll_offset < 0.0) {
-		scroll_offset = 0.0;
+	text_direction = in_text_direction;
+	if (text_direction != TEXT_DIRECTION_AUTO && text_direction != TEXT_DIRECTION_INHERITED) {
+		input_direction = text_direction;
 	}
-}
-
-float LineEdit::get_scroll_offset() const {
-	return scroll_offset;
-}
-
-void LineEdit::clear_internal() {
-	deselect();
-	_clear_undo_stack();
-	caret_column = 0;
-	scroll_offset = 0.0;
-	undo_text = "";
-	text = "";
 	_shape();
+	_check_direction_items();
 	queue_redraw();
 }
 
-void LineEdit::set_max_length(int in_max_length) {
-	RETURN_IF(in_max_length < 0);
-	max_length = in_max_length;
-	set_text(text);
-}
-
-int LineEdit::get_max_length() const {
-	return max_length;
-}
-
-void LineEdit::set_editable(bool in_editable) {
-	if (editable == in_editable) {
+void LineEdit::set_language(const String &in_language) {
+	if (language == in_language) {
 		return;
 	}
-
-	editable = in_editable;
-
-	if (!editable && editing) {
-		unedit();
-		emit_signal(CACHED_NAME("editing_toggled"), false);
-	}
-
-	if (editable && has_focus() && !editing) {
-		edit();
-		emit_signal(CACHED_NAME("editing_toggled"), true);
-	}
-
-	_validate_caret_can_draw();
-
-	update_minimum_size();
-	queue_accessibility_update();
-	queue_redraw();
+	language = in_language;
+	_reshape_and_redraw();
 }
 
-bool LineEdit::is_editable() const {
-	return editable;
-}
-
-void LineEdit::set_secret(bool in_secret) {
-	if (pass == in_secret) {
+void LineEdit::set_draw_control_chars(bool in_draw_control_chars) {
+	if (draw_control_chars == in_draw_control_chars) {
 		return;
 	}
-
-	pass = in_secret;
-	_shape();
-	set_caret_column(caret_column); // Update scroll_offset.
-	queue_redraw();
+	draw_control_chars = in_draw_control_chars;
+	_check_control_chars_item();
+	_reshape_and_redraw();
 }
 
-bool LineEdit::is_secret() const {
-	return pass;
-}
-
-void LineEdit::set_secret_character(const String &in_string_arg) {
-	String c = in_string_arg;
-	if (c.length() > 1) {
-		PRINT_WARNING("Secret character must be exactly one character long (" + itos(c.length()) + " characters given).");
-		c = c.left(1);
-	}
-	if (secret_character == c) {
-		return;
-	}
-	secret_character = c;
-	_shape();
-	set_caret_column(caret_column); // Update scroll_offset.
-	queue_redraw();
-}
-
-String LineEdit::get_secret_character() const {
-	return secret_character;
-}
-
-bool LineEdit::is_text_field() const {
-	return true;
-}
-
-void LineEdit::set_context_menu_enabled(bool in_enable) {
-	context_menu_enabled = in_enable;
-}
-
-bool LineEdit::is_context_menu_enabled() {
-	return context_menu_enabled;
-}
-
-void LineEdit::show_emoji_and_symbol_picker() {
-	_update_ime_window_position();
-	DisplaySystem::get_singleton()->show_emoji_and_symbol_picker();
-}
-
-void LineEdit::set_emoji_menu_enabled(bool in_enabled) {
-	if (emoji_menu_enabled != in_enabled) {
-		emoji_menu_enabled = in_enabled;
+void LineEdit::set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser) {
+	if (st_parser != in_parser) {
+		st_parser = in_parser;
+		_reshape_and_redraw();
 	}
 }
 
-bool LineEdit::is_emoji_menu_enabled() const {
-	return emoji_menu_enabled;
-}
-
-void LineEdit::set_backspace_deletes_composite_character_enabled(bool in_enabled) {
-	backspace_deletes_composite_character_enabled = in_enabled;
-}
-
-bool LineEdit::is_backspace_deletes_composite_character_enabled() const {
-	return backspace_deletes_composite_character_enabled;
-}
-
-void LineEdit::_editor_settings_changed() {
-#ifdef TOOLS_ENABLED
-	if (!EditorSettings::get_singleton()->check_changed_settings_in_group("text_editor/appearance/caret")) {
-		return;
-	}
-	set_caret_blink_enabled(GET_EDITOR_SETTING("text_editor/appearance/caret/caret_blink"));
-	set_caret_blink_interval(GET_EDITOR_SETTING("text_editor/appearance/caret/caret_blink_interval"));
-#endif
+void LineEdit::set_structured_text_bidi_override_options(const Array &in_args) {
+	st_args = in_args;
+	_reshape_and_redraw();
 }
 
 void LineEdit::set_expand_to_text_length_enabled(bool in_enabled) {
 	expand_to_text_length = in_enabled;
 	update_minimum_size();
 	set_caret_column(caret_column);
-}
-
-bool LineEdit::is_expand_to_text_length_enabled() const {
-	return expand_to_text_length;
-}
-
-void LineEdit::set_clear_button_enabled(bool in_enabled) {
-	if (clear_button_enabled == in_enabled) {
-		return;
-	}
-	clear_button_enabled = in_enabled;
-	_fit_to_width();
-	update_minimum_size();
-	queue_redraw();
-}
-
-bool LineEdit::is_clear_button_enabled() const {
-	return clear_button_enabled;
-}
-
-void LineEdit::set_shortcut_keys_enabled(bool in_enabled) {
-	shortcut_keys_enabled = in_enabled;
-}
-
-bool LineEdit::is_shortcut_keys_enabled() const {
-	return shortcut_keys_enabled;
-}
-
-void LineEdit::set_virtual_keyboard_enabled(bool in_enable) {
-	virtual_keyboard_enabled = in_enable;
-}
-
-bool LineEdit::is_virtual_keyboard_enabled() const {
-	return virtual_keyboard_enabled;
-}
-
-void LineEdit::set_virtual_keyboard_show_on_focus(bool in_show_on_focus) {
-	virtual_keyboard_show_on_focus = in_show_on_focus;
-}
-
-bool LineEdit::get_virtual_keyboard_show_on_focus() const {
-	return virtual_keyboard_show_on_focus;
-}
-
-void LineEdit::set_virtual_keyboard_type(VirtualKeyboardType in_type_arg) {
-	virtual_keyboard_type = in_type_arg;
-}
-
-LineEdit::VirtualKeyboardType LineEdit::get_virtual_keyboard_type() const {
-	return virtual_keyboard_type;
-}
-
-void LineEdit::set_middle_mouse_paste_enabled(bool in_enabled) {
-	middle_mouse_paste_enabled = in_enabled;
-}
-
-bool LineEdit::is_middle_mouse_paste_enabled() const {
-	return middle_mouse_paste_enabled;
-}
-
-void LineEdit::set_selecting_enabled(bool in_enabled) {
-	if (selecting_enabled == in_enabled) {
-		return;
-	}
-
-	selecting_enabled = in_enabled;
-
-	if (!selecting_enabled) {
-		deselect();
-	}
-}
-
-bool LineEdit::is_selecting_enabled() const {
-	return selecting_enabled;
-}
-
-void LineEdit::set_deselect_on_focus_loss_enabled(const bool in_enabled) {
-	if (deselect_on_focus_loss_enabled == in_enabled) {
-		return;
-	}
-
-	deselect_on_focus_loss_enabled = in_enabled;
-	if (in_enabled && selection.enabled && !has_focus()) {
-		deselect();
-	}
-}
-
-bool LineEdit::is_deselect_on_focus_loss_enabled() const {
-	return deselect_on_focus_loss_enabled;
-}
-
-void LineEdit::set_drag_and_drop_selection_enabled(const bool in_enabled) {
-	drag_and_drop_selection_enabled = in_enabled;
-}
-
-bool LineEdit::is_drag_and_drop_selection_enabled() const {
-	return drag_and_drop_selection_enabled;
-}
-
-void LineEdit::_texture_changed() {
-	_fit_to_width();
-	update_minimum_size();
-	queue_redraw();
-}
-
-void LineEdit::set_right_icon(const Ref<Texture2D> &in_icon) {
-	if (right_icon == in_icon) {
-		return;
-	}
-
-	if (right_icon.is_valid()) {
-		right_icon->disconnect_changed(member_callable(this, &LineEdit::_texture_changed));
-	}
-
-	right_icon = in_icon;
-
-	if (right_icon.is_valid()) {
-		right_icon->connect_changed(member_callable(this, &LineEdit::_texture_changed));
-	}
-
-	_fit_to_width();
-	update_minimum_size();
-	queue_redraw();
-}
-
-Ref<Texture2D> LineEdit::get_right_icon() {
-	return right_icon;
-}
-
-void LineEdit::set_icon_expand_mode(ExpandMode in_mode) {
-	if (icon_expand_mode == in_mode) {
-		return;
-	}
-
-	icon_expand_mode = in_mode;
-	queue_redraw();
-	update_minimum_size();
-	notify_property_list_changed();
-}
-
-LineEdit::ExpandMode LineEdit::get_icon_expand_mode() const {
-	return icon_expand_mode;
-}
-
-void LineEdit::set_right_icon_scale(float in_scale) {
-	if (right_icon_scale == in_scale) {
-		return;
-	}
-
-	right_icon_scale = in_scale;
-	queue_redraw();
-	update_minimum_size();
-}
-
-float LineEdit::get_right_icon_scale() const {
-	return right_icon_scale;
-}
-
-void LineEdit::set_flat(bool in_enabled) {
-	if (flat != in_enabled) {
-		flat = in_enabled;
-		queue_redraw();
-	}
-}
-
-bool LineEdit::is_flat() const {
-	return flat;
-}
-
-void LineEdit::set_select_all_on_focus(bool in_enabled) {
-	select_all_on_focus = in_enabled;
-}
-
-bool LineEdit::is_select_all_on_focus() const {
-	return select_all_on_focus;
-}
-
-void LineEdit::clear_pending_select_all_on_focus() {
-	pending_select_all_on_focus = false;
-}
-
-PackedStringArray LineEdit::get_configuration_warnings() const {
-	PackedStringArray warnings = Control::get_configuration_warnings();
-	if (secret_character.length() > 1) {
-		warnings.push_back("Secret Character property supports only one character. Extra characters will be ignored.");
-	}
-	return warnings;
 }
 
 // The text as it is shaped: the placeholder for an empty field, bullets for a secret, and the
@@ -1029,6 +477,346 @@ void LineEdit::_shape() {
 	queue_accessibility_update();
 }
 
+void LineEdit::_reshape_and_redraw() {
+	_shape();
+	queue_redraw();
+}
+
+/* Secrets. */
+
+void LineEdit::set_secret(bool in_secret) {
+	if (pass == in_secret) {
+		return;
+	}
+
+	pass = in_secret;
+	_reshape_and_redraw();
+	set_caret_column(caret_column); // Update scroll_offset.
+}
+
+void LineEdit::set_secret_character(const String &in_string_arg) {
+	if (in_string_arg.length() > 1) {
+		PRINT_WARNING("Secret character must be exactly one character long (" + itos(in_string_arg.length()) + " characters given).");
+	}
+	const String bullet = in_string_arg.left(1);
+	if (secret_character == bullet) {
+		return;
+	}
+	secret_character = bullet;
+	_reshape_and_redraw();
+	set_caret_column(caret_column); // Update scroll_offset.
+}
+
+/* The next and previous positions that keep composite characters whole. */
+
+int LineEdit::get_next_composite_character_column(int in_column) const {
+	RETURN_VALUE_IF_BAD_INDEX(in_column, text.length() + 1, -1);
+	if (in_column == text.length()) {
+		return in_column;
+	}
+	return TS->shaped_text_next_character_pos(text_rid, in_column);
+}
+
+int LineEdit::get_previous_composite_character_column(int in_column) const {
+	RETURN_VALUE_IF_BAD_INDEX(in_column, text.length() + 1, -1);
+	if (in_column == 0) {
+		return 0;
+	}
+	return TS->shaped_text_prev_character_pos(text_rid, in_column);
+}
+
+/* The caret. */
+
+void LineEdit::set_caret_blink_enabled(const bool in_enabled) {
+	if (caret_blink_enabled == in_enabled) {
+		return;
+	}
+
+	caret_blink_enabled = in_enabled;
+	// A steady caret is always drawn. A blinking one waits for the first toggle.
+	draw_caret = !in_enabled;
+	if (in_enabled) {
+		caret_blink_timer = 0.0;
+	}
+	set_internal_frame_enabled(in_enabled);
+	queue_redraw();
+
+	notify_property_list_changed();
+}
+
+void LineEdit::set_caret_blink_interval(const float in_interval) {
+	RETURN_IF(in_interval <= 0);
+	caret_blink_interval = in_interval;
+}
+
+void LineEdit::set_caret_force_displayed(const bool in_enabled) {
+	if (caret_force_displayed != in_enabled) {
+		caret_force_displayed = in_enabled;
+		_validate_caret_can_draw();
+		queue_redraw();
+	}
+}
+
+void LineEdit::_advance_caret_blink() {
+	if (!caret_blink_enabled || !caret_can_draw) {
+		return;
+	}
+
+	caret_blink_timer += get_frame_delta();
+	if (caret_blink_timer >= caret_blink_interval) {
+		caret_blink_timer = 0.0;
+		draw_caret = !draw_caret;
+		if (is_visible_in_stage()) {
+			queue_redraw();
+		}
+	}
+}
+
+// Shows a blinking caret at once after input.
+void LineEdit::_reset_caret_blink_timer() {
+	if (!caret_blink_enabled) {
+		return;
+	}
+	draw_caret = true;
+	if (caret_can_draw) {
+		caret_blink_timer = 0.0;
+		queue_redraw();
+	}
+}
+
+void LineEdit::_validate_caret_can_draw() {
+	if (caret_blink_enabled) {
+		draw_caret = true;
+		caret_blink_timer = 0.0;
+	}
+	const bool forced = caret_force_displayed && !is_part_of_edited_scene();
+	const bool typing = editing && (window_has_focus || (menu && menu->has_focus())) && has_focus();
+	caret_can_draw = forced || typing;
+}
+
+// In the editor, the caret follows the editor settings for as long as the field is in the stage.
+void LineEdit::_follow_editor_caret_settings() {
+#ifdef TOOLS_ENABLED
+	if (!Engine::get_singleton()->is_editor_hint() || is_part_of_edited_scene()) {
+		return;
+	}
+
+	_apply_editor_caret_settings();
+
+	const Callable on_settings_changed = member_callable(this, &LineEdit::_editor_settings_changed);
+	if (!EditorSettings::get_singleton()->is_connected("settings_changed", on_settings_changed)) {
+		EditorSettings::get_singleton()->connect("settings_changed", on_settings_changed);
+	}
+#endif
+}
+
+void LineEdit::_apply_editor_caret_settings() {
+#ifdef TOOLS_ENABLED
+	set_caret_blink_enabled(GET_EDITOR_SETTING("text_editor/appearance/caret/caret_blink"));
+	set_caret_blink_interval(GET_EDITOR_SETTING("text_editor/appearance/caret/caret_blink_interval"));
+#endif
+}
+
+void LineEdit::_editor_settings_changed() {
+#ifdef TOOLS_ENABLED
+	if (EditorSettings::get_singleton()->check_changed_settings_in_group("text_editor/appearance/caret")) {
+		_apply_editor_caret_settings();
+	}
+#endif
+}
+
+/* Selecting. */
+
+void LineEdit::set_selecting_enabled(bool in_enabled) {
+	if (selecting_enabled == in_enabled) {
+		return;
+	}
+
+	selecting_enabled = in_enabled;
+	if (!in_enabled) {
+		deselect();
+	}
+}
+
+void LineEdit::set_deselect_on_focus_loss_enabled(const bool in_enabled) {
+	if (deselect_on_focus_loss_enabled == in_enabled) {
+		return;
+	}
+
+	deselect_on_focus_loss_enabled = in_enabled;
+	if (in_enabled && selection.enabled && !has_focus()) {
+		deselect();
+	}
+}
+
+/* The frame, the right icon and the clear button. */
+
+void LineEdit::set_flat(bool in_enabled) {
+	if (flat != in_enabled) {
+		flat = in_enabled;
+		queue_redraw();
+	}
+}
+
+void LineEdit::set_right_icon(const Ref<Texture2D> &in_icon) {
+	if (right_icon == in_icon) {
+		return;
+	}
+
+	const Callable on_changed = member_callable(this, &LineEdit::_texture_changed);
+	if (right_icon.is_valid()) {
+		right_icon->disconnect_changed(on_changed);
+	}
+	right_icon = in_icon;
+	if (right_icon.is_valid()) {
+		right_icon->connect_changed(on_changed);
+	}
+
+	_texture_changed();
+}
+
+void LineEdit::_texture_changed() {
+	_fit_to_width();
+	update_minimum_size();
+	queue_redraw();
+}
+
+void LineEdit::set_icon_expand_mode(ExpandMode in_mode) {
+	if (icon_expand_mode == in_mode) {
+		return;
+	}
+
+	icon_expand_mode = in_mode;
+	queue_redraw();
+	update_minimum_size();
+	notify_property_list_changed();
+}
+
+void LineEdit::set_right_icon_scale(float in_scale) {
+	if (right_icon_scale != in_scale) {
+		right_icon_scale = in_scale;
+		queue_redraw();
+		update_minimum_size();
+	}
+}
+
+void LineEdit::set_clear_button_enabled(bool in_enabled) {
+	if (clear_button_enabled == in_enabled) {
+		return;
+	}
+	clear_button_enabled = in_enabled;
+	_texture_changed();
+}
+
+/* Accessibility actions. */
+
+void LineEdit::_accessibility_action_set_selection(const Variant &in_data_arg) {
+	Dictionary range = in_data_arg;
+	const int from = range["start_char"];
+	const int to = range["end_char"];
+	select(from, to);
+}
+
+void LineEdit::_accessibility_action_replace_selected(const Variant &in_data_arg) {
+	insert_text_at_caret(in_data_arg);
+}
+
+void LineEdit::_accessibility_action_set_value(const Variant &in_data_arg) {
+	set_text(in_data_arg);
+}
+
+void LineEdit::_accessibility_action_menu(const Variant &in_data_arg) {
+	_popup_context_menu(get_screen_position() + _get_caret_popup_anchor());
+	menu->grab_focus();
+}
+
+// An unnamed field is announced by its placeholder.
+String LineEdit::_get_accessibility_name() const {
+	const String name = Control::_get_accessibility_name();
+	if (name.is_empty() && !placeholder.is_empty()) {
+		return atr(placeholder);
+	}
+	return name;
+}
+
+/* Engine callbacks. */
+
+void LineEdit::_notification(int in_what) {
+	switch (in_what) {
+		case NOTIFICATION_DRAW:
+			_draw_field();
+			break;
+		case NOTIFICATION_RESIZED:
+			_on_resized();
+			break;
+		case NOTIFICATION_TRANSLATION_CHANGED:
+			placeholder_translated = atr(placeholder);
+			[[fallthrough]];
+		case NOTIFICATION_LAYOUT_DIRECTION_CHANGED:
+		case NOTIFICATION_THEME_CHANGED:
+			_reshape_and_redraw();
+			break;
+		case NOTIFICATION_ACCESSIBILITY_UPDATE:
+			_update_accessibility();
+			break;
+		case NOTIFICATION_EXIT_STAGE:
+		case NOTIFICATION_ACCESSIBILITY_INVALIDATE:
+			accessibility_text_root_element = RID();
+			break;
+		case NOTIFICATION_ENTER_STAGE:
+			_follow_editor_caret_settings();
+			break;
+		case NOTIFICATION_INTERNAL_FRAME:
+			_advance_caret_blink();
+			break;
+		case NOTIFICATION_FOCUS_ENTER:
+			_on_focus_enter();
+			break;
+		case NOTIFICATION_FOCUS_EXIT:
+			_on_focus_exit();
+			break;
+		case NOTIFICATION_WM_WINDOW_FOCUS_IN:
+			_set_window_has_focus(true);
+			break;
+		case NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			_set_window_has_focus(false);
+			break;
+		case MainLoop::NOTIFICATION_OS_IME_UPDATE:
+			_on_os_ime_update();
+			break;
+		case NOTIFICATION_DRAG_BEGIN:
+			drag_action = true;
+			break;
+		case NOTIFICATION_DRAG_END:
+			_on_drag_end();
+			break;
+		case NOTIFICATION_MOUSE_EXIT:
+			_hide_drop_caret();
+			break;
+	}
+}
+
+// The scroll position belongs to the old width.
+void LineEdit::_on_resized() {
+	_fit_to_width();
+	scroll_offset = 0.0;
+	set_caret_column(caret_column);
+}
+
+void LineEdit::_hide_drop_caret() {
+	if (!drag_caret_force_displayed) {
+		return;
+	}
+	drag_caret_force_displayed = false;
+	queue_redraw();
+}
+
+void LineEdit::_update_theme_item_cache() {
+	Control::_update_theme_item_cache();
+
+	theme_cache.base_scale = get_theme_default_base_scale();
+}
+
 void LineEdit::_validate_property(PropertyInfo &in_property) const {
 	if (!Engine::get_singleton()->is_editor_hint()) {
 		return;
@@ -1040,7 +828,28 @@ void LineEdit::_validate_property(PropertyInfo &in_property) const {
 	}
 }
 
+PackedStringArray LineEdit::get_configuration_warnings() const {
+	PackedStringArray warnings = Control::get_configuration_warnings();
+	if (secret_character.length() > 1) {
+		warnings.push_back("Secret Character property supports only one character. Extra characters will be ignored.");
+	}
+	return warnings;
+}
+
+/* Registration. The order here is the order scripts and the inspector list the members in. */
+
 void LineEdit::register_members() {
+	_register_text_methods();
+	_register_caret_methods();
+	_register_option_methods();
+	_register_enums_and_signals();
+	_register_properties();
+	_register_theme_items();
+
+	ADD_CLASS_DEPENDENCY("PopupMenu");
+}
+
+void LineEdit::_register_text_methods() {
 	// Private exposed API.
 	ClassRegistry::bind_method(D_METHOD("_set_text", "text", "emit_signal"), &LineEdit::_set_text, DEFVAL(false));
 
@@ -1081,6 +890,9 @@ void LineEdit::register_members() {
 	ClassRegistry::bind_method(D_METHOD("get_structured_text_bidi_override_options"), &LineEdit::get_structured_text_bidi_override_options);
 	ClassRegistry::bind_method(D_METHOD("set_placeholder", "text"), &LineEdit::set_placeholder);
 	ClassRegistry::bind_method(D_METHOD("get_placeholder"), &LineEdit::get_placeholder);
+}
+
+void LineEdit::_register_caret_methods() {
 	ClassRegistry::bind_method(D_METHOD("set_caret_column", "position"), &LineEdit::set_caret_column);
 	ClassRegistry::bind_method(D_METHOD("get_caret_column"), &LineEdit::get_caret_column);
 	ClassRegistry::bind_method(D_METHOD("get_next_composite_character_column", "column"), &LineEdit::get_next_composite_character_column);
@@ -1107,6 +919,9 @@ void LineEdit::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_secret"), &LineEdit::is_secret);
 	ClassRegistry::bind_method(D_METHOD("set_secret_character", "character"), &LineEdit::set_secret_character);
 	ClassRegistry::bind_method(D_METHOD("get_secret_character"), &LineEdit::get_secret_character);
+}
+
+void LineEdit::_register_option_methods() {
 	ClassRegistry::bind_method(D_METHOD("menu_option", "option"), &LineEdit::menu_option);
 	// Builds without the advanced GUI leave out PopupMenu, so this getter goes too.
 #ifndef ADVANCED_GUI_DISABLED
@@ -1147,7 +962,9 @@ void LineEdit::register_members() {
 	ClassRegistry::bind_method(D_METHOD("is_flat"), &LineEdit::is_flat);
 	ClassRegistry::bind_method(D_METHOD("set_select_all_on_focus", "enabled"), &LineEdit::set_select_all_on_focus);
 	ClassRegistry::bind_method(D_METHOD("is_select_all_on_focus"), &LineEdit::is_select_all_on_focus);
+}
 
+void LineEdit::_register_enums_and_signals() {
 	ADD_SIGNAL(MethodInfo("text_changed", PropertyInfo(Variant::STRING, "new_text")));
 	ADD_SIGNAL(MethodInfo("text_change_rejected", PropertyInfo(Variant::STRING, "rejected_substring")));
 	ADD_SIGNAL(MethodInfo("text_submitted", PropertyInfo(Variant::STRING, "new_text")));
@@ -1198,7 +1015,9 @@ void LineEdit::register_members() {
 	BIND_ENUM_VALUE(EXPAND_MODE_ORIGINAL_SIZE);
 	BIND_ENUM_VALUE(EXPAND_MODE_FIT_TO_TEXT);
 	BIND_ENUM_VALUE(EXPAND_MODE_FIT_TO_LINE_EDIT);
+}
 
+void LineEdit::_register_properties() {
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "text"), "set_text", "get_text");
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "placeholder_text"), "set_placeholder", "get_placeholder");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "alignment", PROPERTY_HINT_ENUM, "Left,Center,Right,Fill"), "set_horizontal_alignment", "get_horizontal_alignment");
@@ -1245,7 +1064,9 @@ void LineEdit::register_members() {
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "right_icon", PROPERTY_HINT_RESOURCE_TYPE, Texture2D::get_static_class_name()), "set_right_icon", "get_right_icon");
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "icon_expand_mode", PROPERTY_HINT_ENUM, "Original,Fit to Text,Fit to LineEdit"), "set_icon_expand_mode", "get_icon_expand_mode");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "right_icon_scale", PROPERTY_HINT_RANGE, "0.1,1.0,0.01"), "set_right_icon_scale", "get_right_icon_scale");
+}
 
+void LineEdit::_register_theme_items() {
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, LineEdit, normal);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, LineEdit, read_only);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_STYLEBOX, LineEdit, focus);
@@ -1273,25 +1094,20 @@ void LineEdit::register_members() {
 	BIND_THEME_ITEM(Theme::DATA_TYPE_SOUND, LineEdit, text_submitted_sound);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_SOUND, LineEdit, text_changed_sound);
 	BIND_THEME_ITEM(Theme::DATA_TYPE_SOUND, LineEdit, text_change_rejected_sound);
-
-	ADD_CLASS_DEPENDENCY("PopupMenu");
 }
 
 LineEdit::LineEdit(const String &in_placeholder) {
-	text_rid = TS->create_shaped_text();
-	_create_undo_state();
-
-	deselect();
 	set_focus_mode(FOCUS_ALL);
-	set_default_cursor_shape(CURSOR_IBEAM);
 	set_mouse_filter(MOUSE_FILTER_STOP);
+	set_default_cursor_shape(CURSOR_IBEAM);
 	set_unhandled_key_input_enabled(true);
 
-	set_caret_blink_enabled(false);
-
+	text_rid = TS->create_shaped_text();
+	_create_undo_state();
+	deselect();
 	set_placeholder(in_placeholder);
-
-	set_editable(true); // Initialize to opposite first, so we get past the early-out in set_editable.
+	// A field starts editable. The default is false so that this call does its updates.
+	set_editable(true);
 }
 
 LineEdit::~LineEdit() {

@@ -5,7 +5,6 @@
 
 #include "core/config/project_settings.h"
 #include "core/input/input.h"
-#include "core/input/input_map.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
 #include "core/os/keyboard.h"
@@ -39,19 +38,11 @@ void TextEdit::Text::set_tab_size(int in_tab_size) {
 	tab_size = in_tab_size;
 }
 
-int TextEdit::Text::get_tab_size() const {
-	return tab_size;
-}
-
 void TextEdit::Text::set_indent_wrapped_lines(bool in_enabled) {
 	if (indent_wrapped_lines == in_enabled) {
 		return;
 	}
 	indent_wrapped_lines = in_enabled;
-}
-
-bool TextEdit::Text::is_indent_wrapped_lines() const {
-	return indent_wrapped_lines;
 }
 
 void TextEdit::Text::set_direction_and_language(TextSystem::Direction in_direction, const String &in_language) {
@@ -85,22 +76,6 @@ int TextEdit::Text::get_line_width(int in_line, int in_wrap_index) const {
 	return text[in_line].data_buf->get_size().x;
 }
 
-void TextEdit::Text::set_width(float in_width_arg) {
-	width = in_width_arg;
-}
-
-float TextEdit::Text::get_width() const {
-	return width;
-}
-
-void TextEdit::Text::set_brk_flags(BitField<TextSystem::LineBreakFlag> in_flags_arg) {
-	brk_flags = in_flags_arg;
-}
-
-BitField<TextSystem::LineBreakFlag> TextEdit::Text::get_brk_flags() const {
-	return brk_flags;
-}
-
 int TextEdit::Text::get_line_wrap_amount(int in_line) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_line, (int)text.size(), 0);
 
@@ -118,11 +93,6 @@ Vector<Vector2i> TextEdit::Text::get_line_wrap_ranges(int in_line) const {
 		ret.push_back(data_buf->get_line_range(i));
 	}
 	return ret;
-}
-
-const Ref<TextParagraph> TextEdit::Text::get_line_data(int in_line) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_line, (int)text.size(), Ref<TextParagraph>());
-	return text[in_line].data_buf;
 }
 
 float TextEdit::Text::get_indent_offset(int in_line, bool in_rtl) const {
@@ -187,15 +157,15 @@ bool TextEdit::_is_inline_info_valid(const Variant &in_info) {
 }
 
 void TextEdit::Text::clear() {
+	// A buffer always has one line.
+	Line blank;
+	blank.gutters.resize(gutter_count);
 	text.clear();
+	text.push_back(blank);
 
 	max_line_width_dirty = true;
 	max_line_height_dirty = true;
 	total_visible_line_count = 0;
-
-	Line line;
-	line.gutters.resize(gutter_count);
-	text.insert(0, line);
 	invalidate_cache(0, true);
 }
 
@@ -206,10 +176,6 @@ void TextEdit::Text::swap_additional_data(int in_from_line, int in_to_line) {
 	SWAP(text[in_to_line].gutters, text[in_from_line].gutters);
 	SWAP(text[in_to_line].background_color, text[in_from_line].background_color);
 	SWAP(text[in_to_line].hidden, text[in_from_line].hidden);
-}
-
-int TextEdit::Text::get_total_visible_line_count() const {
-	return total_visible_line_count;
 }
 
 void TextEdit::Text::set(int in_line, const String &in_text, const Array &in_bidi_override) {
@@ -255,11 +221,6 @@ void TextEdit::Text::set_hidden(int in_line, bool in_hidden) {
 	total_visible_line_count -= text_line.line_count;
 	max_line_width_dirty = max_line_width_dirty || text_line.width == max_line_width;
 	max_line_height_dirty = max_line_height_dirty || text_line.height == max_line_height;
-}
-
-bool TextEdit::Text::is_hidden(int in_line) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_line, (int)text.size(), true);
-	return text[in_line].hidden;
 }
 
 void TextEdit::Text::insert(int in_at, const Vector<String> &in_text, const Vector<Array> &in_bidi_override) {
@@ -351,18 +312,6 @@ void TextEdit::Text::set_use_custom_word_separators(bool in_enabled) {
 	}
 	use_custom_word_separators = in_enabled;
 	invalidate_all_lines();
-}
-
-bool TextEdit::Text::is_default_word_separators_enabled() const {
-	return use_default_word_separators;
-}
-
-bool TextEdit::Text::is_custom_word_separators_enabled() const {
-	return use_custom_word_separators;
-}
-
-String TextEdit::Text::get_custom_word_separators() const {
-	return custom_word_separators;
 }
 
 String TextEdit::Text::get_default_word_separators() const {
@@ -474,10 +423,6 @@ void TextEdit::_accessibility_action_scroll_into_view(const Variant &in_data_arg
 	} else {
 		_scroll_down(delta, false);
 	}
-}
-
-Ref<StyleBox> TextEdit::_get_current_stylebox() const {
-	return editable ? theme_cache.style_normal : theme_cache.style_readonly;
 }
 
 String TextEdit::_get_accessibility_name() const {
@@ -623,10 +568,6 @@ void TextEdit::_new_line(bool in_split_current_line, bool in_above) {
 			set_caret_column(0, i == 0, i);
 		}
 	}
-}
-
-Vector3i TextEdit::_get_caret_state(int in_caret) const {
-	return Vector3i(get_caret_line(in_caret), get_caret_column(in_caret), has_selection(in_caret));
 }
 
 Vector<Vector3i> TextEdit::_get_all_caret_states() const {
@@ -1125,14 +1066,6 @@ void TextEdit::_measure_placeholder(const String &in_text) {
 	}
 }
 
-bool TextEdit::_is_text_empty() const {
-	return text.size() == 1 && text[0].is_empty();
-}
-
-bool TextEdit::_using_placeholder() const {
-	return _is_text_empty() && ime_text.is_empty();
-}
-
 void TextEdit::_update_theme_item_cache() {
 	Control::_update_theme_item_cache();
 
@@ -1150,14 +1083,7 @@ void TextEdit::_update_theme_item_cache() {
 
 void TextEdit::_update_caches(bool in_invalidate_all) {
 	/* Text properties. */
-	TextSystem::Direction dir;
-	if (text_direction == Control::TEXT_DIRECTION_INHERITED) {
-		dir = is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR;
-	} else {
-		dir = (TextSystem::Direction)text_direction;
-	}
-	const String &lang = language.is_empty() ? _get_locale() : language;
-	text.set_direction_and_language(dir, lang);
+	_apply_direction_and_language();
 	text.set_draw_control_chars(draw_control_chars);
 	text.set_font(theme_cache.font);
 	text.set_font_size(theme_cache.font_size);
@@ -1176,9 +1102,17 @@ void TextEdit::_update_caches(bool in_invalidate_all) {
 	queue_accessibility_update();
 }
 
+DisplaySystemEnums::WindowID TextEdit::_get_ime_window() const {
+	const DisplaySystemEnums::WindowID window_id = get_window() ? get_window()->get_window_id() : DisplaySystemEnums::INVALID_WINDOW_ID;
+	if (window_id != DisplaySystemEnums::INVALID_WINDOW_ID && DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_IME)) {
+		return window_id;
+	}
+	return DisplaySystemEnums::INVALID_WINDOW_ID;
+}
+
 void TextEdit::_close_ime_window() {
-	DisplaySystemEnums::WindowID wid = get_window() ? get_window()->get_window_id() : DisplaySystemEnums::INVALID_WINDOW_ID;
-	if (wid == DisplaySystemEnums::INVALID_WINDOW_ID || !DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_IME)) {
+	const DisplaySystemEnums::WindowID wid = _get_ime_window();
+	if (wid == DisplaySystemEnums::INVALID_WINDOW_ID) {
 		return;
 	}
 	DisplaySystem::get_singleton()->window_set_ime_position(Point2i(), wid);
@@ -1187,8 +1121,8 @@ void TextEdit::_close_ime_window() {
 }
 
 void TextEdit::_update_ime_window_position() {
-	DisplaySystemEnums::WindowID wid = get_window() ? get_window()->get_window_id() : DisplaySystemEnums::INVALID_WINDOW_ID;
-	if (wid == DisplaySystemEnums::INVALID_WINDOW_ID || !DisplaySystem::get_singleton()->has_feature(DisplaySystemEnums::FEATURE_IME)) {
+	const DisplaySystemEnums::WindowID wid = _get_ime_window();
+	if (wid == DisplaySystemEnums::INVALID_WINDOW_ID) {
 		return;
 	}
 	if (!editable || carets.is_empty()) {
@@ -1212,22 +1146,19 @@ void TextEdit::_update_ime_window_position() {
 	DisplaySystem::get_singleton()->window_set_ime_rect(rect, wid);
 }
 
+// The composition is shaped as part of the line under each caret. Ending it puts the plain line back.
 void TextEdit::_update_ime_text() {
-	if (has_ime_text()) {
-		// Update text to visually include IME text.
-		for (int i = 0; i < get_caret_count(); i++) {
-			int l = get_caret_line(i);
-			String text_with_ime = text[l].substr(0, get_caret_column(i)) + ime_text + text[l].substr(get_caret_column(i));
-			text.set_ime(l, text_with_ime, structured_text_parser(st_parser, st_args, text_with_ime));
-			emit_signal(CACHED_NAME("lines_edited_from"), l, l);
+	const bool composing = has_ime_text();
+	for (int i = 0; i < get_caret_count(); i++) {
+		const int line = get_caret_line(i);
+		String shown;
+		Array bidi_override;
+		if (composing) {
+			shown = text[line].substr(0, get_caret_column(i)) + ime_text + text[line].substr(get_caret_column(i));
+			bidi_override = structured_text_parser(st_parser, st_args, shown);
 		}
-	} else {
-		// Reset text.
-		for (int i = 0; i < get_caret_count(); i++) {
-			int l = get_caret_line(i);
-			text.set_ime(l, String(), Array());
-			emit_signal(CACHED_NAME("lines_edited_from"), l, l);
-		}
+		text.set_ime(line, shown, bidi_override);
+		emit_signal(CACHED_NAME("lines_edited_from"), line, line);
 	}
 	_clear_syntax_highlighting_cache();
 	queue_accessibility_update();
@@ -1446,10 +1377,6 @@ void TextEdit::set_tooltip_request_func(const Callable &in_tooltip_callback) {
 
 /* Text */
 // Text properties.
-bool TextEdit::has_ime_text() const {
-	return !ime_text.is_empty();
-}
-
 void TextEdit::cancel_ime() {
 	if (!has_ime_text()) {
 		_close_ime_window();
@@ -1496,81 +1423,49 @@ void TextEdit::set_editable(bool in_editable) {
 	update_minimum_size();
 }
 
-bool TextEdit::is_editable() const {
-	return editable;
-}
-
 void TextEdit::set_text_direction(Control::TextDirection in_text_direction) {
 	RETURN_IF((int)in_text_direction < -1 || (int)in_text_direction > 3);
-	if (text_direction != in_text_direction) {
-		text_direction = in_text_direction;
-		if (text_direction != TEXT_DIRECTION_AUTO && text_direction != TEXT_DIRECTION_INHERITED) {
-			input_direction = text_direction;
-		}
-		TextSystem::Direction dir;
-		if (text_direction == Control::TEXT_DIRECTION_INHERITED) {
-			dir = is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR;
-		} else {
-			dir = (TextSystem::Direction)text_direction;
-		}
-		const String &lang = language.is_empty() ? _get_locale() : language;
-		text.set_direction_and_language(dir, lang);
-		text.invalidate_all();
-		_update_placeholder();
-
-		_update_text_direction_checks();
-		queue_accessibility_update();
-		queue_redraw();
+	if (text_direction == in_text_direction) {
+		return;
 	}
+	text_direction = in_text_direction;
+	// A forced direction is also the one new typing starts in.
+	if (text_direction != TEXT_DIRECTION_AUTO && text_direction != TEXT_DIRECTION_INHERITED) {
+		input_direction = text_direction;
+	}
+	_apply_direction_and_language();
+	text.invalidate_all();
+	_update_placeholder();
+
+	_update_text_direction_checks();
+	queue_accessibility_update();
+	queue_redraw();
 }
 
-Control::TextDirection TextEdit::get_text_direction() const {
-	return text_direction;
+// The shaper has no inherited direction, so that one is settled from the layout here.
+void TextEdit::_apply_direction_and_language() {
+	TextSystem::Direction shaping_direction = (TextSystem::Direction)text_direction;
+	if (text_direction == Control::TEXT_DIRECTION_INHERITED) {
+		shaping_direction = is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR;
+	}
+	const String &shaping_language = language.is_empty() ? _get_locale() : language;
+	text.set_direction_and_language(shaping_direction, shaping_language);
 }
 
 void TextEdit::set_language(const String &in_language) {
-	if (language != in_language) {
-		language = in_language;
-		TextSystem::Direction dir;
-		if (text_direction == Control::TEXT_DIRECTION_INHERITED) {
-			dir = is_layout_rtl() ? TextSystem::DIRECTION_RTL : TextSystem::DIRECTION_LTR;
-		} else {
-			dir = (TextSystem::Direction)text_direction;
-		}
-		const String &lang = language.is_empty() ? _get_locale() : language;
-		text.set_direction_and_language(dir, lang);
-		text.invalidate_all();
-		_update_placeholder();
-		queue_accessibility_update();
-		queue_redraw();
-	}
-}
-
-String TextEdit::get_language() const {
-	return language;
-}
-
-void TextEdit::set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser) {
-	if (st_parser != in_parser) {
-		st_parser = in_parser;
-		for (int i = 0; i < text.size(); i++) {
-			text.set(i, text[i], structured_text_parser(st_parser, st_args, text[i]));
-		}
-		queue_accessibility_update();
-		queue_redraw();
-	}
-}
-
-TextSystem::StructuredTextParser TextEdit::get_structured_text_bidi_override() const {
-	return st_parser;
-}
-
-void TextEdit::set_structured_text_bidi_override_options(const Array &in_args) {
-	if (st_args == in_args) {
+	if (language == in_language) {
 		return;
 	}
+	language = in_language;
+	_apply_direction_and_language();
+	text.invalidate_all();
+	_update_placeholder();
+	queue_accessibility_update();
+	queue_redraw();
+}
 
-	st_args = Array(in_args);
+// Every line is set again with its own text, which splits it into runs under the current rules.
+void TextEdit::_reapply_bidi_override() {
 	for (int i = 0; i < text.size(); i++) {
 		text.set(i, text[i], structured_text_parser(st_parser, st_args, text[i]));
 	}
@@ -1578,8 +1473,18 @@ void TextEdit::set_structured_text_bidi_override_options(const Array &in_args) {
 	queue_redraw();
 }
 
-Array TextEdit::get_structured_text_bidi_override_options() const {
-	return Array(st_args);
+void TextEdit::set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser) {
+	if (st_parser != in_parser) {
+		st_parser = in_parser;
+		_reapply_bidi_override();
+	}
+}
+
+void TextEdit::set_structured_text_bidi_override_options(const Array &in_args) {
+	if (st_args != in_args) {
+		st_args = Array(in_args);
+		_reapply_bidi_override();
+	}
 }
 
 void TextEdit::set_tab_size(const int in_size_arg) {
@@ -1594,10 +1499,6 @@ void TextEdit::set_tab_size(const int in_size_arg) {
 	queue_redraw();
 }
 
-int TextEdit::get_tab_size() const {
-	return text.get_tab_size();
-}
-
 void TextEdit::set_indent_wrapped_lines(bool in_enabled) {
 	if (text.is_indent_wrapped_lines() == in_enabled) {
 		return;
@@ -1606,18 +1507,6 @@ void TextEdit::set_indent_wrapped_lines(bool in_enabled) {
 	text.invalidate_all_lines();
 	_update_placeholder();
 	queue_redraw();
-}
-
-bool TextEdit::is_indent_wrapped_lines() const {
-	return text.is_indent_wrapped_lines();
-}
-
-void TextEdit::set_tab_input_mode(bool in_enabled) {
-	tab_input_mode = in_enabled;
-}
-
-bool TextEdit::get_tab_input_mode() const {
-	return tab_input_mode;
 }
 
 // User controls
@@ -1630,18 +1519,6 @@ void TextEdit::set_overtype_mode_enabled(bool in_enabled) {
 	queue_redraw();
 }
 
-bool TextEdit::is_overtype_mode_enabled() const {
-	return overtype_mode;
-}
-
-void TextEdit::set_context_menu_enabled(bool in_enabled) {
-	context_menu_enabled = in_enabled;
-}
-
-bool TextEdit::is_context_menu_enabled() const {
-	return context_menu_enabled;
-}
-
 void TextEdit::show_emoji_and_symbol_picker() {
 	_update_ime_window_position();
 	DisplaySystem::get_singleton()->show_emoji_and_symbol_picker();
@@ -1651,58 +1528,6 @@ void TextEdit::set_emoji_menu_enabled(bool in_enabled) {
 	if (emoji_menu_enabled != in_enabled) {
 		emoji_menu_enabled = in_enabled;
 	}
-}
-
-bool TextEdit::is_emoji_menu_enabled() const {
-	return emoji_menu_enabled;
-}
-
-void TextEdit::set_backspace_deletes_composite_character_enabled(bool in_enabled) {
-	backspace_deletes_composite_character_enabled = in_enabled;
-}
-
-bool TextEdit::is_backspace_deletes_composite_character_enabled() const {
-	return backspace_deletes_composite_character_enabled;
-}
-
-void TextEdit::set_shortcut_keys_enabled(bool in_enabled) {
-	shortcut_keys_enabled = in_enabled;
-}
-
-bool TextEdit::is_shortcut_keys_enabled() const {
-	return shortcut_keys_enabled;
-}
-
-void TextEdit::set_virtual_keyboard_enabled(bool in_enabled) {
-	virtual_keyboard_enabled = in_enabled;
-}
-
-bool TextEdit::is_virtual_keyboard_enabled() const {
-	return virtual_keyboard_enabled;
-}
-
-void TextEdit::set_virtual_keyboard_show_on_focus(bool in_show_on_focus) {
-	virtual_keyboard_show_on_focus = in_show_on_focus;
-}
-
-bool TextEdit::get_virtual_keyboard_show_on_focus() const {
-	return virtual_keyboard_show_on_focus;
-}
-
-void TextEdit::set_middle_mouse_paste_enabled(bool in_enabled) {
-	middle_mouse_paste_enabled = in_enabled;
-}
-
-bool TextEdit::is_middle_mouse_paste_enabled() const {
-	return middle_mouse_paste_enabled;
-}
-
-void TextEdit::set_empty_selection_clipboard_enabled(bool in_enabled) {
-	empty_selection_clipboard_enabled = in_enabled;
-}
-
-bool TextEdit::is_empty_selection_clipboard_enabled() const {
-	return empty_selection_clipboard_enabled;
 }
 
 // Text manipulation
@@ -1791,10 +1616,6 @@ void TextEdit::_set_text(const String &in_text, bool in_emit_signal) {
 	emit_signal(CACHED_NAME("text_set"));
 }
 
-void TextEdit::set_text(const String &in_text) {
-	_set_text(in_text, false);
-}
-
 String TextEdit::get_text() const {
 	StringBuilder joined;
 	for (int line = 0; line < text.size(); line++) {
@@ -1804,10 +1625,6 @@ String TextEdit::get_text() const {
 		joined += text[line];
 	}
 	return joined.as_string();
-}
-
-int TextEdit::get_line_count() const {
-	return text.size();
 }
 
 void TextEdit::set_placeholder(const String &in_text) {
@@ -1820,10 +1637,6 @@ void TextEdit::set_placeholder(const String &in_text) {
 	update_configuration_warnings();
 	queue_accessibility_update();
 	queue_redraw();
-}
-
-String TextEdit::get_placeholder() const {
-	return placeholder_text;
 }
 
 void TextEdit::set_line(int in_line, const String &in_new_text) {
@@ -1896,10 +1709,6 @@ int TextEdit::get_line_width(int in_line, int in_wrap_index) const {
 	RETURN_VALUE_IF(in_wrap_index > get_line_wrap_count(in_line), 0);
 
 	return text.get_line_width(in_line, in_wrap_index);
-}
-
-int TextEdit::get_line_height() const {
-	return MAX(text.get_line_height() + theme_cache.line_spacing, 1);
 }
 
 int TextEdit::_get_wrapped_indent_level(int in_line, int &out_first_wrap) const {
@@ -2243,14 +2052,6 @@ void TextEdit::paste_primary_clipboard(int in_caret) {
 }
 
 /* Search */
-void TextEdit::set_search_text(const String &in_search_text) {
-	search_text = in_search_text;
-}
-
-void TextEdit::set_search_flags(uint32_t in_flags_arg) {
-	search_flags = in_flags_arg;
-}
-
 /* Mouse */
 Point2 TextEdit::get_local_mouse_pos() const {
 	Point2 mp = get_local_mouse_position();
@@ -2297,10 +2098,6 @@ int TextEdit::get_line_start_margin() const {
 	return Math::ceil(_get_current_stylebox()->get_margin(SIDE_LEFT));
 }
 
-bool TextEdit::is_dragging_cursor() const {
-	return dragging_selection || dragging_minimap;
-}
-
 bool TextEdit::is_mouse_over_selection(bool in_edges, int in_caret) const {
 	Point2i pos = get_line_column_at_pos(get_local_mouse_pos());
 	int line = pos.y;
@@ -2322,10 +2119,6 @@ void TextEdit::set_caret_type(CaretType in_type_arg) {
 	queue_redraw();
 }
 
-TextEdit::CaretType TextEdit::get_caret_type() const {
-	return caret_type;
-}
-
 void TextEdit::set_caret_blink_enabled(bool in_enabled) {
 	if (caret_blink_enabled == in_enabled) {
 		return;
@@ -2343,19 +2136,6 @@ void TextEdit::set_caret_blink_enabled(bool in_enabled) {
 	draw_caret = true;
 }
 
-bool TextEdit::is_caret_blink_enabled() const {
-	return caret_blink_enabled;
-}
-
-float TextEdit::get_caret_blink_interval() const {
-	return caret_blink_timer->get_wait_time();
-}
-
-void TextEdit::set_caret_blink_interval(const float in_interval) {
-	RETURN_IF(in_interval <= 0);
-	caret_blink_timer->set_wait_time(in_interval);
-}
-
 void TextEdit::set_draw_caret_when_editable_disabled(bool in_enable) {
 	if (draw_caret_when_editable_disabled == in_enable) {
 		return;
@@ -2364,38 +2144,16 @@ void TextEdit::set_draw_caret_when_editable_disabled(bool in_enable) {
 	queue_redraw();
 }
 
-bool TextEdit::is_drawing_caret_when_editable_disabled() const {
-	return draw_caret_when_editable_disabled;
-}
-
-void TextEdit::set_move_caret_on_right_click_enabled(bool in_enabled) {
-	move_caret_on_right_click = in_enabled;
-}
-
-bool TextEdit::is_move_caret_on_right_click_enabled() const {
-	return move_caret_on_right_click;
-}
-
-void TextEdit::set_caret_mid_grapheme_enabled(bool in_enabled) {
-	caret_mid_grapheme_enabled = in_enabled;
-}
-
-bool TextEdit::is_caret_mid_grapheme_enabled() const {
-	return caret_mid_grapheme_enabled;
-}
-
 void TextEdit::set_multiple_carets_enabled(bool in_enabled) {
 	multi_carets_enabled = in_enabled;
-	if (!multi_carets_enabled) {
-		remove_secondary_carets();
-		multicaret_edit_count = 0;
-		multicaret_edit_ignore_carets.clear();
-		multicaret_edit_merge_queued = false;
+	if (in_enabled) {
+		return;
 	}
-}
-
-bool TextEdit::is_multiple_carets_enabled() const {
-	return multi_carets_enabled;
+	// An edit that was under way has no carets left to merge.
+	remove_secondary_carets();
+	multicaret_edit_count = 0;
+	multicaret_edit_ignore_carets.clear();
+	multicaret_edit_merge_queued = false;
 }
 
 int TextEdit::add_caret(int in_line, int in_column) {
@@ -2474,21 +2232,19 @@ int TextEdit::get_caret_count() const {
 	return carets.size();
 }
 
-// Starts a multicaret edit operation. Call this before iterating over the carets and call [end_multicaret_edit] afterwards.
+// Calls nest. Colliding carets are merged when the outermost edit ends, so that the indexes a caller
+// is looping over stay valid until then.
 void TextEdit::begin_multicaret_edit() {
-	if (!multi_carets_enabled) {
-		return;
+	if (multi_carets_enabled) {
+		multicaret_edit_count++;
 	}
-	multicaret_edit_count++;
 }
 
 void TextEdit::end_multicaret_edit() {
 	if (!multi_carets_enabled) {
 		return;
 	}
-	if (multicaret_edit_count > 0) {
-		multicaret_edit_count--;
-	}
+	multicaret_edit_count = MAX(multicaret_edit_count - 1, 0);
 	if (multicaret_edit_count != 0) {
 		return;
 	}
@@ -2498,24 +2254,6 @@ void TextEdit::end_multicaret_edit() {
 		merge_overlapping_carets();
 	}
 	multicaret_edit_ignore_carets.clear();
-}
-
-bool TextEdit::is_in_mulitcaret_edit() const {
-	return multicaret_edit_count > 0;
-}
-
-bool TextEdit::multicaret_edit_ignore_caret(int in_caret) const {
-	return multicaret_edit_ignore_carets.has(in_caret);
-}
-
-bool TextEdit::is_caret_visible(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), false);
-	return carets[in_caret].visible;
-}
-
-Point2 TextEdit::get_caret_draw_pos(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), Point2(0, 0));
-	return carets[in_caret].draw_pos;
 }
 
 void TextEdit::set_caret_line(int in_line, bool in_adjust_viewport, bool in_can_be_hidden, int in_wrap_index, int in_caret) {
@@ -2579,11 +2317,6 @@ void TextEdit::set_caret_line(int in_line, bool in_adjust_viewport, bool in_can_
 	queue_accessibility_update();
 }
 
-int TextEdit::get_caret_line(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), 0);
-	return carets[in_caret].line;
-}
-
 void TextEdit::set_caret_column(int in_column, bool in_adjust_viewport, int in_caret) {
 	RETURN_IF_BAD_INDEX(in_caret, (int)carets.size());
 
@@ -2614,16 +2347,6 @@ void TextEdit::set_caret_column(int in_column, bool in_adjust_viewport, int in_c
 	queue_accessibility_update();
 }
 
-int TextEdit::get_caret_column(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), 0);
-	return carets[in_caret].column;
-}
-
-int TextEdit::get_caret_wrap_index(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), 0);
-	return get_line_wrap_index_at_column(get_caret_line(in_caret), get_caret_column(in_caret));
-}
-
 /* Selection. */
 void TextEdit::set_selecting_enabled(bool in_enabled) {
 	if (selecting_enabled == in_enabled) {
@@ -2637,10 +2360,6 @@ void TextEdit::set_selecting_enabled(bool in_enabled) {
 	}
 }
 
-bool TextEdit::is_selecting_enabled() const {
-	return selecting_enabled;
-}
-
 void TextEdit::set_deselect_on_focus_loss_enabled(bool in_enabled) {
 	if (deselect_on_focus_loss_enabled == in_enabled) {
 		return;
@@ -2650,26 +2369,6 @@ void TextEdit::set_deselect_on_focus_loss_enabled(bool in_enabled) {
 	if (in_enabled && has_selection() && !has_focus()) {
 		deselect();
 	}
-}
-
-bool TextEdit::is_deselect_on_focus_loss_enabled() const {
-	return deselect_on_focus_loss_enabled;
-}
-
-void TextEdit::set_drag_and_drop_selection_enabled(bool in_enabled) {
-	drag_and_drop_selection_enabled = in_enabled;
-}
-
-bool TextEdit::is_drag_and_drop_selection_enabled() const {
-	return drag_and_drop_selection_enabled;
-}
-
-void TextEdit::set_selection_mode(SelectionMode in_mode) {
-	selecting_mode = in_mode;
-}
-
-TextEdit::SelectionMode TextEdit::get_selection_mode() const {
-	return selecting_mode;
 }
 
 void TextEdit::select_all() {
@@ -2827,16 +2526,6 @@ void TextEdit::set_selection_origin_column(int in_column, int in_caret) {
 	}
 }
 
-int TextEdit::get_selection_origin_line(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), -1);
-	return carets[in_caret].selection.origin_line;
-}
-
-int TextEdit::get_selection_origin_column(int in_caret) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_caret, (int)carets.size(), -1);
-	return carets[in_caret].selection.origin_column;
-}
-
 int TextEdit::get_next_composite_character_column(int in_line, int in_column) const {
 	RETURN_VALUE_IF_BAD_INDEX(in_line, text.size(), -1);
 	RETURN_VALUE_IF_BAD_INDEX(in_column, text[in_line].length() + 1, -1);
@@ -2929,14 +2618,6 @@ void TextEdit::deselect(int in_caret) {
 	queue_redraw();
 }
 
-void TextEdit::set_selection_handle_enabled(bool in_enabled) {
-	selection_handle_enabled = in_enabled;
-}
-
-bool TextEdit::is_selection_handle_enabled() const {
-	return selection_handle_enabled;
-}
-
 /* Line wrapping. */
 void TextEdit::set_line_wrapping_mode(LineWrappingMode in_wrapping_mode) {
 	if (line_wrapping_mode != in_wrapping_mode) {
@@ -2945,10 +2626,6 @@ void TextEdit::set_line_wrapping_mode(LineWrappingMode in_wrapping_mode) {
 		queue_accessibility_update();
 		queue_redraw();
 	}
-}
-
-TextEdit::LineWrappingMode TextEdit::get_line_wrapping_mode() const {
-	return line_wrapping_mode;
 }
 
 void TextEdit::set_autowrap_mode(TextSystem::AutowrapMode in_mode) {
@@ -2962,10 +2639,6 @@ void TextEdit::set_autowrap_mode(TextSystem::AutowrapMode in_mode) {
 		queue_accessibility_update();
 		queue_redraw();
 	}
-}
-
-TextSystem::AutowrapMode TextEdit::get_autowrap_mode() const {
-	return autowrap_mode;
 }
 
 bool TextEdit::is_line_wrapped(int in_line) const {
@@ -3031,10 +2704,6 @@ void TextEdit::set_smooth_scroll_enabled(bool in_enabled) {
 	smooth_scroll_enabled = in_enabled;
 }
 
-bool TextEdit::is_smooth_scroll_enabled() const {
-	return smooth_scroll_enabled;
-}
-
 void TextEdit::set_scroll_past_end_of_file_enabled(bool in_enabled) {
 	if (scroll_past_end_of_file_enabled == in_enabled) {
 		return;
@@ -3046,46 +2715,10 @@ void TextEdit::set_scroll_past_end_of_file_enabled(bool in_enabled) {
 	queue_redraw();
 }
 
-bool TextEdit::is_scroll_past_end_of_file_enabled() const {
-	return scroll_past_end_of_file_enabled;
-}
-
-RID TextEdit::get_text_canvas_item() const {
-	return text_ci;
-}
-
-VScrollBar *TextEdit::get_v_scroll_bar() const {
-	return v_scroll;
-}
-
-HScrollBar *TextEdit::get_h_scroll_bar() const {
-	return h_scroll;
-}
-
-void TextEdit::set_v_scroll(double in_scroll) {
-	v_scroll->set_value(in_scroll);
-}
-
-double TextEdit::get_v_scroll() const {
-	return v_scroll->get_value();
-}
-
-void TextEdit::set_h_scroll(int in_scroll) {
-	h_scroll->set_value(in_scroll);
-}
-
-int TextEdit::get_h_scroll() const {
-	return h_scroll->get_value();
-}
-
 void TextEdit::set_v_scroll_speed(float in_speed) {
 	// Prevent setting a vertical scroll speed value under 1.
 	RETURN_IF(in_speed < 1.0);
 	v_scroll_speed = in_speed;
-}
-
-float TextEdit::get_v_scroll_speed() const {
-	return v_scroll_speed;
 }
 
 void TextEdit::set_fit_content_height_enabled(bool in_enabled) {
@@ -3096,20 +2729,12 @@ void TextEdit::set_fit_content_height_enabled(bool in_enabled) {
 	update_minimum_size();
 }
 
-bool TextEdit::is_fit_content_height_enabled() const {
-	return fit_content_height;
-}
-
 void TextEdit::set_fit_content_width_enabled(bool in_enabled) {
 	if (fit_content_width == in_enabled) {
 		return;
 	}
 	fit_content_width = in_enabled;
 	update_minimum_size();
-}
-
-bool TextEdit::is_fit_content_width_enabled() const {
-	return fit_content_width;
 }
 
 double TextEdit::get_scroll_pos_for_line(int in_line, int in_wrap_index) const {
@@ -3137,10 +2762,6 @@ void TextEdit::set_line_as_first_visible(int in_line, int in_wrap_index) {
 	set_v_scroll(get_scroll_pos_for_line(in_line, in_wrap_index));
 
 	_stop_scrolling();
-}
-
-int TextEdit::get_first_visible_line() const {
-	return CLAMP(first_visible_line, 0, text.size() - 1);
 }
 
 void TextEdit::set_line_as_center_visible(int in_line, int in_wrap_index) {
@@ -3181,20 +2802,14 @@ void TextEdit::set_line_as_last_visible(int in_line, int in_wrap_index) {
 }
 
 int TextEdit::get_last_full_visible_line() const {
-	int first_vis_line = get_first_visible_line();
-	int last_vis_line = 0;
-	last_vis_line = first_vis_line + get_next_visible_line_index_offset_from(first_vis_line, first_visible_line_wrap_ofs, get_visible_line_count()).x - 1;
-	last_vis_line = CLAMP(last_vis_line, 0, text.size() - 1);
-	return last_vis_line;
+	const int first = get_first_visible_line();
+	const int lines_shown = get_next_visible_line_index_offset_from(first, first_visible_line_wrap_ofs, get_visible_line_count()).x;
+	return CLAMP(first + lines_shown - 1, 0, text.size() - 1);
 }
 
 int TextEdit::get_last_full_visible_line_wrap_index() const {
 	int first_vis_line = get_first_visible_line();
 	return get_next_visible_line_index_offset_from(first_vis_line, first_visible_line_wrap_ofs, get_visible_line_count()).y;
-}
-
-int TextEdit::get_visible_line_count() const {
-	return _get_control_height() / get_line_height();
 }
 
 int TextEdit::get_visible_line_count_in_range(int in_from_line, int in_to_line) const {
@@ -3219,10 +2834,6 @@ int TextEdit::get_visible_line_count_in_range(int in_from_line, int in_to_line) 
 		}
 	}
 	return total_rows;
-}
-
-int TextEdit::get_total_visible_line_count() const {
-	return text.get_total_visible_line_count();
 }
 
 // Auto adjust.
@@ -3268,10 +2879,6 @@ void TextEdit::set_draw_minimap(bool in_enabled) {
 	queue_redraw();
 }
 
-bool TextEdit::is_drawing_minimap() const {
-	return draw_minimap;
-}
-
 void TextEdit::set_minimap_width(int in_minimap_width) {
 	if (minimap_width == in_minimap_width) {
 		return;
@@ -3280,14 +2887,6 @@ void TextEdit::set_minimap_width(int in_minimap_width) {
 	minimap_width = in_minimap_width;
 	_update_wrap_at_column();
 	queue_redraw();
-}
-
-int TextEdit::get_minimap_width() const {
-	return minimap_width;
-}
-
-int TextEdit::get_minimap_visible_lines() const {
-	return _get_control_height() / (minimap_char_size.y + minimap_line_spacing);
 }
 
 /* Gutters. */
@@ -3319,20 +2918,6 @@ void TextEdit::remove_gutter(int in_gutter) {
 	queue_redraw();
 }
 
-int TextEdit::get_gutter_count() const {
-	return (int)gutters.size();
-}
-
-void TextEdit::set_gutter_name(int in_gutter, const String &in_name_arg) {
-	RETURN_IF_BAD_INDEX(in_gutter, (int)gutters.size());
-	gutters[in_gutter].name = in_name_arg;
-}
-
-String TextEdit::get_gutter_name(int in_gutter) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_gutter, (int)gutters.size(), "");
-	return gutters[in_gutter].name;
-}
-
 void TextEdit::set_gutter_type(int in_gutter, GutterType in_type_arg) {
 	RETURN_IF_BAD_INDEX(in_gutter, (int)gutters.size());
 
@@ -3344,11 +2929,6 @@ void TextEdit::set_gutter_type(int in_gutter, GutterType in_type_arg) {
 	queue_redraw();
 }
 
-TextEdit::GutterType TextEdit::get_gutter_type(int in_gutter) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_gutter, (int)gutters.size(), GUTTER_TYPE_STRING);
-	return gutters[in_gutter].type;
-}
-
 void TextEdit::set_gutter_width(int in_gutter, int in_width_arg) {
 	RETURN_IF_BAD_INDEX(in_gutter, (int)gutters.size());
 	if (gutters[in_gutter].width == in_width_arg) {
@@ -3356,15 +2936,6 @@ void TextEdit::set_gutter_width(int in_gutter, int in_width_arg) {
 	}
 	gutters[in_gutter].width = in_width_arg;
 	_update_gutter_width();
-}
-
-int TextEdit::get_gutter_width(int in_gutter) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_gutter, (int)gutters.size(), -1);
-	return gutters[in_gutter].width;
-}
-
-int TextEdit::get_total_gutter_width() const {
-	return gutters_width + gutter_padding;
 }
 
 void TextEdit::set_gutter_draw(int in_gutter, bool in_draw) {
@@ -3376,11 +2947,6 @@ void TextEdit::set_gutter_draw(int in_gutter, bool in_draw) {
 	_update_gutter_width();
 }
 
-bool TextEdit::is_gutter_drawn(int in_gutter) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_gutter, (int)gutters.size(), false);
-	return gutters[in_gutter].draw;
-}
-
 void TextEdit::set_gutter_clickable(int in_gutter, bool in_clickable) {
 	RETURN_IF_BAD_INDEX(in_gutter, (int)gutters.size());
 
@@ -3390,21 +2956,6 @@ void TextEdit::set_gutter_clickable(int in_gutter, bool in_clickable) {
 
 	gutters[in_gutter].clickable = in_clickable;
 	queue_redraw();
-}
-
-bool TextEdit::is_gutter_clickable(int in_gutter) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_gutter, (int)gutters.size(), false);
-	return gutters[in_gutter].clickable;
-}
-
-void TextEdit::set_gutter_overwritable(int in_gutter, bool in_overwritable) {
-	RETURN_IF_BAD_INDEX(in_gutter, (int)gutters.size());
-	gutters[in_gutter].overwritable = in_overwritable;
-}
-
-bool TextEdit::is_gutter_overwritable(int in_gutter) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_gutter, (int)gutters.size(), false);
-	return gutters[in_gutter].overwritable;
 }
 
 void TextEdit::merge_gutters(int in_from_line, int in_to_line) {
@@ -3542,11 +3093,6 @@ void TextEdit::set_line_background_color(int in_line, const Color &in_color) {
 	queue_redraw();
 }
 
-Color TextEdit::get_line_background_color(int in_line) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_line, text.size(), Color());
-	return text.get_line_background_color(in_line);
-}
-
 /* Syntax Highlighting. */
 void TextEdit::set_syntax_highlighter(Ref<SyntaxHighlighter> in_syntax_highlighter) {
 	if (syntax_highlighter == in_syntax_highlighter && syntax_highlighter.is_valid() == in_syntax_highlighter.is_valid()) {
@@ -3565,10 +3111,6 @@ void TextEdit::set_syntax_highlighter(Ref<SyntaxHighlighter> in_syntax_highlight
 	_syntax_highlighter_changed();
 }
 
-Ref<SyntaxHighlighter> TextEdit::get_syntax_highlighter() const {
-	return syntax_highlighter;
-}
-
 /* Visual. */
 void TextEdit::set_highlight_current_line(bool in_enabled) {
 	if (highlight_current_line == in_enabled) {
@@ -3577,10 +3119,6 @@ void TextEdit::set_highlight_current_line(bool in_enabled) {
 
 	highlight_current_line = in_enabled;
 	queue_redraw();
-}
-
-bool TextEdit::is_highlight_current_line_enabled() const {
-	return highlight_current_line;
 }
 
 void TextEdit::set_highlight_all_occurrences(bool in_enabled) {
@@ -3592,23 +3130,7 @@ void TextEdit::set_highlight_all_occurrences(bool in_enabled) {
 	queue_redraw();
 }
 
-bool TextEdit::is_highlight_all_occurrences_enabled() const {
-	return highlight_all_occurrences;
-}
-
-void TextEdit::set_use_default_word_separators(bool in_enabled) {
-	text.set_use_default_word_separators(in_enabled);
-}
-
-bool TextEdit::is_default_word_separators_enabled() const {
-	return text.is_default_word_separators_enabled();
-}
-
 // Set word separators. Combine default separators with custom separators if those options are enabled.
-void TextEdit::set_custom_word_separators(const String &in_separators) {
-	text.set_custom_word_separators(in_separators);
-}
-
 void TextEdit::Text::set_custom_word_separators(const String &in_separators) {
 	if (custom_word_separators == in_separators) {
 		return;
@@ -3617,39 +3139,20 @@ void TextEdit::Text::set_custom_word_separators(const String &in_separators) {
 	invalidate_all_lines();
 }
 
-bool TextEdit::is_custom_word_separators_enabled() const {
-	return text.is_custom_word_separators_enabled();
-}
-
-String TextEdit::get_custom_word_separators() const {
-	return text.get_custom_word_separators();
-}
-
-// Enable or disable custom word separators.
-void TextEdit::set_use_custom_word_separators(bool in_enabled) {
-	text.set_use_custom_word_separators(in_enabled);
-}
-
-String TextEdit::get_default_word_separators() const {
-	return text.get_default_word_separators();
-}
-
 void TextEdit::set_draw_control_chars(bool in_enabled) {
-	if (draw_control_chars != in_enabled) {
-		draw_control_chars = in_enabled;
-		if (menu) {
-			menu->set_item_checked(menu->get_item_index(MENU_DISPLAY_UCC), draw_control_chars);
-		}
-		text.set_draw_control_chars(draw_control_chars);
-		text.invalidate_font();
-		_update_placeholder();
-		queue_accessibility_update();
-		queue_redraw();
+	if (draw_control_chars == in_enabled) {
+		return;
 	}
-}
-
-bool TextEdit::get_draw_control_chars() const {
-	return draw_control_chars;
+	draw_control_chars = in_enabled;
+	if (menu) {
+		menu->set_item_checked(menu->get_item_index(MENU_DISPLAY_UCC), in_enabled);
+	}
+	// The marks take up room, so lines have to be shaped again.
+	text.set_draw_control_chars(in_enabled);
+	text.invalidate_font();
+	_update_placeholder();
+	queue_accessibility_update();
+	queue_redraw();
 }
 
 void TextEdit::set_draw_tabs(bool in_enabled) {
@@ -3661,10 +3164,6 @@ void TextEdit::set_draw_tabs(bool in_enabled) {
 	queue_redraw();
 }
 
-bool TextEdit::is_drawing_tabs() const {
-	return draw_tabs;
-}
-
 void TextEdit::set_draw_spaces(bool in_enabled) {
 	if (draw_spaces == in_enabled) {
 		return;
@@ -3672,14 +3171,6 @@ void TextEdit::set_draw_spaces(bool in_enabled) {
 
 	draw_spaces = in_enabled;
 	queue_redraw();
-}
-
-bool TextEdit::is_drawing_spaces() const {
-	return draw_spaces;
-}
-
-Color TextEdit::get_font_color() const {
-	return theme_cache.font_color;
 }
 
 void TextEdit::register_members() {
@@ -4276,15 +3767,6 @@ void TextEdit::_set_hiding_enabled(bool in_enabled) {
 	queue_redraw();
 }
 
-bool TextEdit::_is_hiding_enabled() const {
-	return hiding_enabled;
-}
-
-bool TextEdit::_is_line_hidden(int in_line) const {
-	RETURN_VALUE_IF_BAD_INDEX(in_line, text.size(), false);
-	return text.is_hidden(in_line);
-}
-
 void TextEdit::_unhide_all_lines() {
 	for (int i = 0; i < text.size(); i++) {
 		text.set_hidden(i, false);
@@ -4327,31 +3809,6 @@ void TextEdit::_set_symbol_lookup_word(const String &in_symbol) {
 // Overridable actions
 // Context menu.
 
-Key TextEdit::_get_menu_action_accelerator(const String &in_action_arg) {
-	const List<Ref<InputEvent>> *events = InputMap::get_singleton()->action_get_events(in_action_arg);
-	if (!events) {
-		return Key::NONE;
-	}
-
-	// Use first event in the list for the accelerator.
-	const List<Ref<InputEvent>>::Element *first_event = events->front();
-	if (!first_event) {
-		return Key::NONE;
-	}
-
-	const Ref<InputEventKey> event = first_event->get();
-	if (event.is_null()) {
-		return Key::NONE;
-	}
-
-	// Use physical keycode if non-zero.
-	if (event->get_physical_keycode() != Key::NONE) {
-		return event->get_physical_keycode_with_modifiers();
-	} else {
-		return event->get_keycode_with_modifiers();
-	}
-}
-
 /* Search */
 /* Mouse */
 int TextEdit::_get_char_pos_for_line(int in_px, int in_line, int in_wrap_index) const {
@@ -4377,10 +3834,6 @@ int TextEdit::_get_char_pos_for_line(int in_px, int in_line, int in_wrap_index) 
 }
 
 /* Caret */
-void TextEdit::_set_caret_pos_dirty(bool in_dirty) {
-	caret_pos_dirty = in_dirty;
-}
-
 void TextEdit::_caret_changed(int in_caret) {
 	queue_redraw();
 
@@ -4708,26 +4161,21 @@ bool TextEdit::_update_line_syntax_highlighting(int in_line) {
 	if (syntax_highlighter.is_null() || setting_text) {
 		return false;
 	}
-
 	if (syntax_highlighting_cache.has(in_line)) {
 		return true;
 	}
 
-	Dictionary color_map = syntax_highlighter->get_line_syntax_highlighting(in_line);
-	LocalVector<Pair<int64_t, Color>> result;
-	result.resize(color_map.size());
-	int i = 0;
-	for (const Variant *key = color_map.next(nullptr); key; key = color_map.next(key), i++) {
-		int64_t key_data = *key;
-		const Variant *color_data = color_map.getptr(*key);
-		Color color_value = editable ? theme_cache.font_color : theme_cache.font_readonly_color;
-		if (color_data != nullptr) {
-			color_value = (color_data->operator Dictionary()).get("color", color_value);
-		}
-		result[i] = Pair<int64_t, Color>(key_data, color_value);
+	// The highlighter answers with a dictionary of dictionaries. Drawing walks it for every glyph, so
+	// it is flattened once.
+	const Dictionary color_map = syntax_highlighter->get_line_syntax_highlighting(in_line);
+	const Color plain_color = editable ? theme_cache.font_color : theme_cache.font_readonly_color;
+	LocalVector<Pair<int64_t, Color>> runs;
+	runs.reserve(color_map.size());
+	for (const KeyValue<Variant, Variant> &entry : color_map) {
+		const Dictionary style = entry.value;
+		runs.push_back(Pair<int64_t, Color>(entry.key, style.get("color", plain_color)));
 	}
-	syntax_highlighting_cache.insert(in_line, result);
-
+	syntax_highlighting_cache.insert(in_line, runs);
 	return true;
 }
 
@@ -4906,23 +4354,15 @@ void TextEdit::_base_remove_text(int in_from_line, int in_from_column, int in_to
 }
 
 void TextEdit::_draw_rect_unfilled(RID in_canvas_item, const Rect2 &in_rect_arg, const Color &in_color, real_t in_width_arg, bool in_antialiased) const {
-	Rect2 rect = in_rect_arg.abs();
-
+	const Rect2 rect = in_rect_arg.abs();
+	// A border this wide would cover the whole rect, so one filled rect is drawn.
 	if (in_width_arg >= rect.size.width || in_width_arg >= rect.size.height) {
 		RS::get_singleton()->canvas_item_add_rect(in_canvas_item, rect.grow(0.5f * in_width_arg), in_color, in_antialiased);
-	} else {
-		Vector<Vector2> points;
-		points.resize(5);
-		points.write[0] = rect.position;
-		points.write[1] = rect.position + Vector2(rect.size.x, 0);
-		points.write[2] = rect.position + rect.size;
-		points.write[3] = rect.position + Vector2(0, rect.size.y);
-		points.write[4] = rect.position;
-
-		Vector<Color> colors = { in_color };
-
-		RS::get_singleton()->canvas_item_add_polyline(in_canvas_item, points, colors, in_width_arg, in_antialiased);
+		return;
 	}
+	const Point2 top_left = rect.position;
+	const Vector<Point2> outline = { top_left, top_left + Vector2(rect.size.x, 0), top_left + rect.size, top_left + Vector2(0, rect.size.y), top_left };
+	RS::get_singleton()->canvas_item_add_polyline(in_canvas_item, outline, { in_color }, in_width_arg, in_antialiased);
 }
 
 TextEdit::TextEdit(const String &in_placeholder) {

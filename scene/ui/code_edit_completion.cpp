@@ -107,31 +107,31 @@ TypedArray<int> CodeEdit::CodeCompletionOption::get_option_characteristics(const
 	// first segment starts the text, case differences, location, then where the first segment starts.
 	// With nothing typed the key is the location alone.
 	if (!matches_dirty) {
-		return charac;
+		return characteristics;
 	}
-	charac.clear();
+	characteristics.clear();
 	matches_dirty = false;
 	if (in_base.is_empty()) {
-		charac.push_back(location);
-		return charac;
+		characteristics.push_back(location);
+		return characteristics;
 	}
-	charac.push_back(matches.size());
-	charac.push_back(matches[0].first == 0 ? 0 : 1);
-	charac.push_back(count_case_differences(display, matches, in_base));
-	charac.push_back(location);
-	charac.push_back(matches[0].first);
-	return charac;
+	characteristics.push_back(matches.size());
+	characteristics.push_back(matches[0].first == 0 ? 0 : 1);
+	characteristics.push_back(count_case_differences(display, matches, in_base));
+	characteristics.push_back(location);
+	characteristics.push_back(matches[0].first);
+	return characteristics;
 }
 
 void CodeEdit::CodeCompletionOption::clear_characteristics() {
-	charac = TypedArray<int>();
+	characteristics = TypedArray<int>();
 }
 
 TypedArray<int> CodeEdit::CodeCompletionOption::get_option_cached_characteristics() const {
 	if (matches_dirty) {
 		PRINT_WARNING("Characteristics are not up to date.");
 	}
-	return charac;
+	return characteristics;
 }
 
 bool CodeEdit::CodeCompletionOption::match_typed_text(const String &in_typed, const String &in_typed_lower) {
@@ -201,23 +201,23 @@ CodeEdit::CodeCompletionOption CodeEdit::CodeCompletionOption::from_dictionary(c
 }
 
 // Returns true if l should come before r.
-bool CodeEdit::CodeCompletionOptionCompare::operator()(const CodeCompletionOption &l, const CodeCompletionOption &r) const {
-	const TypedArray<int> l_key = l.get_option_cached_characteristics();
-	const TypedArray<int> r_key = r.get_option_cached_characteristics();
-	if (l_key != r_key) {
-		return l_key < r_key;
+bool CodeEdit::CodeCompletionOptionCompare::operator()(const CodeCompletionOption &in_left, const CodeCompletionOption &in_right) const {
+	const TypedArray<int> left_key = in_left.get_option_cached_characteristics();
+	const TypedArray<int> right_key = in_right.get_option_cached_characteristics();
+	if (left_key != right_key) {
+		return left_key < right_key;
 	}
 
 	// Equal keys mean equal segment counts. An earlier segment wins, then a longer one.
-	for (int i = 0; i < l.matches.size(); i++) {
-		if (l.matches[i].first != r.matches[i].first) {
-			return l.matches[i].first < r.matches[i].first;
+	for (int i = 0; i < in_left.matches.size(); i++) {
+		if (in_left.matches[i].first != in_right.matches[i].first) {
+			return in_left.matches[i].first < in_right.matches[i].first;
 		}
-		if (l.matches[i].second != r.matches[i].second) {
-			return l.matches[i].second > r.matches[i].second;
+		if (in_left.matches[i].second != in_right.matches[i].second) {
+			return in_left.matches[i].second > in_right.matches[i].second;
 		}
 	}
-	return l.display.naturalnocasecmp_to(r.display) < 0;
+	return in_left.display.naturalnocasecmp_to(in_right.display) < 0;
 }
 
 TypedArray<Dictionary> CodeEdit::get_code_completion_options() const {
