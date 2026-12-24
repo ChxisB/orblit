@@ -48,6 +48,9 @@ void set_track_target(Collada::AnimationTrack &r_track, const String &in_target,
 
 // The tables one <animation> fills before its channels can become tracks.
 struct ColladaAnimationReader final {
+	explicit ColladaAnimationReader(Collada::State &in_state) :
+			state(in_state) {}
+
 	Collada::State &state;
 	String id;
 	HashMap<String, Vector<float>> float_sources;

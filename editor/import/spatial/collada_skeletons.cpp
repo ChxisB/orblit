@@ -92,6 +92,9 @@ NodeSkeleton *find_skeleton_above(Node *in_node) {
 
 // A mesh or skin that uses bones of several skeletons makes them one.
 struct ColladaSkeletonMerger final {
+	ColladaSkeletonMerger(Collada::State &in_state, Collada::VisualScene &in_scene) :
+			state(in_state), scene(in_scene) {}
+
 	Collada::State &state;
 	Collada::VisualScene &scene;
 	// Freed at the end, because a walk may still stand on a merged skeleton.
