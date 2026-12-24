@@ -503,7 +503,7 @@ void EditorDebuggerNode::_update_errors(bool in_force) {
 }
 
 void EditorDebuggerNode::_update_margins() {
-	Ref<StyleBox> bottom_panel_margins = EditorNode::get_singleton()->get_editor_theme()->get_stylebox(CACHED_NAME("BottomPanel"), EditorStringName(EditorStyles));
+	Ref<StyleBox> bottom_panel_margins = EditorNode::get_singleton()->get_editor_theme()->get_stylebox(CACHED_NAME("DockBleed"), EditorStringName(EditorStyles));
 	add_theme_constant_override("margin_top", -bottom_panel_margins->get_margin(SIDE_TOP));
 	add_theme_constant_override("margin_left", -bottom_panel_margins->get_margin(SIDE_LEFT));
 	add_theme_constant_override("margin_right", -bottom_panel_margins->get_margin(SIDE_RIGHT));

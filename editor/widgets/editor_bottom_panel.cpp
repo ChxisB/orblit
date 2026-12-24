@@ -44,8 +44,10 @@ void EditorBottomPanel::_theme_changed() {
 	if (get_current_tab() == -1) {
 		// Hide panel when not showing anything.
 		remove_theme_style_override(SCENE_NAME(panel));
+		remove_theme_style_override(CACHED_NAME("tabbar_background"));
 	} else {
 		add_theme_style_override(SCENE_NAME(panel), get_theme_stylebox(CACHED_NAME("BottomPanel"), EditorStringName(EditorStyles)));
+		add_theme_style_override(CACHED_NAME("tabbar_background"), get_theme_stylebox(CACHED_NAME("BottomPanelOpenBar"), EditorStringName(EditorStyles)));
 	}
 }
 

@@ -11,6 +11,7 @@
 #include "editor/settings/editor_settings.h"
 #include "editor/themes/editor_scale.h"
 #include "scene/resources/style_box_flat.h"
+#include "systems/rendering/rendering_system.h"
 
 bool EditorDockDragHint::can_drop_data(const Point2 &in_point, const Variant &in_data_arg) const {
 	return can_drop_dock;
@@ -214,6 +215,13 @@ void DockTabContainer::_notification(int in_what) {
 		connect("pre_popup_pressed", member_callable(this, &DockTabContainer::_pre_popup).bind(Size2i()));
 		connect("child_order_changed", member_callable(this, &DockTabContainer::update_visibility));
 	}
+	// Every change of tab, size or theme sorts the children.
+	if (in_what == NOTIFICATION_SORT_CHILDREN && ring.is_valid()) {
+		RS::get_singleton()->canvas_item_clear(ring);
+		if (Control *current = get_current_tab_control()) {
+			get_theme_stylebox(SCENE_NAME(panel), CACHED_NAME("IslandRing"))->draw(ring, current->get_rect());
+		}
+	}
 }
 
 void DockTabContainer::update_visibility() {
@@ -327,9 +335,24 @@ Rect2 DockTabContainer::get_default_floating_dock_rect(EditorDock *in_dock) {
 	return ret;
 }
 
+DockTabContainer::~DockTabContainer() {
+	if (ring.is_valid()) {
+		RS::get_singleton()->free_rid(ring);
+	}
+}
+
 DockTabContainer::DockTabContainer(int in_slot) {
 	RETURN_IF_BAD_INDEX(in_slot, EditorDock::DOCK_SLOT_MAX);
 	dock_slot = in_slot;
+	set_theme_type_variation("DockTabContainer");
+
+	// The main screen's content has no padding round it. Its viewport is ringed where it is framed.
+	if (dock_slot != EditorDock::DOCK_SLOT_MAIN_SCREEN) {
+		ring = RS::get_singleton()->canvas_item_create();
+		RS::get_singleton()->canvas_item_set_parent(ring, get_canvas_item());
+		// Over every dock.
+		RS::get_singleton()->canvas_item_set_draw_index(ring, INT32_MAX);
+	}
 
 	set_drag_to_rearrange_enabled(true);
 	set_tabs_rearrange_group(1);

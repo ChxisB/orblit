@@ -799,6 +799,7 @@ void ThemeClassic::populate_standard_styles(const Ref<EditorTheme> &in_theme, Ed
 		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_LEFT, 0);
 		style_tabbar_background->set_corner_radius(CORNER_BOTTOM_RIGHT, 0);
 		in_theme->set_stylebox("tabbar_background", "TabContainer", style_tabbar_background);
+		in_theme->set_stylebox("SceneTabsBackground", EditorStringName(EditorStyles), style_tabbar_background);
 		in_theme->set_stylebox(SCENE_NAME(panel), "TabContainer", in_config.tab_container_style);
 
 		in_theme->set_stylebox("tab_selected", "TabContainer", style_tab_selected);
@@ -1603,6 +1604,10 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		style_content_panel_vp->set_content_margin_individual(in_config.border_width * 2, EDSCALE_RND(in_config.base_margin), in_config.border_width * 2, in_config.border_width * 2);
 		in_theme->set_stylebox("Content", EditorStringName(EditorStyles), style_content_panel_vp);
 
+		// Only the modern theme rounds the main screen.
+		in_theme->set_type_variation("IslandRing", "Panel");
+		in_theme->set_stylebox(SCENE_NAME(panel), "IslandRing", EditorThemeManager::make_empty_stylebox());
+
 		// 3D/Spatial editor.
 		Ref<StyleBoxFlat> style_info_3d_viewport = in_config.base_style->duplicate();
 		Color bg_color = style_info_3d_viewport->get_bg_color() * Color(1, 1, 1, 0.5);
@@ -1713,9 +1718,11 @@ void ThemeClassic::populate_editor_styles(const Ref<EditorTheme> &in_theme, Edit
 		style_bottom_tab_hover->set_bg_color(in_config.button_style_hover->get_bg_color());
 
 		in_theme->set_stylebox("BottomPanel", EditorStringName(EditorStyles), style_bottom_panel);
+		in_theme->set_stylebox("DockBleed", EditorStringName(EditorStyles), style_bottom_panel);
 		in_theme->set_type_variation("BottomPanel", "TabContainer");
 		in_theme->set_stylebox(SCENE_NAME(panel), "BottomPanel", style_bottom_panel_hidden);
 		in_theme->set_stylebox("tabbar_background", "BottomPanel", style_bottom_panel_tabbar);
+		in_theme->set_stylebox("BottomPanelOpenBar", EditorStringName(EditorStyles), style_bottom_panel_tabbar);
 		in_theme->set_stylebox("tab_selected", "BottomPanel", style_bottom_tab_selected);
 		in_theme->set_stylebox("tab_hovered", "BottomPanel", style_bottom_tab_hover);
 		in_theme->set_stylebox("tab_unselected", "BottomPanel", style_bottom_tab);

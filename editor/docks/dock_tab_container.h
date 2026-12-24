@@ -51,6 +51,9 @@ class DockTabContainer : public TabContainer {
 	ORBLIT_CLASS(DockTabContainer, TabContainer);
 
 	EditorDockDragHint *drag_hint = nullptr;
+	// Rounds the current dock's corners to follow the island round it. It is a bare canvas item because a
+	// TabContainer makes a tab of every child control.
+	RID ring;
 
 	HashMap<int, int> valid_drop_margins;
 
@@ -103,6 +106,7 @@ public:
 	static Rect2 get_default_floating_dock_rect(EditorDock *in_dock);
 
 	DockTabContainer(int in_slot);
+	~DockTabContainer();
 };
 
 class SideDockTabContainer : public DockTabContainer {
