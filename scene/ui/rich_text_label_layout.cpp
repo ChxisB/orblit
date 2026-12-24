@@ -104,7 +104,7 @@ void RichTextLabel::_collect_row_tags(ItemList *in_list, int in_row_char_ofs, Ve
 		if (item->type == ITEM_TEXT) {
 			has_text = true;
 			_collect_enclosing_format_tags(item, text_tags);
-		} else if (formatting_items.has(item->type)) {
+		} else if (_is_formatting_item(item->type)) {
 			leading_tags.push_back(item);
 		}
 	}
@@ -115,7 +115,7 @@ void RichTextLabel::_collect_row_tags(ItemList *in_list, int in_row_char_ofs, Ve
  * tag and so on. All of them style the item. */
 void RichTextLabel::_collect_enclosing_format_tags(const Item *in_item, Vector<Item *> &out_tags) {
 	for (Item *tag = in_item->parent; tag != nullptr && tag != main; tag = tag->parent) {
-		if (formatting_items.has(tag->type)) {
+		if (_is_formatting_item(tag->type)) {
 			out_tags.push_back(tag);
 		}
 	}

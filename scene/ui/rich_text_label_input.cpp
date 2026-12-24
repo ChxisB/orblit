@@ -2,6 +2,9 @@
 /*  rich_text_label_input.cpp                                             */
 
 #include "core/os/os.h"
+#ifdef TOOLS_ENABLED
+#include "editor/themes/editor_scale.h"
+#endif
 #include "scene/resources/font.h"
 #include "scene/resources/text_paragraph.h"
 #include "scene/stage/stage.h"
@@ -476,11 +479,15 @@ void RichTextLabel::_scroll_while_dragging() {
 	if (inside) {
 		return;
 	}
+	real_t speed = 2.0;
+#ifdef TOOLS_ENABLED
+	speed *= EDSCALE;
+#endif
 	real_t scroll_delta = 0.0;
 	if (local_mouse_pos.y < 0) {
-		scroll_delta = -auto_scroll_speed * (1 - (local_mouse_pos.y / 15.0));
+		scroll_delta = -speed * (1 - (local_mouse_pos.y / 15.0));
 	} else if (local_mouse_pos.y > size.y) {
-		scroll_delta = auto_scroll_speed * (1 + (local_mouse_pos.y - size.y) / 15.0);
+		scroll_delta = speed * (1 + (local_mouse_pos.y - size.y) / 15.0);
 	}
 	if (scroll_delta != 0.0) {
 		vscroll->scroll(scroll_delta);

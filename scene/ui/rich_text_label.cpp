@@ -3,7 +3,6 @@
 
 #include "rich_text_label.h"
 
-#include "core/input/input_map.h"
 #include "core/math/math_defs.h"
 #include "core/object/callable_mp.h"
 #include "core/object/class_registry.h"
@@ -13,6 +12,7 @@
 #include "scene/resources/texture.h"
 #include "scene/theme/theme_db.h"
 #include "scene/ui/label.h"
+#include "scene/ui/menu_accelerator.h"
 #include "scene/ui/popup_menu.h"
 #include "scene/ui/rich_text_effect.h"
 #include "scene/ui/scroll_bar.h"
@@ -20,53 +20,46 @@
 #include "systems/display/display_system.h"
 
 RichTextLabel::ItemDropcap::~ItemDropcap() {
-	if (font.is_valid()) {
-		RichTextLabel *owner_rtl = ObjectRegistry::get_instance<RichTextLabel>(owner);
-		if (owner_rtl) {
-			font->disconnect_changed(member_callable(owner_rtl, &RichTextLabel::_invalidate_fonts));
-		}
+	RichTextLabel *label = font.is_valid() ? ObjectRegistry::get_instance<RichTextLabel>(owner) : nullptr;
+	if (label) {
+		font->disconnect_changed(member_callable(label, &RichTextLabel::_invalidate_fonts));
 	}
 }
 
 RichTextLabel::ItemImage::~ItemImage() {
-	if (image.is_valid()) {
-		RichTextLabel *owner_rtl = ObjectRegistry::get_instance<RichTextLabel>(owner);
-		if (owner_rtl) {
-			if (owner_rtl->hr_list.has(rid)) {
-				owner_rtl->hr_list.erase((rid));
-			}
-			image->disconnect_changed(member_callable(owner_rtl, &RichTextLabel::_texture_changed));
-		}
+	RichTextLabel *label = image.is_valid() ? ObjectRegistry::get_instance<RichTextLabel>(owner) : nullptr;
+	if (label) {
+		label->hr_list.erase(rid);
+		image->disconnect_changed(member_callable(label, &RichTextLabel::_texture_changed));
 	}
 }
 
 RichTextLabel::ItemFont::~ItemFont() {
-	if (font.is_valid()) {
-		RichTextLabel *owner_rtl = ObjectRegistry::get_instance<RichTextLabel>(owner);
-		if (owner_rtl) {
-			font->disconnect_changed(member_callable(owner_rtl, &RichTextLabel::_invalidate_fonts));
-		}
+	RichTextLabel *label = font.is_valid() ? ObjectRegistry::get_instance<RichTextLabel>(owner) : nullptr;
+	if (label) {
+		font->disconnect_changed(member_callable(label, &RichTextLabel::_invalidate_fonts));
 	}
 }
 
 RichTextLabel::ItemCustomFX::ItemCustomFX() {
-	type = ITEM_CUSTOMFX;
 	char_fx_transform.instantiate();
 }
 
 RichTextLabel::ItemCustomFX::~ItemCustomFX() {
+	// Children go first, while the effect they were run with is still held.
 	_clear_children();
+}
 
-	char_fx_transform.unref();
-	custom_effect.unref();
+void RichTextLabel::Line::free_accessibility_elements() {
+	if (accessibility_line_element.is_valid()) {
+		AccessibilitySystem::get_singleton()->free_element(accessibility_line_element);
+	}
+	accessibility_line_element = RID();
+	accessibility_text_element = RID();
 }
 
 RichTextLabel::Line::~Line() {
-	if (accessibility_line_element.is_valid()) {
-		AccessibilitySystem::get_singleton()->free_element(accessibility_line_element);
-		accessibility_line_element = RID();
-		accessibility_text_element = RID();
-	}
+	free_accessibility_elements();
 }
 
 RichTextLabel::Item *RichTextLabel::_get_next_item(Item *in_item, bool in_free) const {
@@ -248,67 +241,51 @@ Rect2 RichTextLabel::_get_text_rect() const {
 }
 
 int RichTextLabel::_get_wrap_width(const Rect2 &in_text_rect) const {
-	int wrap_width = in_text_rect.get_size().width;
-	float combined_maximum_width = get_combined_maximum_size().x;
-	if (autowrap_mode != TextSystem::AUTOWRAP_OFF && combined_maximum_width > 0.0) {
-		int maximum_width = int(combined_maximum_width - theme_cache.normal_style->get_minimum_size().width);
-		if (maximum_width <= 0) {
-			maximum_width = 1;
-		}
-		wrap_width = MIN(wrap_width, maximum_width);
-		wrap_width = MAX(wrap_width, 1);
+	const int width = int(in_text_rect.size.width);
+	const float cap = get_combined_maximum_size().x;
+	if (autowrap_mode == TextSystem::AUTOWRAP_OFF || !(cap > 0.0)) {
+		return width;
 	}
-	return wrap_width;
+	// A maximum size narrower than the margins still leaves one pixel to wrap in.
+	const int inner_cap = int(cap - theme_cache.normal_style->get_minimum_size().width);
+	return MAX(MIN(width, MAX(inner_cap, 1)), 1);
 }
 
-RichTextLabel::Item *RichTextLabel::_get_item_at_pos(RichTextLabel::Item *in_item_from, RichTextLabel::Item *in_item_to, int in_position) {
+// The item of a paragraph that covers a position counted in characters from its start.
+RichTextLabel::Item *RichTextLabel::_get_item_at_pos(Item *in_item_from, Item *in_item_to, int in_position) {
 	int offset = 0;
-	for (Item *it = in_item_from; it && it != in_item_to; it = _get_next_item(it)) {
-		switch (it->type) {
-			case ITEM_TEXT: {
-				ItemText *t = static_cast<ItemText *>(it);
-				offset += t->text.length();
-				if (offset > in_position) {
-					return it;
-				}
-			} break;
-			case ITEM_NEWLINE: {
-				offset += 1;
-				if (offset == in_position) {
-					return it;
-				}
-			} break;
-			case ITEM_IMAGE: {
-				offset += 1;
-				if (offset > in_position) {
-					return it;
-				}
-			} break;
-			case ITEM_TABLE: {
-				ItemTable *table = static_cast<ItemTable *>(it);
-				offset += table->char_count;
-			} break;
-			default:
-				break;
+	for (Item *item = in_item_from; item && item != in_item_to; item = _get_next_item(item)) {
+		// A table takes up its cells' characters as one block, and is never the answer.
+		if (item->type == ITEM_TABLE) {
+			offset += static_cast<ItemTable *>(item)->char_count;
+		}
+		if (item->type != ITEM_TEXT && item->type != ITEM_NEWLINE && item->type != ITEM_IMAGE) {
+			continue;
+		}
+		offset += _get_item_char_count(item);
+		// A newline is found at the position after it, anything else at the positions it covers.
+		if (item->type == ITEM_NEWLINE ? offset == in_position : offset > in_position) {
+			return item;
 		}
 	}
 	return in_item_from;
 }
 
+// The first paragraph in [in_from, in_to) that reaches down to `in_vofs`. Paragraph bottoms only grow, so bisect.
 int RichTextLabel::_find_first_line(int in_from, int in_to, int in_vofs) const {
-	int l = in_from;
-	int r = in_to;
-	while (l < r) {
-		int m = Math::floor(double(l + r) / 2.0);
-		MutexLock lock(main->lines[m].text_buf->get_mutex());
-		int ofs = _calculate_line_vertical_offset(main->lines[m]);
-		if (ofs < in_vofs) {
-			l = m + 1;
+	int low = in_from;
+	int high = in_to;
+	while (low < high) {
+		const int middle = low + (high - low) / 2;
+		MutexLock lock(main->lines[middle].text_buf->get_mutex());
+		const int bottom = _calculate_line_vertical_offset(main->lines[middle]);
+		if (bottom < in_vofs) {
+			low = middle + 1;
 		} else {
-			r = m;
+			high = middle;
 		}
 	}
-	return MIN(l, (int)main->lines.size() - 1);
+	return MIN(low, (int)main->lines.size() - 1);
 }
 
 void RichTextLabel::_update_theme_item_cache() {
@@ -321,15 +298,11 @@ void RichTextLabel::_update_theme_item_cache() {
 PackedStringArray RichTextLabel::get_accessibility_configuration_warnings() const {
 	PackedStringArray warnings = Control::get_accessibility_configuration_warnings();
 
-	Item *it = main;
-	while (it) {
-		if (it->type == ITEM_IMAGE) {
-			ItemImage *img = static_cast<ItemImage *>(it);
-			if (img && img->alt_text.strip_edges().is_empty()) {
-				warnings.push_back(RTR("Image alternative text must not be empty."));
-			}
+	// One warning per image, so that the count shows how many need fixing.
+	for (Item *item = main; item; item = _get_next_item(item, true)) {
+		if (item->type == ITEM_IMAGE && static_cast<ItemImage *>(item)->alt_text.strip_edges().is_empty()) {
+			warnings.push_back(RTR("Image alternative text must not be empty."));
 		}
-		it = _get_next_item(it, true);
 	}
 
 	return warnings;
@@ -341,20 +314,18 @@ void RichTextLabel::_accessibility_action_menu(const Variant &in_data_arg) {
 	}
 }
 
+// The action's argument asks for a short step of a quarter page, or a whole page.
+void RichTextLabel::_accessibility_scroll_by_page(const Variant &in_data_arg, int in_direction) {
+	const double step = (uint8_t)in_data_arg == 0 ? vscroll->get_page() / 4 : vscroll->get_page();
+	vscroll->set_value(vscroll->get_value() + in_direction * step);
+}
+
 void RichTextLabel::_accessibility_scroll_down(const Variant &in_data_arg) {
-	if ((uint8_t)in_data_arg == 0) {
-		vscroll->set_value(vscroll->get_value() + vscroll->get_page() / 4);
-	} else {
-		vscroll->set_value(vscroll->get_value() + vscroll->get_page());
-	}
+	_accessibility_scroll_by_page(in_data_arg, 1);
 }
 
 void RichTextLabel::_accessibility_scroll_up(const Variant &in_data_arg) {
-	if ((uint8_t)in_data_arg == 0) {
-		vscroll->set_value(vscroll->get_value() - vscroll->get_page() / 4);
-	} else {
-		vscroll->set_value(vscroll->get_value() - vscroll->get_page());
-	}
+	_accessibility_scroll_by_page(in_data_arg, -1);
 }
 
 void RichTextLabel::_accessibility_scroll_set(const Variant &in_data_arg) {
@@ -363,22 +334,18 @@ void RichTextLabel::_accessibility_scroll_set(const Variant &in_data_arg) {
 }
 
 void RichTextLabel::_accessibility_focus_item(const Variant &in_data_arg, uint64_t in_item, bool in_line, bool in_foucs) {
-	Item *it = reinterpret_cast<Item *>(in_item);
-	if (in_foucs) {
-		ItemFrame *f = nullptr;
-		_find_frame(it, &f, nullptr);
-
-		if (f && it) {
-			keyboard_focus_frame = f;
-			keyboard_focus_line = it->line;
-			keyboard_focus_item = it;
-			keyboard_focus_on_text = in_line;
-		}
-	} else {
+	if (!in_foucs) {
 		keyboard_focus_frame = nullptr;
 		keyboard_focus_line = 0;
 		keyboard_focus_item = nullptr;
 		keyboard_focus_on_text = true;
+		return;
+	}
+	Item *item = reinterpret_cast<Item *>(in_item);
+	ItemFrame *frame = nullptr;
+	_find_frame(item, &frame, nullptr);
+	if (frame && item) {
+		_set_keyboard_focus(frame, item, in_line);
 	}
 }
 
@@ -397,20 +364,15 @@ void RichTextLabel::_invalidate_accessibility() {
 		return;
 	}
 
-	Item *it = main;
-	while (it) {
-		if (it->type == ITEM_FRAME) {
-			ItemFrame *fr = static_cast<ItemFrame *>(it);
-			for (size_t i = 0; i < fr->lines.size(); i++) {
-				if (fr->lines[i].accessibility_line_element.is_valid()) {
-					AccessibilitySystem::get_singleton()->free_element(fr->lines[i].accessibility_line_element);
-				}
-				fr->lines[i].accessibility_line_element = RID();
-				fr->lines[i].accessibility_text_element = RID();
-			}
+	// Freeing a paragraph element frees what hangs from it, so items only forget theirs.
+	for (Item *item = main; item; item = _get_next_item(item, true)) {
+		item->accessibility_item_element = RID();
+		if (item->type != ITEM_FRAME) {
+			continue;
 		}
-		it->accessibility_item_element = RID();
-		it = _get_next_item(it, true);
+		for (Line &line : static_cast<ItemFrame *>(item)->lines) {
+			line.free_accessibility_elements();
+		}
 	}
 }
 
@@ -451,13 +413,15 @@ void RichTextLabel::_thread_function(void *in_userdata) {
 
 void RichTextLabel::_thread_end() {
 	set_internal_step_enabled(false);
+	// The progress bar may have shown the scroll bar while loading.
 	if (!scroll_visible) {
 		vscroll->hide();
 	}
-	if (is_visible_in_stage()) {
-		queue_accessibility_update();
-		queue_redraw();
+	if (!is_visible_in_stage()) {
+		return;
 	}
+	queue_accessibility_update();
+	queue_redraw();
 }
 
 void RichTextLabel::_stop_thread() {
@@ -468,19 +432,14 @@ void RichTextLabel::_stop_thread() {
 }
 
 int RichTextLabel::get_pending_paragraphs() const {
-	int to_line = main->first_invalid_line.load();
-	int lines = main->lines.size();
-
-	return lines - to_line;
+	return int(main->lines.size()) - main->first_invalid_line.load();
 }
 
 bool RichTextLabel::is_finished() const {
 	const_cast<RichTextLabel *>(this)->_validate_line_caches();
 
-	if (updating.load()) {
-		return false;
-	}
-	return (main->first_invalid_line.load() == (int)main->lines.size() && main->first_resized_line.load() == (int)main->lines.size() && main->first_invalid_font_line.load() == (int)main->lines.size());
+	const int count = main->lines.size();
+	return !updating.load() && main->first_invalid_line.load() == count && main->first_resized_line.load() == count && main->first_invalid_font_line.load() == count;
 }
 
 bool RichTextLabel::is_updating() const {
@@ -502,68 +461,35 @@ void RichTextLabel::set_threaded(bool in_threaded) {
 	}
 }
 
-bool RichTextLabel::is_threaded() const {
-	return threaded;
-}
-
-void RichTextLabel::set_progress_bar_delay(int in_delay_ms) {
-	progress_delay = in_delay_ms;
-}
-
-int RichTextLabel::get_progress_bar_delay() const {
-	return progress_delay;
-}
-
+// A texture that changed size moves the text around it, so shaping starts over.
 void RichTextLabel::_texture_changed(RID in_item) {
-	Item *it = items.get_or_null(in_item);
-	if (it && it->type == ITEM_IMAGE) {
-		ItemImage *img = reinterpret_cast<ItemImage *>(it);
-		Size2 new_size = _get_image_size(img->image, img->rq_size.width, img->rq_size.height, img->region);
-		if (img->size != new_size) {
+	Item *item = items.get_or_null(in_item);
+	if (item && item->type == ITEM_IMAGE) {
+		ItemImage *image_item = static_cast<ItemImage *>(item);
+		const Size2 size = _get_image_size(image_item->image, image_item->rq_size.width, image_item->rq_size.height, image_item->region);
+		if (image_item->size != size) {
+			image_item->size = size;
 			main->first_invalid_line.store(0);
-			img->size = new_size;
 		}
 	}
 	queue_redraw();
 }
 
+// A side that is not asked for follows the other one, in the proportions of the region or else of the texture.
 Size2 RichTextLabel::_get_image_size(const Ref<Texture2D> &in_image_arg, float in_width_arg, float in_height_arg, const Rect2 &in_region_arg) {
-	Size2 ret;
-	if (in_width_arg > 0) {
-		// custom width
-		ret.width = in_width_arg;
-		if (in_height_arg > 0) {
-			// custom height
-			ret.height = in_height_arg;
-		} else {
-			// calculate height to keep aspect ratio
-			if (in_region_arg.has_area()) {
-				ret.height = in_region_arg.get_size().height * in_width_arg / in_region_arg.get_size().width;
-			} else {
-				ret.height = in_image_arg->get_height() * in_width_arg / in_image_arg->get_width();
-			}
-		}
-	} else {
-		if (in_height_arg > 0) {
-			// custom height
-			ret.height = in_height_arg;
-			// calculate width to keep aspect ratio
-			if (in_region_arg.has_area()) {
-				ret.width = in_region_arg.get_size().width * in_height_arg / in_region_arg.get_size().height;
-			} else {
-				ret.width = in_image_arg->get_width() * in_height_arg / in_image_arg->get_height();
-			}
-		} else {
-			if (in_region_arg.has_area()) {
-				// if the image has a region, keep the region size
-				ret = in_region_arg.get_size();
-			} else {
-				// keep original width and height
-				ret = in_image_arg->get_size();
-			}
-		}
+	const bool has_width = in_width_arg > 0;
+	const bool has_height = in_height_arg > 0;
+	if (has_width && has_height) {
+		return Size2(in_width_arg, in_height_arg);
 	}
-	return ret;
+	if (!has_width && !has_height) {
+		return in_region_arg.has_area() ? in_region_arg.size : in_image_arg->get_size();
+	}
+	const Size2 source = in_region_arg.has_area() ? in_region_arg.size : Size2(in_image_arg->get_width(), in_image_arg->get_height());
+	if (has_width) {
+		return Size2(in_width_arg, source.height * in_width_arg / source.width);
+	}
+	return Size2(source.width * in_height_arg / source.height, in_height_arg);
 }
 
 void RichTextLabel::add_hr(int in_width_arg, int in_height_arg, const Color &in_color, HorizontalAlignment in_alignment, bool in_width_in_percent, bool in_height_in_percent) {
@@ -1198,13 +1124,13 @@ void RichTextLabel::push_cell() {
 	RETURN_IF(current->type != ITEM_TABLE);
 
 	ItemFrame *item = heap_new(ItemFrame);
+	item->cell = true;
 	item->parent_frame = current_frame;
 	_add_item(item, true);
 	current_frame = item;
-	item->cell = true;
+	// A cell is a frame of its own, so it starts with one empty paragraph to shape.
 	item->lines.resize(1);
-	item->lines[0].from = nullptr;
-	item->first_invalid_line.store(0); // parent frame last line ???
+	item->first_invalid_line.store(0);
 	queue_accessibility_update();
 }
 
@@ -1219,18 +1145,13 @@ void RichTextLabel::set_tab_size(int in_spaces) {
 	if (tab_size == in_spaces) {
 		return;
 	}
-
 	_stop_thread();
-
 	tab_size = in_spaces;
+	// Tab stops move glyphs without changing which glyphs there are, so a resize pass is enough.
 	main->first_resized_line.store(0);
 	_invalidate_accessibility();
 	queue_accessibility_update();
 	queue_redraw();
-}
-
-int RichTextLabel::get_tab_size() const {
-	return tab_size;
 }
 
 void RichTextLabel::set_fit_content(bool in_enabled) {
@@ -1251,57 +1172,33 @@ void RichTextLabel::set_resize_font_to_fit(bool in_enabled) {
 		current_fitted_font_size = 0;
 	}
 	_stop_thread();
-	main->first_invalid_line.store(0);
-	_validate_line_caches();
-	queue_redraw();
+	_reshape_all();
 	update_minimum_size();
 }
 
-bool RichTextLabel::is_resize_font_to_fit_enabled() const {
-	return resize_font_to_fit;
+// The bounds of the fitted size moved, so every paragraph is fitted again.
+void RichTextLabel::_refit_fonts() {
+	if (!resize_font_to_fit) {
+		return;
+	}
+	main->first_invalid_line.store(0);
+	main->first_resized_line.store(0);
+	main->first_invalid_font_line.store(0);
+	queue_redraw();
 }
 
 void RichTextLabel::set_minimum_font_size(int in_size_arg) {
-	if (minimum_font_size == in_size_arg) {
-		return;
+	if (minimum_font_size != in_size_arg) {
+		minimum_font_size = in_size_arg;
+		_refit_fonts();
 	}
-	minimum_font_size = in_size_arg;
-	if (resize_font_to_fit) {
-		main->first_invalid_line.store(0);
-		main->first_resized_line.store(0);
-		main->first_invalid_font_line.store(0);
-		queue_redraw();
-	}
-}
-
-int RichTextLabel::get_minimum_font_size() const {
-	return minimum_font_size;
 }
 
 void RichTextLabel::set_maximum_font_size(int in_size_arg) {
-	if (maximum_font_size == in_size_arg) {
-		return;
+	if (maximum_font_size != in_size_arg) {
+		maximum_font_size = in_size_arg;
+		_refit_fonts();
 	}
-
-	maximum_font_size = in_size_arg;
-	if (resize_font_to_fit) {
-		main->first_invalid_line.store(0);
-		main->first_resized_line.store(0);
-		main->first_invalid_font_line.store(0);
-		queue_redraw();
-	}
-}
-
-int RichTextLabel::get_maximum_font_size() const {
-	return maximum_font_size;
-}
-
-int RichTextLabel::get_rendered_font_size() const {
-	return current_fitted_font_size;
-}
-
-bool RichTextLabel::is_fit_content_enabled() const {
-	return fit_content;
 }
 
 void RichTextLabel::set_meta_underline(bool in_underline) {
@@ -1313,17 +1210,9 @@ void RichTextLabel::set_meta_underline(bool in_underline) {
 	queue_redraw();
 }
 
-bool RichTextLabel::is_meta_underlined() const {
-	return underline_meta;
-}
-
 void RichTextLabel::set_hint_underline(bool in_underline) {
 	underline_hint = in_underline;
 	queue_redraw();
-}
-
-bool RichTextLabel::is_hint_underlined() const {
-	return underline_hint;
 }
 
 void RichTextLabel::set_offset(int in_pixel) {
@@ -1343,29 +1232,25 @@ void RichTextLabel::set_scroll_active(bool in_active) {
 	queue_redraw();
 }
 
-bool RichTextLabel::is_scroll_active() const {
-	return scroll_active;
-}
-
 void RichTextLabel::set_scroll_follow(bool in_follow) {
 	scroll_follow = in_follow;
-	if (!vscroll->is_visible_in_stage() || vscroll->get_value() > (vscroll->get_max() - vscroll->get_page() - 1)) {
+	// A view that is at the end already, or not shown yet, starts out following.
+	const bool at_end = !vscroll->is_visible_in_stage() || vscroll->get_value() > (vscroll->get_max() - vscroll->get_page() - 1);
+	if (at_end) {
 		scroll_following = true;
 	}
 }
 
-bool RichTextLabel::is_scroll_following() const {
-	return scroll_follow;
-}
-
+// Scrolls so that the last revealed character stays in view.
 void RichTextLabel::_update_follow_vc() {
 	if (!scroll_follow_visible_characters) {
 		return;
 	}
-	int vc = (visible_characters < 0 ? get_total_character_count() : MIN(visible_characters, get_total_character_count())) - 1;
-	int voff = get_character_line(vc) + 1;
-	if (voff <= get_line_count() - 1) {
-		follow_vc_pos = get_line_offset(voff) - _get_text_rect().size.y;
+	const int total = get_total_character_count();
+	const int last_shown = (visible_characters < 0 ? total : MIN(visible_characters, total)) - 1;
+	const int next_line = get_character_line(last_shown) + 1;
+	if (next_line < get_line_count()) {
+		follow_vc_pos = get_line_offset(next_line) - _get_text_rect().size.y;
 	} else {
 		follow_vc_pos = vscroll->get_max();
 	}
@@ -1379,10 +1264,6 @@ void RichTextLabel::set_scroll_follow_visible_characters(bool in_follow) {
 	}
 }
 
-bool RichTextLabel::is_scroll_following_visible_characters() const {
-	return scroll_follow_visible_characters;
-}
-
 void RichTextLabel::scroll_to_selection() {
 	float line_offset = get_selection_line_offset();
 	if (line_offset != -1.0) {
@@ -1394,18 +1275,13 @@ void RichTextLabel::scroll_to_selection() {
 void RichTextLabel::scroll_to_paragraph(int in_paragraph) {
 	_validate_line_caches();
 
-	if (in_paragraph <= 0) {
-		vscroll->set_value(0);
-	} else if (in_paragraph >= main->first_invalid_line.load()) {
-		vscroll->set_value(vscroll->get_max());
-	} else {
-		vscroll->set_value(main->lines[in_paragraph].offset.y);
+	double target = 0;
+	if (in_paragraph > 0) {
+		// A paragraph that is not shaped yet has no offset, so the end is the closest place.
+		target = in_paragraph < main->first_invalid_line.load() ? double(main->lines[in_paragraph].offset.y) : vscroll->get_max();
 	}
+	vscroll->set_value(target);
 	queue_accessibility_update();
-}
-
-int RichTextLabel::get_paragraph_count() const {
-	return main->lines.size();
 }
 
 int RichTextLabel::get_visible_paragraph_count() const {
@@ -1420,23 +1296,14 @@ int RichTextLabel::get_visible_paragraph_count() const {
 float RichTextLabel::get_paragraph_offset(int in_paragraph) {
 	_validate_line_caches();
 
-	int to_line = main->first_invalid_line.load();
-	if (0 <= in_paragraph && in_paragraph < to_line) {
-		return main->lines[in_paragraph].offset.y;
-	}
-	return 0;
+	const bool shaped = in_paragraph >= 0 && in_paragraph < main->first_invalid_line.load();
+	return shaped ? float(main->lines[in_paragraph].offset.y) : 0;
 }
 
 int RichTextLabel::get_line_count() const {
-	const_cast<RichTextLabel *>(this)->_validate_line_caches();
-
-	int line_count = 0;
-	int to_line = main->first_invalid_line.load();
-	for (int i = 0; i < to_line; i++) {
-		MutexLock lock(main->lines[i].text_buf->get_mutex());
-		line_count += main->lines[i].text_buf->get_line_count();
-	}
-	return line_count;
+	int count = 0;
+	_visit_shaped_lines([&count](const Line &in_line) { count += in_line.text_buf->get_line_count(); });
+	return count;
 }
 
 int RichTextLabel::get_visible_line_count() const {
@@ -1452,16 +1319,12 @@ void RichTextLabel::set_selection_enabled(bool in_enabled) {
 	if (selection.enabled == in_enabled) {
 		return;
 	}
-
 	selection.enabled = in_enabled;
-	if (!in_enabled) {
-		if (selection.active) {
-			deselect();
-		}
-		set_focus_mode(FOCUS_ACCESSIBILITY);
-	} else {
-		set_focus_mode(FOCUS_ALL);
+	if (!in_enabled && selection.active) {
+		deselect();
 	}
+	// Text that cannot be selected takes focus only for a screen reader.
+	set_focus_mode(in_enabled ? FOCUS_ALL : FOCUS_ACCESSIBILITY);
 	queue_accessibility_update();
 }
 
@@ -1476,56 +1339,43 @@ void RichTextLabel::set_deselect_on_focus_loss_enabled(const bool in_enabled) {
 	}
 }
 
+// A bare label in the look of the text, to follow the pointer while dragging.
+Label *RichTextLabel::_make_drag_preview(const String &in_dragged) const {
+	Label *preview = heap_new(Label);
+	preview->set_text(in_dragged);
+	preview->set_focus_mode(FOCUS_ACCESSIBILITY);
+	preview->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED); // Text is already translated.
+	preview->add_theme_style_override(CoreStringName(normal), heap_new(StyleBoxEmpty())); // Ensure that the label has no margins inherited from the theme.
+	preview->add_theme_font_override(SCENE_NAME(font), theme_cache.normal_font);
+	preview->add_theme_font_size_override(SCENE_NAME(font_size), theme_cache.normal_font_size);
+	preview->add_theme_color_override(SCENE_NAME(font_color), theme_cache.default_color);
+	preview->add_theme_color_override(CACHED_NAME("font_outline_color"), theme_cache.font_outline_color);
+	preview->add_theme_constant_override(CACHED_NAME("outline_size"), theme_cache.outline_size);
+	return preview;
+}
+
 Variant RichTextLabel::get_drag_data(const Point2 &in_point) {
-	Variant ret = Control::get_drag_data(in_point);
-	if (ret != Variant()) {
-		return ret;
+	Variant data = Control::get_drag_data(in_point);
+	if (data != Variant() || !selection.drag_attempt || !selection.enabled) {
+		return data;
 	}
+	const String dragged = get_selected_text();
+	set_drag_preview(_make_drag_preview(dragged));
+	return dragged;
+}
 
-	if (selection.drag_attempt && selection.enabled) {
-		String t = get_selected_text();
-		Label *l = heap_new(Label);
-		l->set_text(t);
-		l->set_focus_mode(FOCUS_ACCESSIBILITY);
-		l->set_auto_translate_mode(AUTO_TRANSLATE_MODE_DISABLED); // Text is already translated.
-		l->add_theme_font_override(SCENE_NAME(font), theme_cache.normal_font);
-		l->add_theme_font_size_override(SCENE_NAME(font_size), theme_cache.normal_font_size);
-		l->add_theme_constant_override(CACHED_NAME("outline_size"), theme_cache.outline_size);
-		l->add_theme_color_override(SCENE_NAME(font_color), theme_cache.default_color);
-		l->add_theme_color_override(CACHED_NAME("font_outline_color"), theme_cache.font_outline_color);
-		l->add_theme_style_override(CoreStringName(normal), heap_new(StyleBoxEmpty())); // Ensure that the label has no margins inherited from the theme.
-		set_drag_preview(l);
-		return t;
-	}
-
-	return Variant();
+// A place in a frame as one number, so that two places can be compared.
+int RichTextLabel::_get_char_position(const ItemFrame *in_frame, int in_line, int in_char) {
+	return in_frame->lines[in_line].char_offset + in_char;
 }
 
 bool RichTextLabel::_is_click_inside_selection() const {
-	if (selection.active && selection.enabled && selection.click_frame && selection.from_frame && selection.to_frame) {
-		const Line &l_click = selection.click_frame->lines[selection.click_line];
-		const Line &l_from = selection.from_frame->lines[selection.from_line];
-		const Line &l_to = selection.to_frame->lines[selection.to_line];
-		return (l_click.char_offset + selection.click_char >= l_from.char_offset + selection.from_char) && (l_click.char_offset + selection.click_char <= l_to.char_offset + selection.to_char);
-	} else {
+	if (!selection.active || !selection.enabled || !selection.click_frame || !selection.from_frame || !selection.to_frame) {
 		return false;
 	}
-}
-
-void RichTextLabel::set_context_menu_enabled(bool in_enabled) {
-	context_menu_enabled = in_enabled;
-}
-
-bool RichTextLabel::is_context_menu_enabled() const {
-	return context_menu_enabled;
-}
-
-void RichTextLabel::set_shortcut_keys_enabled(bool in_enabled) {
-	shortcut_keys_enabled = in_enabled;
-}
-
-bool RichTextLabel::is_shortcut_keys_enabled() const {
-	return shortcut_keys_enabled;
+	const int click = _get_char_position(selection.click_frame, selection.click_line, selection.click_char);
+	return click >= _get_char_position(selection.from_frame, selection.from_line, selection.from_char) &&
+			click <= _get_char_position(selection.to_frame, selection.to_line, selection.to_char);
 }
 
 // Context menu.
@@ -1546,47 +1396,29 @@ void RichTextLabel::deselect() {
 	queue_redraw();
 }
 
-bool RichTextLabel::is_selection_enabled() const {
-	return selection.enabled;
-}
-
-bool RichTextLabel::is_deselect_on_focus_loss_enabled() const {
-	return deselect_on_focus_loss_enabled;
-}
-
-void RichTextLabel::set_drag_and_drop_selection_enabled(const bool in_enabled) {
-	drag_and_drop_selection_enabled = in_enabled;
-}
-
-bool RichTextLabel::is_drag_and_drop_selection_enabled() const {
-	return drag_and_drop_selection_enabled;
-}
-
 int RichTextLabel::get_selection_from() const {
-	if (!selection.active || !selection.enabled) {
-		return -1;
-	}
-
-	return selection.from_frame->lines[selection.from_line].char_offset + selection.from_char;
+	const bool readable = selection.active && selection.enabled;
+	return readable ? _get_char_position(selection.from_frame, selection.from_line, selection.from_char) : -1;
 }
 
 int RichTextLabel::get_selection_to() const {
-	if (!selection.active || !selection.enabled) {
-		return -1;
-	}
-
-	return selection.to_frame->lines[selection.to_line].char_offset + selection.to_char - 1;
+	const bool readable = selection.active && selection.enabled;
+	// `to_char` is one past the last selected character.
+	return readable ? _get_char_position(selection.to_frame, selection.to_line, selection.to_char) - 1 : -1;
 }
 
 void RichTextLabel::set_text(const String &in_bbcode) {
-	// Allow clearing the tag stack.
+	// Setting an empty string again must still drop what push calls added.
 	if (!in_bbcode.is_empty() && text == in_bbcode) {
 		return;
 	}
-
 	stack_externally_modified = false;
-
 	text = in_bbcode;
+	_reload_text();
+}
+
+// Builds the document again from `text`.
+void RichTextLabel::_reload_text() {
 	if (text.is_empty()) {
 		clear();
 	} else {
@@ -1599,21 +1431,16 @@ void RichTextLabel::_apply_translation() {
 		return;
 	}
 
+	// The calls below push tags, which must not count as edits by the caller.
 	internal_stack_editing = true;
-
-	String xl_text = atr(text);
+	const String translated = atr(text);
 	if (use_bbcode) {
-		parse_bbcode(xl_text);
-	} else { // Raw text.
+		parse_bbcode(translated);
+	} else {
 		clear();
-		add_text(xl_text);
+		add_text(translated);
 	}
-
 	internal_stack_editing = false;
-}
-
-String RichTextLabel::get_text() const {
-	return text;
 }
 
 void RichTextLabel::set_use_bbcode(bool in_enable) {
@@ -1628,195 +1455,140 @@ void RichTextLabel::set_use_bbcode(bool in_enable) {
 	}
 }
 
-bool RichTextLabel::is_using_bbcode() const {
-	return use_bbcode;
+// Text that came from `text` is built again so that tags pick up a new default.
+// Text built with push calls cannot be, so its lines are shaped again instead.
+void RichTextLabel::_reparse_or_reshape() {
+	if (!stack_externally_modified) {
+		_apply_translation();
+		return;
+	}
+	main->first_invalid_line.store(0);
+	_validate_line_caches();
+}
+
+// Every paragraph is shaped again, from the document as it is.
+void RichTextLabel::_reshape_all() {
+	main->first_invalid_line.store(0);
+	_validate_line_caches();
+	queue_redraw();
 }
 
 void RichTextLabel::set_text_direction(Control::TextDirection in_text_direction) {
 	RETURN_IF((int)in_text_direction < -1 || (int)in_text_direction > 3);
 	_stop_thread();
 
-	if (text_direction != in_text_direction) {
-		text_direction = in_text_direction;
-		if (!stack_externally_modified) {
-			_apply_translation();
-		} else {
-			main->first_invalid_line.store(0); // Invalidate all lines.
-			_invalidate_accessibility();
-			_validate_line_caches();
-		}
-		queue_redraw();
+	if (text_direction == in_text_direction) {
+		return;
 	}
-}
-
-Control::TextDirection RichTextLabel::get_text_direction() const {
-	return text_direction;
+	text_direction = in_text_direction;
+	if (stack_externally_modified) {
+		_invalidate_accessibility();
+	}
+	_reparse_or_reshape();
+	queue_redraw();
 }
 
 void RichTextLabel::set_horizontal_alignment(HorizontalAlignment in_alignment) {
 	RETURN_IF_BAD_INDEX((int)in_alignment, 4);
 	_stop_thread();
 
-	if (default_alignment != in_alignment) {
-		default_alignment = in_alignment;
-		if (!stack_externally_modified) {
-			_apply_translation();
-		} else {
-			main->first_invalid_line.store(0); // Invalidate all lines.
-			_validate_line_caches();
-		}
-		queue_redraw();
+	if (default_alignment == in_alignment) {
+		return;
 	}
-}
-
-HorizontalAlignment RichTextLabel::get_horizontal_alignment() const {
-	return default_alignment;
+	default_alignment = in_alignment;
+	_reparse_or_reshape();
+	queue_redraw();
 }
 
 void RichTextLabel::set_vertical_alignment(VerticalAlignment in_alignment) {
 	RETURN_IF_BAD_INDEX((int)in_alignment, 4);
 
-	if (vertical_alignment == in_alignment) {
-		return;
+	// Only the place where drawing starts depends on this.
+	if (vertical_alignment != in_alignment) {
+		vertical_alignment = in_alignment;
+		queue_redraw();
 	}
-
-	vertical_alignment = in_alignment;
-	queue_redraw();
-}
-
-VerticalAlignment RichTextLabel::get_vertical_alignment() const {
-	return vertical_alignment;
 }
 
 void RichTextLabel::set_justification_flags(BitField<TextSystem::JustificationFlag> in_flags_arg) {
 	_stop_thread();
 
-	if (default_jst_flags != in_flags_arg) {
-		default_jst_flags = in_flags_arg;
-		if (!stack_externally_modified) {
-			_apply_translation();
-		} else {
-			main->first_invalid_line.store(0); // Invalidate all lines.
-			_validate_line_caches();
-		}
-		queue_redraw();
+	if (default_jst_flags == in_flags_arg) {
+		return;
 	}
-}
-
-BitField<TextSystem::JustificationFlag> RichTextLabel::get_justification_flags() const {
-	return default_jst_flags;
+	default_jst_flags = in_flags_arg;
+	_reparse_or_reshape();
+	queue_redraw();
 }
 
 void RichTextLabel::set_tab_stops(const PackedFloat32Array &in_tab_stops) {
 	_stop_thread();
 
-	if (default_tab_stops != in_tab_stops) {
-		default_tab_stops = in_tab_stops;
-		if (!stack_externally_modified) {
-			_apply_translation();
-		} else {
-			main->first_invalid_line.store(0); // Invalidate all lines.
-			_validate_line_caches();
-		}
-		queue_redraw();
+	if (default_tab_stops == in_tab_stops) {
+		return;
 	}
-}
-
-PackedFloat32Array RichTextLabel::get_tab_stops() const {
-	return default_tab_stops;
+	default_tab_stops = in_tab_stops;
+	_reparse_or_reshape();
+	queue_redraw();
 }
 
 void RichTextLabel::set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser) {
-	if (st_parser != in_parser) {
-		_stop_thread();
-
-		st_parser = in_parser;
-		if (!stack_externally_modified) {
-			_apply_translation();
-		} else {
-			main->first_invalid_line.store(0); // Invalidate all lines.
-			_invalidate_accessibility();
-			_validate_line_caches();
-		}
-		queue_redraw();
+	if (st_parser == in_parser) {
+		return;
 	}
-}
-
-TextSystem::StructuredTextParser RichTextLabel::get_structured_text_bidi_override() const {
-	return st_parser;
+	_stop_thread();
+	st_parser = in_parser;
+	if (stack_externally_modified) {
+		_invalidate_accessibility();
+	}
+	_reparse_or_reshape();
+	queue_redraw();
 }
 
 void RichTextLabel::set_structured_text_bidi_override_options(const Array &in_args) {
-	if (st_args != in_args) {
-		_stop_thread();
-
-		st_args = Array(in_args);
-		main->first_invalid_line.store(0); // Invalidate all lines.
-		_invalidate_accessibility();
-		_validate_line_caches();
-		queue_redraw();
+	if (st_args == in_args) {
+		return;
 	}
-}
-
-Array RichTextLabel::get_structured_text_bidi_override_options() const {
-	return Array(st_args);
+	_stop_thread();
+	st_args = Array(in_args);
+	_invalidate_accessibility();
+	_reshape_all();
 }
 
 void RichTextLabel::set_language(const String &in_language) {
-	if (language != in_language) {
-		_stop_thread();
-
-		language = in_language;
-		if (!stack_externally_modified) {
-			_apply_translation();
-		} else {
-			main->first_invalid_line.store(0); // Invalidate all lines.
-			_invalidate_accessibility();
-			_validate_line_caches();
-		}
-		queue_redraw();
+	if (language == in_language) {
+		return;
 	}
-}
-
-String RichTextLabel::get_language() const {
-	return language;
+	_stop_thread();
+	language = in_language;
+	if (stack_externally_modified) {
+		_invalidate_accessibility();
+	}
+	_reparse_or_reshape();
+	queue_redraw();
 }
 
 void RichTextLabel::set_autowrap_mode(TextSystem::AutowrapMode in_mode) {
-	if (autowrap_mode != in_mode) {
-		_stop_thread();
-
-		autowrap_mode = in_mode;
-		main->first_invalid_line = 0; // Invalidate all lines.
-		_invalidate_accessibility();
-		_validate_line_caches();
-		queue_redraw();
-		update_minimum_size();
+	if (autowrap_mode == in_mode) {
+		return;
 	}
-}
-
-TextSystem::AutowrapMode RichTextLabel::get_autowrap_mode() const {
-	return autowrap_mode;
+	_stop_thread();
+	autowrap_mode = in_mode;
+	_invalidate_accessibility();
+	_reshape_all();
+	update_minimum_size();
 }
 
 void RichTextLabel::set_autowrap_trim_flags(BitField<TextSystem::LineBreakFlag> in_flags_arg) {
-	if (autowrap_flags_trim != (in_flags_arg & TextSystem::BREAK_TRIM_MASK)) {
-		_stop_thread();
-
-		autowrap_flags_trim = in_flags_arg & TextSystem::BREAK_TRIM_MASK;
-		main->first_invalid_line = 0; // Invalidate all lines.
-		_validate_line_caches();
-		queue_redraw();
-		update_minimum_size();
+	// Only the trim bits belong to this property. The mode sets the others.
+	const BitField<TextSystem::LineBreakFlag> trim = in_flags_arg & TextSystem::BREAK_TRIM_MASK;
+	if (autowrap_flags_trim == trim) {
+		return;
 	}
-}
-
-BitField<TextSystem::LineBreakFlag> RichTextLabel::get_autowrap_trim_flags() const {
-	return autowrap_flags_trim;
-}
-
-float RichTextLabel::get_visible_ratio() const {
-	return visible_ratio;
+	_stop_thread();
+	autowrap_flags_trim = trim;
+	_reshape_all();
+	update_minimum_size();
 }
 
 void RichTextLabel::set_effects(const Array &in_effects) {
@@ -1824,14 +1596,8 @@ void RichTextLabel::set_effects(const Array &in_effects) {
 	reload_effects();
 }
 
-Array RichTextLabel::get_effects() {
-	return Array(custom_effects);
-}
-
 void RichTextLabel::install_effect(const Variant effect) {
-	Ref<RichTextEffect> rteffect;
-	rteffect = effect;
-
+	const Ref<RichTextEffect> rteffect = effect;
 	RETURN_IF_MSG(rteffect.is_null(), "Invalid RichTextEffect resource.");
 	custom_effects.push_back(effect);
 	reload_effects();
@@ -1845,38 +1611,31 @@ void RichTextLabel::reload_effects() {
 	}
 }
 
-Rect2i RichTextLabel::get_visible_content_rect() const {
-	return visible_rect;
+int RichTextLabel::get_content_width() const {
+	int widest = 0;
+	_visit_shaped_lines([&widest](const Line &in_line) { widest = MAX(widest, in_line.offset.x + in_line.text_buf->get_size().x); });
+	return widest;
 }
 
-int RichTextLabel::get_content_width() const {
-	const_cast<RichTextLabel *>(this)->_validate_line_caches();
-
-	int total_width = 0;
-	int to_line = main->first_invalid_line.load();
-	for (int i = 0; i < to_line; i++) {
-		MutexLock lock(main->lines[i].text_buf->get_mutex());
-		total_width = MAX(total_width, main->lines[i].offset.x + main->lines[i].text_buf->get_size().x);
+// The access a BBCode path needs. A path with no known scheme is a plain file path.
+static RichTextLabel::ResourceAccessFlag _get_rtl_path_access(const String &in_path) {
+	if (in_path.begins_with("res://") || in_path.begins_with("uid://") || in_path.is_relative_path()) {
+		return RichTextLabel::RESOURCE_ACCESS_RESOURCES;
 	}
-	return total_width;
+	if (in_path.begins_with("user://")) {
+		return RichTextLabel::RESOURCE_ACCESS_USERDATA;
+	}
+	if (in_path.begins_with("pipe://")) {
+		return RichTextLabel::RESOURCE_ACCESS_PIPE;
+	}
+	if (in_path.is_network_share_path()) {
+		return RichTextLabel::RESOURCE_ACCESS_NETWORK;
+	}
+	return RichTextLabel::RESOURCE_ACCESS_FILESYSTEM;
 }
 
 bool RichTextLabel::_validate_resource_path(const String &in_path) const {
-	if (in_path.begins_with("res://") || in_path.begins_with("uid://") || in_path.is_relative_path()) {
-		return access_flags.has_flag(RichTextLabel::RESOURCE_ACCESS_RESOURCES);
-	} else if (in_path.begins_with("user://")) {
-		return access_flags.has_flag(RichTextLabel::RESOURCE_ACCESS_USERDATA);
-	} else if (in_path.begins_with("pipe://")) {
-		return access_flags.has_flag(RichTextLabel::RESOURCE_ACCESS_PIPE);
-	} else if (in_path.is_network_share_path()) {
-		return access_flags.has_flag(RichTextLabel::RESOURCE_ACCESS_NETWORK);
-	} else {
-		return access_flags.has_flag(RichTextLabel::RESOURCE_ACCESS_FILESYSTEM);
-	}
-}
-
-BitField<RichTextLabel::ResourceAccessFlag> RichTextLabel::get_resource_access_flags() const {
-	return access_flags;
+	return access_flags.has_flag(_get_rtl_path_access(in_path));
 }
 
 void RichTextLabel::set_resource_access_flags(BitField<RichTextLabel::ResourceAccessFlag> in_flags_arg) {
@@ -1885,13 +1644,9 @@ void RichTextLabel::set_resource_access_flags(BitField<RichTextLabel::ResourceAc
 	}
 	access_flags = in_flags_arg;
 
-	// Reload text.
+	// Paths that were refused, or allowed, are looked at again.
 	if (!stack_externally_modified) {
-		if (text.is_empty()) {
-			clear();
-		} else {
-			_apply_translation();
-		}
+		_reload_text();
 	}
 }
 
@@ -2238,43 +1993,30 @@ void RichTextLabel::register_members() {
 	ADD_CLASS_DEPENDENCY("RegEx");
 }
 
-TextSystem::VisibleCharactersBehavior RichTextLabel::get_visible_characters_behavior() const {
-	return visible_chars_behavior;
-}
-
 void RichTextLabel::set_visible_characters_behavior(TextSystem::VisibleCharactersBehavior in_behavior) {
-	if (visible_chars_behavior != in_behavior) {
-		_stop_thread();
-
-		visible_chars_behavior = in_behavior;
-		main->first_invalid_line.store(0); // Invalidate all lines.
-		_invalidate_accessibility();
-		_validate_line_caches();
-		queue_redraw();
+	if (visible_chars_behavior == in_behavior) {
+		return;
 	}
-}
-
-int RichTextLabel::get_visible_characters() const {
-	return visible_characters;
+	_stop_thread();
+	visible_chars_behavior = in_behavior;
+	_invalidate_accessibility();
+	_reshape_all();
 }
 
 int RichTextLabel::get_total_glyph_count() const {
 	const_cast<RichTextLabel *>(this)->_validate_line_caches();
 
-	int tg = 0;
-	Item *it = main;
-	while (it) {
-		if (it->type == ITEM_FRAME) {
-			ItemFrame *f = static_cast<ItemFrame *>(it);
-			for (int i = 0; i < (int)f->lines.size(); i++) {
-				MutexLock lock(f->lines[i].text_buf->get_mutex());
-				tg += TS->shaped_text_get_glyph_count(f->lines[i].text_buf->get_rid());
-			}
+	int total = 0;
+	for (Item *item = main; item; item = _get_next_item(item, true)) {
+		if (item->type != ITEM_FRAME) {
+			continue;
 		}
-		it = _get_next_item(it, true);
+		for (const Line &line : static_cast<ItemFrame *>(item)->lines) {
+			MutexLock lock(line.text_buf->get_mutex());
+			total += TS->shaped_text_get_glyph_count(line.text_buf->get_rid());
+		}
 	}
-
-	return tg;
+	return total;
 }
 
 // Context menu.
@@ -2287,61 +2029,31 @@ void RichTextLabel::_generate_context_menu() {
 	menu->add_item(ETR("Select All"), MENU_SELECT_ALL);
 }
 
+void RichTextLabel::_update_context_menu_item(MenuItems in_item, const StringName &in_action) {
+	const int index = menu->get_item_index(in_item);
+	if (index < 0) {
+		return;
+	}
+	menu->set_item_accelerator(index, shortcut_keys_enabled ? get_action_menu_accelerator(in_action) : Key::NONE);
+	menu->set_item_disabled(index, !selection.enabled);
+}
+
 void RichTextLabel::_update_context_menu() {
 	if (!menu) {
 		_generate_context_menu();
 	}
-
-	int idx = -1;
-
-#define MENU_ITEM_ACTION_DISABLED(m_menu, m_id, m_action, m_disabled) \
-	idx = m_menu->get_item_index(m_id); \
-	if (idx >= 0) { \
-		m_menu->set_item_accelerator(idx, shortcut_keys_enabled ? _get_menu_action_accelerator(m_action) : Key::NONE); \
-		m_menu->set_item_disabled(idx, m_disabled); \
-	}
-
-	MENU_ITEM_ACTION_DISABLED(menu, MENU_COPY, "ui_copy", !selection.enabled)
-	MENU_ITEM_ACTION_DISABLED(menu, MENU_SELECT_ALL, "ui_text_select_all", !selection.enabled)
-
-#undef MENU_ITEM_ACTION_DISABLED
-}
-
-Key RichTextLabel::_get_menu_action_accelerator(const String &in_action_arg) {
-	const List<Ref<InputEvent>> *events = InputMap::get_singleton()->action_get_events(in_action_arg);
-	if (!events) {
-		return Key::NONE;
-	}
-
-	// Use first event in the list for the accelerator.
-	const List<Ref<InputEvent>>::Element *first_event = events->front();
-	if (!first_event) {
-		return Key::NONE;
-	}
-
-	const Ref<InputEventKey> event = first_event->get();
-	if (event.is_null()) {
-		return Key::NONE;
-	}
-
-	// Use physical keycode if non-zero
-	if (event->get_physical_keycode() != Key::NONE) {
-		return event->get_physical_keycode_with_modifiers();
-	} else {
-		return event->get_keycode_with_modifiers();
-	}
+	_update_context_menu_item(MENU_COPY, "ui_copy");
+	_update_context_menu_item(MENU_SELECT_ALL, "ui_text_select_all");
 }
 
 void RichTextLabel::menu_option(int in_option) {
 	switch (in_option) {
 		case MENU_COPY: {
-			String txt = get_selected_text();
-			if (txt.is_empty()) {
-				txt = get_parsed_text();
-			}
-
-			if (!txt.is_empty()) {
-				DisplaySystem::get_singleton()->clipboard_set(txt);
+			// With nothing selected, copy takes the whole text.
+			const String selected = get_selected_text();
+			const String copied = selected.is_empty() ? get_parsed_text() : selected;
+			if (!copied.is_empty()) {
+				DisplaySystem::get_singleton()->clipboard_set(copied);
 			}
 		} break;
 		case MENU_SELECT_ALL: {
@@ -2351,16 +2063,12 @@ void RichTextLabel::menu_option(int in_option) {
 }
 
 Ref<RichTextEffect> RichTextLabel::_get_custom_effect_by_code(String in_bbcode_identifier) {
-	for (int i = 0; i < custom_effects.size(); i++) {
-		Ref<RichTextEffect> effect = custom_effects[i];
-		if (effect.is_null()) {
-			continue;
-		}
-
-		if (effect->get_bbcode() == in_bbcode_identifier) {
+	// The array comes from scripts, so entries that are not effects are passed over.
+	for (const Variant &entry : custom_effects) {
+		const Ref<RichTextEffect> effect = entry;
+		if (effect.is_valid() && effect->get_bbcode() == in_bbcode_identifier) {
 			return effect;
 		}
 	}
-
 	return Ref<RichTextEffect>();
 }

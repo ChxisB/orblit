@@ -12,17 +12,21 @@
 #include "editor/themes/editor_scale.h"
 #endif
 
+class CharFXTransform;
+class Label;
 class PopupMenu;
+class RichTextEffect;
 class Texture2D;
 class Timer;
 class VScrollBar;
 
-class CharFXTransform;
-class RichTextEffect;
-
+/* Shows text that carries its own styling. The text is a tree of tags, built
+ * with push calls or parsed from BBCode, and shaped one paragraph at a time,
+ * on a worker thread when `threaded` is set. */
 class RichTextLabel : public Control {
 	ORBLIT_CLASS(RichTextLabel, Control);
 
+	// A line is painted once per step, so that no glyph covers the outline or shadow of its neighbor.
 	enum RTLDrawStep {
 		DRAW_STEP_BACKGROUND,
 		DRAW_STEP_SHADOW_OUTLINE,
@@ -34,44 +38,48 @@ class RichTextLabel : public Control {
 	};
 
 public:
-	enum ListType {
-		LIST_NUMBERS,
+	// The values of the bound enums are part of the script API.
+	enum ListType { LIST_NUMBERS,
 		LIST_LETTERS,
 		LIST_ROMAN,
-		LIST_DOTS
-	};
+		LIST_DOTS };
 
-	enum MetaUnderline {
-		META_UNDERLINE_NEVER,
+	enum MetaUnderline { META_UNDERLINE_NEVER,
 		META_UNDERLINE_ALWAYS,
-		META_UNDERLINE_ON_HOVER,
-	};
+		META_UNDERLINE_ON_HOVER };
 
 	enum ItemType {
+		// Content, the only items that take characters.
 		ITEM_FRAME,
 		ITEM_TEXT,
 		ITEM_IMAGE,
 		ITEM_NEWLINE,
+		// Glyph style.
 		ITEM_FONT,
 		ITEM_FONT_SIZE,
 		ITEM_FONT_FEATURES,
 		ITEM_COLOR,
 		ITEM_OUTLINE_SIZE,
 		ITEM_OUTLINE_COLOR,
+		// Strokes through or under a span.
 		ITEM_UNDERLINE,
 		ITEM_STRIKETHROUGH,
+		// Block layout.
 		ITEM_PARAGRAPH,
 		ITEM_INDENT,
 		ITEM_LIST,
 		ITEM_TABLE,
+		// Built-in animations.
 		ITEM_FADE,
 		ITEM_SHAKE,
 		ITEM_WAVE,
 		ITEM_TORNADO,
 		ITEM_RAINBOW,
 		ITEM_PULSE,
+		// Highlights behind and over a span.
 		ITEM_BGCOLOR,
 		ITEM_FGCOLOR,
+		// Everything else.
 		ITEM_META,
 		ITEM_HINT,
 		ITEM_DROPCAP,
@@ -80,21 +88,19 @@ public:
 		ITEM_LANGUAGE,
 	};
 
-	enum MenuItems {
-		MENU_COPY,
+	enum MenuItems { MENU_COPY,
 		MENU_SELECT_ALL,
-		MENU_MAX
-	};
+		MENU_MAX };
 
-	enum DefaultFont {
-		RTL_NORMAL_FONT,
+	// The theme font a font tag stands for. RTL_CUSTOM_FONT brings its own.
+	enum DefaultFont { RTL_NORMAL_FONT,
 		RTL_BOLD_FONT,
 		RTL_ITALICS_FONT,
 		RTL_BOLD_ITALICS_FONT,
 		RTL_MONO_FONT,
-		RTL_CUSTOM_FONT,
-	};
+		RTL_CUSTOM_FONT };
 
+	// Which fields of an image `update_image` is asked to replace.
 	enum ImageUpdateMask {
 		UPDATE_TEXTURE = 1 << 0,
 		UPDATE_SIZE = 1 << 1,
@@ -106,12 +112,12 @@ public:
 		UPDATE_WIDTH_UNIT = 1 << 7,
 	};
 
-	enum ImageUnit {
-		IMAGE_UNIT_PIXEL,
+	// What an image width or height counts. EM follows the font size at the image.
+	enum ImageUnit { IMAGE_UNIT_PIXEL,
 		IMAGE_UNIT_PERCENT,
-		IMAGE_UNIT_EM,
-	};
+		IMAGE_UNIT_EM };
 
+	// Where the paths written in BBCode may point. Text from an untrusted source should keep this narrow.
 	enum ResourceAccessFlag {
 		RESOURCE_ACCESS_RESOURCES = 1 << 0,
 		RESOURCE_ACCESS_USERDATA = 1 << 1,
@@ -130,57 +136,67 @@ private:
 	struct Item;
 	struct BBCodeParser;
 
-	struct Line { // Line is a paragraph.
-		Item *from = nullptr; // `from` is main if this Line is the first Line in the doc, otherwise `from` is the previous Item in the doc of any type.
+	/* One shaped paragraph of a frame. */
+	struct Line {
+		// The item the paragraph starts after. It is the main frame for the first paragraph of the document.
+		Item *from = nullptr;
 
-		Ref<TextLine> text_prefix;
-		Color prefix_color = Color(0, 0, 0, 0);
-		int prefix_outline_size = -1;
-		Color prefix_outline_color = Color(0, 0, 0, 0);
-		float prefix_width = 0;
 		Ref<TextParagraph> text_buf;
+		// A copy cut to the visible characters, kept so that `text_buf` stays whole.
 		Ref<TextParagraph> text_buf_disp;
-
-		RID accessibility_line_element;
-		RID accessibility_text_element;
-
-		Item *dc_item = nullptr;
-		Color dc_color;
-		int dc_ol_size = 0;
-		Color dc_ol_color;
-
 		Vector2 offset;
 		float indent = 0.0;
 		int char_offset = 0;
 		int char_count = 0;
 		bool last_line = false;
 
-		Line() {
-			text_buf.instantiate();
-		}
+		// The bullet or number of a list row, shaped apart so that it hangs outside the indent.
+		Ref<TextLine> text_prefix;
+		float prefix_width = 0;
+		Color prefix_color = Color(0, 0, 0, 0);
+		Color prefix_outline_color = Color(0, 0, 0, 0);
+		int prefix_outline_size = -1;
+
+		// The style in force at the first character, which the drop cap is painted with.
+		Item *dc_item = nullptr;
+		Color dc_color;
+		Color dc_ol_color;
+		int dc_ol_size = 0;
+
+		RID accessibility_line_element;
+		RID accessibility_text_element;
+
+		Line() { text_buf.instantiate(); }
 		~Line();
+		void free_accessibility_elements();
 
 		_FORCE_INLINE_ float get_height(float in_line_separation, float in_paragraph_separation) const {
 			return offset.y + text_buf->get_size().y + text_buf->get_line_count() * in_line_separation + in_paragraph_separation;
 		}
 	};
 
+	/* One node of the document. An item is content or a tag, and a tag owns
+	 * what was added while it was open. */
 	struct Item {
+		ItemType type = ITEM_FRAME;
+		// The tag that was open when the item was added. It bounds a span of the text and says nothing about layout.
+		Item *parent = nullptr;
+		List<Item *> subitems;
+		// Where the item sits in `parent->subitems`, so that removing it needs no search.
+		List<Item *>::Element *E = nullptr;
+		// The paragraph of the enclosing frame that holds the item.
+		int line = 0;
+		// Creation order, and the characters that precede the item in its frame.
 		int index = 0;
 		int char_ofs = 0;
-		Item *parent = nullptr; // "parent" means "enclosing item tag", if any. It is an interval predecessor, not a hierarchical parent.
-		ItemType type = ITEM_FRAME;
-		List<Item *> subitems;
-		List<Item *>::Element *E = nullptr;
-		int line = 0; // `line` is the index number of the paragraph (Line) this item is inside of (zero if the first paragraph).
+		// Set on items that signals refer back to, so that a stale signal finds nothing.
 		RID rid;
-
 		RID accessibility_item_element;
 
-		void _clear_children() { // Only ever called on main or a paragraph (Line).
+		// Only the main frame and a paragraph are cleared this way.
+		void _clear_children() {
 			while (subitems.size()) {
-				Item *subitem = subitems.front()->get();
-				heap_delete(subitem);
+				heap_delete(subitems.front()->get());
 				subitems.pop_front();
 			}
 		}
@@ -193,361 +209,396 @@ private:
 		}
 	};
 
-	struct ItemFrame : public Item {
+	// Stamps the type on an item when it is made, which keeps the two from drifting apart.
+	template <ItemType TYPE, typename Base = Item>
+	struct Tagged : public Base {
+		Tagged() { this->type = TYPE; }
+	};
+
+	/* A frame holds paragraphs of its own: the whole document, or one table cell. */
+	struct ItemFrame : public Tagged<ITEM_FRAME> {
+		LocalVector<Line> lines;
+		ItemFrame *parent_frame = nullptr;
 		bool cell = false;
 
-		LocalVector<Line> lines;
-		std::atomic<int> first_invalid_line;
-		std::atomic<int> first_invalid_font_line;
-		std::atomic<int> first_resized_line;
+		// The first paragraph each pass still has to redo. Atomic because the shaping thread advances them.
+		std::atomic<int> first_invalid_line{ 0 };
+		std::atomic<int> first_invalid_font_line{ 0 };
+		std::atomic<int> first_resized_line{ 0 };
 
-		ItemFrame *parent_frame = nullptr;
-
+		// Cell decoration and size limits. A negative size is not set.
+		Rect2 padding;
 		Color odd_row_bg = Color(0, 0, 0, 0);
 		Color even_row_bg = Color(0, 0, 0, 0);
 		Color border = Color(0, 0, 0, 0);
 		Size2 min_size_over = Size2(-1, -1);
 		Size2 max_size_over = Size2(-1, -1);
-		Rect2 padding;
-
-		ItemFrame() {
-			type = ITEM_FRAME;
-			first_invalid_line.store(0);
-			first_invalid_font_line.store(0);
-			first_resized_line.store(0);
-		}
 	};
 
-	struct ItemText : public Item {
+	struct ItemText : public Tagged<ITEM_TEXT> {
 		String text;
-		ItemText() { type = ITEM_TEXT; }
 	};
 
-	struct ItemDropcap : public Item {
+	/* A large first letter that the paragraph wraps around. */
+	struct ItemDropcap : public Tagged<ITEM_DROPCAP> {
 		String text;
 		Ref<Font> font;
 		int font_size = 0;
-		Color color;
 		int ol_size = 0;
+		Color color;
 		Color ol_color;
 		Rect2 dropcap_margins;
 		ObjectID owner;
-		ItemDropcap() { type = ITEM_DROPCAP; }
 		~ItemDropcap();
 	};
 
-	struct ItemImage : public Item {
+	struct ItemImage : public Tagged<ITEM_IMAGE> {
 		Ref<Texture2D> image;
-		String alt_text;
-		InlineAlignment inline_align = INLINE_ALIGNMENT_CENTER;
-		bool pad = false;
+		Rect2 region;
+		// What the caller asked for, then what that came to for this image.
+		Size2 rq_size;
+		Size2 size;
 		ImageUnit width_unit = IMAGE_UNIT_PIXEL;
 		ImageUnit height_unit = IMAGE_UNIT_PIXEL;
-		Rect2 region;
-		Size2 size;
-		Size2 rq_size;
+		InlineAlignment inline_align = INLINE_ALIGNMENT_CENTER;
 		Color color;
+		// Room left around the image, filled by a smaller texture.
+		bool pad = false;
+		// The handle `update_image` finds the image by.
 		Variant key;
 		String tooltip;
+		String alt_text;
 		ObjectID owner;
-		ItemImage() { type = ITEM_IMAGE; }
 		~ItemImage();
 	};
 
-	struct ItemFont : public Item {
+	struct ItemFont : public Tagged<ITEM_FONT> {
 		DefaultFont def_font = RTL_CUSTOM_FONT;
 		Ref<Font> font;
+		int font_size = 0;
+		// Set when the tag changes only part of the theme font, and so follows it on a theme change.
 		bool variation = false;
 		bool def_size = false;
-		int font_size = 0;
 		ObjectID owner;
-		ItemFont() { type = ITEM_FONT; }
 		~ItemFont();
 	};
 
-	struct ItemFontSize : public Item {
+	struct ItemFontSize : public Tagged<ITEM_FONT_SIZE> {
 		int font_size = 16;
-		ItemFontSize() { type = ITEM_FONT_SIZE; }
 	};
 
-	struct ItemColor : public Item {
-		Color color;
-		ItemColor() { type = ITEM_COLOR; }
-	};
-
-	struct ItemOutlineSize : public Item {
+	struct ItemOutlineSize : public Tagged<ITEM_OUTLINE_SIZE> {
 		int outline_size = 0;
-		ItemOutlineSize() { type = ITEM_OUTLINE_SIZE; }
 	};
 
-	struct ItemOutlineColor : public Item {
+	// The tags that carry one color and nothing else.
+	template <ItemType TYPE>
+	struct ColorTag : public Tagged<TYPE> {
 		Color color;
-		ItemOutlineColor() { type = ITEM_OUTLINE_COLOR; }
 	};
+	using ItemColor = ColorTag<ITEM_COLOR>;
+	using ItemOutlineColor = ColorTag<ITEM_OUTLINE_COLOR>;
+	using ItemUnderline = ColorTag<ITEM_UNDERLINE>;
+	using ItemStrikethrough = ColorTag<ITEM_STRIKETHROUGH>;
+	using ItemBGColor = ColorTag<ITEM_BGCOLOR>;
+	using ItemFGColor = ColorTag<ITEM_FGCOLOR>;
 
-	struct ItemUnderline : public Item {
-		Color color;
-		ItemUnderline() { type = ITEM_UNDERLINE; }
-	};
-
-	struct ItemStrikethrough : public Item {
-		Color color;
-		ItemStrikethrough() { type = ITEM_STRIKETHROUGH; }
-	};
-
-	struct ItemMeta : public Item {
+	/* A span that reports clicks and hovering with a value of the caller's. */
+	struct ItemMeta : public Tagged<ITEM_META> {
 		Variant meta;
-		MetaUnderline underline = META_UNDERLINE_ALWAYS;
 		String tooltip;
-		ItemMeta() { type = ITEM_META; }
+		MetaUnderline underline = META_UNDERLINE_ALWAYS;
 	};
 
-	struct ItemHint : public Item {
+	struct ItemHint : public Tagged<ITEM_HINT> {
 		String description;
-		ItemHint() { type = ITEM_HINT; }
 	};
 
-	struct ItemLanguage : public Item {
+	struct ItemLanguage : public Tagged<ITEM_LANGUAGE> {
 		String language;
-		ItemLanguage() { type = ITEM_LANGUAGE; }
 	};
 
-	struct ItemParagraph : public Item {
+	struct ItemParagraph : public Tagged<ITEM_PARAGRAPH> {
 		HorizontalAlignment alignment = HORIZONTAL_ALIGNMENT_LEFT;
-		String language;
 		Control::TextDirection direction = Control::TEXT_DIRECTION_AUTO;
+		String language;
 		TextSystem::StructuredTextParser st_parser = TextSystem::STRUCTURED_TEXT_DEFAULT;
 		BitField<TextSystem::JustificationFlag> jst_flags = TextSystem::JUSTIFICATION_WORD_BOUND | TextSystem::JUSTIFICATION_KASHIDA | TextSystem::JUSTIFICATION_SKIP_LAST_LINE | TextSystem::JUSTIFICATION_DO_NOT_SKIP_SINGLE_LINE;
 		PackedFloat32Array tab_stops;
-		ItemParagraph() { type = ITEM_PARAGRAPH; }
 	};
 
-	struct ItemIndent : public Item {
+	struct ItemIndent : public Tagged<ITEM_INDENT> {
 		int level = 0;
-		ItemIndent() { type = ITEM_INDENT; }
 	};
 
-	struct ItemList : public Item {
+	struct ItemList : public Tagged<ITEM_LIST> {
 		ListType list_type = LIST_DOTS;
-		bool capitalize = false;
 		int level = 0;
+		bool capitalize = false;
 		String bullet = U"•";
+		// The widest prefix seen, which every row of the list is indented by.
 		float max_width = 0;
-		ItemList() { type = ITEM_LIST; }
 	};
 
-	struct ItemNewline : public Item {
-		ItemNewline() { type = ITEM_NEWLINE; }
-	};
+	struct ItemNewline : public Tagged<ITEM_NEWLINE> {};
 
-	struct ItemTable : public Item {
+	struct ItemTable : public Tagged<ITEM_TABLE> {
 		struct Column {
 			String name;
+			// A column that expands takes spare width in proportion to its ratio.
+			int expand_ratio = 0;
 			bool expand = false;
 			bool shrink = true;
-			int expand_ratio = 0;
+			// The narrowest and widest its content can be, and the width it got.
 			int min_width = 0;
 			int max_width = 0;
 			int width = 0;
 		};
 
+		String name;
 		LocalVector<Column> columns;
 		LocalVector<float> rows;
 		LocalVector<float> rows_baseline;
-		String name;
-
+		InlineAlignment inline_align = INLINE_ALIGNMENT_TOP;
+		// Which row lines up with the surrounding text. Negative means the whole table.
 		int align_to_row = -1;
 		int total_width = 0;
 		int total_height = 0;
 		int char_count = 0;
-		InlineAlignment inline_align = INLINE_ALIGNMENT_TOP;
-		ItemTable() { type = ITEM_TABLE; }
 	};
 
-	struct ItemFade : public Item {
+	struct ItemContext : public Tagged<ITEM_CONTEXT> {};
+
+	struct ItemFade : public Tagged<ITEM_FADE> {
 		int starting_index = 0;
 		int length = 0;
-
-		ItemFade() { type = ITEM_FADE; }
 	};
 
+	/* The state every animated tag keeps between frames. */
 	struct ItemFX : public Item {
 		double elapsed_time = 0.f;
+		// Set when cursive glyphs move as one piece.
 		bool connected = true;
 	};
 
-	struct ItemShake : public ItemFX {
+	struct ItemShake : public Tagged<ITEM_SHAKE, ItemFX> {
 		int strength = 0;
 		float rate = 0.0f;
+		// Two draws, so that a glyph can be eased from the old place to the new one.
 		uint64_t _current_rng = 0;
 		uint64_t _previous_rng = 0;
 		Vector2 prev_off;
-
-		ItemShake() { type = ITEM_SHAKE; }
 
 		void reroll_random() {
 			_previous_rng = _current_rng;
 			_current_rng = Math::rand();
 		}
 
-		uint64_t offset_random(int in_index) {
-			return (_current_rng >> (in_index % 64)) |
-					(_current_rng << (64 - (in_index % 64)));
+		// Each glyph reads the same draw rotated by its index, which spares a draw per glyph.
+		static uint64_t _rotate(uint64_t in_bits, int in_by) {
+			const int by = in_by & 63;
+			return (in_bits >> by) | (in_bits << ((64 - by) & 63));
 		}
-
-		uint64_t offset_previous_random(int in_index) {
-			return (_previous_rng >> (in_index % 64)) |
-					(_previous_rng << (64 - (in_index % 64)));
-		}
+		uint64_t offset_random(int in_index) const { return _rotate(_current_rng, in_index); }
+		uint64_t offset_previous_random(int in_index) const { return _rotate(_previous_rng, in_index); }
 	};
 
-	struct ItemWave : public ItemFX {
+	struct ItemWave : public Tagged<ITEM_WAVE, ItemFX> {
 		float frequency = 1.0f;
 		float amplitude = 1.0f;
 		Vector2 prev_off;
-
-		ItemWave() { type = ITEM_WAVE; }
 	};
 
-	struct ItemTornado : public ItemFX {
-		float radius = 1.0f;
+	struct ItemTornado : public Tagged<ITEM_TORNADO, ItemFX> {
 		float frequency = 1.0f;
+		float radius = 1.0f;
 		Vector2 prev_off;
-
-		ItemTornado() { type = ITEM_TORNADO; }
 	};
 
-	struct ItemRainbow : public ItemFX {
-		float saturation = 0.9f;
-		float value = 1.0f;
+	struct ItemRainbow : public Tagged<ITEM_RAINBOW, ItemFX> {
 		float frequency = 1.0f;
 		float speed = 1.0f;
-
-		ItemRainbow() { type = ITEM_RAINBOW; }
+		float saturation = 0.9f;
+		float value = 1.0f;
 	};
 
-	struct ItemPulse : public ItemFX {
-		Color color = Color(1.0, 1.0, 1.0, 0.25);
+	struct ItemPulse : public Tagged<ITEM_PULSE, ItemFX> {
 		float frequency = 1.0f;
 		float ease = -2.0f;
-
-		ItemPulse() { type = ITEM_PULSE; }
+		Color color = Color(1.0, 1.0, 1.0, 0.25);
 	};
 
-	struct ItemBGColor : public Item {
-		Color color;
-		ItemBGColor() { type = ITEM_BGCOLOR; }
-	};
-
-	struct ItemFGColor : public Item {
-		Color color;
-		ItemFGColor() { type = ITEM_FGCOLOR; }
-	};
-
-	struct ItemCustomFX : public ItemFX {
-		Ref<CharFXTransform> char_fx_transform;
+	struct ItemCustomFX : public Tagged<ITEM_CUSTOMFX, ItemFX> {
 		Ref<RichTextEffect> custom_effect;
+		Ref<CharFXTransform> char_fx_transform;
 
 		ItemCustomFX();
-
 		virtual ~ItemCustomFX();
 	};
 
-	struct ItemContext : public Item {
-		ItemContext() { type = ITEM_CONTEXT; }
-	};
-	const Array formatting_items = {
-		// all ITEM types affecting glyph appearance.
-		ITEM_FONT,
-		ITEM_FONT_SIZE,
-		ITEM_FONT_FEATURES,
-		ITEM_COLOR,
-		ITEM_OUTLINE_SIZE,
-		ITEM_OUTLINE_COLOR,
-		ITEM_UNDERLINE,
-		ITEM_STRIKETHROUGH,
-		ITEM_FADE,
-		ITEM_SHAKE,
-		ITEM_WAVE,
-		ITEM_TORNADO,
-		ITEM_RAINBOW,
-		ITEM_BGCOLOR,
-		ITEM_FGCOLOR,
-		ITEM_META,
-		ITEM_HINT,
-		ITEM_CUSTOMFX,
-		ITEM_LANGUAGE,
-		ITEM_PULSE,
-	};
+	// Whether the tag changes how glyphs look, so that a list prefix has to repeat it.
+	static bool _is_formatting_item(ItemType in_type) {
+		switch (in_type) {
+			case ITEM_FRAME:
+			case ITEM_TEXT:
+			case ITEM_IMAGE:
+			case ITEM_NEWLINE:
+			case ITEM_PARAGRAPH:
+			case ITEM_INDENT:
+			case ITEM_LIST:
+			case ITEM_TABLE:
+			case ITEM_DROPCAP:
+			case ITEM_CONTEXT:
+				return false;
+			default:
+				return true;
+		}
+	}
 
+	/* The document. `current` is the tag that new items go into, and
+	 * `current_frame` the frame that new paragraphs go into. */
 	ItemFrame *main = nullptr;
 	Item *current = nullptr;
 	ItemFrame *current_frame = nullptr;
+	List<String> tag_stack;
+	HashSet<RID> hr_list;
+	static inline RID_PtrOwner<Item, true> items{ 65536, 1048576 };
 
-	WorkerThreadPool::TaskID task = WorkerThreadPool::INVALID_TASK_ID;
+	/* Source. `text` is what was set, and stops describing the document once
+	 * push calls change it. */
+	String text;
+	bool use_bbcode = false;
+	bool internal_stack_editing = false;
+	bool stack_externally_modified = false;
+	BitField<ResourceAccessFlag> access_flags = RESOURCE_ACCESS_RESOURCES | RESOURCE_ACCESS_USERDATA;
+	Array custom_effects;
+
+	/* Shaping. `data_mutex` guards the document while the worker reads it. */
 	Mutex data_mutex;
+	WorkerThreadPool::TaskID task = WorkerThreadPool::INVALID_TASK_ID;
 	bool threaded = false;
 	std::atomic<bool> stop_thread;
 	std::atomic<bool> updating;
 	std::atomic<bool> validating;
-	std::atomic<double> loaded;
 	std::atomic<bool> parsing_bbcode;
-
+	std::atomic<double> loaded;
+	// When the worker started, and how long it may run before a progress bar is worth showing.
 	uint64_t loading_started = 0;
 	int progress_delay = 1000;
 
-	VScrollBar *vscroll = nullptr;
-
+	/* Layout defaults, which tags override. */
 	TextSystem::AutowrapMode autowrap_mode = TextSystem::AUTOWRAP_WORD_SMART;
 	BitField<TextSystem::LineBreakFlag> autowrap_flags_trim = TextSystem::BREAK_TRIM_START_EDGE_SPACES | TextSystem::BREAK_TRIM_END_EDGE_SPACES;
+	HorizontalAlignment default_alignment = HORIZONTAL_ALIGNMENT_LEFT;
+	VerticalAlignment vertical_alignment = VERTICAL_ALIGNMENT_TOP;
+	BitField<TextSystem::JustificationFlag> default_jst_flags = TextSystem::JUSTIFICATION_WORD_BOUND | TextSystem::JUSTIFICATION_KASHIDA | TextSystem::JUSTIFICATION_SKIP_LAST_LINE | TextSystem::JUSTIFICATION_DO_NOT_SKIP_SINGLE_LINE;
+	PackedFloat32Array default_tab_stops;
+	int tab_size = 4;
+	String language;
+	TextDirection text_direction = TEXT_DIRECTION_AUTO;
+	TextSystem::StructuredTextParser st_parser = TextSystem::STRUCTURED_TEXT_DEFAULT;
+	Array st_args;
+	bool underline_meta = true;
+	bool underline_hint = true;
+	bool use_selected_font_color = false;
 
-	bool scroll_visible = false;
-	bool scroll_follow = false;
-	bool scroll_follow_visible_characters = false;
-	int follow_vc_pos = 0;
-	bool scroll_following = false;
-	bool scroll_active = true;
+	/* Sizing to the content or to the control. */
+	bool fit_content = false;
+	bool resize_font_to_fit = false;
+	int minimum_font_size = 10;
+	int maximum_font_size = 60;
+	mutable int current_fitted_font_size = -1;
+
+	/* Partial reveal, for typewriter effects. */
+	int visible_characters = -1;
+	float visible_ratio = 1.0;
+	TextSystem::VisibleCharactersBehavior visible_chars_behavior = TextSystem::VC_CHARS_BEFORE_SHAPING;
+
+	/* Scrolling. */
+	VScrollBar *vscroll = nullptr;
 	int scroll_w = 0;
+	bool scroll_visible = false;
+	bool scroll_active = true;
 	bool scroll_updated = false;
 	bool updating_scroll = false;
+	// `scroll_follow` is the setting. `scroll_following` is off while the user has scrolled away from the end.
+	bool scroll_follow = false;
+	bool scroll_following = false;
+	bool scroll_follow_visible_characters = false;
+	int follow_vc_pos = 0;
+
+	/* What the last draw put on screen. */
+	Rect2i visible_rect;
 	int first_line = 0;
 	int character_inside_first_drawn_subline = 0;
 	int current_idx = 1;
 	int current_char_ofs = 0;
 	int visible_paragraph_count = 0;
 	int visible_line_count = 0;
-	Rect2i visible_rect;
 
-	int tab_size = 4;
-	bool underline_meta = true;
-	bool underline_hint = true;
-	bool use_selected_font_color = false;
+	/* Selection, as three places in the document: where the drag began and the
+	 * two ends in reading order. */
+	struct Selection {
+		enum SelectionMode {
+			SINGLE_CLICK,
+			DOUBLE_CLICK,
+			TRIPLE_CLICK,
+		};
 
-	HorizontalAlignment default_alignment = HORIZONTAL_ALIGNMENT_LEFT;
-	VerticalAlignment vertical_alignment = VERTICAL_ALIGNMENT_TOP;
-	BitField<TextSystem::JustificationFlag> default_jst_flags = TextSystem::JUSTIFICATION_WORD_BOUND | TextSystem::JUSTIFICATION_KASHIDA | TextSystem::JUSTIFICATION_SKIP_LAST_LINE | TextSystem::JUSTIFICATION_DO_NOT_SKIP_SINGLE_LINE;
-	PackedFloat32Array default_tab_stops;
+		ItemFrame *click_frame = nullptr;
+		Item *click_item = nullptr;
+		int click_line = 0;
+		int click_char = 0;
 
+		ItemFrame *from_frame = nullptr;
+		Item *from_item = nullptr;
+		int from_line = 0;
+		int from_char = 0;
+
+		ItemFrame *to_frame = nullptr;
+		Item *to_item = nullptr;
+		int to_line = 0;
+		int to_char = 0;
+
+		SelectionMode selection_mode = SINGLE_CLICK;
+		bool enabled = false;
+		// The two ends mean something only while this is set.
+		bool active = false;
+		bool drag_attempt = false;
+	};
+
+	Selection selection;
+	Callable selection_modifier;
+	bool deselect_on_focus_loss_enabled = true;
+	bool drag_and_drop_selection_enabled = true;
+	uint64_t last_double_click = 0;
+	Vector2 last_double_click_pos;
+
+	/* Pointer and keyboard. */
 	ItemMeta *meta_hovering = nullptr;
 	Variant current_meta;
+	ItemFrame *keyboard_focus_frame = nullptr;
+	Item *keyboard_focus_item = nullptr;
+	int keyboard_focus_line = 0;
+	bool keyboard_focus_on_text = true;
+	bool shortcut_keys_enabled = true;
+	bool context_menu_enabled = false;
+	PopupMenu *menu = nullptr;
 
-	BitField<ResourceAccessFlag> access_flags = RESOURCE_ACCESS_RESOURCES | RESOURCE_ACCESS_USERDATA;
-
-	bool _validate_resource_path(const String &in_path) const;
-
-	Array custom_effects;
-
+	RID accessibility_scroll_element;
+	// Bounds in the control, keyed by element, so that actions can scroll to one.
 	HashMap<RID, Rect2> ac_element_bounds_cache;
 
-	void _update_follow_vc();
-	void _invalidate_accessibility();
-	void _invalidate_current_line(ItemFrame *in_frame_arg);
-
-	void _prepare_scroll_anchor();
-
+	/* The shaping pass and the worker that may run it. */
 	void _thread_function(void *in_userdata);
 	void _thread_end();
 	void _stop_thread();
+	bool _validate_line_caches();
+	void _process_line_caches();
+	bool _start_shaping_thread();
+	bool _shape_lines_now();
+	void _finish_validation();
+
 	/* What the passes that bring the paragraphs up to date measure once. */
 	struct LayoutPass {
 		Rect2 text_rect;
@@ -557,105 +608,57 @@ private:
 	};
 
 	LayoutPass _begin_layout_pass() const;
-	float _update_scroll_exceeds(float in_total_height, const LayoutPass &in_pass, int in_line_index);
 	void _update_invalid_fonts();
 	void _resize_invalid_lines(const LayoutPass &in_pass);
-	void _restore_scroll_to_first_drawn_line();
-	void _finish_validation();
 	void _refresh_shaped_lines();
-	bool _start_shaping_thread();
-	bool _shape_lines_now();
-	bool _validate_line_caches();
-	bool _needs_font_fit() const;
-	void _fit_font_to_height(const Rect2 &in_text_rect);
+	bool _shape_invalid_lines(const LayoutPass &in_pass);
 	bool _refresh_lines_before(int in_first_invalid, const LayoutPass &in_pass);
 	bool _shape_lines_from(int in_first_invalid, int in_char_offset, const LayoutPass &in_pass);
-	bool _shape_invalid_lines(const LayoutPass &in_pass);
-	void _process_line_caches();
+	float _update_scroll_exceeds(float in_total_height, const LayoutPass &in_pass, int in_line_index);
+	bool _needs_font_fit() const;
+	void _fit_font_to_height(const Rect2 &in_text_rect);
 
-	void _add_item(Item *in_item, bool in_enter = false, bool in_ensure_newline = false);
+	/* Bringing the document up to date after a property changed. */
+	void _reparse_or_reshape();
+	void _reshape_all();
+	void _refit_fonts();
+	void _invalidate_accessibility();
+	void _invalidate_current_line(ItemFrame *in_frame_arg);
+	void _invalidate_from_paragraph(int in_paragraph);
+	void _texture_changed(RID in_item);
+
+	void _update_follow_vc();
+	void _prepare_scroll_anchor();
+	void _restore_scroll_to_first_drawn_line();
+	bool _validate_resource_path(const String &in_path) const;
+
+	/* Building and pruning the document. */
 	struct RemovalShift;
 	static int _get_own_character_count(const Item &in_item);
+	void _add_item(Item *in_item, bool in_enter = false, bool in_ensure_newline = false);
 	void _attach_item(Item *in_item);
 	void _break_line_before(Item *in_item);
 	void _append_text_segment(const String &in_segment);
 	void _append_line_break();
-	void _pop_tag_stack();
 	void _leave_current_tag();
+	void _pop_tag_stack();
 	void _reset_item_tree();
-	void _reparent_past_erased(Item *in_item, const HashSet<Item *> &in_erase_list);
-	void _remove_table_cells(HashSet<Item *> &out_erase_list, ItemTable *in_table, const RemovalShift &in_shift);
-	void _remove_frame(HashSet<Item *> &out_erase_list, ItemFrame *in_frame_arg, int in_line, const RemovalShift &in_shift);
-	void _delete_items(const HashSet<Item *> &in_erase_list);
 	void _erase_paragraph(int in_paragraph);
-	bool _has_effect_items() const;
-	void _invalidate_from_paragraph(int in_paragraph);
+	void _delete_items(const HashSet<Item *> &in_erase_list);
+	void _reparent_past_erased(Item *in_item, const HashSet<Item *> &in_erase_list);
+	void _remove_frame(HashSet<Item *> &out_erase_list, ItemFrame *in_frame_arg, int in_line, const RemovalShift &in_shift);
+	void _remove_table_cells(HashSet<Item *> &out_erase_list, ItemTable *in_table, const RemovalShift &in_shift);
 	void _shift_lines_after_removal(int in_paragraph);
+	bool _has_effect_items() const;
 
-	void _texture_changed(RID in_item);
-
-	static inline RID_PtrOwner<Item, true> items{ 65536, 1048576 };
-	List<String> tag_stack;
-	HashSet<RID> hr_list;
-
-	String language;
-	TextDirection text_direction = TEXT_DIRECTION_AUTO;
-	TextSystem::StructuredTextParser st_parser = TextSystem::STRUCTURED_TEXT_DEFAULT;
-	Array st_args;
-
-	struct Selection {
-		ItemFrame *click_frame = nullptr;
-		int click_line = 0;
-		Item *click_item = nullptr;
-		int click_char = 0;
-
-		ItemFrame *from_frame = nullptr;
-		int from_line = 0;
-		Item *from_item = nullptr;
-		int from_char = 0;
-
-		ItemFrame *to_frame = nullptr;
-		int to_line = 0;
-		Item *to_item = nullptr;
-		int to_char = 0;
-
-		enum SelectionMode {
-			SINGLE_CLICK,
-			DOUBLE_CLICK,
-			TRIPLE_CLICK,
-		};
-		SelectionMode selection_mode = SINGLE_CLICK;
-		bool active = false; // anything selected? i.e. from, to, etc. valid?
-		bool enabled = false; // allow selections?
-		bool drag_attempt = false;
-	};
-
-	Selection selection;
-	uint64_t last_double_click = 0;
-	Vector2 last_double_click_pos;
-	Callable selection_modifier;
-	bool deselect_on_focus_loss_enabled = true;
-	bool drag_and_drop_selection_enabled = true;
-
-	ItemFrame *keyboard_focus_frame = nullptr;
-	int keyboard_focus_line = 0;
-	Item *keyboard_focus_item = nullptr;
-	bool keyboard_focus_on_text = true;
-
-	bool context_menu_enabled = false;
-	bool shortcut_keys_enabled = true;
-
-	// Context menu.
-	PopupMenu *menu = nullptr;
+	/* Context menu. */
 	void _generate_context_menu();
 	void _update_context_menu();
-	Key _get_menu_action_accelerator(const String &in_action_arg);
+	void _update_context_menu_item(MenuItems in_item, const StringName &in_action);
 
-	int visible_characters = -1;
-	float visible_ratio = 1.0;
-	TextSystem::VisibleCharactersBehavior visible_chars_behavior = TextSystem::VC_CHARS_BEFORE_SHAPING;
-
+	static int _get_char_position(const ItemFrame *in_frame, int in_line, int in_char);
 	bool _is_click_inside_selection() const;
+	Label *_make_drag_preview(const String &in_dragged) const;
 
 	/* Progress of a walk that collects the selected text. */
 	struct SelectionScan {
@@ -925,11 +928,6 @@ private:
 	static bool _is_effect_item(const Item &in_item);
 	int _find_first_line(int in_from, int in_to, int in_vofs) const;
 
-#ifdef TOOLS_ENABLED
-	const real_t auto_scroll_speed = EDSCALE * 2.0f;
-#else
-	const real_t auto_scroll_speed = 2.0f;
-#endif
 	Vector2 last_clamped_mouse_pos;
 	Timer *click_select_held = nullptr;
 	Vector2 local_mouse_pos;
@@ -973,13 +971,20 @@ private:
 	static Vector<String> _split_unquoted(const String &in_src, char32_t in_splitter);
 	static String _get_tag_value(const String &in_tag);
 
-	bool use_bbcode = false;
-	String text;
 	void _apply_translation();
+	void _reload_text();
 
-	bool internal_stack_editing = false;
-	bool stack_externally_modified = false;
-
+	// Visits each shaped paragraph of the main frame with its lock held, after bringing the shaping up to date.
+	template <typename Visit>
+	void _visit_shaped_lines(Visit &&in_visit) const {
+		const_cast<RichTextLabel *>(this)->_validate_line_caches();
+		const int end = main->first_invalid_line.load();
+		for (int i = 0; i < end; i++) {
+			MutexLock lock(main->lines[i].text_buf->get_mutex());
+			in_visit(main->lines[i]);
+		}
+	}
+	void _accessibility_scroll_by_page(const Variant &in_data_arg, int in_direction);
 	void _accessibility_action_menu(const Variant &in_data_arg);
 	void _accessibility_scroll_down(const Variant &in_data_arg);
 	void _accessibility_scroll_up(const Variant &in_data_arg);
@@ -987,54 +992,43 @@ private:
 	void _accessibility_focus_item(const Variant &in_data_arg, uint64_t in_item, bool in_line, bool in_foucs);
 	void _accessibility_scroll_to_item(const Variant &in_data_arg, uint64_t in_item);
 
-	RID accessibility_scroll_element;
-
-	bool fit_content = false;
-
-	bool resize_font_to_fit = false;
-	int minimum_font_size = 10;
-	int maximum_font_size = 60;
-	mutable int current_fitted_font_size = -1;
-
+	// Filled from the theme, so the names match the theme item names.
 	struct ThemeCache {
 		Ref<StyleBox> normal_style;
 		Ref<StyleBox> focus_style;
-		Ref<StyleBox> progress_bg_style;
-		Ref<StyleBox> progress_fg_style;
-
-		Ref<Texture2D> horizontal_rule;
-
 		int line_separation;
 		int paragraph_separation;
+		float base_scale = 1.0;
 
+		// One font and size per font tag.
 		Ref<Font> normal_font;
+		Ref<Font> bold_font;
+		Ref<Font> italics_font;
+		Ref<Font> bold_italics_font;
+		Ref<Font> mono_font;
 		int normal_font_size;
+		int bold_font_size;
+		int italics_font_size;
+		int bold_italics_font_size;
+		int mono_font_size;
 
 		Color default_color;
 		Color font_selected_color;
 		Color selection_color;
+
+		int outline_size;
+		Color outline_color;
 		Color font_outline_color;
 		Color font_shadow_color;
 		int shadow_outline_size;
 		int shadow_offset_x;
 		int shadow_offset_y;
-		int outline_size;
-		Color outline_color;
-
-		Ref<Font> bold_font;
-		int bold_font_size;
-		Ref<Font> bold_italics_font;
-		int bold_italics_font_size;
-		Ref<Font> italics_font;
-		int italics_font_size;
-		Ref<Font> mono_font;
-		int mono_font_size;
-
-		int text_highlight_h_padding;
-		int text_highlight_v_padding;
 
 		int underline_alpha;
 		int strikethrough_alpha;
+		int text_highlight_h_padding;
+		int text_highlight_v_padding;
+		Ref<Texture2D> horizontal_rule;
 
 		int table_h_separation;
 		int table_v_separation;
@@ -1042,237 +1036,209 @@ private:
 		Color table_even_row_bg;
 		Color table_border;
 
-		float base_scale = 1.0;
+		Ref<StyleBox> progress_bg_style;
+		Ref<StyleBox> progress_fg_style;
 	} theme_cache;
 
 public:
-	virtual RID get_focused_accessibility_element() const override;
-	PackedStringArray get_accessibility_configuration_warnings() const override;
+	RichTextLabel(const String &in_text = String());
+	~RichTextLabel();
 
+	/* The text as a whole. */
+	void set_text(const String &in_bbcode);
+	String get_text() const { return text; }
+	void set_use_bbcode(bool in_enable);
+	bool is_using_bbcode() const { return use_bbcode; }
+	void parse_bbcode(const String &in_bbcode);
+	void append_text(const String &in_bbcode);
 	String get_parsed_text() const;
+	void clear();
+
+	/* Content added at the end of the document. */
 	void add_text(const String &in_text);
+	void add_newline();
 	void add_hr(int in_width_arg = 90, int in_height_arg = 2, const Color &in_color = Color(1.0, 1.0, 1.0), HorizontalAlignment in_alignment = HORIZONTAL_ALIGNMENT_LEFT, bool in_width_in_percent = true, bool in_height_in_percent = false);
 	void add_image(const Ref<Texture2D> &in_image_arg, float in_width_arg = 0, float in_height_arg = 0, const Color &in_color = Color(1.0, 1.0, 1.0), InlineAlignment in_alignment = INLINE_ALIGNMENT_CENTER, const Rect2 &in_region_arg = Rect2(), const Variant &in_key = Variant(), bool in_pad = false, const String &in_tooltip = String(), ImageUnit in_width_unit = IMAGE_UNIT_PIXEL, ImageUnit in_height_unit = IMAGE_UNIT_PIXEL, const String &in_alt_text = String());
 	void update_image(const Variant &in_key, BitField<ImageUpdateMask> in_mask_arg, const Ref<Texture2D> &in_image_arg, float in_width_arg = 0, float in_height_arg = 0, const Color &in_color = Color(1.0, 1.0, 1.0), InlineAlignment in_alignment = INLINE_ALIGNMENT_CENTER, const Rect2 &in_region_arg = Rect2(), bool in_pad = false, const String &in_tooltip = String(), ImageUnit in_width_unit = IMAGE_UNIT_PIXEL, ImageUnit in_height_unit = IMAGE_UNIT_PIXEL);
-	void add_newline();
 	bool remove_paragraph(int in_paragraph, bool in_no_invalidate = false);
 	bool invalidate_paragraph(int in_paragraph);
-	void push_dropcap(const String &in_string_arg, const Ref<Font> &in_font, int in_size_arg, const Rect2 &in_dropcap_margins = Rect2(), const Color &in_color = Color(1, 1, 1), int in_ol_size = 0, const Color &in_ol_color = Color(0, 0, 0, 0));
-	void _push_def_font(DefaultFont in_def_font);
-	void _push_def_font_var(DefaultFont in_def_font, const Ref<Font> &in_font, int in_size_arg = -1);
+
+	/* Tags. Each push opens one and `pop` closes the innermost. */
 	void push_font(const Ref<Font> &in_font, int in_size_arg = 0);
 	void push_font_size(int in_font_size);
-	void push_outline_size(int in_font_size);
 	void push_normal();
 	void push_bold();
-	void push_bold_italics();
 	void push_italics();
+	void push_bold_italics();
 	void push_mono();
+	void _push_def_font(DefaultFont in_def_font);
+	void _push_def_font_var(DefaultFont in_def_font, const Ref<Font> &in_font, int in_size_arg = -1);
+	void push_dropcap(const String &in_string_arg, const Ref<Font> &in_font, int in_size_arg, const Rect2 &in_dropcap_margins = Rect2(), const Color &in_color = Color(1, 1, 1), int in_ol_size = 0, const Color &in_ol_color = Color(0, 0, 0, 0));
 	void push_color(const Color &in_color);
 	void push_outline_color(const Color &in_color);
+	void push_outline_size(int in_font_size);
+	void push_bgcolor(const Color &in_color);
+	void push_fgcolor(const Color &in_color);
 	void push_underline(const Color &in_color = Color(0, 0, 0, 0));
 	void push_strikethrough(const Color &in_color = Color(0, 0, 0, 0));
 	void push_language(const String &in_language);
+	void push_meta(const Variant &in_meta, MetaUnderline in_underline_mode = META_UNDERLINE_ALWAYS, const String &in_tooltip = String());
+	void push_hint(const String &in_string_arg);
 	void push_paragraph(HorizontalAlignment in_alignment, Control::TextDirection in_direction = Control::TEXT_DIRECTION_INHERITED, const String &in_language = "", TextSystem::StructuredTextParser in_st_parser = TextSystem::STRUCTURED_TEXT_DEFAULT, BitField<TextSystem::JustificationFlag> in_jst_flags = TextSystem::JUSTIFICATION_WORD_BOUND | TextSystem::JUSTIFICATION_KASHIDA | TextSystem::JUSTIFICATION_SKIP_LAST_LINE | TextSystem::JUSTIFICATION_DO_NOT_SKIP_SINGLE_LINE, const PackedFloat32Array &in_tab_stops = PackedFloat32Array());
 	void push_indent(int in_level);
 	void push_list(int in_level, ListType in_list_arg, bool in_capitalize, const String &in_bullet = String::utf8("•"));
-	void push_meta(const Variant &in_meta, MetaUnderline in_underline_mode = META_UNDERLINE_ALWAYS, const String &in_tooltip = String());
-	void push_hint(const String &in_string_arg);
-	void push_table(int in_columns, InlineAlignment in_alignment = INLINE_ALIGNMENT_TOP, int in_align_to_row = -1, const String &in_name_arg = String());
+	void push_context();
+	void pop();
+	void pop_context();
+	void pop_all();
+
+	/* Animated tags. */
 	void push_fade(int in_start_index, int in_length_arg);
 	void push_shake(int in_strength, float in_rate, bool in_connected);
 	void push_wave(float in_frequency, float in_amplitude, bool in_connected);
 	void push_tornado(float in_frequency, float in_radius, bool in_connected);
 	void push_rainbow(float in_saturation, float in_value, float in_frequency, float in_speed);
 	void push_pulse(const Color &in_color, float in_frequency, float in_ease);
-	void push_bgcolor(const Color &in_color);
-	void push_fgcolor(const Color &in_color);
 	void push_customfx(Ref<RichTextEffect> in_custom_effect, Dictionary in_environment);
-	void push_context();
+	void set_effects(const Array &in_effects);
+	Array get_effects() { return Array(custom_effects); }
+	void install_effect(const Variant effect);
+	void reload_effects();
+
+	/* Tables. These apply to the table or cell that is open. */
+	void push_table(int in_columns, InlineAlignment in_alignment = INLINE_ALIGNMENT_TOP, int in_align_to_row = -1, const String &in_name_arg = String());
+	void push_cell();
+	int get_current_table_column() const;
 	void set_table_column_expand(int in_column, bool in_expand, int in_ratio = 1, bool in_shrink = true);
 	void set_table_column_name(int in_column, const String &in_name_arg);
 	void set_cell_row_background_color(const Color &in_odd_row_bg, const Color &in_even_row_bg);
 	void set_cell_border_color(const Color &in_color);
 	void set_cell_size_override(const Size2 &in_min_size, const Size2 &in_max_size);
 	void set_cell_padding(const Rect2 &in_padding_arg);
-	int get_current_table_column() const;
-	void push_cell();
-	void pop();
-	void pop_context();
-	void pop_all();
 
-	void clear();
-
-	void set_offset(int in_pixel);
-
-	void set_meta_underline(bool in_underline);
-	bool is_meta_underlined() const;
-
-	void set_hint_underline(bool in_underline);
-	bool is_hint_underlined() const;
-
-	void set_scroll_active(bool in_active);
-	bool is_scroll_active() const;
-
-	void set_scroll_follow(bool in_follow);
-	bool is_scroll_following() const;
-
-	void set_scroll_follow_visible_characters(bool in_follow);
-	bool is_scroll_following_visible_characters() const;
-
+	/* Default layout. */
+	void set_horizontal_alignment(HorizontalAlignment in_alignment);
+	HorizontalAlignment get_horizontal_alignment() const { return default_alignment; }
+	void set_vertical_alignment(VerticalAlignment in_alignment);
+	VerticalAlignment get_vertical_alignment() const { return vertical_alignment; }
+	void set_justification_flags(BitField<TextSystem::JustificationFlag> in_flags_arg);
+	BitField<TextSystem::JustificationFlag> get_justification_flags() const { return default_jst_flags; }
+	void set_tab_stops(const PackedFloat32Array &in_tab_stops);
+	PackedFloat32Array get_tab_stops() const { return default_tab_stops; }
 	void set_tab_size(int in_spaces);
-	int get_tab_size() const;
+	int get_tab_size() const { return tab_size; }
+	void set_autowrap_mode(TextSystem::AutowrapMode in_mode);
+	TextSystem::AutowrapMode get_autowrap_mode() const { return autowrap_mode; }
+	void set_autowrap_trim_flags(BitField<TextSystem::LineBreakFlag> in_flags_arg);
+	BitField<TextSystem::LineBreakFlag> get_autowrap_trim_flags() const { return autowrap_flags_trim; }
+	void set_text_direction(TextDirection in_text_direction);
+	TextDirection get_text_direction() const { return text_direction; }
+	void set_language(const String &in_language);
+	String get_language() const { return language; }
+	void set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser);
+	TextSystem::StructuredTextParser get_structured_text_bidi_override() const { return st_parser; }
+	void set_structured_text_bidi_override_options(const Array &in_args);
+	Array get_structured_text_bidi_override_options() const { return Array(st_args); }
 
-	void set_context_menu_enabled(bool in_enabled);
-	bool is_context_menu_enabled() const;
-
-	void set_shortcut_keys_enabled(bool in_enabled);
-	bool is_shortcut_keys_enabled() const;
-
+	/* Sizing. */
+	virtual Size2 get_minimum_size() const override;
 	void set_fit_content(bool in_enabled);
-	bool is_fit_content_enabled() const;
-
+	bool is_fit_content_enabled() const { return fit_content; }
 	void set_resize_font_to_fit(bool in_enabled);
-	bool is_resize_font_to_fit_enabled() const;
-
+	bool is_resize_font_to_fit_enabled() const { return resize_font_to_fit; }
 	void set_minimum_font_size(int in_size_arg);
-	int get_minimum_font_size() const;
-
+	int get_minimum_font_size() const { return minimum_font_size; }
 	void set_maximum_font_size(int in_size_arg);
-	int get_maximum_font_size() const;
+	int get_maximum_font_size() const { return maximum_font_size; }
+	int get_rendered_font_size() const { return current_fitted_font_size; }
 
-	int get_rendered_font_size() const;
+	/* Links and decoration. */
+	void set_meta_underline(bool in_underline);
+	bool is_meta_underlined() const { return underline_meta; }
+	void set_hint_underline(bool in_underline);
+	bool is_hint_underlined() const { return underline_hint; }
 
-	bool search(const String &in_string_arg, bool in_from_selection = false, bool in_search_previous = false);
+	/* Partial reveal. */
+	void set_visible_characters(int in_visible);
+	int get_visible_characters() const { return visible_characters; }
+	void set_visible_ratio(float in_ratio);
+	float get_visible_ratio() const { return visible_ratio; }
+	void set_visible_characters_behavior(TextSystem::VisibleCharactersBehavior in_behavior);
+	TextSystem::VisibleCharactersBehavior get_visible_characters_behavior() const { return visible_chars_behavior; }
 
-	void scroll_to_paragraph(int in_paragraph);
-	int get_paragraph_count() const;
+	/* Measurements of the shaped text. */
+	int get_total_character_count() const;
+	int get_total_glyph_count() const;
+	int get_character_line(int in_char);
+	int get_character_paragraph(int in_char);
+	int get_paragraph_count() const { return main->lines.size(); }
 	int get_visible_paragraph_count() const;
-
-	float get_line_offset(int in_line);
 	float get_paragraph_offset(int in_paragraph);
-
-	void scroll_to_line(int in_line);
 	int get_line_count() const;
-	Vector2i get_line_range(int in_line);
 	int get_visible_line_count() const;
-
-	int get_content_height() const;
-	int get_content_width() const;
-
+	float get_line_offset(int in_line);
+	Vector2i get_line_range(int in_line);
 	int get_line_height(int in_line) const;
 	int get_line_width(int in_line) const;
+	int get_content_height() const;
+	int get_content_width() const;
+	Rect2i get_visible_content_rect() const { return visible_rect; }
 
-	Rect2i get_visible_content_rect() const;
-
-	void scroll_to_selection();
-
+	/* Scrolling. */
 	VScrollBar *get_v_scroll_bar() { return vscroll; }
+	void set_offset(int in_pixel);
+	void scroll_to_line(int in_line);
+	void scroll_to_paragraph(int in_paragraph);
+	void scroll_to_selection();
+	void set_scroll_active(bool in_active);
+	bool is_scroll_active() const { return scroll_active; }
+	void set_scroll_follow(bool in_follow);
+	bool is_scroll_following() const { return scroll_follow; }
+	void set_scroll_follow_visible_characters(bool in_follow);
+	bool is_scroll_following_visible_characters() const { return scroll_follow_visible_characters; }
 
-	virtual CursorShape get_cursor_shape(const Point2 &in_pos_arg) const override;
-	virtual Variant get_drag_data(const Point2 &in_point) override;
-
+	/* Selection and search. */
 	void set_selection_enabled(bool in_enabled);
-	bool is_selection_enabled() const;
+	bool is_selection_enabled() const { return selection.enabled; }
+	void select_all();
+	void deselect();
 	int get_selection_from() const;
 	int get_selection_to() const;
 	float get_selection_line_offset() const;
 	String get_selected_text() const;
-	void select_all();
-
-	_FORCE_INLINE_ void set_selection_modifier(const Callable &in_modifier) {
-		selection_modifier = in_modifier;
-	}
-
+	bool search(const String &in_string_arg, bool in_from_selection = false, bool in_search_previous = false);
+	_FORCE_INLINE_ void set_selection_modifier(const Callable &in_modifier) { selection_modifier = in_modifier; }
 	void set_deselect_on_focus_loss_enabled(const bool in_enabled);
-	bool is_deselect_on_focus_loss_enabled() const;
+	bool is_deselect_on_focus_loss_enabled() const { return deselect_on_focus_loss_enabled; }
+	void set_drag_and_drop_selection_enabled(const bool in_enabled) { drag_and_drop_selection_enabled = in_enabled; }
+	bool is_drag_and_drop_selection_enabled() const { return drag_and_drop_selection_enabled; }
 
-	void set_drag_and_drop_selection_enabled(const bool in_enabled);
-	bool is_drag_and_drop_selection_enabled() const;
-
-	void deselect();
-
-	int get_pending_paragraphs() const;
-	bool is_finished() const;
-	bool is_updating() const;
-	void wait_until_finished();
-
-	void set_threaded(bool in_threaded);
-	bool is_threaded() const;
-
-	void set_progress_bar_delay(int in_delay_ms);
-	int get_progress_bar_delay() const;
-
-	// Context menu.
+	/* Input and accessibility. */
+	virtual CursorShape get_cursor_shape(const Point2 &in_pos_arg) const override;
+	virtual Variant get_drag_data(const Point2 &in_point) override;
+	virtual RID get_focused_accessibility_element() const override;
+	PackedStringArray get_accessibility_configuration_warnings() const override;
+	void set_shortcut_keys_enabled(bool in_enabled) { shortcut_keys_enabled = in_enabled; }
+	bool is_shortcut_keys_enabled() const { return shortcut_keys_enabled; }
+	void set_context_menu_enabled(bool in_enabled) { context_menu_enabled = in_enabled; }
+	bool is_context_menu_enabled() const { return context_menu_enabled; }
 	PopupMenu *get_menu() const;
 	bool is_menu_visible() const;
 	void menu_option(int in_option);
 
-	void parse_bbcode(const String &in_bbcode);
-	void append_text(const String &in_bbcode);
-
-	void set_use_bbcode(bool in_enable);
-	bool is_using_bbcode() const;
-
-	void set_text(const String &in_bbcode);
-	String get_text() const;
-
-	void set_horizontal_alignment(HorizontalAlignment in_alignment);
-	HorizontalAlignment get_horizontal_alignment() const;
-
-	void set_vertical_alignment(VerticalAlignment in_alignment);
-	VerticalAlignment get_vertical_alignment() const;
-
-	void set_justification_flags(BitField<TextSystem::JustificationFlag> in_flags_arg);
-	BitField<TextSystem::JustificationFlag> get_justification_flags() const;
-
-	void set_tab_stops(const PackedFloat32Array &in_tab_stops);
-	PackedFloat32Array get_tab_stops() const;
-
-	void set_text_direction(TextDirection in_text_direction);
-	TextDirection get_text_direction() const;
-
-	void set_language(const String &in_language);
-	String get_language() const;
-
-	void set_autowrap_mode(TextSystem::AutowrapMode in_mode);
-	TextSystem::AutowrapMode get_autowrap_mode() const;
-
-	void set_autowrap_trim_flags(BitField<TextSystem::LineBreakFlag> in_flags_arg);
-	BitField<TextSystem::LineBreakFlag> get_autowrap_trim_flags() const;
-
-	void set_structured_text_bidi_override(TextSystem::StructuredTextParser in_parser);
-	TextSystem::StructuredTextParser get_structured_text_bidi_override() const;
-
-	void set_structured_text_bidi_override_options(const Array &in_args);
-	Array get_structured_text_bidi_override_options() const;
-
-	void set_visible_characters(int in_visible);
-	int get_visible_characters() const;
-	int get_character_line(int in_char);
-	int get_character_paragraph(int in_char);
-	int get_total_character_count() const;
-	int get_total_glyph_count() const;
-
-	void set_visible_ratio(float in_ratio);
-	float get_visible_ratio() const;
-
-	TextSystem::VisibleCharactersBehavior get_visible_characters_behavior() const;
-	void set_visible_characters_behavior(TextSystem::VisibleCharactersBehavior in_behavior);
-
-	void set_effects(const Array &in_effects);
-	Array get_effects();
-
-	void install_effect(const Variant effect);
-	void reload_effects();
-
-	BitField<ResourceAccessFlag> get_resource_access_flags() const;
+	/* Which kinds of path the tags may load from. */
+	BitField<ResourceAccessFlag> get_resource_access_flags() const { return access_flags; }
 	void set_resource_access_flags(BitField<ResourceAccessFlag> in_flags_arg);
 
-	virtual Size2 get_minimum_size() const override;
-
-	RichTextLabel(const String &in_text = String());
-	~RichTextLabel();
+	/* The worker thread. */
+	void set_threaded(bool in_threaded);
+	bool is_threaded() const { return threaded; }
+	void set_progress_bar_delay(int in_delay_ms) { progress_delay = in_delay_ms; }
+	int get_progress_bar_delay() const { return progress_delay; }
+	int get_pending_paragraphs() const;
+	bool is_finished() const;
+	bool is_updating() const;
+	void wait_until_finished();
 };
 
 DECLARE_VARIANT_ENUM(RichTextLabel::ListType);
