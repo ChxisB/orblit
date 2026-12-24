@@ -10,75 +10,93 @@
 #include "scene/ui/scroll_container.h"
 #include "systems/display/native_menu.h"
 
-class PanelContainer;
-class VBoxContainer;
 class LineEdit;
-class Timer;
+class PanelContainer;
 class PopupMenuItems;
+class Timer;
+class VBoxContainer;
 
 class PopupMenu : public Popup {
 	ORBLIT_CLASS(PopupMenu, Popup);
 
+	// The rows control forwards input and tooltips here.
 	friend class PopupMenuItems;
+	// Both buttons compare against item defaults to decide what to save.
+	friend class MenuButton;
+	friend class OptionButton;
 
+	static inline PropertyListHelper base_property_helper;
 	static HashMap<NativeMenu::SystemMenus, PopupMenu *> system_menus;
 
-	struct Item {
-		mutable RID accessibility_item_element;
-		mutable bool accessibility_item_dirty = true;
+	static constexpr float DRAG_THRESHOLD = 8.0f; // Pixels a touch travels before it scrolls.
+	static constexpr float CLOSE_SUSPENDED_TIMER_DELAY = 0.5f;
+	static constexpr float DEFAULT_GAMEPAD_EVENT_DELAY_MS = 0.5f;
+	static constexpr float GAMEPAD_EVENT_REPEAT_RATE_MS = 1.0f / 20;
 
-		Ref<Texture2D> icon;
-		int icon_max_width = 0;
-		Color icon_modulate = Color(1, 1, 1, 1);
+	struct Item {
+		// The label as set, and as shown after translation.
 		String text;
 		String xl_text;
-		Ref<TextLine> text_buf;
-		Ref<TextLine> accel_text_buf;
-
 		String language;
 		Control::TextDirection text_direction = Control::TEXT_DIRECTION_AUTO;
 		AutoTranslateMode auto_translate_mode = AUTO_TRANSLATE_MODE_INHERIT;
 
-		bool checked = false;
-		bool visible = true;
+		// Shaped lines, rebuilt when the item is dirty.
+		Ref<TextLine> text_buf;
+		Ref<TextLine> accel_text_buf;
+		bool dirty = true;
+
+		Ref<Texture2D> icon;
+		int icon_max_width = 0;
+		Color icon_modulate = Color(1, 1, 1, 1);
+
+		// What picking the item does to its mark or state.
 		enum {
 			CHECKABLE_TYPE_NONE,
 			CHECKABLE_TYPE_CHECK_BOX,
 			CHECKABLE_TYPE_RADIO_BUTTON,
 		} checkable_type = CHECKABLE_TYPE_NONE;
+		bool checked = false;
+		bool indeterminate = false;
 		int max_states = 0;
 		int state = 0;
-		bool separator = false;
-		bool disabled = false;
-		bool indeterminate = false;
-		bool dirty = true;
-		int id = 0;
-		Variant metadata;
-		PopupMenu *submenu = nullptr;
-		String tooltip;
+
+		// Keys that pick the item without opening the menu.
 		Key accel = Key::NONE;
-		int _ofs_cache = 0;
-		int _height_cache = 0;
-		int indent = 0;
 		Ref<Shortcut> shortcut;
 		bool shortcut_is_global = false;
 		bool shortcut_is_disabled = false;
 		bool allow_echo = false;
-		bool submenu_bound = false;
 
-		// Returns (0,0) if icon is null.
-		Size2 get_icon_size() const {
-			return icon.is_null() ? Size2() : icon->get_size();
-		}
+		PopupMenu *submenu = nullptr;
+		bool submenu_bound = false; // The native menu already links the submenu.
+
+		int id = 0;
+		Variant metadata;
+		String tooltip;
+		int indent = 0;
+		bool separator = false;
+		bool disabled = false;
+		bool visible = true;
+
+		// Row position and height from the last layout.
+		int _ofs_cache = 0;
+		int _height_cache = 0;
+
+		mutable RID accessibility_item_element;
+		mutable bool accessibility_item_dirty = true;
+
+		[[nodiscard]] Size2 get_icon_size() const { return icon.is_null() ? Size2() : icon->get_size(); }
 
 		Item() {
 			text_buf.instantiate();
 			accel_text_buf.instantiate();
-			checkable_type = CHECKABLE_TYPE_NONE;
 		}
 
+		// Skips shaping objects for items that only supply default values.
 		Item(bool in_dummy) {}
 	};
+
 	// The columns every row of the menu shares.
 	struct ItemColumns {
 		bool rtl = false;
@@ -128,160 +146,124 @@ class PopupMenu : public Popup {
 		MULTISTATE,
 	};
 
-	RID accessibility_scroll_element;
-
-	mutable Rect2i pre_popup_rect;
-	void _update_shadow_offsets() const;
-
-	static inline PropertyListHelper base_property_helper;
+	mutable Vector<Item> items;
 	PropertyListHelper property_helper;
+	HashMap<Ref<Shortcut>, int> shortcut_refcount;
 
-	// To make Item available.
-	friend class OptionButton;
-	friend class MenuButton;
+	// Highlight and pick state.
+	int mouse_over = -1;
+	int prev_mouse_over = -1;
+	bool activated_by_keyboard = false;
+	BitField<MouseButtonMask> initial_button_mask = MouseButtonMask::NONE;
+	bool during_grabbed_click = false;
+	bool is_scrolling = false;
+	uint64_t popup_time_msec = 0;
+	bool hide_on_item_selection = true;
+	bool hide_on_checkable_item_selection = true;
+	bool hide_on_multistate_item_selection = false;
 
+	// Touch scrolling.
+	bool touch_dragging = false;
+	Vector2 touch_drag_accum;
+	int touch_pressed_item = -1;
+
+	// Held gamepad direction.
+	float gamepad_event_delay_ms = DEFAULT_GAMEPAD_EVENT_DELAY_MS;
+	bool joypad_event_process = false;
+
+	// The chain of open submenus.
+	int submenu_over = -1;
+	int this_submenu_index = -1; // The parent row that opened this menu. -1 on the root.
+	int active_submenu_index = -1; // The row whose submenu is open. -1 when none is.
+	bool is_active_submenu_left = false;
+	Vector<Point2> active_submenu_target_line;
+	Point2 last_submenu_mouse_position;
+	Point2 panel_offset_start;
+	List<Rect2> autohide_areas;
+	float submenu_timer_popup_delay = 0.2f;
+	Timer *submenu_timer = nullptr;
+
+	// Delayed close while the pointer heads for an open submenu.
+	Timer *close_suspended_timer = nullptr;
+	bool close_was_suspended = false;
+	int submenu_mouse_exited_ticks_msec = -1;
+	bool mouse_movement_was_tested = false;
+
+	// Typing to search, and the optional search bar.
+	bool allow_search = true;
+	uint64_t search_time_msec = 0;
+	String search_string;
+	bool search_bar_enabled = false;
+	int search_bar_min_item_count = 0;
+	bool search_bar_fuzzy_search_enabled = true;
+	int search_bar_fuzzy_search_max_misses = 2;
+
+	// Mirror in the native menu bar.
 	RID global_menu;
 	RID system_menu;
 	NativeMenu::SystemMenus system_menu_id = NativeMenu::INVALID_MENU_ID;
 	bool prefer_native = false;
 
-	bool activated_by_keyboard = false;
+	mutable Rect2i pre_popup_rect; // The window rect before shadow margins.
+	bool shrink_height = true;
+	bool shrink_width = true;
 
-	bool touch_dragging = false;
-	Vector2 touch_drag_accum;
-	int touch_pressed_item = -1;
-	const float DRAG_THRESHOLD = 8.0; // Minimum distance (in pixels) before a touch counts as a drag.
-
-	Timer *close_suspended_timer = nullptr;
-	bool close_was_suspended = false;
-	Timer *submenu_timer = nullptr;
-	List<Rect2> autohide_areas;
-	mutable Vector<Item> items;
-	BitField<MouseButtonMask> initial_button_mask = MouseButtonMask::NONE;
-	bool during_grabbed_click = false;
-	bool is_scrolling = false;
-	int mouse_over = -1;
-	int prev_mouse_over = -1;
-	int submenu_over = -1;
-	int this_submenu_index = -1; // Always -1 for the parent popup, and always a positive int for every open submenu.
-	int active_submenu_index = -1; // A positive int for the parent popup if any submenu is open.
-	bool is_active_submenu_left = false;
-	Vector<Point2> active_submenu_target_line;
-	Point2 last_submenu_mouse_position;
-	int submenu_mouse_exited_ticks_msec = -1;
-	bool mouse_movement_was_tested = false;
-	Point2 panel_offset_start;
-	float submenu_timer_popup_delay = 0.2;
-	const float CLOSE_SUSPENDED_TIMER_DELAY = 0.5;
-	String _get_accel_text(const Item &in_item) const;
-	int _get_mouse_over(const Point2 &in_over) const;
-	void _mouse_over_update(const Point2 &in_over);
-	virtual Size2 _get_contents_minimum_size() const override;
-
-	int _get_item_height(int in_idx_arg) const;
-	int _get_items_total_height() const;
-	Size2 _get_item_icon_size(int in_idx_arg) const;
-
-	void _shape_item(int in_idx_arg) const;
-
-	void _accessibility_action_click(const Variant &in_data_arg, int in_idx_arg);
-
-	void _activate_submenu(int in_over, bool in_by_keyboard = false);
-	SubmenuAnchor _measure_submenu_anchor(int in_over) const;
-	SubmenuPlacement _get_submenu_placement(const SubmenuAnchor &in_anchor, const PopupMenu *in_submenu) const;
-	void _focus_first_enabled_item();
-	void _register_safe_rect(PopupMenu *in_submenu) const;
-	void _set_submenu_target_line(const PopupMenu *in_submenu);
-	void _add_submenu_autohide_areas(PopupMenu *in_submenu, const SubmenuAnchor &in_anchor) const;
-	bool _is_in_autohide_area(const Point2 &in_position) const;
-	bool _try_leave_submenu(const Point2 &in_position);
-	void _cancel_submenu_close();
-	void _close_unless_approaching(PopupMenu *in_parent, const Point2 &in_pointer);
-	bool _try_hover_submenu_item(int in_over, const Point2 &in_position);
-	bool _try_close_nested_submenu(PopupMenu *in_submenu);
-	void _submenu_timeout();
-	bool _is_mouse_moving_toward_submenu(const Vector2 &in_relative, bool in_is_submenu_left, const Vector2 &in_mouse_position, const Vector<Point2> &in_active_submenu_target_line) const;
-	void _close_or_suspend();
-	void _close_suspended_timeout();
-
-	uint64_t popup_time_msec = 0;
-	bool hide_on_item_selection = true;
-	bool hide_on_checkable_item_selection = true;
-	bool hide_on_multistate_item_selection = false;
-	Vector2 moved;
-
-	HashMap<Ref<Shortcut>, int> shortcut_refcount;
-
-	void _ref_shortcut(Ref<Shortcut> in_sc);
-	void _unref_shortcut(Ref<Shortcut> in_sc);
-
-	void _shortcut_changed();
-
-	bool allow_search = true;
-	uint64_t search_time_msec = 0;
-	String search_string = "";
-
-	bool search_bar_enabled = false;
-	int search_bar_min_item_count = 0;
-	bool search_bar_fuzzy_search_enabled = true;
-	int search_bar_fuzzy_search_max_misses = 2;
 	PanelContainer *panel = nullptr;
 	VBoxContainer *vbox_container = nullptr;
 	LineEdit *search_bar = nullptr;
 	ScrollContainer *scroll_container = nullptr;
 	PopupMenuItems *control = nullptr;
-
-	const float DEFAULT_GAMEPAD_EVENT_DELAY_MS = 0.5;
-	const float GAMEPAD_EVENT_REPEAT_RATE_MS = 1.0 / 20;
-	float gamepad_event_delay_ms = DEFAULT_GAMEPAD_EVENT_DELAY_MS;
-	bool joypad_event_process = false;
+	RID accessibility_scroll_element;
 
 	struct ThemeCache {
+		// Menu body, highlight and search bar.
 		Ref<StyleBox> panel_style;
 		Ref<StyleBox> hover_style;
+		Ref<Texture2D> search;
+		int search_bar_separation = 0;
 
-		Ref<StyleBox> separator_style;
-		Ref<StyleBox> labeled_separator_left;
-		Ref<StyleBox> labeled_separator_right;
-
+		// Spacing between and inside rows.
 		int v_separation = 0;
 		int h_separation = 0;
-		int search_bar_separation = 0;
 		int indent = 0;
 		int item_start_padding = 0;
 		int item_end_padding = 0;
 		int icon_max_width = 0;
 		int gutter_compact = 0;
 
-		Ref<Texture2D> checked;
-		Ref<Texture2D> checked_disabled;
-		Ref<Texture2D> unchecked;
-		Ref<Texture2D> unchecked_disabled;
-		Ref<Texture2D> indeterminate;
-		Ref<Texture2D> indeterminate_disabled;
-		Ref<Texture2D> radio_checked;
-		Ref<Texture2D> radio_checked_disabled;
-		Ref<Texture2D> radio_unchecked;
-		Ref<Texture2D> radio_unchecked_disabled;
-
-		Ref<Texture2D> search;
-		Ref<Texture2D> submenu;
-		Ref<Texture2D> submenu_mirrored;
-
+		// Row text.
 		Ref<Font> font;
 		int font_size = 0;
-		Ref<Font> font_separator;
-		int font_separator_size = 0;
-
+		int font_outline_size = 0;
 		Color font_color;
 		Color font_hover_color;
 		Color font_disabled_color;
 		Color font_accelerator_color;
-		int font_outline_size = 0;
 		Color font_outline_color;
 
-		Color font_separator_color;
+		// Check and radio marks, then their disabled forms.
+		Ref<Texture2D> checked;
+		Ref<Texture2D> unchecked;
+		Ref<Texture2D> indeterminate;
+		Ref<Texture2D> radio_checked;
+		Ref<Texture2D> radio_unchecked;
+		Ref<Texture2D> checked_disabled;
+		Ref<Texture2D> unchecked_disabled;
+		Ref<Texture2D> indeterminate_disabled;
+		Ref<Texture2D> radio_checked_disabled;
+		Ref<Texture2D> radio_unchecked_disabled;
+
+		Ref<Texture2D> submenu;
+		Ref<Texture2D> submenu_mirrored;
+
+		// Plain and labeled separators.
+		Ref<StyleBox> separator_style;
+		Ref<StyleBox> labeled_separator_left;
+		Ref<StyleBox> labeled_separator_right;
+		Ref<Font> font_separator;
+		int font_separator_size = 0;
 		int font_separator_outline_size = 0;
+		Color font_separator_color;
 		Color font_separator_outline_color;
 
 		Ref<AudioStream> focus_sound;
@@ -290,6 +272,42 @@ class PopupMenu : public Popup {
 		Ref<AudioStream> item_activated_disabled_sound;
 	} theme_cache;
 
+	// Item construction and removal.
+	Item _make_item(const String &in_label, int in_id_arg, Key in_accel = Key::NONE) const;
+	Item _make_shortcut_item(const Ref<Shortcut> &in_shortcut, int in_id_arg, bool in_global);
+	void _append_item(const Item &in_item);
+	void _add_prepared_item(const Item &in_item);
+	void _release_item(Item &out_item);
+	void _ref_shortcut(Ref<Shortcut> in_sc);
+	void _unref_shortcut(Ref<Shortcut> in_sc);
+	void _shortcut_changed();
+	bool _set_item_accelerator(int in_index, const Ref<InputEventKey> &in_ie);
+	void _set_item_checkable_type(int in_index, int in_checkable_type);
+	int _get_item_checkable_type(int in_index) const;
+
+	// Refresh after a change.
+	void _menu_changed();
+	void _layout_changed();
+	void _rows_changed();
+	void _refresh_rows();
+	void _set_hovered_item(int in_index);
+	void _retranslate_item(int in_index);
+	void _retranslate_items();
+	void _apply_theme();
+	String _atr(int in_idx_arg, const String &in_text) const;
+
+	// Measuring.
+	String _get_accel_text(const Item &in_item) const;
+	bool _has_accelerator(const Item &in_item) const;
+	Size2 _get_item_icon_size(int in_idx_arg) const;
+	int _get_item_height(int in_idx_arg) const;
+	int _get_items_total_height() const;
+	Size2 _get_items_minimum_size() const;
+	Size2 _get_shadow_margin() const;
+	void _shape_item(int in_idx_arg) const;
+	int _get_mouse_over(const Point2 &in_over) const;
+
+	// Drawing.
 	ItemColumns _measure_item_columns() const;
 	Texture2D *_get_check_mark(const Item &in_item) const;
 	real_t _get_label_indent(const ItemColumns &in_columns) const;
@@ -305,18 +323,105 @@ class PopupMenu : public Popup {
 	void _draw_item_label(const ItemColumns &in_columns, const ItemRow &in_row, const Point2 &in_cursor);
 	void _draw_item_accelerator(const ItemColumns &in_columns, const ItemRow &in_row, const Point2 &in_cursor);
 	void _draw_text_line(const Ref<TextLine> &in_line, const Point2 &in_position, const TextOutline &in_outline, const Color &in_color);
-	bool _has_accelerator(const Item &in_item) const;
-	Size2 _get_items_minimum_size() const;
 
-	Item _make_item(const String &in_label, int in_id_arg) const;
-	Item _make_shortcut_item(const Ref<Shortcut> &in_shortcut, int in_id_arg, bool in_global);
-	void _append_item(const Item &in_item);
-	void _release_item(Item &out_item);
+	// Window and lifecycle.
+	ScaleSource _find_scale_source() const;
+	float _get_popup_scale(Entity *in_source) const;
+	void _fit_to_contents(float in_scale);
+	void _update_shadow_offsets() const;
+	void _forget_popup_rect_if_resized();
+	void _restore_popup_rect();
+	void _on_entered_stage();
+	void _on_popped_up();
+	void _on_shown();
+	void _on_hidden();
+	void _close_pressed();
+	void _close_if_pointer_left_area();
 
+	// Submenus.
+	void _activate_submenu(int in_over, bool in_by_keyboard = false);
+	SubmenuAnchor _measure_submenu_anchor(int in_over) const;
+	SubmenuPlacement _get_submenu_placement(const SubmenuAnchor &in_anchor, const PopupMenu *in_submenu) const;
+	void _focus_first_enabled_item();
+	void _register_safe_rect(PopupMenu *in_submenu) const;
+	void _set_submenu_target_line(const PopupMenu *in_submenu);
+	void _add_submenu_autohide_areas(PopupMenu *in_submenu, const SubmenuAnchor &in_anchor) const;
+	bool _is_in_autohide_area(const Point2 &in_position) const;
+	bool _try_leave_submenu(const Point2 &in_position);
+	bool _try_hover_submenu_item(int in_over, const Point2 &in_position);
+	bool _try_close_nested_submenu(PopupMenu *in_submenu);
+	bool _is_mouse_moving_toward_submenu(const Vector2 &in_relative, bool in_is_submenu_left, const Vector2 &in_mouse_position, const Vector<Point2> &in_active_submenu_target_line) const;
+	void _cancel_submenu_close();
+	void _close_unless_approaching(PopupMenu *in_parent, const Point2 &in_pointer);
+	void _close_or_suspend();
+	void _close_suspended_timeout();
+	void _submenu_timeout();
+	void _submenu_hidden();
+	PopupMenu *_get_submenu_at(int in_index) const;
+	void _hide_submenus();
+
+	// Input.
+	bool _handle_action_press(const Ref<InputEvent> &in_event, bool in_is_joypad);
+	bool _try_start_gamepad_repeat(const Ref<InputEvent> &in_event, const StringName &in_action);
+	bool _try_repeat_gamepad_move();
+	void _repeat_focus_step(int in_step);
+	bool _try_step_out(const Ref<InputEvent> &in_event);
+	bool _try_step_into_submenu(const Ref<InputEvent> &in_event);
+	bool _try_forward_to_menu_bar(const Ref<InputEvent> &in_event);
+	void _input_from_window_internal(const Ref<InputEvent> &in_event);
+	void _handle_pointer_event(const Ref<InputEvent> &in_event);
+	void _handle_mouse_button(const Ref<InputEventMouseButton> &in_button, const Rect2 &in_area);
+	void _handle_mouse_motion(const Ref<InputEventMouseMotion> &in_motion, const Rect2 &in_area);
+	void _handle_touch(const Ref<InputEventScreenTouch> &in_touch, const Rect2 &in_area);
+	void _handle_drag(const Ref<InputEventScreenDrag> &in_drag);
+	void _mouse_over_update(const Point2 &in_over);
+	Rect2 _get_item_clickable_area() const;
+	bool _try_close_outside_panel(const Point2 &in_position);
+	int _try_press_at(const Point2 &in_position, const Rect2 &in_area);
+	void _release_click(const Point2 &in_position, const Rect2 &in_area);
+	void _release_touch(const Point2 &in_position, const Rect2 &in_area);
+	void _accessibility_action_click(const Variant &in_data_arg, int in_idx_arg);
+
+	// Focus and picking.
+	bool _is_item_selectable(int in_index) const;
+	bool _can_press_item(int in_index) const;
+	int _find_selectable_item(int in_from, int in_to, int in_step) const;
+	int _find_wrapping_item(int in_step) const;
+	bool _highlight_first_available_item(int in_from = 0, int in_to = -1, bool in_reversed = false);
+	void _move_focus_to(int in_index);
+	void _highlight_item(int in_index);
+	void _focus_next_item();
+	void _focus_previous_item();
+	void _accept_focused_item();
+	void _open_or_activate(int in_index);
+	void _play_activation_sound(int in_index);
+	PickKind _get_pick_kind(int in_index) const;
+	bool _closes_on_pick(PickKind in_kind) const;
+	bool _is_triggered_by(int in_index, const Ref<InputEvent> &in_event, bool in_for_global_only) const;
+
+	// Search.
+	void _search_by_typing(const Ref<InputEventKey> &in_key);
+	void _extend_search_string(char32_t in_typed);
+	void _focus_next_match();
+	void _update_search_bar_visibility();
+	void _search_bar_text_changed(const String &in_new_text);
+	void _search_bar_focus_entered();
+	void _return_focus_to_search_bar();
+	void _reset_search_bar();
+	void _filter_items(const String &in_query);
+	bool _has_visible_item() const;
+	void _show_all_items();
+	void _reveal_item(int in_index);
+
+	// Native menu mirror.
+	bool _is_edited_in_editor() const;
 	RID _create_global_menu();
+	void _native_popup(const Rect2i &in_rect_arg);
 	int _add_native_entry(int in_index);
 	void _mirror_new_item(int in_index);
 	void _mirror_bound_item(int in_index);
+	void _bind_submenu(int in_index);
+	void _hide_native_submenu(int in_index);
 	void _link_native_submenu(int in_native_index, PopupMenu *in_submenu);
 	bool _has_usable_shortcut(const Item &in_item) const;
 	void _set_native_shortcut(int in_native_index, const Item &in_item);
@@ -324,87 +429,13 @@ class PopupMenu : public Popup {
 	void _set_native_checkable(int in_native_index, const Item &in_item);
 	void _clear_native_items();
 
+	// Accessibility tree.
 	void _drop_accessibility_elements();
 	void _update_accessibility();
 	void _update_item_elements();
 	void _describe_item(int in_index, const Rect2 &in_bounds, int in_position);
-	void _apply_theme();
-	void _retranslate_items();
-	void _forget_popup_rect_if_resized();
-	bool _try_repeat_gamepad_move();
-	void _repeat_focus_step(int in_step);
-	void _close_if_pointer_left_area();
-	void _on_shown();
-	void _on_hidden();
-	void _return_focus_to_search_bar();
-
-	ScaleSource _find_scale_source() const;
-	float _get_popup_scale(Entity *in_source) const;
-	void _fit_to_contents(float in_scale);
-	PickKind _get_pick_kind(int in_index) const;
-	bool _closes_on_pick(PickKind in_kind) const;
-	bool _is_triggered_by(int in_index, const Ref<InputEvent> &in_event, bool in_for_global_only) const;
-	void _update_search_bar_visibility();
-	bool _highlight_first_available_item(int in_from = 0, int in_to = -1, bool in_reversed = false);
-	bool _is_item_selectable(int in_index) const;
-	int _find_selectable_item(int in_from, int in_to, int in_step) const;
-	int _find_wrapping_item(int in_step) const;
-	void _move_focus_to(int in_index);
-	void _highlight_item(int in_index);
-	void _search_bar_text_changed(const String &in_new_text);
-	void _search_bar_focus_entered();
-	void _filter_items(const String &in_query);
-	bool _has_visible_item() const;
-	void _show_all_items();
-	void _reveal_item(int in_index);
-
-	bool _handle_action_press(const Ref<InputEvent> &in_event, bool in_is_joypad);
-	bool _try_start_gamepad_repeat(const Ref<InputEvent> &in_event, const StringName &in_action);
-	void _focus_next_item();
-	void _focus_previous_item();
-	bool _try_step_out(const Ref<InputEvent> &in_event);
-	bool _try_step_into_submenu(const Ref<InputEvent> &in_event);
-	bool _try_forward_to_menu_bar(const Ref<InputEvent> &in_event);
-	void _accept_focused_item();
-	void _play_activation_sound(int in_index);
-	void _handle_pointer_event(const Ref<InputEvent> &in_event);
-	void _handle_mouse_button(const Ref<InputEventMouseButton> &in_button, const Rect2 &in_area);
-	void _handle_mouse_motion(const Ref<InputEventMouseMotion> &in_motion, const Rect2 &in_area);
-	void _handle_touch(const Ref<InputEventScreenTouch> &in_touch, const Rect2 &in_area);
-	void _handle_drag(const Ref<InputEventScreenDrag> &in_drag);
-	Rect2 _get_item_clickable_area() const;
-	bool _try_close_outside_panel(const Point2 &in_position);
-	bool _can_press_item(int in_index) const;
-	int _try_press_at(const Point2 &in_position, const Rect2 &in_area);
-	void _release_click(const Point2 &in_position, const Rect2 &in_area);
-	void _release_touch(const Point2 &in_position, const Rect2 &in_area);
-	void _open_or_activate(int in_index);
-	void _search_by_typing(const Ref<InputEventKey> &in_key);
-	void _extend_search_string(char32_t in_typed);
-	void _focus_next_match();
-
-	void _close_pressed();
-	void _menu_changed();
-	void _input_from_window_internal(const Ref<InputEvent> &in_event);
-	bool _set_item_accelerator(int in_index, const Ref<InputEventKey> &in_ie);
-	void _set_item_checkable_type(int in_index, int in_checkable_type);
-	int _get_item_checkable_type(int in_index) const;
-	void _native_popup(const Rect2i &in_rect_arg);
-	String _atr(int in_idx_arg, const String &in_text) const;
-	void _submenu_hidden();
-
-	bool shrink_height = true;
-	bool shrink_width = true;
 
 protected:
-	virtual void _pre_popup(const Size2i &in_size_arg) override;
-	virtual Rect2i _popup_adjust_rect() const override;
-
-	virtual void add_child_notify(Entity *in_child) override;
-	virtual void remove_child_notify(Entity *in_child) override;
-	virtual void _input_from_window(const Ref<InputEvent> &in_event) override;
-
-	virtual void _popup_base(const Rect2i &in_bounds_arg = Rect2i()) override;
 	void _notification(int in_what);
 	bool _set(const StringName &in_name_arg, const Variant &in_value);
 	bool _get(const StringName &in_name_arg, Variant &out_ret) const { return property_helper.property_get_value(in_name_arg, out_ret); }
@@ -413,23 +444,32 @@ protected:
 	bool _property_get_revert(const StringName &in_name_arg, Variant &out_property) const { return property_helper.property_get_revert(in_name_arg, out_property); }
 	static void register_members();
 
-	virtual String _get_accessibility_name() const override;
+	Size2 _get_contents_minimum_size() const override;
+	void _pre_popup(const Size2i &in_size_arg) override;
+	Rect2i _popup_adjust_rect() const override;
+	void _popup_base(const Rect2i &in_bounds_arg = Rect2i()) override;
+	void _input_from_window(const Ref<InputEvent> &in_event) override;
+	void add_child_notify(Entity *in_child) override;
+	void remove_child_notify(Entity *in_child) override;
+	String _get_accessibility_name() const override;
 
 public:
-	// ATTENTION: This is used by the POT generator's scene parser. If the number of properties returned by `_get_items()` ever changes,
-	// this value should be updated to reflect the new size.
+	// The POT scene parser reads saved item properties in groups of this size.
 	static const int ITEM_PROPERTY_SIZE = 10;
 
-	virtual RID get_focused_accessibility_element() const override;
-
-	virtual void _parent_focused() override;
+	RID get_focused_accessibility_element() const override;
+	void _parent_focused() override;
+	void set_visible(bool in_visible) override;
+#ifdef TOOLS_ENABLED
+	PackedStringArray get_configuration_warnings() const override;
+#endif
 
 	RID bind_global_menu();
 	void unbind_global_menu();
-	bool is_system_menu() const;
-
+	[[nodiscard]] bool is_system_menu() const;
+	[[nodiscard]] bool is_native_menu() const;
 	void set_system_menu(NativeMenu::SystemMenus in_system_menu_id);
-	NativeMenu::SystemMenus get_system_menu() const;
+	[[nodiscard]] NativeMenu::SystemMenus get_system_menu() const { return system_menu_id; }
 
 	void add_item(const String &in_label, int in_id_arg = -1, Key in_accel = Key::NONE);
 	void add_icon_item(const Ref<Texture2D> &in_icon, const String &in_label, int in_id_arg = -1, Key in_accel = Key::NONE);
@@ -507,27 +547,25 @@ public:
 	int get_item_state(int in_idx_arg) const;
 
 	void set_focused_item(int in_idx_arg);
-	int get_focused_item() const;
+	[[nodiscard]] int get_focused_item() const { return mouse_over; }
 
 	void set_item_count(int in_count);
-	int get_item_count() const;
+	[[nodiscard]] int get_item_count() const { return items.size(); }
 
 	void set_prefer_native_menu(bool in_enabled);
-	bool is_prefer_native_menu() const;
+	[[nodiscard]] bool is_prefer_native_menu() const { return prefer_native; }
 
 	void set_search_bar_enabled(bool in_enabled);
-	bool is_search_bar_enabled() const;
+	[[nodiscard]] bool is_search_bar_enabled() const { return search_bar_enabled; }
 
 	void set_search_bar_min_item_count(int in_count);
-	int get_search_bar_min_item_count() const;
+	[[nodiscard]] int get_search_bar_min_item_count() const { return search_bar_min_item_count; }
 
-	void set_search_bar_fuzzy_search_enabled(bool in_enabled);
-	bool is_search_bar_fuzzy_search_enabled() const;
+	void set_search_bar_fuzzy_search_enabled(bool in_enabled) { search_bar_fuzzy_search_enabled = in_enabled; }
+	[[nodiscard]] bool is_search_bar_fuzzy_search_enabled() const { return search_bar_fuzzy_search_enabled; }
 
 	void set_search_bar_fuzzy_search_max_misses(int in_max_misses);
-	int get_search_bar_fuzzy_search_max_misses() const;
-
-	bool is_native_menu() const;
+	[[nodiscard]] int get_search_bar_fuzzy_search_max_misses() const { return search_bar_fuzzy_search_max_misses; }
 
 	void scroll_to_item(int in_idx_arg);
 
@@ -543,49 +581,43 @@ public:
 
 	void clear(bool in_free_submenus = true);
 
-#ifdef TOOLS_ENABLED
-	PackedStringArray get_configuration_warnings() const override;
-#endif
+	void add_autohide_area(const Rect2 &in_area) { autohide_areas.push_back(in_area); }
+	void clear_autohide_areas() { autohide_areas.clear(); }
 
-	void add_autohide_area(const Rect2 &in_area);
-	void clear_autohide_areas();
-
-	void set_hide_on_item_selection(bool in_enabled);
-	bool is_hide_on_item_selection() const;
-
-	void set_hide_on_checkable_item_selection(bool in_enabled);
-	bool is_hide_on_checkable_item_selection() const;
-
-	void set_hide_on_multistate_item_selection(bool in_enabled);
-	bool is_hide_on_multistate_item_selection() const;
+	// Whether picking a plain, checkable or multistate item closes the menu.
+	void set_hide_on_item_selection(bool in_enabled) { hide_on_item_selection = in_enabled; }
+	[[nodiscard]] bool is_hide_on_item_selection() const { return hide_on_item_selection; }
+	void set_hide_on_checkable_item_selection(bool in_enabled) { hide_on_checkable_item_selection = in_enabled; }
+	[[nodiscard]] bool is_hide_on_checkable_item_selection() const { return hide_on_checkable_item_selection; }
+	void set_hide_on_multistate_item_selection(bool in_enabled) { hide_on_multistate_item_selection = in_enabled; }
+	[[nodiscard]] bool is_hide_on_multistate_item_selection() const { return hide_on_multistate_item_selection; }
 
 	void set_submenu_popup_delay(float in_time);
-	float get_submenu_popup_delay() const;
+	[[nodiscard]] float get_submenu_popup_delay() const;
 
-	void set_allow_search(bool in_allow);
-	bool get_allow_search() const;
+	void set_allow_search(bool in_allow) { allow_search = in_allow; }
+	[[nodiscard]] bool get_allow_search() const { return allow_search; }
 
-	void set_shrink_height(bool in_shrink);
-	bool get_shrink_height() const;
-
-	void set_shrink_width(bool in_shrink);
-	bool get_shrink_width() const;
-
-	virtual void set_visible(bool in_visible) override;
+	void set_shrink_height(bool in_shrink) { shrink_height = in_shrink; }
+	[[nodiscard]] bool get_shrink_height() const { return shrink_height; }
+	void set_shrink_width(bool in_shrink) { shrink_width = in_shrink; }
+	[[nodiscard]] bool get_shrink_width() const { return shrink_width; }
 
 	PopupMenu();
-	~PopupMenu();
+	~PopupMenu() override;
 };
 
-class PopupMenuItems : public Control {
+// Draws nothing itself. The menu paints its rows onto this scrolled control.
+class PopupMenuItems final : public Control {
 	ORBLIT_CLASS(PopupMenuItems, Control);
 
 	PopupMenu *popup = nullptr;
 
 public:
-	PopupMenuItems(PopupMenu *in_popup) : popup(in_popup) {}
+	explicit PopupMenuItems(PopupMenu *in_popup) :
+			popup(in_popup) {}
 
-	virtual RID get_focused_accessibility_element() const override;
-	virtual void gui_input(const Ref<InputEvent> &in_event) override;
-	virtual String get_tooltip(const Point2 &in_pos_arg) const override;
+	RID get_focused_accessibility_element() const override;
+	void gui_input(const Ref<InputEvent> &in_event) override;
+	String get_tooltip(const Point2 &in_pos_arg) const override;
 };
