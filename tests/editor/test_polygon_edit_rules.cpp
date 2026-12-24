@@ -274,6 +274,13 @@ TEST_CASE("[Editor][PolygonEditRules] The fit zoom is limited by the tighter sid
 	CHECK(get_fit_zoom(Vector2(1050, 250), Vector2(100, 100), 50) == doctest::Approx(2.0));
 }
 
+TEST_CASE("[Editor][PolygonEditRules] A locked point keeps the axis it moved further on") {
+	const Vector2 anchor(10, 10);
+	CHECK(lock_to_axis(Vector2(30, 15), anchor) == Vector2(30, 10));
+	CHECK(lock_to_axis(Vector2(5, -20), anchor) == Vector2(10, -20));
+	CHECK(lock_to_axis(Vector2(20, 20), anchor) == Vector2(10, 20));
+}
+
 } //namespace TestPolygonEditRules
 
 #endif // TOOLS_ENABLED

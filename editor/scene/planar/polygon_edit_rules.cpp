@@ -121,6 +121,54 @@ Vector2 get_center(const Vector<Vector2> &in_points) {
 	return sum / in_points.size();
 }
 
+// Running totals of the parts, in double so that many small parts do not drift.
+struct AreaCenterSum {
+	double x = 0.0;
+	double y = 0.0;
+	double area = 0.0;
+
+	void add_convex_part(const Vector<Vector2> &in_part) {
+		double twice_area = 0.0;
+		double center_x = 0.0;
+		double center_y = 0.0;
+		for (int i = 0; i < in_part.size(); i++) {
+			const Vector2 from = in_part[i];
+			const Vector2 to = in_part[(i + 1) % in_part.size()];
+			const real_t cross = from.x * to.y - to.x * from.y;
+			twice_area += cross;
+			center_x += (from.x + to.x) * cross;
+			center_y += (from.y + to.y) * cross;
+		}
+		if (Math::is_zero_approx(twice_area)) {
+			return;
+		}
+		const double part_area = Math::abs(twice_area) / 2.0;
+		x += center_x / (twice_area * 3) * part_area;
+		y += center_y / (twice_area * 3) * part_area;
+		area += part_area;
+	}
+};
+
+Vector2 get_area_center(const Vector<Vector<Vector2>> &in_polygons) {
+	AreaCenterSum sum;
+	for (const Vector<Vector2> &polygon : in_polygons) {
+		for (const Vector<Vector2> &part : Geometry2D::decompose_polygon_in_convex(polygon)) {
+			sum.add_convex_part(part);
+		}
+	}
+	if (sum.area == 0.0) {
+		return Vector2();
+	}
+	return Vector2(sum.x / sum.area, sum.y / sum.area);
+}
+
+Vector2 lock_to_axis(Vector2 in_position, Vector2 in_anchor) {
+	if (Math::abs(in_position.x - in_anchor.x) > Math::abs(in_position.y - in_anchor.y)) {
+		return Vector2(in_position.x, in_anchor.y);
+	}
+	return Vector2(in_anchor.x, in_position.y);
+}
+
 Vector<Vector2> move_points(const Vector<Vector2> &in_points, Vector2 in_delta) {
 	Vector<Vector2> moved = in_points;
 	for (int i = 0; i < moved.size(); i++) {

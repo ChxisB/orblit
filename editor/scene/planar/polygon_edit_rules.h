@@ -68,6 +68,14 @@ void remove_vertex(VertexData &io_data, int in_index);
 [[nodiscard]] int find_polygon_at(const Array &in_polygons, const Vector<Vector2> &in_points, const Transform2D &in_xform, Vector2 in_position);
 
 [[nodiscard]] Vector2 get_center(const Vector<Vector2> &in_points);
+
+// The center of the area that the polygons cover. Each convex part counts by its area,
+// and without any area the origin comes back.
+[[nodiscard]] Vector2 get_area_center(const Vector<Vector<Vector2>> &in_polygons);
+
+// `in_position` on the horizontal or the vertical line through `in_anchor`, whichever is closer.
+[[nodiscard]] Vector2 lock_to_axis(Vector2 in_position, Vector2 in_anchor);
+
 [[nodiscard]] Vector<Vector2> move_points(const Vector<Vector2> &in_points, Vector2 in_delta);
 [[nodiscard]] Vector<Vector2> rotate_points(const Vector<Vector2> &in_points, Vector2 in_center, real_t in_angle);
 [[nodiscard]] Vector<Vector2> scale_points(const Vector<Vector2> &in_points, Vector2 in_center, real_t in_scale);
