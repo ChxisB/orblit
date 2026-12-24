@@ -95,7 +95,7 @@ struct Nest {
 };
 
 static const Nest NESTS[] = {
-	{ "panel", "TabContainer", "selected", "Tree" },
+	{ "panel", "DockTabContainer", "selected", "Tree" },
 	{ "panel", "PopupMenu", "hover", "PopupMenu" },
 	{ "panel", "SwitcherPopup", "normal", "SwitcherRow" },
 	{ "panel", "SwitcherSegments", "normal", "SwitcherSegment" },
