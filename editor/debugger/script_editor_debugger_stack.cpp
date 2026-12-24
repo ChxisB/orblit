@@ -15,6 +15,7 @@
 #include "scene/ui/button.h"
 #include "scene/ui/label.h"
 #include "scene/ui/line_edit.h"
+#include "scene/ui/option_button.h"
 #include "scene/ui/rich_text_label.h"
 #include "scene/ui/separator.h"
 #include "scene/ui/split_container.h"
